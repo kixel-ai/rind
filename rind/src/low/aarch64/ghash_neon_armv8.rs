@@ -27,7 +27,7 @@ impl NeonTable {
         let mut r = Self([0; 2]);
         // SAFETY: `r` is one `u128` of `Htable` and `h` two words. The
         // routine needs only NEON, which rind requires.
-        unsafe { asm_call!(unsafe extern "C" gcm_init_neon(&mut r, &h)) };
+        unsafe { init_asm(&mut r, &h) };
         r
     }
 
@@ -40,9 +40,7 @@ impl NeonTable {
         }
         // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
         // of 16, and `self` a twisted key.
-        unsafe {
-            asm_call!(unsafe extern "C" gcm_ghash_neon(xi, self, input.as_ptr().cast(), size_of_val(input)))
-        }
+        unsafe { ghash_asm(xi, self, input) }
     }
 }
 
@@ -85,4 +83,22 @@ unsafe extern "C" fn gcm_ghash_neon(
         include_str!("aws_lc/gcm_ghash_neon.apple.s"),
         masks = sym MASKS,
     );
+}
+
+#[inline(always)]
+unsafe fn init_asm(out: &mut NeonTable, h: &[u64; 2]) {
+    // SAFETY: `out` and `h` have the layouts required by the imported routine.
+    unsafe { asm_call!(unsafe extern "C" gcm_init_neon(out, h)) }
+}
+
+/// # Safety
+///
+/// `input` must be non-empty: the routine loads its first block before it
+/// checks the length.
+#[inline(always)]
+unsafe fn ghash_asm(xi: &mut [u8; 16], table: &NeonTable, input: &[[u8; 16]]) {
+    // SAFETY: `input` is a non-empty whole-block slice and the routine permits in-place xi.
+    unsafe {
+        asm_call!(unsafe extern "C" gcm_ghash_neon(xi, table, input.as_ptr().cast(), size_of_val(input)))
+    }
 }

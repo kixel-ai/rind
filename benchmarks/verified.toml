@@ -474,8 +474,6 @@ theorems = [
 ]
 operations = ["x25519-ecdh"]
 arch = "aarch64"
-status = "assumed"
-note = "the compiled proof of rind.aarch64.x25519_generate reaches an unaudited declaration in EllipticCurve.Montgomery.Ladder.Defs"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's dispatch table holds its own curve's functions, the only table rind builds, of its agreement API's X25519 down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of curve25519_x25519_byte_alt, curve25519_x25519base_byte_alt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean"
 
@@ -1958,7 +1956,7 @@ theorems = [
 operations = ["quic-header-protection/chacha20"]
 arch = "aarch64"
 status = "assumed"
-note = "the compiled proof of rind.aarch64.chacha20_mask reaches an unaudited declaration in Rind.Aarch64.NeonModel"
+note = "rind.aarch64.chacha20_mask states the mask by Rind.Spec's RFC 9001 and RFC 8439 ChaCha20, a Rind-authored spec that no proof yet shows equal to an audited one"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean"
 
@@ -2282,7 +2280,7 @@ operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "aarch64"
 cpu = ["sve2"]
 status = "assumed"
-note = "the compiled proof of rind.aarch64.chacha20_poly1305_seal reaches an unaudited declaration in Rind.Aarch64.NeonModel"
+note = "the compiled proof of rind.aarch64.chacha20_poly1305_seal reaches an unaudited declaration in Rind.Aarch64.Aes.AssemblyExternal"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_sve2 and vg_chacha20_poly1305_open_sve2, which rind runs at every length on CPUs with SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
 
@@ -2304,7 +2302,7 @@ operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "aarch64"
 cpu = ["!sve2"]
 status = "assumed"
-note = "the compiled proof of rind.aarch64.chacha20_poly1305_seal reaches an unaudited declaration in Rind.Aarch64.NeonModel"
+note = "the compiled proof of rind.aarch64.chacha20_poly1305_seal reaches an unaudited declaration in Rind.Aarch64.Aes.AssemblyExternal"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the one pass rind runs on CPUs without SVE2: pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon at the lengths they outrun aws-lc's, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, and rind's Lean proof that that project's RFC 8439 spec is its own, and at the rest rind's structured copy of aws-lc's chacha20_poly1305_seal and chacha20_poly1305_open, composed with rind's Lean proofs of that copy against RFC 8439, of the machine code rind's Linux build emits and its Apple build is checked to hold, on that model with the instructions rind adds to it, whose instructions rind cosimulates against the CPU, and with rind's Lean proofs of its constant-time tag compare"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
 
@@ -2972,7 +2970,7 @@ os = "linux"
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted AVX2 Poly1305 kernel."
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths, whose updates of 512 bytes or more run vendored, scrubbing AVX2 and AVX-512 IFMA routines with unaudited Lean proofs over their own x86_64 model."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]
@@ -2996,7 +2994,7 @@ cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted AVX2 Poly1305 kernel."
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths, whose updates of 512 bytes or more run vendored, scrubbing AVX2 and AVX-512 IFMA routines with unaudited Lean proofs over their own x86_64 model."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]

@@ -1,7 +1,7 @@
 module
 public import Rind.SpecTest.Framing
 public import Rind.ExecWitness
-public import Rind.Mcu.Poly1305Model
+public import Rind.Mcu.WordCast
 public import Rind.Argon2.Block
 public import Rind.Argon2Avx2.Block
 public import Rind.Argon2Avx512.Block
@@ -35,13 +35,10 @@ def wordsLE (n : Usize) (bytes : List Byte) : Std.Array U32 n :=
   Std.Array.from (List.ofFn fun i : Fin n.val =>
     (⟨(BitVec.fromLEBytes ((bytes.drop (4*i.val)).take 4)).setWidth 32⟩ : U32)) (by simp)
 
-/-- Check the word cast for aligned input. The address predicate is opaque. -/
+/-- Check the word cast, which reads the whole words of any input. -/
 def polyWords (data : Slice U8) : Std.Result String := do
-  let cast := rind.mcu.low.generic.poly1305_32.words.cast
-  let aligned ← cast true data
-  let render := fun (x : Option (Slice U32)) => x.elim "none" fun words =>
-    hex (words.val.flatMap fun w => w.bv.toBEBytes)
-  Std.Result.ok (render aligned)
+  let words ← rind.mcu.low.generic.poly1305_32.words.words data
+  Std.Result.ok (hex (words.val.flatMap fun w => w.bv.toBEBytes))
 
 /-- Decode the table once for all implementations of a row selection. -/
 def tableWords (arg : Arg) : Except String (Slice U64) := do

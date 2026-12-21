@@ -145,9 +145,10 @@ mod tests {
         let mut h = Sha3_256Context::new();
         h.update(&ek);
         let h = h.finish();
-        let vg = Encaps(HaveSha3::for_binsec_mlkem());
+        let vg = Encaps(HaveSha3::for_binsec());
         ct_binsec::checked(|| {
             let m = ct::into_secret([0; 32]);
+            core::hint::black_box(vg.check_ek(&ek));
             for keccak_sha3 in [false, true] {
                 for h in [None, Some(&h)] {
                     core::hint::black_box(vg.encaps_with(keccak_sha3, &ek, h, &m));

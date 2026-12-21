@@ -180,7 +180,8 @@ mod generic {
     ))]
     pub(crate) mod mul16;
     // x86_64's separate-pass Poly1305 (for CPUs without SSE4.1 or AVX2),
-    // AArch64's streaming Poly1305 and the 64-bit portable backend's.
+    // the 64-bit backends' streaming Poly1305, and the 64-bit portable
+    // backend's.
     // Every backend's tests check `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
@@ -193,8 +194,6 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305;
-    #[cfg(rind_backend = "x86_64")]
-    pub(crate) mod poly1305_simd;
     // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
     // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
     // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed

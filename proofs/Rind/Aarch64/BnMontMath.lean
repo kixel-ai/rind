@@ -2,6 +2,7 @@ module
 public import Rind.Aarch64.Asm
 public import Rind.MontSub
 public import Rind.HolInverseMod
+public import Mathlib.Data.BitVec
 @[expose] public section
 
 /-! The two pipelined products share the word-serial Montgomery recurrence.

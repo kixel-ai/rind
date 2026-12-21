@@ -128,35 +128,31 @@ verified-garbage's routines re-encoded for it ?.
 - Sealing in pieces (`aead::Sealer`), on every backend: the one-shot kernels
   above finish the tag in the call, and the proven ones cannot stop part way
   without voiding their proofs, so the sealer runs each backend's AES-CTR and
-  GHASH, or ChaCha20 and Poly1305 in separate passes. On 64-bit targets,
-  including AArch64, the sealer uses Graviola's scalar Poly1305. On x86_64
-  with AVX2, a 4-way 26-bit kernel handles updates of 1024 bytes or more,
-  with scalar tails and finalization. On 32-bit targets the sealer uses
-  aws-lc's NEON implementation on armv7 with NEON and rind's 26-bit one
-  elsewhere, since HACL* refuses more than 2^32 - 1 bytes in all. We did
-  not port RustCrypto's `poly1305` AVX2/NEON backends verbatim because their
-  eager SIMD setup and 12-round AVX2 finalize regressed standalone Poly1305 on
-  short buffers (`0–512` B by 1.2–5.9× on Xeon 6973P-C AVX2, `16–127` B by
-  1.1–1.9× on Apple M5 Pro NEON, and through `1350` B on Neoverse V3 NEON),
-  while one-shot stitched assembly still beats separate AVX2/NEON passes on
-  standard 13-byte AAD by 1.20–2.36× (x86_64 AVX2-only) and 1.19–1.70×
-  (aarch64). Raising the hybrid crossover to 1024 bytes keeps `16–768`-byte
-  updates on the proven scalar path with zero regression while winning from
-  1024 bytes upward across all three cores. On a 16 KiB record in one piece
-  (`rind-bench`'s `aead_sealer` against the one-shot `16KB` rows): AES-128-GCM
-  took 1.69× one-shot (1.62× aws-lc-rs's) on a Xeon 6973P-C, whereas
-  ChaCha20-Poly1305 dropped from 2.16× one-shot (1.33× aws-lc-rs's) to 1.33×
-  one-shot and 0.81× aws-lc-rs's (0.42× RustCrypto's, −29.3% at 16 KiB and
-  −10.5% at 1350 B pieces), to 1.20× one-shot and 0.85× aws-lc-rs's on an
-  Apple M5 Pro (−14.5% / −9.6%), and to 1.37× one-shot and 0.93× aws-lc-rs's
-  on a Neoverse V3 (−5.0% / −2.9%); 4–16 KiB AAD through `Sealer` drops by
-  11–21% (Xeon), 23–34% (M5 Pro), and 6–11% (Neoverse V3), beating aws-lc-rs's
-  one-shot seal on all three hosts. Each `update` call adds 30 to 40 ns, so
-  16-byte pieces took 35× and 9.1×.
+  GHASH, or ChaCha20 and Poly1305 in separate passes. On 64-bit targets the
+  sealer uses Graviola's scalar Poly1305. On x86_64 with AVX-512 IFMA or AVX2,
+  each update of 512 bytes or more hands its whole blocks, after any buffered
+  bytes, to verified-garbage's scrubbing streaming routine, chosen per call
+  over the one scalar state, which buffers the rest and finishes. Against the
+  4-way 26-bit AVX2 kernel it replaced (`rind-bench`'s `aead_sealer`, one
+  piece of 16 B to 16 KiB), 16 KiB pieces took 18% less time on Zen 5 and 25%
+  less on a Xeon 6973P-C, and no other row slowed by more than 2% except
+  1350-byte pieces on an AVX2-only Core Ultra 7 270K, 4.7%; Graviola's scalar
+  code alone took 17–38% longer at 1350 B and 16 KiB. On 32-bit targets the
+  sealer uses aws-lc's NEON implementation on armv7 with NEON and rind's
+  26-bit one elsewhere, since HACL* refuses more than 2^32 - 1 bytes in all.
+  We did not port RustCrypto's `poly1305` AVX2/NEON backends verbatim because
+  their eager SIMD setup and 12-round AVX2 finalize regressed standalone
+  Poly1305 on short buffers (`0–512` B by 1.2–5.9× on Xeon 6973P-C AVX2,
+  `16–127` B by 1.1–1.9× on Apple M5 Pro NEON, and through `1350` B on
+  Neoverse V3 NEON), while one-shot stitched assembly still beats separate
+  AVX2/NEON passes on standard 13-byte AAD by 1.20–2.36× (x86_64 AVX2-only)
+  and 1.19–1.70× (aarch64). On a 16 KiB record in one piece, AES-128-GCM took
+  1.69× one-shot (1.62× aws-lc-rs's) on a Xeon 6973P-C. Each `update` call
+  adds 30 to 40 ns.
   On x86_64 and aarch64, [the Lean proof](proofs/README.md) covers the
   ChaCha20-Poly1305 sealer across arbitrary splits, including length refusal.
-  It trusts that the hand-written lane model matches the quoted AVX2 and NEON
-  kernels and inherits ChaCha20’s unaudited VG assumptions.
+  It inherits the unaudited VG models and proofs of the ChaCha20 routines and,
+  on x86_64, of the Poly1305 ones.
 - Without AVX2, ML-DSA runs a Rust port of [mldsa-native]'s C. Its CBMC
   proofs cover the C. Rind proves the ported polynomial arithmetic in Lean
   through the API on x86_64 and the portable backend.
@@ -318,9 +314,9 @@ including the proof and test inputs that differ from the shipped code.
   [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key generation, ECDH and ECDSA through the
   public APIs, including SEC 1 decompression and cached verification, assuming the 32-bit
   fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64, Lean proves streaming Poly1305 and
-  incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. The proof trusts
-  that the hand-written four-lane model matches the quoted AVX2 and NEON kernels. The sealer also
-  inherits ChaCha20’s unaudited verified-garbage assumptions.
+  incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. It inherits the
+  unaudited verified-garbage models and proofs of ChaCha20's routines and, on x86_64, of the
+  Poly1305 updates.
 
 ### [Argon2's reference]
 
@@ -384,6 +380,8 @@ including the proof and test inputs that differ from the shipped code.
   tests check them byte for byte against Vale's routines. [`proofs/`](proofs/README.md) proves that
   code, and rind's Rust that splits the message into the routines' blocks and copies the partial
   ones, as EverCrypt's proven Low\* wrapper does, from its AEAD API down to Vale's routines.
+  [`proofs/Rind/HaclHmacHkdf.lean`](proofs/Rind/HaclHmacHkdf.lean) transliterates its agile HMAC and
+  HKDF specs and proves rind's HMAC, HKDF-Extract and HKDF-Expand specs equal to them over any hash.
 
 ### [mlkem-native]
 
@@ -734,27 +732,29 @@ including the proof and test inputs that differ from the shipped code.
 - **Use** copied, by `admin/import-vg`: its aarch64 SVE2 and NEON and x86_64 AVX-512 IFMA
   ChaCha20-Poly1305 seal and open, with the ChaCha20 and Poly1305 routines they call, its x86_64
   ChaCha20 from 65 bytes on AVX2 and AVX-512 VL, its aarch64 ChaCha20 from 192 bytes on SVE2 and 256
-  bytes on NEON alone, its x86_64 X25519 and Ed25519 for AVX-512 IFMA, with the SHA-512 and field
-  and point routines they call, and the X25519 exchange and Ed25519 verification among them
-  re-encoded for AVX-IFMA by `admin/avx-ifma`, its x86_64 RSA public operation and CRT for AVX-512
-  IFMA, with the Montgomery product they call, its RSA `R² mod n` for a public modulus on x86_64
-  with BMI2 and ADX and on aarch64, its ML-KEM-768 encapsulation key check and encapsulation on
-  x86_64 and on aarch64 with the SHA-3 instructions, and key generation and decapsulation on x86_64
-  with AVX-512, its aarch64 PBKDF2 over HMAC-SHA1 and HMAC-SHA256 with the crypto extension and over
-  HMAC-SHA384 and HMAC-SHA512 with the SHA-512 instructions, its aarch64 SHA-384/512 block function
-  for the SHA-512 instructions, its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup for AVX-512 with
-  AVX-512 FP16, and its P-256 public key derivation, ECDH, and ECDSA verification on x86_64 with
-  BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and on aarch64, and its P-384 `d·G` on
-  x86_64 and aarch64 and ECDSA verification on x86_64 with AVX2, BMI2 and ADX and on aarch64, and
-  its x86_64 AES-GCM seal and open with AVX-512, VAES, and VPCLMULQDQ, which rind runs on Zen 5 for
-  long messages, its x86_64 AES-CTR with AVX2 and VAES, which rind runs from four blocks, and its
-  aarch64 AES-GCM seal and open with the crypto extension, with the routine that writes their key's
-  powers, which rind runs for AES-192 keys past the short path on cores without the SHA-3
-  instructions, with the Keccak, hash, arithmetic, and point routines and tables they call, as Rust
-  naked functions, byte for byte but for `.base64` directives written out as `.byte`, which rind's
-  minimum Rust cannot assemble. At the same commit, `admin/import-vg-models` copies the Lean ISA
-  models, printers, encoders, specs, implementations and proofs needed by the registrations under
-  `proofs/verified-garbage/`. rind maintains the individual registrations in
+  bytes on NEON alone, its scrubbing x86_64 streaming Poly1305 update for AVX2 and AVX-512 IFMA,
+  which `aead::Sealer` runs on the whole blocks of a piece of 512 bytes or more, its x86_64 X25519
+  and Ed25519 for AVX-512 IFMA, with the SHA-512 and field and point routines they call, and the
+  X25519 exchange and Ed25519 verification among them re-encoded for AVX-IFMA by `admin/avx-ifma`,
+  its x86_64 RSA public operation and CRT for AVX-512 IFMA, with the Montgomery product they call,
+  its RSA `R² mod n` for a public modulus on x86_64 with BMI2 and ADX and on aarch64, its ML-KEM-768
+  encapsulation key check and encapsulation on x86_64 and on aarch64 with the SHA-3 instructions,
+  and key generation and decapsulation on x86_64 with AVX-512, its aarch64 PBKDF2 over HMAC-SHA1 and
+  HMAC-SHA256 with the crypto extension and over HMAC-SHA384 and HMAC-SHA512 with the SHA-512
+  instructions, its aarch64 SHA-384/512 block function for the SHA-512 instructions, its x86_64
+  HMAC-SHA384 and HMAC-SHA512 key setup for AVX-512 with AVX-512 FP16, and its P-256 public key
+  derivation, ECDH, and ECDSA verification on x86_64 with BMI2 and ADX, ECDH and verification also
+  for AVX-512 IFMA, and on aarch64, and its P-384 `d·G` on x86_64 and aarch64 and ECDSA verification
+  on x86_64 with AVX2, BMI2 and ADX and on aarch64, and its x86_64 AES-GCM seal and open with
+  AVX-512, VAES, and VPCLMULQDQ, which rind runs on Zen 5 for long messages, its x86_64 AES-CTR with
+  AVX2 and VAES, which rind runs from four blocks, and its aarch64 AES-GCM seal and open with the
+  crypto extension, with the routine that writes their key's powers, which rind runs for AES-192
+  keys past the short path on cores without the SHA-3 instructions, with the Keccak, hash,
+  arithmetic, and point routines and tables they call, as Rust naked functions, byte for byte but
+  for `.base64` directives written out as `.byte`, which rind's minimum Rust cannot assemble. At the
+  same commit, `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
+  implementations and proofs needed by the registrations under `proofs/verified-garbage/`. rind
+  maintains the individual registrations in
   [`Artifacts/`](proofs/verified-garbage/VerifiedGarbage/Artifacts/) and
   [`VgOwned/`](proofs/verified-garbage/VgOwned/), including selected cleanup proofs. The importer
   applies the [BTR correction](proofs/README.md#x86_64-flag-definedness) and its taint proof. It
@@ -814,13 +814,13 @@ including the proof and test inputs that differ from the shipped code.
   cores without SHA-3, which so earns a ? there; it derives their constant-time theorems from VG's
   checked registrations. No theorem about rind's wrapper uses those results yet, so the wrapper's
   timing rests on `admin/ctgrind`, which suppresses every secret-dependent branch report inside VG's
-  open, and on `ct_qemu_aes_gcm_vg`. It uses those of its x86_64 AES-CTR, which earns a ?, and
-  proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one rind's
-  Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract over the
-  equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove lean`
-  checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux and
-  macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is Vale's,
-  and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
+  open, and on BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of its x86_64 AES-CTR, which
+  earns a ?, and proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven
+  the one rind's Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC
+  contract over the equivalent inverse cipher, binds its Rust call to that contract by an axiom
+  `admin/prove lean` checks the bytes of, and proves rind's AES-CBC API around it from sixteen
+  blocks on Linux and macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's
+  AES-GCM spec is Vale's, and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 
@@ -1950,10 +1950,11 @@ multiplies. The [AES cores](proofs/Rind/Aarch64/VpaesCt.lean),
 [CTR and CBC](proofs/Rind/Aarch64/VpaesModes.lean) and
 [GHASH](proofs/Rind/Aarch64/GhashNeonCt.lean) access memory and branch
 independently of secrets. AES-GCM runs AES-CTR and GHASH over each eight
-blocks in turn, as aws-lc composes them. [The Lean proofs](proofs/Rind/Aarch64/VpaesBinding.lean)
-relate [hand models of the wrappers](proofs/Rind/Aarch64/NeonModel.lean)
-to the Linux assembly stores. `admin/prove` checks the quoted Rust source.
-The proofs trust that the wrappers pass the modeled arguments.
+blocks in turn, as aws-lc composes them. Aeneas translates the Rust
+wrappers, and [the Lean proofs](proofs/Rind/Aarch64/VpaesFfi.lean) bind
+each raw-pointer call to the Linux assembly through
+[an AAPCS64 call axiom per family](proofs/Rind/Aarch64/VpaesBinding.lean).
+`admin/prove` checks the quoted Rust source.
 [The shared AEAD proof](proofs/Rind/X86_64/AesGcmApi.lean) builds on
 [the Arm implementation proof](proofs/Rind/Aarch64/AesGcmAead.lean) to cover
 key setup, seal and open, including partial blocks and failed tags.

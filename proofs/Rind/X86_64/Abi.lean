@@ -85,6 +85,8 @@ axiom sysv_x86_64_call.vgchacha20 {α} {c : abi.Call VG.X86_64.isa α} :
     VgChaCha20Linked c → abi.Sound c
 axiom sysv_x86_64_call.vgchacha20poly1305 {α} {c : abi.Call VG.X86_64.isa α} :
     VgChaCha20Poly1305Linked c → abi.Sound c
+axiom sysv_x86_64_call.vgpoly1305 {α} {c : abi.Call VG.X86_64.isa α} :
+    VgPoly1305Linked c → abi.Sound c
 
 axiom sysv_x86_64_call.argon2 {α} {c : abi.Call I α} :
     Argon2Linked c → abi.Sound c
