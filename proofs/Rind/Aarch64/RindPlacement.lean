@@ -23,27 +23,36 @@ theorem wordPc_dest (p : Addr) (i j : Nat) :
     show ((4 * i : Nat) : Int) + 4 * ((j : Int) - i) = ((4 * j : Nat) : Int) by omega,
     BitVec.ofInt_natCast]
 
+/-- The printer appends RET to functions only. Inline blocks stop at the
+first word of their continuation, which the caller owns. -/
+structure Object where
+  emitted : Option (List Nat × List Reloc)
+
+instance : Coe (Prog isa) Object := ⟨fun c => ⟨function c⟩⟩
+
+def inlineObject (c : Prog isa) : Object := ⟨layout c 0⟩
+
 /-- The object word and relocation at the corresponding byte offset. -/
-def site (c : Prog isa) (i : Nat) : Option (Nat × Option Reloc) := do
-  let (ws, rs) ← function c
+def site (c : Object) (i : Nat) : Option (Nat × Option Reloc) := do
+  let (ws, rs) ← c.emitted
   return (← ws[i]?, rs.find? (·.off == 4*i))
 
 /-- Both halves of the address refer to the same symbol and addend. -/
-abbrev AddressAt (c : Prog isa) (i : Nat) (d : AArch64.Reg) (name : String) (off : Nat) : Prop :=
+abbrev AddressAt (c : Object) (i : Nat) (d : AArch64.Reg) (name : String) (off : Nat) : Prop :=
     site c i = some (0x90000000 ||| d.index, some ⟨4*i, "R_AARCH64_ADR_PREL_PG_HI21", name, off⟩) ∧
     site c (i+1) = some (0x91000000 ||| d.index <<< 5 ||| d.index,
       some ⟨4*i+4, "R_AARCH64_ADD_ABS_LO12_NC", name, off⟩)
 
 /-- Image obligations for plain code and static addresses, independent of
 calls. Each address pair may be linked as relocated or relaxed. -/
-structure LoadedCode (im : Image) (c : Prog isa) (p : Addr) : Prop where
+structure LoadedCode (im : Image) (c : Object) (p : Addr) : Prop where
   plain : ∀ i w, site c i = some (w, none) → im.fetch (wordPc p i) = some (.ofNat 32 w)
   address : ∀ i (d : AArch64.Reg) name off,
     AddressAt c i d name off →
     ∃ w w', AddressWords d (wordPc p i) (im.symbols name + BitVec.ofNat 64 off) w w' ∧
       im.fetch (wordPc p i) = some w ∧ im.fetch (wordPc p (i+1)) = some w'
 
-variable {im : Image} {c : Prog isa} {p r : Addr}
+variable {im : Image} {c : Object} {p r : Addr}
 
 theorem LoadedCode.word (h : LoadedCode im c p) {i : Nat} {ins : Instr} {is : List Instr} {w : Nat}
     (enc : ins.encode = some [w]) (fits : w < 2^32) (obj : site c i = some (w, none))
@@ -80,7 +89,7 @@ theorem LoadedCode.sym (h : LoadedCode im c p) {i d name is}
   exact .symbol words hi lo (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
 
 /-- `n` NOP words from word `i`, none relocated. -/
-def padAt (c : Prog isa) (i : Nat) : Nat → Bool
+def padAt (c : Object) (i : Nat) : Nat → Bool
   | 0 => true
   | n+1 => decide (site c i = some (nopWord, none)) && padAt c (i+1) n
 
@@ -97,7 +106,7 @@ theorem LoadedCode.pad (h : LoadedCode im c p) {i n : Nat} (ok : padAt c i n) :
 /-- The word after a block checked against the object, including both sites
 of each ADRP/ADD address load and the NOPs each `align` pads with, counted
 from the function entry. Single words must fit and have no relocation. -/
-def blockEnd (c : Prog isa) : List Instr → Nat → Option Nat
+def blockEnd (c : Object) : List Instr → Nat → Option Nat
   | [], i => some i
   | ins :: is, i =>
     match ins with
@@ -110,9 +119,8 @@ def blockEnd (c : Prog isa) : List Instr → Nat → Option Nat
       | some [w] => if w < 2^32 ∧ site c i = some (w, none) then blockEnd c is (i+1) else none
       | _ => none
 
-theorem LoadedCode.block (h : LoadedCode im c p) {is : List Instr} {i j : Nat}
-    (ok : blockEnd c is i = some j) : Layout im (.block is) (wordPc p i) (wordPc p j) := by
-  apply Layout.block
+theorem LoadedCode.words (h : LoadedCode im c p) {is : List Instr} {i j : Nat}
+    (ok : blockEnd c is i = some j) : Placed im is (wordPc p i) (wordPc p j) := by
   induction is generalizing i with
   | nil =>
     simp only [blockEnd, Option.some.injEq] at ok
@@ -139,21 +147,25 @@ theorem LoadedCode.block (h : LoadedCode im c p) {is : List Instr} {i j : Nat}
         · contradiction
       · contradiction
 
+theorem LoadedCode.block (h : LoadedCode im c p) {is : List Instr} {i j : Nat}
+    (ok : blockEnd c is i = some j) : Layout im (.block is) (wordPc p i) (wordPc p j) :=
+  .block (h.words ok)
+
 def FunctionAt (im : Image) (c : Prog isa) (p : Addr) : Prop :=
   ∃ r, Layout im c p r ∧ im.fetch r = some (.ofNat 32 AArch64.retWord)
 
-theorem LoadedCode.finish (h : LoadedCode im c p) (i : Nat)
+theorem LoadedCode.finish {c : Prog isa} (h : LoadedCode im c p) (i : Nat)
     (obj : site c i = some (AArch64.retWord, none))
     (body : Layout im c (wordPc p 0) (wordPc p i)) : FunctionAt im c p :=
   ⟨_, body, h.plain _ _ obj⟩
 
 /-- A conditional branch at word `i` to word `j`. -/
-def testAt (c : Prog isa) (cond : Cond) (i j : Nat) : Bool :=
+def testAt (c : Object) (cond : Cond) (i j : Nat) : Bool :=
   decide (-2^18 ≤ (j : Int) - i ∧ (j : Int) - i < 2^18) &&
     decide (site c i = (branchWord cond ((j : Int) - i)).map (·, none))
 
 /-- An unconditional jump at word `i` to word `j`. -/
-def edgeAt (c : Prog isa) (i j : Nat) : Bool :=
+def edgeAt (c : Object) (i j : Nat) : Bool :=
   decide (-2^25 ≤ (j : Int) - i ∧ (j : Int) - i < 2^25) &&
     decide (site c i = (jumpWord ((j : Int) - i)).map (·, none))
 
@@ -166,7 +178,7 @@ def skips : Prog isa → Bool
 entry, NOPs to a 16-byte boundary that nothing executes, the body, the entry
 and the test back to the body. Both copies of the entry and both tests must
 agree. -/
-def roundsAt (c : Prog isa) : Prog isa → Prog isa → Nat → Option Nat
+def roundsAt (c : Object) : Prog isa → Prog isa → Nat → Option Nat
   | .block entry, .ite cond (.loop (.seq (.block body) (.block tail)) test) (.block []), i =>
     if entry = tail ∧ cond = test then
       let start := i + 1 + pad16 (i + 1)
@@ -198,10 +210,10 @@ theorem LoadedCode.rounds (h : LoadedCode im c p) {a b : Prog isa} {i j : Nat}
   · contradiction
 
 /-- The word after a call-free subprogram placed at word `i` of the emitted
-function `c`: blocks, loops tested at their tail, rounds sharing their entry,
+object `c`: blocks, loops tested at their tail, rounds sharing their entry,
 branches skipping one arm, and two-armed branches with the taken arm last,
 whose branch skips any NOPs that align the taken arm. Calls fail. -/
-def placeAt (c : Prog isa) : Prog isa → Nat → Option Nat
+def placeAt (c : Object) : Prog isa → Nat → Option Nat
   | .block is, i => blockEnd c is i
   | .seq a b, i => (roundsAt c a b i).or ((placeAt c a i).bind (placeAt c b))
   | .loop body cond, i => (placeAt c body i).bind fun k =>
@@ -265,7 +277,7 @@ def placed (c : Prog isa) : Bool :=
   | some n => decide (site c n = some (AArch64.retWord, none))
   | none => false
 
-theorem LoadedCode.function (h : LoadedCode im c p) (ok : placed c) : FunctionAt im c p := by
+theorem LoadedCode.function {c : Prog isa} (h : LoadedCode im c p) (ok : placed c) : FunctionAt im c p := by
   unfold placed at ok
   split at ok
   · next n body => exact h.finish n (of_decide_eq_true ok) (h.place body)

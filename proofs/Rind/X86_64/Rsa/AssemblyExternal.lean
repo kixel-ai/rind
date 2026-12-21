@@ -185,23 +185,38 @@ def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
     | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
   else fail .panic
 
-/-! aws-lc's `bn_power5` and `bn_powerx5`, which `mont_exp`'s Rust runs at each
-width that is a multiple of eight words, but for 16 and 32 with BMI2 and ADX,
-and the RSAZ exponentiations, which `PosInt` runs in place of `mont_exp` only
-without ADX or at the widths its AVX-512 IFMA path takes. No proof covers
-them, and none reaches them: each theorem's hypotheses rule out the paths
-that call them. -/
+/-! Aeneas translates the power5 dispatch. The two assembly calls are
+bound separately to the byte-checked programs. The power5 table construction
+remains opaque. -/
 
-opaque low.x86_64.mont_exp.power5
-  : Slice Std.U64 → Slice low.x86_64.mont_exp.Row → Slice Std.U64 → Std.U64 → Std.U64 →
-    Option low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+opaque low.x86_64.cpu.HaveBmi1Bmi2Adx.check
+  : Result (Option low.x86_64.cpu.HaveBmi1Bmi2Adx)
+
+opaque low.x86_64.mont_exp.power5_call (z : Slice Std.U64) (table : Slice low.x86_64.mont_exp.Row)
+    (m : Slice Std.U64) (n0 i : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont_exp.powerx5_call (z : Slice Std.U64) (table : Slice low.x86_64.mont_exp.Row)
+    (m : Slice Std.U64) (n0 i : Std.U64) (t : low.x86_64.cpu.HaveBmi1Bmi2Adx) : Result (Slice Std.U64)
 
 opaque low.x86_64.mont_exp.power5_table
   : Slice Std.U64 → Std.Usize → Std.Usize → Result (alloc.vec.Vec low.x86_64.mont_exp.Row)
 
-opaque low.posint.PosInt.mod_exp_rsaz {N : Std.Usize}
-  : low.posint.PosInt N → low.x86_64.rsaz.Rsaz → low.posint.PosInt N → low.posint.PosInt N →
-    low.posint.PosInt N → Std.U64 → Result (Option (low.posint.PosInt N))
+namespace rsa.low.x86_64.rsaz
+
+abbrev Red := Std.Array Std.U64 40#usize
+abbrev Norm := Std.Array Std.U64 16#usize
+
+opaque norm2red : low.x86_64.cpu.HaveAvx2 → Red → Norm → Result Red
+opaque red2norm : low.x86_64.cpu.HaveAvx2 → Norm → Red → Result Norm
+opaque scatter : low.x86_64.cpu.HaveAvx2 → Table → Red → Std.U32 → Result Table
+opaque gather : low.x86_64.cpu.HaveAvx2 → Red → Table → Std.U32 → Result Red
+
+opaque Routines.mul : Routines → Red → Red → Red → Result Red
+opaque Routines.mul_by : Routines → Red → Red → Result Red
+opaque Routines.mul_self : Routines → Red → Result Red
+opaque Routines.sqr : Routines → Red → Red → Std.I32 → Result Red
+opaque Routines.sqr_by : Routines → Red → Std.I32 → Result Red
+
+end rsa.low.x86_64.rsaz
 
 /-- The coefficient words are arbitrary. The quoted `mod_inverse` only
 writes the used prefix of a zeroed array. The translated constructor

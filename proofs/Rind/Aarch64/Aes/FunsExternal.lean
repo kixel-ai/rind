@@ -3,7 +3,7 @@ public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Aes.Types
 public import Rind.Aarch64.AesGcmModel
 public import Rind.Aarch64.AesBlock
-public import Rind.Aarch64.AesCtr8
+public import Rind.Aarch64.AesCbc
 public import Rind.AesModesBytes
 public import Rind.AesModes
 @[expose] public section
@@ -427,6 +427,235 @@ def ctrChunks {N : Usize} (nonce : Std.Array U8 12#usize) (keys : Std.Array (Std
       (by rw [rind.modes.length_flatMap16]; simp))
     (by simp))
 
+/-! The safe CBC helpers pass the IV, round keys, slice pointer and block count
+in x0–x3. The empty-slice return leaves the same empty result.
+
+```rust
+macro_rules! aes_cbc_encrypt_kernel {
+    ($asm:ident, $name:ident, $keys:literal, $section:literal) => {
+        #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
+        unsafe extern "C" fn $asm(
+            iv: &[u8; 16],
+            round_keys: &[RoundKey; $keys],
+            blocks: *mut [u8; 16],
+            count: usize,
+        ) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                // v31 holds the chain before its final XOR. Fold that key
+                // into the first round and compensate for it in the IV.
+                "ldr q16, [x1, #(16 * ({keys} - 1))]",
+                "ldr q17, [x1]",
+                "eor v17.16b, v17.16b, v16.16b",
+                ".irp k,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if \\k <= {penult}",
+                "ldr q\\k, [x1, #(16 * (\\k - 17))]",
+                ".endif",
+                ".endr",
+                "ldr q31, [x0]",
+                "eor v31.16b, v31.16b, v16.16b",
+                "cbz x3, 2f",
+                "1:",
+                "ldr q0, [x2]",
+                "eor v0.16b, v0.16b, v17.16b",
+                "aese v31.16b, v0.16b",
+                "aesmc v31.16b, v31.16b",
+                ".irp k,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if \\k <= {penult}",
+                "aese v31.16b, v\\k\\().16b",
+                ".if \\k < {penult}",
+                "aesmc v31.16b, v31.16b",
+                ".endif",
+                ".endif",
+                ".endr",
+                "eor v0.16b, v31.16b, v16.16b",
+                "str q0, [x2]",
+                "add x2, x2, #16",
+                "subs x3, x3, #1",
+                "b.ne 1b",
+                "2:",
+                "ret",
+                keys = const $keys,
+                penult = const $keys + 15,
+            );
+        }
+
+        fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {
+            if blocks.is_empty() {
+                return;
+            }
+            // SAFETY: the hardware key token selects this routine, and the
+            // kernel reads only the schedule and IV and writes `blocks`.
+            unsafe {
+                asm_call!(unsafe extern "C" $asm(
+                    iv,
+                    round_keys,
+                    blocks.as_mut_ptr(),
+                    blocks.len()
+                ))
+            }
+        }
+    };
+}
+
+aes_cbc_encrypt_kernel!(
+    aes128_cbc_encrypt_asm,
+    aes128_cbc_encrypt,
+    11,
+    "__TEXT,__text_cbc_e128"
+);
+aes_cbc_encrypt_kernel!(
+    aes192_cbc_encrypt_asm,
+    aes192_cbc_encrypt,
+    13,
+    "__TEXT,__text_cbc_e192"
+);
+aes_cbc_encrypt_kernel!(
+    aes256_cbc_encrypt_asm,
+    aes256_cbc_encrypt,
+    15,
+    "__TEXT,__text_cbc_e256"
+);
+
+macro_rules! aes_cbc_decrypt_kernel {
+    ($asm:ident, $name:ident, $keys:literal, $section:literal) => {
+        #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
+        unsafe extern "C" fn $asm(
+            iv: &[u8; 16],
+            round_keys: &[RoundKey; $keys],
+            blocks: *mut [u8; 16],
+            count: usize,
+        ) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                "cbz x3, 4f",
+                "ldr q31, [x0]",
+                ".irp k,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if \\k <= {last}",
+                "ldr q\\k, [x1, #(16 * (\\k - 16))]",
+                ".endif",
+                ".endr",
+                "lsr x4, x3, #3",
+                "and x5, x3, #7",
+                "cbz x4, 2f",
+                "1:",
+                "ldr q16, [x1]",
+                "ldr q17, [x1, #16]",
+                "ldp q0, q1, [x2]",
+                "ldp q2, q3, [x2, #32]",
+                "ldp q4, q5, [x2, #64]",
+                "ldp q6, q7, [x2, #96]",
+                ".irp k,16,17,18,19,20,21,22,23,24,25,26,27,28,29",
+                ".if \\k < {last}",
+                ".irp r,v0.16b,v1.16b,v2.16b,v3.16b,v4.16b,v5.16b,v6.16b,v7.16b",
+                "aesd \\r, v\\k\\().16b",
+                ".if \\k + 1 < {last}",
+                "aesimc \\r, \\r",
+                ".endif",
+                ".endr",
+                ".endif",
+                ".endr",
+                // Reuse the first two key registers for the previous
+                // ciphertexts. Save block seven before overwriting it.
+                "ldp q16, q17, [x2, #96]",
+                "eor v7.16b, v7.16b, v{last}.16b",
+                "eor v7.16b, v7.16b, v16.16b",
+                "ldp q16, q17, [x2, #64]",
+                "eor v6.16b, v6.16b, v{last}.16b",
+                "eor v6.16b, v6.16b, v17.16b",
+                "eor v5.16b, v5.16b, v{last}.16b",
+                "eor v5.16b, v5.16b, v16.16b",
+                "ldp q16, q17, [x2, #32]",
+                "eor v4.16b, v4.16b, v{last}.16b",
+                "eor v4.16b, v4.16b, v17.16b",
+                "eor v3.16b, v3.16b, v{last}.16b",
+                "eor v3.16b, v3.16b, v16.16b",
+                "stp q4, q5, [x2, #64]",
+                "ldp q16, q17, [x2]",
+                "eor v2.16b, v2.16b, v{last}.16b",
+                "eor v2.16b, v2.16b, v17.16b",
+                "eor v1.16b, v1.16b, v{last}.16b",
+                "eor v1.16b, v1.16b, v16.16b",
+                "eor v0.16b, v0.16b, v{last}.16b",
+                "eor v0.16b, v0.16b, v31.16b",
+                "ldr q17, [x2, #112]",
+                "mov v31.16b, v17.16b",
+                "stp q6, q7, [x2, #96]",
+                "stp q2, q3, [x2, #32]",
+                "stp q0, q1, [x2]",
+                "add x2, x2, #128",
+                "subs x4, x4, #1",
+                "b.ne 1b",
+                "2:",
+                "cbz x5, 4f",
+                "3:",
+                "ldr q16, [x1]",
+                "ldr q17, [x1, #16]",
+                "ldr q0, [x2]",
+                ".irp k,16,17,18,19,20,21,22,23,24,25,26,27,28,29",
+                ".if \\k < {last}",
+                "aesd v0.16b, v\\k\\().16b",
+                ".if \\k + 1 < {last}",
+                "aesimc v0.16b, v0.16b",
+                ".endif",
+                ".endif",
+                ".endr",
+                "ldr q16, [x2]",
+                "eor v0.16b, v0.16b, v{last}.16b",
+                "eor v0.16b, v0.16b, v31.16b",
+                "str q0, [x2]",
+                "mov v31.16b, v16.16b",
+                "add x2, x2, #16",
+                "subs x5, x5, #1",
+                "b.ne 3b",
+                "4:",
+                "ret",
+                last = const $keys + 15,
+            );
+        }
+
+        fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {
+            if blocks.is_empty() {
+                return;
+            }
+            // SAFETY: the hardware key token selects this routine, and the
+            // kernel reads only the schedule and IV and writes `blocks`.
+            unsafe {
+                asm_call!(unsafe extern "C" $asm(
+                    iv,
+                    round_keys,
+                    blocks.as_mut_ptr(),
+                    blocks.len()
+                ))
+            }
+        }
+    };
+}
+
+aes_cbc_decrypt_kernel!(
+    aes128_cbc_decrypt_asm,
+    aes128_cbc_decrypt,
+    11,
+    "__TEXT,__text_cbc_d128"
+);
+aes_cbc_decrypt_kernel!(
+    aes192_cbc_decrypt_asm,
+    aes192_cbc_decrypt,
+    13,
+    "__TEXT,__text_cbc_d192"
+);
+aes_cbc_decrypt_kernel!(
+    aes256_cbc_decrypt_asm,
+    aes256_cbc_decrypt,
+    15,
+    "__TEXT,__text_cbc_d256"
+);
+
+```
+-/
+
 namespace aes
 def low.aarch64.aes_ctr.aes128_ctr8 := ctrChunks (N := 11#usize)
 def low.aarch64.aes_ctr.aes192_ctr8 := ctrChunks (N := 13#usize)
@@ -467,14 +696,32 @@ def low.aarch64.aes.aes128_invert_asm := invertKeys (N := 11#usize) .AES_128 rfl
 def low.aarch64.aes.aes192_invert_asm := invertKeys (N := 13#usize) .AES_192 rfl
 def low.aarch64.aes.aes256_invert_asm := invertKeys (N := 15#usize) .AES_256 rfl
 
-/-! AES-CBC's chained `AESE`, in inline assembly so that its destination is
-the chaining register: modelled by hand as `vaeseq_u8` of its operands, the
-`AESE` it runs, which `Rind.Aarch64.Neon` models and `admin/neon-vectors.rs`
-tests. -/
+open rind.simd in
+def cbcBlocks (bs : Slice (Std.Array U8 16#usize)) (f : Nat → BitVec 128) :
+    Slice (Std.Array U8 16#usize) :=
+  Slice.from ((List.range bs.length).map fun i => storeBytes (f i))
+    (by rw [List.length_map, List.length_range]; exact Slice.length_ineq bs)
 
-def low.aarch64.aes_cbc.aese_chained (y b : core.core_arch.arm_shared.neon.uint8x16_t) :
-    Result core.core_arch.arm_shared.neon.uint8x16_t :=
-  core.core_arch.arm_shared.neon.generated.vaeseq_u8 y b
+open rind.simd in
+def cbcArgs {N : Usize} (iv : Std.Array U8 16#usize)
+    (keys : Std.Array (Std.Array U8 16#usize) N)
+    (blocks : Slice (Std.Array U8 16#usize)) : aesBlock.Cbc :=
+  ⟨N.val - 1, keys.val.map (fun k => loadBytes k.val), loadBytes iv.val,
+    fun i => loadBytes blocks.val[i]!.val⟩
+
+/-- The exact blocks stored by `aesBlock.cbcEnc_correct` and `aesBlock.cbcDec_correct`. -/
+def cbcApply {N : Usize} (dec : Bool) (iv : Std.Array U8 16#usize)
+    (keys : Std.Array (Std.Array U8 16#usize) N)
+    (blocks : Slice (Std.Array U8 16#usize)) :
+    Result (Slice (Std.Array U8 16#usize)) :=
+  ok (cbcBlocks blocks ((cbcArgs iv keys blocks).output dec))
+
+def low.aarch64.aes_cbc.aes128_cbc_encrypt := cbcApply (N := 11#usize) false
+def low.aarch64.aes_cbc.aes192_cbc_encrypt := cbcApply (N := 13#usize) false
+def low.aarch64.aes_cbc.aes256_cbc_encrypt := cbcApply (N := 15#usize) false
+def low.aarch64.aes_cbc.aes128_cbc_decrypt := cbcApply (N := 11#usize) true
+def low.aarch64.aes_cbc.aes192_cbc_decrypt := cbcApply (N := 13#usize) true
+def low.aarch64.aes_cbc.aes256_cbc_decrypt := cbcApply (N := 15#usize) true
 
 /-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
 `Rind.Aarch64.VgAesGcm`'s axioms give their results. -/

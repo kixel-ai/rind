@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as directory:
     validate_reviewed_sources(root)
 
 replay = Path(__file__).resolve().with_name("kernel-replay.lean")
+toolchain = replay.parent.parent / "proofs/lean-toolchain"
 fixtures = {
     "VerifiedGarbage.Spec": "def spec : Nat := 0",
     "VgOwned.Rsa.AArch64": "def registration : Nat := 0",
@@ -81,7 +82,7 @@ theorem clean : True := trivial
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
-    env = dict(os.environ, LEAN_PATH=directory, ELAN_TOOLCHAIN=Path("lean-toolchain").read_text().strip())
+    env = dict(os.environ, LEAN_PATH=directory, ELAN_TOOLCHAIN=toolchain.read_text().strip())
     (root / "allowed").write_text(
         '["rind","aarch64","mul_mont_spec_generated"]\n'
         '["hol"]\n["rind","x86_64","bignum_eq_spec_generated"]\n'

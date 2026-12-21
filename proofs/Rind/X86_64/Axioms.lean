@@ -311,8 +311,8 @@ change to the trust base.
 the compiled certificate checker for bit identities. The mode proofs
 consume the key and GHASH contracts that setup establishes.
 The CBC and GCM iterators are the quoted models in
-`AesNohwCbcModel` and `AesGcmModel`. For SSSE3, `VpaesModel` quotes
-the Rust wrappers. The seven System V bindings below connect opaque
+`AesNohwCbcModel` and `AesGcmModel`. For SSSE3, Aeneas translates
+the Rust wrappers down to the opaque assembly calls in `VpaesModel`. The seven System V bindings below connect opaque
 calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.nohwNew witnesses rind.x86_64.low.x86_64.aes_nohw.new_spec; outside facts: [] -/
@@ -7031,6 +7031,37 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms mont_products
+
+/-- info: rind.x86_64.witness.rsaPrivateRsaz witnesses rind.x86_64.private_op_rsaz_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
+ low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok none,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness private_op_rsaz_spec using witness.rsaPrivateRsaz
+
+/-- info: 'rind.x86_64.private_op_rsaz_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call.rsamont] -/
+#guard_msgs in
+#print axioms private_op_rsaz_spec
 
 /-- info: rind.x86_64.witness.rsa2048Private witnesses rind.x86_64.private_op_rsa2048_spec; outside facts: [∃ o,
    low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o,

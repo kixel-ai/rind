@@ -138,7 +138,7 @@ theorem PackedRead.addrs {m a i j} (f : PackedRead m a i j) (s : State) :
   cases f <;> cases m <;> rfl
 
 private theorem addMemory (a b : BitVec 256) :
-      BitVec.packedBinOp (simdW := .W256) .W32 (· + ·) a b =
+    BitVec.packedBinOp (simdW := .W256) Width.W32.toLaneWidth (· + ·) a b =
       join .l256 (VG.X86_64.XBinOp.paddd.eval (a.extractLsb' 0 128) (b.extractLsb' 0 128))
         (VG.X86_64.XBinOp.paddd.eval (a.extractLsb' 128 128) (b.extractLsb' 128 128)) := by
   have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
