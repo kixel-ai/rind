@@ -114,7 +114,8 @@ HACL* <https://github.com/hacl-star/hacl-star>, Vale
   OpenSSL's aesni-gcm-x86_64, which OpenSSL releases under Apache-2.0.
   proofs/Rind/Vale.lean translates the associated spec, and
   proofs/Rind/HaclAes.lean HACL*'s specs/Spec.AES.fst, Spec.Agile.Cipher
-  and Spec.Agile.CTR, with the lib/ and Spec.GaloisField parts they use.
+  and Spec.Agile.CTR, with the lib/ and Spec.GaloisField parts they use, and
+  proofs/Rind/Argon2/HaclBlake2.lean HACL*'s specs/Spec.Blake2.fst.
   The same HACL* revision supplies the Vale excerpts in
   proofs/upstream-statements/hacl-star and their copies in the
   docstrings of proofs/Rind/X86_64/ValeAesGcm.lean.

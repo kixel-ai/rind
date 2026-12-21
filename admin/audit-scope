@@ -72,7 +72,7 @@ LEAN_MODEL = re.compile(
     r"|AesModesBytes|AesKw|HaclAes|Rsa|Ed25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|HaclRfc8439|S2nMlKem"
     r"|HolSha1|Hacl/RsaPss)\.lean$"
     r"|/(SignatureBuffer|RsaOaepApi|GcmKey|HkdfExpand|AesGcmModel)\.lean$"
-    r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
+    r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HaclBlake2|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
     r"|/(X86_64|Aarch64)/Argon2\.lean$"
 )
 LEAN_AXIOMS = "Lean TCB: files that state axioms"

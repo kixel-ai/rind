@@ -142,10 +142,17 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
     "Rind.Der.Oid": ("X.690's DER of object identifiers", None),
     "Rind.Argon2.Spec": ("RFC 9106's Argon2id indexing", None),
-    "Rind.Argon2.BlakeSpec": ("RFC 7693's BLAKE2b", None),
+    # `Rind.Argon2.HaclBlakeSpec` grounds the one-shot hash, not the streaming
+    # invariant stated over it.
+    "Rind.Argon2.BlakeSpec": ("RFC 7693's BLAKE2b streaming invariant", ("Rind.Argon2.Hashes",)),
     "Rind.Argon2.HashSpec": ("RFC 9106's H0 and variable-length hash H'", None),
     "Rind.Argon2.BlockSpec": ("RFC 9106's compression function G", None),
-    "Rind.Argon2.MixingSpec": ("RFC 9106's BlaMka permutation P", None),
+    # BLAKE2b's round, `mix` and `schedule` are grounded through
+    # `Rind.Argon2.HaclBlakeSpec`; only the BlaMka permutation awaits.
+    "Rind.Argon2.MixingSpec": (
+        "RFC 9106's BlaMka permutation P",
+        ("Rind.Argon2.blaMka", "Rind.Argon2.modifiedAdd", "Rind.Argon2.permute"),
+    ),
     "Rind.Argon2.TraversalSpec": ("RFC 9106's memory traversal and tag", None),
 }
 
