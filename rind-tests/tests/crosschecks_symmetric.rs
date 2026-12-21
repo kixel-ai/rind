@@ -1390,16 +1390,14 @@ mod aead {
         ),
     ];
 
-    /// Seals `msg` through a `Sealer`, in the pieces `cuts` (offsets into it,
-    /// in any order, repeats making empty pieces) split it into, and its AAD
-    /// in three, then checks
-    /// that aws-lc-rs's and RustCrypto's one-shot seals match, and that the
-    /// one-shot open opens it.
+    /// Seal with the given AAD pieces and message cuts (in any order,
+    /// repeats making empty updates). Compare with aws-lc-rs and RustCrypto
+    /// and open with rind, all three taking the joined AAD.
     fn check_sealer(
         (ours, theirs, independent): (&'static Algorithm, &'static theirs::Algorithm, Independent),
         key: &[u8],
         nonce: [u8; 12],
-        aad: &[u8],
+        pieces: &[&[u8]],
         msg: &[u8],
         cuts: &[usize],
     ) -> Result<(), TestCaseError> {
@@ -1409,7 +1407,7 @@ mod aead {
         cuts.sort_unstable();
         let mut sealed = msg.to_vec();
         let unique = Nonce::assume_unique_for_key(nonce);
-        let mut sealer = Sealer::new(&ours, unique, &thirds(aad)).unwrap();
+        let mut sealer = Sealer::new(&ours, unique, pieces).unwrap();
         let mut start = 0;
         for &cut in cuts.iter().chain(&[msg.len()]) {
             sealer.update(&mut sealed[start..cut]).unwrap();
@@ -1417,6 +1415,8 @@ mod aead {
         }
         sealed.extend_from_slice(sealer.finish().as_ref());
 
+        let joined = pieces.concat();
+        let aad = joined.as_slice();
         let mut theirs_sealed = msg.to_vec();
         theirs::LessSafeKey::new(theirs::UnboundKey::new(theirs, key).unwrap())
             .seal_in_place_append_tag(
@@ -1444,7 +1444,20 @@ mod aead {
         let msg: Vec<u8> = (0..3200u32).map(|i| (i * 7 + 3) as u8).collect();
         let boundaries = [16, 32, 64, 128, 3072];
         for algorithm in SEALERS {
+            // Empty pieces before, between and after nonempty pieces must
+            // not end the AAD or pad a partial MAC block.
+            let aad = &msg[100..165];
+            for cut in [15, 16, 17, 31, 32, 33] {
+                let (head, tail) = aad.split_at(cut);
+                let pieces = [&[][..], head, &[], &[], tail, &[]];
+                let cuts = [0, 16, 16, 64];
+                check_sealer(algorithm, &[5; 32], [3; 12], &pieces, &msg[..65], &cuts).unwrap();
+            }
+            for pieces in [&[][..], &[&[][..]], &[aad]] {
+                check_sealer(algorithm, &[5; 32], [3; 12], pieces, &[], &[]).unwrap();
+            }
             for aad in [&b""[..], b"aad", &msg[..17], &msg[..1100]] {
+                let aad = &thirds(aad);
                 check_sealer(algorithm, &[5; 32], [3; 12], aad, &[], &[]).unwrap();
                 check_sealer(algorithm, &[5; 32], [3; 12], aad, &[], &[0, 0]).unwrap();
                 check_sealer(algorithm, &[5; 32], [3; 12], aad, &msg[..1100], &[25]).unwrap();
@@ -1452,29 +1465,30 @@ mod aead {
             for b in boundaries {
                 for cut in [b - 1, b, b + 1] {
                     let msg = &msg[..(b + 20).min(msg.len())];
-                    check_sealer(algorithm, &[5; 32], [3; 12], b"aad", msg, &[cut]).unwrap();
+                    check_sealer(algorithm, &[5; 32], [3; 12], &thirds(b"aad"), msg, &[cut])
+                        .unwrap();
                 }
             }
             for piece in [1, 15, 16, 17, 63, 64, 65] {
                 let msg = &msg[..300];
                 let cuts: Vec<usize> = (piece..msg.len()).step_by(piece).collect();
-                check_sealer(algorithm, &[5; 32], [3; 12], b"aad", msg, &cuts).unwrap();
+                check_sealer(algorithm, &[5; 32], [3; 12], &thirds(b"aad"), msg, &cuts).unwrap();
             }
         }
     }
 
     proptest! {
-        // Messages of random lengths cut at random points, repeats among
-        // them.
+        // Partition the AAD and the message independently.
         #[test]
         fn sealer(
             algorithm in proptest::sample::select(&SEALERS[..]),
             key in any::<[u8; 32]>(),
             nonce in any::<[u8; 12]>(),
-            aad in vec(any::<u8>(), 0..100),
+            aad in vec(vec(any::<u8>(), 0..33), 0..9),
             msg in vec(any::<u8>(), 0..1100),
             cuts in vec(any::<Index>(), 0..8),
         ) {
+            let aad: Vec<_> = aad.iter().map(Vec::as_slice).collect();
             let cuts: Vec<usize> = cuts.iter().map(|cut| cut.index(msg.len() + 1)).collect();
             check_sealer(algorithm, &key, nonce, &aad, &msg, &cuts)?;
         }
