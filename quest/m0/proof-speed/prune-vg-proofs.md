@@ -8,7 +8,7 @@ Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA
 
 ## Plan
 
-Slice 3 moved the shared Blowfish, RC4 and RC2 helpers into `VgOwned`, split Brainpool and P-224 from the retained curve modules, and removed the resulting unreachable VG modules. The importer closure is 3,497 tracked modules (3,499 including generated P-256 tables). The implementation PR is https://github.com/kixel-ai/rind/pull/2363.
+Slice 3 moved the shared Blowfish, RC4 and RC2 helpers into `VgOwned`, split Brainpool and P-224 from the retained curve modules, and removed the resulting unreachable VG modules. The implementation PR is https://github.com/kixel-ai/rind/pull/2363.
 
 Remaining work measures the AArch64, x86 without AVX-512, HMAC AVX-512 FP16 and prehashed ML-KEM rows. Profile the Zen 5 AES-GCM seal variance before changing that path. After https://github.com/kixel-ai/rind/pull/2070 lands, consolidate `VgOwned/` and `VerifiedGarbage/Artifacts/`. The final slice must record clean build sizes, crates.io tarball size and cold/warm `admin/prove lean` times.
 
@@ -103,6 +103,31 @@ lines to 3,497 tracked modules and 1,076,749 lines. The deleted modules account 
 2,892,752 bytes of existing `.olean` outputs on this host. The build output
 still contains stale files until a clean rebuild. No ArmPilot, VgLinked curve
 constructor, or x86 AES-GCM Rust path was changed.
+
+### Slice 5
+
+The 40 x86-64 and 26 AArch64 assembly roots are unchanged. AES-CTR now
+uses only the whole-block scrub proof and the shared counter lemmas.
+AES-GCM uses the buffer and block-call lemmas directly. SHA-3 retains the
+Keccak literals and ML-KEM caller proofs. These cuts remove CCM, CFB,
+CFB8, ECB, OCB, OFB, SIV, the unused mode proofs and the ML-DSA
+implementation. The importer still roots the ML-DSA spec for `Rind.VgMlDsa`
+and VAES CBC decryption for Rind. Retained registrations and their callees
+still use `Proof.Variants`.
+
+| Tracked Lean sources | Modules before → after | Lines before → after |
+|---|---:|---:|
+| `VerifiedGarbage/` | 3,497 → 3,385 | 1,076,749 → 1,051,550 |
+| `VgOwned/` | 10 → 15 | 794 → 1,200 |
+
+Together these libraries shed 107 modules, 24,793 lines and 8,933,968 bytes
+of `.olean` files (585,159,320 → 576,225,352 bytes). To reproduce, build
+`lake build VgOwned VerifiedGarbage` from `proofs/` with Lean 4.36.0 on
+each revision after `admin/import-vg-models --tables`. For each tracked
+`.lean` file in those two trees, count newlines and sum the matching
+`.olean` size under `proofs/verified-garbage/.lake/build/lib/lean/`.
+This excludes stale outputs, generated P-256 tables, IR and sidecars.
+
 ## Related
 
 - [Cache per-module kernel-replay verdicts via main-only actions/cache](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) - provides the single unified per-module replay cache covering unchanged VG modules

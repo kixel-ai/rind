@@ -386,6 +386,62 @@ def prune(module, data):
         if n != count:
             sys.exit(f"admin/import-vg-models: review the proof edits for {module} at {REV}")
 
+    # SHA-3's generic permutation also carried checks for ML-DSA callers.
+    # Keep the ML-KEM summaries and both of their backend instances.
+    if module == "VerifiedGarbage.Proof.Sha3.X86_64.Scrub":
+        replace(r"^import VerifiedGarbage\.Proof\.MlDsa\.X86_64\.CalleeLit$", "import VgOwned.Proof.Sha3.X86_64.CalleeLit")
+        replace(r"^meta import VerifiedGarbage\.Proof\.MlDsa\.X86_64\.CalleeLit$", "meta import VgOwned.Proof.Sha3.X86_64.CalleeLit")
+    if module == "VerifiedGarbage.Proof.Sha3.AArch64.Variant":
+        replace(r"^(?:public|meta) import VerifiedGarbage\.Impl\.MlDsa\..*\n", count=8)
+        replace(r"^/-! ### `Sha3\.AArch64\.Callers\.MlDsa`.*\n\nsection\n\n")
+        replace(r"^/-!\n# Constant time of ML-DSA's calls(?s:.*?)^end\n\nend\n\n")
+        replace(r"^  mldsaNttTaint : ∃(?s:.*?)(?=^theorem fdepth_of_noFrames)")
+        replace(r"\(ML-KEM, ML-DSA\)", "(ML-KEM)")
+        replace(r" \(`taint_decide_generic`,\n`Callers/MlDsa\.lean`\)", "")
+    if module in (
+        "VerifiedGarbage.Proof.Sha3.AArch64.Variant",
+        "VerifiedGarbage.Proof.Sha3.AArch64.Scalar.Backend",
+        "VerifiedGarbage.Proof.Sha3.AArch64.Sha3.Backend",
+    ):
+        replace(r"^  mldsa\w+Taint := Callers\.mldsa\w+Taint _ \w+\n(?:\n)?", count=9)
+
+    if module == "VerifiedGarbage.Proof.Aes.ScrubLocal":
+        # Apply this module's byte locality directly to each 16-byte block.
+        replace(r"^import VerifiedGarbage\.Proof\.AesCbc\.Wipe\n")
+        replace(r"lie in\n\(`Proof/Aes/X86_64/ModesScrub.*$", "lie in.")
+        replace(r" :=\n  Proof\.AesCbc\.Wipe\.blocksAt_congr .*",
+                " := by\n  simp only [Spec.Cbc.blocksAt]\n"
+                "  refine List.map_congr_left fun i hi => bytesAt_of h ?_\n"
+                "  have := List.mem_range.mp hi\n  omega_using [this, hn]")
+    if module == "VerifiedGarbage.Proof.AesCtr.Ctr32":
+        replace(r"^import VerifiedGarbage\.Proof\.AesSiv\.Ctr32\nimport VerifiedGarbage\.Proof\.AesSiv\.Words$",
+                "import VgOwned.Proof.Aes.Counter\nimport VerifiedGarbage.Proof.Gcm.Ctr")
+        replace(r"Proof\.(?:AesSiv|AesCcm)\.", "Proof.Aes.Counter.", count=12)
+        replace(r"Spec\.Siv\.beNat", "Proof.Aes.Counter.beVal", count=3)
+        replace(r"Spec\.Siv\.be128", "Proof.Aes.Counter.be128", count=2)
+    if module == "VerifiedGarbage.Impl.AesCtr.X86_64.Fn":
+        replace(r"^public import VerifiedGarbage\.Impl\.(?:AesCtr\.X86_64\.Final|StackScratch\.X86_64)\n", count=2)
+        replace(r"^/-- `Spec\.Ctr\.aesFinalApi`(?s:.*?)\n\n")
+    if module == "VerifiedGarbage.Proof.Aes.X86_64.BlocksVariant":
+        replace(r"^public import VerifiedGarbage\.(?:Spec\.(?:Cfb8?|Ofb|Ocb|AesEcb)\.Contract|Impl\.Aes(?:Cfb8?|Ofb|Ocb)\.X86_64)\n", count=9)
+        replace(r"^An implementation also gives the residue analyses(?s:.*?)(?=^-/)")
+        replace(r"^/-- `vg_aes_ocb_init`(?s:.*?)\n\n")
+    if module == "VerifiedGarbage.Proof.AesGcm.X86_64.ContiguousMasks":
+        replace(r"^public import VerifiedGarbage\.Proof\.AesOcb\.X86_64\.Callee$", "public import VgOwned.Proof.Aes.X86_64.BlockCall")
+        replace(r"^open VG\.Proof\.AesOcb\.X86_64 ", "open VG.Proof.Aes.X86_64.BlockCall ", count=2)
+        replace(r"VG\.Proof\.AesOcb\.X86_64\.blk_rel", "VG.Proof.Aes.X86_64.BlockCall.blk_rel")
+    # Three clients imported BytesAt without using it. Check the other
+    # four clients' references alongside their imports at the pinned revision.
+    if module.startswith("VerifiedGarbage.Proof.AesGcm.AArch64."):
+        client = module.removeprefix("VerifiedGarbage.Proof.AesGcm.AArch64.")
+        uses = {"Stitch.ShortSeal": 5, "Stitch.OpenSh": 4,
+                "DirectGather.MediumLayout": 4, "DirectGather.LeafCT": 5}
+        if client in uses:
+            replace(r"^import VerifiedGarbage\.Proof\.AesCcm\.BytesAt$", "import VgOwned.Proof.Framework.BytesAt")
+            replace(r"Proof\.AesCcm\.", "Proof.Framework.BytesAt.", count=uses[client])
+        elif client in ("Stitch.ShortCT", "Stitch.ShortOpenCT", "Contiguous.Short"):
+            replace(r"^import VerifiedGarbage\.Proof\.AesCcm\.BytesAt\n")
+
     # These files are generic byte, vector-lane and word-pair lemmas. Keep
     # their source in the owned tree so importing one cannot retain the
     # algorithm whose directory first happened to contain the helper.
