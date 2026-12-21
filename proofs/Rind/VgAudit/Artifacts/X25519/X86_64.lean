@@ -3,12 +3,10 @@ module
 public import Rind.VgAudit
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Artifacts.X25519.X86_64
-import all VerifiedGarbage.Artifacts.X25519.X86_64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.x86_64.vg_x25519_exchange_ifma.artifact :=
-  rind.vg.artifact VG.Artifacts.X25519.X86_64.artifacts "vg_x25519_exchange_ifma" (by decide +kernel)
+example : rind.vg.x86_64.vg_x25519_exchange_ifma.artifact.name = "vg_x25519_exchange_ifma" := rfl
 
 public def rind.vg.x86_64.vg_x25519_exchange_ifma :
     rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_x25519_exchange_ifma" :=
@@ -18,8 +16,7 @@ public def rind.vg.x86_64.vg_x25519_exchange_ifma :
 #guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_x25519_exchange_ifma
 
-@[expose] public def rind.vg.x86_64.vg_x25519_base_ifma.artifact :=
-  rind.vg.artifact VG.Artifacts.X25519.X86_64.artifacts "vg_x25519_base_ifma" (by decide +kernel)
+example : rind.vg.x86_64.vg_x25519_base_ifma.artifact.name = "vg_x25519_base_ifma" := rfl
 
 public def rind.vg.x86_64.vg_x25519_base_ifma :
     rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_x25519_base_ifma" :=

@@ -34,7 +34,7 @@ structure Pin where
 /-- Where `admin/tcb-allowlist` names a module's source. -/
 def fileOf (m : Name) : String :=
   let path := "/".intercalate (m.components.map (·.toString (escape := false)))
-  if [`VerifiedGarbage, `RindIsa, `AvxIfma, `Cosim, `ArmPilot].contains m.getRoot then
+  if [`VerifiedGarbage, `VgOwned, `RindIsa, `AvxIfma, `Cosim, `ArmPilot].contains m.getRoot then
     s!"proofs/verified-garbage/{path}.lean"
   else if [`Curve25519Dalek, `ForHumans, `Proofs].contains m.getRoot then
     s!"proofs/curve25519-dalek/{path}.lean"

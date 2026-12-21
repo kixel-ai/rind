@@ -12,7 +12,7 @@ rind = { path = "../rind" }
 [dev-dependencies]
 rind-bench-common = { path = "../rind-bench-common" }
 aes-gcm = "0.11"
-argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 aws-lc-rs = { version = "1.19", features = ["non-fips"], default-features = false }
 chacha20poly1305 = "0.11"
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
@@ -63,6 +63,7 @@ swole = { workspace = true }
 # restrictions through `VG_CPU_FEATURES`.
 verified-garbage = { git = "https://github.com/pyca/verified-garbage", rev = "c692639e134fb199aac147ef6883c4f064390d62", features = ["cpu-features-env"] }
 x-wing = { version = "0.1.1", features = ["getrandom"] }
+zeroize = "1.9"
 x25519-dalek = { version = "3", features = ["getrandom"] }
 
 # Graviola supports only these.

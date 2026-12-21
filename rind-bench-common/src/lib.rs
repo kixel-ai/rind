@@ -1,5 +1,5 @@
 //! What the bench targets share: the inputs their rows take, and the DIT
-//! guard rind's rows hold.
+//! guard shared by rind and verified-garbage.
 //!
 //! A benchmark's name is its file, then its modules, its function, and its
 //! argument, as swole names it: `rind-bench/benches/sha2.rs::sha256::rind[32B]`.
@@ -173,9 +173,9 @@ pub const GCM_ROWS: [Aead; 9] = [
 /// packet, where the toggle is the largest and a typical share of a call.
 pub const DIT_PER_CALL_AEAD_ROWS: [Aead; 2] = [AEAD_ROWS[0], AEAD_ROWS[2]];
 
-/// rind's input, built with a [`rind::cpu::Dit`] guard its calls run under:
-/// on a CPU with DIT, the report times rind as a caller holding it across its
-/// calls, as MoQ does. Elsewhere the guard does nothing.
+/// An input that holds [`rind::cpu::Dit`] across the timed loop. On CPUs with
+/// DIT, both rind and verified-garbage observe the thread's enabled DIT bit.
+/// Elsewhere the guard does nothing.
 ///
 /// rind's rows are timed again without it, in a `dit_per_call` module on
 /// aarch64 alone, the one architecture with DIT, so the report shows what a
@@ -198,7 +198,7 @@ impl<T> Dit<T> {
     }
 }
 
-/// The setup of a rind row with no input of its own: only the guard.
+/// Holds DIT for a row with no other input.
 pub fn dit() -> Dit<()> {
     Dit::hold(())
 }
@@ -305,7 +305,7 @@ pub fn restore<K>(open: &mut Open<K>) {
     pt.copy_from_slice(ct);
 }
 
-/// [`restore`], for rind's rows, which hold their input under a DIT guard.
+/// [`restore`], for rows that hold their input under a DIT guard.
 pub fn restore_dit<K>(open: &mut Dit<Open<K>>) {
     restore::<K>(open);
 }

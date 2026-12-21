@@ -1,7 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Mont.Words
-import VerifiedGarbage.Proof.Rc2.PairMem
+import VgOwned.Proof.Mont.PairMem
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.InstancePriority
@@ -69,7 +69,7 @@ theorem val32_congr {m m' : Mem} {base : Addr} {d : Nat} :
 /-- A 64-bit word is two 32-bit words. -/
 theorem word_eq_w32 (m : Mem) (base : Addr) (d : Nat) :
     (word m base d).toNat = w32 m base d + 2 ^ 32 * w32 m base (d + 4) := by
-  rw [word, Rc2.Word32.read64_pair, BitVec.toNat_append,
+  rw [word, Mont.Word32.read64_pair, BitVec.toNat_append,
     ← Nat.shiftLeft_add_eq_or_of_lt (m.readW (off base d) 32).isLt, Nat.shiftLeft_eq, Offset.add_add]
   simp only [w32, off]
   omega_using []

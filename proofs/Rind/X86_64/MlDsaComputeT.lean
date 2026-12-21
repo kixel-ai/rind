@@ -120,7 +120,7 @@ def t0Bytes (T : ℕ → Poly) (k : ℕ) : List Byte :=
   (List.range k).flatMap fun i => bitPack ((T i).map fun c => (power2Round c).2) (2 ^ (d - 1) - 1) (2 ^ (d - 1))
 
 set_option maxHeartbeats 1000000 in
-theorem compute_t_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L : Usize)
+theorem compute_t_spec (hcpu : MlDsaRoutines.Simd) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L : Usize)
     (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7)
     (polys : Slice Coeffs) (hpl : polys.length = K.val * L.val + L.val + K.val)
     (Ahat : List (List Poly)) (s1Hat : List Poly) (s2 : List IPoly)
@@ -190,10 +190,10 @@ theorem compute_t_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : 
     have hs1get : ∀ m < L.val, s1h.val[m]! = polys.val[K.val * L.val + m]! := by
       intro m hm
       rw [hs1h, List.getElem!_slice _ _ _ _ ⟨by rw [hpl', hkl1, hkl]; omega, by rw [hkl1, hkl]; omega⟩, hkl]
-    step with pointwiseAcc_spec havx t s s1h (by rw [hsl', hs1hl']) (by rw [hsl']; exact hLv)
+    step with pointwiseAcc_spec hcpu t s s1h (by rw [hsl', hs1hl']) (by rw [hsl']; exact hLv)
       (fun k hk j hj => by rw [hsl'] at hk; rw [hsget k hk]; exact (hA _ hi k hk j hj).2)
       (fun k hk j hj => by rw [hs1hl'] at hk; rw [hs1get k hk]; exact (hS1 k hk j hj).2) as ⟨a, ha⟩
-    step with mldsa_intt_spec havx a (fun j hj => (ha j hj).2) as ⟨a1, ha1, ha1b⟩
+    step with mldsa_intt_spec hcpu a (fun j hj => (ha j hj).2) as ⟨a1, ha1, ha1b⟩
     step as ⟨i4, hi4⟩
     step as ⟨i5, hi5⟩
     step as ⟨i6, hi6⟩
@@ -204,13 +204,13 @@ theorem compute_t_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : 
       intro j hj; rw [hmpv]; exact hS2 _ hi j hj
     step with add_spec a1 mp (fun j hj => ha1b j hj)
       (fun j hj => by rw [(hmpb j hj).1]; exact le_trans (hmpb j hj).2 (by norm_num)) as ⟨t1, ht1⟩
-    step with mldsa_reduce_spec havx t1 (fun j hj => by
+    step with mldsa_reduce_spec hcpu t1 (fun j hj => by
       rw [ht1 j hj, show ((2 : ℤ) ^ 24) = 16777216 by norm_num]
       have h1 := abs_le.mp (ha1b j hj)
       have h2 := abs_le.mp (hmpb j hj).2
       have h3 := (hmpb j hj).1
       exact abs_le.mpr ⟨by omega, by omega⟩) as ⟨a2, ha2⟩
-    step with mldsa_caddq_spec havx a2 (fun j hj => lt_of_le_of_lt (ha2 j hj).2 (by norm_num)) as ⟨a3, ha3⟩
+    step with mldsa_caddq_spec hcpu a2 (fun j hj => lt_of_le_of_lt (ha2 j hj).2 (by norm_num)) as ⟨a3, ha3⟩
     have hrow := t_row_eq s s1h mp a a1 t1 a2 a3 (Ahat[it.start.val]!) s1Hat (s2[it.start.val]!)
       (by rw [hsl', hAl _ hi]) (by rw [hsl', hs1l])
       (fun m hm j hj => by rw [hsl'] at hm; rw [hsget m hm]; exact (hA _ hi m hm j hj).1)

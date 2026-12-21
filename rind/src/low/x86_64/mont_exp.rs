@@ -32,20 +32,17 @@
 //!   for a multiple of eight, so it can't be carried alone.
 //!
 //! `bn_power5`'s and `bn_powerx5`'s own multiplications, reductions, and
-//! gathers are not formally verified: their correctness rests on
-//! their use in OpenSSL and aws-lc, and on rind's tests of them against
-//! s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
-//! gather returns the row it picks by `gather_avx2_spec` in
-//! `proofs/Rind/X86_64/RsaGather.lean`, over a hand model of its intrinsics,
-//! and is tested against `bignum_copy_row_from_table`. `bn_power5`'s
+//! gathers are tested against s2n-bignum's row-copy routine, Wycheproof, and
+//! aws-lc-rs. The shared AVX2 row-copy routine has the same row contract as
+//! s2n-bignum's audited implementation. `bn_power5`'s
 //! products are almost Montgomery: below `R`, not `m`, given inputs below
 //! `R`. So the last product, by `R mod m`, is below `2m`, and one
 //! subtraction reduces it.
 
 use alloc::vec::Vec;
-use core::arch::x86_64::*;
 
 use super::bignum_copy_row_from_table::bignum_copy_row_from_table;
+use super::bignum_copy_row_from_table_avx2::copy_row;
 use super::cpu::{HaveAvx2, HaveBmi2Adx};
 use super::mont::{mont_mul, mont_sqr};
 use crate::low;
@@ -168,69 +165,12 @@ fn power5_table(powers: &[u64], w: usize, k: usize) -> Vec<Row> {
     table
 }
 
-/// Copies power `i` of the 32 rows of `powers` into `z`, each row as long as
-/// `z`, a multiple of four words. Every row is read, so the trace and
-/// addresses are the same whichever it takes.
+/// Copies power `i` of the 32 rows of `powers`, each row as long as `z`.
+/// Every row is read, so the trace and addresses are the same whichever it takes.
 fn gather(z: &mut [u64], powers: &[u64], i: u64) {
     match HaveAvx2::check() {
-        Some(token) => gather_avx2(z, powers, i, token),
+        Some(token) => copy_row(z, powers, 32, i, token),
         None => bignum_copy_row_from_table(z, powers, 32, z.len() as u64, i),
-    }
-}
-
-/// [`gather`] by AVX2, given the proof of it.
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "z and the 32 rows of w = z.len() words are in memory, so 32 * w and 16 * b fit in usize"
-)]
-fn gather_avx2(z: &mut [u64], powers: &[u64], i: u64, _token: HaveAvx2) {
-    let w = z.len();
-    assert!(w.is_multiple_of(4) && powers.len() == 32 * w);
-    // Each block of up to 16 words holds its vectors in registers across
-    // all 32 rows.
-    for (b, block) in z.chunks_mut(16).enumerate() {
-        // SAFETY: `_token` proves the CPU has AVX2.
-        unsafe {
-            match block.len() {
-                16 => gather_columns::<4>(block, powers, 16 * b, i),
-                12 => gather_columns::<3>(block, powers, 16 * b, i),
-                8 => gather_columns::<2>(block, powers, 16 * b, i),
-                _ => gather_columns::<1>(block, powers, 16 * b, i),
-            }
-        }
-    }
-}
-
-/// Copies the `4 * V` words from column `col` of power `i` of the 32 rows
-/// of `powers` into `z`, masking each row's vectors by whether it is row `i`.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "V <= 4 and col + 4 * V <= w = powers.len() / 32, so col indexes powers and 4 * j < 16"
-)]
-#[target_feature(enable = "avx,avx2")]
-fn gather_columns<const V: usize>(z: &mut [u64], powers: &[u64], col: usize, i: u64) {
-    let w = powers.len() / 32;
-    assert!(z.len() == 4 * V && col + 4 * V <= w);
-    let want = _mm256_set1_epi64x(i as i64);
-    let one = _mm256_set1_epi64x(1);
-    let mut index = _mm256_setzero_si256();
-    let mut acc = [_mm256_setzero_si256(); V];
-    let mut words = powers[col..].as_ptr();
-    for _ in 0..32 {
-        let mask = _mm256_cmpeq_epi64(index, want);
-        index = _mm256_add_epi64(index, one);
-        for (j, acc) in acc.iter_mut().enumerate() {
-            // SAFETY: `words` is column `col` of one of the 32 rows of `w`
-            // words, and `col + 4 * j + 4 <= w`.
-            let word = unsafe { _mm256_loadu_si256(words.add(4 * j).cast()) };
-            *acc = _mm256_or_si256(*acc, _mm256_and_si256(word, mask));
-        }
-        words = words.wrapping_add(w);
-    }
-    for (j, acc) in acc.iter().enumerate() {
-        // SAFETY: `z` holds `4 * V` words, and `4 * j + 4 <= 4 * V`.
-        unsafe { _mm256_storeu_si256(z.as_mut_ptr().add(4 * j).cast(), *acc) };
     }
 }
 
@@ -328,15 +268,8 @@ mod tests {
     use super::*;
     use crate::test::bignum::{below, mod_exp_vectors, modulus, mul_r, words};
 
-    // AVX2, where present, hides s2n-bignum's scalar gather from every other
-    // test, so the two are checked against each other at every row, for
-    // widths taking each count of vectors in a block, over one and two
-    // blocks.
     #[test]
-    fn avx2_gather_matches_scalar() {
-        let Some(token) = HaveAvx2::check() else {
-            return;
-        };
+    fn gather_matches_table_copy() {
         let mut rng = Rng(0x3c6e_f372_fe94_f82b);
         for w in [4, 8, 12, 16, 20, 28, 32, 36] {
             let powers = rng.words::<1152>(64 * 32 * w as u32);
@@ -344,7 +277,7 @@ mod tests {
             for i in 0..32 {
                 let (mut want, mut got) = ([1; 36], [2; 36]);
                 bignum_copy_row_from_table(&mut want[..w], powers, 32, w as u64, i);
-                gather_avx2(&mut got[..w], powers, i, token);
+                gather(&mut got[..w], powers, i);
                 assert_eq!(got[..w], want[..w], "{w} words, row {i}");
             }
         }

@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Poly1305Update
+public import Rind.X86_64.Poly1305Scalar
 public import Rind.Armv7.HaclPoly1305Buffer
 @[expose] public section
 

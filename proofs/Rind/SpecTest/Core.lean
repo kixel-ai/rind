@@ -182,6 +182,10 @@ def answer (hex : List (BitVec 8) → String)
       (core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual U8 none)
   | "core.slice.Slice.first_chunk" =>
     encode (optional (fun c => bytes c.val)) (core.slice.Slice.first_chunk width a)
+  | "core.slice.Slice.first_chunk_mut" =>
+    encode (fun (view, put) => pair (optional (fun c => bytes c.val) view)
+      (bytes (put (view.map fun c => Std.Array.from (c.val.map changed) (by simp))).val))
+      (core.slice.Slice.first_chunk_mut width a)
   | "core.slice.SliceArray.as_flattened_mut" =>
     encode (fun (view, put) =>
       pair (bytes view.val) (bytes ((put (changedSlice view)).val.flatMap Std.Array.val)))

@@ -14,11 +14,16 @@ namespace Rind.X86_64.Ground
 def relative (disp : Int64) : AddrExpr := ⟨some .rip, none, .int64 disp⟩
 
 inductive AccessOp : _root_.Instr → Prop
+  | packed {m a i j} (form : PackedRead (.sym m) a i j) : AccessOp j
   | push (r : Gpr) : AccessOp (.regular .W64 .W64 (.push (.reg (g r))))
   | pop (r : Gpr) : AccessOp (.regular .W64 .W64 (.pop (.reg (g r))))
   | call (off : Int64) : AccessOp (.regular .W64 .W64 (.call (.rel (.int64 off))))
   | symbol (r : Gpr) (disp : Int64) :
       AccessOp (.regular .W64 .W64 (.mov (.reg (g r)) (.mem (relative disp))))
+  | movdqa (d : Xmm) (disp : Int64) :
+      AccessOp (.avx .W64 .W128 (.movdqa (.avx (x d)) (.mem (relative disp))))
+  | vmovdqa (l : VG.X86_64.VLen) (d : Xmm) (disp : Int64) :
+      AccessOp (.avx .W64 (wide l) (.vmovdqa (.avx (v l d)) (.mem (relative disp))))
 
 inductive Edge (base : DataMem) [Kraken.Labels] (p : Std.Rco Int64) :
     _root_.Instr → State → List VG.Leak → State → Int64 → Prop

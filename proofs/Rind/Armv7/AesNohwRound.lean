@@ -1,6 +1,7 @@
 module
 public import Rind.Armv7.AesNohw
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale
 
 /-!
@@ -119,7 +120,7 @@ theorem mix_columns_spec (b : Batch) :
 /-! ## Blocks -/
 
 /-- Block `i` of a bitsliced batch: its byte `k` is the batch's at bit `2k + i`. -/
-def low.portable.aes_nohw.Batch.block (b : Batch) (i : Nat) : Quad32 := ofBytes fun k => b.byte (2 * k + i)
+def aes.low.portable.aes_nohw.Batch.block (b : Batch) (i : Nat) : Quad32 := ofBytes fun k => b.byte (2 * k + i)
 
 theorem byte_block (b : Batch) (i : Nat) {k : Nat} (hk : k < 16) : byte (b.block i) k = b.byte (2 * k + i) :=
   byte_ofBytes _ hk

@@ -17,10 +17,8 @@ fn main() {
     // Family 19h CPUs with AVX-512 IFMA are Zen 4's.
     let zen4 = has(cpuid::FAMILY_19H | cpuid::AVX512IFMA);
     // Family 19h without AVX-512 is Zen 3's, or a Zen 4 whose hypervisor
-    // hides AVX-512, where Ed25519 verification runs curve25519-dalek's AVX2
-    // port: rind's `HaveAvx2::check_ed25519_verify`.
+    // hides AVX-512.
     let zen3 = has(cpuid::FAMILY_19H) && !has(cpuid::AVX512F);
-    // The processor signature rind's Ed25519 verifier adds to its AVX2 tier.
     let coffee_lake_u0 = regs.intel && regs.eax1 & 0x0fff_0fff == 0x0009_06ea;
     // Family 1Ah is Zen 5's, whose AES-GCM runs verified-garbage's AVX-512
     // code for long messages.

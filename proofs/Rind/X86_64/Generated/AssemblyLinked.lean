@@ -3,8 +3,10 @@ module
 public import Rind.X86_64.AffineBinding
 public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.CompareBinding
+public import Rind.X86_64.KeccakPermuteBinding
 public import Rind.X86_64.MixAddBinding
 public import Rind.X86_64.RsaMontBinding
+public import Rind.X86_64.OnePassBinding
 public import Rind.X86_64.MlDsaPointBinding
 @[expose] public section
 
@@ -67,6 +69,10 @@ def p384_altCall := assembly_call% "rind::low::x86_64::p384_montjmixadd_alt::p38
   rind.x86_64.mixAdd.p384_altCall p3
   (rind.x86_64.mixAdd.binding true 18#usize 12#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
 
+def keccakPermuteCall := assembly_call% "rind::low::x86_64::sha3_keccak4x_avx2::permute"
+  rind.x86_64.keccakPermute.call a
+  (rind.x86_64.keccakPermute.binding .rdi .r8)
+
 def affineCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
   rind.x86_64.affine.affineCall p1
   (rind.x86_64.affine.binding .rdi .rsi .rdx)
@@ -78,6 +84,22 @@ def affinexCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256
 def ssse3Call := assembly_call% "rind::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x"
   rind.x86_64.chacha20ssse3.wrapperCall buffer
   (rind.x86_64.chacha20ssse3.binding .rdi .rsi .rdx .rcx .r8)
+
+def sealAvx2Call := assembly_call% "rind::low::x86_64::chacha20poly1305::seal_avx2"
+  rind.x86_64.onePass.sealAvx2 msg
+  (rind.x86_64.onePass.binding rind.x86_64.onePass.Avx .rdi .rsi .rdx .rcx .r8 .r9 32 36)
+
+def openAvx2Call := assembly_call% "rind::low::x86_64::chacha20poly1305::open_avx2"
+  rind.x86_64.onePass.openAvx2 msg
+  (rind.x86_64.onePass.binding rind.x86_64.onePass.Avx .rdi .rsi .rdx .rcx .r8 .r9 32 36)
+
+def sealSseCall := assembly_call% "rind::low::x86_64::chacha20poly1305::seal_sse"
+  rind.x86_64.onePass.sealSse msg
+  (rind.x86_64.onePass.binding rind.x86_64.onePass.Sse .rdi .rsi .rdx .rcx .r8 .r9 32 36)
+
+def openSseCall := assembly_call% "rind::low::x86_64::chacha20poly1305::open_sse"
+  rind.x86_64.onePass.openSse msg
+  (rind.x86_64.onePass.binding rind.x86_64.onePass.Sse .rdi .rsi .rdx .rcx .r8 .r9 32 36)
 
 inductive AssemblyLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →
@@ -101,6 +123,8 @@ inductive AssemblyLinked : {isa : ISA} → {α Code : Type} →
       AssemblyLinked (p384Call d a b)
   | p384_alt (d a b) :
       AssemblyLinked (p384_altCall d a b)
+  | keccakPermute (a k) :
+      AssemblyLinked (keccakPermuteCall a k)
   -- Extern calls use the System V register order.
   | nohw (z x y m n0)
       (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
@@ -128,5 +152,13 @@ inductive AssemblyLinked : {isa : ISA} → {α Code : Type} →
       AssemblyLinked (affinexCall a b t)
   | ssse3 (t k c b) (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
       AssemblyLinked (ssse3Call t k c b)
+  | sealAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
+      AssemblyLinked (sealAvx2Call t key nonce aad msg)
+  | openAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
+      AssemblyLinked (openAvx2Call t key nonce aad msg)
+  | sealSse (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
+      AssemblyLinked (sealSseCall t key nonce aad msg)
+  | openSse (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
+      AssemblyLinked (openSseCall t key nonce aad msg)
 
 end rind.x86_64

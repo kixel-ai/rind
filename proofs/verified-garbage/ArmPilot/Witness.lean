@@ -152,8 +152,11 @@ private theorem rind_ok (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : Rind
     exact ⟨r, List.mem_append_right _ mem, ok⟩
   have count (k : Nat) (h : 1 ≤ k ∧ k ≤ 4) : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
   have bound (sz : Size) : sz.bytes ≤ 32 := by cases sz <;> decide
-  unfold rindCovered at hc
-  split at hc <;> first | contradiction | simp only [RindLegal] at hl
+  -- Case on the constructor instead of splitting the long `rindCovered` match, which
+  -- exceeds the recursion depth. Uncovered forms reduce `hc` to `false = true`.
+  cases i <;> first
+    | exact absurd (show false = true from hc) (by decide)
+    | simp only [RindLegal] at hl
   all_goals
     try rcases count _ hl with rfl | rfl | rfl | rfl
   all_goals

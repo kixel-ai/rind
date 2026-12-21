@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Check replay markers with a real Lake import graph and compiled parts."""
+from contextlib import chdir
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+admin = Path(__file__).resolve().parent
+with tempfile.TemporaryDirectory() as directory, chdir(directory):
+    shutil.copyfile(admin.parent / "proofs/lean-toolchain", "lean-toolchain")
+    Path("lakefile.toml").write_text('name = "trial"\n[[lean_lib]]\nname = "Trial"\n')
+    Path("Trial").mkdir()
+    Path("Trial/Dep.lean").write_text("module\npublic def value := 1\n")
+    Path("Trial.lean").write_text("module\npublic import Trial.Dep\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    Path("modules").write_text("Trial.Dep\nTrial\n")
+
+    def keys(mode="replay"):
+        subprocess.run(["lake", "env", "python3", admin / "kernel-replay-cache.py",
+                        "cache", "new", "modules", "hits", mode], check=True)
+        return Path("hits").read_text()
+
+    assert not keys()
+    shutil.copytree("new", "cache", dirs_exist_ok=True)
+    assert keys() == Path("modules").read_text()
+    assert not keys("total")
+    for module in ("Trial", "Trial/Dep"):
+        for suffix in (".olean", ".olean.server", ".olean.private"):
+            part = Path(".lake/build/lib/lean") / (module + suffix)
+            original = part.read_bytes()
+            part.write_bytes(original + b"changed")
+            assert keys() == ("Trial.Dep\n" if module == "Trial" else ""), part
+            part.write_bytes(original)
+
+    def replay(error=None):
+        result = subprocess.run(
+            ["lake", "env", "lean", "--run", admin / "kernel-replay.lean",
+             "--skip-replay=hits", "--allowed-axioms=allowed", "@modules"],
+            text=True, stderr=subprocess.PIPE,
+        )
+        if error is None:
+            assert result.returncode == 0, result.stderr
+        else:
+            assert result.returncode != 0 and error in result.stderr, result.stderr
+
+    # A warm sibling cannot hide an unchecked declaration. A synthetic hit
+    # for the invalid module itself proves that the skip list takes effect.
+    Path("allowed").touch()
+    shutil.copyfile(admin.parent / "proofs/KernelReplayFixture.lean", "Trial.lean")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    assert keys() == "Trial.Dep\n"
+    replay("the kernel rejects a declaration")
+    shutil.copyfile("modules", "hits")
+    replay()
+
+    # The allowlist changes independently of the compiled modules.
+    Path("Trial.lean").write_text("axiom unpinned : True\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    assert keys() == "Trial.Dep\n"
+    Path("allowed").write_text('["unpinned"]\n')
+    replay()
+    shutil.copytree("new", "cache", dirs_exist_ok=True)
+    Path("allowed").write_text("")
+    assert keys() == Path("modules").read_text()
+    replay("unpermitted axiom unpinned")

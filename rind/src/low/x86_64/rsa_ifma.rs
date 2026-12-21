@@ -215,8 +215,8 @@ impl IfmaCrt {
     /// The values VG's CRT takes for the key of `n`, `p`, and `q`, little-endian
     /// words, given `n`'s `R^2 mod n` for `R = 2^(64w)` and `n`'s `w` words:
     /// if the CPU runs it, for 2048-, 3072-, and 4096-bit moduli of primes as
-    /// wide as each other, as aws-lc's dual RSAZ requires, where it is the
-    /// fastest. Otherwise, or if `n` is even or not `p q`, a value that
+    /// wide as each other, where it is the fastest. Otherwise, or if `n` is
+    /// even or not `p q`, a value that
     /// [`IfmaCrt::runs`] refuses.
     pub(crate) fn new(n: &[u64], n_montifier: &[u64], p: &[u64], q: &[u64]) -> Self {
         Self::try_new(n, n_montifier, p, q).unwrap_or(Self {

@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.Keccak4xAvx2
 public import Rind.X86_64.Sha3
 public import Rind.SliceInhabited
+public import Rind.X86_64.Generated.KeccakPermute
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale rind.x86_64.slhdsa
 
@@ -10,11 +11,12 @@ open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale rind.x86_64.slhdsa
 
 `low::x86_64::sha3_keccak4x_avx2::shake256` hashes four inputs of under a
 rate each, every input given as `P` parts, to 32 bytes each. This file proves
-each digest is `rind.spec.shake256` of its input's parts concatenated, given
-the round constants: `absorb` and `part` write each input's words into lane
-`i` of the rate's vectors, the padding follows them, the rounds are
-`Rind.X86_64.Keccak4xAvx2`'s, and the transposes and stores give each lane's
-first four words as bytes.
+each digest is `rind.spec.shake256` of its input's parts concatenated:
+`absorb` and `part` write each input's words into lane `i` of the rate's
+vectors and the padding follows them (`load_spec`), the rounds are the
+assembly `Rind.X86_64.KeccakPermuteProof` proves, or with AVX-512 VL
+`Rind.X86_64.Keccak4xAvx2`'s, given the round constants, and the transpose
+and stores give each lane's first four words as bytes (`finish_spec`).
 -/
 
 namespace rind.x86_64.keccak4x
@@ -110,11 +112,6 @@ theorem filled_set (b0 b : Std.Array core.core_arch.x86.__m256i 17#usize) (f : N
     · rw [ite_eq_left hr, ite_eq_left (by omega)]
     · rw [ite_eq_right hr, ite_eq_right (by omega)]
 
-theorem row_spec (l : Slice (Std.Array U8 8#usize)) (k : Usize) (h : k.val + 4 ≤ l.length) :
-    low.x86_64.sha3_keccak4x_avx2.row l k ⦃ v =>
-      v = Q fun j => (core.num.I64.from_le_bytes l.val[k.val + j]!).bv ⦄ := by
-  simp [low.x86_64.sha3_keccak4x_avx2.row, h]
-
 theorem transpose_make (f0 f1 f2 f3 : Nat → BitVec 64) :
     low.x86_64.sha3_keccak4x_avx2.transpose (Array.make 4#usize [Q f0, Q f1, Q f2, Q f3]) =
       ok (mat fun j i => (pick f0 f1 f2 f3 i) j) :=
@@ -125,121 +122,21 @@ theorem mat_val (m : Nat → Nat → BitVec 64) (j : Nat) (hj : j < 4) :
   simp only [mat, Array.make_val]
   interval_cases j <;> rfl
 
-/-- The transposed loop: words `k` up from four at a time. -/
-theorem part_loop1_spec (b0 : Std.Array core.core_arch.x86.__m256i 17#usize) (w n : Usize)
+/-- Each iteration packs one word of each input into a vector. -/
+theorem part_loop_spec (b0 : Std.Array core.core_arch.x86.__m256i 17#usize) (w n : Usize)
     (l0 l1 l2 l3 : Slice (Std.Array U8 8#usize))
     (hl : n.val ≤ l0.length ∧ n.val ≤ l1.length ∧ n.val ≤ l2.length ∧ n.val ≤ l3.length)
     (hw : w.val + n.val ≤ 17)
     (b : Std.Array core.core_arch.x86.__m256i 17#usize) (k : Usize) (hk : k.val ≤ n.val)
     (hb : Filled b0 b (wd l0 l1 l2 l3) w.val k.val) :
-    low.x86_64.sha3_keccak4x_avx2.part_loop1 b w n l0 l1 l2 l3 k ⦃ b' k' =>
-      k'.val ≤ n.val ∧ Filled b0 b' (wd l0 l1 l2 l3) w.val k'.val ⦄ := by
-  unfold low.x86_64.sha3_keccak4x_avx2.part_loop1
-  apply loop.spec_decr_nat (fun x => n.val - x.2.val)
-    (fun x => x.2.val ≤ n.val ∧ Filled b0 x.1 (wd l0 l1 l2 l3) w.val x.2.val)
-  · rintro ⟨b, k⟩ ⟨hk, hb⟩
-    simp only at hk hb ⊢
-    unfold low.x86_64.sha3_keccak4x_avx2.part_loop1.body
-    step as ⟨i, hi⟩
-    split
-    · rename_i hin
-      have hin' : i.val ≤ n.val := hin
-      step with row_spec l0 k (by omega) as ⟨r0, hr0⟩
-      step with row_spec l1 k (by omega) as ⟨r1, hr1⟩
-      step with row_spec l2 k (by omega) as ⟨r2, hr2⟩
-      step with row_spec l3 k (by omega) as ⟨r3, hr3⟩
-      subst hr0 hr1 hr2 hr3
-      rw [transpose_make, bind_ok]
-      step as ⟨x0, hx0⟩
-      step as ⟨i1, hi1⟩
-      step as ⟨b1, hb1⟩
-      step as ⟨x1, hx1⟩
-      step as ⟨i2, hi2⟩
-      step as ⟨b2, hb2⟩
-      step as ⟨x2, hx2⟩
-      step as ⟨i3, hi3⟩
-      step as ⟨b3, hb3⟩
-      step as ⟨x3, hx3⟩
-      step as ⟨i4, hi4⟩
-      step as ⟨b4, hb4⟩
-      have hq : ∀ j < 4, ∀ x : core.core_arch.x86.__m256i,
-          x = (mat fun j i => (pick (fun j => (core.num.I64.from_le_bytes l0.val[k.val + j]!).bv)
-            (fun j => (core.num.I64.from_le_bytes l1.val[k.val + j]!).bv)
-            (fun j => (core.num.I64.from_le_bytes l2.val[k.val + j]!).bv)
-            (fun j => (core.num.I64.from_le_bytes l3.val[k.val + j]!).bv) i) j).val[j]! →
-          x = wd l0 l1 l2 l3 (k.val + j) := by
-        intro j hj x hx
-        rw [hx, mat_val _ _ hj, wd]
-        apply Q_congr; intro i hi
-        interval_cases i <;> rfl
-      have e0 := hq 0 (by omega) x0 (by rw [hx0, getElem!_pos _ 0 (by simp)])
-      have e1 := hq 1 (by omega) x1 (by rw [hx1, getElem!_pos _ 1 (by simp)])
-      have e2 := hq 2 (by omega) x2 (by rw [hx2, getElem!_pos _ 2 (by simp)])
-      have e3 := hq 3 (by omega) x3 (by rw [hx3, getElem!_pos _ 3 (by simp)])
-      refine ⟨by omega, ?_, by omega⟩
-      rw [hb4, hb3, hb2, hb1, e0, e1, e2, e3]
-      have f1 := filled_set b0 b _ w.val k.val i1 (by omega) (by omega) hb
-      have f2 := filled_set b0 _ _ w.val (k.val + 1) i2 (by omega) (by omega) f1
-      have f3 := filled_set b0 _ _ w.val (k.val + 1 + 1) i3 (by omega) (by omega) f2
-      have f4 := filled_set b0 _ _ w.val (k.val + 1 + 1 + 1) i4 (by omega) (by omega) f3
-      simp only [Nat.add_assoc, Nat.reduceAdd] at f4
-      rw [hi]; exact f4
-    · simp only [WP.spec_ok]
-      exact ⟨hk, hb⟩
-  · exact ⟨hk, hb⟩
-
-/-- The broadcast loop, where the four lanes' words are one slice. -/
-theorem part_loop0_spec (b0 : Std.Array core.core_arch.x86.__m256i 17#usize) (w n : Usize)
-    (l0 l1 l2 l3 : Slice (Std.Array U8 8#usize)) (hs : l1 = l0 ∧ l2 = l0 ∧ l3 = l0)
-    (hl : n.val ≤ l0.length) (hw : w.val + n.val ≤ 17)
-    (b : Std.Array core.core_arch.x86.__m256i 17#usize) (k : Usize) (hk : k.val ≤ n.val)
-    (hb : Filled b0 b (wd l0 l1 l2 l3) w.val k.val) :
-    low.x86_64.sha3_keccak4x_avx2.part_loop0 b w n l0 k ⦃ b' k' =>
-      k'.val = n.val ∧ Filled b0 b' (wd l0 l1 l2 l3) w.val k'.val ⦄ := by
-  unfold low.x86_64.sha3_keccak4x_avx2.part_loop0
-  apply loop.spec_decr_nat (fun x => n.val - x.2.val)
-    (fun x => x.2.val ≤ n.val ∧ Filled b0 x.1 (wd l0 l1 l2 l3) w.val x.2.val)
-  · rintro ⟨b, k⟩ ⟨hk, hb⟩
-    simp only at hk hb ⊢
-    unfold low.x86_64.sha3_keccak4x_avx2.part_loop0.body
-    split
-    · rename_i hlt
-      have hlt' : k.val < n.val := hlt
-      step as ⟨a, ha⟩
-      simp only [lift, bind_ok, set1_Q]
-      step as ⟨i1, hi1⟩
-      step as ⟨b1, hb1⟩
-      step as ⟨k1, hk1⟩
-      have e : (Q fun _ => (core.num.I64.from_le_bytes a).bv) = wd l0 l1 l2 l3 k.val := by
-        obtain ⟨h1, h2, h3⟩ := hs
-        subst h1 h2 h3
-        rw [wd, ha, ← getElem!_pos]
-        apply Q_congr; intro i hi
-        interval_cases i <;> rfl
-      refine ⟨by omega, ?_, by omega⟩
-      rw [hb1, e, hk1]
-      exact filled_set b0 b _ w.val k.val i1 (by omega) (by omega) hb
-    · rename_i hlt
-      have hlt' : ¬k.val < n.val := hlt
-      simp only [WP.spec_ok]
-      exact ⟨by omega, hb⟩
-  · exact ⟨hk, hb⟩
-
-/-- The scalar loop: the words after the last four, one at a time. -/
-theorem part_loop2_spec (b0 : Std.Array core.core_arch.x86.__m256i 17#usize) (w n : Usize)
-    (l0 l1 l2 l3 : Slice (Std.Array U8 8#usize))
-    (hl : n.val ≤ l0.length ∧ n.val ≤ l1.length ∧ n.val ≤ l2.length ∧ n.val ≤ l3.length)
-    (hw : w.val + n.val ≤ 17)
-    (b : Std.Array core.core_arch.x86.__m256i 17#usize) (k : Usize) (hk : k.val ≤ n.val)
-    (hb : Filled b0 b (wd l0 l1 l2 l3) w.val k.val) :
-    low.x86_64.sha3_keccak4x_avx2.part_loop2 b w n l0 l1 l2 l3 k ⦃ b' =>
+    low.x86_64.sha3_keccak4x_avx2.part_loop b w n l0 l1 l2 l3 k ⦃ b' =>
       Filled b0 b' (wd l0 l1 l2 l3) w.val n.val ⦄ := by
-  unfold low.x86_64.sha3_keccak4x_avx2.part_loop2
+  unfold low.x86_64.sha3_keccak4x_avx2.part_loop
   apply loop.spec_decr_nat (fun x => n.val - x.2.val)
     (fun x => x.2.val ≤ n.val ∧ Filled b0 x.1 (wd l0 l1 l2 l3) w.val x.2.val)
   · rintro ⟨b, k⟩ ⟨hk, hb⟩
     simp only at hk hb ⊢
-    unfold low.x86_64.sha3_keccak4x_avx2.part_loop2.body
+    unfold low.x86_64.sha3_keccak4x_avx2.part_loop.body
     split
     · rename_i hlt
       have hlt' : k.val < n.val := hlt
@@ -266,23 +163,6 @@ theorem part_loop2_spec (b0 : Std.Array core.core_arch.x86.__m256i 17#usize) (w 
       simp only [WP.spec_ok]
       rw [show n.val = k.val by omega]; exact hb
   · exact ⟨hk, hb⟩
-
-theorem part_loop3_eq : @low.x86_64.sha3_keccak4x_avx2.part_loop3 =
-    @low.x86_64.sha3_keccak4x_avx2.part_loop1 := by
-  funext b w n l0 l1 l2 l3 k
-  unfold low.x86_64.sha3_keccak4x_avx2.part_loop3 low.x86_64.sha3_keccak4x_avx2.part_loop1
-  rfl
-
-theorem part_loop4_eq : @low.x86_64.sha3_keccak4x_avx2.part_loop4 =
-    @low.x86_64.sha3_keccak4x_avx2.part_loop2 := by
-  funext b w n l0 l1 l2 l3 k
-  unfold low.x86_64.sha3_keccak4x_avx2.part_loop4 low.x86_64.sha3_keccak4x_avx2.part_loop2
-  rfl
-
-theorem shared_eq (l0 l1 l2 l3 : Slice (Std.Array U8 8#usize))
-    (h : low.x86_64.sha3_keccak4x_avx2.shared l0 l1 l2 l3 = ok true) : l1 = l0 ∧ l2 = l0 ∧ l3 = l0 := by
-  simp only [low.x86_64.sha3_keccak4x_avx2.shared, ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
-  exact ⟨h.1.1.1, h.1.2.1, h.2.1⟩
 
 /-- A chunk slice's word `k`, for `part`'s lanes. -/
 theorem chunk_word (p : Slice U8) (n : Nat) (hn : n ≤ p.length / 8)
@@ -338,31 +218,15 @@ theorem part_spec (b : Std.Array core.core_arch.x86.__m256i 17#usize) (w : Usize
     · exact chunk_word p1 n.val (by rw [hl.1]; omega) s1 hs1 hs1l l1 hl1 k hk
     · exact chunk_word p2 n.val (by rw [hl.2.1]; omega) s2 hs2 hs2l l2 hl2 k hk
     · exact chunk_word p3 n.val (by rw [hl.2.2]; omega) s3 hs3 hs3l l3 hl3 k hk
-  have hfill : ∀ b', Filled b b' (wd l0 l1 l2 l3) w.val n.val →
-      Filled b b' (fun k => Q fun i => wordAt (bv (pick p0 p1 p2 p3 i).val) k) w.val (p0.length / 8) := by
-    intro b' h m hm
-    rw [h m hm, hn']
-    by_cases hr : w.val ≤ m ∧ m < w.val + p0.length / 8
-    · rw [ite_eq_left hr, ite_eq_left hr, hwd _ (by omega)]
-    · rw [ite_eq_right hr, ite_eq_right hr]
-  cases hsh : decide (l1 = l0) && low.x86_64.sha3_keccak4x_avx2.sameAddress l1 l0 &&
-      (decide (l2 = l0) && low.x86_64.sha3_keccak4x_avx2.sameAddress l2 l0) &&
-      (decide (l3 = l0) && low.x86_64.sha3_keccak4x_avx2.sameAddress l3 l0)
-  · simp only [low.x86_64.sha3_keccak4x_avx2.shared, hsh, bind_ok, Bool.false_eq_true, ite_false]
-    rw [part_loop3_eq, part_loop4_eq]
-    step with part_loop1_spec b w n l0 l1 l2 l3 hL (by omega) b 0#usize (by simp)
-      (filled_zero b _ _) as ⟨b2, k, hk, hb2⟩
-    step with part_loop2_spec b w n l0 l1 l2 l3 hL (by omega) b2 k hk hb2 as ⟨b3, hb3⟩
-    step as ⟨i1, hi1⟩
-    all_goals first | exact ⟨by omega, hfill b3 hb3⟩ | scalar_tac
-  · have hs := shared_eq l0 l1 l2 l3 (by simp only [low.x86_64.sha3_keccak4x_avx2.shared, hsh])
-    simp only [low.x86_64.sha3_keccak4x_avx2.shared, hsh, bind_ok, ite_true]
-    step with part_loop0_spec b w n l0 l1 l2 l3 hs hL.1 (by omega) b 0#usize (by simp)
-      (filled_zero b _ _) as ⟨b2, k, hk, hb2⟩
-    step with part_loop1_spec b w n l0 l1 l2 l3 hL (by omega) b2 k (by omega) hb2 as ⟨b3, k1, hk1, hb3⟩
-    step with part_loop2_spec b w n l0 l1 l2 l3 hL (by omega) b3 k1 hk1 hb3 as ⟨b4, hb4⟩
-    step as ⟨i1, hi1⟩
-    exact ⟨by omega, hfill b4 hb4⟩
+  step with part_loop_spec b w n l0 l1 l2 l3 hL hwn b 0#usize (by simp)
+    (filled_zero b _ _) as ⟨b1, hb1⟩
+  step with Usize.add_spec (x := w) (y := n) (hwn.trans (by scalar_tac)) as ⟨i1, hi1⟩
+  refine ⟨by omega, ?_⟩
+  intro m hm
+  rw [hb1 m hm, hn']
+  by_cases hr : w.val ≤ m ∧ m < w.val + p0.length / 8
+  · rw [ite_eq_left hr, ite_eq_left hr, hwd _ (by omega)]
+  · rw [ite_eq_right hr, ite_eq_right hr]
 
 /-! ## `absorb` -/
 
@@ -798,29 +662,23 @@ theorem store_spec (out : Std.Array U8 32#usize) (v : BitVec 256) :
       ((List.range 32).map fun i => (⟨v.extractLsb' (8 * i) 8⟩ : U8)) (by simp) ⦄ := by
   simp [low.x86_64.sha3_keccak4x_avx2.store]
 
-theorem round_spec (S T : Nat → List (BitVec 64)) (rc : U64) :
-    low.x86_64.sha3_keccak4x_avx2.round (vecs S) (vecs T) (pars S) rc ⦃ e c =>
+/-- A round of the vectors, compiled for AVX-512 VL, is `keccakRound` on each
+state. -/
+theorem round_vl_spec (S T : Nat → List (BitVec 64)) (rc : U64) :
+    low.x86_64.sha3_keccak4x_avx2.round_vl (vecs S) (vecs T) (pars S) rc ⦃ e c =>
       e = (vecs fun i => keccakRound rc.bv (S i)) ∧ c = pars fun i => keccakRound rc.bv (S i) ⦄ := by
-  rw [round_eq, WP.spec_ok]
+  rw [round_vl_eq, WP.spec_ok]
   exact ⟨rfl, rfl⟩
 
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
-/-- `shake256` hashes each input's parts to `rind.spec.shake256`'s 32 bytes,
-given parts that agree in length across the inputs, whole words, under a rate
-in all, and the round constants. -/
-theorem shake256_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
-    (hP : Parts inputs) (hlen : (msg inputs 0 P.val).length < 136)
-    (rc : Std.Array U64 24#usize) (hrc : rc.val.map (·.bv) = keccakRoundConstants)
-    (out : Std.Array (Std.Array U8 32#usize) 4#usize) :
-    low.x86_64.sha3_keccak4x_avx2.shake256 inputs rc out ⦃ r =>
-      ∀ i < 4, bv (r.val[i]!).val = rind.spec.shake256 (msg inputs i P.val) 32 ⦄ := by
-  have hrck : ∀ k < 24, (rc.val[k]!).bv = keccakRoundConstants[k]! := by
-    intro k hk
-    rw [← hrc, getElem!_pos _ k (by simp; omega), getElem!_pos _ k (by simp; omega), List.getElem_map]
-  obtain ⟨S0, hS0⟩ : ∃ S0 : Nat → List (BitVec 64), S0 = fun i => padLanes (msg inputs i P.val) :=
-    ⟨_, rfl⟩
-  unfold low.x86_64.sha3_keccak4x_avx2.shake256
+/-- `load` packs the four inputs' padded blocks into the vectors, given parts
+that agree in length across the inputs, whole words, under a rate in all. -/
+theorem load_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
+    (hP : Parts inputs) (hlen : (msg inputs 0 P.val).length < 136) (S0 : Nat → List (BitVec 64))
+    (hS0 : S0 = fun i => padLanes (msg inputs i P.val)) :
+    low.x86_64.sha3_keccak4x_avx2.load inputs ⦃ a => a = vecs S0 ⦄ := by
+  unfold low.x86_64.sha3_keccak4x_avx2.load
   simp only [setzero_Q, bind_ok]
   have hb0 : ∀ m < 17, (Std.Array.repeat 17#usize (Q fun _ => 0)).val[m]! =
       Q fun i => wordAt (msg inputs i (0#usize).val) m := by
@@ -882,22 +740,17 @@ theorem shake256_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4
     rfl
   rw [hv]
   simp only [idx17_0, idx17_1, idx17_2, idx17_3, idx17_4, idx17_5, idx17_6, idx17_7, idx17_8, idx17_9, idx17_10, idx17_11, idx17_12, idx17_13, idx17_14, idx17_15, idx17_16, bind_ok]
-  simp only [make25 S0 hz]
-  simp only [idx25_0, idx25_1, idx25_2, idx25_3, idx25_4, idx25_5, idx25_6, idx25_7, idx25_8, idx25_9, idx25_10, idx25_11, idx25_12, idx25_13, idx25_14, idx25_15, idx25_16, idx25_17, idx25_18, idx25_19, idx25_20, idx25_21, idx25_22, idx25_23, idx25_24, x5_Q, ← pars_eq S0, repeat25, bind_ok]
-  simp only [idxrc_0, idxrc_1, idxrc_2, idxrc_3, idxrc_4, idxrc_5, idxrc_6, idxrc_7, idxrc_8, idxrc_9, idxrc_10, idxrc_11, idxrc_12, idxrc_13, idxrc_14, idxrc_15, idxrc_16, idxrc_17, idxrc_18, idxrc_19, idxrc_20, idxrc_21, idxrc_22, idxrc_23]
-  iterate 24
-    step with round_spec as ⟨e, c, he, hc⟩
-    subst he hc
-  simp only [hrck _ (by decide : 0 < 24), hrck _ (by decide : 1 < 24), hrck _ (by decide : 2 < 24),
-    hrck _ (by decide : 3 < 24), hrck _ (by decide : 4 < 24), hrck _ (by decide : 5 < 24),
-    hrck _ (by decide : 6 < 24), hrck _ (by decide : 7 < 24), hrck _ (by decide : 8 < 24),
-    hrck _ (by decide : 9 < 24), hrck _ (by decide : 10 < 24), hrck _ (by decide : 11 < 24),
-    hrck _ (by decide : 12 < 24), hrck _ (by decide : 13 < 24), hrck _ (by decide : 14 < 24),
-    hrck _ (by decide : 15 < 24), hrck _ (by decide : 16 < 24), hrck _ (by decide : 17 < 24),
-    hrck _ (by decide : 18 < 24), hrck _ (by decide : 19 < 24), hrck _ (by decide : 20 < 24),
-    hrck _ (by decide : 21 < 24), hrck _ (by decide : 22 < 24), hrck _ (by decide : 23 < 24),
-    ← keccak24_eq]
-  simp only [idx25_0, idx25_1, idx25_2, idx25_3, transpose_make, bind_ok]
+  rw [make25 S0 hz, WP.spec_ok]
+
+/-- `finish` stores each state's first four lanes, `m i` for state `i`, as its
+digest. -/
+theorem finish_spec (m : Nat → Nat → BitVec 64) (out : Std.Array (Std.Array U8 32#usize) 4#usize) :
+    low.x86_64.sha3_keccak4x_avx2.finish
+        (Array.make 4#usize [Q fun i => m i 0, Q fun i => m i 1, Q fun i => m i 2, Q fun i => m i 3]) out
+      ⦃ r => ∀ j < 4, r.val[j]! = Array.make 32#usize
+        ((List.range 32).map fun k => (⟨(Q (m j)).extractLsb' (8 * k) 8⟩ : U8)) (by simp) ⦄ := by
+  unfold low.x86_64.sha3_keccak4x_avx2.finish
+  simp only [transpose_make, bind_ok]
   step as ⟨o0, back0, ho0, hback0⟩
   step as ⟨x0, hx0⟩
   step with store_spec as ⟨y0, hy0⟩
@@ -910,132 +763,122 @@ theorem shake256_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4
   step as ⟨o3, back3, ho3, hback3⟩
   step as ⟨x3, hx3⟩
   step with store_spec as ⟨y3, hy3⟩
-  have hy : ∀ (j : Nat) (x : BitVec 256) (y : Std.Array U8 32#usize), j < 4 →
-      x = Q (fun r => pick (fun i => (keccak 24 (S0 i))[0]!) (fun i => (keccak 24 (S0 i))[1]!)
-            (fun i => (keccak 24 (S0 i))[2]!) (fun i => (keccak 24 (S0 i))[3]!) r j) →
-      y = Array.make 32#usize ((List.range 32).map fun i => (⟨x.extractLsb' (8 * i) 8⟩ : U8))
-        (by simp) →
-      bv y.val = rind.spec.shake256 (msg inputs j P.val) 32 := by
-    intro j x y hj hx hy
-    subst hx hy hS0
-    have hM := length_msg inputs hP j hj P.val (Nat.le_refl _)
-    rw [shake256_padLanes _ (by omega) (by omega)]
-    apply bv_store _ _ (by rw [length_keccak24]; omega)
-    intro r hr
-    interval_cases r <;> rfl
-  intro i hi
+  have hrow : ∀ j < 4, (Q fun i => pick (fun i => m i 0) (fun i => m i 1) (fun i => m i 2)
+      (fun i => m i 3) i j) = Q (m j) := by
+    intro j _
+    apply Q_congr; intro i hi
+    interval_cases i <;> rfl
+  intro j hj
   rw [hback3, hback2, hback1, hback0]
-  interval_cases i
+  interval_cases j
   · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp),
       array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
     simp only [usize_val_0, usize_val_1, usize_val_2, usize_val_3, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 0 x0 y0 (by omega) (by rw [hx0, ← getElem!_pos, matval_0]) hy0
+    rw [hy0, hx0, ← getElem!_pos, matval_0, hrow 0 (by omega)]
   · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp),
       array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
     simp only [usize_val_0, usize_val_1, usize_val_2, usize_val_3, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 1 x1 y1 (by omega) (by rw [hx1, ← getElem!_pos, matval_1]) hy1
+    rw [hy1, hx1, ← getElem!_pos, matval_1, hrow 1 (by omega)]
   · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp),
       array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
     simp only [usize_val_0, usize_val_1, usize_val_2, usize_val_3, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 2 x2 y2 (by omega) (by rw [hx2, ← getElem!_pos, matval_2]) hy2
+    rw [hy2, hx2, ← getElem!_pos, matval_2, hrow 2 (by omega)]
   · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp),
       array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
     simp only [usize_val_0, usize_val_1, usize_val_2, usize_val_3, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 3 x3 y3 (by omega) (by rw [hx3, ← getElem!_pos, matval_3]) hy3
+    rw [hy3, hx3, ← getElem!_pos, matval_3, hrow 3 (by omega)]
 
-/-! ## The AVX-512 VL copy -/
+/-- State `j`'s permuted first four lanes are its input's 32-byte digest. -/
+theorem digest_eq {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
+    (hP : Parts inputs) (hlen : (msg inputs 0 P.val).length < 136) (j : Nat) (hj : j < 4) :
+    bv (Array.make 32#usize ((List.range 32).map fun k =>
+      (⟨(Q fun t => (keccak 24 (padLanes (msg inputs j P.val)))[t]!).extractLsb' (8 * k) 8⟩ : U8))
+      (by simp)).val = rind.spec.shake256 (msg inputs j P.val) 32 := by
+  have hM := length_msg inputs hP j hj P.val (Nat.le_refl _)
+  rw [shake256_padLanes _ (by omega) (by omega)]
+  exact bv_store _ _ (by rw [length_keccak24]; omega) fun _ _ => rfl
 
-theorem rol_vl_eq_1 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 1#i32 63#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 1#i32 63#i32 v := by
-  rw [← Q_lane v, rol_vl1_Q, rol1_Q]
-theorem rol_vl_eq_44 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 44#i32 20#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 44#i32 20#i32 v := by
-  rw [← Q_lane v, rol_vl44_Q, rol44_Q]
-theorem rol_vl_eq_43 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 43#i32 21#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 43#i32 21#i32 v := by
-  rw [← Q_lane v, rol_vl43_Q, rol43_Q]
-theorem rol_vl_eq_21 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 21#i32 43#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 21#i32 43#i32 v := by
-  rw [← Q_lane v, rol_vl21_Q, rol21_Q]
-theorem rol_vl_eq_14 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 14#i32 50#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 14#i32 50#i32 v := by
-  rw [← Q_lane v, rol_vl14_Q, rol14_Q]
-theorem rol_vl_eq_28 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 28#i32 36#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 28#i32 36#i32 v := by
-  rw [← Q_lane v, rol_vl28_Q, rol28_Q]
-theorem rol_vl_eq_20 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 20#i32 44#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 20#i32 44#i32 v := by
-  rw [← Q_lane v, rol_vl20_Q, rol20_Q]
-theorem rol_vl_eq_3 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 3#i32 61#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 3#i32 61#i32 v := by
-  rw [← Q_lane v, rol_vl3_Q, rol3_Q]
-theorem rol_vl_eq_45 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 45#i32 19#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 45#i32 19#i32 v := by
-  rw [← Q_lane v, rol_vl45_Q, rol45_Q]
-theorem rol_vl_eq_61 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 61#i32 3#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 61#i32 3#i32 v := by
-  rw [← Q_lane v, rol_vl61_Q, rol61_Q]
-theorem rol_vl_eq_6 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 6#i32 58#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 6#i32 58#i32 v := by
-  rw [← Q_lane v, rol_vl6_Q, rol6_Q]
-theorem rol_vl_eq_25 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 25#i32 39#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 25#i32 39#i32 v := by
-  rw [← Q_lane v, rol_vl25_Q, rol25_Q]
-theorem rol_vl_eq_18 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 18#i32 46#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 18#i32 46#i32 v := by
-  rw [← Q_lane v, rol_vl18_Q, rol18_Q]
-theorem rol_vl_eq_27 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 27#i32 37#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 27#i32 37#i32 v := by
-  rw [← Q_lane v, rol_vl27_Q, rol27_Q]
-theorem rol_vl_eq_36 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 36#i32 28#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 36#i32 28#i32 v := by
-  rw [← Q_lane v, rol_vl36_Q, rol36_Q]
-theorem rol_vl_eq_10 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 10#i32 54#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 10#i32 54#i32 v := by
-  rw [← Q_lane v, rol_vl10_Q, rol10_Q]
-theorem rol_vl_eq_15 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 15#i32 49#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 15#i32 49#i32 v := by
-  rw [← Q_lane v, rol_vl15_Q, rol15_Q]
-theorem rol_vl_eq_62 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 62#i32 2#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 62#i32 2#i32 v := by
-  rw [← Q_lane v, rol_vl62_Q, rol62_Q]
-theorem rol_vl_eq_55 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 55#i32 9#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 55#i32 9#i32 v := by
-  rw [← Q_lane v, rol_vl55_Q, rol55_Q]
-theorem rol_vl_eq_39 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 39#i32 25#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 39#i32 25#i32 v := by
-  rw [← Q_lane v, rol_vl39_Q, rol39_Q]
-theorem rol_vl_eq_41 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 41#i32 23#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 41#i32 23#i32 v := by
-  rw [← Q_lane v, rol_vl41_Q, rol41_Q]
-theorem rol_vl_eq_2 (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.rol_vl 2#i32 62#i32 v = low.x86_64.sha3_keccak4x_avx2.rol 2#i32 62#i32 v := by
-  rw [← Q_lane v, rol_vl2_Q, rol2_Q]
+/-- The assembly's vector built from four lanes is `Q`'s. -/
+theorem pack_eq (f : Nat → BitVec 64) : keccakPermute.pack f = Q f := by
+  simp only [keccakPermute.pack, ofLanes64x4, BitVec.append_assoc, BitVec.cast_eq]
 
+/-- The assembly's lanes of state `i` in `vecs S` are `S i`. -/
+theorem lanes_vecs (S : Nat → List (BitVec 64)) (i : Nat) (hi : i < 4) (hS : (S i).length = 25) :
+    keccakPermute.lanesOf (vecs S).val i = S i := by
+  apply List.ext_getElem (by simp [keccakPermute.lanesOf, hS])
+  intro k h1 h2
+  simp only [keccakPermute.lanesOf, List.getElem_map, List.getElem_range]
+  rw [vecs_val S k (by simp [keccakPermute.lanesOf] at h1; omega), ← getElem!_pos]
+  exact lane_Q (fun i => (S i)[k]!) i hi
+
+/-- `CONSTANTS` is the table the assembly is proven against. -/
+theorem constants_bv :
+    low.x86_64.sha3_keccak4x_avx2.CONSTANTS.val.map (·.bv) = keccakPermute.constants := by
+  unfold low.x86_64.sha3_keccak4x_avx2.CONSTANTS
+  rfl
+
+/-- `shake256` hashes each input's parts to `rind.spec.shake256`'s 32 bytes,
+given parts that agree in length across the inputs, whole words, under a rate
+in all. -/
+theorem shake256_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
+    (hP : Parts inputs) (hlen : (msg inputs 0 P.val).length < 136)
+    (out : Std.Array (Std.Array U8 32#usize) 4#usize) :
+    low.x86_64.sha3_keccak4x_avx2.shake256 inputs out ⦃ r =>
+      ∀ i < 4, bv (r.val[i]!).val = rind.spec.shake256 (msg inputs i P.val) 32 ⦄ := by
+  obtain ⟨S0, hS0⟩ : ∃ S0 : Nat → List (BitVec 64), S0 = fun i => padLanes (msg inputs i P.val) :=
+    ⟨_, rfl⟩
+  unfold low.x86_64.sha3_keccak4x_avx2.shake256
+  step with load_spec inputs hP hlen S0 hS0 as ⟨a, ha⟩
+  step with rind.x86_64.sha3_keccak4x_permute_generated a _ constants_bv as ⟨a1, h1⟩
+  have hrow : ∀ t < 4, a1.val[t]! = Q fun i => (keccak 24 (S0 i))[t]! := by
+    intro t ht
+    rw [h1 t (by omega), pack_eq]
+    apply Q_congr; intro i hi
+    rw [ha, lanes_vecs S0 i hi (by simp [hS0, padLanes])]
+  rw [index_usize_eq a1 0#usize (by decide), index_usize_eq a1 1#usize (by decide),
+    index_usize_eq a1 2#usize (by decide), index_usize_eq a1 3#usize (by decide)]
+  simp only [bind_ok, usize_val_0, usize_val_1, usize_val_2, usize_val_3]
+  rw [hrow 0 (by decide), hrow 1 (by decide), hrow 2 (by decide), hrow 3 (by decide)]
+  refine WP.spec_mono (finish_spec (fun i t => (keccak 24 (S0 i))[t]!) out) ?_
+  intro r hr i hi
+  rw [hr i hi, hS0]
+  exact digest_eq inputs hP hlen i hi
+
+set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
-/-- The AVX-512 VL round is the AVX2 one: their rotations agree. -/
-theorem round_vl_eq_round :
-    low.x86_64.sha3_keccak4x_avx2.round_vl = low.x86_64.sha3_keccak4x_avx2.round := by
-  funext a e c rc
-  unfold low.x86_64.sha3_keccak4x_avx2.round_vl low.x86_64.sha3_keccak4x_avx2.round
-  simp only [rol_vl_eq_1, rol_vl_eq_44, rol_vl_eq_43, rol_vl_eq_21, rol_vl_eq_14, rol_vl_eq_28, rol_vl_eq_20, rol_vl_eq_3, rol_vl_eq_45, rol_vl_eq_61, rol_vl_eq_6, rol_vl_eq_25, rol_vl_eq_18, rol_vl_eq_27, rol_vl_eq_36, rol_vl_eq_10, rol_vl_eq_15, rol_vl_eq_62, rol_vl_eq_55, rol_vl_eq_39, rol_vl_eq_41, rol_vl_eq_2]
-
-set_option maxRecDepth 100000 in
-theorem shake256_vl_eq {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
-    (rc : Std.Array U64 24#usize) (out : Std.Array (Std.Array U8 32#usize) 4#usize) :
-    low.x86_64.sha3_keccak4x_avx2.shake256_vl inputs rc out =
-      low.x86_64.sha3_keccak4x_avx2.shake256 inputs rc out := by
-  unfold low.x86_64.sha3_keccak4x_avx2.shake256_vl low.x86_64.sha3_keccak4x_avx2.shake256
-  rw [round_vl_eq_round]
-
-/-- `shake256_vl` hashes as `shake256` does. -/
+/-- `shake256_vl` hashes as `shake256` does, given the round constants. -/
 theorem shake256_vl_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
     (hP : Parts inputs) (hlen : (msg inputs 0 P.val).length < 136)
     (rc : Std.Array U64 24#usize) (hrc : rc.val.map (·.bv) = keccakRoundConstants)
     (out : Std.Array (Std.Array U8 32#usize) 4#usize) :
     low.x86_64.sha3_keccak4x_avx2.shake256_vl inputs rc out ⦃ r =>
       ∀ i < 4, bv (r.val[i]!).val = rind.spec.shake256 (msg inputs i P.val) 32 ⦄ := by
-  rw [shake256_vl_eq]
-  exact shake256_spec inputs hP hlen rc hrc out
+  have hrck : ∀ k < 24, (rc.val[k]!).bv = keccakRoundConstants[k]! := by
+    intro k hk
+    rw [← hrc, getElem!_pos _ k (by simp; omega), getElem!_pos _ k (by simp; omega), List.getElem_map]
+  obtain ⟨S0, hS0⟩ : ∃ S0 : Nat → List (BitVec 64), S0 = fun i => padLanes (msg inputs i P.val) :=
+    ⟨_, rfl⟩
+  unfold low.x86_64.sha3_keccak4x_avx2.shake256_vl
+  step with load_spec inputs hP hlen S0 hS0 as ⟨a, ha⟩
+  subst ha
+  simp only [idx25_0, idx25_1, idx25_2, idx25_3, idx25_4, idx25_5, idx25_6, idx25_7, idx25_8, idx25_9, idx25_10, idx25_11, idx25_12, idx25_13, idx25_14, idx25_15, idx25_16, idx25_17, idx25_18, idx25_19, idx25_20, idx25_21, idx25_22, idx25_23, idx25_24, x5_Q, ← pars_eq S0, setzero_Q, repeat25, bind_ok]
+  simp only [idxrc_0, idxrc_1, idxrc_2, idxrc_3, idxrc_4, idxrc_5, idxrc_6, idxrc_7, idxrc_8, idxrc_9, idxrc_10, idxrc_11, idxrc_12, idxrc_13, idxrc_14, idxrc_15, idxrc_16, idxrc_17, idxrc_18, idxrc_19, idxrc_20, idxrc_21, idxrc_22, idxrc_23]
+  iterate 24
+    step with round_vl_spec as ⟨e, c, he, hc⟩
+    subst he hc
+  simp only [hrck _ (by decide : 0 < 24), hrck _ (by decide : 1 < 24), hrck _ (by decide : 2 < 24),
+    hrck _ (by decide : 3 < 24), hrck _ (by decide : 4 < 24), hrck _ (by decide : 5 < 24),
+    hrck _ (by decide : 6 < 24), hrck _ (by decide : 7 < 24), hrck _ (by decide : 8 < 24),
+    hrck _ (by decide : 9 < 24), hrck _ (by decide : 10 < 24), hrck _ (by decide : 11 < 24),
+    hrck _ (by decide : 12 < 24), hrck _ (by decide : 13 < 24), hrck _ (by decide : 14 < 24),
+    hrck _ (by decide : 15 < 24), hrck _ (by decide : 16 < 24), hrck _ (by decide : 17 < 24),
+    hrck _ (by decide : 18 < 24), hrck _ (by decide : 19 < 24), hrck _ (by decide : 20 < 24),
+    hrck _ (by decide : 21 < 24), hrck _ (by decide : 22 < 24), hrck _ (by decide : 23 < 24),
+    ← keccak24_eq]
+  simp only [idx25_0, idx25_1, idx25_2, idx25_3, bind_ok]
+  refine WP.spec_mono (finish_spec (fun i t => (keccak 24 (S0 i))[t]!) out) ?_
+  intro r hr i hi
+  rw [hr i hi, hS0]
+  exact digest_eq inputs hP hlen i hi
 
 end rind.x86_64.keccak4x

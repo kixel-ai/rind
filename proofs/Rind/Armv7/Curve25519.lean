@@ -4,6 +4,7 @@ public import Rind.Armv7.Dalek
 public import Rind.Armv7.Generated.HolLight
 public import Rind.Armv7.CtEqual
 @[expose] public section
+open rind.armv7.curve25519
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

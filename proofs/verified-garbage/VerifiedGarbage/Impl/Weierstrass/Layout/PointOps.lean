@@ -91,8 +91,6 @@ structure Curve extends Point.Curve where
 
 /-! ## The curves -/
 
-def p224 : Curve := { Point.p224 with tmp := 2, cache := 5408 }
-
 def p384 : Curve := { Point.p384 with tmp := 83, cache := 6160 }
 
 def secp256k1 : Curve :=

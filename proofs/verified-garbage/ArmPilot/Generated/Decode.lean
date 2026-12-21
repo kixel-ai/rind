@@ -21,6 +21,8 @@ inductive Fields where
   | addsImm (Rd : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (sh : BitVec 1) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | subImm (Rd : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (sh : BitVec 1) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | subsImm (Rd : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (sh : BitVec 1) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
+  | addFromSp (Rd : BitVec 5) (Rn : BitVec 5) (imm3 : BitVec 3) (option_name : BitVec 3) (Rm : BitVec 5) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
+  | subFromSp (Rd : BitVec 5) (Rn : BitVec 5) (imm3 : BitVec 3) (option_name : BitVec 3) (Rm : BitVec 5) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | subhn (Rd : BitVec 5) (Rn : BitVec 5) (o1 : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | addv (Rd : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | adrp (Rd : BitVec 5) (immhi : BitVec 19) (immlo : BitVec 2) (op : BitVec 1)
@@ -40,6 +42,7 @@ inductive Fields where
   | eorR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
   | ornR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
   | orrR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | lslv (Rd : BitVec 5) (Rn : BitVec 5) (op2 : BitVec 2) (Rm : BitVec 5) (sf : BitVec 1)
   | lsrv (Rd : BitVec 5) (Rn : BitVec 5) (op2 : BitVec 2) (Rm : BitVec 5) (sf : BitVec 1)
   | b (imm26 : BitVec 26) (op : BitVec 1)
   | bl (imm26 : BitVec 26) (op : BitVec 1)
@@ -56,7 +59,9 @@ inductive Fields where
   | nop (op2 : BitVec 3) (CRm : BitVec 4)
   | cbnz (Rt : BitVec 5) (imm19 : BitVec 19) (op : BitVec 1) (sf : BitVec 1)
   | cbz (Rt : BitVec 5) (imm19 : BitVec 19) (op : BitVec 1) (sf : BitVec 1)
+  | ccmpReg (nzcv : BitVec 4) (Rn : BitVec 5) (cond : BitVec 4) (Rm : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
   | ccmp (nzcv : BitVec 4) (Rn : BitVec 5) (cond : BitVec 4) (imm5 : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
+  | clz (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
   | cmeq (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | hi (Rd : BitVec 5) (Rn : BitVec 5) (eq : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | hs (Rd : BitVec 5) (Rn : BitVec 5) (eq : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
@@ -87,6 +92,7 @@ inductive Fields where
   | stpV (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
   | ldpPost (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
   | ldp (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | stpPost (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
   | stpPre (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
   | stp (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
   | ldrVPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
@@ -94,9 +100,11 @@ inductive Fields where
   | strVPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | strV (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | ldrPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
+  | ldrPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldr (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | ldrbPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldrb (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
+  | strPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | strPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | str (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | strbPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
@@ -105,6 +113,8 @@ inductive Fields where
   | ldrbReg (Rt : BitVec 5) (Rn : BitVec 5) (S : BitVec 1) (option_name : BitVec 3) (Rm : BitVec 5) (opc : BitVec 2) (size : BitVec 2)
   | strReg (Rt : BitVec 5) (Rn : BitVec 5) (S : BitVec 1) (option_name : BitVec 3) (Rm : BitVec 5) (opc : BitVec 2) (size : BitVec 2)
   | strQReg (Rt : BitVec 5) (Rn : BitVec 5) (S : BitVec 1) (option_name : BitVec 3) (Rm : BitVec 5) (opc : BitVec 2) (size : BitVec 2)
+  | ldur (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
+  | stur (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | madd (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (o0 : BitVec 1) (Rm : BitVec 5) (sf : BitVec 1)
   | vmla (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | vmls (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
@@ -380,6 +390,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.ldp (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
         (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
     else
+    -- SEE < 615
+    if w &&& 0x7fc00000 = 0x28800000 then
+      some (.stpPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
     -- SEE < 616
     if w &&& 0x7fc00000 = 0x29800000 then
       some (.stpPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
@@ -415,6 +430,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.ldrPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
         (w.extractLsb' 22 2) (w.extractLsb' 30 2))
     else
+    -- SEE < 629
+    if w &&& 0xbfe00c00 = 0xb8400c00 then
+      some (.ldrPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
     -- SEE < 630
     if w &&& 0xbfc00000 = 0xb9400000 then
       some (.ldr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
@@ -428,6 +448,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
     -- SEE < 633
     if w &&& 0xffc00000 = 0x39400000 then
       some (.ldrb (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 646
+    if w &&& 0xbfe00c00 = 0xb8000400 then
+      some (.strPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
         (w.extractLsb' 22 2) (w.extractLsb' 30 2))
     else
     -- SEE < 647
@@ -473,6 +498,16 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.strQReg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1)
         (w.extractLsb' 13 3) (w.extractLsb' 16 5) (w.extractLsb' 22 2)
         (w.extractLsb' 30 2))
+    else
+    -- SEE < 680
+    if w &&& 0xbfe00c00 = 0xb8400000 then
+      some (.ldur (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 687
+    if w &&& 0xbfe00c00 = 0xb8000000 then
+      some (.stur (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
     else
     none
   else
@@ -522,6 +557,18 @@ def dispatch (w : BitVec 32) : Option Fields :=
         (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
         (w.extractLsb' 30 1) (w.extractLsb' 31 1))
     else
+    -- SEE < 22
+    if w &&& 0x7fe00000 = 0x0b200000 then
+      some (.addFromSp (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 3)
+        (w.extractLsb' 13 3) (w.extractLsb' 16 5) (w.extractLsb' 29 1)
+        (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 24
+    if w &&& 0x7fe00000 = 0x4b200000 then
+      some (.subFromSp (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 3)
+        (w.extractLsb' 13 3) (w.extractLsb' 16 5) (w.extractLsb' 29 1)
+        (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
     -- SEE < 48
     if w &&& 0x7f200000 = 0x0a000000 then
       some (.andR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
@@ -558,15 +605,30 @@ def dispatch (w : BitVec 32) : Option Fields :=
         (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
         (w.extractLsb' 29 2) (w.extractLsb' 31 1))
     else
+    -- SEE < 57
+    if w &&& 0x7fe0fc00 = 0x1ac02000 then
+      some (.lslv (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 16 5) (w.extractLsb' 31 1))
+    else
     -- SEE < 58
     if w &&& 0x7fe0fc00 = 0x1ac02400 then
       some (.lsrv (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
         (w.extractLsb' 16 5) (w.extractLsb' 31 1))
     else
+    -- SEE < 120
+    if w &&& 0x7fe00c10 = 0x7a400000 then
+      some (.ccmpReg (w.extractLsb' 0 4) (w.extractLsb' 5 5) (w.extractLsb' 12 4)
+        (w.extractLsb' 16 5) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
     -- SEE < 122
     if w &&& 0x7fe00c10 = 0x7a400800 then
       some (.ccmp (w.extractLsb' 0 4) (w.extractLsb' 5 5) (w.extractLsb' 12 4)
         (w.extractLsb' 16 5) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 128
+    if w &&& 0x7ffffc00 = 0x5ac01000 then
+      some (.clz (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 31 1))
     else
     -- SEE < 187
     if w &&& 0x7fe00c00 = 0x1a800000 then
