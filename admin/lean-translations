@@ -41,8 +41,8 @@ while ((${#stack[@]} > 0)); do
         done
         continue
     fi
-    # Portable's SLH-DSA glue uses the serial part of aarch64's model.
-    # Following the x86_64 source would also select its SIMD kernels.
+    # Portable's SLH-DSA glue is aarch64's serial part. Following the
+    # x86_64 source would also select its SIMD kernels.
     if [[ $module == Rind.Portable.SlhDsaGlue* ]]; then
         echo Portable.SlhDsa Portable Der
         continue

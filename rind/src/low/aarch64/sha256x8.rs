@@ -9,7 +9,8 @@
 //! differential tests cover padding and lane grouping.
 
 use super::cpu::HaveCryptoExt;
-use crate::low::{pad, split_tail};
+use crate::low::generic::sha256x8::all_of_length;
+use crate::low::{pad, sha256_digest, split_tail};
 
 #[unsafe(naked)]
 unsafe extern "C" fn sha256_compress_x4(
@@ -88,9 +89,7 @@ const SERIAL: usize = 2;
 
 #[expect(
     clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "messages holds 1 to 8 (asserted), and a group of chunks(WIDTH) 1 to WIDTH of them, so \
-              group.len() - 1 indexes it and group.len() <= WIDTH, the digests of each side"
+    reason = "messages holds 1 to 8 (asserted), so messages[0] indexes it"
 )]
 fn finish(
     state: &[u32; 8],
@@ -100,23 +99,41 @@ fn finish(
 ) -> [[u8; 32]; 8] {
     assert!((1..=8).contains(&messages.len()));
     let len = messages[0].len();
-    assert!(messages.iter().all(|m| m.len() == len));
+    assert!(all_of_length(messages, len, 1));
+    let (first, second) = messages.split_at(Ord::min(WIDTH, messages.len()));
+    let first = finish_chunk(state, first, length, token);
+    let second = finish_chunk(state, second, length, token);
+    [
+        first[0], first[1], first[2], first[3], second[0], second[1], second[2], second[3],
+    ]
+}
 
-    let mut digests = [[0u8; 32]; 8];
-    for (group, digests) in messages
-        .chunks(WIDTH)
-        .zip(digests.as_chunks_mut::<WIDTH>().0)
-    {
-        if group.len() <= SERIAL {
-            let serial = crate::low::generic::sha256x8::sha256_finish_x8(state, group, length);
-            digests[..group.len()].copy_from_slice(&serial[..group.len()]);
-            continue;
-        }
-        // Unused lanes hash the group's last message again.
-        let lanes = core::array::from_fn(|j| group[Ord::min(j, group.len() - 1)]);
-        *digests = finish_group(state, lanes, length, token);
+/// The digests of `state` over each of `group`, up to `WIDTH` messages of
+/// equal length, padded and closed by `length`; those past it are zero.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "group holds more than SERIAL messages, so group.len() - 1 and group[0] index it"
+)]
+fn finish_chunk(
+    state: &[u32; 8],
+    group: &[&[u8]],
+    length: [u8; 8],
+    token: HaveCryptoExt,
+) -> [[u8; 32]; WIDTH] {
+    if group.len() <= SERIAL {
+        let serial = crate::low::generic::sha256x8::sha256_finish_x8(state, group, length);
+        return [serial[0], serial[1], serial[2], serial[3]];
     }
-    digests
+    // Unused lanes hash the group's last message again.
+    let last = group.len() - 1;
+    let lanes = [
+        group[0],
+        group[Ord::min(1, last)],
+        group[Ord::min(2, last)],
+        group[Ord::min(3, last)],
+    ];
+    finish_group(state, lanes, length, token)
 }
 
 /// The digests of `state` over each of `lanes`, of equal length, padded and
@@ -133,12 +150,23 @@ fn finish_group(
 ) -> [[u8; 32]; WIDTH] {
     let (whole, _) = split_tail::<64, 8>(lanes[0]);
     let whole = whole.len();
-    let mut last = [[[0u8; 64]; 2]; WIDTH];
-    let mut padded = [&[][..]; WIDTH];
-    for ((padded, last), lane) in padded.iter_mut().zip(&mut last).zip(lanes) {
-        *padded = pad(&lane[whole..], length, last);
-    }
-    finish_x4(state, lanes.map(|lane| &lane[..whole]), padded, token)
+    let mut last0 = [[0u8; 64]; 2];
+    let mut last1 = [[0u8; 64]; 2];
+    let mut last2 = [[0u8; 64]; 2];
+    let mut last3 = [[0u8; 64]; 2];
+    let padded = [
+        pad(&lanes[0][whole..], length, &mut last0),
+        pad(&lanes[1][whole..], length, &mut last1),
+        pad(&lanes[2][whole..], length, &mut last2),
+        pad(&lanes[3][whole..], length, &mut last3),
+    ];
+    let whole = [
+        &lanes[0][..whole],
+        &lanes[1][..whole],
+        &lanes[2][..whole],
+        &lanes[3][..whole],
+    ];
+    finish_x4(state, whole, padded, token)
 }
 
 fn finish_x4(
@@ -148,15 +176,24 @@ fn finish_x4(
     token: HaveCryptoExt,
 ) -> [[u8; 32]; WIDTH] {
     let mut states = [*state; WIDTH];
-    for [b0, b1, b2, b3] in [whole, padded] {
-        let len = b0.len();
-        assert!(len.is_multiple_of(64) && [b1, b2, b3].iter().all(|b| b.len() == len));
-        if len != 0 {
-            // SAFETY: All four lengths are equal, nonzero multiples of 64.
-            unsafe { compress_x4(token, &mut states, b0, b1, b2, b3) }
-        }
+    compress_pass(token, &mut states, whole);
+    compress_pass(token, &mut states, padded);
+    [
+        sha256_digest(&states[0]),
+        sha256_digest(&states[1]),
+        sha256_digest(&states[2]),
+        sha256_digest(&states[3]),
+    ]
+}
+
+/// Compresses the blocks of each of `b`, of equal length, into `states`.
+fn compress_pass(token: HaveCryptoExt, states: &mut [[u32; 8]; WIDTH], b: [&[u8]; WIDTH]) {
+    let len = b[0].len();
+    assert!(len.is_multiple_of(64) && b[1].len() == len && b[2].len() == len && b[3].len() == len);
+    if len != 0 {
+        // SAFETY: All four lengths are equal, nonzero multiples of 64.
+        unsafe { compress_x4(token, states, b[0], b[1], b[2], b[3]) }
     }
-    states.map(|state| crate::low::sha256_digest(&state))
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
 
 - Pin [the Aeneas marker patch](https://github.com/kixel-ai/aeneas/pull/1) once released to retire `X86_64/KemModel.lean` (~1,146 lines) and `X86_64/XWingModel.lean` (~511 lines), preserving production bounds and deleting superseded quotes and ledger entries.
-- Tackle the remaining non-SIMD models by size: `{X86_64,Aarch64}/SlhDsaGlue.lean` (~1,523 lines), `Rind/ChaChaSealerModel.lean` (~277 lines), `Rind/GcmStreamModel.lean` (~261 lines), `X86_64/VpaesModel.lean` (~202 lines, scalar-key `asm_call!` wrappers for `vpaes_x86_64.rs`), `Aarch64/NeonModel.lean` (~194 lines, raw-pointer `asm_call!` wrappers for `vpaes_armv8.rs` and `ghash_neon_armv8.rs`), and `Mcu/{Sha256Iram,Poly1305}Model.lean` (~242 lines).
+- Tackle the remaining non-SIMD models by size: `{X86_64,Aarch64}/SlhDsaGlue.lean` (~1,523 lines, retired), `Rind/ChaChaSealerModel.lean` (~277 lines), `Rind/GcmStreamModel.lean` (~261 lines), `X86_64/VpaesModel.lean` (~202 lines, scalar-key `asm_call!` wrappers for `vpaes_x86_64.rs`), `Aarch64/NeonModel.lean` (~194 lines, raw-pointer `asm_call!` wrappers for `vpaes_armv8.rs` and `ghash_neon_armv8.rs`), and `Mcu/{Sha256Iram,Poly1305}Model.lean` (~242 lines).
 - For each file, refactor the Rust (measuring benchmarks to stay within `AGENTS.md`'s 3% speed budget) or split out the few lines using raw pointers, atomics, `as_chunks`, or `zip` into tiny `#[inline(always)]` helpers so Aeneas translates 90%+ of the function automatically.
 - Remove each retired hand-model from `admin/lean_foundations.py`, `admin/prove`'s `check_quote` list, and `proofs/README.md`.
 - Extend `admin/spec-tests` / `admin/spec-fuzz` so every remaining executable non-SIMD hand-model (including `Core.lean`) is differentially fuzzed directly against compiled Rust on random and boundary inputs, not just text-quote checked.
@@ -51,9 +51,13 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 
 - Retired `SlhDsaShake`'s hand model. Direct four- and eight-lane adapters replace the function-pointer `batch`, and Aeneas translates both on all three targets. Lean proves both paths over the translation, including the in-place path's write-back through its flattened and rechunked views of the outputs.
 
+### Progress in [the ninth slice](https://github.com/kixel-ai/rind/pull/2377)
+
+- Retired `SlhDsaGlue`'s eight-way SHA-256 hand model. The finish takes its messages and lanes by recursion over an index instead of closures, `zip` and loops over slices of borrows, which Aeneas cannot translate. Aeneas translates the serial loop, the x86_64 AVX2 path down to `Sha256x8Model`'s compression, and the AArch64 four-lane path down to `compress_x4`'s generated contract. `SlhDsaGlueSpec` proves all three against `sha256Finished` over the translation.
+
 ### Remains
 
-- `SlhDsaGlue` still models the eight-way SHA-256 finish and remains unaudited. The x86_64 SHAKE pointer comparison, load and store remain quote-checked.
+- The x86_64 SHAKE pointer comparison, load and store remain quote-checked. `SlhDsaGlue` now holds only proofs and aliases of translated kernels, but it is not in `admin/lean-reviewed` yet, so it still blocks the SLH-DSA rows' `✓`.
 
 - Incremental GCM still hits Aeneas `InterpJoin` at the conditional GHASH after `xor_saved_block` in `GcmSealer::update`. Translate that branch, the live key borrow, chunk iteration and finalization before retiring `GcmStreamModel`.
 - Thin VPAES key setup and CBC around the raw assembly calls, NEON and MCU Poly1305. ChaCha sealing and IRAM SHA-256 have separate open PRs. The marker patch and remaining differential coverage are tracked above.

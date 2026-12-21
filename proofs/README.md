@@ -200,7 +200,7 @@ The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secre
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20Poly1305Binding`, `FunsExternal`, `NeonModel`, `PointSelectBinding`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20Poly1305Binding`, `FunsExternal`, `NeonModel`, `PointSelectBinding`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
@@ -213,7 +213,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelect`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelect`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -4267,9 +4267,12 @@ Aeneas translates the four- and eight-lane entry points and the check
 for eight-lane support into each target's `SlhDsa/Kernels.lean`.
 `SlhDsaGlue.lean` proves that dispatch selects the verified kernels
 on x86_64 and declines both widths on AArch64 and portable.
-`admin/prove` checks the x86_64 pointer operations and remaining
-eight-way SHA-256 glue against their Rust quotes. The SHA-256 model equality in
-`SlhDsaGlueSpec.lean`'s `Glue` holds by definition. `SlhDsaLanes.lean`
+`admin/prove` checks the x86_64 pointer operations against their Rust quotes.
+Aeneas translates the eight-way SHA-256 finish too: its serial loop, the
+x86_64 AVX2 path down to `low.x86_64.sha256x8.compress`, and the AArch64
+four-lane path down to `compress_x4`'s generated contract.
+`SlhDsaGlueSpec.lean` proves each against `sha256Finished`, and its `Glue`
+holds only that x86_64's SHA extensions check returns. `SlhDsaLanes.lean`
 proves that the SHAKE dispatch hashes each lane under `PartsAgree`, which
 its caller establishes, and that `Hasher::thash` is `F`, `H`, and `T_l`
 of each lane. The random draws are

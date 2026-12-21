@@ -225,9 +225,9 @@ for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
 axioms above. They take as hypotheses, which no axiom states, that each
 hash's dispatch runs those routines (`Sha256Blocks`, `RunsSha512`,
 `RunsSha3`), that the entry guard returns, what the parameter set's `Params`
-impl is (`Consts`, `IsBytes`), since Aeneas cannot translate it, and that the
-eight-way SHA-256 binding agrees with its model (`Glue`). Aeneas translates
-the SHAKE dispatch, both batch adapters and their kernels. The random draws
+impl is (`Consts`, `IsBytes`), since Aeneas cannot translate it. Aeneas
+translates the SHAKE dispatch, both batch adapters and their kernels, and the
+eight-way SHA-256 finish. The random draws
 `KeyPair::generate` and `KeyPair::sign` take are hypotheses, outside the
 functional spec.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of

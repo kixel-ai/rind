@@ -3342,18 +3342,6 @@ slhdsa_params_items() {
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
 check_quote X86_64/SlhDsaApi slhdsa_params_items
-slhdsa_glue_x86_64_items() {
-    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
-    items rind/src/low/x86_64/sha256x8.rs 'fn finish_avx2(' 'fn sha256_compress_x8_avx2(' \
-        'pub(crate) fn sha256_finish_x8('
-}
-check_quote X86_64/SlhDsaGlue slhdsa_glue_x86_64_items
-slhdsa_glue_aarch64_items() {
-    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
-    items rind/src/low/aarch64/sha256x8.rs 'fn finish_x4(' 'fn finish_group(' 'const WIDTH:' \
-        'const SERIAL:' 'fn finish(' 'pub(crate) fn sha256_finish_x8('
-}
-check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
 aarch64_neon_items() {
     items rind/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
     items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' rind/src/low/aarch64/vpaes_armv8.rs) \
@@ -4141,9 +4129,10 @@ rsa=(
 )
 # SLH-DSA's key generation, signing, and verification, from the signature
 # API and generic over the parameter set as ML-DSA's are, down to the
-# single-state SHA-2 and SHAKE sponges and the eight-way SHA-256 dispatch in
-# `low`. The SHAKE dispatch and both batch adapters are translated here,
-# over the target translation's eligibility check and four-state fallback.
+# single-state SHA-2 and SHAKE sponges in `low`. The SHAKE dispatch, both
+# batch adapters, and the eight-way SHA-256 finish are translated here, over
+# the target translation's eligibility check and four-state fallback and down
+# to each target's compression kernel.
 slhdsa=(
     --include crate::mid::slhdsa
     --include crate::high::signature::slh_dsa
@@ -4151,6 +4140,7 @@ slhdsa=(
     --include crate::mid::rng
     --include crate::mid::sha2::Sha256State
     --include 'crate::mid::sha2::_::finish_x8'
+    --include crate::low::generic::sha256x8
     --start-from crate::high::signature::slh_dsa::PublicKey::from_spki
     --start-from crate::high::signature::slh_dsa::KeyPair::from_pkcs8
     --start-from crate::high::signature::slh_dsa::PublicKey::verify
@@ -5158,6 +5148,8 @@ translating extract_family aarch64 Aarch64 MlDsa "${mldsa[@]}" "${aarch64_checki
     --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE
 translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
+    --include crate::low::x86_64::sha256x8 \
+    --opaque crate::low::x86_64::sha256x8::compress \
     --include crate::low::x86_64::sha3_keccak8_f1600::sha3_keccak8x_shake256 \
     --include crate::low::x86_64::sha3_keccak8_f1600::shake256 \
     --include crate::low::x86_64::sha3_keccak8_f1600::absorb \
@@ -5165,7 +5157,9 @@ translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
     --include crate::low::x86_64::sha3_keccak4x_avx2 \
     --opaque crate::low::x86_64::sha3_keccak4x_avx2::transpose \
     --opaque crate::low::x86_64::sha3_keccak4x_avx2::store
-translating extract_family aarch64 Aarch64 SlhDsa "${slhdsa[@]}"
+translating extract_family aarch64 Aarch64 SlhDsa "${slhdsa[@]}" \
+    --include crate::low::aarch64::sha256x8 \
+    --opaque crate::low::aarch64::sha256x8::compress_x4
 translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}" \
     --include crate::low::x86_64::rsa_ifma::RsaIfma \
     --include 'crate::low::x86_64::rsa_ifma::_::check' \
