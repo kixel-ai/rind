@@ -1399,8 +1399,9 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-The only unmarked rows are AESD and AESIMC. The single-block and CBC decryptors
-use both and the inverse schedules use AESIMC.
+The only unmarked rows are scalar and vector UMULL and vector UMLAL. AESD and
+AESIMC have Sail refinements used by the single-block, schedule and CBC
+decryptor proofs.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -2095,7 +2096,9 @@ pointers and chunk count fetch the same PCs and append the same data
 addresses, each XORing its own keystream into its own chunks.
 [AesCbcSail.lean](Rind/Aarch64/AesCbcSail.lean) lifts CBC encryption for
 all three key sizes through RET with the same guarantees for calls that
-agree on the pointers and block count.
+agree on the pointers and block count. [AesBlockSail.lean](Rind/Aarch64/AesBlockSail.lean)
+lifts the single-block and forward and inverse schedule kernels, and
+[AesCbcDecSail.lean](Rind/Aarch64/AesCbcDecSail.lean) lifts CBC decryption.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -2289,10 +2292,10 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 324 instruction-form rows. Of these, 319 are
+The AArch64 inventory has 324 instruction-form rows. Of these, 321 are
 marked `sail`. The Argon2 compressions use three unmarked forms, scalar and
-vector UMULL and vector UMLAL. The single-block and CBC decryptors use the other two,
-AESD and AESIMC. The inverse schedules also use AESIMC. VPAES key setup, the
+vector UMULL and vector UMLAL. AESD and AESIMC are Sail-refined in the
+single-block, schedule and CBC decryptor proofs. VPAES key setup, the
 schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
 the loading assumptions above, including zero-count calls. `blockLayout`
 checks each wrapper's emitted calls, helper bodies and return.
@@ -5244,8 +5247,8 @@ write all 11, 13 or 15 keys of Vale's `keyToRoundKeys`. Each program's branch an
 traces depend only on the pointers. The Aeneas bindings quote the macros,
 the expansion kernels and their `MaybeUninit` wrappers and trust the argument layout. `admin/prove lean RindIsa.Rust` checks the programs
 against the release ELF objects and `admin/prove bytes` compares the Apple
-build. The proofs use the unaudited RindIsa model. ArmPilot refinement
-of the whole programs, including AESD and AESIMC, remains open.
+build. The proofs use the unaudited RindIsa model, whose AESD and AESIMC
+instructions are refined through ArmPilot Sail in `AesBlockSail.lean`.
 
 The CTR by-eight crypto-extension path uses three fixed-size assembly
 programs, one for each key size, each looping over every 128-byte chunk.
@@ -5268,9 +5271,9 @@ reloads the preceding ciphertext before overwriting it and passes the
 last ciphertext to the next eight-block group or scalar tail. The same
 recurrence defines the Aeneas bindings. Given the argument layout,
 `cbcApply_asm` in `AesModesLow.lean` proves that every returned block
-matches the corresponding memory read. The bindings quote the macros
-and their invocations. Decryption still depends on RindIsa's unrefined
-AESD and AESIMC.
+matches the corresponding memory read. The bindings quote the macros and their invocations.
+`AesCbcDecSail.lean` lifts the three decryption kernels through RET with
+paired Sail runs, including their AESD and AESIMC instructions.
 
 On x86_64 CPUs with SSSE3 but missing AES-NI, PCLMULQDQ or SSE4.1,
 `Rind/X86_64/VpaesSetup.lean` proves the three key expansions in both
