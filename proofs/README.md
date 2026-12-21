@@ -1067,7 +1067,7 @@ deallocation, except ML-DSA's public expansion (below).
 |---|---|---:|---:|
 | `aead::Key` | `aead_key` | 896 | 512 |
 | `aead::RandomizedNonceKey` | `aead_randomized_nonce_key` | 32 | 32 |
-| `aead::Sealer<'static>` | `aead_sealer` | 192 | 192 |
+| `aead::Sealer<'static>` | `aead_sealer` | 200 | 192 |
 | `cipher::Aes` | `aes` | 288 | 272 |
 | `cipher::AesCbcDecryptingKey` | `aes_cbc_decrypting_key` | 304 | 288 |
 | `cipher::AesCbcEncryptingKey` | `aes_cbc_encrypting_key` | 304 | 288 |
