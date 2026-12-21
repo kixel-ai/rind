@@ -239,7 +239,8 @@ A change here is a change to the trust base.
 #guard_msgs in
 #check_witness sha512Hw using witness.sha512Hardware
 
-/-- info: 'rind.aarch64.sha512Hw' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.sha512Hw' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms sha512Hw
 
@@ -249,7 +250,8 @@ A change here is a change to the trust base.
 #guard_msgs in
 #check_witness runsSha512 using witness.sha512Checks
 
-/-- info: 'rind.aarch64.runsSha512' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.runsSha512' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms runsSha512
 
@@ -783,7 +785,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
 #check_witness setup.dh_derive_x448 using discharge_witness_hpke_dh_derive_x448 with [rind.aarch64.aapcs64_call]
 
@@ -846,7 +848,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
 #check_witness constructors.derive_x448 using discharge_witness_hpke_derive_x448 with [rind.aarch64.aapcs64_call]
 
@@ -1297,7 +1299,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_digest witnesses rind.aarch64.sha512_family_digest; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
 #check_witness sha512_family_digest using discharge_witness_digest with [rind.aarch64.aapcs64_call]
 
@@ -6115,7 +6117,8 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_sve2_spec using witness.sealSve2
 
-/-- info: 'rind.aarch64.chacha20_poly1305_seal_sve2_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.chacha20_poly1305_seal_sve2_spec' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_sve2_spec
 
@@ -6124,7 +6127,8 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 #guard_msgs in
 #check_witness chacha20_poly1305_open_sve2_spec using witness.openSve2
 
-/-- info: 'rind.aarch64.chacha20_poly1305_open_sve2_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.chacha20_poly1305_open_sve2_spec' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_sve2_spec
 
@@ -6133,7 +6137,8 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_neon_spec using witness.sealNeon
 
-/-- info: 'rind.aarch64.chacha20_poly1305_seal_neon_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.chacha20_poly1305_seal_neon_spec' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_neon_spec
 
@@ -6142,7 +6147,8 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 #guard_msgs in
 #check_witness chacha20_poly1305_open_neon_spec using witness.openNeon
 
-/-- info: 'rind.aarch64.chacha20_poly1305_open_neon_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.chacha20_poly1305_open_neon_spec' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_neon_spec
 
@@ -6154,7 +6160,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 /-- info: 'rind.aarch64.chacha20_poly1305_seal_aws_lc_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- aapcs64_call] -/
+ aapcs64_call,] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_aws_lc_spec
 
@@ -6179,7 +6185,8 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 #guard_msgs in
 #check_witness seals using witness.sealsDispatch
 
-/-- info: 'rind.aarch64.seals' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.seals' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms seals
 
@@ -6326,7 +6333,8 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness chacha20_apply_keystream using witness.chachaCipher
 
-/-- info: 'rind.aarch64.chacha20_apply_keystream' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.chacha20_apply_keystream' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
@@ -6345,7 +6353,8 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness chacha20_poly1305_sealer using witness.chachaSealer
 
-/-- info: 'rind.aarch64.chacha20_poly1305_sealer' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.chacha20_poly1305_sealer' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_sealer
 
@@ -6646,7 +6655,8 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness MlDsaRoutines.pointwiseAcc_spec using witness.mlDsaPointwiseAcc
 
-/-- info: 'rind.aarch64.MlDsaRoutines.pointwiseAcc_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.MlDsaRoutines.pointwiseAcc_spec' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.pointwiseAcc_spec
 
@@ -8719,7 +8729,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness mont_mul_spec using witness.montMul
 
-/-- info: 'rind.aarch64.mont_mul_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.mont_mul_spec' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms mont_mul_spec
 
@@ -8727,7 +8738,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness mont_sqr_spec using witness.montSqr
 
-/-- info: 'rind.aarch64.mont_sqr_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.mont_sqr_spec' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms mont_sqr_spec
 
@@ -8735,7 +8747,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness mont_products using witness.montProducts
 
-/-- info: 'rind.aarch64.mont_products' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.mont_products' depends on axioms: [propext, Classical.choice, Quot.sound,
+ aapcs64_call, aapcs64_call] -/
 #guard_msgs in
 #print axioms mont_products
 
@@ -8762,9 +8775,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.pkcs1_sha256_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_cmp_lt_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -8786,7 +8799,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_cmp_lt_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  ct_compare_bytes_spec_generated,
- aapcs64_call,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -8864,9 +8876,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_oaep_encrypt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call] -/
+ bignum_negmodinv_unchecked_spec_generated,] -/
 #guard_msgs in
 #print axioms rsa_oaep_encrypt_spec
 
@@ -8888,9 +8900,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_oaep_encrypt_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call] -/
+ bignum_negmodinv_unchecked_spec_generated,] -/
 #guard_msgs in
 #print axioms rsa_oaep_encrypt_panic_free
 
@@ -8925,8 +8937,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- ct_compare_bytes_spec_generated,
- aapcs64_call] -/
+ ct_compare_bytes_spec_generated,] -/
 #guard_msgs in
 #print axioms rsa_oaep_decrypt_spec
 
@@ -8961,8 +8972,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- ct_compare_bytes_spec_generated,
- aapcs64_call] -/
+ ct_compare_bytes_spec_generated,] -/
 #guard_msgs in
 #print axioms rsa_oaep_decrypt_panic_free
 
@@ -9066,6 +9076,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_oaep_decrypting_from_pkcs1_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9074,7 +9085,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9090,6 +9100,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_oaep_decrypting_from_pkcs1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9098,7 +9109,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9114,6 +9124,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_oaep_decrypting_from_pkcs8_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9122,7 +9133,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9138,6 +9148,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_oaep_decrypting_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9146,7 +9157,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9168,7 +9178,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_cmp_lt_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  ct_compare_bytes_spec_generated,
- aapcs64_call,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -9185,9 +9194,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_sha1_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call] -/
+ bignum_negmodinv_unchecked_spec_generated,] -/
 #guard_msgs in
 #print axioms rsa_sha1_verify_panic_free
 
@@ -9206,8 +9215,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_cmp_lt_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  compress_aligned_spec,
- ct_compare_bytes_spec_generated,
- aapcs64_call] -/
+ ct_compare_bytes_spec_generated,] -/
 #guard_msgs in
 #print axioms rsa_sha512_verify_panic_free
 
@@ -9251,6 +9259,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_private_key_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9259,7 +9268,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9275,6 +9283,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.signing_key_from_components_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9283,7 +9292,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9296,6 +9304,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.private_op_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9308,8 +9317,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_modsub_unchecked_spec_generated,
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call] -/
+ bignum_negmodinv_unchecked_spec_generated,] -/
 #guard_msgs in
 #print axioms private_op_spec
 
@@ -9330,6 +9338,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.sign_pkcs1_sha2_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9342,8 +9351,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_modsub_unchecked_spec_generated,
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call] -/
+ bignum_negmodinv_unchecked_spec_generated,] -/
 #guard_msgs in
 #print axioms sign_pkcs1_sha2_spec
 
@@ -9365,6 +9373,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.sign_pss_sha2_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9377,8 +9386,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_modsub_unchecked_spec_generated,
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call] -/
+ bignum_negmodinv_unchecked_spec_generated,] -/
 #guard_msgs in
 #print axioms sign_pss_sha2_spec
 
@@ -9399,6 +9407,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_pkcs1_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9411,8 +9420,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_modsub_unchecked_spec_generated,
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call] -/
+ bignum_negmodinv_unchecked_spec_generated,] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sign_spec
 
@@ -9434,6 +9442,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_pss_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9446,8 +9455,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_modsub_unchecked_spec_generated,
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call] -/
+ bignum_negmodinv_unchecked_spec_generated,] -/
 #guard_msgs in
 #print axioms rsa_pss_sign_spec
 
@@ -9463,6 +9471,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_pkcs1_sha256_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9476,7 +9485,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -9494,6 +9502,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_pkcs1_sha256_sign_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9507,7 +9516,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -9518,13 +9526,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
-#check_witness rsa_pkcs1_sha384_sign_spec using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call]
+#check_witness rsa_pkcs1_sha384_sign_spec using discharge_witness_rsaSignLong
 
 /-- info: 'rind.aarch64.rsa_pkcs1_sha384_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9538,8 +9547,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- aapcs64_call] -/
+ compress_aligned_spec,] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha384_sign_spec
 
@@ -9548,13 +9556,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
-#check_witness rsa_pkcs1_sha384_sign_panic_free using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call]
+#check_witness rsa_pkcs1_sha384_sign_panic_free using discharge_witness_rsaSignLong
 
 /-- info: 'rind.aarch64.rsa_pkcs1_sha384_sign_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9568,8 +9577,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- aapcs64_call] -/
+ compress_aligned_spec,] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha384_sign_panic_free
 
@@ -9578,13 +9586,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
-#check_witness rsa_pkcs1_sha512_sign_spec using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call]
+#check_witness rsa_pkcs1_sha512_sign_spec using discharge_witness_rsaSignLong
 
 /-- info: 'rind.aarch64.rsa_pkcs1_sha512_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9598,8 +9607,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- aapcs64_call] -/
+ compress_aligned_spec,] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha512_sign_spec
 
@@ -9608,13 +9616,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
-#check_witness rsa_pkcs1_sha512_sign_panic_free using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call]
+#check_witness rsa_pkcs1_sha512_sign_panic_free using discharge_witness_rsaSignLong
 
 /-- info: 'rind.aarch64.rsa_pkcs1_sha512_sign_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9628,8 +9637,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- aapcs64_call] -/
+ compress_aligned_spec,] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha512_sign_panic_free
 
@@ -9646,6 +9654,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_pss_sha256_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9659,7 +9668,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -9678,6 +9686,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_pss_sha256_sign_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9691,7 +9700,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- aapcs64_call,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
@@ -9704,13 +9712,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness rsa_pss_sha384_sign_spec using discharge_witness_rsaPss384 with [rind.aarch64.aapcs64_call]
+#check_witness rsa_pss_sha384_sign_spec using discharge_witness_rsaPss384
 
 /-- info: 'rind.aarch64.rsa_pss_sha384_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9724,8 +9733,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- aapcs64_call] -/
+ compress_aligned_spec,] -/
 #guard_msgs in
 #print axioms rsa_pss_sha384_sign_spec
 
@@ -9736,13 +9744,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness rsa_pss_sha384_sign_panic_free using discharge_witness_rsaPss384 with [rind.aarch64.aapcs64_call]
+#check_witness rsa_pss_sha384_sign_panic_free using discharge_witness_rsaPss384
 
 /-- info: 'rind.aarch64.rsa_pss_sha384_sign_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9756,8 +9765,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- aapcs64_call] -/
+ compress_aligned_spec,] -/
 #guard_msgs in
 #print axioms rsa_pss_sha384_sign_panic_free
 
@@ -9768,13 +9776,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness rsa_pss_sha512_sign_spec using discharge_witness_rsaPss512 with [rind.aarch64.aapcs64_call]
+#check_witness rsa_pss_sha512_sign_spec using discharge_witness_rsaPss512
 
 /-- info: 'rind.aarch64.rsa_pss_sha512_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9788,8 +9797,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- aapcs64_call] -/
+ compress_aligned_spec,] -/
 #guard_msgs in
 #print axioms rsa_pss_sha512_sign_spec
 
@@ -9800,13 +9808,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.aapcs64_call] -/
+     Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness rsa_pss_sha512_sign_panic_free using discharge_witness_rsaPss512 with [rind.aarch64.aapcs64_call]
+#check_witness rsa_pss_sha512_sign_panic_free using discharge_witness_rsaPss512
 
 /-- info: 'rind.aarch64.rsa_pss_sha512_sign_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_copy_row_from_table_16_unchecked_spec_generated,
@@ -9820,8 +9829,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- aapcs64_call] -/
+ compress_aligned_spec,] -/
 #guard_msgs in
 #print axioms rsa_pss_sha512_sign_panic_free
 
@@ -9835,6 +9843,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_key_pair_from_pkcs1_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9843,7 +9852,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9859,6 +9867,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_key_pair_from_pkcs1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9867,7 +9876,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9883,6 +9891,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_key_pair_from_pkcs8_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9891,7 +9900,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9907,6 +9915,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_key_pair_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9915,7 +9924,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9931,6 +9939,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_key_pair_from_components_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9939,7 +9948,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9955,6 +9963,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.rsa_key_pair_from_components_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9963,7 +9972,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -9979,6 +9987,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.signing_key_from_pkcs1_der_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -9987,7 +9996,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
@@ -10003,6 +10011,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.aarch64.signing_key_from_pkcs8_der_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
  bignum_eq_spec_generated,
@@ -10011,7 +10020,6 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- aapcs64_call,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated] -/
 #guard_msgs in
