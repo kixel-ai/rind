@@ -212,11 +212,12 @@ through `aapcs64_call` to the wrappers in `Rind.Aarch64.VgChaCha20`.
 Four-way SHA-256 has a separate interleaved assembly loop. Its checked
 wrapper uses the same round and schedule lemmas as the aws-lc hardware
 routine, with a separate execution and trace proof.
-RSA's Montgomery products rest on the axiom in `Rind.Aarch64.RsaMont` that
-restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. `admin/apple-bytes`
-checks that Apple's build holds the same bytes. The axiom trusts that Linux
-and macOS user-space addresses leave room for the 4x path's `x + 32` and
-`m + 32` additions. RSA verification in `Rind.Aarch64.Rsa` also rests on the
+RSA's Montgomery products rest on `Rind.Aarch64.RsaMont`'s Lean proof of the
+joined `bn_mul_mont` dispatch, whose assembly call uses the `aapcs64_call`
+ABI rule. `admin/apple-bytes` checks that Apple's build holds the same bytes.
+The proof requires that Linux and macOS user-space addresses leave room for
+the 4x path's `x + 32` and `m + 32` additions. RSA verification in
+`Rind.Aarch64.Rsa` also rests on the
 generated axiom restating s2n-bignum's HOL Light proof of
 `bignum_negmodinv`, and RSA public key loading on pyca/verified-garbage's
 Lean proof of its `R² mod n` routine, which `Rind.Aarch64.VgRsa` uses.
