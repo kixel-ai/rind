@@ -3,6 +3,7 @@ public import Rind.Aarch64.RindSail
 public import Rind.Aarch64.SailRun
 public import RindIsa.Proven
 public import Rind.Aarch64.MlDsaCt
+public import Rind.Aarch64.PointSelectAsm
 public import Rind.Aarch64.Sha256ScalarSail
 public import Rind.Aarch64.VpaesSail
 public import Rind.Aarch64.VpaesPlacement
@@ -25,8 +26,9 @@ emitted words of most call-free functions follow the generic layout that
 `placed` checks, so their loaded words alone supply it (`proven_loaded`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
-`sha256ScalarSail` derives placement from the loaded function. VPAES key setup, the schedule core
-and both modes have fixed-trace runs for every input stream. Their emitted
+`sha256ScalarSail` derives placement from the loaded function; `mlDsaPointwise`
+and `pointSelect` take a placement certificate. VPAES key setup, the schedule
+core and both modes have fixed-trace runs for every input stream. Their emitted
 functions lift through RET under linker assumptions, including empty calls.
 One-block wrappers lift through RET under the same assumptions. When every
 BL encodes its callee's address (`Loaded im.direct`), the `Direct` theorems
@@ -112,6 +114,22 @@ theorem provenBlocks_lifted {x : String × Prog isa} (hx : x ∈ provenBlocks)
     (layout : Layout im x.2 p r) : Lifted im x.2 p r :=
   layout.lifted (List.all_eq_true.mp provenBlocks_supported x hx)
     (List.all_eq_true.mp provenBlocks_callFree x hx)
+
+theorem pointSelect_preservesX30 :
+    PreservesX30 PointSelect.prog rind.aarch64.pointSelect.Pre := by
+  intro s t u pre run
+  obtain ⟨_, v, correct, post⟩ := rind.aarch64.pointSelect.correct s pre
+  rw [(run.det correct).2]
+  exact post.frame.gpr .x30 (by decide)
+
+theorem pointSelect_returned (layout : Layout im PointSelect.prog p r) (ret : Ret im r) :
+    Returned im PointSelect.prog p rind.aarch64.pointSelect.Pre :=
+  (layout.lifted (by decide +kernel) (by decide +kernel)).returned pointSelect_preservesX30 ret
+
+theorem pointSelect (layout : Layout im PointSelect.prog p r) (ret : Ret im r) :
+    ReturnedConstant im PointSelect.prog p rind.aarch64.pointSelect.Pre rind.aarch64.pointSelect.Pub :=
+  (pointSelect_returned layout ret).constant fun s₁ s₂ _ _ _ _ _ _ pub e₁ e₂ =>
+    rind.aarch64.pointSelect.constant_time s₁ s₂ _ _ _ _ trivial trivial pub e₁ e₂
 
 theorem mlDsaPointwise (n : Nat) (h : n = 4 ∨ n = 5 ∨ n = 7) (layout : Layout im (MlDsa.pointwiseAcc n) p r) :
     LiftedConstant im (MlDsa.pointwiseAcc n) p r (fun _ => True) rind.aarch64.MlDsaCt.PointwisePublic := by
@@ -516,6 +534,10 @@ proofs also use ArmPilot's bit-vector certificates. -/
 /-- info: 'ArmPilot.Routine.vpaesModePreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.vpaesModePreservesX30
+
+/-- info: 'ArmPilot.Routine.pointSelect_preservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.pointSelect_preservesX30
 
 /-- info: 'ArmPilot.Routine.vpaesModeInputs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

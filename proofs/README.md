@@ -200,7 +200,7 @@ The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secre
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20Poly1305Binding`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20Poly1305Binding`, `FunsExternal`, `NeonModel`, `PointSelectBinding`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
@@ -3527,7 +3527,19 @@ aarch64 in `Rind/Aarch64/PointSelect.lean`, over the lemmas both share in
   tables, as P-384's key generation takes it.
 
 On x86_64 the table has 64 rows for P-256 and 16 for P-384 and P-521.
-The CPU check must return. Aarch64's select assumes nothing.
+The CPU check must return.
+
+On aarch64, Aeneas translates P-384's wrapper, which masks s2n-bignum's
+`bignum_copy_row_from_table` under a branchless range mask; its
+`bignum_aff_point_select_p384_spec` rests on that routine's HOL Light
+contract. P-521's wrapper calls `bignum_aff_point_select_p521_neon`, a
+naked NEON routine that loads all 16 rows and keeps the one whose counter
+matches the index with BIT. `Rind/Aarch64/PointSelectAsm.lean` proves its
+RindIsa program, `RindIsa/AArch64/PointSelect.lean`, returns row `index`
+or zeros, keeps x30, and passes the taint check with only X0 and X1
+public. `Rind/Aarch64/PointSelectBinding.lean` quotes the wrapper, and
+`bignum_aff_point_select_p521_spec` reads the result through
+`aapcs64_call`. Both take the exact table length.
 
 `Rind/X86_64/CopyRow.lean` proves the AVX2 kernel on the program in
 `RindIsa/X86_64/CopyRow.lean`. Each 16-word block starts with zero accumulators
@@ -6267,9 +6279,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   fallback and preserve the fixed table heights and slice lengths;
   `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind calls,
   `Rind/Aarch64/NeonVectors.lean`, the vectors
-  `admin/neon-vectors.rs` tests them with, `Rind/Aarch64/PointSelectModel.lean`,
-  a hand model of its NEON point select, and `Rind/Aarch64/PointSelect.lean`,
-  its proof; `Rind/Lanes.lean`, both targets' vector lanes and bytes, and
+  `admin/neon-vectors.rs` tests them with; `Rind/Lanes.lean`, both targets'
+  vector lanes and bytes, and
   `Rind/RowSelect.lean`, what both targets' select proofs share.
 - `Rind/Spec.lean` and `Rind/Bytes.lean`: the elliptic-curve, ChaCha20,
   Poly1305, and ChaCha20-Poly1305 specs and byte-conversion lemmas, and
@@ -7103,8 +7114,7 @@ AES-NI and bitsliced seal and open with a PCLMUL table. The `nohw-cbc`
 section tests chaining in both directions across partial and full batches.
 
 The `sha256-parallel` section checks eight independent chaining
-values and blocks against RustCrypto's `compress256`. The `table-rows`
-section checks the AArch64 point selection model against Rust indexing. The
+values and blocks against RustCrypto's `compress256`. The
 `argon-block` section compares scalar and SIMD compression with a Rust
 implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
 RAM accessors and aligned Poly1305 word casts against Rust slice operations.

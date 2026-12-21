@@ -147,10 +147,12 @@ For mixed addition, `Rind.Aarch64.S2nNist` combines the unequal-point
 contracts with `Generated.MixAddP256` and `Generated.MixAddP384`, derived
 from the Lean proofs in `Rind.Aarch64.MixAsm`, to cover equal and opposite
 inputs too.
-P-384's comb table select rests on no axiom, only on the hand model in
-`Rind.Aarch64.PointSelectModel`. The PMULL GHASH's table and `Ghash::add`, and
-AES-GCM's counter blocks and its `tagged_from` and `tagged` on short messages
-with the crypto extension's key, rest on no axiom, only on the hand model in
+P-384's comb table select rests on s2n-bignum's contract for
+`bignum_copy_row_from_table`, and P-521's on `aapcs64_call` for the Lean
+proof of its naked NEON routine in `Rind.Aarch64.PointSelectAsm`.
+The PMULL GHASH's table and `Ghash::add`, and AES-GCM's counter blocks
+and its `tagged_from` and `tagged` on short messages with the crypto
+extension's key, rest on no axiom, only on the hand model in
 `Rind.Aarch64.AesGcmModel`. The all-length `tagged_from` and `tagged` proofs,
 and the AEAD API and `gcm::Key` above them, rest also on s2n-bignum's
 stitched kernels' contracts for AES-128 and AES-256 keys, the `_alt` ones'
@@ -1123,6 +1125,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -1151,6 +1154,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -1179,6 +1183,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -1207,6 +1212,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -1235,6 +1241,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -1290,9 +1297,23 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 #guard_msgs in
 #check_witness bignum_aff_point_select_p384_spec using witness.p384Select
 
-/-- info: 'rind.aarch64.bignum_aff_point_select_p384_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.bignum_aff_point_select_p384_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_copy_row_from_table_unchecked_spec_generated] -/
 #guard_msgs in
 #print axioms bignum_aff_point_select_p384_spec
+
+/-- info: rind.aarch64.witness.p521Select witnesses rind.aarch64.bignum_aff_point_select_p521_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness bignum_aff_point_select_p521_spec using witness.p521Select
+
+/-- info: 'rind.aarch64.bignum_aff_point_select_p521_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call] -/
+#guard_msgs in
+#print axioms bignum_aff_point_select_p521_spec
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_digest witnesses rind.aarch64.sha512_family_digest; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2149,6 +2170,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -2171,14 +2193,14 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
-#check_witness setup.dh_derive_p521 using discharge_witness_hpke_dh_derive_p521 with [rind.aarch64.aapcs64_call]
+#check_witness setup.dh_derive_p521 using discharge_witness_hpke_dh_derive_p521
 
 /-- info: 'rind.aarch64.setup.dh_derive_p521' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -2698,7 +2720,8 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
    ∃ e,
      low.entry.Entry.new_public =
        Aeneas.Std.Result.ok
-         e]; additional axioms: [rind.aarch64.bignum_add_p521_spec_generated,
+         e]; additional axioms: [rind.aarch64.aapcs64_call,
+ rind.aarch64.bignum_add_p521_spec_generated,
  rind.aarch64.bignum_eq_spec_generated,
  rind.aarch64.bignum_inv_p521_spec_generated,
  rind.aarch64.bignum_mod_n521_spec_generated,
@@ -2710,6 +2733,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  rind.aarch64.p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #check_witness constructors.from_bytes using witness.hpke.from_bytes with [
+    aapcs64_call,
     bignum_add_p521_spec_generated,
     bignum_eq_spec_generated,
     bignum_inv_p521_spec_generated,
@@ -2758,7 +2782,8 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
    ∃ e,
      low.entry.Entry.new_public =
        Aeneas.Std.Result.ok
-         e]; additional axioms: [rind.aarch64.bignum_add_p521_spec_generated,
+         e]; additional axioms: [rind.aarch64.aapcs64_call,
+ rind.aarch64.bignum_add_p521_spec_generated,
  rind.aarch64.bignum_eq_spec_generated,
  rind.aarch64.bignum_inv_p521_spec_generated,
  rind.aarch64.bignum_mod_n521_spec_generated,
@@ -2770,6 +2795,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  rind.aarch64.p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #check_witness constructors.load_nist using witness.hpke.load_nist with [
+    aapcs64_call,
     bignum_add_p521_spec_generated,
     bignum_eq_spec_generated,
     bignum_inv_p521_spec_generated,
@@ -2790,7 +2816,8 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
    ∃ e,
      low.entry.Entry.new_public =
        Aeneas.Std.Result.ok
-         e]; additional axioms: [rind.aarch64.bignum_add_p521_spec_generated,
+         e]; additional axioms: [rind.aarch64.aapcs64_call,
+ rind.aarch64.bignum_add_p521_spec_generated,
  rind.aarch64.bignum_eq_spec_generated,
  rind.aarch64.bignum_inv_p521_spec_generated,
  rind.aarch64.bignum_mod_n521_spec_generated,
@@ -2802,6 +2829,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  rind.aarch64.p521_jmixadd_spec_generated] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.load_nist_panic_free using witness.hpke.load_nist with [
+    aapcs64_call,
     bignum_add_p521_spec_generated,
     bignum_eq_spec_generated,
     bignum_inv_p521_spec_generated,
@@ -2898,6 +2926,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -2920,14 +2949,14 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
 #guard_msgs in
-#check_witness constructors.derive_p521 using discharge_witness_hpke_derive_p521 with [rind.aarch64.aapcs64_call]
+#check_witness constructors.derive_p521 using discharge_witness_hpke_derive_p521
 
 /-- info: 'rind.aarch64.constructors.derive_p521' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -3024,6 +3053,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -3898,6 +3928,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -3927,6 +3958,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -3956,6 +3988,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -3985,6 +4018,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -4014,6 +4048,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -4045,6 +4080,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
@@ -4222,6 +4258,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 /-- info: 'rind.aarch64.p521_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -4245,6 +4282,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 /-- info: 'rind.aarch64.p521_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -4268,6 +4306,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 /-- info: 'rind.aarch64.p521_ecdsa_from_scalar_and_public_key_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -4291,6 +4330,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 /-- info: 'rind.aarch64.p521_ecdsa_from_pkcs8' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -4314,6 +4354,7 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 /-- info: 'rind.aarch64.p521_ecdsa_from_sec1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -4332,15 +4373,14 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
- ∃ p,
-   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 16#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.aapcs64_call] -/
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 16#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness p521_ecdsa_sign using discharge_witness_p521EcdsaSign with [rind.aarch64.aapcs64_call]
+#check_witness p521_ecdsa_sign using discharge_witness_p521EcdsaSign
 
 /-- info: 'rind.aarch64.p521_ecdsa_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
@@ -6465,6 +6505,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 /-- info: 'rind.aarch64.p521_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -6487,6 +6528,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 /-- info: 'rind.aarch64.p521_from_scalar' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -6509,6 +6551,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 /-- info: 'rind.aarch64.p521_from_scalar_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -6531,6 +6574,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 /-- info: 'rind.aarch64.p521_from_pkcs8' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -6553,6 +6597,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 /-- info: 'rind.aarch64.p521_from_sec1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -10658,6 +10703,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -10686,6 +10732,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -10710,6 +10757,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.p521_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -10732,6 +10780,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.p521_from_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -10807,6 +10856,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -10836,6 +10886,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -10861,6 +10912,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.p521_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -10884,6 +10936,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.p521_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -12453,6 +12506,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -12480,6 +12534,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -12507,6 +12562,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  aapcs64_call,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p384_spec_generated,
@@ -12530,6 +12586,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.p521_signing_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -12551,6 +12608,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.p521_signing_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -12572,6 +12630,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.p521_signing_scalar_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ aapcs64_call,
  bignum_add_p521_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -12601,6 +12660,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -12646,6 +12706,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -12691,6 +12752,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,

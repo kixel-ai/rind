@@ -18,6 +18,7 @@ public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
+public import RindIsa.AArch64.PointSelect
 public import RindIsa.AArch64.Sha256Hw
 public import RindIsa.AArch64.Sha256x4
 public import RindIsa.AArch64.Sha256Scalar
@@ -92,6 +93,8 @@ def proven : List Proven :=
      prog := MlKemCompress.d10, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d11_aarch64_asm",
      prog := MlKemCompress.d11, statics := [] },
+   { path := "rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon",
+     prog := PointSelect.prog, statics := [] },
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_init_neon", prog := GhashNeon.init, statics := [] },
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon", prog := GhashNeon.prog,
      statics := [(GhashNeon.masksName, "rind::low::aarch64::ghash_neon_armv8::MASKS", GhashNeon.masks)] },
