@@ -5,8 +5,11 @@ public import Aeneas
 /-!
 # What rind's hashes and their constructions compute
 
-SHA-1 and SHA-256, transliterated from FIPS 180-4, MD5, from RFC 1321, and
-HMAC, HKDF, and PBKDF2, transliterated from RFC 2104, RFC 5869, and RFC 8018
+SHA-1 and SHA-256 are transliterations of FIPS 180-4.
+`Rind.S2nSha256` proves `sha256.compress_eq_fips`, relating SHA-256 compression
+to the Cryptol block function in `Rind.Exec.Fips256`.
+MD5 is from RFC 1321, and HMAC, HKDF, and PBKDF2 are transliterations from
+RFC 2104, RFC 5869, and RFC 8018
 over any hash, in the shape of HACL*'s `Spec.Agile.HMAC` and
 `Spec.Agile.HKDF`.
 -/

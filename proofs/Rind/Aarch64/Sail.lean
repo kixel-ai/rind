@@ -271,7 +271,7 @@ inductive Placed (im : Image) : List Instr → Addr → Addr → Prop
       Legal (.align k) → Padding im p n q pcs →
       Placed im is q r → Placed im (.vg (.align k) :: is) p r
 
-private theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
+theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
     ∃ D, UniqueTrace D ∧ ∀ {s b : State} {t : List Leak} {a : Machine},
     RindRelated s a → s.vg.syms = im.symbols → a.pc = p → execBlock isa is s = some (b, t) →
     ∃ pcs z, SailExec im a pcs z ∧ RindRelated b z ∧ b.vg.syms = im.symbols ∧ z.pc = r ∧

@@ -8,6 +8,10 @@ public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
 public import VerifiedGarbage.Impl.ChaCha20.AArch64.Stream
 public import VerifiedGarbage.Impl.Sha512.AArch64
 public import VerifiedGarbage.Impl.Sha512.AArch64.Sha3
+public import Rind.Aarch64.FunsExternal
+public import Rind.Aarch64.Generated.VgCurvePrograms
+public import Rind.Aarch64.Rsa.AssemblyExternal
+public import VerifiedGarbage.Impl.Rsa.AArch64.Fn
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -137,6 +141,36 @@ def chacha20_apply_sve2_call (st : low.aarch64.chacha20.VgState) (t : low.aarch6
     memoryBytes u.mem (s.gpr .x1) data.length = r.2.2.val.map (·.bv) ∧
     r.1.bv = (VG.AArch64.abi.ret u).setWidth 32
 
+open rind.aarch64.rsa
+
+def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
+
+def rsaPrecomputeSig : VG.Sig where
+  params := [("pre", .slice true .u64 "pre_len"), ("n", .slice false .u8 "n_len"),
+    ("scratch", .slice true .u64 "scratch_len")]
+  ret := some .u32
+
+def rsaPrecomputeInputs := leakage.inputs VG.AArch64.abi 0 rsaPrecomputeSig
+  (fun _ i _ j _ k _ => (64 ≤ j.toNat ∧ j.toNat ≤ 1024) ∧
+    i.toNat = 2 * ((j.toNat + 7) / 8) ∧ 8 * ((j.toNat + 7) / 8) + 48 ≤ k.toNat)
+  (some fun _ _ n len _ _ m => (memoryBytes m n len.toNat).map (·.toNat))
+
+def rsaWordsAt (m : VG.Mem) (p : VG.Addr) (n : Nat) :=
+  (List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64
+
+def rsaPrecomputeCall (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8) :
+    abi.Call VG.AArch64.isa (Bool × Slice U64) where
+  rust := low.aarch64.rsa_vg.Precompute.call self pre n
+  code := rsaPrecomputeCode
+  entry := fun s => rsaPrecomputeInputs.pre s ∧
+    (s.gpr .x1).toNat = pre.length ∧ (s.gpr .x3).toNat = n.length ∧
+    (s.gpr .x5).toNat = 8 * ((n.length + 7) / 8) + 48 ∧
+    memoryBytes s.mem (s.gpr .x2) n.length = n.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => r.2.length = pre.length ∧
+    rsaWordsAt u.mem (s.gpr .x0) pre.length = r.2.val.map (·.bv) ∧
+    r.1 = decide ((VG.AArch64.abi.ret u).setWidth 32 = 1)
+
 -- rind.vg.aarch64.vg_sha512_compress_sha512
 def sha512_compress_pre : VG.AArch64.isa.State → Prop :=
   fun s =>
@@ -173,6 +207,65 @@ def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
   output := fun s u r =>
     sha512_stateAt u.mem (s.gpr .x0) = r.val.map (·.bv)
 
+noncomputable def vg_p256_public_key_call (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize) :
+    abi.Call VG.AArch64.isa (Option (Std.Array U8 65#usize)) where
+  rust := low.aarch64.p256_vg.P256.public_key self d
+  code := vg_p256_public_key_code
+  entry := fun s => (leakage.publicKeyContract 32 (VG.AArch64.abi.withConsts vg_p256_public_key_consts) 0).pre s ∧
+    memoryBytes s.mem (s.gpr .x1) 32 = d.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => ∃ (out : Std.Array U8 65#usize),
+    r = (if (VG.AArch64.abi.ret u).setWidth 32 = 1 then some out else none) ∧
+    memoryBytes u.mem (s.gpr .x0) 65 = out.val.map (·.bv)
+
+noncomputable def vg_p256_ecdh_call (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize)
+    (peer : Std.Array U8 65#usize) :
+    abi.Call VG.AArch64.isa (Option (Std.Array U8 32#usize)) where
+  rust := low.aarch64.p256_vg.P256.ecdh self d peer
+  code := vg_p256_ecdh_code
+  entry := fun s => (leakage.exchangeContract VG.AArch64.abi 0).pre s ∧
+    memoryBytes s.mem (s.gpr .x1) 32 = d.val.map (·.bv) ∧
+    memoryBytes s.mem (s.gpr .x2) 65 = peer.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => ∃ (out : Std.Array U8 32#usize),
+    r = (if (VG.AArch64.abi.ret u).setWidth 32 = 1 then some out else none) ∧
+    memoryBytes u.mem (s.gpr .x0) 32 = out.val.map (·.bv)
+
+noncomputable def vg_p256_verify_call (self : low.aarch64.p256_vg.P256) (pub : Std.Array U8 65#usize)
+    (e : Std.Array U8 32#usize) (sig : Std.Array U8 64#usize) :
+    abi.Call VG.AArch64.isa Bool where
+  rust := low.aarch64.p256_vg.P256.verify self pub e sig
+  code := vg_p256_verify_code
+  entry := fun s => (leakage.verifyHashContract 32 (VG.AArch64.abi.withConsts vg_p256_verify_consts) 80).pre s ∧
+    memoryBytes s.mem (s.gpr .x0) 65 = pub.val.map (·.bv) ∧
+    memoryBytes s.mem (s.gpr .x1) 32 = e.val.map (·.bv) ∧ (s.gpr .x2).toNat = 32 ∧
+    memoryBytes s.mem (s.gpr .x3) 64 = sig.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun _ u r => r = decide ((VG.AArch64.abi.ret u).setWidth 32 = 1)
+
+noncomputable def vg_p384_public_key_call (self : low.aarch64.p384_vg.MulBase) (d : Std.Array U8 48#usize) :
+    abi.Call VG.AArch64.isa (Option (Std.Array U8 97#usize)) where
+  rust := low.aarch64.p384_vg.MulBase.public_key self d
+  code := vg_p384_public_key_code
+  entry := fun s => (leakage.publicKeyContract 48 (VG.AArch64.abi.withConsts vg_p384_public_key_consts) 0).pre s ∧
+    memoryBytes s.mem (s.gpr .x1) 48 = d.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => ∃ (out : Std.Array U8 97#usize),
+    r = (if (VG.AArch64.abi.ret u).setWidth 32 = 1 then some out else none) ∧
+    memoryBytes u.mem (s.gpr .x0) 97 = out.val.map (·.bv)
+
+noncomputable def vg_p384_verify_call (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
+    (e : Std.Array U8 48#usize) (sig : Std.Array U8 96#usize) :
+    abi.Call VG.AArch64.isa Bool where
+  rust := low.aarch64.p384_vg.Verify.ecdsa_verify self pub e sig
+  code := vg_p384_verify_code
+  entry := fun s => (leakage.verifyHashContract 48 (VG.AArch64.abi.withConsts vg_p384_verify_consts) 80).pre s ∧
+    memoryBytes s.mem (s.gpr .x0) 97 = pub.val.map (·.bv) ∧
+    memoryBytes s.mem (s.gpr .x1) 48 = e.val.map (·.bv) ∧ (s.gpr .x2).toNat = 48 ∧
+    memoryBytes s.mem (s.gpr .x3) 96 = sig.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun _ u r => r = decide ((VG.AArch64.abi.ret u).setWidth 32 = 1)
+
 inductive VgChaCha20Poly1305Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | seal_sve2 (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
@@ -201,10 +294,32 @@ inductive VgChaCha20Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop
       (hd : data.length < 2 ^ 63) :
       VgChaCha20Linked (chacha20_apply_sve2_call st t data)
 
+inductive VgRsaLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
+  | precompute (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
+      (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
+      VgRsaLinked (rsaPrecomputeCall self pre n)
+
 inductive VgSha512Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | sha512_compress (c : low.aarch64.cpu.HaveSha3)
       (state : Std.Array U64 8#usize) (blocks : Slice U8)
       (hm : blocks.length % 128 = 0) (hb : blocks.length < 2 ^ 63) :
       VgSha512Linked (sha512_compress_call c state blocks)
+
+inductive VgP256Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
+  | vg_p256_public_key (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize) :
+      VgP256Linked (vg_p256_public_key_call self d)
+  | vg_p256_ecdh (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize)
+      (peer : Std.Array U8 65#usize) :
+      VgP256Linked (vg_p256_ecdh_call self d peer)
+  | vg_p256_verify (self : low.aarch64.p256_vg.P256) (pub : Std.Array U8 65#usize)
+      (e : Std.Array U8 32#usize) (sig : Std.Array U8 64#usize) :
+      VgP256Linked (vg_p256_verify_call self pub e sig)
+
+inductive VgP384Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
+  | vg_p384_public_key (self : low.aarch64.p384_vg.MulBase) (d : Std.Array U8 48#usize) :
+      VgP384Linked (vg_p384_public_key_call self d)
+  | vg_p384_verify (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
+      (e : Std.Array U8 48#usize) (sig : Std.Array U8 96#usize) :
+      VgP384Linked (vg_p384_verify_call self pub e sig)
 
 end rind.aarch64

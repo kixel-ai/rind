@@ -5,9 +5,9 @@ a portable Rust backend for every other architecture. CI tests Linux (glibc
 and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`,
 Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but the `x86` ones under qemu, and
-Linux on `armv7`, big-endian `s390x`, `riscv64gc`, and big-endian 32-bit
-`powerpc` under qemu. CI builds for iOS devices and the `x86_64` iOS simulator without running
-them. Builds for `x86_64` macOS are untested.
+Linux on `armv7`, big-endian `s390x`, and `riscv64gc` under qemu. CI builds for
+iOS devices and the `x86_64` iOS simulator without running them. Builds for
+`x86_64` macOS are untested.
 
 - The `aarch64` assembly backend requires NEON, which every aarch64 target
   with `std` enables at compile time; a build without it uses the portable
@@ -72,11 +72,11 @@ them. Builds for `x86_64` macOS are untested.
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
   With `avx512dq` and `avx512vl` as well, Ed448 uses four-lane IFMA
   arithmetic for base-point multiplication and verification.
-  RSA-2048 and 4096 signing and
-  the public operation of 2048-, 3072-, and 4096-bit moduli with
-  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
-  and aws-lc's dual AVX-512 RSAZ for the 2945- to 3008-bit and 3969- to
-  4032-bit keys VG's CRT does not take. For RSA-2048 CRT, Zen 5 model
+  RSA signing and the public operation with e = 65537 run
+  [verified-garbage]'s routines at 2048, 3072 and 4096 bits.
+  Signing falls back to the 24-word power routines for 2945- to 3008-bit
+  keys and 32-word Karatsuba for 3969- to 4032-bit keys.
+  For RSA-2048 CRT, Zen 5 model
   44h uses the kernel for two 512-bit multipliers. It was 21% slower on
   both core types of [mobile model 24h](../quest/m5/speed/zen5-mobile-512.md),
   so the exception is limited to 44h. On AMD's Zen 5,
@@ -131,12 +131,14 @@ them. Builds for `x86_64` macOS are untested.
   runs the portable backend even when built for a newer core. CI tests it on
   32-bit `x86` (`i686`, on Windows and Android), and under qemu on big-endian
   `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
-  scalar crypto extensions), on big-endian 32-bit `powerpc` Linux, on
-  `arm-linux-androideabi`, which Rust builds for ARMv5TE, and on `x86_64`,
-  where `--cfg rind_portable` forces it. ctgrind checks the release builds for
-  `i686`, `s390x`, `riscv64gc`, 32-bit `powerpc`, and hard-float ARMv6, and
-  `admin/ct-qemu` traces the release build for `loongarch64`, which valgrind
-  has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
+  scalar crypto extensions), on `arm-linux-androideabi`, which Rust builds for
+  ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
+  checks the release builds for `i686`, `s390x`, `riscv64gc`, and hard-float
+  ARMv6, and `admin/ct-qemu` traces the release build for `loongarch64`, which
+  valgrind has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
+  32-bit and 64-bit PowerPC are built and scanned for variable-time
+  instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
+  there.
   The nightly check also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and
@@ -276,21 +278,19 @@ On 32-bit `powerpc`, rind's Curve25519 also branches on secrets whatever the
 core, in compiled code that is not rind's: LLVM compiles curve25519-dalek
 5.1.0's table lookup (`LookupTable::select`, `window.rs`), through subtle
 2.6.1's `u16::ct_eq`, to a compare and branch on the secret window, since the
-target has no conditional move (UPSTREAM.md, "subtle's comparisons branch
-on 32-bit PowerPC"). That lookup runs in every Edwards multiplication,
+target has no conditional move. That lookup runs in every Edwards multiplication,
 fixed-base and variable-base: Ed25519 key derivation and signing and X25519
 public-key derivation.
 Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
 runs it, also branch in X25519's ladder, on each scalar bit's test against
 `Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace
 builds it (`Cargo.toml`).
-rind's own portable code compiles without a secret branch on `powerpc`,
-`riscv64gc`, and `s390x`, as ctgrind checked under qemu in release
-and debug builds, and `ctgrind.yml`'s `portable-targets` job checks it weekly on
-`powerpc`, `riscv64gc`, and `s390x` in release builds, with 32-bit
-`powerpc`'s conditional branches under curve25519-dalek suppressed
-(`admin/ctgrind-powerpc.supp`), including any new branches there,
-though only from Rust 1.95 on PowerPC, whose inline assembly
+rind's own portable code compiles without a secret branch on `riscv64gc` and
+`s390x`, as ctgrind checked under qemu in release and debug builds, and
+`ctgrind.yml`'s `portable-targets` job checks it weekly on both in release
+builds. ctgrind found none in rind's own code on 32-bit `powerpc` either, but
+rind no longer runs it there, so a newer rind or compiler may add one. That
+check held only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
 which LLVM honors only as a hint.
 

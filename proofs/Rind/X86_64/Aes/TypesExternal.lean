@@ -22,9 +22,6 @@ opaque low.x86_64.cpu.HaveAvx512ForAesGcm : Type
 /-- The AVX-512 feature token for pyca/verified-garbage's AES-GCM. -/
 opaque low.x86_64.cpu.HaveAvx512ForVgAesGcm : Type
 
-/-- The vpaes decryption schedule. -/
-opaque low.x86_64.vpaes_x86_64.VpaesDecKey : Type
-
 inductive low.x86_64.aes_gcm_vaes.Width where
   | Avx2 (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
   | Avx512 (token : low.x86_64.cpu.HaveAvx512ForAesGcm)

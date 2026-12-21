@@ -6,7 +6,6 @@ public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.MediumKeys
 import VerifiedGarbage.Proof.Cmac.Frame
 import VerifiedGarbage.Proof.Cmac.Spec
 import VerifiedGarbage.Proof.Gcm.Compose
-import VerifiedGarbage.Proof.Cmac.Stream
 import VerifiedGarbage.Proof.Gcm.Short
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith

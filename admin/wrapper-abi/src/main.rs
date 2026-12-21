@@ -212,8 +212,9 @@ fn function(
 }
 
 fn manifest(arch: &str, source: &str) -> Result<Value> {
-    // These wrappers pass one machine word per argument. ARMv7 also
-    // passes words after r3 in consecutive stack slots.
+    // These wrappers pass one machine word per argument. ARMv7 passes
+    // words after r3 on the stack. For SysV, power5 has one more word
+    // after r9, above the eight-byte return address.
     let (abi, registers): (_, &[&str]) = match arch {
         "x86_64" => ("sysv64", &["rdi", "rsi", "rdx", "rcx", "r8", "r9"]),
         "aarch64" => ("C", &["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]),
@@ -233,10 +234,15 @@ fn manifest(arch: &str, source: &str) -> Result<Value> {
         for call in f["calls"].as_array_mut().unwrap() {
             if let Some(args) = call["args"].as_array() {
                 let n = args.len();
-                if call["calling_conv"] != abi || (arch != "arm" && n > registers.len()) {
+                let seventh = arch == "x86_64" && n == 7;
+                if call["calling_conv"] != abi || (arch != "arm" && !seventh && n > registers.len())
+                {
                     *call = json!({"error": "unsupported calling convention or argument count"});
                 } else {
                     call["registers"] = json!(&registers[..n.min(registers.len())]);
+                    if seventh {
+                        call["stack_offsets"] = json!([8]);
+                    }
                 }
             }
         }

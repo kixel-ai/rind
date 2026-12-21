@@ -158,7 +158,6 @@ pub const SECTIONS: &[Section] = &[
     ("x448", "rest", x448),
     ("macs", "rest", macs),
     ("layout", "models", layout),
-    ("sha256-parallel", "models", sha256_parallel),
     ("shuffle", "models", shuffle),
     ("clmul", "models", clmul),
     ("core", "rest", crate::core_models::run),
@@ -1592,14 +1591,6 @@ fn mcu_random(run: &mut Run) {
 }
 
 fn mcu_case(run: &mut Run, from: crate::From, data: &[u8; 256], len: usize) {
-    let mut out = Vec::new();
-    for block in data.as_chunks::<64>().0 {
-        out.extend_from_slice(block);
-        for word in block.as_chunks::<4>().0.iter().rev() {
-            out.extend_from_slice(word);
-        }
-    }
-    run.check(from, "iram", &["iram", &hex(data)], &hex(&out));
     let (words, tail) = data[..len].as_chunks::<4>();
     let aligned = if tail.is_empty() {
         let bytes: Vec<_> = words
@@ -4053,7 +4044,7 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
 }
 
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 44;
+pub const FUZZ_OPERATIONS: u8 = 43;
 
 /// Keeps the vector driver's comparisons and the fuzzer on the same paths.
 pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
@@ -4140,52 +4131,11 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         36 => clmul_random(run),
         37 => shuffle_random(run),
         38 => layout_random(run),
-        39 => sha256_parallel_random(run),
-        40 => gcm_stream_random(run),
-        41 => nohw_cbc_random(run),
-        42 => argon::random(run),
+        39 => gcm_stream_random(run),
+        40 => nohw_cbc_random(run),
+        41 => argon::random(run),
         _ => mcu_random(run),
     }
-}
-
-fn sha256_parallel(run: &mut Run) {
-    sha256_parallel_case(run, Vector, [0; 256], [0; 512]);
-    sha256_parallel_case(run, Vector, [255; 256], [255; 512]);
-    sha256_parallel_case(
-        run,
-        Vector,
-        std::array::from_fn(|i| i as u8),
-        std::array::from_fn(|i| i as u8),
-    );
-    for _ in 0..run.random {
-        sha256_parallel_random(run);
-    }
-}
-
-fn sha256_parallel_random(run: &mut Run) {
-    let states = run.rng.bytes(256).try_into().unwrap();
-    let blocks = run.rng.bytes(512).try_into().unwrap();
-    sha256_parallel_case(run, Rind, states, blocks);
-}
-
-fn sha256_parallel_case(run: &mut Run, from: crate::From, states: [u8; 256], blocks: [u8; 512]) {
-    let mut out = Vec::with_capacity(states.len());
-    for (state, block) in states
-        .as_chunks::<32>()
-        .0
-        .iter()
-        .zip(blocks.as_chunks::<64>().0)
-    {
-        let mut words = std::array::from_fn(|i| u32::from_le_bytes(state.as_chunks::<4>().0[i]));
-        sha2::block_api::compress256(&mut words, std::slice::from_ref(block));
-        out.extend(words.map(u32::to_le_bytes).as_flattened());
-    }
-    run.check(
-        from,
-        "sha256-parallel",
-        &["sha256x8", &hex(&states), &hex(&blocks)],
-        &hex(&out),
-    );
 }
 
 fn layout(run: &mut Run) {

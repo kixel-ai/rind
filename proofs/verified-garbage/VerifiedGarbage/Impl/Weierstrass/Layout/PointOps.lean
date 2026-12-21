@@ -93,8 +93,4 @@ structure Curve extends Point.Curve where
 
 def p384 : Curve := { Point.p384 with tmp := 83, cache := 6160 }
 
-def secp256k1 : Curve :=
-  { curve := "secp256k1", p := Spec.Secp256k1.p, k := 4, desc := "secp256k1", tmp := 2,
-    cache := 5408, dbl := jacDouble0, dblDoc := "for `a = 0` (dbl-2009-l, with `Z' = 2YZ`)" }
-
 end VG.Impl.Weierstrass.PointOps

@@ -42,6 +42,8 @@ theorem observations [Kraken.Labels] {i : Instr} {j} (tr : registers i = some j)
     try rfl
   all_goals
     first
+    | simp only [observe, before, all, Instr.interp, Operation.interp, Kraken.Effects.All,
+        RegOrMem.interp, Reg.interp] <;> (repeat' split) <;> rfl
     | rename_i op _ _ _; cases op <;> rfl
     | rename_i op _ _ _
       cases op <;> simp only [observe, shift, before, Instr.interp, Operation.interp,
@@ -114,9 +116,11 @@ theorem Witness.observe [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k
     have pre : before k p j = some [] := by
       cases form with
       | move f | packed f => cases f <;> rfl
+      | vload f => cases f <;> rfl
     have last : (fun t out => post (after j t out) out) = post := by
       cases form with
       | move f | packed f => cases f <;> rfl
+      | vload f => cases f <;> rfl
     simp only [X86Observer.observe, pre, List.nil_append, List.map]
     rw [ha]
     rw [last]

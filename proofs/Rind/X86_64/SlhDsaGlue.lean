@@ -2,16 +2,14 @@ module
 public import Rind.X86_64.Shake4xAvx2
 public import Rind.X86_64.Shake8Avx512
 public import Rind.X86_64.SlhDsaShake
-public import Rind.X86_64.Sha256x8
 public import Rind.X86_64.Sha
 public import Rind.X86_64.ShaBlocks
 @[expose] public section
 
 /-! SLH-DSA's four- and eight-lane SHAKE256 dispatch is translated with
 its kernels. `SlhDsa.FunsExternal` imports this module, so the translation
-reads those kernels, and the eight-way SHA-256 compression model its
-translated finish calls, through the imports above; `SlhDsaGlueSpec` proves
-that finish. -/
+reads those kernels through the imports above; `SlhDsaGlueSpec` proves
+the translated eight-way SHA-256 finish. -/
 
 open Aeneas Aeneas.Std Result rind.spec
 

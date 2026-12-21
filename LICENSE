@@ -28,11 +28,8 @@ Graviola <https://github.com/ctz/graviola>
   Graviola by ..." header. Its aarch64 ChaCha20 and its Poly1305 began
   as cifra <https://github.com/ctz/cifra>, by the same author under
   CC0-1.0.
-  rind/src/low/portable/sha256_iram.rs is rind's own ESP-IDF Xtensa
-  SHA-256 compression. Its 16-word window follows Graviola's portable
-  SHA-256, and its round constants are generic/sha256_k.rs. Joe
-  Birr-Pixton wrote both for Graviola; the rotates and the block load do
-  not.
+  rind/src/low/generic/sha256_k.rs holds the SHA-256 round constants of
+  its portable SHA-256, which Joe Birr-Pixton wrote.
   Copyright 2024 Joe Birr-Pixton
   License: Apache-2.0 OR ISC OR MIT-0, the same choice as rind's own code.
   Graviola has no NOTICE file.
@@ -115,7 +112,9 @@ HACL* <https://github.com/hacl-star/hacl-star>, Vale
   which admin/import-hacl takes from HACL*'s dist/vale at commit
   f557259007db9933442dde10aa995c1b00bd3446. Its gcm*_opt routines port
   OpenSSL's aesni-gcm-x86_64, which OpenSSL releases under Apache-2.0.
-  proofs/Rind/Vale.lean translates the associated spec.
+  proofs/Rind/Vale.lean translates the associated spec, and
+  proofs/Rind/HaclAes.lean HACL*'s specs/Spec.AES.fst, Spec.Agile.Cipher
+  and Spec.Agile.CTR, with the lib/ and Spec.GaloisField parts they use.
   The same HACL* revision supplies the Vale excerpts in
   proofs/upstream-statements/hacl-star and their copies in the
   docstrings of proofs/Rind/X86_64/ValeAesGcm.lean.
@@ -432,10 +431,11 @@ SPHINCS+ <https://github.com/sphincs/sphincsplus>
 
   What: rind/src/mid/slhdsa.rs, a port of the SPHINCS+ team's FIPS 205
   code on its bas/fips205 branch (sign.c, fors.c, wots.c, merkle.c, and
-  its AVX2 builds' treehashx4 and treehashx8), and
-  rind/src/low/x86_64/sha256x8.rs, a port of its sha2-avx2 sha256avx.c.
+  its AVX2 builds' treehashx4 and treehashx8), and the lane layout of
+  rind/src/low/x86_64/sha256x8.rs's assembly, from its sha2-avx2
+  sha256avx.c.
   License: public domain, or at your option CC0-1.0, 0BSD, or MIT-0. The
-  ports are under rind's own license.
+  port and the assembly are under rind's own license.
 
 XKCP <https://github.com/XKCP/XKCP>
 

@@ -147,7 +147,13 @@ theorem public_point_spec (h : Runs) (k : mid.p256.PrivateKey) (hk : wordsNat k.
 -- BEGIN vg
 /-- `PrivateKey::vg_public`: pyca/verified-garbage's public key of a scalar
 below n, encoded, and the point that checks it is on the curve. -/
+-- BEGIN x86_64
 theorem vg_public_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+-- END x86_64
+/- BEGIN aarch64
+theorem vg_public_spec (h : Runs) (run : vg_p256_public_key_exec) (vg : low.x86_64.p256_vg.P256)
+    (k : mid.p256.PrivateKey)
+END aarch64 -/
     (hk : wordsNat k.scalar.val < n256) (x y : Nat)
     (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
     mid.p256.PrivateKey.vg_public k vg ⦃ r =>
@@ -163,7 +169,10 @@ theorem vg_public_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.P
   obtain ⟨rfl, rfl⟩ := hpow
   unfold mid.p256.PrivateKey.vg_public mid.p256.Scalar.as_bytes low.ct.into_public
   step with u64x4_to_be_spec k.scalar as ⟨a, ha⟩
+-- BEGIN x86_64
   step with vg_p256_public_key_spec vg a as ⟨o, ho⟩
+-- END x86_64
+  -- aarch64: step with vg_p256_public_key_spec run vg a as ⟨o, ho⟩
   simp only [vgBytes, vgNist.ofBytes_bv, ha, hpk] at ho
   obtain ⟨out, rfl, hout⟩ := ho
   obtain ⟨h4, hx, hy⟩ := vgNist.encode_affine vgP256.curve_matches x' y' out.val hout
@@ -178,13 +187,21 @@ theorem vg_public_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.P
   exact ⟨h4, hxy, hpt⟩
 
 /-- `PrivateKey::vg_public_key`: `vg_public`'s encoding. -/
+-- BEGIN x86_64
 theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+-- END x86_64
+/- BEGIN aarch64
+theorem vg_public_key_spec (h : Runs) (run : vg_p256_public_key_exec) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+END aarch64 -/
     (hk : wordsNat k.scalar.val < n256) (x y : Nat)
     (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
     mid.p256.PrivateKey.vg_public_key k vg ⦃ b =>
       b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ := by
   unfold mid.p256.PrivateKey.vg_public_key
+-- BEGIN x86_64
   step with vg_public_spec h vg k hk x y hq hc as ⟨b, pt, h4, hxy, _⟩
+-- END x86_64
+  -- aarch64: step with vg_public_spec h run vg k hk x y hq hc as ⟨b, pt, h4, hxy, _⟩
   simpa using And.intro h4 hxy
 
 -- END vg
@@ -197,11 +214,15 @@ theorem public_key_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (h
   unfold mid.p256.PrivateKey.public_key
   step
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
+-- BEGIN x86_64
   · step with vg_public_spec h vg k hk x y hq hc as ⟨b, pt, _, _, hr⟩
+-- END x86_64
+  -- aarch64: · step with hv.public_pair h vg k hk x y hq hc as ⟨b, pt, _, _, hr⟩
     simpa using hr
 -- END vg
   -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
@@ -222,11 +243,15 @@ theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.S
   unfold mid.p256.StaticPrivateKey.public_key_uncompressed
   step
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
+-- BEGIN x86_64
   · exact vg_public_key_spec h vg k hk x y hq hc
+-- END x86_64
+  -- aarch64: · exact hv.public_key h vg k hk x y hq hc
   simp only
 -- END vg
   -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]

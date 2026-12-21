@@ -22,7 +22,6 @@ import VerifiedGarbage.Proof.Framework.X86_64.Masked
 import VerifiedGarbage.Proof.Framework.X86_64.RelCT
 import VerifiedGarbage.Proof.Framework.X86_64.Sse
 import VerifiedGarbage.Proof.Gcm.Spec
-import VerifiedGarbage.Spec.TripleDes
 meta import VerifiedGarbage.Impl.Gcm.X86_64
 meta import VerifiedGarbage.Proof.Aes.X86_64.AesNi.ExpandKey
 meta import VerifiedGarbage.Proof.Aes.X86_64.Vaes.Rounds
@@ -39,7 +38,6 @@ meta import VerifiedGarbage.Proof.Framework.X86_64.Masked
 meta import VerifiedGarbage.Proof.Framework.X86_64.RelCT
 meta import VerifiedGarbage.Proof.Framework.X86_64.Sse
 meta import VerifiedGarbage.Proof.Gcm.Spec
-meta import VerifiedGarbage.Spec.TripleDes
 
 /-!
 # The functions AES-GCM calls on x86-64: VaesVpclmul: the variant's code and proofs

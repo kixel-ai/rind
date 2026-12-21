@@ -652,7 +652,7 @@ mod tests {
     /// holds only where build.rs sets `rind_lazy_der`, as it must for the
     /// x86_64 Linux build `admin/prove` translates.
     #[test]
-    #[cfg(all(target_arch = "x86_64", target_os = "linux", target_env = "gnu"))]
+    #[cfg(all(rind_backend = "x86_64", target_os = "linux", target_env = "gnu"))]
     fn proven_build_encodes_lazily() {
         const { assert!(cfg!(rind_lazy_der)) };
     }

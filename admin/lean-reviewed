@@ -1,17 +1,21 @@
 # Exact modules reached by benchmark proofs. Each prefix applies only to the
-# names on its line. Review new sources before adding them. This covers Aeneas
-# output (Funs and Types), quote-checked shims, standard specs and their proofs.
-# Axioms require their own review even inside a listed module.
+# names on its line. Agent review suffices for the listed Aeneas output (Funs
+# and Types), quote-checked shims, and proof modules. Mathematical
+# specifications follow the stricter external-grounding rule: a spec counts
+# only when audited upstream or proven equal to one. Rind-authored specs that
+# are not grounded stay listed here but still block a ✓, as
+# admin/lean_foundations.py's SPECS_AWAITING_GROUNDING records. Axioms require
+# their own review even inside a listed module.
 Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core Curve448
 Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Coords Ed25519Group
 Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
-Rind HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
+Rind HaclRfc8439 HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
 Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P384Multiples P521Comb P521Group
 Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas RsaSignLemmas S2nChaCha20Poly1305
 Rind S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
 Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeBytes XWing
-Rind.Exec Fips512 Keccak S2nSha256 S2nSha512
+Rind.Exec Fips256 Fips512 Keccak S2nSha256 S2nSha512
 Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmComposed AesGcmLong
 Rind.Aarch64 AesGcmShort AesKey AesModesApi AesModesLow AesQuic AesQuicDispatch Argon2 AwsLc Blockwise
 Rind.Aarch64 ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaCha20Scalar ChaChaQuic ChaChaSealer
@@ -74,7 +78,7 @@ Rind.Armv7 Poly1305Update QuicDispatch Rng Rsa RsaBytes RsaDispatch RsaIfma RsaK
 Rind.Armv7 RsaVerify Sha Sha1Entry Sha256Entry Sha512 Sha512Context Sha512Entry ShaBlocks SignatureBuffer
 Rind.Armv7 Types TypesExternal X25519 X25519Agreement X25519Bytes XChaCha20Poly1305
 Rind.Armv7.Aes Funs FunsExternal Types TypesExternal
-Rind.Armv7.ChaCha20 Funs FunsExternal Types TypesExternal
+Rind.Armv7.ChaCha20 Funs FunsExternal Types
 Rind.Armv7.Curve25519 Funs FunsExternal Types TypesExternal
 Rind.Armv7.Curves Funs FunsExternal Types TypesExternal
 Rind.Armv7.Nist Base Booth Columns Comb Coordinates Encoded Fiat Field Funs FunsExternal Generator Group
@@ -86,10 +90,10 @@ Rind.Armv7.Nist.P521 Bits Booth Complete Coordinates Cut Fiat Field Fold Group I
 Rind.Armv7.Nist.P521 Montgomery Multiply Naf Normalize Operations Order OrderOps Pack Prefix PublicSum Radix
 Rind.Armv7.Nist.P521 Reduction Rows Scalar ScalarInvert Sub Windows Zero
 Rind.Armv7.Rsa Borrow Funs FunsExternal Types
-Rind.Armv7.Symmetric Funs FunsExternal Types TypesExternal
+Rind.Armv7.Symmetric Funs Types TypesExternal
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Mcu Blockwise ChaCha20 ChaCha20Generic ChaChaQuic Compare CtEqual DigestAlgorithm DigestApi
-Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Iram
+Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Compress
 Rind.Mcu Sha512 Sha512Context Sha512Entry Sha512Rolled ShaBlocks Types TypesExternal VgHmac
 Rind.Portable BignumEq Blockwise ChaCha20 ChaChaQuic Compare CtEqual DerLink DigestAlgorithm DigestApi
 Rind.Portable DigestDispatch Dispatch Entry Funs FunsExternal Hkdf HkdfExpand Hmac HmacApi HmacDispatch Keccak
@@ -103,7 +107,6 @@ Rind.Portable TypesExternal VgHmac X25519 X25519Agreement X25519Bytes XWing XWin
 Rind.Portable.Kdf Funs Types
 Rind.Portable.MlKem Funs FunsExternal Types
 Rind.Portable.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types
-Rind.Sha256x8Ops Funs
 Rind.SymCrypt Defs MlKem MlKemNtt MlKemPolynomials NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesCipher AesGcm AesGcmAead AesGcmApi AesGcmAvx512 AesGcmBy8 AesGcmClmul
 Rind.X86_64 AesGcmComposed AesGcmGlue AesGcmVaes AesKey AesModesCpu AesModesLow AesModesSpec AesNohw
@@ -134,7 +137,7 @@ Rind.X86_64 PartialBlock PointSelect Poly1305Choice Poly1305Finish Poly1305Fold 
 Rind.X86_64 Poly1305Powers Poly1305Scalar Poly1305Setup Poly1305Unbounded Poly1305Update QuicDispatch
 Rind.X86_64 Rejection Rng RsaBytes RsaDispatch RsaExp RsaGather RsaIfma RsaKey RsaLoad RsaMont RsaPadding RsaPrivKey
 Rind.X86_64 RsaPrivate RsaPss RsaPublic RsaSign RsaVerify RsaWindow S2nBignum S2nCurve25519 S2nNist S2nRsa S2nSha3 Sha
-Rind.X86_64 Sha256Padding Sha256Shaext Sha256x8 Sha2Core Sha2Interleave Sha2Quad Sha3 Sha512 Sha512Context
+Rind.X86_64 Sha256Padding Sha256Shaext Sha2Core Sha2Interleave Sha2Quad Sha3 Sha512 Sha512Context
 Rind.X86_64 ShaBlocks Shake4xAvx2 Shake8Avx512 SignatureBuffer SlhDsaAddress SlhDsaApi SlhDsaChains
 Rind.X86_64 SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes SlhDsaMessage
 Rind.X86_64 SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Sqrx8xMontTail Types TypesExternal

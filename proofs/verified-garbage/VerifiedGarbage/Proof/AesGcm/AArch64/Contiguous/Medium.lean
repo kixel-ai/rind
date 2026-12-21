@@ -15,7 +15,7 @@ import VerifiedGarbage.Proof.AesGcm.ScratchPowers8
 import VerifiedGarbage.Proof.AesGcm.AArch64.Loops
 import VerifiedGarbage.Proof.Cmac.Frame
 import VerifiedGarbage.Proof.Cmac.Spec
-import VerifiedGarbage.Proof.Cmac.Stream
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.Framework.AArch64.Call
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
@@ -306,7 +306,7 @@ theorem prefix_ok {o : State} (c : Caller o) (hn : len o ≤ 224) (hal : AL o �
     change Spec.Aes.bytesAt z.mem (Mid.base o+480) 256 = _
     rw [← bytesAt_take z.mem (Mid.base o+480) (show 256 ≤ 272 by decide),all,Spec.Gcm.zeros,List.take_replicate]; rfl
   have endZero : Spec.Aes.bytesAt z.mem (Mid.base o+736) 16 = Spec.Gcm.zeros 16 := by
-    rw [show Mid.base o+736=Mid.base o+480+256#64 by rw [BitVec.add_assoc]; rfl,Proof.Cmac.Stream.bytesAt_offset _ _ (show 256+16 ≤ 272 by decide),all,Spec.Gcm.zeros,List.drop_replicate,List.take_replicate]; rfl
+    rw [show Mid.base o+736=Mid.base o+480+256#64 by rw [BitVec.add_assoc]; rfl,Proof.Framework.BytesAt.bytesAt_offset _ _ (show 256+16 ≤ 272 by decide),all,Spec.Gcm.zeros,List.drop_replicate,List.take_replicate]; rfl
   refine (Mid.fillAad true hn hal (BoundedArgs.scratchApart Mid.size _ c _ (by simp [externalRegions]))
     ((Covers.of_mem fun r hr => by rw [List.mem_singleton.mp hr]; simp).trans c.read)
     hz ((congrFun zg .x4).trans x4) zero).mono ?_

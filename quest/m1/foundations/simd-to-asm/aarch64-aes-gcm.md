@@ -30,10 +30,19 @@ The sixth slice replaces the crypto-extension CTR by-eight kernels with three fi
 
 Decided 2026-12-21 (maintainer, `/quest-yolo`): ✅ approve a speed-budget exception for Apple M5 Pro AES-256-CTR at 32 B, +3.54% (+2.34% to +4.78%, within noise) and then +4.78% (+3.71% to +6.25%, 2.0× noise) in a rerun, about 0.5–0.8 ns a call, and prove the loop kernel, which keeps the bulk gains on both hosts (rejected: tuning the 32 B path further, where two targeted attempts changed nothing measurable; reverting to the per-chunk kernel with an exception for Apple AES-128 16 KiB at +3.6%, which gives up Neoverse's 4.7–6.5% and Apple's 1.8–5.6% gains).
 
+Slice 7 replaces AES-128/192/256 CBC encryption and decryption on the crypto extension with six fixed-size `naked_asm!` routines. `Rind.Aarch64.AesCbc` proves their exact in-place stores, register preservation and pointer/count-only leakage on RindIsa. The encryption loop carries the chain before its final key XOR. Decryption preserves the last input ciphertext across eight-block groups and the scalar tail. `cbcApply_asm` in `AesModesLow.lean` relates the Aeneas bindings to every stored block, and the low-level mode proofs identify the shared recurrence with SP 800-38A over Vale’s AES and FIPS 197’s equivalent inverse cipher. `AesCbcSail` lifts encryption through RET with `proven_loaded`. Decryption awaits AESD/AESIMC refinement.
+
+The ABI/path test passes on the tuned caller-saved decrypt schedule. Paired `swole bench 45fc34aff` measurements on Neoverse-V3 covered all 24 AES-128/192/256 CBC encrypt/decrypt rows at 32 B, 1200 B, 1350 B and 16 KiB. Encryption changed by 0.00% to +2.87%, and decryption changed by −0.18% to −2.22%, so every row stayed within the 3% budget. These are wall-clock measurements with rusage and the reported intervals.
+
+Slice 7 decision (`quest advise`, AFK coordinator ruling):
+
+- AFK: continue implementation with the new proof design and do not land unproven assembly. Keep CBC decrypt in `RindIsa` until AESD/AESIMC Sail grounding lands.
+- AFK: retain the fixed-size assembly tail because the assigned scope requires six proved CBC kernels and the 32 B measurements do not show a tail regression.
+
 ### Remaining work
 
 - Ground the six single-block, three inverse schedule and three forward schedule proofs in ArmPilot/Sail, including layout, x30 preservation, AESD and AESIMC. Retire the AES entries of `RindRoutines.pending` and mark the two cosimulation rows `sail` when their refinements land.
-- Replace CBC, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
+- Lift CBC decryption through RET once AESD/AESIMC are grounded, and replace the remaining short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
 - Remove `AesGcmModel.lean` and its registrations once all its callers are covered.
 - Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. Neoverse measurements cover single-block QUIC header protection and AES key wrap and unwrap. The inverse schedule slice also covers CBC decryption setup for all three key sizes and AES-KW/KWP unwrap for 16- and 32-byte inputs. Apple measurements remain open.
 
