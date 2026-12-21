@@ -1,6 +1,6 @@
 {
-  "checksum": "5d0e62ba556a03e879a16961b330b8b80680c048ec405899b14db0bc70914be3",
-  "inputs": "d5ddf11b0a005426a44ccb7c4daba764b0ed86b620ca3c09adb29c143a666506",
+  "checksum": "a65c3de708bebce891a220742a7c263c4a1f5fa8e94d368473d9b98cb6b3b6a0",
+  "inputs": "9ef93334e55530735e694b853a6af76d30493eb6b01ce386fafabc306b40dd84",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2.TraversalSpec",
     "Rind.Argon2.Aarch64.dispatch_spec": "Rind.Argon2.BlockSpec",
@@ -59,10 +59,10 @@
     "rind.aarch64.chacha20_mask": "Rind.Spec:rind.spec.chacha20.headerProtectionMask",
     "rind.aarch64.chacha20_new": null,
     "rind.aarch64.chacha20_poly1305_new": null,
-    "rind.aarch64.chacha20_poly1305_open": "Rind.Aarch64.NeonModel",
-    "rind.aarch64.chacha20_poly1305_open_separate_tag": "Rind.Aarch64.NeonModel",
-    "rind.aarch64.chacha20_poly1305_seal": "Rind.Aarch64.NeonModel",
-    "rind.aarch64.chacha20_poly1305_seal_append_tag": "Rind.Aarch64.NeonModel",
+    "rind.aarch64.chacha20_poly1305_open": "Rind.Aarch64.Aes.AssemblyExternal",
+    "rind.aarch64.chacha20_poly1305_open_separate_tag": "Rind.Aarch64.Aes.AssemblyExternal",
+    "rind.aarch64.chacha20_poly1305_seal": "Rind.Aarch64.Aes.AssemblyExternal",
+    "rind.aarch64.chacha20_poly1305_seal_append_tag": "Rind.Aarch64.Aes.AssemblyExternal",
     "rind.aarch64.chacha20_poly1305_sealer": "Rind.Aarch64.ChaCha20Audit",
     "rind.aarch64.constructors.decap_dh": "Rind.HpkeSpec:rind.spec.hpke",
     "rind.aarch64.constructors.encap_dh": "Rind.HpkeSpec:rind.spec.hpke",

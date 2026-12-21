@@ -1785,7 +1785,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
+ sha256_block_data_order_nohw_spec_generated,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kdf.expand_aes_gcm_spec
 
@@ -1957,7 +1959,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_enc_spec_generated,
  vg_aes_gcm_prepare_aes_ffi,
  vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kdf.sender_seal_spec
 
@@ -1995,7 +1999,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kdf.recipient_open_spec
 
@@ -2033,7 +2039,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs (whitespace := lax) in
 #print axioms kdf.recipient_open_panic_free
 
@@ -2067,7 +2075,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
+ sha256_block_data_order_nohw_spec_generated,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kdf.schedule_spec
 
@@ -2130,7 +2140,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
+ sha256_block_data_order_nohw_spec_generated,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms setup.sender_result
 
@@ -2192,7 +2204,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
+ sha256_block_data_order_nohw_spec_generated,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms setup.recipient_result
 
@@ -2254,7 +2268,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
+ sha256_block_data_order_nohw_spec_generated,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs (whitespace := lax) in
 #print axioms setup.recipient_panic_free
 
@@ -2686,7 +2702,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_enc_spec_generated,
  vg_aes_gcm_prepare_aes_ffi,
  vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms setup.first_seal
 
@@ -2724,7 +2742,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms setup.first_open
 
@@ -2903,6 +2923,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes,
  curve448.fiat_p448_add_spec,
  curve448.fiat_p448_from_bytes_spec,
  curve448.fiat_p448_relax_spec,
@@ -2945,7 +2967,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs (whitespace := lax) in
 #print axioms constructors.mlkem_decap_panic_free
 
@@ -2991,7 +3015,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs (whitespace := lax) in
 #print axioms constructors.xwing_decap_panic_free
 
@@ -5017,7 +5043,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness expand_key_mode_spec using witness.aesModeNew
 
-/-- info: 'rind.aarch64.expand_key_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.expand_key_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms expand_key_mode_spec
 
@@ -5027,7 +5053,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness dec_key_new_mode_spec using witness.aesModeDecNew
 
-/-- info: 'rind.aarch64.dec_key_new_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.dec_key_new_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms dec_key_new_mode_spec
 
@@ -5037,7 +5063,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_ctr_apply_spec using witness.aesCtr
 
-/-- info: 'rind.aarch64.aes_ctr_apply_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_ctr_apply_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_ctr_apply_spec
 
@@ -5047,7 +5073,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_encrypt_spec using witness.aesCbcEncrypt
 
-/-- info: 'rind.aarch64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_cbc_encrypt_spec
 
@@ -5057,7 +5083,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_decrypt_spec using witness.aesCbcDecrypt
 
-/-- info: 'rind.aarch64.aes_cbc_decrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_cbc_decrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypt_spec
 
@@ -5077,7 +5103,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness kek_wrap_spec using witness.kekWrap
 
-/-- info: 'rind.aarch64.kek_wrap_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.kek_wrap_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kek_wrap_spec
 
@@ -5092,7 +5118,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  Classical.choice,
  Quot.sound,
  ct_compare_bytes_spec_generated,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kek_unwrap_spec
 
@@ -5102,7 +5129,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness kek_wrap_padded_spec using witness.kekWrapPadded
 
-/-- info: 'rind.aarch64.kek_wrap_padded_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.kek_wrap_padded_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kek_wrap_padded_spec
 
@@ -5117,7 +5144,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  Classical.choice,
  Quot.sound,
  ct_compare_bytes_spec_generated,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kek_unwrap_padded_spec
 
@@ -5127,7 +5155,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness kek_wrap_key_spec using witness.kekWrapKey
 
-/-- info: 'rind.aarch64.kek_wrap_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.kek_wrap_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kek_wrap_key_spec
 
@@ -5142,7 +5170,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  Classical.choice,
  Quot.sound,
  ct_compare_bytes_spec_generated,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kek_unwrap_key_spec
 
@@ -5152,7 +5181,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aesCtrNew
 
-/-- info: 'rind.aarch64.aes_ctr_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_ctr_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_ctr_new_spec
 
@@ -5162,7 +5191,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_ctr_apply_keystream_spec using witness.aesCtrApi
 
-/-- info: 'rind.aarch64.aes_ctr_apply_keystream_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_ctr_apply_keystream_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_ctr_apply_keystream_spec
 
@@ -5172,7 +5204,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aesCbcNew
 
-/-- info: 'rind.aarch64.aes_cbc_encrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_cbc_encrypting_key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_cbc_encrypting_key_new_spec
 
@@ -5182,7 +5217,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aesCbcDecNew
 
-/-- info: 'rind.aarch64.aes_cbc_decrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_cbc_decrypting_key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_new_spec
 
@@ -5192,7 +5230,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_encrypt_blocks_spec using witness.aesCbcEncryptBlocks
 
-/-- info: 'rind.aarch64.aes_cbc_encrypt_blocks_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_cbc_encrypt_blocks_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_cbc_encrypt_blocks_spec
 
@@ -5202,7 +5243,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_decrypt_blocks_spec using witness.aesCbcDecryptBlocks
 
-/-- info: 'rind.aarch64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypt_blocks_spec
 
@@ -5212,7 +5256,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_encrypt_vec_spec using witness.aesCbcEncryptVec
 
-/-- info: 'rind.aarch64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_cbc_encrypt_vec_spec
 
@@ -5222,7 +5266,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
 
-/-- info: 'rind.aarch64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_decrypt_spec
 
@@ -6116,7 +6163,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness initial_counter_spec using witness.initialCounter
 
-/-- info: 'rind.aarch64.initial_counter_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.initial_counter_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.ghashneon] -/
 #guard_msgs in
 #print axioms initial_counter_spec
 
@@ -6168,7 +6215,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_dec_spec_generated,
  aes256_gcm_enc_alt_spec_generated,
  aes256_gcm_enc_spec_generated,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms long.tagged_from_spec
 
@@ -6187,7 +6236,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_dec_spec_generated,
  aes256_gcm_enc_alt_spec_generated,
  aes256_gcm_enc_spec_generated,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms long.tagged_seal_spec
 
@@ -6206,7 +6257,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_dec_spec_generated,
  aes256_gcm_enc_alt_spec_generated,
  aes256_gcm_enc_spec_generated,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms long.tagged_open_spec
 
@@ -6214,7 +6267,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness composed.composed_spec using witness.composedGcm
 
-/-- info: 'rind.aarch64.composed.composed_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.composed.composed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms composed.composed_spec
 
@@ -6225,7 +6282,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
 
-/-- info: 'rind.aarch64.aes_gcm_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_gcm_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_new
 
@@ -6236,7 +6297,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_sealer using witness.aesGcmSealer
 
-/-- info: 'rind.aarch64.aes_gcm_sealer' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.aes_gcm_sealer' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_sealer
 
@@ -6260,7 +6325,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_enc_spec_generated,
  vg_aes_gcm_prepare_aes_ffi,
  vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_seal
 
@@ -6284,7 +6351,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_enc_spec_generated,
  vg_aes_gcm_prepare_aes_ffi,
  vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag
 
@@ -6308,7 +6377,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_enc_spec_generated,
  vg_aes_gcm_prepare_aes_ffi,
  vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag_vec
 
@@ -6335,7 +6406,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag
 
@@ -6362,7 +6435,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_open
 
@@ -6373,7 +6448,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
 
-/-- info: 'rind.aarch64.gcm_key_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.gcm_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms gcm_key_new
 
@@ -6397,7 +6476,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_enc_spec_generated,
  vg_aes_gcm_prepare_aes_ffi,
  vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms gcm_key_seal
 
@@ -6421,7 +6502,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  aes256_gcm_enc_spec_generated,
  vg_aes_gcm_prepare_aes_ffi,
  vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm] -/
+ aapcs64_call.aesgcm,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms gcm_key_seal_append_tag
 
@@ -6448,7 +6531,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag
 
@@ -6475,7 +6560,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms gcm_key_open
 
@@ -12148,7 +12235,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_open_panic_free
 
@@ -12175,7 +12264,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag_panic_free
 
@@ -12202,7 +12293,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms gcm_key_open_panic_free
 
@@ -12229,7 +12322,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  vg_aes_gcm_open_prepared_aes_ffi,
  vg_aes_gcm_prepare_aes_ffi,
  aapcs64_call.aesgcm,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.ghashneon,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag_panic_free
 
@@ -12283,7 +12378,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  ct_compare_bytes_spec_generated,
- aapcs64_call.compare] -/
+ aapcs64_call.compare,
+ aapcs64_call.vpaes] -/
 #guard_msgs in
 #print axioms kek_unwrap_panic_free
 

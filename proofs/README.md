@@ -190,7 +190,7 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | audited | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | unaudited | BAIF's [Subtle contract](curve25519-dalek/ForHumans/Specs/External/Subtle/Contract.lean) | `RustAx.subtle` | Trust Choice conversions and logic, equality, conditional operations and CtOption construction. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
 | unaudited | BAIF's [Zeroize contract](curve25519-dalek/ForHumans/Specs/External/Zeroize/Contract.lean) | `RustAx.zeroize` | Trust the default value, array elements, remaining iterator elements and clearing vectors. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
-| unaudited | Rust calls to Lean-verified assembly | `Aarch64/Abi::aapcs64_call.aesgcm`, `Aarch64/Abi::aapcs64_call.argon2`, `Aarch64/Abi::aapcs64_call.chacha20poly1305`, `Aarch64/Abi::aapcs64_call.compare`, `Aarch64/Abi::aapcs64_call.mixadd`, `Aarch64/Abi::aapcs64_call.mldsa`, `Aarch64/Abi::aapcs64_call.pointselect`, `Aarch64/Abi::aapcs64_call.vgchacha20`, `Aarch64/Abi::aapcs64_call.vgchacha20poly1305`, `Aarch64/Abi::aapcs64_call.vgp256`, `Aarch64/Abi::aapcs64_call.vgp384`, `Aarch64/Abi::aapcs64_call.vgpbkdf2`, `Aarch64/Abi::aapcs64_call.vgrsa`, `Aarch64/Abi::aapcs64_call.vgsha512` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
+| unaudited | Rust calls to Lean-verified assembly | `Aarch64/Abi::aapcs64_call.aesgcm`, `Aarch64/Abi::aapcs64_call.argon2`, `Aarch64/Abi::aapcs64_call.chacha20poly1305`, `Aarch64/Abi::aapcs64_call.compare`, `Aarch64/Abi::aapcs64_call.ghashneon`, `Aarch64/Abi::aapcs64_call.mixadd`, `Aarch64/Abi::aapcs64_call.mldsa`, `Aarch64/Abi::aapcs64_call.pointselect`, `Aarch64/Abi::aapcs64_call.vgchacha20`, `Aarch64/Abi::aapcs64_call.vgchacha20poly1305`, `Aarch64/Abi::aapcs64_call.vgp256`, `Aarch64/Abi::aapcs64_call.vgp384`, `Aarch64/Abi::aapcs64_call.vgpbkdf2`, `Aarch64/Abi::aapcs64_call.vgrsa`, `Aarch64/Abi::aapcs64_call.vgsha512`, `Aarch64/Abi::aapcs64_call.vpaes` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
 | unaudited | Rust calls to Lean-verified assembly | `X86_64/Abi::sysv_x86_64_call.affine`, `X86_64/Abi::sysv_x86_64_call.argon2`, `X86_64/Abi::sysv_x86_64_call.chacha20`, `X86_64/Abi::sysv_x86_64_call.chacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.compare`, `X86_64/Abi::sysv_x86_64_call.copyrow`, `X86_64/Abi::sysv_x86_64_call.ghash`, `X86_64/Abi::sysv_x86_64_call.keccak`, `X86_64/Abi::sysv_x86_64_call.mixadd`, `X86_64/Abi::sysv_x86_64_call.mldsa`, `X86_64/Abi::sysv_x86_64_call.rsamont`, `X86_64/Abi::sysv_x86_64_call.sha256x8`, `X86_64/Abi::sysv_x86_64_call.vaescbc`, `X86_64/Abi::sysv_x86_64_call.vgchacha20`, `X86_64/Abi::sysv_x86_64_call.vgchacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.vgpoly1305`, `X86_64/Abi::sysv_x86_64_call.vpaes` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements | `Aarch64/Generated/MlDsaRoutines`, `Aarch64/Generated/MlKemRoutines`, `Aarch64/Generated/RsaMont`, `Aarch64/Generated/S2nAesGcm`, `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist`, `Aarch64/Generated/S2nRsa`, `Aarch64/Generated/S2nSha3` | published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nAes`, `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks |
@@ -206,7 +206,7 @@ The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secre
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20Poly1305Binding`, `FunsExternal`, `NeonModel`, `PointSelectBinding`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20Poly1305Binding`, `FunsExternal`, `PointSelectBinding`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesBinding`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
@@ -215,7 +215,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Armv7/Curve25519`: `FunsExternal`
 - `Armv7/Rsa`: `FunsExternal`
-- `Mcu`: `Poly1305Model`
+- `Mcu`: `WordCast`
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
 - `Rind`: `ChaChaSealerModel`, `Hide`, `ReuseCache`
@@ -2812,14 +2812,18 @@ none, do not.
   trace. The helper calls allow linker veneers to clobber x16, x17 and
   flags. The count lives in x12, which the importer checks no helper uses.
 
-- `Rind/Aarch64/NeonModel.lean` quotes the raw-pointer wrappers, modelling
-  a schedule by its AES key and direction and a twisted table by H.
-  `VpaesBinding.lean` relates the model's expansion, block, mode and GHASH
-  results to the bytes stored by each assembly call. The model trusts
-  the wrapper's argument layout, Rust borrows, slice bounds, aligned
-  constants and the AAPCS64 stack. The assembly proofs cover Linux
-  objects. Apple's release targets enable crypto at compile time and
-  omit the software key setup and scalar SHA-256.
+- Aeneas translates the VPAES key constructors, block calls, CTR32 and
+  CBC, and the NEON GHASH table and fold. `Aes/AssemblyExternal.lean`
+  leaves the eight raw-pointer adapters opaque. `VpaesBinding.lean` quotes
+  them and the key and table layouts, and binds each call's arguments to
+  its assembly entry state under the `aapcs64_call.vpaes` and
+  `aapcs64_call.ghashneon` axioms, whose buffers stay below Rust's object
+  bound of 2^63 bytes. `VpaesFfi.lean` proves that the
+  constructors pass the correct bit count and accept the return code, and
+  the block, CTR, CBC and GHASH results. `GhashDispatch.lean` proves the
+  zero-padded tail. The assembly proofs cover Linux objects. Apple's
+  release targets enable crypto at compile time and omit the software key
+  setup and scalar SHA-256.
 
 - `Rind/Aarch64/Taint.lean`: `constantTime_of_check`, that a program of
   rind's AArch64 model that `check` accepts is constant-time (VG's
@@ -5509,9 +5513,10 @@ halves stored swapped, its `reduce!` the same reduction, and its eight-block
 loop the same sum of descending powers, the target-independent lemmas shared
 in `Rind/GhashSpec.lean`. Aeneas translates `Ghash::add`'s PMULL loops and
 multiplications; `Rind/Aarch64/AesGcmModel.lean` models by hand what it
-cannot translate, the NEON transmutes, `neon_add`'s `as_chunks` call into
-aws-lc's NEON table, and the one-pass short path with its `Aggregate`,
-quoting the Rust. `Rind/Aarch64/AesGcmShort.lean` proves that `short` is Vale's
+cannot translate, the NEON transmutes and the one-pass short path with its
+`Aggregate`, quoting the Rust. Aeneas translates `neon_add` around aws-lc's
+NEON table, which `Rind/Aarch64/GhashDispatch.lean` proves through its
+AAPCS64 binding. `Rind/Aarch64/AesGcmShort.lean` proves that `short` is Vale's
 `gctr_encrypt_LE` from the block after the counter block, and its tag GCTR
 from the counter block on `gcm_hash` of the AAD and the ciphertext
 (`short_spec`): its counter blocks are `inc32` of the counter block, its
@@ -6538,12 +6543,16 @@ their namespace renamed, SHA-256's block function among them.
   same single-block loop proof as scalar x86_64.
 - `Rind/Mcu/HChaCha20.lean` proves the ten rolled double rounds, output
   words and XChaCha20 subkey and nonce.
-- `Rind/Mcu/Poly1305Model.lean` takes `Rind/Hide.lean`'s model of the
-  empty assembly barrier, the identity, and models the raw pointer cast as
-  little-endian loads with an unknown alignment. Aeneas identifies slices by value. The block proof handles
-  both results of the alignment check independently for each call, so it
-  also applies when identical inputs have different addresses.
-  `admin/prove` checks the cast's Rust excerpt against the source.
+- Aeneas translates the aligned word load's check. `Rind/Mcu/WordCast.lean`
+  models the borrow's address as unknown and the raw pointer cast as
+  little-endian loads. Aeneas identifies slices by value. The block proof
+  handles both results of the alignment check independently for each call,
+  so it also applies when identical inputs have different addresses.
+  `admin/prove` checks the two helpers' Rust excerpt against the source,
+  and the spec tests run the cast's model against a Rust re-implementation
+  of the little-endian load.
+  `Rind/Mcu/FunsExternal.lean` takes `Rind/Hide.lean`'s model of the empty
+  assembly barrier, the identity.
 - `Poly1305Radix` proves the split-product bounds and carry chain modulo
   2^130 − 5. `Poly1305Split` and `Poly1305Block` connect the translated
   multiplications, carries, and debug checks to that arithmetic.
@@ -6758,7 +6767,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmModel,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's hand model and its GHASH and AES-GCM proofs with
-  `Rind/Aarch64/{NeonModel,VpaesBinding,GhashDispatch}.lean`;
+  `Rind/Aarch64/{VpaesBinding,VpaesFfi,GhashDispatch}.lean`;
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
   GCM-AD, and AES key schedules, likewise; `Rind/X86_64/GcmKey.lean`, the hand model

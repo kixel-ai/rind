@@ -1910,10 +1910,11 @@ multiplies. The [AES cores](proofs/Rind/Aarch64/VpaesCt.lean),
 [CTR and CBC](proofs/Rind/Aarch64/VpaesModes.lean) and
 [GHASH](proofs/Rind/Aarch64/GhashNeonCt.lean) access memory and branch
 independently of secrets. AES-GCM runs AES-CTR and GHASH over each eight
-blocks in turn, as aws-lc composes them. [The Lean proofs](proofs/Rind/Aarch64/VpaesBinding.lean)
-relate [hand models of the wrappers](proofs/Rind/Aarch64/NeonModel.lean)
-to the Linux assembly stores. `admin/prove` checks the quoted Rust source.
-The proofs trust that the wrappers pass the modeled arguments.
+blocks in turn, as aws-lc composes them. Aeneas translates the Rust
+wrappers, and [the Lean proofs](proofs/Rind/Aarch64/VpaesFfi.lean) bind
+each raw-pointer call to the Linux assembly through
+[an AAPCS64 call axiom per family](proofs/Rind/Aarch64/VpaesBinding.lean).
+`admin/prove` checks the quoted Rust source.
 [The shared AEAD proof](proofs/Rind/X86_64/AesGcmApi.lean) builds on
 [the Arm implementation proof](proofs/Rind/Aarch64/AesGcmAead.lean) to cover
 key setup, seal and open, including partial blocks and failed tags.

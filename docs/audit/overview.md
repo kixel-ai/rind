@@ -353,11 +353,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   shown in Lean to be FIPS 197's equivalent inverse cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
-  routine. For the Linux aarch64 fallback, [NeonModel](../../proofs/Rind/Aarch64/NeonModel.lean)
-  quotes the VPAES and NEON GHASH wrappers. [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
-  relates the modeled results to the assembly stores. The proofs trust
-  the wrappers to pass the modeled pointers and lengths. CTR takes a
-  block count, while CBC and GHASH take byte counts.
+  routine. For the Linux aarch64 fallback, Aeneas translates the VPAES and
+  NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
+  binds each raw-pointer call to its assembly entry state under the
+  `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms. CTR takes a
+  block count, while CBC and GHASH take byte counts, each below Rust's
+  object bound of 2^63 bytes.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`

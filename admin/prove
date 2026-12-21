@@ -3436,17 +3436,18 @@ slhdsa_params_items() {
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
 check_quote X86_64/SlhDsaApi slhdsa_params_items
-aarch64_neon_items() {
-    items rind/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
-    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' rind/src/low/aarch64/vpaes_armv8.rs) \
-        '#[repr(C, align(16))]'
-    items rind/src/low/aarch64/vpaes_armv8.rs 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
-    items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'impl NeonTable {'
+aarch64_vpaes_items() {
+    local file=rind/src/low/aarch64/vpaes_armv8.rs
+    items "$file" '#[repr(C, align(16))]'
+    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
+    items "$file" 'unsafe fn set_encrypt_key_asm(' 'unsafe fn set_decrypt_key_asm(' 'unsafe fn encrypt_asm(' \
+        'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
+    items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'unsafe fn init_asm(' 'unsafe fn ghash_asm('
 }
-check_quote Aarch64/NeonModel aarch64_neon_items
+check_quote Aarch64/VpaesBinding aarch64_vpaes_items
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" 'fn neon_add(' \
+        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" \
         'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' 'fn to_u128(' \
         'const GF128_POLY_HI:' 'const GF128_POLY_CARRY_MASK:'
     items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
@@ -3592,7 +3593,7 @@ check_quote ReuseCache items rind/src/low/generic/reuse_cache.rs 'const UNUSED' 
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
 check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'
-check_quote Mcu/Poly1305Model items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
+check_quote Mcu/WordCast items rind/src/low/generic/poly1305_32_words.rs 'fn address(' 'unsafe fn words('
 check_quote Mcu/Rsa/FunsExternal items rind/src/low/ct.rs '        fn opaque_u32(mut v:'
 check_quote X86_64/SignatureBuffer items rind/src/high/signature.rs 'impl<const N: usize> Buffer<N> {'
 rsa_items() {
@@ -5483,6 +5484,16 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::aes::aes256_block_asm \
     --opaque crate::low::aarch64::aes::aes256_block_dec_asm \
     --opaque crate::low::aarch64::aes::aes256_invert_asm \
+    --include crate::low::aarch64::vpaes_armv8 \
+    --opaque crate::low::aarch64::vpaes_armv8::set_encrypt_key_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::set_decrypt_key_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::encrypt_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::decrypt_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::ctr32_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::cbc_asm \
+    --include crate::low::aarch64::ghash_neon_armv8 \
+    --opaque crate::low::aarch64::ghash_neon_armv8::init_asm \
+    --opaque crate::low::aarch64::ghash_neon_armv8::ghash_asm \
     --start-from crate::low::aarch64::aes::AesDecKey::new \
     --start-from crate::low::aarch64::aes::AesDecKey::decrypt_block \
     --include crate::low::aarch64::aes_ctr \
@@ -5507,7 +5518,6 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
     --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
     --opaque crate::low::aarch64::ghash::GF128_POLY_CARRY_MASK \
-    --opaque crate::low::aarch64::ghash::neon_add \
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
@@ -5914,7 +5924,8 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --include crate::low::portable::chacha20 \
     --include crate::low::generic::chacha20poly1305 \
     --include crate::low::generic::poly1305_32 \
-    --opaque crate::low::generic::poly1305_32::words::aligned \
+    --opaque crate::low::generic::poly1305_32::words::address \
+    --opaque crate::low::generic::poly1305_32::words::words \
     --include crate::low::portable::sha \
     --include crate::low::generic::sha1 \
     --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
