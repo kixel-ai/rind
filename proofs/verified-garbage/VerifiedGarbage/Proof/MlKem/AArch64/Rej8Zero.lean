@@ -1,6 +1,6 @@
 module
 public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Scalar
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 
 /-! # Clear the unwritten suffix after bounded rejection failure -/
 

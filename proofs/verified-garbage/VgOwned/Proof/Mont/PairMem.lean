@@ -1,3 +1,6 @@
+-- Copyright (c) Individual contributors.
+-- SPDX-License-Identifier: Apache-2.0 OR BSD-3-Clause
+
 module
 
 public import VerifiedGarbage.Proof.Framework.PowLit
@@ -9,7 +12,7 @@ import VerifiedGarbage.Proof.Framework.Mem
 
 @[expose] public section
 
-namespace VG.Proof.Rc2.Word32
+namespace VG.Proof.Mont.Word32
 
 open VG
 
@@ -104,4 +107,4 @@ theorem pair_xor (a b c d : BitVec 32) :
   simp only [BitVec.getLsbD_append, BitVec.getLsbD_xor]
   split <;> rfl
 
-end VG.Proof.Rc2.Word32
+end VG.Proof.Mont.Word32

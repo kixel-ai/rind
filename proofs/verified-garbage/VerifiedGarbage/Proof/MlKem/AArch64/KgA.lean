@@ -3,7 +3,7 @@ module
 public import VerifiedGarbage.Proof.MlKem.AArch64.KgCommon
 import VerifiedGarbage.Proof.Framework.WriteBytes
 import VerifiedGarbage.Proof.Framework.Block
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 
 /-!
 # ML-KEM on AArch64: `keygen`, the prologue and `G(d ‖ k)`

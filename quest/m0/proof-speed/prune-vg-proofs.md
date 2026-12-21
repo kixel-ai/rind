@@ -8,6 +8,10 @@ Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA
 
 ## Plan
 
+Slice 3 moved the shared Blowfish, RC4 and RC2 helpers into `VgOwned`, split Brainpool and P-224 from the retained curve modules, and removed the resulting unreachable VG modules. The importer closure is 3,494 modules. The implementation PR is https://github.com/kixel-ai/rind/pull/2363.
+
+Remaining work measures the AArch64, x86 without AVX-512, HMAC AVX-512 FP16 and prehashed ML-KEM rows. Profile the Zen 5 AES-GCM seal variance before changing that path. After https://github.com/kixel-ai/rind/pull/2070 lands, consolidate `VgOwned/` and `VerifiedGarbage/Artifacts/`. The final slice must record clean build sizes, crates.io tarball size and cold/warm `admin/prove lean` times.
+
 Slice 1 removed 218 modules by registering only AArch64 RSA public precomputation.
 Slice 2 keeps every assembly routine and replaces the remaining 28 registration lists with direct proofs for
 61 symbols. Together with the first registration and four internal proofs
@@ -66,10 +70,8 @@ The spread crosses 3% for each key size. Profile the 16 KB AES-GCM seal
 variance on Zen 5 before retiring that routine. Both ChaCha20-Poly1305 operations win at
 the larger sizes. No CPU sampling profile was available.
 
-Remaining measurements include AArch64, x86 without AVX-512, HMAC on AVX-512 FP16
-and ML-KEM encapsulation with a prehashed key. Separate the shared lane,
-byte-copy and word lemmas still under Blowfish, RC4 and RC2, and split
-Brainpool and P-224 from the shared curve modules. Once
+Slice 3 completed the shared-helper extraction and Brainpool/P-224 split. Remaining measurements include AArch64, x86 without AVX-512, HMAC on AVX-512 FP16
+and ML-KEM encapsulation with a prehashed key. Once
 https://github.com/kixel-ai/rind/pull/2070 lands, consolidate the owned
 modules in `VgOwned/` and `VerifiedGarbage/Artifacts/` into one tree.
 In the final slice, record clean build sizes and full cold and warm
