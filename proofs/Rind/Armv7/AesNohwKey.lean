@@ -1,6 +1,7 @@
 module
 public import Rind.Armv7.AesNohwBlock
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 /-!

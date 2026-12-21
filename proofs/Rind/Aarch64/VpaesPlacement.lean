@@ -14,7 +14,8 @@ offset. The linker supplies the loaded words, resolved calls and table addresses
 namespace ArmPilot.Routine
 open VG Rind.AArch64 Vpaes
 
-/-- The matching-execution contract permits silent veneers at CALL26 sites. -/
+/-- The matching-execution contract permits silent veneers at CALL26 sites.
+Over `im.direct`, each BL's encoded target must be the callee's symbol. -/
 structure Loaded (im : Image) (c : Prog isa) (p : Addr) : Prop extends LoadedCode im c p where
   call : ∀ i name, site c i = some (0x94000000, some ⟨4*i, "R_AARCH64_CALL26", name, 0⟩) →
     ∃ off : Int, -2^25 ≤ off ∧ off < 2^25 ∧
@@ -52,7 +53,6 @@ structure ScheduleHelpers (im : Image) : Prop where
   low : Loaded im (.block lowRound) (helperPc im "schedule_low_round")
   round : Loaded im (.block scheduleRound) (helperPc im "schedule_round")
   mangle : Loaded im scheduleMangle (helperPc im "schedule_mangle")
-  aligned : ∃ n : Nat, helperPc im "schedule_mangle" = BitVec.ofNat 64 (16*n)
 
 private theorem preheatAt (h : Loaded im (.block keyPreheat) p) :
     FunctionAt im (.block keyPreheat) p := by
@@ -64,23 +64,9 @@ private theorem roundAt (h : Loaded im (.block scheduleRound) p) :
   apply h.finish 28 rfl
   words h
 
-private theorem mangleAt (h : Loaded im scheduleMangle p)
-    (aligned : ∃ n : Nat, p = BitVec.ofNat 64 (16*n)) : FunctionAt im scheduleMangle p := by
-  apply h.finish 38 rfl
-  refine .seq (q := wordPc p 1) ?_ (.seq (q := wordPc p 34)
-    (.branch (h.test decrypting 1 12 (by decide) rfl) ?_
-      (.exit ?_ (h.edge 10 34 (by decide) rfl))) ?_)
-  · words h
-  · obtain ⟨n, hn⟩ := aligned
-    have pc : wordPc p 12 = BitVec.ofNat 64 (4*(4*n+12)) := by
-      rw [pc_eq, hn, ← BitVec.ofNat_add, show 16*n + 4*12 = 4*(4*n+12) by omega]
-    have pad : padding (4*n+12) 4 = 0 := by simp [padding]
-    refine .block (.align ⟨by decide, by decide⟩ pc (q := wordPc p 12) (pcs := [])
-      (by rw [pad]; exact .nil _) ?_)
-    repeat' first | exact Placed.nil _ | refine LoadedCode.word h.toLoadedCode rfl (by decide +kernel) rfl ?_
-  · change Layout im _ (wordPc p 2) _
-    words h
-  · words h
+/-- The decryption arm's branch skips the NOP that aligns it. -/
+private theorem mangleAt (h : Loaded im scheduleMangle p) : FunctionAt im scheduleMangle p :=
+  h.function (by decide +kernel)
 
 private theorem transformAt (h : Loaded im (.block transform) p) :
     FunctionAt im (.block transform) p := by
@@ -115,10 +101,10 @@ private theorem smallAt : Layout im schedule128 (wordPc p 20) (wordPc p 64) := b
     (.seq (q := wordPc p 22) ?_ (h.bl (roundAt helpers.round) rfl)) ?_
   · words h
   · words h
-  · exact h.bl (i := 24) (mangleAt helpers.mangle helpers.aligned) rfl
+  · exact h.bl (i := 24) (mangleAt helpers.mangle) rfl
 
 private theorem mediumAt : Layout im schedule192 (wordPc p 28) (wordPc p 64) := by
-  have mangle := mangleAt helpers.mangle helpers.aligned
+  have mangle := mangleAt helpers.mangle
   have round := roundAt helpers.round
   have smear := smearAt helpers.smear
   refine arm (h.test _ 42 64 (by decide) rfl) (h.edge 45 35 (by decide) rfl)
@@ -130,7 +116,7 @@ private theorem mediumAt : Layout im schedule192 (wordPc p 28) (wordPc p 64) := 
   all_goals words h
 
 private theorem largeAt : Layout im schedule256 (wordPc p 48) (wordPc p 64) := by
-  have mangle := mangleAt helpers.mangle helpers.aligned
+  have mangle := mangleAt helpers.mangle
   refine arm (h.test _ 55 64 (by decide) rfl) (h.edge 63 51 (by decide) rfl)
     (.seq (q := wordPc p 49) ?_ (.seq (h.bl (transformAt helpers.transform) rfl) ?_))
     (.seq (q := wordPc p 52) ?_ (.seq (h.bl mangle rfl)
@@ -177,45 +163,19 @@ theorem setKeyLayout (dec : Bool) (caller : Loaded im (setKey dec) p)
     refine .seq (q := wordPc p 6) ?_ (.seq (q := wordPc p 13) ?_ (.seq (caller.bl inner rfl) ?_))
     all_goals words caller
 
-/-! Both widths of the cipher core jump over the body to a shared
-substitution step. The same conditional branch tests every round. -/
-private theorem roundsAt {body entry : List Instr} {start shared test : Addr}
-    (jump : Linked.Edge im p shared)
-    (back : Linked.Test im (.vg (.nonzero .w .x8)) test start)
-    (round : Layout im (.block body) start shared)
-    (step : Layout im (.block entry) shared test) :
-    Layout im (coreRounds body entry) p (test+4) :=
-  .jump jump (.seq step (.branch back (.loop (.seq round step) back) (.block (.nil _))))
+/-- Each width of the cipher core jumps over its body to the substitution
+step its rounds share. -/
+private theorem encOneAt (h : Loaded im encryptOne p) : FunctionAt im encryptOne p :=
+  h.function (by decide +kernel)
 
-private theorem encOneAt (h : Loaded im encryptOne p) : FunctionAt im encryptOne p := by
-  apply h.finish 51 rfl
-  refine .seq (q := wordPc p 2) ?_ (.seq ?_ (.seq
-    (roundsAt (h.edge 11 30 (by decide) rfl) (h.test _ 43 12 (by decide) rfl) ?_ ?_)
-    (show Layout im _ (wordPc p 44) _ from ?_)))
-  all_goals words h
+private theorem encPairAt (h : Loaded im encryptPair p) : FunctionAt im encryptPair p :=
+  h.function (by decide +kernel)
 
-set_option maxHeartbeats 600000 in
-private theorem encPairAt (h : Loaded im encryptPair p) : FunctionAt im encryptPair p := by
-  apply h.finish 89 rfl
-  refine .seq (q := wordPc p 2) ?_ (.seq ?_ (.seq
-    (roundsAt (h.edge 17 51 (by decide) rfl) (h.test _ 76 20 (by decide) rfl) ?_ ?_)
-    (show Layout im _ (wordPc p 77) _ from ?_)))
-  all_goals words h
+private theorem decOneAt (h : Loaded im decryptOne p) : FunctionAt im decryptOne p :=
+  h.function (by decide +kernel)
 
-private theorem decOneAt (h : Loaded im decryptOne p) : FunctionAt im decryptOne p := by
-  apply h.finish 61 rfl
-  refine .seq (q := wordPc p 2) ?_ (.seq ?_ (.seq
-    (roundsAt (h.edge 18 41 (by decide) rfl) (h.test _ 54 20 (by decide) rfl) ?_ ?_)
-    (show Layout im _ (wordPc p 55) _ from ?_)))
-  all_goals words h
-
-set_option maxHeartbeats 600000 in
-private theorem decPairAt (h : Loaded im decryptPair p) : FunctionAt im decryptPair p := by
-  apply h.finish 105 rfl
-  refine .seq (q := wordPc p 2) ?_ (.seq ?_ (.seq
-    (roundsAt (h.edge 24 68 (by decide) rfl) (h.test _ 93 28 (by decide) rfl) ?_ ?_)
-    (show Layout im _ (wordPc p 94) _ from ?_)))
-  all_goals words h
+private theorem decPairAt (h : Loaded im decryptPair p) : FunctionAt im decryptPair p :=
+  h.function (by decide +kernel)
 
 private theorem encPreheatAt (h : Loaded im (.block encryptPreheat) p) :
     FunctionAt im (.block encryptPreheat) p := by
@@ -287,25 +247,17 @@ private theorem cbcEncAt (h : Loaded im cbc p) (helpers : EncryptHelpers im) :
         (h.test _ 17 12 (by decide) rfl)) (show Layout im _ (wordPc p 18) _ from ?_)))
   all_goals words h
 
-private theorem cbcDecAt (h : Loaded im cbc p) (helpers : CbcHelpers im)
-    (aligned : ∃ n : Nat, p = BitVec.ofNat 64 (16*n)) :
+private theorem cbcDecAt (h : Loaded im cbc p) (helpers : CbcHelpers im) :
     Layout im cbcDec (wordPc p 24) (wordPc p 58) := by
   have loop : Layout im (.loop cbcPair (.flags .hi)) (wordPc p 44) (wordPc p 52) := by
     refine .loop (.seq (q := wordPc p 45) ?_ (.seq (h.bl (decPairAt helpers.invPair) rfl) ?_))
       (h.test _ 51 44 (by decide) rfl)
     all_goals words h
-  obtain ⟨n, hn⟩ := aligned
-  have pc (i : Nat) : wordPc p i = BitVec.ofNat 64 (4*(4*n+i)) := by
-    rw [pc_eq, hn, ← BitVec.ofNat_add, show 16*n + 4*i = 4*(4*n+i) by omega]
   -- The even branch skips the NOP at word 43. Only odd fall-through fetches it.
-  have even : Placed im [.vg (.align 4)] (wordPc p 44) (wordPc p 44) := by
-    refine .align ⟨by decide, by decide⟩ (pc 44) (pcs := []) ?_ (.nil _)
-    rw [show padding (4*n+44) 4 = 0 by simp [padding]]
-    exact .nil _
-  have odd : Placed im [.vg (.align 4)] (wordPc p 43) (wordPc p 44) := by
-    refine .align ⟨by decide, by decide⟩ (pc 43) (pcs := [wordPc p 43]) ?_ (.nil _)
-    rw [show padding (4*n+43) 4 = 1 by simp [padding]]
-    exact .cons (h.plain 43 nopWord rfl) (.nil _)
+  have even : Placed im [.vg (.align 4)] (wordPc p 44) (wordPc p 44) :=
+    .align ⟨by decide, by decide⟩ (.nil _) (.nil _)
+  have odd : Placed im [.vg (.align 4)] (wordPc p 43) (wordPc p 44) :=
+    .align ⟨by decide, by decide⟩ (.cons (h.plain 43 nopWord rfl) (.nil _)) (.nil _)
   refine .seq (q := wordPc p 33) ?_ (.seq (h.bl (decPreheatAt helpers.invPreheat) rfl)
     (.seq ?_ (.seq (.branch (h.test _ 35 44 (by decide) rfl) (.seq (.block even) loop)
       (.seq (.seq (q := wordPc p 37) (show Layout im _ (wordPc p 36) _ from ?_)
@@ -318,15 +270,14 @@ private theorem route {cond q} (test : Linked.Test im cond p q) : Routes im cond
   exact .direct fetch take test.dest
 
 /-- Empty CBC returns at the encryption RET. Decryption has its own RET. -/
-theorem cbcThroughRet (h : Loaded im cbc p) (helpers : CbcHelpers im)
-    (aligned : ∃ n : Nat, p = BitVec.ofNat 64 (16*n)) : ThroughRet im cbc p := by
+theorem cbcThroughRet (h : Loaded im cbc p) (helpers : CbcHelpers im) : ThroughRet im cbc p := by
   have ret := h.plain 20 AArch64.retWord rfl
   have cmp : Placed im [.cmpImmW .x5 0] (wordPc p 1) (wordPc p 2) :=
     h.word rfl (by decide +kernel) rfl (.nil _)
   exact .branch (route (h.test _ 0 20 (by decide) rfl))
     (((Placed.nil _).lifts (supported (by decide))).routine ret)
     (.cmp cmp (supported (by decide +kernel)) (.branch (route (h.test _ 2 24 (by decide) rfl))
-      (((cbcDecAt h helpers aligned).lifts (by decide +kernel)).routine (h.plain 58 AArch64.retWord rfl))
+      (((cbcDecAt h helpers).lifts (by decide +kernel)).routine (h.plain 58 AArch64.retWord rfl))
       (((cbcEncAt h helpers.toEncryptHelpers).lifts (by decide +kernel)).routine ret)))
 
 end ArmPilot.Routine

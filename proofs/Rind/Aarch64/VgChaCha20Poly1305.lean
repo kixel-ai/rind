@@ -39,7 +39,7 @@ theorem vg_chacha20_poly1305_seal_sve2_spec (runs : AeadRuns) (t : low.aarch64.c
       VG.Spec.ChaCha20Poly1305.encrypt (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) =
         (bvs r.2.val, bvs r.1.val) ⦄ := by
   apply WP.spec_mono (vg_chacha20_poly1305_seal_sve2_ffi runs.seal_sve2 t key nonce aad inout
-    (aapcs64_call (.vg (.seal_sve2 t key nonce aad inout had hl))))
+    (aapcs64_call.vgchacha20poly1305 (.seal_sve2 t key nonce aad inout had hl)))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, post⟩
   unfold VG.Spec.ChaCha20Poly1305.sealPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
@@ -55,7 +55,7 @@ theorem vg_chacha20_poly1305_open_sve2_spec (runs : AeadRuns) (t : low.aarch64.c
       | some pt => r.1 = true ∧ bvs r.2.val = pt
       | none => r.1 = false ∧ bvs r.2.val = List.replicate inout.length 0 ⦄ := by
   apply WP.spec_mono (vg_chacha20_poly1305_open_sve2_ffi runs.open_sve2 t key nonce aad inout tag
-    (aapcs64_call (.vg (.open_sve2 t key nonce aad inout tag had hl))))
+    (aapcs64_call.vgchacha20poly1305 (.open_sve2 t key nonce aad inout tag had hl)))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, v, hv, post⟩
   unfold VG.Spec.ChaCha20Poly1305.openZeroPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
@@ -69,7 +69,7 @@ theorem vg_chacha20_poly1305_seal_neon_spec (runs : AeadRuns)
       VG.Spec.ChaCha20Poly1305.encrypt (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) =
         (bvs r.2.val, bvs r.1.val) ⦄ := by
   apply WP.spec_mono (vg_chacha20_poly1305_seal_neon_ffi runs.seal_neon key nonce aad inout
-    (aapcs64_call (.vg (.seal_neon key nonce aad inout had hl))))
+    (aapcs64_call.vgchacha20poly1305 (.seal_neon key nonce aad inout had hl)))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, post⟩
   unfold VG.Spec.ChaCha20Poly1305.sealPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
@@ -85,7 +85,7 @@ theorem vg_chacha20_poly1305_open_neon_spec (runs : AeadRuns)
       | some pt => r.1 = true ∧ bvs r.2.val = pt
       | none => r.1 = false ∧ bvs r.2.val = List.replicate inout.length 0 ⦄ := by
   apply WP.spec_mono (vg_chacha20_poly1305_open_neon_ffi runs.open_neon key nonce aad inout tag
-    (aapcs64_call (.vg (.open_neon key nonce aad inout tag had hl))))
+    (aapcs64_call.vgchacha20poly1305 (.open_neon key nonce aad inout tag had hl)))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, v, hv, post⟩
   unfold VG.Spec.ChaCha20Poly1305.openZeroPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post

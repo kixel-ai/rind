@@ -127,7 +127,16 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
 /-- RIP-relative forms have no position-free witness. Each encodes a zero
 displacement here, so its Kraken AST is the refinement's at `disp = 0`. -/
 private def statics : List (Rind.X86_64.Instr × _root_.Instr) :=
-  vregs.map fun d => (.rip (.vmovdqa64 d) "static" [], vmovdqa64Rip.ast d 0)
+  (xregs.map fun d => (.rip (.movdqa d) "static" [], movdqaRip.ast d 0)) ++
+    (xregs.map fun d => (.rip (.vmovdqu .l128 d) "static" [], vmovdquRip.ast .l128 d 0)) ++
+    (xregs.map fun d => (.rip (.vmovdqu .l256 d) "static" [], vmovdquRip.ast .l256 d 0)) ++
+    (vregs.map fun d => (.rip (.vmovdqa64 d) "static" [], vmovdqa64Rip.ast d 0))
+
+private def staticAst : Rind.X86_64.Instr → Option _root_.Instr
+  | .rip (.movdqa d) .. => some (movdqaRip.ast d 0)
+  | .rip (.vmovdqu l d) .. => some (vmovdquRip.ast l d 0)
+  | .rip (.vmovdqa64 d) .. => some (vmovdqa64Rip.ast d 0)
+  | _ => none
 
 /-- The extension families with no Kraken proof must stay outside the
 translator even when their operands fit in the low sixteen registers. -/
@@ -170,7 +179,7 @@ private def corpus : List Rind.X86_64.Instr :=
 uses that placeholder, the step proof requires the actual displacement. -/
 private def encodingAst (i : Rind.X86_64.Instr) : Option _root_.Instr :=
   (translate i).map Subtype.val <|> (translateLoad 0 i).map Subtype.val <|>
-    (translateTable i).map TableRead.ast
+    (translateTable i).map TableRead.ast <|> staticAst i
 
 example (op d m) : translate (.xload op d (.sym m)) = none := by cases op <;> rfl
 example (op l d r m) : translate (.vbinSym op l d r m) = none := by rfl
@@ -194,7 +203,7 @@ def main : IO Unit := do
       unseen := unseen + 1
       continue
     covered := covered + 1
-    if i.sym.isSome then linked := linked + 1
+    if i.sym.isSome || (staticAst i).isSome then linked := linked + 1
     if (translateTable i).isSome then tables := tables + 1
     let some bs := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
     if let some ast := seen[bs]? then

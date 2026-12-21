@@ -6,6 +6,7 @@ public import Rind.AesKw
 public import Rind.AesModesBytes
 public import Rind.Slice
 @[expose] public section
+open rind.armv7.symmetric rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!

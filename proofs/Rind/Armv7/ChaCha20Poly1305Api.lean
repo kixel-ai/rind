@@ -2,6 +2,7 @@ module
 public import Rind.Spec
 public import Rind.Armv7.AeadDispatch
 @[expose] public section
+open rind.armv7.chacha20 rind.armv7.symmetric
 open Aeneas Aeneas.Std Result
 
 namespace rind.armv7.chacha20poly1305

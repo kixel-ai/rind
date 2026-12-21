@@ -6,6 +6,12 @@ open Aeneas Aeneas.Std Result
 
 namespace rind.armv7.nist
 
+opaque mid.p256.PrivateKey.new_random : Result (core.result.Result mid.p256.PrivateKey error.Error)
+
+opaque mid.p384.PrivateKey.new_random : Result (core.result.Result mid.p384.PrivateKey error.Error)
+
+opaque mid.p521.PrivateKey.new_random : Result (core.result.Result mid.p521.PrivateKey error.Error)
+
 -- Reuse the cache model for ECDSA's odd multiples and encoded public key.
 abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
     (coredefaultDefaultInst : core.default.Default T) :=
@@ -42,9 +48,6 @@ opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
 
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
-
-/-- The empty register barrier returns its input unchanged. -/
-def low.ct.opaque_u32 (x : U32) : Result U32 := ok x
 
 namespace low.generic.limb32
 

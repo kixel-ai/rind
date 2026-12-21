@@ -232,6 +232,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             acc_blocks = bindings["accumulations"](hol)
             arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
             chacha_call = bindings["chacha"](hol)
+            permute_call = bindings["keccak_permute"](hol)
 
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
@@ -241,6 +242,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                     out, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks,
                     bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
+                    permute_call,
                 )
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(

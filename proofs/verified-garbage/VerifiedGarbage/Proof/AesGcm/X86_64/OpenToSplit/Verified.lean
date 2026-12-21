@@ -10,7 +10,7 @@ public import VerifiedGarbage.Proof.AesGcm.X86_64.OpenToSplit.CT
 public import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.AesGcm.ScratchPrepared
 import VerifiedGarbage.Proof.AesGcm.ScratchPrepared16
-import VerifiedGarbage.Proof.AesSiv.X86_64.Verified
+import VgOwned.Proof.Framework.RegionList
 public import VerifiedGarbage.Proof.AesGcm.X86_64.OpenTo.Verified
 import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
 public import VerifiedGarbage.Impl.StackScratch.X86_64
@@ -50,7 +50,7 @@ namespace VG.Proof.AesGcm.X86_64.OpenToSplit
 
 open VG VG.X86_64 VG.X86_64.RegUpd
 open VG.Proof.Gcm.X86_64.Stitch (CtxMode)
-open VG.Proof.AesSiv.X86_64 (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
+open VG.Proof.Framework.RegionList (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
 
 theorem stackArgs_seven (s : State) : List.map (stackArg s) (List.range 7) =
     [stackArg s 0, stackArg s 1, stackArg s 2, stackArg s 3, stackArg s 4, stackArg s 5, stackArg s 6] := rfl

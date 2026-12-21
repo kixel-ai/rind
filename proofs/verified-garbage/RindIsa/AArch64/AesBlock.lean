@@ -33,6 +33,60 @@ def slot : Nat → VReg
   | 0 => .v16
   | i + 1 => (slot i).succ
 
+/-- The CTR kernels keep their eight states in v0–v7. -/
+def lane : Nat → VReg
+  | 0 => .v0
+  | i + 1 => (lane i).succ
+
+/-- Round key i of the CTR kernels stays in v(17 + i). Keys 0 and 1 reload
+each chunk, into v17 and v18, which then carry its input. -/
+def ctrKey (i : Nat) : VReg := slot (i + 1)
+
+/-- The nonce fills lanes 0–2 of v16. Keys 2 to n load once, in pairs,
+then key n alone (n is even). -/
+def ctrSetup (n : Nat) : List Instr :=
+  [.vg (.ldr .x .x5 .x0 0), .vg (.ldr .w .x6 .x0 8),
+   .vg (.vop (.ins .d2 .v16 0 .x5)), .vg (.vop (.ins .s4 .v16 2 .x6))] ++
+  (List.range ((n - 2) / 2)).map (fun j =>
+    .ldpQ (ctrKey (2 * j + 2)) (ctrKey (2 * j + 3)) .x1 ((16 * (2 * j + 2) : Nat) : Int)) ++
+  [.vg (.ldrq (ctrKey n) .x1 (16 * n))]
+
+/-- The NOPs `.p2align 6` emits after the setup, `5 + (n - 2) / 2` words
+from the 64-byte aligned entry, to start the loop on the next 64-byte
+boundary. -/
+def ctrPad (n : Nat) : List Instr := List.replicate (16 - (5 + (n - 2) / 2)) .nop
+
+/-- Lane j's counter block: the nonce, then `w4 + j` big-endian. -/
+def ctrCounters : List Instr :=
+  (List.range 8).flatMap fun j =>
+    [.vg (.addImm .w .x5 .x4 j), .vg (.vop (.mov (lane j) .v16)),
+     .vg (.rev32 .x5 .x5), .vg (.vop (.ins .s4 (lane j) 3 .x5))]
+
+def ctrRound (k : VReg) (mix : Bool) : List Instr :=
+  (List.range 8).flatMap fun j =>
+    .vg (.vop (.aese (lane j) k)) :: if mix then [.vg (.vop (.aesmc (lane j) (lane j)))] else []
+
+/-- Load, XOR and store each pair of blocks of the chunk at x2. -/
+def ctrStream : List Instr :=
+  (List.range 4).flatMap fun j =>
+    [.ldpQ .v17 .v18 .x2 ((32 * j : Nat) : Int), .vg (.vop (.logic .eor (lane (2 * j)) (lane (2 * j)) .v17)),
+     .vg (.vop (.logic .eor (lane (2 * j + 1)) (lane (2 * j + 1)) .v18)),
+     .stpQ (lane (2 * j)) (lane (2 * j + 1)) .x2 (Fin.ofNat 64 (2 * j))]
+
+/-- One chunk: eight counter blocks through n rounds, XORed into it. The decrement comes first so
+each AESE/AESMC pair starts at an even instruction, never straddling a fetch block. -/
+def ctrBody (n : Nat) : List Instr :=
+  [.vg (.subImm .x .x3 .x3 1), .ldpQ .v17 .v18 .x1 0] ++ ctrCounters ++
+  (List.range (n - 1)).flatMap (fun i => ctrRound (ctrKey i) true) ++
+  ctrRound (ctrKey (n - 1)) false ++
+  (List.range 8).map (fun j => .vg (.vop (.logic .eor (lane j) (lane j) (ctrKey n)))) ++
+  ctrStream ++
+  [.vg (.addImm .x .x2 .x2 128), .vg (.addImm .w .x4 .x4 8)]
+
+/-- x3 chunks from x2, at least one. -/
+def ctr8 (n : Nat) : Prog isa :=
+  .seq (.block (ctrSetup n ++ ctrPad n)) (.loop (.block (ctrBody n)) (.vg (.nonzero .x .x3)))
+
 def prepare (n : Nat) : Nat → List Instr
   | 0 => []
   | i + 1 => prepare n i ++ [.vg (.ldrq (slot i) .x0 (16 * (n - i)))] ++
