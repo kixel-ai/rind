@@ -137,13 +137,13 @@ variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → L
   {B L max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
 
 theorem HashSpec.hash_spec (hs : HashSpec inst H B L max Abs CAbs) (m : Slice U8)
-    (hm : m.length ≤ max) :
+    (hm : m.length ≤ max) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     inst.hash m ⦃ d => outLen d.algorithm = L ∧ digestBytes d = H (bv m.val) ⦄ := by
   rw [hs.hash_default]
   unfold high.hash.Hash.hash.default
   apply WP.spec_bind hs.initial
   intro s0 h0
-  have := hs.finish_with [] s0 m h0 (by simpa using hm)
+  have := hs.finish_with [] s0 m h0 (by simpa using hm) /- armv7: hm32 -/
   simpa using this
 
 /-- HACL*'s `Spec.Agile.HMAC.wrap`: a key longer than a block hashed, then
@@ -159,7 +159,7 @@ def HmacKeyed (Abs : List U8 → S → Prop) (H : List Byte → List Byte) (B : 
     bv ki = (keyBlock H B key).map (· ^^^ 0x36) ∧ bv ko = (keyBlock H B key).map (· ^^^ 0x5c)
 
 theorem hmac_key_new_spec (hs : HashSpec inst H B L max Abs CAbs) (key : Slice U8)
-    (hk : key.length ≤ max) :
+    (hk : key.length ≤ max) /- armv7: (hk32 : key.length < 2 ^ 32) -/ :
     high.hmac.HmacKey.new inst key ⦃ k => HmacKeyed Abs H B (bv key.val) k ⦄ := by
   obtain ⟨hLB, hL64, hB128, hBmax, hHL⟩ := hs.out
   unfold high.hmac.HmacKey.new
@@ -175,7 +175,7 @@ theorem hmac_key_new_spec (hs : HashSpec inst H B L max Abs CAbs) (key : Slice U
   · split
     · rename_i hgt
       have hgt' : B < key.length := by simp only [GT.gt, UScalar.lt_equiv] at hgt; omega
-      apply WP.spec_bind (hs.hash_spec key hk)
+      apply WP.spec_bind (hs.hash_spec key hk /- armv7: hk32 -/)
       rintro hkey ⟨hk1, hk2⟩
       step*
       step with digest_as_ref_spec hkey as ⟨s2, hs2l, hs2b⟩
@@ -229,7 +229,7 @@ theorem hmac_key_new_spec (hs : HashSpec inst H B L max Abs CAbs) (key : Slice U
     have hs3l : s3.length = B := by
       simp only [Slice.length]; rw [hs3]; have := hxl 54#u8; simp only [Slice.length] at this; omega
     apply WP.spec_bind (hs.update_blocks [] inner s3 hinner (by rw [hs3l, Nat.mod_self])
-      (by simp only [List.length_nil]; omega))
+      (by simp only [List.length_nil]; omega) /- armv7: (by omega) -/)
     intro inner1 hinner1
     step*
     have hs4 : s4.val = (xorFrom 54#u8 s1 0).val := by rw [s4_post, h1, h2, hbk]
@@ -246,7 +246,7 @@ theorem hmac_key_new_spec (hs : HashSpec inst H B L max Abs CAbs) (key : Slice U
       simp only [Slice.length]; rw [hs6]; simp only [xorFrom, Slice.from_val, List.length_mapIdx]
       simp only [Slice.length] at hs4l; omega
     apply WP.spec_bind (hs.update_blocks [] inner s6 hinner (by rw [hs6l, Nat.mod_self])
-      (by simp only [List.length_nil]; omega))
+      (by simp only [List.length_nil]; omega) /- armv7: (by omega) -/)
     intro outer houter
     simp only [WP.spec_ok]
     have hK : bv s1.val = keyBlock H B (bv key.val) := by rw [s1_post, hkb1']; exact hkb1''
@@ -259,11 +259,11 @@ theorem hmac_key_new_spec (hs : HashSpec inst H B L max Abs CAbs) (key : Slice U
 
 /-- Key setup uses the pad-by-pad constructor when the hash supplies no joint pad states. -/
 theorem hmac_key_fallback_spec (hs : HashSpec inst H B L max Abs CAbs) (key : Slice U8)
-    (hk : key.length ≤ max) (hn : inst.hmac_states key = ok none) :
+    (hk : key.length ≤ max) /- armv7: (hk32 : key.length < 2 ^ 32) -/ (hn : inst.hmac_states key = ok none) :
     high.hmac.HmacKey.with_key inst key ⦃ k => HmacKeyed Abs H B (bv key.val) k ⦄ := by
   unfold high.hmac.HmacKey.with_key
   rw [hn, bind_ok]
-  exact hmac_key_new_spec hs key hk
+  exact hmac_key_new_spec hs key hk /- armv7: hk32 -/
 
 theorem keyBlock_length (hs : HashSpec inst H B L max Abs CAbs) (key : List Byte) :
     (keyBlock H B key).length = B := by
@@ -278,7 +278,7 @@ theorem hmac_def (key text : List Byte) :
 /-- The tag of `message` under the key `k` holds is HMAC's. -/
 theorem hmac_sign_spec (hs : HashSpec inst H B L max Abs CAbs) (key : List Byte)
     (k : high.hmac.HmacKey Self C S) (hk : HmacKeyed Abs H B key k) (m : Slice U8)
-    (hm : B + m.length ≤ max) :
+    (hm : B + m.length ≤ max) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     high.hmac.HmacKey.sign inst k m ⦃ d =>
       outLen d.algorithm = L ∧ digestBytes d = hmac H B key (bv m.val) ⦄ := by
   obtain ⟨ki, ko, hi, ho, hbi, hbo⟩ := hk
@@ -288,10 +288,10 @@ theorem hmac_sign_spec (hs : HashSpec inst H B L max Abs CAbs) (key : List Byte)
   have hkol : ko.length = B := by
     have := congrArg List.length hbo; simp [bv, keyBlock_length hs] at this; exact this
   unfold high.hmac.HmacKey.sign
-  apply WP.spec_bind (hs.finish_with ki k.inner m hi (by omega))
+  apply WP.spec_bind (hs.finish_with ki k.inner m hi (by omega) /- armv7: hm32 -/)
   rintro d1 ⟨hd1l, hd1⟩
   step with digest_as_ref_spec d1 as ⟨s, hsl, hsb⟩
-  apply WP.spec_mono (hs.finish_with ko k.outer s ho (by omega))
+  apply WP.spec_mono (hs.finish_with ko k.outer s ho (by omega) /- armv7: (by omega) -/)
   rintro d ⟨hdl, hd⟩
   refine ⟨hdl, ?_⟩
   rw [hd, hmac_def, ← hbo, ← hbi]
@@ -337,13 +337,13 @@ theorem hmac_start_spec (hs : HashSpec inst H B L max Abs CAbs) (key : List Byte
 theorem hmac_update_spec (hs : HashSpec inst H B L max Abs CAbs) (key : List Byte) (p : List U8)
     {T : Type} (asRef : core.convert.AsRef T (Slice U8)) (h : high.hmac.Hmac Self C S)
     (hh : HmacCtx CAbs Abs H B key p h) (bytes : T) (b : Slice U8)
-    (hb : asRef.as_ref bytes = ok b) (hm : B + p.length + b.length ≤ max) :
+    (hb : asRef.as_ref bytes = ok b) (hm : B + p.length + b.length ≤ max) /- armv7: (hb32 : b.length < 2 ^ 32) -/ :
     high.hmac.Hmac.update inst asRef h bytes ⦃ h' => HmacCtx CAbs Abs H B key (p ++ b.val) h' ⦄ := by
   obtain ⟨ki, ko, hi, hki, ho, hkil, hkol, hbi, hbo⟩ := hh
   unfold high.hmac.Hmac.update
   rw [hb, bind_ok]
   apply WP.spec_bind (hs.update (ki ++ p) h.inner b hi (by
-    simp only [Slice.length] at hm ⊢; simp only [List.length_append]; omega))
+    simp only [Slice.length] at hm ⊢; simp only [List.length_append]; omega) /- armv7: hb32 -/)
   intro c hc
   simp only [WP.spec_ok]
   exact ⟨ki, ko, by simpa using hc, hki, ho, hkil, hkol, hbi, hbo⟩
@@ -358,7 +358,7 @@ theorem hmac_finish_spec (hs : HashSpec inst H B L max Abs CAbs) (key : List Byt
   apply WP.spec_bind (hs.finish (ki ++ p) h.inner hi (by simp; omega))
   rintro d1 ⟨hd1l, hd1⟩
   step with digest_as_ref_spec d1 as ⟨s, hsl, hsb⟩
-  apply WP.spec_mono (hs.finish_with ko h.key.outer s ho (by omega))
+  apply WP.spec_mono (hs.finish_with ko h.key.outer s ho (by omega) /- armv7: (by omega) -/)
   rintro d ⟨hdl, hd⟩
   refine ⟨hdl, ?_⟩
   rw [hd, hmac_def, ← hbo, ← hbi]
@@ -400,37 +400,37 @@ end
 /-! ## SHA-1, SHA-256, and HMAC over them -/
 
 /-- SHA-256 of a message is FIPS 180-4's, given the block functions' contracts. -/
-theorem sha256_hash (hb : Sha256Blocks) (m : Slice U8) (hm : m.length ≤ maxInput) :
+theorem sha256_hash (hb : Sha256Blocks) (m : Slice U8) (hm : m.length ≤ maxInput) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     Sha256Hash.hash m ⦃ d => digestBytes d = sha256.hash (bv m.val) ⦄ :=
-  WP.spec_mono ((sha256_hashSpec hb).hash_spec m hm) fun _ h => h.2
+  WP.spec_mono ((sha256_hashSpec hb).hash_spec m hm /- armv7: hm32 -/) fun _ h => h.2
 
 /-- SHA-1 of a message is FIPS 180-4's, given the block functions' contracts. -/
-theorem sha1_hash (hb : Sha1Blocks) (m : Slice U8) (hm : m.length ≤ maxInput) :
+theorem sha1_hash (hb : Sha1Blocks) (m : Slice U8) (hm : m.length ≤ maxInput) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     Sha1Hash.hash m ⦃ d => digestBytes d = sha1.hash (bv m.val) ⦄ :=
-  WP.spec_mono ((sha1_hashSpec hb).hash_spec m hm) fun _ h => h.2
+  WP.spec_mono ((sha1_hashSpec hb).hash_spec m hm /- armv7: hm32 -/) fun _ h => h.2
 
 /-- HMAC-SHA256's tag of `m` under `key` is RFC 2104's, given the block
 functions' contracts. -/
-theorem hmac_sha256_sign (hb : Sha256Blocks) (key m : Slice U8) (hk : key.length ≤ maxInput)
-    (hm : 64 + m.length ≤ maxInput) :
+theorem hmac_sha256_sign (hb : Sha256Blocks) (key m : Slice U8) (hk : key.length ≤ maxInput) /- armv7: (hk32 : key.length < 2 ^ 32) -/
+    (hm : 64 + m.length ≤ maxInput) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     (do
       let k ← high.hmac.HmacKey.new Sha256Hash key
       high.hmac.HmacKey.sign Sha256Hash k m) ⦃ d =>
       digestBytes d = hmac sha256.hash 64 (bv key.val) (bv m.val) ⦄ := by
-  apply WP.spec_bind (hmac_key_new_spec (sha256_hashSpec hb) key hk)
+  apply WP.spec_bind (hmac_key_new_spec (sha256_hashSpec hb) key hk /- armv7: hk32 -/)
   intro k hk'
-  exact WP.spec_mono (hmac_sign_spec (sha256_hashSpec hb) _ k hk' m hm) fun _ h => h.2
+  exact WP.spec_mono (hmac_sign_spec (sha256_hashSpec hb) _ k hk' m hm /- armv7: hm32 -/) fun _ h => h.2
 
 /-- HMAC-SHA1's tag of `m` under `key` is RFC 2104's, given the block
 functions' contracts. -/
-theorem hmac_sha1_sign (hb : Sha1Blocks) (key m : Slice U8) (hk : key.length ≤ maxInput)
-    (hm : 64 + m.length ≤ maxInput) :
+theorem hmac_sha1_sign (hb : Sha1Blocks) (key m : Slice U8) (hk : key.length ≤ maxInput) /- armv7: (hk32 : key.length < 2 ^ 32) -/
+    (hm : 64 + m.length ≤ maxInput) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     (do
       let k ← high.hmac.HmacKey.new Sha1Hash key
       high.hmac.HmacKey.sign Sha1Hash k m) ⦃ d =>
       digestBytes d = hmac sha1.hash 64 (bv key.val) (bv m.val) ⦄ := by
-  apply WP.spec_bind (hmac_key_new_spec (sha1_hashSpec hb) key hk)
+  apply WP.spec_bind (hmac_key_new_spec (sha1_hashSpec hb) key hk /- armv7: hk32 -/)
   intro k hk'
-  exact WP.spec_mono (hmac_sign_spec (sha1_hashSpec hb) _ k hk' m hm) fun _ h => h.2
+  exact WP.spec_mono (hmac_sign_spec (sha1_hashSpec hb) _ k hk' m hm /- armv7: hm32 -/) fun _ h => h.2
 
 end rind.x86_64

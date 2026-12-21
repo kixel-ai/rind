@@ -6,13 +6,13 @@
 //! The counter blocks are `nonce` followed by the big-endian `counter`,
 //! `counter + 1`, and so on, wrapping within 32 bits.
 
-/// A key that XORs counter-mode keystream into eight blocks at a time.
+/// A key that XORs counter-mode keystream into chunks of eight blocks.
 #[cfg(rind_backend = "aarch64")]
 pub(crate) trait Ctr8 {
-    /// XORs keystream into `chunk`'s eight blocks from the counter blocks
+    /// XORs keystream into every block of `chunks` from the counter blocks
     /// `nonce` followed by the big-endian `counter`, `counter + 1`, and so
     /// on, wrapping within 32 bits.
-    fn ctr8(&self, nonce: &[u8; 12], counter: u32, chunk: &mut [u8; 128]);
+    fn ctr8(&self, nonce: &[u8; 12], counter: u32, chunks: &mut [[u8; 128]]);
 }
 
 /// XORs AES-CTR keystream into `inout` with `key`, eight blocks at a time.
@@ -23,30 +23,22 @@ pub(crate) trait Ctr8 {
 ///
 /// A trait rather than a closure, since Aeneas cannot model a closure that
 /// writes through a reference it takes.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "indexes, since Aeneas translates no loop that writes through an iterator's references"
-)]
 #[cfg(rind_backend = "aarch64")]
 #[expect(
     clippy::indexing_slicing,
-    reason = "i < chunks.len(), and the tail of 128-byte chunks is shorter than buf's 128 bytes"
+    reason = "the tail of 128-byte chunks is shorter than buf's 128 bytes"
 )]
 pub(crate) fn by8(key: &impl Ctr8, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
     let (chunks, tail) = inout.as_chunks_mut::<128>();
-    let mut counter = counter;
-    // By index: Aeneas translates no loop that writes through an iterator's
-    // references.
-    for i in 0..chunks.len() {
-        key.ctr8(nonce, counter, &mut chunks[i]);
-        counter = counter.wrapping_add(8);
-    }
+    key.ctr8(nonce, counter, chunks);
 
     if !tail.is_empty() {
-        let mut buf = [0u8; 128];
-        buf[..tail.len()].copy_from_slice(tail);
+        // Wraps as the counter does: 8 blocks a chunk, modulo 2^32.
+        let counter = counter.wrapping_add((chunks.len() as u32).wrapping_mul(8));
+        let mut buf = [[0u8; 128]];
+        buf[0][..tail.len()].copy_from_slice(tail);
         key.ctr8(nonce, counter, &mut buf);
-        tail.copy_from_slice(&buf[..tail.len()]);
+        tail.copy_from_slice(&buf[0][..tail.len()]);
     }
 }
 

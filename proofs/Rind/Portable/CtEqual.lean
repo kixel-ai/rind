@@ -8,9 +8,9 @@ open Aeneas Aeneas.Std Result
 # The constant-time compares on the portable backend
 
 `low::generic::ct_equal` compares two slices through `ct_compare_16`, for
-16-byte ones, or `ct_compare_bytes`. They are Rust here, which
-`Rind.Portable.Compare` models, so this proves what x86_64 and aarch64 take
-from HOL Light as axioms, and adds none.
+16-byte ones, or `ct_compare_bytes`. Here we prove the contracts directly from
+`Rind.Portable.Compare`'s model of the Rust code. On x86_64 and AArch64
+the contracts come from Lean proofs of the emitted assembly.
 -/
 
 namespace rind.portable

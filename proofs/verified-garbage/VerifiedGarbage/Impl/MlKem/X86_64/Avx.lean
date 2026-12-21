@@ -31,7 +31,7 @@ def vexOf : XBinOp → Option VBinOp
   | .paddw => some .vpaddw | .psubw => some .vpsubw | .psubd => some .vpsubd | .pmullw => some .vpmullw
   | .pmulhw => some .vpmulhw | .packssdw => some .vpackssdw | .punpcklwd => some .vpunpcklwd
   | .punpckhwd => some .vpunpckhwd | .psubq => some .vpsubq | .pmaddwd => some .vpmaddwd
-  | .pmulhrsw => some .vpmulhrsw
+  | .pmulhrsw => some .vpmulhrsw | .pmuldq => some .vpmuldq | .pminud => some .vpminud
   | _ => none
 
 /-- `op d, b` in VEX.256 form on `a` (`vop d, a, b`), if it has one. -/

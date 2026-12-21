@@ -6,7 +6,7 @@
 // inputs.txt, whose files quest.toml's site task lists so `just ci` runs the
 // site's check only on diffs that can change it, lists every repository file the build reads, and every
 // one the build, or a routed adapter's README as its next release will publish
-// it, links with an anchor or line range.
+// it, links with an anchor or line range except the proof headings checked by admin/ledger.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { Lexer, type Tokens, walkTokens } from "marked";
@@ -36,7 +36,8 @@ const inputs = new Set(
 );
 for (const file of sources) if (!inputs.has(file)) fail(`inputs.txt lacks ${file}, which the build reads`);
 // An edit to a file a link names with a fragment can break the link.
-const anchored = (from: string, file: string) =>
+const anchored = (from: string, file: string, fragment: string) =>
+	(file === "proofs/README.md" && (fragment === "trust-base" || fragment === "curve25519-daleks-proofs")) ||
 	inputs.has(file) || fail(`${from}: links ${file} with an anchor or line range, so inputs.txt must list it`);
 
 // Pages, and what lists them.
@@ -44,6 +45,11 @@ const built = files
 	.filter((f) => f.endsWith(".html"))
 	.map((f) => (f === "/index.html" ? "/" : f.slice(0, -".html".length)));
 const listed = new Set(pages.map((p) => p.path));
+// Rind vendors verified-garbage's code and owns it, so Rigor, which lists what
+// checks Rind, never presents it as an outside check. Other pages may credit it.
+for (const file of ["/rigor.html", "/rigor.md"]) {
+	if (/verified-garbage/i.test(text(file))) fail(`${file} names verified-garbage, whose vendored code is Rind's own`);
+}
 for (const page of built) if (!listed.has(page)) fail(`${page} is built but missing from src/lib/pages.ts`);
 const llms = text("/llms.txt");
 const sitemap = text("/sitemap.xml");
@@ -142,7 +148,7 @@ function check(from: string, url: string) {
 	if (u.protocol !== "https:") return fail(`${from}: ${url} is neither on this site nor https`);
 	const file = repoFile(u);
 	if (file === undefined) return;
-	if (fragment) anchored(from, file);
+	if (fragment) anchored(from, file, fragment);
 	if (!existsSync(path.join(root, file))) return fail(`${from}: ${url} names ${file}, which the repository lacks`);
 	if (fragment && !(file.endsWith(".md") ? anchors(file).has(fragment) : hasLines(file, fragment))) {
 		fail(`${from}: ${url} names an anchor ${file} lacks`);
@@ -253,14 +259,12 @@ for (const { crate } of routes) {
 		} catch {
 			continue;
 		}
-		let file: string | undefined;
 		try {
-			file = repoFile(u);
+			const file = repoFile(u);
+			if (file !== undefined && u.hash.length > 1) anchored(from, file, decodeURIComponent(u.hash.slice(1)));
 		} catch {
 			fail(`${from}: ${href} is not a valid URL`);
-			continue;
 		}
-		if (file !== undefined && u.hash.length > 1) anchored(from, file);
 	}
 }
 for (const m of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) check("/sitemap.xml", m[1]);

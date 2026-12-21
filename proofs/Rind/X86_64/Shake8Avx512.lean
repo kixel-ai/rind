@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.Shake4xAvx2
 public import Rind.X86_64.Keccak8Avx512
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale
+open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale rind.x86_64.slhdsa
 
 /-!
 # SLH-DSA's eight-way AVX-512 SHAKE256, proven to FIPS 202

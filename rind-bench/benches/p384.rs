@@ -1,6 +1,8 @@
 mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_ec;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 use std::hint::black_box;
 
 use common::{Dit, dit};
@@ -56,10 +58,7 @@ const SCALAR: [u8; 48] = [1; 48];
 
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_curve() -> ossl_ec::Curve {
-    ossl_ec::Curve::new(
-        openssl::nid::Nid::SECP384R1,
-        openssl::hash::MessageDigest::sha384(),
-    )
+    ossl_ec::Curve::new(c"secp384r1", c"SHA384")
 }
 
 fn ring_rng() -> ring::rand::SystemRandom {
@@ -72,9 +71,9 @@ fn aws_rng() -> aws_lc_rs::rand::SystemRandom {
 
 /// The peer's key as verified-garbage takes it, after checking its key
 /// agreement against rind's.
-fn vg_peer() -> [u8; 97] {
+fn vg_peer() -> Dit<[u8; 97]> {
     vg_agrees_with_rind();
-    *PUBLIC_KEY
+    Dit::hold(*PUBLIC_KEY)
 }
 
 fn rind_ecdsa_key() -> rind::ecdsa::KeyPair {
@@ -82,14 +81,14 @@ fn rind_ecdsa_key() -> rind::ecdsa::KeyPair {
 }
 
 /// A verified-garbage signing key, after rind verifies its signature.
-fn vg_signing_key() -> verified_garbage::ec::PrivateKey<verified_garbage::ec::P384> {
+fn vg_signing_key() -> Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P384>> {
     use rind::ecdsa::{PublicKey, verify};
     use verified_garbage::hashes::sha384::Sha384;
     let (signing_key, public_key) = vg_generate();
     let rind_key = PublicKey::new(&verify::P384_SHA384_FIXED, public_key.as_bytes()).unwrap();
     let signature = signing_key.sign::<Sha384>(MESSAGE).unwrap();
     rind_key.verify(MESSAGE, &signature).unwrap();
-    signing_key
+    Dit::hold(signing_key)
 }
 
 fn vg_verify_key() -> verified_garbage::ec::PublicKey<verified_garbage::ec::P384> {
@@ -110,9 +109,16 @@ mod p384_ecdh {
     use super::*;
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_curve)]
+    fn openssl_ecdh_curve() -> ossl_ec::Curve {
+        let mut curve = openssl_curve();
+        curve.verify_ecdh_against_rind::<97, 48>(&rind::agreement::ECDH_P384);
+        curve
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_ecdh_curve)]
     fn openssl(curve: &mut ossl_ec::Curve) {
-        curve.ecdh(PUBLIC_KEY)
+        curve.ecdh::<97, 48>(PUBLIC_KEY)
     }
 
     #[bench(setup = ring_rng)]
@@ -155,10 +161,10 @@ mod p384_ecdh {
     fn p384_rustcrypto() {
         use p384::PublicKey;
         use p384::ecdh::EphemeralSecret;
-        use p384::elliptic_curve::Generate;
+        use p384::elliptic_curve::{Generate, sec1::ToSec1Point};
 
         let our_private_key = EphemeralSecret::generate();
-        black_box(our_private_key.public_key());
+        black_box(our_private_key.public_key().to_sec1_point(false));
 
         let peer = PublicKey::from_sec1_bytes(PUBLIC_KEY).unwrap();
         let secret = our_private_key.diffie_hellman(&peer);
@@ -223,10 +229,10 @@ mod p384_keygen {
     #[bench]
     fn p384_rustcrypto() {
         use p384::ecdh::EphemeralSecret;
-        use p384::elliptic_curve::Generate;
+        use p384::elliptic_curve::{Generate, sec1::ToSec1Point};
 
         let our_private_key = EphemeralSecret::generate();
-        black_box(our_private_key.public_key());
+        black_box(our_private_key.public_key().to_sec1_point(false));
     }
 
     #[bench(setup = dit)]
@@ -236,8 +242,8 @@ mod p384_keygen {
         black_box(our_private_key.public_key());
     }
 
-    #[bench(setup = vg_agrees_with_rind)]
-    fn verified_garbage(_: &()) {
+    #[bench(setup = vg_checked)]
+    fn verified_garbage(_: &Dit<()>) {
         black_box(vg_generate());
     }
 }
@@ -282,15 +288,12 @@ mod p384_ecdsa_verify {
         public_key.verify(MESSAGE, SIGNATURE).unwrap();
     }
 
-    fn rustcrypto_key() -> p384::ecdsa::VerifyingKey {
-        p384::ecdsa::VerifyingKey::from_sec1_bytes(VERIFY_KEY).unwrap()
-    }
+    #[bench]
+    fn rustcrypto() {
+        use p384::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
-    #[bench(setup = rustcrypto_key)]
-    fn rustcrypto(verifying_key: &p384::ecdsa::VerifyingKey) {
-        use p384::ecdsa::{Signature, signature::Verifier};
-
-        verifying_key
+        VerifyingKey::from_sec1_bytes(VERIFY_KEY)
+            .unwrap()
             .verify(MESSAGE, &Signature::from_slice(SIGNATURE).unwrap())
             .unwrap();
     }
@@ -357,18 +360,16 @@ mod p384_ecdsa_verify_der {
         public_key.verify(MESSAGE, signature).unwrap();
     }
 
-    fn rustcrypto_input() -> (p384::ecdsa::VerifyingKey, Vec<u8>) {
-        (
-            p384::ecdsa::VerifyingKey::from_sec1_bytes(VERIFY_KEY).unwrap(),
-            common::der_signature(SIGNATURE),
-        )
+    fn rustcrypto_input() -> Vec<u8> {
+        common::der_signature(SIGNATURE)
     }
 
     #[bench(setup = rustcrypto_input)]
-    fn rustcrypto((verifying_key, signature): &(p384::ecdsa::VerifyingKey, Vec<u8>)) {
-        use p384::ecdsa::{Signature, signature::Verifier};
+    fn rustcrypto(signature: &[u8]) {
+        use p384::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
-        verifying_key
+        VerifyingKey::from_sec1_bytes(VERIFY_KEY)
+            .unwrap()
             .verify(MESSAGE, &Signature::from_der(signature).unwrap())
             .unwrap();
     }
@@ -390,7 +391,10 @@ mod p384_ecdsa_verify_der {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>) {
-        (openssl_curve(), ossl_ec::Curve::der(SIGNATURE))
+        let mut curve = openssl_curve();
+        let signature = ossl_ec::Curve::der(SIGNATURE);
+        curve.verify_checked(VERIFY_KEY, MESSAGE, &signature);
+        (curve, signature)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -406,9 +410,13 @@ mod p384_ecdsa_verify_parsed {
 
     use super::*;
 
-    fn aws_key() -> aws_lc_rs::signature::ParsedPublicKey {
+    pub(super) fn aws_key() -> aws_lc_rs::signature::ParsedPublicKey {
         use aws_lc_rs::signature;
-        signature::ParsedPublicKey::new(&signature::ECDSA_P384_SHA384_FIXED, VERIFY_KEY).unwrap()
+        let key = signature::ParsedPublicKey::new(&signature::ECDSA_P384_SHA384_FIXED, VERIFY_KEY)
+            .unwrap();
+        key.verify_sig(MESSAGE, SIGNATURE).unwrap();
+        key.verify_sig(MESSAGE, SIGNATURE).unwrap();
+        key
     }
 
     #[bench(setup = aws_key)]
@@ -416,9 +424,12 @@ mod p384_ecdsa_verify_parsed {
         public_key.verify_sig(MESSAGE, SIGNATURE).unwrap();
     }
 
-    fn rind_key() -> Dit<rind::ecdsa::PublicKey> {
+    pub(super) fn rind_key() -> Dit<rind::ecdsa::PublicKey> {
         use rind::ecdsa::{PublicKey, verify};
-        Dit::hold(PublicKey::new(&verify::P384_SHA384_FIXED, VERIFY_KEY).unwrap())
+        let key = Dit::hold(PublicKey::new(&verify::P384_SHA384_FIXED, VERIFY_KEY).unwrap());
+        key.verify(MESSAGE, SIGNATURE).unwrap();
+        key.verify(MESSAGE, SIGNATURE).unwrap();
+        key
     }
 
     #[bench(setup = rind_key)]
@@ -437,11 +448,11 @@ mod p384_ecdsa_verify_digest {
         aws_lc_rs::signature::ParsedPublicKey,
         aws_lc_rs::digest::Digest,
     ) {
-        use aws_lc_rs::{digest, signature};
-        let public_key =
-            signature::ParsedPublicKey::new(&signature::ECDSA_P384_SHA384_FIXED, VERIFY_KEY)
-                .unwrap();
-        (public_key, digest::digest(&digest::SHA384, MESSAGE))
+        use aws_lc_rs::digest;
+        (
+            p384_ecdsa_verify_parsed::aws_key(),
+            digest::digest(&digest::SHA384, MESSAGE),
+        )
     }
 
     #[bench(setup = aws_input)]
@@ -454,15 +465,12 @@ mod p384_ecdsa_verify_digest {
         public_key.verify_digest_sig(digest, SIGNATURE).unwrap();
     }
 
-    fn rind_input() -> Dit<(rind::ecdsa::PublicKey, rind::digest::Digest)> {
-        use rind::ecdsa::{PublicKey, verify};
-        let public_key = PublicKey::new(&verify::P384_SHA384_FIXED, VERIFY_KEY).unwrap();
-        Dit::hold((public_key, rind_digest()))
+    fn rind_input() -> (Dit<rind::ecdsa::PublicKey>, rind::digest::Digest) {
+        (p384_ecdsa_verify_parsed::rind_key(), rind_digest())
     }
 
     #[bench(setup = rind_input)]
-    fn rind(input: &Dit<(rind::ecdsa::PublicKey, rind::digest::Digest)>) {
-        let (public_key, digest) = &**input;
+    fn rind((public_key, digest): &(Dit<rind::ecdsa::PublicKey>, rind::digest::Digest)) {
         public_key.verify_digest(digest, SIGNATURE).unwrap();
     }
 
@@ -602,18 +610,17 @@ mod p384_ecdsa_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> (ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>) {
-        let curve = openssl_curve();
-        let signing_key = curve.generate();
-        (curve, signing_key)
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let mut curve = openssl_curve();
+        curve.signer::<97, 104>(&rind::ecdsa::verify::P384_SHA384_ASN1, MESSAGE)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(
-        (curve, signing_key): &(ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>),
-    ) {
-        black_box(curve.sign(signing_key, MESSAGE));
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) {
+        let mut sig = [0u8; 104];
+        let len = signer.sign_into(MESSAGE, &mut sig);
+        black_box(&sig[..len]);
     }
 }
 
@@ -662,7 +669,7 @@ mod p384_ecdsa_sign_digest {
     }
 
     fn vg_input() -> (
-        verified_garbage::ec::PrivateKey<verified_garbage::ec::P384>,
+        Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P384>>,
         [u8; 48],
     ) {
         (vg_signing_key(), vg_digest())
@@ -672,7 +679,7 @@ mod p384_ecdsa_sign_digest {
     #[bench(setup = vg_input)]
     fn verified_garbage(
         (signing_key, digest): &(
-            verified_garbage::ec::PrivateKey<verified_garbage::ec::P384>,
+            Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P384>>,
             [u8; 48],
         ),
     ) {
@@ -716,15 +723,15 @@ mod p384_ecdh_stored {
         black_box(key.agree(PUBLIC_KEY).unwrap());
     }
 
-    fn vg_key() -> (
+    fn vg_key() -> Dit<(
         verified_garbage::ec::PrivateKey<verified_garbage::ec::P384>,
         [u8; 97],
-    ) {
+    )> {
         vg_agrees_with_rind();
-        (
+        Dit::hold((
             verified_garbage::ec::PrivateKey::from_bytes(&SCALAR),
             *PUBLIC_KEY,
-        )
+        ))
     }
 
     #[bench(setup = vg_key)]
@@ -784,9 +791,9 @@ mod p384_ecdsa_load_pkcs8 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_curve)]
-    fn openssl(curve: &mut ossl_ec::Curve) {
-        black_box(curve.load_pkcs8(black_box(PKCS8)));
+    #[bench(setup = ossl_evp::Decoder::ec_pkcs8)]
+    fn openssl(decoder: &mut ossl_evp::Decoder<openssl::pkey::Private>) {
+        black_box(decoder.checked_ec(black_box(PKCS8)));
     }
 }
 
@@ -818,10 +825,15 @@ mod p384_ecdsa_load_sec1 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_curve)]
-    fn openssl(curve: &mut ossl_ec::Curve) {
-        black_box(curve.load_sec1(black_box(SEC1)));
+    #[bench(setup = ossl_evp::Decoder::ec_sec1)]
+    fn openssl(decoder: &mut ossl_evp::Decoder<openssl::pkey::Private>) {
+        black_box(decoder.checked_ec(black_box(SEC1)));
     }
+}
+
+fn vg_checked() -> Dit<()> {
+    vg_agrees_with_rind();
+    dit()
 }
 
 // Checks verified-garbage's public key and exchange against rind's, from a

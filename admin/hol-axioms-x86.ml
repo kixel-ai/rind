@@ -73,3 +73,23 @@ let rind_axiom_block name tmc =
     "[" ^ string_of_int len ^ "," ^ rind_axiom_term inst ^ "]" in
   rind_axiom_emit "block" name
     ("\"instructions\":[" ^ String.concat "," (map insn (decode_all bytes)) ^ "]");;
+
+(* Derive a corollary about the returned prefix of a packed list. The
+   printer loads this rule before it shadows prove for upstream sources.
+   Only the upstream theorem is assumed. The kernel checks the projection
+   and each rewrite, including folding ML-KEM's FILTER and MAP. *)
+let rind_prefix_rule defs th =
+  let norm = PURE_REWRITE_RULE (map GSYM defs)
+    (CONV_RULE (TOP_DEPTH_CONV let_CONV) th) in
+  let vs,body = strip_forall(concl norm) in
+  let ant,ens = dest_imp body in
+  let post = rand(rator ens) in
+  let s,p = dest_abs post in
+  let eqs = filter is_eq (conjuncts p) in
+  let target = mk_abs(s,list_mk_conj eqs) in
+  let weaker = prove
+   (mk_forall(s,mk_imp(mk_comb(post,s),mk_comb(target,s))),
+    GEN_TAC THEN BETA_TAC THEN DISCH_THEN(fun th ->
+      ACCEPT_TAC(end_itlist CONJ (filter (is_eq o concl) (CONJUNCTS th))))) in
+  GENL vs (DISCH ant (MATCH_MP ENSURES_POSTCONDITION_THM
+    (CONJ weaker (UNDISCH(SPECL vs norm)))));;

@@ -24,7 +24,7 @@ export CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
 # wasmtime's hang bound (.config/nextest.toml). The doc tests, which only show
 # the API, run on the native targets.
 export NEXTEST_PROFILE=emulated
-SLOW_TESTS=1 cargo nextest run -p rind --locked --release --target wasm32-wasip2
+SLOW_TESTS=1 cargo nextest run -p rind -p rind-tests --locked --release --target wasm32-wasip2
 # Without the examples, whose tokio needs the threads and sockets wasm lacks.
 cargo nextest run -p rind-rustls -p rind-ring --lib --tests --locked --release --target wasm32-wasip2
 

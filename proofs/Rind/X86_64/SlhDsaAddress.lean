@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.SlhDsa.Funs
 public import Rind.SlhDsa
 import Rind.Bytes
 @[expose] public section
@@ -9,6 +9,8 @@ import Rind.Bytes
 open Aeneas Aeneas.Std Result
 
 namespace rind.x86_64.SlhDsaAddress
+
+open rind.x86_64.slhdsa
 
 open mid.slhdsa rind.spec.slhdsa
 

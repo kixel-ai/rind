@@ -1,5 +1,5 @@
 <h1 align="center">rind-aws-lc-rs</h1>
-<img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-aws-lc-rs)](https://crates.io/crates/rind-aws-lc-rs)
 [![Documentation](https://img.shields.io/docsrs/rind-aws-lc-rs)](https://docs.rs/rind-aws-lc-rs/)
@@ -75,14 +75,14 @@ These items are left out, so code using them fails to build:
 ## Without `std`
 
 Unlike aws-lc-rs, it builds without `std`, given a global allocator;
-[PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md) says
+[docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) says
 what else such a target needs.
 
 ## WebAssembly
 
 It builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser, for
 neither of which aws-lc-rs builds. In the browser, rind needs its JavaScript random source, `getrandom = { version = "0.4",
-features = ["wasm_js"] }`. [PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md) lists what each adapter's
+features = ["wasm_js"] }`. [docs/platforms.md](https://github.com/kixel-ai/rind/blob/main/docs/platforms.md) lists what each adapter's
 upstream needs there too, and why rind's constant-time checks do not cover wasm.
 
 License: Apache-2.0 OR ISC OR MIT-0

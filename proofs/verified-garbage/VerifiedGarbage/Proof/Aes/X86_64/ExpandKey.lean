@@ -139,12 +139,12 @@ theorem rotTail_ok {s : State} {B : Addr} {k : Nat} (hk : k < 10) (h9 : s.gpr .r
   have c3 : ((1 : Nat) ≤ 8 ∧ 8 ≤ 63) = True := by decide
   have e11b : BitVec.signExtend 64 (283 : BitVec 32) = 283#64 := by decide
   apply WP.of_runBlock
-  simp only [c1, c2, c3, e11b, rotTail, movS, movR, xorR, shrI, st, runBlock_cons, runStep_some, runBlock_nil, isa, reduceExec, execShift32,
-    execShift, execAlu, readSrc, readSrc32, State.load64, State.store64, State.setReg32, ea, gpr_setReg, gpr_arithFlags,
+  simp only [c1, c2, c3, e11b, rotTail, movS, movR, xorR, shrI, st, runBlock_cons, runStep_some, runBlock_nil, isa, reduceExec, execAlu32_xor_self, execShift32,
+    execShift, execAlu, readSrc, State.load64, State.store64, State.setReg32, ea, gpr_setReg, gpr_arithFlags,
     gpr_setFlags, wr_setReg, rd_setReg, mem_setReg, wr_arithFlags, rd_arithFlags, mem_arithFlags, wr_setFlags, rd_setFlags,
     mem_setFlags, reduceCtorEq, ite_false, ite_true, h9, hw, hr, hrc,
     Option.map_some, Option.bind_some, Option.some.injEq, exists_eq_left']
-  have ez : BitVec.setWidth 64 (0 : BitVec 32) = 0#64 := by decide
+  have ez : BitVec.setWidth 64 0#32 = 0#64 := by decide
   rw [ez, rcVal_next k hk]
   refine ⟨?_, Mem.readW_writeW_self (n := 8) _ _ _ (by decide), trivial, trivial, fun r hr => ?_, ?_⟩
   · rw [BitVec.setWidth_xor, setWidth_setWidth_32, rcVal, width_8]
@@ -379,7 +379,7 @@ theorem word_ok (hs : ES s₀ B S kp nk) {i : Nat} (hi : nk ≤ i) (hi' : i < 4 
   · refine WP.ite (decide (i % nk + 1 = nk)) (by simp [X86_64.eval, z2]) (fun hc => ?_) (fun hc => ?_)
     · rw [hm0 (of_decide_eq_true hc)]
       apply WP.of_runBlock
-      simp only [runBlock_cons, runStep_some, runBlock_nil, isa, reduceExec, readSrc32, State.setReg32, Option.map_some,
+      simp only [runBlock_cons, runStep_some, runBlock_nil, isa, reduceExec, execAlu32_xor_self, State.setReg32, gpr_arithFlags,
         Option.some.injEq, exists_eq_left', gpr_setReg, ite_true]
       exact ⟨rfl, fun r hr => by simp only [hr, ite_false], rfl, rfl, rfl⟩
     · refine WP.block_nil ⟨?_, fun _ _ => rfl, rfl, rfl, rfl⟩
@@ -623,10 +623,10 @@ theorem ek_correct {s₀ : State} (hp : Proof.Aes.expandKeyX86_64.pre s₀) :
     (Frame.refl _ _).writeW List.mem_cons_self _ (Region.contains_self _ _)
   have sub432 : Region.Sub ⟨B + BitVec.ofNat 64 432, 8⟩ ⟨B, 512⟩ := fun x hx => by
     simp only [Region.Contains] at hx ⊢; bv_omega
-  have key5 : ∃ s5, runBlock isa [.mov32 .r10 (.imm 1), st rcSlot .r10, .mov32 .r8 (.imm 0), movR .rdi .rsi,
+  have key5 : ∃ s5, runBlock isa [.mov32 .r10 (.imm 1), st rcSlot .r10, .alu32 .xor .r8 (.reg .r8), movR .rdi .rsi,
       .alu .add .rdi (.reg .rsi), .alu .add .rdi (.reg .rsi), .alu .add .rdi (.imm 112)] s4 = some s5 ∧
       WI s₀ B S kp nk nk s5 := by
-    simp only [movR, st, runBlock_cons, runStep_some, runBlock_nil, isa, reduceExec, execAlu, readSrc, readSrc32,
+    simp only [movR, st, runBlock_cons, runStep_some, runBlock_nil, isa, reduceExec, execAlu, execAlu32_xor_self, readSrc, readSrc32,
       State.store64, State.setReg32, ea, gpr_setReg, gpr_arithFlags, wr_setReg, mem_setReg,
       reduceCtorEq, ite_false, ite_true, h4.r9, h4.rsi, e112, e1, hwB, ← BitVec.ofNat_add, Option.map_some, Option.bind_some,
       Option.some.injEq, exists_eq_left']
@@ -634,7 +634,7 @@ theorem ek_correct {s₀ : State} (hp : Proof.Aes.expandKeyX86_64.pre s₀) :
     · simp only [gpr_setReg, gpr_arithFlags, reduceCtorEq, ite_false]; exact h4.rdx
     · simp only [gpr_setReg, gpr_arithFlags, reduceCtorEq, ite_false]; exact h4.rsi
     · simp only [gpr_setReg, gpr_arithFlags, reduceCtorEq, ite_false, ite_true, Nat.mod_self]; rfl
-    · simp only [gpr_setReg, ite_true]
+    · simp only [gpr_setReg, gpr_arithFlags, ite_true]
       exact congrArg _ (by omega)
     · simp only [gpr_setReg, gpr_arithFlags, reduceCtorEq, ite_false]; exact h4.r9
     · simp only [gpr_setReg, gpr_arithFlags, reduceCtorEq, ite_false]; exact h4.rsp

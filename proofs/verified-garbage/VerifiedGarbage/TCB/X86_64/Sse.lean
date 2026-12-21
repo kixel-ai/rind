@@ -6,7 +6,7 @@ public import VerifiedGarbage.TCB.X86_64.State
 # x86-64 SSE instructions
 
 **Trusted.** The legacy SSE instructions of the x86-64 model in
-`TCB/X86_64/Isa.lean` that write only an SSE register (SSE2, SSSE3, SHA,
+`TCB/X86_64/Isa.lean` that write only an SSE register (SSE2, SSSE3, SSE4.1, SHA,
 AES-NI and PCLMULQDQ), with the SHA-1, SHA-256 and AES functions their SDM
 pseudocode uses.
 -/
@@ -24,6 +24,7 @@ inductive XBinOp
   | pmaddwd | pmulhrsw | pcmpgtw | packsswb
   | aesenc | aesenclast | aesdec | aesdeclast | aesimc
   | pcmpeqd
+  | pmuldq | pminud
   deriving DecidableEq, Repr
 
 /-- SSE2 shifts by an immediate count: of each word (`psllw`, `psrlw`,
@@ -357,6 +358,12 @@ bits above 127 unmodified; no flags are affected):
 * AESIMC: `DEST[127:0] := InvMixColumns(SRC)`.
 * PCMPEQD: `IF DEST[31:0] = SRC[31:0] THEN DEST[31:0] := FFFFFFFFH; ELSE
   DEST[31:0] := 0; FI;`, and likewise for doublewords 1–3.
+* PMULDQ (SSE4_1): `DEST[63:0] := SignExtend64(DEST[31:0]) *
+  SignExtend64(SRC[31:0]); DEST[127:64] := SignExtend64(DEST[95:64]) *
+  SignExtend64(SRC[95:64])` (full 64-bit products).
+* PMINUD (SSE4_1; "PMINUD/PMINUQ"): `IF DEST[31:0] < SRC[31:0] THEN
+  DEST[31:0] := DEST[31:0]; ELSE DEST[31:0] := SRC[31:0]; FI;`, and
+  likewise for doublewords 1–3 (an unsigned comparison).
 
 (`SRC1` is the destination, `SRC2` the source.) -/
 def XBinOp.eval : XBinOp → BitVec 128 → BitVec 128 → BitVec 128
@@ -419,6 +426,12 @@ def XBinOp.eval : XBinOp → BitVec 128 → BitVec 128 → BitVec 128
   | .pcmpeqd, a, b =>
     let eq (i : Nat) : BitVec 32 := if dword a i = dword b i then 0xFFFFFFFF else 0
     ofDwords (eq 0) (eq 1) (eq 2) (eq 3)
+  | .pmuldq, a, b =>
+    ((dword a 2).signExtend 64 * (dword b 2).signExtend 64) ++
+      ((dword a 0).signExtend 64 * (dword b 0).signExtend 64)
+  | .pminud, a, b =>
+    let min (i : Nat) : BitVec 32 := if (dword a i).ult (dword b i) then dword a i else dword b i
+    ofDwords (min 0) (min 1) (min 2) (min 3)
 
 /-- SDM Vol. 2, the forms with an immediate count (no flags are affected):
 

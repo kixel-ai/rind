@@ -31,8 +31,9 @@ returns, finding AVX2 or not. -/
 def Simd : Prop := ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o
 
 /-- The CPU probe for AVX-512 answers, as `sample_ntt` asks it for a rank-4
-matrix: the eight-way sampler runs where it finds the features, and the
-four-way one on each half where it does not. -/
+matrix: the fused eight-way sampler runs where it finds AVX-512 with
+VBMI/VBMI2, eight-way SHAKE128 squeezing where it has AVX-512 F+VL without
+VBMI/VBMI2, and the four-way sampler on each half otherwise. -/
 def Probes8x (k : ℕ) : Prop := k = 4 → ∃ o, low.x86_64.cpu.HaveAvx512ForMlKem.check = ok o
 
 theorem simd_cases (hv : Simd) : HasAvx2 ∨ low.x86_64.cpu.HaveAvx2.check = ok none := by

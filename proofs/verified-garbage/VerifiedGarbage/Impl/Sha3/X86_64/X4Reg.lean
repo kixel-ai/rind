@@ -3,7 +3,7 @@ module
 public import VerifiedGarbage.Impl.Sha3.X86_64
 
 /-!
-# Keccak-f[1600] on four states at once, in registers: x86-64 with AVX-512VL
+# Keccak-f[1600] on four or eight states at once, in registers: x86-64 with AVX-512
 
 The four interleaved states of `X4.lean` (lane `j` of state `k` the `u64`
 at byte `32 j + 8 k` of the 800 bytes at `rdi`), held in the thirty-two
@@ -20,6 +20,10 @@ of its loop, and stores them back; it reads the table of round constants
 at `rdx` (each in the four elements of a `u256`, as `X4.rcTable` stores it)
 up to `rcx`, and so has the interface of `X4.permute4` (it does not use the
 second buffer at `rsi`).
+
+`permute8R` is the same code on eight states, with the `zmm` registers (each
+definition below with `w`): the first four are in the low halves, from the
+800 bytes at `rdi`, and the others in the high halves, from those at `rsi`.
 
 A round:
 
@@ -79,21 +83,26 @@ def creg (x : Nat) : VReg := vreg (10 + x)
 /-- The temporary. -/
 def T : VReg := vreg 15
 
+section
+variable (w : Bool)
+
 /-- `op d, a, b`. -/
-def eb (op : EBinOp) (d a b : VReg) : Instr := .eop (.bin op d a b)
+def eb (op : EBinOp) (d a b : VReg) : Instr := bif w then .e5op (.bin op d a b) else .eop (.bin op d a b)
 
 /-- `vpternlogq d, a, b, imm`. -/
-def tern (d a b : VReg) (imm : BitVec 8) : Instr := .eop (.vpternlogq d a b imm)
+def tern (d a b : VReg) (imm : BitVec 8) : Instr :=
+  bif w then .e5op (.vpternlogq d a b imm) else .eop (.vpternlogq d a b imm)
 
 /-- `vprorq d, a, n`. -/
-def ror (d a : VReg) (n : Nat) : Instr := .eop (.vprorq d a (BitVec.ofNat 8 n))
+def ror (d a : VReg) (n : Nat) : Instr :=
+  bif w then .e5op (.vprorq d a (BitVec.ofNat 8 n)) else .eop (.vprorq d a (BitVec.ofNat 8 n))
 
-/-- `d := a`: `vmovdqa` between two of `ymm0`–`ymm15` (every copy of
-`round`), and otherwise `vporq` of `a` with itself. -/
+/-- `d := a`: `vmovdqa` (or `vmovdqa64`) between two of registers 0–15 (every
+copy of `round`), and otherwise `vporq` of `a` with itself. -/
 def copy (d a : VReg) : Instr :=
   match d, a with
-  | .lo d, .lo a => .vop (.vmovdqa .l256 d a)
-  | _, _ => eb .vporq d a a
+  | .lo d, .lo a => bif w then .zop (.vmovdqa64 d a) else .vop (.vmovdqa .l256 d a)
+  | _, _ => eb w .vporq d a a
 
 /-- The rows of column `x` in the order `column` reads its lanes: first the
 one it copies, which is one of `lowLanes`. -/
@@ -103,11 +112,11 @@ def colRows (x : Nat) : List Nat :=
 /-- `C[x] = A[x, 0] ⊕ … ⊕ A[x, 4]`. -/
 def column (x : Nat) : List Instr :=
   let l (j : Nat) : VReg := lreg (x + 5 * (colRows x).getD j 0)
-  [copy (creg x) (l 0), tern (creg x) (l 1) (l 2) 0x96, tern (creg x) (l 3) (l 4) 0x96]
+  [copy w (creg x) (l 0), tern w (creg x) (l 1) (l 2) 0x96, tern w (creg x) (l 3) (l 4) 0x96]
 
 /-- Each lane of column `x` XORed with `D[x] = ROTL¹(C[x + 1]) ⊕ C[x - 1]`. -/
 def dcol (x : Nat) : List Instr :=
-  ror T (creg ((x + 1) % 5)) 63 :: (List.range 5).map fun y => tern (lreg (x + 5 * y)) (creg ((x + 4) % 5)) T 0x96
+  ror w T (creg ((x + 1) % 5)) 63 :: (List.range 5).map fun y => tern w (lreg (x + 5 * y)) (creg ((x + 4) % 5)) T 0x96
 
 /-- The 24 lanes but `(0, 0)`, each the lane π moves the next one to: lane
 `piChain[j]` of `π(A)` is lane `piChain[j + 1]` of `A`, and lane 1 that of
@@ -119,10 +128,10 @@ def rhoR (i : Nat) : Nat := 64 - rhoOff i
 
 /-- ρ and π. -/
 def rhoPi : List Instr :=
-  copy T (lreg 1) ::
-    ((List.range 23).map fun j => ror (lreg (piChain.getD j 0)) (lreg (piChain.getD (j + 1) 0))
+  copy w T (lreg 1) ::
+    ((List.range 23).map fun j => ror w (lreg (piChain.getD j 0)) (lreg (piChain.getD (j + 1) 0))
       (rhoR (piChain.getD (j + 1) 0))) ++
-    [ror (lreg 10) T (rhoR 1)]
+    [ror w (lreg 10) T (rhoR 1)]
 
 /-- The first lane of plane `y` that χ writes: it and the next are those of
 the plane among `lowLanes`. -/
@@ -131,19 +140,25 @@ def chiStart (y : Nat) : Nat := 2 * y % 5
 /-- χ on plane `y`, from its lane `a` on. -/
 def chiAt (y a : Nat) : List Instr :=
   let l (x : Nat) : VReg := lreg (5 * y + (a + x) % 5)
-  [copy (creg 0) (l 0), copy (creg 1) (l 1), tern (l 0) (l 1) (l 2) 0xD2, tern (l 1) (l 2) (l 3) 0xD2,
-    tern (l 2) (l 3) (l 4) 0xD2, tern (l 3) (l 4) (creg 0) 0xD2, tern (l 4) (creg 0) (creg 1) 0xD2]
+  [copy w (creg 0) (l 0), copy w (creg 1) (l 1), tern w (l 0) (l 1) (l 2) 0xD2, tern w (l 1) (l 2) (l 3) 0xD2,
+    tern w (l 2) (l 3) (l 4) 0xD2, tern w (l 3) (l 4) (creg 0) 0xD2, tern w (l 4) (creg 0) (creg 1) 0xD2]
 
 /-- χ on plane `y`. -/
-def chi (y : Nat) : List Instr := chiAt y (chiStart y)
+def chi (y : Nat) : List Instr := chiAt w y (chiStart y)
+
+/-- The round constant at `rdx`, in each element of `T`. -/
+def rcLoad : Instr := bif w then .vbroadcasti32x4 .xmm15 (at_ .rdx 0) else .evLoad T (at_ .rdx 0)
 
 /-- ι, and the next round constant (setting ZF after the last). -/
 def iota : List Instr :=
-  [.evLoad T (at_ .rdx 0), eb .vpxorq (lreg 0) (lreg 0) T, .alu .add .rdx (.imm 32), .alu .cmp .rdx (.reg .rcx)]
+  [rcLoad w, eb w .vpxorq (lreg 0) (lreg 0) T, .alu .add .rdx (.imm 32), .alu .cmp .rdx (.reg .rcx)]
 
 /-- One round. -/
 def round : List Instr :=
-  (List.range 5).flatMap column ++ (List.range 5).flatMap dcol ++ rhoPi ++ (List.range 5).flatMap chi ++ iota
+  (List.range 5).flatMap (column w) ++ (List.range 5).flatMap (dcol w) ++ rhoPi w ++ (List.range 5).flatMap (chi w) ++
+    iota w
+
+end
 
 /-- The 25 lanes of the four states at `rdi` into their registers. -/
 def load : List Instr := (List.range 25).map fun i => .evLoad (lreg i) (at_ .rdi (32 * i))
@@ -151,8 +166,18 @@ def load : List Instr := (List.range 25).map fun i => .evLoad (lreg i) (at_ .rdi
 /-- The 25 lanes back to the four states at `rdi`. -/
 def store : List Instr := (List.range 25).map fun i => .evStore (at_ .rdi (32 * i)) (lreg i)
 
+/-- The 25 lanes of the four states at `rsi` into the high halves. -/
+def loadH : List Instr := (List.range 25).map fun i => .e5InsertLoad (lreg i) (lreg i) (at_ .rsi (32 * i)) 1
+
+/-- The 25 lanes of the high halves back to the four states at `rsi`. -/
+def storeH : List Instr := (List.range 25).map fun i => .e5ExtractStore (at_ .rsi (32 * i)) (lreg i) 1
+
 /-- The 24 rounds on the four states at `rdi`, with the table at `rdx` and
 its end in `rcx`. -/
-def permute4R : Prog isa := .seq (.block load) (.seq (.loop (.block round) .ne) (.block store))
+def permute4R : Prog isa := .seq (.block load) (.seq (.loop (.block (round false)) .ne) (.block store))
+
+/-- The 24 rounds on the eight states at `rdi` and `rsi`. -/
+def permute8R : Prog isa :=
+  .seq (.block (load ++ loadH)) (.seq (.loop (.block (round true)) .ne) (.block (store ++ storeH)))
 
 end VG.Impl.Sha3.X86_64.X4R

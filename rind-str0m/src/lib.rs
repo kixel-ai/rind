@@ -1,5 +1,5 @@
 //! <h1 align="center">rind-str0m</h1>
-//! <img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 //!
 //! This crate provides a [`CryptoProvider`] for [str0m](https://github.com/algesten/str0m), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
 //!

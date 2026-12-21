@@ -14,4 +14,8 @@ def doubleHalfPublic (M : Mod) (S : RcbSlots) (p : Pt) : Prog isa :=
     .seq (ForwardField.programB M (DoubleHalf.before S p))
       (.seq (.block (half S.t1 S.t1)) (ForwardField.programB M (DoubleHalf.after S p)))
 
+/-- `doubleHalfPublic`, as a call of its function, which ECDH and verification share. -/
+def doubleHalfCall (M : Mod) (S : RcbSlots) (p : Pt) : Prog isa :=
+  .call (if M.adx then "vg_p256_double_half_adx" else "vg_p256_double_half") (doubleHalfPublic M S p)
+
 end VG.Impl.P256.X86_64

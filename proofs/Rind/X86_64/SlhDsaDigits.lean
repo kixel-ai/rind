@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.SlhDsa.Funs
 public import Rind.SlhDsaWots
 import Rind.Bytes
 public section
@@ -9,6 +9,8 @@ public section
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaDigits
+
+open rind.x86_64.slhdsa
 
 private theorem toInt_beNat (bytes : List U8) : toInt (bytes.map (·.bv)) = rind.spec.beNat bytes := by
   induction bytes using List.reverseRecOn with

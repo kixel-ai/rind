@@ -83,13 +83,15 @@ def selectA : List Instr :=
   setConst K.M.n K.E.z K.one
 
 /-- Iteration `j = rbx - 1` (with `rbx` counting down from `J - 1`):
-`R = 32 R + [d_j]P`, adding the affine entry by the mixed addition. -/
+`R = 32 R + [d_j]P`, adding the affine entry by the mixed addition, whose
+products are calls where `opProg` makes them (`fprogB`): written out, they
+made the function 17 KB longer, for no speed measured. -/
 def stepA (dbl : Pt → Prog isa) : Prog isa :=
   .seq (.block [.alu .sub .rbx (.imm 1)]) <|
   .seq (K.dbls dbl) <|
   .seq (.block (K.tc.digit ++ K.selectA)) <|
   .seq (.block K.tc.negY) <|
-  .seq (.block (fprog K.M (maddJ K.S K.R K.E K.D))) <|
+  .seq (fprogB K.M (maddJ K.S K.R K.E K.D)) <|
   .block (nzMask K.M.n K.R.z ++ selPt K.M.n K.D K.E K.D ++
     K.tc.digit ++ eqMask 0 ++ selPt K.M.n K.R K.D K.R ++ [.alu .test .rbx (.reg .rbx)])
 

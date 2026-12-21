@@ -269,7 +269,7 @@ unsafe fn mldsa_rej_uniform_vartime_unchecked(
     ret
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

@@ -63,6 +63,15 @@ def core.core_arch.x86.sse2._mm_xor_si128 (a b : core.core_arch.x86.__m128i) :
     Result core.core_arch.x86.__m128i :=
   ok (a ^^^ b)
 
+/-- `_mm_cmpgt_epi8`, `PCMPGTB`: signed byte comparison. -/
+def core.core_arch.x86.sse2._mm_cmpgt_epi8 (a b : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  ok (ofBytes fun i => if (byte a i).toInt > (byte b i).toInt then 255 else 0)
+
+/-- `_mm_set1_epi8` broadcasts a byte. -/
+def core.core_arch.x86.sse2._mm_set1_epi8 (a : Std.I8) : Result core.core_arch.x86.__m128i :=
+  ok (ofBytes fun _ => a.bv)
+
 /-- `_mm_and_si128`, `PAND`. -/
 def core.core_arch.x86.sse2._mm_and_si128 (a b : core.core_arch.x86.__m128i) :
     Result core.core_arch.x86.__m128i :=
@@ -115,6 +124,18 @@ def core.core_arch.x86.sse2._mm_srli_epi16 (IMM8 : Std.I32) (a : core.core_arch.
   let n := IMM8.bv.toNat % 256
   ok (ofLanes16 fun i => if n > 15 then 0 else lane16 a i >>> n)
 
+/-- `_mm_slli_epi32::<IMM8>`, `PSLLD`: shift each 32-bit lane left, zero past 31. -/
+def core.core_arch.x86.sse2._mm_slli_epi32 (IMM8 : Std.I32) (a : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  let n := IMM8.bv.toNat % 256
+  ok (ofLanes32 fun i => if n > 31 then 0 else lane32 a i <<< n)
+
+/-- `_mm_srli_epi32::<IMM8>`, `PSRLD`: shift each 32-bit lane right logically, zero past 31. -/
+def core.core_arch.x86.sse2._mm_srli_epi32 (IMM8 : Std.I32) (a : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  let n := IMM8.bv.toNat % 256
+  ok (ofLanes32 fun i => if n > 31 then 0 else lane32 a i >>> n)
+
 /-- `_mm_srai_epi32::<IMM8>`, `PSRAD`: each 32-bit lane shifted right
 arithmetically, by at most 31. -/
 def core.core_arch.x86.sse2._mm_srai_epi32 (IMM8 : Std.I32) (a : core.core_arch.x86.__m128i) :
@@ -141,6 +162,12 @@ def core.core_arch.x86.sse2._mm_slli_si128 (IMM8 : Std.I32) (a : core.core_arch.
   let n := IMM8.bv.toNat % 256
   ok (if n > 15 then 0 else a <<< (8 * n))
 
+/-- `_mm_srli_si128::<IMM8>`, `PSRLDQ`: shift right by bytes, zero past 15. -/
+def core.core_arch.x86.sse2._mm_srli_si128 (IMM8 : Std.I32) (a : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  let n := IMM8.bv.toNat % 256
+  ok (if n > 15 then 0 else a >>> (8 * n))
+
 /-- `_mm_shuffle_epi8`, `PSHUFB`: byte `i` is zero if byte `i` of `b` has its
 top bit set, and otherwise the byte of `a` its low four bits select. -/
 def core.core_arch.x86.ssse3._mm_shuffle_epi8 (a b : core.core_arch.x86.__m128i) :
@@ -154,6 +181,10 @@ def core.core_arch.x86.sse2._mm_setr_epi8
   ok (leBytesToQuad32
     [e0.bv, e1.bv, e2.bv, e3.bv, e4.bv, e5.bv, e6.bv, e7.bv, e8.bv, e9.bv, e10.bv, e11.bv, e12.bv,
       e13.bv, e14.bv, e15.bv])
+
+/-- `_mm_set_epi32`: the 32-bit lanes, the last lowest. -/
+def core.core_arch.x86.sse2._mm_set_epi32 (e3 e2 e1 e0 : Std.I32) : Result core.core_arch.x86.__m128i :=
+  ok (e3.bv ++ e2.bv ++ e1.bv ++ e0.bv)
 
 /-- `_mm_set_epi64x`: the 64-bit lanes, the last lowest. -/
 def core.core_arch.x86.sse2._mm_set_epi64x (e1 e0 : Std.I64) : Result core.core_arch.x86.__m128i :=
@@ -664,3 +695,54 @@ zeros. -/
 def core.core_arch.x86.avx512vbmi2._mm512_maskz_compress_epi16 (k : Std.U32)
     (a : core.core_arch.x86.__m512i) : Result core.core_arch.x86.__m512i :=
   ok (ofLanes16x32 fun i => (((List.range 32).filter fun j => k.bv.getLsbD j).map (lane16x32 a)).getD i 0)
+
+namespace rind.x86_64.avx2
+
+local notation "V" => ofLanes32x8
+
+theorem getLsbD_V (f : Nat → BitVec 32) (k : Nat) :
+    (V f).getLsbD k = (decide (k < 256) && (f (k / 32)).getLsbD (k % 32)) := by
+  by_cases hk : k < 256
+  · have hq : ∀ i < 8, ∀ m < 32, (V f).getLsbD (32 * i + m) = (f i).getLsbD m := by
+      intro i hi m hm
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        (simp only [ofLanes32x8, BitVec.getLsbD_append]; split_ifs <;> first | omega | (congr 1; omega))
+    have := hq (k / 32) (by omega) (k % 32) (by omega)
+    rw [Nat.div_add_mod] at this
+    simpa [hk] using this
+  · rw [BitVec.getLsbD_of_ge _ _ (by omega)]; simp [hk]
+
+theorem lane_V (f : Nat → BitVec 32) (i : Nat) (h : i < 8) : lane32x8 (V f) i = f i := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [lane32x8, BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and, getLsbD_V]
+  simp [show 32 * i + k < 256 by omega, show (32 * i + k) / 32 = i by omega,
+    show (32 * i + k) % 32 = k by omega]
+
+theorem V_lane (x : BitVec 256) : V (lane32x8 x) = x := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [getLsbD_V, hk, decide_true, Bool.true_and, lane32x8, BitVec.getLsbD_extractLsb']
+  simp [show k % 32 < 32 by omega, show 32 * (k / 32) + k % 32 = k by omega]
+
+theorem V_congr {f g : Nat → BitVec 32} (h : ∀ i < 8, f i = g i) : V f = V g := by
+  simp only [ofLanes32x8, h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide),
+    h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
+
+theorem add_V (f g : Nat → BitVec 32) :
+    core.core_arch.x86.avx2._mm256_add_epi32 (V f) (V g) = ok (V fun i => f i + g i) := by
+  simp only [core.core_arch.x86.avx2._mm256_add_epi32, ok.injEq]
+  exact V_congr fun i hi => by rw [lane_V _ _ hi, lane_V _ _ hi]
+
+theorem xor_V (f g : Nat → BitVec 32) :
+    core.core_arch.x86.avx2._mm256_xor_si256 (V f) (V g) = ok (V fun i => f i ^^^ g i) := by
+  simp only [core.core_arch.x86.avx2._mm256_xor_si256, ok.injEq]
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [BitVec.getLsbD_xor, getLsbD_V, hk, decide_true, Bool.true_and]
+
+theorem or_V (f g : Nat → BitVec 32) :
+    core.core_arch.x86.avx2._mm256_or_si256 (V f) (V g) = ok (V fun i => f i ||| g i) := by
+  simp only [core.core_arch.x86.avx2._mm256_or_si256, ok.injEq]
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [BitVec.getLsbD_or, getLsbD_V, hk, decide_true, Bool.true_and]
+
+end rind.x86_64.avx2

@@ -1,4 +1,6 @@
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use std::hint::black_box;
 
@@ -48,19 +50,30 @@ mod x25519_ecdh {
     use super::*;
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
-        use openssl::derive::Deriver;
+    fn openssl_keygen() -> (ossl_evp::Keygen, ossl_evp::PublicParser) {
         use openssl::pkey::{Id, PKey};
+        let priv_key = PKey::private_key_from_raw_bytes(&SCALAR, Id::X25519).unwrap();
+        let mut parser = ossl_evp::PublicParser::new(c"X25519");
+        let peer = parser.parse(PUBLIC_KEY);
+        let rind_key =
+            rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &SCALAR).unwrap();
+        assert_eq!(
+            ossl_evp::raw_public_key::<32, _>(&priv_key),
+            *rind_key.public_key().as_ref()
+        );
+        let secret = ossl_evp::agree::<32>(&priv_key, &peer);
+        assert_eq!(secret, *rind_key.agree(PUBLIC_KEY).unwrap().as_ref());
+        (ossl_evp::Keygen::new(c"X25519"), parser)
+    }
 
-        let priv_key = PKey::generate_x25519().unwrap();
-        black_box(priv_key.raw_public_key().unwrap());
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_keygen)]
+    fn openssl((keygen, parser): &mut (ossl_evp::Keygen, ossl_evp::PublicParser)) {
+        let priv_key = keygen.generate();
+        black_box(ossl_evp::raw_public_key::<32, _>(&priv_key));
 
-        let peer = PKey::public_key_from_raw_bytes(PUBLIC_KEY, Id::X25519).unwrap();
-        let mut deriver = Deriver::new(&priv_key).unwrap();
-        deriver.set_peer(&peer).unwrap();
-        let mut secret = [0u8; 32];
-        deriver.derive(&mut secret).unwrap();
+        let peer = parser.parse(PUBLIC_KEY);
+        let secret = ossl_evp::agree::<32>(&priv_key, &peer);
         black_box(secret);
     }
 
@@ -117,12 +130,13 @@ mod x25519_ecdh {
         rind_ecdh()
     }
 
-    fn vg_checked() {
+    fn vg_checked() -> Dit<()> {
         vg_agrees_with_rind();
+        dit()
     }
 
     #[bench(setup = vg_checked)]
-    fn verified_garbage(_: &()) {
+    fn verified_garbage(_: &Dit<()>) {
         use verified_garbage::x25519::{PrivateKey, PublicKey};
         let our_private_key = PrivateKey::generate().unwrap();
         black_box(our_private_key.public_key());
@@ -213,21 +227,35 @@ mod x25519_keygen {
         black_box(libcrux_ecdh::x25519_key_gen(&mut getrandom::SysRng).unwrap());
     }
 
-    fn vg_checked() {
+    fn vg_checked() -> Dit<()> {
         vg_agrees_with_rind();
+        dit()
     }
 
     #[bench(setup = vg_checked)]
-    fn verified_garbage(_: &()) {
+    fn verified_garbage(_: &Dit<()>) {
         let key = verified_garbage::x25519::PrivateKey::generate().unwrap();
         black_box(key.public_key());
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
-        let key = openssl::pkey::PKey::generate_x25519().unwrap();
-        black_box(key.raw_public_key().unwrap());
+    fn openssl_keygen() -> ossl_evp::Keygen {
+        let mut keygen = ossl_evp::Keygen::new(c"X25519");
+        let key = keygen.generate();
+        let pub_bytes = ossl_evp::raw_public_key::<32, _>(&key);
+        let rind_key =
+            rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &SCALAR).unwrap();
+        let peer = ossl_evp::PublicParser::new(c"X25519").parse(rind_key.public_key().as_ref());
+        let secret = ossl_evp::agree::<32>(&key, &peer);
+        assert_eq!(secret, *rind_key.agree(&pub_bytes).unwrap().as_ref());
+        keygen
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_keygen)]
+    fn openssl(keygen: &mut ossl_evp::Keygen) {
+        let key = keygen.generate();
+        black_box(ossl_evp::raw_public_key::<32, _>(&key));
     }
 }
 
@@ -266,9 +294,9 @@ mod x25519_ecdh_stored {
         black_box(key.agree(public_key).unwrap());
     }
 
-    fn vg_key() -> verified_garbage::x25519::PrivateKey {
+    fn vg_key() -> Dit<verified_garbage::x25519::PrivateKey> {
         vg_agrees_with_rind();
-        verified_garbage::x25519::PrivateKey::from_bytes(&SCALAR)
+        Dit::hold(verified_garbage::x25519::PrivateKey::from_bytes(&SCALAR))
     }
 
     #[bench(setup = vg_key)]

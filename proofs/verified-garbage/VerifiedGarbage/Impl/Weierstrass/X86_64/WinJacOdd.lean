@@ -93,7 +93,7 @@ def buildOC : Prog isa :=
 `k + 32^J - 1` at `K.bits - 1`. -/
 def windowO (dbl : Pt → Prog isa) : Prog isa :=
   .seq K.buildOC <| .seq (.block K.firstO) <| .seq (.loop (K.stepO dbl) .ne) <|
-  .seq (.block K.tc.outFix) (ForwardField.programB K.M K.tc.outOps)
+  .seq (.block K.tc.outFix) (coldB K.coldFn K.M K.tc.outOps)
 
 end JacWinCfg
 

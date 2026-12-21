@@ -12,8 +12,6 @@ encoding is well formed (`HintsOk`), and `hintBitUnpack_none` nothing
 otherwise.
 -/
 
-open VG.Spec.MlDsa
-
 namespace rind.spec.mldsa
 
 /-- A `for` loop over `List.range' a m`, in `Id`, keeps an invariant `I` from

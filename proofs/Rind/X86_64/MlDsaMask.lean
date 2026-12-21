@@ -11,13 +11,15 @@ public import Rind.X86_64.MlDsaExpandS
 204's `ExpandMask` (Algorithm 34).
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaMask
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaExpandS
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaExpandS
 
 /-- `IntegerToBytes(x, 2)` of a `u16`, as `to_le_bytes` writes it. -/
 theorem le16_u16 (x : U16) :
@@ -85,7 +87,7 @@ theorem seeds_loop_spec (rho : Std.Array U8 64#usize) (kappa : U16)
 
 /-- The unpack loop reads each of the first `L` lanes' first `ZP` bytes as
 `BitUnpack(·, γ₁ - 1, γ₁)`. -/
-theorem unpack_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (bits : U32) (ZP : Usize)
+theorem unpack_loop_spec (hcpu : MlDsaRoutines.Simd) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (bits : U32) (ZP : Usize)
     (hbits : P.GAMMA1_BITS = ok bits) (hb : bits.val = 17 ∨ bits.val = 19)
     (hZP : P.Z_PACKED = ok ZP) (hZPv : ZP.val = 32 * (bits.val + 1))
     (buf : Std.Array (Std.Array U8 680#usize) 8#usize) (L : ℕ) (hL : L ≤ 8)
@@ -110,7 +112,7 @@ theorem unpack_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P 
     simp only [hZP, bind_ok]
     step as ⟨sl, hsl1, hsl2⟩
     case h => simp; omega
-    step with unpack_z_spec havx P bits hbits hb mp sl (by rw [hsl2, hZPv]) as ⟨mp1, hmp1⟩
+    step with unpack_z_spec hcpu P bits hbits hb mp sl (by rw [hsl2, hZPv]) as ⟨mp1, hmp1⟩
     refine ⟨by rw [he1]; exact he', hst, by omega, by rw [index_mut_back_post]; simp [hgl],
       fun n hn i hi => ?_⟩
     rw [index_mut_back_post, Slice.set_val_eq, list_set_getElem! _ _ _ (by
@@ -133,7 +135,7 @@ theorem unpack_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P 
 
 /-- `expand_mask` writes FIPS 204's `ExpandMask(ρ'', κ)` (Algorithm 34) into
 the first `ℓ` polynomials of `y`, for `κ + ℓ ≤ 2 ^ 16`. -/
-theorem expand_mask_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem expand_mask_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (L : Usize) (bits : U32) (ZP : Usize) (hL : P.L = ok L) (hLv : 1 ≤ L.val ∧ L.val ≤ 7)
     (hbits : P.GAMMA1_BITS = ok bits) (hb : bits.val = 17 ∨ bits.val = 19)
     (hZP : P.Z_PACKED = ok ZP) (hZPv : ZP.val = 32 * (bits.val + 1))
@@ -158,7 +160,7 @@ theorem expand_mask_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK 
     ⟨by rw [hsdl]; exact hLv.1, by rw [hsdl]; omega⟩ as ⟨xof, hxl, hx⟩
   step with shake8x_squeeze_spec h (N := 680#usize) (by decide) (by decide) xof _ 0 hx _
     as ⟨xof1, buf1, hx1l, hx1, hbuf⟩
-  step with unpack_loop_spec havx P bits ZP hbits hb hZP hZPv buf1 L.val (by omega) { start := 0#usize, «end» := L } rfl rfl y hy
+  step with unpack_loop_spec h.mldsa P bits ZP hbits hb hZP hZPv buf1 L.val (by omega) { start := 0#usize, «end» := L } rfl rfl y hy
     as ⟨y', hy'l, hy'⟩
   refine ⟨hy'l, fun r hr i hi => ?_⟩
   rw [hy' r hr i hi]
@@ -169,7 +171,7 @@ theorem expand_mask_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK 
     unfold expandMask
     dsimp only
     rw [getElem!_pos _ r (by simp; omega), List.getElem_map, List.getElem_range, hc, H,
-      rind.spec.vgSha3.shake256_eq_vg, ← seedS, hγ]
+      ← seedS, hγ]
   have hZ : ZP.val ≤ 680 := by rw [hZPv]; omega
   have ht : List.take ZP.val (bv (buf1.val[r]!).val) = rind.spec.shake256 (bv (sd.val[r]!).val) ZP.val := by
     rw [hbuf r (by rw [hxl, hsdl]; exact hr), Nat.mul_zero, Nat.zero_add, List.drop_zero]

@@ -58,11 +58,11 @@ impl<H: Hash> HmacDrbg<H> {
 }
 
 /// HMAC_DRBG's `Key` and `V` without its reseed counter, since RFC 6979
-/// section 3.2's generator draws without limit. ECVRF's P-256 nonce runs it
-/// directly; ECDSA signing runs it through [`Rfc6979`].
+/// section 3.2's generator draws without limit. ECDSA signing runs it
+/// through [`Rfc6979`].
 ///
 /// Its update takes the provided data in three pieces rather than a slice of
-/// them, which Aeneas cannot translate a loop over, so Lean proves the nonce.
+/// them, which Aeneas cannot translate a loop over.
 pub(crate) struct State<H: Hash> {
     k: Digest,
     v: Digest,
@@ -123,9 +123,9 @@ impl<H: Hash> State<H> {
     }
 
     /// SP 800-90A section 10.1.2.5's generate, steps 2 to 6.
+    #[cfg(test)]
     #[expect(
         clippy::arithmetic_side_effects,
-        clippy::indexing_slicing,
         reason = "filled < out.len(), and each block takes at most hashlen = v.len() bytes of out"
     )]
     pub(crate) fn generate(&mut self, out: &mut [u8], additional_input: &[u8]) {

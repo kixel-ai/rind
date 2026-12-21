@@ -66,40 +66,40 @@ namespace VG.Impl.ChaCha20Poly1305.AArch64.Fn
 open VG.AArch64
 open VG.Impl.ChaCha20.AArch64 (XorCallee)
 open VG.Impl.Scrub.AArch64 (Clear scrubAll)
-open VG.Impl.StackScratch.AArch64 (withStackScratchWiped withStackArgScratchWiped)
+open VG.Impl.StackScratch.AArch64 (withStackScratch withStackArgScratch)
 
 /-- The registers `seal` and `seal_gather` write themselves. -/
-def sealOwn : Clear :=
+def sealOwn (stitched : Bool) : Clear :=
   ⟨[.x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17],
    [.v0, .v1, .v2, .v3, .v4, .v5, .v6, .v7, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24,
     .v25, .v26, .v27, .v30, .v31],
-   []⟩
+   if stitched then [.v14] else []⟩
 
 /-- The registers `open` and `open_to` write themselves. -/
 def openOwn : Clear :=
   ⟨[.x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17],
    [.v0, .v1, .v2, .v3, .v4, .v5, .v6, .v7, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24,
     .v25, .v26, .v27, .v28, .v29, .v30, .v31],
-   [.v8, .v9, .v15]⟩
+   [.v8, .v9, .v14, .v15]⟩
 
 /-- `seal`'s code in its frame of 1280 bytes, 96 words of them its working
 space. -/
 def sealBody (c : XorCallee) (stitched : Bool) : Prog isa :=
-  withStackScratchWiped 1280 .x7 96 (sealCode c stitched)
+  withStackScratch 1280 .x7 (sealCode c stitched)
 
 /-- `open`'s code in its frame of 1312 bytes. -/
 def openBody (c : XorCallee) (stitched : Bool) : Prog isa :=
-  withStackScratchWiped 1312 .x7 96 (openInPlace c stitched)
+  withStackScratch 1312 .x7 (openInPlace c stitched)
 
 /-- `open_to`'s code in its frame of 1328 bytes, its last two arguments on
 the stack. -/
 def openToBody (c : XorCallee) (stitched : Bool) : Prog isa :=
-  withStackArgScratchWiped 1328 1 96 (openTo c stitched)
+  withStackArgScratch 1328 1 (openTo c stitched)
 
 /-- `vg_chacha20_poly1305_seal`, with the stream `c`, the data absorbed
 inside the eight-block kernel if `stitched`. -/
 def sealWhole (c : XorCallee) (stitched : Bool) : Prog isa :=
-  scrubAll 1280 0 (sealOwn.union c.clear) (sealBody c stitched)
+  scrubAll 1280 0 ((sealOwn stitched).union c.clear) (sealBody c stitched)
 
 /-- `vg_chacha20_poly1305_open`. -/
 def openZero (c : XorCallee) (stitched : Bool) : Prog isa :=
@@ -116,6 +116,6 @@ def sealGatherBody (c : XorCallee) (stitched : Bool) : Prog isa :=
 
 /-- `vg_chacha20_poly1305_seal_gather`. -/
 def sealGather (c : XorCallee) (stitched : Bool) : Prog isa :=
-  scrubAll 1296 0 (sealOwn.union c.clear) (sealGatherBody c stitched)
+  scrubAll 1296 0 ((sealOwn stitched).union c.clear) (sealGatherBody c stitched)
 
 end VG.Impl.ChaCha20Poly1305.AArch64.Fn

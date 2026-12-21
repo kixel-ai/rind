@@ -3,7 +3,7 @@ description: Run an `admin/prove` check that the prove workflow caches, and on m
 
 inputs:
   check:
-    description: The check's `admin/prove` arguments, `hol-light <arch>` or `cosim`, which `admin/prove key` takes too.
+    description: The check's `admin/prove` arguments, `lean`, `hol-light <arch>` or `cosim`, which `admin/prove key` takes too.
     required: true
   key:
     description: The key the workflow computed for the check, empty where it computed none.
@@ -13,23 +13,26 @@ runs:
   using: composite
   steps:
     # On a push to main, another run may have saved a HOL Light job's key
-    # since `keys` looked; `cosim` looks its key up only here.
+    # since `keys` looked; Lean and cosim look up their keys only here.
     - name: Look up
       id: cache
-      if: github.event_name == 'push' && inputs.key != ''
+      if: github.ref == 'refs/heads/main' && github.event_name == 'push' && inputs.key != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .tmp/prove/keys
         key: ${{ inputs.key }}
         lookup-only: true
 
-    # A push that misses a HOL Light target's key restores main's last saved
-    # entry for the target, whose `hol-light-<arch>.d` holds a verdict for
-    # each proof that passed, and checks with `--fast`, which skips each
-    # proof whose verdict holds its current key.
+    # Start cold even on a reused runner. Only main pushes restore prior
+    # module verdicts. A successful full run seeds the next push.
+    - name: Clear local Lean verdicts
+      if: inputs.check == 'lean' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: rm -rf .tmp/prove/keys/lean.d
+
     - name: Prefix
       id: prefix
-      if: steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && startsWith(inputs.check, 'hol-light ')
+      if: steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (startsWith(inputs.check, 'hol-light ') || inputs.check == 'lean')
       shell: bash
       env:
         CHECK: ${{ inputs.check }}
@@ -53,7 +56,11 @@ runs:
         LOOKED_UP: ${{ inputs.key }}
         FAST: ${{ steps.prefix.outcome == 'success' && '--fast' || '' }}
       run: |
-        nix develop .#hol-light --command admin/prove $FAST $CHECK
+        if [[ $CHECK == lean ]]; then
+          nix shell --inputs-from . nixpkgs#time --command time -v nix develop .#prove --command admin/prove --verdict-dir .tmp/prove/keys/lean.d lean
+        else
+          nix develop .#hol-light --command admin/prove $FAST $CHECK
+        fi
         key=$(<".tmp/prove/keys/${CHECK// /-}")
         echo "checked $key"
         if [[ -n $LOOKED_UP && $key != "$LOOKED_UP" ]]; then

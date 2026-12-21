@@ -16,7 +16,9 @@ public key is public, and may affect timing (`leak`): an implementation may,
 for instance, reject an invalid one early. The function returns 1 and
 writes the shared secret, or returns 0 and writes zeros, so the return value
 depends on the private key too (whether it is in `[1, n-1]`). `scratch` is
-8 KiB of working space, whose contents on return are unspecified. `stack` is
+`words` `u64`s of working space, whose contents on return are unspecified:
+8 KiB (`EcKey.scratchWords`), or more for a curve whose implementations need
+it (16 KiB for P-521, `Spec/Ecdh/P521.lean`). `stack` is
 the number of bytes below the stack pointer that an implementation's calls
 and frames use. The function may overwrite its arguments passed in memory,
 where the calling convention allows it (`writeArgs`).
@@ -33,18 +35,18 @@ namespace Instance
 variable (I : EcKey.Instance)
 
 /-- `(out: *mut [u8; len], d: *const [u8; len], peer: *const [u8; 2 len + 1],
-scratch: *mut [u64; 1024]) -> u32`. -/
-def exchangeSig : Sig where
+scratch: *mut [u64; words]) -> u32`. -/
+def exchangeSig (words : Nat := scratchWords) : Sig where
   params := [("out", .array true .u8 I.curve.len), ("d", .array false .u8 I.curve.len),
-    ("peer", .array false .u8 (2 * I.curve.len + 1)), ("scratch", .array true .u64 scratchWords)]
+    ("peer", .array false .u8 (2 * I.curve.len + 1)), ("scratch", .array true .u64 words)]
   ret := some .u32
 
 /-- The shared secret of the private key at `d` and the peer's public key at
 `peer`, if there is one (`exchange`): the function returns 1 and writes it
 to `out`; otherwise it returns 0 and writes zeros. Constant time but for the
 peer's public key, which may affect timing. -/
-def exchangeContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  (exchangeSig I).contract A
+def exchangeContract {M : ISA} (A : Abi M) (stack : Nat := 0) (words : Nat := scratchWords) : Contract M :=
+  (exchangeSig I words).contract A
     (post := fun out d peer _scratch m m' r =>
       match exchange I.curve (ofBytes (bytesAt m d I.curve.len))
           (bytesAt m peer (2 * I.curve.len + 1)) with
@@ -54,13 +56,13 @@ def exchangeContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
     (leak := some fun _out _d peer _scratch m =>
       (bytesAt m peer (2 * I.curve.len + 1)).map (·.toNat))
 
-/-- `vg_ecdh_<name>` on every target. -/
-def exchangeApi : Api where
+/-- `vg_ecdh_<name>` on every target, with `words` `u64`s of working space. -/
+def exchangeApi (words : Nat := scratchWords) : Api where
   module := s!"ecdh_{I.name}"
   name := s!"vg_ecdh_{I.name}"
-  sig := exchangeSig I
+  sig := exchangeSig I words
   writeArgs := true
-  contracts := some fun A stack => exchangeContract I A stack
+  contracts := some fun A stack => exchangeContract I A stack words
   summary := s!"ECDH over {I.title} (the ECC CDH primitive of SP 800-56A §5.7.1.2): \
     validates the peer's public key at `peer` (SP 800-56A §5.6.2.3.3: the uncompressed form \
     of SEC 1 §2.3.3, `04` then `x` and `y` in {I.curve.len} bytes each, most significant \

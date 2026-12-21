@@ -103,7 +103,7 @@ unsafe fn bignum_mux_unchecked(p: u64, z: &mut [u64], x_if_p: &[u64], y_if_not_p
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

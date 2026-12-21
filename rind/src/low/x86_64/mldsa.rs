@@ -196,7 +196,7 @@ pub(crate) struct Coeffs<const N: usize>(pub(super) [i32; N]);
 /// `q^-1 mod 2^32` and `q` in eight lanes each, as s2n-bignum's
 /// `mldsa_pointwise_x86` orders them: its accumulating siblings take
 /// [`QDATA`]'s opposite order. A static, so its bytes have a symbol, which
-/// `proofs/hol-light/x86_64/mldsa_pointwise.ml` checks.
+/// `admin/prove lean` checks against the registered words.
 static POINTWISE_QDATA: Coeffs<16> = Coeffs([
     58728449, 58728449, 58728449, 58728449, 58728449, 58728449, 58728449, 58728449, 8380417,
     8380417, 8380417, 8380417, 8380417, 8380417, 8380417, 8380417,

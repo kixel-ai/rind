@@ -50,11 +50,11 @@ def oEH : Nat := 23552
 def oZK : Nat := 26624
 
 /-- `vg_mlkem768_kpke_keygen_ntt(dk, SH, EH, R, ZK)`. -/
-def nttAt : Prog isa := K.L.kgNttAt (.r13, 0) (sc oSH) (sc oEH) (sc K.oR) (sc oZK)
+def nttAt (M : KMul) : Prog isa := K.L.kgNttAt M (.r13, 0) (sc oSH) (sc oEH) (sc K.oR) (sc oZK)
 
 /-- `vg_mlkem768_kpke_keygen_row(ek + 384 i, Â[i], SH, EH + 1024 i, ZK)`. -/
-def rowAt (i : Nat) : Prog isa :=
-  K.L.kgRowAt (.r12, 384 * i) (Top16.aP K (K.L.k * i)) (sc oSH) (sc (oEH + 1024 * i)) (sc oZK)
+def rowAt (M : KMul) (i : Nat) : Prog isa :=
+  K.L.kgRowAt M (.r12, 384 * i) (Top16.aP K (K.L.k * i)) (sc oSH) (sc (oEH + 1024 * i)) (sc oZK)
 
 /-- How many blocks of `pad(ek)` the fragment of row `i` absorbs, and the first. -/
 def hm : Nat → Nat × Nat
@@ -65,14 +65,14 @@ def hm : Nat → Nat × Nat
 /-- The blocks of `pad(ek)` absorbed after the rows. -/
 def hDone : Nat := 5
 
-/-- Row 0 of `Â`, with the fragment `p` (an implementation's
-`Callee4.batchP16`), which samples its three entries and computes
-`PRF₂(σ, 0)` and `PRF₂(σ, 1)` from `σ`, copied first to the samplers'
+/-- Row 0 of `Â`, with the function `p` (an implementation's
+`Callee4.batchP16`, named `n`), which samples its three entries and computes
+`PRF₂(σ, 0)` and `PRF₂(σ, 1)` (and `PRF₂(σ, 2)`, unused) from `σ`, copied first to the samplers'
 working space. -/
-def frag0 (p : Nat → Nat → Prog isa) : Prog isa :=
+def frag0 (n : String) (p : Prog isa) : Prog isa :=
   .seq (copy (sc (K.oW + Sample4.oPS)) (sc (oG + 32)) 32)
     (.seq (seedAt 0 0 0) (.seq (seedAt 1 0 1) (.seq (seedAt 2 0 2) (.seq (seedAt 3 1 0)
-      (Encaps.sampleHAt (p 0 2) (Top16.aP K 0) (sc K.oW))))))
+      (Encaps.samplePAt n p 0 (Top16.aP K 0) (sc K.oW))))))
 
 /-- Row `i` of `Â`: the blocks `(hm i).2`, … of `ek` to `HB`, the seeds of
 entries `3i` to `3i + 3`, and `b (hm i).1`, which samples the first three
@@ -81,7 +81,7 @@ when available. -/
 def frag (c : Callee4) (b : Nat → Prog isa) (i : Nat) : Prog isa :=
   .seq (if (hm i).1 = 0 then .block [] else copy (sc (Encaps16.oHB K)) (.r12, 136 * (hm i).2) (136 * (hm i).1))
     (.seq (seedAt 0 i 0) (.seq (seedAt 1 i 1) (.seq (seedAt 2 i 2) (.seq (seedAt 3 (i + 1) 0)
-      (Encaps.sampleHAt (c.hashBlocks b (hm i).1) (Top16.aP K (K.L.k * i)) (sc K.oW))))))
+      (Encaps.sampleHAt (c.hashBlocks b (hm i).1).1 (c.hashBlocks b (hm i).1).2 (Top16.aP K (K.L.k * i)) (sc K.oW))))))
 
 /-- `SamplePolyCBD₂(PRF₂(σ, N))` to polynomial `N`, for `N < 2`, from the
 output of `frag0`. -/
@@ -89,20 +89,20 @@ def cbdP (A : Arith) (N : Nat) : Prog isa :=
   cbd2_16At A (sc (K.oW + Sample4.oPO + 128 * N)) (Top16.rP K N)
 
 /-- `ρ` to `ek`, `ek` to `dk`, `H(ek)` to `dk` from the sponge's state and the
-rest of `ek`, and `z` to `dk`. -/
-def tail : Prog isa :=
+rest of `ek`, with the permutation `kc`, and `z` to `dk`. -/
+def tail (kc : VG.Impl.Sha3.X86_64.Stream.Callee) : Prog isa :=
   .seq (copy (.r12, 384 * K.L.k) (sc oG) 32) (.seq (copy (.r13, 384 * K.L.k) (.r12, 0) K.L.ekLen)
-    (.seq (copy (sc 0) (sc (Encaps16.oHS K)) 200) (.seq (absAll 136 [((.r12, 136 * hDone), K.L.ekLen - 136 * hDone)] 0)
-      (.seq (kpad 136 ((K.L.ekLen - 136 * hDone) % 136) 6) (.seq (ksqz 136 (.r13, 384 * K.L.k + K.L.ekLen) 32)
+    (.seq (copy (sc 0) (sc (Encaps16.oHS K)) 200) (.seq (absAllWith kc 136 [((.r12, 136 * hDone), K.L.ekLen - 136 * hDone)] 0)
+      (.seq (kpadWith kc 136 ((K.L.ekLen - 136 * hDone) % 136) 6) (.seq (ksqzWith kc 136 (.r13, 384 * K.L.k + K.L.ekLen) 32)
         (copy (.r13, 384 * K.L.k + K.L.ekLen + 32) (.rbp, 32) 32))))))
 
-/-- Row 0, with `PRF₂(σ, 0)` and `PRF₂(σ, 1)` (`frag0 p`), the sponge's
+/-- Row 0, with `PRF₂(σ, 0)` and `PRF₂(σ, 1)` (`frag0`), the sponge's
 state zeroed, the noise they give, `nttAt`, and the rows after, with the
 matrix's fragments `b`, and the tail. -/
-def rows (c : Callee4) (b : Nat → Prog isa) (p : Nat → Nat → Prog isa) : Prog isa :=
-  .seq (frag0 K p) (.seq (.block (Encaps16.hzero K)) (.seq (cbdP K c.arith 0) (.seq (cbdP K c.arith 1) (.seq (nttAt K)
-    (.seq (ifOk (rowAt K 0)) (.seq (frag K c b 1) (.seq (ifOk (rowAt K 1)) (.seq (frag K c b 2)
-      (ifOk (.seq (rowAt K 2) (tail K)))))))))))
+def rows (c : Callee4) (b : Nat → Prog isa) (p : Prog isa) : Prog isa :=
+  .seq (frag0 K c.prfName p) (.seq (.block (Encaps16.hzero K)) (.seq (cbdP K c.arith 0) (.seq (cbdP K c.arith 1) (.seq (nttAt K c.mul)
+    (.seq (ifOk (rowAt K c.mul 0)) (.seq (frag K c b 1) (.seq (ifOk (rowAt K c.mul 1)) (.seq (frag K c b 2)
+      (ifOk (.seq (rowAt K c.mul 2) (tail K c.keccak)))))))))))
 
 end KeyGenH16
 
@@ -111,8 +111,8 @@ open KeyGen KeyGenH16 in
 the matrix's fragments `b` and computing two outputs of `PRF₂` with `p`,
 of the implementation `c`: `PRF₂(σ, 2)` to `PRF₂(σ, 5)` and their
 polynomials first (`c.prfs`, four at a time). -/
-def kemKeyGenH16 (K : Kem16) (c : Callee4) (b : Nat → Prog isa) (p : Nat → Nat → Prog isa) : Prog isa :=
-  .seq (.block pro) (.seq (gRho K.L) (.seq (c.prfs 2 4 (K.oPR + 256) (K.oW / 32))
+def kemKeyGenH16 (K : Kem16) (c : Callee4) (b : Nat → Prog isa) (p : Prog isa) : Prog isa :=
+  .seq (.block pro) (.seq (gRho K.L c.keccak) (.seq (c.prfs 2 4 (K.oPR + 256) (K.oW / 32))
     (.seq (seqR (Top16.cbdN K c.arith) 2 4) (.seq (rows K c b p) (.block topEpi)))))
 
 /-- ML-KEM-768's key generation of an implementation of `vg_mlkem_sample_ntt4`:

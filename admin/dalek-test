@@ -84,7 +84,6 @@ class DalekProof(unittest.TestCase):
             cwd=self.work,
             env={
                 **os.environ,
-                "DALEK_AENEAS": str(self.work / "unused"),
                 "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
                 # Not the host's artifact cache, whose token it may lack.
                 "XDG_CONFIG_HOME": str(self.work / "config"),

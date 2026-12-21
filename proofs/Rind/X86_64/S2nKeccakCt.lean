@@ -292,7 +292,8 @@ theorem sha3_keccak_f1600_ct :
   have hsetup : check [] (.block setup) start = some (inv.flags true true) := by decide +kernel
   obtain ⟨h₁, ha⟩ := check_sound hsetup hp a c
   obtain ⟨h₂, hb⟩ := loop_ct ⟨setup_fits hs a, setup_fits hv c, ha.mono (by decide)⟩ x z
-  have h₃ := constantTime_of_regs (c := .block finish) (rs := [.rdi, .rsi, .rsp]) (by decide +kernel)
+  have h₃ := constantTime_of_regs (names := []) (c := .block finish) (rs := [.rdi, .rsi, .rsp])
+    (by decide +kernel)
   rw [h₁, h₂, h₃ _ _ _ _ _ _ trivial trivial (hb.2.2.mono (by decide)) y q]
 
 end rind.x86_64.s2n

@@ -343,22 +343,6 @@
      "rind": 101800000.0,
      "rustcrypto": 134800000.0
     },
-    "blind-rsa2048-blind/*": {
-     "rind": 83970.0,
-     "rustcrypto": 630000.0
-    },
-    "blind-rsa2048-finalize/*": {
-     "rind": 16560.0,
-     "rustcrypto": 84390.0
-    },
-    "blind-rsa2048-sign/*": {
-     "rind": 605800.0,
-     "rustcrypto": 2685000.0
-    },
-    "blind-rsa2048-verify/*": {
-     "rind": 16050.0,
-     "rustcrypto": 75200.0
-    },
     "chacha20poly1305/*/1200B": {
      "aws-lc-rs": 707.4,
      "rind": 690.4,
@@ -1262,30 +1246,6 @@
      "rind": 13040.0,
      "verified-garbage": 10360.0
     },
-    "oprf-ristretto255-blind/*": {
-     "rind": 57250.0,
-     "rustcrypto": 59060.0
-    },
-    "oprf-ristretto255-evaluate/*": {
-     "rind": 41970.0,
-     "rustcrypto": 46970.0
-    },
-    "oprf-ristretto255-finalize/*": {
-     "rind": 43990.0,
-     "rustcrypto": 58340.0
-    },
-    "voprf-p384-blind/*": {
-     "rind": 201100.0,
-     "rustcrypto": 1104000.0
-    },
-    "voprf-p384-evaluate/*": {
-     "rind": 700500.0,
-     "rustcrypto": 4762000.0
-    },
-    "voprf-p384-finalize/*": {
-     "rind": 996800.0,
-     "rustcrypto": 6619000.0
-    },
     "p256-ecdh/*": {
      "aws-lc-rs": 62390.0,
      "rind": 56090.0,
@@ -2002,38 +1962,6 @@
     "slhdsa-shake-256f-verify/*": {
      "rind": 1546000.0,
      "rustcrypto": 8198000.0
-    },
-    "spake2plus-p256-prover-finish/*": {
-     "rind": 152600.0,
-     "rustcrypto": 925700.0
-    },
-    "spake2plus-p256-prover-start/*": {
-     "rind": 61800.0,
-     "rustcrypto": 616200.0
-    },
-    "spake2plus-p256-verifier-finish/*": {
-     "rind": 91.83,
-     "rustcrypto": 113.9
-    },
-    "spake2plus-p256-verifier-start/*": {
-     "rind": 214200.0,
-     "rustcrypto": 1546000.0
-    },
-    "vrf-edwards25519-prove/*": {
-     "rind": 117700.0,
-     "rustcrypto": 154200.0
-    },
-    "vrf-edwards25519-verify/*": {
-     "rind": 150500.0,
-     "rustcrypto": 171500.0
-    },
-    "vrf-p256-prove/*": {
-     "rind": 130400.0,
-     "rustcrypto": 849500.0
-    },
-    "vrf-p256-verify/*": {
-     "rind": 176800.0,
-     "rustcrypto": 1075000.0
     },
     "x25519-ecdh/*": {
      "aws-lc-rs": 37020.0,
@@ -7141,22 +7069,6 @@
      "rind": 122800000.0,
      "rustcrypto": 130800000.0
     },
-    "blind-rsa2048-blind/*": {
-     "rind": 73990.0,
-     "rustcrypto": 558900.0
-    },
-    "blind-rsa2048-finalize/*": {
-     "rind": 18520.0,
-     "rustcrypto": 75520.0
-    },
-    "blind-rsa2048-sign/*": {
-     "rind": 620200.0,
-     "rustcrypto": 2436000.0
-    },
-    "blind-rsa2048-verify/*": {
-     "rind": 16790.0,
-     "rustcrypto": 65110.0
-    },
     "chacha20poly1305/*/1200B": {
      "aws-lc-rs": 1218.0,
      "rind": 1004.0,
@@ -8072,30 +7984,6 @@
      "rind": 12400.0,
      "verified-garbage": 12770.0
     },
-    "oprf-ristretto255-blind/*": {
-     "rind": 48290.0,
-     "rustcrypto": 60780.0
-    },
-    "oprf-ristretto255-evaluate/*": {
-     "rind": 37270.0,
-     "rustcrypto": 49250.0
-    },
-    "oprf-ristretto255-finalize/*": {
-     "rind": 38880.0,
-     "rustcrypto": 60210.0
-    },
-    "voprf-p384-blind/*": {
-     "rind": 187300.0,
-     "rustcrypto": 985900.0
-    },
-    "voprf-p384-evaluate/*": {
-     "rind": 674400.0,
-     "rustcrypto": 4241000.0
-    },
-    "voprf-p384-finalize/*": {
-     "rind": 962700.0,
-     "rustcrypto": 5895000.0
-    },
     "dit-per-call/p256-ecdsa-sign/*": {
      "rind": 12650.0
     },
@@ -8821,38 +8709,6 @@
     "slhdsa-shake-256f-verify/*": {
      "rind": 1559000.0,
      "rustcrypto": 9402000.0
-    },
-    "spake2plus-p256-prover-finish/*": {
-     "rind": 140000.0,
-     "rustcrypto": 773400.0
-    },
-    "spake2plus-p256-prover-start/*": {
-     "rind": 57740.0,
-     "rustcrypto": 513100.0
-    },
-    "spake2plus-p256-verifier-finish/*": {
-     "rind": 82.5,
-     "rustcrypto": 116.2
-    },
-    "spake2plus-p256-verifier-start/*": {
-     "rind": 197300.0,
-     "rustcrypto": 1288000.0
-    },
-    "vrf-edwards25519-prove/*": {
-     "rind": 98800.0,
-     "rustcrypto": 145800.0
-    },
-    "vrf-edwards25519-verify/*": {
-     "rind": 128500.0,
-     "rustcrypto": 171900.0
-    },
-    "vrf-p256-prove/*": {
-     "rind": 115100.0,
-     "rustcrypto": 702800.0
-    },
-    "vrf-p256-verify/*": {
-     "rind": 155600.0,
-     "rustcrypto": 891200.0
     },
     "dit-per-call/x25519-ecdh/*": {
      "rind": 34420.0
@@ -11949,22 +11805,6 @@
      "rind": 289400000.0,
      "rustcrypto": 317800000.0
     },
-    "blind-rsa2048-blind/*": {
-     "rind": 218900.0,
-     "rustcrypto": 1489000.0
-    },
-    "blind-rsa2048-finalize/*": {
-     "rind": 61730.0,
-     "rustcrypto": 346700.0
-    },
-    "blind-rsa2048-sign/*": {
-     "rind": 2528000.0,
-     "rustcrypto": 9254000.0
-    },
-    "blind-rsa2048-verify/*": {
-     "rind": 58710.0,
-     "rustcrypto": 294000.0
-    },
     "chacha20poly1305/*/1200B": {
      "aws-lc-rs": 2250.0,
      "rind": 2147.0,
@@ -12868,30 +12708,6 @@
      "rind": 52640.0,
      "verified-garbage": 125800.0
     },
-    "oprf-ristretto255-blind/*": {
-     "rind": 175200.0,
-     "rustcrypto": 172700.0
-    },
-    "oprf-ristretto255-evaluate/*": {
-     "rind": 151500.0,
-     "rustcrypto": 151900.0
-    },
-    "oprf-ristretto255-finalize/*": {
-     "rind": 169900.0,
-     "rustcrypto": 170500.0
-    },
-    "voprf-p384-blind/*": {
-     "rind": 836300.0,
-     "rustcrypto": 2695000.0
-    },
-    "voprf-p384-evaluate/*": {
-     "rind": 3082000.0,
-     "rustcrypto": 11710000.0
-    },
-    "voprf-p384-finalize/*": {
-     "rind": 4516000.0,
-     "rustcrypto": 16330000.0
-    },
     "p256-ecdh/*": {
      "aws-lc-rs": 722900.0,
      "rind": 355300.0,
@@ -13608,38 +13424,6 @@
     "slhdsa-shake-256f-verify/*": {
      "rind": 7566000.0,
      "rustcrypto": 39680000.0
-    },
-    "spake2plus-p256-prover-finish/*": {
-     "rind": 897500.0,
-     "rustcrypto": 4234000.0
-    },
-    "spake2plus-p256-prover-start/*": {
-     "rind": 375000.0,
-     "rustcrypto": 2802000.0
-    },
-    "spake2plus-p256-verifier-finish/*": {
-     "rind": 338.2,
-     "rustcrypto": 385.0
-    },
-    "spake2plus-p256-verifier-start/*": {
-     "rind": 1264000.0,
-     "rustcrypto": 7155000.0
-    },
-    "vrf-edwards25519-prove/*": {
-     "rind": 370600.0,
-     "rustcrypto": 445600.0
-    },
-    "vrf-edwards25519-verify/*": {
-     "rind": 501400.0,
-     "rustcrypto": 530800.0
-    },
-    "vrf-p256-prove/*": {
-     "rind": 689600.0,
-     "rustcrypto": 3722000.0
-    },
-    "vrf-p256-verify/*": {
-     "rind": 960700.0,
-     "rustcrypto": 4800000.0
     },
     "x25519-ecdh/*": {
      "aws-lc-rs": 257400.0,

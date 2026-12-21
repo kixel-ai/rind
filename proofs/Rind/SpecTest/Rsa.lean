@@ -4,14 +4,14 @@ public import Rind.Pratt
 @[expose] public section
 
 /-!
-# RSA signatures, computed
+# RSA signatures and OAEP, computed
 
 `Rind.Rsa` states verification as propositions with existential witnesses,
 and `rsavp1` and `rsasp1Crt` raise before they reduce. `rsavp1C` and
 `rsasp1CrtC` reduce as they square, `pkcs1v15VerifyC` and `pssVerifyC`
 decide the two verifications, and `pkcs1v15SignC` and `pssSignC` compute the
-two signatures, each proven equal or equivalent to its spec. The spec tests
-(`Rind.SpecTest.Server`) run these.
+two signatures, each proven equal or equivalent to its spec. `oaepDecryptC`
+and `oaepEncryptC` compute RSAES-OAEP by the same substitutions. The spec tests (`Rind.SpecTest.Server`) run these.
 -/
 
 namespace rind.spec.rsa
@@ -119,5 +119,28 @@ def pssSignC (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat)
 theorem pssSign_eq (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat) (M salt : List Byte) :
     rsassaPssSign n p q dP dQ qInv H hLen M salt = pssSignC n p q dP dQ qInv H hLen M salt := by
   simp only [rsassaPssSign, pssSignC, rsasp1Crt_eq]
+
+/-- `rsaesOaepDecrypt`, by `rsasp1CrtC`. -/
+def oaepDecryptC (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat) (L C : List Byte) :
+    Option (List Byte) :=
+  let k := octetLen n
+  if C.length = k ∧ os2ip C < n then
+    (i2osp (rsasp1CrtC p q dP dQ qInv (os2ip C)) k).bind (emeOaepDecode H hLen L)
+  else none
+
+theorem oaepDecrypt_eq (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat) (L C : List Byte) :
+    rsaesOaepDecrypt n p q dP dQ qInv H hLen L C = oaepDecryptC n p q dP dQ qInv H hLen L C := by
+  simp only [rsaesOaepDecrypt, oaepDecryptC, rsasp1Crt_eq]
+
+/-- `rsaesOaepEncrypt`, by `rsavp1C`. -/
+def oaepEncryptC (n e : Nat) (H : List Byte → List Byte) (hLen : Nat) (L M seed : List Byte) :
+    Option (List Byte) :=
+  let k := octetLen n
+  (emeOaepEncode H hLen L M seed k).bind fun EM =>
+    (rsavp1C n e (os2ip EM)).bind fun c => i2osp c k
+
+theorem oaepEncrypt_eq (n e : Nat) (H : List Byte → List Byte) (hLen : Nat) (L M seed : List Byte) :
+    rsaesOaepEncrypt n e H hLen L M seed = oaepEncryptC n e H hLen L M seed := by
+  simp only [rsaesOaepEncrypt, oaepEncryptC, rsavp1_eq]
 
 end rind.spec.rsa

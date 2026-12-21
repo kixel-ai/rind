@@ -5,7 +5,7 @@
 //! `tests/zeroing.rs` does, and looks in them for the key's bytes. Its own
 //! binary, since the recording allocator is global.
 
-#[path = "../../rind/tests/freed/mod.rs"]
+#[path = "../../rind-tests/tests/freed/mod.rs"]
 mod freed;
 
 use object_store::client::SigningAlgorithm;

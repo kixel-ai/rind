@@ -306,6 +306,36 @@ theorem id_ecPublicKey_spec : high.asn1.oid.id_ecPublicKey ⦃ o => o = ecPublic
   unfold high.asn1.oid.id_ecPublicKey
   exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
 
+def ed25519Oid : high.asn1.ObjectId := mkOid [0x2b#u8, 0x65#u8, 0x70#u8]
+
+theorem id_ed25519_spec : high.asn1.oid.id_ed25519 ⦃ o => o = ed25519Oid ⦄ := by
+  unfold high.asn1.oid.id_ed25519
+  exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
+
+def ed448Oid : high.asn1.ObjectId := mkOid [0x2b#u8, 0x65#u8, 0x71#u8]
+
+theorem id_ed448_spec : high.asn1.oid.id_ed448 ⦃ o => o = ed448Oid ⦄ := by
+  unfold high.asn1.oid.id_ed448
+  exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
+
+def x25519Oid : high.asn1.ObjectId := mkOid [0x2b#u8, 0x65#u8, 0x6e#u8]
+
+theorem id_X25519_spec : high.asn1.oid.id_X25519 ⦃ o => o = x25519Oid ⦄ := by
+  unfold high.asn1.oid.id_X25519
+  exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
+
+def x448Oid : high.asn1.ObjectId := mkOid [0x2b#u8, 0x65#u8, 0x6f#u8]
+
+theorem id_X448_spec : high.asn1.oid.id_X448 ⦃ o => o = x448Oid ⦄ := by
+  unfold high.asn1.oid.id_X448
+  exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
+
+def ecDHOid : high.asn1.ObjectId := mkOid [0x2b#u8, 0x81#u8, 0x04#u8, 0x01#u8, 0x0c#u8]
+
+theorem id_ecDH_spec : high.asn1.oid.id_ecDH ⦃ o => o = ecDHOid ⦄ := by
+  unfold high.asn1.oid.id_ecDH
+  exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
+
 /-- `1.2.840.10045.3.1.7`, RFC 5480's P-256. -/
 def prime256v1Oid : high.asn1.ObjectId := mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0xce#u8, 0x3d#u8, 0x03#u8, 0x01#u8, 0x07#u8]
 

@@ -77,12 +77,10 @@ pub(crate) enum KeyFormatError {
     MismatchedSec1Curve,
     MismatchedSec1PublicKey,
     MismatchedSpkiAlgorithm,
-    DuplicateIdentifier,
-    UnknownIdentifier,
-    MismatchedCommitments,
     UnknownPkcs8Algorithm,
     UnsupportedCurve,
     X25519CannotSign,
+    X448CannotSign,
     /// A key of an algorithm that the Cargo feature it names builds in.
     #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
     FeatureDisabled(&'static str),
@@ -147,18 +145,6 @@ impl core::fmt::Display for KeyRejected {
             KeyFormatError::MismatchedSpkiAlgorithm => {
                 write!(f, "a SubjectPublicKeyInfo of another algorithm")
             }
-            KeyFormatError::DuplicateIdentifier => {
-                write!(f, "a threshold participant's identifier given twice")
-            }
-            KeyFormatError::UnknownIdentifier => {
-                write!(
-                    f,
-                    "a threshold participant missing from the signing package"
-                )
-            }
-            KeyFormatError::MismatchedCommitments => {
-                write!(f, "nonce commitments that are not the signer's")
-            }
             KeyFormatError::UnknownPkcs8Algorithm => {
                 write!(f, "a PKCS#8 key of an algorithm rind does not support")
             }
@@ -166,6 +152,7 @@ impl core::fmt::Display for KeyRejected {
                 write!(f, "an EC key on a curve rind does not support")
             }
             KeyFormatError::X25519CannotSign => write!(f, "an X25519 key, which cannot sign"),
+            KeyFormatError::X448CannotSign => write!(f, "an X448 key, which cannot sign"),
             #[cfg(not(all(feature = "ml-dsa", feature = "slh-dsa")))]
             KeyFormatError::FeatureDisabled(feature) => {
                 write!(

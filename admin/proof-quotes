@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check the code fences in hand models and the seven upstream axioms."""
+"""Check the code fences in hand models and quoted upstream axioms."""
 
 import difflib
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 
@@ -35,6 +36,20 @@ NSYM_QUOTES = (
     "sha512-program-init.ml",
     "sha512-program.ml",
 )
+FIELD_OPS = ("add", "sub", "opp", "from_montgomery", "to_montgomery", "nonzero", "selectznz", "set_one")
+SCALAR_OPS = ("add", "from_montgomery", "to_montgomery")
+FIAT_OPS = {
+    "p256": ("Armv7/Nist/Fiat", FIELD_OPS),
+    "p256_scalar": ("Armv7/Nist/Fiat", SCALAR_OPS),
+    "p384": ("Armv7/Nist/P384/Fiat", FIELD_OPS),
+    "p384_scalar": ("Armv7/Nist/P384/Fiat", (*SCALAR_OPS, "set_one")),
+}
+FIAT_P448 = ("X86_64/Curve448Fiat", "Aarch64/Curve448Fiat")
+SOLINAS_OPS = ("add", "sub", "opp", "carry", "relax", "selectznz")
+FIAT_SOLINAS = {
+    "p448": (FIAT_P448, "p448_solinas_64", "low.p448.fiat", (*SOLINAS_OPS, "from_bytes", "to_bytes")),
+    "p521": (("Armv7/Nist/P521/Fiat",), "p521_32", "low.generic.limb32.fiat_p521", (*SOLINAS_OPS, "carry_mul", "carry_square")),
+}
 AEAD = [
     ("true", "128", "encrypt", "Gcm_blocks_stdcall"),
     ("true", "256", "encrypt", "Gcm_blocks_stdcall"),
@@ -46,6 +61,8 @@ GROUPS = {
     + [(VALE_MODULE, f"gcm{bits}_{op}_opt_spec") for _, bits, op, _ in AEAD],
     "saw": [(SHA_MODULES["x86_64"], "compress_avx_spec")],
     "nsym": [(SHA_MODULES["aarch64"], "compress_aligned_spec")],
+    "fiat-crypto": [(module, f"fiat_{curve}_{op}_spec") for curve, (module, ops) in FIAT_OPS.items() for op in ops]
+    + [(module, f"fiat_{curve}_{op}_spec") for curve, (modules, _, _, ops) in FIAT_SOLINAS.items() for module in modules for op in ops],
 }
 LANGUAGES = {".vaf": "vale", ".saw": "saw", ".ml": "ocaml"}
 
@@ -140,9 +157,15 @@ def comment_depths(text):
     return depth
 
 
-def check_axiom(module, name, call, quotes):
+def aarch64_fiat():
+    """Render the same declarations for the AArch64 translation, even on a cold checkout."""
+    source = (ROOT / f"proofs/Rind/{FIAT_P448[0]}.lean").read_text()
+    return source.replace("X86_64", "Aarch64").replace("x86_64", "aarch64")
+
+
+def check_axiom(module, name, call, quotes, citation=None):
     path = ROOT / f"proofs/Rind/{module}.lean"
-    text = path.read_text()
+    text = aarch64_fiat() if module == FIAT_P448[1] else path.read_text()
     depth = comment_depths(text)
     # Only the live declaration counts: one whose `axiom` keyword is code,
     # whose docstring opens at the top level, and which is the file's only
@@ -160,9 +183,50 @@ def check_axiom(module, name, call, quotes):
     if len(docs) != 1:
         raise ValueError(f"{module}.{name}: expected the live axiom's docstring, found {len(docs)}")
     doc = docs[0]
+    if citation is not None and citation not in doc[1]:
+        raise ValueError(f"{module}.{name}: missing citation to {citation}")
     # The wrapper and (for Vale) its mode and key are part of the binding.
     unique(rf"^    {re.escape(call)} ⦃", doc[3], f"{module}.{name}'s Lean wrapper", re.M)
     check_quote(f"{module}.{name}", fences(doc[1]), quotes)
+
+
+def fiat_contract(source, name, modulus_pat=r"^//! m = [^\n]+\n"):
+    """Quote the generated contract with the bounds on every newtype it uses."""
+    contract = unique(
+        rf"^/// The function {name} [^\n]*\n(?:///[^\n]*\n)+#\[inline\]\npub fn {name}\(([^\n]*)\) {{\n",
+        source, name, re.M,
+    )
+    quoted = [unique(modulus_pat, source, name, re.M)[0]]
+    for ty in sorted(set(re.findall(r"fiat_\w+_field_element", contract[1]))):
+        quoted.append(unique(rf"^/\*\* The type {ty} [^\n]+\n/\*\* Bounds: [^\n]+\n", source, ty, re.M)[0])
+    return "".join(quoted) + contract[0]
+
+
+def check_fiat():
+    importer = runpy.run_path(str(ROOT / "admin/import-fiat"))
+    rev = importer["REV"]
+    for curve, (module, ops) in FIAT_OPS.items():
+        if f"{curve}_32" not in importer["PROVEN_SOURCES"]:
+            raise ValueError(f"unverified fiat-crypto source for {curve}")
+        source = (Path(importer["OUT"]) / f"{curve}_32.rs").read_text()
+        for op in ops:
+            name = f"fiat_{curve}_{op}"
+            args = {"add": "z x y", "sub": "z x y", "selectznz": "z flag x y", "set_one": "z"}.get(op, "z x")
+            call = f"low.generic.limb32.fiat_{curve}.{name} {args}"
+            lemma = "one" if op == "set_one" else op
+            citation = f"`{lemma}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/WordByWordMontgomery.v"
+            check_axiom(module, name + "_spec", call, [("rust", fiat_contract(source, name))], citation)
+    for curve, (modules, filename, prefix, ops) in FIAT_SOLINAS.items():
+        if filename not in importer["PROVEN_SOURCES"]:
+            raise ValueError(f"unverified fiat-crypto source for {filename}")
+        source = (Path(importer["OUT"]) / f"{filename}.rs").read_text()
+        for op in ops:
+            name = f"fiat_{curve}_{op}"
+            args = {"add": "z x y", "sub": "z x y", "carry_mul": "z x y", "selectznz": "z flag x y"}.get(op, "z x")
+            call = f"{prefix}.{name} {args}"
+            citation = f"`{op}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/UnsaturatedSolinas.v"
+            for module in modules:
+                check_axiom(module, name + "_spec", call, [("rust", fiat_contract(source, name, r"^//! s-c = [^\n]+\n"))], citation)
 
 
 def quote(path):
@@ -276,7 +340,10 @@ def main():
             quoted = "".join(text for lang, text in fences(path.read_text()) if lang == "rust")
             check_quote(str(path), [("rust", quoted)], [("rust", sys.stdin.read())])
             Path(output).write_text(quoted)
+        case ["aarch64-fiat"]:
+            sys.stdout.write(aarch64_fiat())
         case ["check"]:
+            check_fiat()
             symbols = proof_symbols()
             check_vale(symbols)
             check_sha(symbols)
@@ -285,7 +352,7 @@ def main():
                 for module, name in axioms:
                     print(group, module + ".lean", name)
         case _:
-            sys.exit("usage: admin/proof-quotes check | list | rust <model.lean> <output.rs>")
+            sys.exit("usage: admin/proof-quotes check | list | aarch64-fiat | rust <model.lean> <output.rs>")
 
 
 if __name__ == "__main__":

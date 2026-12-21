@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+# Copyright (c) 2023 Arm Limited (or its affiliates), Thomas Bauereiss,
+# Brian Campbell, Alasdair Armstrong, Alastair Reid, Peter Sewell
+# See admin/sail/LICENSE.
+"""Reproduce the pinned Lean snapshot outside the proof and regeneration shells.
+
+Usage: admin/upstream sail-arm
+       admin/sail-snapshot <sail-Linux-aarch64.tar.gz> [--write]
+
+Get the archive from https://github.com/rems-project/sail/releases/tag/0.20.3-binary.
+Use a Linux AArch64 host with libgmp.so.10. The release includes Z3.
+"""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+REV = "60695b1ea377048f0adc39c62671cd099b2ed9f6"
+ARCHIVE = "bdb1d68ca6b3a9eb74c409e42e54f71e77418debe3376dabdaabf3b6cd2bcf2d"
+ROOT = Path(__file__).resolve().parents[1]
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("archive", type=Path)
+parser.add_argument("--write", action="store_true")
+args = parser.parse_args()
+if hashlib.sha256(args.archive.read_bytes()).hexdigest() != ARCHIVE:
+    raise SystemExit("unexpected Sail release archive")
+with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as directory:
+    tmp = Path(directory)
+    with tarfile.open(args.archive) as archive:
+        archive.extractall(tmp, filter="data")
+    tool = tmp / "sail"
+    env = dict(os.environ, PATH=f"{tool}/bin:{os.environ['PATH']}", SAIL_DIR=str(tool / "share/sail"))
+    if REV not in subprocess.check_output(["sail", "--version"], text=True, env=env):
+        raise SystemExit("unexpected Sail revision")
+    arm = tmp / "arm-v9.4-a"
+    shutil.copytree(ROOT / ".tmp/upstream/sail-arm/arm-v9.4-a", arm, ignore=shutil.ignore_patterns("snapshots"))
+    runpy.run_path(str(ROOT / "admin/import-sail"))["prepare"](arm)
+    # UPSTREAM.md, "Sail Lean output and tuple assignments".
+    sources = "prelude decode_start builtins v8_base instrs64 instrs64_sve decode_end".split()
+    subprocess.run(["sail", "--no-warn", "--lean-single-file", "--lean", "--lean-force-output",
+                    "--lean-line-width", "100000", "--lean-output-dir", "lean", "-o", "armv9",
+                    *(f"src/{name}.sail" for name in sources)], cwd=arm, env=env, check=True)
+    subprocess.run([ROOT / "admin/import-sail", "--capture", arm / "lean/armv9/Armv9.lean",
+                    *(["--write"] if args.write else [])], check=True)

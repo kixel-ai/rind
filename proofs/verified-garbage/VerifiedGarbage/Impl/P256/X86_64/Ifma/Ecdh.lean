@@ -80,6 +80,6 @@ def vwindowO (K : JacWinCfg) : Prog isa :=
   .seq K.buildOC <| .seq (vloopO K) <|
   .seq (.block (packLaneAt (SL + EO) K.M 3 K.R.x ++ (packLaneAt (SL + EO) K.M 0 K.R.y ++
     packLaneAt (SL + EO) K.M 1 K.R.z))) <|
-  .seq (.block K.tc.outFix) (ForwardField.programB K.M K.tc.outOps)
+  .seq (.block K.tc.outFix) (coldB K.coldFn K.M K.tc.outOps)
 
 end VG.Impl.P256.X86_64.Ifma

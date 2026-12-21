@@ -4,13 +4,15 @@ public import Rind.X86_64.MlKemSample
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
 /-!
-# x86_64's interleaved ML-KEM-768 key generation: the rows
+# Interleaved ML-KEM-768 key generation: the rows
 
-On a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`), `kpke_keygen` runs
-`kpke_keygen_interleaved`, which squeezes each row of the matrix's three
-SHAKE128 sponges in a four-way Keccak-f whose fourth lane does other work:
-for row 0, keygen's two remaining SHAKE256 noise samples, and for rows 1 and
-2, absorbing the encapsulation key's already-encoded rows into `H(ek)`.
+On x86_64 with AVX2 but not AVX-512 VL (`HaveAvx512Vl`), and on
+aarch64 with SHA3 (`HaveSha3::check`),
+`kpke_keygen` runs `kpke_keygen_interleaved`, which squeezes each row of the
+matrix's three SHAKE128 sponges in a four-way Keccak-f whose fourth lane does
+other work: for row 0, keygen's two remaining SHAKE256 noise samples, and for
+rows 1 and 2, absorbing the encapsulation key's already-encoded rows into
+`H(ek)`.
 
 `shake128_keygen_row_noise_spec` and `shake128_keygen_row_hash_spec` state
 both lanes in FIPS 202's terms, over the four-way Keccak-f's contract

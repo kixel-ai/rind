@@ -1,16 +1,13 @@
-# [S] Uncached bytes jobs print their HOL Light statements in under an hour
+# [S] Confirm the bytes timeout on public-async after the printer speedup
 
 ## Goal
 
-An uncached `bytes` job in `.github/workflows/prove.yml` (nightly, dispatched, or a push that misses the statement cache) finishes in under 60 minutes on hosted `ubuntu-24.04` without dropping any check, and its `timeout-minutes` comes back down to about twice the measured time.
+Measure an uncached nightly and a cache-miss push on `main` with the faster HOL Light statement printers. Record both `public-async` job times in [TESTING.md](/TESTING.md#public-async-canary) and keep the `bytes` timeout at about twice the slower of the hosted and self-hosted measurements, excluding queue time.
 
 ## Plan
 
-Measured in [kixel-ai/rind#1842](https://github.com/kixel-ai/rind/pull/1842), [run 49000651237](https://github.com/kixel-ai/rind/actions/runs/49000651237): the job took 88 minutes, of which the ten statement printers took 4604 s, three at a time (one 4 GiB memory slot each on the runner's 16 GiB), and `check` plus `admin/test-hol-axioms` 315 s. The printers' compile plus run times summed to 11,525 s: x86_64's four default-session programs 822 to 1761 s each, its `isolated` session 1304 s, `mlkem_native` 159 s, and aarch64's four programs 684 to 1352 s. Most of each is the run, which loads the proof files with `prove` stubbed. Source size does not predict a program's time (aarch64's programs each load about 1.7 MB past the base yet took 684 to 1352 s), so ordering launches by size would not shorten the tail.
+The [hosted dispatch](https://github.com/kixel-ai/rind/actions/runs/50311225057) passed in 50m25s, so the limit is 105 minutes. The [34m38s nightly](https://github.com/kixel-ai/rind/actions/runs/50165036128) predates the speedup. Check the push log for printers that actually ran after cache restore.
 
 ## Waiting
 
-- Maintainer: how should the uncached `bytes` job get its printing under an hour?
-  - Split the printers into a job per target (Recommended) - x86_64's printers on one runner and aarch64's on another, each with three slots, with `check` in a job that needs both. The longer job then prints about 7,300 s of work instead of 11,500 s, at the cost of a second runner and per-job statement cache keys.
-  - Profile the printers and skip top-level work their statements do not need - could cut every program's run, but each skipped computation needs an argument that the printed statements stay the same.
-  - Give compiles their own memory budget again - two compiles beside up to four runs, which the earlier head of kixel-ai/rind#1842 measured at about 46 minutes before main added the x86_64 sessions, reversing that PR's decision to hold one slot per printer.
+- GitHub Actions: A nightly and a push that reprints statements must finish on `main` after [the printer change](https://github.com/kixel-ai/rind/pull/2219) lands.

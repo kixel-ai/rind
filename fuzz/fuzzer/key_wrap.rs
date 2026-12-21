@@ -10,10 +10,10 @@ use aes_kw::{AesKw, AesKwp};
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
 use rind::key_wrap::{AES_128, AES_192, AES_256, AesKek, Mode};
 
+mod aes_oracle;
 mod edit;
-mod rustcrypto;
 
-use rustcrypto::rustcrypto_aes;
+use aes_oracle::rustcrypto_aes;
 
 fuzz_target!(|input: (Operation, edit::Edit)| {
     let (op, edit) = input;

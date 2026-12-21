@@ -220,7 +220,7 @@ unsafe fn bignum_mul_unchecked(z: &mut [u64], x: &[u64], y: &[u64]) {
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

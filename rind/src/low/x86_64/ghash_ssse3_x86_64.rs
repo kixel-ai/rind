@@ -2,17 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! GHASH on SSSE3 alone, using aws-lc's `ghash-ssse3-x86_64` routine, for
-//! CPUs without PCLMULQDQ.
+//! CPUs missing any of AES-NI, PCLMULQDQ or SSE4.1.
 //!
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`, and the table
 //! setup ports aws-lc's `gcm_init_ssse3` from `crypto/fipsmodule/modes/gcm.c`
 //! at the commit the importer pins.
 //! The routine multiplies by H four bits at a time, selecting each multiple
 //! with `pshufb` from rows it reads in a fixed order, so its timing is
-//! independent of the key and data. It is not formally verified: its
-//! correctness rests on its use and testing in BoringSSL and aws-lc, and on
-//! rind's tests of it against PCLMULQDQ, the portable model, Wycheproof, and
-//! aws-lc-rs.
+//! independent of the key and data. The Lean proofs in
+//! `proofs/Rind/X86_64/GhashSsse3*.lean` cover the table constructor and
+//! assembly against SP 800-38D. The assembly also has a proof that the
+//! branch and address traces are independent of the key and data.
 
 use super::cpu::HaveSsse3;
 use crate::low;

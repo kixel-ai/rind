@@ -138,9 +138,20 @@ structure LoopInv (s0 s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 1
   inc : s.vg.v .v31 = ctrInc
 
 /-- The loop's condition after iteration `j`: `x0`, then `128 (j + 1)` past
-where it started, below `x5`, as `cmp` and `b.lt` compare them. -/
+where it started, below `x5`, as `cmp` and `b.lo` compare them. -/
 def goOn (s0 : S) (j : Nat) : Bool :=
-  CondCode.lt.holds (s0.vg.flagsAdd (s0.vg.gpr .x0 + BitVec.ofNat 64 (128 * (j + 1))) (~~~(s0.vg.gpr .x5)) true)
+  CondCode.lo.holds (s0.vg.flagsAdd (s0.vg.gpr .x0 + BitVec.ofNat 64 (128 * (j + 1))) (~~~(s0.vg.gpr .x5)) true)
+
+/-- The loop bound is the start of the tail. The pointer comparison uses
+the carry bit, so this also works for a buffer spanning address 2^63. -/
+theorem goOn_eq {s : S} {N : Nat}
+    (hbound : s.vg.gpr .x5 = s.vg.gpr .x0 + BitVec.ofNat 64 (128 * N))
+    (hfit : (s.vg.gpr .x0).toNat + 128 * N < 2 ^ 64) (j : Nat) (hj : j < N) :
+    goOn s j = decide (j + 1 < N) := by
+  rw [Bool.eq_iff_iff]
+  simp only [goOn, CondCode.holds, VG.AArch64.State.flagsAdd, hbound, BitVec.toNat_not, BitVec.toNat_add,
+    BitVec.toNat_ofNat, Bool.toNat_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_iff]
+  omega
 
 theorem rd_of_others {g g' : VG.AArch64.State} (h : others g = others g') : g.rd = g'.rd :=
   congrArg (fun o => o.2.1) h
@@ -156,18 +167,17 @@ theorem add_128 (p : Addr) (j i : Nat) :
     p + BitVec.ofNat 64 (128 * j) + BitVec.ofNat 64 (16 * i) = p + BitVec.ofNat 64 (16 * (8 * j + i)) := by
   rw [add_ofNat]; congr 2; ring
 
-/-- An iteration in range starts from what `LoopPre` asks. -/
-theorem loopPre_of_inv {s0 s : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVec 128} {H : BitVec 128}
+/-- The next keystream and hash can also run at the end of the loop. -/
+theorem roundPre_of_inv {s0 s : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVec 128} {H : BitVec 128}
     {nxt : Nat → Nat → BitVec 128} {N j : Nat} (hs : LoopStatic s0 k H N) (hI : LoopInv s0 s nonce c k H nxt j)
-    (hj : j < N) : LoopPre s nonce (c + 8 * j) k H := by
+    (hj : j ≤ N) : RoundPre s nonce (c + 8 * j) k H := by
   have hb : 128 * j < 2 ^ 64 := by have := hs.bound; omega
   have hrd := rd_of_others hI.others
   have hwr := wr_of_others hI.others
   have g11 := hI.gpr .x11 (by decide) (by decide)
   have g6 := hI.gpr .x6 (by decide) (by decide)
   have g10 := hI.gpr .x10 (by decide) (by decide)
-  refine ⟨fun i hi => ?_, fun i hi => ?_, ?_, hI.ctr, hI.ctr30, hI.inc, fun i hi => ?_, fun i hi => ?_, ?_,
-    fun i hi => ?_, fun i hi => ?_⟩
+  refine ⟨fun i hi => ?_, fun i hi => ?_, ?_, hI.ctr, hI.ctr30, hI.inc, fun i hi => ?_, fun i hi => ?_, ?_⟩
   · rw [hI.mem, g11, read_memAfter _ _ _ _ _ _ hb fun q hq => by
       have := hs.dkeys (16 * i + q) (by omega); rw [add_ofNat]; omega]
     exact hs.keys i hi
@@ -180,6 +190,14 @@ theorem loopPre_of_inv {s0 s : S} {nonce : BitVec 96} {c : Nat} {k : Nat → Bit
   · rw [hrd, hwr, g11]; exact hs.rkeys i hi
   · rw [hrd, hwr, g6]; exact hs.rtable i hi
   · rw [hrd, hwr, g10]; exact hs.rmod
+
+/-- An iteration in range starts from what `LoopPre` asks. -/
+theorem loopPre_of_inv {s0 s : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVec 128} {H : BitVec 128}
+    {nxt : Nat → Nat → BitVec 128} {N j : Nat} (hs : LoopStatic s0 k H N) (hI : LoopInv s0 s nonce c k H nxt j)
+    (hj : j < N) : LoopPre s nonce (c + 8 * j) k H := by
+  have hrd := rd_of_others hI.others
+  have hwr := wr_of_others hI.others
+  refine ⟨roundPre_of_inv hs hI hj.le, fun i hi => ?_, fun i hi => ?_⟩
   · rw [hrd, hwr, hI.x0, add_128]; exact inRegions_append (hs.rbuf _ (by omega))
   · rw [hwr, hI.x2, add_128]; exact hs.rbuf _ (by omega)
 
@@ -193,13 +211,13 @@ theorem block_inv {s0 s : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVec 1
     rw [add_128, add_ofNat, add_sub_left, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
     omega]
 
-theorem holds_lt_of_flags {g g' : VG.AArch64.State} (h : flags g = flags g') :
-    CondCode.lt.holds g = CondCode.lt.holds g' := by
+theorem holds_lo_of_flags {g g' : VG.AArch64.State} (h : flags g = flags g') :
+    CondCode.lo.holds g = CondCode.lo.holds g' := by
   simp only [flags, Prod.mk.injEq] at h
   simp only [CondCode.holds, h]
 
 theorem holds_flagsAdd (g g' : VG.AArch64.State) (a b : BitVec 64) :
-    CondCode.lt.holds (g.flagsAdd a b true) = CondCode.lt.holds (g'.flagsAdd a b true) := rfl
+    CondCode.lo.holds (g.flagsAdd a b true) = CondCode.lo.holds (g'.flagsAdd a b true) := rfl
 
 /-- `x0` after iteration `j`: `128 (j + 1)` past where the loop began. -/
 theorem x0_step (p : Addr) (j : Nat) :
@@ -221,15 +239,15 @@ set_option maxHeartbeats 1000000 in
 theorem encStep {s0 : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVec 128} {H : BitVec 128} {N : Nat}
     (hs : LoopStatic s0 k H N) (j : Nat) (s : S) (hI : LoopInv s0 s nonce c k H (outs s0 nonce c k) j)
     (hj : j < N) :
-    ∃ s' t, Exec I (.block AesGcm8x192.encLoop) s t s' ∧ I.eval (.flags .lt) s' = some (goOn s0 j) ∧
+    ∃ s' t, Exec I (.block AesGcm8x192.encLoop) s t s' ∧ I.eval (.flags .lo) s' = some (goOn s0 j) ∧
       LoopInv s0 s' nonce c k H (outs s0 nonce c k) (j + 1) := by
   obtain ⟨s', t, hx, hb, hg, hc, h30, hx0, hx2, hm, hf, hfr⟩ :=
     encLoop_ok s nonce (c + 8 * j) k H (loopPre_of_inv hs hI hj)
   have hblk : ∀ i < 8, block s.vg.mem (s.vg.gpr .x0) i ^^^ keystream nonce (c + 8 * j) k i =
       outs s0 nonce c k j i := fun i hi => by rw [block_inv hs hI hj hi]; rfl
   refine ⟨s', t, Exec.block hx, ?_, ?_⟩
-  · show some (CondCode.lt.holds s'.vg) = some (goOn s0 j)
-    rw [holds_lt_of_flags hf, goOn, hI.x0, hI.gpr .x5 (by decide) (by decide), x0_step, holds_flagsAdd s.vg s0.vg]
+  · show some (CondCode.lo.holds s'.vg) = some (goOn s0 j)
+    rw [holds_lo_of_flags hf, goOn, hI.x0, hI.gpr .x5 (by decide) (by decide), x0_step, holds_flagsAdd s.vg s0.vg]
   refine ⟨by rw [hx0, hI.x0, x0_step], by rw [hx2, hI.x2, x0_step], fun r h0 h2 => ?_,
     hfr.others.trans hI.others, hfr.sp.trans hI.sp, hfr.x29.trans hI.x29, ?_, fun i hi => ?_, ?_,
     fun i hi => ?_, ?_, ?_⟩
@@ -247,15 +265,15 @@ set_option maxHeartbeats 1000000 in
 theorem decStep {s0 : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVec 128} {H : BitVec 128} {N : Nat}
     (hs : LoopStatic s0 k H N) (j : Nat) (s : S) (hI : LoopInv s0 s nonce c k H (ins s0) j)
     (hj : j < N) :
-    ∃ s' t, Exec I (.block AesGcm8x192.decLoop) s t s' ∧ I.eval (.flags .lt) s' = some (goOn s0 j) ∧
+    ∃ s' t, Exec I (.block AesGcm8x192.decLoop) s t s' ∧ I.eval (.flags .lo) s' = some (goOn s0 j) ∧
       LoopInv s0 s' nonce c k H (ins s0) (j + 1) := by
   obtain ⟨s', t, hx, hb, hg, hc, h30, hx0, hx2, hm, hf, hfr⟩ :=
     decLoop_ok s nonce (c + 8 * j) k H (loopPre_of_inv hs hI hj)
   have hblk : ∀ i < 8, block s.vg.mem (s.vg.gpr .x0) i ^^^ keystream nonce (c + 8 * j) k i =
       outs s0 nonce c k j i := fun i hi => by rw [block_inv hs hI hj hi]; rfl
   refine ⟨s', t, Exec.block hx, ?_, ?_⟩
-  · show some (CondCode.lt.holds s'.vg) = some (goOn s0 j)
-    rw [holds_lt_of_flags hf, goOn, hI.x0, hI.gpr .x5 (by decide) (by decide), x0_step, holds_flagsAdd s.vg s0.vg]
+  · show some (CondCode.lo.holds s'.vg) = some (goOn s0 j)
+    rw [holds_lo_of_flags hf, goOn, hI.x0, hI.gpr .x5 (by decide) (by decide), x0_step, holds_flagsAdd s.vg s0.vg]
   refine ⟨by rw [hx0, hI.x0, x0_step], by rw [hx2, hI.x2, x0_step], fun r h0 h2 => ?_,
     hfr.others.trans hI.others, hfr.sp.trans hI.sp, hfr.x29.trans hI.x29, ?_, fun i hi => ?_, ?_,
     fun i hi => ?_, ?_, ?_⟩

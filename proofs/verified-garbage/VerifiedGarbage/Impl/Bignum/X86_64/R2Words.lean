@@ -110,13 +110,13 @@ for `d = m[w - 1]`, by 64 bits of restoring division, into the first word of
 the temporary (at `r8`). -/
 def recip : Prog isa :=
   .seq (.block [.mov .rsi (.mem (ix .r10 .r12 (-8))), .mov .rdx (.reg .rsi), .alu .xor .rdx (.imm (-1)),
-      .mov .rax (.imm (-1)), .mov32 .rcx (.imm 0), .mov32 .r13 (.imm 64)])
+      .mov .rax (.imm (-1)), .alu32 .xor .rcx (.reg .rcx), .mov32 .r13 (.imm 64)])
     (.seq (.loop (.block divBit) .ne) (.block [.store (at0 .r8) .rcx]))
 
 /-- Word 0 of `t = x 2^64 - q̂ m`: `0 - lo(q̂ m₀)`, its borrow into `rbp`
 (a mask) and `hi(q̂ m₀)` into `r9`. -/
 def subHead : List Instr :=
-  [.mov .rax (.mem (at0 .r10)), .mul .rcx, .mov .r9 (.reg .rdx), .mov32 .rdx (.imm 0),
+  [.mov .rax (.mem (at0 .r10)), .mul .rcx, .mov .r9 (.reg .rdx), .alu32 .xor .rdx (.reg .rdx),
     .alu .sub .rdx (.reg .rax), .store (at0 .r8) .rdx, cfToRbp]
 
 /-- Word `i = r14` of `t`: `x[i - 1] - lo(q̂ mᵢ + r9) - borrow`, and
@@ -136,7 +136,7 @@ def mulSub : Prog isa := .seq (.block subHead) (.seq (wordLoop 1 subBody) (.bloc
 /-- The mask of `t`'s sign (the top bit of its word `w`) into `r11`, and no
 carry in `rbp`. -/
 def addHead : List Instr :=
-  [.mov .rax (.mem (ix .r8 .r12)), .alu .add .rax (.reg .rax), .alu .sbb .r11 (.reg .r11), .mov32 .rbp (.imm 0)]
+  [.mov .rax (.mem (ix .r8 .r12)), .alu .add .rax (.reg .rax), .alu .sbb .r11 (.reg .r11), .alu32 .xor .rbp (.reg .rbp)]
 
 /-- Word `i = r14` of `t := t + (m & mask)`. -/
 def addBody : List Instr :=
@@ -167,30 +167,33 @@ def steps : Prog isa :=
 
 /-- Word `i = r14` of `x := 0 - m`, the borrow in `rbp`. -/
 def negBody : List Instr :=
-  [.mov32 .rax (.imm 0), cfFromRbp, .alu .sbb .rax (.mem (ix .r10 .r14)), cfToRbp, .store (ix .rbx .r14) .rax]
+  [.alu32 .xor .rax (.reg .rax), cfFromRbp, .alu .sbb .rax (.mem (ix .r10 .r14)), cfToRbp, .store (ix .rbx .r14) .rax]
 
 variable (mul : Nat → Nat → Nat → Prog isa)
 
+/-! `sh name c` is how code `c`, which others use too, is included: in place
+(the default), or by a call of the function `name` (`Code.call`). -/
+
 /-- `x := R - m`, `v`, `w / 4` steps, and two squarings. -/
-def fast : Prog isa := seqs [
+def fast (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := seqs [
   .block [.mov .rbx (.mem (hdr (sArr aR2))), .mov .r10 (.mem (hdr (sArr aN))), .mov .r12 (.mem (hdr sW)),
-    .mov .r8 (.mem (hdr (sArr aTmp))), .mov32 .rbp (.imm 0)],
+    .mov .r8 (.mem (hdr (sArr aTmp))), .alu32 .xor .rbp (.reg .rbp)],
   wordLoop 0 negBody,
-  recip,
+  sh "vg_bignum_recip" recip,
   .block [.mov .rcx (.mem (hdr sW)), .shift .shr .rcx 2],
-  steps,
+  sh "vg_bignum_r2_steps" steps,
   R2Squares.run mul 1]
 
 /-- `vg_rsa_public`'s computation of `R² mod m`: `2^(b - 1)` for the bit
 length `b` of `m`, doubled `64 - j + w` times (for the top bit `j` of its top
 word), and squared six times. -/
-def old : List (Prog isa) := [
+def old (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
   .block [.mov .rax (.mem (ix .r10 .r12 (-8)))],
   topBit,
   .block [.store (hdr sCnt) .rcx, .mov .rcx (.reg .r12), .alu .sub .rcx (.imm 1)],
   setWord aR2 .rcx,
   .block [.mov .rcx (.mem (hdr sCnt)), .alu .add .rcx (.mem (hdr sW))],
-  doubles aN aAcc aTmp aR2 sCnt,
+  sh "vg_bignum_doubles_r2" (doubles aN aAcc aTmp aR2 sCnt),
   R2Squares.run mul 5]
 
 /-- ZF set iff the top bit of `m`'s top word is set and `w` (`r12`) is a
@@ -200,6 +203,7 @@ def fastTest : List Instr :=
     .alu .and .rcx (.imm 3), .alu .or .rax (.reg .rcx)]
 
 /-- `R² mod m` by `fast` when it applies, by `old` otherwise. -/
-def choice : Prog isa := .seq (.block fastTest) (.ite .e (fast mul) (seqs (old mul)))
+def choice (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  .seq (.block fastTest) (.ite .e (fast mul sh) (seqs (old mul sh)))
 
 end VG.Impl.Bignum.X86_64.R2Words

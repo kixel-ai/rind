@@ -1,0 +1,41 @@
+module
+public import Rind.Leakage
+public import Rind.VgMlKemSpec
+public import Rind.VgChaCha20Poly1305
+public import VerifiedGarbage.Spec.MlKem.EncapsH
+public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
+public import VerifiedGarbage.Spec.ChaCha20.Contract
+@[expose] public section
+namespace rind.leakage
+open VG
+
+def project {M : ISA} (c : Contract M) : Inputs M := ⟨c.pre, c.pub⟩
+
+theorem keyGen_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    keyGenContract A stack = project (VG.Spec.MlKem.keyGenContract A stack) := by
+  rw [← show VG.Spec.Sha3.sha3_512 = spec.sha3_512 from funext spec.vgMlKem.vg_sha3_512]
+  rfl
+
+theorem encapsH_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    encapsHContract A stack = project (VG.Spec.MlKem.encapsHContract A stack) := by
+  rw [← show VG.Spec.Sha3.sha3_256 = spec.sha3_256 from funext spec.vgMlKem.vg_sha3_256]
+  rfl
+
+theorem openZero_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    openZeroContract A stack = project (VG.Spec.ChaCha20Poly1305.openZeroContract A stack) := by
+  have h : openLeak A.ptrBits = VG.Spec.ChaCha20Poly1305.openLeak A.ptrBits := by
+    funext key nonce aad al data len tag m
+    unfold openLeak VG.Spec.ChaCha20Poly1305.openLeak
+    rw [spec.vg.vgOpen_eq _ _ _ _ _ (by simp [VG.Spec.Poly1305.bytesAt]) (by simp [VG.Spec.Poly1305.bytesAt])]
+    simp only [bytes, VG.Spec.Poly1305.bytesAt]
+    have e (b : Bool) (x : List (BitVec 8)) : (if b then some x else none).isSome = b := by cases b <;> rfl
+    exact congrArg (fun b : Bool => [if b then 1 else 0]) (e _ _).symm
+  rw [openZeroContract, h]
+  rfl
+
+theorem chacha20Init_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    chacha20InitContract A stack = project (VG.Spec.ChaCha20.initContract A stack) := rfl
+
+theorem chacha20Apply_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    chacha20ApplyContract A stack = project (VG.Spec.ChaCha20.applyContract A stack) := rfl
+end rind.leakage

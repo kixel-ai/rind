@@ -297,7 +297,8 @@ fn compare_and_zero() {
 
 /// Checks the guard pages fault, by reading one byte before and after a
 /// placed buffer in a forked child. A fork, not a new process, so it runs
-/// under the same qemu runner as the parent.
+/// under the same qemu runner as the parent. The expected fault must leave
+/// no core dump under qemu-user or natively.
 #[test]
 fn planted_over_read_faults() {
     for before in [true, false] {
@@ -308,15 +309,26 @@ fn planted_over_read_faults() {
         } else {
             guarded.before_end(64).as_ptr().wrapping_add(64)
         };
-        // SAFETY: the child calls only async-signal-safe functions before
-        // `_exit`, as a fork of a threaded process must.
+        // SAFETY: the child's libc calls are async-signal-safe except for
+        // setrlimit, whose locks are accounted for below.
         let pid = unsafe { libc::fork() };
         assert!(pid >= 0);
         if pid == 0 {
-            // SAFETY: restores the default action, so a sanitizer's handler
-            // cannot turn the fault into an ordinary exit, then makes the
-            // deliberate out-of-bounds read the guard page must catch.
+            // SAFETY: glibc, Bionic and libSystem implement setrlimit with a
+            // bare syscall. musl takes a lock that no test thread holds
+            // across fork. The limit changes only in the child. Restoring
+            // the default actions lets the deliberate fault kill the child.
             unsafe {
+                if libc::setrlimit(
+                    libc::RLIMIT_CORE,
+                    &libc::rlimit {
+                        rlim_cur: 0,
+                        rlim_max: 0,
+                    },
+                ) != 0
+                {
+                    libc::_exit(2);
+                }
                 libc::signal(libc::SIGSEGV, libc::SIG_DFL);
                 libc::signal(libc::SIGBUS, libc::SIG_DFL);
                 core::ptr::read_volatile(past);
@@ -326,6 +338,10 @@ fn planted_over_read_faults() {
         let mut status = 0;
         // SAFETY: waits on the child just forked.
         assert_eq!(unsafe { libc::waitpid(pid, &mut status, 0) }, pid);
+        assert!(
+            !(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 2),
+            "setrlimit(RLIMIT_CORE) failed in the child",
+        );
         assert!(
             libc::WIFSIGNALED(status)
                 && matches!(libc::WTERMSIG(status), libc::SIGSEGV | libc::SIGBUS),

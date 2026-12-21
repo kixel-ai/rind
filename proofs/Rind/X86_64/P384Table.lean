@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.Funs
 public import Rind.P384Group
 @[expose] public section
-open Aeneas Aeneas.Std rind.spec
+open Aeneas Aeneas.Std rind.spec rind.x86_64.nist
 
 /-!
 # rind's P-384 comb tables

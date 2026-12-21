@@ -38,8 +38,8 @@ structure Cfg where
   (`Naf.table`). -/
   coZ : Bool := false
   /-- The width of the generator's digits: seven, stored as bytes, or nine,
-  as sixteen-bit words (`FastNaf.prepN16`), for a table of `[m]G` for
-  `m ≤ 256` at `tsym`. -/
+  as sixteen-bit words (`FastNaf.prepN16`), for a table of `[m]G` for the
+  odd `m` below 256 at `tsym` (`Joint.fixedAddress`'s `odd`). -/
   gw : Nat := 7
   /-- The Jacobian doubling of the digits' additions (of equal points) and
   of the table of `Q`'s odd multiples: `dblJMul` for `a = -3`. -/
@@ -52,6 +52,13 @@ structure Cfg where
   (`PointOps.tailCall`) inline rather than as a call: only for the proofs,
   whose code is the emitted code's with its calls inlined at every depth. -/
   flat : Bool := false
+  /-- How many fewer bits than `64 n` the scalars have: the loop starts at
+  their top bit (unless `peel`). -/
+  skip : Nat := 0
+  /-- Whether the products of the co-Z table of `Q`'s odd multiples and of
+  its cache in a loop (`Naf.cacheTable`) are calls (`Mont.callOf`) where the
+  rest of the loop's are written out (`Mod.inl`): they run once. -/
+  coldTable : Bool := false
 
 /-- The scalars' digits for width nine, by the recoding without branches on the scalars' bits. -/
 def prepB (c : Cfg) (u v : Nat) : Prog isa :=
@@ -91,15 +98,18 @@ def fixedDigit (c : Cfg) (fin : Prog isa := PointOps.tailBody c.K c.dbl) : Prog 
 
 def digits (c : Cfg) (fin : Prog isa := PointOps.tailBody c.K c.dbl) : Prog isa := .seq (cachedDigit c fin) (fixedDigit c fin)
 
-/-- The loop's first value of the counter `rbx`. -/
-def top (c : Cfg) : Nat := if c.peel then 64*c.K.M.n else 64*c.K.M.n+1
+/-- How many bits the scalars have. -/
+def sbits (c : Cfg) : Nat := 64*c.K.M.n-c.skip
 
-/-- The doubling but in the first iteration (`rbx = 64 n`, the counter
+/-- The loop's first value of the counter `rbx`. -/
+def top (c : Cfg) : Nat := if c.peel then 64*c.K.M.n else sbits c+1
+
+/-- The doubling but in the first iteration (`rbx = sbits c`, the counter
 public), where `R` is `O`: the loop runs the top digit's additions too,
 rather than a copy of them before it (unless `peel`). -/
 def guardDouble (c : Cfg) (double : Prog isa) : Prog isa :=
   if c.peel then double
-  else .seq (.block [.alu .cmp .rbx (.imm (BitVec.ofNat 32 (64*c.K.M.n)))]) (.ite .e (.block []) double)
+  else .seq (.block [.alu .cmp .rbx (.imm (BitVec.ofNat 32 (sbits c)))]) (.ite .e (.block []) double)
 
 def step (c : Cfg) (double : Prog isa)
     (fin : Prog isa := PointOps.tailBody c.K c.dbl) : Prog isa :=
@@ -114,7 +124,7 @@ def run (c : Cfg) (double : Prog isa)
 def cacheCode (c : Cfg) : Prog isa :=
   if c.cacheUnroll then
     if c.K.M.adx then Naf.cacheUnrolled c.K.M c.K.tbl c.cache 8 else Naf.cacheStaged c.K.M c.K.tbl c.cache c.K.E.x
-  else Naf.cacheTable c.K.M c.K.tbl c.cache c.K.E.x
+  else Naf.cacheTable { c.K.M with inl := c.K.M.inl && !c.coldTable } c.K.tbl c.cache c.K.E.x
 
 /-- `E`'s `Z²` and `Z³` at `selected`, which the cached addition reads. -/
 def cacheE (c : Cfg) : List FOp :=
@@ -132,7 +142,7 @@ and `Z³` (`cacheE`), and to the table's ninth entry; then `Q` in the first
 entry and `R`, and seven steps `R = R + E` (`tableCallStep`). -/
 def tableCall (c : Cfg) (C : Impl.Weierstrass.PointOps.Curve) : Prog isa :=
   .seq (.block (copyPt c.K.M.n c.K.R c.K.P)) <|
-  .seq (PointOps.doubleCall C c.K c.dbl) <|
+  .seq (PointOps.doubleCall C c.K c.dbl c.flat) <|
   .seq (.block (copyPt c.K.M.n c.K.E c.K.R ++ copyPt c.K.M.n (Naf.twice c.K) c.K.R)) <|
   .seq (fprogB c.K.M (cacheE c)) <|
   .seq (.block (copyPt c.K.M.n (c.K.tblPt 1) c.K.P ++ copyPt c.K.M.n c.K.R c.K.P ++
@@ -140,16 +150,20 @@ def tableCall (c : Cfg) (C : Impl.Weierstrass.PointOps.Curve) : Prog isa :=
   .loop (tableCallStep c C) .b
 
 /-- The table of `Q`'s odd multiples: by co-Z arithmetic (`coZ`), by calls
-where the digits' additions are calls (`pts`), else `Naf.table`. -/
-def tableCode (c : Cfg) : Prog isa :=
-  if c.coZ then Naf.tableCoZ c.K else
+where the digits' additions are calls (`pts`), else `Naf.table`, its
+additions' doubling of equal points `dc`. -/
+def tableCode (c : Cfg) (dc : Prog isa := fprogB c.K.M (c.dbl c.K.S c.K.R c.K.D)) : Prog isa :=
+  if c.coZ then Naf.tableCoZ c.K (c.K.M.inl && !c.coldTable) else
   match c.pts with
   | some C => tableCall c C
-  | none => Naf.table c.K c.dbl
+  | none => Naf.table c.K c.dbl dc
 
+/-- The joint loop: the table (`tableCode`, with `dc`), the cache, and the
+digits, doubling by `double`, their additions ending with `fin`. -/
 def window (c : Cfg) (double : Prog isa)
-    (fin : Prog isa := PointOps.tailBody c.K c.dbl) : Prog isa :=
-  .seq (tableCode c) <| .seq (cacheCode c) <|
+    (fin : Prog isa := PointOps.tailBody c.K c.dbl)
+    (dc : Prog isa := fprogB c.K.M (c.dbl c.K.S c.K.R c.K.D)) : Prog isa :=
+  .seq (tableCode c dc) <| .seq (cacheCode c) <|
     .seq (.block (Jacobian.infinity c.K c.K.R ++ [.mov32 .rbx (.imm (BitVec.ofNat 32 (top c)))])) (run c double fin)
 
 end VG.Impl.Weierstrass.X86_64.Joint

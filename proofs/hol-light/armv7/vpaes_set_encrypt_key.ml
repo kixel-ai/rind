@@ -67,7 +67,7 @@ let VPAES_KEY_PREHEAT_CORRECT = prove
             read Q10 s = word 0x040703090a0b0c020e05060f0d080180 /\
             read Q11 s = word 0x030d0e0c0205080901040a060f0b0780 /\
             read Q12 s = word 0x5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b /\
-            read events s = APPEND [EventJump (word (pc + 0x668),ret);
+            read events s = APPEND [EventJump (word (pc + 0x668),ret,T);
               EventLoad (word (pc + 0x600),16); EventLoad (word (pc + 0xc0),32)] e)
        (MAYCHANGE [PC; R10; R11] ,, MAYCHANGE [Q8; Q9; Q10; Q11; Q12] ,, MAYCHANGE [events])`,
   REWRITE_TAC[fst VPAES_CTR32_EXEC; APPEND] THEN REPEAT STRIP_TAC THEN
@@ -88,7 +88,7 @@ let VPAES_SCHEDULE_TRANSFORM_CORRECT = prove
             read events s = e)
        (\s. read PC s = ret /\ read Q0 s = vpaes_transform lo hi x /\
             read events s =
-              CONS (EventJump (word (pc + 0x8a0),ret)) (CONS (EventLoad (table,32)) e))
+              CONS (EventJump (word (pc + 0x8a0),ret,T)) (CONS (EventLoad (table,32)) e))
        (MAYCHANGE [PC] ,, MAYCHANGE [Q0; Q1; Q2; Q14; Q15] ,, MAYCHANGE [events])`,
   REWRITE_TAC[fst VPAES_CTR32_EXEC] THEN REPEAT STRIP_TAC THEN
   MAP_EVERY (fun (v,c) -> GHOST_INTRO_TAC v c)
@@ -121,7 +121,7 @@ let VPAES_SCHEDULE_192_SMEAR_CORRECT = prove
             read PC s = ret /\
             read Q0 s = word_join pair (word_join b (a:int32):int64) /\
             read Q6 s = word_join pair (word 0:int64) /\
-            read events s = CONS (EventJump (word (pc + 0x7d4),ret)) e)
+            read events s = CONS (EventJump (word (pc + 0x7d4),ret,T)) e)
        (MAYCHANGE [PC] ,, MAYCHANGE [Q0; Q1; Q6] ,, MAYCHANGE [events])`,
   REWRITE_TAC[fst VPAES_CTR32_EXEC] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
   REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC (1--10) THEN
@@ -160,7 +160,7 @@ let VPAES_SCHEDULE_LOW_ROUND_CORRECT = prove
        (\s. let y = word_xor (vpaes_prefix_xor k)
                             (vpaes_tmap (usimd16 (aes_sub_byte joined_GF2) x)) in
             read PC s = ret /\ read Q0 s = y /\ read Q7 s = y /\
-            read events s = CONS (EventJump (word (pc + 0x874),ret))
+            read events s = CONS (EventJump (word (pc + 0x874),ret,T))
                                  (CONS (EventLoad (word (pc + 0x120),32)) e))
        (MAYCHANGE [PC; R11] ,, MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q7; Q14; Q15] ,,
         MAYCHANGE [events])`,
@@ -202,7 +202,7 @@ let VPAES_SCHEDULE_ROUND_CORRECT = prove
        (\s. let y = word_xor (vpaes_prefix_xor (word_xor k (word_ushr rc 120)))
                      (vpaes_tmap (usimd16 (aes_sub_byte joined_GF2) (vpaes_rotword x))) in
             read PC s = ret /\ read Q0 s = y /\ read Q7 s = y /\ read Q8 s = word_rol rc 8 /\
-            read events s = CONS (EventJump (word (pc + 0x874),ret))
+            read events s = CONS (EventJump (word (pc + 0x874),ret,T))
                                  (CONS (EventLoad (word (pc + 0x120),32)) e))
        (MAYCHANGE [PC; R11] ,, MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q7; Q8; Q14; Q15] ,,
         MAYCHANGE [events])`,
@@ -242,9 +242,9 @@ let VPAES_SCHEDULE_MANGLE_ENCRYPT_CORRECT = prove
             read R8 s = word_and (word_add shift (word 48)) (word 0xffffffbf) /\
             read (memory :> bytes128 (word_add dst (word 16))) s = vpaes_key j x /\
             read events s = APPEND
-              [EventJump (word (pc + 0x9ac),ret); EventStore (word_add dst (word 16),16);
-               EventJump (word (pc + 0x8f0),word (pc + 0x998)); EventLoad (shift,16);
-               EventJump (word (pc + 0x8c0),word (pc + 0x8c4)); EventLoad (word pc,16)] e)
+              [EventJump (word (pc + 0x9ac),ret,T); EventStore (word_add dst (word 16),16);
+               EventJump (word (pc + 0x8f0),word (pc + 0x998),T); EventLoad (shift,16);
+               EventJump (word (pc + 0x8c0),word (pc + 0x8c4),F); EventLoad (word pc,16)] e)
        (MAYCHANGE [PC; R2; R8; R11] ,, MAYCHANGE [Q1; Q2; Q3; Q4; Q5] ,,
         MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes128 (word_add dst (word 16))] ,,
         MAYCHANGE [events])`,
@@ -312,9 +312,9 @@ let VPAES_SCHEDULE_LAST_ENCRYPT_CORRECT = prove
             read (memory :> bytes128 (word_add dst (word 16))) s = vpaes_key_last j x /\
             read events s = APPEND
               [EventStore (word_add dst (word 16),16);
-               EventJump (word (pc + 0x8a0),word (pc + 0x7a0)); EventLoad (word (pc + 0x610),32);
-               EventJump (word (pc + 0x79c),word (pc + 0x880)); EventLoad (shift,16);
-               EventJump (word (pc + 0x778),word (pc + 0x77c))] e)
+               EventJump (word (pc + 0x8a0),word (pc + 0x7a0),T); EventLoad (word (pc + 0x610),32);
+               EventJump (word (pc + 0x79c),word (pc + 0x880),T); EventLoad (shift,16);
+               EventJump (word (pc + 0x778),word (pc + 0x77c),F)] e)
        (MAYCHANGE [PC; LR; R2; R11] ,, MAYCHANGE [Q0; Q1; Q2; Q14; Q15] ,,
         MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes128 (word_add dst (word 16))] ,,
         MAYCHANGE [events])`,
@@ -624,6 +624,27 @@ let VPAES_CODE_RANGE_TAC =
   ONCE_REWRITE_TAC[WORD_ADD] THEN MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN
   EXISTS_TAC `0xbe4` THEN ASM_REWRITE_TAC[] THEN ARITH_TAC;;
 
+let VPAES_SCHEDULE_START_TAC extra =
+  REWRITE_TAC[SOME_FLAGS; fst VPAES_CTR32_EXEC; APPEND] THEN REPEAT STRIP_TAC THEN extra THEN
+  GHOST_INTRO_TAC `q0:int128` `read Q0` THEN ENSURES_INIT_TAC "s0" THEN
+  W(fun (asl,_) -> MAP_EVERY (fun (_,th) ->
+    try STRIP_ASSUME_TAC (MATCH_MP VPAES_BYTES128_HALVES th) with Failure _ -> ALL_TAC) asl) THEN
+  CTR_STEPS_TAC [1] THEN
+  MP_TAC(SPECL [`pc:num`; `word (pc + 0x678):int32`; `read events s1`] VPAES_KEY_PREHEAT_CORRECT) THEN
+  ASM_REWRITE_TAC[fst VPAES_CTR32_EXEC; APPEND] THEN ANTS_TAC THENL [VPAES_CODE_RET_TAC; ALL_TAC] THEN
+  AARCH32_BIGSTEP_TAC VPAES_CTR32_EXEC "s2" THEN CTR_STEPS_TAC (3--6) THEN
+  MP_TAC(SPECL [`pc:num`; `word (pc + 0xe0):int32`;
+                `word 0xcabae09052227808c2b2e8985a2a7000:int128`;
+                `word 0xcd80b1fcb0fdcc814c01307d317c4d00:int128`;
+                `x:int128`; `word (pc + 0x688):int32`; `read events s6`]
+    VPAES_SCHEDULE_TRANSFORM_CORRECT) THEN
+  ASM_REWRITE_TAC[fst VPAES_CTR32_EXEC; VPAES_TRANSFORM_IPT] THEN
+  ANTS_TAC THENL [CONJ_TAC THENL [VPAES_CODE_RANGE_TAC; VPAES_CODE_RET_TAC]; ALL_TAC] THEN
+  FIRST_ASSUM(STRIP_ASSUME_TAC o MATCH_MP VPAES_IPT_LOAD) THEN
+  AARCH32_BIGSTEP_TAC VPAES_CTR32_EXEC "s7" THENL
+   [ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN CONV_TAC(TOP_DEPTH_CONV VP_ADDR_CONV) THEN
+    ASM_REWRITE_TAC[]; ALL_TAC];;
+
 let VPAES_SCHEDULE_FIRST_ENCRYPT_CORRECT = prove
  (`!pc src dst x e.
      aarch32_nowrap (word pc) 0xbe4 /\ aarch32_nowrap src 16 /\ aarch32_nowrap dst 16 /\
@@ -643,32 +664,16 @@ let VPAES_SCHEDULE_FIRST_ENCRYPT_CORRECT = prove
             read Q12 s = word 0x5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b /\
             read (memory :> bytes128 dst) s = vpaes_tmap x /\
             read events s = APPEND
-              [EventJump (word (pc + 0x6a0),word (pc + 0x6b8)); EventStore (dst,16);
-               EventJump (word (pc + 0x698),word (pc + 0x69c));
-               EventJump (word (pc + 0x8a0),word (pc + 0x688)); EventLoad (word (pc + 0xe0),32);
-               EventJump (word (pc + 0x684),word (pc + 0x880)); EventLoad (src,16);
-               EventJump (word (pc + 0x668),word (pc + 0x678)); EventLoad (word (pc + 0x600),16);
-               EventLoad (word (pc + 0xc0),32); EventJump (word (pc + 0x674),word (pc + 0x650))] e)
+              [EventJump (word (pc + 0x6a0),word (pc + 0x6b8),T); EventStore (dst,16);
+               EventJump (word (pc + 0x698),word (pc + 0x69c),F);
+               EventJump (word (pc + 0x8a0),word (pc + 0x688),T); EventLoad (word (pc + 0xe0),32);
+               EventJump (word (pc + 0x684),word (pc + 0x880),T); EventLoad (src,16);
+               EventJump (word (pc + 0x668),word (pc + 0x678),T); EventLoad (word (pc + 0x600),16);
+               EventLoad (word (pc + 0xc0),32); EventJump (word (pc + 0x674),word (pc + 0x650),T)] e)
        (MAYCHANGE [PC; LR; R0; R8; R10; R11] ,,
         MAYCHANGE [Q0; Q1; Q2; Q4; Q7; Q8; Q9; Q10; Q11; Q12; Q14; Q15] ,,
         MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes128 dst] ,, MAYCHANGE [events])`,
-  REWRITE_TAC[SOME_FLAGS; fst VPAES_CTR32_EXEC; APPEND] THEN REPEAT STRIP_TAC THEN
-  GHOST_INTRO_TAC `q0:int128` `read Q0` THEN ENSURES_INIT_TAC "s0" THEN
-  FIRST_ASSUM(STRIP_ASSUME_TAC o MATCH_MP VPAES_BYTES128_HALVES) THEN CTR_STEPS_TAC [1] THEN
-  MP_TAC(SPECL [`pc:num`; `word (pc + 0x678):int32`; `read events s1`] VPAES_KEY_PREHEAT_CORRECT) THEN
-  ASM_REWRITE_TAC[fst VPAES_CTR32_EXEC; APPEND] THEN ANTS_TAC THENL [VPAES_CODE_RET_TAC; ALL_TAC] THEN
-  AARCH32_BIGSTEP_TAC VPAES_CTR32_EXEC "s2" THEN CTR_STEPS_TAC (3--6) THEN
-  MP_TAC(SPECL [`pc:num`; `word (pc + 0xe0):int32`;
-                `word 0xcabae09052227808c2b2e8985a2a7000:int128`;
-                `word 0xcd80b1fcb0fdcc814c01307d317c4d00:int128`;
-                `x:int128`; `word (pc + 0x688):int32`; `read events s6`]
-    VPAES_SCHEDULE_TRANSFORM_CORRECT) THEN
-  ASM_REWRITE_TAC[fst VPAES_CTR32_EXEC; VPAES_TRANSFORM_IPT] THEN
-  ANTS_TAC THENL [CONJ_TAC THENL [VPAES_CODE_RANGE_TAC; VPAES_CODE_RET_TAC]; ALL_TAC] THEN
-  FIRST_ASSUM(STRIP_ASSUME_TAC o MATCH_MP VPAES_IPT_LOAD) THEN
-  AARCH32_BIGSTEP_TAC VPAES_CTR32_EXEC "s7" THENL
-   [ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN CONV_TAC(TOP_DEPTH_CONV VP_ADDR_CONV) THEN
-    ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  VPAES_SCHEDULE_START_TAC ALL_TAC THEN
   CTR_STEPS_TAC (8--14) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
   REWRITE_TAC[WORD_RULE `word_add (word 48) (word (pc + 128)):int32 = word (pc + 176)`] THEN
   MATCH_MP_TAC VPAES_BYTES128_JOIN THEN ASM_REWRITE_TAC[]);;
@@ -767,7 +772,7 @@ let vpaes_store_key_tac sn j k ret post =
     VPAES_SCHEDULE_CALL_TAC sn (args @ [vpaes_at addr]) VPAES_SCHEDULE_MANGLE_ENCRYPT_CORRECT (srth::post) THEN
     FIRST_ASSUM(fun th -> RULE_ASSUM_TAC(REWRITE_RULE[MATCH_MP (el sr VPAES_SHIFT_NEXT) th]));;
 
-let VPAES_LOOP_128_TAC i =
+let VPAES_LOOP_128_TAC store i =
   let sn = 1 + 7*i and j = i+1 in
   let ks = `aes128_key_expansion key` in
   let k = vpaes_roundkey ks i and k' = vpaes_roundkey ks j in
@@ -779,16 +784,16 @@ let VPAES_LOOP_128_TAC i =
   RULE_ASSUM_TAC (CONV_RULE (TRY_CONV (RAND_CONV WORD_REDUCE_CONV))) THEN
   CTR_STEPS_TAC [sn+3;sn+4] THEN
   (if i < 9 then CTR_STEPS_TAC [sn+5] else ALL_TAC) THEN
-  if i = 9 then vpaes_store_key_tac (sn+5) j k' None []
+  if i = 9 then store (sn+5) j k' None []
   else
-    vpaes_store_key_tac (sn+6) j k' (Some 0x6d8) [] THEN
+    store (sn+6) j k' (Some 0x6d8) [] THEN
     CTR_STEPS_TAC [sn+7];;
 
 let VPAES_SCHEDULE_128_LOOP_CORRECT = prove
  (VPAES_SCHEDULE_128_LOOP_GOAL,
   META_EXISTS_TAC THEN REWRITE_TAC[SOME_FLAGS; fst VPAES_CTR32_EXEC] THEN
   REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC [1] THEN
-  MAP_EVERY VPAES_LOOP_128_TAC (0--9) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  MAP_EVERY (VPAES_LOOP_128_TAC vpaes_store_key_tac) (0--9) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
   CONJ_TAC THENL
    [CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC NUM_REDUCE_CONV THEN
     ASM_SIMP_TAC[VPAES_SCHEDULE_EL; ARITH; WORD_ADD_0; VPAES_128_FIRST];
@@ -838,7 +843,7 @@ let VPAES_192_SMEAR_TAC sn i ret =
   TRY (REWRITE_TAC[packed; VPAES_192_PACK (k+2)] THEN
        CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[] THEN NO_TAC);;
 
-let VPAES_LOOP_192_TAC i =
+let VPAES_LOOP_192_TAC store i =
   let sn = 3 + 18*i and k = 12*i and j = 3*i+1 in
   let state n = mk_var("s" ^ string_of_int (sn+n),`:aarch32state`) in
   let round n k index ret =
@@ -852,13 +857,13 @@ let VPAES_LOOP_192_TAC i =
   SUBGOAL_THEN (mk_eq(list_mk_icomb "read" [`Q0`;state 3],mk_comb(`vpaes_tmap`,vpaes_192_key (k+4)))) ASSUME_TAC THENL
    [ASM_REWRITE_TAC[VPAES_192_PACK (k+2); VPAES_192_PACK (k+4); VPAES_192_PACK (k+6)] THEN
     CONV_TAC AARCH32_SIMD_EXPAND_CONV THEN BITBLAST_TAC; ALL_TAC] THEN
-  CTR_STEPS_TAC [sn+4] THEN vpaes_store_key_tac (sn+5) j (vpaes_192_key (k+4)) (Some 0x704) [] THEN
+  CTR_STEPS_TAC [sn+4] THEN store (sn+5) j (vpaes_192_key (k+4)) (Some 0x704) [] THEN
   CTR_STEPS_TAC [sn+6] THEN VPAES_192_SMEAR_TAC (sn+7) (2*i) 0x708 THEN
-  CTR_STEPS_TAC [sn+8] THEN vpaes_store_key_tac (sn+9) (j+1) (vpaes_192_key (k+8)) (Some 0x70c) [] THEN
+  CTR_STEPS_TAC [sn+8] THEN store (sn+9) (j+1) (vpaes_192_key (k+8)) (Some 0x70c) [] THEN
   CTR_STEPS_TAC [sn+10] THEN round 11 (k+6) (2*i+1) 0x710 THEN CTR_STEPS_TAC [sn+12;sn+13] THEN
-  if i = 3 then vpaes_store_key_tac (sn+14) (j+2) (vpaes_192_key (k+12)) None []
+  if i = 3 then store (sn+14) (j+2) (vpaes_192_key (k+12)) None []
   else
-    CTR_STEPS_TAC [sn+14] THEN vpaes_store_key_tac (sn+15) (j+2) (vpaes_192_key (k+12)) (Some 0x71c) [] THEN
+    CTR_STEPS_TAC [sn+14] THEN store (sn+15) (j+2) (vpaes_192_key (k+12)) (Some 0x71c) [] THEN
     CTR_STEPS_TAC [sn+16] THEN VPAES_192_SMEAR_TAC (sn+17) (2*i+1) 0x720 THEN
     CTR_STEPS_TAC [sn+18];;
 
@@ -867,7 +872,7 @@ let VPAES_SCHEDULE_192_LOOP_CORRECT = prove
   META_EXISTS_TAC THEN REWRITE_TAC[SOME_FLAGS; fst VPAES_CTR32_EXEC] THEN
   REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC (1--3) THEN
   VPAES_192_USE_PAIR_TAC `Q6` `s3:aarch32state` 4 THEN
-  MAP_EVERY VPAES_LOOP_192_TAC (0--3) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  MAP_EVERY (VPAES_LOOP_192_TAC vpaes_store_key_tac) (0--3) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
   CONJ_TAC THENL
    [CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC NUM_REDUCE_CONV THEN
     ASM_SIMP_TAC[VPAES_SCHEDULE_EL; VPAES_192_KEY; ARITH; WORD_ADD_0];
@@ -904,24 +909,24 @@ let VPAES_DUP_INSN = prove
               vpaes_dup_last x`,
   GEN_TAC THEN VPAES_SPLIT_LANES_TAC [vpaes_dup_last] THEN REPEAT CONJ_TAC THEN BITBLAST_TAC);;
 
-let VPAES_LOOP_256_TAC i =
+let VPAES_LOOP_256_TAC store i =
   let sn = 1 + 17*i and j = 2*i+1 in
   let ks = `aes256_key_expansion hi lo` in
   let key j = vpaes_roundkey ks j in
   let highpost = [GSYM vpaes_next; el (j-1) VPAES_256_STEPS] in
   let initial = CONJUNCTS (SPECL [`hi:int128`; `lo:int128`] VPAES_256_FIRST) in
   CTR_STEPS_TAC [sn+1] THEN
-  vpaes_store_key_tac (sn+2) j (key j) (Some 0x740) initial THEN
+  store (sn+2) j (key j) (Some 0x740) initial THEN
   CTR_STEPS_TAC [sn+3;sn+4] THEN
   VPAES_SCHEDULE_CALL_TAC (sn+5)
    [`pc:num`; mk_comb(`vpaes_tmap`,key (j-1)); key j; VPAES_RC i; vpaes_at 0x748]
    VPAES_SCHEDULE_ROUND_CORRECT (highpost @ initial) THEN
   RULE_ASSUM_TAC(CONV_RULE(TRY_CONV (RAND_CONV WORD_REDUCE_CONV))) THEN
   CTR_STEPS_TAC [sn+6;sn+7] THEN
-  if i = 6 then vpaes_store_key_tac (sn+8) (j+1) (key (j+1)) None initial
+  if i = 6 then store (sn+8) (j+1) (key (j+1)) None initial
   else
     CTR_STEPS_TAC [sn+8] THEN
-    vpaes_store_key_tac (sn+9) (j+1) (key (j+1)) (Some 0x754) initial THEN
+    store (sn+9) (j+1) (key (j+1)) (Some 0x754) initial THEN
     CTR_STEPS_TAC ((sn+10)--(sn+14)) THEN
     RULE_ASSUM_TAC(REWRITE_RULE[VPAES_DUP_INSN; VPAES_DUP_TMAP]) THEN
     VPAES_SCHEDULE_CALL_TAC (sn+15)
@@ -934,7 +939,7 @@ let VPAES_SCHEDULE_256_LOOP_CORRECT = prove
  (VPAES_SCHEDULE_256_LOOP_GOAL,
   META_EXISTS_TAC THEN REWRITE_TAC[SOME_FLAGS; fst VPAES_CTR32_EXEC] THEN
   REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC [1] THEN
-  MAP_EVERY VPAES_LOOP_256_TAC (0--6) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  MAP_EVERY (VPAES_LOOP_256_TAC vpaes_store_key_tac) (0--6) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
   CONJ_TAC THENL
    [CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC NUM_REDUCE_CONV THEN
     ASM_SIMP_TAC[VPAES_SCHEDULE_EL; ARITH; WORD_ADD_0; VPAES_256_FIRST];
@@ -943,9 +948,10 @@ let VPAES_SCHEDULE_256_LOOP_CORRECT = prove
 (* From the public entry to its caller. The outer push saves 24 bytes of
    integer registers and 64 bytes of vector registers. The schedule core
    saves another 8 bytes before calling the first-key helper. *)
-let vpaes_setup_goal bits secret raw tail keys =
+let vpaes_setup_goal_at entry schedule bits secret raw tail keys =
   let size = bits / 8 and rounds = bits / 32 + 5 in
-  let body = vsubst [mk_small_numeral bits,`bits:num`; mk_small_numeral size,`size:num`;
+  let body = vsubst [mk_small_numeral entry,`entry:num`; schedule,`schedule:num->int128 list->int128 list`;
+     mk_small_numeral bits,`bits:num`; mk_small_numeral size,`size:num`;
      mk_small_numeral rounds,`rounds:num`; mk_small_numeral (rounds+2),`count:num`;
      raw,`raw:int128`;tail,`tail:int32->aarch32state->bool`;keys,`keys:int128 list`]
    `128 divides pc /\ aarch32_nowrap (word pc) 0xbe4 /\ aarch32_nowrap src size /\
@@ -954,14 +960,14 @@ let vpaes_setup_goal bits secret raw tail keys =
     ALL (nonoverlapping (word_sub stackpointer (word 96),96)) [word pc,0xbe4; src,size; dst,244] /\
     nonoverlapping (word pc,0xbe4) (dst,244) /\ nonoverlapping (src,size) (dst,244)
     ==> ensures aarch32
-      (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\ read PC s = word (pc + 0x9b0) /\
+      (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\ read PC s = word (pc + entry) /\
            read SP s = stackpointer /\ read LR s = returnaddress /\
            C_ARGUMENTS [src; word bits; dst] s /\
            read (memory :> bytes128 src) s = raw /\ tail src s /\ read events s = e)
       (\s. read PC s = returnaddress /\ C_RETURN s = word 0 /\
            read (memory :> bytes32 (word_add dst (word 240))) s = word rounds /\
            (!j. j < count ==> read (memory :> bytes128 (word_add dst (word (16*j)))) s =
-                           EL j (vpaes_schedule rounds keys)) /\
+                           EL j (schedule rounds (keys:int128 list))) /\
            (?e2. read events s = APPEND e2 e /\ e2 = f_events src dst pc stackpointer returnaddress /\
                  memaccess_inbounds e2 [word pc,0xbe4; src,size; word_sub stackpointer (word 96),96]
                                        [dst,244; word_sub stackpointer (word 96),96]))
@@ -972,9 +978,11 @@ let vpaes_setup_goal bits secret raw tail keys =
   let f = find (fun v -> name_of v = "f_events") (frees body) in
   rhs(concl(REWRITE_CONV[] (mk_exists(f,list_mk_forall(args,body)))));;
 
+let vpaes_setup_goal = vpaes_setup_goal_at 0x9b0 `vpaes_schedule`;;
+
 let VPAES_SUB96 = WORD_BLAST `word_sub (sp:int32) (word 96) = word_add sp (word 4294967200)`;;
 
-let VPAES_WRAPPER_IN_TAC loop size raw =
+let VPAES_WRAPPER_PUSH_TAC loop size =
   X_CHOOSE_THEN `f_events_callee:int32->num->aarch32_uarch_event list` (LABEL_TAC "loop")
     loop THEN META_EXISTS_TAC THEN
   REWRITE_TAC[fst VPAES_CTR32_EXEC; C_ARGUMENTS; C_RETURN;
@@ -988,7 +996,10 @@ let VPAES_WRAPPER_IN_TAC loop size raw =
   ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
   MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
     [`R7`; `R8`; `R9`; `R10`; `R11`; `Q4`; `Q5`; `Q6`; `Q7`] THEN
-  ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC (1--9) THEN
+  ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC (1--5);;
+
+let VPAES_WRAPPER_IN_TAC loop size raw =
+  VPAES_WRAPPER_PUSH_TAC loop size THEN CTR_STEPS_TAC (6--9) THEN
   VPAES_SCHEDULE_CALL_TAC 10 [`pc:num`; `src:int32`; `dst:int32`; raw]
     VPAES_SCHEDULE_FIRST_ENCRYPT_CORRECT [];;
 
@@ -1007,13 +1018,13 @@ let VPAES_LOAD_TAIL_TAC sn raw ret =
   TRY (ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN CONV_TAC(TOP_DEPTH_CONV VP_ADDR_CONV) THEN
        ASM_REWRITE_TAC[] THEN NO_TAC);;
 
-let VPAES_WRAPPER_OUT_TAC sn keys =
+let VPAES_WRAPPER_POP_TAC last sn keys =
   let step = "s" ^ string_of_int sn in
   REMOVE_THEN "loop" (MP_TAC o SPECL ([mk_comb(`read events:aarch32state->aarch32_uarch_event list`,
     mk_var(step,`:aarch32state`)); `pc:num`; `dst:int32`] @ keys)) THEN
   ASM_REWRITE_TAC[SOME_FLAGS; fst VPAES_CTR32_EXEC] THEN
   AARCH32_BIGSTEP_TAC VPAES_CTR32_EXEC ("s" ^ string_of_int (sn+1)) THEN
-  CTR_STEPS_TAC ((sn+2)--(sn+5)) THEN
+  CTR_STEPS_TAC ((sn+2)--(sn+last)) THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN
   CONJ_TAC THENL
    [SAFE_META_EXISTS_TAC allowed_vars_e THEN CONJ_TAC THENL [EXISTS_E2_TAC allowed_vars_e; ALL_TAC] THEN
@@ -1025,6 +1036,8 @@ let VPAES_WRAPPER_OUT_TAC sn keys =
                 WORD_BLAST `word_add sp (word 4294967272):int32 = word_add (word_sub sp (word 96)) (word 72)`] THEN
     DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC;
     REWRITE_TAC[VPAES_SUB96] THEN MONOTONE_MAYCHANGE_TAC];;
+
+let VPAES_WRAPPER_OUT_TAC = VPAES_WRAPPER_POP_TAC 5;;
 
 let VPAES_SET_ENCRYPT_KEY_128_SUBROUTINE_CORRECT = prove
  (vpaes_setup_goal 128 [`key:int128`] `word_bytereverse key:int128` `\a:int32 s:aarch32state. T`
@@ -1057,8 +1070,10 @@ let VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT = prove
 
 (* Instantiate the functional proof with the bytes of the initial state.
    Only the public key length selects an event function. *)
-let VPAES_SET_ENCRYPT_KEY_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
- (`!bits. bits = 128 \/ bits = 192 \/ bits = 256
+let prove_vpaes_setup_safe entry k128 k192 k256 =
+   REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
+ (vsubst [mk_small_numeral entry,`entry:num`]
+  `!bits. bits = 128 \/ bits = 192 \/ bits = 256
     ==> ?f_events. !e src dst pc stackpointer returnaddress.
      128 divides pc /\ aarch32_nowrap (word pc) 0xbe4 /\ aarch32_nowrap src (bits DIV 8) /\
      aarch32_nowrap dst 244 /\ aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
@@ -1066,7 +1081,7 @@ let VPAES_SET_ENCRYPT_KEY_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] 
      ALL (nonoverlapping (word_sub stackpointer (word 96),96)) [word pc,0xbe4; src,bits DIV 8; dst,244] /\
      nonoverlapping (word pc,0xbe4) (dst,244) /\ nonoverlapping (src,bits DIV 8) (dst,244)
      ==> ensures aarch32
-       (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\ read PC s = word (pc+0x9b0) /\
+       (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\ read PC s = word (pc+entry) /\
             read SP s = stackpointer /\ read LR s = returnaddress /\
             C_ARGUMENTS [src;word bits;dst] s /\ read events s = e)
        (\s. read PC s = returnaddress /\
@@ -1093,9 +1108,13 @@ let VPAES_SET_ENCRYPT_KEY_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] 
     REWRITE_TAC[WORD_BYTEREVERSE_BYTEREVERSE] THEN
     MATCH_MP_TAC(REWRITE_RULE[RIGHT_IMP_FORALL_THM] EVENTUALLY_MONO) THEN
     GEN_TAC THEN REWRITE_TAC[] THEN MESON_TAC[])
-  [VPAES_SET_ENCRYPT_KEY_128_SUBROUTINE_CORRECT,[first];
-   VPAES_SET_ENCRYPT_KEY_192_SUBROUTINE_CORRECT,[key192];
-   VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT,[first;last]]));;
+  [k128,[first];
+   k192,[key192];
+   k256,[first;last]]));;
+
+let VPAES_SET_ENCRYPT_KEY_SAFE = prove_vpaes_setup_safe 0x9b0
+  VPAES_SET_ENCRYPT_KEY_128_SUBROUTINE_CORRECT VPAES_SET_ENCRYPT_KEY_192_SUBROUTINE_CORRECT
+  VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT;;
 
 (* The key conversion walks the ShiftRows tables in the opposite order from
    key setup. Applying the three-term circulant again cancels its first

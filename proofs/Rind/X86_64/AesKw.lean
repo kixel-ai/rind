@@ -6,6 +6,7 @@ public import Rind.X86_64.CtEqual
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
+open rind.x86_64.aes
 
 /-- A word's 8 bytes as `to_ne_bytes` writes them, little-endian on rind's targets. -/
 abbrev le8 (a : U64) : List (BitVec 8) := a.bv.toLEBytes
@@ -39,11 +40,6 @@ theorem block_spec (a : U64) (ri : Std.Array U8 8#usize) :
   rw [s3_post2, s5_post, s4_post, s2_post, s_post2, e0, s1_post, Std.Array.val_to_slice, e1, Std.Array.val_to_slice, e2]
   simp [bvs, L, bvs_to_le a]
 
-/-- An AES-NI decryption key holding `KeyExpansionEIC`'s round keys for the key
-bytes `key`. -/
-def AesDecIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDecKey) : Prop :=
-  ∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk
-
 theorem enc_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : mid.aes.Aes} (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :
     low.x86_64.aes.AesKey.encrypt_block k b ⦃ out => bvs out.val = aesBlock alg key (bvs b.val) ⦄ := by
@@ -52,8 +48,7 @@ theorem enc_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : mid.aes.Aes} (h
 theorem dec_bytes {alg : Algorithm} {key : List (BitVec 8)} {k : low.x86_64.aes.AesDecKey}
     (hk : AesDecIs alg key k) (b : Std.Array U8 16#usize) :
     low.x86_64.aes.AesDecKey.decrypt_block k b ⦃ out => bvs out.val = aesBlockDecrypt alg key (bvs b.val) ⦄ := by
-  obtain ⟨hwk, rfl, hwk_is⟩ := hk
-  rw [hw_decrypt_block_spec hwk alg _ hwk_is b, WP.spec_ok, store_bytes]; rfl
+  rw [aes_decrypt alg key k hk b, WP.spec_ok, store_bytes]; rfl
 
 /-- `expand_copy` passes `AesKey::new` its key unchanged. -/
 theorem expand_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
@@ -77,17 +72,10 @@ theorem expand_key_eq (key : Slice U8) (hk : key.length = 16 ∨ key.length = 24
   · rw [expand_key_24_eq key hk]; exact expand_copy_eq _ key (by simp) (by simpa using hk)
   · rw [expand_key_32_eq key hk]; exact expand_copy_eq _ key (by simp) (by simpa using hk)
 
-theorem aes_key_new_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+theorem aes_key_new_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
     low.x86_64.aes.AesKey.new key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
   rw [← expand_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
-  have hl : (bvs key.val).length = 4 * nk alg := by simp [bvs, hk]
-  cases alg
-  · exact WP.spec_mono (expand_key128_spec h key (by simpa [nk] using hk))
-      fun k ⟨k128, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-  · exact WP.spec_mono (expand_key192_spec h key (by simpa [nk] using hk))
-      fun k ⟨k192, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-  · exact WP.spec_mono (expand_key256_spec h key (by simpa [nk] using hk))
-      fun k ⟨k256, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
+  exact expand_key_mode_spec h alg key hk
 
 /-- The KEK holds the key bytes `kek`, which `alg` sizes. -/
 def KekIs (alg : Algorithm) (kek : List (BitVec 8)) (self : mid.aes_kw.AesKek) : Prop :=
@@ -104,7 +92,7 @@ theorem kek_key_spec {alg : Algorithm} {kek : List (BitVec 8)} {self : mid.aes_k
   rw [s_post, ← hb, Std.Array.val_to_slice]
   simp [List.slice]
 
-theorem kek_new_spec (h : RunsAesHw) (alg : Algorithm) (algorithm : cipher.Algorithm)
+theorem kek_new_spec (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Algorithm)
     (hlen : algorithm.key_len.val = 4 * nk alg) (key : Slice U8) :
     mid.aes_kw.AesKek.new algorithm key ⦃ r =>
       if key.length = 4 * nk alg then ∃ k, r = .Ok k ∧ KekIs alg (bvs key.val) k
@@ -405,12 +393,6 @@ theorem bvs_AIV : bvs mid.aes_kw.AIV.val = icv2 := by
 
 theorem bvs_append (l l' : List U8) : bvs (l ++ l') = bvs l ++ bvs l' := List.map_append
 
-theorem bvs_inj {l l' : List U8} : bvs l = bvs l' ↔ l = l' := by
-  constructor
-  · intro h
-    exact List.map_injective_iff.mpr (fun x y hxy => by cases x; cases y; simp_all) h
-  · rintro rfl; rfl
-
 /-- `as_chunks_mut` of a whole number of 8-byte blocks views them as SP 800-38F's
 semiblocks, and writes blocks of the same count back as their bytes in order. -/
 theorem as_chunks_mut_8 (s : Slice U8) (h8 : s.length % 8 = 0) :
@@ -445,7 +427,7 @@ theorem as_chunks_mut_8 (s : Slice U8) (h8 : s.length % 8 = 0) :
       exfalso; apply hle; simp [hrest, hlen]
 
 /-- `wrap` refuses what the Rust refuses, and otherwise writes KW-AE of the key. -/
-theorem kek_wrap_spec (h : RunsAesHw) {alg : Algorithm} {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek}
+theorem kek_wrap_spec (h : RunsAes) {alg : Algorithm} {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek}
     (hk : KekIs alg kek self) (key wrapped : Slice U8) (hroom : key.length + 8 ≤ Usize.max) :
     mid.aes_kw.AesKek.wrap self key wrapped ⦃ res =>
       if 16 ≤ key.length ∧ key.length % 8 = 0 ∧ wrapped.length = key.length + 8 then
@@ -506,7 +488,7 @@ theorem kek_wrap_spec (h : RunsAesHw) {alg : Algorithm} {kek : List (BitVec 8)} 
 
 /-- `unwrap` refuses what the Rust refuses, returns `DecryptFailed` with the key
 cleared exactly when KW-AD fails, and otherwise writes KW-AD's plaintext. -/
-theorem kek_unwrap_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_held = ok ()) {alg : Algorithm}
+theorem kek_unwrap_spec (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ()) {alg : Algorithm}
     {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self) (wrapped key : Slice U8) :
     mid.aes_kw.AesKek.unwrap self wrapped key ⦃ res =>
       if wrapped.length < 24 ∨ wrapped.length % 8 ≠ 0 then res = (.Err .DecryptFailed, key)
@@ -543,8 +525,8 @@ theorem kek_unwrap_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_held = o
   step as ⟨key1, hkey1⟩
   subst key1
   step with kek_key_spec hk as ⟨s, hsl, hsb⟩
-  step with dec_key_new_spec h alg s hsl as ⟨adk, hwk, hadk1, hadk2⟩
-  have hdk : AesDecIs alg kek adk := ⟨hwk, hadk1, by rw [← hsb]; exact hadk2⟩
+  step with dec_key_new_mode_spec h alg s hsl as ⟨adk, hdk⟩
+  rw [hsb] at hdk
   simp only [core.mem.manually_drop.ManuallyDrop.new, core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref,
     bind_ok]
   step as ⟨r, hr⟩
@@ -596,7 +578,7 @@ theorem next_multiple_of_8_spec (a : Usize) (h : a.val + 7 ≤ Usize.max) :
 
 /-- `wrap_padded` refuses what the Rust refuses, keys empty or of `2^32` bytes or
 more among them, and otherwise writes KWP-AE of the key. -/
-theorem kek_wrap_padded_spec (h : RunsAesHw) {alg : Algorithm} {kek : List (BitVec 8)}
+theorem kek_wrap_padded_spec (h : RunsAes) {alg : Algorithm} {kek : List (BitVec 8)}
     {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self) (key wrapped : Slice U8)
     (hroom : key.length + 15 ≤ Usize.max) :
     mid.aes_kw.AesKek.wrap_padded self key wrapped ⦃ res =>
@@ -887,7 +869,7 @@ theorem kwpAD_eq (alg : Algorithm) (key c : List (BitVec 8)) :
       if ap.1.take 4 = icv2 ∧ 8 * (c.length / 8 - 1 - 1) < ofBe (ap.1.drop 4) ∧
         ofBe (ap.1.drop 4) ≤ 8 * (c.length / 8 - 1) ∧ ∀ b ∈ ap.2.drop (ofBe (ap.1.drop 4)), b = 0
       then some (ap.2.take (ofBe (ap.1.drop 4))) else none) (kwpDec alg key c) := by
-  unfold kwpAD kwpDec; rfl
+  dsimp only [kwpAD, kwpDec] <;> split <;> rfl
 
 /-- `unwrap_padded`'s result, once its lengths pass: KWP-AD's plaintext, or
 `DecryptFailed` with the key cleared. -/
@@ -901,7 +883,7 @@ def padPost (alg : Algorithm) (kek c : List (BitVec 8)) (len : Nat)
 /-- `unwrap_padded` refuses what the Rust refuses, returns `DecryptFailed` with
 the key cleared exactly when KWP-AD fails, and otherwise returns KWP-AD's
 plaintext. -/
-theorem kek_unwrap_padded_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_held = ok ()) {alg : Algorithm}
+theorem kek_unwrap_padded_spec (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ()) {alg : Algorithm}
     {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self) (wrapped key : Slice U8) :
     mid.aes_kw.AesKek.unwrap_padded self wrapped key ⦃ res =>
       if wrapped.length < 16 ∨ wrapped.length % 8 ≠ 0 then res.1 = .Err .DecryptFailed ∧ res.2 res.1 = key
@@ -934,8 +916,8 @@ theorem kek_unwrap_padded_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_h
     rw [hi4, Slice.len_val, Slice.len_val, hw]
   simp only [hne, Bool.false_eq_true, ite_false, hw, not_true_eq_false]
   step with kek_key_spec hk as ⟨s, hsl, hsb⟩
-  step with dec_key_new_spec h alg s hsl as ⟨adk, hwk, hadk1, hadk2⟩
-  have hdk : AesDecIs alg kek adk := ⟨hwk, hadk1, by rw [← hsb]; exact hadk2⟩
+  step with dec_key_new_mode_spec h alg s hsl as ⟨adk, hdk⟩
+  rw [hsb] at hdk
   simp only [core.mem.manually_drop.ManuallyDrop.new,
     core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref, bind_ok]
   have hwl : (bvs wrapped.val).length = wrapped.length := by simp [bvs, Slice.length]
@@ -1073,7 +1055,7 @@ theorem kek_unwrap_padded_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_h
 
 /-- `wrap_key` wraps as `mode` names: as `kek_wrap_spec` states for
 `Mode::Kw`, and as `kek_wrap_padded_spec` states for `Mode::Kwp`. -/
-theorem kek_wrap_key_spec (h : RunsAesHw) {alg : Algorithm} {kek : List (BitVec 8)}
+theorem kek_wrap_key_spec (h : RunsAes) {alg : Algorithm} {kek : List (BitVec 8)}
     {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self) (mode : mid.aes_kw.Mode) (key wrapped : Slice U8)
     (hroom : key.length + 15 ≤ Usize.max) :
     mid.aes_kw.AesKek.wrap_key self mode key wrapped ⦃ res =>
@@ -1094,7 +1076,7 @@ theorem kek_wrap_key_spec (h : RunsAesHw) {alg : Algorithm} {kek : List (BitVec 
 /-- `unwrap_key` unwraps as `mode` names, returning the unwrapped key: as
 `kek_unwrap_spec` states for `Mode::Kw`, returning all of `key`, and as
 `kek_unwrap_padded_spec` states for `Mode::Kwp`. -/
-theorem kek_unwrap_key_spec (h : RunsAesHw) (hheld : low.entry.Entry.assert_held = ok ()) {alg : Algorithm}
+theorem kek_unwrap_key_spec (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ()) {alg : Algorithm}
     {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self) (mode : mid.aes_kw.Mode)
     (wrapped key : Slice U8) :
     mid.aes_kw.AesKek.unwrap_key self mode wrapped key ⦃ res =>

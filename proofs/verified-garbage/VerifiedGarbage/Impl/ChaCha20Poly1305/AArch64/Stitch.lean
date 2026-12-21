@@ -14,7 +14,7 @@ BoringSSL's `chacha20_poly1305_armv8.pl` does with its own kernel: each
 chunk of 512 bytes absorbs 32 blocks of Poly1305 while its rounds run. The
 two computations are independent, so out-of-order cores overlap them.
 
-A chunk is the kernel's (`Mixed8.chunkFrom`, from the source at `x27` to the
+A chunk is the kernel's (`Mixed8.chunk`, from the source at `x27` to the
 destination at `x1`) with each of its two counted phases of five double
 rounds replaced by `phase`: `x20` (the kernel's working space, which the
 phase does not use) points at the 256 bytes the phase absorbs, a block is
@@ -38,15 +38,38 @@ def absorb3 : List Instr := Poly.block ++ Poly.block ++ Poly.block
 /-- `n` blocks. -/
 def absorbN (n : Nat) : List Instr := (List.replicate n Poly.block).flatten
 
-/-- A counted phase with Poly1305: `start` sets `x20` to the first block,
-`lead` blocks are absorbed, and `k` more after each double round; then `back`
-sets `x27`, which the blocks use, back to the chunk's source (from where `x20`
-stopped), and `x20` and `x1` are restored. -/
-def phaseWith (sve : Bool) (start : Instr) (restore : Reg) (lead k : Nat) (back : Instr) : Prog isa :=
-  .seq (.block ([start] ++ absorbN lead ++ ([.movz .x .x1 5 0] : List Instr)))
-    (.seq (.loop (.seq (Mixed8.parallelRound sve) (.block (absorbN k ++ ([.subImm .x .x1 .x1 1] : List Instr))))
-        (.nonzero .x .x1))
+/-- A call of `c`, an internal function named `n`, which keeps its link in the
+high lane of `v`: Poly1305's arithmetic uses `x30` as a temporary. -/
+def linkCall (v : VReg) (n : String) (c : Prog isa) : Prog isa :=
+  .call n (.seq (.block [.vop (.ins .d2 v 1 .x30)]) (.seq c (.block [.umov .x .x30 v 1])))
+
+/-- A phase's rounds: the integer block loaded, then `lead` blocks absorbed
+from `x20`, and `k` more after each double round. -/
+def rounds (sve : Bool) (lead k : Nat) : Prog isa :=
+  .seq (.block VG.Impl.ChaCha20.AArch64.load)
+    (.seq (.block (absorbN lead ++ ([.movz .x .x1 5 0] : List Instr)))
+      (.loop (.seq (Mixed8.parallelRound sve) (.block (absorbN k ++ ([.subImm .x .x1 .x1 1] : List Instr))))
+        (.nonzero .x .x1)))
+
+/-- The rounds, as the function that the chunks' phases of 256 bytes share if
+`call` (`open` keeps its own link in `v15`). -/
+def roundsCall (sve call : Bool) (lead k : Nat) : Prog isa :=
+  if call then linkCall .v14 ("vg_chachapoly_phase" ++ if sve then "_sve2" else "") (rounds sve lead k)
+  else rounds sve lead k
+
+/-- A counted phase with Poly1305: `start` sets `x20` to the first block, and
+the rounds run (`roundsCall`); then `back` sets `x27`, which the blocks use,
+back to the chunk's source (from where `x20` stopped), and `x20` and `x1` are
+restored. -/
+def phaseWith (sve call : Bool) (start : Instr) (restore : Reg) (lead k : Nat) (back : Instr) : Prog isa :=
+  .seq (.block [start])
+    (.seq (roundsCall sve call lead k)
       (.block [back, .addImm .x .x20 .x0 64, .addImm .x .x1 restore 0]))
+
+/-- The keystream XORed with the source at `r` (`Mixed8.finishFrom`): from
+`x27`, as every chunk but `chunkPad` does, by the function `Mixed8.finish`. -/
+def finishCall (r : Reg) : Prog isa :=
+  if r = .x27 then Mixed8.finish else Mixed8.finishFrom r
 
 /-- Where the 256 bytes a phase absorbs start: when decrypting, the chunk's
 source (`x27`) and its second half; when encrypting, the previous chunk's
@@ -60,17 +83,17 @@ encrypting, in place, the chunk's data (`x26`). -/
 def back (enc : Bool) (half : Nat) : Instr :=
   if enc then .addImm .x .x27 .x26 0 else .subImm .x .x27 .x20 (256 * (half + 1))
 
-/-- The kernel's chunk, its two phases absorbing `l₀ + 5 k₀` blocks from where
+/-- The kernel's chunk, its two phases (functions if `c₀` and `c₁`) absorbing `l₀ + 5 k₀` blocks from where
 `st₀` points `x20` and `l₁ + 5 k₁` from where `st₁` does, each ending with
-`bk₀` or `bk₁`, and its data XORed from `r` (`Mixed8.finishFrom`). -/
-def chunkWith (sve : Bool) (st₀ st₁ : Instr) (l₀ k₀ l₁ k₁ : Nat) (bk₀ bk₁ : Instr) (r : Reg) : Prog isa :=
-  .seq Mixed8.prepare (.seq (phaseWith sve st₀ .x26 l₀ k₀ bk₀)
-    (.seq Mixed8.second (.seq (phaseWith sve st₁ .x20 l₁ k₁ bk₁) (.seq (Mixed8.spill 64) (Mixed8.finishFrom r)))))
+`bk₀` or `bk₁`, and its data XORed from `r` (`finishCall`). -/
+def chunkWith (sve c₀ c₁ : Bool) (st₀ st₁ : Instr) (l₀ k₀ l₁ k₁ : Nat) (bk₀ bk₁ : Instr) (r : Reg) : Prog isa :=
+  .seq Mixed8.prepareVec (.seq (phaseWith sve c₀ st₀ .x26 l₀ k₀ bk₀)
+    (.seq Mixed8.secondVec (.seq (phaseWith sve c₁ st₁ .x20 l₁ k₁ bk₁) (.seq (Mixed8.spill 64) (finishCall r)))))
 
 /-- One chunk of 512 bytes from the source at `x27` to the destination at `x1`,
 with 32 blocks of Poly1305. -/
 def chunk (sve enc : Bool) : Prog isa :=
-  chunkWith sve (start enc 0) (start enc 1) 1 3 1 3 (back enc 0) (back enc 1) .x27
+  chunkWith sve true true (start enc 0) (start enc 1) 1 3 1 3 (back enc 0) (back enc 1) .x27
 
 /-- A chunk, then the counter and the pointers advanced (as `Mixed8.bodyFrom`). -/
 def body (sve enc : Bool) : Prog isa :=
@@ -101,14 +124,18 @@ phase points `x20` at its part, sixteen blocks in the first and twelve in the
 second (two, and then two after each double round), and to where it sets `x27`
 back. -/
 
-/-- A chunk of the kernel absorbing 448 bytes from `x27`. -/
+/-- A chunk of the kernel absorbing 448 bytes from `x27`; its first phase is the chunks'. -/
 def chunkPad (sve : Bool) : Prog isa :=
-  chunkWith sve (.addImm .x .x20 .x27 0) (.addImm .x .x20 .x27 256) 1 3 2 2
+  chunkWith sve true false (.addImm .x .x20 .x27 0) (.addImm .x .x20 .x27 256) 1 3 2 2
     (.subImm .x .x27 .x20 256) (.subImm .x .x27 .x20 448) .x1
 
-/-- `chunkPad`, with the registers it uses saved and restored. -/
+/-- `chunkPad`, with the registers it uses, and its link, saved and restored. -/
 def bulkPad (sve : Bool) : Prog isa :=
   .seq (.block Mixed8.enter) (.seq (chunkPad sve) (.block Mixed8.leave))
+
+/-- A call of `bulkPad`, which every stream's `open` shares. -/
+def bulkPadCall (sve : Bool) : Prog isa :=
+  .call ("vg_chachapoly_pad" ++ if sve then "_sve2" else "") (bulkPad sve)
 
 /-- The chunks that encrypt and those that decrypt, with and without SVE2, as
 constants (whose literals the proofs evaluate). -/

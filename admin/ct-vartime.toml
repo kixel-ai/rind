@@ -18,7 +18,7 @@ why = "Divides by the top word of a public RSA modulus, for `PosInt::pub_montifi
 
 [[public]]
 function = "<curve25519_dalek::scalar::Scalar>::as_radix_2w"
-why = "Divides by the window width, a public constant, and never runs: the basepoint table's width 4 returns before it, and only Pippenger's sums take other widths, which rind never reaches (see to_radix_2w_size_hint). The scan follows calls without evaluating the branches that skip it."
+why = "Divides by the window width, a public constant, and never runs: the basepoint table's width 4 returns before it, and only Pippenger's multi-scalar multiplication takes other widths, which rind never calls. The scan follows calls without evaluating the branches that skip it."
 [public.holds]
 "armv7-unknown-linux-gnueabihf" = "calls __aeabi_uidiv"
 "x86_64-unknown-linux-gnu+portable" = "div"
@@ -31,22 +31,6 @@ why = "Divides by the window width, a public constant, and never runs: the basep
 "powerpc64le-unknown-linux-gnu" = "divdu"
 "riscv64gc-unknown-linux-gnu" = "divu"
 "s390x-unknown-linux-gnu" = "dlgr"
-
-[[public]]
-function = "<curve25519_dalek::scalar::Scalar>::to_radix_2w_size_hint"
-why = "Divides 256 by Pippenger's window width, which the public term count picks, and never runs: dalek takes Pippenger only from 190 terms, and rind's public sums pass it at most SUM_PASS (128) at a time. The scan follows calls without evaluating that branch."
-[public.holds]
-"armv7-unknown-linux-gnueabihf" = "calls __aeabi_uidiv"
-"x86_64-unknown-linux-gnu+portable" = "div"
-"armv7-unknown-linux-gnueabihf+portable" = "calls __aeabi_uidiv"
-"loongarch64-unknown-linux-gnu" = "div.du"
-"i686-unknown-linux-gnu" = "div"
-"arm-unknown-linux-gnueabihf" = "calls __aeabi_uidiv"
-"powerpc-unknown-linux-gnu" = "divwu"
-"powerpc64-unknown-linux-gnu" = "divwu"
-"powerpc64le-unknown-linux-gnu" = "divwu"
-"riscv64gc-unknown-linux-gnu" = "divuw"
-"s390x-unknown-linux-gnu" = "dlr"
 
 [[public]]
 function = "rind::mid::argon2::argon2id"
@@ -107,3 +91,9 @@ function = "<u64>::_fmt_inner"
 why = "Formats a number for Debug or Display output, which never holds a secret. Only 32-bit PowerPC reaches it, through the `.got2` table of addresses its position-independent code loads from, which the scan follows whole."
 [public.holds]
 "powerpc-unknown-linux-gnu" = "calls __udivdi3"
+
+[[public]]
+function = "memset"
+why = "compiler-builtins' memset, which a `none` target links in place of the C library's, broadcasts its fill byte to a word with one multiply by 0x01010101, so its time depends only on the fill byte and the length. `Poly1305::finish` reaches it to zero the padded last block past its bytes: the fill is the constant 0 and the length is 16 less the message's public length mod 16. On RV32I, which the `+soft` row stands for, the same broadcast is a call to `__mulsi3` on those operands."
+[public.holds]
+"riscv32imac-unknown-none-elf+soft" = "mul"

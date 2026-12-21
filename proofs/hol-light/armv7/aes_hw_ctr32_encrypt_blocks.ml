@@ -833,7 +833,8 @@ let AES_HW_CTR32_TAIL_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (pro
 let aes_hw_ctr32_pass_events = new_definition
  `aes_hw_ctr32_pass_events (f:int32->aarch32_uarch_event list) m (buf:int32) pc i =
     CONS (EventJump (word (pc + 0x1b8):int32,
-                     word (pc + if i + 1 < m then 0x80 else 0x1bc)))
+                     word (pc + if i + 1 < m then 0x80 else 0x1bc),
+                     (i + 1 < m)))
          (f (word_add buf (word (48 * i))))`;;
 
 (* The m passes of the loop over the nb blocks at buf, 3m <= nb < 3m + 3,

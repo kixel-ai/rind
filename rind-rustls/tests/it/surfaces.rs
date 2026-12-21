@@ -160,18 +160,24 @@ fn gcm_tls12_accepts_an_empty_plaintext_and_refuses_a_short_record() {
         .unwrap();
     assert!(opened.payload.is_empty());
 
-    let mut short = vec![0u8; 8];
-    let error = dec
-        .decrypt(
-            InboundOpaqueMessage::new(
-                ContentType::ApplicationData,
-                ProtocolVersion::TLSv1_2,
-                &mut short,
-            ),
-            1,
-        )
-        .unwrap_err();
-    assert!(matches!(error, rustls::Error::DecryptError), "{error:?}");
+    // Without the whole explicit nonce, and with it but no whole tag.
+    for len in [0, 7, 8, 23] {
+        let mut short = vec![0u8; len];
+        let error = dec
+            .decrypt(
+                InboundOpaqueMessage::new(
+                    ContentType::ApplicationData,
+                    ProtocolVersion::TLSv1_2,
+                    &mut short,
+                ),
+                1,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(error, rustls::Error::DecryptError),
+            "{len} {error:?}"
+        );
+    }
 }
 
 #[test]

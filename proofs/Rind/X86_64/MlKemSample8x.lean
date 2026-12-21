@@ -26,10 +26,12 @@ The matrix theorem assumes the SHA-3 entry guard and dispatch (`RunsSha3`) and
 that the CPU selects the eight-way sampler (`RunsMlKem8x`); it returns
 `SampleNTT`'s matrix when `SampleNTT` finishes on every input (`Halts`), and
 diverges without failing or panicking otherwise.
-`sample_poly_ntt_8x`'s four-way fallback, over s2n-bignum's AVX2 rejection
-sampling, is `Rind.X86_64.MlKemSample`'s `samples8x_fallback`, which
-`samples8x_any` composes with this file's `samples8x` for either answer of
-the CPU's AVX-512 probe (`Samples8x`).
+`sample_poly_ntt_8x`'s non-VBMI2 fallbacks (eight-way SHAKE128 squeezing on
+AVX-512 F+VL and four-way sampling on each half otherwise, over s2n-bignum's
+AVX2 rejection sampling or the portable Rust sampler) are
+`Rind.X86_64.MlKemSample`'s `samples8x_fallback`, which `samples8x_any`
+composes with this file's `samples8x` for either answer of the CPU's AVX-512
+probe (`Samples8x`).
 -/
 
 namespace rind.x86_64
@@ -1104,16 +1106,16 @@ theorem tails_fill_spec (h : RunsSha3) (M : ℕ → List Byte) (hH : ∀ p < 8, 
     (ht : ∀ p < 8, Filled (acc (M p) 504) 0 (outputs.val[p]!).val (tails.used.val[p]!).val ∧
       ((tails.used.val[p]!).val < 256 →
         keccakF (sbl (tails.states.val[p]!).val) = keccakF^[3] (shake128Absorbed (M p)))) :
-    mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop { start := 0#usize, «end» := 8#usize } outputs tails ⦃ r =>
+    mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop1 { start := 0#usize, «end» := 8#usize } outputs tails ⦃ r =>
       ∀ p < 8, Sampled (M p) (r.val[p]!).val ⦄ := by
-  unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop
+  unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop1
   apply WP.spec_mono (range_loop 8 (fun n (o : Std.Array MlkemPoly 8#usize) =>
     (∀ p < n, Sampled (M p) (o.val[p]!).val) ∧ ∀ p, n ≤ p → p < 8 → o.val[p]! = outputs.val[p]!) _ ?_
     { start := 0#usize, «end» := 8#usize } outputs rfl (Nat.zero_le _)
     ⟨fun p hp => absurd hp (Nat.not_lt_zero _), fun _ _ _ => rfl⟩)
   · intro r hr; exact hr.1
   rintro it o he hs ⟨hdone, hsame⟩
-  unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop.body
+  unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop1.body
   step as ⟨o', it1, ho, he1⟩
   split_ifs at ho with hlt
   · obtain ⟨rfl, hst⟩ := ho
@@ -1198,14 +1200,14 @@ theorem tails_fill_dspec (h : RunsSha3) (M : ℕ → List Byte)
     (ht : ∀ p < 8, Filled (acc (M p) 504) 0 (outputs.val[p]!).val (tails.used.val[p]!).val ∧
       ((tails.used.val[p]!).val < 256 →
         keccakF (sbl (tails.states.val[p]!).val) = keccakF^[3] (shake128Absorbed (M p)))) :
-    mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop { start := 0#usize, «end» := 8#usize } outputs tails ⦃ _ =>
+    mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop1 { start := 0#usize, «end» := 8#usize } outputs tails ⦃ _ =>
       ∀ p < 8, Halts (M p) ⦄div := by
-  unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop
+  unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop1
   refine range_loop_dspec 8 (fun n (_ : Std.Array MlkemPoly 8#usize) => ∀ p < n, Halts (M p))
     (fun _ => ∀ p < 8, Halts (M p)) _ ?_ { start := 0#usize, «end» := 8#usize } outputs rfl (Nat.zero_le _)
     (fun p hp => absurd hp (Nat.not_lt_zero _))
   rintro it o he hs hdone
-  unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop.body
+  unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop1.body
   step as ⟨o', it1, ho, he1⟩
   split_ifs at ho with hlt
   · obtain ⟨rfl, hst⟩ := ho
@@ -1269,9 +1271,10 @@ theorem sample_poly_ntt_8x_dspec (h : RunsSha3) (h8 : RunsMlKem8x) (M : ℕ → 
 
 /-- `sample_poly_ntt_8x` writes SHAKE128's first 256 candidates below `q` on
 each of its eight inputs when `SampleNTT` finishes on each, and never fails,
-proving `Halts` of each on return: on a CPU with the eight-way sampler, by
-`sample_poly_ntt_8x_spec` and `sample_poly_ntt_8x_dspec`, and on one without,
-by the four-way sampler's on each half (`Rind.X86_64.MlKemSample`). -/
+proving `Halts` of each on return: on a CPU with the fused eight-way sampler,
+by `sample_poly_ntt_8x_spec` and `sample_poly_ntt_8x_dspec`, and on one
+without, by eight-way SHAKE128 squeezing on AVX-512 F+VL or the four-way
+sampler on each half (`Rind.X86_64.MlKemSample`). -/
 def Samples8x : Prop :=
   ∀ (M : ℕ → List Byte) (inputs : Std.Array (Std.Array U8 40#usize) 8#usize),
     Inputs8 inputs M → ∀ (outputs : Std.Array MlkemPoly 8#usize),

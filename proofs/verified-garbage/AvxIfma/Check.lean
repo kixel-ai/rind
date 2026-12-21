@@ -1,5 +1,7 @@
-import VerifiedGarbage.TCB.X86_64.Isa
-import AvxIfma.Plan
+module
+public import VerifiedGarbage.TCB.X86_64.Isa
+public import AvxIfma.Plan
+@[expose] public section
 
 /-!
 # The checker that pairs VG's code with its re-encoding

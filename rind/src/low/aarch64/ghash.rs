@@ -32,6 +32,7 @@ impl GhashTable {
 
 /// Powers of a GHASH key for PMULL, which only a `HaveCryptoExt` token builds.
 #[derive(Clone)]
+#[repr(C, align(16))]
 pub(crate) struct PmullTable {
     /// H to H^8 in the layout `gcm_init_v8` writes, which s2n-bignum's
     /// AES-GCM kernels read and `mul!` multiplies by: H, m(H, H^2), H^2,
@@ -39,7 +40,7 @@ pub(crate) struct PmullTable {
     /// halves swapped and m(A, B) holding the Karatsuba middle terms of A and
     /// B in its low and high halves. The four-way kernels read only the first
     /// six entries.
-    pub(crate) htable: [uint64x2_t; 12],
+    pub(crate) htable: [[u64; 2]; 12],
     /// Whether AES-GCM runs the eight-way kernels, which need SHA3's `EOR3`.
     pub(crate) eight_way: Option<HaveSha3>,
     /// pyca/verified-garbage's AES-GCM key context, made on first use, for the
@@ -52,7 +53,23 @@ pub(crate) struct PmullTable {
 impl PmullTable {
     pub(crate) fn new(h: u128, token: HaveCryptoExt) -> Self {
         // SAFETY: the token proves the CPU has PMULL, and rind requires NEON.
-        let htable = unsafe { htable(from_u128(h)) };
+        let vectors = unsafe { htable(from_u128(h)) };
+        // Keep the PMULL result in vectors until here so LLVM pairs aligned
+        // stores instead of combining words from adjacent entries.
+        let htable = [
+            to_words(vectors[0]),
+            to_words(vectors[1]),
+            to_words(vectors[2]),
+            to_words(vectors[3]),
+            to_words(vectors[4]),
+            to_words(vectors[5]),
+            to_words(vectors[6]),
+            to_words(vectors[7]),
+            to_words(vectors[8]),
+            to_words(vectors[9]),
+            to_words(vectors[10]),
+            to_words(vectors[11]),
+        ];
         let eight_way = HaveSha3::check();
         Self {
             htable,
@@ -101,6 +118,8 @@ impl GhashTable {
     }
 }
 
+impl low::generic::zeroise::Zeroable for [u64; 2] {}
+
 impl Drop for PmullTable {
     fn drop(&mut self) {
         low::zeroise(&mut self.htable);
@@ -123,57 +142,53 @@ impl<'a> Ghash<'a> {
     /// Input `bytes` to the computation.
     ///
     /// `bytes` is zero-padded, if required.
-    #[expect(
-        clippy::unwrap_used,
-        clippy::indexing_slicing,
-        reason = "each range of a 128-byte chunk is 16 bytes, and an as_chunks::<16> tail is under 16 bytes"
-    )]
     pub(crate) fn add(&mut self, bytes: &[u8]) {
-        let table = match self.table {
-            GhashTable::Pmull(table) => table,
+        match self.table {
+            GhashTable::Pmull(table) => self.add_pmull(table, bytes),
             GhashTable::Neon(table) => {
                 let mut xi = self.state();
-                let (blocks, tail) = bytes.as_chunks::<16>();
-                table.ghash(&mut xi, blocks);
-                if !tail.is_empty() {
-                    let mut last = [0u8; 16];
-                    last[..tail.len()].copy_from_slice(tail);
-                    table.ghash(&mut xi, &[last]);
-                }
-                return self.set_state(xi);
+                neon_add(table, &mut xi, bytes);
+                self.set_state(xi);
             }
-        };
+        }
+    }
 
-        let (by8_blocks, remainder) = bytes.as_chunks::<128>();
-
-        for chunk8 in by8_blocks {
+    /// [`Self::add`] on a PMULL table: eight blocks at a time, then one at a
+    /// time, then the zero-padded tail. Split by length, not `as_chunks`, so
+    /// that Aeneas translates it.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "each chunk8 is 128 bytes, so each of its ranges holds a 16-byte block, and the tail is under 16 \
+                  bytes"
+    )]
+    fn add_pmull(&mut self, table: &PmullTable, bytes: &[u8]) {
+        let mut rest = bytes;
+        while rest.len() >= 128 {
+            let (chunk8, tail) = rest.split_at(128);
             self.eight_blocks(
                 table,
-                u128::from_be_bytes(chunk8[0..16].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[16..32].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[32..48].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[48..64].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[64..80].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[80..96].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[96..112].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[112..128].try_into().unwrap()),
+                be_block(chunk8),
+                be_block(&chunk8[16..]),
+                be_block(&chunk8[32..]),
+                be_block(&chunk8[48..]),
+                be_block(&chunk8[64..]),
+                be_block(&chunk8[80..]),
+                be_block(&chunk8[96..]),
+                be_block(&chunk8[112..]),
             );
+            rest = tail;
         }
 
-        let (whole_blocks, remainder) = remainder.as_chunks::<16>();
-
-        for chunk in whole_blocks {
-            let u = u128::from_be_bytes(*chunk);
-            self.one_block(table, u);
+        while rest.len() >= 16 {
+            let (chunk, tail) = rest.split_at(16);
+            self.one_block(table, be_block(chunk));
+            rest = tail;
         }
 
-        let bytes = remainder;
-        if !bytes.is_empty() {
+        if !rest.is_empty() {
             let mut block = [0u8; 16];
-            block[..bytes.len()].copy_from_slice(bytes);
-
-            let u = u128::from_be_bytes(block);
-            self.one_block(table, u);
+            block[..rest.len()].copy_from_slice(rest);
+            self.one_block(table, u128::from_be_bytes(block));
         }
     }
 
@@ -298,7 +313,15 @@ fn _mul(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
 fn _mul_h(table: &PmullTable, a: uint64x2_t) -> uint64x2_t {
     let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
     let t = &table.htable;
-    mul!(lo, mi, hi, a, t[0], t[1], vmull_p64_fix);
+    mul!(
+        lo,
+        mi,
+        hi,
+        a,
+        from_words(t[0]),
+        from_words(t[1]),
+        vmull_p64_fix
+    );
     reduce!(lo, mi, hi)
 }
 
@@ -317,14 +340,78 @@ fn _mul8(
 ) -> uint64x2_t {
     let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
     let t = &table.htable;
-    mul!(lo, mi, hi, a, t[11], t[10], vmull_high_p64_fix);
-    mul!(lo, mi, hi, b, t[9], t[10], vmull_p64_fix);
-    mul!(lo, mi, hi, c, t[8], t[7], vmull_high_p64_fix);
-    mul!(lo, mi, hi, d, t[6], t[7], vmull_p64_fix);
-    mul!(lo, mi, hi, e, t[5], t[4], vmull_high_p64_fix);
-    mul!(lo, mi, hi, f, t[3], t[4], vmull_p64_fix);
-    mul!(lo, mi, hi, g, t[2], t[1], vmull_high_p64_fix);
-    mul!(lo, mi, hi, h, t[0], t[1], vmull_p64_fix);
+    mul!(
+        lo,
+        mi,
+        hi,
+        a,
+        from_words(t[11]),
+        from_words(t[10]),
+        vmull_high_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        b,
+        from_words(t[9]),
+        from_words(t[10]),
+        vmull_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        c,
+        from_words(t[8]),
+        from_words(t[7]),
+        vmull_high_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        d,
+        from_words(t[6]),
+        from_words(t[7]),
+        vmull_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        e,
+        from_words(t[5]),
+        from_words(t[4]),
+        vmull_high_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        f,
+        from_words(t[3]),
+        from_words(t[4]),
+        vmull_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        g,
+        from_words(t[2]),
+        from_words(t[1]),
+        vmull_high_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        h,
+        from_words(t[0]),
+        from_words(t[1]),
+        vmull_p64_fix
+    );
     reduce!(lo, mi, hi)
 }
 
@@ -390,15 +477,13 @@ impl<'a> Aggregate<'a> {
         }
         self.power -= 1;
         let (hs, m) = POWERS[self.power];
-        // SAFETY: a `uint64x2_t` is two `u64`s, low lane first.
-        let words: &[u64; 24] = unsafe { mem::transmute(&self.table.htable) };
         mul!(
             lo,
             mi,
             hi,
             x,
-            self.table.htable[hs],
-            vdupq_n_u64(words[m]),
+            from_words(self.table.htable[hs]),
+            vdupq_n_u64(self.table.htable[m / 2][m % 2]),
             vmull_p64_fix
         );
         (self.lo, self.mi, self.hi) = (lo, mi, hi);
@@ -410,6 +495,31 @@ impl<'a> Aggregate<'a> {
     pub(crate) fn finish(self) -> uint8x16_t {
         let (lo, mi, hi) = (self.lo, self.mi, self.hi);
         vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce!(lo, mi, hi))))
+    }
+}
+
+/// The first 16 bytes of `bytes`, read as `u128::from_be_bytes` does.
+#[expect(clippy::indexing_slicing, reason = "callers pass at least 16 bytes")]
+#[inline(always)]
+fn be_block(bytes: &[u8]) -> u128 {
+    let mut block = [0u8; 16];
+    block.copy_from_slice(&bytes[..16]);
+    u128::from_be_bytes(block)
+}
+
+/// [`Ghash::add`] on aws-lc's NEON table, which takes whole blocks: the
+/// `as_chunks` Aeneas cannot translate.
+fn neon_add(table: &NeonTable, xi: &mut [u8; 16], bytes: &[u8]) {
+    let (blocks, tail) = bytes.as_chunks::<16>();
+    table.ghash(xi, blocks);
+    if !tail.is_empty() {
+        let mut last = [0u8; 16];
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "an as_chunks::<16> tail is under 16 bytes"
+        )]
+        last[..tail.len()].copy_from_slice(tail);
+        table.ghash(xi, &[last]);
     }
 }
 
@@ -481,6 +591,17 @@ fn zero() -> uint64x2_t {
 fn from_u128(u: u128) -> uint64x2_t {
     // SAFETY: u128 and uint64x2_t have the same size and meaning of bits
     unsafe { mem::transmute(u) }
+}
+
+#[inline]
+fn from_words(words: [u64; 2]) -> uint64x2_t {
+    from_u128((words[0] as u128) | ((words[1] as u128) << 64))
+}
+
+#[inline]
+fn to_words(v: uint64x2_t) -> [u64; 2] {
+    let u = to_u128(v);
+    [u as u64, (u >> 64) as u64]
 }
 
 #[inline]

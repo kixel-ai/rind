@@ -1,6 +1,7 @@
 module
 public import RindIsa.Peephole.Check
 public import RindIsa.X86_64.MulP521
+import RindIsa.X86_64.Frame
 @[expose] public section
 
 /-!
@@ -17,7 +18,8 @@ namespace rind.x86_64
 
 open VG (Addr Region Leak Exec Prog)
 open VG.X86_64 (Reg)
-open Rind.X86_64 (State isa)
+open Rind.X86_64 (State isa Patch)
+open Rind.X86_64.Patch (read_region)
 open Rind.X86_64.MulP521 (original rewritten)
 open Rind.X86_64.Peephole
 
@@ -112,41 +114,19 @@ structure Pre (a : Args) (s : State) : Prop extends Call a s.vg.gpr where
   rd : s.vg.rd = [⟨a.x, 72⟩, ⟨a.y, 72⟩]
   wr : s.vg.wr = [⟨a.sp, 0⟩, ⟨a.z, 72⟩]
 
-/-- Project a safe HOL run through RET to the inline block on the caller's
-memory. Restore the caller's bytes at the HOL image and ignore the released
-frame, whose contents RindIsa forgets. -/
+/-- Project a safe HOL run through RET to the inline block starting with
+the same memory. The released frame is unknown in RindIsa. -/
 def Corresponds (hol : HolMachine) : Prop :=
-  ∀ a s l u, Pre a s → hol.runs ⟨a.pc, s.vg.gpr, overlay a s.vg.mem⟩ l u → u.rip = a.ret →
+  ∀ a s l u, Pre a s → Entry a ⟨a.pc, s.vg.gpr, s.vg.mem⟩ →
+    hol.runs ⟨a.pc, s.vg.gpr, s.vg.mem⟩ l u → u.rip = a.ret →
     ∃ t, Exec isa original s (l.map Leak.addr) t ∧
       t.vg.gpr .rsp + 8 = u.reg .rsp ∧ (∀ r, r ≠ .rsp → t.vg.gpr r = u.reg r) ∧
-      (∀ b, ¬ (frame a).Contains b 1 →
-        t.vg.mem b = if (code a).Contains b 1 then s.vg.mem b else u.mem b)
+      (∀ b, ¬ (frame a).Contains b 1 → t.vg.mem b = u.mem b)
 
 def Contract (p : Prog isa) : Prop :=
   ∃ trace : Args → List Leak, ∀ a s, Pre a s → ∃ t, Exec isa p s (trace a) t ∧
     t.vg.gpr .rsp = a.sp ∧ (∀ r, saved r → t.vg.gpr r = s.vg.gpr r) ∧
     unchanged a s.vg.mem t.vg.mem ∧ result a s.vg.mem t.vg.mem
-
-private theorem read_eq (m m' : VG.Mem) (b : Addr) (n : Nat)
-    (h : ∀ i : Nat, i < n → m (b + BitVec.ofNat 64 i) = m' (b + BitVec.ofNat 64 i)) :
-    m.read b n = m'.read b n := by
-  induction n generalizing b with
-  | zero => rfl
-  | succ n ih =>
-    have h0 : m b = m' b := by simpa using h 0 (by omega)
-    rw [VG.Mem.read, VG.Mem.read, h0, ih (b + 1)]
-    intro i hi
-    rw [BitVec.add_assoc, BitVec.add_comm (1 : Addr)]
-    simpa [BitVec.ofNat_add] using h (i + 1) (by omega)
-
-private theorem read_region (m m' : VG.Mem) (b : Addr) (n : Nat)
-    (h : ∀ p, Region.Contains ⟨b, n⟩ p 1 → m p = m' p) :
-    m.read b n = m'.read b n := by
-  apply read_eq
-  intro i hi
-  apply h
-  simp only [Region.Contains, BitVec.add_comm b, BitVec.add_sub_cancel, BitVec.toNat_ofNat]
-  omega
 
 private theorem outside (a : Args) (m : VG.Mem) (b : Addr)
     (h : ¬ (code a).Contains b 1) : overlay a m b = m b := by
@@ -169,23 +149,75 @@ private theorem entry (a : Args) (s : State) (pre : Pre a s) :
     rw [read_overlay a _ a.sp 8 pre.codeRet]
     exact pre.ret
 
+/-- Execute with just the stack space guaranteed by the caller. The code
+image need only be disjoint from those 112 bytes, even if more is available. -/
+private def staged (a : Args) (s : State) : State :=
+  { s with vg := { s.vg with mem := overlay a s.vg.mem }, lo := a.sp - 112 }
+
+private def restore (a : Args) (m : VG.Mem) : Patch :=
+  fun b => if (code a).Contains b 1 then some (m b) else none
+
+private theorem frame_base {a : Args} {s : State} (pre : Pre a s) :
+    (a.sp - 112).toNat = a.sp.toNat - 112 := by
+  have stack := pre.stack
+  exact BitVec.toNat_sub_of_le (by rw [BitVec.le_def]; change 112 ≤ _; omega)
+
+private theorem restore_outside (a : Args) (s : State) (pre : Pre a s) :
+    Patch.Outside (restore a s.vg.mem) (staged a s) := by
+  intro b hb
+  unfold restore
+  apply ite_eq_right
+  simp only [staged, Patch.StackRoom, VG.InRegions, pre.rd, pre.wr, List.cons_append,
+    List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hb
+  rcases hb with ⟨r, rfl | rfl | rfl | rfl, hr⟩ | room
+  · exact pre.codeX b hr
+  · exact pre.codeY b hr
+  · simp [Region.Contains] at hr
+  · exact pre.codeZ b hr
+  · apply pre.codeFrame b
+    rw [frame, Region.Contains]
+    simp only [BitVec.toNat_sub_of_le (BitVec.le_def.mpr room.1)]
+    have lo := frame_base pre
+    omega
+
+private theorem restore_start (a : Args) (s : State) :
+    Patch.apply (restore a s.vg.mem) (staged a s) = { s with lo := a.sp - 112 } := by
+  have e : Patch.applyMem (restore a s.vg.mem) (overlay a s.vg.mem) = s.vg.mem := by
+    funext b
+    simp only [Patch.applyMem, restore]
+    split
+    · rfl
+    · exact outside _ _ _ ‹_›
+  simp only [Patch.apply, staged, e]
+
 theorem transfer (hol : HolMachine) (models : Corresponds hol) : Contract original := by
   obtain ⟨events, he⟩ := hol.correct
   refine ⟨fun a => (events a).map Leak.addr, ?_⟩
   intro a s pre
-  obtain ⟨u, hr, rip, rsp, regs, mem, res⟩ := he a _ (entry a s pre)
-  obtain ⟨t, run, sp, gpr, same⟩ := models a s _ u pre hr rip
-  refine ⟨t, run, ?_, ?_, ?_, ?_⟩
-  · simpa only [BitVec.add_sub_cancel] using congrArg (fun x : Addr => x - 8) (sp.trans rsp)
+  have loaded := entry a s pre
+  obtain ⟨u, hr, rip, rsp, regs, mem, res⟩ := he a _ loaded
+  have stack := pre.stack
+  have lo := frame_base pre
+  have ready : Pre a (staged a s) :=
+    ⟨pre.toCall, pre.codeX, pre.codeY, pre.codeZ, pre.codeFrame, pre.codeRet,
+      loaded.ret, by change (a.sp - 112).toNat + 112 ≤ _; omega, pre.rd, pre.wr⟩
+  obtain ⟨t, run, sp, gpr, same⟩ := models a _ _ u ready loaded hr rip
+  have restored := Patch.frame run (restore_outside a s pre)
+  rw [restore_start] at restored
+  have real := Patch.lower (lo := s.lo) restored (by change s.lo.toNat ≤ (a.sp - 112).toNat; omega)
+  refine ⟨_, real, ?_, ?_, ?_, ?_⟩
+  · change t.vg.gpr .rsp = a.sp
+    simpa only [BitVec.add_sub_cancel] using congrArg (fun x : Addr => x - 8) (sp.trans rsp)
   · intro r h
     exact (gpr r (by intro e; subst r; simp [saved] at h)).trans (regs r h)
   · intro b hf hz
-    rw [same b hf]
+    change ((restore a s.vg.mem b).getD (t.vg.mem b)) = s.vg.mem b
+    rw [same b hf, restore]
     split
     · rfl
     · rename_i h
       exact (mem b hf hz).trans (outside a _ b h)
-  · have hz : t.vg.mem.read a.z 72 = u.mem.read a.z 72 := by
+  · have hz : (Patch.applyMem (restore a s.vg.mem) t.vg.mem).read a.z 72 = u.mem.read a.z 72 := by
       apply read_region
       intro b hb
       have hf : ¬ (frame a).Contains b 1 := by
@@ -193,10 +225,12 @@ theorem transfer (hol : HolMachine) (models : Corresponds hol) : Contract origin
         apply pre.output b hb
         simp only [Region.Contains, frame] at inside ⊢
         omega
-      rw [same b hf, ite_eq_right (pre.codeZ b hb)]
+      rw [Patch.applyMem, restore, ite_eq_right (pre.codeZ b hb), same b hf]
+      rfl
     change result a (overlay a s.vg.mem) u.mem at res
     unfold result limbs at res ⊢
     rw [read_overlay a _ _ _ pre.codeX, read_overlay a _ _ _ pre.codeY] at res
+    change _ → _ → (Patch.applyMem (restore a s.vg.mem) t.vg.mem |>.read a.z 72).toNat = _
     rw [hz]
     exact res
 

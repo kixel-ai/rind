@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Measure what each crypto library costs to build, on this host.
 
-Usage: admin/build-cost [--runs N] [BUILD...]
+Usage: admin/build-cost [--runs N | --shared] [--commit REV] [BUILD...]
 
 For each build of a fixture in admin/build-cost-fixtures, prints JSON with the
-cold `cargo build --release` wall and CPU time of each run (empty target
-directory, warm download cache), the stripped binary's size, the packages it
-compiles, and which build tools it needed.
-Run it in the dev shell (`nix develop`) so the toolchain matches CI. It uses
-cargo's default job count unless CARGO_BUILD_JOBS is set, and refuses to start
-on a busy host, since either would skew the times.
+stripped binary's size, the packages it compiles, and which build tools it
+needed, beside the commit (REV, default HEAD), target, and toolchain. On a
+dedicated host it also times N cold `cargo build --release` runs (default 3,
+empty target directory, warm download cache), wall and CPU, using cargo's
+default job count unless CARGO_BUILD_JOBS is set, and refuses to start on a
+busy host, since either would skew the times. `--shared` is for a host other
+work shares: it times nothing, so it runs however busy the host is.
+Run it in the dev shell (`nix develop`) so the toolchain matches CI.
 
 A tool is needed when the build invokes it and fails with it denied. The C
 compiler counts only when it compiles: rustc links through it on every build.
@@ -42,6 +44,7 @@ BUILDS = {
     "graviola": ("graviola", []),
     "libcrux": ("libcrux", []),
     "verified-garbage": ("verified-garbage", []),
+    "boringssl": ("boringssl", []),
     "openssl": ("openssl", []),
     "openssl-vendored": ("openssl", ["vendored"]),
     "rustls-rind": ("rustls", ["rind"]),
@@ -116,7 +119,7 @@ def output(*cmd):
     return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def host_info(env):
+def host_info(env, shared):
     if sys.platform == "darwin":
         cpu = output("sysctl", "-n", "machdep.cpu.brand_string")
     else:
@@ -128,16 +131,19 @@ def host_info(env):
             ),
             platform.processor(),
         )
-    return {
+    rustc = output("rustc", "-vV").splitlines()
+    info = {
         "hostname": platform.node(),
         "os": f"{platform.system()} {platform.release()}",
         "arch": platform.machine(),
         "cpu": cpu,
         "cpus": cpus(),
-        "jobs": env["CARGO_BUILD_JOBS"],
-        "rustc": output("rustc", "--version"),
+        "target": next(line.removeprefix("host: ") for line in rustc if line.startswith("host: ")),
+        "rustc": rustc[0],
         "cc": output("cc", "--version").splitlines()[0],
     }
+    # The job count matters only to the times.
+    return info if shared else info | {"jobs": env["CARGO_BUILD_JOBS"]}
 
 
 def make_shims(directory, record, deny, env):
@@ -147,7 +153,11 @@ def make_shims(directory, record, deny, env):
     for tool, names in TOOLS.items():
         for name in names:
             real = shutil.which(name, path=path)
-            run = f'exec {shlex.quote(real)} "$@"' if real else "exit 127"
+            # CMake probes gmake before make. A shim for an absent binary
+            # would win that search and break an otherwise valid build.
+            if real is None:
+                continue
+            run = f'exec {shlex.quote(real)} "$@"'
             refuse = "exit 127" if tool == deny else run
             if tool == "cc":
                 # Record and deny only compiles, so linking still works.
@@ -198,19 +208,10 @@ def cargo_build(name, env, target):
     return wall, cpu, result
 
 
-def tools_needed(name, env, scratch):
-    """Trace one build's tools, then rebuild without each to see if it needs it."""
-    record = scratch / "trace" / "invoked"
-    shims = make_shims(scratch / "trace" / "shims", record, None, env)
-    _, _, result = cargo_build(name, shims, scratch / "target")
-    if result.returncode != 0:
-        sys.exit(f"{name}: traced build failed:\n{result.stderr}")
-    invoked = sorted(set(record.read_text().split())) if record.exists() else []
-
+def tools_needed(name, invoked, env, scratch):
+    """Rebuild without each tool the traced build `invoked` to see if it needs it."""
     needed = []
     for tool in invoked:
-        if not any(shutil.which(n, path=env["PATH"]) for n in TOOLS[tool]):
-            continue  # Probed for but absent, and the build still succeeded.
         log(f"{name}: building without {tool}")
         denied = make_shims(scratch / f"deny-{tool}", scratch / "ignored", tool, env)
         _, _, result = cargo_build(name, denied, scratch / "target")
@@ -232,65 +233,77 @@ def packages(name, env):
 
 
 def measure(name, runs, env):
+    """One build's size, tools, and packages, and its times over `runs` builds."""
     fixture, _ = BUILDS[name]
     scratch = SCRATCH / name
     shutil.rmtree(scratch, ignore_errors=True)
     target = scratch / "target"
 
     # The traced build runs first, untimed, so that the timed ones find the
-    # sources already unpacked.
+    # sources already unpacked. Its shims only pass calls through, so the
+    # size is its binary's.
     log(f"{name}: tracing tools")
-    tools = tools_needed(name, env, scratch)
-
-    seconds = []
-    cpu_seconds = []
-    for run in range(runs):
-        log(f"{name}: build {run + 1} of {runs}")
-        wall, cpu, result = cargo_build(name, env, target)
-        if result.returncode != 0:
-            sys.exit(f"{name}: build failed:\n{result.stderr}")
-        seconds.append(round(wall, 2))
-        cpu_seconds.append(round(cpu, 2))
-
+    record = scratch / "trace" / "invoked"
+    _, _, traced = cargo_build(name, make_shims(scratch / "trace" / "shims", record, None, env), target)
+    if traced.returncode != 0:
+        sys.exit(f"{name}: traced build failed:\n{traced.stderr}")
     binary = target / "release" / f"build-cost-{fixture}"
     subprocess.run([binary], check=True, capture_output=True)
     stripped = scratch / "stripped"
     shutil.copy(binary, stripped)
     subprocess.run(["strip", stripped], check=True)
+    invoked = sorted(set(record.read_text().split())) if record.exists() else []
     result = {
         "name": name,
-        "seconds": seconds,
-        "median_seconds": statistics.median(seconds),
-        # User and system time across every process, which other work on the
-        # host skews far less than the wall time.
-        "cpu_seconds": cpu_seconds,
-        "median_cpu_seconds": statistics.median(cpu_seconds),
         "stripped_bytes": stripped.stat().st_size,
-        "tools": tools,
+        "tools": tools_needed(name, invoked, env, scratch),
         "packages": packages(name, env),
     }
+
+    seconds = []
+    cpu_seconds = []
+    for run in range(runs):
+        log(f"{name}: build {run + 1} of {runs}")
+        wall, cpu, built = cargo_build(name, env, target)
+        if built.returncode != 0:
+            sys.exit(f"{name}: build failed:\n{built.stderr}")
+        seconds.append(round(wall, 2))
+        cpu_seconds.append(round(cpu, 2))
+    if runs:
+        result |= {
+            "seconds": seconds,
+            "median_seconds": statistics.median(seconds),
+            # User and system time across every process, which other work on the
+            # host skews far less than the wall time.
+            "cpu_seconds": cpu_seconds,
+            "median_cpu_seconds": statistics.median(cpu_seconds),
+        }
     shutil.rmtree(scratch)
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--runs", type=int, default=3)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--runs", type=int, default=3)
+    mode.add_argument("--shared", action="store_true", help="time nothing, for a host other work shares")
+    parser.add_argument("--commit", help="the commit this checkout holds, where it is no git repository")
     parser.add_argument("builds", nargs="*", metavar="BUILD", help=", ".join(BUILDS))
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be at least 1")
+    runs = 0 if args.shared else args.runs
     args.builds = args.builds or list(BUILDS)
     for name in args.builds:
         if name not in BUILDS:
             parser.error(f"unknown build {name}; pick from {', '.join(BUILDS)}")
 
-    busy = busy_cpus()
-    if busy > BUSY_SHARE * cpus():
-        sys.exit(f"error: host is busy ({busy:.1f} of {cpus()} CPUs busy)")
+    if not args.shared and (busy := busy_cpus()) > BUSY_SHARE * cpus():
+        sys.exit(f"error: host is busy ({busy:.1f} of {cpus()} CPUs busy); --shared times nothing")
 
+    commit = args.commit or output("git", "-C", str(ROOT), "rev-parse", "HEAD")
     env = build_env()
-    host = host_info(env)
+    host = host_info(env, args.shared)
 
     # Resolve and download now, so that no build waits on the network.
     for fixture in sorted({BUILDS[name][0] for name in args.builds}):
@@ -298,8 +311,9 @@ def main():
         subprocess.run(["cargo", "generate-lockfile", "--manifest-path", manifest], env=env, check=True)
         subprocess.run(["cargo", "fetch", "--manifest-path", manifest], env=env, check=True)
 
-    builds = [measure(name, args.runs, env) for name in args.builds]
-    json.dump({"host": host, "runs": args.runs, "builds": builds}, sys.stdout, indent=2)
+    builds = [measure(name, runs, env) for name in args.builds]
+    timing = {"mode": "shared"} if args.shared else {"mode": "dedicated", "runs": runs}
+    json.dump({**timing, "commit": commit, "host": host, "builds": builds}, sys.stdout, indent=2)
     print()
 
 

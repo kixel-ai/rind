@@ -46,7 +46,7 @@ def subWord : List Instr := spread ++ sboxCode ++ gather
 /-- `ROTWORD`, the round constant, and the next round constant. -/
 def rotTail : List Instr :=
   [.shift32 .ror .rax 8, movS .r10 rcSlot, xorR .rax .r10,
-   .shift .shl .r10 1, movR .r11 .r10, shrI .r11 8, .mov32 .r12 (.imm 0), .alu .sub .r12 (.reg .r11),
+   .shift .shl .r10 1, movR .r11 .r10, shrI .r11 8, .alu32 .xor .r12 (.reg .r12), .alu .sub .r12 (.reg .r11),
    .alu .and .r12 (.imm 0x11b), xorR .r10 .r12, st rcSlot .r10]
 
 /-- `temp` of word `i`, in `eax`, from `w[i - 1]`. -/
@@ -61,7 +61,7 @@ def word : Prog isa :=
   .seq temp
     (.seq (.block [movR .r10 .rdx, .alu .sub .r10 (.reg .rsi), .alu32 .xor .rax (.mem (at_ .r10 0)),
         .store32 (at_ .rdx 0) .rax, .alu .add .rdx (.imm 4), .alu .add .r8 (.imm 4), .alu .cmp .r8 (.reg .rsi)])
-      (.seq (.ite .e (.block [.mov32 .r8 (.imm 0)]) (.block [])) (.block [.alu .sub .rdi (.imm 4)])))
+      (.seq (.ite .e (.block [.alu32 .xor .r8 (.reg .r8)]) (.block [])) (.block [.alu .sub .rdi (.imm 4)])))
 
 /-- A word of the key. -/
 def keyCopy : List Instr :=
@@ -72,7 +72,7 @@ def keyCopy : List Instr :=
 def expandKey : Prog isa :=
   .seq (.block ([movR .r9 .rcx] ++ saveRegs ++ [movR .r8 .rsi]))
     (.seq (.loop (.block keyCopy) .ne)
-      (.seq (.block [.mov32 .r10 (.imm 1), st rcSlot .r10, .mov32 .r8 (.imm 0), movR .rdi .rsi, .alu .add .rdi (.reg .rsi),
+      (.seq (.block [.mov32 .r10 (.imm 1), st rcSlot .r10, .alu32 .xor .r8 (.reg .r8), movR .rdi .rsi, .alu .add .rdi (.reg .rsi),
           .alu .add .rdi (.reg .rsi), .alu .add .rdi (.imm 112)])
         (.seq (.loop word .ne) (.block restoreRegs))))
 

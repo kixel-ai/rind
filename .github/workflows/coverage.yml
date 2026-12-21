@@ -38,7 +38,8 @@ jobs:
           - os: macos-latest
             tier: native
 
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || matrix.os }}
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,7 +52,7 @@ jobs:
       # an unprofiled program.
       # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
       - name: Allow user namespaces
-        if: runner.os == 'Linux' && runner.arch == 'X64' && matrix.tier == 'native'
+        if: runner.environment != 'self-hosted' && runner.os == 'Linux' && runner.arch == 'X64' && matrix.tier == 'native'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       # The summary table in the log is this tier's report.
@@ -71,6 +72,7 @@ jobs:
   gate:
     needs: measure
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

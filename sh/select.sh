@@ -2,48 +2,25 @@
 # Print the Cargo package arguments for the crates a diff touches, plus every
 # workspace crate depending on them, one argument per line.
 #
-# Usage: sh/select.sh CHANGED_FILE [ALL] [--lib|--no-dependents-on-low] [--merge-base REV]
+# Usage: sh/select.sh CHANGED_FILE [ALL] [--lib|--no-dependents-on-low]
 # A change outside any crate's directory (the root manifest, the lockfile,
 # thirdparty/ test vectors, the hang bounds, the flake's toolchain) can reach
 # every crate, so it selects --workspace, as does a non-empty ALL. --lib keeps
 # only the crates with a library, which `cargo test --doc` requires. --no-dependents-on-low, for
-# `just check`, leaves out rind's dependents when the diff changes rind only
+# `just check`, keeps only rind-tests among rind's dependents when the diff changes rind only
 # under rind/src/low/, outside the CPU dispatch every primitive shares: that
 # code is private, so rind's own tests cover it, and `just ci` still runs the
-# dependents. --merge-base, the diff's base, leaves out each crate depending
-# on rind that calls none of the families the diff changes, when it changes
-# only private code of rind's families (admin/test-scope adapters derives
-# each crate's families from the rind paths it names): the crate still
-# compiles against rind, and calls no code that changed. `--all` runs them
-# all.
+# dependents.
 set -euo pipefail
 
-usage="usage: sh/select.sh CHANGED_FILE [ALL] [--lib|--no-dependents-on-low] [--merge-base REV]"
+usage="usage: sh/select.sh CHANGED_FILE [ALL] [--lib|--no-dependents-on-low]"
 changed=${1:?$usage}
 all=${2:-}
-mode=
-merge_base=
-shift $(($# < 2 ? $# : 2))
-while (($#)); do
-    case "$1" in
-        --lib | --no-dependents-on-low)
-            [[ -z "$mode" ]] || {
-                echo "$usage" >&2
-                exit 2
-            }
-            mode=$1
-            ;;
-        --merge-base)
-            merge_base=${2:?$usage}
-            shift
-            ;;
-        *)
-            echo "$usage" >&2
-            exit 2
-            ;;
-    esac
-    shift
-done
+mode=${3:-}
+if [[ $# -gt 3 || (-n "$mode" && "$mode" != --lib && "$mode" != --no-dependents-on-low) ]]; then
+    echo "$usage" >&2
+    exit 2
+fi
 
 if [[ -n "$all" ]]; then
     echo --workspace
@@ -75,6 +52,24 @@ while IFS= read -r path; do
     fi
 done <"$changed"
 
+# Include the same cross-package source directories as the queue. These
+# inputs are directories, so a changed file matches by prefix.
+consumers=$(python3 - "$changed" <<'PYTHON'
+import sys, tomllib
+
+with open("quest.toml", "rb") as manifest:
+    inputs = tomllib.load(manifest)["tests"]["rs"]["unit_inputs"]
+with open(sys.argv[1]) as changes:
+    paths = changes.read().splitlines()
+for name, dirs in inputs.items():
+    if any(path.startswith(tuple(dirs)) for path in paths):
+        print(name)
+PYTHON
+)
+for name in $consumers; do
+    selected[$name]=${selected[$name]:-2}
+done
+
 # Add workspace dependents until nothing new appears: each edge is a
 # dependency, its dependent, and whether only the dependent's tests use it.
 # A crate selected only for its tests changes no library its own dependents
@@ -83,14 +78,7 @@ edges=$(jq -r '.packages[] | .name as $n | .dependencies[] | select(.path != nul
 if [[ "$mode" == --no-dependents-on-low ]] && grep -q '^rind/' "$changed" &&
     ! grep '^rind/' "$changed" | grep -qvE '^rind/src/low/' &&
     ! grep -qE '^rind/src/low/((mod|entry|cpu|mcdt|mcdt_none|macros|abi|inline_assembly_safety)\.rs|abi/.+|[^/]+/(mod|cpu)\.rs)$' "$changed"; then
-    edges=$(grep -v $'^rind\t' <<<"$edges")
-fi
-# A diff that leaves rind alone skips no crate through it, so needs no scan.
-if [[ -n "$merge_base" ]] && grep -q '^rind/' "$changed"; then
-    skip=$(python3 admin/test-scope adapters "$changed" "$merge_base")
-    if [[ -n "$skip" ]]; then
-        edges=$(awk -F '\t' 'NR == FNR { skip[$0] = 1; next } !($1 == "rind" && $2 in skip)' <(printf '%s\n' "$skip") - <<<"$edges")
-    fi
+    edges=$(awk '$1 != "rind" || $2 == "rind-tests"' <<<"$edges")
 fi
 grew=1
 while [[ -n "$grew" ]]; do

@@ -21,6 +21,7 @@ jobs:
   attest:
     name: Attest
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
     # Only `main` can deploy to the environment, so a dispatch on another
     # branch gets no signing identity. crates.io trusts only release.yml in

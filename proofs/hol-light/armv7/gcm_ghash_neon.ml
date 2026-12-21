@@ -595,7 +595,7 @@ let GHASH_NEON_TRACE_STEPS_TAC = AARCH32_TRACE_STEPS_TAC GCM_GHASH_NEON_EXEC;;
    remain, after the loads of the block's two halves. *)
 let ghash_neon_block_events = new_definition
  `ghash_neon_block_events n (inp:int32) pc i =
-    [EventJump (word (pc + 0x23c):int32, word (pc + if i + 1 < n then 0x20 else 0x240));
+    [EventJump (word (pc + 0x23c):int32, word (pc + if i + 1 < n then 0x20 else 0x240), (i + 1 < n));
      EventLoad (word_add (word_add inp (word(16 * i))) (word 8),8);
      EventLoad (word_add inp (word(16 * i)),8)]`;;
 

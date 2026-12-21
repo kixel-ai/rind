@@ -1,5 +1,5 @@
 module
-public import VerifiedGarbage.Spec.MlDsa
+public import Rind.MlDsaSpec
 @[expose] public section
 
 /-!
@@ -13,8 +13,6 @@ polynomial. `RejBoundedPoly` (Algorithm 31) does the same with the nibbles
 each byte's `CoeffFromHalfByte` accepts, low first (`etaAccepted`,
 `rejBoundedLoop_eq`).
 -/
-
-open VG VG.Spec.MlDsa
 
 namespace rind.spec.mldsa
 
@@ -95,8 +93,8 @@ theorem accepted_take_prefix : ∀ (S : List Byte) (L L' : Nat), L ≤ L' →
       simp only [List.take_succ_cons, accepted]
       exact List.prefix_append_right_inj _ |>.2 (accepted_take_prefix S M M' (by omega))
   | [], _, _, _ => by simp [accepted]
-  | [x], L, _, _ => by rw [accepted_short _ (by simp; omega)]; exact List.nil_prefix
-  | [x, y], L, _, _ => by rw [accepted_short _ (by simp; omega)]; exact List.nil_prefix
+  | [x], L, _, _ => by rw [accepted_short _ (by simp)]; exact List.nil_prefix
+  | [x, y], L, _, _ => by rw [accepted_short _ (by simp)]; exact List.nil_prefix
 
 /-- `RejNTTPoly`'s loop, run on enough output, is the first 256 coefficients of
 any longer output. -/

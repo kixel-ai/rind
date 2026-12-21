@@ -5001,7 +5001,8 @@ let X25519_NEON_LADDER_BODY_SAFE = prove
 let x25519_counted_events = new_definition
  `x25519_counted_events pc head edge count (body:num->aarch32_uarch_event list) i =
    CONS (EventJump (word(pc + edge),
-                    word(if i + 1 < count then pc + head else pc + edge + 4)))
+                    word(if i + 1 < count then pc + head else pc + edge + 4),
+                    (i + 1 < count)))
         (body (count - (i + 1)))`;;
 
 let X25519_NEON_LADDER_SAFE = prove

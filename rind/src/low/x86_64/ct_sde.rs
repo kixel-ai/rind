@@ -44,6 +44,7 @@ mod tests {
     use super::*;
 
     // Outside a ct_sde test, SDE is not watching for the mark.
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         crate::low::abi::call!(mark::<0>);

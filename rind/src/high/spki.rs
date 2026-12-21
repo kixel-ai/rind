@@ -40,8 +40,6 @@ pub(crate) fn encode<'a>(
         },
         subjectPublicKey: asn1::BitString::new(key),
     };
-    let len = spki
-        .encode(&mut asn1::Encoder::new(output))
-        .map_err(|_| Error::WrongLength)?;
+    let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
     output.get(..len).ok_or(Error::WrongLength)
 }

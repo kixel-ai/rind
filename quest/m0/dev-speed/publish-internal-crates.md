@@ -4,7 +4,7 @@
 
 Perform the one-time manual crates.io `publish-new` bootstrap, git tagging, and crates.io trusted-publisher setup (with "require trusted publishing" enabled) for `rind-low` immediately after [extract-rind-low](/quest/m0/dev-speed/extract-rind-low.md) lands, following `CONTRIBUTING.md#releases`'s first-version publishing procedure as it reads when this runs, so `release-plz` can publish future `rind` releases automatically through `.github/workflows/release.yml` without freezing releases.
 
-Non-goals: publishing unpublished test/oracle crates (`rind-tests`, `rind-oracles`), bypassing the active release verification procedure in `CONTRIBUTING.md#releases`, or storing any long-lived crates.io API token.
+Non-goals: publishing the test crate `rind-tests`, bypassing the active release verification procedure in `CONTRIBUTING.md#releases`, or storing any long-lived crates.io API token.
 
 ## Plan
 

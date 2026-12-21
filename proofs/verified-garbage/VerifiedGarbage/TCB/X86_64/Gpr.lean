@@ -10,7 +10,7 @@ the x86-64 model in `TCB/X86_64/Isa.lean`: source operands, the ALU
 operations and their flags, shifts (by an immediate, by CL, and BMI2's
 `shlx` and `shrx`), rotates (including BMI2's `rorx`), BMI1's
 `andn`, byte swaps, `mul`, `imul` (two- and three-operand), `shld`,
-`btr`, BMI2's `mulx` and ADX's `adcx` and `adox`.
+`btr`, `popcnt`, BMI2's `mulx` and ADX's `adcx` and `adox`.
 (`cmovcc`, which reads the flags through a branch condition, is in
 `Isa.lean`, with the conditions.)
 -/
@@ -211,6 +211,15 @@ def execAndn (dst src1 src2 : Reg) (s : State) : State :=
   let r := ~~~(s.gpr src1) &&& s.gpr src2
   (arithFlags s r false false).setReg dst r
 
+/-- SDM Vol. 2, "POPCNT—Return the Count of Number of Bits Set to 1", for a
+64-bit operand: `Count = 0; For (i=0; i < OperandSize; i++) { IF (SRC[ i] =
+1) THEN Count++; FI; } DEST := Count`; "OF, SF, ZF, AF, CF, PF are all
+cleared. ZF is set if SRC = 0, otherwise ZF is cleared." (AF and PF are not
+modelled; the count is 0 only if the source is, and less than 2^63.) -/
+def execPopcnt (dst src : Reg) (s : State) : State :=
+  let r := BitVec.ofNat 64 ((List.range 64).countP fun i => (s.gpr src).getLsbD i)
+  (arithFlags s r false false).setReg dst r
+
 /-- SDM Vol. 2, "BSWAP": `DEST[7:0] := TEMP[31:24]; DEST[15:8] := TEMP[23:16];
 DEST[23:16] := TEMP[15:8]; DEST[31:24] := TEMP[7:0]` for a 32-bit operand
 (zero-extended, SDM Vol. 1 §3.4.1.1). No flags are affected. -/
@@ -386,11 +395,12 @@ modulo … 64 of the bit offset operand"; larger offsets are not modelled:
 they fault): `CF := Bit(BitBase, BitOffset); Bit(BitBase, BitOffset) := 0;`.
 "The CF flag contains the value of the selected bit before it is cleared.
 The ZF flag is unaffected. The OF, SF, AF, and PF flags are undefined." (AF
-and PF are not modelled.) -/
+and PF are not modelled.) AMD leaves ZF undefined, so like s2n-bignum
+we define only CF across both architectures. -/
 def execBtr (dst : Reg) (n : Nat) (s : State) : Option State :=
   if n < 64 then
     let a := s.gpr dst
-    some ((s.setFlags (some (a.getLsbD n)) none s.zf none).setReg dst
+    some ((s.setFlags (some (a.getLsbD n)) none none none).setReg dst
       (a &&& ~~~((1 : BitVec 64) <<< n)))
   else none
 

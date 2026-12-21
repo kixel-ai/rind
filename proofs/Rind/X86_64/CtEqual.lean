@@ -1,7 +1,8 @@
 module
 public import Rind.X86_64.Funs
-import Rind.X86_64.Ed25519
-import Rind.X86_64.Generated.S2nBignum
+import Rind.Ed25519
+import Rind.X86_64.Generated.CompareFixed
+import Rind.X86_64.Generated.CompareBytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -9,8 +10,8 @@ open Aeneas Aeneas.Std Result rind.spec
 # The constant-time compares on x86_64
 
 The generated contracts bind `ct_compare_16` and `ct_compare_bytes` to rind's
-HOL Light proofs of their inline assembly. Their `_SAFE` theorems separately
-bound loads and branches by the public addresses and lengths. `admin/prove`
+Lean proofs of their inline assembly. The byte loop's trace depends only on
+the public addresses and length, and every load stays within its prefix. `admin/prove`
 copies the proofs from `bv_flag` onward for AArch64, which has its own bindings.
 Armv7 proves the same results over its own generated contracts.
 -/
@@ -34,19 +35,16 @@ theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
   · intro h
     simp [h]
 
-/-- The accumulator fits in the low byte, and its input spans have equal length. -/
+/-- Bit-vector equality of the two prefixes is equality of the Rust bytes. -/
 @[step]
 theorem ct_compare_bytes_spec (a b : Slice U8) :
     low.x86_64.cpu.ct_compare_bytes a b ⦃ r =>
       (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄ := by
   apply WP.spec_mono (ct_compare_bytes_generated a b)
-  intro r ⟨raw, hval, hbound, hcmp⟩
-  have hab : (a.val.take (min a.length b.length)).length =
-      (b.val.take (min a.length b.length)).length := by
-    rw [List.length_take, List.length_take]
-    exact (Nat.min_eq_left (Nat.min_le_left _ _)).trans (Nat.min_eq_left (Nat.min_le_right _ _)).symm
-  rw [hval, Nat.mod_eq_of_lt hbound, hcmp]
-  exact ⟨leNat_inj _ _ hab, congrArg leNat⟩
+  intro r hr
+  rw [hr]
+  exact (show Function.Injective (List.map (fun x : U8 => x.bv)) from
+    List.map_injective_iff.mpr fun x y h => (UScalar.eq_equiv_bv_eq x y).mpr h).eq_iff
 
 /-- The flag `low::ct::is_zero` folds a word to: its top bit, after an OR
 with its negation, is set exactly when the word is nonzero. -/

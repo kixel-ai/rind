@@ -14,6 +14,10 @@ mkfifo "$work/started" "$work/go"
 # Held open both ways, so a translator's read of `go` waits for a line rather
 # than for a writer, and the test's writes never wait for a reader.
 exec {go}<>"$work/go"
+# The next read can start while the previous translator still has its
+# writer open. Keep our own writer so that close cannot signal EOF before
+# the replacement announces itself.
+exec {started}<>"$work/started"
 
 # Counts its run in `$work/<key>.runs`, says it started, then waits for a line
 # on `go` before writing `$1/out`. Its own process, as Aeneas is, so a killed
@@ -53,7 +57,7 @@ free() {
 # unpacks its entry.
 cached same "$work/a" "$translate" "$work/a" same &
 a=$!
-read -r _ <"$work/started"
+read -r -u "$started" _
 if free same; then
     echo "a translation leaves its key unlocked" >&2
     exit 1
@@ -63,7 +67,7 @@ b=$!
 # Meanwhile another key translates.
 cached other "$work/c" "$translate" "$work/c" other &
 c=$!
-read -r _ <"$work/started"
+read -r -u "$started" _
 echo >&"$go"
 echo >&"$go"
 wait "$a"
@@ -82,21 +86,49 @@ fi
 free failed || { echo "a failed translation holds its key" >&2; exit 1; }
 [[ ! -e $translations/failed.tar.gz ]]
 cached failed "$work/d" "$translate" "$work/d" failed &
-read -r _ <"$work/started"
+read -r -u "$started" _
 echo >&"$go"
 wait $!
 runs failed 2
 
 # A killed run frees its key though its translator lives on.
 cached killed "$work/e" "$translate" "$work/e" killed &
-read -r _ <"$work/started"
+read -r -u "$started" _
 kill -KILL $!
 { wait $! || true; } 2>/dev/null
 free killed || { echo "a killed run's translator holds its key" >&2; exit 1; }
 echo >&"$go"
 cached killed "$work/f" "$translate" "$work/f" killed &
-read -r _ <"$work/started"
+read -r -u "$started" _
 echo >&"$go"
 wait $!
 runs killed 2
 grep -qx 'translated killed' "$work/f/out"
+
+# A plain checkout needs no mbx. Only an evicted link needs restoring.
+cd "$work"
+mkdir bin
+cat >bin/mbx <<'END'
+#!/usr/bin/env bash
+set -eu
+[[ -L target && ! -e target && ! -v CARGO_TARGET_DIR ]]
+mkdir managed
+END
+chmod +x bin/mbx
+export PATH="$work/bin:$PATH" CARGO_TARGET_DIR="$work/other"
+key=0123456789abcdef
+prepare_charon_target "$key"
+rmdir target
+ln -s managed target
+prepare_charon_target "$key"
+for suffix in '' -portable -mcu; do
+    mkdir "target/prove-$key$suffix" "target/prove-fedcba9876543210$suffix"
+    touch "target/prove-$key$suffix/reuse"
+done
+mkdir target/provenance target/prove-other
+touch target/prove-1111111111111111
+prepare_charon_target "$key"
+for suffix in '' -portable -mcu; do
+    [[ -f target/prove-$key$suffix/reuse && ! -e target/prove-fedcba9876543210$suffix ]]
+done
+[[ -L target && -d target/provenance && -d target/prove-other && -f target/prove-1111111111111111 ]]

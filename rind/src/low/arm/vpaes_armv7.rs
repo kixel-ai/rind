@@ -11,8 +11,8 @@
 //! with logic alone, so neither indexes memory by the key or data. Each key
 //! holds its vpaes schedule and that schedule converted to the plain one bsaes
 //! reads, converted once at setup rather than per call, as aws-lc's CTR does.
-//! The HOL Light proofs in `proofs/hol-light/armv7/` cover four vpaes routines
-//! and bsaes's in-place CTR32 entry point.
+//! The HOL Light proofs in `proofs/hol-light/armv7/` cover both directions of
+//! vpaes and bsaes's in-place CTR32 and CBC decryption entry points.
 //! `vpaes_set_encrypt_key.ml` proves that encryption key setup writes the FIPS
 //! 197 schedule in vpaes form for 128-, 192-, and 256-bit keys, and
 //! `vpaes_encrypt_key_to_bsaes.ml` that the conversion turns it into the plain
@@ -23,13 +23,19 @@
 //! bsaes's in-place CTR32 from eight blocks on, including its stack key
 //! conversion and eight-block cipher, against FIPS 197 and the CTR32 counter
 //! spec, with a secret-independent branch and memory-access trace.
-//! `proofs/Rind/Armv7/AesNeon.lean` restates the five in Lean,
+//! `admin/hol-axioms-armv7` generates Lean axioms from the proven statements,
+//! from which `proofs/Rind/Armv7/AesNeon.lean` proves its specs,
 //! `proofs/Rind/Armv7/AesGcm.lean` proves that `ctr32`'s split between them
 //! computes CTR and composes them into AES-GCM, and
 //! `proofs/Rind/Armv7/AesModes.lean` that `cbc_encrypt` computes CBC and
 //! composes the block, CTR, and CBC encryption into `low::arm`'s modes.
-//! Decryption relies on upstream testing and rind's tests against portable
-//! code, Wycheproof, and aws-lc-rs.
+//! For decryption, `vpaes_set_decrypt_key.ml`, `vpaes_decrypt_key_to_bsaes.ml`,
+//! `vpaes_decrypt.ml`, and `bsaes_cbc_encrypt.ml` prove the equivalent
+//! inverse schedules, both in-place ciphers, and their secret-independent
+//! traces. `AesNeon.lean` derives the key, block and bulk contracts from
+//! those generated axioms. `AesModes.lean` proves the CBC split and chaining
+//! across the two ciphers. Tests compare decryption with portable code and
+//! aws-lc-rs.
 
 use super::cpu::HaveNeon;
 use crate::low;
@@ -115,6 +121,47 @@ impl Schedule {
         rd_key: [0; 60],
         rounds: 0,
     };
+
+    /// vpaes's schedule of a 16-, 24-, or 32-byte key.
+    fn vpaes(key: &[u8], _: HaveNeon) -> Self {
+        let mut r = Self::ZERO;
+        // SAFETY: `key` holds `key_bits(key) / 8` bytes and `r` is an
+        // `AES_KEY`. The token proves the CPU has NEON.
+        let ret = unsafe {
+            asm_call!(unsafe extern "C" vpaes_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r))
+        };
+        // aws-lc's always succeeds.
+        assert_eq!(ret, 0);
+        r
+    }
+
+    /// bsaes's schedule of the same key as this vpaes one.
+    fn to_bsaes(&self, _: HaveNeon) -> Self {
+        let mut r = Self::ZERO;
+        // SAFETY: both are `AES_KEY`s, and the token proves the CPU has NEON.
+        unsafe { asm_call!(unsafe extern "C" vpaes_encrypt_key_to_bsaes(&mut r, self)) };
+        r
+    }
+
+    /// vpaes's decryption schedule of a 16-, 24-, or 32-byte key.
+    fn vpaes_dec(key: &[u8], _: HaveNeon) -> Self {
+        let mut r = Self::ZERO;
+        // SAFETY: as in `vpaes`.
+        let ret = unsafe {
+            asm_call!(unsafe extern "C" vpaes_set_decrypt_key(key.as_ptr(), key_bits(key), &mut r))
+        };
+        // aws-lc's always succeeds.
+        assert_eq!(ret, 0);
+        r
+    }
+
+    /// bsaes's decryption schedule of the same key as this vpaes one.
+    fn to_bsaes_dec(&self, _: HaveNeon) -> Self {
+        let mut r = Self::ZERO;
+        // SAFETY: as in `to_bsaes`.
+        unsafe { asm_call!(unsafe extern "C" vpaes_decrypt_key_to_bsaes(&mut r, self)) };
+        r
+    }
 }
 
 /// An AES-128, AES-192, or AES-256 encryption key for NEON, which only a
@@ -128,21 +175,10 @@ pub(crate) struct NeonKey {
 
 impl NeonKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8], _: HaveNeon) -> Self {
-        let mut r = Self {
-            vpaes: Schedule::ZERO,
-            bsaes: Schedule::ZERO,
-        };
-        // SAFETY: `key` holds `key_bits(key) / 8` bytes and each schedule is
-        // an `AES_KEY`. The token proves the CPU has NEON.
-        let ret = unsafe {
-            asm_call!(unsafe extern "C" vpaes_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r.vpaes))
-        };
-        // aws-lc's always succeeds.
-        assert_eq!(ret, 0);
-        // SAFETY: as above.
-        unsafe { asm_call!(unsafe extern "C" vpaes_encrypt_key_to_bsaes(&mut r.bsaes, &r.vpaes)) };
-        r
+    pub(crate) fn new(key: &[u8], token: HaveNeon) -> Self {
+        let vpaes = Schedule::vpaes(key, token);
+        let bsaes = vpaes.to_bsaes(token);
+        Self { vpaes, bsaes }
     }
 
     /// The key's length in bytes, from the `nbits / 32 + 5` rounds that
@@ -252,21 +288,10 @@ pub(crate) struct NeonDecKey {
 
 impl NeonDecKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8], _: HaveNeon) -> Self {
-        let mut r = Self {
-            vpaes: Schedule::ZERO,
-            bsaes: Schedule::ZERO,
-        };
-        // SAFETY: `key` holds `key_bits(key) / 8` bytes and each schedule is
-        // an `AES_KEY`. The token proves the CPU has NEON.
-        let ret = unsafe {
-            asm_call!(unsafe extern "C" vpaes_set_decrypt_key(key.as_ptr(), key_bits(key), &mut r.vpaes))
-        };
-        // aws-lc's always succeeds.
-        assert_eq!(ret, 0);
-        // SAFETY: as above.
-        unsafe { asm_call!(unsafe extern "C" vpaes_decrypt_key_to_bsaes(&mut r.bsaes, &r.vpaes)) };
-        r
+    pub(crate) fn new(key: &[u8], token: HaveNeon) -> Self {
+        let vpaes = Schedule::vpaes_dec(key, token);
+        let bsaes = vpaes.to_bsaes_dec(token);
+        Self { vpaes, bsaes }
     }
 
     /// Decrypts one block in place.
@@ -284,28 +309,36 @@ impl NeonDecKey {
         // The routine leaves the next IV here: the last ciphertext block.
         let mut chain = *iv;
         if !bulk.is_empty() {
-            let io = bulk.as_mut_ptr().cast::<u8>();
-            // SAFETY: `io` is `size_of_val(bulk)` readable and writable
-            // bytes, which aws-lc allows to alias, and `enc` 0, as the
-            // routine requires. Only a `HaveNeon` token builds `self`.
-            unsafe {
-                asm_call!(unsafe extern "C" bsaes_cbc_encrypt(
-                    io,
-                    io,
-                    size_of_val(bulk),
-                    &self.bsaes,
-                    &mut chain,
-                    0,
-                ))
-            }
+            // SAFETY: `bsaes_blocks` takes whole batches and tails of six or seven.
+            unsafe { self.cbc_decrypt_bsaes(&mut chain, bulk) };
         }
-        for block in rest {
+        for block in rest.iter_mut() {
             let next = *block;
             self.decrypt_block(block);
-            for (b, c) in block.iter_mut().zip(chain) {
-                *b ^= c;
-            }
+            *block = xor16(block, &chain);
             chain = next;
+        }
+    }
+
+    /// Decrypts in place and leaves the last ciphertext block in `chain`.
+    ///
+    /// # Safety
+    ///
+    /// `blocks` has at least eight blocks and its length modulo eight is 0, 6 or 7.
+    unsafe fn cbc_decrypt_bsaes(&self, chain: &mut [u8; 16], blocks: &mut [[u8; 16]]) {
+        let io = blocks.as_mut_ptr().cast::<u8>();
+        // SAFETY: `io` is `size_of_val(blocks)` readable and writable bytes,
+        // which aws-lc allows to alias, and `enc` is 0, as required. Only a
+        // `HaveNeon` token builds `self`.
+        unsafe {
+            asm_call!(unsafe extern "C" bsaes_cbc_encrypt(
+                io,
+                io,
+                size_of_val(blocks),
+                &self.bsaes,
+                chain,
+                0,
+            ))
         }
     }
 }

@@ -8,8 +8,7 @@ open Aeneas Aeneas.Std Result rind.spec
 
 No proof covers aws-lc's SHA-1 routines that aarch64 runs, so the theorems
 over them take `Sha1Blocks` as a hypothesis instead of an axiom, as on x86_64.
-SHA-256's routine for the crypto extension is proven, `Rind.Aarch64.Sha256Hw`,
-so the SHA-256 theorems take `Sha256Blocks`, only that the CPU has it.
+`Rind.Aarch64.Sha256Hw` proves SHA-256's dispatch for both CPU check results.
 `Rind.X86_64.ShaBlocks` states the same names for x86_64.
 -/
 
@@ -23,18 +22,18 @@ structure Sha1Blocks : Prop where
   held : low.entry.Entry.assert_held = ok ()
   sha1 : Compresses sha1.compress low.aarch64.sha1.sha1_compress_blocks
 
-/-- What the SHA-256 theorems assume on aarch64: the CPU has the crypto
-extension, so rind runs the proven routine, and the entry checks pass. None
+/-- What the SHA-256 theorems assume on aarch64: the CPU feature
+check returns and the entry checks pass. None
 reads an input. -/
 structure Sha256Blocks : Prop where
   entry : ∃ e, low.entry.Entry.new_secret = ok e
   held : low.entry.Entry.assert_held = ok ()
-  crypto : ∃ c, low.aarch64.cpu.HaveCryptoExt.check = ok (some c)
+  crypto : ∃ c, low.aarch64.cpu.HaveCryptoExt.check = ok c
 
-/-- SHA-256's block function, the dispatch to the proven routine. -/
+/-- SHA-256's block function, including both dispatch arms. -/
 theorem Sha256Blocks.sha256 (hb : Sha256Blocks) :
     Compresses sha256.compress low.aarch64.sha256.sha256_compress_blocks :=
-  sha256_compress_blocks_hw_spec hb.crypto
+  sha256_compress_blocks_spec hb.crypto
 
 /-- SHA-256's block function as `Sha256State` calls it. -/
 theorem sha256_block_spec (hb : Sha256Blocks) : Compresses sha256.compress mid.sha2.Sha256State.compress := by
@@ -63,8 +62,8 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
   step with split_tail_spec (N := 64#usize) (L := 8#usize) message (by decide) (by scalar_tac)
     (by decide) as ⟨bl, re, hs1, hs2, hs3, hs4⟩
   exact compress_tail_spec low.aarch64.sha1.sha1_compress_blocks (Absorbed sha1.compress sha1.H0)
-    (P.length + message.length + 9 + 64)
-    (fun p s b hR hl _ => by
+    (P.length + message.length + 9 + 64) Usize.max
+    (fun p s b hR hl _ _ => by
       apply WP.spec_mono (hb.sha1 s b hl)
       intro h' hh
       exact absorbed_append hR hl hh)
@@ -73,6 +72,7 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
         have h8 : (8#usize).val = 8 := by simp
         have := padZeros_lt (64#usize).val (8#usize).val message.length (by omega)
         omega)
+    (by scalar_tac) message.property
 
 /-- SHA-256's padded last blocks. -/
 theorem sha256_compress_padded_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#usize)
@@ -97,8 +97,8 @@ theorem sha256_compress_padded_spec (hb : Sha256Blocks) (P : List U8) (state : S
           (P ++ message.val ++ [128#u8] ++ List.replicate (padZeros 64 8 message.length) 0#u8 ++
             length.val) h' ⦄ :=
     fun blocks rest hs => compress_tail_spec low.aarch64.sha256.sha256_compress_blocks
-      (Absorbed sha256.compress sha256.H0) (P.length + message.length + 9 + 64)
-      (fun p s b hR hl _ => by
+      (Absorbed sha256.compress sha256.H0) (P.length + message.length + 9 + 64) Usize.max
+      (fun p s b hR hl _ _ => by
         apply WP.spec_mono (hb.sha256 s b hl)
         intro h' hh
         exact absorbed_append hR hl hh)
@@ -107,6 +107,7 @@ theorem sha256_compress_padded_spec (hb : Sha256Blocks) (P : List U8) (state : S
           have h8 : (8#usize).val = 8 := by simp
           have := padZeros_lt (64#usize).val (8#usize).val message.length (by omega)
           omega)
+      (by scalar_tac) message.property
   unfold low.aarch64.sha256.sha256_compress_padded
   step with split_tail_spec (N := 64#usize) (L := 8#usize) message (by decide) (by scalar_tac)
     (by decide) as ⟨bl, re, hs1, hs2, hs3, hs4⟩

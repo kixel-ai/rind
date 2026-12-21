@@ -1,4 +1,4 @@
-// Quote the README for the theorem, algorithms, adapters and disclosures. The
+// Quote the README for the proofs, benchmarks and adapters. The
 // benchmarks and proof map use the same report as the README generator.
 import type { Tokens } from "marked";
 import { lex, section } from "./markdown";
@@ -31,38 +31,51 @@ export const adapters = ["ring", "aws-lc-rs", "rustls", "rcgen"].map((name) => {
 	return { name, cargo: cargo.text, note, code: code?.type === "code" ? code.text : undefined };
 });
 
-export const algorithmsTitle = "Supported algorithms";
-export const algorithms = section(readme, algorithmsTitle).find((t): t is Tokens.Table => t.type === "table");
-if (!algorithms) throw new Error("expected the list of algorithms in the README");
-
 export const proofTitle = "What does Lean prove?";
-const proof = section(readme, proofTitle).filter((t) => t.type !== "space");
-const [meaning, example, outcomes, assembly, scope, guarantees] = proof;
-if (meaning?.type !== "paragraph" || example?.type !== "paragraph" || outcomes?.type !== "table" ||
-	assembly?.type !== "paragraph" || scope?.type !== "paragraph" || guarantees?.type !== "list") {
-	throw new Error("expected the AES-GCM example and assembly guarantees in the README");
+const proofBlocks = section(readme, proofTitle).filter((t) => t.type !== "space");
+const [scope, model, trust, properties, links, ...rest] = proofBlocks;
+if (
+	scope?.type !== "paragraph" ||
+	trust?.type !== "paragraph" ||
+	model?.type !== "paragraph" ||
+	properties?.type !== "list" ||
+	links?.type !== "paragraph" ||
+	!links.text.startsWith("[Browse proofs by operation and CPU]") ||
+	rest.length
+) {
+	throw new Error("expected the proof overview, model, trust, list of properties, and links in the README");
 }
-export const explanation = [meaning, assembly, scope, guarantees];
-export const theorem = outcomes as Tokens.Table;
-export const proofText = [meaning, example, outcomes, assembly, scope, guarantees];
+export const explanation = [scope, model, trust];
+export const guarantees = [properties];
+export const proofText = [scope, model, trust, properties];
 
-export const candorTitle = "Before you depend on it";
-const note = section(readme, candorTitle).find((t) => t.type === "paragraph");
-if (!note) throw new Error("the README has no security disclosure");
-export const candor = [note];
+// The homepage says up front how Rind was made and where it is checked.
+export const disclosure = "**LLM Generated**. See [rigor](/rigor).";
 
 // The Markdown homepage includes the worked comparison. The detailed tables
 // for all processors have their own page at /benchmarks.md.
 const benchmarks = section(readme, "Benchmarks");
-export const comparison = benchmarks
-	.slice(0, benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<details>")))
-	.filter((t) => t.type === "table" || (t.type === "paragraph" && !t.text.startsWith("Expand a CPU")));
+const end = benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<!-- end comparison"));
+export const comparison = benchmarks.slice(0, end).filter((t) => t.type === "table" || t.type === "paragraph");
 
-// The same measured speedups and sample size appear above both comparisons.
-export const performance = comparison.slice(0, 2);
-if (performance.length !== 2 || performance.some((t) => t.type !== "paragraph")) {
-	throw new Error("expected the benchmark headline and sample size in the README");
+// Why Rind is faster: the README's prose between the generated comparison and its links.
+const after = benchmarks.slice(end + 1).filter((t) => t.type !== "space");
+export const why = after.slice(0, after.findIndex((t) => t.type === "paragraph" && t.text.startsWith("**[Full benchmark matrix]")));
+if (!why.length || why.some((t) => t.type !== "paragraph" && t.type !== "list")) {
+	throw new Error("expected paragraphs and lists on why Rind is faster between the README's comparison and its links");
 }
+
+// The measured speedups, and why Rind is faster, appear above both comparisons.
+const result = comparison[0];
+if (result?.type !== "paragraph" || !result.text.startsWith("Across TLS 1.3 primitives")) {
+	throw new Error("expected the benchmark headline first in the README's comparison");
+}
+export const performance = [result, ...why];
+
+// The hero's speedup over aws-lc-rs, from the benchmark headline above.
+const speedup = result.text.match(/(\d+\.\d+×) faster than aws-lc-rs/);
+if (!speedup) throw new Error("the README's benchmark headline names no speedup over aws-lc-rs");
+export const awsLcSpeedup = speedup[1];
 
 export const footer = [
 	{ label: "GitHub", href: repoUrl },

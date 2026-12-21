@@ -150,12 +150,15 @@ def LOp.out : LOp → Nat
 /-- The bounds of slots: at most `k p`, or below `p` for `0`. -/
 abbrev Bounds := List (Nat × Nat)
 
+/-- Whether a product's operands are below the working space of P-521's functions. -/
+def lowArgs (o a b : Nat) : Bool := o + 72 ≤ 3520 && a + 72 ≤ 3520 && b + 72 ≤ 3520
+
 /-- The bounds after an operation, if it applies. -/
 def step (L : Bounds) : LOp → Option Bounds
   | .mul w o a b => do
     let ka ← L.lookup a
     let kb ← L.lookup b
-    if ka ≤ 16 ∧ kb ≤ 16 ∧ Mont.lowArgs 9 o a b then some ((o, if w then 1 else 2) :: L) else none
+    if ka ≤ 16 ∧ kb ≤ 16 ∧ lowArgs o a b then some ((o, if w then 1 else 2) :: L) else none
   | .add o a b => do
     let ka ← L.lookup a
     let kb ← L.lookup b
@@ -199,6 +202,11 @@ def dblOps (S : RcbSlots) (p : Pt) : List LOp :=
    .mul false S.t0 S.t1 S.t0, .tri S.t0 S.t0, .mul false S.t1 p.y p.y, .mul true S.t2 p.x S.t1,
    .mul false S.t3 S.t0 S.t0, .sub2 p.x S.t3 S.t2, .mul true S.t1 S.t1 S.t1, .sub S.t2 S.t2 p.x,
    .add S.t0 S.t0 S.t0, .mul false S.t0 S.t0 S.t2, .subF p.y S.t0 S.t1]
+
+/-- `R = 2R` in Jacobian coordinates, below `p`: `Y` doubled, `dblOps`, `Y`
+halved and the coordinates made canonical (`z` holds zero). -/
+def dblIn (S : RcbSlots) (p : Pt) (z : Nat) : List LOp :=
+  [.add p.y p.y p.y] ++ dblOps S p ++ [.half p.y p.y, .cadd p.y p.y z, .cadd p.x p.x z, .cadd p.z p.z z]
 
 /-- `maddJ`, its operands lazy, the sum made canonical at the end (`z` holds
 zero). -/

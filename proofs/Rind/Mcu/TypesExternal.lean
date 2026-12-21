@@ -1,6 +1,7 @@
 module
 public import Aeneas
 public import Rind.Core
+public import Rind.Der.Funs
 public import Rind.Mcu.DigestAlgorithm
 @[expose] public section
 open Aeneas Aeneas.Std Result

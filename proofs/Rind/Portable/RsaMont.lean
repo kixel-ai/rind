@@ -1,8 +1,8 @@
 module
-public import Rind.Portable.Bignum
+public import Rind.Portable.Mont
 public import Rind.Portable.Entry
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.portable.rsa
 
 /-!
 # RSA's Montgomery products on the portable backend

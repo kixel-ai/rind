@@ -13,8 +13,7 @@ if [ "$SANITIZER" = "coverage" ]; then
     export CFLAGS=""
 fi
 
-# OSS-Fuzz's runners lack the CPython the python target embeds.
-targets=$(cargo fuzz list | grep -vx python)
+targets=$(cargo fuzz list)
 for target in $targets; do
     cargo fuzz build -O "$target"
 done

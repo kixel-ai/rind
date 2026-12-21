@@ -55,6 +55,11 @@ impl Ctr32 for NohwKey {
 /// The counter blocks are `ivec`, then `ivec` with its last four bytes, a
 /// big-endian counter, incremented with 32-bit wrapping.
 fn hw_ctr32(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+    // SAFETY: the typed key and block slice give the required layout and features.
+    unsafe { hw_ctr32_unchecked(key, ivec, inout) }
+}
+
+unsafe fn hw_ctr32_unchecked(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
     let io = inout.as_mut_ptr().cast::<u8>();
     // SAFETY: `inout` is `inout.len()` readable and writable blocks, which
     // aws-lc allows to alias, and `key` an `AES_KEY`. Only a `HaveAesHardware`
@@ -62,8 +67,7 @@ fn hw_ctr32(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
     // returns at once for zero blocks.
     unsafe {
         asm_call!(unsafe extern "sysv64" aes_hw_ctr32_encrypt_blocks(
-            io,
-            io,
+            io, io,
             inout.len(),
             key.as_aes_key(),
             ivec,

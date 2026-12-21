@@ -681,8 +681,7 @@ fn rustls_records(pair: &mut Pair) {
     pair.record()
 }
 
-/// rind's smallest record again without its DIT guard, where the toggle is
-/// the largest share of a record. See `common::Dit`.
+/// Repeat representative records and a full handshake without a DIT guard.
 #[cfg(target_arch = "aarch64")]
 mod dit_per_call {
     use swole::bench;
@@ -696,16 +695,35 @@ mod dit_per_call {
         }
     }
 
-    const ROW: Records = Records {
-        provider: Provider::Rind,
-        suite: SUITES[0],
-        size: RECORD_SIZES[0],
-        sized: true,
-    };
+    fn rows() -> Vec<Records> {
+        records_rows()
+            .into_iter()
+            .filter(|row| row.provider == Provider::Rind && matches!(row.size.len, 64 | 1024))
+            .collect()
+    }
 
-    #[bench(args = [ROW], setup = pair)]
+    #[bench(args = rows(), setup = pair)]
     fn rustls_records(pair: &mut Pair) {
         pair.record()
+    }
+
+    const X25519: Handshake = Handshake {
+        provider: Provider::Rind,
+        group: GROUPS[1],
+        key: ECDSA_P256,
+        by_key: false,
+    };
+
+    fn full(row: Handshake) -> Configs {
+        Configs {
+            _dit: None,
+            ..row.full()
+        }
+    }
+
+    #[bench(args = [X25519], setup = full)]
+    fn rustls_full_handshake_group(configs: &Configs) {
+        black_box(handshake(&configs.client, &configs.server));
     }
 }
 

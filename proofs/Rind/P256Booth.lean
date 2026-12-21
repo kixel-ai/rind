@@ -29,6 +29,67 @@ set_option exponentiation.threshold 400
 
 namespace rind.spec.booth256
 
+/-! ## Reading an eight-bit window, shared with the public generator walk -/
+
+open Aeneas Aeneas.Std
+
+theorem bv_window_hi (a b : BitVec 64) (s : Nat) (hs : s < 64) :
+    ((a >>> s ||| b <<< (64 - s)) &&& 255#64).toNat = (a.toNat + 2 ^ 64 * b.toNat) / 2 ^ s % 256 := by
+  have h : (a >>> s ||| b <<< (64 - s)) &&& 255#64 = ((b ++ a) >>> s).setWidth 64 &&& 255#64 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    have h255 : (255#64).getLsbD i = decide (i < 8) := by
+      rw [show (255#64) = BitVec.ofNat 64 (2 ^ 8 - 1) from rfl, BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+      simp [hi]
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_or, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft,
+      BitVec.getLsbD_setWidth, BitVec.getLsbD_append, h255]
+    by_cases h8 : i < 8
+    · simp only [h8, decide_true, Bool.and_true, hi]
+      by_cases ht : i < 64 - s
+      · have : s + i < 64 := by omega
+        simp [ht, this]
+      · simp only [ht, show ¬ s + i < 64 by omega, decide_false, Bool.not_false, Bool.true_and]
+        simp [BitVec.getLsbD_of_ge a (s + i) (by omega), show i - (64 - s) = s + i - 64 by omega]
+    · simp [h8]
+  rw [h, BitVec.toNat_and, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, BitVec.toNat_append,
+    ← Nat.shiftLeft_add_eq_or_of_lt a.isLt, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow,
+    show (255#64).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
+    Nat.mod_mod_of_dvd _ (by norm_num : 2 ^ 8 ∣ 2 ^ 64)]
+  ring_nf
+
+theorem bv_window_lo (a : BitVec 64) (s : Nat) :
+    ((a >>> s) &&& 255#64).toNat = a.toNat / 2 ^ s % 256 := by
+  rw [BitVec.toNat_and, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
+    show (255#64).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+
+theorem wordsNat_chunk (l : List U64) (hl : l.length = 4) (i : Nat) (hi : i < 4) :
+    wordsNat l / 2 ^ (64 * i) % 2 ^ 128 =
+      (l[i]!).val + 2 ^ 64 * (if i + 1 < 4 then (l[i + 1]!).val else 0) := by
+  match l, hl with
+  | [a0, a1, a2, a3], _ =>
+    have h0 := a0.hBounds; have h1 := a1.hBounds; have h2 := a2.hBounds; have h3 := a3.hBounds
+    simp only [UScalarTy.numBits] at h0 h1 h2 h3
+    simp only [wordsNat, List.map_cons, List.map_nil, Nat.ofDigits_cons, Nat.ofDigits_nil]
+    interval_cases i <;> simp <;> omega
+
+theorem window_bits (k bit A B : Nat) (hAB : k / 2 ^ (64 * (bit / 64)) % 2 ^ 128 = A + 2 ^ 64 * B) :
+    k / 2 ^ bit % 256 = (A + 2 ^ 64 * B) / 2 ^ (bit % 64) % 256 := by
+  have hs : bit % 64 < 64 := Nat.mod_lt _ (by norm_num)
+  have hb : 2 ^ bit = 2 ^ (64 * (bit / 64)) * 2 ^ (bit % 64) := by
+    rw [← pow_add, Nat.div_add_mod]
+  have hd : 2 ^ (bit % 64) * 256 ∣ 2 ^ 128 := by
+    rw [show (256 : Nat) = 2 ^ 8 by norm_num, ← pow_add]
+    exact Nat.pow_dvd_pow 2 (by omega)
+  rw [hb, ← Nat.div_div_eq_div_mul, ← Nat.mod_mul_right_div_self, ← Nat.mod_mod_of_dvd _ hd, hAB,
+    Nat.mod_mul_right_div_self]
+
+theorem window_lo (A B s : Nat) (hs : s ≤ 56) : (A + 2 ^ 64 * B) / 2 ^ s % 256 = A / 2 ^ s % 256 := by
+  have hd : 2 ^ s * 256 ∣ 2 ^ 64 := by
+    rw [show (256 : Nat) = 2 ^ 8 by norm_num, ← pow_add]
+    exact Nat.pow_dvd_pow 2 (by omega)
+  rw [← Nat.mod_mul_right_div_self, ← Nat.mod_mul_right_div_self A, Nat.add_mod,
+    Nat.mod_eq_zero_of_dvd (dvd_mul_of_dvd_left hd B), add_zero, Nat.mod_mod]
+
 /-! ## Booth recoding -/
 
 /-- The digit of an 8-bit Booth window `v`, the window's 7 bits and the bit

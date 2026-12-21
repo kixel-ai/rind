@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Exercise `admin/external-kernels`' memory cap, its resource-limit splits,
+and its reading of the axiom allowlist, without Lean or nanoda."""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+LOADER = importlib.machinery.SourceFileLoader("external_kernels", str(ROOT / "admin/external-kernels"))
+EK = importlib.util.module_from_spec(importlib.util.spec_from_loader(LOADER.name, LOADER))
+LOADER.exec_module(EK)
+
+# Holds 256 MiB it wrote, so every page is resident, until killed.
+HOG = "import time; b = b'x' * (256 << 20); time.sleep(60)"
+# `admin/prove` skips nanoda on Windows, which has neither the
+# helper's `fork` nor `os.sysconf`.
+UNIX = hasattr(os, "fork")
+
+
+@unittest.skipUnless(UNIX, "nanoda runs only on Linux and macOS")
+@mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_MEMORY": "64M"})
+class CapTests(unittest.TestCase):
+    def test_peak_between_samples(self):
+        # Simulate a process that is gone before ps sees it.
+        with mock.patch.object(EK, "PEAK", EK.PEAK.replace(repr(EK.PS), repr([sys.executable, "-c", "pass"]))):
+            with self.assertRaisesRegex(EK.ResourceLimit, "the 64M memory cap"):
+                EK.run("peak", [sys.executable, "-c", "b = b'x' * (96 << 20)"])
+
+    def test_kills_a_step_past_the_cap(self):
+        with self.assertRaisesRegex(EK.ResourceLimit, "the 64M memory cap"):
+            EK.run("hog", [sys.executable, "-c", HOG])
+
+    def test_counts_the_steps_children(self):
+        # As `leanexport` runs `lean`: the child is the one that grows.
+        parent = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {HOG!r}])"
+        with self.assertRaisesRegex(EK.ResourceLimit, "the 64M memory cap"):
+            EK.run("parent", [sys.executable, "-c", parent])
+
+    def test_passes_a_step_under_the_cap(self):
+        self.assertEqual(EK.run("small", [sys.executable, "-c", "print('ok')"]), (0, "ok\n"))
+
+    def test_stopping_the_helper_stops_the_step(self):
+        # The step runs in its own process group, which Ctrl-C or a SIGTERM
+        # to the caller's group does not reach.
+        step = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+        env = {**os.environ, "EXTERNAL_KERNELS_CAP_KIB": str(1 << 30), "EXTERNAL_KERNELS_RSS_FD": "2"}
+        helper = subprocess.Popen([sys.executable, "-I", "-c", EK.PEAK, sys.executable, "-c", step], stdout=subprocess.PIPE, env=env)
+        child = int(helper.stdout.readline())
+        helper.terminate()
+        helper.wait()
+        helper.stdout.close()
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child, 0)
+
+
+@unittest.skipUnless(UNIX, "nanoda runs only on Linux and macOS")
+class SplitTests(unittest.TestCase):
+    """A fake export declares its roots; nanoda reaches a
+    resource limit on an export of at least `limit` roots."""
+
+    def check(self, roots, limit=None, batch="2000", broken=(), axioms=frozenset(), allowed=EK.STANDARD, verdict=None):
+        exported, checked = {}, []
+        self.permitted = []
+        self.verified = []
+
+        def con_leche(path):
+            self.verified.append(exported[path])
+            return verdict or (0, "con-leche: accepted 1 declarations (--verified)")
+
+        def export(modules, batch_roots, path):
+            if set(batch_roots) & set(broken):
+                raise EK.ExportFailed(f"leanexport failed on {path.name}")
+            exported[path] = list(batch_roots)
+
+        def audit(path):
+            return {(r,) for r in exported[path]}, set(axioms), set()
+
+        def nanoda(path, permitted, label):
+            self.permitted.append(permitted)
+            if limit is not None and len(exported[path]) >= limit:
+                raise EK.ResourceLimit("nanoda_bin stopped")
+            checked.append(exported[path])
+            return 0, "Checked 1 declarations with no errors"
+
+        with tempfile.TemporaryDirectory() as dir, mock.patch.multiple(
+            EK,
+            export=export,
+            audit=audit,
+            nanoda=nanoda,
+            con_leche=con_leche,
+        ), mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_BATCH": batch}):
+            g = EK.Group(Path(dir) / "0.json", Path(dir), allowed)
+            g.check(["M"], roots, "0")
+        return g, checked
+
+    def test_the_resource_limit_splits_recursively(self):
+        g, checked = self.check(["a", "b", "c", "d"], limit=2)
+        self.assertEqual(g.failures, [])
+        self.assertEqual(sorted(checked), [["a"], ["b"], ["c"], ["d"]])
+        self.assertEqual(g.declared, {("a",), ("b",), ("c",), ("d",)})
+
+    def test_each_batch_reaches_nanoda(self):
+        g, checked = self.check(["a", "b", "c", "d", "e"], batch="2")
+        self.assertEqual(g.failures, [])
+        self.assertEqual(checked, [["a", "b"], ["c", "d"], ["e"]])
+        self.assertEqual(self.verified, checked)
+
+    def test_eligible_export_requires_verified_acceptance(self):
+        for verdict in [(1, "invalid"), (2, "unsupported"), (0, ""), (0, "con-leche: accepted 1 declarations (--fast)")]:
+            with self.subTest(verdict=verdict):
+                g, checked = self.check(["a"], axioms=EK.STANDARD, verdict=verdict)
+                self.assertEqual(checked, [["a"]])
+                self.assertEqual(len(g.failures), 1)
+                self.assertIn("con-leche", g.failures[0])
+
+    def test_allowed_pin_still_requires_nanoda_alone(self):
+        pin = {("pinned",)}
+        g, checked = self.check(["a"], axioms=pin, allowed=EK.STANDARD | pin)
+        self.assertEqual((g.failures, checked, self.verified), ([], [["a"]], []))
+
+    def test_no_roots_export_nothing(self):
+        g, checked = self.check([], limit=2)
+        self.assertEqual((g.exports, g.failures, checked), (0, [], []))
+
+    def test_a_failed_export_still_checks_the_other_batches(self):
+        g, checked = self.check(["a", "b", "c"], batch="1", broken={"b"})
+        self.assertEqual(checked, [["a"], ["c"]])
+        self.assertEqual(len(g.failures), 1)
+        self.assertIn("leanexport failed", g.failures[0])
+
+    def test_nanoda_gets_only_the_admitted_axioms(self):
+        axioms = {("propext",), ("pinned",), ("unpinned",), ("sorryAx",)}
+        self.check(["a"], axioms=axioms, allowed=EK.STANDARD | {("pinned",), ("sorryAx",)})
+        self.assertEqual(self.permitted, [{("propext",), ("pinned",)}])
+
+    def test_a_single_root_at_the_limit_fails_the_group(self):
+        g, checked = self.check(["a", "b"], limit=1)
+        self.assertEqual(checked, [])
+        self.assertEqual(len(g.failures), 2)
+        self.assertTrue(all("on the single root" in f for f in g.failures))
+
+
+class NameTests(unittest.TestCase):
+    def test_certificate_marker_must_be_unique_in_the_printed_name(self):
+        suffix = ("_native", "bv_decide", "ax_1")
+        self.assertTrue(EK.is_bv_name(("x.y", *suffix)))
+        self.assertFalse(EK.is_bv_name(("x._native.bv_decide.ax_0", *suffix)))
+        self.assertFalse(EK.is_bv_name(("x", *suffix, *suffix)))
+        self.assertFalse(EK.is_bv_name(("x._native.bv_decide.ax_0",)))
+
+    def test_a_fallback_root_reads_back_as_its_name(self):
+        # `leanexport` reads a root as a name literal, whose components
+        # `parse_name` splits the same way.
+        for name in [("Dotted.T", "f", "eq_1"), ("_private", "Rind", 0, "x"), ("a b", "match_1")]:
+            self.assertEqual(EK.parse_name(EK.lean_name(name)), name)
+        self.assertEqual(EK.lean_name(("Dotted.T", "f")), "«Dotted.T».«f»")
+
+
+class AllowlistTests(unittest.TestCase):
+    def load(self, text):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "allowed-axioms.jsonl"
+            path.write_text(text, encoding="utf-8")
+            return EK.load_allowed(path)
+
+    def test_exact_names_only(self):
+        allowed = self.load('["Dotted.T","0","x"]\n["Dotted.T",0,"a,b]"]\n')
+        self.assertEqual(allowed, EK.STANDARD | {("Dotted.T", 0, "a,b]"), ("Dotted.T", "0", "x")})
+        self.assertFalse(EK.permitted_axioms({("Dotted", "T", 0, "a,b]"), ("Closed", "propext")}, allowed, set()))
+
+    def test_sorry_is_never_permitted(self):
+        sorry = {("sorryAx",)}
+        self.assertFalse(EK.permitted_axioms(sorry, sorry, sorry))
+
+    def test_certificate_marker_requires_separate_components(self):
+        for name in (
+            ("x", "_native.bv_decide", "ax_1"),
+            ("x._native.bv_decide.ax_1",),
+            ("x", "_native", "bv_decide", "ax_1.x"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, self.load(json.dumps(name, separators=(",", ":")) + "\n"))
+
+    def test_rejects_invalid_entries(self):
+        for text in (
+            "", "null", "[]", '[""]', '["x",true]', '["x",-1]', '["x",1.5]', '["x",[]]',
+            '["sorryAx"]', '["propext"]', '["Classical","choice"]', '["Quot","sound"]',
+            '["fake","_native","bv_decide","ax_1_5"]', '["x"]\n["x"]', '["z"]\n["a"]',
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(SystemExit, "allowed-axioms.jsonl"):
+                self.load(text + "\n")
+
+    def test_bv_name_alone_does_not_admit_a_boolean_equality(self):
+        fake = ("fake", "_native", "bv_decide", "ax_1_5")
+        records = [
+            {"in": i, "str": {"pre": i - 1, "str": part}} for i, part in enumerate(fake, 1)
+        ] + [
+            {"in": 5, "str": {"pre": 0, "str": "Eq"}},
+            {"in": 6, "str": {"pre": 0, "str": "Bool"}},
+            {"in": 7, "str": {"pre": 6, "str": "false"}},
+            {"in": 8, "str": {"pre": 6, "str": "true"}},
+            {"il": 1, "succ": 0},
+            {"ie": 0, "const": {"name": 5, "us": [1]}},
+            {"ie": 1, "const": {"name": 6, "us": []}},
+            {"ie": 2, "const": {"name": 7, "us": []}},
+            {"ie": 3, "const": {"name": 8, "us": []}},
+            {"ie": 4, "app": {"fn": 0, "arg": 1}},
+            {"ie": 5, "app": {"fn": 4, "arg": 2}},
+            {"ie": 6, "app": {"fn": 5, "arg": 3}},
+            {"axiom": {"name": 4, "levelParams": [], "type": 6}},
+        ]
+        with tempfile.TemporaryDirectory() as dir:
+            path = Path(dir) / "fake.ndjson"
+            path.write_text("".join(json.dumps(r) + "\n" for r in records))
+            _, axioms, certificates = EK.audit(path)
+            self.assertIn(fake, axioms)
+            self.assertNotIn(fake, EK.permitted_axioms(axioms, EK.STANDARD, certificates))
+
+if __name__ == "__main__":
+    unittest.main()

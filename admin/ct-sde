@@ -15,7 +15,7 @@
 # The `ct_sde_planted_...` tests leak their seed, and run every time. They
 # must differ, so a harness that traces nothing, or compares nothing, fails.
 #
-# Run it in `nix develop .#sde`. Without ASLR, as `setarch -R` runs it, the
+# Run it as `sh/subshell.sh sde -- admin/ct-sde`. Without ASLR, as `setarch -R` runs it, the
 # stack and heap lie at the same addresses for both seeds, so long as Pin,
 # whose own mappings vary in size from run to run, keeps them out of the
 # program's way.
@@ -106,15 +106,16 @@ def model(name):
 
 
 def compare(exe, name, tmp):
-    """Traces `name` once for each seed, and returns where the traces differ,
-    with the lines before it, or None, and how many lines they agreed on."""
+    """Trace `name` once for each seed, stopping at the first difference."""
     procs = []
     files = []
+    launcher = os.environ.get("RIND_CT_SDE")
     for i, seed in enumerate(SEEDS):
         # A pipe rather than a named one, so that if SDE fails, the trace
         # ends rather than waits for SDE to open it.
         r, w = os.pipe()
-        cmd = ["setarch", "-R", "sde", model(name), "-p", "-pin_memory_range"]
+        cmd = [launcher] if launcher is not None else ["setarch", "-R", "sde"]
+        cmd += [model(name), "-p", "-pin_memory_range"]
         cmd += ["-p", PIN_MEMORY, "-debugtrace"]
         cmd += ["-dt_out", "/dev/fd/{}".format(w)]
         cmd += ["-start_ssc_mark", MARKS[0], "-stop_ssc_mark", MARKS[1], "--"]
@@ -129,17 +130,7 @@ def compare(exe, name, tmp):
         procs.append((proc, log))
         files.append(open(r))
 
-    traces = [records(f) for f in files]
-    context = collections.deque(maxlen=8)
-    lines = 0
-    diff = None
-    for a, b in itertools.zip_longest(*traces, fillvalue="(end)"):
-        if a != b:
-            diff = (context, a, b)
-            break
-        context.append(a)
-        lines += 1
-
+    diff, lines, counts = compare_traces(files)
     for proc, log in procs:
         if diff:
             proc.kill()
@@ -150,7 +141,44 @@ def compare(exe, name, tmp):
         f.close()
     for proc, _ in procs:
         proc.wait()
-    return diff, lines
+    return diff, lines, counts
+
+
+def compare_traces(files):
+    traces = [records(f) for f in files]
+    context = collections.deque(maxlen=8)
+    lines = 0
+    left = right = 0
+    for a, b in itertools.zip_longest(*traces):
+        left += a is not None
+        right += b is not None
+        if a != b:
+            return (context, a, b), lines, (left, right)
+        context.append(a)
+        lines += 1
+
+    return None, lines, (left, right)
+
+
+def report(name, diff, lines, counts):
+    planted = is_planted(name)
+    if 0 in counts:
+        print("FAIL {}: traced nothing".format(name))
+        return False
+    elif diff and not planted:
+        context, a, b = diff
+        print("FAIL {}: traces differ after {} lines".format(name, lines))
+        for line in context:
+            print("    " + line)
+        print("  - " + (a if a is not None else "(end)"))
+        print("  + " + (b if b is not None else "(end)"))
+        return False
+    elif not diff and planted:
+        print("FAIL {}: a planted leak traced the same".format(name))
+        return False
+    else:
+        print("ok   {}: {} lines".format(name, lines))
+    return True
 
 
 def main():
@@ -165,25 +193,11 @@ def main():
     failed = False
     for name in names:
         with tempfile.TemporaryDirectory() as tmp:
-            diff, lines = compare(exe, name, tmp)
-        planted = is_planted(name)
-        if lines == 0:
-            print("FAIL {}: traced nothing".format(name))
+            result = compare(exe, name, tmp)
+        if not report(name, *result):
             failed = True
-        elif diff and not planted:
-            context, a, b = diff
-            print("FAIL {}: traces differ after {} lines".format(name, lines))
-            for line in context:
-                print("    " + line)
-            print("  - " + a)
-            print("  + " + b)
-            failed = True
-        elif not diff and planted:
-            print("FAIL {}: a planted leak traced the same".format(name))
-            failed = True
-        else:
-            print("ok   {}: {} lines".format(name, lines))
     sys.exit(failed)
 
 
-main()
+if __name__ == "__main__":
+    main()

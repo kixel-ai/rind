@@ -1541,6 +1541,7 @@ impl<P: Params> Hasher<P> {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    use crate::slh_dsa::{ParameterSet, PublicKey};
     use crate::test::{Acvp, CTGRIND_DEBUG, acvp};
 
     /// Runs `$f::<P>($args)` for the parameter set ACVP names `$set`.
@@ -1576,22 +1577,6 @@ mod tests {
         match std::env::var_os("SLOW_TESTS") {
             Some(_) => usize::MAX,
             None => 1,
-        }
-    }
-
-    /// The prefix a test's message is signed under: none under the
-    /// internal interface, or pure SLH-DSA's for its context under the
-    /// external one.
-    fn acvp_prefix(group: &serde_json::Value, test: &serde_json::Value) -> Vec<u8> {
-        match group.str("signatureInterface") {
-            "internal" => Vec::new(),
-            "external" => {
-                let context = test.hex("context");
-                let mut prefix = vec![0, u8::try_from(context.len()).unwrap()];
-                prefix.extend(context);
-                prefix
-            }
-            other => panic!("unexpected interface {other}"),
         }
     }
 
@@ -1636,7 +1621,17 @@ mod tests {
         fn check<P: Params>(group: &serde_json::Value, test: &serde_json::Value) {
             let key = KeyPair::<P>::from_secret_key(&test.hex("sk")).unwrap();
             assert_eq!(key.public_key(), test.hex("pk"));
-            let prefix = acvp_prefix(group, test);
+            // The known-answer test supplies its own signing randomness.
+            let prefix = match group.str("signatureInterface") {
+                "internal" => Vec::new(),
+                "external" => {
+                    let context = test.hex("context");
+                    let mut prefix = vec![0, u8::try_from(context.len()).unwrap()];
+                    prefix.extend(context);
+                    prefix
+                }
+                other => panic!("unexpected interface {other}"),
+            };
             let addrnd = test.hex("additionalRandomness");
             let signature = key.sign_internal(&prefix, &test.hex("message"), &addrnd);
             assert_eq!(
@@ -1686,14 +1681,17 @@ mod tests {
 
     #[test]
     fn acvp_sig_ver() {
-        fn check<P: Params>(group: &serde_json::Value, test: &serde_json::Value) {
-            let prefix = acvp_prefix(group, test);
-            let result = verify::<P>(
-                &test.hex("pk"),
-                &prefix,
-                &test.hex("message"),
-                &test.hex("signature"),
-            );
+        fn check<P: ParameterSet>(group: &serde_json::Value, test: &serde_json::Value) {
+            let pk = test.hex("pk");
+            let message = test.hex("message");
+            let signature = test.hex("signature");
+            let result = match group.str("signatureInterface") {
+                "internal" => verify::<P>(&pk, &[], &message, &signature),
+                // A malformed key fails the vector rather than the harness.
+                "external" => PublicKey::<P>::new(&pk)
+                    .and_then(|key| key.verify(&test.hex("context"), &message, &signature)),
+                other => panic!("unexpected interface {other}"),
+            };
             assert_eq!(
                 result.is_ok(),
                 test.flag("testPassed"),
@@ -1776,5 +1774,60 @@ mod tests {
             );
             core::hint::black_box(signature);
         });
+    }
+
+    // The portable backend's SLH-DSA on loongarch64, which valgrind has no
+    // port for, for `admin/ct-qemu`. A signature's FORS and hypertree
+    // indices come from the message's digest under the secret randomiser,
+    // and are public, as the signature carries them, but differ between
+    // runs whose secrets differ, so whole signing traces apart: this
+    // traces each step at fixed public indices instead. `SK.seed` and
+    // `SK.prf` come from the seed under a fixed `PK.seed`: the randomiser,
+    // the key pair's top tree, one FORS signature, and one XMSS layer, for
+    // a 128f set of each hash family, and the randomiser's HMAC-SHA-512 in
+    // the larger SHA-2 sets.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_slhdsa() {
+        use crate::low::ct_qemu;
+
+        fn check<P: Params>(trees: bool) {
+            let secret: [u8; 2 * MAX_N] = ct_qemu::bytes();
+            let (sk_seed, sk_prf) = (&secret[..P::N], &secret[MAX_N..MAX_N + P::N]);
+            let pk_seed = &[0x5a; MAX_N][..P::N];
+            let opt_rand = &[0x3c; MAX_N][..P::N];
+            ct_qemu::traced(|| prf_msg::<P>(sk_prf, opt_rand, b"prefix", b"message"));
+            if !trees {
+                return;
+            }
+            ct_qemu::traced(|| KeyPair::<P>::from_seeds(sk_seed, sk_prf, pk_seed));
+
+            let mut fors = vec![0u8; P::FORS_LEN];
+            let mut fors_addr = Address::new(FORS_TREE);
+            fors_addr.set_tree(3);
+            fors_addr.set_keypair(1);
+            ct_qemu::traced(|| {
+                let hasher = Hasher::<P>::new(pk_seed, sk_seed);
+                fors_sign::<P>(&hasher, &mut fors, &[0x96; 64], &fors_addr)
+            });
+
+            let mut xmss = vec![0u8; P::XMSS_LEN];
+            let mut root = [0x69; MAX_N];
+            let mut tree_addr = Address::new(TREE);
+            tree_addr.set_tree(3);
+            let mut wots_addr = Address::new(WOTS_HASH);
+            wots_addr.copy_subtree(&tree_addr);
+            wots_addr.set_keypair(1);
+            ct_qemu::traced(|| {
+                let hasher = Hasher::<P>::new(pk_seed, sk_seed);
+                merkle_sign::<P>(&hasher, &mut xmss, &mut root, &wots_addr, &tree_addr, 1);
+            });
+        }
+
+        check::<SlhDsaSha2_128f>(true);
+        check::<SlhDsaShake128f>(true);
+        check::<SlhDsaSha2_192f>(false);
+        check::<SlhDsaSha2_256f>(false);
     }
 }

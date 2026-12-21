@@ -95,9 +95,7 @@ fuzz_target!(|input: Input| {
             theirs::Prk::new_less_safe(theirs_algorithm, secret),
         ),
         false => (
-            ours::Salt::new(ours_algorithm, &input.salt)
-                .extract(&input.secret)
-                .unwrap(),
+            ours::Salt::new(ours_algorithm, &input.salt).extract(&input.secret),
             theirs::Salt::new(theirs_algorithm, &input.salt).extract(&input.secret),
         ),
     };

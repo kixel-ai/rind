@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Tests admin/audit's static Cargo.lock guard.
+
+Usage: admin/audit-test
+"""
+
+import importlib.machinery
+import importlib.util
+from pathlib import Path
+import sys
+import tomllib
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("audit", str(ROOT / "admin/audit"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+audit = importlib.util.module_from_spec(spec)
+loader.exec_module(audit)
+
+
+class BindgenSynGuardTests(unittest.TestCase):
+    def check(self, snippet):
+        return audit.bindgen_syn_errors(tomllib.loads(snippet).get("package", []))
+
+    def test_rejects_bindgen_0_73_2_with_syn_3_0_10(self):
+        for dep in [
+            "syn 3.0.10",
+            "syn",
+            "syn 3.0.10 (registry+https://github.com/rust-lang/crates.io-index)",
+        ]:
+            with self.subTest(dep=dep):
+                errors = self.check(
+                    f"""
+                    [[package]]
+                    name = "bindgen"
+                    version = "0.73.2"
+                    dependencies = ["prettyplease", "{dep}"]
+
+                    [[package]]
+                    name = "prettyplease"
+                    version = "0.2.37"
+                    dependencies = ["syn 2.0.119"]
+
+                    [[package]]
+                    name = "syn"
+                    version = "3.0.10"
+                    """
+                )
+                self.assertEqual(len(errors), 1)
+                self.assertIn("bindgen 0.73.2", errors[0])
+                self.assertIn("syn 3.0.10", errors[0])
+                self.assertIn("prettyplease 0.2", errors[0])
+                self.assertIn("syn 2", errors[0])
+                self.assertIn("rust-lang/rust-bindgen/issues/3448", errors[0])
+
+    def test_allows_syn_2_alongside_other_syn_3_consumers_and_repo_lockfile(self):
+        errors = self.check(
+            """
+            [[package]]
+            name = "bindgen"
+            version = "0.73.2"
+            dependencies = ["prettyplease", "syn 2.0.119"]
+
+            [[package]]
+            name = "other"
+            version = "1.0.0"
+            dependencies = ["syn 3.0.10"]
+
+            [[package]]
+            name = "syn"
+            version = "2.0.119"
+
+            [[package]]
+            name = "syn"
+            version = "3.0.10"
+            """
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(audit.bindgen_syn_errors(audit.load_lock()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

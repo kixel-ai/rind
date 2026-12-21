@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Every operation for every library, a square per host colored by its time
-	// over the fastest library's there, as BENCHMARKS.md's overview draws it.
+	// over the fastest library's there, as docs/benchmarks.md's overview draws it.
 	// Ported from the rind launch post's chart (moq-dev/moq.dev,
 	// src/components/rind/timings.tsx, MIT or Apache-2.0) to a table, so a
 	// library a visitor hides takes its column with it. It renders on the

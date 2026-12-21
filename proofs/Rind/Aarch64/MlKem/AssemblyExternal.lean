@@ -73,4 +73,48 @@ opaque low.aarch64.mlkem.mlkem_compress_d10
 opaque low.aarch64.mlkem.mlkem_compress_d11
   : Array Std.U8 352#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 352#usize)
 
+/-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
+whose contracts `Rind.Aarch64.VgMlKem` states. -/
+
+/-- VG's key generation and decapsulation, which never run on aarch64: the
+token proving they do is an empty enum, which `check` never returns. -/
+def low.generic.mlkem768_vg.KeyPair.check : Result (Option low.generic.mlkem768_vg.KeyPair) :=
+  Std.Result.ok none
+
+def low.generic.mlkem768_vg.KeyPair.keygen (k : low.generic.mlkem768_vg.KeyPair)
+    (_ : Array Std.U8 64#usize) : Result (Option (Array Std.U8 2400#usize)) :=
+  nomatch k
+
+def low.generic.mlkem768_vg.KeyPair.decaps (k : low.generic.mlkem768_vg.KeyPair)
+    (_ : Array Std.U8 2400#usize) (_ : Array Std.U8 1088#usize) :
+    Result (Option (Array Std.U8 32#usize)) :=
+  nomatch k
+
+opaque low.aarch64.mlkem768_vg.Encaps.check_ek
+  : low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Result Bool
+
+opaque low.aarch64.mlkem768_vg.Encaps.encaps
+  :
+  low.aarch64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Option (Array
+    Std.U8 32#usize) → Array Std.U8 32#usize → Result (Option ((Array
+    Std.U8 32#usize) × (Array Std.U8 1088#usize)))
+
+/-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
+its noise and public-key hash, a check of the CPU that reads no input,
+modelled by hand, since the translation leaves `crate::low` opaque.
+`admin/prove` fails unless this quote is still that Rust:
+
+```rust
+pub(crate) fn mlkem_keygen_interleaves() -> bool {
+    use aarch64::cpu::HaveSha3;
+
+    HaveSha3::check().is_some()
+}
+
+```
+-/
+def low.mlkem_keygen_interleaves : Result Bool := do
+  let a ← low.aarch64.cpu.HaveSha3.check
+  ok a.isSome
+
 end rind.aarch64

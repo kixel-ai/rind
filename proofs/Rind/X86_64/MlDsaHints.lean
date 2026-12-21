@@ -11,13 +11,15 @@ public import Rind.MlDsaHints
 it returns (`hintVec`, `unpack_hints_spec`).
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaHints
 
-open MlKemCoding MlDsaRoutines MlDsaPack
+open rind.Loop MlDsaRoutines MlDsaPack
 
 /-- A counted loop whose start may pass its end, which then stops at once. -/
 theorem range_loop_gen {σ τ : Type} (e : ℕ) (inv : ℕ → σ → Prop) (post : τ → Prop)

@@ -151,8 +151,8 @@ proptest! {
     }
 }
 
-/// The edges random input may miss: each length form at its bounds, and
-/// integers empty, negative, or with a needless leading zero.
+/// The edges random input may miss: each length form at its bounds, headers
+/// cut short, and integers empty, negative, or with a needless leading zero.
 #[test]
 fn edges() {
     let body = [0x5a; 0x1_0001];
@@ -175,6 +175,11 @@ fn edges() {
             inputs.push([&[tag][..], &header, &body[..len - 1]].concat());
         }
     }
+    for tag in [0x02, 0x03, 0x04, 0x30] {
+        for header in [&[][..], &[0x00], &[0x81], &[0x82], &[0x82, 0x01]] {
+            inputs.push([&[tag][..], header].concat());
+        }
+    }
     for value in [
         &[][..],
         &[0x00],
@@ -190,6 +195,9 @@ fn edges() {
     ] {
         inputs.push([&[0x02, value.len() as u8][..], value].concat());
     }
+    // A BIT STRING of no bits, without the count of unused ones.
+    inputs.push(vec![0x03, 0x00]);
+    inputs.push(vec![0x03, 0x01, 0x00]);
     for input in inputs {
         same(&input).unwrap();
     }

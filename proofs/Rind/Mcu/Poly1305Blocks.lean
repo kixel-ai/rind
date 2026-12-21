@@ -181,7 +181,7 @@ theorem word_loop (input : Slice WordBlock) (st : Blocks) (r : Limbs) (acc : Nat
 
 theorem aligned_spec (s : Slice U8) :
     words.aligned s ⦃ out => ∀ w, out = some w → wordBytes w.val = bvs s.val ⦄ := by
-  unfold words.aligned
+  unfold words.aligned words.cast
   split
   · rename_i h
     have h4 : s.length % 4 = 0 := by simpa using (Bool.and_eq_true _ _).mp h |>.2

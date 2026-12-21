@@ -428,4 +428,191 @@ theorem mont_exp_out {M t : Nat} (hA : A ≡ C ^ t * R [MOD N]) (hM : M * R ≡ 
 
 end mont_exp
 
+/-! ## Limbs
+
+`low::generic::mont`'s arithmetic on its limbs' values, which
+`Rind.Portable.Mont` proves over 64-bit limbs and the MCU's copy over 32-bit
+ones. -/
+
+/-- A masked subtraction whose difference is not negative leaves it, and no
+borrow. -/
+theorem masked_sub_exact {r X S n : Nat} {b : Nat} (hb : b ≤ 1) (hr : r < 2 ^ n) (hS : S ≤ X)
+    (h : (r : Int) - 2 ^ n * b = X - S) : r = X - S := by
+  rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl
+  · push_cast at h; omega
+  · exfalso
+    have : (2 : Int) ^ n = ((2 ^ n : Nat) : Int) := by push_cast; rfl
+    push_cast at h; omega
+
+/-- A Montgomery product's last step: `V = R + Bk·T` below `2m` less `m`
+where `T` is set or `R` is not below `m` gives `V mod m`. -/
+theorem cond_sub {R T M Bk r1 b bel : Nat} (hRlt : R < Bk) (hMk : M < Bk) (hr1 : r1 < Bk) (hT : T ≤ 1)
+    (hX : R + Bk * T < 2 * M) (hb : b ≤ 1) (hbel : bel = if R < M then 1 else 0)
+    (h : (r1 : Int) - Bk * b = R - (if T = 0 ∧ bel = 1 then 0 else M)) : r1 = (R + Bk * T) % M := by
+  have hM0 : 0 < M := by omega
+  rcases (show T = 0 ∨ T = 1 by omega) with ht | ht
+  · subst ht
+    simp only [mul_zero, add_zero] at hX ⊢
+    by_cases hRM : R < M
+    · have hb1 : bel = 1 := by rw [hbel]; simp [hRM]
+      simp only [hb1, and_self, ↓reduceIte, Nat.cast_zero, sub_zero] at h
+      rw [Nat.mod_eq_of_lt hRM]
+      rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl <;> push_cast at h <;> omega
+    · have hb0 : bel = 0 := by rw [hbel]; simp [hRM]
+      simp only [hb0, zero_ne_one, and_false, ↓reduceIte] at h
+      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+      rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl <;> push_cast at h <;> omega
+  · subst ht
+    simp only [one_ne_zero, false_and, ↓reduceIte] at h
+    simp only [mul_one] at hX ⊢
+    rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+    rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl <;> push_cast at h <;> omega
+
+/-- `x0 y1 + x1 y0 = x0 y0 + x1 y1 + (x0 - x1)(y1 - y0)`, the last by its
+magnitude and sign. -/
+theorem karatsuba_mid (x0 x1 y0 y1 : Nat) :
+    ((x0 * y1 + x1 * y0 : Nat) : Int) = (x0 * y0 : Nat) + (x1 * y1 : Nat) +
+      (if ((if x0 < x1 then 1 else 0) ^^^ (if y1 < y0 then 1 else 0) : Nat) = 0 then
+        (((if x0 < x1 then x1 - x0 else x0 - x1) * (if y1 < y0 then y0 - y1 else y1 - y0) : Nat) : Int)
+      else -(((if x0 < x1 then x1 - x0 else x0 - x1) * (if y1 < y0 then y0 - y1 else y1 - y0) : Nat) : Int)) := by
+  by_cases h1 : x0 < x1 <;> by_cases h2 : y1 < y0
+  · simp only [h1, h2, ↓reduceIte, show (1 : Nat) ^^^ 1 = 0 by rfl]
+    push_cast [Nat.cast_sub h1.le, Nat.cast_sub h2.le]; ring
+  · simp only [h1, h2, ↓reduceIte, show (1 : Nat) ^^^ 0 = 1 by rfl, one_ne_zero]
+    push_cast [Nat.cast_sub h1.le, Nat.cast_sub (not_lt.mp h2)]; ring
+  · simp only [h1, h2, ↓reduceIte, show (0 : Nat) ^^^ 1 = 1 by rfl, one_ne_zero]
+    push_cast [Nat.cast_sub (not_lt.mp h1), Nat.cast_sub h2.le]; ring
+  · simp only [h1, h2, ↓reduceIte, show (0 : Nat) ^^^ 0 = 0 by rfl]
+    push_cast [Nat.cast_sub (not_lt.mp h1), Nat.cast_sub (not_lt.mp h2)]; ring
+
+/-! The carries of a limb of `w` bits, which `Rind.Portable.Mont` states at
+`w = 64`, and the MCU's copy at `w = 32`. -/
+
+namespace radix
+
+theorem mul_add_limb_bound {w a b c d : Nat} (ha : a < 2 ^ w) (hb : b < 2 ^ w) (hc : c < 2 ^ w)
+    (hd : d < 2 ^ w) : a * b + c + d < 2 ^ (2 * w) := by
+  rw [two_mul, pow_add]
+  generalize 2 ^ w = B at *
+  have := Nat.mul_le_mul (Nat.le_pred_of_lt ha) (Nat.le_pred_of_lt hb)
+  obtain ⟨B, rfl⟩ : ∃ k, B = k + 1 := ⟨B - 1, by omega⟩
+  simp only [Nat.add_sub_cancel, Nat.pred_eq_sub_one] at this
+  nlinarith
+
+theorem mac_step {w X X0 Y c t i xi yi u : Nat} (hinv : X + 2 ^ (w * i) * c = X0 + u * Y)
+    (ht : t = u * yi + xi + c) :
+    X + 2 ^ (w * i) * (t % 2 ^ w) + 2 ^ (w * (i + 1)) * (t / 2 ^ w) =
+      X0 + 2 ^ (w * i) * xi + u * (Y + 2 ^ (w * i) * yi) := by
+  have h := Nat.mod_add_div t (2 ^ w)
+  rw [show w * (i + 1) = w * i + w by ring, pow_add]
+  zify at *
+  linear_combination (2 ^ (w * i) : Int) * h + hinv + (2 ^ (w * i) : Int) * ht
+
+theorem shift_step {w W T M c s j tj mj u L : Nat} (hj : 1 ≤ j)
+    (hinv : 2 ^ w * W + 2 ^ (w * j) * c + L = T + u * M) (hs : s = u * mj + tj + c) :
+    2 ^ w * (W + 2 ^ (w * (j - 1)) * (s % 2 ^ w)) + 2 ^ (w * (j + 1)) * (s / 2 ^ w) + L =
+      T + 2 ^ (w * j) * tj + u * (M + 2 ^ (w * j) * mj) := by
+  obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, by omega⟩
+  have h := Nat.mod_add_div s (2 ^ w)
+  simp only [Nat.add_sub_cancel] at *
+  rw [show w * (k + 1 + 1) = w * k + w + w by ring, show w * (k + 1) = w * k + w by ring,
+    pow_add, pow_add] at *
+  zify at *
+  linear_combination hinv + (2 ^ (w * k) * 2 ^ w : Int) * h + (2 ^ (w * k) * 2 ^ w : Int) * hs
+
+theorem mac2_step {w X X0 Y C c0 c1 s0 s1 j xj yj u v P : Nat}
+    (hinv : X + 2 ^ (w * j) * (c0 + c1 + v * P) = X0 + (u + 2 ^ w * v) * Y + C)
+    (hs0 : s0 = u * yj + xj + c0) (hs1 : s1 = v * P + s0 % 2 ^ w + c1) :
+    X + 2 ^ (w * j) * (s1 % 2 ^ w) + 2 ^ (w * (j + 1)) * (s0 / 2 ^ w + s1 / 2 ^ w + v * yj) =
+      X0 + 2 ^ (w * j) * xj + (u + 2 ^ w * v) * (Y + 2 ^ (w * j) * yj) + C := by
+  have h0 := Nat.mod_add_div s0 (2 ^ w)
+  have h1 := Nat.mod_add_div s1 (2 ^ w)
+  rw [show w * (j + 1) = w * j + w by ring, pow_add]
+  zify at *
+  linear_combination hinv + (2 ^ (w * j) : Int) * (h1 + h0 + hs1 + hs0)
+
+theorem clear_limb {w a n0 m0 : Nat} (hn : (m0 * n0 + 1) % 2 ^ w = 0) :
+    (a + (a * n0 % 2 ^ w) * m0) % 2 ^ w = 0 := by
+  have h : a + (a * n0 % 2 ^ w) * m0 ≡ a * (m0 * n0 + 1) [MOD 2 ^ w] := by
+    have := ((Nat.mod_modEq (a * n0) (2 ^ w)).mul_right m0).add_left a
+    rw [show a * (m0 * n0 + 1) = a + a * n0 * m0 by ring]; exact this
+  unfold Nat.ModEq at h
+  rw [h, Nat.mul_mod, hn]; simp
+
+theorem clear_two {w a0 a1 m0 m1 n0 u v : Nat} (hn : (m0 * n0 + 1) % 2 ^ w = 0) (hu : u = a0 * n0 % 2 ^ w)
+    (hv : v = ((u * m1 + a1 + (u * m0 + a0) / 2 ^ w) % 2 ^ w) * n0 % 2 ^ w) :
+    (a0 + 2 ^ w * a1 + (u + 2 ^ w * v) * (m0 + 2 ^ w * m1)) % 2 ^ (2 * w) = 0 := by
+  have hc0 : (u * m0 + a0) % 2 ^ w = 0 := by
+    have := clear_limb (a := a0) hn; rw [← hu] at this; rw [← this]; ring_nf
+  have hc := Nat.mod_add_div (u * m0 + a0) (2 ^ w)
+  rw [hc0, zero_add] at hc
+  set c := (u * m0 + a0) / 2 ^ w
+  set nx := u * m1 + a1 + c
+  have he0 : (nx + v * m0) % 2 ^ w = 0 := by
+    have := clear_limb (a := nx) hn
+    rw [hv, Nat.mod_mul_mod]; rw [← this]
+  have he := Nat.mod_add_div (nx + v * m0) (2 ^ w)
+  rw [he0, zero_add] at he
+  set e := (nx + v * m0) / 2 ^ w
+  have : a0 + 2 ^ w * a1 + (u + 2 ^ w * v) * (m0 + 2 ^ w * m1) = 2 ^ (2 * w) * (e + v * m1) := by
+    simp only [nx] at he
+    rw [two_mul, pow_add]
+    zify at hc he ⊢
+    linear_combination -hc - (2 ^ w : Int) * he
+  rw [this, Nat.mul_mod_right]
+
+theorem cios_carries {w tn c c2 : Nat} (hw : 2 ≤ w) (htn : tn < 2 ^ w) (hc : c < 2 ^ w) (hc2 : c2 < 2 ^ w) :
+    tn + c < 2 ^ (2 * w) ∧ (tn + c) % 2 ^ w + c2 < 2 ^ (2 * w) ∧ (tn + c) / 2 ^ w < 2 ^ w ∧
+      ((tn + c) % 2 ^ w + c2) / 2 ^ w < 2 ^ w ∧
+      (tn + c) / 2 ^ w % 2 ^ w + ((tn + c) % 2 ^ w + c2) / 2 ^ w % 2 ^ w < 2 ^ w := by
+  have h4 : 4 ≤ 2 ^ w := by
+    calc 4 = 2 ^ 2 := by norm_num
+      _ ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num) hw
+  rw [two_mul, pow_add]
+  generalize 2 ^ w = B at *
+  have hm := Nat.mod_lt (tn + c) (show 0 < B by omega)
+  have hd1 : (tn + c) / B ≤ 1 := by
+    rw [Nat.le_iff_lt_add_one, Nat.div_lt_iff_lt_mul (by omega)]; omega
+  have hd2 : ((tn + c) % B + c2) / B ≤ 1 := by
+    rw [Nat.le_iff_lt_add_one, Nat.div_lt_iff_lt_mul (by omega)]; omega
+  have hm1 := Nat.mod_le ((tn + c) / B) B
+  have hm2 := Nat.mod_le (((tn + c) % B + c2) / B) B
+  refine ⟨by nlinarith, by nlinarith, by omega, by omega, by omega⟩
+
+theorem cios_bound {w V V' X Y M u : Nat} (hV : V < 2 * M) (hx : X < 2 ^ w) (hu : u < 2 ^ w) (hY : Y < M)
+    (h : 2 ^ w * V' = V + X * Y + u * M) : V' < 2 * M := by
+  generalize 2 ^ w = B at *
+  have h1 : X * Y ≤ X * M := Nat.mul_le_mul_left _ hY.le
+  have h2 : (X + 1) * M ≤ B * M := Nat.mul_le_mul_right _ hx
+  have h3 : (u + 1) * M ≤ B * M := Nat.mul_le_mul_right _ hu
+  by_contra hc
+  have h4 : B * (2 * M) ≤ B * V' := Nat.mul_le_mul_left _ (by omega)
+  nlinarith
+
+theorem cios_inv {w i V V' Xi xi Y Q u M : Nat} (hQ : Q < 2 ^ (w * i)) (hu : u < 2 ^ w)
+    (hVQ : 2 ^ (w * i) * V = Xi * Y + Q * M) (h : 2 ^ w * V' = V + xi * Y + u * M) :
+    Q + 2 ^ (w * i) * u < 2 ^ (w * (i + 1)) ∧
+      2 ^ (w * (i + 1)) * V' = (Xi + 2 ^ (w * i) * xi) * Y + (Q + 2 ^ (w * i) * u) * M := by
+  rw [show w * (i + 1) = w * i + w by ring, pow_add]
+  constructor
+  · have : 2 ^ (w * i) * (u + 1) ≤ 2 ^ (w * i) * 2 ^ w := Nat.mul_le_mul_left _ hu
+    rw [Nat.mul_add_one] at this
+    omega
+  · rw [mul_assoc, h]; zify at hVQ ⊢; linear_combination hVQ
+
+theorem pow_pred {w k : Nat} (hk : 1 ≤ k) : (2 : Nat) ^ (w * k) = 2 ^ (w * (k - 1)) * 2 ^ w := by
+  rw [← pow_add]; congr 1
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+  simp only [Nat.add_sub_cancel]; ring
+
+theorem low_zero {w : Nat} (a n0 m0 : Nat) (h : (m0 * n0 + 1) % 2 ^ w = 0) :
+    (a * n0 % 2 ^ w * m0 + a) % 2 ^ w = 0 := by
+  have h1 : (a * n0 % 2 ^ w * m0 + a) % 2 ^ w = (a * (m0 * n0 + 1)) % 2 ^ w := by
+    rw [show a * (m0 * n0 + 1) = a * n0 * m0 + a by ring]
+    conv_lhs => rw [Nat.add_mod, Nat.mul_mod, Nat.mod_mod]
+    conv_rhs => rw [Nat.add_mod, Nat.mul_mod]
+  rw [h1, Nat.mul_mod, h, mul_zero, Nat.zero_mod]
+
+end radix
+
 end rind.spec.rsa

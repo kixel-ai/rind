@@ -689,7 +689,7 @@ pub(crate) fn sha3_keccak4_f1600(
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

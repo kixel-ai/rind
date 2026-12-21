@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Exercise trace comparison without requiring Intel SDE."""
+
+import contextlib
+import io
+from pathlib import Path
+import runpy
+import unittest
+
+sde = runpy.run_path(str(Path(__file__).with_name("ct-sde")))
+
+
+class TraceTest(unittest.TestCase):
+    def check(self, left, right, expected, name="ct_sde_test", ok=False):
+        result = sde["compare_traces"]([io.StringIO(left), io.StringIO(right)])
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(sde["report"](name, *result), ok)
+        self.assertEqual(output.getvalue(), expected + "\n")
+
+    def test_equal(self):
+        self.check("A\nB", "A\nB", "ok   ct_sde_test: 2 lines", ok=True)
+
+    def test_empty(self):
+        for left, right in [("", ""), ("A", ""), ("", "B")]:
+            with self.subTest(left=left, right=right):
+                self.check(left, right, "FAIL ct_sde_planted: traced nothing", "ct_sde_planted")
+
+    def test_first_difference(self):
+        self.check("A", "B", "FAIL ct_sde_test: traces differ after 0 lines\n  - A\n  + B")
+
+    def test_planted_first_difference(self):
+        self.check("A", "B", "ok   ct_sde_planted: 0 lines", "ct_sde_planted", ok=True)
+
+    def test_planted_equal(self):
+        self.check("A", "A", "FAIL ct_sde_planted: a planted leak traced the same", "ct_sde_planted")
+
+
+unittest.main()

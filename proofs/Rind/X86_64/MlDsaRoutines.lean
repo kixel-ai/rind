@@ -1,8 +1,14 @@
 module
-public import Rind.X86_64.Funs
-import Rind.X86_64.Generated.S2nBignum
+public import Rind.X86_64.MlDsa.Funs
+public import Rind.X86_64.KeccakDispatch
+import Rind.X86_64.Generated.S2nMlDsa
+public import Rind.X86_64.Generated.MlDsaPointwise
+public import Rind.X86_64.Generated.MlDsaAccL4
+public import Rind.X86_64.Generated.MlDsaAccL5
+public import Rind.X86_64.Generated.MlDsaAccL7
 public import Rind.X86_64.Rejection
-public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.MlDsaNatural
+public import Rind.Loop
 public import Rind.X86_64.MlDsaTables
 public import Rind.MlDsaRounding
 public import Rind.MlKemPacking
@@ -11,22 +17,22 @@ public import Rind.Spec
 @[expose] public section
 
 /-!
-# AVX2 ML-DSA routines
+# ML-DSA dispatch on x86_64
 
-The generated axioms restate the HOL Light theorems about the AVX2 routines
-x86_64's ML-DSA runs, about the opaque Rust function around it, which the
-translated wrapper in `low::x86_64::mldsa` calls once `HaveAvx2::check` finds
-AVX2 (`HasAvx2`): s2n-bignum's, at the revision rind transliterates
-(ff331f43), and rind's own for the pointwise product and the
-multiply-accumulates, whose two inputs may overlap (`## Multiply-accumulate`).
+The generated contracts describe the opaque Rust calls the translated wrappers
+in `low::x86_64::mldsa` make once `HaveAvx2::check` finds AVX2 (`HasAvx2`).
+The pointwise product and multiply-accumulates come from rind's Lean proofs
+of the emitted blocks through `sysv_x86_64_call.mldsa`, including overlapping inputs. The other contracts
+come from s2n-bignum's HOL Light theorems at aa59eba4.
 A `&mut` result cannot overlap an input, the routine's code, or its table, the
 routine's stack lies below the caller's frame, and total correctness
-(`ensures`) gives the `ok`. The routines' aligned loads and stores need each
+gives the `ok`. The routines' aligned loads and stores need each
 array 32-byte aligned, which the wrappers' types promise: each polynomial is an
 `MldsaPoly`, which `#[repr(C, align(32))]` aligns, and each table a `Coeffs`,
 which `#[repr(C, align(32))]` aligns. A theorem whose postcondition assumes the
 tables or the input bounds it names is restated with them as hypotheses.
-`admin/prove bytes` checks the object code and regenerates those contracts.
+`admin/prove bytes` checks and regenerates the HOL contracts and
+`admin/prove lean` checks the pointwise bytes, tables and bindings.
 `MlDsaTables` holds
 s2n-bignum's, which `admin/prove` writes from its HOL Light sources, and the
 kernel checks rind's against them (`q_data_eq`, `pointwise_qdata_eq`), the
@@ -39,34 +45,37 @@ which `nttunpack` writes from FIPS 204's order. The proofs `admin/prove` copies
 to aarch64 read an NTT-domain array through `nttPoly`, `layout_lt`, and
 `layout_layout` alone.
 
-The portable routines, which only a CPU without AVX2 runs, are opaque but for
-the rejection samplers, whose portable loops finish what a routine leaves: each
-spec takes AVX2 as a hypothesis.
+The probe need only return. Without AVX2, the wrappers run the translated
+portable routines in natural order. The same rejection loops also finish
+short AVX2 batches.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaRoutines
 
-/-- The array passed by reference to the assembly. -/
-abbrev Coeffs := Std.Array I32 256#usize
-
-/-- HOL Light's unsigned reading of the coefficient at index `i`. -/
-def unsigned (x : Coeffs) (i : Fin 256) : Nat := (x.val[i.val]!).bv.toNat
-
-/-- Every coefficient has its representative in `[0, q)`. -/
-def Canonical (x : Coeffs) : Prop := ∀ i, unsigned x i < q
-
-/-- The polynomial as read by FIPS 204, for a canonical input. -/
-def coeff (x : Coeffs) (hx : Canonical x) (i : Fin 256) : Zq := ⟨unsigned x i, hx i⟩
-
-/-- HOL Light reads the high array unsigned and the low array signed. -/
-def parts (out : Coeffs × Coeffs) (i : Fin 256) : Nat × Int :=
-  (unsigned out.1 i, (out.2.val[i.val]!).val)
+open Classical
 
 /-- The CPU has AVX2, so each wrapper in `low::x86_64::mldsa` runs
 s2n-bignum's routine. -/
 def HasAvx2 : Prop := ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)
+
+/-- The CPU probe returns, whether or not the processor supports AVX2. -/
+def Simd : Prop := ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o
+
+/-- SHA-3 already requires the same CPU probe to return. -/
+theorem _root_.rind.x86_64.RunsSha3.mldsa (h : RunsSha3) : Simd := h.2.2.1
+
+theorem simd_cases (hv : Simd) : low.x86_64.cpu.HaveAvx2.check = ok none ∨ HasAvx2 := by
+  obtain ⟨o, ho⟩ := hv
+  cases o with
+  | none => exact Or.inl ho
+  | some t => exact Or.inr ⟨t, ho⟩
+
+theorem not_avx2 (h : low.x86_64.cpu.HaveAvx2.check = ok none) : ¬ HasAvx2 := by
+  intro ⟨t, ht⟩
+  rw [h] at ht
+  cases Result.ok_injective ht
 
 /-- With AVX2, the dispatch takes the AVX2 arm. -/
 theorem run_avx2 {α : Type} (hv : HasAvx2) (f : Option low.x86_64.cpu.HaveAvx2 → Result α)
@@ -78,7 +87,7 @@ theorem run_avx2 {α : Type} (hv : HasAvx2) (f : Option low.x86_64.cpu.HaveAvx2 
 /-! ## Rounding -/
 
 /-- `MLDSA_DECOMPOSE_32_SUBROUTINE_CORRECT`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_decompose_32.ml#L1298 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_decompose_32.ml#L1298 -/
 theorem decompose32_axiom (a1 a : Coeffs) (ha : Canonical a) :
   low.x86_64.mldsa_decompose_32.mldsa_decompose_32 a1 a
     ⦃ out => ∀ i, parts out i = holDecompose 523776 (unsigned a i) ⦄ :=
@@ -86,7 +95,7 @@ theorem decompose32_axiom (a1 a : Coeffs) (ha : Canonical a) :
     Prod.ext (h.1 i.val i.isLt) (h.2.1 i.val i.isLt)
 
 /-- `MLDSA_DECOMPOSE_88_SUBROUTINE_CORRECT`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_decompose_88.ml#L1295 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_decompose_88.ml#L1295 -/
 theorem decompose88_axiom (a1 a : Coeffs) (ha : Canonical a) :
   low.x86_64.mldsa_decompose_88.mldsa_decompose_88 a1 a
     ⦃ out => ∀ i, parts out i = holDecompose 190464 (unsigned a i) ⦄ :=
@@ -94,7 +103,7 @@ theorem decompose88_axiom (a1 a : Coeffs) (ha : Canonical a) :
     Prod.ext (h.1 i.val i.isLt) (h.2.1 i.val i.isLt)
 
 /-- `MLDSA_POLY_USE_HINT_32_SUBROUTINE_CORRECT`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_poly_use_hint_32.ml#L1254 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_poly_use_hint_32.ml#L1254 -/
 theorem useHint32_axiom (a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigned h i ≤ 1) :
   low.x86_64.mldsa_poly_use_hint_32.mldsa_poly_use_hint_32 a h
     ⦃ out => ∀ i, (out.val[i.val]!).bv =
@@ -103,7 +112,7 @@ theorem useHint32_axiom (a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigned 
     (fun i hi => hh ⟨i, hi⟩)) fun _ hout i => hout.1 i.val i.isLt
 
 /-- `MLDSA_POLY_USE_HINT_88_SUBROUTINE_CORRECT`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_poly_use_hint_88.ml#L1536 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_poly_use_hint_88.ml#L1536 -/
 theorem useHint88_axiom (a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigned h i ≤ 1) :
   low.x86_64.mldsa_poly_use_hint_88.mldsa_poly_use_hint_88 a h
     ⦃ out => ∀ i, (out.val[i.val]!).bv =
@@ -112,10 +121,13 @@ theorem useHint88_axiom (a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigned 
     (fun i hi => hh ⟨i, hi⟩)) fun _ hout i => hout.1 i.val i.isLt
 
 /-- Both mutable outputs of the ML-DSA-65/87 wrapper are Algorithm 36's parts. -/
-theorem decompose32_spec (havx : HasAvx2) (dst a : Coeffs) (ha : Canonical a) :
+theorem decompose32_spec (hcpu : Simd) (dst a : Coeffs) (ha : Canonical a) :
     low.x86_64.mldsa.mldsa_decompose_32 dst a ⦃ out => ∀ i,
       (((parts out i).1 : Int), (parts out i).2) = decompose 261888 (coeff a ha i) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_decompose_32
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact natural_decompose32_spec dst a ha
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (decompose32_axiom dst a ha)
   intro out hout i
@@ -123,10 +135,13 @@ theorem decompose32_spec (havx : HasAvx2) (dst a : Coeffs) (ha : Canonical a) :
   exact decompose_eq (coeff a ha i) 261888
 
 /-- Both mutable outputs of the ML-DSA-44 wrapper are Algorithm 36's parts. -/
-theorem decompose88_spec (havx : HasAvx2) (dst a : Coeffs) (ha : Canonical a) :
+theorem decompose88_spec (hcpu : Simd) (dst a : Coeffs) (ha : Canonical a) :
     low.x86_64.mldsa.mldsa_decompose_88 dst a ⦃ out => ∀ i,
       (((parts out i).1 : Int), (parts out i).2) = decompose 95232 (coeff a ha i) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_decompose_88
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact natural_decompose88_spec dst a ha
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (decompose88_axiom dst a ha)
   intro out hout i
@@ -134,11 +149,14 @@ theorem decompose88_spec (havx : HasAvx2) (dst a : Coeffs) (ha : Canonical a) :
   exact decompose_eq (coeff a ha i) 95232
 
 /-- The in-place ML-DSA-65/87 wrapper applies Algorithm 40 to each coefficient. -/
-theorem useHint32_spec (havx : HasAvx2) (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
+theorem useHint32_spec (hcpu : Simd) (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
     (hh : ∀ i, unsigned h i = (b i).toNat) :
     low.x86_64.mldsa.mldsa_poly_use_hint_32 a h ⦃ out => ∀ i : Fin 256,
       (out.val[i.val]!).bv = BitVec.ofInt 32 (useHint 261888 (b i) (coeff a ha i)) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_poly_use_hint_32
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact natural_useHint32_spec a h ha b hh
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (useHint32_axiom a h ha (fun i => by rw [hh]; cases b i <;> decide))
   intro out hout i
@@ -146,11 +164,14 @@ theorem useHint32_spec (havx : HasAvx2) (a h : Coeffs) (ha : Canonical a) (b : F
   rfl
 
 /-- The in-place ML-DSA-44 wrapper applies Algorithm 40 to each coefficient. -/
-theorem useHint88_spec (havx : HasAvx2) (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
+theorem useHint88_spec (hcpu : Simd) (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
     (hh : ∀ i, unsigned h i = (b i).toNat) :
     low.x86_64.mldsa.mldsa_poly_use_hint_88 a h ⦃ out => ∀ i : Fin 256,
       (out.val[i.val]!).bv = BitVec.ofInt 32 (useHint 95232 (b i) (coeff a ha i)) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_poly_use_hint_88
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact natural_useHint88_spec a h ha b hh
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (useHint88_axiom a h ha (fun i => by rw [hh]; cases b i <;> decide))
   intro out hout i
@@ -163,60 +184,23 @@ Each wrapper borrows `L` polynomials for each input, which `MldsaPoly`'s
 32-byte alignment lays out back to back without padding, so the assembly reads
 the coefficients of row `k` as its words `256 * k` to `256 * k + 255`. The
 `&mut` output cannot overlap either input or the code. The two inputs may
-overlap each other, as two shared borrows may: s2n-bignum's theorems exclude
-that, so the axioms restate rind's own, which drop that hypothesis and are
-about the blocks as rind's build emits them. Their table is the start of
-`QDATA`, whose bytes `proofs/hol-light/x86_64/mldsa_pointwise_acc_qdata.ml`
-checks. -/
+overlap each other. The generator reads the Lean proofs on the emitted
+blocks, which permit that aliasing and read the first 16 words of `QDATA`. -/
 
 open low.generic.mldsa_poly
+open point (Rows word)
+open rind.spec.s2n.mldsa (accSum montInv)
+open MlDsaTables
 
-/-- `L` polynomials, as the multiply-accumulate wrappers borrow them. -/
-abbrev Rows (L : Usize) := Std.Array MldsaPoly L
+theorem q_data_eq :
+    (low.x86_64.mldsa.qdata.QDATA : Std.Array I32 624#usize).val.map (·.val) = completeQdata := by
+  decide +kernel
 
-/-- The `n`th 32-bit word of the rows, as HOL Light's `x n` and `y n` read it. -/
-def word {L : Usize} (p : Rows L) (n : ℕ) : ℤ := ((p.val[n / 256]!).val[n % 256]!).val
-
-/-- Every word of the rows lies in `[-bound, bound]`. -/
-def Bounded {L : Usize} (p : Rows L) (bound : ℤ) : Prop := ∀ n < 256 * L.val, |word p n| ≤ bound
-
-open rind.spec.s2n.mldsa (holAccL4 holAccL5 holAccL7 montInv)
-
-/-- `MLDSA_POINTWISE_ACC_L4_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/x86_64/mldsa_pointwise_acc_l4.ml` at rind's commit. -/
-theorem pointwiseAccL4_axiom (c : Coeffs) (a b : Rows 4#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.x86_64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b low.x86_64.mldsa.qdata.QDATA
-      ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL4 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l4_generated c a b low.x86_64.mldsa.qdata.QDATA
-    (by decide +kernel) ha hb
-
-/-- `MLDSA_POINTWISE_ACC_L5_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/x86_64/mldsa_pointwise_acc_l5.ml` at rind's commit. -/
-theorem pointwiseAccL5_axiom (c : Coeffs) (a b : Rows 5#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.x86_64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b low.x86_64.mldsa.qdata.QDATA
-      ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL5 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l5_generated c a b low.x86_64.mldsa.qdata.QDATA
-    (by decide +kernel) ha hb
-
-/-- `MLDSA_POINTWISE_ACC_L7_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/x86_64/mldsa_pointwise_acc_l7.ml` at rind's commit. -/
-theorem pointwiseAccL7_axiom (c : Coeffs) (a b : Rows 7#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.x86_64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b low.x86_64.mldsa.qdata.QDATA
-      ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL7 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l7_generated c a b low.x86_64.mldsa.qdata.QDATA
-    (by decide +kernel) ha hb
+private theorem acc_table :
+    ((low.x86_64.mldsa.qdata.QDATA : Std.Array I32 624#usize).val.take 16).map (·.bv) = point.qwords 4 := by
+  rw [point.registered_tables.2.2.2, show pointwiseAccConsts = completeQdata.take 16 by decide +kernel,
+    ← q_data_eq, ← List.map_take, List.map_map]
+  exact List.map_congr_left fun _ _ => BitVec.ofInt_toInt.symm
 
 /-- `rows` of a slice of `L` polynomials returns them. -/
 theorem rows_spec (L : Usize) (s : Slice MldsaPoly) (h : s.length = L.val) :
@@ -229,7 +213,7 @@ theorem rows_spec (L : Usize) (s : Slice MldsaPoly) (h : s.length = L.val) :
 theorem bounded_of {L : Usize} (p : Rows L) (s : Slice MldsaPoly) (hp : p.val = s.val)
     (hL : s.length = L.val) (bound : ℤ)
     (h : ∀ k < s.length, ∀ j < 256, |((s.val[k]!).val[j]!).val| ≤ bound) :
-    Bounded p bound := by
+    point.Bounded L.val bound (word p) := by
   intro n hn
   unfold word
   rw [hp]
@@ -242,39 +226,28 @@ theorem word_row {L : Usize} (p : Rows L) (k i : ℕ) (hi : i < 256) :
   rw [show (i + 256 * k) / 256 = k by omega, show (i + 256 * k) % 256 = i by omega]
 
 /-- Multiplying by Montgomery's factor cancels `montInv`. -/
-theorem acc_modEq (out S : ℤ) (h : out ≡ S * montInv % 8380417 [ZMOD 8380417]) :
+theorem acc_modEq (out S : ℤ) (h : out ≡ S * montInv [ZMOD 8380417]) :
     out * 2 ^ 32 ≡ S [ZMOD 8380417] := by
-  have h1 : out ≡ S * montInv [ZMOD 8380417] := h.trans (Int.mod_modEq _ _)
-  have h2 : montInv * 2 ^ 32 ≡ 1 [ZMOD 8380417] := by decide
-  calc out * 2 ^ 32 ≡ S * montInv * 2 ^ 32 [ZMOD 8380417] := h1.mul_right _
+  have h2 : montInv * 2 ^ 32 ≡ 1 [ZMOD 8380417] := rind.spec.s2n.mldsa.montInv_mul.1
+  calc out * 2 ^ 32 ≡ S * montInv * 2 ^ 32 [ZMOD 8380417] := h.mul_right _
     _ = S * (montInv * 2 ^ 32) := by ring
     _ ≡ S * 1 [ZMOD 8380417] := h2.mul_left _
     _ = S := by ring
 
-theorem holAccL4_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL4 f g i =
-    (∑ k ∈ Finset.range 4, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL4, Finset.sum_range_succ]
-
-theorem holAccL5_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL5 f g i =
-    (∑ k ∈ Finset.range 5, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL5, Finset.sum_range_succ]
-
-theorem holAccL7_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL7 f g i =
-    (∑ k ∈ Finset.range 7, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL7, Finset.sum_range_succ]
-
 /-- The rows' words at coefficient `i` are the slices' coefficients. -/
 theorem sum_words {L : Usize} (ra rb : Rows L) (a b : Slice MldsaPoly) (hra : ra.val = a.val)
     (hrb : rb.val = b.val) (i : ℕ) (hi : i < 256) (n : ℕ) :
-    ∑ k ∈ Finset.range n, word ra (i + 256 * k) * word rb (i + 256 * k) =
+    accSum (word ra) (word rb) i n =
       ∑ k ∈ Finset.range n, ((a.val[k]!).val[i]!).val * ((b.val[k]!).val[i]!).val := by
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [word_row ra k i hi, word_row rb k i hi, hra, hrb]
+  induction n with
+  | zero => simp [accSum]
+  | succ k ih =>
+    rw [accSum, ih, Finset.sum_range_succ, word_row ra k i hi, word_row rb k i hi, hra, hrb]
 
 /-- For the 4, 5, or 7 rows of ML-DSA-44, ML-DSA-65, or ML-DSA-87, the
 dispatch writes each coefficient of the rows' pointwise products, summed,
 times `2 ^ -32` mod `q`, in `[-q + 1, q - 1]`. -/
-theorem pointwiseAcc_spec (havx : HasAvx2) (c : Coeffs) (a b : Slice MldsaPoly)
+theorem pointwiseAcc_spec (hcpu : Simd) (c : Coeffs) (a b : Slice MldsaPoly)
     (hab : a.length = b.length) (hL : a.length = 4 ∨ a.length = 5 ∨ a.length = 7)
     (ha : ∀ k < a.length, ∀ j < 256, |((a.val[k]!).val[j]!).val| ≤ 8380416)
     (hb : ∀ k < b.length, ∀ j < 256, |((b.val[k]!).val[j]!).val| ≤ 75423752) :
@@ -284,32 +257,27 @@ theorem pointwiseAcc_spec (havx : HasAvx2) (c : Coeffs) (a b : Slice MldsaPoly)
       |(out.val[i]!).val| ≤ 8380416 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_pointwise_acc
   have hlen : Slice.len a = Slice.len b := UScalar.eq_of_val_eq (by simp [hab])
-  obtain ⟨t, ht⟩ := havx
+  rcases simd_cases hcpu with hn | ⟨t, ht⟩
+  · simp only [massert, hlen, ite_true, bind_ok, hn]
+    exact MlDsaPortable.mldsa_pointwise_acc_spec c a b hab hL ha hb
   simp only [massert, hlen, ite_true, bind_ok, ht, Slice.len_val]
   rcases hL with h | h | h <;> rw [← hab, h] <;>
     step with rows_spec as ⟨ra, hra⟩ <;> step with rows_spec as ⟨rb, hrb⟩
-  · apply WP.spec_mono (pointwiseAccL4_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
+  all_goals
+    have h₁ := bounded_of ra a hra (by simp [h]) _ ha
+    have h₂ := bounded_of rb b hrb (by simp [← hab, h]) _ hb
+    first
+    | apply WP.spec_mono (mldsa_pointwise_acc_l4_generated c ra rb _ acc_table h₁ h₂)
+    | apply WP.spec_mono (mldsa_pointwise_acc_l5_generated c ra rb _ acc_table h₁ h₂)
+    | apply WP.spec_mono (mldsa_pointwise_acc_l7_generated c ra rb _ acc_table h₁ h₂)
     intro out hout i hi
     obtain ⟨hcong, hbound⟩ := hout i hi
     refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL4_eq, sum_words ra rb a b hra hrb i hi] at hcong
-  · apply WP.spec_mono (pointwiseAccL5_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout i hi
-    obtain ⟨hcong, hbound⟩ := hout i hi
-    refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL5_eq, sum_words ra rb a b hra hrb i hi] at hcong
-  · apply WP.spec_mono (pointwiseAccL7_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout i hi
-    obtain ⟨hcong, hbound⟩ := hout i hi
-    refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL7_eq, sum_words ra rb a b hra hrb i hi] at hcong
+    rwa [sum_words ra rb a b hra hrb i hi] at hcong
 
 /-! ## The NTTs and the rest -/
 
-open MlDsaTables rind.spec.s2n rind.spec.s2n.mldsa
+open rind.spec.s2n rind.spec.s2n.mldsa
 
 /-- The integers an array of coefficients holds, as s2n-bignum's specs index them. -/
 def ints (a : Coeffs) : ℕ → ℤ := fun i => (a.val[i]!).val
@@ -328,7 +296,7 @@ private theorem table_words {n : Usize} (q : Std.Array I32 n) {table : List ℤ}
 
 /-- `MLDSA_NTT_SUBROUTINE_CORRECT`, whose conclusion assumes the table and its
 input's coefficients at most `q - 1` in magnitude.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_ntt.ml#L4700 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_ntt.ml#L4700 -/
 theorem ntt_axiom (a : Coeffs) (qdata : Std.Array I32 624#usize)
     (hq : qdata.val.map (·.val) = completeQdata) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
     low.x86_64.mldsa_ntt.mldsa_ntt a qdata ⦃ r => ∀ i < 256,
@@ -337,25 +305,27 @@ theorem ntt_axiom (a : Coeffs) (qdata : Std.Array I32 624#usize)
 
 /-- `MLDSA_INTT_SUBROUTINE_CORRECT`, whose conclusion assumes the table and its
 input's coefficients at most `q - 1` in magnitude.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_intt.ml#L4540 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_intt.ml#L4540 -/
 theorem intt_axiom (a : Coeffs) (qdata : Std.Array I32 624#usize)
     (hq : qdata.val.map (·.val) = completeQdata) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
     low.x86_64.mldsa_intt.mldsa_intt a qdata ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ mldsa.inverseNtt (ints a) i [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 8380416 ⦄ :=
   mldsa_intt_generated a qdata (table_words qdata hq) hb
 
-/-- `MLDSA_POINTWISE_CORRECT`, whose conclusion assumes the table, rind's own
-proof of the wrapper's `asm!` block, as rind's build emits it, which ends where
-the block does, in `proofs/hol-light/x86_64/mldsa_pointwise.ml` at rind's
-commit. s2n-bignum's excludes overlapping inputs, which two shared borrows may
-be; rind's drops that hypothesis. -/
+/-- The single-row case of the Lean result, with the opposite table
+order and the wider bound on the first input. -/
 theorem pointwise_axiom (c a b : Coeffs) (consts : Std.Array I32 16#usize)
     (hq : consts.val.map (·.val) = pointwiseConsts)
     (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752) (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
     low.x86_64.mldsa_pointwise.mldsa_pointwise c a b consts ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ pointwise (ints a) (ints b) i [ZMOD 8380417] ∧
         |(r.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_generated c a b consts (table_words consts hq) ha hb
+  WP.spec_mono (mldsa_pointwise_generated c a b consts
+    ((table_words consts hq).trans point.registered_tables.2.2.1.symm) ha hb) fun r hr i hi => by
+    obtain ⟨hc, hbound⟩ := hr i hi
+    refine ⟨?_, hbound⟩
+    simp only [accSum, Nat.mul_zero, Nat.add_zero, zero_add] at hc
+    exact hc.trans (Int.mod_modEq _ _).symm
 
 /-- `MLDSA_NTTUNPACK_SUBROUTINE_CORRECT`: each coefficient `i` is the input's
 `nttunpack_unorder i`, from `mldsa_nttunpack_generated`, which
@@ -379,7 +349,7 @@ theorem nttunpack_axiom (a : Coeffs) :
 
 /-- `MLDSA_REDUCE_SUBROUTINE_CORRECT`, whose conclusion assumes its input's
 coefficients at most `0x7fbfffff`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_reduce.ml#L554 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_reduce.ml#L554 -/
 theorem reduce_axiom (a : Coeffs) (hb : ∀ i < 256, (a.val[i]!).val ≤ 0x7fbfffff) :
     low.x86_64.mldsa_reduce.mldsa_reduce a ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧
@@ -388,7 +358,7 @@ theorem reduce_axiom (a : Coeffs) (hb : ∀ i < 256, (a.val[i]!).val ≤ 0x7fbff
 
 /-- `MLDSA_CADDQ_SUBROUTINE_CORRECT`, whose `rem` is the remainder in `[0, q)`,
 as Lean's `%` on integers is.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_caddq.ml#L409 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_caddq.ml#L409 -/
 theorem caddq_axiom (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
     low.x86_64.mldsa_caddq.mldsa_caddq a ⦃ r => ∀ i < 256,
       (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄ :=
@@ -397,7 +367,7 @@ theorem caddq_axiom (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417)
 /-- `MLDSA_CHKNORM_SUBROUTINE_CORRECT`, for a bound below `2 ^ 31`, which the
 wrapper passes zero-extended, as the theorem's `word_zx bound` reads it: 1 if
 a coefficient's magnitude reaches the bound, else 0.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_chknorm.ml#L372 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_chknorm.ml#L372 -/
 theorem chknorm_axiom (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
     (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
     low.x86_64.mldsa_chknorm.mldsa_chknorm a bound ⦃ r =>
@@ -415,6 +385,16 @@ theorem chknorm_axiom (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
       simp only [not_forall, exists_prop, not_lt]
       rfl
     simpa only [he] using hr
+
+-- Prove the signed subtraction once, without reducing the concrete word widths.
+private theorem unpack_signed (w c x : ℕ) (y : BitVec 32) (hw : 2 ^ w ≤ 2 ^ 31)
+    (hc : c < 2 ^ 31) (hx : x < 2 ^ w)
+    (hd : y.toNat % 2 ^ 32 = (BitVec.ofNat 32 c - (BitVec.ofNat w x).setWidth 32).toNat % 2 ^ 32) :
+    y.toInt = (c : ℤ) - x := by
+  have hb := y.isLt
+  simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hx] at hd
+  rw [BitVec.toInt_eq_toNat_cond]
+  split_ifs <;> omega
 
 /-- `MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT`, whose 18-bit words are the
 input's, least significant first, with its `ZUNPACK17_IVAL` applied: each
@@ -435,12 +415,8 @@ theorem polyzUnpack17_axiom (r : Coeffs) (b : Std.Array U8 576#usize) :
       rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
       rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
       rind.spec.s2n.wordsOfNum_getElem! _ _ _ hi] at hd
-    have hb := (r'.val[i]!).bv.isLt
-    have hx : rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 < 2 ^ 18 := Nat.mod_lt _ (by norm_num)
-    simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat] at hd
-    show (r'.val[i]!).bv.toInt = _
-    rw [BitVec.toInt_eq_toNat_cond]
-    split_ifs <;> omega
+    exact unpack_signed 18 (2 ^ 17) _ (r'.val[i]!).bv (by decide) (by decide)
+      (Nat.mod_lt _ (by decide)) hd
 
 /-- `MLDSA_POLYZ_UNPACK_19_SUBROUTINE_CORRECT`, likewise for 20-bit words, from
 `mldsa_polyz_unpack_19_generated`. -/
@@ -458,17 +434,13 @@ theorem polyzUnpack19_axiom (r : Coeffs) (b : Std.Array U8 640#usize) :
       rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
       rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
       rind.spec.s2n.wordsOfNum_getElem! _ _ _ hi] at hd
-    have hb := (r'.val[i]!).bv.isLt
-    have hx : rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 < 2 ^ 20 := Nat.mod_lt _ (by norm_num)
-    simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat] at hd
-    show (r'.val[i]!).bv.toInt = _
-    rw [BitVec.toInt_eq_toNat_cond]
-    split_ifs <;> omega
+    exact unpack_signed 20 (2 ^ 19) _ (r'.val[i]!).bv (by decide) (by decide)
+      (Nat.mod_lt _ (by decide)) hd
 
 /-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`, whose conclusion assumes the table,
 for its 840-byte input: it returns how many coefficients it kept and writes
 them, leaving the rest of `r` unspecified.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L4122 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L4122 -/
 theorem rejUniform_axiom (r : Coeffs) (buf : Std.Array U8 840#usize) (t : Std.Array U8 2048#usize)
     (ht : t.val.map (·.val) = rejUniformTable) :
     low.x86_64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime r buf t ⦃ res =>
@@ -479,7 +451,7 @@ theorem rejUniform_axiom (r : Coeffs) (buf : Std.Array U8 840#usize) (t : Std.Ar
 /-- `MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT`, whose conclusion assumes the
 table, for its 136-byte input: it returns how many coefficients it kept and
 writes them, each `x` as `word_sx` reads its 4-bit `2 - x mod 5`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L8344 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L8344 -/
 theorem rejEta2_axiom (r : Coeffs) (buf : Std.Array U8 136#usize) (t : Std.Array U8 2048#usize)
     (ht : t.val.map (·.val) = rejUniformTable) :
     low.x86_64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime r buf t ⦃ res =>
@@ -489,7 +461,7 @@ theorem rejEta2_axiom (r : Coeffs) (buf : Std.Array U8 136#usize) (t : Std.Array
 
 /-- `MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT`, likewise for its 272-byte
 input, each `x` as `4 - x`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L7328 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L7328 -/
 theorem rejEta4_axiom (r : Coeffs) (buf : Std.Array U8 272#usize) (t : Std.Array U8 2048#usize)
     (ht : t.val.map (·.val) = rejUniformTable) :
     low.x86_64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime r buf t ⦃ res =>
@@ -498,10 +470,6 @@ theorem rejEta4_axiom (r : Coeffs) (buf : Std.Array U8 272#usize) (t : Std.Array
   mldsa_rej_uniform_eta4_vartime_generated r buf t ht
 
 /-! ### rind's tables are s2n-bignum's -/
-
-theorem q_data_eq :
-    (low.x86_64.mldsa.qdata.QDATA : Std.Array I32 624#usize).val.map (·.val) = completeQdata := by
-  decide +kernel
 
 theorem pointwise_qdata_eq :
     (low.x86_64.mldsa.POINTWISE_QDATA : Std.Array I32 16#usize).val.map (·.val) = pointwiseConsts := by
@@ -519,7 +487,84 @@ private def rowFill (m : ℕ) (t : List ℕ) : List ℕ := ((List.range 8).foldl
 private def tableFill : List ℕ :=
   (List.range 256).foldl (fun t m => rowFill m t) (List.replicate 2048 0)
 
-private theorem tableFill_eq : tableFill = rejUniformTable := by decide +kernel
+/-- `rowStep` on the row alone, as its entries' own list. -/
+private def rowStepL (m : ℕ) (st : List ℕ × ℕ) (i : ℕ) : List ℕ × ℕ :=
+  if m.testBit i then (st.1.set st.2 i, st.2 + 1) else st
+
+/-- Mask `m`'s row on its own, starting from zeros. -/
+private def rowLocal (m : ℕ) : List ℕ := ((List.range 8).foldl (rowStepL m) (List.replicate 8 0, 0)).1
+
+/-- Each of `rowStepL`'s writes keeps the row's 8 entries, and the first `k`
+bits fill at most `k` of them. -/
+private theorem rowStepL_inv (m : ℕ) (B : List ℕ) (hB : B.length = 8) :
+    ∀ k, ((List.range k).foldl (rowStepL m) (B, 0)).1.length = 8 ∧
+      ((List.range k).foldl (rowStepL m) (B, 0)).2 ≤ k
+  | 0 => by simp [hB]
+  | k + 1 => by
+    obtain ⟨h1, h2⟩ := rowStepL_inv m B hB k
+    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    generalize List.foldl (rowStepL m) (B, 0) (List.range k) = st at h1 h2 ⊢
+    obtain ⟨L, n⟩ := st
+    simp only at h1 h2
+    by_cases hb : m.testBit k
+    · simp only [rowStepL, hb, ite_true, List.length_set, h1]
+      exact ⟨trivial, by omega⟩
+    · simp only [rowStepL, hb, Bool.false_eq_true, ite_false, h1]
+      exact ⟨trivial, by omega⟩
+
+/-- Mask `m`'s inner loop over the table, with its row's entries `B` at `8 * m`,
+is `rowStepL` on `B` alone: each entry it writes lands in the row. -/
+private theorem rowStep_local (m : ℕ) (A B C : List ℕ) (hA : A.length = 8 * m) (hB : B.length = 8) :
+    ∀ k, k ≤ 8 → (List.range k).foldl (rowStep m) (A ++ B ++ C, 0) =
+        (A ++ ((List.range k).foldl (rowStepL m) (B, 0)).1 ++ C, ((List.range k).foldl (rowStepL m) (B, 0)).2)
+  | 0, _ => by simp
+  | k + 1, hk => by
+    have h3 := rowStep_local m A B C hA hB k (by omega)
+    obtain ⟨h1, h2⟩ := rowStepL_inv m B hB k
+    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, h3]
+    generalize List.foldl (rowStepL m) (B, 0) (List.range k) = st at h1 h2 ⊢
+    obtain ⟨L, n⟩ := st
+    simp only at h1 h2
+    by_cases hb : m.testBit k
+    · simp only [rowStep, rowStepL, hb, ite_true]
+      rw [List.append_assoc, List.set_append_right _ _ (by omega), hA, Nat.add_sub_cancel_left,
+        List.set_append_left _ _ (by omega), List.append_assoc]
+    · simp only [rowStep, rowStepL, hb, Bool.false_eq_true, ite_false]
+
+private theorem rowLocal_length (m : ℕ) : (rowLocal m).length = 8 :=
+  (rowStepL_inv m (List.replicate 8 0) (by simp) 8).1
+
+private theorem rowFill_local (m : ℕ) (A C : List ℕ) (hA : A.length = 8 * m) :
+    rowFill m (A ++ List.replicate 8 0 ++ C) = A ++ rowLocal m ++ C := by
+  rw [rowFill, rowStep_local m A (List.replicate 8 0) C hA (by simp) 8 le_rfl]
+  rfl
+
+private theorem rows_length : ∀ k, ((List.range k).flatMap rowLocal).length = 8 * k
+  | 0 => by simp
+  | k + 1 => by
+    rw [List.range_succ, List.flatMap_append, List.length_append, rows_length k, List.flatMap_cons,
+      List.flatMap_nil, List.append_nil, rowLocal_length]
+    omega
+
+/-- The first `k` masks fill the table's first `k` rows and leave the rest zero. -/
+private theorem tableFill_rows : ∀ k, k ≤ 256 →
+    (List.range k).foldl (fun t m => rowFill m t) (List.replicate 2048 0) =
+      (List.range k).flatMap rowLocal ++ List.replicate (2048 - 8 * k) 0
+  | 0, _ => by simp only [List.range_zero, List.foldl_nil, List.flatMap_nil, List.nil_append, Nat.mul_zero,
+      Nat.sub_zero]
+  | k + 1, hk => by
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, tableFill_rows k (by omega),
+      show 2048 - 8 * k = 8 + (2048 - 8 * (k + 1)) by omega, List.replicate_add, ← List.append_assoc,
+      rowFill_local k _ _ (rows_length k), List.flatMap_append]
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc]
+
+/-- The rows, each built on its own, are s2n-bignum's table: a check on 256 rows
+of 8 entries rather than on 2048 writes into the whole table. -/
+private theorem tableRows_eq : (List.range 256).flatMap rowLocal = rejUniformTable := by decide +kernel
+
+private theorem tableFill_eq : tableFill = rejUniformTable := by
+  rw [tableFill, tableFill_rows 256 le_rfl, tableRows_eq, show 2048 - 8 * 256 = 0 from rfl,
+    List.replicate_zero, List.append_nil]
 
 /-- A row's first `k` bits fill at most `k` entries and keep the table's length. -/
 private theorem rowStep_le (m : ℕ) (L : List ℕ) : ∀ k, ((List.range k).foldl (rowStep m) (L, 0)).2 ≤ k ∧
@@ -635,41 +680,59 @@ theorem rej_uniform_table_spec :
 
 /-! ### The routines in FIPS 204's terms -/
 
-theorem ofInt_of_modEq {x y : ℤ} (h : x ≡ y [ZMOD 8380417]) : ofInt x = ofInt y :=
-  (ofInt_eq_iff x y).2 h
-
 /-! ### Coefficient order
 
 FIPS 204's NTT-domain coefficient `i` sits at position `layout i` of the
-routines' arrays: at `nttunpack_unorder i` on x86_64, an involution. The
+routines' arrays: an involution on both paths. The
 proofs `admin/prove` copies between targets read an NTT-domain array through
 `nttPoly`, `layout_lt`, and `layout_layout` alone, so they hold for aarch64's
 order too. -/
 
-/-- Where the routines keep NTT-domain coefficient `i`: at `nttunpack_unorder i` on x86_64. -/
-@[irreducible] def layout (i : ℕ) : ℕ := nttunpackUnorder i
+/-- Where the routines keep NTT-domain coefficient `i`: AVX2 uses
+`nttunpackUnorder`; the portable backend keeps FIPS order. -/
+noncomputable def layout (i : ℕ) : ℕ := if HasAvx2 then nttunpackUnorder i else i
+
+theorem layout_avx2 (h : HasAvx2) (i : ℕ) : layout i = nttunpackUnorder i := by
+  simp only [layout, h, ↓reduceIte]
+
+theorem layout_portable (h : ¬ HasAvx2) (i : ℕ) : layout i = i := by
+  simp only [layout, h, ↓reduceIte]
 
 theorem layout_lt (i : ℕ) (hi : i < 256) : layout i < 256 := by
-  unfold layout
-  exact nttunpackUnorder_lt i hi
+  by_cases h : HasAvx2
+  · rw [layout_avx2 h]
+    exact nttunpackUnorder_lt i hi
+  · rw [layout_portable h]
+    exact hi
 
 theorem layout_layout (i : ℕ) (hi : i < 256) : layout (layout i) = i := by
-  unfold layout
-  exact nttunpackUnorder_invol i hi
+  by_cases h : HasAvx2
+  · rw [layout_avx2 h, layout_avx2 h]
+    exact nttunpackUnorder_invol i hi
+  · simp only [layout_portable h]
 
 /-- The NTT-domain polynomial an array of coefficients holds, in FIPS 204's order. -/
-def nttPoly (a : Coeffs) : Poly := mldsa.poly fun i => ints a (layout i)
+noncomputable def nttPoly (a : Coeffs) : Poly := mldsa.poly fun i => ints a (layout i)
 
 theorem nttPoly_get (a : Coeffs) (i : ℕ) (hi : i < 256) :
     (nttPoly a)[i]! = ofInt (a.val[layout i]!).val :=
   mldsa.poly_get _ i hi
 
+private theorem nttPoly_natural (hn : low.x86_64.cpu.HaveAvx2.check = ok none) (a : Coeffs) :
+    nttPoly a = MlDsaPortable.natural a := by
+  simp only [nttPoly, layout_portable (not_avx2 hn)]
+  rfl
+
 /-- The forward NTT is FIPS 204's `NTT`, for coefficients at most `q - 1` in
 magnitude, and leaves them at most `75423752`. -/
-theorem mldsa_ntt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+theorem mldsa_ntt_spec (hcpu : Simd) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
     low.x86_64.mldsa.mldsa_ntt a ⦃ r => nttPoly r = ntt (toPoly a) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 75423752 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_ntt
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    simp only [nttPoly_natural hn]
+    exact MlDsaPortable.mldsa_ntt_spec a hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (ntt_axiom a _ q_data_eq hb)
   intro r hr
@@ -678,35 +741,41 @@ theorem mldsa_ntt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[
   have hl := layout_lt i hi
   have hinv : nttunpackUnorder (layout i) = i := by
     have := layout_layout i hi
-    unfold layout at this ⊢
-    exact this
+    simpa only [layout_avx2 havx] using this
   rw [← getElem!_pos (nttPoly r) i hi, ← getElem!_pos (ntt (toPoly a)) i hi, nttPoly_get r i hi,
     ofInt_of_modEq (hr _ hl).1, mldsa.forwardNtt_eq _ _ hl, hinv, armForwardNtt_eq _ i hi]
   rfl
 
 /-- The inverse NTT is FIPS 204's `NTT⁻¹` times `2 ^ 32`, for coefficients at
 most `q - 1` in magnitude, and leaves them at most that. -/
-theorem mldsa_intt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+theorem mldsa_intt_spec (hcpu : Simd) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
     low.x86_64.mldsa.mldsa_intt a ⦃ r =>
       (∀ i < 256, (toPoly r)[i]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a))[i]!) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 8380416 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_intt
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    simp only [nttPoly_natural hn]
+    exact MlDsaPortable.mldsa_intt_spec a hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (intt_axiom a _ q_data_eq hb)
   intro r hr
   refine ⟨fun i hi => ?_, fun i hi => (hr i hi).2⟩
   rw [toPoly_get r i hi, ofInt_of_modEq (hr i hi).1, mldsa.inverseNtt_eq, armInverseNtt_eq _ i hi]
-  unfold nttPoly layout
-  rfl
+  simp only [nttPoly, layout_avx2 havx]
 
 /-- The pointwise product is the coefficients' product times `2 ^ -32`, for
 coefficients at most `75423752` in magnitude, and leaves them at most `q - 1`. -/
-theorem mldsa_pointwise_spec (havx : HasAvx2) (c a b : Coeffs)
+theorem mldsa_pointwise_spec (hcpu : Simd) (c a b : Coeffs)
     (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752) (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
     low.x86_64.mldsa.mldsa_pointwise c a b ⦃ r => (∀ i < 256,
       (nttPoly r)[i]! * (2 : Zq) ^ 32 = (nttPoly a)[i]! * (nttPoly b)[i]!) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 8380416 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_pointwise
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    simp only [nttPoly_natural hn]
+    exact natural_pointwise_spec c a b ha hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (pointwise_axiom c a b _ pointwise_qdata_eq ha hb)
   intro r hr
@@ -714,60 +783,82 @@ theorem mldsa_pointwise_spec (havx : HasAvx2) (c a b : Coeffs)
   have hl := layout_lt i hi
   rw [nttPoly_get r i hi, ofInt_of_modEq (hr _ hl).1, pointwise_eq, mul_assoc, montInv_two_pow_32,
     mul_one, nttPoly_get a i hi, nttPoly_get b i hi]
+  simp only [layout_avx2 havx]
   rfl
 
 /-- `nttunpack` puts natural-order coefficients in the NTT's order. -/
-theorem mldsa_nttunpack_spec (havx : HasAvx2) (a : Coeffs) :
+theorem mldsa_nttunpack_spec (hcpu : Simd) (a : Coeffs) :
     low.x86_64.mldsa.mldsa_nttunpack a ⦃ r => ∀ j < 256, r.val[layout j]! = a.val[j]! ⦄ := by
   unfold low.x86_64.mldsa.mldsa_nttunpack
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    apply WP.spec_mono (MlDsaPortable.mldsa_nttunpack_spec a)
+    intro r hr j _
+    rw [hr, layout_portable (not_avx2 hn)]
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (nttunpack_axiom a)
   intro r hr j hj
   have hinv : nttunpackUnorder (layout j) = j := by
     have := layout_layout j hj
-    unfold layout at this ⊢
-    exact this
+    simpa only [layout_avx2 havx] using this
   rw [hr _ (layout_lt j hj), hinv]
 
 /-- `caddq`'s wrapper: each coefficient's representative in `[0, q)`. -/
-theorem mldsa_caddq_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
+theorem mldsa_caddq_spec (hcpu : Simd) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
     low.x86_64.mldsa.mldsa_caddq a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_caddq
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_caddq_spec a hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   exact caddq_axiom a hb
 
 /-- `mldsa_chknorm`: 1 if a coefficient's magnitude reaches the bound, else 0. -/
-theorem chknorm_spec (havx : HasAvx2) (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
+theorem chknorm_spec (hcpu : Simd) (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
     (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
     low.x86_64.mldsa.mldsa_chknorm a bound ⦃ r =>
       r.val = if ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| then 1 else 0 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_chknorm
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_chknorm_spec a bound hbound hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   exact chknorm_axiom a bound hbound hb
 
 /-- The 17-bit `z` unpacking: each coefficient is `2 ^ 17` less its 18-bit
 field, least significant first. -/
-theorem mldsa_polyz_unpack_17_spec (havx : HasAvx2) (r : Coeffs) (b : Std.Array U8 576#usize) :
+theorem mldsa_polyz_unpack_17_spec (hcpu : Simd) (r : Coeffs) (b : Std.Array U8 576#usize) :
     low.x86_64.mldsa.mldsa_polyz_unpack_17 r b ⦃ r' => ∀ i < 256,
       (r'.val[i]!).val = 2 ^ 17 - ((rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 : ℕ) : ℤ) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_polyz_unpack_17
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_polyz_unpack_17_spec r b
   rw [run_avx2 havx _ _ fun _ => rfl]
   exact polyzUnpack17_axiom r b
 
 /-- The 19-bit `z` unpacking, likewise for 20-bit fields. -/
-theorem mldsa_polyz_unpack_19_spec (havx : HasAvx2) (r : Coeffs) (b : Std.Array U8 640#usize) :
+theorem mldsa_polyz_unpack_19_spec (hcpu : Simd) (r : Coeffs) (b : Std.Array U8 640#usize) :
     low.x86_64.mldsa.mldsa_polyz_unpack_19 r b ⦃ r' => ∀ i < 256,
       (r'.val[i]!).val = 2 ^ 19 - ((rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 : ℕ) : ℤ) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_polyz_unpack_19
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_polyz_unpack_19_spec r b
   rw [run_avx2 havx _ _ fun _ => rfl]
   exact polyzUnpack19_axiom r b
 
 /-- `mldsa_reduce` keeps each coefficient modulo `q` and brings it within
 `6283009` in magnitude, for coefficients at most `2 ^ 24` in magnitude. -/
-theorem mldsa_reduce_spec (havx : HasAvx2) (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24) :
+theorem mldsa_reduce_spec (hcpu : Simd) (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24) :
     low.x86_64.mldsa.mldsa_reduce a ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 6283009 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_reduce
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    apply WP.spec_mono (MlDsaPortable.mldsa_reduce_spec a ha)
+    intro r hr i hi
+    exact ⟨(hr i hi).1, le_trans (hr i hi).2 (by decide)⟩
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (reduce_axiom a fun i hi => le_trans (abs_le.mp (ha i hi)).2 (by norm_num))
   intro r hr i hi
@@ -804,7 +895,7 @@ private theorem setSlice_slice_self {α : Type} (l : List α) (n : ℕ) :
 
 /-- `mldsa_rej_uniform_vartime` meets `Q` if the portable port does and
 s2n-bignum's result, from a fresh polynomial and whole 24-byte blocks, does. -/
-theorem rej_uniform_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : Slice U8)
+theorem rej_uniform_dispatch (hcpu : Simd) (r : Coeffs) (offset : Usize) (buf : Slice U8)
     (Q : Usize × Coeffs → Prop)
     (hfast : offset.val = 0 → buf.length % 24 = 0 → ∀ (c : Usize) (r1 : Coeffs),
       c.val = (rejOut buf.val).length →
@@ -812,10 +903,12 @@ theorem rej_uniform_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf
     (hslow : low.generic.mldsa_poly.mldsa_rej_uniform_vartime r offset buf ⦃ Q ⦄) :
     low.x86_64.mldsa.mldsa_rej_uniform_vartime r offset buf ⦃ Q ⦄ := by
   unfold low.x86_64.mldsa.mldsa_rej_uniform_vartime
-  obtain ⟨t, ht⟩ := havx
+  obtain ⟨cpu, ht⟩ := hcpu
   rw [ht, bind_ok]
   by_cases hl : buf.length = 840
   · rw [try_from_ok 840#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split
     next h0 =>
@@ -830,6 +923,8 @@ theorem rej_uniform_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf
       exact hfast h0 (by rw [hl]) c' r1 (by rw [hcv, hc]) hr1
     next => exact hslow
   · rw [try_from_err 840#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split <;> exact hslow
 
@@ -863,7 +958,7 @@ private theorem asm_eta (Out : List U8 → List ℤ) (hOut : ∀ b, (Out b).leng
 
 /-- `mldsa_rej_uniform_eta2_vartime` meets `Q` if the portable port does and
 s2n-bignum's result, from a fresh polynomial and 136 bytes, does. -/
-theorem rej_eta2_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : Slice U8)
+theorem rej_eta2_dispatch (hcpu : Simd) (r : Coeffs) (offset : Usize) (buf : Slice U8)
     (Q : Usize × Coeffs → Prop)
     (hfast : offset.val = 0 → buf.length = 136 → ∀ (c : Usize) (r1 : Coeffs),
       c.val = (rejEta2Out buf.val).length →
@@ -871,10 +966,12 @@ theorem rej_eta2_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : 
     (hslow : low.generic.mldsa_poly.mldsa_rej_uniform_eta2_vartime r offset buf ⦃ Q ⦄) :
     low.x86_64.mldsa.mldsa_rej_uniform_eta2_vartime r offset buf ⦃ Q ⦄ := by
   unfold low.x86_64.mldsa.mldsa_rej_uniform_eta2_vartime
-  obtain ⟨t, ht⟩ := havx
+  obtain ⟨cpu, ht⟩ := hcpu
   rw [ht, bind_ok]
   by_cases hl : buf.length = 136
   · rw [try_from_ok 136#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split
     next h0 =>
@@ -886,11 +983,13 @@ theorem rej_eta2_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : 
         (hfast h0 hl)
     next => exact hslow
   · rw [try_from_err 136#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split <;> exact hslow
 
 /-- `mldsa_rej_uniform_eta4_vartime`, likewise from 272 bytes. -/
-theorem rej_eta4_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : Slice U8)
+theorem rej_eta4_dispatch (hcpu : Simd) (r : Coeffs) (offset : Usize) (buf : Slice U8)
     (Q : Usize × Coeffs → Prop)
     (hfast : offset.val = 0 → buf.length = 272 → ∀ (c : Usize) (r1 : Coeffs),
       c.val = (rejEta4Out buf.val).length →
@@ -898,10 +997,12 @@ theorem rej_eta4_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : 
     (hslow : low.generic.mldsa_poly.mldsa_rej_uniform_eta4_vartime r offset buf ⦃ Q ⦄) :
     low.x86_64.mldsa.mldsa_rej_uniform_eta4_vartime r offset buf ⦃ Q ⦄ := by
   unfold low.x86_64.mldsa.mldsa_rej_uniform_eta4_vartime
-  obtain ⟨t, ht⟩ := havx
+  obtain ⟨cpu, ht⟩ := hcpu
   rw [ht, bind_ok]
   by_cases hl : buf.length = 272
   · rw [try_from_ok 272#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split
     next h0 =>
@@ -913,6 +1014,8 @@ theorem rej_eta4_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : 
         (hfast h0 hl)
     next => exact hslow
   · rw [try_from_err 272#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split <;> exact hslow
 

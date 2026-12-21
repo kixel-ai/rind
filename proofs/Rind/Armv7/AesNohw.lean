@@ -1,8 +1,9 @@
 module
-public import Rind.Armv7.Funs
+public import Rind.Armv7.Aes.Funs
 public import Rind.Aes
 public import Rind.AesSbox
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale
 
 /-!
@@ -53,14 +54,8 @@ theorem shift_right_spec (N : I32) (a : U32) (h0 : 0 ≤ N.val) (h : N.val < 16)
       rw [i1_post, i_post, hi]; simp only [word.BATCH_SIZE]; scalar_tac
     rw [hv] at r_post1; exact r_post1
 
-/-- The byte a batch's words hold at bit `p`: word `j` holds its bit `j`. -/
-def bsByte (w0 w1 w2 w3 w4 w5 w6 w7 : BitVec 32) (p : Nat) : BitVec 8 :=
-  BitVec.ofBool (w7.getLsbD p) ++ BitVec.ofBool (w6.getLsbD p) ++ BitVec.ofBool (w5.getLsbD p) ++
-    BitVec.ofBool (w4.getLsbD p) ++ BitVec.ofBool (w3.getLsbD p) ++ BitVec.ofBool (w2.getLsbD p) ++
-    BitVec.ofBool (w1.getLsbD p) ++ BitVec.ofBool (w0.getLsbD p)
-
 /-- A batch's byte at bit `p`. -/
-def low.portable.aes_nohw.Batch.byte (b : Batch) (p : Nat) : BitVec 8 :=
+def aes.low.portable.aes_nohw.Batch.byte (b : Batch) (p : Nat) : BitVec 8 :=
   bsByte b.w.val[0]!.bv b.w.val[1]!.bv b.w.val[2]!.bv b.w.val[3]!.bv b.w.val[4]!.bv b.w.val[5]!.bv
     b.w.val[6]!.bv b.w.val[7]!.bv p
 

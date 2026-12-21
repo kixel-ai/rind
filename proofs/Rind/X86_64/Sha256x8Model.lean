@@ -7,10 +7,10 @@ set_option linter.dupNamespace false
 /-!
 # The x86_64 eight-way AVX2 SHA-256 block function
 
-Aeneas stops in the loops that write the transposed rows and update the
-message schedule and working state. This hand model uses AVX2 intrinsics on
+Aeneas stops in the loops that update the message schedule and working
+state. This hand model uses AVX2 intrinsics on
 registers containing the loaded bytes and words. It calls the extracted
-arithmetic helpers in `Rind.Sha256x8Ops.Funs`. `admin/prove` checks the Rust
+transpose, round constants and arithmetic helpers in `Rind.Sha256x8Ops.Funs`. `admin/prove` checks the Rust
 that remains modeled here against these quotes.
 
 ```rust
@@ -79,44 +79,6 @@ fn compress(states: &mut [[u32; 8]; 8], blocks: &[[u8; 64]; 8]) {
     }
 }
 
-fn transpose(s: &mut [__m256i; 8]) {
-    let t0 = [
-        _mm256_unpacklo_epi32(s[0], s[1]),
-        _mm256_unpackhi_epi32(s[0], s[1]),
-        _mm256_unpacklo_epi32(s[2], s[3]),
-        _mm256_unpackhi_epi32(s[2], s[3]),
-        _mm256_unpacklo_epi32(s[4], s[5]),
-        _mm256_unpackhi_epi32(s[4], s[5]),
-        _mm256_unpacklo_epi32(s[6], s[7]),
-        _mm256_unpackhi_epi32(s[6], s[7]),
-    ];
-    let t1 = [
-        _mm256_unpacklo_epi64(t0[0], t0[2]),
-        _mm256_unpackhi_epi64(t0[0], t0[2]),
-        _mm256_unpacklo_epi64(t0[1], t0[3]),
-        _mm256_unpackhi_epi64(t0[1], t0[3]),
-        _mm256_unpacklo_epi64(t0[4], t0[6]),
-        _mm256_unpackhi_epi64(t0[4], t0[6]),
-        _mm256_unpacklo_epi64(t0[5], t0[7]),
-        _mm256_unpackhi_epi64(t0[5], t0[7]),
-    ];
-    for i in 0..4 {
-        s[i] = _mm256_permute2x128_si256::<0x20>(t1[i], t1[i + 4]);
-        s[i + 4] = _mm256_permute2x128_si256::<0x31>(t1[i], t1[i + 4]);
-    }
-}
-
-const K: [u32; 64] = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-];
-
 ```
 
 The transposes each use the eight input registers for every output.
@@ -132,19 +94,11 @@ open Aeneas Aeneas.Std Result rind.simd rind.vale
 open core.core_arch.x86.avx core.core_arch.x86.avx2
 open rind.sha256x8ops.low.x86_64.sha256x8
 
-def constants : List (BitVec 32) :=
-  [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-]
+def constants : List (BitVec 32) := K.val.map (·.bv)
 
-theorem constants_spec : constants = rind.spec.sha256.K := rfl
+theorem constants_spec : constants = rind.spec.sha256.K := by
+  unfold constants rind.sha256x8ops.low.x86_64.sha256x8.K
+  rfl
 
 /-- Sixteen bytes, starting at `offset`, as read by an unaligned load. -/
 def loadHalf (b : List Byte) (offset : Nat) : BitVec 128 :=
@@ -161,33 +115,12 @@ def swapMask : Result (BitVec 256) :=
     12#i8 13#i8 14#i8 15#i8 8#i8 9#i8 10#i8 11#i8
     4#i8 5#i8 6#i8 7#i8 0#i8 1#i8 2#i8 3#i8
 
-/-- The two unpack stages, followed by the cross-half permutations. -/
+/-- The three calls in compression each pass exactly eight registers. -/
 def transpose (s : List (BitVec 256)) : Result (List (BitVec 256)) := do
-  let a₀ ← _mm256_unpacklo_epi32 s[0]! s[1]!
-  let a₁ ← _mm256_unpackhi_epi32 s[0]! s[1]!
-  let a₂ ← _mm256_unpacklo_epi32 s[2]! s[3]!
-  let a₃ ← _mm256_unpackhi_epi32 s[2]! s[3]!
-  let a₄ ← _mm256_unpacklo_epi32 s[4]! s[5]!
-  let a₅ ← _mm256_unpackhi_epi32 s[4]! s[5]!
-  let a₆ ← _mm256_unpacklo_epi32 s[6]! s[7]!
-  let a₇ ← _mm256_unpackhi_epi32 s[6]! s[7]!
-  let b₀ ← _mm256_unpacklo_epi64 a₀ a₂
-  let b₁ ← _mm256_unpackhi_epi64 a₀ a₂
-  let b₂ ← _mm256_unpacklo_epi64 a₁ a₃
-  let b₃ ← _mm256_unpackhi_epi64 a₁ a₃
-  let b₄ ← _mm256_unpacklo_epi64 a₄ a₆
-  let b₅ ← _mm256_unpackhi_epi64 a₄ a₆
-  let b₆ ← _mm256_unpacklo_epi64 a₅ a₇
-  let b₇ ← _mm256_unpackhi_epi64 a₅ a₇
-  let t₀ ← _mm256_permute2x128_si256 0x20#i32 b₀ b₄
-  let t₁ ← _mm256_permute2x128_si256 0x20#i32 b₁ b₅
-  let t₂ ← _mm256_permute2x128_si256 0x20#i32 b₂ b₆
-  let t₃ ← _mm256_permute2x128_si256 0x20#i32 b₃ b₇
-  let t₄ ← _mm256_permute2x128_si256 0x31#i32 b₀ b₄
-  let t₅ ← _mm256_permute2x128_si256 0x31#i32 b₁ b₅
-  let t₆ ← _mm256_permute2x128_si256 0x31#i32 b₂ b₆
-  let t₇ ← _mm256_permute2x128_si256 0x31#i32 b₃ b₇
-  ok [t₀, t₁, t₂, t₃, t₄, t₅, t₆, t₇]
+  if h : s.length = 8 then
+    let out ← rind.sha256x8ops.low.x86_64.sha256x8.transpose (Std.Array.from s h)
+    ok out.val
+  else fail .panic
 
 /-- SIMD registers for the working state and circular schedule. -/
 structure Work where

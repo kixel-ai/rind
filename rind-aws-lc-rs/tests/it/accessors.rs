@@ -115,6 +115,22 @@ fn agreement_keys_keep_their_bytes() {
 }
 
 #[test]
+fn cipher_keys_must_fit_their_algorithm() {
+    for (ours_alg, theirs_alg, key_len) in [
+        (&ours::cipher::AES_128, &theirs::cipher::AES_128, 16),
+        (&ours::cipher::AES_256, &theirs::cipher::AES_256, 32),
+    ] {
+        for len in 0..=33 {
+            let key = &[7; 33][..len];
+            let loaded = ours::cipher::UnboundCipherKey::new(ours_alg, key).is_ok();
+            assert_eq!(loaded, len == key_len, "{len}");
+            let real = theirs::cipher::UnboundCipherKey::new(theirs_alg, key);
+            assert_eq!(loaded, real.is_ok(), "{len}");
+        }
+    }
+}
+
+#[test]
 fn ciphers_report_their_algorithm_and_iv() {
     let key = ours::cipher::UnboundCipherKey::new(&ours::cipher::AES_128, &[7; 16]).unwrap();
     assert_eq!(key.algorithm(), &ours::cipher::AES_128);

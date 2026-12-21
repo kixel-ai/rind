@@ -18,6 +18,8 @@ open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaVerify
 
+open rind.x86_64.slhdsa
+
 open mid.slhdsa SlhDsaAddress SlhDsaHash
 
 /-! ## Climbing a tree -/

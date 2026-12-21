@@ -16,7 +16,7 @@ open VG.Impl.X25519.X86_64 (at_ sc loadU loads store4)
 
 /-- Tail storage survives scalar multiplication's checkpoint and local tables. -/
 def pointTableWrite (o : Nat) : List Instr :=
-  [.movImm64 .rbx 0] ++ tableAddr o ++ pointToTable
+  [.alu32 .xor .rbx (.reg .rbx)] ++ tableAddr o ++ pointToTable
 
 def loadScalarWords : List Instr :=
   [.mov .r8 (.mem (at_ .rdx 0)), .mov .r9 (.mem (at_ .rdx 8)),

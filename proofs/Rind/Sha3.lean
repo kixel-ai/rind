@@ -55,6 +55,24 @@ in turn. -/
 def squeeze (R n : Nat) (S : List Byte) : List Byte :=
   (List.range n).map fun k => (keccakF^[k / R] S)[k % R]!
 
+/-- Share each output block across its bytes when executing the specification. -/
+def squeezeCached (R n : Nat) (S : List Byte) : List Byte :=
+  let states := ((List.range (n / R)).scanl (fun s _ => keccakF s) S).toArray
+  (List.range n).map fun k => (states[k / R]!)[k % R]!
+
+@[csimp] theorem compile_squeeze : squeeze = squeezeCached := by
+  funext R n S
+  unfold squeeze squeezeCached
+  refine List.map_congr_left fun k hk => ?_
+  have h := Nat.div_le_div_right (List.mem_range.mp hk).le (c := R)
+  rw [getElem!_pos _ (k / R) (by simp; omega), List.getElem_toArray, List.getElem_scanl]
+  have e (l : List Nat) (s : List Byte) :
+      l.foldl (fun t _ => keccakF t) s = keccakF^[l.length] s := by
+    induction l generalizing s with
+    | nil => rfl
+    | cons _ _ ih => exact ih _
+  rw [e, List.length_take, List.length_range, min_eq_left h]
+
 /-- The sponge at rate `R` bytes: `n` bytes of `M` padded with `d`. -/
 def sponge (R : Nat) (d : Byte) (M : List Byte) (n : Nat) : List Byte :=
   squeeze R n (absorb R (List.replicate 200 0) (keccakPad R d M))

@@ -8,6 +8,7 @@
 use core::arch::x86_64::*;
 
 use super::cpu::{HaveAvx2, HaveSha256};
+use crate::low::generic::sha256x8::all_of_length;
 use crate::low::{pad, sha256_digest, split_tail};
 
 /// Eight SHA-256 hashes at once, each continuing chaining value `state` over
@@ -32,9 +33,7 @@ pub(crate) fn sha256_finish_x8(
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    clippy::unwrap_used,
-    reason = "messages holds two to eight of one length, so lane(j) and messages[0] index it; \
-              whole is a multiple of 64 bytes within each; and pad fills at most the two blocks of last"
+    reason = "messages holds two to eight, so last and messages[0] index it"
 )]
 fn finish_avx2(
     state: &[u32; 8],
@@ -42,27 +41,112 @@ fn finish_avx2(
     length: [u8; 8],
     token: HaveAvx2,
 ) -> [[u8; 32]; 8] {
-    // Unused lanes hash the last message again.
-    let lane = |j: usize| messages[Ord::min(j, messages.len() - 1)];
     let len = messages[0].len();
-    assert!(messages.iter().all(|m| m.len() == len));
-
+    assert!(messages.len() <= 8 && all_of_length(messages, len, 1));
+    // Unused lanes hash the last message again.
+    let last = messages.len() - 1;
+    let lanes = [
+        messages[0],
+        messages[Ord::min(1, last)],
+        messages[Ord::min(2, last)],
+        messages[Ord::min(3, last)],
+        messages[Ord::min(4, last)],
+        messages[Ord::min(5, last)],
+        messages[Ord::min(6, last)],
+        messages[Ord::min(7, last)],
+    ];
     let mut states = [*state; 8];
     let (whole, _) = split_tail::<64, 8>(messages[0]);
-    for start in (0..whole.len()).step_by(64) {
-        let blocks = core::array::from_fn(|j| lane(j)[start..start + 64].try_into().unwrap());
-        sha256_compress_x8_avx2(&mut states, &blocks, token);
+    compress_whole(&mut states, &lanes, 0, whole.len(), token);
+    let mut padded = [[[0u8; 64]; 2]; 8];
+    let tails = pad_lanes(&lanes, whole.len(), length, &mut padded, 0, 0);
+    finish_padded(states, &padded, tails, token)
+}
+
+// These take `lanes` from `start` or `j` on by recursion, which Aeneas
+// translates over borrows of borrows where it translates no loop.
+
+/// Compresses each lane's whole blocks from byte `start` to `whole`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "start < whole <= the lanes' length"
+)]
+fn compress_whole(
+    states: &mut [[u32; 8]; 8],
+    lanes: &[&[u8]; 8],
+    start: usize,
+    whole: usize,
+    token: HaveAvx2,
+) {
+    if start < whole {
+        let mut blocks = [[0u8; 64]; 8];
+        gather(lanes, start, &mut blocks, 0);
+        sha256_compress_x8_avx2(states, &blocks, token);
+        compress_whole(states, lanes, start + 64, whole, token);
     }
-    let mut last = [[[0u8; 64]; 2]; 8];
-    let mut tails = 0;
-    for (j, last) in last.iter_mut().enumerate() {
-        tails = pad(&lane(j)[whole.len()..], length, last).len() / 64;
+}
+
+/// Copies lane `j` on's block at byte `start` into `blocks`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "j < 8, and compress_whole passes start + 64 <= whole <= each lane's length"
+)]
+fn gather(lanes: &[&[u8]; 8], start: usize, blocks: &mut [[u8; 64]; 8], j: usize) {
+    if j < 8 {
+        blocks[j].copy_from_slice(&lanes[j][start..start + 64]);
+        gather(lanes, start, blocks, j + 1);
     }
+}
+
+/// Pads lane `j` on's rest after `whole` into its two blocks of `padded`,
+/// and returns how many the last lane's padding fills, or `tails` past them.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "j < 8, whole <= each lane's length, and split_tail leaves under two blocks after it"
+)]
+fn pad_lanes(
+    lanes: &[&[u8]; 8],
+    whole: usize,
+    length: [u8; 8],
+    padded: &mut [[[u8; 64]; 2]; 8],
+    j: usize,
+    tails: usize,
+) -> usize {
+    if j < 8 {
+        let tails = pad(&lanes[j][whole..], length, &mut padded[j]).len() / 64;
+        pad_lanes(lanes, whole, length, padded, j + 1, tails)
+    } else {
+        tails
+    }
+}
+
+/// Compresses the first `tails` blocks of each lane of `padded` into
+/// `states`, then serializes them.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::needless_range_loop,
+    reason = "j < 8, and pad_lanes returns tails <= 2; Aeneas cannot translate the iterator clippy suggests"
+)]
+fn finish_padded(
+    mut states: [[u32; 8]; 8],
+    padded: &[[[u8; 64]; 2]; 8],
+    tails: usize,
+    token: HaveAvx2,
+) -> [[u8; 32]; 8] {
     for block in 0..tails {
-        let blocks = last.map(|lane| lane[block]);
+        let mut blocks = [[0u8; 64]; 8];
+        for j in 0..8 {
+            blocks[j] = padded[j][block];
+        }
         sha256_compress_x8_avx2(&mut states, &blocks, token);
     }
-    states.map(|h| sha256_digest(&h))
+    let mut digests = [[0u8; 32]; 8];
+    for j in 0..8 {
+        digests[j] = sha256_digest(&states[j]);
+    }
+    digests
 }
 
 /// Compresses one block into each of eight SHA-256 chaining values with
@@ -145,11 +229,6 @@ fn compress(states: &mut [[u32; 8]; 8], blocks: &[[u8; 64]; 8]) {
 }
 
 /// Transposes eight vectors of eight 32-bit words.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "i < 4, so i + 4 < 8 = s.len()"
-)]
 #[target_feature(enable = "avx,avx2")]
 fn transpose(s: &mut [__m256i; 8]) {
     let t0 = [
@@ -172,10 +251,15 @@ fn transpose(s: &mut [__m256i; 8]) {
         _mm256_unpacklo_epi64(t0[5], t0[7]),
         _mm256_unpackhi_epi64(t0[5], t0[7]),
     ];
-    for i in 0..4 {
-        s[i] = _mm256_permute2x128_si256::<0x20>(t1[i], t1[i + 4]);
-        s[i + 4] = _mm256_permute2x128_si256::<0x31>(t1[i], t1[i + 4]);
-    }
+    // Keep the low and high permutations paired without a mutable loop in Aeneas.
+    s[0] = _mm256_permute2x128_si256::<0x20>(t1[0], t1[4]);
+    s[4] = _mm256_permute2x128_si256::<0x31>(t1[0], t1[4]);
+    s[1] = _mm256_permute2x128_si256::<0x20>(t1[1], t1[5]);
+    s[5] = _mm256_permute2x128_si256::<0x31>(t1[1], t1[5]);
+    s[2] = _mm256_permute2x128_si256::<0x20>(t1[2], t1[6]);
+    s[6] = _mm256_permute2x128_si256::<0x31>(t1[2], t1[6]);
+    s[3] = _mm256_permute2x128_si256::<0x20>(t1[3], t1[7]);
+    s[7] = _mm256_permute2x128_si256::<0x31>(t1[3], t1[7]);
 }
 
 #[target_feature(enable = "avx,avx2")]

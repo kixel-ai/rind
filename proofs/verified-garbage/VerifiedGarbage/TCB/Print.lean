@@ -9,6 +9,8 @@ public import VerifiedGarbage.TCB.Code
 conditional branches:
 
 * `ite c t e`  ⟶  `b<c> Lthen; e; b Lend; Lthen: t; Lend:`
+* `ite c (block []) e`  ⟶  `b<c> Lend; e; Lend:` (the same, without the
+  branch to the instruction after it)
 * `loop body c` ⟶  `Ltop: body; b<c> Ltop`
 * `call name body` ⟶  `<call> name` (the call instruction, e.g. `call` or
   `bl`, of the function `name`, which is emitted separately: see
@@ -176,6 +178,10 @@ def Printer.lower : Code M.Instr M.Cond → Nat → List Line × List Line × Na
     let (lt, kt, n) := lower t n
     (P.branch c (lCold ++ "f") ++ le ++ [.text (lBack ++ ":")],
       ke ++ [.text (lCold ++ ":")] ++ lt ++ [.text (P.jump (lBack ++ "b"))] ++ kt, n)
+  | .ite c (.block []) e, n =>
+    let lEnd := labelNum n
+    let (le, ke, n) := lower e (n + 1)
+    (P.branch c (lEnd ++ "f") ++ le ++ [.text (lEnd ++ ":")], ke, n)
   | .ite c t e, n =>
     let lThen := labelNum n
     let lEnd := labelNum (n + 1)

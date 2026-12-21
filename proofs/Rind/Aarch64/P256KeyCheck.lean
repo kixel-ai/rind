@@ -1,7 +1,8 @@
 module
+public import Rind.Aarch64.Nist.Funs
 public import Rind.Aarch64.P256Ecdsa
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.aarch64.nist
 
 /-!
 # aarch64's check that a signing key's public key is an encoding

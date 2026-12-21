@@ -20,12 +20,12 @@ open VG.X86_64
 /-- `vg_ecdh_p256`. -/
 def exchangeP256 : Prog isa :=
   Cfg.exchangeJO Impl.Ecdsa.X86_64.p256
-    (Impl.P256.X86_64.doubleHalfPublic Impl.Ecdsa.X86_64.p256.MP' Impl.Ecdsa.X86_64.p256.rcbSlots)
+    (Impl.P256.X86_64.doubleHalfCall Impl.Ecdsa.X86_64.p256.MP' Impl.Ecdsa.X86_64.p256.rcbSlots)
 
 /-- `vg_ecdh_p256_adx`. -/
 def exchangeP256Adx : Prog isa :=
   Cfg.exchangeJO Impl.Ecdsa.X86_64.p256x
-    (Impl.P256.X86_64.doubleHalfPublic Impl.Ecdsa.X86_64.p256x.MP' Impl.Ecdsa.X86_64.p256x.rcbSlots)
+    (Impl.P256.X86_64.doubleHalfCall Impl.Ecdsa.X86_64.p256x.MP' Impl.Ecdsa.X86_64.p256x.rcbSlots)
 
 end VG.Impl.Ecdh.X86_64
 

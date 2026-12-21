@@ -1,5 +1,7 @@
-import AvxIfma.Block
-import AvxIfma.Post
+module
+public import AvxIfma.Block
+public import AvxIfma.Post
+@[expose] public section
 
 /-!
 # Code the checker accepts

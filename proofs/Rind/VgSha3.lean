@@ -6,7 +6,7 @@ public import VerifiedGarbage.Spec.Sha3
 /-!
 # pyca/verified-garbage's SHAKE is rind's
 
-VG's FIPS 204 spec (`Spec/MlDsa.lean`), which rind's ML-DSA theorems state,
+VG's FIPS 204 spec (`Spec/MlDsa.lean`), compared in `Rind.VgMlDsa`,
 hashes with VG's own FIPS 202 spec (`Spec/Sha3.lean`), which
 `admin/import-vg-models` vendors under `proofs/verified-garbage/`. This
 proves its SHAKE128 and SHAKE256 `Rind.Sha3`'s, which rind's sponge proofs

@@ -1,6 +1,12 @@
 
 # cargo-vet audits file
 
+[[audits.cpufeatures]]
+who = "Claude Opus 5.5 <noreply@anthropic.com>"
+criteria = "safe-to-deploy"
+delta = "0.3.1 -> 0.3.2"
+notes = "Reviewed the whole source delta: build.rs, lib.rs, miri.rs, x86.rs, aarch64.rs, loongarch64.rs, Cargo.toml, and tests. build.rs only runs $RUSTC --print target-features and writes a macro file to OUT_DIR. At runtime the crate opens no network, file, or process. x86: each CPUID leaf and subleaf is read only within the bounds leaf 0, 0x80000000, and leaf 7's EAX report; XGETBV runs only after CPUID reports XSAVE and OSXSAVE; AVX-512 now also requires AVX2, FMA, F16C, and opmask/ZMM XCR0 state, and AVX2 the SSE3 to SSE4.2 bits, which only narrows detection. aarch64: getauxval takes no pointers, __system_property_get reads into a PROP_VALUE_MAX buffer, and sysctlbyname is read-only into a u32 with its size; grouped HWCAP checks now require every bit. loongarch64 only swaps std::arch::asm for core::arch::asm."
+
 [[audits.curve25519-dalek]]
 who = "Claude Opus 5.5 <noreply@anthropic.com>"
 criteria = "safe-to-deploy"

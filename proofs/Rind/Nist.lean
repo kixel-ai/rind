@@ -83,13 +83,13 @@ def nist.ofJacobian (p x y z : Nat) : nist.Point :=
 
 /-- `represents2_p384 P (x, y)`: `P` is the finite point whose coordinates
 in Montgomery form (`montgomery_decode`) are `x` and `y`, each below `p384`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjmixadd_alt.ml#L3740 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p384_montjmixadd_alt.ml#L3740 -/
 def p384Represents2 (P : nist.Point) (xy : Nat × Nat) : Prop :=
   xy.1 < p384 ∧ xy.2 < p384 ∧ some (p384RInv * xy.1 % p384, p384RInv * xy.2 % p384) = P
 
 /-- `represents_p384 P (x, y, z)`: each coordinate is below p, and the
 Jacobian point their Montgomery forms decode to (`montgomery_decode`) is `P`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjadd_alt.ml#L5051 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p384_montjadd_alt.ml#L5051 -/
 def p384Represents (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
   xyz.1 < p384 ∧ xyz.2.1 < p384 ∧ xyz.2.2 < p384 ∧
     nist.ofJacobian p384 (p384RInv * xyz.1 % p384) (p384RInv * xyz.2.1 % p384)
@@ -168,14 +168,14 @@ def p521Represents (P : nist.Point) (q : List Aeneas.Std.U64) : Prop :=
 /-- `represents_p521 P (x, y, z)`: each coordinate is below p, and the
 Jacobian point they decode to (`modular_decode`, which reduces each mod p) is
 `P`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jadd.ml#L10154 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/p521_jadd.ml#L10154 -/
 def p521RepresentsXyz (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
   xyz.1 < p521 ∧ xyz.2.1 < p521 ∧ xyz.2.2 < p521 ∧
     nist.ofJacobian p521 (xyz.1 % p521) (xyz.2.1 % p521) (xyz.2.2 % p521) = P
 
 /-- `represents2_p521 P (x, y)`: `P` is the finite point whose coordinates,
 each below p, are `x` and `y` reduced mod p (`modular_decode`),
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jmixadd.ml#L7285 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/p521_jmixadd.ml#L7285 -/
 def p521Represents2Xy (P : nist.Point) (xy : Nat × Nat) : Prop :=
   xy.1 < p521 ∧ xy.2 < p521 ∧ some (xy.1 % p521, xy.2 % p521) = P
 

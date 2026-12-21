@@ -140,6 +140,9 @@ def sbox : BitVec 8 → BitVec 8 := fips197Sbox
 
 theorem sbox_eq : sbox = fips197Sbox := rfl
 
+/-- `sbox` is `sboxFast`, which its `@[implemented_by]` runs; `admin/olean-audit.lean` checks this theorem. -/
+theorem sbox_eq_sboxFast : sbox = sboxFast := sbox_eq.trans sboxFast_eq.symm
+
 attribute [irreducible] sbox
 
 /-- FIPS 197's `MixColumns` on a state laid out as a `quad32`'s bytes, least

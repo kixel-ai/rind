@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 
-REV = "4d69d6b0358e678e3a694ea1bb8404a41770f68e"
+REV = "e03f864b922a3162f31f32d62b49080a4ad9919c"
 
 SOURCE = "mlkem/src/native/aarch64/src"
 OUT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low", "aarch64", "mlkem_native")

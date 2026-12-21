@@ -65,7 +65,7 @@ theorem exec_mem_pres (i : Instr) (s : State) (h : writesMem i = false) :
   case vmovdquStore len _ _ => cases len <;> cases h
   case evLoad d _ | evMadd52Load _ d _ _ | evBroadcastLoad d _ =>
     simp only [reduceExec]; apply Pres.map'; intro _; rw [Taint.setVy_eq]
-  case e5InsertLoad d _ _ _ =>
+  case e5InsertLoad d _ _ _ | e5Load d _ | e5Broadcast d _ =>
     simp only [reduceExec]; apply Pres.map'; intro _; rw [Taint.setVz_eq]
   all_goals simp only [reduceExec, execAlu, execAluW, execAlu32, execShift32, execShift, execRorx32,
       execRorx, execShld, execBtr, execMulx, execAdcx, execAdox, execCmov]
@@ -2647,7 +2647,7 @@ theorem stepFn_eq (i : Instr) (τ : FT) : (stepFn i).run τ = step τ i := by
                (fun _ => rfl) (fun τ => ?_) rfl (pbStore_eq rfl hx fun _ => rfl) τ
              · simp only [special]
              · rw [← mbStore_eq hx]; unfold mbAfter mbStoreM; simp only [storeW]; rfl)
-      case vmovdqu32Store m x | evStore m x | e5ExtractStore m x k | stmxcsr m =>
+      case vmovdqu32Store m x | evStore m x | e5ExtractStore m x k | e5Store m x | stmxcsr m =>
         cases hx : m.index
         · simp only [hx, Option.isNone_none, Bool.cond_true]
           refine fastStore_eq hsp (fun τ => baseStep_store (p := false) ?_ (fun _ => rfl) rfl) (fun _ => rfl) rfl

@@ -56,7 +56,7 @@ def tailMoves : List Instr :=
 /-- The block, from `save` in `rax`, zeroed, and the arguments of the
 whole-block function on it. -/
 def tailArgs : List Instr :=
-  .mov32 .r10 (.imm 0) :: (zeroSlots.map fun p => .store { base := .rax, disp := p.2 } p.1) ++ tailMoves
+  .alu32 .xor .r10 (.reg .r10) :: (zeroSlots.map fun p => .store { base := .rax, disp := p.2 } p.1) ++ tailMoves
 
 /-- The block's address, from `save` in `rax`. -/
 def tailKey : List Instr := [.alu .add .rax (.imm 48)]

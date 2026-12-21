@@ -73,6 +73,7 @@ def VLogicOp.name : VLogicOp → String
 
 def VShiftOp.name : VShiftOp → String
   | .shl => "shl" | .ushr => "ushr" | .sri => "sri" | .sli => "sli" | .sshr => "sshr"
+  | .usra => "usra"
 
 def VSelOp.name : VSelOp → String
   | .bsl => "bsl" | .bit => "bit" | .bif => "bif"
@@ -223,6 +224,7 @@ def Instr.asm : Instr → List String
   | .rev32 d n => [s!"rev {d.name .w}, {n.name .w}"]
   | .rev d n => [s!"rev {d.name .x}, {n.name .x}"]
   | .movz sz d imm hw => [s!"movz {d.name sz}, #{imm.toNat}, lsl #{16 * hw}"]
+  | .movn sz d imm hw => [s!"movn {d.name sz}, #{imm.toNat}, lsl #{16 * hw}"]
   | .movk sz d imm hw => [s!"movk {d.name sz}, #{imm.toNat}, lsl #{16 * hw}"]
   | .ldr sz t n off => [s!"ldr {t.name sz}, [{n.name .x}, #{off}]"]
   | .str sz t n off => [s!"str {t.name sz}, [{n.name .x}, #{off}]"]
@@ -243,6 +245,8 @@ def Instr.asm : Instr → List String
   | .ldrqTbl t n off .. => [s!"ldr {t.q}, [{n.name .x}, #{off}]"]
   | .ldrTbl sz t n off .. => [s!"ldr {t.name sz}, [{n.name .x}, #{off}]"]
   | .strq t n off => [s!"str {t.q}, [{n.name .x}, #{off}]"]
+  | .ldpq t1 t2 n off => [s!"ldp {t1.q}, {t2.q}, [{n.name .x}, #{off}]"]
+  | .stpq t1 t2 n off => [s!"stp {t1.q}, {t2.q}, [{n.name .x}, #{off}]"]
   | .umov .w d n i => [s!"umov {d.name .w}, v{n.index}.s[{i}]"]
   | .umov .x d n i => [s!"umov {d.name .x}, v{n.index}.d[{i}]"]
   | .mrsDit t => [s!"mrs {t.name .x}, DIT"]

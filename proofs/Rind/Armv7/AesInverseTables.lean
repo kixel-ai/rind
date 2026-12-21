@@ -11,7 +11,7 @@ open rind.vale rind.s2n
 # AArch32 inverse AES instructions
 
 The instruction models here follow s2n-bignum's `common/aes.ml` and
-`arm/proofs/utils/aes.ml` at rind's pin (ff331f43). The kernel checks their
+`arm/proofs/utils/aes.ml` at rind's pin (aa59eba4). The kernel checks their
 tables against the FIPS 197 inverse S-box and field multiplications.
 -/
 
@@ -99,20 +99,11 @@ def aesimc (op : Quad32) : Quad32 :=
      aesInvMixWord op 48 56 32 40, aesInvMixWord op 40 48 56 32, aesInvMixWord op 32 40 48 56,
      aesInvMixWord op 24 0 8 16, aesInvMixWord op 16 24 0 8, aesInvMixWord op 8 16 24 0, aesInvMixWord op 0 8 16 24]
 
-private def invAffine (b : BitVec 8) : BitVec 8 :=
-  b.rotateLeft 1 ^^^ b.rotateLeft 3 ^^^ b.rotateLeft 6 ^^^ 0x05
-
-private theorem invAffine_affine (x : BitVec 8) :
-    invAffine (x ^^^ x.rotateLeft 1 ^^^ x.rotateLeft 2 ^^^ x.rotateLeft 3 ^^^ x.rotateLeft 4 ^^^ 0x63) = x := by
-  unfold invAffine
-  bv_decide
-
 -- The forward S-box proof has already checked the field inverse on every
 -- byte. Undo its affine transformation to use those same checked values.
 private theorem invSbox_eq_tree (b : BitVec 8) :
     invSbox b = invAffine (sboxTree (invAffine b)) := by
-  rw [← sbox_eq_tree, sbox_eq, invSbox_eq, fips197InvSbox, fips197Sbox, invAffine_affine]
-  rfl
+  rw [← sbox_eq_tree, invSbox_eq_invAffine]
 
 private def inverseTablesAgree (n : Nat) : Bool :=
   let b := BitVec.ofNat 8 n

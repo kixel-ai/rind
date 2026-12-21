@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Mcu.Types
+public import Rind.Mcu.DerLink
 public import Rind.Mcu.Compare
 public import Rind.Mcu.Poly1305Model
 public import Rind.Mcu.Sha256IramModel
@@ -24,15 +24,10 @@ here. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
-/-! SHA-1's block function, whose contract `Rind.Mcu.ShaBlocks` states as
-a hypothesis. -/
-
-opaque low.generic.sha1.sha1_compress_blocks
-  : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
-
 /-! The entry guard, which reads no input. -/
 
 opaque low.entry.Entry.new_secret : Result low.entry.Entry
+opaque low.entry.Entry.new_public : Result low.entry.Entry
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
 opaque low.entry.Entry.assert_held : Result Unit

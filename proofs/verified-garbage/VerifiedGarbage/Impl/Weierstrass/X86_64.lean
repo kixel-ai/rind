@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.Mont
+public import VerifiedGarbage.Impl.X86_64Parts
 public import VerifiedGarbage.Impl.Weierstrass.Rcb0
 
 /-!
@@ -58,8 +59,48 @@ def opCall? (M : Mod) : FOp → Option (Prog isa)
     | none => none
   | _ => none
 
-/-- A field operation: a call (`opCall?`), else its code as a block. -/
-def opProg (M : Mod) (op : FOp) : Prog isa := (opCall? M op).getD (.block (opCode M op))
+/-- `mulPtr`, its product a call of the function `f`. -/
+def ptrCall (f : String) (M : Mod) (o a b : Nat) : Prog isa :=
+  .seq (.block (ptrArgs M.n o a b)) <| .seq (.call f (.block (ptrBody M))) <|
+  .block (if M.n = 8 then [] else stores ((List.range M.n).map (win M.n M.n)) o)
+
+/-- The parts of a product, its code a function's (`Mod.fn`) if `M` has one. -/
+def mulParts (M : Mod) (o a b : Nat) : List Part :=
+  match M.fn, ptrOf M with
+  | some f, some P => [.code (ptrArgs P.n o a b), .fn f (ptrBody P),
+      .code (if P.n = 8 then [] else stores ((List.range P.n).map (win P.n P.n)) o)]
+  | _, _ => [.code (Mont.X86_64.mul M o a b)]
+
+/-- A product by a call of `M`'s function (`Mod.fn`), if it has one. -/
+def fnCall? (M : Mod) : FOp → Option (Prog isa)
+  | .mul o a b => M.fn.bind fun f => (ptrOf M).map fun P => ptrCall f P o a b
+  | _ => none
+
+/-- A field operation: a call of `M`'s function (`fnCall?`), else its code as a block. -/
+def opProgI (M : Mod) (op : FOp) : Prog isa := (fnCall? M op).getD (.block (opCode M op))
+
+/-- A field operation: a call (`fnCall?`, `opCall?`), else its code as a block. -/
+def opProg (M : Mod) (op : FOp) : Prog isa :=
+  (fnCall? M op).getD ((opCall? M op).getD (.block (opCode M op)))
+
+/-- The function of the products of `M`, if it is one of the orders whose
+products are calls of a function of four words (`mulPtr`), and the modulus as
+that function has it. -/
+def ptrFnOf (M : Mod) : Option (String × Mod) :=
+  (ptrOf M).bind fun P =>
+    if P.minv = minvP192 then some ("vg_p192_mul_n", P)
+    else if P.minv = minvP224 then some ("vg_p224_mul_n", P)
+    else if P.minv = minvP256 then some ("vg_p256_mul_n", P)
+    else if P.minv = minvSecp256k1 then some ("vg_secp256k1_mul_n", P)
+    else none
+
+/-- An operation modulo a curve's order: a product by a call of `ptrFnOf`'s
+function, if any, else as `opProg`. -/
+def opProgN (M : Mod) : FOp → Prog isa
+  | .mul o a b => match ptrFnOf M with
+    | some (f, P) => ptrCall f P o a b
+    | none => opProg M (.mul o a b)
+  | op => opProg M op
 
 /-- Programs one after the other. -/
 def progs : List (Prog isa) → Prog isa
@@ -70,6 +111,24 @@ def progs : List (Prog isa) → Prog isa
 /-- `fprog`, an operation at a time, its products calls where they can be
 (`opProg`); without calls, a block per operation. -/
 def fprogB (M : Mod) (ops : List FOp) : Prog isa := progs (ops.map (opProg M))
+
+/-- `M` without BMI2 and ADX and without the reductions of a special modulus,
+its products calls of the function `f` (`Mod.fn`) if it is one of `ptrMods`
+(`inl` chooses those of code that runs once). -/
+def coldMod (f : String) (M : Mod) : Mod :=
+  { M with red := .general, adx := false, sparse := false, inl := true, fn := some f }
+
+/-- A field program that runs once, operation by operation (`fprogB`): its
+products calls of the function `fn`, in general arithmetic (`coldMod`), if
+there is one. -/
+def coldFB (fn : Option String) (M : Mod) (ops : List FOp) : Prog isa :=
+  match fn with
+  | none => fprogB M ops
+  | some f => fprogB (coldMod f M) ops
+
+/-- `M` for the complete addition's function: for four words its products stay
+inline, which calls (`Mod.fn`) would slow. -/
+def addMod (M : Mod) : Mod := if M.n = 4 then { M with fn := none } else M
 
 /-- `fprogB` with the block `side i` after operation `i` (from `i`): code that
 the operations' wait on each other's results leaves time for. -/
@@ -99,7 +158,7 @@ def tbl (d : Nat) : MemOp := { base := .rdi, index := some .rbx, disp := d }
 
 /-- The mask `rcx = -[rdi + rbx + d]` of the bit of iteration `rbx`. -/
 def bitMask (d : Nat) : List Instr :=
-  [.movzx8 .rax (tbl d), .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rax)]
+  [.movzx8 .rax (tbl d), .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rax)]
 
 /-- One iteration of the ladder, for the bit `t = rbx - 1`: `D = R + R`,
 `T = D + G`, then `R = T` if bit `t` is set, else `D`. -/
@@ -131,7 +190,7 @@ def bitAt (d j : Nat) : MemOp := { base := .rdi, index := some .rbx, scale := 8,
 /-- The table at `dst` of the bits of the `nbytes`-byte little-endian number at
 `src`: byte `8i + j` is bit `j` of byte `i` (so byte `t` is bit `t`). -/
 def bits (src dst nbytes : Nat) : Prog isa :=
-  .seq (.block [.mov32 .rbx (.imm 0)]) (.loop (.block (
+  .seq (.block [.alu32 .xor .rbx (.reg .rbx)]) (.loop (.block (
     [.movzx8 .rax (tbl src)] ++
     ((List.range 8).flatMap fun j =>
       [.mov .rdx (.reg .rax)] ++ (if j = 0 then [] else [.shift .shr .rdx j]) ++
@@ -150,7 +209,7 @@ def loadBytes (len n : Nat) (o : Nat) (src : Reg) : List Instr :=
       [.mov .rax (.mem { base := src, disp := ((len - 8 * (j + 1) : Nat) : Int) }), .bswap .rax,
         .store (sc (o + 8 * j)) .rax]
     else if len ≤ 8 * j then
-      [.mov .rax (.imm 0), .store (sc (o + 8 * j)) .rax]
+      [.alu32 .xor .rax (.reg .rax), .store (sc (o + 8 * j)) .rax]
     else
       [.mov .rax (.mem { base := src, disp := ((0 : Nat) : Int) }), .bswap .rax,
         .shift .shr .rax (8 * (8 * (j + 1) - len)), .store (sc (o + 8 * j)) .rax]
@@ -186,7 +245,6 @@ def storeBytes (len n : Nat) (dst : Reg) (d a : Nat) : List Instr :=
 
 /-- `[rdi + o] = x`, `n` words. -/
 def setConst (n : Nat) (o x : Nat) : List Instr :=
-  (List.range n).flatMap fun j =>
-    [.movImm64 .rax (BitVec.ofNat 64 (x >>> (64 * j))), .store (sc (o + 8 * j)) .rax]
+  (List.range n).flatMap fun j => constLoad x j ++ ([.store (sc (o + 8 * j)) .rax] : List Instr)
 
 end VG.Impl.Weierstrass.X86_64

@@ -95,10 +95,6 @@ x86-64's and AArch64's products write for six and nine words (slots 83 and
 55, `Impl.Ecdsa.X86_64.Cfg.sl`; 82 and 54, `Mont.moAt`) are in the tail,
 their slot 2's place unused. -/
 
-def p224 : Curve :=
-  { W := Spec.P224.curve, curve := "p224", k := 4, desc := "P-224", tmp := 2, tail := true,
-    inRange := true }
-
 def p256 : Curve :=
   { W := Spec.P256.curve, curve := "p256", k := 4, desc := "P-256", tmp := 2, tail := true,
     inRange := true }
@@ -114,30 +110,7 @@ def p521 : Curve :=
 def secp256k1 : Curve :=
   { W := Spec.Secp256k1.curve, curve := "secp256k1", k := 4, desc := "secp256k1", tmp := 2 }
 
-def brainpoolp256r1 : Curve :=
-  { W := Spec.BrainpoolP256r1.curve, curve := "brainpoolp256r1", k := 4, desc := "brainpoolP256r1",
-    tmp := 2 }
-
-/-- brainpoolP320r1's numbers have five words, for which no target's products
-move the temporary area out of slot 2 (`Impl.Ecdsa.X86_64.Cfg.sl` moves it
-only for six and nine words). -/
-def brainpoolp320r1 : Curve :=
-  { W := Spec.BrainpoolP320r1.curve, curve := "brainpoolp320r1", k := 5, desc := "brainpoolP320r1",
-    tmp := 2 }
-
-/-- brainpoolP384r1's temporary area is in slot 83's place, as P-384's is for six
-words (`Impl.Ecdsa.X86_64.Cfg.sl`). -/
-def brainpoolp384r1 : Curve :=
-  { W := Spec.BrainpoolP384r1.curve, curve := "brainpoolp384r1", k := 6, desc := "brainpoolP384r1",
-    tmp := 83 }
-
-def brainpoolp512r1 : Curve :=
-  { W := Spec.BrainpoolP512r1.curve, curve := "brainpoolp512r1", k := 8, desc := "brainpoolP512r1",
-    tmp := 2, saved := 6 }
-
-/-- Every curve. -/
 def curves : List Curve :=
-  [p192, p224, p256, p384, p521, secp256k1, brainpoolp256r1, brainpoolp320r1, brainpoolp384r1,
-    brainpoolp512r1]
+  [p192, p256, p384, p521, secp256k1, ]
 
 end VG.Impl.Weierstrass.Mul

@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Sha256x8Model
-public import Rind.X86_64.ChaCha20Avx2
+public import Rind.RowSelect
 public import Rind.Sha2Rounds
 public import Rind.Aes
 public import Rind.GhashSpec
@@ -151,8 +151,14 @@ private theorem permutehi_V (f g : Nat → BitVec 32) :
 theorem transpose_spec (m : Nat → Nat → BitVec 32) :
     transpose ((List.range 8).map fun i => V (m i)) =
       ok ((List.range 8).map fun i => V fun j => m j i) := by
-  simp only [range8, List.map_cons, List.map_nil, transpose, List.getElem!_cons_zero,
-    List.getElem!_cons_succ, unpacklo32_V, unpackhi32_V, unpacklo64_V, unpackhi64_V,
+  simp only [range8, List.map_cons, List.map_nil, transpose, List.length_cons,
+    List.length_nil, Nat.reduceAdd, _root_.dite_true, rind.sha256x8ops.low.x86_64.sha256x8.transpose,
+    Array.index_usize, Array.update, List.set_cons_zero, List.set_cons_succ, Array.getElem?_Usize_eq, Array.make_val, Array.from_val,
+    show (0#usize : Usize).val = 0 from rfl, show (1#usize : Usize).val = 1 from rfl,
+    show (2#usize : Usize).val = 2 from rfl, show (3#usize : Usize).val = 3 from rfl,
+    show (4#usize : Usize).val = 4 from rfl, show (5#usize : Usize).val = 5 from rfl,
+    show (6#usize : Usize).val = 6 from rfl, show (7#usize : Usize).val = 7 from rfl,
+    List.getElem?_cons_succ, List.getElem?_cons_zero, unpacklo32_V, unpackhi32_V, unpacklo64_V, unpackhi64_V,
     permutelo_V, permutehi_V, bind_ok, ok.injEq, List.cons.injEq, and_true]
   repeat' apply And.intro
   all_goals

@@ -1,4 +1,6 @@
-import AvxIfma.Check
+module
+public import AvxIfma.Check
+@[expose] public section
 
 /-!
 # Vector instructions on registers alone

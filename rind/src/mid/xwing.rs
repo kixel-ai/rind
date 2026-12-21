@@ -291,3 +291,15 @@ impl Drop for SharedSecret {
         low::zeroise(&mut self.0);
     }
 }
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    // The shared secret's Debug, which no public type's Debug reaches, shows
+    // nothing of it.
+    #[test]
+    fn shared_secret_debug() {
+        let secret = super::SharedSecret([0xff; 32]);
+        assert_eq!(format!("{secret:?}"), "SharedSecret(..)");
+    }
+}

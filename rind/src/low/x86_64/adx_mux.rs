@@ -2,8 +2,8 @@
 
 //! Picks s2n-bignum's routines that use BMI2 and ADX where the CPU has them,
 //! and otherwise their `_alt` twins, which use only `mul`, `adc`, and `sbb`.
-//! Ed25519 verification and edwards25519's constant-time multiplication
-//! use curve25519-dalek's AVX2 formulas where each measures faster. With
+//! Ed25519 verification uses the generic Straus loop over s2n-bignum's proven
+//! point routines on every CPU. With
 //! AVX-512 IFMA, X25519 runs pyca/verified-garbage's routines,
 //! `super::curve25519_ifma`, and with AVX-IFMA alone their re-encoding,
 //! `super::curve25519_avx_ifma`.
@@ -11,7 +11,7 @@
 //! The Karatsuba multipliers and `bignum_emontredc_8n` have no `_alt` twin;
 //! `super::mont` picks RSA's multiplication instead.
 
-use super::cpu::{HaveAvx2, HaveBmi2Adx};
+use super::cpu::HaveBmi2Adx;
 use super::curve25519_avx_ifma::Curve25519AvxIfma;
 use super::curve25519_ifma::Curve25519Ifma;
 
@@ -58,9 +58,7 @@ mux! {
     edwards25519_decode / edwards25519_decode_alt(z: &mut [u64; 8], c: &[u8; 32]) -> bool;
     edwards25519_scalarmulbase / edwards25519_scalarmulbase_alt(res: &mut [u64; 8], scalar: &[u64; 4]);
 
-    bignum_invsqrt_p25519 / bignum_invsqrt_p25519_alt(z: &mut [u64; 4], x: &[u64; 4]) -> u64;
     bignum_mul_p25519 / bignum_mul_p25519_alt(z: &mut [u64; 4], x: &[u64; 4], y: &[u64; 4]);
-    bignum_sqr_p25519 / bignum_sqr_p25519_alt(z: &mut [u64; 4], x: &[u64; 4]);
     edwards25519_epadd / edwards25519_epadd_alt(p3: &mut [u64; 16], p1: &[u64; 16], p2: &[u64; 16]);
     edwards25519_epdouble / edwards25519_epdouble_alt(p3: &mut [u64; 16], p1: &[u64; 12]);
     edwards25519_pdouble / edwards25519_pdouble_alt(p3: &mut [u64; 12], p1: &[u64; 12]);
@@ -91,9 +89,10 @@ pub(crate) fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
     }
 }
 
-/// Ed25519 verification's `[base]B + [s0]P0 + [s1]P1`, on curve25519-dalek's
-/// AVX2 backend where it measured faster than s2n-bignum's point routines
-/// ([`HaveAvx2::check_ed25519_verify`]).
+/// Ed25519 verification's `[base]B + [s0]P0 + [s1]P1`.
+///
+/// The generic Straus loop uses s2n-bignum's proven point routines on every
+/// x86_64 CPU. Keeping one implementation avoids an unproven SIMD dispatch.
 #[inline]
 pub(crate) fn edwards25519_msm(
     res: &mut [u64; 12],
@@ -101,34 +100,7 @@ pub(crate) fn edwards25519_msm(
     scalars: &[[u64; 4]; 2],
     points: &[[u64; 16]; 2],
 ) {
-    match HaveAvx2::check_ed25519_verify() {
-        Some(token) => {
-            super::edwards25519_msm_avx2::edwards25519_msm(res, base, scalars, points, token)
-        }
-        None => crate::low::generic::edwards25519_msm::edwards25519_msm(res, base, scalars, points),
-    }
-}
-
-/// `[scalar]P` in constant time on curve25519-dalek's AVX2 formulas, from
-/// the scalar's signed radix-16 digits and the point's extended coordinates,
-/// or `None` where s2n-bignum's routines run it faster
-/// ([`HaveAvx2::check_edwards25519`]).
-#[inline]
-pub(crate) fn edwards25519_mul_avx2(digits: &[i8; 64], point: &[u64; 16]) -> Option<[u64; 16]> {
-    HaveAvx2::check_edwards25519().map(|token| edwards25519_mul(digits, point, token))
-}
-
-/// `edwards25519_mul_avx2` on any CPU with AVX2, so tests run it wherever
-/// s2n-bignum's is faster too.
-#[cfg(test)]
-pub(crate) fn edwards25519_mul_avx2_any(digits: &[i8; 64], point: &[u64; 16]) -> Option<[u64; 16]> {
-    HaveAvx2::check().map(|token| edwards25519_mul(digits, point, token))
-}
-
-fn edwards25519_mul(digits: &[i8; 64], point: &[u64; 16], token: HaveAvx2) -> [u64; 16] {
-    let mut res = [0; 16];
-    super::edwards25519_msm_avx2::edwards25519_mul(&mut res, digits, point, token);
-    res
+    crate::low::generic::edwards25519_msm::edwards25519_msm(res, base, scalars, points)
 }
 
 #[cfg(test)]
@@ -315,12 +287,6 @@ pub(super) mod tests {
                 bignum_mul_p25519::bignum_mul_p25519,
                 bignum_mul_p25519_alt::bignum_mul_p25519_alt,
             );
-            same1(
-                &mut rng,
-                254,
-                bignum_sqr_p25519::bignum_sqr_p25519,
-                bignum_sqr_p25519_alt::bignum_sqr_p25519_alt,
-            );
             same2(
                 &mut rng,
                 254,
@@ -339,14 +305,6 @@ pub(super) mod tests {
                 edwards25519_pdouble::edwards25519_pdouble,
                 edwards25519_pdouble_alt::edwards25519_pdouble_alt,
             );
-
-            let x = rng.field::<4>(254);
-            let (mut want, mut got) = ([0; 4], [0; 4]);
-            assert_eq!(
-                bignum_invsqrt_p25519::bignum_invsqrt_p25519(&mut want, &x),
-                bignum_invsqrt_p25519_alt::bignum_invsqrt_p25519_alt(&mut got, &x)
-            );
-            assert_eq!(want, got);
 
             let (x, y, c) = (
                 rng.words::<4>(256),

@@ -1,8 +1,8 @@
 module
 public import Rind.X86_64.RsaBytes
--- BEGIN x86_64
+-- BEGIN rsa_vg
 public import Rind.X86_64.VgRsa
--- END x86_64
+-- END rsa_vg
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -23,7 +23,9 @@ as this target's alone: its `public_op` has no IFMA path, and its
 
 namespace rind.x86_64
 
--- BEGIN x86_64
+open rind.x86_64.rsa
+
+-- BEGIN rsa_vg
 /-! ## `VG.Spec.Rsa`'s encodings, as rind's -/
 
 theorem vg_os2ip_map_bv (l : List U8) : VG.Spec.Rsa.os2ip (l.map (·.bv)) = beNat l :=
@@ -92,7 +94,7 @@ theorem vg_toWords_wordsNat (l : List U64) : VG.Spec.Rsa.toWords (wordsNat l) l.
       rw [show 64 * (i + 1) = 64 + 64 * i by ring, pow_add, ← Nat.div_div_eq_div_mul]
       congr 1
       rw [Nat.add_mul_div_left _ _ (by norm_num), Nat.div_eq_of_lt (by simpa using a.hBounds), Nat.zero_add]
--- END x86_64
+-- END rsa_vg
 
 /-! ## `to_bytes_fixed` and `from_secret_bytes` -/
 
@@ -200,7 +202,7 @@ theorem to_bytes_fixed_spec {N : Usize} (self : low.posint.PosInt N) (out : Slic
   exact to_bytes_fixed_loop_spec self out out.len hN _ rfl (by simp) out
     ⟨rfl, rfl, by simp [beNat, leNat, Nat.mod_one]⟩
 
--- BEGIN x86_64
+-- BEGIN rsa_vg
 /-- Setting word `q` adds its change, at its place. -/
 theorem wordsNat_set (l : List U64) (q : Nat) (v : U64) (hq : q < l.length) :
     wordsNat (l.set q v) + l[q].val * 2 ^ (64 * q) = wordsNat l + v.val * 2 ^ (64 * q) := by
@@ -333,7 +335,7 @@ theorem from_secret_bytes_spec (bytes : Slice U8) (hN : bytes.length ≤ 1024) :
   refine ⟨_, rfl, ?_, hv⟩
   rw [UScalar.ofNatCore_val_eq]
   simp
--- END x86_64
+-- END rsa_vg
 
 /-- The modulus's length in bytes is RFC 8017's `k`. -/
 theorem modulus_len_bytes_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv key) :

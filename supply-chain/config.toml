@@ -16,16 +16,9 @@ url = "https://raw.githubusercontent.com/divviup/libprio-rs/main/supply-chain/au
 [imports.mozilla]
 url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 
-[policy.blind-rsa-signatures]
-audit-as-crates-io = false
-
 [policy.rind]
 audit-as-crates-io = false
 criteria = "safe-to-deploy"
-dev-criteria = []
-
-[policy.rind-aead]
-criteria = []
 dev-criteria = []
 
 [policy.rind-aws-lc-rs]
@@ -37,11 +30,15 @@ dev-criteria = []
 criteria = []
 dev-criteria = []
 
-[policy.rind-cpuid]
+[policy.rind-bench-boring]
 criteria = []
 dev-criteria = []
 
-[policy.rind-digest]
+[policy.rind-bench-common]
+criteria = []
+dev-criteria = []
+
+[policy.rind-cpuid]
 criteria = []
 dev-criteria = []
 
@@ -59,25 +56,7 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
-[policy.rind-kem]
-criteria = []
-dev-criteria = []
-
 [policy.rind-object-store]
-audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-openmls]
-audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-python]
-criteria = []
-dev-criteria = []
-
-[policy.rind-rand-core]
 audit-as-crates-io = false
 criteria = []
 dev-criteria = []
@@ -97,16 +76,20 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
-[policy.rind-signature]
-criteria = []
-dev-criteria = []
-
 [policy.rind-str0m]
 audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
+[policy.rind-tests]
+criteria = []
+dev-criteria = []
+
 [policy.rind-timing]
+criteria = []
+dev-criteria = []
+
+[policy.spec-fuzz]
 criteria = []
 dev-criteria = []
 
@@ -200,10 +183,6 @@ criteria = "safe-to-deploy"
 version = "0.11.3"
 criteria = "safe-to-deploy"
 
-[[exemptions.ff]]
-version = "0.14.0"
-criteria = "safe-to-deploy"
-
 [[exemptions.find-msvc-tools]]
 version = "0.1.0"
 criteria = "safe-to-deploy"
@@ -218,10 +197,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.getrandom]]
 version = "0.4.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.group]]
-version = "0.14.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.hybrid-array]]
@@ -242,10 +217,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.libcrux-macros]]
 version = "0.0.4"
-criteria = "safe-to-deploy"
-
-[[exemptions.libcrux-poly1305]]
-version = "0.0.8"
 criteria = "safe-to-deploy"
 
 [[exemptions.libloading]]

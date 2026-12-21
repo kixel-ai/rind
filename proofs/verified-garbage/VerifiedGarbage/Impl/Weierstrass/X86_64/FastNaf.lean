@@ -76,7 +76,7 @@ def shiftV (n : Nat) : List Instr :=
 def digitB (w : Nat) : List Instr :=
   [.mov .rcx (.reg .r8), .alu .and .rcx (.imm (BitVec.ofNat 32 (2^w-1))),
    .alu .xor .rcx (.imm (BitVec.ofNat 32 (2^(w-1)))), .alu .sub .rcx (.imm (BitVec.ofNat 32 (2^(w-1)))),
-   .mov .rax (.reg .r8), .alu .and .rax (.imm 1), .mov32 .rdx (.imm 0), .alu .sub .rdx (.reg .rax),
+   .mov .rax (.reg .r8), .alu .and .rax (.imm 1), .alu32 .xor .rdx (.reg .rdx), .alu .sub .rdx (.reg .rax),
    .alu .and .rcx (.reg .rdx)]
 
 /-- From the digit in `rcx`, which is odd or zero: in `rdx`, how far the scalar is shifted, `1 + 2^e`

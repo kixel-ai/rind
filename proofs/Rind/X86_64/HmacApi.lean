@@ -113,14 +113,14 @@ theorem hmacOf_length (a : high.hmac.Algorithm) (key text : List Byte) :
 
 /-- `Key::new` keys HMAC under `a` with `key`. -/
 theorem key_new_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Slice U8)
-    (hk : key.length ≤ maxInput) :
+    (hk : key.length ≤ maxInput) /- armv7: (hk32 : key.length < 2 ^ 32) -/ :
     high.hmac.Key.new a key ⦃ k => KeyOf a (bv key.val) k ⦄ := by
   obtain ⟨⟨e, he⟩, hc⟩ := hr
   unfold high.hmac.Key.new
   rw [he, bind_ok]
   cases a <;> simp only [high.hmac.Algorithm.key]
-  · exact spec_bind_ok (hmac_key_fallback_spec (sha1_hashSpec hc) key hk rfl) fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_key_fallback_spec (sha256_hashSpec hc) key hk rfl) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_key_fallback_spec (sha1_hashSpec hc) key hk /- armv7: hk32 -/ rfl) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_key_fallback_spec (sha256_hashSpec hc) key hk /- armv7: hk32 -/ rfl) fun _ h => ⟨rfl, h⟩
 -- BEGIN other hashes
   · exact spec_bind_ok (key_sha384_spec hc key hk) fun _ h => ⟨rfl, h⟩
   · exact spec_bind_ok (key_sha512_spec hc key hk) fun _ h => ⟨rfl, h⟩
@@ -134,13 +134,13 @@ theorem key_algorithm_eq {a : high.hmac.Algorithm} {key : List Byte} {k : high.h
 /-- `Keyed::sign` is HMAC of the message. -/
 theorem keyed_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) (m : Slice U8)
-    (hm : hmacBlock a + m.length ≤ maxInput) :
+    (hm : hmacBlock a + m.length ≤ maxInput) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     high.hmac.Keyed.sign k m ⦃ d =>
       outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv m.val) ⦄ := by
   obtain ⟨-, hc⟩ := hr
   cases k <;> obtain ⟨rfl, hk⟩ := hk <;> simp only [high.hmac.Keyed.sign]
-  · exact hmac_sign_spec (sha1_hashSpec hc) key _ hk m hm
-  · exact hmac_sign_spec (sha256_hashSpec hc) key _ hk m hm
+  · exact hmac_sign_spec (sha1_hashSpec hc) key _ hk m hm /- armv7: hm32 -/
+  · exact hmac_sign_spec (sha256_hashSpec hc) key _ hk m hm /- armv7: hm32 -/
 -- BEGIN other hashes
   · exact hmac_sign_spec (sha384_hashSpec hc) key _ hk m hm
   · exact hmac_sign_spec (sha512_hashSpec hc) key _ hk m hm
@@ -149,10 +149,10 @@ theorem keyed_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List 
 /-- `sign` is HMAC of the message. -/
 theorem sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) (m : Slice U8)
-    (hm : hmacBlock a + m.length ≤ maxInput) :
+    (hm : hmacBlock a + m.length ≤ maxInput) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     high.hmac.sign k m ⦃ d =>
       outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv m.val) ⦄ := by
-  have := keyed_sign_spec a hr key k hk m hm
+  have := keyed_sign_spec a hr key k hk m hm /- armv7: hm32 -/
   obtain ⟨⟨e, he⟩, -⟩ := hr
   unfold high.hmac.sign
   rw [he, bind_ok]
@@ -173,10 +173,10 @@ theorem RunsHmac.held {a : high.hmac.Algorithm} (hr : RunsHmac a) :
 /-- `verify` accepts exactly HMAC's tag of the message. -/
 theorem verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) (m t : Slice U8)
-    (hm : hmacBlock a + m.length ≤ maxInput) :
+    (hm : hmacBlock a + m.length ≤ maxInput) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     high.hmac.verify k m t ⦃ r =>
       r = if bv t.val = hmacOf a key (bv m.val) then .Ok () else .Err .BadSignature ⦄ := by
-  have hs := keyed_sign_spec a hr key k hk m hm
+  have hs := keyed_sign_spec a hr key k hk m hm /- armv7: hm32 -/
   have hh := hr.held
   obtain ⟨⟨e, he⟩, -⟩ := hr
   unfold high.hmac.verify
@@ -220,13 +220,13 @@ theorem context_with_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key :
 /-- `Context::update` gives the computation more of the message. -/
 theorem stream_update_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (p : List U8) (s : high.hmac.Streaming) (hs : StreamOf a key p s) (b : Slice U8)
-    (hm : hmacBlock a + p.length + b.length ≤ maxInput) :
+    (hm : hmacBlock a + p.length + b.length ≤ maxInput) /- armv7: (hb32 : b.length < 2 ^ 32) -/ :
     high.hmac.Streaming.update s b ⦃ s' => StreamOf a key (p ++ b.val) s' ⦄ := by
   obtain ⟨-, hc⟩ := hr
   cases s <;> obtain ⟨rfl, hs⟩ := hs <;> simp only [high.hmac.Streaming.update]
-  · exact spec_bind_ok (hmac_update_spec (sha1_hashSpec hc) key p _ _ hs b b rfl hm)
+  · exact spec_bind_ok (hmac_update_spec (sha1_hashSpec hc) key p _ _ hs b b rfl hm /- armv7: hb32 -/)
       fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_update_spec (sha256_hashSpec hc) key p _ _ hs b b rfl hm)
+  · exact spec_bind_ok (hmac_update_spec (sha256_hashSpec hc) key p _ _ hs b b rfl hm /- armv7: hb32 -/)
       fun _ h => ⟨rfl, h⟩
 -- BEGIN other hashes
   · exact spec_bind_ok (hmac_update_spec (sha384_hashSpec hc) key p _ _ hs b b rfl hm)
@@ -237,9 +237,9 @@ theorem stream_update_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Li
 
 theorem context_update_spec' (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (p : List U8) (s : high.hmac.Context) (hs : StreamOf a key p s) (b : Slice U8)
-    (hm : hmacBlock a + p.length + b.length ≤ maxInput) :
+    (hm : hmacBlock a + p.length + b.length ≤ maxInput) /- armv7: (hb32 : b.length < 2 ^ 32) -/ :
     high.hmac.Context.update s b ⦃ s' => StreamOf a key (p ++ b.val) s' ⦄ :=
-  stream_update_spec a hr key p s hs b hm
+  stream_update_spec a hr key p s hs b hm /- armv7: hb32 -/
 
 /-- Finishing the computation is HMAC of what it was given. -/
 theorem stream_finish_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
@@ -277,17 +277,29 @@ theorem stream_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List
       fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
 -- END other hashes
 
-/-- `Context::sign` is HMAC of what the context was given, and leaves the
-context under the same key with an empty message. -/
+/-- `Context::sign` returns HMAC of the entire message. -/
 theorem context_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (p : List U8) (s : high.hmac.Context) (hs : StreamOf a key p s)
     (hm : hmacBlock a + p.length ≤ maxInput) :
-    high.hmac.Context.sign s ⦃ r =>
+    high.hmac.Context.sign s ⦃ d =>
+      outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv p) ⦄ := by
+  have := stream_finish_spec a hr key p s hs hm
+  obtain ⟨⟨e, he⟩, -⟩ := hr
+  unfold high.hmac.Context.sign
+  rw [he, bind_ok]
+  exact this
+
+/-- `Context::sign_reset` is HMAC of what the context was given, and leaves the
+context under the same key with an empty message. -/
+theorem context_sign_reset_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
+    (p : List U8) (s : high.hmac.Context) (hs : StreamOf a key p s)
+    (hm : hmacBlock a + p.length ≤ maxInput) :
+    high.hmac.Context.sign_reset s ⦃ r =>
       outLen r.1.algorithm = tagLen a ∧ digestBytes r.1 = hmacOf a key (bv p) ∧
         StreamOf a key [] r.2 ⦄ := by
   have := stream_sign_spec a hr key p s hs hm
   obtain ⟨⟨e, he⟩, -⟩ := hr
-  unfold high.hmac.Context.sign
+  unfold high.hmac.Context.sign_reset
   rw [he, bind_ok]
   exact this
 
@@ -306,11 +318,11 @@ theorem stream_clone_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Lis
 
 /-- HMAC of `m` under `key` in one call: `sign(&Key::new(a, key), m)`. -/
 theorem hmac_sign (a : high.hmac.Algorithm) (hr : RunsHmac a) (key m : Slice U8)
-    (hk : key.length ≤ maxInput) (hm : hmacBlock a + m.length ≤ maxInput) :
+    (hk : key.length ≤ maxInput) /- armv7: (hk32 : key.length < 2 ^ 32) -/ (hm : hmacBlock a + m.length ≤ maxInput) /- armv7: (hm32 : m.length < 2 ^ 32) -/ :
     (do
       let k ← high.hmac.Key.new a key
       high.hmac.sign k m) ⦃ d => digestBytes d = hmacOf a (bv key.val) (bv m.val) ⦄ :=
-  WP.spec_bind (key_new_spec a hr key hk) fun k hk' =>
-    WP.spec_mono (sign_spec a hr _ k hk' m hm) fun _ h => h.2
+  WP.spec_bind (key_new_spec a hr key hk /- armv7: hk32 -/) fun k hk' =>
+    WP.spec_mono (sign_spec a hr _ k hk' m hm /- armv7: hm32 -/) fun _ h => h.2
 
 end rind.x86_64

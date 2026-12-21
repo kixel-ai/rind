@@ -1003,11 +1003,29 @@ let AARCH32_SUBROUTINE_TESTS =
              read PC s = word pc /\ read ZF s /\ read events s = e)
         (\s. read PC s = word (pc + 4) /\
              read events s =
-               CONS (EventJump (word pc:int32,word (pc + 4))) e)
+               CONS (EventJump (word pc:int32,word (pc + 4),F)) e)
         (MAYCHANGE [PC] ,, MAYCHANGE [events])`,
     REWRITE_TAC[fst untaken_exec] THEN
     REPEAT STRIP_TAC THEN
     AARCH32_SIM_TAC untaken_exec [1]) in
+  (* beq .+4: both outcomes reach pc + 4 and the event still records ZF. *)
+  let branch_next_mc = define "aarch32_test_branch_next_mc" [0x0affffff] in
+  let branch_next_exec = AARCH32_MK_EXEC_RULE branch_next_mc in
+  let branch_next = prove
+   (`!pc z e.
+      ensures aarch32
+        (\s. aligned_bytes_loaded s (word pc) aarch32_test_branch_next_mc /\
+             read PC s = word pc /\ (read ZF s <=> z) /\ read events s = e)
+        (\s. read PC s = word (pc + 4) /\
+             read events s =
+               CONS (EventJump (word pc:int32,word (pc + 4),z)) e)
+        (MAYCHANGE [PC] ,, MAYCHANGE [events])`,
+    REWRITE_TAC[fst branch_next_exec] THEN
+    REPEAT STRIP_TAC THEN
+    ENSURES_INIT_TAC "s0" THEN
+    AARCH32_STEPS_TAC branch_next_exec [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN
+    ASM_REWRITE_TAC[COND_ID]) in
   (* mov r0, r0, then a word that does not decode: a step onto it says so. *)
   let data_mc = define "aarch32_test_data_mc" [0xe1a00000; 0xffffffff] in
   let data_exec = AARCH32_MK_EXEC_RULE data_mc in
@@ -1066,7 +1084,7 @@ let AARCH32_SUBROUTINE_TESTS =
              read events s = e)
         (\s. read PC s = word (pc + 12) /\
              read events s =
-               CONS (EventJump (word (pc + 8):int32,word (pc + 12)))
+               CONS (EventJump (word (pc + 8):int32,word (pc + 12),F))
                 (CONS (EventLoad (sp,0))
                   (CONS (EventStore (word 0x1005,0))
                     (CONS (EventLoad (a,0)) e))))

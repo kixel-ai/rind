@@ -527,3 +527,32 @@ let PRESERVE_RBP_TAC =
    [REPEAT STRIP_TAC THEN ASM_REWRITE_TAC[] THEN NO_TAC;
     REWRITE_TAC[GSYM CONJ_ASSOC; GSYM SEQ_ASSOC]];;
 
+
+(* Bind the key as one word list. The original antecedent fixes its length,
+   so the pointwise condition and the word-list read are equivalent. *)
+let AES_HW_KEY_READ = prove
+ (`!ks:int128 list. !n. LENGTH ks = n
+    ==> !key:int64. !s:x86state.
+        ((!i. i < n
+              ==> read (memory :> bytes128(word_add key (word(16 * i)))) s =
+                  EL i ks) <=>
+         wordlist_from_memory(key,n) s = ks)`,
+  REPEAT GEN_TAC THEN DISCH_TAC THEN REPEAT GEN_TAC THEN
+  GEN_REWRITE_TAC RAND_CONV [LIST_EQ] THEN
+  ASM_REWRITE_TAC[LENGTH_WORDLIST_FROM_MEMORY] THEN
+  SIMP_TAC[EL_WORDLIST_FROM_MEMORY; DIMINDEX_16; BYTES128_WBYTES]);;
+
+let aes_hw_schedule = new_definition
+ `aes_hw_schedule (ks:int128 list) r <=> r IN {9,11,13} /\ LENGTH ks = r + 2`;;
+
+let AES_HW_KEY_RULE th =
+  let vs,body = strip_forall(concl th) in
+  let ant = lhand body in
+  let len = CONJUNCT1(CONJUNCT2(ASSUME ant)) in
+  let read = MATCH_MP AES_HW_KEY_READ len in
+  let result = DISCH ant (PURE_REWRITE_RULE[read] (UNDISCH(SPECL vs th))) in
+  let sched = prove
+   (`!ks:int128 list. !r p.
+      (r IN {9,11,13} /\ LENGTH ks = r + 2 /\ p <=> aes_hw_schedule ks r /\ p)`,
+    REWRITE_TAC[aes_hw_schedule; CONJ_ASSOC]) in
+  GENL vs (PURE_REWRITE_RULE[sched] result);;

@@ -242,7 +242,7 @@ impl<'a> Clmul<'a> {
         reason = "bytes is under eight blocks, so n <= 8, the number of powers"
     )]
     #[target_feature(enable = "pclmulqdq,ssse3")]
-    fn add_tail(self, bytes: &[u8], current: __m128i) -> __m128i {
+    pub(super) fn add_tail(self, bytes: &[u8], current: __m128i) -> __m128i {
         if bytes.is_empty() {
             return current;
         }
@@ -285,7 +285,7 @@ impl GhashTableAvx512 {
     pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
         let vaes = VaesKernel::avx512(h, token);
         let zen5 = token.is_zen5();
-        let vg = zen5.then(|| LazyVgKey::with(token.vg_anywhere()));
+        let vg = zen5.then_some(LazyVgKey::with(token.vg_anywhere()));
         Self {
             vaes,
             vg,

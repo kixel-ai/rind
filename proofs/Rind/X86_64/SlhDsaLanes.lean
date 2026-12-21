@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.SlhDsaGlue
+public import Rind.X86_64.SlhDsaGlueSpec
 public import Rind.X86_64.SlhDsaChains
 import Rind.Bytes
 @[expose] public section
@@ -12,6 +12,8 @@ address, which with `thash1` makes a keyed hasher meet `Hashes`. -/
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaLanes
+
+open rind.x86_64.slhdsa
 
 open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaShake SlhDsaGlue SlhDsaChains
 
@@ -302,9 +304,288 @@ theorem sha2_lanes_spec (hg : Glue) (hb : Sha256Blocks) (h512 : RunsSha512) (h3 
     simp only [bv] at this
     rw [this, hTh _ _ (by simp; omega)]
 
+/-! ## SHAKE256 -/
+
+/-- `copy_batch` copies the first `OUT` bytes of each of the first `lanes`
+digests to its output. -/
+private theorem copy_batch_spec {L OUT : Usize} (outputs : Slice (Std.Array U8 OUT))
+    (digests : Std.Array (Std.Array U8 32#usize) L) (lanes : Usize) (hOUT : OUT.val ≤ 32)
+    (hl : lanes.val ≤ L.val) (hlo : lanes.val ≤ outputs.length) :
+    mid.sha3.copy_batch outputs digests lanes ⦃ r => r.length = outputs.length ∧
+      ∀ i < lanes.val, (r.val[i]!).val = (digests.val[i]!).val.take OUT.val ⦄ := by
+  unfold mid.sha3.copy_batch mid.sha3.copy_batch_loop
+  apply loop.spec_decr_nat (fun x => lanes.val - x.1.start.val)
+    (fun x => x.1.end.val = lanes.val ∧ x.1.start.val ≤ lanes.val ∧ x.2.length = outputs.length ∧
+      ∀ i < x.1.start.val, (x.2.val[i]!).val = (digests.val[i]!).val.take OUT.val)
+  · rintro ⟨it, ou⟩ ⟨he, hi, hlen, ho⟩
+    simp only at he hi hlen ho ⊢
+    unfold mid.sha3.copy_batch_loop.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, next, ho', hk, hEnd⟩
+      subst o
+      step as ⟨a, back, ha, hback⟩
+      step
+      step as ⟨a1, ha1⟩
+      step
+      step
+      subst s2_post
+      have hjo : it.start.val < ou.val.length := by
+        have : ou.val.length = ou.length := rfl
+        omega
+      refine ⟨by rw [hEnd, he], by omega, by rw [hback]; simp [hlen], ?_, by omega⟩
+      intro i hi'
+      rw [hback, Slice.set_val_eq, getElem!_list_set _ _ _ _ (by omega)]
+      by_cases e : it.start.val = i
+      · subst i
+        rw [ite_eq_left rfl, to_slice_mut_back_post, Std.Array.from_slice_val _ _ (by
+          rw [show s2.val.length = s2.length from rfl, s1_post1]), s1_post, ha1,
+          Array.val_to_slice, List.slice_zero_j, getElem!_pos digests.val it.start.val (by
+            have : digests.val.length = L.val := digests.property
+            omega)]
+      · rw [ite_eq_right e]
+        exact ho i (by omega)
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, next, ho', _⟩
+      subst o
+      simp only [WP.spec_ok]
+      exact ⟨hlen, fun i hi' => ho i (by omega)⟩
+  · exact ⟨rfl, by simp, rfl, fun i hi => by simp at hi⟩
+
+/-- The copying path's lane `k`: the input at `min k (lanes - 1)`, for `i`
+of `lanes - 1`. -/
+private theorem index_min {P : Usize} {inputs : Slice (Std.Array (Slice U8) P)} {i k i' : Usize}
+    {x : Std.Array (Slice U8) P} (hi : i.val = inputs.length - 1)
+    (hk : i' = core.cmp.impls.OrdUsize.min k i) {h' : i'.val < inputs.val.length}
+    (hx : x = inputs.val[i'.val]) : x = inputs.val[min k.val (inputs.length - 1)]! := by
+  rw [hx, ← getElem!_pos inputs.val i'.val h', hk, core.cmp.impls.OrdUsize.min_val, hi]
+
+/-- `batch4_in_place`: a full batch of 32-byte outputs is hashed straight
+into them, its kernel's lanes written to the first four. -/
+private theorem batch4_in_place_spec (h : RunsSha3) {P OUT : Usize}
+    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT))
+    (hlo : inputs.length ≤ outputs.length) (hmax : OUT.val * outputs.length ≤ Usize.max)
+    (hP : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
+      (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0)
+    (htot : (laneMsg inputs 0 P.val).length < 136) :
+    mid.sha3.batch4_in_place inputs outputs ⦃ r => r.2.length = outputs.length ∧
+      (r.1 = none → r.2 = outputs) ∧ (r.1 = some true →
+        ∀ i < inputs.length, bv (r.2.val[i]!).val = rind.spec.shake256 (laneMsg inputs i P.val) OUT.val) ⦄ := by
+  unfold mid.sha3.batch4_in_place
+  split
+  · rename_i hOUT
+    subst hOUT
+    unfold core.array.TryFromSharedArraySlice.try_from
+    split
+    · rename_i h4
+      have h4' : inputs.length = 4 := by scalar_tac
+      obtain ⟨hparts, htot', hmsg⟩ := repeat_lanes inputs
+        (Std.Array.from inputs.val (by scalar_tac) : Std.Array (Std.Array (Slice U8) P) 4#usize)
+        (fun i hi => by rw [Std.Array.from_val, Nat.min_eq_left (by simp at hi; omega)])
+        (by scalar_tac) hP htot
+      step with in_place_views (N := 32#usize) (L := 4#usize) (by decide) outputs (by scalar_tac) hmax
+        as ⟨s, back1, h2⟩
+      step with h2 as ⟨s1, s2, back2, h3⟩
+      step with h3 as ⟨o, back3, hsome, hback⟩
+      obtain ⟨first, rfl⟩ := Option.isSome_iff_exists.mp hsome
+      step with keccak4x_kernel h _ first hparts htot' as ⟨b, out1, hb⟩
+      refine ⟨by simp [Slice.length, hback], by simp, fun hbt i hi => ?_⟩
+      simp only [Option.some.injEq] at hbt
+      have hol : outputs.val.length = outputs.length := rfl
+      rw [hback, List.getElem!_setSlice!_middle _ _ _ _ ⟨by omega, by simp; omega, by omega⟩,
+        Nat.sub_zero, hb hbt i (by scalar_tac), hmsg i hi]
+      rfl
+    · simp
+  · simp
+
+/-- `batch4` of one to four lanes whose parts agree in length, whole words,
+and total under a block: when its kernel ran, each lane's output is the
+first `OUT` bytes of its SHAKE256. -/
+private theorem batch4_spec (h : RunsSha3) {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
+    (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 32)
+    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 4) (hlo : inputs.length ≤ outputs.length)
+    (hmax : OUT.val * outputs.length ≤ Usize.max)
+    (hP : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
+      (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0)
+    (htot : (laneMsg inputs 0 P.val).length < 136) :
+    mid.sha3.batch4 inputs outputs ⦃ r => r.2.length = outputs.length ∧ (r.1 = true →
+      ∀ i < inputs.length, bv (r.2.val[i]!).val = rind.spec.shake256 (laneMsg inputs i P.val) OUT.val) ⦄ := by
+  unfold mid.sha3.batch4
+  step with batch4_in_place_spec h inputs outputs hlo hmax hP htot as ⟨o, outputs1, hl1, hnone, hsome⟩
+  cases o with
+  | none =>
+    have := hnone rfl
+    subst this
+    step*
+    have hi : i.val = inputs.length - 1 := by scalar_tac
+    have hfull : ∀ j < (4#usize).val,
+        (Array.make 4#usize [a, a1, a2, a3] (by simp)).val[j]! = inputs.val[min j (inputs.length - 1)]! := by
+      intro j hj
+      have hj' : j < 4 := hj
+      rw [Array.make_val]
+      interval_cases j <;> simp only [List.getElem!_cons_zero, List.getElem!_cons_succ]
+      exacts [index_min hi i1_post a_post, index_min hi i2_post a1_post,
+        index_min hi i3_post a2_post, index_min hi i4_post a3_post]
+    obtain ⟨hparts, htot', hmsg⟩ := repeat_lanes inputs _ hfull (by scalar_tac) hP htot
+    step with keccak4x_kernel h _ _ hparts htot' as ⟨done, digests1, hd⟩
+    split
+    · rename_i hdone
+      step with copy_batch_spec outputs1 digests1 inputs.len hOUT (by scalar_tac) (by scalar_tac)
+        as ⟨r, hrl, hr⟩
+      refine ⟨hrl, fun _ j hj => ?_⟩
+      rw [hr j (by scalar_tac), bv, List.map_take, ← bv, hd hdone j (by scalar_tac),
+        shake256_take _ _ _ hOUT, hmsg j hj]
+    · rename_i hdone
+      simp only [WP.spec_ok]
+      exact ⟨trivial, fun e => absurd e hdone⟩
+  | some done =>
+    simp only [WP.spec_ok]
+    exact ⟨hl1, fun hd => hsome (by rw [hd])⟩
+
+/-- `batch8_in_place`: a full batch of 32-byte outputs is hashed straight
+into them, its kernel's lanes written to the first eight. -/
+private theorem batch8_in_place_spec (h : RunsSha3) {P OUT : Usize}
+    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT))
+    (hlo : inputs.length ≤ outputs.length) (hmax : OUT.val * outputs.length ≤ Usize.max)
+    (hP : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
+      (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0)
+    (htot : (laneMsg inputs 0 P.val).length < 136) :
+    mid.sha3.batch8_in_place inputs outputs ⦃ r => r.2.length = outputs.length ∧
+      (r.1 = none → r.2 = outputs) ∧ (r.1 = some true →
+        ∀ i < inputs.length, bv (r.2.val[i]!).val = rind.spec.shake256 (laneMsg inputs i P.val) OUT.val) ⦄ := by
+  unfold mid.sha3.batch8_in_place
+  split
+  · rename_i hOUT
+    subst hOUT
+    unfold core.array.TryFromSharedArraySlice.try_from
+    split
+    · rename_i h8
+      have h8' : inputs.length = 8 := by scalar_tac
+      obtain ⟨hparts, htot', hmsg⟩ := repeat_lanes inputs
+        (Std.Array.from inputs.val (by scalar_tac) : Std.Array (Std.Array (Slice U8) P) 8#usize)
+        (fun i hi => by rw [Std.Array.from_val, Nat.min_eq_left (by simp at hi; omega)])
+        (by scalar_tac) hP htot
+      step with in_place_views (N := 32#usize) (L := 8#usize) (by decide) outputs (by scalar_tac) hmax
+        as ⟨s, back1, h2⟩
+      step with h2 as ⟨s1, s2, back2, h3⟩
+      step with h3 as ⟨o, back3, hsome, hback⟩
+      obtain ⟨first, rfl⟩ := Option.isSome_iff_exists.mp hsome
+      step with keccak8x_kernel h _ first hparts htot' as ⟨b, out1, hb⟩
+      refine ⟨by simp [Slice.length, hback], by simp, fun hbt i hi => ?_⟩
+      simp only [Option.some.injEq] at hbt
+      have hol : outputs.val.length = outputs.length := rfl
+      rw [hback, List.getElem!_setSlice!_middle _ _ _ _ ⟨by omega, by simp; omega, by omega⟩,
+        Nat.sub_zero, hb hbt i (by scalar_tac), hmsg i hi]
+      rfl
+    · simp
+  · simp
+
+/-- `batch8` of one to eight lanes whose parts agree in length, whole words,
+and total under a block: when its kernel ran, each lane's output is the
+first `OUT` bytes of its SHAKE256. -/
+private theorem batch8_spec (h : RunsSha3) {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
+    (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 32)
+    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
+    (hmax : OUT.val * outputs.length ≤ Usize.max)
+    (hP : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
+      (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0)
+    (htot : (laneMsg inputs 0 P.val).length < 136) :
+    mid.sha3.batch8 inputs outputs ⦃ r => r.2.length = outputs.length ∧ (r.1 = true →
+      ∀ i < inputs.length, bv (r.2.val[i]!).val = rind.spec.shake256 (laneMsg inputs i P.val) OUT.val) ⦄ := by
+  unfold mid.sha3.batch8
+  step with batch8_in_place_spec h inputs outputs hlo hmax hP htot as ⟨o, outputs1, hl1, hnone, hsome⟩
+  cases o with
+  | none =>
+    have := hnone rfl
+    subst this
+    step*
+    have hi : i.val = inputs.length - 1 := by scalar_tac
+    have hfull : ∀ j < (8#usize).val,
+        (Array.make 8#usize [a, a1, a2, a3, a4, a5, a6, a7] (by simp)).val[j]! = inputs.val[min j (inputs.length - 1)]! := by
+      intro j hj
+      have hj' : j < 8 := hj
+      rw [Array.make_val]
+      interval_cases j <;> simp only [List.getElem!_cons_zero, List.getElem!_cons_succ]
+      exacts [index_min hi i1_post a_post, index_min hi i2_post a1_post, index_min hi i3_post a2_post,
+        index_min hi i4_post a3_post, index_min hi i5_post a4_post, index_min hi i6_post a5_post,
+        index_min hi i7_post a6_post, index_min hi i8_post a7_post]
+    obtain ⟨hparts, htot', hmsg⟩ := repeat_lanes inputs _ hfull (by scalar_tac) hP htot
+    step with keccak8x_kernel h _ _ hparts htot' as ⟨done, digests1, hd⟩
+    split
+    · rename_i hdone
+      step with copy_batch_spec outputs1 digests1 inputs.len hOUT (by scalar_tac) (by scalar_tac)
+        as ⟨r, hrl, hr⟩
+      refine ⟨hrl, fun _ j hj => ?_⟩
+      rw [hr j (by scalar_tac), bv, List.map_take, ← bv, hd hdone j (by scalar_tac),
+        shake256_take _ _ _ hOUT, hmsg j hj]
+    · rename_i hdone
+      simp only [WP.spec_ok]
+      exact ⟨trivial, fun e => absurd e hdone⟩
+  | some done =>
+    simp only [WP.spec_ok]
+    exact ⟨hl1, fun hd => hsome (by rw [hd])⟩
+
+/-- The batch keeps the outputs' length and, when it ran, wrote each lane's
+SHAKE256; otherwise the four-state fallback writes them. -/
+private theorem try_batch_spec (h : RunsSha3) {OUT P : Usize}
+    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT))
+    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
+    (hmax : OUT.val * outputs.length ≤ Usize.max) (ha : PartsAgree inputs) :
+    mid.sha3.try_batch inputs outputs ⦃ r => r.2.length = outputs.length ∧ (r.1 = true →
+      ∀ i < inputs.length, bv (r.2.val[i]!).val = rind.spec.shake256 (laneMsg inputs i P.val) OUT.val) ⦄ := by
+  unfold mid.sha3.try_batch
+  simp only []
+  split
+  · rename_i hOUT
+    split
+    · step as ⟨a, ha0⟩
+      have ha' : a = inputs.val[0]! := by rw [ha0, getElem!_pos inputs.val 0 (by scalar_tac)]
+      step with shake_rate as ⟨rate, hr⟩
+      subst rate
+      step with fits_batch_spec a _ 0#usize 136#usize rfl (by simp) (by decide) as ⟨b, hb⟩
+      split
+      · rename_i he
+        obtain ⟨htot, hw⟩ := hb he
+        simp only [ha', List.drop_zero] at htot hw
+        have hp : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
+            (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0 := by
+          intro q hq j hj
+          refine ⟨ha j hj q hq, ?_⟩
+          have hq' : q < (inputs.val[0]!).val.length := by rw [(inputs.val[0]!).property]; exact hq
+          rw [part, getElem!_pos _ q hq']
+          exact hw _ (List.getElem_mem hq')
+        have ht : (laneMsg inputs 0 P.val).length < 136 := by rw [length_laneMsg]; exact htot
+        split
+        · exact batch8_spec h inputs outputs (by scalar_tac) ⟨hl.1, by simpa using hl.2⟩ hlo hmax hp ht
+        · exact batch4_spec h inputs outputs (by scalar_tac) ⟨hl.1, by scalar_tac⟩ hlo hmax hp ht
+      · simp
+    · simp
+  · simp
+
+/-- The translated dispatch hashes each lane's parts in order. -/
+theorem shake256_xn_spec (h : RunsSha3) {OUT P : Usize}
+    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 136)
+    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
+    (hmax : OUT.val * outputs.length ≤ Usize.max) (ha : PartsAgree inputs) :
+    mid.sha3.shake256_xn inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < inputs.length,
+      bv (r.val[i]!).val = rind.spec.shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
+  unfold mid.sha3.shake256_xn
+  step with shake_rate as ⟨rate, hr⟩
+  subst rate
+  step
+  step
+  step
+  step
+  step with sha3_assert_held_spec h
+  step with try_batch_spec h inputs outputs hl hlo hmax ha as ⟨done, out, hlen, ht⟩
+  cases done
+  · apply WP.spec_mono (byFours_spec h inputs out hOUT hl (by rw [hlen]; exact hlo) ha)
+    intro r ⟨hrl, hr⟩
+    exact ⟨hrl.trans hlen, hr⟩
+  · simp only [↓reduceIte, WP.spec_ok]
+    exact ⟨hlen, ht rfl⟩
+
 /-- `thash` of two to eight lanes under SHAKE: `shake256_xn` of each lane's
 `PK.seed`, address, and input. -/
-private theorem thash_shake_spec (hg : Glue) (h3 : RunsSha3) {X PK SK : Type}
+private theorem thash_shake_spec (h3 : RunsSha3) {X PK SK : Type}
     (inst : mid.slhdsa.Params X PK SK) (P : Params) (hasher : mid.slhdsa.Hasher X PK SK)
     (n : Usize) (hN : inst.N = ok n) (hn : n.val = P.n) (hn32 : P.n ≤ 32) (hfam : P.family = .shake)
     (hS : inst.SHAKE = ok (P.family == .shake))
@@ -346,8 +627,9 @@ private theorem thash_shake_spec (hg : Glue) (h3 : RunsSha3) {X PK SK : Type}
     · rw [p0, q0]
     · rw [p1, q1]; simp
     · rw [p2, q2]; simp
-  step with shake256_xn_spec hg h3 s18 s19 (by decide) (by omega) (by
-    rw [s18_post]; simp [Slice.length, s19_post]; omega) ha as ⟨s20, hl20, hs20⟩
+  step with shake256_xn_spec h3 s18 s19 (by decide) (by omega) (by
+    rw [s18_post]; simp [Slice.length, s19_post]; omega)
+    (by simp [Slice.length, s19_post]; scalar_tac) ha as ⟨s20, hl20, hs20⟩
   rw [to_slice_mut_back_post]
   intro j hj
   have hj' : j < s18.length := by rw [s18_post]; exact hj
@@ -402,7 +684,7 @@ theorem thash_spec (hg : Glue) (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : Run
     simp [bv, List.slice, Array.val_to_slice]
   · cases hfam : P.family with
     | shake =>
-      exact thash_shake_spec hg h3 inst P hasher n hN hn hn32 hfam hS inputs len lanes addrs out h0 h8
+      exact thash_shake_spec h3 inst P hasher n hN hn hn32 hfam hS inputs len lanes addrs out h0 h8
         hlS h1
     | sha2 =>
       unfold mid.slhdsa.Hasher.thash

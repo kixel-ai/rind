@@ -169,9 +169,9 @@ pub static ML_DSA_87: &dyn SignatureVerificationAlgorithm = &Verify {
 
 /// A webpki algorithm: its identifiers, and the rind constant that verifies it.
 ///
-/// webpki hands over the `subjectPublicKey` bit string, which is the encoding
-/// each public key's `new` takes: an X9.62 point, a PKCS#1 `RSAPublicKey`,
-/// Ed25519's 32 bytes, or FIPS 204's encoding of an ML-DSA key (RFC 9881).
+/// webpki hands over the `subjectPublicKey` bit string. RSA parses it with
+/// `from_pkcs1`. The other algorithms use `new` for an X9.62 point, Ed25519's
+/// 32 bytes, or FIPS 204's encoding of an ML-DSA key (RFC 9881).
 #[derive(Debug)]
 struct Verify {
     public_key_alg_id: AlgorithmIdentifier,
@@ -224,7 +224,7 @@ impl SignatureVerificationAlgorithm for Verify {
             Algorithm::Ed25519 => {
                 ed25519::PublicKey::new(public_key).and_then(|key| key.verify(message, signature))
             }
-            Algorithm::Rsa(algorithm) => rsa::PublicKey::new(public_key)
+            Algorithm::Rsa(algorithm) => rsa::PublicKey::from_pkcs1(public_key)
                 .and_then(|key| key.verify(algorithm, message, signature)),
             Algorithm::MlDsa44 => verify_ml_dsa::<MlDsa44>(public_key, message, signature),
             Algorithm::MlDsa65 => verify_ml_dsa::<MlDsa65>(public_key, message, signature),
@@ -255,8 +255,7 @@ mod tests {
     }
 
     // A signature verifies under its own algorithm, and under no other
-    // algorithm for the same key type. rind signs ECDSA only with each
-    // curve's own hash; Wycheproof covers the other pairs.
+    // algorithm for the same key type. Test the schemes this provider signs with.
     #[test]
     fn test_ecdsa_verify() {
         for (pkcs8, signing, algorithm, others) in [

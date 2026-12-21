@@ -2,7 +2,7 @@
 # Print the SLSA v1 build provenance predicate actions/attest writes for this
 # workflow run, adding COMMIT, reached through REF, as the source built.
 # A release run can publish from a commit older than the one that started it,
-# such as a release PR's commit that landed with later ones, or pyrind's tag,
+# such as a release PR's commit that landed with later ones,
 # and the run's own predicate would name only the newer commit, which
 # stays first as the workflow's source: GitHub's attestation API refuses a
 # predicate whose first dependency is not the ref and commit the run's

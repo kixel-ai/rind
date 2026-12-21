@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MontFrame
 public import Rind.X86_64.Mulx4xHead
 public import Rind.X86_64.Mulx4xFinal
 @[expose] public section
@@ -41,13 +42,6 @@ def frameLen (k : Nat) : Nat := 8 * k + 248
 def OffFrame (p : Addr) (len : Nat) (sp0 : Addr) (k : Nat) : Prop :=
   p.toNat + len ≤ 2 ^ 64 ∧ (p.toNat + len ≤ sp0.toNat - frameLen k ∨ sp0.toNat + 8 ≤ p.toNat)
 
-theorem out_byte (p fp sp0 : Addr) (k L i c : Nat) (hc : c < 8) (hi : i < L) (hp : p.toNat + 8 * L ≤ 2 ^ 64)
-    (hoff : p.toNat + 8 * L ≤ sp0.toNat - (8 * k + 248) ∨ sp0.toNat + 8 ≤ p.toNat)
-    (h1 : fp.toNat + 8 * k + 120 ≤ sp0.toNat) (h2 : sp0.toNat ≤ fp.toNat + 8 * k + 247)
-    (hsp : sp0.toNat + 8 ≤ 2 ^ 64) : sp0.toNat - fp.toNat ≤ (wa p i + BitVec.ofNat 64 c - fp).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_add, wa_toNat hp hi, BitVec.toNat_ofNat]
-  rcases hoff with h | h <;> omega
-
 theorem out_push (y fp sp0 : Addr) (h1 : fp.toNat + 120 ≤ sp0.toNat)
     (hy : sp0.toNat - fp.toNat ≤ (y - fp).toNat) : 48 ≤ (y - (sp0 - BitVec.ofNat 64 48)).toNat := by
   simp only [BitVec.toNat_sub, BitVec.toNat_ofNat] at hy ⊢
@@ -60,23 +54,6 @@ theorem save_off (rp fp sp0 : Addr) (k c b : Nat) (hb : b < 8) (c1 : 8 ≤ c) (c
     (hoff : rp.toNat + 8 * k ≤ sp0.toNat - (8 * k + 248) ∨ sp0.toNat + 8 ≤ rp.toNat) :
     8 * k ≤ (sp0 - BitVec.ofNat 64 c + BitVec.ofNat 64 b - rp).toNat ∧
       8 * (k + 9) ≤ (sp0 - BitVec.ofNat 64 c + BitVec.ofNat 64 b - fp).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
-  constructor <;> rcases hoff with h | h <;> omega
-
-theorem frame_off (y fp sp0 : Addr) (k : Nat)
-    (h1 : fp.toNat + 8 * k + 120 ≤ sp0.toNat) (h2 : sp0.toNat ≤ fp.toNat + 8 * k + 247)
-    (hy : 8 * k + 248 ≤ (y - (sp0 - BitVec.ofNat 64 (8 * k + 248))).toNat) :
-    sp0.toNat - fp.toNat ≤ (y - fp).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_ofNat] at hy ⊢
-  have := y.isLt
-  have := sp0.isLt
-  omega
-
-theorem ret_off (rp sp0 : Addr) (k c : Nat) (hc : c < 8) (hF : 8 * k + 248 ≤ sp0.toNat)
-    (hsp : sp0.toNat + 8 ≤ 2 ^ 64) (hp : rp.toNat + 8 * k ≤ 2 ^ 64)
-    (hoff : rp.toNat + 8 * k ≤ sp0.toNat - (8 * k + 248) ∨ sp0.toNat + 8 ≤ rp.toNat) :
-    8 * k ≤ (sp0 + BitVec.ofNat 64 c - rp).toNat ∧
-      8 * k + 248 ≤ (sp0 + BitVec.ofNat 64 c - (sp0 - BitVec.ofNat 64 (8 * k + 248))).toNat := by
   simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
   constructor <;> rcases hoff with h | h <;> omega
 
@@ -246,7 +223,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I Rind.X86_64.Mulx4x.prog s (
       s₃.vg.mem.readW (wa p i) 64 = s.vg.mem.readW (wa p i) 64 := by
     intro p L i hp hoff hi
     simp only [Mem.readW]; congr 1; apply read_congr; intro c hc
-    exact keepOut _ (out_byte p fp sp0 k L i c (by omega) hi hp hoff T1 T2 hsp)
+    exact keepOut _ (montFrame.out_byte p fp sp0 (8 * k + 248) L i c (by omega) hi hp hoff (by omega) (by omega) hsp)
   have hA3 : ∀ i < k, s₃.vg.mem.readW (wa ap i) 64 = a i := fun i hi => off3 ap k i oA.1 oA.2 hi
   have hB3 : ∀ i < k, s₃.vg.mem.readW (wa bp i) 64 = bw i := fun i hi => off3 bp k i oB.1 oB.2 hi
   have hN3 : ∀ i < k, s₃.vg.mem.readW (wa np i) 64 = n i := fun i hi => off3 np k i oN.1 oN.2 hi
@@ -287,11 +264,11 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I Rind.X86_64.Mulx4x.prog s (
     val_congr fun i hi => by
       unfold words
       simp only [Mem.readW]; congr 1; apply read_congr; intro c hc
-      exact epi _ (out_byte rp fp sp0 k k i c (by omega) hi oP.1 oP.2 T1 T2 hsp)
+      exact epi _ (montFrame.out_byte rp fp sp0 (8 * k + 248) k i c (by omega) hi oP.1 oP.2 (by omega) (by omega) hsp)
   have hmemP : ∀ y, 8 * k ≤ (y - rp).toNat → 8 * k + 248 ≤ (y - (sp0 - BitVec.ofNat 64 (8 * k + 248))).toNat →
       s₁₂.vg.mem y = s.vg.mem y := by
     intro y h1 h2
-    have f1 := frame_off y fp sp0 k T1 T2 h2
+    have f1 := montFrame.frame_off y fp sp0 (8 * k + 248) (by omega) (by omega) (by omega) h2
     rw [epi y f1, fmem y h1 (by omega), keepOut y f1]
   refine ⟨s₁₂, Exec.seq hx1 (Exec.seq hx2 (Exec.seq (Exec.block hx3) (Exec.seq hx4 (Exec.seq hx5 (Exec.seq hx6
     (Exec.seq hx7 (Exec.seq hx8 (Exec.seq hx9 (Exec.seq hx10 (Exec.seq hx11 (Exec.block hx12))))))))))), ?_⟩
@@ -311,7 +288,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I Rind.X86_64.Mulx4x.prog s (
     · exact e15
   · rw [hsp0]
     simp only [Mem.readW]; congr 1; apply read_congr; intro c hc
-    obtain ⟨r1, r2⟩ := ret_off rp sp0 k c hc (by omega) hsp oP.1 oP.2
+    obtain ⟨r1, r2⟩ := montFrame.ret_off rp sp0 k (8 * k + 248) c hc (by omega) hsp oP.1 oP.2
     exact hmemP _ r1 r2
   · rw [emx, others_mxcsr fF.others, others_mxcsr hF3.others, h_mx]
   · rw [erd, fF.rd, hF3.rd, rd2]

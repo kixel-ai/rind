@@ -29,7 +29,8 @@ jobs:
       matrix:
         target: [x86_64-unknown-linux-gnu, s390x-unknown-linux-gnu, i686-unknown-linux-gnu]
 
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

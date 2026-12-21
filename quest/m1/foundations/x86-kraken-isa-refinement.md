@@ -1,0 +1,100 @@
+# [L] Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken
+
+## Goal
+
+Adopt [`AeneasVerif/kraken`](https://github.com/AeneasVerif/kraken) (the MIT-licensed Lean 4 x64 and AArch64 assembly semantics framework maintained by the Lean FRO, Google, and INRIA, validated against Intel SDE and Intel's machine-readable SDM) as Rind's audited x86_64 Lean ISA foundation, prove in Lean that VG and `RindIsa`'s x86_64 instructions refine Kraken's semantics (using upstream `s2n-bignum`'s `x86.ml` only for concrete-byte encoding checks or instructions Kraken lacks), and quarantine any remaining ungrounded AVX-512, IFMA, and VAES extensions with layered validation.
+
+## Plan
+
+Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ adopt `AeneasVerif/kraken` as Rind's x86_64 Lean ISA foundation (instead of rolling our own x86_64 ISA repo or manually transliterating all of `s2n-bignum`'s `x86.ml`), gate x86_64 `hol-light-to-lean` porting on grounding against it, keep AArch64-on-Sail (`ArmPilot`) moving, and run the Level 2 HOL-Light-to-Lean kernel replay spike in parallel (rejected: building a standalone Rind x86_64 ISA repo; porting x86_64 HOL Light proofs onto ungrounded VG models; dropping x86_64 HOL Light porting indefinitely).
+
+Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issuecomment-7787736907)) — ✅ prove functional correctness independently and quarantine a separate leakage observer (rejected waiting for an external model before implementing it).
+
+- Use the translated Kraken AST and execution effects. Observe branches, data accesses and timing-sensitive operands, including the prefetch address and the pre-execution POPCNT source. Reject unsupported forms, including masks and VPCOMPRESSW until their operands can be observed.
+- Prove equal public inputs and existing traces imply equal observations for every Kraken choice. Keep leakage at `?` until the observer has an audited foundation. Functional coverage can advance independently only with the complete routine, specification, emitted bytes and wrapper grounded. Keep the Kraken pin, hardware and SDE checks and HOL Light migration gate.
+
+Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issuecomment-7791764983)) — ✅ rewrite x86_64 `from_message_bits` so it calls no external `memset` (rejected: keeping the GOT call under an explicit callee-contract premise). The fill is now inline stores, within the 3% budget.
+
+Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issuecomment-7791872001)) — ✅ the observer reveals each RET's popped target, and the proof layer discharges return-target agreement generically from a balanced call stack and `Kraken.WellFormedLayout` (rejected: a per-binding return-PC premise).
+
+Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issuecomment-7791764983)) — ✅ land the independently checked [first slice](https://github.com/kixel-ai/rind/pull/2171) and keep this quest open (rejected: holding the branch until every remaining obligation is met). No proof mark or HOL Light migration gate changes until the remaining obligations are met.
+
+**Landed in the first slice**
+
+- The Kraken pin matches Aeneas on Lean 4.36. `Rind.X86_64.Ground.translate` returns a Kraken AST and successful-step witness for supported register, immediate and memory forms. On Linux x86_64, `admin/prove lean Rind.X86_64.Kraken` compares their encodings with that AST.
+- The [audit boundary](/proofs/Foundations/Isa/README.md) covers mapped memory, defined flags, stack operations, control transfers, RIP-relative symbols and the two inline comparisons. The separate observer transports equal source traces along bound paths and stays unaudited.
+
+**Landed in the [second slice](https://github.com/kixel-ai/rind/pull/2193)**
+
+- `Rind.X86_64.Ground` splits Kraken's whole-register packed, byte-shuffle and ternary-logic results at 128-bit lane boundaries. With it, the translator also covers VEX.256 VPADDD and VPSHUFB, VEX VMOVQ from a GPR, EVEX VPTERNLOGD at all three widths, and unmasked EVEX.512 VPADDD, VPSHUFB and VMOVDQU32 loads and stores. Kraken now covers 791,984 of the 968,618 corpus instructions, up from 779,914.
+
+**Landed in the [third slice](https://github.com/kixel-ai/rind/pull/2231)**
+
+- `Rind.X86_64.Ground` relates all 32 EVEX vector registers to Kraken's `ymm` registers, including the high sixteen registers and their zeroed upper halves. It proves unmasked EVEX.256 `VMOVDQA64` register copies against Kraken's aligned `vmovdqa` semantics. That slice left memory-source and masked forms ungrounded.
+- The encoding corpus now adds all 32 × 32 source/destination pairs, including the `xmm16`–`xmm31` EVEX forms, and checks their emitted bytes and parsed Kraken ASTs. The check covers about 50,921 encodings after removing duplicate pairs.
+
+**Landed in the [fourth slice](https://github.com/kixel-ai/rind/pull/2244)**
+
+- `Rind.X86_64.Ground` now refines unmasked EVEX.256 `VMOVDQU64` loads and stores for the low sixteen vector registers. The proofs reuse the VEX.256 memory transfer witnesses. At that stage the translator rejected high-register EVEX memory forms.
+- The corpus now covers 794,024 program instructions across 16,962 distinct encodings, with 174,759 instructions still unproved. The encoding check validates 52,077 rows against objdump and Kraken's parser.
+
+**Landed in the [fifth slice](https://github.com/kixel-ai/rind/pull/2247)**
+
+- `EvMove` now refines unmasked EVEX.256 `VMOVDQU64` loads and stores for all 32 vector registers directly through `Related.readVy` and `Related.setVy`, with no new axioms. The encoding corpus moves these forms out of the old low-register loop, covers all 32 registers across the base, displacement and scale addressing matrix, and checks 65,240 rows against objdump and Kraken's parser.
+- The measured corpus covers 795,874 program instructions across 17,261 distinct encodings, with 172,909 instructions still unproved.
+
+**Slice 6**
+
+- `EvMove` now refines unmasked EVEX.512 `VMOVDQU64` loads and stores for all 32 vector registers. `Related.readVz`, `Related.setVz` and `Related.setVzWhole` relate Kraken's complete 512-bit register to VG's four lanes without adding axioms.
+- The encoding matrix includes EVEX.512 loads and stores for every vector register across base, displacement and indexed addressing. Kraken's AT&T parser agrees with the witnesses on all 78,409 rows, including `vmovdqu64` on `%zmm0`–`%zmm31`. After [retiring the RSAZ gathers](https://github.com/kixel-ai/rind/pull/2266), the corpus covers 795,767 program instructions across 17,182 distinct encodings, with 172,851 instructions unproved.
+
+**Slice 7**
+
+- `AlignedExtension` now refines operand-addressed aligned legacy `MOVDQA` and VEX.128/VEX.256 `VMOVDQA` memory loads and stores against Kraken's aligned access effects. `Witness.step` and the leakage observer cover the new witness without adding axioms. The encoding matrix checks these six forms across base, displacement and indexed addressing.
+- An unaligned access makes the VG step fail, so the refinement covers only aligned executions, and Kraken's alignment-fault path is never related.
+- Slice 7 covered 798,131 of 968,727 instructions through 18,010 distinct encodings, left 170,596 unproved and checked 80,485 x86_64 rows.
+
+**Slice 8**
+
+- Legacy `.xload .movdqa` now shares the `.movdqaLoad` proof for base, displacement and indexed operands. For RIP-relative `.sym` loads, `translateLoad` proves legacy MOVDQA and VEX.128/VEX.256 VMOVDQA path steps and their observed reads under the `Linked` premise. No axioms were added.
+- The corpus covers 798,543 of 969,440 instructions through 18,156 distinct encodings, leaving 170,897 unproved. The covered count includes 165 symbol loads whose linked disp32 each routine must establish. The encoding check compares 80,887 rows with objdump and Kraken's parser, including all 48 symbol-load forms with the encoder's zero displacement.
+
+**Slice 9**
+
+- Unmasked EVEX.512 VINSERTI64X4 now has Kraken step proofs for both YMM and memory sources on all 32 registers. `quad_insert` relates the selected 256-bit half to VG's two 128-bit lanes for every immediate. The observer tracks the 32-byte read's address. No axioms were added.
+- The corpus gains 239 instructions across 41 distinct encodings, covering 798,782 of 969,440 instructions through 18,197 encodings and leaving 170,658 unproved. The encoding check covers 81,456 rows, including 528 new cases for all immediate bytes, destinations aliasing either source and base, displacement and indexed memory operands.
+
+**Slice 10**
+
+- Kraken now covers VMOVQ from a general-purpose or XMM register to any XMM register. Both proofs show that bits 64–511 are cleared, including on a self-copy. The unmasked EVEX.512 VMOVDQA64 proof covers all 32 registers and specializes to VG's low-register `ZOp` form. These register moves produce no observer events. No axioms were added.
+- Coverage grew by 1,460 instructions and 70 distinct encodings to 800,242 of 969,440 instructions through 18,267 encodings, leaving 169,198 unproved. The encoding check covers 84,342 rows, including 2,816 new operand cases for every register pair across the four VG forms.
+
+**Slice 11**
+
+- `Rind.X86_64.Ground` now refines RindIsa's VEX.128 `VMOVD` stores for all sixteen XMM source registers against Kraken's `vmovOut` memory write. The functional and leakage witnesses add no axioms, and the observer recognizes the non-observing store form.
+- The encoding matrix covers base, displacement and indexed operands for every XMM source. Coverage grew by 40 instructions and 40 distinct encodings to 800,282 of 969,440 instructions through 18,307 encodings, leaving 169,158 unproved. The encoding check covers 87,710 rows.
+
+**Slice 12**
+
+- `translateTable` gives Kraken path steps for VG's scalar ALU, MOVDQU, VMOVDQU and VMOVDQU32 table reads when the selected words are readable in the memory image. Equal offsets and a shared public table base give equal observed addresses. VEX.128 and VEX.256 VPSRLD now have register witnesses for every immediate. No axioms were added.
+- Coverage grew by 5,740 instructions to 806,022 of 969,440 through 18,770 distinct encodings, leaving 163,418 unproved. This includes 5,342 reads conditional on the table image. The encoding check covers 89,965 rows.
+
+**Slice 13**
+
+- `PackedRead` refines memory-source PADDD and PSHUFB and their VEX.128 and VEX.256 forms for base/displacement/indexed operands and the `.sym`/`vbinSym` RIP-relative forms. Static `.rip` forms remain ungrounded. The observer records one read. Only the legacy forms require 16-byte alignment. No axioms were added.
+- Coverage grew by 560 instructions and 79 distinct encodings to 806,582 of 969,440 through 18,849 encodings. The 472 linked loads and 5,342 table reads still require their respective displacement and image premises. The encoding check covers 91,298 rows.
+
+**Slice 14**
+
+- `TableAt` is now a reusable routine-binding contract for scalar ALU, MOVDQU, VMOVDQU and VMOVDQU32 table reads. It requires the concrete image only at aligned offsets whose selected words fit, and each successful VG step derives its `tableImage` premise from the corresponding range check. `TableRead` carries the table words and contract through the leakage proof without adding axioms.
+- Static RIP-relative legacy MOVDQA, VEX.128 and VEX.256 VMOVDQU, and EVEX.256 VMOVDQA64 loads now have Kraken refinements for every corpus destination. The encoding check covers the zero-displacement AST and parser forms.
+- The corpus covers 806,586 of 969,440 instructions through 18,850 encodings, leaving 162,854 unproved. The encoding check validates 91,347 objdump and Kraken parser rows, with 476 covered loads in the linked-premise tally. No axioms were added.
+
+**Remains**
+
+- Bind symbol loads to each routine's linked layout and discharge the displacement premises. Extend step proofs to the remaining scalar and SIMD forms Kraken models, such as `.vload .vmovq` loads, static `.rip` memory-source VEX operations, SHRD and NEG. Establish and preserve each routine's `TableAt` image and extend `Shape` to convert table offsets to addresses. Relate frames and unknown values to Kraken memory. Bind further whole routines to their actual layouts and check emitted bytes with `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes`.
+- Most of the 162,854 unproved corpus instructions use instructions the pinned Kraken lacks, such as VPADDQ, VPXOR, VPAND, VPOR, VPMULUDQ, the other immediate vector shifts, legacy PXOR, PAND, POR and MOVQ, VPERMQ, VPBLENDD, VPTERNLOGQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
+
+## Related
+
+- [rind's x86_64 and aarch64 HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - x86_64 ports wait on this grounding so they never move off an audited foundation

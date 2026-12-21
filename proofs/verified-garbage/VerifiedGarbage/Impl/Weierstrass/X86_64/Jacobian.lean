@@ -20,8 +20,9 @@ def infinity (K : WinCfg) (o : Pt) : List Instr :=
   setConst K.M.n o.x 0 ++ setConst K.M.n o.y K.one ++ setConst K.M.n o.z 0
 
 /-- `o = p + q`, the double of `p` by `dbl` if they are equal (`dblJMul` for
-`a = -3`). -/
-def jacAdd (K : WinCfg) (p q o : Pt) (dbl : RcbSlots → Pt → Pt → List FOp := dblJMul) : Prog isa :=
+`a = -3`), by `dc` (its products, or a call of them). -/
+def jacAdd (K : WinCfg) (p q o : Pt) (dbl : RcbSlots → Pt → Pt → List FOp := dblJMul)
+    (dc : Prog isa := fprogB K.M (dbl K.S p o)) : Prog isa :=
   .seq (.block (zeroTest K.M.n p.z)) <|
   .ite .e (.block (copyPt K.M.n o q)) <|
   .seq (.block (zeroTest K.M.n q.z)) <|
@@ -30,6 +31,6 @@ def jacAdd (K : WinCfg) (p q o : Pt) (dbl : RcbSlots → Pt → Pt → List FOp 
   .seq (.block (zeroTest K.M.n K.S.t3)) <|
   .ite .e
     (.seq (.block (zeroTest K.M.n K.S.t5)) <|
-      .ite .e (fprogB K.M (dbl K.S p o)) (.block (infinity K o)))
+      .ite .e dc (.block (infinity K o)))
     (fprogB K.M (jacTail K.S p q o))
 end VG.Impl.Weierstrass.X86_64.Jacobian

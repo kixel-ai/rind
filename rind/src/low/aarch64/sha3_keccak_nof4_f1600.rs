@@ -11,8 +11,9 @@ use super::sha3_keccak4_f1600_alt::sha3_keccak4_f1600 as sha3_keccak4_f1600_alt;
 /// four.
 ///
 /// Where Keccak-f does not run on the SHA3 instructions alone, four states run
-/// as one scalar state beside NEON pairs, which keeps the scalar pipes busy;
-/// fewer run one at a time, since the hybrid always permutes all four.
+/// as a scalar and NEON hybrid (and three states do too when the SHA3
+/// instructions accelerate the hybrid's NEON lanes); fewer run one at a time,
+/// since the hybrid always permutes all four.
 // The fallback indexes rather than iterates, which `proofs/` reasons about
 // more simply.
 #[allow(
@@ -43,16 +44,16 @@ pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc:
                 }
             }
         },
-        None if N == 4 => match super::cpu::HaveSha3::check() {
+        None => match super::cpu::HaveSha3::check() {
             // SAFETY: This branch is only called if the CPU has the SHA3 feature.
-            Some(_) => unsafe { sha3_keccak4_f1600(a, rc) },
-            None => sha3_keccak4_f1600_alt(a, rc),
-        },
-        None => {
-            for i in 0..N {
-                sha3_keccak_f1600(&mut a[i], rc);
+            Some(_) if N >= 3 => unsafe { sha3_keccak4_f1600(a, rc) },
+            None if N == 4 => sha3_keccak4_f1600_alt(a, rc),
+            _ => {
+                for i in 0..N {
+                    sha3_keccak_f1600(&mut a[i], rc);
+                }
             }
-        }
+        },
     }
 }
 
@@ -126,7 +127,7 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_sha3_kernels() {
-        use crate::low::aarch64::ct_qemu;
+        use crate::low::ct_qemu;
 
         HaveSha3::check().expect("SHA3");
         let mut a = states(ct_qemu::seed());

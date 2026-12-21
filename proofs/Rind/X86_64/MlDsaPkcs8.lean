@@ -36,11 +36,11 @@ impl ParameterSet for MlDsa87 {
 ```
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaPkcs8
 
-open MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.Loop MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaLoad MlDsaStream high.signature.ml_dsa
 
 variable {X : Type} {n m s : Usize}
@@ -100,6 +100,7 @@ private theorem slice_ne (x y : Slice U8) :
     core.cmp.impls.PartialEqShared.ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y ⦃ b =>
       b ↔ x.val ≠ y.val ⦄ := by
   unfold core.cmp.impls.PartialEqShared.ne
+  rw [slice_ne_uses_default]
   apply WP.spec_mono (core.cmp.PartialEq.ne.trait_default.spec (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y
     (core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 x y (fun a b => by simp [liftFun2])))
   intro b hb
@@ -294,7 +295,7 @@ theorem from_pkcs8_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- ML-DSA-44 accepts exactly the RFC 9881 forms described by `Loads` whenever key sampling returns. -/
-theorem from_pkcs8_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem from_pkcs8_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) (Std.Array U8 2420#usize))
     (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_44)
@@ -304,18 +305,18 @@ theorem from_pkcs8_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_44_spec
   rw [he] at ho
   refine from_pkcs8_spec h hent P hpk hI mlDsa44 _ ho ?_ ?_ ?_
-    (from_seed_44_returns havx h hmcdt hent P hP hpk hI)
-    (from_secret_key_44_returns havx h hmcdt hent _ hP hpk hI hL) der
+    (from_seed_44_returns h hmcdt hent P hP hpk hI)
+    (from_secret_key_44_returns h hmcdt hent _ hP hpk hI hL) der
   · exact secret_len hP (by decide) (by decide) (by decide) (by decide)
   · intro ξ b pk sk hg
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_44 havx h hmcdt hent P hP hpk hI ξ b pk sk hg)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_44 h hmcdt hent P hP hpk hI ξ b pk sk hg)
     exact ⟨r, hr⟩
   · intro sk b Ahat hA
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_44 havx h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_44 h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
     exact ⟨r, hr⟩
 
 /-- ML-DSA-65 accepts exactly the RFC 9881 forms described by `Loads` whenever key sampling returns. -/
-theorem from_pkcs8_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem from_pkcs8_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) (Std.Array U8 3309#usize))
     (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_65)
@@ -325,18 +326,18 @@ theorem from_pkcs8_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_65_spec
   rw [he] at ho
   refine from_pkcs8_spec h hent P hpk hI mlDsa65 _ ho ?_ ?_ ?_
-    (from_seed_65_returns havx h hmcdt hent P hP hpk hI)
-    (from_secret_key_65_returns havx h hmcdt hent _ hP hpk hI hL) der
+    (from_seed_65_returns h hmcdt hent P hP hpk hI)
+    (from_secret_key_65_returns h hmcdt hent _ hP hpk hI hL) der
   · exact secret_len hP (by decide) (by decide) (by decide) (by decide)
   · intro ξ b pk sk hg
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_65 havx h hmcdt hent P hP hpk hI ξ b pk sk hg)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_65 h hmcdt hent P hP hpk hI ξ b pk sk hg)
     exact ⟨r, hr⟩
   · intro sk b Ahat hA
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_65 havx h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_65 h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
     exact ⟨r, hr⟩
 
 /-- ML-DSA-87 accepts exactly the RFC 9881 forms described by `Loads` whenever key sampling returns. -/
-theorem from_pkcs8_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem from_pkcs8_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) (Std.Array U8 4627#usize))
     (ho : HasOid P rind.der.high.asn1.oid.id_ml_dsa_87)
@@ -346,14 +347,14 @@ theorem from_pkcs8_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃
   obtain ⟨_, he, rfl⟩ := eq_ok_of_spec rind.der.id_ml_dsa_87_spec
   rw [he] at ho
   refine from_pkcs8_spec h hent P hpk hI mlDsa87 _ ho ?_ ?_ ?_
-    (from_seed_87_returns havx h hmcdt hent P hP hpk hI)
-    (from_secret_key_87_returns havx h hmcdt hent _ hP hpk hI hL) der
+    (from_seed_87_returns h hmcdt hent P hP hpk hI)
+    (from_secret_key_87_returns h hmcdt hent _ hP hpk hI hL) der
   · exact secret_len hP (by decide) (by decide) (by decide) (by decide)
   · intro ξ b pk sk hg
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_87 havx h hmcdt hent P hP hpk hI ξ b pk sk hg)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_seed_87 h hmcdt hent P hP hpk hI ξ b pk sk hg)
     exact ⟨r, hr⟩
   · intro sk b Ahat hA
-    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_87 havx h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
+    obtain ⟨r, hr, -⟩ := eq_ok_of_spec (from_secret_key_87 h hmcdt hent _ hP hpk hI hL sk b Ahat hA)
     exact ⟨r, hr⟩
 
 end rind.x86_64.MlDsaPkcs8

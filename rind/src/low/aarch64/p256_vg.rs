@@ -4,8 +4,9 @@
 //!
 //! Each routine is a whole operation on encoded keys: a public key's
 //! derivation, ECDH with the peer's key validated, and ECDSA verification of
-//! a hash. They measured faster than rind's on every aarch64 CPU, so rind
-//! takes them everywhere. VG signs only deterministically, so signing takes
+//! a hash. Rind uses VG on every aarch64 CPU, switching verification to
+//! its own four-slice path once the key's table is ready.
+//! VG signs only deterministically, so signing takes
 //! its public key derivation for the nonce's point and keeps rind's hedged
 //! nonce and arithmetic.
 //!

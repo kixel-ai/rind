@@ -1,14 +1,14 @@
 module
 public import Aeneas
-public import Rind.Aarch64.Types
-public import Rind.Aarch64.Neon
+public import Rind.Aarch64.Aes.Types
+public import Rind.Aarch64.NeonModel
 public import Rind.GhashSpec
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-# rind's PMULL GHASH and one-pass AES-GCM, modelled by hand
+# rind's NEON GHASH call and one-pass AES-GCM, modelled by hand
 
 These transmute between vectors, integers, and word arrays, load and store
 through raw pointers, split slices with `as_chunks` and `chunks_mut`, and zip
@@ -54,137 +54,6 @@ macro_rules! reduce {
         let $hi = veorq_u64($hi, $mi);
         $hi
     }};
-}
-
-    pub(crate) fn add(&mut self, bytes: &[u8]) {
-        let table = match self.table {
-            GhashTable::Pmull(table) => table,
-            GhashTable::Neon(table) => {
-                let mut xi = self.state();
-                let (blocks, tail) = bytes.as_chunks::<16>();
-                table.ghash(&mut xi, blocks);
-                if !tail.is_empty() {
-                    let mut last = [0u8; 16];
-                    last[..tail.len()].copy_from_slice(tail);
-                    table.ghash(&mut xi, &[last]);
-                }
-                return self.set_state(xi);
-            }
-        };
-
-        let (by8_blocks, remainder) = bytes.as_chunks::<128>();
-
-        for chunk8 in by8_blocks {
-            self.eight_blocks(
-                table,
-                u128::from_be_bytes(chunk8[0..16].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[16..32].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[32..48].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[48..64].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[64..80].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[80..96].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[96..112].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[112..128].try_into().unwrap()),
-            );
-        }
-
-        let (whole_blocks, remainder) = remainder.as_chunks::<16>();
-
-        for chunk in whole_blocks {
-            let u = u128::from_be_bytes(*chunk);
-            self.one_block(table, u);
-        }
-
-        let bytes = remainder;
-        if !bytes.is_empty() {
-            let mut block = [0u8; 16];
-            block[..bytes.len()].copy_from_slice(bytes);
-
-            let u = u128::from_be_bytes(block);
-            self.one_block(table, u);
-        }
-    }
-
-    fn one_block(&mut self, table: &PmullTable, block: u128) {
-        // SAFETY: this crate requires the `neon` cpu feature
-        self.current = unsafe { veorq_u64(self.current, from_u128(block)) };
-        // SAFETY: only a `HaveCryptoExt` token builds `table`, and rind
-        // requires NEON.
-        self.current = unsafe { _mul_h(table, self.current) };
-    }
-
-    fn eight_blocks(
-        &mut self,
-        table: &PmullTable,
-        b1: u128,
-        b2: u128,
-        b3: u128,
-        b4: u128,
-        b5: u128,
-        b6: u128,
-        b7: u128,
-        b8: u128,
-    ) {
-        // SAFETY: this crate requires the `neon` cpu feature
-        let b1 = unsafe { veorq_u64(self.current, from_u128(b1)) };
-        self.current = mul8(
-            table,
-            b1,
-            from_u128(b2),
-            from_u128(b3),
-            from_u128(b4),
-            from_u128(b5),
-            from_u128(b6),
-            from_u128(b7),
-            from_u128(b8),
-        );
-    }
-
-fn mul8(
-    table: &PmullTable,
-    a: uint64x2_t,
-    b: uint64x2_t,
-    c: uint64x2_t,
-    d: uint64x2_t,
-    e: uint64x2_t,
-    f: uint64x2_t,
-    g: uint64x2_t,
-    h: uint64x2_t,
-) -> uint64x2_t {
-    // SAFETY: only a `HaveCryptoExt` token builds `table`, and rind requires
-    // NEON.
-    unsafe { _mul8(table, a, b, c, d, e, f, g, h) }
-}
-
-fn _mul_h(table: &PmullTable, a: uint64x2_t) -> uint64x2_t {
-    let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
-    let t = &table.htable;
-    mul!(lo, mi, hi, a, t[0], t[1], vmull_p64_fix);
-    reduce!(lo, mi, hi)
-}
-
-fn _mul8(
-    table: &PmullTable,
-    a: uint64x2_t,
-    b: uint64x2_t,
-    c: uint64x2_t,
-    d: uint64x2_t,
-    e: uint64x2_t,
-    f: uint64x2_t,
-    g: uint64x2_t,
-    h: uint64x2_t,
-) -> uint64x2_t {
-    let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
-    let t = &table.htable;
-    mul!(lo, mi, hi, a, t[11], t[10], vmull_high_p64_fix);
-    mul!(lo, mi, hi, b, t[9], t[10], vmull_p64_fix);
-    mul!(lo, mi, hi, c, t[8], t[7], vmull_high_p64_fix);
-    mul!(lo, mi, hi, d, t[6], t[7], vmull_p64_fix);
-    mul!(lo, mi, hi, e, t[5], t[4], vmull_high_p64_fix);
-    mul!(lo, mi, hi, f, t[3], t[4], vmull_p64_fix);
-    mul!(lo, mi, hi, g, t[2], t[1], vmull_high_p64_fix);
-    mul!(lo, mi, hi, h, t[0], t[1], vmull_p64_fix);
-    reduce!(lo, mi, hi)
 }
 
 pub(crate) struct Aggregate<'a> {
@@ -245,15 +114,13 @@ impl<'a> Aggregate<'a> {
         }
         self.power -= 1;
         let (hs, m) = POWERS[self.power];
-        // SAFETY: a `uint64x2_t` is two `u64`s, low lane first.
-        let words: &[u64; 24] = unsafe { mem::transmute(&self.table.htable) };
         mul!(
             lo,
             mi,
             hi,
             x,
-            self.table.htable[hs],
-            vdupq_n_u64(words[m]),
+            from_words(self.table.htable[hs]),
+            vdupq_n_u64(self.table.htable[m / 2][m % 2]),
             vmull_p64_fix
         );
         (self.lo, self.mi, self.hi) = (lo, mi, hi);
@@ -265,6 +132,20 @@ impl<'a> Aggregate<'a> {
     pub(crate) fn finish(self) -> uint8x16_t {
         let (lo, mi, hi) = (self.lo, self.mi, self.hi);
         vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce!(lo, mi, hi))))
+    }
+}
+
+fn neon_add(table: &NeonTable, xi: &mut [u8; 16], bytes: &[u8]) {
+    let (blocks, tail) = bytes.as_chunks::<16>();
+    table.ghash(xi, blocks);
+    if !tail.is_empty() {
+        let mut last = [0u8; 16];
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "an as_chunks::<16> tail is under 16 bytes"
+        )]
+        last[..tail.len()].copy_from_slice(tail);
+        table.ghash(xi, &[last]);
     }
 }
 
@@ -311,7 +192,7 @@ const GF128_POLY_CARRY_MASK: uint64x2_t =
     unsafe { mem::transmute(0xc2000000_00000001_00000000_00000001u128) };
 
 fn short<const ENC: bool, const ROUND_KEYS: usize>(
-    round_keys: &[uint8x16_t; ROUND_KEYS],
+    round_keys: &[RoundKey; ROUND_KEYS],
     table: &PmullTable,
     y0: [u8; 16],
     aad: &[u8],
@@ -359,14 +240,17 @@ static KEEP: [u8; 32] = {
     keep
 };
 
-fn encrypt<const N: usize>(round_keys: &[uint8x16_t; N], mut block: uint8x16_t) -> uint8x16_t {
+fn encrypt<const N: usize>(round_keys: &[RoundKey; N], mut block: uint8x16_t) -> uint8x16_t {
     let [rounds @ .., penultimate, last] = round_keys.as_slice() else {
         unreachable!()
     };
     for rk in rounds {
-        block = vaesmcq_u8(vaeseq_u8(block, *rk));
+        block = vaesmcq_u8(vaeseq_u8(block, super::aes::load(rk)));
     }
-    veorq_u8(vaeseq_u8(block, *penultimate), *last)
+    veorq_u8(
+        vaeseq_u8(block, super::aes::load(penultimate)),
+        super::aes::load(last),
+    )
 }
 
 fn load(bytes: &[u8]) -> uint8x16_t {
@@ -437,7 +321,8 @@ fn stitched<const ENC: bool>(
     // (`AES*_GCM_*_NOIBT_SUBROUTINE_{CORRECT,SAFE}`) take the input and
     // output either equal, as here, or disjoint, and every other buffer
     // is a separate borrow; `low` meets the `_alt` ones' address bound.
-    // aws-lc runs its AES-192 routines in place too.
+    // The AES-192 copies' Lean theorems (`KernelPre`) take them in place
+    // too, with no bound on their address.
     unsafe {
         match (key, ENC, table.eight_way) {
             (HwKey::Aes128(k), true, Some(_)) if low => {
@@ -480,11 +365,37 @@ fn stitched<const ENC: bool>(
 ```
 -/
 
-namespace rind.aarch64
+namespace rind.aarch64.aes
 
 open rind.vale rind.simd core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.generated
 
 local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
+
+def bytesOf (v : BitVec 128) : Std.Array U8 16#usize :=
+  Std.Array.make 16#usize (storeBytes v) (by simp [storeBytes, leQuad32ToBytes])
+
+def wordsOf (v : BitVec 128) : Std.Array U64 2#usize :=
+  Std.Array.make 2#usize [⟨lo v⟩, ⟨hi v⟩] (by simp)
+
+@[simp] theorem loadBytes_bytesOf (v : BitVec 128) : loadBytes (bytesOf v).val = v := by
+  change loadBytes (storeBytes v).val = v
+  exact rind.vale.load_store v
+
+@[simp] theorem bytesOf_loadBytes (b : Std.Array U8 16#usize) : bytesOf (loadBytes b.val) = b := by
+  apply Std.Array.ext
+  simp only [bytesOf, Std.Array.make_val, storeBytes, Std.Array.from_val]
+  change (leQuad32ToBytes (leBytesToQuad32 (b.val.map U8.bv))).map (fun b => (⟨b⟩ : Std.U8)) = b.val
+  rw [leQuad32ToBytes_leBytesToQuad32' _ (by simp)]
+  have hmap : ∀ l : List Std.U8, l.map (fun x => (x.bv#uscalar : Std.U8)) = l := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons x xs ih =>
+      simp only [List.map_cons]
+      apply congrArg₂ List.cons
+      · exact U8.bv_eq_imp_eq _ _ rfl
+      · exact ih
+  simpa [List.map_map, Function.comp_def] using hmap b.val
 
 /-! ## Transmutes and constants -/
 
@@ -548,81 +459,17 @@ def low.aarch64.ghash.reduce (lo mi hi : V) : Result V := do
   let hi ← veorq_u64 hi ms
   veorq_u64 hi mi
 
-/-- `_mul_h`. -/
-def low.aarch64.ghash._mul_h (table : low.aarch64.ghash.PmullTable) (a : V) : Result V := do
-  let z ← low.aarch64.ghash.zero
-  let t := table.htable.val
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep z z z a t[0]! t[1]! false
-  low.aarch64.ghash.reduce lo mi hi
+/-! ## `neon_add` -/
 
-/-- `_mul8`, and `mul8`, which calls it. -/
-def low.aarch64.ghash._mul8 (table : low.aarch64.ghash.PmullTable) (a b c d e f g h : V) : Result V := do
-  let z ← low.aarch64.ghash.zero
-  let t := table.htable.val
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep z z z a t[11]! t[10]! true
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi b t[9]! t[10]! false
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi c t[8]! t[7]! true
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi d t[6]! t[7]! false
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi e t[5]! t[4]! true
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi f t[3]! t[4]! false
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi g t[2]! t[1]! true
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi h t[0]! t[1]! false
-  low.aarch64.ghash.reduce lo mi hi
-
-/-! ## `Ghash::add` -/
-
-/-- `u128::from_be_bytes` of a block, the first byte most significant: its
-bytes reversed, as a little-endian load reads them. -/
-def low.aarch64.ghash.fromBeBytes (block : List U8) : Std.U128 :=
-  ⟨reverseBytesQuad32 (loadBytes block)⟩
-
-/-- `one_block`. -/
-def low.aarch64.ghash.one_block (table : low.aarch64.ghash.PmullTable) (current : V) (block : Std.U128) :
-    Result V := do
-  let b ← low.aarch64.ghash.from_u128 block
-  let current ← veorq_u64 current b
-  low.aarch64.ghash._mul_h table current
-
-/-- `eight_blocks`, on a 128-byte chunk's eight blocks. -/
-def low.aarch64.ghash.eight_blocks (table : low.aarch64.ghash.PmullTable) (current : V) (chunk8 : List U8) :
-    Result V := do
-  let b := fun i => low.aarch64.ghash.from_u128
-    (low.aarch64.ghash.fromBeBytes ((chunk8.drop (16 * i)).take 16))
-  let b1 ← b 0
-  let b1 ← veorq_u64 current b1
-  let b2 ← b 1
-  let b3 ← b 2
-  let b4 ← b 3
-  let b5 ← b 4
-  let b6 ← b 5
-  let b7 ← b 6
-  let b8 ← b 7
-  low.aarch64.ghash._mul8 table b1 b2 b3 b4 b5 b6 b7 b8
-
-/-- `Ghash::add` on aws-lc's NEON table, which no proof covers. -/
-opaque low.aarch64.ghash.Ghash.add_neon : low.aarch64.ghash.Ghash → List U8 → Result low.aarch64.ghash.Ghash
-
-/-- `Ghash::add` on a PMULL table: its 128-byte chunks eight blocks at a
-time, the rest's whole blocks one at a time, then its tail zero-padded. -/
-def low.aarch64.ghash.Ghash.addPmull (table : low.aarch64.ghash.PmullTable) (current : V) (bytes : List U8) :
-    Result V := do
-  let current ← (chunksOf 128 bytes).foldlM (low.aarch64.ghash.eight_blocks table) current
-  let remainder := chunksRest 128 bytes
-  let current ← (chunksOf 16 remainder).foldlM
-    (fun c chunk => low.aarch64.ghash.one_block table c (low.aarch64.ghash.fromBeBytes chunk)) current
-  let tail := chunksRest 16 remainder
-  if tail = [] then ok current else
-    low.aarch64.ghash.one_block table current
-      (low.aarch64.ghash.fromBeBytes (tail ++ List.replicate (16 - tail.length) 0#u8))
-
-/-- `Ghash::add`. -/
-def low.aarch64.ghash.Ghash.add (self : low.aarch64.ghash.Ghash) (bytes : Slice U8) :
-    Result low.aarch64.ghash.Ghash :=
-  match self.table with
-  | .Pmull table => do
-    let current ← low.aarch64.ghash.Ghash.addPmull table self.current bytes.val
-    ok { self with current }
-  | .Neon _ => low.aarch64.ghash.Ghash.add_neon self bytes.val
+/-- `neon_add`: aws-lc's NEON GHASH, as `Rind.Aarch64.NeonModel` gives it, of
+the whole blocks and then the zero-padded tail, from and back to the running
+hash's big-endian bytes. -/
+def low.aarch64.ghash.neon_add (table : low.aarch64.ghash_neon_armv8.NeonTable) (xi : Std.Array U8 16#usize)
+    (bytes : Slice U8) : Result (Std.Array U8 16#usize) :=
+  let x := low.aarch64.ghash_neon_armv8.ghash table (blockBE xi.val) ((chunksOf 16 bytes.val).map blockBE)
+  let tail := chunksRest 16 bytes.val
+  let x := if tail = [] then x else low.aarch64.ghash_neon_armv8.ghash table x [tailBlock tail]
+  ok (core.num.U128.to_be_bytes ⟨x⟩)
 
 /-! ## `Aggregate` -/
 
@@ -656,7 +503,11 @@ def low.aarch64.ghash.Aggregate.POWERS : List (Nat × Nat) :=
 
 /-- Word `m` of `htable` transmuted to `[u64; 24]`: lane `m % 2` of entry
 `m / 2`, the low lane first. -/
-def low.aarch64.ghash.word (htable : List V) (m : Nat) : Std.U64 := ⟨lane64 htable[m / 2]! (m % 2)⟩
+def low.aarch64.ghash.word (htable : List (Std.Array U64 2#usize)) (m : Nat) : Std.U64 :=
+  htable[m / 2]!.val[m % 2]!
+
+def low.aarch64.ghash.wordsToV (words : Std.Array U64 2#usize) : V :=
+  ⟨(words.val[1]!.bv ++ words.val[0]!.bv).toFin⟩
 
 /-- `Aggregate::add`. -/
 def low.aarch64.ghash.Aggregate.add (self : low.aarch64.ghash.Aggregate)
@@ -672,7 +523,7 @@ def low.aarch64.ghash.Aggregate.add (self : low.aarch64.ghash.Aggregate)
   let (hs, m) := low.aarch64.ghash.Aggregate.POWERS[power]!
   let t := self.table.htable.val
   let md ← vdupq_n_u64 (low.aarch64.ghash.word t m)
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi x t[hs]! md false
+  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi x (low.aarch64.ghash.wordsToV t[hs]!) md false
   ok { self with power, lo, mi, hi }
 
 /-- `Aggregate::finish`. -/
@@ -776,20 +627,21 @@ def low.aarch64.aes_gcm.short_loop (ENC : Bool) (round_keys : List core.core_arc
 /-- `short`. Its block count is `usize` arithmetic in Rust, which cannot
 wrap for slices that fit in memory. -/
 def low.aarch64.aes_gcm.short (ENC : Bool) {ROUND_KEYS : Std.Usize}
-    (round_keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t ROUND_KEYS)
+    (round_keys : Std.Array (Std.Array U8 16#usize) ROUND_KEYS)
     (table : low.aarch64.ghash.PmullTable) (y0 : Std.Array U8 16#usize) (aad cipher_inout : Slice U8) :
     Result (Std.Array U8 16#usize × Slice U8) := do
   let blocks := (aad.length + 15) / 16 + (cipher_inout.length + 15) / 16 + 1
   let ghash ← low.aarch64.ghash.Aggregate.new table blocks
   let y0_block ← low.aarch64.aes_gcm.load y0.val
-  let tag_mask ← low.aarch64.aes_gcm.encrypt round_keys.val y0_block
+  let round_keys_v := round_keys.val.map (fun k => loadBytes k.val)
+  let tag_mask ← low.aarch64.aes_gcm.encrypt round_keys_v y0_block
   let ghash ← (chunksUpTo 16 aad.val).foldlM (fun (g : low.aarch64.ghash.Aggregate) chunk => do
     let b ← low.aarch64.aes_gcm.load chunk
     g.add b) ghash
   -- `u32::from_be_bytes`: the first byte most significant.
   let y0_ctr : Std.U32 := ⟨y0.val[12]!.bv ++ y0.val[13]!.bv ++ y0.val[14]!.bv ++ y0.val[15]!.bv⟩
   let y0_words ← vreinterpretq_u32_u8 y0_block
-  let (ghash, out) ← low.aarch64.aes_gcm.short_loop ENC round_keys.val y0_ctr y0_words
+  let (ghash, out) ← low.aarch64.aes_gcm.short_loop ENC round_keys_v y0_ctr y0_words
     (chunksUpTo 16 cipher_inout.val) 1 ghash
   let lb ← low.aarch64.aes_gcm.load (low.aarch64.aes_gcm.lengthsBytes aad.length cipher_inout.length)
   let ghash ← ghash.add lb
@@ -816,43 +668,43 @@ abbrev low.aarch64.aes_gcm.KernelOut := Slice (Std.Array U8 16#usize) × Std.Arr
 
 /-- `aes128_gcm_enc`'s wrapper. -/
 opaque low.aarch64.aes128_gcm_enc.aes128_gcm_enc : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize → Std.Array V 6#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U64 2#usize) 6#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes128_gcm_dec`'s wrapper. -/
 opaque low.aarch64.aes128_gcm_dec.aes128_gcm_dec : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize → Std.Array V 6#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U64 2#usize) 6#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes128_gcm_enc_alt`'s wrapper. -/
 opaque low.aarch64.aes128_gcm_enc_alt.aes128_gcm_enc_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes128_gcm_dec_alt`'s wrapper. -/
 opaque low.aarch64.aes128_gcm_dec_alt.aes128_gcm_dec_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes256_gcm_enc`'s wrapper. -/
 opaque low.aarch64.aes256_gcm_enc.aes256_gcm_enc : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 6#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U64 2#usize) 6#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes256_gcm_dec`'s wrapper. -/
 opaque low.aarch64.aes256_gcm_dec.aes256_gcm_dec : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 6#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U64 2#usize) 6#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes256_gcm_enc_alt`'s wrapper. -/
 opaque low.aarch64.aes256_gcm_enc_alt.aes256_gcm_enc_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes256_gcm_dec_alt`'s wrapper. -/
 opaque low.aarch64.aes256_gcm_dec_alt.aes256_gcm_dec_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
-/-- aws-lc's `aesv8_gcm_8x_enc_192`, through `asm_call!`. -/
+/-- rind's copy of aws-lc's `aesv8_gcm_8x_enc_192`, through `asm_call!`. -/
 opaque low.aarch64.aes_gcm.aesv8_gcm_8x_enc_192 : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 13#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
-/-- aws-lc's `aesv8_gcm_8x_dec_192`, through `asm_call!`. -/
+/-- rind's copy of aws-lc's `aesv8_gcm_8x_dec_192`, through `asm_call!`. -/
 opaque low.aarch64.aes_gcm.aesv8_gcm_8x_dec_192 : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 13#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 
 /-- `low` in `stitched`: whether the blocks' address plus their length in
@@ -872,7 +724,7 @@ def low.aarch64.aes_gcm.stitched (ENC : Bool) (key : low.aarch64.aes.HwKey) (tab
     Result (Std.Array U8 16#usize × Std.Array U8 16#usize × Slice (Std.Array U8 16#usize)) := do
   if blocks.length = 0 then ok (tag, counter, blocks)
   else
-    let htable4 : Std.Array V 6#usize := Std.Array.make 6#usize (table.htable.val.take 6) (by simp)
+    let htable4 : Std.Array (Std.Array U64 2#usize) 6#usize := Std.Array.make 6#usize (table.htable.val.take 6) (by simp)
     let r ← match key, ENC, table.eight_way, low.aarch64.aes_gcm.KernelBuffersLow blocks with
       | .Aes128 k, true, some _, true =>
         low.aarch64.aes128_gcm_enc_alt.aes128_gcm_enc_alt blocks tag counter k.round_keys table.htable
@@ -893,4 +745,4 @@ def low.aarch64.aes_gcm.stitched (ENC : Bool) (key : low.aarch64.aes.HwKey) (tab
       | .Aes192 _, _, none, _ => fail .panic
     ok (r.2.1, r.2.2, r.1)
 
-end rind.aarch64
+end rind.aarch64.aes

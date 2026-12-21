@@ -8,6 +8,8 @@ import VerifiedGarbage.Proof.Cmac.Frame
 import VerifiedGarbage.Proof.Cmac.Spec
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.Offset
+import VerifiedGarbage.Proof.Framework.X86_64.Abi
+import VerifiedGarbage.Proof.Framework.X86_64.Inline
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.X86_64.Reduce
 @[expose] public section
@@ -30,6 +32,8 @@ private structure CbcPre (s : VgState) : Prop where
   iv_data : (ivR s).Disjoint (dataR s)
   iv_scr : (ivR s).Disjoint (scrR s)
   data_scr : (dataR s).Disjoint (scrR s)
+  ret_iv : (⟨s.gpr .rsp, 8⟩ : Region).Disjoint (ivR s)
+  ret_data : (⟨s.gpr .rsp, 8⟩ : Region).Disjoint (dataR s)
   data_wrap : (Dp s).toNat + 16 * N s ≤ 2 ^ 64
   rounds : R s = 10 ∨ R s = 12 ∨ R s = 14
 
@@ -338,11 +342,15 @@ private theorem block_bytes (s₀ : VgState) (key : List Byte) (hk : InvKeySched
     vector_listD _ _ hi, vector_listD _ _ hi, getD_st _ hi]
   exact getD_ofFn hi
 
+private def returned (s t : VgState) : Prop :=
+  t.mem.readW (s.gpr .rsp) 64 = s.mem.readW (s.gpr .rsp) 64 ∧ Frame s.wr s.mem t.mem
+
 private theorem finish_ok {s₀ : Rind.X86_64.State} {s : Rind.X86_64.State} (hp : CbcPre s₀.vg)
     (hi : Inv s₀.vg (N s₀.vg) (N s₀.vg) s.vg) :
-    WP Rind.X86_64.isa (.block [.vg (.movdquStore (at_ .r11 0) .xmm15)]) s (contract.post s₀) := by
+    WP Rind.X86_64.isa (.block [.vg (.movdquStore (at_ .r11 0) .xmm15)]) s fun t =>
+      contract.post s₀ t ∧ returned s₀.vg t.vg := by
   refine vgBlock (s := s) (xs := [.movdquStore (at_ .r11 0) .xmm15])
-    (Q := fun t => contract.post s₀ {s with vg := t}) ?_
+    (Q := fun t => contract.post s₀ {s with vg := t} ∧ returned s₀.vg t) ?_
   rw [WP.block_cons_iff]
   refine ⟨_, VG.Proof.AesCbc.X86_64.Encrypt.exec_store (by
     rw [hi.wr, hi.r11, hp.wr, BitVec.add_zero]
@@ -351,6 +359,19 @@ private theorem finish_ok {s₀ : Rind.X86_64.State} {s : Rind.X86_64.State} (hp
   have hf : Frame [ivR s₀.vg] s.vg.mem m :=
     (Frame.refl _ _).writeW List.mem_cons_self _ (Region.contains_self _ _)
   simp only [hi.r11, BitVec.add_zero]
+  refine ⟨?_, ?returnSlot⟩
+  case returnSlot =>
+    refine ⟨?_, ?outside⟩
+    case outside =>
+      intro a ha
+      rw [hp.wr] at ha
+      exact (hf a (by simpa using ha _ (by simp : ivR s₀.vg ∈ [ivR s₀.vg, dataR s₀.vg, scrR s₀.vg]))).trans
+        (hi.frame a (by simpa using ha _ (by simp : dataR s₀.vg ∈ [ivR s₀.vg, dataR s₀.vg, scrR s₀.vg])))
+    refine Eq.trans (b := s.vg.mem.readW (s₀.vg.gpr .rsp) 64) ?_ ?_
+    · exact hf.readW (r := ⟨s₀.vg.gpr .rsp, 8⟩) (Region.contains_self _ _)
+        (by simpa using hp.ret_iv) (by decide)
+    · exact hi.frame.readW (r := ⟨s₀.vg.gpr .rsp, 8⟩) (Region.contains_self _ _)
+        (by simpa using hp.ret_data) (by decide)
   change (∀ key, InvKeySchedule s₀.vg.mem (W s₀.vg) (R s₀.vg) key →
       Spec.Cbc.blocksAt m (Dp s₀.vg) (N s₀.vg) = Spec.Cbc.decrypt (Spec.Cbc.aesInv key) (iv0 s₀.vg) (blks s₀.vg) ∧
       bytesAt m (Iv s₀.vg) 16 = Spec.Cbc.next (iv0 s₀.vg) (blks s₀.vg)) ∧
@@ -385,11 +406,10 @@ private theorem CbcPre.of_contract {s : Rind.X86_64.State} (h : contract.pre s) 
   sig_split h'
   have hm : (s.vg.gpr .r8).toNat * 16 = 16 * N s.vg := Nat.mul_comm _ _
   simp only [hm] at *
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, by omega, h'⟩ <;> assumption
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by omega, h'⟩ <;> assumption
 
-/-- The body emitted for rind's VAES kernel meets the CBC decryption contract. -/
-theorem correct (s : Rind.X86_64.State) (h : contract.pre s) :
-    WP Rind.X86_64.isa prog s (contract.post s) := by
+private theorem body (s : Rind.X86_64.State) (h : contract.pre s) :
+    WP Rind.X86_64.isa prog s fun t => contract.post s t ∧ returned s.vg t.vg := by
   have hp := CbcPre.of_contract h
   refine WP.seq (WP.mono (setup_ok s hp) fun u ⟨hu, hf⟩ => ?_)
   refine WP.seq (WP.mono (wide_ok (by decide : 0 < 16) hu (by simpa using hf)
@@ -398,5 +418,35 @@ theorem correct (s : Rind.X86_64.State) (h : contract.pre s) :
   refine WP.seq (WP.mono (wide_ok (by decide : 0 < 8) hw hf
     (fun hn hi => blocks8_ok hp hn hi)) fun x ⟨_, _, hx⟩ => ?_)
   exact tail_ok hp hx _ fun y hy => finish_ok hp hy
+
+-- Only unchanged VG instructions occur in this leaf. Any extension
+-- instruction or clobber must make the check on the actual program fail.
+private def keeps : Instr → Bool
+  | .vg i => !loadsMxcsr i && calleeSaved.all fun r => !VG.X86_64.Taint.clobbers i r
+  | _ => false
+
+private theorem keeps_step (r : Reg) (hr : r ∈ calleeSaved) {i : Instr} {u v : Rind.X86_64.State}
+    (hi : keeps i = true) (h : Rind.X86_64.exec i u = some v) :
+    (v.vg.gpr r, v.vg.mxcsr) = (u.vg.gpr r, u.vg.mxcsr) := by
+  unfold keeps at hi
+  split at hi <;> [skip; contradiction]
+  simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true] at hi
+  simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h
+  obtain ⟨_, run, rfl⟩ := h
+  exact Prod.ext (exec_gpr (hi.2 r hr) run) (exec_mxcsr hi.1 run)
+
+private theorem saved {s t : Rind.X86_64.State} {tr : List Leak}
+    (e : Exec Rind.X86_64.isa prog s tr t) (r : Reg) (hr : r ∈ calleeSaved) :
+    (t.vg.gpr r, t.vg.mxcsr) = (s.vg.gpr r, s.vg.mxcsr) := by
+  have hc : prog.allInstrs keeps = true := by decide +kernel
+  rw [Code.allInstrs_eq, List.all_eq_true] at hc
+  refine Exec.keep (M := Rind.X86_64.isa) (fun u => (u.vg.gpr r, u.vg.mxcsr))
+    (keeps_step r hr) (fun _ h => nomatch h) hc (.inl (by decide +kernel)) e
+/-- The emitted kernel decrypts, scrubs scratch and preserves the SysV return state. -/
+theorem correct (s : Rind.X86_64.State) (h : contract.pre s) :
+    WP Rind.X86_64.isa prog s fun t => abiPreserved s.vg t.vg ∧ Frame s.vg.wr s.vg.mem t.vg.mem ∧ contract.post s t := by
+  obtain ⟨tr, t, run, post, ret, frame⟩ := body s h
+  exact ⟨tr, t, run, ⟨fun r hr => congrArg Prod.fst (saved run r hr), ret,
+    congrArg (fun p => p.2.extractLsb' 6 10) (saved run .rsp (by decide))⟩, frame, post⟩
 
 end Rind.X86_64.AesCbcVaes

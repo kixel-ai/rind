@@ -4,7 +4,8 @@
 //!
 //! Each routine is a whole operation on encoded keys: a public key's
 //! derivation, ECDH with the peer's key validated, and ECDSA verification of
-//! a hash. ECDH and verification measured faster than rind's on CPUs with
+//! a hash. Verification switches to rind's four-slice path once the key's
+//! table is ready. ECDH and one-shot verification measured faster on CPUs with
 //! BMI2 and ADX, and faster still with AVX-512 IFMA, so those are what rind
 //! takes; without ADX, rind's own measured faster. The public key's
 //! derivation, which has no IFMA variant, measured faster on Intel and on
@@ -161,7 +162,7 @@ mod tests {
     fn generator_table_is_vgs() {
         let rind = &crate::mid::p256::precomp::CURVE_GENERATOR_PRECOMP;
         let words = rind.0.iter().flatten().flat_map(|word| word.to_le_bytes());
-        let vg = &vg::vg_p256_comb_table::VG_P256_COMB;
+        let vg = &crate::low::generic::vg::vg_p256_comb_table::VG_P256_COMB;
         assert!(words.eq(vg.0));
         assert_eq!(align_of_val(rind), align_of_val(vg));
         assert_eq!(size_of_val(rind), size_of_val(vg));

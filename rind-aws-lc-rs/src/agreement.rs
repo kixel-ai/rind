@@ -113,7 +113,7 @@ impl PrivateKey {
         if alg.id == AlgorithmId::X25519 {
             return Err(KeyRejected::invalid_encoding());
         }
-        let key = PrivateEngine::from_der(alg, key_bytes, true)?;
+        let key = PrivateEngine::from_der(alg, key_bytes)?;
         Ok(Self { key, alg })
     }
 
@@ -413,8 +413,8 @@ where
     if peer.alg != my_private_key.alg {
         return Err(error_value);
     }
-    match my_private_key.key.agree(peer.key.as_ref(), kdf) {
-        Some(result) => result,
+    match my_private_key.key.agree(peer.key.as_ref()) {
+        Some(secret) => kdf(secret.as_ref()),
         None => Err(error_value),
     }
 }

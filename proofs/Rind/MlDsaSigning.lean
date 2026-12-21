@@ -25,7 +25,7 @@ to Algorithm 7's, which keeps them in `R_q`:
   returns its parts.
 -/
 
-open VG.Spec.MlDsa Finset rind.spec.s2n.mldsa Fin.CommRing
+open Finset rind.spec.s2n.mldsa Fin.CommRing
 
 namespace rind.spec.mldsa
 

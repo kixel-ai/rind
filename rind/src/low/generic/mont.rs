@@ -671,7 +671,7 @@ fn sub_limbs_masked(x: &mut [Limb], y: &[Limb], keep: Limb) {
 /// at each step: where LLVM sees a whole chain of flags, it can rebuild it as
 /// a comparison of the limbs and branch on that where the CPU has no
 /// conditional move, as it does on powerpc64 and s390x once P-256's `reduce`
-/// is inlined into hash-to-curve. The barrier costs no instruction.
+/// is inlined into its caller. The barrier costs no instruction.
 #[cfg(target_pointer_width = "64")]
 #[inline(always)]
 pub(super) fn sub_borrow(x: Limb, y: Limb, borrow: Limb) -> (Limb, Limb) {

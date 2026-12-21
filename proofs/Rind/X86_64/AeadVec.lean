@@ -14,6 +14,7 @@ the whole vector, and `extend` appends a slice.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- `Vec<u8>`'s `AsMut<[u8]>`. -/
 abbrev VecAsMut : core.convert.AsMut (alloc.vec.Vec U8) (Slice U8) :=

@@ -1,6 +1,7 @@
 module
 public import Rind.Armv7.AesNohwCipher
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale
 
 /-!
@@ -121,7 +122,7 @@ theorem get_spec (b : Batch) (i : Usize) (hi : i.val < 2) :
   exact get_loop_spec b i hi _ _ (by simp) (by simp [word.BLOCK_WORDS]) (by intro k hk; simp at hk)
 
 /-- Byte `m` of block `i` of a batch of compact blocks. -/
-def low.portable.aes_nohw.Batch.cblock (b : Batch) (i m : Nat) : BitVec 8 :=
+def aes.low.portable.aes_nohw.Batch.cblock (b : Batch) (i m : Nat) : BitVec 8 :=
   cByte (b.bv i) (b.bv (2 + i)) (b.bv (4 + i)) (b.bv (6 + i)) m
 
 /-- `transpose_spec`, by block. -/

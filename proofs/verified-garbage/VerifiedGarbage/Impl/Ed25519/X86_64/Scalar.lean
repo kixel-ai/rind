@@ -60,7 +60,7 @@ def foldMul : List Instr :=
 
 /-- `t = h c`: `2^64 c` added to r13–r15 under the mask `-h₁`. -/
 def foldMask : List Instr :=
-  [.mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .r12),
+  [.alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .r12),
     .movImm64 .rax orderLo, .alu .and .rax (.reg .rcx), .movImm64 .rdx orderHi,
     .alu .and .rdx (.reg .rcx), .alu .add .r14 (.reg .rax), .alu .adc .r15 (.reg .rdx)]
 

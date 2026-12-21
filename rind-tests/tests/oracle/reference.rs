@@ -1,0 +1,825 @@
+// SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+
+//! Textbook elliptic-curve arithmetic over `num-bigint`, written from the
+//! standards and the Explicit-Formulas Database: double-and-add in
+//! projective coordinates, and affine points between. It
+//! shares no code with rind or with any crate covering these curves, so the
+//! differential tests take it as the independent oracle where every such
+//! crate runs what rind runs: fiat-crypto's NIST field arithmetic and
+//! curve25519-dalek on armv7 and the portable backend. It hashes with
+//! RustCrypto's `sha2`. It is slow, not constant time, and refuses nothing but what the
+//! standards refuse.
+//!
+//! `tests/crosschecks_curves.rs` and the fuzz targets include this file, so
+//! it names nothing in either.
+
+#![allow(dead_code, reason = "each crate that includes it uses part of it")]
+
+use num_bigint::BigUint;
+use sha2::Digest;
+
+fn hex(s: &str) -> BigUint {
+    BigUint::parse_bytes(s.as_bytes(), 16).unwrap()
+}
+
+fn dec(s: &str) -> BigUint {
+    BigUint::parse_bytes(s.as_bytes(), 10).unwrap()
+}
+
+/// `x` as `len` big-endian bytes.
+pub(crate) fn be_bytes(x: &BigUint, len: usize) -> Vec<u8> {
+    let bytes = x.to_bytes_be();
+    let mut out = vec![0; len - bytes.len()];
+    out.extend(bytes);
+    out
+}
+
+/// Arithmetic modulo the prime `p`.
+#[derive(Clone)]
+pub(crate) struct Field {
+    pub(crate) p: BigUint,
+}
+
+impl Field {
+    fn reduce(&self, x: &BigUint) -> BigUint {
+        x % &self.p
+    }
+
+    fn add(&self, x: &BigUint, y: &BigUint) -> BigUint {
+        (x + y) % &self.p
+    }
+
+    fn sub(&self, x: &BigUint, y: &BigUint) -> BigUint {
+        (x + &self.p - (y % &self.p)) % &self.p
+    }
+
+    fn mul(&self, x: &BigUint, y: &BigUint) -> BigUint {
+        (x * y) % &self.p
+    }
+
+    fn neg(&self, x: &BigUint) -> BigUint {
+        self.sub(&BigUint::ZERO, x)
+    }
+
+    fn pow(&self, x: &BigUint, e: &BigUint) -> BigUint {
+        x.modpow(e, &self.p)
+    }
+
+    /// `1 / x`, or zero for zero.
+    fn inv(&self, x: &BigUint) -> BigUint {
+        self.reduce(x).modinv(&self.p).unwrap_or_default()
+    }
+
+    fn div(&self, x: &BigUint, y: &BigUint) -> BigUint {
+        self.mul(x, &self.inv(y))
+    }
+
+    /// A square root of `x`, for `p` = 3 mod 4, if it has one.
+    fn sqrt_3_mod_4(&self, x: &BigUint) -> Option<BigUint> {
+        let root = self.pow(x, &((&self.p + 1u32) >> 2));
+        (self.mul(&root, &root) == self.reduce(x)).then_some(root)
+    }
+}
+
+/// An affine point, or `None` for the identity.
+pub(crate) type Point = Option<(BigUint, BigUint)>;
+
+/// A point in Jacobian coordinates, `(X / Z^2, Y / Z^3)`, the identity
+/// where `Z` is zero.
+type Jacobian = (BigUint, BigUint, BigUint);
+
+/// A NIST prime curve, y^2 = x^3 - 3x + b, with its base point's prime order
+/// `n` and cofactor 1.
+pub(crate) struct Weierstrass {
+    pub(crate) field: Field,
+    pub(crate) b: BigUint,
+    pub(crate) n: BigUint,
+    pub(crate) g: (BigUint, BigUint),
+    /// The length of an encoded field element or scalar.
+    pub(crate) len: usize,
+}
+
+fn sha512(data: &[u8]) -> Vec<u8> {
+    sha2::Sha512::digest(data).to_vec()
+}
+
+/// SEC 2's secp256r1.
+pub(crate) fn p256() -> Weierstrass {
+    let p = hex("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
+    Weierstrass {
+        b: hex("5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b"),
+        n: hex("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"),
+        g: (
+            hex("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"),
+            hex("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"),
+        ),
+        len: 32,
+        field: Field { p },
+    }
+}
+
+/// SEC 2's secp384r1.
+pub(crate) fn p384() -> Weierstrass {
+    let p = hex(
+        "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
+    );
+    Weierstrass {
+        b: hex(
+            "b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef",
+        ),
+        n: hex(
+            "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+        ),
+        g: (
+            hex(
+                "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7",
+            ),
+            hex(
+                "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f",
+            ),
+        ),
+        len: 48,
+        field: Field { p },
+    }
+}
+
+/// SEC 2's secp521r1.
+pub(crate) fn p521() -> Weierstrass {
+    let p = (BigUint::from(1u32) << 521u32) - 1u32;
+    Weierstrass {
+        b: hex(
+            "0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00",
+        ),
+        n: hex(
+            "01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409",
+        ),
+        g: (
+            hex(
+                "00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66",
+            ),
+            hex(
+                "011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650",
+            ),
+        ),
+        len: 66,
+        field: Field { p },
+    }
+}
+
+impl Weierstrass {
+    fn a(&self) -> BigUint {
+        &self.field.p - 3u32
+    }
+
+    /// x^3 - 3x + b.
+    fn rhs(&self, x: &BigUint) -> BigUint {
+        let f = &self.field;
+        f.add(
+            &f.mul(&f.mul(x, x), x),
+            &f.add(&f.mul(&self.a(), x), &self.b),
+        )
+    }
+
+    pub(crate) fn add(&self, p: &Point, q: &Point) -> Point {
+        let f = &self.field;
+        let ((x1, y1), (x2, y2)) = match (p, q) {
+            (None, q) => return q.clone(),
+            (p, None) => return p.clone(),
+            (Some(p), Some(q)) => (p, q),
+        };
+        let slope = if x1 == x2 {
+            if f.add(y1, y2) == BigUint::ZERO {
+                return None;
+            }
+            let three_x2 = f.mul(&BigUint::from(3u32), &f.mul(x1, x1));
+            f.div(&f.add(&three_x2, &self.a()), &f.add(y1, y1))
+        } else {
+            f.div(&f.sub(y2, y1), &f.sub(x2, x1))
+        };
+        let x3 = f.sub(&f.sub(&f.mul(&slope, &slope), x1), x2);
+        let y3 = f.sub(&f.mul(&slope, &f.sub(x1, &x3)), y1);
+        Some((x3, y3))
+    }
+
+    /// `k` times `p`, by double-and-add in Jacobian coordinates, with the
+    /// Explicit-Formulas Database's dbl-2001-b and add-2007-bl.
+    pub(crate) fn mul(&self, k: &BigUint, p: &Point) -> Point {
+        let f = &self.field;
+        let one = BigUint::from(1u32);
+        let (px, py) = p.as_ref()?;
+        let base = (px.clone(), py.clone(), one.clone());
+        let mut acc = (BigUint::ZERO, one.clone(), BigUint::ZERO);
+        for i in (0..k.bits()).rev() {
+            acc = self.jacobian_double(&acc);
+            if k.bit(i) {
+                acc = self.jacobian_add(&acc, &base);
+            }
+        }
+        let (x, y, z) = acc;
+        if z == BigUint::ZERO {
+            return None;
+        }
+        let z_inv = f.inv(&z);
+        let z_inv2 = f.mul(&z_inv, &z_inv);
+        Some((f.mul(&x, &z_inv2), f.mul(&y, &f.mul(&z_inv2, &z_inv))))
+    }
+
+    fn jacobian_double(&self, (x, y, z): &Jacobian) -> Jacobian {
+        let f = &self.field;
+        if *z == BigUint::ZERO || *y == BigUint::ZERO {
+            return (BigUint::ZERO, BigUint::from(1u32), BigUint::ZERO);
+        }
+        let delta = f.mul(z, z);
+        let gamma = f.mul(y, y);
+        let beta = f.mul(x, &gamma);
+        let alpha = f.mul(
+            &BigUint::from(3u32),
+            &f.mul(&f.sub(x, &delta), &f.add(x, &delta)),
+        );
+        let x3 = f.sub(&f.mul(&alpha, &alpha), &f.mul(&BigUint::from(8u32), &beta));
+        let y_plus_z = f.add(y, z);
+        let z3 = f.sub(&f.sub(&f.mul(&y_plus_z, &y_plus_z), &gamma), &delta);
+        let four_beta = f.mul(&BigUint::from(4u32), &beta);
+        let y3 = f.sub(
+            &f.mul(&alpha, &f.sub(&four_beta, &x3)),
+            &f.mul(&BigUint::from(8u32), &f.mul(&gamma, &gamma)),
+        );
+        (x3, y3, z3)
+    }
+
+    fn jacobian_add(&self, p: &Jacobian, q: &Jacobian) -> Jacobian {
+        let f = &self.field;
+        let ((x1, y1, z1), (x2, y2, z2)) = (p, q);
+        if *z1 == BigUint::ZERO {
+            return q.clone();
+        }
+        if *z2 == BigUint::ZERO {
+            return p.clone();
+        }
+        let z1z1 = f.mul(z1, z1);
+        let z2z2 = f.mul(z2, z2);
+        let u1 = f.mul(x1, &z2z2);
+        let u2 = f.mul(x2, &z1z1);
+        let s1 = f.mul(y1, &f.mul(z2, &z2z2));
+        let s2 = f.mul(y2, &f.mul(z1, &z1z1));
+        if u1 == u2 {
+            return match s1 == s2 {
+                true => self.jacobian_double(p),
+                false => (BigUint::ZERO, BigUint::from(1u32), BigUint::ZERO),
+            };
+        }
+        let h = f.sub(&u2, &u1);
+        let two_h = f.add(&h, &h);
+        let i = f.mul(&two_h, &two_h);
+        let j = f.mul(&h, &i);
+        let r = f.add(&f.sub(&s2, &s1), &f.sub(&s2, &s1));
+        let v = f.mul(&u1, &i);
+        let x3 = f.sub(&f.sub(&f.mul(&r, &r), &j), &f.add(&v, &v));
+        let s1j = f.mul(&s1, &j);
+        let y3 = f.sub(&f.mul(&r, &f.sub(&v, &x3)), &f.add(&s1j, &s1j));
+        let z1_plus_z2 = f.add(z1, z2);
+        let z3 = f.mul(
+            &f.sub(&f.sub(&f.mul(&z1_plus_z2, &z1_plus_z2), &z1z1), &z2z2),
+            &h,
+        );
+        (x3, y3, z3)
+    }
+
+    pub(crate) fn base(&self) -> Point {
+        Some(self.g.clone())
+    }
+
+    /// SEC 1's uncompressed encoding of a point other than the identity.
+    pub(crate) fn encode(&self, point: &Point) -> Vec<u8> {
+        let (x, y) = point.as_ref().expect("the identity has no encoding here");
+        [&[4][..], &be_bytes(x, self.len), &be_bytes(y, self.len)].concat()
+    }
+
+    /// A point from its uncompressed or compressed SEC 1 encoding, if that
+    /// is a point on the curve other than the identity.
+    pub(crate) fn decode(&self, bytes: &[u8]) -> Option<(BigUint, BigUint)> {
+        let (tag, rest) = bytes.split_first()?;
+        let x = BigUint::from_bytes_be(rest.get(..self.len)?);
+        if x >= self.field.p {
+            return None;
+        }
+        let y = match (tag, rest.len()) {
+            (4, n) if n == 2 * self.len => {
+                let y = BigUint::from_bytes_be(&rest[self.len..]);
+                (y < self.field.p && self.field.mul(&y, &y) == self.rhs(&x)).then_some(y)?
+            }
+            (2 | 3, n) if n == self.len => {
+                let y = self.field.sqrt_3_mod_4(&self.rhs(&x))?;
+                match y.bit(0) == (*tag == 3) {
+                    true => y,
+                    false => self.field.neg(&y),
+                }
+            }
+            _ => return None,
+        };
+        Some((x, y))
+    }
+
+    /// The public key of the private scalar `d`, uncompressed.
+    pub(crate) fn public_key(&self, d: &[u8]) -> Vec<u8> {
+        self.encode(&self.mul(&BigUint::from_bytes_be(d), &self.base()))
+    }
+
+    /// The ECDH secret, the x-coordinate of `d` times `peer`, if `peer` is a
+    /// point on the curve.
+    pub(crate) fn agree(&self, d: &[u8], peer: &[u8]) -> Option<Vec<u8>> {
+        let peer = self.decode(peer)?;
+        let (x, _) = self.mul(&BigUint::from_bytes_be(d), &Some(peer))?;
+        Some(be_bytes(&x, self.len))
+    }
+
+    /// SEC 1's `e`: the digest's leftmost bits, as many as `n` has.
+    fn digest_to_int(&self, digest: &[u8]) -> BigUint {
+        let e = BigUint::from_bytes_be(digest);
+        let bits = 8 * digest.len() as u64;
+        match bits > self.n.bits() {
+            true => e >> (bits - self.n.bits()),
+            false => e,
+        }
+    }
+
+    /// ECDSA's signature over `digest` under the private scalar `d`, as
+    /// `r || s`, with a nonce hashed from both.
+    pub(crate) fn sign(&self, d: &[u8], digest: &[u8]) -> Vec<u8> {
+        let scalar = Field { p: self.n.clone() };
+        let d_int = BigUint::from_bytes_be(d);
+        let e = self.digest_to_int(digest);
+        for counter in 0u8.. {
+            let seed = sha512(&[d, digest, &[counter]].concat());
+            let k = BigUint::from_bytes_be(&seed) % (&self.n - 1u32) + 1u32;
+            let Some((x, _)) = self.mul(&k, &self.base()) else {
+                continue;
+            };
+            let r = x % &self.n;
+            let s = scalar.div(&scalar.add(&e, &scalar.mul(&r, &d_int)), &k);
+            if r != BigUint::ZERO && s != BigUint::ZERO {
+                return [be_bytes(&r, self.len), be_bytes(&s, self.len)].concat();
+            }
+        }
+        unreachable!()
+    }
+
+    /// Whether `signature`, as `r || s`, is ECDSA's over `digest` under the
+    /// encoded public key.
+    pub(crate) fn verify(&self, public_key: &[u8], digest: &[u8], signature: &[u8]) -> bool {
+        let Some(q) = self.decode(public_key) else {
+            return false;
+        };
+        if signature.len() != 2 * self.len {
+            return false;
+        }
+        let r = BigUint::from_bytes_be(&signature[..self.len]);
+        let s = BigUint::from_bytes_be(&signature[self.len..]);
+        let in_range = |x: &BigUint| *x != BigUint::ZERO && *x < self.n;
+        if !in_range(&r) || !in_range(&s) {
+            return false;
+        }
+        let scalar = Field { p: self.n.clone() };
+        let w = scalar.inv(&s);
+        let u1 = scalar.mul(&self.digest_to_int(digest), &w);
+        let u2 = scalar.mul(&r, &w);
+        let point = self.add(&self.mul(&u1, &self.base()), &self.mul(&u2, &Some(q)));
+        point.is_some_and(|(x, _)| x % &self.n == r)
+    }
+}
+
+/// edwards25519, -x^2 + y^2 = 1 + d x^2 y^2 over 2^255 - 19, from RFC 8032.
+pub(crate) struct Edwards {
+    pub(crate) field: Field,
+    d: BigUint,
+    /// The base point's prime order.
+    pub(crate) l: BigUint,
+    base: (BigUint, BigUint),
+    sqrt_m1: BigUint,
+}
+
+/// An affine edwards25519 point; the identity is (0, 1).
+pub(crate) type EdPoint = (BigUint, BigUint);
+
+/// An edwards25519 point in extended coordinates, `(X / Z, Y / Z)` with
+/// `T = XY / Z`.
+type Extended = (BigUint, BigUint, BigUint, BigUint);
+
+pub(crate) fn edwards25519() -> Edwards {
+    let field = Field {
+        p: (BigUint::from(1u32) << 255u32) - 19u32,
+    };
+    let d = field.div(
+        &field.neg(&BigUint::from(121665u32)),
+        &BigUint::from(121666u32),
+    );
+    let l = (BigUint::from(1u32) << 252u32) + dec("27742317777372353535851937790883648493");
+    let y = field.div(&BigUint::from(4u32), &BigUint::from(5u32));
+    let sqrt_m1 = field.pow(&BigUint::from(2u32), &((&field.p - 1u32) >> 2));
+    let mut curve = Edwards {
+        field,
+        d,
+        l,
+        base: (BigUint::ZERO, y.clone()),
+        sqrt_m1,
+    };
+    curve.base = curve.decode(&curve.encode(&(BigUint::ZERO, y))).unwrap();
+    curve
+}
+
+impl Edwards {
+    pub(crate) fn identity() -> EdPoint {
+        (BigUint::ZERO, BigUint::from(1u32))
+    }
+
+    /// The complete twisted Edwards addition law.
+    pub(crate) fn add(&self, (x1, y1): &EdPoint, (x2, y2): &EdPoint) -> EdPoint {
+        let f = &self.field;
+        let one = BigUint::from(1u32);
+        let dxxyy = f.mul(&self.d, &f.mul(&f.mul(x1, x2), &f.mul(y1, y2)));
+        let x3 = f.div(&f.add(&f.mul(x1, y2), &f.mul(x2, y1)), &f.add(&one, &dxxyy));
+        let y3 = f.div(&f.add(&f.mul(y1, y2), &f.mul(x1, x2)), &f.sub(&one, &dxxyy));
+        (x3, y3)
+    }
+
+    /// `k` times `p`, by double-and-add in extended coordinates
+    /// `(X : Y : Z : T)`, with the Explicit-Formulas Database's complete
+    /// add-2008-hwcd-3 for a = -1.
+    pub(crate) fn mul(&self, k: &BigUint, (x, y): &EdPoint) -> EdPoint {
+        let f = &self.field;
+        let one = BigUint::from(1u32);
+        let two_d = f.add(&self.d, &self.d);
+        let add = |(x1, y1, z1, t1): &Extended, (x2, y2, z2, t2): &Extended| -> Extended {
+            let a = f.mul(&f.sub(y1, x1), &f.sub(y2, x2));
+            let b = f.mul(&f.add(y1, x1), &f.add(y2, x2));
+            let c = f.mul(&f.mul(t1, &two_d), t2);
+            let d = f.mul(&f.add(z1, z1), z2);
+            let (e, ff, g, h) = (f.sub(&b, &a), f.sub(&d, &c), f.add(&d, &c), f.add(&b, &a));
+            (f.mul(&e, &ff), f.mul(&g, &h), f.mul(&ff, &g), f.mul(&e, &h))
+        };
+        let base = (x.clone(), y.clone(), one.clone(), f.mul(x, y));
+        let mut acc = (BigUint::ZERO, one.clone(), one, BigUint::ZERO);
+        for i in (0..k.bits()).rev() {
+            acc = add(&acc, &acc);
+            if k.bit(i) {
+                acc = add(&acc, &base);
+            }
+        }
+        let z_inv = f.inv(&acc.2);
+        (f.mul(&acc.0, &z_inv), f.mul(&acc.1, &z_inv))
+    }
+
+    pub(crate) fn base(&self) -> EdPoint {
+        self.base.clone()
+    }
+
+    /// RFC 8032 section 5.1.2's encoding.
+    pub(crate) fn encode(&self, (x, y): &EdPoint) -> [u8; 32] {
+        let mut out = [0u8; 32];
+        let bytes = y.to_bytes_le();
+        out[..bytes.len()].copy_from_slice(&bytes);
+        out[31] |= (x.bit(0) as u8) << 7;
+        out
+    }
+
+    /// RFC 8032 section 5.1.3's decoding, which refuses a `y` of `p` or
+    /// more, and `x = 0` with the sign bit set.
+    pub(crate) fn decode(&self, bytes: &[u8; 32]) -> Option<EdPoint> {
+        let f = &self.field;
+        let sign = bytes[31] >> 7 == 1;
+        let mut y = *bytes;
+        y[31] &= 0x7f;
+        let y = BigUint::from_bytes_le(&y);
+        if y >= f.p {
+            return None;
+        }
+        let one = BigUint::from(1u32);
+        let yy = f.mul(&y, &y);
+        let xx = f.div(&f.sub(&yy, &one), &f.add(&f.mul(&self.d, &yy), &one));
+        let mut x = f.pow(&xx, &((&f.p + 3u32) >> 3));
+        if f.mul(&x, &x) != xx {
+            x = f.mul(&x, &self.sqrt_m1);
+        }
+        if f.mul(&x, &x) != xx || (x == BigUint::ZERO && sign) {
+            return None;
+        }
+        if x.bit(0) != sign {
+            x = f.neg(&x);
+        }
+        Some((x, y))
+    }
+}
+
+/// RFC 7748 X448 over integers, branching on each scalar bit. Use the
+/// expanded Montgomery doubling formula and differential addition with
+/// known difference u, independent of the production ladder's a24.
+pub(crate) fn x448(scalar: &[u8; 56], peer: &[u8; 56]) -> [u8; 56] {
+    let one = BigUint::from(1u32);
+    let f = Field {
+        p: (&one << 448) - (&one << 224) - &one,
+    };
+    let u = f.reduce(&BigUint::from_bytes_le(peer));
+    let mut k = BigUint::from_bytes_le(scalar);
+    k.set_bit(447, true);
+    k.set_bit(1, false);
+    k.set_bit(0, false);
+    let square = |x: BigUint| f.mul(&x, &x);
+    let mut p = (one.clone(), BigUint::ZERO);
+    let mut q = (u.clone(), one);
+    for i in (0..448).rev() {
+        let ((x, z), (y, w)) = (&p, &q);
+        let sum = (
+            square(f.sub(&(x * y), &(z * w))),
+            f.mul(&u, &square(f.sub(&(x * w), &(y * z)))),
+        );
+        let (x, z) = if k.bit(i) { &q } else { &p };
+        let double = (
+            square(f.sub(&(x * x), &(z * z))),
+            f.mul(&(4u32 * x * z), &(x * x + 156326u32 * x * z + z * z)),
+        );
+        (p, q) = if k.bit(i) {
+            (sum, double)
+        } else {
+            (double, sum)
+        };
+    }
+    let bytes = f.div(&p.0, &p.1).to_bytes_le();
+    let mut out = [0; 56];
+    out[..bytes.len()].copy_from_slice(&bytes);
+    out
+}
+
+/// Curve448 (`y^2 = x^3 + 156326 x^2 + x`) and edwards448 (`x^2 + y^2 = 1 - 39081 x^2 y^2`)
+/// over `p = 2^448 - 2^224 - 1`, directly from RFC 7748 and RFC 8032.
+pub(crate) struct Edwards448 {
+    pub(crate) field: Field,
+    d: BigUint,
+    /// The base point's prime order `L`.
+    pub(crate) l: BigUint,
+    base: EdPoint,
+}
+
+pub(crate) fn edwards448() -> Edwards448 {
+    let p = (BigUint::from(1u32) << 448u32) - (BigUint::from(1u32) << 224u32) - 1u32;
+    let field = Field { p };
+    let d = field.neg(&BigUint::from(39081u32));
+    let l = (BigUint::from(1u32) << 446u32)
+        - dec("13818066809895115352007386748515426880336692474882178609894547503885");
+    let bx = dec(
+        "224580040295924300187604334099896036246789641632564134246125461686950415467406032909029192869357953282578032075146446173674602635247710",
+    );
+    let by = dec(
+        "298819210078481492676017930443930673437544040154080242095928241372331506189835876003536878655418784733982303233503462500531545062832660",
+    );
+    let one = BigUint::from(1u32);
+    let xx = field.mul(&bx, &bx);
+    let yy = field.mul(&by, &by);
+    assert_eq!(
+        field.add(&xx, &yy),
+        field.add(&one, &field.mul(&d, &field.mul(&xx, &yy)))
+    );
+    Edwards448 {
+        field,
+        d,
+        l,
+        base: (bx, by),
+    }
+}
+
+/// Textbook FIPS 202 SHAKE256 producing 114 bytes, independent of rind's `mid::sha3`.
+fn shake256_114(parts: &[&[u8]]) -> [u8; 114] {
+    const RC: [u64; 24] = [
+        0x0000_0000_0000_0001,
+        0x0000_0000_0000_8082,
+        0x8000_0000_0000_808a,
+        0x8000_0000_8000_8000,
+        0x0000_0000_0000_808b,
+        0x0000_0000_8000_0001,
+        0x8000_0000_8000_8081,
+        0x8000_0000_0000_8009,
+        0x0000_0000_0000_008a,
+        0x0000_0000_0000_0088,
+        0x0000_0000_8000_8009,
+        0x0000_0000_8000_000a,
+        0x0000_0000_8000_808b,
+        0x8000_0000_0000_008b,
+        0x8000_0000_0000_8089,
+        0x8000_0000_0000_8003,
+        0x8000_0000_0000_8002,
+        0x8000_0000_0000_0080,
+        0x0000_0000_0000_800a,
+        0x8000_0000_8000_000a,
+        0x8000_0000_8000_8081,
+        0x8000_0000_0000_8080,
+        0x0000_0000_8000_0001,
+        0x8000_0000_8000_8008,
+    ];
+    const RHO: [u32; 25] = [
+        0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56,
+        14,
+    ];
+    fn keccak_f1600(st: &mut [u64; 25]) {
+        for &rc in &RC {
+            let mut c = [0u64; 5];
+            for x in 0..5 {
+                c[x] = st[x] ^ st[x + 5] ^ st[x + 10] ^ st[x + 15] ^ st[x + 20];
+            }
+            for x in 0..5 {
+                let d = c[(x + 4) % 5] ^ c[(x + 1) % 5].rotate_left(1);
+                for y in 0..5 {
+                    st[x + 5 * y] ^= d;
+                }
+            }
+            let mut b = [0u64; 25];
+            for x in 0..5 {
+                for y in 0..5 {
+                    b[y + 5 * ((2 * x + 3 * y) % 5)] = st[x + 5 * y].rotate_left(RHO[x + 5 * y]);
+                }
+            }
+            for y in 0..5 {
+                for x in 0..5 {
+                    st[x + 5 * y] =
+                        b[x + 5 * y] ^ ((!b[(x + 1) % 5 + 5 * y]) & b[(x + 2) % 5 + 5 * y]);
+                }
+            }
+            st[0] ^= rc;
+        }
+    }
+
+    const RATE: usize = 136; // SHAKE256 rate in bytes
+    let mut state = [0u8; 200];
+    let mut pos = 0usize;
+    let permute = |bytes: &mut [u8; 200]| {
+        let mut st = [0u64; 25];
+        for i in 0..25 {
+            st[i] = u64::from_le_bytes(bytes[8 * i..8 * i + 8].try_into().unwrap());
+        }
+        keccak_f1600(&mut st);
+        for i in 0..25 {
+            bytes[8 * i..8 * i + 8].copy_from_slice(&st[i].to_le_bytes());
+        }
+    };
+    for part in parts {
+        for &byte in *part {
+            state[pos] ^= byte;
+            pos += 1;
+            if pos == RATE {
+                permute(&mut state);
+                pos = 0;
+            }
+        }
+    }
+    state[pos] ^= 0x1f;
+    state[RATE - 1] ^= 0x80;
+    permute(&mut state);
+
+    let mut out = [0u8; 114];
+    out.copy_from_slice(&state[..114]);
+    out
+}
+
+impl Edwards448 {
+    pub(crate) fn identity() -> EdPoint {
+        (BigUint::ZERO, BigUint::from(1u32))
+    }
+
+    pub(crate) fn base(&self) -> EdPoint {
+        self.base.clone()
+    }
+
+    /// Complete untwisted Edwards addition (`x^2 + y^2 = 1 + d x^2 y^2`).
+    pub(crate) fn add(&self, (x1, y1): &EdPoint, (x2, y2): &EdPoint) -> EdPoint {
+        let f = &self.field;
+        let one = BigUint::from(1u32);
+        let dxxyy = f.mul(&self.d, &f.mul(&f.mul(x1, x2), &f.mul(y1, y2)));
+        let x3 = f.div(&f.add(&f.mul(x1, y2), &f.mul(y1, x2)), &f.add(&one, &dxxyy));
+        let y3 = f.div(&f.sub(&f.mul(y1, y2), &f.mul(x1, x2)), &f.sub(&one, &dxxyy));
+        (x3, y3)
+    }
+
+    /// Projective double-and-add on `x^2 + y^2 = 1 + d x^2 y^2` (RFC 8032 section 5.2.4).
+    pub(crate) fn mul(&self, k: &BigUint, (x, y): &EdPoint) -> EdPoint {
+        let f = &self.field;
+        let one = BigUint::from(1u32);
+        let add_proj = |(x1, y1, z1): &(BigUint, BigUint, BigUint),
+                        (x2, y2, z2): &(BigUint, BigUint, BigUint)| {
+            let a = f.mul(z1, z2);
+            let b = f.mul(&a, &a);
+            let c = f.mul(x1, x2);
+            let d = f.mul(y1, y2);
+            let e = f.mul(&self.d, &f.mul(&c, &d));
+            let ff = f.sub(&b, &e);
+            let g = f.add(&b, &e);
+            let h = f.mul(&f.add(x1, y1), &f.add(x2, y2));
+            let x3 = f.mul(&f.mul(&a, &ff), &f.sub(&f.sub(&h, &c), &d));
+            let y3 = f.mul(&f.mul(&a, &g), &f.sub(&d, &c));
+            let z3 = f.mul(&ff, &g);
+            (x3, y3, z3)
+        };
+        let base = (x.clone(), y.clone(), one.clone());
+        let mut acc = (BigUint::ZERO, one.clone(), one);
+        for i in (0..k.bits()).rev() {
+            acc = add_proj(&acc, &acc);
+            if k.bit(i) {
+                acc = add_proj(&acc, &base);
+            }
+        }
+        let z_inv = f.inv(&acc.2);
+        (f.mul(&acc.0, &z_inv), f.mul(&acc.1, &z_inv))
+    }
+
+    /// RFC 8032 section 5.2.2's encoding.
+    pub(crate) fn encode(&self, (x, y): &EdPoint) -> [u8; 57] {
+        let mut out = [0u8; 57];
+        let bytes = y.to_bytes_le();
+        out[..bytes.len()].copy_from_slice(&bytes);
+        out[56] = (x.bit(0) as u8) << 7;
+        out
+    }
+
+    /// RFC 8032 section 5.2.3's canonical decoding.
+    pub(crate) fn decode(&self, bytes: &[u8; 57]) -> Option<EdPoint> {
+        let f = &self.field;
+        if bytes[56] != 0x00 && bytes[56] != 0x80 {
+            return None;
+        }
+        let sign = bytes[56] == 0x80;
+        let y = BigUint::from_bytes_le(&bytes[..56]);
+        if y >= f.p {
+            return None;
+        }
+        let one = BigUint::from(1u32);
+        let yy = f.mul(&y, &y);
+        let xx = f.div(&f.sub(&one, &yy), &f.sub(&one, &f.mul(&self.d, &yy)));
+        let mut x = f.sqrt_3_mod_4(&xx)?;
+        if x == BigUint::ZERO && sign {
+            return None;
+        }
+        if x.bit(0) != sign {
+            x = f.neg(&x);
+        }
+        Some((x, y))
+    }
+
+    /// RFC 8032 section 5.2.5's public key derivation from a 57-byte seed.
+    pub(crate) fn public_key(&self, seed: &[u8; 57]) -> [u8; 57] {
+        let h = shake256_114(&[seed]);
+        let mut s_bytes = [0u8; 57];
+        s_bytes.copy_from_slice(&h[..57]);
+        s_bytes[0] &= 252;
+        s_bytes[55] |= 128;
+        s_bytes[56] = 0;
+        let s = BigUint::from_bytes_le(&s_bytes);
+        self.encode(&self.mul(&s, &self.base))
+    }
+
+    /// RFC 8032 section 5.2.6's pure Ed448 (empty context) signing.
+    pub(crate) fn sign(&self, seed: &[u8; 57], message: &[u8]) -> [u8; 114] {
+        const DOM4_EMPTY: &[u8] = b"SigEd448\x00\x00";
+        let h = shake256_114(&[seed]);
+        let mut s_bytes = [0u8; 57];
+        s_bytes.copy_from_slice(&h[..57]);
+        s_bytes[0] &= 252;
+        s_bytes[55] |= 128;
+        s_bytes[56] = 0;
+        let s = BigUint::from_bytes_le(&s_bytes);
+        let prefix = &h[57..114];
+        let pk = self.encode(&self.mul(&s, &self.base));
+
+        let r_hash = shake256_114(&[DOM4_EMPTY, prefix, message]);
+        let r = BigUint::from_bytes_le(&r_hash) % &self.l;
+        let r_enc = self.encode(&self.mul(&r, &self.base));
+
+        let k_hash = shake256_114(&[DOM4_EMPTY, &r_enc, &pk, message]);
+        let k = BigUint::from_bytes_le(&k_hash) % &self.l;
+        let sig_s = (r + k * s) % &self.l;
+
+        let mut sig = [0u8; 114];
+        sig[..57].copy_from_slice(&r_enc);
+        let sig_s_bytes = sig_s.to_bytes_le();
+        sig[57..57 + sig_s_bytes.len()].copy_from_slice(&sig_s_bytes);
+        sig
+    }
+
+    /// RFC 8032 section 5.2.7's pure Ed448 (empty context) cofactored verification.
+    pub(crate) fn verify(&self, pk: &[u8; 57], message: &[u8], sig: &[u8; 114]) -> bool {
+        const DOM4_EMPTY: &[u8] = b"SigEd448\x00\x00";
+        let Some(a) = self.decode(pk) else {
+            return false;
+        };
+        let r_bytes: [u8; 57] = sig[..57].try_into().unwrap();
+        let Some(r) = self.decode(&r_bytes) else {
+            return false;
+        };
+        let s = BigUint::from_bytes_le(&sig[57..114]);
+        if s >= self.l {
+            return false;
+        }
+        let k_hash = shake256_114(&[DOM4_EMPTY, &r_bytes, pk, message]);
+        let k = BigUint::from_bytes_le(&k_hash) % &self.l;
+        let four = BigUint::from(4u32);
+        let lhs = self.mul(&(&four * &s), &self.base);
+        let rhs = self.add(&self.mul(&four, &r), &self.mul(&(&four * &k), &a));
+        lhs == rhs
+    }
+}

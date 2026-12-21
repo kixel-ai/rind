@@ -36,9 +36,24 @@ def withRet (rb : Nat) (c : Prog isa) : Prog isa := .seq c (.block (retFix rb))
 /-- `str q31, [x9, #16k]` for each `k` of `ks`. -/
 def scrubStoresL (ks : List Nat) : List Instr := ks.map fun k => .strq .v31 .x9 (16 * k)
 
+/-- `scrubStoresL ks`, in pairs (`stp q31, q31`) where two in a row are
+neighbours and the offset is one `stp` takes. -/
+def scrubPairsL : List Nat → List Instr
+  | [] => []
+  | [k] => [.strq .v31 .x9 (16 * k)]
+  | k :: j :: ks =>
+    if j = k + 1 ∧ k < 64 then .stpq .v31 .v31 .x9 (16 * k) :: scrubPairsL ks
+    else .strq .v31 .x9 (16 * k) :: scrubPairsL (j :: ks)
+
+/-- The stores that zero the granules `ks` of a frame of `W` bytes: in pairs up
+to 112 bytes. With pairs in larger frames, short HMAC-SHA-256 measured up to 1.5%
+slower. -/
+def scrubFillL (W : Nat) (ks : List Nat) : List Instr :=
+  if W ≤ 112 then scrubPairsL ks else scrubStoresL ks
+
 /-- The frame of `W` bytes, with its 16-byte granules `ks` zeroed. -/
 def scrubTailG (W : Nat) (ks : List Nat) : Prog isa :=
-  .frame (.alloc W) (.block (.vop (.movi0 .v31) :: .addSp .x9 0 :: scrubStoresL ks)) (.free W)
+  .frame (.alloc W) (.block (.vop (.movi0 .v31) :: .addSp .x9 0 :: scrubFillL W ks)) (.free W)
 
 /-- One pass of the zeroing loop: the four granules at `x9` zeroed, `x9`
 past them and `x10`, the passes left, one fewer. -/
@@ -63,7 +78,7 @@ def scrubTailL (W : Nat) : Prog isa :=
   .frame (.alloc (W - 4080)) (.frame (.alloc 4080) (scrubLoopBody W) (.free 4080)) (.free (W - 4080))
 
 /-- The frame of `W` bytes, zeroed: by a store for each granule below 256
-bytes, and from there, where the loop is the shorter code, by a loop. -/
+bytes (in pairs), and from there, where the loop is the shorter code, by a loop. -/
 def scrubTail (W : Nat) : Prog isa :=
   if 256 ≤ W then scrubTailLoop W else scrubTailG W (List.range (W / 16))
 
@@ -109,6 +124,47 @@ def clearsOf (cl : Clear) : List Instr :=
 /-- `clearsOf Clear.all`. -/
 abbrev clearsAll : List Instr := clearsOf Clear.all
 
+/-- The registers `clearRegs` clears, of `allGprs`: all but `x9`, which holds
+its caller's return address. -/
+def callGprs : List Reg :=
+  [.x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17]
+
+/-- The high halves of `his` cleared, from `v31`, which is zero
+(`mov v.d[1], v31.d[0]`). -/
+def clearHis (his : List VReg) : List Instr := his.map fun v => .vop (.insE .d2 v 1 .v31 0)
+
+/-- `vg_clear_regs`: clears every register the calling convention does not
+preserve but `x0`, `x9` and the high halves of `v8`–`v15`, and the flags. The
+functions that return after clearing many registers call it rather than hold
+a copy of these instructions each. -/
+def clearRegs : Prog isa := .block (clearsOf ⟨callGprs, allVecs, []⟩)
+
+/-- `vg_clear_regs_hi`: `clearRegs`, and the high halves of `v8`–`v15`. -/
+def clearRegsHi : Prog isa := .block (clearsOf ⟨callGprs, allVecs, []⟩ ++ clearHis hiVecs)
+
+/-- Whether the clears of the high halves `his` are part of the function
+called (`clearRegsHi`), which clears them all: where there are many. -/
+def allHis (his : List VReg) : Bool := 5 ≤ his.length
+
+/-- The high halves that the clears of `cl` as a call clear: `his` after the
+call, or all of them in it (`allHis`). -/
+def callHis (his : List VReg) : List VReg := if allHis his then hiVecs else his
+
+/-- A call of `clearRegs` and the clears of the high halves `his`, or a call of
+`clearRegsHi` (`allHis`). The call leaves its return address in `x30`, where the
+function's own was: `x9` keeps that, which the caller left in `x30`, so it may
+stay there. -/
+def clearsCall (his : List VReg) : Prog isa :=
+  .seq (.block [.addImm .x .x9 .x30 0])
+    (if allHis his then
+      .seq (.call "vg_clear_regs_hi" clearRegsHi) (.block [.addImm .x .x30 .x9 0])
+    else
+      .seq (.call "vg_clear_regs" clearRegs) (.block (.addImm .x .x30 .x9 0 :: clearHis his)))
+
+/-- The clears of `cl`, by a call that clears every register of `allGprs` and
+`allVecs` (`clearsCall`) if `b`, else in place. -/
+def clearCode (b : Bool) (cl : Clear) : Prog isa := if b then clearsCall cl.his else .block (clearsOf cl)
+
 /-- `c`, then the registers of `cl` cleared but the result's `rb` bits of
 `x0`, and the `W` bytes below the stack pointer zeroed: what returns without
 secret residue whatever `c` leaves, for code whose frames stay within those
@@ -119,5 +175,16 @@ def scrubAll (W rb : Nat) (cl : Clear) (c : Prog isa) : Prog isa :=
 /-- `scrubAll` for `4080 < W < 8176` bytes of stack, zeroed by `scrubTailL`. -/
 def scrubAllL (W rb : Nat) (cl : Clear) (c : Prog isa) : Prog isa :=
   .seq (withRet rb (.seq c (.block (clearsOf cl)))) (scrubTailL W)
+
+/-- `scrubAll`, with the registers cleared by a call of the function that such
+functions share (`clearsCall`), for those that take long enough for a call not
+to matter: the cleanup of a function that writes most registers is then four
+instructions in place of some forty. -/
+def scrubAllC (W rb : Nat) (cl : Clear) (c : Prog isa) : Prog isa :=
+  if W < 16 then withRet rb (.seq c (clearCode true cl)) else .seq (withRet rb (.seq c (clearCode true cl))) (scrubTail W)
+
+/-- `scrubAllL`, with the registers cleared as `scrubAllC`'s. -/
+def scrubAllLC (W rb : Nat) (cl : Clear) (c : Prog isa) : Prog isa :=
+  .seq (withRet rb (.seq c (clearCode true cl))) (scrubTailL W)
 
 end VG.Impl.Scrub.AArch64

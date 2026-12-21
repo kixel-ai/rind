@@ -53,13 +53,13 @@ def mulStep (t c ai : Reg) (src : Src) : List Instr :=
     .alu .add t (.reg .rax), .alu .adc .rdx (.imm 0), .mov c (.reg .rdx)]
 
 /-- `r8–r11 = 0`. -/
-def zero4 : List Instr := [.mov32 .r8 (.imm 0), .mov32 .r9 (.imm 0), .mov32 .r10 (.imm 0),
-  .mov32 .r11 (.imm 0)]
+def zero4 : List Instr := [.alu32 .xor .r8 (.reg .r8), .alu32 .xor .r9 (.reg .r9), .alu32 .xor .r10 (.reg .r10),
+  .alu32 .xor .r11 (.reg .r11)]
 
 /-- Row `i` of a product: `t[i..i+4] += a_i · b`, `a_i` from `[rdi + a + 8i]`,
 `b` from `[rdi + b]`. -/
 def row (a b i : Nat) : List Instr :=
-  [.mov .rcx (.mem (sc (a + 8 * i))), .mov32 .rbp (.imm 0)] ++
+  [.mov .rcx (.mem (sc (a + 8 * i))), .alu32 .xor .rbp (.reg .rbp)] ++
     ((List.range 4).flatMap fun j => mulStep (t (i + j)) .rbp .rcx (.mem (sc (b + 8 * j)))) ++
     [.mov (t (i + 4)) (.reg .rbp)]
 
@@ -330,14 +330,14 @@ def bitAt (j : Nat) : MemOp :=
 `rbx`) of the scalar at `rsi`; then the clamped bits: `BITS[0..2] = 0` and
 `BITS[254] = 1` (RFC 7748 §5, `decodeScalar25519`). -/
 def bits : Prog isa :=
-  .seq (.block [.mov32 .rbx (.imm 0)]) (.seq (.loop (.block (
+  .seq (.block [.alu32 .xor .rbx (.reg .rbx)]) (.seq (.loop (.block (
     [.movzx8 .rax { base := .rsi, index := some .rbx }] ++
     ((List.range 8).flatMap fun j =>
       [.mov .rdx (.reg .rax)] ++ (if j = 0 then [] else [.shift .shr .rdx j]) ++
       [.alu .and .rdx (.imm 1),
         .store8 (bitAt j) .rdx]) ++
     [.alu .add .rbx (.imm 1), .alu .cmp .rbx (.imm 32)])) .ne)
-    (.block [.mov32 .rax (.imm 0), .store8 (sc BITS) .rax, .store8 (sc (BITS + 1)) .rax,
+    (.block [.alu32 .xor .rax (.reg .rax), .store8 (sc BITS) .rax, .store8 (sc (BITS + 1)) .rax,
       .store8 (sc (BITS + 2)) .rax, .mov32 .rax (.imm 1), .store8 (sc (BITS + 254)) .rax]))
 
 /-! ## The ladder
@@ -401,7 +401,7 @@ def countDown : List Instr := [.alu .sub .rbx (.imm 1)]
 /-- Before the loop: bit 255, which clamping clears, and the counter, for the
 bits 254 down to 3. -/
 def ladderStart : List Instr :=
-  [.mov32 .rax (.imm 0), .store8 (sc (BITS + 255)) .rax, .mov32 .rbx (.imm 252)]
+  [.alu32 .xor .rax (.reg .rax), .store8 (sc (BITS + 255)) .rax, .mov32 .rbx (.imm 252)]
 
 /-- After the loop: the point that bit 3 chooses, and the counter of its
 doublings. -/
@@ -426,14 +426,14 @@ def freeze (a : Nat) : List Instr :=
   [.mov .r8 (.mem (sc a)), .mov .r9 (.mem (sc (a + 8))), .mov .r10 (.mem (sc (a + 16))),
     .mov .r11 (.mem (sc (a + 24))),
     .mov .rax (.reg .r11), .shift .shr .rax 63, .movImm64 .rdx low63, .alu .and .r11 (.reg .rdx),
-    .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rax), .alu .and .rcx (.imm 19),
+    .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rax), .alu .and .rcx (.imm 19),
     .alu .add .r8 (.reg .rcx), .alu .adc .r9 (.imm 0), .alu .adc .r10 (.imm 0),
     .alu .adc .r11 (.imm 0),
     .mov .r12 (.reg .r8), .alu .add .r12 (.imm 19), .mov .r13 (.reg .r9), .alu .adc .r13 (.imm 0),
     .mov .r14 (.reg .r10), .alu .adc .r14 (.imm 0), .mov .r15 (.reg .r11),
     .alu .adc .r15 (.imm 0),
     .mov .rax (.reg .r15), .shift .shr .rax 63, .alu .and .r15 (.reg .rdx),
-    .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rax)] ++
+    .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rax)] ++
   ([(Reg.r8, Reg.r12), (.r9, .r13), (.r10, .r14), (.r11, .r15)].flatMap fun (x, y) =>
     [.alu .xor y (.reg x), .alu .and y (.reg .rcx), .alu .xor x (.reg y)])
 
@@ -580,7 +580,7 @@ def dsteps : Prog isa :=
 
 /-- `a = |[m]|` and `k` = the mask of `[m]`'s sign, through `rax`. -/
 def absMk (m : Nat) (a k : Reg) : List Instr :=
-  [.mov a (.mem (sc m)), .mov k (.reg a), .shift .shr k 63, .mov32 .rax (.imm 0), .alu .sub .rax (.reg k),
+  [.mov a (.mem (sc m)), .mov k (.reg a), .shift .shr k 63, .alu32 .xor .rax (.reg .rax), .alu .sub .rax (.reg k),
     .mov k (.reg .rax), .alu .xor a (.reg k), .alu .sub a (.reg k)]
 
 /-- `hi:lo += a · ([x] ^ k)`, through `rax` and `rdx`. -/
@@ -590,7 +590,7 @@ def term (x : Nat) (a k lo hi : Reg) : List Instr :=
 /-- Column `c` of the products `|m₁| (X ^ s₁) + |m₂| (Y ^ s₂)` (`|m₁|`, `s₁`
 in `rcx`, `r14`; `|m₂|`, `s₂` in `r13`, `r15`): `hi:lo` from `hi = 0`. -/
 def col (X Y c : Nat) (lo hi : Reg) : List Instr :=
-  .mov32 hi (.imm 0) :: (term (X + 8 * c) .rcx .r14 lo hi ++ term (Y + 8 * c) .r13 .r15 lo hi)
+  .alu32 .xor hi (.reg hi) :: (term (X + 8 * c) .rcx .r14 lo hi ++ term (Y + 8 * c) .r13 .r15 lo hi)
 
 /-- `cd = |[m₁]| [m₁ < 0] + |[m₂]| [m₂ < 0]` (from `|m|` and `s` of both), through `rax`. -/
 def cSum (cd : Reg) : List Instr :=
@@ -605,12 +605,12 @@ def cols (X Y : Nat) : List Instr :=
 row of `f` and `g`, or `rbx` with `r8 = 0` for a row of `a` and `b`; then
 `r8–r12 = r8 + |[m₁]| ([X] ^ s₁) + |[m₂]| ([Y] ^ s₂)`. -/
 def rowP (m₁ m₂ X Y : Nat) (cd : Reg) : List Instr :=
-  absMk m₁ .rcx .r14 ++ absMk m₂ .r13 .r15 ++ cSum cd ++ (if cd = .r8 then [] else [.mov32 .r8 (.imm 0)]) ++
+  absMk m₁ .rcx .r14 ++ absMk m₂ .r13 .r15 ++ cSum cd ++ (if cd = .r8 then [] else [.alu32 .xor .r8 (.reg .r8)]) ++
     cols X Y
 
 /-- `r12 -= a` if `[x + 24] ^ k` is negative. -/
 def topCorr (x : Nat) (a k : Reg) : List Instr :=
-  [.mov .rax (.mem (sc (x + 24))), .alu .xor .rax (.reg k), .shift .shr .rax 63, .mov32 .rdx (.imm 0),
+  [.mov .rax (.mem (sc (x + 24))), .alu .xor .rax (.reg k), .shift .shr .rax 63, .alu32 .xor .rdx (.reg .rdx),
     .alu .sub .rdx (.reg .rax), .alu .and .rdx (.reg a), .alu .sub .r12 (.reg .rdx)]
 
 /-- `[dst] = ([m₁] [f] + [m₂] [g]) / 2⁵⁹`: the five words, the tops
@@ -626,10 +626,10 @@ def fRow (m₁ m₂ dst : Nat) : List Instr :=
 def foldP : List Instr :=
   [.mov32 .rax (.imm 38), .mul .r12, .mov .r13 (.reg .rax), .mov .r14 (.reg .rdx),
     .mov32 .rax (.imm 37), .mul .rbx, .alu .sub .r13 (.reg .rax), .alu .sbb .r14 (.reg .rdx),
-    .mov .r15 (.reg .r14), .shift .shr .r15 63, .mov32 .rax (.imm 0), .alu .sub .rax (.reg .r15),
+    .mov .r15 (.reg .r14), .shift .shr .r15 63, .alu32 .xor .rax (.reg .rax), .alu .sub .rax (.reg .r15),
     .alu .add .r8 (.reg .r13), .alu .adc .r9 (.reg .r14), .alu .adc .r10 (.reg .rax), .alu .adc .r11 (.reg .rax),
     .alu .sbb .rdx (.reg .rdx), .alu .and .rdx (.imm 38), .alu .and .rax (.imm 38), .alu .sub .rdx (.reg .rax),
-    .mov .r15 (.reg .rdx), .shift .shr .r15 63, .mov32 .rax (.imm 0), .alu .sub .rax (.reg .r15),
+    .mov .r15 (.reg .rdx), .shift .shr .r15 63, .alu32 .xor .rax (.reg .rax), .alu .sub .rax (.reg .r15),
     .alu .add .r8 (.reg .rdx), .alu .adc .r9 (.reg .rax), .alu .adc .r10 (.reg .rax), .alu .adc .r11 (.reg .rax)]
 
 /-- `[dst] = [m₁] [a] + [m₂] [b]` modulo `p`, below `2²⁵⁶`. -/
@@ -662,12 +662,12 @@ def dinit : List Instr :=
   freeze Z2 ++ store4 dsG ++
   ((List.range 4).flatMap fun i =>
     [.movImm64 .rax (BitVec.ofNat 64 (pNat >>> (64 * i))), .store (sc (dsF + 8 * i)) .rax]) ++
-  [.mov32 .rax (.imm 0)] ++ stores dsA .rax .rax .rax .rax ++ stores dsB .rax .rax .rax .rax ++
+  [.alu32 .xor .rax (.reg .rax)] ++ stores dsA .rax .rax .rax .rax ++ stores dsB .rax .rax .rax .rax ++
   [.mov32 .rax (.imm 1), .store (sc dsB) .rax, .store (sc dsD) .rax, .mov32 .rbp (.imm 2560)]
 
 /-- `[dsK] = 2⁻⁵⁹⁰` if `f ≥ 0`, else `p - 2⁻⁵⁹⁰`. -/
 def dsel : List Instr :=
-  [.mov .rdx (.mem (sc (dsF + 24))), .shift .shr .rdx 63, .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rdx)] ++
+  [.mov .rdx (.mem (sc (dsF + 24))), .shift .shr .rdx 63, .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rdx)] ++
   ((List.range 4).flatMap fun i =>
     [.movImm64 .rax (BitVec.ofNat 64 (kInv >>> (64 * i))), .movImm64 .rdx (BitVec.ofNat 64 (kInvNeg >>> (64 * i))),
       .alu .xor .rdx (.reg .rax), .alu .and .rdx (.reg .rcx), .alu .xor .rax (.reg .rdx),
@@ -715,7 +715,7 @@ bit masked into `X1` and `X3`; then `out` into `r12`, the working space into
 `rsi` for `bits`. -/
 def setup : List Instr :=
   loadU ++ save ++ [.mov .r12 (.reg .rdi), .mov .rdi (.reg .rcx)] ++ store4 X1 ++ store4 X3 ++
-    [.mov32 .rax (.imm 0), .mov32 .rdx (.imm 1)] ++ stores X2 .rdx .rax .rax .rax ++
+    [.alu32 .xor .rax (.reg .rax), .mov32 .rdx (.imm 1)] ++ stores X2 .rdx .rax .rax .rax ++
     stores Z2 .rax .rax .rax .rax ++ stores Z3 .rdx .rax .rax .rax ++ [.store (sc SWAP) .rax]
 
 /-- `x2 · z2^(p-2)`, reduced fully, to `out`, and the saved registers
@@ -727,7 +727,7 @@ def finish (F : Field) : List Instr :=
 
 /-- The swap after the loop. -/
 def lastSwap : List Instr :=
-  [.mov .rdx (.mem (sc SWAP)), .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rdx)] ++
+  [.mov .rdx (.mem (sc SWAP)), .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rdx)] ++
   cswap X2 X3 ++ cswap Z2 Z3
 
 /-- X25519 with the ladder `lad` (which leaves the ladder's final state in the

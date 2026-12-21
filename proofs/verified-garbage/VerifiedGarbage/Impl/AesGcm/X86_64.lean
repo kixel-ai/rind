@@ -97,31 +97,6 @@ structure Fn where
   name : String
   code : Prog isa
 
-/-- An in-place certification of the compact seal leaf: its destination
-register is initialized to its source. `Fn.callBlocks` supplies this argument
-on the caller side so both layouts call the same symbol. -/
-def Fn.withSameDst (f : Fn) : Fn :=
-  ⟨f.name,.seq (.block [.mov .r10 (.reg .r8)]) f.code⟩
-
-/-- Pass the destination to the compact leaf before CALL. Other block
-functions retain their existing calling convention. -/
-def Fn.callBlocks (f : Fn) : Prog isa :=
-  match f.code with
-  | .seq (.block [.mov .r10 (.reg .r8)]) body =>
-    .seq (.block [.mov .r10 (.reg .r8)]) (.call f.name body)
-  | body => .call f.name body
-
-/-- On seal, put the identical-buffer argument at call sites of this
-particular shared block symbol. Other call targets keep their code and ABI. -/
-def placeSealArgs (target : String) : Prog isa → Prog isa
-  | .block is => .block is
-  | .seq a b => .seq (placeSealArgs target a) (placeSealArgs target b)
-  | .ite c a b => .ite c (placeSealArgs target a) (placeSealArgs target b)
-  | .loop b c => .loop (placeSealArgs target b) c
-  | .call n b => if n = target then (Fn.mk n b).callBlocks else .call n b
-  | .frame i b j => .frame i (placeSealArgs target b) j
-  | .icall i n b a => .icall i n b a
-
 /-- The implementations called: of `vg_aes_ctr32`, `vg_aes_expand_key_scratch` and
 `vg_ghash`, and the instances of `vg_aes_gcm_encrypt_blocks` and
 `vg_aes_gcm_decrypt_blocks` that call them. -/
@@ -175,7 +150,7 @@ def dstB : MemOp := { base := .rdi, index := some .r10 }
 
 /-- Copies the `rcx` (at least 1) bytes at `rsi` to `rdi`. -/
 def copyLoop : Prog isa :=
-  .seq (.block [.mov32 .r10 (imm 0)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10)])
     (.loop (.block [.movzx8 .rax srcB, .store8 dstB .rax, .alu .add .r10 (imm 1),
       .alu .cmp .r10 (.reg .rcx)]) .ne)
 
@@ -198,7 +173,7 @@ def xorIn (to : Bool) : MemOp := { base := xorInReg to, index := some .r10 }
 /-- XORs the `rcx` (at least 1) bytes at `rsi` with those at `rdi` (in place)
 or at `rbx` (out of place, `to`) into those at `rdi`. -/
 def xorLoopG (to : Bool) : Prog isa :=
-  .seq (.block [.mov32 .r10 (imm 0)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10)])
     (.loop (.block [.movzx8 .rax (xorIn to), .movzx8 .r11 srcB, .alu .xor .rax (.reg .r11), .store8 dstB .rax,
       .alu .add .r10 (imm 1), .alu .cmp .r10 (.reg .rcx)]) .ne)
 
@@ -284,7 +259,7 @@ def absorb (yo : Nat) : Prog isa :=
 def padTail (yo : Nat) : Prog isa :=
   .seq (.block [.mov .rcx (.reg .rbp), .alu .test .rcx (.reg .rcx)])
     (.ite .e (.block [])
-      (.seq (.block (([.mov32 .rax (imm 0), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
+      (.seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
           ptr .rdi .r15 tO ++ ([.mov .rsi (.reg .r12)] : List Instr)))
       (.seq copyLoop (ghash1 c yo .r15 tO))))
 
@@ -296,7 +271,7 @@ def absorbPad (yo : Nat) : Prog isa := .seq (absorbWhole c yo) (padTail c yo)
 def flush (yo : Nat) : Prog isa :=
   .seq (.block [.alu .test .rbx (.reg .rbx)])
     (.ite .e (.block [])
-      (.seq (.block (([.mov32 .rax (imm 0), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
+      (.seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
           ptr .rdi .r15 tO ++ ptr .rsi .r14 32 ++ ([.mov .rcx (.reg .rbx)] : List Instr)))
       (.seq copyLoop (ghash1 c yo .r15 tO))))
 
@@ -331,7 +306,7 @@ or out of place (`to`) from those at `rbx` into `r12`. -/
 def cryptTailG (to : Bool) : Prog isa :=
   .seq (.block [.alu .test .rbp (.reg .rbp)])
     (.ite .e (.block [])
-      (.seq (.block (([.mov32 .rax (imm 0), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax,
+      (.seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax,
           .mov .rdi (.reg .r13), .mov .rsi (.mem (at_ .r15 roundsO))] : List Instr) ++ ptr .rdx .r14 48 ++
           ptr .rcx .r14 64 ++ ([.mov32 .r8 (imm 1)] : List Instr) ++ ptr .r9 .r15 scrO))
       (.seq (.call c.ctr.name c.ctr.code)
@@ -370,10 +345,10 @@ def j012 : List Instr :=
 
 /-- `J₀` of any other nonce. -/
 def j0hash : Prog isa :=
-  .seq (.block [.mov32 .rax (imm 0), .store (at_ .r14 0) .rax, .store (at_ .r14 8) .rax,
-    .store (at_ .r15 auxO) .rbp, .mov32 .rbx (imm 0)])
+  .seq (.block [.alu32 .xor .rax (.reg .rax), .store (at_ .r14 0) .rax, .store (at_ .r14 8) .rax,
+    .store (at_ .r15 auxO) .rbp, .alu32 .xor .rbx (.reg .rbx)])
   (.seq (absorbPad c 0)
-  (.seq (.block [.mov32 .rbx (imm 0), .mov .rbp (.mem (at_ .r15 auxO))])
+  (.seq (.block [.alu32 .xor .rbx (.reg .rbx), .mov .rbp (.mem (at_ .r15 auxO))])
     (lens c 0)))
 
 /-- The first counter block `inc₃₂(J₀)`, word by word, and the accumulator zeroed. -/
@@ -381,7 +356,7 @@ def initState : List Instr :=
   [.mov32 .rax (.mem (at_ .r14 0)), .mov32 .rcx (.mem (at_ .r14 4)), .mov32 .rdx (.mem (at_ .r14 8)),
     .mov32 .rsi (.mem (at_ .r14 12)), .bswap32 .rsi, .alu32 .add .rsi (imm 1), .bswap32 .rsi,
     .store32 (at_ .r14 48) .rax, .store32 (at_ .r14 52) .rcx, .store32 (at_ .r14 56) .rdx,
-    .store32 (at_ .r14 60) .rsi, .mov32 .rax (imm 0), .store (at_ .r14 16) .rax, .store (at_ .r14 24) .rax]
+    .store32 (at_ .r14 60) .rsi, .alu32 .xor .rax (.reg .rax), .store (at_ .r14 16) .rax, .store (at_ .r14 24) .rax]
 
 /-- The streaming state for the `rbp`-byte nonce at `r12`. -/
 def j0 : Prog isa :=
@@ -392,14 +367,14 @@ def j0 : Prog isa :=
 
 /-- The `rbx` bytes of the received tag (at `rsi`), padded with zeros at `W + rO`. -/
 def recv : Prog isa :=
-  .seq (.block (([.mov32 .rax (imm 0), .store (at_ .r15 rO) .rax, .store (at_ .r15 (rO + 8)) .rax] : List Instr) ++
+  .seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 rO) .rax, .store (at_ .r15 (rO + 8)) .rax] : List Instr) ++
     ptr .rdi .r15 rO ++ ([.mov .rcx (.reg .rbx)] : List Instr)))
     copyTag
 
 /-- The first `rbx` bytes of the tag at `W + o`, padded with zeros at
 `W + vO`, compared with the received one: `eax = 1` if they are equal. -/
 def cmp (o : Nat) : Prog isa :=
-  .seq (.block (([.mov32 .rax (imm 0), .store (at_ .r15 vO) .rax, .store (at_ .r15 (vO + 8)) .rax] : List Instr) ++
+  .seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 vO) .rax, .store (at_ .r15 (vO + 8)) .rax] : List Instr) ++
     ptr .rdi .r15 vO ++ ptr .rsi .r15 o ++ ([.mov .rcx (.reg .rbx)] : List Instr)))
   (.seq copyTag
     (.block [.mov .rax (.mem (at_ .r15 vO)), .alu .xor .rax (.mem (at_ .r15 rO)),
@@ -413,7 +388,7 @@ def tagOut (src : MemOp) : List Instr :=
 
 /-- ZF is clear iff the tag length `rbx` is between 4 and 16 bytes. -/
 def tagLenOk : Prog isa :=
-  .seq (.block [.mov32 .rcx (imm 0), .alu .cmp .rbx (imm 4)])
+  .seq (.block [.alu32 .xor .rcx (.reg .rcx), .alu .cmp .rbx (imm 4)])
   (.seq (.ite .b (.block [])
       (.seq (.block [.alu .cmp .rbx (imm 17)]) (.ite .b (.block [.mov32 .rcx (imm 1)]) (.block []))))
     (.block [.alu .test .rcx (.reg .rcx)]))
@@ -425,7 +400,7 @@ def init : Prog isa :=
   .seq (.block (save .rcx ++ ([.mov .r15 (.reg .rcx), .mov .r13 (.reg .rdx), .mov .rbx (.reg .rsi),
       .shift .shr .rbx 2, .alu .add .rbx (imm 6)] : List Instr) ++ ptr .rcx .r15 scrO))
   (.seq (.call c.key.name c.key.code)
-  (.seq (.block (([.mov32 .rax (imm 0), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
+  (.seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
       .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax, .mov .rdi (.reg .r13),
       .mov .rsi (.reg .rbx)] : List Instr) ++ ptr .rdx .r15 tO ++ ptr .rcx .r13 240 ++ ([.mov32 .r8 (imm 1)] : List Instr) ++
       ptr .r9 .r15 scrO))
@@ -437,7 +412,7 @@ def initWith (t : Prog isa) : Prog isa :=
   .seq (.block (save .rcx ++ ([.mov .r15 (.reg .rcx), .mov .r13 (.reg .rdx), .mov .rbx (.reg .rsi),
       .shift .shr .rbx 2, .alu .add .rbx (imm 6)] : List Instr) ++ ptr .rcx .r15 scrO))
   (.seq (.call c.key.name c.key.code)
-  (.seq (.block (([.mov32 .rax (imm 0), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
+  (.seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
       .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax, .mov .rdi (.reg .r13),
       .mov .rsi (.reg .rbx)] : List Instr) ++ ptr .rdx .r15 tO ++ ptr .rcx .r13 240 ++ ([.mov32 .r8 (imm 1)] : List Instr) ++
       ptr .r9 .r15 scrO))
@@ -447,7 +422,7 @@ def initWith (t : Prog isa) : Prog isa :=
 `rbp`: zeroed, then `vg_ghash` over the block before it, `Hᵏ`, which makes it
 `(0 ⊕ Hᵏ) • H = Hᵏ⁺¹`; then `rbp` past it. -/
 def powStep : Prog isa :=
-  .seq (.block (([.mov32 .rax (imm 0), .store (at_ .rbp 0) .rax, .store (at_ .rbp 8) .rax] : List Instr) ++
+  .seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .rbp 0) .rax, .store (at_ .rbp 8) .rax] : List Instr) ++
       ptr .rdi .r13 240 ++ ([.mov .rsi (.reg .rbp), .mov .rdx (.reg .rbp), .alu .sub .rdx (imm 16),
       .mov32 .rcx (imm 1)] : List Instr) ++ ptr .r8 .r15 scrO))
   (.seq (.call c.gh.name c.gh.code) (.block [.alu .add .rbp (imm 16)]))
@@ -501,7 +476,7 @@ text so far left partial (none if it left none): `min (16 - rbx, rbp)`, or 0
 if `rbx = 0`, into `lenO` and `rbp`; the whole length is kept at `auxO`. -/
 def streamHead : Prog isa :=
   .seq (.block [.store (at_ .r15 auxO) .rbp, .alu .test .rbx (.reg .rbx)])
-  (.seq (.ite .e (.block [.mov32 .rcx (imm 0)]) minLen)
+  (.seq (.ite .e (.block [.alu32 .xor .rcx (.reg .rcx)]) minLen)
     (.block [.store (at_ .r15 lenO) .rcx, .mov .rbp (.reg .rcx)]))
 
 /-- Past the head: the text so far and the data kept advance by its length,
@@ -600,7 +575,7 @@ def streamFinish : Prog isa :=
 def streamVerify : Prog isa :=
   .seq (.block (finEntry 16 ++ ([.mov .rbx (.mem (at_ .rsp 8)), .store (at_ .r15 tlO) .rbx, .mov .rsi (.reg .r9)] : List Instr)))
   (.seq tagLenOk
-  (.seq (.ite .e (.block [.mov32 .rax (imm 0)])
+  (.seq (.ite .e (.block [.alu32 .xor .rax (.reg .rax)])
       (.seq recv
       (.seq (finTag c 0)
       (.seq (.block [.mov .rbx (.mem (at_ .r15 tlO))])
@@ -621,7 +596,7 @@ def oneEntry (wo : Nat) (dataOff : Nat := 8) (lenOff : Nat := 16) : List Instr :
 /-- `J₀`, then the additional data absorbed and padded. -/
 def oneAad : Prog isa :=
   .seq (j0 c)
-  (.seq (.block [.mov .r12 (.mem (at_ .r15 aadO)), .mov .rbp (.mem (at_ .r15 alenO)), .mov32 .rbx (imm 0)])
+  (.seq (.block [.mov .r12 (.mem (at_ .r15 aadO)), .mov .rbp (.mem (at_ .r15 alenO)), .alu32 .xor .rbx (.reg .rbx)])
     (absorbPad c 16))
 
 /-- The whole blocks of the data encrypted (with `f`, `vg_aes_gcm_encrypt_blocks`)
@@ -649,7 +624,7 @@ abbrev tagCiphertext (o : Nat) : Prog isa :=
     (tag c o))
 
 def oneTag (o : Nat) : Prog isa :=
-  .seq (.block [.mov .r12 (.mem (at_ .r15 dataO)), .mov .rbp (.mem (at_ .r15 lenO)), .mov32 .rbx (imm 0)])
+  .seq (.block [.mov .r12 (.mem (at_ .r15 dataO)), .mov .rbp (.mem (at_ .r15 lenO)), .alu32 .xor .rbx (.reg .rbx)])
     (tagCiphertext c o)
 
 /-- The data left, kept at `W + 200`, and its length, `lenO`: in place, the
@@ -659,7 +634,7 @@ total length at `W + 192`) in `r12`. -/
 def oneCryptBlk (to : Bool) : List Instr :=
   if to then [.mov .r12 (.mem (at_ .rsp 8)), .mov .rax (.mem (at_ .r15 tlenO)), .alu .sub .rax (.mem (at_ .r15 lenO)),
     .alu .add .r12 (.reg .rax), .mov .rbp (.mem (at_ .r15 lenO)), .mov .rbx (.mem (at_ .r15 dataO))]
-  else [.mov .r12 (.mem (at_ .r15 dataO)), .mov .rbp (.mem (at_ .r15 lenO)), .mov32 .rbx (imm 0)]
+  else [.mov .r12 (.mem (at_ .r15 dataO)), .mov .rbp (.mem (at_ .r15 lenO)), .alu32 .xor .rbx (.reg .rbx)]
 
 /-- The data left encrypted or decrypted, from the first counter block: in
 place, or out of place (`to`, fewer than 16 bytes) from the data kept at
@@ -702,7 +677,7 @@ is in `rax`. -/
 def openBody (entry : List Instr) (mid bad good : Prog isa) : Prog isa :=
   .seq (.block entry)
   (.seq tagLenOk
-  (.seq (.ite .e (.block [.mov32 .rax (imm 0)])
+  (.seq (.ite .e (.block [.alu32 .xor .rax (.reg .rax)])
       (.seq (oneAad c)
       (.seq mid
       (.seq (oneTag c uO)

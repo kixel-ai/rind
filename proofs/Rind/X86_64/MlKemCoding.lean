@@ -3,6 +3,7 @@ public import Rind.X86_64.MlKem.Funs
 public import Rind.X86_64.Blockwise
 public import Rind.MlKemCoding
 public import Rind.Bytes
+public import Rind.Loop
 public import Mathlib.Algebra.BigOperators.Fin
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.x86_64.mlkem
@@ -13,60 +14,8 @@ namespace MlKemCoding
 
 open low.generic.mlkem (MlkemPoly)
 
-/-- A counted loop: its body, run from an index below `n` on a state the
-invariant holds of, either continues to the next index, never past `n`, with a
-state it holds of, or stops with a result `post` holds of. Stopping may come
-before `n`: this states only that every result meets `post`, so a proof that
-needs the loop to run to `n` shows it separately. -/
-theorem range_loop' {σ τ : Type} (n : ℕ) (inv : ℕ → σ → Prop) (post : τ → Prop)
-    (body : core.ops.range.Range Usize × σ → Result (ControlFlow (core.ops.range.Range Usize × σ) τ))
-    (hbody : ∀ (it : core.ops.range.Range Usize) (s : σ), it.end.val = n → it.start.val ≤ n →
-      inv it.start.val s →
-      body (it, s) ⦃ r => match r with
-        | .done y => post y
-        | .cont x => x.1.end.val = n ∧ x.1.start.val = it.start.val + 1 ∧ it.start.val < n ∧
-            inv x.1.start.val x.2 ⦄)
-    (it : core.ops.range.Range Usize) (s : σ) (he : it.end.val = n) (hs : it.start.val ≤ n)
-    (hinv : inv it.start.val s) :
-    loop body (it, s) ⦃ y => post y ⦄ := by
-  apply loop.spec_decr_nat (fun x => n - x.1.start.val)
-    (fun x => x.1.end.val = n ∧ x.1.start.val ≤ n ∧ inv x.1.start.val x.2)
-  · rintro ⟨it, s⟩ ⟨he, hs, hinv⟩
-    apply WP.spec_mono (hbody it s he hs hinv)
-    rintro (x | y) h
-    · obtain ⟨h1, h2, h3, h4⟩ := h
-      exact ⟨⟨h1, by omega, h4⟩, by simp only; omega⟩
-    · exact h
-  · exact ⟨he, hs, hinv⟩
-
-theorem range_loop {σ : Type} (n : ℕ) (inv : ℕ → σ → Prop)
-    (body : core.ops.range.Range Usize × σ → Result (ControlFlow (core.ops.range.Range Usize × σ) σ))
-    (hbody : ∀ (it : core.ops.range.Range Usize) (s : σ), it.end.val = n → it.start.val ≤ n →
-      inv it.start.val s →
-      body (it, s) ⦃ r => match r with
-        | .done y => inv n y
-        | .cont x => x.1.end.val = n ∧ x.1.start.val = it.start.val + 1 ∧ it.start.val < n ∧
-            inv x.1.start.val x.2 ⦄)
-    (it : core.ops.range.Range Usize) (s : σ) (he : it.end.val = n) (hs : it.start.val ≤ n)
-    (hinv : inv it.start.val s) :
-    loop body (it, s) ⦃ y => inv n y ⦄ := by
-  apply loop.spec_decr_nat (fun x => n - x.1.start.val)
-    (fun x => x.1.end.val = n ∧ x.1.start.val ≤ n ∧ inv x.1.start.val x.2)
-  · rintro ⟨it, s⟩ ⟨he, hs, hinv⟩
-    apply WP.spec_mono (hbody it s he hs hinv)
-    rintro (x | y) h
-    · obtain ⟨h1, h2, h3, h4⟩ := h
-      exact ⟨⟨h1, by omega, h4⟩, by simp only; omega⟩
-    · exact h
-  · exact ⟨he, hs, hinv⟩
-
-theorem getElem!_set_self {α : Type _} [Inhabited α] (l : List α) (i : ℕ) (x : α) (h : i < l.length) :
-    (l.set i x)[i]! = x := by
-  simp [h]
-
-theorem getElem!_set_ne {α : Type _} [Inhabited α] (l : List α) (i j : ℕ) (x : α) (h : i ≠ j) :
-    (l.set i x)[j]! = l[j]! := by
-  simp [List.getElem!_eq_getElem?_getD, h]
+export rind.Loop (range_loop' range_loop getElem!_set_self getElem!_set_ne leNat_testBit
+  spec_bind_ok spec_bind_ret)
 
 /-- `l`, of `n` bytes, as SymCrypt's byte string. -/
 def toVec (n : ℕ) (l : List U8) (h : l.length = n) : 𝔹 n := ⟨(bv l).toArray, by simp [bv_length, h]⟩
@@ -91,28 +40,6 @@ theorem bit_toVec (n : ℕ) (l : List U8) (h : l.length = n) (k : ℕ) :
       rfl
     rw [h1, h2]
     simp
-
-/-- Bit `k` of the number little-endian bytes encode is bit `k % 8` of byte
-`k / 8`. -/
-theorem leNat_testBit : ∀ (l : List U8) (k : ℕ),
-    (leNat l).testBit k = (l[k / 8]!).val.testBit (k % 8)
-  | [], k => by
-    have : ([] : List U8)[k / 8]! = 0#u8 := rfl
-    rw [this]
-    simp [leNat]
-  | b :: l, k => by
-    have e : leNat (b :: l) = 2 ^ 8 * leNat l + b.val := by
-      simp only [leNat, List.map_cons, Nat.ofDigits_cons]
-      ring
-    have hb : b.val < 2 ^ 8 := by scalar_tac
-    rw [e, Nat.testBit_two_pow_mul_add _ hb]
-    split_ifs with h
-    · rw [Nat.div_eq_of_lt h, Nat.mod_eq_of_lt h]
-      rfl
-    · rw [leNat_testBit l (k - 8)]
-      obtain ⟨c, rfl⟩ : ∃ c, k = c + 8 := ⟨k - 8, by omega⟩
-      rw [Nat.add_sub_cancel, Nat.add_div_right _ (by norm_num), Nat.add_mod_right]
-      rfl
 
 /-- The low `d` bits of a number, as the sum of each times its power of two. -/
 theorem mod_two_pow_eq_sum (x : ℕ) : ∀ d : ℕ, x % 2 ^ d = ∑ t : Fin d, (x.testBit t).toNat * 2 ^ t.val
@@ -388,23 +315,23 @@ theorem Q_HALF_spec : mid.mlkem.Q_HALF ⦃ r => r = 1665#i16 ⦄ := by
   decide
 
 theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Message)
-    (r : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal)
+    (r : MlkemPoly)
     (iter : core.ops.range.Range Usize) (he : iter.end.val = 8) (hs : iter.start.val = 0) :
-    mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0_loop0 iter m r i ⦃ s =>
+    mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0_loop0 1665#i16 iter m r i ⦃ s =>
       s.1 = m ∧
       (∀ p, 8 * i.val ≤ p → p < 8 * i.val + 8 →
-        (s.2.1.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
-      ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + 8) → s.2.1.val[p]! = r.1.val[p]! ⦄ := by
+        (s.2.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
+      ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + 8) → s.2.val[p]! = r.val[p]! ⦄ := by
   unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0_loop0
-  apply range_loop 8 (fun j (s : mid.mlkem.Message × mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal) =>
+  apply range_loop 8 (fun j (s : mid.mlkem.Message × MlkemPoly) =>
     s.1 = m ∧
     (∀ p, 8 * i.val ≤ p → p < 8 * i.val + j →
-      (s.2.1.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
-    ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + j) → s.2.1.val[p]! = r.1.val[p]!) _ _ iter (m, r) he (by omega)
+      (s.2.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
+    ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + j) → s.2.val[p]! = r.val[p]!) _ _ iter (m, r) he (by omega)
   · rw [hs]
     exact ⟨rfl, fun p h1 h2 => by omega, fun p _ => rfl⟩
   · intro it s he hs hinv
-    obtain ⟨m', a, pd⟩ := s
+    obtain ⟨m', a⟩ := s
     obtain ⟨hm, hin, hout⟩ := hinv
     simp only at hm hin hout
     subst hm
@@ -422,8 +349,6 @@ theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Mes
         have hget : m'.val[i.val]! = i1 := by
           rw [hi1]; exact getElem!_pos m'.val i.val (by scalar_tac)
         rw [hget, hi3, UScalar.val_and, hi2, Nat.shiftRight_eq_div_pow, h1, Nat.and_two_pow_sub_one_eq_mod]
-      step with Q_HALF_spec as ⟨i4, hi4⟩
-      subst hi4
       step with ct_select_half_spec as ⟨i5, hi5⟩
       step as ⟨i6, hi6⟩
       step as ⟨i7, hi7⟩
@@ -446,11 +371,10 @@ theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Mes
       rw [this] at hin hout
       exact ⟨trivial, hin, hout⟩
 
-theorem from_message_loop_spec (m : mid.mlkem.Message)
-    (r : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal)
+theorem from_message_loop_spec (m : mid.mlkem.Message) (r : MlkemPoly)
     (iter : core.ops.range.Range Usize) (he : iter.end.val = 32) (hs : iter.start.val = 0) :
-    mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0 iter m r ⦃ s =>
-      Holds 0 3328 256 s.1.val
+    mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0 1665#i16 iter m r ⦃ s =>
+      Holds 0 3328 256 s.val
         (Polynomial.Decompress 1 (ByteDecode (toVec (32 * 1) m.val m.property) (by omega)) (by omega)) ⦄ := by
   have final : ∀ a : MlkemPoly,
       (∀ p, p < 8 * 32 → (a.val[p]!).val = (decompVal 1 ((m.val[p / 8]!).val / 2 ^ (p % 8) % 2 ^ 1) : ℤ)) →
@@ -468,9 +392,9 @@ theorem from_message_loop_spec (m : mid.mlkem.Message)
       rw [bit_toVec, Nat.testBit_div_two_pow]
       simp
   unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0
-  apply range_loop' 32 (fun j (s : mid.mlkem.Message × mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal) =>
+  apply range_loop' 32 (fun j (s : mid.mlkem.Message × MlkemPoly) =>
     s.1 = m ∧ ∀ p, p < 8 * j →
-      (s.2.1.val[p]!).val = (decompVal 1 ((m.val[p / 8]!).val / 2 ^ (p % 8) % 2 ^ 1) : ℤ)) _ _ _ iter (m, r) he
+      (s.2.val[p]!).val = (decompVal 1 ((m.val[p / 8]!).val / 2 ^ (p % 8) % 2 ^ 1) : ℤ)) _ _ _ iter (m, r) he
     (by omega)
   · rw [hs]
     exact ⟨rfl, fun p h => by omega⟩
@@ -499,19 +423,17 @@ theorem from_message_loop_spec (m : mid.mlkem.Message)
       rw [this] at hin
       exact final _ hin
 
-theorem spec_bind_ok {α β : Type} (x : α) (f : α → Result β) (P : β → Prop) (h : f x ⦃ P ⦄) :
-    (do let r ← ok x; f r) ⦃ P ⦄ := by
-  simpa using h
-
 /-- `from_message_bits` is FIPS 203's `Decompress_1(ByteDecode_1(m))`, each
 coefficient in `[0, q)`. -/
 theorem from_message_bits_spec (m : mid.mlkem.Message) :
     mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits m ⦃ r =>
       Holds 0 3328 256 r.1.val
         (Polynomial.Decompress 1 (ByteDecode (toVec (32 * 1) m.val m.property) (by omega)) (by omega)) ⦄ := by
-  unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits mid.mlkem.CoeffsMlkemPolyD.zero
-  apply spec_bind_ok (low.generic.mlkem.MlkemPoly.ZERO, ())
-  exact from_message_loop_spec m _ { start := 0#usize, «end» := 32#usize } rfl rfl
+  unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits
+  step with Q_HALF_spec as ⟨q, hq⟩
+  subst hq
+  step with from_message_loop_spec m _ { start := 0#usize, «end» := 32#usize } rfl rfl as ⟨a, ha⟩
+  exact (WP.spec_ok _).2 ha
 
 /-- `compress_1` is FIPS 203's `Compress_1`, of a coefficient in `[0, q)`. -/
 theorem compress_1_spec (x : I16) (h0 : 0 ≤ x.val) (h1 : x.val < 3329) :
@@ -553,11 +475,6 @@ theorem compress_1_spec (x : I16) (h0 : 0 ≤ x.val) (h1 : x.val < 3329) :
     rw [hi3, UScalar.val_and, hx4, hx3v, Nat.shiftRight_eq_div_pow, h1, Nat.and_two_pow_sub_one_eq_mod]
   rw [UScalar.cast_val_eq, hi3v, compress_1_exact v hvlt]
   exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-
-theorem spec_bind_ret {α : Type} (x : Result α) (P : α → Prop) (h : x ⦃ P ⦄) :
-    (do let r ← x; ok r) ⦃ P ⦄ := by
-  step with h as ⟨r, hr⟩
-  exact hr
 
 /-- `Compress_1` of coefficient `p` of `a`, as a number. -/
 def comp1 (a : List I16) (p : ℕ) : ℕ := (2 * (2 ^ 1 * (a[p]!).val.toNat) + 3329) / (2 * 3329) % 2

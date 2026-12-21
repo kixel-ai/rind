@@ -40,12 +40,8 @@ If taken, #141's changes land as it carries them:
 - No assembly is added: both routines are already imported and are s2n-bignum's proven ones, so `admin/prove bytes` has nothing new to check, but #141 did not run it on this selection. Run it.
 - Lean, so the ✓ keeps covering every core: `P256.check_ecdh` is declared in `proofs/Rind/{Aarch64,X86_64}/FunsExternal.lean`, and `RunsP256`, which covers both outcomes of the dispatch (VG, the default on most Arm cores, and the narrow routines), gains the new dispatch check, so `diffie_hellman_spec` keeps both branches rather than proving only the non-VG one. `admin/prove lean` must pass (3735 jobs at #141's head) and the axiom list must not grow.
 - `admin/ctgrind` runs the selection in a forced pass and asserts which routine ran. #141 did not run ctgrind on it: the narrow routines were ctgrind-run when imported, but the new selection was not, and Valgrind runs on the Pi 5 and Pi 4 natively. Run it there.
-- ALGORITHMS.md's P-256 note, PLATFORMS.md, and BENCHMARKS.md say which cores take which routines, with the table above.
+- ALGORITHMS.md's P-256 note, docs/platforms.md, and docs/benchmarks.md say which cores take which routines, with the table above.
 
 ## Waiting
 
 - steelhead99x: rerun #141's A/B at current `main` on the Pi 4 and Pi 5 they hold, since the numbers above are against `c9304441`, and run `admin/ctgrind` and `admin/prove bytes` on the selection, which #141 did not. Options: (A) rerun both cores, interleaved as the rule says, and post the tables in the quest's PR; (B) give the maintainer SSH access to the Pis; (C) skip the rerun and take #141's numbers. Recommendation: A, because `main` has moved since `c9304441` and the rule needs a `main` column; C risks landing a selection that a later VG change already made redundant. Check: the PR body holds the two tables and the ctgrind and `prove bytes` results.
-
-## Related
-
-- [aarch64 without the crypto extension is proven](/quest/m3/verified/aarch64-no-crypto.md) - the other A72-specific proof work

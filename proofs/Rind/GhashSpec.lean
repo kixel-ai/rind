@@ -167,6 +167,21 @@ theorem chunksRest_length {α : Type} (k : Nat) (l : List α) : (chunksRest k l)
   have := Nat.div_add_mod l.length k
   omega
 
+theorem flatten_chunksOf_rest {α : Type} (k : Nat) (hk : 0 < k) (l : List α) :
+    (chunksOf k l).flatten ++ chunksRest k l = l := by
+  induction h : l.length using Nat.strong_induction_on generalizing l with
+  | _ n ih =>
+    by_cases hl : l.length < k
+    · simp [chunksOf_of_lt hl, chunksRest_of_lt hl]
+    · rw [chunksOf_cons hk (by omega), chunksRest_cons hk (by omega), List.flatten_cons, List.append_assoc,
+        ih (l.drop k).length (by simp; omega) (l.drop k) rfl, List.take_append_drop]
+
+theorem flatten_chunksUpTo {α : Type} (k : Nat) (hk : 0 < k) (l : List α) :
+    (chunksUpTo k l).flatten = l := by
+  rw [chunksUpTo, List.flatten_append]
+  have h := flatten_chunksOf_rest k hk l
+  split <;> simp_all
+
 theorem chunksOf_length_mem {α : Type} {k : Nat} {l c : List α} (h : c ∈ chunksOf k l) :
     c.length = k := by
   simp only [chunksOf, List.mem_map, List.mem_range] at h

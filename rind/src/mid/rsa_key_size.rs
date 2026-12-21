@@ -38,3 +38,23 @@ impl RsaKeySize {
         }
     }
 }
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::RsaKeySize::*;
+
+    #[test]
+    fn each_prime_is_half_the_modulus() {
+        let sizes = [
+            (Rsa2048, 2048),
+            (Rsa3072, 3072),
+            (Rsa4096, 4096),
+            (Rsa6144, 6144),
+            (Rsa8192, 8192),
+        ];
+        for (size, modulus_bits) in sizes {
+            assert_eq!(2 * size.prime_bits(), modulus_bits);
+        }
+    }
+}

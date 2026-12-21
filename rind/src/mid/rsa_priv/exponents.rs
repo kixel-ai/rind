@@ -74,9 +74,9 @@ impl Exponents {
         // 64 * len, and d is at least one.
         let mut borrow = 1;
         let mut high = 0;
-        for (i, &word) in k.d[..len * 2].iter().enumerate() {
+        for i in 0..len * 2 {
             let diff;
-            (diff, borrow) = sub_borrow(word, 0, borrow);
+            (diff, borrow) = sub_borrow(k.d[i], 0, borrow);
             if i >= len {
                 high |= diff;
             }
@@ -108,8 +108,12 @@ pub(super) fn shift_right_secret(x: &[u64], shift: usize, out: &mut [u64]) {
         // Ascending, each word reads only words at or above itself, which
         // this pass has not written yet.
         for i in 0..len {
-            let lo = out.get(i + words).copied().unwrap_or(0);
-            let hi = out.get(i + words + 1).copied().unwrap_or(0);
+            let lo = if i + words < len { out[i + words] } else { 0 };
+            let hi = if i + words + 1 < len {
+                out[i + words + 1]
+            } else {
+                0
+            };
             let shifted = match bits {
                 0 => lo,
                 _ => (lo >> bits) | (hi << (64 - bits)),
@@ -159,8 +163,8 @@ fn divide_by_gcd(x: &[u64], y: &[u64], out: &mut [u64]) {
     }
 
     // One of u and v is zero, and the other the GCD's odd part.
-    for (u, v) in u.iter_mut().zip(v.iter()) {
-        *u |= v;
+    for i in 0..len {
+        u[i] |= v[i];
     }
     shift_right_secret(x, shift, t);
     divide_exact_odd(t, u, out);
@@ -197,13 +201,18 @@ fn divide_exact_odd(x: &mut [u64], g: &[u64], out: &mut [u64]) {
     out.fill(0);
     for i in 0..x.len() * 64 {
         let bit = x[0] & 1;
-        let odd = mask(bit);
-        let mut borrow = 0;
-        for (x, g) in x.iter_mut().zip(g) {
-            (*x, borrow) = sub_borrow(*x, g & odd, borrow);
-        }
+        sub_masked(x, g, mask(bit));
         shift_right_1(x, u64::MAX);
         out[i / 64] |= bit << (i % 64);
+    }
+}
+
+/// Subtract `g` from `x` when `keep` is all ones.
+#[expect(clippy::indexing_slicing, reason = "x and g have equal width")]
+fn sub_masked(x: &mut [u64], g: &[u64], keep: u64) {
+    let mut borrow = 0;
+    for i in 0..x.len() {
+        (x[i], borrow) = sub_borrow(x[i], g[i] & keep, borrow);
     }
 }
 
@@ -213,9 +222,18 @@ fn divide_exact_odd(x: &mut [u64], g: &[u64], out: &mut [u64]) {
 /// This inverts `m` modulo the prime `e` instead, which works for an even
 /// `m`: with `t = -m ^ -1 mod e`, `e` divides `t * m + 1`, and the quotient
 /// `d` has `d * e = t * m + 1 = 1 (mod m)`, with `d < m` because `t < e`.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::needless_range_loop,
+    reason = "the slices have equal length and the index ranges over that length; Aeneas translates indexed loops"
+)]
 fn invert_e(m: &[u64], out: &mut [u64]) -> bool {
     // 2 ^ 64 = 1 (mod e), so m is congruent to the sum of its words.
-    let x = reduce_e(m.iter().fold(0, |sum, w| sum.wrapping_add(reduce_e(*w))));
+    let mut sum = 0u64;
+    for i in 0..m.len() {
+        sum = sum.wrapping_add(reduce_e(m[i]));
+    }
+    let x = reduce_e(sum);
     if ct::into_public(ct::is_zero(x)) == 1 {
         return false;
     }
@@ -231,11 +249,11 @@ fn invert_e(m: &[u64], out: &mut [u64]) -> bool {
     // determine it.
     let t = E.wrapping_sub(inv);
     let mut carry = 1;
-    for (out, m) in out.iter_mut().zip(m) {
-        let wide = u128::from(*m)
+    for i in 0..m.len() {
+        let wide = u128::from(m[i])
             .wrapping_mul(u128::from(t))
             .wrapping_add(u128::from(carry));
-        *out = wide as u64;
+        out[i] = wide as u64;
         carry = (wide >> 64) as u64;
     }
     divide_exact_e(out);
@@ -248,6 +266,11 @@ fn invert_e(m: &[u64], out: &mut [u64]) -> bool {
 /// As `divide_exact_odd`, but a word at a time: the quotient is
 /// `x * e ^ -1` modulo `2 ^ (64 * len)`, carrying the part of each `q * e`
 /// above its word into the next (GMP's `mpn_divexact_1`).
+#[expect(
+    clippy::indexing_slicing,
+    clippy::needless_range_loop,
+    reason = "the slices have equal length and the index ranges over that length; Aeneas translates indexed loops"
+)]
 fn divide_exact_e(x: &mut [u64]) {
     // Newton's iteration doubles the correct low bits from the three of
     // `e * e = 1 (mod 8)`, so five steps reach 64.
@@ -263,10 +286,10 @@ fn divide_exact_e(x: &mut [u64]) {
     };
 
     let mut borrow = 0u64;
-    for x in x.iter_mut() {
-        let (s, b) = sub_borrow(*x, borrow, 0);
-        *x = s.wrapping_mul(E_INV);
-        borrow = ((u128::from(*x).wrapping_mul(u128::from(E)) >> 64) as u64).wrapping_add(b);
+    for i in 0..x.len() {
+        let (s, b) = sub_borrow(x[i], borrow, 0);
+        x[i] = s.wrapping_mul(E_INV);
+        borrow = ((u128::from(x[i]).wrapping_mul(u128::from(E)) >> 64) as u64).wrapping_add(b);
     }
 }
 
@@ -278,7 +301,9 @@ fn reduce_e(v: u64) -> u64 {
         clippy::arithmetic_side_effects,
         reason = "i is at most 3, so 16 * i < 64"
     )]
-    let digit = |v: u64, i: u32| (v >> (16 * i)) & 0xffff;
+    fn digit(v: u64, i: u32) -> u64 {
+        (v >> (16 * i)) & 0xffff
+    }
     // Positive, as 2e exceeds the two digits subtracted, and at most 2 ^ 18.
     let v = (digit(v, 0).wrapping_add(digit(v, 2)).wrapping_add(2 * E))
         .wrapping_sub(digit(v, 1))
@@ -290,18 +315,26 @@ fn reduce_e(v: u64) -> u64 {
 }
 
 /// Writes `x - y` to `out`, returning the borrow.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the slices have equal length and the index ranges over that length"
+)]
 fn sub(out: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
     let mut borrow = 0;
-    for ((out, x), y) in out.iter_mut().zip(x).zip(y) {
-        (*out, borrow) = sub_borrow(*x, *y, borrow);
+    for i in 0..out.len() {
+        (out[i], borrow) = sub_borrow(x[i], y[i], borrow);
     }
     borrow
 }
 
 /// Copies `x` into `out` where `keep` is all ones.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the slices have equal length and the index ranges over that length"
+)]
 fn select(out: &mut [u64], x: &[u64], keep: u64) {
-    for (out, x) in out.iter_mut().zip(x) {
-        *out ^= (*out ^ x) & keep;
+    for i in 0..out.len() {
+        out[i] ^= (out[i] ^ x[i]) & keep;
     }
 }
 
@@ -314,7 +347,7 @@ fn select(out: &mut [u64], x: &[u64], keep: u64) {
 fn shift_right_1(x: &mut [u64], keep: u64) {
     let len = x.len();
     for i in 0..len {
-        let hi = x.get(i + 1).copied().unwrap_or(0);
+        let hi = if i + 1 < len { x[i + 1] } else { 0 };
         x[i] ^= (x[i] ^ ((x[i] >> 1) | (hi << 63))) & keep;
     }
 }

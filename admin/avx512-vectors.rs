@@ -1,5 +1,5 @@
 //! Runs each AVX-512, VAES, and VPCLMULQDQ intrinsic
-//! `proofs/Rind/X86_64/Simd.lean` models on this CPU and prints a Lean file
+//! `Simd.lean` model on this CPU and prints a Lean file
 //! of `#guard`s that each model computes what the instruction did: every
 //! immediate the instruction reads, zero and all-ones lanes, and random
 //! inputs from a fixed seed. Its output is committed as

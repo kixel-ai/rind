@@ -7,6 +7,7 @@ mod accessors;
 mod ctgrind;
 mod differential;
 mod ecdsa;
+mod ed25519;
 mod io;
 mod rsa;
 mod surfaces;

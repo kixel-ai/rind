@@ -1,0 +1,29 @@
+name: kani
+
+# Kani is uncached and takes about half an hour. Keep the full check in its
+# own daily workflow, while Check compiles its harnesses on pull requests.
+on:
+  schedule:
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kani-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kani:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Kani harnesses
+        run: nix develop .#kani --command sh/kani.sh
