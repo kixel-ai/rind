@@ -7,7 +7,6 @@ open rind.armv7.aes rind.armv7.symmetric
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 namespace rind.armv7.witness.aes
-open rind.armv7.aes rind.armv7.cbc
 open low.arm.aesv8_armx (AesHwKey AesHwDecKey)
 open low.portable.aes_nohw (Batch Schedule)
 

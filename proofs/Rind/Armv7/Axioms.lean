@@ -1186,10 +1186,9 @@ NEON's axioms below.
 #bv_axioms portable_ctr_apply_spec
 
 /-!
-The cipher API's AES-CTR theorems and CBC key setup dispatch to the bitsliced
-AES above and also rest on the crypto extension's and NEON's axioms below for
-the routines each tier runs. CBC encryption and decryption cover the assembly
-tiers alone.
+The cipher API's CTR and CBC theorems cover the portable bitsliced cipher,
+NEON and the crypto extension. The assembly branches use the axioms listed
+below for the routines they call.
 -/
 
 #check_witness aes_ctr_new_spec using witness.aes.ctrNew
