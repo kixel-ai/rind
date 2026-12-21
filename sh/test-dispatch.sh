@@ -191,6 +191,15 @@ if out=$("$root/sh/crates.sh" core adapetr -- echo 2>&1) || [[ "$out" != *adapet
     printf 'expected an unknown role to stop the command, got:\n%s\n' "$out" >&2
     exit 1
 fi
+# A misspelled exclusion must not silently run the command on every crate.
+if out=$("$root/sh/crates.sh" --except rind-wrappr -- echo 2>&1) || [[ "$out" != *rind-wrappr* ]]; then
+    printf 'expected an unknown crate to stop the command, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+if ! out=$("$root/sh/crates.sh" --except rind-wrapper -- echo) || [[ "$out" != "-p core" ]]; then
+    printf 'expected just core after excluding the adapter, got:\n%s\n' "$out" >&2
+    exit 1
+fi
 # An internal role must not hide a package that can be released.
 jq '.packages[1].metadata.rind.role = "internal"' metadata.json >changed.json
 mv changed.json metadata.json

@@ -15,7 +15,7 @@
 # another crate's API on rind), and `internal` (unpublished tools, tests, and
 # benchmarks). It fails if a member has an invalid role or if its role
 # disagrees with whether its manifest publishes it, so a new crate cannot drop
-# out of these lists.
+# out of these lists. Each exclusion must name a workspace member.
 set -euo pipefail
 
 except=()
@@ -44,7 +44,7 @@ done
 
 root=$(dirname "${BASH_SOURCE[0]}")/..
 list=$(cargo metadata --format-version 1 --no-deps --locked --manifest-path "$root/Cargo.toml" | jq -ber \
-    --arg roles "${roles[*]}" --arg except "${except[*]:-}" '
+    --arg roles "${roles[*]}" --args -- '
     .packages as $packages
     | ($packages | map(select(.metadata.rind.role == null) | .name)) as $missing
     | if $missing != [] then
@@ -59,13 +59,17 @@ list=$(cargo metadata --format-version 1 --no-deps --locked --manifest-path "$ro
         error("invalid role (published crates require core or adapter, unpublished crates require internal): \($odd | join(", "))")
       else . end
     | ($roles | split(" ")) as $roles
-    | ($except | split(" ")) as $except
+    | $ARGS.positional as $except
+    | ($except - [$packages[].name]) as $unknown
+    | if $unknown != [] then
+        error("unknown crate in --except: \($unknown | join(", "))")
+      else . end
     | [$packages[]
         | select(.metadata.rind.role as $role | $roles | index($role) != null)
         | select(.name as $name | $except | index($name) == null)
         | .name]
     | if . == [] then error("no crate has role \($roles | join(" or "))") else . end
-    | sort | map("-p " + .) | join(" ")')
+    | sort | map("-p " + .) | join(" ")' "${except[@]}")
 
 if [[ $# -eq 0 ]]; then
     echo "$list"
