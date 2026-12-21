@@ -10,6 +10,8 @@ public import VerifiedGarbage.Impl.Sha512.AArch64
 public import VerifiedGarbage.Impl.Sha512.AArch64.Sha3
 public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.Generated.VgCurvePrograms
+public import Rind.Aarch64.Rsa.AssemblyExternal
+public import VerifiedGarbage.Impl.Rsa.AArch64.Fn
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -139,6 +141,36 @@ def chacha20_apply_sve2_call (st : low.aarch64.chacha20.VgState) (t : low.aarch6
     memoryBytes u.mem (s.gpr .x1) data.length = r.2.2.val.map (·.bv) ∧
     r.1.bv = (VG.AArch64.abi.ret u).setWidth 32
 
+open rind.aarch64.rsa
+
+def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
+
+def rsaPrecomputeSig : VG.Sig where
+  params := [("pre", .slice true .u64 "pre_len"), ("n", .slice false .u8 "n_len"),
+    ("scratch", .slice true .u64 "scratch_len")]
+  ret := some .u32
+
+def rsaPrecomputeInputs := leakage.inputs VG.AArch64.abi 0 rsaPrecomputeSig
+  (fun _ i _ j _ k _ => (64 ≤ j.toNat ∧ j.toNat ≤ 1024) ∧
+    i.toNat = 2 * ((j.toNat + 7) / 8) ∧ 8 * ((j.toNat + 7) / 8) + 48 ≤ k.toNat)
+  (some fun _ _ n len _ _ m => (memoryBytes m n len.toNat).map (·.toNat))
+
+def rsaWordsAt (m : VG.Mem) (p : VG.Addr) (n : Nat) :=
+  (List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64
+
+def rsaPrecomputeCall (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8) :
+    abi.Call VG.AArch64.isa (Bool × Slice U64) where
+  rust := low.aarch64.rsa_vg.Precompute.call self pre n
+  code := rsaPrecomputeCode
+  entry := fun s => rsaPrecomputeInputs.pre s ∧
+    (s.gpr .x1).toNat = pre.length ∧ (s.gpr .x3).toNat = n.length ∧
+    (s.gpr .x5).toNat = 8 * ((n.length + 7) / 8) + 48 ∧
+    memoryBytes s.mem (s.gpr .x2) n.length = n.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => r.2.length = pre.length ∧
+    rsaWordsAt u.mem (s.gpr .x0) pre.length = r.2.val.map (·.bv) ∧
+    r.1 = decide ((VG.AArch64.abi.ret u).setWidth 32 = 1)
+
 -- rind.vg.aarch64.vg_sha512_compress_sha512
 def sha512_compress_pre : VG.AArch64.isa.State → Prop :=
   fun s =>
@@ -261,6 +293,11 @@ inductive VgChaCha20Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop
   | chacha20_apply_sve2 (st : low.aarch64.chacha20.VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8)
       (hd : data.length < 2 ^ 63) :
       VgChaCha20Linked (chacha20_apply_sve2_call st t data)
+
+inductive VgRsaLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
+  | precompute (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
+      (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
+      VgRsaLinked (rsaPrecomputeCall self pre n)
 
 inductive VgSha512Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | sha512_compress (c : low.aarch64.cpu.HaveSha3)

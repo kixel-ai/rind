@@ -103,7 +103,8 @@ def linked_modules(arch):
                f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
     if arch == "aarch64":
         modules += ("VerifiedGarbage.Impl.Sha512.AArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",
-                    "Rind.Aarch64.FunsExternal", "Rind.Aarch64.Generated.VgCurvePrograms")
+                    "Rind.Aarch64.FunsExternal", "Rind.Aarch64.Generated.VgCurvePrograms",
+                    "Rind.Aarch64.Rsa.AssemblyExternal", "VerifiedGarbage.Impl.Rsa.AArch64.Fn")
     return modules
 
 
@@ -1379,13 +1380,12 @@ axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice 
         r.1 = decide (v = 1) ∧
         {crt_post} ⦄
 """
-    return text + precompute(rows, "x86_64") + "\nend rind.x86_64\n"
+    return text + precompute(rows) + "\nend rind.x86_64\n"
 
 
-def precompute(rows, arch):
-    """VG's `R² mod n` behind `rsa_vg::Precompute`, the same contract on both
-    targets: BMI2 and ADX's routine on x86_64 and the scalar one on aarch64."""
-    sym = "vg_rsa_public_precompute_adx" if arch == "x86_64" else "vg_rsa_public_precompute"
+def precompute(rows):
+    arch = "x86_64"
+    sym = "vg_rsa_public_precompute_adx"
     return common(rows, arch, [sym], "rsa_vg_precompute", True) + f"""
 axiom rsa_vg_precompute_ffi (self : low.{arch}.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
     (guard : ∀ p q s (i j k : BitVec 64) m, i.toNat = pre.length → j.toNat = n.length →
@@ -1398,16 +1398,80 @@ axiom rsa_vg_precompute_ffi (self : low.{arch}.rsa_vg.Precompute) (pre : Slice U
 """
 
 
+def rsa_linkage():
+    return """
+open rind.aarch64.rsa
+
+def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
+
+def rsaPrecomputeSig : VG.Sig where
+  params := [("pre", .slice true .u64 "pre_len"), ("n", .slice false .u8 "n_len"),
+    ("scratch", .slice true .u64 "scratch_len")]
+  ret := some .u32
+
+def rsaPrecomputeInputs := leakage.inputs VG.AArch64.abi 0 rsaPrecomputeSig
+  (fun _ i _ j _ k _ => (64 ≤ j.toNat ∧ j.toNat ≤ 1024) ∧
+    i.toNat = 2 * ((j.toNat + 7) / 8) ∧ 8 * ((j.toNat + 7) / 8) + 48 ≤ k.toNat)
+  (some fun _ _ n len _ _ m => (memoryBytes m n len.toNat).map (·.toNat))
+
+def rsaWordsAt (m : VG.Mem) (p : VG.Addr) (n : Nat) :=
+  (List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64
+
+def rsaPrecomputeCall (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8) :
+    abi.Call VG.AArch64.isa (Bool × Slice U64) where
+  rust := low.aarch64.rsa_vg.Precompute.call self pre n
+  code := rsaPrecomputeCode
+  entry := fun s => rsaPrecomputeInputs.pre s ∧
+    (s.gpr .x1).toNat = pre.length ∧ (s.gpr .x3).toNat = n.length ∧
+    (s.gpr .x5).toNat = 8 * ((n.length + 7) / 8) + 48 ∧
+    memoryBytes s.mem (s.gpr .x2) n.length = n.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => r.2.length = pre.length ∧
+    rsaWordsAt u.mem (s.gpr .x0) pre.length = r.2.val.map (·.bv) ∧
+    r.1 = decide ((VG.AArch64.abi.ret u).setWidth 32 = 1)
+""", ["""  | precompute (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
+      (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
+      VgRsaLinked (rsaPrecomputeCall self pre n)"""]
+
+
 def rsa_aarch64(rows):
+    row = rows["aarch64", "vg_rsa_public_precompute"]
+    require(row["sig"] == "VG.Spec.Rsa.publicPrecomputeSig", "unexpected RSA precompute signature")
     return f"""module
 {HEADER}
+public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Rsa.Funs
+public import Rind.Aarch64.RsaPrecompute
 public import VerifiedGarbage.Spec.Rsa.Contract
 @[expose] public section
 
-open Aeneas Aeneas.Std Result rind.aarch64.rsa VG.Spec.Rsa
+open Aeneas Aeneas.Std Result rind.aarch64.rsa
 namespace rind.aarch64
-""" + precompute(rows, "aarch64") + "\nend rind.aarch64\n"
+
+-- {row['source']}
+example : rsaPrecomputeSig = {row['sig']} := rfl
+example : VG.AArch64.abi.args ((rsaPrecomputeSig.words 64).map (·.bits 64)) =
+    some (fun s => [s.gpr .x0, s.gpr .x1, s.gpr .x2, s.gpr .x3, s.gpr .x4, s.gpr .x5]) := rfl
+
+theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
+    (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
+    (call : abi.Sound (rsaPrecomputeCall self pre n)) :
+    low.aarch64.rsa_vg.Precompute.call self pre n ⦃ r => r.2.length = pre.length ∧
+      match rsaPrecompute (n.val.map (·.bv)) with
+      | some ws => r.1 = true ∧ r.2.val.map (·.bv) = ws
+      | none => r.1 = false ∧ r.2.val.map (·.bv) = List.replicate pre.length 0 ⦄ := by
+  refine call _ ?_
+  rintro s ⟨hp, hi, hj, _, hn⟩
+  obtain ⟨tr, u, e, frame, post⟩ := run s hp
+  refine ⟨tr, u, e, frame, ?_⟩
+  rintro r ⟨hl, ho, hv⟩
+  unfold rsaPrecomputePost at post
+  rw [hi, hj, hn, ho] at post
+  refine ⟨hl, ?_⟩
+  split at post <;> rename_i h <;> rw [h, hv, post.1] <;> exact ⟨rfl, post.2⟩
+
+end rind.aarch64
+"""
 
 
 def check_arguments(model, arch, rust, calls):
@@ -1488,8 +1552,21 @@ def check_arguments(model, arch, rust, calls):
             once(f"{gcm_symbol(arch, op)}(&self.ctx,{rounds},nonce.as_ptr(),nonce.len(),"
                  f"aad.as_ptr(),aad.len(),{data},len,{tag})")
     elif model == "VgRsa" and not x86:
-        once("(vg::vg_rsa_public_precompute::vg_rsa_public_precompute)(pre.as_mut_ptr(),pre.len(),"
-             "n.as_ptr(),k,scratch.as_mut_ptr().cast::<u64>(),8*w+48)")
+        once("const MAX_WORDS: usize = 128;")
+        once("""
+            let k = n.len();
+            let w = k.div_ceil(8);
+            if !(64..=MAX_WORDS * 8).contains(&k) || pre.len() != 2 * w {
+                pre.fill(0);
+                return false;
+            }
+            let mut scratch = MaybeUninit::<[u64; 8 * MAX_WORDS + 48]>::uninit();
+            let r = unsafe {
+                asm_call!(unsafe extern "C" (vg::vg_rsa_public_precompute::vg_rsa_public_precompute)(
+                    pre.as_mut_ptr(), pre.len(), n.as_ptr(), k, scratch.as_mut_ptr().cast::<u64>(), 8 * w + 48))
+            };
+            r == 1
+        """)
     elif model == "VgRsa":
         for name, sym in (("public_vg", "vg_rsa_public_precomputed_checked_ifma"),
                           ("crt_vg", "vg_rsa_private_crt_precomputed_ifma"),
@@ -1512,7 +1589,9 @@ def check_sources(path, arch, rows):
     admin/prove checks the quotes themselves byte for byte against Rust."""
     text = path.read_text()
     for module in re.findall(r"\bimport\s+(\S+)", text):
-        if path.stem in ("VgSha512", "VgP256", "VgP384") and module == "Rind.Aarch64.Generated.VgLinked":
+        if path.stem in ("VgSha512", "VgP256", "VgP384", "VgRsa") and module == "Rind.Aarch64.Generated.VgLinked":
+            continue
+        if path.stem == "VgRsa" and arch == "aarch64" and module == "Rind.Aarch64.RsaPrecompute":
             continue
         if path.stem == "VgCurvePrograms" and module in ("Rind.Program", *CURVE_PROGRAM_MODULES):
             continue
@@ -1580,6 +1659,7 @@ if __name__ == "__main__":
         families = [("VgChaCha20Poly1305", aead_linkage, aead_constructors),
                     ("VgChaCha20", cipher_linkage, cipher_constructors)]
         if arch == "aarch64":
+            families.append(("VgRsa", *rsa_linkage()))
             families.append(("VgSha512", sha512_linkage(rows), sha512_constructor()))
             families += [(f"VgP{bits}", curve_linkage(rows, bits), curve_constructors(bits)) for bits in (256, 384)]
         (out / "VgLinked.lean").write_text(linked(arch, families))
@@ -1614,6 +1694,7 @@ if __name__ == "__main__":
     if sys.argv[2:] == ["--check"]:
         roots = [f"Rind.{target}.{module}" for target in ARCH.values()
                  for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
+        roots.append("Rind.Aarch64.Generated.VgRsa")
         imports = subprocess.check_output(
             ["lake", "query", "--json", *(f"+{root}:transImports" for root in roots)], cwd=ROOT / "proofs")
         for root, line in zip(roots, imports.splitlines(), strict=True):

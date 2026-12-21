@@ -133,6 +133,14 @@ class TestBinding(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "changed binding"):
             check("VgHmac", "x86_64", rust.replace("init(&mut inner, &mut outer", "init(&mut outer, &mut inner"), calls)
 
+    def test_rsa_precompute_layout(self):
+        check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
+        rust = (ROOT / "rind/src/low/aarch64/rsa_vg.rs").read_text()
+        check("VgRsa", "aarch64", rust, set())
+        for old, new in (("64..=", "63..="), ("2 * w", "3 * w"), ("8 * MAX_WORDS + 48", "8 * MAX_WORDS")):
+            with self.assertRaisesRegex(SystemExit, "changed binding"):
+                check("VgRsa", "aarch64", rust.replace(old, new), set())
+
     def test_gcm_in_place_seal(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
         for arch in ("aarch64", "x86_64"):
