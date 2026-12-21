@@ -972,8 +972,8 @@ VG's leakage model remain out of scope.
 On desktop (Linux x86_64, rustc 1.98.1, Lean 4.36.0), checking the five
 files sequentially with warm imports took 9.94 s wall time and 2,133,672
 KiB peak RSS. The shared ISA programs occupy 89 lines. The proof files
-total 885 lines including comments and axiom pins (142 common, 251
-AArch64, 349 x86_64 and 143 for the bridge). This excludes the shared
+total 952 lines including comments, hypothesis witnesses and axiom checks
+(142 common, 251 AArch64, 349 x86_64 and 210 for the bridge). This excludes the shared
 ISA definitions and release builds. To repeat from `proofs/` after both
 scoped checks, run the following in the prove shell.
 
