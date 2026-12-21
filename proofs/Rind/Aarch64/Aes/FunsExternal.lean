@@ -3,6 +3,9 @@ public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Aes.Types
 public import Rind.Aarch64.AesGcmModel
 public import Rind.Aarch64.AesBlock
+public import Rind.Aarch64.AesCtr8
+public import Rind.AesModesBytes
+public import Rind.AesModes
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -15,7 +18,10 @@ its invocations to guard the argument order and key counts. The inverse
 schedule call returns the keys that `aesBlock.invert_correct` proves are
 stored in place at x0. The AES-128, AES-192 and AES-256 expansions return the keys
 stored at x1 by `aesBlock.expand_correct`, `aesBlock.expand192_correct` and
-`aesBlock.expand256_correct`, respectively.
+`aesBlock.expand256_correct`, respectively. The CTR helpers return the chunks
+`aesBlock.ctr8_correct` proves the kernels leave at x2: the helpers are bound
+in place of the kernels, which take a raw pointer, and pass them the slice's
+pointer and length, which the kernels need nonzero.
 
 ```rust
 macro_rules! aes_block_kernel {
@@ -260,6 +266,139 @@ aes_invert_kernel!(aes192_invert_asm, 13);
 
 aes_invert_kernel!(aes256_invert_asm, 15);
 
+macro_rules! aes_ctr8_kernel {
+    ($asm:ident, $name:ident, $section:literal, $keys:literal, [$($a:literal $b:literal),*]) => {
+        #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
+        unsafe extern "C" fn $asm(
+            nonce: &[u8; 12],
+            round_keys: &[RoundKey; $keys],
+            chunks: *mut [u8; 128],
+            count: usize,
+            counter: u32,
+        ) {
+            core::arch::naked_asm!(
+                ".p2align 6",
+                ".arch_extension aes",
+                "ldr x5, [x0]",
+                "ldr w6, [x0, #8]",
+                "ins v16.d[0], x5",
+                "ins v16.s[2], w6",
+                $(concat!("ldp q", $a, ", q", $b, ", [x1, #(16 * (", $a, " - 17))]"),)*
+                "ldr q{last}, [x1, #(16 * ({last} - 17))]",
+                ".p2align 6",
+                "1:",
+                "sub x3, x3, #1",
+                "ldp q17, q18, [x1]",
+                ".irp r,0,1,2,3,4,5,6,7",
+                "add w5, w4, #\\r",
+                "mov v\\r\\().16b, v16.16b",
+                "rev w5, w5",
+                "ins v\\r\\().s[3], w5",
+                ".endr",
+                concat!(".irp k,17,18" $(, ",", $a, ",", $b)*),
+                "aese v0.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v0.16b, v0.16b",
+                ".endif",
+                "aese v1.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v1.16b, v1.16b",
+                ".endif",
+                "aese v2.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v2.16b, v2.16b",
+                ".endif",
+                "aese v3.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v3.16b, v3.16b",
+                ".endif",
+                "aese v4.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v4.16b, v4.16b",
+                ".endif",
+                "aese v5.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v5.16b, v5.16b",
+                ".endif",
+                "aese v6.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v6.16b, v6.16b",
+                ".endif",
+                "aese v7.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v7.16b, v7.16b",
+                ".endif",
+                ".endr",
+                ".irp r,0,1,2,3,4,5,6,7",
+                "eor v\\r\\().16b, v\\r\\().16b, v{last}.16b",
+                ".endr",
+                "ldp q17, q18, [x2]",
+                "eor v0.16b, v0.16b, v17.16b",
+                "eor v1.16b, v1.16b, v18.16b",
+                "stp q0, q1, [x2]",
+                "ldp q17, q18, [x2, #32]",
+                "eor v2.16b, v2.16b, v17.16b",
+                "eor v3.16b, v3.16b, v18.16b",
+                "stp q2, q3, [x2, #32]",
+                "ldp q17, q18, [x2, #64]",
+                "eor v4.16b, v4.16b, v17.16b",
+                "eor v5.16b, v5.16b, v18.16b",
+                "stp q4, q5, [x2, #64]",
+                "ldp q17, q18, [x2, #96]",
+                "eor v6.16b, v6.16b, v17.16b",
+                "eor v7.16b, v7.16b, v18.16b",
+                "stp q6, q7, [x2, #96]",
+                "add x2, x2, #128",
+                "add w4, w4, #8",
+                "cbnz x3, 1b",
+                "ret",
+                penult = const $keys + 15,
+                last = const $keys + 16,
+            );
+        }
+
+        /// XORs keystream into every block of `chunks` from the counter
+        /// blocks `nonce` followed by the big-endian `counter`, `counter +
+        /// 1`, and so on, wrapping within 32 bits.
+        fn $name(nonce: &[u8; 12], round_keys: &[RoundKey; $keys], chunks: &mut [[u8; 128]], counter: u32) {
+            if chunks.is_empty() {
+                return;
+            }
+            // SAFETY: only a HaveCryptoExt token builds the keys these
+            // schedules come from. The kernel reads the nonce and schedule
+            // and XORs in place the `chunks.len()` chunks at `chunks`, at
+            // least one, as its loop tests the count only after a chunk.
+            unsafe {
+                asm_call!(unsafe extern "C" $asm(
+                    nonce,
+                    round_keys,
+                    chunks.as_mut_ptr(),
+                    chunks.len(),
+                    counter
+                ))
+            }
+        }
+    };
+}
+
+aes_ctr8_kernel!(aes128_ctr8_asm, aes128_ctr8, "__TEXT,__text_ctr128", 11,
+    [19 20, 21 22, 23 24, 25 26]);
+aes_ctr8_kernel!(aes192_ctr8_asm, aes192_ctr8, "__TEXT,__text_ctr192", 13,
+    [19 20, 21 22, 23 24, 25 26, 27 28]);
+aes_ctr8_kernel!(aes256_ctr8_asm, aes256_ctr8, "__TEXT,__text_ctr256", 15,
+    [19 20, 21 22, 23 24, 25 26, 27 28, 29 30]);
+
+impl Ctr8 for HwKey {
+    fn ctr8(&self, nonce: &[u8; 12], counter: u32, chunks: &mut [[u8; 128]]) {
+        match self {
+            Self::Aes128(key) => aes128_ctr8(nonce, key.round_keys(), chunks, counter),
+            Self::Aes192(key) => aes192_ctr8(nonce, key.round_keys(), chunks, counter),
+            Self::Aes256(key) => aes256_ctr8(nonce, key.round_keys(), chunks, counter),
+        }
+    }
+}
+
 ```
 -/
 open rind.simd in
@@ -272,7 +411,27 @@ def decBlock {N : Usize} (b : Std.Array U8 16#usize) (keys : Std.Array (Std.Arra
     Result (Std.Array U8 16#usize) :=
   ok (storeBytes (aesBlock.result true (N.val - 1) (loadBytes b.val) (keys.val.map (fun k => loadBytes k.val))))
 
+open rind.simd in
+/-- The chunks `aesBlock.ctr8_correct` proves the CTR kernels leave: block `i`
+of all the chunks' 16-byte blocks, loaded, XORed with block `i` of
+`aesBlock.keystream` from the loaded nonce, the counter and the loaded round
+keys, and stored. The RindIsa program's leakage contract is
+`aesBlock.ctr8_constant_time`. -/
+def ctrChunks {N : Usize} (nonce : Std.Array U8 12#usize) (keys : Std.Array (Std.Array U8 16#usize) N)
+    (chunks : Slice (Std.Array U8 128#usize)) (counter : U32) : Result (Slice (Std.Array U8 128#usize)) :=
+  let ks := aesBlock.keystream (N.val - 1) ((loadBytes nonce.val).setWidth 96) counter.bv
+    (keys.val.map fun k => loadBytes k.val)
+  ok (.from (chunks.val.mapIdx fun c (chunk : Std.Array U8 128#usize) =>
+      Std.Array.from (((List.range 8).map fun j =>
+        storeBytes (loadBytes ((chunk.val.drop (16 * j)).take 16) ^^^ ks (8 * c + j))).flatMap (·.val))
+      (by rw [rind.modes.length_flatMap16]; simp))
+    (by simp))
+
 namespace aes
+def low.aarch64.aes_ctr.aes128_ctr8 := ctrChunks (N := 11#usize)
+def low.aarch64.aes_ctr.aes192_ctr8 := ctrChunks (N := 13#usize)
+def low.aarch64.aes_ctr.aes256_ctr8 := ctrChunks (N := 15#usize)
+
 def low.aarch64.aes.aes128_block_asm := encBlock (N := 11#usize)
 def low.aarch64.aes.aes192_block_asm := encBlock (N := 13#usize)
 def low.aarch64.aes.aes256_block_asm := encBlock (N := 15#usize)

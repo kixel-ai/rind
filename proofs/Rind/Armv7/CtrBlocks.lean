@@ -1,9 +1,10 @@
 module
 public import Rind.Armv7.AesHw
-public import Rind.Armv7.Funs
+public import Rind.Armv7.Aes.Funs
 public import Rind.GcmCounter
 public import Rind.Slice
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-! The shared `generic::ctr::blocks` proof for both Arm translations.

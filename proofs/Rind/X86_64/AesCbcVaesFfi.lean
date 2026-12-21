@@ -21,7 +21,7 @@ theorem vaes_cbc_decrypt_spec (k : low.x86_64.aes.HwDecKey) (token : low.x86_64.
     (hs : vaesCbcSchedule k = Rind.Spec.Cbc.invExpandKey (vaesCbcRounds k) (VG.Spec.Aes.expandKey key)) :
     low.x86_64.aes_cbc.vaes_decrypt k token iv blocks ⦃ r => cbcBlockBytes r =
       VG.Spec.Cbc.decrypt (VG.Spec.Cbc.aesInv key) (spec.bvs iv.val) (cbcBlockBytes blocks) ⦄ := by
-  refine sysv_x86_64_call (.manual (.vaesCbc k token iv blocks hn)) _ ?_
+  refine sysv_x86_64_call.vaescbc (.vaesCbc k token iv blocks hn) _ ?_
   rintro s ⟨hp, hround, hsch, hiv, hblocks⟩
   change R s.vg = vaesCbcRounds k at hround
   change VG.Spec.Aes.bytesAt s.vg.mem (W s.vg) (16 * (R s.vg + 1)) = vaesCbcSchedule k at hsch

@@ -151,8 +151,7 @@ def sha512_constructor():
     return ["""  | sha512_compress (c : low.aarch64.cpu.HaveSha3)
       (state : Std.Array U64 8#usize) (blocks : Slice U8)
       (hm : blocks.length % 128 = 0) (hb : blocks.length < 2 ^ 63) :
-      VgLinked (sha512_compress_call c state blocks)
-"""]
+      VgSha512Linked (sha512_compress_call c state blocks)"""]
 
 
 def sha512_audit():
@@ -305,9 +304,15 @@ theorem {runs[0].lower() + runs[1:]} : {runs} where
     return text + f"\nend rind.{arch}\n"
 
 
-def linked(arch, definitions, constructors):
+def linked(arch, families):
     isa = "X86_64" if arch == "x86_64" else "AArch64"
     imports = "\n".join(f"public import {module}" for module in linked_modules(arch))
+    definitions = "".join(layout for _, layout, _ in families)
+    tables = []
+    for family, _, constructors in families:
+        tables.append(f"inductive {family}Linked : {{α : Type}} → abi.Call VG.{isa}.isa α → Prop where")
+        tables.extend(constructors)
+        tables.append("")
     return f"""module
 {HEADER}
 public import Rind.{ARCH[arch]}.ChaCha20.FunsExternal
@@ -318,8 +323,7 @@ open Aeneas Aeneas.Std Result
 namespace rind.{arch}
 open rind.{arch}.chacha20
 {definitions}
-inductive VgLinked : {{α : Type}} → abi.Call VG.{isa}.isa α → Prop where
-""" + "\n".join(constructors) + f"\n\nend rind.{arch}\n"
+""" + "\n".join(tables) + f"\nend rind.{arch}\n"
 
 
 def check_interface_imports(root, imports):
@@ -397,7 +401,7 @@ open rind.{arch}.chacha20
             evidence.append((method, row["source"]))
             constructors.append(f"""  | {method}{binders}
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-      VgLinked ({method}_call{rust_args})""")
+      VgChaCha20Poly1305Linked ({method}_call{rust_args})""")
             linkage += f"""
 -- {row['source']}
 def {method}_code : VG.Prog VG.{isa}.isa := {program}
@@ -507,7 +511,7 @@ open low.{arch}.chacha20 (VgState)
         evidence.append((method, prefix, row["source"]))
         bound = "" if initial else "\n      (hd : data.length < 2 ^ 63)"
         constructors.append(f"""  | {prefix}{binders}{bound} :
-      VgLinked ({prefix}_call{rust_args})""")
+      VgChaCha20Linked ({prefix}_call{rust_args})""")
         if initial:
             result_ty = "low.{a}.chacha20.VgState".format(a=arch)
             entry = f"""({contract}).pre s ∧
@@ -1292,11 +1296,11 @@ if __name__ == "__main__":
         (out / "VgAesGcm.lean").write_text(gcm(rows, arch))
         aead, aead_audit, aead_linkage, aead_constructors = poly1305(rows, arch)
         cipher, cipher_audit, cipher_linkage, cipher_constructors = stream(rows, arch)
-        sha_linkage = sha512_linkage(rows) if arch == "aarch64" else ""
-        sha_constructors = sha512_constructor() if arch == "aarch64" else []
-        (out / "VgLinked.lean").write_text(
-            linked(arch, aead_linkage + cipher_linkage + sha_linkage,
-                   aead_constructors + cipher_constructors + sha_constructors))
+        families = [("VgChaCha20Poly1305", aead_linkage, aead_constructors),
+                    ("VgChaCha20", cipher_linkage, cipher_constructors)]
+        if arch == "aarch64":
+            families.append(("VgSha512", sha512_linkage(rows), sha512_constructor()))
+        (out / "VgLinked.lean").write_text(linked(arch, families))
         (out / "VgChaCha20Poly1305.lean").write_text(aead)
         (out / "VgChaCha20.lean").write_text(cipher)
         for name, audit in (("VgAeadAudit", aead_audit), ("VgStreamAudit", cipher_audit)):

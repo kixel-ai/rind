@@ -29,11 +29,11 @@ theorem RawInput.valid {c : KeyCall} (h : RawInput c) (hc : c.Layout) : c.Valid 
 
 private theorem setup {K : Type} {rust : Result (BitVec 32 × K)} {view : K → Schedule}
     {prog : VG.Prog isa} {a : Algorithm} {key : Slice U8}
-    (link : ManualLinked (keyCall rust view prog a key))
+    (link : VpaesLinked (keyCall rust view prog a key))
     (keys : Algorithm → List (BitVec 32) → Nat → Quad32)
     (spec : ∀ {c : KeyCall}, c.Valid → VG.WP isa prog c.start (c.Result (keys c.alg c.key))) :
     rust ⦃ r => r.1 = 0 ∧ Holds (view r.2) a (keys a (seqNat8ToSeqNat32LE (bvs key.val))) ⦄ := by
-  refine sysv_x86_64_call (.manual link) _ ?_
+  refine sysv_x86_64_call.vpaes link _ ?_
   rintro s ⟨p, hc, hi⟩
   obtain ⟨t, u, run, hu⟩ := spec (hi.valid hc)
   refine ⟨t, u, run, ⟨hu.keep, p, hc.stack, hu.stack, hu.frame⟩, ?_⟩
@@ -69,7 +69,7 @@ theorem dec_new_spec (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk 
 
 theorem KeyIs.encrypt {a kw k} (h : KeyIs a kw k) (b : Block) :
     VpaesKey.encrypt_block k b ⦃ r => r = storeBytes (aesEncrypt a kw (loadBytes b.val)) ⦄ := by
-  refine sysv_x86_64_call (.manual (.encrypt h b)) _ ?_
+  refine sysv_x86_64_call.vpaes (.encrypt h b) _ ?_
   rintro s ⟨p, ptr, hc⟩
   obtain ⟨t, u, run, hu⟩ := encrypt_spec hc
   exact ⟨t, u, run, ⟨hu.keep, p, hc.stack.toAt, hu.stack, hu.frame⟩,
@@ -77,7 +77,7 @@ theorem KeyIs.encrypt {a kw k} (h : KeyIs a kw k) (b : Block) :
 
 theorem DecKeyIs.decrypt {a kw k} (h : DecKeyIs a kw k) (b : Block) :
     VpaesDecKey.decrypt_block k b ⦃ r => r = storeBytes (aesDecrypt a kw (loadBytes b.val)) ⦄ := by
-  refine sysv_x86_64_call (.manual (.decrypt h b)) _ ?_
+  refine sysv_x86_64_call.vpaes (.decrypt h b) _ ?_
   rintro s ⟨p, ptr, hc⟩
   obtain ⟨t, u, run, hu⟩ := decrypt_spec hc
   exact ⟨t, u, run, ⟨hu.keep, p, hc.stack.toAt, hu.stack, hu.frame⟩,

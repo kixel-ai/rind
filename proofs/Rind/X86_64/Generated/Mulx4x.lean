@@ -24,7 +24,7 @@ theorem rind.x86_64.mulx4x_spec_generated :
                                   rind.spec.wordsNat (↑y : List Aeneas.Std.U64) %
                                 rind.spec.wordsNat (↑m : List Aeneas.Std.U64) :=
   fun z x y m n0 t linux hz hx hy hk hd hw hn lt => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.mulx4x z x y m n0 t linux hz hx hy hk hw)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.rsamont (.mulx4x z x y m n0 t linux hz hx hy hk hw) _ ?_
     rintro s ⟨wr, ri, lo, sp, oi, oz, sep, ra, oa, rb, ob, rn, on,
       width, word, inv, a, b, n⟩
     obtain ⟨t, u, e, p⟩ := rind.x86_64.mulx4x.bn_mulx4x_mont_correct.1 s ⟨width.symm ▸ hk, width.symm ▸ hd, width.symm ▸ hw, wr, ra, rb, rn, ri, lo, sp, oa, ob, on, oi, oz, sep,

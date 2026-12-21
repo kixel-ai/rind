@@ -337,10 +337,10 @@ including the proof and test inputs that differ from the shipped code.
 ### [Argon2's reference]
 
 - **License** CC0-1.0 OR Apache-2.0, taken under CC0-1.0
-- **Use** ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3 and AVX2 assembly and AVX-512F
-  Rust intrinsics for Argon2id on x86_64
-- **Verification** rind proves SSSE3 and AVX2 compression and their constant-time traces in Lean
-  over its unaudited x86_64 instruction model. The AVX-512F proof uses a hand-modeled driver
+- **Use** ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly for
+  Argon2id on x86_64
+- **Verification** rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces
+  in Lean over its unaudited x86_64 instruction model
 
 ### [libsodium]
 
@@ -659,11 +659,12 @@ including the proof and test inputs that differ from the shipped code.
 
 - **License** CC0-1.0
 - **Use** ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in
-  `KeccakP-1600-times4-SIMD256.c`, to Rust intrinsics, one row of the output state at a time as its
-  `thetaRhoPiChiIotaPrepareTheta` computes it, again with AVX-512 VL rotations, for SLH-DSA's SHAKE
-  sets on x86_64 with AVX2
+  `KeccakP-1600-times4-SIMD256.c`, one row of the output state at a time as its
+  `thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for AVX2 and to Rust intrinsics
+  with AVX-512 VL rotations, for SLH-DSA's SHAKE sets on x86_64 with AVX2
 - **Verification** [`proofs/`](proofs/README.md) proves the port's one-block SHAKE256, AVX2 and
-  AVX-512 VL, against FIPS 202 in Lean
+  AVX-512 VL, against FIPS 202 in Lean, and the AVX2 assembly's leakage, over RindIsa's x86_64
+  model, some of whose instruction forms Kraken does not yet ground
 
 ### [SPHINCS+]
 
@@ -1646,13 +1647,16 @@ x86_64 and aarch64 CPU tier and on the 64-bit portable backend.
 - The SHAKE sets hash four lanes at once, or eight with AVX-512, absorbing
   `PK.seed`, the address, and the message where they lie, without copying
   them together. On x86_64 with AVX2, the one-block hashes of three or
-  four lanes (every F, H, and PRF) run a Rust port of [XKCP]'s
+  four lanes (every F, H, and PRF) run a port of [XKCP]'s
   `KeccakP1600times4_PermuteAll_24rounds` ?, its 25 vectors each holding
   one word of all four states. The kernel loads one 64-bit word per
-  input into each vector. An AVX2 assembly block transposes the first
-  four vectors into four digests. The AVX-512 VL copy rotates a word with
-  one `vprolq` instruction. With AVX-512, five to eight
-  lanes run rind's eight-way Keccak-f instead, the one ML-KEM's sampler and
+  input into each vector. With AVX2 the 24 rounds are one assembly block,
+  which alternates between the vectors and 800 bytes of stack, rotates by
+  8 and 56 with `vpshufb`, and stops the last round after its first row,
+  all the digests read. An AVX2 assembly block transposes the first four
+  vectors into four digests. The AVX-512 VL copy runs the rounds in Rust
+  intrinsics and rotates a word with one `vprolq` instruction. With
+  AVX-512, five to eight lanes run rind's eight-way Keccak-f instead, the one ML-KEM's sampler and
   ML-DSA's expansion run, which `proofs/` proves
   (`Rind/X86_64/Keccak8Avx512.lean`), on every vendor's cores. Hashes of
   several blocks, short batches, and other backends move the lanes into
@@ -1673,10 +1677,14 @@ x86_64 and aarch64 CPU tier and on the 64-bit portable backend.
   (`Rind/X86_64/Shake8Avx512.lean`), compute FIPS 202's SHAKE256 of each
   lane's parts, with their absorbing, padding, and transposes, over Lean
   models of the instructions they run, as `proofs/` translates
-  `mid::sha3`. Its constant time follows from having no branch or
-  address that depends on the state, which ctgrind checks of the AVX2 copy
-  and `admin/ct-sde` of the AVX-512 VL copy and the eight-way hash, which
-  valgrind cannot decode.
+  `mid::sha3`. The AVX2 rounds' proof
+  (`Rind/X86_64/KeccakPermuteProof.lean`) runs RindIsa's model of the
+  assembly's instructions, one round lemma checked by evaluation and a
+  loop over the 24, and proves its trace depends only on its pointers.
+  Its constant time follows from having no branch or address that depends
+  on the state, which ctgrind checks of the AVX2 copy and `admin/ct-sde`
+  of the AVX-512 VL copy and the eight-way hash, which valgrind cannot
+  decode.
 - The SHA-2 sets hash eight lanes, each continuing SHA-256 from the state
   after the block `PK.seed || 0`, which every F, PRF, and category 1 H and
   `T_l` start with. With SHA-NI they run one at a time, which on an Arrow

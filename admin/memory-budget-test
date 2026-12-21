@@ -114,4 +114,20 @@ for var in ("RIND_PROVE_TRANSLATIONS", "RIND_PROVE_BUILD_THREADS", "LEAN_NUM_THR
         run = subprocess.run([shutil.which("bash"), ROOT / "admin/prove", "lean"], cwd=ROOT, env={**os.environ, var: value}, capture_output=True, text=True)
         if run.returncode != 2 or f"{var} must be a positive integer, not '{value}'" not in run.stderr:
             sys.exit(f"admin/memory-budget-test: admin/prove accepted {var}={value}: {run.returncode} {run.stderr[-300:]}")
-print(f"admin/memory-budget-test: {len(cases) + len(live_cases)} cases pass")
+# A second checkout must wait until the first releases its host lock.
+# Replace only the blocking call to observe contention without a timer.
+with TemporaryDirectory(dir=ROOT / ".tmp") as cache:
+    subprocess.run([shutil.which("bash"), "-ec", r"""
+        unset GITHUB_ACTIONS
+        source <(sed -n '/^lean_host_fd=/,/^hold() {/ { /^hold() {/!p; }' admin/prove)
+        flock() {
+            if [[ $1 == -n || $1 == -u ]]; then command flock "$@"; else return 73; fi
+        }
+        hold_lean_host
+        status=0
+        (lean_host_fd=; hold_lean_host) || status=$?
+        [[ $status == 73 ]]
+        release_lean_host
+        (lean_host_fd=; hold_lean_host)
+    """], cwd=ROOT, env={**os.environ, "XDG_CACHE_HOME": cache}, check=True)
+print("admin/memory-budget-test: memory budgets and Lean lock pass")

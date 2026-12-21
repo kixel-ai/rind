@@ -23,7 +23,7 @@ open rind.x86_64.aes low.x86_64.ghash_ssse3_x86_64
 theorem callback {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) :
     Ssse3Call (toPoly h) t := by
   intro xi bs len hne hlen hobj
-  refine sysv_x86_64_call (.manual (.ghash xi t bs len hne hlen hobj)) _ ?_
+  refine sysv_x86_64_call.ghash (.ghash xi t bs len hne hlen hobj) _ ?_
   rintro s ⟨_, hc⟩
   obtain ⟨tr, u, run, value, hu, hash⟩ := ghash_spec hc ht.rows
   refine ⟨tr, u, run, ⟨value, hu⟩, ?_⟩

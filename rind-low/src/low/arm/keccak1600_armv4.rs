@@ -110,11 +110,27 @@ pub fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
 }
 
 /// Keccak-f[1600] on the first `N` states in `a`, one at a time.
+#[expect(
+    clippy::needless_range_loop,
+    reason = "Aeneas translates the indexed loops"
+)]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the const assertion gives i < N <= a.len()"
+)]
 pub fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], _rc: &[u64; 24]) {
     const { assert!(N <= 4) };
     match HaveNeon::check() {
-        Some(neon) => a.iter_mut().take(N).for_each(|a| permute_neon(neon, a)),
-        None => a.iter_mut().take(N).for_each(permute_int),
+        Some(neon) => {
+            for i in 0..N {
+                permute_neon(neon, &mut a[i]);
+            }
+        }
+        None => {
+            for i in 0..N {
+                permute_int(&mut a[i]);
+            }
+        }
     }
 }
 
@@ -128,9 +144,13 @@ fn permute_neon(_: HaveNeon, a: &mut [u64; 25]) {
 /// whose rotations are 32-bit ones.
 fn permute_int(a: &mut [u64; 25]) {
     let mut s = a.map(interleave);
-    // SAFETY: `s` is 25 writable interleaved lanes.
-    unsafe { asm_call!(unsafe extern "C" keccak_f1600_int(&mut s)) };
+    permute_interleaved(&mut s);
     *a = s.map(deinterleave);
+}
+
+fn permute_interleaved(a: &mut [[u32; 2]; 25]) {
+    // SAFETY: `a` is a writable interleaved state.
+    unsafe { asm_call!(unsafe extern "C" keccak_f1600_int(a)) }
 }
 
 /// Gathers the even bits of `x` into its low half.

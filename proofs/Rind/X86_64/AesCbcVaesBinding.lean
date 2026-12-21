@@ -1,7 +1,7 @@
 module
 public import Rind.Abi
 public import RindIsa.X86_64.AesCbcVaes
-public import Rind.X86_64.Aes.FunsExternal
+public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.BytesLayout
 public import Rind.Leakage
 @[expose] public section

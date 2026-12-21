@@ -19,7 +19,7 @@ theorem rind.x86_64.chacha20_ctr32_ssse3_4x_generated :
                     (rind.spec.vg.wordBytes (List.drop 1 (↑counter_nonce : List Aeneas.Std.U32)))
                     (rind.spec.bvs (↑buffer : List Aeneas.Std.U8)) :=
   fun t k c b linux obj pos bound => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.ssse3 t k c b linux obj pos)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.chacha20 (.ssse3 t k c b linux obj pos) _ ?_
     rintro s ⟨src, wr, key, nonce, room, align, sep, m16, m8, sigma, start, inc, len, hk, hc, hn, hi⟩
     obtain ⟨tr, u, e, p⟩ := rind.x86_64.chacha20ssse3.chacha20_ctr32_ssse3_4x_correct.1 s ⟨len.symm ▸ pos, len.symm ▸ bound, src, wr, key, nonce,
       room, align, sep, m16, m8, sigma, start, inc⟩

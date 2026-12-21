@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use core::arch::aarch64::*;
-
-use super::aes::{_aes128_8_blocks, _aes192_8_blocks, _aes256_8_blocks, HwKey, load, store};
+use super::aes::{HwKey, RoundKey};
 use super::vpaes_armv8::VpaesKey;
 use crate::low::AesKey;
 use crate::low::generic::ctr::{self, Ctr8, Ctr32};
@@ -18,81 +16,148 @@ pub fn apply(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
     }
 }
 
-#[expect(
-    clippy::indexing_slicing,
-    reason = "inout is 128 bytes, so as_chunks_mut gives exactly 8 blocks"
-)]
-#[target_feature(enable = "aes,neon")]
-fn _apply_8(key: &HwKey, nonce: &[u8; 12], counter: u32, inout: &mut [u8; 128]) {
-    let mut base = [0u8; 16];
-    base[..12].copy_from_slice(nonce);
-    let base = vreinterpretq_u32_u8(load(&base));
-    // lane 3 holds bytes 12..16 little-endian, so swap to store big-endian
-    let block = |i: u32| {
-        vreinterpretq_u8_u32(vsetq_lane_u32::<3>(
-            counter.wrapping_add(i).swap_bytes(),
-            base,
-        ))
+// Each kernel XORs keystream into `count` 128-byte chunks from `chunks`,
+// eight counter blocks at a time, and requires at least one. Round key i stays in v(17 + i) across
+// chunks, except keys 0 and 1: they reload each chunk into v17 and v18,
+// which then carry its input, since AES-256's fifteen keys, eight states
+// and the nonce in v16 fill every caller-saved register. The `.p2align 6`
+// before the loop pads with NOPs to the 64-byte boundary Apple cores fetch
+// the loop fastest from, and the one before the entry keeps that padding
+// the same in every build: the kernel starts its own section, as each
+// function does on Linux and `$section` makes it on Apple targets. Keep
+// AESE next to AESMC for cores that fuse the pair, and an even number of
+// instructions before the first so no pair straddles a fetch block: Apple
+// cores lose about 1% of AES-128 throughput when one does.
+macro_rules! aes_ctr8_kernel {
+    ($asm:ident, $name:ident, $section:literal, $keys:literal, [$($a:literal $b:literal),*]) => {
+        #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
+        unsafe extern "C" fn $asm(
+            nonce: &[u8; 12],
+            round_keys: &[RoundKey; $keys],
+            chunks: *mut [u8; 128],
+            count: usize,
+            counter: u32,
+        ) {
+            core::arch::naked_asm!(
+                ".p2align 6",
+                ".arch_extension aes",
+                "ldr x5, [x0]",
+                "ldr w6, [x0, #8]",
+                "ins v16.d[0], x5",
+                "ins v16.s[2], w6",
+                $(concat!("ldp q", $a, ", q", $b, ", [x1, #(16 * (", $a, " - 17))]"),)*
+                "ldr q{last}, [x1, #(16 * ({last} - 17))]",
+                ".p2align 6",
+                "1:",
+                "sub x3, x3, #1",
+                "ldp q17, q18, [x1]",
+                ".irp r,0,1,2,3,4,5,6,7",
+                "add w5, w4, #\\r",
+                "mov v\\r\\().16b, v16.16b",
+                "rev w5, w5",
+                "ins v\\r\\().s[3], w5",
+                ".endr",
+                concat!(".irp k,17,18" $(, ",", $a, ",", $b)*),
+                "aese v0.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v0.16b, v0.16b",
+                ".endif",
+                "aese v1.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v1.16b, v1.16b",
+                ".endif",
+                "aese v2.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v2.16b, v2.16b",
+                ".endif",
+                "aese v3.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v3.16b, v3.16b",
+                ".endif",
+                "aese v4.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v4.16b, v4.16b",
+                ".endif",
+                "aese v5.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v5.16b, v5.16b",
+                ".endif",
+                "aese v6.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v6.16b, v6.16b",
+                ".endif",
+                "aese v7.16b, v\\k\\().16b",
+                ".if \\k - {penult}",
+                "aesmc v7.16b, v7.16b",
+                ".endif",
+                ".endr",
+                ".irp r,0,1,2,3,4,5,6,7",
+                "eor v\\r\\().16b, v\\r\\().16b, v{last}.16b",
+                ".endr",
+                "ldp q17, q18, [x2]",
+                "eor v0.16b, v0.16b, v17.16b",
+                "eor v1.16b, v1.16b, v18.16b",
+                "stp q0, q1, [x2]",
+                "ldp q17, q18, [x2, #32]",
+                "eor v2.16b, v2.16b, v17.16b",
+                "eor v3.16b, v3.16b, v18.16b",
+                "stp q2, q3, [x2, #32]",
+                "ldp q17, q18, [x2, #64]",
+                "eor v4.16b, v4.16b, v17.16b",
+                "eor v5.16b, v5.16b, v18.16b",
+                "stp q4, q5, [x2, #64]",
+                "ldp q17, q18, [x2, #96]",
+                "eor v6.16b, v6.16b, v17.16b",
+                "eor v7.16b, v7.16b, v18.16b",
+                "stp q6, q7, [x2, #96]",
+                "add x2, x2, #128",
+                "add w4, w4, #8",
+                "cbnz x3, 1b",
+                "ret",
+                penult = const $keys + 15,
+                last = const $keys + 16,
+            );
+        }
+
+        /// XORs keystream into every block of `chunks` from the counter
+        /// blocks `nonce` followed by the big-endian `counter`, `counter +
+        /// 1`, and so on, wrapping within 32 bits.
+        fn $name(nonce: &[u8; 12], round_keys: &[RoundKey; $keys], chunks: &mut [[u8; 128]], counter: u32) {
+            if chunks.is_empty() {
+                return;
+            }
+            // SAFETY: only a HaveCryptoExt token builds the keys these
+            // schedules come from. The kernel reads the nonce and schedule
+            // and XORs in place the `chunks.len()` chunks at `chunks`, at
+            // least one, as its loop tests the count only after a chunk.
+            unsafe {
+                asm_call!(unsafe extern "C" $asm(
+                    nonce,
+                    round_keys,
+                    chunks.as_mut_ptr(),
+                    chunks.len(),
+                    counter
+                ))
+            }
+        }
     };
-
-    let (b0, b1, b2, b3, b4, b5, b6, b7) = encrypt_8(
-        key,
-        block(0),
-        block(1),
-        block(2),
-        block(3),
-        block(4),
-        block(5),
-        block(6),
-        block(7),
-    );
-
-    let (blocks, _) = inout.as_chunks_mut::<16>();
-    blocks[0] = store(veorq_u8(b0, load(&blocks[0])));
-    blocks[1] = store(veorq_u8(b1, load(&blocks[1])));
-    blocks[2] = store(veorq_u8(b2, load(&blocks[2])));
-    blocks[3] = store(veorq_u8(b3, load(&blocks[3])));
-    blocks[4] = store(veorq_u8(b4, load(&blocks[4])));
-    blocks[5] = store(veorq_u8(b5, load(&blocks[5])));
-    blocks[6] = store(veorq_u8(b6, load(&blocks[6])));
-    blocks[7] = store(veorq_u8(b7, load(&blocks[7])));
 }
 
-/// Eight blocks under `key`.
-#[inline]
-#[target_feature(enable = "aes,neon")]
-fn encrypt_8(
-    key: &HwKey,
-    b0: uint8x16_t,
-    b1: uint8x16_t,
-    b2: uint8x16_t,
-    b3: uint8x16_t,
-    b4: uint8x16_t,
-    b5: uint8x16_t,
-    b6: uint8x16_t,
-    b7: uint8x16_t,
-) -> (
-    uint8x16_t,
-    uint8x16_t,
-    uint8x16_t,
-    uint8x16_t,
-    uint8x16_t,
-    uint8x16_t,
-    uint8x16_t,
-    uint8x16_t,
-) {
-    match key {
-        HwKey::Aes128(a128) => _aes128_8_blocks(a128.round_keys(), b0, b1, b2, b3, b4, b5, b6, b7),
-        HwKey::Aes192(a192) => _aes192_8_blocks(a192.round_keys(), b0, b1, b2, b3, b4, b5, b6, b7),
-        HwKey::Aes256(a256) => _aes256_8_blocks(a256.round_keys(), b0, b1, b2, b3, b4, b5, b6, b7),
-    }
-}
+aes_ctr8_kernel!(aes128_ctr8_asm, aes128_ctr8, "__TEXT,__text_ctr128", 11,
+    [19 20, 21 22, 23 24, 25 26]);
+aes_ctr8_kernel!(aes192_ctr8_asm, aes192_ctr8, "__TEXT,__text_ctr192", 13,
+    [19 20, 21 22, 23 24, 25 26, 27 28]);
+aes_ctr8_kernel!(aes256_ctr8_asm, aes256_ctr8, "__TEXT,__text_ctr256", 15,
+    [19 20, 21 22, 23 24, 25 26, 27 28, 29 30]);
 
 impl Ctr8 for HwKey {
-    fn ctr8(&self, nonce: &[u8; 12], counter: u32, chunk: &mut [u8; 128]) {
-        // SAFETY: only a `HaveCryptoExt` token builds `HwKey`, and rind
-        // requires NEON.
-        unsafe { _apply_8(self, nonce, counter, chunk) }
+    fn ctr8(&self, nonce: &[u8; 12], counter: u32, chunks: &mut [[u8; 128]]) {
+        match self {
+            Self::Aes128(key) => aes128_ctr8(nonce, key.round_keys(), chunks, counter),
+            Self::Aes192(key) => aes192_ctr8(nonce, key.round_keys(), chunks, counter),
+            Self::Aes256(key) => aes256_ctr8(nonce, key.round_keys(), chunks, counter),
+        }
     }
 }
 

@@ -79,20 +79,21 @@ of the instruction plus the sign-extended disp32 reaches the symbol plus
 its addend. The encoder test uses the zero placeholder before relocation.
 
 VG's scalar ALU, MOVDQU, VMOVDQU and VMOVDQU32 table reads take their
-values from embedded words. Each binding must establish `tableImage` at
-the step, so the ordinary 8-, 16-, 32- or 64-byte load is permitted and
-returns those words in order. `Matches` connects that load to Kraken's
-mapped bytes. `TableRead.constantTime` shows that equal source offsets
+values from embedded words. Each binding establishes `TableAt` for its
+mapped static, and a successful source step derives the concrete
+`tableImage`, so the ordinary 8-, 16-, 32- or 64-byte load is permitted and
+returns those words in order. `Matches` connects that load to Kraken's mapped
+bytes. `TableRead.constantTime` shows that equal source offsets
 and a shared public symbol address give equal observations for every
 Kraken choice. The path records the full address. Binding these steps
 into whole routines still requires preserving the table contents and
 accounting for the offset conversion in `Shape`.
 
-The corpus covers 806,582 of 969,440 instructions through 18,849 distinct
-encodings, leaving 162,858 unproved. Of those covered, 472 loads
+The corpus covers 806,586 of 969,440 instructions through 18,850 distinct
+encodings, leaving 162,854 unproved. Of those covered, 476 loads
 require a linked displacement and 5,342 reads require a table image.
 Including the operand matrix and RIP-relative forms, objdump and Kraken's
-AT&T parser check 91,298 rows.
+AT&T parser check 91,347 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, VMOVD stores, VMOVDQU64 at both widths and the six packed reads.
 It includes the six RIP-relative packed reads and all 16 destinations
@@ -104,13 +105,13 @@ VPSRLD cases cover every register pair and every immediate at both widths.
 Indexed table reads exercise all four scales and all nine scalar ALU operations.
 
 [Static](../../Rind/X86_64/Kraken/Static.lean) refines RindIsa's RIP-relative
-`vmovdqa64` of a `ymm` from a static, for all 32 registers, to Kraken's
-aligned `vmovdqa`, which is how Kraken's parser reads `vmovdqa64`. RindIsa
-reads the static as a constant. Kraken reads memory and faults on a
-misaligned address. The linked address, the static's 32 bytes in Kraken's
-memory there and its alignment are premises. The encoding check covers the
-32 encodings with a zero displacement. Path and the observer do not take
-this form yet.
+MOVDQA, VEX VMOVDQU and EVEX VMOVDQA64 loads from a static. The proofs cover
+all XMM and VReg destinations and both VEX widths. RindIsa reads the static
+as a constant. Kraken reads the linked bytes, faults when an aligned MOVDQA or
+VMOVDQA64 address is misaligned, and otherwise performs the corresponding load.
+The linked address and the static bytes in Kraken's memory are premises. The
+encoding check covers every destination and width with a zero displacement.
+Path and the observer do not take these forms yet.
 
 [Compare](../../Rind/X86_64/Kraken/Compare.lean) connects both inline
 comparisons to their source contracts. The loop shares a header in the

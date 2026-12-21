@@ -1,6 +1,7 @@
 module
 import all ArmPilot.Scope
 public import Rind.Aarch64.RindSail
+public import Rind.Aarch64.SailRun
 public import Rind.Aarch64.VpaesBlock
 public import Rind.Aarch64.VpaesPlacement
 
@@ -49,26 +50,31 @@ theorem block_sail {a : ArmPilot.Machine} (caller : Loaded im (blockCode dec) a.
   exact ⟨_, _, _, path, rb, pc, post⟩
 
 /-- Both runs fetch the same PCs (including each branch and RET) and append
-the same element addresses, even for different keys, data and veneer clobbers. -/
+the same element addresses, even for different keys, data and veneer clobbers.
+Each returns its own result with the memory and ABI guarantees. -/
 theorem block_sail_ct {a b : ArmPilot.Machine} {u : S} {keys : List Quad32}
     (caller : Loaded im (blockCode dec) a.pc)
     (helpers : if dec then DecryptHelpers im else EncryptHelpers im) (pc : b.pc = a.pc)
     (pre : BlockPre dec alg ks s) (other : BlockPre dec alg keys u) (pub : Public s u)
     (rel : ArmPilot.RindRelated s a) (rel' : ArmPilot.RindRelated u b)
     (sym : s.vg.syms = im.symbols) (sym' : u.vg.syms = im.symbols) :
-    ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧
-      x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.pc = a.x 30 ∧ y.pc = b.x 30 := by
+    Paired (SailExec im) a b (BlockPost dec alg ks s) (BlockPost dec alg keys u) := by
   obtain ⟨t, _, run, _⟩ := block_run pre
   obtain ⟨v, _, run', _⟩ := block_run other
-  have eq := block_ct dec alg _ _ _ _ _ _ ⟨ks, pre⟩ ⟨keys, other⟩ pub run run'
-  subst v
-  obtain ⟨_, unique, go⟩ := blockThroughRet caller helpers
-  obtain ⟨l, x, _, _, e, _, lr, _, obs, trace⟩ :=
-    go t (BlockPost dec alg ks s) rel sym rfl (block_inputs pre run)
-  obtain ⟨k, y, _, _, f, _, lr', _, obs', trace'⟩ :=
-    go t (BlockPost dec alg keys u) rel' sym' pc (block_inputs other run')
-  obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
-  exact ⟨_, _, _, _, e, f, trace, trace', lr, lr'⟩
+  obtain rfl := block_ct dec alg _ _ _ _ _ _ ⟨ks, pre⟩ ⟨keys, other⟩ pub run run'
+  exact (blockThroughRet caller helpers).paired pc rel rel' sym sym' _ _
+    (block_inputs pre run) (block_inputs other run')
+
+/-- When both BLs encode their callees' addresses, the paired calls are the
+machines' own word-by-word runs. -/
+theorem block_direct {a b : ArmPilot.Machine} {u : S} {keys : List Quad32}
+    (caller : Loaded im.direct (blockCode dec) a.pc)
+    (helpers : if dec then DecryptHelpers im.direct else EncryptHelpers im.direct) (pc : b.pc = a.pc)
+    (pre : BlockPre dec alg ks s) (other : BlockPre dec alg keys u) (pub : Public s u)
+    (rel : ArmPilot.RindRelated s a) (rel' : ArmPilot.RindRelated u b)
+    (sym : s.vg.syms = im.symbols) (sym' : u.vg.syms = im.symbols) :
+    Paired im.Runs a b (BlockPost dec alg ks s) (BlockPost dec alg keys u) :=
+  (block_sail_ct caller helpers pc pre other pub rel rel' sym sym').direct
 
 /-! The canonical block run also supplies the checked link-register
 preservation needed by `Lifts.routine`. Constant-time equates its trace with

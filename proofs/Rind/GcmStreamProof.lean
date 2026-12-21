@@ -1,9 +1,24 @@
 module
-public import Rind.GcmStreamModel
+public import Rind.GcmSpec
+public import Rind.AesModesBytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
+/-!
+# What incremental GCM keeps between pieces
+
+A seal in pieces has returned ciphertext `c`. Its GHASH state covers every
+whole block of `c` after the AAD, and its saved block holds the ciphertext of
+a partial last block followed by exactly the keystream that block has not used.
+Each target's `GcmState` proves the translated steps keep this invariant,
+`Ready`, from the facts below. They are about byte lists alone, and take what
+each CTR and GHASH call returned as a hypothesis.
+-/
+
 namespace rind.gcm
+
+abbrev Block := Std.Array U8 16#usize
+abbrev Bytes := List U8
 
 local notation "P" => Polynomial (ZMod 2)
 
@@ -34,14 +49,39 @@ noncomputable def digest (d : Spec) (bytes : Bytes) := hash d (hash d 0 d.aad) b
 
 noncomputable abbrev poly (xi : Block) := toPoly (blockBE xi.val)
 
-/-- Only the per-call inputs are slices. Every CTR call is at most one chunk. -/
-structure Correct (d : Spec) (k : Methods) : Prop where
-  ctr : ∀ m input, input.length ≤ 192 * 16 →
-    k.ctr ((1 + m) % 2^32) input ⦃ out => Output d (16 * m) input out ⦄
-  ghash : ∀ xi input, input.length % 16 = 0 → input.length ≤ Usize.max → input.length < 2^63 →
-    k.ghash xi input ⦃ out => poly out = hash d (poly xi) input ⦄
+/-- What the invariant reads of a seal's state: the next counter, GHASH's
+state, and the saved block. -/
+structure Cursor where
+  counter : Nat
+  xi : Block
+  block : Bytes
 
-variable {d : Spec} {k : Methods} {s : Cursor} {c a b x y : Bytes} {off : Nat}
+def zeros : Bytes := List.replicate 16 0#u8
+
+def pad (tail : Bytes) : Bytes := tail ++ List.replicate (16 - tail.length) 0#u8
+
+/-- Both the input bytes and the corresponding stream bytes receive this XOR. -/
+def xorBytes (input stream : Bytes) : Bytes :=
+  List.zipWith (fun a b => ⟨a.bv ^^^ b.bv⟩) input stream
+
+/-- The most message bytes a seal takes, `MAX_LEN` in the Rust. -/
+def limit : Nat := 2^36 - 32
+
+/-- Big-endian bit lengths from the two byte counts. -/
+def lengths (a m : Nat) : Block :=
+  core.num.U128.to_be_bytes ⟨(BitVec.ofNat 128 a <<< 67) ||| (BitVec.ofNat 128 m <<< 3)⟩
+
+/-- What the steps need of the key's two translated methods under the
+message's nonce. Every CTR call is at most one chunk. -/
+structure Correct (d : Spec) (ctr : U32 → Slice U8 → Result (Slice U8))
+    (ghash : Block → Slice Block → Result Block) : Prop where
+  ctr : ∀ m (c : U32) (input : Slice U8), c.val = (1 + m) % 2^32 → input.length ≤ 192 * 16 →
+    ctr c input ⦃ out => Output d (16 * m) input.val out.val ⦄
+  ghash : ∀ xi (blocks : Slice Block), (blocks.val.flatMap (·.val)).length ≤ Usize.max →
+    (blocks.val.flatMap (·.val)).length < 2^63 →
+    ghash xi blocks ⦃ out => poly out = hash d (poly xi) (blocks.val.flatMap (·.val)) ⦄
+
+variable {d : Spec} {s : Cursor} {c a b x y : Bytes} {off : Nat}
 
 theorem Output.append (hx : Output d off a x) (hy : Output d (off + a.length) b y) :
     Output d off (a ++ b) (x ++ y) := by
@@ -52,6 +92,8 @@ theorem Output.append (hx : Output d off a x) (hy : Output d (off + a.length) b 
   · rw [getElem!_append_of_lt _ _ (by omega), getElem!_append_of_lt _ _ h, hx i h]
   · rw [getElem!_append_of_ge _ _ (by omega), getElem!_append_of_ge _ _ (by omega),
       hl, hy.2 _ (by omega), show off + a.length + (i - a.length) = off + i by omega]
+
+theorem Output.nil : Output d off [] [] := ⟨rfl, by simp⟩
 
 theorem Output.gctr (hx : Output d (16 * off) a x) :
     x.map (·.bv) = gctrEncrypt (inc32 d.j off) (a.map (·.bv)) d.alg d.kw := by
@@ -71,7 +113,10 @@ theorem Stream.consume (h : Stream d off b) (ha : a.length ≤ b.length) :
     rw [getElem!_pos (b.drop a.length) i (by simpa using hi),
       List.getElem_drop, ← getElem!_pos b _ (by omega), h _ (by omega), Nat.add_assoc]
 
-private theorem hash_append (d : Spec) (z : P) (a b : Bytes) (ha : a.length % 16 = 0) :
+theorem hash_nil (z : P) : hash d z [] = z := by
+  simp [hash, padBlocks_nil, ghashPoly_nil]
+
+theorem hash_append (d : Spec) (z : P) (a b : Bytes) (ha : a.length % 16 = 0) :
     hash d z (a ++ b) = hash d (hash d z a) b := by
   have hj : a.length = 16 * (a.length / 16) := by omega
   have hr : chunksRest 16 a = [] := List.eq_nil_of_length_eq_zero (by rw [chunksRest_length]; omega)
@@ -85,6 +130,35 @@ private theorem pad_one (h : a.length = 16) : padBlocks a = [blockBE a] := by
 private theorem pad_short (h : a.length < 16) (hne : a ≠ []) : padBlocks (pad a) = padBlocks a := by
   rw [pad_one (by simp [pad]; omega), padBlocks, chunksOf_of_lt h, chunksRest_of_lt h, ite_eq_right hne]
   rfl
+
+theorem length_pad (h : a.length ≤ 16) : (pad a).length = 16 := by
+  simp only [pad, List.length_append, List.length_replicate]; omega
+
+/-- A short piece hashes as its padded block. -/
+theorem hash_pad (z : P) (h : a.length < 16) (hne : a ≠ []) : hash d z (pad a) = hash d z a := by
+  simp only [hash, pad_short h hne]
+
+/-- Whole blocks from `as_chunks` are the slice when it is whole blocks. -/
+theorem as_blocks (s : Slice U8) (hl : s.val.length % 16 = 0) :
+    core.slice.Slice.as_chunks 16#usize s ⦃ p =>
+      p.1.val.flatMap (·.val) = s.val ∧ p.2.val = [] ⦄ := by
+  simp only [core.slice.Slice.as_chunks, show (16#usize).val = 16 from rfl,
+    show ¬ (16 = 0) by decide, ite_false, WP.spec_ok]
+  have he : s.val.length / 16 * 16 = s.val.length := by omega
+  refine ⟨?_, by simp [Slice.from_val, Slice.length, he]⟩
+  rw [modes.flatMap_chunks s.val _ (by simp [Slice.from_val, Slice.length]) (by
+    intro i hi; simp [Slice.from_val, Std.Array.from_val]), he, List.take_length]
+
+/-- `as_chunks`'s leading blocks and the tail under a block. -/
+theorem as_chunks_split (s : Slice U8) :
+    core.slice.Slice.as_chunks 16#usize s ⦃ p =>
+      p.1.val.flatMap (·.val) = s.val.take (16 * (s.length / 16)) ∧
+      p.2.val = s.val.drop (16 * (s.length / 16)) ⦄ := by
+  simp only [core.slice.Slice.as_chunks, show (16#usize).val = 16 from rfl,
+    show ¬ (16 = 0) by decide, ite_false, WP.spec_ok]
+  refine ⟨?_, by simp [Slice.from_val, Slice.length, Nat.mul_comm]⟩
+  rw [modes.flatMap_chunks s.val _ (by simp [Slice.from_val, Slice.length]) (by
+    intro i hi; simp [Slice.from_val, Std.Array.from_val]), Nat.mul_comm]
 
 /-- All ciphertext has entered GHASH and no stream bytes are live. -/
 structure Boundary (d : Spec) (s : Cursor) (c : Bytes) : Prop where
@@ -101,177 +175,130 @@ inductive Ready (d : Spec) (s : Cursor) : Bytes → Prop
       (block : s.block = pending ++ unused) (size : pending.length + unused.length = 16)
       (stream : Stream d (16 + (full ++ pending).length) unused) : Ready d s (full ++ pending)
 
-theorem start_spec (h : Correct d k) (ha : d.aad.length < 2^61) (hu : d.aad.length ≤ Usize.max) :
-    start k d.aad ⦃ r => r.aadLen = d.aad.length ∧ r.len = 0 ∧ Ready d r.cursor [] ⦄ := by
+/-- The AAD's whole blocks, then its padded tail if any, start the message. -/
+theorem start (b : Bytes) {xi xi' : Block}
+    (hx : poly xi = hash d 0 (d.aad.take (16 * (d.aad.length / 16))))
+    (hy : if d.aad.drop (16 * (d.aad.length / 16)) = [] then xi' = xi
+      else poly xi' = hash d (poly xi) (pad (d.aad.drop (16 * (d.aad.length / 16))))) :
+    Ready d ⟨2, xi', b⟩ [] := by
   let n := 16 * (d.aad.length / 16)
-  have hn : n ≤ d.aad.length := by unfold n; omega
-  have hal : (d.aad.take n).length % 16 = 0 := by rw [List.length_take_of_le hn]; unfold n; omega
-  have ht : (d.aad.drop n).length < 16 := by rw [List.length_drop]; unfold n; omega
-  have hz : poly (Std.Array.repeat 16#usize 0#u8) = 0 := by
-    rw [poly, show blockBE (Std.Array.repeat 16#usize 0#u8).val = 0 by decide, toPoly_zero]
-  unfold start
-  apply WP.spec_bind (h.ghash _ (d.aad.take n) hal (by simp; omega) (by simp; omega))
-  intro xi hx
-  rw [hz] at hx
+  have hal : (d.aad.take n).length % 16 = 0 := by
+    rw [List.length_take_of_le (by omega)]; omega
+  have ht : (d.aad.drop n).length < 16 := by rw [List.length_drop]; omega
   have he : hash d 0 d.aad = hash d (poly xi) (d.aad.drop n) := by
     rw [hx, ← hash_append _ _ _ _ hal, List.take_append_drop]
-  have hy : (if d.aad.drop n = [] then ok xi else k.ghash xi (pad (d.aad.drop n))) ⦃ y =>
-      poly y = hash d 0 d.aad ⦄ := by
-    rw [he]
-    split
-    · rename_i e; simp [e, hash, padBlocks_nil, ghashPoly_nil, WP.spec_ok]
-    · rename_i e
-      have hl : (pad (d.aad.drop n)).length = 16 := by simp only [pad, List.length_append, List.length_replicate]; omega
-      apply WP.spec_mono (h.ghash xi _ (by rw [hl]) (by rw [hl]; scalar_tac) (by rw [hl]; decide))
-      intro y h
-      simpa only [hash, pad_short ht e] using h
-  apply WP.spec_bind hy
-  intro y h
-  exact (WP.spec_ok _).2 ⟨rfl, rfl, .whole ⟨rfl, rfl, by simpa [digest, hash, padBlocks_nil, ghashPoly_nil] using h⟩⟩
+  refine .whole ⟨rfl, rfl, ?_⟩
+  simp only [digest, hash_nil, he]
+  split at hy
+  · rename_i e; rw [hy, e, hash_nil]
+  · rename_i e; rw [hy, hash_pad _ ht e]
 
+/-- A message at a block boundary keeps no live stream. -/
+theorem Ready.boundary (hs : Ready d s c) (h : c.length % 16 = 0) : Boundary d s c := by
+  cases hs with
+  | whole hs => exact hs
+  | part ha hp hshort => rw [List.length_append] at h; omega
 
-private theorem Boundary.ctr (hs : Boundary d s c) (h : Correct d k) (input : Bytes)
-    (hl : input.length ≤ 192 * 16) :
-    k.ctr s.counter input ⦃ out => Output d (16 + c.length) input out ⦄ := by
+theorem Boundary.ctr {ctr : U32 → Slice U8 → Result (Slice U8)} {ghash}
+    (hs : Boundary d s c) (h : Correct d ctr ghash) (cu : U32) (hc : cu.val = s.counter)
+    (input : Slice U8) (hl : input.length ≤ 192 * 16) :
+    ctr cu input ⦃ out => Output d (16 + c.length) input.val out.val ⦄ := by
   have ha := hs.aligned
-  have hc := h.ctr (1 + c.length / 16) input hl
-  rw [hs.count, show 2 + c.length / 16 = 1 + (1 + c.length / 16) by omega,
-    show 16 + c.length = 16 * (1 + c.length / 16) by omega]
-  exact hc
+  have := h.ctr (1 + c.length / 16) cu input (by rw [hc, hs.count]; congr 1; omega) hl
+  rwa [show 16 * (1 + c.length / 16) = 16 + c.length by omega] at this
 
-private theorem Boundary.extend (hs : Boundary d s c) (out : Bytes) (n : Nat)
-    (hl : out.length = 16 * n) (xi : Block) (hx : poly xi = hash d (poly s.xi) out) :
-    Boundary d ⟨(s.counter + n) % 2^32, xi, s.block⟩ (c ++ out) := by
+/-- Whole blocks of ciphertext and their hash advance the counter together. -/
+theorem Boundary.extend (hs : Boundary d s c) (out : Bytes) (n : Nat)
+    (hl : out.length = 16 * n) (xi : Block) (hx : poly xi = hash d (poly s.xi) out) (b : Bytes) :
+    Boundary d ⟨(s.counter + n) % 2^32, xi, b⟩ (c ++ out) := by
   have ha := hs.aligned
   constructor
   · rw [List.length_append]; omega
   · simp only [hs.count, List.length_append, Nat.mod_add_mod]; congr 1; omega
   · simp only [digest, hash_append _ _ _ _ ha, hx, hs.hashed]
 
-private theorem stream_of_zeros (hx : Output d off zeros x) :
-    x.length = 16 ∧ Stream d off x := by
-  have hl : x.length = 16 := by simpa [zeros] using hx.1
-  refine ⟨hl, fun i hi => ?_⟩
-  have hz : zeros[i]! = 0#u8 := by
-    rw [getElem!_pos zeros i (by simpa [zeros] using show i < 16 by omega)]
-    exact List.getElem_replicate ..
-  rw [hx.2 i (by rwa [← hx.1]), hz]
-  exact BitVec.zero_xor
-
-/-- Whole chunks advance the counter and hash together. A short last piece
-reserves one counter but does not enter GHASH yet. -/
-theorem groups_spec {s : Cursor} {c : Bytes} (h : Correct d k) (input : Bytes) (hs : Boundary d s c) :
-    groups k s input ⦃ r => Output d (16 + c.length) input r.2 ∧ Ready d r.1 (c ++ r.2) ⦄ := by
-  rw [groups]
-  split
-  · rename_i hi
-    let n := min 192 (input.length / 16)
-    have hn : 16 * n ≤ input.length := by unfold n; omega
-    have hmax : n ≤ 192 := Nat.min_le_left ..
-    apply WP.spec_bind (hs.ctr h (input.take (16 * n)) (by rw [List.length_take_of_le hn]; omega))
-    intro out ho
-    have hl : out.length = 16 * n := ho.1.trans (List.length_take_of_le hn)
-    have hu : 192 * 16 ≤ Usize.max := by scalar_tac
-    apply WP.spec_bind (h.ghash s.xi out (by omega) (by omega) (by omega))
-    intro xi hx
-    apply WP.spec_bind (groups_spec h (input.drop (16 * n)) (hs.extend out n hl xi hx))
-    rintro ⟨next, rest⟩ ⟨hy, hr⟩
-    simp only [List.length_append, ← Nat.add_assoc, ho.1] at hy
-    have hj := ho.append hy
-    rw [List.take_append_drop] at hj
-    rw [List.append_assoc] at hr
-    exact (WP.spec_ok _).2 ⟨hj, hr⟩
-  · rename_i hi
-    split
-    · rename_i he
-      subst input
-      exact (WP.spec_ok _).2 ⟨⟨rfl, by simp⟩, by simpa using Ready.whole hs⟩
-    · rename_i he
-      have hp : 0 < input.length := List.length_pos_of_ne_nil he
-      apply WP.spec_bind (hs.ctr h zeros (by simp [zeros]))
-      intro stream hstream
-      obtain ⟨hl, hks⟩ := stream_of_zeros hstream
-      obtain ⟨ho, ht⟩ := hks.consume (a := input) (by omega)
-      refine (WP.spec_ok _).2 ⟨ho, .part (unused := stream.drop input.length) hs.aligned
-        (by rw [ho.1]; omega) (by rw [ho.1]; omega) ?_ hs.hashed rfl ?_ ?_⟩
-      · simp only [hs.count, Nat.mod_add_mod]
-      · rw [ho.1, List.length_drop]; omega
-      · rw [List.length_append, ho.1, ← Nat.add_assoc]; exact ht
-termination_by input.length
-decreasing_by simp; omega
-
-/-- A piece either leaves the current block short or completes it exactly
-once, before any new blocks are taken from the counter. -/
-theorem piece_spec (h : Correct d k) (input : Bytes) (hs : Ready d s c) :
-    piece k s (c.length % 16) input ⦃ r => Output d (16 + c.length) input r.2 ∧ Ready d r.1 (c ++ r.2) ⦄ := by
+/-- The first bytes of a piece use the saved stream. They either complete
+the block, which then enters GHASH, or end the piece short of it. -/
+theorem Ready.resume (hs : Ready d s c) (hp : c.length % 16 ≠ 0) (input : Bytes) :
+    let pos := c.length % 16
+    let n := min ((16 - pos) % 16) input.length
+    let out := xorBytes (input.take n) (s.block.drop pos)
+    let block := s.block.take pos ++ out ++ s.block.drop (pos + n)
+    pos + n ≤ 16 ∧ (input.take n).length = n ∧ Output d (16 + c.length) (input.take n) out ∧
+      block.length = 16 ∧
+      (pos + n = 16 → ∀ xi, poly xi = hash d (poly s.xi) block →
+        Boundary d ⟨s.counter, xi, block⟩ (c ++ out)) ∧
+      (pos + n ≠ 16 → n = input.length ∧ Ready d ⟨s.counter, s.xi, block⟩ (c ++ out)) := by
   cases hs with
-  | whole hs =>
-    simp only [piece, hs.aligned, Nat.sub_zero, Nat.mod_self, Nat.zero_min, List.take_zero, List.drop_zero,
-      xorBytes, List.zipWith_nil_left, List.length_nil, ne_eq, not_true_eq_false, false_and, ite_false,
-      bind_ok, List.nil_append, Nat.add_zero]
-    apply WP.spec_bind (groups_spec h input hs)
-    rintro ⟨next, out⟩ hr
-    exact (WP.spec_ok _).2 hr
-  | @part full p u ha hp hshort hc hx hb hl hu =>
-    have hpos : (full ++ p).length % 16 = p.length := by rw [List.length_append]; omega
-    have hn : (16 - p.length) % 16 = u.length := by omega
-    simp only [piece, hpos, hn, hb, List.take_left, List.drop_left, ← List.drop_drop,
-      ne_eq, Nat.ne_of_gt hp, not_false_eq_true, true_and]
-    let n := min u.length input.length
-    have he : (input.take n).length = n := List.length_take_of_le (Nat.min_le_right ..)
-    obtain ⟨ho, hs⟩ := hu.consume (a := input.take n) (by rw [he]; exact Nat.min_le_left ..)
-    let o := xorBytes (input.take n) u
-    have hol : o.length = n := ho.1.trans he
-    by_cases hfull : p.length + (input.take n).length = 16
-    · rw [ite_eq_left hfull, List.drop_eq_nil_of_le (show u.length ≤ (input.take n).length by omega),
-        List.append_nil]
-      have hblock : (p ++ o).length = 16 := by rw [List.length_append]; omega
-      apply WP.spec_bind (h.ghash s.xi (p ++ o) (by rw [hblock]) (by rw [hblock]; scalar_tac)
-        (by rw [hblock]; decide))
-      intro xi hy
-      have hnext : Boundary d { s with xi, block := p ++ o } (full ++ p ++ o) := by
-        constructor
-        · simp only [List.length_append]; omega
-        · simp only [List.length_append, hc]; congr 1; omega
-        · simp only [digest, List.append_assoc, hash_append _ _ _ _ ha, hy, hx]
-      apply WP.spec_bind (groups_spec h (input.drop n) hnext)
-      rintro ⟨next, rest⟩ ⟨hr, hready⟩
-      rw [List.length_append, ← Nat.add_assoc, show o.length = (input.take n).length from ho.1] at hr
-      have hj := ho.append hr
-      rw [List.take_append_drop] at hj
-      rw [List.append_assoc (full ++ p)] at hready
-      exact (WP.spec_ok _).2 ⟨hj, hready⟩
-    · have hsmall : input.length < u.length := by unfold n at *; omega
-      have hn' : n = input.length := Nat.min_eq_right hsmall.le
-      have hout : Output d (16 + (full ++ p).length) input (xorBytes input u) := (hu.consume hsmall.le).1
-      have hs' := (hu.consume hsmall.le).2
-      have ho' := hout.1
-      rw [ite_eq_right hfull, bind_ok, List.drop_eq_nil_of_le (le_of_eq hn'.symm), groups]
-      simp only [List.length_nil, show ¬ 16 ≤ 0 by decide, _root_.dite_false, ite_true, bind_ok, uncurry_apply_pair,
-        Nat.min_eq_right hsmall.le, List.take_length, List.append_nil]
-      refine (WP.spec_ok _).2 ⟨hout, ?_⟩
-      dsimp only
-      rw [List.append_assoc full]
-      refine .part (unused := u.drop input.length) ha ?_ ?_ hc hx rfl ?_ ?_
-      · rw [List.length_append]; omega
-      · rw [List.length_append]; omega
-      · rw [List.length_append, List.length_drop]; omega
-      · simpa only [List.length_append, Nat.add_assoc, ho'] using hs'
+  | whole hs => exact absurd hs.aligned hp
+  | @part full p u ha hpos hshort hc hx hb hl hu =>
+    intro pos n out block
+    have hpl : pos = p.length := by
+      change (full ++ p).length % 16 = p.length; rw [List.length_append]; omega
+    have hn : n = min u.length input.length := by
+      change min ((16 - pos) % 16) input.length = _; rw [hpl]; congr 1; omega
+    have he : (input.take n).length = n := List.length_take_of_le (by omega)
+    have hdrop : s.block.drop pos = u := by rw [hb, hpl, List.drop_left]
+    have htake : s.block.take pos = p := by rw [hb, hpl, List.take_left]
+    have hrest : s.block.drop (pos + n) = u.drop n := by rw [← List.drop_drop, hdrop]
+    obtain ⟨ho, hs'⟩ := hu.consume (a := input.take n) (by rw [he]; omega)
+    have hout : out = xorBytes (input.take n) u := by simp only [out, hdrop]
+    have hol : out.length = n := by rw [hout, ho.1, he]
+    have hblock : block = p ++ out ++ u.drop n := by simp only [block, htake, hrest]
+    refine ⟨by omega, he, by rw [hout]; exact ho, by rw [hblock]; simp [hol]; omega, ?_, ?_⟩
+    · intro hfull xi hy
+      have hun : u.drop n = [] := List.drop_eq_nil_of_le (by omega)
+      rw [hblock, hun, List.append_nil] at hy ⊢
+      constructor
+      · simp only [List.length_append, hol]; omega
+      · simp only [List.length_append, hc, hol]; congr 1; omega
+      · simp only [digest, List.append_assoc, hash_append _ _ _ _ ha, hy, hx]
+    · intro hshort'
+      have hsmall : input.length < u.length := by omega
+      refine ⟨by omega, ?_⟩
+      rw [List.append_assoc full, hblock]
+      refine .part (unused := u.drop n) ha (by rw [List.length_append]; omega)
+        (by rw [List.length_append]; omega) hc hx rfl (by rw [List.length_append, List.length_drop]; omega) ?_
+      rw [he] at hs'
+      simpa only [List.length_append, Nat.add_assoc, hol] using hs'
+
+/-- A short last piece reserves one counter for its block. The block's
+unused stream is saved, and the piece does not enter GHASH yet. -/
+theorem Boundary.tail (hs : Boundary d s c) (input stream : Bytes) (hp : 0 < input.length)
+    (hshort : input.length < 16) (hstream : Output d (16 + c.length) zeros stream) :
+    Output d (16 + c.length) input (xorBytes input stream) ∧ stream.length = 16 ∧
+      Ready d ⟨(s.counter + 1) % 2^32, s.xi, xorBytes input stream ++ stream.drop input.length⟩
+        (c ++ xorBytes input stream) := by
+  have hl : stream.length = 16 := by simpa [zeros] using hstream.1
+  have hks : Stream d (16 + c.length) stream := by
+    intro i hi
+    have hz : zeros[i]! = 0#u8 := by
+      rw [getElem!_pos zeros i (by simpa [zeros] using show i < 16 by omega)]
+      exact List.getElem_replicate ..
+    rw [hstream.2 i (by rw [← hstream.1]; exact hi), hz]
+    exact BitVec.zero_xor
+  obtain ⟨ho, ht⟩ := hks.consume (a := input) (by omega)
+  refine ⟨ho, hl, .part (unused := stream.drop input.length) hs.aligned
+    (by rw [ho.1]; omega) (by rw [ho.1]; omega) ?_ hs.hashed rfl ?_ ?_⟩
+  · simp only [hs.count, Nat.mod_add_mod]
+  · rw [ho.1, List.length_drop]; omega
+  · rw [List.length_append, ho.1, ← Nat.add_assoc]; exact ht
 
 /-- The pending ciphertext is padded exactly once, and only when nonempty. -/
-private theorem flush (h : Correct d k) (hs : Ready d s c) :
-    (if c.length % 16 ≠ 0 then k.ghash s.xi (pad (s.block.take (c.length % 16))) else ok s.xi)
-      ⦃ xi => poly xi = digest d c ⦄ := by
+theorem Ready.flush (hs : Ready d s c) (xi : Block)
+    (hx : c.length % 16 ≠ 0 → poly xi = hash d (poly s.xi) (pad (s.block.take (c.length % 16))))
+    (hz : c.length % 16 = 0 → xi = s.xi) :
+    poly xi = digest d c ∧ (c.length % 16 ≠ 0 → (s.block.take (c.length % 16)).length < 16) := by
   cases hs with
-  | whole hs => simpa [hs.aligned] using hs.hashed
-  | @part full p u ha hp hshort _ hx hb _ _ =>
+  | whole hs =>
+    have := hs.aligned
+    exact ⟨by rw [hz this]; exact hs.hashed, fun h => absurd this h⟩
+  | @part full p u ha hp hshort _ hxi hb _ _ =>
     have hpos : (full ++ p).length % 16 = p.length := by rw [List.length_append]; omega
-    have hl : (pad p).length = 16 := by simp [pad]; omega
-    rw [hpos, ite_eq_left (Nat.ne_of_gt hp), hb, List.take_left]
-    apply WP.spec_mono (h.ghash _ _ (by rw [hl]) (by rw [hl]; scalar_tac) (by rw [hl]; decide))
-    intro xi hy
-    rw [digest, hash_append _ _ _ _ ha, hy, hx]
-    simp only [digest, hash, pad_short hshort (List.ne_nil_of_length_pos hp)]
+    rw [hpos, hb, List.take_left] at hx ⊢
+    refine ⟨?_, fun _ => hshort⟩
+    rw [hx (by omega), digest, hash_append _ _ _ _ ha, hxi, hash_pad _ hshort (List.ne_nil_of_length_pos hp)]
+    rfl
 
 private theorem length_block (a m : Nat) (hm : m ≤ limit) :
     padBlocks (lengths a m).val =
@@ -281,18 +308,12 @@ private theorem length_block (a m : Nat) (hm : m ≤ limit) :
     rw [BitVec.shiftLeft_eq_mul_twoPow, Nat.mul_comm, BitVec.ofNat_mul]; rfl
   rw [e, e, ← BitVec.shiftLeft_add]
 
-/-- At every reachable stop, finishing masks exactly the one-shot GHASH. -/
-theorem finish_spec (h : Correct d k) (st : State) (hl : st.len = c.length)
-    (ha : st.aadLen = d.aad.length) (hm : c.length ≤ limit) (hs : Ready d st.cursor c) :
-    finish k st ⦃ tag => tag.length = 16 ∧ tag.map (·.bv) =
-      gctrEncrypt d.j (leQuad32ToBytes (gcmHash d.h (d.aad.map (·.bv)) (c.map (·.bv)))) d.alg d.kw ⦄ := by
-  unfold finish
-  rw [hl, ha]
-  apply WP.spec_bind (flush h hs)
-  intro xi hx
-  apply WP.spec_bind (h.ghash xi (lengths d.aad.length c.length).val (by simp)
-    (by simp; scalar_tac) (by simp))
-  intro y hy
+/-- Hashing the lengths after the message, then masking with counter one,
+gives one-shot GCM's tag. -/
+theorem tag (hm : c.length ≤ limit) {xi y : Block} {out : Bytes} (hx : poly xi = digest d c)
+    (hy : poly y = hash d (poly xi) (lengths d.aad.length c.length).val) (ho : Output d 0 y.val out) :
+    out.map (·.bv) =
+      gctrEncrypt d.j (leQuad32ToBytes (gcmHash d.h (d.aad.map (·.bv)) (c.map (·.bv)))) d.alg d.kw := by
   have he : reverseBytesQuad32 (blockBE y.val) = gcmHash d.h (d.aad.map (·.bv)) (c.map (·.bv)) := by
     apply gcmHash_eq
     change poly y = _
@@ -300,9 +321,6 @@ theorem finish_spec (h : Correct d k) (st : State) (hl : st.len = c.length)
     simp only [digest, hash, length_block _ _ hm, List.map_singleton, ghashPoly_cons, ghashPoly_nil,
       List.map_append, ghashPoly_append]
   rw [blockBE, reverseBytesQuad32_involutive] at he
-  apply WP.spec_mono (h.ctr 0 y.val (by simp))
-  intro out ho
-  refine ⟨by rw [ho.1]; simp, ?_⟩
   rw [Output.gctr (off := 0) ho, inc32_zero, ← he, loadBytes,
     leQuad32ToBytes_leBytesToQuad32' _ (by simp)]
 

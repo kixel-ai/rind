@@ -39,7 +39,7 @@ theorem vg_sha512_compress_sha512_spec (run : sha512_compress_exec)
       r.val.map (·.bv) =
         (VG.Spec.Sha512.compressList H (blocks.val.map (·.bv)) (blocks.val.length / 128)).toList ⦄ := by
   apply WP.spec_mono (vg_sha512_compress_sha512_ffi run c state blocks hm hb
-    (aapcs64_call (.vg (.sha512_compress c state blocks hm hb))))
+    (aapcs64_call.vgsha512 (.sha512_compress c state blocks hm hb)))
   rintro r ⟨s, p, n, m, m', hn, hs, hb, hr, post⟩
   change (VG.Spec.Sha512.stateAt m s).toList = state.val.map (·.bv) at hs
   change VG.Spec.Sha512.bytesAt m p blocks.length = blocks.val.map (·.bv) at hb

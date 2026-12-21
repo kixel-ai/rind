@@ -13,5 +13,4 @@ Split out of [mldsa-cold-tiers](/quest/m3/verified/mldsa-cold-tiers.md) so non-a
 
 ## Required
 
-- [armv7's Keccak-f[1600] is proven](/quest/m3/verified-armv7/keccak.md) - proves armv7's Keccak-f[1600] sponge for SHAKE128/SHAKE256
 - [ML-DSA is proven on x86_64 without AVX2 and the portable backend](/quest/m3/verified/mldsa-cold-tiers.md) - proves the shared portable `mldsa_poly` Rust arithmetic

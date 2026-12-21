@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.AesOps.Funs
+public import Rind.X86_64.AesOps.KeyBits
 public import Rind.X86_64.Aes.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result

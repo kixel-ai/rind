@@ -4,6 +4,7 @@ public import Rind.Armv7.Curve25519
 public import Rind.Armv7.Sha512Context
 public import Rind.DalekEdwards
 @[expose] public section
+open rind.armv7.curve25519
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -654,11 +655,11 @@ theorem high_from_bytes_spec (h : Runs) (hs : RunsSha512) (bytes : Slice U8) :
 
 /-- subtle's `CtOption` to `Option`: its value if its flag is 1. -/
 @[step]
-theorem from_ct_option_spec {T : Type} (c : subtle.CtOption T) :
+theorem from_ct_option_spec {T : Type} (c : curve25519.subtle.CtOption T) :
     core.option.Option.Insts.CoreConvertFromCtOption.from c ⦃ o =>
       o = if c.is_some = 1#u8 then some c.value else none ⦄ := by
-  unfold core.option.Option.Insts.CoreConvertFromCtOption.from subtle.CtOption.impl.is_some
-    subtle.Choice.unwrap_u8
+  unfold core.option.Option.Insts.CoreConvertFromCtOption.from curve25519.subtle.CtOption.impl.is_some
+    curve25519.subtle.Choice.unwrap_u8
   by_cases h : c.is_some = 1#u8 <;> simp [h]
 
 open Classical in

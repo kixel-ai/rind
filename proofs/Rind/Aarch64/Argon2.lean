@@ -40,7 +40,7 @@ open rind.aarch64.argon2 rind.argon2.low.generic.argon2 in
 theorem compress_spec (sha : Bool) (x y : Argon2Block) (out : Option Argon2Block) :
     compress sha x y out = ok (result x y out) := by
   have run : WP.spec (compress sha x y out) (fun r => r = result x y out) := by
-    refine rind.aarch64.aapcs64_call (.manual (.argon2 sha x y out)) _ ?_
+    refine rind.aarch64.aapcs64_call.argon2 (.argon2 sha x y out) _ ?_
     intro s hs
     obtain ⟨tr, t, ex, frame, eq⟩ := correct hs
     exact ⟨tr, t, ex, frame, fun _ read => unique read eq⟩
