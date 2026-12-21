@@ -1,5 +1,5 @@
 {
-  "checksum": "13e878605ae15005fa0191df9c2b764eb7f862ab86ed1effb800fa415824c708",
+  "checksum": "96b8171b856bf8297775675840b89089505c94ceb6597c23a33379bb7e29ec9a",
   "inputs": "059ac177751b12145c3575381f44d010770d76ec9d30efc07ad3b70168c626d2",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Aarch64.Argon2Binding",
@@ -53,7 +53,7 @@
     "rind.aarch64.aes_gcm_open_separate_tag": "Rind.Aarch64.VgAesGcm",
     "rind.aarch64.aes_gcm_seal": "Rind.Aarch64.VgAesGcm",
     "rind.aarch64.aes_gcm_seal_append_tag": "Rind.Aarch64.VgAesGcm",
-    "rind.aarch64.aes_gcm_sealer": "Rind.GcmStreamModel",
+    "rind.aarch64.aes_gcm_sealer": "Rind.Aarch64.AesGcmModel",
     "rind.aarch64.aes_header_mask": "Rind.Aarch64.NeonModel",
     "rind.aarch64.aes_header_new": "Rind.Aarch64.AesGcmModel",
     "rind.aarch64.chacha20_mask": "Rind.Aarch64.NeonModel",
@@ -387,7 +387,7 @@
     "rind.x86_64.aes_gcm_open_separate_tag": "Rind.X86_64.AesGcmModel",
     "rind.x86_64.aes_gcm_seal": "Rind.X86_64.AesGcmModel",
     "rind.x86_64.aes_gcm_seal_append_tag": "Rind.X86_64.AesGcmModel",
-    "rind.x86_64.aes_gcm_sealer": "Rind.GcmStreamModel",
+    "rind.x86_64.aes_gcm_sealer": "Rind.X86_64.VgAesGcmModel",
     "rind.x86_64.aes_header_mask": "Rind.X86_64.VpaesBinding",
     "rind.x86_64.aes_header_new": "Rind.X86_64.VpaesBinding",
     "rind.x86_64.chacha20_mask": "Rind.X86_64.VpaesModel",

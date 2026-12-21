@@ -395,6 +395,7 @@ proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/MlKemApiWitnesses.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/GcmSealer.lean
+proofs/Rind/Aarch64/GcmState.lean
 proofs/Rind/Aarch64/Poly1305Scalar.lean
 proofs/Rind/Aarch64/Poly1305Powers.lean
 proofs/Rind/Aarch64/Poly1305Setup.lean

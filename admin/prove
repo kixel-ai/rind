@@ -3426,18 +3426,19 @@ check_quote X86_64/CopyRowBinding items rind/src/low/x86_64/bignum_copy_row_from
     'pub(crate) fn copy_row('
 check_quote Aarch64/PointSelectBinding items rind/src/low/aarch64/bignum_point_select.rs \
     'pub(crate) fn bignum_aff_point_select_p521('
-check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
-    'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
-    'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
-    'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
-    'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
-    'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
-    'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"
-gcm_stream_items() {
+aead_dispatch_items() {
+    items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
+        'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
+        'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
+        'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
+        'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
+        'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
+        'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"
+    # The AES arm keeps the key beside the translated `State`.
+    items rind/src/mid/gcm_sealer.rs 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
     items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableBorrow<' "impl<'a, T> ZeroableBorrow<"
-    items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<" '/// XORs a piece with the saved stream' '/// Runs one bounded CTR/GHASH chunk'
 }
-check_quote GcmStreamModel gcm_stream_items
+check_quote X86_64/AeadDispatch aead_dispatch_items
 chacha_sealer_items() {
     items rind/src/mid/chacha20poly1305.rs 'const MAX_LEN:' 'pub(crate) struct ChaCha20Poly1305Sealer<' \
         "impl<'a> ChaCha20Poly1305Sealer<" 'fn chacha20(' 'fn padding('
@@ -4186,6 +4187,10 @@ aes=(
     --start-from crate::mid::aes_gcm::AesGcm::encrypt_any
     --start-from crate::mid::aes_gcm::AesGcm::decrypt_any
     --start-from crate::mid::aes::Aes::header_protection_mask
+    --include crate::mid::gcm_sealer
+    --start-from crate::mid::gcm_sealer::State::new
+    --start-from crate::mid::gcm_sealer::State::update
+    --start-from crate::mid::gcm_sealer::State::finish
 )
 chacha20=(
     --include crate::low::generic::blockwise
@@ -5937,7 +5942,7 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P384Ecdsa P384Signature P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     P448/FunsExternal Curve448Field Curve448/TypesExternal Curve448Scalar Curve448Tables X448 \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -6276,7 +6281,7 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\.
 # translation includes only ChaCha20-Poly1305, so reject AES keys, and
 # translates no symmetric family, so the copies read the target's alone.
 sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
-    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d' \
+    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d' \
     -e '/^The model departs from the Rust in four ways/c\
 The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
 the AES statics and fails on an AES key. The shared dispatch model also\
@@ -6356,7 +6361,7 @@ for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch D
     Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey ChaChaWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s|/- armv7: \([^/]*\) -/|\1|g
-        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d' \
+        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # Both targets translate generic/aes_nohw.rs's CTR loops. Specialize the

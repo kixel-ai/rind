@@ -96,7 +96,7 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 1, 2)
     }),
     ("gcm", "rest", gcm),
-    ("gcm-stream", "models", gcm_stream),
+    ("gcm-kernels", "models", gcm_stream),
     ("pbkdf2-sha256", "rest", |run| pbkdf2(run, "sha256")),
     ("pbkdf2-sha512", "rest", |run| pbkdf2(run, "sha512")),
     ("pbkdf2-sha384", "rest", |run| pbkdf2(run, "sha384")),
@@ -1354,20 +1354,8 @@ fn gcm_stream_case(
     let tag = hex(sealer.finish().as_ref());
     let c = hex(&ciphertext);
     let m = hex(&[a, b].concat());
-    run.check(
-        from,
-        "gcm-stream",
-        &[
-            "gcm-stream",
-            &hex(key),
-            &hex(&iv),
-            &hex(aad),
-            &hex(a),
-            &hex(b),
-        ],
-        &format!("{c} {tag}"),
-    );
-    // The AES-NI and composed paths each seal and open the same Rust inputs.
+    // The AES-NI and composed paths each seal and open what Rust's sealer
+    // made of the two pieces.
     let pair = format!("{c} {tag} {m} {tag}");
     run.check(
         from,

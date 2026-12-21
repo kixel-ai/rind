@@ -18,7 +18,7 @@ Rind.Aarch64 ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaCha20Scalar Ch
 Rind.Aarch64 CipherBytes CipherConstants CtEqual CtEqualBindings CtrBlocks Curve448Fiat Curve448Field
 Rind.Aarch64 Curve448Points Curve448Scalar Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi
 Rind.Aarch64 DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Msm Ed25519Verify Funs
-Rind.Aarch64 FunsExternal GcmBackend GcmSealer GhashDispatch GhashPmull HalfSize Hkdf HkdfAead HkdfExpand Hmac
+Rind.Aarch64 FunsExternal GcmBackend GcmSealer GcmState GhashDispatch GhashPmull HalfSize Hkdf HkdfAead HkdfExpand Hmac
 Rind.Aarch64 HmacApi HmacDispatch Hpke HpkeConstructors HpkeSetup KeccakDispatch KeyLoad Md5
 Rind.Aarch64 MixCore MixFrame MixStep MlDsaApi MlDsaBall MlDsaComputeT MlDsaExpand
 Rind.Aarch64 MlDsaExpandS MlDsaHints MlDsaKeyPack MlDsaKeyPair MlDsaKeygen MlDsaMask MlDsaPack MlDsaPackZ
@@ -115,7 +115,7 @@ Rind.X86_64 CipherBytes CipherConstants CtEqual Curve448Fiat Curve448Field Curve
 Rind.X86_64 Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch
 Rind.X86_64 EcdsaPublicKey Ed25519
 Rind.X86_64 Ed25519Ifma Ed25519Msm
-Rind.X86_64 Ed25519Verify Funs FunsExternal GcmBackend GcmSealer Ghash GhashAvx512
+Rind.X86_64 Ed25519Verify Funs FunsExternal GcmBackend GcmSealer GcmState Ghash GhashAvx512
 Rind.X86_64 GhashClmul GhashFold GhashNohw GhashSsse3Reduce GhashWide HalfSize Hkdf HkdfAead HkdfExpand Hmac
 Rind.X86_64 HmacApi HmacDispatch HolBindings Hpke HpkeConstructors HpkeSetup Keccak4xAvx2 Keccak8Avx512
 Rind.X86_64 KeccakDispatch KeyLoad Lanes512 LinuxBuild Md5 MixAddCore MixAddMemory MixAddRun MixAddSameX

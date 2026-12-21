@@ -81,7 +81,7 @@ while ((${#stack[@]} > 0)); do
         esac
         # Only the 64-bit backends model incremental sealing.
         if [[ $target =~ ^(Armv7|Mcu)$ && $module == *.AeadDispatch ]]; then
-            sed_expr+='; /GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d'
+            sed_expr+='; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d'
         fi
         for dep in $(imports <(sed "$sed_expr" "$source")); do
             # ARMv7's and aarch64's loader fixtures use RSA directly, without the
