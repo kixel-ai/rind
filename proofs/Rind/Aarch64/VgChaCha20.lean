@@ -14,7 +14,7 @@ VG's SVE2 and NEON routines each handle a whole request after
 `cipher_vg_spec` composes the checked calls and `apply_keystream_spec`
 proves the API's result against RFC 8439 on both paths.
 
-The closed ABI rule `aapcs64_call` assumes each wrapper passes the routine its
+The closed ABI rule `aapcs64_call.vgchacha20` assumes each wrapper passes the routine its
 state's 768 bytes, which `Rind.Aarch64.TypesExternal` models as the state,
 and the key's and counter and nonce's words as the little-endian bytes VG
 reads. The specs below take VG's checked executions as `StreamRuns`, which
@@ -60,7 +60,7 @@ theorem vg_chacha20_init_spec (runs : StreamRuns) (st : VgState) (key : Std.Arra
         keyAt m' p = wordBytes key.val ∧
         restAt m' p = keystreamOf (wordBytes key.val) (wordBytes counter_nonce.val) ⦄ := by
   apply WP.spec_mono (vg_chacha20_init_ffi runs.init st key counter_nonce
-    (aapcs64_call (.vg (.chacha20_init st key counter_nonce))))
+    (aapcs64_call.vgchacha20 (.chacha20_init st key counter_nonce)))
   rintro st' ⟨p₀, k, iv, m, m₀, hk, hiv, hst, result⟩ m' p h
   unfold vg_chacha20_init_post at result
   rw [hk, hiv] at result
@@ -82,7 +82,7 @@ theorem vg_chacha20_apply_neon_spec (runs : StreamRuns) (st : VgState) (data : S
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
   apply WP.spec_mono (vg_chacha20_apply_neon_ffi runs.apply_neon st data
-    (aapcs64_call (.vg (.chacha20_apply_neon st data hb))))
+    (aapcs64_call.vgchacha20 (.chacha20_apply_neon st data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
   intro m m' p hm hm'
@@ -108,7 +108,7 @@ theorem vg_chacha20_apply_sve2_spec (runs : StreamRuns) (st : VgState) (t : low.
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
   apply WP.spec_mono (vg_chacha20_apply_sve2_ffi runs.apply_sve2 st t data
-    (aapcs64_call (.vg (.chacha20_apply_sve2 st t data hb))))
+    (aapcs64_call.vgchacha20 (.chacha20_apply_sve2 st t data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
   intro m m' p hm hm'

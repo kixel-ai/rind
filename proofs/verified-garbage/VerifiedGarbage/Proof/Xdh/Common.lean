@@ -1,14 +1,13 @@
 module
 
 public import VerifiedGarbage.Spec.X25519.Contract
-public import VerifiedGarbage.Spec.X448.Contract
 
 /-!
-# X25519 and X448 exchange: the check, on any target
+# X25519 exchange: the check, on any target
 
 Untrusted: everything here is checked by Lean. The OR of the `n` bytes at
 `a` (`orAll`) is zero exactly when they are all zero (`orAll_eq_zero`), the
-check RFC 7748 §6.1 and §6.2 allow of the shared secret, which each
+check RFC 7748 §6.1 allows of the shared secret, which each
 target's exchange function computes from the bytes the unchecked function
 wrote.
 -/
@@ -23,10 +22,6 @@ open VG
 def orAll (m : Mem) (a : Addr) : Nat → Byte
   | 0 => 0
   | n + 1 => orAll m a n ||| m (a + BitVec.ofNat 64 n)
-
-/-- X448's `bytesAt` is X25519's. -/
-theorem x448_bytesAt (m : Mem) (p : Addr) (n : Nat) :
-    Spec.X448.bytesAt m p n = Spec.X25519.bytesAt m p n := rfl
 
 theorem orAll_eq_zero (m : Mem) (a : Addr) (n : Nat) :
     orAll m a n = 0 ↔ Spec.X25519.bytesAt m a n = List.replicate n 0 := by

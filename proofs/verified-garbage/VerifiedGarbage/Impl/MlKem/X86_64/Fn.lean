@@ -4,7 +4,6 @@ public import VerifiedGarbage.Impl.Scrub.X86_64.Fn
 public import VerifiedGarbage.Impl.MlKem.X86_64.CheckEk
 public import VerifiedGarbage.Impl.MlKem.X86_64.CheckEkAvx2
 public import VerifiedGarbage.Impl.MlKem1024.X86_64.Kem
-public import VerifiedGarbage.Impl.MlKem1024.X86_64.CheckEkAvx2
 public import VerifiedGarbage.Impl.MlKem.X86_64.Wipe
 
 /-! # ML-KEM on x86-64: the functions as emitted
@@ -26,12 +25,6 @@ def checkEk : Prog isa := scrubAll .sse 32 0 Impl.MlKem.X86_64.checkEk
 
 /-- `Spec.MlKem.checkEkApi`'s function with AVX2 as emitted. -/
 def checkEkAvx2 : Prog isa := scrubAll .avx 32 0 Impl.MlKem.X86_64.checkEkAvx2
-
-/-- `Spec.MlKem1024.checkEkApi`'s function as emitted. -/
-def checkEk1024 : Prog isa := scrubAll .sse 32 0 Impl.MlKem1024.X86_64.checkEk1024
-
-/-- `Spec.MlKem1024.checkEkApi`'s function with AVX2 as emitted. -/
-def checkEk1024Avx2 : Prog isa := scrubAll .avx 32 0 Impl.MlKem1024.X86_64.checkEk1024Avx2
 
 /-- `vg_mlkem768_keygen` as emitted, over the implementation `c` of `vg_mlkem_sample_ntt4`
 (its names ending with `sfx`) and the zeroize function `zcode` named

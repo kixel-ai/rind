@@ -16,7 +16,7 @@ theorem rind.aarch64.chacha20_poly1305_seal_spec_generated :
                 (rind.spec.bvs (↑nonce : List Aeneas.Std.U8)) (rind.spec.bvs (↑aad : List Aeneas.Std.U8))
                 (rind.spec.bvs (↑inout : List Aeneas.Std.U8)) :=
   fun key nonce aad inout hl ha => by
-    refine rind.aarch64.aapcs64_call (.assembly (.chachaSeal key nonce aad inout hl ha)) _ ?_
+    refine rind.aarch64.aapcs64_call.chacha20poly1305 (.chachaSeal key nonce aad inout hl ha) _ ?_
     rintro s ⟨x1, ctr, sp, rd, wr, frame, buf, consts, an, n, hk, hn, had, hm⟩
     obtain ⟨t, u, run, post⟩ := rind.aarch64.chacha20poly1305asm.seal_correct.1 s
       ⟨⟨x1, ctr, sp, rd, wr, frame, buf, consts⟩, n.symm ▸ hl, an.symm ▸ ha⟩

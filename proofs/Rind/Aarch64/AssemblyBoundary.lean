@@ -2,6 +2,7 @@ module
 import Rind.SpecBoundary
 import all Rind.Aarch64.Abi
 import all Rind.Aarch64.AesBlock
+import all Rind.Aarch64.AesCtr8
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
 import all Rind.Aarch64.BignumCmpLtCt
@@ -20,6 +21,7 @@ import all Rind.Aarch64.GhashNeonInit
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
 import all Rind.Aarch64.Sha1NohwRoutine
+import all Rind.Aarch64.Sha1HwRoutine
 import all Rind.Aarch64.VpaesBlock
 import all Rind.Aarch64.VpaesCt
 import all Rind.Aarch64.VpaesModes
@@ -27,7 +29,16 @@ import all Rind.Aarch64.VpaesSetKey
 import all Rind.Aarch64.VpaesBinding
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
-#check_spec_boundary rind.aarch64.aapcs64_call
+#check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
+#check_spec_boundary rind.aarch64.aapcs64_call.compare
+#check_spec_boundary rind.aarch64.aapcs64_call.mixadd
+#check_spec_boundary rind.aarch64.aapcs64_call.mldsa
+#check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20
+#check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305
+#check_spec_boundary rind.aarch64.aapcs64_call.vgsha512
+#check_spec_boundary rind.aarch64.aapcs64_call.aesgcm
+#check_spec_boundary rind.aarch64.aapcs64_call.argon2
+#check_spec_boundary rind.aarch64.aapcs64_call.pointselect
 #check_spec_boundary rind.aarch64.aesBlock.correct
 #check_spec_boundary rind.aarch64.aesBlock.constant_time
 #check_spec_boundary rind.aarch64.aesBlock.expand_correct
@@ -38,6 +49,8 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aesBlock.expand256_constant_time
 #check_spec_boundary rind.aarch64.aesBlock.invert_correct
 #check_spec_boundary rind.aarch64.aesBlock.invert_constant_time
+#check_spec_boundary rind.aarch64.aesBlock.ctr8_correct
+#check_spec_boundary rind.aarch64.aesBlock.ctr8_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct
@@ -60,6 +73,7 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha1Nohw.contract
+#check_spec_boundary rind.aarch64.sha1Hw.contract
 #check_spec_boundary rind.aarch64.vpaes.block_correct
 #check_spec_boundary rind.aarch64.vpaes.setKey_constant_time
 #check_spec_boundary rind.aarch64.vpaes.core_constant_time
@@ -75,3 +89,11 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.ghashNeon.ghash_run
 #check_spec_boundary rind.aarch64.vpaes.ModePre.run
 #check_spec_boundary rind.aarch64.vpaes.empty_run
+
+-- An axiom pin alone cannot detect extra constructors hidden in its type.
+-- Check a binding from each of the three former tables.
+open rind.aarch64 in
+run_cmd do
+  let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``aapcs64_call.mldsa {}
+  for other in [``compare16Call, ``chacha20_init_call, ``gcm8x192.invocation] do
+    if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"

@@ -130,8 +130,10 @@ theorem length_processBlock (h w : List U64) (hh : h.length = 8) (hw : w.length 
 theorem length_blockWords (b : List U8) : (blockWords b).length = 16 := by
   simp [blockWords]
 
-/-- s2n-bignum's hash of `n` blocks, the `i`th of which is the big-endian words
-of the `i`th 128 bytes of `bytes`, is `Rind.Sha2`'s `compress`. -/
+/-- On whole 128-byte blocks, s2n-bignum's `hashBlocks` equals `Rind.Sha2`'s
+`compress`. Each induction step uses `processBlock_eq` to carry `block_eq`
+through the conversion between 64-bit words and bit vectors. The shared
+block function is Cryptol's `processBlock_Common` in `Rind.Exec.Fips512`. -/
 theorem hashBlocks_eq (H : List U64) (hH : H.length = 8) (bytes : List U8)
     (hb : bytes.length % 128 = 0) :
     hashBlocks (fun i => (blockWords ((bytes.drop (128 * i)).take 128)).map (·.bv))

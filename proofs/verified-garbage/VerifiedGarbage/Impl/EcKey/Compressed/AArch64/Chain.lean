@@ -1,11 +1,9 @@
 module
 
 public import VerifiedGarbage.Impl.Weierstrass.AArch64.Chain
-public import VerifiedGarbage.Spec.P192
 public import VerifiedGarbage.Spec.P256
 public import VerifiedGarbage.Spec.P384
 public import VerifiedGarbage.Spec.P521
-public import VerifiedGarbage.Spec.Secp256k1
 
 /-!
 # Powers by lists of squarings and multiplications
@@ -45,8 +43,7 @@ def at' (P : ChainCfg) (i : Nat) : Nat := if i = 9 then P.base else P.slot i
 
 /-- The primes whose roots' powers call a function, and its names. -/
 def stepFns : List (String × Nat × Nat) :=
-  [("vg_p192_sqr_mul_mod_p", 4, Spec.P192.p),
-    ("vg_p256_sqr_mul_mod_p", 4, Spec.P256.p), ("vg_secp256k1_sqr_mul_mod_p", 4, Spec.Secp256k1.p),]
+  [("vg_p256_sqr_mul_mod_p", 4, Spec.P256.p)]
 
 /-- The function of the modulus `M`, if any. -/
 def stepName (M : Mod) : Option String :=
@@ -188,11 +185,7 @@ def ones : Nat → List Op
 /-- The exponents with chains of their own. -/
 def specialOps : List (Nat × List Op) :=
   [((Spec.P256.p + 1) / 4, ones 5 ++ [.mul 32 9, .mul 96 9, .sq 94]),
-    ((Spec.P192.p + 1) / 4, ones 7 ++ [.sq 62]),
     (2 ^ 127, [.load 9, .sq 127]), (2 ^ 128 - 1, ones 7),
-    ((Spec.Secp256k1.p + 1) / 4, [.load 9, .mul 1 9, .save 0, .mul 1 9, .save 1, .mul 3 1, .mul 3 1, .mul 2 0,
-      .save 2, .mul 11 2, .save 3, .mul 22 3, .save 4, .mul 44 4, .save 5, .mul 88 5, .mul 44 4, .mul 3 1,
-      .mul 23 3, .mul 6 0, .sq 2]),
     ((Spec.P384.p + 1) / 4, [.load 9, .mul 1 9, .save 0, .mul 1 9, .save 1, .mul 3 1, .save 2, .mul 6 2,
       .mul 3 1, .save 2, .mul 15 2, .save 3, .mul 2 0, .save 4, .load 3, .mul 30 3, .save 5, .mul 60 5, .save 5,
       .mul 120 5, .mul 15 2, .mul 33 4, .mul 64 9, .sq 30]),

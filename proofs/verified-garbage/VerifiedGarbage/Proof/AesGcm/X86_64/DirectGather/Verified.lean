@@ -25,7 +25,7 @@ public import VerifiedGarbage.Proof.AesGcm.X86_64.DirectGather.Semantics
 public import VerifiedGarbage.Proof.AesGcm.X86_64.DirectGather.Return
 public import VerifiedGarbage.Proof.AesGcm.X86_64.Prepared.Flagged
 import VerifiedGarbage.Proof.AesGcm.ScratchGather
-import VerifiedGarbage.Proof.AesSiv.X86_64.Verified
+import VgOwned.Proof.Framework.RegionList
 import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
 import VerifiedGarbage.Proof.Framework.Contract
 
@@ -412,7 +412,7 @@ end VG.Proof.AesGcm.X86_64.DirectGather
 namespace VG.Proof.AesGcm.X86_64.DirectGather
 open VG VG.X86_64 Gather
 open VG.Proof.Gcm.X86_64.Stitch (CtxMode)
-open VG.Proof.AesSiv.X86_64 (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
+open VG.Proof.Framework.RegionList (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
 
 def workSig (words : Nat) : Sig where
   params := [("ctx", .array false .u64 words), ("rounds", .int .usize true),

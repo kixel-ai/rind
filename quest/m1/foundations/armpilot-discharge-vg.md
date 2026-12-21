@@ -120,18 +120,44 @@ states the paired lifts for those runs. `sha256ScalarSail` now concludes it,
 and the VPAES `Direct` theorems and `block_direct` derive it from direct
 loading. `admin/linked-words` links rind's release objects with lld and checks
 every word of the 48 AArch64 functions against `Loaded im.direct`, including
-all 32 BLs. lld relaxes a nearby ADRP/ADD pair to NOP and ADR by default,
-which the address contract does not cover, so the check links with
-`--no-relax`. The `placed` check follows a call-free program's generic
+all 32 BLs. The `placed` check follows a call-free program's generic
 layout through its emitted function. It accepts 33 of the 40 call-free
 registered functions, and `proven_loaded` lifts those with refined
 instructions from `LoadedCode` alone. Scalar SHA-256 now uses it in place
 of its hand-written certificate.
 
+Slice 17 admits lld's default relaxation and places every call-free function
+generically. ArmPilot refines ADR against Sail's ADR clause, which shares
+ADRP's decoder and executor. `AddressWords` accepts the relocated ADRP/ADD
+pair or lld's NOP and ADR in `LoadedCode`, `Placed` and VG's `Words`. The
+inventory gains `layout.adr` rows, and the rind cosimulation runs each
+address load as both pairs. `admin/linked-words` links with lld's defaults
+and checks the pairs lld relaxes in rind's release link. `Placed.align`
+and VG's `Words.align` take any run of NOP words, which drops the mangle and
+CBC entry-alignment hypotheses. `placed` now follows alignment NOPs, rounds
+sharing their entry and branches skipping a taken arm's alignment, and
+accepts all 40 call-free registered functions. The VPAES mangle and cipher
+cores lose their hand certificates, and ChaCha20-Poly1305's seal and open
+lift through `proven_loaded`.
+
+Slice 18 makes the 26 VG registrations take `Lifts` for the printed program
+and a fetched RET. The shared proof derives correctness and equal traces
+without importing `VgImage`. Existing placement proofs can supply
+`Placed.lifts`. These results remain conditional on the lift.
+
+Slice 19 adds direct-run conversions for foundation discharge.
+`Registered.direct` converts the existing conditional `Registered` theorem to
+word-by-word `Image.Runs` when a direct-image lift is supplied. `Placed.call`
+now requires the encoded CALL26 target to equal the registered symbol and
+rejects linker veneers. `Placed.liftsDirect` maps a placement over any image
+to a lift over `Image.direct`, so future emitted-image certificates can feed
+the direct-run contract without threading a separate image through each
+placement.
+
 **Remains**
 
-- Admit lld's default relaxation of an ADRP/ADD pair to NOP and ADR. This needs an ADR refinement with inventory and cosimulation rows, and an alternative address form in `LoadedCode` and `Placed`. Then drop `--no-relax` from `admin/linked-words`.
-- Prove placement for ChaCha20-Poly1305's seal and open, whose shared loop entries fall outside `placed`, and for the VG registrations that still take `Placed` as a hypothesis.
+- Derive emitted-image certificates from printer words, relocations, direct
+  call targets and BLR dispatch for all 26 registrations.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 

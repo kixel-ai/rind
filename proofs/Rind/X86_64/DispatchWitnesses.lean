@@ -5,7 +5,6 @@ public import Rind.X86_64.HkdfAes
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.P256Base
 public import Rind.X86_64.P256Table
-public import Rind.X86_64.Sha256x8
 import VerifiedGarbage.Proof.Framework.Offset
 @[expose] public section
 
@@ -33,10 +32,6 @@ theorem hkdfAesHeader (h : RunsSha512) (ha : RunsAes) :
 theorem hkdfChaCha (h : RunsSha512) : hypotheses_of% kdf.expand_chacha20_poly1305_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, trivial⟩
-
-theorem sha256Compress : hypotheses_of% sha256x8.compress_spec :=
-  ⟨Array.repeat 8#usize (Array.repeat 8#usize 0#u32),
-    Array.repeat 8#usize (Array.repeat 64#usize 0#u8), trivial⟩
 
 section
 open Rind.X86_64.CopyRow

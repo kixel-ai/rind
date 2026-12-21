@@ -33,7 +33,7 @@ theorem copy_row_spec (z table : Slice U64) (height index : U64) (token : low.x8
     low.x86_64.bignum_copy_row_from_table_avx2.copy_row z table height index token ⦃ r =>
       r.length = z.length ∧ r.val = if index.val < height.val then
         (table.val.drop (index.val*z.length)).take z.length else List.replicate z.length 0#u64 ⦄ := by
-  refine sysv_x86_64_call (.manual (.copyRow z table height index token avx size out input)) _ ?_
+  refine sysv_x86_64_call.copyrow (.copyRow z table height index token avx size out input) _ ?_
   rintro s ⟨entry, sel, src⟩
   obtain ⟨tr, u, e, post⟩ := correct entry
   refine ⟨tr, u, e, ⟨post.keep,post.sp,post.frame⟩, ?_⟩

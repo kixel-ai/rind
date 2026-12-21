@@ -13,7 +13,7 @@ theorem rind.x86_64.sha3_keccak4x_permute_generated :
             rind.x86_64.keccakPermute.pack fun (i : ℕ) =>
               (rind.spec.keccak 24 (rind.x86_64.keccakPermute.lanesOf (↑a : List core.core_arch.x86.__m256i) i))[j]! :=
   fun a k hk => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.keccakPermute a k)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.keccak (.keccakPermute a k) _ ?_
     rintro s ⟨rd, wr, room, sepA, sepK, sepAK, hv, hw⟩
     obtain ⟨t, u, e, p⟩ := rind.x86_64.keccakPermute.permute_correct.1 s ⟨rd, wr, room, sepA, sepK, sepAK, hw.trans hk⟩
     refine ⟨t, u, e, ⟨p.gpr, p.other, p.rd, p.wr, p.mem⟩, ?_⟩

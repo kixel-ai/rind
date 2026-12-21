@@ -81,12 +81,12 @@ theorem one_pass_abi (sse41 : low.x86_64.cpu.HaveSse41) (avx2 : Option low.x86_6
       Entry.Aead isSeal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) (bvs r.2.val) (bvs r.1.val) ⦄ := by
   have hm : inout.length < 2 ^ 63 := by omega
   cases avx2 <;> cases isSeal
-  case' none.false => refine sysv_x86_64_call (.assembly (.openSse sse41 key nonce aad inout had hl)) _ ?_
-  case' none.true => refine sysv_x86_64_call (.assembly (.sealSse sse41 key nonce aad inout had hl)) _ ?_
+  case' none.false => refine sysv_x86_64_call.chacha20poly1305 (.openSse sse41 key nonce aad inout had hl) _ ?_
+  case' none.true => refine sysv_x86_64_call.chacha20poly1305 (.sealSse sse41 key nonce aad inout had hl) _ ?_
   case' some.false t =>
-    refine sysv_x86_64_call (.assembly (.openAvx2 (sse41, t) key nonce aad inout had hl)) _ ?_
+    refine sysv_x86_64_call.chacha20poly1305 (.openAvx2 (sse41, t) key nonce aad inout had hl) _ ?_
   case' some.true t =>
-    refine sysv_x86_64_call (.assembly (.sealAvx2 (sse41, t) key nonce aad inout had hl)) _ ?_
+    refine sysv_x86_64_call.chacha20poly1305 (.sealAvx2 (sse41, t) key nonce aad inout had hl) _ ?_
   all_goals
     rintro s ⟨ip, space, wr, rd, ctr, align, word, frame, sep, n, _, hk, hn, ha, hi⟩
     obtain ⟨w, u, run, post⟩ := verified.1 s ⟨⟨ip, space, wr, rd, ctr, align, word, frame, sep⟩, n.symm ▸ hm⟩

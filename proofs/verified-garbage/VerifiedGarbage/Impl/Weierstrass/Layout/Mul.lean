@@ -85,8 +85,6 @@ end Curve
 
 /-! ## The curves -/
 
-def p192 : Curve := { W := Spec.P192.curve, curve := "p192", k := 4, desc := "P-192", tmp := 2 }
-
 /-! P-224's, P-256's, P-384's and P-521's code multiplies by windows (`tail`,
 `inRange`). Their temporary slot is slot 2 for every word count: ARMv7's,
 PPC64LE's and x86's code names slot 2 as its products' temporary area (which
@@ -107,10 +105,7 @@ def p521 : Curve :=
   { W := Spec.P521.curve, curve := "p521", k := 9, desc := "P-521", tmp := 2, tail := true,
     inRange := true }
 
-def secp256k1 : Curve :=
-  { W := Spec.Secp256k1.curve, curve := "secp256k1", k := 4, desc := "secp256k1", tmp := 2 }
-
 def curves : List Curve :=
-  [p192, p256, p384, p521, secp256k1, ]
+  [p256, p384, p521, ]
 
 end VG.Impl.Weierstrass.Mul

@@ -12,7 +12,7 @@ import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
-import VerifiedGarbage.Proof.AesCcm.BytesAt
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.AesGcm.AArch64.Callee
 import VerifiedGarbage.Proof.AesGcm.AArch64.Fast.Mul
 import VerifiedGarbage.Proof.AesGcm.AArch64.Fn
@@ -1009,10 +1009,10 @@ theorem b1_gctr {m₀ m : Mem} {B : Addr} {R c n : Nat} {w : List Byte} {icb : B
       keyStream R w icb (16 * (2 ^ 32 + c - 7 + j) + t) ^^^ m₀ (B + BitVec.ofNat 64 (16 * j + t)))
     (hP : bytesAt m₀ (B + BitVec.ofNat 64 (16 * (7 - c))) n = P) :
     bytesAt m (B + BitVec.ofNat 64 (16 * (7 - c))) n = gctr (aesWith R w) icb P := by
-  have hPl : P.length = n := by rw [← hP, Proof.AesCcm.length_bytesAt]
+  have hPl : P.length = n := by rw [← hP, Proof.Framework.BytesAt.length_bytesAt]
   rw [Proof.Gcm.gctr_eq]
-  refine Proof.Gcm.list_ext (by rw [Proof.AesCcm.length_bytesAt, Proof.Gcm.length_xorKs, hPl]) fun k hk => ?_
-  rw [Proof.AesCcm.length_bytesAt] at hk
+  refine Proof.Gcm.list_ext (by rw [Proof.Framework.BytesAt.length_bytesAt, Proof.Gcm.length_xorKs, hPl]) fun k hk => ?_
+  rw [Proof.Framework.BytesAt.length_bytesAt] at hk
   rw [Proof.Gcm.getD_xorKs _ _ _ _ (by rw [hPl]; exact hk), Nat.zero_add, ← hP, Proof.Gcm.getD_bytesAt' _ _ hk,
     Proof.Gcm.getD_bytesAt' _ _ hk, Offset.add_add,
     show 16 * (7 - c) + k = 16 * (7 - c + k / 16) + k % 16 by omega_using [],
@@ -1060,7 +1060,7 @@ theorem b2_layout {G : Addr} {c n : Nat} {Q A lens : List Byte} {mZ mY mL : Mem}
       bytesAt m G 128 = l₁ ++ l₂ ++ l₃ → l₁.length = o → l₂.length = xs.length →
       bytesAt (writeBytes m (G + BitVec.ofNat 64 o) xs) G 128 = l₁ ++ xs ++ l₃ := by
     intro m o xs h l₁ l₂ l₃ e h₁ h₂
-    rw [Proof.AesCcm.bytesAt_writeBytes_at _ _ _ h (by decide), e,
+    rw [Proof.Framework.BytesAt.bytesAt_writeBytes_at _ _ _ h (by decide), e,
       show l₁ ++ l₂ ++ l₃ = l₁ ++ (l₂ ++ l₃) from List.append_assoc .., tk _ _ _ h₁,
       show o + xs.length = (l₁ ++ l₂).length by simp [h₁, h₂], ← List.append_assoc l₁ l₂ l₃, dk _ _ _ rfl]
   -- `B₂` before the writes.
@@ -1084,7 +1084,7 @@ theorem b2_layout {G : Addr} {c n : Nat} {Q A lens : List Byte} {mZ mY mL : Mem}
   have e128 : (128 : Nat) = 112 + 16 := rfl
   rw [e128, bytesAt_add, hL, bytesAt_frame fL (fun r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact Offset.base_disjoint G (Nat.le_refl _) (by decide))
-      (by decide), Proof.AesCcm.bytesAt_prefix _ _ (show 112 ≤ 128 by decide), L3]
+      (by decide), Proof.Framework.BytesAt.bytesAt_prefix _ _ (show 112 ≤ 128 by decide), L3]
   simp only [List.append_assoc]
   rw [show zeros 16 ++ zeros (16 * c - n) = zeros (16 * c - n) ++ zeros 16 by rw [Z, Z, Nat.add_comm],
     show 16 * (6 - c) = 96 - 16 * c by omega_using []]
