@@ -674,7 +674,7 @@ step() {
                 run python3 admin/ledger-test RenderTests TcbTests
             fi
             run bash admin/check-quote-test
-            if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-hand-model-quotes$|admin/check-quote\.sh$|admin/proof-quotes$)' "$changed"; then
+            if [[ -n "$all" ]] || grep -qE '^(rind(-low)?/src/|proofs/.*\.lean$|admin/check-hand-model-quotes$|admin/check-quote\.sh$|admin/proof-quotes$)' "$changed"; then
                 run bash admin/check-hand-model-quotes
             fi
             run bash admin/translation-cache-test

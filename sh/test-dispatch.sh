@@ -52,9 +52,12 @@ python3 - <<'EOF'
 import re
 line = next(line for line in open("sh/dispatch.sh") if line.startswith("module ledger "))
 pattern = line.split("'", 2)[1]
+guard = next(line for line in open("sh/dispatch.sh") if "grep -qE" in line and "admin/check-hand-model-quotes" in line)
+quote_pattern = guard.split("'", 2)[1]
 for path in ("rind/src/high/digest.rs", "rind-low/src/low/generic/zeroise.rs", "proofs/Rind/X86_64/Digest.lean",
              "admin/check-hand-model-quotes", "admin/check-quote.sh"):
     assert re.search(pattern, path), path
+    assert re.search(quote_pattern, path), path
 for path in ("docs/architecture.md", "rind-tests/tests/api.rs"):
     assert not re.search(pattern, path), path
 EOF
