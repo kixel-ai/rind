@@ -31,6 +31,7 @@ proofs/Rind/*/Rsa/Types.lean
 proofs/Rind/*/Rsa/Funs.lean
 proofs/Rind/X86_64/AesOps/Types.lean
 proofs/Rind/X86_64/AesOps/Funs.lean
+proofs/Rind/X86_64/AesOps/KeyBits.lean
 proofs/Rind/*/Aes/Types.lean
 proofs/Rind/*/Aes/Funs.lean
 proofs/Rind/*/ChaCha20/Types.lean
@@ -72,6 +73,9 @@ proofs/Rind/Aarch64/RsaKey.lean
 proofs/Rind/Aarch64/RsaDispatch.lean
 proofs/Rind/Aarch64/RsaPadding.lean
 proofs/Rind/Aarch64/RsaOaep.lean
+proofs/Rind/Aarch64/RsaOaepApi.lean
+proofs/Rind/Aarch64/RsaDer.lean
+proofs/Rind/Aarch64/RsaOaepLoad.lean
 proofs/Rind/Aarch64/RsaPrivate.lean
 proofs/Rind/Aarch64/RsaSign.lean
 proofs/Rind/Aarch64/RsaPrivKey.lean
@@ -492,6 +496,9 @@ proofs/Rind/Armv7/ChaCha20.lean
 proofs/Rind/Armv7/ChaChaQuic.lean
 proofs/Rind/Armv7/ChaChaWitnesses.lean
 proofs/Rind/Armv7/Blockwise.lean
+proofs/Rind/Armv7/Keccak8.lean
+proofs/Rind/Armv7/Sha3.lean
+proofs/Rind/Armv7/Sha3Witnesses.lean
 proofs/Rind/Armv7/DigestAlgorithm.lean
 proofs/Rind/Armv7/DigestDispatch.lean
 proofs/Rind/Armv7/Sha.lean

@@ -1,7 +1,8 @@
 module
-public import Rind.Armv7.Funs
+public import Rind.Armv7.ChaCha20.Funs
 public import Rind.VgChaCha20Glue
 @[expose] public section
+open rind.armv7.chacha20
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

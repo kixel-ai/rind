@@ -3,12 +3,10 @@ module
 public import Rind.VgAudit
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Artifacts.AesCtr.X86_64
-import all VerifiedGarbage.Artifacts.AesCtr.X86_64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.x86_64.vg_aes_ctr_vaes.artifact :=
-  rind.vg.artifact VG.Artifacts.AesCtr.X86_64.artifacts "vg_aes_ctr_vaes" (by decide +kernel)
+example : rind.vg.x86_64.vg_aes_ctr_vaes.artifact.name = "vg_aes_ctr_vaes" := rfl
 
 public def rind.vg.x86_64.vg_aes_ctr_vaes :
     rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_aes_ctr_vaes" :=

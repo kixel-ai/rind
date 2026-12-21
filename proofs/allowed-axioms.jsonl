@@ -193,6 +193,8 @@
 ["rind","armv7","nist","fiat_p256_set_one_spec"]
 ["rind","armv7","nist","fiat_p256_sub_spec"]
 ["rind","armv7","nist","fiat_p256_to_montgomery_spec"]
+["rind","armv7","permute_interleaved_spec_generated"]
+["rind","armv7","permute_neon_spec_generated"]
 ["rind","armv7","poly1305","addmulmod_spec"]
 ["rind","armv7","poly1305","neon2_blocks_spec"]
 ["rind","armv7","poly1305","square_spec"]

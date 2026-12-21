@@ -25,15 +25,9 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 # shims and vector-tested standard specs are documented on /rigor#foundations instead).
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
-        "proofs/Rind/Aarch64/SlhDsaGlue.lean",
-        "proofs/Rind/X86_64/SlhDsaGlue.lean",
-        "proofs/Rind/X86_64/SlhDsaShake.lean",
         "proofs/Rind/Aarch64/AesGcmModel.lean",
         "proofs/Rind/Aarch64/Neon.lean",
         "proofs/Rind/Aarch64/NeonModel.lean",
-        "proofs/Rind/Aarch64/PointSelectModel.lean",
-        "proofs/Rind/Argon2Avx512/DriverModel.lean",
-        "proofs/Rind/Argon2Neon/DriverModel.lean",
         "proofs/Rind/ChaChaSealerModel.lean",
         "proofs/Rind/GcmStreamModel.lean",
         "proofs/Rind/Mcu/Poly1305Model.lean",
@@ -42,7 +36,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/AesNohwCbcModel.lean",
         "proofs/Rind/X86_64/AesNohwModel.lean",
-        "proofs/Rind/X86_64/Argon2Simd.lean",
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/PointSelectModel.lean",
         "proofs/Rind/X86_64/Sha256x8Model.lean",
@@ -63,11 +56,6 @@ def unaudited_reason(relpath: str) -> str | None:
     for prefix, label in UNAUDITED_TREES:
         if norm.startswith(prefix):
             return f"{label} ({norm})"
-    # admin/prove generates these target copies from the tracked models.
-    if norm in {"proofs/Rind/Aarch64/SlhDsaShake.lean", "proofs/Rind/Portable/SlhDsaShake.lean"}:
-        norm = "proofs/Rind/X86_64/SlhDsaShake.lean"
-    elif norm == "proofs/Rind/Portable/SlhDsaGlue.lean":
-        norm = "proofs/Rind/Aarch64/SlhDsaGlue.lean"
     if norm in NON_TRIVIAL_HAND_MODELS:
         return f"non-trivial LLM-written Rust or SIMD hand-model ({norm})"
     return None

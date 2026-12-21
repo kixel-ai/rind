@@ -56,7 +56,6 @@ const MODELS: &[&str] = &[
     "gcm-kernels",
     "aes-layout",
     "nohw-cbc",
-    "point-row",
     "argon-block",
     "iram",
     "poly-words",

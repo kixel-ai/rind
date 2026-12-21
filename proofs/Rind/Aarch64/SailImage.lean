@@ -16,6 +16,9 @@ inductive Layout (im : Image) : Prog isa → Addr → Addr → Prop
       Layout im d (p+4) r → Layout im (.ite cond c d) p r
   | loop {cond c p q} : Layout im c p q → Linked.Test im cond q p →
       Layout im (.loop c cond) p (q+4)
+  | exitZero {reg c p q} : Linked.Test im (.vg (.zero .x reg)) p q →
+      Layout im c (p+4) p →
+      Layout im (.ite (.vg (.nonzero .x reg)) (.loop c (.vg (.nonzero .x reg))) (.block [])) p q
   | jump {c p q r} : Linked.Edge im p q → Layout im c q r → Layout im c p r
   | exit {c p q r} : Layout im c p q → Linked.Edge im q r → Layout im c p r
   | call {name c p q r off} : -2^25 ≤ off ∧ off < 2^25 →
@@ -35,10 +38,24 @@ theorem Layout.lifts (h : Layout im c p r) (ok : supportedCode c) : Lifts im c p
   | branch test _ _ yes no =>
     simp only [supportedCode, Bool.and_eq_true] at ok
     obtain ⟨_, fetch, take⟩ := test.step
-    exact .branch fetch take (by rw [test.dest]; exact yes ok.1) (no ok.2)
+    exact .branch (.direct fetch take test.dest) (yes ok.1) (no ok.2)
   | loop _ test body =>
     obtain ⟨_, fetch, take⟩ := test.step
-    exact (body ok).loop fetch take test.dest
+    exact (body ok).loop (.direct fetch take test.dest)
+  | @exitZero reg c p q test _ body =>
+    -- The entry and latch share one CBZ. Only the fall-through path
+    -- executes the tail and jumps to the shared head.
+    obtain ⟨_, fetch, take⟩ := test.step
+    have route : Routes im (.vg (.nonzero .x reg)) p (p+4) q := by
+      intro s a taken rel eval pc
+      have zero : isa.eval (.vg (.zero .x reg)) s = some (!taken) := by
+        change some (s.vg.read .x reg != 0) = some taken at eval
+        change some (s.vg.read .x reg == 0) = some (!taken)
+        rw [← Option.some.inj eval, bne, Bool.not_not]
+      have step := Routes.direct fetch take test.dest s a _ rel zero pc
+      cases taken <;> exact step
+    simp only [supportedCode, Bool.and_eq_true] at ok
+    exact .branch route ((body ok.1).loop route) ((Placed.nil _).lifts (supported ok.2))
   | jump edge _ body =>
     obtain ⟨_, fetch, take⟩ := edge.step
     exact .jump fetch take (by rw [edge.dest]; exact body ok)

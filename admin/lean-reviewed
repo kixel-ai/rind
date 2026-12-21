@@ -29,9 +29,8 @@ Rind.Aarch64 MlKemTail Naf NistBytes NistField P256 P256Agree P256Agreement P256
 Rind.Aarch64 P256Decompress P256Dispatch P256Ecdsa P256Field P256KeyCheck P256Mont P256Signature P256Table
 Rind.Aarch64 P384 P384Agreement P384AgreementKeyLoad P384Decompress P384Dispatch P384Ecdsa P384KeyCheck
 Rind.Aarch64 P384Keygen P384Select P384Signature P384Table P521 P521Agreement P521Dispatch P521Ecdsa
-Rind.Aarch64 P521Keygen P521Msm P521Select P521Signature P521Table PointSelect Poly1305Choice Poly1305Finish
-Rind.Aarch64 Poly1305Fold Poly1305Init Poly1305Kernel Poly1305Powers Poly1305Setup Poly1305Unbounded
-Rind.Aarch64 Poly1305Update QuicDispatch Rejection Rng S2nAesGcm S2nBignum S2nCurve25519 S2nNist S2nSha3 Sha
+Rind.Aarch64 P521Keygen P521Msm P521Select P521Signature P521Table PointSelect Poly1305Finish Poly1305Scalar
+Rind.Aarch64 Poly1305Unbounded QuicDispatch Rejection Rng S2nAesGcm S2nBignum S2nCurve25519 S2nNist S2nSha3 Sha
 Rind.Aarch64 Sha256Hw Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaAddress SlhDsaApi
 Rind.Aarch64 SlhDsaChains SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes
 Rind.Aarch64 SlhDsaMessage SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Types TypesExternal
@@ -56,8 +55,8 @@ Rind.Argon2 Addresses Api Backend BlakeSpec Block BlockSpec Caller Compare Compr
 Rind.Argon2 Funs FunsExternal Hash HashSpec Indexing Lines Memory Mixing MixingSpec Pairs Permutation
 Rind.Argon2 Rotations Spec Streaming Traversal TraversalSpec Types TypesExternal Wipe
 Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rounds Types TypesExternal
-Rind.Argon2Avx512 Block Funs Mixing Rounds Shuffles
-Rind.Argon2Neon Access Block Funs FunsExternal Mixing Round Scalar Types TypesExternal
+Rind.Argon2Avx512 Block Mixing Permutation Rounds
+Rind.Argon2Neon Funs FunsExternal Types TypesExternal
 Rind.Argon2Ssse3 Block Mixing Round
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBatch AesNohwBlock AesNohwCipher
 Rind.Armv7 AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
@@ -74,6 +73,10 @@ Rind.Armv7 Poly1305Encoding Poly1305Finish Poly1305Key Poly1305Loops Poly1305Sta
 Rind.Armv7 Poly1305Update QuicDispatch Rng Rsa RsaBytes RsaDispatch RsaIfma RsaKey RsaMont RsaPss RsaPublic
 Rind.Armv7 RsaVerify Sha Sha1Entry Sha256Entry Sha512 Sha512Context Sha512Entry ShaBlocks SignatureBuffer
 Rind.Armv7 Types TypesExternal X25519 X25519Agreement X25519Bytes XChaCha20Poly1305
+Rind.Armv7.Aes Funs FunsExternal Types TypesExternal
+Rind.Armv7.ChaCha20 Funs FunsExternal Types TypesExternal
+Rind.Armv7.Curve25519 Funs FunsExternal Types TypesExternal
+Rind.Armv7.Curves Funs FunsExternal Types TypesExternal
 Rind.Armv7.Nist Base Booth Columns Comb Coordinates Encoded Fiat Field Funs FunsExternal Generator Group
 Rind.Armv7.Nist Inverse Invert Jacobian Limbs Lookup Montgomery Multiply Mux Order OrderOps Pack Prime Ranges
 Rind.Armv7.Nist Row Scalar ScalarInvert Square Sub Types TypesExternal Wide Windows
@@ -83,6 +86,7 @@ Rind.Armv7.Nist.P521 Bits Booth Complete Coordinates Cut Fiat Field Fold Group I
 Rind.Armv7.Nist.P521 Montgomery Multiply Naf Normalize Operations Order OrderOps Pack Prefix PublicSum Radix
 Rind.Armv7.Nist.P521 Reduction Rows Scalar ScalarInvert Sub Windows Zero
 Rind.Armv7.Rsa Borrow Funs FunsExternal Types
+Rind.Armv7.Symmetric Funs FunsExternal Types TypesExternal
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Mcu Blockwise ChaCha20 ChaCha20Generic ChaChaQuic Compare CtEqual DigestAlgorithm DigestApi
 Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Iram
@@ -138,7 +142,7 @@ Rind.X86_64 VaesCipher VaesKey VaesPowers VaesUpdate ValeAesGcm VpaesBlock Vpaes
 Rind.X86_64 VpaesDecrypt VpaesLoops VpaesMangle VpaesMode VpaesPair VpaesRound VpaesSchedule VpaesSetKey
 Rind.X86_64 VpaesSetup VpaesStart VpaesWriter X25519 X25519Agreement X25519Bytes X448 XWing XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
-Rind.X86_64.AesOps Funs FunsExternal Types TypesExternal
+Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
 Rind.X86_64.ChaCha20 Funs FunsExternal Types TypesExternal
 Rind.X86_64.Curve25519 Funs Types
 Rind.X86_64.Curve448 Funs FunsExternal Types

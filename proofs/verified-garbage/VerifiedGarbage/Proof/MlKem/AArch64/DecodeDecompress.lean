@@ -4,12 +4,12 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Dd10Step
 import VerifiedGarbage.Proof.Framework.AArch64.Simd
 import VerifiedGarbage.Proof.MlKem.Compress
 import VerifiedGarbage.Proof.Framework.Offset
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 meta import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Dd10Step
 meta import VerifiedGarbage.Proof.Framework.AArch64.Simd
 meta import VerifiedGarbage.Proof.MlKem.Compress
 meta import VerifiedGarbage.Proof.Framework.Offset
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+meta import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.Framework.Range
 import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Lane
 import VerifiedGarbage.Proof.MlKem.AArch64.NttVec
@@ -197,8 +197,8 @@ theorem dd1Byte_ok {s : State} {p : Addr} {m₀ : Mem} {t : Nat} {Gf old : Nat �
       hu.v r h0 h1' h2']
   have hb : ∀ e < 4, vword (a1.v .v0) e = vbyte (s.v .v22) j ++ vbyte (s.v .v22) j ++ vbyte (s.v .v22) j ++
       vbyte (s.v .v22) j := fun e he => by
-    rw [h1.v, vword_bytes', Rc4.AArch64.vbyte_map2 _ _ _ (by omega_arith), Rc4.AArch64.vbyte_map2 _ _ _ (by omega_arith),
-      Rc4.AArch64.vbyte_map2 _ _ _ (by omega_arith), Rc4.AArch64.vbyte_map2 _ _ _ (by omega_arith),
+    rw [h1.v, vword_bytes', AArch64.Vec.vbyte_map2 _ _ _ (by omega_arith), AArch64.Vec.vbyte_map2 _ _ _ (by omega_arith),
+      AArch64.Vec.vbyte_map2 _ _ _ (by omega_arith), AArch64.Vec.vbyte_map2 _ _ _ (by omega_arith),
       hu.v .v22 (by decide) (by decide) (by decide)]
     rfl
   have z0 : ∀ e < 4, vword (a3.v .v21) e = 0#32 := fun e _ => by

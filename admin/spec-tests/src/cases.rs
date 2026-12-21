@@ -78,7 +78,6 @@ pub const SECTIONS: &[Section] = &[
     }),
     ("aes_modes", "rest", aes_modes),
     ("nohw-cbc", "models", nohw_cbc),
-    ("table-rows", "models", table_rows),
     ("argon-block", "models", argon::run),
     ("mcu", "models", mcu),
     ("mldsa65.0", "rest", |run| {
@@ -1628,56 +1627,6 @@ fn mcu_case(run: &mut Run, from: crate::From, data: &[u8; 256], len: usize) {
         "poly-words",
         &["poly-words", &hex(&data[..len])],
         &aligned,
-    );
-}
-
-// P-256 selects from a width-seven window, P-384 and P-521 from comb tables.
-fn point_count(words: usize) -> usize {
-    match words {
-        8 => 64,
-        12 | 18 => 16,
-        _ => unreachable!(),
-    }
-}
-
-fn table_rows(run: &mut Run) {
-    for words in [12, 18] {
-        let rows = point_count(words);
-        for index in [0, 1, rows, rows + 1, 255] {
-            point_row(run, Vector, words, index);
-        }
-    }
-    for _ in 0..run.random {
-        table_rows_random(run);
-    }
-}
-
-fn table_rows_random(run: &mut Run) {
-    let width = [12, 18][run.rng.below(2)];
-    let point = run.rng.below(point_count(width) + 2);
-    point_row(run, Rind, width, point);
-}
-
-fn point_row(run: &mut Run, from: crate::From, words: usize, index: usize) {
-    let size = 8 * words;
-    let rows = point_count(words);
-    let table = run.rng.bytes(rows * size);
-    // Point tables number rows from one. Zero denotes the identity.
-    let want = if (1..=rows).contains(&index) {
-        hex(&table[(index - 1) * size..index * size])
-    } else {
-        hex(&vec![0; size])
-    };
-    run.check(
-        from,
-        "point-row",
-        &[
-            "point-row",
-            &words.to_string(),
-            &index.to_string(),
-            &hex(&table),
-        ],
-        &want,
     );
 }
 
@@ -4113,7 +4062,7 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
 }
 
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 45;
+pub const FUZZ_OPERATIONS: u8 = 44;
 
 /// Keeps the vector driver's comparisons and the fuzzer on the same paths.
 pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
@@ -4203,8 +4152,7 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         39 => sha256_parallel_random(run),
         40 => gcm_stream_random(run),
         41 => nohw_cbc_random(run),
-        42 => table_rows_random(run),
-        43 => argon::random(run),
+        42 => argon::random(run),
         _ => mcu_random(run),
     }
 }

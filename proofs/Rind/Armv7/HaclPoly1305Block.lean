@@ -1,11 +1,12 @@
 module
-public import Rind.Armv7.Funs
+public import Rind.Armv7.ChaCha20.Funs
 public import Rind.Armv7.Poly1305Asm
 public import Rind.Armv7.Poly1305Bytes
 public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.VgChaCha20Glue
 public import Rind.Poly1305Limbs
 @[expose] public section
+open rind.armv7.chacha20
 open Aeneas Aeneas.Std Result
 
 /-!

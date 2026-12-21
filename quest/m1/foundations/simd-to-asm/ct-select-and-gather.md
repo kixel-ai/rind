@@ -10,6 +10,8 @@ Progress 2026-12-19: this PR lands the x86_64 row-copy assembly and its function
 
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream assembly (`s2n-bignum`) within the 3% speed budget, write minimal new `global_asm!` routines only for gaps, and land in parallel with `x86-kraken-isa-refinement` and `armpilot-discharge-vg` (rejected: keeping Rust intrinsics with SymCrypt axioms; Lean-generator-only emission; gating on ISA grounding first).
 
+Progress 2026-12-20 (aarch64 slice): P-384 calls s2n-bignum's `bignum_copy_row_from_table` through an Aeneas-translated wrapper. P-521 calls a naked 18-word NEON selector, proven in Lean over RindIsa (functional contract, x30, taint-checked constant time), because s2n-bignum's routine regressed P-521 signing and key generation 12.5–13.9%. `proofs/Rind/Aarch64/PointSelectModel.lean` is deleted; the x86_64 point-select model remains.
+
 - Measure `s2n-bignum`'s audited `bignum_copy_row_from_table*` routines (already vendored and HOL-Light-proven) against the current SIMD `bignum_point_select.rs` (P-384 / P-521 comb select on x86_64 and aarch64) and `mont_exp.rs` AVX2 gather on x86_64.
 - Wherever `s2n-bignum` stays within 3% at every affected operation (ECDSA/ECDH P-384, P-521, RSA-2048/3072/4096 signing), switch directly to `s2n-bignum` and delete the bespoke SIMD path.
 - Wherever a SIMD select/gather routine preserves a >3% win, replace the Rust intrinsic loop with a minimal `global_asm!` routine (SysV + Win64 on x86_64; Linux + Apple on aarch64), prove its functional contract (`Rind.RowSelect`) and constant-time leakage in Lean, and bind it with `admin/prove bytes` and `admin/apple-bytes`.

@@ -30,7 +30,6 @@ Decided 2026-12-16 (afk, `/quest-afk`): track the additional entries found in re
 
 ### Remaining on aarch64
 
-- Derive the RSA key loading, verification and OAEP corollaries from the aarch64 entry-point theorems once they land.
 - Once the constituent loaders are proven, copy the signing-key dispatcher and pin `rind::KeyPair::from_pkcs8` there too.
 - Pin each theorem in `Rind/Aarch64/Axioms.lean`, run `admin/prove lean` with kernel replay and the compiled axiom audit, and update [Panic freedom](/proofs/README.md#panic-freedom).
 

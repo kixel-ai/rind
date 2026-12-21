@@ -5,11 +5,10 @@ public import Rind.Mcu.Sha256IramModel
 public import Rind.Mcu.Poly1305Model
 public import Rind.Argon2.Block
 public import Rind.Argon2Avx2.Block
-public import Rind.Argon2Avx512.DriverModel
+public import Rind.Argon2Avx512.Block
 public import Rind.Argon2Ssse3.Block
-public import Rind.Argon2Neon.DriverModel
+public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
-public import Rind.Aarch64.PointSelectModel
 public import Rind.X86_64.Simd
 public import Rind.X86_64.Sha256x8Model
 public import Rind.Aarch64.Neon
@@ -102,6 +101,31 @@ def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2B
 
 end ArgonAvx2
 
+namespace ArgonAvx512
+open VG rind.x86_64.asm rind.x86_64.argon2avx512asm Rind.X86_64.Argon2Avx512
+open rind.argon2.low.generic.argon2 Rind.Argon2.Avx512
+
+def fill (m : VG.Mem) (a : Addr) (b : Argon2Block) :=
+  (List.finRange 16).foldl (fun mem i => mem.writeW (ptr a i.val) (load b i)) m
+
+/-- Separate input, output and stack regions. -/
+def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
+  let m := fill (fill (fun _ => 0) 1024 x) 2048 y
+  let s : S := { lo := 8192, vg := {
+    gpr := fun
+      | .rsi => 1024 | .rdx => 2048 | .rdi => 3072 | .rsp => 12296
+      | .rcx => if old.isSome then 1 else 0
+      | _ => 0
+    cf := none, sf := none, zf := none, of := none
+    mem := old.elim m (fill m 3072)
+    rd := [⟨1024,2048⟩], wr := [⟨12296,8⟩, ⟨3072,1024⟩] }}
+  -- Five enclosing sequences, two loop iterations and three levels in the body.
+  match rind.witness.finish I 10 prog s with
+  | some t => Std.Result.ok (store (blockAt t.vg.mem 3072))
+  | none => Std.Result.fail .panic
+
+end ArgonAvx512
+
 namespace ArgonSsse3
 open Rind.X86_64.Argon2Avx2 (rot24Name rot16Name)
 open VG rind.x86_64.asm rind.x86_64.argon2ssse3asm Rind.X86_64.Argon2Ssse3
@@ -130,23 +154,33 @@ def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2B
 
 end ArgonSsse3
 
+open rind.argon2.low.generic.argon2 in
+/-- Run the entire AArch64 compression program with separate block and stack regions. -/
+def argonArm (sha : Bool) (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
+  let m := ArgonSsse3.fill (ArgonSsse3.fill (fun _ => 0) 1024 x) 2048 y
+  let s : Rind.AArch64.State := { x29 := 0, vg := {
+    gpr := fun
+      | .x0 => 3072 | .x1 => 1024 | .x2 => 2048
+      | .x3 => if old.isSome then 1 else 0
+      | _ => 0
+    sp := 8192
+    mem := old.elim m (ArgonSsse3.fill m 3072)
+    rd := [⟨1024,2048⟩], wr := [⟨3072,1024⟩, ⟨8192 - 2128,2128⟩] }}
+  match rind.witness.finish Rind.AArch64.isa 12 (Rind.AArch64.Argon2.prog sha) s with
+  | some t => Std.Result.ok (Rind.Argon2.Ssse3.store (rind.x86_64.argon2ssse3asm.blockAt t.vg.mem 3072))
+  | none => Std.Result.fail .panic
+
 open rind.argon2.low.generic.argon2 Rind.Argon2 in
 /-- Run every Argon2 compression driver with the same destination mode. -/
 def argonBlock (x y : Argon2Block) (old : Option Argon2Block) : Std.Result String := do
-  let results ← [Rind.Argon2.portableCompress, ArgonAvx2.compress, Avx512.compress, ArgonSsse3.compress, Neon.compress .neon,
-    Neon.compress .sha3].mapM fun f => f x y old
+  let results ← [Rind.Argon2.portableCompress, ArgonAvx2.compress, ArgonAvx512.compress, ArgonSsse3.compress,
+    argonArm false, argonArm true].mapM fun f => f x y old
   Std.Result.ok (String.intercalate " " (results.map fun b => tableHex b.val))
 
 def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2Block := do
   let words ← tableWords arg
   if h : words.val.length = 128 then return Std.Array.from words.val h
   else throw "invalid Argon2 block"
-
-/-- Check the live AArch64 row-select model while its assembly slice remains. -/
-def pointRow (n : Usize) (table : Slice U64) (i : U8) : Std.Result String := do
-  let z := Std.Array.repeat n 0#u64
-  let v ← rind.aarch64.low.aarch64.bignum_point_select.select n (n.val / 2) z table i
-  Std.Result.ok (tableHex v.val)
 
 open rind.x86_64.aes.low.x86_64.aes_nohw in
 /-- Run both SSE2 chaining loops independently on whole blocks supplied by Rust. -/
@@ -236,11 +270,6 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
   | [.text "argon-block", x, y, old] =>
     let dest ← if (← bytes old).isEmpty then pure none else some <$> argonInput old
     modelOutput id (argonBlock (← argonInput x) (← argonInput y) dest)
-  | [.text "point-row", width, index, data] =>
-    let n ← nat width
-    let i ← nat index
-    unless [12, 18].contains n && i < 256 do throw "invalid point row"
-    modelOutput id (pointRow ⟨BitVec.ofNat _ n⟩ (← tableWords data) ⟨BitVec.ofNat 8 i⟩)
   | [.text "nohw-cbc", key, iv, m, c] =>
     modelOutput id (nohwCbc (← coreModel.asSlice (toU8 (← bytes key)))
       (coreModel.array 16#usize (toU8 (← bytesN 16 iv))) (← cbcBlocks m) (← cbcBlocks c))

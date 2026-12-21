@@ -157,7 +157,7 @@ end rind.armv7.witness
        ∃ t,
          low.arm.cpu.HaveNeon.check =
            Aeneas.Std.Result.ok t]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness verify_pkcs1_sha1_spec using witness.pkcs1 with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.verify_pkcs1_sha1_spec' depends on axioms: [propext,
@@ -178,7 +178,7 @@ end rind.armv7.witness
        ∃ t,
          low.arm.cpu.HaveNeon.check =
            Aeneas.Std.Result.ok t]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness verify_pkcs1_sha256_spec using witness.pkcs1 with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.verify_pkcs1_sha256_spec' depends on axioms: [propext,
@@ -198,7 +198,7 @@ end rind.armv7.witness
      ∃ o,
        low.arm.cpu.HaveNeon.check =
          Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness verify_pkcs1_sha384_spec using witness.pkcs1Long with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.verify_pkcs1_sha384_spec' depends on axioms: [propext,
@@ -217,7 +217,7 @@ end rind.armv7.witness
      ∃ o,
        low.arm.cpu.HaveNeon.check =
          Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness verify_pkcs1_sha512_spec using witness.pkcs1Long with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.verify_pkcs1_sha512_spec' depends on axioms: [propext,
@@ -237,7 +237,7 @@ end rind.armv7.witness
        ∃ t,
          low.arm.cpu.HaveNeon.check =
            Aeneas.Std.Result.ok t]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness verify_pss_sha256_spec using witness.pss with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.verify_pss_sha256_spec' depends on axioms: [propext,
@@ -259,7 +259,7 @@ end rind.armv7.witness
      ∃ o,
        low.arm.cpu.HaveNeon.check =
          Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness verify_pss_sha384_spec using witness.pssLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.verify_pss_sha384_spec' depends on axioms: [propext,
@@ -280,7 +280,7 @@ end rind.armv7.witness
      ∃ o,
        low.arm.cpu.HaveNeon.check =
          Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness verify_pss_sha512_spec using witness.pssLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.verify_pss_sha512_spec' depends on axioms: [propext,
@@ -368,7 +368,7 @@ end rind.armv7.witness
      ∃ o,
        low.arm.cpu.HaveNeon.check =
          Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness rsa_pkcs1_sha384_verify_spec using witness.rsaVerifyLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.rsa_pkcs1_sha384_verify_spec' depends on axioms: [propext,
@@ -387,7 +387,7 @@ end rind.armv7.witness
      ∃ o,
        low.arm.cpu.HaveNeon.check =
          Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness rsa_pkcs1_sha512_verify_spec using witness.rsaVerifyLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.rsa_pkcs1_sha512_verify_spec' depends on axioms: [propext,
@@ -406,7 +406,7 @@ end rind.armv7.witness
      ∃ o,
        low.arm.cpu.HaveNeon.check =
          Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness rsa_pss_sha384_verify_spec using witness.rsaVerifyLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.rsa_pss_sha384_verify_spec' depends on axioms: [propext,
@@ -427,7 +427,7 @@ end rind.armv7.witness
      ∃ o,
        low.arm.cpu.HaveNeon.check =
          Aeneas.Std.Result.ok o]; additional axioms: [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #check_witness rsa_pss_sha512_verify_spec using witness.rsaVerifyLong with [rind.armv7.mul_neon_spec_generated, rind.armv7.mul_nohw_spec_generated]
 
 /-- info: 'rind.armv7.rsa_pss_sha512_verify_spec' depends on axioms: [propext,

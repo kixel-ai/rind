@@ -6,10 +6,10 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.Width
 import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Lane
 import VerifiedGarbage.Proof.MlKem.AArch64.NttVec
 import VerifiedGarbage.Proof.Framework.Block
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.AArch64.Ntt16.Halves
 import VerifiedGarbage.Proof.MlKem.AArch64.Cbd16.Lanes
-import VerifiedGarbage.Proof.Blowfish.AArch64.Lanes
+import VgOwned.Proof.AArch64.Lanes
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Taint
 
@@ -58,7 +58,7 @@ theorem narrow_h {x y : BitVec 128} {f : Nat → Nat} (hx : Lanes x f) (hy : Lan
 theorem narrow_b {x y : BitVec 128} {g : Nat → Nat} (hx : ∀ j < 8, (vhalf x j).toNat = g j)
     (hy : ∀ j < 8, (vhalf y j).toNat = g (8 + j)) {j : Nat} (hj : j < 16) :
     (vbyte (VPermOp.eval .uzp1 .b16 x y) j).toNat = g j % 2 ^ 8 := by
-  rw [Blowfish.AArch64.vbyte_uzp1 _ _ hj]
+  rw [AArch64.Lanes.vbyte_uzp1 _ _ hj]
   split
   · rw [toNat_vbyte_half, hx j (by omega_arith)]
   · rw [show 2 * j - 16 = 2 * (j - 8) by omega_using [], toNat_vbyte_half, hy _ (by omega_using [hj]),
@@ -87,7 +87,7 @@ theorem narrow_h_lo {x : BitVec 128} {f : Nat → Nat} (hx : Lanes x f) (y : Bit
 theorem narrow_b_lo {x : BitVec 128} {g : Nat → Nat} {n : Nat} (hn : n ≤ 8)
     (hx : ∀ j < n, (vhalf x j).toNat = g j) (y : BitVec 128) {j : Nat} (hj : j < n) :
     (vbyte (VPermOp.eval .uzp1 .b16 x y) j).toNat = g j % 2 ^ 8 := by
-  rw [Blowfish.AArch64.vbyte_uzp1 _ _ (by omega_using [hn, hj]), ite_eq_left (by omega_using [hn, hj]), toNat_vbyte_half, hx j hj]
+  rw [AArch64.Lanes.vbyte_uzp1 _ _ (by omega_using [hn, hj]), ite_eq_left (by omega_using [hn, hj]), toNat_vbyte_half, hx j hj]
 
 /-- The bytes of one register of words less than 256. -/
 theorem narrow1 {x : BitVec 128} {f : Nat → Nat} (hx : Lanes x f) (hf : ∀ j < 4, f j < 256) {j : Nat}

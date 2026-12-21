@@ -1,102 +1,124 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.Argon2Avx512.Funs
-public import Rind.Argon2.Permutation
+public import Rind.Argon2.MixingSpec
+public import Rind.X86_64.Argon2Avx512Binding
+public import Mathlib.Tactic.IntervalCases
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.simd
-open rind.argon2avx512.low.x86_64.argon2_avx512 core.core_arch.x86.avx512f
-
+open Aeneas Aeneas.Std VG.X86_64
 namespace Rind.Argon2.Avx512
+
 local notation "V" => BitVec 512
 
-theorem lane_of (f : Nat → BitVec 64) {i : Nat} (hi : i < 8) :
-    lane64x8 (ofLanes64x8 f) i = f i := by
-  interval_cases i <;> simp only [lane64x8, ofLanes64x8] <;>
+/-- Quadword `i` of a register, and the register of eight quadwords. -/
+def word (x : V) (i : Nat) : BitVec 64 := x.extractLsb' (64 * i) 64
+def ofWords (f : Nat → BitVec 64) : V :=
+  f 7 ++ f 6 ++ f 5 ++ f 4 ++ f 3 ++ f 2 ++ f 1 ++ f 0
+
+/-- 128-bit lane `i` of a register, and the register `setZ` writes from its
+four lanes. -/
+def lane (x : V) (i : Nat) : BitVec 128 := x.extractLsb' (128 * i) 128
+def ofLanes (f : Nat → BitVec 128) : V := (f 3 ++ f 2) ++ (f 1 ++ f 0)
+
+theorem word_ofWords (f : Nat → BitVec 64) {i : Nat} (hi : i < 8) : word (ofWords f) i = f i := by
+  interval_cases i <;> simp only [word, ofWords] <;>
     (repeat (rw [BitVec.extractLsb'_append_eq_of_le (by omega)])) <;>
     first | exact BitVec.extractLsb'_append_eq_right | exact BitVec.extractLsb'_eq_self
 
-theorem lanes_eq {x y : V} (h : ∀ i < 8, lane64x8 x i = lane64x8 y i) : x = y := by
+theorem words_ext {x y : V} (h : ∀ i < 8, word x i = word y i) : x = y := by
   apply BitVec.eq_of_getLsbD_eq
   intro k hk
   have := congrArg (fun w => w.getLsbD (k % 64)) (h (k / 64) (by omega))
-  simpa only [lane64x8, BitVec.getLsbD_extractLsb', show 64 * (k / 64) + k % 64 = k by omega,
+  simpa only [word, BitVec.getLsbD_extractLsb', show 64 * (k / 64) + k % 64 = k by omega,
     show decide (k % 64 < 64) = true by simp [Nat.mod_lt], Bool.true_and] using this
 
-def pack (a b c d e f g h : U64) : V :=
-  ofLanes64x8 fun j => [a, b, c, d, e, f, g, h][j]!.bv
+private theorem ext_ext {w : Nat} (x : BitVec w) (a b c d : Nat) (h : c + d ≤ b) :
+    (x.extractLsb' a b).extractLsb' c d = x.extractLsb' (a + c) d := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro k hk
+  simp only [BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and,
+    show c + k < b by omega, Nat.add_assoc]
 
-theorem lane_pack (a b c d e f g h : U64) {i : Nat} (hi : i < 8) :
-    lane64x8 (pack a b c d e f g h) i = [a, b, c, d, e, f, g, h][i]!.bv :=
-  lane_of _ hi
+theorem word_ofLanes (f : Nat → BitVec 128) {k : Nat} (hk : k < 8) :
+    word (ofLanes f) k = qword (f (k / 2)) (k % 2) := by
+  interval_cases k <;> simp only [word, ofLanes, qword, Nat.reduceMul, Nat.reduceDiv, Nat.reduceMod,
+    BitVec.extractLsb'_append_eq_ite] <;> simp
 
-theorem lane_xor (x y : V) (i : Nat) :
-    lane64x8 (x ^^^ y) i = lane64x8 x i ^^^ lane64x8 y i := by
-  simp only [lane64x8, BitVec.extractLsb'_xor]
+theorem qword_lane (x : V) (k : Nat) : qword (lane x (k / 2)) (k % 2) = word x k := by
+  simp only [qword, lane, word, ext_ext _ _ _ _ _ (show 64 * (k % 2) + 64 ≤ 128 by omega)]
+  congr 1
+  omega
 
-theorem muladd_spec (x y : V) :
-    muladd x y = ok (ofLanes64x8 fun i => blaMka (lane64x8 x i) (lane64x8 y i)) := by
-  simp only [muladd, _mm512_mul_epu32, _mm512_add_epi64, bind_ok, ok.injEq]
-  apply lanes_eq
-  intro i hi
-  simp only [lane_of _ hi, blaMka]
-  rw [← BitVec.mul_two]
-  rfl
+theorem dword_lane (x : V) (k : Nat) :
+    dword (lane x (k / 2)) (2 * (k % 2)) = (word x k).setWidth 32 := by
+  simp only [dword, lane, word, ext_ext _ _ _ _ _ (show 32 * (2 * (k % 2)) + 32 ≤ 128 by omega),
+    BitVec.setWidth_eq_extractLsb' (show 32 ≤ 64 by omega),
+    ext_ext _ _ _ _ _ (show 0 + 32 ≤ 64 by omega)]
+  congr 1
+  omega
 
-def rot (x : V) (n : Nat) := ofLanes64x8 fun i => (lane64x8 x i).rotateRight n
+/-- BlaMka's sum and the rotation on each of the eight words. -/
+def plus (x y : V) := ofWords fun i => blaMka (word x i) (word y i)
+def rot (x : V) (n : Nat) := ofWords fun i => (word x i).rotateRight n
 
-private theorem lane_or (x y : V) (i : Nat) :
-    lane64x8 (x ||| y) i = lane64x8 x i ||| lane64x8 y i := by
-  simp only [lane64x8, BitVec.extractLsb'_or]
+/-- Eight independent applications of the RFC's mixing function. -/
+def mix8 (a b c d : V) :=
+  let a := plus a b
+  let d := rot (d ^^^ a) 32
+  let c := plus c d
+  let b := rot (b ^^^ c) 24
+  let a := plus a b
+  let d := rot (d ^^^ a) 16
+  let c := plus c d
+  (a, rot (b ^^^ c) 63, c, d)
 
-private theorem rotations (x : V) :
-    ror32 x = ok (rot x 32) ∧ ror24 x = ok (rot x 24) ∧
-    ror16 x = ok (rot x 16) ∧ ror63 x = ok (rot x 63) := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp only [ror32, ror24, ror16, ror63, _mm512_srli_epi64, _mm512_slli_epi64,
-      _mm512_or_si512, bind_ok, ok.injEq, rot] <;>
-    apply lanes_eq <;> intro i hi <;> rw [lane_or, lane_of _ hi, lane_of _ hi, lane_of _ hi] <;> rfl
+/-! VG's semantics of each EVEX.512 form on whole registers (`ZOp.exec`). -/
 
-private theorem plus_pack (a b c d e f g h i j k l m n o p : U64) :
-    muladd (pack a b c d e f g h) (pack i j k l m n o p) = ok
-      (pack (modifiedAdd a i) (modifiedAdd b j) (modifiedAdd c k) (modifiedAdd d l)
-        (modifiedAdd e m) (modifiedAdd f n) (modifiedAdd g o) (modifiedAdd h p)) := by
-  simp (disch := decide) only [muladd_spec, ofLanes64x8, lane_pack]
-  rfl
+def bin (op : ZBinOp) (x y : V) : V := ofLanes fun i => op.sse.eval (lane x i) (lane y i)
+def ror (x : V) (n : BitVec 8) : V := ofLanes fun i => rorQwords (lane x i) n
+def perm (x : V) (n : BitVec 8) : V :=
+  permQwords (lane x 3 ++ lane x 2) n ++ permQwords (lane x 1 ++ lane x 0) n
+def shuf (x y : V) (n : BitVec 8) : V := ofLanes (shuf4Lanes (lane x) (lane y) n)
 
-private def turn (x y : U64) (r : Nat) : U64 := ⟨(x.bv ^^^ y.bv).rotateRight r⟩
+theorem word_add (x y : V) {k : Nat} (hk : k < 8) :
+    word (bin .vpaddq x y) k = word x k + word y k := by
+  rw [bin, word_ofLanes _ hk]
+  simp only [ZBinOp.sse, XBinOp.eval]
+  rw [← qword_lane x k, ← qword_lane y k]
+  rcases (by omega : k % 2 = 0 ∨ k % 2 = 1) with h | h <;> rw [h] <;>
+    simp only [qword, Nat.reduceMul, BitVec.extractLsb'_append_eq_right,
+      BitVec.extractLsb'_append_eq_left]
 
-private theorem rot_pack (a b c d e f g h i j k l m n o p : U64) (r : Nat) :
-    rot (pack a b c d e f g h ^^^ pack i j k l m n o p) r =
-      pack (turn a i r) (turn b j r) (turn c k r) (turn d l r)
-        (turn e m r) (turn f n r) (turn g o r) (turn h p r) := by
-  simp (disch := decide) only [rot, ofLanes64x8, lane_xor, lane_pack]
-  rfl
+theorem word_mul (x y : V) {k : Nat} (hk : k < 8) :
+    word (bin .vpmuludq x y) k =
+      ((word x k).setWidth 32).setWidth 64 * ((word y k).setWidth 32).setWidth 64 := by
+  rw [bin, word_ofLanes _ hk]
+  simp only [ZBinOp.sse, XBinOp.eval]
+  rw [← dword_lane x k, ← dword_lane y k]
+  rcases (by omega : k % 2 = 0 ∨ k % 2 = 1) with h | h <;> rw [h] <;>
+    simp only [qword, Nat.reduceMul, BitVec.extractLsb'_append_eq_right,
+      BitVec.extractLsb'_append_eq_left]
 
-private theorem shifts (a b c d e f g h : U64) :
-    _mm512_permutex_epi64 57#i32 (pack a b c d e f g h) = ok (pack b c d a f g h e) ∧
-    _mm512_permutex_epi64 78#i32 (pack a b c d e f g h) = ok (pack c d a b g h e f) ∧
-    _mm512_permutex_epi64 147#i32 (pack a b c d e f g h) = ok (pack d a b c h e f g) := by
-  simp (disch := decide) only [_mm512_permutex_epi64, ofLanes64x8, lane_pack]
-  exact ⟨rfl, rfl, rfl⟩
+theorem xor_eq (x y : V) : bin .vpxord x y = x ^^^ y := by
+  simp only [bin, ZBinOp.sse, XBinOp.eval, lane, ofLanes]
+  bv_decide
 
-/-- Each half of a register holds four words of a different 16-word line. -/
-def group (x y : State) (j : Nat) :=
-  pack x.val[j]! x.val[j + 1]! x.val[j + 2]! x.val[j + 3]!
-    y.val[j]! y.val[j + 1]! y.val[j + 2]! y.val[j + 3]!
+theorem ror_eq (x : V) (n : BitVec 8) (h : n.toNat < 64) : ror x n = rot x n.toNat := by
+  apply words_ext
+  intro k hk
+  rw [ror, rot, word_ofLanes _ hk, word_ofWords _ hk, rorQwords, ← qword_lane x k,
+    Nat.mod_eq_of_lt h]
+  rcases (by omega : k % 2 = 0 ∨ k % 2 = 1) with e | e <;> rw [e] <;>
+    simp only [qword, Nat.reduceMul, BitVec.extractLsb'_append_eq_right,
+      BitVec.extractLsb'_append_eq_left]
 
-set_option maxHeartbeats 800000 in
-/-- The two sets of four registers process four independent lines in parallel. -/
-theorem round_spec (x y z w : State) :
-    blake2_round (group x y 0) (group x y 4) (group x y 8) (group x y 12)
-      (group z w 0) (group z w 4) (group z w 8) (group z w 12) =
-      (let a := permute x
-       let b := permute y
-       let c := permute z
-       let d := permute w
-       ok (group a b 0, group a b 4, group a b 8, group a b 12,
-         group c d 0, group c d 4, group c d 8, group c d 12)) := by
-  simp (maxSteps := 1000000) only [blake2_round, group, g1, g2, diagonalize, undiagonalize,
-    _mm512_xor_si512, plus_pack, rotations, rot_pack, shifts, bind_ok, Aeneas.Std.uncurry, permute_eq]
+/-- The four instructions of BlaMka: `a + b + 2 * lo a * lo b` on each word. -/
+theorem blamka (x y : V) :
+    bin .vpaddq (bin .vpaddq x y) (bin .vpaddq (bin .vpmuludq x y) (bin .vpmuludq x y)) =
+      plus x y := by
+  apply words_ext
+  intro k hk
+  rw [word_add _ _ hk, word_add _ _ hk, word_add _ _ hk, word_mul _ _ hk, plus,
+    word_ofWords _ hk, blaMka, ← BitVec.mul_two]
   rfl
 
 end Rind.Argon2.Avx512

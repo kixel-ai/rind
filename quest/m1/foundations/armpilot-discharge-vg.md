@@ -25,7 +25,7 @@ x30-preservation theorem for both directions.
 This slice refines both `.reg` and `.sp` bases of `ldrReg`, along with `movZero`,
 against Sail and updates the generated AArch64 inventory with those refinements.
 Their linked Sail execution path is exposed through the existing `block_sail`
-theorem, while concrete emitted-layout certificates remain open.
+theorem. Slice 14 closes the emitted-layout certificates for those wrappers.
 
 Slice 4 adds checked model x30-preservation theorems for both key-setup
 directions and for the shared CTR/CBC mode callers. The proofs use the
@@ -78,11 +78,60 @@ fetch and data traces for public-equivalent calls and returns each caller's
 own schedule. The model proofs use only Lean's logical axioms. The linked
 proof also uses ArmPilot's bit-vector certificates.
 
+Slice 12 proves linked placement for the emitted VPAES schedule core, all
+six helpers and both key setup callers. `Layout.exitZero` follows the shared
+CBZ on entry and after each unconditional back edge. `VpaesPlacement` checks
+the three key sizes against the emitted words and relocation records.
+`vpaesScheduleCoreSail` and `vpaesSetKeySail` derive their layouts and final
+returns under the image loading, relocation and mangle alignment assumptions.
+
+Slice 13 proves the per-stream CTR/CBC contracts, including zero counts,
+and lifts them through the emitted returns. `VpaesPlacement` checks both
+callers and all six cipher helpers. CBC assumes a 16-byte-aligned entry.
+The even path skips a NOP that odd fall-through executes. Empty CBC shares
+the encryption RET, while decryption uses a separate RET. Empty CTR still
+saves and restores its frame. The linked proofs produce matching Sail
+executions under the existing image and veneer assumptions.
+
+Slice 14 proves placement for both one-block VPAES wrappers. `blockLayout`
+checks their save and restore words, both CALL26 sites, each preheat and
+single-block core, and the wrapper RET. `VpaesSail` composes those layouts
+with the existing per-stream and constant-time lifts. This slice leaves
+veneer PCs silent and keeps the current matching-execution contract.
+
+- Advisor: Require checked direct BL targets and word-by-word Sail execution
+  for foundation discharge and future arbitrary-run claims. Reject veneers
+  there until their instructions, PCs and data accesses are proven. Existing
+  VPAES and VG results that resolve calls through silent veneers remain
+  conditional matching-execution witnesses. This avoids trusting silent
+  linker steps or proving every veneer template up front.
+
+Slice 15 proves placement of the scalar SHA-256 function. `LoadedCode`
+requires only plain words and static addresses. `sha256ScalarLayout` checks
+the K256 relocations, both loop back edges and the final RET.
+`sha256ScalarSail` links the digest, frame and ABI postconditions to matching
+Sail executions with equal fetch and data traces for public-equivalent calls.
+
+Slice 16 proves word-by-word execution for direct calls. `Image.direct`
+reads the image without veneers, so `Loaded im.direct` requires each BL's
+encoded target to be the callee's symbol. `SailExec.run` shows every Sail
+execution there is the machine's own run (`Image.run`). `Paired im.Runs`
+states the paired lifts for those runs. `sha256ScalarSail` now concludes it,
+and the VPAES `Direct` theorems and `block_direct` derive it from direct
+loading. `admin/linked-words` links rind's release objects with lld and checks
+every word of the 48 AArch64 functions against `Loaded im.direct`, including
+all 32 BLs. lld relaxes a nearby ADRP/ADD pair to NOP and ADR by default,
+which the address contract does not cover, so the check links with
+`--no-relax`. The `placed` check follows a call-free program's generic
+layout through its emitted function. It accepts 33 of the 40 call-free
+registered functions, and `proven_loaded` lifts those with refined
+instructions from `LoadedCode` alone. Scalar SHA-256 now uses it in place
+of its hand-written certificate.
+
 **Remains**
 
-- Prove the inverted loop layout used by all three schedule sizes. The assembly branches on zero to the shared final round and jumps back unconditionally. The model tests for nonzero to continue. Instantiate the schedule core's conditional lift with the emitted placement.
-- Compose key setup's per-stream contract with the linked schedule core. Prove the CTR/CBC per-stream contracts and linked lifts, including the zero-count `EmptyPre` path. The one-block wrappers already have per-stream runs and conditional Sail lifts in `VpaesSail`.
-- Prove placement certificates for each emitted layout, including the one-block wrappers and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
+- Admit lld's default relaxation of an ADRP/ADD pair to NOP and ADR. This needs an ADR refinement with inventory and cosimulation rows, and an alternative address form in `LoadedCode` and `Placed`. Then drop `--no-relax` from `admin/linked-words`.
+- Prove placement for ChaCha20-Poly1305's seal and open, whose shared loop entries fall outside `placed`, and for the VG registrations that still take `Placed` as a hypothesis.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
