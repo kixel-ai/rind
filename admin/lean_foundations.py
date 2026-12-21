@@ -27,7 +27,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Aarch64/SlhDsaGlue.lean",
         "proofs/Rind/X86_64/SlhDsaGlue.lean",
-        "proofs/Rind/X86_64/SlhDsaShake.lean",
         "proofs/Rind/Aarch64/AesGcmModel.lean",
         "proofs/Rind/Aarch64/Neon.lean",
         "proofs/Rind/Aarch64/NeonModel.lean",
@@ -62,10 +61,8 @@ def unaudited_reason(relpath: str) -> str | None:
     for prefix, label in UNAUDITED_TREES:
         if norm.startswith(prefix):
             return f"{label} ({norm})"
-    # admin/prove generates these target copies from the tracked models.
-    if norm in {"proofs/Rind/Aarch64/SlhDsaShake.lean", "proofs/Rind/Portable/SlhDsaShake.lean"}:
-        norm = "proofs/Rind/X86_64/SlhDsaShake.lean"
-    elif norm == "proofs/Rind/Portable/SlhDsaGlue.lean":
+    # admin/prove generates this target copy from the tracked model.
+    if norm == "proofs/Rind/Portable/SlhDsaGlue.lean":
         norm = "proofs/Rind/Aarch64/SlhDsaGlue.lean"
     if norm in NON_TRIVIAL_HAND_MODELS:
         return f"non-trivial LLM-written Rust or SIMD hand-model ({norm})"

@@ -22,11 +22,11 @@ open SlhDsaShake
 
 /-! ## The SHAKE256 kernels -/
 
-/-- Four-lane dispatch used by the shared batch adapter. -/
+/-- Four-lane dispatch, which `batch4` calls. -/
 abbrev keccak4x {P : Usize} : KernelFn 4#usize P :=
   low.generic.keccak4x.sha3_keccak4x_shake256
 
-/-- Eight-lane dispatch used by the shared batch adapter. -/
+/-- Eight-lane dispatch, which `batch8` calls. -/
 abbrev keccak8x {P : Usize} : KernelFn 8#usize P :=
   low.generic.keccak4x.sha3_keccak8x_shake256
 

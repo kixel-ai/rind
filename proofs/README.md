@@ -214,7 +214,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelect`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelect`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -4215,14 +4215,17 @@ impl is its byte array's (`IsBytes`). Aeneas translates
 `mid::sha3::shake256_xn`, including the batch eligibility test, lane
 selection and four-state fallback.
 `SlhDsaShake.lean` proves absorption, padding, permutation and output stores
-over that fallback. Its remaining model covers the two kernel adapters
-and their shared `batch`, which takes a function pointer. The in-place path
-writes the same digests to the same outputs as the modelled copying path.
+over that fallback. Aeneas translates the four- and eight-lane batch
+adapters too, and `SlhDsaLanes.lean` proves both paths. The in-place path,
+which a full batch of 32-byte outputs takes, flattens the outputs and
+rechunks them by 32. `SlhDsaShake.lean`'s `in_place_views` proves that
+writing the kernel's lanes back through those views writes the first
+outputs, as the copying path does.
 Aeneas translates the four- and eight-lane entry points and the check
 for eight-lane support into each target's `SlhDsa/Kernels.lean`.
 `SlhDsaGlue.lean` proves that dispatch selects the verified kernels
 on x86_64 and declines both widths on AArch64 and portable.
-`admin/prove` checks the batch, x86_64 pointer operations and remaining
+`admin/prove` checks the x86_64 pointer operations and remaining
 eight-way SHA-256 glue against their Rust quotes. The SHA-256 model equality in
 `SlhDsaGlueSpec.lean`'s `Glue` holds by definition. `SlhDsaLanes.lean`
 proves that the SHAKE dispatch hashes each lane under `PartsAgree`, which

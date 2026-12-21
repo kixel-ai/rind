@@ -137,6 +137,18 @@ def core.slice.Slice.first_chunk {T : Type _} (N : Std.Usize) (s : Slice T) :
     Std.Result.ok (some (Array.from (s.val.take N.val) (by simp [Slice.length] at h; simp [h])))
   else Std.Result.ok none
 
+/-- `<[T]>::first_chunk_mut::<N>`: the first `N` elements and a write-back. -/
+def core.slice.Slice.first_chunk_mut {T : Type _} (N : Std.Usize) (s : Slice T) :
+    Result ((Option (Array T N)) × (Option (Array T N) → Slice T)) :=
+  if h : N.val ≤ s.length then
+    Std.Result.ok (some (Array.from (s.val.take N.val) (by simp [Slice.length] at h; simp [h])), fun o =>
+      match o with
+      | none => s
+      | some a => Slice.from (s.val.setSlice! 0 a.val) (by
+          simp only [List.length_setSlice!]
+          exact s.property))
+  else Std.Result.ok (none, fun _ => s)
+
 /-- `<[[T; N]]>::as_flattened_mut`: the arrays' elements in order, which write
 back to them `N` at a time. Rust's length never overflows for an element with
 a size, so the failure is unreachable. -/

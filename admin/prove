@@ -3338,9 +3338,6 @@ slhdsa_params_items() {
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
 check_quote X86_64/SlhDsaApi slhdsa_params_items
-# Aeneas translates the SHAKE dispatch and fallback. Only the batch
-# adapters pass a kernel as a function pointer.
-check_quote X86_64/SlhDsaShake items rind/src/mid/sha3.rs 'type Kernel<' 'fn batch<' 'fn batch4<' 'fn batch8<'
 slhdsa_glue_x86_64_items() {
     items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
     items rind/src/low/x86_64/sha256x8.rs 'fn finish_avx2(' 'fn sha256_compress_x8_avx2(' \
@@ -4139,8 +4136,8 @@ rsa=(
 # SLH-DSA's key generation, signing, and verification, from the signature
 # API and generic over the parameter set as ML-DSA's are, down to the
 # single-state SHA-2 and SHAKE sponges and the eight-way SHA-256 dispatch in
-# `low`. The SHAKE dispatch uses the target translation's eligibility check
-# and four-state fallback, and the two quote-checked batch adapters.
+# `low`. The SHAKE dispatch and both batch adapters are translated here,
+# over the target translation's eligibility check and four-state fallback.
 slhdsa=(
     --include crate::mid::slhdsa
     --include crate::high::signature::slh_dsa
@@ -4160,6 +4157,12 @@ slhdsa=(
     --start-from crate::mid::slhdsa::KeyPair::sign_internal
     --include crate::mid::sha3::shake256_xn
     --include crate::mid::sha3::try_batch
+    --include crate::mid::sha3::batch4
+    --include crate::mid::sha3::batch8
+    --include crate::mid::sha3::batch4_in_place
+    --include crate::mid::sha3::batch8_in_place
+    --include crate::mid::sha3::copy_batch
+    --include crate::mid::sha3::RC
     --include crate::low::generic::keccak4x
     --start-from crate::low::generic::keccak4x::sha3_keccak4x_shake256
     --start-from crate::low::generic::keccak4x::sha3_keccak8x_shake256
