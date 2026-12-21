@@ -23,7 +23,7 @@ AES-NI, PCLMULQDQ, and SSE4.1 (Core 2); and SSE2 also SSSE3. Without ADX
 alone (Haswell), rind runs the same sources as x86_64, through s2n-bignum's
 routines that don't use it, and P-256 runs the no AVX2 column's code.
 CPUs with AVX2 but without SHA-NI run [OpenSSL]'s verified ✓ AVX2 SHA-256, and SLH-DSA's
-SHA-2 sets [SPHINCS+]'s AVX2 eight-way SHA-256. CPUs with AVX2, BMI1, BMI2,
+SHA-2 sets rind's AVX2 eight-way SHA-256, laid out as [SPHINCS+]'s. CPUs with AVX2, BMI1, BMI2,
 POPCNT, and SSSE3 run [OpenSSL]'s verified ✓ AVX2 SHA-384 and SHA-512,
 including those with the SHA512 instructions, which rind does not run. Below that feature set,
 Intel CPUs with AVX and SSSE3 run [aws-lc]'s AVX SHA-1 and verified ✓ AVX
@@ -670,13 +670,14 @@ including the proof and test inputs that differ from the shipped code.
 
 - **License** public domain, or CC0-1.0, 0BSD, or MIT-0
 - **Use** ported: the SPHINCS+ team's FIPS 205 code (`sign.c`, `fors.c`, `wots.c`, `merkle.c`, and
-  its AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, and
-  its x86_64 AVX2 eight-way SHA-256 (`sha256avx.c`), to Rust, from the `bas/fips205` branch
-- **Verification** rind's Lean proof covers FIPS 180-4 compression on each AVX2 lane, and
-  [`proofs/`](proofs/README.md) proves the construction's port, with rind's multilane hash glue,
-  against FIPS 205 in Lean, through Aeneas, for every parameter set, on all x86_64 and aarch64 tiers
-  and the 64-bit portable backend. The aarch64 fallback without crypto instructions is verified on
-  Linux.
+  its AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, to
+  Rust, from the `bas/fips205` branch; rind's x86_64 AVX2 eight-way SHA-256 assembly keeps the lane
+  layout of its `sha256avx.c`
+- **Verification** rind proves its eight-way SHA-256 assembly computes FIPS 180-4 compression on
+  each lane in Lean, over RindIsa's x86_64 model, and [`proofs/`](proofs/README.md) proves the
+  construction's port, with rind's multilane hash glue, against FIPS 205 in Lean, through Aeneas,
+  for every parameter set, on all x86_64 and aarch64 tiers and the 64-bit portable backend. The
+  aarch64 fallback without crypto instructions is verified on Linux.
 
 ### [curve25519-dalek]
 
@@ -1689,7 +1690,11 @@ x86_64 and aarch64 CPU tier and on the 64-bit portable backend.
   after the block `PK.seed || 0`, which every F, PRF, and category 1 H and
   `T_l` start with. With SHA-NI they run one at a time, which on an Arrow
   Lake core was 2.6x faster than [SPHINCS+]'s eight-way AVX2 code; without
-  SHA-NI but with AVX2 that code runs, about 4x faster than one at a time.
+  SHA-NI but with AVX2 rind's eight-way AVX2 assembly runs, about 4x faster
+  than one at a time. With SHA-NI disabled on that core, it signed and
+  verified 7-10% faster than the port of that code it replaces.
+  `proofs/` proves it over RindIsa's x86_64 model
+  (`Rind/X86_64/Sha256x8Proof.lean`).
   On aarch64 with the SHA-256 instructions, rind's own code runs four lanes
   at a time, each step of each lane's rounds between the others', since one
   lane alone waits on each instruction's latency: on Apple's M5 a block took

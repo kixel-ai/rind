@@ -7,6 +7,8 @@ proofs/.lake/
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/CombTable7.lean
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/GTable9.lean
 # What admin/prove writes.
+# The source-to-copy rules used by admin/lean-modules are in
+# admin/lean-copies --map. These ignore rules cover its generated outputs.
 proofs/Rind/Portable/Edwards/
 proofs/Rind/Portable/Edwards32/
 proofs/Rind/Mcu/Edwards/

@@ -98,7 +98,7 @@ holding it until the job's timeout. nextest runs no doc tests, so from the works
 root run those with the same per-executable deadline as `rs-extended`:
 
 ```bash
-CARGO_ENCODED_RUSTDOCFLAGS=$'--test-runtool\x1f'"$PWD/sh/doctest.sh" cargo test --doc --profile test-fast
+MBX_SCHEDULER_TESTS=0 CARGO_ENCODED_RUSTDOCFLAGS=$'--test-runtool\x1f'"$PWD/sh/doctest.sh" cargo test --doc --profile test-fast
 ```
 
 Each crate's integration test files are modules of one binary,
