@@ -1,6 +1,7 @@
 module
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
+import all Rind.Armv7.Curve25519.FunsExternal
 public import Rind.Armv7.Ed25519Witnesses
 public import Rind.Armv7.X25519Witnesses
 public import Rind.Armv7.DigestWitnesses
@@ -43,6 +44,7 @@ public import Rind.Armv7.Sha512
 public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
+open rind.armv7.aes rind.armv7.chacha20 rind.armv7.symmetric rind.armv7.curve25519 rind.armv7.curves
 set_option rind.requireWitness true
 open rind.armv7
 

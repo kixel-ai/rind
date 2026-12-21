@@ -10,7 +10,7 @@ Models of the standard-library items rind's translation and theorems use that
 Aeneas's library lacks, each following the Rust standard library, and opaque
 declarations for the random source and assertion formatting, both outside
 the functional spec.
-`Rind.X86_64.Simd`, `Rind.X86_64.Argon2Simd` and `Rind.Aarch64.Neon` model intrinsics.
+`Rind.X86_64.Simd` and `Rind.Aarch64.Neon` model intrinsics.
 -/
 
 /-- `Option::and_then`. -/

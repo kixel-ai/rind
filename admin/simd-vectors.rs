@@ -1,8 +1,8 @@
-//! Runs each x86_64 intrinsic `Simd.lean` and `Argon2Simd.lean` model on this
-//! CPU and prints Lean checks that each model computes what the
-//! instruction did: every immediate the instruction reads, zero and all-ones
-//! lanes, and random inputs from a fixed seed. `admin/prove` builds and
-//! checks it, so the instructions run on the machine that checks the models.
+//! Runs each x86_64 intrinsic `Simd.lean` model on this CPU and prints Lean
+//! checks that each model computes what the instruction did: every immediate
+//! the instruction reads, zero and all-ones lanes, and random inputs from a
+//! fixed seed. `admin/prove` builds and checks it, so the instructions run on
+//! the machine that checks the models.
 //!
 //! Usage: rustc --edition 2024 -O admin/simd-vectors.rs && ./simd-vectors
 
@@ -95,11 +95,6 @@ fn slli16<const I: i32>(a: __m128i) -> __m128i {
 #[target_feature(enable = "sse2")]
 fn srli16<const I: i32>(a: __m128i) -> __m128i {
     _mm_srli_epi16::<I>(a)
-}
-
-#[target_feature(enable = "avx2")]
-fn permute64<const I: i32>(a: __m256i) -> __m256i {
-    _mm256_permute4x64_epi64::<I>(a)
 }
 
 #[target_feature(enable = "pclmulqdq")]
@@ -206,7 +201,7 @@ fn main() {
         .flat_map(|&a| [(a, 0), (a, u128::MAX), (a, rng.u128())])
         .collect();
     let mut out = String::from(
-        r#"import Rind.X86_64.Argon2Simd
+        r#"import Rind.X86_64.Simd
 open Aeneas Aeneas.Std Result
 
 private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
@@ -381,12 +376,11 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         );
     }
 
-    let unary256: [(&str, [Unary256; 256]); 6] = [
+    let unary256: [(&str, [Unary256; 256]); 5] = [
         ("_mm256_slli_epi32", imm8!(slli32)),
         ("_mm256_srli_epi32", imm8!(srli32)),
         ("_mm256_slli_epi64", imm8!(slli64)),
         ("_mm256_srli_epi64", imm8!(srli64)),
-        ("_mm256_permute4x64_epi64", imm8!(permute64)),
         ("_mm256_shuffle_epi32", imm8!(shuffle256)),
     ];
     for (name, fs) in unary256 {
@@ -504,21 +498,6 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
             .collect();
         guard(
             format!("core.core_arch.x86.avx._mm256_set_epi8 {}", args.join(" ")),
-            q256(r),
-        );
-        // SAFETY: the runner checked AVX2 before generating any vector.
-        let r = unsafe {
-            _mm256_setr_epi8(
-                b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12],
-                b[13], b[14], b[15], b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23], b[24],
-                b[25], b[26], b[27], b[28], b[29], b[30], b[31],
-            )
-        };
-        guard(
-            format!(
-                "core.core_arch.x86.avx._mm256_setr_epi8 {}",
-                args.into_iter().rev().collect::<Vec<_>>().join(" ")
-            ),
             q256(r),
         );
     }

@@ -223,7 +223,7 @@ def input_digest(roots, *, pass_key=False):
         "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
         "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
-        "admin/wrapper-abi", "admin/drop-glue*", "admin/dalek-closure", "admin/vg-*",
+        "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
         "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     ], cwd=ROOT)
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
