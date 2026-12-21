@@ -6235,6 +6235,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   edit to one rebuilds only the proofs importing it. On x86_64 `AesOps`
   supplies AES block operations, CTR and software GHASH
   to the CBC and GCM models that the AES translation itself imports.
+  The shared System V ABI imports the vpaes key-length calculation from
+  `AesOps.KeyBits` and the raw VAES-CBC and SSSE3 GHASH calls from
+  `Aes.AssemblyExternal`. Importing the loop models here would make
+  curve and ChaCha20 proofs rebuild on AES function edits.
 - `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and
   `Rind/CoreLittleEndian.lean`: what the translation leaves opaque and the
   models of standard-library items Aeneas's library lacks.

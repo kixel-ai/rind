@@ -31,6 +31,7 @@ proofs/Rind/*/Rsa/Types.lean
 proofs/Rind/*/Rsa/Funs.lean
 proofs/Rind/X86_64/AesOps/Types.lean
 proofs/Rind/X86_64/AesOps/Funs.lean
+proofs/Rind/X86_64/AesOps/KeyBits.lean
 proofs/Rind/*/Aes/Types.lean
 proofs/Rind/*/Aes/Funs.lean
 proofs/Rind/*/ChaCha20/Types.lean

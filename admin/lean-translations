@@ -2,6 +2,8 @@
 # Prints, one per line, the translation families `admin/prove lean
 # <Module>...` runs for the given Lean modules, each named as its namespace
 # under `Rind`, such as `X86_64.MlKem`, and nothing when they need none.
+# With --leaves, print the generated modules where the import walk stops,
+# before expanding them to families (Types and Funs share one extraction).
 #
 # It walks each `Rind` module's imports and stops at each generated one: every
 # module `admin/prove` writes, a translation or a copy, is missing from a cold
@@ -27,6 +29,11 @@ imports() {
     sed -nE 's/^(public +)?(meta +)?import +(all +)?([A-Za-z0-9_.]+).*/\4/p' "$1"
 }
 
+leaves=false
+if [[ ${1:-} == --leaves ]]; then
+    leaves=true
+    shift
+fi
 declare -A seen=()
 stack=("$@")
 while ((${#stack[@]} > 0)); do
@@ -39,6 +46,10 @@ while ((${#stack[@]} > 0)); do
         for dep in $(imports "$path"); do
             stack+=("$dep")
         done
+        continue
+    fi
+    if $leaves; then
+        echo "$module"
         continue
     fi
     # Portable's SLH-DSA glue is aarch64's serial part. Following the

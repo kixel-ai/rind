@@ -4363,6 +4363,11 @@ decl = re.compile(
 def without_doc(block):
     return re.sub(r'^/--.*?-/\n', '', block, flags=re.S)
 
+def without_spans(block):
+    # Lake hashes comments too. Moving a Rust definition must not invalidate
+    # the shared ABI through an unchanged type or the vpaes key length.
+    return re.sub(r"(?m)^( *Source: '[^']*'), lines \d+:\d+-\d+:\d+", r"\1", block)
+
 def parse_fields(body, sep):
     fields = {}
     cur = None
@@ -4410,7 +4415,7 @@ def trait_subset(fam_block, tgt_block):
 def declared(block):
     m = decl.match(without_doc(block))
     return m and m.group(1)
-namespace = f'namespace rind.{arch}.{name.lower()}'
+namespace = f'namespace rind.{arch}' if name == 'AesOps' else f'namespace rind.{arch}.{name.lower()}'
 # Qualify the shared field explicitly. Opening all of P448 would also
 # bring Ed448's comparison and entry models into the agreement translation.
 opens = ' '.join(f'rind.{arch}.{sibling.lower()}' for sibling in siblings if sibling not in ('P448', 'AesOps'))
@@ -4419,9 +4424,18 @@ for file in ('Types', 'Funs'):
     # Ed448 shares the target's error enums (and their global discriminant
     # instances), but has its own entry guards and sponge model.
     parents = [] if name == 'P448' or (name == 'Curve448' and file == 'Funs') else [f'{target}/{file}.lean']
-    for source in parents + [f'{target}/{sibling}/{file}.lean' for sibling in siblings]:
+    sources = parents + [f'{target}/{sibling}/{file}.lean' for sibling in siblings]
+    if 'AesOps' in siblings and file == 'Funs':
+        sources.append(f'{target}/AesOps/KeyBits.lean')
+    for source in sources:
         for block in open(source).read().split('\n\n'):
             if decl_name := declared(block):
+                # Otherwise deduplication could silently move the operations
+                # back into the base imported by curves and ChaCha20.
+                if name == 'AesOps' and decl_name.startswith((
+                        'low.x86_64.aes.', 'low.x86_64.aes_nohw.', 'low.x86_64.aes_ctr.',
+                        'low.x86_64.ghash_nohw.', 'low.generic.ctr.')):
+                    sys.exit(f'admin/prove: {source} declares {decl_name}, which belongs in AesOps')
                 if name == 'Curve448' and source in parents and not decl_name.startswith('error.'):
                     continue
                 if '/P448/' in source and not decl_name.startswith('low.p448.'):
@@ -4442,7 +4456,18 @@ for file in ('Types', 'Funs'):
             block = re.sub(r'(?<![.\w])low\.p448\.', f'rind.{arch}.p448.low.p448.', block)
         if opens and block.split('\n', 1)[0] == namespace:
             block = block.replace(namespace, f'{namespace}\nopen {opens}', 1)
+        if arch == 'x86_64' and name in ('AesOps', 'Aes') and file == 'Types':
+            block = without_spans(block)
         kept.append(block)
+    # Only key_bits is needed by the vpaes model the shared ABI imports.
+    # Give it its own module without a second Charon or Aeneas pass.
+    if name == 'AesOps' and file == 'Funs':
+        # The normal header imports FunsExternal and its AES block models.
+        header = '\n\n'.join(kept[:kept.index(namespace) + 1])
+        header = re.sub(r'(?m)^public import Rind\..*\n', '', header)
+        bits, = (b for b in kept if declared(b) == 'low.x86_64.vpaes_x86_64.key_bits')
+        kept.remove(bits)
+        open(f'{family}/KeyBits.lean', 'w').write('\n\n'.join([header, without_spans(bits), f'end rind.{arch}\n']))
     # The batch adapters call the translated SHAKE dispatch, so its
     # kernels and feature checks must precede SlhDsa.FunsExternal.
     if name == 'SlhDsa' and file == 'Funs':
@@ -4465,6 +4490,8 @@ EOF
     mkdir -p "proofs/Rind/$dir/$family"
     if [[ $family == SlhDsa ]]; then
         install_lean "$lean/Kernels.lean" "proofs/Rind/$dir/$family/Kernels.lean"
+    elif [[ $family == AesOps ]]; then
+        install_lean "$lean/KeyBits.lean" "proofs/Rind/$dir/$family/KeyBits.lean"
     fi
     for file in Types Funs; do
         install_lean "$lean/$file.lean" "proofs/Rind/$dir/$family/$file.lean"

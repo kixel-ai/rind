@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise admin/lean-translations's family selection on a scratch checkout."""
+"""Exercise the real x86 import boundary and cold and warm family selection."""
 
 import shutil
 import subprocess
@@ -15,6 +15,20 @@ BASH = shutil.which("bash")
 def write(path, source):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(source, encoding="utf-8")
+
+
+# The shared ABI needs AES types. Pulling in the function bodies as well
+# makes a CTR edit rebuild both the curve and ChaCha20 proofs.
+def leaves(*modules):
+    args = [f"Rind.X86_64.{module}" for module in modules]
+    return subprocess.check_output([BASH, "admin/lean-translations", "--leaves", *args], cwd=ROOT, text=True).split()
+
+
+for model in ("AesNohwCbcModel", "AesGcmModel", "GhashNohw"):
+    assert "Rind.X86_64.AesOps.Funs" in leaves(model), model
+controls = leaves("P256", "ChaCha20Cipher")
+assert {"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= set(controls), controls
+assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.Aes.Funs"}.isdisjoint(controls), controls
 
 
 scratch = ROOT / ".tmp"
