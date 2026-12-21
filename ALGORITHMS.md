@@ -382,6 +382,9 @@ including the proof and test inputs that differ from the shipped code.
   ones, as EverCrypt's proven Low\* wrapper does, from its AEAD API down to Vale's routines.
   [`proofs/Rind/HaclHmacHkdf.lean`](proofs/Rind/HaclHmacHkdf.lean) transliterates its agile HMAC and
   HKDF specs and proves rind's HMAC, HKDF-Extract and HKDF-Expand specs equal to them over any hash.
+  [`proofs/Rind/HaclHpke.lean`](proofs/Rind/HaclHpke.lean) transliterates its agile HPKE key
+  schedule (`Spec.Agile.HPKE.fst` and `.fsti`) and proves its base-mode key schedule, nonces and
+  exporter against Rind's HPKE specification.
 
 ### [mlkem-native]
 
