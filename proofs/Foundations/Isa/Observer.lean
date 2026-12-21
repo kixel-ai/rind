@@ -16,7 +16,7 @@ inductive Event where
 
 /-- Information lost by execution. Extend this whitelist only after checking
 the timing policy. In particular there is no masked or compress instruction
-in this revision of Kraken. -/
+in this revision of Kraken. Vector shifts appear only with immediate counts. -/
 def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
     Instr → Option (List Event)
   | .regular .W64 _ op =>
@@ -28,7 +28,7 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
     | .jcc cond _ => some [.branch (cond.interp k.status)]
     | .jmp (.rel _) | .call (.rel _) | .ret | .push .. | .pop ..
     | .mov .. | .movzx .. | .lea .. | .cmovcc .. | .not .. | .xchg .. | .bswap ..
-    | .mul .. | .imul .. | .ror .. | .shl .. | .shr ..
+    | .mul .. | .imul .. | .neg .. | .shrd .. | .ror .. | .shl .. | .shr ..
     | .rorx .. | .shlx .. | .shrx .. | .adcx .. | .adox .. | .mulx ..
     | .add .. | .adc .. | .sub .. | .sbb .. | .and .. | .or .. | .xor ..
     | .cmp .. | .test .. => some []
@@ -42,9 +42,13 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
       | .W128 => some []
       | _ => none
     | .movdqa .. | .movdqu .. | .vmovdqa .. | .vmovdqu .. | .vmovdqu32 .. | .vmovIn .. | .vmovOut .. | .vmovq ..
-    | .vpadd .. | .vpshufb .. | .vpsrl .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
-    | .pshufb .. | .palignr .. | .pblendw .. | .pxor .. | .pand .. | .pandn .. | .por .. | .punpckl .. | .punpckh ..
-    | .sha256rnds2 .. | .sha256msg1 .. | .sha256msg2 .. | .pshufd .. | .padd .. => some []
+    | .vpadd .. | .vpshufb .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
+    | .vpand .. | .vpandn .. | .vpor .. | .vpxor .. | .vpunpckl .. | .vpunpckh .. | .vpror ..
+    | .vpsll _ _ _ (.imm8 _) | .vpsrl _ _ _ (.imm8 _)
+    | .padd .. | .pshufb .. | .palignr .. | .pblendw .. | .pshufd ..
+    | .pand .. | .pandn .. | .por .. | .pxor .. | .punpckl .. | .punpckh ..
+    | .psll _ _ (.imm8 _) | .psrl _ _ (.imm8 _)
+    | .sha256rnds2 .. | .sha256msg1 .. | .sha256msg2 .. => some []
     | _ => none
   | _ => none
 

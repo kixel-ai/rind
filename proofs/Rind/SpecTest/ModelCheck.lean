@@ -10,7 +10,6 @@ public import Rind.Argon2Ssse3.Block
 public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.Simd
-public import Rind.X86_64.Sha256x8Model
 public import Rind.Aarch64.Neon
 @[expose] public section
 
@@ -204,15 +203,6 @@ def aesLayout (block mask : List Byte) : Std.Result String := do
   let out ← uncompact_block input (Std.Array.from [key] (by simp))
   Std.Result.ok (hex data.val[0]!.toLEBytes ++ " " ++ hex key.toLEBytes ++ " " ++ hex (ofU8 out.val))
 
-/-- Run the AVX2 transpose, compression and inverse transpose on distinct lanes. -/
-def sha256x8 (states blocks : List Byte) : Std.Result String := do
-  let rows := List.ofFn fun j : Fin 8 => wordsLE 8#usize (states.drop (32*j.val))
-  let data := List.ofFn fun j : Fin 8 =>
-    coreModel.array 64#usize (toU8 ((blocks.drop (64*j.val)).take 64))
-  let out ← rind.x86_64.low.x86_64.sha256x8.compress
-    (Std.Array.from rows (by simp [rows])) (Std.Array.from data (by simp [data]))
-  Std.Result.ok (hex (out.val.flatMap fun row => row.val.flatMap fun word => word.bv.toLEBytes))
-
 open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64.aes Aeneas.Std.Result in
 /-- Expand the keys with translated code without fabricating a CPU feature token. -/
 def hwKey (key : List U8) : Std.Result HwKey := do
@@ -245,8 +235,6 @@ def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher :
 
 def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
   match args with
-  | [.text "sha256x8", states, blocks] =>
-    modelOutput id (sha256x8 (← bytesN 256 states) (← bytesN 512 blocks))
   | [.text "iram", data] =>
     modelOutput id (iram (← coreModel.asSlice (toU8 (← bytesN 256 data))))
   | [.text "poly-words", data] =>

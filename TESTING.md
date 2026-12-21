@@ -150,7 +150,7 @@ and verification with fixed digests/nonces, BoringSSL's ML-KEM-768 (including
 NIST's vectors), Miller-Rabin, modular multiplication and exponentiation,
 P-256 point addition, and Poly1305. P-256's point-addition test runs only on
 x86_64, for affine inputs supported by rind's routine. The modular ones run
-each unproven Montgomery and RSAZ routine of the backend that takes the
+each Montgomery and RSAZ routine of the backend that takes the
 modulus's width, not only the one the CPU picks; beside them, each routine's
 unit tests compare it with proven or portable arithmetic on values built from
 edge-case limbs, in its own radix. Poly1305's standalone tests run on every backend, for the 64-bit limbs and
@@ -1270,6 +1270,13 @@ Local replays share per-module verdicts under
 `admin/prove --no-verdict-cache lean` for a cold replay or
 `--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
 an explicit verdict directory.
+
+To replay a scoped module and its exact local import closure, including every
+`bv_decide` LRAT certificate in that closure, run
+`admin/prove lean --replay <module>...`. Scoped replay uses an empty axiom
+allowlist, prints the checked module list and both check results, and writes no
+whole-run Lean summary. It accepts the same verdict-cache options as other
+Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
 
 Use bare `admin/prove lean` for Rust quotation checks, kernel replay,
 the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate

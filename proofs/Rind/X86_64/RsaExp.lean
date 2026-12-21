@@ -1,4 +1,6 @@
 module
+public import Rind.X86_64.Generated.Power5
+public import Rind.X86_64.Generated.Powerx5
 public import Rind.X86_64.RsaGather
 public import Rind.X86_64.RsaWindow
 @[expose] public section
@@ -14,14 +16,57 @@ the width balanced RSA-2048 and RSA-4096 primes take, it squares and multiplies 
 rind's Montgomery products, which `MontProducts` states, and gathers by
 `Rind.X86_64.RsaGather`'s proven gather; `mont_exp_by_spec` proves that path.
 At every other width that is a multiple of eight, and at 16 and 32 without
-BMI2 and ADX, aws-lc's `bn_powerx5` with them or `bn_power5` without runs
-instead, which no proof covers. The widths that are not a multiple of eight
-run the same loop as the proven path, which no proof here takes up.
+BMI2 and ADX, rind's copies of aws-lc's `bn_powerx5` with them and BMI1 or
+`bn_power5` otherwise run instead. `power5_spec` proves this dispatch from the
+two generated assembly call rules. The surrounding loop on these widths
+and the loop for widths indivisible by eight remain to be proved.
 -/
 
 namespace rind.x86_64
 
 open rind.x86_64.rsa
+
+/-! ## The interleaved power table -/
+
+/-- The Rust dispatcher checks the width and both lengths, then uses the
+accelerated routine exactly when both feature checks return tokens. The
+generated System V bindings include the masked seventh argument on the stack. -/
+@[step]
+theorem power5_spec (hcpu : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t)
+    (z : Slice U64) (table : Slice low.x86_64.mont_exp.Row) (m : Slice U64) (n0 i : U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hz : z.length = m.length) (ht : table.length = m.length)
+    (h8 : 8 ≤ m.length) (h0 : m.length % 8 = 0) (hbig : m.length < 2 ^ 27)
+    (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) :
+    low.x86_64.mont_exp.power5 z table m n0 i adx ⦃ r => r.length = m.length ∧
+      wordsNat r.val * (2 ^ (64 * m.length)) ^ 32 % wordsNat m.val =
+        wordsNat z.val ^ 32 * wordsNat (column table.val (i.val % 32)) % wordsNat m.val ⦄ := by
+  obtain ⟨t, htkn⟩ := hcpu
+  have hd : core.num.Usize.is_multiple_of m.len 8#usize = ok true := by
+    simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
+    simpa [Slice.len_val] using h0
+  have hi : i.val % 32 < 32 := Nat.mod_lt _ (by decide)
+  have base := power5_spec_generated z table m n0 i hz ht h8 h0 hbig (lowWordInverse hn0) hi
+  have accel := fun token => powerx5_spec_generated z table m n0 i token hz ht h8 h0
+    (lt_trans hbig (by norm_num)) (lowWordInverse hn0) hi
+  have hz' : z.len = m.len := by scalar_tac
+  have ht' : table.len = m.len := by scalar_tac
+  have hk : m.len ≥ 8#usize := by scalar_tac
+  unfold low.x86_64.mont_exp.power5
+  simp only [hd, htkn, bind_ok, massert, hk, hz', ht', ↓reduceIte]
+  step as ⟨bound, hb, _⟩
+  · rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
+  have hb' : bound.val = 2 ^ 27 := by
+    rw [hb]
+    rw [Nat.one_shiftLeft, Nat.mod_eq_of_lt]
+    cases System.Platform.numBits_eq <;> norm_num [Usize.size, Usize.numBits, *]
+  have lt : m.len < bound := by scalar_tac
+  simp only [lt, ↓reduceIte, bind_ok]
+  cases adx with
+  | none => simpa only [hz] using base
+  | some _ =>
+    cases t with
+    | none => simpa only [hz] using base
+    | some token => simpa only [hz] using accel token
 
 section table
 variable (x m : Slice U64) (n0 : U64) (C : Nat)

@@ -7,7 +7,10 @@ public import Rind.X86_64.KeccakPermuteBinding
 public import Rind.X86_64.MixAddBinding
 public import Rind.X86_64.MlDsaPointBinding
 public import Rind.X86_64.OnePassBinding
+public import Rind.X86_64.Power5Binding
 public import Rind.X86_64.RsaMontBinding
+public import Rind.X86_64.RsazBinding
+public import Rind.X86_64.Sha256x8Binding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -53,6 +56,38 @@ def sqr8xCall := assembly_call% "rind::low::x86_64::mont::bn_sqr8x_mont"
   rind.x86_64.montBinding.sqr8xCall z
   (rind.x86_64.montBinding.sqr8xBinding (fun x m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rcx, m)]⟩))
 
+def power5Call := assembly_call% "rind::low::x86_64::mont_exp::bn_power5"
+  rind.x86_64.powerBinding.power5Call z
+  (rind.x86_64.powerBinding.power5Binding ⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩)
+
+def powerx5Call := assembly_call% "rind::low::x86_64::mont_exp::bn_powerx5"
+  rind.x86_64.powerBinding.powerx5Call z
+  (rind.x86_64.powerBinding.powerx5Binding ⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩)
+
+def rsazNorm2redCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_norm2red_avx2"
+  rind.x86_64.rsazBinding.norm2redCall _
+  (rind.x86_64.rsazBinding.norm2redBinding .rdi .rsi)
+
+def rsazRed2normCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_red2norm_avx2"
+  rind.x86_64.rsazBinding.red2normCall _
+  (rind.x86_64.rsazBinding.red2normBinding .rdi .rsi)
+
+def rsazScatterCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_scatter5_avx2"
+  rind.x86_64.rsazBinding.scatterCall _
+  (rind.x86_64.rsazBinding.scatterBinding .rdi .rsi .rdx)
+
+def rsazGatherCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_gather5_avx2"
+  rind.x86_64.rsazBinding.gatherCall _
+  (rind.x86_64.rsazBinding.gatherBinding .rdi .rsi .rdx)
+
+def rsazMulCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_mul_avx2"
+  rind.x86_64.rsazBinding.mulCall _
+  (rind.x86_64.rsazBinding.mulBinding .rdi .rsi .rdx .rcx .r8)
+
+def rsazSqrCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_sqr_avx2"
+  rind.x86_64.rsazBinding.sqrCall _
+  (rind.x86_64.rsazBinding.sqrBinding .rdi .rsi .rdx .rcx .r8)
+
 def p256Call := assembly_call% "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
   rind.x86_64.mixAdd.p256Call p3
   (rind.x86_64.mixAdd.binding false 12#usize 8#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
@@ -72,6 +107,10 @@ def p384_altCall := assembly_call% "rind::low::x86_64::p384_montjmixadd_alt::p38
 def keccakPermuteCall := assembly_call% "rind::low::x86_64::sha3_keccak4x_avx2::permute"
   rind.x86_64.keccakPermute.call a
   (rind.x86_64.keccakPermute.binding .rdi .r8)
+
+def sha256x8Call := assembly_call% "rind::low::x86_64::sha256x8::compress"
+  rind.x86_64.sha256x8.call c
+  (rind.x86_64.sha256x8.binding .rdi .rsi .rdx)
 
 def affineCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
   rind.x86_64.affine.affineCall p1
@@ -142,6 +181,26 @@ inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
       (hz : z.length = m.length) (hx : x.length = m.length)
       (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
       RsaMontLinked (sqr8xCall z x m n0)
+  | power5 (z table m n0 i)
+      (hz : z.length = m.length) (ht : table.length = m.length)
+      (hk : 8 ≤ m.length) (hd : m.length % 8 = 0) (hw : m.length < 2 ^ 27) :
+      RsaMontLinked (power5Call z table m n0 i)
+  | powerx5 (z table m n0 i token)
+      (hz : z.length = m.length) (ht : table.length = m.length)
+      (hk : 8 ≤ m.length) (hd : m.length % 8 = 0) (hw : m.length < 2 ^ 29) :
+      RsaMontLinked (powerx5Call z table m n0 i token)
+  | rsazNorm2red (t r a) :
+      RsaMontLinked (rsazNorm2redCall t r a)
+  | rsazRed2norm (t r a) :
+      RsaMontLinked (rsazRed2normCall t r a)
+  | rsazScatter (t r a i) (hi : i.val < 32) :
+      RsaMontLinked (rsazScatterCall t r a i)
+  | rsazGather (t r a i) (hi : i.val < 32) :
+      RsaMontLinked (rsazGatherCall t r a i)
+  | rsazMul (f z op) :
+      RsaMontLinked (rsazMulCall f z op)
+  | rsazSqr (f z a c) (hc : 0 < c.val) :
+      RsaMontLinked (rsazSqrCall f z a c)
 
 inductive MixAddLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →
@@ -160,6 +219,12 @@ inductive KeccakLinked : {isa : ISA} → {α Code : Type} →
     abi.Invocation isa α Code run → Prop where
   | keccakPermute (a k) :
       KeccakLinked (keccakPermuteCall a k)
+
+inductive Sha256x8Linked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
+  | sha256x8 (c b k) :
+      Sha256x8Linked (sha256x8Call c b k)
 
 inductive AffineLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →

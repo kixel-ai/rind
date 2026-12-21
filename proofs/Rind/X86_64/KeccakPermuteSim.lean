@@ -1,8 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.X86_64.KeccakPermuteLanes
-public import Rind.X86_64.Asm
-public import VerifiedGarbage.Proof.Framework.Mem
+public import Rind.X86_64.InlineBlock
 @[expose] public section
 
 /-!
@@ -16,7 +15,7 @@ lane holds its term's value in each of the four states. So the kernel can
 check a whole round by evaluating `arun`.
 -/
 
-open VG VG.X86_64 rind.x86_64.asm
+open VG VG.X86_64 rind.x86_64.asm rind.x86_64.block
 
 namespace rind.x86_64.keccakPermute
 
@@ -110,22 +109,6 @@ structure Ctx (L : Nat → Nat → BitVec 64) (c : BitVec 64) (s : S) : Prop whe
   rcApart : Region.Disjoint ⟨s.vg.gpr .rdx, 32⟩ (dst s)
   tableApart : Region.Disjoint ⟨s.vg.gpr .r8, 64⟩ (dst s)
 
-/-- `t` differs from `s` at most in vector registers and memory. -/
-structure Same (s t : S) : Prop where
-  vg : t.vg = { s.vg with xmm := t.vg.xmm, ymmHi := t.vg.ymmHi, zmmHi := t.vg.zmmHi, mem := t.vg.mem }
-  lo : t.lo = s.lo
-  k : t.k = s.k
-
-theorem Same.refl (s : S) : Same s s := ⟨rfl, rfl, rfl⟩
-
-theorem Same.trans {s t u : S} (h : Same s t) (h' : Same t u) : Same s u := by
-  refine ⟨?_, h'.lo.trans h.lo, h'.k.trans h.k⟩
-  rw [h'.vg, h.vg]
-
-theorem Same.gpr {s t : S} (h : Same s t) : t.vg.gpr = s.vg.gpr := by rw [h.vg]
-theorem Same.rd {s t : S} (h : Same s t) : t.vg.rd = s.vg.rd := by rw [h.vg]
-theorem Same.wr {s t : S} (h : Same s t) : t.vg.wr = s.vg.wr := by rw [h.vg]
-
 /-- A term's value in each of the four states. -/
 def val (L : Nat → Nat → BitVec 64) (c : BitVec 64) (t : T) (i : Nat) : BitVec 64 := t.eval (L i) c
 
@@ -214,9 +197,6 @@ theorem vbinT_val {op : VBinOp} {x y t : T} (h : vbinT op x y = some t) (i j : N
     rw [por_pair]; simp only [val, T.eval_or', T.eval]
   · exact paddq_pair ..
 
-theorem exec_vop (s : S) (op : VOp) :
-    Rind.X86_64.exec (.vg (.vop op)) s = some { s with vg := op.exec s.vg } := rfl
-
 theorem astep_vbin {s₀ s : S} {a a' : Abs} {op : VBinOp} {d x y : XReg}
     (h : Rel L c s₀ a s) (e : astep a (.vg (.vop (.vbin op .l256 d x y))) = some a') :
     ∃ s', Rind.X86_64.exec (.vg (.vop (.vbin op .l256 d x y))) s = some s' ∧ Rel L c s₀ a' s' := by
@@ -259,20 +239,6 @@ theorem astep_shr {s₀ s : S} {a a' : Abs} {d x : XReg} {n : BitVec 8}
     simp only [VOp.exec, State.lane, ↓reduceIte, Nat.one_ne_zero, Hx.1, Hx.2, psrlq_pair _ _ _ hn]
     exact this
   · cases e
-
-theorem exec_load {s : S} {op : VBinOp} {d x : XReg} {m : MemOp} {v : BitVec 256}
-    (hv : s.vg.load256 (s.vg.ea m) = some v) :
-    Rind.X86_64.exec (.vg (.vbinLoad op .l256 d x m)) s = some { s with vg := (s.vg.setV .l256 d
-        (op.sse.eval (s.vg.lane x 0) (v.extractLsb' 0 128)) (op.sse.eval (s.vg.lane x 1) (v.extractLsb' 128 128))) } := by
-  change ((s.vg.load256 (s.vg.ea m)).map _).map _ = _
-  rw [hv]; rfl
-
-theorem exec_movLoad {s : S} {d : XReg} {m : MemOp} {v : BitVec 256}
-    (hv : s.vg.load256 (s.vg.ea m) = some v) :
-    Rind.X86_64.exec (.vg (.vmovdquLoad .l256 d m)) s =
-      some { s with vg := s.vg.setV .l256 d (v.extractLsb' 0 128) (v.extractLsb' 128 128) } := by
-  change ((s.vg.load256 (s.vg.ea m)).map _).map _ = _
-  rw [hv]; rfl
 
 theorem load_ok {s₀ s : S} {a : Abs} (h : Rel L c s₀ a s) {m : MemOp} {p : Addr} {r : Region} {v : BitVec 256}
     (hp : s.vg.ea m = p) (hin : InRegions (s₀.vg.rd ++ s₀.vg.wr) p 32) (hr : r.Contains p 32)

@@ -59,14 +59,14 @@ LEAN_MODEL = re.compile(
     r"^proofs/(?!verified-garbage/ArmPilot/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
     # Include the contracts for traces, frames, control flow and linked data.
     r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|EL0|Forward|Relation|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
-    # Closed linkage fixes the programs and layouts the two ABI rules may trust.
+    # Closed linkage fixes the programs and layouts the per-family ABI rules may trust.
     r"|^proofs/Rind/(?:.*/)?(Abi|AssemblyAxiom|CompareBridge|Leakage|MemoryBytes|.*Binding|.*Layout|.*Linked)\.lean$"
     # The remaining NEON models are selected by exact name.
     r"|/(Neon|NeonVectors)\.lean$"
     # The `ReuseCache` hand model, by exact name.
     r"|^proofs/Rind/ReuseCache\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
-    r"|^proofs/Rind/Exec/(Fips512|Keccak|S2nSha256|S2nSha512)\.lean$"
+    r"|^proofs/Rind/Exec/(Fips256|Fips512|Keccak|S2nSha256|S2nSha512)\.lean$"
     # The specs `proofs/Rind` states its theorems against, at its top level.
     r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|HpkeSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
     r"|AesModesBytes|AesKw|Rsa|Ed25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|S2nMlKem"
@@ -88,12 +88,19 @@ HOL_OWN = "HOL Light: rind-authored models and specs in its s2n-bignum fork"
 
 GEN = re.compile(r"generated source|[Gg]enerated by `?admin/")
 # rind's structured copies of aws-lc's AArch64 ChaCha20-Poly1305 and of its
-# x86_64 `poly_hash_ad_internal` and 8x square, which no importer writes:
+# x86_64 `poly_hash_ad_internal`, 8x square, and `bn_power5` and `bn_powerx5`
+# with their multiplications and postprocessing, which no importer writes:
 # `admin/prove lean` holds them to the Lean programs instead.
 HAND_ASM = (
     "rind/src/low/aarch64/chacha20poly1305/",
     "rind/src/low/x86_64/aes_cbc_vaes.s",
     "rind/src/low/x86_64/poly_hash_ad.s",
+    "rind/src/low/x86_64/mul4x_internal.s",
+    "rind/src/low/x86_64/mulx4x_internal.s",
+    "rind/src/low/x86_64/post4x_internal.s",
+    "rind/src/low/x86_64/postx4x_internal.s",
+    "rind/src/low/x86_64/power5.s",
+    "rind/src/low/x86_64/powerx5.s",
     "rind/src/low/x86_64/sqr8x_internal.s",
     "rind/src/low/x86_64/sqr8x_mont.s",
     "rind/src/low/x86_64/sqrx8x_internal.s",

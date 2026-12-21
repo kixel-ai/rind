@@ -77,6 +77,8 @@ axiom sysv_x86_64_call.mldsa {isa α Code run} {c : abi.Invocation isa α Code r
     MlDsaLinked c → abi.Sound c
 axiom sysv_x86_64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
     RsaMontLinked c → abi.Sound c
+axiom sysv_x86_64_call.sha256x8 {isa α Code run} {c : abi.Invocation isa α Code run} :
+    Sha256x8Linked c → abi.Sound c
 
 axiom sysv_x86_64_call.vgchacha20 {α} {c : abi.Call VG.X86_64.isa α} :
     VgChaCha20Linked c → abi.Sound c

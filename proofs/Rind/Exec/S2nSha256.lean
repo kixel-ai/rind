@@ -4,13 +4,16 @@ module
 /-!
 # s2n-bignum's SHA-256 spec
 
-s2n-bignum's FIPS 180-4 spec of SHA-256's block function, from
-`x86/proofs/utils/sha256_spec.ml` in awslabs/s2n-bignum#415 at 79120e64,
-which rind's fork, `thirdparty/s2n-bignum`, holds, and `arm/proofs/sha256.ml`'s round
-functions it reuses, transliterated: HOL Light's `EL n l` is `l[n]!`, `word_ror`
-is `rotateRight`, `word_ushr` is `>>>`, and `word_add` is `+`, each grouped as
-the HOL Light is. The theorems rind's HOL Light proofs state are about these,
-and `block_words` proves this block function is `Rind.HashSpec`'s.
+The block wrapper comes from `x86/proofs/utils/sha256_spec.ml` in
+https://github.com/awslabs/s2n-bignum/pull/415 at
+`79120e64ed55e37c9652565ff272b7ef17f76738` in rind's fork. It uses the round
+functions from upstream `arm/proofs/sha256.ml` at
+`aa59eba476b9f08fd1f09b6db5ede656f2f48eb0`. HOL Light's `EL n l` is `l[n]!`,
+`word_ror` is `rotateRight`, `word_ushr` is `>>>`, and `word_add` is `+`,
+grouped as in HOL Light.
+
+`Rind.S2nSha256` proves `block_eq` against the Cryptol block function in
+`Rind.Exec.Fips256`. The proof does not rely on upstream accepting the wrapper.
 -/
 
 namespace rind.spec.s2n
