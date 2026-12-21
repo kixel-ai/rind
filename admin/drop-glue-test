@@ -1199,7 +1199,7 @@ def check_manifest():
         reject(manifest, manifest.read_text() + "pending!(drop_hmac, SIZE_HMAC, rind::hmac::Key);\n",
                "duplicate entry drop_hmac")
         lines = manifest.read_text().splitlines(keepends=True)
-        reject(manifest, "".join(line for line in lines if not line.startswith("pending!(drop_boxed_rsa_key_pair,")),
+        reject(manifest, "".join(line for line in lines if "!(drop_boxed_rsa_key_pair," not in line),
                "Boxed<rsa::KeyPair> has no inventory entry")
 
 

@@ -59,7 +59,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Trusted | For | What checks it |
 |---|---|---|
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](allowed-axioms.jsonl), the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. That checks the claim's shape; [the certificate check](#bv_decide-certificates) then checks each certificate with cake_lpr. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
-| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Five drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
+| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [62 drop entries](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | its semantics of the instruction subset it interprets, its path exploration, the stack, feature cache and heap blocks are disjoint from the value, CPU detection preserves the value and selects supported instructions, and `__rust_dealloc` and `memset` keep the ABI | review of the interpreter, comparison with the Lean certificate on both targets, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
@@ -1022,20 +1022,81 @@ For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
-[certificates](verified-garbage/RindIsa/Drop.lean) cover these five whole
-values. The last two columns give the bytes wiped on each target.
+[certificates](verified-garbage/RindIsa/Drop.lean) cover 62 entries. The table gives each value's size in bytes, excluding
+heap allocations. For 61 entries the proof covers the whole value. For
+`boxed_rsa_key_pair` it covers the freed block, leaving the pointer itself
+outside the wipe requirement. Every entry must wipe the heap blocks it frees
+before deallocation.
 
 | Type | Entry | x86_64 | aarch64 |
 |---|---|---:|---:|
+| `aead::Key` | `aead_key` | 896 | 512 |
+| `aead::RandomizedNonceKey` | `aead_randomized_nonce_key` | 32 | 32 |
+| `aead::Sealer<'static>` | `aead_sealer` | 248 | 192 |
+| `cipher::Aes` | `aes` | 288 | 272 |
+| `cipher::AesCbcDecryptingKey` | `aes_cbc_decrypting_key` | 304 | 288 |
+| `cipher::AesCbcEncryptingKey` | `aes_cbc_encrypting_key` | 304 | 288 |
+| `cipher::AesCtr` | `aes_ctr` | 304 | 288 |
+| `key_wrap::AesKek` | `aes_kek` | 40 | 40 |
+| `agreement::Scalar` | `agreement_scalar` | 80 | 80 |
+| `argon2::Secret` | `argon2_secret` | 16 | 16 |
+| `Boxed<rind::rsa::KeyPair>` | `boxed_rsa_key_pair` | 8 | 8 |
+| `cipher::ChaCha20` | `chacha20` | 32 | 32 |
+| `ecdsa::KeyPair` | `ecdsa_key_pair` | 2864 | 2864 |
+| `ecdsa::Scalar` | `ecdsa_scalar` | 80 | 80 |
 | `ed25519::KeyPair` | `ed25519` | 304 | 304 |
 | `ed25519::Seed` | `ed25519_seed` | 32 | 32 |
+| `ed448::KeyPair` | `ed448_key_pair` | 816 | 816 |
+| `ed448::Seed` | `ed448_seed` | 57 | 57 |
+| `aead::gcm::Key` | `gcm_key` | 960 | 528 |
+| `hkdf::Prk` | `hkdf_prk` | 160 | 160 |
+| `hkdf::Salt` | `hkdf_salt` | 160 | 160 |
 | `hmac::Key` | `hmac` | 160 | 160 |
+| `hmac::Context` | `hmac_context` | 384 | 384 |
+| `hpke::Exporter` | `hpke_exporter` | 176 | 176 |
+| `hpke::PrivateKeyBytes` | `hpke_private_key_bytes` | 80 | 80 |
+| `hpke::Recipient` | `hpke_recipient` | 1152 | 720 |
+| `hpke::Sender` | `hpke_sender` | 1152 | 720 |
+| `kem::DecapsulationKey<rind::kem::MlKem1024>` | `kem_decapsulation_key_1024` | 4872 | 4872 |
+| `kem::DecapsulationKey<rind::kem::MlKem512>` | `kem_decapsulation_key_512` | 2568 | 2568 |
+| `kem::DecapsulationKey<rind::kem::MlKem768>` | `kem_decapsulation_key_768` | 3720 | 3720 |
+| `kem::DecapsulationKeyBytes<rind::kem::MlKem1024>` | `kem_decapsulation_key_bytes_1024` | 3168 | 3168 |
+| `kem::DecapsulationKeyBytes<rind::kem::MlKem512>` | `kem_decapsulation_key_bytes_512` | 1632 | 1632 |
+| `kem::DecapsulationKeyBytes<rind::kem::MlKem768>` | `kem_decapsulation_key_bytes_768` | 2400 | 2400 |
+| `kem::DecapsulationKey<rind::kem::XWing>` | `kem_decapsulation_key_xwing` | 5000 | 5000 |
+| `kem::EncapsulationKey<rind::kem::MlKem1024>` | `kem_encapsulation_key_1024` | 1616 | 1616 |
+| `kem::EncapsulationKey<rind::kem::MlKem512>` | `kem_encapsulation_key_512` | 848 | 848 |
+| `kem::EncapsulationKey<rind::kem::MlKem768>` | `kem_encapsulation_key_768` | 1232 | 1232 |
+| `kem::EncapsulationKey<rind::kem::XWing>` | `kem_encapsulation_key_xwing` | 2480 | 2480 |
+| `kem::Message` | `kem_message` | 32 | 32 |
+| `kem::Seed<rind::kem::MlKem1024>` | `kem_seed_1024` | 64 | 64 |
+| `kem::Seed<rind::kem::MlKem512>` | `kem_seed_512` | 64 | 64 |
+| `kem::Seed<rind::kem::MlKem768>` | `kem_seed_768` | 64 | 64 |
+| `kem::Seed<rind::kem::XWing>` | `kem_seed_xwing` | 32 | 32 |
+| `kem::SharedSecret<rind::kem::MlKem1024>` | `kem_shared_secret_1024` | 32 | 32 |
+| `kem::SharedSecret<rind::kem::MlKem512>` | `kem_shared_secret_512` | 32 | 32 |
+| `kem::SharedSecret<rind::kem::MlKem768>` | `kem_shared_secret_768` | 32 | 32 |
+| `kem::SharedSecret<rind::kem::XWing>` | `kem_shared_secret_xwing` | 32 | 32 |
+| `ml_dsa::Seed` | `ml_dsa_seed` | 32 | 32 |
+| `pbkdf2::Secret` | `pbkdf2_secret` | 168 | 168 |
+| `encoding::Pkcs8` | `pkcs8` | 16 | 16 |
 | `agreement::PrivateKey` | `private` | 240 | 240 |
+| `aead::quic::HeaderProtectionKey` | `quic_header_protection_key` | 320 | 304 |
+| `rsa::DecryptingKey` | `rsa_decrypting_key` | 12528 | 10472 |
+| `rsa::KeyPair` | `rsa_key_pair` | 12528 | 10472 |
+| `encoding::Sec1` | `sec1` | 336 | 336 |
 | `agreement::SharedSecret` | `secret` | 67 | 67 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>` | `slh_dsa_sha2_128f` | 96 | 96 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>` | `slh_dsa_sha2_192f` | 144 | 144 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>` | `slh_dsa_sha2_256f` | 192 | 192 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>` | `slh_dsa_shake128f` | 96 | 96 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>` | `slh_dsa_shake192f` | 144 | 144 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>` | `slh_dsa_shake256f` | 192 | 192 |
 
 The release check lifts exactly the helper's `glue!` entries and compares
 every effect with the certificate for that target. A separate build with
-`--cfg inventory` also instantiates 64 `pending!` entries. The inventory
+`--cfg inventory` also instantiates seven `pending!` entries for the HPKE
+private key and the three ML-DSA key pairs, both boxed and unboxed. The inventory
 check matches all 69 exported drop symbols against the helper. It proves
 no wipe. To add coverage, change a `pending!` line to `glue!` and supply
 the corresponding certificates for both targets. Copies inlined into
