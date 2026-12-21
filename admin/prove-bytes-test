@@ -45,6 +45,24 @@ class AffineBindingTests(unittest.TestCase):
                     affine(changed)
 
 
+class PowerBindingTests(unittest.TestCase):
+    def test_table_and_stack_argument(self):
+        parse = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["power_calls"]
+        source = (ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text()
+        self.assertEqual([roles for _, _, roles in parse(source)], ["⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩"] * 2)
+        for old, new in [
+            ("(i % 32) as i32", "i as i32"),
+            ("z, z, table.as_ptr()", "z, m.as_ptr(), table.as_ptr()"),
+            ("_: HaveBmi1Bmi2Adx", "_: HaveBmi2Adx"),
+            ("align(64)", "align(8)"),
+            ("static INC: Inc", "static INC: [u32; 8]"),
+        ]:
+            with self.subTest(change=old):
+                self.assertIn(old, source)
+                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                    parse(source.replace(old, new, 1))
+
+
 class OnePassTests(unittest.TestCase):
     def test_sysv_dispatch_and_tag(self):
         check = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["one_pass"]
@@ -228,6 +246,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             sha_calls = bindings["sha"]()
             sha2_calls = bindings["sha2"]()
             rsa_calls = bindings["rsa"]()
+            powers = bindings["power_calls"]((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
             compare_blocks = {arch: bindings["compares"](hol, arch) for arch in ("aarch64", "x86_64")}
             acc_blocks = bindings["accumulations"](hol)
             arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
@@ -240,7 +259,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "Aarch64").mkdir(parents=True)
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
-                    out, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks,
+                    out, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks,
                     bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     permute_call, sha256x8_call,

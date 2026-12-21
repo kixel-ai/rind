@@ -541,7 +541,7 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
   | .leaSym d n, a => some (a.set d (names.contains n))
   | .xop _, a | .vop _, a | .zop _, a => some a
   | .movdquLoad _ m, a | .movdquStore m _, a | .vmovdquLoad _ _ m, a | .vmovdquStore _ m _, a
-  | .vbroadcasti128 _ m, a | .vbinLoad _ _ _ _ m, a | .vbroadcasti32x4 _ m, a
+  | .vpbroadcastqLoad _ m, a | .vbroadcasti128 _ m, a | .vbinLoad _ _ _ _ m, a | .vbroadcasti32x4 _ m, a
   | .vbroadcasti32x4H _ m, a => if memPub a m then some a else none
   | .eop _, a => some a
   | .evLoad _ m, a | .evStore m _, a | .vmovdqu32Load _ m, a | .vmovdqu32Store m _, a =>
@@ -551,7 +551,11 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
 /-- What an instruction leaves the runs agreeing on, from `a`; `none` if
 its addresses may differ, or for an instruction `step` does not know. -/
 def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
-  | .vg i, a => vgStep names i a
+  | .vg i, a | .pad _ i, a => vgStep names i a
+  | .vmovdquLoadD32 d m, a => vgStep names (.vmovdquLoad .l256 d m) a
+  | .vzeroall, a => some a
+  | .imul32 d _, a => some ((a.flags false false).set d false)
+  | .imulMem d m, a => if memPub a m then some ((a.flags false false).set d false) else none
   | .endbr64, a | .movd .., a | .movhlps .., a | .mulD .., a | .vmovsdup .., a => some a
   | .vpbroadcastdLoad _ m, a | .vpermqLoad _ m _, a => if memPub a m then some a else none
   | .notReg _, a => some a
@@ -956,7 +960,7 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
     cases l <;> simp only [VG.X86_64.exec] at h₁ h₂
     · exact hA.same (same_store128 h₁) (same_store128 h₂)
     · exact hA.same (same_store256 h₁) (same_store256 h₂)
-  case vbroadcasti128 d m =>
+  case vbroadcasti128 d m | vpbroadcastqLoad d m =>
     simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
     simp only [VG.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨v₁, -, rfl⟩ := h₁; obtain ⟨v₂, -, rfl⟩ := h₂
@@ -1032,10 +1036,20 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     (h₁ : Rind.X86_64.exec i s₁ = some s₁') (h₂ : Rind.X86_64.exec i s₂ = some s₂') :
     Rind.X86_64.addrs i s₁ = Rind.X86_64.addrs i s₂ ∧ AgreeV names a' s₁'.vg s₂'.vg := by
   cases i
-  case vg j =>
+  case vg j | pad _ j | vmovdquLoadD32 =>
     simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨g₁, hg₁, rfl⟩ := h₁; obtain ⟨g₂, hg₂, rfl⟩ := h₂
-    exact vg_sound h hA hg₁ hg₂
+    exact vg_sound (by exact h) hA hg₁ hg₂
+  case imul32 d r =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec, Option.some.injEq, VG.X86_64.State.setReg32] at h₁ h₂
+    subst h₁ h₂
+    exact ⟨rfl, hA.flagsReg d (by simp) (by simp) (by simp)⟩
+  case imulMem d m =>
+    simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨_, -, rfl⟩ := h₁; obtain ⟨_, -, rfl⟩ := h₂
+    exact ⟨by simp only [Rind.X86_64.addrs, hA.ea hm], hA.flagsReg d (by simp) (by simp) (by simp)⟩
   case leaRsp m =>
     simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
     exact ⟨rfl, moveSp_agree hA (fun _ => hA.ea hm) h₁ h₂⟩
@@ -1207,7 +1221,7 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
       obtain ⟨g₁, hg₁, rfl⟩ := h₁ <;> obtain ⟨g₂, hg₂, rfl⟩ := h₂
     · exact hA.same (same_store128 hg₁) (same_store128 hg₂)
     · exact hA.same (same_store256 hg₁) (same_store256 hg₂)
-  case vmovdqu | vmovd | vpackuswb | vpmaddubsw | vpblendvb =>
+  case vzeroall | vmovdqu | vmovd | vpackuswb | vpmaddubsw | vpblendvb =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     refine ⟨rfl, hA.same ?_ ?_⟩ <;> constructor <;> rfl
@@ -1377,6 +1391,7 @@ theorem exec_k {i : Rind.X86_64.Instr} {s s' : Rind.X86_64.State} (h : Rind.X86_
   all_goals first
     | exact absurd rfl (hi _ _)
     | exact absurd rfl (hc _ _ _)
+    | (obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h; rfl)
     | (have := moveSp_k h; exact this)
     | (split at h
        · simp at h
@@ -1411,7 +1426,8 @@ theorem step_ks {names : List String} {i : Rind.X86_64.Instr} {a a' : Taint}
     a'.ks = a.ks := by
   unfold step at h
   split at h
-  · unfold vgStep at h
+  all_goals try
+    unfold vgStep at h
     split at h
     all_goals first
       | (split at h

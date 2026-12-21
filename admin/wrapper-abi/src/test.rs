@@ -43,3 +43,18 @@ fn foreign_call() {
         json!(["x.as_ptr()", "n(x,8)"])
     );
 }
+
+#[test]
+fn sysv_seventh_argument() {
+    let m = manifest(
+        "x86_64",
+        r#"fn f() { unsafe { asm_call!(unsafe extern "sysv64" g(a,b,c,d,e,f,g)) } }"#,
+    )
+    .unwrap();
+    let call = &m["functions"]["f"]["calls"][0];
+    assert_eq!(
+        call["registers"],
+        json!(["rdi", "rsi", "rdx", "rcx", "r8", "r9"])
+    );
+    assert_eq!(call["stack_offsets"], json!([8]));
+}

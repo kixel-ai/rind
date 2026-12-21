@@ -1,7 +1,11 @@
 # Exact modules reached by benchmark proofs. Each prefix applies only to the
-# names on its line. Review new sources before adding them. This covers Aeneas
-# output (Funs and Types), quote-checked shims, standard specs and their proofs.
-# Axioms require their own review even inside a listed module.
+# names on its line. Agent review suffices for the listed Aeneas output (Funs
+# and Types), quote-checked shims, and proof modules. Mathematical
+# specifications follow the stricter external-grounding rule: a spec counts
+# only when audited upstream or proven equal to one. Rind-authored specs that
+# are not grounded stay listed here but still block a ✓, as
+# admin/lean_foundations.py's SPECS_AWAITING_GROUNDING records. Axioms require
+# their own review even inside a listed module.
 Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core Curve448
 Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Coords Ed25519Group
 Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec

@@ -36,7 +36,7 @@
 import bisect, collections, os, pathlib, re, shutil, subprocess, sys
 
 from lean_axioms import load_allowed
-from lean_foundations import NON_TRIVIAL_HAND_MODELS, X86_OBSERVER
+from lean_foundations import NON_TRIVIAL_HAND_MODELS, SPECS_AWAITING_GROUNDING, X86_OBSERVER
 from lean_source import strip
 
 from p521_rewrites import BLOCKS, check_safe
@@ -533,6 +533,15 @@ def render():
     ]
     for d in sorted(by_dir):
         lines.append(f"- `{d}`: " + ", ".join(f"`{m}`" for m in by_dir[d]))
+    lines += [
+        "",
+        "Rind-authored specs awaiting external grounding, unaudited until a proof shows each equal to "
+        "an audited spec ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)):",
+        "",
+    ]
+    for module, (standard, names) in sorted(SPECS_AWAITING_GROUNDING.items()):
+        which = "every definition" if names is None else ", ".join(f"`{n}`" for n in names)
+        lines.append(f"- [`{module}`]({spec_path(module).removeprefix('proofs/')}), {standard}: {which}")
     lines += tcb_inventory(allow)
     return "\n".join(lines)
 
@@ -543,6 +552,16 @@ def replace(text, body):
     if not sep or not sep2:
         sys.exit(f"error: proofs/README.md lacks the {BEGIN} and {END} markers")
     return f"{before}{BEGIN}\n{body}\n{END}{after}"
+
+
+def spec_path(module):
+    return "proofs/" + "/".join(module.split(".")) + ".lean"
+
+
+def check_specs_awaiting_grounding(root=ROOT, specs=SPECS_AWAITING_GROUNDING):
+    """Fail if admin/lean_foundations.py lists a spec module that no longer exists."""
+    if missing := sorted(m for m in specs if not (root / spec_path(m)).is_file()):
+        sys.exit(f"error: admin/lean_foundations.py lists spec module(s) that do not exist: {', '.join(missing)}")
 
 
 def check_non_trivial_hand_models(root=ROOT, models=NON_TRIVIAL_HAND_MODELS):
@@ -560,6 +579,7 @@ def main():
     match sys.argv[1:]:
         case ["check"]:
             check_non_trivial_hand_models()
+            check_specs_awaiting_grounding()
             if not (ROOT / X86_OBSERVER).is_file():
                 sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")
             text = PAGE.read_text()
