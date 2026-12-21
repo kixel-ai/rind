@@ -248,9 +248,8 @@ pub struct AesKey256 {
 
 impl AesKey256 {
     pub fn new(key: &[u8; 32], _: HaveCryptoExt) -> Self {
-        let mut round_keys = [[0; 16]; 14 + 1];
         // SAFETY: the token proves the CPU has the AES instructions.
-        unsafe { aes256_expand(key, &mut round_keys) };
+        let round_keys = unsafe { aes256_expand(key) };
         Self { round_keys }
     }
 
@@ -309,13 +308,6 @@ aes_block_kernel!(aes128_block_dec_asm, 11, decrypt);
 aes_block_kernel!(aes192_block_dec_asm, 13, decrypt);
 aes_block_kernel!(aes256_block_dec_asm, 15, decrypt);
 
-fn zero() -> uint8x16_t {
-    // SAFETY: this crate requires the `neon` cpu feature
-    unsafe { vdupq_n_u8(0) }
-}
-
-const RCON: [u32; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
-
 // Return directly into the caller's schedule. Inlining leaves a 176-byte
 // copy on the path to the equivalent inverse cipher.
 #[inline(never)]
@@ -367,112 +359,140 @@ unsafe extern "C" fn aes128_expand_asm(
     );
 }
 
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates no loop over an iterator of the round constants"
-)]
-#[expect(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "key's halves are 16 bytes each; i < 7 <= RCON.len(), and the loop breaks at i = 6 before \
-              2 * i + 3 would reach 15 = rk.len()"
-)]
-#[target_feature(enable = "aes")]
-fn aes256_expand(key: &[u8; 32], out: &mut [RoundKey; 15]) {
-    let mut a = load(key[..16].try_into().unwrap());
-    let mut b = load(key[16..].try_into().unwrap());
-    let mut rk = [store(a); 15];
-    rk[1] = store(b);
-
-    // Round keys alternate: the first of each pair takes RotWord and the
-    // round constant, as AES-128's do, and the second only SubWord.
-    for i in 0..7 {
-        a = veorq_u8(xor_prefix(a), sub_rot_word(b, RCON[i]));
-        rk[2 * i + 2] = store(a);
-        if i == 6 {
-            break;
-        }
-        let w3 = vreinterpretq_u8_u32(vdupq_laneq_u32::<3>(vreinterpretq_u32_u8(a)));
-        b = veorq_u8(xor_prefix(b), vaeseq_u8(w3, zero()));
-        rk[2 * i + 3] = store(b);
+// The wrappers are deliberately out of line. Inlining an output array causes
+// LLVM to materialize and copy the entire schedule before the assembly call.
+#[inline(never)]
+unsafe fn aes192_expand(key: &[u8; 24]) -> [RoundKey; 13] {
+    let mut out = core::mem::MaybeUninit::uninit();
+    // SAFETY: the caller checked AES and the kernel writes all thirteen
+    // round keys before returning. Every byte pattern is valid.
+    unsafe {
+        asm_call!(unsafe extern "C" aes192_expand_asm(key, &mut out));
+        out.assume_init()
     }
-    *out = rk;
 }
 
-/// AES-192's schedule six words at a time: `a` holds each step's first four
-/// words and `b` its last two, in its low half, so every other round key
-/// straddles the two. Each step's first word takes RotWord, SubWord, and the
-/// round constant of the step before's last, as `sub_rot_word` computes
-/// them from a vector's last word.
-#[expect(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "key[..16] and key[16..] of a 24-byte key are 16 and 8 bytes; 1 <= step <= 8, so step - 1 < \
-              RCON.len() and every out index is at most 12 < 13 = out.len()"
-)]
-#[target_feature(enable = "aes")]
-fn aes192_expand(key: &[u8; 24]) -> [RoundKey; 13] {
-    const ROT_WORD_1: [u8; 16] = [5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4];
-    let mut a = load(key[..16].try_into().unwrap());
-    let mut b = vreinterpretq_u8_p128(u128::from(u64::from_le_bytes(
-        key[16..].try_into().unwrap(),
-    )));
-    let rot_word_1 = load(&ROT_WORD_1);
-    let mut out = [store(a); 13];
-    for step in 1..9 {
-        let sub = veorq_u8(
-            vaeseq_u8(vqtbl1q_u8(b, rot_word_1), zero()),
-            vreinterpretq_u8_u32(vdupq_n_u32(RCON[step - 1])),
-        );
-        a = veorq_u8(xor_prefix(a), sub);
-        if step % 2 == 1 {
-            // The low halves of `b` then `a`.
-            out[3 * (step - 1) / 2 + 1] = store(vreinterpretq_u8_u64(vzip1q_u64(
-                vreinterpretq_u64_u8(b),
-                vreinterpretq_u64_u8(a),
-            )));
-        } else {
-            out[3 * step / 2] = store(a);
-        }
-        if step == 8 {
-            break;
-        }
-        let w3 = vreinterpretq_u8_u32(vdupq_laneq_u32::<3>(vreinterpretq_u32_u8(a)));
-        b = veorq_u8(veorq_u8(b, vextq_u8::<12>(zero(), b)), w3);
-        if step % 2 == 1 {
-            // The high half of `a`, then the low of `b`.
-            out[3 * (step - 1) / 2 + 2] = store(vextq_u8::<8>(a, b));
-        }
+#[inline(never)]
+unsafe fn aes256_expand(key: &[u8; 32]) -> [RoundKey; 15] {
+    let mut out = core::mem::MaybeUninit::uninit();
+    // SAFETY: the caller checked AES and the kernel writes all fifteen
+    // round keys before returning. Every byte pattern is valid.
+    unsafe {
+        asm_call!(unsafe extern "C" aes256_expand_asm(key, &mut out));
+        out.assume_init()
     }
-    out
 }
 
-/// SubWord(RotWord(w3)) XOR `rcon` in every word, where w3 is `t`'s last.
-///
-/// `aese` with a zero key on four equal columns is SubBytes alone, since
-/// ShiftRows moves nothing.
-#[inline]
-#[target_feature(enable = "aes")]
-fn sub_rot_word(t: uint8x16_t, rcon: u32) -> uint8x16_t {
-    const ROT_WORD_3: [u8; 16] = [
-        13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15, 12,
-    ];
-    let rot = vqtbl1q_u8(t, load(&ROT_WORD_3));
-    veorq_u8(
-        vaeseq_u8(rot, zero()),
-        vreinterpretq_u8_u32(vdupq_n_u32(rcon)),
-    )
+/// Expand AES-256's key directly into its fifteen FIPS 197 round keys.
+/// SAFETY: requires the AES and NEON extensions. Only x2 and v0-v7 are clobbered.
+#[unsafe(naked)]
+unsafe extern "C" fn aes256_expand_asm(
+    key: &[u8; 32],
+    out: &mut core::mem::MaybeUninit<[RoundKey; 15]>,
+) {
+    core::arch::naked_asm!(
+        ".arch_extension aes",
+        "ldr q0, [x0]",
+        "ldr q6, [x0, #16]",
+        "movz w2, #0x0e0d",
+        "movk w2, #0x0c0f, lsl #16",
+        "dup v1.4s, w2",
+        "movi v2.2d, #0",
+        "stp q0, q6, [x1]",
+        ".set .Lrk, 32",
+        ".irp rc,1,2,4,8,16,32",
+        "tbl v3.16b, {{v6.16b}}, v1.16b",
+        "movz w2, #\\rc",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        "dup v5.4s, v0.s[3]",
+        "aese v5.16b, v2.16b",
+        "ext v4.16b, v2.16b, v6.16b, #12",
+        "eor v6.16b, v6.16b, v4.16b",
+        "ext v4.16b, v2.16b, v6.16b, #8",
+        "eor v6.16b, v6.16b, v4.16b",
+        "eor v6.16b, v6.16b, v5.16b",
+        "stp q0, q6, [x1, #.Lrk]",
+        ".set .Lrk, .Lrk + 32",
+        ".endr",
+        "tbl v3.16b, {{v6.16b}}, v1.16b",
+        "movz w2, #64",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        "str q0, [x1, #.Lrk]",
+        "ret",
+    );
 }
 
-/// Each word of `t` XORed with the words before it: the round key's words
-/// before the SubWord term is added.
-#[inline]
-#[target_feature(enable = "neon")]
-fn xor_prefix(t: uint8x16_t) -> uint8x16_t {
-    let t = veorq_u8(t, vextq_u8::<12>(zero(), t));
-    veorq_u8(t, vextq_u8::<8>(zero(), t))
+/// Expand six words per step. v0 holds four words and the low half of v6
+/// holds two. ZIP1 and EXT pack each pair of steps into three round keys.
+/// SAFETY: requires the AES and NEON extensions. Only x2 and v0-v7 are clobbered.
+#[unsafe(naked)]
+unsafe extern "C" fn aes192_expand_asm(
+    key: &[u8; 24],
+    out: &mut core::mem::MaybeUninit<[RoundKey; 13]>,
+) {
+    core::arch::naked_asm!(
+        ".arch_extension aes",
+        "ldr q0, [x0]",
+        "movi v6.2d, #0",
+        "ldr x2, [x0, #16]",
+        "ins v6.d[0], x2",
+        "movz w2, #0x0605",
+        "movk w2, #0x0407, lsl #16",
+        "dup v1.4s, w2",
+        "movi v2.2d, #0",
+        "str q0, [x1]",
+        ".macro aes192_step rc, first, second=0",
+        "tbl v3.16b, {{v6.16b}}, v1.16b",
+        "movz w2, #\\rc",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        ".if \\second",
+        "zip1 v7.2d, v6.2d, v0.2d",
+        "str q7, [x1, #\\first]",
+        ".else",
+        "str q0, [x1, #\\first]",
+        ".endif",
+        ".if \\rc != 128",
+        "dup v5.4s, v0.s[3]",
+        "ext v4.16b, v2.16b, v6.16b, #12",
+        "eor v6.16b, v6.16b, v4.16b",
+        "eor v6.16b, v6.16b, v5.16b",
+        ".if \\second",
+        "ext v7.16b, v0.16b, v6.16b, #8",
+        "str q7, [x1, #\\second]",
+        ".endif",
+        ".endif",
+        ".endm",
+        "aes192_step 1, 16, 32",
+        "aes192_step 2, 48",
+        "aes192_step 4, 64, 80",
+        "aes192_step 8, 96",
+        "aes192_step 16, 112, 128",
+        "aes192_step 32, 144",
+        "aes192_step 64, 160, 176",
+        "aes192_step 128, 192",
+        "ret",
+    );
 }
 
 /// `block` as a vector, its first byte in lane 0, as `vld1q_u8` loads it.

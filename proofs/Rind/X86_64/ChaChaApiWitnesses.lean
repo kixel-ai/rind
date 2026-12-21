@@ -35,7 +35,7 @@ theorem polyUnbounded (ha : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)) 
 -- END x86_64
 /- BEGIN aarch64
 theorem polyUnbounded : hypotheses_of% poly_simd.Unbounded.mac_spec :=
-  ⟨⟨some .neon,rfl⟩,key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩
+  ⟨key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩
 END aarch64 -/
 
 theorem chachaSealOfEmpty (h : EmptySeal) : hypotheses_of% chacha20_poly1305_seal :=

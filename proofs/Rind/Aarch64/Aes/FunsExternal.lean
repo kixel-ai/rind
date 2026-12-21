@@ -13,8 +13,9 @@ namespace rind.aarch64
 stored at x2 for encryption and x0 for decryption. Quote the macro and
 its invocations to guard the argument order and key counts. The inverse
 schedule call returns the keys that `aesBlock.invert_correct` proves are
-stored in place at x0. The AES-128 expansion returns the eleven keys
-that `aesBlock.expand_correct` proves are stored at x1.
+stored in place at x0. The AES-128, AES-192 and AES-256 expansions return the keys
+stored at x1 by `aesBlock.expand_correct`, `aesBlock.expand192_correct` and
+`aesBlock.expand256_correct`, respectively.
 
 ```rust
 macro_rules! aes_block_kernel {
@@ -102,6 +103,131 @@ unsafe extern "C" fn aes128_expand_asm(
     );
 }
 
+unsafe fn aes192_expand(key: &[u8; 24]) -> [RoundKey; 13] {
+    let mut out = core::mem::MaybeUninit::uninit();
+    // SAFETY: the caller checked AES and the kernel writes all thirteen
+    // round keys before returning. Every byte pattern is valid.
+    unsafe {
+        asm_call!(unsafe extern "C" aes192_expand_asm(key, &mut out));
+        out.assume_init()
+    }
+}
+
+unsafe extern "C" fn aes192_expand_asm(
+    key: &[u8; 24],
+    out: &mut core::mem::MaybeUninit<[RoundKey; 13]>,
+) {
+    core::arch::naked_asm!(
+        ".arch_extension aes",
+        "ldr q0, [x0]",
+        "movi v6.2d, #0",
+        "ldr x2, [x0, #16]",
+        "ins v6.d[0], x2",
+        "movz w2, #0x0605",
+        "movk w2, #0x0407, lsl #16",
+        "dup v1.4s, w2",
+        "movi v2.2d, #0",
+        "str q0, [x1]",
+        ".macro aes192_step rc, first, second=0",
+        "tbl v3.16b, {{v6.16b}}, v1.16b",
+        "movz w2, #\\rc",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        ".if \\second",
+        "zip1 v7.2d, v6.2d, v0.2d",
+        "str q7, [x1, #\\first]",
+        ".else",
+        "str q0, [x1, #\\first]",
+        ".endif",
+        ".if \\rc != 128",
+        "dup v5.4s, v0.s[3]",
+        "ext v4.16b, v2.16b, v6.16b, #12",
+        "eor v6.16b, v6.16b, v4.16b",
+        "eor v6.16b, v6.16b, v5.16b",
+        ".if \\second",
+        "ext v7.16b, v0.16b, v6.16b, #8",
+        "str q7, [x1, #\\second]",
+        ".endif",
+        ".endif",
+        ".endm",
+        "aes192_step 1, 16, 32",
+        "aes192_step 2, 48",
+        "aes192_step 4, 64, 80",
+        "aes192_step 8, 96",
+        "aes192_step 16, 112, 128",
+        "aes192_step 32, 144",
+        "aes192_step 64, 160, 176",
+        "aes192_step 128, 192",
+        "ret",
+    );
+}
+
+unsafe fn aes256_expand(key: &[u8; 32]) -> [RoundKey; 15] {
+    let mut out = core::mem::MaybeUninit::uninit();
+    // SAFETY: the caller checked AES and the kernel writes all fifteen
+    // round keys before returning. Every byte pattern is valid.
+    unsafe {
+        asm_call!(unsafe extern "C" aes256_expand_asm(key, &mut out));
+        out.assume_init()
+    }
+}
+
+unsafe extern "C" fn aes256_expand_asm(
+    key: &[u8; 32],
+    out: &mut core::mem::MaybeUninit<[RoundKey; 15]>,
+) {
+    core::arch::naked_asm!(
+        ".arch_extension aes",
+        "ldr q0, [x0]",
+        "ldr q6, [x0, #16]",
+        "movz w2, #0x0e0d",
+        "movk w2, #0x0c0f, lsl #16",
+        "dup v1.4s, w2",
+        "movi v2.2d, #0",
+        "stp q0, q6, [x1]",
+        ".set .Lrk, 32",
+        ".irp rc,1,2,4,8,16,32",
+        "tbl v3.16b, {{v6.16b}}, v1.16b",
+        "movz w2, #\\rc",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        "dup v5.4s, v0.s[3]",
+        "aese v5.16b, v2.16b",
+        "ext v4.16b, v2.16b, v6.16b, #12",
+        "eor v6.16b, v6.16b, v4.16b",
+        "ext v4.16b, v2.16b, v6.16b, #8",
+        "eor v6.16b, v6.16b, v4.16b",
+        "eor v6.16b, v6.16b, v5.16b",
+        "stp q0, q6, [x1, #.Lrk]",
+        ".set .Lrk, .Lrk + 32",
+        ".endr",
+        "tbl v3.16b, {{v6.16b}}, v1.16b",
+        "movz w2, #64",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        "str q0, [x1, #.Lrk]",
+        "ret",
+    );
+}
+
 macro_rules! aes_invert_kernel {
     ($name:ident, $keys:literal) => {
         #[unsafe(naked)]
@@ -158,6 +284,18 @@ open rind.vale rind.simd in
 def low.aarch64.aes.aes128_expand (key : Std.Array U8 16#usize) :
     Result (Std.Array (Std.Array U8 16#usize) 11#usize) :=
   ok (Std.Array.from ((keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf)
+    (by simp [keyToRoundKeys_eq, nr]))
+
+open rind.vale rind.simd in
+def low.aarch64.aes.aes192_expand (key : Std.Array U8 24#usize) :
+    Result (Std.Array (Std.Array U8 16#usize) 13#usize) :=
+  ok (Std.Array.from ((keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf)
+    (by simp [keyToRoundKeys_eq, nr]))
+
+open rind.vale rind.simd in
+def low.aarch64.aes.aes256_expand (key : Std.Array U8 32#usize) :
+    Result (Std.Array (Std.Array U8 16#usize) 15#usize) :=
+  ok (Std.Array.from ((keyToRoundKeys .AES_256 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf)
     (by simp [keyToRoundKeys_eq, nr]))
 
 open rind.vale rind.simd in

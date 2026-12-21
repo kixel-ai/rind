@@ -28,11 +28,17 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
   `sha_tail.rs`. SHA-256 returns its two SHA-NI outputs as a byte array.
   The HOL Light binding checks their order.
 - AArch64 SHA-1 and x86_64 AVX2 SHA-1 now use aws-lc assembly.
+- The x86_64 four-way SHAKE256 output transpose uses AVX2 assembly.
+  One word-packing loop replaces the `shared` and `row` pointer models.
+  The full s2n-bignum four-state path cost 10–14% on SLH-DSA-SHAKE-128f
+  on desktop, so keep the states interleaved across the permutation.
 
 ### Remains
 
 - Replace x86_64 parallel SHA-256, multi-way Keccak, and the eight-way ML-KEM
   sampler intrinsics with proven assembly and retire the corresponding models.
+  Four-way SHAKE256 still needs its word packing, rounds and digest store
+  (shared with eight-way SHAKE256).
 - Replace the x86_64 SHA-NI compressor and register-padded finish together.
   Passing a stack-padded block to aws-lc slowed 32-byte SHA-1 by 36% and
   64-byte SHA-1 by 14% in paired measurements, above the 3% budget.

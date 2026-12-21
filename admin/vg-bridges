@@ -287,7 +287,6 @@ def audit_module(arch, family, runs, evidence):
 {HEADER}
 public import Rind.{ARCH[arch]}.Generated.{bridge}
 import all Rind.VgAudit.Artifacts.{family}.{isa}
-import all VerifiedGarbage.Artifacts.{family}.{isa}
 public section
 
 namespace rind.{arch}

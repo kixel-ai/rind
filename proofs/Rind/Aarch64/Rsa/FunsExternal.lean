@@ -27,4 +27,13 @@ def low.generic.zeroise.zeroise (_inst : low.generic.zeroise.Zeroable Std.U64)
     (s : Slice Std.U64) : Result (Slice Std.U64) :=
   ok (Slice.from (List.replicate s.length 0#u64) (by simp))
 
+/- The encoder's Type instances carry Debug, which encoding never calls. -/
+opaque high.asn1.Integer.Insts.CoreFmtDebug.fmt :
+  high.asn1.Integer → core.fmt.Formatter →
+    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+opaque high.asn1.pkix.RSAPublicKey.Insts.CoreFmtDebug.fmt :
+  high.asn1.pkix.RSAPublicKey → core.fmt.Formatter →
+    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
 end rind.aarch64.rsa

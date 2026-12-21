@@ -11,7 +11,7 @@ def covered : Instr → Bool
   | .adc .. | .adcs .. | .sbc .. | .sbcs ..
   | .ldr .. | .str .. | .ldrSp .. | .strSp ..
   | .csel .. | .cselc .. | .csneg .. | .ccmp .. | .tst ..
-  | .mul .. | .madd .. | .umulh .. | .movk .. | .movz .. | .movn .. | .rev .. | .rev32 ..
+  | .mul .. | .madd .. | .umulh .. | .clz .. | .movk .. | .movz .. | .movn .. | .rev .. | .rev32 ..
   | .logic .. | .logicRor .. | .bicRor .. | .ror .. | .extr ..
   | .ldrb .. | .strb .. | .ldrq .. | .strq .. | .umov ..
   | .vop (.add ..) | .vop (.sub ..) | .vop (.mul ..) | .vop (.mla ..) | .vop (.mls ..)
@@ -74,7 +74,7 @@ instance (i : Instr) : Decidable (Legal i) := by
 /-- RindIsa's own constructors. Embedded VG instructions use covered. -/
 def rindCovered : Rind.AArch64.Instr → Bool
   | .movFp | .ldrFp | .cmpImm .. | .cmpReg .. | .addsImm .. | .subsImm .. | .neg .. | .addLsr ..
-  | .adcZr .. | .eor8 .. | .cselZr .. | .movReg .. | .mvnZr .. | .lsrv ..
+  | .adcZr .. | .eor8 .. | .cselZr .. | .movReg .. | .mvnZr .. | .lsrv .. | .lslv ..
   | .ldrbReg .. | .ldrbPreDec .. | .strbPostInc .. | .ldrD .. | .ldrQPost .. | .strQPost .. | .umovB .. | .ext8 ..
   | .ldpPost .. | .stpZr .. | .stpFrame
   | .ldpD .. | .ldpDPost .. | .stpD .. | .stpDPre ..
@@ -96,7 +96,8 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .csetEq .. | .csetCc .. | .sbcsCmp .. | .sbcsCmpZeroLeft ..
   | .addsZr .. | .addsZeros .. | .subsZeros .. | .mvnReg ..
   | .ldrRegShl .. | .strRegShl .. | .strReg .. | .ldrReg .. | .movZero ..
-  | .adcZeroLeft .. | .csetmCs .. | .strZeroRegShl .. => true
+  | .adcZeroLeft .. | .csetmCs .. | .strZeroRegShl ..
+  | .ccmpReg .. | .csetmNe .. | .addsFlags .. | .negs .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop

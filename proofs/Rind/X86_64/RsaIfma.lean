@@ -315,8 +315,6 @@ theorem from_secret_bytes_loop2_spec {N : Usize} (bytes : Slice U8) (len : Usize
       ring
   · exact ⟨hend, hstart, rfl, hinv⟩
 
--- END rsa_vg
--- BEGIN x86_64
 /-- `from_secret_bytes` reads big-endian bytes no wider than its words as the
 number they encode, in `⌈len / 8⌉` words. -/
 theorem from_secret_bytes_spec (bytes : Slice U8) (hN : bytes.length ≤ 1024) :
@@ -337,7 +335,7 @@ theorem from_secret_bytes_spec (bytes : Slice U8) (hN : bytes.length ≤ 1024) :
   refine ⟨_, rfl, ?_, hv⟩
   rw [UScalar.ofNatCore_val_eq]
   simp
--- END x86_64
+-- END rsa_vg
 
 /-- The modulus's length in bytes is RFC 8017's `k`. -/
 theorem modulus_len_bytes_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv key) :

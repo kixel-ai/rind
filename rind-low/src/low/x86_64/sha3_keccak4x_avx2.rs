@@ -89,7 +89,7 @@ macro_rules! keccak4x {
     ($hash:ident, $round:ident, $rol:ident, $features:literal) => {
         /// `sha3_keccak4x_shake256`, building the vectors from the inputs'
         /// words as XKCP's four-way SHAKE builds its states, as `absorb`
-        /// says. The digests leave by a transpose too.
+        /// says. Transpose the first four vectors into digests.
         #[target_feature(enable = $features)]
         #[expect(
             clippy::indexing_slicing,
@@ -111,7 +111,14 @@ macro_rules! keccak4x {
                 b[13], b[14], b[15], b[16], z, z, z, z, z, z, z, z,
             ];
             rounds!($round, a, rc);
-            let t = transpose([a[0], a[1], a[2], a[3]]);
+            let mut t = [a[0], a[1], a[2], a[3]];
+            #[cfg(all(rind_abi_check, rind_std))]
+            // SAFETY: both copies enable AVX2.
+            unsafe {
+                crate::low::abi::call!(unsafe transpose, &mut t);
+            }
+            #[cfg(not(all(rind_abi_check, rind_std)))]
+            transpose(&mut t);
             store(&mut out[0], t[0]);
             store(&mut out[1], t[1]);
             store(&mut out[2], t[2]);
@@ -249,13 +256,8 @@ fn absorb<const P: usize>(
     }
 }
 
-/// Writes one part of each of the four inputs to `b` from word `w`, as
-/// XKCP's four-way SHAKE builds its states: a part all four share, as
-/// SLH-DSA's `PK.seed`, broadcast, four words of four lanes by a 4x4
-/// transpose, and the rest by 64-bit loads; and returns the word after it.
-//
-// No closures or `copy_from_slice` here: they would not inline into the
-// hash's target features, or would call `memcpy`.
+/// Pack one 64-bit word from each input per vector, returning the next
+/// free word. This also covers repeated input slices and short parts.
 #[target_feature(enable = "avx2")]
 #[inline]
 #[expect(
@@ -277,20 +279,6 @@ fn part(
     let l2 = &p2.as_chunks::<8>().0[..n];
     let l3 = &p3.as_chunks::<8>().0[..n];
     let mut k = 0;
-    if shared(l0, l1, l2, l3) {
-        while k < n {
-            b[w + k] = _mm256_set1_epi64x(i64::from_le_bytes(l0[k]));
-            k += 1;
-        }
-    }
-    while k + 4 <= n {
-        let t = transpose([row(l0, k), row(l1, k), row(l2, k), row(l3, k)]);
-        b[w + k] = t[0];
-        b[w + k + 1] = t[1];
-        b[w + k + 2] = t[2];
-        b[w + k + 3] = t[3];
-        k += 4;
-    }
     while k < n {
         b[w + k] = _mm256_set_epi64x(
             i64::from_le_bytes(l3[k]),
@@ -301,30 +289,6 @@ fn part(
         k += 1;
     }
     w + n
-}
-
-/// Whether the four lanes are one slice, as `PK.seed` is, so its words can
-/// be broadcast.
-//
-// A pointer comparison, which `proofs/` models by hand.
-fn shared(l0: &[[u8; 8]], l1: &[[u8; 8]], l2: &[[u8; 8]], l3: &[[u8; 8]]) -> bool {
-    core::ptr::eq(l1, l0) && core::ptr::eq(l2, l0) && core::ptr::eq(l3, l0)
-}
-
-/// Words `k` to `k + 3` of `words`, word `k` in element 0.
-//
-// A load through a pointer, which `proofs/` models by hand: LLVM splits a
-// vector built from the four words into 128-bit loads and blends.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "callers check k + 4 <= words.len()"
-)]
-#[target_feature(enable = "avx2")]
-#[inline]
-fn row(words: &[[u8; 8]], k: usize) -> __m256i {
-    // SAFETY: the four words are 32 bytes, the width of one `__m256i`.
-    unsafe { _mm256_loadu_si256(words[k..k + 4].as_ptr().cast()) }
 }
 
 /// Writes `v`'s four 64-bit elements to `out`, element 0 first.
@@ -338,21 +302,34 @@ pub(super) fn store(out: &mut [u8; 32], v: __m256i) {
     unsafe { _mm256_storeu_si256(out.as_mut_ptr().cast(), v) }
 }
 
-/// The 4x4 transpose of 64-bit words: result `j` holds word `j` of each of
-/// `v`, in order.
+/// Transpose four vectors of four 64-bit words in place.
 #[target_feature(enable = "avx2")]
-#[inline]
-fn transpose(v: [__m256i; 4]) -> [__m256i; 4] {
-    let lo01 = _mm256_unpacklo_epi64(v[0], v[1]);
-    let hi01 = _mm256_unpackhi_epi64(v[0], v[1]);
-    let lo23 = _mm256_unpacklo_epi64(v[2], v[3]);
-    let hi23 = _mm256_unpackhi_epi64(v[2], v[3]);
-    [
-        _mm256_permute2x128_si256::<0x20>(lo01, lo23),
-        _mm256_permute2x128_si256::<0x20>(hi01, hi23),
-        _mm256_permute2x128_si256::<0x31>(lo01, lo23),
-        _mm256_permute2x128_si256::<0x31>(hi01, hi23),
-    ]
+#[inline(never)]
+fn transpose(v: &mut [__m256i; 4]) {
+    let [mut a, mut b, mut c, mut d] = *v;
+    // SAFETY: AVX2 is enabled, and the block only operates on the declared registers.
+    unsafe {
+        core::arch::asm!(
+            "vpunpcklqdq ymm4, ymm0, ymm1",
+            "vpunpckhqdq ymm5, ymm0, ymm1",
+            "vpunpcklqdq ymm6, ymm2, ymm3",
+            "vpunpckhqdq ymm7, ymm2, ymm3",
+            "vperm2i128 ymm0, ymm4, ymm6, 0x20",
+            "vperm2i128 ymm1, ymm5, ymm7, 0x20",
+            "vperm2i128 ymm2, ymm4, ymm6, 0x31",
+            "vperm2i128 ymm3, ymm5, ymm7, 0x31",
+            inout("ymm0") a,
+            inout("ymm1") b,
+            inout("ymm2") c,
+            inout("ymm3") d,
+            out("ymm4") _,
+            out("ymm5") _,
+            out("ymm6") _,
+            out("ymm7") _,
+            options(pure, nomem, nostack, preserves_flags),
+        );
+    }
+    *v = [a, b, c, d];
 }
 
 /// The xor of five vectors.
@@ -503,7 +480,7 @@ mod tests {
             x = x.wrapping_mul(0x9e3779b97f4a7c15).wrapping_add(1);
             (x >> 56) as u8
         });
-        // F's and H's own lanes, and PRF's shared seeds, which it broadcasts.
+        // F's and H's own lanes, and PRF's shared seeds.
         let inputs = [
             inputs(&bytes, [16, 32, 16]),
             shared(inputs(&bytes, [16, 32, 16])),

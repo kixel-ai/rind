@@ -13,6 +13,26 @@ IMPORTER = runpy.run_path(str(ROOT / "admin/import-vg"))
 
 
 class TestBinding(unittest.TestCase):
+    def test_owned_registration_closure(self):
+        closure = runpy.run_path(str(ROOT / "admin/import-vg-models"))["closure"]
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+            dest = pathlib.Path(tmp)
+            module = "VerifiedGarbage.Artifacts.Rsa.X86_64"
+            path = dest / "VerifiedGarbage/Artifacts/Rsa/X86_64.lean"
+            path.parent.mkdir(parents=True)
+            # This name exists at the pin. A missing local registration must
+            # fail instead of pulling the entire upstream list back in.
+            with self.assertRaisesRegex(SystemExit, "missing local proof"):
+                closure(VG, [module], dest)
+            path.write_text("public import VgOwned.Words\n")
+            helper = dest / "VgOwned/Words.lean"
+            helper.parent.mkdir()
+            helper.write_text("module\n")
+            self.assertEqual(closure(VG, [module], dest), {})
+            path.write_text("module\n")
+            with self.assertRaisesRegex(SystemExit, "unused local proofs"):
+                closure(VG, [module], dest)
+
     def test_hand_written_axioms(self):
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
             directory = pathlib.Path(tmp)

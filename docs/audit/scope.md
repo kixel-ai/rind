@@ -53,8 +53,10 @@ packages. They count physical lines of tracked files. Rerun the command
 at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
 lines, and whether it is generated, tab-separated, for an auditor's own
-spreadsheet. The VG importer owns both `VerifiedGarbage/` and the
-`Rind/VgAudit/` pins. Both count as generated. Review the imported `TCB/`
+spreadsheet. Review rind's hand-written registrations and helpers in
+`VerifiedGarbage/Artifacts/` and `VgOwned/` directly. The VG importer
+generates the rest of `VerifiedGarbage/` and the `Rind/VgAudit/` pins.
+Review the imported `TCB/`
 instruction models and `Spec/` contracts as assumptions even though the
 importer checks their provenance. The kernels check the implementations,
 registrations and proofs against them.
