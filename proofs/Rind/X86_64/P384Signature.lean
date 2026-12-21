@@ -37,11 +37,15 @@ theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid
   unfold mid.p384.StaticPrivateKey.public_key_uncompressed
   step with new_secret_spec h
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
+-- BEGIN x86_64
   · apply WP.spec_mono (vg_public_key_spec h vg k hk x y hq hc)
+-- END x86_64
+  -- aarch64: · apply WP.spec_mono (hv.public_key h vg k hk x y hq hc)
     rintro b ⟨hb4, hbc⟩
     exact ⟨b.property, hb4, by rw [hq, hbc]⟩
   simp only

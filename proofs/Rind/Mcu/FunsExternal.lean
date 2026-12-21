@@ -3,16 +3,14 @@ public import Aeneas
 public import Rind.Mcu.DerLink
 public import Rind.Mcu.Compare
 public import Rind.Mcu.Poly1305Model
-public import Rind.Mcu.Sha256IramModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
 The functions the translation for 32-bit microcontrollers leaves opaque,
-beside the compares `Rind.Mcu.Compare` models and the IRAM SHA-256's helpers
-`Rind.Mcu.Sha256IramModel` models. No proof assumes anything about them
-beyond what each theorem takes as a hypothesis.
+beside the compares `Rind.Mcu.Compare` models. No proof assumes anything
+about them beyond what each theorem takes as a hypothesis.
 -/
 
 namespace rind.mcu

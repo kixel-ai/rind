@@ -16,4 +16,3 @@ Check the Rust operands, layouts and results for hand-written assembly bindings 
 
 - quest: AArch64 8x AES-192-GCM bindings wait on `/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md` stabilizing `rind/src/low/aarch64/aes_gcm.rs` and retiring `proofs/Rind/Aarch64/AesGcmModel.lean`.
 - quest: x86_64 VAES CBC, VAES GCM update and SSSE3 GHASH bindings wait on `/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md` retiring `proofs/Rind/X86_64/AesGcmModel.lean` (which holds `gcm_ghash_ssse3` and `VaesKernel.update`) and `/quest/m1/foundations/unify-ffi-axioms.md` moving `VaesUpdate.lean` off raw axioms.
-- quest: x86_64 vpaes bindings wait on `/quest/m1/foundations/thin-rust-hand-models.md` thinning VPAES key setup and CBC around the raw assembly calls in `proofs/Rind/X86_64/VpaesModel.lean`.

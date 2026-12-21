@@ -311,8 +311,8 @@ change to the trust base.
 the compiled certificate checker for bit identities. The mode proofs
 consume the key and GHASH contracts that setup establishes.
 The CBC and GCM iterators are the quoted models in
-`AesNohwCbcModel` and `AesGcmModel`. For SSSE3, `VpaesModel` quotes
-the Rust wrappers. The seven System V bindings below connect opaque
+`AesNohwCbcModel` and `AesGcmModel`. For SSSE3, Aeneas translates
+the Rust wrappers down to the opaque assembly calls in `VpaesModel`. The seven System V bindings below connect opaque
 calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.nohwNew witnesses rind.x86_64.low.x86_64.aes_nohw.new_spec; outside facts: [] -/

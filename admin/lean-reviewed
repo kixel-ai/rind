@@ -9,7 +9,7 @@
 Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core Curve448
 Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Coords Ed25519Group
 Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
-Rind HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
+Rind HaclRfc8439 HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
 Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P384Multiples P521Comb P521Group
 Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas RsaSignLemmas S2nChaCha20Poly1305
@@ -93,7 +93,7 @@ Rind.Armv7.Rsa Borrow Funs FunsExternal Types
 Rind.Armv7.Symmetric Funs Types TypesExternal
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Mcu Blockwise ChaCha20 ChaCha20Generic ChaChaQuic Compare CtEqual DigestAlgorithm DigestApi
-Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Iram
+Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Compress
 Rind.Mcu Sha512 Sha512Context Sha512Entry Sha512Rolled ShaBlocks Types TypesExternal VgHmac
 Rind.Portable BignumEq Blockwise ChaCha20 ChaChaQuic Compare CtEqual DerLink DigestAlgorithm DigestApi
 Rind.Portable DigestDispatch Dispatch Entry Funs FunsExternal Hkdf HkdfExpand Hmac HmacApi HmacDispatch Keccak

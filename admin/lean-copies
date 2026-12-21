@@ -76,6 +76,7 @@ Rind.Armv7.CtrBlocks Rind.Aarch64.CtrBlocks
 Rind.Aarch64.SlhDsaGlue Rind.Portable.SlhDsaGlue
 Rind.Aarch64.SlhDsaGlueSpec Rind.Portable.SlhDsaGlueSpec
 Rind.Portable.Sha1Compress Rind.Mcu.Sha1Compress
+Rind.Portable.Sha256Compress Rind.Mcu.Sha256Compress
 Rind.Portable.Compare Rind.Mcu.Compare
 Rind.Portable.CtEqual Rind.Mcu.CtEqual
 Rind.Portable.Entry Rind.Mcu.Entry
