@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Asm
 public import Rind.Aarch64.Taint
-public import RindIsa.AArch64.PointSelect
+public import Rind.Aarch64.PointSelectLayout
 public import VerifiedGarbage.Proof.Framework.Mem
 public import VerifiedGarbage.Proof.Framework.AArch64.Simd64
 @[expose] public section
@@ -22,10 +22,6 @@ and the table hold.
 
 namespace rind.aarch64.pointSelect
 
-/-- The 16 rows of 144 bytes the routine reads, and the 144 it writes. -/
-def table (s : S) : Region := ⟨s.vg.gpr .x1, 2304⟩
-def out (s : S) : Region := ⟨s.vg.gpr .x0, 144⟩
-
 /-- The one-based index. -/
 def index (s : S) : Nat := (s.vg.gpr .x2).toNat
 
@@ -39,10 +35,6 @@ if it is among them, else zero. -/
 def held (s : S) (k i : Nat) : BitVec 128 :=
   if Picked s k then s.vg.mem.read (s.vg.gpr .x1 + BitVec.ofNat 64 (144 * (index s - 1) + 16 * i)) 16
   else 0
-
-structure Pre (s : S) : Prop where
-  rd : s.vg.rd = [table s]
-  wr : s.vg.wr = [out s]
 
 /-- The vector and general registers the routine changes. -/
 abbrev vs : List VReg := [.v0, .v1, .v2, .v3, .v4, .v5, .v6, .v7, .v16, .v17, .v18, .v19, .v20,

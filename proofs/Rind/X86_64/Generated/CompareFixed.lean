@@ -12,7 +12,7 @@ theorem rind.x86_64.ct_compare_16_generated :
           rind.spec.leNat (List.drop 8 (↑a : List Aeneas.Std.U8)) =
             rind.spec.leNat (List.drop 8 (↑a_1 : List Aeneas.Std.U8)) :=
   fun a b => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.compare16 a b)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.compare (.compare16 a b) _ ?_
     rintro s ⟨a₀, a₁, b₀, b₁⟩
     obtain ⟨t, u, e, p⟩ := rind.x86_64.compare.ct_compare_16_correct.1 s ⟨⟩
     refine ⟨t, u, e, ⟨p.frame.gpr, p.frame.others, p.frame.wr, p.frame.xmm, p.frame.lo, p.frame.mem, p.frame.k⟩, ?_⟩

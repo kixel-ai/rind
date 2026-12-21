@@ -16,7 +16,7 @@ theorem rind.x86_64.mldsa_pointwise_acc_l7_generated :
               rind.x86_64.point.ResultAt 7 (rind.x86_64.point.word a) (rind.x86_64.point.word b)
                 (fun (i : ℕ) => (↑(↑r : List Aeneas.Std.I32)[i]! : ℤ)) j :=
   fun c a b q hq ha hb => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.l7 c a b q)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.mldsa (.l7 c a b q) _ ?_
     rintro s ⟨rd, wr, sa, sb, sq, ac, aa, ab, aq, ax, bx, data⟩
     obtain ⟨t, u, e, p⟩ := rind.x86_64.point.mldsa_pointwise_acc_l7_correct.1 s ⟨rd, wr, sa, sb, sq, ac, aa, ab, aq, data.trans hq,
       fun k hk => (ax k hk).symm ▸ ha k hk, fun k hk => (bx k hk).symm ▸ hb k hk⟩

@@ -14,7 +14,7 @@ Why (maintainer, 2026-12-04, /quest-plan): hand-written Lean axioms whose docstr
 - Sources: ✅ generate from HOL Light and Lean, and quote and pin the rest, Vale's, SAW's, and NSym's (rejected: HOL Light only, which leaves the Lean-to-Lean seams to review even though Lean reads those statements directly; every source, which writes F*, SAW, and NSym parsers for 7 axioms). The maintainer's pick named Vale and NSym; the review of this plan found the SAW axiom (`X86_64/AwsLc`'s `compress_avx_spec`), which takes the same treatment.
 - Milestone: m4, beside the other work on [the epic](/quest/m2/verified/README.md)'s goal of the smallest trust base.
 - **Soundness bugs.** Where a hand restatement turns out stronger than its generated axiom, the derivation fails. That is a soundness bug: report it in the PR, and fix the statement and the proofs resting on it there, or in their own fix quest if that is more than the PR.
-- The composition rule still holds for imported external-prover theorems (one generated or quoted axiom per routine, about its opaque Rust wrapper). For Lean-verified assembly routines, [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md) replaces per-routine FFI axioms with kernel-checked theorems instantiated from one shared ABI axiom per calling convention.
+- The composition rule still holds for imported external-prover theorems (one generated or quoted axiom per routine, about its opaque Rust wrapper). For Lean-verified assembly routines, [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md) replaces per-routine FFI axioms with kernel-checked theorems instantiated from one closed ABI axiom per calling convention and assembly family.
 
 The epic's own work, once every child lands:
 

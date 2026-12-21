@@ -13,7 +13,7 @@ theorem rind.x86_64.p384_montjmixadd_z_generated :
         (List.map (fun (x : Aeneas.Std.U64) => x.bv)
           (List.take ((↑12#usize : ℕ) / 2) (List.drop (↑12#usize : ℕ) (↑r : List Aeneas.Std.U64)))) :=
   fun d a b => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.p384 d a b)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.mixadd (.p384 d a b) _ ?_
     rintro s ⟨rd, wr, room, sep₁, sep₂, sep₃, hj, hx⟩
     obtain ⟨t, u, e, p⟩ := rind.x86_64.mixAdd.p384_correct.1 s ⟨rd, wr, room, sep₁, sep₂, sep₃⟩
     refine ⟨t, u, e, ⟨p.regs, p.saved, p.rd, p.wr, p.rest, p.mem⟩, ?_⟩

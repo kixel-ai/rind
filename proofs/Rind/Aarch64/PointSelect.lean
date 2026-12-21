@@ -2,6 +2,7 @@ module
 public import Rind.Aarch64.Nist.Funs
 public import Rind.Aarch64.S2nRsa
 public import Rind.Aarch64.Abi
+public import Rind.Aarch64.PointSelectAsm
 public import Rind.RsaLemmas
 public import Rind.RowSelect
 @[expose] public section
@@ -162,7 +163,7 @@ theorem bignum_aff_point_select_p521_spec (z : Std.Array U64 18#usize)
     (table : Slice U64) (index : U8) (size : table.length = 288) :
     low.aarch64.bignum_point_select.bignum_aff_point_select_p521 z table index ⦃ r =>
       r.val = tableRow 18 table.val index.val ⦄ := by
-  refine aapcs64_call (.manual (.pointSelect z table index size)) _ ?_
+  refine aapcs64_call.pointselect (.pointSelect z table index size) _ ?_
   intro s a
   obtain ⟨t, u, run, post⟩ := pointSelect.correct s a.pre
   refine ⟨t, u, run, ⟨⟨fun r hr => post.frame.gpr r ?_, post.frame.sp, fun r hr => ?_⟩,

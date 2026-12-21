@@ -27,7 +27,16 @@ import all Rind.Aarch64.VpaesSetKey
 import all Rind.Aarch64.VpaesBinding
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
-#check_spec_boundary rind.aarch64.aapcs64_call
+#check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
+#check_spec_boundary rind.aarch64.aapcs64_call.compare
+#check_spec_boundary rind.aarch64.aapcs64_call.mixadd
+#check_spec_boundary rind.aarch64.aapcs64_call.mldsa
+#check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20
+#check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305
+#check_spec_boundary rind.aarch64.aapcs64_call.vgsha512
+#check_spec_boundary rind.aarch64.aapcs64_call.aesgcm
+#check_spec_boundary rind.aarch64.aapcs64_call.argon2
+#check_spec_boundary rind.aarch64.aapcs64_call.pointselect
 #check_spec_boundary rind.aarch64.aesBlock.correct
 #check_spec_boundary rind.aarch64.aesBlock.constant_time
 #check_spec_boundary rind.aarch64.aesBlock.expand_correct
@@ -75,3 +84,11 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.ghashNeon.ghash_run
 #check_spec_boundary rind.aarch64.vpaes.ModePre.run
 #check_spec_boundary rind.aarch64.vpaes.empty_run
+
+-- An axiom pin alone cannot detect extra constructors hidden in its type.
+-- Check a binding from each of the three former tables.
+open rind.aarch64 in
+run_cmd do
+  let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``aapcs64_call.mldsa {}
+  for other in [``compare16Call, ``chacha20_init_call, ``gcm8x192.invocation] do
+    if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"

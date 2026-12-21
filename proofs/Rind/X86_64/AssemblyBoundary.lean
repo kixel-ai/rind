@@ -32,7 +32,21 @@ import all Rind.X86_64.Sqrx8xInternal
 import all Rind.X86_64.VaesApi
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
-#check_spec_boundary rind.x86_64.sysv_x86_64_call
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.affine
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20poly1305
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.compare
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.keccak
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.rsamont
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20poly1305
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vaescbc
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vpaes
 #check_spec_boundary rind.x86_64.aescbcvaesasm.constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.dec_update_constant_time
@@ -72,3 +86,11 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.aes_gcm_seal_avx2
 #check_spec_boundary rind.x86_64.aes_gcm_seal_avx512
 #check_spec_boundary rind.x86_64.aes_gcm_open_separate_tag_avx512
+
+-- An axiom pin alone cannot detect extra constructors hidden in its type.
+-- Check a binding from each of the three former tables.
+open rind.x86_64 in
+run_cmd do
+  let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``sysv_x86_64_call.mldsa {}
+  for other in [``compare16Call, ``chacha20_init_call, ``ssse3.invocation] do
+    if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"

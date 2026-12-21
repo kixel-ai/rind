@@ -11,26 +11,45 @@ open Aeneas Aeneas.Std VG
 namespace rind.aarch64
 open rind.aarch64.asm
 
-/-- Extern calling conventions awaiting operand extraction. -/
-inductive ManualLinked : {α : Type} → abi.Call I α → Prop where
-  | argon2 (sha x y out) : ManualLinked (argon2.invocation sha x y out)
+/- Extern calls awaiting operand extraction. Keep each family closed and
+separate: an axiom depends on every constructor of its input relation. -/
+
+inductive Argon2Linked : {α : Type} → abi.Call I α → Prop where
+  | argon2 (sha x y out) : Argon2Linked (argon2.invocation sha x y out)
+
+inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
   | gcm192 (enc) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec keys table)
       (h0 : 0 < blocks.length) (hn : blocks.length < 2 ^ 57) :
-      ManualLinked (gcm8x192.invocation enc blocks tag ivec keys table)
+      AesGcmLinked (gcm8x192.invocation enc blocks tag ivec keys table)
+
+inductive PointSelectLinked : {α : Type} → abi.Call I α → Prop where
   | pointSelect (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8)
-      (size : table.length = 288) : ManualLinked (pointSelect.call z table index)
+      (size : table.length = 288) : PointSelectLinked (pointSelect.call z table index)
 
-/-- The two generators and the remaining extern calls exhaust the allowed
-programs, execution relations and layouts. -/
-inductive Linked : {isa : ISA} → {α Code : Type} → {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
-  | assembly {isa α Code run} {c : abi.Invocation isa α Code run} : AssemblyLinked c → Linked c
-  | vg {α} {c : abi.Call VG.AArch64.isa α} : VgLinked c → Linked c
-  | manual {α} {c : abi.Call I α} : ManualLinked c → Linked c
+/- Rust enters each linked program with its declared arguments, permissions
+and stack space and observes its output locations. Execution, frame and
+readback correctness remain proof obligations of each wrapper. -/
+axiom aapcs64_call.chacha20poly1305 {isa α Code run} {c : abi.Invocation isa α Code run} :
+    ChaCha20Poly1305Linked c → abi.Sound c
+axiom aapcs64_call.compare {isa α Code run} {c : abi.Invocation isa α Code run} :
+    CompareLinked c → abi.Sound c
+axiom aapcs64_call.mixadd {isa α Code run} {c : abi.Invocation isa α Code run} :
+    MixAddLinked c → abi.Sound c
+axiom aapcs64_call.mldsa {isa α Code run} {c : abi.Invocation isa α Code run} :
+    MlDsaLinked c → abi.Sound c
 
-/-- Rust enters the linked AArch64 code with its declared arguments,
-permissions and stack space, and observes its specified output locations. -/
-axiom aapcs64_call {isa : ISA} {α Code : Type} {run} {c : abi.Invocation isa α Code run} :
-    Linked c → abi.Sound c
+axiom aapcs64_call.vgchacha20 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgChaCha20Linked c → abi.Sound c
+axiom aapcs64_call.vgchacha20poly1305 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgChaCha20Poly1305Linked c → abi.Sound c
+axiom aapcs64_call.vgsha512 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgSha512Linked c → abi.Sound c
+
+axiom aapcs64_call.aesgcm {α} {c : abi.Call I α} :
+    AesGcmLinked c → abi.Sound c
+axiom aapcs64_call.argon2 {α} {c : abi.Call I α} :
+    Argon2Linked c → abi.Sound c
+axiom aapcs64_call.pointselect {α} {c : abi.Call I α} :
+    PointSelectLinked c → abi.Sound c
 
 end rind.aarch64
