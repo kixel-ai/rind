@@ -7,7 +7,7 @@ public import VerifiedGarbage.Proof.AesGcm.X86_64.Gather.Verified
 import VerifiedGarbage.Proof.AesGcm.X86_64.Prepared.Verified
 public import VerifiedGarbage.Proof.AesGcm.ScratchPreparedTo
 public import VerifiedGarbage.Proof.Gcm.X86_64.Prepared.Context
-import VerifiedGarbage.Proof.AesSiv.X86_64.Verified
+import VgOwned.Proof.Framework.RegionList
 import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
 import VerifiedGarbage.Proof.AesGcm.ScratchGather
 import Mathlib.Data.List.Basic
@@ -18,7 +18,7 @@ import Mathlib.Data.List.Basic
 
 set_option linter.unusedSimpArgs false
 namespace VG.Proof.AesGcm.X86_64.Gather
-open VG.Proof.AesSiv.X86_64 (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
+open VG.Proof.Framework.RegionList (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
 open VG VG.X86_64 VG.Impl.AesGcm.X86_64
 open Gcm.X86_64.Stitch (CtxMode)
 open VG.Proof.AesGcm (arg args rounds)

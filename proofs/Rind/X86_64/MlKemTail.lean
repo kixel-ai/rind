@@ -13,7 +13,8 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.x86
 polynomial's SHAKE128 input (`shake_input_pos`, `next_index_spec`):
 the Rust that `Rind.Aarch64.MlKemSample` proves aarch64's `sample_ntt` from
 and `Rind.X86_64.MlKemSample8x` x86_64's eight-way sampling.
-`admin/prove` writes aarch64's copy from this file by renaming the target.
+`admin/prove` writes aarch64's, armv7's, and portable's copies from this file by
+renaming the target.
 -/
 
 namespace rind.x86_64

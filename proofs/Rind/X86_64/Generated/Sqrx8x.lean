@@ -21,7 +21,7 @@ theorem rind.x86_64.sqrx8x_spec_generated :
                           rind.spec.wordsNat (↑x : List Aeneas.Std.U64) * rind.spec.wordsNat (↑x : List Aeneas.Std.U64) %
                             rind.spec.wordsNat (↑m : List Aeneas.Std.U64) :=
   fun z x m n0 t hz hx hk hd hw hn lt => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.sqrx8x z x m n0 t hz hx hk hw)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.rsamont (.sqrx8x z x m n0 t hz hx hk hw) _ ?_
     rintro s ⟨wr, ri, lo, sp, oi, oz, sep, ra, oa, rn, on,
       width, word, inv, a, n⟩
     obtain ⟨t, u, e, p⟩ := rind.x86_64.sqrx8xmont.bn_sqrx8x_mont_correct.1 s ⟨width.symm ▸ hk, width.symm ▸ hd, width.symm ▸ hw, wr, ra, rn, ri, lo, sp, oa, on, oi, oz, sep,

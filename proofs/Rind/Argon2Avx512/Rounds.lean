@@ -1,153 +1,145 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.Argon2Avx512.Shuffles
+public import Rind.Argon2Avx512.Mixing
 @[expose] public section
-open Aeneas Aeneas.Std Result
-open rind.argon2avx512.low.x86_64.argon2_avx512
-
+open VG VG.X86_64
+open Rind.X86_64.Argon2Avx512 (z gb)
 namespace Rind.Argon2.Avx512
 local notation "V" => BitVec 512
+local notation "G" => VG.X86_64.State
 
-abbrev Vectors := Std.Array V 16#usize
+/-- Lane `i` of a register as `ZOp.exec` reads it is lane `i` of its 512 bits. -/
+theorem zlane_eq (s : G) (r : XReg) (i : Nat) : s.zlane r i = lane (s.zmm r) i := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro k hk
+  simp only [State.zlane, State.lane, lane, State.zmm, State.ymm, BitVec.getLsbD_extractLsb', hk,
+    decide_true, Bool.true_and, BitVec.getLsbD_append]
+  rcases (by omega : i = 0 ∨ i = 1 ∨ 2 ≤ i) with h | h | h
+  · subst h; simp [hk, show k < 256 by omega]
+  · subst h; simp [show ¬ 128 + k < 128 by omega, show 128 + k < 256 by omega]
+  · simp only [show ¬ i < 2 by omega, ↓reduceIte, show ¬ 128 * i + k < 256 by omega,
+      BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and]
+    rw [show 128 * (i - 2) + k = 128 * i + k - 256 by omega]
+
+private theorem join (x : V) : (lane x 3 ++ lane x 2) ++ (lane x 1 ++ lane x 0) = x := by
+  simp only [lane]
+  bv_decide
+
+private theorem read_set (s : G) (d r : XReg) (l0 l1 l2 l3 : BitVec 128) :
+    (s.setZ d l0 l1 l2 l3).zmm r = if r = d then (l3 ++ l2) ++ (l1 ++ l0) else s.zmm r := by
+  by_cases h : r = d <;> simp [State.setZ, State.zmm, State.ymm, h]
+
+private theorem mov (s : G) (d a r : XReg) :
+    ((ZOp.vmovdqa64 d a).exec s).zmm r = if r = d then s.zmm a else s.zmm r := by
+  simp only [ZOp.exec, read_set, zlane_eq, join]
+
+private theorem binary (s : G) (op : ZBinOp) (d a b r : XReg) :
+    ((ZOp.zbin op d a b).exec s).zmm r =
+      if r = d then bin op (s.zmm a) (s.zmm b) else s.zmm r := by
+  simp only [ZOp.exec, read_set, zlane_eq, bin, ofLanes]
+
+private theorem rotate (s : G) (d a r : XReg) (n : BitVec 8) :
+    ((ZOp.vprorq d a n).exec s).zmm r = if r = d then ror (s.zmm a) n else s.zmm r := by
+  simp only [ZOp.exec, read_set, zlane_eq, ror, ofLanes]
+
+private theorem permute (s : G) (d a r : XReg) (n : BitVec 8) :
+    ((ZOp.vpermq d a n).exec s).zmm r = if r = d then perm (s.zmm a) n else s.zmm r := by
+  have join (x : BitVec 256) : x.extractLsb' 128 128 ++ x.extractLsb' 0 128 = x := by bv_decide
+  simp only [ZOp.exec, read_set, zlane_eq, perm, join]
+
+private theorem shuffle (s : G) (d a b r : XReg) (n : BitVec 8) :
+    ((ZOp.vshufi32x4 d a b n).exec s).zmm r =
+      if r = d then shuf (s.zmm a) (s.zmm b) n else s.zmm r := by
+  have h : ∀ x, s.zlane x = lane (s.zmm x) := fun x => funext (zlane_eq s x)
+  simp only [ZOp.exec, read_set, h, shuf, ofLanes]
+
+private theorem ror32 (x : V) : ror x 32 = rot x 32 := ror_eq x 32 (by decide)
+private theorem ror24 (x : V) : ror x 24 = rot x 24 := ror_eq x 24 (by decide)
+private theorem ror16 (x : V) : ror x 16 = rot x 16 := ror_eq x 16 (by decide)
+private theorem ror63 (x : V) : ror x 63 = rot x 63 := ror_eq x 63 (by decide)
+
+def run (ops : List ZOp) (g : G) := ops.foldl (fun s op => op.exec s) g
+
+/-- This fold executes exactly the vector instructions in the assembled block. -/
+theorem run_exec (ops : List ZOp) (s : Rind.X86_64.State) :
+    execBlock Rind.X86_64.isa (ops.map z) s = some ({s with vg := run ops s.vg}, []) := by
+  induction ops generalizing s with
+  | nil => rfl
+  | cons op ops ih =>
+    rw [List.map_cons, execBlock]
+    change (execBlock Rind.X86_64.isa (ops.map z) {s with vg := op.exec s.vg}).map _ = _
+    rw [ih]
+    rfl
+
 abbrev Registers := V × V × V × V × V × V × V × V
 
-def rows (x y z w : State) : Registers :=
-  let half := fun (s : State) (j : Nat) =>
-    pack s.val[j]! s.val[j + 1]! s.val[j + 2]! s.val[j + 3]!
-      s.val[j + 4]! s.val[j + 5]! s.val[j + 6]! s.val[j + 7]!
-  (half x 0, half x 8, half y 0, half y 8, half z 0, half z 8, half w 0, half w 8)
+def readRegs (g : G) : Registers :=
+  (g.zmm .xmm0, g.zmm .xmm1, g.zmm .xmm2, g.zmm .xmm3,
+   g.zmm .xmm4, g.zmm .xmm5, g.zmm .xmm6, g.zmm .xmm7)
 
-def columns (x y z w : State) : Registers :=
-  let pairs := fun (j : Nat) =>
-    pack x.val[j]! x.val[j + 1]! y.val[j]! y.val[j + 1]!
-      z.val[j]! z.val[j + 1]! w.val[j]! w.val[j + 1]!
-  (pairs 0, pairs 2, pairs 4, pairs 6, pairs 8, pairs 10, pairs 12, pairs 14)
+/-- Both halves of each register run the two diagonal steps of a round. -/
+def round (a b c d e f g h : V) : Registers :=
+  let x := mix8 a b c d
+  let y := mix8 e f g h
+  let p := mix8 x.1 (perm x.2.1 57) (perm x.2.2.1 78) (perm x.2.2.2 147)
+  let q := mix8 y.1 (perm y.2.1 57) (perm y.2.2.1 78) (perm y.2.2.2 147)
+  (p.1, perm p.2.1 147, perm p.2.2.1 78, perm p.2.2.2 57,
+    q.1, perm q.2.1 147, perm q.2.2.1 78, perm q.2.2.2 57)
 
-def consecutive (x y : Registers) : Vectors :=
-  let (a, b, c, d, e, f, g, h) := x
-  let (i, j, k, l, m, n, o, p) := y
-  Std.Array.make 16#usize [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p]
+/-- Swap the 256-bit halves of a register pair. -/
+def halves (x y : V) : V × V := (shuf x y 68, shuf x y 238)
 
-def alternating (x y : Registers) : Vectors :=
-  let (a, b, c, d, e, f, g, h) := x
-  let (i, j, k, l, m, n, o, p) := y
-  Std.Array.make 16#usize [a, i, b, j, c, k, d, l, e, m, f, n, g, o, h, p]
+def quarters (x y : V) : V × V :=
+  (shuf (shuf x y 68) (shuf x y 68) 216, shuf (shuf x y 238) (shuf x y 238) 216)
 
-private def runRows (v : Registers) : Result Registers := do
-  let (a, c, b, d, e, g, f, h) := v
-  let (a, b) ← swap_halves a b
-  let (c, d) ← swap_halves c d
-  let (e, f) ← swap_halves e f
-  let (g, h) ← swap_halves g h
-  let (a, b, c, d, e, f, g, h) ← blake2_round a b c d e f g h
-  let (a, b) ← swap_halves a b
-  let (c, d) ← swap_halves c d
-  let (e, f) ← swap_halves e f
-  let (g, h) ← swap_halves g h
-  ok (a, c, b, d, e, g, f, h)
+def unquarters (x y : V) : V × V :=
+  (shuf (shuf x x 216) (shuf y y 216) 68, shuf (shuf x x 216) (shuf y y 216) 238)
 
-private def runColumns (v : Registers) : Result Registers := do
-  let (a, e, b, f, c, g, d, h) := v
-  let (a, e) ← swap_quarters a e
-  let (b, f) ← swap_quarters b f
-  let (c, g) ← swap_quarters c g
-  let (d, h) ← swap_quarters d h
-  let (a, b, c, d, e, f, g, h) ← blake2_round a b c d e f g h
-  let (a, e) ← unswap_quarters a e
-  let (b, f) ← unswap_quarters b f
-  let (c, g) ← unswap_quarters c g
-  let (d, h) ← unswap_quarters d h
-  ok (a, e, b, f, c, g, d, h)
+def runRows (t : Registers) : Registers :=
+  let (a, e, b, f, c, g, d, h) := t
+  let (a, b) := halves a b
+  let (e, f) := halves e f
+  let (c, d) := halves c d
+  let (g, h) := halves g h
+  let (a, b, e, f, c, d, g, h) := round a b e f c d g h
+  let (a, b) := halves a b
+  let (e, f) := halves e f
+  let (c, d) := halves c d
+  let (g, h) := halves g h
+  (a, e, b, f, c, g, d, h)
 
-private theorem rows_spec (x y z w : State) :
-    runRows (rows x y z w) = ok (rows (permute x) (permute y) (permute z) (permute w)) := by
-  have h := round_spec x y z w
-  simp only [group, Nat.reduceAdd] at h
-  simp only [runRows, rows, halves, Nat.reduceAdd, bind_ok, Aeneas.Std.uncurry, h]
+def runColumns (t : Registers) : Registers :=
+  let (a, e, b, f, c, g, d, h) := t
+  let (a, e) := quarters a e
+  let (b, f) := quarters b f
+  let (c, g) := quarters c g
+  let (d, h) := quarters d h
+  let (a, b, c, d, e, f, g, h) := round a b c d e f g h
+  let (a, e) := unquarters a e
+  let (b, f) := unquarters b f
+  let (c, g) := unquarters c g
+  let (d, h) := unquarters d h
+  (a, e, b, f, c, g, d, h)
 
-private theorem columns_spec (x y z w : State) :
-    runColumns (columns x y z w) = ok (columns (permute x) (permute y) (permute z) (permute w)) := by
-  have h := round_spec x y z w
-  simp only [group, Nat.reduceAdd] at h
-  simp only [runColumns, columns, quarters, Nat.reduceAdd, bind_ok, Aeneas.Std.uncurry, h]
+set_option maxRecDepth 8192
+set_option maxHeartbeats 4000000
 
-private theorem checked {m : Result Usize} {n : Nat} (hn : n ≤ UScalar.cMax .Usize)
-    (h : m ⦃ r => r.val = n ⦄) : m = ok (UScalar.ofNat n hn) := by
-  cases m with
-  | ret x => exact congrArg ok (UScalar.eq_of_val_eq ((WP.spec_ok x).mp h))
-  | vis e k => simp [WP.spec_vis] at h
-  | div => simp [WP.spec_div] at h
-
-private theorem plus (i j : Usize) (h : i.val + j.val ≤ UScalar.cMax .Usize) :
-    i + j = ok (UScalar.ofNat (i.val + j.val) h) :=
-  checked h (UScalar.add_spec (by rw [UScalar.max]; have := UScalar.bound_suffices _ _ h; omega))
-
-private theorem times (i j : Usize) (h : i.val * j.val ≤ UScalar.cMax .Usize) :
-    i * j = ok (UScalar.ofNat (i.val * j.val) h) :=
-  checked h (UScalar.mul_spec (by rw [UScalar.max]; have := UScalar.bound_suffices _ _ h; omega))
-
-private theorem read (v : Vectors) (i : Usize) (hi : i.val < 16) :
-    v.index_usize i = ok v.val[i.val]! := by
-  have h : i.val < v.val.length := by simpa using hi
-  rw [Array.index_usize, Array.getElem?_Usize_eq, List.getElem?_eq_getElem h,
-    ← getElem!_pos v.val]
-
-private theorem write (v : Vectors) (i : Usize) (x : V) (hi : i.val < 16) :
-    v.update i x = ok (v.set i x) := by
-  have h : i.val < v.val.length := by simpa using hi
-  rw [Array.update, Array.getElem?_Usize_eq, List.getElem?_eq_getElem h]
+theorem rows_spec (s : G) :
+    readRegs (run Rind.X86_64.Argon2Avx512.rows s) = runRows (readRegs s) := by
+  simp only [readRegs, run, Rind.X86_64.Argon2Avx512.rows, Rind.X86_64.Argon2Avx512.round,
+    Rind.X86_64.Argon2Avx512.halves, gb,
+    Rind.X86_64.Argon2Avx512.perm, List.foldl_append, List.foldl_cons, List.foldl_nil, binary,
+    mov, rotate, permute, shuffle, reduceCtorEq, ↓reduceIte, blamka, xor_eq, ror32, ror24, ror16,
+    ror63]
   rfl
 
-private theorem uncurry_proj {α β γ : Type} (f : α → β → γ) :
-    Aeneas.Std.uncurry f = fun p => f p.1 p.2 := by
-  funext p
-  cases p
+theorem columns_spec (s : G) :
+    readRegs (run Rind.X86_64.Argon2Avx512.columns s) = runColumns (readRegs s) := by
+  simp only [readRegs, run, Rind.X86_64.Argon2Avx512.columns, Rind.X86_64.Argon2Avx512.round,
+    Rind.X86_64.Argon2Avx512.quarters,
+    Rind.X86_64.Argon2Avx512.unquarters, gb, Rind.X86_64.Argon2Avx512.perm, List.foldl_append,
+    List.foldl_cons, List.foldl_nil, binary, rotate, permute, shuffle, reduceCtorEq, ↓reduceIte,
+    blamka, xor_eq, ror32, ror24, ror16, ror63]
   rfl
-
-private theorem index_val (n : Nat) (h : n ≤ UScalar.cMax .Usize) :
-    (UScalar.ofNat n h : Usize).val = n := rfl
-
--- Check arithmetic and bounds before reducing the reads and writes.
-private theorem accessRows (x y : Registers) :
-    round1 (consecutive x y) 0#usize = (do let v ← runRows x; ok (consecutive v y)) ∧
-    round1 (consecutive x y) 1#usize = (do let v ← runRows y; ok (consecutive x v)) := by
-  constructor
-  all_goals
-    simp (disch := decide) only [round1, times, plus, read, write, bind_ok, runRows,
-      Aeneas.Std.bind_assoc, uncurry_proj, consecutive, Array.make_val]
-    repeat' (apply congrArg (Aeneas.Std.bind _); funext u)
-    apply congrArg ok
-    apply Std.Array.ext
-    simp only [Array.set_val_eq, Array.make_val, index_val, Nat.reduceMul, Nat.reduceAdd,
-      List.set_cons_succ, List.set_cons_zero]
-
-private theorem accessColumns (x y : Registers) :
-    round2 (alternating x y) 0#usize = (do let v ← runColumns x; ok (alternating v y)) ∧
-    round2 (alternating x y) 1#usize = (do let v ← runColumns y; ok (alternating x v)) := by
-  constructor
-  all_goals
-    simp (disch := decide) only [round2, plus, read, write, bind_ok, runColumns,
-      Aeneas.Std.bind_assoc, uncurry_proj, alternating, Array.make_val]
-    repeat' (apply congrArg (Aeneas.Std.bind _); funext u)
-    apply congrArg ok
-    apply Std.Array.ext
-    simp only [Array.set_val_eq, Array.make_val, index_val, Nat.reduceAdd,
-      List.set_cons_succ, List.set_cons_zero]
-
-theorem row_rounds (a b c d e f g h : State) :
-    (do
-      let v ← round1 (consecutive (rows a b c d) (rows e f g h)) 0#usize
-      round1 v 1#usize) =
-      ok (consecutive (rows (permute a) (permute b) (permute c) (permute d))
-        (rows (permute e) (permute f) (permute g) (permute h))) := by
-  simp only [accessRows, rows_spec, bind_ok]
-
-theorem column_rounds (a b c d e f g h : State) :
-    (do
-      let v ← round2 (alternating (columns a b c d) (columns e f g h)) 0#usize
-      round2 v 1#usize) =
-      ok (alternating (columns (permute a) (permute b) (permute c) (permute d))
-        (columns (permute e) (permute f) (permute g) (permute h))) := by
-  simp only [accessColumns, columns_spec, bind_ok]
 
 end Rind.Argon2.Avx512

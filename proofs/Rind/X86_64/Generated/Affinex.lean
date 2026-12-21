@@ -11,7 +11,7 @@ theorem rind.x86_64.affinex_spec_generated :
       rind.x86_64.affine.Correct (rind.spec.tripleNat (↑p1 : List Aeneas.Std.U64))
         (rind.spec.pairNat (↑p2 : List Aeneas.Std.U64)) (rind.spec.tripleNat (↑r : List Aeneas.Std.U64)) :=
   fun a b t => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.affinex a b t)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.affine (.affinex a b t) _ ?_
     rintro s ⟨same, wr, rd, st, lo, sp, align, ak, op, oq, ok, poly, hj, ha⟩
     obtain ⟨t, u, e, p⟩ := rind.x86_64.affine.affinex_correct.1 s ⟨same, wr, rd, st, lo, sp, align, ak, op, oq, ok, poly⟩
     refine ⟨t, u, e, ⟨p.mem, p.abi, p.wr, p.rd⟩, ?_⟩

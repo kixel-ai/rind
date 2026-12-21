@@ -61,19 +61,20 @@ end Rind.Argon2.Aarch64.witness
 /-- info: Rind.Argon2.Aarch64.witness.compress witnesses Rind.Argon2.Aarch64.compress_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness Rind.Argon2.Aarch64.compress_spec using Rind.Argon2.Aarch64.witness.compress
-#bv_axioms Rind.Argon2.Aarch64.compress_spec rind.aarch64.aapcs64_call
+#bv_axioms Rind.Argon2.Aarch64.compress_spec rind.aarch64.aapcs64_call.argon2
 
 /-- info: rind.witness.noArguments witnesses Rind.Argon2.Aarch64.dispatch_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness Rind.Argon2.Aarch64.dispatch_spec using rind.witness.noArguments
-#bv_axioms Rind.Argon2.Aarch64.dispatch_spec rind.aarch64.aapcs64_call
+#bv_axioms Rind.Argon2.Aarch64.dispatch_spec rind.aarch64.aapcs64_call.argon2
 
 /-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.Aarch64.derive_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness Rind.Argon2.Aarch64.derive_spec using Rind.Argon2.apiWitness
-#bv_axioms Rind.Argon2.Aarch64.derive_spec rind.aarch64.aapcs64_call
+#bv_axioms Rind.Argon2.Aarch64.derive_spec rind.aarch64.aapcs64_call.argon2
 
 /-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.Aarch64.verify_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness Rind.Argon2.Aarch64.verify_spec using Rind.Argon2.apiWitness
-#bv_axioms Rind.Argon2.Aarch64.verify_spec rind.aarch64.aapcs64_call rind.aarch64.ct_compare_bytes_spec_generated
+#bv_axioms Rind.Argon2.Aarch64.verify_spec rind.aarch64.aapcs64_call.argon2
+  rind.aarch64.aapcs64_call.compare rind.aarch64.ct_compare_bytes_spec_generated

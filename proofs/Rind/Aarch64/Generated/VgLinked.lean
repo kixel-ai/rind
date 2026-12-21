@@ -173,35 +173,38 @@ def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
   output := fun s u r =>
     sha512_stateAt u.mem (s.gpr .x0) = r.val.map (·.bv)
 
-inductive VgLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
+inductive VgChaCha20Poly1305Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | seal_sve2 (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-      VgLinked (seal_sve2_call t key nonce aad inout)
+      VgChaCha20Poly1305Linked (seal_sve2_call t key nonce aad inout)
   | open_sve2 (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-      VgLinked (open_sve2_call t key nonce aad inout tag)
+      VgChaCha20Poly1305Linked (open_sve2_call t key nonce aad inout tag)
   | seal_neon
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-      VgLinked (seal_neon_call key nonce aad inout)
+      VgChaCha20Poly1305Linked (seal_neon_call key nonce aad inout)
   | open_neon
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-      VgLinked (open_neon_call key nonce aad inout tag)
+      VgChaCha20Poly1305Linked (open_neon_call key nonce aad inout tag)
+
+inductive VgChaCha20Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | chacha20_init (st : low.aarch64.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
-      VgLinked (chacha20_init_call st key nonce)
+      VgChaCha20Linked (chacha20_init_call st key nonce)
   | chacha20_apply_neon (st : low.aarch64.chacha20.VgState) (data : Slice U8)
       (hd : data.length < 2 ^ 63) :
-      VgLinked (chacha20_apply_neon_call st data)
+      VgChaCha20Linked (chacha20_apply_neon_call st data)
   | chacha20_apply_sve2 (st : low.aarch64.chacha20.VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8)
       (hd : data.length < 2 ^ 63) :
-      VgLinked (chacha20_apply_sve2_call st t data)
+      VgChaCha20Linked (chacha20_apply_sve2_call st t data)
+
+inductive VgSha512Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | sha512_compress (c : low.aarch64.cpu.HaveSha3)
       (state : Std.Array U64 8#usize) (blocks : Slice U8)
       (hm : blocks.length % 128 = 0) (hb : blocks.length < 2 ^ 63) :
-      VgLinked (sha512_compress_call c state blocks)
-
+      VgSha512Linked (sha512_compress_call c state blocks)
 
 end rind.aarch64

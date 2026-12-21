@@ -1270,6 +1270,10 @@ let KECCAK_F1600_INT_SUBROUTINE_CORRECT = prove
     KECCAK_F1600_INT_EXEC (REWRITE_RULE[KECCAK_INT_STATE_EXPAND] KECCAK_INT_WRAPPER_CORRECT)
     `[R4; R5; R6; R7; R8; R9; R10; R11]` 496);;
 
+(* Export the actual word offsets and order to the Lean axiom generator. *)
+let KECCAK_F1600_INT_WORDS_CORRECT =
+  REWRITE_RULE[keccak_int_state] KECCAK_F1600_INT_SUBROUTINE_CORRECT;;
+
 (* Every address used by the round pair is in the frame or iota table.
    The counter is public, including the carry tested by the back edge. *)
 let KECCAK_INT_PAIR_SAFE = prove

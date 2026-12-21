@@ -10,7 +10,7 @@ public import VerifiedGarbage.Proof.AesGcm.X86_64.OpenTo.CT
 public import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.AesGcm.ScratchPrepared
 import VerifiedGarbage.Proof.AesGcm.ScratchPrepared16
-import VerifiedGarbage.Proof.AesSiv.X86_64.Verified
+import VgOwned.Proof.Framework.RegionList
 import VerifiedGarbage.Proof.Framework.Sig
 import VerifiedGarbage.Proof.Framework.SigEval
 import VerifiedGarbage.Proof.Aes.X86_64.CodeLit
@@ -41,7 +41,7 @@ open VG.Impl.AesGcm.X86_64 (Fn)
 open VG.Impl.AesGcm.X86_64.OpenTo (openTo)
 open VG.Proof.Gcm.X86_64.Stitch (CtxMode)
 open VG.Impl.ChaCha20Poly1305.X86_64.SealGather (Width)
-open VG.Proof.AesSiv.X86_64 (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
+open VG.Proof.Framework.RegionList (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
 
 /-! ## The code -/
 

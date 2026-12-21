@@ -76,7 +76,7 @@ GROUPS = [
          if block.safe else "Trust the CORRECT result for the original HOL subroutine. The import supplies neither a region-checked RindIsa execution nor a trace guarantee."),
     ) for routine, block in BLOCKS.items()),
     (
-        r"Armv7/Generated/(HolLight|RsaMont)\.lean",
+        r"Armv7/Generated/(HolLight|Aes|RsaMont)\.lean",
         "unaudited",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
         "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
@@ -465,16 +465,33 @@ def render():
             sys.exit(f"error: the ledger expects `{file}:{name}`")
         rows.append(f"| unaudited | BAIF's [{crate} contract]({file.removeprefix('proofs/')}) | `{name}` | "
                     f"Trust {contract}. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |")
-    for file, name in ABI.items():
-        if not named(file, name):
-            sys.exit(f"error: the ledger expects `{file}:{name}`")
-        rows.append(f"| unaudited | Rust calls to Lean-verified assembly | `{file.removesuffix('.lean')}::{name}` | "
-                    "Trust the closed `Linked` table, entry layouts, permitted changes and readback. "
-                    "Review each `ManualLinked` extern mapping against Rust. `admin/prove lean` regenerates "
-                    "`AssemblyLinked` from checked Rust operands and program registrations and checks `VgLinked` "
-                    "against Rust calls, VG signatures and argument placement. "
-                    "Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly "
-                    "and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |")
+    # The replay allowlist pins each family separately. Require the same rule
+    # in its architecture's source and in the Lean spec-boundary checks.
+    allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl") if ABI else set()
+    for file, rule in ABI.items():
+        arch = file.split("/")[0]
+        prefix = ("rind", arch.lower(), rule)
+        families = sorted(n[3] for n in allowed if len(n) == 4 and n[:3] == prefix)
+        if not families:
+            sys.exit(f"error: no allowed ABI families for {rule}")
+        boundary = dict(files)[f"proofs/Rind/{arch}/AssemblyBoundary.lean"]
+        checks = set(re.findall(r"^#check_spec_boundary\s+(\S+)", boundary, re.M))
+        listed = []
+        for family in families:
+            name = f"{rule}.{family}"
+            if not named(file, name):
+                sys.exit(f"error: the ledger expects `{file}:{name}`")
+            if f"rind.{arch.lower()}.{name}" not in checks:
+                sys.exit(f"error: missing #check_spec_boundary for {arch}.{name}")
+            listed.append(f"`{arch}/Abi::{name}`")
+        rows.append(f"| unaudited | Rust calls to Lean-verified assembly | {', '.join(listed)} | "
+                    "Audit each closed family separately on this architecture, including entry layouts, "
+                    "permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. "
+                    "`admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands "
+                    "and program registrations and checks those in `VgLinked` against Rust calls, VG signatures "
+                    "and argument placement. Rust quotes pin the quoted source only. The Lean job checks release "
+                    "bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame "
+                    "and result under the stated bounds. |")
     unplaced = {f for f, _ in axioms}
     for pattern, foundation, what, status in GROUPS:
         if foundation not in ("audited", "mixed", "unaudited"):
@@ -542,7 +559,6 @@ def check_non_trivial_hand_models(root=ROOT, models=NON_TRIVIAL_HAND_MODELS):
 def main():
     match sys.argv[1:]:
         case ["check"]:
-            load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
             check_non_trivial_hand_models()
             if not (ROOT / X86_OBSERVER).is_file():
                 sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")

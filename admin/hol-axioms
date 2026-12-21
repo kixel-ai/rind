@@ -399,9 +399,9 @@ class Wrapper:
         elif naked or inline:
             valid = private or (public and not fn["unsafe"])
         else:
-            valid = private and fn["unsafe"] if unchecked else public and not fn["unsafe"]
+            valid = private and fn["unsafe"] if unchecked else (public or private) and not fn["unsafe"]
         if not valid:
-            raise Untranslatable(f"no `{'unsafe' if unchecked else 'pub(crate)'} fn {name}(...)` in {self.file}")
+            raise Untranslatable(f"no `{'unsafe' if unchecked else 'safe'} fn {name}(...)` in {self.file}")
         ret = fn["ret"]
         self.naked = None
         compression = (arch == "x86_64" and module[-1] == "mlkem_compress") or (
@@ -977,8 +977,8 @@ def gpr(x):
 
 FLAGS = {"CF", "PF", "AF", "ZF", "SF", "OF"}
 
-# The integer types an argument's array may hold, with their sizes in bytes.
-ELEMENTS = {"u32": 4, "u8": 1, "i8": 1, "i16": 2, "i32": 4, "u64": 8}
+# The integer and vector types an argument's array may hold, with their sizes in bytes.
+ELEMENTS = {"u32": 4, "u8": 1, "i8": 1, "i16": 2, "i32": 4, "u64": 8, "__m256i": 32}
 
 # The integers an array holds, by the type of the word list
 # `wordlist_from_memory` reads of it.
