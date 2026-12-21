@@ -93,6 +93,7 @@ inductive MemoryForm (m : MemOp) (a : AddrExpr) (i : VG.X86_64.Instr) (j : _root
 
 inductive IsaMemoryForm (m : MemOp) (a : AddrExpr) (i : Instr) (j : _root_.Instr) : Prop
   | move (form : IsaMove m a i j)
+  | packed (form : PackedRead (.op m) a i j)
 
 theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
     (form : MemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
@@ -105,6 +106,9 @@ theorem IsaMemoryForm.access {m : MemOp} {w : Width} {i j}
     (form : IsaMemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : ExtensionAccess i j := by
   cases form with
   | move f => exact f.access hw
+  | packed f =>
+    intro s t k h e _ p
+    exact ⟨_, f.addrs s, f.transfer h e (h.ea m w hw p)⟩
 
 inductive Witness : Instr → _root_.Instr → Prop
   | register {i j} {proof : RindRefines i j} (eq : registers i = some ⟨j, proof⟩) : Witness i j
@@ -166,6 +170,10 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.e5InsertLoad d r m n) => memory m fun _ => ⟨_, .evMove (.insert d r n)⟩
     | .movdqaLoad d m => extension m fun _ => ⟨_, .load d⟩
     | .xload .movdqa d (.op m) => extension m fun _ => ⟨_, .xload d⟩
+    | .xload .paddd d (.op m) => isaMemory m fun _ => ⟨_, .packed (.add d)⟩
+    | .xload .pshufb d (.op m) => isaMemory m fun _ => ⟨_, .packed (.shuffle d)⟩
+    | .vg (.vbinLoad .vpaddd l d r m) => isaMemory m fun _ => ⟨_, .packed (.vadd l d r)⟩
+    | .vg (.vbinLoad .vpshufb l d r m) => isaMemory m fun _ => ⟨_, .packed (.vshuffle l d r)⟩
     | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩
     | .vmovdqaLoad l d (.op m) => extension m fun _ => ⟨_, .loadV l d⟩
     | .vmovdqaStore l m r => extension m fun _ => ⟨_, .storeV l r⟩

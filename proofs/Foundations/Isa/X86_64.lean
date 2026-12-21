@@ -22,6 +22,11 @@ example : (layout Compare.bytes 0).map Prod.fst = some [
     0x09, 0xc8, 0x48, 0x83, 0xc7, 0x01, 0x48, 0x83, 0xc6, 0x01, 0x48, 0x83, 0xea, 0x01, 0xeb, 0xe0] := by
   decide +kernel
 
+private def packedReads (m : Rind.X86_64.Mem) : Array Rind.X86_64.Instr :=
+  #[.xload .paddd .xmm15 m, .xload .pshufb .xmm2 m,
+    vbinRead .vpaddd .l128 .xmm1 .xmm8 m, vbinRead .vpaddd .l256 .xmm9 .xmm9 m,
+    vbinRead .vpshufb .l128 .xmm8 .xmm8 m, vbinRead .vpshufb .l256 .xmm15 .xmm0 m]
+
 private def instructions : Array Rind.X86_64.Instr := Id.run do
   let mut is := #[]
   let words := [0#64, 1, 2, 3, 4, 5, 6, 7]
@@ -33,6 +38,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
         .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
+      is := is ++ packedReads (.op m)
       for r in xregs do is := is.push (.vmovdStore m r)
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
@@ -47,6 +53,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
         .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
+      is := is ++ packedReads (.op m)
       for r in xregs do is := is.push (.vmovdStore m r)
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
@@ -82,6 +89,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       for c in regs do
         is := is ++ #[.vg (.shiftx .shlx d r c), .vg (.shiftx .shrx d r c),
           .vg (.mulx d r (.reg c))]
+  is := is ++ packedReads (.sym ⟨"static", 0⟩)
   is := is.push (.vg (.vop .vzeroupper))
   for imm in [0#8, 1, 15, 16, 17, 31, 32, 128, 255] do
     is := is ++ #[.vg (.xop (.palignr .xmm0 .xmm15 imm)), .vg (.xop (.pblendw .xmm2 .xmm2 imm))]
@@ -162,7 +170,10 @@ private def encodingAst (i : Rind.X86_64.Instr) : Option _root_.Instr :=
   (translate i).map Subtype.val <|> (translateLoad 0 i).map Subtype.val <|>
     (translateTable i).map TableRead.ast
 
-example (d m) : translate (.xload .movdqa d (.sym m)) = none := by rfl
+example (op d m) : translate (.xload op d (.sym m)) = none := by cases op <;> rfl
+example (op l d r m) : translate (.vbinSym op l d r m) = none := by rfl
+example (l d r m) : translate (.vg (.vbinLoad .vpxor l d r m)) = none := by rfl
+example (l d r m) : translateLoad 0 (.vbinSym .vpxor l d r m) = none := by rfl
 example (l d m) : translate (.vmovdqaLoad l d (.sym m)) = none := by rfl
 example (op d m n ws) : translate (.vg (.aluTbl op d m n ws)) = none := by rfl
 example (d m n ws) : translate (.vg (.movdquTbl d m n ws)) = none := by rfl

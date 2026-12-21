@@ -113,10 +113,10 @@ theorem Witness.observe [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k
     obtain ⟨a, ha, access⟩ := form.access hs h e p
     have pre : before k p j = some [] := by
       cases form with
-      | move f => cases f <;> rfl
+      | move f | packed f => cases f <;> rfl
     have last : (fun t out => post (after j t out) out) = post := by
       cases form with
-      | move f => cases f <;> rfl
+      | move f | packed f => cases f <;> rfl
     simp only [X86Observer.observe, pre, List.nil_append, List.map]
     rw [ha]
     rw [last]
@@ -149,9 +149,13 @@ theorem Edge.observations [Kraken.Labels] {p base j s tr t pc k}
     simp only [observe, before, run, Instr.interp, Operation.interp, rcx]
     split <;> rfl
   | @access j s a t pc op step =>
-    have pre : before k p j = some [] := by cases op <;> rfl
+    have pre : before k p j = some [] := by
+      cases op <;> try rfl
+      case packed f => cases f <;> rfl
     have last : (fun t out => post (after j t out) out) = post :=
-      funext fun _ => funext fun _ => by cases op <;> rfl
+      funext fun _ => funext fun _ => by
+        cases op <;> try rfl
+        case packed f => cases f <;> rfl
     simp only [observe, pre, List.nil_append, List.map, event]
     rw [last]
     exact observedTransfer (step k d h) post
