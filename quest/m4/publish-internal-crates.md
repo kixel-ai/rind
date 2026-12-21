@@ -2,7 +2,7 @@
 
 ## Goal
 
-Perform the one-time manual crates.io `publish-new` bootstrap, git tagging, and crates.io trusted-publisher setup (with "require trusted publishing" enabled) for `rind-low` immediately after [extract-rind-low](/quest/m0/dev-speed/extract-rind-low.md) lands, following `CONTRIBUTING.md#releases`'s first-version publishing procedure as it reads when this runs, so `release-plz` can publish future `rind` releases automatically through `.github/workflows/release.yml` without freezing releases.
+Perform the one-time manual crates.io `publish-new` bootstrap, git tagging, and crates.io trusted-publisher setup (with "require trusted publishing" enabled) for `rind-low` immediately after [extract-rind-low](/quest/m4/extract-rind-low.md) lands, following `CONTRIBUTING.md#releases`'s first-version publishing procedure as it reads when this runs, so `release-plz` can publish future `rind` releases automatically through `.github/workflows/release.yml` without freezing releases.
 
 Non-goals: publishing the test crate `rind-tests`, bypassing the active release verification procedure in `CONTRIBUTING.md#releases`, or storing any long-lived crates.io API token.
 
@@ -10,7 +10,7 @@ Non-goals: publishing the test crate `rind-tests`, bypassing the active release 
 
 Per `CONTRIBUTING.md#releases`, crates.io trusted publishing cannot create a brand-new crate, so `rind-low` must have its first version (matching `rind`'s version in lockstep) published once by hand from `main` using a short-lived `publish-new`-scoped token (revoked immediately after), its `rind-low-v<version>` tag pushed, and `release.yml` + `publish` environment configured as its trusted publisher with "require trusted publishing" turned on.
 
-Follow `CONTRIBUTING.md#releases`'s first-version publishing checklist verbatim as it reads when this quest runs (including any exact-SHA release-verification preflight added once [release-gate](/quest/m0/release-checks/release-gate.md) lands). Complete this right after [extract-rind-low](/quest/m0/dev-speed/extract-rind-low.md) merges and before merging the next `release-plz` release PR that bumps `rind`. If [extract-rind-low](/quest/m0/dev-speed/extract-rind-low.md) is skipped at its measurement gate, delete this quest via `quest rm` in the same PR.
+Follow `CONTRIBUTING.md#releases`'s first-version publishing checklist verbatim as it reads when this quest runs (including any exact-SHA release-verification preflight added once [release-gate](/quest/m0/release-checks/release-gate.md) lands). Complete this right after [extract-rind-low](/quest/m4/extract-rind-low.md) merges and before merging the next `release-plz` release PR that bumps `rind`. If [extract-rind-low](/quest/m4/extract-rind-low.md) is skipped at its measurement gate, delete this quest via `quest rm` in the same PR.
 
 ## Waiting
 
@@ -18,4 +18,4 @@ Follow `CONTRIBUTING.md#releases`'s first-version publishing checklist verbatim 
 
 ## Required
 
-- [Extract rind/src/low into a single internal rind-low crate](/quest/m0/dev-speed/extract-rind-low.md) - creates `rind-low` on `main`
+- [Extract rind/src/low into a single internal rind-low crate](/quest/m4/extract-rind-low.md) - creates `rind-low` on `main`
