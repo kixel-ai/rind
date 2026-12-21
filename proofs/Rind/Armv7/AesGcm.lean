@@ -8,6 +8,7 @@ public import Rind.Armv7.GhashV8
 public import Rind.Armv7.AesNeon
 public import Rind.Armv7.GhashNeon
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
 /-!

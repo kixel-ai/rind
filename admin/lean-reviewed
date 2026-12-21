@@ -73,6 +73,10 @@ Rind.Armv7 Poly1305Encoding Poly1305Finish Poly1305Key Poly1305Loops Poly1305Sta
 Rind.Armv7 Poly1305Update QuicDispatch Rng Rsa RsaBytes RsaDispatch RsaIfma RsaKey RsaMont RsaPss RsaPublic
 Rind.Armv7 RsaVerify Sha Sha1Entry Sha256Entry Sha512 Sha512Context Sha512Entry ShaBlocks SignatureBuffer
 Rind.Armv7 Types TypesExternal X25519 X25519Agreement X25519Bytes XChaCha20Poly1305
+Rind.Armv7.Aes Funs FunsExternal Types TypesExternal
+Rind.Armv7.ChaCha20 Funs FunsExternal Types TypesExternal
+Rind.Armv7.Curve25519 Funs FunsExternal Types TypesExternal
+Rind.Armv7.Curves Funs FunsExternal Types TypesExternal
 Rind.Armv7.Nist Base Booth Columns Comb Coordinates Encoded Fiat Field Funs FunsExternal Generator Group
 Rind.Armv7.Nist Inverse Invert Jacobian Limbs Lookup Montgomery Multiply Mux Order OrderOps Pack Prime Ranges
 Rind.Armv7.Nist Row Scalar ScalarInvert Square Sub Types TypesExternal Wide Windows
@@ -82,6 +86,7 @@ Rind.Armv7.Nist.P521 Bits Booth Complete Coordinates Cut Fiat Field Fold Group I
 Rind.Armv7.Nist.P521 Montgomery Multiply Naf Normalize Operations Order OrderOps Pack Prefix PublicSum Radix
 Rind.Armv7.Nist.P521 Reduction Rows Scalar ScalarInvert Sub Windows Zero
 Rind.Armv7.Rsa Borrow Funs FunsExternal Types
+Rind.Armv7.Symmetric Funs FunsExternal Types TypesExternal
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Mcu Blockwise ChaCha20 ChaCha20Generic ChaChaQuic Compare CtEqual DigestAlgorithm DigestApi
 Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Iram
