@@ -276,7 +276,7 @@ theorem quad_ternary (a0 a1 a2 a3 b0 b1 b2 b3 c0 c1 c2 c3 : BitVec 128) (imm : B
 
 /-- `vpaddd zmm, zmm, zmm` (EVEX.512.66.0F.W0 FE). -/
 theorem zpaddd (d a b : Xmm) : Refines (.zop (.zbin .vpaddd d a b))
-    (.avx .W64 .W512 (.vpaddd (.avx (z d)) (.avx (z a)) (.avx (z b)))) := by
+    (.avx .W64 .W512 (.vpadd .W32 (.avx (z d)) (.avx (z a)) (.avx (z b)))) := by
   intro s t k h e
   simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
   subst t
