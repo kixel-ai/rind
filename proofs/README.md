@@ -1893,11 +1893,14 @@ relocates table offsets when constructing the data trace.
 
 [VgRoutines.lean](Rind/Aarch64/VgRoutines.lean) applies
 [VgContracts.lean](Rind/Aarch64/VgContracts.lean) to the registered VG
-contracts, including SHA-512. Each result assumes a linked image matching
-that source and a fetched return. The registry guard checks instruction
-and control forms independently of placement. The theorems construct
-executions with identical fetched PCs and expanded addresses for public-equivalent
-inputs. They leave image placement and the foundation marks open.
+contracts, including SHA-512. Each registration takes a `Lifts` proof for
+the printed program from its entry symbol to a fetched RET. This proof
+supplies matching Sail executions and a unique translation of model traces
+to fetched PCs and data accesses. A caller with a `VgImage` placement
+certificate can supply `Placed.lifts`. The registry guard checks instruction
+and control forms independently. The theorems derive the caller's
+postcondition and equal fetch and data traces for public-equivalent inputs.
+Proving the lifts for the emitted images remains open.
 
 VPAES and VG calls that resolve through silent veneers give conditional
 matching executions only. Stronger claims about arbitrary linked runs or

@@ -185,6 +185,7 @@ rind VG.AArch64.VOp.aese sail
 rind VG.AArch64.VOp.aesimc
 rind VG.AArch64.VOp.aesmc sail
 rind VG.AArch64.VOp.bsel sail
+rind VG.AArch64.VOp.cmeq sail
 rind VG.AArch64.VOp.dup sail
 rind VG.AArch64.VOp.dupE sail
 rind VG.AArch64.VOp.eor3 sail

@@ -140,9 +140,15 @@ accepts all 40 call-free registered functions. The VPAES mangle and cipher
 cores lose their hand certificates, and ChaCha20-Poly1305's seal and open
 lift through `proven_loaded`.
 
+Slice 18 makes the 26 VG registrations take `Lifts` for the printed program
+and a fetched RET. The shared proof derives correctness and equal traces
+without importing `VgImage`. Existing placement proofs can supply
+`Placed.lifts`. These results remain conditional on the lift.
+
 **Remains**
 
-- Prove placement for the VG registrations that still take `Placed` as a hypothesis.
+- Derive the VG registrations' `Lifts` certificates from emitted printer
+  words, relocations, direct call targets and BLR dispatch.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
