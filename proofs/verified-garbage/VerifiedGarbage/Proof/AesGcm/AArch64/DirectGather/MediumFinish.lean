@@ -29,7 +29,7 @@ import VerifiedGarbage.Proof.Gcm.Short
 import VerifiedGarbage.Proof.Gcm.Stream
 import VerifiedGarbage.Proof.Framework.AddrArith
 public import VerifiedGarbage.Proof.AesGcm.AArch64.Save
-import VerifiedGarbage.Proof.Cmac.Stream
+import VgOwned.Proof.Framework.BytesAt
 
 @[expose] public section
 namespace VG.Proof.AesGcm.AArch64.DirectGather
@@ -322,7 +322,7 @@ theorem mediumFinishWith_ok {cached : Bool} {tagOff : Nat} {d : ShortOutput} (of
   · simpa only [Proof.Cmac.bytesAt_length] using p.shortAad
   · change _ = _ ++ shortAadBytes o ++ _ ++ (bytesAt z.mem d.dst d.len.toNat) ++ _ ++ _
     rw [zct, Proof.Cmac.bytesAt_length, Proof.Cmac.bytesAt_length,
-      show (16*16:Nat) = 240+16 from rfl, Proof.Cmac.Stream.bytesAt_append, Offset.add_add, lens,
+      show (16*16:Nat) = 240+16 from rfl, Proof.Framework.BytesAt.bytesAt_append, Offset.add_add, lens,
       bytesAt_frame lf (by simpa only [List.mem_singleton, forall_eq] using Offset.disjoint W (d := 480) (n := 240) (e := 720) (k := 16) (.inl (by decide)) (by decide) (by decide))
         (by decide), p.auth]
   · have hkey : blockAt l.mem (K o+240#64) = ctxH o.mem (K o) :=

@@ -1,7 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Pbkdf2.Md.AArch64.Calls
-public import VerifiedGarbage.Spec.Mgf1
+public import VgOwned.Spec.ShaHashes
 public import VerifiedGarbage.Proof.Pbkdf2.AArch64.Iterate
 public import VerifiedGarbage.Proof.Framework.AArch64.ModeSim
 import VerifiedGarbage.Proof.Framework.Contract
@@ -229,7 +229,7 @@ theorem _root_.VG.Impl.Pbkdf2.Md.AArch64.Hash.pbkdf2_all_of_core {H : Hash} {p :
 
 /-- The hash functions RSA's padding takes (`Spec.Mgf1.Hash`). -/
 def mdHashes : List Spec.Mgf1.Hash :=
-  [Spec.Mgf1.md5, Spec.Mgf1.sha1, Spec.Mgf1.sha224, Spec.Mgf1.sha256, Spec.Mgf1.sha384, Spec.Mgf1.sha512,
+  [Spec.Mgf1.sha1, Spec.Mgf1.sha224, Spec.Mgf1.sha256, Spec.Mgf1.sha384, Spec.Mgf1.sha512,
     Spec.Mgf1.sha512_224, Spec.Mgf1.sha512_256]
 
 /-- The hash function `H` as RSA's padding takes it (`Spec.Mgf1.Hash`). -/

@@ -11,8 +11,6 @@ public import VerifiedGarbage.Proof.Sha512.AArch64.Sha3Backend
 
 namespace VG.Proof.Variants.MdHash.AArch64
 
-def md5 : Proof.Pbkdf2.Md.AArch64.MdHash := Proof.Pbkdf2.Md.AArch64.Md5.variant
-
 def sha1 : Proof.Pbkdf2.Md.AArch64.MdHash :=
   Proof.Pbkdf2.Md.AArch64.Sha1.variant Proof.Sha1.AArch64.Scalar.backend
 
@@ -47,9 +45,6 @@ def sha512_256 : Proof.Pbkdf2.Md.AArch64.MdHash := Proof.Pbkdf2.Md.AArch64.Sha51
 
 def sha512_256Sha3 : Proof.Pbkdf2.Md.AArch64.MdHash := Proof.Pbkdf2.Md.AArch64.Sha512.sha512_256 Proof.Sha512.AArch64.Sha3.backend
 
-/-- The implementations of MD5, best first. -/
-def md5Variants := [md5]
-
 /-- The implementations of SHA-1, best first. -/
 def sha1Variants := [sha1Sha2, sha1]
 
@@ -75,7 +70,7 @@ def sha512_256Variants := [sha512_256Sha3, sha512_256]
 emitted with each (the registration files that import this), and its
 dispatcher tries them in this order. -/
 def variants :=
-  md5Variants ++ sha1Variants ++ sha224Variants ++ sha256Variants ++ sha384Variants ++
+  sha1Variants ++ sha224Variants ++ sha256Variants ++ sha384Variants ++
     sha512Variants ++ sha512_224Variants ++ sha512_256Variants
 
 /-- The hash functions of `variants`, by their code and the names of their
