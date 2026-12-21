@@ -58,6 +58,8 @@ EQUATIONS = {
     for owner, names in {
         "Proofs.Backend.Serial.U32.Field.Square2": ["Aeneas.Std.Slice.length.eq_1"],
         "Proofs.Scalar.ReadLeU64Into": ["BitVec.fromLEBytes.eq_2"],
+        "Rind.Aarch64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
+        "Rind.X86_64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.VgPbkdf2": [
             "BitVec.fromBEBytes.eq_1", "BitVec.toBEBytes.eq_1", "rind.spec.beBytes.eq_1",
             "rind.spec.blocks.eq_1", "rind.spec.compress.eq_1", "rind.spec.pad.eq_1",
