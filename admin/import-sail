@@ -117,10 +117,13 @@ PILOT = {
     "csinv": "decode_csinv_aarch64_instrs_integer_conditional_select",
     "csinc": "decode_csinc_aarch64_instrs_integer_conditional_select",
     "ccmp": "decode_ccmp_imm_aarch64_instrs_integer_conditional_compare_immediate",
+    "ccmpReg": "decode_ccmp_reg_aarch64_instrs_integer_conditional_compare_register",
+    "clz": "decode_clz_int_aarch64_instrs_integer_arithmetic_cnt",
     "movz": "decode_movz_aarch64_instrs_integer_ins_ext_insert_movewide",
     "movn": "decode_movn_aarch64_instrs_integer_ins_ext_insert_movewide",
     "movk": "decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide",
     "lsrv": "decode_lsrv_aarch64_instrs_integer_shift_variable",
+    "lslv": "decode_lslv_aarch64_instrs_integer_shift_variable",
     "extr": "decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate",
     "rev": "decode_rev_aarch64_instrs_integer_arithmetic_rev",
     "ldrb": "decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned",
@@ -351,7 +354,7 @@ def prepare(arm):
           {
               flags = __tup_1
           };"""
-            if source.count(compare) != 1:
+            if source.count(compare) != len(("ccmp", "ccmpReg")):
                 raise ValueError("changed CCMP flag assignment")
             source = source.replace(compare, """        let (_, new_flags) = AddWithCarry(operand1, operand2, carry_in);
         flags = new_flags;""")
@@ -403,7 +406,7 @@ def prepare(arm):
 
     # The external interface stops at the EL0 register, memory and
     # feature hooks. Retain the actual signatures and all arithmetic.
-    types = "ImmediateOp ReduceOp FPSR_Type FPSR EL0 ProcState PSTATE MemOp ExtendType ShiftType Unpredictable Constraint SPESampleInFlight BranchType LogicalOp VBitOp MoveWideOp GCSInstruction BTypeNext InGuardedPage SystemHintOp".split()
+    types = "ImmediateOp ReduceOp FPSR_Type FPSR EL0 ProcState PSTATE MemOp ExtendType ShiftType Unpredictable Constraint SPESampleInFlight BranchType LogicalOp VBitOp MoveWideOp GCSInstruction BTypeNext InGuardedPage SystemHintOp CountOp".split()
     local = "DecodeBitMasks AdvSIMDExpandImm FFmul02 FFmul03 AESMixColumns PolynomialMult SignedSatQ RShr Vpart_read Vpart_set Reduce Reduce__1 SHAchoose SHAparity SHAmajority SHAhashSIGMA0 SHAhashSIGMA1 SHA256hash AddWithCarry AESShiftRows AESSubBytes DecodeShift ShiftReg DecodeRegExtend ExtendReg ConditionHolds ROL".split()
     hooks = """UsingAArch32 ReservedEncoding HaveSHA1Ext HaveSHA256Ext HaveSHA512Ext HaveLSE2Ext BigEndian Mem_read__1 Mem_set__1 SP_set SP_read X_set X_read V_set V_read Z_set Z_read CurrentVL_read ConstrainUnpredictable
     CreateAccDescGPR CheckSPAlignment AArch64_SetLSInstructionSyndrome Mem_set Mem_read Prefetch
@@ -508,6 +511,7 @@ def capture(path, forms):
     defs = definitions(path.read_text())
     names = ["DecodeBitMasks", "AdvSIMDExpandImm", "FFmul02", "FFmul03", "AESMixColumns", "PolynomialMult",
              "SignedSatQ", "RShr", "Vpart_read", "Vpart_set", "Reduce", "Reduce__1", "LowestSetBit", "HighestSetBit",
+             "CountLeadingZeroBits",
              "SHAchoose", "SHAparity", "SHAmajority", "SHAhashSIGMA0", "SHAhashSIGMA1", "SHA256hash",
              "ROR", "ROL", "Elem_read", "Elem_set", "AESShiftRows", "AESSubBytes", "AddWithCarry",
              "DecodeShift", "ShiftReg", "DecodeRegExtend", "ExtendReg", "ConditionHolds", "__DecodeA64"]
@@ -1183,6 +1187,8 @@ inductive VectorOp | VectorOp_AND | VectorOp_ORR
 open VectorOp
 inductive VBitOp | VBitOp_VBIF | VBitOp_VBIT | VBitOp_VBSL | VBitOp_VEOR
 open VBitOp
+inductive CountOp | CountOp_CLZ | CountOp_CLS | CountOp_CNT deriving BEq
+open CountOp
 
 abbrev extend (v : BitVec w) (n : Nat) := v.setWidth n
 abbrev sign_extend (v : BitVec w) (n : Nat) := v.signExtend n
@@ -1380,7 +1386,7 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
         if key == "nop":
             decode = re.sub(r"  let op ← .*undefined.*\n", "", decode)
             run = run.split("\n  | _ =>")[0]
-        if key == "ccmp" or name.endswith("_integer_conditional_select"):
+        if key in ("ccmp", "ccmpReg") or name.endswith("_integer_conditional_select"):
             run = run.split("\n  if ((← readReg SPESampleInFlight)")[0]
             run = re.sub(r"  let result ← .*undefined.*\n", "", run)
             run = run.replace(", taken) ←", ", _) ←").replace("(BitVec.addInt result 1)", "(result + 1)")
@@ -1389,8 +1395,8 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
             run = re.sub(r"  let result ← .*undefined.*\n", "", run)
             run = run.replace("(BitVec.join1 [(BitVec.access result (datasize -i 1))])", "BitVec.ofBool result.msb")
             run = run.replace("(IsZeroBit result)", "BitVec.ofBool (result == 0)")
-        if key == "ccmp" or name.endswith(("_integer_logical_shiftedreg", "_integer_logical_immediate")):
-            flags = "flags" if key == "ccmp" else "split_vec"
+        if key in ("ccmp", "ccmpReg") or name.endswith(("_integer_logical_shiftedreg", "_integer_logical_immediate")):
+            flags = "flags" if key in ("ccmp", "ccmpReg") else "split_vec"
             writes = re.findall(rf"with (\w) := \(Sail.BitVec.extractLsb {flags} (\d) (\d)\)", run)
             if writes != list(zip("NZCV", "3210", "3210")):
                 raise ValueError("changed NZCV order")
@@ -1549,6 +1555,17 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
         if key == "subFromSp":
             # Keep ADD and SUB extended-register decoders distinct.
             decode += "\n-- SUB extended-register form\n"
+        if key == "clz":
+            # Only CLZ (op = 0). CountLeadingZeroBits(x) = N - (HighestSetBit(x) + 1),
+            # whose loop `arithmetic` checks, is the count BitVec.clz gives.
+            require(defs["CountLeadingZeroBits"], "((Sail.BitVec.length x) -i ((HighestSetBit x) +i 1))")
+            require(run, "let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )",
+                    "if ((BEq.beq opcode CountOp_CLZ) : Bool)\n    then (CountLeadingZeroBits operand1)",
+                    "let result := result\n  (X_set d datasize (integer_subrange result (datasize -i 1) 0))")
+            run = (run.splitlines()[0] + "\n"
+                   "  let operand1 ← X_read n datasize\n"
+                   "  if opcode != CountOp_CLZ then reject else pure ()\n"
+                   "  X_set d datasize operand1.clz")
         if name not in executors:
             executors[name] = run
             emit(run)

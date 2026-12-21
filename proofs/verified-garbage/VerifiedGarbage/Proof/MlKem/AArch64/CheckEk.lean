@@ -13,7 +13,7 @@ import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.RegionsSub
 public import VerifiedGarbage.Proof.MlKem.AArch64.Codec16.DecLoop
 import VerifiedGarbage.Proof.Framework.AArch64.Simd64
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 meta import VerifiedGarbage.Proof.MlKem.AArch64.Common
 meta import VerifiedGarbage.Proof.MlKem.EkCheck
 meta import VerifiedGarbage.Impl.MlKem.AArch64.Encode
@@ -27,7 +27,7 @@ meta import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
 meta import VerifiedGarbage.Proof.MlKem.AArch64.Codec16.DecLoop
 meta import VerifiedGarbage.Proof.Framework.AArch64.Simd64
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+meta import VgOwned.Proof.AArch64.Vec
 
 /-!
 # ML-KEM on AArch64: `vg_mlkem768_check_ek` and `vg_mlkem1024_check_ek`

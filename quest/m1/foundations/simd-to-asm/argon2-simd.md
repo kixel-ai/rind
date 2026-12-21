@@ -20,8 +20,8 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ replace `low/{x86_64,aarch64
 
 ### Progress
 
-The x86_64 AVX2 and SSSE3 compression kernels run fixed-schedule assembly with Lean functional and constant-time proofs over the byte-checked programs. The x86_64 instruction model remains unaudited.
+The x86_64 AVX2 and SSSE3 and AArch64 NEON and SHA3 kernels run assembly with Lean functional and constant-time proofs over the byte-checked programs. NEON overlaps a scalar line with a vector line. Paired swole measurements against main at 16 MiB and 64 MiB were +2.35% and −0.38% on azure-arm (NEON) and +0.59% and +0.38% on mini (Apple M5 Pro, SHA3). The AArch64 driver model and intrinsic extraction are retired.
 
 ### Remains
 
-Replace the AVX-512F, aarch64 NEON and SHA3 `xar` kernels and their intrinsic proofs. Retire the shared `Argon2Simd` module with the last x86_64 intrinsic kernel.
+Replace the x86_64 AVX-512F kernel and its intrinsic proof. Retire the shared `Argon2Simd` module with the last x86_64 intrinsic kernel.

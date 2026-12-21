@@ -7,7 +7,7 @@ public import Rind.Argon2.Block
 public import Rind.Argon2Avx2.Block
 public import Rind.Argon2Avx512.DriverModel
 public import Rind.Argon2Ssse3.Block
-public import Rind.Argon2Neon.DriverModel
+public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
 public import Rind.Aarch64.PointSelectModel
 public import Rind.X86_64.Simd
@@ -130,11 +130,27 @@ def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2B
 
 end ArgonSsse3
 
+open rind.argon2.low.generic.argon2 in
+/-- Run the entire AArch64 compression program with separate block and stack regions. -/
+def argonArm (sha : Bool) (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
+  let m := ArgonSsse3.fill (ArgonSsse3.fill (fun _ => 0) 1024 x) 2048 y
+  let s : Rind.AArch64.State := { x29 := 0, vg := {
+    gpr := fun
+      | .x0 => 3072 | .x1 => 1024 | .x2 => 2048
+      | .x3 => if old.isSome then 1 else 0
+      | _ => 0
+    sp := 8192
+    mem := old.elim m (ArgonSsse3.fill m 3072)
+    rd := [⟨1024,2048⟩], wr := [⟨3072,1024⟩, ⟨8192 - 2128,2128⟩] }}
+  match rind.witness.finish Rind.AArch64.isa 12 (Rind.AArch64.Argon2.prog sha) s with
+  | some t => Std.Result.ok (Rind.Argon2.Ssse3.store (rind.x86_64.argon2ssse3asm.blockAt t.vg.mem 3072))
+  | none => Std.Result.fail .panic
+
 open rind.argon2.low.generic.argon2 Rind.Argon2 in
 /-- Run every Argon2 compression driver with the same destination mode. -/
 def argonBlock (x y : Argon2Block) (old : Option Argon2Block) : Std.Result String := do
-  let results ← [Rind.Argon2.portableCompress, ArgonAvx2.compress, Avx512.compress, ArgonSsse3.compress, Neon.compress .neon,
-    Neon.compress .sha3].mapM fun f => f x y old
+  let results ← [Rind.Argon2.portableCompress, ArgonAvx2.compress, Avx512.compress, ArgonSsse3.compress,
+    argonArm false, argonArm true].mapM fun f => f x y old
   Std.Result.ok (String.intercalate " " (results.map fun b => tableHex b.val))
 
 def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2Block := do

@@ -5,7 +5,7 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.Ntt16.Halves
 public import VerifiedGarbage.Proof.MlKem.AArch64.Vec
 public import VerifiedGarbage.Proof.MlKem.AArch64.Coeff16
 import VerifiedGarbage.Proof.MlKem.Arith
-import VerifiedGarbage.Proof.Blowfish.AArch64.Lanes
+import VgOwned.Proof.AArch64.Lanes
 public import VerifiedGarbage.Proof.Framework.Lit
 public meta import VerifiedGarbage.Proof.Framework.Lit
 import VerifiedGarbage.Proof.Framework.Omega
@@ -328,17 +328,17 @@ theorem sw32 (x : BitVec 32) : (x.setWidth 128).setWidth 32 = x := by
 theorem vword_trn1_s4 (x y : BitVec 128) {k : Nat} (hk : k < 4) :
     vword (VPermOp.eval .trn1 .s4 x y) k = if k % 2 = 0 then vword x k else vword y (k - 1) := by
   simp only [VPermOp.eval]
-  rw [VG.Proof.Blowfish.AArch64.s4_ofLanes _ hk, show (VArr.s4.lanes x).length / 2 = 2 by simp [VArr.lanes],
-    VG.Proof.Blowfish.AArch64.getD_pairs _ _ _ 2 k (by omega_using [hk])]
-  split <;> rename_i h <;> rw [VG.Proof.Blowfish.AArch64.s4_lanes_getD _ (by omega_using [hk]), sw32] <;>
+  rw [VG.Proof.AArch64.Lanes.s4_ofLanes _ hk, show (VArr.s4.lanes x).length / 2 = 2 by simp [VArr.lanes],
+    VG.Proof.AArch64.Lanes.getD_pairs _ _ _ 2 k (by omega_using [hk])]
+  split <;> rename_i h <;> rw [VG.Proof.AArch64.Lanes.s4_lanes_getD _ (by omega_using [hk]), sw32] <;>
     exact congrArg _ (by omega_using [h])
 
 theorem vword_trn2_s4 (x y : BitVec 128) {k : Nat} (hk : k < 4) :
     vword (VPermOp.eval .trn2 .s4 x y) k = if k % 2 = 0 then vword x (k + 1) else vword y k := by
   simp only [VPermOp.eval]
-  rw [VG.Proof.Blowfish.AArch64.s4_ofLanes _ hk, show (VArr.s4.lanes x).length / 2 = 2 by simp [VArr.lanes],
-    VG.Proof.Blowfish.AArch64.getD_pairs _ _ _ 2 k (by omega_using [hk])]
-  split <;> rename_i h <;> rw [VG.Proof.Blowfish.AArch64.s4_lanes_getD _ (by omega_using [hk]), sw32] <;>
+  rw [VG.Proof.AArch64.Lanes.s4_ofLanes _ hk, show (VArr.s4.lanes x).length / 2 = 2 by simp [VArr.lanes],
+    VG.Proof.AArch64.Lanes.getD_pairs _ _ _ 2 k (by omega_using [hk])]
+  split <;> rename_i h <;> rw [VG.Proof.AArch64.Lanes.s4_lanes_getD _ (by omega_using [hk]), sw32] <;>
     exact congrArg _ (by omega_using [h])
 
 /-- The halfwords of a vector whose words are those of vectors known. -/

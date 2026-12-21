@@ -4,7 +4,7 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Scalar
 public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Table
 
 import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Invariant
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 
 /-! # Vector iteration under sampler memory and permission hypotheses -/
 

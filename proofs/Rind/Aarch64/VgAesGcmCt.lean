@@ -5,7 +5,6 @@ public import Cosim.Progs
 public import Rind.VgGcmLeakage
 public import VerifiedGarbage.TCB.AArch64.Target
 import all Rind.VgAudit.Artifacts.AesGcm.AArch64
-import all VerifiedGarbage.Artifacts.AesGcm.AArch64
 public section
 
 /-!

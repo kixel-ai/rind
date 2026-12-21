@@ -23,7 +23,7 @@ import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.WriteBytes
 import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Proof.MdStream.AArch64.Common
-import VerifiedGarbage.Proof.Rc2.AArch64.Stream.Copy
+import VgOwned.Proof.ByteCopy.AArch64.Copy
 meta import VerifiedGarbage.Proof.Framework.AArch64.Taint
 meta import VerifiedGarbage.Impl.Ecdsa.AArch64.VerifyHash
 import VerifiedGarbage.Proof.Framework.AArch64.Reduce
@@ -42,7 +42,7 @@ changing only the buffer's 80 bytes and the registers `x9`–`x13`, `x1` and
 
 The instruction steps are `Proof/MdStream/AArch64/Common.lean`'s
 (`wp_ldrb`, `wp_strb`, …), and the copy of a short hash is RC2's
-(`Proof.Rc2.AArch64.Stream.copy_ok`). The lemmas about bytes that do not
+(`Proof.ByteCopy.AArch64.copy_ok`). The lemmas about bytes that do not
 depend on the target are `Proof/Ecdsa/Verify/Hash.lean`'s.
 -/
 
@@ -358,7 +358,7 @@ theorem fill_ok (hp : CPre len s) {n : Nat} (hn : n ≤ len) (hn2 : n ≤ (s.gpr
       simp only [List.mem_singleton] at hr; subst hr
       exact buf_not_hash hp hc (by omega_using [hi, hn2]) rfl
   -- The copy (`copy_ok`): the hash to `x13`, nothing if it is empty.
-  refine Proof.Rc2.AArch64.Stream.copy_ok (src := .x1) (dst := .x13) (cnt := .x2) (so := 0) (dd := 0)
+  refine Proof.ByteCopy.AArch64.copy_ok (src := .x1) (dst := .x13) (cnt := .x2) (so := 0) (dd := 0)
     (by decide) (by decide) ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
     (A := s.gpr .x1) (B := s.gpr .x5 + BitVec.ofNat 64 (len - n)) (k := n)
     (by rw [e1, BitVec.add_zero]) (by rw [et, BitVec.add_zero]) e2 (by omega_using [hn, h66])
@@ -367,15 +367,15 @@ theorem fill_ok (hp : CPre len s) {n : Nat} (hn : n ≤ len) (hn2 : n ≤ (s.gpr
     (fun x h2 h1 => hp.sep x (in_buf (off := len - n) (n := n) h1 (by omega_using [hn, h66]))
       (contains_left h2 hn2))
     fun t ht => ?_
-  obtain hlen : (Spec.Rc2.bytesAt s₄.mem (s.gpr .x1) n).length = n := by
-    simp [Spec.Rc2.bytesAt]
+  obtain hlen : (Spec.Ecdsa.bytesAt s₄.mem (s.gpr .x1) n).length = n := by
+    simp [Spec.Ecdsa.bytesAt]
   refine ⟨⟨fun j hj => ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · -- The copied bytes are the hash's, at `len - n`; the rest are the zeros.
     rw [ht.mem, WriteBytes.writeBytes, hlen, Offset.sub_toNat' _ (by omega_using [h66]) (by omega_using [hj])]
     by_cases hin : len - n ≤ j ∧ j < len
     · simp only [hin.1, ite_true, show j - (len - n) < n by omega_using [hin]]
       rw [tz, ite_eq_left (by rw [length_bytesAt]; exact hin), length_bytesAt,
-        show Spec.Rc2.bytesAt s₄.mem (s.gpr .x1) n = Spec.Ecdsa.bytesAt s₄.mem (s.gpr .x1) n from rfl,
+        show Spec.Ecdsa.bytesAt s₄.mem (s.gpr .x1) n = Spec.Ecdsa.bytesAt s₄.mem (s.gpr .x1) n from rfl,
         bytesAt_getD _ _ _ _ (by omega_using [hin]), hdig _ (by omega_using [hin]),
         bytesAt_getD _ _ _ _ (by omega_using [hin])]
     · have hnn : ¬ ((if len - n ≤ j then j - (len - n) else 2 ^ 64 + j - (len - n)) < n) := by
@@ -464,7 +464,7 @@ private theorem convert_all {p : Instr → Bool} (wide : Bool)
     (ht : (test len).all p = true) (hm : p (.movz .x .x2 (BitVec.ofNat 16 len) 0) = true)
     (hz : (Instr.movz .x .x12 0 0 :: zeroBytes ++
       ([.addImm .x .x13 .x5 len, .sub .x .x13 .x13 .x2] : List Instr)).all p = true)
-    (hc : (Impl.Rc2.AArch64.Stream.copy .x1 0 .x13 0 .x2).allInstrs p = true)
+    (hc : (Impl.ByteCopy.AArch64.copy .x1 0 .x13 0 .x2).allInstrs p = true)
     (hs : (mov .x13 .x5 :: shiftBody).all p = true) :
     (convert len wide).allInstrs p = true := by
   rw [List.all_cons, Bool.and_eq_true] at hs
@@ -486,8 +486,8 @@ theorem convert_keepsV (wide : Bool) : (convert len wide).allInstrs keepsV = tru
 /-- Nor PSTATE.DIT. -/
 theorem convert_noDit (wide : Bool) : (convert len wide).all (fun i => !i.writesDit) = true := by
   cases wide <;>
-  simp [Code.all, convert, test, fill, shift, shiftBody, zeroBytes, mov, Impl.Rc2.AArch64.Stream.copy,
-    Impl.Rc2.AArch64.Stream.copyBody, List.all_flatMap, Instr.writesDit]
+  simp [Code.all, convert, test, fill, shift, shiftBody, zeroBytes, mov, Impl.ByteCopy.AArch64.copy,
+    Impl.ByteCopy.AArch64.copyBody, List.all_flatMap, Instr.writesDit]
 
 /-- `convert`: the buffer's first `len` bytes are `fixedDigest` of the hash,
 and only the buffer and `x9`–`x13`, `x1`, `x2` change. -/

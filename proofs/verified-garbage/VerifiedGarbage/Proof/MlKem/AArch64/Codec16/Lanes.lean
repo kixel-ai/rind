@@ -6,7 +6,7 @@ import VerifiedGarbage.Proof.MlKem.Encode
 import VerifiedGarbage.Proof.Framework.AArch64.Simd
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Lit
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 
 /-! # Vector coefficient packing and byte selection -/
 

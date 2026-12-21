@@ -6,7 +6,6 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.Optimized.Consts
 public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.TCB.Registration
 import all Rind.VgAudit.Artifacts.MlKem.AArch64
-import all VerifiedGarbage.Artifacts.MlKem.AArch64
 import all Init.Data.Repr
 public section
 
