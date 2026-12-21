@@ -17,7 +17,6 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 ## Required
 
 - [/quest/m1/der-spec-grounding.md](/quest/m1/der-spec-grounding.md) - ground the DER key specification
-- [/quest/m1/sha1-spec-grounding.md](/quest/m1/sha1-spec-grounding.md) - ground the SHA-256 specification
 
 ### Progress
 

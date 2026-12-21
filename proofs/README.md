@@ -243,12 +243,11 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.Exec.AesModes`](Rind/Exec/AesModes.lean), SP 800-38A's CTR mode at every counter width, its CBC mode, and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
 - [`Rind.Exec.ChaCha`](Rind/Exec/ChaCha.lean), RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha: `rind.spec.chacha20.hchacha20`, `rind.spec.chacha20.headerProtectionMask`, `rind.spec.chacha20poly1305.xKeyNonce`, `rind.spec.chacha20poly1305.xseal`, `rind.spec.chacha20poly1305.xopen`
 - [`Rind.Exec.Curve448`](Rind/Exec/Curve448.lean), RFC 7748's X448 and RFC 8032's Ed448: every definition
-- [`Rind.Exec.HashSpec`](Rind/Exec/HashSpec.lean), FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5 and RFC 8018's PBKDF2: `rind.spec.pad`, `rind.spec.sha1`, `rind.spec.sha256.hash`, `rind.spec.md5`, `rind.spec.pbkdf2`
+- [`Rind.Exec.HashSpec`](Rind/Exec/HashSpec.lean), RFC 8018's PBKDF2: `rind.spec.pbkdf2`
 - [`Rind.Exec.HpkeSpec`](Rind/Exec/HpkeSpec.lean), RFC 9180's HPKE key schedule: `rind.spec.hpke`
 - [`Rind.Exec.Rsa`](Rind/Exec/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation: `rind.spec.rsa.rsasp1Crt`, `rind.spec.rsa.emsaPkcs1v15Encode`, `rind.spec.rsa.digestInfoSha1`, `rind.spec.rsa.digestInfoSha256`, `rind.spec.rsa.digestInfoSha384`, `rind.spec.rsa.digestInfoSha512`, `rind.spec.rsa.emeOaepEncode`, `rind.spec.rsa.emeOaepDecode`
 - [`Rind.Exec.SlhDsa`](Rind/Exec/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
 - [`Rind.GcmSpec`](Rind/GcmSpec.lean), SP 800-38D's truncated GCM tags: `rind.vale.gcmDecryptTrunc`
-- [`Rind.HolSha1`](Rind/HolSha1.lean), rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml: `rind.spec.holSha1`
 - [`Rind.Nist`](Rind/Nist.lean), FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification): `rind.spec.ecdsaP384Sign`, `rind.spec.ecdsaP384Verifies`, `rind.spec.ecdsaP521Sign`, `rind.spec.ecdsaP521Verifies`
 - [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP: `rind.spec.rsa.rsassaPkcs1v15Verify`, `rind.spec.rsa.rsassaPkcs1v15Sign`, `rind.spec.rsa.rsaesOaepDecrypt`, `rind.spec.rsa.rsaesOaepEncrypt`
 - [`Rind.XWing`](Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`
@@ -6737,7 +6736,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   known-answer tests; `Rind/Exec/S2nSha512.lean`, s2n-bignum's SHA-512 spec,
   transliterated, with its equivalence proof in `Rind/S2nSha512.lean`;
   `Rind/Ed25519.lean`: Ed25519's affine group and API policy, and `Rind/HaclEd25519.lean`: HACL* `Spec.Ed25519.fst` at commit `f557259007db9933442dde10aa995c1b00bd3446`;
-  `Rind/HashSpec.lean`: SHA-1's, SHA-256's, MD5's, HMAC's, HKDF's, and PBKDF2's, and
+  `Rind/HaclHashSpec.lean`: HACL*'s SHA-1, SHA-256 and MD5 padding, blocking and output, and its SHA-1 and MD5 updates, proven equal to `Exec.HashSpec` at the pinned commit; `Rind/Exec/HashSpec.lean`: HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
   9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
   tests; `Rind/Vale.lean`,
@@ -7029,7 +7028,11 @@ vectors the spec passes.
   against the regenerated CNF, so the compiled bit-blaster and CNF generator
   stay trusted but Lean's LRAT checker does not, as
   [`bv_decide` certificates](#bv_decide-certificates) describes.
-- That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321 and RFC 8018;
+- That [HaclHashSpec](Rind/HaclHashSpec.lean) faithfully transcribes the
+  pinned HACL* padding, block processing and output for SHA-1, SHA-256 and
+  MD5, using Cryptol for SHA-256 compression. Lean proves the three hashes
+  equal to `Exec.HashSpec` and connects the HOL Light SHA-1 block via `block_words`.
+- That `Rind/Exec/HashSpec.lean` transliterates RFC 8018;
   its HMAC and HKDF rest instead on
   [HACL*'s agile specs](#hacl-agile-hmac-and-hkdf).
 - That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1–5.3

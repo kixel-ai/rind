@@ -74,17 +74,7 @@ SPECS_AWAITING_GROUNDING = {
             "rind.spec.ecdsaP521Verifies",
         ),
     ),
-    "Rind.Exec.HashSpec": (
-        "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5 and RFC 8018's PBKDF2",
-        (
-            "rind.spec.pad",
-            "rind.spec.sha1",
-            "rind.spec.sha256.hash",
-            "rind.spec.md5",
-            "rind.spec.pbkdf2",
-        ),
-    ),
-    "Rind.HolSha1": ("rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml", ("rind.spec.holSha1",)),
+    "Rind.Exec.HashSpec": ("RFC 8018's PBKDF2", ("rind.spec.pbkdf2",)),
     "Rind.Exec.HpkeSpec": ("RFC 9180's HPKE key schedule", ("rind.spec.hpke",)),
     # Rind.RsaPssHacl proves RSASSA-PSS, with EMSA-PSS, MGF1, OS2IP, I2OSP and
     # RSAVP1, equal to Rind.Hacl.RsaPss, which transliterates HACL*'s
