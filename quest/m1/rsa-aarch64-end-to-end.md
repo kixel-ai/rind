@@ -22,4 +22,6 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 
 `RsaLoad` and `RsaDispatch` share the signature API proofs with x86_64. They cover all three `KeyPair` loaders and six SHA-2 signing algorithms. `Rsa` derives panic freedom under the same hypotheses. `Axioms.lean` pins these specifications and corollaries and both generic signing theorems.
 
-The OAEP API translation and composition, its panic-freedom proofs and pins, signing/loading benchmark rows and the foundation work above remain open.
+`RsaOaepApi`, `RsaDer` and `RsaOaepLoad` cover encryption, decryption with 16- or 32-word factors, cached PKCS#1 public DER and all five OAEP key loaders. `Axioms.lean` pins their API specifications and panic-freedom corollaries with SHA-256 witnesses for both operations.
+
+Signing and private key loading benchmark rows and the foundation work above remain open.

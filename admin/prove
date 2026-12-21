@@ -3685,7 +3685,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # or s2n-bignum's scalar copy. pyca/verified-garbage's AVX-512 IFMA public
 # operation and CRT, and its `R² mod n`, are opaque behind
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
-# `VgRsa.lean` proves. It translates public DER encoding on x86_64. Its DER
+# `VgRsa.lean` proves. It translates public DER encoding on x86_64 and aarch64. Its DER
 # decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
 # `signature::rsa::PublicKey` and `KeyPair` above it. `RsaOaepApi.lean` models
 # OAEP's function pointers and buffer writes over the translated operations.
@@ -5313,6 +5313,15 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
 # with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
 # call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
 translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
+    --include crate::high::asn1 \
+    --opaque 'crate::high::asn1::_::fmt' \
+    --opaque 'crate::high::asn1::pkix::_::fmt' \
+    --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der \
+    --include crate::high::oaep \
+    --start-from crate::high::rsa::VerifyingKey::encrypt_oaep \
+    --start-from crate::high::rsa::SigningKey::decrypt_oaep \
+    --start-from '{impl core::convert::AsRef for crate::high::oaep::Ciphertext}' \
+    --start-from '{impl core::convert::AsRef for crate::high::oaep::Plaintext}' \
     --start-from crate::low::aarch64::bignum_copy_row_from_table::bignum_copy_row_from_table \
     --start-from crate::low::aarch64::bignum_copy_row_from_table_8n::bignum_copy_row_from_table_8n \
     --start-from crate::low::aarch64::bignum_copy_row_from_table_16::bignum_copy_row_from_table_16 \
@@ -5944,7 +5953,7 @@ for file in Curve448/FunsExternal Curve448Points Ed448Keys; do
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 takes the shared DER, component loader and public key fixtures, over
-# its verification, loading and signing theorems.
+# its verification, loading, signing and OAEP theorems.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
     s/Rind\.X86_64\.PanicFree/Rind.Aarch64.Rsa/; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/RsaWitnesses.lean >proofs/Rind/Aarch64/RsaWitnesses.lean
@@ -6272,10 +6281,10 @@ for dir in Portable Armv7 Mcu; do
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
 done
-# aarch64 shares loading, signing and verification over its own `bn_mul_mont` products,
+# aarch64 shares loading, signing, verification and OAEP over its own `bn_mul_mont` products,
 # with pyca/verified-garbage's `R² mod n` on every CPU, so it keeps the
 # sections marked `rsa_vg` and takes the lines marked as its own.
-for file in RsaPublic RsaWindow RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep RsaPrivate RsaPrivKey RsaSign RsaLoad; do
+for file in RsaPublic RsaWindow RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep RsaPrivate RsaPrivKey RsaSign RsaLoad RsaDer RsaOaepApi RsaOaepLoad; do
     sed -e "s/low\.x86_64\.mont_exp\.bits/low.posint.window_bits/g" -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"

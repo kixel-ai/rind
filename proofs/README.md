@@ -5615,7 +5615,7 @@ loading, a load leaving the cell empty. On aarch64 Linux and macOS,
 `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
 products for `MontArgs`'s inputs from the axiom restating
 `BN_MUL_MONT_SUBROUTINE_CORRECT`. `admin/prove` writes the shared verification,
-key loading, private operation and signing proofs for aarch64 from the
+key loading, private operation, signing and OAEP proofs for aarch64 from the
 x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
 pyca/verified-garbage's `vg_rsa_public_precompute`, through the generated
@@ -5784,7 +5784,7 @@ meeting `HashSpec`, for buffers of at most 1024 bytes:
   by masks, which the functional spec does not state; it assumes the entry
   guard is held, as `Digest::ct_equal`'s proof does.
 
-`Rind/X86_64/RsaOaepApi.lean` models the OAEP API's algorithm pointers
+On x86_64 and aarch64, `RsaOaepApi.lean` models the OAEP API's algorithm pointers
 and calls through `Buffer::write` on live keys. Aeneas translates the
 operations from `high::rsa` down and the returned buffers' `AsRef`.
 `RsaOaepLoad.lean` proves the PKCS#1, SPKI and component public loaders
@@ -5805,11 +5805,15 @@ maximum width. Drop is outside the model.
   the private operation's check, and `DecryptFailed` for every other
   refusal, including a wrong length or an out-of-range representative.
 
-Both assume the hash's input bound for the label, `HashSpec` and the hash
-initializers' contracts, `Runs`, `IfmaCheckReturns` and `MontProducts` at the
-modulus width. Encryption assumes the system draw returns on a zeroed seed
-buffer. Decryption assumes the entry guard and the private operation's CPU
-and prime-width hypotheses. The model binds SHA-1, SHA-256, SHA-384 and
+Both operations assume `Runs`, `HashSpec`, the hash initializers' contracts
+and the hash's input bound for the label. Encryption assumes the system
+draw returns on a zeroed seed buffer. Decryption assumes the entry guard.
+On aarch64, `mont_products` supplies the Montgomery products and decryption
+requires 16- or 32-word factors, covering balanced RSA-2048 and RSA-4096.
+On x86_64, both operations assume `IfmaCheckReturns` and `MontProducts` at
+the modulus width. Decryption requires BMI2 and ADX. Without IFMA it also
+requires Montgomery products at the larger prime's width of 16 or 32
+words. The model binds SHA-1, SHA-256, SHA-384 and
 SHA-512. The witnesses instantiate the hash hypotheses with SHA-256.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
@@ -5872,7 +5876,8 @@ stated within that constructor's post, for every key it returns.
   without SHA-3. `Rind/Aarch64/Rsa.lean` covers RSA public keys from PKCS#1,
   SPKI and components and private keys from PKCS#1, PKCS#8 and components.
   It covers verification with every signature algorithm and any signature,
-  and SHA-2 signing under the key, hash and message bounds above;
+  SHA-2 signing under the key, hash and message bounds above, and RSA-OAEP
+  loading, encryption and decryption;
 - the portable backend also covers SLH-DSA verification in
   `Rind/Portable/PanicFree.lean`.
   `Rind/Portable/MlKem.lean` covers ML-KEM
@@ -5903,12 +5908,9 @@ The following proofs also cover the outer key encodings and dispatch.
   `ed448_verify_wrong_length` proves that every signature length other
   than 114 bytes returns `BadSignature` for any key, without a point
   invariant or dispatch assumption.
-- On x86_64, `RsaOaepLoad.lean` covers all five RSA-OAEP loaders,
-  encryption and decryption. The operations inherit the hash bound on
-  the label, the key and Montgomery product hypotheses and, for decryption,
-  the CRT and CPU conditions of `RsaOaepApi.lean`. Decryption requires
-  BMI2 and ADX. Without IFMA it also requires 16 or 32 words for the
-  larger prime. The ciphertext is arbitrary.
+- On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
+  loaders, encryption and decryption. The operations inherit the hypotheses
+  of `RsaOaepApi.lean` above. The message and ciphertext are arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
@@ -5932,8 +5934,6 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-The aarch64 OAEP API panic-freedom corollaries still need the corresponding
-dispatch proofs.
 
 Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
 reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s selected key
@@ -6339,6 +6339,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
   `Rind/Aarch64/Generated/RsaMont.lean`; `Rind/Aarch64/Rsa.lean`: the
   signature API's RSA verification, key loading and SHA-2 signing theorems.
+  `admin/prove` generates the aarch64 OAEP proofs from the shared x86_64 files.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;
   `Rind/Exec/Keccak.lean` and `Rind/Keccak.lean` hold s2n-bignum's Keccak spec and its proof
   that it is SymCrypt's; `Rind/Sha3.lean`: the sponge over bytes, and its
