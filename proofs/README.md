@@ -244,9 +244,8 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.HolSha1`](Rind/HolSha1.lean), rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml: `rind.spec.holSha1`
 - [`Rind.HpkeSpec`](Rind/HpkeSpec.lean), RFC 9180's HPKE key schedule: `rind.spec.hpke`
 - [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5, RSASSA-PSS and RSAES-OAEP: `rind.spec.rsa`
-- [`Rind.S2nChaCha20Poly1305`](Rind/S2nChaCha20Poly1305.lean), rind's own HOL Light RFC 8439 spec, common/chacha20poly1305.ml: `rind.spec.s2n.chacha20QuarterRound`, `rind.spec.s2n.chacha20DoubleRound`, `rind.spec.s2n.chacha20Rounds`, `rind.spec.s2n.chacha20Words`, `rind.spec.s2n.chacha20State`, `rind.spec.s2n.chacha20Block`, `rind.spec.s2n.chacha20Keystream`, `rind.spec.s2n.chacha20Encrypt`, `rind.spec.s2n.p1305`, `rind.spec.s2n.poly1305Clamp`, `rind.spec.s2n.poly1305Acc`, `rind.spec.s2n.poly1305Mac`, `rind.spec.s2n.chacha20Poly1305KeyGen`, `rind.spec.s2n.chacha20Poly1305Pad16`, `rind.spec.s2n.chacha20Poly1305MacData`, `rind.spec.s2n.chacha20Poly1305Tag`, `rind.spec.s2n.chacha20Poly1305Seal`, `rind.spec.s2n.chacha20Poly1305Open`
 - [`Rind.SlhDsa`](Rind/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
-- [`Rind.Spec`](Rind/Spec.lean), RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA: `rind.spec.rfcx25519`, `rind.spec.chacha20`, `rind.spec.poly1305`, `rind.spec.chacha20poly1305`, `rind.spec.nist.ecdsaSign`, `rind.spec.nist.ecdsaVerifies`
+- [`Rind.Spec`](Rind/Spec.lean), RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA: `rind.spec.rfcx25519`, `rind.spec.chacha20.hchacha20`, `rind.spec.chacha20.headerProtectionMask`, `rind.spec.chacha20poly1305.xKeyNonce`, `rind.spec.chacha20poly1305.xseal`, `rind.spec.chacha20poly1305.xopen`, `rind.spec.nist.ecdsaSign`, `rind.spec.nist.ecdsaVerifies`
 - [`Rind.XWing`](Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`
 
 **Compiled-code trust**
@@ -6843,9 +6842,13 @@ vectors the spec passes.
 - That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 and
   RSASSA-PSS signing and verification, RSAES-OAEP encryption and decryption,
   and RSASP1 and RSADP by the CRT.
-- That `Rind/Spec.lean`'s ChaCha20, Poly1305, and ChaCha20-Poly1305
-  transliterate RFC 8439 and RFC 9001, its HChaCha20 and XChaCha20-Poly1305
-  draft-irtf-cfrg-xchacha-03, its ECDSA FIPS 186-5, and
+- That `Rind/HaclRfc8439.lean` transliterates HACL*'s
+  `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
+  at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
+  including its `Lib.ByteSequence` little-endian conversions; that
+  `Rind/Spec.lean`'s remaining ChaCha20 header-protection mask, HChaCha20 and
+  XChaCha20-Poly1305 transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03,
+  its ECDSA FIPS 186-5, and
   `Rind/Ed25519.lean` RFC 8032 and s2n-bignum's encoding and decoding of
   edwards25519 points, whose `ed25519_decode` picks by Hilbert's choice as
   Lean's `Classical.epsilon` does.

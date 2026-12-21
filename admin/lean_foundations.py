@@ -53,7 +53,7 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # maps a module of `admin/lean-reviewed` to the standard it transcribes and the
 # definitions, by name or namespace, that state it, or None for all of its
 # definitions. The module's other declarations, such as lemmas and helpers that
-# grounded specs share, stay reviewed. Each has a grounding quest under
+# grounded specs share, stay reviewed. Each is grounded by, or waits there on, a quest under
 # quest/m2/tcb/spec-grounding/.
 SPECS_AWAITING_GROUNDING = {
     "Rind.Spec": (
@@ -61,22 +61,14 @@ SPECS_AWAITING_GROUNDING = {
         "ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA",
         (
             "rind.spec.rfcx25519",
-            "rind.spec.chacha20",
-            "rind.spec.poly1305",
-            "rind.spec.chacha20poly1305",
+            "rind.spec.chacha20.hchacha20",
+            "rind.spec.chacha20.headerProtectionMask",
+            "rind.spec.chacha20poly1305.xKeyNonce",
+            "rind.spec.chacha20poly1305.xseal",
+            "rind.spec.chacha20poly1305.xopen",
             "rind.spec.nist.ecdsaSign",
             "rind.spec.nist.ecdsaVerifies",
         ),
-    ),
-    "Rind.S2nChaCha20Poly1305": (
-        "rind's own HOL Light RFC 8439 spec, common/chacha20poly1305.ml",
-        tuple(f"rind.spec.s2n.{name}" for name in (
-            "chacha20QuarterRound", "chacha20DoubleRound", "chacha20Rounds", "chacha20Words",
-            "chacha20State", "chacha20Block", "chacha20Keystream", "chacha20Encrypt", "p1305",
-            "poly1305Clamp", "poly1305Acc", "poly1305Mac", "chacha20Poly1305KeyGen",
-            "chacha20Poly1305Pad16", "chacha20Poly1305MacData", "chacha20Poly1305Tag",
-            "chacha20Poly1305Seal", "chacha20Poly1305Open",
-        )),
     ),
     "Rind.HashSpec": (
         "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, "
