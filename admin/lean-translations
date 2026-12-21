@@ -146,7 +146,6 @@ while ((${#stack[@]} > 0)); do
         Der.*) echo Der ;;
         Argon2.*) echo Argon2 ;;
         Argon2Avx2.*) echo Argon2Avx2 ;;
-        Argon2Avx512.*) echo Argon2Avx512 ;;
         Argon2Neon.*) echo Argon2Neon ;;
         Sha256x8Ops.*) echo Sha256x8Ops ;;
         *)

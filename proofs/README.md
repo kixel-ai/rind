@@ -65,7 +65,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
 | Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and rind's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
-| Intrinsic models, `Rind/X86_64/{Simd,Argon2Simd}.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
+| Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
@@ -207,7 +207,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/Rsa`: `FunsExternal`
 - `Argon2`: `Block`, `FunsExternal`, `Wipe`
-- `Argon2Avx512`: `DriverModel`
 - `Armv7/Curve25519`: `FunsExternal`
 - `Armv7/Rsa`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
@@ -3974,13 +3973,15 @@ address and branch trace proof in `Argon2Avx2Asm.lean` use the same
 crosses the existing `sysv_x86_64_call` boundary. The x86_64 instruction
 model remains unaudited.
 
-`Rind/Argon2Avx512/` extracts both AVX-512F rounds, including the
-checked indices into the 16-register array. `Mixing.lean` proves that
-the immediate shuffles keep each half of a register on its own line
-through four simultaneous permutations. `Shuffles.lean` and `Rounds.lean`
-prove how the half and quarter swaps gather and scatter each group of
-four rows or columns. `Block.lean` connects the extracted rounds and
-quote-checked load and store loops to G for Set and Xor.
+`Rind/Argon2Avx512/` proves the ZMM instruction lists implement
+eight-lane BlaMka with `vprorq` rotations, and four scalar permutations
+per group of rows or columns. The `vshufi32x4` half and quarter swaps
+gather and scatter each group, and `vpermq` keeps each 256-bit half on
+its own line. `X86_64/Argon2Avx512Correct.lean` proves the two
+two-iteration loops compute G for Set and Xor. Its unaligned 64-byte
+loads, stores and memory-operand xors need no block alignment, and it
+reads no static data. The byte check and `Argon2Avx512Asm.lean`'s trace
+proof use the same program.
 
 `Rind/Argon2Ssse3/` proves that the eight XMM registers implement one
 scalar line, including the two-lane BlaMka and the diagonal shuffles.
@@ -6246,8 +6247,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   permutation. `Rind/X86_64/Argon2Avx2*.lean` proves the complete program,
   its leakage contract and its SysV frame. `Argon2Avx2/Axioms.lean`
   checks the dependencies through dispatch.
-- `Rind/Argon2Avx512/`: the 512-bit operations, proofs of the extracted
-  rounds and quote-checked `DriverModel.lean`, and their axiom checks.
+- `Rind/Argon2Avx512/`: the register rounds and block layout, with axiom
+  checks for the complete `Rind/X86_64/Argon2Avx512*.lean` program.
 - `Rind/Argon2Ssse3/`: the register round and block layout, with axiom
   checks for the complete `Rind/X86_64/Argon2Ssse3*.lean` program.
 - `Rind/Argon2Neon/`: the extracted constructor, CPU feature token

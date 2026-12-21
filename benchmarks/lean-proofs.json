@@ -1,13 +1,13 @@
 {
-  "checksum": "572c215e6d7641513a534e14ff427a7c8b15cc4459e0f9452d54bfe28387b397",
+  "checksum": "c381caf056cee124ebd98aec7a3e477408e56f794425ee63e21ff485b53f90e7",
   "inputs": "b43d3f7f64f7e0bd3b1b2701fc8baa5722398bafc082e36e15b4efbf18dc7636",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Aarch64.Argon2Binding",
     "Rind.Argon2.Aarch64.dispatch_spec": "Rind.Aarch64.Argon2Binding",
     "Rind.Argon2.Aarch64.verify_spec": "Rind.Aarch64.Argon2Binding",
-    "Rind.Argon2.X86_64.derive_spec": "Rind.Argon2Avx512.DriverModel",
-    "Rind.Argon2.X86_64.dispatch_spec": "Rind.Argon2Avx512.DriverModel",
-    "Rind.Argon2.X86_64.verify_spec": "Rind.Argon2Avx512.DriverModel",
+    "Rind.Argon2.X86_64.derive_spec": "Rind.X86_64.Argon2Avx2Binding",
+    "Rind.Argon2.X86_64.dispatch_spec": "Rind.X86_64.Argon2Avx2Binding",
+    "Rind.Argon2.X86_64.verify_spec": "Rind.X86_64.Argon2Avx2Binding",
     "rind.aarch64.MlDsaApi.new_spec": "Rind.MlDsaSpec",
     "rind.aarch64.MlDsaApi.verify_44": "Rind.MlDsaSpec",
     "rind.aarch64.MlDsaApi.verify_44_returns": "Rind.MlDsaSpec",

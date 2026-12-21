@@ -52,6 +52,10 @@ import all Rind.AesInverse
 import all Rind.Argon2Avx2.Mixing
 import all Rind.Argon2Avx2.Rounds
 import all Rind.X86_64.Argon2Avx2Stack
+import all Rind.Argon2Avx512.Mixing
+import all Rind.Argon2Avx512.Rounds
+import all Rind.Argon2Avx512.Permutation
+import all Rind.X86_64.Argon2Avx512Stack
 import all Rind.Argon2Ssse3.Mixing
 import all Rind.Argon2Ssse3.Round
 import all Rind.Argon2Ssse3.Block

@@ -337,10 +337,10 @@ including the proof and test inputs that differ from the shipped code.
 ### [Argon2's reference]
 
 - **License** CC0-1.0 OR Apache-2.0, taken under CC0-1.0
-- **Use** ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3 and AVX2 assembly and AVX-512F
-  Rust intrinsics for Argon2id on x86_64
-- **Verification** rind proves SSSE3 and AVX2 compression and their constant-time traces in Lean
-  over its unaudited x86_64 instruction model. The AVX-512F proof uses a hand-modeled driver
+- **Use** ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly for
+  Argon2id on x86_64
+- **Verification** rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces
+  in Lean over its unaudited x86_64 instruction model
 
 ### [libsodium]
 

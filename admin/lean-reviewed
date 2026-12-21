@@ -55,7 +55,7 @@ Rind.Argon2 Addresses Api Backend BlakeSpec Block BlockSpec Caller Compare Compr
 Rind.Argon2 Funs FunsExternal Hash HashSpec Indexing Lines Memory Mixing MixingSpec Pairs Permutation
 Rind.Argon2 Rotations Spec Streaming Traversal TraversalSpec Types TypesExternal Wipe
 Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rounds Types TypesExternal
-Rind.Argon2Avx512 Block Funs Mixing Rounds Shuffles
+Rind.Argon2Avx512 Block Mixing Permutation Rounds
 Rind.Argon2Neon Funs FunsExternal Types TypesExternal
 Rind.Argon2Ssse3 Block Mixing Round
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBatch AesNohwBlock AesNohwCipher
