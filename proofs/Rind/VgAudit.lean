@@ -28,11 +28,6 @@ def ofVerified {code : Prog target.isa} {k : Contract target.isa}
     Source target routines symbol :=
   ⟨code, k, printed, h.1, h.2.1⟩
 
-/-- Project the actual registration, including its proof arguments and instances. -/
-def artifact (artifacts : List (Artifact target)) (symbol : String)
-    (found : (artifacts.find? (·.name == symbol)).isSome) : Artifact target :=
-  (artifacts.find? (·.name == symbol)).get found
-
 /-- Pair one guaranteed execution with itself to witness all premises of a
 constant-time theorem, including public agreement. -/
 theorem Source.paired (a : Source target routines symbol) (agree : ∀ s, a.contract.pub s s)

@@ -7,7 +7,6 @@ public import VerifiedGarbage.Spec.MlKem.EncapsH
 public import Rind.VgLeakage
 public import VerifiedGarbage.TCB.X86_64.Target
 import all Rind.VgAudit.Artifacts.MlKem.X86_64
-import all VerifiedGarbage.Artifacts.MlKem.X86_64
 import all Init.Data.Repr
 public section
 

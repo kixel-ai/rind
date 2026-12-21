@@ -5,7 +5,6 @@ public import Rind.VgPublicInputs
 public import VerifiedGarbage.Spec.Rsa.Contract
 public import VerifiedGarbage.TCB.AArch64.Target
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
-import all VerifiedGarbage.Artifacts.Rsa.AArch64
 public section
 
 /-!

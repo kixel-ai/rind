@@ -4,9 +4,6 @@ public import Rind.VgAudit
 public import Rind.VgAudit.Artifacts.X25519.X86_64
 public import Rind.VgAudit.Artifacts.Ed25519.X86_64
 
-import all VerifiedGarbage.Artifacts.X25519.X86_64
-import all VerifiedGarbage.Artifacts.Ed25519.X86_64
-
 /-! The VEX printer consumes a separate list. Exchange replaces the ladder,
 whereas verification only changes the encoding of the IFMA instructions. -/
 

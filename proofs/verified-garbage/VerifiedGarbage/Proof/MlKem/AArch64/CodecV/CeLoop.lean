@@ -7,7 +7,7 @@ public import VerifiedGarbage.Proof.MlKem.Mem
 
 import VerifiedGarbage.Proof.MlKem.Encode
 import VerifiedGarbage.Proof.Framework.Offset
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.Compress
 /-!
 # ML-KEM on AArch64: the loop of the vector compression

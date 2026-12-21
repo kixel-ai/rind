@@ -1,12 +1,14 @@
 module
 public import RindIsa.AArch64.AesBlock
 public import RindIsa.AArch64.AesGcm8x192
+public import RindIsa.AArch64.Argon2
 public import RindIsa.AArch64.BignumCmpLt
 public import RindIsa.AArch64.BignumDemont
 public import RindIsa.AArch64.BignumEq
 public import RindIsa.AArch64.BignumModAdd
 public import RindIsa.AArch64.BignumModSub
 public import RindIsa.AArch64.BignumMontmul
+public import RindIsa.AArch64.BignumModinv
 public import RindIsa.AArch64.BignumMux
 public import RindIsa.AArch64.BnMulMont
 public import RindIsa.AArch64.ChaCha20Poly1305
@@ -38,6 +40,7 @@ public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.GhashSsse3
+public import RindIsa.X86_64.KeccakTranspose
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
 public import RindIsa.X86_64.Mulx4x
@@ -67,6 +70,8 @@ structure Proven where
 
 def proven : List Proven :=
   [{ path := "rind::low::aarch64::cpu::zero_bytes", prog := Zero.prog, statics := [] },
+   { path := "rind::low::aarch64::argon2::neon", prog := Argon2.prog false, statics := [] },
+   { path := "rind::low::aarch64::argon2::sha3", prog := Argon2.prog true, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_block_asm", prog := AesBlock.prog false 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_block_dec_asm", prog := AesBlock.prog true 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes192_block_asm", prog := AesBlock.prog false 12, statics := [] },
@@ -74,6 +79,8 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::aes::aes256_block_asm", prog := AesBlock.prog false 14, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_block_dec_asm", prog := AesBlock.prog true 14, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_expand_asm", prog := AesBlock.schedule128, statics := [] },
+   { path := "rind::low::aarch64::aes::aes192_expand_asm", prog := AesBlock.schedule192, statics := [] },
+   { path := "rind::low::aarch64::aes::aes256_expand_asm", prog := AesBlock.schedule256, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_invert_asm", prog := AesBlock.invert 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes192_invert_asm", prog := AesBlock.invert 12, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_invert_asm", prog := AesBlock.invert 14, statics := [] },
@@ -152,6 +159,7 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::aarch64::bignum_modsub::bignum_modsub_unchecked", BignumModSub.prog),
    ("rind::low::aarch64::bignum_demont::bignum_demont_unchecked", BignumDemont.prog),
    ("rind::low::aarch64::bignum_montmul::bignum_montmul_unchecked", BignumMontmul.prog),
+   ("rind::low::aarch64::bignum_modinv::bignum_modinv_unchecked", BignumModinv.prog),
    ("rind::low::aarch64::p256_montjmixadd::p256_montjmixadd", MixAdd.program .p256),
    ("rind::low::aarch64::p384_montjmixadd::p384_montjmixadd", MixAdd.program .p384),
    ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
@@ -352,6 +360,7 @@ def inlineStatics : List InlineStatic :=
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
    ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::x86_64::sha3_keccak4x_avx2::transpose", KeccakTranspose.prog),
    ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
    ("rind::low::x86_64::mldsa_reduce::mldsa_reduce", MlDsa.reduce),

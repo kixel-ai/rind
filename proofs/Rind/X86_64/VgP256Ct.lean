@@ -9,7 +9,6 @@ public import VerifiedGarbage.Spec.Ecdsa.P256
 public import VerifiedGarbage.Spec.Ecdsa.Verify.Generic
 public import VerifiedGarbage.TCB.X86_64.Target
 import all Rind.VgAudit.Artifacts.EcdhP256.X86_64
-import all VerifiedGarbage.Artifacts.EcdhP256.X86_64
 import all Rind.VgAudit.Artifacts.EcP256.X86_64
 import all Rind.VgAudit.Artifacts.EcdsaP256.X86_64
 import all VerifiedGarbage.Artifacts.EcP256.X86_64

@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.KeccakTranspose
 public import Rind.X86_64.Funs
 public import Rind.X86_64.SlhDsa.Types
 @[expose] public section
@@ -7,55 +8,50 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64
 
-/-! SLH-DSA's four-way SHAKE256's pointer operations, modelled by hand: its
-check that the four lanes' words are one slice, its load of four words, and
-its store of a digest, which the eight-way SHAKE256 shares. `admin/prove`
-fails unless this quote is still that Rust:
+/-! The four- and eight-way SHAKE256 kernels share the unaligned store.
+The four-way transpose runs the registered assembly with the operands
+below. `admin/prove` checks both quotes.
 
 ```rust
-fn shared(l0: &[[u8; 8]], l1: &[[u8; 8]], l2: &[[u8; 8]], l3: &[[u8; 8]]) -> bool {
-    core::ptr::eq(l1, l0) && core::ptr::eq(l2, l0) && core::ptr::eq(l3, l0)
-}
-
-fn row(words: &[[u8; 8]], k: usize) -> __m256i {
-    // SAFETY: the four words are 32 bytes, the width of one `__m256i`.
-    unsafe { _mm256_loadu_si256(words[k..k + 4].as_ptr().cast()) }
-}
-
 pub(super) fn store(out: &mut [u8; 32], v: __m256i) {
     // SAFETY: `out` is 32 bytes, the width of one `__m256i`.
     unsafe { _mm256_storeu_si256(out.as_mut_ptr().cast(), v) }
 }
 
+fn transpose(v: &mut [__m256i; 4]) {
+    let [mut a, mut b, mut c, mut d] = *v;
+    // SAFETY: AVX2 is enabled, and the block only operates on the declared registers.
+    unsafe {
+        core::arch::asm!(
+            "vpunpcklqdq ymm4, ymm0, ymm1",
+            "vpunpckhqdq ymm5, ymm0, ymm1",
+            "vpunpcklqdq ymm6, ymm2, ymm3",
+            "vpunpckhqdq ymm7, ymm2, ymm3",
+            "vperm2i128 ymm0, ymm4, ymm6, 0x20",
+            "vperm2i128 ymm1, ymm5, ymm7, 0x20",
+            "vperm2i128 ymm2, ymm4, ymm6, 0x31",
+            "vperm2i128 ymm3, ymm5, ymm7, 0x31",
+            inout("ymm0") a,
+            inout("ymm1") b,
+            inout("ymm2") c,
+            inout("ymm3") d,
+            out("ymm4") _,
+            out("ymm5") _,
+            out("ymm6") _,
+            out("ymm7") _,
+            options(pure, nomem, nostack, preserves_flags),
+        );
+    }
+    *v = [a, b, c, d];
+}
+
 ```
+-/
 
-`ptr::eq` of two slices compares their addresses and lengths, so two slices
-it finds equal hold the same words; where the words are equal it may answer
-either way, by addresses the translation does not see, which `sameAddress`
-stands for, so no proof can rely on its answer there. The slice
-`words[k..k + 4]` panics unless `k + 4` is at most the words' count, and an
-unaligned load reads its four words as 64-bit elements in order,
-little-endian, word `k` in element 0; an unaligned store writes the vector's
-32 bytes in order, least significant first. -/
-
-/-- Whether two slices share an address: what `ptr::eq` decides of two equal
-slices, which the translation does not model. -/
-opaque low.x86_64.sha3_keccak4x_avx2.sameAddress :
-  Slice (Array Std.U8 8#usize) → Slice (Array Std.U8 8#usize) → Bool
-
-/-- `shared`: true only where the four slices are equal. -/
-def low.x86_64.sha3_keccak4x_avx2.shared (l0 l1 l2 l3 : Slice (Array Std.U8 8#usize)) :
-    Result Bool :=
-  ok (decide (l1 = l0) && low.x86_64.sha3_keccak4x_avx2.sameAddress l1 l0 &&
-    (decide (l2 = l0) && low.x86_64.sha3_keccak4x_avx2.sameAddress l2 l0) &&
-    (decide (l3 = l0) && low.x86_64.sha3_keccak4x_avx2.sameAddress l3 l0))
-
-/-- `row`: words `k` to `k + 3`, little-endian, word `k` in element 0. -/
-def low.x86_64.sha3_keccak4x_avx2.row (words : Slice (Array Std.U8 8#usize)) (k : Std.Usize) :
-    Result core.core_arch.x86.__m256i :=
-  if k.val + 4 ≤ words.length then
-    ok (rind.simd.ofLanes64x4 fun i => (core.num.I64.from_le_bytes words.val[k.val + i]!).bv)
-  else fail .panic
+/-- Read YMM0 through YMM3 after executing the register-only block. -/
+def low.x86_64.sha3_keccak4x_avx2.transpose (v : Array core.core_arch.x86.__m256i 4#usize) :
+    Result (Array core.core_arch.x86.__m256i 4#usize) :=
+  ok (Array.make 4#usize (keccak4x.regs (keccak4x.run (keccak4x.input v.val))) (by simp [keccak4x.regs]))
 
 /-- `store`: the vector's 32 bytes, least significant first. -/
 def low.x86_64.sha3_keccak4x_avx2.store (out : Array Std.U8 32#usize) (v : core.core_arch.x86.__m256i) :

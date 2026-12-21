@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Poly1305Choice
 public import Rind.X86_64.Poly1305Finish
+public import Rind.X86_64.Poly1305Update
 @[expose] public section
 
 /-! The dispatch and closures quoted in Poly1305Drivers, above the translated
