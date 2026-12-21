@@ -128,12 +128,12 @@ verified-garbage's routines re-encoded for it ?.
 - Sealing in pieces (`aead::Sealer`), on every backend: the one-shot kernels
   above finish the tag in the call, and the proven ones cannot stop part way
   without voiding their proofs, so the sealer runs each backend's AES-CTR and
-  GHASH, or ChaCha20 and a Poly1305 in separate passes: rind's hybrid 4-way
-  26-bit AVX2 (on `x86_64` with AVX2) or NEON (on `aarch64`) Poly1305 for
-  updates of 1024 bytes or more wrapping Graviola's proven scalar one for
-  shorter updates, tails, and `finish` (and other 64-bit targets), aws-lc's
-  NEON one on armv7 with NEON, and rind's 26-bit one on other 32-bit targets,
-  in place of HACL*'s, which refuses more than 2^32 - 1 bytes in all. We did
+  GHASH, or ChaCha20 and Poly1305 in separate passes. On 64-bit targets,
+  including AArch64, the sealer uses Graviola's scalar Poly1305. On x86_64
+  with AVX2, a 4-way 26-bit kernel handles updates of 1024 bytes or more,
+  with scalar tails and finalization. On 32-bit targets the sealer uses
+  aws-lc's NEON implementation on armv7 with NEON and rind's 26-bit one
+  elsewhere, since HACL* refuses more than 2^32 - 1 bytes in all. We did
   not port RustCrypto's `poly1305` AVX2/NEON backends verbatim because their
   eager SIMD setup and 12-round AVX2 finalize regressed standalone Poly1305 on
   short buffers (`0–512` B by 1.2–5.9× on Xeon 6973P-C AVX2, `16–127` B by

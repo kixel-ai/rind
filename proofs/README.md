@@ -311,7 +311,7 @@ construction, sorting, exponent derivation and final key checks.
 key borrow across mutable calls, with mutable chunk and zipped iteration
 in `GcmSealer`. `ChaChaSealerModel` models the corresponding borrow, zipped
 XORs and saved keystream for ChaCha20-Poly1305. `Poly1305Drivers` quotes
-both SIMD backends, including dispatch and their intrinsics.
+x86_64's AVX2 dispatch and intrinsics.
 `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
@@ -5378,9 +5378,9 @@ where a proof covers the one pass, and
 `Rind/X86_64/ChaCha20Poly1305Separate.lean` proves them where x86_64 runs the
 separate ChaCha20 and Poly1305 passes.
 
-For incremental sealing, `chacha20_poly1305_sealer` in each target's
+For incremental sealing, `chacha20_poly1305_sealer` in x86_64's
 `ChaCha20Audit.lean` (from `chacha20_poly1305_sealer_of_runs` in
-`Rind/X86_64/ChaChaSealer.lean` and its aarch64 copy) proves the public API
+`Rind/X86_64/ChaChaSealer.lean`) proves the public API
 from key expansion through any list of updates and finish against RFC 8439.
 A piece that would exceed 2^38 − 64 bytes leaves the state and input unchanged.
 Later pieces can still succeed. `ChaChaCursor` proves how the unused suffix of
@@ -5393,15 +5393,15 @@ ChaCha20 routines depend on unaudited VG models and proofs, so the ledger
 marks the composition assumed.
 
 `poly_simd.Unbounded.mac_spec` in `Rind/X86_64/Poly1305Unbounded.lean`
-and its aarch64 copy covers arbitrary splits and a short final block without a
-total length limit. Aeneas translates the scalar code and the generic SIMD
-driver, including the 1024-byte cutover, lazy powers, initial lanes, Horner
-fold and tail. `Poly1305Lanes` bounds the 26-bit arithmetic modulo 2^130 − 5.
-`Poly1305Drivers` models the intrinsics at lane level, including the AVX2
-permutation, paired groups of four blocks and optional final group. The
-correspondence between these operations and the quoted intrinsics is trusted.
-The proof does not lift the binary or establish constant time. BINSEC checks
-a concrete SIMD-sized call with symbolic secrets on both architectures.
+covers x86_64's arbitrary splits and short final block. Aeneas translates the
+scalar code and generic SIMD driver, including the 1024-byte cutover, lazy
+powers, initial lanes, Horner fold and tail. `Poly1305Lanes` bounds the 26-bit
+arithmetic modulo 2^130 − 5. `Poly1305Drivers` models x86_64's intrinsics at
+lane level, including the AVX2 permutation, paired groups of four blocks and
+optional final group. The proof does not lift the binary or establish constant
+time. BINSEC checks a concrete SIMD-sized call with symbolic secrets on
+x86_64. The AArch64 sealer uses generic 64-bit Poly1305, whose arbitrary-split
+proof reuses `Poly1305Scalar` without the SIMD driver model.
 
 On x86_64, `Rind/X86_64/ChaCha20Poly1305Audit.lean`'s `seals` and `opens`
 prove them for the supplied AAD shorter than 2^63 bytes and messages

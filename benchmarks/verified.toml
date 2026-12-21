@@ -2947,6 +2947,17 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSeal
 
 [[verified]]
 library = "rind"
+theorems = ["rind.aarch64.chacha20_poly1305_sealer"]
+operations = ["chacha20poly1305-sealer/*"]
+arch = "aarch64"
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and generic 64-bit Poly1305 paths."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
 theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
@@ -2969,17 +2980,6 @@ since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
 proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. Only scalar Poly1305 runs here."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
-
-[[verified]]
-library = "rind"
-theorems = ["rind.aarch64.chacha20_poly1305_sealer"]
-operations = ["chacha20poly1305-sealer/*"]
-arch = "aarch64"
-since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "assumed"
-note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted NEON Poly1305 kernel."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]
