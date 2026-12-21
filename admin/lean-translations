@@ -55,8 +55,8 @@ while ((${#stack[@]} > 0)); do
     source="proofs/Rind/X86_64/${module#Rind.*.}"
     source="${source//./\/}.lean"
     if [[ $target =~ ^(Aarch64|Portable|Armv7|Mcu)$ ]] && hand_written "$source"; then
-        # Copies drop target-specific sections, including RSA signing
-        # and its buffer. Neither is a dependency of verification.
+        # Copies drop target-specific sections, while AArch64 retains the shared RSA
+        # signing model and its buffer.
         sed_expr='/^-- BEGIN x86_64$/,/^-- END x86_64$/d'
         # Only aarch64 shares x86_64's pyca/verified-garbage RSA sections.
         [[ $target == Aarch64 ]] || sed_expr+='; /^-- BEGIN rsa_vg$/,/^-- END rsa_vg$/d'

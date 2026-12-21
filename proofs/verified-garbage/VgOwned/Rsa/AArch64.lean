@@ -8,8 +8,7 @@ public import VerifiedGarbage.Spec.Rsa.Contract
 import VerifiedGarbage.Proof.Bignum.AArch64.Mont
 import VerifiedGarbage.Proof.Bignum.AArch64.PcVerified
 import VerifiedGarbage.Proof.Framework.AArch64.ScrubProved
-import VerifiedGarbage.Proof.Framework.AddrArith
-import VerifiedGarbage.Proof.Framework.Mem
+import VgOwned.Rsa.Words
 import VerifiedGarbage.Proof.Framework.Registration
 
 /-!
@@ -20,21 +19,6 @@ Proof/Rsa/AArch64/Fn at the assembly pin.
 
 namespace rind.vg.aarch64.vg_rsa_public_precompute
 open VG VG.AArch64 VG.AArch64.Scrub
-
--- The postcondition reads only the output words. Offsets can wrap, so
--- bound the residue modulo 2^64 by the natural byte offset.
-private theorem wordsAt_of {m₁ m₂ : Mem} {o : Addr} {n : Nat}
-    (h : ∀ a, Region.Contains ⟨o, n * 8⟩ a 1 → m₁ a = m₂ a) :
-    Spec.Rsa.wordsAt m₂ o n = Spec.Rsa.wordsAt m₁ o n :=
-  List.map_congr_left fun i hi => Mem.readW_congr fun t ht => by
-    have index := List.mem_range.mp hi
-    rw [Offset.add_add]
-    refine (h _ ?_).symm
-    simp only [Region.Contains]
-    rw [BitVec.add_comm o, BitVec.add_sub_cancel, BitVec.toNat_ofNat]
-    have := Nat.mod_le (8 * i + t) (2 ^ 64)
-    simp only [Nat.reduceDiv] at ht
-    omega
 
 private theorem publicPrecomputeOk (stack : Nat) :
     ScrubAllOk (Spec.Rsa.publicPrecomputeContract abi stack) stack
