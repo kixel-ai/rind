@@ -19,7 +19,11 @@ cargo metadata --format-version 1 --no-deps --locked |
     python3 -c '
 import fnmatch, sys, tomllib
 manifests = sys.stdin.read().split()
-for name, task in tomllib.load(open("quest.toml", "rb"))["tests"].items():
+tasks = tomllib.load(open("quest.toml", "rb"))["tests"]
+for name in ("wasm-fixture", "wasm"):
+    if "sh/crates.sh" not in tasks[name]["paths"]:
+        sys.exit(f"quest.toml task {name}: no path selects sh/crates.sh")
+for name, task in tasks.items():
     if task.get("workspace") != "cargo" and name != "msrv":
         continue
     for manifest in manifests:
@@ -186,6 +190,23 @@ if ! out=$("$root/sh/adapter-versions.sh" --list) || [[ "$out" != "rind-wrapper"
     printf 'expected the explicitly published adapter, got:\n%s\n' "$out" >&2
     exit 1
 fi
+# Native jq on Windows writes CRLF unless asked for binary output. Git
+# Bash strips only the LF, leaving a CR in Cargo's final package name.
+real_jq=$(command -v jq)
+cat >bin/jq <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case $1 in
+    --binary | -[!-]*b* | -b*) exec "$REAL_JQ" "$@" ;;
+    *) "$REAL_JQ" "$@" | while IFS= read -r line; do printf '%s\r\n' "$line"; done ;;
+esac
+EOF
+chmod +x bin/jq
+if ! out=$(REAL_JQ="$real_jq" "$root/sh/crates.sh" -- printf '<%s>') || [[ "$out" != "<-p><core><-p><rind-wrapper>" ]]; then
+    printf 'unexpected Windows package arguments: %q\n' "$out" >&2
+    exit 1
+fi
+rm bin/jq
 # A valid role must not mask a typo that would skip all the adapters.
 if out=$("$root/sh/crates.sh" core adapetr -- echo 2>&1) || [[ "$out" != *adapetr* ]]; then
     printf 'expected an unknown role to stop the command, got:\n%s\n' "$out" >&2
