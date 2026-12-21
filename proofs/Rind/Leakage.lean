@@ -137,4 +137,11 @@ def chacha20ApplyContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
   inputs A stack chacha20ApplySig
     (leak := some fun state _ _ m => [(m.readW (state + 128) 64).toNat]) (writeArgs := true)
 
+def poly1305UpdateSig : Sig where
+  params := [("state", .array true .u64 16), ("count", .int .u64 true),
+    ("data", .slice false .u8 "len")]
+
+def poly1305UpdateContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack poly1305UpdateSig (writeArgs := false)
+
 end rind.leakage

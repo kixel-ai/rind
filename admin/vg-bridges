@@ -235,6 +235,8 @@ def linked_modules(arch):
                     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.Generated.VgCurvePrograms",
                     "Rind.Aarch64.Rsa.AssemblyExternal", "VerifiedGarbage.Impl.Rsa.AArch64.Fn",
                     "Rind.Program", "VerifiedGarbage.TCB.Registration", "Cosim.ProgsAArch64")
+    else:
+        modules += ("VerifiedGarbage.Impl.Poly1305.X86_64.Fn",)
     return modules
 
 
@@ -943,6 +945,116 @@ theorem {sym}_ffi (run : {prefix}_exec) (st : VgState){tok} (data : Slice U8)
         text += f"  {method} : {prefix}_exec\n"
     audit = audit_module(arch, "ChaCha20", "StreamRuns", evidence)
     return text + f"\nend rind.{arch}\n", audit, linkage, constructors
+
+
+def poly1305_update(rows):
+    """`aead::Sealer`'s Poly1305 blocks on x86_64: each wrapper builds VG's
+    128-byte state from the accumulator and `r` and reads back the accumulator."""
+    source = (LOW / "x86_64/poly1305.rs").read_text()
+    contract = "leakage.poly1305UpdateContract VG.X86_64.abi 160"
+    text = f"""module
+{HEADER}
+public import Rind.X86_64.Generated.VgLinked
+public import VerifiedGarbage.Spec.Poly1305.Contract
+@[expose] public section
+
+open Aeneas Aeneas.Std Result
+open VG.Spec.Poly1305 (bytesAt)
+namespace rind.x86_64
+open rind.x86_64.chacha20
+
+example : leakage.poly1305UpdateSig = VG.Spec.Poly1305.updateSig := rfl
+example : VG.X86_64.abi.args ((leakage.poly1305UpdateSig.words 64).map (·.bits 64)) =
+    some (fun s => [(s.gpr .rdi), (s.gpr .rsi), (s.gpr .rdx), (s.gpr .rcx)]) := rfl
+"""
+    linkage = """
+/-- The 128 bytes of VG's Poly1305 state each update wrapper passes,
+little-endian words: the accumulator's three, `r`'s two, then zeros. -/
+def poly1305_update_state (h : Std.Array U64 3#usize) (r : Std.Array U64 2#usize) : List (BitVec 8) :=
+  (h.val.map (·.bv) ++ r.val.map (·.bv) ++ List.replicate 11 (0 : BitVec 64)).flatMap BitVec.toLEBytes
+
+/-- The blocks' bytes, which each update wrapper passes flattened. -/
+def poly1305_update_blocks (blocks : Slice (Std.Array U8 16#usize)) : List (BitVec 8) :=
+  (blocks.val.flatMap (·.val)).map (·.bv)
+"""
+    constructors, evidence = [], []
+    for variant, token in (("ifma", "HaveIfmaForVgPoly1305"), ("avx2", "HaveAvx2")):
+        method = f"update_{variant}"
+        sym = f"vg_poly1305_{method}"
+        row = rows["x86_64", sym]
+        head, rest = source.split(f"fn {method}(", 1)
+        params, body = rest.split("{", 1)
+        body = re.sub(r"//[^\n]*", "", body.split("\n}", 1)[0])
+        require(head.rstrip().endswith("#[inline(never)]") and signature(params) == signature(
+            f"_: {token}, h: [u64; 3], r: [u64; 2], count: u64, blocks: &[[u8; 16]]) -> [u64; 3]"),
+            f"changed signature of {method}")
+        expected = ("let _mcdt = Mcdt::enter_restoring();"
+                    "let mut state = [h[0], h[1], h[2], r[0], r[1], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];"
+                    "let blocks = blocks.as_flattened();"
+                    f'unsafe {{ asm_call!(unsafe extern "sysv64" (vg::{sym}::{sym})'
+                    "(&mut state, count, blocks.as_ptr(), blocks.len())) };"
+                    "[state[0], state[1], state[2]]")
+        # rustfmt ends the state's 16 words with a comma.
+        require(signature(body).replace(",]", "]") == signature(expected), f"changed call to {sym}")
+        require(row["sig"] == "VG.Spec.Poly1305.updateSig" and row["post"] == "VG.Spec.Poly1305.updatePost 64",
+                f"wrong contract for {sym}")
+        require(row["pre"] == f"VG.Curry.const (fun _x => True) ({row['sig']}.words 64)",
+                f"unexpected precondition for {sym}")
+        prefix = f"poly1305_{method}"
+        binders = f"""(t : low.x86_64.cpu.{token}) (h : Std.Array U64 3#usize)
+    (r : Std.Array U64 2#usize) (count : U64) (blocks : Slice (Std.Array U8 16#usize))"""
+        evidence.append((method, prefix, row["source"]))
+        constructors.append(f"""  | {prefix} {binders}
+      (hb : 16 * blocks.length < 2 ^ 63) :
+      VgPoly1305Linked ({prefix}_call t h r count blocks)""")
+        linkage += f"""
+-- {row['source']}
+def {prefix}_code : VG.Prog VG.X86_64.isa :=
+  VG.Impl.Poly1305.X86_64.Fn.update .avx [] (VG.Impl.Poly1305.X86_64.Blocks.name .{variant})
+    (VG.Impl.Poly1305.X86_64.Blocks.code .{variant})
+
+def {prefix}_call {binders} :
+    abi.Call VG.X86_64.isa (Std.Array U64 3#usize) where
+  rust := low.x86_64.poly1305.{method} t h r count blocks
+  code := {prefix}_code
+  entry := fun s => ({contract}).pre s ∧
+    s.gpr .rsi = count.bv ∧ (s.gpr .rcx).toNat = 16 * blocks.length ∧
+    memoryBytes s.mem (s.gpr .rdi) 128 = poly1305_update_state h r ∧
+    memoryBytes s.mem (s.gpr .rdx) (16 * blocks.length) = poly1305_update_blocks blocks
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 24 = (r.val.map (·.bv)).flatMap BitVec.toLEBytes
+"""
+        text += f"""
+def {sym}_post : {row['sig']}.Post 64 :=
+  {row['post']}
+
+def {prefix}_exec : Prop :=
+  ∀ s, ({contract}).pre s → ∃ tr u,
+    VG.Exec VG.X86_64.isa {prefix}_code s tr u ∧ VG.X86_64.abiPreserved s u ∧
+    (VG.Spec.Poly1305.updateContract VG.X86_64.abi 160).post s u
+
+theorem {sym}_ffi (run : {prefix}_exec) {binders}
+    (call : abi.Sound ({prefix}_call t h r count blocks)) :
+    low.x86_64.poly1305.{method} t h r count blocks ⦃ h' =>
+      ∃ (p d : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
+        n.toNat = 16 * blocks.length ∧ bytesAt m p 128 = poly1305_update_state h r ∧
+        bytesAt m d (16 * blocks.length) = poly1305_update_blocks blocks ∧
+        bytesAt m' p 24 = (h'.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
+        {sym}_post p count.bv d n m m' 0 ⦄ := by
+  refine call _ ?_
+  rintro s ⟨hp, hc, hn, hst, hd⟩
+  obtain ⟨tr, u, e, frame, post⟩ := run s hp
+  refine ⟨tr, u, e, frame, ?_⟩
+  intro h' hh
+  refine ⟨s.gpr .rdi, s.gpr .rdx, s.mem, u.mem, s.gpr .rcx, hn, hst, hd, hh, ?_⟩
+  rw [← hc]
+  exact post
+"""
+    text += "\nstructure PolyRuns : Prop where\n"
+    for method, prefix, _ in evidence:
+        text += f"  {method} : {prefix}_exec\n"
+    audit = audit_module("x86_64", "Poly1305", "PolyRuns", evidence)
+    return text + "\nend rind.x86_64\n", audit, linkage, constructors
 
 
 def common(rows, arch, symbols, name, needs_pre=False):
@@ -1727,13 +1839,13 @@ def check_sources(path, arch, rows):
             continue
         if path.stem == "VgLinked" and module in linked_modules(arch):
             continue
-        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
+        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgPoly1305") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
             continue
         require(re.fullmatch(rf"Rind\.{ARCH[arch]}\.(?:(?:Aes|AesOps|ChaCha20|MlKem|Rsa)\.)?(?:Funs(?:External)?|AssemblyExternal)"
                              r"|VerifiedGarbage\.Spec\.\w[\w.]*|VerifiedGarbage\.Proof\.Sha512\.Spec", module),
                 f"proof import in {path}: {module}")
     # These callers are compared to their complete Rust bodies during rendering.
-    if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgCurvePrograms", "VgLinked", "VgPbkdf2", "VgSha512"):
+    if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgCurvePrograms", "VgLinked", "VgPbkdf2", "VgSha512", "VgPoly1305"):
         return
     models = [path.stem]
     if path.stem == "VgCurve25519":
@@ -1788,6 +1900,12 @@ if __name__ == "__main__":
         cipher, cipher_audit, cipher_linkage, cipher_constructors = stream(rows, arch)
         families = [("VgChaCha20Poly1305", aead_linkage, aead_constructors),
                     ("VgChaCha20", cipher_linkage, cipher_constructors)]
+        audits = [("VgAeadAudit", aead_audit), ("VgStreamAudit", cipher_audit)]
+        if arch == "x86_64":
+            mac, mac_audit, extra_linkage, extra_constructors = poly1305_update(rows)
+            (out / "VgPoly1305.lean").write_text(mac)
+            audits.append(("VgPoly1305Audit", mac_audit))
+            families.append(("VgPoly1305", extra_linkage, extra_constructors))
         if arch == "aarch64":
             families.append(("VgRsa", *rsa_linkage()))
             families.append(("VgPbkdf2", *pbkdf2_linkage(rows)))
@@ -1796,7 +1914,7 @@ if __name__ == "__main__":
         (out / "VgLinked.lean").write_text(linked(arch, families))
         (out / "VgChaCha20Poly1305.lean").write_text(aead)
         (out / "VgChaCha20.lean").write_text(cipher)
-        for name, audit in (("VgAeadAudit", aead_audit), ("VgStreamAudit", cipher_audit)):
+        for name, audit in audits:
             (dest / target / f"{name}.lean").write_text(audit)
             if sys.argv[2:] == ["--check"]:
                 committed = ROOT / "proofs/Rind" / target / f"{name}.lean"
@@ -1827,6 +1945,7 @@ if __name__ == "__main__":
                  for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
         roots.append("Rind.Aarch64.Generated.VgRsa")
         roots.append("Rind.Aarch64.Generated.VgPbkdf2")
+        roots.append("Rind.X86_64.Generated.VgPoly1305")
         imports = subprocess.check_output(
             ["lake", "query", "--json", *(f"+{root}:transImports" for root in roots)], cwd=ROOT / "proofs")
         for root, line in zip(roots, imports.splitlines(), strict=True):

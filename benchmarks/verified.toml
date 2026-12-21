@@ -2970,7 +2970,7 @@ os = "linux"
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted AVX2 Poly1305 kernel."
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths, whose updates of 512 bytes or more run vendored, scrubbing AVX2 and AVX-512 IFMA routines with unaudited Lean proofs over their own x86_64 model."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]
@@ -2994,7 +2994,7 @@ cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted AVX2 Poly1305 kernel."
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths, whose updates of 512 bytes or more run vendored, scrubbing AVX2 and AVX-512 IFMA routines with unaudited Lean proofs over their own x86_64 model."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]

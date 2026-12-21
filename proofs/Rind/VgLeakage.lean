@@ -5,6 +5,7 @@ public import Rind.VgChaCha20Poly1305
 public import VerifiedGarbage.Spec.MlKem.EncapsH
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 public import VerifiedGarbage.Spec.ChaCha20.Contract
+public import VerifiedGarbage.Spec.Poly1305.Contract
 public import VerifiedGarbage.Spec.EcKey.P256
 public import VerifiedGarbage.Spec.Ecdh.Generic
 public import VerifiedGarbage.Spec.Ecdsa.Verify.Generic
@@ -44,6 +45,9 @@ theorem chacha20Init_eq {M : ISA} (A : Abi M) (stack : Nat) :
 
 theorem chacha20Apply_eq {M : ISA} (A : Abi M) (stack : Nat) :
     chacha20ApplyContract A stack = project (VG.Spec.ChaCha20.applyContract A stack) := rfl
+
+theorem poly1305Update_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    poly1305UpdateContract A stack = project (VG.Spec.Poly1305.updateContract A stack) := rfl
 
 theorem exchange_eq {M : ISA} (A : Abi M) (stack : Nat) :
     exchangeContract A stack =

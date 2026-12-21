@@ -151,6 +151,7 @@ public import Rind.X86_64.VgMlKem768Scrub
 public import Rind.X86_64.VgP256Ct
 public import Rind.X86_64.VgAesGcmCt
 public import Rind.X86_64.VgChaCha20Ct
+public import Rind.X86_64.VgPoly1305Ct
 public import Rind.X86_64.VgChaCha20Poly1305Ct
 public import Rind.X86_64.VgCurve25519Ct
 public import Rind.X86_64.VgHmacCt
@@ -4617,12 +4618,16 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
-/-- info: rind.x86_64.witness.polyUnbounded witnesses rind.x86_64.poly_simd.Unbounded.mac_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+/-- info: rind.x86_64.witness.polyUnbounded witnesses rind.x86_64.poly_simd.Unbounded.mac_spec; outside facts: [∃ o,
+   chacha20.low.x86_64.cpu.HaveIfmaForVgPoly1305.check = Aeneas.Std.Result.ok o,
+ ∃ o, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness poly_simd.Unbounded.mac_spec using witness.polyUnbounded
 
-/-- info: 'rind.x86_64.poly_simd.Unbounded.mac_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.poly_simd.Unbounded.mac_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sysv_x86_64_call.vgpoly1305] -/
 #guard_msgs in
 #print axioms poly_simd.Unbounded.mac_spec
 
@@ -4631,7 +4636,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  ∃ s, chacha20.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s,
  ∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a,
  ∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some b),
- ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+ ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ ∃ o, chacha20.low.x86_64.cpu.HaveIfmaForVgPoly1305.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_sealer using witness.chachaSealer
 
@@ -4639,7 +4645,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  sysv_x86_64_call.chacha20,
- sysv_x86_64_call.vgchacha20] -/
+ sysv_x86_64_call.vgchacha20,
+ sysv_x86_64_call.vgpoly1305] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_sealer
 
@@ -10088,6 +10095,20 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.vg_chacha20_apply_avx512vl_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_chacha20_apply_avx512vl_ct
+
+/-- info: rind.x86_64.vg_poly1305_update_avx2_ct.witness witnesses rind.x86_64.vg_poly1305_update_avx2_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_poly1305_update_avx2_ct using vg_poly1305_update_avx2_ct.witness
+/-- info: 'rind.x86_64.vg_poly1305_update_avx2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_poly1305_update_avx2_ct
+
+/-- info: rind.x86_64.vg_poly1305_update_ifma_ct.witness witnesses rind.x86_64.vg_poly1305_update_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_poly1305_update_ifma_ct using vg_poly1305_update_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_poly1305_update_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_poly1305_update_ifma_ct
 
 /-- info: rind.x86_64.vg_chacha20_poly1305_seal_ifma_ct.witness witnesses rind.x86_64.vg_chacha20_poly1305_seal_ifma_ct; outside facts: [] -/
 #guard_msgs in

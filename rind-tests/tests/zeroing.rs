@@ -511,8 +511,8 @@ fn aead() {
         let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
         let nonce = Nonce::assume_unique_for_key([0xff; 12]);
         let mut sealer = Sealer::new(&key, nonce, &[0xff; 3]).unwrap();
-        // 1045 bytes (= 16 * 64 + 21) populates the 4-way SIMD Poly1305 key
-        // powers while still leaving unused keystream and a partial block.
+        // 1045 bytes runs x86_64's vector Poly1305 update (from 512 bytes)
+        // while still leaving unused keystream and a partial block.
         sealer.update(&mut [0xff; 1045]).unwrap();
         check_zeroed_on_drop(Box::pin(sealer));
     }

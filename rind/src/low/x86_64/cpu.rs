@@ -542,6 +542,18 @@ impl HaveAvx512Vl {
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 IFMA
+/// Poly1305 update runs: AVX, AVX2, AVX-512 F, and AVX512_IFMA. AVX2 is
+/// required by the verified wrapper's feature contract even for the IFMA block path.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveIfmaForVgPoly1305(());
+
+impl HaveIfmaForVgPoly1305 {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | AVX2 | AVX512F | AVX512IFMA).then_some(Self(()))
+    }
+}
+
+/// Proof that the CPU has what pyca/verified-garbage's AVX-512 IFMA
 /// ChaCha20-Poly1305 runs: AVX-512 F and IFMA, with AVX, for its seal, and
 /// AVX2 and AVX-512 VL too for its open, whose AVX-512 VL body takes 449 to
 /// 639 bytes.
@@ -1226,6 +1238,7 @@ mod tests {
                 HaveIfmaForVgChaCha20Poly1305::check().is_some(),
                 expected == "1"
             );
+            assert_eq!(HaveIfmaForVgPoly1305::check().is_some(), expected == "1");
         }
     }
 }

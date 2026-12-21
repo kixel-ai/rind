@@ -66,10 +66,9 @@ fn ct_binsec_chacha20_poly1305() {
     });
 }
 
-// At 1024 bytes Poly1305 computes the powers, initializes four lanes,
-// takes seven eight-block steps and the four-block tail, then folds.
-// The next update reuses the powers and takes eight steps without that
-// tail. Its last byte stays buffered until finish pads the ciphertext.
+// On x86_64 each update hands its whole blocks to verified-garbage's AVX2
+// Poly1305 (BINSEC denies IFMA); on aarch64 the scalar code takes them. The
+// second's last byte stays buffered until finish pads the ciphertext.
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]

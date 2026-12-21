@@ -113,7 +113,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | SDE checks non-VG AES-GCM, Keccak, ML-DSA, Ed448 and Argon2. Lean and BINSEC cover VG. Graviola's AVX-512 sampler reads only the public matrix |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | SDE checks non-VG AES-GCM, Keccak, ML-DSA, Ed448, Argon2, and VG Poly1305. Lean and BINSEC cover the other VG paths. Graviola's AVX-512 sampler reads only the public matrix |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -307,7 +307,7 @@ secret names a zeroing test, or says why it has none.
 - **Exports** `aead::{Algorithm, Key, Nonce, Sealer, Tag, CHACHA20_POLY1305}`
 - **Vectors** `chacha20_poly1305_test` (also sealed in random pieces by the sealer),
   `aws_lc::aead`, standalone Poly1305: `low::generic::poly1305::aws_lc`,
-  `low::generic::poly1305_simd::aws_lc`, `low::generic::poly1305_32::aws_lc`,
+  `low::x86_64::poly1305::test::aws_lc`, `low::generic::poly1305_32::aws_lc`,
   `low::generic::poly1305_32::rfc8439`, `low::generic::poly1305_32::finish_carries_far`
 - **Fuzz target** `fuzz::aead`; `fuzz::sealer`, in pieces the fuzzer picks
 - **Differential test** `crosschecks_symmetric::aead::chacha20_poly1305`,
@@ -316,18 +316,21 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: the key `mid::chacha20poly1305::new`, sealing in pieces
   `mid::chacha20poly1305::test::pieces_match_one_shot`,
   `low::x86_64::chacha20poly1305::paths_match`,
+  `low::x86_64::poly1305::test::stream_matches_26_bit_limbs_across_splits`,
+  `low::x86_64::poly1305::test::ones_carry_far`,
   `low::aarch64::chacha20poly1305::matches_separate_passes`,
   `low::arm::chacha_armv4::neon_matches_nohw`, `low::arm::poly1305::neon_matches_portable`,
-  `low::generic::poly1305_simd::matches_scalar_ct`,
   `low::generic::poly1305_32::matches_hacl_and_generic`,
   `low::generic::mul16::matches_the_wide_product`. Lean checks VG's
   IFMA, NEON and SVE2 seal and open in VgChaCha20Poly1305Ct for
-  [x86_64](proofs/Rind/X86_64/VgChaCha20Poly1305Ct.lean) and [aarch64](proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean)
-  and aws-lc's NEON routines in [ChaCha20Poly1305Asm](proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean).
+  [x86_64](proofs/Rind/X86_64/VgChaCha20Poly1305Ct.lean) and [aarch64](proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean).
+  VgPoly1305Ct covers the x86_64 AVX2 and IFMA update routines
+  ([proofs/Rind/X86_64/VgPoly1305Ct.lean](proofs/Rind/X86_64/VgPoly1305Ct.lean)).
+  SDE: `low::x86_64::poly1305::test::ct_sde_poly1305`; aws-lc's NEON routines are covered in [ChaCha20Poly1305Asm](proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean).
   The IFMA and NEON wrappers run in `low::x86_64::chacha20poly1305::ct_binsec_chacha20poly1305_ifma`
   and `test::binsec::ct_binsec_chacha20_poly1305_neon`.
   BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, incremental sealing with 1024- and
-  1089-byte pieces on x86_64 (AVX2 where available) and aarch64 (NEON) in
+  1089-byte pieces on x86_64 (AVX2 where available) and aarch64 (scalar) in
   `test::binsec::ct_binsec_chacha20_poly1305_sealer`, and on aarch64 the Rust around VG's SVE2
   seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg`;
   qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`

@@ -3547,7 +3547,6 @@ chacha_sealer_items() {
     items rind/src/low/aarch64/chacha20.rs '    pub(crate) fn cipher('
 }
 check_quote ChaChaSealerModel chacha_sealer_items
-check_quote Poly1305Drivers cat rind/src/low/x86_64/poly1305.rs
 gcm_items() {
     items rind/src/aead/gcm.rs 'pub enum TagLength {' 'impl TagLength {' "pub struct Iv<'a>(&'a [u8]);" \
         'pub struct Key {' 'impl Key {' 'pub struct Tag {' 'impl AsRef<[u8]> for Tag {'
@@ -5453,10 +5452,12 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque crate::low::x86_64::aes_gcm_avx::aead
 translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" \
     --include crate::low::generic::poly1305 \
-    --include crate::low::generic::poly1305_simd \
-    --start-from crate::low::generic::poly1305_simd::State::new \
-    --start-from crate::low::generic::poly1305_simd::State::add_bytes \
-    --start-from crate::low::generic::poly1305_simd::State::finish \
+    --include crate::low::x86_64::poly1305 \
+    --start-from crate::low::x86_64::poly1305::Unbounded::new \
+    --start-from crate::low::x86_64::poly1305::Unbounded::add_bytes \
+    --start-from crate::low::x86_64::poly1305::Unbounded::finish \
+    --opaque crate::low::x86_64::poly1305::update_ifma \
+    --opaque crate::low::x86_64::poly1305::update_avx2 \
     --include crate::low::x86_64::chacha20poly1305::seal \
     --include crate::low::x86_64::chacha20poly1305::open \
     --include crate::low::generic::chacha20poly1305 \
@@ -6064,8 +6065,9 @@ for file in P256Agree P256 P256Ecdsa P384Keygen P384Ecdsa P384Signature; do
     fi
 done
 
-# Only x86_64 dispatches Poly1305. AArch64 uses the translated scalar
-# constructor directly and imports its own ChaCha20 cipher proof.
+# Only x86_64 dispatches Poly1305, to VG's updates. AArch64 uses the
+# translated scalar constructor directly and imports its own ChaCha20 cipher
+# proof.
 cat >proofs/Rind/Aarch64/Poly1305Unbounded.lean <<'LEAN'
 module
 public import Rind.Aarch64.Poly1305Finish
@@ -6105,8 +6107,9 @@ theorem mac_spec (k : Std.Array U8 32#usize) (xs : List (Slice U8)) :
 end Unbounded
 end rind.aarch64.poly_simd
 LEAN
+# Only x86_64's updates run VG's routines, whose executions it takes as `polys`.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
-    s/ (poly_simd\.choose_spec runs)//
+    s/ (polys : poly_simd\.RunsPoly)//; s/ polys\b//g
     s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/ChaChaSealer.lean >proofs/Rind/Aarch64/ChaChaSealer.lean
 # Ed448 calls the portable point routines directly on aarch64.

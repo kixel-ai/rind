@@ -250,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_cbc_vaes_avx2, hmac, expand_mask, x25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
+        test: [aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_cbc_vaes_avx2, hmac, poly1305, expand_mask, x25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
