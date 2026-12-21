@@ -1440,6 +1440,48 @@ def decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt : (
   let esize := (8 <<< scale)
   (execute_aarch64_instrs_memory_vector_single_no_wb datasize esize m memop n nontemporal replicate selem t tagchecked wback)
 
+def execute_aarch64_instrs_memory_vector_single_no_wb_lane_store (_datasize : Nat) (esize : Nat) (index : Nat) (m : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (replicate : Bool) (selem : Nat) (t__arg : Nat) (_tagchecked : Bool) (wback : Bool) : SailM Unit := do
+  let address ← (( do
+    if ((n == 31) : Bool)
+    then
+      (do
+        (CheckSPAlignment ())
+        (SP_read ()))
+    else
+      (do
+        (X_read n 64)) ) : SailM (BitVec 64) )
+  if replicate || selem != 1 || memop != MemOp_STORE || esize != 32 then reject else pure ()
+  let rval ← V_read t__arg 128
+  Mem_set address 4 (rval.extractLsb' (index * esize) 32)
+  let offs := 4#64
+  if (wback : Bool)
+  then
+    (do
+      let offs ← (( do
+        if ((m != 31) : Bool)
+        then
+          (do
+            (X_read m 64))
+        else (pure offs) ) : SailM (BitVec 64) )
+      if ((n == 31) : Bool)
+      then (SP_set (address + offs))
+      else (X_set n 64 (address + offs)))
+  else (pure ())
+
+def decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt : (BitVec 5)) (Rn : (BitVec 5)) (size : (BitVec 2)) (S : (BitVec 1)) (opcode : (BitVec 3)) (_o2 : (BitVec 1)) (R : (BitVec 1)) (L : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let n := (BitVec.toNat Rn)
+  let m := 31
+  let wback : Bool := false
+  let nontemporal : Bool := false
+  let tagchecked : Bool := (wback || (n != 31))
+  let init_scale := (BitVec.toNat (opcode.extractLsb' 1 2))
+  let scale : Nat := init_scale
+  let selem := ((BitVec.toNat ((opcode.extractLsb' 0 1) ++ R)) + 1)
+  if scale != 2 || size != 0 || selem != 1 || L != 0 then reject else pure ()
+  let index := (Q ++ S).toNat
+  (execute_aarch64_instrs_memory_vector_single_no_wb_lane_store 128 32 index m MemOp_STORE n nontemporal false selem t tagchecked wback)
+
 def execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize : Nat) (elements : Nat) (esize : Nat) (m : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (rpt : Nat) (selem : Nat) (t : Nat) (_tagchecked : Bool) (wback : Bool) : SailM Unit := do
   let address ← (( do
     if ((n == 31) : Bool)
@@ -3370,6 +3412,7 @@ def run : Fields → SailM Unit
   | .ld1S Rt Rn size S opcode o2 R L Q => decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb Rt Rn size S opcode o2 R L Q
   | .ld4r Rt Rn size S opcode o2 R L Q => decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb Rt Rn size S opcode o2 R L Q
   | .ld4rPost Rt Rn size S opcode Rm R L Q => decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc Rt Rn size S opcode Rm R L Q
+  | .st1S Rt Rn size S opcode o2 R L Q => decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb Rt Rn size S opcode o2 R L Q
   | .ld1 Rt Rn size opcode L Q => decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb Rt Rn size opcode L Q
   | .ld1Post Rt Rn size opcode Rm L Q => decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc Rt Rn size opcode Rm L Q
   | .ld2Post Rt Rn size opcode Rm L Q => decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc Rt Rn size opcode Rm L Q

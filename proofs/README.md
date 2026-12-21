@@ -2057,7 +2057,7 @@ Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, byte reversal within
 scalar containers, SP alignment for unscaled scalar transfers, polynomial products,
-MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1,
+MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1 and ST1,
 SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
 replacements to the captured Sail definitions remains trusted. The
@@ -2080,9 +2080,28 @@ extracts the symbol from the AArch64 release library and runs
 checks the bytes hold the proven words (`released`, from which
 `placed_release` gives the contract's code hypothesis), then executes one to
 three blocks from unaligned input with two chaining values and compares the
-result, ABI, memory and traces with the contract as a differential test. The
-Rust dispatcher `sha1_compress_blocks` stays opaque to the translation, so no
-wrapper axiom or mark rests on this contract yet.
+result, ABI, memory and traces with the contract as a differential test.
+
+[`contract`](Rind/Aarch64/Sha1HwRoutine.lean) proves the crypto-extension
+`sha1_block_data_order_hw` the same way, for any table holding FIPS 180-4's
+constants and any digest, input and table separate from the 16-byte frame:
+it stores the same fold, writes only the digest and the frame, preserves
+x18–x30, SP, v8–v15 and v23–v31, and fetches and accesses exactly the public
+addresses of [`Contract`](Rind/Aarch64/Sha1HwContract.lean). Sail's SHA1C,
+SHA1P, SHA1M, SHA1H, SHA1SU0 and SHA1SU1 run four rounds or schedule words per
+instruction; `Sha1HwBlock.lean` relates each group of four to
+[`HolSha1`](Rind/HolSha1.lean)'s steps and schedule, partly by `bv_decide`.
+The code's only relocations are the table's ADRP and ADD, which
+`ArmPilot.Symbol`'s `adrp_page` and `add_low` resolve as the linker does.
+[Sha1HwCheck.lean](Sha1HwCheck.lean) checks that the release bytes hold the
+proven words with both immediates zero, that the relocations are exactly
+those two with no addend, and that their target holds the constants, from
+which `placed_release` gives the code hypothesis for the symbol linked at
+address 0 with the table anywhere ADRP reaches. At another address `Placed`
+is `ArmPilot.Symbol`'s model of the linker resolving the same checked words.
+The check then runs the linked symbol on the release table, off its page,
+like the scalar check. The Rust dispatcher `sha1_compress_blocks` stays opaque to the
+translation, so no wrapper axiom or mark rests on either contract yet.
 
 `sh/subshell.sh vg -- admin/prove lean ArmPilot` builds the standalone
 library and replays the pilot and all local imports through a fresh Lean

@@ -23,6 +23,7 @@ NOTICE = """-- SPDX-License-Identifier: BSD-3-Clause-Clear
 """
 PILOT = {
     "ld1S": "decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb",
+    "st1S": "decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb",
     "strQReg": "decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register",
     "subhn": "decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow",
     "andI": "decode_and_log_imm_aarch64_instrs_integer_logical_immediate",
@@ -705,20 +706,25 @@ def structures(decode, run):
         header = header.replace(f"({arg} ", f"(_{arg} ")
     addr = run[run.index("  let address ← (( do\n"):run.index("  let offs :")]
     wb = run[run.index("  if (wback : Bool)"):]
-    if "decode_ld1_advsimd_sngl_" in decode:
-        # Only LD1 {Vt.S}[index], [Xn]. The single iteration starts at offset zero.
-        require(decode, "| 2 =>", "let index : Nat := (BitVec.toNat (Q +++ S))", "let wback : Bool := false")
+    if "_advsimd_sngl_" in decode and ("decode_ld1_" in decode or "decode_st1_" in decode):
+        # Only LD1 and ST1 {Vt.S}[index], [Xn]. The single iteration starts
+        # at offset zero. L selects the arm; each keeps its one memory event.
+        load = "decode_ld1_" in decode
+        op = "LOAD" if load else "STORE"
+        require(decode, "| 2 =>", "let index : Nat := (BitVec.toNat (Q +++ S))", "let wback : Bool := false",
+                "if ((L == 1#1) : Bool)\n    then MemOp_LOAD\n    else MemOp_STORE")
         require(run, "(V_read t 128)", "(Elem_set rval index esize (← (Mem_read (address + offs) ebytes accdesc)))",
-                "(V_set t 128 rval)")
-        decode = decode.split("  let replicate")[0].replace("(o2 :", "(_o2 :") + """  if scale != 2 || size != 0 || selem != 1 || L != 1 then reject else pure ()
+                "(V_set t 128 rval)", "(Mem_set (address + offs) ebytes accdesc (← (Elem_read rval index esize)))")
+        decode = decode.split("  let replicate")[0].replace("(o2 :", "(_o2 :") + f"""  if scale != 2 || size != 0 || selem != 1 || L != {int(load)} then reject else pure ()
   let index := (Q ++ S).toNat
-  """ + decode.splitlines()[-1].strip().replace("datasize esize index m memop", "128 32 index m MemOp_LOAD").replace("replicate selem", "false selem")
+  """ + decode.splitlines()[-1].strip().replace("datasize esize index m memop", f"128 32 index m MemOp_{op}").replace("replicate selem", "false selem")
         header = header.replace("(datasize ", "(_datasize ")
-        body = """  if replicate || selem != 1 || memop != MemOp_LOAD || esize != 32 then reject else pure ()
+        body = f"""  if replicate || selem != 1 || memop != MemOp_{op} || esize != 32 then reject else pure ()
   let rval ← V_read t__arg 128
-  let element ← Mem_read address 4
+""" + ("""  let element ← Mem_read address 4
   V_set t__arg 128 (replaceBits rval (index * esize) element)
-  let offs := 4#64
+""" if load else """  Mem_set address 4 (rval.extractLsb' (index * esize) 32)
+""") + """  let offs := 4#64
 """
     elif single:
         # LD4R first matches LD4. Keep only its replicate arm (scale 3).
@@ -1348,10 +1354,11 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
 """
         if name.startswith("execute_aarch64_instrs_memory_vector_"):
             decode, run = structures(decode, run)
-            if key == "ld1S":
-                # Specialize the non-replicating arm separately from LD4R.
-                decode, run = decode.replace(name, name + "_lane"), run.replace(name, name + "_lane")
-                name += "_lane"
+            if key in ("ld1S", "st1S"):
+                # Specialize each non-replicating arm separately from LD4R.
+                lane = "_lane" if key == "ld1S" else "_lane_store"
+                decode, run = decode.replace(name, name + lane), run.replace(name, name + lane)
+                name += lane
         if key.startswith("sha"):
             decode = re.sub(r"\(← \(HaveSHA(?:1|256|512)Ext \(\)\)\)", "true", decode)
             run = sha_body(key, run, defs)

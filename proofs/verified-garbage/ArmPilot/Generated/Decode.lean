@@ -81,6 +81,7 @@ inductive Fields where
   | ld1S (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (S : BitVec 1) (opcode : BitVec 3) (o2 : BitVec 1) (R : BitVec 1) (L : BitVec 1) (Q : BitVec 1)
   | ld4r (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (S : BitVec 1) (opcode : BitVec 3) (o2 : BitVec 1) (R : BitVec 1) (L : BitVec 1) (Q : BitVec 1)
   | ld4rPost (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (S : BitVec 1) (opcode : BitVec 3) (Rm : BitVec 5) (R : BitVec 1) (L : BitVec 1) (Q : BitVec 1)
+  | st1S (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (S : BitVec 1) (opcode : BitVec 3) (o2 : BitVec 1) (R : BitVec 1) (L : BitVec 1) (Q : BitVec 1)
   | ld1 (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (opcode : BitVec 4) (L : BitVec 1) (Q : BitVec 1)
   | ld1Post (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (opcode : BitVec 4) (Rm : BitVec 5) (L : BitVec 1) (Q : BitVec 1)
   | ld2Post (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (opcode : BitVec 4) (Rm : BitVec 5) (L : BitVec 1) (Q : BitVec 1)
@@ -331,6 +332,12 @@ def dispatch (w : BitVec 32) : Option Fields :=
     if w &&& 0xbfe02000 = 0x0de02000 then
       some (.ld4rPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
         (w.extractLsb' 12 1) (w.extractLsb' 13 3) (w.extractLsb' 16 5)
+        (w.extractLsb' 21 1) (w.extractLsb' 22 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 500
+    if w &&& 0xbfff2000 = 0x0d000000 then
+      some (.st1S (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 12 1) (w.extractLsb' 13 3) (w.extractLsb' 16 1)
         (w.extractLsb' 21 1) (w.extractLsb' 22 1) (w.extractLsb' 30 1))
     else
     -- SEE < 508

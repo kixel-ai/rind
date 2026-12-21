@@ -919,7 +919,8 @@ result_inputs() {
     local -a helpers=(check_count sample_memory_gib hold files_hash rooted_hash result_key result_hash workflow_job)
     local -a asm=(triple build_asm asm_block rind_symbol rind_index relocations symbol_bounds
         rind_static resolve_calls symbol_aligned stable_name)
-    local -a isa=(rind_isa build_aarch64_asm rind_text olean_audit repo_closure lean_check)
+    local -a isa=(rind_isa build_aarch64_asm routine_layout relocation_data rind_text olean_audit repo_closure
+        lean_check)
     local -a cache=(artifact_cache cached cached_locked cancel_on_exit cancel_jobs stop_tree)
     local -a paths=(thirdparty/s2n-bignum .github/actions/nix .github/actions/prove admin/memory-budget)
     case $job in
@@ -947,7 +948,7 @@ result_inputs() {
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
             admin/drop-glue admin/drop-glue.rs admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
-            helpers+=(bytes fork_unchanged object_routine routine_layout relocation_data hol_axioms hol_axioms_print hol_light_compile)
+            helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,aarch64,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
@@ -2426,11 +2427,20 @@ rind_text() {
     od -An -v -tx1 -w16 "$1" | awk '{ $1 = $1; gsub(/ /, ""); printf "text %04x %s\n", 16 * (NR - 1), $0 }'
 }
 
-# The scalar SHA-1 contract executes the release symbol directly in Sail.
+# The SHA-1 contracts execute the release symbols directly in Sail. The
+# crypto-extension routine reads its table through ADRP and ADD, so its check
+# also reads their relocations and the bytes of their target.
 # Like rind_isa, the scoped check takes the scratch lock around the rlib.
 build_aarch64_asm() {
+    local found obj sym section value size
     build_asm aarch64
     rind_static aarch64 rind::low::aarch64::sha1::sha1_block_data_order_nohw "$out/sha1-nohw.bin"
+    found=$(rind_symbol aarch64 rind::low::aarch64::sha1::sha1_block_data_order_hw)
+    read -r obj sym <<<"$found"
+    read -r section value size < <(symbol_bounds "$obj" "$sym")
+    rm -rf "$out/sha1-hw.bin.data"
+    routine_layout "$obj" "$section" $((16#$value)) $((16#$value + 16#$size)) "$out/sha1-hw.bin"
+    relocation_data "$obj" "$out/sha1-hw.bin.relocs" "$out/sha1-hw.bin.data" aarch64
 }
 
 # Checks that each function rind proves in its own extension of VG's AArch64
@@ -6946,7 +6956,7 @@ fi
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # Scoped runs never write a whole-run key or summary.
 if [[ ${#modules[@]} -gt 0 ]]; then
-    if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Nohw"* ]]; then
+    if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Nohw"* || " ${modules[*]} " == *" Rind.Aarch64.Sha1Hw"* ]]; then
         (hold scratch && build_aarch64_asm)
     fi
     hold_lean_host
@@ -6954,9 +6964,16 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     cd proofs
     lean_deps
     # Lake resolves a bare target name as a library before looking for a module.
-    lake_build "${modules[@]/#/+}"
+    # Each SHA-1 check imports its routine, which a module below it leaves unbuilt.
+    scoped_targets=("${modules[@]/#/+}")
+    [[ " ${modules[*]} " != *" Rind.Aarch64.Sha1Nohw"* ]] || scoped_targets+=(+Rind.Aarch64.Sha1NohwRoutine)
+    [[ " ${modules[*]} " != *" Rind.Aarch64.Sha1Hw"* ]] || scoped_targets+=(+Rind.Aarch64.Sha1HwRoutine)
+    lake_build "${scoped_targets[@]}"
     if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Nohw"* ]]; then
         lean_check --run Sha1NohwCheck.lean "../$out/sha1-nohw.bin"
+    fi
+    if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Hw"* ]]; then
+        lean_check --run Sha1HwCheck.lean "../$out/sha1-hw.bin"{,.relocs,.data}
     fi
     if [[ " ${modules[*]} " == *" Rind.X86_64.Kraken "* ]]; then
         kraken_bytes
@@ -7031,7 +7048,7 @@ if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
     result_shell=prove result_hash "$out/lean-normalized" lean admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
-        "$out/sha1-nohw.bin" \
+        "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
@@ -7064,6 +7081,7 @@ cd proofs
 echo "admin/prove: building Lean proofs" >&2
 lake_build
 lean_check --run Sha1NohwCheck.lean "../$out/sha1-nohw.bin"
+lean_check --run Sha1HwCheck.lean "../$out/sha1-hw.bin"{,.relocs,.data}
 kraken_bytes
 ../admin/spec-tests/check-core-models placement
 # The generation reads the proofs the build just checked, using the drivers
