@@ -57,6 +57,9 @@ def rsaPublicState : State where
   rd := [⟨0x2000, 128⟩, ⟨0x3000, 1⟩, ⟨0x4000, 64⟩, ⟨0x6008, 32⟩]
   wr := [⟨0x1000, 64⟩, ⟨0x8000, 896⟩]
 
+@[expose] def rsaWords (m : Mem) (p : Addr) (n : Nat) :=
+  (List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64
+
 /-- The precomputed modulus and exponent are public. The input buffer's
 address and length are public, but its contents are not. The four stack
 arguments follow the return address and the inlined call needs a free slot. -/
@@ -88,13 +91,10 @@ arguments follow the return address and the inlined call needs a free slot. -/
     (∀ r ∈ [Reg.rdi, .rsi, .rdx, .rcx, .r8, .r9, .rsp], s₁.gpr r = s₂.gpr r) ∧
       stackArg s₁ 0 = stackArg s₂ 0 ∧ stackArg s₁ 1 = stackArg s₂ 1 ∧ stackArg s₁ 2 = stackArg s₂ 2 ∧
       stackArg s₁ 3 = stackArg s₂ 3 ∧
-      publicWords s₁.mem (s₁.gpr .rdx) (s₁.gpr .rcx).toNat =
-        publicWords s₂.mem (s₂.gpr .rdx) (s₂.gpr .rcx).toNat ∧
+      rsaWords s₁.mem (s₁.gpr .rdx) (s₁.gpr .rcx).toNat =
+        rsaWords s₂.mem (s₂.gpr .rdx) (s₂.gpr .rcx).toNat ∧
       bytes s₁.mem (s₁.gpr .r8) (s₁.gpr .r9).toNat =
         bytes s₂.mem (s₂.gpr .r8) (s₂.gpr .r9).toNat
-where
-  publicWords (m : Mem) (p : Addr) (n : Nat) :=
-    (List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64
 
 theorem vg_rsa_public_precomputed_checked_ifma_ct :
     ConstantTime X86_64.isa rsaPublicPrecomputedInputs.pre rsaPublicPrecomputedInputs.pub
@@ -168,9 +168,88 @@ theorem rsaCrtState_pre : (Proof.Bignum.X86_64.crtContractP.clearN 2).pre rsaCrt
 theorem rsaCrt_pub (s : State) : (Proof.Bignum.X86_64.crtContractP.clearN 2).pub s s := by
   simp [Contract.clearN, Proof.Bignum.X86_64.crtContractP, Proof.Bignum.X86_64.crtContract]
 
+/-- The precomputed CRT input layout, including the two nested return slots.
+Only the modulus prefix of the precomputation is public. Both registrations
+below check this input contract by definitional equality. -/
+@[expose] def rsaCrtInputs : Inputs X86_64.isa where
+  pre s :=
+    let out : Region := ⟨s.gpr .rdi, (s.gpr .rsi).toNat⟩
+    let n : Region := ⟨s.gpr .rdx, (s.gpr .rcx).toNat⟩
+    let inp : Region := ⟨s.gpr .r8, (s.gpr .r9).toNat⟩
+    let p : Region := ⟨stackArg s 0, (stackArg s 1).toNat⟩
+    let q : Region := ⟨stackArg s 2, (stackArg s 3).toNat⟩
+    let dp : Region := ⟨stackArg s 4, (stackArg s 5).toNat⟩
+    let dq : Region := ⟨stackArg s 6, (stackArg s 7).toNat⟩
+    let qi : Region := ⟨stackArg s 8, (stackArg s 9).toNat⟩
+    let scr : Region := ⟨stackArg s 10, (stackArg s 11).toNat * 8⟩
+    let pr : Region := ⟨stackArg s 12, (stackArg s 13).toNat * 8⟩
+    let args : Region := ⟨stackArgAddr s 0, 112⟩
+    let ret : Region := ⟨s.gpr .rsp, 8⟩
+    ((s.gpr .rsp).toNat + 120 ≤ 2 ^ 64 ∧
+      s.rd = [n, inp, p, q, dp, dq, qi, pr, args] ∧ s.wr = [out, scr] ∧
+      out.Disjoint n ∧ out.Disjoint inp ∧ out.Disjoint p ∧ out.Disjoint q ∧ out.Disjoint dp ∧
+      out.Disjoint dq ∧ out.Disjoint qi ∧ out.Disjoint pr ∧ out.Disjoint scr ∧ out.Disjoint args ∧
+      n.Disjoint scr ∧ inp.Disjoint scr ∧ p.Disjoint scr ∧ q.Disjoint scr ∧ dp.Disjoint scr ∧
+      dq.Disjoint scr ∧ qi.Disjoint scr ∧ pr.Disjoint scr ∧ scr.Disjoint args ∧
+      ret.Disjoint out ∧ ret.Disjoint n ∧ ret.Disjoint inp ∧ ret.Disjoint p ∧ ret.Disjoint q ∧
+      ret.Disjoint dp ∧ ret.Disjoint dq ∧ ret.Disjoint qi ∧ ret.Disjoint pr ∧ ret.Disjoint scr ∧
+      ret.Disjoint args ∧
+      (s.gpr .rdi).toNat + (s.gpr .rsi).toNat ≤ 2 ^ 64 ∧ (s.gpr .rdx).toNat + (s.gpr .rcx).toNat ≤ 2 ^ 64 ∧
+      (s.gpr .r8).toNat + (s.gpr .r9).toNat ≤ 2 ^ 64 ∧ (stackArg s 0).toNat + (stackArg s 1).toNat ≤ 2 ^ 64 ∧
+      (stackArg s 2).toNat + (stackArg s 3).toNat ≤ 2 ^ 64 ∧ (stackArg s 4).toNat + (stackArg s 5).toNat ≤ 2 ^ 64 ∧
+      (stackArg s 6).toNat + (stackArg s 7).toNat ≤ 2 ^ 64 ∧ (stackArg s 8).toNat + (stackArg s 9).toNat ≤ 2 ^ 64 ∧
+      (stackArg s 10).toNat + (stackArg s 11).toNat * 8 ≤ 2 ^ 64 ∧
+      (stackArg s 12).toNat + (stackArg s 13).toNat * 8 ≤ 2 ^ 64 ∧
+      (64 ≤ (s.gpr .rcx).toNat ∧ (s.gpr .rcx).toNat ≤ 1024) ∧ (s.gpr .rsi).toNat = (s.gpr .rcx).toNat ∧
+      (s.gpr .r9).toNat = (s.gpr .rcx).toNat ∧ 1 ≤ (stackArg s 1).toNat ∧
+      (stackArg s 1).toNat < (s.gpr .rcx).toNat ∧ 1 ≤ (stackArg s 3).toNat ∧
+      (stackArg s 3).toNat < (s.gpr .rcx).toNat ∧ (stackArg s 5).toNat = (stackArg s 1).toNat ∧
+      (stackArg s 9).toNat = (stackArg s 1).toNat ∧ (stackArg s 7).toNat = (stackArg s 3).toNat ∧
+      16 * (s.gpr .rcx).toNat + 32 ≤ (stackArg s 11).toNat ∧
+      (stackArg s 13).toNat = layoutSize (s.gpr .rcx).toNat (stackArg s 1).toNat
+        (stackArg s 3).toNat ∧
+      precomputed (bytes s.mem (s.gpr .rdx) (s.gpr .rcx).toNat)
+        (bytes s.mem (stackArg s 0) (stackArg s 1).toNat)
+        (bytes s.mem (stackArg s 2) (stackArg s 3).toNat) =
+        some (rsaWords s.mem (stackArg s 12) (stackArg s 13).toNat)) ∧
+      Clear (holeN (s.gpr .rsp) 2) s
+  pub s₁ s₂ :=
+    ((∀ r ∈ [Reg.rdi, .rsi, .rdx, .rcx, .r8, .r9, .rsp], s₁.gpr r = s₂.gpr r) ∧
+      stackArg s₁ 0 = stackArg s₂ 0 ∧ stackArg s₁ 1 = stackArg s₂ 1 ∧ stackArg s₁ 2 = stackArg s₂ 2 ∧
+      stackArg s₁ 3 = stackArg s₂ 3 ∧ stackArg s₁ 4 = stackArg s₂ 4 ∧ stackArg s₁ 5 = stackArg s₂ 5 ∧
+      stackArg s₁ 6 = stackArg s₂ 6 ∧ stackArg s₁ 7 = stackArg s₂ 7 ∧ stackArg s₁ 8 = stackArg s₂ 8 ∧
+      stackArg s₁ 9 = stackArg s₂ 9 ∧ stackArg s₁ 10 = stackArg s₂ 10 ∧ stackArg s₁ 11 = stackArg s₂ 11 ∧
+      bytes s₁.mem (s₁.gpr .rdx) (s₁.gpr .rcx).toNat =
+        bytes s₂.mem (s₂.gpr .rdx) (s₂.gpr .rcx).toNat) ∧
+      stackArg s₁ 12 = stackArg s₂ 12 ∧ stackArg s₁ 13 = stackArg s₂ 13 ∧
+      publicPrefix s₁.mem (stackArg s₁ 12) (s₁.gpr .rcx).toNat =
+        publicPrefix s₂.mem (stackArg s₂ 12) (s₂.gpr .rcx).toNat
+where
+  modulusSize (n : Nat) := (n + 7) / 8
+  factorSize (n : Nat) := max 2 (modulusSize n)
+  layoutSize (n p q : Nat) := 2 * modulusSize n + factorSize p + factorSize q
+  publicPrefix (m : Mem) (p : Addr) (n : Nat) :=
+    (rsaWords m p (2 * modulusSize n)).map (·.toNat)
+  integer (bs : List (BitVec 8)) := bs.foldl (fun x b => 256 * x + b.toNat) 0
+  limbs (x w : Nat) := (List.range w).map fun i => BitVec.ofNat 64 (x / 2 ^ (64 * i))
+  factorR2 (bs : List (BitVec 8)) :=
+    let w := factorSize bs.length
+    limbs (2 ^ (128 * w) % integer bs) w
+  modulusData (bs : List (BitVec 8)) :=
+    let n := integer bs
+    let w := modulusSize bs.length
+    if n % 2 == 1 && 2 ^ 511 ≤ n && n < 2 ^ 8192 && 256 ^ (bs.length - 1) ≤ n then
+      some (limbs n w ++ limbs (2 ^ (128 * w) % n) w)
+    else none
+  precomputed (n p q : List (BitVec 8)) :=
+    if integer p * integer q = integer n then
+      (modulusData n).map fun ws => ws ++ factorR2 p ++ factorR2 q
+    else none
+
+set_option exponentiation.threshold 8192
+
 theorem vg_rsa_private_crt_precomputed_ifma_ct :
-    ConstantTime X86_64.isa (Proof.Bignum.X86_64.crtContractP.clearN 2).pre
-      (Proof.Bignum.X86_64.crtContractP.clearN 2).pub
+    ConstantTime X86_64.isa rsaCrtInputs.pre rsaCrtInputs.pub
       (Cosim.ProgsX86_64.crt Impl.Rsa.X86_64.CrtIfma.lay2048) :=
   rind.vg.x86_64.vg_rsa_private_crt_precomputed_ifma.ct
 
@@ -179,8 +258,7 @@ theorem vg_rsa_private_crt_precomputed_ifma_ct.witness :
   rind.vg.x86_64.vg_rsa_private_crt_precomputed_ifma.paired rsaCrt_pub ⟨rsaCrtState, rsaCrtState_pre⟩
 
 theorem vg_rsa_private_crt_precomputed_ifma512_ct :
-    ConstantTime X86_64.isa (Proof.Bignum.X86_64.crtContractP.clearN 2).pre
-      (Proof.Bignum.X86_64.crtContractP.clearN 2).pub
+    ConstantTime X86_64.isa rsaCrtInputs.pre rsaCrtInputs.pub
       (Cosim.ProgsX86_64.crt Impl.Rsa.X86_64.CrtIfma.lay2048z) :=
   rind.vg.x86_64.vg_rsa_private_crt_precomputed_ifma512.ct
 
