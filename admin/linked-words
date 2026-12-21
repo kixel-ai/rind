@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Check rind's proven AArch64 functions in a linked binary.
+
+usage: admin/linked-words TOOLS INDEX RLIB LISTING DIR
+
+The word-by-word Sail theorems (`Paired im.Runs`) take `Loaded im.direct`:
+each unrelocated word as emitted, each ADRP/ADD pair addressing its static,
+and each BL encoding its callee's address, so no veneer runs. This links
+rind's release rlib with lld, rooted at every AArch64 `function` that
+`rind-asm aarch64` lists in LISTING, and checks those three facts for every
+word of each. INDEX is admin/prove's `rind_index aarch64`; DIR receives the
+binary. One link is evidence for rind's own objects, not for a consumer's
+link, which the theorems leave as their hypothesis.
+"""
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+
+CALL26, PAGE, LOW = "R_AARCH64_CALL26", "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC"
+
+
+def fail(message):
+    sys.exit(f"admin/linked-words: {message}")
+
+
+def listing(path):
+    """Each AArch64 function's words, relocations by offset and static paths by name."""
+    functions, current = {}, None
+    for line in Path(path).read_text().splitlines():
+        kind, *rest = line.split(" ")
+        if kind in ("function", "block"):
+            current = rest[0] if kind == "function" and rest[0].startswith("rind::low::aarch64::") else None
+            if current:
+                functions[current] = {"words": [], "relocs": {}, "statics": {}}
+        elif current is None:
+            continue
+        elif kind == "insn":
+            functions[current]["words"].append(int(rest[0], 16))
+        elif kind == "reloc":
+            off, type_, target = rest
+            functions[current]["relocs"][int(off)] = (type_, target)
+        elif kind == "static":
+            functions[current]["statics"][rest[0]] = rest[1]
+        else:
+            fail(f"unexpected {kind} line in {current}")
+    return functions
+
+
+def main():
+    tools, index, rlib, path, out = map(Path, sys.argv[1:])
+    symbols = {}
+    for line in index.read_text().splitlines():
+        _, symbol, demangled = line.split("\t")
+        for key in {symbol, demangled}:
+            symbols.setdefault(key, set()).add(symbol)
+
+    def symbol(path):
+        found = symbols.get(path, set())
+        if len(found) != 1:
+            fail(f"rind's aarch64 build defines {path} {len(found)} times")
+        return next(iter(found))
+
+    functions = listing(path)
+    if not any(t == CALL26 for f in functions.values() for t, _ in f["relocs"].values()):
+        fail(f"{path} lists no direct call")
+    roots = [symbol(name) for name in functions]
+    out.mkdir(parents=True, exist_ok=True)
+    binary = out / "linked"
+    # lld relaxes a near ADRP/ADD pair to NOP and ADR by default, a form the
+    # theorems do not cover yet. Unwind tables name std's personality
+    # routine, which nothing here runs.
+    subprocess.run([tools / "rust-lld", "-flavor", "gnu", "-o", binary, "--gc-sections", "--no-relax",
+                    "-e", roots[0], "--defsym=rust_eh_personality=0",
+                    *(f"--undefined={root}" for root in roots), rlib], check=True)
+
+    address = {}
+    for line in subprocess.check_output([tools / "llvm-nm", "--defined-only", binary], text=True).splitlines():
+        value, _, name = line.split(" ", 2)
+        address[name] = int(value, 16)
+    headers = subprocess.check_output([tools / "llvm-objdump", "-h", binary], text=True)
+    text_at = re.findall(r"^\s*\d+ \.text\s+[0-9a-f]+ ([0-9a-f]+) TEXT$", headers, re.M)
+    if len(text_at) != 1:
+        fail(f"{binary} has {len(text_at)} .text sections")
+    subprocess.run([tools / "llvm-objcopy", f"--dump-section=.text={out / 'text'}", binary, out / "copy"],
+                   check=True)
+    text, start = (out / "text").read_bytes(), int(text_at[0], 16)
+
+    def word(pc):
+        if not (start <= pc and pc + 4 <= start + len(text)):
+            fail(f"{pc:#x} is outside .text")
+        return struct.unpack_from("<I", text, pc - start)[0]
+
+    def target(function, name):
+        base, _, addend = re.fullmatch(r"([^+]+)(\+0x([0-9a-f]+))?", name).groups()
+        return address[symbol(function["statics"][base])] + int(addend or "0", 16)
+
+    calls = 0
+    for name, function in functions.items():
+        entry = address[symbol(name)]
+        for i, want in enumerate(function["words"]):
+            pc, got = entry + 4 * i, word(entry + 4 * i)
+            type_, dest = function["relocs"].get(4 * i, (None, None))
+            if type_ is None:
+                ok = got == want
+            elif type_ == CALL26:
+                offset = (got & 0x3ffffff) - ((got & 0x2000000) << 1)
+                ok = got & ~0x3ffffff == want == 0x94000000 and pc + 4 * offset == address[symbol(dest)]
+                calls += 1
+            elif type_ == PAGE:
+                page = ((target(function, dest) >> 12) - (pc >> 12)) % (1 << 21)
+                ok = -(1 << 20) <= ((target(function, dest) >> 12) - (pc >> 12)) < 1 << 20 and \
+                    got == want | (page & 3) << 29 | (page >> 2) << 5
+            elif type_ == LOW:
+                ok = got == want | (target(function, dest) & 0xfff) << 10
+            else:
+                fail(f"{name} has an unchecked {type_} at {4 * i}")
+            if not ok:
+                fail(f"{name} links {got:08x} at {4 * i}, not {want:08x} {type_ or ''} {dest or ''}".rstrip())
+    print(f"admin/linked-words: {len(functions)} functions, {calls} direct calls")
+
+
+main()

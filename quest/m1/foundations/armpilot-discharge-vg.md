@@ -112,10 +112,26 @@ the K256 relocations, both loop back edges and the final RET.
 `sha256ScalarSail` links the digest, frame and ABI postconditions to matching
 Sail executions with equal fetch and data traces for public-equivalent calls.
 
+Slice 16 proves word-by-word execution for direct calls. `Image.direct`
+reads the image without veneers, so `Loaded im.direct` requires each BL's
+encoded target to be the callee's symbol. `SailExec.run` shows every Sail
+execution there is the machine's own run (`Image.run`). `Paired im.Runs`
+states the paired lifts for those runs. `sha256ScalarSail` now concludes it,
+and the VPAES `Direct` theorems and `block_direct` derive it from direct
+loading. `admin/linked-words` links rind's release objects with lld and checks
+every word of the 48 AArch64 functions against `Loaded im.direct`, including
+all 32 BLs. lld relaxes a nearby ADRP/ADD pair to NOP and ADR by default,
+which the address contract does not cover, so the check links with
+`--no-relax`. The `placed` check follows a call-free program's generic
+layout through its emitted function. It accepts 33 of the 40 call-free
+registered functions, and `proven_loaded` lifts those with refined
+instructions from `LoadedCode` alone. Scalar SHA-256 now uses it in place
+of its hand-written certificate.
+
 **Remains**
 
-- For arbitrary linked runs, prove word-only execution and check direct BL resolution in the linked binary. Require the encoded target to equal the symbol address and exclude veneers from this claim.
-- Prove placement for the remaining emitted layouts beyond the VPAES wrappers, including the other call-free routines and VG registrations that still take `Layout` or `Placed` as hypotheses.
+- Admit lld's default relaxation of an ADRP/ADD pair to NOP and ADR. This needs an ADR refinement with inventory and cosimulation rows, and an alternative address form in `LoadedCode` and `Placed`. Then drop `--no-relax` from `admin/linked-words`.
+- Prove placement for ChaCha20-Poly1305's seal and open, whose shared loop entries fall outside `placed`, and for the VG registrations that still take `Placed` as a hypothesis.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 

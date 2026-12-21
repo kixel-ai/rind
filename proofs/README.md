@@ -1836,13 +1836,20 @@ the unsupported functions and VPAES callers. A function lift through RET
 also requires a checked model x30-preservation theorem under its precondition.
 
 [RindPlacement.lean](Rind/Aarch64/RindPlacement.lean) separates plain word
-and static address loading (`LoadedCode`) from call resolution.
-[Sha256ScalarSail.lean](Rind/Aarch64/Sha256ScalarSail.lean) checks scalar
-SHA-256's K256 relocation pair, both loop branches and the final RET
-against the emitted function. It derives x30 preservation from `Post.abi`
-and execution determinism. Public-equivalent calls have matching Sail
-executions with the same fetch and data traces, each returning its own
-digest with the model's memory and ABI guarantees.
+and static address loading (`LoadedCode`) from call resolution. Its
+`placed` check follows a call-free program through the emitted function in
+the generic layout: blocks with their address loads, loops tested at their
+tail, branches skipping one arm and two-armed branches. `LoadedCode.function`
+turns a passing check into the layout and final RET. Every call-free
+registered function passes except the VPAES mangle and cipher cores, which
+`VpaesPlacement` places by hand, and ChaCha20-Poly1305's seal and open.
+`proven_loaded` lifts the passing functions from their loaded words.
+[Sha256ScalarSail.lean](Rind/Aarch64/Sha256ScalarSail.lean) places scalar
+SHA-256 this way, including its K256 relocation pair, both loop branches
+and the final RET. It derives x30 preservation from `Post.abi`
+and execution determinism. Public-equivalent calls have the same fetch
+and data traces in the machines' own word-by-word runs, each returning
+its own digest with the model's memory and ABI guarantees.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -1891,6 +1898,28 @@ matching executions only. Stronger claims about arbitrary linked runs or
 foundation discharge require word-by-word Sail execution and a checked BL
 target equal to the symbol address. A link that uses a veneer is excluded
 until the veneer instructions and their fetch and data traces are proven.
+
+[SailRun.lean](Rind/Aarch64/SailRun.lean) reads the image without veneers
+(`Image.direct`), so a loading contract over it requires each BL's encoded
+target to be the callee's symbol. `SailExec.run` shows that every Sail
+execution there is the machine's own run (`Image.run`): each step executes
+the word fetched at the current PC, and the run is a function of its start
+and the loaded words. `Paired im.Runs` states a paired lift for those runs.
+`sha256ScalarSail` concludes it from `LoadedCode` alone, since a call-free
+function needs no call resolution. The VPAES schedule
+core, key setup, both modes, empty calls and one-block wrappers conclude it
+from direct loading (`vpaesScheduleCoreDirect`, `vpaesSetKeyDirect`,
+`vpaesModeDirect`, `vpaesEmptyDirect` and `block_direct`). The run fetches
+the image's words, which the routine's stores must leave unchanged.
+
+`admin/prove` links rind's release objects with lld, rooted at every AArch64
+function `rind-asm` lists, and `admin/linked-words` checks each word against
+`Loaded im.direct`: unrelocated words as emitted, ADRP/ADD pairs addressing
+their statics and BLs encoding their callees' addresses. A veneer fails the
+check at its BL. By default lld relaxes an ADRP/ADD pair within 1 MiB of its
+target to NOP and ADR, which the address contract does not cover, so the
+check links with `--no-relax`. One link checks rind's own objects. A
+consumer's link remains the theorems' hypothesis.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.

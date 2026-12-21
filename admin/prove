@@ -917,7 +917,7 @@ result_inputs() {
         helpers+=(release jobs_fitting "${asm[@]}" "${isa[@]}" "${cache[@]}")
         paths+=(admin/upstream admin/hol-axioms* admin/prove-bytes admin/apple-bytes admin/import-mlkem-native
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
-            admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
+            admin/drop-glue admin/drop-glue.rs admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine routine_layout relocation_data hol_axioms hol_axioms_print hol_light_compile)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl
@@ -2417,7 +2417,8 @@ build_aarch64_asm() {
 # data relocation must reach a read-only section containing a static
 # the program names, with the specified
 # addend. A call names a function rind defines by its Rust path, which
-# `rind-asm` checks against the program in the call.
+# `rind-asm` checks against the program in the call. `admin/linked-words`
+# then checks every AArch64 function word in an lld link of those objects.
 rind_isa() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
     local func table offset addend
@@ -2543,6 +2544,9 @@ rind_isa() {
         esac
     done <"$dir/want" >"$dir/got"
     diff -u --label rind-asm --label "rind's build" "$dir/want" "$dir/got"
+    # The word-by-word theorems exclude veneers: each BL must encode its
+    # callee's address in a link of these same objects.
+    python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-rlib")" "$dir/want" "$dir/linked"
 
     # Check the complete downstream glue against these same release rlibs.
     # The proof is about this instantiation, with no unwinding or LTO.

@@ -14,7 +14,8 @@ offset. The linker supplies the loaded words, resolved calls and table addresses
 namespace ArmPilot.Routine
 open VG Rind.AArch64 Vpaes
 
-/-- The matching-execution contract permits silent veneers at CALL26 sites. -/
+/-- The matching-execution contract permits silent veneers at CALL26 sites.
+Over `im.direct`, each BL's encoded target must be the callee's symbol. -/
 structure Loaded (im : Image) (c : Prog isa) (p : Addr) : Prop extends LoadedCode im c p where
   call : ∀ i name, site c i = some (0x94000000, some ⟨4*i, "R_AARCH64_CALL26", name, 0⟩) →
     ∃ off : Int, -2^25 ≤ off ∧ off < 2^25 ∧
