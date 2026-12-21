@@ -14,11 +14,6 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "a test, whose assembly only reads DIT",
     ),
     (
-        "aarch64/aes_cbc.rs",
-        "aese_chained",
-        "one `aese` on registers the compiler allocates, which no ABI governs",
-    ),
-    (
         "x86_64/sha256.rs",
         "finish_padded",
         "always inlined into `sha256_finish_shaext`, whose harness call covers it",

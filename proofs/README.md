@@ -1217,7 +1217,7 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-The only unmarked rows are AESD and AESIMC. The single-block decryptors
+The only unmarked rows are AESD and AESIMC. The single-block and CBC decryptors
 use both and the inverse schedules use AESIMC.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
@@ -1901,6 +1901,9 @@ its own digest with the model's memory and ABI guarantees.
 loop kernels the same way, through `proven_loaded`: calls that agree on the
 pointers and chunk count fetch the same PCs and append the same data
 addresses, each XORing its own keystream into its own chunks.
+[AesCbcSail.lean](Rind/Aarch64/AesCbcSail.lean) lifts CBC encryption for
+all three key sizes through RET with the same guarantees for calls that
+agree on the pointers and block count.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -2094,7 +2097,7 @@ active lanes. Only their low 128 bits enter the refinement.
 
 The AArch64 inventory has 324 instruction-form rows. Of these, 319 are
 marked `sail`. The Argon2 compressions use three unmarked forms, scalar and
-vector UMULL and vector UMLAL. The single-block decryptors use the other two,
+vector UMULL and vector UMLAL. The single-block and CBC decryptors use the other two,
 AESD and AESIMC. The inverse schedules also use AESIMC. VPAES key setup, the
 schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
 the loading assumptions above, including zero-count calls. `blockLayout`
@@ -5056,6 +5059,17 @@ slice's pointer and length, to exactly those stores. `AesModesLow.lean`
 proves `generic::ctr::by8`'s single call and padded tail over them. The
 proofs use the unaudited RindIsa model, which ArmPilot refines for these
 instructions.
+
+`Rind/Aarch64/AesCbc.lean` proves exact stores and register preservation
+for all six CBC kernels. Encryption keeps the chain without the last key
+XOR in v31 and cancels it against the adjusted first key. Decryption
+reloads the preceding ciphertext before overwriting it and passes the
+last ciphertext to the next eight-block group or scalar tail. The same
+recurrence defines the Aeneas bindings. Given the argument layout,
+`cbcApply_asm` in `AesModesLow.lean` proves that every returned block
+matches the corresponding memory read. The bindings quote the macros
+and their invocations. Decryption still depends on RindIsa's unrefined
+AESD and AESIMC.
 
 On x86_64 CPUs with SSSE3 but missing AES-NI, PCLMULQDQ or SSE4.1,
 `Rind/X86_64/VpaesSetup.lean` proves the three key expansions in both

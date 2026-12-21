@@ -3428,6 +3428,9 @@ aarch64_aes_calls() {
     # The first invocation's item runs on through the other two and the
     # `Ctr8` impl that dispatches to them, the next line to close at column 0.
     items rind/src/low/aarch64/aes_ctr.rs 'macro_rules! aes_ctr8_kernel {' 'aes_ctr8_kernel!(aes128_ctr8_asm,'
+    # rustfmt gives each of the three invocations the same first line.
+    # Quote both macros and all their invocations as one contiguous section.
+    sed -n '/^macro_rules! aes_cbc_encrypt_kernel {/,/^#\[cfg(test)\]$/{ /^#\[cfg(test)\]$/!p; }' rind/src/low/aarch64/aes_cbc.rs
     items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
 }
 check_quote Aarch64/Aes/FunsExternal aarch64_aes_calls
@@ -5451,7 +5454,12 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::aes_cbc \
     --start-from crate::low::aarch64::aes_cbc::encrypt \
     --start-from crate::low::aarch64::aes_cbc::decrypt \
-    --opaque crate::low::aarch64::aes_cbc::aese_chained \
+    --opaque crate::low::aarch64::aes_cbc::aes128_cbc_encrypt \
+    --opaque crate::low::aarch64::aes_cbc::aes192_cbc_encrypt \
+    --opaque crate::low::aarch64::aes_cbc::aes256_cbc_encrypt \
+    --opaque crate::low::aarch64::aes_cbc::aes128_cbc_decrypt \
+    --opaque crate::low::aarch64::aes_cbc::aes192_cbc_decrypt \
+    --opaque crate::low::aarch64::aes_cbc::aes256_cbc_decrypt \
     --include crate::low::aarch64::ghash \
     --opaque crate::low::aarch64::ghash::zero \
     --opaque crate::low::aarch64::ghash::from_u128 \
