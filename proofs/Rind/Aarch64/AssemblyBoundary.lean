@@ -2,6 +2,7 @@ module
 import Rind.SpecBoundary
 import all Rind.Aarch64.Abi
 import all Rind.Aarch64.AesBlock
+import all Rind.Aarch64.AesCbc
 import all Rind.Aarch64.AesCtr8
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
@@ -35,10 +36,16 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305
+#check_spec_boundary rind.aarch64.aapcs64_call.vgrsa
 #check_spec_boundary rind.aarch64.aapcs64_call.vgsha512
+#check_spec_boundary rind.aarch64.aapcs64_call.vgpbkdf2
+#check_spec_boundary rind.aarch64.aapcs64_call.vgp256
+#check_spec_boundary rind.aarch64.aapcs64_call.vgp384
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm
 #check_spec_boundary rind.aarch64.aapcs64_call.argon2
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect
+#check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
+#check_spec_boundary rind.aarch64.aapcs64_call.vpaes
 #check_spec_boundary rind.aarch64.aesBlock.correct
 #check_spec_boundary rind.aarch64.aesBlock.constant_time
 #check_spec_boundary rind.aarch64.aesBlock.expand_correct
@@ -51,6 +58,10 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aesBlock.invert_constant_time
 #check_spec_boundary rind.aarch64.aesBlock.ctr8_correct
 #check_spec_boundary rind.aarch64.aesBlock.ctr8_constant_time
+#check_spec_boundary rind.aarch64.aesBlock.cbcEnc_correct
+#check_spec_boundary rind.aarch64.aesBlock.cbcEnc_constant_time
+#check_spec_boundary rind.aarch64.aesBlock.cbcDec_correct
+#check_spec_boundary rind.aarch64.aesBlock.cbcDec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct
@@ -82,11 +93,6 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.vpaes.mode_constant_time
 #check_spec_boundary rind.aarch64.vpaes.empty_constant_time
 #check_spec_boundary rind.aarch64.vpaes.setKey_correct
-#check_spec_boundary rind.aarch64.vpaes.expand_run
-#check_spec_boundary rind.aarch64.vpaes.crypt_run
-#check_spec_boundary rind.aarch64.vpaes.applyMode_run
-#check_spec_boundary rind.aarch64.ghashNeon.table_run
-#check_spec_boundary rind.aarch64.ghashNeon.ghash_run
 #check_spec_boundary rind.aarch64.vpaes.ModePre.run
 #check_spec_boundary rind.aarch64.vpaes.empty_run
 

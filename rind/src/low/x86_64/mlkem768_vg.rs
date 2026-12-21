@@ -227,6 +227,33 @@ mod tests {
     use crate::mid::sha3::Sha3_256Context;
     use crate::test::{Acvp, acvp};
 
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_mlkem768_widths() {
+        use crate::mid::mlkem::{DecapKey, MlKem768};
+        let ek = *DecapKey::<MlKem768>::keygen_internal(&[1; 64])
+            .encapsulation_key()
+            .as_bytes();
+        let mut h = Sha3_256Context::new();
+        h.update(&ek);
+        let h = h.finish();
+        let widths = [
+            Width::Base,
+            Width::Avx(HaveAvx::check().unwrap()),
+            Width::Avx2(HaveAvx2::check().unwrap()),
+        ];
+        crate::low::ct_binsec::checked(|| {
+            let m = ct::into_secret([2; 32]);
+            core::hint::black_box(check_ek(None, &ek));
+            core::hint::black_box(check_ek(Some(HaveAvx2::check().unwrap()), &ek));
+            for width in widths {
+                for hash in [None, Some(&h)] {
+                    core::hint::black_box(encaps(width, &ek, hash, &m));
+                }
+            }
+        });
+    }
+
     // The CPU's widest variant hides the others from every other test, so
     // each variant it runs, with the key's hash and without, is checked
     // against ACVP's ML-KEM-768 encapsulations here, with a message

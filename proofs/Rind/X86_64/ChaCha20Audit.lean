@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.VgStreamAudit
+public import Rind.X86_64.VgPoly1305Audit
 public import Rind.X86_64.ChaChaSealer
 public import Rind.X86_64.ChaCha20Poly1305Separate
 public import Rind.X86_64.ChaChaApiWitnesses
@@ -9,8 +10,9 @@ open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64
 open rind.x86_64.chacha20 rind.x86_64.symmetric
 
-/-! VgStreamAudit supplies the executions of VG's ChaCha20 routines that the
-ordinary proofs take as `StreamRuns`. -/
+/-! VgStreamAudit and VgPoly1305Audit supply the executions of VG's ChaCha20
+and Poly1305 routines that the ordinary proofs take as `StreamRuns` and
+`PolyRuns`. -/
 
 /-- ChaCha20 at every length: RFC 8439's encryption of the buffer under the key,
 the block counter, and the nonce, if the counter covers it before it wraps;
@@ -27,14 +29,25 @@ theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
 open rind.chacha_sealer in
 /-- The public API, from key expansion through any partition and consuming
 finish, computes RFC 8439's ciphertext and tag on the accepted pieces. -/
-theorem chacha20_poly1305_sealer (runs : RunsCipher) (key : Slice U8)
+theorem chacha20_poly1305_sealer (runs : RunsCipher) (checks : poly_simd.PolyChecks) (key : Slice U8)
     (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
     aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
       if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
         ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.bytes.val)
           (spec.bvs aad.val) s [] [] pieces ⦄
       else r = .Err .WrongLength ⦄ :=
-  chacha20_poly1305_sealer_of_runs streamRuns runs key nonce aad pieces
+  chacha20_poly1305_sealer_of_runs streamRuns ⟨polyRuns, checks⟩ runs key nonce aad pieces
+
+/-- `aead::Sealer`'s Poly1305: RFC 8439 for any sequence of updates, including
+an incomplete last block. -/
+theorem poly_simd.Unbounded.mac_spec (checks : poly_simd.PolyChecks) (k : Std.Array U8 32#usize)
+    (xs : List (Slice U8)) :
+    (do
+      let s ← poly_simd.Unbounded.new k
+      let q ← poly_simd.Unbounded.updates s xs
+      poly_simd.Unbounded.finish q) ⦃ t =>
+      spec.bvs t.val = poly1305.mac (spec.bvs k.val) (spec.bvs (xs.flatMap (·.val))) ⦄ :=
+  poly_simd.Unbounded.mac_spec_of_runs ⟨polyRuns, checks⟩ k xs
 
 theorem seals_separate (len : Nat) (h : RunsSeparateSeal len) : ∀ aad, Seals aad len :=
   seals_separate_of_runs streamRuns len h
@@ -73,16 +86,22 @@ theorem chachaCipher (he : Entry) (hu : ∃ s, low.x86_64.chacha20.VgState.unini
   have h : RunsCipher := ⟨he, hu, a, b, none, hav, hb, hs, by simp⟩
   exact ⟨h, ⟨Array.repeat 32#usize 0#u8⟩, Array.repeat 12#usize 0#u8, 0#u32, empty, trivial⟩
 
+theorem polyUnbounded (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o)
+    (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o) :
+    hypotheses_of% poly_simd.Unbounded.mac_spec :=
+  ⟨⟨hi, ha⟩, Array.repeat 32#usize 0#u8, [bytes 1#usize, bytes 1152#usize], trivial⟩
+
 theorem chachaSealer (he : Entry) (hu : ∃ s, low.x86_64.chacha20.VgState.uninit = ok s)
     (hv : ∃ a, low.x86_64.cpu.HaveAvx512Vl.check = ok a)
     (ha : ∃ b, low.x86_64.cpu.HaveAvx2.check = ok (some b))
-    (hs : ∃ s, low.x86_64.cpu.HaveSsse3.check = ok s) :
+    (hs : ∃ s, low.x86_64.cpu.HaveSsse3.check = ok s)
+    (hi : ∃ o, low.x86_64.cpu.HaveIfmaForVgPoly1305.check = ok o) :
     hypotheses_of% chacha20_poly1305_sealer := by
   obtain ⟨a,hv⟩ := hv
   obtain ⟨b,ha⟩ := ha
   obtain ⟨s,hs⟩ := hs
   have h : RunsCipher := ⟨he,hu,a,some b,s,hv,ha,hs,by simp⟩
-  exact ⟨h,bytes 32#usize,nonce,bytes 13#usize,[bytes 1#usize,bytes 1152#usize],trivial⟩
+  exact ⟨h,⟨hi,_,ha⟩,bytes 32#usize,nonce,bytes 13#usize,[bytes 1#usize,bytes 1152#usize],trivial⟩
 
 end witness
 

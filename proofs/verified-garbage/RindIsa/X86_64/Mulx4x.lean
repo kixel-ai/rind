@@ -125,7 +125,7 @@ def first : List Instr :=
    .vg (.mulx .rax .r12 (.mem (m .rsi 16))),
    .vg (.adcx .r12 (.reg .r14)),
    .vg (.mulx .r14 .r13 (.mem (m .rsi 24))),
-   .movPad 2 .rdx .r8,
+   .pad 2 (.mov .rdx (.reg .r8)),
    .vg (.adcx .r13 (.reg .rax)),
    .vg (.adcx .r14 (.reg .rbp)),
    .lea .rsi (m .rsi 32),

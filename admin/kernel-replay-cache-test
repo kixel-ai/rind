@@ -56,6 +56,7 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
             assert result.returncode == 0, result.stderr
         else:
             assert result.returncode != 0 and error in result.stderr, result.stderr
+        return result.stderr
 
     # A root without its local transitive import is rejected instead of
     # silently trusting the imported .olean.
@@ -100,3 +101,36 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     assert marker.read_bytes() in values
     assert Path("reader").read_bytes() == before
     assert sorted(p.name for p in marker.parent.iterdir()) == ["Trial.Dep.replay.key", marker.name]
+
+    # B's inductive needs A even when B is a hit between two misses in one chunk.
+    Path("modules").write_text("Trial.A\nTrial.B\nTrial.C\nTrial.D\n")
+    Path("Trial/B.lean").write_text("import Trial.A\ninductive Boxed where\n  | mk : Payload → Boxed\n")
+    unchecked = (admin.parent / "proofs/KernelReplayFixture.lean").read_text()
+
+    def build_chain(a="", c="", d=""):
+        Path("Trial/A.lean").write_text(a + "\ndef Payload := Nat\n")
+        Path("Trial/C.lean").write_text("import Trial.B\n" + c + "\ndef boxed := Boxed.mk\n")
+        Path("Trial/D.lean").write_text(d + "\ndef unrelated := 1\n")
+        subprocess.run(["lake", "build", "Trial.C", "Trial.D"], check=True)
+
+    build_chain()
+    Path("hits").write_text("")
+    replay()
+    shutil.copyfile("modules", "hits")
+    replay()
+    Path("hits").write_text("Trial.B\nTrial.D\n")
+    log = replay()
+    assert "cache hits promoted to replay for uncached local imports: 1" in log, log
+    build_chain(a=unchecked)
+    replay(error="the kernel rejects a declaration")
+    build_chain(c=unchecked)
+    replay(error="the kernel rejects a declaration")
+    # C must follow B back into replay even if both are hits.
+    Path("hits").write_text("Trial.B\nTrial.C\nTrial.D\n")
+    replay(error="the kernel rejects a declaration")
+    Path("hits").write_text("Trial.B\nTrial.D\n")
+    # A synthetic hit on D skips its kernel check, but never its axiom audit.
+    build_chain(d=unchecked)
+    replay()
+    build_chain(d="axiom unpermitted : True\n")
+    replay(error="unpermitted axiom unpermitted")

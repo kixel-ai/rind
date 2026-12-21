@@ -195,11 +195,11 @@ theorem initial_counter_spec (hLE : Quad32) (t : low.aarch64.ghash.GhashTable) (
     intro y0 hy
     rw [hy, hav]
   · rw [try_from_ne 12#usize iv h12, bind_ok]
-    obtain ⟨y, hy, hyp⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t ht 0 iv
+    obtain ⟨y, hy, hyp⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t ht 0 iv (by omega)
     simp only [low.aarch64.ghash.Ghash.new, pmull.zero_eq, bind_ok, hy]
     apply WP.spec_bind (lengths_spec 0#usize iv.len (by rw [Slice.len_val]; exact hiv))
     intro lb hlb
-    obtain ⟨y', hy', hyp'⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t ht y lb.to_slice
+    obtain ⟨y', hy', hyp'⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t ht y lb.to_slice (by simp)
     simp only [lift, bind_ok, hy', low.aarch64.ghash.Ghash.into_bytes, low.aarch64.ghash.Ghash.state,
       low.aarch64.ghash.to_u128, WP.spec_ok]
     have hpb : padBlocks lb.to_slice.val = [blockBE lb.val] := by

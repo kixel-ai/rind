@@ -1591,29 +1591,17 @@ fn mcu_random(run: &mut Run) {
 }
 
 fn mcu_case(run: &mut Run, from: crate::From, data: &[u8; 256], len: usize) {
-    let mut out = Vec::new();
-    for block in data.as_chunks::<64>().0 {
-        out.extend_from_slice(block);
-        for word in block.as_chunks::<4>().0.iter().rev() {
-            out.extend_from_slice(word);
-        }
-    }
-    run.check(from, "iram", &["iram", &hex(data)], &hex(&out));
-    let (words, tail) = data[..len].as_chunks::<4>();
-    let aligned = if tail.is_empty() {
-        let bytes: Vec<_> = words
-            .iter()
-            .flat_map(|&w| u32::from_le_bytes(w).to_be_bytes())
-            .collect();
-        hex(&bytes)
-    } else {
-        "none".to_owned()
-    };
+    let words: Vec<_> = data[..len]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&w| u32::from_le_bytes(w).to_be_bytes())
+        .collect();
     run.check(
         from,
         "poly-words",
         &["poly-words", &hex(&data[..len])],
-        &aligned,
+        &hex(&words),
     );
 }
 

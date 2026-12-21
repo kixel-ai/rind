@@ -124,7 +124,9 @@ maintainer's approval.
 
 Pin the fully qualified Lean theorems for each Rind claim in
 `benchmarks/verified.toml`, including target-specific copies. Roots always refer to the current tree, even for historical links. Review the
-foundations of new modules before adding them to `admin/lean-reviewed`.
+foundations of new modules before adding them to `admin/lean-reviewed`, and
+list a Rind-authored spec's definitions in `admin/lean_foundations.py`'s
+`SPECS_AWAITING_GROUNDING` until a proof shows it equal to an audited spec.
 Unknown sources block a ✓. Each line lists a module prefix followed by
 individual module names. Axioms require separate review.
 
@@ -148,8 +150,9 @@ changed theorem roots, `admin/lean-reviewed` or proof provenance, run
 certificate checks and compiler audit, the driver writes
 `.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
 from the committed summary. If it wrote a changed file, review it and copy it
-into `benchmarks/` before rendering. Each theorem has either a blocking module or `null`
-for an audited closure. Other assumptions and partial coverage still limit
+into `benchmarks/` before rendering. Each theorem has either a blocking module, `module:name`
+for the named definitions of a spec awaiting grounding, or `null` for an
+audited closure. Other assumptions and partial coverage still limit
 the mark. Run `admin/bench-report render` and commit the updated files.
 For Rust edits that leave translations unchanged, run
 `PROVE_REFRESH_SUMMARY=1 nix develop .#prove --command admin/prove lean`
