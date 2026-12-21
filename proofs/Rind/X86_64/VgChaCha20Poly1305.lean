@@ -37,7 +37,7 @@ theorem vg_chacha20_poly1305_seal_ifma_spec (runs : AeadRuns) (t : low.x86_64.cp
       VG.Spec.ChaCha20Poly1305.encrypt (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) =
         (bvs r.2.val, bvs r.1.val) ⦄ := by
   apply WP.spec_mono (vg_chacha20_poly1305_seal_ifma_ffi runs.seal_ifma t key nonce aad inout
-    (sysv_x86_64_call (.vg (.seal_ifma t key nonce aad inout had hl))))
+    (sysv_x86_64_call.vgchacha20poly1305 (.seal_ifma t key nonce aad inout had hl)))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, post⟩
   unfold VG.Spec.ChaCha20Poly1305.sealPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
@@ -53,7 +53,7 @@ theorem vg_chacha20_poly1305_open_ifma_spec (runs : AeadRuns) (t : low.x86_64.cp
       | some pt => r.1 = true ∧ bvs r.2.val = pt
       | none => r.1 = false ∧ bvs r.2.val = List.replicate inout.length 0 ⦄ := by
   apply WP.spec_mono (vg_chacha20_poly1305_open_ifma_ffi runs.open_ifma t key nonce aad inout tag
-    (sysv_x86_64_call (.vg (.open_ifma t key nonce aad inout tag had hl))))
+    (sysv_x86_64_call.vgchacha20poly1305 (.open_ifma t key nonce aad inout tag had hl)))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, v, hv, post⟩
   unfold VG.Spec.ChaCha20Poly1305.openZeroPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post

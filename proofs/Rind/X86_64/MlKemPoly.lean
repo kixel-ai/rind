@@ -8,8 +8,8 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spe
 
 What `mid::mlkem`'s operations on `Coeffs` compute, in FIPS 203's terms, over
 `MlKemLayout`'s specs of the routines they call, where `Simd` holds. This file
-and the construction's proofs above it are both targets': `admin/prove` writes
-aarch64's copies. Each `Coeffs` holds an array of polynomials, which a set's `Params` impl names and the translation
+and the construction's proofs above it are every target's: `admin/prove` writes
+the other targets' copies. Each `Coeffs` holds an array of polynomials, which a set's `Params` impl names and the translation
 leaves abstract: `IsArray` states the `FixedArray` impl the array types have,
 which Aeneas does not translate. A vector has `k` polynomials, two, three,
 or four (`Rank`), and a matrix `k * k`, row by row.

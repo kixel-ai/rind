@@ -274,14 +274,21 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
             render()
 
-    def test_per_routine_abi_axiom(self):
+    def test_closed_abi_families(self):
         render = LEDGER["render"]
-        files = [(f"proofs/Rind/{file}", f"axiom {name} : True") for file, name in LEDGER["ABI"].items()]
-        files.append((files[0][0], "axiom extra : True"))
+        files = [("proofs/Rind/Aarch64/Abi.lean", "axiom aapcs64_call.mldsa : True"),
+                 ("proofs/Rind/Aarch64/AssemblyBoundary.lean", "#check_spec_boundary rind.aarch64.aapcs64_call.mldsa")]
+        allowed = {("rind", "aarch64", "aapcs64_call", "mldsa")}
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=[], tcb_allowlist=lambda: [],
+                                     ABI={"Aarch64/Abi.lean": "aapcs64_call"}, load_allowed=lambda _: allowed,
                                      DALEK={}, QUOTED={}, hand_models=lambda: {}))
         self.enterContext(patch("subprocess.check_output", return_value=""))
+        self.assertIn("Aarch64/Abi::aapcs64_call.mldsa", render())
+        files[0] = (files[0][0], files[0][1] + "\naxiom aapcs64_call.l5 : True")
         with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*Abi.lean"):
+            render()
+        allowed.add(("rind", "aarch64", "aapcs64_call", "l5"))
+        with self.assertRaisesRegex(SystemExit, "missing #check_spec_boundary.*aapcs64_call.l5"):
             render()
 
     def test_extra_dalek_axiom_in_a_known_contract(self):

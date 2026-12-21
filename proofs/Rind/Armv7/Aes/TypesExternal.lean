@@ -1,5 +1,15 @@
 module
 public import Rind.Armv7.Types
 @[expose] public section
+open Aeneas Aeneas.Std Result
+set_option linter.dupNamespace false
 
-/-! CBC shares the target's AES key types, error types, and entry guard. -/
+namespace rind.armv7.aes
+
+/-- The crypto extension's GHASH table. -/
+opaque low.arm.ghashv8_armx.GhashTable : Type
+
+/-- NEON's GHASH table. -/
+opaque low.arm.ghash_armv4.NeonTable : Type
+
+end rind.armv7.aes

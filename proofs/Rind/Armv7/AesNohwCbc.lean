@@ -1,5 +1,5 @@
 module
-public import Rind.Armv7.Aes.Funs
+public import Rind.Armv7.Cbc.Funs
 public import Rind.Armv7.AesNohwInverse
 public import Rind.AesModesBytes
 public import Rind.BytesLayout
@@ -14,8 +14,8 @@ and unpacking functions. Encryption feeds the ciphertext into the next
 iteration. Decryption takes every IV after the first from the saved input.
 -/
 
-namespace rind.armv7.aes
-open rind.armv7
+namespace rind.armv7.cbc
+open rind.armv7 rind.armv7.aes
 open low.portable.aes_nohw
 
 private abbrev Block := Std.Array U8 16#usize
@@ -68,7 +68,7 @@ theorem portable_cbc_encrypt_spec (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
       bvs (r.val.flatMap (·.val)) =
         cbcEncrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
   dsimp only [WP.spec]
-  unfold rind.armv7.aes.low.portable.aes_cbc.encrypt low.portable.aes.AesKey.cbc_encrypt Schedule.cbc_encrypt_blocks
+  unfold rind.armv7.cbc.low.portable.aes_cbc.encrypt low.portable.aes.AesKey.cbc_encrypt Schedule.cbc_encrypt_blocks
   apply WP.spec_bind (encrypt_loop h iv blocks.val)
   rintro r ⟨hl, hr⟩
   rw [dite_eq_left (hl ▸ blocks.property : r.length ≤ Usize.max), WP.spec_ok, Slice.from_val]
@@ -128,7 +128,7 @@ theorem portable_cbc_decrypt_spec (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
       bvs (r.val.flatMap (·.val)) =
         cbcDecrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
   dsimp only [WP.spec]
-  unfold rind.armv7.aes.low.portable.aes_cbc.decrypt low.portable.aes.AesDecKey.cbc_decrypt Schedule.cbc_decrypt_blocks
+  unfold rind.armv7.cbc.low.portable.aes_cbc.decrypt low.portable.aes.AesDecKey.cbc_decrypt Schedule.cbc_decrypt_blocks
   simp only [word.BATCH_SIZE, UScalar.ofNatCore_val_eq]
   have hn : ∀ c ∈ chunksUpTo 2 blocks.val, c.length ≤ 2 := by
     intro c hc
@@ -146,4 +146,4 @@ theorem portable_cbc_decrypt_spec (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   rw [dite_eq_left (hl ▸ blocks.property : r.length ≤ Usize.max), WP.spec_ok, Slice.from_val]
   simpa [bvs, bytes, List.map_flatMap] using hr
 
-end rind.armv7.aes
+end rind.armv7.cbc

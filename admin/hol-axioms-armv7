@@ -1091,6 +1091,9 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             seen = set()
             for c in post:
                 eq = hol.app(c, "=", 2)
+                if eq and hol.app(eq[0], "wordlist_from_memory", 2):
+                    # Already a list equality, translated directly by to_lean.
+                    return None
                 rd = eq and self.read_of(eq[0], state)
                 x = eq and hol.app(eq[1], "EL", 2)
                 if not rd or not x:
@@ -1297,8 +1300,12 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             return None
 
         def read_of(self, t, state):
-            """The place, offset, and width in bytes of `read (memory :> ...) s`,
-            or None."""
+            """The checked region and read kind of a memory observation."""
+            if (wl := hol.app(t, "wordlist_from_memory", 2)) and wl[1] == state:
+                pair = hol.app(wl[0], ",", 2)
+                if not pair or hol.result_type(t) != "((64)word)list" or (n := hol.numeral(pair[1])) is None:
+                    self.fail(f"unsupported word list {hol.show(t)}")
+                return self.region(pair[0], ("N", 8 * n)), "lanes"
             r = hol.app(t, "read", 2)
             m = r and r[1] == state and hol.app(r[0], ":>", 2)
             if not m or not hol.is_const(m[0], "memory"):
@@ -1395,6 +1402,10 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             if obj is None:
                 return None
             c, xs = off
+            if width == "lanes":
+                if root.kind != "array" or root.ty.elem != Ty("int", "u64") or off != (0, {}) or size != (root.ty.size, {}):
+                    self.fail("a word list must cover one whole u64 array")
+                return f"({obj}.val.map (·.bv))"
             if root.kind == "slice":
                 if root.elem == Ty("int", "u64") and (c, xs) == (0, {}) and width == "bytes" and size[0] == 0 \
                         and len(size[1]) == 1:
@@ -1443,6 +1454,11 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     return f"(rind.simd.loadBytes {lean}.val)" if width == 128 else self.bits(f"{lean}.val", width)
                 n = size[0] if width == "bytes" else width // 8
                 return self.bits(f"(({lean}.val.drop {rel}).take {n})", width)
+            if ty.kind == "array" and ty.elem == Ty("array", elem=Ty("int", "u32"), n=2) and width == 32:
+                # keccak_int_state reads one word of each interleaved lane.
+                if rel not in (0, 4) or list(xs.values()) != [8]:
+                    self.fail("a read does not select one word per interleaved lane")
+                return f"({lean}.val[{self.index_name(next(iter(xs)))}]!.val[{rel // 4}]!).bv"
             if ty.kind == "array" and ty.elem.kind == "int" and width == 8 * ty.elem.size and ty.elem.size > 1:
                 # One element of a word array.
                 if xs or rel % ty.elem.size:

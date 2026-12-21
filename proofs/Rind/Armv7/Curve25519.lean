@@ -1,9 +1,11 @@
 module
+public import Rind.Armv7.Entry
 public import Rind.Armv7.X25519Bytes
 public import Rind.Armv7.Dalek
 public import Rind.Armv7.Generated.HolLight
 public import Rind.Armv7.CtEqual
 @[expose] public section
+open rind.armv7.curve25519
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -32,10 +34,6 @@ namespace rind.armv7
 
 variable {o : Option low.arm.cpu.HaveNeon}
 
-/-- rind runs on this CPU: its entry guards' checks pass. Neither reads an input. -/
-def Runs : Prop :=
-  (∃ e, low.entry.Entry.new_secret = ok e) ∧ ∃ e, low.entry.Entry.new_public = ok e
-
 /-- The NEON check returned `o`: a token where X25519's shared secret runs
 BoringSSL's NEON ladder, and `none` where it runs curve25519-dalek. The check
 reads no input. -/
@@ -57,16 +55,6 @@ theorem ladder_neon_spec (neon : low.arm.cpu.HaveNeon) (scalar point : Std.Array
     low.arm.curve25519.ladder_neon neon scalar point ⦃ r =>
       leNat r.val = rfcx25519 (leNat scalar.val) (leNat point.val) ⦄ :=
   ladder_neon_spec_generated neon scalar point
-
-@[step]
-theorem new_secret_spec (h : Runs) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
-  obtain ⟨⟨e, he⟩, -⟩ := h
-  simp [he]
-
-@[step]
-theorem new_public_spec (h : Runs) : low.entry.Entry.new_public ⦃ _ => True ⦄ := by
-  obtain ⟨-, ⟨e, he⟩⟩ := h
-  simp [he]
 
 /-- `to_bytes` is `mid::util::u64x4_to_little_endian`, whose code it copies. -/
 theorem to_bytes_eq (w : Std.Array U64 4#usize) :

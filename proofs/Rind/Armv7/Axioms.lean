@@ -1,9 +1,13 @@
 module
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
+import all Rind.Armv7.Curve25519.FunsExternal
 public import Rind.Armv7.Ed25519Witnesses
 public import Rind.Armv7.X25519Witnesses
 public import Rind.Armv7.DigestWitnesses
+public import Rind.Armv7.Sha3Witnesses
+public import Rind.Armv7.MlKemApiWitnesses
+public import Rind.Armv7.MlKem
 public import Rind.Armv7.ChaChaWitnesses
 public import Rind.Armv7.ChaChaCipherWitnesses
 import Rind.BvAxioms
@@ -47,6 +51,7 @@ public import Rind.Armv7.Sha512
 public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
+open rind.armv7.aes rind.armv7.chacha20 rind.armv7.symmetric rind.armv7.curve25519 rind.armv7.curves
 set_option rind.requireWitness true
 open rind.armv7
 
@@ -107,8 +112,11 @@ with the external contracts pinned in `Rind.Armv7.Dalek`.
 X25519's agreement also uses the generated NEON ladder axiom. Ed25519,
 the digest API and HMAC use the SHA wrapper theorems derived from
 `Rind.Armv7.Generated.HolLight`. The generator reads three HOL Light
-statements each for SHA-1 and SHA-256 and two for SHA-512. HMAC verification
-also uses the constant-time comparison contracts.
+statements each for SHA-1 and SHA-256 and two each for SHA-512 and Keccak-f. HMAC verification
+also uses the constant-time comparison contracts. ML-KEM, the portable
+backend's Rust over SHA-3 and SHAKE, uses the Keccak-f wrapper theorems at
+every rank, and decapsulation key parsing and decapsulation the comparison
+contracts too.
 The AES and GHASH
 axioms are below.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
@@ -311,6 +319,388 @@ A change here is a change to the trust base.
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha512_family_context
+
+/-- info: rind.armv7.witness.sha3Digest witnesses rind.armv7.sha3_family_digest; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha3_family_digest using witness.sha3Digest
+
+/-- info: 'rind.armv7.sha3_family_digest' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms sha3_family_digest
+
+/-- info: rind.armv7.witness.sha3Context witnesses rind.armv7.sha3_family_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha3_family_context using witness.sha3Context
+
+/-- info: 'rind.armv7.sha3_family_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms sha3_family_context
+
+/-- info: rind.armv7.witness.sha3FinishReset witnesses rind.armv7.sha3_family_finish_reset; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha3_family_finish_reset using witness.sha3FinishReset
+
+/-- info: 'rind.armv7.sha3_family_finish_reset' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms sha3_family_finish_reset
+
+/-- info: rind.witness.noArguments witnesses rind.armv7.sha3Family_fips202; outside facts: [] -/
+#guard_msgs in
+#check_witness sha3Family_fips202 using rind.witness.noArguments
+
+/-- info: 'rind.armv7.sha3Family_fips202' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sha3Family_fips202
+
+/-- info: rind.armv7.witness.spongeNew witnesses rind.armv7.sponge_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sponge_new_spec using witness.spongeNew
+
+/-- info: 'rind.armv7.sponge_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sponge_new_spec
+
+/-- info: rind.armv7.witness.absorb witnesses rind.armv7.sponge_absorb_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sponge_absorb_spec using witness.absorb
+
+/-- info: 'rind.armv7.sponge_absorb_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms sponge_absorb_spec
+
+/-- info: rind.armv7.witness.spongeFinish witnesses rind.armv7.sponge_finish_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sponge_finish_spec using witness.spongeFinish
+
+/-- info: 'rind.armv7.sponge_finish_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sponge_finish_spec
+
+/-- info: rind.armv7.witness.squeeze witnesses rind.armv7.squeezing_squeeze_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness squeezing_squeeze_spec using witness.squeeze
+
+/-- info: 'rind.armv7.squeezing_squeeze_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms squeezing_squeeze_spec
+
+/-- info: rind.armv7.witness.shake128New witnesses rind.armv7.shake128x4_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness shake128x4_new_spec using witness.shake128New
+
+/-- info: 'rind.armv7.shake128x4_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms shake128x4_new_spec
+
+/-- info: rind.armv7.witness.shake128Squeeze witnesses rind.armv7.shake128x4_squeeze_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness shake128x4_squeeze_spec using witness.shake128Squeeze
+
+/-- info: 'rind.armv7.shake128x4_squeeze_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms shake128x4_squeeze_spec
+
+/-- info: rind.armv7.witness.shake256Batch witnesses rind.armv7.shake256_batch_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness shake256_batch_spec using witness.shake256Batch
+
+/-- info: 'rind.armv7.shake256_batch_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms shake256_batch_spec
+
+/-- info: rind.armv7.witness.kem.dispatch witnesses rind.armv7.MlKemApi.portable_dispatch; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.portable_dispatch using witness.kem.dispatch
+
+/-- info: 'rind.armv7.MlKemApi.portable_dispatch' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.portable_dispatch
+
+/-- info: rind.armv7.witness.kem.fromSeed witnesses rind.armv7.MlKemApi.from_seed_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness MlKemApi.from_seed_fips using witness.kem.fromSeed
+
+/-- info: 'rind.armv7.MlKemApi.from_seed_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlKemApi.from_seed_fips
+
+/-- info: rind.armv7.witness.kem.generate witnesses rind.armv7.MlKemApi.generate_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlKemApi.generate_fips using witness.kem.generate
+
+/-- info: 'rind.armv7.MlKemApi.generate_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlKemApi.generate_fips
+
+/-- info: rind.armv7.witness.kem.newKey witnesses rind.armv7.MlKemApi.new_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness MlKemApi.new_fips using witness.kem.newKey
+
+/-- info: 'rind.armv7.MlKemApi.new_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlKemApi.new_fips
+
+/-- info: rind.armv7.witness.kem.decapsulate witnesses rind.armv7.MlKemApi.decapsulate_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness MlKemApi.decapsulate_fips using witness.kem.decapsulate
+
+/-- info: 'rind.armv7.MlKemApi.decapsulate_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlKemApi.decapsulate_fips
+
+/-- info: rind.armv7.witness.kem.newKey witnesses rind.armv7.MlKemApi.encapsulation_key_new_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness MlKemApi.encapsulation_key_new_fips using witness.kem.newKey
+
+/-- info: 'rind.armv7.MlKemApi.encapsulation_key_new_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlKemApi.encapsulation_key_new_fips
+
+/-- info: rind.armv7.witness.kem.encapsulate witnesses rind.armv7.MlKemApi.encapsulate_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlKemApi.encapsulate_fips using witness.kem.encapsulate
+
+/-- info: 'rind.armv7.MlKemApi.encapsulate_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlKemApi.encapsulate_fips
+
+/-- info: rind.armv7.witness.kem.message witnesses rind.armv7.MlKemApi.message_encapsulate_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness MlKemApi.message_encapsulate_fips using witness.kem.message
+
+/-- info: 'rind.armv7.MlKemApi.message_encapsulate_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlKemApi.message_encapsulate_fips
+
+/-- info: rind.armv7.witness.kem.toBytes witnesses rind.armv7.MlKemApi.to_bytes_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlKemApi.to_bytes_spec using witness.kem.toBytes
+
+/-- info: 'rind.armv7.MlKemApi.to_bytes_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.to_bytes_spec
+
+/-- info: rind.armv7.witness.kem.toSeed witnesses rind.armv7.MlKemApi.to_seed_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlKemApi.to_seed_spec using witness.kem.toSeed
+
+/-- info: 'rind.armv7.MlKemApi.to_seed_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.to_seed_spec
+
+/-- info: rind.armv7.witness.kem.publicKey witnesses rind.armv7.MlKemApi.public_key_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.public_key_spec using witness.kem.publicKey
+
+/-- info: 'rind.armv7.MlKemApi.public_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.public_key_spec
+
+/-- info: rind.armv7.witness.kem.keyRef witnesses rind.armv7.MlKemApi.encapsulation_key_as_ref_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.encapsulation_key_as_ref_spec using witness.kem.keyRef
+
+/-- info: 'rind.armv7.MlKemApi.encapsulation_key_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.encapsulation_key_as_ref_spec
+
+/-- info: rind.armv7.witness.kem.ciphertextNew witnesses rind.armv7.MlKemApi.ciphertext_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.ciphertext_new_spec using witness.kem.ciphertextNew
+
+/-- info: 'rind.armv7.MlKemApi.ciphertext_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.ciphertext_new_spec
+
+/-- info: rind.armv7.witness.kem.cipherRef witnesses rind.armv7.MlKemApi.ciphertext_as_ref_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.ciphertext_as_ref_spec using witness.kem.cipherRef
+
+/-- info: 'rind.armv7.MlKemApi.ciphertext_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.ciphertext_as_ref_spec
+
+/-- info: rind.armv7.witness.kem.secretRef witnesses rind.armv7.MlKemApi.shared_secret_as_ref_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.shared_secret_as_ref_spec using witness.kem.secretRef
+
+/-- info: 'rind.armv7.MlKemApi.shared_secret_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemApi.shared_secret_as_ref_spec
+
+/-- info: rind.armv7.witness.kem.ciphertextNew witnesses rind.armv7.mlkem_ciphertext_new_panic_free; outside facts: [] -/
+#guard_msgs in
+#check_witness mlkem_ciphertext_new_panic_free using witness.kem.ciphertextNew
+
+/-- info: 'rind.armv7.mlkem_ciphertext_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mlkem_ciphertext_new_panic_free
+
+/-- info: rind.armv7.witness.kem.loadSafe witnesses rind.armv7.mlkem_encapsulation_key_new_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness mlkem_encapsulation_key_new_panic_free using witness.kem.loadSafe
+
+/-- info: 'rind.armv7.mlkem_encapsulation_key_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mlkem_encapsulation_key_new_panic_free
+
+/-- info: rind.armv7.witness.kem.loadSafe witnesses rind.armv7.mlkem_decapsulation_key_new_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness mlkem_decapsulation_key_new_panic_free using witness.kem.loadSafe
+
+/-- info: 'rind.armv7.mlkem_decapsulation_key_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mlkem_decapsulation_key_new_panic_free
+
+/-- info: rind.armv7.witness.kem.decapsulateSafe witnesses rind.armv7.mlkem_decapsulate_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness mlkem_decapsulate_panic_free using witness.kem.decapsulateSafe
+
+/-- info: 'rind.armv7.mlkem_decapsulate_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mlkem_decapsulate_panic_free
 
 /-- info: rind.armv7.witness.hmacHash witnesses rind.armv7.hmac_sha1_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

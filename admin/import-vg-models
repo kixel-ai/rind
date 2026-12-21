@@ -386,9 +386,20 @@ def prune(module, data):
         if n != count:
             sys.exit(f"admin/import-vg-models: review the proof edits for {module} at {REV}")
 
-    # These files are generic byte, vector-lane and word-pair lemmas.  Keep
+    # These files are generic byte, vector-lane and word-pair lemmas. Keep
     # their source in the owned tree so importing one cannot retain the
     # algorithm whose directory first happened to contain the helper.
+    old_import = b"import VerifiedGarbage.Proof.AesSiv.X86_64.Verified"
+    new_import = b"import VgOwned.Proof.Framework.RegionList"
+    old_open = b"VG.Proof.AesSiv.X86_64 (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)"
+    new_open = b"VG.Proof.Framework.RegionList (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)"
+    import_count = data.count(old_import)
+    open_count = data.count(old_open)
+    if import_count != open_count:
+        sys.exit(f"admin/import-vg-models: AES-GCM shared-helper rewrite count mismatch in {module}")
+    if import_count:
+        data = data.replace(old_import, new_import).replace(old_open, new_open)
+
     for old, new in (
         ("VerifiedGarbage.Proof.Blowfish.AArch64.Lanes", "VgOwned.Proof.AArch64.Lanes"),
         ("VerifiedGarbage.Proof.Rc4.AArch64.Vec", "VgOwned.Proof.AArch64.Vec"),

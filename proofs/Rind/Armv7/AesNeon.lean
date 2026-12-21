@@ -1,6 +1,7 @@
 module
 public import Rind.Armv7.AesHw
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.s2n rind.s2n.gcm
 
 /-!
@@ -17,7 +18,7 @@ schedule, s2n-bignum's `aes128_key_expansion` and `aes256_key_expansion` and
 `common/fips197_192.ml`'s `aes192_key_expansion`, which
 `Rind.Armv7.AesSpec` transliterates. `admin/hol-axioms-armv7` generates an
 axiom from each theorem about the Rust wrapper around the routine
-(`Rind.Armv7.Generated.HolLight`): `Schedule::vpaes` and `Schedule::to_bsaes`,
+(`Rind.Armv7.Generated.Aes`): `Schedule::vpaes` and `Schedule::to_bsaes`,
 which the translated `NeonKey::new` runs in turn, and `NeonKey`'s ciphers.
 Each theorem under "The routines" restates one over the round count and
 round keys each `AES_KEY` holds (`vpaesKeys`, `bsaesKeys`). This file proves

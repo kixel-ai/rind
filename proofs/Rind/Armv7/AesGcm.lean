@@ -8,6 +8,7 @@ public import Rind.Armv7.GhashV8
 public import Rind.Armv7.AesNeon
 public import Rind.Armv7.GhashNeon
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
 /-!
@@ -109,7 +110,7 @@ theorem nohw_ghashFor (H : P) (hH : Small H) (t : NohwTable) (ht : TableFor H t)
     GhashFor H NohwTable.Insts.RindMidAes_gcmGhash t :=
   fun xi input => ghash_spec H hH t ht xi input
 
-theorem as_chunks_spec (N : Usize) (hN : N.val ≠ 0) (s : Slice U8) :
+theorem gcm_as_chunks_spec (N : Usize) (hN : N.val ≠ 0) (s : Slice U8) :
     core.slice.Slice.as_chunks N s ⦃ p =>
       p.1.val.map (·.val) = chunksOf N.val s.val ∧ p.2.val = chunksRest N.val s.val ⦄ := by
   simp only [core.slice.Slice.as_chunks, hN, ite_false, WP.spec_ok]
@@ -124,7 +125,7 @@ theorem ghash_pad_spec (H : P) {T : Type} (G : mid.aes_gcm.Ghash T) (t : T) (hG 
     mid.aes_gcm.ghash G t xi data ⦃ r =>
       toPoly (blockBE r.val) = ghashPoly H (toPoly (blockBE xi.val)) ((padBlocks data.val).map toPoly) ⦄ := by
   unfold mid.aes_gcm.ghash
-  step with as_chunks_spec 16#usize (by decide) data as ⟨blocks, tail, hb, ht⟩
+  step with gcm_as_chunks_spec 16#usize (by decide) data as ⟨blocks, tail, hb, ht⟩
   step with hG xi blocks as ⟨x1, hx1⟩
   have hbm : blocks.val.map (fun b => toPoly (blockBE b.val)) = (chunksOf 16 data.val).map (toPoly ∘ blockBE) := by
     simp only [← hb, List.map_map, Function.comp_def]

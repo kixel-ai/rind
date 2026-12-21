@@ -74,194 +74,7 @@ theorem usize_sub_ok (N c : Usize) (hc : c.val ≤ N.val) :
     show (BitVec.ofNat _ (N.val - c.val)).toNat = _
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1]
 
-/-! ## Eight blocks at a time -/
-
 abbrev V := core.core_arch.arm_shared.neon.uint8x16_t
-
-theorem aes_round_8_spec (b : Std.Array V 8#usize) (k : Std.Array U8 16#usize) :
-    low.aarch64.aes._aes_round_8 b (loadBytes k.val) ⦃ r => ∀ i < 8, r.val[i]! = aeseMc b.val[i]! (loadBytes k.val) ⦄ := by
-  unfold low.aarch64.aes._aes_round_8 low.aarch64.aes._aes_round_8_loop
-  apply range_loop _ 8#usize
-    (fun j (b' : Std.Array V 8#usize) => ∀ i < 8, b'.val[i]! = if i < j then aeseMc b.val[i]! (loadBytes k.val) else b.val[i]!)
-  · intro it b' he hlt hP
-    have hlt : it.start.val < 8 := by simpa using hlt
-    unfold low.aarch64.aes._aes_round_8_loop.body
-    step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-    subst ho
-    simp only [aese_eq, aesmc_eq, bind_ok]
-    step*
-    refine ⟨it', _, rfl, hst, by rw [hen, he], ?_⟩
-    intro i hi
-    rw [a_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega)]
-    by_cases h1 : it.start.val = i
-    · subst h1
-      rw [ite_eq_left_of_eq_true _ _ (eq_true rfl), ite_eq_left_of_eq_true _ _ (eq_true (by omega)),
-        uxt_post, ← getElem!_pos, hP _ hlt, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
-      rfl
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false h1), hP _ hi]
-      by_cases h2 : i < it.start.val
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true h2), ite_eq_left_of_eq_true _ _ (eq_true (by omega))]
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false h2), ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
-  · intro it b' he hst hP
-    unfold low.aarch64.aes._aes_round_8_loop.body
-    step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-    subst ho
-    simp only [WP.spec_ok]
-    refine ⟨b', rfl, ?_⟩
-    intro i hi
-    rw [hP _ hi, ite_eq_left_of_eq_true _ _ (eq_true (by simp at hst; omega))]
-  · rfl
-  · simp
-  · intro i hi; simp
-
-theorem aes_8_blocks_spec {N : Usize} (hN : 2 ≤ N.val) (rk : Std.Array (Std.Array U8 16#usize) N) (b : Std.Array V 8#usize) :
-    low.aarch64.aes._aes_8_blocks rk b ⦃ r => ∀ i < 8, r.val[i]! =
-      shiftRows (subBytes (((rk.val.take (N.val - 2)).map (fun k => loadBytes k.val)).foldl aeseMc b.val[i]! ^^^ loadBytes rk.val[N.val - 2]!.val)) ^^^
-        (loadBytes rk.val[N.val - 1]!.val) ⦄ := by
-  have hl : rk.val.length = N.val := by simp
-  unfold low.aarch64.aes._aes_8_blocks
-  obtain ⟨i, hi, hiv⟩ := usize_sub_ok N 2#usize (by simp; omega)
-  have hiv : i.val = N.val - 2 := by simpa using hiv
-  simp only [hi, bind_ok]
-  apply WP.spec_bind (Pₘ := fun b1 : Std.Array V 8#usize =>
-    ∀ j < 8, b1.val[j]! = ((rk.val.take (N.val - 2)).map (fun k => loadBytes k.val)).foldl aeseMc b.val[j]!)
-  · unfold low.aarch64.aes._aes_8_blocks_loop0
-    apply range_loop _ i (fun r (b' : Std.Array V 8#usize) =>
-      ∀ j < 8, b'.val[j]! = ((rk.val.take r).map (fun k => loadBytes k.val)).foldl aeseMc b.val[j]!)
-    · intro it b' he hlt hP
-      unfold low.aarch64.aes._aes_8_blocks_loop0.body
-      step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-      subst ho
-      step as ⟨a, ha⟩
-      subst ha
-      simp only [load_eq, bind_ok]
-      step with aes_round_8_spec as ⟨b1, hb1⟩
-      refine ⟨it', b1, rfl, hst, by rw [hen, he], ?_⟩
-      intro j hj
-      rw [hb1 j hj, hP j hj, List.take_add_one, List.map_append, List.foldl_append,
-        List.getElem?_eq_getElem (show it.start.val < rk.val.length by rw [← he] at hlt; omega)]
-      rfl
-    · intro it b' he hst hP
-      unfold low.aarch64.aes._aes_8_blocks_loop0.body
-      step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      refine ⟨b', rfl, ?_⟩
-      intro j hj
-      rw [hP j hj, hst, hiv]
-    · rfl
-    · simp
-    · intro j hj; simp
-  · intro b1 hb1
-    unfold low.aarch64.aes._aes_8_blocks_loop1
-    apply range_loop _ 8#usize (fun r (b' : Std.Array V 8#usize) =>
-      ∀ j < 8, b'.val[j]! = if j < r then
-        shiftRows (subBytes (b1.val[j]! ^^^ (loadBytes rk.val[N.val - 2]!.val))) ^^^ (loadBytes rk.val[N.val - 1]!.val) else b1.val[j]!)
-    · intro it b' he hlt hP
-      have hlt : it.start.val < 8 := by simpa using hlt
-      unfold low.aarch64.aes._aes_8_blocks_loop1.body
-      step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-      subst ho
-      obtain ⟨i1, hi1, hi1v⟩ := usize_sub_ok N 1#usize (by simp; omega)
-      have hi1v : i1.val = N.val - 1 := by simpa using hi1v
-      simp only [aese_eq, core.core_arch.arm_shared.neon.generated.veorq_u8, bind_ok, hi1]
-      simp only [load_eq, bind_ok]
-      step*
-      refine ⟨it', _, rfl, hst, by rw [hen, he], ?_⟩
-      intro j hj
-      rw [a2_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega)]
-      by_cases h1 : it.start.val = j
-      · subst h1
-        rw [ite_eq_left_of_eq_true _ _ (eq_true rfl), ite_eq_left_of_eq_true _ _ (eq_true (by omega)),
-          uxt_post, a_post, a1_post, ← getElem!_pos, ← getElem!_pos, ← getElem!_pos, hP _ hlt,
-          ite_eq_right_of_eq_false _ _ (eq_false (by omega)), hiv, hi1v]
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false h1), hP _ hj]
-        by_cases h2 : j < it.start.val
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true h2), ite_eq_left_of_eq_true _ _ (eq_true (by omega))]
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false h2), ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
-    · intro it b' he hst hP
-      unfold low.aarch64.aes._aes_8_blocks_loop1.body
-      step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      refine ⟨b', rfl, ?_⟩
-      intro j hj
-      rw [hP j hj, ite_eq_left_of_eq_true _ _ (eq_true (by simp at hst; omega)), hb1 j hj]
-    · rfl
-    · simp
-    · intro j hj; simp
-
-theorem getElem_eq_getElem! {α : Type _} [Inhabited α] (l : List α) (i : Nat) (h : i < l.length) :
-    l[i] = l[i]! := (getElem!_pos l i h).symm
-
-/-- Eight blocks' AES-192 cipher. -/
-theorem aes192_8_blocks_spec (rk : Std.Array (Std.Array U8 16#usize) 13#usize) (b0 b1 b2 b3 b4 b5 b6 b7 : V) :
-    low.aarch64.aes._aes192_8_blocks rk b0 b1 b2 b3 b4 b5 b6 b7 ⦃ r => r =
-      (evalCipher .AES_192 b0 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_192 b1 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_192 b2 (rk.val.map (fun k => loadBytes k.val)),
-       evalCipher .AES_192 b3 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_192 b4 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_192 b5 (rk.val.map (fun k => loadBytes k.val)),
-       evalCipher .AES_192 b6 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_192 b7 (rk.val.map (fun k => loadBytes k.val))) ⦄ := by
-  have hl : (rk.val.map (fun k => loadBytes k.val)).length = nr .AES_192 + 1 := by simp [nr]
-  unfold low.aarch64.aes._aes192_8_blocks
-  step with aes_8_blocks_spec (N := 13#usize) (by decide) as ⟨a, ha⟩
-  step*
-  subst_vars
-  simp only [getElem_eq_getElem!]
-  rw [ha 0 (by decide), ha 1 (by decide), ha 2 (by decide), ha 3 (by decide), ha 4 (by decide),
-    ha 5 (by decide), ha 6 (by decide), ha 7 (by decide)]
-  simp only [evalCipher_fold .AES_192 _ hl, Std.Array.make_val]
-  simp [nr]
-
-set_option maxRecDepth 100000 in
-/-- Eight blocks' AES-128 cipher. -/
-theorem aes128_8_blocks_eq (rk : Std.Array (Std.Array U8 16#usize) 11#usize) (b0 b1 b2 b3 b4 b5 b6 b7 : V) :
-    low.aarch64.aes._aes128_8_blocks rk b0 b1 b2 b3 b4 b5 b6 b7 = ok
-      (evalCipher .AES_128 b0 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_128 b1 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_128 b2 (rk.val.map (fun k => loadBytes k.val)),
-       evalCipher .AES_128 b3 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_128 b4 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_128 b5 (rk.val.map (fun k => loadBytes k.val)),
-       evalCipher .AES_128 b6 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_128 b7 (rk.val.map (fun k => loadBytes k.val))) := by
-  obtain ⟨l, hl, rfl⟩ : ∃ l h, rk = Std.Array.make _ l h :=
-    ⟨rk.val, rk.property, Std.Array.ext _ _ (by simp [Std.Array.make_val])⟩
-  unfold low.aarch64.aes._aes128_8_blocks
-  match l, hl with
-  | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10], _ =>
-    simp [Std.Array.make_val, Std.Array.index_usize, load_eq, aese_eq, aesmc_eq,
-      core.core_arch.arm_shared.neon.generated.veorq_u8, evalCipher, evalRounds, evalRound, nr]
-
-set_option maxRecDepth 100000 in
-/-- Eight blocks' AES-256 cipher. -/
-theorem aes256_8_blocks_eq (rk : Std.Array (Std.Array U8 16#usize) 15#usize) (b0 b1 b2 b3 b4 b5 b6 b7 : V) :
-    low.aarch64.aes._aes256_8_blocks rk b0 b1 b2 b3 b4 b5 b6 b7 = ok
-      (evalCipher .AES_256 b0 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_256 b1 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_256 b2 (rk.val.map (fun k => loadBytes k.val)),
-       evalCipher .AES_256 b3 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_256 b4 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_256 b5 (rk.val.map (fun k => loadBytes k.val)),
-       evalCipher .AES_256 b6 (rk.val.map (fun k => loadBytes k.val)), evalCipher .AES_256 b7 (rk.val.map (fun k => loadBytes k.val))) := by
-  obtain ⟨l, hl, rfl⟩ : ∃ l h, rk = Std.Array.make _ l h :=
-    ⟨rk.val, rk.property, Std.Array.ext _ _ (by simp [Std.Array.make_val])⟩
-  unfold low.aarch64.aes._aes256_8_blocks
-  match l, hl with
-  | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14], _ =>
-    simp [Std.Array.make_val, Std.Array.index_usize, load_eq, aese_eq, aesmc_eq,
-      core.core_arch.arm_shared.neon.generated.veorq_u8, evalCipher, evalRounds, evalRound, nr]
-
-/-- `encrypt_8` encrypts eight blocks under the key. -/
-theorem encrypt_8_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (h : HwKeyIs alg kw hk) (b0 b1 b2 b3 b4 b5 b6 b7 : V) :
-    low.aarch64.aes_ctr.encrypt_8 hk b0 b1 b2 b3 b4 b5 b6 b7 ⦃ r => r =
-      (aesEncrypt alg kw b0, aesEncrypt alg kw b1, aesEncrypt alg kw b2, aesEncrypt alg kw b3,
-       aesEncrypt alg kw b4, aesEncrypt alg kw b5, aesEncrypt alg kw b6, aesEncrypt alg kw b7) ⦄ := by
-  cases hk with
-  | Aes128 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    simp only [low.aarch64.aes_ctr.encrypt_8, low.aarch64.aes.AesKey128.impl.round_keys, bind_ok,
-      aes128_8_blocks_eq, WP.spec_ok, hrk, aesEncrypt, List.map_map, Function.comp_def, loadBytes_bytesOf, List.map_id']
-  | Aes192 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    simp only [low.aarch64.aes_ctr.encrypt_8, low.aarch64.aes.AesKey192.impl.round_keys, bind_ok]
-    apply WP.spec_mono (aes192_8_blocks_spec _ b0 b1 b2 b3 b4 b5 b6 b7)
-    intro r hr
-    simp only [hr, hrk, aesEncrypt, List.map_map, Function.comp_def, loadBytes_bytesOf, List.map_id']
-  | Aes256 k =>
-    obtain ⟨rfl, hrk⟩ := h
-    simp only [low.aarch64.aes_ctr.encrypt_8, low.aarch64.aes.AesKey256.impl.round_keys, bind_ok,
-      aes256_8_blocks_eq, WP.spec_ok, hrk, aesEncrypt, List.map_map, Function.comp_def, loadBytes_bytesOf, List.map_id']
 
 /-! ## Blocks as bytes -/
 
@@ -1177,8 +990,108 @@ theorem be32_getElem! (v b : Nat) (hb : b < 4) : (be32 v)[b]! = BitVec.ofNat 8 (
   obtain rfl | rfl | rfl | rfl : b = 0 ∨ b = 1 ∨ b = 2 ∨ b = 3 := by omega
   all_goals simp [be32, be128, List.range_succ]
 
-/-- The counter block `_apply_8` builds: the nonce, then the counter's bytes
-big-endian, which `swap_bytes` makes of its little-endian lane. -/
+/-- Counter block `c` of `aesBlock.ctr8_correct`, from the loaded nonce, is
+CTR's: the nonce, then `c` big-endian. -/
+theorem ctrIn_eq (nonce : Std.Array U8 12#usize) (c : BitVec 32) :
+    aesBlock.ctrIn ((loadBytes nonce.val).setWidth 96) c =
+      leBytesToQuad32 (bvs nonce.val ++ be32 c.toNat) := by
+  have hn : (bvs nonce.val).length = 12 := by simp
+  apply eq_of_byte_eq
+  intro k hk
+  rw [byte_leBytesToQuad32 _ hk]
+  by_cases h : k < 12
+  · rw [getElem!_append_left' _ _ _ (by omega), ← byte_leBytesToQuad32 (bvs nonce.val) hk]
+    apply BitVec.eq_of_getLsbD_eq; intro j hj
+    simp only [byte, aesBlock.ctrIn, loadBytes, bvs, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append,
+      BitVec.getLsbD_setWidth, hj, decide_true, Bool.true_and, show 8 * k + j < 96 by omega, ↓reduceIte]
+  · rw [getElem!_append_right' _ _ _ (by omega), hn, be32_getElem! _ _ (by omega), ← extract_eq_ofNat,
+      show 3 - (k - 12) = 3 - (k - 12) from rfl, ← swap_wbyte _ _ (by omega), ← VG.AArch64.rev32]
+    apply BitVec.eq_of_getLsbD_eq; intro j hj
+    simp only [byte, wbyte, aesBlock.ctrIn, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, hj,
+      decide_true, Bool.true_and, show ¬ 8 * k + j < 96 by omega, ↓reduceIte,
+      show 8 * k + j - 96 = 8 * (k - 12) + j by omega]
+
+/-- The bytes of a stored vector. -/
+private theorem storeBytes_getElem! (v : BitVec 128) {k : Nat} (hk : k < 16) :
+    ((storeBytes v).val[k]!).bv = (leQuad32ToBytes v)[k]! := by
+  rw [storeBytes, Std.Array.from_val, getElem!_pos _ k (by simp [leQuad32ToBytes, hk]), List.getElem_map,
+    ← getElem!_pos]
+
+private theorem blocks_length (f : Nat → BitVec 128) :
+    (((List.range 8).map fun j => storeBytes (f j)).flatMap (fun b : Std.Array U8 16#usize => b.val)).length = 128 := by
+  rw [rind.modes.length_flatMap16]; simp
+
+private theorem blocks_getElem! (f : Nat → BitVec 128) {i : Nat} (hi : i < 128) :
+    ((((List.range 8).map fun j => storeBytes (f j)).flatMap (fun b : Std.Array U8 16#usize => b.val))[i]!).bv =
+      byte (f (i / 16)) (i % 16) := by
+  rw [rind.modes.getElem!_flatMap16 _ (by simp; omega), getElem!_pos _ (i / 16) (by simp; omega),
+    List.getElem_map, List.getElem_range, storeBytes_getElem! _ (Nat.mod_lt _ (by norm_num)),
+    leQuad32ToBytes_getElem! _ (Nat.mod_lt _ (by norm_num))]
+
+private theorem getElem!_mapIdx' {α β : Type _} [Inhabited α] [Inhabited β] (f : Nat → α → β) (l : List α)
+    {q : Nat} (hq : q < l.length) : (l.mapIdx f)[q]! = f q l[q]! := by
+  rw [getElem!_pos _ q (by simpa using hq), List.getElem_mapIdx, getElem!_pos l q hq]
+
+private theorem ctr_chunks_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1)
+    (key : List (BitVec 8)) (rk : Std.Array (Std.Array U8 16#usize) N)
+    (hrk : rk.val = (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)).map bytesOf)
+    (nonce : Std.Array U8 12#usize) (counter : U32) (chunks : Slice (Std.Array U8 128#usize)) :
+    ctrChunks nonce rk chunks counter ⦃ out => out.length = chunks.length ∧ ∀ q < chunks.length,
+      bvs (out.val[q]!).val = ctrXor (fun j => aesBlock alg key (bvs nonce.val ++ be32 ((counter.val + j) % 2 ^ 32)))
+        (8 * q) (bvs (chunks.val[q]!).val) ⦄ := by
+  have e (x : BitVec 128) : aesBlock.result false (N.val - 1) x
+      (rk.val.map fun k => loadBytes k.val) = aesEncrypt alg (seqNat8ToSeqNat32LE key) x := by
+    rw [hrk, aesEncrypt, evalCipher_fold _ _ (by simp [keyToRoundKeys_eq]), hN]
+    simp only [List.map_map, Function.comp_def, loadBytes_bytesOf, List.map_id']
+    rfl
+  simp only [ctrChunks, WP.spec_ok]
+  refine ⟨by simp [Slice.from_val], fun q hq => ?_⟩
+  have hq' : q < chunks.val.length := hq
+  have hc : (chunks.val[q]!).val.length = 128 := (chunks.val[q]!).property
+  rw [Slice.from_val, getElem!_mapIdx' _ _ hq', Std.Array.from_val]
+  apply ext_getElem! (by rw [bvs, List.length_map, blocks_length, length_ctrXor, bvs, List.length_map, hc])
+  intro i hi
+  rw [bvs, List.length_map, blocks_length] at hi
+  rw [bvs_getElem! _ _ (by rw [blocks_length]; exact hi), blocks_getElem! _ hi, byte_xor,
+    getElem!_ctrXor _ _ _ _ (by rw [bvs, List.length_map, hc]; exact hi), bvs_getElem! _ _ (by rw [hc]; exact hi),
+    loadBytes, byte_leBytesToQuad32 _ (Nat.mod_lt _ (by norm_num)),
+    rind.modes.getElem!_bvs _ (by simp; omega), getElem!_take_drop _ _ _ _ (Nat.mod_lt _ (by norm_num)),
+    show 16 * (i / 16) + i % 16 = i by omega, aesBlock.keystream, e, ctrIn_eq, aesBlock,
+    leQuad32ToBytes_getElem! _ (Nat.mod_lt _ (by norm_num))]
+  congr 6
+  have := counter.bv.isLt
+  rw [BitVec.toNat_add, BitVec.toNat_ofNat]
+  show (counter.bv.toNat + (8 * q + i / 16) % 2 ^ 32) % 2 ^ 32 = (counter.bv.toNat + (8 * q + i / 16)) % 2 ^ 32
+  omega
+
+/-- The assembly CTR kernels XOR CTR's keystream into each chunk, from the
+counter eight blocks on a chunk. -/
+theorem ctr8_spec (alg : Algorithm) (key : List (BitVec 8)) (hk : low.aarch64.aes.HwKey)
+    (h : HwKeyIs alg (seqNat8ToSeqNat32LE key) hk) (nonce : Std.Array U8 12#usize) (counter : U32)
+    (chunks : Slice (Std.Array U8 128#usize)) :
+    low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8 hk nonce counter chunks ⦃ out =>
+      out.length = chunks.length ∧ ∀ q < chunks.length,
+        bvs (out.val[q]!).val = ctrXor (fun j => aesBlock alg key (bvs nonce.val ++ be32 ((counter.val + j) % 2 ^ 32)))
+          (8 * q) (bvs (chunks.val[q]!).val) ⦄ := by
+  cases hk with
+  | Aes128 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    simpa only [low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8,
+      low.aarch64.aes.AesKey128.impl.round_keys, low.aarch64.aes_ctr.aes128_ctr8, bind_ok] using
+      (ctr_chunks_spec .AES_128 (by simp [nr]) key k.round_keys hrk nonce counter chunks)
+  | Aes192 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    simpa only [low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8,
+      low.aarch64.aes.AesKey192.impl.round_keys, low.aarch64.aes_ctr.aes192_ctr8, bind_ok] using
+      (ctr_chunks_spec .AES_192 (by simp [nr]) key k.round_keys hrk nonce counter chunks)
+  | Aes256 k =>
+    obtain ⟨rfl, hrk⟩ := h
+    simpa only [low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8,
+      low.aarch64.aes.AesKey256.impl.round_keys, low.aarch64.aes_ctr.aes256_ctr8, bind_ok] using
+      (ctr_chunks_spec .AES_256 (by simp [nr]) key k.round_keys hrk nonce counter chunks)
+
+/-- A counter block built in a vector holding the nonce: the nonce, then the
+counter's bytes big-endian, which `swap_bytes` makes of its little-endian lane. -/
 theorem ctr_vec (nonce : Std.Array U8 12#usize) (base : List U8) (hb : base.length = 16)
     (hbase : ∀ i < 12, base[i]! = nonce.val[i]!) (x : BitVec 32) :
     (ofLanes32 fun i => if i = 3 then
@@ -1200,117 +1113,15 @@ theorem getElem!_take_drop {α : Type _} [Inhabited α] (l : List α) (a n k : N
     ((l.drop a).take n)[k]! = l[a + k]! := by
   simp [List.getElem!_eq_getElem?_getD, List.getElem?_drop, hk]
 
-theorem storeBytes_getElem! (q : BitVec 128) (k : Nat) (hk : k < 16) : ((storeBytes q).val[k]!).bv = byte q k := by
-  rw [← bvs_getElem! (storeBytes q).val k (by have := (storeBytes q).property; simp at this ⊢; omega),
-    show bvs (storeBytes q).val = leQuad32ToBytes q from bvs_storeBytes q, leQuad32ToBytes_getElem! _ hk]
-
-/-- One counter block of `_apply_8`'s closure: the nonce, then the counter
-plus `j` big-endian. -/
-theorem ctr_call_eq (nonce : Std.Array U8 12#usize) (base : Std.Array U8 16#usize)
-    (hbase : ∀ i < 12, base.val[i]! = nonce.val[i]!) (counter j : U32) :
-    low.aarch64.aes_ctr._apply_8.closure.Insts.CoreOpsFunctionFnTupleU32uint8x16_t.call
-        (counter, loadBytes base.val) j =
-      ok (leBytesToQuad32 (bvs nonce.val ++ be32 ((counter.val + j.val) % 2 ^ 32))) := by
-  unfold low.aarch64.aes_ctr._apply_8.closure.Insts.CoreOpsFunctionFnTupleU32uint8x16_t.call
-  simp only [lift, bind_ok, core.num.U32.swap_bytes, core.core_arch.arm_shared.neon.generated.vsetq_lane_u32,
-    core.core_arch.arm_shared.neon.generated.vreinterpretq_u8_u32]
-  show ok (ofLanes32 fun i => if i = (3#i32).bv.toNat % 4 then
-      (core.num.U32.wrapping_add counter j).bv.extractLsb' 0 8 ++ (core.num.U32.wrapping_add counter j).bv.extractLsb' 8 8 ++
-        (core.num.U32.wrapping_add counter j).bv.extractLsb' 16 8 ++
-        (core.num.U32.wrapping_add counter j).bv.extractLsb' 24 8
-      else lane32 (loadBytes base.val) i) = _
-  congr 1
-  rw [show (3#i32).bv.toNat % 4 = 3 by decide, ctr_vec nonce base.val (by simp) hbase]
-  congr 3
-
-theorem apply_8_spec (alg : Algorithm) (key : List (BitVec 8)) (hk : low.aarch64.aes.HwKey)
-    (h : HwKeyIs alg (seqNat8ToSeqNat32LE key) hk) (nonce : Std.Array U8 12#usize) (counter : U32)
-    (inout : Std.Array U8 128#usize) :
-    low.aarch64.aes_ctr._apply_8 hk nonce counter inout ⦃ out =>
-      bvs out.val = ctrXor (fun j => aesBlock alg key (bvs nonce.val ++ be32 ((counter.val + j) % 2 ^ 32))) 0
-        (bvs inout.val) ⦄ := by
-  unfold low.aarch64.aes_ctr._apply_8
-  step with Array.index_mut_SliceIndexRangeToUsizeSlice as ⟨s, bk, hs, hsl, hbk⟩
-  simp only [lift, bind_ok]
-  step with core.slice.Slice.copy_from_slice.step_spec as ⟨s2, hs2⟩
-  have hbase : ∀ i < 12, (bk s2).val[i]! = nonce.val[i]! := by
-    intro i hi
-    rw [hbk, List.getElem!_setSlice!_middle _ _ _ _ (by simp [hs2, Array.to_slice]; omega), hs2]
-    simp [Array.to_slice]
-  simp only [load_eq, bind_ok, core.core_arch.arm_shared.neon.generated.vreinterpretq_u32_u8,
-    ctr_call_eq nonce _ hbase]
-  apply WP.spec_bind (encrypt_8_spec hk alg _ h _ _ _ _ _ _ _ _)
-  rintro _ rfl
-  simp only [Array.to_slice_mut]
-  step with as_chunks_mut_spec 16#usize (Array.to_slice inout) (by simp) as ⟨blocks, s4, back4, hcl, hci, htl, hback4⟩
-  have hin : (Array.to_slice inout).val = inout.val := by simp [Array.to_slice]
-  have hlen : blocks.val.length = 8 := by simpa [hin] using hcl
-  have hs4 : s4.val = [] := by simpa [hin] using htl
-  have hci' : ∀ q < 8, (blocks.val[q]!).val = (inout.val.drop (q * 16)).take 16 := by
-    intro q hq
-    simpa [hin] using hci q (by omega)
-  have hl0 : blocks.val.length = 8 := hlen
-  simp only [core.core_arch.arm_shared.neon.generated.veorq_u8, store_eq, bind_ok]
-  step with Slice.index_usize_spec blocks 0#usize (by simp [hl0]) as ⟨a0, ha0⟩
-  rw [← getElem!_pos] at ha0
-  step with Slice.update_spec blocks 0#usize _ (by simp [hl0]) as ⟨B1, hB1⟩
-  have hl1 : B1.val.length = 8 := by rw [hB1, Slice.set_val_eq, List.length_set, hl0]
-  step with Slice.index_usize_spec B1 1#usize (by simp [hl1]) as ⟨a1, ha1⟩
-  rw [← getElem!_pos] at ha1
-  step with Slice.update_spec B1 1#usize _ (by simp [hl1]) as ⟨B2, hB2⟩
-  have hl2 : B2.val.length = 8 := by rw [hB2, Slice.set_val_eq, List.length_set, hl1]
-  step with Slice.index_usize_spec B2 2#usize (by simp [hl2]) as ⟨a2, ha2⟩
-  rw [← getElem!_pos] at ha2
-  step with Slice.update_spec B2 2#usize _ (by simp [hl2]) as ⟨B3, hB3⟩
-  have hl3 : B3.val.length = 8 := by rw [hB3, Slice.set_val_eq, List.length_set, hl2]
-  step with Slice.index_usize_spec B3 3#usize (by simp [hl3]) as ⟨a3, ha3⟩
-  rw [← getElem!_pos] at ha3
-  step with Slice.update_spec B3 3#usize _ (by simp [hl3]) as ⟨B4, hB4⟩
-  have hl4 : B4.val.length = 8 := by rw [hB4, Slice.set_val_eq, List.length_set, hl3]
-  step with Slice.index_usize_spec B4 4#usize (by simp [hl4]) as ⟨a4, ha4⟩
-  rw [← getElem!_pos] at ha4
-  step with Slice.update_spec B4 4#usize _ (by simp [hl4]) as ⟨B5, hB5⟩
-  have hl5 : B5.val.length = 8 := by rw [hB5, Slice.set_val_eq, List.length_set, hl4]
-  step with Slice.index_usize_spec B5 5#usize (by simp [hl5]) as ⟨a5, ha5⟩
-  rw [← getElem!_pos] at ha5
-  step with Slice.update_spec B5 5#usize _ (by simp [hl5]) as ⟨B6, hB6⟩
-  have hl6 : B6.val.length = 8 := by rw [hB6, Slice.set_val_eq, List.length_set, hl5]
-  step with Slice.index_usize_spec B6 6#usize (by simp [hl6]) as ⟨a6, ha6⟩
-  rw [← getElem!_pos] at ha6
-  step with Slice.update_spec B6 6#usize _ (by simp [hl6]) as ⟨B7, hB7⟩
-  have hl7 : B7.val.length = 8 := by rw [hB7, Slice.set_val_eq, List.length_set, hl6]
-  step with Slice.index_usize_spec B7 7#usize (by simp [hl7]) as ⟨a7, ha7⟩
-  rw [← getElem!_pos] at ha7
-  step with Slice.update_spec B7 7#usize _ (by simp [hl7]) as ⟨B8, hB8⟩
-  have hl8 : B8.val.length = 8 := by rw [hB8, Slice.set_val_eq, List.length_set, hl7]
-  have hB : ∀ q < 8, B8.val[q]! = storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key)
-      (leBytesToQuad32 (bvs nonce.val ++ be32 ((counter.val + q) % 2 ^ 32))) ^^^ loadBytes (blocks.val[q]!).val) := by
-    intro q hq
-    interval_cases q <;>
-      simp [hB8, hB7, hB6, hB5, hB4, hB3, hB2, hB1, ha7, ha6, ha5, ha4, ha3, ha2, ha1, ha0, Slice.set_val_eq, hlen]
-  have h16 : (16#usize).val = 16 := by simp
-  have hflat : (back4 (B8, s4)).val = B8.val.flatMap (·.val) := by
-    rw [hback4 _ _ (by rw [List.length_append, length_flatMap_val, hl8, hs4]; simp; scalar_tac), hs4,
-      List.append_nil]
-  rw [Array.from_slice_val _ _ (by rw [hflat, length_flatMap_val, hl8]; rfl), hflat]
-  apply ext_getElem! (by simp [length_ctrXor, hl8])
-  intro i hi
-  have hi : i < 128 := by simpa [length_flatMap_val, hl8] using hi
-  rw [bvs_getElem! _ _ (by rw [length_flatMap_val, hl8]; simpa using hi),
-    getElem!_flatMap_val (by simp) _ _ (by rw [hl8]; simpa using hi), h16,
-    getElem!_ctrXor _ _ _ _ (by simp; omega), bvs_getElem! _ _ (by simp; omega),
-    hB _ (by omega), storeBytes_getElem! _ _ (by omega), byte_xor, BitVec.xor_comm, Nat.zero_add,
-    aesBlock, leQuad32ToBytes_getElem! _ (by omega), loadBytes, byte_leBytesToQuad32 _ (by omega),
-    bvs_getElem! _ _ (by rw [(blocks.val[i / 16]!).property]; simp; omega), hci' _ (by omega),
-    getElem!_take_drop _ _ _ _ (by omega), show i / 16 * 16 + i % 16 = i by omega]
-
-/-- `by8` runs `ctr8` on each 128-byte chunk, then on the rest padded with
+/-- `by8` runs `ctr8` on the 128-byte chunks, then on the rest padded with
 zeros, counting the counter up by eight blocks a chunk: CTR over the whole
 input, whichever keystream `ctr8` XORs. -/
 theorem by8_spec {T : Type} (inst : low.generic.ctr.Ctr8 T) (key : T) (nonce : Std.Array U8 12#usize)
     (counter : U32) (inout : Slice U8) (ks : Nat → List (BitVec 8))
-    (hctr : ∀ (m : Nat) (ctr : U32) (chunk : Std.Array U8 128#usize), ctr.val = (counter.val + 8 * m) % 2 ^ 32 →
-      inst.ctr8 key nonce ctr chunk ⦃ out => bvs out.val = ctrXor ks (8 * m) (bvs chunk.val) ⦄) :
+    (hctr : ∀ (m : Nat) (ctr : U32) (cs : Slice (Std.Array U8 128#usize)),
+      ctr.val = (counter.val + 8 * m) % 2 ^ 32 →
+      inst.ctr8 key nonce ctr cs ⦃ out => out.length = cs.length ∧
+        ∀ q < cs.length, bvs (out.val[q]!).val = ctrXor ks (8 * (m + q)) (bvs (cs.val[q]!).val) ⦄) :
     low.generic.ctr.by8 inst key nonce counter inout ⦃ r => bvs r.val = ctrXor ks 0 (bvs inout.val) ⦄ := by
   unfold low.generic.ctr.by8
   step with as_chunks_mut_spec 128#usize inout (by simp) as ⟨chunks, tail, back, hcl, hci, htl, hback⟩
@@ -1323,58 +1134,11 @@ theorem by8_spec {T : Type} (inst : low.generic.ctr.Ctr8 T) (key : T) (nonce : S
     rw [htl', List.length_drop, hcl']
   have hdm := Nat.div_mul_le_self inout.val.length 128
   have hmd : inout.val.length - inout.val.length / 128 * 128 < 128 := by omega
-  apply WP.spec_bind (Pₘ := fun st : Slice (Std.Array U8 128#usize) × U32 =>
-    st.1.val.length = chunks.val.length ∧ st.2.val = (counter.val + 8 * chunks.val.length) % 2 ^ 32 ∧
-    ∀ q < chunks.val.length, bvs (st.1.val[q]!).val = ctrXor ks (8 * q) (bvs (chunks.val[q]!).val))
-  · unfold low.generic.ctr.by8_loop
-    apply range_loop _ (Slice.len chunks) (fun c (st : Slice (Std.Array U8 128#usize) × U32) =>
-      st.1.val.length = chunks.val.length ∧ st.1.val.drop c = chunks.val.drop c ∧
-      st.2.val = (counter.val + 8 * c) % 2 ^ 32 ∧
-      ∀ q < c, bvs (st.1.val[q]!).val = ctrXor ks (8 * q) (bvs (chunks.val[q]!).val))
-    · rintro it ⟨cs, ctr⟩ he hlt ⟨hlen, hdrop, hc, hdone⟩
-      simp only at hlen hdrop hc hdone
-      have hlt : it.start.val < chunks.val.length := by simpa [he] using hlt
-      unfold low.generic.ctr.by8_loop.body
-      step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-      subst ho
-      step as ⟨a, bk, ha, hbk⟩
-      rw [← getElem!_pos, getElem!_of_drop_eq hdrop] at ha
-      subst ha hbk
-      step with hctr it.start.val ctr _ hc as ⟨a1, ha1⟩
-      rw [show lift (core.num.U32.wrapping_add ctr 8#u32) = ok (core.num.U32.wrapping_add ctr 8#u32) from rfl,
-        bind_ok]
-      simp only [WP.spec_ok]
-      refine ⟨it', (cs.set it.start a1, core.num.U32.wrapping_add ctr 8#u32), rfl, hst, by rw [hen, he], ?_⟩
-      simp only [Slice.set_val_eq]
-      refine ⟨by simp [hlen], by rw [drop_set_succ, ← List.drop_drop, hdrop, List.drop_drop], ?_, ?_⟩
-      · have h8 : (8#u32).val = 8 := rfl
-        have hsz : UScalar.size UScalarTy.U32 = 2 ^ 32 := by simp [UScalar.size_def]
-        rw [show core.num.U32.wrapping_add ctr 8#u32 = UScalar.wrapping_add ctr 8#u32 from rfl,
-          UScalar.wrapping_add_val_eq, hc, h8, hsz]
-        omega
-      · intro q hq
-        rw [getElem!_set _ _ _ (by omega)]
-        by_cases hq' : it.start.val = q
-        · subst hq'
-          rw [ite_t rfl, ha1]
-        · rw [ite_f hq', hdone q (by omega)]
-    · rintro it ⟨cs, ctr⟩ he hst ⟨hlen, hdrop, hc, hdone⟩
-      simp only at hlen hdrop hc hdone
-      have hst : it.start.val = chunks.val.length := by simpa [he] using hst
-      unfold low.generic.ctr.by8_loop.body
-      step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      refine ⟨(cs, ctr), rfl, hlen, by rw [hc, hst], fun q hq => hdone q (by omega)⟩
-    · rfl
-    · simp
-    · refine ⟨rfl, rfl, ?_, fun q hq => by simp at hq⟩
-      have := counter.bv.isLt
-      show counter.bv.toNat = (counter.bv.toNat + 8 * (0#usize).val) % 2 ^ 32
-      simp only [show (0#usize).val = 0 by simp, Nat.mul_zero, Nat.add_zero]
-      exact (Nat.mod_eq_of_lt this).symm
-  rintro ⟨chunks1, ctr1⟩ ⟨hlen1, hc1, hdone1⟩
-  simp only at hlen1 hc1 hdone1 ⊢
+  have hc0 : counter.val = (counter.val + 8 * 0) % 2 ^ 32 := by
+    have := counter.bv.isLt
+    exact (Nat.mod_eq_of_lt this).symm
+  step with hctr 0 counter chunks hc0 as ⟨chunks1, hlen1, hdone1⟩
+  have hlen1 : chunks1.val.length = chunks.val.length := hlen1
   -- The whole result, from the chunks and the rest.
   have hfin : ∀ tail1 : Slice U8, tail1.val.length = tail.val.length →
       (∀ t < tail.val.length, (tail1.val[t]!).bv =
@@ -1408,7 +1172,7 @@ theorem by8_spec {T : Type} (inst : low.generic.ctr.Ctr8 T) (key : T) (nonce : S
           rw [bvs, List.length_map, (chunks.val[i / 128]!).property]; simp; omega),
         bvs_getElem! _ _ (by rw [(chunks.val[i / 128]!).property]; simp; omega), hci' _ hq1,
         getElem!_take_drop _ _ _ _ (by omega), show i / 128 * 128 + i % 128 = i by omega,
-        show 8 * (i / 128) + i % 128 / 16 = i / 16 by omega, show i % 128 % 16 = i % 16 by omega]
+        show 8 * (0 + i / 128) + i % 128 / 16 = i / 16 by omega, show i % 128 % 16 = i % 16 by omega]
     · rw [getElem!_append_right' _ _ _ (by rw [length_flatMap_val, hlen1]; simp; omega), length_flatMap_val,
         hlen1]
       simp only [show (128#usize).val = 128 by simp]
@@ -1425,24 +1189,49 @@ theorem by8_spec {T : Type} (inst : low.generic.ctr.Ctr8 T) (key : T) (nonce : S
   · rename_i hz
     have hz : tail.val.length ≠ 0 := by simpa [hb] using hz
     have hle : (Slice.len tail).val ≤ 128 := by simp; omega
+    simp only [lift, bind_ok]
+    step as ⟨a1, bk0, ha1, hbk0⟩
+    obtain rfl : a1 = Array.repeat 128#usize 0#u8 := ha1
     step with Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 128#usize 0#u8) { «end» := Slice.len tail }
-      (by scalar_tac) as ⟨s, bk, hs, hsl, hbk⟩
+      (by rw [UScalar.le_equiv]; simpa using hle) as ⟨s, bk, hs, hsl, hbk⟩
     step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s tail (by rw [hsl]; simp) as ⟨s1, hs1⟩
-    step with hctr chunks.val.length ctr1 _ hc1 as ⟨buf2, hbuf2⟩
-    step as ⟨s2, hs2, hs2l⟩
-    step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 tail s2 (by rw [hs2l]; simp)
+    subst hs1
+    simp only [Array.to_slice_mut]
+    have hbuf : (bk0 (bk s1)).val = [bk s1] := by rw [hbk0]; rfl
+    have hc1 : (core.num.U32.wrapping_add counter
+        (core.num.U32.wrapping_mul (UScalar.cast UScalarTy.U32 chunks1.len) 8#u32)).val =
+        (counter.val + 8 * chunks.val.length) % 2 ^ 32 := by
+      rw [core.num.U32.wrapping_add_val_eq, core.num.U32.wrapping_mul_val_eq, UScalar.cast_val_eq, Slice.len_val,
+        show chunks1.length = chunks.val.length from hlen1]
+      simp only [UScalar.size, UScalarTy.numBits, show (8#u32).val = 8 from rfl]
+      omega
+    step with hctr chunks.val.length _ (bk0 (bk s1)).to_slice hc1 as ⟨s3, hl3, hs3⟩
+    have hsl1 : (bk0 (bk s1)).to_slice.val = [bk s1] := by rw [Array.to_slice, Slice.from_val, hbuf]
+    have hl3' : s3.val.length = 1 := by
+      have : s3.val.length = (bk0 (bk s1)).to_slice.val.length := hl3
+      rw [this, hsl1]; rfl
+    have hfs : ((bk0 (bk s1)).from_slice s3).val = s3.val := Array.from_slice_val _ _ (by rw [hl3']; rfl)
+    step with Array.index_usize_spec ((bk0 (bk s1)).from_slice s3) 0#usize (by simp [Std.Array.length, hfs, hl3'])
+      as ⟨a3, ha3⟩
+    have ha3' : a3 = s3.val[0]! := by rw [ha3, ← getElem!_pos]; simp only [hfs]
+    have ha3l : a3.val.length = 128 := a3.property
+    step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := s1.len } a3.to_slice
+      (by simp [Array.to_slice, Slice.from_val, ha3l]; omega) as ⟨s4, hs4, hs4l⟩
+    step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s1 s4 (by rw [hs4l]; simp)
       as ⟨tail1, htail1⟩
     rw [htail1]
-    refine hfin s2 (by simpa using hs2l) (fun t ht => ?_)
-    have h1 : (s2.val[t]!) = buf2.val[t]! := by
-      rw [hs2]
-      simp [Array.to_slice, List.getElem!_eq_getElem?_getD, ht]
-    have h2 : (bk s1).val[t]! = tail.val[t]! := by
-      rw [hbk, List.getElem!_setSlice!_middle _ _ _ _ (by simp [hs1]; omega), hs1]
-      simp
-    rw [h1, ← bvs_getElem! buf2.val t (by rw [buf2.property]; simp; omega), hbuf2,
-      getElem!_ctrXor _ _ _ _ (by rw [bvs, List.length_map, (bk s1).property]; simp; omega),
-      bvs_getElem! _ _ (by rw [(bk s1).property]; simp; omega), h2]
+    have hs4l' : s4.val.length = s1.val.length := by rw [show s4.val.length = s4.length from rfl, hs4l]; simp
+    refine hfin s4 hs4l' (fun t ht => ?_)
+    have hb3 : (bvs (s3.val[0]!).val)[t]! = (ctrXor ks (8 * (chunks.val.length + 0))
+        (bvs ((bk0 (bk s1)).to_slice.val[0]!).val))[t]! := by
+      rw [hs3 0 (by simp [Slice.length, hsl1])]
+    have hpad : (bk s1).val.length = 128 := (bk s1).property
+    rw [bvs_getElem! _ _ (by rw [← ha3', ha3l]; omega),
+      getElem!_ctrXor _ _ _ _ (by simp [bvs, hsl1, hpad]; omega), hsl1, List.getElem!_cons_zero,
+      bvs_getElem! _ _ (by rw [hpad]; omega), hbk, Nat.add_zero] at hb3
+    rw [hs4, List.getElem!_slice _ _ _ _ ⟨by simp; omega, by simp; omega⟩,
+      Nat.zero_add, Array.to_slice, Slice.from_val, ha3', hb3,
+      List.getElem!_setSlice!_middle _ _ _ _ (by simp [Std.Array.repeat_val]; omega), Nat.sub_zero]
 
 /-- `low::aarch64::aes_ctr::apply` on a crypto-extension key is SP 800-38A's
 CTR mode with the nonce and counter as the first counter block, counting in
@@ -1459,15 +1248,16 @@ theorem aes_ctr_apply_hw_spec (alg : Algorithm) (key : List (BitVec 8)) (hwk : l
     (fun j => aesBlock alg key (be128 (ctrBlock 32 (ofBe (bvs nonce.val ++ be32 counter.val)) j))) ?_)
   · intro r hr
     rw [hr, aesCtr_eq]
-  · intro m ctr chunk hctr
-    apply WP.spec_mono (apply_8_spec alg key hwk hwk_is nonce ctr chunk)
-    intro out hout
-    have hj : ∀ j, (ctr.val + j) % 2 ^ 32 = (counter.val + (8 * m + j)) % 2 ^ 32 := by
+  · intro m ctr cs hctr
+    apply WP.spec_mono (ctr8_spec alg key hwk hwk_is nonce ctr cs)
+    rintro out ⟨hl, hout⟩
+    refine ⟨hl, fun q hq => ?_⟩
+    have hj : ∀ j, (ctr.val + (8 * q + j)) % 2 ^ 32 = (counter.val + (8 * (m + q) + j)) % 2 ^ 32 := by
       intro j
       rw [hctr]
       omega
-    rw [hout]
-    simp only [ctrXor, ctr_block_eq _ hn _ _ hc, Nat.zero_add, hj]
+    rw [hout q hq]
+    simp only [ctrXor, ctr_block_eq _ hn _ _ hc, hj]
 
 /-- CTR with either kind of expanded key. -/
 theorem aes_ctr_apply_dispatch (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)

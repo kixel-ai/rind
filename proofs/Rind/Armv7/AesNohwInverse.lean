@@ -20,6 +20,7 @@ proves FIPS 197's equivalent inverse cipher, as x86_64's
 
 namespace rind.armv7
 
+open rind.armv7.aes
 open low.portable.aes_nohw
 
 /-! ## The round steps -/

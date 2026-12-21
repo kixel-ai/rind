@@ -7,6 +7,7 @@ public import Rind.AesKw
 public import Rind.AesModesBytes
 public import Rind.Slice
 @[expose] public section
+open rind.armv7.symmetric rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!
@@ -21,7 +22,7 @@ with neither, whose bitsliced Rust `Rind.Armv7.AesNohwCtr` and
 backend's CTR dispatcher composes each tier's routines with the SP 800-38A
 byte specification, NEON's CTR through the split
 `Rind.Armv7.AesGcm`'s `neon_ctr32_vale` proves. Both CBC directions are in
-`Rind.Armv7.AesModesCbc`, over the `Armv7.Aes` translation family.
+`Rind.Armv7.AesModesCbc`, over the `Armv7.Cbc` translation family.
 `Rind.Armv7.AesModesApi` composes the cipher API over these theorems.
 -/
 

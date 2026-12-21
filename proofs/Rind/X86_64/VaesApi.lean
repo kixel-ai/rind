@@ -226,9 +226,9 @@ info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext
  Quot.sound,
  avx512_update_spec,
  rind.x86_64.ct_compare_bytes_generated,
- sysv_x86_64_call,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi,
- vg_aes_gcm_prepare_vpclmul_avx512_ffi]
+ vg_aes_gcm_prepare_vpclmul_avx512_ffi,
+ sysv_x86_64_call.compare]
 -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag_avx512

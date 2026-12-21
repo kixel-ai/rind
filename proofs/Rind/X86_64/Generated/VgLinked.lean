@@ -96,22 +96,24 @@ def chacha20_apply_avx512vl_call (st : low.x86_64.chacha20.VgState) (t : low.x86
     memoryBytes u.mem (s.gpr .rsi) data.length = r.2.2.val.map (·.bv) ∧
     r.1.bv = (VG.X86_64.abi.ret u).setWidth 32
 
-inductive VgLinked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
+inductive VgChaCha20Poly1305Linked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
   | seal_ifma (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-      VgLinked (seal_ifma_call t key nonce aad inout)
+      VgChaCha20Poly1305Linked (seal_ifma_call t key nonce aad inout)
   | open_ifma (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
-      VgLinked (open_ifma_call t key nonce aad inout tag)
+      VgChaCha20Poly1305Linked (open_ifma_call t key nonce aad inout tag)
+
+inductive VgChaCha20Linked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
   | chacha20_init (st : low.x86_64.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
-      VgLinked (chacha20_init_call st key nonce)
+      VgChaCha20Linked (chacha20_init_call st key nonce)
   | chacha20_apply_avx2 (st : low.x86_64.chacha20.VgState) (t : low.x86_64.cpu.HaveAvx2) (data : Slice U8)
       (hd : data.length < 2 ^ 63) :
-      VgLinked (chacha20_apply_avx2_call st t data)
+      VgChaCha20Linked (chacha20_apply_avx2_call st t data)
   | chacha20_apply_avx512vl (st : low.x86_64.chacha20.VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8)
       (hd : data.length < 2 ^ 63) :
-      VgLinked (chacha20_apply_avx512vl_call st t data)
+      VgChaCha20Linked (chacha20_apply_avx512vl_call st t data)
 
 end rind.x86_64
