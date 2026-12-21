@@ -276,7 +276,7 @@ theorem bytereverse64_key192 (d : List (BitVec 8)) (hd : d.length = 8) :
     bytereverse64 ((beBlock (d ++ List.replicate 8 0)).extractLsb' 64 64) = (BitVec.fromLEBytes d).setWidth 64 := by
   match d, hd with
   | [b0, b1, b2, b3, b4, b5, b6, b7], _ =>
-    rw [beBlock, leBytesToQuad32, fromLEBytes_eight_zero, fromLEBytes_eight, rev_closed]
+    rw [beBlock, leBytesToQuad32, rind.exec.packLE_eq, fromLEBytes_eight_zero, fromLEBytes_eight, rev_closed]
     simp only [bytereverse64]
     bv_decide
 

@@ -256,7 +256,7 @@ theorem round_eq (S : Nat → List (BitVec 64)) (rc : U64) :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_⟩ <;>
   · apply Q_congr; intro i _
-    simp only [keccakRound, List.getElem!_cons_succ, List.getElem!_cons_zero,
+    simp only [keccakRound, keccakRoundWith, List.getElem!_cons_succ, List.getElem!_cons_zero,
       show (I32.bv 0#i32).toNat % 64 = 0 from rfl, show (I32.bv 1#i32).toNat % 64 = 1 from rfl,
       show (I32.bv 2#i32).toNat % 64 = 2 from rfl, show (I32.bv 3#i32).toNat % 64 = 3 from rfl,
       show (I32.bv 6#i32).toNat % 64 = 6 from rfl, show (I32.bv 8#i32).toNat % 64 = 8 from rfl,
@@ -454,7 +454,7 @@ theorem extract_epi64_spec (k : Std.I32) (v : core.core_arch.x86.__m256i) :
 
 theorem length_keccak24 (L : List (BitVec 64)) : (keccak 24 L).length = 25 := by
   show (keccakRound _ (keccak 23 L)).length = 25
-  simp only [keccakRound, List.length_cons, List.length_nil]
+  simp only [keccakRound, keccakRoundWith, List.length_cons, List.length_nil]
 
 /-- Eight states whose every lane is that state's permuted lane are the permuted states. -/
 theorem states8_ext (r : Std.Array (Std.Array U64 25#usize) 8#usize)

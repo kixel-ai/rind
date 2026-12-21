@@ -1,4 +1,6 @@
 module
+public import Rind.Sha3
+public import Rind.SpecTest.XWing
 public import Rind.SpecTest.Framing
 public import Rind.ExecWitness
 public import Rind.Mcu.WordCast
@@ -209,7 +211,21 @@ def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher :
     ok (String.intercalate " " [hex (ofU8 c.val), hex (ofU8 tag.val), hex (ofU8 m.val), hex (ofU8 check.val)])
   ok (String.intercalate " " results)
 
-def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
+/-! ## ML-KEM -/
+
+open Spec.MLKEM in
+def paramOf : String → Except String ParameterSet
+  | "512" => pure .ML_KEM_512
+  | "768" => pure .ML_KEM_768
+  | "1024" => pure .ML_KEM_1024
+  | s => throw s!"no ML-KEM-{s}"
+
+def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
+  if h : b.length = n then pure ⟨b.toArray, by simpa using h⟩
+  else throw s!"{b.length} bytes, not {n}"
+
+
+def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
   match args with
   | [.text "poly-words", data] =>
     modelOutput id (polyWords (← coreModel.asSlice (toU8 (← bytes data))))
@@ -238,7 +254,40 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
     let slice := fun arg => do coreModel.asSlice (toU8 (← bytes arg))
     modelOutput id (gcmKernels (← slice key) (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))
       (← slice aad) (← slice m) (← slice c))
+  | [.text "sha3_256-symcrypt", m] => return hex (Spec.SHA3.sha3_256 (toB (← bytes m))).toList
+  | [.text "shake128-symcrypt", m, n] => return hex (Spec.SHA3.shake128 (toB (← bytes m)) (← outputLength binary n)).toList
+  | [.text "mlkem-keygen", set, d, z] =>
+    let p ← paramOf set.asText
+    let (ek, dk) := Spec.MLKEM.KeyGen_internalC p (← vec 32 (← bytes d)) (← vec 32 (← bytes z))
+    return s!"{hex ek.toList} {hex dk.toList}"
+  | [.text "mlkem-encaps", set, ek, m] =>
+    let p ← paramOf set.asText
+    let ek ← vec _ (← bytes ek)
+    let m ← vec 32 (← bytes m)
+    if Spec.MLKEM.Encaps.KeyCheck p ek then
+      let (K, c) := Spec.MLKEM.Encaps_internalC p ek m
+      return s!"{hex K.toList} {hex c.toList}"
+    else return "badkey"
+  | [.text "mlkem-decaps", set, dk, c] =>
+    let p ← paramOf set.asText
+    let dk ← vec _ (← bytes dk)
+    match Spec.MLKEM.DecapsC p dk (← vec _ (← bytes c)) with
+    | some K => return hex K.toList
+    | none => return "badkey"
+  -- X-Wing over RFC 7748's ladder, as `x25519` runs it.
+  | [.text "xwing-keygen", sk] =>
+    return hex (xwing.publicKeyC (rfcx25519 · 9) (← vec 32 (← bytes sk))).toList
+  | [.text "xwing-encaps", pk, eseed] =>
+    match xwing.encapsulateDerandC rfcx25519 (rfcx25519 · 9) (← vec 1216 (← bytes pk)) (← vec 64 (← bytes eseed)) with
+    | some (ss, ct) => return s!"{hex ss.toList} {hex ct.toList}"
+    | none => return "badkey"
+  | [.text "xwing-decaps", sk, ct] =>
+    return hex (xwing.decapsulateC rfcx25519 (rfcx25519 · 9) (← vec 1120 (← bytes ct)) (← vec 32 (← bytes sk))).toList
+  | [op, a, b, x, y] =>
+    rind.spec.coreModel.answer hex op.asText (toU8 (← bytes a)) (toU8 (← bytes b))
+      (← nat x) (← nat y)
   | _ => throw s!"no request {args.map Arg.asText}"
+
 
 end rind.spec.server
 

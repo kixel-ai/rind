@@ -313,8 +313,8 @@ theorem rsaSign (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa_pkcs1_sha256_sign_spec := by
   obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hp, hq, m, hm, _⟩ := sign2048 hc hi
   obtain ⟨_, h16⟩ := rsa2048_widths N P Q hk.2.2.2.2.2.2.2.2.2.2.1.1 hn hp hq
-  exact ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, rsa2048_mont_products _ ht rfl N hn,
-    fun _ => ⟨by rw [h16]; exact karatsuba_products _ ht rfl (Or.inl rfl), Or.inl h16⟩, m, hm, trivial⟩
+  exact ⟨h, hb, some t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, rsa2048_mont_products _ ht rfl N hn,
+    fun _ => karatsuba_crt t ht (Or.inl h16), m, hm, trivial⟩
 
 theorem oaepEncrypt (hc : SignatureChecks) (hi : IfmaCheckReturns) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% rsa_oaep_encrypt_spec := by
@@ -431,6 +431,55 @@ theorem oaepLoadComponents (h : Runs) (held : low.entry.Entry.assert_held = ok (
 
 -- END rsa_vg
 -- BEGIN x86_64
+-- Full-width factors differing by two have the same low-word inverses
+-- at every width. Keep IFMA unconfigured to exercise both window loops.
+private def windowKey (k wide bits total : Usize) (hw : 2 * wide.val ≤ 256) :
+    mid.rsa_priv.RsaPrivateKey :=
+  let a := 2 ^ bits.val - 1
+  let b := 2 ^ bits.val - 3
+  let n := a * b
+  let pub : mid.rsa_pub.RsaPublicKey :=
+    ⟨Array.make 256#usize (words wide.val n ++ words wide.val (2 ^ (2 * total.val) % n) ++
+      List.replicate (256 - 2 * wide.val) 0#u64) (by
+        simp only [words, List.length_append, List.length_ofFn, List.length_replicate]
+        change _ = 256
+        omega), total, 5#u64, 6148914691236517205#u64⟩
+  fixture pub k wide bits a b ((3 * (a - 1) * (b - 1) + 1) / 5)
+
+private def key3072 := windowKey 24#usize 48#usize 1536#usize 3072#usize (by decide)
+private def key2176 := windowKey 17#usize 34#usize 1088#usize 2176#usize (by decide)
+
+private theorem inv3072 : PrivKeyInv key3072 := by
+  unfold PrivKeyInv ExponentFits PubKeyInv
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    Or.inl ⟨rfl, fun h => by contradiction⟩⟩ <;> decide +kernel
+
+private theorem inv2176 : PrivKeyInv key2176 := by
+  unfold PrivKeyInv ExponentFits PubKeyInv
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    Or.inl ⟨rfl, fun h => by contradiction⟩⟩ <;> decide +kernel
+
+theorem rsa3072Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
+    (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (hl : LinuxBuild)
+    (hb : ∃ o, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok o) (hi : IfmaCheckReturns) :
+    hypotheses_of% private_op_rsa3072_spec := by
+  obtain ⟨t, ht⟩ := hd
+  exact ⟨ha, t, ht, hl, hb, hi, key3072, inv3072, rfl, by decide +kernel, rfl,
+    limbs 128#usize 1#usize 2, by decide, by decide +kernel, trivial⟩
+
+theorem rsaFallback (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
+    (hd : low.x86_64.cpu.HaveBmi2Adx.check = ok none)
+    (hb : ∃ o, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok o) (hi : IfmaCheckReturns) :
+    hypotheses_of% private_op_fallback_spec :=
+  ⟨ha, hd, hb, hi, key3072, inv3072, rfl, by decide +kernel, rfl,
+    limbs 128#usize 1#usize 2, by decide, by decide +kernel, trivial⟩
+
+theorem rsaPadded (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
+    (hd : low.x86_64.cpu.HaveBmi2Adx.check = ok none) (hi : IfmaCheckReturns) :
+    hypotheses_of% private_op_padded_spec :=
+  ⟨ha, hd, hi, key2176, inv2176, rfl, by decide +kernel, rfl,
+    limbs 128#usize 1#usize 2, by decide, by decide +kernel, trivial⟩
+
 private abbrev pWide : Nat := 2 ^ 2048 - 1
 private abbrev qWide : Nat := 2 ^ 2048 - 3
 private abbrev nWide := pWide * qWide

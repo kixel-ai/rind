@@ -8,14 +8,17 @@
 # their own review even inside a listed module.
 Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core Curve448
 Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Coords Ed25519Group
-Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
-Rind HaclHmacHkdf HaclP256 HaclRfc8439 HashSpec Hide HolInverseMod HolSha1 HolX25519 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
+Rind Ed25519Points ExecBytes FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
+Rind HaclHashSpec HaclHmacHkdf HaclP256 HaclRfc8439 HolX25519
+Rind Hide HolInverseMod HolSha1 Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
 Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P384Multiples P521Comb P521Group
 Rind P521Multiples Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas RsaSignLemmas S2nChaCha20Poly1305
 Rind S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
 Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeBytes XWing
-Rind.Exec Fips256 Fips512 Keccak S2nSha256 S2nSha512
+Rind.Exec Aes AesInverse AesKw AesModes ChaCha Clmul Curve448 Curve448Group Ed25519 Fips256 Fips512 Gf128
+Rind.Exec HashSpec HpkeSpec Keccak Nist PowMod Prelude Rsa S2nChaCha20Poly1305 S2nSha256 S2nSha512
+Rind.Exec Sha2 Sha3 SlhDsa Vale
 Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmComposed AesGcmLong
 Rind.Aarch64 AesGcmShort AesKey AesModesApi AesModesLow AesQuic AesQuicDispatch Argon2 AwsLc Blockwise
 Rind.Aarch64 ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaCha20Scalar ChaChaQuic ChaChaSealer

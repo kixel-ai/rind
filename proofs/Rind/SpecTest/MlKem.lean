@@ -12,7 +12,7 @@ loop again, `SampleNTT` included: an ML-KEM-1024 key generation took 1.9 s,
 where sampling its 16 entries once takes 0.3. `sampleTableC` samples each
 entry once into a table, `sampleMatrix_eq` proves the loop's matrix is that
 table's, and the `C` twins below are the spec over it, each proven equal to
-the function it copies. The spec tests (`Rind.SpecTest.Server`) run these.
+the function it copies. The spec tests (`Rind.SpecTest.ModelCheck`) run these.
 -/
 
 open scoped Spec.Notations

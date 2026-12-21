@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.Curve448
 public import Rind.Spec
 public import Rind.Sha3
 public import Rind.Pratt
@@ -24,28 +25,13 @@ map to the Montgomery u-coordinate, and the half-GCD verification equivalence.
 
 namespace rind.spec
 
-/-- `p_448 = 2^448 - 2^224 - 1`, the Goldilocks prime, as a literal so `ZMod p448`'s
-instances reduce without evaluating a power. -/
-def p448 : Nat :=
-  0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-
 theorem p448_eq : p448 = 2 ^ 448 - 2 ^ 224 - 1 := by unfold p448; decide
-
-/-- `n_448`, the base point's prime order (RFC 8032's `L`), as a literal. -/
-def n448 : Nat :=
-  0x3fffffffffffffffffffffffffffffffffffffffffffffffffffffff7cca23e9c44edb49aed63690216cc2728dc58f552378c292ab5844f3
 
 theorem n448_eq : n448 = 2 ^ 446 - 0x8335dc163bb124b65129c96fde933d8d723a70aadc873d6d54a7bb0d := by
   unfold n448; decide
 
-/-- `d_448 = -39081 mod p_448`, the untwisted Edwards448 curve constant. -/
-def d448 : Nat := p448 - 39081
-
 /-- `d'_448 = -39082 mod p_448`, the 4-isogenous twisted Edwards448 curve constant (`d - 1`). -/
 def dTw448 : Nat := p448 - 39082
-
-/-- `(A - 2) / 4 = (156326 - 2) / 4 = 39081`, RFC 7748 §5's `a24` for Curve448. -/
-def a24_448 : Nat := 39081
 
 /-! ## Primality of `p448` and `n448` by Pratt certificates -/
 
@@ -256,23 +242,6 @@ instance : Fact (Nat.Prime n448) := ⟨n448_prime⟩
 
 /-! ## Untwisted Ed448 curve and RFC 8032 PureEd448 -/
 
-/-- A point on Edwards448, as a pair of canonical coordinates in `[0, p448)`. -/
-abbrev Ed448Point := Int × Int
-
-/-- Untwisted Edwards448 curve membership: `x² + y² = 1 + d · x² · y² (mod p448)`
-with `0 ≤ x, y < p448`. -/
-def ed448OnCurve (P : Ed448Point) : Prop :=
-  0 ≤ P.1 ∧ P.1 < p448 ∧ 0 ≤ P.2 ∧ P.2 < p448 ∧
-    (P.1 ^ 2 + P.2 ^ 2) % (p448 : Int) = (1 + d448 * P.1 ^ 2 * P.2 ^ 2) % (p448 : Int)
-
-/-- The identity point `(0, 1)`. -/
-def ed448Id : Ed448Point := (0, 1)
-
-/-- RFC 8032 §5.2 base point `B`. -/
-def ed448B : Ed448Point :=
-  (224580040295924300187604334099896036246789641632564134246125461686950415467406032909029192869357953282578032075146446173674602635247710,
-   298819210078481492676017930443930673437544040154080242095928241372331506189835876003536878655418784733982303233503462500531545062832660)
-
 /-- Complete untwisted Edwards448 addition law. -/
 def ed448Add (P Q : Ed448Point) : Ed448Point :=
   let x1 : ZMod p448 := P.1
@@ -290,14 +259,6 @@ def ed448Neg (P : Ed448Point) : Ed448Point := ((-P.1) % (p448 : Int), P.2)
 def ed448Pow (P : Ed448Point) : Nat → Ed448Point
   | 0 => ed448Id
   | n + 1 => ed448Add P (ed448Pow P n)
-
-/-- Canonical representative in `[0, p448)`. -/
-def ed448ModEncode (x : Int) : Nat := (x % (p448 : Int)).toNat
-
-/-- RFC 8032 §5.2.2 57-byte point encoding as a natural number `< 2^456`:
-`y` in bits `0..447`, zero in bits `448..454`, and `x mod 2` in bit `455`. -/
-def ed448Encode (P : Ed448Point) : Nat :=
-  2 ^ 455 * (ed448ModEncode P.1 % 2) + ed448ModEncode P.2
 
 /-- Whether `n` is a valid canonical RFC 8032 §5.2.2 encoding of a point on Edwards448. -/
 def ed448ValidEncode (n : Nat) : Prop := ∃ P, ed448OnCurve P ∧ ed448Encode P = n
@@ -317,14 +278,6 @@ def u8ToBytes (bs : List U8) : List Byte := bs.map (·.bv)
 
 /-- Convert `List Byte` to `List U8`. -/
 def bytesToU8 (bs : List Byte) : List U8 := bs.map fun b => @UScalar.mk UScalarTy.U8 b
-
-/-- RFC 8032 §5.2.5 / RFC 7748 §5 clamping of a 56-byte scalar:
-clear the lowest 2 bits and set bit 447 (and ignore bits ≥ 448). -/
-def curve448Clamp (a : Nat) : Nat := 2 ^ 447 + a % 2 ^ 447 / 4 * 4
-
-/-- RFC 8032 §5.2 pure Ed448 empty-context domain separator `dom4(0, "") = "SigEd448\0\0"`. -/
-def ed448Dom4Pure : List Byte :=
-  [0x53, 0x69, 0x67, 0x45, 0x64, 0x34, 0x34, 0x38, 0x00, 0x00]
 
 /-- RFC 8032 §5.2.5 secret scalar derived from a 57-byte seed. -/
 def ed448Scalar (seed : List U8) : Nat :=

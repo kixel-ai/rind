@@ -1,6 +1,7 @@
 module
 public import RindIsa.Proven
 public import RindIsa.Rust
+public import RindIsa.Hex
 @[expose] public section
 
 /-!
@@ -24,14 +25,6 @@ assembly block as `block <Rust path>` followed by its `text` lines. It fails if 
 static the function does not list with its words, or if a call is of other
 than a function it proves, by the same program.
 -/
-
-def hex (n w : Nat) : String :=
-  let ds := Nat.toDigits 16 (w % 2 ^ (4 * n))
-  String.ofList (List.replicate (n - ds.length) '0' ++ ds)
-
-/-- The little-endian bytes of `ws`, `n` bytes each, in hex. -/
-def leHex {w : Nat} (n : Nat) (ws : List (BitVec w)) : String :=
-  String.join (ws.map fun x => String.join ((List.range n).map fun i => hex 2 (x.toNat >>> (8 * i))))
 
 /-- Print a function or inline block in 16-byte rows. -/
 def printText (bytes : List Nat) : IO Unit := do

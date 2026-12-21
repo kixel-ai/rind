@@ -60,12 +60,14 @@ EQUATIONS = {
         "Proofs.Scalar.ReadLeU64Into": ["BitVec.fromLEBytes.eq_2"],
         "Rind.Aarch64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.Armv7.MlKemTail": ["Aeneas.Std.Slice.length.eq_1"],
+        "Rind.Exec.Sha2Test": ["rind.spec.sha256.hash.eq_1"],
+        "Rind.SpecTest.Ed25519": ["rind.spec.ed25519Scalar.eq_1"],
         "Rind.X86_64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.VgPbkdf2": [
             "BitVec.fromBEBytes.eq_1", "BitVec.toBEBytes.eq_1", "rind.spec.beBytes.eq_1",
             "rind.spec.blocks.eq_1", "rind.spec.compress.eq_1", "rind.spec.pad.eq_1",
-            "rind.spec.processBlock.eq_1", "rind.spec.sha384.eq_1", "rind.spec.sha512Words.eq_1",
-            "rind.spec.words.eq_1",
+            "rind.spec.processBlock.eq_1", "rind.spec.sha1.hash.eq_1", "rind.spec.sha256.hash.eq_1",
+            "rind.spec.sha384.eq_1", "rind.spec.sha512Words.eq_1", "rind.spec.words.eq_1",
         ],
     }.items()
     for name in names
@@ -338,7 +340,7 @@ def input_digest(roots, *, pass_key=False):
         "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
         "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
-        "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
+        "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
         "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
         "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     ], cwd=ROOT)

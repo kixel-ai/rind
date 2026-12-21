@@ -361,15 +361,14 @@ theorem rsa_oaep_decrypt_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max
     (hnew : inst.new ⦃ c => CAbs [] c ⦄) (hz : inst.zeroed_output ⦃ d => outLen d.algorithm = L ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) (held : low.entry.Entry.assert_held = ok ())
 -- BEGIN x86_64
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hi : IfmaCheckReturns)
 -- END x86_64
     (dk : high.oaep.DecryptingKey) (ha : dk.public.algorithm = high.oaep.algorithmFor inst)
     (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
 -- BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64))
-    (hcrt : dk.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32))
+    (hcrt : dk.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
 -- aarch64:     (hcrt : dk.key.p.used.val = 16 ∨ dk.key.p.used.val = 32)
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
@@ -407,7 +406,7 @@ theorem rsa_oaep_decrypt_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max
     subst hrc
     simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
 -- BEGIN x86_64
-    step with private_op_spec h.2.2.2 t hadx hi dk.key hinv (by rw [hused]; exact hp)
+    step with private_op_spec h.2.2.2 adx hadx hi dk.key hinv (by rw [hused]; exact hp)
       (by rw [hw]; exact hcrt) c hcu hcz as ⟨rm, hr⟩
 -- END x86_64
 -- aarch64:     step with private_op_spec dk.key hinv hcrt c hcu as ⟨rm, hr⟩

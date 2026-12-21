@@ -228,27 +228,28 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 Rind-authored specs awaiting external grounding, unaudited until a proof shows each equal to an audited spec ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)):
 
-- [`Rind.Aes`](Rind/Aes.lean), RFC 9001's AES header protection: `rind.vale.aesHeaderMask`
-- [`Rind.AesKw`](Rind/AesKw.lean), SP 800-38F's KW and KWP: every definition
-- [`Rind.AesModes`](Rind/AesModes.lean), SP 800-38A's CTR mode at every counter width, its CBC mode, and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
 - [`Rind.Argon2.BlakeSpec`](Rind/Argon2/BlakeSpec.lean), RFC 7693's BLAKE2b streaming invariant: `Rind.Argon2.Hashes`
 - [`Rind.Argon2.BlockSpec`](Rind/Argon2/BlockSpec.lean), RFC 9106's compression function G: every definition
 - [`Rind.Argon2.HashSpec`](Rind/Argon2/HashSpec.lean), RFC 9106's H0 and variable-length hash H': every definition
 - [`Rind.Argon2.MixingSpec`](Rind/Argon2/MixingSpec.lean), RFC 9106's BlaMka permutation P: `Rind.Argon2.blaMka`, `Rind.Argon2.modifiedAdd`, `Rind.Argon2.permute`
 - [`Rind.Argon2.Spec`](Rind/Argon2/Spec.lean), RFC 9106's Argon2id indexing: every definition
 - [`Rind.Argon2.TraversalSpec`](Rind/Argon2/TraversalSpec.lean), RFC 9106's memory traversal and tag: every definition
-- [`Rind.Curve448`](Rind/Curve448.lean), RFC 7748's X448 and RFC 8032's Ed448: every definition
+- [`Rind.Curve448`](Rind/Curve448.lean), RFC 7748's X448 and RFC 8032's Ed448: `rind.spec.ed448Sign`, `rind.spec.ed448Verifies`, `rind.spec.rfcx448`
 - [`Rind.Der.EcdsaSig`](Rind/Der/EcdsaSig.lean), X.690's DER of ECDSA signatures: every definition
 - [`Rind.Der.Keys`](Rind/Der/Keys.lean), X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers: every definition
 - [`Rind.Der.Oid`](Rind/Der/Oid.lean), X.690's DER of object identifiers: every definition
+- [`Rind.Exec.Aes`](Rind/Exec/Aes.lean), RFC 9001's AES header protection: `rind.vale.aesHeaderMask`
+- [`Rind.Exec.AesKw`](Rind/Exec/AesKw.lean), SP 800-38F's KW and KWP: every definition
+- [`Rind.Exec.AesModes`](Rind/Exec/AesModes.lean), SP 800-38A's CTR mode at every counter width, its CBC mode, and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
+- [`Rind.Exec.ChaCha`](Rind/Exec/ChaCha.lean), RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha: `rind.spec.chacha20.hchacha20`, `rind.spec.chacha20.headerProtectionMask`, `rind.spec.chacha20poly1305.xKeyNonce`, `rind.spec.chacha20poly1305.xseal`, `rind.spec.chacha20poly1305.xopen`
+- [`Rind.Exec.Curve448`](Rind/Exec/Curve448.lean), RFC 7748's X448 and RFC 8032's Ed448: every definition
+- [`Rind.Exec.HashSpec`](Rind/Exec/HashSpec.lean), RFC 8018's PBKDF2: `rind.spec.pbkdf2`
+- [`Rind.Exec.HpkeSpec`](Rind/Exec/HpkeSpec.lean), RFC 9180's HPKE key schedule: `rind.spec.hpke`
+- [`Rind.Exec.Rsa`](Rind/Exec/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation: `rind.spec.rsa.rsasp1Crt`, `rind.spec.rsa.emsaPkcs1v15Encode`, `rind.spec.rsa.digestInfoSha1`, `rind.spec.rsa.digestInfoSha256`, `rind.spec.rsa.digestInfoSha384`, `rind.spec.rsa.digestInfoSha512`, `rind.spec.rsa.emeOaepEncode`, `rind.spec.rsa.emeOaepDecode`
+- [`Rind.Exec.SlhDsa`](Rind/Exec/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
 - [`Rind.GcmSpec`](Rind/GcmSpec.lean), SP 800-38D's truncated GCM tags: `rind.vale.gcmDecryptTrunc`
-- [`Rind.HashSpec`](Rind/HashSpec.lean), FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5 and RFC 8018's PBKDF2: `rind.spec.pad`, `rind.spec.sha1`, `rind.spec.sha256.hash`, `rind.spec.md5`, `rind.spec.pbkdf2`
-- [`Rind.HolSha1`](Rind/HolSha1.lean), rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml: `rind.spec.holSha1`
-- [`Rind.HpkeSpec`](Rind/HpkeSpec.lean), RFC 9180's HPKE key schedule: `rind.spec.hpke`
 - [`Rind.Nist`](Rind/Nist.lean), FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification): `rind.spec.ecdsaP384Sign`, `rind.spec.ecdsaP384Verifies`, `rind.spec.ecdsaP521Sign`, `rind.spec.ecdsaP521Verifies`
-- [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation: `rind.spec.rsa.rsasp1Crt`, `rind.spec.rsa.emsaPkcs1v15Encode`, `rind.spec.rsa.rsassaPkcs1v15Verify`, `rind.spec.rsa.rsassaPkcs1v15Sign`, `rind.spec.rsa.digestInfoSha1`, `rind.spec.rsa.digestInfoSha256`, `rind.spec.rsa.digestInfoSha384`, `rind.spec.rsa.digestInfoSha512`, `rind.spec.rsa.emeOaepEncode`, `rind.spec.rsa.emeOaepDecode`, `rind.spec.rsa.rsaesOaepDecrypt`, `rind.spec.rsa.rsaesOaepEncrypt`
-- [`Rind.SlhDsa`](Rind/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
-- [`Rind.Spec`](Rind/Spec.lean), RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha: `rind.spec.chacha20.hchacha20`, `rind.spec.chacha20.headerProtectionMask`, `rind.spec.chacha20poly1305.xKeyNonce`, `rind.spec.chacha20poly1305.xseal`, `rind.spec.chacha20poly1305.xopen`
+- [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP: `rind.spec.rsa.rsassaPkcs1v15Verify`, `rind.spec.rsa.rsassaPkcs1v15Sign`, `rind.spec.rsa.rsaesOaepDecrypt`, `rind.spec.rsa.rsaesOaepEncrypt`
 - [`Rind.XWing`](Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`
 
 **Compiled-code trust**
@@ -256,11 +257,13 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 `admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
 
 - `@[csimp]` theorems, each a kernel-checked equation the compiler substitutes:
-  - `Rind/Sha3.lean`: `rind.spec.compile_squeeze`
+  - `Rind/Exec/Keccak.lean`: `rind.spec.compile_keccak`
+  - `Rind/Exec/Sha2Test.lean`: `rind.spec.sha256.compile_hash`, `rind.spec.sha2.compile_sha512`
+  - `Rind/Exec/Sha3.lean`: `rind.spec.compile_squeeze`
   - `Rind/SpecTest/Keccak.lean`: `Spec.MLKEM.compile_G`, `Spec.MLKEM.compile_H`, `Spec.MLKEM.compile_J`, `Spec.MLKEM.compile_PRF`, `Spec.MLKEM.compile_decapsKeyCheck`, `Spec.MLKEM.compile_sampleNTT`, `Spec.SHA3.compile_sha3_256`, `Spec.SHA3.compile_shake128`, `Spec.SHA3.compile_shake256`, `rind.spec.compile_permutation`
 - `@[implemented_by]` overrides, with the theorem equating each in strict scope:
-  - `Rind/AesInverse.lean`: `rind.vale.invSbox` (`rind.vale.invSbox_eq_invSboxFast`)
-  - `Rind/Vale.lean`: `rind.vale.sbox` (`rind.vale.sbox_eq_sboxFast`)
+  - `Rind/Exec/AesInverse.lean`: `rind.vale.invSbox` (`rind.vale.invSbox_eq_invSboxFast`)
+  - `Rind/Exec/Vale.lean`: `rind.vale.sbox` (`rind.vale.sbox_eq_sboxFast`)
   - `verified-garbage/VerifiedGarbage/Proof/Ecdsa/AArch64/Abi.lean`: `VG.Proof.Ecdsa.AArch64.topAll`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/AArch64/ResidueWin.lean`: `VG.AArch64.RTaintG.forceL`, `VG.AArch64.RTaintG.regsOf`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Anf.lean`: `VG.Bitslice.Anf.forceP`, `VG.Bitslice.Anf.pand`, `VG.Bitslice.Anf.pror`, `VG.Bitslice.Anf.pxor`
@@ -1063,7 +1066,7 @@ deallocation, except ML-DSA's public expansion (below).
 |---|---|---:|---:|
 | `aead::Key` | `aead_key` | 896 | 512 |
 | `aead::RandomizedNonceKey` | `aead_randomized_nonce_key` | 32 | 32 |
-| `aead::Sealer<'static>` | `aead_sealer` | 192 | 192 |
+| `aead::Sealer<'static>` | `aead_sealer` | 200 | 192 |
 | `cipher::Aes` | `aes` | 288 | 272 |
 | `cipher::AesCbcDecryptingKey` | `aes_cbc_decrypting_key` | 304 | 288 |
 | `cipher::AesCbcEncryptingKey` | `aes_cbc_encrypting_key` | 304 | 288 |
@@ -2169,15 +2172,31 @@ from direct loading (`vpaesScheduleCoreDirect`, `vpaesSetKeyDirect`,
 `vpaesModeDirect`, `vpaesEmptyDirect` and `block_direct`). The run fetches
 the image's words, which the routine's stores must leave unchanged.
 
-`admin/prove` links rind's release objects with lld's defaults, rooted at
-every AArch64 function `rind-asm` lists, and `admin/linked-words` checks
-each word against `Loaded im.direct`: unrelocated words as emitted, address
-pairs loading their statics and BLs encoding their callees' addresses. A
-veneer fails the check at its BL. An address pair is either form of
-`AddressWords`: ADRP and ADD, or the NOP and ADR to which lld relaxes a
-pair whose target lies within ADR's 1 MiB of the second word. One link checks
-rind's own RindIsa objects. The VG registrations are outside this check.
-A consumer's link remains the theorems' hypothesis.
+`admin/prove lean RindIsa.Rust` runs the release check alone. It links
+rind's AArch64 release objects with lld's defaults, rooting the RindIsa
+functions, the Rust functions containing the eight inline bignum blocks
+and all 26 VG registrations. `admin/linked-words` compares each block at
+the offset of its `asm!` in the release object, stopping at its continuation.
+
+[`vg-words`](verified-garbage/Cosim/WordsMain.lean) emits Lean's
+[word layout](verified-garbage/Cosim/VgLayout.lean) for each registration
+and attached callee. The standalone tool computes branch displacements,
+cold arm offsets and alignment without an assembler. In the Sail build,
+`Emission.checked` checks that listing at each placement offset alongside
+the printer equality. The release sections must match every word and
+every relocation by offset, type, target and addend. The
+fourteen read-only tables must contain the Lean constants. PBKDF2 and
+ML-KEM build their BLR dispatch tables on the stack and in registers.
+For each registration, the function addresses loaded must cover exactly
+its indirect alternatives. The word comparison checks the load, store
+and BLR instructions, including which address goes into each slot.
+
+In the linked ELF, every plain word must still match, every BL must reach
+its callee directly, and each address pair must load the named symbol plus
+its addend. `AddressWords` allows ADRP and ADD or the NOP and ADR to which
+lld relaxes a near pair. The check mutates individual linked words to
+exercise rejection. This tests one link. The loaded image and runtime
+memory permissions remain hypotheses for consumers.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
@@ -6073,6 +6092,15 @@ check returns a token and otherwise proves the square-and-multiply loop directly
 over `MontProducts`, public RSA verification never calls `bn_power5` or
 `bn_powerx5`. For private exponentiation, `power5_spec` in `RsaExp.lean` covers the
 Rust dispatcher and both assembly leaves through `sysv_x86_64_call`.
+`mont_exp_by_spec` covers both loops for widths from two words below
+`2^29`, with multiples of eight below `2^27` and scratch sizes fitting
+`usize`. The translated `power5_table` copies each active row prefix
+into one column of the interleaved table. Each fused window preserves
+the Montgomery residue. Multiplying with reduced Montgomery one as the
+first operand then gives a reduced result, since the second operand fits
+the radix and the product is below the modulus times the radix.
+The other loop gathers whole padded rows and multiplies their active
+prefixes, including at widths indivisible by four.
 `Power5Binding.lean` locates the index at the first stack argument. The
 trace is independent of the index. For the separate AVX2 RSAZ path,
 `RsazMulProof.lean` proves the 36-limb product, including in-place calls,
@@ -6170,13 +6198,16 @@ RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `WrongLength` a c not below N, and otherwise returns RSASP1 of c in its CRT
 form, `rsasp1Crt` in `Rind/Rsa.lean`, which raised to E modulo N is c, or
 refuses with `Fault` where it is not. It holds for a key meeting `PrivKeyInv`,
-the values `RsaPrivateKey::new` computes, on a CPU with BMI2 and ADX, given
+the values `RsaPrivateKey::new` computes, given the CPU check results and
 `MontProducts` at the modulus's width. Where the key set
 pyca/verified-garbage's AVX-512 IFMA CRT up, the CRT is VG's, through the
 theorem `ifma_crt_spec`, which `Rind/X86_64/VgRsa.lean` derives from that
-project's Lean proof; otherwise it is rind's, with primes of 16 or 32 words,
-given `MontProducts` at
-the primes' width. `private_op_rsa2048_spec` discharges the products, by
+project's Lean proof. Otherwise `CrtProducts` supplies the products and the
+selected exponentiation rules at the common factor width, two to 64 words.
+`private_op_rsa3072_spec` and `private_op_fallback_spec` cover the 24-word
+path with and without BMI2 and ADX. `private_op_padded_spec` covers 17-word
+factors at a stride of 20 words.
+`private_op_rsa2048_spec` discharges the products using
 s2n-bignum's Karatsuba routines at 16 and 32 words. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
 with BMI2 and ADX. The fault check uses `mont_products` at 64 words.
 On AVX2 without BMI2 and ADX, `private_op_rsaz_spec` proves the same
@@ -6185,7 +6216,7 @@ fixed arrays to `PosInt`. Key loading proves that reading either exponent
 at the common factor width preserves its value.
 For 32-word primes and a 64-word modulus, the constructor proves that a
 key without VG precomputation has no IFMA token. `Rind/X86_64/RsaExp.lean` proves
-`mont_exp`'s fixed-window exponentiation on that path, and
+`mont_exp`'s fixed-window exponentiation across the CPU tiers, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
 picks, using the same AVX2 and scalar routines as the point selects.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
@@ -6311,9 +6342,8 @@ draw returns on a zeroed seed buffer. Decryption assumes the entry guard.
 On aarch64, `mont_products` supplies the Montgomery products and decryption
 requires 16- or 32-word factors, covering balanced RSA-2048 and RSA-4096.
 On x86_64, both operations assume `IfmaCheckReturns` and `MontProducts` at
-the modulus width. Decryption requires BMI2 and ADX. Without IFMA it also
-requires Montgomery products at the larger prime's width of 16 or 32
-words. The model binds SHA-1, SHA-256, SHA-384 and
+the modulus width. Without IFMA, decryption takes the same `CrtProducts`
+premise as signing at the larger factor's width. The model binds SHA-1, SHA-256, SHA-384 and
 SHA-512. The witnesses instantiate the hash hypotheses with SHA-256.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
@@ -6718,7 +6748,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   known-answer tests; `Rind/Exec/S2nSha512.lean`, s2n-bignum's SHA-512 spec,
   transliterated, with its equivalence proof in `Rind/S2nSha512.lean`;
   `Rind/Ed25519.lean`: Ed25519's affine group and API policy, and `Rind/HaclEd25519.lean`: HACL* `Spec.Ed25519.fst` at commit `f557259007db9933442dde10aa995c1b00bd3446`;
-  `Rind/HashSpec.lean`: SHA-1's, SHA-256's, MD5's, HMAC's, HKDF's, and PBKDF2's, and
+  `Rind/HaclHashSpec.lean`: HACL*'s SHA-1, SHA-256 and MD5 padding, blocking and output, and its SHA-1 and MD5 updates, proven equal to `Exec.HashSpec` at the pinned commit; `Rind/Exec/HashSpec.lean`: HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
   9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
   tests; `Rind/Vale.lean`,
@@ -7011,7 +7041,11 @@ vectors the spec passes.
   against the regenerated CNF, so the compiled bit-blaster and CNF generator
   stay trusted but Lean's LRAT checker does not, as
   [`bv_decide` certificates](#bv_decide-certificates) describes.
-- That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321 and RFC 8018;
+- That [HaclHashSpec](Rind/HaclHashSpec.lean) faithfully transcribes the
+  pinned HACL* padding, block processing and output for SHA-1, SHA-256 and
+  MD5, using Cryptol for SHA-256 compression. Lean proves the three hashes
+  equal to `Exec.HashSpec` and connects the HOL Light SHA-1 block via `block_words`.
+- That `Rind/Exec/HashSpec.lean` transliterates RFC 8018;
   its HMAC and HKDF rest instead on
   [HACL*'s agile specs](#hacl-agile-hmac-and-hkdf).
 - That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1–5.3
