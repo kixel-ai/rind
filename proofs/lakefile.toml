@@ -22,7 +22,8 @@ path = "verified-garbage"
 name = "EllipticCurve"
 path = "elliptic-curve"
 
-# The last Kraken revision on Aeneas's Lean 4.36 toolchain.
+# The last Kraken revision before its Lean 4.37 toolchain; it builds on
+# Aeneas's Lean 4.36.
 [[require]]
 name = "Kraken"
 git = "https://github.com/AeneasVerif/kraken"
