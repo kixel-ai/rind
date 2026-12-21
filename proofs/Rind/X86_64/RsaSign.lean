@@ -253,11 +253,10 @@ theorem keyRsasp1_lt (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key) 
 EMSA-PKCS1-v1_5 encoding of `M`, given its hash and `DigestInfo`. -/
 -- BEGIN x86_64
 theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
-    (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32))
+    (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
 -- END x86_64
 -- aarch64: theorem sign_pkcs1_core_spec
 -- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
@@ -302,7 +301,7 @@ theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
     subst hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
 -- BEGIN x86_64
-    step with private_op_spec havx t hadx hifma key hinv hPn hcrt c hcu hcz as ⟨r1, hr1⟩
+    step with private_op_spec havx adx hadx hifma key hinv hPn hcrt c hcu hcz as ⟨r1, hr1⟩
 -- END x86_64
 -- aarch64:     step with private_op_spec key hinv hcrt c hcu as ⟨r1, hr1⟩
     cases r1 with
@@ -401,11 +400,10 @@ end RsaHash
 the corresponding RFC 8017 DigestInfo. -/
 theorem sign_pkcs1_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
 -- BEGIN x86_64
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
-    (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32))
+    (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
 -- END x86_64
 -- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
 -- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
@@ -424,7 +422,7 @@ theorem sign_pkcs1_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
   step with digest_as_ref_spec d as ⟨sh, hshl, hshv⟩
   rw [← hdi.1]
 -- BEGIN x86_64
-  exact sign_pkcs1_core_spec h.2.2.2 t hadx hifma key hinv hPn hcrt signature di sh
+  exact sign_pkcs1_core_spec h.2.2.2 adx hadx hifma key hinv hPn hcrt signature di sh
 -- END x86_64
 -- aarch64:   exact sign_pkcs1_core_spec key hinv hcrt signature di sh
     (by rw [hdi.2, hshl, hdl]; have := hs.out.2.1; omega) hroom _ (bv message.val) (by rw [hshv, hdv])
@@ -465,11 +463,10 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
     (hd : DrawsAt mid.rng.SystemRandom.Insts.RindMidRngRandomSource n (fun _ => True))
 -- BEGIN x86_64
     (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
-    (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32))
+    (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
 -- END x86_64
 -- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
 -- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
@@ -533,7 +530,7 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
       subst hr
       simp only [bind_ok]
 -- BEGIN x86_64
-      step with private_op_spec havx t hadx hifma key hinv hPn hcrt c hcu hcz as ⟨r1, hr1⟩
+      step with private_op_spec havx adx hadx hifma key hinv hPn hcrt c hcu hcz as ⟨r1, hr1⟩
 -- END x86_64
 -- aarch64:       step with private_op_spec key hinv hcrt c hcu as ⟨r1, hr1⟩
       have henc' : emsaPssEncode H L (bv message.val) (bv salt') ((keyN key).size - 1) = some (bv em2.val) := by
@@ -579,11 +576,10 @@ end
 and MGF1. The salt length is checked against the encoded message length. -/
 theorem sign_pss_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec) {n : Usize} (hfill : getrandom.Returns n)
 -- BEGIN x86_64
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
-    (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32))
+    (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
 -- END x86_64
 -- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
 -- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
@@ -602,7 +598,7 @@ theorem sign_pss_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec) {n : Usize} (h
   step with new_secret_spec h
   exact sign_pss_core_spec hs hnew hlen maxInput_ge (system_draws_at hfill)
 -- BEGIN x86_64
-    h.2.2.2 t hadx hifma key hinv hPn hcrt salt signature message hm hroom hn
+    h.2.2.2 adx hadx hifma key hinv hPn hcrt salt signature message hm hroom hn
 -- END x86_64
 -- aarch64:     key hinv hcrt salt signature message hm hroom hn
 

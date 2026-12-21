@@ -6081,6 +6081,15 @@ check returns a token and otherwise proves the square-and-multiply loop directly
 over `MontProducts`, public RSA verification never calls `bn_power5` or
 `bn_powerx5`. For private exponentiation, `power5_spec` in `RsaExp.lean` covers the
 Rust dispatcher and both assembly leaves through `sysv_x86_64_call`.
+`mont_exp_by_spec` covers both loops for widths from two words below
+`2^29`, with multiples of eight below `2^27` and scratch sizes fitting
+`usize`. The translated `power5_table` copies each active row prefix
+into one column of the interleaved table. Each fused window preserves
+the Montgomery residue. Multiplying with reduced Montgomery one as the
+first operand then gives a reduced result, since the second operand fits
+the radix and the product is below the modulus times the radix.
+The other loop gathers whole padded rows and multiplies their active
+prefixes, including at widths indivisible by four.
 `Power5Binding.lean` locates the index at the first stack argument. The
 trace is independent of the index. For the separate AVX2 RSAZ path,
 `RsazMulProof.lean` proves the 36-limb product, including in-place calls,
@@ -6178,13 +6187,16 @@ RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `WrongLength` a c not below N, and otherwise returns RSASP1 of c in its CRT
 form, `rsasp1Crt` in `Rind/Rsa.lean`, which raised to E modulo N is c, or
 refuses with `Fault` where it is not. It holds for a key meeting `PrivKeyInv`,
-the values `RsaPrivateKey::new` computes, on a CPU with BMI2 and ADX, given
+the values `RsaPrivateKey::new` computes, given the CPU check results and
 `MontProducts` at the modulus's width. Where the key set
 pyca/verified-garbage's AVX-512 IFMA CRT up, the CRT is VG's, through the
 theorem `ifma_crt_spec`, which `Rind/X86_64/VgRsa.lean` derives from that
-project's Lean proof; otherwise it is rind's, with primes of 16 or 32 words,
-given `MontProducts` at
-the primes' width. `private_op_rsa2048_spec` discharges the products, by
+project's Lean proof. Otherwise `CrtProducts` supplies the products and the
+selected exponentiation rules at the common factor width, two to 64 words.
+`private_op_rsa3072_spec` and `private_op_fallback_spec` cover the 24-word
+path with and without BMI2 and ADX. `private_op_padded_spec` covers 17-word
+factors at a stride of 20 words.
+`private_op_rsa2048_spec` discharges the products using
 s2n-bignum's Karatsuba routines at 16 and 32 words. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
 with BMI2 and ADX. The fault check uses `mont_products` at 64 words.
 On AVX2 without BMI2 and ADX, `private_op_rsaz_spec` proves the same
@@ -6193,7 +6205,7 @@ fixed arrays to `PosInt`. Key loading proves that reading either exponent
 at the common factor width preserves its value.
 For 32-word primes and a 64-word modulus, the constructor proves that a
 key without VG precomputation has no IFMA token. `Rind/X86_64/RsaExp.lean` proves
-`mont_exp`'s fixed-window exponentiation on that path, and
+`mont_exp`'s fixed-window exponentiation across the CPU tiers, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
 picks, using the same AVX2 and scalar routines as the point selects.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
@@ -6319,9 +6331,8 @@ draw returns on a zeroed seed buffer. Decryption assumes the entry guard.
 On aarch64, `mont_products` supplies the Montgomery products and decryption
 requires 16- or 32-word factors, covering balanced RSA-2048 and RSA-4096.
 On x86_64, both operations assume `IfmaCheckReturns` and `MontProducts` at
-the modulus width. Decryption requires BMI2 and ADX. Without IFMA it also
-requires Montgomery products at the larger prime's width of 16 or 32
-words. The model binds SHA-1, SHA-256, SHA-384 and
+the modulus width. Without IFMA, decryption takes the same `CrtProducts`
+premise as signing at the larger factor's width. The model binds SHA-1, SHA-256, SHA-384 and
 SHA-512. The witnesses instantiate the hash hypotheses with SHA-256.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
