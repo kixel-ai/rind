@@ -108,11 +108,6 @@ why = "Formats a number for Debug or Display output, which never holds a secret:
 "<usize as core::fmt::Display>::fmt" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 [[public]]
-why = "Divides the length of the list of terms by a term's size, a public count, to size what it collects, in a closure of Pippenger's sum, which runs only on public points and scalars. Listed by prefix: the closure's number and its iterator types change with dalek and rind."
-[public.functions]
-"<curve25519_dalek::backend::serial::scalar_mul::pippenger::Pippenger as curve25519_dalek::traits::VartimeMultiscalarMul>::optional_multiscalar_mul::<*" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-
-[[public]]
 why = "Reduces the exponent's top bit index by the window width. The index is 64 times the count of words the exponent takes up, which is public, as its trace is."
 [public.functions]
 "<rind::low::posint::PosInt<64>>::mont_exp" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
@@ -126,7 +121,7 @@ why = "Divides by a limb's bits, and the divstep bound's numerator by its denomi
 [[public]]
 why = "Finds the bit where fiat-crypto's limb i starts, 521 * i / 19, from the loop's index, not the limb."
 [public.functions]
-"rind::low::generic::limb32::p521::words" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x6" }
+"rind::low::generic::limb32::p521::words" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x4" }
 
 [[public]]
 why = "Finds the limb the last block's padding bit falls in, its length in bits / 26, from the message's public length."
@@ -136,7 +131,7 @@ why = "Finds the limb the last block's padding bit falls in, its length in bits 
 [[public]]
 why = "Divides a buffer's length by the size of an element, block, or row, to count a loop's passes or check its bounds. The lengths are public; nothing the buffer holds is divided."
 [public.functions]
-"<rind::high::frost::VssCommitment>::new" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"<alloc::vec::drain::Drain<alloc::vec::Vec<rind::low::generic::argon2::Argon2Block>> as core::ops::drop::Drop>::drop" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<false>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<true>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "<rind::mid::sha3::Shake<136>>::read" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
@@ -144,18 +139,12 @@ why = "Divides a buffer's length by the size of an element, block, or row, to co
 "<rind::mid::sha3::Sponge<136, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<168, 31>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
 "<rind::mid::sha3::Sponge<72, 6>>::absorb" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
-"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P256>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P384>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::high::oprf::voprf::composite_weights::<rind::high::oprf::P521>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P256>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P384>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::high::oprf::voprf::decode_batch::<rind::high::oprf::P521>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::low::generic::limb32::p384::bignum_aff_point_select_p384" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::low::generic::limb32::p384::bignum_jac_point_select_p384" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
-"rind::low::generic::limb32::p521::bignum_aff_point_select_p521" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
+"rind::low::generic::limb32::p384::row_select::<18>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa44>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2" }
 "rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2" }
 "rind::mid::mldsa::compute_t::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x2" }
+"rind::mid::mldsa::sign_internal::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::mid::mldsa::sign_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa65>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "rind::mid::mldsa::verify_internal::<rind::mid::mldsa::MlDsa87>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
@@ -175,6 +164,6 @@ why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its co
 "rind::low::generic::limb32::mont::bignum_montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2" }
 
 [[public]]
-why = "Sorts FROST's commitments by participant identifier, which is public, and takes `ilog2` of their public count to bound the sort's recursion."
+why = "Uses `leading_zeros` to find the bit length of Ed448 verification's public scalars."
 [public.functions]
-"core::slice::sort::unstable::ipnsort::<rind::high::frost::Commitments, <[rind::high::frost::Commitments]>::sort_unstable_by_key<rind::high::frost::Identifier, <rind::high::frost::Commitments>::identifier>::{closure#0}>" = { "thumbv6m-none-eabi" = "calls __clzsi2" }
+"rind::low::generic::curve448::ed448_verify_vartime" = { "thumbv6m-none-eabi" = "calls __clzsi2 x4" }
