@@ -1,5 +1,5 @@
 {
-  "checksum": "8e5f15fcff3f3231e068678c4205728b18b0619a8e8eb96daf1811e25f758ad6",
+  "checksum": "a8589ee8a638e2036ff2a79966cd27c93895b627d5739dbc12212b122c8c8e85",
   "inputs": "a4c47c0f9378bc9b00b9a514ba0085c22778e737b22cc6ea2bd532632db696dc",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2.TraversalSpec",
@@ -135,6 +135,10 @@
     "rind.aarch64.randomized_nonce_key_new": null,
     "rind.aarch64.randomized_nonce_key_open": "Rind.Spec:rind.spec.chacha20poly1305",
     "rind.aarch64.randomized_nonce_key_seal_append_tag_vec": "Rind.Spec:rind.spec.chacha20poly1305",
+    "rind.aarch64.rsa_key_pair_from_pkcs1_spec": "Rind.Aarch64.RsaLoad",
+    "rind.aarch64.rsa_key_pair_from_pkcs8_spec": "Rind.Aarch64.RsaLoad",
+    "rind.aarch64.rsa_pkcs1_sha256_sign_spec": "Rind.Aarch64.RsaSign",
+    "rind.aarch64.rsa_pss_sha256_sign_spec": "Rind.Aarch64.RsaSign",
     "rind.aarch64.rsa_signature_from_pkcs1_load_spec": "Rind.Aarch64.Rsa.AssemblyExternal",
     "rind.aarch64.rsa_signature_from_spki_load_spec": "Rind.Aarch64.Rsa.AssemblyExternal",
     "rind.aarch64.runsSha512": "Rind.Aarch64.VgSha512Audit",
