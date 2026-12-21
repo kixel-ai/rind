@@ -46,6 +46,8 @@ axiom aapcs64_call.vgrsa {α} {c : abi.Call VG.AArch64.isa α} :
     VgRsaLinked c → abi.Sound c
 axiom aapcs64_call.vgsha512 {α} {c : abi.Call VG.AArch64.isa α} :
     VgSha512Linked c → abi.Sound c
+axiom aapcs64_call.vgpbkdf2 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgPbkdf2Linked c → abi.Sound c
 axiom aapcs64_call.vgp256 {α} {c : abi.Call VG.AArch64.isa α} :
     VgP256Linked c → abi.Sound c
 axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :

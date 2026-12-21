@@ -5,6 +5,7 @@ public import Rind.Aarch64.ChaCha20Audit
 public import Rind.Aarch64.VgSha512Audit
 public import Rind.Aarch64.VgCurveAudit
 public import Rind.Aarch64.VgRsaAudit
+public import Rind.Aarch64.VgPbkdf2Audit
 import all Rind.FunsExternal
 import all Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.AssemblyWitnesses
@@ -138,7 +139,8 @@ generation and each ECDSA signature's nonce point take, and its ECDSA
 verification, the `aapcs64_call.vgp256` and `aapcs64_call.vgp384` ABI rules and the checked execution of
 pyca/verified-garbage's routines in `Rind.Aarch64.VgCurveAudit`, which the
 theorems take as `RunsP256` and `RunsP384`; for PBKDF2 on
-pyca/verified-garbage's routines, its contracts in `Rind.Aarch64.VgPbkdf2`;
+pyca/verified-garbage's routines, the `aapcs64_call.vgpbkdf2` ABI rule and
+the checked dispatch in `Rind.Aarch64.VgPbkdf2Audit`;
 for ML-KEM-768, s2n-bignum's and mlkem-native's contracts for its routines in
 `Rind.Aarch64.MlKemRoutines`, SHA-3's for its hashes, and VG's contracts in
 `Rind.Aarch64.VgMlKem` for the key check and encapsulation with SHA-3
@@ -520,10 +522,10 @@ private theorem discharge_witness_pbkdf2SecretNew (h : Sha512Checks)
     hypotheses_of% kdf.secret_new_spec := witness.pbkdf2SecretNew (runsSha512 h) hc
 
 private theorem discharge_witness_pbkdf2SecretDerive (h : Sha512Checks) :
-    hypotheses_of% kdf.secret_derive_spec := witness.pbkdf2SecretDerive (runsSha512 h)
+    hypotheses_of% kdf.secret_derive_spec := witness.pbkdf2SecretDerive pbkdf2Runs (runsSha512 h)
 
 private theorem discharge_witness_pbkdf2SecretVerify (h : Sha512Checks) :
-    hypotheses_of% kdf.secret_verify_spec := witness.pbkdf2SecretVerify (runsSha512 h)
+    hypotheses_of% kdf.secret_verify_spec := witness.pbkdf2SecretVerify pbkdf2Runs (runsSha512 h)
 
 private theorem discharge_witness_ed25519Generate (h : Runs) (hs : Sha512Checks)
     (hi : NoCurveIfma) (hf : getrandom.Returns 32#usize) :
@@ -3599,6 +3601,14 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #print axioms constructors.xwing_decap
 
+/-- info: rind.aarch64.witness.pbkdf2Runs witnesses rind.aarch64.pbkdf2Runs; outside facts: [] -/
+#guard_msgs in
+#check_witness pbkdf2Runs using witness.pbkdf2Runs
+
+/-- info: 'rind.aarch64.pbkdf2Runs' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vgpbkdf2] -/
+#guard_msgs in
+#print axioms pbkdf2Runs
+
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_pbkdf2SecretNew witnesses rind.aarch64.kdf.secret_new_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
@@ -3621,20 +3631,18 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ c,
-       low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
+       low.aarch64.cpu.HaveSha3.check =
+         Aeneas.Std.Result.ok
+           c]; additional axioms: [rind.aarch64.aapcs64_call.vgpbkdf2, rind.aarch64.aapcs64_call.vgsha512] -/
 #guard_msgs in
-#check_witness kdf.secret_derive_spec using discharge_witness_pbkdf2SecretDerive with [rind.aarch64.aapcs64_call.vgsha512]
+#check_witness kdf.secret_derive_spec using discharge_witness_pbkdf2SecretDerive with [aapcs64_call.vgpbkdf2, aapcs64_call.vgsha512]
 
 /-- info: 'rind.aarch64.kdf.secret_derive_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- vg_pbkdf2_hmac_sha1_sha2_ffi,
- vg_pbkdf2_hmac_sha256_sha2_ffi,
- vg_pbkdf2_hmac_sha384_sha512_ffi,
- vg_pbkdf2_hmac_sha512_sha512_ffi] -/
+ sha256_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.secret_derive_spec
 
@@ -3642,9 +3650,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ c,
-       low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
+       low.aarch64.cpu.HaveSha3.check =
+         Aeneas.Std.Result.ok
+           c]; additional axioms: [rind.aarch64.aapcs64_call.vgpbkdf2, rind.aarch64.aapcs64_call.vgsha512] -/
 #guard_msgs in
-#check_witness kdf.secret_verify_spec using discharge_witness_pbkdf2SecretVerify with [aapcs64_call.vgsha512]
+#check_witness kdf.secret_verify_spec using discharge_witness_pbkdf2SecretVerify with [aapcs64_call.vgpbkdf2, aapcs64_call.vgsha512]
 
 /-- info: 'rind.aarch64.kdf.secret_verify_spec' depends on axioms: [propext,
  Classical.choice,
@@ -3653,10 +3663,6 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  ct_compare_bytes_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_pbkdf2_hmac_sha1_sha2_ffi,
- vg_pbkdf2_hmac_sha256_sha2_ffi,
- vg_pbkdf2_hmac_sha384_sha512_ffi,
- vg_pbkdf2_hmac_sha512_sha512_ffi,
  aapcs64_call.compare] -/
 #guard_msgs in
 #print axioms kdf.secret_verify_spec

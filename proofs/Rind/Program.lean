@@ -49,6 +49,9 @@ elab "specialize_program% " eager:("whnf ")? t:term : term => do
         if y != x then return .visit y
         -- For instance the index bound in Keccak's round-constant table.
         -- The boundary check follows the lemma's type, as for other proofs.
-        if ← isProof x then return .done (← mkAuxTheorem (← inferType x) x)
+        if ← isProof x then
+          -- Vector length proofs can still name the hash’s Word abbreviation.
+          let ty ← deltaExpand (← inferType x) bad.contains
+          return .done (← mkAuxTheorem ty x)
         throwError "cannot specialize {x.getAppFn}"
       return .continue)

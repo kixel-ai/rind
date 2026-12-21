@@ -38,6 +38,7 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305
 #check_spec_boundary rind.aarch64.aapcs64_call.vgrsa
 #check_spec_boundary rind.aarch64.aapcs64_call.vgsha512
+#check_spec_boundary rind.aarch64.aapcs64_call.vgpbkdf2
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp256
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp384
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm

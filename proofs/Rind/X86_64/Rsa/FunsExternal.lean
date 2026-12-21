@@ -29,6 +29,7 @@ buffers. The mask bounds the addition by 4415, so the test always returns.
 fn storage_crosses_page(storage: &Storage) -> bool {
     (&raw const *storage as usize & 4095) + 320 > 4095
 }
+
 ```
 -/
 opaque low.x86_64.rsaz.crossesPage : Bool
