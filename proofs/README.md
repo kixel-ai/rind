@@ -225,7 +225,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Rsa`: `AssemblyExternal`, `FunsExternal`
 - `X86_64/Setup`: `FunsExternal`
-- `X86_64/SlhDsa`: `AssemblyExternal`
 
 Rind-authored specs awaiting external grounding, unaudited until a proof shows each equal to an audited spec ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)):
 
@@ -4538,10 +4537,15 @@ Rust call, through `sysv_x86_64_call.keccak`. `Shake4xAvx2.lean` discharges its
 table hypothesis from the translated `CONSTANTS`. The AVX-512 VL rounds are
 `keccakRound` on each state by unfolding `Rind/X86_64/Simd.lean`'s models of
 the intrinsics (`Keccak4xAvx2.lean`). `Rind/X86_64/KeccakTranspose.lean`
-runs the four-way output transpose registered in `RindIsa.Proven` and proves
-its register effects and empty leakage trace. `Keccak4xAvx2.lean` proves
-those outputs are the four columns. `Rind/X86_64/SlhDsa/AssemblyExternal.lean`
-binds the transpose operands and models the shared 32-byte digest store.
+proves the register shuffle, which `Keccak4xAvx2.lean` identifies with
+a four-by-four transpose. `KeccakStore.lean` proves the complete registered
+block transposes the first four words of four states, writes four consecutive
+32-byte digests in little-endian order, preserves other memory and all
+registers outside the first eight vector registers, and leaks only the
+destination address.
+`KeccakStoreBinding.lean` connects the Rust operands to that proof through
+the same closed Keccak ABI rule. The eight-way kernel calls the block once
+per half of its four input vectors.
 No theorem assumes `RunsSha3`: the kernels' callers
 pick them by CPU feature.
 

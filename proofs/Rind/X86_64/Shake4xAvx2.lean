@@ -3,6 +3,7 @@ public import Rind.X86_64.Keccak4xAvx2
 public import Rind.X86_64.Sha3
 public import Rind.SliceInhabited
 public import Rind.X86_64.Generated.KeccakPermute
+public import Rind.X86_64.Generated.KeccakStore
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale rind.x86_64.slhdsa
 
@@ -111,16 +112,6 @@ theorem filled_set (b0 b : Std.Array core.core_arch.x86.__m256i 17#usize) (f : N
     by_cases hr : w ≤ m ∧ m < w + k
     · rw [ite_eq_left hr, ite_eq_left (by omega)]
     · rw [ite_eq_right hr, ite_eq_right (by omega)]
-
-theorem transpose_make (f0 f1 f2 f3 : Nat → BitVec 64) :
-    low.x86_64.sha3_keccak4x_avx2.transpose (Array.make 4#usize [Q f0, Q f1, Q f2, Q f3]) =
-      ok (mat fun j i => (pick f0 f1 f2 f3 i) j) :=
-  transpose_eq (pick f0 f1 f2 f3)
-
-theorem mat_val (m : Nat → Nat → BitVec 64) (j : Nat) (hj : j < 4) :
-    (mat m).val[j]! = Q (m j) := by
-  simp only [mat, Array.make_val]
-  interval_cases j <;> rfl
 
 /-- Each iteration packs one word of each input into a vector. -/
 theorem part_loop_spec (b0 : Std.Array core.core_arch.x86.__m256i 17#usize) (w n : Usize)
@@ -641,26 +632,12 @@ theorem idxrc_20 (rc : Std.Array U64 24#usize) : Array.index_usize rc 20#usize =
 theorem idxrc_21 (rc : Std.Array U64 24#usize) : Array.index_usize rc 21#usize = ok (rc.val[21]!) := index_usize_eq _ _ (by decide)
 theorem idxrc_22 (rc : Std.Array U64 24#usize) : Array.index_usize rc 22#usize = ok (rc.val[22]!) := index_usize_eq _ _ (by decide)
 theorem idxrc_23 (rc : Std.Array U64 24#usize) : Array.index_usize rc 23#usize = ok (rc.val[23]!) := index_usize_eq _ _ (by decide)
-theorem idx4_0 {α : Type} [Inhabited α] (v : Std.Array α 4#usize) : Array.index_usize v 0#usize = ok (v.val[0]!) := index_usize_eq _ _ (by decide)
-theorem matval_0 (m : Nat → Nat → BitVec 64) : (mat m).val[0]! = Q (m 0) := mat_val m 0 (by decide)
-theorem idx4_1 {α : Type} [Inhabited α] (v : Std.Array α 4#usize) : Array.index_usize v 1#usize = ok (v.val[1]!) := index_usize_eq _ _ (by decide)
-theorem matval_1 (m : Nat → Nat → BitVec 64) : (mat m).val[1]! = Q (m 1) := mat_val m 1 (by decide)
-theorem idx4_2 {α : Type} [Inhabited α] (v : Std.Array α 4#usize) : Array.index_usize v 2#usize = ok (v.val[2]!) := index_usize_eq _ _ (by decide)
-theorem matval_2 (m : Nat → Nat → BitVec 64) : (mat m).val[2]! = Q (m 2) := mat_val m 2 (by decide)
-theorem idx4_3 {α : Type} [Inhabited α] (v : Std.Array α 4#usize) : Array.index_usize v 3#usize = ok (v.val[3]!) := index_usize_eq _ _ (by decide)
-theorem matval_3 (m : Nat → Nat → BitVec 64) : (mat m).val[3]! = Q (m 3) := mat_val m 3 (by decide)
-
 theorem i64_31_bv : (31#i64 : Std.I64).bv = 0x1F := rfl
 
 theorem i64_min_bv : core.num.I64.MIN.bv = 0x8000000000000000 := by decide
 
 theorem rate_words : low.x86_64.sha3_keccak4x_avx2.RATE_WORDS = 17#usize := by
   unfold low.x86_64.sha3_keccak4x_avx2.RATE_WORDS; rfl
-
-theorem store_spec (out : Std.Array U8 32#usize) (v : BitVec 256) :
-    low.x86_64.sha3_keccak4x_avx2.store out v ⦃ r => r = Array.make 32#usize
-      ((List.range 32).map fun i => (⟨v.extractLsb' (8 * i) 8⟩ : U8)) (by simp) ⦄ := by
-  simp [low.x86_64.sha3_keccak4x_avx2.store]
 
 /-- A round of the vectors, compiled for AVX-512 VL, is `keccakRound` on each
 state. -/
@@ -750,43 +727,12 @@ theorem finish_spec (m : Nat → Nat → BitVec 64) (out : Std.Array (Std.Array 
       ⦃ r => ∀ j < 4, r.val[j]! = Array.make 32#usize
         ((List.range 32).map fun k => (⟨(Q (m j)).extractLsb' (8 * k) 8⟩ : U8)) (by simp) ⦄ := by
   unfold low.x86_64.sha3_keccak4x_avx2.finish
-  simp only [transpose_make, bind_ok]
-  step as ⟨o0, back0, ho0, hback0⟩
-  step as ⟨x0, hx0⟩
-  step with store_spec as ⟨y0, hy0⟩
-  step as ⟨o1, back1, ho1, hback1⟩
-  step as ⟨x1, hx1⟩
-  step with store_spec as ⟨y1, hy1⟩
-  step as ⟨o2, back2, ho2, hback2⟩
-  step as ⟨x2, hx2⟩
-  step with store_spec as ⟨y2, hy2⟩
-  step as ⟨o3, back3, ho3, hback3⟩
-  step as ⟨x3, hx3⟩
-  step with store_spec as ⟨y3, hy3⟩
-  have hrow : ∀ j < 4, (Q fun i => pick (fun i => m i 0) (fun i => m i 1) (fun i => m i 2)
-      (fun i => m i 3) i j) = Q (m j) := by
-    intro j _
-    apply Q_congr; intro i hi
-    interval_cases i <;> rfl
-  intro j hj
-  rw [hback3, hback2, hback1, hback0]
-  interval_cases j
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp),
-      array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [usize_val_0, usize_val_1, usize_val_2, usize_val_3, Nat.reduceEqDiff, ite_true, ite_false]
-    rw [hy0, hx0, ← getElem!_pos, matval_0, hrow 0 (by omega)]
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp),
-      array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [usize_val_0, usize_val_1, usize_val_2, usize_val_3, Nat.reduceEqDiff, ite_true, ite_false]
-    rw [hy1, hx1, ← getElem!_pos, matval_1, hrow 1 (by omega)]
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp),
-      array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [usize_val_0, usize_val_1, usize_val_2, usize_val_3, Nat.reduceEqDiff, ite_true, ite_false]
-    rw [hy2, hx2, ← getElem!_pos, matval_2, hrow 2 (by omega)]
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp),
-      array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [usize_val_0, usize_val_1, usize_val_2, usize_val_3, Nat.reduceEqDiff, ite_true, ite_false]
-    rw [hy3, hx3, ← getElem!_pos, matval_3, hrow 3 (by omega)]
+  apply WP.spec_mono (sha3_keccak4x_store_generated out _)
+  intro r hr j hj
+  change r.val = keccakStore.digests (mat fun k i => m i k).val at hr
+  rw [keccakStore.digests, transpose_eq] at hr
+  rw [hr]
+  interval_cases j <;> rfl
 
 /-- State `j`'s permuted first four lanes are its input's 32-byte digest. -/
 theorem digest_eq {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
