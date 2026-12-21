@@ -37,7 +37,7 @@ if [[ $mode == --clean ]]; then
         rm -f -- "$path"
     done
 
-    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512}/{Funs,Types}.lean; do
+    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512,Sha256x8Ops}/{Funs,Types}.lean; do
         [[ -f $path && ! -L $path ]] || continue
         git check-ignore --quiet -- "$path" || continue
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
