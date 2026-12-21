@@ -34,16 +34,14 @@ abbrev AddressAt (c : Prog isa) (i : Nat) (d : AArch64.Reg) (name : String) (off
     site c (i+1) = some (0x91000000 ||| d.index <<< 5 ||| d.index,
       some ⟨4*i+4, "R_AARCH64_ADD_ABS_LO12_NC", name, off⟩)
 
-/-- Image obligations for plain code and static addresses, independent of calls. -/
+/-- Image obligations for plain code and static addresses, independent of
+calls. Each address pair may be linked as relocated or relaxed. -/
 structure LoadedCode (im : Image) (c : Prog isa) (p : Addr) : Prop where
   plain : ∀ i w, site c i = some (w, none) → im.fetch (wordPc p i) = some (.ofNat 32 w)
   address : ∀ i (d : AArch64.Reg) name off,
     AddressAt c i d name off →
-    let a := im.symbols name + BitVec.ofNat 64 off
-    let page := delta (wordPc p i) a
-    (page.setWidth 21).signExtend 64 = page ∧
-      im.fetch (wordPc p i) = some (adrpWord d (page.setWidth 21)) ∧
-      im.fetch (wordPc p (i+1)) = some (loWord d (a.setWidth 12))
+    ∃ w w', AddressWords d (wordPc p i) (im.symbols name + BitVec.ofNat 64 off) w w' ∧
+      im.fetch (wordPc p i) = some w ∧ im.fetch (wordPc p (i+1)) = some w'
 
 variable {im : Image} {c : Prog isa} {p r : Addr}
 
@@ -71,26 +69,42 @@ def LoadedCode.edge (h : LoadedCode im c p) (i j : Nat)
 theorem LoadedCode.adr (h : LoadedCode im c p) {i d name off is}
     (obj : AddressAt c i d name off) (rest : Placed im is (wordPc p (i+2)) r) :
     Placed im (.adrOffset d name off :: is) (wordPc p i) r := by
-  obtain ⟨fits, hi, lo⟩ := h.address i d name off obj
-  exact .address fits hi lo (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
+  obtain ⟨_, _, words, hi, lo⟩ := h.address i d name off obj
+  exact .address words hi lo (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
 
 theorem LoadedCode.sym (h : LoadedCode im c p) {i d name is}
     (obj : AddressAt c i d name 0) (rest : Placed im is (wordPc p (i+2)) r) :
     Placed im (.vg (.adrSym d name) :: is) (wordPc p i) r := by
-  have a := h.address i d name 0 obj
-  have eq : im.symbols name + BitVec.ofNat 64 0 = im.symbols name := BitVec.add_zero _
-  simp only [eq] at a
-  exact .symbol a.1 a.2.1 a.2.2
-    (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
+  obtain ⟨_, _, words, hi, lo⟩ := h.address i d name 0 obj
+  rw [BitVec.add_zero] at words
+  exact .symbol words hi lo (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
+
+/-- `n` NOP words from word `i`, none relocated. -/
+def padAt (c : Prog isa) (i : Nat) : Nat → Bool
+  | 0 => true
+  | n+1 => decide (site c i = some (nopWord, none)) && padAt c (i+1) n
+
+theorem LoadedCode.pad (h : LoadedCode im c p) {i n : Nat} (ok : padAt c i n) :
+    ∃ pcs, Padding im (wordPc p i) n (wordPc p (i+n)) pcs := by
+  induction n generalizing i with
+  | zero => exact ⟨[], .nil _⟩
+  | succ n ih =>
+    simp only [padAt, Bool.and_eq_true, decide_eq_true_eq] at ok
+    obtain ⟨pcs, rest⟩ := ih ok.2
+    rw [show i + 1 + n = i + (n+1) by omega] at rest
+    exact ⟨_, .cons (h.plain i nopWord ok.1) rest⟩
 
 /-- The word after a block checked against the object, including both sites
-of each ADRP/ADD address load. Single words must fit and have no relocation. -/
+of each ADRP/ADD address load and the NOPs each `align` pads with, counted
+from the function entry. Single words must fit and have no relocation. -/
 def blockEnd (c : Prog isa) : List Instr → Nat → Option Nat
   | [], i => some i
   | ins :: is, i =>
     match ins with
     | .vg (.adrSym d name) => if AddressAt c i d name 0 then blockEnd c is (i+2) else none
     | .adrOffset d name off => if AddressAt c i d name off then blockEnd c is (i+2) else none
+    | .vg (.align k) =>
+      if 4 ≤ k ∧ k ≤ 6 ∧ padAt c i (padding i k) then blockEnd c is (i + padding i k) else none
     | _ =>
       match ins.encode with
       | some [w] => if w < 2^32 ∧ site c i = some (w, none) then blockEnd c is (i+1) else none
@@ -112,6 +126,11 @@ theorem LoadedCode.block (h : LoadedCode im c p) {is : List Instr} {i j : Nat}
       · contradiction
     · split at ok
       · next obj => exact h.adr obj (ih ok)
+      · contradiction
+    · split at ok
+      · next legal =>
+        obtain ⟨_, pad⟩ := h.pad legal.2.2
+        exact .align ⟨legal.1, legal.2.1⟩ pad (ih ok)
       · contradiction
     · split at ok
       · rename_i w enc
@@ -143,19 +162,54 @@ def skips : Prog isa → Bool
   | .block [] => true
   | _ => false
 
+/-- The word after rounds sharing their entry, from word `i`: B to the
+entry, NOPs to a 16-byte boundary that nothing executes, the body, the entry
+and the test back to the body. Both copies of the entry and both tests must
+agree. -/
+def roundsAt (c : Prog isa) : Prog isa → Prog isa → Nat → Option Nat
+  | .block entry, .ite cond (.loop (.seq (.block body) (.block tail)) test) (.block []), i =>
+    if entry = tail ∧ cond = test then
+      let start := i + 1 + pad16 (i + 1)
+      (blockEnd c body start).bind fun shared => (blockEnd c entry shared).bind fun t =>
+        if edgeAt c i shared && testAt c cond t start then some (t + 1) else none
+    else none
+  | _, _, _ => none
+
+theorem LoadedCode.rounds (h : LoadedCode im c p) {a b : Prog isa} {i j : Nat}
+    (ok : roundsAt c a b i = some j) : Layout im (.seq a b) (wordPc p i) (wordPc p j) := by
+  unfold roundsAt at ok
+  split at ok
+  · next entry cond body tail test =>
+    split at ok
+    · next same =>
+      obtain ⟨rfl, rfl⟩ := same
+      obtain ⟨shared, round, ok⟩ := Option.bind_eq_some_iff.mp ok
+      obtain ⟨t, step, ok⟩ := Option.bind_eq_some_iff.mp ok
+      split at ok
+      · next checks =>
+        obtain rfl := Option.some.inj ok
+        simp only [testAt, edgeAt, Bool.and_eq_true, decide_eq_true_eq] at checks
+        have back := h.test cond t _ checks.2.1 checks.2.2
+        have step := h.block step
+        exact .jump (h.edge i shared checks.1.1 checks.1.2)
+          (.seq step (.branch back (.loop (.seq (h.block round) step) back) (.block (.nil _))))
+      · contradiction
+    · contradiction
+  · contradiction
+
 /-- The word after a call-free subprogram placed at word `i` of the emitted
-function `c`: blocks without padding, loops tested at their tail, branches
-skipping one arm, and two-armed branches with the taken arm last. Calls,
-shared entries and padding fail. -/
+function `c`: blocks, loops tested at their tail, rounds sharing their entry,
+branches skipping one arm, and two-armed branches with the taken arm last,
+whose branch skips any NOPs that align the taken arm. Calls fail. -/
 def placeAt (c : Prog isa) : Prog isa → Nat → Option Nat
   | .block is, i => blockEnd c is i
-  | .seq a b, i => (placeAt c a i).bind (placeAt c b)
+  | .seq a b, i => (roundsAt c a b i).or ((placeAt c a i).bind (placeAt c b))
   | .loop body cond, i => (placeAt c body i).bind fun k =>
     if testAt c cond k i then some (k + 1) else none
   | .ite cond t e, i => (placeAt c e (i + 1)).bind fun k =>
     if skips t then (if testAt c cond i k then some k else none)
-    else (placeAt c t (k + 1)).bind fun j =>
-      if testAt c cond i (k + 1) && edgeAt c k j then some j else none
+    else (placeAt c t (k + 1 + blockPadding t (k + 1))).bind fun j =>
+      if testAt c cond i (k + 1 + blockPadding t (k + 1)) && edgeAt c k j then some j else none
   | _, _ => none
 
 theorem LoadedCode.place (h : LoadedCode im c p) {d : Prog isa} {i j : Nat}
@@ -163,8 +217,14 @@ theorem LoadedCode.place (h : LoadedCode im c p) {d : Prog isa} {i j : Nat}
   induction d generalizing i j with
   | block is => exact h.block ok
   | seq a b left right =>
-    obtain ⟨k, l, r⟩ := Option.bind_eq_some_iff.mp ok
-    exact .seq (left l) (right r)
+    cases shared : roundsAt c a b i with
+    | some j' =>
+      rw [placeAt, shared, Option.some_or] at ok
+      exact Option.some.inj ok ▸ h.rounds shared
+    | none =>
+      rw [placeAt, shared, Option.none_or] at ok
+      obtain ⟨k, l, r⟩ := Option.bind_eq_some_iff.mp ok
+      exact .seq (left l) (right r)
   | loop body cond inner =>
     obtain ⟨k, run, ok⟩ := Option.bind_eq_some_iff.mp ok
     split at ok
@@ -194,7 +254,7 @@ theorem LoadedCode.place (h : LoadedCode im c p) {d : Prog isa} {i j : Nat}
       · next checks =>
         obtain rfl := Option.some.inj ok
         simp only [testAt, edgeAt, Bool.and_eq_true, decide_eq_true_eq] at checks
-        exact .branch (h.test cond i (k+1) checks.1.1 checks.1.2) (taken arm)
+        exact .branch (h.test cond i _ checks.1.1 checks.1.2) (taken arm)
           (.exit rest (h.edge k j' checks.2.1 checks.2.2))
       · contradiction
   | call | frame | icall => simp [placeAt] at ok

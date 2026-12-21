@@ -1193,8 +1193,11 @@ The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
 
-- `adrSym`, `adrOffset` and `layout.sym` need the linker's page and low-offset
-  relocations to resolve the intended symbol plus its addend. `ldrTbl` and `ldrqTbl` need
+- `adrSym`, `adrOffset`, `layout.sym` and `layout.adr` need the linker's page
+  and low-offset relocations, or lld's NOP and ADR in their place, to resolve
+  the intended symbol plus its addend. The CPU comparison runs each RindIsa
+  address load as both pairs, against a random target in each pair's
+  reach. `ldrTbl` and `ldrqTbl` need
   immutable table contents there. Their leakage addresses are byte offsets
   from a public table base, while the CPU accesses base plus offset.
 - `align` depends on function placement and the assembler's NOP padding.
@@ -1837,12 +1840,14 @@ also requires a checked model x30-preservation theorem under its precondition.
 [RindPlacement.lean](Rind/Aarch64/RindPlacement.lean) separates plain word
 and static address loading (`LoadedCode`) from call resolution. Its
 `placed` check follows a call-free program through the emitted function in
-the generic layout: blocks with their address loads, loops tested at their
-tail, branches skipping one arm and two-armed branches. `LoadedCode.function`
-turns a passing check into the layout and final RET. Every call-free
-registered function passes except the VPAES mangle and cipher cores, which
-`VpaesPlacement` places by hand, and ChaCha20-Poly1305's seal and open.
-`proven_loaded` lifts the passing functions from their loaded words.
+the generic layout: blocks with their address loads and alignment NOPs,
+loops tested at their tail, rounds sharing their entry, branches skipping
+one arm and two-armed branches, whose branch skips any NOPs aligning the
+taken arm. `LoadedCode.function` turns a passing check into the layout and
+final RET. Every call-free registered function passes, and
+`proven_loaded` lifts them from their loaded words. `Placed.align` takes
+any run of NOP words, so placement assumes no alignment of the function
+entry: the NOPs are a silent step wherever they end.
 [Sha256ScalarSail.lean](Rind/Aarch64/Sha256ScalarSail.lean) places scalar
 SHA-256 this way, including its K256 relocation pair, both loop branches
 and the final RET. It derives x30 preservation from `Post.abi`
@@ -1857,9 +1862,8 @@ checks the emitted words and relocations for both key setup callers, the
 schedule core and its six helpers. All three schedule sizes use the same
 CBZ for entry and repetition. Zero exits to the shared final round and
 fall-through reaches an unconditional jump back to the head.
-`Loaded` assumes the image contains the unrelocated words and resolves
-CALL26 and paired ADRP/ADD relocations. The mangle entry must be 16-byte
-aligned. Under those assumptions, `vpaesScheduleCoreSail` and `vpaesSetKeySail`
+`Loaded` assumes the image contains the unrelocated words, loads each
+address pair's static and resolves CALL26 relocations. Under those assumptions, `vpaesScheduleCoreSail` and `vpaesSetKeySail`
 construct matching fetch and data traces through RET for public-equivalent
 calls, each with its own schedule and return address. The traces omit
 veneer PCs.
@@ -1870,8 +1874,7 @@ the ABI, frame pointer and memory outside the empty call's save area.
 `vpaesModeSail` and `vpaesEmptySail` lift paired calls through RET under
 the same loading and relocation assumptions. The certificates check CTR,
 both CBC directions and their preheat, single-block and pair helpers.
-CBC needs a 16-byte-aligned entry. Its even branch skips an alignment NOP
-that odd fall-through executes. `ThroughRet.branch` lets decryption use
+CBC's even branch skips an alignment NOP that odd fall-through executes. `ThroughRet.branch` lets decryption use
 a different RET from encryption and the empty path. Empty CBC accesses
 no data, while empty CTR saves and restores its 80-byte stack frame.
 
@@ -1911,14 +1914,14 @@ from direct loading (`vpaesScheduleCoreDirect`, `vpaesSetKeyDirect`,
 `vpaesModeDirect`, `vpaesEmptyDirect` and `block_direct`). The run fetches
 the image's words, which the routine's stores must leave unchanged.
 
-`admin/prove` links rind's release objects with lld, rooted at every AArch64
-function `rind-asm` lists, and `admin/linked-words` checks each word against
-`Loaded im.direct`: unrelocated words as emitted, ADRP/ADD pairs addressing
-their statics and BLs encoding their callees' addresses. A veneer fails the
-check at its BL. By default lld relaxes an ADRP/ADD pair within 1 MiB of its
-target to NOP and ADR, which the address contract does not cover, so the
-check links with `--no-relax`. One link checks rind's own objects. A
-consumer's link remains the theorems' hypothesis.
+`admin/prove` links rind's release objects with lld's defaults, rooted at
+every AArch64 function `rind-asm` lists, and `admin/linked-words` checks
+each word against `Loaded im.direct`: unrelocated words as emitted, address
+pairs loading their statics and BLs encoding their callees' addresses. A
+veneer fails the check at its BL. An address pair is either form of
+`AddressWords`: ADRP and ADD, or the NOP and ADR to which lld relaxes a
+pair whose target lies within ADR's 1 MiB of the second word. One link checks
+rind's own objects. A consumer's link remains the theorems' hypothesis.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
@@ -1957,10 +1960,13 @@ A caller proof must account for the choice of unknowns at each call.
 [Symbol.lean](verified-garbage/ArmPilot/Symbol.lean) checks the ADRP
 and ADD placeholders in a single-instruction block at any starting offset.
 The object check verifies relocation sites in complete routines. The
-execution proofs check the register and PC after each relocated word.
-The linker must resolve the same symbol plus addend at both sites, fit
-the signed page delta from the ADRP PC in 21 bits and apply the specified
-relocations without relaxation. For `adrOffset` the inventory checks that
+execution proofs check the register and PC after each linked word.
+The linker must resolve the same symbol plus addend at both sites. It may
+leave ADRP and ADD, with the signed page delta from the ADRP PC fitting
+21 bits, or relax the pair to NOP and ADR, with the signed byte offset
+from the ADR PC fitting 21 bits (`AddressWords`). Sail decodes ADR
+through its own clause, which shares ADRP's decoder and executor with the
+page bit clear. For `adrOffset` the inventory checks that
 the nonnegative addend fits ELF64's signed field. The execution proof
 works for any natural addend, adding it modulo 2⁶⁴ before extracting the
 page and low bits, so it may cross a page boundary.
@@ -2029,7 +2035,7 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 322 instruction-form rows. Of these, 317 are
+The AArch64 inventory has 324 instruction-form rows. Of these, 319 are
 marked `sail`. The Argon2 compressions use three unmarked forms, scalar and
 vector UMULL and vector UMLAL. The single-block decryptors use the other two,
 AESD and AESIMC. The inverse schedules also use AESIMC. VPAES key setup, the
@@ -2123,7 +2129,8 @@ release build emits the same: the function's `.text`, its relocations against
 the static's `.rodata`, and the static's bytes. `admin/prove vg` cosimulates
 each distinct instruction and branch condition of those programs, including
 the unconditional `B` added by layout (`Cosim/Rind.lean`, `--rind`) as it does VG's, comparing `x29` too, but for
-the `adrp` and `add` the linker fills and the final `ret`, as VG's are not.
+the final `ret`, as VG's is not. It runs each address load as the ADRP and
+ADD the linker fills and as the NOP and ADR lld may relax them to.
 On both targets, `rind-asm` also prints the bytes of each `provenBlocks` entry.
 The release check matches the whole relocation-free inline block, excluding
 the compiler's prologue, epilogue and return. The cosimulation includes the

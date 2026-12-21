@@ -771,13 +771,27 @@ info: 'ArmPilot.indirect' depends on axioms: [propext,
 #print axioms ArmPilot.symbol_layout
 
 /--
-info: 'ArmPilot.symbol' depends on axioms: [propext,
+info: 'ArmPilot.AddressWords.run' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ _private.ArmPilot.Symbol.0.ArmPilot.adr._native.bv_decide.ax_1_9,
  _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_18,
  _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_9,
  _private.ArmPilot.Symbol.0.ArmPilot.low._native.bv_decide.ax_1_9,
- _private.ArmPilot.Symbol.0.ArmPilot.relocated._native.bv_decide.ax_1_11]
+ _private.ArmPilot.Symbol.0.ArmPilot.AddressWords.run._native.bv_decide.ax_1_8]
+-/
+#guard_msgs in
+#print axioms ArmPilot.AddressWords.run
+
+/--
+info: 'ArmPilot.symbol' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Symbol.0.ArmPilot.adr._native.bv_decide.ax_1_9,
+ _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_18,
+ _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_9,
+ _private.ArmPilot.Symbol.0.ArmPilot.low._native.bv_decide.ax_1_9,
+ _private.ArmPilot.Symbol.0.ArmPilot.AddressWords.run._native.bv_decide.ax_1_8]
 -/
 #guard_msgs in
 #print axioms ArmPilot.symbol
@@ -786,10 +800,11 @@ info: 'ArmPilot.symbol' depends on axioms: [propext,
 info: 'ArmPilot.rindSymbol' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ _private.ArmPilot.Symbol.0.ArmPilot.adr._native.bv_decide.ax_1_9,
  _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_18,
  _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_9,
  _private.ArmPilot.Symbol.0.ArmPilot.low._native.bv_decide.ax_1_9,
- _private.ArmPilot.Symbol.0.ArmPilot.relocated._native.bv_decide.ax_1_11]
+ _private.ArmPilot.Symbol.0.ArmPilot.AddressWords.run._native.bv_decide.ax_1_8]
 -/
 #guard_msgs in
 #print axioms ArmPilot.rindSymbol
@@ -802,10 +817,11 @@ info: 'ArmPilot.rindSymbol' depends on axioms: [propext,
 info: 'ArmPilot.adrOffset' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ _private.ArmPilot.Symbol.0.ArmPilot.adr._native.bv_decide.ax_1_9,
  _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_18,
  _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_9,
  _private.ArmPilot.Symbol.0.ArmPilot.low._native.bv_decide.ax_1_9,
- _private.ArmPilot.Symbol.0.ArmPilot.relocated._native.bv_decide.ax_1_11]
+ _private.ArmPilot.Symbol.0.ArmPilot.AddressWords.run._native.bv_decide.ax_1_8]
 -/
 #guard_msgs in
 #print axioms ArmPilot.adrOffset

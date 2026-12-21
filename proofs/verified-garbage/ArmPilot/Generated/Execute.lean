@@ -547,7 +547,7 @@ def execute_aarch64_instrs_integer_arithmetic_address_pc_rel (d : Nat) (imm : (B
     else base
   (X_set d 64 (base + imm))
 
-def decode_adrp_aarch64_instrs_integer_arithmetic_address_pc_rel (Rd : (BitVec 5)) (immhi : (BitVec 19)) (immlo : (BitVec 2)) (op : (BitVec 1)) : SailM Unit := do
+def decode_adr_aarch64_instrs_integer_arithmetic_address_pc_rel (Rd : (BitVec 5)) (immhi : (BitVec 19)) (immlo : (BitVec 2)) (op : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
   let page : Bool := (op == 1#1)
   let imm : (BitVec 64) :=
@@ -3314,7 +3314,8 @@ def run : Fields → SailM Unit
   | .subFromSp Rd Rn imm3 option_name Rm S op sf => decode_sub_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg Rd Rn imm3 option_name Rm S op sf
   | .subhn Rd Rn o1 Rm size U Q => decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow Rd Rn o1 Rm size U Q
   | .addv Rd Rn size Q => decode_addv_advsimd_aarch64_instrs_vector_reduce_add_simd Rd Rn size Q
-  | .adrp Rd immhi immlo op => decode_adrp_aarch64_instrs_integer_arithmetic_address_pc_rel Rd immhi immlo op
+  | .adr Rd immhi immlo op => decode_adr_aarch64_instrs_integer_arithmetic_address_pc_rel Rd immhi immlo op
+  | .adrp Rd immhi immlo op => decode_adr_aarch64_instrs_integer_arithmetic_address_pc_rel Rd immhi immlo op
   | .aese Rd Rn D => decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round Rd Rn D
   | .aesmc Rd Rn D => decode_aesmc_advsimd_aarch64_instrs_vector_crypto_aes_mix Rd Rn D
   | .andI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf

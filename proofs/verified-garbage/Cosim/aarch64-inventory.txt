@@ -211,6 +211,7 @@ rind VG.AArch64.VOp.tbl sail
 rind VG.AArch64.VOp.umlal
 rind VG.AArch64.VOp.umull
 rind VG.AArch64.VOp.xar sail
+rind layout.adr sail
 rind layout.call sail
 rind layout.jump sail
 rind layout.ret sail
@@ -316,6 +317,7 @@ vg VG.AArch64.VOp.umin sail
 vg VG.AArch64.VOp.umlalH sail
 vg VG.AArch64.VOp.xar sail
 vg VG.AArch64.VOp.xarS sail
+vg layout.adr sail
 vg layout.call sail
 vg layout.jump sail
 vg layout.ret sail

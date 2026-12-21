@@ -90,18 +90,9 @@ theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) 
     exact List.mem_map.mpr ⟨x, List.mem_filter.mpr ⟨hx, by simp [flat, h]⟩, rfl⟩
   exact (layout.lifted ok flat).returned preserve ret
 
--- Call-free functions outside the generic layout: the VPAES mangle pads to
--- an aligned entry, the VPAES cipher cores share a round entry, and
--- ChaCha20-Poly1305 shares loop entries. Compiled evaluation pins the list.
--- Each use of `placed` is a kernel check.
-#guard (proven.filter fun x => callFree x.prog && !placed x.prog).map (·.path) ==
-  ["rind::low::aarch64::vpaes_armv8::vpaes_schedule_mangle",
-   "rind::low::aarch64::vpaes_armv8::vpaes_encrypt_core",
-   "rind::low::aarch64::vpaes_armv8::vpaes_encrypt_2x",
-   "rind::low::aarch64::vpaes_armv8::vpaes_decrypt_core",
-   "rind::low::aarch64::vpaes_armv8::vpaes_decrypt_2x",
-   "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal",
-   "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_open"]
+-- Every call-free function follows the generic layout. Compiled evaluation
+-- checks them all here; each use of `placed` is a kernel check.
+#guard proven.all fun x => !callFree x.prog || placed x.prog
 
 /-- A placed call-free function lifts through RET from its loaded words alone. -/
 theorem proven_loaded {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
@@ -406,12 +397,11 @@ theorem vpaesEmptyTotal (h : EmptyPre m s) : Total (modeCode m) s (emptyTrace m 
   obtain ⟨v, e, _⟩ := vpaesEmptyInputs h u
   exact ⟨_, v, e, Nat.le_refl _⟩
 
-/-- The caller supplies the loaded helper images reached by the selected mode.
-CBC's pair loop also uses the alignment of its function entry. -/
-def ModeHelpers (im : Image) (m : Mode) (p : Addr) : Prop :=
-  if m = .ctr then CtrHelpers im else CbcHelpers im ∧ ∃ n : Nat, p = BitVec.ofNat 64 (16*n)
+/-- The caller supplies the loaded helper images reached by the selected mode. -/
+def ModeHelpers (im : Image) (m : Mode) : Prop :=
+  if m = .ctr then CtrHelpers im else CbcHelpers im
 
-private theorem modeThroughRet (caller : Loaded im (modeCode m) p) (helpers : ModeHelpers im m p) :
+private theorem modeThroughRet (caller : Loaded im (modeCode m) p) (helpers : ModeHelpers im m) :
     ThroughRet im (modeCode m) p := by
   unfold ModeHelpers at helpers
   unfold modeCode at caller ⊢
@@ -422,13 +412,13 @@ private theorem modeThroughRet (caller : Loaded im (modeCode m) p) (helpers : Mo
     exact (layout.lifts (by decide +kernel)).routine ret
   · next ne =>
     rw [ite_eq_right ne] at caller ⊢
-    exact cbcThroughRet caller helpers.1 helpers.2
+    exact cbcThroughRet caller helpers
 
 /-- A shared public layout gives identical fetch and data traces, with
 each caller's own output blocks, final IV and return address. -/
 theorem vpaesModeSail {a b : Machine} {s' : State} {l : _root_.rind.aarch64.vpaes.Layout}
     {ks ks' : List rind.vale.Quad32} (caller : Loaded im (modeCode l.mode) a.pc)
-    (helpers : ModeHelpers im l.mode a.pc) (pc : b.pc = a.pc)
+    (helpers : ModeHelpers im l.mode) (pc : b.pc = a.pc)
     (pre : ModePre ⟨l, ks, s⟩) (pre' : ModePre ⟨l, ks', s'⟩)
     (rel : RindRelated s a) (rel' : RindRelated s' b)
     (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
@@ -440,7 +430,7 @@ theorem vpaesModeSail {a b : Machine} {s' : State} {l : _root_.rind.aarch64.vpae
 machines' own word-by-word runs. -/
 theorem vpaesModeDirect {a b : Machine} {s' : State} {l : _root_.rind.aarch64.vpaes.Layout}
     {ks ks' : List rind.vale.Quad32} (caller : Loaded im.direct (modeCode l.mode) a.pc)
-    (helpers : ModeHelpers im.direct l.mode a.pc) (pc : b.pc = a.pc)
+    (helpers : ModeHelpers im.direct l.mode) (pc : b.pc = a.pc)
     (pre : ModePre ⟨l, ks, s⟩) (pre' : ModePre ⟨l, ks', s'⟩)
     (rel : RindRelated s a) (rel' : RindRelated s' b)
     (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
@@ -449,7 +439,7 @@ theorem vpaesModeDirect {a b : Machine} {s' : State} {l : _root_.rind.aarch64.vp
 
 /-- Empty calls need no valid data, key or IV pointers. Only CTR uses the stack. -/
 theorem vpaesEmptySail {a b : Machine} {s' : State} (caller : Loaded im (modeCode m) a.pc)
-    (helpers : ModeHelpers im m a.pc) (pc : b.pc = a.pc)
+    (helpers : ModeHelpers im m) (pc : b.pc = a.pc)
     (pre : EmptyPre m s) (pre' : EmptyPre m s') (sp : m = .ctr → s.vg.sp = s'.vg.sp)
     (rel : RindRelated s a) (rel' : RindRelated s' b)
     (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
@@ -466,7 +456,7 @@ theorem vpaesEmptySail {a b : Machine} {s' : State} (caller : Loaded im (modeCod
 /-- When each BL encodes its callee's address, the paired calls are the
 machines' own word-by-word runs. -/
 theorem vpaesEmptyDirect {a b : Machine} {s' : State} (caller : Loaded im.direct (modeCode m) a.pc)
-    (helpers : ModeHelpers im.direct m a.pc) (pc : b.pc = a.pc)
+    (helpers : ModeHelpers im.direct m) (pc : b.pc = a.pc)
     (pre : EmptyPre m s) (pre' : EmptyPre m s') (sp : m = .ctr → s.vg.sp = s'.vg.sp)
     (rel : RindRelated s a) (rel' : RindRelated s' b)
     (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
