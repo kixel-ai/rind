@@ -164,14 +164,25 @@ their successful-run leakage theorems to the exact printed blocks, ending
 before RET. Their arithmetic contracts remain in HOL Light.
 All lifts assume the printed words are loaded and the input states related.
 
+Slice 21 derives `Placed` and the fetched RET from the emitted image for
+all 26 VG registrations. `VgPlacement` checks the printer lines for each
+root and attached callee, including labels and cold arms after RET. It
+requires the encoded words and alignment NOPs at their computed offsets,
+relocated or relaxed address pairs, immutable tables, and each CALL26
+targeting the named entry directly. BLR alternatives share one instruction.
+Each `_emitted` theorem applies `Placed.liftsDirect` and `Registered.direct`
+to give correctness and equal traces over word-by-word `Image.Runs`.
+The loaded-image facts remain hypotheses for the consumer's link.
+
 **Remains**
 
-- Derive emitted-image certificates from printer words, relocations, direct
-  call targets and BLR dispatch for all 26 registrations.
-- Prove that each of the eight inline bignum blocks has a terminating `Exec`
+- In Slice 22, prove that each of the eight inline bignum blocks has a terminating `Exec`
   run under its actual entry precondition. Compose those proofs with
   `Bignum.Contract` so the Sail leakage claims no longer assume successful
   model runs before removing VG from their foundation.
+- Check the VG words, padding, direct calls and address pairs against
+  `Emission.Loaded` in a release link. `admin/linked-words` currently covers
+  only the functions listed by `rind-asm`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
 ## Related

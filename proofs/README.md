@@ -1942,12 +1942,16 @@ relocates table offsets when constructing the data trace.
 contracts, including SHA-512. Each registration takes a `Lifts` proof for
 the printed program from its entry symbol to a fetched RET. This proof
 supplies matching Sail executions and a unique translation of model traces
-to fetched PCs and data accesses. A caller with a `Placed` placement
-certificate can supply `Placed.lifts` or `Placed.liftsDirect` for
-`Registered.direct`. The registry guard checks instruction
-and control forms independently. The theorems derive the caller's
-postcondition and equal fetch and data traces for public-equivalent inputs.
-Proving the lifts for the emitted images remains open.
+to fetched PCs and data accesses.
+
+[VgPlacement.lean](Rind/Aarch64/VgPlacement.lean) derives `Placed` and the
+fetched RET from `Emission.Loaded`. The registry guard compares each root
+and callee with `printer.function`, including labels and cold branches.
+The image must supply the words, alignment NOPs, relocated or relaxed
+address pairs, direct CALL26 targets and tables. Dispatch alternatives
+share one BLR. Each of the 26 `_emitted` theorems uses `Placed.liftsDirect`
+and `Registered.direct` to give the caller's postcondition and equal fetch
+and data traces for public-equivalent inputs over `Image.Runs`.
 
 VPAES and VG calls that resolve through silent veneers give conditional
 matching executions only. Stronger claims about arbitrary linked runs or
@@ -1969,10 +1973,7 @@ function needs no call resolution. The VPAES schedule
 core, key setup, both modes, empty calls and one-block wrappers conclude it
 from direct loading (`vpaesScheduleCoreDirect`, `vpaesSetKeyDirect`,
 `vpaesModeDirect`, `vpaesEmptyDirect` and `block_direct`). The run fetches
-the image's words, which the routine's stores must leave unchanged. Recursive
-`Placed` certificates use printer-word and relocation facts for VG
-registrations, including direct callers and BLR dispatch, but the
-per-registration emitted-image certificates remain to be derived.
+the image's words, which the routine's stores must leave unchanged.
 
 `admin/prove` links rind's release objects with lld's defaults, rooted at
 every AArch64 function `rind-asm` lists, and `admin/linked-words` checks
@@ -1981,7 +1982,8 @@ pairs loading their statics and BLs encoding their callees' addresses. A
 veneer fails the check at its BL. An address pair is either form of
 `AddressWords`: ADRP and ADD, or the NOP and ADR to which lld relaxes a
 pair whose target lies within ADR's 1 MiB of the second word. One link checks
-rind's own objects. A consumer's link remains the theorems' hypothesis.
+rind's own RindIsa objects. The VG registrations are outside this check.
+A consumer's link remains the theorems' hypothesis.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
