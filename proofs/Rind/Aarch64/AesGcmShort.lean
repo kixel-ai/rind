@@ -300,7 +300,7 @@ theorem rev_load_be (u : Std.U128) : reverseBytesQuad32 (loadBytes (core.num.U12
     exact List.map_id _
   have hl : u.bv.toLEBytes.length = 16 := by simp
   rw [loadBytes, hb, BitVec.toBEBytes, reverseBytesQuad32,
-    leQuad32ToBytes_leBytesToQuad32 _ (by simp [hl]), List.reverse_reverse, leBytesToQuad32,
+    leQuad32ToBytes_leBytesToQuad32 _ (by simp [hl]), List.reverse_reverse, leBytesToQuad32, rind.exec.packLE_eq,
     BitVec.fromLEBytes_toLEBytes (by decide)]
   apply BitVec.eq_of_getLsbD_eq; intro k hk
   simp [hk]

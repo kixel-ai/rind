@@ -446,6 +446,14 @@ theorem Enum.correct (e : Enum) (he : e.ok = true) (v : Variant) (hv : v ∈ e.v
 example : Covers 304 304 [.wipe [] 200 (.const 103), .wipe [] 0 (.const 200)] = false := by
   decide +kernel
 
+-- The streaming operation table adds eight bytes to each Sealer. Neither
+-- architecture's old wipe covers the whole value.
+example : Glue.ok ⟨"aead_sealer", 208, .whole, [[.wipe [] 0 (.const 200)]]⟩ = false := by
+  decide
+
+example : Glue.ok ⟨"aead_sealer", 200, .whole, [[.wipe [] 0 (.const 192)]]⟩ = false := by
+  decide
+
 -- A `Boxed` wrapper wipes and frees its block and leaves its pointer. The
 -- same path fails as a whole-value drop, and a block drop fails if it skips
 -- the free or writes its value.

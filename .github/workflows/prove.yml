@@ -593,19 +593,8 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # Links `spec-server` once for the spec tests' rows below, which each take
-  # it as an artifact. Linking compiles every Mathlib module it imports to C,
-  # which Mathlib's cache does not save. It then builds the `spec-tests` driver
-  # and checks it tests every executable core model (`check-core-models
-  # coverage`). A dispatch naming `spec-tests` needs this job too.
-  #
-  # The one `Link spec-server` step covers the Mathlib fetch, the link, the
-  # driver build, and `coverage`. A hosted dispatch on 2026-12-12 took 35
-  # minutes 8 seconds there and 35.6 minutes for the whole job, the slowest of
-  # four runs: the nightlies of 2026-12-09 to 2026-12-11 took 19.5 to 20
-  # minutes. The 60-minute limit allows runners up to 1.6 times slower than that
-  # slowest run (57 minutes), rounded up. The public-async dispatch took 33m22s.
-  # Keep that headroom despite two faster nightly builds (2m27s and 4m41s).
+  # Link the toolchain-only server once for both spec groups. The model
+  # job builds the Aeneas and SymCrypt dependencies and checks core coverage.
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}

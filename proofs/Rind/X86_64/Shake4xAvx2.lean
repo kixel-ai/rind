@@ -415,7 +415,7 @@ theorem wordAt_pad (M : List Byte) (hM : M.length % 8 = 0) (hl : M.length < 136)
 
 theorem length_keccak24 (L : List (BitVec 64)) : (keccak 24 L).length = 25 := by
   show (keccakRound _ (keccak 23 L)).length = 25
-  simp only [keccakRound, List.length_cons, List.length_nil]
+  simp only [keccakRound, keccakRoundWith, List.length_cons, List.length_nil]
 
 set_option maxRecDepth 100000 in
 /-- SHAKE256's 32 bytes of a message of whole words under a rate are the first
@@ -434,7 +434,7 @@ theorem shake256_padLanes (M : List Byte) (hM : M.length % 8 = 0) (hl : M.length
     apply List.ext_getElem (by simp [stateLanes, padLanes])
     intro m h1 h2
     simp only [stateLanes, List.length_map, List.length_range] at h1
-    simp only [stateLanes, List.getElem_map]
+    simp only [stateLanes, rind.exec.packLE_eq, List.getElem_map]
     rw [List.getElem_range, ← getElem!_pos (padLanes M) m h2]
     exact wordAt_pad M hM hl m h1
   rw [show (136 : Nat) - 1 = 135 from rfl] at hA
@@ -551,7 +551,7 @@ theorem bv_store (f : Nat → BitVec 64) (L : List (BitVec 64)) (hL : 4 ≤ L.le
     ite_eq_left (by omega), ← List.getElem!_eq_getElem?_getD]
   apply Spec.Byte.ext_testBit
   intro t ht
-  rw [stateBytes, testBit_flatMap_toLEBytes _ _ _ ht, ← hf (k / 8) (by omega),
+  rw [stateBytes, rind.exec.bytesLE_eq, testBit_flatMap_toLEBytes _ _ _ ht, ← hf (k / 8) (by omega),
     BitVec.getElem!_eq_testBit_toNat, BitVec.testBit_toNat, BitVec.testBit_toNat]
   change (BitVec.extractLsb' (8 * k) 8 (Q f)).getLsbD t = _
   rw [BitVec.getLsbD_extractLsb', getLsbD_Q]

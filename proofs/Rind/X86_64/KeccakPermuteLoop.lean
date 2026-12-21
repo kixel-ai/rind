@@ -63,7 +63,7 @@ def St (S0 : Nat → List (BitVec 64)) (j i k : Nat) : BitVec 64 := (keccak j (S
 def rcs (j : Nat) : BitVec 64 := keccakRoundConstants[j]!
 
 theorem length_keccakRound (r : BitVec 64) (l : List (BitVec 64)) : (keccakRound r l).length = 25 := by
-  simp [keccakRound]
+  simp [keccakRound, keccakRoundWith]
 
 theorem length_keccak (n : Nat) (l : List (BitVec 64)) (h : l.length = 25) : (keccak n l).length = 25 := by
   cases n with

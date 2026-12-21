@@ -151,8 +151,7 @@ private theorem sha512_loop_spec (h512 : RunsSha512) {X PK SK : Type} {CAP : Usi
         rw [nodeBytes_setSlice n.val _ a.val s2.val hs2l ha8 (hback1 s2), hs2, Array.val_to_slice]
         have ha2' : bv a2.val = sha512 (bv (B ++ (buffers.val[it.start.val]!).val.slice 0 total.val)) := by
           rw [ha2, sha512_after _ _ _ hs hB, hs1', Array.val_to_slice, ha1,
-            ← getElem!_pos buffers.val it.start.val (by simp; omega), rind.spec.slhdsa.sha512, map_mk_bv]
-          rfl
+            ← getElem!_pos buffers.val it.start.val (by simp; omega), bv_sha512]
         rw [← ha2']
         simp [bv, List.slice, List.map_take]
       · exact ho' j (by omega)

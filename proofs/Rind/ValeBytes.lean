@@ -9,7 +9,7 @@ namespace rind.vale
 
 theorem getLsbD_leBytesToQuad32 (l : List (BitVec 8)) {k : Nat} (hk : k < 128) :
     (leBytesToQuad32 l).getLsbD k = (l[k / 8]!).getLsbD (k % 8) := by
-  unfold leBytesToQuad32
+  rw [leBytesToQuad32, exec.packLE_eq]
   rw [BitVec.getLsbD_setWidth, decide_eq_true hk, Bool.true_and]
   have := BitVec.fromLEBytes_getElem! l k
   rw [BitVec.getElem!_eq_testBit_toNat] at this
@@ -89,7 +89,7 @@ theorem byte_mkfour (w0 w1 w2 w3 : BitVec 32) {i : Nat} (hi : i < 16) :
   simp only [byte, mkfour, wbyte, BitVec.getLsbD_extractLsb', hj, decide_true, Bool.true_and,
     BitVec.getLsbD_append]
   by_cases h1 : i < 4 <;> by_cases h2 : i < 8 <;> by_cases h3 : i < 12 <;> simp_all <;>
-    (try split_ifs) <;> first | omega | (congr 1; omega)
+    split_ifs <;> first | omega | (congr 1; omega)
 
 theorem byte_subBytes (q : Quad32) {i : Nat} (hi : i < 16) : byte (subBytes q) i = sbox (byte q i) :=
   byte_ofBytes _ hi

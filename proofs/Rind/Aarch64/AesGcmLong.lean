@@ -45,7 +45,7 @@ theorem rev_leBytesToQuad32 (L : List (BitVec 8)) (hL : L.length = 16) :
 /-- `u128::from_be_bytes` of a block is its bytes loaded and reversed. -/
 theorem from_be_eq (a : Std.Array U8 16#usize) :
     (core.num.U128.from_be_bytes a).bv = reverseBytesQuad32 (loadBytes a.val) := by
-  rw [loadBytes, rev_leBytesToQuad32 _ (by simp), leBytesToQuad32]
+  rw [loadBytes, rev_leBytesToQuad32 _ (by simp), leBytesToQuad32, rind.exec.packLE_eq]
   unfold core.num.U128.from_be_bytes
   apply BitVec.eq_of_toNat_eq
   have hb := (BitVec.fromLEBytes ((a.val.map (·.bv)).reverse)).isLt
