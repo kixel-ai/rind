@@ -59,11 +59,15 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 
 - Retired `GcmStreamModel`. Incremental AES-GCM's steps live in a `State` that takes the key by argument, so Aeneas translates `new`, `update`, `finish` and their block loops on x86_64 and AArch64. `GcmState` proves each step keeps the stream invariant over the translation, and `GcmSealer` proves sealing in pieces matches Vale's one-shot AES-GCM for every partition. Only `GcmSealer`'s one-line key-borrow shims stay quote-checked in `AeadDispatch`. Slicing relative to the block offset keeps the paired sealer benchmarks within 0.5% of the base.
 
+### Progress in [the eleventh slice](https://github.com/kixel-ai/rind/pull/2403)
+
+- Aeneas translates the x86_64 VPAES key types, constructors, clone, key length, single blocks, CTR32 and CBC, including the byte count and local IV. `VpaesModel` declares only six opaque assembly adapters. `VpaesBinding` pins their Rust and reads the translated schedule fields. The System V bindings and ISA model remain unaudited.
+- Checked `SlhDsaGlue` on x86_64, AArch64 and portable. Each contains only aliases of translated SHAKE kernels and proofs. Portable uses the AArch64 source with the hardware-specific section removed.
+
 ### Remains
 
-- The x86_64 SHAKE pointer comparison, load and store remain quote-checked. `SlhDsaGlue` now holds only proofs and aliases of translated kernels, but it is not in `admin/lean-reviewed` yet, so it still blocks the SLH-DSA rows' `✓`.
-
-- Thin VPAES key setup and CBC around the raw assembly calls, NEON and MCU Poly1305. ChaCha sealing and IRAM SHA-256 have separate open PRs. The marker patch and remaining differential coverage are tracked above.
+- Decided 2026-12-20 (afk, /quest-afk): Keep the three `SlhDsaGlue` modules out of `admin/lean-reviewed` until a full replay can refresh the nine theorem verdicts in `benchmarks/lean-proofs.json` and the six assumed notes in `benchmarks/verified.toml` together. Review `SlhDsaShake` in that pass too. A scoped build cannot publish this evidence.
+- Thin NEON and MCU Poly1305. ChaCha sealing and IRAM SHA-256 have separate open PRs. The marker patch and remaining differential coverage are tracked above.
 
 ## Related
 

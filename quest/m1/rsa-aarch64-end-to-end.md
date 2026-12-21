@@ -30,4 +30,4 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 
 `RsaOaepApi`, `RsaDer` and `RsaOaepLoad` cover encryption, decryption with 16- or 32-word factors, cached PKCS#1 public DER and all five OAEP key loaders. `Axioms.lean` pins their API specifications and panic-freedom corollaries with SHA-256 witnesses for both operations.
 
-Signing and private key loading benchmark rows and the foundation work above remain open.
+The aarch64 benchmark now records assumed RSA-2048 PKCS#1 v1.5 and PSS SHA-256 signing and PKCS#8 `KeyPair` loading rows. They remain assumed because the compiled dependencies include the unaudited `RsaSign` and `RsaLoad` modules, AArch64 SHA-256 and comparison proofs, VG RSA precomputation and Montgomery foundations. RSA-4096 signing, OAEP rows, and the strict foundation audits remain open.
