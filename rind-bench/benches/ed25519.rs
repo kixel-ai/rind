@@ -96,7 +96,7 @@ mod ed25519_keygen {
     }
 
     /// Checks verified-garbage's public key against rind's, from a fixed seed.
-    fn vg_checked() {
+    fn vg_checked() -> Dit<()> {
         use verified_garbage::ed25519::SigningKey;
         let seed = [7u8; 32];
         assert_eq!(
@@ -106,12 +106,13 @@ mod ed25519_keygen {
                 .public_key()
                 .as_ref()
         );
+        dit()
     }
 
     // verified-garbage has no key generation or PKCS#8 encoding: a random
     // seed and its public key.
     #[bench(setup = vg_checked)]
-    fn verified_garbage(_: &()) {
+    fn verified_garbage(_: &Dit<()>) {
         use verified_garbage::ed25519::SigningKey;
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).unwrap();
@@ -122,7 +123,7 @@ mod ed25519_keygen {
     fn openssl_keygen() -> ossl_evp::Keygen {
         let mut keygen = ossl_evp::Keygen::new(c"ED25519");
         let key = keygen.generate();
-        let pkcs8 = key.private_key_to_pkcs8().unwrap();
+        let pkcs8 = ossl_evp::pkcs8::<48>(&key);
         let rind_key = rind::ed25519::KeyPair::from_pkcs8(&pkcs8).unwrap();
         assert_eq!(
             ossl_evp::raw_public_key::<32, _>(&key),
@@ -135,7 +136,7 @@ mod ed25519_keygen {
     #[bench(setup = openssl_keygen)]
     fn openssl(keygen: &mut ossl_evp::Keygen) {
         let key = keygen.generate();
-        black_box(key.private_key_to_pkcs8().unwrap());
+        black_box(ossl_evp::pkcs8::<48>(&key));
     }
 }
 
@@ -293,7 +294,7 @@ mod ed25519_sign {
 
     /// A random key, after checking it signs as rind's of the same seed
     /// does, and that rind verifies its signature: Ed25519 is deterministic.
-    fn vg_key() -> verified_garbage::ed25519::SigningKey {
+    fn vg_key() -> Dit<verified_garbage::ed25519::SigningKey> {
         use rind::ed25519::{KeyPair, PublicKey};
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).unwrap();
@@ -305,7 +306,7 @@ mod ed25519_sign {
             .unwrap()
             .verify(SIGNED, &signature)
             .unwrap();
-        signing_key
+        Dit::hold(signing_key)
     }
 
     #[bench(setup = vg_key)]

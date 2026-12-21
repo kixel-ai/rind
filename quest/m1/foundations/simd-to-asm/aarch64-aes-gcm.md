@@ -14,6 +14,29 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - Delete `proofs/Rind/Aarch64/AesGcmModel.lean` and remove it from `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
 - Run paired `swole` benchmarks on Apple silicon and Neoverse across AES-GCM, AES-CTR, AES-CBC, and QUIC header protection to confirm no >3% regression.
 
+The first ABI slice stores AES-128/192/256 encryption and decryption schedules as aligned byte arrays and PMULL tables as aligned pairs of 64-bit words. CBC, CTR, short AES-GCM, stitched AES-GCM and the VG AES-192 context consume the arrays. The intrinsic kernels still use vectors internally.
+
+The second slice replaces single-block crypto-extension encryption and decryption for all three key sizes. It uses one `naked_asm!` macro in place of separate `global_asm!` sources so both platforms share typed signatures and the ABI harness. `admin/prove lean RindIsa.Rust` checks all six programs against the release ELF objects and `admin/prove bytes` checks the Apple build. `Rind.Aarch64.AesBlock` proves their stores and leakage traces on RindIsa. The ISA remains unaudited.
+
+The third slice converts crypto-extension encryption schedules in place to the FIPS 197 equivalent inverse schedules for AES-128/192/256. The three fixed-size assembly kernels load every key before writing, reverse the key order and apply AESIMC only to the interior keys. `Rind.Aarch64.AesBlock` proves their memory updates and leakage on RindIsa. The Aeneas bindings quote the macro and use those same reversed `eqInvRoundKeys`.
+
+The fourth slice replaces crypto-extension AES-128 forward key expansion. The fixed-size assembly kernel writes all eleven round keys directly to the output. `Rind.Aarch64.AesBlock` proves the stores against Vale’s FIPS 197 `keyToRoundKeys` and proves the leakage trace depends only on the two pointers. Paired Neoverse V3 measurements against the preceding slice showed +0.07% for GCM key setup and +1.64% for CBC decryption key setup. Across AES-KW/KWP wrap and unwrap at 16 and 32 bytes the largest slowdown was 2.27% on 16-byte KW unwrap.
+
+Slice 4 decision (`quest advise`): keep `aes128_expand` as a trusted, quote-checked `#[inline(never)]` wrapper around `MaybeUninit`. Aeneas translates its callers. `aesBlock.expand_correct` proves the kernel initializes all 176 bytes before `assume_init`. The inline zero-initialized array generated six zero stores and an extra schedule copy, slowing CBC setup by 5.63% and 16-byte KW unwrap by 3.24%. Reordering still cost 6.22% on CBC setup. Returning the schedule through AAPCS64 x8 would require extending the ABI trampoline, which passes x0–x7.
+
+The fifth slice replaces AES-192 and AES-256 forward expansion with fixed-size assembly using the same quote-checked wrappers. `Rind.Aarch64.AesBlock` proves both kernels write all 208 and 240 bytes, respectively, from Vale’s `keyToRoundKeys` and proves pointer-only leakage. The three expansions share the four-word prefix update. Paired Neoverse V3 measurements against Slice 4 showed −2.89% and −2.39% for AES-192 and AES-256 CBC decryption key setup and −3.62% and −3.48% for GCM key setup.
+
+The sixth slice replaces the crypto-extension CTR by-eight kernels with three fixed-size assembly programs, one per key size, each looping over every 128-byte chunk of a call. `Rind.Aarch64.AesCtr8` proves on RindIsa, with a loop invariant over the chunks, that each program XORs every block with the cipher of its counter block and preserves x30. `Rind.Aarch64.AesBlock` proves its traces depend only on the pointers and the chunk count, and `Rind.Aarch64.AesCtr8Sail` lifts both to paired Sail runs through `proven_loaded`. The Aeneas bindings bind the safe wrappers to exactly those stores, which retires the CTR hand model. Paired measurements against Slice 5 across the published AES-128, AES-192 and AES-256 CTR rows at 32 B, 1200 B, 1350 B and 16 KiB changed by −1.35% to −6.46% on Neoverse V3. On Apple M5 Pro they changed by −0.66% to −5.63% at 1200 B, 1350 B and 16 KiB except AES-128 16 KiB (+1.89%), and by +1.21% to +4.78% at 32 B.
+
+Decided 2026-12-21 (maintainer, `/quest-yolo`): ✅ approve a speed-budget exception for Apple M5 Pro AES-256-CTR at 32 B, +3.54% (+2.34% to +4.78%, within noise) and then +4.78% (+3.71% to +6.25%, 2.0× noise) in a rerun, about 0.5–0.8 ns a call, and prove the loop kernel, which keeps the bulk gains on both hosts (rejected: tuning the 32 B path further, where two targeted attempts changed nothing measurable; reverting to the per-chunk kernel with an exception for Apple AES-128 16 KiB at +3.6%, which gives up Neoverse's 4.7–6.5% and Apple's 1.8–5.6% gains).
+
+### Remaining work
+
+- Ground the six single-block, three inverse schedule and three forward schedule proofs in ArmPilot/Sail, including layout, x30 preservation, AESD and AESIMC. Retire the AES entries of `RindRoutines.pending` and mark the two cosimulation rows `sail` when their refinements land.
+- Replace CBC, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
+- Remove `AesGcmModel.lean` and its registrations once all its callers are covered.
+- Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. Neoverse measurements cover single-block QUIC header protection and AES key wrap and unwrap. The inverse schedule slice also covers CBC decryption setup for all three key sizes and AES-KW/KWP unwrap for 16- and 32-byte inputs. Apple measurements remain open.
+
 ## Related
 
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds the AArch64 Lean ISA semantics for `✓`

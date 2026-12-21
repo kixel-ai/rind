@@ -1,7 +1,7 @@
 module
 public import Rind.Abi
 public import Rind.X86_64.GhashSsse3Layout
-public import Rind.X86_64.AesGcmModel
+public import Rind.X86_64.Aes.AssemblyExternal
 @[expose] public section
 
 namespace rind.x86_64.ssse3

@@ -3,12 +3,10 @@ module
 public import Rind.VgAudit
 public import Cosim.ProgsAArch64
 public import VerifiedGarbage.Artifacts.EcP256.AArch64
-import all VerifiedGarbage.Artifacts.EcP256.AArch64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.aarch64.vg_ec_p256_public_key.artifact :=
-  rind.vg.artifact VG.Artifacts.EcP256.AArch64.artifacts "vg_ec_p256_public_key" (by decide +kernel)
+example : rind.vg.aarch64.vg_ec_p256_public_key.artifact.name = "vg_ec_p256_public_key" := rfl
 
 public def rind.vg.aarch64.vg_ec_p256_public_key :
     rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_ec_p256_public_key" :=

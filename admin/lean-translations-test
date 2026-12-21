@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise admin/lean-translations's family selection on a scratch checkout."""
+"""Exercise the real x86 import boundary and cold and warm family selection."""
 
 import shutil
 import subprocess
@@ -15,6 +15,20 @@ BASH = shutil.which("bash")
 def write(path, source):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(source, encoding="utf-8")
+
+
+# The shared ABI needs AES types. Pulling in the function bodies as well
+# makes a CTR edit rebuild both the curve and ChaCha20 proofs.
+def leaves(*modules):
+    args = [f"Rind.X86_64.{module}" for module in modules]
+    return subprocess.check_output([BASH, "admin/lean-translations", "--leaves", *args], cwd=ROOT, text=True).split()
+
+
+for model in ("AesNohwCbcModel", "AesGcmModel", "GhashNohw"):
+    assert "Rind.X86_64.AesOps.Funs" in leaves(model), model
+controls = leaves("P256", "ChaCha20Cipher")
+assert {"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= set(controls), controls
+assert {"Rind.X86_64.AesOps.Funs", "Rind.X86_64.Aes.Funs"}.isdisjoint(controls), controls
 
 
 scratch = ROOT / ".tmp"
@@ -85,6 +99,14 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Portable/MlKemLayout.lean", "module\npublic import Rind.Portable.MlKemPortable\n")
     write(rind / "X86_64/MlKemPortable.lean", "module\npublic import Rind.X86_64.MlKem.Funs\n")
     assert select("Rind.Portable.MlKemLayout") == ["Der", "Portable", "Portable.MlKem"]
+    # armv7's ML-KEM proofs are the portable backend's: copies of its
+    # hand-written proofs import theirs, and copies of x86_64's take the
+    # portable lines, which armv7's other copies leave commented.
+    assert select("Rind.Armv7.MlKemLayout") == ["Armv7", "Armv7.MlKem", "Der"]
+    write(rind / "X86_64/MlKemKem.lean", "module\n-- portable: public import Rind.X86_64.MlKemLayout\n")
+    assert select("Rind.Armv7.MlKemKem") == ["Armv7", "Armv7.MlKem", "Der"]
+    write(rind / "X86_64/Sha3.lean", "module\n-- portable: public import Rind.X86_64.MlKemLayout\n")
+    assert select("Rind.Armv7.Sha3") == ["Armv7", "Der"]
     write(rind / "X86_64/MlKem/Funs.lean", "module\n")
     assert select("Rind.X86_64.MlKem.Funs") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlKem"]
 
@@ -93,18 +115,19 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/MlDsaRoutines.lean", "module\npublic import Rind.X86_64.MlDsa.Funs\n")
     write(rind / "Aarch64/MlDsa/AssemblyExternal.lean", "module\npublic import Rind.Aarch64.Funs\npublic import Rind.Aarch64.MlDsa.Types\n")
     write(rind / "Aarch64/MlDsaRoutines.lean", "module\npublic import Rind.Aarch64.MlDsa.Funs\n")
+    write(rind / "X86_64/MlDsaApi.lean", "module\npublic import Rind.X86_64.MlDsaRoutines\n")
+    write(rind / "Portable/MlDsaRoutines.lean", "module\npublic import Rind.Portable.MlDsa.Funs\n")
+    assert select("Rind.Portable.MlDsaApi") == ["Der", "Portable", "Portable.MlDsa"]
     assert select("Rind.X86_64.MlDsaRoutines") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlDsa"]
     assert select("Rind.Aarch64.MlDsaRoutines") == ["Aarch64", "Aarch64.MlDsa", "Der"]
 
-    write(rind / "Aarch64/Sha256x4Model.lean", "module\npublic import Rind.Sha256x4Ops.Funs\n")
-    assert select("Rind.Aarch64.Sha256x4Model") == ["Sha256x4Ops"]
     write(rind / "X86_64/Sha256x8Model.lean", "module\npublic import Rind.Sha256x8Ops.Funs\n")
     write(rind / "X86_64/SlhDsaAddress.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
     write(rind / "X86_64/SlhDsaGlue.lean", "module\npublic import Rind.X86_64.Sha256x8Model\npublic import Rind.X86_64.SlhDsaAddress\n")
     write(rind / "Aarch64/SlhDsaGlue.lean", "module\npublic import Rind.Aarch64.SlhDsa.Funs\n")
     assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
-    assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der", "Sha256x4Ops"]
+    assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
     assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
     assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
 
@@ -158,9 +181,15 @@ public import Rind.X86_64.RsaSign
     # The generated agreement dispatch imports the P-256 family too.
     write(rind / "X86_64/P256Dispatch.lean", "module\npublic import Rind.X86_64.Nist.Funs\n")
     assert select("Rind.Armv7.P256Dispatch") == ["Armv7", "Armv7.Nist", "Der"]
-    for module in ("Naf", "Rng", "SignatureBuffer", "P521Scalar", "P521Signature"):
+    for module in ("Naf", "SignatureBuffer", "P521Scalar", "P521Signature"):
         assert select(f"Rind.Armv7.{module}") == ["Armv7", "Armv7.Nist", "Der"]
     assert select("Rind.Armv7.Funs") == ["Armv7", "Der"]
+    for module in ("P256Field", "P384Field", "P384", "P521EcdsaBase", "Nist.P521.Booth"):
+        assert select(f"Rind.Armv7.{module}") == ["Armv7", "Armv7.Curve25519", "Armv7.Nist", "Der"]
+    assert select("Rind.Armv7.Rng") == ["Armv7", "Der"]
+    assert select("Rind.Armv7.Agreement") == ["Armv7", "Armv7.Curve25519", "Armv7.Curves", "Armv7.Nist", "Der"]
+    assert select("Rind.Armv7.Curve25519.Funs") == ["Armv7", "Armv7.Curve25519", "Der"]
+    assert select("Rind.Armv7.Symmetric.Funs") == ["Armv7", "Armv7.Aes", "Armv7.ChaCha20", "Armv7.Symmetric", "Der"]
     assert select("Rind.Aarch64.X25519Check") == ["Aarch64", "Aarch64.Curve25519", "Der"]
     write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Aes.Funs\n")
     write(rind / "X86_64/Hkdf.lean", "module\npublic import Rind.X86_64.Kdf.Funs\n")

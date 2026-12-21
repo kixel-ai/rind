@@ -223,27 +223,30 @@ fn expand_copy<const N: usize>(key: &[u8]) -> AesKey {
 
 /// Expands `key` for decryption, which the caller has checked is 16, 24, or
 /// 32 bytes.
+#[cfg_attr(rind_backend = "aarch64", inline(always))]
 pub(super) fn expand_dec_key(key: &[u8]) -> AesDecKey {
-    match key.len() {
-        16 => expand_dec_copy::<16>(key),
-        24 => expand_dec_copy::<24>(key),
-        _ => expand_dec_copy::<32>(key),
-    }
+    // Share the expansion across lengths so AArch64 can invert in place
+    // without moving an expanded schedule out of each match arm.
+    let mut copy = [0u8; 32];
+    let copy_key = match key.len() {
+        16 => copy_dec_key::<16>(key, &mut copy),
+        24 => copy_dec_key::<24>(key, &mut copy),
+        _ => copy_dec_key::<32>(key, &mut copy),
+    };
+    low::ct::secret_slice(copy_key);
+    AesDecKey::new(copy_key)
 }
 
-/// Expands a copy of `key` for decryption, as [`expand_copy`] does for
-/// encryption.
+/// Copy each key with fixed-size moves, as in [`expand_copy`].
 #[inline(always)]
 #[expect(
     clippy::indexing_slicing,
     reason = "N is 16, 24, or 32, within the 32-byte copy"
 )]
-fn expand_dec_copy<const N: usize>(key: &[u8]) -> AesDecKey {
-    let mut copy = [0u8; 32];
+fn copy_dec_key<'a, const N: usize>(key: &[u8], copy: &'a mut [u8; 32]) -> &'a mut [u8] {
     let copy_key = &mut copy[..N];
     copy_key.copy_from_slice(key);
-    low::ct::secret_slice(copy_key);
-    AesDecKey::new(copy_key)
+    copy_key
 }
 
 #[cfg(test)]

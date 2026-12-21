@@ -76,6 +76,12 @@ theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8)
     rw [from_be_eq, load_store] at htf
     exact htf
 
+private theorem clone_array_eq {T : Type} {N : Usize} (inst : core.clone.Clone T)
+    (a : Std.Array T N) (h : ∀ x, inst.clone x = ok x) :
+    (core.clone.CloneArray N inst).clone a = ok a := by
+  obtain ⟨_, he, rfl⟩ := pmull.exists_of_spec (core.array.CloneArray.clone_spec inst a fun x _ => h x)
+  exact he
+
 /-- Cloning the crypto extension's key gives it back. -/
 theorem hw_key_clone_spec (hk : low.aarch64.aes.HwKey) :
     low.aarch64.aes.HwKey.Insts.CoreCloneClone.clone hk ⦃ hk' => hk' = hk ⦄ := by
@@ -83,7 +89,7 @@ theorem hw_key_clone_spec (hk : low.aarch64.aes.HwKey) :
     unfold low.aarch64.aes.HwKey.Insts.CoreCloneClone.clone low.aarch64.aes.AesKey128.Insts.CoreCloneClone.clone
       low.aarch64.aes.AesKey192.Insts.CoreCloneClone.clone low.aarch64.aes.AesKey256.Insts.CoreCloneClone.clone <;>
     step* <;>
-    first | (intro _ _; rfl) | (subst_vars; rfl)
+    first | (intro x _; exact clone_array_eq core.clone.CloneU8 x fun _ => rfl) | (subst_vars; rfl)
 
 /-- `LazyVgKey`'s clone is empty if the cell is, and otherwise holds a copy of
 its context in a block of its own, so it keeps the cell's invariant:
@@ -138,7 +144,8 @@ theorem aes_gcm_clone_spec
     simp only [ho, bind_ok, Std.bind_assoc]
     apply WP.spec_bind (hw_key_clone_spec hk)
     rintro _ rfl
-    apply WP.spec_bind (core.array.CloneArray.clone_spec _ t.htable fun _ _ => rfl)
+    apply WP.spec_bind (core.array.CloneArray.clone_spec _ t.htable fun x _ =>
+      clone_array_eq core.clone.CloneU64 x fun _ => rfl)
     rintro _ rfl
     apply WP.spec_bind (hcell t.vg _ hc)
     intro c hc'

@@ -53,8 +53,10 @@ packages. They count physical lines of tracked files. Rerun the command
 at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
 lines, and whether it is generated, tab-separated, for an auditor's own
-spreadsheet. The VG importer owns both `VerifiedGarbage/` and the
-`Rind/VgAudit/` pins. Both count as generated. Review the imported `TCB/`
+spreadsheet. Review rind's hand-written registrations and helpers in
+`VerifiedGarbage/Artifacts/` and `VgOwned/` directly. The VG importer
+generates the rest of `VerifiedGarbage/` and the `Rind/VgAudit/` pins.
+Review the imported `TCB/`
 instruction models and `Spec/` contracts as assumptions even though the
 importer checks their provenance. The kernels check the implementations,
 registrations and proofs against them.
@@ -179,7 +181,7 @@ says how to run them. The ones an auditor will want:
 | Constant time, symbolically | `sh/subshell.sh binsec -- admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
 | Constant time under SDE and qemu | `sh/subshell.sh sde -- admin/ct-sde`; `sh/subshell.sh ct-qemu -- admin/ct-qemu`; `sh/subshell.sh ct-qemu-loongarch64 -- admin/ct-qemu --target loongarch64-unknown-linux-gnu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run, and the portable backend on loongarch64, which it has no port for. |
 | Variable-time instructions | `sh/subshell.sh ct-vartime -- admin/ct-vartime` | Scans release builds for divisions and floating point. |
-| HOL Light and Lean proofs | `sh/subshell.sh prove -- admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](../../TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm and rind's x86 model instructions against the CPU, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
+| HOL Light and Lean proofs | `sh/subshell.sh prove -- admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](../../TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm, rind's x86 model instructions against the CPU, and the Lean x86_64 models' flags against upstream HOL Light's on fixed register cases, on x86_64 with AVX2) and `sh/subshell.sh vg -- admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
 | Imported code matches its pin | `sh/subshell.sh regenerate -- admin/regenerate` | Reruns every importer; fails on a difference. |
 | Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind-tests --test zeroing --test heap_scratch` | |
 
@@ -241,9 +243,8 @@ restated as a work list:
 2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
    AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
    Lean covers their functional correctness on x86_64.
-3. Imported assembly that runs without a proof: RSAZ but its dual gathers
-   `extract_multiplier_2x30_win5` and `extract_multiplier_2x40_win5`, the
-   exponentiation's `bn_power5` and `bn_powerx5`, and all of
+3. Imported assembly that runs without a proof: RSAZ's 1024-bit AVX2
+   exponentiation, the exponentiation's `bn_power5` and `bn_powerx5`, and all of
    armv7's but its NEON GHASH, its NEON AES's
    `vpaes_set_encrypt_key`,
    `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
@@ -264,9 +265,9 @@ restated as a work list:
    [`thirdparty/s2n-bignum/RIND.md`](../../thirdparty/s2n-bignum/RIND.md) lists,
    the fork's theorem, with the preconditions rind's call sites meet; for each hand model, that it is what the Rust it quotes does; for
    each transliterated spec, that it is the standard; and for
-   the shared `aapcs64_call` and `sysv_x86_64_call` rules, that each entry in
-   `Generated/AssemblyLinked.lean`, `Generated/VgLinked.lean` and the
-   `ManualLinked` section of each architecture’s `Abi.lean` names the right
+   each family under `aapcs64_call` and `sysv_x86_64_call`, that each entry in
+   `Generated/AssemblyLinked.lean`, `Generated/VgLinked.lean` and
+   each architecture’s `Abi.lean` names the right
    wrapper, code, input layout, permitted changes and output locations.
    For ChaCha20-Poly1305, check
    the AAD and message bounds and the key, nonce and tag locations.
@@ -275,8 +276,8 @@ restated as a work list:
    For aarch64 VPAES and NEON GHASH, compare
    the arguments in `NeonModel` with the assembly entry states in
    `VpaesBinding`, including the units of each length.
-   Check `ManualLinked.aead` and `chacha20poly1305asm.Entry.invocation` in
-   `Rind/X86_64/Abi.lean` against the SysV wrapper. Check its entry,
+   Compare the four generated `AssemblyLinked` calls and
+   `Rind/X86_64/OnePassBinding.lean` with the SysV wrapper. Check its entry,
    frame and output, including the aliasing pointers, zero counter,
    static, available stack and tag in rdx:rax. Check `avx2_update_spec` and
    `avx512_update_spec`, which restate rind's proofs of its copies of

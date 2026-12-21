@@ -3,7 +3,6 @@
 
 module
 public import Rind.Aarch64.Funs
-public import Rind.Aarch64.VgSha512
 public import Rind.Sha2Lemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -36,7 +35,7 @@ The restatement, and that rind's naked function is aws-lc's object code with
 the wrapper passing the pointers and block count the spec names, are trusted.
 
 On the SHA-512 instructions rind runs pyca/verified-garbage's routine
-instead, whose contract `Rind.Aarch64.VgSha512` restates.
+instead. `Rind.Aarch64.VgSha512Audit` supplies its execution proof.
 -/
 
 namespace rind.aarch64
@@ -237,23 +236,39 @@ theorem compress_nohw_spec (state : Std.Array U64 8#usize) (blocks : Slice U8)
 /-- rind's SHA-512 dispatch checks the CPU for the SHA-512 instructions without
 failing, and its entry guard and the debug build's check that one is held
 pass. None reads an input. -/
-def RunsSha512 : Prop :=
+def Sha512Checks : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
     ∃ c, low.aarch64.cpu.HaveSha3.check = ok c
 
+/-- The hardware path's Rust-level contract, independent of VG's memory spec. -/
+def RunsSha512Hw : Prop :=
+  ∀ (c : low.aarch64.cpu.HaveSha3) (state : Std.Array U64 8#usize)
+    (blocks : Slice U8) (hm : blocks.length % 128 = 0) (hb : blocks.length < 2 ^ 63),
+    low.aarch64.sha512.compress_hw c state blocks ⦃ r =>
+      r.val = compress state.val blocks.val ⦄
+
+/-- The checks and hardware contract shared by both dispatch branches. -/
+def RunsSha512 : Prop :=
+  (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
+    (∃ c, low.aarch64.cpu.HaveSha3.check = ok c) ∧ RunsSha512Hw
+
 @[step]
 theorem sha512_new_secret_spec (h : RunsSha512) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
-  obtain ⟨⟨e, he⟩, -⟩ := h
+  obtain ⟨⟨e, he⟩, -, -, -⟩ := h
   simp [he]
 
 @[step]
 theorem assert_held_spec (h : RunsSha512) : low.entry.Entry.assert_held ⦃ _ => True ⦄ := by
-  obtain ⟨-, he, -⟩ := h
+  obtain ⟨-, he, -, -⟩ := h
   simp [he]
 
 /-- The entry guard is held, as `ct_equal` checks, which every target's
 `RunsSha512` states. -/
 theorem RunsSha512.held (h : RunsSha512) : low.entry.Entry.assert_held = ok () := h.2.1
+
+/-- The CPU check returns whether the SHA-512 instructions are available. -/
+theorem RunsSha512.sha3 (h : RunsSha512) :
+    ∃ c, low.aarch64.cpu.HaveSha3.check = ok c := h.2.2.1
 
 /-- The dispatch runs either routine on a whole number of blocks, and returns
 the state for none. -/
@@ -262,7 +277,7 @@ theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#us
     (blocks : Slice U8) (hm : blocks.length % 128 = 0) :
     low.aarch64.sha512.sha512_compress_blocks state blocks ⦃ r =>
       r.val = compress state.val blocks.val ⦄ := by
-  obtain ⟨-, -, c, hc⟩ := h
+  obtain ⟨-, -, ⟨c, hc⟩, hw⟩ := h
   unfold low.aarch64.sha512.sha512_compress_blocks
   step*
   · simp_all [compress_short]
@@ -272,7 +287,10 @@ theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#us
       step with compress_nohw_spec
       simp_all
     | some c =>
-      step with compress_hw_spec
+      have hb : blocks.length < 2 ^ 63 := by
+        have hlen := slice_length_lt blocks
+        cases System.Platform.numBits_eq <;> simp_all [Usize.max, Usize.numBits] <;> omega
+      step with hw c state blocks hm hb
       simp_all
 
 end rind.aarch64

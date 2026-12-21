@@ -15,7 +15,9 @@ meta import VerifiedGarbage.Spec.Ed25519.ExpandedSign
 meta import VerifiedGarbage.Spec.Ed25519.KeyPair
 meta import VerifiedGarbage.Spec.Gcm.Contiguous
 meta import VerifiedGarbage.Spec.Gcm.Prepared
+meta import VerifiedGarbage.Spec.Hmac.Generic
 meta import VerifiedGarbage.Spec.MlKem.EncapsH
+meta import VerifiedGarbage.Spec.Pbkdf2.Generic
 meta import VerifiedGarbage.Spec.X25519.Contract
 import all Rind.VgAvxIfma
 import all Rind.VgAudit.Artifacts.AesCtr.X86_64
@@ -163,8 +165,11 @@ private unsafe def extract (src : Name) : Term.TermElabM Unit := do
         throwError "SHA-512 scratch layout changed"
     let post ← whnf raw.getAppArgs[2]!
     let frame ← withOptions (fun o => o.setBool `pp.structureInstances false) (render pre)
-    IO.println (Json.mkObj [("source", toJson src.toString), ("symbol", toJson sym),
-      ("pre", toJson frame), ("post", toJson (← render post))]).compress
+    let fields := [("source", toJson src.toString), ("symbol", toJson sym),
+      ("pre", toJson frame), ("post", toJson (← render post))]
+    let fields := if sym == "vg_sha512_compress_sha512" then
+      ("sig", toJson "rind.aarch64.sha512_compress_sig") :: fields else fields
+    IO.println (Json.mkObj fields).compress
 
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_ctr_vaes
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_prepare_aes

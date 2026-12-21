@@ -114,10 +114,10 @@ mod tests {
         );
     }
 
-    /// At the counter's end, a request that `cipher` splits between
-    /// verified-garbage's routines and the kernel, where the CPU has AVX2,
-    /// matches block-by-block encryption on HACL*'s rounds, and one byte more
-    /// is refused with the buffer unchanged.
+    /// At the counter's end, a request that `cipher` handles through its
+    /// selected accelerated path, where the CPU has AVX2, matches block-by-
+    /// block encryption on HACL*'s rounds, and one byte more is refused with
+    /// the buffer unchanged.
     #[test]
     fn counter_end() {
         let key = ChaCha20::new(&[7; 32]);

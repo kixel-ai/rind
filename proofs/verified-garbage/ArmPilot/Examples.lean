@@ -138,6 +138,15 @@ example : address (adrpWord .x0 ((delta 0x3ffc (0x2ff0+0x34)).setWidth 21))
 example : address 0xf0ffffe0 0x91009000 = some (0x2000, 0x2024, 0x4004, []) := by decide +kernel
 example : address 0x90000000 0x913fc000 = some (0x3000, 0x3ff0, 0x4004, []) := by decide +kernel
 
+-- lld's relaxation of the same S+A: NOP, then ADR at 0x4000 back 0xfdc
+-- bytes. Bit 2 of that offset is set, so leaking it into bit 31 would
+-- decode as ADRP. Setting the op bit or rotating immlo moves the target.
+example : address 0xd503201f (adrWord .x0 ((0x2ff0 + 0x34 - 0x4000 : VG.Addr).setWidth 21)) =
+    some (0, 0x3024, 0x4004, []) := by decide +kernel
+example : address 0xd503201f 0x10ff8120 = some (0, 0x3024, 0x4004, []) := by decide +kernel
+example : address 0xd503201f 0x90ff8120 ≠ address 0xd503201f 0x10ff8120 := by decide +kernel
+example : address 0xd503201f 0x30ff8120 ≠ address 0xd503201f 0x10ff8120 := by decide +kernel
+
 -- EOR X0, X1, #0x30. The all-ones immediate is reserved. TST
 -- selects either bit 4 or bit 5, discarding the result and clearing C,V.
 example : observe 0xd27c0420 = some (33, 68, []) := by decide +kernel
@@ -246,6 +255,40 @@ example : vectors 0x4e0233e0 0 0x2010 = some (0xbbaa, 68, []) := by decide +kern
 example : vectors 0x4ea2b420 0x80000000 0x80000000 = none := by decide +kernel
 example : vectors 0x4ea2b420 0x80000000 0x80000001 = some (0x7fffffff, 68, []) := by decide +kernel
 example : vectors 0x4f72d820 0x8000 (0x8000 <<< 112) = none := by decide +kernel
+
+-- bn_mul_mont forms. TST X1, #0xf and TST XZR, #0xf clear C and V; XZR
+-- ignores the poisoned slot. An all-ones imms is unallocated.
+example : (step execute 0xf2400c3f sample).map (·.nzcv) = some 0 := by decide +kernel
+example : (step execute 0xf2400fff sample).map (·.nzcv) = some 4 := by decide +kernel
+example : (step execute 0xf240fc3f sample).isNone := by decide +kernel
+-- MOV SP, X1 and SUB SP, X1, #2 write SP, not the poisoned slot.
+example : (step execute 0x9100003f sample).map (fun a => (a.sp, a.x 31)) = some (17, 9) := by decide +kernel
+example : (step execute 0xd100083f sample).map (·.sp) = some 15 := by decide +kernel
+-- CMP X1, X29 against X29 = 0, then X29 = X1.
+example : (step execute 0xeb1d003f sample).map (·.nzcv) = some 2 := by decide +kernel
+example : (step execute 0xeb1d003f (sample.writeX 29 17)).map (·.nzcv) = some 6 := by decide +kernel
+-- ADCS X0, XZR, X1 adds the carry. EXTR X0, XZR, X1, #4 needs N = sf.
+example : observe 0xba0103e0 = some (18, 68, []) := by decide +kernel
+example : observe 0x93c113e0 = some (1, 68, []) := by decide +kernel
+example : observe 0x938113e0 = none := by decide +kernel
+example : (step execute 0xaa1f03e1 sample).map (·.x 1) = some 0 := by decide +kernel
+-- LDR X0, [X1], #8 writes back after the load. Rt = Rn is rejected.
+example : postPair 0xf8408420 = some (0x1817161514131211, 0, 25, [17]) := by decide +kernel
+example : observe 0xf8408421 = none := by decide +kernel
+
+private def fpFrame (w : BitVec 32) (sp : BitVec 64) := do
+  let a ← step execute w { sample with sp }
+  return (a.x 29, a.sp, a.trace)
+
+-- LDR X29, [SP], #32 and STP X29, X30, [SP, #-32]! check SP alignment first.
+example : fpFrame 0xf84207fd 16 = some (0x1716151413121110, 48, [16]) := by decide +kernel
+example : fpFrame 0xf84207fd 8 = none := by decide +kernel
+example : fpFrame 0xa9be7bfd 16 = some (0, -16, [-16, -8]) := by decide +kernel
+example : fpFrame 0xa9be7bfd 8 = none := by decide +kernel
+-- STP X0, X1, [X1, #-8] and STP XZR, XZR, [X1, #8]. Only an SP base checks alignment.
+example : memory 0xa93f8420 = some (0, [0, 25, 32, 33], [9, 17]) := by decide +kernel
+example : memory 0xa900fc3f = some (0, [24, 0, 0, 0], [25, 33]) := by decide +kernel
+example : (step execute 0xa9007fff { sample with sp := 8 }).isNone := by decide +kernel
 
 -- GNU as boundary encodings. Both SP loads use the last scaled offset.
 example : observe 0x4b0103e0 = some (0xffffffef, 68, []) := by decide +kernel

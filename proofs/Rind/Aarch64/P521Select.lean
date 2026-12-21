@@ -9,9 +9,9 @@ open Aeneas Aeneas.Std Result
 
 What `Rind.Aarch64.P521Keygen`, which `admin/prove` writes from x86_64's,
 needs of `bignum_aff_point_select_p521`: row `index` of a 16-row table, or
-zeros, which `Rind.Aarch64.PointSelect` proves of the NEON select every
-aarch64 CPU rind runs on takes. It takes `Runs` only to match x86_64's
-`P521Select.lean`, whose select dispatches on the CPU.
+zeros, which `Rind.Aarch64.PointSelect` proves of the naked NEON routine it
+calls. It takes `Runs` only to match x86_64's `P521Select.lean`, whose
+select dispatches on the CPU.
 -/
 
 namespace rind.aarch64

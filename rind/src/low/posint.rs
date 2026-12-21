@@ -519,59 +519,14 @@ impl<const N: usize> PosInt<N> {
         r
     }
 
-    /// Computes `x` and `y`, as [`Self::mod_exp`] does: two at once by
-    /// aws-lc's dual RSAZ where it is the fastest, on x86_64 CPUs with
-    /// AVX-512 IFMA, for moduli of 24 or 32 words each, and exponents
-    /// no wider.
+    /// Computes `x` and `y`, as [`Self::mod_exp`] does, one after the other.
     // Two arguments and a tuple, not arrays mapped by closures, which Aeneas
     // cannot translate, so `proofs/` can prove RSA's private operation.
     pub(crate) fn mod_exp_pair(x: ModExp<'_, N>, y: ModExp<'_, N>) -> (Self, Self) {
-        #[cfg(rind_backend = "x86_64")]
-        if let Some(rsaz) = Self::rsaz_pair(&x, &y) {
-            return Self::mod_exp_pair_rsaz(rsaz, &x, &y);
-        }
-
         (
             x.base.mod_exp(x.e, x.n, x.n_montifier, x.n_0),
             y.base.mod_exp(y.e, y.n, y.n_montifier, y.n_0),
         )
-    }
-
-    /// aws-lc's dual RSAZ, where the CPU runs it for moduli as wide as `x`'s
-    /// and `y`'s are, both alike, and exponents no wider.
-    #[cfg(rind_backend = "x86_64")]
-    fn rsaz_pair(x: &ModExp<'_, N>, y: &ModExp<'_, N>) -> Option<low::RsazAvx512> {
-        let k = x.n.used;
-        if y.n.used != k || x.e.used > k || y.e.used > k {
-            return None;
-        }
-        low::RsazAvx512::check(k)
-    }
-
-    /// [`Self::mod_exp_pair`] by aws-lc's dual RSAZ, which takes every word
-    /// of `e` to `n`'s width, so the trace depends on none of the values.
-    #[cfg(rind_backend = "x86_64")]
-    fn mod_exp_pair_rsaz(
-        rsaz: low::RsazAvx512,
-        x: &ModExp<'_, N>,
-        y: &ModExp<'_, N>,
-    ) -> (Self, Self) {
-        let k = x.n.used;
-        // Each word above `used` is zero.
-        let (mut r0, mut r1) = (Self::zero(), Self::zero());
-        r0.used = k;
-        r1.used = k;
-        rsaz.mod_exp(
-            [&mut r0.words[..k], &mut r1.words[..k]],
-            [x, y].map(|x| low::Operands {
-                x: &x.base.words[..k],
-                e: &x.e.words[..k],
-                m: &x.n.words[..k],
-                rr: &x.n_montifier.words[..k],
-                n0: x.n_0,
-            }),
-        );
-        (r0, r1)
     }
 
     /// Computes `self` ^ `e` mod `n`.
@@ -680,10 +635,20 @@ impl<const N: usize> PosInt<N> {
         table[k..2 * k].copy_from_slice(self.as_words_with_len_of(n));
         for i in 2..1 << WINDOW {
             let (done, rest) = table.split_at_mut(i * k);
-            let row = |j: usize| &done[j * k..(j + 1) * k];
             match i % 2 {
-                0 => low::mont_sqr(&mut rest[..k], row(i / 2), n.as_words(), n_0),
-                _ => low::mont_mul(&mut rest[..k], row(i - 1), row(1), n.as_words(), n_0),
+                0 => low::mont_sqr(
+                    &mut rest[..k],
+                    &done[(i / 2) * k..(i / 2 + 1) * k],
+                    n.as_words(),
+                    n_0,
+                ),
+                _ => low::mont_mul(
+                    &mut rest[..k],
+                    &done[(i - 1) * k..i * k],
+                    &done[k..2 * k],
+                    n.as_words(),
+                    n_0,
+                ),
             }
         }
         // Reads every row, so the trace is the same whichever it takes.
@@ -691,30 +656,31 @@ impl<const N: usize> PosInt<N> {
             low::bignum_copy_row_from_table(z.as_mut_words(), &table, 1 << WINDOW, k as u64, i)
         };
 
-        // Each product goes to the other of these, then they swap roles.
         let mut term = Self::zero();
         term.used = k;
-        let (mut a, mut b) = (term.clone(), term.clone());
-        let (mut accum, mut spare) = (&mut a, &mut b);
+        let mut accum = term.clone();
+        let mut spare = term.clone();
 
         // The top window takes what is left above whole windows, starting
         // `accum` at its power rather than squaring `one_mont`.
         let mut lsb = top - top % WINDOW;
-        select(accum, window_bits(e.as_words(), lsb, top + 1 - lsb));
+        select(&mut accum, window_bits(e.as_words(), lsb, top + 1 - lsb));
         while lsb > 0 {
             lsb -= WINDOW;
-            for _ in 0..WINDOW {
-                accum.mont_sqr_into(spare, n, n_0);
-                core::mem::swap(&mut accum, &mut spare);
+            // Five squares and one multiply land back in accum without
+            // swapping mutable references, which Aeneas cannot translate.
+            for _ in 0..WINDOW / 2 {
+                accum.mont_sqr_into(&mut spare, n, n_0);
+                spare.mont_sqr_into(&mut accum, n, n_0);
             }
+            accum.mont_sqr_into(&mut spare, n, n_0);
             select(&mut term, window_bits(e.as_words(), lsb, WINDOW));
-            accum.mont_mul_into(&term, spare, n, n_0);
-            core::mem::swap(&mut accum, &mut spare);
+            spare.mont_mul_into(&term, &mut accum, n, n_0);
         }
 
         // The powers of a secret base, on the heap.
         low::zeroise(&mut table);
-        accum.clone()
+        accum
     }
 
     /// Computes the multiplicative inverse of `self` mod `n`.
@@ -1290,52 +1256,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// Dual RSAZ takes a pair of 16-word moduli wherever the CPU runs it, and
-    /// leaves moduli of different widths, or an exponent wider than them, to
-    /// the exponentiations one at a time.
-    #[cfg(rind_backend = "x86_64")]
-    #[test]
-    fn mod_exp_pair_rsaz_takes_what_fits() {
-        let mut state = 0x3c6e_f372_fe94_f82bu64;
-        let mut random = |k: usize| {
-            let mut x = PosInt::<32>::zero();
-            x.used = k;
-            for w in &mut x.words[..k] {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                *w = state;
-            }
-            x
-        };
-        let mut odd = |k: usize| {
-            let mut n = random(k);
-            n.words[0] |= 1;
-            n.words[k - 1] |= 1 << 63;
-            n
-        };
-        let moduli = [odd(24), odd(24), odd(23)];
-        let montifiers = moduli.each_ref().map(PosInt::montifier);
-        // Each below every modulus, as a 23-word value is.
-        let base = random(23);
-        // Exponents of 24 and 25 words.
-        let exponents = [random(24), random(25)];
-        let operands = |i: usize, e: usize| ModExp {
-            base: &base,
-            e: &exponents[e],
-            n: &moduli[i],
-            n_montifier: &montifiers[i],
-            n_0: moduli[i].mont_neg_inverse(),
-        };
-        let takes = |[i, j]: [usize; 2], [ei, ej]: [usize; 2]| {
-            PosInt::rsaz_pair(&operands(i, ei), &operands(j, ej)).is_some()
-        };
-
-        assert_eq!(takes([0, 1], [0, 0]), low::RsazAvx512::check(24).is_some());
-        assert!(!takes([0, 2], [0, 0]));
-        assert!(!takes([0, 1], [0, 1]));
     }
 
     /// A word of the kind a carry or a quotient estimate goes wrong on:

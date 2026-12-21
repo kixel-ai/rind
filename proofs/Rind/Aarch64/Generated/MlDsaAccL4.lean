@@ -13,7 +13,7 @@ theorem rind.aarch64.mldsa_pointwise_acc_l4_generated :
             rind.aarch64.acc.ResultAt 4 (rind.aarch64.acc.word a) (rind.aarch64.acc.word b)
               (fun (i : ℕ) => (↑(↑r : List Aeneas.Std.I32)[i]! : ℤ)) i :=
   fun c a b ha hb => by
-    refine rind.aarch64.aapcs64_call (.assembly (.l4 c a b)) _ ?_
+    refine rind.aarch64.aapcs64_call.mldsa (.l4 c a b) _ ?_
     rintro s ⟨rd, wr, sa, sb, ax, bx⟩
     obtain ⟨t, u, e, p⟩ := rind.aarch64.acc.l4_correct.1 s ⟨rd, wr, sa, sb,
       fun k hk => (ax k hk).symm ▸ ha k hk, fun k hk => (bx k hk).symm ▸ hb k hk⟩

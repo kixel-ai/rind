@@ -38,6 +38,19 @@ EQUATIONS = {
 }
 
 
+def format_name(parts):
+    """Render Lean name components without losing numeric or escaped parts."""
+    rendered = []
+    for part in parts:
+        if isinstance(part, int):
+            rendered.append(str(part))
+        elif isinstance(part, str):
+            rendered.append(f"«{part}»" if "." in part else part)
+        else:
+            raise ValueError(f"invalid Lean name component {part!r}")
+    return ".".join(rendered)
+
+
 def audited_axioms():
     """Resolve upstream contracts by module and exact allowed name, even in mixed files."""
     admin = Path(__file__).resolve().parent
@@ -75,6 +88,7 @@ def excluded(module):
         "AvxIfma": "verified-garbage/",
         "Cosim": "verified-garbage/",
         "VerifiedGarbage": "verified-garbage/",
+        "VgOwned": "verified-garbage/",
         "RindIsa": "verified-garbage/",
         "Curve25519Dalek": "curve25519-dalek/",
         "ForHumans": "curve25519-dalek/",
@@ -102,19 +116,9 @@ def classify_dependencies(rows, reviewed_modules, reviewed_axioms):
             users[tuple(dep)].add(name)
         if kind == "theorem":
             theorems.add(name)
-        if kind == "axiom":
-            trusted = name in STANDARD or ((module, name) in reviewed_axioms and not excluded(module))
-        elif kind == "bv_decide":
-            # Replay checks both the certificate marker and the axiom type.
-            trusted = True
-        elif kind in ("definition", "theorem"):
-            trusted = module[0] in UPSTREAM or module in reviewed_modules or (
-                kind == "theorem" and (module, name) in EQUATIONS
-            )
-        else:
-            raise ValueError(f"unknown declaration kind {kind}")
+        trusted = trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms)
         if not trusted:
-            reason = ".".join(owner)
+            reason = format_name(owner)
             blocked[name] = min(reason, blocked.get(name, reason))
     if missing := users.keys() - declared:
         raise ValueError(f"missing dependency {next(iter(missing))}")
@@ -128,6 +132,79 @@ def classify_dependencies(rows, reviewed_modules, reviewed_axioms):
                 blocked[user] = blocked[dep]
                 todo.append(user)
     return {name: blocked.get(name) for name in theorems}
+
+
+def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
+    """Apply the same trust rules used when classifying replay declarations."""
+    if kind == "axiom":
+        return name in STANDARD or ((module, name) in reviewed_axioms and not excluded(module))
+    if kind == "bv_decide":
+        # Replay checks both the certificate marker and the axiom type.
+        return True
+    if kind in ("definition", "theorem"):
+        return module[0] in UPSTREAM or module in reviewed_modules or (
+            kind == "theorem" and (module, name) in EQUATIONS
+        )
+    raise ValueError(f"unknown declaration kind {kind}")
+
+
+def reach_dependencies(directory, roots, reviewed_modules, reviewed_axioms):
+    """Report every unaudited module reachable from each theorem root.
+
+    Each module keeps the shortest, deterministically selected path and one
+    declaration demonstrating why that module is unaudited.
+    """
+    result = {root: {} for root in sorted(roots)}
+    found = set()
+    reviewed_modules = {m for m in reviewed_modules if not excluded(m)}
+    for path in sorted(Path(directory).glob("*.jsonl")):
+        with path.open() as stream:
+            rows = [json.loads(line) for line in stream]
+        # This also validates missing edges and keeps reachability aligned with
+        # the verdicts written by classify_dependencies.
+        classify_dependencies(rows, reviewed_modules, reviewed_axioms)
+        declarations = {}
+        for owner, parts, kind, deps in rows:
+            name = tuple(parts)
+            declarations.setdefault(name, []).append(
+                (tuple(owner), kind, [tuple(dep) for dep in deps])
+            )
+        for root in sorted(roots):
+            start = tuple(root.split("."))
+            if start not in declarations:
+                continue
+            found.add(root)
+            queue = deque()
+            seen = set()
+            for index, (owner, _, _) in enumerate(declarations[start]):
+                queue.append((start, index, [format_name(owner + start)]))
+                seen.add((start, index))
+            while queue:
+                name, index, path_names = queue.popleft()
+                owner, kind, deps = declarations[name][index]
+                if not trusted_declaration(owner, name, kind, reviewed_modules, reviewed_axioms):
+                    module = format_name(owner)
+                    candidate = {
+                        "declaration": format_name(owner + name),
+                        "path": path_names,
+                    }
+                    current = result[root].get(module)
+                    candidate_key = (len(candidate["path"]), candidate["path"], candidate["declaration"])
+                    current_key = (len(current["path"]), current["path"], current["declaration"]) if current else None
+                    if current is None or candidate_key < current_key:
+                        result[root][module] = candidate
+                for dep in deps:
+                    if dep not in declarations:
+                        raise ValueError(f"missing dependency {dep}")
+                    for dep_index, (dep_owner, _, _) in enumerate(declarations[dep]):
+                        dep_node = (dep, dep_index)
+                        if dep_node not in seen:
+                            seen.add(dep_node)
+                            dep_path = path_names + [format_name(dep_owner + dep)]
+                            queue.append((dep, dep_index, dep_path))
+    if missing := roots - found:
+        raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
+    return result
 
 
 def theorem_roots(entries):
@@ -210,7 +287,7 @@ def checksum(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def input_digest(roots):
+def input_digest(roots, *, pass_key=False):
     """Fingerprint the translations' sources and the proofs, apart from the replay verdicts.
 
     The proof shell (flake.nix and flake.lock) stays out, since the replay key
@@ -219,21 +296,25 @@ def input_digest(roots):
     paths = subprocess.check_output([
         "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
         "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
-        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay.lean",
+        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
         "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
-        "admin/wrapper-abi", "admin/drop-glue*", "admin/dalek-closure", "admin/vg-*",
+        "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
         "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     ], cwd=ROOT)
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     inputs = [sorted(roots), cargo_inputs(), workspace["workspace"]["package"]]
     for name in sorted(paths.decode().split("\0")[:-1]):
+        # The CI pass hashes the scoped driver separately. Keep strict evidence
+        # and the replay's before/after check bound to the entire checkout.
+        if pass_key and name in ("admin/prove", "proofs/hol-light/objects.txt"):
+            continue
         with (ROOT / name).open("rb") as f:
             inputs.append((name, hashlib.file_digest(f, "sha256").hexdigest()))
     return checksum(inputs)
 
 
-def read_summary(roots, *, check_inputs=True):
+def read_summary(roots, *, check_inputs=True, path=None):
     """Fail closed on a missing, malformed, or tampered summary in offline reports.
 
     When `check_inputs` is True, also require the whole-tree `input_digest(roots)`
@@ -241,19 +322,21 @@ def read_summary(roots, *, check_inputs=True):
     checks pass `check_inputs=False` so ordinary Rust/proof/script PRs validate
     structure, checksum, root set, and marks without running a full Lean replay.
     """
-    summary = json.loads(SUMMARY.read_text())
+    path = SUMMARY if path is None else path
+    summary = json.loads(path.read_text())
     reasons = summary.get("theorems") if isinstance(summary, dict) else None
     inputs = summary.get("inputs") if isinstance(summary, dict) else None
     if (
         not isinstance(reasons, dict)
         or not isinstance(inputs, str)
         or not re.fullmatch(r"[0-9a-f]{64}", inputs)
-        or (check_inputs and inputs != input_digest(roots))
         or summary.get("checksum") != checksum([inputs, reasons])
         or reasons.keys() != roots
         or any(r is not None and (not isinstance(r, str) or not r.strip()) for r in reasons.values())
     ):
-        raise ValueError(f"{SUMMARY}: stale or invalid Lean evidence, run admin/prove lean")
+        raise ValueError(f"{path}: invalid Lean evidence, run admin/prove lean")
+    if check_inputs and inputs != input_digest(roots):
+        raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
     return reasons
 
 
@@ -290,17 +373,67 @@ def summarize(directory, roots):
     return reasons
 
 
+def write_summary(directory, roots, expected, reasons, *, strict_inputs):
+    """Leave the verified artifact even when the checked-in copy is current."""
+    summary = {"inputs": expected, "theorems": reasons, "checksum": checksum([expected, reasons])}
+    body = json.dumps(summary, indent=2, sort_keys=True) + "\n"
+    output = Path(directory).parent / SUMMARY.name
+    output.write_text(body)
+    existing_reasons = None
+    if SUMMARY.exists():
+        try:
+            existing_reasons = read_summary(roots, check_inputs=strict_inputs)
+        except (ValueError, OSError):
+            existing_reasons = None
+    if existing_reasons != reasons or (strict_inputs and SUMMARY.read_text() != body):
+        sys.exit(f"{SUMMARY} differs from replay, review and copy {output} into benchmarks/")
+    if SUMMARY.read_text() != body:
+        print(
+            f"lean_dependencies: all {len(reasons)} theorem verdicts match {SUMMARY} "
+            f"(inputs digest moved; updated copy written to {output})",
+            file=sys.stderr,
+        )
+
+
 if __name__ == "__main__":
     with (ROOT / "benchmarks/verified.toml").open("rb") as inventory:
         roots = theorem_roots(tomllib.load(inventory)["verified"])
-    if sys.argv[1:] == ["--inputs"]:
-        print(input_digest(roots))
+    if sys.argv[1:] in (["--inputs"], ["--pass-inputs"]):
+        print(input_digest(roots, pass_key=sys.argv[1] == "--pass-inputs"))
         sys.exit()
     if sys.argv[1:] == ["--roots"]:
         print(*sorted(roots), sep="\n")
         sys.exit()
-    strict_inputs = False
     argv = sys.argv[1:]
+    if argv and argv[0] == "--reach":
+        if len(argv) < 2:
+            sys.exit("--reach requires a dependencies directory")
+        directory = Path(argv[1])
+        json_output = "--json" in argv[2:]
+        all_roots = "--all" in argv[2:]
+        invalid = [arg for arg in argv[2:] if arg.startswith("--") and arg not in ("--json", "--all")]
+        if invalid:
+            sys.exit(f"unknown --reach option(s): {', '.join(invalid)}")
+        requested = [arg for arg in argv[2:] if not arg.startswith("--")]
+        selected = roots if all_roots or not requested else set(requested)
+        unknown = selected - roots
+        if unknown:
+            sys.exit(f"unknown theorem root(s): {', '.join(sorted(unknown))}")
+        reviewed_modules = set()
+        for line in (ROOT / "admin/lean-reviewed").read_text().splitlines():
+            if fields := line.partition("#")[0].split():
+                reviewed_modules.update(tuple(fields[0].split(".")) + (leaf,) for leaf in fields[1:])
+        report = reach_dependencies(directory, selected, reviewed_modules, audited_axioms())
+        if json_output:
+            print(json.dumps(report, indent=2, sort_keys=True))
+        else:
+            for root in sorted(report):
+                print(root)
+                for module, finding in sorted(report[root].items()):
+                    print(f"  {module}: {finding['declaration']}")
+                    print(f"    path: {' -> '.join(finding['path'])}")
+        sys.exit()
+    strict_inputs = False
     if argv and argv[0] == "--strict-inputs":
         strict_inputs = True
         argv = argv[1:]
@@ -312,23 +445,4 @@ if __name__ == "__main__":
     receipt = Path(directory).parent / "receipt"
     if receipt.exists():
         receipt.replace(receipt.with_name("checked"))
-    summary = {"inputs": expected, "theorems": reasons, "checksum": checksum([expected, reasons])}
-    body = json.dumps(summary, indent=2, sort_keys=True) + "\n"
-    existing_reasons = None
-    if SUMMARY.exists():
-        try:
-            existing_reasons = read_summary(roots, check_inputs=strict_inputs)
-        except (ValueError, OSError):
-            existing_reasons = None
-    if existing_reasons != reasons or (strict_inputs and SUMMARY.read_text() != body):
-        output = Path(directory).parent / SUMMARY.name
-        output.write_text(body)
-        sys.exit(f"{SUMMARY} differs from replay, review and copy {output} into benchmarks/")
-    if SUMMARY.read_text() != body:
-        output = Path(directory).parent / SUMMARY.name
-        output.write_text(body)
-        print(
-            f"lean_dependencies: all {len(reasons)} theorem verdicts match {SUMMARY} "
-            f"(inputs digest moved; updated copy written to {output})",
-            file=sys.stderr,
-        )
+    write_summary(directory, roots, expected, reasons, strict_inputs=strict_inputs)

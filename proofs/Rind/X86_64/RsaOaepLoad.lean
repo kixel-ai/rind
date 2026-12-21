@@ -261,16 +261,26 @@ private theorem oaep_private_load (h : Runs) (a : OaepAlgorithm) (decode : List 
     exact fun ⟨hc, _⟩ => hr hc
 
 theorem rsa_oaep_decrypting_from_pkcs1_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hi : IfmaCheckReturns) (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
+-- END x86_64
     (a : OaepAlgorithm) (der : Slice U8) :
     DecryptingKey.from_pkcs1 a der ⦃ r => OaepPrivateLoad a rind.der.privateComponents der.val r ⦄ :=
+-- BEGIN x86_64
   oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs1_spec h held hi hl der)
+-- END x86_64
+-- aarch64:   oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs1_spec h held der)
 
 theorem rsa_oaep_decrypting_from_pkcs8_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hi : IfmaCheckReturns) (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
+-- END x86_64
     (a : OaepAlgorithm) (der : Slice U8) :
     DecryptingKey.from_pkcs8 a der ⦃ r => OaepPrivateLoad a rind.der.pkcs8PrivateComponents der.val r ⦄ :=
+-- BEGIN x86_64
   oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs8_spec h held hi hl der)
+-- END x86_64
+-- aarch64:   oaep_private_load h a _ _ _ (rsa_key_pair_from_pkcs8_spec h held der)
 
 /-! ## Panic freedom for every key encoding, message and ciphertext -/
 
@@ -290,16 +300,26 @@ theorem rsa_oaep_encrypting_from_components_panic_free (h : Runs) (held : low.en
   .of_spec (rsa_oaep_encrypting_from_components_spec h held a n e)
 
 theorem rsa_oaep_decrypting_from_pkcs1_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hi : IfmaCheckReturns) (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
+-- END x86_64
     (a : OaepAlgorithm) (der : Slice U8) :
     PanicFree (DecryptingKey.from_pkcs1 a der) :=
+-- BEGIN x86_64
   .of_spec (rsa_oaep_decrypting_from_pkcs1_spec h held hi hl a der)
+-- END x86_64
+-- aarch64:   .of_spec (rsa_oaep_decrypting_from_pkcs1_spec h held a der)
 
 theorem rsa_oaep_decrypting_from_pkcs8_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hi : IfmaCheckReturns) (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
+-- END x86_64
     (a : OaepAlgorithm) (der : Slice U8) :
     PanicFree (DecryptingKey.from_pkcs8 a der) :=
+-- BEGIN x86_64
   .of_spec (rsa_oaep_decrypting_from_pkcs8_spec h held hi hl a der)
+-- END x86_64
+-- aarch64:   .of_spec (rsa_oaep_decrypting_from_pkcs8_spec h held a der)
 
 variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → List Byte}
   {B max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
@@ -308,22 +328,37 @@ theorem rsa_oaep_encrypt_panic_free (h : Runs) {L : Usize} (hs : HashSpec inst H
     (hnew : inst.new ⦃ c => CAbs [] c ⦄) (hz : inst.zeroed_output ⦃ d => outLen d.algorithm = L.val ⦄)
     (hL : 0 < L.val) (hmax : 2048 ≤ max) (hf : getrandom.Returns L)
     (pk : high.oaep.EncryptingKey) (ha : pk.algorithm = high.oaep.algorithmFor inst)
-    (N E : Nat) (hk : KeyLoaded pk.key N E) (hp : MontProducts ((N.size + 63) / 64))
-    (hi : IfmaCheckReturns) (message label : Slice U8) (hl : label.length ≤ max) :
+    (N E : Nat) (hk : KeyLoaded pk.key N E)
+-- BEGIN x86_64
+    (hp : MontProducts ((N.size + 63) / 64)) (hi : IfmaCheckReturns)
+-- END x86_64
+    (message label : Slice U8) (hl : label.length ≤ max) :
     PanicFree (pk.encrypt message label) :=
+-- BEGIN x86_64
   .of_spec (rsa_oaep_encrypt_spec h hs hnew hz hL hmax hf pk ha N E hk hp hi message label hl)
+-- END x86_64
+-- aarch64:   .of_spec (rsa_oaep_encrypt_spec h hs hnew hz hL hmax hf pk ha N E hk message label hl)
 
 theorem rsa_oaep_decrypt_panic_free (h : Runs) {L : Nat} (hs : HashSpec inst H B L max Abs CAbs)
     (hnew : inst.new ⦃ c => CAbs [] c ⦄) (hz : inst.zeroed_output ⦃ d => outLen d.algorithm = L ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) (held : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
-    (hi : IfmaCheckReturns) (dk : high.oaep.DecryptingKey) (ha : dk.public.algorithm = high.oaep.algorithmFor inst)
+    (hi : IfmaCheckReturns)
+-- END x86_64
+    (dk : high.oaep.DecryptingKey) (ha : dk.public.algorithm = high.oaep.algorithmFor inst)
     (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
+-- BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64))
     (hcrt : dk.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
+-- END x86_64
+-- aarch64:     (hcrt : dk.key.p.used.val = 16 ∨ dk.key.p.used.val = 32)
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
     PanicFree (dk.decrypt ciphertext label) :=
+-- BEGIN x86_64
   .of_spec (rsa_oaep_decrypt_spec h hs hnew hz hL hmax held t hadx hi dk ha N E D P Q DP DQ QI hk hp hcrt ciphertext label hl)
+-- END x86_64
+-- aarch64:   .of_spec (rsa_oaep_decrypt_spec h hs hnew hz hL hmax held dk ha N E D P Q DP DQ QI hk hcrt ciphertext label hl)
 
 end rind.x86_64

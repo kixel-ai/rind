@@ -1,6 +1,5 @@
 module
 public import Rind.X86_64.Symmetric.Funs
-public import Rind.GcmStreamModel
 public import Rind.ChaChaSealerModel
 public import Rind.X86_64.Poly1305Unbounded
 @[expose] public section
@@ -355,6 +354,55 @@ impl<'a> Sealer<'a> {
     }
 }
 
+pub(crate) struct GcmSealer<'a> {
+    key: ZeroableBorrow<'a, AesGcm>,
+    state: State,
+}
+
+impl<'a> GcmSealer<'a> {
+    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
+    ///
+    /// Fails with [`Error::WrongLength`] if `aad` is 2^61 bytes or longer.
+    pub(crate) fn new(key: &'a AesGcm, nonce: &[u8; 12], aad: &[u8]) -> Result<Self, Error> {
+        let state = State::new(key, nonce, aad)?;
+        Ok(Self {
+            key: ZeroableBorrow::new(key),
+            state,
+        })
+    }
+
+    /// Encrypts the next piece of the message in place.
+    ///
+    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if the
+    /// message would pass 2^36 - 32 bytes.
+    pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
+        self.state.update(self.key.get(), inout)
+    }
+
+    /// The key's length in bytes, which names its algorithm.
+    pub(crate) fn key_len(&self) -> usize {
+        self.key.get().key_len()
+    }
+
+    /// Hashes the last partial block, padded, and the lengths, and returns
+    /// the tag.
+    pub(crate) fn finish(&mut self) -> [u8; 16] {
+        self.state.finish(self.key.get())
+    }
+}
+
+pub(crate) struct ZeroableBorrow<'a, T>(Option<&'a T>);
+
+impl<'a, T> ZeroableBorrow<'a, T> {
+    pub(crate) fn new(value: &'a T) -> Self {
+        Self(Some(value))
+    }
+
+    pub(crate) fn get(&self) -> &'a T {
+        self.0.expect("wiped only on drop")
+    }
+}
+
 ```
 
 The model departs from the Rust in five ways, and adds no axiom:
@@ -367,17 +415,19 @@ The model departs from the Rust in five ways, and adds no axiom:
 - `Key::algorithm` and `Expanded::algorithm`, which no theorem here is
   about, are quoted only because they share their `impl`, and are not
   modelled, nor is the `Ops` field they read.
-- `ManuallyDrop<C>` and `ZeroableRef<T>` are their `T`: drops are not
-  modelled, as everywhere in the translation.
+- `ManuallyDrop<C>`, `ZeroableRef<T>` and `ZeroableBorrow<'a, T>` are their
+  `T`: drops are not modelled, as everywhere in the translation, and a
+  `ZeroableBorrow` is `Some` until its drop.
 - `?` is a `match`, since each error it passes on is already an `Error`.
 - `open_in_place` returns the bytes before the tag, which it opens in place,
   and `split_last_chunk_mut` is `take` and `drop`; so does
   `RandomizedNonceKey`'s.
 
-Both 64-bit targets model incremental sealing. GcmStreamModel captures
-the AES key borrow and nonce as two methods. ChaChaSealerModel tracks
-the saved keystream and Poly1305Unbounded handles the MAC. Drops are
-ignored. The armv7 and MCU copies keep the Rust quote but omit this model.
+Both 64-bit targets model incremental sealing. `GcmSealer` is its key
+beside the translated `State`, whose steps take the key as an argument.
+ChaChaSealerModel tracks the saved keystream and Poly1305Unbounded handles
+the MAC. Drops are ignored. The armv7 and MCU copies keep the Rust quote but
+omit this model.
 
 Each `seal_in_place_append_tag` takes `InOut`'s `AsMut<[u8]>` and `Extend<&u8>`
 impls as arguments, Aeneas's structures for those traits, as the translation
@@ -575,7 +625,7 @@ structure aead.ChaChaState where
   len : Nat
 
 inductive aead.Sealer where
-  | AesGcm (key : rind.gcm.Methods) (state : rind.gcm.State)
+  | AesGcm (key : mid.aes_gcm.AesGcm) (state : mid.gcm_sealer.State)
   | ChaCha20Poly1305 (state : aead.ChaChaState)
 
 namespace aead.ChaChaState
@@ -631,23 +681,15 @@ def finish (st : aead.ChaChaState) : Result aead.Tag := do
 
 end aead.ChaChaState
 
-/-- Bind the live borrow and nonce to the two translated methods. -/
-def aead.sealerMethods (g : mid.aes_gcm.AesGcm) (nonce : aead.Nonce) : rind.gcm.Methods :=
-  rind.gcm.methods (g.ctr nonce.bytes) g.ghash
-
-/-- `Sealer::new` and the length check before the AAD loop. -/
+/-- `Sealer::new` and `GcmSealer::new`, which keeps the key beside the state. -/
 def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice U8) :
     Result (core.result.Result aead.Sealer error.Error) := do
   match key with
   | .AesGcm g =>
-    let checked ← mid.aes.check_gcm_lengths aad.len 0#usize
-    match checked with
+    let r ← mid.gcm_sealer.State.new g nonce.bytes aad
+    match r with
     | .Err e => ok (.Err e)
-    | .Ok () =>
-      let _ ← low.entry.Entry.new_secret
-      let k := aead.sealerMethods g nonce
-      let st ← rind.gcm.start k aad.val
-      ok (.Ok (.AesGcm k st))
+    | .Ok st => ok (.Ok (.AesGcm g st))
   | .ChaCha20Poly1305 g =>
     let st ← aead.ChaChaState.new g nonce aad
     ok (.Ok (.ChaCha20Poly1305 st))
@@ -656,15 +698,9 @@ def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice U8) :
 def aead.Sealer.update (self : aead.Sealer) (input : Slice U8) :
     Result (core.result.Result Unit error.Error × aead.Sealer × Slice U8) := do
   match self with
-  | .AesGcm k st =>
-    if rind.gcm.accepted st input.length then
-      let _ ← low.entry.Entry.new_secret
-      let (cursor, out) ← rind.gcm.piece k st.cursor (st.len % 16) input.val
-      if h : out.length ≤ Usize.max then
-        let buf ← low.ct.public_slice (Slice.from out h)
-        ok (.Ok (), .AesGcm k { st with cursor, len := st.len + input.length }, buf)
-      else fail .panic
-    else ok (.Err .WrongLength, self, input)
+  | .AesGcm g st =>
+    let (r, st, buf) ← mid.gcm_sealer.State.update st g input
+    ok (r, .AesGcm g st, buf)
   | .ChaCha20Poly1305 st =>
     let (r, next, buf) ← aead.ChaChaState.update st input
     ok (r, .ChaCha20Poly1305 next, buf)
@@ -672,14 +708,9 @@ def aead.Sealer.update (self : aead.Sealer) (input : Slice U8) :
 /-- `Sealer::finish` consumes the state. Only the tag escapes. -/
 def aead.Sealer.finish (self : aead.Sealer) : Result aead.Tag := do
   match self with
-  | .AesGcm k st =>
-    let _ ← low.entry.Entry.new_secret
-    let tag ← rind.gcm.finish k st
-    if h : tag.length = 16 then
-      let bytes := Std.Array.from tag (n := 16#usize) h
-      let _ ← low.ct.public_slice bytes.to_slice
-      ok ⟨bytes⟩
-    else fail .panic
+  | .AesGcm g st =>
+    let (tag, _) ← mid.gcm_sealer.State.finish st g
+    ok ⟨tag⟩
   | .ChaCha20Poly1305 st => aead.ChaChaState.finish st
 -- END incremental GCM
 

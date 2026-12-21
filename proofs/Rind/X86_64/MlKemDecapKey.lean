@@ -92,14 +92,26 @@ theorem keyCheck_reduced (ps : ParameterSet) (E : 𝔹 (384 * k ps + 32)) :
   rw [keyCheck_def, decide_eq_true_iff]
   rfl
 
+-- Keeping H in both definitions gives them the same unfolding priority.
+-- The kernel can compare their bodies in lockstep at the identity, while
+-- the unknown f prevents the vector comparison from computing SHA-3.
+private def checkWith (p : ParameterSet) (D : 𝔹 (768 * k p + 96)) (f : 𝔹 32 → 𝔹 32) :=
+  let ek := slice D (384 * k p) (384 * k p + 32)
+  let h := slice D (768 * k p + 32) 32
+  decide (f (H ek) = h)
+
+private theorem checkWith_iff (p : ParameterSet) (D : 𝔹 (768 * k p + 96)) (f : 𝔹 32 → 𝔹 32) :
+    checkWith p D f = true ↔ f (H (dkEk p D)) = slice D (768 * k p + 32) 32 := by
+  unfold checkWith
+  exact decide_eq_true_iff
+
 /-- `Decaps.KeyCheck`, for every parameter set: unfolding it at a set's
 lengths makes the kernel recurse too deep, as `keyCheck_def` says of
 `Encaps.KeyCheck`. -/
 theorem decapsKeyCheck_iff' (p : ParameterSet) (D : 𝔹 (768 * k p + 96)) :
     Decaps.KeyCheck p D = true ↔
       H (slice D (384 * k p) (384 * k p + 32) (by omega)) = slice D (768 * k p + 32) 32 (by omega) := by
-  unfold Decaps.KeyCheck
-  exact decide_eq_true_iff
+  exact checkWith_iff p D (fun x => x)
 
 /-- FIPS 203's decapsulation input check: the hash `dk` holds is `H` of the
 encapsulation key it holds. -/
@@ -161,7 +173,13 @@ theorem reduced_spec (hv : Simd) (ps : ParameterSet) {X : Type} (P : Params ps X
   intro enc henc
   step as ⟨s4, hs4⟩
   step with as_flattened_spec s4 (by rw [array_length s4 enc hs4, hkU]; scalar_tac) as ⟨s5, hs5⟩
-  apply WP.spec_mono (ct_equal_word_spec h s5 bytes)
+  -- armv7: have hs5l : s5.length < 2 ^ 32 := by
+  -- armv7:   show s5.val.length < _
+  -- armv7:   rw [hs5, flat_length]
+  -- armv7:   show s4.length * 384 < _
+  -- armv7:   rw [array_length s4 enc hs4, hkU]
+  -- armv7:   omega
+  apply WP.spec_mono (ct_equal_word_spec h s5 bytes /- armv7: hs5l -/)
   intro b hb
   have hdec : ∀ j < (k ps : ℕ), decode12 ((back (fback s3)).val[j]!) =
       (PolyVector.ByteDecode (k := k ps) 12 (toVec _ bytes.val hl))[j]! := by

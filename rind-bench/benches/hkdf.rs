@@ -24,44 +24,6 @@ impl ring::hkdf::KeyType for Len {
     }
 }
 
-// verified-garbage has no HKDF, so this is RFC 5869 over its HMAC, as rind's
-// glue would run it.
-fn vg_expand<V: verified_garbage::hmac::HmacHash>(prk: &[u8], info: &[u8], out: &mut [u8]) {
-    let mut previous: Option<V::Output> = None;
-    for (counter, chunk) in (1u8..).zip(out.chunks_mut(V::OUTPUT_SIZE)) {
-        let mut ctx = verified_garbage::hmac::Hmac::<V>::new(prk);
-        if let Some(previous) = &previous {
-            ctx.update(previous.as_ref());
-        }
-        ctx.update(info);
-        ctx.update(&[counter]);
-        let block = ctx.finalize();
-        chunk.copy_from_slice(&block.as_ref()[..chunk.len()]);
-        previous = Some(block);
-    }
-}
-
-fn vg_extract_expand<V: verified_garbage::hmac::HmacHash>(out: &mut [u8]) {
-    let prk = verified_garbage::hmac::Hmac::<V>::mac(b"salt", &SECRET);
-    vg_expand::<V>(prk.as_ref(), INFO[0], out);
-}
-
-/// OpenSSL's HKDF over `digest` using a fetched `EVP_KDF` and reused
-/// `EVP_KDF_CTX`, verified against `expected` on two consecutive calls.
-#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-fn openssl_hkdf(
-    digest: &std::ffi::CStr,
-    expand_only: bool,
-    key: &[u8],
-    expected: &[u8; 32],
-) -> ossl_evp::Hkdf {
-    let salt = (!expand_only).then_some(b"salt".as_slice());
-    let mut kdf = ossl_evp::Hkdf::new(digest, expand_only, salt, key, INFO[0]);
-    assert_eq!(kdf.derive::<32>(), *expected);
-    assert_eq!(kdf.derive::<32>(), *expected);
-    kdf
-}
-
 /// One hash's rows. `$hkdf` names the ring and aws-lc-rs algorithm, `$hmac`
 /// aws-lc-rs's HMAC over the same hash, and `$md` OpenSSL's digest;
 /// libcrux's rows, where it has the hash, take its algorithm and PRK length.
@@ -137,21 +99,24 @@ macro_rules! rows {
             )?
 
             /// Checks verified-garbage derives the key rind does.
-            fn vg_checked() {
+            fn vg_checked() -> Dit<()> {
                 let mut expected = [0u8; 32];
                 rind::hkdf::Salt::new(&$rind, b"salt")
                     .extract(&SECRET)
                     .fill(&INFO, &mut expected)
                     .unwrap();
-                let mut out = [0u8; 32];
-                vg_extract_expand::<$vg>(&mut out);
-                assert_eq!(out, expected);
+
+                let guard = dit();
+                assert_eq!(verified_garbage(&guard), expected);
+                guard
             }
 
             #[bench(setup = vg_checked)]
-            fn verified_garbage(_: &()) -> [u8; 32] {
+            fn verified_garbage(_: &Dit<()>) -> [u8; 32] {
                 let mut out = [0u8; 32];
-                vg_extract_expand::<$vg>(&mut out);
+                verified_garbage::kdf::hkdf::Hkdf::<$vg>::new(Some(b"salt"), &SECRET)
+                    .expand(INFO[0], &mut out)
+                    .unwrap();
                 out
             }
 
@@ -162,13 +127,17 @@ macro_rules! rows {
                     .extract(&SECRET)
                     .fill(&INFO, &mut expected)
                     .unwrap();
-                openssl_hkdf($digest, false, &SECRET, &expected)
+                let mut kdf = ossl_evp::Hkdf::new($digest, None);
+                for _ in 0..2 {
+                    assert_eq!(kdf.derive_extract_expand(b"salt", &SECRET, INFO[0]), expected);
+                }
+                kdf
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
             #[bench(setup = openssl_setup)]
             fn openssl(kdf: &mut ossl_evp::Hkdf) -> [u8; 32] {
-                kdf.derive()
+                kdf.derive_extract_expand(b"salt", &SECRET, INFO[0])
             }
         }
 
@@ -248,14 +217,14 @@ macro_rules! rows {
                 }
             )?
 
-            fn vg_prk() -> <$vg as verified_garbage::hashes::HashFunction>::Output {
-                verified_garbage::hmac::Hmac::<$vg>::mac(b"salt", &SECRET)
+            fn vg_prk() -> Dit<verified_garbage::kdf::hkdf::Hkdf<$vg>> {
+                Dit::hold(verified_garbage::kdf::hkdf::Hkdf::<$vg>::new(Some(b"salt"), &SECRET))
             }
 
             #[bench(setup = vg_prk)]
-            fn verified_garbage(prk: &<$vg as verified_garbage::hashes::HashFunction>::Output) -> [u8; 32] {
+            fn verified_garbage(prk: &verified_garbage::kdf::hkdf::Hkdf<$vg>) -> [u8; 32] {
                 let mut out = [0u8; 32];
-                vg_expand::<$vg>(prk.as_ref(), INFO[0], &mut out);
+                prk.expand(INFO[0], &mut out).unwrap();
                 out
             }
 
@@ -270,13 +239,17 @@ macro_rules! rows {
                     .extract(&SECRET)
                     .fill(&INFO, &mut expected)
                     .unwrap();
-                openssl_hkdf($digest, true, prk.as_ref(), &expected)
+                let mut kdf = ossl_evp::Hkdf::new($digest, Some(prk.as_ref()));
+                for _ in 0..2 {
+                    assert_eq!(kdf.derive_expand(INFO[0]), expected);
+                }
+                kdf
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
             #[bench(setup = openssl_setup)]
             fn openssl(kdf: &mut ossl_evp::Hkdf) -> [u8; 32] {
-                kdf.derive()
+                kdf.derive_expand(INFO[0])
             }
         }
 

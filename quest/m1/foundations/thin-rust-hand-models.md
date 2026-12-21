@@ -2,18 +2,18 @@
 
 ## Goal
 
-Eliminate or shrink the remaining non-SIMD LLM-written Rust hand-models listed in `admin/lean_foundations.py` (`KemModel.lean`, `XWingModel.lean`, `SlhDsaGlue.lean`, `SlhDsaShake.lean`, `GcmStreamModel.lean`, `ChaChaSealerModel.lean`, `X86_64/VpaesModel.lean`, `Aarch64/NeonModel.lean`, `Argon2/ScalarModel.lean`, `Mcu/Sha256IramModel.lean`, and `Mcu/Poly1305Model.lean`) by isolating untranslatable lines into tiny `#[inline(always)]` Rust helpers (and pinning `kixel-ai/aeneas#1`) so Aeneas translates the surrounding logic, and differentially fuzz every remaining executable hand-model against compiled Rust.
+Eliminate or shrink the remaining non-SIMD LLM-written Rust hand-models listed in `admin/lean_foundations.py` (`KemModel.lean`, `XWingModel.lean`, `SlhDsaGlue.lean`, `SlhDsaShake.lean`, `GcmStreamModel.lean`, `ChaChaSealerModel.lean`, `X86_64/VpaesModel.lean`, `Aarch64/NeonModel.lean`, `Mcu/Sha256IramModel.lean`, and `Mcu/Poly1305Model.lean`) by isolating untranslatable lines into tiny `#[inline(always)]` Rust helpers (and pinning `kixel-ai/aeneas#1`) so Aeneas translates the surrounding logic, and differentially fuzz every remaining executable hand-model against compiled Rust.
 
 Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their `__m128i` key/wrapper models (`X86_64/{VgAesGcmModel,VaesKeyModel}.lean`), or adopting SymCrypt Lean intrinsic axioms; those kernels and `Simd.lean`/`Argon2Simd.lean`/`Neon.lean` are retired by moving them to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md).
 
 ## Plan
 
-Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust hand-models and SIMD intrinsic models force `?` until thinned/eliminated or audited, while trivial quote-checked Aeneas dispatch shims stay documented on `/foundations` (rejected: allowing large hand-models under `✓`; blocking `✓` on trivial dispatch shims).
+Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust hand-models and SIMD intrinsic models force `?` until thinned/eliminated or audited, while trivial quote-checked Aeneas dispatch shims stay documented on `/rigor#foundations` (rejected: allowing large hand-models under `✓`; blocking `✓` on trivial dispatch shims).
 
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
 
 - Pin [the Aeneas marker patch](https://github.com/kixel-ai/aeneas/pull/1) once released to retire `X86_64/KemModel.lean` (~1,146 lines) and `X86_64/XWingModel.lean` (~511 lines), preserving production bounds and deleting superseded quotes and ledger entries.
-- Tackle the remaining non-SIMD models by size: `X86_64/SlhDsaShake.lean` (~889 lines), `{X86_64,Aarch64}/SlhDsaGlue.lean` (~1,523 lines), `Rind/ChaChaSealerModel.lean` (~277 lines), `Rind/GcmStreamModel.lean` (~261 lines), `X86_64/VpaesModel.lean` (~202 lines, scalar-key `asm_call!` wrappers for `vpaes_x86_64.rs`), `Aarch64/NeonModel.lean` (~194 lines, raw-pointer `asm_call!` wrappers for `vpaes_armv8.rs` and `ghash_neon_armv8.rs`), `Argon2/ScalarModel.lean` (~52 lines), and `Mcu/{Sha256Iram,Poly1305}Model.lean` (~242 lines).
+- Tackle the remaining non-SIMD models by size: `{X86_64,Aarch64}/SlhDsaGlue.lean` (~1,523 lines, retired), `Rind/ChaChaSealerModel.lean` (~277 lines), `Rind/GcmStreamModel.lean` (~261 lines, retired), `X86_64/VpaesModel.lean` (~202 lines, scalar-key `asm_call!` wrappers for `vpaes_x86_64.rs`), `Aarch64/NeonModel.lean` (~194 lines, raw-pointer `asm_call!` wrappers for `vpaes_armv8.rs` and `ghash_neon_armv8.rs`), and `Mcu/{Sha256Iram,Poly1305}Model.lean` (~242 lines).
 - For each file, refactor the Rust (measuring benchmarks to stay within `AGENTS.md`'s 3% speed budget) or split out the few lines using raw pointers, atomics, `as_chunks`, or `zip` into tiny `#[inline(always)]` helpers so Aeneas translates 90%+ of the function automatically.
 - Remove each retired hand-model from `admin/lean_foundations.py`, `admin/prove`'s `check_quote` list, and `proofs/README.md`.
 - Extend `admin/spec-tests` / `admin/spec-fuzz` so every remaining executable non-SIMD hand-model (including `Core.lean`) is differentially fuzzed directly against compiled Rust on random and boundary inputs, not just text-quote checked.
@@ -26,6 +26,44 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 ### Progress in [the second slice](https://github.com/kixel-ai/rind/pull/2195)
 
 - Landed Aeneas translations for aarch64 `Ghash::add`'s PMULL path (`one_block`, `eight_blocks`, `_mul_h`, `_mul8`), shrinking `Aarch64/AesGcmModel.lean` by ~200 lines (`GhashPmull.lean`). Remaining aarch64 AES-GCM kernel work moved to [simd-to-asm/aarch64-aes-gcm](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md) on 2026-12-18.
+
+### Progress in [the third slice](https://github.com/kixel-ai/rind/pull/2248)
+
+- Retired `Argon2/ScalarModel.lean`. Aeneas translates the scalar compression and accumulation, including the word XORs and permutation. Lean proves both output modes against RFC 9106. Only the destination dispatch in `Argon2/Block.lean` and the single-word store to `MaybeUninit` in `Argon2/FunsExternal.lean` remain quote-checked for the scalar kernel.
+
+### Progress in [the fourth slice](https://github.com/kixel-ai/rind/pull/2294)
+
+- Incremental GCM's saved-block XOR and bounded CTR/GHASH chunk operations now live in always-inlined Rust helpers.
+
+### Progress in [the fifth slice](https://github.com/kixel-ai/rind/pull/2308)
+
+- Aeneas translates x86_64 VPAES `key_bits`. Both key setup proofs use the generated function for all three AES key sizes. The remaining wrappers stay quote-checked and classified as unaudited.
+
+### Progress in [the sixth slice](https://github.com/kixel-ai/rind/pull/2321)
+
+- Aeneas translates `shake256_xn`, batch eligibility, and the entire four-state fallback on x86_64, AArch64 and portable. Lean proves the dispatch and fallback over the generated Rust translation, removing ten hand-written definitions from `SlhDsaShake`. The two short batch adapters and their shared function-pointer `batch` remain quote-checked, as do the target kernels in `SlhDsaGlue`.
+
+### Progress in [the seventh slice](https://github.com/kixel-ai/rind/pull/2335)
+
+- Aeneas translates both SHAKE256 batch kernel entry points and the eight-lane availability check on all three targets, including the x86_64 AVX2 and AVX-512 wrappers. `SlhDsaGlue` proves the generated dispatch selects the verified kernels or declines the batch. Production Rust is unchanged.
+
+### Progress in [the eighth slice](https://github.com/kixel-ai/rind/pull/2347)
+
+- Retired `SlhDsaShake`'s hand model. Direct four- and eight-lane adapters replace the function-pointer `batch`, and Aeneas translates both on all three targets. Lean proves both paths over the translation, including the in-place path's write-back through its flattened and rechunked views of the outputs.
+
+### Progress in [the ninth slice](https://github.com/kixel-ai/rind/pull/2377)
+
+- Retired `SlhDsaGlue`'s eight-way SHA-256 hand model. The finish takes its messages and lanes by recursion over an index instead of closures, `zip` and loops over slices of borrows, which Aeneas cannot translate. Aeneas translates the serial loop, the x86_64 AVX2 path down to `Sha256x8Model`'s compression, and the AArch64 four-lane path down to `compress_x4`'s generated contract. `SlhDsaGlueSpec` proves all three against `sha256Finished` over the translation.
+
+### Progress in [the tenth slice](https://github.com/kixel-ai/rind/pull/2390)
+
+- Retired `GcmStreamModel`. Incremental AES-GCM's steps live in a `State` that takes the key by argument, so Aeneas translates `new`, `update`, `finish` and their block loops on x86_64 and AArch64. `GcmState` proves each step keeps the stream invariant over the translation, and `GcmSealer` proves sealing in pieces matches Vale's one-shot AES-GCM for every partition. Only `GcmSealer`'s one-line key-borrow shims stay quote-checked in `AeadDispatch`. Slicing relative to the block offset keeps the paired sealer benchmarks within 0.5% of the base.
+
+### Remains
+
+- The x86_64 SHAKE pointer comparison, load and store remain quote-checked. `SlhDsaGlue` now holds only proofs and aliases of translated kernels, but it is not in `admin/lean-reviewed` yet, so it still blocks the SLH-DSA rows' `✓`.
+
+- Thin VPAES key setup and CBC around the raw assembly calls, NEON and MCU Poly1305. ChaCha sealing and IRAM SHA-256 have separate open PRs. The marker patch and remaining differential coverage are tracked above.
 
 ## Related
 

@@ -59,9 +59,7 @@ fn vg_key(private_key: &[u8]) -> verified_garbage::rsa::PrivateKey {
 
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_key() -> openssl::pkey::PKey<openssl::pkey::Private> {
-    use openssl::pkey::PKey;
-    use openssl::rsa::Rsa;
-    PKey::from_rsa(Rsa::private_key_from_der(PRIVATE_KEY_2048).unwrap()).unwrap()
+    ossl_evp::Decoder::rsa_private().decode(PRIVATE_KEY_2048)
 }
 
 fn ring_key() -> (ring::rsa::KeyPair, ring::rand::SystemRandom) {
@@ -137,7 +135,7 @@ mod rsa2048_pkcs1_sha256_sign {
     }
 
     /// verified-garbage's key, after checking it signs as rind does.
-    fn vg_input() -> verified_garbage::rsa::PrivateKey {
+    fn vg_input() -> Dit<verified_garbage::rsa::PrivateKey> {
         use verified_garbage::hashes::sha256::Sha256;
         use verified_garbage::rsa::pkcs1_sig::Hash;
         let key = vg_key(PRIVATE_KEY_2048);
@@ -149,7 +147,7 @@ mod rsa2048_pkcs1_sha256_sign {
             .sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE)
             .unwrap();
         assert_eq!(theirs, ours.as_ref());
-        key
+        Dit::hold(key)
     }
 
     // verified-garbage signs a digest, so its row hashes the message first,
@@ -235,14 +233,14 @@ mod rsa2048_pss_sha256_sign {
     }
 
     /// verified-garbage's key, after checking rind verifies what it signs.
-    fn vg_input() -> verified_garbage::rsa::PrivateKey {
+    fn vg_input() -> Dit<verified_garbage::rsa::PrivateKey> {
         let key = vg_key(PRIVATE_KEY_2048);
         rind::rsa::KeyPair::from_pkcs1(PRIVATE_KEY_2048)
             .unwrap()
             .public_key()
             .verify(&rind::rsa::verify::PSS_SHA256, MESSAGE, &vg_sign(&key))
             .unwrap();
-        key
+        Dit::hold(key)
     }
 
     // Hashing the message first, as above.
@@ -374,7 +372,7 @@ macro_rules! sign_size {
             }
 
             /// verified-garbage's key, after checking it signs as rind does.
-            fn vg_input() -> verified_garbage::rsa::PrivateKey {
+            fn vg_input() -> Dit<verified_garbage::rsa::PrivateKey> {
                 use verified_garbage::hashes::sha256::Sha256;
                 use verified_garbage::rsa::pkcs1_sig::Hash;
                 let key = vg_key(PRIVATE_KEY);
@@ -386,7 +384,7 @@ macro_rules! sign_size {
                     .sign_pkcs1v15(&Sha256::digest(MESSAGE), Hash::Sha256)
                     .unwrap();
                 assert_eq!(theirs, ours.as_ref());
-                key
+                Dit::hold(key)
             }
 
             // Hashing the message first, as above.
@@ -400,6 +398,41 @@ macro_rules! sign_size {
         }
     };
 }
+
+/// Narrow-modulus RSA signing rows exercise the 24- and 32-word prime
+/// paths that are not represented by the standard 2048/3072/4096 fixtures.
+/// The checked-in PKCS#1 DER fixtures make paired dispatch measurements
+/// reproducible across commits.
+macro_rules! narrow_sign_size {
+    ($name:ident, $der:literal) => {
+        mod $name {
+            use swole::bench;
+
+            use super::*;
+
+            const PRIVATE_KEY: &[u8] = include_bytes!($der);
+            const MESSAGE: &[u8] = b"hello";
+
+            fn rind_key() -> Dit<rind::rsa::KeyPair> {
+                Dit::hold(rind::rsa::KeyPair::from_pkcs1(PRIVATE_KEY).unwrap())
+            }
+
+            #[bench(setup = rind_key)]
+            fn rind(key: &Dit<rind::rsa::KeyPair>) {
+                black_box(key.sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE).unwrap());
+            }
+        }
+    };
+}
+
+narrow_sign_size!(
+    rsa3000_narrow_pkcs1_sha256_sign,
+    "../../rind/src/high/rsa/rsa3000-narrow.der"
+);
+narrow_sign_size!(
+    rsa4000_narrow_pkcs1_sha256_sign,
+    "../../rind/src/high/rsa/rsa4000-narrow.der"
+);
 
 sign_size!(
     rsa2056_pkcs1_sha256_sign,
@@ -509,11 +542,11 @@ mod rsa2048_oaep_sha256_decrypt {
 
     /// verified-garbage's key, after checking it decrypts what rind
     /// encrypted.
-    fn vg_input() -> (verified_garbage::rsa::PrivateKey, Vec<u8>) {
+    fn vg_input() -> Dit<(verified_garbage::rsa::PrivateKey, Vec<u8>)> {
         let key = vg_key(PRIVATE_KEY_2048);
         let ciphertext = ciphertext();
         assert_eq!(vg_decrypt(&key, &ciphertext), PLAINTEXT);
-        (key, ciphertext)
+        Dit::hold((key, ciphertext))
     }
 
     #[bench(setup = vg_input)]
@@ -548,11 +581,11 @@ macro_rules! load {
             }
 
             /// The CRT components, parsed from the DER.
-            fn components() -> [Vec<u8>; 8] {
+            fn components() -> Dit<[Vec<u8>; 8]> {
                 use rsa::pkcs1::DecodeRsaPrivateKey;
                 use rsa::traits::{PrivateKeyParts, PublicKeyParts};
                 let key = rsa::PrivateKey::from_pkcs1_der(PRIVATE_KEY).unwrap();
-                [
+                Dit::hold([
                     key.n_bytes().to_vec(),
                     key.e_bytes().to_vec(),
                     key.d().to_be_bytes_trimmed_vartime().to_vec(),
@@ -564,7 +597,7 @@ macro_rules! load {
                         .unwrap()
                         .to_be_bytes_trimmed_vartime()
                         .to_vec(),
-                ]
+                ])
             }
 
             // verified-garbage loads the CRT components, parsed from the DER

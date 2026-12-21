@@ -2,6 +2,7 @@ module
 public import Rind.Armv7.Poly1305Key
 public import Rind.Armv7.Poly1305Stream
 @[expose] public section
+open rind.armv7.chacha20
 
 open Aeneas Aeneas.Std Result
 namespace rind.armv7.poly1305
