@@ -3754,7 +3754,10 @@ from the generated axiom for OpenSSL's AVX2 routine.
 On aarch64, `Sha256Blocks` assumes the CPU check returns and rind's entry
 checks pass. `Rind/Aarch64/Sha256Hw.lean` proves the dispatch for either
 CPU check result from the two generated wrapper axioms, and
-`Rind/S2nSha256.lean` proves s2n-bignum's spec FIPS 180-4's block function.
+`Rind/S2nSha256.lean` proves that s2n-bignum's word-level block function
+(`s2n.block_eq`) and `HashSpec`'s byte-level one (`sha256.compress_eq_fips`)
+both compute `fips256.compressBlock`. Their composition, `s2n.block_words`,
+is the single-block step of `s2n.hashBlocks_eq`.
 `Rind/<Arch>/HashAxioms.lean` checks the axioms each theorem rests on: those
 for SHA-256 on x86_64 and aarch64. Armv7 reuses the SHA-1 and SHA-256 padding
 and `Hash` proofs in `Rind/Armv7/Sha.lean`, over its own `ShaBlocks.lean`,
@@ -6735,8 +6738,9 @@ Beyond Lean's kernel:
   `aes_shift_rows`, and `aes_mix_columns`, and `Rind/Armv7/AesInverseTables.lean`
   s2n-bignum's `aesd`, `aesimc`, `aes_inv_shift_rows`, and the inverse
   `MixColumns` word.
-- That `Rind/Sha2.lean` restates cryptol-specs' SHA-512, its
-  `processBlock_Common` in `Rind/Exec/Fips512.lean` as FIPS 180-4's, `Rind/Exec/S2nSha256.lean` and
+- That `Rind/Exec/Fips256.lean` and `Rind/Exec/Fips512.lean` restate
+  cryptol-specs' `processBlock_Common` for SHA-256 and SHA-512 respectively,
+  `Rind/Sha2.lean` restates its SHA-512, `Rind/Exec/S2nSha256.lean` and
   `Rind/Exec/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,
   `Rind/HolSha1.lean` rind's HOL Light SHA-1 spec, `sha1_spec.ml`, and
   `Rind/S2nChaCha20Poly1305.lean` rind's HOL Light ChaCha20-Poly1305 spec.

@@ -1,8 +1,28 @@
 module
+public import Rind.Exec.Fips256
 public import Rind.Exec.S2nSha256
 public import Rind.HashSpec
 @[expose] public section
 open rind.spec
+
+namespace rind.spec.sha256
+
+/-- Cryptol sums the same four schedule terms as FIPS 180-4 in reverse order. -/
+theorem schedule_eq_fips (M : List (BitVec 32)) : schedule M = fips256.schedule M := by
+  unfold schedule fips256.schedule
+  apply congrArg (fun step => (List.range 48).foldl step M)
+  funext W t
+  unfold smallSigma0 smallSigma1 fips256.smallSigma0 fips256.smallSigma1
+  ac_rfl
+
+/-- HashSpec's byte-oriented compression is Cryptol's `processBlock_Common`
+on the block's big-endian words. -/
+theorem compress_eq_fips (H : List (BitVec 32)) (b : List Byte) :
+    compress H b = fips256.compressBlock H (words b) := by
+  rw [compress, fips256.compressBlock, schedule_eq_fips]
+  rfl
+
+end rind.spec.sha256
 
 namespace rind.spec.s2n
 
@@ -96,18 +116,22 @@ theorem length_compressRounds (M H : List (BitVec 32)) (hH : H.length = 8) (n : 
   | zero => exact hH
   | succ n => exact length_round _ _ _
 
-/-- s2n-bignum's block function is `Rind.HashSpec`'s, on a 64-byte block and
-an 8-word hash value. -/
-theorem block_words (H : List (BitVec 32)) (b : List Byte) (hH : H.length = 8) (hb : b.length = 64) :
-    block (words b) H = sha256.compress H b := by
-  have hM : (words b).length = 16 := by simp [words, hb]
-  have hR := length_compressRounds (words b) H hH 64
-  rw [sha256.compress]
+/-- s2n-bignum's block function agrees with Cryptol on every eight-word
+chaining value and sixteen-word message block. -/
+theorem block_eq (H M : List (BitVec 32)) (hH : H.length = 8) (hM : M.length = 16) :
+    block M H = fips256.compressBlock H M := by
+  have hR := length_compressRounds M H hH 64
+  rw [fips256.compressBlock, ← sha256.schedule_eq_fips]
   simp only
-  rw [rounds_eq (words b) H hM 64 le_rfl, block]
-  generalize compressRounds (words b) H 64 = R at *
+  erw [rounds_eq M H hM 64 le_rfl, block]
+  generalize compressRounds M H 64 = R at *
   match R, H, hR, hH with
   | [r0, r1, r2, r3, r4, r5, r6, r7], [h0, h1, h2, h3, h4, h5, h6, h7], _, _ => rfl
+
+/-- Both block functions compute the same Cryptol compression. -/
+theorem block_words (H : List (BitVec 32)) (b : List Byte) (hH : H.length = 8) (hb : b.length = 64) :
+    block (words b) H = sha256.compress H b := by
+  rw [sha256.compress_eq_fips, block_eq _ _ hH (by simp [words, hb])]
 
 /-- `Rind.HashSpec`'s blocks of `bytes`, by index. -/
 theorem blocks_eq (bytes : List Byte) :
