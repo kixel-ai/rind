@@ -4,8 +4,11 @@
 # source and compiled pins for auxiliaries introduced by elaboration.
 # Strict implemented_by pins require a theorem stating @decl = @replacement.
 
-# Kernel-checked equations for the compiled Keccak implementation.
-csimp proofs/Rind/Sha3.lean rind.spec.compile_squeeze
+# Kernel-checked equations for the compiled SHA-2 and Keccak implementations.
+csimp proofs/Rind/Exec/Sha2Test.lean rind.spec.sha256.compile_hash
+csimp proofs/Rind/Exec/Sha2Test.lean rind.spec.sha2.compile_sha512
+csimp proofs/Rind/Exec/Keccak.lean rind.spec.compile_keccak
+csimp proofs/Rind/Exec/Sha3.lean rind.spec.compile_squeeze
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_G
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_H
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_J
@@ -18,8 +21,8 @@ csimp proofs/Rind/SpecTest/Keccak.lean Spec.SHA3.compile_shake256
 csimp proofs/Rind/SpecTest/Keccak.lean rind.spec.compile_permutation
 
 # The two AES tables have equality proofs. VG overrides run only in proofs.
-implemented_by proofs/Rind/AesInverse.lean rind.vale.invSbox rind.vale.invSbox_eq_invSboxFast
-implemented_by proofs/Rind/Vale.lean rind.vale.sbox rind.vale.sbox_eq_sboxFast
+implemented_by proofs/Rind/Exec/AesInverse.lean rind.vale.invSbox rind.vale.invSbox_eq_invSboxFast
+implemented_by proofs/Rind/Exec/Vale.lean rind.vale.sbox rind.vale.sbox_eq_sboxFast
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Ecdsa/AArch64/Abi.lean VG.Proof.Ecdsa.AArch64.topAll
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/AArch64/ResidueWin.lean VG.AArch64.RTaintG.forceL
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/AArch64/ResidueWin.lean VG.AArch64.RTaintG.regsOf
@@ -132,8 +135,6 @@ partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lea
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.andIntros
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.visit
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.visitCore
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.forallProof
-source partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.listElems
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.globalNames
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.setInfo
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.subst
@@ -168,7 +169,6 @@ source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Weierstrass/X86_64/F
 compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.instBEqVal.beq
 compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.replaceFunctions.put
 compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.unfoldNotation.go
-compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.listElems.go
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.block
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.cond
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.go

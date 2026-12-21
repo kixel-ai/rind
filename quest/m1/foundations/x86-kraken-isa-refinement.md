@@ -74,10 +74,57 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 - `Rind.X86_64.Ground` now refines RindIsa's VEX.128 `VMOVD` stores for all sixteen XMM source registers against Kraken's `vmovOut` memory write. The functional and leakage witnesses add no axioms, and the observer recognizes the non-observing store form.
 - The encoding matrix covers base, displacement and indexed operands for every XMM source. Coverage grew by 40 instructions and 40 distinct encodings to 800,282 of 969,440 instructions through 18,307 encodings, leaving 169,158 unproved. The encoding check covers 87,710 rows.
 
+**Slice 12**
+
+- `translateTable` gives Kraken path steps for VG's scalar ALU, MOVDQU, VMOVDQU and VMOVDQU32 table reads when the selected words are readable in the memory image. Equal offsets and a shared public table base give equal observed addresses. VEX.128 and VEX.256 VPSRLD now have register witnesses for every immediate. No axioms were added.
+- Coverage grew by 5,740 instructions to 806,022 of 969,440 through 18,770 distinct encodings, leaving 163,418 unproved. This includes 5,342 reads conditional on the table image. The encoding check covers 89,965 rows.
+
+**Slice 13**
+
+- `PackedRead` refines memory-source PADDD and PSHUFB and their VEX.128 and VEX.256 forms for base/displacement/indexed operands and the `.sym`/`vbinSym` RIP-relative forms. Static `.rip` forms remain ungrounded. The observer records one read. Only the legacy forms require 16-byte alignment. No axioms were added.
+- Coverage grew by 560 instructions and 79 distinct encodings to 806,582 of 969,440 through 18,849 encodings. The 472 linked loads and 5,342 table reads still require their respective displacement and image premises. The encoding check covers 91,298 rows.
+
+**Slice 14**
+
+- `TableAt` is now a reusable routine-binding contract for scalar ALU, MOVDQU, VMOVDQU and VMOVDQU32 table reads. It requires the concrete image only at aligned offsets whose selected words fit, and each successful VG step derives its `tableImage` premise from the corresponding range check. `TableRead` carries the table words and contract through the leakage proof without adding axioms.
+- Static RIP-relative legacy MOVDQA, VEX.128 and VEX.256 VMOVDQU, and EVEX.256 VMOVDQA64 loads now have Kraken refinements for every corpus destination. The encoding check covers the zero-displacement AST and parser forms.
+- The corpus covers 806,586 of 969,440 instructions through 18,850 encodings, leaving 162,854 unproved. The encoding check validates 91,347 objdump and Kraken parser rows, with 476 covered loads in the linked-premise tally. No axioms were added.
+
+**Slice 15**
+
+- Kraken is pinned to `2d43729d743c5c28a1f66ccb71de275c95ddcc2e`. The legacy SSE packed refinement now includes PXOR, PAND, PANDN, POR, PADDW, PADDQ and the W16/W32/W64 PUNPCK low/high forms, with bit-indexed Lean proofs for the packed arithmetic and unpack semantics. The translator exposes these register forms and the encoding matrix adds 3,072 rows for the new legacy register cases.
+- The completed post-merge encoding run covers 817,609 of 970,112 program instructions through 19,242 distinct encodings, leaving 152,503 unproved. It validates 94,811 objdump/parser rows, including the new legacy forms. No new axioms were introduced.
+
+**Slice 16**
+
+- The encoding matrix now includes the existing VG `.vmovqLoad` memory witness across all sixteen base registers and nine displacement forms. Before this slice it covered 817,609 of 970,112 program instructions through 19,242 distinct encodings and checked 94,811 parser rows. The VMOVQ matrix grew the check to 94,955 parser rows. After adding the RindIsa `.vload .vmovq` witness, it covers 817,826 instructions through 19,263 encodings and checks 94,976 rows, leaving 152,286 unproved.
+- `SHRD` and `NEG` now have Kraken refinements, including their flag-correspondence lemmas, with no new axioms. The `.vload .vmovq` proof clears the upper vector lanes and records its memory access through the leakage observer.
+- Static `.rip` VEX packed sources were inspected against pinned Kraken. Their semantics are available in RindIsa, but this slice does not add a linked static-image witness to the translator. They remain explicitly outside translation rather than being admitted without a layout/image contract.
+
+**Slice 18**
+
+- One `Packed` witness family replaces Slice 15's per-instruction legacy proofs. `Rind.X86_64.Ground` now refines the unmasked register forms of legacy SSE and VEX.128/VEX.256 PADDD, PADDQ, PADDW, PXOR, POR, PAND, PANDN, PSHUFB, PUNPCK{L,H}{WD,DQ,QDQ} and PSLL/PSRL{W,D,Q} by an immediate. It also covers EVEX VPRORQ at all three widths, EVEX.512 VPADD{D,Q,W}, VPSHUFB, VPUNPCK{L,H}{DQ,QDQ} and VPSLLQ/VPSRLQ on `zmm0`–`zmm15`, and VPADDQ, VPSHUFB, VPSLLQ, VPSRLQ and VPRORQ on all 32 registers at 256 and 512 bits. Commutative VEX witnesses follow the encoder's source swap. Every translator family (`XOp`, `VOp`, `ZOp`, `EOp`, `E5Op`) has an exhaustive coverage characterization. No axioms were added.
+- The corpus covers 874,505 of 971,071 instructions through 22,411 encodings, leaving 96,566 unproved. The encoding check validates 133,036 objdump and Kraken parser rows. That includes every register pair (or register, for a legacy shift) for each new form, both sides of each VEX swap, and all 256 immediates for each shift and rotate.
+
+**Slice 19**
+
+- `PackedRead` now refines VEX.128 and VEX.256 VPADDQ memory-source forms for base, displacement, indexed and RIP-relative operands. The 128-bit proof reuses the packed qword correspondence, while the 256-bit proof splits Kraken's packed result into VG's two lanes. No axioms or unsupported forms were added.
+- The exhaustive operand matrix adds both VPADDQ widths for the non-symbol memory forms. Against a clean `origin/main` baseline of 883,974 covered and 97,643 unproved instructions (981,617 total) through 23,022 encodings, Slice 19 covers 885,081 and leaves 96,536 unproved through 23,102 encodings. The encoding check grows from 133,647 to 134,143 objdump and Kraken parser rows. Both runs report 479 covered loads requiring linked displacements and 5,342 table-image reads.
+
+**Slice 20**
+
+- `PackedRead` now refines VEX.128 and VEX.256 memory-source `VPADDW` and `VPXOR` forms for base, displacement, indexed and RIP-relative operands. The proofs reuse Kraken's packed lane semantics and record one memory read without adding axioms.
+- The exhaustive operand matrix adds both widths for both operations. Against Slice 19's 885,081 covered and 96,536 unproved instructions through 23,102 encodings, Slice 20 covers 885,888 and leaves 95,729 unproved through 23,295 encodings. The encoding check grows from 134,143 to 135,168 objdump and Kraken parser rows. The linked displacement and table-image tallies remain 479 and 5,342.
+
+**Slice 21**
+
+- `PackedRead` now refines legacy SSE memory-source `PADDW`, `PXOR`, `POR` and `PAND`, and VEX.128/VEX.256 memory-source `VPOR`, `VPAND` and `VPANDN`. Base, displacement, indexed and RIP-relative `.sym`/`vbinSym` forms share the existing read transfer and observer proofs. No axioms, `sorry`, or `native_decide` were added. `VPERM2I128` is parser-supported by the pinned Kraken revision, but remains outside this slice because its general immediate proof needs a separate lane-permutation lemma.
+- Against the clean `origin/main` baseline measured for this slice, 887,648 instructions were covered through 23,307 encodings with 135,180 checked rows. This baseline includes corpus changes merged after Slice 20's recorded 885,888-instruction run. Slice 21 covers 888,931 instructions through 23,615 encodings and checks 137,578 rows. The linked-load tally is 553, with 5,342 table-image reads. The remaining work below is unchanged.
+
 **Remains**
 
-- Bind symbol loads to each routine's linked layout and discharge the displacement premises. Extend step proofs to the remaining scalar and SIMD forms Kraken models, such as VG table reads, VEX VPSRLD by an immediate, `.vload .vmovq` loads, and memory-source VEX operations. Relate VG table reads, frames and unknown values to Kraken memory. Bind further whole routines to their actual layouts and check emitted bytes with `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes`.
-- Most of the 169,198 unproved corpus instructions use instructions the pinned Kraken lacks, such as VPADDQ, VPXOR, VPAND, VPOR, VPMULUDQ, the other immediate vector shifts, legacy PXOR, PAND, POR and MOVQ, VPERMQ, VPBLENDD, VPTERNLOGQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
+- Bind symbol loads to each routine's linked layout and discharge the displacement premises. Extend step proofs to remaining scalar and SIMD forms Kraken models, including `VPERM2I128` once its general immediate lane-permutation lemma is available. Add static `.rip` memory-source forms once a linked static-image witness contract is available. Establish and preserve each routine's `TableAt` image and extend `Shape` to convert table offsets to addresses. Relate frames and unknown values to Kraken memory. Bind further whole routines to their actual layouts and check emitted bytes with `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes`.
+- Most of the 94,912 unproved corpus instructions use instructions Kraken lacks even on `main`. These include XORPS, legacy MOVQ, PSUB*, PMULUDQ, VPERMQ, VPBLENDD, VSHUFI32X4, VPTERNLOGQ, VPSRAQ, the EVEX-only VPXORD/VPXORQ, VPANDQ and VPORQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. The pin, AeneasVerif/kraken@2d43729d7, is the last `main` revision before Kraken's Lean 4.37 toolchain, so taking later Kraken support also needs the Aeneas pin on 4.37. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
 
 ## Related
 

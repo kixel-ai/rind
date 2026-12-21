@@ -22,11 +22,12 @@ path = "verified-garbage"
 name = "EllipticCurve"
 path = "elliptic-curve"
 
-# The last Kraken revision on Aeneas's Lean 4.36 toolchain.
+# The last Kraken revision before its Lean 4.37 toolchain; it builds on
+# Aeneas's Lean 4.36.
 [[require]]
 name = "Kraken"
 git = "https://github.com/AeneasVerif/kraken"
-rev = "f793705713f9de849ee92249018e55a7fe6f189d"
+rev = "2d43729d743c5c28a1f66ccb71de275c95ddcc2e"
 
 # Last, since Lake takes a shared dependency from the last root requirement
 # that names it: Mathlib comes from Aeneas, whose prebuilt archive needs its
@@ -61,21 +62,6 @@ leanOptions = { maxRecDepth = 10000 }
 name = "Foundations"
 globs = ["Foundations.Isa.Observer"]
 
-# include_str alone does not invalidate cached proofs. Keep these inputs
-# on their own library so only importers depend on the two files.
-[[input_file]]
-name = "keccakArmAsm"
-path = "../rind/src/low/arm/openssl/keccak1600-armv4.s"
-
-[[input_file]]
-name = "keccakArmWrapper"
-path = "../rind/src/low/arm/keccak1600_armv4.rs"
-
-[[lean_lib]]
-name = "Armv7KeccakSource"
-needs = ["keccakArmAsm", "keccakArmWrapper"]
-
-# No module imports both targets: their translations share global names.
 [[lean_lib]]
 name = "Rind"
 globs = ["Rind.+"]

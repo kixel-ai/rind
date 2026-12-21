@@ -216,6 +216,9 @@ class RenderTests(unittest.TestCase):
             "rind/src/high/argon2.rs": "// Phase 2\n",
             "proofs/Test.lean": "/- sorry -/\naxiom exampleFact : True\n",
             LEDGER["X86_OBSERVER"]: "def observe := true\n",
+            "proofs/Rind/Exec/HashSpec.lean": "def hash := true\n",
+            "proofs/Rind/HashSpec.lean": "public import Rind.Exec.HashSpec\n",
+            "proofs/Rind/Exec/Sha2Test.lean": "theorem ok : True := trivial\n",
             "proofs/Rind/X86_64/Kraken/Compare.lean": "theorem ok : True := trivial\n",
         }.items():
             path = root / name
@@ -227,6 +230,9 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Lean `axiom` declarations: 1 in 1 files. `sorry`: 0.", table)
         files = subprocess.check_output([*command, "files", "1"], text=True)
         self.assertRegex(files, r"Lean TCB: hand models[^\n]+Foundations/Isa/Observer\.lean")
+        self.assertRegex(files, r"Lean TCB: hand models[^\n]+Rind/Exec/HashSpec\.lean")
+        self.assertRegex(files, r"Lean: proofs[^\n]+Rind/HashSpec\.lean")
+        self.assertRegex(files, r"Lean: proofs[^\n]+Rind/Exec/Sha2Test\.lean")
         self.assertRegex(files, r"Lean: proofs[^\n]+Kraken/Compare\.lean")
         files = subprocess.check_output([*command, "files", "2"], text=True)
         self.assertRegex(files, r"^2\t[^\t]+\t1\thand\trind/src/high/argon2\.rs\n$")
@@ -274,14 +280,33 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
             render()
 
-    def test_per_routine_abi_axiom(self):
+    def test_chacha_abi_docs(self):
+        for abi, prefix in LEDGER["ABI"].items():
+            arch = Path(abi).parent.name.lower()
+            rules = set(re.findall(r"^axiom (\S+)", (ROOT / "proofs/Rind" / abi).read_text(), re.M))
+            for module in ("chacha20", "chacha20poly1305"):
+                path = ROOT / "rind/src/low" / arch / f"{module}.rs"
+                docs = "\n".join(line for line in path.read_text().splitlines() if line.startswith("//!"))
+                names = set(re.findall(r"`(\w+_call(?:\.\w+)?)`", docs))
+                with self.subTest(path=path):
+                    self.assertIn(f"{prefix}.vg{module}", names)
+                    self.assertLessEqual(names, rules)
+
+    def test_closed_abi_families(self):
         render = LEDGER["render"]
-        files = [(f"proofs/Rind/{file}", f"axiom {name} : True") for file, name in LEDGER["ABI"].items()]
-        files.append((files[0][0], "axiom extra : True"))
+        files = [("proofs/Rind/Aarch64/Abi.lean", "axiom aapcs64_call.mldsa : True"),
+                 ("proofs/Rind/Aarch64/AssemblyBoundary.lean", "#check_spec_boundary rind.aarch64.aapcs64_call.mldsa")]
+        allowed = {("rind", "aarch64", "aapcs64_call", "mldsa")}
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=[], tcb_allowlist=lambda: [],
+                                     ABI={"Aarch64/Abi.lean": "aapcs64_call"}, load_allowed=lambda _: allowed,
                                      DALEK={}, QUOTED={}, hand_models=lambda: {}))
         self.enterContext(patch("subprocess.check_output", return_value=""))
+        self.assertIn("Aarch64/Abi::aapcs64_call.mldsa", render())
+        files[0] = (files[0][0], files[0][1] + "\naxiom aapcs64_call.l5 : True")
         with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*Abi.lean"):
+            render()
+        allowed.add(("rind", "aarch64", "aapcs64_call", "l5"))
+        with self.assertRaisesRegex(SystemExit, "missing #check_spec_boundary.*aapcs64_call.l5"):
             render()
 
     def test_extra_dalek_axiom_in_a_known_contract(self):

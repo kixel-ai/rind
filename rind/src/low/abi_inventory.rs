@@ -14,16 +14,6 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "a test, whose assembly only reads DIT",
     ),
     (
-        "aarch64/aes_cbc.rs",
-        "aese_chained",
-        "one `aese` on registers the compiler allocates, which no ABI governs",
-    ),
-    (
-        "aarch64/argon2.rs",
-        "blamka2_umlal",
-        "four `umlal`/`umlal2` on registers the compiler allocates, which no ABI governs",
-    ),
-    (
         "x86_64/sha256.rs",
         "finish_padded",
         "always inlined into `sha256_finish_shaext`, whose harness call covers it",
@@ -83,12 +73,7 @@ fn routines(text: &str) -> Vec<String> {
         }
     }
     for (name, lists) in defining {
-        for (at, _) in text.match_indices(&format!("{name}!")) {
-            if text[..at].ends_with("macro_rules! ") {
-                continue;
-            }
-            let args = text[at + name.len() + 1..].trim_start();
-            let args = skip_trivia(&args[1..]);
+        for args in invocations(text, name) {
             if lists {
                 let list = &args[..args.find(')').unwrap()];
                 names.extend(list.split(',').map(|name| ident(skip_trivia(name))));
@@ -115,21 +100,59 @@ fn routines(text: &str) -> Vec<String> {
     names
 }
 
-/// The name of each routine `text` passes to `call!` or `asm_call!`.
+/// The name of each routine `text` passes to `call!` or `asm_call!`,
+/// and the one each invocation of a macro names first where the macro
+/// passes its first parameter, as `routines` reads such a macro.
 fn harness_calls(text: &str) -> Vec<String> {
-    text.match_indices("call!(")
-        .map(|(at, _)| {
-            let mut rest = text[at + 6..].trim_start();
-            for prefix in ["unsafe ", "extern "] {
-                rest = rest.strip_prefix(prefix).unwrap_or(rest).trim_start();
+    let mut names: Vec<String> = text
+        .match_indices("call!(")
+        .map(|(at, _)| callee(&text[at + 6..]))
+        .collect();
+    for (at, _) in text.match_indices("macro_rules! ") {
+        let rest = &text[at + 13..];
+        let body = braced(rest);
+        let matcher = body[body.find('{').unwrap() + 1..].trim_start();
+        let Some(first) = matcher.strip_prefix("($").map(ident) else {
+            continue;
+        };
+        let passes = body
+            .match_indices("call!(")
+            .any(|(at, _)| callee(&body[at + 6..]) == format!("${first}"));
+        if passes {
+            for args in invocations(text, &ident(rest)) {
+                names.push(ident(args.strip_prefix("fn ").unwrap_or(args)));
             }
-            if let Some(abi) = rest.strip_prefix('"') {
-                rest = abi.split_once('"').unwrap().1.trim_start();
-            }
-            let path = rest.split([',', '(', ')']).next().unwrap();
-            let path = path.split("::<").next().unwrap();
-            ident(path.rsplit("::").next().unwrap())
-        })
+        }
+    }
+    names
+}
+
+/// The routine a `call!` or `asm_call!` names, from just past its
+/// parenthesis: its path's last segment, `$`-prefixed where it is a macro
+/// parameter.
+fn callee(text: &str) -> String {
+    let mut rest = text.trim_start();
+    for prefix in ["unsafe ", "extern "] {
+        rest = rest.strip_prefix(prefix).unwrap_or(rest).trim_start();
+    }
+    if let Some(abi) = rest.strip_prefix('"') {
+        rest = abi.split_once('"').unwrap().1.trim_start();
+    }
+    let path = rest.split([',', '(', ')']).next().unwrap();
+    let path = path.split("::<").next().unwrap();
+    let last = path.rsplit("::").next().unwrap().trim_start();
+    match last.strip_prefix('$') {
+        Some(param) => format!("${}", ident(param)),
+        None => ident(last),
+    }
+}
+
+/// The arguments of each invocation of macro `name` in `text`, past the
+/// opening delimiter and any leading trivia.
+fn invocations<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
+    text.match_indices(&format!("{name}!"))
+        .filter(|&(at, _)| !text[..at].ends_with("macro_rules! "))
+        .map(|(at, _)| skip_trivia(&text[at + name.len() + 1..].trim_start()[1..]))
         .collect()
 }
 
@@ -324,6 +347,37 @@ fn test() {{ asm_call!(called, ()); }}
         .filter(|name| !calls.contains(name))
         .collect();
     assert_eq!(uncalled, ["orphan"]);
+}
+
+// A macro that defines a routine and its safe wrapper makes the harness
+// call through the parameter naming the routine, which only counts as
+// the routine's call when that parameter comes first.
+#[test]
+fn a_harness_call_through_a_macro_parameter_covers_each_invocation() {
+    let kernel = |params: &str| {
+        format!(
+            r#"
+macro_rules! kernel {{
+    ({params}) => {{
+        unsafe extern "C" fn $asm() {{ core::arch::naked_asm!("ret"); }}
+        fn $name() {{ unsafe {{ asm_call!(unsafe extern "C" $asm()) }} }}
+    }};
+}}
+kernel!(first, second);
+"#
+        )
+    };
+    let uncalled = |text: &str| -> Vec<String> {
+        let calls = harness_calls(text);
+        routines(text)
+            .into_iter()
+            .filter(|name| !calls.contains(name))
+            .collect()
+    };
+    let text = kernel("$asm:ident, $name:ident");
+    assert_eq!(routines(&text), ["first"]);
+    assert!(uncalled(&text).is_empty());
+    assert_eq!(uncalled(&kernel("$name:ident, $asm:ident")), ["first"]);
 }
 
 // Scans every backend's sources, wherever it runs, so a routine added

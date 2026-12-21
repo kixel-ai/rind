@@ -7,8 +7,11 @@ RindIsa programs used by `vg-cosim`. Counts include repeated instructions
 and callees. Branches, call sites and layout are outside this count.
 
 [translate](../../Rind/X86_64/Kraken/Translate.lean) handles position-independent
-instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles
-aligned RIP-relative MOVDQA and VMOVDQA symbol loads. Each returns a Kraken
+instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles RIP-relative
+MOVDQA, VMOVDQA, PADDD, PADDW, PXOR, POR, PAND, PSHUFB, VPADDD, VPADDW,
+VPXOR, VPOR, VPAND, VPANDN and VPSHUFB symbol loads.
+[translateTable](../../Rind/X86_64/Kraken/Table.lean) handles reads from
+named tables under a separate memory premise. Each returns a Kraken
 AST and a Lean witness for that AST. The check compares
 each distinct encoding with GNU objdump and Kraken's AT&T parser. This is a
 differential test of the encoder. The existing object and assembly checks
@@ -28,15 +31,36 @@ frame bounds and mappings are premises to establish at each call.
 
 Kraken applies VEX.256 and EVEX.512 operations to the whole register, and
 VG applies them to each 128-bit lane. [Wide](../../Rind/X86_64/Kraken/Wide.lean)
-splits Kraken's packed, byte-shuffle and ternary-logic results at lane
-boundaries. With it, the unmasked register forms of VPADDD, VPSHUFB and
-VPTERNLOGD on registers 0–15 have witnesses at every width, as do ordinary
-VMOVDQU32 loads and stores. Kraken witnesses cover unmasked VMOVDQA64
-register copies and VMOVDQU64 loads and stores on `ymm0`–`ymm31` (EVEX.256)
-and `zmm0`–`zmm31` (EVEX.512). [Evex](../../Rind/X86_64/Kraken/Evex.lean)
-joins VG's four 128-bit lanes in register order, with lane 0 in the low
-bits. The 512-bit copy proof covers both VG's full register set (`E5Op`)
-and its low sixteen registers (`ZOp`).
+splits Kraken's packed, lane-map, byte-shuffle, unpack and ternary-logic
+results at lane boundaries. [Packed](../../Rind/X86_64/Kraken/Packed.lean)
+equates each 128-bit result with VG's SSE operation. With them the unmasked
+register forms of these instructions have witnesses:
+
+- legacy SSE and VEX.128/VEX.256 PADDD, PADDQ, PADDW, PXOR, POR, PAND,
+  PANDN, PSHUFB and PUNPCK{L,H}{WD,DQ,QDQ} on registers 0–15;
+- EVEX.128/EVEX.256 VPRORQ and VPTERNLOGD on registers 0–15;
+- EVEX.512 VPADD{D,Q,W}, VPSHUFB, VPUNPCK{L,H}{DQ,QDQ}, VPTERNLOGD and
+  VMOVDQU32 loads and stores on `zmm0`–`zmm15` (`ZOp`);
+- VPADDQ and VPSHUFB on `ymm0`–`ymm31` (`EOp`, VEX when every operand is
+  below 16) and `zmm0`–`zmm31` (`E5Op`).
+
+Kraken witnesses also cover unmasked VMOVDQA64 register copies and VMOVDQU64
+loads and stores on `ymm0`–`ymm31` (EVEX.256) and `zmm0`–`zmm31` (EVEX.512).
+[Evex](../../Rind/X86_64/Kraken/Evex.lean) joins VG's four 128-bit lanes in
+register order, with lane 0 in the low bits. The 512-bit copy proof covers
+both VG's full register set (`E5Op`) and its low sixteen registers (`ZOp`).
+
+The encoder swaps the sources of a commutative VEX instruction when that
+shortens the prefix. The witnesses for VPADDD, VPADDQ, VPADDW, VPXOR, VPOR
+and VPAND emit Kraken's AST in that encoded order and prove the swapped
+form computes the same.
+
+Legacy and VEX PSLL/PSRL{W,D,Q} by an immediate and EVEX VPSLLQ/VPSRLQ
+shift each lane independently, and the full immediate is the count, so
+counts from the lane width through 255 give zero. VPRORQ rotates each
+quadword by the count modulo 64. The [proofs](../../Rind/X86_64/Kraken/Vex.lean)
+split Kraken's lane map at 128 bits. The observer records no event for
+these register shifts and rotates.
 
 VMOVQ from a general-purpose register or an XMM register copies the low
 64 bits and clears bits 64–511, even when the source and destination are
@@ -59,32 +83,58 @@ Both legacy load constructors
 them. Misaligned accesses fail in the source model, so the successful-step
 proof excludes Kraken's alignment fault.
 
+[PackedRead](../../Rind/X86_64/Kraken/Read.lean) covers legacy SSE memory-source
+PADDD, PADDW, PXOR, POR, PAND and PSHUFB, plus VEX.128 and VEX.256
+memory-source VPADDD, VPADDQ, VPADDW, VPXOR, VPOR, VPAND, VPANDN and VPSHUFB.
+Legacy SSE requires 16-byte alignment and preserves
+the upper lanes. VEX allows unaligned
+reads and clears bits above the result. For 256-bit operands, each half
+of the memory operand contributes only to its own 128-bit lane. The
+observer sees one read at the effective address.
+
 For RIP-relative `.sym` loads, the path and observer use the same memory
 transfer proof as for base registers. Each binding must show that the end
 of the instruction plus the sign-extended disp32 reaches the symbol plus
 its addend. The encoder test uses the zero placeholder before relocation.
-Table offsets determine absolute addresses only for a shared public base.
 
-The corpus covers 800,282 of 969,440 instructions through 18,307 distinct
-encodings, leaving 169,158 unproved. The covered count includes 165
-loads conditional on the linked displacement. Including the operand matrix
-and RIP-relative forms, objdump and Kraken's AT&T parser check 87,710 rows.
+VG's scalar ALU, MOVDQU, VMOVDQU and VMOVDQU32 table reads take their
+values from embedded words. Each binding establishes `TableAt` for its
+mapped static, and a successful source step derives the concrete
+`tableImage`, so the ordinary 8-, 16-, 32- or 64-byte load is permitted and
+returns those words in order. `Matches` connects that load to Kraken's mapped
+bytes. `TableRead.constantTime` shows that equal source offsets
+and a shared public symbol address give equal observations for every
+Kraken choice. The path records the full address. Binding these steps
+into whole routines still requires preserving the table contents and
+accounting for the offset conversion in `Shape`.
+
+The Slice 21 corpus run covers 888,931 of 983,843 instructions through 23,615
+distinct encodings, leaving 94,912 unproved. The preceding run covered 887,648
+instructions through 23,307 encodings. Slice 21 adds 74 linked loads, leaving
+553 covered loads requiring a linked displacement. The 5,342 table-image reads
+are unchanged. Including the operand matrix and RIP-relative forms, objdump
+and Kraken's AT&T parser check 137,578 rows, up from 135,180.
 The matrix exercises base, displacement and indexed addressing for aligned
-moves, VMOVD stores, and VMOVDQU64 at both widths, plus all 16 destinations
-for each of the three RIP-relative symbol loads. For VINSERTI64X4 it checks
+moves, VMOVD stores, VMOVDQU64 at both widths and the twenty-two non-symbol packed reads.
+It includes the sixteen RIP-relative packed reads and all 16 destinations
+for each RIP-relative MOVDQA and VMOVDQA form. For VINSERTI64X4 it checks
 all 256 immediates, each destination aliasing either source, and base,
 displacement and indexed memory operands. It checks every register pair for
-both VG
-forms of the 512-bit VMOVDQA64 copy and both VMOVQ register sources.
+both VG forms of the 512-bit VMOVDQA64 copy and both VMOVQ register sources.
+Every VEX, legacy and EVEX operation above is checked on every register pair
+(a legacy shift on every register), with commutative VEX operations on both
+sides of the source swap and VPSHUFB with its destination as the second
+source, and each immediate shift and rotate form on all 256 immediates.
+Indexed table reads exercise all four scales and all nine scalar ALU operations.
 
 [Static](../../Rind/X86_64/Kraken/Static.lean) refines RindIsa's RIP-relative
-`vmovdqa64` of a `ymm` from a static, for all 32 registers, to Kraken's
-aligned `vmovdqa`, which is how Kraken's parser reads `vmovdqa64`. RindIsa
-reads the static as a constant. Kraken reads memory and faults on a
-misaligned address. The linked address, the static's 32 bytes in Kraken's
-memory there and its alignment are premises. The encoding check covers the
-32 encodings with a zero displacement. Path and the observer do not take
-this form yet.
+MOVDQA, VEX VMOVDQU and EVEX VMOVDQA64 loads from a static. The proofs cover
+all XMM and VReg destinations and both VEX widths. RindIsa reads the static
+as a constant. Kraken reads the linked bytes, faults when an aligned MOVDQA or
+VMOVDQA64 address is misaligned, and otherwise performs the corresponding load.
+The linked address and the static bytes in Kraken's memory are premises. The
+encoding check covers every destination and width with a zero displacement.
+Path and the observer do not take these forms yet.
 
 [Compare](../../Rind/X86_64/Kraken/Compare.lean) connects both inline
 comparisons to their source contracts. The loop shares a header in the
@@ -112,10 +162,12 @@ bytes and wrapper obligations grounded independently.
 An instruction without a witness stays ungrounded. This includes unproved
 scalar and SIMD forms and extensions such as opmasks, VPCOMPRESSW, IFMA,
 VAES and vector carry-less multiply. The pinned Kraken and its `main` (as of
-2026-12-17) have no opmask registers, no masked or mask-writing syntax
+2026-12-20) have no opmask registers, no masked or mask-writing syntax
 (AeneasVerif/kraken#323) and no VPBROADCASTQ, so `vpcmpq` into an
 opmask, `vpblendmq` under one and `vpbroadcastq` from a general register
-have no witness. The translator rejects these forms.
+have no witness. Nor do they have XORPS, legacy MOVQ, PSUB*, PMULUDQ,
+VPERMQ, VPBLENDD, VSHUFI32X4, VPTERNLOGQ, VPSRAQ or the EVEX-only
+VPXORD/VPXORQ, VPANDQ and VPORQ. The translator rejects these forms.
 Their executable models remain in the VG and RindIsa source trees.
 `admin/prove vg` exercises emitted forms on hardware or Intel SDE with
 random inputs and [directed cases](../../verified-garbage/Cosim/X86_64.lean)

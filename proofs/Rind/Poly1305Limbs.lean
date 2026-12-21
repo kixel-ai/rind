@@ -137,14 +137,15 @@ theorem reduce_limbs (t0 t1 t2 t3 : Nat) (h0 : t0 < 2 ^ 64) (h1 : t1 < 2 ^ 64) :
 
 /-- Equal lengths and equal little-endian numbers make equal byte lists. -/
 theorem bytes_ext {l l' : List (BitVec 8)} (hl : l.length = l'.length) (h : leNum l = leNum l') : l = l' := by
+  simp only [leNum, rind.exec.digits_eq] at h
   have e := Nat.ofDigits_inj_of_len_eq (b := 256) (by norm_num) (L1 := l.map BitVec.toNat)
     (L2 := l'.map BitVec.toNat) (by simp [hl])
     (by simp only [List.mem_map]; rintro _ ⟨x, -, rfl⟩; exact x.isLt)
     (by simp only [List.mem_map]; rintro _ ⟨x, -, rfl⟩; exact x.isLt) h
   exact (List.map_injective_iff.mpr (fun a b h => BitVec.eq_of_toNat_eq h)) e
 
-theorem leNum_toLEBytes {w : Nat} (v : BitVec w) : leNum v.toLEBytes = v.toNat :=
-  rind.spec.ofDigits_toLEBytes v
+theorem leNum_toLEBytes {w : Nat} (v : BitVec w) : leNum v.toLEBytes = v.toNat := by
+  rw [leNum, rind.exec.digits_eq, rind.spec.ofDigits_toLEBytes]
 
 theorem leNum_cons (b : BitVec 8) (l : List (BitVec 8)) : leNum (b :: l) = b.toNat + 256 * leNum l := by
   simp [leNum, Nat.ofDigits_cons]
@@ -263,8 +264,7 @@ theorem fold_padBlocks (r : Nat) (msg : List (BitVec 8)) (n : Nat) (hn : msg.len
 
 /-- The bytes of a 64-bit length. -/
 theorem leNum_len (n : Nat) (h : n < 2 ^ 64) : leNum (BitVec.ofNat 64 n).toLEBytes = n := by
-  show Nat.ofDigits 256 ((BitVec.ofNat 64 n).toLEBytes.map BitVec.toNat) = n
-  rw [rind.spec.ofDigits_toLEBytes, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
+  rw [leNum_toLEBytes, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
 
 /-- RFC 8439's tag over `macData`: `padBlocks` over the AAD, then the
 ciphertext, then the lengths block, plus `s`. -/
@@ -300,7 +300,7 @@ theorem mac_whole (key msg : List (BitVec 8)) (h : msg.length % 16 = 0) :
     rind.spec.poly1305.mac key msg =
       (BitVec.ofNat 128 (padBlocks (clamp (leNum (key.take 16))) 0 msg + leNum (key.drop 16))).toLEBytes := by
   unfold rind.spec.poly1305.mac
-  simp only []
+  simp only [rind.exec.bytesLE_eq]
   have hn : msg.length = 16 * (msg.length / 16) := by omega
   rw [show (msg.length + 15) / 16 = msg.length / 16 by omega, fold_padBlocks _ _ _ hn _ le_rfl, ← hn,
     List.take_length]

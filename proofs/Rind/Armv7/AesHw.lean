@@ -1,8 +1,9 @@
 module
 public import Rind.Armv7.AesSpec
-public import Rind.Armv7.Generated.HolLight
-public import Rind.Armv7.FunsExternal
+public import Rind.Armv7.Generated.Aes
+public import Rind.Armv7.Aes.Funs
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.s2n
 
 /-!
@@ -18,7 +19,7 @@ s2n-bignum's AArch32 model of the bytes rind's build emits, write FIPS 197's
 round keys and run its cipher and inverse cipher on them, stated in the
 specs `Rind.Armv7.AesSpec` transliterates. `admin/hol-axioms-armv7` generates
 an axiom from each theorem about the Rust wrapper around the routine
-(`Rind.Armv7.Generated.HolLight`), and each theorem under "The routines"
+(`Rind.Armv7.Generated.Aes`), and each theorem under "The routines"
 restates one over the round keys an `AES_KEY` holds (`hwRoundKeys`).
 This file proves the specs Vale's: `aesv8_encrypt` on `nr alg + 1` round keys
 is `eval_cipher` (`aesv8Encrypt_eq`), and `aesv8_key_schedule` of the key's
@@ -224,7 +225,7 @@ theorem load_drop (l : List (BitVec 8)) (q : Nat) (hl : 16 * q + 16 ≤ l.length
 theorem ofNat_digits (n : Nat) (l : List (BitVec 8)) :
     BitVec.ofNat 128 (Nat.ofDigits 256 ((l.drop n).map BitVec.toNat)) = leBytesToQuad32 (l.drop n) := by
   apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_ofNat, leBytesToQuad32, BitVec.toNat_setWidth, rind.spec.toNat_fromLEBytes]
+  rw [BitVec.toNat_ofNat, leBytesToQuad32, rind.exec.packLE_eq, BitVec.toNat_setWidth, rind.spec.toNat_fromLEBytes]
 
 theorem digits_div (l : List (BitVec 8)) (hl : 16 ≤ l.length) :
     Nat.ofDigits 256 (l.map BitVec.toNat) / 2 ^ 128 = Nat.ofDigits 256 ((l.drop 16).map BitVec.toNat) := by

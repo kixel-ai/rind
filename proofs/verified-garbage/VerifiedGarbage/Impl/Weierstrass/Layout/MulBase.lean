@@ -61,8 +61,6 @@ end Curve
 
 /-! ## The curves -/
 
-def p224 : Curve := { W := Spec.P224.curve, curve := "p224", k := 4, desc := "P-224", tmp := 2 }
-
 def p256 : Curve := { W := Spec.P256.curve, curve := "p256", k := 4, desc := "P-256", tmp := 2 }
 
 def p384 : Curve := { W := Spec.P384.curve, curve := "p384", k := 6, desc := "P-384", tmp := 83 }
@@ -76,6 +74,6 @@ def p521 : Curve :=
   { W := Spec.P521.curve, curve := "p521", k := 9, desc := "P-521", tmp := 55, tail := true }
 
 /-- Every curve. -/
-def curves : List Curve := [p224, p256, p384, p521]
+def curves : List Curve := [p256, p384, p521]
 
 end VG.Impl.Weierstrass.MulBase

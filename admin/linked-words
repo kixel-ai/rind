@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Check the word-by-word Sail image obligations in one AArch64 release link.
+
+usage: admin/linked-words TOOLS INDEX RLIB LISTING VG OFFSETS DIR
+
+admin/prove supplies the release rlib and its symbol index, Lean's
+listings and the offsets of the asm! blocks within their Rust symbols.
+Check the VG object relocations before lld can relax them, then check
+every linked word against the listing. Consumer links remain hypotheses.
+"""
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+
+CALL26, PAGE, LOW = "R_AARCH64_CALL26", "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC"
+NOP = 0xd503201f
+ARM = "rind::low::aarch64::"
+
+
+def fail(message):
+    sys.exit(f"admin/linked-words: {message}")
+
+
+@dataclass
+class Function:
+    words: list[int] = field(default_factory=list)
+    relocs: dict[int, tuple[str, str]] = field(default_factory=dict)
+    statics: dict[str, str] = field(default_factory=dict)
+
+    def append(self, kind, fields):
+        if kind == "insn":
+            self.words.append(int(fields[0], 16))
+        elif kind == "reloc":
+            off, type_, target = fields
+            if int(off) in self.relocs:
+                fail(f"duplicate listed relocation at {off}")
+            self.relocs[int(off)] = (type_, target)
+        else:
+            fail(f"unexpected listing entry {kind}")
+
+
+def listing(path, offsets):
+    """Inline blocks start inside the Rust symbol and stop before its continuation."""
+    starts = {}
+    for line in offsets.read_text().splitlines():
+        name, start = line.split()
+        if name in starts:
+            fail(f"duplicate inline offset for {name}")
+        starts[name] = int(start)
+    if len(starts) != 8:
+        fail("expected the eight inline bignum offsets")
+    functions = {}
+    current = None
+    for line in path.read_text().splitlines():
+        kind, *rest = line.split(" ")
+        if kind in ("function", "block"):
+            name = rest[0]
+            current = None
+            if kind == "function" and name.startswith(ARM):
+                current = functions[name] = Function()
+            elif kind == "block" and name.startswith(ARM + "bignum_"):
+                if name not in starts or name in functions:
+                    fail(f"{name}: missing offset or duplicate block")
+                current = functions[name] = Function()
+        elif current is None:
+            continue
+        elif kind == "text":
+            off, row = rest
+            if int(off, 16) != 4 * len(current.words):
+                fail(f"{name}: non-contiguous inline listing")
+            current.words.extend(w for w, in struct.iter_unpack("<I", bytes.fromhex(row)))
+        elif kind == "static":
+            current.statics[rest[0]] = rest[1]
+        else:
+            current.append(kind, rest)
+    if not starts.keys() <= functions.keys():
+        fail("expected the eight inline bignum blocks")
+    return functions, starts
+
+
+def sections(tools, obj, names, out):
+    """Dump the requested sections and all their relocations in one pass per object."""
+    paths = {name: out / f"section-{i}" for i, name in enumerate(names)}
+    subprocess.run([tools / "llvm-objcopy", *(f"--dump-section={s}={p}" for s, p in paths.items()),
+                    obj, out / "copy"], check=True)
+    relocs = defaultdict(dict)
+    section = None
+    for line in subprocess.check_output([tools / "llvm-objdump", "-r", obj], text=True).splitlines():
+        if line.startswith("RELOCATION RECORDS FOR "):
+            section = line.split("[", 1)[1].removesuffix("]:")
+        elif re.match(r"^[0-9a-f]+ ", line) and section in paths:
+            off, kind, target = line.split()
+            pos = int(off, 16)
+            if pos in relocs[section]:
+                fail(f"{section}: overlapping relocations at {pos}")
+            relocs[section][pos] = kind, target
+    return {s: (p.read_bytes(), relocs[s]) for s, p in paths.items()}
+
+
+def vg_listing(tools, path, out, symbol, objects):
+    """Match Lean's encoded words and relocation sites before relaxation."""
+    functions, roots, tables = {}, set(), {}
+    current = None
+    for line in path.read_text().splitlines():
+        kind, name, *rest = line.split()
+        if kind == "function":
+            if name in functions:
+                fail(f"duplicate VG body {name}")
+            current = functions[name] = Function()
+        elif kind == "root":
+            roots.add(name)
+        elif kind == "table":
+            tables[name] = bytes.fromhex(rest[0])
+        elif current is not None:
+            current.append(kind, [name, *rest])
+        else:
+            fail(f"unexpected VG line {line}")
+    if len(roots) != 26 or not roots <= functions.keys():
+        fail("expected all 26 VG registrations")
+    data = set()
+    units = defaultdict(dict)
+    for name, f in functions.items():
+        for kind, target in f.relocs.values():
+            if kind == CALL26 or target.startswith("vg_"):
+                if target not in functions:
+                    fail(f"{name}: missing attached body {target}")
+            else:
+                data.add(target)
+            f.statics[target] = target
+        units[objects[symbol(name)]][f".text.{symbol(name)}"] = name
+    for name in data:
+        units[objects[symbol(name)]][f".rodata.{symbol(name)}"] = name
+    if tables.keys() != data:
+        fail(f"VG table references differ from Lean constants: {tables.keys() ^ data}")
+
+    for obj, unit in units.items():
+        for section, (raw, relocs) in sections(tools, obj, unit, out).items():
+            name = unit[section]
+            if name in data:
+                # Table<N> rounds its size up to the next 64-byte boundary.
+                ws = tables[name]
+                if relocs or not raw.startswith(ws) or len(raw) != (len(ws) + 63) // 64 * 64:
+                    fail(f"{name}: relocated table or wrong Lean constants")
+                tables[name] = raw
+                continue
+            body = functions[name]
+            if raw != struct.pack(f"<{len(body.words)}I", *body.words):
+                fail(f"{name}: release object differs from Lean assembly")
+            if relocs != {i: (k, symbol(t)) for i, (k, t) in body.relocs.items()}:
+                fail(f"{name}: release relocations differ from Lean assembly")
+    return functions, roots, tables
+
+
+class Mismatch(Exception):
+    """A fetched word does not satisfy its placement obligation."""
+
+
+def mutations(bodies, blocks, check, linked):
+    """Change one word in a copy of the actual linked text, keeping the
+    instruction class intact for branches, address loads and BLRs."""
+    cases = {}
+    for name, f in bodies.items():
+        for i, w in enumerate(f.words):
+            kind, dest = f.relocs.get(4 * i, (None, None))
+            if kind == CALL26:
+                cases.setdefault("BL target", (name, i, 1))
+            elif kind == LOW and dest.startswith("vg_"):
+                # Move ADR by four bytes or change ADD's low immediate.
+                got = linked(name)[i]
+                cases.setdefault("dispatch address", (name, i, 32 if got & 0x9f000000 == 0x10000000 else 1024))
+            elif w & 0xfffffc1f == 0xd63f0000:
+                cases.setdefault("BLR register", (name, i, 32))
+            elif w & 0x7e000000 == 0x34000000:
+                cases.setdefault("branch displacement", (name, i, 32))
+            elif w == NOP:
+                cases.setdefault("padding", (name, i, 1))
+    if len(cases) != 5:
+        fail("missing VG mutation site")
+    for name in blocks:
+        cases[f"inline {name.split('::')[-1]}"] = name, 0, 1
+    for label, (name, i, bit) in cases.items():
+        words = linked(name)
+        words[i] ^= bit
+        try:
+            check(name, words)
+        except Mismatch:
+            continue
+        fail(f"accepted a changed {label} at {name}+{4*i}")
+
+
+def main():
+    tools, index, rlib, path, vg, offsets, out = map(Path, sys.argv[1:])
+    symbols, objects = defaultdict(set), {}
+    for line in index.read_text().splitlines():
+        obj, sym, demangled = line.split("\t")
+        objects[sym] = Path(obj)
+        symbols[sym].add(sym)
+        symbols[demangled].add(sym)
+        if demangled.startswith((ARM + "vg::", "rind::low::generic::vg::")):
+            symbols[demangled.split("::")[-1]].add(sym)
+
+    def symbol(path):
+        found = symbols[path]
+        if len(found) != 1:
+            fail(f"rind's aarch64 build defines {path} {len(found)} times")
+        return next(iter(found))
+
+    functions, blocks = listing(path, offsets)
+    if not any(t == CALL26 for f in functions.values() for t, _ in f.relocs.values()):
+        fail(f"{path} lists no direct call")
+    out.mkdir(parents=True, exist_ok=True)
+    bodies, registrations, tables = vg_listing(tools, vg, out, symbol, objects)
+    roots = [symbol(name) for name in [*functions, *sorted(registrations)]]
+    functions.update(bodies)
+    binary = out / "linked"
+    # Unwind tables name std's personality routine, which nothing here runs.
+    subprocess.run([tools / "rust-lld", "-flavor", "gnu", "-o", binary, "--gc-sections",
+                    "-e", roots[0], "--defsym=rust_eh_personality=0",
+                    *(f"--undefined={root}" for root in roots), rlib], check=True)
+
+    address, sizes, kinds = {}, {}, {}
+    for line in subprocess.check_output([tools / "llvm-nm", "-S", "--defined-only", binary], text=True).splitlines():
+        value, size, kind, name = line.split(" ", 3)
+        kinds[name] = kind.lower()
+        address[name] = int(value, 16)
+        sizes[name] = int(size, 16)
+    headers = subprocess.check_output([tools / "llvm-objdump", "-h", binary], text=True)
+    image = sections(tools, binary, [".text", ".rodata"], out)
+
+    def region(name):
+        at = re.findall(rf"^\s*\d+ {re.escape(name)}\s+[0-9a-f]+ ([0-9a-f]+) ", headers, re.M)
+        if len(at) != 1:
+            fail(f"{binary} has {len(at)} {name} sections")
+        return image[name][0], int(at[0], 16)
+
+    data, base = region(".rodata")
+    for name, expected in tables.items():
+        sym = symbol(name)
+        i = address[sym] - base
+        if kinds[sym] != "r" or address[sym] % 64 or sizes[sym] != len(expected):
+            fail(f"{name}: expected an aligned read-only table of {len(expected)} bytes")
+        if i < 0 or data[i:i + len(expected)] != expected:
+            fail(f"{name}: linked table differs from release object")
+    text, start = region(".text")
+
+    def linked(name):
+        sym = symbol(name)
+        offset = blocks.get(name, 0)
+        entry = address[sym] + offset
+        n = len(functions[name].words)
+        if not n or offset < 0 or entry % 4 or offset + 4 * n > sizes[sym]:
+            fail(f"{name}: bad linked bounds")
+        if name in bodies and (entry % 64 or 4 * n != sizes[sym]):
+            fail(f"{name}: wrong VG entry alignment or size")
+        if kinds[sym] != "t" or not (start <= entry and entry + 4 * n <= start + len(text)):
+            fail(f"{name} is outside .text")
+        return list(struct.unpack_from(f"<{n}I", text, entry - start))
+
+    def target(function, name):
+        base, _, addend = re.fullmatch(r"([^+]+)(\+0x([0-9a-f]+))?", name).groups()
+        return address[symbol(function.statics[base])] + int(addend or "0", 16)
+
+    def check(name, actual):
+        function = functions[name]
+        entry = address[symbol(name)] + blocks.get(name, 0)
+        words, relocs = function.words, function.relocs
+        calls = relaxed = 0
+        near = set()
+        for i, want in enumerate(words):
+            pc, got = entry + 4 * i, actual[i]
+            type_, dest = relocs.get(4 * i, (None, None))
+            d = want & 0x1f
+            if i in near:
+                # ADR takes the signed offset of S+A from its own PC.
+                offset = target(function, dest) - pc
+                imm = offset % (1 << 21)
+                ok = -(1 << 20) <= offset < 1 << 20 and got == 0x10000000 | d | (imm & 3) << 29 | (imm >> 2) << 5
+            elif type_ == PAGE and got == NOP and want == 0x90000000 | d and i + 1 < len(words) and \
+                    words[i + 1] == 0x91000000 | d << 5 | d and relocs.get(4 * i + 4) == (LOW, dest):
+                # lld's relaxation of the pair (`AddressWords.relaxed`).
+                ok = True
+                near.add(i + 1)
+                relaxed += 1
+            elif type_ is None:
+                ok = got == want
+            elif type_ == CALL26:
+                offset = (got & 0x3ffffff) - ((got & 0x2000000) << 1)
+                ok = got & ~0x3ffffff == want == 0x94000000 and pc + 4 * offset == address[symbol(dest)]
+                calls += 1
+            elif type_ == PAGE:
+                page = ((target(function, dest) >> 12) - (pc >> 12)) % (1 << 21)
+                ok = -(1 << 20) <= ((target(function, dest) >> 12) - (pc >> 12)) < 1 << 20 and \
+                    got == want | (page & 3) << 29 | (page >> 2) << 5
+            elif type_ == LOW:
+                ok = got == want | (target(function, dest) & 0xfff) << 10
+            else:
+                fail(f"{name} has an unchecked {type_} at {4 * i}")
+            if not ok:
+                raise Mismatch(f"{name} links {got:08x} at {4 * i}, not {want:08x} {type_ or ''} {dest or ''}".rstrip())
+        return calls, relaxed
+
+    calls = relaxed = 0
+    for name in functions:
+        try:
+            direct, near = check(name, linked(name))
+        except Mismatch as error:
+            fail(error)
+        calls += direct
+        relaxed += near
+    mutations(bodies, blocks, check, linked)
+    print(f"admin/linked-words: {len(functions) - len(bodies) - len(blocks)} RindIsa functions, "
+          f"{len(blocks)} bignum blocks, {len(registrations)} VG registrations ({len(bodies)} bodies), "
+          f"{len(tables)} VG tables, {calls} direct calls, {relaxed} relaxed address pairs, mutations rejected")
+
+
+main()

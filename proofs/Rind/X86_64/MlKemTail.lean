@@ -13,7 +13,8 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.x86
 polynomial's SHAKE128 input (`shake_input_pos`, `next_index_spec`):
 the Rust that `Rind.Aarch64.MlKemSample` proves aarch64's `sample_ntt` from
 and `Rind.X86_64.MlKemSample8x` x86_64's eight-way sampling.
-`admin/prove` writes aarch64's copy from this file by renaming the target.
+`admin/prove` writes aarch64's, armv7's, and portable's copies from this file by
+renaming the target.
 -/
 
 namespace rind.x86_64
@@ -225,8 +226,7 @@ theorem tail_inner_spec (M : List Byte) (c : ℕ) (bytes : Std.Array U8 168#usiz
 theorem block_of_squeeze (M : List Byte) (c : ℕ) (out : List U8)
     (hout : bv out = (sponge 168 shakePad M (168 * c + 168)).drop (168 * c)) : Block M c out := by
   intro i hi
-  rw [← getElem!_bv, hout, show sponge 168 shakePad M (168 * c + 168) =
-    (List.range (168 * c + 168)).map (xofByte M) from rfl, getElem!_pos _ i (by simp; omega)]
+  rw [← getElem!_bv, hout, ← shake128, shake128_map, getElem!_pos _ i (by simp; omega)]
   simp
 
 /-- What a turn of `tail_case`'s loop after block `c` leaves: the next

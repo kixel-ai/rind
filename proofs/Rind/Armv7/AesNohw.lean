@@ -1,8 +1,9 @@
 module
-public import Rind.Armv7.Funs
+public import Rind.Armv7.Aes.Funs
 public import Rind.Aes
 public import Rind.AesSbox
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale
 
 /-!
@@ -54,7 +55,7 @@ theorem shift_right_spec (N : I32) (a : U32) (h0 : 0 ≤ N.val) (h : N.val < 16)
     rw [hv] at r_post1; exact r_post1
 
 /-- A batch's byte at bit `p`. -/
-def low.portable.aes_nohw.Batch.byte (b : Batch) (p : Nat) : BitVec 8 :=
+def aes.low.portable.aes_nohw.Batch.byte (b : Batch) (p : Nat) : BitVec 8 :=
   bsByte b.w.val[0]!.bv b.w.val[1]!.bv b.w.val[2]!.bv b.w.val[3]!.bv b.w.val[4]!.bv b.w.val[5]!.bv
     b.w.val[6]!.bv b.w.val[7]!.bv p
 

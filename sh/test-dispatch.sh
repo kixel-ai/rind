@@ -46,10 +46,22 @@ EOF
 # each case below sets for itself.
 unset CHECK_QUEUE CHECK_MODULES
 
+# Ledger selection must include every hand-model quote input, while ordinary
+# documentation edits remain outside the quote-check scope.
+python3 - <<'EOF'
+import re
+line = next(line for line in open("sh/dispatch.sh") if line.startswith("module ledger "))
+pattern = line.split("'", 2)[1]
+for path in ("rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "admin/check-hand-model-quotes", "admin/check-quote.sh"):
+    assert re.search(pattern, path), path
+for path in ("docs/architecture.md", "rind-tests/tests/api.rs"):
+    assert not re.search(pattern, path), path
+EOF
+
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch}.sh "$fixture/sh/"
+cp sh/{ci,changed,dispatch,doctest-env}.sh "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -62,6 +74,24 @@ git init -q --template=
 touch doomed
 git add sh doomed
 commit 'Selector fixture'
+
+# The drop manifest scans every Rust source, including newly added modules.
+# Both the queue and the local dispatcher must notice an isolated addition.
+mkdir -p admin rind/src/mid
+cp "$root/quest.toml" .
+touch admin/drop-glue-test
+echo 'from pathlib import Path; Path("manifest-ran").touch()' >admin/drop-manifest
+git add quest.toml admin
+commit 'Drop manifest fixture'
+mkdir -p rind-low/src/low/x86_64
+for source in rind/src/mid/new.rs rind-low/src/low/x86_64/cpuid.rs; do
+    touch "$source"
+    quest test --tier pr --base HEAD --query | jq -e 'any(.include[]; .task == "drops")' >/dev/null
+    CHECK_MODULES=drops ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh check HEAD
+    test -f manifest-ran
+    rm "$source" manifest-ran
+done
+rm -r rind rind-low
 
 # A stacked PR's parent, which gh names, is the base.
 git update-ref refs/remotes/origin/main HEAD

@@ -47,14 +47,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ## Compilers and linkers
 
-### lld links BSS-PLT objects into a crashing ppc32 binary
-
-- **Breaks:** nixpkgs' `pkgsCross.ppc32` gcc is built without `--enable-secureplt`, so its objects, its `crtbeginS.o` included, use the BSS PLT. lld supports only the Secure PLT, yet links those objects without error into a binary that crashes. GNU ld detects them and copes.
-- **Reproduce:** `int main(void) { return 0; }` built with that gcc and `-fuse-ld=lld` crashes at exit under qemu-ppc, and runs with GNU ld.
-- **Workaround:** the `powerpc` shell in `flake.nix` passes `-C link-arg=-fuse-ld=bfd`, which gcc obeys over rustc's own `-fuse-ld`, so GNU ld links. Diagnosed in [kixel-ai/rind#580](https://github.com/kixel-ai/rind/pull/580).
-- **Reported:** no; LLVM's AI policy needs the poster's own words, and the maintainer declined to post it (2026-12-09). nixpkgs' gcc only keeps GCC's own default, so that half is a preference, not a bug.
-- **Goes when:** lld refuses or handles BSS-PLT objects and nixpkgs' ppc32 gcc emits the Secure PLT, or Rust links powerpc with the system linker.
-
 ### Build scripts cannot see ARM's `v7` target feature
 
 - **Breaks:** stable Rust leaves the unstable `v7` feature out of `CARGO_CFG_TARGET_FEATURE`, so a build script cannot tell an ARMv7 target from an earlier one by feature.
@@ -199,14 +191,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no.
 - **Goes when:** memcheck stops flagging it, checked when a test next wants `flat_map` under ctgrind on s390x.
 
-### Memcheck's origin tracking asserts on ppc32
-
-- **Breaks:** with `--track-origins=yes`, memcheck for 32-bit PowerPC stops with `the 'impossible' happened` in `get_otrack_shadow_offset_wrk` (`off=1936,sz=4`), so `admin/ctgrind`'s rerun of a failed test names no origin there. The first run's report stands.
-- **Reproduce:** a planted secret branch, under `admin/ctgrind unit --target powerpc-unknown-linux-gnu --release` in `nix develop .#ctgrind-powerpc`.
-- **Workaround:** none needed: the rerun only explains a failure the first run already reported.
-- **Reported:** no.
-- **Goes when:** memcheck maps that guest state offset on ppc32.
-
 ### Valgrind faults in nixpkgs' armhf dynamic loader
 
 - **Breaks:** armhf memcheck faults in nixpkgs’ glibc 2.44 loader before main, writing below the stack pointer. It happens under qemu-arm and [natively on arm64](https://github.com/kixel-ai/rind/actions/runs/49162821631).
@@ -324,7 +308,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **x86_64 workaround:** The indexed CBC loops and a single-stride GCM loop translate but regress at some sizes (see [the measurements](https://github.com/kixel-ai/rind/pull/1911)). `AesNohwCbcModel.lean` and `AesGcmModel.lean` quote the retained loops and call translated AES and CTR. In the indexed decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
 - **RSA:** In `VerifyingKey::to_pkcs1_der`, `?` on `Result<&mut [u8], Error>` translates to a pair pattern on the single result of `Try::branch`. An explicit match preserves the borrow. In `divide_exact_odd`, the inner subtraction loop hits the same loan join at `InterpMatchCtxs.ml:420` as CBC. `sub_masked` gives it a fresh borrow.
 - **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
-- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In the 32-bit P-256 and P-384 backends, fixed loops avoid zipped borrows. Each curve's product and order reduction share a multiply-add loop so the translator sees the same carry step at every word. In `mid/p384.rs`, `public_precomp_w5` copies each row by index because Aeneas cannot join the loop contexts of `as_chunks_mut::<18>().0.iter_mut().zip(r)`. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
+- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In the 32-bit P-256 and P-384 backends, fixed loops avoid zipped borrows. Each curve's product and order reduction share a multiply-add loop so the translator sees the same carry step at every word. In `mid/p384.rs`, `public_precomp_w5` copies each row by index because Aeneas cannot join the loop contexts of `as_chunks_mut::<18>().0.iter_mut().zip(r)`. Incremental AES-GCM's `State` (`mid/gcm_sealer.rs`) takes its key by argument at each step, since Aeneas cannot translate the borrow `GcmSealer` holds across mutable calls. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
 - **Reported:** per limitation, in that quest. No upstream report for the `reduce_rest` loan join. Posting to Aeneas requires maintainer approval.
 - **Goes when:** each limitation lifts, model by model.
 
@@ -556,14 +540,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `poly1305_finish` in `rind/src/low/portable/mac_poly1305.rs`, rind's copy of libcrux-poly1305 0.0.8's, takes its masks from copies of those two helpers at the end of that file, with their values hidden behind `low::ct::opaque`.
 - **Reported:** no.
 - **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks behind a value barrier, and a release carries it. libcrux-hacl-rs 0.0.7 marks both helpers `#[inline(never)]` for this reason, which rests on LLVM's inlining and interprocedural choices rather than hiding the values.
-
-### subtle's comparisons branch on 32-bit PowerPC
-
-- **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.1.0's `LookupTable::select` so branches on the secret window, as docs/platforms.md details, as do its field-element `ct_eq` in `sqrt_ratio_i`, `Scalar::is_canonical`, and its `Scalar == Scalar`, on each byte compared.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-powerpc`, with `admin/ctgrind`'s `powerpc-*` suppressions removed.
-- **Workaround:** none needed for the comparisons: rind's portable Ed25519 runs dalek's `is_canonical` and `sqrt_ratio_i` only on public signatures and keys it verifies or decodes. The table lookup has none, and [docs/platforms.md](docs/platforms.md) states that residual. `admin/ctgrind` suppresses only memcheck's conditional-branch reports with a curve25519-dalek frame on 32-bit PowerPC only (`admin/ctgrind-powerpc.supp`), so `ctgrind.yml`'s `powerpc` rows check rind's own code in the same tests.
-- **Reported:** no.
-- **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there; then `admin/ctgrind-powerpc.supp` goes too.
 
 ### nixpkgs' Lean cannot read Mathlib's cache
 

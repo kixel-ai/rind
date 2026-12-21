@@ -6,6 +6,7 @@ public import Rind.AesKw
 public import Rind.AesModesBytes
 public import Rind.Slice
 @[expose] public section
+open rind.armv7.symmetric rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!
@@ -500,18 +501,19 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesD
 
 theorem hw_ctr32Is (alg : Algorithm) (kw : List (BitVec 32)) (hw : low.arm.aesv8_armx.AesHwKey)
     (hk : hwRoundKeys hw = keyToRoundKeys alg kw) :
-    Ctr32Is low.arm.aesv8_armx.AesHwKey.Insts.RindLowGenericCtrCtr32 alg kw hw := fun ivec blocks =>
+    Ctr32Is low.arm.aesv8_armx.AesHwKey.Insts.RindLowGenericCtrCtr32 alg kw hw := fun ivec blocks _ =>
   aes_hw_ctr32_vale alg _ hw hk _ ivec (reverseBytesQuad32_involutive _).symm blocks
 
 theorem neon_ctr32Is (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.vpaes_armv7.NeonKey)
     (hk : NeonKeyed alg kw k) :
-    Ctr32Is low.arm.vpaes_armv7.NeonKey.Insts.RindLowGenericCtrCtr32 alg kw k := fun ivec blocks =>
+    Ctr32Is low.arm.vpaes_armv7.NeonKey.Insts.RindLowGenericCtrCtr32 alg kw k := fun ivec blocks _ =>
   neon_ctr32_vale alg _ k hk _ ivec (reverseBytesQuad32_involutive _).symm blocks
 
 /-- `aes_ctr::apply` is SP 800-38A's CTR mode under the key, from the counter
 block of the nonce and the big-endian `counter`, counting in its last 32 bits. -/
 theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey)
-    (hk : ModeKeyIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    (hk : ModeKeyIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
+    (hobj : inout.length < 2 ^ 63) :
     low.arm.aes_ctr.apply k nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
   have hnl : (bvs nonce.val).length = 12 := by simp
@@ -520,9 +522,9 @@ theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey
         (leBytesToQuad32 (bvs nonce.val ++ be32 ((counter.val + j / 16) % 2 ^ 32)))))[j % 16]!) ?_ ?_
   · rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩
     · simp only [low.arm.aes_ctr.apply]
-      exact ctr_blocks_spec _ alg key hw (hw_ctr32Is alg _ hw h) nonce counter inout
+      exact ctr_blocks_spec _ alg key hw (hw_ctr32Is alg _ hw h) nonce counter inout hobj
     · simp only [low.arm.aes_ctr.apply]
-      exact ctr_blocks_spec _ alg key nk (neon_ctr32Is alg _ nk h) nonce counter inout
+      exact ctr_blocks_spec _ alg key nk (neon_ctr32Is alg _ nk h) nonce counter inout hobj
   rintro r ⟨hl, hj⟩
   have hrl : r.val.length = inout.val.length := hl
   apply List.ext_getElem (by simp [aesCtr, bvs, hrl])

@@ -112,7 +112,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
 | BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
 | OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
-| HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
+| HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs |
 | pyca/verified-garbage | `c692639e134f` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
@@ -248,9 +248,9 @@ establishes, and what it does not:
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
   declarations in a fresh kernel and checks their transitive axioms. This
-  includes [AArch64 RSA public precomputation](../../proofs/verified-garbage/VgOwned/Rsa/AArch64.lean),
-  whose local registration binds the cleanup proof to the program printed
-  for the assembly check. Both the Lean and ArmPilot replays check every
+  includes [rind's VG registrations](../../proofs/README.md#verified-garbages-models).
+  For each assembly root Lean binds the verified code to the program the
+  printer uses for the assembly check. Both the Lean and ArmPilot replays check every
   `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
   regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
@@ -280,11 +280,13 @@ establishes, and what it does not:
   fails on any byte left nonzero, and `rind-tests/tests/heap_scratch.rs` fails on a
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
-  itself and the heap blocks it frees. [Release ELF proofs](../../proofs/README.md#release-drop-glue)
-  cover one optimized Linux x86_64 and aarch64 instantiation (aborting
-  panics, no LTO) of
-  `drop_in_place` for `agreement::PrivateKey`, `agreement::SharedSecret`,
-  `hmac::Key` and `ed25519::KeyPair`, including field drops and padding.
+  itself and the heap blocks it frees. The [release ELF certificates](../../proofs/README.md#release-drop-glue)
+  cover all 70 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
+  and aarch64, each compiled with optimizations, aborting panics and no LTO.
+  The boxed entries cover the freed block. The others cover the whole value
+  and any blocks it frees. `admin/drop-manifest` checks that they name every
+  type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
+  and under SDE or qemu-aarch64 and matches each drop to a lifted path.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
@@ -335,9 +337,7 @@ still reaches each.
 Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
-  ✓, such as RSAZ, the exponentiation's
-  `bn_power5` and `bn_powerx5`, and all of
-  armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
+  ✓, such as all of armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
   `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
   `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
@@ -353,16 +353,17 @@ Hand-written arithmetic no proof covers, by where it came from:
   shown in Lean to be FIPS 197's equivalent inverse cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
-  routine. For the Linux aarch64 fallback, [NeonModel](../../proofs/Rind/Aarch64/NeonModel.lean)
-  quotes the VPAES and NEON GHASH wrappers. [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
-  relates the modeled results to the assembly stores. The proofs trust
-  the wrappers to pass the modeled pointers and lengths. CTR takes a
-  block count, while CBC and GHASH take byte counts.
+  routine. For the Linux aarch64 fallback, Aeneas translates the VPAES and
+  NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
+  binds each raw-pointer call to its assembly entry state under the
+  `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms. CTR takes a
+  block count, while CBC and GHASH take byte counts, each below Rust's
+  object bound of 2^63 bytes.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
   and the generated `AssemblyLinked` calls against the Rust entry layout
-  and returned bytes. The wrapper theorems apply `aapcs64_call` to
+  and returned bytes. The wrapper theorems apply `aapcs64_call.chacha20poly1305` to
   `seal_correct` and `open_correct` within Rust's object bounds. Its
   copies of aws-lc's x86_64 seal and open have functional and constant-time
   proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`
@@ -433,8 +434,8 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
-| `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
+| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
+| `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |

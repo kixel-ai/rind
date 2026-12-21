@@ -3,29 +3,98 @@ public import Rind.BytesLayout
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Generated.AssemblyLinked
 public import Rind.Aarch64.AesGcm192Binding
+public import Rind.Aarch64.Argon2Binding
+public import Rind.Aarch64.PointSelectBinding
+public import Rind.Aarch64.VpaesBinding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
 namespace rind.aarch64
 open rind.aarch64.asm
 
-/-- Extern calling conventions awaiting operand extraction. -/
-inductive ManualLinked : {α : Type} → abi.Call I α → Prop where
+/- Extern calls awaiting operand extraction. Keep each family closed and
+separate: an axiom depends on every constructor of its input relation. -/
+
+inductive Argon2Linked : {α : Type} → abi.Call I α → Prop where
+  | argon2 (sha x y out) : Argon2Linked (argon2.invocation sha x y out)
+
+inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
   | gcm192 (enc) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec keys table)
       (h0 : 0 < blocks.length) (hn : blocks.length < 2 ^ 57) :
-      ManualLinked (gcm8x192.invocation enc blocks tag ivec keys table)
+      AesGcmLinked (gcm8x192.invocation enc blocks tag ivec keys table)
 
-/-- The two generators and the remaining extern calls exhaust the allowed
-programs, execution relations and layouts. -/
-inductive Linked : {isa : ISA} → {α Code : Type} → {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
-  | assembly {isa α Code run} {c : abi.Invocation isa α Code run} : AssemblyLinked c → Linked c
-  | vg {α} {c : abi.Call VG.AArch64.isa α} : VgLinked c → Linked c
-  | manual {α} {c : abi.Call I α} : ManualLinked c → Linked c
+inductive PointSelectLinked : {α : Type} → abi.Call I α → Prop where
+  | pointSelect (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8)
+      (size : table.length = 288) : PointSelectLinked (pointSelect.call z table index)
 
-/-- Rust enters the linked AArch64 code with its declared arguments,
-permissions and stack space, and observes its specified output locations. -/
-axiom aapcs64_call {isa : ISA} {α Code : Type} {run} {c : abi.Invocation isa α Code run} :
-    Linked c → abi.Sound c
+section
+open vpaes rind.aarch64.aes.low.aarch64.vpaes_armv8 Rind.AArch64.Vpaes
+
+/-- A Rust object spans at most `isize::MAX` bytes, so a slice of blocks
+spans fewer than 2^63 and leaves room for the key, tables and stack. -/
+inductive VpaesLinked : {α : Type} → abi.Call I α → Prop where
+  | set_encrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
+      VpaesLinked (keyCall (set_encrypt_key_asm key ⟨keyBits a⟩ ⟨Std.Array.repeat 60#usize 0#u32, 0#u32⟩)
+        encView false a key)
+  | set_decrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
+      VpaesLinked (keyCall (set_decrypt_key_asm key ⟨keyBits a⟩ ⟨Std.Array.repeat 60#usize 0#u32, 0#u32⟩)
+        decView true a key)
+  | encrypt {a kw k} (h : KeyIs a kw k) (b) :
+      VpaesLinked (blockCall (encrypt_asm k b (Std.Array.repeat 16#usize 0#u8)) false a kw b)
+  | decrypt {a kw k} (h : DecKeyIs a kw k) (b) :
+      VpaesLinked (blockCall (decrypt_asm k b) true a kw b)
+  | ctr {a kw k} (h : KeyIs a kw k) (iv) (blocks : Slice Block) (hn : 16 * blocks.length < 2 ^ 63) :
+      VpaesLinked (modeCall (ctr32_asm k iv blocks) id .ctr a kw iv blocks)
+  | cbc {a kw K} {key : K} {m} (h : CbcSchedule a kw key m) (iv) (blocks : Slice Block)
+      (bytes : Usize) (len : bytes.val = 16 * blocks.length) (hn : bytes.val < 2 ^ 63) :
+      VpaesLinked (modeCall (cbc_asm blocks bytes key iv (if m = .dec then 0#i32 else 1#i32)) Prod.fst
+        m a kw iv blocks)
+
+end
+
+/-- The Rust wrapper skips an empty fold, and Rust bounds the blocks as for
+`VpaesLinked`. -/
+inductive GhashNeonLinked : {α : Type} → abi.Call I α → Prop where
+  | init (h : Std.Array U64 2#usize) : GhashNeonLinked (ghashNeon.initCall h)
+  | ghash (xi t) (bs : Slice vpaes.Block) (hne : 0 < bs.length) (hn : 16 * bs.length < 2 ^ 63) :
+      GhashNeonLinked (ghashNeon.ghashCall xi t bs)
+
+/- Rust enters each linked program with its declared arguments, permissions
+and stack space and observes its output locations. Execution, frame and
+readback correctness remain proof obligations of each wrapper. -/
+axiom aapcs64_call.chacha20poly1305 {isa α Code run} {c : abi.Invocation isa α Code run} :
+    ChaCha20Poly1305Linked c → abi.Sound c
+axiom aapcs64_call.compare {isa α Code run} {c : abi.Invocation isa α Code run} :
+    CompareLinked c → abi.Sound c
+axiom aapcs64_call.mixadd {isa α Code run} {c : abi.Invocation isa α Code run} :
+    MixAddLinked c → abi.Sound c
+axiom aapcs64_call.mldsa {isa α Code run} {c : abi.Invocation isa α Code run} :
+    MlDsaLinked c → abi.Sound c
+
+axiom aapcs64_call.vgchacha20 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgChaCha20Linked c → abi.Sound c
+axiom aapcs64_call.vgchacha20poly1305 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgChaCha20Poly1305Linked c → abi.Sound c
+axiom aapcs64_call.vgrsa {α} {c : abi.Call VG.AArch64.isa α} :
+    VgRsaLinked c → abi.Sound c
+axiom aapcs64_call.vgsha512 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgSha512Linked c → abi.Sound c
+axiom aapcs64_call.vgpbkdf2 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgPbkdf2Linked c → abi.Sound c
+axiom aapcs64_call.vgp256 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgP256Linked c → abi.Sound c
+axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
+    VgP384Linked c → abi.Sound c
+
+axiom aapcs64_call.aesgcm {α} {c : abi.Call I α} :
+    AesGcmLinked c → abi.Sound c
+axiom aapcs64_call.argon2 {α} {c : abi.Call I α} :
+    Argon2Linked c → abi.Sound c
+axiom aapcs64_call.ghashneon {α} {c : abi.Call I α} :
+    GhashNeonLinked c → abi.Sound c
+axiom aapcs64_call.pointselect {α} {c : abi.Call I α} :
+    PointSelectLinked c → abi.Sound c
+axiom aapcs64_call.vpaes {α} {c : abi.Call I α} :
+    VpaesLinked c → abi.Sound c
 
 end rind.aarch64

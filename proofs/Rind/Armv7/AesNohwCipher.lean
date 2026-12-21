@@ -1,6 +1,7 @@
 module
 public import Rind.Armv7.AesNohwBatch
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale
 
 /-!
@@ -17,7 +18,7 @@ open low.portable.aes_nohw
 instance : Inhabited Batch := ⟨{ w := Std.Array.repeat 8#usize 0#u32 }⟩
 
 /-- The round keys a schedule holds for block `i` of a batch. -/
-def low.portable.aes_nohw.Schedule.roundKeys (s : Schedule) (i : Nat) : List Quad32 :=
+def aes.low.portable.aes_nohw.Schedule.roundKeys (s : Schedule) (i : Nat) : List Quad32 :=
   s.keys.val.map (·.block i)
 
 theorem roundKeys_get (s : Schedule) (i r : Nat) (hr : r < 15) :

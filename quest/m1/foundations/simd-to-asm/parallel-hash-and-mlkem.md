@@ -28,11 +28,32 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
   `sha_tail.rs`. SHA-256 returns its two SHA-NI outputs as a byte array.
   The HOL Light binding checks their order.
 - AArch64 SHA-1 and x86_64 AVX2 SHA-1 now use aws-lc assembly.
+- The x86_64 four-way SHAKE256 output transpose uses AVX2 assembly.
+  One word-packing loop replaces the `shared` and `row` pointer models.
+  The full s2n-bignum four-state path cost 10–14% on SLH-DSA-SHAKE-128f
+  on desktop, so keep the states interleaved across the permutation.
+- The x86_64 four-way SHAKE256 AVX2 rounds run one assembly block, proven
+  over RindIsa against Keccak-f[1600] with pointer-only leakage. Against the
+  intrinsic rounds, paired SLH-DSA-SHAKE-128f runs on desktop took 0.4–0.8%
+  longer, within noise. The AVX-512 VL copy keeps the intrinsic rounds.
+- x86_64 eight-way SHA-256 runs one AVX2 assembly block, proven over
+  RindIsa against FIPS 180-4 with pointer-only leakage. `Sha256x8Model`,
+  its Sha256x8Ops translation, and the `Simd.lean` models only it used are
+  gone. With SHA-NI disabled, paired SLH-DSA-SHA2-128s/f runs on desktop
+  took 7–10% less time than the intrinsics.
+- Four- and eight-way x86_64 SHAKE256 share one AVX2 block that transposes
+  four states and writes their four digests directly to the caller. The
+  transpose and store hand models are gone. The block leaks only the output
+  address. On azure-x64, paired SLH-DSA-SHAKE runs took at most 1.14% longer
+  on AVX-512. AVX2 verification of 128f measured 4.03% longer once, then
+  −0.90% to +0.11% across three paired repeats. All other AVX2 rows took
+  at most 1.65% longer in the full run.
 
 ### Remains
 
-- Replace x86_64 parallel SHA-256, multi-way Keccak, and the eight-way ML-KEM
-  sampler intrinsics with proven assembly and retire the corresponding models.
+- Replace x86_64 multi-way Keccak and the eight-way ML-KEM sampler
+  intrinsics with proven assembly and retire the corresponding models.
+  Four-way SHAKE256 still needs its word packing and AVX-512 VL rounds.
 - Replace the x86_64 SHA-NI compressor and register-padded finish together.
   Passing a stack-padded block to aws-lc slowed 32-byte SHA-1 by 36% and
   64-byte SHA-1 by 14% in paired measurements, above the 3% budget.

@@ -33,7 +33,7 @@ macro_rules! asm_call {
 /// sixteen and the eight working variables rotated one place from the round
 /// before, so they rename instead of moving. The portable SHA-256 and
 /// SHA-512 bodies use it.
-#[cfg(any(test, all(rind_backend = "portable", not(rind_sha256_iram))))]
+#[cfg(any(test, rind_backend = "portable"))]
 macro_rules! sixteen {
     ($round:ident, $a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident) => {
         $round!(0, $a, $b, $c, $d, $e, $f, $g, $h);
@@ -180,8 +180,9 @@ mod generic {
     ))]
     pub(crate) mod mul16;
     // x86_64's separate-pass Poly1305 (for CPUs without SSE4.1 or AVX2),
-    // the scalar half of x86_64/aarch64 `Unbounded`, and the 64-bit portable
-    // backend's. Every backend's tests check `poly1305_32`.
+    // the 64-bit backends' streaming Poly1305, and the 64-bit portable
+    // backend's.
+    // Every backend's tests check `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
         rind_backend = "aarch64",
@@ -193,8 +194,6 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305;
-    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-    pub(crate) mod poly1305_simd;
     // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
     // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
     // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed
@@ -216,13 +215,11 @@ mod generic {
     #[cfg(any(rind_backend = "portable", test))]
     pub(super) mod sha1;
     #[cfg(any(
-        all(rind_backend = "portable", not(rind_sha256_iram)),
+        rind_backend = "portable",
         all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
     ))]
     pub(super) mod sha256;
-    // FIPS 180-4 §4.2.2, one copy. The ESP-IDF Xtensa compressor and the
-    // portable one above read it. Other builds compile no reader, so the
-    // table stays out there: clippy denies an unused static.
+    // Only builds with the generic compressor need the FIPS 180-4 §4.2.2 table.
     #[cfg(any(
         rind_backend = "portable",
         all(test, any(rind_backend = "arm", rind_backend = "x86_64"))

@@ -1,17 +1,15 @@
 module
 public import Rind.X86_64.Funs
+public import Rind.X86_64.AesOps.KeyBits
 public import Rind.X86_64.AesOps.Types
 public import Rind.X86_64.AesModesCpu
 public import Rind.X86_64.AesNohwModel
+public import Rind.X86_64.VpaesModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 namespace rind.x86_64
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.ctr32
-  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
 
 /-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesLow`
 restates its HOL Light theorem. -/

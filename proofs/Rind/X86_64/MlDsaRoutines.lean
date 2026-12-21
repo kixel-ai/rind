@@ -22,7 +22,7 @@ public import Rind.Spec
 The generated contracts describe the opaque Rust calls the translated wrappers
 in `low::x86_64::mldsa` make once `HaveAvx2::check` finds AVX2 (`HasAvx2`).
 The pointwise product and multiply-accumulates come from rind's Lean proofs
-of the emitted blocks through `sysv_x86_64_call`, including overlapping inputs. The other contracts
+of the emitted blocks through `sysv_x86_64_call.mldsa`, including overlapping inputs. The other contracts
 come from s2n-bignum's HOL Light theorems at aa59eba4.
 A `&mut` result cannot overlap an input, the routine's code, or its table, the
 routine's stack lies below the caller's frame, and total correctness

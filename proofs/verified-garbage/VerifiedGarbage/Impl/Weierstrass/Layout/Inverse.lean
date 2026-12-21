@@ -65,14 +65,7 @@ end Curve
 
 /-! ## The curves -/
 
-def p192 : Curve := { W := Spec.P192.curve, curve := "p192", k := 4, desc := "P-192", tmp := 2 }
-
-def p224 : Curve := { W := Spec.P224.curve, curve := "p224", k := 4, desc := "P-224", tmp := 2 }
-
 def p256 : Curve := { W := Spec.P256.curve, curve := "p256", k := 4, desc := "P-256", tmp := 2 }
-
-def secp256k1 : Curve :=
-  { W := Spec.Secp256k1.curve, curve := "secp256k1", k := 4, desc := "secp256k1", tmp := 2 }
 
 def p384 : Curve := { W := Spec.P384.curve, curve := "p384", k := 6, desc := "P-384", tmp := 83 }
 
@@ -81,28 +74,6 @@ inversion keeps `9 k` words and the registers it saves there. -/
 def p521 : Curve :=
   { W := Spec.P521.curve, curve := "p521", k := 9, desc := "P-521", tmp := 55, workExtra := 72 }
 
-def brainpoolp224r1 : Curve :=
-  { W := Spec.BrainpoolP224r1.curve, curve := "brainpoolp224r1", k := 4, desc := "brainpoolP224r1",
-    tmp := 2 }
-
-def brainpoolp256r1 : Curve :=
-  { W := Spec.BrainpoolP256r1.curve, curve := "brainpoolp256r1", k := 4, desc := "brainpoolP256r1",
-    tmp := 2 }
-
-def brainpoolp320r1 : Curve :=
-  { W := Spec.BrainpoolP320r1.curve, curve := "brainpoolp320r1", k := 5, desc := "brainpoolP320r1",
-    tmp := 2 }
-
-def brainpoolp384r1 : Curve :=
-  { W := Spec.BrainpoolP384r1.curve, curve := "brainpoolp384r1", k := 6, desc := "brainpoolP384r1",
-    tmp := 83 }
-
-def brainpoolp512r1 : Curve :=
-  { W := Spec.BrainpoolP512r1.curve, curve := "brainpoolp512r1", k := 8, desc := "brainpoolP512r1",
-    tmp := 2, workExtra := 48 }
-
-/-- Every curve. -/
-def curves : List Curve := [p192, p224, p256, secp256k1, p384, p521, brainpoolp224r1,
-  brainpoolp256r1, brainpoolp320r1, brainpoolp384r1, brainpoolp512r1]
+def curves : List Curve := [p256, p384, p521, ]
 
 end VG.Impl.Weierstrass.Inverse

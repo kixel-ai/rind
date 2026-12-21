@@ -3,7 +3,7 @@ module
 public import VerifiedGarbage.Proof.MlKem.AArch64.KemEnc
 public import VerifiedGarbage.Proof.MlKem.AArch64.Dot.Table
 public import VerifiedGarbage.Proof.MlKem.AArch64.KgCommon
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 public import VerifiedGarbage.Impl.MlKem.AArch64.Noise
 public import VerifiedGarbage.Proof.MlKem.AArch64.Noise.Layout
 import VerifiedGarbage.Proof.Framework.Offset

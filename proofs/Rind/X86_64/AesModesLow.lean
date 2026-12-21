@@ -151,7 +151,7 @@ theorem toNat_leBytesToQuad32_ctr (n : List (BitVec 8)) (hn : n.length = 12) (c 
     have := Nat.ofDigits_lt_base_pow_length (b := 256) (l := n.map BitVec.toNat) (by norm_num)
       (by simp only [List.mem_map]; rintro _ ⟨x, -, rfl⟩; exact x.isLt)
     simpa [hn] using this
-  rw [leBytesToQuad32, BitVec.toNat_setWidth, rind.spec.toNat_fromLEBytes, List.map_append,
+  rw [leBytesToQuad32, rind.exec.packLE_eq, BitVec.toNat_setWidth, rind.spec.toNat_fromLEBytes, List.map_append,
     Nat.ofDigits_append, be32_eq]
   simp only [List.map_cons, List.map_nil, Nat.ofDigits_cons, Nat.ofDigits_nil, BitVec.toNat_ofNat,
     List.length_map, hn]

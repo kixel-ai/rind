@@ -9,12 +9,13 @@
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
 //! cosimulates. `proofs/Rind/X86_64/VgChaCha20.lean` carries VG's theorems
-//! to these wrappers through the shared `sysv_x86_64_call` rule, and
+//! to these wrappers through `sysv_x86_64_call.vgchacha20`, and
 //! `proofs/Rind/X86_64/ChaCha20Cipher.lean` proves the bytes `cipher` writes
 //! at every length the block counter covers on those, HACL*'s rounds, and the
 //! aws-lc SSSE3 routine. `proofs/Rind/X86_64/ChaCha20Ssse3Proof.lean`
 //! proves the Linux x86_64 GNU object's in-place RFC 8439 encryption
-//! and secret-independent branch and address trace.
+//! and secret-independent branch and address trace. The SSSE3 wrapper
+//! uses `sysv_x86_64_call.chacha20`.
 
 use core::mem::MaybeUninit;
 
@@ -277,8 +278,6 @@ unsafe extern "sysv64" fn chacha20_ctr32_ssse3_4x(
 mod tests {
     use super::*;
     use crate::low::ct;
-    use crate::low::x86_64::adx_mux::tests::Rng;
-    use crate::low::x86_64::ct_sde;
 
     // The CPU's fastest path hides the others from every other test, so
     // each path the CPU can run is checked against HACL*'s rounds directly,
@@ -390,21 +389,23 @@ mod tests {
         assert_eq!(past, [0; 65]);
     }
 
-    // verified-garbage's AVX-512 VL routine, which valgrind cannot run, with
-    // a secret key, nonce, and message, for `admin/ct-sde`: its wide loop
-    // and a tail of single blocks and a partial one. The block counter is
-    // public, and VG's contract lets the time depend on it.
+    // Both routines take the whole message. Only the initial counter
+    // is public, since apply may observe the remaining keystream length.
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_chacha20() {
-        let mut rng = Rng(ct_sde::seed());
-        let t = HaveAvx512Vl::check().expect("AVX-512 VL");
-        let key: [u32; 8] = core::array::from_fn(|_| rng.next() as u32);
-        let mut nonce: [u32; 4] = core::array::from_fn(|_| rng.next() as u32);
-        nonce[0] = 1;
-        let mut msg: Vec<u8> = (0..1024 + 512 + 3 * 64 + 9)
-            .map(|_| rng.next() as u8)
-            .collect();
-        ct_sde::traced(|| cipher_vg(Vg::Avx512Vl(t), &key, &nonce, &mut msg));
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_chacha20_vg() {
+        let wide = crate::low::force_vg_contracts().chacha20;
+        let avx2 = HaveAvx2::check().unwrap();
+        crate::low::ct_binsec::checked(|| {
+            let mut nonce = ct::into_secret([2; 16]);
+            nonce[..4].copy_from_slice(&3u32.to_le_bytes());
+            let mut cipher = ChaCha20::new(&ct::into_secret([1; 32]), &nonce);
+            for vg in [Vg::Avx2(avx2), Vg::Avx512Vl(wide)] {
+                cipher.vg = Some(vg);
+                let mut msg = ct::into_secret([4; VG_MIN_LEN + 1]);
+                cipher.cipher(&mut msg);
+                core::hint::black_box(msg);
+            }
+        });
     }
 }

@@ -1,9 +1,10 @@
 module
 public import Rind.Armv7.AesHw
-public import Rind.Armv7.Funs
+public import Rind.Armv7.Aes.Funs
 public import Rind.GcmCounter
 public import Rind.Slice
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-! The shared `generic::ctr::blocks` proof for both Arm translations.
@@ -15,7 +16,8 @@ namespace rind.armv7
 block, as the translated code constructs it at the start and again at the
 tail. -/
 def Ctr32Is {K : Type} (inst : low.generic.ctr.Ctr32 K) (alg : Algorithm) (kw : List (BitVec 32)) (k : K) : Prop :=
-  ∀ (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)),
+  ∀ (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+      (_hobj : 16 * blocks.length < 2 ^ 63),
     inst.ctr32 k ivec blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val = loadBytes blocks.val[i]!.val ^^^
         aesEncrypt alg kw (reverseBytesQuad32 (inc32 (reverseBytesQuad32 (loadBytes ivec.val)) i)) ⦄
@@ -26,7 +28,8 @@ def Ctr32Is {K : Type} (inst : low.generic.ctr.Ctr32 K) (alg : Algorithm) (kw : 
 cipher of counter block `j / 16`: the nonce, then the count from `counter`,
 big-endian, modulo `2^32`. -/
 theorem ctr_blocks_spec {K : Type} (inst : low.generic.ctr.Ctr32 K) (alg : Algorithm) (key : List (BitVec 8)) (k : K)
-    (hk : Ctr32Is inst alg (seqNat8ToSeqNat32LE key) k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    (hk : Ctr32Is inst alg (seqNat8ToSeqNat32LE key) k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
+    (hobj : inout.length < 2 ^ 63) :
     low.generic.ctr.blocks inst k nonce counter inout ⦃ r =>
       r.length = inout.length ∧ ∀ j < inout.length, (r.val[j]!).bv = (inout.val[j]!).bv ^^^
         (leQuad32ToBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key)
@@ -40,6 +43,7 @@ theorem ctr_blocks_spec {K : Type} (inst : low.generic.ctr.Ctr32 K) (alg : Algor
   all_goals try (
     have htl : tail.val.length ≤ 16 := by rw [blocks_post2, List.length_drop, hil]; omega
     simpa using htl)
+  case _hobj => rw [show s11.length = 1 by simp [Slice.length, s11_post]]; omega
   all_goals
     have hivl : (index_mut_back1 s5).val = nonce.val ++ a.val := by
       rw [s3_post2, s5_post, s4_post, s2_post, s1_post, s_post2, Std.Array.val_to_slice,

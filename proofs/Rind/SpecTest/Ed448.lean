@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.Ed448Test
 public import Rind.Curve448
 public import Rind.Curve448Group
 public import Rind.SpecTest.Nist
@@ -26,8 +27,6 @@ specification (zero `sorry`, zero extra axioms):
 open Aeneas Aeneas.Std rind.curve448_group
 
 namespace rind.spec
-
-instance : DecidablePred ed448OnCurve := fun P => by unfold ed448OnCurve; infer_instance
 
 local notation "Fp448" => ZMod p448
 
@@ -115,23 +114,6 @@ theorem ed448Encode_inj {P Q : Ed448Point} (hP : ed448OnCurve P) (hQ : ed448OnCu
     rw [c1, c2, ed448_x_sq e1, ed448_x_sq e2]
   congr 1; omega
 
-/-- RFC 8032 §5.2.3 candidate decompression of `n` before checking curve membership and encoding. -/
-def ed448Candidate (n : Nat) : Ed448Point :=
-  let p := p448
-  let y := n % 2 ^ 455
-  let y2 := y * y % p
-  let u := (1 + p - y2) % p
-  let v := (1 + 39081 * y2) % p
-  let w := u * nist.invC p v % p
-  let x0 := powMod p 448 w ((p + 1) / 4)
-  let x := if x0 % 2 = n / 2 ^ 455 % 2 then x0 else (p - x0) % p
-  ((x : Int), (y : Int))
-
-/-- Executable `ed448Decode`: returns `some P` iff `n` is a valid canonical point encoding. -/
-def ed448DecodeC (n : Nat) : Option Ed448Point :=
-  let P := ed448Candidate n
-  if ed448OnCurve P ∧ ed448Encode P = n then some P else none
-
 private theorem ed448DecodeC_sound {n : Nat} {P : Ed448Point} (h : ed448DecodeC n = some P) :
     ed448Decode n = P := by
   dsimp only [ed448DecodeC] at h
@@ -178,7 +160,7 @@ private theorem ed448Candidate_eq {n : Nat} {P : Ed448Point}
     rw [hv, ZMod.natCast_mod]; push_cast; rw [hy2F, d448_cast_eq]; ring
   have hvlt : v < p448 := Nat.mod_lt _ p448_pos
   have hinv : (nist.invC p448 v : Fp448) = (v : Fp448)⁻¹ := by
-    simp only [nist.invC, hvlt, ↓reduceIte, ZMod.natCast_val, ZMod.cast_id', id_eq]
+    simp only [nist.invC_eq, hvlt, ↓reduceIte, ZMod.natCast_val, ZMod.cast_id', id_eq]
   set w := (1 + p448 - y2) % p448 * nist.invC p448 v % p448 with hw
   have hwF : (w : Fp448) = X ^ 2 := by
     rw [hw, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_mod,
@@ -239,12 +221,6 @@ theorem ed448DecodeC_spec (n : Nat) :
 
 /-! ## Fast executable Edwards448 group operations proven equal to `ed448Add` / `ed448Pow` -/
 
-/-- Convert a projective representation `(X, Y, Z)` back to canonical affine `Ed448Point`. -/
-def projToAffineC (P : Nat × Nat × Nat) : Ed448Point :=
-  let (X, Y, Z) := P
-  let zInv := nist.invC p448 (Z % p448)
-  (((X % p448 * zInv % p448 : Nat) : Int), ((Y % p448 * zInv % p448 : Nat) : Int))
-
 private theorem projToAffineC_spec {P : Nat × Nat × Nat} {Q : UntwPoint d448F}
     (h : ProjRep P Q) : projToAffineC P = ofUntwPoint Q := by
   obtain ⟨X, Y, Z⟩ := P
@@ -253,7 +229,7 @@ private theorem projToAffineC_spec {P : Nat × Nat × Nat} {Q : UntwPoint d448F}
   have hZmod : ((Z % p448 : Nat) : Fp448) = (Z : Fp448) := ZMod.natCast_mod Z p448
   have hZlt : Z % p448 < p448 := Nat.mod_lt Z p448_pos
   have hinv : (nist.invC p448 (Z % p448) : Fp448) = (Z : Fp448)⁻¹ := by
-    simp only [nist.invC, hZlt, ↓reduceIte, ZMod.natCast_val, ZMod.cast_id', id_eq, hZmod]
+    simp only [nist.invC_eq, hZlt, ↓reduceIte, ZMod.natCast_val, ZMod.cast_id', id_eq, hZmod]
   have hxf : ((X % p448 * nist.invC p448 (Z % p448) % p448 : Nat) : Fp448) = Q.1.1 := by
     rw [ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_mod, hinv, hX]
     exact mul_inv_cancel_right₀ hZ Q.1.1
@@ -276,29 +252,17 @@ private theorem affine_projRep {P : Ed448Point} (hP : ed448OnCurve P) :
   · dsimp only [toUntwPoint]
     rw [Nat.cast_one, mul_one, ← Int.cast_natCast, Int.toNat_of_nonneg hP.2.2.1]
 
-/-- Fast executable untwisted Edwards448 addition. -/
-def ed448AddC (P Q : Ed448Point) : Ed448Point :=
-  projToAffineC (projAddNat (P.1.toNat, P.2.toNat, 1) (Q.1.toNat, Q.2.toNat, 1))
-
 theorem ed448AddC_eq {P Q : Ed448Point} (hP : ed448OnCurve P) (hQ : ed448OnCurve Q) :
     ed448AddC P Q = ed448Add P Q := by
   unfold ed448AddC
   rw [projToAffineC_spec (projAddNat_spec (affine_projRep hP) (affine_projRep hQ)),
       ← ed448Add_ofUntwPoint, ofUntwPoint_toUntwPoint, ofUntwPoint_toUntwPoint]
 
-/-- Fuelled executable scalar multiplication. -/
-def ed448PowFuel (P : Ed448Point) (fuel n : Nat) : Ed448Point :=
-  projToAffineC (projMulNat (P.1.toNat, P.2.toNat, 1) fuel n)
-
 theorem ed448PowFuel_eq {P : Ed448Point} (hP : ed448OnCurve P) (fuel n : Nat) (hlt : n < 2 ^ fuel) :
     ed448PowFuel P fuel n = ed448Pow P n := by
   unfold ed448PowFuel
   rw [projToAffineC_spec (projMulNat_spec (affine_projRep hP) fuel n hlt),
       ← ed448Pow_ofUntwPoint, ofUntwPoint_toUntwPoint]
-
-/-- Fast executable untwisted Edwards448 scalar multiplication (`O(log n)` projective steps + 1 inversion). -/
-def ed448PowC (P : Ed448Point) (n : Nat) : Ed448Point :=
-  ed448PowFuel P (n.log2 + 1) n
 
 theorem ed448PowC_eq {P : Ed448Point} (hP : ed448OnCurve P) (n : Nat) :
     ed448PowC P n = ed448Pow P n :=
@@ -322,41 +286,23 @@ theorem ed448OnCurve_add {P Q : Ed448Point} (hP : ed448OnCurve P) (hQ : ed448OnC
 
 /-! ## Executable PureEd448 keygen, signing, verification, and small-order check -/
 
-/-- Executable `ed448PublicKey`. -/
-def ed448PublicKeyC (seed : List U8) : List U8 :=
-  leBytesOf448 57 (ed448Encode (ed448PowC ed448B (ed448Scalar seed)))
+private theorem leNumC_eq (bs : List U8) : leNat bs = leNumC (bs.map (·.bv)) := by
+  rw [leNat, leNumC, exec.digits_eq, List.map_map]; rfl
 
-theorem ed448PublicKeyC_eq (seed : List U8) : ed448PublicKeyC seed = ed448PublicKey seed := by
-  unfold ed448PublicKeyC ed448PublicKey
-  rw [ed448PowC_eq ed448B_onCurve]
+private theorem leBytes448_eq (k n : Nat) : (leBytesOf448 k n).map (·.bv) = leBytesC k n := by
+  rw [leBytesOf448, leBytesC, List.map_map]; rfl
 
-/-- Executable `ed448Sign`. -/
-def ed448SignC (seed msg : List U8) : List U8 :=
-  let h := shake256 (u8ToBytes seed) 114
-  let prefixBytes := h.drop 57
-  let r := leNat (bytesToU8 (shake256 (ed448Dom4Pure ++ prefixBytes ++ u8ToBytes msg) 114)) % n448
-  let R := leBytesOf448 57 (ed448Encode (ed448PowC ed448B r))
-  let pubKey := ed448PublicKeyC seed
-  let k := leNat (bytesToU8 (shake256 (ed448Dom4Pure ++ u8ToBytes R ++ u8ToBytes pubKey ++ u8ToBytes msg) 114)) % n448
-  R ++ leBytesOf448 57 ((k * ed448Scalar seed + r) % n448)
+private theorem map_bytesToU8 (bs : List Byte) : (bytesToU8 bs).map (·.bv) = bs := by
+  simp [bytesToU8, List.map_map, Function.comp_def]
 
-theorem ed448SignC_eq (seed msg : List U8) : ed448SignC seed msg = ed448Sign seed msg := by
-  unfold ed448SignC ed448Sign
-  simp only [ed448PowC_eq ed448B_onCurve, ed448PublicKeyC_eq]
+theorem ed448PublicKeyC_eq (seed : List U8) : (ed448PublicKey seed).map (·.bv) = ed448PublicKeyC (seed.map (·.bv)) := by
+  simp only [ed448PublicKeyC, ed448PublicKey, ed448PowC_eq ed448B_onCurve, ed448Scalar,
+    ed448ScalarC, u8ToBytes, leBytes448_eq, leNumC_eq, map_bytesToU8]
 
-/-- Executable core of `ed448Verifies`, taking the decoded `R` option directly. -/
-def ed448VerifiesOpt (A : Ed448Point) (len s k : Nat) (opt : Option Ed448Point) : Bool :=
-  if len = 114 then
-    if s < n448 then
-      opt.elim false fun R =>
-        ed448PowC (ed448PowC ed448B s) 4 == ed448PowC (ed448AddC R (ed448PowC A k)) 4
-    else false
-  else false
-
-/-- Executable `ed448Verifies`. -/
-def ed448VerifiesC (A : Ed448Point) (key msg sig : List U8) : Bool :=
-  let k := leNat (bytesToU8 (shake256 (ed448Dom4Pure ++ u8ToBytes (sig.take 57) ++ u8ToBytes key ++ u8ToBytes msg) 114)) % n448
-  ed448VerifiesOpt A sig.length (leNat (sig.drop 57)) k (ed448DecodeC (leNat (sig.take 57)))
+theorem ed448SignC_eq (seed msg : List U8) : (ed448Sign seed msg).map (·.bv) = ed448SignC (seed.map (·.bv)) (msg.map (·.bv)) := by
+  simp only [ed448SignC, ed448Sign, List.map_append, ed448PowC_eq ed448B_onCurve,
+    ed448PublicKeyC_eq, ed448Scalar, ed448ScalarC, u8ToBytes, leBytes448_eq, leNumC_eq,
+    map_bytesToU8]
 
 private theorem ed448Verifies_step {A R : Ed448Point} (hA : ed448OnCurve A) (hR : ed448OnCurve R)
     (s k : Nat) :
@@ -403,26 +349,18 @@ private theorem ed448VerifiesOpt_iff {A : Ed448Point} (hA : ed448OnCurve A)
     exact ⟨fun h => False.elim (hlen h.1), fun h => Bool.noConfusion h⟩
 
 theorem ed448VerifiesC_iff {A : Ed448Point} (hA : ed448OnCurve A) (key msg sig : List U8) :
-    ed448Verifies A key msg sig ↔ ed448VerifiesC A key msg sig = true := by
+    ed448Verifies A key msg sig ↔ ed448VerifiesC A (key.map (·.bv)) (msg.map (·.bv)) (sig.map (·.bv)) = true := by
   unfold ed448Verifies ed448VerifiesC
-  dsimp only
-  exact ed448VerifiesOpt_iff hA sig.length (leNat (sig.drop 57))
-    (leNat (bytesToU8 (shake256 (ed448Dom4Pure ++ u8ToBytes (sig.take 57) ++ u8ToBytes key ++ u8ToBytes msg) 114)) % n448)
-    (leNat (sig.take 57)) (ed448DecodeC (leNat (sig.take 57)))
-    ed448DecodeC_none (fun _ => ed448DecodeC_some)
-
-/-- Executable check whether `[n]A = (0, 1)`. -/
-def ed448IsOrderDivC (n : Nat) (A : Ed448Point) : Bool :=
-  ed448PowC A n == ed448Id
+  simpa only [u8ToBytes, leNumC_eq, List.map_take, List.map_drop, List.length_map, map_bytesToU8] using
+    ed448VerifiesOpt_iff hA sig.length (leNat (sig.drop 57))
+      (leNat (bytesToU8 (shake256 (ed448Dom4Pure ++ u8ToBytes (sig.take 57) ++ u8ToBytes key ++ u8ToBytes msg) 114)) % n448)
+      (leNat (sig.take 57)) (ed448DecodeC (leNat (sig.take 57)))
+      ed448DecodeC_none (fun _ => ed448DecodeC_some)
 
 theorem ed448IsOrderDivC_iff {A : Ed448Point} (hA : ed448OnCurve A) (n : Nat) :
     ed448IsOrderDivC n A = true ↔ ed448Pow A n = ed448Id := by
   unfold ed448IsOrderDivC
   rw [beq_iff_eq, ed448PowC_eq hA n]
-
-/-- Executable small-order check: true iff `[4]A = (0, 1)`. -/
-abbrev ed448IsSmallOrderC (A : Ed448Point) : Bool :=
-  ed448IsOrderDivC 4 A
 
 theorem ed448IsSmallOrderC_iff {A : Ed448Point} (hA : ed448OnCurve A) :
     ed448IsSmallOrderC A = true ↔ ed448Pow A 4 = ed448Id :=

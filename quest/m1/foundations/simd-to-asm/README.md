@@ -4,7 +4,7 @@
 
 Every `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernel has been replaced by assembly verified on Rind's Lean ISA foundations, `proofs/Rind/X86_64/Simd.lean`, `proofs/Rind/X86_64/Argon2Simd.lean`, and `proofs/Rind/Aarch64/Neon.lean` are deleted along with their hardware intrinsic-vector runners, and `admin/structure` rejects any new `core::arch` SIMD vector types or intrinsics in `rind/src/low/{x86_64,aarch64,generic}` so LLVM stays out of the SIMD constant-time TCB and Aeneas never sees SIMD intrinsics again.
 
-Non-goals: rewriting `high`/`mid` Rust APIs or `low::portable` in assembly (those stay in Rust + Aeneas, with trivial quote-checked dispatch shims tracked in [aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md)), or retiring non-SIMD raw-pointer `asm_call!` wrappers such as `proofs/Rind/Aarch64/NeonModel.lean` (tracked in [thin-rust-hand-models](/quest/m1/foundations/thin-rust-hand-models.md)).
+Non-goals: rewriting `high`/`mid` Rust APIs or `low::portable` in assembly (those stay in Rust + Aeneas, with trivial quote-checked dispatch shims tracked in [aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md)), or retiring non-SIMD raw-pointer `asm_call!` wrappers (tracked in [thin-rust-hand-models](/quest/m1/foundations/thin-rust-hand-models.md)).
 
 ## Plan
 
@@ -15,14 +15,14 @@ Decided 2026-12-18 (maintainer, `/quest-plan`):
 - ✅ Run every child quest in parallel now and inherit `Kraken` / `ArmPilot` ISA grounding as [x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md) and [armpilot-discharge-vg](/quest/m1/foundations/armpilot-discharge-vg.md) close (rejected: gating child quests on both ISA quests closing first).
 
 Once every child quest merges, this final PR:
-- Drops the unused `Rind.Aarch64.Neon` import from `proofs/Rind/Aarch64/NeonModel.lean` (if still present), confirms zero remaining imports of `Rind.X86_64.Simd`, `Rind.X86_64.Argon2Simd`, and `Rind.Aarch64.Neon`, and deletes those three files along with `proofs/Rind/X86_64/Avx512Vectors.lean` and the intrinsic vector testers (`admin/simd-vectors.rs`, `admin/neon-vectors.rs`, `admin/avx512-vectors.rs`) and their `admin/prove` / `admin/spec-tests/check-core-models` / `admin/lean_foundations.py` / `proofs/README.md` entries.
+- Confirms zero remaining imports of `Rind.X86_64.Simd` and `Rind.Aarch64.Neon`, and deletes those two files along with `proofs/Rind/X86_64/Avx512Vectors.lean` and the intrinsic vector testers (`admin/simd-vectors.rs`, `admin/neon-vectors.rs`, `admin/avx512-vectors.rs`) and their `admin/prove` / `admin/spec-tests/check-core-models` / `admin/lean_foundations.py` / `proofs/README.md` entries.
 - Deletes the SIMD `impl Zeroable for __m128i / __m256i / __m512i / uint8x16_t` impls in `rind/src/low/generic/zeroise.rs` once no Rust struct carries SIMD vector types.
 - Extends `admin/structure` to fail if any non-test code under `rind/src/low/{x86_64,aarch64,generic}` imports or uses `core::arch` SIMD vector types or intrinsics (`__m128*`, `__m256*`, `__m512*`, `_mm*`, `uint*x*_t`, `poly*x*_t`, `v*q_*`, etc.), allowing only `asm!`/`global_asm!` and CPU feature/timer/prefetch helpers in `cpu.rs`.
 - Verifies `just ci`, `admin/prove lean`, and `admin/ledger check`.
 
 ## Related
 
-- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - covers the remaining non-SIMD Rust hand-models (including `Aarch64/NeonModel.lean`)
+- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - covers the remaining non-SIMD Rust hand-models
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - provides the audited x86_64 Lean ISA foundation
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - provides the audited AArch64 Lean ISA foundation
 - [Every hand model of untranslated Rust is retired](/quest/m2/verified/aeneas-fn-pointers.md) - tracks the remaining trivial Rust dispatch/borrow shims

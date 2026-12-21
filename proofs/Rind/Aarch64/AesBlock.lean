@@ -8,8 +8,8 @@ public import RindIsa.AArch64.AesBlock
 
 /-! The single-block AES and key schedule kernels, on the RindIsa programs checked against
 the ELF objects. The functional proof includes the key loads, the last
-round without MixColumns, and the final store. The instruction model still
-needs the ArmPilot refinement, in particular for AESD and AESIMC. -/
+round without MixColumns, and the final store. ArmPilot Sail refinements for AESD and AESIMC are in
+`AesBlockSail`. -/
 
 open VG VG.AArch64 VG.VectorCrypto Rind.AArch64.AesBlock rind.vale rind.aarch64.asm
 
@@ -32,12 +32,12 @@ private theorem inverse_byte (b : BitVec 8) :
   simpa only [inverseByte, BitVec.ofNat_toNat, BitVec.setWidth_eq, Bool.and_eq_true, beq_iff_eq,
     invSbox_eq_invAffine, sbox_eq_tree, and_assoc] using h
 
-private theorem aesd_eq (x : BitVec 128) :
+theorem aesd_eq (x : BitVec 128) :
     aesMapBytes aesInvSbox (aesInvShiftRows x) = invSubBytes (invShiftRows x) := by
   simp only [aesMapBytes, aesInvShiftRows, invShiftRows, invSubBytes, gcm8x192.ofVBytes_eq,
     gcm8x192.vbyte_eq, (inverse_byte _).1]
 
-private theorem aesimc_eq (x : BitVec 128) : aesInvMixColumns x = invMixColumns x := by
+theorem aesimc_eq (x : BitVec 128) : aesInvMixColumns x = invMixColumns x := by
   rw [invMixColumns_eq]
   simp only [aesInvMixColumns, aesMixWith, fips197InvMixColumns, gcm8x192.ofVBytes_eq,
     gcm8x192.vbyte_eq, (inverse_byte _).2.1, (inverse_byte _).2.2.1, (inverse_byte _).2.2.2.1,
@@ -271,11 +271,11 @@ private theorem prefix_shift (x : BitVec 128) :
       BitVec.getLsbD_shiftLeft, hi, decide_true, Bool.true_and, Nat.zero_add] <;>
     interval_cases i <;> simp
 
-private theorem update (x : BitVec 128) (i : Nat) (hi : i < 10) :
+private theorem update (x : BitVec 128) (w : BitVec 32) (i : Nat) (hi : i < 10) :
     let a := x ^^^ x <<< 32
     a ^^^ (ofLanes32 fun _ => (rc i).setWidth 32)
-      ^^^ a <<< 64 ^^^ shiftRows (subBytes (ofLanes32 fun _ => rotWord (lane32 x 3))) =
-      nextKey x (subWord (rotWord (lane32 x 3)) ^^^ aesRcon i) := by
+      ^^^ a <<< 64 ^^^ shiftRows (subBytes (ofLanes32 fun _ => rotWord w)) =
+      nextKey x (subWord (rotWord w) ^^^ aesRcon i) := by
   have hrc : (rc i).setWidth 32 = aesRcon i := by interval_cases i <;> decide
   dsimp only
   rw [hrc, ← subBytes_shiftRows, subBytes_shiftRows_dup, ← nextKey_eq]
@@ -296,24 +296,24 @@ private def Ready (s : S) (x : BitVec 128) (p : Addr) (m : Mem) (base : S) : Pro
 set_option maxHeartbeats 1000000 in
 private theorem advance (s : S) (x : BitVec 128) (p : Addr) (m : Mem) (base : S)
     (h : Ready s x p m base) (i : Nat) (hi : i < 10) :
-    ∃ t, execBlock I (advance128 i) s = some (t, []) ∧
+    ∃ t, execBlock I (firstFour .v0 i) s = some (t, []) ∧
       Ready t (nextKey x (subWord (rotWord (lane32 x 3)) ^^^ aesRcon i)) p m base := by
   obtain ⟨h0, h1, h2, hp, hm, hw⟩ := h
   apply ex_of_eq
-  · rw [execBlock_acc, advance128]
+  · rw [execBlock_acc, firstFour]
     a64_run [h0, h1, h2, rotate,
       show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
       gcm8x192.aese_eq, (prefix_shift _).1,
       (prefix_shift _).2, BitVec.shiftLeft_zero, BitVec.setWidth_setWidth_of_le]
     rfl
   · rfl
-  · exact ⟨update x i hi, h1, h2, hp, hm, hw⟩
+  · exact ⟨update x (lane32 x 3) i hi, h1, h2, hp, hm, hw⟩
 
 private theorem emit (s : S) (kw : List (BitVec 32)) (i : Nat) (hi : i ≤ 10)
     (hw : InRegions s.vg.wr (s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i)) 16)
     (t : S) (h : Ready t (roundKey .AES_128 kw i) (s.vg.gpr .x1)
       (writeKeys s.vg.mem (s.vg.gpr .x1) (keyToRoundKeys .AES_128 kw) i) s) :
-    ∃ u, Runs (emit128 i) t u ∧ Ready u (roundKey .AES_128 kw i) (s.vg.gpr .x1)
+    ∃ u, Runs (emitKey i) t u ∧ Ready u (roundKey .AES_128 kw i) (s.vg.gpr .x1)
       (writeKeys s.vg.mem (s.vg.gpr .x1) (keyToRoundKeys .AES_128 kw) (i + 1)) s := by
   obtain ⟨h0, h1, h2, hp, hm, hw'⟩ := h
   let a := s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i)
@@ -382,5 +382,305 @@ theorem expand_constant_time :
     ConstantTime I (fun _ => True) (Agree [] ⟨3, false⟩) schedule128 := by
   apply constantTime_of_check (a' := ⟨7, false⟩)
   decide +kernel
+
+/-! AES-192 and AES-256. The first four words use the same prefix XOR
+as AES-128, with RotWord drawn from v6. Only its low two words are live
+for AES-192. Track the exact memory image after each complete key. -/
+
+private def shuffle192 : BitVec 128 := ofLanes32 fun _ => 0x04070605
+
+private theorem rotate192 (x : BitVec 128) :
+    (ofVBytes fun i => if (vbyte shuffle192 i).toNat < 16 then vbyte x (vbyte shuffle192 i).toNat else 0) =
+      ofLanes32 fun _ => rotWord (lane32 x 1) := by
+  apply eq_of_byte_eq
+  intro i hi
+  interval_cases i <;>
+    simp (config := { decide := true }) [gcm8x192.byte_ofVBytes, gcm8x192.vbyte_eq, shuffle192,
+      byte_ofLanes32, wbyte_rotWord, wbyte_lane32] <;> rfl
+
+private def Wide (base s : S) (mask a b : BitVec 128) (m : Mem) : Prop :=
+  s.vg.v .v0 = a ∧ s.vg.v .v6 = b ∧ s.vg.v .v1 = mask ∧ s.vg.v .v2 = 0 ∧
+  s.vg.gpr .x1 = base.vg.gpr .x1 ∧ s.vg.mem = m ∧ s.vg.wr = base.vg.wr
+
+private theorem runOf {is : List Ins} {s : S} {P : S → Prop} {u : S} {tr : List Leak}
+    (h : execBlock I is s = some (u, tr)) (hu : P u) : ∃ t, Runs is s t ∧ P t :=
+  ⟨u, ⟨tr, h⟩, hu⟩
+
+set_option maxHeartbeats 1000000 in
+private theorem four {s t : S} {mask a b : BitVec 128} {m : Mem}
+    (h : Wide s t mask a b m) (i : Nat) (hi : i < 10) (w : BitVec 32)
+    (rot : (ofVBytes fun j => if (vbyte mask j).toNat < 16 then vbyte b (vbyte mask j).toNat else 0) =
+      ofLanes32 fun _ => rotWord w) :
+    ∃ u, Runs (firstFour .v6 i) t u ∧
+      Wide s u mask (nextKey a (subWord (rotWord w) ^^^ aesRcon i)) b m := by
+  obtain ⟨ha, hb, hm, hz, hp, hmem, hw⟩ := h
+  apply runOf
+  · rw [execBlock_acc, firstFour]
+    a64_run [ha, hb, hm, hz, rot, show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
+      gcm8x192.aese_eq,
+      (prefix_shift _).1, (prefix_shift _).2, BitVec.shiftLeft_zero, BitVec.setWidth_setWidth_of_le]
+    rfl
+  · exact ⟨update a w i hi, hb, hm, hz, hp, hmem, hw⟩
+
+set_option maxHeartbeats 1000000 in
+private theorem four256 {s t : S} {a b : BitVec 128} {m : Mem}
+    (h : Wide s t shuffle a b m) :
+    ∃ u, Runs lastFour t u ∧ Wide s u shuffle a (nextKey b (subWord (lane32 a 3))) m := by
+  obtain ⟨ha, hb, hm, hz, hp, hmem, hw⟩ := h
+  apply runOf
+  · rw [execBlock_acc, lastFour]
+    a64_run [ha, hb, hz, VArr.esize, show ∀ x : BitVec 128, x ^^^ (0 : BitVec 128) = x from fun x => BitVec.xor_zero,
+      gcm8x192.aese_eq,
+      (prefix_shift _).1, (prefix_shift _).2]
+    rfl
+  · simp only [Wide, v_setV, gpr_setV, mem_setV, wr_setV, reduceCtorEq, ↓reduceIte,
+      ha, hm, hz, hp, hmem, hw, true_and, and_true]
+    change xorPrefix b ^^^ shiftRows (subBytes (ofLanes32 fun _ => lane32 a 3)) = _
+    rw [← subBytes_shiftRows, subBytes_shiftRows_dup, nextKey_eq]
+
+private theorem two192 {s t : S} {a b : BitVec 128} {m : Mem}
+    (h : Wide s t shuffle192 a b m) :
+    ∃ u, Runs lastTwo t u ∧ Wide s u shuffle192 a
+      (b ^^^ b <<< 32 ^^^ ofLanes32 fun _ => lane32 a 3) m := by
+  obtain ⟨ha, hb, hm, hz, hp, hmem, hw⟩ := h
+  apply runOf
+  · rw [execBlock_acc, lastTwo]
+    a64_run [ha, hb, hz, VArr.esize, (prefix_shift _).1]
+    rfl
+  · exact ⟨ha, rfl, hm, hz, hp, hmem, hw⟩
+
+private def image (s : S) (alg : Algorithm) (kw : List (BitVec 32)) (i : Nat) :=
+  writeKeys s.vg.mem (s.vg.gpr .x1) (keyToRoundKeys alg kw) i
+
+private theorem image_step (s : S) (alg : Algorithm) (kw : List (BitVec 32)) (i : Nat) (hi : i ≤ nr alg) :
+    image s alg kw (i + 1) = (image s alg kw i).write
+      (s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i)) 16 (roundKey alg kw i) := by
+  unfold image
+  rw [writeKeys, keyToRoundKeys_eq, getElem!_range_map _ (by omega)]
+
+private def Space (s : S) (alg : Algorithm) :=
+  ∀ i ≤ nr alg, InRegions s.vg.wr (s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i)) 16
+
+private theorem saveOne {s t : S} {mask a b : BitVec 128} {alg : Algorithm}
+    {kw : List (BitVec 32)} {i : Nat}
+    (h : Wide s t mask a b (image s alg kw i)) (hw : Space s alg) (hi : i ≤ nr alg)
+    (r : VReg) (hr : t.vg.v r = roundKey alg kw i) :
+    ∃ u, Runs [.vg (.strq r .x1 (16 * i))] t u ∧ Wide s u mask a b (image s alg kw (i + 1)) := by
+  obtain ⟨ha, hb, hm, hz, hp, hmem, hwr⟩ := h
+  have bound : nr alg ≤ 14 := by cases alg <;> decide
+  have w := hw i hi
+  rw [← hwr] at w
+  refine ⟨{ t with vg := setMem t.vg (t.vg.mem.write (s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i))
+    16 (t.vg.v r)) }, single ?_, ha, hb, hm, hz, hp, ?_, hwr⟩
+  · simp only [Rind.AArch64.exec, VG.AArch64.exec, addr, Nat.mul_mod_right, true_and,
+      ite_eq_left (show 16 * i < 4096 * 16 by omega), Option.bind_some, hp, store_of t.vg w]
+    rfl
+  · rw [image_step s alg kw i hi, mem_setMem, hr, hmem]
+
+private theorem savePair {s t : S} {kw : List (BitVec 32)} {i : Nat}
+    (h : Wide s t shuffle (roundKey .AES_256 kw i) (roundKey .AES_256 kw (i + 1))
+      (image s .AES_256 kw i)) (hw : Space s .AES_256) (hi : i < 14) :
+    ∃ u, Runs (pairKeys i) t u ∧ Wide s u shuffle (roundKey .AES_256 kw i)
+      (roundKey .AES_256 kw (i + 1)) (image s .AES_256 kw (i + 2)) := by
+  obtain ⟨ha, hb, hm, hz, hp, hmem, hwr⟩ := h
+  have w := hw i (by show i ≤ 14; omega)
+  have w' := hw (i + 1) (by show i + 1 ≤ 14; omega)
+  rw [← hwr] at w w'
+  have off : (Fin.ofNat 64 i).val = i := Nat.mod_eq_of_lt (by omega)
+  have add : s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i) + BitVec.ofNat 64 16 =
+      s.vg.gpr .x1 + BitVec.ofNat 64 (16 * (i + 1)) := by
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.mul_add, Nat.mul_one]
+  apply runOf
+  · rw [execBlock_acc, pairKeys]
+    a64_run [off, hp, Rind.AArch64.stQ, add, store_of t.vg w,
+      store_of (setMem t.vg _) (show InRegions (setMem t.vg _).wr _ 16 from w')]
+    rfl
+  · refine ⟨ha, hb, hm, hz, hp, ?_, hwr⟩
+    rw [image_step _ _ _ (i + 1) (by show i + 1 ≤ 14; omega),
+      image_step _ _ _ i (by show i ≤ 14; omega)]
+    simp only [mem_setMem, hmem, ha, hb]
+
+private theorem loadAfterV (g : VG.AArch64.State) (r : VReg) (v : BitVec 128) (p : Addr) (n : Nat) :
+    (g.setV r v).load p n = g.load p n := rfl
+
+private theorem expanded256 (s : S) (kw : List (BitVec 32))
+    (ha : s.vg.load (s.vg.gpr .x0) 16 = some (roundKey .AES_256 kw 0))
+    (hb : s.vg.load (s.vg.gpr .x0 + BitVec.ofNat 64 16) 16 = some (roundKey .AES_256 kw 1))
+    (hw : Space s .AES_256) (i : Nat) (hi : i ≤ 6) :
+    ∃ t, Runs (expand256 i) s t ∧ Wide s t shuffle (roundKey .AES_256 kw (2 * i))
+      (roundKey .AES_256 kw (2 * i + 1)) (image s .AES_256 kw (2 * i + 2)) := by
+  induction i with
+  | zero =>
+    have init : ∃ t, Runs init256 s t ∧ Wide s t shuffle (roundKey .AES_256 kw 0)
+        (roundKey .AES_256 kw 1) (image s .AES_256 kw 0) := by
+      apply runOf
+      · rw [execBlock_acc, init256]
+        a64_run [addr, loadAfterV, ha, hb, BitVec.add_zero, VG.AArch64.State.read]
+        rfl
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨t, run, h⟩ := init
+    obtain ⟨u, st, hu⟩ := savePair h hw (by decide)
+    exact ⟨u, run.append st, hu⟩
+  | succ j ih =>
+    obtain ⟨t, run, h⟩ := ih (by omega)
+    obtain ⟨u, r, hu⟩ := four h j (by omega) _ (rotate _)
+    rw [← roundKey256_even] at hu
+    obtain ⟨v, r', hv⟩ := four256 hu
+    rw [← roundKey256_odd] at hv
+    obtain ⟨w, st, hw'⟩ := savePair (i := 2 * j + 2) hv hw (by omega)
+    rw [expand256, Nat.mul_succ]
+    exact ⟨w, ((run.append r).append r').append st, hw'⟩
+
+private theorem loadRaw (alg : Algorithm) (key : List (BitVec 8)) (q : Nat)
+    (hl : 16*q+16 ≤ key.length) (hq : 4*q+3 < nk alg) :
+    leBytesToQuad32 (key.drop (16*q)) = roundKey alg (seqNat8ToSeqNat32LE key) q := by
+  rw [load_words key _ q hl (by intro i _; simp [List.getElem!_eq_getElem?_getD]), roundKey,
+    keyWord_key alg _ (show 4*q < nk alg by omega),
+    keyWord_key alg _ (show 4*q+1 < nk alg by omega),
+    keyWord_key alg _ (show 4*q+2 < nk alg by omega), keyWord_key alg _ hq]
+
+/-- AES-256 writes seven pairs and the last key, exactly 240 bytes. -/
+theorem expand256_correct (s : S) (key : List (BitVec 8)) (hl : key.length = 32)
+    (ha : s.vg.load (s.vg.gpr .x0) 16 = some (leBytesToQuad32 key))
+    (hb : s.vg.load (s.vg.gpr .x0 + BitVec.ofNat 64 16) 16 = some (leBytesToQuad32 (key.drop 16)))
+    (hw : ∀ i ≤ 14, InRegions s.vg.wr (s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i)) 16) :
+    ∃ t tr, Exec I schedule256 s tr t ∧
+      t.vg.mem = writeKeys s.vg.mem (s.vg.gpr .x1) (keyToRoundKeys .AES_256 (seqNat8ToSeqNat32LE key)) 15 := by
+  have h0 := loadRaw .AES_256 key 0 (by omega) (by decide)
+  have h1 := loadRaw .AES_256 key 1 (by omega) (by decide)
+  simp only [Nat.mul_zero, Nat.mul_one, List.drop_zero] at h0 h1
+  rw [h0] at ha
+  rw [h1] at hb
+  obtain ⟨t, run, h⟩ := expanded256 s _ ha hb hw 6 le_rfl
+  obtain ⟨u, r, hu⟩ := four h 6 (by decide) _ (rotate _)
+  rw [← roundKey256_even] at hu
+  obtain ⟨v, st, hv⟩ := saveOne hu hw (by decide) .v0 hu.1
+  obtain ⟨tr, he⟩ := (run.append r).append st
+  exact ⟨v, tr, Exec.block he, hv.2.2.2.2.2.1⟩
+
+private def Tail (kw : List (BitVec 32)) (j : Nat) (b : BitVec 128) :=
+  lane32 b 0 = keyWord .AES_192 kw (6 * j + 4) ∧ lane32 b 1 = keyWord .AES_192 kw (6 * j + 5)
+
+private theorem head192 {s t : S} {kw : List (BitVec 32)} {j : Nat} {b : BitVec 128} {m : Mem}
+    (h : Wide s t shuffle192 (key192 kw j) b m) (hb : Tail kw j b) (hj : j < 10) :
+    ∃ u, Runs (firstFour .v6 j) t u ∧ Wide s u shuffle192 (key192 kw (j + 1)) b m := by
+  obtain ⟨u, r, hu⟩ := four h j hj _ (rotate192 b)
+  rw [hb.2, ← key192_succ] at hu
+  exact ⟨u, r, hu⟩
+
+private theorem tail192 {s t : S} {kw : List (BitVec 32)} {j : Nat} {b : BitVec 128} {m : Mem}
+    (h : Wide s t shuffle192 (key192 kw (j + 1)) b m) (hb : Tail kw j b) :
+    ∃ u b', Runs lastTwo t u ∧ Wide s u shuffle192 (key192 kw (j + 1)) b' m ∧ Tail kw (j + 1) b' := by
+  obtain ⟨u, r, hu⟩ := two192 h
+  exact ⟨u, _, r, hu, key192_b kw j b hb.1 hb.2⟩
+
+private theorem pack {s t : S} {a b : BitVec 128} {kw : List (BitVec 32)} {i : Nat}
+    (h : Wide s t shuffle192 a b (image s .AES_192 kw i)) (hw : Space s .AES_192) (hi : i ≤ 12)
+    (op : VOp) (v : BitVec 128) (he : op.eval t.vg = some (.v7, v)) (hv : v = roundKey .AES_192 kw i) :
+    ∃ u, Runs [.vg (.vop op), .vg (.strq .v7 .x1 (16 * i))] t u ∧
+      Wide s u shuffle192 a b (image s .AES_192 kw (i + 1)) := by
+  have run : Runs [.vg (.vop op)] t (put t .v7 v) := by
+    apply single
+    simp [Rind.AArch64.exec, VG.AArch64.exec, he, put]
+  have h' : Wide s (put t .v7 v) shuffle192 a b (image s .AES_192 kw i) := by
+    simpa [Wide, put] using h
+  obtain ⟨u, r, hu⟩ := saveOne h' hw hi .v7 (by simpa [put] using hv)
+  exact ⟨u, run.append r, hu⟩
+
+private theorem zip_eq (a b : BitVec 128) :
+    VPermOp.zip1.eval .d2 b a = lane64 a 0 ++ lane64 b 0 := by
+  simp [VPermOp.eval, VArr.lanes, VArr.ofLanes, ofVDwords, vdword, lane64]
+
+private theorem groupRun {s t : S} {kw : List (BitVec 32)} {j : Nat} {b : BitVec 128}
+    (h : Wide s t shuffle192 (key192 kw (2 * j)) b (image s .AES_192 kw (3 * j + 1)))
+    (hb : Tail kw (2 * j) b) (hw : Space s .AES_192) (hj : j < 4) :
+    ∃ u b', Runs (group192 j) t u ∧
+      Wide s u shuffle192 (key192 kw (2 * j + 2)) b' (image s .AES_192 kw (3 * j + 4)) ∧
+      Tail kw (2 * j + 1) b' := by
+  obtain ⟨u, r1, hu⟩ := head192 h hb (by omega)
+  obtain ⟨v, r2, hv⟩ := pack hu hw (by omega) (.perm .zip1 .d2 .v7 .v6 .v0)
+    (lane64 (key192 kw (2 * j + 1)) 0 ++ lane64 b 0)
+    (by simp only [VOp.eval, hu.1, hu.2.1, zip_eq])
+    (by rw [zip_lo, hb.1, hb.2, roundKey192_odd1])
+  obtain ⟨w, b', r3, hw', hb'⟩ := tail192 hv hb
+  obtain ⟨x, r4, hx⟩ := pack hw' hw (by omega) (.ext .v7 .v0 .v6 8)
+    (((b' ++ key192 kw (2 * j + 1)) >>> 64).setWidth 128)
+    (by simp only [VOp.eval, hw'.1, hw'.2.1]; rfl)
+    (by rw [ext_hi, hb'.1, hb'.2, roundKey192_odd2])
+  obtain ⟨y, r5, hy⟩ := head192 hx hb' (by omega)
+  obtain ⟨z, r6, hz⟩ := saveOne hy hw (by show 3 * j + 3 ≤ 12; omega) .v0
+    (by rw [hy.1, roundKey192_even])
+  exact ⟨z, b', ((((r1.append r2).append r3).append r4).append r5).append r6, hz, hb'⟩
+
+private theorem initTail (kw : List (BitVec 32)) :
+    Tail kw 0 (setLane 0 64 0 (kw[5]! ++ kw[4]!)) := by
+  unfold Tail
+  rw [keyWord_key .AES_192 _ (show 6*0 + 4 < 6 by decide), keyWord_key .AES_192 _ (show 6*0 + 5 < 6 by decide)]
+  have low (x y : BitVec 32) :
+      lane32 (setLane 0 64 0 (y ++ x)) 0 = x ∧ lane32 (setLane 0 64 0 (y ++ x)) 1 = y := by
+    simp only [lane32, setLane]
+    bv_decide
+  exact low _ _
+
+private theorem expanded192 (s : S) (kw : List (BitVec 32))
+    (ha : s.vg.load (s.vg.gpr .x0) 16 = some (key192 kw 0))
+    (hb : s.vg.load (s.vg.gpr .x0 + BitVec.ofNat 64 16) 8 = some (kw[5]! ++ kw[4]!))
+    (hw : Space s .AES_192) (i : Nat) (hi : i ≤ 3) :
+    ∃ t b, Runs (expand192 i) s t ∧
+      Wide s t shuffle192 (key192 kw (2 * i)) b (image s .AES_192 kw (3 * i + 1)) ∧ Tail kw (2 * i) b := by
+  induction i with
+  | zero =>
+    have init : ∃ t, Runs init192 s t ∧ Wide s t shuffle192 (key192 kw 0)
+        (setLane 0 64 0 (kw[5]! ++ kw[4]!)) (image s .AES_192 kw 0) := by
+      apply runOf
+      · rw [execBlock_acc, init192]
+        a64_run [addr, Size.bytes, loadAfterV, ha, hb, BitVec.add_zero, VG.AArch64.State.read]
+        rfl
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨t, run, h⟩ := init
+    obtain ⟨u, st, hu⟩ := saveOne h hw (by decide) .v0 h.1
+    exact ⟨u, _, run.append st, hu, initTail kw⟩
+  | succ j ih =>
+    obtain ⟨t, b, run, h, hb⟩ := ih (by omega)
+    obtain ⟨u, b', r, hu, hb'⟩ := groupRun h hb hw (by omega)
+    obtain ⟨v, b'', r', hv, hb''⟩ := tail192 hu hb'
+    rw [expand192, Nat.mul_succ, Nat.mul_succ]
+    exact ⟨v, b'', (run.append r).append r', hv, hb''⟩
+
+/-- AES-192 reads exactly six input words and writes all 208 schedule bytes.
+The eight-byte load is the final two little-endian words of the key. -/
+theorem expand192_correct (s : S) (key : List (BitVec 8)) (hl : key.length = 24)
+    (ha : s.vg.load (s.vg.gpr .x0) 16 = some (leBytesToQuad32 key))
+    (hb : s.vg.load (s.vg.gpr .x0 + BitVec.ofNat 64 16) 8 =
+      some ((seqNat8ToSeqNat32LE key)[5]! ++ (seqNat8ToSeqNat32LE key)[4]!))
+    (hw : ∀ i ≤ 12, InRegions s.vg.wr (s.vg.gpr .x1 + BitVec.ofNat 64 (16 * i)) 16) :
+    ∃ t tr, Exec I schedule192 s tr t ∧
+      t.vg.mem = writeKeys s.vg.mem (s.vg.gpr .x1) (keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE key)) 13 := by
+  have h0 := loadRaw .AES_192 key 0 (by omega) (by decide)
+  simp only [Nat.mul_zero, List.drop_zero, roundKey192_zero] at h0
+  rw [h0] at ha
+  obtain ⟨t, b, run, h, ht⟩ := expanded192 s _ ha hb hw 3 le_rfl
+  obtain ⟨u, _, r, hu, _⟩ := groupRun h ht hw (by decide)
+  obtain ⟨tr, he⟩ := run.append r
+  exact ⟨u, tr, Exec.block he, hu.2.2.2.2.2.1⟩
+
+open rind.aarch64.taint in
+theorem expand192_constant_time :
+    ConstantTime I (fun _ => True) (Agree [] ⟨3, false⟩) schedule192 := by
+  apply constantTime_of_check (a' := ⟨7, false⟩)
+  decide +kernel
+
+open rind.aarch64.taint in
+theorem expand256_constant_time :
+    ConstantTime I (fun _ => True) (Agree [] ⟨3, false⟩) schedule256 := by
+  apply constantTime_of_check (a' := ⟨7, false⟩)
+  decide +kernel
+
+open rind.aarch64.taint in
+/-- x3, the chunk count, is public with the pointers: the loop branches on it. -/
+theorem ctr8_constant_time (n : Nat) (hn : n = 10 ∨ n = 12 ∨ n = 14) :
+    ConstantTime I (fun _ => True) (Agree [] ⟨15, false⟩) (ctr8 n) := by
+  apply constantTime_of_check (a' := ⟨15, false⟩)
+  rcases hn with rfl | rfl | rfl <;> decide +kernel
 
 end rind.aarch64.aesBlock

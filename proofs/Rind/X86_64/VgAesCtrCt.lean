@@ -3,7 +3,6 @@ public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64
 public import Rind.Leakage
 import all Rind.VgAudit.Artifacts.AesCtr.X86_64
-import all VerifiedGarbage.Artifacts.AesCtr.X86_64
 public section
 
 /-!

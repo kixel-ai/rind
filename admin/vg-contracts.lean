@@ -15,7 +15,10 @@ meta import VerifiedGarbage.Spec.Ed25519.ExpandedSign
 meta import VerifiedGarbage.Spec.Ed25519.KeyPair
 meta import VerifiedGarbage.Spec.Gcm.Contiguous
 meta import VerifiedGarbage.Spec.Gcm.Prepared
+meta import VerifiedGarbage.Spec.Hmac.Generic
 meta import VerifiedGarbage.Spec.MlKem.EncapsH
+meta import VerifiedGarbage.Spec.Pbkdf2.Generic
+meta import VerifiedGarbage.Spec.Poly1305.Contract
 meta import VerifiedGarbage.Spec.X25519.Contract
 import all Rind.VgAvxIfma
 import all Rind.VgAudit.Artifacts.AesCtr.X86_64
@@ -44,6 +47,7 @@ import all Rind.VgAudit.Artifacts.Pbkdf2Sha1.AArch64
 import all Rind.VgAudit.Artifacts.Pbkdf2Sha256.AArch64
 import all Rind.VgAudit.Artifacts.Pbkdf2Sha384.AArch64
 import all Rind.VgAudit.Artifacts.Pbkdf2Sha512.AArch64
+import all Rind.VgAudit.Artifacts.Poly1305.X86_64
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
 import all Rind.VgAudit.Artifacts.Rsa.X86_64
 import all Rind.VgAudit.Artifacts.X25519.X86_64
@@ -182,6 +186,8 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_apply_sve
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_chacha20_init
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_chacha20_apply_avx2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_chacha20_apply_avx512vl
+run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_poly1305_update_avx2
+run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_poly1305_update_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_poly1305_open_sve2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_poly1305_seal_neon

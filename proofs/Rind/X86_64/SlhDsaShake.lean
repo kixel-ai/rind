@@ -6,88 +6,19 @@ import Rind.Bytes
 @[expose] public section
 
 /-! SLH-DSA's multi-way SHAKE256. Aeneas translates the batch eligibility
-test, dispatch and four-state fallback. Only the kernel adapters and their
-shared function-pointer batch are modelled here. -/
+test, dispatch, both batch adapters and the four-state fallback. This proves
+the fallback, the contract the adapters' kernels meet, and how the in-place
+adapters' views of the outputs write back. -/
 
 open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.x86_64.SlhDsaShake
 
-/-- A SHAKE256 kernel of `L` lanes of `P` parts, as `type Kernel` in the Rust:
-it hashes the lanes to 32 bytes each and returns whether the CPU has it. -/
+/-- A SHAKE256 kernel of `L` lanes of `P` parts: it hashes the lanes to 32
+bytes each and returns whether the CPU has it. -/
 abbrev KernelFn (L P : Usize) : Type :=
   Std.Array (Std.Array (Slice U8) P) L → Std.Array U64 24#usize →
     Std.Array (Std.Array U8 32#usize) L → Result (Bool × Std.Array (Std.Array U8 32#usize) L)
-
-/-- `batch`'s lanes: the inputs, the last repeated to `L`. -/
-def fullOf {L P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) :
-    Std.Array (Std.Array (Slice U8) P) L :=
-  Std.Array.from ((List.range L.val).map fun j => inputs.val[min j (inputs.length - 1)]!) (by simp)
-
-/-- `batch`, with the kernel `hash` of `L` lanes. Its in-place path, which a
-full batch of 32-byte outputs takes, writes what its copying path writes,
-the `L` digests to the `L` outputs, so this models only the copying path. A
-kernel that reports `false` has written nothing.
-
-```rust
-type Kernel<const L: usize, const P: usize> =
-    fn(&[[&[u8]; P]; L], &[u64; 24], &mut [[u8; 32]; L]) -> bool;
-
-fn batch<const L: usize, const OUT: usize, const P: usize>(
-    inputs: &[[&[u8]; P]],
-    outputs: &mut [[u8; OUT]],
-    hash: Kernel<L, P>,
-) -> bool {
-    let lanes = inputs.len();
-    if OUT == 32
-        && let Ok(full) = inputs.try_into()
-        && let Some(out) = outputs
-            .as_flattened_mut()
-            .as_chunks_mut::<32>()
-            .0
-            .first_chunk_mut::<L>()
-    {
-        return hash(full, &RC, out);
-    }
-    let full = core::array::from_fn(|j| inputs[Ord::min(j, lanes - 1)]);
-    let mut digests = [[0u8; 32]; L];
-    let done = hash(&full, &RC, &mut digests);
-    if done {
-        for (output, digest) in outputs.iter_mut().zip(&digests[..lanes]) {
-            output.copy_from_slice(&digest[..OUT]);
-        }
-    }
-    done
-}
-
-fn batch4<const OUT: usize, const P: usize>(
-    inputs: &[[&[u8]; P]],
-    outputs: &mut [[u8; OUT]],
-) -> bool {
-    batch(inputs, outputs, crate::low::sha3_keccak4x_shake256::<P>)
-}
-
-fn batch8<const OUT: usize, const P: usize>(
-    inputs: &[[&[u8]; P]],
-    outputs: &mut [[u8; OUT]],
-) -> bool {
-    batch(inputs, outputs, crate::low::sha3_keccak8x_shake256::<P>)
-}
-
-```
--/
-def batch {L OUT P : Usize} (hash : KernelFn L P) (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) :
-    Result (Bool × Slice (Std.Array U8 OUT)) := do
-  let (done, digests) ← hash (fullOf inputs) mid.sha3.RC
-    (Std.Array.repeat L (Std.Array.repeat 32#usize 0#u8))
-  if done then
-    if h : OUT.val ≤ 32 then
-      ok (true, Slice.from (outputs.val.mapIdx fun j o =>
-        if j < inputs.length then Std.Array.from ((digests.val[j]!).val.take OUT.val) (by simp; omega)
-        else o)
-        (by simp [outputs.property]))
-    else fail .panic
-  else ok (false, outputs)
 
 theorem shake_rate : mid.sha3.SHAKE_256_R_BYTES ⦃ r => r = 136#usize ⦄ := by
   unfold mid.sha3.SHAKE_256_R_BYTES
@@ -497,7 +428,7 @@ def ArrayParts {P N : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) N) : P
   ∀ q < P.val, ∀ i < N.val, ((inputs.val[i]!).val[q]!).length = ((inputs.val[0]!).val[q]!).length ∧
     ((inputs.val[0]!).val[q]!).length % 8 = 0
 
-/-- A kernel of `L` lanes that, when it reports it ran, made each lane's
+/-- A kernel of `L` lanes that, when it reports it ran, wrote each lane's
 SHAKE256 to 32 bytes. -/
 def Kernel {L P : Usize} (hash : KernelFn L P) : Prop :=
   ∀ (full : Std.Array (Std.Array (Slice U8) P) L) (out : Std.Array (Std.Array U8 32#usize) L),
@@ -517,46 +448,133 @@ theorem part_congr {P : Usize} {a b : Slice (Std.Array (Slice U8) P)} {j k : Nat
     (h : a.val[j]! = b.val[k]!) (q : Nat) : part a j q = part b k q := by
   simp only [part, h]
 
-theorem fullOf_get {L P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (i : Nat) (hi : i < L.val) :
-    (fullOf inputs : Std.Array (Std.Array (Slice U8) P) L).val[i]! =
-      inputs.val[min i (inputs.length - 1)]! := by
-  rw [fullOf, Std.Array.from_val, getElem!_pos _ i (by simp; omega), List.getElem_map,
-    List.getElem_range]
-
-/-- `batch` of one to `L` lanes whose parts agree in length, whole words, and
-total under a block: when its kernel ran, each lane's output is the first
-`OUT` bytes of its SHAKE256. -/
-theorem batch_spec {L OUT P : Usize} (hash : KernelFn L P) (hk : Kernel hash) (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT))
-    (hOUT : OUT.val ≤ 32) (hl : 1 ≤ inputs.length ∧ inputs.length ≤ L.val)
-    (hlo : inputs.length ≤ outputs.length)
+/-- A kernel's lanes that hold the inputs, the last repeated past them, as
+both adapters pass them, meet the kernel's conditions and hash each input's
+parts. -/
+theorem repeat_lanes {L P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
+    (full : Std.Array (Std.Array (Slice U8) P) L)
+    (hfull : ∀ i < L.val, full.val[i]! = inputs.val[min i (inputs.length - 1)]!)
+    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ L.val)
     (hP : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
       (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0)
     (htot : (laneMsg inputs 0 P.val).length < 136) :
-    batch hash inputs outputs ⦃ r => (r.1 = false → r.2 = outputs) ∧
-      (r.1 = true → r.2.length = outputs.length ∧
-      ∀ i < inputs.length, bv (r.2.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val) ⦄ := by
-  unfold batch
-  have hmsg : ∀ i < L.val, arrayMsg (fullOf inputs : Std.Array (Std.Array (Slice U8) P) L) i P.val =
+    ArrayParts full ∧ (arrayMsg full 0 P.val).length < 136 ∧
+      ∀ i < inputs.length, arrayMsg full i P.val = laneMsg inputs i P.val := by
+  have hmsg : ∀ i < L.val, arrayMsg full i P.val =
       laneMsg inputs (min i (inputs.length - 1)) P.val := by
     intro i hi
-    simp only [arrayMsg, laneMsg, fullOf_get inputs i hi]
-  have hparts : ArrayParts (fullOf inputs : Std.Array (Std.Array (Slice U8) P) L) := by
-    intro q hq i hi
-    rw [fullOf_get inputs i hi, fullOf_get inputs 0 (by omega), Nat.zero_min]
+    simp only [arrayMsg, laneMsg, hfull i hi]
+  refine ⟨?_, ?_, fun i hi => by rw [hmsg i (by omega), Nat.min_eq_left (by omega)]⟩
+  · intro q hq i hi
+    rw [hfull i hi, hfull 0 (by omega), Nat.zero_min]
     exact hP q hq _ (by omega)
-  step with hk (fullOf inputs) _ hparts (by rw [hmsg 0 (by omega), Nat.zero_min]; exact htot)
-    as ⟨done, digests, hd⟩
-  split
-  · rename_i hdone
-    simp only [WP.spec_ok]
-    refine ⟨by simp, fun _ => ?_⟩
-    refine ⟨by simp [Slice.length], fun i hi => ?_⟩
-    have hio : i < outputs.val.length := by
-      have := hlo; simp only [Slice.length] at this hi; omega
-    rw [Slice.from_val, getElem!_pos _ i (by simpa using hio), List.getElem_mapIdx,
-      ite_eq_left hi, Std.Array.from_val, bv, List.map_take, ← bv, hd hdone i (by omega),
-      hmsg i (by omega), Nat.min_eq_left (by omega), shake256_take _ _ _ hOUT]
-  · simp
+  · rw [hmsg 0 (by omega), Nat.zero_min]
+    exact htot
+
+/-! ### The in-place views -/
+
+theorem length_flatMap_arrays {T : Type} {N : Usize} (l : List (Std.Array T N)) :
+    (l.flatMap (·.val)).length = N.val * l.length := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    rw [List.flatMap_cons, List.length_append, ih, a.property, List.length_cons, Nat.mul_succ,
+      Nat.add_comm]
+
+/-- Array `i` of arrays of `N`, flattened, is the `N` elements from `i * N`. -/
+theorem flatMap_chunk {T : Type} {N : Usize} (l : List (Std.Array T N)) :
+    ∀ i (hi : i < l.length), ((l.flatMap (·.val)).drop (i * N.val)).take N.val = (l[i]).val := by
+  induction l with
+  | nil => intro i hi; simp at hi
+  | cons a l ih =>
+    intro i hi
+    have ha : a.val.length = N.val := a.property
+    cases i with
+    | zero => simp [List.take_left' ha]
+    | succ i =>
+      rw [List.flatMap_cons, Nat.succ_mul, Nat.add_comm, ← List.drop_drop,
+        List.drop_left' ha, List.getElem_cons_succ]
+      exact ih i (by simpa using hi)
+
+/-- `as_flattened_mut` of arrays whose elements fit a slice: the elements in
+order, and a write-back that splits any arrays' elements back into them. -/
+theorem as_flattened_mut_back_spec {T : Type} {N : Usize} (s : Slice (Std.Array T N))
+    (h : N.val * s.length ≤ Usize.max) :
+    core.slice.SliceArray.as_flattened_mut s ⦃ t back =>
+      t.val = s.val.flatMap (·.val) ∧
+      ∀ (l : List (Std.Array T N)) (t' : Slice T), l.length = s.length →
+        t'.val = l.flatMap (·.val) → (back t').val = l ⦄ := by
+  unfold core.slice.SliceArray.as_flattened_mut
+  have hl : (s.val.flatMap (·.val)).length ≤ Usize.max := by
+    rw [length_flatMap_arrays]; exact h
+  simp only [hl, ↓reduceDIte, WP.spec_ok, WP.uncurry'_pair, Slice.from_val, true_and]
+  intro l t' hls ht
+  apply List.ext_getElem (by simp [hls, Slice.length])
+  intro i h1 h2
+  rw [List.getElem_mapIdx]
+  apply Std.Array.ext
+  rw [Std.Array.from_slice_val _ _ (by
+    simp only [Slice.from_val, List.length_take, List.length_drop, ht, length_flatMap_arrays]
+    have : i < l.length := h2
+    have : (i + 1) * N.val ≤ l.length * N.val := Nat.mul_le_mul_right _ this
+    rw [Nat.add_mul, Nat.one_mul] at this
+    rw [Nat.mul_comm]
+    omega)]
+  rw [Slice.from_val, ht, flatMap_chunk l i h2]
+
+/-- `first_chunk_mut` of a slice of at least `N`: a chunk, whose write-back
+overwrites the first `N` elements. -/
+theorem first_chunk_mut_spec {T : Type} (N : Usize) (s : Slice T) (h : N.val ≤ s.length) :
+    core.slice.Slice.first_chunk_mut N s ⦃ o back =>
+      o.isSome ∧ ∀ b : Std.Array T N, (back (some b)).val = s.val.setSlice! 0 b.val ⦄ := by
+  unfold core.slice.Slice.first_chunk_mut
+  simp [h, Slice.from_val]
+
+private theorem spec_ok_exists {α : Type} {m : Result α} {p : α → Prop} (h : WP.spec m p) :
+    ∃ v, m = ok v ∧ p v := by
+  cases m with
+  | ret v => exact ⟨v, rfl, (WP.spec_ok v).mp h⟩
+  | _ => simp_all
+
+/-- The in-place adapters' views of the outputs: flattened, then rechunked
+by the arrays' own size, they are the outputs again, so writing `L` arrays
+back through the first `L` chunks writes the first `L` outputs and keeps the
+rest. -/
+theorem in_place_views {T : Type} [Inhabited T] {N L : Usize} (hN : 0 < N.val)
+    (outputs : Slice (Std.Array T N)) (hL : L.val ≤ outputs.length)
+    (hmax : N.val * outputs.length ≤ Usize.max) :
+    core.slice.SliceArray.as_flattened_mut outputs ⦃ s back1 =>
+      core.slice.Slice.as_chunks_mut N s ⦃ c back2 =>
+        core.slice.Slice.first_chunk_mut L c.1 ⦃ o back3 => o.isSome ∧
+          ∀ out : Std.Array (Std.Array T N) L,
+            (back1 (back2 (back3 (some out), c.2))).val = outputs.val.setSlice! 0 out.val ⦄ ⦄ ⦄ := by
+  have hlen := length_flatMap_arrays outputs.val
+  obtain ⟨⟨s, back1⟩, e1, hs, hback1⟩ := spec_ok_exists (as_flattened_mut_back_spec outputs hmax)
+  have hsl : s.length = N.val * outputs.length := by
+    rw [Slice.length, hs, hlen]
+  obtain ⟨⟨⟨s1, s2⟩, back2⟩, e2, hc, hci, hr, hback2⟩ := spec_ok_exists (as_chunks_mut_spec N s hN)
+  have hk : s.length / N.val = outputs.length := by
+    rw [hsl, Nat.mul_div_cancel_left _ hN]
+  have hs1 : s1.val = outputs.val := by
+    apply List.ext_getElem (by simp only at hc; rw [hc, hk])
+    intro i h1 h2
+    apply Std.Array.ext
+    have := hci i h1
+    rw [getElem!_pos _ i h1] at this
+    rw [this, hs, flatMap_chunk outputs.val i h2]
+  have hs2 : s2.val = [] := by
+    simp only at hr
+    rw [hr, hk, List.drop_eq_nil_iff, hs, hlen, Nat.mul_comm]
+  obtain ⟨⟨o, back3⟩, e3, hsome, hback3⟩ := spec_ok_exists
+    (first_chunk_mut_spec L s1 (by rw [Slice.length, hs1]; exact hL))
+  rw [e1, WP.spec_ok, WP.uncurry'_pair, e2, WP.spec_ok, WP.uncurry'_pair, e3, WP.spec_ok,
+    WP.uncurry'_pair]
+  refine ⟨hsome, fun out => ?_⟩
+  have hv : (back3 (some out)).val = outputs.val.setSlice! 0 out.val := by rw [hback3, hs1]
+  apply hback1 _ _ (by simp [Slice.length])
+  rw [hback2 _ _ (by
+    rw [hv, hs2, List.append_nil, length_flatMap_arrays, List.length_setSlice!]; exact hmax),
+    hv, hs2, List.append_nil]
 
 theorem length_laneMsg {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (j : Nat) :
     (laneMsg inputs j P.val).length = ((inputs.val[j]!).val.map (·.length)).sum := by

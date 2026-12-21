@@ -1,6 +1,6 @@
 module
-public import Aeneas
-public import Rind.Exec.Fips512
+public import Rind.Exec.Sha2
+public import Rind.ExecBytes
 @[expose] public section
 open Aeneas Aeneas.Std
 
@@ -9,7 +9,8 @@ open Aeneas Aeneas.Std
 
 FIPS 180-4's SHA-512, SHA-384, and SHA-512/256 of a message of bytes, as
 cryptol-specs' `Primitive::Keyless::Hash::SHA` defines them at the revision
-aws-lc-verification's proofs import (fba861b8): the message padded, parsed into
+aws-lc-verification's proofs import (fba861b8, commit
+`fba861b858fc62e6f77e7bc033d81eff6c0af9df`): the message padded, parsed into
 128-byte blocks of sixteen big-endian words, each compressed into the chaining
 value in turn from the initial value, which is then written out big-endian and
 truncated. Its compression function, `processBlock_Common`, is FIPS 180-4
@@ -63,20 +64,11 @@ def sha512Pad (m : List U8) : List U8 :=
   m ++ 0x80#u8 :: List.replicate ((239 - m.length % 128) % 128) 0#u8 ++
     (BitVec.ofNat 128 (8 * m.length)).toBEBytes.map (@UScalar.mk UScalarTy.U8)
 
-/-- SHA-512's initial value, `SHA512.cry`'s `H0`. -/
-def sha512Iv : List U64 :=
-  [0x6a09e667f3bcc908#u64, 0xbb67ae8584caa73b#u64, 0x3c6ef372fe94f82b#u64, 0xa54ff53a5f1d36f1#u64,
-   0x510e527fade682d1#u64, 0x9b05688c2b3e6c1f#u64, 0x1f83d9abfb41bd6b#u64, 0x5be0cd19137e2179#u64]
+def sha512Iv : List U64 := sha2.sha512Iv.map (@UScalar.mk UScalarTy.U64)
 
-/-- SHA-384's initial value, `SHA384.cry`'s `H0`. -/
-def sha384Iv : List U64 :=
-  [0xcbbb9d5dc1059ed8#u64, 0x629a292a367cd507#u64, 0x9159015a3070dd17#u64, 0x152fecd8f70e5939#u64,
-   0x67332667ffc00b31#u64, 0x8eb44a8768581511#u64, 0xdb0c2e0d64f98fa7#u64, 0x47b5481dbefa4fa4#u64]
+def sha384Iv : List U64 := sha2.sha384Iv.map (@UScalar.mk UScalarTy.U64)
 
-/-- SHA-512/256's initial value, `SHA512_256.cry`'s `H0`. -/
-def sha512_256Iv : List U64 :=
-  [0x22312194fc2bf72c#u64, 0x9f555fa3c84c64c2#u64, 0x2393b86b6f53b151#u64, 0x963877195940eabd#u64,
-   0x96283ee2a88effe3#u64, 0xbe5e1e2553863992#u64, 0x2b0199fc2c85b8aa#u64, 0x0eb72ddc81c52ca2#u64]
+def sha512_256Iv : List U64 := sha2.sha512_256Iv.map (@UScalar.mk UScalarTy.U64)
 
 /-- The SHA-512 family's chaining value after a message, from initial value
 `iv`, written out big-endian: Cryptol's `join (SHA_2_Common' ...)`. -/
@@ -93,5 +85,45 @@ def sha384 (m : List U8) : List U8 := (sha512Words sha384Iv m).take 48
 /-- SHA-512/256, Cryptol's `SHA512_256::sha`: the first 32 bytes from its own
 initial value. -/
 def sha512_256 (m : List U8) : List U8 := (sha512Words sha512_256Iv m).take 32
+
+/-! The equations above are the Aeneas word view used by the Rust proofs.
+Projecting the words commutes with each block, including a short tail. -/
+
+theorem blockWords_bv (b : List U8) :
+    (blockWords b).map (·.bv) = sha2.blockWords (b.map (·.bv)) := by
+  have word (l : List U8) : (beWord l).bv = sha2.beWord (l.map (·.bv)) := by
+    rw [sha2.beWord, exec.packBE_eq]; rfl
+  simp [blockWords, sha2.blockWords, List.map_map, Function.comp_def, word,
+    List.map_take, List.map_drop]
+
+theorem compress_bv (h : List U64) (b : List U8) :
+    (compress h b).map (·.bv) = sha2.compress (h.map (·.bv)) (b.map (·.bv)) := by
+  rw [compress, sha2.compress, List.length_map]
+  split
+  · rw [compress_bv, ← List.map_take, List.map_drop, processBlock, sha2.processBlock]
+    simp [blockWords_bv, List.map_map, Function.comp_def]
+  · rfl
+termination_by b.length
+decreasing_by simp; omega
+
+theorem sha512Pad_bv (m : List U8) : (sha512Pad m).map (·.bv) = sha2.sha512Pad (m.map (·.bv)) := by
+  simp [sha512Pad, sha2.sha512Pad, List.map_map, Function.comp_def]
+
+theorem sha512Words_bv (iv : List U64) (m : List U8) :
+    (sha512Words iv m).map (·.bv) = sha2.sha512Words (iv.map (·.bv)) (m.map (·.bv)) := by
+  rw [sha512Words, sha2.sha512Words, ← sha512Pad_bv, ← compress_bv]
+  simp [List.map_flatMap, List.flatMap_map, beBytes, sha2.beBytes, List.map_map, Function.comp_def]
+
+@[simp] theorem sha512_bv (m : List U8) :
+    (sha512 m).map (·.bv) = sha2.sha512 (m.map (·.bv)) := by
+  rw [sha512, sha512Words_bv]; rfl
+
+@[simp] theorem sha384_bv (m : List U8) :
+    (sha384 m).map (·.bv) = sha2.sha384 (m.map (·.bv)) := by
+  rw [sha384, List.map_take, sha512Words_bv]; rfl
+
+@[simp] theorem sha512_256_bv (m : List U8) :
+    (sha512_256 m).map (·.bv) = sha2.sha512_256 (m.map (·.bv)) := by
+  rw [sha512_256, List.map_take, sha512Words_bv]; rfl
 
 end rind.spec

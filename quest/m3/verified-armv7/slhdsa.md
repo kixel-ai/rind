@@ -13,4 +13,4 @@ Split out of the other SLH-DSA cold tiers so non-armv7 cold-tier SLH-DSA proofs 
 
 ## Required
 
-- [armv7's Keccak-f[1600] is proven](/quest/m3/verified-armv7/keccak.md) - proves armv7's Keccak-f[1600] sponge for SHAKE SLH-DSA parameter sets
+- [/quest/m2/tcb/spec-grounding/slh-dsa.md](/quest/m2/tcb/spec-grounding/slh-dsa.md) - ground the SLH-DSA specification

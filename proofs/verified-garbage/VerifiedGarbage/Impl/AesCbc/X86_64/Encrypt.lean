@@ -1,6 +1,6 @@
 module
 
-public import VerifiedGarbage.Impl.CmacAes.X86_64.AesNi
+public import VerifiedGarbage.Impl.Aes.X86_64.AesNi
 
 /-!
 # AES-CBC encryption with AES-NI on x86-64
@@ -25,7 +25,7 @@ written. Every branch and every address depends only on the pointers,
 namespace VG.Impl.AesCbc.X86_64.Encrypt
 
 open VG.X86_64
-open VG.Impl.CmacAes.X86_64.AesNi (at_)
+open VG.Impl.Aes.X86_64.AesNi (at_)
 
 /-- Round `j` of the block in `xmm0`, with round key `j` loaded into `xmm1`. -/
 def round (j : Nat) : List Instr :=

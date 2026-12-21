@@ -1,11 +1,12 @@
 module
-public import Rind.Armv7.Funs
+public import Rind.Armv7.ChaCha20.Funs
 public import Rind.Armv7.Poly1305Asm
 public import Rind.Armv7.Poly1305Bytes
 public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.VgChaCha20Glue
 public import Rind.Poly1305Limbs
 @[expose] public section
+open rind.armv7.chacha20
 open Aeneas Aeneas.Std Result
 
 /-!
@@ -330,7 +331,7 @@ theorem load64_le_spec (s : Slice U8) (h : 8 ≤ s.length) :
     obtain ⟨ha, -⟩ := hr
     simp only [core.result.Result.unwrap, bind_ok, WP.spec_ok]
     simp only [core.num.U64.from_le_bytes, UScalar.val, BitVec.toNat_cast,
-      rind.spec.toNat_fromLEBytes, rind.spec.poly1305.leNum]
+      rind.spec.toNat_fromLEBytes, rind.spec.poly1305.leNum, rind.exec.digits_eq]
     rw [ha, ht, List.slice, List.drop_zero, Nat.sub_zero]
 
 
@@ -1167,9 +1168,9 @@ theorem poly1305_finish_spec (tag key : Slice U8) (ctx : Slice U64) (htag : tag.
   apply rind.spec.s2n.eq_of_leNum_eq
   · simp [BitVec.toLEBytes_length]
   · simp only [rind.spec.poly1305.leNum_append, BitVec.toLEBytes_length]
-    simp only [rind.spec.poly1305.leNum, rind.spec.ofDigits_toLEBytes, BitVec.toNat_ofNat]
+    simp only [rind.spec.poly1305.leNum, rind.exec.digits_eq, rind.spec.ofDigits_toLEBytes, BitVec.toNat_ofNat]
     simp only [UScalar.bv_toNat]
-    simp only [rind.spec.poly1305.leNum] at hu
+    simp only [rind.spec.poly1305.leNum, rind.exec.digits_eq] at hu
     rw [show (256 : Nat) ^ (64 / 8) = 2^64 by norm_num, hadd, rc, sel.2, ← hu]
     omega
 

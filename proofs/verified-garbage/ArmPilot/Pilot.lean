@@ -50,6 +50,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (multiply _ _ _ _ .x0).1
   · exact (multiply _ _ _ _ _).2
   · exact high_refines _ _ _
+  · exact clz_refines _ _ _
   · exact (wide_refines _ _ _ _ hl).1
   · exact (wide_refines _ _ _ _ hl).2.1
   · exact (wide_refines _ _ _ _ hl).2.2
@@ -80,6 +81,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact rax1_refines _ _ _
   · exact xarD_refines _ _ _ _ hl
   · exact aese_refines _ _
+  · exact aesd_refines _ _
   · exact xar_refines _ _ _ hl
   · exact pair_load _ _ _ _ hl
   · exact pair_store _ _ _ _ hl
@@ -121,6 +123,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (poly_refines _ _ _ _).1
   · exact (poly_refines _ _ _ _).2
   · exact aesmc_refines _ _
+  · exact aesimc_refines _ _
   · contradiction
 
 theorem framePilot (i : Instr) (hc : frame i) (hl : Legal i) :
@@ -157,6 +160,7 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   case movReg => exact (rind_logic _ .x0 _).2.1
   case mvnZr => exact (rind_logic _ .x0 .x0).2.2
   case lsrv => exact (rind_logic _ _ _).1
+  case lslv => exact lslv_refines _ _ _
   case ldrbReg => exact byte_register _ _ _
   case ldrbPreDec => exact (byte_update _ _ hl).1
   case strbPostInc => exact (byte_update _ _ hl).2
@@ -269,6 +273,10 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   case adcZeroLeft => exact (montgomery_refines _ .x0 _).1
   case csetmCs => exact (montgomery_refines _ .x0 .x0).2.1
   case strZeroRegShl => exact (montgomery_refines .x0 _ _).2.2
+  case ccmpReg => exact ccmpReg_refines _ _ _ _
+  case csetmNe => exact csetmNe_refines _
+  case addsFlags => exact addsFlags_refines _ _
+  case negs => exact negs_refines _ _
   all_goals exact absurd (show false = true from hc) (by decide)
 
 end ArmPilot

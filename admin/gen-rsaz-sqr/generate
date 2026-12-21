@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Generate the RSAZ square's block lemmas, pass identities, pass steps and
+# reduction lemmas
+# from the Lean instruction blocks that admin/prove bytes compares with the
+# release build.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+python3 -B admin/gen-rsaz-sqr/gen_sqr.py
+PYTHONPATH=admin/gen-rsaz-sqr python3 -B admin/gen-rsaz-sqr/gen_val.py
+PYTHONPATH=admin/gen-rsaz-sqr python3 -B admin/gen-rsaz-sqr/gen_steps.py
+PYTHONPATH=admin/gen-rsaz-sqr python3 -B admin/gen-rsaz-sqr/gen_red.py

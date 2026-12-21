@@ -1595,7 +1595,13 @@ theorem vk_clone_spec (key : mid.p384.VerifyingKey) (Q : nist.Point) (hc : Cache
 -- BEGIN vg
 /-- `VerifyingKey::vg_ecdsa_verify`: pyca/verified-garbage's ECDSA
 verification of `r`, `s`, and `e` under the key's point `Q`. -/
+-- BEGIN x86_64
 theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p384.VerifyingKey)
+-- END x86_64
+/- BEGIN aarch64
+theorem vg_verify_spec (h : Runs) (run : vg_p384_verify_exec) (vg : low.x86_64.p384_vg.Verify)
+    (key : mid.p384.VerifyingKey)
+END aarch64 -/
     (Q : nist.Point) (hQ : p384OnCurve Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
     (r s e : mid.p384.Scalar) :
     mid.p384.VerifyingKey.vg_ecdsa_verify key vg r s e ⦃ res =>
@@ -1615,7 +1621,10 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p3
       sig_r1_post, s2_post, sig_s1_post, s3_post, Array.val_to_slice, Array.val_to_slice]
   step with as_bytes_uncompressed_spec h key.point hx hy as ⟨b, hb4, hbc⟩
   step with u64x6_to_be_spec e as ⟨c, hc⟩
+-- BEGIN x86_64
   step with vg_p384_verify_spec as ⟨bb, hbb⟩
+-- END x86_64
+  -- aarch64: step with vg_p384_verify_spec run as ⟨bb, hbb⟩
   have hcb : some (vgNist.coords vgP384.C b.val) = Q := by
     rw [← hQe]; exact congrArg some hbc
   have hdec := vgNist.decode_bv vgP384.curve_matches b.val b.property hb4
@@ -1657,12 +1666,16 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
     mid.p384.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
     key.slices key _ hc hbuild as ⟨slices, hslices⟩
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   split
   case' isTrue =>
     rcases t with _ | vg
+-- BEGIN x86_64
     case some => exact vg_verify_spec _hr vg key Q hQ hpt r s e
+-- END x86_64
+    -- aarch64: case some => exact hv.verify _hr vg key Q hQ hpt r s e
 -- END vg
   -- armv7: simp only [low.generic.p384_vg.Verify.check, bind_ok]
   all_goals
@@ -1936,11 +1949,15 @@ theorem x_scalar_spec (k : mid.p384.StaticPrivateKey) (h : Runs) (hvg : RunsP384
   unfold mid.p384.StaticPrivateKey.public_key_x_scalar mid.p384.AffineMontPoint.x_scalar
   step
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
+-- BEGIN x86_64
   · step with vg_public_key_spec h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
+-- END x86_64
+  -- aarch64: · step with hv.public_key h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
     simp only [mid.p384.FieldElement.BYTES]
     step as ⟨i, hi⟩
     step as ⟨sl, hsl, hsll⟩

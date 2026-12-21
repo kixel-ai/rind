@@ -38,15 +38,15 @@ private theorem modeDecKey (h : RunsAes) :
 
 theorem aesCtr (h : RunsAes) : hypotheses_of% aes_ctr_apply_spec := by
   obtain ⟨k, hk⟩ := modeKey h
-  exact ⟨.AES_128, keyBytes, k, hk, Array.repeat 12#usize 0#u8, 0#u32, empty, trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, Array.repeat 12#usize 0#u8, 0#u32, empty, by decide, trivial⟩
 
 theorem aesCbcEncrypt (h : RunsAes) : hypotheses_of% aes_cbc_encrypt_spec := by
   obtain ⟨k, hk⟩ := modeKey h
-  exact ⟨.AES_128, keyBytes, k, hk, block, (Array.repeat 0#usize block).to_slice, trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, block, (Array.repeat 0#usize block).to_slice, by simp, trivial⟩
 
 theorem aesCbcDecrypt (h : RunsAes) : hypotheses_of% aes_cbc_decrypt_spec := by
   obtain ⟨k, hk⟩ := modeDecKey h
-  exact ⟨.AES_128, keyBytes, k, hk, block, (Array.repeat 0#usize block).to_slice, trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, block, (Array.repeat 0#usize block).to_slice, by simp, trivial⟩
 
 theorem aesCtrApi (h : RunsAes) : hypotheses_of% aes_ctr_apply_keystream_spec := by
   obtain ⟨c, hc⟩ := WP.spec_exists (aes_ctr_new_spec h .AES_128 cipher.AES_128 rfl aesBytes 32#u8)
