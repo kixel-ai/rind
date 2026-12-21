@@ -49,9 +49,6 @@ opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 
-/-- The empty register barrier returns its input unchanged. -/
-def low.ct.opaque_u32 (x : U32) : Result U32 := ok x
-
 namespace low.generic.limb32
 
 /-- Eight little-endian 32-bit limbs in the generated P-256 APIs. -/

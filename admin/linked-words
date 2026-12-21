@@ -4,13 +4,15 @@
 usage: admin/linked-words TOOLS INDEX RLIB LISTING DIR
 
 The word-by-word Sail theorems (`Paired im.Runs`) take `Loaded im.direct`:
-each unrelocated word as emitted, each ADRP/ADD pair addressing its static,
-and each BL encoding its callee's address, so no veneer runs. This links
-rind's release rlib with lld, rooted at every AArch64 `function` that
-`rind-asm aarch64` lists in LISTING, and checks those three facts for every
-word of each. INDEX is admin/prove's `rind_index aarch64`; DIR receives the
-binary. One link is evidence for rind's own objects, not for a consumer's
-link, which the theorems leave as their hypothesis.
+each unrelocated word as emitted, each address pair loading its static
+(`AddressWords`: ADRP and ADD, or the NOP and ADR lld relaxes a near pair
+to by default), and each BL encoding its callee's address, so no veneer
+runs. This links rind's release rlib with lld's defaults, rooted at every
+AArch64 `function` that `rind-asm aarch64` lists in LISTING, and checks
+those three facts for every word of each. INDEX is admin/prove's
+`rind_index aarch64`; DIR receives the binary. One link is evidence for
+rind's own objects, not for a consumer's link, which the theorems leave as
+their hypothesis.
 """
 from pathlib import Path
 import re
@@ -19,6 +21,7 @@ import subprocess
 import sys
 
 CALL26, PAGE, LOW = "R_AARCH64_CALL26", "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC"
+NOP = 0xd503201f
 
 
 def fail(message):
@@ -68,10 +71,8 @@ def main():
     roots = [symbol(name) for name in functions]
     out.mkdir(parents=True, exist_ok=True)
     binary = out / "linked"
-    # lld relaxes a near ADRP/ADD pair to NOP and ADR by default, a form the
-    # theorems do not cover yet. Unwind tables name std's personality
-    # routine, which nothing here runs.
-    subprocess.run([tools / "rust-lld", "-flavor", "gnu", "-o", binary, "--gc-sections", "--no-relax",
+    # Unwind tables name std's personality routine, which nothing here runs.
+    subprocess.run([tools / "rust-lld", "-flavor", "gnu", "-o", binary, "--gc-sections",
                     "-e", roots[0], "--defsym=rust_eh_personality=0",
                     *(f"--undefined={root}" for root in roots), rlib], check=True)
 
@@ -96,13 +97,26 @@ def main():
         base, _, addend = re.fullmatch(r"([^+]+)(\+0x([0-9a-f]+))?", name).groups()
         return address[symbol(function["statics"][base])] + int(addend or "0", 16)
 
-    calls = 0
+    calls = relaxed = 0
     for name, function in functions.items():
-        entry = address[symbol(name)]
-        for i, want in enumerate(function["words"]):
+        entry, words, relocs = address[symbol(name)], function["words"], function["relocs"]
+        near = set()
+        for i, want in enumerate(words):
             pc, got = entry + 4 * i, word(entry + 4 * i)
-            type_, dest = function["relocs"].get(4 * i, (None, None))
-            if type_ is None:
+            type_, dest = relocs.get(4 * i, (None, None))
+            d = want & 0x1f
+            if i in near:
+                # ADR takes the signed offset of S+A from its own PC.
+                offset = target(function, dest) - pc
+                imm = offset % (1 << 21)
+                ok = -(1 << 20) <= offset < 1 << 20 and got == 0x10000000 | d | (imm & 3) << 29 | (imm >> 2) << 5
+            elif type_ == PAGE and got == NOP and want == 0x90000000 | d and i + 1 < len(words) and \
+                    words[i + 1] == 0x91000000 | d << 5 | d and relocs.get(4 * i + 4) == (LOW, dest):
+                # lld's relaxation of the pair (`AddressWords.relaxed`).
+                ok = True
+                near.add(i + 1)
+                relaxed += 1
+            elif type_ is None:
                 ok = got == want
             elif type_ == CALL26:
                 offset = (got & 0x3ffffff) - ((got & 0x2000000) << 1)
@@ -118,7 +132,7 @@ def main():
                 fail(f"{name} has an unchecked {type_} at {4 * i}")
             if not ok:
                 fail(f"{name} links {got:08x} at {4 * i}, not {want:08x} {type_ or ''} {dest or ''}".rstrip())
-    print(f"admin/linked-words: {len(functions)} functions, {calls} direct calls")
+    print(f"admin/linked-words: {len(functions)} functions, {calls} direct calls, {relaxed} relaxed address pairs")
 
 
 main()

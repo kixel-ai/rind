@@ -63,8 +63,6 @@ end Curve
 
 /-! ## The curves -/
 
-def p192 : Curve := { curve := "p192", p := Spec.P192.p, k := 3, desc := "P-192" }
-
 def p256 : Curve := { curve := "p256", p := Spec.P256.p, k := 4, desc := "P-256" }
 
 def p384 : Curve := { curve := "p384", p := Spec.P384.p, k := 6, desc := "P-384" }

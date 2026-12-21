@@ -5,9 +5,10 @@ public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.CompareBinding
 public import Rind.X86_64.KeccakPermuteBinding
 public import Rind.X86_64.MixAddBinding
-public import Rind.X86_64.RsaMontBinding
-public import Rind.X86_64.OnePassBinding
 public import Rind.X86_64.MlDsaPointBinding
+public import Rind.X86_64.OnePassBinding
+public import Rind.X86_64.RsaMontBinding
+public import Rind.X86_64.Sha256x8Binding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -73,6 +74,10 @@ def keccakPermuteCall := assembly_call% "rind::low::x86_64::sha3_keccak4x_avx2::
   rind.x86_64.keccakPermute.call a
   (rind.x86_64.keccakPermute.binding .rdi .r8)
 
+def sha256x8Call := assembly_call% "rind::low::x86_64::sha256x8::compress"
+  rind.x86_64.sha256x8.call c
+  (rind.x86_64.sha256x8.binding .rdi .rsi .rdx)
+
 def affineCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
   rind.x86_64.affine.affineCall p1
   (rind.x86_64.affine.binding .rdi .rsi .rdx)
@@ -101,64 +106,96 @@ def openSseCall := assembly_call% "rind::low::x86_64::chacha20poly1305::open_sse
   rind.x86_64.onePass.openSse msg
   (rind.x86_64.onePass.binding rind.x86_64.onePass.Sse .rdi .rsi .rdx .rcx .r8 .r9 32 36)
 
-inductive AssemblyLinked : {isa : ISA} → {α Code : Type} →
+inductive CompareLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →
     abi.Invocation isa α Code run → Prop where
-  -- Inline asm! operands and clobbers.
   | compare16 (a b) :
-      AssemblyLinked (compare16Call a b)
+      CompareLinked (compare16Call a b)
+
+inductive MlDsaLinked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
   | l1 (c a b q) :
-      AssemblyLinked (l1Call c a b q)
+      MlDsaLinked (l1Call c a b q)
   | l4 (c a b q) :
-      AssemblyLinked (l4Call c a b q)
+      MlDsaLinked (l4Call c a b q)
   | l5 (c a b q) :
-      AssemblyLinked (l5Call c a b q)
+      MlDsaLinked (l5Call c a b q)
   | l7 (c a b q) :
-      AssemblyLinked (l7Call c a b q)
-  | p256 (d a b) :
-      AssemblyLinked (p256Call d a b)
-  | p256_alt (d a b) :
-      AssemblyLinked (p256_altCall d a b)
-  | p384 (d a b) :
-      AssemblyLinked (p384Call d a b)
-  | p384_alt (d a b) :
-      AssemblyLinked (p384_altCall d a b)
-  | keccakPermute (a k) :
-      AssemblyLinked (keccakPermuteCall a k)
-  -- Extern calls use the System V register order.
+      MlDsaLinked (l7Call c a b q)
+
+inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
   | nohw (z x y m n0)
       (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
       (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 32) :
-      AssemblyLinked (nohwCall z x y m n0)
+      RsaMontLinked (nohwCall z x y m n0)
   | mulx4x (z x y m n0 t) (_ : LinuxBuild)
       (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
       (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      AssemblyLinked (mulx4xCall z x y m n0 t)
+      RsaMontLinked (mulx4xCall z x y m n0 t)
   | mul4x (z x y m n0)
       (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
       (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 32) :
-      AssemblyLinked (mul4xCall z x y m n0)
+      RsaMontLinked (mul4xCall z x y m n0)
   | sqrx8x (z x m n0 t)
       (hz : z.length = m.length) (hx : x.length = m.length)
       (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      AssemblyLinked (sqrx8xCall z x m n0 t)
+      RsaMontLinked (sqrx8xCall z x m n0 t)
   | sqr8x (z x m n0)
       (hz : z.length = m.length) (hx : x.length = m.length)
       (hk : 8 ≤ m.length) (hw : m.length < 2 ^ 29) :
-      AssemblyLinked (sqr8xCall z x m n0)
+      RsaMontLinked (sqr8xCall z x m n0)
+
+inductive MixAddLinked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
+  | p256 (d a b) :
+      MixAddLinked (p256Call d a b)
+  | p256_alt (d a b) :
+      MixAddLinked (p256_altCall d a b)
+  | p384 (d a b) :
+      MixAddLinked (p384Call d a b)
+  | p384_alt (d a b) :
+      MixAddLinked (p384_altCall d a b)
+
+inductive KeccakLinked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
+  | keccakPermute (a k) :
+      KeccakLinked (keccakPermuteCall a k)
+
+inductive Sha256x8Linked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
+  | sha256x8 (c b k) :
+      Sha256x8Linked (sha256x8Call c b k)
+
+inductive AffineLinked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
   | affine (a b) :
-      AssemblyLinked (affineCall a b)
+      AffineLinked (affineCall a b)
   | affinex (a b t) :
-      AssemblyLinked (affinexCall a b t)
+      AffineLinked (affinexCall a b t)
+
+inductive ChaCha20Linked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
   | ssse3 (t k c b) (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
-      AssemblyLinked (ssse3Call t k c b)
+      ChaCha20Linked (ssse3Call t k c b)
+
+inductive ChaCha20Poly1305Linked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
   | sealAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
-      AssemblyLinked (sealAvx2Call t key nonce aad msg)
+      ChaCha20Poly1305Linked (sealAvx2Call t key nonce aad msg)
   | openAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
-      AssemblyLinked (openAvx2Call t key nonce aad msg)
+      ChaCha20Poly1305Linked (openAvx2Call t key nonce aad msg)
   | sealSse (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
-      AssemblyLinked (sealSseCall t key nonce aad msg)
+      ChaCha20Poly1305Linked (sealSseCall t key nonce aad msg)
   | openSse (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
-      AssemblyLinked (openSseCall t key nonce aad msg)
+      ChaCha20Poly1305Linked (openSseCall t key nonce aad msg)
 
 end rind.x86_64

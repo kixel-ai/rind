@@ -243,30 +243,14 @@ def core.core_arch.x86.ssse3._mm_alignr_epi8 (IMM8 : Std.I32) (a b : core.core_a
     Result core.core_arch.x86.__m128i :=
   ok (((a ++ b) >>> (8 * (IMM8.bv.toNat % 256))).setWidth 128)
 
-/-- `_mm_cmpeq_epi32`, `PCMPEQD`: each 32-bit lane all ones where the lanes
-are equal, and zero where not. -/
-def core.core_arch.x86.sse2._mm_cmpeq_epi32 (a b : core.core_arch.x86.__m128i) :
-    Result core.core_arch.x86.__m128i :=
-  ok (ofLanes32 fun i => if lane32 a i = lane32 b i then BitVec.allOnes 32 else 0)
-
 /-- `_mm256_setzero_si256`. -/
 def core.core_arch.x86.avx._mm256_setzero_si256 : Result core.core_arch.x86.__m256i :=
   ok 0
-
-/-- `_mm256_set1_epi32`: each 32-bit lane `a`. -/
-def core.core_arch.x86.avx._mm256_set1_epi32 (a : Std.I32) : Result core.core_arch.x86.__m256i :=
-  ok (ofLanes32x8 fun _ => a.bv)
 
 /-- `_mm256_castsi256_si128`: the low 128 bits. -/
 def core.core_arch.x86.avx._mm256_castsi256_si128 (a : core.core_arch.x86.__m256i) :
     Result core.core_arch.x86.__m128i :=
   ok (a.setWidth 128)
-
-/-- `_mm256_cmpeq_epi32`, `VPCMPEQD`: each 32-bit lane all ones where the
-lanes are equal, and zero where not. -/
-def core.core_arch.x86.avx2._mm256_cmpeq_epi32 (a b : core.core_arch.x86.__m256i) :
-    Result core.core_arch.x86.__m256i :=
-  ok (ofLanes32x8 fun i => if lane32x8 a i = lane32x8 b i then BitVec.allOnes 32 else 0)
 
 /-- `_mm256_add_epi32`, `VPADDD`: each 32-bit lane's sum, wrapping. -/
 def core.core_arch.x86.avx2._mm256_add_epi32 (a b : core.core_arch.x86.__m256i) :
@@ -291,12 +275,6 @@ def core.core_arch.x86.avx2._mm256_xor_si256 (a b : core.core_arch.x86.__m256i) 
 /-- `_mm256_set1_epi64x`: each 64-bit lane `a`. -/
 def core.core_arch.x86.avx._mm256_set1_epi64x (a : Std.I64) : Result core.core_arch.x86.__m256i :=
   ok (ofLanes64x4 fun _ => a.bv)
-
-/-- `_mm256_cmpeq_epi64`, `VPCMPEQQ`: each 64-bit lane all ones where the
-lanes are equal, and zero where not. -/
-def core.core_arch.x86.avx2._mm256_cmpeq_epi64 (a b : core.core_arch.x86.__m256i) :
-    Result core.core_arch.x86.__m256i :=
-  ok (ofLanes64x4 fun i => if lane64x4 a i = lane64x4 b i then BitVec.allOnes 64 else 0)
 
 /-- `_mm256_add_epi64`, `VPADDQ`: each 64-bit lane's sum, wrapping. -/
 def core.core_arch.x86.avx2._mm256_add_epi64 (a b : core.core_arch.x86.__m256i) :
@@ -367,25 +345,6 @@ def ofHalves (f : Nat → BitVec 128) : BitVec 256 := f 1 ++ f 0
 
 end rind.simd
 
-/-- `_mm256_setr_epi32`: the 32-bit lanes in order, the first lowest. -/
-def core.core_arch.x86.avx._mm256_setr_epi32 (e0 e1 e2 e3 e4 e5 e6 e7 : Std.I32) :
-    Result core.core_arch.x86.__m256i :=
-  ok (e7.bv ++ e6.bv ++ e5.bv ++ e4.bv ++ e3.bv ++ e2.bv ++ e1.bv ++ e0.bv)
-
-/-- `_mm256_set_epi8`: the bytes, the last lowest. -/
-def core.core_arch.x86.avx._mm256_set_epi8
-    (e31 e30 e29 e28 e27 e26 e25 e24 e23 e22 e21 e20 e19 e18 e17 e16 e15 e14 e13 e12 e11 e10 e9 e8 e7
-      e6 e5 e4 e3 e2 e1 e0 : Std.I8) : Result core.core_arch.x86.__m256i :=
-  ok (e31.bv ++ e30.bv ++ e29.bv ++ e28.bv ++ e27.bv ++ e26.bv ++ e25.bv ++ e24.bv ++ e23.bv ++ e22.bv ++
-    e21.bv ++ e20.bv ++ e19.bv ++ e18.bv ++ e17.bv ++ e16.bv ++ e15.bv ++ e14.bv ++ e13.bv ++ e12.bv ++
-    e11.bv ++ e10.bv ++ e9.bv ++ e8.bv ++ e7.bv ++ e6.bv ++ e5.bv ++ e4.bv ++ e3.bv ++ e2.bv ++ e1.bv ++ e0.bv)
-
-/-- `_mm256_extract_epi32::<INDEX>`: the 32-bit lane `INDEX` selects. Rust
-accepts only 0 to 7; the model reads `INDEX`'s low three bits. -/
-def core.core_arch.x86.avx._mm256_extract_epi32 (INDEX : Std.I32) (a : core.core_arch.x86.__m256i) :
-    Result Std.I32 :=
-  ok ⟨lane32x8 a (INDEX.bv.toNat % 8)⟩
-
 /-- `_mm256_extract_epi64::<INDEX>`: the 64-bit lane that bits 0 and 1 of
 `INDEX` select. -/
 def core.core_arch.x86_64.avx._mm256_extract_epi64 (INDEX : Std.I32) (a : core.core_arch.x86.__m256i) :
@@ -403,13 +362,6 @@ def core.core_arch.x86.avx2._mm256_slli_epi32 (IMM8 : Std.I32) (a : core.core_ar
     Result core.core_arch.x86.__m256i :=
   let n := IMM8.bv.toNat % 256
   ok (ofLanes32x8 fun i => if n > 31 then 0 else lane32x8 a i <<< n)
-
-/-- `_mm256_srli_epi32::<IMM8>`, `VPSRLD`: each 32-bit lane shifted right
-logically by `IMM8` bits, or zero past 31. -/
-def core.core_arch.x86.avx2._mm256_srli_epi32 (IMM8 : Std.I32) (a : core.core_arch.x86.__m256i) :
-    Result core.core_arch.x86.__m256i :=
-  let n := IMM8.bv.toNat % 256
-  ok (ofLanes32x8 fun i => if n > 31 then 0 else lane32x8 a i >>> n)
 
 /-- `_mm256_shuffle_epi8`, `VPSHUFB`: `PSHUFB` in each 128-bit half. -/
 def core.core_arch.x86.avx2._mm256_shuffle_epi8 (a b : core.core_arch.x86.__m256i) :
@@ -447,15 +399,6 @@ def core.core_arch.x86.avx2._mm256_unpacklo_epi64 (a b : core.core_arch.x86.__m2
 def core.core_arch.x86.avx2._mm256_unpackhi_epi64 (a b : core.core_arch.x86.__m256i) :
     Result core.core_arch.x86.__m256i :=
   ok (ofHalves fun j => lane64 (half b j) 1 ++ lane64 (half a j) 1)
-
-/-- `_mm256_permute2x128_si256::<IMM8>`, `VPERM2I128`: half `j` is zero if
-bit `4j + 3` of `IMM8` is set, and otherwise the half of `a`:`b`, `a`'s
-lowest, that bits `4j` and `4j + 1` select. -/
-def core.core_arch.x86.avx2._mm256_permute2x128_si256 (IMM8 : Std.I32)
-    (a b : core.core_arch.x86.__m256i) : Result core.core_arch.x86.__m256i :=
-  ok (ofHalves fun j =>
-    let sel := IMM8.bv.toNat / 16 ^ j % 16
-    if sel / 8 % 2 = 1 then 0 else [half a 0, half a 1, half b 0, half b 1][sel % 4]!)
 
 /-! ## 512-bit vectors
 
@@ -695,54 +638,3 @@ zeros. -/
 def core.core_arch.x86.avx512vbmi2._mm512_maskz_compress_epi16 (k : Std.U32)
     (a : core.core_arch.x86.__m512i) : Result core.core_arch.x86.__m512i :=
   ok (ofLanes16x32 fun i => (((List.range 32).filter fun j => k.bv.getLsbD j).map (lane16x32 a)).getD i 0)
-
-namespace rind.x86_64.avx2
-
-local notation "V" => ofLanes32x8
-
-theorem getLsbD_V (f : Nat → BitVec 32) (k : Nat) :
-    (V f).getLsbD k = (decide (k < 256) && (f (k / 32)).getLsbD (k % 32)) := by
-  by_cases hk : k < 256
-  · have hq : ∀ i < 8, ∀ m < 32, (V f).getLsbD (32 * i + m) = (f i).getLsbD m := by
-      intro i hi m hm
-      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        (simp only [ofLanes32x8, BitVec.getLsbD_append]; split_ifs <;> first | omega | (congr 1; omega))
-    have := hq (k / 32) (by omega) (k % 32) (by omega)
-    rw [Nat.div_add_mod] at this
-    simpa [hk] using this
-  · rw [BitVec.getLsbD_of_ge _ _ (by omega)]; simp [hk]
-
-theorem lane_V (f : Nat → BitVec 32) (i : Nat) (h : i < 8) : lane32x8 (V f) i = f i := by
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  simp only [lane32x8, BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and, getLsbD_V]
-  simp [show 32 * i + k < 256 by omega, show (32 * i + k) / 32 = i by omega,
-    show (32 * i + k) % 32 = k by omega]
-
-theorem V_lane (x : BitVec 256) : V (lane32x8 x) = x := by
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  simp only [getLsbD_V, hk, decide_true, Bool.true_and, lane32x8, BitVec.getLsbD_extractLsb']
-  simp [show k % 32 < 32 by omega, show 32 * (k / 32) + k % 32 = k by omega]
-
-theorem V_congr {f g : Nat → BitVec 32} (h : ∀ i < 8, f i = g i) : V f = V g := by
-  simp only [ofLanes32x8, h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide),
-    h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
-
-theorem add_V (f g : Nat → BitVec 32) :
-    core.core_arch.x86.avx2._mm256_add_epi32 (V f) (V g) = ok (V fun i => f i + g i) := by
-  simp only [core.core_arch.x86.avx2._mm256_add_epi32, ok.injEq]
-  exact V_congr fun i hi => by rw [lane_V _ _ hi, lane_V _ _ hi]
-
-theorem xor_V (f g : Nat → BitVec 32) :
-    core.core_arch.x86.avx2._mm256_xor_si256 (V f) (V g) = ok (V fun i => f i ^^^ g i) := by
-  simp only [core.core_arch.x86.avx2._mm256_xor_si256, ok.injEq]
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  simp only [BitVec.getLsbD_xor, getLsbD_V, hk, decide_true, Bool.true_and]
-
-theorem or_V (f g : Nat → BitVec 32) :
-    core.core_arch.x86.avx2._mm256_or_si256 (V f) (V g) = ok (V fun i => f i ||| g i) := by
-  simp only [core.core_arch.x86.avx2._mm256_or_si256, ok.injEq]
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  simp only [BitVec.getLsbD_or, getLsbD_V, hk, decide_true, Bool.true_and]
-
-end rind.x86_64.avx2

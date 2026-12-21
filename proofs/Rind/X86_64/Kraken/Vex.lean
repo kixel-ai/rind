@@ -83,7 +83,7 @@ theorem join_ternary (l : VG.X86_64.VLen) (a0 a1 b0 b1 c0 c1 : BitVec 128) (imm 
 def shortVex (a b : Xmm) : Bool := a.ctorIdx < 8 && 8 ≤ b.ctorIdx
 
 theorem vpaddd (l : VG.X86_64.VLen) (d a b : Xmm) : Refines (.vop (.vbin .vpaddd l d a b))
-    (.avx .W64 (wide l) (.vpaddd (.avx (v l d))
+    (.avx .W64 (wide l) (.vpadd .W32 (.avx (v l d))
       (.avx (v l (if shortVex a b then b else a))) (.avx (v l (if shortVex a b then a else b))))) := by
   intro s t k h e
   simp only [VG.X86_64.exec, VG.X86_64.VOp.exec, Option.some.injEq] at e
@@ -135,14 +135,15 @@ private theorem shiftDwords (a : BitVec 128) (n : BitVec 8) :
 /-- VPSRLD uses the full immediate, zeroing every dword for counts above 31. -/
 theorem vpsrld (l : VG.X86_64.VLen) (d r : Xmm) (n : BitVec 8) :
     Refines (.vop (.vshift .psrld l d r n))
-      (.avx .W64 (wide l) (.vpsrld (.avx (v l d)) (.avx (v l r)) (imm8 n))) := by
+      (.avx .W64 (wide l) (.vpsrl .W32 (.avx (v l d)) (.avx (v l r)) (.imm8 (imm8 n)))) := by
   intro s t k h e
   simp only [VG.X86_64.exec, VG.X86_64.VOp.exec, Option.some.injEq] at e
   subst t
   refine ⟨rfl, rfl, ?_⟩
   intro _ p
   simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
-    MachineData.setAvx, h.readV, imm8_bits, join_map, shiftDwords]
+    AvxShiftCount.interp, MachineData.setAvx, h.readV, imm8_bits, join_map]
+  rw [← shiftDwords, ← shiftDwords]
   exact ⟨trivial, rfl, rfl, h.setV l d _ _⟩
 
 /-- EVEX.128 and EVEX.256 (AVX512VL). The destination is also the first input. -/
@@ -171,5 +172,7 @@ theorem vmovq (d : Xmm) (r : Gpr) : Refines (.vop (.vmovq d r))
     rw [BitVec.setWidth_eq_append (by decide)]; rfl
   rw [low]
   exact ⟨trivial, rfl, rfl, h.setV .l128 d _ 0⟩
+
+
 
 end Rind.X86_64.Ground

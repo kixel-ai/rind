@@ -24,7 +24,7 @@ theorem KeyIs.ctr32 {a kw k} (h : KeyIs a kw k) (iv : Block) (blocks : Slice Blo
     VpaesKey.Insts.RindLowGenericCtrCtr32.ctr32 k iv blocks ⦃ r =>
       r.length = blocks.length ∧ ∀ i < blocks.length, loadBytes r.val[i]!.val = loadBytes blocks.val[i]!.val ^^^
         aesEncrypt a kw (aesCtr32Block (loadBytes iv.val) i) ⦄ := by
-  refine sysv_x86_64_call (.manual (.ctr h iv blocks hn)) _ ?_
+  refine sysv_x86_64_call.vpaes (.ctr h iv blocks hn) _ ?_
   rintro s ⟨p, ptr, hb, len⟩
   obtain ⟨t, u, run, hu⟩ := ctr_spec hb len
   exact ⟨t, u, run, ⟨hu.keep, p, hb.stack.toAt, hu.stack, hu.frame⟩,
@@ -39,7 +39,7 @@ private theorem cbc_run {a kw key dec} (h : CbcSchedule a kw key dec) (iv : Bloc
   rw [cbc, ite_eq_left (by omega)]
   have hu : Usize.max < 2 ^ 64 := by
     rcases Usize.bounds_eq with e | e <;> rw [e] <;> simp [U32.max_eq, U64.max_eq]
-  refine sysv_x86_64_call (.manual (.cbc h iv blocks (by omega))) _ ?_
+  refine sysv_x86_64_call.vpaes (.cbc h iv blocks (by omega)) _ ?_
   rintro s ⟨p, ptr, hb⟩
   obtain ⟨t, u, run, hu, _⟩ := cbc_spec hb
   exact ⟨t, u, run, ⟨hu.keep, p, hb.stack.toAt, hu.stack, hu.frame⟩,

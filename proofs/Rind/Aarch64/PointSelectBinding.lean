@@ -1,7 +1,7 @@
 module
 public import Rind.Abi
 public import Rind.Aarch64.FunsExternal
-public import Rind.Aarch64.PointSelectAsm
+public import Rind.Aarch64.PointSelectLayout
 public import VerifiedGarbage.TCB.AArch64.Target
 @[expose] public section
 

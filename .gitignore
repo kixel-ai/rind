@@ -7,6 +7,8 @@ proofs/.lake/
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/CombTable7.lean
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/GTable9.lean
 # What admin/prove writes.
+# The source-to-copy rules used by admin/lean-modules are in
+# admin/lean-copies --map. These ignore rules cover its generated outputs.
 proofs/Rind/Portable/Edwards/
 proofs/Rind/Portable/Edwards32/
 proofs/Rind/Mcu/Edwards/
@@ -395,13 +397,8 @@ proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/MlKemApiWitnesses.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/GcmSealer.lean
+proofs/Rind/Aarch64/GcmState.lean
 proofs/Rind/Aarch64/Poly1305Scalar.lean
-proofs/Rind/Aarch64/Poly1305Powers.lean
-proofs/Rind/Aarch64/Poly1305Setup.lean
-proofs/Rind/Aarch64/Poly1305Fold.lean
-proofs/Rind/Aarch64/Poly1305Init.lean
-proofs/Rind/Aarch64/Poly1305Kernel.lean
-proofs/Rind/Aarch64/Poly1305Update.lean
 proofs/Rind/Aarch64/Poly1305Finish.lean
 proofs/Rind/Aarch64/Poly1305Unbounded.lean
 proofs/Rind/Aarch64/ChaChaSealer.lean
@@ -499,6 +496,30 @@ proofs/Rind/Armv7/Blockwise.lean
 proofs/Rind/Armv7/Keccak8.lean
 proofs/Rind/Armv7/Sha3.lean
 proofs/Rind/Armv7/Sha3Witnesses.lean
+proofs/Rind/Armv7/Entry.lean
+proofs/Rind/Armv7/MlKem/TypesExternal.lean
+proofs/Rind/Armv7/MlKem/FunsExternal.lean
+proofs/Rind/Armv7/MlKemRoutines.lean
+proofs/Rind/Armv7/MlKemLayout.lean
+proofs/Rind/Armv7/MlKem.lean
+proofs/Rind/Armv7/KemModel.lean
+proofs/Rind/Armv7/MlKemCoding.lean
+proofs/Rind/Armv7/MlKemCbd.lean
+proofs/Rind/Armv7/MlKemTail.lean
+proofs/Rind/Armv7/MlKemGeneric.lean
+proofs/Rind/Armv7/MlKemPortable.lean
+proofs/Rind/Armv7/MlKemPortableNtt.lean
+proofs/Rind/Armv7/MlKemPortableMul.lean
+proofs/Rind/Armv7/MlKemPortableBytes.lean
+proofs/Rind/Armv7/MlKemPoly.lean
+proofs/Rind/Armv7/MlKemPke.lean
+proofs/Rind/Armv7/MlKemEncrypt.lean
+proofs/Rind/Armv7/MlKemSample.lean
+proofs/Rind/Armv7/MlKemKeygen.lean
+proofs/Rind/Armv7/MlKemKem.lean
+proofs/Rind/Armv7/MlKemDecapKey.lean
+proofs/Rind/Armv7/MlKemApi.lean
+proofs/Rind/Armv7/MlKemApiWitnesses.lean
 proofs/Rind/Armv7/DigestAlgorithm.lean
 proofs/Rind/Armv7/DigestDispatch.lean
 proofs/Rind/Armv7/Sha.lean

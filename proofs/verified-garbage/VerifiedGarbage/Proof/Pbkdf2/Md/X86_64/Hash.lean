@@ -5,7 +5,7 @@ import VerifiedGarbage.Proof.MdStream.X86_64.FinalizeCT
 public import VerifiedGarbage.Proof.Pbkdf2.Md.X86_64.Calls
 import VerifiedGarbage.Proof.Hmac.Generic.Common
 public import VerifiedGarbage.Proof.Pbkdf2.X86_64.Iterate
-public import VerifiedGarbage.Spec.Mgf1
+public import VgOwned.Spec.ShaHashes
 
 /-!
 # HMAC and PBKDF2-HMAC over any Merkle–Damgård hash function on x86-64: the hash function
@@ -207,7 +207,7 @@ theorem HashOK.iterOk {H : Hash} (hH : HashOK H) :
 
 /-- The hash functions of `MdHash`'s variants, as RSA's padding takes them. -/
 def mdHashes : List Spec.Mgf1.Hash :=
-  [Spec.Mgf1.md5, Spec.Mgf1.sha1, Spec.Mgf1.sha224, Spec.Mgf1.sha256, Spec.Mgf1.sha384, Spec.Mgf1.sha512,
+  [Spec.Mgf1.sha1, Spec.Mgf1.sha224, Spec.Mgf1.sha256, Spec.Mgf1.sha384, Spec.Mgf1.sha512,
     Spec.Mgf1.sha512_224, Spec.Mgf1.sha512_256]
 
 /-- The hash function `H` as RSA's padding takes it (`Spec.Mgf1.Hash`). -/

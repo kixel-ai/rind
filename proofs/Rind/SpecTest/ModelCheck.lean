@@ -10,9 +10,7 @@ public import Rind.Argon2Ssse3.Block
 public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.Simd
-public import Rind.X86_64.Sha256x8Model
 public import Rind.Aarch64.Neon
-public import Rind.GcmStreamModel
 @[expose] public section
 
 open Aeneas Aeneas.Std rind.spec
@@ -205,15 +203,6 @@ def aesLayout (block mask : List Byte) : Std.Result String := do
   let out ← uncompact_block input (Std.Array.from [key] (by simp))
   Std.Result.ok (hex data.val[0]!.toLEBytes ++ " " ++ hex key.toLEBytes ++ " " ++ hex (ofU8 out.val))
 
-/-- Run the AVX2 transpose, compression and inverse transpose on distinct lanes. -/
-def sha256x8 (states blocks : List Byte) : Std.Result String := do
-  let rows := List.ofFn fun j : Fin 8 => wordsLE 8#usize (states.drop (32*j.val))
-  let data := List.ofFn fun j : Fin 8 =>
-    coreModel.array 64#usize (toU8 ((blocks.drop (64*j.val)).take 64))
-  let out ← rind.x86_64.low.x86_64.sha256x8.compress
-    (Std.Array.from rows (by simp [rows])) (Std.Array.from data (by simp [data]))
-  Std.Result.ok (hex (out.val.flatMap fun row => row.val.flatMap fun word => word.bv.toLEBytes))
-
 open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64.aes Aeneas.Std.Result in
 /-- Expand the keys with translated code without fabricating a CPU feature token. -/
 def hwKey (key : List U8) : Std.Result HwKey := do
@@ -244,25 +233,8 @@ def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher :
     ok (String.intercalate " " [hex (ofU8 c.val), hex (ofU8 tag.val), hex (ofU8 m.val), hex (ofU8 check.val)])
   ok (String.intercalate " " results)
 
-open rind.vale rind.simd Aeneas.Std.Result rind.x86_64.aes.low.x86_64 in
-/-- Run the cursor with translated CTR and GHASH, including the PCLMUL tail. -/
-def streamSeal (key : Slice U8) (iv : Std.Array U8 12#usize) (aad first second : List Byte) :
-    Std.Result String := do
-  let sw ← aes_nohw.NohwKey.new key
-  let h ← aes_nohw.NohwKey.encrypt_block sw (Std.Array.repeat 16#usize 0#u8)
-  let powers ← ghash.ClmulTable.impl.powers ⟨reverseBytesQuad32 (loadBytes h.val)⟩
-  let ctx : rind.x86_64.aes.mid.aes_gcm.AesGcm := ⟨.Nohw sw, .Clmul ⟨powers⟩⟩
-  let k := rind.gcm.methods (ctx.ctr iv) ctx.ghash
-  let s ← rind.gcm.start k (toU8 aad)
-  let (cursor, a) ← rind.gcm.piece k s.cursor 0 (toU8 first)
-  let (cursor, b) ← rind.gcm.piece k cursor (first.length % 16) (toU8 second)
-  let tag ← rind.gcm.finish k { s with cursor, len := first.length + second.length }
-  ok (hex (ofU8 (a ++ b)) ++ " " ++ hex (ofU8 tag))
-
 def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
   match args with
-  | [.text "sha256x8", states, blocks] =>
-    modelOutput id (sha256x8 (← bytesN 256 states) (← bytesN 512 blocks))
   | [.text "iram", data] =>
     modelOutput id (iram (← coreModel.asSlice (toU8 (← bytesN 256 data))))
   | [.text "poly-words", data] =>
@@ -292,10 +264,6 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
     let slice := fun arg => do coreModel.asSlice (toU8 (← bytes arg))
     modelOutput id (gcmKernels (← slice key) (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))
       (← slice aad) (← slice m) (← slice c))
-  | [.text "gcm-stream", key, iv, aad, a, b] =>
-    let k ← coreModel.asSlice (toU8 (← bytes key))
-    modelOutput id (streamSeal k (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))
-      (← bytes aad) (← bytes a) (← bytes b))
   | _ => throw s!"no request {args.map Arg.asText}"
 
 end rind.spec.server

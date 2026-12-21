@@ -173,7 +173,13 @@ theorem reduced_spec (hv : Simd) (ps : ParameterSet) {X : Type} (P : Params ps X
   intro enc henc
   step as ⟨s4, hs4⟩
   step with as_flattened_spec s4 (by rw [array_length s4 enc hs4, hkU]; scalar_tac) as ⟨s5, hs5⟩
-  apply WP.spec_mono (ct_equal_word_spec h s5 bytes)
+  -- armv7: have hs5l : s5.length < 2 ^ 32 := by
+  -- armv7:   show s5.val.length < _
+  -- armv7:   rw [hs5, flat_length]
+  -- armv7:   show s4.length * 384 < _
+  -- armv7:   rw [array_length s4 enc hs4, hkU]
+  -- armv7:   omega
+  apply WP.spec_mono (ct_equal_word_spec h s5 bytes /- armv7: hs5l -/)
   intro b hb
   have hdec : ∀ j < (k ps : ℕ), decode12 ((back (fback s3)).val[j]!) =
       (PolyVector.ByteDecode (k := k ps) 12 (toVec _ bytes.val hl))[j]! := by

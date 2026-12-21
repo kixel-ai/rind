@@ -129,10 +129,6 @@ def select : List Instr :=
   [ld .x3 (c.sl FLAG)] ++
   sel c.n (c.sl PX) (c.sl GX) (c.sl QXM) ++ sel c.n (c.sl PY) (c.sl GY) (c.sl QYM)
 
-/-- The function of P-192's products, which the check of a point calls: the calls would slow the
-other curves' key compression, P-256's because its inline squares are cheaper than products. -/
-def checkMul : Option String := if c.C.p = Impl.Weierstrass.Mont.p192p.m then Mont.regsName c.n c.C.p else none
-
 /-- P-384's and P-521's products, which the check of a point calls: their squares are faster than
 the products. The others are calls of the field's shared product or of its function for products of
 four words, or inline, since the check runs few of them (`fprogOnceL`). -/
@@ -144,7 +140,7 @@ def checkProg : Prog isa :=
     .seq (c.mulPP (c.sl QXM) (c.sl E) (c.sl R2P)) <| .seq (c.mulPP (c.sl QYM) (c.sl QY) (c.sl R2P)) <|
       progs ((curveOps c).map (opProg c.MP'))
   else
-    fprogOnceL (checkMul c) c.MP' (.mul (c.sl QXM) (c.sl E) (c.sl R2P) :: .mul (c.sl QYM) (c.sl QY) (c.sl R2P) :: curveOps c)
+    fprogOnceL none c.MP' (.mul (c.sl QXM) (c.sl E) (c.sl R2P) :: .mul (c.sl QYM) (c.sl QY) (c.sl R2P) :: curveOps c)
 
 /-- `x` and `y` into Montgomery's form, the check that the point is on the
 curve, and the point the window method multiplies. -/

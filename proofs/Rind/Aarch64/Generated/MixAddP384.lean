@@ -12,7 +12,7 @@ theorem rind.aarch64.p384_montjmixadd_same_x_spec_generated :
         (List.map (fun (x : Aeneas.Std.U64) => x.bv)
           (List.take ((↑12#usize : ℕ) / 2) (List.drop (↑12#usize : ℕ) (↑r : List Aeneas.Std.U64)))) :=
   fun d a b => by
-    refine rind.aarch64.aapcs64_call (.assembly (.p384 d a b)) _ ?_
+    refine rind.aarch64.aapcs64_call.mixadd (.p384 d a b) _ ?_
     rintro s ⟨rd, wr, sep, sp, hj, hx⟩
     obtain ⟨t, u, e, p⟩ := rind.aarch64.mix.p384_correct.1 s ⟨⟨rd, wr, sep⟩, sp⟩
     refine ⟨t, u, e, ⟨p.frame.gpr, p.frame.v, p.frame.sp, p.frame.others, p.frame.x29, p.mem⟩, ?_⟩

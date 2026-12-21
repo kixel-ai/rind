@@ -49,7 +49,7 @@ unset CHECK_QUEUE CHECK_MODULES
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch}.sh "$fixture/sh/"
+cp sh/{ci,changed,dispatch,doctest-env}.sh "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
