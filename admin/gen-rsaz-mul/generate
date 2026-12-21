@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Generate the RSAZ product's lane identities and bounds from the Lean
+# instruction blocks that admin/prove bytes compares with the release build.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+python3 -B admin/gen-rsaz-mul/gen_all.py
+python3 -B admin/gen-rsaz-mul/gen_tail.py

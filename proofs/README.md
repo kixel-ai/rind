@@ -219,7 +219,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
-- `X86_64/Rsa`: `AssemblyExternal`
+- `X86_64/Rsa`: `AssemblyExternal`, `FunsExternal`
 - `X86_64/Setup`: `FunsExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
 
@@ -5803,9 +5803,38 @@ after the return that the Linux object lacks.
 Because `mont_products` holds with or without BMI2 and ADX, and
 `RsaIfma.public_op_spec` selects VG's IFMA public operation only when its CPU
 check returns a token and otherwise proves the square-and-multiply loop directly
-over `MontProducts`, public RSA verification never calls the still-opaque
-`bn_power5` or `bn_powerx5`, including without ADX and at RSA-3072 and RSA-4096
-widths.
+over `MontProducts`, public RSA verification never calls `bn_power5` or
+`bn_powerx5`. For private exponentiation, `power5_spec` in `RsaExp.lean` covers the
+Rust dispatcher and both assembly leaves through `sysv_x86_64_call`.
+`Power5Binding.lean` locates the index at the first stack argument. The
+trace is independent of the index. For the separate AVX2 RSAZ path,
+`RsazMulProof.lean` proves the 36-limb product, including in-place calls,
+and `RsazSqrProof.lean`'s `rsaz_1024_sqr_avx2_correct` the square,
+repeated `count` times: the destination holds the input squared `count`
+times, each an almost Montgomery square below twice the modulus with
+every limb within `2^29 + 63`; memory outside the destination and the
+frame, the callee-saved registers and the regions are unchanged; and
+`constant_time_count` shows its trace depends only on the pointers, the
+stack pointer and the count's 32 bits. `RsazSqrSteps.lean`'s `squares`
+runs `grande` and the four passes (`RsazSqrBlocks.lean`'s identity),
+each of the stack's 72 columns within the bound `colBound` tabulates, so
+no lane sum wraps. `RsazSqrReduceRun.lean`'s `reduce_run` runs the
+reduction: `reduceHead`, the nine `reduceBody` iterations
+(`RsazSqrNine.lean`), the high half's adds (`RsazSqrTailRun.lean`) and
+the two carry passes, whose arithmetic `RsazSqrReduce.lean` and
+`RsazSqrNormalize.lean` prove. `RsazSqrOuter.lean` runs the counted
+loop. `admin/gen-rsaz-sqr` generates the block lemmas, each pass's
+identity and the steps between them from the instruction text.
+
+`RsazBinding.lean` links all six RSAZ routines through the System V
+`rsamont` rule. `RsazProducts.lean` and `RsazTable.lean` derive their Rust
+contracts from the machine proofs. `RsazPowers.lean` follows the odd powers
+and their repeated squares to fill all 32 entries. `RsazWindow.lean` tracks
+the exponent prefix through five-bit windows. `RsazExp.lean` proves the
+translated `mod_exp`, including the change of Montgomery radix, the last
+four bits and the final subtraction. The quote-checked page test can return
+either Boolean because it only permutes three initially zero buffers.
+
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and a key keeps its encoding in a `WaitOnce`, which
 `Rind/X86_64/RsaDispatch.lean` models for these algorithms and for key
@@ -5881,6 +5910,10 @@ given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
 s2n-bignum's Karatsuba routines at 16 and 32 words. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
 with BMI2 and ADX. The fault check uses `mont_products` at 64 words.
+On AVX2 without BMI2 and ADX, `private_op_rsaz_spec` proves the same
+checked operation for 16-word factors. `RsazPosInt.lean` connects the
+fixed arrays to `PosInt`. Key loading proves that reading either exponent
+at the common factor width preserves its value.
 For 32-word primes and a 64-word modulus, the constructor proves that a
 key without VG precomputation has no IFMA token. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
