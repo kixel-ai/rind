@@ -95,7 +95,7 @@ def affected(base, families):
     # absent on cold checkouts. Shared Rust can feed every target, whereas
     # backend-specific files reach only that backend's extractions.
     targets = {
-        "x86_64": {"X86_64", "Sha256x8Ops", "Argon2", "Argon2Avx2"},
+        "x86_64": {"X86_64", "Argon2", "Argon2Avx2"},
         "aarch64": {"Aarch64", "Argon2", "Argon2Neon"},
         "arm": {"Armv7"},
     }

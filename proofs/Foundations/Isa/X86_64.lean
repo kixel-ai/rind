@@ -33,7 +33,8 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
   for base in regs do
     for disp in [0, 127, 128, 512, 576, 2147483647, -128, -129, -2147483648] do
       let m : MemOp := { base, disp }
-      is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
+      is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovqLoad .xmm14 m),
+        .vg (.vmovdqu32Load .xmm3 m),
         .vg (.vmovdqu32Store m .xmm12), .vg (.e5InsertLoad (.hi .xmm31) (.lo .xmm9) m 0)]
       is := is ++ #[.movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,

@@ -280,6 +280,18 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
             render()
 
+    def test_chacha_abi_docs(self):
+        for abi, prefix in LEDGER["ABI"].items():
+            arch = Path(abi).parent.name.lower()
+            rules = set(re.findall(r"^axiom (\S+)", (ROOT / "proofs/Rind" / abi).read_text(), re.M))
+            for module in ("chacha20", "chacha20poly1305"):
+                path = ROOT / "rind/src/low" / arch / f"{module}.rs"
+                docs = "\n".join(line for line in path.read_text().splitlines() if line.startswith("//!"))
+                names = set(re.findall(r"`(\w+_call(?:\.\w+)?)`", docs))
+                with self.subTest(path=path):
+                    self.assertIn(f"{prefix}.vg{module}", names)
+                    self.assertLessEqual(names, rules)
+
     def test_closed_abi_families(self):
         render = LEDGER["render"]
         files = [("proofs/Rind/Aarch64/Abi.lean", "axiom aapcs64_call.mldsa : True"),
