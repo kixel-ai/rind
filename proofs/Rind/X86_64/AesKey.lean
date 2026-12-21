@@ -14,7 +14,7 @@ open rind.x86_64.aes
 
 theorem load_eq (b : Std.Array Std.U8 16#usize) : low.x86_64.aes.load b = ok (loadBytes b.val) := by
   simp only [low.x86_64.aes.load, lift, core.num.U128.from_le_bytes, bind_ok, u128_to_m128i_eq, loadBytes,
-    leBytesToQuad32]
+    leBytesToQuad32, rind.exec.packLE_eq]
   congr 1
   apply BitVec.eq_of_getLsbD_eq; intro i hi
   simp [hi]
@@ -377,7 +377,7 @@ theorem aes192_loop_spec (kw : List (BitVec 32)) (iter : core.ops.range.Range Us
 /-- A `u64` read little-endian, widened to a vector: its bytes, the first lowest. -/
 theorem load64_eq (a : Std.Array Std.U8 8#usize) :
     (core.convert.num.FromU128U64.from (core.num.U64.from_le_bytes a)).bv = loadBytes a.val := by
-  simp only [loadBytes, leBytesToQuad32, core.convert.num.FromU128U64.from_bv_eq, core.num.U64.from_le_bytes]
+  simp only [loadBytes, leBytesToQuad32, rind.exec.packLE_eq, core.convert.num.FromU128U64.from_bv_eq, core.num.U64.from_le_bytes]
   apply BitVec.eq_of_getLsbD_eq; intro i hi
   simp [hi]
 
@@ -520,7 +520,7 @@ theorem from_be_bytes_store (q : BitVec 128) :
   apply BitVec.eq_of_getLsbD_eq; intro k hk
   have e : (storeBytes q).val.map U8.bv = leQuad32ToBytes q := by
     simp [storeBytes, Std.Array.from_val, Function.comp_def]
-  simp only [core.num.U128.from_be_bytes, reverseBytesQuad32, leBytesToQuad32, BitVec.fromBEBytes]
+  simp only [core.num.U128.from_be_bytes, reverseBytesQuad32, leBytesToQuad32, rind.exec.packLE_eq, BitVec.fromBEBytes]
   rw [BitVec.getLsbD_setWidth, decide_eq_true hk, Bool.true_and, BitVec.getLsbD_cast, BitVec.getLsbD_cast, e]
 
 

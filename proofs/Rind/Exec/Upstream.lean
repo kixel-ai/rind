@@ -1,6 +1,6 @@
 module
-public import Rind.Ed25519
-public import Rind.SpecTest.Nist
+public import Rind.Exec.Ed25519
+public import Rind.Exec.Nist
 @[expose] public section
 
 /-!

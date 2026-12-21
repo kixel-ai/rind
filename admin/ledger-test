@@ -216,6 +216,9 @@ class RenderTests(unittest.TestCase):
             "rind/src/high/argon2.rs": "// Phase 2\n",
             "proofs/Test.lean": "/- sorry -/\naxiom exampleFact : True\n",
             LEDGER["X86_OBSERVER"]: "def observe := true\n",
+            "proofs/Rind/Exec/HashSpec.lean": "def hash := true\n",
+            "proofs/Rind/HashSpec.lean": "public import Rind.Exec.HashSpec\n",
+            "proofs/Rind/Exec/Sha2Test.lean": "theorem ok : True := trivial\n",
             "proofs/Rind/X86_64/Kraken/Compare.lean": "theorem ok : True := trivial\n",
         }.items():
             path = root / name
@@ -227,6 +230,9 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Lean `axiom` declarations: 1 in 1 files. `sorry`: 0.", table)
         files = subprocess.check_output([*command, "files", "1"], text=True)
         self.assertRegex(files, r"Lean TCB: hand models[^\n]+Foundations/Isa/Observer\.lean")
+        self.assertRegex(files, r"Lean TCB: hand models[^\n]+Rind/Exec/HashSpec\.lean")
+        self.assertRegex(files, r"Lean: proofs[^\n]+Rind/HashSpec\.lean")
+        self.assertRegex(files, r"Lean: proofs[^\n]+Rind/Exec/Sha2Test\.lean")
         self.assertRegex(files, r"Lean: proofs[^\n]+Kraken/Compare\.lean")
         files = subprocess.check_output([*command, "files", "2"], text=True)
         self.assertRegex(files, r"^2\t[^\t]+\t1\thand\trind/src/high/argon2\.rs\n$")

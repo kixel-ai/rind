@@ -262,8 +262,8 @@ theorem hchacha20_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 16#us
   intro out hout
   have hst : (to_slice_mut_back s1).val = s1.val := by
     rw [to_slice_mut_back_post]; simp [Std.Array.from_slice, s1_post]
-  rw [bvs, hout, hwords, hst, s1_post1, s_post, st_post]
-  rfl
+  rw [bvs, hout, hwords, hst, s1_post1, s_post, st_post,
+    chacha20.hchacha20, rind.exec.iterate_eq, rind.exec.bytesLE_eq]
 
 /-! ## XChaCha20-Poly1305, `mid::xchacha20poly1305` -/
 

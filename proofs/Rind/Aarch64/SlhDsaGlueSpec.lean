@@ -483,7 +483,7 @@ theorem finish_x8_spec (_hg : Glue) (hb : Sha256Blocks) (_h3 : RunsSha3) (P : Li
   apply WP.spec_mono (sha256FinishX8_spec hb P s.h messages l ⟨hh, hP⟩ hl heq)
   intro r hr j hj
   rw [hr j hj, sha256Finished, hlv,
-    pad_bv P (messages.val[j]!).val bits hP (by rw [hbits, hml, hm0', ← heq j hj])]
-  rfl
+    pad_bv P (messages.val[j]!).val bits hP (by rw [hbits, hml, hm0', ← heq j hj]),
+    sha256.hash, rind.exec.bytesBE_eq]
 
 end rind.aarch64.SlhDsaGlue

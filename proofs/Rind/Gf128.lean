@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.Gf128
 public import Mathlib.Algebra.Polynomial.Reverse
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Algebra.CharP.Two
@@ -93,9 +94,6 @@ theorem toPoly_clmul (a b : BitVec 64) : toPoly (clmul a b) = toPoly a * toPoly 
   rw [toPoly_clmulAux a b 64 le_rfl]
   rfl
 
-def lo (x : BitVec 128) : BitVec 64 := x.extractLsb' 0 64
-def hi (x : BitVec 128) : BitVec 64 := x.extractLsb' 64 64
-
 theorem toPoly_halves (x : BitVec 128) : toPoly x = toPoly (lo x) + X ^ 64 * toPoly (hi x) := by
   ext j
   simp only [coeff_add, coeff_toPoly, coeff_X_pow_mul', lo, hi, BitVec.getLsbD_extractLsb']
@@ -125,17 +123,6 @@ theorem lo_xor (x y : BitVec 128) : lo (x ^^^ y) = lo x ^^^ lo y := by
 theorem hi_xor (x y : BitVec 128) : hi (x ^^^ y) = hi x ^^^ hi y := by
   apply BitVec.eq_of_getLsbD_eq; intro i hi'; simp [hi, hi']
 
-def swap (x : BitVec 128) : BitVec 128 := lo x ++ hi x
-def c64 : BitVec 64 := 0xc200000000000000#64
-
-def mulModel (a b : BitVec 128) : BitVec 128 :=
-  let lo1 := clmul (lo a) (lo b)
-  let hi1 := clmul (hi a) (hi b)
-  let mi := clmul (lo (swap a ^^^ a)) (lo (swap b ^^^ b))
-  let mi2 := mi ^^^ lo1 ^^^ hi1
-  let mi5 := mi2 ^^^ swap lo1 ^^^ clmul c64 (lo lo1)
-  hi1 ^^^ swap mi5 ^^^ clmul c64 (lo mi5)
-
 theorem toPoly_c64 : toPoly c64 = X ^ 63 + X ^ 62 + X ^ 57 := by
   ext j
   simp only [coeff_toPoly, coeff_add, coeff_X_pow]
@@ -145,7 +132,6 @@ theorem toPoly_c64 : toPoly c64 = X ^ 63 + X ^ 62 + X ^ 57 := by
     simp [show j ≠ 63 by omega, show j ≠ 62 by omega, show j ≠ 57 by omega]
 
 theorem two_eq_zero_P : (2 : P) = 0 := CharTwo.two_eq_zero
-
 
 /-- The reflected GHASH modulus, which the reduction folds by. -/
 @[irreducible] noncomputable def Q : P := X ^ 128 + X ^ 127 + X ^ 126 + X ^ 121 + 1
@@ -451,11 +437,6 @@ theorem mulRev_assoc (a b c : P) :
 
 theorem small_mulRev (a b : P) : Small (gf128MulRev a b) := small_reverse _
 
-/-- `shift_key_1` on a 128-bit value: shifted left once, with the reflected
-modulus added back if the top bit fell out. -/
-def skBV (h : BitVec 128) : BitVec 128 :=
-  (h <<< 1) ^^^ if h.getLsbD 127 then 0xc2000000000000000000000000000001#128 else 0
-
 theorem bool_zmod (b : Bool) : (if b = true then (1 : ZMod 2) else 0) + 1 = if b = false then 1 else 0 := by
   cases b <;> decide
 
@@ -526,7 +507,6 @@ theorem powers_spec (h : BitVec 128) :
       gPower_succ H (show 1 ≤ 4 by omega), ← mulRev_assoc, mulRev_comm]
     rfl
   exact ⟨p1, p2, p3, p4, p5, p6⟩
-
 
 /-! ## Products summed before one reduction
 

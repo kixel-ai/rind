@@ -8,7 +8,7 @@
 //!
 //! Usage: `spec-tests <server> <vectors dir> <seed> <random cases per test> [full]`
 //!
-//! The `core` section, in the `rest` group, compares the standard-library
+//! The `core` section, in the `models` group, compares the standard-library
 //! models of `proofs/Rind/Core.lean` and `Rind/CoreLittleEndian.lean` with a
 //! Rust oracle in `core_models`, which this crate builds with
 //! `overflow-checks = true`, so a model's panic matches Rust's. It needs no
@@ -16,7 +16,9 @@
 //! have no behaviour to compare, as `NON_EXECUTABLE`.
 //!
 //! `admin/prove model-check` sets `SPEC_TESTS_GROUP=models` for the separate
-//! translated models. With no group the driver runs all spec-server sections.
+//! translated models, core models and SymCrypt specs. The HPKE-PQ section
+//! also uses `SPEC_TESTS_SERVER` for the schedule and AEAD.
+//! With no group the driver runs all spec-server sections.
 //! The weekly spec matrix runs one group per runner. Each group
 //! checks that each of its specs ran on enough cases, and fails a section that
 //! runs another group's spec, so the groups together check every spec.
@@ -51,6 +53,14 @@ const SAMPLE: usize = 400;
 
 /// Requests served by the translated model executable.
 const MODELS: &[&str] = &[
+    "sha3_256-symcrypt",
+    "shake128-symcrypt",
+    "mlkem-keygen",
+    "mlkem-encaps",
+    "mlkem-decaps",
+    "xwing-keygen",
+    "xwing-encaps",
+    "xwing-decaps",
     "gcm-kernels",
     "aes-layout",
     "nohw-cbc",
@@ -66,7 +76,7 @@ const MODELS: &[&str] = &[
 
 /// Whether the binary driver needs the translated model executable.
 pub fn is_model(request: &str) -> bool {
-    MODELS.contains(&request)
+    MODELS.contains(&request) || core_models::names().any(|name| name == request)
 }
 
 const SPECS: &[&str] = &[
@@ -85,8 +95,6 @@ const SPECS: &[&str] = &[
     "sha3_512",
     "shake128",
     "shake256",
-    "sha3_256-symcrypt",
-    "shake128-symcrypt",
     "hmac",
     "hkdf",
     "hpke",
@@ -137,12 +145,6 @@ const SPECS: &[&str] = &[
     "rsa-pss-sign",
     "rsa-oaep-decrypt",
     "rsa-oaep-encrypt",
-    "mlkem-keygen",
-    "mlkem-encaps",
-    "mlkem-decaps",
-    "xwing-keygen",
-    "xwing-encaps",
-    "xwing-decaps",
     "mldsa-keygen",
     "mldsa-sign",
     "mldsa-verify",
@@ -307,7 +309,7 @@ struct Run<'a> {
 }
 
 enum Transport<'a> {
-    Lines(&'a mut Server),
+    Lines(&'a mut Server, Option<&'a mut Server>),
     Fuzz(&'a mut dyn FnMut(&[&str]) -> String),
 }
 
@@ -343,7 +345,8 @@ impl Run<'_> {
     pub fn ask(&mut self, from: From, words: &[&str]) -> String {
         let server = match &mut self.server {
             Transport::Fuzz(ask) => return ask(words),
-            Transport::Lines(server) => server,
+            Transport::Lines(_, Some(specs)) if !is_model(words[0]) => specs,
+            Transport::Lines(server, _) => server,
         };
         self.counts.entry(words[0].to_owned()).or_default()[from as usize] += 1;
         if let (From::Vector, Some(source)) = (from, &self.source) {
@@ -603,8 +606,14 @@ pub fn run_cli() -> ExitCode {
                                 continue;
                             }
                         };
+                        let paired = *name == "hpke-pq";
+                        let mut specs = paired.then(|| {
+                            let path = std::env::var_os("SPEC_TESTS_SERVER")
+                                .expect("set SPEC_TESTS_SERVER for the HPKE-PQ section");
+                            Server::start(Path::new(&path)).unwrap()
+                        });
                         let mut run = Run {
-                            server: Transport::Lines(&mut process),
+                            server: Transport::Lines(&mut process, specs.as_mut()),
                             rng: Rng(h, &[]),
                             random,
                             full,
@@ -634,7 +643,8 @@ pub fn run_cli() -> ExitCode {
                         // runs on vectors, so another section's of the same
                         // spec, such as another ML-KEM set's, cannot stand in.
                         for (spec, [v, r]) in &run.counts {
-                            if group_of(spec) != *section_group {
+                            let composed = paired && group_of(spec) == "rest";
+                            if group_of(spec) != *section_group && !composed {
                                 failures.push(format!(
                                     "{name}: {spec} belongs to the {} group, not {section_group}'s",
                                     group_of(spec)
@@ -658,6 +668,11 @@ pub fn run_cli() -> ExitCode {
                         report
                             .failures
                             .extend(process.finish().map(|e| format!("{name}: {e}")));
+                        if let Some(specs) = specs {
+                            report
+                                .failures
+                                .extend(specs.finish().map(|e| format!("{name}: {e}")));
+                        }
                         done.push((i, *name, report));
                     }
                     done

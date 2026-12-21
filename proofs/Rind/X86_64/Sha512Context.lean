@@ -212,7 +212,8 @@ theorem context_update_spec (h : RunsSha512) (iv : List U64) (c : mid.sha2.Sha51
 
 theorem sha512_initial_spec :
     mid.sha2.Sha512State.new ⦃ st => st.h.val = sha512Iv ∧ st.nblocks.val = 0 ⦄ := by
-  simp [mid.sha2.Sha512State.new, mid.sha2.Sha512State.with_h, sha512Iv]
+  simp [mid.sha2.Sha512State.new, mid.sha2.Sha512State.with_h]
+  rfl
 
 /-- A context resumed from an initial value has hashed nothing. -/
 theorem resume_spec (iv : List U64) (st : mid.sha2.Sha512State) (hh : st.h.val = iv)

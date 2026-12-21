@@ -1,58 +1,14 @@
 module
-public import Aeneas
+public import Rind.ExecBytes
+public import Rind.Exec.Rsa
 public import Mathlib.Data.Nat.Size
 @[expose] public section
 
-/-!
-# RSA signatures and OAEP
-
-RFC 8017's RSASSA-PKCS1-v1_5 and RSASSA-PSS signing and verification, and
-RSAES-OAEP encryption and decryption, over any hash, transliterated from its
-sections 4, 5, 7.1, 8, 9, and B.2.1, with the private operations by the CRT. A hash is a
-function of the message's octets, as `Rind.HashSpec` defines SHA-1 and
-SHA-256, and the other proofs SHA-384 and SHA-512. The RFC bounds each
-hash's input, which the theorems that use these state.
--/
-
 namespace rind.spec.rsa
-
-/-- OS2IP, section 4.2: the number big-endian octets encode. -/
-def os2ip (X : List Byte) : Nat :=
-  X.foldl (fun x b => 256 * x + b.toNat) 0
-
-/-- I2OSP, section 4.1: `x` as `xLen` big-endian octets, or `none`
-("integer too large") unless `x < 256^xLen`. -/
-def i2osp (x xLen : Nat) : Option (List Byte) :=
-  if x < 256 ^ xLen then
-    some ((List.range xLen).reverse.map fun i => BitVec.ofNat 8 (x / 256 ^ i))
-  else none
-
-/-- RSAVP1, section 5.2.2: `s^e mod n`, or `none` ("signature
-representative out of range") unless `s < n`. -/
-def rsavp1 (n e s : Nat) : Option Nat :=
-  if s < n then some (s ^ e % n) else none
-
-/-- RSASP1, section 5.2.1, by the private key's second form, without the
-multi-prime part: `s = s₂ + q·h` for `s₁ = m^dP mod p`, `s₂ = m^dQ mod q`,
-and `h = (s₁ - s₂)·qInv mod p`. Step 1's range check, `m < n`, is the
-caller's. -/
-def rsasp1Crt (p q dP dQ qInv m : Nat) : Nat :=
-  let s₁ := m ^ dP % p
-  let s₂ := m ^ dQ % q
-  let h := (((s₁ : Int) - s₂) * qInv % (p : Int)).toNat
-  s₂ + q * h
 
 /-- `k`, the modulus's length in octets. -/
 def octetLen (n : Nat) : Nat :=
   (n.size + 7) / 8
-
-/-- EMSA-PKCS1-v1_5-ENCODE, section 9.2, given `T`'s prefix: the DER of the
-hash's `DigestInfo` up to the digest, as Note 1 lists it. -/
-def emsaPkcs1v15Encode (H : List Byte → List Byte) (digestInfo M : List Byte)
-    (emLen : Nat) : Option (List Byte) :=
-  let T := digestInfo ++ H M
-  if emLen < T.length + 11 then none
-  else some ([0x00, 0x01] ++ List.replicate (emLen - T.length - 3) 0xff ++ [0x00] ++ T)
 
 /-- RSASSA-PKCS1-V1_5-VERIFY, section 8.2.2: whether `S` is a valid
 signature of `M` under `(n, e)`. -/
@@ -61,84 +17,6 @@ def rsassaPkcs1v15Verify (n e : Nat) (H : List Byte → List Byte) (digestInfo M
   let k := octetLen n
   S.length = k ∧ ∃ m, rsavp1 n e (os2ip S) = some m ∧
     ∃ EM, i2osp m k = some EM ∧ emsaPkcs1v15Encode H digestInfo M k = some EM
-
-/-- Note 1's `DigestInfo` prefix for SHA-1. -/
-def digestInfoSha1 : List Byte :=
-  [0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14]
-
-/-- Note 1's `DigestInfo` prefix for SHA-256. -/
-def digestInfoSha256 : List Byte :=
-  [0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
-    0x05, 0x00, 0x04, 0x20]
-
-/-- Note 1's `DigestInfo` prefix for SHA-384. -/
-def digestInfoSha384 : List Byte :=
-  [0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02,
-    0x05, 0x00, 0x04, 0x30]
-
-/-- Note 1's `DigestInfo` prefix for SHA-512. -/
-def digestInfoSha512 : List Byte :=
-  [0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03,
-    0x05, 0x00, 0x04, 0x40]
-
-/-- MGF1, section B.2.1, for `maskLen` up to `2^32 hLen`: the first `maskLen`
-octets of the hashes of `mgfSeed` followed by each four-octet counter from
-zero. -/
-def mgf1 (H : List Byte → List Byte) (hLen : Nat) (mgfSeed : List Byte) (maskLen : Nat) :
-    List Byte :=
-  ((List.range ((maskLen + hLen - 1) / hLen)).flatMap fun counter =>
-    H (mgfSeed ++ (BitVec.ofNat 32 counter).toBEBytes)).take maskLen
-
-/-- EMSA-PSS-VERIFY, section 9.1.2, with MGF1 over the same hash: whether
-`EM`, of `emLen = ceil(emBits / 8)` octets, encodes `M` with a salt of
-`sLen` octets. -/
-def emsaPssVerify (H : List Byte → List Byte) (hLen : Nat) (M EM : List Byte)
-    (emBits sLen : Nat) : Prop :=
-  let mHash := H M
-  let emLen := EM.length
-  -- The leftmost `8 emLen - emBits` bits of an octet.
-  let top := 8 * emLen - emBits
-  let maskedDB := EM.take (emLen - hLen - 1)
-  let H' := (EM.drop (emLen - hLen - 1)).take hLen
-  let dbMask := mgf1 H hLen H' (emLen - hLen - 1)
-  let DB := (List.zipWith (· ^^^ ·) maskedDB dbMask).modifyHead
-    fun b => b &&& BitVec.ofNat 8 (2 ^ (8 - top) - 1)
-  let psLen := emLen - hLen - sLen - 2
-  let salt := DB.drop (emLen - hLen - 1 - sLen)
-  -- Step 3.
-  hLen + sLen + 2 ≤ emLen ∧
-  -- Step 4.
-  EM.getLast? = some 0xbc ∧
-  -- Step 6.
-  (maskedDB.headD 0).toNat < 2 ^ (8 - top) ∧
-  -- Step 10.
-  (∀ b ∈ DB.take psLen, b = 0x00) ∧ DB[psLen]? = some 0x01 ∧
-  -- Steps 12 to 14.
-  H (List.replicate 8 0x00 ++ mHash ++ salt) = H'
-
-/-- EMSA-PSS-ENCODE, section 9.1.1, with MGF1 over the same hash and the
-salt given, as randomness is outside a functional spec: `EM`, of
-`emLen = ceil(emBits / 8)` octets, or `none` ("encoding error") if `emLen`
-is under `hLen + sLen + 2`. Step 1's input limit is the caller's. -/
-def emsaPssEncode (H : List Byte → List Byte) (hLen : Nat) (M salt : List Byte) (emBits : Nat) :
-    Option (List Byte) :=
-  let emLen := (emBits + 7) / 8
-  let sLen := salt.length
-  -- Step 2.
-  let mHash := H M
-  -- Step 3.
-  if emLen < hLen + sLen + 2 then none
-  else
-    -- Steps 5 and 6.
-    let H' := H (List.replicate 8 0x00 ++ mHash ++ salt)
-    -- Steps 7 and 8.
-    let DB := List.replicate (emLen - sLen - hLen - 2) 0x00 ++ [0x01] ++ salt
-    -- Steps 9 to 11.
-    let dbMask := mgf1 H hLen H' (emLen - hLen - 1)
-    let maskedDB := (List.zipWith (· ^^^ ·) DB dbMask).modifyHead
-      fun b => b &&& BitVec.ofNat 8 (2 ^ (8 - (8 * emLen - emBits)) - 1)
-    -- Step 12.
-    some (maskedDB ++ H' ++ [0xbc])
 
 /-- RSASSA-PSS-SIGN, section 8.1.1, with RSASP1 by the CRT and the salt given:
 `S`, or `none` ("encoding error"). The message representative is below
@@ -165,56 +43,6 @@ def rsassaPssVerify (n e : Nat) (H : List Byte → List Byte) (hLen : Nat) (M S 
   let emLen := (modBits - 1 + 7) / 8
   S.length = octetLen n ∧ ∃ m, rsavp1 n e (os2ip S) = some m ∧
     ∃ EM, i2osp m emLen = some EM ∧ emsaPssVerify H hLen M EM (modBits - 1) sLen
-
-/-- EME-OAEP encoding, section 7.1.1, step 2, with MGF1 over the same hash
-and the seed given, as randomness is outside a functional spec: `EM`, of
-`k` octets, or `none` ("message too long", step 1b) where `M` is longer than
-`k - 2hLen - 2`, or `k` is under `2hLen + 2`, which leaves no room for it.
-Step 1a's label limit is the caller's. -/
-def emeOaepEncode (H : List Byte → List Byte) (hLen : Nat) (L M seed : List Byte) (k : Nat) :
-    Option (List Byte) :=
-  if k < 2 * hLen + 2 ∨ k - 2 * hLen - 2 < M.length then none
-  else
-    -- Steps 2a to 2c.
-    let lHash := H L
-    let PS := List.replicate (k - M.length - 2 * hLen - 2) 0x00
-    let DB := lHash ++ PS ++ [0x01] ++ M
-    -- Steps 2e and 2f.
-    let dbMask := mgf1 H hLen seed (k - hLen - 1)
-    let maskedDB := List.zipWith (· ^^^ ·) DB dbMask
-    -- Steps 2g and 2h.
-    let seedMask := mgf1 H hLen maskedDB hLen
-    let maskedSeed := List.zipWith (· ^^^ ·) seed seedMask
-    -- Step 2i.
-    some ([0x00] ++ maskedSeed ++ maskedDB)
-
-/-- EME-OAEP decoding, section 7.1.2, step 3, with step 1c's length check,
-for an `EM` of `k` octets: `M`, or `none` ("decryption error"). Step 1a's
-label limit is the caller's. -/
-def emeOaepDecode (H : List Byte → List Byte) (hLen : Nat) (L EM : List Byte) :
-    Option (List Byte) :=
-  let k := EM.length
-  -- Step 1c.
-  if k < 2 * hLen + 2 then none
-  else
-    -- Step 3a.
-    let lHash := H L
-    -- Step 3b.
-    let Y := EM.headD 0
-    let maskedSeed := (EM.drop 1).take hLen
-    let maskedDB := EM.drop (hLen + 1)
-    -- Steps 3c and 3d.
-    let seedMask := mgf1 H hLen maskedDB hLen
-    let seed := List.zipWith (· ^^^ ·) maskedSeed seedMask
-    -- Steps 3e and 3f.
-    let dbMask := mgf1 H hLen seed (k - hLen - 1)
-    let DB := List.zipWith (· ^^^ ·) maskedDB dbMask
-    -- Step 3g: `DB = lHash' || PS || 0x01 || M`, where `PS` is the zero
-    -- octets before the first nonzero one, which must be `0x01`.
-    let lHash' := DB.take hLen
-    match (DB.drop hLen).dropWhile (· == 0x00) with
-    | b :: M => if b = 0x01 ∧ lHash' = lHash ∧ Y = 0x00 then some M else none
-    | [] => none
 
 /-- RSAES-OAEP-DECRYPT, section 7.1.2, with RSADP by the CRT, whose second
 form computes what RSASP1's does: the message, or `none` ("decryption
