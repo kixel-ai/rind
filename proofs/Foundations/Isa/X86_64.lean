@@ -109,6 +109,11 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.vg (.zop (.zbin .vpaddd d r .xmm9)), .vg (.zop (.zbin .vpshufb d .xmm9 r)),
         .vg (.xop (.bin .pshufb d r)), .vg (.xop (.bin .paddd d r)), .vg (.xop (.pshufd d r 0xe4)),
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
+        .vg (.xop (.bin .pxor d r)), .vg (.xop (.bin .pand d r)), .vg (.xop (.bin .pandn d r)),
+        .vg (.xop (.bin .por d r)), .vg (.xop (.bin .paddw d r)), .vg (.xop (.bin .paddq d r)),
+        .vg (.xop (.bin .punpcklwd d r)), .vg (.xop (.bin .punpckhwd d r)),
+        .vg (.xop (.bin .punpckldq d r)), .vg (.xop (.bin .punpckhdq d r)),
+        .vg (.xop (.bin .punpcklqdq d r)), .vg (.xop (.bin .punpckhqdq d r)),
         .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)), .vg (.zop (.vmovdqa64 d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
   for n in [0:256] do

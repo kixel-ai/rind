@@ -94,11 +94,14 @@ Kraken choice. The path records the full address. Binding these steps
 into whole routines still requires preserving the table contents and
 accounting for the offset conversion in `Shape`.
 
-The corpus covers 806,586 of 969,440 instructions through 18,850 distinct
-encodings, leaving 162,854 unproved. Of those covered, 476 loads
+Slice 15 adds register-form legacy packed PXOR, PAND, PANDN, POR, PADDW, PADDQ and the W16/W32/W64 PUNPCK low/high refinements. Their arithmetic and lane-interleave identities are kernel-checked with no new axioms. The operand matrix adds 3,072 rows.
+
+The corpus covers 817,621 of 970,129 instructions through 19,248 distinct
+encodings, leaving 152,508 unproved. Of those covered, 476 loads
 require a linked displacement and 5,342 reads require a table image.
 Including the operand matrix and RIP-relative forms, objdump and Kraken's
-AT&T parser check 91,347 rows.
+AT&T parser check 101,473 rows.
+
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths and
 the six packed reads.
