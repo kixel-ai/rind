@@ -44,6 +44,7 @@ public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.GhashSsse3
 public import RindIsa.X86_64.KeccakPermute
 public import RindIsa.X86_64.KeccakTranspose
+public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
 public import RindIsa.X86_64.Mulx4x
@@ -87,6 +88,9 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::aes::aes128_invert_asm", prog := AesBlock.invert 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes192_invert_asm", prog := AesBlock.invert 12, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_invert_asm", prog := AesBlock.invert 14, statics := [] },
+   { path := "rind::low::aarch64::aes_ctr::aes128_ctr8_asm", prog := AesBlock.ctr8 10, statics := [] },
+   { path := "rind::low::aarch64::aes_ctr::aes192_ctr8_asm", prog := AesBlock.ctr8 12, statics := [] },
+   { path := "rind::low::aarch64::aes_ctr::aes256_ctr8_asm", prog := AesBlock.ctr8 14, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d4_aarch64_asm",
      prog := MlKemCompress.d4, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d5_aarch64_asm",
@@ -369,6 +373,7 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),
    ("rind::low::x86_64::sha3_keccak4x_avx2::transpose", KeccakTranspose.prog),
+   ("rind::low::x86_64::sha256x8::compress", Sha256x8.prog),
    ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
    ("rind::low::x86_64::mldsa_reduce::mldsa_reduce", MlDsa.reduce),

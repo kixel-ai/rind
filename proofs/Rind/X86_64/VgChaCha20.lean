@@ -23,7 +23,7 @@ transliterates it.
 
 `Rind.X86_64.ChaCha20Cipher` composes this contract at every length and up to the API.
 
-The closed ABI rule `sysv_x86_64_call` assumes each wrapper passes the routine its
+The closed ABI rule `sysv_x86_64_call.vgchacha20` assumes each wrapper passes the routine its
 state's 768 bytes, which `Rind.X86_64.TypesExternal` models as the state,
 and the key's and counter and nonce's words as the little-endian bytes VG
 reads. The specs below take VG's checked executions as `StreamRuns`, which
@@ -69,7 +69,7 @@ theorem vg_chacha20_init_spec (runs : StreamRuns) (st : VgState) (key : Std.Arra
         keyAt m' p = wordBytes key.val ∧
         restAt m' p = keystreamOf (wordBytes key.val) (wordBytes counter_nonce.val) ⦄ := by
   apply WP.spec_mono (vg_chacha20_init_ffi runs.init st key counter_nonce
-    (sysv_x86_64_call (.vg (.chacha20_init st key counter_nonce))))
+    (sysv_x86_64_call.vgchacha20 (.chacha20_init st key counter_nonce)))
   rintro st' ⟨p₀, k, iv, m, m₀, hk, hiv, hst, result⟩ m' p h
   unfold vg_chacha20_init_post at result
   rw [hk, hiv] at result
@@ -91,7 +91,7 @@ theorem vg_chacha20_apply_avx2_spec (runs : StreamRuns) (st : VgState) (t : low.
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
   apply WP.spec_mono (vg_chacha20_apply_avx2_ffi runs.apply_avx2 st t data
-    (sysv_x86_64_call (.vg (.chacha20_apply_avx2 st t data hb))))
+    (sysv_x86_64_call.vgchacha20 (.chacha20_apply_avx2 st t data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
   intro m m' p hm hm'
@@ -117,7 +117,7 @@ theorem vg_chacha20_apply_avx512vl_spec (runs : StreamRuns) (st : VgState) (t : 
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
   apply WP.spec_mono (vg_chacha20_apply_avx512vl_ffi runs.apply_avx512vl st t data
-    (sysv_x86_64_call (.vg (.chacha20_apply_avx512vl st t data hb))))
+    (sysv_x86_64_call.vgchacha20 (.chacha20_apply_avx512vl st t data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
   intro m m' p hm hm'

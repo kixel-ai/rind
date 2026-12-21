@@ -121,7 +121,7 @@ end Rind.Argon2.Avx2.witness
 #guard_msgs in
 #check_witness Rind.Argon2.Avx2.compress_spec using Rind.Argon2.Avx2.witness.compress
 
-#bv_axioms Rind.Argon2.Avx2.compress_spec rind.x86_64.sysv_x86_64_call
+#bv_axioms Rind.Argon2.Avx2.compress_spec rind.x86_64.sysv_x86_64_call.argon2
 
 /-- info: Rind.Argon2.Avx2.witness.machine witnesses rind.x86_64.argon2avx2asm.correct; outside facts: [] -/
 #guard_msgs in

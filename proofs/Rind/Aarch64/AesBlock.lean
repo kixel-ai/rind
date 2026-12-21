@@ -676,4 +676,11 @@ theorem expand256_constant_time :
   apply constantTime_of_check (a' := ⟨7, false⟩)
   decide +kernel
 
+open rind.aarch64.taint in
+/-- x3, the chunk count, is public with the pointers: the loop branches on it. -/
+theorem ctr8_constant_time (n : Nat) (hn : n = 10 ∨ n = 12 ∨ n = 14) :
+    ConstantTime I (fun _ => True) (Agree [] ⟨15, false⟩) (ctr8 n) := by
+  apply constantTime_of_check (a' := ⟨15, false⟩)
+  rcases hn with rfl | rfl | rfl <;> decide +kernel
+
 end rind.aarch64.aesBlock

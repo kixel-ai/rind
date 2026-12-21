@@ -57,7 +57,7 @@ private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)
     (invocation enc blocks tag ivec keys htable).rust ⦃ r =>
       GcmKernelOut aes192Cipher (if enc then nistCipherBlock aes192Cipher c nonce rk inblock
         else nistInputBlock inblock) blocks.length tag0 nonce c rk inblock r ⦄ := by
-  refine aapcs64_call (.manual (.gcm192 enc blocks tag ivec keys htable h0 hn)) _ ?_
+  refine aapcs64_call.aesgcm (.gcm192 enc blocks tag ivec keys htable h0 hn) _ ?_
   intro s h
   have hrk : rk.length = 13 := by
     have hlen := congrArg List.length hin.key

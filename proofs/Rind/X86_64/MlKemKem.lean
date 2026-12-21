@@ -312,7 +312,8 @@ theorem decaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
   -- `c' ← K-PKE.Encrypt(ek, m', r')`.
   step with kpke_encrypt_fips hv h ps P hP D _ hDH m' _ as ⟨c', hc'⟩
   step as ⟨s7, hs7⟩
-  step with ct_equal_word_spec h.2.1 s4 s7 as ⟨b, hb⟩
+  -- armv7: have hs4l : s4.length < 2 ^ 32 := by show s4.val.length < _; rw [hs4, ct_length]; cases ps <;> decide
+  step with ct_equal_word_spec h.2.1 s4 s7 /- armv7: hs4l -/ as ⟨b, hb⟩
   step with ct_copy_spec b (by rw [hb]; split <;> simp) _ _ as ⟨a4, ha4⟩
   have hs5l : s5.length = 32 := by show s5.val.length = _; rw [hs5]; rfl
   have hbs : (back s6).val = s6.val := by

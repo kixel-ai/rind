@@ -1264,7 +1264,31 @@ Copy guards run only for selected architectures. The special target
 `admin/prove lean RindIsa.Rust` runs all RindIsa ELF checks, including
 assembly and drop glue, on both Linux targets. See [release Rust](proofs/README.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
-Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
+`admin/prove lean --changed` prints and builds the Lean modules changed
+since the merge base with `origin/main`, including local edits and new files,
+and their transitive importers. Pass `--changed=<base>` to compare with
+another ref. Rust edits select translation families by backend and algorithm.
+Shared inputs, including `admin/prove` and `proofs/lakefile.toml`, select all
+translation families. The kernel checks the selected modules and their local
+imports, auditing axioms even on cache hits. This partial check writes no
+whole-run summary. Inputs that require the full graph, such as the axiom
+allowlist or the Lean toolchain, stop the scoped command with instructions
+to run the full check.
+
+Local replays share per-module verdicts under
+`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
+`admin/prove --no-verdict-cache lean` for a cold replay or
+`--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
+an explicit verdict directory.
+
+To replay a scoped module and its exact local import closure, including every
+`bv_decide` LRAT certificate in that closure, run
+`admin/prove lean --replay <module>...`. Scoped replay uses an empty axiom
+allowlist, prints the checked module list and both check results, and writes no
+whole-run Lean summary. It accepts the same verdict-cache options as other
+Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
+
+Use bare `admin/prove lean` for Rust quotation checks, kernel replay,
 the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
 (`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.
 

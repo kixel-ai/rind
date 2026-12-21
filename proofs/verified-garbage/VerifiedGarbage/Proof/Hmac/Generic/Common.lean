@@ -11,7 +11,6 @@ import VerifiedGarbage.Proof.Framework.RegionsSub
 import VerifiedGarbage.Proof.Sha256.StateMem
 import VerifiedGarbage.Proof.Sha256.Stream
 import VerifiedGarbage.Spec.Sha1
-import VerifiedGarbage.Spec.Md5
 import VerifiedGarbage.Spec.Sha512
 public import VerifiedGarbage.Proof.Framework.AddrArith
 public import VerifiedGarbage.Proof.Framework.Offset
@@ -25,7 +24,7 @@ import VerifiedGarbage.Proof.Framework.GetElem
 # HMAC over any streaming hash function: lemmas shared by every target
 
 Addresses and regions, the bytes `init`'s loops write, and the streaming
-states of SHA-256, SHA-1, MD5 and the SHA-512 family moved between
+states of SHA-256, SHA-1 and the SHA-512 family moved between
 addresses, about memory alone: every target's proof uses them, so they
 import no target's ISA or proofs.
 -/
@@ -265,18 +264,6 @@ theorem sha1_repr (m m' : Mem) (p q : Addr) (msg : List Byte)
     exact readW_reloc h (by omega_nat)
   · rw [← hr.2]
     exact bytesAt_reloc h (o := 20) (k := msg.length % 64) (by omega_nat)
-
-theorem md5_repr (m m' : Mem) (p q : Addr) (msg : List Byte)
-    (h : ∀ i < 80, m' (q + BitVec.ofNat 64 i) = m (p + BitVec.ofNat 64 i))
-    (hr : Spec.Md5.Repr m p msg) : Spec.Md5.Repr m' q msg := by
-  refine ⟨?_, ?_⟩
-  · rw [← hr.1]
-    apply Vector.ext
-    intro j hj
-    simp only [Spec.Md5.stateAt, Vector.getElem_ofFn]
-    exact readW_reloc h (by omega_nat)
-  · rw [← hr.2]
-    exact bytesAt_reloc h (o := 16) (k := msg.length % 64) (by omega_nat)
 
 theorem sha512_repr (iv : Spec.Sha512.HashValue) (m m' : Mem) (p q : Addr) (msg : List Byte)
     (h : ∀ i < 192, m' (q + BitVec.ofNat 64 i) = m (p + BitVec.ofNat 64 i))

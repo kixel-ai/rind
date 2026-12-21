@@ -9,12 +9,13 @@
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
 //! cosimulates. `proofs/Rind/X86_64/VgChaCha20.lean` carries VG's theorems
-//! to these wrappers through the shared `sysv_x86_64_call` rule, and
+//! to these wrappers through `sysv_x86_64_call.vgchacha20`, and
 //! `proofs/Rind/X86_64/ChaCha20Cipher.lean` proves the bytes `cipher` writes
 //! at every length the block counter covers on those, HACL*'s rounds, and the
 //! aws-lc SSSE3 routine. `proofs/Rind/X86_64/ChaCha20Ssse3Proof.lean`
 //! proves the Linux x86_64 GNU object's in-place RFC 8439 encryption
-//! and secret-independent branch and address trace.
+//! and secret-independent branch and address trace. The SSSE3 wrapper
+//! uses `sysv_x86_64_call.chacha20`.
 
 use core::mem::MaybeUninit;
 

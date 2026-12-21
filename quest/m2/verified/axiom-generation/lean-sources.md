@@ -10,7 +10,7 @@ Check the Rust operands, layouts and results for hand-written assembly bindings 
 - Decided 2026-12-17 (afk, /quest-afk): Preserve the generation work for the hand-written bindings after their conversion to ABI theorems. Never recreate retired routine axioms or their ledger groups.
 - Generate the AArch64 eight-way AES-192-GCM bindings from `enc_correct` and `dec_correct`. Check that the Rust calls pass the blocks in place and their count times 128 as the length in bits.
 - Generate the x86_64 VAES CBC decryption binding and any VAES update bindings still hand-written after the ABI migration. Keep the existing wrapper theorem names and make `admin/prove lean` reject drift in the generated files.
-- Replace the remaining x86_64 `ManualLinked` entries for SSSE3 GHASH and vpaes with generated extern bindings. Check the GHASH table, block count and accumulator, and the vpaes key setup, block, CTR and CBC calls, including the in-place aliases and direction flag.
+- Replace the manual x86_64 linkage entries for SSSE3 GHASH and vpaes with generated extern bindings. Check the GHASH table, block count and accumulator, and the vpaes key setup, block, CTR and CBC calls, including the in-place aliases and direction flag.
 
 ## Waiting
 

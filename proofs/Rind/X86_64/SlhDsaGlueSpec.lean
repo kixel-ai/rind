@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.SlhDsa.Funs
+public import Rind.X86_64.Generated.Sha256x8
 import Rind.Bytes
 import Rind.Loop
 @[expose] public section
@@ -7,7 +8,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.slhdsa
 
 /-! Aeneas translates SLH-DSA's eight-way SHA-256 finish: the serial loop,
 and on CPUs with AVX2 but not the SHA extensions the eight-lane path down to
-the compression model in `Sha256x8Model`. -/
+the compression's assembly, which `Sha256x8Proof` proves. -/
 
 namespace rind.x86_64.SlhDsaGlue
 
@@ -113,7 +114,16 @@ theorem length_lane (messages : Slice (Slice U8)) (hl : 1 ≤ messages.length)
   rw [lane]
   exact heq _ (by omega)
 
-/-- `sha256_compress_x8_avx2` runs the compression model. -/
+/-- `TABLE` is the table the assembly is proven against. -/
+theorem table_bv : low.x86_64.sha256x8.TABLE.val.map (·.bv) = sha256x8.table := by
+  unfold low.x86_64.sha256x8.TABLE
+  decide +kernel
+
+private theorem map_get! {α β : Type} [Inhabited α] [Inhabited β] (f : α → β) {l : List α} {j : Nat}
+    (hj : j < l.length) : (l.map f)[j]! = f l[j]! := by
+  rw [getElem!_pos (l.map f) j (by simpa using hj), getElem!_pos l j hj, List.getElem_map]
+
+/-- `sha256_compress_x8_avx2` compresses each lane's block into its chaining value. -/
 theorem compress_x8_spec (s : Std.Array (Std.Array U32 8#usize) 8#usize)
     (b : Std.Array (Std.Array U8 64#usize) 8#usize) (token : low.x86_64.cpu.HaveAvx2) :
     low.x86_64.sha256x8.sha256_compress_x8_avx2 s b token ⦃ r => ∀ j : Fin 8,
@@ -121,7 +131,13 @@ theorem compress_x8_spec (s : Std.Array (Std.Array U32 8#usize) 8#usize)
         sha256.compress ((s[j.val]'(by simp)).val.map UScalar.bv)
           ((b[j.val]'(by simp)).val.map UScalar.bv) ⦄ := by
   unfold low.x86_64.sha256x8.sha256_compress_x8_avx2
-  exact sha256x8.compress_spec s b
+  apply WP.spec_mono (rind.x86_64.sha256x8_compress_generated s b _ table_bv)
+  intro r hr j
+  have h := congrArg (·[j.val]!) hr
+  rw [map_get! _ (by simp), map_get! _ (by simp), getElem!_pos (List.range 8) j.val (by simp),
+    List.getElem_range, map_get! _ (by simp), map_get! _ (by simp)] at h
+  rw [h, getElem!_pos s.val j.val (by simp), getElem!_pos b.val j.val (by simp)]
+  rfl
 
 theorem compress_lane (s r : Std.Array (Std.Array U32 8#usize) 8#usize)
     (b : Std.Array (Std.Array U8 64#usize) 8#usize)

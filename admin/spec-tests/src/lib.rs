@@ -51,8 +51,6 @@ const SAMPLE: usize = 400;
 
 /// Requests served by the translated model executable.
 const MODELS: &[&str] = &[
-    "sha256x8",
-    "gcm-stream",
     "gcm-kernels",
     "aes-layout",
     "nohw-cbc",

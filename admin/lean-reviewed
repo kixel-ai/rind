@@ -11,14 +11,14 @@ Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P3
 Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas RsaSignLemmas S2nChaCha20Poly1305
 Rind S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
 Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeBytes XWing
-Rind.Exec Fips512 Keccak S2nSha256 S2nSha512
+Rind.Exec Fips256 Fips512 Keccak S2nSha256 S2nSha512
 Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmComposed AesGcmLong
 Rind.Aarch64 AesGcmShort AesKey AesModesApi AesModesLow AesQuic AesQuicDispatch Argon2 AwsLc Blockwise
 Rind.Aarch64 ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaCha20Scalar ChaChaQuic ChaChaSealer
 Rind.Aarch64 CipherBytes CipherConstants CtEqual CtEqualBindings CtrBlocks Curve448Fiat Curve448Field
 Rind.Aarch64 Curve448Points Curve448Scalar Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi
 Rind.Aarch64 DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Msm Ed25519Verify Funs
-Rind.Aarch64 FunsExternal GcmBackend GcmSealer GhashDispatch GhashPmull HalfSize Hkdf HkdfAead HkdfExpand Hmac
+Rind.Aarch64 FunsExternal GcmBackend GcmSealer GcmState GhashDispatch GhashPmull HalfSize Hkdf HkdfAead HkdfExpand Hmac
 Rind.Aarch64 HmacApi HmacDispatch Hpke HpkeConstructors HpkeSetup KeccakDispatch KeyLoad Md5
 Rind.Aarch64 MixCore MixFrame MixStep MlDsaApi MlDsaBall MlDsaComputeT MlDsaExpand
 Rind.Aarch64 MlDsaExpandS MlDsaHints MlDsaKeyPack MlDsaKeyPair MlDsaKeygen MlDsaMask MlDsaPack MlDsaPackZ
@@ -61,7 +61,7 @@ Rind.Argon2Ssse3 Block Mixing Round
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBatch AesNohwBlock AesNohwCipher
 Rind.Armv7 AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
 Rind.Armv7 ChaCha20Poly1305 ChaCha20Poly1305Api ChaChaQuic CtEqual Curve25519 DerDecode DerLink
-Rind.Armv7 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Funs
+Rind.Armv7 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Entry Funs
 Rind.Armv7 FunsExternal GhashFold GhashNeon GhashNohw GhashV8 HaclPoly1305 HaclPoly1305Block
 Rind.Armv7 HaclPoly1305Buffer Hmac HmacApi HmacDispatch KeyLoad Md5 Mont MontReduce Naf NistBytes NistField
 Rind.Armv7 P256 P256Affine P256Agree P256Agreement P256AgreementKeyLoad P256Base P256Decompress P256Dispatch
@@ -74,7 +74,7 @@ Rind.Armv7 Poly1305Update QuicDispatch Rng Rsa RsaBytes RsaDispatch RsaIfma RsaK
 Rind.Armv7 RsaVerify Sha Sha1Entry Sha256Entry Sha512 Sha512Context Sha512Entry ShaBlocks SignatureBuffer
 Rind.Armv7 Types TypesExternal X25519 X25519Agreement X25519Bytes XChaCha20Poly1305
 Rind.Armv7.Aes Funs FunsExternal Types TypesExternal
-Rind.Armv7.ChaCha20 Funs FunsExternal Types TypesExternal
+Rind.Armv7.ChaCha20 Funs FunsExternal Types
 Rind.Armv7.Curve25519 Funs FunsExternal Types TypesExternal
 Rind.Armv7.Curves Funs FunsExternal Types TypesExternal
 Rind.Armv7.Nist Base Booth Columns Comb Coordinates Encoded Fiat Field Funs FunsExternal Generator Group
@@ -86,7 +86,7 @@ Rind.Armv7.Nist.P521 Bits Booth Complete Coordinates Cut Fiat Field Fold Group I
 Rind.Armv7.Nist.P521 Montgomery Multiply Naf Normalize Operations Order OrderOps Pack Prefix PublicSum Radix
 Rind.Armv7.Nist.P521 Reduction Rows Scalar ScalarInvert Sub Windows Zero
 Rind.Armv7.Rsa Borrow Funs FunsExternal Types
-Rind.Armv7.Symmetric Funs FunsExternal Types TypesExternal
+Rind.Armv7.Symmetric Funs Types TypesExternal
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Mcu Blockwise ChaCha20 ChaCha20Generic ChaChaQuic Compare CtEqual DigestAlgorithm DigestApi
 Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Iram
@@ -103,7 +103,6 @@ Rind.Portable TypesExternal VgHmac X25519 X25519Agreement X25519Bytes XWing XWin
 Rind.Portable.Kdf Funs Types
 Rind.Portable.MlKem Funs FunsExternal Types
 Rind.Portable.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types
-Rind.Sha256x8Ops Funs
 Rind.SymCrypt Defs MlKem MlKemNtt MlKemPolynomials NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesCipher AesGcm AesGcmAead AesGcmApi AesGcmAvx512 AesGcmBy8 AesGcmClmul
 Rind.X86_64 AesGcmComposed AesGcmGlue AesGcmVaes AesKey AesModesCpu AesModesLow AesModesSpec AesNohw
@@ -115,7 +114,7 @@ Rind.X86_64 CipherBytes CipherConstants CtEqual Curve448Fiat Curve448Field Curve
 Rind.X86_64 Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch
 Rind.X86_64 EcdsaPublicKey Ed25519
 Rind.X86_64 Ed25519Ifma Ed25519Msm
-Rind.X86_64 Ed25519Verify Funs FunsExternal GcmBackend GcmSealer Ghash GhashAvx512
+Rind.X86_64 Ed25519Verify Funs FunsExternal GcmBackend GcmSealer GcmState Ghash GhashAvx512
 Rind.X86_64 GhashClmul GhashFold GhashNohw GhashSsse3Reduce GhashWide HalfSize Hkdf HkdfAead HkdfExpand Hmac
 Rind.X86_64 HmacApi HmacDispatch HolBindings Hpke HpkeConstructors HpkeSetup Keccak4xAvx2 Keccak8Avx512
 Rind.X86_64 KeccakDispatch KeyLoad Lanes512 LinuxBuild Md5 MixAddCore MixAddMemory MixAddRun MixAddSameX
@@ -134,7 +133,7 @@ Rind.X86_64 PartialBlock PointSelect Poly1305Choice Poly1305Finish Poly1305Fold 
 Rind.X86_64 Poly1305Powers Poly1305Scalar Poly1305Setup Poly1305Unbounded Poly1305Update QuicDispatch
 Rind.X86_64 Rejection Rng RsaBytes RsaDispatch RsaExp RsaGather RsaIfma RsaKey RsaLoad RsaMont RsaPadding RsaPrivKey
 Rind.X86_64 RsaPrivate RsaPss RsaPublic RsaSign RsaVerify RsaWindow S2nBignum S2nCurve25519 S2nNist S2nRsa S2nSha3 Sha
-Rind.X86_64 Sha256Padding Sha256Shaext Sha256x8 Sha2Core Sha2Interleave Sha2Quad Sha3 Sha512 Sha512Context
+Rind.X86_64 Sha256Padding Sha256Shaext Sha2Core Sha2Interleave Sha2Quad Sha3 Sha512 Sha512Context
 Rind.X86_64 ShaBlocks Shake4xAvx2 Shake8Avx512 SignatureBuffer SlhDsaAddress SlhDsaApi SlhDsaChains
 Rind.X86_64 SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes SlhDsaMessage
 Rind.X86_64 SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Sqrx8xMontTail Types TypesExternal

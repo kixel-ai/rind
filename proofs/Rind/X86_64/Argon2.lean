@@ -63,7 +63,7 @@ open rind.x86_64.argon2avx512asm rind.argon2.low.generic.argon2
 theorem compress_spec (x y : Argon2Block) (out : Option Argon2Block) :
     compress x y out = ok (result x y out) := by
   have run : WP.spec (compress x y out) (fun r => r = result x y out) := by
-    refine rind.x86_64.sysv_x86_64_call (.manual (.argon2Avx512 x y out)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.argon2 (.argon2Avx512 x y out) _ ?_
     intro s hs
     obtain ⟨tr, t, ex, frame, eq⟩ := correct hs
     refine ⟨tr, t, ex, frame, ?_⟩
@@ -81,7 +81,7 @@ open rind.x86_64.argon2avx2asm rind.argon2.low.generic.argon2
 theorem compress_spec (x y : Argon2Block) (out : Option Argon2Block) :
     compress x y out = ok (result x y out) := by
   have run : WP.spec (compress x y out) (fun r => r = result x y out) := by
-    refine rind.x86_64.sysv_x86_64_call (.manual (.argon2 x y out)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.argon2 (.argon2 x y out) _ ?_
     intro s hs
     obtain ⟨tr, t, ex, frame, eq⟩ := correct hs
     refine ⟨tr, t, ex, frame, ?_⟩
@@ -99,7 +99,7 @@ open rind.x86_64.argon2ssse3asm rind.argon2.low.generic.argon2
 theorem compress_spec (x y : Argon2Block) (out : Option Argon2Block) :
     compress x y out = ok (result x y out) := by
   have run : WP.spec (compress x y out) (fun r => r = result x y out) := by
-    refine rind.x86_64.sysv_x86_64_call (.manual (.argon2Ssse3 x y out)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.argon2 (.argon2Ssse3 x y out) _ ?_
     intro s hs
     obtain ⟨tr, t, ex, frame, eq⟩ := correct hs
     refine ⟨tr, t, ex, frame, ?_⟩

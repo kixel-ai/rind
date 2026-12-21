@@ -257,20 +257,18 @@ inductive Placed (im : Image) : List Instr → Addr → Addr → Prop
   | word {p r : Addr} {i : Instr} {is : List Instr} {w : BitVec 32} :
       i.encode = some [w.toNat] → im.fetch p = some w →
       Placed im is (p + 4) r → Placed im (i :: is) p r
-  | address {p r : Addr} {d : AArch64.Reg} {name : String} {off : Nat} {is : List Instr} :
-      ((delta p (im.symbols name + BitVec.ofNat 64 off)).setWidth 21).signExtend 64 = delta p (im.symbols name + BitVec.ofNat 64 off) →
-      im.fetch p = some (adrpWord d ((delta p (im.symbols name + BitVec.ofNat 64 off)).setWidth 21)) →
-      im.fetch (p + 4) = some (loWord d ((im.symbols name + BitVec.ofNat 64 off).setWidth 12)) →
+  | address {p r : Addr} {d : AArch64.Reg} {name : String} {off : Nat} {is : List Instr} {w w' : BitVec 32} :
+      AddressWords d p (im.symbols name + BitVec.ofNat 64 off) w w' →
+      im.fetch p = some w → im.fetch (p + 4) = some w' →
       Placed im is (p + 8) r → Placed im (.adrOffset d name off :: is) p r
-
-  | symbol {p r : Addr} {d : AArch64.Reg} {name : String} {is : List Instr} :
-      ((delta p (im.symbols name)).setWidth 21).signExtend 64 = delta p (im.symbols name) →
-      im.fetch p = some (adrpWord d ((delta p (im.symbols name)).setWidth 21)) →
-      im.fetch (p + 4) = some (loWord d ((im.symbols name).setWidth 12)) →
+  | symbol {p r : Addr} {d : AArch64.Reg} {name : String} {is : List Instr} {w w' : BitVec 32} :
+      AddressWords d p (im.symbols name) w w' →
+      im.fetch p = some w → im.fetch (p + 4) = some w' →
       Placed im is (p + 8) r → Placed im (.vg (.adrSym d name) :: is) p r
-  | align {p q r : Addr} {k o : Nat} {pcs : List Addr} {is : List Instr} :
-      Legal (.align k) →
-      p = BitVec.ofNat 64 (4 * o) → Padding im p (padding o k) q pcs →
+  -- Any run of NOPs implements the silent step. Where it ends affects
+  -- only speed, and the loaded words fix its length.
+  | align {p q r : Addr} {k n : Nat} {pcs : List Addr} {is : List Instr} :
+      Legal (.align k) → Padding im p n q pcs →
       Placed im is q r → Placed im (.vg (.align k) :: is) p r
 
 private theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
@@ -308,7 +306,7 @@ private theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
       refine ⟨_, f, .seq (.word (pc ▸ fetch) stepOk) path, rf, sf, pf, ?_, fun u => ?_⟩
       · exact ⟨_, .join ⟨_, count s, rfl, by rw [pc], rfl⟩ obs, by rw [trace, ef.trace, List.append_assoc]⟩
       simp only [execBlock, (change u).1, (change u).2, rerun u, Option.map_some]
-  | @address p r d name off is fits hi lo _ ih =>
+  | @address p r d name off is _ _ words hi lo _ ih =>
     obtain ⟨D, hd, ih⟩ := ih (fun i hi => scope i (List.mem_cons_of_mem _ hi))
     refine ⟨Chain (Fixed [p, p+4]) D, UniqueTrace.chain (uniqueFixed _) hd, ?_⟩
     intro s b t a rel sym pc ok
@@ -317,22 +315,20 @@ private theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
     rw [execBlock] at ok
     simp only [e, Option.map_eq_some_iff, Prod.mk.injEq] at ok
     obtain ⟨⟨_, v⟩, rest, rfl, rfl⟩ := ok
-    obtain ⟨j, z, first, _, mid, second, rm, ef⟩ :=
-      adrOffset d name off s m a rel e (by simp only [sym, pc]; exact fits)
-    rw [pc, sym] at first
-    rw [sym] at second
+    obtain ⟨j, z, first, mid, second, rm, ef⟩ :=
+      adrOffset d name off s m a rel e (by rw [sym, pc]; exact words)
     obtain ⟨pcs, f, path, rf, sf, pf, ⟨data, obs, trace⟩, rerun⟩ :=
       ih rm sym (ef.pc.trans (congrArg (· + 8) pc)) rest
     refine ⟨_, f, .seq (.word (pc ▸ hi) first) (.seq (.word ?_ second) path), rf, sf, pf, ?_, fun u => ?_⟩
-    · rw [mid.pc, pc]; exact lo
+    · rw [mid, pc]; exact lo
     · refine ⟨data, ?_, by rw [trace, ef.trace]; simp [addrs]⟩
-      rw [mid.pc, pc]
+      rw [mid, pc]
       exact .join (t := []) (l := [p,p+4]) (x := []) ⟨rfl,rfl,rfl⟩ obs
     · have e' : exec (.adrOffset d name off) (feed s u) = some (feed m u) := rfl
       simp only [execBlock, e', rerun u, Option.map_some]
       rfl
 
-  | @symbol p r d name is fits hi lo _ ih =>
+  | @symbol p r d name is _ _ words hi lo _ ih =>
     obtain ⟨D, hd, ih⟩ := ih (fun i hi => scope i (List.mem_cons_of_mem _ hi))
     refine ⟨Chain (Fixed [p, p+4]) D, UniqueTrace.chain (uniqueFixed _) hd, ?_⟩
     intro s b t a rel sym pc ok
@@ -341,22 +337,20 @@ private theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
     rw [execBlock] at ok
     simp only [e, Option.map_eq_some_iff, Prod.mk.injEq] at ok
     obtain ⟨⟨_, v⟩, rest, rfl, rfl⟩ := ok
-    obtain ⟨j, z, first, _, mid, second, rm, ef⟩ :=
-      rindSymbol d name s m a rel e (by simp only [sym, pc]; exact fits)
-    rw [pc, sym] at first
-    rw [sym] at second
+    obtain ⟨j, z, first, mid, second, rm, ef⟩ :=
+      rindSymbol d name s m a rel e (by rw [sym, pc]; exact words)
     obtain ⟨pcs, f, path, rf, sf, pf, ⟨data, obs, trace⟩, rerun⟩ :=
       ih rm sym (ef.pc.trans (congrArg (· + 8) pc)) rest
     refine ⟨_, f, .seq (.word (pc ▸ hi) first) (.seq (.word ?_ second) path), rf, sf, pf, ?_, fun u => ?_⟩
-    · rw [mid.pc, pc]; exact lo
+    · rw [mid, pc]; exact lo
     · refine ⟨data, ?_, by rw [trace, ef.trace]; simp [addrs, AArch64.addrs]⟩
-      rw [mid.pc, pc]
+      rw [mid, pc]
       exact .join (t := []) (l := [p,p+4]) (x := []) ⟨rfl,rfl,rfl⟩ obs
     · have e' : exec (.vg (.adrSym d name)) (feed s u) = some (feed m u) := rfl
       simp only [execBlock, e', rerun u, Option.map_some]
       rfl
 
-  | @align p q r k o pcs is _ _ pad _ ih =>
+  | @align p q r k n pcs is _ pad _ ih =>
     obtain ⟨D, hd, ih⟩ := ih (fun i hi => scope i (List.mem_cons_of_mem _ hi))
     refine ⟨Chain (Fixed pcs) D, UniqueTrace.chain (uniqueFixed _) hd, ?_⟩
     intro s b t a rel sym pc ok

@@ -7,13 +7,14 @@ from functools import cache
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 PARTS = (".olean", ".olean.server", ".olean.private")
 
 
 def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) -> None:
     verdicts.mkdir(parents=True, exist_ok=True)
-    new.mkdir(parents=True, exist_ok=True)
+    new.mkdir(parents=True)
     search = [Path(p) for p in os.environ["LEAN_PATH"].split(os.pathsep)]
     # The executable on PATH can be elan, shared across toolchains.
     prefix = Path(subprocess.check_output(["lean", "--print-prefix"], text=True).strip())
@@ -53,11 +54,24 @@ def write_keys(verdicts: Path, new: Path, modules: Path, hits: Path, mode: str) 
                     key.update(fingerprint(name))
                 marker = f"{module}.{mode}.key"
                 value = key.hexdigest() + "\n"
-                (new / marker).write_text(value, newline="\n")
                 old = verdicts / marker
                 if old.is_file() and old.read_text() == value:
                     print(module, file=output)
+                else:
+                    (new / marker).write_text(value, newline="\n")
+
+
+def publish(verdicts: Path, new: Path) -> None:
+    """Replace each passed marker atomically, even across filesystems."""
+    with tempfile.TemporaryDirectory(dir=verdicts) as stage:
+        for marker in new.glob("*.key"):
+            temp = Path(stage) / marker.name
+            temp.write_bytes(marker.read_bytes())
+            os.replace(temp, verdicts / marker.name)
 
 
 if __name__ == "__main__":
-    write_keys(*map(Path, sys.argv[1:5]), sys.argv[5])
+    if sys.argv[1] == "--publish":
+        publish(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        write_keys(*map(Path, sys.argv[1:5]), sys.argv[5])

@@ -17,14 +17,11 @@ inductive Words (im : Image) (tables : Tables) : List Instr → Addr → Addr �
   | quad {t n off name ws is p r} : Legal (.ldrqTbl t n off name ws) → tables name ws →
       At im p (.ldrqTbl t n off name ws) → Words im tables is (p+4) r →
       Words im tables (.ldrqTbl t n off name ws :: is) p r
-  | address {d name is p r} :
-      ((delta p (im.symbols name)).setWidth 21).signExtend 64 = delta p (im.symbols name) →
-      im.fetch p = some (adrpWord d ((delta p (im.symbols name)).setWidth 21)) →
-      im.fetch (p + 4) = some (loWord d ((im.symbols name).setWidth 12)) →
+  | address {d name is p r w w'} : AddressWords d p (im.symbols name) w w' →
+      im.fetch p = some w → im.fetch (p + 4) = some w' →
       Words im tables is (p+8) r → Words im tables (.adrSym d name :: is) p r
-  | align {k o is p q r pcs} : Legal (.align k) → p = BitVec.ofNat 64 (4 * o) →
-      Padding im p (padding o k) q pcs → Words im tables is q r →
-      Words im tables (.align k :: is) p r
+  | align {k n is p q r pcs} : Legal (.align k) → Padding im p n q pcs →
+      Words im tables is q r → Words im tables (.align k :: is) p r
 
 theorem Words.block {im tables is p r} (h : Words im tables is p r) : Block im tables is p r := by
   induction h with
@@ -32,8 +29,8 @@ theorem Words.block {im tables is p r} (h : Words im tables is p r) : Block im t
   | word hc hl atPC _ ih => exact .cons (.ordinary atPC hc hl) ih
   | scalar hl present atPC _ ih => exact .cons (.table atPC present (scalar_table _ _ _ _ _ _ hl)) ih
   | quad hl present atPC _ ih => exact .cons (.table atPC present (quad_table _ _ _ _ _ hl)) ih
-  | address fits hi lo _ ih => exact .cons (.symbol _ _ fits hi lo) ih
-  | align hl base pad _ ih => exact .cons (.align hl base pad) ih
+  | address words hi lo _ ih => exact .cons (.symbol _ _ words hi lo) ih
+  | align hl pad _ ih => exact .cons (.align hl pad) ih
 
 /-- An edge can lead into a shared block or leave an out-of-line arm. -/
 structure Edge (im : Image) (p q : Addr) where

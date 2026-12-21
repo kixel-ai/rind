@@ -3,16 +3,7 @@ module
 public import VerifiedGarbage.Proof.Framework.X86_64.CalleeSide
 public import VerifiedGarbage.Proof.Aes.X86_64.Variant
 public import VerifiedGarbage.Proof.Framework.X86_64.ResidueScrub
-public import VerifiedGarbage.Spec.Cfb8.Contract
-public import VerifiedGarbage.Spec.AesEcb.Contract
-public import VerifiedGarbage.Impl.AesCfb8.X86_64
-public import VerifiedGarbage.Spec.Cfb.Contract
-public import VerifiedGarbage.Impl.AesCfb.X86_64
-public import VerifiedGarbage.Spec.Ofb.Contract
-public import VerifiedGarbage.Impl.AesOfb.X86_64
-public import VerifiedGarbage.Spec.Ocb.Contract
 public import VerifiedGarbage.Proof.Aes.X86_64.AesNi.ExpandKey
-public import VerifiedGarbage.Impl.AesOcb.X86_64
 import VerifiedGarbage.Proof.Aes.X86_64.CodeLit
 import VerifiedGarbage.Proof.Aes.X86_64.Lit
 public import VerifiedGarbage.Proof.Framework.Contract
@@ -1322,12 +1313,6 @@ and make no calls. Each states how much of `scratch` its functions may write
 (`encWritten`, `decWritten`), so that its callers zero only that. They come with the implementation of `vg_aes_expand_key`
 that goes with them (with the same suffix and CPU features), for the callers
 that also expand the key, proven against `Proof.Aes.expandKeyX86_64`.
-An implementation also gives the residue analyses of the functions over it
-that the analysis handles (`cfb8EncRes`, `cfb8DecRes`, `ecbEncRes`): those
-instances then return without secret residue (`X86_64.Scrub.verifiedScrubbedSel`).
-One whose encryption and key expansion never touch their scratch buffers
-gives their contracts without them (`free`), and the analysis of
-`vg_aes_ocb_init` over it with no working space for them (`ocbInitRes`).
 -/
 
 @[expose] public section
@@ -1348,12 +1333,6 @@ structure BlocksFree (enc : Impl.Aes.X86_64.Blocks) (expand : Impl.Aes.X86_64.Ex
   expandOk : ∀ s, AesNi.Key.expandKey3X86_64.pre s →
     ∃ t s', Exec isa expand.code s t s' ∧ abiPreserved s s' ∧ AesNi.Key.expandKey3X86_64.post s s'
   expandCt : ConstantTime isa AesNi.Key.expandKey3X86_64.pre AesNi.Key.expandKey3X86_64.pub expand.code
-
-/-- `vg_aes_ocb_init`'s code over `enc`, `dec` and `expand` when encryption
-and the key expansion need no working space (`BlocksFree`): a frame of only
-the 24 bytes `init` writes itself. -/
-def ocbInitCodeF (enc dec : Impl.Aes.X86_64.Blocks) (expand : Impl.Aes.X86_64.ExpandKey) : Prog isa :=
-  Impl.StackScratch.X86_64.withStackScratch 32 .rcx (Impl.AesOcb.X86_64.init ⟨enc, dec, expand⟩)
 
 /-- An implementation of `vg_aes_encrypt_blocks` and `vg_aes_decrypt_blocks`
 on x86-64, and of `vg_aes_expand_key`. -/
