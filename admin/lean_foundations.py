@@ -2,8 +2,8 @@
 
 Both `admin/lean_dependencies.py` (which enforces ✓ vs ? marks) and `admin/ledger`
 (which validates and publishes the TCB & Axiom Ledger) import this module so
-the list of unaudited proof trees and non-trivial LLM-written Rust hand-models
-lives in one place.
+the list of unaudited proof trees, non-trivial LLM-written Rust hand-models and
+Rind-authored specs awaiting external grounding lives in one place.
 """
 
 # Proof trees that do not count as audited foundations on their own:
@@ -22,7 +22,7 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 
 # Non-trivial LLM-written Rust hand-models and SIMD intrinsic models that force
 # ? until thinned/eliminated or audited (trivial quote-checked Aeneas dispatch
-# shims and vector-tested standard specs are documented on /rigor#foundations instead).
+# shims are documented on /rigor#foundations instead).
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Aarch64/AesGcmModel.lean",
@@ -43,6 +43,112 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/XWingModel.lean",
     }
 )
+
+
+# Rind-authored specs awaiting external grounding. A Rind-authored spec is a
+# foundation only when it is audited upstream or proven equal to one, as
+# `Rind.Sha3` and `Rind.MlKem` are to SymCrypt's Lean specs and `Rind.Vale` and
+# `Rind.S2n*` transliterate Vale's and s2n-bignum's; one tested only against
+# vectors leaves a row ? at best (maintainer, 2026-12-20,
+# https://github.com/kixel-ai/rind/pull/2375#issuecomment-7898367314). Each entry
+# maps a module of `admin/lean-reviewed` to the standard it transcribes and the
+# definitions, by name or namespace, that state it, or None for all of its
+# definitions. The module's other declarations, such as lemmas and helpers that
+# grounded specs share, stay reviewed. Each has a grounding quest under
+# quest/m2/tcb/spec-grounding/.
+SPECS_AWAITING_GROUNDING = {
+    "Rind.Spec": (
+        "RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's "
+        "ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA",
+        (
+            "rind.spec.rfcx25519",
+            "rind.spec.chacha20",
+            "rind.spec.poly1305",
+            "rind.spec.chacha20poly1305",
+            "rind.spec.nist.ecdsaSign",
+            "rind.spec.nist.ecdsaVerifies",
+        ),
+    ),
+    "Rind.S2nChaCha20Poly1305": (
+        "rind's own HOL Light RFC 8439 spec, common/chacha20poly1305.ml",
+        tuple(f"rind.spec.s2n.{name}" for name in (
+            "chacha20QuarterRound", "chacha20DoubleRound", "chacha20Rounds", "chacha20Words",
+            "chacha20State", "chacha20Block", "chacha20Keystream", "chacha20Encrypt", "p1305",
+            "poly1305Clamp", "poly1305Acc", "poly1305Mac", "chacha20Poly1305KeyGen",
+            "chacha20Poly1305Pad16", "chacha20Poly1305MacData", "chacha20Poly1305Tag",
+            "chacha20Poly1305Seal", "chacha20Poly1305Open",
+        )),
+    ),
+    "Rind.HashSpec": (
+        "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, "
+        "RFC 5869's HKDF and RFC 8018's PBKDF2",
+        (
+            "rind.spec.pad",
+            "rind.spec.sha1",
+            "rind.spec.sha256.hash",
+            "rind.spec.md5",
+            "rind.spec.hmac",
+            "rind.spec.hkdfExtract",
+            "rind.spec.hkdfExpand",
+            "rind.spec.pbkdf2",
+        ),
+    ),
+    "Rind.HolSha1": ("rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml", ("rind.spec.holSha1",)),
+    "Rind.HpkeSpec": ("RFC 9180's HPKE key schedule", ("rind.spec.hpke",)),
+    "Rind.Rsa": ("RFC 8017's RSASSA-PKCS1-v1_5, RSASSA-PSS and RSAES-OAEP", ("rind.spec.rsa",)),
+    "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
+    "Rind.Curve448": ("RFC 7748's X448 and RFC 8032's Ed448", None),
+    "Rind.Ed25519": (
+        "RFC 8032's PureEd25519 keys, signing and verification",
+        tuple(f"rind.spec.{name}" for name in (
+            "edClamp", "edSmallOrderY", "ed25519Scalar", "ed25519PublicKey", "ed25519Sign",
+            "ed25519Verifies",
+        )),
+    ),
+    "Rind.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
+    "Rind.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
+    "Rind.AesInverse": ("FIPS 197's equivalent inverse cipher", None),
+    "Rind.AesModes": (
+        "SP 800-38A's CTR and CBC modes and RFC 5652's PKCS#7 padding",
+        tuple(f"rind.vale.{name}" for name in (
+            "ctrBlock", "aesCtr", "cbcEncrypt", "cbcDecrypt", "pkcs7Pad", "pkcs7Unpad",
+        )),
+    ),
+    "Rind.AesKw": ("SP 800-38F's KW and KWP", None),
+    "Rind.GcmSpec": ("SP 800-38D's truncated GCM tags", ("rind.vale.gcmDecryptTrunc",)),
+    "Rind.Der.EcdsaSig": ("X.690's DER of ECDSA signatures", None),
+    "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
+    "Rind.Der.Oid": ("X.690's DER of object identifiers", None),
+    "Rind.Argon2.Spec": ("RFC 9106's Argon2id indexing", None),
+    "Rind.Argon2.BlakeSpec": ("RFC 7693's BLAKE2b", None),
+    "Rind.Argon2.HashSpec": ("RFC 9106's H0 and variable-length hash H'", None),
+    "Rind.Argon2.BlockSpec": ("RFC 9106's compression function G", None),
+    "Rind.Argon2.MixingSpec": ("RFC 9106's BlaMka permutation P", None),
+    "Rind.Argon2.TraversalSpec": ("RFC 9106's memory traversal and tag", None),
+}
+
+
+_SPEC_MODULES = {tuple(module.split(".")): module for module in SPECS_AWAITING_GROUNDING}
+
+
+def ungrounded_spec(module: tuple, name: tuple) -> str | None:
+    """The entry of `SPECS_AWAITING_GROUNDING`, as `module` or `module:name`,
+    that a definition `name` declared in `module` states, or None."""
+    owner = _SPEC_MODULES.get(module)
+    if owner is None:
+        return None
+    _, prefixes = SPECS_AWAITING_GROUNDING[owner]
+    if prefixes is None:
+        return owner
+    parts = [str(p) for p in name]
+    # A private name is `_private.<module>.<n>.<name>`.
+    if parts[0] == "_private":
+        parts = parts[next(i for i, p in enumerate(parts) if p.isdigit()) + 1:]
+    full = ".".join(parts)
+    for prefix in prefixes:
+        if full == prefix or full.startswith(prefix + "."):
+            return f"{owner}:{prefix}"
+    return None
 
 
 def unaudited_reason(relpath: str) -> str | None:

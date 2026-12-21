@@ -458,17 +458,19 @@ including the proof and test inputs that differ from the shipped code.
   GHASH assembly, integer GHASH, and constant-time AES ISC
 - **Use** copied, by `admin/import-aws-lc`: its SHA-384/512 assembly for x86_64 and aarch64, its
   x86_64 AVX, SSSE3 and scalar SHA-256 routines and its aarch64 one for the SHA-256 instructions,
-  Montgomery multiplication and the x86_64 exponentiation's `bn_power5` (with two deliberate
-  changes: rind's `bn_sqrx8x_mont` and `bn_powerx5` zero two scratch words their `mulx` squaring
-  reads unwritten, which valgrind reports though results and timing do not depend on them; and rind
-  squares by its own structured copies of `bn_sqr8x_mont`, keeping aws-lc's instructions: with BMI2
-  and ADX by `bn_sqrx8x_mont`, which always calls `bn_sqrx8x_internal`, and of that routine, whose
-  zeroing loop clears the whole product, and without them by `bn_sqr8x_mont`, which always calls
+  Montgomery multiplication and the x86_64 exponentiation's gather increments. rind's structured
+  copies of `bn_power5` and `bn_powerx5` each call separate routines for squaring, postprocessing
+  and multiplication by the gathered power. Only `bn_powerx5` uses BMI1, BMI2 and ADX. rind's
+  `bn_sqrx8x_mont` and `bn_powerx5` zero two scratch words their `mulx` squaring reads unwritten,
+  which valgrind reports though results and timing do not depend on them. rind squares by its own
+  structured copies of `bn_sqr8x_mont`, keeping aws-lc's instructions: with BMI2 and ADX by
+  `bn_sqrx8x_mont`, which always calls `bn_sqrx8x_internal`, and of that routine, whose zeroing loop
+  clears the whole product, and without them by `bn_sqr8x_mont`, which always calls
   `bn_sqr8x_internal`, and of that routine, which `bn_power5` calls too, whose reduction's tail loop
   tests at its bottom and which drops six `0x66` and `0x67` padding prefixes the CPU ignores; RSA
   verification and signing from 1024 to 8192 bits, each relative to aws-lc-rs's in the same run,
-  took 0.99 to 1.01 of their time over aws-lc's text on an Intel Xeon 6975P-C with ADX denied), AVX2
-  and dual AVX-512 RSAZ exponentiation, AES-NI AES-CTR, P-256's mixed addition for its generator
+  took 0.99 to 1.01 of their time over aws-lc's text on an Intel Xeon 6975P-C with ADX denied. rind
+  also copies AVX2 RSAZ exponentiation, AES-NI AES-CTR, P-256's mixed addition for its generator
   multiplication (with one deliberate change: rind's BMI2 and ADX copy drops the `.byte 0x67`
   address-size prefixes aws-lc pads two of its squaring's register-only `mulx` with, which the CPU
   ignores and rind's Lean encoder omits), and SSE4.1 and AVX2 ChaCha20-Poly1305 (with deliberate
@@ -575,6 +577,11 @@ including the proof and test inputs that differ from the shipped code.
   `bn_sqrx8x_mont` over `bn_sqrx8x_internal` with BMI2 and ADX and its `bn_sqr8x_mont` over
   `bn_sqr8x_internal` without them, as rind's Linux build emits them: each writes the Montgomery
   product below the modulus, and its trace depends only on its pointers, width, and stack pointer.
+  For `bn_power5` and `bn_powerx5`, the proofs cover five squarings followed by multiplication by
+  the selected table entry, with the same trace for every secret index. The RSAZ AVX2 proofs cover
+  both limb conversions, scatter, gather, multiplication and repeated squaring, including both
+  page-crossing branches and in-place products. [The window proof](proofs/Rind/X86_64/RsazExp.lean)
+  follows the translated Rust through all six routines and the final subtraction.
   [`proofs/`](proofs/README.md) includes [Lean proofs](proofs/Rind/X86_64/Sha2Proof.lean) of x86_64
   scalar, SSSE3 and AVX SHA-256 and scalar SHA-512 against FIPS 180-4, including their address and
   branch traces. It proves rind's SHA-384/512 around the AVX and scalar routines, and on armv7 the
@@ -1133,8 +1140,8 @@ the family 1Ah models nobody has timed keep the other form. It runs
 narrow-modulus keys outside VG's CRT coverage have 32-word primes and use the
 proven 32-word Karatsuba Montgomery path for both CRT exponentiations. The
 2945 to 3008-bit keys have 24-word primes and use `bn_power5`/`bn_powerx5` in
-`mont_exp`, which remains unproven and is tracked by
-[`rsa-x86-mont`](/quest/m1/rsa-x86-mont.md). Granite Rapids measured the
+`mont_exp`. [The dispatch proof](proofs/Rind/X86_64/RsaExp.lean) covers both
+routines. The surrounding 24-word loop remains unproven. Granite Rapids measured the
 fallback within 3% of dual RSAZ at both representative widths. On fedora's
 Ryzen 9 9950X, the paired Swole run measured 444.6 us for dual RSAZ versus
 1.044 ms for the fallback at 3000 bits (+134.80%), and 971.5 us versus

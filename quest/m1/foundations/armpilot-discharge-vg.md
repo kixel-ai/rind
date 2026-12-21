@@ -145,10 +145,19 @@ and a fetched RET. The shared proof derives correctness and equal traces
 without importing `VgImage`. Existing placement proofs can supply
 `Placed.lifts`. These results remain conditional on the lift.
 
+Slice 19 adds direct-run conversions for foundation discharge.
+`Registered.direct` converts the existing conditional `Registered` theorem to
+word-by-word `Image.Runs` when a direct-image lift is supplied. `Placed.call`
+now requires the encoded CALL26 target to equal the registered symbol and
+rejects linker veneers. `Placed.liftsDirect` maps a placement over any image
+to a lift over `Image.direct`, so future emitted-image certificates can feed
+the direct-run contract without threading a separate image through each
+placement.
+
 **Remains**
 
-- Derive the VG registrations' `Lifts` certificates from emitted printer
-  words, relocations, direct call targets and BLR dispatch.
+- Derive emitted-image certificates from printer words, relocations, direct
+  call targets and BLR dispatch for all 26 registrations.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
