@@ -63,7 +63,8 @@ and the lemmas Mathlib and Aeneas prove:
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and rind's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
+| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512 and SymCrypt's | each is the spec it names | review against the pinned upstream file and [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs |
+| Rind-authored specs: its transcriptions of FIPS 180-4, 186-5, 197's inverse cipher, 204 and 205, SP 800-38A, 38D's truncated tags and 38F, X.690's DER, and RFCs | each is the standard it names | unaudited, so a theorem stated in one earns at most a ? (maintainer, 2026-12-20). The specifications listed in [`admin/lean_foundations.py`](../admin/lean_foundations.py) additionally await external grounding. `Rind/MlDsaSpec.lean`'s FIPS 204 transcription is not in that list and blocks as an unreviewed module until its proof source is reviewed. [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -221,6 +222,33 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `X86_64/Rsa`: `AssemblyExternal`
 - `X86_64/Setup`: `FunsExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
+
+Rind-authored specs awaiting external grounding, unaudited until a proof shows each equal to an audited spec ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)):
+
+- [`Rind.Aes`](Rind/Aes.lean), RFC 9001's AES header protection: `rind.vale.aesHeaderMask`
+- [`Rind.AesInverse`](Rind/AesInverse.lean), FIPS 197's equivalent inverse cipher: every definition
+- [`Rind.AesKw`](Rind/AesKw.lean), SP 800-38F's KW and KWP: every definition
+- [`Rind.AesModes`](Rind/AesModes.lean), SP 800-38A's CTR and CBC modes and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
+- [`Rind.Argon2.BlakeSpec`](Rind/Argon2/BlakeSpec.lean), RFC 7693's BLAKE2b: every definition
+- [`Rind.Argon2.BlockSpec`](Rind/Argon2/BlockSpec.lean), RFC 9106's compression function G: every definition
+- [`Rind.Argon2.HashSpec`](Rind/Argon2/HashSpec.lean), RFC 9106's H0 and variable-length hash H': every definition
+- [`Rind.Argon2.MixingSpec`](Rind/Argon2/MixingSpec.lean), RFC 9106's BlaMka permutation P: every definition
+- [`Rind.Argon2.Spec`](Rind/Argon2/Spec.lean), RFC 9106's Argon2id indexing: every definition
+- [`Rind.Argon2.TraversalSpec`](Rind/Argon2/TraversalSpec.lean), RFC 9106's memory traversal and tag: every definition
+- [`Rind.Curve448`](Rind/Curve448.lean), RFC 7748's X448 and RFC 8032's Ed448: every definition
+- [`Rind.Der.EcdsaSig`](Rind/Der/EcdsaSig.lean), X.690's DER of ECDSA signatures: every definition
+- [`Rind.Der.Keys`](Rind/Der/Keys.lean), X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers: every definition
+- [`Rind.Der.Oid`](Rind/Der/Oid.lean), X.690's DER of object identifiers: every definition
+- [`Rind.Ed25519`](Rind/Ed25519.lean), RFC 8032's PureEd25519 keys, signing and verification: `rind.spec.edClamp`, `rind.spec.edSmallOrderY`, `rind.spec.ed25519Scalar`, `rind.spec.ed25519PublicKey`, `rind.spec.ed25519Sign`, `rind.spec.ed25519Verifies`
+- [`Rind.GcmSpec`](Rind/GcmSpec.lean), SP 800-38D's truncated GCM tags: `rind.vale.gcmDecryptTrunc`
+- [`Rind.HashSpec`](Rind/HashSpec.lean), FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, RFC 5869's HKDF and RFC 8018's PBKDF2: `rind.spec.pad`, `rind.spec.sha1`, `rind.spec.sha256.hash`, `rind.spec.md5`, `rind.spec.hmac`, `rind.spec.hkdfExtract`, `rind.spec.hkdfExpand`, `rind.spec.pbkdf2`
+- [`Rind.HolSha1`](Rind/HolSha1.lean), rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml: `rind.spec.holSha1`
+- [`Rind.HpkeSpec`](Rind/HpkeSpec.lean), RFC 9180's HPKE key schedule: `rind.spec.hpke`
+- [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5, RSASSA-PSS and RSAES-OAEP: `rind.spec.rsa`
+- [`Rind.S2nChaCha20Poly1305`](Rind/S2nChaCha20Poly1305.lean), rind's own HOL Light RFC 8439 spec, common/chacha20poly1305.ml: `rind.spec.s2n.chacha20QuarterRound`, `rind.spec.s2n.chacha20DoubleRound`, `rind.spec.s2n.chacha20Rounds`, `rind.spec.s2n.chacha20Words`, `rind.spec.s2n.chacha20State`, `rind.spec.s2n.chacha20Block`, `rind.spec.s2n.chacha20Keystream`, `rind.spec.s2n.chacha20Encrypt`, `rind.spec.s2n.p1305`, `rind.spec.s2n.poly1305Clamp`, `rind.spec.s2n.poly1305Acc`, `rind.spec.s2n.poly1305Mac`, `rind.spec.s2n.chacha20Poly1305KeyGen`, `rind.spec.s2n.chacha20Poly1305Pad16`, `rind.spec.s2n.chacha20Poly1305MacData`, `rind.spec.s2n.chacha20Poly1305Tag`, `rind.spec.s2n.chacha20Poly1305Seal`, `rind.spec.s2n.chacha20Poly1305Open`
+- [`Rind.SlhDsa`](Rind/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
+- [`Rind.Spec`](Rind/Spec.lean), RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA: `rind.spec.rfcx25519`, `rind.spec.chacha20`, `rind.spec.poly1305`, `rind.spec.chacha20poly1305`, `rind.spec.nist.ecdsaSign`, `rind.spec.nist.ecdsaVerifies`
+- [`Rind.XWing`](Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`
 
 **Compiled-code trust**
 
@@ -6671,7 +6699,12 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 
 ## Trust base
 
-Beyond Lean's kernel:
+Beyond Lean's kernel, the items below. Those that trust a Rind-authored spec
+to transliterate a standard, rather than an audited upstream spec, are
+unaudited until a proof shows the spec equal to an audited one, as
+[`admin/lean_foundations.py`](../admin/lean_foundations.py) records:
+`admin/bench-report` marks a theorem stated in one ? at best, however many
+vectors the spec passes.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.
