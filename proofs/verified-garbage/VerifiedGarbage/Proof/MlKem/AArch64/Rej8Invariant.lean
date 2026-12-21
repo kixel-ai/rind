@@ -2,7 +2,7 @@ module
 
 public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Scalar
 import VerifiedGarbage.Proof.MlKem.AArch64.Coeff16
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.Arith
 public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Probe
 import VerifiedGarbage.Proof.Framework.Contract

@@ -667,6 +667,7 @@
               pkgs.ocamlPackages.ocaml
               pkgs.ocamlPackages.findlib
               pkgs.ocamlPackages.camlp5
+              pkgs.elan
               pkgs.git
               pkgs.python3
               debian-cross-tools
@@ -1040,7 +1041,6 @@
               inputsFrom = [ hol-light ];
               packages = [
                 aeneas
-                pkgs.elan
                 pkgs.git
                 pkgs.curl
               ]

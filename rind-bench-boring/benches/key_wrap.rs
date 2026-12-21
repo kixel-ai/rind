@@ -38,7 +38,7 @@ macro_rules! rows {
             }
             #[swole::bench(args = KEYS, setup = setup)]
             fn boringssl((input, out): &mut Input) -> usize {
-                let key = aes::schedule(&KEK, $unwrap);
+                let key = aes::schedule(std::hint::black_box(&KEK), $unwrap);
                 // SAFETY: output holds the key plus maximum padding and wrap overhead.
                 unsafe {
                     if matches!(Mode::$mode, Mode::Kwp) {
@@ -50,7 +50,7 @@ macro_rules! rows {
                         let mut n = 0;
                         assert_eq!(
                             f(
-                                &key,
+                                &*key,
                                 out.as_mut_ptr(),
                                 &mut n,
                                 out.len(),
@@ -67,7 +67,7 @@ macro_rules! rows {
                             b::AES_wrap_key
                         };
                         f(
-                            &key,
+                            &*key,
                             std::ptr::null(),
                             out.as_mut_ptr(),
                             input.as_ptr(),

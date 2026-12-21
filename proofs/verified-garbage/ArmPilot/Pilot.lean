@@ -8,6 +8,8 @@ public import ArmPilot.Compare
 public import ArmPilot.Copy
 public import ArmPilot.Masks
 public import ArmPilot.Mix
+public import ArmPilot.Mixed
+public import ArmPilot.Mont
 public import ArmPilot.Bignum
 public import ArmPilot.Products
 public import ArmPilot.Shift
@@ -48,6 +50,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (multiply _ _ _ _ .x0).1
   · exact (multiply _ _ _ _ _).2
   · exact high_refines _ _ _
+  · exact clz_refines _ _ _
   · exact (wide_refines _ _ _ _ hl).1
   · exact (wide_refines _ _ _ _ hl).2.1
   · exact (wide_refines _ _ _ _ hl).2.2
@@ -138,110 +141,140 @@ theorem framePilot (i : Instr) (hc : frame i) (hl : Legal i) :
 
 theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal i) :
     RindRefines execute i := by
-  unfold rindCovered at hc
-  split at hc
-  · exact movFp_refines
-  · exact ldrFp_refines
-  · exact cmpImm_refines _ _ hl
-  · exact cmpReg_refines _ _
-  · exact (flags_refine _ _ _ hl).1
-  · exact (flags_refine _ _ _ hl).2
-  · exact neg_refines _ _
-  · exact (shifted_add _ _ _ _).1
-  · exact adcZr_refines _ _
-  · exact eor8_refines _ _ _
-  · exact cselZr_refines _ _ _
-  · exact (rind_logic _ .x0 _).2.1
-  · exact (rind_logic _ .x0 .x0).2.2
-  · exact (rind_logic _ _ _).1
-  · exact byte_register _ _ _
-  · exact (byte_update _ _ hl).1
-  · exact (byte_update _ _ hl).2
-  · exact ldrD_refines _ _
-  · exact (quad_post _ _ _).1
-  · exact (quad_post _ _ _).2
-  · exact umovB_refines _ _ _ hl
-  · exact ext8_refines _ _ _ _
-  · exact pair_post _ _ _ _ hl
-  · exact pair_zero _ _ hl
-  · exact pair_frame
-  · exact double_load _ _ _ hl
-  · exact double_post _ _ _ hl
-  · exact double_store _ _ _ hl
-  · exact double_pre _ _ _ hl
-  · exact signed_quad _ _ _ _ hl
-  · exact (quad_pair_post _ _ _ _ hl.2).1 hl.1
-  · exact (quad_pair_post _ _ _ _ hl).2
-  · exact (blocks_refine _ _ _ _ _ hl).1
-  · exact (blocks_refine _ _ _ _ _ hl).2
-  · exact load_d _ _ _
-  · exact store_bytes _ _
-  · exact interleaved _ _ _
-  · exact replicated _ _ _
-  · exact (mask_refines _ _ _ _ hl).1
-  · exact (movi_refines _).2.2 _
-  · exact (movi_refines _).2.1
-  · exact smulLong_refines _ _ _ _ _
-  · exact sqrdmulhS_refines _ _ _
-  · exact (word_logic _ _ _ 0).1
-  · exact (word_logic _ _ _ _).2
-  · exact (shifted_add _ _ _ _).2
-  · exact cmpImmW_refines _ _
-  · exact (mask_refines _ _ _ _ hl).2
-  · exact tstBit_refines _ _
-  · exact load_word_post _ _ hl
-  · exact word_load _ _ _ _ hl
-  · exact word_post _ _ _ hl
-  · exact word_store _ _ _ _
-  · exact (frame_single _ _ _ _).1
-  · exact (frame_single _ _ _ _).2
-  · exact frame_load _ _ _ _ hl
-  · exact frame_store _ _ _ _
-  · exact save_frame
-  · exact restore_frame.1
-  · exact restore_frame.2
-  · exact (adjust_sp 16).1
-  · exact (adjust_sp 16).2
-  · exact (adjust_sp _).1
-  · exact (adjust_sp _).2
-  · exact stack_load _ _ _ hl
-  · exact stack_store _ _ _
-  · exact save_pair _ _
-  · exact restore_pair _ _ hl
-  · exact adds_lsl _ _ _ _
-  · exact (constants _ 0 _ _).2
-  · exact (constants _ _ 0 0).1
-  · exact (zero_select _ .x0 .eq).2.1
-  · exact (zero_carry _ .x0).1
-  · exact (zero_select _ .x0 .eq).2.2
-  · exact (zero_select _ _ _).1
-  · exact (zero_carry _ _).2.1
-  · exact (zero_carry _ _).2.2.1
-  · exact (zero_carry _ _).2.2.2.1
-  · exact (zero_carry .x0 _).2.2.2.2.1
-  · exact (zero_carry .x0 _).2.2.2.2.2
-  · exact stpQ_refines _ _ _ _
-  · exact negW_refines _ _
-  · exact ldrbSp_refines _ _
-  · exact ldrSSp_refines _ _
-  · exact ubfxW_refines _ _ _
-  · exact andImmW_refines _ _ _
-  · exact strQReg_refines _ _ _
-  · exact ld1S_refines _ _ _
-  · exact subhn_refines _ _ _ _
-  · exact (bignum_refines _ .x0 .x0).1
-  · exact (bignum_refines _ .x0 .x0).2.1
-  · exact (bignum_refines .x0 _ _).2.2.1
-  · exact (bignum_refines .x0 .x0 _).2.2.2.1
-  · exact (bignum_refines _ _ .x0).2.2.2.2.1
-  · exact (bignum_refines _ .x0 .x0).2.2.2.2.2.1
-  · exact (bignum_refines _ .x0 .x0).2.2.2.2.2.2.1
-  · exact (bignum_refines _ .x0 _).2.2.2.2.2.2.2
-  · exact (register_transfers _ _ _).1
-  · exact (register_transfers _ _ _).2.1
-  · exact (register_transfers _ _ _).2.2
-  · exact direct_register_transfer _ _ _
-  · exact movZero_refines _
-  · contradiction
+  -- Case on the constructor instead of splitting the long `rindCovered` match, which
+  -- exceeds the recursion depth. Uncovered forms reduce `hc` to `false = true`.
+  cases i
+  case movFp => exact movFp_refines
+  case ldrFp => exact ldrFp_refines
+  case cmpImm => exact cmpImm_refines _ _ hl
+  case cmpReg => exact cmpReg_refines _ _
+  case addsImm => exact (flags_refine _ _ _ hl).1
+  case subsImm => exact (flags_refine _ _ _ hl).2
+  case neg => exact neg_refines _ _
+  case addLsr => exact (shifted_add _ _ _ _).1
+  case adcZr => exact adcZr_refines _ _
+  case eor8 => exact eor8_refines _ _ _
+  case cselZr => exact cselZr_refines _ _ _
+  case movReg => exact (rind_logic _ .x0 _).2.1
+  case mvnZr => exact (rind_logic _ .x0 .x0).2.2
+  case lsrv => exact (rind_logic _ _ _).1
+  case lslv => exact lslv_refines _ _ _
+  case ldrbReg => exact byte_register _ _ _
+  case ldrbPreDec => exact (byte_update _ _ hl).1
+  case strbPostInc => exact (byte_update _ _ hl).2
+  case ldrD => exact ldrD_refines _ _
+  case ldrQPost => exact (quad_post _ _ _).1
+  case strQPost => exact (quad_post _ _ _).2
+  case umovB => exact umovB_refines _ _ _ hl
+  case ext8 => exact ext8_refines _ _ _ _
+  case ldpPost => exact pair_post _ _ _ _ hl
+  case stpZr => exact pair_zero _ _ hl
+  case stpFrame => exact pair_frame
+  case ldpD => exact double_load _ _ _ hl
+  case ldpDPost => exact double_post _ _ _ hl
+  case stpD => exact double_store _ _ _ hl
+  case stpDPre => exact double_pre _ _ _ hl
+  case ldpQ => exact signed_quad _ _ _ _ hl
+  case ldpQPost => exact (quad_pair_post _ _ _ _ hl.2).1 hl.1
+  case stpQPost => exact (quad_pair_post _ _ _ _ hl).2
+  case ld1 => exact (blocks_refine _ _ _ _ _ hl).1
+  case st1 => exact (blocks_refine _ _ _ _ _ hl).2
+  case ld1D => exact load_d _ _ _
+  case st1B8Post => exact store_bytes _ _
+  case ld2Post => exact interleaved _ _ _
+  case ld4r => exact replicated _ _ _
+  case andImm => exact (mask_refines _ _ _ _ hl).1
+  case moviB => exact (movi_refines _).2.2 _
+  case moviZero8 => exact (movi_refines _).2.1
+  case smulLong => exact smulLong_refines _ _ _ _ _
+  case sqrdmulhS => exact sqrdmulhS_refines _ _ _
+  case bicW => exact (word_logic _ _ _ 0).1
+  case eorLsrW => exact (word_logic _ _ _ _).2
+  case addLsl => exact (shifted_add _ _ _ _).2
+  case cmpImmW => exact cmpImmW_refines _ _
+  case eorImm => exact (mask_refines _ _ _ _ hl).2
+  case tstBit => exact tstBit_refines _ _
+  case ldrWPost => exact load_word_post _ _ hl
+  case ldpW => exact word_load _ _ _ _ hl
+  case ldpWPost => exact word_post _ _ _ hl
+  case stpW => exact word_store _ _ _ _
+  case ldrFrame => exact (frame_single _ _ _ _).1
+  case strFrame => exact (frame_single _ _ _ _).2
+  case ldpFrame => exact frame_load _ _ _ _ hl
+  case stpFrameAt => exact frame_store _ _ _ _
+  case saveFrame128 => exact save_frame
+  case restoreFrame128 => exact restore_frame.1
+  case restoreFrame16 => exact restore_frame.2
+  case subSp16 => exact (adjust_sp 16).1
+  case addSp16 => exact (adjust_sp 16).2
+  case subSp => exact (adjust_sp _).1
+  case addSp => exact (adjust_sp _).2
+  case ldpSp => exact stack_load _ _ _ hl
+  case stpSp => exact stack_store _ _ _
+  case savePair => exact save_pair _ _
+  case restorePair => exact restore_pair _ _ hl
+  case addsLsl => exact adds_lsl _ _ _ _
+  case movMask => exact (constants _ 0 _ _).2
+  case movn => exact (constants _ _ 0 0).1
+  case csetCs => exact (zero_select _ .x0 .eq).2.1
+  case adcZero => exact (zero_carry _ .x0).1
+  case csetmCc => exact (zero_select _ .x0 .eq).2.2
+  case cselZeroLeft => exact (zero_select _ _ _).1
+  case adcsZr => exact (zero_carry _ _).2.1
+  case sbcsZr => exact (zero_carry _ _).2.2.1
+  case sbcZr => exact (zero_carry _ _).2.2.2.1
+  case sbcsFlags => exact (zero_carry .x0 _).2.2.2.2.1
+  case cmpZr => exact (zero_carry .x0 _).2.2.2.2.2
+  case tstLow => exact tstLow_refines _ _
+  case nop => exact nop_refines
+  case saveFp => exact saveFp_refines _
+  case loadFp => exact loadFp_refines _
+  case movSp => exact movSp_refines _
+  case subToSp => exact subToSp_refines _ _
+  case addFromSp => exact addFromSp_refines _ _
+  case subFromSp => exact subFromSp_refines _ _ _
+  case cmpFp => exact cmpFp_refines _
+  case adcsZeroLeft => exact adcsZeroLeft_refines _ _
+  case extrZeroLeft => exact extrZeroLeft_refines _ _ _
+  case movZero => exact movZero_refines _
+  case ldrPost => exact load_post_x _ _ _ hl
+  case ldrPre => exact load_pre_x _ _ _ hl
+  case strPost => exact store_post_x _ _ _ hl
+  case ldur => exact load_unscaled _ _ _
+  case stur t n back => cases t with
+    | none => exact store_unscaled_zero _ _
+    | some t => exact store_unscaled _ _ _
+  case stpPost => exact pair_post_store _ _ _ _ hl
+  case stpBack => exact stpBack_refines _ _ _ _
+  case stpZeros => exact stpZeros_refines _ _
+  case stpQ => exact stpQ_refines _ _ _ _
+  case negW => exact negW_refines _ _
+  case ldrbSp => exact ldrbSp_refines _ _
+  case ldrSSp => exact ldrSSp_refines _ _
+  case ubfxW => exact ubfxW_refines _ _ _
+  case andImmW => exact andImmW_refines _ _ _
+  case strQRegShl => exact strQReg_refines _ _ _
+  case ld1S => exact ld1S_refines _ _ _
+  case subhnS => exact subhn_refines _ _ _ _
+  case csetEq => exact (bignum_refines _ .x0 .x0).1
+  case csetCc => exact (bignum_refines _ .x0 .x0).2.1
+  case sbcsCmp => exact (bignum_refines .x0 _ _).2.2.1
+  case sbcsCmpZeroLeft => exact (bignum_refines .x0 .x0 _).2.2.2.1
+  case addsZr => exact (bignum_refines _ _ .x0).2.2.2.2.1
+  case addsZeros => exact (bignum_refines _ .x0 .x0).2.2.2.2.2.1
+  case subsZeros => exact (bignum_refines _ .x0 .x0).2.2.2.2.2.2.1
+  case mvnReg => exact (bignum_refines _ .x0 _).2.2.2.2.2.2.2
+  case ldrRegShl => exact (register_transfers _ _ _).1
+  case strRegShl => exact (register_transfers _ _ _).2.1
+  case strReg => exact (register_transfers _ _ _).2.2
+  case ldrReg => exact direct_register_transfer _ _ _
+  case adcZeroLeft => exact (montgomery_refines _ .x0 _).1
+  case csetmCs => exact (montgomery_refines _ .x0 .x0).2.1
+  case strZeroRegShl => exact (montgomery_refines .x0 _ _).2.2
+  case ccmpReg => exact ccmpReg_refines _ _ _ _
+  case csetmNe => exact csetmNe_refines _
+  case addsFlags => exact addsFlags_refines _ _
+  case negs => exact negs_refines _ _
+  all_goals exact absurd (show false = true from hc) (by decide)
 
 end ArmPilot

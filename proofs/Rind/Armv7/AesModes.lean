@@ -6,6 +6,7 @@ public import Rind.AesKw
 public import Rind.AesModesBytes
 public import Rind.Slice
 @[expose] public section
+open rind.armv7.symmetric rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!
@@ -104,32 +105,18 @@ private theorem expand_key_eq (alg : Algorithm) (key : Slice U8) (hk : key.lengt
     unfold mid.aes.expand_key
     simp (config := { decide := true }) [h, expand_copy_eq 32#usize key (by decide) (by simpa [nk] using hk)]
 
-private theorem expand_dec_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
-    mid.aes.expand_dec_copy n key = AesDecKey.new key := by
-  have h1 : n.val ≤ (Std.Array.repeat 32#usize 0#u8).to_slice.length := by simpa using hn
-  simp only [mid.aes.expand_dec_copy, core.array.Array.index_mut, core.ops.index.IndexMutSlice,
-    core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeToUsizeSlice,
-    core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, h1, ite_true, bind_ok,
-    core.slice.Slice.copy_from_slice, low.ct.secret_slice]
-  simp
-  split
-  · simp only [bind_ok]
-  · rename_i hne
-    exact absurd (by apply UScalar.eq_of_val_eq; simpa [List.slice, hn] using hk.symm) hne
-
 private theorem expand_dec_key_eq (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
     mid.aes.expand_dec_key key = AesDecKey.new key := by
-  have hlen : key.len.val = 4 * nk alg := hk
-  cases alg
-  · have h : key.len = 16#usize := by simp [nk] at hlen; scalar_tac
-    unfold mid.aes.expand_dec_key
-    simp (config := { decide := true }) [h, expand_dec_copy_eq 16#usize key (by decide) (by simpa [nk] using hk)]
-  · have h : key.len = 24#usize := by simp [nk] at hlen; scalar_tac
-    unfold mid.aes.expand_dec_key
-    simp (config := { decide := true }) [h, expand_dec_copy_eq 24#usize key (by decide) (by simpa [nk] using hk)]
-  · have h : key.len = 32#usize := by simp [nk] at hlen; scalar_tac
-    unfold mid.aes.expand_dec_key
-    simp (config := { decide := true }) [h, expand_dec_copy_eq 32#usize key (by decide) (by simpa [nk] using hk)]
+  cases alg <;> simp [nk] at hk <;>
+    simp (config := { decide := true }) [mid.aes.expand_dec_key, mid.aes.copy_dec_key,
+      core.array.Array.index_mut, core.ops.index.IndexMutSlice, core.slice.index.Slice.index_mut,
+      core.slice.index.SliceIndexRangeToUsizeSlice, core.slice.index.SliceIndexRangeToUsizeSlice.index_mut,
+      core.slice.Slice.copy_from_slice, low.ct.secret_slice, hk]
+  all_goals
+    split
+    · simp only [bind_ok]
+    · rename_i hne
+      exact absurd (by apply UScalar.eq_of_val_eq; simp [hk]) hne
 
 /-- The mid-level constructor expands the original key bytes on either assembly tier. -/
 theorem expand_dec_key_spec (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg)

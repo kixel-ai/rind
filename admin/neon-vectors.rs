@@ -4,7 +4,7 @@
 //! lanes, and random inputs from a fixed seed. Its output is committed as
 //! `proofs/Rind/Aarch64/NeonVectors.lean`, which `admin/prove` checks on any
 //! host, and the `prove` workflow's `neon` job reruns this on an aarch64 CPU
-//! and fails if the output differs. Regeneration requires AES, SHA2 and SHA3.
+//! and fails if the output differs. Regeneration requires AES and SHA2.
 //!
 //! Usage: rustc --edition 2024 -O admin/neon-vectors.rs && ./neon-vectors
 
@@ -79,11 +79,6 @@ fn shr_s32<const N: i32>(a: uint8x16_t) -> uint8x16_t {
 }
 
 #[target_feature(enable = "neon")]
-fn shl_u32<const N: i32>(a: uint8x16_t) -> uint8x16_t {
-    vreinterpretq_u8_u32(vshlq_n_u32::<N>(vreinterpretq_u32_u8(a)))
-}
-
-#[target_feature(enable = "neon")]
 fn shr_u32<const N: i32>(a: uint8x16_t) -> uint8x16_t {
     vreinterpretq_u8_u32(vshrq_n_u32::<N>(vreinterpretq_u32_u8(a)))
 }
@@ -109,10 +104,6 @@ fn main() {
         eprintln!("admin/neon-vectors: this CPU lacks sha2");
         std::process::exit(1);
     }
-    if !std::arch::is_aarch64_feature_detected!("sha3") {
-        eprintln!("admin/neon-vectors: this CPU lacks sha3");
-        std::process::exit(1);
-    }
     let mut rng = Rng(0x7269_6e64);
     let mut inputs = vec![0, u128::MAX, 0x8080_8080_8080_8080_8080_8080_8080_8080];
     inputs.extend((0..RANDOM).map(|_| rng.u128()));
@@ -130,7 +121,7 @@ fn main() {
     // `TBL`'s indices past 15 select zero: each pair's random second vector
     // has some, and these some at and around the edge.
     let tbl_edges = [0x0f10_1f20_7f80_ff00_0102_0304_0506_0708, 0x1011_1213_0f0e_0d0c_8000_7fff_4020_1008];
-    let binary: [(String, Binary); 9] = [
+    let binary: [(String, Binary); 10] = [
         (format!("{ARM}.veorq_u8"), |a, b| unsafe { veorq_u8(a, b) }),
         (format!("{AARCH64}.vqtbl1q_u8"), |a, b| unsafe {
             vqtbl1q_u8(a, b)
@@ -146,6 +137,7 @@ fn main() {
         (format!("{ARM}.vceqq_u32"), u32_lanes!(vceqq_u32)),
         (format!("{ARM}.vaddq_u32"), u32_lanes!(vaddq_u32)),
         (format!("{ARM}.vandq_u32"), u32_lanes!(vandq_u32)),
+        (format!("{ARM}.vorrq_u32"), u32_lanes!(vorrq_u32)),
         (format!("{ARM}.veorq_u32"), u32_lanes!(veorq_u32)),
     ];
     // `CMEQ` on vectors equal in some 32-bit lanes and not the others.
@@ -325,34 +317,7 @@ fn main() {
             guard(format!("{ARM}.vshrq_n_s32 ⟨{}#32⟩ {}", i + 1, q(v(a))), q(r));
         }
     }
-    // NEON ChaCha20's.
-    let chacha: [(String, Binary); 4] = [
-        (format!("{ARM}.vorrq_u32"), u32_lanes!(vorrq_u32)),
-        (format!("{AARCH64}.vzip1q_u32"), u32_lanes!(vzip1q_u32)),
-        (format!("{AARCH64}.vzip2q_u32"), u32_lanes!(vzip2q_u32)),
-        (format!("{AARCH64}.vzip2q_u64"), |a, b| unsafe {
-            vreinterpretq_u8_u64(vzip2q_u64(
-                vreinterpretq_u64_u8(a),
-                vreinterpretq_u64_u8(b),
-            ))
-        }),
-    ];
-    for (name, f) in chacha {
-        for &(a, b) in &pairs {
-            let r = unsafe { f(v(a), v(b)) };
-            guard(format!("{name} {} {}", q(v(a)), q(v(b))), q(r));
-        }
-    }
-    let unary_chacha: [(&str, Unary); 5] = [
-        ("vrev32q_u16", |a| unsafe {
-            vreinterpretq_u8_u16(vrev32q_u16(vreinterpretq_u16_u8(a)))
-        }),
-        ("vreinterpretq_u16_u32", |a| unsafe {
-            transmute(vreinterpretq_u16_u32(transmute(a)))
-        }),
-        ("vreinterpretq_u32_u16", |a| unsafe {
-            transmute(vreinterpretq_u32_u16(transmute(a)))
-        }),
+    let reinterpret: [(&str, Unary); 2] = [
         ("vreinterpretq_u64_u32", |a| unsafe {
             transmute(vreinterpretq_u64_u32(transmute(a)))
         }),
@@ -360,24 +325,10 @@ fn main() {
             transmute(vreinterpretq_u32_u64(transmute(a)))
         }),
     ];
-    for (name, f) in unary_chacha {
+    for (name, f) in reinterpret {
         for &a in &inputs {
             let r = unsafe { f(v(a)) };
             guard(format!("{ARM}.{name} {}", q(v(a))), q(r));
-        }
-    }
-    let shls: [Unary; 32] = [
-        shl_u32::<0>, shl_u32::<1>, shl_u32::<2>, shl_u32::<3>, shl_u32::<4>, shl_u32::<5>,
-        shl_u32::<6>, shl_u32::<7>, shl_u32::<8>, shl_u32::<9>, shl_u32::<10>, shl_u32::<11>,
-        shl_u32::<12>, shl_u32::<13>, shl_u32::<14>, shl_u32::<15>, shl_u32::<16>, shl_u32::<17>,
-        shl_u32::<18>, shl_u32::<19>, shl_u32::<20>, shl_u32::<21>, shl_u32::<22>, shl_u32::<23>,
-        shl_u32::<24>, shl_u32::<25>, shl_u32::<26>, shl_u32::<27>, shl_u32::<28>, shl_u32::<29>,
-        shl_u32::<30>, shl_u32::<31>,
-    ];
-    for (i, f) in shls.iter().enumerate() {
-        for a in [inputs[0], inputs[1], rng.u128()] {
-            let r = unsafe { f(v(a)) };
-            guard(format!("{ARM}.vshlq_n_u32 ⟨{i}#32⟩ {}", q(v(a))), q(r));
         }
     }
     let shrs_u: [Unary; 32] = [
@@ -437,57 +388,6 @@ fn main() {
                 q(r),
             );
         }
-    }
-    // Argon2 uses unsigned widening products, lane shuffles and XAR.
-    // SAFETY: NEON is mandatory on this target and SHA3 was checked above.
-    unsafe {
-        for &a in &inputs {
-            let x = vreinterpretq_u32_u8(v(a));
-            let lo = vget_low_u32(x);
-            guard(
-                format!("{ARM}.vget_low_u32 {}", q(v(a))),
-                format!("{:#018x}#64", vget_lane_u64::<0>(vreinterpret_u64_u32(lo))),
-            );
-            guard(
-                format!("{ARM}.vrev64q_u32 {}", q(v(a))),
-                q(vreinterpretq_u8_u32(vrev64q_u32(x))),
-            );
-        }
-        for &(a, b) in &pairs {
-            let x = vreinterpretq_u32_u8(v(a));
-            let y = vreinterpretq_u32_u8(v(b));
-            let lo = vget_low_u32(x);
-            let hi = vget_low_u32(y);
-            let arg = |w| format!("{:#018x}#64", vget_lane_u64::<0>(vreinterpret_u64_u32(w)));
-            guard(
-                format!("{ARM}.vmull_u32 {} {}", arg(lo), arg(hi)),
-                q(vreinterpretq_u8_u64(vmull_u32(lo, hi))),
-            );
-            guard(
-                format!("{AARCH64}.vmull_high_u32 {} {}", q(v(a)), q(v(b))),
-                q(vreinterpretq_u8_u64(vmull_high_u32(x, y))),
-            );
-            guard(
-                format!("{AARCH64}.vuzp1q_u32 {} {}", q(v(a)), q(v(b))),
-                q(vreinterpretq_u8_u32(vuzp1q_u32(x, y))),
-            );
-        }
-        macro_rules! shifts {
-            ($($n:literal),*) => {$(
-                for a in [inputs[0], inputs[1], rng.u128()] {
-                    let b = rng.u128();
-                    let x = vreinterpretq_u64_u8(v(a));
-                    let y = vreinterpretq_u64_u8(v(b));
-                    guard(format!("{ARM}.vshrq_n_u64 ⟨{}#32⟩ {}", $n + 1, q(v(a))), q(vreinterpretq_u8_u64(vshrq_n_u64::<{ $n + 1 }>(x))));
-                    guard(format!("{AARCH64}.vxarq_u64 ⟨{}#32⟩ {} {}", $n, q(v(a)), q(v(b))), q(vreinterpretq_u8_u64(vxarq_u64::<$n>(x, y))));
-                }
-            )*};
-        }
-        shifts!(
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-            24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
-            46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63
-        );
     }
     print!("{out}");
 }

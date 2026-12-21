@@ -3,12 +3,10 @@ module
 public import Rind.VgAudit
 public import Cosim.ProgsAArch64
 public import VerifiedGarbage.Artifacts.EcdsaP256.AArch64
-import all VerifiedGarbage.Artifacts.EcdsaP256.AArch64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.aarch64.vg_ecdsa_p256_verify.artifact :=
-  rind.vg.artifact VG.Artifacts.EcdsaP256.AArch64.artifacts "vg_ecdsa_p256_verify" (by decide +kernel)
+example : rind.vg.aarch64.vg_ecdsa_p256_verify.artifact.name = "vg_ecdsa_p256_verify" := rfl
 
 public def rind.vg.aarch64.vg_ecdsa_p256_verify :
     rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_ecdsa_p256_verify" :=

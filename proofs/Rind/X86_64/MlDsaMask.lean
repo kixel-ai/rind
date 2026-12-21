@@ -87,7 +87,7 @@ theorem seeds_loop_spec (rho : Std.Array U8 64#usize) (kappa : U16)
 
 /-- The unpack loop reads each of the first `L` lanes' first `ZP` bytes as
 `BitUnpack(·, γ₁ - 1, γ₁)`. -/
-theorem unpack_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (bits : U32) (ZP : Usize)
+theorem unpack_loop_spec (hcpu : MlDsaRoutines.Simd) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (bits : U32) (ZP : Usize)
     (hbits : P.GAMMA1_BITS = ok bits) (hb : bits.val = 17 ∨ bits.val = 19)
     (hZP : P.Z_PACKED = ok ZP) (hZPv : ZP.val = 32 * (bits.val + 1))
     (buf : Std.Array (Std.Array U8 680#usize) 8#usize) (L : ℕ) (hL : L ≤ 8)
@@ -112,7 +112,7 @@ theorem unpack_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P 
     simp only [hZP, bind_ok]
     step as ⟨sl, hsl1, hsl2⟩
     case h => simp; omega
-    step with unpack_z_spec havx P bits hbits hb mp sl (by rw [hsl2, hZPv]) as ⟨mp1, hmp1⟩
+    step with unpack_z_spec hcpu P bits hbits hb mp sl (by rw [hsl2, hZPv]) as ⟨mp1, hmp1⟩
     refine ⟨by rw [he1]; exact he', hst, by omega, by rw [index_mut_back_post]; simp [hgl],
       fun n hn i hi => ?_⟩
     rw [index_mut_back_post, Slice.set_val_eq, list_set_getElem! _ _ _ (by
@@ -135,7 +135,7 @@ theorem unpack_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P 
 
 /-- `expand_mask` writes FIPS 204's `ExpandMask(ρ'', κ)` (Algorithm 34) into
 the first `ℓ` polynomials of `y`, for `κ + ℓ ≤ 2 ^ 16`. -/
-theorem expand_mask_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem expand_mask_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (L : Usize) (bits : U32) (ZP : Usize) (hL : P.L = ok L) (hLv : 1 ≤ L.val ∧ L.val ≤ 7)
     (hbits : P.GAMMA1_BITS = ok bits) (hb : bits.val = 17 ∨ bits.val = 19)
     (hZP : P.Z_PACKED = ok ZP) (hZPv : ZP.val = 32 * (bits.val + 1))
@@ -160,7 +160,7 @@ theorem expand_mask_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK 
     ⟨by rw [hsdl]; exact hLv.1, by rw [hsdl]; omega⟩ as ⟨xof, hxl, hx⟩
   step with shake8x_squeeze_spec h (N := 680#usize) (by decide) (by decide) xof _ 0 hx _
     as ⟨xof1, buf1, hx1l, hx1, hbuf⟩
-  step with unpack_loop_spec havx P bits ZP hbits hb hZP hZPv buf1 L.val (by omega) { start := 0#usize, «end» := L } rfl rfl y hy
+  step with unpack_loop_spec h.mldsa P bits ZP hbits hb hZP hZPv buf1 L.val (by omega) { start := 0#usize, «end» := L } rfl rfl y hy
     as ⟨y', hy'l, hy'⟩
   refine ⟨hy'l, fun r hr i hi => ?_⟩
   rw [hy' r hr i hi]

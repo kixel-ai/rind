@@ -10,7 +10,3 @@ Split out of the other SLH-DSA cold tiers so non-armv7 cold-tier SLH-DSA proofs 
 
 - Extend `admin/prove`'s `Armv7` extraction to cover `mid::slhdsa` and `high::signature::slh_dsa`, composing `SlhDsaSign` and `SlhDsaVerify` over armv7's proven SHA-256, SHA-512, and Keccak-f[1600] proofs.
 - Pin the top-level theorems in `proofs/Rind/Armv7/Axioms.lean`, add `arch = "armv7"` SLH-DSA entries to `benchmarks/verified.toml`, update `ALGORITHMS.md` and `proofs/README.md`, and run `admin/bench-report render`.
-
-## Required
-
-- [armv7's Keccak-f[1600] is proven](/quest/m3/verified-armv7/keccak.md) - proves armv7's Keccak-f[1600] sponge for SHAKE SLH-DSA parameter sets

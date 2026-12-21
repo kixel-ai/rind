@@ -1,7 +1,8 @@
 module
 public import Rind.X86_64.Ssse3Layout
 public import RindIsa.X86_64.GhashSsse3
-public import Rind.X86_64.AesGcmModel
+public import Rind.X86_64.Aes.Types
+public import Rind.GhashSpec
 @[expose] public section
 
 namespace rind.x86_64.ssse3

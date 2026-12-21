@@ -328,23 +328,28 @@ theorem aggStep_power (p : List (BitVec 128)) (s : low.aarch64.ghash.Aggregate) 
     (h : s.power ≤ 8) : (aggStep p s x).power ≤ 7 := by
   unfold aggStep; split <;> dsimp only <;> omega
 
-theorem word_bv (t : List V) (m : Nat) : (low.aarch64.ghash.word t m).bv = lane64 t[m / 2]! (m % 2) := rfl
-
 theorem lane64_dup (a : BitVec 64) : lane64 (a ++ a) 0 = a := by rw [lane64_0, lo_append]
 
 /-- `POWERS` names, for H^(q+1), the table entry of its halves swapped and
 the word of its Karatsuba middle term. -/
 theorem powers_eq (p : List (BitVec 128)) {q : Nat} (hq : q < 8) :
-    (htableOf p)[(low.aarch64.ghash.Aggregate.POWERS[q]!).1]! = swap p[q]! ∧
+    low.aarch64.ghash.wordsToV (htableOf p)[(low.aarch64.ghash.Aggregate.POWERS[q]!).1]! = swap p[q]! ∧
     lane64 ((low.aarch64.ghash.word (htableOf p) (low.aarch64.ghash.Aggregate.POWERS[q]!).2).bv ++
       (low.aarch64.ghash.word (htableOf p) (low.aarch64.ghash.Aggregate.POWERS[q]!).2).bv) 0 =
       lo (swap p[q]! ^^^ p[q]!) := by
-  interval_cases q <;> refine ⟨rfl, ?_⟩ <;> rw [lane64_dup, word_bv] <;>
-    simp only [low.aarch64.ghash.Aggregate.POWERS, htableOf, List.getElem!_cons_succ, List.getElem!_cons_zero,
-      zipm, lane64_0, lane64_1, lo_append, hi_append, Nat.reduceDiv, Nat.reduceMod]
+  have unpack (x : V) : low.aarch64.ghash.wordsToV (wordsOf x) = x :=
+    BitVec.extractLsb'_append_extractLsb' (w := 64) (len := 64) (x := x)
+  rw [lane64_dup]
+  interval_cases q <;> constructor
+  all_goals first
+    | exact unpack _
+    | simp only [low.aarch64.ghash.Aggregate.POWERS, low.aarch64.ghash.word, htableOf,
+        List.map_cons, List.map_nil, List.getElem!_cons_succ, List.getElem!_cons_zero,
+        wordsOf, Std.Array.make_val, zipm, lo_append, hi_append, Nat.reduceDiv, Nat.reduceMod]
 
 theorem mulStep_pow (p : List (BitVec 128)) {q : Nat} (hq : q < 8) (lo' mi hi' x : V) :
-    low.aarch64.ghash.mulStep lo' mi hi' x (htableOf p)[(low.aarch64.ghash.Aggregate.POWERS[q]!).1]!
+    low.aarch64.ghash.mulStep lo' mi hi' x
+      (low.aarch64.ghash.wordsToV (htableOf p)[(low.aarch64.ghash.Aggregate.POWERS[q]!).1]!)
       ((low.aarch64.ghash.word (htableOf p) (low.aarch64.ghash.Aggregate.POWERS[q]!).2).bv ++
         (low.aarch64.ghash.word (htableOf p) (low.aarch64.ghash.Aggregate.POWERS[q]!).2).bv) false =
       ok ((karaTerms x p[q]!).1 ^^^ lo', (karaTerms x p[q]!).2.1 ^^^ mi, (karaTerms x p[q]!).2.2 ^^^ hi') := by
@@ -365,7 +370,7 @@ theorem add_eq (p : List (BitVec 128)) (s : low.aarch64.ghash.Aggregate) (hp : s
     show (do
       let md ← vdupq_n_u64 (low.aarch64.ghash.word s.table.htable.val (low.aarch64.ghash.Aggregate.POWERS[7]!).2)
       let r ← low.aarch64.ghash.mulStep 0 0 0 (reverseBytesQuad32 b ^^^ reduceModel s.lo s.mi s.hi)
-        s.table.htable.val[(low.aarch64.ghash.Aggregate.POWERS[7]!).1]! md false
+        (low.aarch64.ghash.wordsToV s.table.htable.val[(low.aarch64.ghash.Aggregate.POWERS[7]!).1]!) md false
       ok { s with power := 7, lo := r.1, mi := r.2.1, hi := r.2.2 }) = _
     rw [hp, vdupq_n_u64, bind_tc_ok, hm, bind_tc_ok]
     simp [aggStep, h0, accum]
@@ -375,7 +380,7 @@ theorem add_eq (p : List (BitVec 128)) (s : low.aarch64.ghash.Aggregate) (hp : s
       let md ← vdupq_n_u64
         (low.aarch64.ghash.word s.table.htable.val (low.aarch64.ghash.Aggregate.POWERS[s.power - 1]!).2)
       let r ← low.aarch64.ghash.mulStep s.lo s.mi s.hi (reverseBytesQuad32 b)
-        s.table.htable.val[(low.aarch64.ghash.Aggregate.POWERS[s.power - 1]!).1]! md false
+        (low.aarch64.ghash.wordsToV s.table.htable.val[(low.aarch64.ghash.Aggregate.POWERS[s.power - 1]!).1]!) md false
       ok { s with power := s.power - 1, lo := r.1, mi := r.2.1, hi := r.2.2 }) = _
     rw [hp, vdupq_n_u64, bind_tc_ok, hm, bind_tc_ok]
     simp [aggStep, h0, accum]
@@ -679,7 +684,7 @@ theorem lengthsBytes_load (a m : Nat) (hm : m < 2 ^ 61) :
 `j0` on `gcm_hash` of the AAD and the ciphertext, for the AAD and message
 lengths `tagged_from` passes it. -/
 theorem short_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {N : Usize}
-    (rk : Std.Array (BitVec 128) N) (hrk : rk.val = keyToRoundKeys alg kw) (hN : N.val = nr alg + 1)
+    (rk : Std.Array (Std.Array U8 16#usize) N) (hrk : rk.val.map (fun k => loadBytes k.val) = keyToRoundKeys alg kw) (hN : N.val = nr alg + 1)
     (t : low.aarch64.ghash.PmullTable) (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (j0 : Quad32) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0)
     (aad inout : Slice U8) (hshort : (aad.length + 15) / 16 + (inout.length + 15) / 16 ≤ if ENC then 15 else 31) :
@@ -693,7 +698,7 @@ theorem short_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {N : U
   obtain ⟨p, hp, htab⟩ := ht
   have ha : aad.length = aad.val.length := rfl
   have hi : inout.length = inout.val.length := rfl
-  have hl : rk.val.length = nr alg + 1 := by rw [rk.property, hN]
+  have hl : (rk.val.map fun k => loadBytes k.val).length = nr alg + 1 := by rw [List.length_map, rk.property, hN]
   have hout := loop_gctr alg kw j0 inout.val
   have hlen : (loopOuts alg kw j0 (chunksUpTo 16 inout.val) 1).flatten.length = inout.val.length := by
     have := congrArg List.length hout
@@ -731,14 +736,14 @@ theorem short_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {N : U
         (8 * (if ENC then (loopOuts alg kw j0 (chunksUpTo 16 inout.val) 1).flatten else inout.val).length) 0 := by
     rw [hclen]; exact lengthsBytes_load _ _ (by simp only [Slice.length] at hin; omega)
   unfold low.aarch64.aes_gcm.short
-  simp only [hs0, bind_ok, load_eq y0.val (by simp), encrypt_eq alg kw rk.val hrk hl]
+  simp only [hs0, bind_ok, load_eq y0.val (by simp), encrypt_eq alg kw (rk.val.map (fun k => loadBytes k.val)) hrk hl]
   rw [foldlM_agg p _ ?hf _ s0 (fun c h => (chunksUpTo_mem h).2) ht0 hpow0]
   case hf =>
     intro g c hc ht hp
     simp only [load_eq c hc, bind_ok, add_eq p g ht hp]
     rfl
   simp only [bind_ok, padBlocks_chunks, vreinterpretq_u32_u8,
-    short_loop_eq alg kw j0 ENC rk.val hrk hl y0 hy p _ 1 _ (fun c h => chunksUpTo_mem h) ht1 hinv1.1,
+    short_loop_eq alg kw j0 ENC (rk.val.map (fun k => loadBytes k.val)) hrk hl y0 hy p _ 1 _ (fun c h => chunksUpTo_mem h) ht1 hinv1.1,
     uncurry_apply_pair, hhash, load_eq (low.aarch64.aes_gcm.lengthsBytes aad.length inout.length)
       (by simp [low.aarch64.aes_gcm.lengthsBytes]), add_eq p _ ht2 hinv2.1,
     finish_eq, veorq_u8, store_eq _ _ (by simp : (List.replicate 16 0#u8).length ≤ 16)]

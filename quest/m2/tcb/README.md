@@ -2,7 +2,7 @@
 
 ## Goal
 
-Shrink rind's proof foundations past hot-tier functional correctness (continuing from [m1/foundations](/quest/m1/foundations/README.md)): check x86_64 flag definedness against upstream HOL Light, lift compiled ELF binaries to prove drop zeroization and post-LLVM constant-time / translation validation, complete remaining VG leakage contracts, and machine-check hostile-input panic-freedom across public parsers and translated clippy panic-expects.
+Shrink rind's proof foundations past hot-tier functional correctness (continuing from [m1/foundations](/quest/m1/foundations/README.md)): lift compiled ELF binaries to prove drop zeroization and post-LLVM constant-time / translation validation, complete remaining VG leakage contracts, and machine-check hostile-input panic-freedom across public parsers and translated clippy panic-expects.
 
 ## Plan
 

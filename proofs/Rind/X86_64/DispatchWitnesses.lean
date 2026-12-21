@@ -6,6 +6,7 @@ public import Rind.X86_64.PointSelect
 public import Rind.X86_64.P256Base
 public import Rind.X86_64.P256Table
 public import Rind.X86_64.Sha256x8
+import VerifiedGarbage.Proof.Framework.Offset
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.spec
@@ -37,21 +38,50 @@ theorem sha256Compress : hypotheses_of% sha256x8.compress_spec :=
   ⟨Array.repeat 8#usize (Array.repeat 8#usize 0#u32),
     Array.repeat 8#usize (Array.repeat 64#usize 0#u8), trivial⟩
 
+section
+open Rind.X86_64.CopyRow
+
+-- Two different selectors run the same two-row P-521 scan.
+private def layout : Public := ⟨32, 176, 0, 18, 2⟩
+
+private def initial (i : VG.Addr) : S where
+  lo := 0
+  vg := { gpr := fun r => match r with
+            | .rsp => 16 | .rdi => 32 | .rsi => 176 | .rdx => 2 | .rcx => 18 | .r8 => i | _ => 0
+          cf := none, zf := none, sf := none, of := none, mem := fun _ => 0
+          rd := [layout.src], wr := [⟨16, 0⟩, layout.dest] }
+
+private theorem entry (i : VG.Addr) : Entry layout (initial i) := by
+  refine ⟨⟨by decide, by decide, by decide, by decide,
+    VG.Offset.disjoint_of_le (by decide) (by decide), ?_⟩, by exact Nat.le_refl 0, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  intro r hr
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl <;> exact (VG.Offset.disjoint_of_le (by decide) (by decide)).symm
+
+theorem rowCopy : hypotheses_of% Rind.X86_64.CopyRow.correct :=
+  ⟨layout, initial 0, entry 0, trivial⟩
+
+theorem rowCopyCt : hypotheses_of% Rind.X86_64.CopyRow.constantTime := by
+  obtain ⟨_, _, e, _⟩ := correct (entry 0)
+  obtain ⟨_, _, f, _⟩ := correct (entry 1)
+  exact ⟨_, _, _, _, _, _, ⟨layout, entry 0⟩, ⟨layout, entry 1⟩, ⟨layout, entry 0, entry 1⟩, e, f, trivial⟩
+end
+
 theorem p256Select (h : RunsSelect) : hypotheses_of% bignum_aff_point_select_p256_spec :=
-  ⟨h, Array.repeat 8#usize 0#u64, (Array.repeat 8#usize 0#u64).to_slice,
-    1#u8, by decide, trivial⟩
+  ⟨h, Array.repeat 8#usize 0#u64, (Array.repeat 512#usize 0#u64).to_slice,
+    1#u8, Array.length_to_slice _, trivial⟩
 
 theorem p384Select (h : RunsSelect) : hypotheses_of% bignum_aff_point_select_p384_spec :=
-  ⟨h, Array.repeat 12#usize 0#u64, (Array.repeat 12#usize 0#u64).to_slice,
-    1#u8, by decide, trivial⟩
+  ⟨h, Array.repeat 12#usize 0#u64, (Array.repeat 192#usize 0#u64).to_slice,
+    1#u8, Array.length_to_slice _, trivial⟩
 
 theorem p521Select (h : RunsSelect) : hypotheses_of% bignum_aff_point_select_p521_spec :=
-  ⟨h, Array.repeat 18#usize 0#u64, (Array.repeat 18#usize 0#u64).to_slice,
-    1#u8, by decide, trivial⟩
+  ⟨h, Array.repeat 18#usize 0#u64, (Array.repeat 288#usize 0#u64).to_slice,
+    1#u8, Array.length_to_slice _, trivial⟩
 
 theorem p384Select16 (h : RunsSelect) : hypotheses_of% bignum_aff_point_select_p384_rows16 :=
   ⟨h, Array.repeat 12#usize 0#u64, (Array.repeat 192#usize 0#u64).to_slice,
-    1#u8, by decide, trivial⟩
+    1#u8, Array.length_to_slice _, trivial⟩
 
 theorem p256FirstRow : hypotheses_of% P256Base.first_row :=
   ⟨1, by decide, by decide, trivial⟩

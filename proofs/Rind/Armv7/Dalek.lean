@@ -1,5 +1,5 @@
 module
-public import Rind.Armv7.Funs
+public import Rind.Armv7.Curve25519.Funs
 public import Rind.Dalek
 public import ForHumans.Specs.Edwards
 public import Proofs.Curve25519.Edwards.Basic
@@ -17,6 +17,7 @@ import Proofs.Scalar.FromCanonicalBytes
 import Proofs.Scalar.Add
 import Proofs.Scalar.Mul
 @[expose] public section
+open rind.armv7.curve25519
 open Aeneas Aeneas.Std Result rind.spec
 open Curve25519Dalek.scalar.Scalar (asNat_def)
 

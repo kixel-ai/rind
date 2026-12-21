@@ -3,10 +3,9 @@
 //! Keccak-f[1600] on OpenSSL's `keccak1600-armv4` routines: NEON where the CPU
 //! has it, and integer code on bit-interleaved lanes otherwise.
 //!
-//! The assembly is OpenSSL's, imported by `admin/import-openssl`. It is not
-//! formally verified: its correctness rests on its use and testing in
-//! OpenSSL, and on rind's tests of SHA-3 and ML-KEM against their vectors and
-//! aws-lc-rs.
+//! The assembly is OpenSSL's, imported by `admin/import-openssl`. Its release
+//! bytes are proven against FIPS 202 with public traces and memory bounds in
+//! `proofs/hol-light/armv7`, over the AArch32 model and specifications used there.
 
 use super::cpu::HaveNeon;
 
@@ -111,11 +110,27 @@ pub(crate) fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
 }
 
 /// Keccak-f[1600] on the first `N` states in `a`, one at a time.
+#[expect(
+    clippy::needless_range_loop,
+    reason = "Aeneas translates the indexed loops"
+)]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the const assertion gives i < N <= a.len()"
+)]
 pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], _rc: &[u64; 24]) {
     const { assert!(N <= 4) };
     match HaveNeon::check() {
-        Some(neon) => a.iter_mut().take(N).for_each(|a| permute_neon(neon, a)),
-        None => a.iter_mut().take(N).for_each(permute_int),
+        Some(neon) => {
+            for i in 0..N {
+                permute_neon(neon, &mut a[i]);
+            }
+        }
+        None => {
+            for i in 0..N {
+                permute_int(&mut a[i]);
+            }
+        }
     }
 }
 
@@ -129,9 +144,13 @@ fn permute_neon(_: HaveNeon, a: &mut [u64; 25]) {
 /// whose rotations are 32-bit ones.
 fn permute_int(a: &mut [u64; 25]) {
     let mut s = a.map(interleave);
-    // SAFETY: `s` is 25 writable interleaved lanes.
-    unsafe { asm_call!(unsafe extern "C" keccak_f1600_int(&mut s)) };
+    permute_interleaved(&mut s);
     *a = s.map(deinterleave);
+}
+
+fn permute_interleaved(a: &mut [[u32; 2]; 25]) {
+    // SAFETY: `a` is a writable interleaved state.
+    unsafe { asm_call!(unsafe extern "C" keccak_f1600_int(a)) }
 }
 
 /// Gathers the even bits of `x` into its low half.

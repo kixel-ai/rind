@@ -24,6 +24,14 @@ pub(crate) fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
     if blocks.is_empty() {
         return;
     }
+    // VG's block-count contract is bounded to the signed half of u64. Keep
+    // oversized hostile slices on the scalar path, whose contract has no such
+    // bound.
+    if blocks.len() > usize::MAX / 2 {
+        // SAFETY: `blocks` is a whole number of blocks and non-empty.
+        unsafe { compress_nohw(state, blocks) }
+        return;
+    }
     match HaveSha3::check() {
         // SAFETY: `blocks` is a whole number of blocks, and not empty.
         Some(sha3) => unsafe { compress_hw(sha3, state, blocks) },

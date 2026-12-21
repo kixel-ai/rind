@@ -4,15 +4,12 @@ public import Rind.Hide
 public import Rind.CoreLittleEndian
 public import Rind.Aarch64.DerLink
 public import Rind.Aarch64.Neon
-public import Rind.Aarch64.PointSelectModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the aarch64 translation leaves opaque, beside those
-`Rind.Aarch64.PointSelectModel`, `Rind.Aarch64.AesGcmModel`,
-`Rind.Aarch64.ChaCha20NeonModel`, and `Rind.Aarch64.Sha256x4Model` model.
+The rind functions the aarch64 translation leaves opaque.
 No proof assumes anything about them beyond the axioms
 `Rind.Aarch64.Axioms` lists for each theorem and what each theorem takes
 as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
@@ -20,6 +17,18 @@ as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
 -/
 
 namespace rind.aarch64
+
+/-- s2n-bignum's `bignum_copy_row_from_table`, transliterated to inline
+assembly, which `Rind.Aarch64.Generated.S2nRsa` states. RSA's gather and
+P-384's comb lookup both call it. -/
+opaque low.aarch64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
+
+/-- P-521's comb row select, which calls a naked NEON routine.
+`Rind.Aarch64.PointSelectBinding` binds it to the routine's proof. -/
+opaque low.aarch64.bignum_point_select.bignum_aff_point_select_p521
+    (z : Std.Array Std.U64 18#usize) (table : Slice Std.U64) (index : Std.U8) :
+    Result (Std.Array Std.U64 18#usize)
 
 /-- What the system source, `getrandom::fill`, writes to the buffer it is
 given on the `i`th draw of one key generation, and whether it failed. Opaque:
@@ -342,6 +351,11 @@ opaque low.aarch64.sha1.sha1_compress_blocks
 /-! aws-lc's SHA-256 routines, behind their Rust wrappers. `Rind.Aarch64.Sha256Hw`
 proves both contracts from the wrapper axioms that `admin/prove lean`
 generates from rind's assembly proofs. -/
+
+opaque low.aarch64.sha256x8.compress_x4 :
+  low.aarch64.cpu.HaveCryptoExt → Array (Array Std.U32 8#usize) 4#usize →
+    Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+    Result (Array (Array Std.U32 8#usize) 4#usize)
 
 opaque low.aarch64.sha256.compress_hw
   :

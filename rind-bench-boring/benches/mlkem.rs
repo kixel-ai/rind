@@ -3,6 +3,12 @@ use boring_sys as b;
 #[cfg(unix)]
 use rind_bench_common::per_call;
 
+#[cfg(unix)]
+#[path = "support/secret.rs"]
+mod secret;
+#[cfg(unix)]
+use secret::Secret;
+
 fn main() {
     #[cfg(unix)]
     swole::main();
@@ -14,19 +20,19 @@ macro_rules! rows {
             use super::*;
             pub(super) type Public = [u8; b::$pl as usize];
             pub(super) type Ct = [u8; b::$cl as usize];
-            pub(super) fn generate() -> (Public, b::$sk, [u8; 64]) {
+            pub(super) fn generate() -> (Public, Secret<b::$sk>, Secret<[u8; 64]>) {
                 let mut pk = [0; b::$pl as usize];
-                let mut seed = [0; 64];
+                let mut seed = Secret([0; 64]);
                 let mut sk = std::mem::MaybeUninit::uninit();
                 // SAFETY: the infallible generator fills the matching set's buffers.
                 unsafe {
-                    b::$generate(pk.as_mut_ptr(), seed.as_mut_ptr(), sk.as_mut_ptr());
-                    (pk, sk.assume_init(), seed)
+                    b::$generate(pk.as_mut_ptr(), seed.0.as_mut_ptr(), sk.as_mut_ptr());
+                    (pk, Secret(sk.assume_init()), seed)
                 }
             }
-            pub(super) fn check() -> (Public, (b::$sk, Ct)) {
+            pub(super) fn check() -> (Public, (Secret<b::$sk>, Ct)) {
                 let (pk, sk, seed) = generate();
-                let key = rind::kem::DecapsulationKey::<rind::kem::$set>::from_seed(&seed).unwrap();
+                let key = rind::kem::DecapsulationKey::<rind::kem::$set>::from_seed(&seed.0).unwrap();
                 assert_eq!(key.public_key().as_ref(), pk);
                 let (ct, secret) = $encaps::boringssl(&pk);
                 assert_eq!(
@@ -72,19 +78,20 @@ macro_rules! rows {
         mod $decaps {
             use super::$keygen::*;
             use super::*;
-            fn setup() -> (b::$sk, Ct) {
+            fn setup() -> (Secret<b::$sk>, Ct) {
                 check().1
             }
             #[swole::bench(setup = setup $(, before = $before)?)]
-            pub(super) fn boringssl((key, ct): &(b::$sk, Ct)) -> [u8; 32] {
+            pub(super) fn boringssl((key, ct): &(Secret<b::$sk>, Ct)) -> [u8; 32] {
                 let mut out = [0; 32];
                 // SAFETY: the ciphertext and key match and out holds the secret.
-                unsafe { assert_eq!(b::$dec(out.as_mut_ptr(), ct.as_ptr(), ct.len(), key), 1) }
+                unsafe { assert_eq!(b::$dec(out.as_mut_ptr(), ct.as_ptr(), ct.len(), &key.0), 1) }
                 out
             }
         }
     };
 }
+
 #[cfg(unix)]
 rows!(
     mlkem768_keygen,

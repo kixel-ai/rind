@@ -245,27 +245,43 @@ impl Argon2Kernel {
         reason = "aarch64 runs NEON instead, and only its tests compare against this"
     )
 )]
-#[expect(clippy::indexing_slicing, reason = "each block holds 128 words")]
 pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+    let (q, r) = compress_block(x, y);
+    match out {
+        Argon2Out::Set(out) => compress_set(&q, &r, out),
+        Argon2Out::Xor(out) => compress_xor(&q, &r, out),
+    }
+}
+
+#[inline(always)]
+fn compress_block(x: &Argon2Block, y: &Argon2Block) -> (Argon2Block, Argon2Block) {
     let r = xor_blocks(x, y);
     let mut q = r.clone();
     permute_block(&mut q);
+    (q, r)
+}
 
-    match out {
-        // Written word by word rather than moved in whole, which would copy
-        // the block once more.
-        Argon2Out::Set(out) => {
-            let out = out.as_mut_ptr().cast::<u64>();
-            for i in 0..128 {
-                // SAFETY: the block is 128 words, any of which may be written.
-                unsafe { out.add(i).write(q.0[i] ^ r.0[i]) };
-            }
-        }
-        Argon2Out::Xor(out) => {
-            for i in 0..128 {
-                out.0[i] ^= q.0[i] ^ r.0[i];
-            }
-        }
+#[inline(always)]
+#[expect(clippy::indexing_slicing, reason = "each block holds 128 words")]
+fn compress_set(q: &Argon2Block, r: &Argon2Block, out: &mut MaybeUninit<Argon2Block>) {
+    for i in 0..128 {
+        write_word(out, i, q.0[i] ^ r.0[i]);
+    }
+}
+
+// Write directly to the destination to avoid another 1 KiB copy.
+#[inline(always)]
+fn write_word(out: &mut MaybeUninit<Argon2Block>, i: usize, word: u64) {
+    assert!(i < 128);
+    // SAFETY: the block is 128 words, any of which may be written.
+    unsafe { out.as_mut_ptr().cast::<u64>().add(i).write(word) };
+}
+
+#[inline(always)]
+#[expect(clippy::indexing_slicing, reason = "each block holds 128 words")]
+fn compress_xor(q: &Argon2Block, r: &Argon2Block, out: &mut Argon2Block) {
+    for i in 0..128 {
+        out.0[i] ^= q.0[i] ^ r.0[i];
     }
 }
 

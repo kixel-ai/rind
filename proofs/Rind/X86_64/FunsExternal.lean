@@ -3,16 +3,16 @@ public import Aeneas
 public import VerifiedGarbage.TCB.Mem
 public import Rind.Hide
 public import Rind.CoreLittleEndian
+public import Rind.Spec
 public import Rind.X86_64.DerLink
 public import Rind.X86_64.MlKem.TypesExternal
-public import Rind.X86_64.PointSelectModel
+public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the x86_64 translation leaves opaque, beside those
-`Rind.X86_64.PointSelectModel` model, and the
+The rind functions the x86_64 translation leaves opaque, and the
 eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
@@ -23,6 +23,11 @@ takes as a hypothesis.
 -/
 
 namespace rind.x86_64
+
+/-- Private SysV kernel and its slice length check. The linked call
+requires a successful AVX2 check and the exact table dimensions. -/
+opaque low.x86_64.bignum_copy_row_from_table_avx2.copy_row
+    (z table : Slice Std.U64) (height idx : Std.U64) (token : low.x86_64.cpu.HaveAvx2) : Result (Slice Std.U64)
 
 /-- Whether rind's modeled build targets `x86_64-unknown-linux-gnu`, whose
 assembly objects `admin/prove` checks. This is a build fact. -/
@@ -259,8 +264,7 @@ opaque low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt
     Result (Array Std.U64 4#usize)
 
 /-! s2n-bignum's Edwards point routines, which Ed25519 verification's
-multi-scalar multiplication runs, and that multiplication's AVX2 port, which
-`Rind.X86_64.Ed25519Avx2Msm` proves. -/
+multi-scalar multiplication runs. -/
 
 opaque low.x86_64.edwards25519_epadd.edwards25519_epadd
   :
@@ -368,32 +372,8 @@ opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cp
 
 opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
 
-/-! The table selects, over `Rind.X86_64.PointSelectModel`'s model of
-`select_avx2` and `select_sse2`, which quotes them. -/
-
-/-- `bignum_aff_point_select_p256`. -/
-def low.x86_64.bignum_point_select.bignum_aff_point_select_p256 (z : Array Std.U64 8#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 8#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 8#usize 2 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 8#usize 4 z table index
-
-/-- `bignum_aff_point_select_p384`. -/
-def low.x86_64.bignum_point_select.bignum_aff_point_select_p384 (z : Array Std.U64 12#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 12#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 12#usize 3 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 12#usize 6 z table index
-
-/-- `bignum_aff_point_select_p521`. -/
-def low.x86_64.bignum_point_select.bignum_aff_point_select_p521 (z : Array Std.U64 18#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 18#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 18#usize 4 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 18#usize 9 z table index
+opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
 
@@ -807,35 +787,5 @@ opaque low.x86_64.p521_jmixadd.p521_jmixadd :
 
 opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
-
-/-! Ed25519's AVX2 multiplication's reinterpretations of eight 32-bit lanes as
-a vector and back, `core::mem::transmute`s Aeneas cannot translate. `admin/prove`
-fails unless this quote is still that Rust:
-
-```rust
-const fn v(x: [u32; 8]) -> __m256i {
-    // SAFETY: both are 32 bytes, and every bit pattern is a valid __m256i
-    unsafe { core::mem::transmute(x) }
-}
-
-fn lanes(x: __m256i) -> [u32; 8] {
-    // SAFETY: both are 32 bytes, and every bit pattern is a valid [u32; 8]
-    unsafe { core::mem::transmute(x) }
-}
-
-```
-
-x86_64 is little-endian, so the array's first element is the vector's lowest
-lane. -/
-
-/-- `v`: the vector whose 32-bit lanes these are. -/
-def low.x86_64.edwards25519_msm_avx2.v (x : Array Std.U32 8#usize) :
-    Result core.core_arch.x86.__m256i :=
-  ok (rind.simd.ofLanes32x8 fun i => (x.val[i]!).bv)
-
-/-- `lanes`: the vector's 32-bit lanes. -/
-def low.x86_64.edwards25519_msm_avx2.lanes (x : core.core_arch.x86.__m256i) :
-    Result (Array Std.U32 8#usize) :=
-  ok (Array.make 8#usize ((List.range 8).map fun i => ⟨rind.simd.lane32x8 x i⟩) (by simp))
 
 end rind.x86_64

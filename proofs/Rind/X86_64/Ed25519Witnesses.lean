@@ -56,9 +56,9 @@ theorem edPublic : hypotheses_of% ed25519_key_pair_public_key := by
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 abbrev Ifma := ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok (some t)
 
-theorem ed25519Parse (h : Runs) (hm : Msm.MsmRuns) (hs : RunsSha512) (hc : NoCurveIfma) (ha : NoAvxIfma) :
+theorem ed25519Parse (h : Runs) (hs : RunsSha512) (hc : NoCurveIfma) (ha : NoAvxIfma) :
     hypotheses_of% ed25519_public_key_new :=
-  ⟨h, hm, hs, hc, ha, bytes 32#usize, trivial⟩
+  ⟨h, hs, hc, ha, bytes 32#usize, trivial⟩
 
 theorem ed25519LoadIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_from_seed_and_public_key_ifma := by
   obtain ⟨t, ht⟩ := hc
@@ -73,10 +73,10 @@ theorem ed25519ParseIfma (h : Runs) (held : low.entry.Entry.assert_held = ok ())
   obtain ⟨t, ht⟩ := hc
   exact ⟨h, held, t, ht, bytes 32#usize, trivial⟩
 
-theorem edVerify (h : Runs) (hm : Msm.MsmRuns) (hs : RunsSha512) :
+theorem edVerify (h : Runs) (hs : RunsSha512) :
     hypotheses_of% ed25519_key_pair_verify := by
   obtain ⟨kp, hk⟩ := pair
-  exact ⟨h, hm, hs, kp, seed.val, hk, message, (Array.repeat 64#usize 0#u8).to_slice, by decide, trivial⟩
+  exact ⟨h, hs, kp, seed.val, hk, message, (Array.repeat 64#usize 0#u8).to_slice, by decide, trivial⟩
 
 private theorem keyPair (hc : Ifma) : ∃ kp, VgKeyPairOf kp seed.val := by
   obtain ⟨t, _⟩ := hc

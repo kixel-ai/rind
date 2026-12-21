@@ -36,6 +36,11 @@ reads a run of them. -/
 def words32Nat (words : List U32) : Nat :=
   Nat.ofDigits (2 ^ 32) (words.map (·.val))
 
+/-- HOL Light's `bytes(p,4*num)` on a little-endian slice of 64-bit words:
+its first `num` 32-bit limbs, as a 32-bit target reads them. -/
+def readLimbs (v : List U64) (num : Nat) : Nat :=
+  Nat.ofDigits (2 ^ 32) (v.flatMap fun w => [w.val % 2 ^ 32, w.val / 2 ^ 32]) % 2 ^ (32 * num)
+
 /-- The two coordinates at `xy` as HOL Light's `bignum_pair_from_memory (xy,4)`
 reads them. -/
 def pairNat (xy : List U64) : Nat × Nat :=

@@ -14,3 +14,12 @@ Generate `mul_mont_spec_generated` from the joined Lean theorem and keep the exi
 - Remove the AArch64 `bn_mul_mont` object-loading special case in `admin/hol-axioms` and its routine-specific translation logic once unused.
 - Update the module and contract docstrings in `proofs/Rind/Aarch64/RsaMont.lean` to cite the joined Lean theorem. Regenerate `proofs/Rind/Aarch64/Generated/RsaMont.lean` with the replacement binding so the retired HOL Light citation goes away.
 - Retire the AArch64 bignum migration tracker in the same PR.
+
+Progress 2026-12-20. All three Lean path theorems are complete.
+`Rind/Aarch64/BnSqr8xMont.lean` proves `bn_sqr8x_mont_correct` from
+dispatch through both square exits, with the full arithmetic, ABI,
+memory frame and constant-time trace. Its `trace` identifies the scratch
+value at `sqrRed` with the original input square before reduction.
+`BnMulMont.lean` and `BnMul4xMont.lean` cover the other two paths.
+
+Remains. Join dispatch and retire HOL Light as above.

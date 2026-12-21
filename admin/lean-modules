@@ -8,7 +8,13 @@ from pathlib import Path
 from lean_source import ID_FIRST, ID_REST
 
 ROOT = Path(__file__).resolve().parents[1]
-PROOF_TREES = ("proofs/Rind", "proofs/verified-garbage/ArmPilot", "proofs/verified-garbage/RindIsa")
+PROOF_TREES = (
+    "proofs/Rind",
+    "proofs/verified-garbage/ArmPilot",
+    "proofs/verified-garbage/RindIsa",
+    "proofs/verified-garbage/VerifiedGarbage/Artifacts",
+    "proofs/verified-garbage/VgOwned",
+)
 TRIVIA = re.compile(r"\s+|--[^\n]*|/-")
 BLOCK_MARKER = re.compile(r"/-|-/")
 

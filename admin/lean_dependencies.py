@@ -75,6 +75,7 @@ def excluded(module):
         "AvxIfma": "verified-garbage/",
         "Cosim": "verified-garbage/",
         "VerifiedGarbage": "verified-garbage/",
+        "VgOwned": "verified-garbage/",
         "RindIsa": "verified-garbage/",
         "Curve25519Dalek": "curve25519-dalek/",
         "ForHumans": "curve25519-dalek/",
@@ -210,7 +211,7 @@ def checksum(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def input_digest(roots):
+def input_digest(roots, *, pass_key=False):
     """Fingerprint the translations' sources and the proofs, apart from the replay verdicts.
 
     The proof shell (flake.nix and flake.lock) stays out, since the replay key
@@ -219,21 +220,25 @@ def input_digest(roots):
     paths = subprocess.check_output([
         "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
         "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
-        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay.lean",
+        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
         "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
-        "admin/wrapper-abi", "admin/drop-glue*", "admin/dalek-closure", "admin/vg-*",
+        "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
         "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     ], cwd=ROOT)
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     inputs = [sorted(roots), cargo_inputs(), workspace["workspace"]["package"]]
     for name in sorted(paths.decode().split("\0")[:-1]):
+        # The CI pass hashes the scoped driver separately. Keep strict evidence
+        # and the replay's before/after check bound to the entire checkout.
+        if pass_key and name in ("admin/prove", "proofs/hol-light/objects.txt"):
+            continue
         with (ROOT / name).open("rb") as f:
             inputs.append((name, hashlib.file_digest(f, "sha256").hexdigest()))
     return checksum(inputs)
 
 
-def read_summary(roots, *, check_inputs=True):
+def read_summary(roots, *, check_inputs=True, path=None):
     """Fail closed on a missing, malformed, or tampered summary in offline reports.
 
     When `check_inputs` is True, also require the whole-tree `input_digest(roots)`
@@ -241,19 +246,21 @@ def read_summary(roots, *, check_inputs=True):
     checks pass `check_inputs=False` so ordinary Rust/proof/script PRs validate
     structure, checksum, root set, and marks without running a full Lean replay.
     """
-    summary = json.loads(SUMMARY.read_text())
+    path = SUMMARY if path is None else path
+    summary = json.loads(path.read_text())
     reasons = summary.get("theorems") if isinstance(summary, dict) else None
     inputs = summary.get("inputs") if isinstance(summary, dict) else None
     if (
         not isinstance(reasons, dict)
         or not isinstance(inputs, str)
         or not re.fullmatch(r"[0-9a-f]{64}", inputs)
-        or (check_inputs and inputs != input_digest(roots))
         or summary.get("checksum") != checksum([inputs, reasons])
         or reasons.keys() != roots
         or any(r is not None and (not isinstance(r, str) or not r.strip()) for r in reasons.values())
     ):
-        raise ValueError(f"{SUMMARY}: stale or invalid Lean evidence, run admin/prove lean")
+        raise ValueError(f"{path}: invalid Lean evidence, run admin/prove lean")
+    if check_inputs and inputs != input_digest(roots):
+        raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
     return reasons
 
 
@@ -290,11 +297,33 @@ def summarize(directory, roots):
     return reasons
 
 
+def write_summary(directory, roots, expected, reasons, *, strict_inputs):
+    """Leave the verified artifact even when the checked-in copy is current."""
+    summary = {"inputs": expected, "theorems": reasons, "checksum": checksum([expected, reasons])}
+    body = json.dumps(summary, indent=2, sort_keys=True) + "\n"
+    output = Path(directory).parent / SUMMARY.name
+    output.write_text(body)
+    existing_reasons = None
+    if SUMMARY.exists():
+        try:
+            existing_reasons = read_summary(roots, check_inputs=strict_inputs)
+        except (ValueError, OSError):
+            existing_reasons = None
+    if existing_reasons != reasons or (strict_inputs and SUMMARY.read_text() != body):
+        sys.exit(f"{SUMMARY} differs from replay, review and copy {output} into benchmarks/")
+    if SUMMARY.read_text() != body:
+        print(
+            f"lean_dependencies: all {len(reasons)} theorem verdicts match {SUMMARY} "
+            f"(inputs digest moved; updated copy written to {output})",
+            file=sys.stderr,
+        )
+
+
 if __name__ == "__main__":
     with (ROOT / "benchmarks/verified.toml").open("rb") as inventory:
         roots = theorem_roots(tomllib.load(inventory)["verified"])
-    if sys.argv[1:] == ["--inputs"]:
-        print(input_digest(roots))
+    if sys.argv[1:] in (["--inputs"], ["--pass-inputs"]):
+        print(input_digest(roots, pass_key=sys.argv[1] == "--pass-inputs"))
         sys.exit()
     if sys.argv[1:] == ["--roots"]:
         print(*sorted(roots), sep="\n")
@@ -312,23 +341,4 @@ if __name__ == "__main__":
     receipt = Path(directory).parent / "receipt"
     if receipt.exists():
         receipt.replace(receipt.with_name("checked"))
-    summary = {"inputs": expected, "theorems": reasons, "checksum": checksum([expected, reasons])}
-    body = json.dumps(summary, indent=2, sort_keys=True) + "\n"
-    existing_reasons = None
-    if SUMMARY.exists():
-        try:
-            existing_reasons = read_summary(roots, check_inputs=strict_inputs)
-        except (ValueError, OSError):
-            existing_reasons = None
-    if existing_reasons != reasons or (strict_inputs and SUMMARY.read_text() != body):
-        output = Path(directory).parent / SUMMARY.name
-        output.write_text(body)
-        sys.exit(f"{SUMMARY} differs from replay, review and copy {output} into benchmarks/")
-    if SUMMARY.read_text() != body:
-        output = Path(directory).parent / SUMMARY.name
-        output.write_text(body)
-        print(
-            f"lean_dependencies: all {len(reasons)} theorem verdicts match {SUMMARY} "
-            f"(inputs digest moved; updated copy written to {output})",
-            file=sys.stderr,
-        )
+    write_summary(directory, roots, expected, reasons, strict_inputs=strict_inputs)

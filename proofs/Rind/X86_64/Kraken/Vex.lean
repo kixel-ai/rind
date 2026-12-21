@@ -114,6 +114,37 @@ theorem vpshufb (l : VG.X86_64.VLen) (d a b : Xmm) : Refines (.vop (.vbin .vpshu
     MachineData.setAvx, h.readV, join_shuffle, shuffledBytes]
   exact ⟨trivial, rfl, rfl, h.setV l d _ _⟩
 
+open VG.X86_64 (XShiftOp dword)
+
+private theorem join_map (l : VG.X86_64.VLen) (f : BitVec 32 → BitVec 32)
+    (h : LaneWidth.W32.bits < (wide l).bits) (lo hi : BitVec 128) :
+    BitVec.mapLanes .W32 f (join l lo hi) h =
+      join l (lo.mapLanes .W32 f) (hi.mapLanes .W32 f) :=
+  join_packed l (lw := .W32) (fun x _ => f x) h (by decide) lo hi 0 0
+
+private theorem shiftDwords (a : BitVec 128) (n : BitVec 8) :
+    BitVec.mapLanes (simdW := .W128) .W32 (fun x => if n.toNat < 32 then x >>> n.toNat else 0#32) a =
+      XShiftOp.psrld.eval a n := by
+  by_cases small : n.toNat < 32
+  · simp only [small, ↓reduceIte, XShiftOp.eval, show ¬31 < n.toNat by omega]
+    exact packDwords (dword a 0 >>> n.toNat) (dword a 1 >>> n.toNat)
+      (dword a 2 >>> n.toNat) (dword a 3 >>> n.toNat)
+  · simp only [small, ↓reduceIte, XShiftOp.eval, show 31 < n.toNat by omega]
+    exact (packDwords 0 0 0 0).trans (by decide)
+
+/-- VPSRLD uses the full immediate, zeroing every dword for counts above 31. -/
+theorem vpsrld (l : VG.X86_64.VLen) (d r : Xmm) (n : BitVec 8) :
+    Refines (.vop (.vshift .psrld l d r n))
+      (.avx .W64 (wide l) (.vpsrld (.avx (v l d)) (.avx (v l r)) (imm8 n))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.VOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readV, imm8_bits, join_map, shiftDwords]
+  exact ⟨trivial, rfl, rfl, h.setV l d _ _⟩
+
 /-- EVEX.128 and EVEX.256 (AVX512VL). The destination is also the first input. -/
 theorem vpternlogd (l : VG.X86_64.VLen) (d a b : Xmm) (n : BitVec 8) :
     Refines (.vop (.vpternlogd l d a b n))

@@ -274,13 +274,13 @@ def Row.load (der : Slice U8) : Row → Result Unit
   | .ml87 p .. => erase (high.signature.ml_dsa.KeyPair.from_pkcs8 p der)
   | .slh p .. => erase (high.signature.slh_dsa.KeyPair.from_pkcs8 p der)
 
-private theorem row_safe (h : Runs) (havx : MlDsaRoutines.HasAvx2) (h3 : RunsSha3)
+private theorem row_safe (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hb : Sha256Blocks) (h5 : RunsSha512)
     (hg : SlhDsaGlue.Glue) (der : Slice U8) (row : Row) : PanicFree (row.load der) := by
   cases row with
-  | ml44 p ho hp pk hi hl => exact erase_safe (mldsa44_from_pkcs8_panic_free havx h3 hmcdt h.1 p ho hp pk hi hl der)
-  | ml65 p ho hp pk hi hl => exact erase_safe (mldsa65_from_pkcs8_panic_free havx h3 hmcdt h.1 p ho hp pk hi hl der)
-  | ml87 p ho hp pk hi hl => exact erase_safe (mldsa87_from_pkcs8_panic_free havx h3 hmcdt h.1 p ho hp pk hi hl der)
+  | ml44 p ho hp pk hi hl => exact erase_safe (mldsa44_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
+  | ml65 p ho hp pk hi hl => exact erase_safe (mldsa65_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
+  | ml87 p ho hp pk hi hl => exact erase_safe (mldsa87_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
   | slh p P hp hc pk np sk ns a ho =>
     exact erase_safe (SlhDsaSign.pkcs8_panic_free hb h5 h3 h.1 p P hp hc hg pk np sk ns ⟨a, ho⟩ der)
 
@@ -328,7 +328,7 @@ def from_pkcs8 (table : List Row) (der : Slice U8) : Result Unit := do
 theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (held : Held)
     (hi : ∃ o, CurveIfma o) (hd : curve448.Points.IfmaDispatchValid) (hr : IfmaCheckReturns)
     (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
-    (havx : MlDsaRoutines.HasAvx2) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hb : Sha256Blocks) (h5 : RunsSha512) (hg : SlhDsaGlue.Glue)
     (table : List Row) (der : Slice U8) : PanicFree (from_pkcs8 table der) := by
   obtain ⟨_, he⟩ := h.1
@@ -360,7 +360,7 @@ theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (he
     split
     · exact erase_safe (rsa_key_pair_from_pkcs8_panic_free h held hr hl der)
     split
-    · exact row_safe h havx h3 hmcdt hb h5 hg der _
+    · exact row_safe h h3 hmcdt hb h5 hg der _
     · intro e; simp
   · intro e; simp
 

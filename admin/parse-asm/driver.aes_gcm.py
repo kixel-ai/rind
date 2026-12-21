@@ -36,7 +36,7 @@ if __name__ == "__main__":
                     '#[target_feature(enable = "%s")]\n'
                     % ("aes,sha3" if alt else "aes"),
                     # In place, which the proofs allow: `in_p = out_p`.
-                    rust_decl="unsafe fn %s(inout: *mut [u8; 16], blocks: usize, tag: &mut [u8; 16], ivec: &mut [u8; 16], key: &[core::arch::aarch64::uint8x16_t; %d], htable: &[core::arch::aarch64::uint64x2_t; %d])"
+                    rust_decl="unsafe fn %s(inout: *mut [u8; 16], blocks: usize, tag: &mut [u8; 16], ivec: &mut [u8; 16], key: &[[u8; 16]; %d], htable: &[[u64; 2]; %d])"
                     % (name, rounds + 1, 12 if alt else 6),
                     several_exits=alt,
                 )

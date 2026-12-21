@@ -331,26 +331,6 @@ pub(crate) use {call, hole};
 #[repr(C, align(64))]
 pub(crate) struct Aligned<T>(pub(crate) T);
 
-/// A value of all zero bits, for a harness call's vector arguments.
-#[cfg(all(test, target_arch = "aarch64"))]
-pub(crate) fn zeroed<T: Plain>() -> T {
-    // SAFETY: all zero bits is a valid `T`, as `Plain` promises.
-    unsafe { core::mem::zeroed() }
-}
-
-/// # Safety
-///
-/// All zero bits must be a valid value of the type.
-#[cfg(all(test, target_arch = "aarch64"))]
-pub(crate) unsafe trait Plain {}
-
-// SAFETY: vector registers hold any bits.
-#[cfg(all(test, target_arch = "aarch64"))]
-unsafe impl Plain for core::arch::aarch64::uint8x16_t {}
-// SAFETY: vector registers hold any bits.
-#[cfg(all(test, target_arch = "aarch64"))]
-unsafe impl Plain for core::arch::aarch64::uint64x2_t {}
-
 static LOCK: Mutex<()> = Mutex::new(());
 
 struct Shared(UnsafeCell<State>);

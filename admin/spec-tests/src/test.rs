@@ -7,7 +7,7 @@ fn panic_replies_require_a_registered_core_model() {
     assert!(!super::valid_reply("hmac", "panic"));
 }
 
-/// Every group has a nightly job.
+/// Every group has a weekly job.
 #[test]
 fn workflow_runs_every_group() {
     // Cargo and admin/x86-cpu both run tests from the package directory.
