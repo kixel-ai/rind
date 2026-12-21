@@ -2312,6 +2312,15 @@ none, do not.
   separate from all buffers and the output separate from the modulus.
   The output can overlap the input. The branch and address trace needs
   only the public arguments, alignment, width and memory permissions.
+- [BnMontSail.lean](Rind/Aarch64/BnMontSail.lean) lifts all three paths to
+  paired Sail runs through RET. Every graph label is checked against
+  `BnMulMont.code`. Equal model traces determine the same fetched PCs and
+  data addresses. The square also retains its weaker trace precondition.
+- [BignumSail.lean](Rind/Aarch64/BignumSail.lean) lifts the eight inline
+  bignum taint proofs to Sail for successful model runs, stopping at the
+  end of the printed block. The first B.NE of `bignum_eq` implements the
+  inverted entry test and doubles as the loop latch. Both sets of lifts
+  assume related initial states and the emitted words loaded at entry.
 
 - `Rind/X86_64/MontNohwProof.lean` proves `bn_mul_mont_nohw_correct`
   for aws-lc's scalar Montgomery multiplication. It shares the 4x

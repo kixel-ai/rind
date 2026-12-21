@@ -154,11 +154,24 @@ to a lift over `Image.direct`, so future emitted-image certificates can feed
 the direct-run contract without threading a separate image through each
 placement.
 
+Slice 20 checks every `BnMulMont.piece` against the printer's flat image,
+including the branch displacements, fallthroughs and RETs. `Mont.Loaded.same`
+lifts any equal-trace pair of graph runs. `Mont.generic`, `Mont.mul4` and
+`Mont.square8` give paired word-by-word Sail runs with the existing arithmetic
+and ABI postconditions. `Mont.square8Trace` preserves the weaker public-only
+trace precondition. The eight inline bignum programs in `provenBlocks` lift
+their successful-run leakage theorems to the exact printed blocks, ending
+before RET. Their arithmetic contracts remain in HOL Light.
+All lifts assume the printed words are loaded and the input states related.
+
 **Remains**
 
 - Derive emitted-image certificates from printer words, relocations, direct
   call targets and BLR dispatch for all 26 registrations.
-- Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
+- Prove that each of the eight inline bignum blocks has a terminating `Exec`
+  run under its actual entry precondition. Compose those proofs with
+  `Bignum.Contract` so the Sail leakage claims no longer assume successful
+  model runs before removing VG from their foundation.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
 ## Related
