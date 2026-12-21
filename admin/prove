@@ -3262,8 +3262,14 @@ vaes_key_items() {
         '    pub fn powers(&self)' '    pub fn low_powers(' '    fn halves('
 }
 check_quote X86_64/VaesKeyModel vaes_key_items
-check_quote X86_64/VpaesModel items rind-low/src/low/x86_64/vpaes_x86_64.rs \
-    'impl VpaesKey {' 'impl VpaesDecKey {' 'unsafe fn cbc('
+vpaes_items() {
+    local file=rind-low/src/low/x86_64/vpaes_x86_64.rs
+    items "$file" '#[repr(C, align(16))]'
+    items <(sed -n '/^impl Drop for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
+    items "$file" 'unsafe fn set_encrypt_key_asm(' 'unsafe fn set_decrypt_key_asm(' 'unsafe fn encrypt_asm(' \
+        'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
+}
+check_quote X86_64/VpaesBinding vpaes_items
 check_quote X86_64/AesNohwCbcModel items rind-low/src/low/generic/aes_nohw.rs \
     '    pub fn cbc_encrypt_blocks(' '    pub fn cbc_decrypt_blocks('
 check_quote X86_64/VgHmac items rind-low/src/low/x86_64/hmac_vg.rs 'type State =' 'type Init =' 'pub fn sha384(' 'pub fn sha512(' 'fn run(' 'fn hash_value('
@@ -4563,7 +4569,7 @@ for file in ('Types', 'Funs'):
         if arch == 'x86_64' and name in ('AesOps', 'Aes') and file == 'Types':
             block = without_spans(block)
         kept.append(block)
-    # Only key_bits is needed by the vpaes model the shared ABI imports.
+    # The shared ABI needs only types and opaque calls. Keep key_bits independent of the loop models.
     # Give it its own module without a second Charon or Aeneas pass.
     if name == 'AesOps' and file == 'Funs':
         # The normal header imports FunsExternal and its AES block models.
@@ -5149,6 +5155,21 @@ fi
 # operations and CTR. AesOps sits below those models and Aes above them.
 x86_aes=(
     --include crate::low::x86_64::aes
+    --include crate::low::x86_64::vpaes_x86_64
+    --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::new
+    --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::key_len
+    --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::encrypt_block
+    --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::ctr32
+    --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::cbc_encrypt
+    --start-from crate::low::x86_64::vpaes_x86_64::VpaesDecKey::new
+    --start-from crate::low::x86_64::vpaes_x86_64::VpaesDecKey::decrypt_block
+    --start-from crate::low::x86_64::vpaes_x86_64::VpaesDecKey::cbc_decrypt
+    --opaque crate::low::x86_64::vpaes_x86_64::set_encrypt_key_asm
+    --opaque crate::low::x86_64::vpaes_x86_64::set_decrypt_key_asm
+    --opaque crate::low::x86_64::vpaes_x86_64::encrypt_asm
+    --opaque crate::low::x86_64::vpaes_x86_64::decrypt_asm
+    --opaque crate::low::x86_64::vpaes_x86_64::ctr32_asm
+    --opaque crate::low::x86_64::vpaes_x86_64::cbc_asm
     --include crate::low::x86_64::aes_nohw
     --opaque crate::low::x86_64::aes_nohw::word::splat
     --opaque crate::low::x86_64::aes_nohw::word::compact_block
@@ -5160,7 +5181,6 @@ x86_aes=(
     --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks
 )
 translating extract_family x86_64 X86_64 AesOps \
-    --include crate::low::x86_64::vpaes_x86_64::key_bits \
     --start-from crate::low::x86_64::vpaes_x86_64::key_bits \
     --include crate::low::x86_64::ghash::byte_reverse \
     --start-from crate::low::x86_64::ghash::byte_reverse \
