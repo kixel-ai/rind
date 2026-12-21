@@ -2513,9 +2513,13 @@ none, do not.
   paired Sail runs through RET. Every graph label is checked against
   `BnMulMont.code`. Equal model traces determine the same fetched PCs and
   data addresses. The square also retains its weaker trace precondition.
-- [BignumSail.lean](Rind/Aarch64/BignumSail.lean) lifts the eight inline
-  bignum taint proofs to Sail for successful model runs, stopping at the
-  end of the printed block. The first B.NE of `bignum_eq` implements the
+- [BignumSail.lean](Rind/Aarch64/BignumSail.lean) combines termination
+  and taint proofs for the eight inline bignum blocks. Each run needs
+  permission for every limb in its aligned, non-wrapping buffers.
+  [BignumModinv.lean](Rind/Aarch64/BignumModinv.lean) also requires
+  `k < 2^57`, three k-limb scratch buffers and 32 writable bytes below
+  a 16-byte-aligned SP, including the stack saves when k is zero.
+  The equal Sail traces end just before RET. The first B.NE of `bignum_eq` implements the
   inverted entry test and doubles as the loop latch. Both sets of lifts
   assume related initial states and the emitted words loaded at entry.
 
