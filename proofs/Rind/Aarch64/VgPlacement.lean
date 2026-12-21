@@ -1,4 +1,5 @@
 module
+public import Cosim.VgLayout
 public import Rind.Aarch64.RindPlacement
 public import Rind.Aarch64.VgContracts
 
@@ -6,8 +7,9 @@ public import Rind.Aarch64.VgContracts
 
 Carry the word offset, printer lines and link obligations together. The
 constructor of each fragment proves placement from its own obligations.
-The final comparison with Printer.function includes labels, cold code and
-the exact .inst directives. Calls check their attached bodies separately.
+The registry checks each placement against both Printer.function and
+the release listing, including local branches, padding and cold code.
+Calls check their attached bodies separately.
 -/
 
 @[expose] public section
@@ -22,8 +24,29 @@ structure Part (goal : Nat → Facts) where
   cold : List Line
   tail : Nat
   next : Nat
+  verify : Listing → Bool
   load : Facts
   sound : ∀ {im tables}, load im tables → goal stop im tables
+
+/-- A fixed word cannot be a relocation site. -/
+def Listing.fixed (l : Listing) (i w : Nat) :=
+  l.words[i]? == some w && !l.relocs.any (·.off == 4*i)
+
+/-- Match the opcode and zero-addend relocation at this exact site. -/
+def Listing.relocated (l : Listing) (i w : Nat) (kind name : String) :=
+  l.words[i]? == some w && l.relocs.contains ⟨4*i, kind, name, 0⟩
+
+/-- Check each word of an alignment run. -/
+def Listing.nops (l : Listing) (i n : Nat) :=
+  (List.range n).all fun j => l.fixed (i+j) Rind.AArch64.nopWord
+
+/-- Check CBZ or CBNZ at the placement displacement. -/
+def Listing.test (l : Listing) (i j : Nat) (c : Cond) :=
+  (Rind.AArch64.branchWord (.vg c) ((j : Int) - i)).any (l.fixed i)
+
+/-- Check B at the placement displacement. -/
+def Listing.edge (l : Listing) (i j : Nat) :=
+  (Rind.AArch64.jumpWord ((j : Int) - i)).any (l.fixed i)
 
 def pc (fn : String) (i : Nat) (im : Image) := wordPc (im.symbols fn) i
 
@@ -80,17 +103,19 @@ def ordinary (fn : String) (k n i : Nat) {rest : List Instr}
     (go : ∀ {im t}, At im (pc fn i im) ins → need t → BlockAt fn (i+1) rest b.stop im t →
       BlockAt fn i (ins :: rest) b.stop im t) : Option (Part (BlockAt fn i (ins :: rest))) := do
   let a ← single fn i ins
-  return ⟨b.stop, a.lines ++ b.hot, [], k, n, fun im t => a.load im ∧ need t ∧ b.load im t,
+  return ⟨b.stop, a.lines ++ b.hot, [], k, n,
+    fun l => l.fixed i a.word.toNat && b.verify l, fun im t => a.load im ∧ need t ∧ b.load im t,
     fun h => go (a.atPC h.1) h.2.1 (b.sound h.2.2)⟩
 
 def block (fn : String) (k n i : Nat) (is : List Instr) :
     Option (Part (BlockAt fn i is)) :=
   match is with
-  | [] => some ⟨i, [], [], k, n, fun _ _ => True, fun _ => .nil _⟩
+  | [] => some ⟨i, [], [], k, n, fun _ => true, fun _ _ => True, fun _ => .nil _⟩
   | .align a :: rest => do
     if legal : Legal (.align a) then
       let b ← block fn k n (i + padding i a) rest
       return ⟨b.stop, .text s!".p2align {a}" :: b.hot, [], k, n,
+        fun l => l.nops i (padding i a) && b.verify l,
         fun im t => nops fn i (padding i a) im ∧ b.load im t, fun h => by
           obtain ⟨_, p⟩ := pad h.1
           exact .align legal p (b.sound h.2)⟩
@@ -99,6 +124,9 @@ def block (fn : String) (k n i : Nat) (is : List Instr) :
     let b ← block fn k n (i+2) rest
     return ⟨b.stop, .sym s!"adrp {d.name .x}, " .page name ::
       .sym s!"add {d.name .x}, {d.name .x}, " .pageOff name :: b.hot, [], k, n,
+      fun l => l.relocated i (0x90000000 ||| d.index) "R_AARCH64_ADR_PREL_PG_HI21" name &&
+        l.relocated (i+1) (0x91000000 ||| d.index <<< 5 ||| d.index) "R_AARCH64_ADD_ABS_LO12_NC" name &&
+        b.verify l,
       fun im t => address fn i d name im ∧ b.load im t, fun h => by
         obtain ⟨_, _, pair, hi, lo⟩ := h.1
         refine .address pair hi lo ?_
@@ -122,21 +150,6 @@ def block (fn : String) (k n i : Nat) (is : List Instr) :
              ordinary fn k n i b x (fun _ => True) fun f _ r => .word h.1 h.2 f r
            else none
 termination_by structural is
-
-/-- Locate RET before placing out-of-line arms. The second pass checks
-this prediction for each function and each cold arm. -/
-def hotEnd (i : Nat) : Prog isa → Nat
-  | .block is => is.foldl (fun j ins => match ins with
-      | .align a => j + padding j a
-      | .adrSym .. => j+2
-      | _ => j+1) i
-  | .seq a b => hotEnd (hotEnd i a) b
-  | .ite _ (.seq (.seq (.block []) (.block [])) _) e
-  | .ite _ (.block []) e => hotEnd (i+1) e
-  | .ite _ t e => hotEnd (hotEnd (i+1) e + 1) t
-  | .loop b _ => hotEnd i b + 1
-  | .call .. | .icall .. => i+1
-  | .frame _ b _ => hotEnd (i+1) b + 1
 
 def test (fn : String) (i j : Nat) (c : Cond) (im : Image) :=
   im.fetch (pc fn i im) =
@@ -185,6 +198,7 @@ def framePart {fn i c} (x y : Instr) (b : Part (Body fn (i+1) c))
   let a ← single fn i x
   let d ← single fn b.stop y
   return ⟨b.stop+1, a.lines ++ b.hot ++ d.lines, b.cold, b.tail, b.next,
+    fun l => l.fixed i a.word.toNat && b.verify l && l.fixed b.stop d.word.toNat,
     fun im t => a.load im ∧ b.load im t ∧ d.load im,
     fun h => go (a.atPC h.1) (b.sound h.2.1) (d.atPC h.2.2)⟩
 
@@ -195,16 +209,18 @@ def assemble (fn : String) (i k n : Nat) (c : Prog isa) :
   match c with
   | .block is => do
     let b ← block fn k n i is
-    return ⟨b.stop, b.hot, [], k, n, b.load, fun h => .block (b.sound h)⟩
+    return ⟨b.stop, b.hot, [], k, n, b.verify, b.load, fun h => .block (b.sound h)⟩
   | .seq x y => do
     let a ← assemble fn i k n x
     let b ← assemble fn a.stop a.tail a.next y
     return ⟨b.stop, a.hot ++ b.hot, a.cold ++ b.cold, b.tail, b.next,
+      fun l => a.verify l && b.verify l,
       fun im t => a.load im t ∧ b.load im t, fun h => .seq (a.sound h.1) (b.sound h.2)⟩
   | .loop x cond => do
     let a ← assemble fn i k (n+1) x
     if r : reach 18 a.stop i then
       return ⟨a.stop+1, label n :: (a.hot ++ branch cond n "b"), a.cold, a.tail, a.next,
+        fun l => a.verify l && l.test a.stop i cond,
         fun im t => a.load im t ∧ test fn a.stop i cond im,
         fun h => .loop (a.sound h.1) (branchAt r h.2)⟩
     else none
@@ -215,6 +231,7 @@ def assemble (fn : String) (i k n : Nat) (c : Prog isa) :
     if r : reach 18 i b.tail ∧ reach 25 a.stop b.stop then
       return ⟨b.stop, branch cond n "f" ++ b.hot ++ [label (n+1)],
         b.cold ++ [label n] ++ a.hot ++ [jump (n+1) "b"] ++ a.cold, a.tail, a.next,
+        fun l => l.test i b.tail cond && a.verify l && l.edge a.stop b.stop && b.verify l,
         fun im t => test fn i b.tail cond im ∧ a.load im t ∧ edge fn a.stop b.stop im ∧ b.load im t,
         fun h => .branch (branchAt r.1 h.1)
           (.exit (.seq (.seq (.block (.nil _)) (.block (.nil _))) (a.sound h.2.1))
@@ -224,6 +241,7 @@ def assemble (fn : String) (i k n : Nat) (c : Prog isa) :
     let b ← assemble fn (i+1) k (n+1) y
     if r : reach 18 i b.stop then
       return ⟨b.stop, branch cond n "f" ++ b.hot ++ [label n], b.cold, b.tail, b.next,
+        fun l => l.test i b.stop cond && b.verify l,
         fun im t => test fn i b.stop cond im ∧ b.load im t,
         fun h => .branch (branchAt r h.1) (.block (.nil _)) (b.sound h.2)⟩
     else none
@@ -233,6 +251,7 @@ def assemble (fn : String) (i k n : Nat) (c : Prog isa) :
     if r : reach 18 i (b.stop+1) ∧ reach 25 b.stop a.stop then
       return ⟨a.stop, branch cond n "f" ++ b.hot ++ [jump (n+1) "f", label n] ++ a.hot ++
         [label (n+1)], b.cold ++ a.cold, a.tail, a.next,
+        fun l => l.test i (b.stop+1) cond && a.verify l && b.verify l && l.edge b.stop a.stop,
         fun im t => test fn i (b.stop+1) cond im ∧ a.load im t ∧ b.load im t ∧ edge fn b.stop a.stop im,
         fun h => .branch (branchAt r.1 h.1) (a.sound h.2.1)
           (.exit (b.sound h.2.2.1) (jumpAt r.2 h.2.2.2))⟩
@@ -250,7 +269,9 @@ def assemble (fn : String) (i k n : Nat) (c : Prog isa) :
   | .call name body => do
     let a ← assemble name 0 (hotEnd 0 body + 1) 0 body
     guard (a.stop == hotEnd 0 body)
-    return ⟨i+1, [.call name], [], k, n, fun im t => call fn i name im ∧ Returned a im t,
+    return ⟨i+1, [.call name], [], k, n,
+      fun l => l.relocated i 0x94000000 "R_AARCH64_CALL26" name,
+      fun im t => call fn i name im ∧ Returned a im t,
       fun h => by
         obtain ⟨_, r, f, d⟩ := h.1
         exact .call r f d (a.sound h.2.loaded) h.2.ret⟩
@@ -260,13 +281,15 @@ def assemble (fn : String) (i k n : Nat) (c : Prog isa) :
     let w ← single fn i (.blr reg)
     match (dependent := true) rest with
     | .block [] =>
-      return ⟨i+1, w.lines, [], k, n, fun im t => w.load im ∧ Returned a im t,
+      return ⟨i+1, w.lines, [], k, n, fun l => l.fixed i w.word.toNat,
+        fun im t => w.load im ∧ Returned a im t,
         fun h => .last (w.atPC h.1) (a.sound h.2.loaded) h.2.ret⟩
     | d => do
       let b ← assemble fn i k n d
       guard (alternative reg d)
       if eq : b.stop = i+1 then
         return ⟨i+1, w.lines, [], k, n,
+          fun l => l.fixed i w.word.toNat && b.verify l,
           fun im t => w.load im ∧ Returned a im t ∧ b.load im t, fun h => by
             have alt := b.sound h.2.2
             rw [eq] at alt
@@ -280,11 +303,14 @@ def function (name : String) (c : Prog isa) : Option (Part (Body name 0 c)) := d
   guard (a.stop == hotEnd 0 c)
   return a
 
-/-- Exercise the same printer equality for each body listed by vg-print. -/
+/-- Match both the printer and the standalone release listing to this
+placement. The registry checks attached bodies at their own entries. -/
 def checked (entry : String × Prog isa) : Bool :=
-  match function entry.1 entry.2 with
-  | none => false
-  | some a => lines a == printer.function entry.2
+  match function entry.1 entry.2, listing entry.2 with
+  | some a, some l =>
+    lines a == printer.function entry.2 && a.verify l && l.fixed a.stop retWord &&
+    l.words.size == a.tail + padding a.tail 6 && l.nops a.tail (padding a.tail 6)
+  | _, _ => false
 
 /-- Only printer words, relocations, and read-only tables are image inputs.
 The registration inventory checks assembly succeeds independently of them. -/

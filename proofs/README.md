@@ -2169,15 +2169,31 @@ from direct loading (`vpaesScheduleCoreDirect`, `vpaesSetKeyDirect`,
 `vpaesModeDirect`, `vpaesEmptyDirect` and `block_direct`). The run fetches
 the image's words, which the routine's stores must leave unchanged.
 
-`admin/prove` links rind's release objects with lld's defaults, rooted at
-every AArch64 function `rind-asm` lists, and `admin/linked-words` checks
-each word against `Loaded im.direct`: unrelocated words as emitted, address
-pairs loading their statics and BLs encoding their callees' addresses. A
-veneer fails the check at its BL. An address pair is either form of
-`AddressWords`: ADRP and ADD, or the NOP and ADR to which lld relaxes a
-pair whose target lies within ADR's 1 MiB of the second word. One link checks
-rind's own RindIsa objects. The VG registrations are outside this check.
-A consumer's link remains the theorems' hypothesis.
+`admin/prove lean RindIsa.Rust` runs the release check alone. It links
+rind's AArch64 release objects with lld's defaults, rooting the RindIsa
+functions, the Rust functions containing the eight inline bignum blocks
+and all 26 VG registrations. `admin/linked-words` compares each block at
+the offset of its `asm!` in the release object, stopping at its continuation.
+
+[`vg-words`](verified-garbage/Cosim/WordsMain.lean) emits Lean's
+[word layout](verified-garbage/Cosim/VgLayout.lean) for each registration
+and attached callee. The standalone tool computes branch displacements,
+cold arm offsets and alignment without an assembler. In the Sail build,
+`Emission.checked` checks that listing at each placement offset alongside
+the printer equality. The release sections must match every word and
+every relocation by offset, type, target and addend. The
+fourteen read-only tables must contain the Lean constants. PBKDF2 and
+ML-KEM build their BLR dispatch tables on the stack and in registers.
+For each registration, the function addresses loaded must cover exactly
+its indirect alternatives. The word comparison checks the load, store
+and BLR instructions, including which address goes into each slot.
+
+In the linked ELF, every plain word must still match, every BL must reach
+its callee directly, and each address pair must load the named symbol plus
+its addend. `AddressWords` allows ADRP and ADD or the NOP and ADR to which
+lld relaxes a near pair. The check mutates individual linked words to
+exercise rejection. This tests one link. The loaded image and runtime
+memory permissions remain hypotheses for consumers.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.

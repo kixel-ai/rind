@@ -408,9 +408,10 @@ for name, dest in (("rind", sys.argv[1]), ("rind_low", sys.argv[2])):
 # block fails, unless `layout` is given: then it also writes each
 # instruction's offset in the block to `dest.insns`, and each relocation's
 # offset, type, and target to `dest.relocs`, its bytes left as the object
-# holds them.
+# holds them. A fifth argument records the inline bignum offsets within
+# their Rust symbols for the release link.
 asm_block() {
-    local arch=$1 path=$2 dest=$3 layout=${4:-}
+    local arch=$1 path=$2 dest=$3 layout=${4:-} offsets=${5:-}
     local deps found obj sym
     deps=$out/asm/$(triple "$arch")/release/deps
     found=$(rind_symbol "$arch" "$path")
@@ -440,6 +441,9 @@ asm_block() {
     local value size
     read -r section value size < <(symbol_bounds "$obj" "$sym")
     start=$((16#${addrs[before]}))
+    if [[ -n $offsets && $path == rind_low::low::aarch64::bignum_* ]]; then
+        echo "$path $((start - 16#$value))" >>"$offsets"
+    fi
     if ((before + count < total)); then
         end=$((16#${addrs[before + count]}))
     else
@@ -976,10 +980,10 @@ result_inputs() {
             admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile)
-            paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl
+            paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg-models
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock {rind,rind-low}/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,aarch64,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
-                proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage}
+                proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,Cosim}
                 proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
@@ -2510,7 +2514,8 @@ build_aarch64_asm() {
 # the program names, with the specified
 # addend. A call names a function rind defines by its Rust path, which
 # `rind-asm` checks against the program in the call. `admin/linked-words`
-# then checks every AArch64 function word in an lld link of those objects.
+# then checks the AArch64 functions, inline bignum blocks and VG registration
+# closure in an lld link of those objects.
 rind_isa() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
     local func table offset addend glue_failed
@@ -2519,9 +2524,10 @@ rind_isa() {
     rm -rf "$dir"
     mkdir -p "$dir"
     # All of `RindIsa`, so a contract no proven program imports yet builds too.
-    (cd proofs/verified-garbage && lake build -q rind-asm RindIsa)
+    (cd proofs/verified-garbage && lake build -q rind-asm vg-words RindIsa)
     # A later cold dependency build can clean the standalone VG outputs.
-    (cd proofs/verified-garbage && olean_audit RindIsa.Main)
+    (cd proofs/verified-garbage && olean_audit RindIsa.Main Cosim.WordsMain)
+    proofs/verified-garbage/.lake/build/bin/vg-words >"$dir/vg"
     proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
     proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
     # Match every marked block to its HOL object, including the final RET.
@@ -2557,7 +2563,7 @@ rind_isa() {
             arch=${a#rind_low::low::} arch=${arch%%::*}
             echo "$kind $a"
             if [[ $kind == block ]]; then
-                asm_block "$arch" "$a" "$dir/$n.text"
+                asm_block "$arch" "$a" "$dir/$n.text" "" "$dir/offsets"
                 rind_text "$dir/$n.text"
                 continue
             fi
@@ -2638,7 +2644,8 @@ rind_isa() {
     diff -u --label rind-asm --label "rind's build" "$dir/want" "$dir/got"
     # The word-by-word theorems exclude veneers: each BL must encode its
     # callee's address in a link of these same objects.
-    python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-low-rlib")" "$dir/want" "$dir/linked"
+    python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-low-rlib")" \
+        "$dir/want" "$dir/vg" "$dir/offsets" "$dir/linked"
 
     # admin/drop-manifest checks that it names every type zeroing.rs checks.
     python3 admin/drop-manifest
@@ -3148,10 +3155,10 @@ if [[ $only == lean && ${modules[*]} == ArmPilot && -z $key_only ]]; then
     exit 0
 fi
 
-# `vg` and the Lean proofs import VG's generated P-256 tables. `key lean`
+# The VG listing and proofs import generated P-256 tables. The cache key
 # needs them too, so its proof input hash includes the same files as the build.
 case $only in
-    '' | lean | external-kernels | vg) admin/import-vg-models --tables ;;
+    '' | bytes | lean | external-kernels | vg) admin/import-vg-models --tables ;;
 esac
 
 if [[ $only == bytes && -n $key_only ]]; then
