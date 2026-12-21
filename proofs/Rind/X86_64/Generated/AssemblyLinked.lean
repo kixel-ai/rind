@@ -8,6 +8,7 @@ public import Rind.X86_64.MixAddBinding
 public import Rind.X86_64.MlDsaPointBinding
 public import Rind.X86_64.OnePassBinding
 public import Rind.X86_64.RsaMontBinding
+public import Rind.X86_64.Sha256x8Binding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -72,6 +73,10 @@ def p384_altCall := assembly_call% "rind::low::x86_64::p384_montjmixadd_alt::p38
 def keccakPermuteCall := assembly_call% "rind::low::x86_64::sha3_keccak4x_avx2::permute"
   rind.x86_64.keccakPermute.call a
   (rind.x86_64.keccakPermute.binding .rdi .r8)
+
+def sha256x8Call := assembly_call% "rind::low::x86_64::sha256x8::compress"
+  rind.x86_64.sha256x8.call c
+  (rind.x86_64.sha256x8.binding .rdi .rsi .rdx)
 
 def affineCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
   rind.x86_64.affine.affineCall p1
@@ -160,6 +165,12 @@ inductive KeccakLinked : {isa : ISA} → {α Code : Type} →
     abi.Invocation isa α Code run → Prop where
   | keccakPermute (a k) :
       KeccakLinked (keccakPermuteCall a k)
+
+inductive Sha256x8Linked : {isa : ISA} → {α Code : Type} →
+    {run : Code → isa.State → List Leak → isa.State → Prop} →
+    abi.Invocation isa α Code run → Prop where
+  | sha256x8 (c b k) :
+      Sha256x8Linked (sha256x8Call c b k)
 
 inductive AffineLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →

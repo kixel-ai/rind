@@ -186,7 +186,7 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | unaudited | BAIF's [Subtle contract](curve25519-dalek/ForHumans/Specs/External/Subtle/Contract.lean) | `RustAx.subtle` | Trust Choice conversions and logic, equality, conditional operations and CtOption construction. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
 | unaudited | BAIF's [Zeroize contract](curve25519-dalek/ForHumans/Specs/External/Zeroize/Contract.lean) | `RustAx.zeroize` | Trust the default value, array elements, remaining iterator elements and clearing vectors. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
 | unaudited | Rust calls to Lean-verified assembly | `Aarch64/Abi::aapcs64_call.aesgcm`, `Aarch64/Abi::aapcs64_call.argon2`, `Aarch64/Abi::aapcs64_call.chacha20poly1305`, `Aarch64/Abi::aapcs64_call.compare`, `Aarch64/Abi::aapcs64_call.mixadd`, `Aarch64/Abi::aapcs64_call.mldsa`, `Aarch64/Abi::aapcs64_call.pointselect`, `Aarch64/Abi::aapcs64_call.vgchacha20`, `Aarch64/Abi::aapcs64_call.vgchacha20poly1305`, `Aarch64/Abi::aapcs64_call.vgsha512` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
-| unaudited | Rust calls to Lean-verified assembly | `X86_64/Abi::sysv_x86_64_call.affine`, `X86_64/Abi::sysv_x86_64_call.argon2`, `X86_64/Abi::sysv_x86_64_call.chacha20`, `X86_64/Abi::sysv_x86_64_call.chacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.compare`, `X86_64/Abi::sysv_x86_64_call.copyrow`, `X86_64/Abi::sysv_x86_64_call.ghash`, `X86_64/Abi::sysv_x86_64_call.keccak`, `X86_64/Abi::sysv_x86_64_call.mixadd`, `X86_64/Abi::sysv_x86_64_call.mldsa`, `X86_64/Abi::sysv_x86_64_call.rsamont`, `X86_64/Abi::sysv_x86_64_call.vaescbc`, `X86_64/Abi::sysv_x86_64_call.vgchacha20`, `X86_64/Abi::sysv_x86_64_call.vgchacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.vpaes` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
+| unaudited | Rust calls to Lean-verified assembly | `X86_64/Abi::sysv_x86_64_call.affine`, `X86_64/Abi::sysv_x86_64_call.argon2`, `X86_64/Abi::sysv_x86_64_call.chacha20`, `X86_64/Abi::sysv_x86_64_call.chacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.compare`, `X86_64/Abi::sysv_x86_64_call.copyrow`, `X86_64/Abi::sysv_x86_64_call.ghash`, `X86_64/Abi::sysv_x86_64_call.keccak`, `X86_64/Abi::sysv_x86_64_call.mixadd`, `X86_64/Abi::sysv_x86_64_call.mldsa`, `X86_64/Abi::sysv_x86_64_call.rsamont`, `X86_64/Abi::sysv_x86_64_call.sha256x8`, `X86_64/Abi::sysv_x86_64_call.vaescbc`, `X86_64/Abi::sysv_x86_64_call.vgchacha20`, `X86_64/Abi::sysv_x86_64_call.vgchacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.vpaes` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements | `Aarch64/Generated/MlDsaRoutines`, `Aarch64/Generated/MlKemRoutines`, `Aarch64/Generated/RsaMont`, `Aarch64/Generated/S2nAesGcm`, `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist`, `Aarch64/Generated/S2nRsa`, `Aarch64/Generated/S2nSha3` | published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nAes`, `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks |
 | unaudited | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
@@ -214,7 +214,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
 - `Rind`: `ChaChaSealerModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `CopyRowBinding`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `CopyRowBinding`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `SignatureBuffer`, `SlhDsaApi`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -3795,17 +3795,24 @@ every 64-byte input block and its eight chaining words.
   D8–D15. `admin/prove lean` compares the instructions, relocations and
   shared K256 table with the release build and generates the contract
   for `compress_x4` from the assembly theorem.
-- `Rind/X86_64/Sha256x8.lean`'s `sha256x8.compress_spec` covers
-  `low.x86_64.sha256x8.compress`,
-  which transposes eight states and message blocks into AVX2 lanes, runs the
-  circular schedule and rounds, then transposes the updated states back.
-  Its lane permutation, byte shuffle, and majority lemmas use `bv_decide`.
+- `Rind/X86_64/Sha256x8Proof.lean` proves, over RindIsa's unaudited x86_64
+  model, the inline assembly of `sha256x8::compress`, registered in
+  `RindIsa.Proven` as `RindIsa/X86_64/Sha256x8.lean`. The block byte-swaps
+  and transposes the eight blocks and chaining values into 2304 aligned
+  bytes below RSP, runs 48 rounds that expand the schedule sixteen words
+  ahead and 16 that only consume it, adds the chaining values, and
+  transposes them back. It writes only the chaining values and the stack
+  below RSP, restores RSP, and leaks only its pointers (`Sha256x8Ct.lean`).
+  `Sha256x8Round.lean` checks one round of each loop by evaluating an
+  abstract interpreter (`Sha256x8Sim.lean`, proven sound) by
+  `decide +kernel`, and `Sha256x8Loop.lean` runs those rounds through the
+  block's two loops. `admin/assembly-wrapper-bindings` checks the Rust
+  operands and `Sha256x8Binding.lean` names the entry layout, so
+  `admin/prove` turns `compress_correct` into `Generated/Sha256x8.lean`'s
+  theorem on the opaque Rust call, through `sysv_x86_64_call.sha256x8`.
+  `SlhDsaGlueSpec.lean` discharges its table hypothesis from the translated
+  `TABLE`.
 
-The x86_64 proof states its contract in Aeneas's array and slice types for
-the kernel entry point. Its opaque body uses a hand model whose Rust quote
-`admin/prove` checks.
-The model reads its round constants from Aeneas's translations and calls the
-translated transpose and arithmetic helpers.
 `Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
 The padding and the callers that select and group lanes are SLH-DSA's
 multilane glue, which the SLH-DSA proofs below cover.
@@ -4337,7 +4344,7 @@ for eight-lane support into each target's `SlhDsa/Kernels.lean`.
 on x86_64 and declines both widths on AArch64 and portable.
 `admin/prove` checks the x86_64 pointer operations against their Rust quotes.
 Aeneas translates the eight-way SHA-256 finish too: its serial loop, the
-x86_64 AVX2 path down to `low.x86_64.sha256x8.compress`, and the AArch64
+x86_64 AVX2 path down to `compress`'s generated theorem, and the AArch64
 four-lane path down to `compress_x4`'s generated contract.
 `SlhDsaGlueSpec.lean` proves each against `sha256Finished`, and its `Glue`
 holds only that x86_64's SHA extensions check returns. `SlhDsaLanes.lean`
@@ -7215,9 +7222,7 @@ the 192-block loop, and checks AES-NI and bitsliced seal and open with a
 PCLMUL table against the result. The `nohw-cbc`
 section tests chaining in both directions across partial and full batches.
 
-The `sha256-parallel` section checks eight independent chaining
-values and blocks against RustCrypto's `compress256`. The
-`argon-block` section compares scalar and SIMD compression with a Rust
+The `argon-block` section compares scalar and SIMD compression with a Rust
 implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
 RAM accessors and aligned Poly1305 word casts against Rust slice operations.
 These oracles use independent Rust references. GCM and CBC call rind

@@ -147,7 +147,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one.
 modules=() hol_light_only=() changed= replay=
@@ -3372,8 +3372,6 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
-check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
-    'fn compress('
 # The lane model assumes the assembly implements its formulas. Bind the
 # source alongside the dispatch to flag arithmetic edits for model review.
 curve448_items() {
@@ -5100,20 +5098,6 @@ if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     echo "admin/prove: found no checking wrappers in rind/src/low" >&2
     exit 1
 fi
-
-# The AVX2 compression model calls the translated transpose and arithmetic.
-# Extract them separately so FunsExternal can import the compression model
-# without a cycle through the callers in X86_64/Funs.
-translating extract x86_64 Sha256x8Ops \
-    --start-from crate::low::x86_64::sha256x8::transpose \
-    --start-from crate::low::x86_64::sha256x8::K \
-    --start-from crate::low::x86_64::sha256x8::add \
-    --start-from crate::low::x86_64::sha256x8::big_sigma0 \
-    --start-from crate::low::x86_64::sha256x8::big_sigma1 \
-    --start-from crate::low::x86_64::sha256x8::small_sigma0 \
-    --start-from crate::low::x86_64::sha256x8::small_sigma1 \
-    --start-from crate::low::x86_64::sha256x8::ch \
-    --start-from crate::low::x86_64::sha256x8::maj
 
 # The quote-checked CBC and composed GCM models call translated block
 # operations and CTR. AesOps sits below those models and Aes above them.

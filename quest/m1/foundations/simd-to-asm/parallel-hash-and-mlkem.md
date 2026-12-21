@@ -36,11 +36,16 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
   over RindIsa against Keccak-f[1600] with pointer-only leakage. Against the
   intrinsic rounds, paired SLH-DSA-SHAKE-128f runs on desktop took 0.4–0.8%
   longer, within noise. The AVX-512 VL copy keeps the intrinsic rounds.
+- x86_64 eight-way SHA-256 runs one AVX2 assembly block, proven over
+  RindIsa against FIPS 180-4 with pointer-only leakage. `Sha256x8Model`,
+  its Sha256x8Ops translation, and the `Simd.lean` models only it used are
+  gone. With SHA-NI disabled, paired SLH-DSA-SHA2-128s/f runs on desktop
+  took 7–10% less time than the intrinsics.
 
 ### Remains
 
-- Replace x86_64 parallel SHA-256, multi-way Keccak, and the eight-way ML-KEM
-  sampler intrinsics with proven assembly and retire the corresponding models.
+- Replace x86_64 multi-way Keccak and the eight-way ML-KEM sampler
+  intrinsics with proven assembly and retire the corresponding models.
   Four-way SHAKE256 still needs its word packing and its digest store, which
   eight-way SHAKE256 shares.
 - Replace the x86_64 SHA-NI compressor and register-padded finish together.

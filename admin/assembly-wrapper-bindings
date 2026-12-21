@@ -163,6 +163,7 @@ class Linkage:
             "acc": ("MlDsaAcc", "MlDsa"),
             "montBinding": ("RsaMont", "RsaMont"),
             "keccakPermute": ("KeccakPermute", "Keccak"),
+            "sha256x8": ("Sha256x8", "Sha256x8"),
         }[binding.split()[0].rsplit(".", 2)[-2]]
         self.modules.add(module)
         self.layouts.append(f'''def {name}Call := assembly_call% "{path}"
@@ -592,7 +593,33 @@ def keccak_permute(hol):
     return path, " ".join("." + registers[arg].lower() for arg in inputs)
 
 
-def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call):
+SHA256X8_PROOF = """rintro s ⟨rd, wr, room, sepD, sepB, sepK, sepBD, sepKD, hc, hb, hw⟩
+    obtain ⟨t, u, e, p⟩ := RUN s ⟨rd, wr, room, sepD, sepB, sepK, sepBD, sepKD, hw.trans hk⟩
+    refine ⟨t, u, e, ⟨p.gpr, p.other, p.rd, p.wr, p.mem⟩, ?_⟩
+    intro r hr
+    rw [← hr, ← hc, ← hb]
+    exact p.out"""
+
+
+def sha256x8(hol):
+    """Check the eight-way SHA-256 compression's chaining values, blocks, table and clobbers."""
+    name = "compress"
+    path = f"rind::low::x86_64::sha256x8::{name}"
+    try:
+        block = hol["Wrapper"]("x86_64", path)
+    except hol["Untranslatable"] as e:
+        raise ValueError(str(e)) from e
+    expect(name, block.order, ["states", "blocks", "table"])
+    expect(name, block.args, {"states": ("mut", "u32", 64), "blocks": ("ref", "u8", 512), "table": ("ref", "u32", 520)})
+    expect(name, (block.return_type, block.options, block.prepared, block.rows), (None, set(), {}, {"states": 8, "blocks": 64}))
+    expect(name, block.written, {"RAX", "RCX", "R9", "R11"} | {f"ZMM{i}" for i in range(16)})
+    inputs = ["states.as_mut_ptr()", "blocks.as_ptr()", "table.as_ptr()"]
+    expect(name, sorted(block.inputs.values()), sorted(inputs))
+    registers = {expr: reg for reg, expr in block.inputs.items()}
+    return path, " ".join("." + registers[arg].lower() for arg in inputs)
+
+
+def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, sha256x8_call):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -735,6 +762,13 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
         path, f"{ns}.permute_correct", f"{ns}.call", "a", f"{ns}.binding {roles}",
         link=(sysv, "keccakPermute", "a k", "hk", "", KECCAK_PERMUTE_PROOF),
     ))
+    path, roles = sha256x8_call
+    ns = "rind.x86_64.sha256x8"
+    x86_drivers.append(declaration(
+        folder, "X86_64", "Sha256x8", sysv_module, "rind.x86_64.sha256x8_compress_generated",
+        path, f"{ns}.compress_correct", f"{ns}.call", "c", f"{ns}.binding {roles}",
+        link=(sysv, "sha256x8", "c b k", "hk", "", SHA256X8_PROOF),
+    ))
     ns = "rind.x86_64.affine"
     for variant, symbol, regs in affine_calls:
         binding = "bindingX" if variant == "affinex" else "binding"
@@ -774,8 +808,9 @@ def main():
         chacha_arm_calls = chacha_arm()
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
         permute_call = keccak_permute(hol)
+        sha256x8_call = sha256x8(hol)
         if options.emit is not None:
-            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call)
+            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, sha256x8_call)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 
