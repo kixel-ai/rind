@@ -23,12 +23,11 @@ interface Times {
 	fastest: Record<string, string>;
 	// The index into `gaps` of the decision on rind's gap, by row.
 	gaps: Record<string, number>;
-	// The index into `verified` of each proof, by row and library. A tier's
-	// name only rind, as its proofs mark only rind's code.
-	proofs: Record<string, Record<string, number>>;
 }
 
 export interface Host extends Times {
+	// Index into `verified` by row and library.
+	proofs: Record<string, Record<string, number>>;
 	name: string;
 	cpu: string;
 	arch: string;
@@ -109,6 +108,8 @@ export function buildMarkdown(h: Host): string {
 }
 
 export interface Tier extends Times {
+	// Earlier weekly reports have no proof marks. New ones mark only rind.
+	proofs?: Host["proofs"];
 	// The column's name, which names the AES-GCM path the runner drew.
 	name: string;
 	// The tier's name, as benchmarks/gaps.toml names it.
@@ -255,10 +256,10 @@ export const proofHref = (index: number) =>
 
 // What each library's cell in a row says beyond its time: whether it counts
 // as the fastest, its proof, and rind's gap.
-export function marks(t: Times, row: string, lib: string) {
+export function marks(t: Host | Tier, row: string, lib: string) {
 	return {
 		fastest: t.fastest[row] === lib,
-		proof: t.proofs[row]?.[lib],
+		proof: t.proofs?.[row]?.[lib],
 		gap: lib === "rind" ? t.gaps[row] : undefined,
 	};
 }
@@ -290,7 +291,7 @@ const row = (cells: string[]) => `| ${cells.map(escapeCell).join(" | ")} |`;
 const table = (head: string[], rows: string[][]) =>
 	[row(head), `|${"---|".repeat(head.length)}`, ...rows.map(row)].join("\n");
 
-export function cellText(t: Times, r: string, lib: string, cell: Cell): string {
+export function cellText(t: Host | Tier, r: string, lib: string, cell: Cell): string {
 	if (cell === null) return "-";
 	const m = marks(t, r, lib);
 	const parts = [m.fastest ? `**${cell[0]}**` : cell[0]];
@@ -300,7 +301,7 @@ export function cellText(t: Times, r: string, lib: string, cell: Cell): string {
 	return parts.join(" ");
 }
 
-function timesTable(t: Times, rows: { id: string; label: string }[]): string {
+function timesTable(t: Host | Tier, rows: { id: string; label: string }[]): string {
 	return table(
 		["Operation", ...t.libraries.map(libraryName)],
 		rows

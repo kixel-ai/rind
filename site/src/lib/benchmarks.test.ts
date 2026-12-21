@@ -22,6 +22,21 @@ test("a tier's proofs mark rind's cell", () => {
 	expect(cellText(tier, row, "aws-lc-rs", tier.times[row][1])).not.toContain("/verified#");
 });
 
+test("a weekly tier recorded before proof marks renders its timing without a proof link", () => {
+	const row = "aes128-ctr/*/32B";
+	const tier: Tier = {
+		name: "armv7",
+		tier: "armv7",
+		cpu: "Neoverse-N2",
+		libraries: ["rind"],
+		rivals: ["rind"],
+		times: { [row]: [["90 ns", 0, 1]] },
+		fastest: {},
+		gaps: {},
+	};
+	expect(cellText(tier, row, "rind", tier.times[row][0])).toBe("90 ns");
+});
+
 const common = {
 	date: "2026-12-01",
 	commit: "89abcdef0123456789abcdef0123456789abcdef",
