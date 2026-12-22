@@ -777,23 +777,25 @@ lean_budget_started=
 # twice a cold `lean` run on azure-x64 and the longest deadline `quest gate`
 # gives a command on its own.
 lean_budget_minutes=${RIND_PROVE_BUDGET_MINUTES:-240}
-# Starts that budget, once. At its end `admin/memory-budget --lean-budget` stops
+# Starts that budget, once. At its end `admin/lean-slot budget` stops
 # this script's commands and signals it to exit 124, unlike a failed proof.
 start_lean_budget() {
     [[ -z $lean_budget_started ]] || return 0
     lean_budget_started=1
     trap 'echo "admin/prove: timed out while proving, $lean_budget_minutes minutes after taking its Lean slot; this is not a proof failure (RIND_PROVE_BUDGET_MINUTES sets the budget)" >&2; exit 124' USR1
-    python3 "$root/admin/memory-budget" --lean-budget "$lean_budget_minutes" "$$" </dev/null >/dev/null &
+    python3 "$root/admin/lean-slot" budget "$lean_budget_minutes" "$$" </dev/null >/dev/null &
     # Keeps it out of the jobs this script counts and waits for.
     disown "$!"
 }
 # Bounds the heavy local Lean phases across one user's concurrent checkouts:
-# one at a time, and on Linux a second beside it while `admin/memory-budget
-# --lean-slot` finds both memory-capped and room for all they may still use.
-# `lean.lock` is slot one, the only lock scripts from before slot two take, so
-# old and new checkouts together never run more than two. Skipped in CI so
-# same-run jobs on shared runner slices do not stall behind `lean` and hit
-# timeout-minutes.
+# one at a time, and on Linux others beside it while `admin/lean-slot take`
+# finds all memory-capped, room for all they may still use, and fewer than the
+# host's limit: two, or three where `rind/lean-slots` in the user's
+# configuration directory says so. Every script takes one of these locks, so old
+# and new checkouts together never run more than three. The oldest know only
+# `lean.lock`, and later ones not `lean-3.lock`, so neither counts slot three.
+# Skipped in CI so same-run jobs on shared runner slices do not stall behind
+# `lean` and hit timeout-minutes.
 #
 # A run that waits too long for a slot exits 75, and a taken slot starts the
 # run's time budget.
@@ -801,36 +803,37 @@ hold_lean_host() {
     [[ ${GITHUB_ACTIONS:-} != true ]] || return 0
     command -v flock >/dev/null 2>&1 || return 0
     [[ -z $lean_host_fd ]] || return 0
-    local locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks first second slot mem_high mem_max swap_max wait_seconds
+    local locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks name fd slot=1 mem_high mem_max swap_max wait_seconds
+    local -a names=(lean) slots=()
     # `just prove` stops a run after 12 hours. Leave the whole budget before
     # that, and an hour for the dev shell this script does not see start.
     wait_seconds=$((660 * 60 - SECONDS - lean_budget_minutes * 60))
     ((wait_seconds > 0)) || wait_seconds=1
     mkdir -p "$locks"
-    exec {first}>"$locks/lean.lock"
-    if [[ $(uname -s) == Linux ]]; then
-        exec {second}>"$locks/lean-2.lock"
+    [[ $(uname -s) != Linux ]] || names+=(lean-2 lean-3)
+    for name in "${names[@]}"; do
+        exec {fd}>"$locks/$name.lock"
+        slots+=("$fd")
+    done
+    if ((${#slots[@]} > 1)); then
         # shellcheck source=sh/memory-cap.sh
         source "$root/sh/memory-cap.sh"
         # `nix develop` sets no cap, and `quest gate` leaves the scope
         # `sh/subshell.sh` capped. Without one, this run waits to run alone.
         cap_gate_scope || true
         # It locks this shell's descriptors, which keep the lock once it exits.
-        slot=$(python3 "$root/admin/memory-budget" --lean-slot "$first" "$second" "$$" --wait-seconds "$wait_seconds")
-        if [[ $slot == 1 ]]; then
-            exec {second}>&-
-        else
-            exec {first}>&-
-            first=$second
-        fi
-    elif ! flock -n "$first"; then
+        slot=$(python3 "$root/admin/lean-slot" take --wait-seconds "$wait_seconds" "$$" "${slots[@]}")
+    elif ! flock -n "${slots[0]}"; then
         echo "admin/prove: waiting for another local Lean proof ($locks/lean.lock)" >&2
-        if ! flock -w "$wait_seconds" "$first"; then
+        if ! flock -w "$wait_seconds" "${slots[0]}"; then
             echo "admin/prove: timed out after waiting $wait_seconds s for a Lean slot; no Lean proof ran, so none failed" >&2
             exit 75
         fi
     fi
-    lean_host_fd=$first
+    lean_host_fd=${slots[slot - 1]}
+    for fd in "${slots[@]}"; do
+        [[ $fd == "$lean_host_fd" ]] || exec {fd}>&-
+    done
     start_lean_budget
 }
 release_lean_host() {
@@ -967,7 +970,8 @@ result_key() {
 # runs the check with; the dev shell `result_shell` names, `hol-light` unless
 # set, by its derivation, which names every package in it; and the workflow
 # and actions that run it. A key that misses an input reports a pass for a
-# result never rerun, so where in doubt, this hashes more.
+# result never rerun, so where in doubt, this hashes more. It leaves out
+# `admin/lean-slot`, since CI, which alone reads these keys, takes no slot.
 # Each shell's derivation and the hash of those files, which a run reads
 # once, since a HOL Light run hashes a key for each proof.
 declare -A result_shells result_digests

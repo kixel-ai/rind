@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Shares a host between one user's local Lean runs, for `admin/prove`.
+
+`take <owner> <lock>...` takes one of the Lean slots for process `<owner>`, each
+an open lock file's descriptor, and prints its number from 1, as `take`
+describes. It exits 75 after waiting `--wait-seconds`.
+
+`budget <minutes> <owner>`, a child of `admin/prove` process `<owner>`, stops
+that run once it has proved for so long, as `budget` describes.
+
+`--root <dir>` reads `<dir>/proc` and `<dir>/sys/fs/cgroup` instead of the
+host's, for `admin/memory-budget-test`.
+
+CI takes no slot, so no proof's result depends on this file, and `admin/prove`'s
+result keys leave it out.
+"""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import os
+import re
+import select
+import signal
+import subprocess
+import sys
+import threading
+import time
+from contextlib import suppress
+from pathlib import Path
+
+loader = importlib.machinery.SourceFileLoader("memory_budget", str(Path(__file__).with_name("memory-budget")))
+memory = importlib.util.module_from_spec(importlib.util.spec_from_loader("memory_budget", loader))
+loader.exec_module(memory)
+
+# How many of one user's runs may prove at once on a host that says nothing else.
+DEFAULT_LIMIT = 2
+
+
+def slot_limit(slots):
+    """How many of the user's runs may prove at once on this host: the number in
+    `rind/lean-slots` under their configuration directory, from the default to
+    `slots`, or the default without that file."""
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "rind/lean-slots"
+    try:
+        value = config.read_text().strip()
+    except FileNotFoundError:
+        return DEFAULT_LIMIT
+    allowed = [str(count) for count in range(DEFAULT_LIMIT, slots + 1)]
+    if value not in allowed:
+        raise ValueError(f"{config} must hold {' or '.join(allowed)}, not {value!r}")
+    return int(value)
+
+
+def job_cap(root, pid="self"):
+    """The `(dir_path, limit)` whose `memory.max` bounds `pid` tightest, or None.
+    `memory.high` only throttles, so it bounds nothing."""
+    return min(memory.cgroup_ancestors(root, pid, ("memory.max",)), key=lambda cap: cap[1], default=None)
+
+
+def lock_holder_caps(root, locks):
+    """For each descriptor in `locks`, the `job_cap` of every process whose open
+    file holds the flock on its file: its taker and all that inherited it.
+    `/proc/locks` names only the process that asked, which may have exited."""
+    holders = [(os.fstat(lock), set()) for lock in locks]
+    for proc in (root / "proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        # A process may be another user's or exit, and a file may be closed or on
+        # a dead mount.
+        with suppress(OSError):
+            for fd in (proc / "fd").iterdir():
+                with suppress(OSError):
+                    stat = fd.stat()
+                    for want, caps in holders:
+                        if os.path.samestat(stat, want) and re.search(r"^lock:.*\bFLOCK\b", (proc / "fdinfo" / fd.name).read_text(), re.M):
+                            caps.add(job_cap(root, proc.name))
+    return [caps for _, caps in holders]
+
+
+def refusal(root, locks):
+    """Why this process may not run a Lean job beside those holding `locks`, or
+    None if it may. A running job's memory may still grow, so each counts at its
+    cap. The 1/8 margin `admin/memory-budget --live` leaves also covers what they
+    swap to zram."""
+    mine = job_cap(root)
+    if mine is None:
+        return "this run has no memory cap; start it with `just prove`"
+    holders = lock_holder_caps(root, locks)
+    if not all(holders):
+        return "a process holding another slot is not visible"
+    theirs = set().union(*holders)
+    if None in theirs:
+        return "a running proof has no memory cap"
+    if mine in theirs:
+        return "a running proof shares this run's memory cap"
+    growth = sum(max(0, limit - memory.cgroup_non_reclaimable(cgroup)) for cgroup, limit in {mine, *theirs})
+    room = memory.host_available_ram(root) * 7 // 8
+    for cgroup, limit in memory.cgroup_ancestors(root):
+        if cgroup in mine[0].parents:
+            room = min(room, limit * 7 // 8 - memory.cgroup_non_reclaimable(cgroup))
+    if growth > room:
+        return f"this run and those running may use {growth / 2**30:.0f} GiB more, and only {max(0, room) / 2**30:.0f} GiB is free"
+    return None
+
+
+def take(root, owner, locks, wait_seconds):
+    """Lock one of the descriptors `locks`, which process `owner` shares, and
+    return its place among them, from 1.
+
+    A run checks who holds every other slot after taking its own, so of any two
+    the later always counts the earlier. That includes slots past `slot_limit`,
+    which is read at each look: once it falls, no run starts until fewer than
+    that many prove, and those already proving go on.
+
+    Only slot one is kept while waiting to be admitted, so waiters never wait on
+    each other. The blocking wait on slot one keeps this run's place among all
+    scripts, the oldest of which know only it.
+
+    A wait that ends without a slot says so, since its log otherwise looks like
+    a failed proof's."""
+    import fcntl  # Absent on Windows, which has one slot.
+
+    first, *rest = locks
+
+    def try_lock(lock):
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            return False
+
+    def unlock(lock):
+        fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def is_free(lock):
+        if not try_lock(lock):
+            return False
+        unlock(lock)
+        return True
+
+    def refused(mine, limit):
+        # Without slot one, this run's own wait for it says another has it.
+        others = [lock for lock in locks if lock != mine and (lock == first or not is_free(lock))]
+        if len(others) >= limit:
+            return "every slot is taken"
+        try:
+            return refusal(root, others) if others else None
+        except OSError:
+            return "a running proof exited while its limits were read"
+
+    start = time.monotonic()
+
+    def give_up(why, status):
+        waited = time.monotonic() - start
+        report(f"admin/prove: {why} after waiting {waited:.0f} s for a Lean slot; no Lean proof ran, so none failed")
+        sys.exit(status)
+
+    on_stop(lambda number: give_up("stopped from outside", 128 + number))
+    acquired, notify = os.pipe()
+    owner_exit = os.pidfd_open(owner)
+    wake = [owner_exit]
+    has_first = try_lock(first)
+
+    def wait_first():
+        fcntl.flock(first, fcntl.LOCK_EX)
+        os.write(notify, b"1")
+
+    if not has_first:
+        wake.append(acquired)
+        threading.Thread(target=wait_first, daemon=True).start()
+    shown = set()
+    while True:
+        try:
+            limit = slot_limit(len(locks))
+        except ValueError as error:
+            give_up(f"{error}: stopped", 2)
+        mine = first if has_first else next(filter(try_lock, rest[: limit - 1]), None)
+        reason = "every slot is taken" if mine is None else refused(mine, limit)
+        if reason is None:
+            slot = locks.index(mine) + 1
+            if shown:
+                print(f"admin/prove: took Lean slot {slot} after waiting {time.monotonic() - start:.0f} s", file=sys.stderr, flush=True)
+            return slot
+        if mine not in (None, first):
+            unlock(mine)
+        # Once per reason, whatever its figures: waiters hold a slot for a moment
+        # as they look at it, so they keep finding it taken and then free.
+        kind = re.sub(r"\d+", "", reason)
+        if kind not in shown:
+            print(f"admin/prove: waiting for another local Lean proof: {reason}", file=sys.stderr, flush=True)
+            shown.add(kind)
+        if time.monotonic() - start >= wait_seconds:
+            give_up("timed out", 75)
+        # Nothing signals freed memory or a slot but the first, so look again
+        # every 2 seconds.
+        ready = select.select(wake, [], [], 2)[0]
+        if owner_exit in ready:
+            give_up("stopped from outside", 1)
+        if acquired in ready:
+            wake.remove(acquired)
+            has_first = True
+
+
+def report(message):
+    """Print `message` from a signal handler, which may have interrupted a write
+    to `sys.stderr`: its buffer refuses a second one."""
+    os.write(2, f"{message}\n".encode())
+
+
+def on_stop(handle):
+    """Call `handle` with the number of a signal that would end this process,
+    such as from `quest gate`, which says nothing when its deadline passes."""
+    for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        signal.signal(number, lambda number, _: handle(number))
+
+
+def stop_tree(pid):
+    """End `pid` and its descendants, as `admin/prove`'s `stop_tree` does: each is
+    stopped before its children are listed, so none starts another."""
+    with suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGSTOP)
+        for child in children(pid):
+            stop_tree(child)
+        os.kill(pid, signal.SIGTERM)
+        os.kill(pid, signal.SIGCONT)
+
+
+def children(pid):
+    listing = subprocess.run(["ps", "-Ao", "pid=,ppid="], capture_output=True, text=True, check=True).stdout
+    return [int(child) for child, parent in map(str.split, listing.splitlines()) if int(parent) == pid]
+
+
+def budget(minutes, owner):
+    """Stop `owner`, this process's parent, `minutes` from now: signal it with
+    SIGUSR1, which it handles once the command it waits for has ended, and end its
+    other children."""
+    start = time.monotonic()
+
+    def stopped(number):
+        proved = (time.monotonic() - start) / 60
+        report(f"admin/prove: stopped from outside while proving, {proved:.0f} minutes after taking its Lean slot; this is not a proof failure")
+        sys.exit(128 + number)
+
+    on_stop(stopped)
+    print(f"admin/prove: the run may prove for {minutes} minutes from now", file=sys.stderr, flush=True)
+    while time.monotonic() - start < minutes * 60:
+        # Not whether `owner` exists, as it does until its own parent reaps it,
+        # which may first read this process's output to its end.
+        if os.getppid() != owner:
+            return
+        time.sleep(1)
+    os.kill(owner, signal.SIGUSR1)
+    for child in children(owner):
+        if child != os.getpid():
+            stop_tree(child)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--root", type=Path, default=Path("/"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    taking = commands.add_parser("take", parents=[common])
+    taking.add_argument("owner", type=int)
+    taking.add_argument("locks", type=int, nargs="+")
+    taking.add_argument("--wait-seconds", type=float, default=float("inf"))
+    budgeting = commands.add_parser("budget", parents=[common])
+    budgeting.add_argument("minutes", type=int)
+    budgeting.add_argument("owner", type=int)
+    args = parser.parse_args()
+    if args.command == "budget":
+        budget(args.minutes, args.owner)
+    else:
+        print(take(args.root, args.owner, args.locks, args.wait_seconds))
+
+
+main()

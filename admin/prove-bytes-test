@@ -203,6 +203,8 @@ done 3>&1
             ("admin/wrapper-abi/manifest.py", "", "edit", {"bytes", "lean"}),
             ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
+            ("admin/memory-budget", "", "edit", set(baseline)),
+            ("admin/lean-slot", "", "edit", set()),
             ("thirdparty/s2n-bignum/RIND.md", "", "edit", set(baseline)),
         ]:
             with self.subTest(name=name, old=old):

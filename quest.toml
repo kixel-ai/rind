@@ -273,6 +273,7 @@ inputs = [
   "admin/lean-modules",
   "admin/lean-copies",
   "admin/lean-modules-test",
+  "admin/lean-slot",
   "admin/lean-translations",
   "admin/lean-translations-test",
   "admin/ledger",

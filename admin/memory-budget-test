@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks admin/memory-budget against fake /proc and cgroup v2 trees."""
+"""Checks admin/memory-budget and admin/lean-slot against fake /proc and cgroup v2 trees."""
 
 import faulthandler
 import os
@@ -134,12 +134,31 @@ hold_lean_host() {
 }
 release_lean_host() { flock -u "$lean_host_fd"; }
 """
+# The locks a checkout from before slot three takes, at its boldest: it refuses
+# no run for memory.
+TWO_SLOT_HOLD = """
+hold_lean_host() {
+    local name said=
+    while true; do
+        for name in lean lean-2; do
+            exec {lean_host_fd}>"$XDG_CACHE_HOME/rind/locks/$name.lock"
+            ! flock -n "$lean_host_fd" || return 0
+            exec {lean_host_fd}>&-
+        done
+        [[ -n $said ]] || echo "admin/prove: waiting for another local Lean proof: both of two slots are taken" >&2
+        said=1
+        sleep 0.1
+    done
+}
+release_lean_host() { flock -u "$lean_host_fd"; }
+"""
+HOLDS = {"old": OLD_HOLD, "two-slot": TWO_SLOT_HOLD}
 # The slots' and budget's part of admin/prove.
 SOURCE = r"""
 source <(sed -n -e '/^check_count() {/,/^}/p' \
     -e '/^check_count RIND_PROVE_BUDGET_MINUTES/,/^hold() {/ { /^hold() {/!p; }' admin/prove)
 """
-# A `python3` that runs admin/memory-budget by the host's fake clock and tree.
+# A `python3` that runs admin/lean-slot by the host's fake clock and tree.
 # Each time it goes back to sleep it writes the last time it read to `idle`.
 PYTHON = f"""#!{sys.executable}
 import io, os, runpy, select, signal, sys, time
@@ -175,11 +194,7 @@ RUN = r"""
 set -euo pipefail
 unset GITHUB_ACTIONS
 root=$PWD
-if [[ $1 == old ]]; then
-    eval "$OLD_HOLD"
-else
-    eval "$SOURCE"
-fi
+eval "$SOURCE"
 read -r _
 SECONDS=$ELAPSED
 hold_lean_host
@@ -211,9 +226,9 @@ class LeanRun:
         self.host, self.kind, self.number = host, kind, host.runs
         self.budget = env.get("RIND_PROVE_BUDGET_MINUTES", "240")
         self.process = subprocess.Popen(
-            [shutil.which("bash"), "-c", RUN, "run", kind], cwd=ROOT, text=True, bufsize=1,
-            env={**os.environ, "XDG_CACHE_HOME": str(host.cache), "OLD_HOLD": OLD_HOLD, "FAKE_ROOT": str(host.root / str(host.runs)),
-                 "SOURCE": SOURCE, "PATH": f"{host.root}:{os.environ['PATH']}", "FAKE_CLOCK": str(host.root / "clock"), "ELAPSED": str(elapsed),
+            [shutil.which("bash"), "-c", RUN, "run"], cwd=ROOT, text=True, bufsize=1,
+            env={**os.environ, "XDG_CACHE_HOME": str(host.cache), "XDG_CONFIG_HOME": str(host.config), "FAKE_ROOT": str(host.root / str(host.runs)),
+                 "SOURCE": HOLDS.get(kind, SOURCE), "PATH": f"{host.root}:{os.environ['PATH']}", "FAKE_CLOCK": str(host.root / "clock"), "ELAPSED": str(elapsed),
                  # Leaves the real `quest gate` scope this test runs in uncapped.
                  "RIND_SUBSHELL_MEMORY_MAX": "0", **env},
             # A group of its own, which a test can stop as `quest gate` stops its command.
@@ -282,15 +297,18 @@ class LeanRun:
 
 
 class Host:
-    def __init__(self, available=200 * GiB, slice_high=None):
+    def __init__(self, available=200 * GiB, slice_high=None, limit=None):
         self.directory = TemporaryDirectory(dir=ROOT / ".tmp")
         self.root = Path(self.directory.name)
         self.cache = self.root / "cache"
+        self.config = self.root / "config"
         self.cgroups = self.root / "cgroup"
         self.runs, self.live = 0, []
         (self.cache / "rind/locks").mkdir(parents=True)
         self.available(available)
         self.clock(0)
+        if limit is not None:
+            self.limit(limit)
         write(self.root / "python3", PYTHON)
         (self.root / "python3").chmod(0o755)
         if slice_high:
@@ -300,6 +318,16 @@ class Host:
     def clock(self, seconds):
         write(self.root / "clock.new", str(seconds))
         (self.root / "clock.new").replace(self.root / "clock")
+
+    def limit(self, value):
+        """Set how many runs may prove at once, or None for what an unconfigured
+        host allows. Replaced whole, as TESTING.md says to."""
+        config = self.config / "rind/lean-slots"
+        if value is None:
+            config.unlink()
+        else:
+            write(config.with_suffix(".new"), f"{value}\n")
+            config.with_suffix(".new").replace(config)
 
     def available(self, value):
         # Replaced whole, since a waiting run may be reading it.
@@ -329,31 +357,144 @@ def wait(host, reason, *args, **kwargs):
     return run
 
 
-def three_runs():
-    """Two capped runs share the host, a third waits, and either slot reopens."""
+def two_slots():
+    """Two capped runs share a host that says nothing else, though slot three is
+    free. A third waits, and either slot reopens."""
     with Host() as host:
         first, second = start(host, "lean"), start(host, "lean-2")
-        third = wait(host, "both slots are taken")
+        third = wait(host, "every slot is taken")
         second.release()
         third.expect_held("lean-2")
-        fourth = wait(host, "both slots are taken")
+        fourth = wait(host, "every slot is taken")
         first.release()
         fourth.expect_held("lean")
 
 
+def three_slots():
+    """On a host that allows three, a fourth waits, and each slot reopens."""
+    with Host(limit=3) as host:
+        runs = {slot: start(host, slot) for slot in ("lean", "lean-2", "lean-3")}
+        for slot in ("lean-3", "lean", "lean-2"):
+            waiting = wait(host, "every slot is taken")
+            runs[slot].release()
+            waiting.expect_held(slot)
+            runs[slot] = waiting
+
+
+def counts_every_run():
+    """Whichever slot a run takes, it counts the growth of both others."""
+    with Host(130 * GiB, limit=3) as host:
+        runs = {slot: start(host, slot) for slot in ("lean", "lean-2")}
+        for slot in ("lean-3", "lean-2", "lean"):
+            if slot in runs:
+                runs[slot].release()
+            waiting = wait(host, "may use 120 GiB more, and only 114 GiB is free")
+            host.available(200 * GiB)
+            waiting.expect_held(slot)
+            host.available(130 * GiB)
+            runs[slot] = waiting
+
+
+def limit_changes():
+    """Waiting runs follow the host's limit, and running ones go on. Back at two,
+    none starts until fewer than two run, whichever slots those hold."""
+    with Host(limit=3) as host:
+        first, second, third = (start(host, slot, env=LONG) for slot in ("lean", "lean-2", "lean-3"))
+        fourth = wait(host, "every slot is taken", env=LONG)
+        host.limit(None)
+        host.clock(5)
+        fourth.expect_unchanged()
+        second.release()
+        host.clock(10)
+        fourth.expect_unchanged()
+        host.clock(15)
+        first.release()
+        assert "after waiting 15 s" in fourth.expect_held("lean")
+        # Now slots one and three run, and slot two is free.
+        fifth = wait(host, "every slot is taken", env=LONG)
+        host.clock(20)
+        fifth.expect_unchanged()
+        host.clock(25)
+        third.release()
+        assert "after waiting 10 s" in fifth.expect_held("lean-2")
+        sixth = wait(host, "every slot is taken", env=LONG)
+        host.limit(3)
+        sixth.expect_held("lean-3")
+
+
+def rejects_limit():
+    """At the start and while waiting."""
+    with Host() as host:
+        for value in ("1", "4", "three", ""):
+            host.limit(value)
+            LeanRun(host).expect_exit(2, f"rind/lean-slots must hold 2 or 3, not '{value}'", "no Lean proof ran")
+        host.limit(2)
+        start(host, "lean"), start(host, "lean-2")
+        waiting = wait(host, "every slot is taken")
+        host.limit("three")
+        waiting.expect_exit(2, "must hold 2 or 3, not 'three'", "no Lean proof ran")
+
+
+def keeps_its_place():
+    """Slot one goes to whoever has waited for it longest."""
+    with Host(limit=3) as host:
+        first, *_ = (start(host, slot) for slot in ("lean", "lean-2", "lean-3"))
+        host.clock(1)
+        waiting = []
+        for _ in range(2):
+            waiting.append(wait(host, "every slot is taken"))
+            waiting[-1].expect_unchanged()
+        first.release()
+        waiting[0].expect_held("lean")
+        waiting[0].release()
+        waiting[1].expect_held("lean")
+
+
+def refused_runs_give_way():
+    """With room for one, two waiting beside free slots never block each other."""
+    with Host(60 * GiB, limit=3) as host:
+        first = start(host, "lean")
+        host.clock(1)
+        waiting = []
+        for _ in range(2):
+            waiting.append(wait(host, "may use"))
+            waiting[-1].expect_unchanged()
+        for before, after in zip((first, *waiting), waiting):
+            before.release()
+            after.expect_held("lean")
+
+
 def mixed_scripts():
-    """Old scripts exclude each other, so they and new ones never exceed two."""
+    """Scripts from before slot two exclude each other, so they and new ones
+    never exceed the host's two."""
     with Host() as host:
         old, new = start(host, "lean", "old"), start(host, "lean-2")
         old_waiter = wait(host, "lean.lock", "old")
-        new_waiter = wait(host, "both slots are taken")
+        new_waiter = wait(host, "every slot is taken")
         new.release()
         new_waiter.expect_held("lean-2")
         old.release()
         old_waiter.expect_held("lean")
-        last = wait(host, "both slots are taken")
+        last = wait(host, "every slot is taken")
         old_waiter.release()
         last.expect_held("lean")
+
+
+def mixed_with_three():
+    """Nor do checkouts of every age exceed three."""
+    with Host(limit=3) as host:
+        old, two_slot, new = start(host, "lean", "old"), start(host, "lean-2", "two-slot"), start(host, "lean-3")
+        waiting = wait(host, "both of two slots", "two-slot"), wait(host, "every slot is taken")
+        new.release()
+        waiting[1].expect_held("lean-3")
+        two_slot.release()
+        waiting[0].expect_held("lean-2")
+        last = wait(host, "every slot is taken")
+        old.release()
+        last.expect_held("lean")
+        old_waiter = wait(host, "lean.lock", "old")
+        last.release()
+        old_waiter.expect_held("lean")
 
 
 def take_turns(reason, available=200 * GiB, slice_high=None, running={}, waiting={}):
@@ -396,12 +537,12 @@ def cancelled_waiter():
     with Host() as host:
         first, second = start(host, "lean"), start(host, "lean-2")
         for stop in (lambda run: run.process.terminate(), lambda run: os.killpg(run.process.pid, signal.SIGTERM)):
-            waiting = wait(host, "both slots are taken")
+            waiting = wait(host, "every slot is taken")
             host.clock(90)
             stop(waiting)
             waiting.expect_exit(-15, "stopped from outside after waiting", "no Lean proof ran")
         # Its helper, stopped while it still writes the line that says it waits.
-        waiting = wait(host, "both slots are taken", env={"STOP_IN_WRITE": "1"})
+        waiting = wait(host, "every slot is taken", env={"STOP_IN_WRITE": "1"})
         waiting.expect_exit(143, "stopped from outside after waiting", "no Lean proof ran")
         first.release()
         second.release()
@@ -414,14 +555,14 @@ def budget_starts_at_slot():
     frees the slot."""
     with Host() as host:
         first, second = start(host, "lean", env=LONG), start(host, "lean-2", env=LONG)
-        waiting = wait(host, "both slots are taken")
+        waiting = wait(host, "every slot is taken")
         host.clock(5 * HOUR)
         second.release()
         assert "took Lean slot 2 after waiting 18000 s" in waiting.expect_held("lean-2")
         waiting.say("prove", "proving")
         host.clock(9 * HOUR - 1)
         waiting.expect_unchanged()
-        next_run = wait(host, "both slots are taken")
+        next_run = wait(host, "every slot is taken")
         host.clock(9 * HOUR)
         waiting.expect_exit(124, "timed out while proving, 240 minutes after")
         next_run.expect_held("lean-2")
@@ -437,7 +578,7 @@ def gives_up_waiting():
             (dict(env={"RIND_PROVE_BUDGET_MINUTES": "600"}), 1),
         ):
             host.clock(0)
-            waiting = wait(host, "both slots are taken", **kwargs)
+            waiting = wait(host, "every slot is taken", **kwargs)
             host.clock(hours * HOUR - 60)
             waiting.expect_unchanged()
             host.clock(hours * HOUR)
@@ -472,12 +613,13 @@ if sys.platform == "linux":
     # Together, since each mostly waits for a run to look at its slots again.
     with ThreadPoolExecutor(16) as pool:
         for scenario in [
-            *map(pool.submit, (three_runs, mixed_scripts, counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter,
+            *map(pool.submit, (two_slots, three_slots, counts_every_run, limit_changes, rejects_limit, keeps_its_place,
+                                refused_runs_give_way, mixed_scripts, mixed_with_three, counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter,
                                 budget_starts_at_slot, gives_up_waiting, own_status, stopped_proof)),
-            pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
+            pool.submit(take_turns, "a running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
-            pool.submit(take_turns, "the two may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),
-            pool.submit(take_turns, "the two may use 80 GiB more, and only 77 GiB is free", slice_high=88 * GiB),
+            pool.submit(take_turns, "may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),
+            pool.submit(take_turns, "may use 80 GiB more, and only 77 GiB is free", slice_high=88 * GiB),
         ]:
             scenario.result()
 

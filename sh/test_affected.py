@@ -26,6 +26,8 @@ TASKS_ONLY = matcher([
     "admin/external-kernels",
     # Importers of code whose output prove.yml checks instead.
     "admin/import-aws-lc", "admin/import-boringssl", "admin/import-openssl", "admin/import-sail",
+    # Shares a host between local runs, while CI's take no slot.
+    "admin/lean-slot",
     # Manifests and ignore rules the ledger only lists.
     "admin/**/Cargo.toml", "admin/**/.gitignore",
 ])

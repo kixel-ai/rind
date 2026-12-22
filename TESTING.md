@@ -1305,10 +1305,32 @@ more. None of these is a proof failure.
 
 One user's local Lean runs take turns across checkouts. On Linux two run at
 once when each has a memory cap and the host has room for both to grow to it
-(`admin/memory-budget --lean-slot`). `sh/subshell.sh prove` and, inside
+(`admin/lean-slot`). `sh/subshell.sh prove` and, inside
 `quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`). An
 uncapped run, or one from a checkout before the second slot, runs alone or
 beside a run already admitted. A waiting run says why it waits.
+
+A Linux host can allow a third:
+
+```shell
+mkdir -p ~/.config/rind && echo 3 >~/.config/rind/lean-slots.new && mv ~/.config/rind/lean-slots{.new,}
+rm ~/.config/rind/lean-slots # Back to two.
+```
+
+The file is under `$XDG_CONFIG_HOME` where that is set, and any value but `2`
+or `3` is an error. Waiting runs follow a change within seconds. Running ones go
+on, so after going back to two, none starts until fewer than two run.
+
+The memory check still applies, counting every running proof at its cap. Three
+40 GiB caps need 120 GiB within 7/8 of the host's available memory and of each
+slice above them, so a third never starts beside two under a `background.slice`
+whose `memory.high` is below 137.2 GiB.
+
+Checkouts from before the third slot ignore the file and know only the first
+two. Mixed with newer ones they never run more than three, but they don't see
+who holds the third slot: such a run can start beside it without counting the
+memory it may still use, and can be the third on a host back at two. Merge
+`main` into the active checkouts first.
 
 On aarch64 macOS, `just prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,
