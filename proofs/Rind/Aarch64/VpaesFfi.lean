@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Abi
+public import Rind.Aarch64.VpaesAbi
 public import Rind.Aarch64.Aes.Funs
 public import Rind.ValeBytes
 @[expose] public section

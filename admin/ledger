@@ -482,11 +482,12 @@ def render():
         listed = []
         for family in families:
             name = f"{rule}.{family}"
-            if not named(file, name):
-                sys.exit(f"error: the ledger expects `{file}:{name}`")
+            source = "Aarch64/VpaesAbi.lean" if arch == "Aarch64" and family in ("vpaes", "ghashneon") else file
+            if not named(source, name):
+                sys.exit(f"error: the ledger expects `{source}:{name}`")
             if f"rind.{arch.lower()}.{name}" not in checks:
                 sys.exit(f"error: missing #check_spec_boundary for {arch}.{name}")
-            listed.append(f"`{arch}/Abi::{name}`")
+            listed.append(f"`{source.removesuffix('.lean')}::{name}`")
         rows.append(f"| unaudited | Rust calls to Lean-verified assembly | {', '.join(listed)} | "
                     "Audit each closed family separately on this architecture, including entry layouts, "
                     "permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. "
