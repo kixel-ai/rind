@@ -297,22 +297,29 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
         raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
     if missing := roots - statements.keys():
         raise ValueError(f"the kernel replay read no statement of {sorted(missing)}")
+    outright = unconditional(statements)
     evidence = {
         root: {
             "blockers": sorted(blockers[root]),
-            "assumes": assumptions(root, statements),
+            "assumes": assumptions(root, statements, outright),
         }
         for root in sorted(roots)
     }
     return evidence, stated_modules
 
 
-def assumptions(owner, statements):
+def unconditional(statements):
+    """The pinned theorems that hold without a condition on their own variables,
+    since a proof under one is not a proof for all of them."""
+    return {name for name, s in statements.items() if not any(map(conditional, s["assumes"]))}
+
+
+def assumptions(owner, statements, outright):
     """What it takes to accept all the theorem `owner` assumes, each noting the
     predicates its conclusion makes that condition `within`."""
     return deduplicate([
         r | ({"within": [format_name(p) for p in a["within"]]} if a.get("within") else {})
-        for a in statements[owner]["assumes"] for r in requirements(a, statements, owner)
+        for a in statements[owner]["assumes"] for r in requirements(a, statements, owner, outright)
     ])
 
 
@@ -397,7 +404,7 @@ def head(e):
     return e
 
 
-def requirements(node, statements, owner, within=None):
+def requirements(node, statements, owner, outright, within=None):
     """What it takes to accept one assumption of the theorem `owner`, all of it.
 
     A requirement names the assumption and `by`, the pinned theorems that
@@ -408,7 +415,7 @@ def requirements(node, statements, owner, within=None):
       choice of algorithm does;
     - it says only what the machine and system return (`ENVIRONMENT`);
     - it restricts an input as `INPUT_PRECONDITIONS` reviewed;
-    - a pinned theorem proves it outright;
+    - one of the `unconditional` pinned theorems, `outright`, proves it;
     - it is an invariant of a value of rind's own type, such as a key, or a
       predicate that runs no code, and a pinned theorem establishes it,
       normally the value's constructor. Where `owner` only preserves it, as a
@@ -425,8 +432,6 @@ def requirements(node, statements, owner, within=None):
     predicate = node["predicate"] and tuple(node["predicate"])
     if predicate and not code and not node["closed"] and untargeted(predicate) in INPUT_PRECONDITIONS:
         return []
-    # A proof under a condition on its own variables is not one for all of them.
-    outright = {name for name, s in statements.items() if not any(map(conditional, s["assumes"]))}
     by = {name for name in outright if any(covers(c, node["expr"], True) for c in statements[name]["concludes"])}
     # Only constructors make a value of rind's own type, so what each result
     # satisfies, every such value does. A routine's contract for one length,
@@ -445,7 +450,7 @@ def requirements(node, statements, owner, within=None):
     if node["parts"] and not node.get("carries"):
         if predicate and invariant(node):
             return [result]
-        parts = deduplicate([r for part in node["parts"] for r in requirements(part, statements, owner, name)])
+        parts = deduplicate([r for part in node["parts"] for r in requirements(part, statements, owner, outright, name)])
         # Only its parts can prove it where no theorem proves the whole.
         return [result | {"parts": parts}] if parts and by else parts
     # An equation or a bound on the theorem's inputs.
