@@ -4,7 +4,7 @@ use crate::Error;
 use crate::error::KeyFormatError;
 use crate::high::asn1::{self, Type, pkix};
 use crate::high::pkcs8;
-use crate::low::{Entry, Zeroable, ct};
+use crate::low::{Entry, ct, zeroable};
 use crate::mid::ed448;
 use crate::mid::rng::{RandomSource, SystemRandom};
 
@@ -12,7 +12,8 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 #[derive(Clone, Debug)]
 pub(crate) struct Ed448VerifyingKey(ed448::VerifyingKey);
 
-impl Zeroable for Ed448VerifyingKey {}
+// SAFETY: an `ed448::VerifyingKey`, which is `Zeroable`.
+zeroable!(unsafe impl Zeroable for Ed448VerifyingKey);
 
 impl Ed448VerifyingKey {
     /// Encode in `SubjectPublicKeyInfo` DER format (RFC 8410, `id-Ed448`).

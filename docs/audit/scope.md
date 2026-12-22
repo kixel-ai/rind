@@ -111,7 +111,11 @@ is authoritative.
 | `rind` crate root: public API and errors | 7 | 2,580 | 0 |
 | **Total** | **2,601** | **655,573** | **725,400** |
 
-Lean `axiom` declarations: 407 in 65 files. `sorry`: 0.
+The command also counts the Lean `axiom` declarations and any `sorry`.
+[`proofs/allowed-axioms.jsonl`](../../proofs/allowed-axioms.jsonl) lists the
+reviewed ones a proof may use beyond Lean's three standard axioms and the
+separately checked `bv_decide` certificates, as
+[the ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger) explains.
 
 **Phase 2: follow-on**
 

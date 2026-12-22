@@ -131,12 +131,25 @@ mod tests {
         assert!(ran > 0);
     }
 
-    // The host selects only one Keccak variant. BINSEC stubs both, with
-    // and without the cached hash, even when SHA-3 instructions are denied.
+    // `mid::mlkem::ct_qemu_mlkem768_vg` traces the variant Linux picks, never
+    // Apple's, which `admin/ct-qemu` traces here: a secret message to a fixed
+    // key, with its hash and without.
     #[test]
-    #[ignore = "admin/ct-binsec runs it under BINSEC"]
-    fn ct_binsec_mlkem768_vg_aarch64() {
-        use crate::low::{ct, ct_binsec};
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_mlkem768_keccak_sha3() {
+        use crate::low::ct_qemu;
+
+        let vg = Encaps::check().expect("SHA3");
+        let seed = ct_qemu::seed().to_le_bytes();
+        let m = core::array::from_fn(|i| seed[i % seed.len()]);
+        let (ek, h) = fixed_key();
+        for h in [None, Some(&h)] {
+            assert!(ct_qemu::traced(|| vg.encaps_with(true, &ek, h, &m)).is_some());
+        }
+    }
+
+    /// The encapsulation key from a fixed seed, and its hash.
+    fn fixed_key() -> ([u8; 1184], [u8; 32]) {
         use crate::mid::mlkem::{DecapKey, MlKem768};
 
         let ek = *DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64])
@@ -144,7 +157,17 @@ mod tests {
             .as_bytes();
         let mut h = Sha3_256Context::new();
         h.update(&ek);
-        let h = h.finish();
+        (ek, h.finish())
+    }
+
+    // The host selects only one Keccak variant. BINSEC stubs both, with
+    // and without the cached hash, even when SHA-3 instructions are denied.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_mlkem768_vg_aarch64() {
+        use crate::low::{ct, ct_binsec};
+
+        let (ek, h) = fixed_key();
         let vg = Encaps(HaveSha3::for_binsec());
         ct_binsec::checked(|| {
             let m = ct::into_secret([0; 32]);

@@ -56,6 +56,7 @@ on:
       - admin/ledger
       - admin/lean-modules
       - admin/lean-copies
+      - admin/lean-translations
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test
@@ -76,8 +77,12 @@ on:
       - admin/spec-tests/list-core-models.lean
       - admin/simd-vectors.rs
       - admin/avx512-vectors.rs
+      - admin/neon-vectors.rs
       - admin/drop-glue
       - admin/drop-glue.rs
+      - admin/drop-glue-test
+      - admin/drop-manifest
+      - rind-tests/tests/zeroing.rs
       - admin/drop-cosim
       - admin/drop-cosim.rs
       - admin/linked-words
@@ -127,6 +132,11 @@ on:
       - .github/workflows/prove.yml
       - .github/actions/nix/**
       - .github/actions/prove/**
+      # Prose no proof reads, last, since a later match would include it again.
+      # See PROOF_DOCS in admin/lean_dependencies.py.
+      - '!proofs/README.md'
+      - '!proofs/docs/*.md'
+      - '!proofs/ledger/*.md'
 
 permissions:
   contents: read

@@ -313,7 +313,8 @@ impl<P: Params> Drop for KeyPair<P> {
     }
 }
 
-impl<P: Params> low::Zeroable for KeyPair<P> {}
+// SAFETY: every `Params`' `SecretKey` is a byte array.
+low::zeroable!(unsafe impl<P: Params> Zeroable for KeyPair<P>);
 
 /// Verifies `signature` over `prefix || message` under public key `pk`:
 /// FIPS 205's `slh_verify_internal`, which pure SLH-DSA calls with the

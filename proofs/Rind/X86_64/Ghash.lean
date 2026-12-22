@@ -1,8 +1,9 @@
 module
 public import Rind.X86_64.Aes.Funs
-public import Rind.GhashSpec
+public import Rind.GcmSpec
 public import Rind.SymCrypt.Clmul
 public import Rind.ValeBytes
+public import Rind.Aes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -120,12 +121,61 @@ theorem mul_eq (a b : BitVec 128) : low.x86_64.ghash._mul a b = ok (mulModel a b
 
 /-- The key `h`'s powers, H^8 down to H, as `ClmulTable::powers` returns them. -/
 def clmulPowers (h : BitVec 128) : low.x86_64.ghash.Clmul :=
-  Std.Array.make 8#usize (ghashPowers h).reverse (by simp [ghashPowers])
+  Std.Array.make 8#usize ((ghashPowers h).reverse.map storeBytes) (by simp [ghashPowers])
+
+theorem load_eq (b : Std.Array Std.U8 16#usize) : low.x86_64.aes.load b = ok (loadBytes b.val) := by
+  simp only [low.x86_64.aes.load, lift, core.num.U128.from_le_bytes, bind_ok, u128_to_m128i_eq, loadBytes,
+    leBytesToQuad32]
+  congr 1
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp [hi]
+
+theorem decode_store (x : BitVec 128) : decodeKeyBlock (storeBytes x) = x := load_store x
+
+theorem store_decode (x : Std.Array U8 16#usize) : storeBytes (decodeKeyBlock x) = x := by
+  apply Std.Array.ext
+  simp only [storeBytes, decodeKeyBlock, Std.Array.from_val, leQuad32ToBytes_leBytesToQuad32' (x.val.map U8.bv) (by simp),
+    List.map_map, Function.comp_def]
+  exact List.map_id _
+
+theorem decode_stored (xs : List (BitVec 128)) :
+    (xs.map storeBytes).map decodeKeyBlock = xs := by
+  simp [List.map_map, Function.comp_def, decode_store]
+
+theorem store_eq (v : BitVec 128) : low.x86_64.aes.store v = ok (storeBytes v) := by
+  have h64 : (64#i32).val ≥ 0 := by decide
+  have t64 : (64#i32).toNat = 64 := by decide
+  simp only [low.x86_64.aes.store, core.core_arch.x86_64.sse2._mm_cvtsi128_si64,
+    core.core_arch.x86.sse2._mm_unpackhi_epi64, lift, IScalar.hcast, core.convert.num.FromU128U64.from,
+    HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, h64, ite_true, t64, UScalar.shiftLeft, bind_ok,
+    UScalarTy.numBits, show 64 < 128 by decide]
+  have e : ((((lane64 (lane64 v 1 ++ lane64 v 1) 0).signExtend 64).setWidth 128).shiftLeft 64 |||
+      ((lane64 v 0).signExtend 64).setWidth 128 : BitVec 128) = v := by
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    simp only [lane64, BitVec.getLsbD_or, BitVec.getLsbD_setWidth, BitVec.getLsbD_signExtend,
+      BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, BitVec.shiftLeft_eq, BitVec.getLsbD_shiftLeft]
+    by_cases h : i < 64
+    · simp [h, hi]
+    · simp [h, hi, show i - 64 < 64 by omega, show 64 + (i - 64) = i by omega, show i - 64 < 128 by omega]
+  have hbv : ∀ x : BitVec 64, U64.bv (UScalar.mk x) = x := fun _ => rfl
+  have hor : ∀ x y : BitVec 128, (@UScalar.mk .U128 x ||| @UScalar.mk .U128 y) = @UScalar.mk .U128 (x ||| y) :=
+    fun _ _ => rfl
+  simp only [hbv, hor, e]
+  simp only [core.num.U128.to_le_bytes, storeBytes, toLEBytes_eq]
+
+private theorem store_power (v : BitVec 128) :
+    low.x86_64.ghash.ClmulTable.powers.closure.Insts.CoreOpsFunctionFnMutTuple__m128iArrayU816.call_mut
+      () v = ok (storeBytes v, ()) := by
+  have h := congrArg (fun r => Aeneas.Std.bind r (fun a => ok (a, ()))) (store_eq v)
+  simpa only [low.x86_64.aes.store, Std.bind_assoc, lift, bind_ok,
+    low.x86_64.ghash.ClmulTable.powers.closure.Insts.CoreOpsFunctionFnMutTuple__m128iArrayU816.call_mut] using h
 
 theorem powers_eq (h : Std.U128) : low.x86_64.ghash.ClmulTable.impl.powers h = ok (clmulPowers h.bv) := by
   simp only [low.x86_64.ghash.ClmulTable.impl.powers, u128_to_m128i_eq, big_endian_eq,
     mul_eq, bind_ok, clmulPowers, ghashPowers, List.reverse_cons, List.reverse_nil, List.nil_append,
     List.cons_append]
+  simp [core.array.Array.map, store_power]
+  rfl
 
 theorem clmul_new_eq (h : Std.U128) (hw : low.x86_64.cpu.HaveAesHardware) :
     low.x86_64.ghash.ClmulTable.new h hw = ok { powers := clmulPowers h.bv } := by
@@ -138,18 +188,19 @@ def valeHkeys (h : BitVec 128) (p : List (BitVec 128)) : List (BitVec 128) :=
 
 theorem kernel_new_eq (h : Std.U128) (p : List (BitVec 128)) (hp : p.length = 8)
     (tok : low.x86_64.cpu.HaveAvxMovbeForAesGcm) :
-    low.x86_64.aes_gcm_avx.AvxKernel.new (Std.Array.make 8#usize p.reverse (by simp [hp])) h tok =
-      ok { hkeys := Std.Array.make 8#usize (valeHkeys h.bv p) (by simp [valeHkeys]), token := tok } := by
+    low.x86_64.aes_gcm_avx.AvxKernel.new
+        (Std.Array.make 8#usize (p.reverse.map storeBytes) (by simp [hp])) h tok =
+      ok { hkeys := Std.Array.make 8#usize ((valeHkeys h.bv p).map storeBytes) (by simp [valeHkeys]), token := tok } := by
   unfold low.x86_64.aes_gcm_avx.AvxKernel.new low.x86_64.ghash.Clmul.vale_hkeys
   match p, hp with
   | [p0, p1, p2, p3, p4, p5, p6, p7], _ =>
-  simp [Std.Array.index_usize, u128_to_m128i_eq, low.x86_64.ghash.zero,
-    core.core_arch.x86.sse2._mm_setzero_si128, valeHkeys]
+  simp [Std.Array.index_usize, valeHkeys, core.num.U128.to_le_bytes, lift, storeBytes, toLEBytes_eq]
+  rfl
 
 /-- `AvxKernel::new` lays `h`'s powers out as Vale reads them. -/
 theorem kernel_new_clmulPowers (h : Std.U128) (tok : low.x86_64.cpu.HaveAvxMovbeForAesGcm) :
     low.x86_64.aes_gcm_avx.AvxKernel.new (clmulPowers h.bv) h tok =
-      ok { hkeys := Std.Array.make 8#usize (valeHkeys h.bv (ghashPowers h.bv)) (by simp [valeHkeys]),
+      ok { hkeys := Std.Array.make 8#usize ((valeHkeys h.bv (ghashPowers h.bv)).map storeBytes) (by simp [valeHkeys]),
            token := tok } :=
   kernel_new_eq h (ghashPowers h.bv) (by simp [ghashPowers]) tok
 

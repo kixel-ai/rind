@@ -75,4 +75,5 @@ impl Drop for NeonTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for NeonTable {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for NeonTable {}

@@ -75,7 +75,7 @@ theorem aes_gcm_new_vale_spec (h : RunsValeAesGcm) (alg : Algorithm) (key : Slic
         first
         | exact absurd hwk_is.1 (by decide)
         | simp [kw, seqNat8ToSeqNat32LE_length, hl, nk]
-    · simp only [Std.Array.make_val]
+    · simp only [Std.Array.make_val, decode_stored]
       have := valeHkeys_spec (core.num.U128.from_be_bytes
         (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0)))).bv
       rw [from_be_bytes_store] at this ⊢; assumption
