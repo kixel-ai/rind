@@ -135,6 +135,8 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/MlDsaApi.lean", "module\npublic import Rind.X86_64.MlDsaRoutines\n")
     write(rind / "Portable/MlDsaRoutines.lean", "module\npublic import Rind.Portable.MlDsa.Funs\n")
     assert select("Rind.Portable.MlDsaApi") == ["Der", "Portable", "Portable.MlDsa"]
+    assert select("Rind.Armv7.MlDsaApi") == ["Armv7", "Armv7.MlDsa", "Der"]
+    assert select("Rind.Armv7.MlDsaRoutines") == ["Armv7", "Armv7.MlDsa", "Der"]
     assert select("Rind.X86_64.MlDsaRoutines") == ["Der", "X86_64", "X86_64.MlDsa"]
     assert select("Rind.Aarch64.MlDsaRoutines") == ["Aarch64", "Aarch64.MlDsa", "Der"]
 

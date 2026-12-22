@@ -6,7 +6,7 @@
 
 ## Plan
 
-The proofs this quest was opened for have landed. ML-DSA-44, ML-DSA-65 and ML-DSA-87 key generation, signing and verification are proven through the API on every x86_64 CPU, with or without AVX2, and on the portable backend, and `benchmarks/verified.toml` registers them as `assumed`.
+The proofs this quest was opened for have landed. ML-DSA-44, ML-DSA-65 and ML-DSA-87 key generation, signing and verification are proven through the API on every x86_64 CPU, with or without AVX2, on armv7, and on the portable backend, and `benchmarks/verified.toml` registers them as `assumed`.
 
 - ✅ Decided 2026-12-20 ([maintainer](https://github.com/kixel-ai/rind/pull/2375#issuecomment-7898367314)): strict, external only. A Rind-authored spec is a foundation only when it is audited upstream or proven equal to one, so ML-DSA stays `?` until an audited FIPS 204 spec exists (rejected: accepting `Rind.MlDsaSpec` on its ACVP and Wycheproof vectors; a Rind-authored Lean port of Galois's Cryptol spec, which would itself be unaudited).
 - `Rind.S2nMlDsa` and `Rind.MlDsaRounding` already prove the spec's NTTs, decompose and use_hint equal to s2n-bignum's HOL Light specs. The parameters, the encodings, the samplers, Power2Round, MakeHint, KeyGen, Sign and Verify have no audited counterpart.
@@ -22,5 +22,4 @@ The proofs this quest was opened for have landed. ML-DSA-44, ML-DSA-65 and ML-DS
 
 ## Related
 
-- [ARMv7 ML-DSA is proven](/quest/m3/verified-armv7/mldsa.md) - reuses the portable proofs, and stays at `?` until this lands
 - [Ground Rind-authored specs in audited upstream specs](/quest/m2/tcb/spec-grounding/README.md) - does the same for the specs that have an audited counterpart

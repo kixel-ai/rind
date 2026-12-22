@@ -3203,3 +3203,64 @@ status = "assumed"
 note = "the compiled proof reaches the generated ARMv7 Keccak and constant-time compare contracts over the unaudited AArch32 model, and the unaudited KEM API hand model in Rind.Armv7.KemModel"
 proof = "rind's Lean proof of ML-KEM key generation, key parsing, encapsulation and decapsulation including implicit rejection, against SymCrypt's FIPS 203 specification. It uses Aeneas's translation of the portable backend's Rust, which armv7 runs, through the polynomial arithmetic and SHA-3 and SHAKE, composed with HOL Light proofs of the ARMv7 integer and NEON Keccak-f wrappers and constant-time compares, with hand models of the KEM API. Drop-time wipes remain opaque. Invalid keys are refused before sampling. Sampling returns exactly when SampleNTT finishes on every required input and diverges otherwise."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.MlDsaApi.new_spec",
+    "rind.armv7.MlDsaApi.verify_44",
+    "rind.armv7.MlDsaApi.verify_44_returns",
+    "rind.armv7.MlDsaApi.verify_65",
+    "rind.armv7.MlDsaApi.verify_65_returns",
+    "rind.armv7.MlDsaApi.verify_87",
+    "rind.armv7.MlDsaApi.verify_87_returns",
+]
+operations = [
+    "mldsa44-verify", "mldsa44-load-verify", "mldsa65-verify", "mldsa65-load-verify",
+    "mldsa87-verify", "mldsa87-load-verify",
+]
+arch = "armv7"
+status = "assumed"
+note = "the proof reaches Rind.MlDsaSpec, rind's own FIPS 204 spec, which no audited spec yet grounds, and the generated ARMv7 Keccak-f and constant-time compare contracts, whose HOL Light proofs are over rind's unaudited AArch32 model"
+proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the parameter sets' Params impls and of the key's expansion cache, which Aeneas cannot translate, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 public key loading and verification, context formatting and the reused expansion included, down to the portable backend's Rust port of mldsa-native's C, which armv7 runs, and OpenSSL's ARMv7 integer and NEON Keccak-f, and its constant-time compares, composed with rind's HOL Light proofs of the object code its build emits, against rind's FIPS 204 spec, giving its result where its ExpandA and SampleInBall finish and running forever where they do not, except that it refuses before sampling a signature of the wrong length or with z out of range"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.MlDsaKeyPair.generate_44",
+    "rind.armv7.MlDsaKeyPair.generate_44_returns",
+    "rind.armv7.MlDsaKeyPair.from_seed_44",
+    "rind.armv7.MlDsaKeyPair.from_seed_44_returns",
+    "rind.armv7.MlDsaKeyPair.generate_65",
+    "rind.armv7.MlDsaKeyPair.generate_65_returns",
+    "rind.armv7.MlDsaKeyPair.from_seed_65",
+    "rind.armv7.MlDsaKeyPair.from_seed_65_returns",
+    "rind.armv7.MlDsaKeyPair.generate_87",
+    "rind.armv7.MlDsaKeyPair.generate_87_returns",
+    "rind.armv7.MlDsaKeyPair.from_seed_87",
+    "rind.armv7.MlDsaKeyPair.from_seed_87_returns",
+]
+operations = ["mldsa44-keygen", "mldsa65-keygen", "mldsa87-keygen"]
+arch = "armv7"
+status = "assumed"
+note = "the proof reaches Rind.MlDsaSpec, rind's own FIPS 204 spec, which no audited spec yet grounds, and the generated ARMv7 Keccak-f contracts, whose HOL Light proofs are over rind's unaudited AArch32 model"
+proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the parameter sets' Params impls and of the key's expansion cache, which Aeneas cannot translate, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation from a seed, the private key's encoding and the public key's tr included, down to the portable backend's Rust port of mldsa-native's C, which armv7 runs, and OpenSSL's ARMv7 integer and NEON Keccak-f, composed with rind's HOL Light proofs of the object code its build emits, against rind's FIPS 204 spec, giving its key pair where its ExpandA and ExpandS finish and running forever where they do not"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.MlDsaSignApi.sign_44",
+    "rind.armv7.MlDsaSignApi.sign_44_returns",
+    "rind.armv7.MlDsaSignApi.sign_65",
+    "rind.armv7.MlDsaSignApi.sign_65_returns",
+    "rind.armv7.MlDsaSignApi.sign_87",
+    "rind.armv7.MlDsaSignApi.sign_87_returns",
+]
+operations = ["mldsa44-sign", "mldsa65-sign", "mldsa87-sign"]
+arch = "armv7"
+status = "assumed"
+note = "the proof reaches Rind.MlDsaSpec, rind's own FIPS 204 spec, which no audited spec yet grounds, and the generated ARMv7 Keccak-f contracts, whose HOL Light proofs are over rind's unaudited AArch32 model"
+proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the parameter sets' Params impls and of the key's expansion cache, which Aeneas cannot translate, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 hedged signing, of a key pair from a seed or the system random source, context formatting and μ included, of the 32 bytes the system random source draws, down to the portable backend's Rust port of mldsa-native's C, which armv7 runs, and OpenSSL's ARMv7 integer and NEON Keccak-f, composed with rind's HOL Light proofs of the object code its build emits, against rind's FIPS 204 spec, giving its signature where its ExpandA, SampleInBall, and rejection loop finish, the last within rind's limit of 65535/ℓ attempts, a fault only where every attempt rejects, and running forever where SampleInBall does not finish, for a key pair whose ExpandA finished when it was generated or loaded"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean"
