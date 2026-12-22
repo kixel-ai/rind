@@ -37,6 +37,8 @@ axiom aapcs64_call.mixadd {isa α Code run} {c : abi.Invocation isa α Code run}
     MixAddLinked c → abi.Sound c
 axiom aapcs64_call.mldsa {isa α Code run} {c : abi.Invocation isa α Code run} :
     MlDsaLinked c → abi.Sound c
+axiom aapcs64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
+    RsaMontLinked c → abi.Sound c
 
 axiom aapcs64_call.vgchacha20 {α} {c : abi.Call VG.AArch64.isa α} :
     VgChaCha20Linked c → abi.Sound c

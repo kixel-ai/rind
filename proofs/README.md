@@ -190,9 +190,9 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | audited | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | unaudited | BAIF's [Subtle contract](curve25519-dalek/ForHumans/Specs/External/Subtle/Contract.lean) | `RustAx.subtle` | Trust Choice conversions and logic, equality, conditional operations and CtOption construction. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
 | unaudited | BAIF's [Zeroize contract](curve25519-dalek/ForHumans/Specs/External/Zeroize/Contract.lean) | `RustAx.zeroize` | Trust the default value, array elements, remaining iterator elements and clearing vectors. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
-| unaudited | Rust calls to Lean-verified assembly | `Aarch64/Abi::aapcs64_call.aesgcm`, `Aarch64/Abi::aapcs64_call.argon2`, `Aarch64/Abi::aapcs64_call.chacha20poly1305`, `Aarch64/Abi::aapcs64_call.compare`, `Aarch64/VpaesAbi::aapcs64_call.ghashneon`, `Aarch64/Abi::aapcs64_call.mixadd`, `Aarch64/Abi::aapcs64_call.mldsa`, `Aarch64/Abi::aapcs64_call.pointselect`, `Aarch64/Abi::aapcs64_call.vgchacha20`, `Aarch64/Abi::aapcs64_call.vgchacha20poly1305`, `Aarch64/Abi::aapcs64_call.vgp256`, `Aarch64/Abi::aapcs64_call.vgp384`, `Aarch64/Abi::aapcs64_call.vgpbkdf2`, `Aarch64/Abi::aapcs64_call.vgrsa`, `Aarch64/Abi::aapcs64_call.vgsha512`, `Aarch64/VpaesAbi::aapcs64_call.vpaes` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
+| unaudited | Rust calls to Lean-verified assembly | `Aarch64/Abi::aapcs64_call.aesgcm`, `Aarch64/Abi::aapcs64_call.argon2`, `Aarch64/Abi::aapcs64_call.chacha20poly1305`, `Aarch64/Abi::aapcs64_call.compare`, `Aarch64/VpaesAbi::aapcs64_call.ghashneon`, `Aarch64/Abi::aapcs64_call.mixadd`, `Aarch64/Abi::aapcs64_call.mldsa`, `Aarch64/Abi::aapcs64_call.pointselect`, `Aarch64/Abi::aapcs64_call.rsamont`, `Aarch64/Abi::aapcs64_call.vgchacha20`, `Aarch64/Abi::aapcs64_call.vgchacha20poly1305`, `Aarch64/Abi::aapcs64_call.vgp256`, `Aarch64/Abi::aapcs64_call.vgp384`, `Aarch64/Abi::aapcs64_call.vgpbkdf2`, `Aarch64/Abi::aapcs64_call.vgrsa`, `Aarch64/Abi::aapcs64_call.vgsha512`, `Aarch64/VpaesAbi::aapcs64_call.vpaes` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
 | unaudited | Rust calls to Lean-verified assembly | `X86_64/Abi::sysv_x86_64_call.affine`, `X86_64/Abi::sysv_x86_64_call.argon2`, `X86_64/Abi::sysv_x86_64_call.chacha20`, `X86_64/Abi::sysv_x86_64_call.chacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.compare`, `X86_64/Abi::sysv_x86_64_call.copyrow`, `X86_64/Abi::sysv_x86_64_call.ghash`, `X86_64/Abi::sysv_x86_64_call.keccak`, `X86_64/Abi::sysv_x86_64_call.mixadd`, `X86_64/Abi::sysv_x86_64_call.mldsa`, `X86_64/Abi::sysv_x86_64_call.rsamont`, `X86_64/Abi::sysv_x86_64_call.sha256x8`, `X86_64/Abi::sysv_x86_64_call.vaescbc`, `X86_64/Abi::sysv_x86_64_call.vgchacha20`, `X86_64/Abi::sysv_x86_64_call.vgchacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.vgpoly1305`, `X86_64/Abi::sysv_x86_64_call.vpaes` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
-| mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements | `Aarch64/Generated/MlDsaRoutines`, `Aarch64/Generated/MlKemRoutines`, `Aarch64/Generated/RsaMont`, `Aarch64/Generated/S2nAesGcm`, `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist`, `Aarch64/Generated/S2nRsa`, `Aarch64/Generated/S2nSha3` | published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables |
+| mixed | s2n-bignum's and mlkem-native's HOL Light theorems of AArch64 assembly, generated from their statements | `Aarch64/Generated/MlDsaRoutines`, `Aarch64/Generated/MlKemRoutines`, `Aarch64/Generated/S2nAesGcm`, `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist`, `Aarch64/Generated/S2nRsa`, `Aarch64/Generated/S2nSha3` | `admin/prove bytes` checks upstream objects and regenerates each axiom from the published statements with `admin/hol-axioms`. Trust the vocabulary, dropped premises, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nAes`, `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks |
 | unaudited | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
 | unaudited | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/Aes`, `Armv7/Generated/HolLight`, `Armv7/Generated/RsaMont` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
@@ -426,33 +426,6 @@ those inputs, in any worktree, restores in under a second.
   48. The routines start their own Mach-O sections, aligned to 32 bytes for
   CTR and 16 for CBC. `admin/apple-bytes` checks them against the Linux
   objects that `Rind/X86_64/AesModesLow.lean`'s theorems cover.
-- `aarch64/bn_mul_mont.ml`: `BN_MUL_MONT_SUBROUTINE_CORRECT`, rind's
-  proof that the naked function `low::aarch64::mont::bn_mul_mont`, aws-lc's
-  Montgomery multiplication, writes the Montgomery product
-  `x * y / 2^(64k) mod m` of its `k`-word operands, as s2n-bignum's
-  `bignum_montmul` states it, given `-m^-1 mod 2^64` and
-  `x * y <= 2^(64k) * m`, for every width from two words up: for `k < 2^58`,
-  a 16-aligned stack pointer, and `z` and the `16k + 128` bytes below the
-  stack pointer disjoint from the code, the inputs, and each other, so `z`
-  may not alias `x`. Apple's copy starts its own 32-byte aligned Mach-O
-  section. `admin/apple-bytes` checks that its bytes match the proven Linux
-  object. At a multiple of four it also needs `x + 32` and `m + 32` not to wrap
-  past `2^64`, since the 4x path reads the carry of adding 32 to those
-  pointers. On arm64 macOS, [XNU sets the maximum user address](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/mach/arm/vm_param.h#L129-L139)
-  to `0x00007ffffe000000`, leaving room even with a tagged top byte.
-  The theorem covers the dispatch, the stack frame, and the
-  callee-saved registers the function restores. It joins one theorem for
-  each routine the dispatch reaches, each with that routine's own frame:
-  `BN_MUL_MONT_GENERIC_SUBROUTINE_CORRECT` for a width that is not a multiple
-  of four, which the width-generic path runs in up to `8k + 72` bytes;
-  `BN_MUL_MONT_MUL4X_SUBROUTINE_CORRECT` for a multiple of four, through
-  `__bn_mul4x_mont` in `8k + 160` bytes, except a multiple of eight with
-  `x = y`; and `BN_MUL_MONT_SQR8X_SUBROUTINE_CORRECT` for that case, the
-  squarings `__bn_sqr8x_mont` runs in `16k + 128` bytes.
-  `Rind/Aarch64/RsaMont.lean` derives the joined theorem from a generated axiom on the
-  wrapper `low::aarch64::mont::mul_mont` and proves rind's `mont_mul` and
-  `mont_sqr` return their products for inputs in `MontArgs`.
-  The function has no relocations.
 - `x86_64/sha256_compress_blocks_shaext.ml` and
   `x86_64/sha256_finish_shaext.ml`: `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`
   and `SHA256_FINISH_SHAEXT_CORRECT`, rind's proofs that the blocks in
@@ -2510,8 +2483,8 @@ none, do not.
   Only X0–X5 and SP are public in the branch and address trace proof.
   The `BnMont*` modules share the word arithmetic in `Rind/Word64.lean`,
   the pass recurrence in `Rind/MontPass.lean` and the final subtraction in
-  `Rind/MontSub.lean` with x86_64. The wrapper still uses the joined HOL
-  Light theorem for all three paths.
+  `Rind/MontSub.lean` with x86_64.
+- [Rind/Aarch64/BnMulMontJoin.lean](Rind/Aarch64/BnMulMontJoin.lean) proves `bn_mul_mont_correct` by joining the generic, 4x and sqr8x paths, and `bn_mul_mont_sail` lifts it to Arm's Sail model through `BnMontSail`'s `SailRun` and `SailCT`. The wrapper applies `aapcs64_call.rsamont` to the Sail theorem, so the call boundary trusts Sail's semantics, the `RindRelated` entry and exit correspondence and the loaded words `admin/linked-words` checks, not RindIsa's. Its entry conditions are in [RsaMontBinding.lean](Rind/Aarch64/RsaMontBinding.lean). The binding retains trusted Linux and macOS user-space address bounds for the 4x path's `x + 32` and `m + 32`: the [maintainer approved](https://github.com/kixel-ai/rind/pull/934#issuecomment-7405171090) Linux's, and on arm64 macOS [XNU sets the maximum user address](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/mach/arm/vm_param.h#L129-L139) to `0x00007ffffe000000`, leaving room even with a tagged top byte.
 - [Rind/Aarch64/BnMul4xMont.lean](Rind/Aarch64/BnMul4xMont.lean) proves
   `bn_mul4x_mont_correct` for the same program when `k < 2^58` is a nonzero
   multiple of four, except a multiple of eight with `x = y`, which squares.
@@ -2534,6 +2507,8 @@ none, do not.
   paired Sail runs through RET. Every graph label is checked against
   `BnMulMont.code`. Equal model traces determine the same fetched PCs and
   data addresses. The square also retains its weaker trace precondition.
+  `SailRun` and `SailCT` restate a graph run and its leakage over the
+  machine's own runs from every related, loaded entry.
 - [BignumSail.lean](Rind/Aarch64/BignumSail.lean) combines termination
   and taint proofs for the eight inline bignum blocks. Each run needs
   permission for every limb in its aligned, non-wrapping buffers.
@@ -6135,8 +6110,8 @@ pointer, and a key keeps its encoding in a `WaitOnce`, which
 `Rind/X86_64/RsaDispatch.lean` models for these algorithms and for key
 loading, a load leaving the cell empty. On aarch64 Linux and macOS,
 `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
-products for `MontArgs`'s inputs from the axiom restating
-`BN_MUL_MONT_SUBROUTINE_CORRECT`. `admin/prove` writes the shared verification,
+products for `MontArgs`'s inputs from the Lean `bn_mul_mont_sail` dispatch
+proof on Arm's Sail model through `aapcs64_call`. `admin/prove` writes the shared verification,
 key loading, private operation, signing and OAEP proofs for aarch64 from the
 x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
@@ -7390,10 +7365,9 @@ The x86_64 and AArch64 rules rely on the following.
   register as potentially written, expands SIMD ranges and includes the link
   register for `BL`. Leaf routines allocate their frame with a single
   aligned `SUB SP, SP, #n`. The reader also accepts eight-way GCM
-  decryption's `STP D8, D9, [SP, #-80]!`. The naked compression and Montgomery
-  calls bind their C signatures and use the AAPCS64 frame. The latter keeps
-  the wrapper's length checks and assumes Linux and macOS user addresses
-  leave room to add 32 to the input and modulus pointers.
+  decryption's `STP D8, D9, [SP, #-80]!`. The naked compression calls bind
+  their C signatures and use the AAPCS64 frame. The Montgomery wrapper is
+  generated by `admin/assembly-wrapper-bindings` from the Lean dispatch proof.
 - **AArch64 specializations.** P-256's fixed window of six selects 43 rows
   of 32 affine points from the table argument. The GCM reader checks the
   in-place pointers and bit length, preserves the eight-way address premise,

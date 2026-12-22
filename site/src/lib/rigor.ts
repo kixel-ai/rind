@@ -7,7 +7,7 @@ const testing = (anchor: string) => `${repoUrl}/blob/main/TESTING.md#${anchor}`;
 
 export const intro = [
 	"**LLMs wrote Rind, and you should not blindly trust it.**",
-	"Rind’s proofs rely on a foundation of audited, human-written work. It is fully verified, provided the underlying sources are correct.",
+	"An operation marked **✓** is proven on audited, human-written work alone, and is correct provided those sources are. Most operations aren’t there yet: the [coverage page](/verified) shows what each one still lacks.",
 	"Traditional testing backs the proofs up as defense in depth.",
 ];
 
@@ -77,10 +77,10 @@ const foundations: Group[] = [
 export const assumedTitle = "Also assumed";
 export const assumed = [
 	"**Transliterated specifications** say what the audited originals they copy say, such as Vale’s AES or s2n-bignum’s ML-KEM arithmetic. A specification Rind wrote from a standard counts only once proven equal to an audited one; until then a proof stated in it is a **?**, however many published vectors it passes.",
-	"**The toolchain** (compiler, assembler and linker) preserves the program. Rind checks that the bytes it ships match the bytes proven.",
+	"**The toolchain** (compiler, assembler and linker) preserves the program. For proven assembly, Rind checks that the bytes it ships match the bytes proven. For compiled Rust, it checks only two small constant-time functions and the code that wipes keys, and trusts the compiler for the rest.",
 	"**Dispatch shims**, where Aeneas can’t translate how Rust picks a routine, are small Lean stand-ins quoted from the Rust and checked against it.",
 	"**Calls into proven assembly** are made correctly. An imported proof holds only if its routine gets the right arguments, enough stack space, and buffers that don’t overlap; Rind’s Rust is trusted to provide them.",
-	"**Instruction timing** doesn’t depend on the data. The constant-time proofs show that branches and memory addresses never depend on secrets, but not how long each instruction takes. Rind scans its builds for instructions known to vary, such as division, and turns on Arm’s data-independent timing mode.",
+	"**Instruction timing** doesn’t depend on the data. The constant-time proofs show that branches and memory addresses never depend on secrets, but not how long each instruction takes. Rind scans its builds for instructions known to vary, such as division, and turns on Arm’s data-independent timing mode. [More on side channels](/side-channels)",
 ];
 
 // Checks that back the proofs up, and cover what they don't yet.

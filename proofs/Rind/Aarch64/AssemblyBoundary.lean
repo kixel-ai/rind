@@ -14,6 +14,7 @@ import all Rind.Aarch64.BignumModSubCt
 import all Rind.Aarch64.BignumMuxCt
 import all Rind.Aarch64.BnMul4xMont
 import all Rind.Aarch64.BnMulMont
+import all Rind.Aarch64.BnMulMontJoin
 import all Rind.Aarch64.ChaCha20Poly1305Asm
 import all Rind.Aarch64.ChaCha20Poly1305Open
 import all Rind.Aarch64.ChaCha20Poly1305Seal
@@ -46,6 +47,7 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aapcs64_call.argon2
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
+#check_spec_boundary rind.aarch64.aapcs64_call.rsamont
 #check_spec_boundary rind.aarch64.aapcs64_call.vpaes
 #check_spec_boundary rind.aarch64.aesBlock.correct
 #check_spec_boundary rind.aarch64.aesBlock.constant_time
@@ -73,6 +75,8 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.bignumModSub.constant_time
 #check_spec_boundary rind.aarch64.bignumMux.constant_time
 #check_spec_boundary rind.aarch64.bn.bn_mul4x_mont_correct
+#check_spec_boundary rind.aarch64.bn.bn_mul_mont_correct
+#check_spec_boundary rind.aarch64.bn.bn_mul_mont_sail
 #check_spec_boundary rind.aarch64.bn.bn_mul_mont_generic_correct
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.seal_constant_time
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.open_constant_time

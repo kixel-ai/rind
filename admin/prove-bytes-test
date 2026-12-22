@@ -271,7 +271,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "Aarch64").mkdir(parents=True)
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
-                    out, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks,
+                    out, bindings["rsa_arm"](), sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks,
                     bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     permute_call, store_call, sha256x8_call,
