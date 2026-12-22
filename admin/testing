@@ -67,6 +67,10 @@ TRACED = {
             "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512",
             "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
         ],
+        "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_encaps": ["vg_mlkem768_encaps_avx512", "vg_mlkem768_encaps_h_avx512"],
+        "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_keygen": ["vg_mlkem768_keygen_avx512"],
+        "low::x86_64::mlkem768_vg::tests::ct_sde_mlkem768_decaps": ["vg_mlkem768_decaps_avx512"],
+        "low::x86_64::p256_vg::tests::ct_sde_p256_ifma_ecdh": ["vg_ecdh_p256_ifma"],
         "low::x86_64::aes_ctr::tests::ct_sde_aes_ctr_vaes_avx2": ["vg_aes_ctr_vaes"],
         "low::x86_64::curve25519_ifma::tests::ct_sde_x25519": ["vg_x25519_exchange_ifma"],
         "low::x86_64::curve25519_ifma::tests::ct_sde_x25519_base": ["vg_x25519_base_ifma"],
@@ -96,7 +100,16 @@ TRACED = {
     },
     "aarch64": {
         "low::aarch64::chacha20::test::ct_qemu_chacha20": ["vg_chacha20_apply_sve2"],
-        "low::aarch64::chacha20poly1305::tests::ct_qemu_chacha20poly1305": ["vg_chacha20_poly1305_seal_neon", "vg_chacha20_poly1305_open_neon"],
+        "low::aarch64::chacha20poly1305::tests::ct_qemu_chacha20poly1305": [
+            "vg_chacha20_poly1305_seal_neon",
+            "vg_chacha20_poly1305_open_neon",
+            "vg_chacha20_poly1305_seal_sve2",
+            "vg_chacha20_poly1305_open_sve2",
+        ],
+        "low::aarch64::mlkem768_vg::tests::ct_qemu_mlkem768_keccak_sha3": [
+            "vg_mlkem768_encaps_x2_sha3_keccak_sha3",
+            "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3",
+        ],
         "mid::mlkem::tests::ct_qemu_mlkem768_vg": ["vg_mlkem768_encaps_x2_sha3", "vg_mlkem768_encaps_h_x2_sha3"],
         "high::pbkdf2::tests::ct_qemu_pbkdf2": ["vg_pbkdf2_hmac_sha384_sha512", "vg_pbkdf2_hmac_sha512_sha512"],
         "high::hmac::tests::ct_qemu_hmac_sha512_vg": ["vg_sha512_compress_sha512"],
@@ -126,17 +139,6 @@ PUBLIC = {
     },
     "aarch64": {"vg_mlkem768_check_ek", "vg_ecdsa_p256_verify", "vg_ecdsa_p384_verify", "vg_rsa_public_precompute"},
 }  # fmt: skip
-# Gaps to close, not to add to: https://github.com/kixel-ai/rind/issues/2504.
-UNTRACED = {
-    "x86_64": {
-        "vg_mlkem768_encaps_avx512", "vg_mlkem768_encaps_h_avx512", "vg_mlkem768_keygen_avx512",
-        "vg_mlkem768_decaps_avx512", "vg_ecdh_p256_ifma",
-    },
-    "aarch64": {
-        "vg_chacha20_poly1305_seal_sve2", "vg_chacha20_poly1305_open_sve2",
-        "vg_mlkem768_encaps_x2_sha3_keccak_sha3", "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3",
-    },
-}  # fmt: skip
 # Each routine whose trace was retired, by its leakage theorem, which
 # benchmarks/lean-proofs.json must record as resting on nothing unaudited.
 GROUNDED = {"x86_64": {}, "aarch64": {}}
@@ -154,7 +156,7 @@ def trace_errors(roots, exist, theorems, traced=TRACED, grounded=GROUNDED):
             if theorems.get(theorem, "no recorded theorem") is not None:
                 found.append(f"{routine} is GROUNDED on {arch}, but `{theorem}` rests on {theorems.get(theorem, 'no recorded theorem')}")
         checked = {r for routines in traced[arch].values() for r in routines}
-        checked |= CTGRIND[arch] | PUBLIC[arch] | UNTRACED[arch] | set(grounded[arch])
+        checked |= CTGRIND[arch] | PUBLIC[arch] | set(grounded[arch])
         for routine in sorted(set(names) - checked):
             found.append(f"{routine} on {arch} has no constant-time trace: add one to TRACED, or say why it needs none")
     return found
