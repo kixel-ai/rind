@@ -401,85 +401,101 @@ def fieldsOf (find : Lookup) (i : InductiveVal) (us : List Level) (args : Array 
       t := b
   return found
 
-/-- Whether `e` is a variable of one of this repository's own types that holds
-something, which only its constructors make, unlike a number or an enum. -/
-partial def isOwnValue (find : Lookup) (ctx : List Expr) (e : Expr) : Bool :=
-  match skipMData e with
-  | .bvar i => go (ctx[i]?.getD (.sort 0))
-  | _ => false
-where
-  holds (ctor : Name) : Bool :=
+/-- Whether `type` is one of this repository's own that holds something, whose
+values only its constructors make, unlike a number or an enum. -/
+partial def isOwnType (find : Lookup) (type : Expr) : Bool :=
+  match (skipMData (skipMData type).getAppFn).constName?.bind find with
+  | some (.inductInfo t, true) => t.ctors.any fun ctor =>
     if let some (.ctorInfo c, _) := find ctor then c.numFields > 0 else false
-  go (type : Expr) : Bool :=
-    match (skipMData (skipMData type).getAppFn).constName?.bind find with
-    | some (.inductInfo t, true) => t.ctors.any holds
-    | some (.defnInfo d, true) => go d.value
-    | _ => false
+  | some (.defnInfo d, true) => isOwnType find d.value
+  | _ => false
 
-/-- The statement's variables its code takes, numbered as `exprJson` does, and
-whether it may take more than these. -/
+/-- The statement's variables, numbered as `exprJson` does, that `e` depends on
+where each variable in scope depends on those `env` gives. -/
+def dependsOn (env : List (List Nat)) (e : Expr) : List Nat :=
+  ((List.range env.length).flatMap fun i => if e.hasLooseBVar i then env[i]?.getD [] else []).eraseDups
+
+/-- What `takenBy` finds: the statement's variables its code takes, and the
+groups that one binder's type ties together. -/
 structure Taken where
   vars : List Nat := []
-  unknown : Bool := false
+  ties : List (List Nat) := []
 
-/-- Collects `Taken` from `e`, reading through this repository's predicates.
-`env` holds, for each variable in scope, the statement's variables it comes
-from, and `none` where nothing here tells. `outright` is `statementOf`'s. -/
-partial def takenBy (find : Lookup) (env : List (Option (List Nat))) (outright : Bool) (e : Expr) :
-    StateT (Taken × Std.HashSet (Expr × List (Option (List Nat)))) (StateM Codes) Unit := do
+/-- Collects the variables that the code a statement concludes something of
+takes, reading through this repository's predicates. Its hypotheses run no
+code for it, but may tie one variable to another, as `m = n` does. A variable
+bound within the conclusion may depend on all that `e` or the call around it
+mentions, and a computation's result on what that computation does. `own`
+holds the statement's variables that only a constructor makes. -/
+partial def takenBy (find : Lookup) (own : List Nat) (env : List (List Nat)) (outright : Bool) (e : Expr) :
+    StateT (Taken × Std.HashSet (Expr × List (List Nat))) (StateM Codes) Unit := do
   unless outright do
     let key := (e, if e.hasLooseBVars then env else [])
     if (← get).2.contains key then return
     modify fun (t, seen) => (t, seen.insert key)
-  let sources (e : Expr) : Option (List Nat) :=
-    (List.range env.length).foldlM (init := []) fun found i =>
-      if e.hasLooseBVar i then ((env[i]?).join).map (· ++ found) else some found
-  let takes : StateT (Taken × Std.HashSet (Expr × List (Option (List Nat)))) (StateM Codes) Unit :=
-    modify fun (t, seen) => (match sources e with
-      | some vars => { t with vars := vars ++ t.vars }
-      | none => { t with unknown := true }, seen)
+  let inner (scope : Expr) (a : Expr) := do
+    let mut a := skipMData a
+    let mut env := env
+    let bound := dependsOn env scope
+    while true do
+      let .lam _ d b _ := a | break
+      takenBy find own env false d
+      env := bound :: env
+      a := skipMData b
+    takenBy find own env false a
   match e with
-  | .mdata _ e => takenBy find env outright e
-  | .proj _ _ e => takenBy find env false e
-  | .letE _ _ v b _ => takenBy find env outright (b.instantiate1 v)
+  | .mdata _ e => takenBy find own env outright e
+  | .proj _ _ e => takenBy find own env false e
+  | .letE _ _ v b _ => takenBy find own env outright (b.instantiate1 v)
   | .forallE _ d b _ =>
-    takenBy find env false d
-    takenBy find ((if outright then some [env.length] else none) :: env) outright b
-  | .lam _ d b _ =>
-    takenBy find env false d
-    takenBy find (none :: env) false b
+    if outright then
+      let level := env.length
+      let own := if isOwnType find d then level :: own else own
+      let tie := (level :: dependsOn env d).filter (!own.contains ·)
+      modify fun (t, seen) => ({ t with ties := tie :: t.ties }, seen)
+      takenBy find own ([level] :: env) true b
+    else
+      takenBy find own env false d
+      takenBy find own (dependsOn env e :: env) false b
+  | .lam .. => inner e e
   | .app .. | .const .. =>
     let head := skipMData e.getAppFn
     let args := e.getAppArgs
-    if head.isLambda && !args.isEmpty then return ← takenBy find env outright (head.beta args)
+    if head.isLambda && !args.isEmpty then return ← takenBy find own env outright (head.beta args)
     if let .const n us := head then
       if n == ``And && args.size == 2 then
-        for a in args do takenBy find env outright a
+        for a in args do takenBy find own env outright a
         return
       unless (← codeOf find n).isEmpty do
         if let some (.defnInfo d, true) := find n then
           if endsInProp d.type then
-            return ← takenBy find env false ((d.value.instantiateLevelParams d.levelParams us).beta args)
-        return ← takes
-      -- What follows a computation takes its result.
+            return ← takenBy find own env false ((d.value.instantiateLevelParams d.levelParams us).beta args)
+        modify fun (t, seen) => ({ t with vars := dependsOn env e ++ t.vars }, seen)
+        return
       if n == `Aeneas.Std.bind || n == `Aeneas.Std.WP.spec then
         if let some then_ := args.back? then
-          if let .lam _ _ b _ := skipMData then_ then
-            let ran := args.pop.back?.getD then_
-            takenBy find env false ran
-            return ← takenBy find (sources ran :: env) false b
-    else takenBy find env false head
-    for a in args do takenBy find env false a
+          let ran := args.pop.back?.getD then_
+          takenBy find own env false ran
+          return ← inner ran then_
+    else takenBy find own env false head
+    for a in args do inner e a
   | _ => return
 
+/-- Every variable the code takes, directly or through ties. -/
+partial def Taken.all (t : Taken) : List Nat :=
+  let found := (t.ties.filter (·.any t.vars.contains)).flatten.filter (!t.vars.contains ·)
+  if found.isEmpty then t.vars else { t with vars := found.eraseDups ++ t.vars }.all
+
 /-- Whether `args`, a predicate's, hold a value of this repository's own, and
-nothing else that `taken` says code takes, so it is an invariant of such
-values rather than a claim about what a routine does on some input. -/
-def isInvariant (find : Lookup) (ctx : List Expr) (below : Nat) (taken : Taken) (args : Array Expr) : Bool :=
-  let isOwn i := isOwnValue find ctx (.bvar i)
-  args.any (isOwnValue find ctx) && !taken.unknown &&
+nothing else that is in `taken`. Whatever constructs such a value then fits
+the theorem's code to it, whichever other arguments its invariant names. A
+predicate that also ranges over what the code takes says what a routine does
+on some of its inputs. -/
+def isInvariant (find : Lookup) (ctx : List Expr) (below : Nat) (taken : List Nat) (args : Array Expr) : Bool :=
+  let isOwn i := isOwnType find (ctx[i]?.getD (.sort 0))
+  args.any (fun a => if let .bvar i := skipMData a then isOwn i else false) &&
     (List.range ctx.length).all fun i => !args.any (·.hasLooseBVar i) || isOwn i ||
-      (i ≥ below && !taken.vars.contains (ctx.length - 1 - i))
+      (i ≥ below && !taken.contains (ctx.length - 1 - i))
 
 /-- An assumption `e` as a tree: `expr`, the code it is about, what else it
 claims something through, whether it mentions the statement's variables,
@@ -487,7 +503,7 @@ whether it is an invariant of this repository's own values, and the
 assumptions it stands for, whether it is a predicate of this repository or
 a connective over other propositions. `ctx` binds `below` variables of its
 own past the statement's, and `path` holds the predicates being unfolded. -/
-partial def assumption (find : Lookup) (taken : Taken) (ctx : List Expr) (below : Nat) (path : List Name) (e : Expr) :
+partial def assumption (find : Lookup) (taken : List Nat) (ctx : List Expr) (below : Nat) (path : List Name) (e : Expr) :
     StateM Codes Json := do
   let e := skipMData e
   let head := skipMData e.getAppFn
@@ -579,26 +595,27 @@ partial def proofCarriers (find : Lookup) (ctx : List Expr) (type : Expr) : Stat
 
 /-- The subterms `statementOf` has read: whether as a claim, and under what
 binders where a subterm mentions any. -/
-abbrev Seen := Std.HashSet (Expr × Bool × List Expr)
+abbrev Seen := Std.HashSet (Expr × Bool × List Expr × List Name)
 
 /-- Collects `Statement` from a theorem's type. It visits every subterm, and
 reads through this repository's propositions where the statement claims one,
 so an assumption stays visible inside a definition or a structure's field.
 `outright` holds while nothing but universal quantifiers and conjunctions
 surround `e`. An assumption within an assumption counts too, which can only
-ask for more. `path` holds the inductive predicates being read, whose own
-occurrences in their fields say nothing new. -/
-partial def statementOf (find : Lookup) (taken : Taken) (path : List Name) (ctx : List Expr) (outright claimed : Bool)
-    (e : Expr) : StateT (Statement × Seen) (StateM Codes) Unit := do
+ask for more, but notes in `within` the predicates claimed around it, `inside`.
+`path` holds the inductive predicates being read, whose own occurrences in
+their fields say nothing new. -/
+partial def statementOf (find : Lookup) (taken : List Nat) (inside path : List Name) (ctx : List Expr)
+    (outright claimed : Bool) (e : Expr) : StateT (Statement × Seen) (StateM Codes) Unit := do
   -- Terms share subterms, so walking one as a tree can take exponential time.
   unless outright do
-    let key := (e, claimed, if e.hasLooseBVars then ctx else [])
+    let key := (e, claimed, if e.hasLooseBVars then ctx else [], inside)
     if (← get).2.contains key then return
     modify fun (s, seen) => (s, seen.insert key)
-  let under := statementOf find taken path
+  let under := statementOf find taken inside path
   let assume (d : Expr) (fields : List (String × Json)) : StateT (Statement × Seen) (StateM Codes) Unit := do
     let tree ← assumption find taken ctx 0 [] d
-    let fields := if outright then fields else ("within", true) :: fields
+    let fields := if outright then fields else ("within", toJson (inside.map nameJson)) :: fields
     modify fun (s, seen) => ({ s with assumes := s.assumes.push (tree.mergeObj (Json.mkObj fields)) }, seen)
   match e with
   | .mdata _ e => under ctx outright claimed e
@@ -634,10 +651,11 @@ partial def statementOf (find : Lookup) (taken : Taken) (path : List Name) (ctx 
         if isProposition find ctx e != some false && !path.contains n then
           match ci with
           | .defnInfo i =>
-            under ctx false claimed ((i.value.instantiateLevelParams i.levelParams us).beta args)
+            statementOf find taken (if claimed then n :: inside else inside) path ctx false claimed
+              ((i.value.instantiateLevelParams i.levelParams us).beta args)
           | .inductInfo i =>
             for (before, d) in fieldsOf find i us args do
-              statementOf find taken (n :: path) (before ++ ctx) false claimed d
+              statementOf find taken (if claimed then n :: inside else inside) (n :: path) (before ++ ctx) false claimed d
           | _ => pure ()
     for a in args do under ctx false claimed a
     unless head.isConst || head.isBVar do under ctx false claimed head
@@ -697,8 +715,8 @@ def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
       -- Every group a module joins replays the same imports beside it.
       if kind == "theorem" && roots.contains n && !read.contains (owner, n) then
         read := read.insert (owner, n)
-        let (((), taken, _), known) := ((takenBy find [] true ci.type).run ({}, {})).run codes
-        let (((), s, _), known) := ((statementOf find taken [] [] true true ci.type).run ({}, {})).run known
+        let (((), taken, _), known) := ((takenBy find [] [] true ci.type).run ({}, {})).run codes
+        let (((), s, _), known) := ((statementOf find taken.all [] [] [] true true ci.type).run ({}, {})).run known
         codes := known
         row := row.push (Json.mkObj [("assumes", .arr s.assumes), ("concludes", .arr s.concludes),
           ("establishes", .arr s.establishes)])

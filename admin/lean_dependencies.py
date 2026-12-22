@@ -299,7 +299,10 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     evidence = {
         root: {
             "blockers": sorted(blockers[root]),
-            "assumes": deduplicate([r for a in statements[root]["assumes"] for r in requirements(a, statements, root)]),
+            "assumes": deduplicate([
+                r | ({"within": [format_name(p) for p in a["within"]]} if a.get("within") else {})
+                for a in statements[root]["assumes"] for r in requirements(a, statements, root)
+            ]),
         }
         for root in sorted(roots)
     }
@@ -417,8 +420,8 @@ def requirements(node, statements, owner, within=None):
     by = {name for name in outright if any(covers(c, node["expr"], True) for c in statements[name]["concludes"])}
     # Only constructors make a value of rind's own type, so what each result
     # satisfies, every such value does. A routine's contract for one length,
-    # say, is none for another, so `value` allows a number no code takes, such
-    # as the scalar a key holds, but none that some code does.
+    # say, is none for another, so `value` allows a number that the conclusion
+    # runs no code on, such as the scalar a key holds, but none that it does.
     if predicate and not node["closed"] and (node["value"] or not code):
         def establishing(matches):
             return {name for name, s in statements.items()
@@ -476,7 +479,7 @@ def conditional(node):
     """Whether an assumption limits the theorem's variables, other than by its
     environment. One `within` a predicate the theorem concludes is part of what
     that predicate says, as the lengths a routine's contract admits are."""
-    return not node.get("within") and not node["closed"] and not environmental(node)
+    return "within" not in node and not node["closed"] and not environmental(node)
 
 
 def invariant(node):
@@ -506,8 +509,20 @@ def constants(e):
 def open_assumptions(theorems, evidence):
     """The assumptions of an entry's pinned `theorems` that none of them
     proves, by theorem. A proof counts only once its own assumptions are
-    proven, so two theorems cannot vouch for each other."""
+    proven, so two theorems cannot vouch for each other. A condition `within`
+    a predicate that a theorem concludes is met where another theorem assumes
+    that predicate: Lean checked that its proof meets the condition at every
+    use. Nothing else pinned shows that a caller does."""
     closed = set()
+
+    def named(requirements):
+        return [x for r in requirements for x in [r, *named(r.get("parts", []))]]
+
+    used = {(r["assumption"], t) for user in theorems for r in named(evidence[user]["assumes"])
+            for t in r["by"] if t != user}
+
+    def assumed(t):
+        return [r for r in evidence[t]["assumes"] if used.isdisjoint((p, t) for p in r.get("within", []))]
 
     def met(r):
         return not closed.isdisjoint(r["by"]) or ("parts" in r and all(map(met, r["parts"])))
@@ -517,9 +532,9 @@ def open_assumptions(theorems, evidence):
             return []
         return [x for p in r.get("parts", []) for x in unmet(p)] or [r["assumption"]]
 
-    while new := {t for t in theorems if t not in closed and all(map(met, evidence[t]["assumes"]))}:
+    while new := {t for t in theorems if t not in closed and all(map(met, assumed(t)))}:
         closed |= new
-    return {t: sorted({x for r in evidence[t]["assumes"] for x in unmet(r)}) for t in theorems if t not in closed}
+    return {t: sorted({x for r in assumed(t) for x in unmet(r)}) for t in theorems if t not in closed}
 
 
 def theorem_roots(entries):

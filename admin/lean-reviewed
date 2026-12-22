@@ -89,7 +89,7 @@ Rind.X86_64 P384Agreement P384Decompress P384Dispatch P384Ecdsa P384Keygen P384S
 Rind.X86_64 P521Dispatch P521Ecdsa P521Keygen P521Msm P521Signature Poly1305Unbounded QuicDispatch Rejection Rng
 Rind.X86_64 RsaDispatch RsaIfma RsaKey RsaLoad RsaMont RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign S2nBignum
 Rind.X86_64 S2nCurve25519 Sha Sha256Padding Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi
-Rind.X86_64 SlhDsaGlueSpec SlhDsaSign Types TypesExternal VaesPowers VaesUpdate ValeAesGcm VpaesCipher VpaesCtr
+Rind.X86_64 SlhDsaGlueSpec SlhDsaSign Types TypesExternal VaesKey VaesPowers VaesUpdate ValeAesGcm VpaesCipher VpaesCtr
 Rind.X86_64 VpaesRound X25519Agreement X448 XWing XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal

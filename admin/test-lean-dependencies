@@ -219,7 +219,7 @@ theorem useRunsOn (a : Algorithm) (h : RunsOn a) : run a = ok 0 := h
 def Coded (k : Key) : Prop := compress k.bytes = ok 0
 theorem useCoded (k : Key) (h : Coded k) : compress k.bytes = ok 0 := h
 theorem newCoded : ∃ k, Coded k := ⟨⟨0⟩, rfl⟩
--- `n` only names what the key holds, unless code runs on it.
+-- `n` only names what the key holds, unless the conclusion runs code on it.
 def CodedAs (n : Nat) (k : Key) : Prop := compress k.bytes = ok n
 theorem newCodedAs : ∃ n k, CodedAs n k := ⟨0, ⟨0⟩, rfl⟩
 theorem useCodedAs (n : Nat) (k : Key) (h : CodedAs n k) : compress k.bytes = ok n := h
@@ -227,11 +227,24 @@ theorem runCodedAs (n : Nat) (k : Key) (h : CodedAs n k) : compress k.bytes = ok
 theorem bindCodedAs (n : Nat) (k : Key) (h : CodedAs n k) :
     compress k.bytes = ok n ∧ Aeneas.Std.bind (ok n) (fun m => compress m) = ok n := ⟨h, rfl⟩
 theorem againCodedAs (n : Nat) (k : Key) (h : CodedAs n k) :
-    compress k.bytes = ok n ∧ Aeneas.Std.bind (compress k.bytes) (fun m => compress m) = ok k.bytes := ⟨h, rfl⟩
+    Aeneas.Std.bind (compress k.bytes) (fun m => Aeneas.Std.bind (compress m) fun r => ok (r + n)) = ok (k.bytes + n) := rfl
 theorem hideCodedAs (n : Nat) (k : Key) (h : CodedAs n k) : ∃ m, m = n ∧ compress m = ok n := ⟨n, rfl, rfl⟩
 def CodedOn (n : Nat) (k : Key) : Prop := compress (n + k.bytes) = ok (n + k.bytes)
 theorem newCodedOn : ∃ n k, CodedOn n k := ⟨0, ⟨0⟩, rfl⟩
-theorem useCodedOn (n : Nat) (k : Key) (h : CodedOn n k) : ∃ m, compress k.bytes = ok m := ⟨_, rfl⟩
+theorem useCodedOn (n : Nat) (k : Key) (h : CodedOn n k) : compress (n + k.bytes) = ok (n + k.bytes) := h
+theorem tiedCodedAs (n m : Nat) (k : Key) (e : m = n) (h : CodedAs n k) : compress m = ok n := congrArg ok e
+-- What an invariant itself runs code on is its constructor's to choose.
+def Readied (n : Nat) (k : Key) : Prop := ∃ j : Key, k = j ∧ k.bytes = n ∧ ∀ m, compress (m + j.bytes) = ok (m + n)
+theorem newReadied : ∃ n k, Readied n k := ⟨0, ⟨0⟩, ⟨0⟩, rfl, rfl, fun _ => rfl⟩
+theorem useReadied (n m : Nat) (k : Key) (h : Readied n k) : compress (m + k.bytes) = ok (m + n) :=
+  let ⟨_, e, _, g⟩ := h; e ▸ g m
+-- A condition on the inputs a contract admits, which its user must meet.
+def Guarded : Prop := ∀ k, Keyed k → compress k.bytes = ok 0
+theorem guarded : Guarded := fun _ h => congrArg ok h
+theorem useGuarded (h : Guarded) : compress 0 = ok 0 := h ⟨0⟩ rfl
+theorem unnamed (k : Key) : ∃ r, compress 0 = ok r ∧ (Keyed k → compress k.bytes = ok r) := ⟨0, rfl, fun h => congrArg ok h⟩
+def Outer : Prop := Fact → Guarded
+theorem outer : Outer := fun _ => guarded
 theorem keyOf (k : Key) (h : k.bytes = 0) : Keyed k := h
 theorem notTrue (h : ¬ True) : compress 1 = ok 2 := (h trivial).elim
 theorem notEnters (h : ¬ Enters) : compress 1 = ok 1 := rfl
@@ -314,7 +327,16 @@ entries = [
     (["useCodedAs", "newCodedAs"], {}),
     (["againCodedAs", "newCodedAs"], {}),
     (["useCodedOn", "newCodedOn"], {"useCodedOn": ["rind.x86_64.CodedOn"]}),
-    *((["newCodedAs", t], {t: ["rind.x86_64.CodedAs"]}) for t in ("runCodedAs", "bindCodedAs", "hideCodedAs")),
+    *((["newCodedAs", t], {t: ["rind.x86_64.CodedAs"]})
+      for t in ("runCodedAs", "bindCodedAs", "hideCodedAs", "tiedCodedAs")),
+    (["useReadied"], {"useReadied": ["rind.x86_64.Readied"]}),
+    (["useReadied", "newReadied"], {}),
+    # Only a theorem that uses a contract shows its conditions can be met.
+    (["guarded"], {"guarded": ["rind.x86_64.Keyed"]}),
+    (["guarded", "routine", "runs"], {"guarded": ["rind.x86_64.Keyed"]}),
+    (["guarded", "useGuarded"], {}),
+    (["unnamed", "useGuarded", "guarded"], {"unnamed": ["rind.x86_64.Keyed"]}),
+    (["outer", "useGuarded", "guarded"], {"outer": ["rind.x86_64.Fact", "rind.x86_64.Keyed"]}),
     (["useKey", "keyOf"], {"useKey": ["rind.x86_64.Keyed"]}),
     # Nor is a denial met by what it denies.
     (["notTrue"], {"notTrue": ["a claim about Not and 1 more"]}),
