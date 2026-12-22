@@ -62,38 +62,30 @@ else
     # Resolved once, since the deletions below need it too.
     merge_base=$(sh/changed.sh --merge-base "$base")
     sh/changed.sh "$merge_base" >"$changed"
-
-    # These files hold the map and the recipes that call it, and match no
-    # module, so a change to them would otherwise validate none of it.
-    if grep -qE '^(justfile|sh/(dispatch|changed|select|doctest-env)\.sh)$' "$changed"; then
-        echo "$action: root orchestration changed; running everything." >&2
-        all=1
-    fi
 fi
 
-# The impact map of `just check` and `just fix`: each module registers once,
-# in the order its lane starts, so the slowest come first. A module is in
-# scope when a changed path matches its pattern; an empty pattern is a
-# repository-wide lint that runs on every diff. quest.toml holds the same
-# modules' paths for `just ci` and the merge queue, widened to everything each
-# reads, since Quest's cache keys a pass on them. After the pattern:
+# The modules of `just check` and `just fix`: each registers once, in the order
+# its lane starts, so the slowest come first. A module is in scope when a
+# changed path reaches the quest.toml task of its name (sh/affected.py), so
+# `just ci` and the merge queue share its paths. After the name:
+#   always             A repository-wide lint, which runs on every diff.
 #   tools='...'        The commands it needs. A module missing one is skipped,
 #                      so an incomplete toolchain checks less; `just ci` runs
 #                      it regardless and fails.
 #   check-tools='...'  More commands only its check needs.
 #   check              `just check` runs it.
 #   fix                `just fix` runs it.
-declare -A scope=() tools=() check_tools=()
+declare -A always=() tools=() check_tools=()
 checks=()
 fixes=()
 module() {
     local name=$1 option
-    scope[$name]=$2
     tools[$name]=
     check_tools[$name]=
-    shift 2
+    shift
     for option; do
         case "$option" in
+            always) always[$name]=1 ;;
             tools=*) tools[$name]=${option#tools=} ;;
             check-tools=*) check_tools[$name]=${option#check-tools=} ;;
             check) checks+=("$name") ;;
@@ -107,36 +99,36 @@ module() {
 }
 
 # sh/select.sh narrows this to the changed crates and their dependents.
-module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
+module rs \
     tools='cargo jq rustfmt rustfmt-unstable python3' check-tools='cargo-nextest clippy-driver timeout' check fix
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
 # test, or one adding or deleting a file under rind/src/{low,mid,high}/ (see
 # below), but not an edit there, which changes no mapping.
-module scope '^(admin/test-scope(\.toml)?$|rind-tests/)' \
+module scope \
     tools='python3 cargo cargo-nextest clippy-driver' check
-module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
-module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
-module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_foundations|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/|admin/(check-hand-model-quotes|check-quote(\.sh|-test))$)' \
+module patch tools='cargo' fix
+module deny tools='cargo-deny' check
+module vet tools='cargo-vet' check
+module ledger \
     tools='python3 git flock' check fix
-module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
-module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
+module versions tools='cargo jq' check
+module license \
     tools='cmp find grep python3' check fix
-module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tools='python3' check
-module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
+module testing tools='python3' check
+module audit \
     tools='python3 git' check fix
-module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
+module ct-sde tools='python3' check
 # Check the drop-glue manifest against zeroing.rs and run the lifter's self-test.
-module drops '^(admin/drop-(glue(\.rs|-test)?|manifest|cosim)|rind/src/.*\.rs|rind-low/src/low/x86_64/cpuid\.rs|rind-tests/tests/zeroing\.rs)$' tools='python3' check
-module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|check-hand-model-quotes$|assembly-wrapper-bindings$|wrapper-abi/|drop-(glue|cosim)|linked-words$|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
-    tools='python3' check
-module quest '^(quest/|flake\.lock$)' tools='quest' check
-module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
+module drops tools='python3' check
+module compat tools='python3' check fix
+module bench \
+    tools='python3 git yq' check
+module quest tools='quest' check
+module gh \
     tools='actionlint yq jq' check
-module shell '' tools='shellcheck' check
-module nix '' tools='nixfmt' check fix
+module shell always tools='shellcheck' check
+module nix always tools='nixfmt' check fix
 
 case "$action" in
     check) modules=("${checks[@]}") ;;
@@ -156,6 +148,17 @@ declare -A only=() skip=()
     if [[ "$word" == -* ]]; then skip[$name]=1; else only[$name]=1; fi
 done
 
+affected=
+if [[ -z "$all" ]]; then
+    affected=" $(python3 sh/affected.py "$changed" all "${modules[@]}" | tr '\n' ' ')"
+    # A change to the scripts and recipes that run the modules, which would
+    # otherwise validate little of it.
+    if [[ "$affected" == *" all "* ]]; then
+        echo "$action: root orchestration changed; running everything." >&2
+        all=1
+    fi
+fi
+
 # Whether the branch added or deleted a file under rind/src/{low,mid,high}/,
 # a rename's two sides included, which can change admin/test-scope's map.
 layout=
@@ -171,8 +174,7 @@ for module in "${modules[@]}"; do
     if [[ -v "skip[$module]" ]] || { ((${#only[@]})) && [[ ! -v "only[$module]" ]]; }; then
         continue
     fi
-    pattern=${scope[$module]}
-    if [[ -z "$all" && -n "$pattern" ]] && ! grep -qE "$pattern" "$changed" &&
+    if [[ -z "$all" && ! -v "always[$module]" && "$affected" != *" $module "* ]] &&
         ! [[ "$module" == scope && -n "$layout" ]]; then
         continue
     fi
@@ -424,6 +426,8 @@ step() {
                 # on Linux, which has no clippy. macOS has Xcode's libclang.
                 if [[ $(uname -s) == Linux ]]; then
                     RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
+                    # The adapters as `admin/ctgrind adapters` builds them.
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --features rind/__ctgrind --lib --test it --locked
                 else
                     run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
@@ -558,11 +562,10 @@ step() {
             done
             ;;
         task:wasm-fixture | check:wasm)
-            # Each published adapter, as sh/adapter-versions.sh finds them.
+            # Each published adapter.
             local adapters adapter_args
-            adapter_args=$(cargo metadata --format-version 1 --no-deps --locked |
-                jq -er '.packages[] | select((.name | startswith("rind-")) and .publish == null) | "-p", .name')
-            mapfile -t adapters <<<"$adapter_args"
+            adapter_args=$(sh/crates.sh adapter)
+            read -ra adapters <<<"$adapter_args"
             # The fixture adds the browser features a caller supplies.
             run cargo clippy -p wasm-fixture "${adapters[@]}" --lib --locked --target wasm32-unknown-unknown -- --deny warnings
             [[ "$2" != wasm-fixture ]] || return 0
@@ -647,7 +650,10 @@ step() {
             run python3 admin/check-upstream-license
             ;;
         fix:license) run bash admin/scan-license fix ;;
-        check:testing) run python3 admin/testing ;;
+        check:testing)
+            run python3 admin/testing
+            run python3 admin/ct-binsec --check
+            ;;
         check:audit)
             run python3 admin/audit check
             run python3 admin/audit-test
@@ -655,6 +661,7 @@ step() {
         fix:audit) run python3 admin/audit fix ;;
         check:ledger)
             run python3 admin/lean-modules
+            run python3 admin/vg-bridges --imports
             run python3 admin/ledger check
             # It compares two scans of every Lean file, which takes seconds and
             # which only a change to the scan can fail.
@@ -674,12 +681,13 @@ step() {
             # otherwise only proof-quotes-test and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
             # Each script's self-test on a change to what it reads: the first
-            # four build their fixtures from scratch, dalek-test stubs what
+            # five build their fixtures from scratch, dalek-test stubs what
             # admin/prove dalek calls, proof-quotes-test copies
             # an x86_64 wrapper and the Lean module quoting it, and
             # prove-fork-dependents-test reads the s2n-bignum fork.
             if [[ -n "$all" ]] || grep -q '^admin/' "$changed"; then
                 run python3 admin/lean-modules-test
+                run python3 admin/vg-bridges-test
                 run python3 admin/lean-translations-test
                 run python3 admin/memory-budget-test
                 run python3 admin/external-kernels-test
@@ -706,6 +714,7 @@ step() {
         check:bench)
             run python3 admin/bench-report-test
             run python3 admin/apple-bytes-test
+            run python3 admin/proof-docs-test
             run python3 admin/bench-report render --check
             ;;
         # Each fixture is its own workspace and resolves its own lockfile.
@@ -735,6 +744,7 @@ step() {
             run bash sh/test-dispatch.sh
             run bash sh/test-doctest.sh
             run bash sh/test-subshell.sh
+            run bash sh/test-mbx-toolchain.sh
             run bash sh/test-alert.sh
             ;;
         check:nix)

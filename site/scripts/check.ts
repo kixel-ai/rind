@@ -37,7 +37,8 @@ const inputs = new Set(
 for (const file of sources) if (!inputs.has(file)) fail(`inputs.txt lacks ${file}, which the build reads`);
 // An edit to a file a link names with a fragment can break the link.
 const anchored = (from: string, file: string, fragment: string) =>
-	(file === "proofs/README.md" && (fragment === "trust-base" || fragment === "curve25519-daleks-proofs")) ||
+	(file === "proofs/docs/trust-base.md" && fragment === "trust-base") ||
+	(file === "proofs/docs/curve25519-dalek.md" && fragment === "curve25519-daleks-proofs") ||
 	inputs.has(file) || fail(`${from}: links ${file} with an anchor or line range, so inputs.txt must list it`);
 
 // Pages, and what lists them.
@@ -235,7 +236,11 @@ for (const file of files) {
 		const html = text(file);
 		policy(file, html);
 		for (const [tag, attrs] of tags(html)) {
-			for (const [name, value] of attrs) if (name === "href") check(file, value);
+			for (const [name, value] of attrs) {
+				if (name === "href") check(file, value);
+				// The policy allows no inline style, so the browser would drop it.
+				if (name === "style") fail(`${file}: its Content-Security-Policy blocks <${tag} style="${value}">`);
+			}
 			// The card a pasted link shows is read from the page, so it must be in the build.
 			if (tag === "meta" && attrs.some(([n, v]) => n === "property" && v === "og:image")) {
 				check(file, attrs.find(([n]) => n === "content")?.[1] ?? "");

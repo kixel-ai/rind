@@ -93,7 +93,8 @@ fn seal_runs_vg(len: usize) -> bool {
 /// Whether an open of `len` bytes runs VG's NEON routine. Never in a
 /// ctgrind build: VG's open branches on whether the tag matched, which its
 /// contract allows and valgrind cannot tell from a leak, so ctgrind checks
-/// aws-lc's open at every length. BINSEC checks both VG wrappers in
+/// aws-lc's open at every length, `ct_qemu_chacha20poly1305` both of VG's,
+/// and BINSEC the Rust around both VG opens in
 /// `ct_binsec_chacha20_poly1305_neon` and `ct_binsec_chacha20_poly1305_vg`.
 fn open_runs_vg(len: usize) -> bool {
     !cfg!(feature = "__ctgrind") && matches!(len, 129..=256 | 449..=576 | 641..=831 | 961..)
@@ -343,6 +344,73 @@ mod tests {
                 let valid = ct::into_public(open(open_key, &nonce, aad, &mut forged, &wrong));
                 assert!(!valid, "{path} forged, {len} bytes, {aad_len} of AAD");
             }
+        }
+    }
+
+    // Valgrind hides SVE2, and cannot tell VG's open's branch on whether the
+    // tag matched from a leak, so `admin/ct-qemu` traces VG's routines here
+    // instead, under qemu-aarch64's `max` CPU, with a secret key, nonce, AAD,
+    // message, and tag, opening under the right tag and a wrong one, which
+    // only the result may tell apart. The routines branch on the lengths into
+    // size-specialized kernels and tails, and these reach every instruction
+    // of them and their callees that any of 8,800 other pairs did, sealed,
+    // opened, and forged: each message length to 1,600 bytes with 0, 13, 64,
+    // 200, and 600 bytes of AAD, and 800 random pairs to 5,000 bytes. What
+    // none ran is general code for lengths these routines never pass it, such
+    // as the loops of `vg_chacha20_xor_sve2` for less than 512 bytes, which
+    // `ct_qemu_chacha20` traces. The NEON
+    // open takes one more route for a message of 192 bytes with 64 of AAD,
+    // and (63, 192) is its control.
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_chacha20poly1305() {
+        use crate::low::ct_qemu;
+
+        let sve2 = HaveSve2::check().expect("SVE2");
+        let seed = ct_qemu::seed().to_le_bytes();
+        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
+        let key = bytes(32).try_into().unwrap();
+        let nonce = bytes(12).try_into().unwrap();
+        let wrong = bytes(16).try_into().unwrap();
+        for (aad_len, msg_len) in [
+            (29, 43),
+            (4, 262),
+            (13, 322),
+            (64, 192),
+            (63, 192),
+            (2, 459),
+            (3, 520),
+            (13, 768),
+            (13, 769),
+            (13, 896),
+            (13, 960),
+            (9, 1028),
+            (13, 1088),
+            (13, 1090),
+            (3, 1351),
+            (179, 578),
+            (58, 66),
+            (16, 961),
+            (550, 386),
+            (586, 1282),
+        ] {
+            let aad = bytes(aad_len);
+            let mut msg = bytes(msg_len);
+            let tag = ct_qemu::traced(|| seal_sve2(sve2, &key, &nonce, &aad, &mut msg));
+            assert!(ct_qemu::traced(|| open_sve2(
+                sve2, &key, &nonce, &aad, &mut msg, &tag
+            )));
+            assert!(!ct_qemu::traced(|| open_sve2(
+                sve2, &key, &nonce, &aad, &mut msg, &wrong
+            )));
+            let mut msg = bytes(msg_len);
+            let tag = ct_qemu::traced(|| seal_neon(&key, &nonce, &aad, &mut msg));
+            assert!(ct_qemu::traced(|| open_neon(
+                &key, &nonce, &aad, &mut msg, &tag
+            )));
+            assert!(!ct_qemu::traced(|| open_neon(
+                &key, &nonce, &aad, &mut msg, &wrong
+            )));
         }
     }
 }

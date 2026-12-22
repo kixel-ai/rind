@@ -329,12 +329,15 @@ def checksum(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def input_digest(roots, *, pass_key=False):
-    """Fingerprint the translations' sources and the proofs, apart from the replay verdicts.
+# Prose that nothing the Lean job runs reads. `lean_proof_files` in admin/prove
+# and prove.yml's push paths leave out the same files, which
+# admin/proof-docs-test checks. Name each path: admin/prove reads other Markdown,
+# such as proofs/elliptic-curve/RIND.md.
+PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
 
-    The proof shell (flake.nix and flake.lock) stays out, since the replay key
-    hashes its derivation alongside the generated translations.
-    """
+
+def input_paths():
+    """List the files the evidence fingerprint covers."""
     paths = subprocess.check_output([
         "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
         "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
@@ -343,10 +346,20 @@ def input_digest(roots, *, pass_key=False):
         "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
         "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
         "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
+        *(f":(exclude){doc}" for doc in PROOF_DOCS),
     ], cwd=ROOT)
+    return sorted(paths.decode().split("\0")[:-1])
+
+
+def input_digest(roots, *, pass_key=False):
+    """Fingerprint the translations' sources and the proofs, apart from the replay verdicts.
+
+    The proof shell (flake.nix and flake.lock) stays out, since the replay key
+    hashes its derivation alongside the generated translations.
+    """
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     inputs = [sorted(roots), cargo_inputs(), workspace["workspace"]["package"]]
-    for name in sorted(paths.decode().split("\0")[:-1]):
+    for name in input_paths():
         # The CI pass hashes the scoped driver separately. Keep strict evidence
         # and the replay's before/after check bound to the entire checkout.
         if pass_key and name in ("admin/prove", "proofs/hol-light/objects.txt"):

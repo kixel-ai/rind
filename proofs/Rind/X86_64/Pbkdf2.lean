@@ -378,8 +378,8 @@ theorem key_chain_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byt
   cases k <;> obtain ⟨rfl, hk⟩ := hk <;> simp only [high.hmac.Keyed.chain]
   · exact hmac_chain_spec (sha1_hashSpec hc) P _ hk t ht iterations
   · exact sha256_chain_spec hc P _ hk t ht iterations
-  · exact hmac_chain_spec (sha384_hashSpec hc) P _ hk t ht iterations
-  · exact hmac_chain_spec (sha512_hashSpec hc) P _ hk t ht iterations
+  · exact hmac_chain_spec (sha384_hashSpec hc.sha512) P _ hk t ht iterations
+  · exact hmac_chain_spec (sha512_hashSpec hc.sha512) P _ hk t ht iterations
 
 theorem bv_toBEBytes (x : U32) :
     bv (x.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8)) = (BitVec.ofNat 32 x.val).toBEBytes := by

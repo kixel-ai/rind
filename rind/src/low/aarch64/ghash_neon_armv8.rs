@@ -50,7 +50,8 @@ impl Drop for NeonTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for NeonTable {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for NeonTable {}
 
 /// The masks the multiply splits its partial products with.
 #[repr(C, align(16))]

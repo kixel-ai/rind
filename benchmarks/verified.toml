@@ -43,7 +43,7 @@
 # formulas, and proofs of memory safety, panic freedom, or secret
 # independence alone earn no mark. Trusting a trivial quote-checked Aeneas
 # dispatch shim, a CPU check's result, or a compiler is documented on
-# /rigor#foundations and in proofs/README.md's trust base.
+# /rigor#foundations and in proofs/docs/trust-base.md.
 # Where entries of different status cover the same operation on a host, the
 # report shows the strongest. A composite lists exact operation names in
 # needs. Its mark is the weakest of its own and those operations' marks for
@@ -798,7 +798,7 @@ arch = "portable"
 status = "assumed"
 note = "the compiled proof of rind.portable.edwards.ed25519_generate reaches an unaudited declaration in Rind.Portable.Edwards.Ed25519"
 proof = "rind's Lean proof through Aeneas of Ed25519 key generation, loading, signing and verification from the signature API, including small-order and canonical encoding checks, over vendored Lean proofs of curve25519-dalek's serial 32-bit and 64-bit arithmetic with precomputed tables and rind's Lean proofs of both ordinary and rolled SHA-512 compression. This covers the serial backend with the target's default limb width. The dalek proofs use BAIF's subtle contract. admin/prove dalek checks the definitions against the crates.io release"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/README.md#curve25519-daleks-proofs"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/docs/curve25519-dalek.md#curve25519-daleks-proofs"
 
 [[verified]]
 library = "rind"
@@ -1441,7 +1441,7 @@ arch = "aarch64"
 cpu = ["aes", "pmull", "sha2"]
 status = "assumed"
 note = "the compiled proof of rind.aarch64.SlhDsaSign.api_generate_spec reaches an unaudited declaration in Rind.Aarch64.SlhDsaGlue"
-proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, rind's four-way SHA-256 compression on the SHA-256 instructions, whose Lean proof is over its models of the NEON intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's Lean proof of sha256_block_data_order_hw, of the object code rind's build emits, on its extension of pyca/verified-garbage's aarch64 model, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
+proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, rind's four-way SHA-256 compression assembly on the SHA-256 instructions, whose Lean proof is over rind's extension of pyca/verified-garbage's aarch64 model, which rind cosimulates against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's Lean proof of sha256_block_data_order_hw, of the object code rind's build emits, on its extension of pyca/verified-garbage's aarch64 model, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean"
 
 [[verified]]
@@ -1479,7 +1479,7 @@ arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "!sha"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.SlhDsaSign.api_generate_spec reaches an unaudited declaration in Rind.X86_64.SlhDsaGlue"
-proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to OpenSSL's sha256_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3 but not the SHA extensions, rind's eight-way AVX2 SHA-256 compression and four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are over its models of the AVX2 and AVX-512 intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proof of that routine, of the object code rind's Linux build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
+proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to OpenSSL's sha256_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3 but not the SHA extensions, rind's eight-way AVX2 SHA-256 compression assembly, whose Lean proof is over rind's extension of pyca/verified-garbage's x86_64 model, which rind cosimulates against the CPU, rind's four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are over its models of the AVX2 and AVX-512 intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proof of that routine, of the object code rind's Linux build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean"
 
 [[verified]]
@@ -2122,7 +2122,7 @@ arch = "aarch64"
 cpu = ["aes", "pmull", "sha2"]
 status = "assumed"
 note = "the compiled proof of rind.aarch64.aes_header_new reaches an unaudited declaration in Rind.Aarch64.AesGcmModel"
-proof = "rind's Lean proof of AES-128 and AES-256 header protection against RFC 9001 and Vale's FIPS 197 spec. It uses Aeneas, a model of mask dispatch, NEON intrinsics for key expansion and the single-block assembly proof on the unaudited RindIsa model. The quoted call boundary trusts the argument layout."
+proof = "rind's Lean proof of AES-128 and AES-256 header protection against RFC 9001 and Vale's FIPS 197 spec. It uses Aeneas, a model of mask dispatch, and proofs of the key-expansion and single-block assembly on the unaudited RindIsa model. The quoted call boundary trusts the argument layout."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean"
 
 [[verified]]
@@ -2172,7 +2172,7 @@ arch = "x86_64"
 cpu = ["aes", "pclmulqdq", "ssse3", "sse4.1", "avx", "avx2", "bmi2", "movbe", "vaes", "vpclmulqdq"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.aes_gcm_new reaches an unaudited declaration in Rind.X86_64.Simd"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the by-8 AES-GCM and PCLMULQDQ GHASH, of the VAES key table and kernel call, and of pyca/verified-garbage's lazily made key context Aeneas cannot translate, and of the SIMD intrinsics as Intel's manual defines them, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to rind's structured copies of BoringSSL's aes_gcm_enc_update_vaes_avx2, aes_gcm_dec_update_vaes_avx2, aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512, the table gcm_init_vpclmulqdq_avx2 and gcm_init_vpclmulqdq_avx512 write, rind's by-8 and AVX-512 by-16 AES-CTR and GHASH at the lengths its selector gives them, HACL*'s Vale AES-GCM routines for opens under 256 bytes without AVX-512, and on Zen 5 pyca/verified-garbage's vg_aes_gcm_prepare_vpclmul_avx512, vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512, and vg_aes_gcm_open_prepared_vaes_vpclmul_avx512 from 9 KB, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's Lean proofs of those four update kernels and two key setups, as rind's Linux build emits them, in its extension of pyca/verified-garbage's x86_64 model, which rind cosimulates against the CPU, with Vale's F* proofs of Gcm_blocks_decrypt_stdcall and Compute_iv_stdcall, of the code Vale prints at HACL* f557259007db, which rind imports, with pyca/verified-garbage's Lean proofs of its routines against its model of its own machine code, and with rind's Lean proofs of its constant-time tag compare"
+proof = "rind's Lean proof, through Aeneas translations of the VAES key constructors and accessors and hand models of the function-pointer dispatch, of the by-8 AES-GCM and PCLMULQDQ GHASH, of the VAES assembly calls and table views, and of pyca/verified-garbage's lazily made key context Aeneas cannot translate, and of the SIMD intrinsics as Intel's manual defines them, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to rind's structured copies of BoringSSL's aes_gcm_enc_update_vaes_avx2, aes_gcm_dec_update_vaes_avx2, aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512, the table gcm_init_vpclmulqdq_avx2 and gcm_init_vpclmulqdq_avx512 write, rind's by-8 and AVX-512 by-16 AES-CTR and GHASH at the lengths its selector gives them, HACL*'s Vale AES-GCM routines for opens under 256 bytes without AVX-512, and on Zen 5 pyca/verified-garbage's vg_aes_gcm_prepare_vpclmul_avx512, vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512, and vg_aes_gcm_open_prepared_vaes_vpclmul_avx512 from 9 KB, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's Lean proofs of those four update kernels and two key setups, as rind's Linux build emits them, in its extension of pyca/verified-garbage's x86_64 model, which rind cosimulates against the CPU, with Vale's F* proofs of Gcm_blocks_decrypt_stdcall and Compute_iv_stdcall, of the code Vale prints at HACL* f557259007db, which rind imports, with pyca/verified-garbage's Lean proofs of its routines against its model of its own machine code, and with rind's Lean proofs of its constant-time tag compare"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean"
 
 [[verified]]
@@ -2839,7 +2839,7 @@ arch = "x86_64"
 since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["aes128-gcm/1350B"]
 status = "assumed"
-note = "the compiled proof of rind.x86_64.kdf.sender_seal_spec reaches an unaudited declaration in Rind.X86_64.AesGcmModel"
+note = "the compiled proof of rind.x86_64.kdf.sender_seal_spec reaches the unaudited declaration in Rind.X86_64.AesGcmModel"
 proof = "rind's Lean proof through Aeneas of RFC 9180 sender sealing with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 
@@ -2853,7 +2853,7 @@ arch = "x86_64"
 since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["aes128-gcm-open/1350B"]
 status = "assumed"
-note = "the compiled proof of rind.x86_64.kdf.recipient_open_spec reaches an unaudited declaration in Rind.X86_64.VaesKeyModel"
+note = "the compiled proof of rind.x86_64.kdf.recipient_open_spec reaches the unaudited declaration in Rind.X86_64.AesGcmModel"
 proof = "rind's Lean proof through Aeneas of RFC 9180 recipient opening with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 

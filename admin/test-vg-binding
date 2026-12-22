@@ -125,6 +125,46 @@ class TestBinding(unittest.TestCase):
                     with self.assertRaisesRegex(SystemExit, "unexpected precondition|wrong contract"):
                         render(rows | {key: row | {field: "changed"}}, arch)
 
+    def test_hmac_contracts(self):
+        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
+        rows = {}
+        for bits in (384, 512):
+            sym, sig = f"vg_hmac_sha{bits}_init_avx512", f"VG.Spec.Hmac.initSig VG.Spec.Hmac.sha{bits}S"
+            rows["x86_64", sym] = dict(source=f"rind.vg.x86_64.{sym}", sig=sig,
+                pre=f"VG.Curry.const (fun _x => True) (({sig}).words 64)",
+                post=f"VG.Spec.Hmac.initPost VG.Spec.Hmac.sha{bits}S 64")
+
+        def render(rows):
+            bridges["hmac_linkage"](rows)
+            bridges["hmac"](rows)
+
+        render(rows)
+        for key, row in rows.items():
+            for field in ("sig", "pre", "post"):
+                with self.assertRaisesRegex(SystemExit, "unexpected precondition|wrong HMAC contract"):
+                    render(rows | {key: row | {field: "changed"}})
+
+    def test_pbkdf2_dispatch(self):
+        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
+        render = bridges["pbkdf2_linkage"]
+        rows = {}
+        for variant, _, suffix, *_ in bridges["PBKDF2"]:
+            h = variant.lower()
+            rows["aarch64", f"vg_pbkdf2_hmac_{h}{suffix}"] = dict(sig="VG.Spec.Pbkdf2.pbkdf2Sig",
+                pre=f"VG.Spec.Pbkdf2.pbkdf2Pre VG.Spec.Hmac.{h}S 64", post=f"VG.Spec.Pbkdf2.pbkdf2Post VG.Spec.Hmac.{h}S 64")
+        rust = (ROOT / "rind/src/low/aarch64/pbkdf2_vg.rs").read_text()
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+            path = pathlib.Path(tmp) / "aarch64/pbkdf2_vg.rs"
+            path.parent.mkdir()
+            render.__globals__["LOW"] = pathlib.Path(tmp)
+            path.write_text(rust)
+            render(rows)
+            for old, new in (("out.len() <= most", "out.len() < most"), ("salt.as_ptr()", "password.as_ptr()"), ("48,", "64,")):
+                self.assertIn(old, rust)
+                path.write_text(rust.replace(old, new, 1))
+                with self.assertRaisesRegex(SystemExit, "PBKDF2 dispatch"):
+                    render(rows)
+
     def test_pointer_swap(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
         rust = (ROOT / "rind/src/low/x86_64/hmac_vg.rs").read_text()
@@ -146,8 +186,15 @@ class TestBinding(unittest.TestCase):
         for arch in ("aarch64", "x86_64"):
             rust = (ROOT / f"rind/src/low/{arch}/aes_gcm_vg.rs").read_text()
             check("VgAesGcm", arch, rust, set())
+            old = ("data,\n                data,"
+                   if arch == "aarch64"
+                   else "data.as_mut_ptr(), data.as_mut_ptr()")
+            new = ("data,\n                other,"
+                   if arch == "aarch64"
+                   else "data.as_mut_ptr(), other")
+            self.assertIn(old, rust)
             with self.assertRaisesRegex(SystemExit, "changed binding"):
-                check("VgAesGcm", arch, rust.replace("data,\n                data,", "data, other,"), set())
+                check("VgAesGcm", arch, rust.replace(old, new), set())
 
     def test_mlkem_forwarding(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]

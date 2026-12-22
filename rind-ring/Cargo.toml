@@ -20,6 +20,7 @@ all-features = true
 # (sh/adapter-versions.sh), since it implements ring rather than depending on it.
 [package.metadata.rind]
 upstream = "0.17"
+role = "adapter"
 
 # The provider admin/adapter-api diffs this crate's API against.
 [package.metadata.rind.api]

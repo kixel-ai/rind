@@ -23,8 +23,8 @@ pub(crate) struct SigningKey {
     verifying_key: VerifyingKey,
 }
 
-// Every field is bytes or a `Path`, valid at zero.
-impl low::Zeroable for SigningKey {}
+// SAFETY: every field is bytes or a `Path`, valid at zero.
+low::zeroable!(unsafe impl Zeroable for SigningKey);
 
 impl SigningKey {
     pub(crate) fn from_seed(seed: &[u8; 32]) -> Self {

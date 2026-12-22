@@ -19,7 +19,11 @@ cargo metadata --format-version 1 --no-deps --locked |
     python3 -c '
 import fnmatch, sys, tomllib
 manifests = sys.stdin.read().split()
-for name, task in tomllib.load(open("quest.toml", "rb"))["tests"].items():
+tasks = tomllib.load(open("quest.toml", "rb"))["tests"]
+for name in ("wasm-fixture", "wasm"):
+    if "sh/crates.sh" not in tasks[name]["paths"]:
+        sys.exit(f"quest.toml task {name}: no path selects sh/crates.sh")
+for name, task in tasks.items():
     if task.get("workspace") != "cargo" and name != "msrv":
         continue
     for manifest in manifests:
@@ -27,41 +31,17 @@ for name, task in tomllib.load(open("quest.toml", "rb"))["tests"].items():
             sys.exit(f"quest.toml task {name}: no path selects {manifest}")
 '
 
-# Only the CI shell inputs and the deploy workflow differ between the two filters.
-python3 - <<'EOF'
-import pathlib, subprocess, sys, tomllib
-workflow = ".github/workflows/site-deploy.yml"
-deploy = set(subprocess.check_output(["yq", ".on.push.paths[]", workflow], text=True).splitlines())
-paths = set(tomllib.load(open("quest.toml", "rb"))["tests"]["site"]["paths"])
-listed = {line for line in pathlib.Path("site/inputs.txt").read_text().splitlines() if line and not line.startswith("#")}
-for source, actual, extra in [
-    ("quest.toml site", paths, {"site/", "sh/site.sh", "flake.nix", "flake.lock", ".github/actions/nix/"}),
-    (workflow, deploy, {"site/**", workflow}),
-]:
-    if diff := actual ^ (listed | extra):
-        sys.exit(f"{source} paths disagree with site/inputs.txt: {sorted(diff)}")
-EOF
+# quest.toml's selections, and the workflow filters that must agree with it.
+python3 sh/test_affected.py
 
 # The merge queue runs this under its own CHECK_QUEUE and CHECK_MODULES, which
 # each case below sets for itself.
 unset CHECK_QUEUE CHECK_MODULES
 
-# Ledger selection must include every hand-model quote input, while ordinary
-# documentation edits remain outside the quote-check scope.
-python3 - <<'EOF'
-import re
-line = next(line for line in open("sh/dispatch.sh") if line.startswith("module ledger "))
-pattern = line.split("'", 2)[1]
-for path in ("rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "admin/check-hand-model-quotes", "admin/check-quote.sh"):
-    assert re.search(pattern, path), path
-for path in ("docs/architecture.md", "rind-tests/tests/api.rs"):
-    assert not re.search(pattern, path), path
-EOF
-
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch,doctest-env}.sh "$fixture/sh/"
+cp sh/{ci,changed,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
@@ -183,5 +163,76 @@ out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>
     printf 'expected a missing step, got:\n%s\n' "$out" >&2
     exit 1
 }
+
+# A misspelled internal role must fail even when a published crate matches.
+cat >bin/cargo <<'EOF'
+#!/usr/bin/env bash
+cat "$(dirname "$0")/../metadata.json"
+EOF
+chmod +x bin/cargo
+cat >metadata.json <<'JSON'
+{"packages":[
+  {"name":"core","publish":null,"metadata":{"rind":{"role":"core"}}},
+  {"name":"helper","publish":[],"metadata":{"rind":{"role":"interal"}}}
+]}
+JSON
+if out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != *helper* ]]; then
+    printf 'expected an invalid role error naming helper, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+
+# sh/cargo-publish.sh accepts crates.io whether implicit or explicitly named.
+cat >metadata.json <<'JSON'
+{"packages":[
+  {"name":"core","publish":null,"metadata":{"rind":{"role":"core"}}},
+  {"name":"rind-wrapper","publish":["crates-io"],"metadata":{"rind":{"role":"adapter"}}}
+]}
+JSON
+if ! out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != "-p core -p rind-wrapper" ]]; then
+    printf 'expected both crates.io packages, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+if ! out=$("$root/sh/adapter-versions.sh" --list) || [[ "$out" != "rind-wrapper" ]]; then
+    printf 'expected the explicitly published adapter, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+# Native jq on Windows writes CRLF unless asked for binary output. Git
+# Bash strips only the LF, leaving a CR in Cargo's final package name.
+real_jq=$(command -v jq)
+cat >bin/jq <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case $1 in
+    --binary | -[!-]*b* | -b*) exec "$REAL_JQ" "$@" ;;
+    *) "$REAL_JQ" "$@" | while IFS= read -r line; do printf '%s\r\n' "$line"; done ;;
+esac
+EOF
+chmod +x bin/jq
+if ! out=$(REAL_JQ="$real_jq" "$root/sh/crates.sh" -- printf '<%s>') || [[ "$out" != "<-p><core><-p><rind-wrapper>" ]]; then
+    printf 'unexpected Windows package arguments: %q\n' "$out" >&2
+    exit 1
+fi
+rm bin/jq
+# A valid role must not mask a typo that would skip all the adapters.
+if out=$("$root/sh/crates.sh" core adapetr -- echo 2>&1) || [[ "$out" != *adapetr* ]]; then
+    printf 'expected an unknown role to stop the command, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+# A misspelled exclusion must not silently run the command on every crate.
+if out=$("$root/sh/crates.sh" --except rind-wrappr -- echo 2>&1) || [[ "$out" != *rind-wrappr* ]]; then
+    printf 'expected an unknown crate to stop the command, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+if ! out=$("$root/sh/crates.sh" --except rind-wrapper -- echo) || [[ "$out" != "-p core" ]]; then
+    printf 'expected just core after excluding the adapter, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+# An internal role must not hide a package that can be released.
+jq '.packages[1].metadata.rind.role = "internal"' metadata.json >changed.json
+mv changed.json metadata.json
+if out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != *wrapper* ]]; then
+    printf 'expected an invalid role error naming wrapper, got:\n%s\n' "$out" >&2
+    exit 1
+fi
 
 cd "$root"
