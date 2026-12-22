@@ -10,7 +10,14 @@ import sys
 import tomllib
 
 from lean_axioms import STANDARD, load_allowed
-from lean_foundations import SPECS_AWAITING_GROUNDING, unaudited_reason, ungrounded_spec
+from lean_foundations import (
+    ENTRY_CHECKS,
+    INPUT_PRECONDITIONS,
+    SPECS_AWAITING_GROUNDING,
+    unaudited_reason,
+    ungrounded_spec,
+    untargeted,
+)
 from lean_source import strip
 
 
@@ -48,30 +55,6 @@ def validate_reviewed_sources(root=ROOT):
                     f"admin/lean-reviewed line {line_number} names {source.relative_to(root)}, "
                     "which declares zero Lean declarations"
                 )
-
-
-# Lean generates the same equation theorem in unrelated modules using a
-# definition. These are equations of the named upstream or standard functions,
-# not BAIF field arithmetic or VG contracts. Still walk every proof's edges.
-EQUATIONS = {
-    (tuple(owner.split(".")), tuple(name.split(".")))
-    for owner, names in {
-        "Proofs.Backend.Serial.U32.Field.Square2": ["Aeneas.Std.Slice.length.eq_1"],
-        "Proofs.Scalar.ReadLeU64Into": ["BitVec.fromLEBytes.eq_2"],
-        "Rind.Aarch64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
-        "Rind.Armv7.MlKemTail": ["Aeneas.Std.Slice.length.eq_1"],
-        "Rind.Exec.Sha2Test": ["rind.spec.sha256.hash.eq_1"],
-        "Rind.SpecTest.Ed25519": ["rind.spec.ed25519Scalar.eq_1"],
-        "Rind.X86_64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
-        "Rind.VgPbkdf2": [
-            "BitVec.fromBEBytes.eq_1", "BitVec.toBEBytes.eq_1", "rind.spec.beBytes.eq_1",
-            "rind.spec.blocks.eq_1", "rind.spec.compress.eq_1", "rind.spec.pad.eq_1",
-            "rind.spec.processBlock.eq_1", "rind.spec.sha1.hash.eq_1", "rind.spec.sha256.hash.eq_1",
-            "rind.spec.sha384.eq_1", "rind.spec.sha512Words.eq_1", "rind.spec.words.eq_1",
-        ],
-    }.items()
-    for name in names
-}
 
 
 def format_name(parts):
@@ -127,126 +110,363 @@ def excluded(module):
         "VgOwned": "verified-garbage/",
         "RindIsa": "verified-garbage/",
         "Curve25519Dalek": "curve25519-dalek/",
+        "EllipticCurve": "elliptic-curve/",
         "ForHumans": "curve25519-dalek/",
         "Proofs": "curve25519-dalek/",
     }.get(module[0], "")
     return unaudited_reason(f"proofs/{root}{'/'.join(module)}.lean")
 
 
-def classify_dependencies(rows, reviewed_modules, reviewed_axioms, ungrounded=None):
-    """Return one blocking module per theorem, or None for audited closures.
-
-    Run separately for each replay group. Propagate backwards to a fixed
-    point so cycles (including mutual inductives) and alternative proofs
-    of the same name cannot hide a dependency.
-    """
-    reviewed_modules = {m for m in reviewed_modules if not excluded(m)}
-    users = defaultdict(set)
-    declared = set()
-    blocked = {}
-    theorems = set()
-    for owner, parts, kind, deps in rows:
-        module, name = tuple(owner), tuple(parts)
-        declared.add(name)
-        for dep in deps:
-            users[tuple(dep)].add(name)
-        if kind == "theorem":
-            theorems.add(name)
-        spec = ungrounded_spec(module, name) if kind == "definition" else None
-        if spec and ungrounded is not None:
-            ungrounded.add(spec)
-        trusted = trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms)
-        if spec:
-            trusted = False
-        if not trusted:
-            reason = spec or format_name(owner)
-            blocked[name] = min(reason, blocked.get(name, reason))
-    if missing := users.keys() - declared:
-        raise ValueError(f"missing dependency {next(iter(missing))}")
-    # Process each distance in stable order, even if replay groups or hash
-    # tables enumerate declarations differently.
-    todo = deque(sorted(blocked, key=blocked.get))
-    while todo:
-        dep = todo.popleft()
-        for user in users.get(dep, ()):
-            if user not in blocked:
-                blocked[user] = blocked[dep]
-                todo.append(user)
-    return {name: blocked.get(name) for name in theorems}
-
-
 def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
-    """Apply the same trust rules used when classifying replay declarations."""
+    """Whether an axiom, or a definition a statement rests on, is audited."""
     if kind == "axiom":
         return name in STANDARD or ((module, name) in reviewed_axioms and not excluded(module))
     if kind == "bv_decide":
-        # Replay checks both the certificate marker and the axiom type.
+        # Replay checks both the certificate marker and the axiom's exact
+        # type, and admin/check-bv-lrat the certificate it names.
         return True
-    if kind in ("definition", "theorem"):
-        return module[0] in UPSTREAM or module in reviewed_modules or (
-            kind == "theorem" and (module, name) in EQUATIONS
-        )
+    if kind == "definition":
+        return module[0] in UPSTREAM or (module in reviewed_modules and not excluded(module))
     raise ValueError(f"unknown declaration kind {kind}")
 
 
-def reach_dependencies(directory, roots, reviewed_modules, reviewed_axioms):
-    """Report every unaudited module reachable from each theorem root.
+class Graph:
+    """One replay group's declarations, walked the way a theorem trusts them.
 
-    Each module keeps the shortest, deterministically selected path and one
-    declaration demonstrating why that module is unaudited.
+    The kernel checked every proof, so a theorem is only as good as what its
+    statement means and the axioms its proof uses. Each declaration is
+    therefore visited in one of two ways:
+
+    - stated: something the reader must take at its word, namely all a pinned
+      theorem's statement or a reached axiom's statement names, through every
+      definition's type and body. An unaudited definition here blocks.
+    - proven: something only a checked proof uses. Definitions and lemmas
+      here are free, but the axioms they reach are not, and each such axiom's
+      statement is stated, a trusted one's too, since a contract over an
+      unaudited model promises nothing.
+
+    A stated theorem contributes its statement, and its proof as proven. One
+    name can have several declarations, since Lean lets modules prove one
+    statement differently, and every one of them counts.
     """
-    result = {root: {} for root in sorted(roots)}
-    found = set()
-    reviewed_modules = {m for m in reviewed_modules if not excluded(m)}
+
+    def __init__(self, rows, reviewed_modules, reviewed_axioms):
+        self.reviewed_modules = reviewed_modules
+        self.reviewed_axioms = reviewed_axioms
+        self.declarations = defaultdict(list)
+        # What each pinned theorem's statement assumes and concludes.
+        self.statements = {}
+        for owner, parts, kind, types, bodies, *statement in rows:
+            name = tuple(parts)
+            if kind not in ("axiom", "bv_decide", "definition", "theorem"):
+                raise ValueError(f"unknown declaration kind {kind}")
+            self.declarations[name].append(
+                (tuple(owner), kind, [tuple(d) for d in types], [tuple(d) for d in bodies])
+            )
+            if statement:
+                self.statements[name] = statement[0]
+        for alternatives in self.declarations.values():
+            for _, _, types, bodies in alternatives:
+                for dep in (*types, *bodies):
+                    if dep not in self.declarations:
+                        raise ValueError(f"missing dependency {dep}")
+
+    def blockers(self, name, stated):
+        """The unaudited modules or specs this declaration itself belongs to."""
+        for owner, kind, _, _ in self.declarations[name]:
+            if kind == "theorem" or (kind == "definition" and not stated):
+                continue
+            spec = ungrounded_spec(owner, name) if kind == "definition" else None
+            if spec or not trusted_declaration(owner, name, kind, self.reviewed_modules, self.reviewed_axioms):
+                yield owner, spec or format_name(owner)
+
+    def successors(self, name, stated):
+        """What a declaration visited one way leads to, and how that is visited."""
+        for _, kind, types, bodies in self.declarations[name]:
+            # cake_lpr decides a bv_decide axiom's closed proposition whoever
+            # wrote the formula, so its terms need no audit, only their axioms.
+            statement = kind == "axiom" or (stated and kind != "bv_decide")
+            for dep in types:
+                yield dep, statement
+            for dep in bodies:
+                yield dep, stated and kind == "definition"
+
+    def start(self, root):
+        """A pinned theorem's statement and proof."""
+        return (root, True)
+
+    def visit(self, roots):
+        """Every (declaration, stated) pair the roots reach, dependencies first
+        except around a cycle."""
+        seen, order = set(), []
+        for root in roots:
+            if self.start(root) in seen:
+                continue
+            seen.add(self.start(root))
+            stack = [(self.start(root), self.successors(*self.start(root)))]
+            while stack:
+                node, rest = stack[-1]
+                for dep in rest:
+                    if dep not in seen:
+                        seen.add(dep)
+                        stack.append((dep, self.successors(*dep)))
+                        break
+                else:
+                    order.append(node)
+                    stack.pop()
+        return order
+
+    def classify(self, roots):
+        """Every unaudited foundation of each root, sorted, and the modules
+        whose definitions the roots' statements rest on."""
+        order = self.visit(roots)
+        bits, reach, stated_modules = {}, {}, set()
+        for name, stated in order:
+            mask = 0
+            for _, reason in self.blockers(name, stated):
+                mask |= 1 << bits.setdefault(reason, len(bits))
+            reach[name, stated] = mask
+            if stated:
+                stated_modules.update(o for o, kind, _, _ in self.declarations[name] if kind == "definition")
+        # One pass settles everything but cycles, such as mutual inductives,
+        # so repeat until nothing changes.
+        changed = True
+        while changed:
+            changed = False
+            for node in order:
+                mask = reach[node]
+                for dep in self.successors(*node):
+                    mask |= reach[dep]
+                if mask != reach[node]:
+                    reach[node] = mask
+                    changed = True
+        reasons = sorted(bits)
+        return {root: [r for r in reasons if reach[self.start(root)] >> bits[r] & 1] for root in roots}, stated_modules
+
+    def paths(self, root):
+        """For each unaudited module a root reaches, a shortest path to one of
+        its declarations, the first in dependency-name order."""
+        start = self.start(root)
+        queue, came_from, found = deque([start]), {start: None}, {}
+        while queue:
+            node = queue.popleft()
+            for owner, _ in self.blockers(*node):
+                if format_name(owner) not in found:
+                    found[format_name(owner)] = {"declaration": format_name(owner + node[0]), "path": self.path(came_from, node)}
+            for dep in sorted(set(self.successors(*node)), key=lambda d: (format_name(d[0]), d[1])):
+                if dep not in came_from:
+                    came_from[dep] = node
+                    queue.append(dep)
+        return found
+
+    def path(self, came_from, node):
+        names = []
+        while node is not None:
+            names.append(format_name(self.declarations[node[0]][0][0] + node[0]))
+            node = came_from[node]
+        return names[::-1]
+
+
+def replay_groups(directory, reviewed_modules, reviewed_axioms):
+    """Yield each replay group's graph. Groups reuse names, so never mix them."""
     for path in sorted(Path(directory).glob("*.jsonl")):
         with path.open() as stream:
-            rows = [json.loads(line) for line in stream]
-        # This also validates missing edges and keeps reachability aligned with
-        # the verdicts written by classify_dependencies.
-        classify_dependencies(rows, reviewed_modules, reviewed_axioms)
-        declarations = {}
-        for owner, parts, kind, deps in rows:
-            name = tuple(parts)
-            declarations.setdefault(name, []).append(
-                (tuple(owner), kind, [tuple(dep) for dep in deps])
-            )
+            yield Graph(map(json.loads, stream), reviewed_modules, reviewed_axioms)
+
+
+def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=None):
+    """What each pinned theorem rests on: its unaudited `blockers`, and the
+    requirements its statement `assumes`, plus the modules whose definitions
+    those statements name. `declared` collects every (module, name) replayed."""
+    wanted = {tuple(n.split(".")): n for n in roots}
+    blockers, statements, stated_modules = {}, {}, set()
+    for graph in replay_groups(directory, reviewed_modules, reviewed_axioms):
+        here = sorted(wanted.keys() & graph.declarations.keys())
+        found, stated = graph.classify(here)
+        stated_modules |= stated
+        for name in here:
+            blockers.setdefault(wanted[name], set()).update(found[name])
+        for name, statement in graph.statements.items():
+            if name not in wanted or statements.setdefault(wanted[name], statement) is not statement:
+                raise ValueError(f"the kernel replay read an unpinned or second statement of {format_name(name)}")
+        if declared is not None:
+            declared.update((owner, name) for name, alternatives in graph.declarations.items()
+                            for owner, kind, _, _ in alternatives if kind == "definition")
+    if missing := roots - blockers.keys():
+        raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
+    if missing := roots - statements.keys():
+        raise ValueError(f"the kernel replay read no statement of {sorted(missing)}")
+    evidence = {
+        root: {
+            "blockers": sorted(blockers[root]),
+            "assumes": deduplicate([r for a in statements[root]["assumes"] if (r := requirement(a, statements, root))]),
+        }
+        for root in sorted(roots)
+    }
+    return evidence, stated_modules
+
+
+def deduplicate(requirements):
+    return [json.loads(r) for r in sorted({json.dumps(r, sort_keys=True) for r in requirements})]
+
+
+def reach_dependencies(directory, roots, reviewed_modules, reviewed_axioms):
+    """Report every unaudited module reachable from each theorem root, each
+    with a path that demonstrates it."""
+    result = {}
+    for graph in replay_groups(directory, reviewed_modules, reviewed_axioms):
         for root in sorted(roots):
-            start = tuple(root.split("."))
-            if start not in declarations:
-                continue
-            found.add(root)
-            queue = deque()
-            seen = set()
-            for index, (owner, _, _) in enumerate(declarations[start]):
-                queue.append((start, index, [format_name(owner + start)]))
-                seen.add((start, index))
-            while queue:
-                name, index, path_names = queue.popleft()
-                owner, kind, deps = declarations[name][index]
-                spec = ungrounded_spec(owner, name) if kind == "definition" else None
-                if spec or not trusted_declaration(owner, name, kind, reviewed_modules, reviewed_axioms):
-                    module = format_name(owner)
-                    candidate = {
-                        "declaration": format_name(owner + name),
-                        "path": path_names,
-                    }
-                    current = result[root].get(module)
-                    candidate_key = (len(candidate["path"]), candidate["path"], candidate["declaration"])
-                    current_key = (len(current["path"]), current["path"], current["declaration"]) if current else None
-                    if current is None or candidate_key < current_key:
-                        result[root][module] = candidate
-                for dep in deps:
-                    if dep not in declarations:
-                        raise ValueError(f"missing dependency {dep}")
-                    for dep_index, (dep_owner, _, _) in enumerate(declarations[dep]):
-                        dep_node = (dep, dep_index)
-                        if dep_node not in seen:
-                            seen.add(dep_node)
-                            dep_path = path_names + [format_name(dep_owner + dep)]
-                            queue.append((dep, dep_index, dep_path))
-    if missing := roots - found:
+            if (name := tuple(root.split("."))) in graph.declarations:
+                for module, finding in graph.paths(name).items():
+                    current = result.setdefault(root, {}).get(module)
+                    if current is None or (len(finding["path"]), finding["path"]) < (len(current["path"]), current["path"]):
+                        result[root][module] = finding
+                result.setdefault(root, {})
+    if missing := roots - result.keys():
         raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
     return result
+
+
+def covers(claim, assumption, exact):
+    """Whether a pinned theorem's `claim` is `assumption` or a generalization.
+
+    Both are kernel-replay.lean's expressions. A variable of the claim's own
+    statement stands for anything, but one of the assumption's only for itself.
+    Unless `exact`, a claim about a result, such as a new key's invariant,
+    also covers the assumption where its argument depends on its variables."""
+    bound = {}
+
+    def has_variable(e):
+        return isinstance(e, list) and (e[:1] == ["v"] or any(map(has_variable, e)))
+
+    def same(c, a):
+        if not isinstance(c, list) or not isinstance(a, list):
+            return type(c) is type(a) and c == a
+        if c[:1] == ["v"]:
+            return bound.setdefault(c[1], a) == a
+        return len(c) == len(a) and all(map(same, c, a))
+
+    def arguments(e):
+        args = []
+        while e[0] == "a":
+            args.append(e[2])
+            e = e[1]
+        return e, args
+
+    if exact:
+        return same(claim, assumption)
+    (_, claimed), (_, assumed) = arguments(claim), arguments(assumption)
+    return head(claim) == head(assumption) and len(claimed) == len(assumed) and all(
+        has_variable(c) or same(c, a) for c, a in zip(claimed, assumed)
+    )
+
+
+def head(e):
+    while e[0] == "a":
+        e = e[1]
+    return e
+
+
+def requirement(node, statements, owner, within=None):
+    """What it takes to accept one assumption of the theorem `owner`, or None.
+
+    A requirement names the assumption and `by`, the pinned theorems that
+    prove it, and may have `parts`, requirements that suffice together. An
+    assumption counts as proven in one of these ways:
+
+    - it says something of nothing but data, or only that this CPU passes the
+      entry guard's and dispatch's checks (`ENTRY_CHECKS`);
+    - it restricts an input as `INPUT_PRECONDITIONS` reviewed;
+    - a pinned theorem proves it outright;
+    - it is an invariant of a value, such as a key, that a pinned theorem
+      establishes, normally the value's constructor. Where `owner` only
+      preserves it, as a hash's update does, any other theorem that
+      establishes some case of it, such as the empty input's, starts it;
+    - it only stands for assumptions that are each proven.
+
+    Everything else stays open, with `by` empty: a claim about rind's code or
+    one no variable of the theorem limits, whatever its name.
+    """
+    code = [tuple(c) for c in node["code"] if untargeted(c) not in ENTRY_CHECKS]
+    if not node.get("carries") and checks_entry(node):
+        return None
+    predicate = node["predicate"] and tuple(node["predicate"])
+    if predicate and not code and not node["closed"] and untargeted(predicate) in INPUT_PRECONDITIONS:
+        return None
+    # A proof under a condition on its own variables is not one for all of them.
+    by = {name for name, s in statements.items() if any(covers(c, node["expr"], True) for c in s["concludes"])
+          and not any(map(conditional, s["assumes"]))}
+    if predicate and not node["closed"]:
+        def establishing(matches):
+            return {name for name, s in statements.items() if any(map(matches, s["establishes"]))}
+
+        by |= establishing(lambda c: covers(c, node["expr"], False))
+        if owner in by:
+            by |= establishing(lambda c: head(c) == head(node["expr"])) - {owner}
+    name = describe(node) if predicate or node.get("carries") else within or describe(node)
+    result = {"assumption": name, "by": sorted(by)}
+    if node["parts"] and not node.get("carries"):
+        parts = [r for part in node["parts"] if (r := requirement(part, statements, owner, name))]
+        if not parts and not (predicate and invariant(node)):
+            return None
+        if not (predicate and invariant(node)):
+            result["parts"] = parts
+        return result
+    # An equation or a bound on the theorem's inputs.
+    if not (node.get("carries") or predicate or node["closed"] or code):
+        return None
+    return result
+
+
+def checks_entry(node):
+    """Whether an assumption says nothing of rind but that the CPU passes its checks."""
+    if node["parts"]:
+        return all(map(checks_entry, node["parts"]))
+    return all(untargeted(c) in ENTRY_CHECKS for c in node["claims"])
+
+
+def conditional(node):
+    """Whether an assumption limits the theorem's variables, other than by CPU."""
+    if node["parts"]:
+        return any(map(conditional, node["parts"]))
+    return not node["closed"] and not (node["claims"] and checks_entry(node))
+
+
+def invariant(node):
+    """Whether an assumption constrains the theorem's data, beyond what the
+    CPU's checks and the code it runs decide."""
+    if node["parts"]:
+        return any(map(invariant, node["parts"]))
+    claims = [c for c in node["claims"] if untargeted(c) not in ENTRY_CHECKS]
+    return bool(claims) and not node["closed"] and not node["code"]
+
+
+def describe(node):
+    """Name an assumption by its predicate, or else by the code or constants it is about."""
+    if node.get("carries"):
+        return "data carrying " + ", ".join(sorted({format_name(c) for c in node["carries"]}))
+    if node["predicate"]:
+        return format_name(node["predicate"])
+    return "a claim about " + ", ".join(sorted({format_name(c) for c in node["code"] or node["claims"]}))
+
+
+def open_assumptions(theorems, evidence):
+    """The assumptions of an entry's pinned `theorems` that none of them
+    proves, by theorem. A proof counts only once its own assumptions are
+    proven, so two theorems cannot vouch for each other."""
+    closed = set()
+
+    def met(r):
+        return not closed.isdisjoint(r["by"]) or ("parts" in r and all(map(met, r["parts"])))
+
+    def unmet(r):
+        if met(r):
+            return []
+        return [x for p in r.get("parts", []) for x in unmet(p)] or [r["assumption"]]
+
+    while new := {t for t in theorems if t not in closed and all(map(met, evidence[t]["assumes"]))}:
+        closed |= new
+    return {t: sorted({x for r in evidence[t]["assumes"] for x in unmet(r)}) for t in theorems if t not in closed}
 
 
 def theorem_roots(entries):

@@ -12,9 +12,11 @@ Rind-authored specs awaiting external grounding lives in one place.
 #   s2n-bignum's x86.ml) and proven equivalent to Rind/audited specs.
 # - curve25519-dalek: Beneficial AI Foundation's Lean proofs, held at ? until
 #   externally audited.
+# - elliptic-curve: the curve definitions those proofs' statements name.
 UNAUDITED_TREES = (
     ("proofs/verified-garbage/", "vendored verified-garbage code"),
     ("proofs/curve25519-dalek/", "Beneficial AI Foundation's unaudited curve25519-dalek proofs"),
+    ("proofs/elliptic-curve/", "the elliptic curves Beneficial AI Foundation's specs are stated over, unaudited"),
 )
 
 # The leakage policy needs its own audit even when Kraken proves the step.
@@ -154,6 +156,31 @@ SPECS_AWAITING_GROUNDING = {
     ),
     "Rind.Argon2.TraversalSpec": ("RFC 9106's memory traversal and tag", None),
 }
+
+
+# The checks rind's entry guards and dispatch make of the CPU, by name past the
+# target's namespace. None reads an input, so a theorem may assume one returns,
+# or which way it went: the entry's `cpu` says where its rows run.
+ENTRY_CHECKS = frozenset({
+    "low.entry.Entry.new_secret",
+    "low.entry.Entry.new_public",
+    "low.entry.Entry.assert_held",
+})
+
+# Predicates of rind's own that only restrict a theorem's inputs, by name past
+# the target's namespace, and what each restricts them to. A caller must meet
+# it, so no pinned theorem has to prove it. Never list a claim about code: that
+# needs a proof, and admin/lean_dependencies.py refuses it here anyway.
+INPUT_PRECONDITIONS = {}
+
+
+def untargeted(name) -> str:
+    """A declaration's name without its target's namespace, `rind.<arch>`, since
+    every target's copy of a definition is reviewed once."""
+    parts = [str(p) for p in name]
+    if parts[0] == "rind" and len(parts) > 2 and parts[1] in ("x86_64", "aarch64", "armv7", "portable", "mcu"):
+        parts = parts[2:]
+    return ".".join(parts)
 
 
 _SPEC_MODULES = {tuple(module.split(".")): module for module in SPECS_AWAITING_GROUNDING}

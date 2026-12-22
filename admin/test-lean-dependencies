@@ -6,12 +6,12 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-from unittest.mock import patch
 
 from lean_dependencies import (
-    EQUATIONS,
+    Graph,
     audited_axioms,
-    classify_dependencies,
+    evidence_of,
+    open_assumptions,
     reach_dependencies,
     validate_reviewed_sources,
 )
@@ -47,134 +47,276 @@ with tempfile.TemporaryDirectory() as directory:
 
 replay = Path(__file__).resolve().with_name("kernel-replay.lean")
 toolchain = replay.parent.parent / "proofs/lean-toolchain"
+# Compiled in order. Names decide provenance: `VerifiedGarbage.*` and the like
+# are unaudited trees, `Unknown` is in no list, and the rest count as reviewed.
 fixtures = {
-    "VerifiedGarbage.Spec": "def spec : Nat := 0",
+    "Aeneas.Std": "inductive Aeneas.Std.Result (α : Type) where | ok (x : α) | fail",
+    "VerifiedGarbage.Spec": "def spec : Nat := 0\ntheorem lemma : spec = 0 := rfl",
     "VgOwned.Rsa.AArch64": "def registration : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
-    "Rind.Armv7.Generated.HolLight": "axiom hol : True",
-    "ForHumans.Curve": "theorem baif : True := trivial",
+    "Rind.Armv7.Generated.HolLight": "axiom hol : True\naxiom opaqueRoutine : Nat → Nat",
+    "ForHumans.Curve": "theorem baif : True := trivial\ndef baifPoint : Nat := 0",
+    "EllipticCurve.Point": "def curvePoint : Nat := 0",
+    "Foundations.Isa.Observer": "def observer : Nat := 3",
+    "Unknown": """
+import Std.Tactic.BVDecide
+def mystery : Nat := 2
+theorem deep : True := (fun _ : mystery = 2 => trivial) rfl
+theorem byBv (x y : BitVec 8) : x + y = y + x := by bv_decide
+mutual
+  inductive Even where | zero | succ (n : Odd)
+  inductive Odd where | succ (n : Even) (h : mystery = 2)
+end
+""",
     "Rind.X86_64.Generated.S2nBignum": """
+import VerifiedGarbage.Spec
 namespace rind.x86_64
 axiom bignum_eq_spec_generated : True
 axiom sha256_block_data_order_avx2_generated : True
+-- Audited by name, over a definition nobody audited.
+axiom bignum_cmp_lt_spec_generated : spec = 0
 """,
-    "Foundations.Isa.Observer": "def observer : Nat := 3",
-    "Unknown": "def mystery : Nat := 2",
+    "Rind.Exec.Rsa": "def rind.spec.rsa.rsasp1Crt : Nat := 5\ndef rind.spec.rsa.other : Nat := 5",
+    "Rind.Nested": """
+import Rind.Armv7.Generated.HolLight
+import Unknown
+theorem inner : True := (fun _ : True => trivial) hol
+theorem middle : True ∧ True := ⟨deep, inner⟩
+theorem outer : True := middle.1
+""",
 }
-api = """
+imports = "".join(f"import {module}\n" for module in fixtures)
+fixtures["Rind.Api"] = imports + """
+open Aeneas.Std Result
+namespace rind.x86_64
+-- What a statement names must be audited, through any wrapper.
 private def wrapper := spec
 theorem vg : wrapper = wrapper := rfl
 theorem owned : registration = registration := rfl
 theorem model : simd = simd := rfl
-theorem arm : True := hol
-theorem dalek : True := baif
+theorem dalek : baifPoint = baifPoint := rfl
+theorem curve : curvePoint = curvePoint := rfl
 theorem unknown : mystery = mystery := rfl
-theorem upstream : True := rind.x86_64.bignum_eq_spec_generated
-theorem localHol : True := rind.x86_64.sha256_block_data_order_avx2_generated
 theorem leakage : observer = observer := rfl
+theorem ungrounded : rind.spec.rsa.rsasp1Crt = 5 := rfl
+theorem mutualSibling (e : Even) : e = e := rfl
+theorem opaqueCall : opaqueRoutine = opaqueRoutine := rfl
+def viaProof : {n : Nat // n = 0} := ⟨0, (fun _ : True => rfl) hol⟩
+theorem statedProof : viaProof = viaProof := rfl
+theorem several : spec = spec ∧ mystery = mystery ∧ (True → simd = simd) := ⟨rfl, rfl, fun _ => rfl⟩
+
+-- What only a checked proof uses need not be.
 theorem clean : True := trivial
+theorem unknownLemma : True := deep
+theorem baifLemma : True := baif
+theorem vgHelpers : (0 : Nat) = 0 := lemma.symm.trans lemma
+theorem ungroundedLemma : True := (fun _ : rind.spec.rsa.rsasp1Crt = 5 => trivial) rfl
+theorem unlisted : rind.spec.rsa.other = 5 := rfl
+theorem bv (x y : BitVec 8) : x + y = y + x := byBv x y
+
+-- But its axioms must, however deep, along with what they state.
+theorem arm : True := hol
+theorem nested : True := outer
+theorem upstream : True := bignum_eq_spec_generated
+theorem localHol : True := sha256_block_data_order_avx2_generated
+theorem trustedAxiom : True := (fun _ : spec = 0 => trivial) bignum_cmp_lt_spec_generated
 """
+fixtures["Rind.Assumed"] = """
+import Rind.Api
+open Aeneas.Std Result
+namespace rind.x86_64
+def low.entry.Entry.new_secret : Result Unit := ok ()
+def compress (n : Nat) : Result Nat := ok n
+def reference (n : Nat) : Nat := n
+structure Key where bytes : Nat
+inductive Algorithm where | small | large
+structure Checked where
+  n : Nat
+  proof : compress n = ok (reference n)
+
+-- An entry check alone, one bundled with a routine's contract, and wrappers.
+def Enters : Prop := ∃ e, low.entry.Entry.new_secret = ok e
+def Contract : Prop := ∀ n, compress n = ok (reference n)
+def Runs : Prop := Enters ∧ Contract
+def RunsFor : Algorithm → Prop | .small => Enters | .large => Runs
+def Fact : Prop := ∀ n, reference n = n
+def Bundled : Prop := Enters ∧ Fact
+abbrev Claim : Prop := Runs → compress 1 = ok 1
+structure Packed : Prop where
+  claim : Contract → compress 1 = ok 1
+def Keyed (k : Key) : Prop := k.bytes = reference 0
+
+theorem entry (h : Enters) : compress 1 = ok 1 := rfl
+theorem bounded (n : Nat) (h : n < 5) (g : n ≤ reference 9) : compress n = ok n := rfl
+theorem routine (h : Runs) : compress 1 = ok 1 := rfl
+theorem inlineContract (h : ∀ n, compress n = ok (reference n)) : compress 1 = ok 1 := rfl
+theorem pointwise (n : Nat) (h : compress n = ok (reference n)) : compress n = ok n := rfl
+theorem byAlgorithm (a : Algorithm) (h : RunsFor a) : compress 1 = ok 1 := rfl
+theorem bundled (h : Bundled) : compress 1 = ok 1 := rfl
+theorem hidden : Claim := fun _ => rfl
+theorem packed : Packed := ⟨fun _ => rfl⟩
+theorem carried (c : Checked) : compress 1 = ok 1 := rfl
+theorem useKey (k : Key) (h : Keyed k) : compress k.bytes = ok 0 := congrArg ok h
+theorem rekey (k : Key) (h : Keyed k) : ∃ r, r = k ∧ Keyed r := ⟨k, rfl, h⟩
+theorem newKey : ∃ k, compress 0 = ok (reference k.bytes) ∧ Keyed k := ⟨⟨0⟩, rfl, rfl⟩
+def Fed (p : Nat) (k : Key) : Prop := k.bytes = reference p
+theorem fresh : ∃ k : Key, compress 0 = ok k.bytes ∧ Fed 0 k := ⟨⟨0⟩, rfl, rfl⟩
+theorem feed (p : Nat) (k : Key) (h : Fed p k) : ∃ r : Key, r.bytes = k.bytes + 1 ∧ Fed (p + 1) r :=
+  ⟨⟨k.bytes + 1⟩, rfl, congrArg (· + 1) h⟩
+theorem drain (p : Nat) (k : Key) (h : Fed p k) : compress k.bytes = ok p := congrArg ok h
+theorem notKey (k : Key) (h : k.bytes = 1) : ¬ Keyed k := fun g => nomatch h.symm.trans g
+
+theorem contract (h : Enters) : Contract := fun _ => rfl
+theorem runs (h : Enters) : Runs := ⟨h, contract h⟩
+theorem runsIfFact (h : Fact) : Runs := ⟨⟨(), rfl⟩, fun _ => rfl⟩
+theorem factIfRuns (h : Runs) : Fact := fun _ => rfl
+theorem contractOf (n : Nat) (h : n = 0) : compress n = ok (reference n) := rfl
+theorem contractAt (n : Nat) : compress n = ok (reference n) := rfl
+"""
+expected = {
+    "vg": ["VerifiedGarbage.Spec"],
+    "owned": ["VgOwned.Rsa.AArch64"],
+    "model": ["Rind.X86_64.Simd"],
+    "dalek": ["ForHumans.Curve"],
+    "curve": ["EllipticCurve.Point"],
+    "unknown": ["Unknown"],
+    "leakage": ["Foundations.Isa.Observer"],
+    "ungrounded": ["Rind.Exec.Rsa:rind.spec.rsa.rsasp1Crt"],
+    "mutualSibling": ["Unknown"],
+    "opaqueCall": ["Rind.Armv7.Generated.HolLight"],
+    "statedProof": ["Rind.Armv7.Generated.HolLight"],
+    "several": ["Rind.X86_64.Simd", "Unknown", "VerifiedGarbage.Spec"],
+    "clean": [],
+    "unknownLemma": [],
+    "baifLemma": [],
+    "vgHelpers": [],
+    "ungroundedLemma": [],
+    "unlisted": [],
+    "bv": [],
+    "arm": ["Rind.Armv7.Generated.HolLight"],
+    "nested": ["Rind.Armv7.Generated.HolLight"],
+    "upstream": [],
+    "localHol": ["Rind.X86_64.Generated.S2nBignum"],
+    "trustedAxiom": ["VerifiedGarbage.Spec"],
+}
+# Each entry's pinned theorems, and those left resting on an open assumption.
+entries = [
+    (["entry"], {}),
+    (["bounded"], {}),
+    (["routine"], {"routine": ["rind.x86_64.Contract"]}),
+    (["routine", "runs"], {}),
+    (["routine", "contract"], {}),
+    (["routine", "runsIfFact"], {"routine": ["rind.x86_64.Contract"], "runsIfFact": ["rind.x86_64.Fact"]}),
+    # Each proves what the other assumes, so neither is proven.
+    (["runsIfFact", "factIfRuns"], {"runsIfFact": ["rind.x86_64.Fact"], "factIfRuns": ["rind.x86_64.Contract"]}),
+    (["inlineContract"], {"inlineContract": ["a claim about rind.x86_64.compress"]}),
+    (["pointwise"], {"pointwise": ["a claim about rind.x86_64.compress"]}),
+    (["pointwise", "contractAt"], {}),
+    (["pointwise", "contractOf"], {"pointwise": ["a claim about rind.x86_64.compress"]}),
+    (["byAlgorithm"], {"byAlgorithm": ["rind.x86_64.Contract"]}),
+    (["byAlgorithm", "contract"], {}),
+    (["bundled"], {"bundled": ["rind.x86_64.Fact"]}),
+    (["hidden"], {"hidden": ["rind.x86_64.Contract"]}),
+    (["packed"], {"packed": ["rind.x86_64.Contract"]}),
+    (["packed", "contract"], {}),
+    (["carried"], {"carried": ["data carrying rind.x86_64.Checked.mk"]}),
+    (["useKey"], {"useKey": ["rind.x86_64.Keyed"]}),
+    (["useKey", "newKey"], {}),
+    (["useKey", "rekey"], {"useKey": ["rind.x86_64.Keyed"], "rekey": ["rind.x86_64.Keyed"]}),
+    # An update carries an invariant on from the empty input, and neither suffices alone.
+    (["drain", "fresh"], {"drain": ["rind.x86_64.Fed"]}),
+    (["drain", "feed"], {"drain": ["rind.x86_64.Fed"], "feed": ["rind.x86_64.Fed"]}),
+    (["drain", "feed", "fresh"], {}),
+    (["useKey", "notKey"], {"useKey": ["rind.x86_64.Keyed"]}),
+]
+
+
+def qualified(name):
+    return f"rind.x86_64.{name}"
+
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     env = dict(os.environ, LEAN_PATH=directory, ELAN_TOOLCHAIN=toolchain.read_text().strip())
     (root / "allowed").write_text(
-        '["hol"]\n["rind","x86_64","bignum_eq_spec_generated"]\n'
+        '["hol"]\n["opaqueRoutine"]\n["rind","x86_64","bignum_eq_spec_generated"]\n'
+        '["rind","x86_64","bignum_cmp_lt_spec_generated"]\n'
         '["rind","x86_64","sha256_block_data_order_avx2_generated"]\n'
     )
-    imports = "".join(f"import {module}\n" for module in fixtures)
-    fixtures["Rind.Api"] = imports + api
+    roots = {qualified(n) for n in [*expected, *(t for theorems, _ in entries for t in theorems)]}
+    (root / "roots").write_text("\n".join(sorted(roots)) + "\n")
     for module, body in fixtures.items():
         path = root.joinpath(*module.split("."))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.with_suffix(".lean").write_text(body + "\n")
-        subprocess.run(["lean", "-o", path.with_suffix(".olean"), path.with_suffix(".lean")], cwd=root, env=env, check=True)
+        subprocess.run(["lean", "-Dlinter.unusedVariables=false", "-o", path.with_suffix(".olean"), path.with_suffix(".lean")], cwd=root, env=env, check=True)
     subprocess.run(
-        ["lean", "--run", replay, "--allowed-axioms=allowed", "--check-unused", "--dependencies=.", *fixtures],
+        ["lean", "--run", replay, "--allowed-axioms=allowed", "--check-unused", "--dependencies=.", "--roots=roots", *fixtures],
         cwd=root, env=env, check=True,
     )
     reviewed = {tuple(m.split(".")) for m in fixtures if m != "Unknown"}
-    with (root / "0.jsonl").open() as stream:
-        reasons = classify_dependencies(map(json.loads, stream), reviewed, audited_axioms())
-    for theorem, expected in {
-        "vg": "VerifiedGarbage.Spec",
-        "owned": "VgOwned.Rsa.AArch64",
-        "model": "Rind.X86_64.Simd",
-        "arm": "Rind.Armv7.Generated.HolLight",
-        "dalek": "ForHumans.Curve",
-        "unknown": "Unknown",
-        "upstream": None,
-        "localHol": "Rind.X86_64.Generated.S2nBignum",
-        "leakage": "Foundations.Isa.Observer",
-        "clean": None,
-    }.items():
-        got = reasons[(theorem,)]
-        if got != expected:
-            raise SystemExit(f"{theorem}: expected {expected}, got {got}")
+    evidence, stated = evidence_of(root, roots, reviewed, audited_axioms())
+    for theorem, blockers in expected.items():
+        got = evidence[qualified(theorem)]["blockers"]
+        if got != blockers:
+            raise SystemExit(f"{theorem}: expected {blockers}, got {got}")
+    for theorems, unproven in entries:
+        got = open_assumptions([qualified(t) for t in theorems], evidence)
+        if got != {qualified(t): reasons for t, reasons in unproven.items()}:
+            raise SystemExit(f"{theorems}: expected {unproven}, got {got}")
+    # Only modules whose definitions a statement rests on need a review.
+    assert ("Rind", "Exec", "Rsa") in stated and ("Rind", "Nested") not in stated
 
-    # The private wrapper has a numeric Lean name component. Walking the real
-    # replay exercises name rendering on the same data used by production.
-    real_report = reach_dependencies(root, {"vg"}, reviewed, audited_axioms())
-    assert real_report["vg"]["VerifiedGarbage.Spec"]["declaration"] == "VerifiedGarbage.Spec.spec"
+    # The private wrapper has a numeric Lean name component. The paths come
+    # from the same walk as the verdicts, so they name the same modules.
+    report = reach_dependencies(root, roots, reviewed, audited_axioms())
+    assert report[qualified("vg")]["VerifiedGarbage.Spec"]["declaration"] == "VerifiedGarbage.Spec.spec"
+    assert report[qualified("nested")]["Rind.Armv7.Generated.HolLight"]["path"] == [
+        "Rind.Api.rind.x86_64.nested", "Rind.Nested.outer", "Rind.Nested.middle", "Rind.Nested.inner",
+        "Rind.Armv7.Generated.HolLight.hol",
+    ]
+    for theorem, findings in report.items():
+        assert set(findings) == {b.partition(":")[0] for b in evidence[theorem]["blockers"]}, theorem
 
-# Aeneas equations may be generated by Lean in several modules. An
-# unaudited alternative body still taints every use of the equation.
-equation = ["Aeneas", "Std", "Slice", "length", "eq_1"]
-square = "Proofs.Backend.Serial.U32.Field.Square2".split(".")
+
+def rows_graph(rows):
+    return Graph(rows, {("Rind", "Api")}, set())
+
+
+# Lean lets modules prove one statement differently, and a group keeps every
+# proof, so an unaudited alternative taints each use.
 rows = [
-    (square, equation, "theorem", []),
-    (["Rind", "Api"], ["claim"], "theorem", [equation]),
-    (["VerifiedGarbage", "Spec"], ["spec"], "definition", []),
+    (["Rind", "Api"], ["claim"], "theorem", [], [["shared"]]),
+    (["Std", "Lemmas"], ["shared"], "theorem", [], []),
+    (["Rind", "Other"], ["hidden"], "axiom", [], []),
 ]
-assert classify_dependencies(rows, reviewed, set())[("claim",)] is None
+assert rows_graph(rows).classify([("claim",)])[0] == {("claim",): []}
+rows.append((["Rind", "Other"], ["shared"], "theorem", [], [["hidden"]]))
+assert rows_graph(rows).classify([("claim",)])[0] == {("claim",): ["Rind.Other"]}
 
-# Armv7 emits the same equation. Only that theorem is shared.
-tail = "Rind.Armv7.MlKemTail"
-owner = tail.split(".")
-local = "rind.armv7.MlKemTail.filled_push".split(".")
-rows.extend([
-    (owner, equation, "theorem", []),
-    (owner, local, "theorem", [equation]),
-    (["Rind", "Api"], ["usesTail"], "theorem", [local]),
-])
-with patch("lean_dependencies.EQUATIONS", EQUATIONS - {(tuple(owner), tuple(equation))}):
-    assert classify_dependencies(rows, reviewed, set())[("claim",)] == tail
-reasons = classify_dependencies(rows, reviewed, set())
-assert reasons[("claim",)] is None
-assert reasons[("usesTail",)] == tail
+# A cycle settles whichever member the walk enters first, and every blocker
+# behind another is reported, by the shortest path.
+rows = [
+    (["Rind", "Api"], ["root"], "theorem", [["left"], ["right"]], []),
+    (["Unaudited", "Left"], ["left"], "definition", [["ring"]], [["far"]]),
+    (["Rind", "Api"], ["ring"], "definition", [["left"]], []),
+    (["Unaudited", "Right"], ["right"], "definition", [], [["ring"]]),
+    (["Unaudited", "Far"], ["far"], "definition", [], []),
+]
+for root in ("root", "ring", "left"):
+    blockers = rows_graph(rows).classify([(root,), ("ring",)])[0][(root,)]
+    assert blockers == ["Unaudited.Far", "Unaudited.Left"] + ["Unaudited.Right"] * (root == "root"), (root, blockers)
+assert rows_graph(rows).paths(("root",))["Unaudited.Far"]["path"] == [
+    "Rind.Api.root", "Unaudited.Left.left", "Unaudited.Far.far"
+]
 
-rows.append((["Rind", "Api"], equation, "theorem", [["spec"]]))
-assert classify_dependencies(rows, reviewed, set())[("claim",)] == "VerifiedGarbage.Spec"
-
-
-def write_rows(directory, rows):
-    path = directory / "dependencies.jsonl"
-    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
-    return path
-
-
-# Reachability reports all blockers, including blockers behind another blocker,
-# and chooses the shortest path in a diamond.
-with tempfile.TemporaryDirectory() as directory:
-    directory = Path(directory)
-    rows = [
-        (["Rind", "Api"], ["root"], "theorem", [["left"], ["right"], ["direct"], ["duplicate"]]),
-        (["Unaudited", "Left"], ["left"], "definition", [["shared"]]),
-        (["Unaudited", "Right"], ["right"], "definition", [["shared"]]),
-        (["Unaudited", "Shared"], ["shared"], "definition", [["deep"]]),
-        (["Unaudited", "Deep"], ["deep"], "definition", []),
-        (["Unaudited", "Direct"], ["direct"], "definition", []),
-        (["Unaudited", "Duplicate"], ["duplicate"], "definition", [["deep"]]),
-        (["Std", "Duplicate"], ["duplicate"], "definition", []),
-    ]
-    write_rows(directory, rows)
-    report = reach_dependencies(directory, {"root"}, {("Rind", "Api")}, set())
-    assert set(report["root"]) == {"Unaudited.Direct", "Unaudited.Left", "Unaudited.Right",
-                                    "Unaudited.Shared", "Unaudited.Deep", "Unaudited.Duplicate"}
-    assert report["root"]["Unaudited.Direct"]["path"] == ["Rind.Api.root", "Unaudited.Direct.direct"]
-    assert report["root"]["Unaudited.Deep"]["path"] == [
-        "Rind.Api.root", "Unaudited.Duplicate.duplicate", "Unaudited.Deep.deep"
-    ]
-    assert report["root"]["Unaudited.Duplicate"]["declaration"] == "Unaudited.Duplicate.duplicate"
-    classified = classify_dependencies(rows, {("Rind", "Api")}, set())
-    assert classified[("root",)] in report["root"]
+for bad, message in [
+    ((["Rind", "Api"], ["x"], "theorem", [["gone"]], []), "missing dependency"),
+    ((["Rind", "Api"], ["x"], "mystery", [], []), "unknown declaration kind"),
+]:
+    try:
+        rows_graph([bad])
+    except ValueError as error:
+        assert message in str(error)
+    else:
+        raise AssertionError(f"accepted {bad}")
