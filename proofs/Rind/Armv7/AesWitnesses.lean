@@ -58,7 +58,7 @@ abbrev Entry := ∃ e, low.entry.Entry.new_secret = ok e
 theorem neonGhash (h : Neon) : hypotheses_of% neon_ghashFor := by
   obtain ⟨t, -⟩ := h
   obtain ⟨table, ht⟩ := WP.spec_exists (neon_table_new_spec block t)
-  exact ⟨_, table, ht, block, blocks, trivial⟩
+  exact ⟨_, table, ht, block, blocks, by decide, trivial⟩
 
 theorem neonNewGhash (h : Neon) : hypotheses_of% neon_new_ghashFor := by
   obtain ⟨t, -⟩ := h
@@ -199,7 +199,7 @@ theorem hwDecryptVale (h : Crypto) : hypotheses_of% aes_hw_decrypt_block_vale :=
 theorem hwGhash (h : Crypto) : hypotheses_of% hw_ghashFor := by
   obtain ⟨t, -⟩ := h
   obtain ⟨table, ht⟩ := WP.spec_exists (ghashv8_table_new_spec block t)
-  exact ⟨_, table, ht, block, blocks, trivial⟩
+  exact ⟨_, table, ht, block, blocks, by decide, trivial⟩
 
 theorem hwParts (h : Crypto) : hypotheses_of% hw_partsFor := by
   obtain ⟨t, -⟩ := h

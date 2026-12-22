@@ -26,10 +26,11 @@ source's `.align`, which `admin/prove hol-light armv7` checks rind's object
 keeps; every memory access against the borrowed objects, the
 code, and the callee's frame below sp, whatever size the theorem gives it;
 and the register frame against the AAPCS. `DROPPED` lists each premise a
-rule discharges, among them that a slice's byte length fits below 2^31, as
-Rust keeps every object below `isize::MAX` bytes; a premise no rule meets,
-such as bsaes's minimum of eight blocks or CBC's allowed remainders, stays
-a hypothesis. For two mutable borrows the generated result uses Aeneas's
+rule discharges; a premise no rule meets, such as bsaes's minimum of eight
+blocks or CBC's allowed remainders, stays a hypothesis. So does a premise
+that a slice's byte length fits below 2^32, since Lean's `usize` has no such
+bound, but for the entries that set `drop_slice_size`: Rust keeps every
+object below `isize::MAX` bytes. For two mutable borrows the generated result uses Aeneas's
 parameter order. In `cbc_decrypt_bsaes` the first projection is the updated
 IV and the second is the decrypted slice. When a wrapper
 narrows the return word, the theorem must bound the word before the
@@ -51,6 +52,21 @@ total across updates. The axioms bind the message
 blocks by the theorems' quantified big-endian word reads, and state what the
 routine writes to the state array once Lean proves the spec's output has the
 same length.
+
+ChaCha20's wrappers point into one state array, at `state[4..12]` and
+`state[12..]`. A read through either pointer is of the array's words at the
+pointer's offset plus the read's, and must stay in the range the wrapper
+borrowed; `admin/test-hol-axioms` moves both ranges and checks that the words
+the axiom names move with them.
+
+`rind/src/low/arm/axiom_vectors.txt` holds calls of the ChaCha20 and GHASH
+wrappers with nonzero keys, counters, nonces, and accumulators, and the
+results an independent implementation gives. The tests beside the wrappers
+run the assembly on them, as `just armv7` does.
+`admin/test-hol-axioms-armv7.lean`, which `admin/prove lean` checks, takes
+each axiom's own statement at the same calls and evaluates it: every premise
+and the postcondition must be true, and the postcondition false of a result
+with one bit flipped.
 
 The x86_64 and AArch64 rules rely on the following.
 

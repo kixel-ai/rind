@@ -4327,7 +4327,7 @@ translated() {
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
-# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and NEON's
+# `Rind/Armv7/Generated/Aes.lean` states, and NEON's
 # `NeonKey::ctr32`, `cbc_encrypt` and `NeonDecKey::cbc_decrypt`, down to the
 # wrappers around aws-lc's bsaes and vpaes mode and block routines, whose
 # contracts `Rind/Armv7/AesNeon.lean` states, and ChaCha20-Poly1305,
@@ -5401,6 +5401,12 @@ translating extract_family armv7 Armv7 Aes \
     --include 'crate::low::arm::vpaes_armv7::_::cbc_encrypt' \
     --include 'crate::low::arm::vpaes_armv7::_::cbc_decrypt' \
     --include crate::low::arm::vpaes_armv7::xor16 \
+    --include crate::low::arm::ghash_armv4::NeonTable \
+    --include 'crate::low::arm::ghash_armv4::_::new' \
+    --include 'crate::low::arm::ghash_armv4::_::ghash' \
+    --include crate::low::arm::ghashv8_armx::GhashTable \
+    --include 'crate::low::arm::ghashv8_armx::_::new' \
+    --include 'crate::low::arm::ghashv8_armx::_::ghash' \
     --start-from crate::mid::aes::Aes::header_protection_mask \
     --start-from '{impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}'
 translating extract_family armv7 Armv7 ChaCha20 \
@@ -6911,7 +6917,7 @@ if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
         admin/check-quote.sh admin/check-hand-model-quotes admin/lean_kem_params.py admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
-        rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
+        rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64,-armv7}.lean \
         admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.drops "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
     # fingerprint. Reuse only the last complete replay in this checkout.
@@ -7001,6 +7007,8 @@ echo "admin/prove: checking that a stronger statement does not follow from a gen
 # Aeneas emits same-named instances in both targets' Types modules.
 lean_check ../admin/test-hol-axioms.lean
 lean_check ../admin/test-hol-axioms-aarch64.lean
+echo "admin/prove: evaluating armv7's generated ChaCha20 and GHASH axioms on their wrappers' test vectors" >&2
+lean_check ../admin/test-hol-axioms-armv7.lean
 if [[ ${#skipped[@]} -eq 0 ]]; then
     echo "admin/prove: checking x86_64 SIMD vectors" >&2
     lean_check "../$out/SimdVectors.lean"

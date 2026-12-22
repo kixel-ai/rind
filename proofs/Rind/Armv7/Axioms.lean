@@ -151,8 +151,8 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.chacha.ctr32_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.ctr32_spec
 
@@ -163,8 +163,8 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.chacha.cipher_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.cipher_spec
 
@@ -175,8 +175,8 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.chacha.cipher_otk_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha.neon_spec,
- chacha.nohw_spec] -/
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms chacha.cipher_otk_spec
 
@@ -2454,10 +2454,10 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_new_spec using witness.aesGcmNewSpec
 #bv_axioms aes_gcm_new_spec aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated
-  aes_hw_ctr32_spec_generated ghashv8_table_new_spec ghashv8_table_ghash_spec vpaes_set_encrypt_key_128_generated
+  aes_hw_ctr32_spec_generated gcm_init_v8_spec_generated gcm_ghash_v8_spec_generated vpaes_set_encrypt_key_128_generated
   vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
-  neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated neon_table_new_spec
-  neon_table_ghash_spec
+  neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated gcm_init_neon_spec_generated
+  gcm_ghash_neon_spec_generated
 
 /-- info: rind.armv7.witness.aesGcmEncrypt witnesses rind.armv7.aes_gcm_encrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2468,8 +2468,8 @@ NEON's axioms below.
            t)]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2477,7 +2477,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_encrypt_spec using witness.aesGcmEncrypt
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_gcm_encrypt_spec
@@ -2490,8 +2490,8 @@ NEON's axioms below.
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2499,7 +2499,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_decrypt_spec using witness.aesGcmDecrypt
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_gcm_decrypt_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
@@ -2513,8 +2513,8 @@ NEON's axioms below.
            t)]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2522,7 +2522,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_encrypt_any_spec using witness.aesGcmEncryptAny
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_gcm_encrypt_any_spec
@@ -2535,8 +2535,8 @@ NEON's axioms below.
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2544,7 +2544,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_decrypt_any_spec using witness.aesGcmDecryptAny
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_gcm_decrypt_any_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
@@ -2557,10 +2557,10 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
 #bv_axioms aes_gcm_new aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated aes_hw_ctr32_spec_generated
-  ghashv8_table_new_spec ghashv8_table_ghash_spec vpaes_set_encrypt_key_128_generated
+  gcm_init_v8_spec_generated gcm_ghash_v8_spec_generated vpaes_set_encrypt_key_128_generated
   vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
-  neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated neon_table_new_spec
-  neon_table_ghash_spec
+  neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated gcm_init_neon_spec_generated
+  gcm_ghash_neon_spec_generated
 
 /-- info: rind.armv7.witness.aesGcmSeal witnesses rind.armv7.aes_gcm_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2571,8 +2571,8 @@ NEON's axioms below.
            t)]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2580,7 +2580,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_seal using witness.aesGcmSeal
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_gcm_seal
@@ -2594,8 +2594,8 @@ NEON's axioms below.
            t)]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2603,7 +2603,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag using witness.aesGcmAppend
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_gcm_seal_append_tag
@@ -2616,8 +2616,8 @@ NEON's axioms below.
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2625,7 +2625,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag using witness.aesGcmOpenTag
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec_generated
@@ -2638,8 +2638,8 @@ NEON's axioms below.
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2647,7 +2647,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness aes_gcm_open using witness.aesGcmOpen
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_gcm_open ct_compare_16_spec_generated ct_compare_bytes_spec_generated
@@ -2660,10 +2660,10 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
 #bv_axioms gcm_key_new aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated aes_hw_ctr32_spec_generated
-  ghashv8_table_new_spec ghashv8_table_ghash_spec vpaes_set_encrypt_key_128_generated
+  gcm_init_v8_spec_generated gcm_ghash_v8_spec_generated vpaes_set_encrypt_key_128_generated
   vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
-  neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated neon_table_new_spec
-  neon_table_ghash_spec
+  neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated gcm_init_neon_spec_generated
+  gcm_ghash_neon_spec_generated
 
 /-- info: rind.armv7.witness.gcmSeal witnesses rind.armv7.gcm_key_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2674,8 +2674,8 @@ NEON's axioms below.
            t)]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2683,7 +2683,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness gcm_key_seal using witness.gcmSeal
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms gcm_key_seal
@@ -2697,8 +2697,8 @@ NEON's axioms below.
            t)]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2706,7 +2706,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness gcm_key_seal_append_tag using witness.gcmAppend
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms gcm_key_seal_append_tag
@@ -2719,8 +2719,8 @@ NEON's axioms below.
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2728,7 +2728,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag using witness.gcmOpenTag
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms gcm_key_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec_generated
@@ -2741,8 +2741,8 @@ NEON's axioms below.
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -2750,7 +2750,7 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness gcm_key_open using witness.gcmOpen
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms gcm_key_open ct_compare_16_spec_generated ct_compare_bytes_spec_generated
@@ -2761,17 +2761,18 @@ rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
 -/
 
 /-- info: rind.armv7.witness.aes.neonGhash witnesses rind.armv7.neon_ghashFor; outside facts: [∃ t,
-   low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.armv7.neon_table_new_spec] -/
+   low.arm.cpu.HaveNeon.check =
+     Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.armv7.gcm_init_neon_spec_generated] -/
 #guard_msgs in
 #check_witness neon_ghashFor using witness.aes.neonGhash
-  with [neon_table_new_spec]
-#bv_axioms neon_ghashFor neon_table_ghash_spec
+  with [gcm_init_neon_spec_generated]
+#bv_axioms neon_ghashFor gcm_ghash_neon_spec_generated
 
 /-- info: rind.armv7.witness.aes.neonNewGhash witnesses rind.armv7.neon_new_ghashFor; outside facts: [∃ t,
    low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness neon_new_ghashFor using witness.aes.neonNewGhash
-#bv_axioms neon_new_ghashFor neon_table_new_spec neon_table_ghash_spec
+#bv_axioms neon_new_ghashFor gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 
 /-!
 NEON AES's theorems also rest on the axioms `admin/hol-axioms-armv7`
@@ -2994,15 +2995,15 @@ transliterations of their specs are proven Vale's with none.
    low.arm.cpu.HaveNeon.check =
      Aeneas.Std.Result.ok
        (some
-         t)]; additional axioms: [rind.armv7.neon_table_ghash_spec,
- rind.armv7.neon_table_new_spec,
+         t)]; additional axioms: [rind.armv7.gcm_ghash_neon_spec_generated,
+ rind.armv7.gcm_init_neon_spec_generated,
  rind.armv7.vpaes_encrypt_key_to_bsaes_generated,
  rind.armv7.vpaes_set_encrypt_key_128_generated,
  rind.armv7.vpaes_set_encrypt_key_192_generated,
  rind.armv7.vpaes_set_encrypt_key_256_generated] -/
 #guard_msgs in
 #check_witness neon_partsFor using witness.aes.neonParts
-  with [neon_table_ghash_spec, neon_table_new_spec, vpaes_encrypt_key_to_bsaes_generated,
+  with [gcm_ghash_neon_spec_generated, gcm_init_neon_spec_generated, vpaes_encrypt_key_to_bsaes_generated,
     vpaes_set_encrypt_key_128_generated, vpaes_set_encrypt_key_192_generated, vpaes_set_encrypt_key_256_generated]
 #bv_axioms neon_partsFor neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated
   neon_ctr32_vpaes_spec_generated
@@ -3013,7 +3014,7 @@ transliterations of their specs are proven Vale's with none.
 #check_witness neon_new_spec using witness.aes.neonNewVale
 #bv_axioms neon_new_spec vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
   vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated neon_encrypt_block_spec_generated
-  neon_table_new_spec neon_table_ghash_spec
+  gcm_init_neon_spec_generated gcm_ghash_neon_spec_generated
 
 /-!
 The crypto extension's AES and GHASH theorems also rest on the axioms
@@ -3132,8 +3133,8 @@ are proven Vale's with none.
          t)]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3141,39 +3142,39 @@ are proven Vale's with none.
 #guard_msgs in
 #check_witness arm_partsFor using witness.aes.armParts
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6, rind.armv7.join_hi._native.bv_decide.ax_1_5,
     rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms arm_partsFor
 
 /-- info: rind.armv7.witness.aes.hwGhash witnesses rind.armv7.hw_ghashFor; outside facts: [∃ t,
    low.arm.cpu.HaveCryptoExt.check =
-     Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.armv7.ghashv8_table_new_spec] -/
+     Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.armv7.gcm_init_v8_spec_generated] -/
 #guard_msgs in
 #check_witness hw_ghashFor using witness.aes.hwGhash
-  with [ghashv8_table_new_spec]
-#bv_axioms hw_ghashFor ghashv8_table_ghash_spec
+  with [gcm_init_v8_spec_generated]
+#bv_axioms hw_ghashFor gcm_ghash_v8_spec_generated
 
 /-- info: rind.armv7.witness.aes.hwParts witnesses rind.armv7.hw_partsFor; outside facts: [∃ t,
    low.arm.cpu.HaveCryptoExt.check =
      Aeneas.Std.Result.ok
        (some
          t)]; additional axioms: [rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
 #guard_msgs in
 #check_witness hw_partsFor using witness.aes.hwParts
-  with [aes_hw_key_new_spec_generated, ghashv8_table_new_spec, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+  with [aes_hw_key_new_spec_generated, gcm_init_v8_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
-#bv_axioms hw_partsFor aes_hw_encrypt_block_spec_generated aes_hw_ctr32_spec_generated ghashv8_table_ghash_spec
+#bv_axioms hw_partsFor aes_hw_encrypt_block_spec_generated aes_hw_ctr32_spec_generated gcm_ghash_v8_spec_generated
 
 /-- info: rind.armv7.witness.aes.hwNewVale witnesses rind.armv7.hw_new_spec; outside facts: [∃ t,
    low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness hw_new_spec using witness.aes.hwNewVale
-#bv_axioms hw_new_spec aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated ghashv8_table_new_spec
+#bv_axioms hw_new_spec aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated gcm_init_v8_spec_generated
 
 /-! The AES block and modes APIs compose the same crypto-extension and NEON
 contracts for decryption as for encryption. NEON's CBC decryption needs
@@ -3555,7 +3556,7 @@ the constant-time compares'. -/
    ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.chacha20_poly1305_seal using witness.chachaSeal
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec
 
 /-- info: rind.armv7.witness.chachaAppend witnesses rind.armv7.chacha20poly1305.chacha20_poly1305_seal_append_tag; outside facts: [(∃
@@ -3563,7 +3564,7 @@ the constant-time compares'. -/
    ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.chacha20_poly1305_seal_append_tag using witness.chachaAppend
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 
 /-- info: rind.armv7.witness.chachaOpenTag witnesses rind.armv7.chacha20poly1305.chacha20_poly1305_open_separate_tag; outside facts: [(∃
@@ -3571,7 +3572,7 @@ the constant-time compares'. -/
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
-#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-- info: rind.armv7.witness.chachaOpen witnesses rind.armv7.chacha20poly1305.chacha20_poly1305_open; outside facts: [(∃ e,
@@ -3579,7 +3580,7 @@ the constant-time compares'. -/
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.chacha20_poly1305_open using witness.chachaOpen
-#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
@@ -3591,7 +3592,7 @@ HACL*'s Rust, proven with no axiom. -/
  ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha.apply_keystream_spec using witness.keystream
-#bv_axioms chacha.apply_keystream_spec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha.apply_keystream_spec chacha_nohw_spec_generated chacha_neon_spec_generated
 
 /-- info: rind.armv7.witness.hChaCha witnesses rind.armv7.chacha.hchacha20_spec; outside facts: [] -/
 #guard_msgs in
@@ -3609,7 +3610,7 @@ HACL*'s Rust, proven with no axiom. -/
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness chacha20poly1305.randomized_nonce_key_seal_append_tag using witness.randomAppend
-#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha_nohw_spec_generated chacha_neon_spec_generated
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 
 /-- info: rind.armv7.witness.randomAppendVec witnesses rind.armv7.chacha20poly1305.randomized_nonce_key_seal_append_tag_vec; outside facts: [(∃
@@ -3618,7 +3619,7 @@ HACL*'s Rust, proven with no axiom. -/
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness chacha20poly1305.randomized_nonce_key_seal_append_tag_vec using witness.randomAppendVec
-#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha_nohw_spec_generated chacha_neon_spec_generated
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 
 /-- info: rind.armv7.witness.randomNonceOpen witnesses rind.armv7.chacha20poly1305.randomized_nonce_key_open; outside facts: [(∃
@@ -3626,7 +3627,7 @@ HACL*'s Rust, proven with no axiom. -/
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness chacha20poly1305.randomized_nonce_key_open using witness.randomNonceOpen
-#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha_nohw_spec_generated chacha_neon_spec_generated poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
 /-- info: rind.armv7.witness.x25519Agree witnesses rind.armv7.x25519_agree_panic_free; outside facts: [(∃ e,
@@ -3670,8 +3671,8 @@ HACL*'s Rust, proven with no axiom. -/
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3679,7 +3680,7 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #check_witness aes_gcm_open_panic_free using witness.aesGcmOpen
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,
     rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3702,8 +3703,8 @@ HACL*'s Rust, proven with no axiom. -/
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3711,7 +3712,7 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag_panic_free using witness.aesGcmOpenTag
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,
     rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3734,8 +3735,8 @@ HACL*'s Rust, proven with no axiom. -/
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3743,7 +3744,7 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #check_witness gcm_key_open_panic_free using witness.gcmOpen
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,
     rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3766,8 +3767,8 @@ HACL*'s Rust, proven with no axiom. -/
      ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
  rind.armv7.aes_hw_encrypt_block_spec_generated,
  rind.armv7.aes_hw_key_new_spec_generated,
- rind.armv7.ghashv8_table_ghash_spec,
- rind.armv7.ghashv8_table_new_spec,
+ rind.armv7.gcm_ghash_v8_spec_generated,
+ rind.armv7.gcm_init_v8_spec_generated,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
  _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
  _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3775,7 +3776,7 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag_panic_free using witness.gcmOpenTag
   with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
-    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    gcm_ghash_v8_spec_generated, gcm_init_v8_spec_generated,
     rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
     rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5,
@@ -3799,10 +3800,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.chacha20_poly1305_open_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,
@@ -3832,10 +3833,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,
@@ -3865,10 +3866,10 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.randomized_nonce_key_open_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ chacha_neon_spec_generated,
+ chacha_nohw_spec_generated,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- chacha.neon_spec,
- chacha.nohw_spec,
  poly1305.addmulmod_spec,
  poly1305.neon2_blocks_spec,
  poly1305.square_spec,

@@ -64,15 +64,16 @@ GCTR's keystream from the counter block it is handed (`ctr32_spec`,
 Karatsuba multiply. The shared `Rind/X86_64/GhashFold.lean`, copied into
 `Rind/Armv7/`, proves the reduction and GHASH fold against
 `Rind/Gf128.lean`. `Rind/Armv7/GhashNeon.lean` proves the same GHASH
-contract for NEON's `NeonTable` using the HOL Light proofs of its routines.
-`Rind/Armv7/AesHw.lean` and `Rind/Armv7/GhashV8.lean` restate the crypto
-extension's AES and GHASH proofs. `Rind/Armv7/AesGcm.lean` proves `Parts::tagged`, which
+contract for NEON's `NeonTable`, and `Rind/Armv7/GhashV8.lean` for the crypto
+extension's `GhashTable`, from the axioms `Rind/Armv7/Generated/Aes.lean`
+generates from the HOL Light proofs of their routines, and
+`Rind/Armv7/AesHw.lean` restates the crypto extension's AES proofs. `Rind/Armv7/AesGcm.lean` proves `Parts::tagged`, which
 encrypt and decrypt share, for any `Parts` whose table hashes, whose
 `encrypt_block` is AES, and whose `ctr` is GCTR (`PartsFor`, `tagged_spec`),
 `portable_partsFor` that `Portable` is one, and `arm_partsFor` that any
 `Arm` is whose block key encrypts and counts as AES and whose table hashes,
 `hw_partsFor` that the crypto extension's is, over `Rind/Armv7/AesHw.lean`'s
-and `Rind/Armv7/GhashV8.lean`'s restatements of its AES and GHASH proofs, and
+restatements of its AES proofs and `Rind/Armv7/GhashV8.lean`'s GHASH, and
 `neon_partsFor` that NEON's is, over `Rind/Armv7/AesNeon.lean`'s of the vpaes
 and bsaes proofs and `Rind/Armv7/GhashNeon.lean`'s of NEON GHASH's. Under `RunsAesGcm`, that the entry guard passes and the CPU checks
 return, `aes_gcm_new_spec` keys the crypto extension's `Arm`, NEON's, or
@@ -85,7 +86,10 @@ lengths x86_64's refuse with `WrongLength`, so
 `Rind/Armv7/AesGcmApi.lean` and `Rind/Armv7/GcmKey.lean`, which
 `admin/prove` writes from x86_64's, prove the AEAD API's `Key` and
 `aead::gcm::Key` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
-model. The tag check rests on
+model. The GHASH routines take their input's length in 32 bits, so armv7's
+theorems take AAD, and an IV that is not 12 bytes, under 2^32 bytes, as
+every slice on a 32-bit target is but Lean's `usize` does not say. The tag
+check rests on
 `Rind/Armv7/CtEqual.lean`, which derives the compares' statements from the
 axioms `Rind/Armv7/Generated/HolLight.lean` generates from their HOL Light
 proofs; `#bv_axioms` in
