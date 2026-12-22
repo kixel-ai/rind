@@ -13,6 +13,7 @@ from lean_dependencies import (
     evidence_of,
     open_assumptions,
     reach_dependencies,
+    valid_evidence,
     validate_reviewed_sources,
 )
 
@@ -388,6 +389,9 @@ with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() a
     )
     reviewed = {tuple(m.split(".")) for m in fixtures if m != "Unknown"}
     evidence, stated = evidence_of(root, roots, reviewed, audited_axioms())
+    # What a replay writes, the offline checks must read back.
+    if bad := [t for t, e in evidence.items() if not valid_evidence(e)]:
+        raise SystemExit(f"evidence of {bad} is not what read_summary accepts")
     for theorem, blockers in expected.items():
         got = evidence[qualified(theorem)]["blockers"]
         if got != blockers:

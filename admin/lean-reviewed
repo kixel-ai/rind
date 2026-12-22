@@ -67,11 +67,14 @@ Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 SlhDsa Vale
 Rind.Mcu Blockwise ChaCha20 DigestAlgorithm DigestApi DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch
 Rind.Mcu Md5 QuicDispatch RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks Types TypesExternal VgHmac
 Rind.Portable Blockwise ChaCha20 DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch Entry Funs FunsExternal Hkdf
-Rind.Portable Hmac HmacApi HmacDispatch KeccakDispatch Md5 MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem
-Rind.Portable MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch RsaPublic Sha Sha3 Sha512 Sha512Context
-Rind.Portable Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac X25519Agreement
-Rind.Portable XWing XWingApi
+Rind.Portable Hmac HmacApi HmacDispatch KeccakDispatch Md5 MlDsaApi MlDsaBall MlDsaComputeT MlDsaExpand MlDsaExpandS
+Rind.Portable MlDsaHints MlDsaKeyPack MlDsaKeyPair MlDsaKeygen MlDsaMask MlDsaNatural MlDsaPack MlDsaPackZ
+Rind.Portable MlDsaPortable MlDsaPortableNtt MlDsaRoutines MlDsaSign MlDsaSignApi MlDsaSignFips MlDsaVerify
+Rind.Portable MlDsaVerifyFips MlDsaW1 MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemLayout
+Rind.Portable MlKemPke MlKemPoly QuicDispatch RsaPublic Sha Sha3 Sha512 Sha512Context Sha512Entry ShaBlocks SlhDsaApi
+Rind.Portable SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac X25519Agreement XWing XWingApi
 Rind.Portable.Kdf Funs Types
+Rind.Portable.MlDsa AssemblyExternal Funs FunsExternal Types TypesExternal
 Rind.Portable.MlKem Funs FunsExternal Types
 Rind.Portable.SlhDsa Funs FunsExternal Kernels Types
 Rind.SymCrypt Defs MlKem NatBit Round Sha3 Xof
@@ -82,15 +85,16 @@ Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Separate ChaChaSealer CipherByt
 Rind.X86_64 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Ifma Funs
 Rind.X86_64 FunsExternal GcmSealer GhashClmul GhashFold GhashNohw GhashSsse3Reduce GhashWide Hkdf Hmac HmacApi
 Rind.X86_64 HmacDispatch Hpke HpkeConstructors HpkeSetup KeccakDispatch KeyLoad LinuxBuild Md5 MlDsaApi MlDsaKeyPair
-Rind.X86_64 MlDsaKeygen MlDsaRoutines MlDsaSignApi MlDsaSignFips MlDsaTables MlDsaVerify MlDsaVerifyFips MlKemApi
-Rind.X86_64 MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemRoutines
-Rind.X86_64 MlKemTables P256 P256Agree P256Agreement P256Decompress P256Dispatch P256Ecdsa P256Field P256Signature P384
-Rind.X86_64 P384Agreement P384Decompress P384Dispatch P384Ecdsa P384Keygen P384Signature P521 P521Agreement
-Rind.X86_64 P521Dispatch P521Ecdsa P521Keygen P521Msm P521Signature Poly1305Unbounded QuicDispatch Rejection Rng
-Rind.X86_64 RsaDispatch RsaIfma RsaKey RsaLoad RsaMont RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign S2nBignum
-Rind.X86_64 S2nCurve25519 Sha Sha256Padding Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi
-Rind.X86_64 SlhDsaGlueSpec SlhDsaSign Types TypesExternal VaesKey VaesPowers VaesUpdate ValeAesGcm VpaesCipher VpaesCtr
-Rind.X86_64 VpaesRound X25519Agreement X448 XWing XWingApi
+Rind.X86_64 MlDsaKeygen MlDsaNatural MlDsaPortable MlDsaPortableNtt MlDsaRoutines MlDsaSignApi MlDsaSignFips
+Rind.X86_64 MlDsaTables MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem
+Rind.X86_64 MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemRoutines MlKemTables P256 P256Agree P256Agreement
+Rind.X86_64 P256Decompress P256Dispatch P256Ecdsa P256Field P256Signature P384 P384Agreement P384Decompress
+Rind.X86_64 P384Dispatch P384Ecdsa P384Keygen P384Signature P521 P521Agreement P521Dispatch P521Ecdsa P521Keygen
+Rind.X86_64 P521Msm P521Signature Poly1305Unbounded QuicDispatch Rejection Rng RsaDispatch RsaIfma RsaKey RsaLoad
+Rind.X86_64 RsaMont RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign S2nBignum S2nCurve25519 Sha Sha256Padding Sha3
+Rind.X86_64 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal
+Rind.X86_64 VaesKey VaesPowers VaesUpdate ValeAesGcm VpaesCipher VpaesCtr VpaesRound X25519Agreement X448 XWing
+Rind.X86_64 XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
 Rind.X86_64.ChaCha20 Funs FunsExternal Types TypesExternal

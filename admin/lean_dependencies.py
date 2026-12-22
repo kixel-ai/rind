@@ -696,8 +696,8 @@ def valid_evidence(e):
 
     def assumed(r):
         return (
-            isinstance(r, dict) and r.keys() <= {"assumption", "by", "parts"} and names([r.get("assumption")])
-            and names(r.get("by")) and isinstance(r.get("parts", []), list) and all(map(assumed, r.get("parts", [])))
+            isinstance(r, dict) and r.keys() <= {"assumption", "by", "parts", "within"} and names([r.get("assumption")])
+            and names(r.get("by")) and names(r.get("within", [])) and isinstance(r.get("parts", []), list) and all(map(assumed, r.get("parts", [])))
         )
 
     return (
