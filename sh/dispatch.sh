@@ -650,7 +650,10 @@ step() {
             run python3 admin/check-upstream-license
             ;;
         fix:license) run bash admin/scan-license fix ;;
-        check:testing) run python3 admin/testing ;;
+        check:testing)
+            run python3 admin/testing
+            run python3 admin/ct-binsec --check
+            ;;
         check:audit)
             run python3 admin/audit check
             run python3 admin/audit-test

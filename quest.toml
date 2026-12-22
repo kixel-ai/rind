@@ -96,12 +96,14 @@ paths = ["admin/wasm-fixture/", "sh/crates.sh"]
 cache = false
 run = "sh/dispatch.sh task wasm-fixture"
 
-# TESTING.md's table names every export, test, and vector file.
+# TESTING.md's table names every export, test, and vector file, and
+# admin/ct-binsec has a contract and a region for every VG routine.
 [tests.testing]
 tier = "pr"
 paths = [
   ".github/workflows/ctgrind.yml",
   "TESTING.md",
+  "admin/ct-binsec",
   "admin/import-vg",
   "admin/testing",
   "benchmarks/lean-proofs.json",
