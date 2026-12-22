@@ -1681,8 +1681,7 @@ lands a release PR ([kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2
 and moved scheduled Lean from daily to weekly on Sunday (`0 18 * * 0`) while
 capping local proof memory, workers, and per-user cross-checkout Lean concurrency so
 runaway local proofs cannot starve sibling builds on shared hosts.
-[Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
-would remove most of each miss.
+[Per-module replay verdicts](#lean-replay-cache) remove most of each miss.
 
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB
@@ -1708,6 +1707,33 @@ then accepts only a run whose `lean` job passed. No push hit the Lean cache
 in this window, since each changed the key's inputs. A
 [rerun](https://github.com/kixel-ai/rind/actions/runs/49933810317/job/154302552376)
 of A's job, which should hit B's entry, was still queued at 14:19.
+
+#### Lean replay cache
+
+[kixel-ai/rind#2489](https://github.com/kixel-ai/rind/pull/2489) measured the
+per-module replay cache on azure-x64 (64 threads, Lean 4.36.0, 4 workers) on
+Dec 21–22, on `e2749b430` plus proof fixes that had not landed. Other proof
+jobs shared the host, so compare counts and memory before times. Load is the
+one-minute average on the host. RSS is the replay process's peak, sampled each
+second. Anonymous and file-backed peaks fall at different times.
+
+| Replay | Modules replayed | Time | Load: median (range) | Peak RSS | Anonymous | File-backed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold, empty cache | 6,430 of 6,430 | 88m25s | 35 (5–192) | 28.2 GiB | 17.5 GiB | 11.6 GiB |
+| Every module cached, replay alone | 0 of 6,430 | 16m46s | 189 (112–391) | 15.2 GiB | 2.4 GiB | 12.8 GiB |
+
+The whole cold `admin/prove lean` took about 1h56m after up to 4m41s waiting for
+`lean.lock`, at a median load of 37, with Lake's artifacts already cached. Removing a required line from
+`proofs/allowed-axioms.jsonl` with every module cached changed the aggregate
+`lean-<hash>` key and failed the full run with `unpermitted axiom`.
+
+Lazy `.olean` mapping is not needed. Mapping all 6,430 modules up front takes
+about a second and adds 0.1 GiB of anonymous memory and 5.0 GiB of file pages,
+which the kernel can reclaim, and the audit reads every module anyway. The
+cold anonymous peak comes from kernel checking.
+
+With every module cached, the axiom audit takes 891 s of the 1,006 s, one
+group at a time ([kixel-ai/rind#2530](https://github.com/kixel-ai/rind/issues/2530)).
 
 [Wycheproof]: https://github.com/C2SP/wycheproof
 [CCTV]: https://github.com/C2SP/CCTV
