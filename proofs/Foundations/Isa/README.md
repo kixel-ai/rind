@@ -8,8 +8,8 @@ and callees. Branches, call sites and layout are outside this count.
 
 [translate](../../Rind/X86_64/Kraken/Translate.lean) handles position-independent
 instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles RIP-relative
-MOVDQA, VMOVDQA, PADDD, PADDW, PXOR, POR, PAND, PSHUFB, VPADDD, VPADDW,
-VPXOR, VPOR, VPAND, VPANDN and VPSHUFB symbol loads.
+LEA, MOV, MOVDQA, VMOVDQA, PADDD, PADDW, PXOR, POR, PAND, PANDN, PSHUFB,
+VPADDD, VPADDW, VPXOR, VPOR, VPAND, VPANDN and VPSHUFB symbol operands.
 [translateTable](../../Rind/X86_64/Kraken/Table.lean) handles reads from
 named tables under a separate memory premise. Each returns a Kraken
 AST and a Lean witness for that AST. The check compares
@@ -40,9 +40,22 @@ register forms of these instructions have witnesses:
   PANDN, PSHUFB and PUNPCK{L,H}{WD,DQ,QDQ} on registers 0–15;
 - EVEX.128/EVEX.256 VPRORQ and VPTERNLOGD on registers 0–15;
 - EVEX.512 VPADD{D,Q,W}, VPSHUFB, VPUNPCK{L,H}{DQ,QDQ}, VPTERNLOGD and
-  VMOVDQU32 loads and stores on `zmm0`–`zmm15` (`ZOp`);
+  VMOVDQU32 loads and stores on `zmm0`–`zmm15` (`ZOp`), and the register
+  forms on `zmm0`–`zmm31` (`ZVOp`, one `ZBin` proof for both), with VPADDD
+  also taking its second source from `zmm16`–`zmm31` (`zbinH`);
 - VPADDQ and VPSHUFB on `ymm0`–`ymm31` (`EOp`, VEX when every operand is
   below 16) and `zmm0`–`zmm31` (`E5Op`).
+
+VPERM2I128 between registers has a witness for every immediate:
+`permute2_join` proves that Kraken's nibble decoding selects the same lane
+or zero as VG's.
+
+[Scalar](../../Rind/X86_64/Kraken/Scalar.lean) covers INC and DEC (which keep
+CF), DEC of a 32-bit register, SAR, ROL and SHLD by an immediate, SHRD of a
+32-bit register with itself, 32-bit LEA and VEX VMOVQ to a general-purpose
+register. OF after a shift by more than one is undefined in both models, so
+the proofs hold for each value Kraken may choose. MUL and IMUL of a memory
+quadword have access witnesses for every choice of their undefined flags.
 
 Kraken witnesses also cover unmasked VMOVDQA64 register copies and VMOVDQU64
 loads and stores on `ymm0`–`ymm31` (EVEX.256) and `zmm0`–`zmm31` (EVEX.512).
@@ -84,7 +97,7 @@ them. Misaligned accesses fail in the source model, so the successful-step
 proof excludes Kraken's alignment fault.
 
 [PackedRead](../../Rind/X86_64/Kraken/Read.lean) covers legacy SSE memory-source
-PADDD, PADDW, PXOR, POR, PAND and PSHUFB, plus VEX.128 and VEX.256
+PADDD, PADDW, PXOR, POR, PAND, PANDN and PSHUFB, plus VEX.128 and VEX.256
 memory-source VPADDD, VPADDQ, VPADDW, VPXOR, VPOR, VPAND, VPANDN and VPSHUFB.
 Legacy SSE requires 16-byte alignment and preserves
 the upper lanes. VEX allows unaligned
@@ -108,19 +121,21 @@ Kraken choice. The path records the full address. Binding these steps
 into whole routines still requires preserving the table contents and
 accounting for the offset conversion in `Shape`.
 
-The Slice 21 corpus run covers 888,931 of 983,843 instructions through 23,615
-distinct encodings, leaving 94,912 unproved. The preceding run covered 887,648
-instructions through 23,307 encodings. Slice 21 adds 74 linked loads, leaving
-553 covered loads requiring a linked displacement. The 5,342 table-image reads
-are unchanged. Including the operand matrix and RIP-relative forms, objdump
-and Kraken's AT&T parser check 137,578 rows, up from 135,180.
+The corpus run covers 890,635 of 983,847 instructions through 23,917 distinct
+encodings, leaving 93,212 unproved. Of the covered instructions, 668 have a
+RIP-relative operand that requires a linked displacement and 5,342 are
+table-image reads. Including the operand matrix and RIP-relative forms, objdump
+and Kraken's AT&T parser check 163,480 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
-moves, VMOVD stores, VMOVDQU64 at both widths and the twenty-two non-symbol packed reads.
-It includes the sixteen RIP-relative packed reads and all 16 destinations
+moves, VMOVD stores, VMOVDQU64 at both widths, 32-bit LEA, the MUL and IMUL
+reads and the twenty-three non-symbol packed reads.
+It includes the seventeen RIP-relative packed reads and all 16 destinations
 for each RIP-relative MOVDQA and VMOVDQA form. For VINSERTI64X4 it checks
 all 256 immediates, each destination aliasing either source, and base,
 displacement and indexed memory operands. It checks every register pair for
 both VG forms of the 512-bit VMOVDQA64 copy and both VMOVQ register sources.
+SAR, ROL, SHLD and the 32-bit SHRD are checked on every register and count, and
+VPERM2I128 on every immediate.
 Every VEX, legacy and EVEX operation above is checked on every register pair
 (a legacy shift on every register), with commutative VEX operations on both
 sides of the source swap and VPSHUFB with its destination as the second

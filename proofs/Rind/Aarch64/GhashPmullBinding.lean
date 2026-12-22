@@ -35,7 +35,7 @@ open rind.aarch64.ghashNeon (pair Input)
 abbrev Htable := Std.Array (Std.Array U64 2#usize) 12#usize
 
 /-- `PmullTable::new` passes its zeroed table at x0 and the key at x1. -/
-def initCall (h : vpaes.Block) : abi.Call I Htable where
+def initCall (h : vpaes.Block) : ArmPilot.Routine.SailCall Htable where
   rust := init_asm (Std.Array.repeat 12#usize (Std.Array.repeat 2#usize 0#u64)) h
   code := init
   entry s := InitPre s ∧ s.vg.mem.read (s.vg.gpr .x1) 16 = loadBytes h.val
@@ -52,7 +52,8 @@ structure Arguments (xi : vpaes.Block) (t : Htable) (bs : Slice vpaes.Block) (s 
   input : Input (s.vg.rd ++ s.vg.wr) s.vg.mem (s.vg.gpr .x2) (bs.val.map fun b => blockBE b.val)
   count : (s.vg.gpr .x3).toNat = bs.length
 
-def ghashCall (xi : vpaes.Block) (t : Htable) (bs : Slice vpaes.Block) : abi.Call I vpaes.Block where
+def ghashCall (xi : vpaes.Block) (t : Htable) (bs : Slice vpaes.Block) :
+    ArmPilot.Routine.SailCall vpaes.Block where
   rust := ghash_asm xi t bs
   code := prog
   entry := Arguments xi t bs

@@ -8,7 +8,8 @@ public import Rind.Aarch64.SailRun
 # Calls to call-free functions on Arm's Sail model
 
 A terminating RindIsa run of a placed function supplies the `SailRun` that
-its ABI rule reads.
+its ABI rule reads. `SailContract` states a whole routine's result and leakage
+over those runs.
 -/
 
 @[expose] public section
@@ -44,5 +45,32 @@ theorem sailRun (fits : placed c) (ok : supportedCode c) (flat : callFree c)
   obtain ⟨pcs, _, x, _, _, _, path, _, rx, _, rfl, _, px, _⟩ :=
     h.paired fits ok flat run run lr lr rfl rel rel sym sym (P := (· = v)) (Q := (· = v)) rfl rfl
   exact ⟨pcs, x, path, rx, px.trans (rel.gpr .x30)⟩
+
+/-- From every entry `Pre` admits, the loaded function's own runs reach
+`Post`. Two such entries related by `Pub` fetch the same PCs and append the
+same data addresses, each reaching its own `Post`. -/
+def SailContract (c : Prog isa) (Pub : State → State → Prop) {α : Type} (Pre : α → State → Prop)
+    (Post : α → State → State → Prop) : Prop :=
+  (∀ x s, Pre x s → ∃ t v, SailRun c s t v ∧ Post x s v) ∧
+  ∀ {im : Image} {a b : Machine} {x y s u}, LoadedCode im c a.pc → b.pc = a.pc → Pre x s → Pre y u →
+    Pub s u → RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols →
+    Paired im.Runs a b (Post x s) (Post y u)
+
+/-- The model's total correctness, link register and leakage theorems give
+the contract over the machine's own runs. -/
+theorem sailContract {Pub : State → State → Prop} {α : Type} {Pre : α → State → Prop}
+    {Post : α → State → State → Prop} (fits : placed c) (ok : supportedCode c) (flat : callFree c)
+    (correct : ∀ x s, Pre x s → ∃ t v, Exec isa c s t v ∧ Post x s v)
+    (link : ∀ x s v, Post x s v → v.vg.gpr .x30 = s.vg.gpr .x30)
+    (leak : ConstantTime isa (fun _ => True) Pub c) : SailContract c Pub Pre Post := by
+  constructor
+  · intro x s pre
+    obtain ⟨t, v, run, post⟩ := correct x s pre
+    exact ⟨t, v, sailRun fits ok flat run (link _ _ _ post), post⟩
+  · intro im a b x y s u loaded pc pre pre' pub rel rel' sym sym'
+    obtain ⟨_, _, run, post⟩ := correct x s pre
+    obtain ⟨_, _, run', post'⟩ := correct y u pre'
+    obtain rfl := leak _ _ _ _ _ _ trivial trivial pub run run'
+    exact loaded.paired fits ok flat run run' (link _ _ _ post) (link _ _ _ post') pc rel rel' sym sym' post post'
 
 end ArmPilot.Routine

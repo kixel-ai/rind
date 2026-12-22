@@ -114,7 +114,7 @@ module ledger \
     tools='python3 git flock' check fix
 module versions tools='cargo jq' check
 module license \
-    tools='cmp find grep python3' check fix
+    tools='cargo cmp find grep jq python3' check fix
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
@@ -190,10 +190,6 @@ for module in "${modules[@]}"; do
         echo "$action: skipping $module; missing ${absent[*]}" >&2
     fi
 done
-
-# The portable backend, forced on a target; an explicit target keeps its
-# builds apart from the host's, and its build scripts unflagged.
-portable='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 
 # A trapped shell defers its trap while a foreground command runs, and a TERM
 # that lands just before the fork never reaches the command, so a cancel would
@@ -527,6 +523,10 @@ step() {
                 run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
                 run cargo clippy -p rind --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
             fi
+            # The portable backend, forced on a target; an explicit target keeps
+            # its builds apart from the host's, and its build scripts unflagged.
+            local portable
+            portable=$(<sh/portable.rustflags)
             CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$portable" \
                 run cargo clippy -p rind --lib --locked --target x86_64-unknown-linux-gnu -- --deny warnings
             # And on a 32-bit target, whose Poly1305 and GHASH differ.
