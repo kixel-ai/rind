@@ -67,7 +67,15 @@ jobs:
         timeout-minutes: 1
         with:
           ref: main
+          # The proof marks below read each proof's age from history.
+          fetch-depth: 0
           persist-credentials: false
+
+      # Refuse to publish proof marks that the Lean evidence does not support.
+      # Its input digest may lag behind main, so other merges still deploy.
+      - name: Check proof marks
+        timeout-minutes: 1
+        run: python3 admin/bench-report render --check
 
       # The Bun site/package.json pins, which the flake asserts its own matches.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

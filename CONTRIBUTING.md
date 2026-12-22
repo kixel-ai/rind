@@ -135,7 +135,8 @@ no longer lists the removed inputs. `just ci` checks the structure, checksum,
 exact pinned theorem root set, and `✓` vs. `assumed` mark consistency of
 `benchmarks/lean-proofs.json` without requiring a whole-tree `input_digest`
 match, so ordinary Rust, proof, and script PRs do not need a local full
-`admin/prove lean` run.
+`admin/prove lean` run. `site-deploy.yml` repeats that check before it
+publishes the marks.
 
 Before `admin/bench-report render --from` or `--strict-lean`, run
 `admin/bench-report refresh-lean` with an authenticated `gh`. It downloads
