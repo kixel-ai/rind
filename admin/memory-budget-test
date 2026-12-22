@@ -142,7 +142,7 @@ source <(sed -n -e '/^check_count() {/,/^}/p' \
 # A `python3` that runs admin/memory-budget by the host's fake clock and tree.
 # Each time it goes back to sleep it writes the last time it read to `idle`.
 PYTHON = f"""#!{sys.executable}
-import os, runpy, select, sys, time
+import io, os, runpy, select, signal, sys, time
 from pathlib import Path
 view = Path(os.environ["FAKE_ROOT"])
 def monotonic():
@@ -157,6 +157,17 @@ sleep, wait = time.sleep, select.select
 time.monotonic = monotonic
 time.sleep = lambda _: idle(lambda: sleep(0.1))
 select.select = lambda *files: idle(lambda: wait(*files[:3], 0.1))
+class StoppedWrite(io.FileIO):
+    # Standard error on which SIGTERM lands while the wait is first written.
+    stopped = False
+    def write(self, data):
+        size = super().write(data)
+        if not self.stopped:
+            self.stopped = True
+            os.kill(os.getpid(), signal.SIGTERM)
+        return size
+if "STOP_IN_WRITE" in os.environ:
+    sys.stderr = io.TextIOWrapper(io.BufferedWriter(StoppedWrite(2, "w", closefd=False)), line_buffering=True)
 sys.argv = [*sys.argv[1:], "--root", os.environ["FAKE_ROOT"]]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
@@ -389,6 +400,9 @@ def cancelled_waiter():
             host.clock(90)
             stop(waiting)
             waiting.expect_exit(-15, "stopped from outside after waiting", "no Lean proof ran")
+        # Its helper, stopped while it still writes the line that says it waits.
+        waiting = wait(host, "both slots are taken", env={"STOP_IN_WRITE": "1"})
+        waiting.expect_exit(143, "stopped from outside after waiting", "no Lean proof ran")
         first.release()
         second.release()
         start(host, "lean")

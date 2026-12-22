@@ -206,7 +206,7 @@ def lean_slot(root, first, second, owner, wait_seconds):
 
     def give_up(why, status):
         waited = time.monotonic() - start
-        sys.stderr.write(f"admin/prove: {why} after waiting {waited:.0f} s for a Lean slot; no Lean proof ran, so none failed\n")
+        report(f"admin/prove: {why} after waiting {waited:.0f} s for a Lean slot; no Lean proof ran, so none failed")
         sys.exit(status)
 
     on_stop(lambda number: give_up("stopped from outside", 128 + number))
@@ -261,6 +261,12 @@ def lean_slot(root, first, second, owner, wait_seconds):
             has_first = True
 
 
+def report(message):
+    """Print `message` from a signal handler, which may have interrupted a write
+    to `sys.stderr`: its buffer refuses a second one."""
+    os.write(2, f"{message}\n".encode())
+
+
 def on_stop(handle):
     """Call `handle` with the number of a signal that would end this process,
     such as from `quest gate`, which says nothing when its deadline passes."""
@@ -292,7 +298,7 @@ def lean_budget(minutes, owner):
 
     def stopped(number):
         proved = (time.monotonic() - start) / 60
-        sys.stderr.write(f"admin/prove: stopped from outside while proving, {proved:.0f} minutes after taking its Lean slot; this is not a proof failure\n")
+        report(f"admin/prove: stopped from outside while proving, {proved:.0f} minutes after taking its Lean slot; this is not a proof failure")
         sys.exit(128 + number)
 
     on_stop(stopped)
