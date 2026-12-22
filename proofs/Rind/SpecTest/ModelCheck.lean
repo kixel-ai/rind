@@ -11,7 +11,6 @@ public import Rind.Argon2Ssse3.Block
 public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.Simd
-public import Rind.Aarch64.Neon
 @[expose] public section
 
 open Aeneas Aeneas.Std rind.spec
@@ -244,11 +243,6 @@ def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
     let i ← nat imm
     unless i < 256 do throw "expected an 8-bit immediate"
     binaryVector 16 (core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128 ⟨BitVec.ofNat 32 i⟩) a b
-  | [.text "pmull", a, b] =>
-    let x := (BitVec.fromLEBytes (← bytesN 8 a)).setWidth 64
-    let y := (BitVec.fromLEBytes (← bytesN 8 b)).setWidth 64
-    modelOutput (fun z : Std.U128 => hex z.bv.toLEBytes)
-      (core.core_arch.aarch64.neon.generated.vmull_p64 ⟨x⟩ ⟨y⟩)
   | [.text "gcm-kernels", key, iv, aad, m, c] =>
     let slice := fun arg => do coreModel.asSlice (toU8 (← bytes arg))
     modelOutput id (gcmKernels (← slice key) (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))

@@ -8,8 +8,6 @@
 //
 // cf. the x86_64 version, on which this one is based.
 
-use core::arch::aarch64::*;
-
 /// An AES round key in the representation shared with verified assembly.
 pub(super) type RoundKey = [u8; 16];
 
@@ -495,14 +493,6 @@ unsafe extern "C" fn aes192_expand_asm(
     );
 }
 
-/// `block` as a vector, its first byte in lane 0, as `vld1q_u8` loads it.
-/// A value rather than a pointer, which Aeneas cannot translate.
-#[inline]
-#[target_feature(enable = "aes")]
-pub(super) fn load(block: &[u8; 16]) -> uint8x16_t {
-    vreinterpretq_u8_p128(u128::from_le_bytes(*block))
-}
-
 // FIPS 197 KeyExpansionEIC. Read the schedule backwards into caller-saved
 // registers before overwriting it. Only the interior keys need InvMixColumns.
 macro_rules! aes_invert_kernel {
@@ -549,15 +539,6 @@ mod tests {
         }
     }
 
-    fn to_u128(v: uint8x16_t) -> u128 {
-        let mut buf = [0u8; 16];
-        // SAFETY: This crate requires the `neon` cpu feature.
-        unsafe {
-            vst1q_u8(buf.as_mut_ptr(), v);
-        }
-        u128::from_be_bytes(buf)
-    }
-
     // these test vectors from FIPS-197 appendices A.1 - A.3.
 
     #[test]
@@ -588,8 +569,7 @@ mod tests {
         ];
 
         for (i, expect) in expected.into_iter().enumerate() {
-            // SAFETY: the test runs only after the AES feature check above.
-            assert_eq!(to_u128(unsafe { load(&context.round_keys[i]) }), expect);
+            assert_eq!(u128::from_be_bytes(context.round_keys[i]), expect);
         }
     }
 
@@ -626,8 +606,7 @@ mod tests {
         ];
 
         for (i, expect) in expected.into_iter().enumerate() {
-            // SAFETY: the test runs only after the AES feature check above.
-            assert_eq!(to_u128(unsafe { load(&context.round_keys[i]) }), expect);
+            assert_eq!(u128::from_be_bytes(context.round_keys[i]), expect);
         }
     }
 
@@ -662,8 +641,7 @@ mod tests {
         ];
 
         for (i, expect) in expected.into_iter().enumerate() {
-            // SAFETY: the test runs only after the AES feature check above.
-            assert_eq!(to_u128(unsafe { load(&context.round_keys[i]) }), expect);
+            assert_eq!(u128::from_be_bytes(context.round_keys[i]), expect);
         }
     }
 

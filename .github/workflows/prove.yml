@@ -77,7 +77,6 @@ on:
       - admin/spec-tests/list-core-models.lean
       - admin/simd-vectors.rs
       - admin/avx512-vectors.rs
-      - admin/neon-vectors.rs
       - admin/drop-glue
       - admin/drop-glue.rs
       - admin/drop-glue-test
@@ -526,26 +525,6 @@ jobs:
           exec nix develop .#vg --command admin/prove vg
         env:
           VG_COSIM_SEED: ${{ github.run_id }}
-
-  neon:
-    needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'neon')) && github.event_name != 'push' }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install stable toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-
-      - name: Vectors
-        run: |
-          rustc --edition 2024 -O -o "$RUNNER_TEMP/neon-vectors" admin/neon-vectors.rs
-          "$RUNNER_TEMP/neon-vectors" | diff - proofs/Rind/Aarch64/NeonVectors.lean
 
   # Runs weekly on Sunday (`0 18 * * 0`), on manual dispatches, and on a push
   # only when it lands a release PR. A release push translates to compute

@@ -130,6 +130,9 @@ lifts the single-block and forward and inverse schedule kernels, and
 [GhashPmullSail.lean](../Rind/Aarch64/GhashPmullSail.lean) and
 [GhashNeonSail.lean](../Rind/Aarch64/GhashNeonSail.lean) lift both GHASHes'
 key setup and update, for calls that agree on the pointers and length.
+[AesGcmShortSail.lean](../Rind/Aarch64/AesGcmShortSail.lean) lifts the one-pass
+routines for short AES-GCM messages, for calls that agree on the pointers and
+both lengths.
 [PointSelectSail.lean](../Rind/Aarch64/PointSelectSail.lean) lifts P-521's comb
 row select, for calls that agree on the pointers, whatever the secret index.
 [CompareSail.lean](../Rind/Aarch64/CompareSail.lean) lifts the two inline
@@ -357,8 +360,9 @@ correctness and constant-time theorems. An inline block has no RET, so
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
 AArch64 routine it binds except those its `onExec` lists. The `aapcs64_call`
-rules for Argon2's compressors, both GHASHes, P-521's comb row select, the
-16-byte comparison and ChaCha20-Poly1305 read these runs. VPAES key setup, the
+rules for Argon2's compressors, both GHASHes, the one-pass short AES-GCM
+routines, P-521's comb row select, the 16-byte comparison and
+ChaCha20-Poly1305 read these runs. VPAES key setup, the
 schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
 the loading assumptions above, including zero-count calls. `blockLayout`
 checks each wrapper's emitted calls, helper bodies and return.

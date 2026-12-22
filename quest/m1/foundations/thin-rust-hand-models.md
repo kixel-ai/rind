@@ -6,7 +6,7 @@ Eliminate or shrink the remaining non-SIMD LLM-written Rust hand-models listed i
 
 A larger independent removal is split out to run in parallel: [aarch64-aes-assembly-bindings](/quest/m1/foundations/aarch64-aes-assembly-bindings.md) replaces `Aarch64/Aes/FunsExternal.lean`'s result-restating AES block, key setup, inversion, CTR, and CBC definitions with opaque assembly adapters.
 
-Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their `__m128i` key/wrapper models (`X86_64/{VgAesGcmModel,VaesKeyModel}.lean`), `X86_64/FunsExternal.lean:206`'s `set_row`, or adopting SymCrypt Lean intrinsic axioms—those kernels, `set_row`, and `Simd.lean`/`Argon2Simd.lean`/`Neon.lean` are retired by moving them to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) (`set_row` specifically in [parallel-hash-and-mlkem](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md)). Argon2's raw-pointer memory model (`Argon2/FunsExternal.lean:279-327`) stays listed in [per-target-spec-glue](/quest/m1/foundations/per-target-spec-glue.md) until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md)).
+Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their `__m128i` key/wrapper models (`X86_64/{VgAesGcmModel,VaesKeyModel}.lean`), `X86_64/FunsExternal.lean:206`'s `set_row`, or adopting SymCrypt Lean intrinsic axioms—those kernels, `set_row`, and `Simd.lean`/`Argon2Simd.lean` are retired by moving them to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) (`set_row` specifically in [parallel-hash-and-mlkem](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md)). Argon2's raw-pointer memory model (`Argon2/FunsExternal.lean:279-327`) stays listed in [per-target-spec-glue](/quest/m1/foundations/per-target-spec-glue.md) until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md)).
 
 ## Plan
 
@@ -34,7 +34,7 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 
 ### Progress in [the second slice](https://github.com/kixel-ai/rind/pull/2195)
 
-- Landed Aeneas translations for aarch64 `Ghash::add`'s PMULL path (`one_block`, `eight_blocks`, `_mul_h`, `_mul8`), shrinking `Aarch64/AesGcmModel.lean` by ~200 lines (`GhashPmull.lean`). Remaining aarch64 AES-GCM kernel work moved to [simd-to-asm/aarch64-aes-gcm](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md) on 2026-12-18.
+- Landed Aeneas translations for aarch64 `Ghash::add`'s PMULL path (`one_block`, `eight_blocks`, `_mul_h`, `_mul8`), shrinking `Aarch64/AesGcmModel.lean` by ~200 lines (`GhashPmull.lean`). The rest of that model is gone since [the short path became assembly](https://github.com/kixel-ai/rind/pull/2539).
 
 ### Progress in [the third slice](https://github.com/kixel-ai/rind/pull/2248)
 

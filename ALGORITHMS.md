@@ -1879,13 +1879,15 @@ AES-256 key a buffer whose pointer tag sets bit 63, as Android's heap tags do,
 runs the by-4 kernels, checked on each call: `PmullTable::eight_way` says only
 that the core can run by 8. AES-192 runs rind's copies of aws-lc's by-8
 kernels on such a core, whose unsigned pointer compares take any address. Up to 15 blocks of AAD and message
-sealed, or 31 opened, rind's own Rust runs instead: one pass that encrypts
-every counter block and the tag's, and hashes every block with one reduction
-per eight. It measured 0.41-0.97x the kernels' time on Neoverse N2 and
+sealed, or 31 opened, rind's own assembly runs instead
+([proof](proofs/Rind/Aarch64/AesGcmShortAsm.lean)): one pass that encrypts
+every counter block and the tag's, four at a time sealing, and hashes every
+block with one reduction per eight. The Rust intrinsics it replaced measured
+0.41-0.97x the kernels' time on Neoverse N2 and
 0.51-0.89x on Apple M1, gaining least near those limits. Its tests check it
 against vpaes and NEON GHASH. rind's own PMULL assembly
 ([proof](proofs/Rind/Aarch64/GhashPmullAsm.lean)) fills the table of the
-GHASH key's powers that the kernels and the one-pass Rust read. Past those
+GHASH key's powers that the kernels and the one-pass routines read. Past those
 limits it also hashes the AAD, the last partial block, and the length block,
 with one reduction per eight blocks.
 

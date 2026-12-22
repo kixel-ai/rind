@@ -6,6 +6,7 @@ import all Rind.Aarch64.AesCbc
 import all Rind.Aarch64.AesCtr8
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
+import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
 import all Rind.Aarch64.BignumModAddCt
@@ -51,6 +52,7 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp256
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp384
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm
+#check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
 #check_spec_boundary rind.aarch64.aapcs64_call.argon2
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
@@ -78,6 +80,9 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct
 #check_spec_boundary rind.aarch64.gcm8x192.dec_correct
+#check_spec_boundary rind.aarch64.gcmShort.correct
+#check_spec_boundary rind.aarch64.gcmShort.constant_time
+#check_spec_boundary rind.aarch64.gcmShort.sail
 #check_spec_boundary rind.aarch64.bignumCmpLt.constant_time
 #check_spec_boundary rind.aarch64.bignumEq.constant_time
 #check_spec_boundary rind.aarch64.bignumModAdd.constant_time

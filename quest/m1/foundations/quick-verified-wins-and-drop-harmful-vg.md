@@ -25,4 +25,3 @@ Non-goals: dropping `vg_hmac_sha{384,512}_init_avx512` (which beats non-VG on Gr
 ## Related
 
 - [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - broader VG routine audit and module pruning (including AVX-512 FP16 HMAC measurement)
-- [Replace aarch64 Rust AES, CBC, CTR, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md) - touches `rind/src/low/aarch64/aes_gcm.rs`

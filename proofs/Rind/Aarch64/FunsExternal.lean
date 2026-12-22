@@ -3,7 +3,6 @@ public import Aeneas
 public import Rind.Hide
 public import Rind.CoreLittleEndian
 public import Rind.Aarch64.DerLink
-public import Rind.Aarch64.Neon
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

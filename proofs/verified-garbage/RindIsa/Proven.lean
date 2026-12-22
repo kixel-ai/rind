@@ -16,6 +16,7 @@ public import RindIsa.AArch64.Compare
 public import RindIsa.Drop
 public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.GhashPmull
+public import RindIsa.AArch64.AesGcmShort
 public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
@@ -174,7 +175,13 @@ def proven : List Proven :=
      statics := [(ChaCha20Poly1305.constsName, "rind::low::aarch64::chacha20poly1305::CHACHA20_CONSTS",
        ChaCha20Poly1305.consts)] },
    { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", prog := AesGcm8x192.encProg, statics := [] },
-   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", prog := AesGcm8x192.decProg, statics := [] }]
+   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", prog := AesGcm8x192.decProg, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes128_gcm_short_seal", prog := AesGcmShort.prog false 10, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes128_gcm_short_open", prog := AesGcmShort.prog true 10, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes192_gcm_short_seal", prog := AesGcmShort.prog false 12, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes192_gcm_short_open", prog := AesGcmShort.prog true 12, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes256_gcm_short_seal", prog := AesGcmShort.prog false 14, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm_short::aes256_gcm_short_open", prog := AesGcmShort.prog true 14, statics := [] }]
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=

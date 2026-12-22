@@ -9,7 +9,7 @@ Replace the result-restating computing hand models for crypto-extension AES bloc
 Decided 2026-12-22 (maintainer, [PR #2527](https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276)): ✅ replace `Aarch64/Aes/FunsExternal.lean`'s result-restating definitions for aarch64 AES block, key setup, inversion, CTR, and CBC with opaque assembly bindings (as Slice 12 did for VPAES) rather than only listing them as computing hand models, within `AGENTS.md`'s 3% speed budget (rejected: only listing them; splitting modules into separate files; Close).
 
 Ownership check against adjacent quests (2026-12-22):
-- [simd-to-asm/aarch64-aes-gcm](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md) (and draft [PR #2539](https://github.com/kixel-ai/rind/pull/2539), which touches only `rind/src/low/aarch64/{aes,aes_gcm,aes_gcm_short,ghash,mod}.rs`, `abi.rs`, and `ct_equal.rs`) already moved AES single-block, inversion, forward key expansion, CTR8, and CBC to `naked_asm!` routines proven in `AesBlock.lean`, `AesCtr8.lean`, and `AesCbc.lean`; its remaining work is replacing the short AES-GCM, PMULL GHASH, and NEON fallback intrinsics and retiring `AesGcmModel.lean`. It does not touch `proofs/Rind/Aarch64/Aes/FunsExternal.lean`.
+- [simd-to-asm/aarch64-aes-gcm](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md) moved AES single-block, inversion, forward key expansion, CTR8, and CBC to `naked_asm!` routines proven in `AesBlock.lean`, `AesCtr8.lean`, and `AesCbc.lean`, and [its last slice](https://github.com/kixel-ai/rind/pull/2539) did the same for the short AES-GCM path. What is left there is speed on Apple M5, not these definitions.
 - [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md) replaces existing per-routine FFI axioms (VG bridges, comparison, SHA-2, VAES updates) with closed family rules; it does not cover `Aarch64/Aes/FunsExternal.lean`'s result-restating Rust definitions.
 - This quest is the sole owner of replacing those definitions in `proofs/Rind/Aarch64/Aes/FunsExternal.lean` with opaque adapters bound to the assembly entry state.
 
@@ -31,5 +31,5 @@ Steps:
 
 - [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - parent hand-model thinning effort (Slice 12 established the VPAES binding pattern)
 - [Classify per-target spec glue and computing hand models under the unified inventory](/quest/m1/foundations/per-target-spec-glue.md) - classifies these definitions as computing hand models until this quest retires them
-- [Replace aarch64 Rust AES, CBC, CTR, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md) - proved the underlying `AesBlock`, `AesCtr8`, and `AesCbc` assembly kernels
+- [Regain the AES-CBC decryption and key unwrapping speed the aarch64 assembly cost on Apple M5](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md) - proved the underlying `AesBlock`, `AesCtr8`, and `AesCbc` assembly kernels
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - establishes the closed `aapcs64_call` per-family axiom convention

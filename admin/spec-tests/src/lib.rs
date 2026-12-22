@@ -70,7 +70,6 @@ const MODELS: &[&str] = &[
     "vpshufb256",
     "vpshufb512",
     "pclmulqdq",
-    "pmull",
 ];
 
 /// Whether the binary driver needs the translated model executable.

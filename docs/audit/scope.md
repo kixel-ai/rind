@@ -279,7 +279,8 @@ restated as a work list:
    For aarch64 VPAES and NEON GHASH, compare
    the quoted adapters' arguments with the assembly entry states in
    `VpaesBinding`, including the units of each length, and do the same for
-   PMULL GHASH in `GhashPmullBinding` and both SHA-1 routines in `Sha1Binding`.
+   PMULL GHASH in `GhashPmullBinding`, short AES-GCM in `AesGcmShortBinding` and
+   both SHA-1 routines in `Sha1Binding`.
    Compare the four generated `AssemblyLinked` calls and
    `Rind/X86_64/OnePassBinding.lean` with the SysV wrapper. Check its entry,
    frame and output, including the aliasing pointers, zero counter,

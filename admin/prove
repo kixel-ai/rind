@@ -3306,7 +3306,7 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # from its `Mask` impl down to HACL*'s rounds, which are Rust and translated
 # too, and AES's from `cipher::Aes` down to each target's key expansion and
 # block cipher on the AES instructions, over the intrinsics
-# `proofs/Rind/X86_64/Simd.lean` and `proofs/Rind/Aarch64/Neon.lean` model.
+# `proofs/Rind/X86_64/Simd.lean` models.
 # Then Ed25519 from
 # `high::signature::ed25519`'s key pair and public key, which call no function
 # pointer, down to s2n-bignum's routines and the SHA-512 context, with x86_64's
@@ -5087,14 +5087,10 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::aes_cbc::aes192_cbc_decrypt \
     --opaque crate::low::aarch64::aes_cbc::aes256_cbc_decrypt \
     --include crate::low::aarch64::ghash \
-    --opaque crate::low::aarch64::ghash::zero \
-    --opaque crate::low::aarch64::ghash::from_u128 \
-    --opaque crate::low::aarch64::ghash::vmull_p64_fix \
-    --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
-    --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
     --include crate::low::aarch64::aes_gcm \
-    --opaque crate::low::aarch64::aes_gcm::short \
-    --opaque crate::low::aarch64::aes_gcm::stitched
+    --opaque crate::low::aarch64::aes_gcm::in_low_half \
+    --opaque crate::low::aarch64::aes_gcm::aes192_gcm_enc \
+    --opaque crate::low::aarch64::aes_gcm::aes192_gcm_dec
 translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" "${chacha20_sealer[@]}" \
     --include crate::low::generic::poly1305 \
     --start-from crate::low::generic::poly1305::Poly1305::new \
@@ -6762,11 +6758,8 @@ if [[ ${#modules[@]} -gt 0 ]]; then
 fi
 # Each hand model of a CPU intrinsic, a `core.core_arch` definition but its
 # vector types' own, is tested against the instruction: `admin/simd-vectors.rs`
-# runs each x86_64 one on this CPU and writes checks that the models compute
-# the same, which Lean checks once the proofs build, and
-# `proofs/Rind/Aarch64/NeonVectors.lean` holds what `admin/neon-vectors.rs`
-# printed on an aarch64 CPU, which the `prove` workflow's `neon` job checks is
-# still what it prints. `proofs/Rind/X86_64/Avx512Vectors.lean` holds what
+# runs each one on this CPU and writes checks that the models compute the
+# same, which Lean checks once the proofs build. `proofs/Rind/X86_64/Avx512Vectors.lean` holds what
 # `admin/avx512-vectors.rs` printed on a CPU with AVX-512, VBMI, VBMI2, VAES,
 # and VPCLMULQDQ, which this checks is still what it prints where this CPU has
 # them, through the line before the eight-way ML-KEM sampler's unless it also
@@ -6794,7 +6787,7 @@ if [[ ${#skipped[@]} -eq 0 ]]; then
     fi
     untested=$(grep -rhoE '^def core\.core_arch\.[^ ]+' proofs/Rind | sed 's/^def //' | grep -vE '\.__m|_t\.Insts\.' | sort -u |
         while read -r model; do
-            grep -qF " $model " "$out/SimdVectors.lean" proofs/Rind/Aarch64/NeonVectors.lean \
+            grep -qF " $model " "$out/SimdVectors.lean" \
                 proofs/Rind/X86_64/Avx512Vectors.lean || echo "$model"
         done)
     if [[ -n $untested ]]; then

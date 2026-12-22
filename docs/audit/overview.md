@@ -363,11 +363,14 @@ Hand-written arithmetic no proof covers, by where it came from:
   binds each raw-pointer call to its assembly entry state under the
   `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
-  object bound of 2^63 bytes. With the crypto extension, GHASH outside the
-  one-pass short path is rind's own PMULL assembly, proven correct and
+  object bound of 2^63 bytes. With the crypto extension, GHASH and
+  AES-GCM of short messages are rind's own assembly, proven correct and
   constant-time in Lean.
   [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
   its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
+  [AesGcmShortBinding](../../proofs/Rind/Aarch64/AesGcmShortBinding.lean) binds
+  the six one-pass calls under `aapcs64_call.aesgcmshort`; both lengths are in
+  bytes, each below 2^61, and the tag returns in x0 and x1.
   Both aarch64 SHA-1 routines are proven correct and constant-time on Arm's Sail
   model for the Linux build's words.
   [Sha1Binding](../../proofs/Rind/Aarch64/Sha1Binding.lean) binds their calls

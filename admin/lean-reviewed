@@ -20,7 +20,7 @@ Rind.Hacl RsaPss
 Rind.Exec Aes AesInverse AesKw AesModes ChaCha Clmul Ed25519 Fips256 Fips512 Gf128
 Rind.Exec HashSpec HpkeSpec Keccak Nist PowMod Prelude Rsa S2nChaCha20Poly1305 S2nSha256 S2nSha512
 Rind.Exec Sha2 Sha3 SlhDsa Vale
-Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmComposed AesGcmLong
+Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmBytes AesGcmComposed AesGcmLong
 Rind.Aarch64 AesGcmShort AesKey AesModesApi AesModesLow AesQuic AesQuicDispatch Argon2 AwsLc Blockwise
 Rind.Aarch64 ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaCha20Scalar ChaChaQuic ChaChaSealer
 Rind.Aarch64 CipherBytes CipherConstants CtEqual CtEqualBindings CtrBlocks

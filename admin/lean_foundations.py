@@ -25,8 +25,6 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 # shims are documented on /rigor#foundations instead).
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
-        "proofs/Rind/Aarch64/AesGcmModel.lean",
-        "proofs/Rind/Aarch64/Neon.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/AesNohwCbcModel.lean",
         "proofs/Rind/X86_64/AesNohwModel.lean",

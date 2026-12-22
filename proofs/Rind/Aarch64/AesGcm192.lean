@@ -78,7 +78,7 @@ private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)
       let ts := htable8 (ghashTwist (aes192Cipher 0 rk))
       have ht : i < ts.length := hi
       rw [hh, tab]
-      change low.aarch64.ghash.wordsToV (ts.map wordsOf)[i]! = ts[i]!
+      change ghashNeon.pair (ts.map wordsOf)[i]! = ts[i]!
       rw [getElem!_pos (ts.map wordsOf) i (by rw [List.length_map]; exact ht),
         List.getElem_map, getElem!_pos ts i ht]
       exact BitVec.extractLsb'_append_extractLsb' (w := 64) (len := 64) (x := ts[i])
@@ -106,14 +106,14 @@ private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)
 `KernelPost` relates it to, where the blocks in place become their AES-192
 CTR encryption, the tag the GHASH of the ciphertext from `tag0`, and the
 counter block advances by the blocks. -/
-theorem aesv8_gcm_8x_enc_192_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
+theorem aes192_gcm_enc_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
     (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
     (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (h0 : 0 < blocks.length)
     (hn : blocks.length < 2 ^ 57)
     (hin : GcmKernelIn blocks tag ivec (keys.val.map fun k => loadBytes k.val) tag0 nonce c rk inblock)
     (hh : htable.val = (htable8 (ghashTwist (aes192Cipher 0#128 rk))).map wordsOf) :
-    low.aarch64.aes_gcm.aesv8_gcm_8x_enc_192 blocks tag ivec keys htable ⦃ r =>
+    low.aarch64.aes_gcm.aes192_gcm_enc blocks tag ivec keys htable ⦃ r =>
       GcmKernelOut aes192Cipher (nistCipherBlock aes192Cipher c nonce rk inblock) blocks.length tag0 nonce c rk
         inblock r ⦄ :=
   kernel_spec true blocks tag ivec keys htable tag0 nonce c rk inblock h0 hn hin hh
@@ -122,14 +122,14 @@ theorem aesv8_gcm_8x_enc_192_spec (blocks : Slice (Std.Array U8 16#usize)) (tag 
 `KernelPost` relates it to, where the blocks in place become their AES-192
 CTR decryption, the tag the GHASH of the ciphertext it was given from
 `tag0`, and the counter block advances by the blocks. -/
-theorem aesv8_gcm_8x_dec_192_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
+theorem aes192_gcm_dec_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
     (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
     (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (h0 : 0 < blocks.length)
     (hn : blocks.length < 2 ^ 57)
     (hin : GcmKernelIn blocks tag ivec (keys.val.map fun k => loadBytes k.val) tag0 nonce c rk inblock)
     (hh : htable.val = (htable8 (ghashTwist (aes192Cipher 0#128 rk))).map wordsOf) :
-    low.aarch64.aes_gcm.aesv8_gcm_8x_dec_192 blocks tag ivec keys htable ⦃ r =>
+    low.aarch64.aes_gcm.aes192_gcm_dec blocks tag ivec keys htable ⦃ r =>
       GcmKernelOut aes192Cipher (nistInputBlock inblock) blocks.length tag0 nonce c rk inblock r ⦄ :=
   kernel_spec false blocks tag ivec keys htable tag0 nonce c rk inblock h0 hn hin hh
 

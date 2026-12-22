@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Aes.Types
-public import Rind.Aarch64.AesGcmModel
+public import Rind.Aarch64.AesGcmBytes
 public import Rind.Aarch64.Aes.AssemblyExternal
 public import Rind.Aarch64.AesBlock
 public import Rind.Aarch64.AesCbc
@@ -723,6 +723,19 @@ def low.aarch64.aes_cbc.aes256_cbc_encrypt := cbcApply (N := 15#usize) false
 def low.aarch64.aes_cbc.aes128_cbc_decrypt := cbcApply (N := 11#usize) true
 def low.aarch64.aes_cbc.aes192_cbc_decrypt := cbcApply (N := 13#usize) true
 def low.aarch64.aes_cbc.aes256_cbc_decrypt := cbcApply (N := 15#usize) true
+
+/-- Lean's slices have no addresses, so `KernelBuffersLow` leaves the answer
+open.
+
+```rust
+fn in_low_half(blocks: &[[u8; 16]]) -> bool {
+    blocks.as_ptr().addr() < (1 << 63) - size_of_val(blocks)
+}
+
+```
+-/
+def low.aarch64.aes_gcm.in_low_half (blocks : Slice (Std.Array U8 16#usize)) : Result Bool :=
+  ok (low.aarch64.aes_gcm.KernelBuffersLow blocks)
 
 /-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
 `Rind.Aarch64.VgAesGcm`'s axioms give their results. -/

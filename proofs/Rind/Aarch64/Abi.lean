@@ -3,6 +3,7 @@ public import Rind.BytesLayout
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Generated.AssemblyLinked
 public import Rind.Aarch64.AesGcm192Binding
+public import Rind.Aarch64.AesGcmShortBinding
 public import Rind.Aarch64.Argon2Binding
 public import Rind.Aarch64.PointSelectBinding
 public import Rind.Aarch64.VpaesBinding
@@ -25,6 +26,15 @@ inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
   | gcm192 (enc) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec keys table)
       (h0 : 0 < blocks.length) (hn : blocks.length < 2 ^ 57) :
       AesGcmLinked (gcm8x192.invocation enc blocks tag ivec keys table)
+
+/-- Each routine runs on Arm's Sail model from its loaded words. GCM bounds
+the AAD and the message below 2^61 bytes each. The 2^63 that Rust gives a
+slice would not do for two: they could fill memory and leave no room for the
+keys, so no state would meet `entry` and the rule would prove anything. -/
+inductive AesGcmShortLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
+  | short {N f dec} (h : gcmShort.Linked (N := N) f dec) (lo hi keys table) (aad inout : Slice U8)
+      (ha : aad.length < 2 ^ 61) (hn : inout.length < 2 ^ 61) :
+      AesGcmShortLinked (gcmShort.call f dec lo hi keys table aad inout)
 
 /-- The select runs on Arm's Sail model from its loaded words. -/
 inductive PointSelectLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
@@ -109,6 +119,8 @@ axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
 
 axiom aapcs64_call.aesgcm {α} {c : abi.Call I α} :
     AesGcmLinked c → abi.Sound c
+axiom aapcs64_call.aesgcmshort {α} {c : ArmPilot.Routine.SailCall α} :
+    AesGcmShortLinked c → abi.Sound c
 axiom aapcs64_call.argon2 {α} {c : ArmPilot.Routine.SailCall α} :
     Argon2Linked c → abi.Sound c
 axiom aapcs64_call.ghashneon {α} {c : ArmPilot.Routine.SailCall α} :

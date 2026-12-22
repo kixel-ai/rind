@@ -111,29 +111,19 @@ theorem tagged_from_short_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : 
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
       bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-  have hS : ∀ {N : Usize} (rk : Std.Array (Std.Array U8 16#usize) N),
-      rk.val = (keyToRoundKeys alg kw).map bytesOf → N.val = nr alg + 1 →
-      low.aarch64.aes_gcm.short ENC rk t y0 aad inout ⦃ r =>
-        r.2.length = inout.length ∧
-        bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
-        bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
-          (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-    intro N rk hrk hN
-    obtain ⟨tag, out, h, hl, ho, htag⟩ := short.short_spec ENC alg kw rk
-      (by simp [hrk, Function.comp_def]) hN t ht j0 y0 hy aad inout hshort
-    rw [h, WP.spec_ok]; exact ⟨hl, ho, htag⟩
+  have hlen : aad.length < 2 ^ 61 ∧ inout.length < 2 ^ 61 := by
+    have : (aad.length + 15) / 16 + (inout.length + 15) / 16 ≤ 31 := hshort.trans (by cases ENC <;> decide)
+    omega
+  have hS := short.short_spec ENC hk alg kw hkey t ht j0 y0 hy aad inout hlen.1 hlen.2
   have h16 : ¬ (16#usize : Usize).val = 0 := by decide
   unfold low.aarch64.aes_gcm.tagged_from
   cases ENC <;> simp only [Bool.false_eq_true, ite_false, ite_true, bind_ok, core.num.Usize.div_ceil, h16,
-    _root_.dite_false] at hshort hS ⊢
+    _root_.dite_false] at hshort ⊢
   all_goals
     step as ⟨i4, hi4⟩
     simp only [Slice.len_val] at hi4
     rw [ite_eq_left (by simp only [low.aarch64.aes_gcm.SHORT_SEAL_BLOCKS, low.aarch64.aes_gcm.SHORT_OPEN_BLOCKS]; scalar_tac)]
-    cases hk <;> obtain ⟨rfl, hrk⟩ := hkey <;>
-      simp only [low.aarch64.aes.AesKey128.impl.round_keys, low.aarch64.aes.AesKey192.impl.round_keys,
-        low.aarch64.aes.AesKey256.impl.round_keys, bind_ok] <;>
-      exact hS _ hrk rfl
+    exact hS
 
 /-! ## `tagged` -/
 
@@ -181,7 +171,7 @@ theorem tagged_open_short_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (k
 /-- `lengths` is the model's `lengthsBytes`, which `short` hashes, so a change
 to the Rust breaks this. -/
 theorem lengths_bytes (a m : Usize) (hm : m.val < 2 ^ 61) :
-    low.aarch64.aes_gcm.lengths a m ⦃ r => r.val = low.aarch64.aes_gcm.lengthsBytes a.val m.val ⦄ := by
+    low.aarch64.aes_gcm.lengths a m ⦃ r => r.val = short.lengthsBytes a.val m.val ⦄ := by
   unfold low.aarch64.aes_gcm.lengths
   step*
   case hmax =>
@@ -208,7 +198,7 @@ theorem lengths_bytes (a m : Usize) (hm : m.val < 2 ^ 61) :
   have h5 : i5 = ⟨(BitVec.ofNat 128 (a.val * 8) <<< 64) ||| BitVec.ofNat 128 (m.val * 8)⟩ := by
     rw [UScalar.eq_equiv_bv_eq]
     simp only [i5_post1, i2_post1, h1, h4, Nat.mul_comm a.val 8, Nat.mul_comm m.val 8]
-  rw [h5, low.aarch64.aes_gcm.lengthsBytes]
+  rw [h5, short.lengthsBytes]
 
 /-- `lengths`: the length block, its bytes in memory order. -/
 theorem lengths_spec (a m : Usize) (hm : m.val < 2 ^ 61) :

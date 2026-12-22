@@ -44,7 +44,7 @@ It translates the Rust dependencies of `Rind.SpecTest.ModelCheck`, links
 Both executables use `Rind.SpecTest.Framing` for line and binary requests.
 The core models stay with the specs and need no Rust translation.
 
-The `clmul` section compares the executable PCLMULQDQ and PMULL models
+The `clmul` section compares the executable PCLMULQDQ model
 with a Rust polynomial product. It covers every immediate byte on distinct
 lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
 through the binary server.

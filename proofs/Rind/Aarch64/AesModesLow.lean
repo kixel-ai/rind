@@ -72,7 +72,6 @@ theorem usize_sub_ok (N c : Usize) (hc : c.val ≤ N.val) :
     show (BitVec.ofNat _ (N.val - c.val)).toNat = _
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1]
 
-abbrev V := core.core_arch.arm_shared.neon.uint8x16_t
 
 /-! ## Blocks as bytes -/
 

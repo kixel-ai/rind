@@ -4144,12 +4144,6 @@ fn clmul_case(run: &mut Run, from: crate::From, imm: u8, a: [u64; 2], b: [u64; 2
         &["pclmulqdq", &imm.to_string(), &lanes(a), &lanes(b)],
         &want,
     );
-    run.check(
-        from,
-        "clmul",
-        &["pmull", &hex(&x.to_le_bytes()), &hex(&y.to_le_bytes())],
-        &want,
-    );
 }
 
 fn shake_random(run: &mut Run) {

@@ -6,7 +6,7 @@
 # the bytes, every Lean and HOL Light proof main had not passed on the same
 # inputs, and the cosimulation. A push runs `lean` only when it lands a release
 # PR, reusing Sunday's weekly verdict when the Lean inputs match, so another
-# push's run never counts. The weekly run's model and spec tests (`vg`, `neon`,
+# push's run never counts. The weekly run's model and spec tests (`vg`,
 # `spec-tests`) are left to `just release-check`.
 # release.yml runs this before publishing.
 #

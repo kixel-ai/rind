@@ -6,6 +6,7 @@ use crate::low::{Entry, ct, ct_compare_16, ct_compare_bytes};
 /// Whether `a` and `b` are equal, revealed: for a caller that accepts or
 /// rejects on the result. A caller that must keep it secret, as ML-KEM's
 /// implicit rejection must, takes [`ct_equal_word`].
+#[inline]
 pub(crate) fn ct_equal(a: &[u8], b: &[u8]) -> bool {
     ct::into_public(ct_equal_word(a, b)) == 1
 }
@@ -13,6 +14,7 @@ pub(crate) fn ct_equal(a: &[u8], b: &[u8]) -> bool {
 /// 1 if `a` and `b` are equal, else 0, kept secret. It is a word, not a
 /// bool: PowerPC keeps a bool in a condition register bit, and without
 /// `isel` makes one a value with a branch.
+#[inline]
 pub(crate) fn ct_equal_word(a: &[u8], b: &[u8]) -> u64 {
     Entry::assert_held();
     // Every AEAD open checks a 16-byte tag, which compares as whole words

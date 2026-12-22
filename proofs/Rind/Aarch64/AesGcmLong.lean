@@ -132,11 +132,14 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
     low.aarch64.aes_gcm.stitched ENC hk t tag counter blocks ⦃ r =>
       StitchedPost ENC alg kw (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) x j blocks r ⦄ := by
   unfold low.aarch64.aes_gcm.stitched
+  simp only [lift, bind_ok, core.slice.Slice.is_empty, low.aarch64.aes_gcm.in_low_half,
+    low.aarch64.aes.AesKey128.impl.round_keys, low.aarch64.aes.AesKey192.impl.round_keys,
+    low.aarch64.aes.AesKey256.impl.round_keys]
   by_cases h0 : blocks.length = 0
-  · simp only [h0, ite_true, WP.spec_ok]
+  · rw [ite_eq_left (by simpa using h0), WP.spec_ok]
     refine ⟨rfl, fun i hi => by omega, by rw [h0, inc32_zero, hctr], ?_⟩
     rw [h0, List.range_zero, List.map_nil, ghashPoly_nil, htag, rev_rev]
-  simp only [h0, ite_false]
+  rw [ite_eq_right (by simpa using h0)]
   have hin : ∀ keys : List (BitVec 128), GcmKernelIn blocks tag counter keys x (j.extractLsb' 32 96)
       (j.extractLsb' 0 32).toNat (keys.map reverseBytesQuad32) (fun i => loadBytes blocks.val[i]!.val) :=
     fun keys => ⟨by rw [htag, wordReversefields8], by rw [hctr, wordReversefields8, ctrBlock_split],
@@ -152,10 +155,8 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
   have htab4 : ∀ (enc : BitVec 128 → List (BitVec 128) → BitVec 128) (keys : List (BitVec 128)),
       keys = keyToRoundKeys alg kw →
       (∀ x rk, reverseBytesQuad32 (enc x rk) = evalCipher alg (reverseBytesQuad32 x) (rk.map reverseBytesQuad32)) →
-      (Std.Array.make 6#usize (t.htable.val.take 6) (by simp) : Std.Array (Std.Array U64 2#usize) 6#usize).val =
-        (htable4 (ghashTwist (enc 0#128 (keys.map reverseBytesQuad32)))).map wordsOf := by
+      t.htable.val.take 6 = (htable4 (ghashTwist (enc 0#128 (keys.map reverseBytesQuad32)))).map wordsOf := by
     intro enc keys hkeys henc
-    rw [Std.Array.make_val]
     rw [htab enc keys hkeys henc, htable8, ← List.map_take, List.take_left' (by rfl)]
   cases hk with
   | Aes192 k =>
@@ -166,15 +167,15 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
     -- By `ENC`: the table has `eight_way`, without which `stitched` panics.
     cases ENC <;> rcases _he : t.eight_way with _ | s <;> simp only
     · exact absurd (h192 rfl) (by simp [_he])
-    · apply WP.spec_bind (aesv8_gcm_8x_dec_192_spec blocks tag counter k.round_keys _ x _ _ _ _ hn0 hn (hin _)
+    · apply WP.spec_bind (aes192_gcm_dec_spec blocks tag counter k.round_keys _ x _ _ _ _ hn0 hn (hin _)
         (htab aes192Cipher _ hrk aes192Cipher_eq))
-      intro r hr; rw [WP.spec_ok]
-      exact kernel_post false aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks r _ rfl hr
+      rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+      exact kernel_post false aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks _ _ rfl hr
     · exact absurd (h192 rfl) (by simp [_he])
-    · apply WP.spec_bind (aesv8_gcm_8x_enc_192_spec blocks tag counter k.round_keys _ x _ _ _ _ hn0 hn (hin _)
+    · apply WP.spec_bind (aes192_gcm_enc_spec blocks tag counter k.round_keys _ x _ _ _ _ hn0 hn (hin _)
         (htab aes192Cipher _ hrk aes192Cipher_eq))
-      intro r hr; rw [WP.spec_ok]
-      exact kernel_post true aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks r _ rfl hr
+      rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+      exact kernel_post true aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks _ _ rfl hr
   | Aes128 k =>
     obtain ⟨rfl, hbytes⟩ := hkey
     have hrk : k.round_keys.val.map (fun k => loadBytes k.val) = keyToRoundKeys .AES_128 kw := by
@@ -186,21 +187,21 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
     iterate 3
       · apply WP.spec_bind (aes128_gcm_dec_spec blocks tag counter k.round_keys _ x _ _ _ _ hn (hin _)
           (htab4 aes128Cipher _ hrk aes128Cipher_eq))
-        intro r hr; rw [WP.spec_ok]
-        exact kernel_post false aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks r _ rfl hr
+        rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+        exact kernel_post false aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks _ _ rfl hr
     · apply WP.spec_bind (aes128_gcm_dec_alt_spec blocks tag counter k.round_keys _ x _ _ _ _ hn hl (hin _)
         (htab aes128Cipher _ hrk aes128Cipher_eq))
-      intro r hr; rw [WP.spec_ok]
-      exact kernel_post false aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks r _ rfl hr
+      rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+      exact kernel_post false aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks _ _ rfl hr
     iterate 3
       · apply WP.spec_bind (aes128_gcm_enc_spec blocks tag counter k.round_keys _ x _ _ _ _ hn (hin _)
           (htab4 aes128Cipher _ hrk aes128Cipher_eq))
-        intro r hr; rw [WP.spec_ok]
-        exact kernel_post true aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks r _ rfl hr
+        rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+        exact kernel_post true aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks _ _ rfl hr
     · apply WP.spec_bind (aes128_gcm_enc_alt_spec blocks tag counter k.round_keys _ x _ _ _ _ hn hl (hin _)
         (htab aes128Cipher _ hrk aes128Cipher_eq))
-      intro r hr; rw [WP.spec_ok]
-      exact kernel_post true aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks r _ rfl hr
+      rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+      exact kernel_post true aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks _ _ rfl hr
   | Aes256 k =>
     obtain ⟨rfl, hbytes⟩ := hkey
     have hrk : k.round_keys.val.map (fun k => loadBytes k.val) = keyToRoundKeys .AES_256 kw := by
@@ -212,22 +213,21 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
     iterate 3
       · apply WP.spec_bind (aes256_gcm_dec_spec blocks tag counter k.round_keys _ x _ _ _ _ hn (hin _)
           (htab4 aes256Cipher _ hrk aes256Cipher_eq))
-        intro r hr; rw [WP.spec_ok]
-        exact kernel_post false aes256Cipher .AES_256 kw _ hrk aes256Cipher_eq x j blocks r _ rfl hr
+        rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+        exact kernel_post false aes256Cipher .AES_256 kw _ hrk aes256Cipher_eq x j blocks _ _ rfl hr
     · apply WP.spec_bind (aes256_gcm_dec_alt_spec blocks tag counter k.round_keys _ x _ _ _ _ hn hl (hin _)
         (htab aes256Cipher _ hrk aes256Cipher_eq))
-      intro r hr; rw [WP.spec_ok]
-      exact kernel_post false aes256Cipher .AES_256 kw _ hrk aes256Cipher_eq x j blocks r _ rfl hr
+      rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+      exact kernel_post false aes256Cipher .AES_256 kw _ hrk aes256Cipher_eq x j blocks _ _ rfl hr
     iterate 3
       · apply WP.spec_bind (aes256_gcm_enc_spec blocks tag counter k.round_keys _ x _ _ _ _ hn (hin _)
           (htab4 aes256Cipher _ hrk aes256Cipher_eq))
-        intro r hr; rw [WP.spec_ok]
-        exact kernel_post true aes256Cipher .AES_256 kw _ hrk aes256Cipher_eq x j blocks r _ rfl hr
+        rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+        exact kernel_post true aes256Cipher .AES_256 kw _ hrk aes256Cipher_eq x j blocks _ _ rfl hr
     · apply WP.spec_bind (aes256_gcm_enc_alt_spec blocks tag counter k.round_keys _ x _ _ _ _ hn hl (hin _)
         (htab aes256Cipher _ hrk aes256Cipher_eq))
-      intro r hr; rw [WP.spec_ok]
-      exact kernel_post true aes256Cipher .AES_256 kw _ hrk aes256Cipher_eq x j blocks r _ rfl hr
-
+      rintro ⟨_, _, _⟩ hr; refine (WP.spec_ok _).2 ?_
+      exact kernel_post true aes256Cipher .AES_256 kw _ hrk aes256Cipher_eq x j blocks _ _ rfl hr
 
 /-! ## `partial` -/
 

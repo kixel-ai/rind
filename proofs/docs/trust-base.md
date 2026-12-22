@@ -141,26 +141,20 @@ vectors the spec passes.
   mask is RFC 9001's, `Rind/AesModes.lean`'s CTR and CBC SP 800-38A's with
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's,
   proven equal to cryptol-specs' for AES-256 alone.
-- That `Rind/X86_64/Simd.lean`'s and `Rind/Aarch64/Neon.lean`'s intrinsics
-  compute what their instructions do beyond the inputs they are tested on.
+- That `Rind/X86_64/Simd.lean`'s intrinsics compute what their instructions do beyond the inputs they are tested on.
   For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
   PCLMULQDQ result for every immediate against SymCrypt's `clmul64` at
   `c2e575ac`. Only the pure definition is imported. The lane selectors
   agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
-  by inspection. `Rind/Aarch64/GhashPmull.lean` proves agreement with
-  ArmPilot's `PolynomialMult`. This still trusts `admin/import-sail`'s
-  replacement of the ASL loop by a fold and leaves decoding unchecked.
+  by inspection.
   The vector and fuzz drivers compare PSHUFB at all three widths against
   Rust byte indexing. They also observe the SSE2 AES register
   load, mask packing and store separately so two reversed operations cannot
   cancel. These comparisons check memory order, not instruction decoding.
-  `admin/simd-vectors.rs` runs each x86_64 instruction on the checking
+  `admin/simd-vectors.rs` runs each instruction on the checking
   machine's CPU, on every immediate it reads, zero and all-ones lanes, and
   random inputs from a fixed seed, and Lean checks each model gives the
-  same. `admin/neon-vectors.rs` does the same for the aarch64 ones; its
-  output is committed as `Rind/Aarch64/NeonVectors.lean`, which Lean checks
-  on any host, and the `prove` workflow reruns it on an aarch64 CPU and fails
-  if the output changed. `admin/avx512-vectors.rs` does the same for the
+  same. `admin/avx512-vectors.rs` does the same for the
   AVX-512, VAES, and VPCLMULQDQ ones, committed as
   `Rind/X86_64/Avx512Vectors.lean`; `admin/prove` reruns it only on a CPU
   with those features, and fails if the output changed. The eight-way ML-KEM

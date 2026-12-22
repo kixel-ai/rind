@@ -222,6 +222,21 @@
   `AsmRuns.lean` holds the run and register-frame lemmas these proofs share
   with the AES kernels'.
 
+- `Rind/Aarch64/AesGcmShortAsm.lean` proves rind's six one-pass routines for
+  short AES-GCM messages, whose programs `RindIsa/AArch64/AesGcmShort.lean`
+  transcribes, for any AAD and message length. `correct` proves that a run
+  leaves in place the message XORed with the keystream from the second
+  counter block, returns SP 800-38D's GHASH of the padded AAD and ciphertext
+  and the length block, XORed with the AES encryption of the first counter
+  block, and changes no other memory. `AesGcmShortSteps.lean` proves one lemma for each assembler
+  macro, `AesGcmShortInv.lean` states the invariant the loops keep, and
+  `AesGcmShortBlocks.lean` and `AesGcmShortPartial.lean` prove the whole
+  blocks and the last partial one keep it. `constant_time` proves that the
+  branches and addresses depend only on the pointers and the two lengths.
+  `AesGcmShortSail.lean` lifts both to Arm's Sail model, whose runs
+  `aapcs64_call.aesgcmshort` reads over `AesGcmShortBinding.lean`'s quoted
+  adapters.
+
 - `Rind/Aarch64/ChaCha20Poly1305Asm.lean`: `seal_constant_time` and
   `open_constant_time`, that rind's copy of aws-lc's NEON ChaCha20-Poly1305
   seal and open, `RindIsa/AArch64/ChaCha20Poly1305.lean`'s `sealProg` and
