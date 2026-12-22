@@ -2647,7 +2647,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 
 /-- info: rind.aarch64.witness.hpke.mlkem_seed witnesses rind.aarch64.setup.mlkem_seed; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_secret_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness setup.mlkem_seed using witness.hpke.mlkem_seed
 
@@ -2657,7 +2658,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 
 /-- info: rind.aarch64.witness.hpke.xwing_seed witnesses rind.aarch64.setup.xwing_seed; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_secret_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness setup.xwing_seed using witness.hpke.xwing_seed
 

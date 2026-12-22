@@ -305,14 +305,14 @@ open MlKemApi MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemSample MlKemKeygen
 open scoped Spec.Notations
 
 theorem mlkem_ciphertext_new_panic_free (ps : ParameterSet) (bytes : Slice U8) :
-    PanicFree (high.kem.Ciphertext.new (alg ps) bytes) :=
+    PanicFree (high.kem.Ciphertext.new (alg ps).inst bytes) :=
   .of_spec (ciphertext_new_spec ps bytes)
 
 /-- `EncapsulationKey::new` never panics: it returns, or diverges only where
 FIPS 203's `SampleNTT` would. -/
 theorem mlkem_encapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
-    PanicFree (high.kem.EncapsulationKey.new (alg ps) bytes) := by
+    PanicFree (high.kem.EncapsulationKey.new (alg ps).inst bytes) := by
   obtain ⟨h1, h2⟩ := encapsulation_key_new_fips h hs h3 ps h8x hv bytes
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hvg hl hkc
@@ -324,7 +324,7 @@ FIPS 203's `SampleNTT` would. A key it returns meets `KeyHolds` and has a
 decoded public key, so `mlkem_decapsulate_panic_free` needs nothing more of it. -/
 theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
-    PanicFree (high.kem.DecapsulationKey.new (params ps) bytes) := by
+    PanicFree (high.kem.DecapsulationKey.new (high.kem.mlkemSet (params ps)) bytes) := by
   obtain ⟨h1, h2⟩ := new_fips h hs h3 ps h8x hv bytes
   refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
   intro hl hacc
@@ -337,15 +337,15 @@ nothing else. One that caches neither decoded public key, as VG's AVX-512
 key generation leaves it, takes the CPU checks decapsulation runs: past
 them it returns, or diverges only where FIPS 203's `SampleNTT` would. -/
 theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
-    (sk : high.kem.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
+    (sk : high.kem.Impl.DecapsulationKey (alg ps)) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
     (hund : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
       VgKeyPairChecks ps
       -- BEGIN x86_64
       ∧ Probes8x (k ps)
       -- END x86_64
       )
-    (c : high.kem.Ciphertext (alg ps)) :
-    PanicFree (high.kem.DecapsulationKey.decapsulate (alg ps) sk c) := by
+    (c : (alg ps).Ciphertext) :
+    PanicFree (high.kem.DecapsulationKey.decapsulate (alg ps).inst sk c) := by
   by_cases hn : sk.key.ek_pke.decoded = none ∧ sk.public.key.decoded = none
   · obtain ⟨hn1, hn2⟩ := hn
     -- BEGIN x86_64
@@ -379,7 +379,7 @@ open Spec Spec.MLKEM rind.spec.xwing rind.x86_64.mlkem XWing
 open scoped Spec.Notations
 
 theorem xwing_ciphertext_new_panic_free (M : mid.xwing.MlKem768) (s : Slice U8) :
-    PanicFree (high.kem.Ciphertext.new (high.kem.xwing M) s) :=
+    PanicFree (high.kem.Ciphertext.new (high.kem.xwing M).inst s) :=
   .of_spec (ciphertext_new M s)
 
 /-- `EncapsulationKey::new` never panics, given the ML-KEM-768 model's
@@ -388,7 +388,7 @@ theorem xwing_encapsulation_key_new_panic_free (M : mid.xwing.MlKem768) (h : Run
     (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (input : Slice U8)
     (hfb : ∀ (_ : input.length = 1216) (b : Std.Array U8 1184#usize),
       b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
-    PanicFree (high.kem.EncapsulationKey.new (high.kem.xwing M) input) :=
+    PanicFree (high.kem.EncapsulationKey.new (high.kem.xwing M).inst input) :=
   .of_spec (encapsulation_key_new (M := M) (EkHolds := EkHolds) (h := h) (input := input) (hfb := hfb))
 
 /-- Decapsulating any ciphertext never panics, with a key its seed expands to. -/

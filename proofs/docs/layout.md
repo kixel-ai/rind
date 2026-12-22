@@ -251,7 +251,7 @@
   `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key parsing, as FIPS
   203's input checks, key generation, and decapsulation of any key, VG's
   routines included where they run; `Rind/X86_64/KemModel.lean`: the hand
-  model of `high::kem` and the parameter sets' impls;
+  model of the parameter sets' impls;
   `Rind/X86_64/MlKemApi.lean`: the KEM API for ML-KEM-512, ML-KEM-768, and
   ML-KEM-1024.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;

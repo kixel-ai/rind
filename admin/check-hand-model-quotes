@@ -159,37 +159,14 @@ xwing_items() {
     items rind/src/high/kem.rs 'impl Algorithm for XWing {'
 }
 check_quote X86_64/XWingModel xwing_items
-# The KEM API, ML-KEM's parameter sets, and the key methods that call a
-# `Params` method, which `KemModel.lean` models.
+# ML-KEM's concrete parameter sets, which `KemModel.lean` models. The generic
+# API and key methods above them are translated.
 kem_items() {
-    items rind/src/high/kem.rs 'pub trait Algorithm:' 'pub trait MlKem:' 'impl<P: Params> Algorithm for P {' \
-        'pub struct DecapsulationKey<A: Algorithm> {' 'struct SeedSlot<A: Algorithm> {' \
-        'impl<A: Algorithm> DecapsulationKey<A> {' 'impl<A: MlKem> DecapsulationKey<A> {' \
-        'pub struct Seed<A: Algorithm>(' 'impl<A: Algorithm> AsRef<[u8]> for Seed<A> {' \
-        'pub struct DecapsulationKeyBytes<A: MlKem>(' 'impl<A: MlKem> AsRef<[u8]> for DecapsulationKeyBytes<A> {' \
-        'pub struct EncapsulationKey<A: Algorithm> {' 'impl<A: Algorithm> EncapsulationKey<A> {' \
-        'impl<A: Algorithm> AsRef<[u8]> for EncapsulationKey<A> {' 'pub struct Message(' 'impl Message {' \
-        'pub struct Ciphertext<A: Algorithm>(' 'impl<A: Algorithm> Ciphertext<A> {' \
-        'impl<A: Algorithm> AsRef<[u8]> for Ciphertext<A> {' 'pub struct SharedSecret<A: Algorithm>(' \
-        'impl<A: Algorithm> AsRef<[u8]> for SharedSecret<A> {'
-    items rind/src/mid/mlkem.rs 'pub trait Params:' 'macro_rules! algorithms {' 'impl Params for MlKem512 {' \
+    items rind/src/high/kem.rs 'impl<P: Params> MlKem for P {}' 'impl<P: Params> Algorithm for P {'
+    items rind/src/mid/mlkem.rs 'macro_rules! algorithms {' 'impl Params for MlKem512 {' \
         'impl Params for MlKem768 {' 'impl Params for MlKem1024 {' \
-        'pub trait FixedArray<T>:' 'impl<T, const L: usize> FixedArray<T> for [T; L]' \
-        'pub trait Vector: FixedArray<Poly> {' 'impl Vector for [Poly; 2] {' 'impl Vector for [Poly; 3] {' \
-        'impl Vector for [Poly; 4] {' \
-        '    pub(crate) fn generate() -> Result<(Self, [u8; 64]), Error> {' \
-        '    pub(crate) fn from_seed(seed: &[u8; 64]) -> Self {' \
-        '    pub(crate) fn decaps(&self, c: &Ciphertext<P>) -> SharedSecret {' \
-        '    pub(crate) fn decaps_with(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {' \
-        '    pub(crate) fn as_bytes(&self) -> P::DecapKeyBytes {' \
-        '    pub(crate) fn parse(dk: &P::DecapKeyBytes) -> Result<Self, Error> {' \
-        '    pub(crate) fn keygen_internal(seed: &[u8; 64]) -> Self {' \
-        '    pub(crate) fn from_bytes(input: &P::EncapKeyBytes) -> Result<Self, Error> {' \
-        '    pub(crate) fn encaps(&self) -> Result<(SharedSecret, Ciphertext<P>), Error> {' \
-        '    pub(crate) fn as_bytes(&self) -> &P::EncapKeyBytes {' \
-        '    pub(crate) fn encaps_internal(&self, m: Message) -> (SharedSecret, Ciphertext<P>) {' \
-        'impl<P: Params> Ciphertext<P> {' 'impl<P: Params> AsRef<[u8]> for Ciphertext<P> {' \
-        'impl AsRef<[u8; 32]> for SharedSecret {'
+        'impl<T, const L: usize> FixedArray<T> for [T; L]' \
+        'impl Vector for [Poly; 2] {' 'impl Vector for [Poly; 3] {' 'impl Vector for [Poly; 4] {'
 }
 check_quote X86_64/KemModel kem_items
 hpke_dispatch_items() {

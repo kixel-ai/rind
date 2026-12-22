@@ -545,6 +545,13 @@ const MODELS: &[Model] = &[
             Err(x) => pair("0".into(), number(x)),
         }
     }),
+    ("core.option.Option.unwrap_or_else", |i| {
+        number(i.a.first().copied().unwrap_or_else(|| {
+            let y = i.y as u8;
+            assert_ne!(y, u8::MAX);
+            y
+        }))
+    }),
     ("core.option.Option.as_ref", |i| {
         opt(i.a.first().copied().as_ref(), number)
     }),

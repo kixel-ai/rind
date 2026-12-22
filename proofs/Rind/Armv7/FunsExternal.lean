@@ -56,6 +56,9 @@ opaque low.entry.Entry.new_public : Result low.entry.Entry
 /-- Whether an entry guard is held, which a debug build asserts. -/
 opaque low.entry.Entry.assert_held : Result Unit
 
+/-- Whether a secret entry guard is held, which a debug build asserts. -/
+opaque low.entry.Entry.assert_secret_held : Result Unit
+
 /-- Wiping a value, which no proof observes: the translation ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T

@@ -3376,9 +3376,9 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # OAEP's function pointers and buffer writes over the translated operations.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
-# ML-KEM's construction is translated, in a family of its own on each
-# target (`mlkem` below), from its key generation, key parsing,
-# encapsulation, and decapsulation, generic over the parameter set, down to
+# ML-KEM is translated, in a family of its own on each target (`mlkem`
+# below), from `high::kem`'s API, generic over the algorithm, and
+# `mid::mlkem`'s keys, generic over the parameter set, down to
 # its polynomial wrappers in `low`, over the SHA-3 sponge, which the target's
 # translation keeps. The assembly routines are opaque. The x86_64 pass
 # translates the portable reduction and Montgomery conversion routines, and
@@ -3386,8 +3386,8 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # target's `opaque_u32`. The
 # translation takes a set's `Params` impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
-# built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
-# them. Both assembly targets translate from key generation, x86_64's AVX2
+# built-in impl"; `KemModel.lean` models the impls, `P: Params`'s `Algorithm`
+# among them. Both assembly targets translate from key generation, x86_64's AVX2
 # schedule included. x86_64's eight-way matrix sampler, which only
 # ML-KEM-1024 runs, leaves its raw-pointer loads and stores opaque.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
@@ -3733,6 +3733,39 @@ mlkem=(
     --start-from crate::mid::mlkem::DecapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
+    --start-from crate::mid::mlkem::DecapKey::generate
+    --start-from crate::mid::mlkem::DecapKey::from_seed
+    --start-from crate::mid::mlkem::DecapKey::decaps
+    --start-from crate::mid::mlkem::DecapKey::decaps_with
+    --start-from crate::mid::mlkem::DecapKey::as_bytes
+    --start-from crate::mid::mlkem::DecapKey::parse
+    --start-from crate::mid::mlkem::DecapKey::keygen_internal
+    --start-from crate::mid::mlkem::EncapKey::from_bytes
+    --start-from crate::mid::mlkem::EncapKey::encaps
+    --start-from crate::mid::mlkem::EncapKey::encaps_internal
+    --start-from crate::mid::mlkem::EncapKey::as_bytes
+    --start-from crate::mid::mlkem::Ciphertext::from_slice
+    --start-from '{impl core::convert::AsRef for crate::mid::mlkem::Ciphertext<_>}'
+    --start-from '{impl core::convert::AsRef for crate::mid::mlkem::SharedSecret}'
+    --include crate::mid::rng
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
+    --include crate::high::kem
+    --start-from crate::high::kem::DecapsulationKey::generate
+    --start-from crate::high::kem::DecapsulationKey::from_seed
+    --start-from crate::high::kem::DecapsulationKey::to_seed
+    --start-from crate::high::kem::DecapsulationKey::public_key
+    --start-from crate::high::kem::DecapsulationKey::decapsulate
+    --start-from crate::high::kem::DecapsulationKey::new
+    --start-from crate::high::kem::DecapsulationKey::to_bytes
+    --start-from crate::high::kem::EncapsulationKey::new
+    --start-from crate::high::kem::EncapsulationKey::encapsulate
+    --start-from crate::high::kem::Message::encapsulate
+    --start-from crate::high::kem::Ciphertext::new
+    --start-from '{impl core::convert::AsRef for crate::high::kem::Seed<_>}'
+    --start-from '{impl core::convert::AsRef for crate::high::kem::DecapsulationKeyBytes<_>}'
+    --start-from '{impl core::convert::AsRef for crate::high::kem::EncapsulationKey<_>}'
+    --start-from '{impl core::convert::AsRef for crate::high::kem::Ciphertext<_>}'
+    --start-from '{impl core::convert::AsRef for crate::high::kem::SharedSecret<_>}'
     --include crate::low::generic::ct_copy::ct_select_i16
     --include crate::low::generic::ct_copy::ct_copy
 )
@@ -3747,8 +3780,6 @@ generic_mlkem=(
     --include crate::low::ct
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
-    --include crate::mid::rng
-    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
 )
 # ML-DSA's key generation, public key derivation, signing, and verification,
 # the verification API above them, from a public key's parsing, which hashes
@@ -4057,6 +4088,13 @@ family_lean() {
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed -i 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/Types.lean"
+    # The KEM API's `Algorithm` bounds several associated types by one trait,
+    # and Aeneas names every such bound alike. The translated methods read none
+    # of these.
+    if [[ $family == MlKem ]]; then
+        sed -i '/^structure high\.kem\.Algorithm /,/^$/s/^  \([A-Za-z]*\)Inst : \(high\.kem\.Plain\|core\.clone\.Clone\|core\.fmt\.Debug\) Self_\([A-Za-z]*\)$/  \1\3Inst : \2 Self_\3/' \
+            "$lean/Types.lean"
+    fi
     python3 - "$lean" "proofs/Rind/$dir" "${dir,,}" "$family" "$@" <<'EOF'
 import re, sys
 family, target, arch, name, *siblings = sys.argv[1:]
@@ -6665,28 +6703,20 @@ fi
 # `KemModel.lean`'s `params` of each set runs each `_mitigated` function at the
 # record of the impl's constants and types' impls, without its methods, which
 # a Lean record of the impl cannot hold. That is the impl's value only if no
-# translated function calls a `Params` method, as none does: fail if one
-# starts to, names its `Params` instance other than as this checks, or none
-# takes one, so the check cannot pass on a translation that moved. It reads
-# only the definitions that take ML-KEM's `Params`, since ML-DSA's has a
-# `keygen` method its key pair calls: each runs from a line in the first
-# column to the next, so a blank line inside one cannot hide its body. The
-# family's translation must take one; the target's, which `KemModel.lean` also
-# imports, is checked alike but may take none.
+# `_mitigated` function reaches a `Params` method, so fail if one does through
+# any chain of translated calls. The wrappers above them, such as
+# `DecapKey::keygen_internal`, call the methods. It fails too if a definition
+# names its `Params` instance other than as this reads it, or the ML-KEM
+# family's translation holds no reader or not all five functions, so the check
+# cannot pass on a translation that moved. ML-DSA's `Params` has a `keygen`
+# too, so only definitions that take ML-KEM's count. The target's translation,
+# which `KemModel.lean` also imports, is checked alike but may hold neither.
 for funs in proofs/Rind/{X86_64,Aarch64,Portable,Armv7}/{MlKem/,}Funs.lean; do
     # Check the translation made by this run before using it in a proof.
     family=${funs#proofs/Rind/}
     family=${family%/Funs.lean}
     translates "${family//\//.}" || continue
-    binders=$({ grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" || true; } | wc -l)
-    if [[ $binders -eq 0 && $funs == */MlKem/Funs.lean ]] ||
-        awk 'function flush() { if (d ~ /mid\.mlkem\.Params/) printf "%s", d; d = "" }
-            /^[^ \t]/ { flush() } { d = d $0 "\n" } END { flush() }' "$funs" |
-        grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' ||
-        [[ $(grep -o 'mid\.mlkem\.Params\b' "$funs" | wc -l) -ne $binders ]]; then
-        echo "admin/prove: $funs takes no Params instance or may call a Params method, which KemModel.lean assumes no translated function does" >&2
-        exit 1
-    fi
+    admin/lean_kem_params.py "$funs"
 done
 
 # Check the files written by the translation and copy steps before Lake runs.
@@ -6828,7 +6858,7 @@ if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     lean_proof_files >"$out/lean-proof-files"
     mapfile -d '' -t proof_files <"$out/lean-proof-files"
     result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/check-hand-model-quotes admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
+        admin/check-quote.sh admin/check-hand-model-quotes admin/lean_kem_params.py admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \

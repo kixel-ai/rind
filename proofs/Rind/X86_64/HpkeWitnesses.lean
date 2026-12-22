@@ -292,10 +292,11 @@ theorem pq_decap_result : hypotheses_of% setup.pq_decap_result := by
   obtain ⟨key, _⟩ := kem.key512
   exact ⟨ciphertext, _, key, _, .ml512 _, mlPub key, trivial⟩
 
-theorem mlkem_seed (h : Runs) : hypotheses_of% setup.mlkem_seed := by
+theorem mlkem_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()) :
+    hypotheses_of% setup.mlkem_seed := by
   obtain ⟨key, _⟩ := kem.key512
   let kept : high.hpke.MlKem512Private := {key with seed := ⟨Array.repeat 64#usize 0#u8, 1#u64⟩}
-  exact ⟨_, h, .ML_KEM_512, kept, .ml512 _, mlPub kept, by change 1#u64 ≠ 0#u64; decide, trivial⟩
+  exact ⟨_, h, held, .ML_KEM_512, kept, .ml512 _, mlPub kept, by change 1#u64 ≠ 0#u64; decide, trivial⟩
 
 theorem mlkem_bad_length : hypotheses_of% setup.mlkem_bad_length := by
   obtain ⟨key, _⟩ := kem.key512
@@ -474,8 +475,9 @@ private abbrev wingKey : high.hpke.XWingPrivate :=
   let dk : XWingApi.mlkem.DecapKey := ⟨ek, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), zero⟩
   ⟨⟨Array.repeat 4#usize 0#u64, zero, dk⟩, ⟨⟨Array.repeat 1216#usize 0#u8, zero, ek⟩⟩, ⟨zero, 1#u64⟩⟩
 
-theorem xwing_seed (h : Runs) : hypotheses_of% setup.xwing_seed :=
-  ⟨h, wingKey, ⟨wing, .XWing wingKey.public⟩, by decide, trivial⟩
+theorem xwing_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()) :
+    hypotheses_of% setup.xwing_seed :=
+  ⟨h, held, wingKey, ⟨wing, .XWing wingKey.public⟩, by decide, trivial⟩
 
 theorem xwing_bad_length : hypotheses_of% setup.xwing_bad_length :=
   ⟨emptyBytes, wingKey, ⟨wing, .XWing wingKey.public⟩, by decide, trivial⟩

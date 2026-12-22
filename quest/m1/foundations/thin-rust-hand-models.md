@@ -12,7 +12,7 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust
 
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
 
-- Pin [the Aeneas marker patch](https://github.com/kixel-ai/aeneas/pull/1) once released to retire `X86_64/KemModel.lean` (~1,146 lines) and `X86_64/XWingModel.lean` (~511 lines), preserving production bounds and deleting superseded quotes and ledger entries.
+- Pin [the Aeneas marker patch](https://github.com/kixel-ai/aeneas/pull/1) once released to retire what is left of `X86_64/KemModel.lean` (383 lines) and `X86_64/XWingModel.lean` (541 lines), preserving production bounds and deleting superseded quotes and ledger entries. Remains says how.
 - Tackle the remaining non-SIMD models by size: `{X86_64,Aarch64}/SlhDsaGlue.lean` (~1,523 lines, retired), `Rind/ChaChaSealerModel.lean` (~277 lines), `Rind/GcmStreamModel.lean` (~261 lines, retired), `X86_64/VpaesModel.lean` (~202 lines, scalar-key `asm_call!` wrappers for `vpaes_x86_64.rs`), `Aarch64/NeonModel.lean` (~194 lines, retired), and `Mcu/Poly1305Model.lean` (retired).
 - For each file, refactor the Rust (measuring benchmarks to stay within `AGENTS.md`'s 3% speed budget) or split out the few lines using raw pointers, atomics, `as_chunks`, or `zip` into tiny `#[inline(always)]` helpers so Aeneas translates 90%+ of the function automatically.
 - Remove each retired hand-model from `admin/lean_foundations.py`, `admin/prove`'s `check_quote` list, and `proofs/README.md`.
@@ -21,7 +21,6 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 ### Progress in [the first slice](https://github.com/kixel-ai/rind/pull/2179)
 
 - Landed Aeneas translations for x86 AES round-key slices, GHASH byte reversal, power lookup and multiplication by H, both parallel SHA-256 constant tables, and the AVX2 transpose, plus compiled differential checks in `admin/spec-tests` covering AES-NI/bitsliced GCM, incremental GCM, bitsliced CBC, parallel SHA-256, layouts, shuffles, Argon2, point selection, RSA gather, and MCU memory operations. Differential coverage alone does not retire a hand model; all remaining SIMD intrinsic and kernel-loop work moved to [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) on 2026-12-18.
-- Remaining from this slice: once [the Aeneas marker patch](https://github.com/kixel-ai/aeneas/pull/1) is released, pin its four host archives and integrate the concrete ML-KEM and X-Wing translations, removing the superseded `KemModel`/`XWingModel` quotes and ledger entries.
 
 ### Progress in [the second slice](https://github.com/kixel-ai/rind/pull/2195)
 
@@ -69,7 +68,13 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 - Retired `Aarch64/NeonModel`. Aeneas translates the AArch64 VPAES key types, constructors, clone, single blocks, CTR32 and CBC, and the NEON GHASH table, fold and zero-padded tail. `Aes/AssemblyExternal` declares only the eight opaque raw-pointer adapters. `VpaesBinding` quotes them and binds each to its assembly entry state under per-family `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms, as Slice 11 does on x86_64. `VpaesFfi` proves the wrappers over the translation. The AAPCS64 bindings and ISA model remain unaudited.
 - Retired `Mcu/Poly1305Model`. Aeneas translates the aligned word load's check. Only the borrow's address and the raw pointer cast stay in always-inlined helpers, modelled in `Mcu/WordCast`. The spec tests run the cast's model against a Rust re-implementation of the little-endian load.
 
+### Progress in [the thirteenth slice](https://github.com/kixel-ai/rind/pull/2502)
+
+- Aeneas translates `mid::mlkem`'s generic key and ciphertext types and all of `high::kem`'s generic API on every target, shrinking `KemModel` from 1,146 to 383 lines. The pinned Aeneas refuses only the concrete `Params` and `Algorithm` impls, whose `UnwindSafe` bounds the marker patch handles, so those stay quote-checked and are passed to the translation as records. `admin/lean_kem_params.py` checks that no `_mitigated` function reaches a `Params` method. `mid::mlkem::Ciphertext::from_slice` applies its constructor directly, which compiles to the same code.
+
 ### Remains
+
+- Publish and pin the marker patch for the four hosts `admin/prove` supports. The patched Aeneas then translates the three concrete `Params` impls, `Algorithm for P`, and every X-Wing key method, with only the `Debug` impls kept out (`--opaque 'crate::mid::xwing::_::fmt' --opaque 'crate::mid::mlkem::_::fmt'`, which stop at `&dyn Debug`). Start the extraction from those impls, delete `KemModel` and `XWingModel`, and drop their quotes and ledger entries.
 
 - Decided 2026-12-20 (afk, /quest-afk): Keep the three `SlhDsaGlue` modules out of `admin/lean-reviewed` until a full replay can refresh the nine theorem verdicts in `benchmarks/lean-proofs.json` and the six assumed notes in `benchmarks/verified.toml` together. Review `SlhDsaShake` in that pass too. A scoped build cannot publish this evidence.
 - ChaCha sealing has a separate open PR. The marker patch and remaining differential coverage are tracked above.

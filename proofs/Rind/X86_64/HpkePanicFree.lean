@@ -12,7 +12,7 @@ Recipient setup propagates rejection and divergence as well as success.
 -/
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.hpke rind.vale
-open rind.x86_64.setup rind.x86_64.kdf rind.x86_64.curves
+open rind.x86_64.setup rind.x86_64.kdf rind.x86_64.curves rind.x86_64.mlkem
 
 namespace rind.x86_64.setup
 
@@ -168,8 +168,8 @@ variable {recipient : high.hpke.Decap}
 
 theorem mlkem_keys_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
-    {sk : high.kem.DecapsulationKey (alg ps) → high.hpke.Decap}
-    {pk : high.kem.EncapsulationKey (alg ps) → high.hpke.Encap}
+    {sk : high.kem.Impl.DecapsulationKey (alg ps) → high.hpke.Decap}
+    {pk : high.kem.Impl.EncapsulationKey (alg ps) → high.hpke.Encap}
     (ht : table kem.id.val = pq (alg ps) sk pk) :
     PanicFree (high.hpke.PublicKey.new kem b) ∧ PanicFree (high.hpke.PrivateKey.from_bytes kem b) := by
   constructor
@@ -186,7 +186,7 @@ theorem mlkem_keys_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
 
 theorem mlkem_decap_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps)
-    (sk : high.kem.DecapsulationKey (alg ps)) (handle : PrivateHandle (alg ps) sk recipient)
+    (sk : high.kem.Impl.DecapsulationKey (alg ps)) (handle : PrivateHandle (alg ps) sk recipient)
     (pub : high.hpke.PublicKey) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D) :
     RecipientSafe ⟨recipient, pub⟩ b := by
   by_cases hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps)
@@ -223,7 +223,7 @@ theorem xwing_keys_panic_free (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o)
     exact hp (.of_dspec (load_pq_div h.1 ht (diverge hl hn)))
 
 theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hc : CurveIfmaLadder o)
-    (hkc : VgKeyPairChecks .ML_KEM_768) (sk : high.kem.DecapsulationKey xwing)
+    (hkc : VgKeyPairChecks .ML_KEM_768) (sk : high.kem.Impl.DecapsulationKey xwing)
     (pub : high.hpke.PublicKey) (seed : Std.Array U8 32#usize)
     (hk : KeyAs mlkem DecapAs EkAs (cpuX25519Base o) sk seed) :
     RecipientSafe ⟨.XWing sk, pub⟩ b := by

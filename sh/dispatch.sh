@@ -671,6 +671,7 @@ step() {
                 run python3 admin/ledger-test RenderTests TcbTests
             fi
             run bash admin/check-quote-test
+            run python3 admin/lean-kem-params-test
             if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-hand-model-quotes$|admin/check-quote\.sh$|admin/proof-quotes$)' "$changed"; then
                 run bash admin/check-hand-model-quotes
             fi
