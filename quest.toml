@@ -301,10 +301,9 @@ run = "sh/dispatch.sh task ledger"
 [tests.license]
 tier = "pr"
 paths = [
-  "LICENSE",
+  "**/LICENSE",
   "proofs/",
-  "rind*/Cargo.toml",
-  "rind*/LICENSE",
+  "**/Cargo.toml",
   "rind/src/",
   "admin/import-sail",
   "admin/sail-snapshot",
@@ -398,7 +397,7 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags", "sh/subshell.sh"]
 cache = true
 run = "sh/dispatch.sh task cross"
 
@@ -408,7 +407,7 @@ run = "sh/dispatch.sh task cross"
 [tests.kani]
 tier = "pr"
 os = ["linux"]
-paths = ["rind/src/high/", "rind/build.rs", "rind/Cargo.toml", "sh/kani.sh", "flake.nix", "flake.lock"]
+paths = ["rind/src/high/", "rind/build.rs", "rind/Cargo.toml", "sh/kani.sh", "sh/portable.rustflags", "flake.nix", "flake.lock"]
 cache = false
 run = "sh/dispatch.sh task kani"
 
@@ -475,6 +474,7 @@ paths = [
   "admin/esp32s3-poly1305",
   "thirdparty/",
   "clippy.toml",
+  "sh/portable.rustflags",
   "sh/subshell.sh",
 ]
 cache = true
