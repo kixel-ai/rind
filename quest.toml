@@ -6,7 +6,9 @@
 # Quest keys a pass on them; a task that reads more than its paths say, or
 # reads the Git base or the network sets cache = false. Tasks using a
 # non-default shell may cache when they list the shell's inputs below.
-# `just check` keeps sh/dispatch.sh's own narrower map.
+# `just check` selects its modules by the same paths and inputs
+# (sh/affected.py), and sh/test_affected.py holds the workflows' `paths:` to
+# them.
 
 [repo]
 task_cache = "public"
@@ -157,6 +159,7 @@ inputs = [
   "admin/sail-snapshot",
   "admin/prove-bytes",
   "admin/sync-acvp",
+  "Cargo.toml",
   "admin/sync-vectors",
   "thirdparty/s2n-bignum/RIND.md",
 ]
@@ -213,9 +216,9 @@ run = "sh/dispatch.sh task quest"
 [tests.shell]
 tier = "pr"
 # Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
-# paths against.
-paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/site-deploy.yml", ".shellcheckrc", "Cargo.toml", "flake.nix"]
-inputs = [".gitignore", "**/.gitignore"]
+# paths against, and the workflows and scripts sh/test_affected.py compares.
+paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/", ".shellcheckrc", "Cargo.toml", "flake.nix"]
+inputs = [".gitignore", "**/.gitignore", "admin/"]
 run = "sh/dispatch.sh task shell"
 
 [tests.nix]
@@ -272,6 +275,8 @@ inputs = [
   "admin/ledger-test",
   "admin/memory-budget",
   "admin/memory-budget-test",
+  "admin/olean-audit.lean",
+  "admin/olean-audit-fixtures/",
   "admin/proof-quotes",
   "admin/proof-quotes-test",
   "admin/prove",
@@ -346,7 +351,7 @@ run = "sh/dispatch.sh task semver"
 
 # The landing page, on a change to its own code, the shell it builds in, or a
 # repository file it reads or links with an anchor, which site/inputs.txt
-# lists (sh/test-dispatch.sh checks they agree). `just ci` also runs it on a
+# lists (sh/test_affected.py checks they agree). `just ci` also runs it on a
 # diff that deletes a file, since its link check catches a link to one gone.
 [tests.site]
 tier = "nightly"
