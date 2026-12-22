@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Asm
+public import Rind.Aarch64.BnMontLayout
 public import Rind.MontSub
 public import Rind.HolInverseMod
 public import Mathlib.Data.BitVec
@@ -13,7 +14,6 @@ open rind.word64 (mac acc)
 
 namespace rind.aarch64.bn
 
-abbrev W := BitVec 64
 abbrev Digits := Nat → W
 abbrev bit (c : Bool) : W := BitVec.ofNat 64 c.toNat
 
