@@ -20,5 +20,4 @@ Decided 2026-12-01 and 2026-12-02 by the maintainer (cross-repo release model in
 ## Related
 
 - [nightly-green](/quest/m0/nightly-green/README.md) - the scheduled batches, signal only, plus `main -> stable` Promotion PR refresh
-- [ci-speed](/quest/m1/ci-speed.md) - measures the `main` queue's fast gate
 - [release-checks-speed](/quest/m1/release-checks-speed.md) - self-hosted runner sharding and ~20-minute aim (moved to m1 while waiting on dotfiles Windows runner)

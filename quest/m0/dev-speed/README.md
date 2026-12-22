@@ -28,7 +28,7 @@ Closing verification steps once all children land:
 
 ## Related
 
-- [Measure CI and the thinner merge gate after ci-speed's changes](/quest/m1/ci-speed.md) - merge-queue measurement baseline
+- [kixel-ai/rind#2497](https://github.com/kixel-ai/rind/pull/2497) - merge-queue measurement baseline, rerun with `admin/ci-cost.py`
 - [kixel-ai/dotfiles#861](https://github.com/kixel-ai/dotfiles/issues/861) - content-addressed Nix dev-shell env cache (`nix-env-snap`)
 - [kixel-ai/quest#1788](https://github.com/kixel-ai/quest/issues/1788) - Linux PSI memory-pressure backpressure and gating heavy Nix/proof commands in `quest gate`
 - [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787) - fine-grained test-impact selection in `quest test`

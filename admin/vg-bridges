@@ -61,7 +61,7 @@ PBKDF2 = (
 
 def pbkdf2_linkage(rows):
     source = (LOW / "aarch64/pbkdf2_vg.rs").read_text()
-    body = source.split("pub(crate) fn derive(", 1)[1]
+    body = source.split("pub(crate) fn derive(", 1)[1].split("#[cfg(test)]", 1)[0]
     body = re.sub(r"//[^\n]*", "", body)
     dispatch = code = sizes = stacks = fns = ""
     for variant, family, suffix, digest, words, stack, init, compress in PBKDF2:
@@ -88,10 +88,7 @@ def pbkdf2_linkage(rows):
         assert!(hash_len.checked_mul(u32::MAX as usize).is_none_or(|most| out.len() <= most));
         unsafe { routine(password.as_ptr(), password.len(), salt.as_ptr(), salt.len(), iterations.get(),
                          out.as_mut_ptr(), out.len()) }
-        }}
-        #[cfg(test)]
-        #[cfg_attr(coverage_nightly, coverage(off))]
-        mod test;"""), "PBKDF2 dispatch, arguments or length guard changed")
+        }}"""), "PBKDF2 dispatch, arguments or length guard changed")
     return f"""
 section
 open low.aarch64.pbkdf2_vg VG VG.Impl
@@ -239,7 +236,8 @@ def linked_modules(arch):
                     "Rind.Aarch64.Rsa.AssemblyExternal", "VerifiedGarbage.Impl.Rsa.AArch64.Fn",
                     "Rind.Program", "VerifiedGarbage.TCB.Registration", "Cosim.ProgsAArch64")
     else:
-        modules += ("VerifiedGarbage.Impl.Poly1305.X86_64.Fn",)
+        modules += ("VerifiedGarbage.Impl.Poly1305.X86_64.Fn", "Rind.Exec.Sha2", "Rind.Program", "Rind.X86_64.FunsExternal",
+                    "Cosim.ProgsX86_64Roots")
     return modules
 
 
@@ -1315,27 +1313,148 @@ def {name}_post : {row['sig']}.Post 64 :=
     return text + "\nend rind.x86_64\n"
 
 
+# HMAC-SHA-384's and HMAC-SHA-512's AVX-512 initializers: the hash and its
+# digest length. They share one signature and stack, which the audit checks
+# against each registration.
+HMAC = ((384, 48), (512, 64))
+HMAC_STACK = 3136
+
+
+def hmac_linkage(rows):
+    """Close both x86_64 HMAC initializers through one ABI family. The programs
+    take rind's initial hash values, so the closed table names no VG spec."""
+    text = f"""
+def hmacSig : VG.Sig where
+  params := [("inner", .array true .u8 192), ("outer", .array true .u8 192),
+    ("key", .slice false .u8 "key_len")]
+
+def hmacInputs := leakage.inputs VG.X86_64.abi {HMAC_STACK} hmacSig
+"""
+    constructors = []
+    for bits, digest in HMAC:
+        name = f"vg_hmac_sha{bits}_init_avx512"
+        row = rows["x86_64", name]
+        spec = f"VG.Spec.Hmac.sha{bits}S"
+        require(row["sig"] == f"VG.Spec.Hmac.initSig {spec}" and row["post"] == f"VG.Spec.Hmac.initPost {spec} 64",
+                f"wrong HMAC contract for {name}")
+        text += f"""
+noncomputable def {name}_code : VG.Prog VG.X86_64.isa :=
+  specialize_program% whnf (Cosim.ProgsX86_64.hmacInit "sha{bits}" {digest} ⟨spec.sha2.sha{bits}Iv.toArray, rfl⟩)
+
+noncomputable def {name}_call (key : Slice U8) :
+    abi.Call VG.X86_64.isa HmacStates where
+  rust := low.x86_64.hmac_vg.init{bits} key
+  code := {name}_code
+  entry := fun s => hmacInputs.pre s ∧ (s.gpr .rcx).toNat = key.length ∧
+    memoryBytes s.mem (s.gpr .rdx) key.length = key.val.map (·.bv)
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => r.inner = s.gpr .rdi ∧ r.outer = s.gpr .rsi ∧ r.mem = u.mem
+"""
+        constructors.append(f"""  | sha{bits} (cpu : low.x86_64.hmac_vg.available = true) (key : Slice U8)
+      (hk : key.length < 2 ^ 63) : VgHmacLinked ({name}_call key)""")
+    return text, constructors
+
+
 def hmac(rows):
     text = f"""module
 {HEADER}
-public import Rind.X86_64.FunsExternal
+public import Rind.X86_64.Generated.VgLinked
 public import VerifiedGarbage.Spec.Hmac.Generic
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64
+
+example : VG.X86_64.abi.args ((hmacSig.words 64).map (·.bits 64)) =
+    some (fun s => [s.gpr .rdi, s.gpr .rsi, s.gpr .rdx, s.gpr .rcx]) := rfl
 """
-    for bits in (384, 512):
+    for bits, _ in HMAC:
         name = f"vg_hmac_sha{bits}_init_avx512"
+        text += f"""
+example : hmacSig = {rows["x86_64", name]["sig"]} := rfl
+"""
         text += common(rows, "x86_64", [name], name)
         text += f"""
-axiom {name}_ffi (key : Slice U8) (cpu : low.x86_64.hmac_vg.available = true) :
+def {name}_exec : Prop :=
+  ∀ s, hmacInputs.pre s → ∃ tr u,
+    VG.Exec VG.X86_64.isa {name}_code s tr u ∧ VG.X86_64.abiPreserved s u ∧
+    {name}_post (s.gpr .rdi) (s.gpr .rsi) (s.gpr .rdx) (s.gpr .rcx) s.mem u.mem 0
+
+theorem {name}_ffi (run : {name}_exec) (key : Slice U8)
+    (call : abi.Sound ({name}_call key)) :
     low.x86_64.hmac_vg.init{bits} key ⦃ r =>
       ∃ (k : VG.Addr) (m : VG.Mem) (n : BitVec 64),
         VG.Spec.Sha256.bytesAt m k n.toNat = key.val.map (·.bv) ∧
-        {name}_post r.inner r.outer k n m r.mem 0 ⦄
+        {name}_post r.inner r.outer k n m r.mem 0 ⦄ := by
+  refine call _ ?_
+  rintro s ⟨hp, hn, hk⟩
+  obtain ⟨tr, u, e, frame, post⟩ := run s hp
+  refine ⟨tr, u, e, frame, ?_⟩
+  rintro r ⟨hi, ho, hm⟩
+  rw [← hn] at hk
+  rw [← hi, ← ho, ← hm] at post
+  exact ⟨s.gpr .rdx, s.mem, s.gpr .rcx, hk, post⟩
 """
     return text + "\nend rind.x86_64\n"
+
+
+def hmac_audit():
+    """Carry both checked HMAC executions into the Rust-level contract the
+    theorems over HMAC take as a hypothesis."""
+    imports = "\n".join(f"import all Rind.VgAudit.Artifacts.HmacSha{bits}.X86_64" for bits, _ in HMAC)
+    runs = closed = witnesses = ""
+    for bits, _ in HMAC:
+        name = f"vg_hmac_sha{bits}_init_avx512"
+        source = f"rind.vg.x86_64.{name}"
+        runs += f"""
+theorem {name}_runs : {name}_exec := by
+  intro s hp
+  have printed : Cosim.ProgsX86_64.x86_64Routines.lookup "{name}" =
+      some {name}_code := rfl
+  have code := Option.some.inj ({source}.printed.symm.trans printed)
+  have contract : {source}.contract =
+      VG.Spec.Hmac.initAnyKeyContract VG.Spec.Hmac.sha{bits}S VG.X86_64.abi {HMAC_STACK} := by
+    change ({source}.artifact).contract = _
+    rw [({source}.artifact).ofApi]
+    rfl
+  have run := {source}.functional
+  rw [code, contract] at run
+  exact run s hp
+"""
+        closed += f"""
+theorem key_sha{bits}_closed (h : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+    high.hmac.HmacKey.with_key Sha{bits}Hash key ⦃ k =>
+      HmacKeyed (Sha512Absorbed sha{bits}Iv) sha{bits}Bytes 128 (bv key.val) k ⦄ :=
+  key_sha{bits}_spec (runsHmac512 h) key hk
+"""
+        witnesses += f"""
+theorem hmacSha{bits}Key (h : RunsSha512) : hypotheses_of% key_sha{bits}_closed :=
+  ⟨h, (Array.repeat 0#usize 0#u8).to_slice, by decide, trivial⟩
+"""
+    names = " ".join(f"vg_hmac_sha{bits}_init_avx512_runs" for bits, _ in HMAC)
+    return f"""module
+{HEADER}
+public import Rind.HypothesisWitness
+public import Rind.X86_64.VgHmac
+{imports}
+public section
+
+open Aeneas Aeneas.Std Result rind.spec
+namespace rind.x86_64
+{runs}
+theorem hmacVg : RunsHmacVg := hmac_vg_spec {names}
+
+theorem runsHmac512 (h : RunsSha512) : RunsHmac512 := ⟨h, hmacVg⟩
+{closed}
+namespace witness
+
+theorem hmacRoutines : hypotheses_of% hmacVg := trivial
+
+theorem hmacChecks (h : RunsSha512) : hypotheses_of% runsHmac512 := ⟨h, trivial⟩
+{witnesses}
+end witness
+end rind.x86_64
+"""
 
 
 def mlkem(rows, arch):
@@ -1842,7 +1961,7 @@ def check_sources(path, arch, rows):
             continue
         if path.stem == "VgLinked" and module in linked_modules(arch):
             continue
-        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgPoly1305") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
+        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305", "VgPoly1305", "VgHmac") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
             continue
         require(re.fullmatch(rf"Rind\.{ARCH[arch]}\.(?:(?:Aes|AesOps|ChaCha20|MlKem|Rsa)\.)?(?:Funs(?:External)?|AssemblyExternal)"
                              r"|VerifiedGarbage\.Spec\.\w[\w.]*|VerifiedGarbage\.Proof\.Sha512\.Spec", module),
@@ -1908,7 +2027,9 @@ if __name__ == "__main__":
             mac, mac_audit, extra_linkage, extra_constructors = poly1305_update(rows)
             (out / "VgPoly1305.lean").write_text(mac)
             audits.append(("VgPoly1305Audit", mac_audit))
+            audits.append(("VgHmacAudit", hmac_audit()))
             families.append(("VgPoly1305", extra_linkage, extra_constructors))
+            families.append(("VgHmac", *hmac_linkage(rows)))
         if arch == "aarch64":
             families.append(("VgRsa", *rsa_linkage()))
             families.append(("VgPbkdf2", *pbkdf2_linkage(rows)))
@@ -1949,6 +2070,7 @@ if __name__ == "__main__":
         roots.append("Rind.Aarch64.Generated.VgRsa")
         roots.append("Rind.Aarch64.Generated.VgPbkdf2")
         roots.append("Rind.X86_64.Generated.VgPoly1305")
+        roots.append("Rind.X86_64.Generated.VgHmac")
         imports = subprocess.check_output(
             ["lake", "query", "--json", *(f"+{root}:transImports" for root in roots)], cwd=ROOT / "proofs")
         for root, line in zip(roots, imports.splitlines(), strict=True):
