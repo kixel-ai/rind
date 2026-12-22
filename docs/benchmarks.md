@@ -147,7 +147,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | **Other algorithms** | | | | | | | |
 | ML-DSA verify (cached key) | 1.00× ? | 4.72× | 17.99× | - | - | 11.23× | 8.02× |
 | XChaCha20-Poly1305 | 1.00× ? | - | - | - | 1.86× | 3.12× | 2.64× ◐ |
-| SHA-3 | 1.00× ? | 1.05× | 1.30× | - | - | 1.19× | 1.12× |
+| SHA-3 | 1.00× ✓ | 1.05× | 1.30× | - | - | 1.19× | 1.12× |
 | X-Wing | 1.00× ? | - | - | - | - | 5.07× | 3.68× |
 | Argon2id | 1.00× | - | 2.06× | - | - | 1.65× | - |
 | Without a DIT guard | 1.00× ◐ | 1.10× ◐ | 1.70× | 1.13× | 1.20× ◐ | 1.92× | 3.21× ◐ |
@@ -158,7 +158,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 
 | Library | Build tools beyond rustc | Lacks, of the 20 algorithms benchmarked | Formally verified |
 |---|---|---|---|
-| rind | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ? (some CPUs), SHA-512 ?, SHA-3, HMAC ? (some CPUs), HKDF ? (some CPUs), X25519, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ?, X-Wing ?, ML-DSA ?, HPKE ? (some CPUs), Argon2id ?, SLH-DSA ? (some CPUs); armv7: AES-GCM ?, ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ?, SHA-3 ?, HMAC ? (some operations), X25519 ?, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some operations), ML-KEM ?, ML-DSA ?, SLH-DSA ?; portable: SHA-256 ?, SHA-512 ?, SHA-3, HMAC ?, HKDF ?, X25519 ?, Ed25519 ?, RSA ? (some operations), ML-KEM ?, X-Wing ?, ML-DSA ?, SLH-DSA ?; x86_64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ? (some CPUs), XChaCha20-Poly1305 ? (some CPUs), SHA-256 ?, SHA-512 ?, SHA-3 ?, HMAC ?, HKDF ?, X25519 ?, Ed25519 ? (some CPUs), P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ? (some CPUs), X-Wing ? (some CPUs), ML-DSA ?, HPKE ? (some CPUs), Argon2id ?, SLH-DSA ?](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| rind | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ? (some CPUs), SHA-512 ?, SHA-3, HMAC ? (some CPUs), HKDF ? (some CPUs), X25519, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ?, X-Wing ?, ML-DSA ?, HPKE ? (some CPUs), Argon2id ?, SLH-DSA ? (some CPUs); armv7: AES-GCM ?, ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ?, SHA-3 ?, HMAC ? (some operations), X25519 ?, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some operations), ML-KEM ?, ML-DSA ?, SLH-DSA ?; portable: SHA-256 ?, SHA-512 ?, SHA-3, HMAC ?, HKDF ?, X25519 ?, Ed25519 ?, RSA ? (some operations), ML-KEM ?, X-Wing ?, ML-DSA ?, SLH-DSA ?; x86_64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ? (some CPUs), XChaCha20-Poly1305 ? (some CPUs), SHA-256 ?, SHA-512 ?, SHA-3, HMAC ?, HKDF ?, X25519 ?, Ed25519 ? (some CPUs), P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ? (some CPUs), X-Wing ? (some CPUs), ML-DSA ?, HPKE ? (some CPUs), Argon2id ?, SLH-DSA ?](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (aws-lc-rs has no public HPKE API), Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [OpenSSL](https://github.com/openssl/openssl) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (unbenchmarked for OpenSSL) | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [ring](https://github.com/briansmith/ring) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
@@ -312,12 +312,12 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | XChaCha20-Poly1305 seal, 32 B | **238 ns** ? | - | - | - | 361 ns | 1.40 µs | 348 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **685 ns** ? | - | - | - | 1.28 µs | 2.24 µs | 2.60 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **5.02 µs** ? | - | - | - | 10.60 µs | 10.59 µs | 27.64 µs ◐ |
-| SHA3-256, 64 B | **250 ns** ? | 291 ns | 440 ns | - | - | 293 ns | 291 ns |
-| SHA3-256, 1350 B | **2.24 µs** ? | 2.26 µs | 2.43 µs | - | - | 2.76 µs | 2.64 µs |
-| SHA3-256, 16 KB | 26.69 µs ? | **26.54 µs** | 27.29 µs | - | - | 33.18 µs | 31.64 µs |
-| SHA3-512, 64 B | **249 ns** ? | 291 ns | 444 ns | - | - | 296 ns | 288 ns |
-| SHA3-512, 1350 B | **4.19 µs** ? | 4.22 µs | 4.36 µs | - | - | 5.20 µs | 5.15 µs |
-| SHA3-512, 16 KB | 49.63 µs ? | 50.13 µs | **48.48 µs** | - | - | 62.16 µs | 61.95 µs |
+| SHA3-256, 64 B | **250 ns** ✓ | 291 ns | 440 ns | - | - | 293 ns | 291 ns |
+| SHA3-256, 1350 B | **2.24 µs** ✓ | 2.26 µs | 2.43 µs | - | - | 2.76 µs | 2.64 µs |
+| SHA3-256, 16 KB | 26.69 µs ✓ | **26.54 µs** | 27.29 µs | - | - | 33.18 µs | 31.64 µs |
+| SHA3-512, 64 B | **249 ns** ✓ | 291 ns | 444 ns | - | - | 296 ns | 288 ns |
+| SHA3-512, 1350 B | **4.19 µs** ✓ | 4.22 µs | 4.36 µs | - | - | 5.20 µs | 5.15 µs |
+| SHA3-512, 16 KB | 49.63 µs ✓ | 50.13 µs | **48.48 µs** | - | - | 62.16 µs | 61.95 µs |
 | X-Wing key generation | **13.09 µs** ? | - | - | - | - | 76.17 µs | 53.85 µs |
 | X-Wing encapsulate | **31.74 µs** ? | - | - | - | - | 124.94 µs | 83.97 µs |
 | X-Wing decapsulate | **25.39 µs** ? | - | - | - | - | 206.25 µs | 102.24 µs |
@@ -460,12 +460,12 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | XChaCha20-Poly1305 seal, 32 B | **182 ns** ? | - | - | - | 264 ns | 1.18 µs | 247 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **541 ns** ? | - | - | - | 992 ns | 1.79 µs | 1.86 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **4.19 µs** ? | - | - | - | 8.53 µs | 8.21 µs | 19.95 µs ◐ |
-| SHA3-256, 64 B | 183 ns ? | 191 ns | 313 ns | - | - | **176 ns** | 189 ns |
-| SHA3-256, 1350 B | 1.60 µs ? | 1.60 µs | 1.74 µs | - | - | 1.62 µs | **1.59 µs** |
-| SHA3-256, 16 KB | 19.00 µs ? | **18.95 µs** | 19.39 µs | - | - | 19.63 µs | 19.17 µs |
-| SHA3-512, 64 B | **174 ns** ? | 192 ns | 312 ns | - | - | 179 ns | 176 ns |
-| SHA3-512, 1350 B | **2.93 µs** ? | 2.97 µs | 3.12 µs | - | - | 3.07 µs | 3.07 µs |
-| SHA3-512, 16 KB | **34.97 µs** ? | 35.05 µs | 35.68 µs | - | - | 36.76 µs | 36.31 µs |
+| SHA3-256, 64 B | 183 ns ✓ | 191 ns | 313 ns | - | - | **176 ns** | 189 ns |
+| SHA3-256, 1350 B | 1.60 µs ✓ | 1.60 µs | 1.74 µs | - | - | 1.62 µs | **1.59 µs** |
+| SHA3-256, 16 KB | 19.00 µs ✓ | **18.95 µs** | 19.39 µs | - | - | 19.63 µs | 19.17 µs |
+| SHA3-512, 64 B | **174 ns** ✓ | 192 ns | 312 ns | - | - | 179 ns | 176 ns |
+| SHA3-512, 1350 B | **2.93 µs** ✓ | 2.97 µs | 3.12 µs | - | - | 3.07 µs | 3.07 µs |
+| SHA3-512, 16 KB | **34.97 µs** ✓ | 35.05 µs | 35.68 µs | - | - | 36.76 µs | 36.31 µs |
 | X-Wing key generation | **9.41 µs** ? | - | - | - | - | 50.09 µs | 37.17 µs |
 | X-Wing encapsulate | **21.29 µs** ? | - | - | - | - | 77.96 µs | 57.53 µs |
 | X-Wing decapsulate | **16.45 µs** ? | - | - | - | - | 130.00 µs | 73.31 µs |
@@ -600,12 +600,12 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | XChaCha20-Poly1305 seal, 32 B | **264 ns** ? | - | - | - | 304 ns | 776 ns | 323 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **831 ns** ? | - | - | - | 1.34 µs | 1.78 µs | 2.53 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **6.41 µs** ? | - | - | - | 12.57 µs | 12.10 µs | 27.20 µs ◐ |
-| SHA3-256, 64 B | **208 ns** ? | 236 ns | 383 ns | - | - | 227 ns | 229 ns |
-| SHA3-256, 1350 B | **1.90 µs** ? | 1.93 µs | 2.09 µs | - | - | 2.17 µs | 2.09 µs |
-| SHA3-256, 16 KB | **22.72 µs** ? | 22.84 µs | 23.55 µs | - | - | 26.74 µs | 25.02 µs |
-| SHA3-512, 64 B | **211 ns** ? | 237 ns | 382 ns | - | - | 227 ns | 226 ns |
-| SHA3-512, 1350 B | **3.59 µs** ? | 3.61 µs | 3.73 µs | - | - | 4.10 µs | 4.26 µs |
-| SHA3-512, 16 KB | **42.10 µs** ? | 42.74 µs | 42.50 µs | - | - | 49.01 µs | 50.41 µs |
+| SHA3-256, 64 B | **208 ns** ✓ | 236 ns | 383 ns | - | - | 227 ns | 229 ns |
+| SHA3-256, 1350 B | **1.90 µs** ✓ | 1.93 µs | 2.09 µs | - | - | 2.17 µs | 2.09 µs |
+| SHA3-256, 16 KB | **22.72 µs** ✓ | 22.84 µs | 23.55 µs | - | - | 26.74 µs | 25.02 µs |
+| SHA3-512, 64 B | **211 ns** ✓ | 237 ns | 382 ns | - | - | 227 ns | 226 ns |
+| SHA3-512, 1350 B | **3.59 µs** ✓ | 3.61 µs | 3.73 µs | - | - | 4.10 µs | 4.26 µs |
+| SHA3-512, 16 KB | **42.10 µs** ✓ | 42.74 µs | 42.50 µs | - | - | 49.01 µs | 50.41 µs |
 | X-Wing key generation | **16.91 µs** ? | - | - | - | - | 63.91 µs | 66.97 µs |
 | X-Wing encapsulate | **35.22 µs** ? | - | - | - | - | 136.65 µs | 119.75 µs |
 | X-Wing decapsulate | **24.84 µs** ? | - | - | - | - | 189.82 µs | 136.13 µs |
@@ -750,12 +750,12 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | XChaCha20-Poly1305 seal, 32 B | **253 ns** ? | - | - | - | 476 ns | 1.14 µs | 264 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **567 ns** ? | - | - | - | 1.36 µs | 2.12 µs | 1.76 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **3.01 µs** ? | - | - | - | 9.42 µs | 11.41 µs | 18.41 µs ◐ |
-| SHA3-256, 64 B | **196 ns** ? | 216 ns | 341 ns | - | - | 215 ns | 206 ns |
-| SHA3-256, 1350 B | **1.76 µs** ? | 1.79 µs | 1.90 µs | - | - | 2.05 µs | 1.94 µs |
-| SHA3-256, 16 KB | 20.96 µs ? | 21.19 µs | **20.95 µs** | - | - | 24.55 µs | 23.17 µs |
-| SHA3-512, 64 B | **196 ns** ? | 219 ns | 340 ns | - | - | 215 ns | 219 ns |
-| SHA3-512, 1350 B | **3.31 µs** ? | 3.34 µs | 3.44 µs | - | - | 3.84 µs | 3.84 µs |
-| SHA3-512, 16 KB | 39.31 µs ? | 39.39 µs | **38.99 µs** | - | - | 45.91 µs | 45.78 µs |
+| SHA3-256, 64 B | **196 ns** ✓ | 216 ns | 341 ns | - | - | 215 ns | 206 ns |
+| SHA3-256, 1350 B | **1.76 µs** ✓ | 1.79 µs | 1.90 µs | - | - | 2.05 µs | 1.94 µs |
+| SHA3-256, 16 KB | 20.96 µs ✓ | 21.19 µs | **20.95 µs** | - | - | 24.55 µs | 23.17 µs |
+| SHA3-512, 64 B | **196 ns** ✓ | 219 ns | 340 ns | - | - | 215 ns | 219 ns |
+| SHA3-512, 1350 B | **3.31 µs** ✓ | 3.34 µs | 3.44 µs | - | - | 3.84 µs | 3.84 µs |
+| SHA3-512, 16 KB | 39.31 µs ✓ | 39.39 µs | **38.99 µs** | - | - | 45.91 µs | 45.78 µs |
 | X-Wing key generation | **7.19 µs** ? | - | - | - | - | 50.22 µs | 35.99 µs |
 | X-Wing encapsulate | **15.99 µs** ? | - | - | - | - | 78.97 µs | 57.44 µs |
 | X-Wing decapsulate | **13.96 µs** ? | - | - | - | - | 128.96 µs | 70.71 µs |
@@ -1066,12 +1066,12 @@ Not timed on `azure-x64`: full handshake, X25519, every logical CPU, resumed han
 | XChaCha20-Poly1305 seal, 32 B | **300 ns** ? | - | - | - | 448 ns | 1.65 µs | 408 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | **795 ns** ? | - | - | - | 1.60 µs | 2.75 µs | 3.21 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | **4.72 µs** ? | - | - | - | 13.30 µs | 14.31 µs | 34.37 µs ◐ |
-| SHA3-256, 64 B | **301 ns** ? | 329 ns | 539 ns | - | - | 324 ns | 331 ns |
-| SHA3-256, 1350 B | **2.68 µs** ? | 2.78 µs | 3.02 µs | - | - | 3.09 µs | 3.03 µs |
-| SHA3-256, 16 KB | **32.45 µs** ? | 32.62 µs | 33.07 µs | - | - | 37.88 µs | 36.35 µs |
-| SHA3-512, 64 B | **296 ns** ? | 337 ns | 542 ns | - | - | 324 ns | 358 ns |
-| SHA3-512, 1350 B | **4.99 µs** ? | 5.14 µs | 5.41 µs | - | - | 5.84 µs | 6.39 µs |
-| SHA3-512, 16 KB | **59.08 µs** ? | 60.82 µs | 61.83 µs | - | - | 70.33 µs | 75.72 µs |
+| SHA3-256, 64 B | **301 ns** ✓ | 329 ns | 539 ns | - | - | 324 ns | 331 ns |
+| SHA3-256, 1350 B | **2.68 µs** ✓ | 2.78 µs | 3.02 µs | - | - | 3.09 µs | 3.03 µs |
+| SHA3-256, 16 KB | **32.45 µs** ✓ | 32.62 µs | 33.07 µs | - | - | 37.88 µs | 36.35 µs |
+| SHA3-512, 64 B | **296 ns** ✓ | 337 ns | 542 ns | - | - | 324 ns | 358 ns |
+| SHA3-512, 1350 B | **4.99 µs** ✓ | 5.14 µs | 5.41 µs | - | - | 5.84 µs | 6.39 µs |
+| SHA3-512, 16 KB | **59.08 µs** ✓ | 60.82 µs | 61.83 µs | - | - | 70.33 µs | 75.72 µs |
 | X-Wing key generation | **12.93 µs** ? | - | - | - | - | 77.24 µs | 56.32 µs |
 | X-Wing encapsulate | **27.89 µs** ? | - | - | - | - | 117.81 µs | 87.93 µs |
 | X-Wing decapsulate | **22.26 µs** ? | - | - | - | - | 197.09 µs | 111.09 µs |
@@ -1717,7 +1717,7 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ? | rind | `sha1/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-52) |
 | ? | rind | `md5/*` | any architecture | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Md5.lean) · [Coverage](https://rind.kixel.me/verified#proof-53) |
 | ? | rind | `hmac-sha1/*`, `hmac-sha256/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HmacApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-54) |
-| ? | rind | `sha3-256/*`, `sha3-512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-55) |
+| ✓ | rind | `sha3-256/*`, `sha3-512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-55) |
 | ✓ | rind | `sha3-256/*`, `sha3-512/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-56) |
 | ? | rind | `sha3-256/*`, `sha3-512/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-57) |
 | ? | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-58) |
