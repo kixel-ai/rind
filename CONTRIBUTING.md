@@ -147,7 +147,7 @@ itself stays offline.
 
 If no artifact exists, the checkout has moved past the last replay, or you
 changed theorem roots, `admin/lean-reviewed` or proof provenance, run
-`nix develop .#prove --command admin/prove lean`. After kernel replay,
+`sh/subshell.sh prove -- admin/prove lean`. After kernel replay,
 certificate checks and compiler audit, the driver writes
 `.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
 from the committed summary. If it wrote a changed file, review it and copy it
@@ -156,7 +156,7 @@ for the named definitions of a spec awaiting grounding, or `null` for an
 audited closure. Other assumptions and partial coverage still limit
 the mark. Run `admin/bench-report render` and commit the updated files.
 For Rust edits that leave translations unchanged, run
-`PROVE_REFRESH_SUMMARY=1 nix develop .#prove --command admin/prove lean`
+`PROVE_REFRESH_SUMMARY=1 sh/subshell.sh prove -- admin/prove lean`
 in the checkout of a previous complete replay to refresh `inputs` strictly.
 This compares normalized translations and every saved dependency graph before
 reusing that replay. A mismatch requires the full command above. Keep inputs
