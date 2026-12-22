@@ -135,9 +135,11 @@ verified-garbage's routines re-encoded for it ?.
   over the one scalar state, which buffers the rest and finishes. Against the
   4-way 26-bit AVX2 kernel it replaced (`rind-bench`'s `aead_sealer`, one
   piece of 16 B to 16 KiB), 16 KiB pieces took 18% less time on Zen 5 and 25%
-  less on a Xeon 6973P-C, and no other row slowed by more than 2% except
-  1350-byte pieces on an AVX2-only Core Ultra 7 270K, 4.7%; Graviola's scalar
-  code alone took 17–38% longer at 1350 B and 16 KiB. On 32-bit targets the
+  less on a Xeon 6973P-C. Two AVX2-only CPUs slowed: 1350-byte pieces took 4.7%
+  longer on a Core Ultra 7 270K, and on a Zen 3 EPYC 7763 1350-byte pieces took
+  10.3% longer and 16 KiB pieces 5.0%. No other ChaCha20-Poly1305 row slowed by
+  more than 3%; Graviola's scalar code alone took 17–38% longer at 1350 B and
+  16 KiB. On 32-bit targets the
   sealer uses aws-lc's NEON implementation on armv7 with NEON and rind's
   26-bit one elsewhere, since HACL* refuses more than 2^32 - 1 bytes in all.
   We did not port RustCrypto's `poly1305` AVX2/NEON backends verbatim because
