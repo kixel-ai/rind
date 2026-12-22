@@ -40,6 +40,8 @@ public import Rind.Armv7.AeadWitnesses
 public import Rind.Armv7.AesWitnesses
 public import Rind.Armv7.AesNohwKey
 public import Rind.Armv7.AesModes
+public import Rind.Armv7.AesModesApi
+public import Rind.Armv7.AesCtr128
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
@@ -3377,6 +3379,139 @@ the bulk contract and the single-block contract for the tail. -/
   with [aes_hw_dec_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
     rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
 #bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
+  neon_decrypt_block_spec_generated
+
+/-! The cipher API's CTR and CBC theorems, padding included, cover the crypto
+extension and NEON, and rest on the contracts of the routines those tiers call. -/
+
+/-- info: rind.armv7.witness.aes.ctrNew witnesses rind.armv7.aes_ctr_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
+     low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+#guard_msgs in
+#check_witness aes_ctr_new_spec using witness.aes.ctrNew
+#bv_axioms aes_ctr_new_spec aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
+  vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
+
+/-- info: rind.armv7.witness.aes.ctrApi witnesses rind.armv7.aes_ctr_apply_keystream_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ t,
+   low.arm.cpu.HaveCryptoExt.check =
+     Aeneas.Std.Result.ok
+       (some
+         t)]; additional axioms: [rind.armv7.aes_hw_key_new_spec_generated,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_ctr_apply_keystream_spec using witness.aes.ctrApi
+  with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#bv_axioms aes_ctr_apply_keystream_spec aes_hw_ctr32_spec_generated neon_ctr32_bsaes_spec_generated
+  neon_ctr32_vpaes_spec_generated
+
+/-- info: rind.armv7.witness.aes.ctr128Api witnesses rind.armv7.aes_ctr128_apply_keystream_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ t,
+   low.arm.cpu.HaveCryptoExt.check =
+     Aeneas.Std.Result.ok
+       (some
+         t)]; additional axioms: [rind.armv7.aes_hw_key_new_spec_generated,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_ctr128_apply_keystream_spec using witness.aes.ctr128Api
+  with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#bv_axioms aes_ctr128_apply_keystream_spec aes_hw_ctr32_spec_generated neon_ctr32_bsaes_spec_generated
+  neon_ctr32_vpaes_spec_generated
+
+/-- info: rind.armv7.witness.aes.cbcNew witnesses rind.armv7.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
+     low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+#guard_msgs in
+#check_witness aes_cbc_encrypting_key_new_spec using witness.aes.cbcNew
+#bv_axioms aes_cbc_encrypting_key_new_spec aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
+  vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
+
+/-- info: rind.armv7.witness.aes.cbcNew witnesses rind.armv7.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
+     low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+#guard_msgs in
+#check_witness aes_cbc_decrypting_key_new_spec using witness.aes.cbcNew
+#bv_axioms aes_cbc_decrypting_key_new_spec aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
+  vpaes_set_decrypt_key_256_generated vpaes_decrypt_key_to_bsaes_generated
+
+/-- info: rind.armv7.witness.aes.cbcEncryptBlocks witnesses rind.armv7.aes_cbc_encrypt_blocks_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ t,
+   low.arm.cpu.HaveCryptoExt.check =
+     Aeneas.Std.Result.ok
+       (some
+         t)]; additional axioms: [rind.armv7.aes_hw_key_new_spec_generated,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_cbc_encrypt_blocks_spec using witness.aes.cbcEncryptBlocks
+  with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#bv_axioms aes_cbc_encrypt_blocks_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
+
+/-- info: rind.armv7.witness.aes.cbcEncryptVec witnesses rind.armv7.aes_cbc_encrypt_vec_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ t,
+   low.arm.cpu.HaveCryptoExt.check =
+     Aeneas.Std.Result.ok
+       (some
+         t)]; additional axioms: [rind.armv7.aes_hw_key_new_spec_generated,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_cbc_encrypt_vec_spec using witness.aes.cbcEncryptVec
+  with [aes_hw_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#bv_axioms aes_cbc_encrypt_vec_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
+
+/-- info: rind.armv7.witness.aes.cbcDecryptBlocks witnesses rind.armv7.aes_cbc_decrypt_blocks_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ t,
+   low.arm.cpu.HaveCryptoExt.check =
+     Aeneas.Std.Result.ok
+       (some
+         t)]; additional axioms: [rind.armv7.aes_hw_dec_key_new_spec_generated,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_cbc_decrypt_blocks_spec using witness.aes.cbcDecryptBlocks
+  with [aes_hw_dec_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#bv_axioms aes_cbc_decrypt_blocks_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
+  neon_decrypt_block_spec_generated
+
+/-- info: rind.armv7.witness.aes.cbcDecryptBlocks witnesses rind.armv7.aes_cbc_decrypting_key_decrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ t,
+   low.arm.cpu.HaveCryptoExt.check =
+     Aeneas.Std.Result.ok
+       (some
+         t)]; additional axioms: [rind.armv7.aes_hw_dec_key_new_spec_generated,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aes.cbcDecryptBlocks
+  with [aes_hw_dec_key_new_spec_generated, rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5, rind.armv7.join_lo._native.bv_decide.ax_1_5]
+#bv_axioms aes_cbc_decrypting_key_decrypt_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
   neon_decrypt_block_spec_generated
 
 /-! The constructor, streaming updates, and finalizer use the armv7 HOL

@@ -143,7 +143,8 @@
   `Rind/X86_64/VaesApi.lean` proves separate-tag seal and open on VAES.
   `Rind/AesModes.lean`, `Rind/AesModesBytes.lean`, and `Rind/AesKw.lean`,
   SP 800-38A's CTR and CBC and SP 800-38F's key wrap on bytes, and
-  `Rind/<Arch>/{AesModesLow,AesModesApi,AesKw}.lean`, their proofs;
+  `Rind/<Arch>/{AesModesLow,AesModesApi,AesKw}.lean`, their proofs (armv7's are
+  `Rind/Armv7/{AesModes,AesModesApi,AesCtr128}.lean`);
   `Rind/HaclAes.lean`, HACL*'s `Spec.AES` and `Spec.Agile.CTR` for AES-128 and
   AES-256, transliterated, and `Rind/HaclAesEq.lean`, which proves them Vale's
   AES and `Rind/AesModes.lean`'s 128-bit-counter `aesCtr128`;

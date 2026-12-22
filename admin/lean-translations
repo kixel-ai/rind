@@ -117,6 +117,10 @@ while ((${#stack[@]} > 0)); do
             if [[ $module == Rind.Mcu.RsaWitnesses && $dep == Rind.X86_64.PanicFree ]]; then
                 dep=Rind.Mcu.RsaPanicFree
             fi
+            # armv7's cipher API is over the mode proofs its block cipher shares.
+            if [[ $module == Rind.Armv7.AesModesApi && $dep == Rind.X86_64.AesModesLow ]]; then
+                dep=Rind.Armv7.AesModes
+            fi
             stack+=("${dep/#Rind.X86_64./Rind.$target.}")
         done
     fi

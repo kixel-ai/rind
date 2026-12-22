@@ -4322,7 +4322,7 @@ translated() {
 }
 
 # armv7's translation reaches the header-protection API, AES block
-# encryption, the backend's AES-CTR and AES-CBC dispatch, the ChaCha20 stream
+# encryption, the AES-CTR and AES-CBC APIs down to the backend's dispatch, the ChaCha20 stream
 # cipher down to its integer and NEON assembly wrappers, and the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
@@ -5362,9 +5362,15 @@ translating extract_family armv7 Armv7 Aes \
     --include crate::mid::aes::copy_dec_key \
     --include crate::low::arm::aes::AesDecKey::new \
     --start-from crate::low::arm::aes::AesDecKey::decrypt_block \
-    --start-from crate::low::arm::aes_ctr::apply \
-    --start-from crate::low::arm::aes_cbc::encrypt \
-    --start-from crate::low::arm::aes_cbc::decrypt \
+    --start-from crate::mid::aes::AesCtr::new \
+    --start-from crate::mid::aes::AesCtr::apply_keystream \
+    --include crate::mid::aes_cbc \
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new \
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt \
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks \
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new \
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt \
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks \
     --start-from crate::mid::aes_gcm::AesGcm::new \
     --start-from crate::mid::aes_gcm::AesGcm::encrypt \
     --start-from crate::mid::aes_gcm::AesGcm::decrypt \
@@ -6217,6 +6223,28 @@ sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d
     s/ctr_to_batch_spec/to_batch_spec/g
     s/ctr_from_batch_spec/from_batch_spec/g' \
     proofs/Rind/X86_64/AesNohwCtrLoop.lean >proofs/Rind/Armv7/AesNohwCtrLoop.lean
+# armv7's AES-CTR and CBC APIs are x86_64's over `Rind/Armv7/AesModes.lean`,
+# which covers the two assembly tiers, proves `expand_dec_key_spec` itself, and
+# calls x86_64's `AesIs` and `AesDecIs` `ModeKeyIs` and `ModeDecKeyIs`: its own
+# `AesIs` is the block cipher's. `Vec`'s `extend` model tracks no capacity, and
+# growth can ask for twice the old one, so bound the padded `Vec` by 2^30 bytes
+# as `Rind/Armv7/XChaCha20Poly1305.lean` does, within 32-bit `isize::MAX`.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
+    s|^/-- When the padded vector fits Rust.s object-size bound, encryption returns$|/-- When the padded vector is at most 2^30 bytes, so that growing it stays\nwithin 32-bit `isize::MAX` whatever its capacity, encryption returns|
+    s|^\(    (in_out : alloc.vec.Vec U8) (hroom : .*\) ≤ Usize.max / 2) :$|\1 ≤ 2 ^ 30) :|
+    /^  unfold mid\.aes_cbc\.AesCbcEncryptingKey\.encrypt$/i\
+  replace hroom : in_out.val.length + (16 - in_out.val.length % 16) ≤ Usize.max / 2 :=\
+    hroom.trans (by rcases System.Platform.numBits_eq with h | h <;> simp [Usize.max, Usize.numBits, h])
+    s/^public import Rind\.Armv7\.AesModesLow$/public import Rind.Armv7.AesModes/
+    s/low\.armv7\./low.arm./g
+    s/\<RunsAes\>/RunsAesAsm/g; s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
+    s/expand_dec_key_spec h alg key hk/expand_dec_key_spec alg key hk h.2/
+    /^-- BEGIN dec key$/,/^-- END dec key$/d' \
+    proofs/Rind/X86_64/AesModesApi.lean >proofs/Rind/Armv7/AesModesApi.lean
+if [[ $(grep -c '≤ 2 ^ 30) :$\|^  replace hroom : \|^/-- When the padded vector is at most 2^30 bytes' proofs/Rind/Armv7/AesModesApi.lean) != 3 ]]; then
+    echo "admin/prove: proofs/Rind/X86_64/AesModesApi.lean no longer has the lines armv7's copy bounds its Vec with" >&2
+    exit 1
+fi
 # The word product differs, but both targets translate the same GHASH fold.
 sed 's/X86_64/Armv7/g; s/rind\.x86_64\.integer/rind.armv7/g; s/low\.x86_64/low.portable/g; /^namespace rind.armv7$/a open rind.armv7.aes' \
     proofs/Rind/X86_64/GhashFold.lean >proofs/Rind/Armv7/GhashFold.lean

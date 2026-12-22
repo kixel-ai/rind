@@ -21,8 +21,16 @@ inverse schedule. The block and bulk proofs use the corresponding
 restatements of the HOL Light theorems in `Rind/Armv7/AesNeon.lean`.
 Both mode key constructors assume `CpuAsm`, that the CPU checks find the
 crypto extension or NEON. `aes_new` assumes `RunsAesAsm`, which also
-requires the entry guard to pass. The CBC theorems require the buffer's byte length to fit in the target's
-32-bit address space.
+requires the entry guard to pass.
+`Rind/Armv7/AesModesApi.lean`, which `admin/prove` writes from x86_64's, proves
+`cipher::AesCtr`, `AesCbcEncryptingKey`, and `AesCbcDecryptingKey`, PKCS#7
+padding included, over these theorems on the same two tiers; the theorems are
+those listed for aarch64 below, except that `aes_cbc_encrypt_vec_spec` takes a
+padded `Vec` of at most 2^30 bytes: growth can ask for twice the old capacity,
+which must stay within armv7's `isize::MAX`. `Rind/Armv7/AesCtr128.lean` restates CTR with a
+128-bit counter through `aesCtr128`, which `Rind/HaclAesEq.lean` proves is
+HACL*'s `Spec.Agile.CTR`, for AES-128 and AES-256 and under 2^32 bytes. On a
+CPU with neither, these modes stay unproven.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
 `low/generic/aes_nohw.rs` in 32-bit words, is proven from the key to the

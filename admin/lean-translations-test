@@ -216,6 +216,12 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.Aarch64.X25519Check") == ["Aarch64", "Aarch64.Curve25519", "Der"]
     write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Aes.Funs\n")
     write(rind / "X86_64/Hkdf.lean", "module\npublic import Rind.X86_64.Kdf.Funs\n")
+    # armv7's cipher API copy is over AesModes, not x86_64's AesModesLow, and
+    # a cold checkout reaches its families through that hand-written module.
+    write(rind / "X86_64/AesModesLow.lean", "module\npublic import Rind.X86_64.AesOps.Funs\n")
+    write(rind / "X86_64/AesModesApi.lean", "module\npublic import Rind.X86_64.AesModesLow\n")
+    write(rind / "Armv7/AesModes.lean", "module\npublic import Rind.Armv7.Symmetric.Funs\n")
+    assert select("Rind.Armv7.AesModesApi") == ["Armv7", "Armv7.Aes", "Armv7.ChaCha20", "Armv7.Symmetric", "Der"]
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
     assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Aes", "Der"]
     assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Aes", "Der"]
