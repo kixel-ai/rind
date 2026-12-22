@@ -268,7 +268,7 @@ theorem addBytes_clmul (g : low.x86_64.ghash.Ghash) (t : low.x86_64.ghash.Clmul)
   rcases hg with rfl | ⟨a, rfl⟩ | ⟨a, b, rfl, rfl⟩
   · rfl
   · rfl
-  · simp only [low.x86_64.ghash.Ghash.addBytes, low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
+  · simp only [low.x86_64.ghash.Ghash.addBytes]
 
 theorem length_bytes (q : BitVec 128) : (low.x86_64.aes_gcm.bytes q).length = 16 := by
   simp [low.x86_64.aes_gcm.bytes, storeBytes, leQuad32ToBytes]
