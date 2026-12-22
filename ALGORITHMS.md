@@ -204,7 +204,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | ML-KEM-768 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ + verified-garbage ? | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ? + OpenSSL ? + Graviola ⚡ | mlkem-native ✓ + rind ? + Graviola ✓ |
 | X-Wing, over the rows it builds on | rind ? |  | rind | rind ? |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ? |  | mldsa-native ? + OpenSSL ? | mldsa-native ? + rind ? |
-| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + rind ? | SPHINCS+ ✓ + rind ? | SPHINCS+ + rind | SPHINCS+ ✓ + rind ? (64-bit) |
+| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + rind ? | SPHINCS+ ✓ + rind ? | SPHINCS+ ? + rind ? | SPHINCS+ ✓ + rind ? (64-bit) |
 | RSA signatures, OAEP, key generation | s2n-bignum ✓ + aws-lc ⚡ + Graviola ⚡ + verified-garbage |  | aws-lc ✓ (Montgomery multiplication) + Graviola ⚡ + rind ⚡ | Graviola ⚡ + rind ⚡ |
 
 - AES header protection on aarch64 pays the same indirect call as AES-GCM
@@ -689,8 +689,8 @@ including the proof and test inputs that differ from the shipped code.
 - **Verification** rind proves its eight-way SHA-256 assembly computes FIPS 180-4 compression on
   each lane in Lean, over RindIsa's x86_64 model, and [`proofs/`](proofs/README.md) proves the
   construction's port, with rind's multilane hash glue, against FIPS 205 in Lean, through Aeneas,
-  for every parameter set, on all x86_64 and aarch64 tiers and the 64-bit portable backend. The
-  aarch64 fallback without crypto instructions is verified on Linux.
+  for every parameter set, on all x86_64, aarch64 and armv7 tiers and the 64-bit portable backend.
+  The aarch64 fallback without crypto instructions is verified on Linux.
 
 ### [curve25519-dalek]
 
@@ -1661,7 +1661,9 @@ AVX2 builds' multi-lane tree hashing (`treehashx4` and `treehashx8`)
 generalised over the lane count, so that each tree's leaves, WOTS+ chains,
 and FORS nodes hash several at a time on every CPU. Lean proves key
 generation, hedged signing and verification for all twelve sets on every
-x86_64 and aarch64 CPU tier and on the 64-bit portable backend.
+x86_64, aarch64 and armv7 CPU tier and on the 64-bit portable backend. The
+proofs rest on rind's own FIPS 205 specification, which still awaits audit,
+and on armv7 on the unaudited AArch32 model under its SHA-2 and Keccak-f.
 
 - The SHAKE sets hash four lanes at once, or eight with AVX-512, absorbing
   `PK.seed`, the address, and the message where they lie, without copying

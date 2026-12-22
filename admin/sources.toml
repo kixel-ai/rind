@@ -477,9 +477,9 @@ verification = '''
 rind proves its eight-way SHA-256 assembly computes FIPS 180-4 compression on each lane in Lean,
 over RindIsa's x86_64 model, and
 [`proofs/`](proofs/README.md) proves the construction's port, with rind's multilane hash glue,
-against FIPS 205 in Lean, through Aeneas, for every parameter set, on all x86_64 and aarch64
-tiers and the 64-bit portable backend. The aarch64 fallback without crypto instructions is
-verified on Linux.
+against FIPS 205 in Lean, through Aeneas, for every parameter set, on all x86_64, aarch64
+and armv7 tiers and the 64-bit portable backend. The aarch64 fallback without crypto instructions
+is verified on Linux.
 '''
 
 [[upstream]]

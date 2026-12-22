@@ -147,7 +147,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one.
 modules=() hol_light_only=() changed= replay=
@@ -4243,7 +4243,7 @@ for file in ('Types', 'Funs'):
         module = '\n\n'.join(header + kernels + [f'end rind.{arch}.slhdsa\n'])
         base = target.removeprefix('proofs/').replace('/', '.')
         # x86_64 supplies pointer operations and portable supplies the drop wipe.
-        deps = f'{base}.Funs' if arch == 'aarch64' else f'{base}.SlhDsa.AssemblyExternal'
+        deps = f'{base}.Funs' if arch in ('aarch64', 'armv7') else f'{base}.SlhDsa.AssemblyExternal'
         open(f'{family}/Kernels.lean', 'w').write(module.replace(
             f'{base}.SlhDsa.FunsExternal', deps))
         kept = [block for block in kept if not kernel(block)]
@@ -5433,10 +5433,11 @@ translating extract_family armv7 Armv7 ChaCha20 \
     --opaque crate::low::arm::poly1305_arm::addmulmod \
     --opaque crate::low::arm::poly1305_arm::neon2_blocks
 translating extract_family armv7 Armv7 Symmetric "${symmetric[@]}"
-# armv7 runs the portable backend's ML-KEM and ML-DSA over its own Keccak-f,
-# which the target's translation keeps below the SHA-3 sponge.
+# armv7 runs the portable backend's ML-KEM, ML-DSA and SLH-DSA over its own
+# hashes, which the target's translation keeps below the SHA-2 and SHA-3 states.
 translating extract_family armv7 Armv7 MlKem "${generic_mlkem[@]}"
 translating extract_family armv7 Armv7 MlDsa "${generic_mldsa[@]}"
+translating extract_family armv7 Armv7 SlhDsa "${slhdsa[@]}"
 translating extract_family armv7 Armv7 Curve25519 \
     "${curve25519[@]}" "${dalek_ed25519[@]}" \
     --include crate::mid::edwards25519 \
@@ -5661,6 +5662,7 @@ family_lean Armv7 ChaCha20
 family_lean Armv7 Symmetric Aes ChaCha20
 family_lean Armv7 MlKem
 family_lean Armv7 MlDsa
+family_lean Armv7 SlhDsa
 family_lean X86_64 P448
 family_lean Aarch64 P448
 family_lean X86_64 Curve448 P448
@@ -5675,7 +5677,7 @@ family_lean Portable MlDsa
 family_lean Portable MlKem
 family_lean Portable SlhDsa
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{MlKem,MlDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,P448,Curve448,Nist,Curves,Setup,Constructors}
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{MlKem,MlDsa,SlhDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,P448,Curve448,Nist,Curves,Setup,Constructors}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -5921,24 +5923,34 @@ for dir in Aarch64 Portable Armv7; do
     done
 done
 # SLH-DSA shares the construction above each target's Keccak-f and hash glue.
+# armv7's SHA-2 block functions take a 32-bit length bound.
 for file in SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage \
     SlhDsaShake SlhDsaLanes SlhDsaApi SlhDsaTreehash SlhDsaFors SlhDsaXmss SlhDsaSign SlhDsaKeys; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
     sed 's/X86_64/Portable/g; s/x86_64/portable/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+    sed 's|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# Off x86_64 the SHAKE kernels decline. Portable always runs the serial
-# SHA-256 loop, so omit the four-lane branch and its proof.
+# Off x86_64 the SHAKE kernels decline. Portable and armv7 always run the
+# serial SHA-256 loop, so omit the four-lane branch and its proof.
 for file in SlhDsa/TypesExternal SlhDsa/FunsExternal SlhDsaGlue SlhDsaGlueSpec SlhDsaWitnesses; do
-    sed '/-- BEGIN aarch64/,/-- END aarch64/d
+    serial='/-- BEGIN aarch64/,/-- END aarch64/d
+        s/low\.aarch64\.sha256x8/low.generic.sha256x8/g
+        s/sha256FinishX8/sha256FinishGeneric/g; s/⟨hh, hP⟩ hl heq /⟨hh, hP⟩ hl.2 /'
+    sed "$serial"'
         s/Aarch64/Portable/g; s/aarch64/portable/g
-        s/low\.portable\.sha256x8/low.generic.sha256x8/g; s/low\.portable\.sha256\./low.portable.sha./g
-        s/sha256FinishX8/sha256FinishGeneric/g; s/⟨hh, hP⟩ hl heq)/⟨hh, hP⟩ hl.2)/
         /import Rind.Portable.Sha256Witnesses/d
         s/abbrev Checks := Sha256Checks/abbrev Checks := RunsSha3/
         s/: Sha256Blocks := sha256Blocks h/: Sha256Blocks := ⟨h.1, h.2⟩/' \
         "proofs/Rind/Aarch64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+    sed "$serial"'
+        s|/- armv7: \([^/]*\) -/|\1|g; s/Aarch64/Armv7/g; s/aarch64/armv7/g
+        s/Rind\.Armv7\.Sha256Witnesses/Rind.Armv7.DigestWitnesses/
+        s/abbrev Checks := Sha256Checks/abbrev Checks := HashChecks/
+        s/sha256Blocks h$/sha256Blocks h.1 h.2.1 h.2.2.1 h.2.2.2/' \
+        "proofs/Rind/Aarch64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU.

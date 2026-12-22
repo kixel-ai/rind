@@ -61,6 +61,7 @@ EQUATIONS = {
         "Rind.Aarch64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.Armv7.MlDsaApi": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.Armv7.MlKemTail": ["Aeneas.Std.Slice.length.eq_1"],
+        "Rind.Armv7.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.Exec.Sha2Test": ["rind.spec.sha256.hash.eq_1"],
         "Rind.SpecTest.Ed25519": ["rind.spec.ed25519Scalar.eq_1"],
         "Rind.X86_64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],

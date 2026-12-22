@@ -153,6 +153,8 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
     assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
     assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
+    assert select("Rind.Armv7.SlhDsaGlue") == ["Armv7", "Armv7.SlhDsa", "Der"]
+    assert select("Rind.Armv7.SlhDsaAddress") == ["Armv7", "Armv7.SlhDsa", "Der"]
 
     write(rind / "X86_64/RsaMont.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
     write(rind / "Armv7/RsaMont.lean", "module\npublic import Rind.Armv7.Bignum\n")

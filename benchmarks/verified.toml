@@ -3289,3 +3289,21 @@ status = "assumed"
 note = "the proof reaches Rind.MlDsaSpec, rind's own FIPS 204 spec, which no audited spec yet grounds, and the generated ARMv7 Keccak-f contracts, whose HOL Light proofs are over rind's unaudited AArch32 model"
 proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the parameter sets' Params impls and of the key's expansion cache, which Aeneas cannot translate, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 hedged signing, of a key pair from a seed or the system random source, context formatting and μ included, of the 32 bytes the system random source draws, down to the portable backend's Rust port of mldsa-native's C, which armv7 runs, and OpenSSL's ARMv7 integer and NEON Keccak-f, composed with rind's HOL Light proofs of the object code its build emits, against rind's FIPS 204 spec, giving its signature where its ExpandA, SampleInBall, and rejection loop finish, the last within rind's limit of 65535/ℓ attempts, a fault only where every attempt rejects, and running forever where SampleInBall does not finish, for a key pair whose ExpandA finished when it was generated or loaded"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.SlhDsaSign.api_generate_spec",
+    "rind.armv7.SlhDsaSign.api_sign_spec",
+    "rind.armv7.SlhDsaApi.api_verify_spec",
+]
+operations = [
+    "slhdsa-sha2-128s-keygen", "slhdsa-sha2-128s-sign", "slhdsa-sha2-128s-verify",
+    "slhdsa-sha2-128f-keygen", "slhdsa-sha2-128f-sign", "slhdsa-sha2-128f-verify",
+    "slhdsa-shake-128f-keygen", "slhdsa-shake-128f-sign", "slhdsa-shake-128f-verify",
+]
+arch = "armv7"
+status = "assumed"
+note = "the proof reaches Rind.SlhDsa, rind's own FIPS 205 spec, which no audited spec yet grounds, and the generated ARMv7 SHA-256, SHA-512 and Keccak-f contracts, whose HOL Light proofs are over rind's unaudited AArch32 model"
+proof = "rind's Lean proof, through Aeneas and quote-checked models of the parameter constants, which Aeneas cannot translate, of its signature API's SLH-DSA key generation, hedged signing and verification, for all twelve FIPS 205 parameter sets, given the random bytes drawn and a message under 2^32 bytes, armv7's address space, against rind's transliteration of FIPS 205. It covers the portable backend's Rust, which armv7 runs, down to aws-lc's ARMv7 crypto-extension, NEON and integer SHA-256 and NEON and integer SHA-512, and OpenSSL's integer and NEON Keccak-f, composed with rind's HOL Light proofs of the object code its build emits. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use SHA-512."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean"

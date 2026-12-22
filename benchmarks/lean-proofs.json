@@ -1,5 +1,5 @@
 {
-  "checksum": "66d1cd4990603f5c90290f5740fc15888d219f269cb0579802529ef3e20710e4",
+  "checksum": "124fca3bada89733efdd7eaa7190d22a5605522e8c986ea36be41f62de009759",
   "inputs": "4d02115b4916173cc5176d3b6a2a0a7554d928dea06e8ae6683c6b2701d72c8b",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2.TraversalSpec",
@@ -200,6 +200,9 @@
     "rind.armv7.MlKemApi.generate_fips": "Rind.Armv7.MlKemApi",
     "rind.armv7.MlKemApi.message_encapsulate_fips": "Rind.Armv7.MlKemApi",
     "rind.armv7.MlKemApi.new_fips": "Rind.Armv7.MlKemApi",
+    "rind.armv7.SlhDsaApi.api_verify_spec": "Rind.Armv7.SlhDsaApi",
+    "rind.armv7.SlhDsaSign.api_generate_spec": "Rind.Armv7.SlhDsaSign",
+    "rind.armv7.SlhDsaSign.api_sign_spec": "Rind.Armv7.SlhDsaSign",
     "rind.armv7.aes_gcm_new": "Rind.Armv7.Generated.Aes",
     "rind.armv7.aes_gcm_open": "Rind.Armv7.Generated.HolLight",
     "rind.armv7.aes_gcm_open_separate_tag": "Rind.Armv7.Generated.HolLight",
