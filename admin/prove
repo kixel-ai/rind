@@ -295,6 +295,7 @@ if [[ -z $only || $only == lean || $only == quotes ]]; then
     admin/import-fiat --check-proofs
     admin/import-proof-quotes --check hacl-star
     admin/import-proof-quotes --check aws-lc-verification
+    admin/import-proof-quotes --check rattle
     admin/proof-quotes check
 fi
 if [[ $only == quotes ]]; then
@@ -3127,6 +3128,8 @@ bytes() {
     admin/upstream aws-lc-verification
     admin/import-proof-quotes --check hacl-star "$hacl"
     admin/import-proof-quotes --check aws-lc-verification .tmp/upstream/aws-lc-verification
+    admin/upstream rattle
+    admin/import-proof-quotes --check rattle .tmp/upstream/rattle
     admin/upstream aws-lc "${aws_lc#*@}"
     admin/upstream mlkem-native
     # `-L` keeps the local symbols that size aws-lc's tables.
