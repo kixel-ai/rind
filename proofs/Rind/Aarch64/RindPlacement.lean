@@ -18,8 +18,6 @@ theorem wordPc_dest (p : Addr) (i j : Nat) :
     show ((4 * i : Nat) : Int) + 4 * ((j : Int) - i) = ((4 * j : Nat) : Int) by omega,
     BitVec.ofInt_natCast]
 
-instance : Coe (Prog isa) Object := ⟨fun c => ⟨function c⟩⟩
-
 def inlineObject (c : Prog isa) : Object := ⟨layout c 0⟩
 
 variable {im : Image} {c : Object} {p r : Addr}

@@ -6,7 +6,8 @@ set_option linter.dupNamespace false
 
 namespace rind.aarch64.aes
 
-/- The AAPCS64 bindings in `VpaesBinding` quote these raw-pointer calls.
+/- The AAPCS64 bindings in `VpaesBinding` and `GhashPmullBinding` quote these
+raw-pointer calls.
 Aeneas translates the key constructors, block operations, CTR and CBC
 wrappers, and the GHASH table and fold around them. -/
 
@@ -31,5 +32,14 @@ opaque ghash_asm : Std.Array U8 16#usize → NeonTable → Slice (Std.Array U8 1
   Result (Std.Array U8 16#usize)
 
 end low.aarch64.ghash_neon_armv8
+
+namespace low.aarch64.ghash_pmull
+
+opaque init_asm : Std.Array (Std.Array U64 2#usize) 12#usize → Std.Array U8 16#usize →
+  Result (Std.Array (Std.Array U64 2#usize) 12#usize)
+opaque ghash_asm : Std.Array U8 16#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
+  Slice (Std.Array U8 16#usize) → Result (Std.Array U8 16#usize)
+
+end low.aarch64.ghash_pmull
 
 end rind.aarch64.aes

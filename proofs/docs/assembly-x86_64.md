@@ -163,6 +163,14 @@
   inputs checked in Lean. The byte shuffle reverses a lane and packed
   addition increments its low counter word modulo 2^32.
 
+- `Rind/X86_64/RattleMatch.lean`: Rind's models of `vpmadd52luq`,
+  `vpmadd52huq`, `vaesenc` and `vaesenclast` leave the same value in the
+  destination register as [Rattle](../upstream-statements/README.md)'s, for
+  every operand value, in every unmasked VEX and EVEX form of the model.
+  Rattle is unaudited, so this is a second source and earns no mark. It
+  leaves out how memory is read, the cleared bits above the operand,
+  encoding, faults and timing.
+
 - `Rind/X86_64/AesGcmAvx2Asm.lean`: `enc_update_constant_time` and
   `dec_update_constant_time`, that rind's copies of BoringSSL's AVX2 AES-GCM
   update kernels, `RindIsa/X86_64/AesGcmAvx2.lean`'s `encUpdate` and

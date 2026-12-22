@@ -39,11 +39,15 @@ Slice 7 decision (`quest advise`, AFK coordinator ruling):
 - AFK: continue implementation with the new proof design and do not land unproven assembly. Keep CBC decrypt in `RindIsa` until AESD/AESIMC Sail grounding lands.
 - AFK: retain the fixed-size assembly tail because the assigned scope requires six proved CBC kernels and the 32 B measurements do not show a tail regression.
 
+Decided 2026-12-21 (maintainer, https://github.com/kixel-ai/rind/pull/2471#issuecomment-7927327586): ✅ write new PMULL GHASH assembly over the existing 12-entry table with ArmPilot/Sail functional and leakage proofs, and leave short AES-GCM and deleting `AesGcmModel.lean` to Slice 10 (rejected: routing PMULL through aws-lc's NEON routine, whose one-entry table gives wrong tags; splitting the assembly into a prerequisite).
+
+Slice 9 replaces PMULL GHASH key setup and `Ghash::add`'s block loops with two `naked_asm!` routines in `ghash_pmull.rs`. They keep the 12-entry table s2n-bignum's stitched kernels also read. The hash is now sixteen network-order bytes on either table, so Aeneas translates one `Ghash::add` for both. `Rind.Aarch64.GhashPmullAsm` proves the table is `htable8` of the twisted key, the update is SP 800-38D's GHASH for any block count, and both traces depend only on pointers and the block count. `GhashPmullSail` lifts both through RET with `proven_loaded`. Ten NEON models no Rust calls any more are gone from `Neon.lean`. On Neoverse V3 the published AES-GCM seal and open rows changed by −1.7% to +0.5%, and the key setup rows slowed by 0.5% to 1.4%. On Apple M5 Pro key setup got 0.6% to 1.4% faster, the seal and open rows at 32 B, 1200 B and 16 KiB changed by −0.7% to +1.0%, and at 1350 B they slowed by 1.3% to 3.0%: AES-128 sealing measured +2.67%, +2.85% and +2.99% in three runs, with intervals up to +3.11%, about 4 ns a call. The AAD, the partial block and the length block are separate calls that pass the hash through memory, which is the likely cause but unmeasured. Slice 10 can try hashing the last two together.
+
 ### Remaining work
 
-- Replace the remaining short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
+- Slice 10: replace the short AES-GCM path's intrinsics (`short`, `Aggregate`, `mul!` and `reduce!`). Register its emitted bytes and prove it against the grounded ISA.
 - Remove `AesGcmModel.lean` and its registrations once all its callers are covered.
-- Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. Neoverse measurements cover single-block QUIC header protection and AES key wrap and unwrap. The inverse schedule slice also covers CBC decryption setup for all three key sizes and AES-KW/KWP unwrap for 16- and 32-byte inputs. Apple measurements remain open.
+- Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. Neoverse measurements cover single-block QUIC header protection and AES key wrap and unwrap. The inverse schedule slice also covers CBC decryption setup for all three key sizes and AES-KW/KWP unwrap for 16- and 32-byte inputs. Apple measurements cover CTR and GHASH, and remain open for the single-block, key-schedule and CBC slices.
 
 ## Related
 

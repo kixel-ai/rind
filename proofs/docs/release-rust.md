@@ -1,6 +1,6 @@
 ## Release Rust
 
-Run `sh/subshell.sh prove -- admin/prove lean RindIsa.Rust` for the release
+Run `just prove lean RindIsa.Rust` for the release
 ELF checks, including assembly and drop glue. Use `admin/prove lean Rind.Rust`
 for the [SymCrypt bridge](../Rind/Rust.lean). The full Lean run includes both. On Linux x86_64 and
 aarch64 the same release rlibs as [drop glue](#release-drop-glue) supply

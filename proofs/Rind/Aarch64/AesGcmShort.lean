@@ -695,7 +695,7 @@ theorem short_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {N : U
         (bvs (if ENC then out.val else inout.val)))) alg kw := by
   have hin : inout.length < 2 ^ 61 := by split at hshort <;> omega
   have hH : Small (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) := small_toPoly _
-  obtain ⟨p, hp, htab⟩ := ht
+  obtain ⟨p, hp, htab⟩ := ht.powers
   have ha : aad.length = aad.val.length := rfl
   have hi : inout.length = inout.val.length := rfl
   have hl : (rk.val.map fun k => loadBytes k.val).length = nr alg + 1 := by rw [List.length_map, rk.property, hN]

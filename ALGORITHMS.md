@@ -599,6 +599,18 @@ including the proof and test inputs that differ from the shipped code.
 - **Verification** `admin/prove quotes` checks the docstring excerpts and their wrapper bindings.
   `admin/prove bytes` checks the pinned upstream files and object code.
 
+### [Rattle]
+
+- **Pin** [`3237c1496bb7`](admin/import-proof-quotes)
+- **License** Apache-2.0
+- **Use** copied, by `admin/import-proof-quotes`: the Lean definitions its x86 model computes
+  `vpmadd52luq`, `vpmadd52huq`, `vaesenc` and `vaesenclast` with, assembled in
+  `proofs/Rind/X86_64/Rattle.lean`. No shipped code comes from it
+- **Verification** none: it is tested, not proved, and rind treats it as LLM-generated and
+  unaudited. `proofs/Rind/X86_64/RattleMatch.lean` proves rind's models of the four instructions'
+  unmasked VEX and EVEX forms compute the same register values, a second reading that earns no mark.
+  `admin/prove quotes` checks the copies against the pinned excerpts
+
 ### [BoringSSL]
 
 - **Pin** [`a6b31b98e6b8`](admin/import-boringssl)
@@ -1911,7 +1923,11 @@ sealed, or 31 opened, rind's own Rust runs instead: one pass that encrypts
 every counter block and the tag's, and hashes every block with one reduction
 per eight. It measured 0.41-0.97x the kernels' time on Neoverse N2 and
 0.51-0.89x on Apple M1, gaining least near those limits. Its tests check it
-against vpaes and NEON GHASH.
+against vpaes and NEON GHASH. rind's own PMULL assembly
+([proof](proofs/Rind/Aarch64/GhashPmullAsm.lean)) fills the table of the
+GHASH key's powers that the kernels and the one-pass Rust read. Past those
+limits it also hashes the AAD, the last partial block, and the length block,
+with one reduction per eight blocks.
 
 Without it, AES runs aws-lc's `vpaes-armv8`, Mike Hamburg's vector permutation
 AES, whose S-box is NEON `tbl` lookups into registers, and GHASH runs aws-lc's
@@ -2128,6 +2144,7 @@ XChaCha20-Poly1305 on every armv7 CPU.
 [mldsa-native]: https://github.com/pq-code-package/mldsa-native
 [aws-lc]: https://github.com/aws/aws-lc
 [aws-lc-verification]: https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80
+[Rattle]: https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/x86-model
 [verified-garbage]: https://github.com/pyca/verified-garbage
 [fiat-crypto]: https://github.com/mit-plv/fiat-crypto
 [libsecp256k1]: https://github.com/bitcoin-core/secp256k1

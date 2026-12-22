@@ -135,7 +135,15 @@ SPECS_AWAITING_GROUNDING = {
             "ctrBlock", "aesCtr", "cbcEncrypt", "cbcDecrypt", "pkcs7Pad", "pkcs7Unpad",
         )),
     ),
-    "Rind.Exec.AesKw": ("SP 800-38F's KW and KWP", None),
+    # `kwAE256`, `kwAD256`, `kwpAE256` and `kwpAD256`, which take only the inputs
+    # they are proven on, are grounded in the cryptol-specs aws-lc-verification
+    # proves aws-lc's AES-256 key wrap against (`Rind.CryptolAesKwEq`).
+    "Rind.Exec.AesKw": (
+        "SP 800-38F's KW and KWP at every AES key size and length",
+        tuple(f"rind.vale.{name}" for name in (
+            "wStep", "kwW", "uStep", "kwWInv", "kwAE", "kwAD", "kwpAE", "kwpAD",
+        )),
+    ),
     "Rind.GcmSpec": ("SP 800-38D's truncated GCM tags", ("rind.vale.gcmDecryptTrunc",)),
     "Rind.Der.EcdsaSig": ("X.690's DER of ECDSA signatures", None),
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),

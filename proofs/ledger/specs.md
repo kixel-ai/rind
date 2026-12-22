@@ -15,7 +15,7 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.Der.Keys`](../Rind/Der/Keys.lean), X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers: every definition
 - [`Rind.Der.Oid`](../Rind/Der/Oid.lean), X.690's DER of object identifiers: every definition
 - [`Rind.Exec.Aes`](../Rind/Exec/Aes.lean), RFC 9001's AES header protection: `rind.vale.aesHeaderMask`
-- [`Rind.Exec.AesKw`](../Rind/Exec/AesKw.lean), SP 800-38F's KW and KWP: every definition
+- [`Rind.Exec.AesKw`](../Rind/Exec/AesKw.lean), SP 800-38F's KW and KWP at every AES key size and length: `rind.vale.wStep`, `rind.vale.kwW`, `rind.vale.uStep`, `rind.vale.kwWInv`, `rind.vale.kwAE`, `rind.vale.kwAD`, `rind.vale.kwpAE`, `rind.vale.kwpAD`
 - [`Rind.Exec.AesModes`](../Rind/Exec/AesModes.lean), SP 800-38A's CTR mode at every counter width, its CBC mode, and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
 - [`Rind.Exec.ChaCha`](../Rind/Exec/ChaCha.lean), RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha: `rind.spec.chacha20.hchacha20`, `rind.spec.chacha20.headerProtectionMask`, `rind.spec.chacha20poly1305.xKeyNonce`, `rind.spec.chacha20poly1305.xseal`, `rind.spec.chacha20poly1305.xopen`
 - [`Rind.Exec.Curve448`](../Rind/Exec/Curve448.lean), RFC 7748's X448 and RFC 8032's Ed448: every definition
