@@ -6,7 +6,7 @@
 use core::arch::x86_64::*;
 use core::mem;
 
-use super::aes::{AesKey, HwKey};
+use super::aes::{AesKey, HwKey, load_stored};
 use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vg::VgKey;
@@ -160,16 +160,19 @@ fn short<const ENC: bool>(
     msg: &mut [u8],
 ) -> [u8; 16] {
     let (first, rounds, last) = key.round_keys();
+    let first = load_stored(&first);
     let mut counter = Counter::new(y0);
     // SAFETY: y0 holds one complete counter block.
     let mut mask = _mm_xor_si128(unsafe { _mm_loadu_si128(y0.as_ptr().cast()) }, first);
     let mut stream: [__m128i; 4] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
     for rk in rounds {
-        mask = _mm_aesenc_si128(mask, *rk);
+        let rk = load_stored(rk);
+        mask = _mm_aesenc_si128(mask, rk);
         for block in &mut stream {
-            *block = _mm_aesenc_si128(*block, *rk);
+            *block = _mm_aesenc_si128(*block, rk);
         }
     }
+    let last = load_stored(&last);
     let mask = _mm_aesenclast_si128(mask, last);
 
     let mut auth = [[0u8; 16]; 8];
@@ -183,33 +186,34 @@ fn short<const ENC: bool>(
             unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ghash::load_partial(chunk)) };
         }
     }
-    for ((chunk, dst), k) in msg.chunks_mut(16).zip(&mut auth[a..n]).zip(stream) {
-        let k = _mm_aesenclast_si128(k, last);
-        let ct = if chunk.len() == 16 {
-            // SAFETY: chunk holds one readable and writable block.
-            unsafe {
-                let p = _mm_loadu_si128(chunk.as_ptr().cast());
-                let c = _mm_xor_si128(p, k);
-                _mm_storeu_si128(chunk.as_mut_ptr().cast(), c);
-                if ENC { c } else { p }
-            }
+    let (blocks, tail) = msg.as_chunks_mut::<16>();
+    for (i, block) in blocks.iter_mut().enumerate() {
+        let k = _mm_aesenclast_si128(stream[i], last);
+        let p = load_stored(block);
+        let c = _mm_xor_si128(p, k);
+        // SAFETY: both destinations hold one writable block.
+        unsafe {
+            _mm_storeu_si128(block.as_mut_ptr().cast(), c);
+            _mm_storeu_si128(auth[a + i].as_mut_ptr().cast(), if ENC { c } else { p });
+        }
+    }
+    if !tail.is_empty() {
+        let k = _mm_aesenclast_si128(stream[blocks.len()], last);
+        let p = ghash::load_partial(tail);
+        let c = _mm_xor_si128(p, k);
+        ghash::store_partial(tail, c);
+        let ct = if ENC {
+            // Keep only ciphertext, excluding the unused keystream.
+            let keep = _mm_cmpgt_epi8(
+                _mm_set1_epi8(tail.len() as i8),
+                _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+            );
+            _mm_and_si128(c, keep)
         } else {
-            let p = ghash::load_partial(chunk);
-            let c = _mm_xor_si128(p, k);
-            ghash::store_partial(chunk, c);
-            if ENC {
-                // Keep only ciphertext, excluding the unused keystream.
-                let keep = _mm_cmpgt_epi8(
-                    _mm_set1_epi8(chunk.len() as i8),
-                    _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
-                );
-                _mm_and_si128(c, keep)
-            } else {
-                p
-            }
+            p
         };
-        // SAFETY: dst holds a full writable block.
-        unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ct) };
+        // SAFETY: the authentication buffer holds a full padded block.
+        unsafe { _mm_storeu_si128(auth[a + blocks.len()].as_mut_ptr().cast(), ct) };
     }
     auth[n] = (((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8)).to_be_bytes();
     let hash = table.add_tail(auth[..=n].as_flattened(), _mm_setzero_si128());
@@ -344,6 +348,8 @@ fn by8<const ENC: bool>(
     ghash.add(aad);
 
     let (rk_first, rks, rk_last) = key.round_keys();
+    let rk_first = load_stored(&rk_first);
+    let rk_last = load_stored(&rk_last);
 
     let mut counter = Counter::new(initial_counter);
     let (by8_iter, remainder) = cipher_inout.as_chunks_mut::<128>();
@@ -371,14 +377,15 @@ fn by8<const ENC: bool>(
         let mut c8 = _mm_xor_si128(c8, rk_first);
 
         for rk in rks {
-            c1 = _mm_aesenc_si128(c1, *rk);
-            c2 = _mm_aesenc_si128(c2, *rk);
-            c3 = _mm_aesenc_si128(c3, *rk);
-            c4 = _mm_aesenc_si128(c4, *rk);
-            c5 = _mm_aesenc_si128(c5, *rk);
-            c6 = _mm_aesenc_si128(c6, *rk);
-            c7 = _mm_aesenc_si128(c7, *rk);
-            c8 = _mm_aesenc_si128(c8, *rk);
+            let rk = load_stored(rk);
+            c1 = _mm_aesenc_si128(c1, rk);
+            c2 = _mm_aesenc_si128(c2, rk);
+            c3 = _mm_aesenc_si128(c3, rk);
+            c4 = _mm_aesenc_si128(c4, rk);
+            c5 = _mm_aesenc_si128(c5, rk);
+            c6 = _mm_aesenc_si128(c6, rk);
+            c7 = _mm_aesenc_si128(c7, rk);
+            c8 = _mm_aesenc_si128(c8, rk);
         }
 
         let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -458,7 +465,7 @@ fn by8<const ENC: bool>(
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
             for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+                c1 = _mm_aesenc_si128(c1, load_stored(rk));
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -477,7 +484,7 @@ fn by8<const ENC: bool>(
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
             for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+                c1 = _mm_aesenc_si128(c1, load_stored(rk));
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);

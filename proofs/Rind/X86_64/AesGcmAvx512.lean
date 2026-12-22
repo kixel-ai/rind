@@ -970,7 +970,7 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
   rw [if_neg hwide]
   have hby8 := by8_spec_of ENC hk alg kw hkey H hH t.vaes.lowPowers htc ⟨.Avx512 t, cur⟩
     (avx512_ghashOf H hH t ht htc) j0 y0 hy aad inout
-  simp only [low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
+  simp only [low_powers_eq, bind_ok]
   by_cases hz : t.zen5 = true
   · rw [if_pos hz]
     by_cases hlen : inout.len ≥ 81#usize
