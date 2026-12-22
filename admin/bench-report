@@ -5,7 +5,7 @@ Usage:
   admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR] [--match REGEX]
   admin/bench-report weekly
   admin/bench-report refresh-lean
-  admin/bench-report render [--from DIR] [--check]
+  admin/bench-report render [--from DIR] [--check | --site]
   admin/bench-report previous RUN_ID DIR ARTIFACT
   admin/bench-report pair PREVIOUS NAMES [CARGO_ARGS...]
   admin/bench-report gate DIR [--previous DIR | --scheduled RUN_ID]
@@ -36,14 +36,14 @@ such a partial collection, since it would replace the host's other rows.
 the report's CPU tiers. `refresh-lean` downloads the newest passing main
 `prove` run's Lean summary and checks it against this checkout before replacing
 benchmarks/lean-proofs.json. `render` stays offline and writes docs/benchmarks.md, its overview SVGs,
-the README's benchmarks and the site's benchmarks/report.json
-from benchmarks/data, the verified code in
+and the README's benchmarks from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in
 benchmarks/gaps.toml, first importing each measured host of a collection
 given by `--from`, recording as its `main` the newest commit on origin/main
 its timed commit contains. It fails on a gap over 10% without a
 decision, or a decision that covers no gap the data measures. `--check` fails if they are out of
-date instead.
+date instead. `--site` writes nothing and prints the report as JSON, which the
+site's build reads, so no copy is committed for branches to conflict in.
 
 `gate` fails on a gap over 10% in a weekly run's downloaded artifacts that
 benchmarks/gaps.toml holds no decision for, counting only a gap the previous
@@ -1365,7 +1365,8 @@ GAPS = os.path.join(REPORT_DIR, "gaps.toml")
 # GitHub resolves them from where the report sits.
 REPORT_TO_ROOT = pathlib.Path(os.path.relpath(ROOT, os.path.dirname(REPORT))).as_posix()
 REPORT_TO_SVGS = pathlib.Path(os.path.relpath(REPORT_DIR, os.path.dirname(REPORT))).as_posix()
-# The report as data, which the site's benchmarks page draws.
+# The report as data, which the site's pages draw from `render --site`. Older
+# branches commit it here, so render removes it and `--check` refuses it.
 SITE_DATA = os.path.join(REPORT_DIR, "report.json")
 REPO = "kixel-ai/rind"
 THREADED_TLS_ROWS = {f"rustls-{kind}-handshake-threads/x25519/*" for kind in ("full", "resumed")}
@@ -3523,7 +3524,7 @@ def report(hosts, tiers, verified, gaps):
         "`bench` run's results, and `admin/bench-report render --from DIR` imports a",
         "collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly",
         "fetched `origin/main` its timed commit contains, which `verified.toml`'s `since` dates by, and writes",
-        "`docs/benchmarks.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).",
+        "`docs/benchmarks.md`, the overview SVGs, and the README's comparison table. The site's build runs `render --site` for the same data.",
         "It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.",
         "",
     ]
@@ -3593,8 +3594,7 @@ def render(args):
             tiers = json.load(f)
     # Windows also matches `*.SVG`, which render never writes, so must not delete.
     generated = sorted(p for p in glob.glob(os.path.join(REPORT_DIR, "*.svg")) if p.endswith(".svg"))
-    if os.path.exists(REPORT):
-        generated.append(REPORT)
+    generated += [p for p in (REPORT, SITE_DATA) if os.path.exists(p)]
     if not hosts and tiers is None:
         if args.check and generated:
             fail("docs/benchmarks.md and its SVGs exist without results in benchmarks/data")
@@ -3602,6 +3602,10 @@ def render(args):
             fail("no results in benchmarks/data: run `collect`, then `render --from DIR`")
         return
     files = report(hosts, tiers, verified, load_gaps(hosts, tiers))
+    site = files.pop(SITE_DATA)
+    if args.site:
+        sys.stdout.write(site)
+        return
     if args.check:
         stale = [p for p in files if not os.path.exists(p) or open(p, encoding="utf-8").read() != files[p]]
         stale += [p for p in generated if p not in files]
@@ -3964,7 +3968,9 @@ def main():
 
     p = sub.add_parser("render", help="write docs/benchmarks.md and its SVGs from benchmarks/data")
     p.add_argument("--from", dest="collection", metavar="DIR", help="first import a collection's measured hosts")
-    p.add_argument("--check", action="store_true", help="fail if docs/benchmarks.md or its SVGs are out of date")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="fail if docs/benchmarks.md or its SVGs are out of date")
+    mode.add_argument("--site", action="store_true", help="print the report as JSON for the site, writing nothing")
     p.add_argument(
         "--strict-lean",
         action="store_true",

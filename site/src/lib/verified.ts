@@ -1,8 +1,7 @@
 // The coverage page's data: which operations run Rind's proven code on which
-// of the benchmark hosts. `admin/bench-report render` matches
-// benchmarks/verified.toml's proofs to the hosts and writes the result into
-// benchmarks/report.json, beside the benchmarks page's data, so the rule is
-// written once, in Python, and the page only draws it.
+// of the benchmark hosts. `admin/bench-report render --site` matches
+// benchmarks/verified.toml's proofs to the hosts, beside the benchmarks page's
+// data, so the rule is written once, in Python, and the page only draws it.
 import type { Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
 import { proofId, proofNumber, report } from "./benchmarks";
 import { link } from "./markdown";
