@@ -147,7 +147,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one.
 modules=() hol_light_only=() changed= replay=
@@ -3794,8 +3794,8 @@ generic_mlkem=(
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
 # buffers the routines do not take, and on aarch64, which has no routine for
-# them, `reduce` and `nttunpack`. On x86_64 and Portable, `low::generic::mldsa_poly`'s
-# routines for CPUs without AVX2 are translated too, and proven in
+# them, `reduce` and `nttunpack`. On x86_64, armv7, and Portable, `low::generic::mldsa_poly`'s
+# routines, x86_64's for CPUs without AVX2, are translated too, and proven in
 # `Rind/X86_64/MlDsaPortable{,Ntt}.lean`. On
 # aarch64 the portable multiply-accumulate, which its dispatch reaches for no
 # parameter set, is opaque.
@@ -3839,6 +3839,13 @@ mldsa=(
     --include crate::low::ct
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
+)
+# Where no assembly runs, the portable backend and armv7, the target's own
+# translation reaches neither of these.
+generic_mldsa=(
+    "${mldsa[@]}"
+    --include 'crate::high::asn1::_::as_octets'
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
 )
 # RSA verification, from the key's constructors down to `low::posint`, whose
 # Montgomery products and word routines each target adds.
@@ -5407,9 +5414,10 @@ translating extract_family armv7 Armv7 ChaCha20 \
     --opaque crate::low::arm::poly1305_arm::addmulmod \
     --opaque crate::low::arm::poly1305_arm::neon2_blocks
 translating extract_family armv7 Armv7 Symmetric "${symmetric[@]}"
-# armv7 runs the portable backend's ML-KEM over its own Keccak-f, which the
-# target's translation keeps below the SHA-3 sponge.
+# armv7 runs the portable backend's ML-KEM and ML-DSA over its own Keccak-f,
+# which the target's translation keeps below the SHA-3 sponge.
 translating extract_family armv7 Armv7 MlKem "${generic_mlkem[@]}"
+translating extract_family armv7 Armv7 MlDsa "${generic_mldsa[@]}"
 translating extract_family armv7 Armv7 Curve25519 \
     "${curve25519[@]}" "${dalek_ed25519[@]}" \
     --include crate::mid::edwards25519 \
@@ -5541,9 +5549,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --start-from crate::high::signature::Buffer::new \
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
     --start-from crate::high::sec1::is_public_key
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlDsa "${mldsa[@]}" \
-    --include 'crate::high::asn1::_::as_octets' \
-    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlDsa "${generic_mldsa[@]}"
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable SlhDsa "${slhdsa[@]}" \
     --include crate::low::ct::secret_slice
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Edwards "${portable_ed25519[@]}"
@@ -5635,6 +5641,7 @@ family_lean Armv7 Aes
 family_lean Armv7 ChaCha20
 family_lean Armv7 Symmetric Aes ChaCha20
 family_lean Armv7 MlKem
+family_lean Armv7 MlDsa
 family_lean X86_64 P448
 family_lean Aarch64 P448
 family_lean X86_64 Curve448 P448
@@ -5649,7 +5656,7 @@ family_lean Portable MlDsa
 family_lean Portable MlKem
 family_lean Portable SlhDsa
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/MlKem proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,P448,Curve448,Nist,Curves,Setup,Constructors}
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{MlKem,MlDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,P448,Curve448,Nist,Curves,Setup,Constructors}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -5871,18 +5878,22 @@ for dir in Aarch64 Portable Armv7; do
 done
 # ML-DSA's operations are proven once, over the names each target's own
 # `MlDsaRoutines.lean` gives its routines' specs and their NTT-domain order.
-# SHA-3 supplies the AVX2 probe on x86_64. Neither other target probes.
+# SHA-3 supplies the AVX2 probe on x86_64. No other target probes. armv7 takes
+# the portable backend's lines, and its compares a 32-bit length bound.
 mldsa_copies=(MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDsaMask MlDsaVerify \
     MlDsaVerifyFips MlDsaApi MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen MlDsaKeyPair MlDsaLoad \
     MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8 MlDsaSpki MlDsaPanicFree MlDsaApiWitnesses)
-for dir in Aarch64 Portable; do
+for dir in Aarch64 Portable Armv7; do
     files=("${mldsa_copies[@]}")
     edits=()
-    if [[ $dir == Portable ]]; then
+    case $dir in
+        Portable) edits+=(-e 's/\(ct_equal\(_word\)\?_spec\) h\.2\.1/\1 h.2/g') ;;
+        Armv7) edits+=(-e 's/^\( *\)-- armv7: /\1/; s|/- armv7: \([^/]*\) -/|\1|g') ;;
+    esac
+    if [[ $dir != Aarch64 ]]; then
         files+=(MlDsa/FunsExternal MlDsaPortable MlDsaPortableNtt MlDsaNatural)
         edits+=(-e '/-- BEGIN assembly/,/-- END assembly/d; s/^\( *\)-- portable: /\1/
-            s/low\.x86_64\.mldsa\./low.generic.mldsa_poly./g
-            s/\(ct_equal\(_word\)\?_spec\) h\.2\.1/\1 h.2/g')
+            s/low\.x86_64\.mldsa\./low.generic.mldsa_poly./g')
     fi
     for file in "${files[@]}"; do
         sed "${edits[@]}" -e 's/ (hcpu : MlDsaRoutines\.Simd)//g; s/ hcpu\b//g; s/ h\.mldsa\b//g' \
@@ -5972,12 +5983,13 @@ for dir in Portable Armv7; do
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
 done
-# armv7's ML-KEM is the portable backend's Rust, so it takes the portable
-# family's boundary, its routines' and dispatch's proofs, and the entry
+# armv7's ML-KEM and ML-DSA are the portable backend's Rust, so it takes the
+# portable families' boundaries, their routines' and dispatch's proofs, and the entry
 # guards' `Runs`, with the target renamed.
 while read -r source copy; do
     [[ $source == Rind.Portable.Entry || $source == Rind.Portable.MlKem || $source == Rind.Portable.MlKem.* ||
-       $source == Rind.Portable.MlKemRoutines || $source == Rind.Portable.MlKemLayout ]] || continue
+       $source == Rind.Portable.MlKemRoutines || $source == Rind.Portable.MlKemLayout ||
+       $source == Rind.Portable.MlDsa.* || $source == Rind.Portable.MlDsaRoutines ]] || continue
     src="proofs/${source//./\/}.lean"
     dst="proofs/${copy//./\/}.lean"
     mkdir -p "$(dirname "$dst")"

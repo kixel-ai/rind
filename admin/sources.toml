@@ -185,8 +185,8 @@ proofs](https://github.com/pq-code-package/mldsa-native/tree/834a90d5e846ffa1e16
 of memory safety and coefficient bounds for its C. They do not cover rind's port, which rind's
 tests check against s2n-bignum's routines, [Wycheproof], ACVP, and aws-lc-rs.
 [Lean](proofs/README.md) proves the Rust construction through Aeneas over s2n-bignum's routines
-on aarch64 and x86_64 with AVX2, and over the translated Rust arithmetic on x86_64 without AVX2
-and the portable backend. The armv7 proof remains open. Lean checks agreement with
+on aarch64 and x86_64 with AVX2, and over the translated Rust arithmetic on x86_64 without AVX2,
+armv7 and the portable backend. Lean checks agreement with
 pyca/verified-garbage's transcription of FIPS 204. The specification remains unaudited.
 '''
 
