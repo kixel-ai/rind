@@ -982,7 +982,7 @@ theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m :
     (ak : low.x86_64.aes.AesKey) (hak : AesIs alg key ak)
     (counter_mask word_mask : U128)
     (hcm : counter_mask.val = 2 ^ m - 1) (hwm : word_mask.val = 2 ^ min m 32 - 1)
-    (t0 data : List (BitVec 8)) (N : Nat) (hN : data.length = N)
+    (t0 data : List (BitVec 8)) (N : Nat) (hN : data.length = N) /- armv7: (hN32 : N < 2 ^ 32) -/
     (back : Slice U8 → Slice U8) (block : U128) (rest : Slice U8)
     (hr : bvs rest.val = data.drop (N - rest.val.length)) (hrl : rest.val.length ≤ N)
     (hb : rest.val ≠ [] → (N - rest.val.length) % 16 = 0 ∧
@@ -1091,7 +1091,7 @@ theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m :
     simp only [core.result.Result.unwrap, bind_ok]
     first
     | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment
-        (by show segment.val.length < 2 ^ 63; omega))
+        (by show segment.val.length < _; omega))
     | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment)
     intro segment1 hseg1v
     simp only [core.convert.IntoFrom.into, core.convert.FromU128U64, bind_ok, lift]
@@ -1158,7 +1158,7 @@ count; otherwise the buffer becomes SP 800-38A's CTR mode of it, from the
 counter block, counting over its low `m` bits. -/
 theorem aes_ctr_apply_keystream_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8)) (m : Nat)
     (c : mid.aes.AesCtr) (hc : AesCtrIs alg key m c) (counter_block : Std.Array U8 16#usize)
-    (inout : Slice U8) :
+    (inout : Slice U8) /- armv7: (hlen : inout.length < 2 ^ 32) -/ :
     c.apply_keystream counter_block inout ⦃ r =>
       (2 ^ m < (inout.length + 15) / 16 → r = (.Err .WrongLength, inout)) ∧
       (¬ 2 ^ m < (inout.length + 15) / 16 →
@@ -1194,7 +1194,7 @@ theorem aes_ctr_apply_keystream_spec (h : RunsAes) (alg : Algorithm) (key : List
         Nat.and_two_pow_sub_one_eq_mod, show c.counter_mask.bv.toNat = c.counter_mask.val from rfl, hcm,
         word_mask_eq]
     refine WP.spec_bind (apply_keystream_loop_spec alg key m hm c.key hk c.counter_mask _ hcm hwm
-      (bvs counter_block.val) (bvs inout.val) inout.val.length (by simp [bvs]) (fun s => s)
+      (bvs counter_block.val) (bvs inout.val) inout.val.length (by simp [bvs]) /- armv7: hlen -/ (fun s => s)
       (core.num.U128.from_be_bytes counter_block) inout (by simp [bvs]) (le_refl _) ?_ ?_) ?_
     · intro _
       refine ⟨by simp, ?_⟩

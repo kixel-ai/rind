@@ -5822,8 +5822,9 @@ sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
     /^theorem .*: Runs) (held :/s/low\.entry\.Entry\.assert_held = ok ()/RsaLoadChecks/
     s/Rind\.X86_64\.PanicFree/Rind.Aarch64.Rsa/; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/RsaWitnesses.lean >proofs/Rind/Aarch64/RsaWitnesses.lean
-# Both Arm targets use the same generic CTR loop and tail.
-sed 's/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Aes.Funs/Aarch64.Aes.Funs/; s/armv7.aes/aarch64.aes/
+# Both Arm targets use the same generic CTR loop and tail. AArch64's routines
+# take any Rust object's length, armv7's only one below 2^32 bytes.
+sed '/hobj : /s/< 2 ^ 32/< 2 ^ 63/; s/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Aes.Funs/Aarch64.Aes.Funs/; s/armv7.aes/aarch64.aes/
     s/namespace rind.armv7/namespace rind.aarch64/; s/end rind.armv7/end rind.aarch64/' \
     proofs/Rind/Armv7/CtrBlocks.lean >proofs/Rind/Aarch64/CtrBlocks.lean
 # AArch64 derives the assembly contracts from its own theorems and shares
@@ -6246,15 +6247,24 @@ sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d
 # armv7's AES-CTR and CBC APIs are x86_64's over `Rind/Armv7/AesModes.lean`,
 # which covers the two assembly tiers, proves `expand_dec_key_spec` itself, and
 # calls x86_64's `AesIs` and `AesDecIs` `ModeKeyIs` and `ModeDecKeyIs`: its own
-# `AesIs` is the block cipher's. `Vec`'s `extend` model tracks no capacity, and
-# growth can ask for twice the old one, so bound the padded `Vec` by 2^30 bytes
-# as `Rind/Armv7/XChaCha20Poly1305.lean` does, within 32-bit `isize::MAX`.
+# `AesIs` is the block cipher's. armv7's routines take their input's length in
+# 32 bits, so its buffers are under 2^32 bytes rather than at most
+# `isize::MAX`. `Vec`'s `extend` model tracks no capacity, and growth can ask for
+# twice the old one, so bound the padded `Vec` by 2^30 bytes as
+# `Rind/Armv7/XChaCha20Poly1305.lean` does, within 32-bit `isize::MAX`.
 sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
     s|^/-- When the padded vector fits Rust.s object-size bound, encryption returns$|/-- When the padded vector is at most 2^30 bytes, so that growing it stays\nwithin 32-bit `isize::MAX` whatever its capacity, encryption returns|
     s|^\(    (in_out : alloc.vec.Vec U8) (hroom : .*\) ≤ Usize.max / 2) :$|\1 ≤ 2 ^ 30) :|
     /^  unfold mid\.aes_cbc\.AesCbcEncryptingKey\.encrypt$/i\
-  replace hroom : in_out.val.length + (16 - in_out.val.length % 16) ≤ Usize.max / 2 :=\
-    hroom.trans (by rcases System.Platform.numBits_eq with h | h <;> simp [Usize.max, Usize.numBits, h])
+  have hmax : 2 ^ 32 - 1 ≤ Usize.max := by\
+    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.max, Usize.numBits, h]\
+  replace hroom : in_out.val.length + (16 - in_out.val.length % 16) < 2 ^ 32 := by omega
+    s|≤ Usize\.max / 2|< 2 ^ 32|g
+    s|at most `isize::MAX` bytes|under 2^32 bytes|
+    s|`hobj` is Rust.s$|`hobj` is the 32-bit|
+    s|^bound on any object, `isize::MAX` bytes, which the VAES routine needs to fit$|length the assembly takes, which every slice on a 32-bit target meets though|
+    s|^beside its other buffers\. -/$|the model of `usize` does not say so. -/|
+    s|/- armv7: \([^/]*\) -/|\1|g
     s/^public import Rind\.Armv7\.AesModesLow$/public import Rind.Armv7.AesModes/
     s/low\.armv7\./low.arm./g
     s/\<RunsAes\>/RunsAesAsm/g; s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g

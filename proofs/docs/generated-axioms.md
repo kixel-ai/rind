@@ -29,8 +29,7 @@ and the register frame against the AAPCS. `DROPPED` lists each premise a
 rule discharges; a premise no rule meets, such as bsaes's minimum of eight
 blocks or CBC's allowed remainders, stays a hypothesis. So does a premise
 that a slice's byte length fits below 2^32, since Lean's `usize` has no such
-bound, but for the entries that set `drop_slice_size`: Rust keeps every
-object below `isize::MAX` bytes. For two mutable borrows the generated result uses Aeneas's
+bound, though Rust keeps every object below `isize::MAX` bytes. For two mutable borrows the generated result uses Aeneas's
 parameter order. In `cbc_decrypt_bsaes` the first projection is the updated
 IV and the second is the decrypted slice. When a wrapper
 narrows the return word, the theorem must bound the word before the

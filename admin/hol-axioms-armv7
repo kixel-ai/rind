@@ -52,8 +52,8 @@ C's layout rules, skipping `super::cpu`'s zero-sized tokens. A `bytelist` is
 all of a byte slice, or whole words of a `u32` array as their little-endian
 bytes.
 
-A premise that a slice's bytes number under `2 ^ 32` is a hypothesis, unless
-the entry sets `drop_slice_size`.
+A premise that a slice's bytes number under `2 ^ 32` is a hypothesis: Lean's
+`usize` has no such bound, though every object on a 32-bit target meets it.
 """
 
 import glob
@@ -83,7 +83,6 @@ DROPPED = {
     "code_align": "`n divides pc`, or `aligned n` of the code's base `word pc`, for the code: the object row's first symbol follows the assembly source's `.align k` with `2 ^ k` a multiple of `n`",
     "entry": "`read PC s = word (pc + off)` at entry: the proof checks that the routine's symbol is at `off` in its bytes",
     "closed": "an antecedent the call's literal arguments make closed, such as `~(val enc = 0)` with `enc` the literal 1, which the translator evaluates and checks holds",
-    "slice_size": "`k * n < 2 EXP 32` with `n` a slice's element count and `k` at most its element's size, only for an entry that sets `drop_slice_size`: Rust keeps every object below `isize::MAX` bytes, `2 ^ 31 - 1` on a 32-bit target. Lean's `usize` has no such bound, so any other entry keeps it as a hypothesis",
     "events": "`read events s = e` before, and `?e2. read events s = APPEND e2 e /\\ ...` after, with the theorem's `?f_events` that names the trace: Rust cannot observe the trace",
 }
 
@@ -606,9 +605,6 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             # The most bytes below sp the routine may use, reviewed against
             # its source: the theorem's frame must fit in it.
             self.stack = entry.get("stack", 0)
-            # Whether `DROPPED`'s `slice_size` drops the theorem's bound on a
-            # slice's bytes, which otherwise stays a hypothesis.
-            self.drop_slice_size = entry.get("drop_slice_size", False)
             self.cite = f"`{thm}` in `{self.source.relative_to(hol.ROOT)}:{hol.line_of(self.source, thm)}`"
             self.translate(th)
 
@@ -1293,9 +1289,6 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     count = self.counts.get(n)
                     if count is not None and count.slices and n not in self.word_counts and \
                             all(m <= count.scale * r.elem.size for r in count.slices):
-                        if self.drop_slice_size:
-                            self.dropped_slice_size = True
-                            return True
                         atom = count.atom if count.scale == 1 else f"({count.atom} / {count.scale})"
                         self.extra_hyps.append(f"{atom if m == 1 else f'{m} * {atom}'} < 2 ^ 32")
                         return True

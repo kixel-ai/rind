@@ -240,6 +240,7 @@ structure PartsFor (alg : Algorithm) (kw : List (BitVec 32)) {S T : Type} (PI : 
   table : ∃ t, PI.table key = ok t ∧ GhashFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) PI.GhashInst t
   encrypt_block : ∀ b, PI.encrypt_block key b ⦃ r => blockQ r = aesEncrypt alg kw (blockQ b) ⦄
   ctr : ∀ (J : Quad32) (ivec : Std.Array U8 16#usize), blockQ ivec = reverseBytesQuad32 J → ∀ inout : Slice U8,
+    inout.length < 2 ^ 32 →
     PI.ctr key ivec inout ⦃ r => blockQ r.1 = reverseBytesQuad32 (inc32 J ((inout.length + 15) / 16)) ∧
       r.2.length = inout.length ∧ ∀ j < inout.length, r.2.val[j]!.bv = inout.val[j]!.bv ^^^ ksByte alg kw J j ⦄
   pass : ∀ ENC, PI.pass ENC = mid.aes_gcm.Parts.pass.default ENC PI
@@ -261,10 +262,10 @@ theorem pass_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T : 
   cases ENC
   · simp only [Bool.false_eq_true, ite_false]
     step with ghash_pad_spec _ _ _ hG xi chunk hchunk as ⟨x1, hx1⟩
-    step with hP.ctr J counter hc chunk as ⟨nx, ch1, hn, hl, hb⟩
+    step with hP.ctr J counter hc chunk hchunk as ⟨nx, ch1, hn, hl, hb⟩
     exact ⟨hn, hl, hb, hx1⟩
   · simp only [ite_true, bind_ok]
-    step with hP.ctr J counter hc chunk as ⟨nx, ch1, hn, hl, hb⟩
+    step with hP.ctr J counter hc chunk hchunk as ⟨nx, ch1, hn, hl, hb⟩
     step with ghash_pad_spec _ _ _ hG xi ch1 (by omega) as ⟨x1, hx1⟩
     exact ⟨hn, hl, hb, hx1⟩
 
@@ -615,7 +616,7 @@ theorem portable_partsFor (alg : Algorithm) (kw : List (BitVec 32)) (p : mid.aes
     PartsFor alg kw mid.aes_gcm.Portable.Insts.RindMidAes_gcmPartsNohwTable p where
   table := ⟨p.table, rfl, nohw_ghashFor _ (small_toPoly _) p.table h.2⟩
   encrypt_block b := aes_key_encrypt_block_spec alg kw p.key h.1 b
-  ctr J ivec hiv inout := by
+  ctr J ivec hiv inout _ := by
     show mid.aes_gcm.Portable.Insts.RindMidAes_gcmPartsNohwTable.ctr p ivec inout ⦃ _ ⦄
     unfold mid.aes_gcm.Portable.Insts.RindMidAes_gcmPartsNohwTable.ctr low.portable.aes.AesKey.ctr32
     step with ctr32_spec alg kw p.key h.1 J ivec hiv inout as ⟨r, hrl, hr⟩
@@ -700,16 +701,17 @@ theorem arm_ctr_spec (alg : Algorithm) (kw : List (BitVec 32)) {K T : Type} (BK 
     (G : mid.aes_gcm.Ghash T) (a : mid.aes_gcm.Arm K T)
     (henc : ∀ b, BK.encrypt_block a.key b ⦃ r => blockQ r = aesEncrypt alg kw (blockQ b) ⦄)
     (hctr : ∀ (J : Quad32) (ivec : Std.Array U8 16#usize), blockQ ivec = reverseBytesQuad32 J →
-      ∀ blocks : Slice (Std.Array U8 16#usize), BK.ctr32 a.key ivec blocks ⦃ r => r.length = blocks.length ∧
+      ∀ blocks : Slice (Std.Array U8 16#usize), 16 * blocks.length < 2 ^ 32 → BK.ctr32 a.key ivec blocks ⦃ r => r.length = blocks.length ∧
         ∀ q < blocks.length, ∀ m < 16,
           (r.val[q]!).val[m]!.bv = (blocks.val[q]!).val[m]!.bv ^^^ ksByte alg kw J (16 * q + m) ⦄)
-    (J : Quad32) (ivec : Std.Array U8 16#usize) (hiv : blockQ ivec = reverseBytesQuad32 J) (inout : Slice U8) :
+    (J : Quad32) (ivec : Std.Array U8 16#usize) (hiv : blockQ ivec = reverseBytesQuad32 J) (inout : Slice U8)
+    (hin : inout.length < 2 ^ 32) :
     mid.aes_gcm.Arm.Insts.RindMidAes_gcmParts.ctr BK G a ivec inout ⦃ r =>
       blockQ r.1 = reverseBytesQuad32 (inc32 J ((inout.length + 15) / 16)) ∧ r.2.length = inout.length ∧
         ∀ j < inout.length, r.2.val[j]!.bv = inout.val[j]!.bv ^^^ ksByte alg kw J j ⦄ := by
   unfold mid.aes_gcm.Arm.Insts.RindMidAes_gcmParts.ctr
   step with rind.modes.as_chunks_mut_spec 16#usize (by decide) inout as ⟨blocks, tail, back, hcl, hci, htl, hback⟩
-  step with hctr J ivec hiv blocks as ⟨b1, hb1l, hb1⟩
+  step with hctr J ivec hiv blocks (by rw [hcl]; exact lt_of_le_of_lt (Nat.mul_div_le _ 16) hin) as ⟨b1, hb1l, hb1⟩
   have hmax := Slice.length_ineq inout
   have e0 : inout.length = inout.val.length := rfl
   have e1 : blocks.length = blocks.val.length := rfl
@@ -770,14 +772,14 @@ theorem arm_partsFor (alg : Algorithm) (kw : List (BitVec 32)) {K T : Type} (BK 
     (G : mid.aes_gcm.Ghash T) (a : mid.aes_gcm.Arm K T)
     (henc : ∀ b, BK.encrypt_block a.key b ⦃ r => blockQ r = aesEncrypt alg kw (blockQ b) ⦄)
     (hctr : ∀ (J : Quad32) (ivec : Std.Array U8 16#usize), blockQ ivec = reverseBytesQuad32 J →
-      ∀ blocks : Slice (Std.Array U8 16#usize), BK.ctr32 a.key ivec blocks ⦃ r => r.length = blocks.length ∧
+      ∀ blocks : Slice (Std.Array U8 16#usize), 16 * blocks.length < 2 ^ 32 → BK.ctr32 a.key ivec blocks ⦃ r => r.length = blocks.length ∧
         ∀ q < blocks.length, ∀ m < 16,
           (r.val[q]!).val[m]!.bv = (blocks.val[q]!).val[m]!.bv ^^^ ksByte alg kw J (16 * q + m) ⦄)
     (hG : GhashFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) G a.table) :
     PartsFor alg kw (mid.aes_gcm.Arm.Insts.RindMidAes_gcmParts BK G) a where
   table := ⟨a.table, rfl, hG⟩
   encrypt_block b := henc b
-  ctr J ivec hiv inout := arm_ctr_spec alg kw BK G a henc hctr J ivec hiv inout
+  ctr J ivec hiv inout hin := arm_ctr_spec alg kw BK G a henc hctr J ivec hiv inout hin
   pass _ := rfl
 
 /-! ## The crypto extension's `Arm` -/
@@ -806,8 +808,8 @@ theorem hw_partsFor (alg : Algorithm) (kw : List (BitVec 32))
     apply WP.spec_mono (aes_hw_encrypt_block_vale alg kw a.key h.1 b)
     intro r hr
     rw [blockQ_load, blockQ_load, hr]
-  · intro J ivec hiv blocks
-    apply WP.spec_mono (aes_hw_ctr32_vale alg kw a.key h.1 J ivec (by rw [← blockQ_load, hiv]) blocks)
+  · intro J ivec hiv blocks hlen
+    apply WP.spec_mono (aes_hw_ctr32_vale alg kw a.key h.1 J ivec (by rw [← blockQ_load, hiv]) blocks hlen)
     rintro r ⟨hl, hr⟩
     refine ⟨hl, fun q hq m hm => ?_⟩
     rw [← byte_blockQ _ hm, ← byte_blockQ _ hm, blockQ_load, blockQ_load, hr q hq, byte_xor, ksByte,
@@ -870,7 +872,8 @@ theorem vpaes_add32_spec (J : Quad32) (block : Std.Array U8 16#usize) (hb : bloc
 past it, XOR in Vale's AES of the counter blocks `inc32` counts from `J`. -/
 theorem neon_ctr32_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.vpaes_armv7.NeonKey)
     (hk : NeonKeyed alg kw k) (J : Quad32) (ivec : Std.Array U8 16#usize)
-    (hiv : loadBytes ivec.val = reverseBytesQuad32 J) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hiv : loadBytes ivec.val = reverseBytesQuad32 J) (blocks : Slice (Std.Array U8 16#usize))
+    (hlen : 16 * blocks.length < 2 ^ 32) :
     low.arm.vpaes_armv7.NeonKey.ctr32 k ivec blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val =
         loadBytes blocks.val[i]!.val ^^^ aesEncrypt alg kw (reverseBytesQuad32 (inc32 J i)) ⦄ := by
@@ -890,7 +893,7 @@ theorem neon_ctr32_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.v
   · rcases b with _ | _
     · simp only [Bool.false_eq_true, ↓reduceIte]
       have : bulk.length ≠ 0 := by rw [Ne, ← hb]; simp
-      exact neon_ctr32_bsaes_vale alg kw k hk J ivec hiv bulk (by omega)
+      exact neon_ctr32_bsaes_vale alg kw k hk J ivec hiv bulk (by omega) (by omega)
     · simp only [↓reduceIte, WP.spec_ok]
       have : bulk.length = 0 := by rw [← hb]
       exact ⟨trivial, fun i hi => by omega⟩
@@ -917,7 +920,7 @@ theorem neon_ctr32_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.v
     apply WP.spec_bind (vpaes_add32_spec J ivec (by rw [blockQ_load, hiv]) (Slice.len bulk1))
     intro a ha
     rw [Slice.len_val, hb1l, hbl] at ha
-    apply WP.spec_bind (neon_ctr32_vpaes_vale alg kw k hk (inc32 J m.val) a (by rw [← blockQ_load, ha]) rest)
+    apply WP.spec_bind (neon_ctr32_vpaes_vale alg kw k hk (inc32 J m.val) a (by rw [← blockQ_load, ha]) rest (by omega))
     rintro rest1 ⟨hl, hv⟩
     simp only [WP.spec_ok]
     exact fin rest1 hl fun i hi => by rw [hv i hi, inc32_inc32]
@@ -942,8 +945,8 @@ theorem neon_partsFor (alg : Algorithm) (kw : List (BitVec 32))
     apply WP.spec_mono (neon_encrypt_block_vale alg kw a.key h.1 b)
     intro r hr
     rw [blockQ_load, blockQ_load, hr]
-  · intro J ivec hiv blocks
-    apply WP.spec_mono (neon_ctr32_vale alg kw a.key h.1 J ivec (by rw [← blockQ_load, hiv]) blocks)
+  · intro J ivec hiv blocks hlen
+    apply WP.spec_mono (neon_ctr32_vale alg kw a.key h.1 J ivec (by rw [← blockQ_load, hiv]) blocks hlen)
     rintro r ⟨hl, hr⟩
     refine ⟨hl, fun q hq m hm => ?_⟩
     rw [← byte_blockQ _ hm, ← byte_blockQ _ hm, blockQ_load, blockQ_load, hr q hq, byte_xor, ksByte,

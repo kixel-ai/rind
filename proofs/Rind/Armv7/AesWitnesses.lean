@@ -86,11 +86,11 @@ theorem neonEncrypt (h : Neon) : hypotheses_of% neon_encrypt_block_spec := by
 
 theorem bsaesCtr (h : Neon) : hypotheses_of% neon_ctr32_bsaes_spec := by
   obtain ⟨k, ks, _, _, hb⟩ := neonKey h
-  exact ⟨k, block, blocks, 9, ks, .inl rfl, hb, by decide, trivial⟩
+  exact ⟨k, block, blocks, 9, ks, .inl rfl, hb, by decide, by decide, trivial⟩
 
 theorem vpaesCtr (h : Neon) : hypotheses_of% neon_ctr32_vpaes_spec := by
   obtain ⟨k, ks, _, hv, _⟩ := neonKey h
-  exact ⟨k, block, blocks, 9, ks, .inl rfl, hv, trivial⟩
+  exact ⟨k, block, blocks, 9, ks, .inl rfl, hv, by decide, trivial⟩
 
 theorem fipsCipher : hypotheses_of% aesFipsCipher_eq :=
   ⟨.AES_128, 0, keyToRoundKeys .AES_128 words, trivial⟩
@@ -104,11 +104,11 @@ theorem neonEncryptVale (h : Neon) : hypotheses_of% neon_encrypt_block_vale := b
 
 theorem bsaesCtrVale (h : Neon) : hypotheses_of% neon_ctr32_bsaes_vale := by
   obtain ⟨k, hk⟩ := neonKey h
-  exact ⟨.AES_128, words, k, hk, counter, block, iv, blocks, by decide, trivial⟩
+  exact ⟨.AES_128, words, k, hk, counter, block, iv, blocks, by decide, by decide, trivial⟩
 
 theorem vpaesCtrVale (h : Neon) : hypotheses_of% neon_ctr32_vpaes_vale := by
   obtain ⟨k, hk⟩ := neonKey h
-  exact ⟨.AES_128, words, k, hk, counter, block, iv, blocks, trivial⟩
+  exact ⟨.AES_128, words, k, hk, counter, block, iv, blocks, by decide, trivial⟩
 
 theorem fipsDecKeys : hypotheses_of% aesFipsDecKeys_eq :=
   ⟨.AES_128, keyToRoundKeys .AES_128 words, trivial⟩
@@ -119,7 +119,7 @@ theorem neonDecrypt (h : Neon) : hypotheses_of% neon_decrypt_block_spec := by
 
 theorem bsaesCbc (h : Neon) : hypotheses_of% neon_cbc_decrypt_bsaes_spec := by
   obtain ⟨k, ks, hl, _, _, hb⟩ := neonDecKey h
-  exact ⟨k, block, blocks, 9, ks, .inl rfl, hl, hb, by decide, .inl rfl, trivial⟩
+  exact ⟨k, block, blocks, 9, ks, .inl rfl, hl, hb, by decide, .inl rfl, by decide, trivial⟩
 
 theorem neonDecryptVale (h : Neon) : hypotheses_of% neon_decrypt_block_vale := by
   obtain ⟨k, hk⟩ := neonDecKey h
@@ -127,7 +127,7 @@ theorem neonDecryptVale (h : Neon) : hypotheses_of% neon_decrypt_block_vale := b
 
 theorem bsaesCbcVale (h : Neon) : hypotheses_of% neon_cbc_decrypt_bsaes_vale := by
   obtain ⟨k, hk⟩ := neonDecKey h
-  exact ⟨.AES_128, words, k, hk, block, blocks, by decide, .inl rfl, trivial⟩
+  exact ⟨.AES_128, words, k, hk, block, blocks, by decide, .inl rfl, by decide, trivial⟩
 
 theorem batchSize : hypotheses_of% bsaes_blocks_spec := ⟨8#usize, trivial⟩
 
@@ -155,16 +155,16 @@ theorem hwEncrypt : hypotheses_of% aes_hw_encrypt_block_spec :=
   ⟨raw, block, .inl rfl, trivial⟩
 
 theorem hwCtr : hypotheses_of% aes_hw_ctr32_spec :=
-  ⟨raw, block, blocks, .inl rfl, trivial⟩
+  ⟨raw, block, blocks, .inl rfl, by decide, trivial⟩
 
 theorem hwDecrypt : hypotheses_of% aes_hw_decrypt_block_spec :=
   ⟨rawDec, block, .inl rfl, trivial⟩
 
 theorem hwCbcEncrypt : hypotheses_of% aes_hw_cbc_encrypt_spec :=
-  ⟨raw, block, blocks, .inl rfl, trivial⟩
+  ⟨raw, block, blocks, .inl rfl, by decide, trivial⟩
 
 theorem hwCbcDecrypt : hypotheses_of% aes_hw_cbc_decrypt_spec :=
-  ⟨rawDec, block, blocks, .inl rfl, trivial⟩
+  ⟨rawDec, block, blocks, .inl rfl, by decide, trivial⟩
 
 theorem rounds : hypotheses_of% aesv8Encrypt_eq :=
   ⟨.AES_128, keyToRoundKeys .AES_128 words, length_keyToRoundKeys _ _, 0, trivial⟩
@@ -190,7 +190,7 @@ theorem hwEncryptVale (h : Crypto) : hypotheses_of% aes_hw_encrypt_block_vale :=
 
 theorem hwCtrVale (h : Crypto) : hypotheses_of% aes_hw_ctr32_vale := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨.AES_128, words, k, hk, counter, block, iv, blocks, trivial⟩
+  exact ⟨.AES_128, words, k, hk, counter, block, iv, blocks, by decide, trivial⟩
 
 theorem hwDecryptVale (h : Crypto) : hypotheses_of% aes_hw_decrypt_block_vale := by
   obtain ⟨k, hk⟩ := hwDecKey h
@@ -212,8 +212,8 @@ theorem armParts (h : Crypto) : hypotheses_of% arm_partsFor := by
   refine ⟨.AES_128, words, _, _, AesHwKey.Insts.RindMidAes_gcmBlocksKey,
     low.arm.ghashv8_armx.GhashTable.Insts.RindMidAes_gcmGhash, a,
     (hw_partsFor _ _ a ha).encrypt_block, ?_, hw_ghashFor _ a.table ha.2, trivial⟩
-  intro J ivec hiv bs
-  apply WP.spec_mono (aes_hw_ctr32_vale _ _ a.key ha.1 J ivec (by rw [← blockQ_load, hiv]) bs)
+  intro J ivec hiv bs hlen
+  apply WP.spec_mono (aes_hw_ctr32_vale _ _ a.key ha.1 J ivec (by rw [← blockQ_load, hiv]) bs hlen)
   rintro r ⟨hl, hr⟩
   refine ⟨hl, fun q hq m hm => ?_⟩
   rw [← byte_blockQ _ hm, ← byte_blockQ _ hm, blockQ_load, blockQ_load, hr q hq, byte_xor, ksByte,
@@ -253,15 +253,15 @@ theorem neonCbcEncrypt (h : Neon) : hypotheses_of% neon_cbc_encrypt_vale := by
 
 theorem cbcEncrypt (h : Crypto) : hypotheses_of% aes_cbc_encrypt_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, block, blocks, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, block, blocks, by decide, trivial⟩
 
 theorem neonCbcDecrypt (h : Neon) : hypotheses_of% neon_cbc_decrypt_vale := by
   obtain ⟨k, hk⟩ := neonDecKey h
-  exact ⟨.AES_128, words, k, hk, block, blocks, trivial⟩
+  exact ⟨.AES_128, words, k, hk, block, blocks, by decide, trivial⟩
 
 theorem cbcDecrypt (h : Crypto) : hypotheses_of% aes_cbc_decrypt_spec := by
   obtain ⟨k, hk⟩ := hwDecKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, block, blocks, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, block, blocks, by decide, trivial⟩
 
 /-! The cipher API. -/
 
@@ -274,7 +274,7 @@ theorem cbcNew (h : RunsAesAsm) : hypotheses_of% aes_cbc_encrypting_key_new_spec
 theorem ctrApi (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr_apply_keystream_spec := by
   obtain ⟨k, hk⟩ := hwKey h
   exact ⟨⟨he, .inl h⟩, .AES_128, key, 32, ⟨.Hw k, 4294967295#u128⟩,
-    ⟨.inl ⟨k, rfl, hk⟩, by decide, rfl⟩, block, bytes, trivial⟩
+    ⟨.inl ⟨k, rfl, hk⟩, by decide, rfl⟩, block, bytes, by decide, trivial⟩
 
 theorem ctr128Api (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr128_apply_keystream_spec := by
   obtain ⟨k, hk⟩ := hwKey h
@@ -283,11 +283,11 @@ theorem ctr128Api (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr128_apply_ke
 
 theorem cbcEncryptBlocks (he : Entry) (h : Crypto) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨⟨he, .inl h⟩, .AES_128, key, ⟨.Hw k, 16#usize⟩, .inl ⟨k, rfl, hk⟩, block, bytes, by scalar_tac, trivial⟩
+  exact ⟨⟨he, .inl h⟩, .AES_128, key, ⟨.Hw k, 16#usize⟩, .inl ⟨k, rfl, hk⟩, block, bytes, by decide, trivial⟩
 
 theorem cbcDecryptBlocks (he : Entry) (h : Crypto) : hypotheses_of% aes_cbc_decrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := hwDecKey h
-  exact ⟨⟨he, .inl h⟩, .AES_128, key, ⟨.Hw k, 16#usize⟩, .inl ⟨k, rfl, hk⟩, block, bytes, by scalar_tac, trivial⟩
+  exact ⟨⟨he, .inl h⟩, .AES_128, key, ⟨.Hw k, 16#usize⟩, .inl ⟨k, rfl, hk⟩, block, bytes, by decide, trivial⟩
 
 theorem cbcEncryptVec (he : Entry) (h : Crypto) : hypotheses_of% aes_cbc_encrypt_vec_spec := by
   obtain ⟨k, hk⟩ := hwKey h
