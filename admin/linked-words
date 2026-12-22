@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 import re
+import runpy
 import struct
 import subprocess
 import sys
@@ -119,8 +120,9 @@ def vg_listing(tools, path, out, symbol, objects):
             current.append(kind, [name, *rest])
         else:
             fail(f"unexpected VG line {line}")
-    if len(roots) != 26 or not roots <= functions.keys():
-        fail("expected all 26 VG registrations")
+    want = set(runpy.run_path(str(Path(__file__).with_name("import-vg")))["ROOTS"]["aarch64"])
+    if roots != want or not roots <= functions.keys():
+        fail(f"registrations differ from admin/import-vg's: {sorted(roots ^ want)}")
     data = set()
     units = defaultdict(dict)
     for name, f in functions.items():

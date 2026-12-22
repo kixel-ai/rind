@@ -1,6 +1,5 @@
 module
 
-public import VerifiedGarbage.Proof.Sha3.Contract
 import VerifiedGarbage.Proof.Sha3.AArch64.Call
 public import VerifiedGarbage.Proof.Sha3.AArch64.Variant
 import VerifiedGarbage.Proof.Sha3.Arith

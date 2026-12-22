@@ -204,7 +204,7 @@ the image's words, which the routine's stores must leave unchanged.
 `admin/prove lean RindIsa.Rust` runs the release check alone. It links
 rind's AArch64 release objects with lld's defaults, rooting the RindIsa
 functions, the Rust functions containing the eight inline bignum blocks
-and all 26 VG registrations. `admin/linked-words` compares each block at
+and every VG registration. `admin/linked-words` compares each block at
 the offset of its `asm!` in the release object, stopping at its continuation.
 
 [`vg-words`](../verified-garbage/Cosim/WordsMain.lean) emits Lean's

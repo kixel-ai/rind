@@ -685,7 +685,7 @@ def check_interface_imports(root, imports):
         # own imports are checked as names of their own.
         if name.startswith("VgOwned.Impl."):
             continue
-        for prefix in ("Rind.VgAudit", "VgOwned", "VerifiedGarbage.Artifacts", "VerifiedGarbage.Proof"):
+        for prefix in ("Rind.VgAudit", "VgOwned", "VerifiedGarbage.Proof"):
             require(name != prefix and not name.startswith(prefix + "."), f"proof import via {root}: {name}")
 
 
@@ -1523,7 +1523,7 @@ axiom {name}_ffi (self : {ty}.Encaps) (ek : Std.Array U8 1184#usize) :
 """
     for cached in (False, True):
         name = "vg_mlkem768_encaps" + ("_h" if cached else "")
-        variants = ["", "_avx", "_avx2", "_avx512"] if x86 else ["_x2_sha3", "_x2_sha3_keccak_sha3"]
+        variants = ["", "_avx", "_avx2", "_avx512"] if x86 else ["_x2_sha3_keccak_sha3"]
         text += common(rows, arch, [name + suffix for suffix in variants], name, cached)
         h = " (h : Std.Array U8 32#usize)" if cached else ""
         pre = f"""
@@ -1897,8 +1897,7 @@ def check_arguments(model, arch, rust, calls):
             once("encaps(Width::best(),ek,h,m)")
             once("match(width,h){")
         else:
-            once('self.encaps_with(cfg!(target_vendor="apple"),ek,h,m)')
-            once("match(keccak_sha3,h){")
+            once("match h{")
         once("(ok==1).then_some((key,ct))")
         for sym in calls:
             if "encaps" in sym:
@@ -1907,9 +1906,8 @@ def check_arguments(model, arch, rust, calls):
                 if x86:
                     width = sym.split("_")[-1]
                     arm = f"Width::{width.capitalize()}(_)" if width.startswith("avx") else "Width::Base"
-                else:
-                    arm = "true" if "keccak" in sym else "false"
-                pattern = f"({arm},{'Some(h)' if cached else 'None'})=>"
+                hash = "Some(h)" if cached else "None"
+                pattern = f"({arm},{hash})=>" if x86 else f"{hash}=>"
                 require(re.search(re.escape(pattern) + r"\{?" + re.escape(sym + "::"), text),
                         f"wrong dispatch for {sym}")
             elif "check_ek" in sym:

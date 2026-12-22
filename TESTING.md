@@ -723,16 +723,15 @@ secret names a zeroing test, or says why it has none.
   rind's arithmetic on a key VG generated; proof: on aarch64 except rejection sampling, and on
   x86_64 only for reduction, s2n-bignum's _SAFE theorems, for the routines
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean:
-  [verified-garbage’s four aarch64 encapsulation
-  routines](proofs/Rind/Aarch64/VgMlKem768Ct.lean) with both Keccak variants and with or without
-  H(ek); qemu: `mid::mlkem::ct_qemu_mlkem`, on aarch64 and on loongarch64's portable backend,
-  and verified-garbage's aarch64 encapsulation, `mid::mlkem::ct_qemu_mlkem768_vg` and, for the
-  Keccak variant only Apple's cores pick,
+  [verified-garbage’s two aarch64 encapsulation
+  routines](proofs/Rind/Aarch64/VgMlKem768Ct.lean), with and without H(ek);
+  qemu: `mid::mlkem::ct_qemu_mlkem`, on aarch64 and on loongarch64's portable backend,
+  and verified-garbage's aarch64 encapsulation,
   `low::aarch64::mlkem768_vg::ct_qemu_mlkem768_keccak_sha3`; SDE, its AVX-512 routines:
   `low::x86_64::mlkem768_vg::ct_sde_mlkem768_encaps`,
   `low::x86_64::mlkem768_vg::ct_sde_mlkem768_keygen`,
   `low::x86_64::mlkem768_vg::ct_sde_mlkem768_decaps`;
-  BINSEC: `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` for the key check and four encapsulation calls
+  BINSEC: `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` for the key check and both encapsulation calls
   with the routines stubbed by their contracts, `test::binsec::ct_binsec_mlkem512`,
   `test::binsec::ct_binsec_mlkem768`, `test::binsec::ct_binsec_mlkem1024` (re-encryption reaches
   the 10- and 4-bit compression wrappers for ML-KEM-512 and ML-KEM-768, 11- and 5-bit for

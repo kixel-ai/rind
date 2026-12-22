@@ -24,9 +24,6 @@ public import VerifiedGarbage.Spec.Ecdsa.Generic
 public import VerifiedGarbage.Spec.Weierstrass
 public import VerifiedGarbage.TCB.Mem
 public import VerifiedGarbage.TCB.X86_64.Isa
-public import VerifiedGarbage.Proof.Weierstrass.CheckPointContract
-public import VerifiedGarbage.Proof.Weierstrass.InverseContract
-public import VerifiedGarbage.Proof.Weierstrass.MulContract
 import VerifiedGarbage.Proof.Weierstrass.JacAdd
 import VerifiedGarbage.Proof.Weierstrass.X86_64.NafCache
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.NafDigitRead

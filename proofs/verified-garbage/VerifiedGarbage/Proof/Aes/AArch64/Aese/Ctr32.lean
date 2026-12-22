@@ -26,10 +26,8 @@ import VerifiedGarbage.Proof.Framework.AArch64.Reduce
 meta import VerifiedGarbage.Spec.Gcm.Contract
 meta import VerifiedGarbage.Proof.Framework.AArch64.Spill
 public import VerifiedGarbage.Proof.Aes.AArch64.Encrypt
-public import VerifiedGarbage.Proof.Framework.Bitslice.Sym
 public import VerifiedGarbage.Proof.Aes.Blocks
 meta import VerifiedGarbage.Proof.Aes.AArch64.Encrypt
-meta import VerifiedGarbage.Proof.Framework.Bitslice.Sym
 meta import VerifiedGarbage.Proof.Aes.Blocks
 meta import VerifiedGarbage.Proof.Framework.AArch64.Reduce
 

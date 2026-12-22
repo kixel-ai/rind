@@ -54,8 +54,7 @@ at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
 lines, and whether it is generated, tab-separated, for an auditor's own
 spreadsheet. Review rind's hand-written registrations and helpers in
-`VerifiedGarbage/Artifacts/` and `VgOwned/` directly. The VG importer
-generates the rest of `VerifiedGarbage/` and the `Rind/VgAudit/` pins.
+`VgOwned/` directly. The VG importer generates `VerifiedGarbage/` and the `Rind/VgAudit/` pins.
 Review the imported `TCB/`
 instruction models and `Spec/` contracts as assumptions even though the
 importer checks their provenance. The kernels check the implementations,

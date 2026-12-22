@@ -8,8 +8,8 @@
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
 - `verified-garbage/VerifiedGarbage/` holds VG's ISA models, specs, implementations
-  and proofs. Its `Artifacts/` directory and `verified-garbage/VgOwned/` hold
-  rind's registrations and shared proofs, with the axiom pins in `Rind/VgAudit/`.
+  and proofs. `verified-garbage/VgOwned/` holds rind's registrations and
+  shared proofs, with the axiom pins in `Rind/VgAudit/`.
   See also `verified-garbage/RindIsa/`, rind's extension of them and its programs,
   with `rind-asm`; and `verified-garbage/Cosim/`, the cosimulation of both,
   which [verified-garbage's models](vg.md#verified-garbages-models) describes.
