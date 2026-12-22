@@ -343,21 +343,20 @@ theorem rsa_oaep_decrypt_panic_free (h : Runs) {L : Nat} (hs : HashSpec inst H B
     (hnew : inst.new ⦃ c => CAbs [] c ⦄) (hz : inst.zeroed_output ⦃ d => outLen d.algorithm = L ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) (held : low.entry.Entry.assert_held = ok ())
 -- BEGIN x86_64
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (hi : IfmaCheckReturns)
 -- END x86_64
     (dk : high.oaep.DecryptingKey) (ha : dk.public.algorithm = high.oaep.algorithmFor inst)
     (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
 -- BEGIN x86_64
     (hp : MontProducts ((N.size + 63) / 64))
-    (hcrt : dk.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32))
+    (hcrt : dk.key.ifma.w = 0#usize → CrtProducts adx (keyWords P Q))
 -- END x86_64
 -- aarch64:     (hcrt : dk.key.p.used.val = 16 ∨ dk.key.p.used.val = 32)
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
     PanicFree (dk.decrypt ciphertext label) :=
 -- BEGIN x86_64
-  .of_spec (rsa_oaep_decrypt_spec h hs hnew hz hL hmax held t hadx hi dk ha N E D P Q DP DQ QI hk hp hcrt ciphertext label hl)
+  .of_spec (rsa_oaep_decrypt_spec h hs hnew hz hL hmax held adx hadx hi dk ha N E D P Q DP DQ QI hk hp hcrt ciphertext label hl)
 -- END x86_64
 -- aarch64:   .of_spec (rsa_oaep_decrypt_spec h hs hnew hz hL hmax held dk ha N E D P Q DP DQ QI hk hcrt ciphertext label hl)
 

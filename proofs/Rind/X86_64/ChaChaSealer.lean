@@ -78,7 +78,7 @@ private theorem updates (streams : StreamRuns) (polys : poly_simd.RunsPoly) (run
     intro tag ht
     have hl : c.length = p.length := by rw [← output hs,vg.length_encrypt _ _ _ _ hk hn]
     simp only [low.ct.public_slice,bind_ok,WP.spec_ok,chacha20poly1305.seal,output hs,ht,
-      chacha20poly1305.macData,chacha20poly1305.pad16,padding,hl]
+      chacha20poly1305.macData,rind.exec.bytesLE_eq,chacha20poly1305.pad16,padding,hl]
   | cons input rest ih =>
     simp only [ChaChaSeals,aead.Sealer.update,aead.ChaChaState.update]
     by_cases big : limit < p.length + input.length

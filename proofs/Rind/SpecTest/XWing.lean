@@ -11,7 +11,7 @@ public import Rind.XWing
 (`Rind.SpecTest.MlKem`), and SHA-3 over the bit permutation, both too slow to
 test. The `C` twins below are its functions over ML-KEM's twins and compiled
 after `Rind.SpecTest.Keccak`'s permutation, each proven equal to the
-function it copies. The spec tests (`Rind.SpecTest.Server`) run these.
+function it copies. The spec tests (`Rind.SpecTest.ModelCheck`) run these.
 -/
 
 open scoped Spec.Notations

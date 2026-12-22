@@ -29,7 +29,7 @@ open rind.x86_64.symmetric (aead.AES_128_GCM aead.AES_256_GCM aead.CHACHA20_POLY
 /-- A `u16`'s big-endian bytes are `I2OSP(n, 2)`. -/
 theorem bv_toBE16 (x : U16) :
     bv (x.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8)) = i2osp2 x.val := by
-  simp only [bv, List.map_map, i2osp2]
+  simp only [bv, List.map_map, i2osp2, rind.exec.bytesBE_eq]
   rw [show ((fun x : U8 => x.bv) ∘ @UScalar.mk UScalarTy.U8) = id from rfl, List.map_id]
   congr 1
   apply BitVec.eq_of_toNat_eq

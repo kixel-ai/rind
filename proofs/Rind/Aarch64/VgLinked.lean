@@ -1,6 +1,5 @@
 module
 public import Rind.Aarch64.Sail
-public import Rind.VgAudit
 public import VerifiedGarbage.Proof.Framework.AArch64.Call
 public import VerifiedGarbage.Proof.Framework.AArch64.Exec
 public import VerifiedGarbage.Proof.Framework.AArch64.Syms

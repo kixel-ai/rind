@@ -171,8 +171,9 @@ theorem sha512_after (st : mid.sha2.Sha512State) (B m : List U8)
   rw [hh, hn, ← rind.spec.compress_append _ _ _ (by omega), ← rind.spec.pad_append _ _ (by omega)]
   rfl
 
-theorem map_mk_bv (l : List U8) : (bv l).map (fun b => (⟨b⟩ : U8)) = l := by
-  simp [bv, List.map_map, Function.comp_def]
+theorem bv_sha512 (p : List U8) :
+    bv (rind.spec.sha512 p) = rind.spec.slhdsa.sha512 (bv p) :=
+  rind.spec.sha512_bv p
 
 /-- `out[..n]` after `sha2_one`'s SHA-256 tail: the first `n` bytes of
 SHA-256 of `B || buffer[..total]`, where `B` is what `st` has absorbed. -/
@@ -228,9 +229,7 @@ private theorem sha512_tail (h512 : RunsSha512) (st : mid.sha2.Sha512State) (B :
   have ha1l : n.val ≤ a1.val.length := by rw [a1.property]; simp; omega
   have hv := nodeBytes_copy n.val hn out (back2 s7) a1.val ha1l
     (by rw [hback2, hs7, Array.val_to_slice])
-  rw [hv, ha1, sha512_after _ _ _ hs hB, hs6,
-    Array.val_to_slice, rind.spec.slhdsa.sha512, map_mk_bv]
-  rfl
+  rw [hv, ha1, sha512_after _ _ _ hs hB, hs6, Array.val_to_slice, bv_sha512]
 
 /-- One input's `F`, `H`, or `T_l` under SHA-2, from the hasher's states. -/
 theorem sha2_one_spec (hb : Sha256Blocks) (h512 : RunsSha512) {X PK SK : Type}

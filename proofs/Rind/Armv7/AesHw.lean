@@ -225,7 +225,7 @@ theorem load_drop (l : List (BitVec 8)) (q : Nat) (hl : 16 * q + 16 ≤ l.length
 theorem ofNat_digits (n : Nat) (l : List (BitVec 8)) :
     BitVec.ofNat 128 (Nat.ofDigits 256 ((l.drop n).map BitVec.toNat)) = leBytesToQuad32 (l.drop n) := by
   apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_ofNat, leBytesToQuad32, BitVec.toNat_setWidth, rind.spec.toNat_fromLEBytes]
+  rw [BitVec.toNat_ofNat, leBytesToQuad32, rind.exec.packLE_eq, BitVec.toNat_setWidth, rind.spec.toNat_fromLEBytes]
 
 theorem digits_div (l : List (BitVec 8)) (hl : 16 ≤ l.length) :
     Nat.ofDigits 256 (l.map BitVec.toNat) / 2 ^ 128 = Nat.ofDigits 256 ((l.drop 16).map BitVec.toNat) := by

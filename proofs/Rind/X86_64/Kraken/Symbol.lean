@@ -66,8 +66,17 @@ theorem PackedRead.symbol {m : SymOp} {i j}
 /-- Translate RIP-relative loads with the displacement from the linked text. -/
 def translateLoad (offset : BitVec 32) : (i : Instr) → Option { j // SymbolLoad i j offset }
   | .xload .paddd d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.add d)⟩
+  | .xload .paddw d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.addW d)⟩
+  | .xload .pxor d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.xor d)⟩
+  | .xload .por d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.or d)⟩
+  | .xload .pand d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.and d)⟩
   | .xload .pshufb d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.shuffle d)⟩
   | .vbinSym .vpaddd l d r m => some ⟨_, PackedRead.symbol (m := m) (.vadd l d r)⟩
+  | .vbinSym .vpaddw l d r m => some ⟨_, PackedRead.symbol (m := m) (.vaddW l d r)⟩
+  | .vbinSym .vpxor l d r m => some ⟨_, PackedRead.symbol (m := m) (.vxor l d r)⟩
+  | .vbinSym .vpor l d r m => some ⟨_, PackedRead.symbol (m := m) (.vor l d r)⟩
+  | .vbinSym .vpand l d r m => some ⟨_, PackedRead.symbol (m := m) (.vand l d r)⟩
+  | .vbinSym .vpandn l d r m => some ⟨_, PackedRead.symbol (m := m) (.vandn l d r)⟩
   | .vbinSym .vpshufb l d r m => some ⟨_, PackedRead.symbol (m := m) (.vshuffle l d r)⟩
   | .xload .movdqa r (.sym m) =>
     some ⟨.avx .W64 .W128 (.movdqa (.avx (x r)) (.mem (rip offset))), m, rfl, by

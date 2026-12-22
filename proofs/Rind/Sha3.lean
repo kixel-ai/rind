@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.Sha3
 public import Rind.Keccak
 public import Rind.HashSpec
 public import Mathlib.Tactic.LinearCombination
@@ -24,70 +25,6 @@ namespace rind.spec
 
 open Spec Spec.SHA3
 open scoped Spec.Notations
-
-/-- The state's bytes: each lane's, least significant first. -/
-def stateBytes (L : List (BitVec 64)) : List Byte := L.flatMap BitVec.toLEBytes
-
-/-- The 25 lanes whose bytes are `S`. -/
-def stateLanes (S : List Byte) : List (BitVec 64) :=
-  (List.range 25).map fun i => (BitVec.fromLEBytes ((S.drop (8 * i)).take 8)).setWidth 64
-
-/-- KECCAK-f[1600] on the state's bytes. -/
-def keccakF (S : List Byte) : List Byte := stateBytes (keccak 24 (stateLanes S))
-
-/-- `S` with `B` XORed into it from byte `off`. -/
-def xorAt (S : List Byte) (off : Nat) (B : List Byte) : List Byte :=
-  S.mapIdx fun i x => if off ≤ i ∧ i < off + B.length then x ^^^ B[i - off]! else x
-
-/-- Appendix B.2's padding of `M` to whole `R`-byte blocks: the byte `d`, which
-holds the suffix bits and the first padding bit, zeros, and the last
-padding bit, the top bit of the last byte. -/
-def keccakPad (R : Nat) (d : Byte) (M : List Byte) : List Byte :=
-  let q := R - M.length % R
-  xorAt (M ++ d :: List.replicate (q - 1) 0) (M.length + q - 1) [0x80]
-
-/-- The state after absorbing each whole `R`-byte block of `P` into `S`. -/
-def absorb (R : Nat) (S P : List Byte) : List Byte :=
-  (blocks R P).foldl (fun S B => keccakF (xorAt S 0 B)) S
-
-/-- `n` bytes squeezed from `S`: `R` from it, then `R` from each KECCAK-f of it
-in turn. -/
-def squeeze (R n : Nat) (S : List Byte) : List Byte :=
-  (List.range n).map fun k => (keccakF^[k / R] S)[k % R]!
-
-/-- Share each output block across its bytes when executing the specification. -/
-def squeezeCached (R n : Nat) (S : List Byte) : List Byte :=
-  let states := ((List.range (n / R)).scanl (fun s _ => keccakF s) S).toArray
-  (List.range n).map fun k => (states[k / R]!)[k % R]!
-
-@[csimp] theorem compile_squeeze : squeeze = squeezeCached := by
-  funext R n S
-  unfold squeeze squeezeCached
-  refine List.map_congr_left fun k hk => ?_
-  have h := Nat.div_le_div_right (List.mem_range.mp hk).le (c := R)
-  rw [getElem!_pos _ (k / R) (by simp; omega), List.getElem_toArray, List.getElem_scanl]
-  have e (l : List Nat) (s : List Byte) :
-      l.foldl (fun t _ => keccakF t) s = keccakF^[l.length] s := by
-    induction l generalizing s with
-    | nil => rfl
-    | cons _ _ ih => exact ih _
-  rw [e, List.length_take, List.length_range, min_eq_left h]
-
-/-- The sponge at rate `R` bytes: `n` bytes of `M` padded with `d`. -/
-def sponge (R : Nat) (d : Byte) (M : List Byte) (n : Nat) : List Byte :=
-  squeeze R n (absorb R (List.replicate 200 0) (keccakPad R d M))
-
-/-- The pad byte of SHA-3: suffix `01`, then the first padding bit. -/
-def sha3Pad : Byte := 0x06
-
-/-- The pad byte of SHAKE: suffix `1111`, then the first padding bit. -/
-def shakePad : Byte := 0x1f
-
-def sha3_256 (M : List Byte) : List Byte := sponge 136 sha3Pad M 32
-def sha3_384 (M : List Byte) : List Byte := sponge 104 sha3Pad M 48
-def sha3_512 (M : List Byte) : List Byte := sponge 72 sha3Pad M 64
-def shake128 (M : List Byte) (n : Nat) : List Byte := sponge 168 shakePad M n
-def shake256 (M : List Byte) (n : Nat) : List Byte := sponge 136 shakePad M n
 
 /-! ## The state's bits -/
 
@@ -115,7 +52,7 @@ theorem testBit_flatMap_toLEBytes (L : List (BitVec 64)) (k t : Nat) (ht : t < 8
 theorem bitsOf_stateBytes (L : List (BitVec 64)) : bitsOf (stateBytes L) = lanesToString L := by
   ext i hi
   simp only [b] at hi
-  simp only [bitsOf, lanesToString, Vector.getElem_ofFn, stateBytes]
+  simp only [bitsOf, lanesToString, Vector.getElem_ofFn, stateBytes, exec.bytesLE_eq]
   rw [testBit_flatMap_toLEBytes _ _ _ (by omega), BitVec.getElem!_eq_testBit_toNat,
     ← BitVec.getLsbD]
   congr 2 <;> omega
@@ -123,7 +60,7 @@ theorem bitsOf_stateBytes (L : List (BitVec 64)) : bitsOf (stateBytes L) = lanes
 theorem lanesToString_stateLanes (S : List Byte) : lanesToString (stateLanes S) = bitsOf S := by
   ext i hi
   simp only [b] at hi
-  simp only [bitsOf, lanesToString, Vector.getElem_ofFn, stateLanes]
+  simp only [bitsOf, lanesToString, Vector.getElem_ofFn, stateLanes, exec.packLE_eq]
   rw [List.getElem!_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by omega)]
   simp only [Option.map_some, Option.getD_some, BitVec.getLsbD_setWidth]
   rw [decide_eq_true (show i % 64 < 64 by omega), Bool.true_and]
@@ -205,7 +142,7 @@ theorem getElem!_xorAt (S : List Byte) (off : Nat) (B : List Byte) (i : Nat) (hi
 
 theorem length_keccakRound (rc : BitVec 64) (L : List (BitVec 64)) :
     (keccakRound rc L).length = 25 := by
-  simp [keccakRound]
+  simp [keccakRound, keccakRoundWith]
 
 @[simp] theorem length_keccakF (S : List Byte) : (keccakF S).length = 200 := by
   simp [keccakF, stateBytes, keccak, length_keccakRound]
@@ -505,7 +442,7 @@ theorem getElem_SPONGE (R ℓ r : Nat) (hR : 0 < R) (hr8 : r = 8 * R) (d : Byte)
   rw [← bitsOf_absorb R hR (keccakPad R d M) _ (by rw [length_keccakPad R hR, ← hpl])
     (fun i hi => getElem_padded R ℓ hR d sfx hℓ hd M i hi)]
   rw [← bitsOf_iterate_keccakF]
-  simp only [bitsOf, Vector.getElem_ofFn, Nat.sub_zero, sponge, squeeze]
+  simp only [bitsOf, Vector.getElem_ofFn, Nat.sub_zero, sponge, squeeze, exec.iterate_eq]
   generalize absorb R (List.replicate 200 0) (keccakPad R d M) = S
   have hm : ((List.range n).map fun k => (keccakF^[k / R] S)[k % R]!)[j / 8]! =
       (keccakF^[j / 8 / R] S)[j / 8 % R]! := by
@@ -522,7 +459,7 @@ theorem bitsToBytes_KECCAK (R ℓ : Nat) (hR : 8 < R ∧ R < 200) (d : Byte) (sf
     (M : List Byte) (n : Nat) (hc : 0 < 1600 - 8 * R ∧ 1600 - 8 * R < 1536) :
     (bitsToBytes (KECCAK (1600 - 8 * R) (bytesToBits (toB M) ‖ sfx) (8 * n) hc)).toList =
       sponge R d M n := by
-  apply List.ext_getElem (by simp [sponge, squeeze])
+  apply List.ext_getElem (by simp [sponge, squeeze, exec.iterate_eq])
   intro k hk1 hk2
   simp only [Vector.length_toList] at hk1
   rw [Vector.getElem_toList]

@@ -17,55 +17,35 @@ are FIPS 186-5's ECDSA over them, proven equal to `nist.ecdsaSign` and
 
 namespace rind.spec.nist
 
-/-- `inv`, by ZMod's inverse. -/
-def invC (p a : Nat) : Nat := if a < p then ((a : ZMod p)⁻¹).val else 0
+theorem coeff_eq (r : Nat) (s t : Int) (r' : Nat) (s' t' : Int) :
+    coeff r s r' s' = (Nat.xgcdAux r s t r' s' t').2.1 := by
+  rw [coeff]
+  split
+  · subst r; simp
+  · rw [Nat.xgcdAux_rec (by omega)]
+    exact coeff_eq _ _ _ _ _ _
+termination_by r
+decreasing_by exact Nat.mod_lt _ (by omega)
 
-/-- `add`, with `invC` for `inv`. -/
-def addC (p : Nat) : Point → Point → Point
-  | none, q => q
-  | P, none => P
-  | some (x1, y1), some (x2, y2) =>
-    if x1 = x2 then
-      if y1 = y2 ∧ y1 ≠ 0 then
-        let m := (3 * (x1 ^ 2 % p) % p + (p - 3)) % p * invC p (2 * y1 % p) % p
-        let x3 := sub p (m ^ 2 % p) (2 * x1 % p)
-        let y3 := sub p (m * sub p x1 x3 % p) y1
-        some (x3, y3)
-      else none
-    else
-      let m := sub p y2 y1 * invC p (sub p x2 x1) % p
-      let x3 := sub p (m ^ 2 % p) ((x1 + x2) % p)
-      let y3 := sub p (m * sub p x1 x3 % p) y1
-      some (x3, y3)
+theorem invMod_eq (n a : Nat) : invMod n a = ((a : ZMod n)⁻¹).val := by
+  cases n with
+  | zero => rfl
+  | succ n =>
+    change _ = ((Nat.gcdA (a : ZMod (n+1)).val (n+1) : ZMod (n+1))).val
+    rw [ZMod.val_natCast, invMod, ite_eq_right (by omega), coeff_eq _ _ 0 _ _ 1,
+      ← ZMod.val_intCast, Int.toNat_natCast]
+    rfl
 
-/-- `pow`, by doubling and adding from the scalar's top bit. -/
-def powC (p : Nat) (P : Point) (n : Nat) : Point :=
-  if n = 0 then none
-  else
-    let h := powC p P (n / 2)
-    let d := addC p h h
-    if n % 2 = 0 then d else addC p P d
-termination_by n
-decreasing_by omega
+theorem mulInv_eq (n x a : Nat) : mulInv n x a = ((x : ZMod n) * (a : ZMod n)⁻¹).val := by
+  rw [mulInv, invMod_eq, ZMod.val_mul, ZMod.val_natCast]
 
-/-- `ecdsaSign`, over `powC`. -/
-def ecdsaSignC (p n : Nat) (G : Point) (d k e : Nat) : Option (Nat × Nat) :=
-  match powC p G k with
-  | some (x, _) => some (x % n, (((e + x % n * d : Nat) : ZMod n) * (k : ZMod n)⁻¹).val)
-  | none => none
-
-/-- `ecdsaVerifies`, decided, over `addC` and `powC`. -/
-def ecdsaVerifiesC (p n : Nat) (G Q : Point) (e r s : Nat) : Bool :=
-  decide (0 < r ∧ r < n ∧ 0 < s ∧ s < n) &&
-    match addC p (powC p G (((e : ZMod n) * (s : ZMod n)⁻¹).val))
-        (powC p Q (((r : ZMod n) * (s : ZMod n)⁻¹).val)) with
-    | some (x, _) => x % n == r
-    | none => false
+theorem invC_eq (p a : Nat) : invC p a = if a < p then ((a : ZMod p)⁻¹).val else 0 := by
+  rw [invC, invMod_eq]
 
 variable {p : Nat} [Fact p.Prime]
 
 theorem inv_eq_invC (a : Nat) : inv p a = invC p a := by
-  unfold invC
+  rw [invC_eq]
   split_ifs with h
   · have := inv_val (p := p) (a : ZMod p)
     rwa [ZMod.val_natCast_of_lt h] at this
@@ -107,13 +87,14 @@ theorem pow_eq_powC (hb2 : (b + 2) % p ≠ 0) (hb2' : (b + (p - 2)) % p ≠ 0) {
 theorem ecdsaSign_eq_ecdsaSignC (hb2 : (b + 2) % p ≠ 0) (hb2' : (b + (p - 2)) % p ≠ 0) {G : Point}
     (hG : OnCurve p b G) (n d k e : Nat) : ecdsaSign p n G d k e = ecdsaSignC p n G d k e := by
   rw [ecdsaSign, ecdsaSignC, pow_eq_powC hb2 hb2' hG]
+  simp only [mulInv_eq]
   rcases powC p G k with _ | ⟨x, y⟩ <;> rfl
 
 theorem ecdsaVerifies_iff (hb2 : (b + 2) % p ≠ 0) (hb2' : (b + (p - 2)) % p ≠ 0) {G Q : Point}
     (hG : OnCurve p b G) (hQ : OnCurve p b Q) (n e r s : Nat) :
     ecdsaVerifies p n G Q e r s ↔ ecdsaVerifiesC p n G Q e r s = true := by
   rw [ecdsaVerifies, ecdsaVerifiesC, pow_eq_powC hb2 hb2' hG, pow_eq_powC hb2 hb2' hQ, add_eq_addC]
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  simp only [mulInv_eq, Bool.and_eq_true, decide_eq_true_eq]
   constructor
   · rintro ⟨h1, h2, h3, h4, h⟩
     refine ⟨⟨h1, h2, h3, h4⟩, ?_⟩

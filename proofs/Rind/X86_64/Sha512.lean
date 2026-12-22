@@ -19,11 +19,13 @@ namespace rind.x86_64
 
 theorem sha384_initial_spec :
     mid.sha2.Sha384Context.INITIAL ⦃ st => st.h.val = sha384Iv ∧ st.nblocks.val = 0 ⦄ := by
-  simp [mid.sha2.Sha384Context.INITIAL, mid.sha2.Sha512State.with_h, sha384Iv]
+  simp [mid.sha2.Sha384Context.INITIAL, mid.sha2.Sha512State.with_h]
+  rfl
 
 theorem sha512_256_initial_spec :
     mid.sha2.Sha512_256Context.INITIAL ⦃ st => st.h.val = sha512_256Iv ∧ st.nblocks.val = 0 ⦄ := by
-  simp [mid.sha2.Sha512_256Context.INITIAL, mid.sha2.Sha512State.with_h, sha512_256Iv]
+  simp [mid.sha2.Sha512_256Context.INITIAL, mid.sha2.Sha512State.with_h]
+  rfl
 
 theorem sha384_truncate_spec (a : Std.Array U8 64#usize) :
     mid.sha2.Sha384Context.truncate a ⦃ t => t.val = a.val.take 48 ⦄ := by

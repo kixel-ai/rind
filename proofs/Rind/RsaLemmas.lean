@@ -13,8 +13,8 @@ namespace rind.spec.rsa
 /-! ## Montgomery reduction -/
 
 /-- A Montgomery reduction's result is below twice the modulus: `n·q + a`
-is `R·T` for `q < R` and `a < n²`, with `n < R`. -/
-theorem redc_lt {n q a T R : Nat} (hR : n < R) (hq : q < R) (ha : a < n * n)
+is `R·T` for `q < R` and `a < n·R`. -/
+theorem redc_lt {n q a T R : Nat} (hq : q < R) (ha : a < n * R)
     (heq : n * q + a = R * T) : T < 2 * n := by
   by_contra h
   push Not at h
@@ -23,7 +23,6 @@ theorem redc_lt {n q a T R : Nat} (hR : n < R) (hq : q < R) (ha : a < n * n)
     rcases Nat.eq_zero_or_pos n with rfl | hn
     · simp at ha
     · exact hn)
-  have h3 : n * n ≤ n * R := Nat.mul_le_mul_left _ hR.le
   nlinarith
 
 /-- A Montgomery reduction's result is `a / R` modulo `n`. -/

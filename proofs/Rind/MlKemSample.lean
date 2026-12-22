@@ -78,7 +78,9 @@ abbrev absorbed (M : List Byte) : List Byte :=
 /-- Byte `i` of `SHAKE128(M)`. -/
 def xofByte (M : List Byte) (i : ℕ) : Byte := (keccakF^[i / 168] (absorbed M))[i % 168]!
 
-theorem shake128_map (M : List Byte) (n : ℕ) : shake128 M n = (List.range n).map (xofByte M) := rfl
+theorem shake128_map (M : List Byte) (n : ℕ) : shake128 M n = (List.range n).map (xofByte M) := by
+  simp only [shake128, sponge, squeeze, rind.exec.iterate_eq]
+  rfl
 
 theorem shake128_add (M : List Byte) (n c : ℕ) :
     shake128 M (n + c) = shake128 M n ++ (List.range c).map (fun i => xofByte M (n + i)) := by

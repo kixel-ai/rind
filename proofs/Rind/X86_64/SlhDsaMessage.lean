@@ -118,10 +118,6 @@ private theorem sha512_ctx_new_spec :
   step with sha512_initial_spec as ⟨st, hh, hn⟩
   exact resume_spec _ st hh hn
 
-private theorem bv_sha512 (p : List U8) :
-    bv (rind.spec.sha512 p) = rind.spec.slhdsa.sha512 (bv p) := by
-  simp [rind.spec.slhdsa.sha512, bv, List.map_map, Function.comp_def]
-
 /-- The first `s.length` bytes after copying `s` to the front of `r`. -/
 private theorem take_copy (r s : List U8) (hs : s.length ≤ r.length) :
     (bv (r.setSlice! 0 s)).take s.length = bv s := by
@@ -208,7 +204,7 @@ private theorem mgf1_two (H : List Byte → List Byte) (L m : Nat) (seed : List 
     rind.spec.rsa.mgf1 H L seed m = H (seed ++ (BitVec.ofNat 32 0).toBEBytes) ++
       (H (seed ++ (BitVec.ofNat 32 1).toBEBytes)).take (m - L) := by
   have : (m + L - 1) / L = 2 := Nat.div_eq_of_lt_le (by omega) (by omega)
-  simp only [rind.spec.rsa.mgf1, this]
+  simp only [rind.spec.rsa.mgf1, rind.exec.bytesBE_eq, this]
   rw [show List.range 2 = [0, 1] from rfl, List.flatMap_cons, List.flatMap_cons, List.flatMap_nil,
     List.append_nil, List.take_append, hL, List.take_of_length_le (by rw [hL]; omega)]
 

@@ -3,6 +3,7 @@ public import Rind.X86_64.MlDsa.Funs
 public import Rind.Loop
 public import Rind.MlDsaRounding
 public import Rind.Spec
+import Mathlib.Tactic.IntervalCases
 @[expose] public section
 
 /-!

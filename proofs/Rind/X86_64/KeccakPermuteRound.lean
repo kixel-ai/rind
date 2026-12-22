@@ -83,7 +83,7 @@ theorem nextT_eval (L : Nat → BitVec 64) (c : BitVec 64) :
   rw [show List.range 25 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
     21, 22, 23, 24] from rfl]
   simp only [List.map_cons, List.map_nil, nextT, T.eval, chiT_eval, laneB, colD, colC, src, rho,
-    keccakRound, List.getElem!_cons_succ, List.getElem!_cons_zero, rotateLeft_zero, Nat.reduceAdd,
+    keccakRound, keccakRoundWith, List.getElem!_cons_succ, List.getElem!_cons_zero, rotateLeft_zero, Nat.reduceAdd,
     Nat.reduceMul, Nat.reduceMod, Nat.reduceDiv, ↓reduceIte, Nat.succ_ne_zero, OfNat.ofNat_ne_zero]
 
 /-! ## The round's code, run on terms -/

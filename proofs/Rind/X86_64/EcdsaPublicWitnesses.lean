@@ -147,15 +147,15 @@ theorem p384EcdsaFromScalar (h : Runs) (hv : RunsP384) (held : rind.x86_64.Held)
     hypotheses_of% p384_ecdsa_from_scalar_and_public_key :=
   ⟨h, hv, held, emptyBytes, emptyBytes, trivial⟩
 
-theorem p384EcdsaSign (h : Runs) (hv : RunsP384) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) :
+theorem p384EcdsaSign (h : Runs) (hv : RunsP384) (hs : RunsHmac512) (hf : getrandom.Returns 16#usize) :
     hypotheses_of% p384_ecdsa_sign := by
   obtain ⟨kp, hkp⟩ := p384KeyPair
-  have hd := drbg_spec (sha384_hashSpec hs)
+  have hd := drbg_spec (sha384_hashSpec hs.sha512)
     (key_sha384_spec hs) (by decide)
     ⟨⟨.SHA384, Array.repeat 64#usize 0#u8⟩, by
       simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.ALGORITHM,
         high.digest.SHA384, high.digest.Digest.zeroed]⟩ 48#usize (by decide)
-  exact ⟨h, hv, hd, hf, hs, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
+  exact ⟨h, hv, hd, hf, hs.sha512, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
 
 theorem p521EcdsaGenerate (h : Runs) (held : rind.x86_64.Held)
     (hf : getrandom.Returns 66#usize) : hypotheses_of% p521_ecdsa_generate :=
@@ -165,15 +165,15 @@ theorem p521EcdsaFromScalar (h : Runs) (held : rind.x86_64.Held) :
     hypotheses_of% p521_ecdsa_from_scalar_and_public_key :=
   ⟨h, held, emptyBytes, emptyBytes, trivial⟩
 
-theorem p521EcdsaSign (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) :
+theorem p521EcdsaSign (h : Runs) (hs : RunsHmac512) (hf : getrandom.Returns 16#usize) :
     hypotheses_of% p521_ecdsa_sign := by
   obtain ⟨kp, hkp⟩ := p521KeyPair
-  have hd := drbg_spec (sha512_hashSpec hs)
+  have hd := drbg_spec (sha512_hashSpec hs.sha512)
     (key_sha512_spec hs) (by decide)
     ⟨⟨.SHA512, Array.repeat 64#usize 0#u8⟩, by
       simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM,
         high.digest.SHA512, high.digest.Digest.zeroed]⟩ 66#usize (by decide)
-  exact ⟨h, hd, hf, hs, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
+  exact ⟨h, hd, hf, hs.sha512, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
 
 theorem p256SigningPkcs8 (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
     hypotheses_of% p256_signing_pkcs8_panic_free :=

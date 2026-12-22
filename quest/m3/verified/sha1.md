@@ -18,7 +18,3 @@ The block functions sit below the padding and HMAC code that `proofs/` already p
   `Rind/Aarch64/Sha1NohwRoutine.lean` proves the routine's `Contract` from entry through RET for any image holding the release words, which `Sha1NohwCheck.lean` checks against the release symbol. The Rust binding remains, as the next slice: `sha1_compress_blocks` dispatches to both aws-lc routines and stays opaque to the translation until the wrapper-axiom generator accepts ArmPilot contracts and binds it to both.
 - [The portable and microcontroller proofs](https://github.com/kixel-ai/rind/pull/1853) use `Rind/Portable/Sha1Compress.lean` and its generated MCU copy for `low/generic/sha1.rs`. Both `ShaBlocks.lean` modules use the compression theorem for full blocks and padding. Their `Sha1Blocks` hypotheses now require only the entry checks. The portable marks still need fresh kernel replay before publication.
 - Upstream: offering this work to awslabs/s2n-bignum belongs to [upstream-reports](/quest/m5/upstream-reports.md), parked in m5; this quest offers nothing upstream, and reports a bug it finds as [CONTRIBUTING.md](/CONTRIBUTING.md#upstream) says (maintainer, 2026-12-04, [kixel-ai/rind#1516](https://github.com/kixel-ai/rind/pull/1516)).
-
-## Required
-
-- [/quest/m1/sha1-spec-grounding.md](/quest/m1/sha1-spec-grounding.md) - ground the SHA-1, SHA-256 and MD5 specifications

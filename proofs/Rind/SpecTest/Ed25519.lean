@@ -1,5 +1,7 @@
 module
-public import Rind.SpecTest.Upstream
+public import Rind.Exec.Ed25519Test
+public import Rind.Ed25519
+public import Rind.SpecTest.Nist
 public import Mathlib.FieldTheory.Finite.Basic
 @[expose] public section
 
@@ -18,7 +20,7 @@ The spec's signing and verification take `edPow`, which adds its point once
 per unit of its exponent, too slowly to run, and `edMul`, so `publicKeyWith`,
 `signWith`, and `verifiesWith` restate them over
 any group operations, proven to be them at `edPow` and `edMul`; the spec
-tests (`Rind.SpecTest.Server`) run them over `Rind.SpecTest.Upstream`'s.
+tests (`Rind.SpecTest.Server`) run them over `Rind.Exec.Upstream`'s.
 -/
 
 open Aeneas Aeneas.Std
@@ -80,29 +82,6 @@ theorem p25519_prime : Nat.Prime p25519 := by
   exact p25519Prime.prime_57896044618658097711785492504343953926634992332820282019728792003956564819949
 
 instance : Fact (Nat.Prime p25519) := ⟨p25519_prime⟩
-
-instance : DecidablePred edOnCurve := fun P => by unfold edOnCurve; infer_instance
-
-/-- A square root of -1 mod p: 2^((p - 1) / 4). -/
-def sqrtM1 : Nat := 19681161376707505956807079304988542015446066515923890162744021073123829784752
-
-/-- The point RFC 8032 section 5.1.3 decodes `n` to, before its checks. -/
-def edCandidate (n : Nat) : EdPoint :=
-  let p := p25519
-  let y := n % 2 ^ 255
-  let u := (y * y + (p - 1)) % p
-  let v := (d25519 * (y * y % p) + 1) % p
-  let w := u * nist.invC p v % p
-  let r := powMod p 256 w ((p + 3) / 8)
-  let x0 := if r * r % p = w then r else r * sqrtM1 % p
-  let x := if x0 % 2 = n / 2 ^ 255 % 2 then x0 else (p - x0) % p
-  ((x : Int), (y : Int))
-
-/-- `edDecode`, computed: the candidate, if it is a point of the group that
-encodes as `n`. -/
-def decodeC (n : Nat) : Option EdPoint :=
-  let P := edCandidate n
-  if edOnCurve P ∧ edEncode P = n then some P else none
 
 local notation "Fp" => ZMod p25519
 
@@ -242,7 +221,7 @@ theorem candidate_eq {n : Nat} {P : EdPoint} (hP : edOnCurve P) (hn : edEncode P
     rw [hv]; simp only [natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_one]; ring
   have hvlt : v < p25519 := Nat.mod_lt _ (by decide)
   have hinv : (nist.invC p25519 v : Fp) = (v : Fp)⁻¹ := by
-    simp only [nist.invC, hvlt, ↓reduceIte, ZMod.natCast_val, ZMod.cast_id', id_eq]
+    simp only [nist.invC_eq, hvlt, ↓reduceIte, ZMod.natCast_val, ZMod.cast_id', id_eq]
   set w := (yn * yn + (p25519 - 1)) % p25519 * nist.invC p25519 v % p25519 with hw
   have hwF : (w : Fp) = X ^ 2 := by
     rw [hw]
@@ -318,31 +297,23 @@ theorem decodeC_spec (n : Nat) :
     | some P =>
       exact absurd ⟨P, by dsimp only [decodeC] at h; split_ifs at h with hc; cases h; exact hc⟩ hn⟩
 
-/-- `ed25519PublicKey`, over the group power `pow`. -/
-def publicKeyWith (pow : EdPoint → Nat → EdPoint) (seed : List U8) : List U8 :=
-  leBytesOf 32 (edEncode (pow edB (ed25519Scalar seed)))
+private theorem leNumC_eq (bs : List U8) : leNat bs = leNumC (bs.map (·.bv)) := by
+  rw [leNat, leNumC, exec.digits_eq, List.map_map]; rfl
 
-theorem publicKey_eq (seed : List U8) : ed25519PublicKey seed = publicKeyWith edPow seed := rfl
+private theorem leBytesC_eq (k n : Nat) : (leBytesOf k n).map (·.bv) = leBytesC k n := by
+  rw [leBytesOf, leBytesC, List.map_map]; rfl
 
-/-- `ed25519Sign`, over the group power `pow`. -/
-def signWith (pow : EdPoint → Nat → EdPoint) (seed msg : List U8) : List U8 :=
-  let r := leNat (sha512 ((sha512 seed).drop 32 ++ msg)) % n25519
-  let R := leBytesOf 32 (edEncode (pow edB r))
-  let k := leNat (sha512 (R ++ publicKeyWith pow seed ++ msg)) % n25519
-  R ++ leBytesOf 32 ((k * ed25519Scalar seed + r) % n25519)
+theorem publicKey_eq (seed : List U8) : (ed25519PublicKey seed).map (·.bv) = publicKeyWith edPow (seed.map (·.bv)) := by
+  simp only [ed25519PublicKey, publicKeyWith, ed25519Scalar, ed25519ScalarC,
+    leBytesC_eq, leNumC_eq, List.map_take, sha512_bv]
 
-theorem sign_eq (seed msg : List U8) : ed25519Sign seed msg = signWith edPow seed msg := rfl
-
-/-- `ed25519Verifies`, decided, over the group power `pow` and product `mul`. -/
-def verifiesWith (pow : EdPoint → Nat → EdPoint) (mul : EdPoint → EdPoint → EdPoint) (A : EdPoint)
-    (key msg sig : List U8) : Bool :=
-  sig.length == 64 && decide (leNat (sig.drop 32) < n25519) &&
-    leNat (sig.take 32) ==
-      edEncode (mul (pow (edNeg A) (leNat (sha512 (sig.take 32 ++ key ++ msg)) % n25519))
-        (pow edB (leNat (sig.drop 32))))
+theorem sign_eq (seed msg : List U8) : (ed25519Sign seed msg).map (·.bv) =
+    signWith edPow (seed.map (·.bv)) (msg.map (·.bv)) := by
+  simp only [ed25519Sign, signWith, List.map_append, publicKey_eq, ed25519Scalar,
+    ed25519ScalarC, leBytesC_eq, leNumC_eq, List.map_take, List.map_drop, sha512_bv]
 
 theorem verifies_iff (A : EdPoint) (key msg sig : List U8) :
-    ed25519Verifies A key msg sig ↔ verifiesWith edPow edMul A key msg sig = true := by
-  simp [ed25519Verifies, verifiesWith, and_assoc]
+    ed25519Verifies A key msg sig ↔ verifiesWith edPow edMul A (key.map (·.bv)) (msg.map (·.bv)) (sig.map (·.bv)) = true := by
+  simp [ed25519Verifies, verifiesWith, and_assoc, leNumC_eq, List.map_take, List.map_drop]
 
 end rind.spec

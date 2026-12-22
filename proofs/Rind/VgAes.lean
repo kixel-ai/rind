@@ -138,7 +138,7 @@ private theorem wordBytes_rcon (j : Nat) (hj : 0 < j) (hmax : j ≤ 10) :
 
 private theorem wordBytes_initial (raw : List (BitVec 8)) {j : Nat} (hj : j < raw.length / 4) :
     wordBytes (seqNat8ToSeqNat32LE raw)[j]! = (raw.drop (4 * j)).take 4 := by
-  rw [seqNat8ToSeqNat32LE, getElem!_range_map _ hj]
+  rw [seqNat8ToSeqNat32LE, rind.exec.packLE_eq, getElem!_range_map _ hj]
   apply List.ext_getElem
   · simp [wordBytes]; omega
   · intro i hi hi'

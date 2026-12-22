@@ -54,7 +54,7 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # quest/m2/tcb/spec-grounding/, or on a GitHub issue while no audited spec covers it
 # (rind#2446 for the AES modes).
 SPECS_AWAITING_GROUNDING = {
-    "Rind.Spec": (
+    "Rind.Exec.ChaCha": (
         "RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header "
         "protection, and draft-irtf-cfrg-xchacha",
         (
@@ -74,18 +74,22 @@ SPECS_AWAITING_GROUNDING = {
             "rind.spec.ecdsaP521Verifies",
         ),
     ),
-    "Rind.HashSpec": (
-        "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5 and RFC 8018's PBKDF2",
+    "Rind.Exec.HashSpec": ("RFC 8018's PBKDF2", ("rind.spec.pbkdf2",)),
+    "Rind.Exec.HpkeSpec": (
+        "RFC 9180's HPKE suite-ID encodings and ExtractAndExpand, its DHKEM scalar derivation, "
+        "and draft-ietf-hpke-pq's labeled SHAKE256 seed derivation",
         (
-            "rind.spec.pad",
-            "rind.spec.sha1",
-            "rind.spec.sha256.hash",
-            "rind.spec.md5",
-            "rind.spec.pbkdf2",
+            "rind.spec.hpke.deriveSeedInput",
+            "rind.spec.hpke.extractAndExpand",
+            "rind.spec.hpke.deriveX25519",
+            "rind.spec.hpke.deriveX448",
+            "rind.spec.hpke.scalarValue",
+            "rind.spec.hpke.candidate",
+            "rind.spec.hpke.deriveNist",
+            "rind.spec.hpke.kemSuiteId",
+            "rind.spec.hpke.hpkeSuiteId",
         ),
     ),
-    "Rind.HolSha1": ("rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml", ("rind.spec.holSha1",)),
-    "Rind.HpkeSpec": ("RFC 9180's HPKE key schedule", ("rind.spec.hpke",)),
     # Rind.RsaPssHacl proves RSASSA-PSS, with EMSA-PSS, MGF1, OS2IP, I2OSP and
     # RSAVP1, equal to Rind.Hacl.RsaPss, which transliterates HACL*'s
     # specs/Spec.RSAPSS.fst at f557259007db9933442dde10aa995c1b00bd3446, for
@@ -94,35 +98,44 @@ SPECS_AWAITING_GROUNDING = {
     # stays (https://github.com/kixel-ai/rind/issues/2444), and it specifies
     # neither RSASSA-PKCS1-v1_5 nor RSAES-OAEP, which no quest grounds yet.
     "Rind.Rsa": (
+        "RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP",
+        (
+            "rind.spec.rsa.rsassaPkcs1v15Verify",
+            "rind.spec.rsa.rsassaPkcs1v15Sign",
+            "rind.spec.rsa.rsaesOaepDecrypt",
+            "rind.spec.rsa.rsaesOaepEncrypt",
+        ),
+    ),
+    "Rind.Exec.Rsa": (
         "RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation",
         (
             "rind.spec.rsa.rsasp1Crt",
             "rind.spec.rsa.emsaPkcs1v15Encode",
-            "rind.spec.rsa.rsassaPkcs1v15Verify",
-            "rind.spec.rsa.rsassaPkcs1v15Sign",
             "rind.spec.rsa.digestInfoSha1",
             "rind.spec.rsa.digestInfoSha256",
             "rind.spec.rsa.digestInfoSha384",
             "rind.spec.rsa.digestInfoSha512",
             "rind.spec.rsa.emeOaepEncode",
             "rind.spec.rsa.emeOaepDecode",
-            "rind.spec.rsa.rsaesOaepDecrypt",
-            "rind.spec.rsa.rsaesOaepEncrypt",
         ),
     ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
-    "Rind.Curve448": ("RFC 7748's X448 and RFC 8032's Ed448", None),
-    "Rind.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
-    "Rind.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
+    "Rind.Curve448": (
+        "RFC 7748's X448 and RFC 8032's Ed448",
+        ("rind.spec.ed448Sign", "rind.spec.ed448Verifies", "rind.spec.rfcx448"),
+    ),
+    "Rind.Exec.Curve448": ("RFC 7748's X448 and RFC 8032's Ed448", None),
+    "Rind.Exec.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
+    "Rind.Exec.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
     # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32
     # bytes, is grounded in HACL*'s `Spec.Agile.CTR` (`Rind.HaclAesEq`).
-    "Rind.AesModes": (
+    "Rind.Exec.AesModes": (
         "SP 800-38A's CTR mode at every counter width, its CBC mode, and RFC 5652's PKCS#7 padding",
         tuple(f"rind.vale.{name}" for name in (
             "ctrBlock", "aesCtr", "cbcEncrypt", "cbcDecrypt", "pkcs7Pad", "pkcs7Unpad",
         )),
     ),
-    "Rind.AesKw": ("SP 800-38F's KW and KWP", None),
+    "Rind.Exec.AesKw": ("SP 800-38F's KW and KWP", None),
     "Rind.GcmSpec": ("SP 800-38D's truncated GCM tags", ("rind.vale.gcmDecryptTrunc",)),
     "Rind.Der.EcdsaSig": ("X.690's DER of ECDSA signatures", None),
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
