@@ -555,6 +555,8 @@ def compares(hol, arch):
 
 
 def compare_drivers(folder, arch, blocks, table):
+    # AArch64's theorems state the machine's own runs on Arm's Sail model.
+    proven = "sail" if arch == "aarch64" else "correct"
     module = f"Rind.{arch.capitalize()}.CompareBridge"
     ns = f"rind.{arch}"
     suffix = "spec_generated" if arch == "aarch64" else "generated"
@@ -562,7 +564,7 @@ def compare_drivers(folder, arch, blocks, table):
         declaration(
             folder, arch.capitalize(), f"Compare{kind.capitalize()}",
             f"Rind.{arch.capitalize()}.AssemblyProof" if kind == "fixed" else module, f"{ns}.{name}_{suffix}",
-            path, f"{ns}.compare.{name}_correct", f"{ns}.low.{arch}.cpu.{name}", "_",
+            path, f"{ns}.compare.{name}_{proven}", f"{ns}.low.{arch}.cpu.{name}", "_",
             f"{ns}.compare.{kind}Binding {roles}",
             link=(table, "compare16", "a b", "", "", fixed_proof(arch)) if kind == "fixed" else None,
         )
@@ -768,7 +770,7 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
         drivers.append(declaration(
             folder, "Aarch64", stem, arm_module, f"rind.aarch64.{symbol}_spec_generated",
             f"rind::low::aarch64::chacha20poly1305::{symbol}",
-            f"rind.aarch64.chacha20poly1305asm.{direction}_correct", f"{chacha_ns}.{direction}Call", "inout",
+            f"rind.aarch64.chacha20poly1305asm.{direction}_sail", f"{chacha_ns}.{direction}Call", "inout",
             f"{chacha_ns}.binding " + " ".join("." + reg for reg in regs) + f" {counter_at} {nonce_at}",
             link=(arm, "chacha" + direction.capitalize(), "key nonce aad inout", "hl ha", "hl ha", proof),
             bounds=" (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63)",

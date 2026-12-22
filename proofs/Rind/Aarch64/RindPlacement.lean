@@ -18,8 +18,6 @@ theorem wordPc_dest (p : Addr) (i j : Nat) :
     show ((4 * i : Nat) : Int) + 4 * ((j : Int) - i) = ((4 * j : Nat) : Int) by omega,
     BitVec.ofInt_natCast]
 
-def inlineObject (c : Prog isa) : Object := ⟨layout c 0⟩
-
 variable {im : Image} {c : Object} {p r : Addr}
 
 theorem LoadedCode.word (h : LoadedCode im c p) {i : Nat} {ins : Instr} {is : List Instr} {w : Nat}
@@ -249,6 +247,25 @@ theorem LoadedCode.function {c : Prog isa} (h : LoadedCode im c p) (ok : placed 
   unfold placed at ok
   split at ok
   · next n body => exact h.finish n (of_decide_eq_true ok) (h.place body)
+  · contradiction
+
+/-- A loaded inline block places `c` through its last word. No inline block
+has a relocation. -/
+def InlinePlaced (c : Prog isa) : Prop :=
+  ∀ {im : Image} {p : Addr}, LoadedCode im (inlineObject c) p →
+    ∃ ws, layout c 0 = some (ws, []) ∧ Layout im c p (wordPc p ws.length)
+
+/-- `InlinePlaced`, checked against the emitted words. -/
+def placedInline (c : Prog isa) : Bool :=
+  match layout c 0 with
+  | some (ws, []) => decide (placeAt (inlineObject c) c 0 = some ws.length)
+  | _ => false
+
+theorem inlinePlaced {c : Prog isa} (ok : placedInline c) : InlinePlaced c := by
+  intro im p h
+  unfold placedInline at ok
+  split at ok
+  · next ws obj => exact ⟨ws, obj, h.place (of_decide_eq_true ok)⟩
   · contradiction
 
 end ArmPilot.Routine

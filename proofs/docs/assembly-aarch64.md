@@ -56,7 +56,8 @@
   stays below 256. Both blocks return zero exactly for equal inputs over
   the compared length. `CompareBinding.lean` binds the register pairs.
   `CompareBridge.lean` binds the byte reads to the Rust arguments and the
-  low byte to the `u8` result.
+  low byte to the `u8` result. `CompareSail.lean` lifts both to Arm's Sail
+  model up to the word after each block, which the generated bindings read.
 
 - `Rind/Aarch64/BignumEqCt.lean` proves `VG.ConstantTime` for s2n-bignum's
   `bignum_eq` inline block, `RindIsa/AArch64/BignumEq.lean`, through its
@@ -239,7 +240,9 @@
   data block's counter word zero, the stack pointer 16-byte aligned, and the
   regions the routine reads and writes apart as the wrappers pass them.
   The generated proofs for `seal_aws_lc` and `open_aws_lc` apply `aapcs64_call.chacha20poly1305`
-  with the register and memory layouts in `ChaCha20Poly1305Binding.lean`.
+  with the register and memory layouts in `ChaCha20Poly1305Binding.lean`, to
+  `seal_sail` and `open_sail` in `ChaCha20Poly1305Sail.lean`, which lift both
+  theorems to Arm's Sail model.
 
 - `Rind/Aarch64/ChaCha20Poly1305Named.lean`, `ChaCha20Poly1305Poly.lean`,
   and `ChaCha20Poly1305Ad.lean`: parts of that proof.

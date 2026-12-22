@@ -377,7 +377,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
   and the generated `AssemblyLinked` calls against the Rust entry layout
   and returned bytes. The wrapper theorems apply `aapcs64_call.chacha20poly1305` to
-  `seal_correct` and `open_correct` within Rust's object bounds. Its
+  `seal_sail` and `open_sail`, which lift the proofs to Arm's Sail model,
+  within Rust's object bounds. Its
   copies of aws-lc's x86_64 seal and open have functional and constant-time
   proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`
   with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte

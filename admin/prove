@@ -398,8 +398,8 @@ for line in sys.stdin:
 # block fails, unless `layout` is given: then it also writes each
 # instruction's offset in the block to `dest.insns`, and each relocation's
 # offset, type, and target to `dest.relocs`, its bytes left as the object
-# holds them. A fifth argument records the inline bignum offsets within
-# their Rust symbols for the release link.
+# holds them. A fifth argument records each AArch64 block's offset within its
+# Rust symbol for the release link.
 asm_block() {
     local arch=$1 path=$2 dest=$3 layout=${4:-} offsets=${5:-}
     local deps found obj sym
@@ -431,7 +431,7 @@ asm_block() {
     local value size
     read -r section value size < <(symbol_bounds "$obj" "$sym")
     start=$((16#${addrs[before]}))
-    if [[ -n $offsets && $path == rind::low::aarch64::bignum_* ]]; then
+    if [[ -n $offsets && $path == rind::low::aarch64::* ]]; then
         echo "$path $((start - 16#$value))" >>"$offsets"
     fi
     if ((before + count < total)); then
@@ -2562,7 +2562,7 @@ build_aarch64_asm() {
 # the program names, with the specified
 # addend. A call names a function rind defines by its Rust path, which
 # `rind-asm` checks against the program in the call. `admin/linked-words`
-# then checks the AArch64 functions, inline bignum blocks and VG registration
+# then checks the AArch64 functions, inline blocks and VG registration
 # closure in an lld link of those objects.
 rind_isa() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
@@ -6991,6 +6991,8 @@ if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/te
     ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'ct_compare_16_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
     [[ $(grep -cF 'error: machine observation changed:' "../$out/assembly-axioms/test.log") != 2 ]] ||

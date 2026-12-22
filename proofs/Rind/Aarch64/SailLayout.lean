@@ -31,6 +31,9 @@ structure Object where
 
 instance : Coe (Prog isa) Object := ⟨fun c => ⟨function c⟩⟩
 
+/-- An inline block's words, without a RET. -/
+def inlineObject (c : Prog isa) : Object := ⟨layout c 0⟩
+
 /-- The object word and relocation at the corresponding byte offset. -/
 def site (c : Object) (i : Nat) : Option (Nat × Option Reloc) := do
   let (ws, rs) ← c.emitted

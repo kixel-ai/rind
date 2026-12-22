@@ -16,7 +16,9 @@ import all Rind.Aarch64.BnMulMont
 import all Rind.Aarch64.BnMulMontJoin
 import all Rind.Aarch64.ChaCha20Poly1305Asm
 import all Rind.Aarch64.ChaCha20Poly1305Open
+import all Rind.Aarch64.ChaCha20Poly1305Sail
 import all Rind.Aarch64.ChaCha20Poly1305Seal
+import all Rind.Aarch64.CompareSail
 import all Rind.Aarch64.GhashNeon
 import all Rind.Aarch64.GhashNeonCt
 import all Rind.Aarch64.GhashNeonInit
@@ -89,6 +91,10 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.open_constant_time
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.open_correct
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.seal_correct
+#check_spec_boundary rind.aarch64.chacha20poly1305asm.open_sail
+#check_spec_boundary rind.aarch64.chacha20poly1305asm.seal_sail
+#check_spec_boundary rind.aarch64.compare.ct_compare_16_sail
+#check_spec_boundary rind.aarch64.compare.ct_compare_bytes_sail
 #check_spec_boundary rind.aarch64.ghashNeon.gcm_ghash_neon_correct
 #check_spec_boundary rind.aarch64.ghashNeon.init_constant_time
 #check_spec_boundary rind.aarch64.ghashNeon.constant_time

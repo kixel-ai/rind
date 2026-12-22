@@ -138,7 +138,21 @@ private meta def publicRelation (s : Expr) (observations : List Expr) : MetaM Ex
 
 private inductive Program where
   | vg (isa program : Expr)
+  | sail (program : Expr) (run ct : Name)
   | graph (isa start run ct : Name)
+
+/-- AArch64 routines whose axioms still trust RindIsa's `Exec`. Every other
+registered AArch64 program must state its execution and leakage on Arm's Sail
+model, so a new one cannot trust `Exec` without an entry here. -/
+private meta def onExec : List String :=
+  ["rind::low::aarch64::p256_montjmixadd::p256_montjmixadd",
+   "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd",
+   "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4",
+   "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5",
+   "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7",
+   "rind::low::aarch64::sha256::sha256_block_data_order_hw",
+   "rind::low::aarch64::sha256::sha256_block_data_order_nohw",
+   "rind::low::aarch64::sha256x8::sha256_compress_x4"]
 
 /-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
 private meta def registeredProgram (path : String) : MetaM Program := do
@@ -146,22 +160,24 @@ private meta def registeredProgram (path : String) : MetaM Program := do
   if ← same (mkConst ``Rind.X86_64.ChaCha20Ssse3.path) (mkStrLit path) then
     matching := [.graph ``Rind.X86_64.isa ``Rind.X86_64.ChaCha20Ssse3.Label.start
       ``Rind.X86_64.ChaCha20Ssse3.Run ``Rind.X86_64.ChaCha20Ssse3.GraphCT]
-  -- `bn_mul_mont` runs on Arm's Sail model, not RindIsa. Its relations live
-  -- beside the Sail lift, which this module does not import; elaborating a
-  -- call fails if they are missing.
+  -- The Sail relations live beside ArmPilot, which this module does not
+  -- import; elaborating a call fails if they are missing.
   if ← same (mkConst ``Rind.AArch64.BnMulMont.path) (mkStrLit path) then
     matching := .graph ``Rind.AArch64.isa ``Rind.AArch64.BnMulMont.Label.start
       `ArmPilot.Routine.Mont.SailRun `ArmPilot.Routine.Mont.SailCT :: matching
-  for (registry, ctor, arity, isa) in
-      [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, ``Rind.AArch64.isa),
-       (``Rind.AArch64.provenBlocks, ``Prod.mk, 4, ``Rind.AArch64.isa),
-       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 5, ``Rind.X86_64.isa),
-       (``Rind.X86_64.provenBlocks, ``Prod.mk, 4, ``Rind.X86_64.isa)] do
+  let exec (isa : Name) (program : Expr) : Program := .vg (mkConst isa) program
+  let arm (run ct : Name) (program : Expr) : Program :=
+    if onExec.contains path then exec ``Rind.AArch64.isa program else .sail program run ct
+  for (registry, ctor, arity, model) in
+      [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, arm `ArmPilot.Routine.SailRun `ArmPilot.Routine.SailCT),
+       (``Rind.AArch64.provenBlocks, ``Prod.mk, 4, arm `ArmPilot.Routine.SailBlock `ArmPilot.Routine.SailBlockCT),
+       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 5, exec ``Rind.X86_64.isa),
+       (``Rind.X86_64.provenBlocks, ``Prod.mk, 4, exec ``Rind.X86_64.isa)] do
     for entry in ← elems (mkConst registry) do
       let fields ← app (← withTransparency .default <| whnf entry) ctor arity
       let first := if ctor == ``Prod.mk then 2 else 0
       if ← same fields[first]! (mkStrLit path) then
-        matching := .vg (mkConst isa) fields[first + 1]! :: matching
+        matching := model fields[first + 1]! :: matching
   match matching with
   | [program] => return program
   | [] => throwError "no byte-checked program registered for {path}"
@@ -180,6 +196,7 @@ elab "assembly_call% " path:str call:ident output:binderIdent layout:term:max : 
   let binding ← instantiateMVars binding
   let (isa, code, run) ← match ← registeredProgram path.getString with
     | .vg isa program => pure (isa, program, mkApp (mkConst ``VG.Exec) isa)
+    | .sail program run _ => pure (mkConst ``Rind.AArch64.isa, program, mkConst run)
     | .graph isa label run _ => do
       let start ← mkAppM ``some #[mkConst label]
       pure (mkConst isa, start, mkConst run)
@@ -250,6 +267,7 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
         let #[execution, post] ← app happens ``And 2 | throwError "expected execution and postcondition"
         let expected ← match registered with
           | .vg isa program => pure (mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s'])
+          | .sail program run _ => pure (mkAppN (mkConst run) #[program, s, trace, s'])
           | .graph _ label run _ => do
             let start ← mkAppM ``some #[mkConst label]
             pure (mkAppN (mkConst run) #[start, s, trace, s'])
@@ -260,6 +278,12 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
             let #[ctIsa, ctPre, ctPub, ctProgram] ← app constantTime ``VG.ConstantTime 4
               | throwError "expected a constant-time proof for {source}"
             unless (← same ctIsa isa) && (← same ctProgram program) do
+              throwError "{source}'s constant-time claim uses a different machine execution or precondition"
+            pure (ctPre, ctPub)
+          | .sail program _ ct => do
+            let #[ctProgram, ctPre, ctPub] ← app constantTime ct 3
+              | throwError "expected a Sail constant-time proof for {source}"
+            unless ← same ctProgram program do
               throwError "{source}'s constant-time claim uses a different machine execution or precondition"
             pure (ctPre, ctPub)
           | .graph _ _ _ ct => do

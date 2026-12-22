@@ -5,6 +5,7 @@ public import Rind.Aarch64.FunsExternal
 public import Rind.Spec
 public import Rind.Aarch64.AsmLayout
 public import Rind.Aarch64.RegisterLayout
+public import Rind.Aarch64.SailCallLayout
 @[expose] public section
 
 open Aeneas Aeneas.Std VG VG.AArch64 Rind.AssemblyAxiom

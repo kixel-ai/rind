@@ -13,21 +13,25 @@ registered routine lifts from its loaded words to the machine's own
 word-by-word runs through RET, or for an inline block to its end. Git history holds the slices.
 [`proofs/README.md`](/proofs/README.md) describes the lifts:
 
-- `LoadedCode.paired` covers placed, call-free RindIsa functions, and
-  `SailRun` is the run relation an ABI rule reads in place of RindIsa's `Exec`.
+- `LoadedCode.paired` covers placed, call-free RindIsa functions. `SailRun` is
+  the run relation an ABI rule reads in place of RindIsa's `Exec`, and
+  `SailBlock` the one for an inline block, which ends at the word after it.
+- `Rind/AssemblyAxiom.lean` requires those relations, and their leakage claims,
+  of every AArch64 routine it binds except those its `onExec` lists.
 - The `Direct` theorems and `block_direct` cover the VPAES callers, and
   `VgPlacement`'s `_emitted` theorems all 26 VG registrations.
 - `Bignum.Contract` covers the eight inline bignum blocks, whose arithmetic
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
-`aapcs64_call.rsamont`, `argon2`, `ghashneon`, `ghashpmull` and `pointselect`
-read Sail runs, so RindIsa's instruction semantics are no longer trusted for
-RSA's Montgomery products, Argon2's compressors, either GHASH's key setup and
-block hashing (`gcm_init_*` and `gcm_ghash_*`), or P-521's comb row select
-(`bignum_aff_point_select_p521_neon`). Some operations above them still reach
-`Exec` through other rules: Argon2's `verify_spec` and AES-GCM's open through
-`compare`, and AES-GCM also through `aesgcm` and `vpaes`.
+`aapcs64_call.rsamont`, `argon2`, `ghashneon`, `ghashpmull`, `pointselect`,
+`compare` and `chacha20poly1305` read Sail runs, and the generated
+`ct_compare_bytes` axiom comes from one. RindIsa's instruction semantics are no
+longer trusted for RSA's Montgomery products, Argon2's compressors, either
+GHASH's key setup and block hashing (`gcm_init_*` and `gcm_ghash_*`), P-521's
+comb row select (`bignum_aff_point_select_p521_neon`), the comparisons behind
+`ct_equal`, or aws-lc's NEON ChaCha20-Poly1305. Some operations above them still
+reach `Exec` through other rules, such as AES-GCM through `aesgcm` and `vpaes`.
 
 - Advisor: Require checked direct BL targets and word-by-word Sail execution
   for foundation discharge and future arbitrary-run claims. Reject veneers
@@ -40,13 +44,16 @@ block hashing (`gcm_init_*` and `gcm_ghash_*`), or P-521's comb row select
    runs, a family per PR:
    - `aesgcm` is call-free, so change its `abi.Call` to `SailCall` and prove a
      `SailContract` with `sailContract`, as `PointSelectSail.lean` does. Its
-     callers' `#print axioms` pins then become `#bv_axioms`. `#check_witness`
-     rejects the lift's `bv_decide` certificates, so a witness whose theorem
-     does not reach the rule itself must avoid it.
-   - `chacha20poly1305`, `compare`, `mixadd` and `mldsa` go through the
-     generator, so teach `Rind/AssemblyAxiom.lean` to emit `SailRun` for
-     `proven` entries. The last three are inline blocks, which need a sibling
-     relation that ends at the block's exit instead of RET.
+     callers' `#print axioms` pins then become `#bv_axioms`. The lift also brings
+     `bv_decide` certificates into any witness that reaches the rule. Where the
+     checked theorem does not reach it, prefer a witness that avoids it, as
+     HPKE's `recipient_result` does, or else name the certificates with
+     `#check_witness ... with [...]`, as `ssse3.TableFor.rows` does.
+   - `mixadd` and `mldsa` are inline blocks behind the generator, so prove a
+     `SailBlock` theorem with `sailBlock`, as `CompareSail.lean` does, name it in
+     `admin/assembly-wrapper-bindings` and drop the routine from `onExec`.
+   - The generated SHA-256 axioms (`_hw`, `_nohw` and `_x4`) use no rule but
+     still come from `Exec`. Their functions need `sailFunction` instead.
    - `vpaes` calls helpers, so its relation needs every callee loaded over `Image.direct`.
    - The `vg*` rules need the same relation over VG's `Exec`, from the
      `_emitted` theorems.

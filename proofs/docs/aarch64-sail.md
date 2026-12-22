@@ -132,6 +132,10 @@ lifts the single-block and forward and inverse schedule kernels, and
 key setup and update, for calls that agree on the pointers and length.
 [PointSelectSail.lean](../Rind/Aarch64/PointSelectSail.lean) lifts P-521's comb
 row select, for calls that agree on the pointers, whatever the secret index.
+[CompareSail.lean](../Rind/Aarch64/CompareSail.lean) lifts the two inline
+comparisons behind `ct_equal` to the word after each block, whatever bytes they
+compare, and [ChaCha20Poly1305Sail.lean](../Rind/Aarch64/ChaCha20Poly1305Sail.lean)
+the NEON ChaCha20-Poly1305 seal and open, whatever the key, nonce and data.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -205,8 +209,8 @@ the image's words, which the routine's stores must leave unchanged.
 
 `admin/prove lean RindIsa.Rust` runs the release check alone. It links
 rind's AArch64 release objects with lld's defaults, rooting the RindIsa
-functions, the Rust functions containing the eight inline bignum blocks
-and every VG registration. `admin/linked-words` compares each block at
+functions, the Rust functions containing the inline blocks and every VG
+registration. `admin/linked-words` compares each block at
 the offset of its `asm!` in the release object, stopping at its continuation.
 
 [`vg-words`](../verified-garbage/Cosim/WordsMain.lean) emits Lean's
@@ -348,8 +352,13 @@ of any placed, call-free function into the machine's own Sail run through RET
 [SailCallLayout.lean](../Rind/Aarch64/SailCallLayout.lean) is the relation an
 ABI rule can read instead of RindIsa's `Exec`. `sailContract` derives a
 routine's result over it, and its leakage over paired runs, from the model's
-correctness and constant-time theorems. The `aapcs64_call` rules for Argon2's
-compressors, both GHASHes and P-521's comb row select read `SailRun`. VPAES key setup, the
+correctness and constant-time theorems. An inline block has no RET, so
+`SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
+`sailBlock` restate a model theorem over those relations with its leakage claim
+(`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
+AArch64 routine it binds except those its `onExec` lists. The `aapcs64_call`
+rules for Argon2's compressors, both GHASHes, P-521's comb row select, the
+16-byte comparison and ChaCha20-Poly1305 read these runs. VPAES key setup, the
 schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
 the loading assumptions above, including zero-count calls. `blockLayout`
 checks each wrapper's emitted calls, helper bodies and return.
