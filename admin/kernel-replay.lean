@@ -379,7 +379,8 @@ def claims (find : Lookup) (e : Expr) : Array Name :=
   e.getUsedConstants.filter fun n => match find n with
     | some (.thmInfo _, _) | some (_, false) => false
     | some (.ctorInfo c, _) => !isData c.induct
-    | some (.defnInfo d, _) => !isData n && !isField d.value
+    -- Lean's own numbering of a type's constructors, which `match` compares.
+    | some (.defnInfo d, _) => !isData n && !isField d.value && !(n matches .str _ "ctorIdx" && isData n.getPrefix)
     | _ => !isData n
 
 /-- The fields of `args`' instance of a structure or inductive: each
@@ -446,11 +447,26 @@ partial def assumption (find : Lookup) (ctx : List Expr) (below : Nat) (path : L
     ("code", toJson (code.toList.map nameJson)),
     ("parts", .arr parts)]
 
-/-- The constants of `type`, the type of some data, that let its values carry
-a proof: a predicate it names, or an inductive of this repository with a
-field that is one, wherever its fields' types and type synonyms lead. -/
-partial def proofCarriers (find : Lookup) (type : Expr) : StateM NameSet (Array Name) := do
-  let mut found := #[]
+/-- What the propositions inside `type`, under binders of the types `ctx`,
+claim something through, as a library's subtype or `PLift` holds one. -/
+partial def claimsWithin (find : Lookup) (ctx : List Expr) (type : Expr) : Array Name :=
+  match skipMData type with
+  | .forallE _ d b _ | .lam _ d b _ =>
+    if isProposition find ctx type == some true then claims find type
+    else claimsWithin find ctx d ++ claimsWithin find (d :: ctx) b
+  | .letE _ _ v b _ => claimsWithin find ctx (b.instantiate1 v)
+  | .proj _ _ e => claimsWithin find ctx e
+  | e =>
+    if isProposition find ctx e == some true then claims find e
+    else e.getAppArgs.flatMap (claimsWithin find ctx)
+
+/-- The constants of `type`, the type of some data under binders of the types
+`ctx`, that let its values carry a proof: a predicate it names, what a
+proposition within it claims something through, or an inductive of this
+repository with a field that is one, wherever its fields' types and type
+synonyms lead. -/
+partial def proofCarriers (find : Lookup) (ctx : List Expr) (type : Expr) : StateM NameSet (Array Name) := do
+  let mut found := claimsWithin find ctx type
   for n in type.getUsedConstants do
     if (← get).contains n then continue
     let some (ci, true) := find n | continue
@@ -470,11 +486,11 @@ partial def proofCarriers (find : Lookup) (type : Expr) : StateM NameSet (Array 
             let .forallE _ d b _ := skipMData t | break
             if index ≥ i.numParams then
               if isProposition find ctx d != some false then found := found.push c
-              found := found ++ (← proofCarriers find d)
+              else found := found ++ (← proofCarriers find ctx d)
             ctx := d :: ctx
             t := b
             index := index + 1
-    | .defnInfo i => if endsInSort i.type then found := found ++ (← proofCarriers find i.value)
+    | .defnInfo i => if endsInSort i.type then found := found ++ (← proofCarriers find [] i.value)
     | _ => pure ()
   return found
 
@@ -506,7 +522,7 @@ partial def statementOf (find : Lookup) (path : List Name) (ctx : List Expr) (ou
   | .forallE _ d b _ =>
     match isProposition find ctx d with
     | some false =>
-      let carriers := (proofCarriers find d).run' {} |>.run
+      let carriers := (proofCarriers find ctx d).run' {} |>.run
       unless carriers.isEmpty do assume d [("carries", toJson (carriers.map nameJson))]
     | _ => assume d []
     under (d :: ctx) outright claimed b

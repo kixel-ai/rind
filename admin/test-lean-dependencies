@@ -194,6 +194,12 @@ def Limited : Prop := ∀ n, n < 9 → compress n = ok (reference n)
 theorem useLimited (h : Limited) : compress 1 = ok 1 := h 1 (by decide)
 theorem limited : Limited := fun _ _ => rfl
 theorem limitedOf (n : Nat) (h : n = 0) : Limited := fun _ _ => rfl
+theorem subtyped (x : {n : Nat // compress n = ok (reference n)}) : compress x.1 = ok (reference x.1) := x.2
+abbrev Lifted := PLift (∀ n, compress n = ok (reference n))
+theorem lifted (x : Unit × Lifted) : compress 1 = ok 1 := x.2.down 1
+inductive Kind where | a | b
+theorem numbered (k : Kind) (f : k.ctorIdx = 1 → Nat) : compress 1 = ok 1 := rfl
+theorem small (x : {n : Nat // n < 9}) : compress x.1 = ok x.1 := rfl
 theorem contractAt (n : Nat) : compress n = ok (reference n) := rfl
 """
 expected = {
@@ -259,6 +265,11 @@ entries = [
     (["packed"], {"packed": ["rind.x86_64.Contract"]}),
     (["packed", "contract"], {}),
     (["carried"], {"carried": ["data carrying rind.x86_64.Checked.mk"]}),
+    # A library type can carry a claim about code as well as one of rind's can.
+    (["subtyped"], {"subtyped": ["data carrying rind.x86_64.compress, rind.x86_64.reference"]}),
+    (["lifted"], {"lifted": ["data carrying rind.x86_64.compress, rind.x86_64.reference"]}),
+    (["small"], {}),
+    (["numbered"], {}),
     (["useKey"], {"useKey": ["rind.x86_64.Keyed"]}),
     (["useKey", "newKey"], {}),
     (["useKey", "rekey"], {"useKey": ["rind.x86_64.Keyed"], "rekey": ["rind.x86_64.Keyed"]}),
