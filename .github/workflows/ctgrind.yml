@@ -250,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [crt_ifma_, crt_ifma512, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_gcm_vg, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, ct_sde_chacha20, ct_sde_poly1305, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
+        test: [crt_ifma_, crt_ifma512, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, _vg, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, ct_sde_chacha20, ct_sde_poly1305, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -434,10 +434,10 @@ jobs:
   # Valgrind hides SHA3 and SVE2 from aarch64 programs too, so what rind
   # runs only with them never runs under ctgrind: the eight-way AES-GCM
   # kernels, the SHA-512 instructions, the SHA3 Keccak kernels, and
-  # pyca/verified-garbage's SVE2 ChaCha20. `admin/ct-qemu` traces them
-  # under qemu-aarch64 instead, natively built on the arm64 runner, with
-  # VG's NEON ChaCha20-Poly1305, whose open branches on whether the tag
-  # matched.
+  # pyca/verified-garbage's SVE2 ChaCha20 and ChaCha20-Poly1305.
+  # `admin/ct-qemu` traces them under qemu-aarch64 instead, natively built on
+  # the arm64 runner, with VG's NEON ChaCha20-Poly1305, whose open branches on
+  # whether the tag matched.
   aarch64-qemu:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}

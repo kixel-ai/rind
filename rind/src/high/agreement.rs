@@ -121,9 +121,11 @@ enum Private {
     P521(Keyed<curve::P521>),
 }
 
-impl low::Zeroable for Private {}
+// SAFETY: all-zero is the `X25519` variant, as `Private` says.
+low::zeroable!(unsafe impl Zeroable for Private);
 
-impl low::Zeroable for PrivateKey {}
+// SAFETY: a `Private` and a `PublicKey`, both `Zeroable`.
+low::zeroable!(unsafe impl Zeroable for PrivateKey);
 
 /// An encoded private key, as one of [`PrivateKey`]'s loaders takes it.
 enum Source<'a> {
@@ -637,7 +639,8 @@ impl PublicKey {
     }
 }
 
-impl low::Zeroable for PublicKey {}
+// SAFETY: a `ZeroableRef`, bytes, and a length.
+low::zeroable!(unsafe impl Zeroable for PublicKey);
 
 impl AsRef<[u8]> for PublicKey {
     #[expect(
@@ -680,7 +683,8 @@ impl AsRef<[u8]> for SharedSecret {
     }
 }
 
-impl low::Zeroable for Secret {}
+// SAFETY: all-zero is the `X25519` variant of an all-zero secret.
+low::zeroable!(unsafe impl Zeroable for Secret);
 
 impl Drop for SharedSecret {
     fn drop(&mut self) {

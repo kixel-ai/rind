@@ -12,7 +12,7 @@ use core::fmt;
 use super::{Buffer, HashId, Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::rsa::{self, PssSalt};
-use crate::low::{self, Zeroable};
+use crate::low::{self, zeroable};
 use crate::mid::rsa_key_size::RsaKeySize;
 use crate::mid::rsa_pub::MAX_PUBLIC_MODULUS_BYTES;
 
@@ -352,9 +352,9 @@ type Pkcs1Der = low::WaitOnce<Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>>;
 #[cfg(not(rind_lazy_der))]
 type Pkcs1Der = Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>;
 
-// Words, bytes, lengths, and the encoding's state, all valid at zero: a wiped
+// SAFETY: words, bytes, lengths, and the encoding's state, all valid at zero: a wiped
 // encoding is one not yet made.
-impl Zeroable for PublicKey {}
+zeroable!(unsafe impl Zeroable for PublicKey);
 
 impl PublicKey {
     /// Parses a PKCS#1 `RSAPublicKey`, refusing a malformed key before any

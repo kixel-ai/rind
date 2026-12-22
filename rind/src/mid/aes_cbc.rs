@@ -6,7 +6,7 @@ use core::hint::black_box;
 use super::aes::{expand_dec_key, expand_key};
 use crate::Error;
 use crate::cipher::Algorithm;
-use crate::low::{self, AesDecKey, AesKey, Entry, Zeroable, aes_cbc, zeroise_value};
+use crate::low::{self, AesDecKey, AesKey, Entry, aes_cbc, zeroable, zeroise_value};
 
 /// An AES key for CBC mode, as in WebCrypto's AES-CBC and pyca's
 /// `modes.CBC`. The key is wiped on drop.
@@ -206,7 +206,8 @@ impl Drop for AesCbcEncryptingKey {
     }
 }
 
-impl Zeroable for AesCbcEncryptingKey {}
+// SAFETY: an `AesKey`, which is `Zeroable`, and a length.
+zeroable!(unsafe impl Zeroable for AesCbcEncryptingKey);
 
 impl Drop for AesCbcDecryptingKey {
     fn drop(&mut self) {
@@ -214,7 +215,8 @@ impl Drop for AesCbcDecryptingKey {
     }
 }
 
-impl Zeroable for AesCbcDecryptingKey {}
+// SAFETY: an `AesDecKey`, which is `Zeroable`, and a length.
+zeroable!(unsafe impl Zeroable for AesCbcDecryptingKey);
 
 impl fmt::Debug for AesCbcEncryptingKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -354,7 +354,7 @@ pub(crate) use generic::reuse_cache::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
 pub(crate) use generic::zeroise::{
-    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroise, zeroise_value,
+    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroable, zeroise, zeroise_value,
 };
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]

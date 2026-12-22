@@ -19,6 +19,19 @@ audit = importlib.util.module_from_spec(spec)
 loader.exec_module(audit)
 
 
+class UnsafeUsesTests(unittest.TestCase):
+    def test_separates_zeroable_claims_from_other_unsafe(self):
+        for src, uses in [
+            ("zeroable!(unsafe impl<P: Params> Zeroable for Key<P>);", (1, 0)),
+            ("unsafe impl Zeroable for Key {}", (0, 1)),
+            ("zeroable!(unsafe impl Zeroable for Key); fn f() { unsafe { g() } }", (1, 1)),
+            ("use crate::low::zeroable; unsafe fn f() {}", (0, 1)),
+            ("// zeroable!(unsafe impl Zeroable for Key);", (0, 0)),
+        ]:
+            with self.subTest(src=src):
+                self.assertEqual(audit.unsafe_uses(src), uses)
+
+
 class BindgenSynGuardTests(unittest.TestCase):
     def check(self, snippet):
         return audit.bindgen_syn_errors(tomllib.loads(snippet).get("package", []))

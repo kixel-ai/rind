@@ -371,6 +371,20 @@ mod tests {
             .err(),
             Some(Error::RngFailed)
         );
+        // candidate rng, after the first prime
+        let mut p = read_hex_from_file(include_str!(
+            "../../testdata/rsa.phi-not-coprime-e.2048.txt"
+        ));
+        p.truncate(128);
+        assert_eq!(
+            generate_key(
+                RsaKeySize::Rsa2048,
+                &mut SliceRandomSource(&p),
+                &mut SystemRandom
+            )
+            .err(),
+            Some(Error::RngFailed)
+        );
         // MR base rng
         assert_eq!(
             generate_key(

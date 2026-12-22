@@ -18,7 +18,7 @@ what counts as a vulnerability. The code under review:
 - The `rind` crate, whose public modules wrap three private layers:
   `low`, the only one that may hold `unsafe`, with one backend per target
   (`x86_64`, `aarch64`, `arm`, or `portable`), then `mid` and `high`, which
-  deny `unsafe_code`. [docs/architecture.md](../architecture.md) describes them, and
+  deny `unsafe_code` but for the [`zeroable!` claims](#unsafe). [docs/architecture.md](../architecture.md) describes them, and
   `admin/structure` fails on a reference from a lower layer to a higher one.
 - The `rind-<consumer>` adapter crates, each offering exactly the API of the
   provider its upstream ships. Each README lists what rind cannot back, and
@@ -443,6 +443,7 @@ counts out, since nearly every change to `low` moves them:
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
+| `zeroable!` in `rind`'s other layers | claims that a type's all-zero bytes are a valid value, which a wipe leaves in it | each claim's `SAFETY:` comment, and `zeroise_value`'s compile-time check of the types it wipes |
 <!-- admin/audit unsafe: end -->
 
 The rest, in each crate's `tests`, the fuzz targets, `admin`, and the

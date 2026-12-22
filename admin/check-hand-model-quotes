@@ -91,7 +91,7 @@ check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Alg
 vpaes_items() {
     local file=rind/src/low/x86_64/vpaes_x86_64.rs
     items "$file" '#[repr(C, align(16))]'
-    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
+    items <(sed -n '/^unsafe impl low::generic::zeroise::Zeroable for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
     items "$file" 'unsafe fn set_encrypt_key_asm(' 'unsafe fn set_decrypt_key_asm(' 'unsafe fn encrypt_asm(' \
         'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
 }
@@ -250,7 +250,7 @@ check_quote X86_64/SlhDsaApi slhdsa_params_items
 aarch64_vpaes_items() {
     local file=rind/src/low/aarch64/vpaes_armv8.rs
     items "$file" '#[repr(C, align(16))]'
-    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
+    items <(sed -n '/^unsafe impl low::generic::zeroise::Zeroable for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
     items "$file" 'unsafe fn set_encrypt_key_asm(' 'unsafe fn set_decrypt_key_asm(' 'unsafe fn encrypt_asm(' \
         'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
     items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'unsafe fn init_asm(' 'unsafe fn ghash_asm('

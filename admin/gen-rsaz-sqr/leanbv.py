@@ -103,7 +103,7 @@ theorem {name} {args}
       {conj} := by
   apply {"ex_of_eq'" if trace is None else "ex_of_eq"}
   · rw [execBlock_acc]
-    simp (config := {{ maxSteps := 40000000 }}) (disch := {disch(disch_names)}) only [{unfold or code}, {rw}, {lemmas}{SIMP if sep else SIMP.replace('rd_sep,', '')}]
+    simp (config := {{ maxSteps := 40000000 }}) (disch := {disch(disch_names)}) only [{unfold or code}, {rw}, {lemmas}{SIMP if sep else SIMP.replace(' rd_sep,', '')}]
     rfl{"" if trace is None else chr(10) + "  · " + TRACE.format(trace.split()[0])}
   · simp only [{PROJ}, {rw}]
     refine ⟨{", ".join(["?_"] * len(allf))}⟩

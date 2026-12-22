@@ -620,7 +620,8 @@ impl fmt::Debug for TwistedPoint {
     }
 }
 
-impl Zeroable for TwistedPoint {}
+// SAFETY: integers only.
+unsafe impl Zeroable for TwistedPoint {}
 
 impl TwistedPoint {
     #[inline]
