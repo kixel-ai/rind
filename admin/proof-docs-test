@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Check that Lean's cache key, its evidence fingerprint and prove.yml's push
+paths leave out the same proof prose, and that no Lean script reads it."""
+
+import ast
+import re
+import subprocess
+import unittest
+
+from lean_dependencies import ROOT, input_paths
+
+# What `PROOF_DOCS` may cover, stated apart from the globs under test.
+PROSE = re.compile(r"proofs/(README|(docs|ledger)/[^/]+)\.md")
+WORKFLOW = ".github/workflows/prove.yml"
+
+
+def run(script):
+    return subprocess.check_output(["bash", "-euo", "pipefail", "-c", script], cwd=ROOT, text=True)
+
+
+def tracked(*specs):
+    listed = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *specs], cwd=ROOT, text=True)
+    return {name for name in listed.split("\0") if name and (ROOT / name).is_file()}
+
+
+def code(name):
+    """A script's text without its comments and Python docstrings, which only cite paths."""
+    text = (ROOT / name).read_text()
+    if name.endswith(".py") or text.startswith("#!/usr/bin/env python3"):
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef)) and (doc := ast.get_docstring(node, clean=False)):
+                text = text.replace(doc, "")
+    return re.sub(r"^\s*(#|--|//).*", "", text, flags=re.M)
+
+
+class ProofDocsTest(unittest.TestCase):
+    def setUp(self):
+        self.proofs = tracked("proofs")
+        self.prose = {name for name in self.proofs if PROSE.fullmatch(name)}
+        self.assertIn("proofs/README.md", self.prose)
+
+    def test_lean_key(self):
+        listed = run("source <(sed -n '/^lean_proof_files() {/,/^}/p' admin/prove); lean_proof_files")
+        self.assertEqual(self.proofs - set(listed.split("\0")), self.prose)
+
+    def test_fingerprint(self):
+        self.assertEqual(self.proofs - set(input_paths()), self.prose)
+
+    def test_push_paths(self):
+        paths = run(f"yq -r '.on.push.paths[]' {WORKFLOW}").splitlines()
+        # GitHub lets a later inclusion override an exclusion; Git does not.
+        first = next(i for i, path in enumerate(paths) if path.startswith("!"))
+        self.assertTrue(all(path.startswith("!") for path in paths[first:]))
+        specs = run("source <(sed -n '/^pathspecs() {/,/^}/p' sh/release-proved.sh); "
+                    f"yq -r '.on.push.paths[]' {WORKFLOW} | pathspecs").splitlines()
+        self.assertEqual(self.proofs - tracked(*specs), self.prose)
+
+    def test_no_lean_script_reads_prose(self):
+        # The fingerprint covers the Lean job's scripts but these. It also
+        # covers admin/ledger, which renders proofs/ledger/ and which the job
+        # never runs, and this module, which names the prose to leave it out.
+        scripts = {name for name in input_paths() if name.startswith("admin/")}
+        scripts |= {"admin/upstream", "admin/spec-tests/check-core-models", "admin/test-lean-dependencies"}
+        scripts -= {"admin/ledger", "admin/lean_dependencies.py"}
+        self.assertNotIn("admin/ledger ", code("admin/prove"))
+        left_out = self.proofs - set(input_paths())
+        reads = set()
+        for name in sorted(scripts):
+            text = code(name)
+            if name == "admin/prove":
+                text = re.sub(r"^lean_proof_files\(\) \{.*?^\}", "", text, flags=re.M | re.S)
+            for path in re.findall(r"\bproofs/[\w./-]*\w", text):
+                reads.add(path)
+                hit = {doc for doc in left_out if doc == path or doc.startswith(f"{path}/")}
+                self.assertFalse(hit, f"{name} reads {path}, which Lean's key and fingerprint leave out")
+        # A Markdown file admin/prove does read, so the scan finds such reads.
+        self.assertIn("proofs/elliptic-curve/RIND.md", reads)
+
+
+if __name__ == "__main__":
+    unittest.main()
