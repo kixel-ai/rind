@@ -43,6 +43,7 @@ done
 [[ ${#roles[@]} -gt 0 ]] || roles=(core adapter)
 
 root=$(dirname "${BASH_SOURCE[0]}")/..
+# Bash 3.2 with nounset needs the guarded expansion below when no --except was given.
 list=$(cargo metadata --format-version 1 --no-deps --locked --manifest-path "$root/Cargo.toml" | jq -ber \
     --arg roles "${roles[*]}" --args -- '
     .packages as $packages
@@ -69,7 +70,7 @@ list=$(cargo metadata --format-version 1 --no-deps --locked --manifest-path "$ro
         | select(.name as $name | $except | index($name) == null)
         | .name]
     | if . == [] then error("no crate has role \($roles | join(" or "))") else . end
-    | sort | map("-p " + .) | join(" ")' "${except[@]}")
+    | sort | map("-p " + .) | join(" ")' ${except[@]+"${except[@]}"})
 
 if [[ $# -eq 0 ]]; then
     echo "$list"

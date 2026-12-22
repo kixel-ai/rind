@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 metadata=$(cargo metadata --format-version 1 --no-deps --locked)
-mapfile -t crates < <(jq -r '.packages[] | select(.publish == null) | "\(.name) \(.manifest_path | rtrimstr("/Cargo.toml"))"' <<<"$metadata")
+mapfile -t crates < <(jq -r '.packages[] | select(.publish == null or .publish == ["crates-io"]) | "\(.name) \(.manifest_path | rtrimstr("/Cargo.toml"))"' <<<"$metadata")
 for crate in "${crates[@]}"; do
     name=${crate%% *}
     dir=${crate#* }
