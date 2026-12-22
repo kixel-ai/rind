@@ -1043,7 +1043,11 @@
                 pkgs.git
                 pkgs.curl
               ]
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ cake-lpr ]
+              # admin/external-kernels samples memory with `ps`.
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+                cake-lpr
+                pkgs.procps
+              ]
               ++ pkgs.lib.optionals isDarwin [
                 pkgs.bash
                 pkgs.coreutils
