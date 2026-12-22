@@ -766,25 +766,46 @@ stable_name() {
 # is its own.
 declare -A held
 lean_host_fd=
-# Serialize heavy local Lean phases across concurrent checkouts for the same
-# user so two 14–32 GiB builds or replays do not peak simultaneously on one
-# host. Skipped in CI so same-run jobs on shared runner slices do not stall
-# behind `lean` and hit timeout-minutes.
+# Bounds the heavy local Lean phases across one user's concurrent checkouts:
+# one at a time, and on Linux a second beside it while `admin/memory-budget
+# --lean-slot` finds both memory-capped and room for all they may still use.
+# `lean.lock` is slot one, the only lock scripts from before slot two take, so
+# old and new checkouts together never run more than two. Skipped in CI so
+# same-run jobs on shared runner slices do not stall behind `lean` and hit
+# timeout-minutes.
 hold_lean_host() {
     [[ ${GITHUB_ACTIONS:-} != true ]] || return 0
     command -v flock >/dev/null 2>&1 || return 0
-    local lock_file=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks/lean.lock
-    if [[ -z $lean_host_fd ]]; then
-        mkdir -p "${lock_file%/*}"
-        exec {lean_host_fd}>"$lock_file"
+    [[ -z $lean_host_fd ]] || return 0
+    local locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks first second slot mem_high mem_max swap_max
+    mkdir -p "$locks"
+    exec {first}>"$locks/lean.lock"
+    if [[ $(uname -s) == Linux ]]; then
+        exec {second}>"$locks/lean-2.lock"
+        # shellcheck source=sh/memory-cap.sh
+        source "$root/sh/memory-cap.sh"
+        # `nix develop` sets no cap, and `quest gate` leaves the scope
+        # `sh/subshell.sh` capped. Without one, this run waits to run alone.
+        cap_gate_scope || true
+        # It locks this shell's descriptors, which keep the lock once it exits.
+        slot=$(python3 "$root/admin/memory-budget" --lean-slot "$first" "$second" "$$")
+        if [[ $slot == 1 ]]; then
+            exec {second}>&-
+        else
+            exec {first}>&-
+            first=$second
+        fi
+    elif ! flock -n "$first"; then
+        echo "admin/prove: waiting for another local Lean proof ($locks/lean.lock)" >&2
+        flock "$first"
     fi
-    if ! flock -n "$lean_host_fd"; then
-        echo "admin/prove: waiting for another local Lean proof ($lock_file)" >&2
-        flock "$lean_host_fd"
-    fi
+    lean_host_fd=$first
 }
 release_lean_host() {
-    [[ -z $lean_host_fd ]] || flock -u "$lean_host_fd"
+    [[ -n $lean_host_fd ]] || return 0
+    flock -u "$lean_host_fd"
+    exec {lean_host_fd}>&-
+    lean_host_fd=
 }
 hold() {
     local fd
@@ -2132,18 +2153,26 @@ kraken_bytes() {
 # already put them there. `--no-cache` keeps Lake from unpacking a copy of
 # Aeneas's release archive. Otherwise start from clean, so Lake fetches that
 # archive rather than building Aeneas's modules the cache lacks, and put all
-# of Mathlib and Aeneas in the cache for the next checkout. See UPSTREAM.md,
+# of Mathlib and Aeneas in the cache for the next checkout. One checkout at a
+# time does so, and the next looks in the cache again. See UPSTREAM.md,
 # "Mathlib's cache unpacks a copy into each checkout".
 lean_deps() {
-    local status=0
+    local status=0 fetch locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks
+    lake build --no-build --no-cache Mathlib Aeneas || status=$?
+    ((status == 3)) || return "$status"
+    mkdir -p "$locks"
+    exec {fetch}>"$locks/lean-deps.lock"
+    flock "$fetch"
+    status=0
     lake build --no-build --no-cache Mathlib Aeneas || status=$?
     if ((status == 3)); then
         lake clean
         lake exe cache get
         lake_build Mathlib Aeneas
-    elif ((status != 0)); then
-        return "$status"
+        status=0
     fi
+    exec {fetch}>&-
+    return "$status"
 }
 
 # Intersect transitive imports with Lake's inventory of the local libraries,
