@@ -16,6 +16,7 @@ from lean_dependencies import (
     valid_evidence,
     validate_reviewed_sources,
 )
+from lean_foundations import INPUT_PRECONDITIONS
 
 
 # Keep this check before the replay fixtures and before admin/prove starts the
@@ -243,6 +244,15 @@ theorem useReadied (n m : Nat) (k : Key) (h : Readied n k) : compress (m + k.byt
 def Guarded : Prop := ∀ k, Keyed k → compress k.bytes = ok 0
 theorem guarded : Guarded := fun _ h => congrArg ok h
 theorem useGuarded (h : Guarded) : compress 0 = ok 0 := h ⟨0⟩ rfl
+-- What an API asks of its caller, listed as such below, and two that must not be.
+def Apart (m n : Nat) : Prop := reference m + 9 < reference n
+def ApartRuns (n : Nat) : Prop := compress n = ok (reference n)
+def ApartAlways : Prop := ∀ n, reference n = 0
+theorem apart (m n : Nat) (h : Apart m n) : compress n = ok n := rfl
+theorem apartRuns (n : Nat) (h : ApartRuns n) : compress n = ok n := rfl
+theorem apartAlways (h : ApartAlways) : compress 1 = ok 1 := rfl
+def Near (m n : Nat) : Prop := reference m < reference n
+theorem near (m n : Nat) (h : Near m n) : compress n = ok n := rfl
 theorem unnamed (k : Key) : ∃ r, compress 0 = ok r ∧ (Keyed k → compress k.bytes = ok r) := ⟨0, rfl, fun h => congrArg ok h⟩
 def Outer : Prop := Fact → Guarded
 theorem outer : Outer := fun _ => guarded
@@ -332,6 +342,12 @@ entries = [
       for t in ("runCodedAs", "bindCodedAs", "hideCodedAs", "tiedCodedAs")),
     (["useReadied"], {"useReadied": ["rind.x86_64.Readied"]}),
     (["useReadied", "newReadied"], {}),
+    # A listed limit on the inputs is the caller's to meet, but no claim about
+    # code is, nor one that no input limits, nor an unlisted one.
+    (["apart"], {}),
+    (["apartRuns"], {"apartRuns": ["rind.x86_64.ApartRuns"]}),
+    (["apartAlways"], {"apartAlways": ["rind.x86_64.ApartAlways"]}),
+    (["near"], {"near": ["rind.x86_64.Near"]}),
     # Only a theorem that uses a contract shows its conditions can be met.
     (["guarded"], {"guarded": ["rind.x86_64.Keyed"]}),
     (["guarded", "routine", "runs"], {"guarded": ["rind.x86_64.Keyed"]}),
@@ -359,6 +375,8 @@ entries = [
     (["useKey", "notKey"], {"useKey": ["rind.x86_64.Keyed"]}),
     (["useKey", "orKey"], {"useKey": ["rind.x86_64.Keyed"]}),
 ]
+
+INPUT_PRECONDITIONS.update(dict.fromkeys(("Apart", "ApartRuns", "ApartAlways"), "a fixture"))
 
 
 def qualified(name):

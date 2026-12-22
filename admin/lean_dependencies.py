@@ -12,6 +12,7 @@ import tomllib
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import (
     ENVIRONMENT,
+    INPUT_PRECONDITIONS,
     SPECS_AWAITING_GROUNDING,
     of_environment,
     unaudited_reason,
@@ -406,6 +407,7 @@ def requirements(node, statements, owner, within=None):
     - it only restricts the theorem's variables, as a length's bound or a
       choice of algorithm does;
     - it says only what the machine and system return (`ENVIRONMENT`);
+    - it restricts an input as `INPUT_PRECONDITIONS` reviewed;
     - a pinned theorem proves it outright;
     - it is an invariant of a value of rind's own type, such as a key, or a
       predicate that runs no code, and a pinned theorem establishes it,
@@ -421,6 +423,8 @@ def requirements(node, statements, owner, within=None):
     if not node.get("carries") and (environmental(node) or selects(node["expr"])):
         return []
     predicate = node["predicate"] and tuple(node["predicate"])
+    if predicate and not code and not node["closed"] and untargeted(predicate) in INPUT_PRECONDITIONS:
+        return []
     # A proof under a condition on its own variables is not one for all of them.
     outright = {name for name, s in statements.items() if not any(map(conditional, s["assumes"]))}
     by = {name for name in outright if any(covers(c, node["expr"], True) for c in statements[name]["concludes"])}
@@ -736,11 +740,11 @@ def summarize(directory, roots):
 
 
 def untargeted_unused(declared):
-    """The environment no replayed definition is."""
+    """The environment and input preconditions no replayed definition is."""
     names = {untargeted(name) for _, name in declared}
     # A translation family, as of_environment reads one, may alone declare it.
     names |= {name.partition(".")[2] for name in names}
-    return ENVIRONMENT - names
+    return (ENVIRONMENT | INPUT_PRECONDITIONS.keys()) - names
 
 
 def summary_text(inputs, evidence):

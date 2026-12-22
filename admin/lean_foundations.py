@@ -226,6 +226,12 @@ ENVIRONMENT = frozenset({
     "mid.p521.PrivateKey.draw",
 })
 
+# Predicates of rind's own that only restrict a theorem's inputs, by name past
+# the target's namespace, and the caller limit each documents. A caller must
+# meet it, so no pinned theorem has to prove it. Never list a claim about code:
+# that needs a proof, and admin/lean_dependencies.py refuses it here anyway.
+INPUT_PRECONDITIONS: dict[str, str] = {}
+
 
 def untargeted(name) -> str:
     """A declaration's name without its target's namespace, `rind.<arch>`, since

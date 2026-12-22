@@ -137,8 +137,9 @@ what it cannot. A ✓ needs all three:
   One about data, such as a well-formed key, needs one that establishes it, and
   may name anything the theorem's conclusion runs no code on. A condition inside
   a contract that a theorem concludes needs another that uses the contract.
-  Only the checks every call passes, which `ENVIRONMENT` in
-  `admin/lean_foundations.py` lists with its reason, are taken as given.
+  Only two lists in `admin/lean_foundations.py` are taken as given:
+  `ENVIRONMENT`, the checks every call passes, and `INPUT_PRECONDITIONS`, the
+  limits an API documents for its caller.
 
 Review a module that defines what a statement rests on before adding it to
 `admin/lean-reviewed`, which refuses any other, and list a Rind-authored spec's
