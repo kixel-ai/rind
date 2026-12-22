@@ -278,6 +278,8 @@ unsafe extern "sysv64" fn chacha20_ctr32_ssse3_4x(
 mod tests {
     use super::*;
     use crate::low::ct;
+    use crate::low::x86_64::adx_mux::tests::Rng;
+    use crate::low::x86_64::ct_sde;
 
     // The CPU's fastest path hides the others from every other test, so
     // each path the CPU can run is checked against HACL*'s rounds directly,
@@ -387,6 +389,24 @@ mod tests {
         }));
         assert!(refused.is_err());
         assert_eq!(past, [0; 65]);
+    }
+
+    // verified-garbage's AVX-512 VL routine, which valgrind cannot run, with
+    // a secret key, nonce, and message, for `admin/ct-sde`: its wide loop
+    // and a tail of single blocks and a partial one. The block counter is
+    // public, and VG's contract lets the time depend on it.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_chacha20() {
+        let mut rng = Rng(ct_sde::seed());
+        let t = HaveAvx512Vl::check().expect("AVX-512 VL");
+        let key: [u32; 8] = core::array::from_fn(|_| rng.next() as u32);
+        let mut nonce: [u32; 4] = core::array::from_fn(|_| rng.next() as u32);
+        nonce[0] = 1;
+        let mut msg: Vec<u8> = (0..1024 + 512 + 3 * 64 + 9)
+            .map(|_| rng.next() as u8)
+            .collect();
+        ct_sde::traced(|| cipher_vg(Vg::Avx512Vl(t), &key, &nonce, &mut msg));
     }
 
     // Both routines take the whole message. Only the initial counter

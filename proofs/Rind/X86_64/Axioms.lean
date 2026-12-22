@@ -5120,6 +5120,31 @@ theorem rind.x86_64.witness.randomNonceSeal
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated sysv_x86_64_call.vpaes
 
+-- Pin the translated VAES constructor and both table views independently of dispatch.
+/-- info: rind.x86_64.witness.vaesNew witnesses rind.x86_64.vaes_new_eq; outside facts: [∃ t,
+   aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness vaes_new_eq using witness.vaesNew
+/-- info: 'rind.x86_64.vaes_new_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vaes_new_eq
+
+/-- info: rind.x86_64.witness.vaesPowers witnesses rind.x86_64.low_powers_eq; outside facts: [∃ t,
+   aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness low_powers_eq using witness.vaesPowers
+/-- info: 'rind.x86_64.low_powers_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms low_powers_eq
+
+/-- info: rind.x86_64.witness.vaesPowers witnesses rind.x86_64.decoded_powers_eq; outside facts: [∃ t,
+   aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness decoded_powers_eq using witness.vaesPowers
+/-- info: 'rind.x86_64.decoded_powers_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms decoded_powers_eq
+
 /-- info: rind.x86_64.witness.aesGcmNew witnesses rind.x86_64.aes_gcm_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧

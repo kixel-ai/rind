@@ -24,7 +24,8 @@ impl Argon2Block {
     pub(crate) const ZERO: Self = Self([0; 128]);
 }
 
-impl crate::low::Zeroable for Argon2Block {}
+// SAFETY: integers only.
+unsafe impl crate::low::Zeroable for Argon2Block {}
 
 /// The block G writes: a fresh one, as the first pass fills, or one it xors
 /// into, as later passes do.

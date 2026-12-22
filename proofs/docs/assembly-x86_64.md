@@ -151,7 +151,8 @@
   pointers.
 
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
-  blocks of the Rust model in `VaesKeyModel.lean`. The constructor
+  blocks of the translated Rust key table via `VaesInitBinding.lean`. The
+  constructor
   theorems prove `VaesKernel::low_powers` (the table's H^8 down to H^1, read
   in place) is the PCLMULQDQ `Clmul` view on both tiers, the AVX2 path
   supplies Vale's short-open table, and the AVX-512 path supplies the sixteen

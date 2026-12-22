@@ -136,7 +136,7 @@ private theorem clmul_eq {table : low.x86_64.ghash.GhashTable} {t : low.x86_64.g
     table.clmul = ok (some t) := by
   rcases hg with (rfl | ⟨k, rfl⟩ | ⟨k1, k2, rfl, rfl⟩) | ⟨k, rfl, rfl⟩ <;>
     simp only [low.x86_64.ghash.GhashTable.clmul, low.x86_64.ghash.ClmulTable.clmul,
-      low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
+      low_powers_eq, bind_ok]
 
 theorem lengthsOf_clmul {H : P} {table : low.x86_64.ghash.GhashTable} {t : low.x86_64.ghash.Clmul}
     (ht : TableFor H t) (hg : ClmulOf table t ∨ ∃ a, table = .Avx512 a ∧ a.vaes.lowPowers = t) :
@@ -531,7 +531,7 @@ theorem cipher_avx2_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Alg
   · apply cipher_spec_of_by8 ENC hk alg kw hkey t ht _ hc j0 y0 hy aad inout
     simp only [low.x86_64.aes_gcm.cipher,
       low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN, bind_ok, ite_eq_right h,
-      low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, hl]
+      low_powers_eq, hl]
 
 /-- The AVX2 tier's short-message path through `tagged_from` is Vale's GCTR
 and GHASH, using the PCLMULQDQ table derived from the VAES key table. -/
