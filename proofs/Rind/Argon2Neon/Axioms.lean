@@ -1,6 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Aarch64.Argon2
+import Rind.Aarch64.AssemblyAbi
 import Rind.BvAxioms
 import all Rind.Aarch64.Argon2Rounds
 import all Rind.Aarch64.Argon2Memory
