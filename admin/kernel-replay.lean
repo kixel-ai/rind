@@ -240,9 +240,28 @@ partial def skipMData : Expr → Expr
   | .mdata _ e => skipMData e
   | e => e
 
+/-- Whether a term of type `type` is a proposition, reading through type
+synonyms, or none where that is not enough to tell. -/
+partial def ofPropType (find : Lookup) (type : Expr) : Option Bool :=
+  match skipMData type with
+  | .sort l =>
+    let l := l.normalize
+    if l.isZero then some true else if l.isNeverZero then some false else none
+  | .forallE .. => some false
+  | type =>
+    let head := skipMData type.getAppFn
+    if head.isLambda && type.isApp then ofPropType find (head.beta type.getAppArgs) else
+    match head with
+    | .const n us => match find n with
+      | some (.defnInfo d, _) =>
+        ofPropType find ((d.value.instantiateLevelParams d.levelParams us).beta type.getAppArgs)
+      | some (.inductInfo _, _) | some (.opaqueInfo _, _) => some false
+      | _ => none
+    | _ => none
+
 /-- Whether `e`, under binders of the types `ctx` (innermost first), is a
-proposition: none when its head's declared type does not say so directly,
-which callers take for one. -/
+proposition, or none where its head's declared type does not tell, which
+callers take for one. -/
 partial def isProposition (find : Lookup) (ctx : List Expr) (e : Expr) : Option Bool :=
   match skipMData e with
   | .forallE _ d b _ => isProposition find (d :: ctx) b
@@ -260,11 +279,7 @@ partial def isProposition (find : Lookup) (ctx : List Expr) (e : Expr) : Option 
       match t.map skipMData with
       | some (.forallE _ _ b _) => some (b.instantiate1 arg)
       | _ => none
-    match result.map skipMData with
-    | some (.sort l) =>
-      let l := l.normalize
-      if l.isZero then some true else if l.isNeverZero then some false else none
-    | _ => none
+    result.bind (ofPropType find)
 
 /-- An expression as JSON, `depth` binders below the theorem's statement:
 `["v", n]` is the statement's `n`th bound variable, outermost first, and
@@ -310,33 +325,43 @@ abbrev Codes := Std.HashMap Name NameSet
 
 /-- The code `n` leads to, through every definition of this repository it
 unfolds to, so no name or wrapper hides one. It stops at the code itself, and
-at types and theorems. Only the outermost call of a cycle keeps its result,
-since those within it see only part. -/
-partial def codeOf (find : Lookup) (n : Name) : StateM Codes NameSet := do
-  if let some known := (← get)[n]? then return known
-  let (_, found) ← (visit n).run ({}, {}) <&> (·.2)
-  modify (·.insert n found)
-  return found
+at types and theorems. -/
+partial def codeOf (find : Lookup) (n : Name) : StateM Codes NameSet :=
+  Prod.fst <$> visit 0 {} n
 where
-  visit (n : Name) : StateT (NameSet × NameSet) (StateM Codes) Unit := do
-    if (← get).1.contains n then return
-    modify fun (seen, found) => (seen.insert n, found)
-    if let some known := (← getThe Codes)[n]? then
-      modify fun (seen, found) => (seen, known.foldl NameSet.insert found)
-      return
-    let code := modify fun (seen, found) => (seen, found.insert n)
-    let some (ci, ours) := find n | code
-    unless ours do return
-    if ci matches .thmInfo _ | .ctorInfo _ then return
-    if endsInResult ci.type then return ← code
-    match ci with
-    | .axiomInfo _ => code
-    | .defnInfo d => d.value.getUsedConstants.forM visit
-    | .opaqueInfo d => d.value.getUsedConstants.forM visit
-    | .inductInfo i => if endsInProp i.type then
-        for c in i.ctors do
-          if let some (ctor, _) := find c then ctor.type.getUsedConstants.forM visit
-    | _ => pure ()
+  -- `none` for code itself.
+  uses (n : Name) : Option (Array Name) :=
+    match find n with
+    | none => none
+    | some (_, false) => some #[]
+    | some (ci, true) => match ci with
+      | .thmInfo _ | .ctorInfo _ => some #[]
+      -- Charon leaves a type it cannot read opaque, or an axiom.
+      | .axiomInfo a => if endsInSort a.type then some #[] else none
+      | .defnInfo d => if endsInResult d.type then none else some d.value.getUsedConstants
+      | .opaqueInfo d => if endsInResult d.type then none else some d.value.getUsedConstants
+      | .inductInfo i => some <| if endsInProp i.type then
+          i.ctors.toArray.flatMap fun c => ((find c).map (·.1.type.getUsedConstants)).getD #[]
+        else #[]
+      | _ => some #[]
+  -- What `n` leads to, and the outermost constant of `path` it leads back to,
+  -- by depth, if any. One that leads back sees only part of its cycle's code
+  -- and keeps nothing. Only an inductive predicate's constructors do.
+  visit (depth : Nat) (path : NameMap Nat) (n : Name) : StateM Codes (NameSet × Option Nat) := do
+    if let some known := (← get)[n]? then return (known, none)
+    if let some above := path.find? n then return ({}, some above)
+    let some next := uses n | do
+      modify (·.insert n (NameSet.empty.insert n))
+      return (NameSet.empty.insert n, none)
+    let mut found : NameSet := {}
+    let mut back := depth
+    for m in next do
+      let (code, above) ← visit (depth + 1) (path.insert n depth) m
+      found := code.foldl NameSet.insert found
+      back := min back (above.getD depth)
+    if back < depth then return (found, some back)
+    modify (·.insert n found)
+    return (found, none)
 
 /-- The constants of this repository through which `e` says something: not
 data types, their constructors and fields, or theorems, which only spell what
@@ -344,8 +369,8 @@ it is about. -/
 def claims (find : Lookup) (e : Expr) : Array Name :=
   let isData n := match find n with
     | some (.inductInfo i, _) => !endsInProp i.type
-    | some (.defnInfo d, _) => endsInSort d.type
-    | _ => false
+    | none => false
+    | some (ci, _) => endsInSort ci.type
   let rec isField : Expr → Bool
     | .lam _ _ b _ => isField b
     | .mdata _ e => isField e
@@ -453,59 +478,69 @@ partial def proofCarriers (find : Lookup) (type : Expr) : StateM NameSet (Array 
     | _ => pure ()
   return found
 
+/-- The subterms `statementOf` has read: whether as a claim, and under what
+binders where a subterm mentions any. -/
+abbrev Seen := Std.HashSet (Expr × Bool × List Expr)
+
 /-- Collects `Statement` from a theorem's type. It visits every subterm, and
 reads through this repository's propositions where the statement claims one,
 so an assumption stays visible inside a definition or a structure's field.
 `outright` holds while nothing but universal quantifiers and conjunctions
 surround `e`. An assumption within an assumption counts too, which can only
-ask for more. -/
-partial def statementOf (find : Lookup) (ctx : List Expr) (outright claimed : Bool) (e : Expr) :
-    StateT (Statement × Std.HashSet Expr) (StateM Codes) Unit := do
-  let assume (d : Expr) (fields : List (String × Json)) : StateT (Statement × Std.HashSet Expr) (StateM Codes) Unit := do
+ask for more. `path` holds the inductive predicates being read, whose own
+occurrences in their fields say nothing new. -/
+partial def statementOf (find : Lookup) (path : List Name) (ctx : List Expr) (outright claimed : Bool)
+    (e : Expr) : StateT (Statement × Seen) (StateM Codes) Unit := do
+  -- Terms share subterms, so walking one as a tree can take exponential time.
+  unless outright do
+    let key := (e, claimed, if e.hasLooseBVars then ctx else [])
+    if (← get).2.contains key then return
+    modify fun (s, seen) => (s, seen.insert key)
+  let under := statementOf find path
+  let assume (d : Expr) (fields : List (String × Json)) : StateT (Statement × Seen) (StateM Codes) Unit := do
     let tree ← assumption find ctx 0 [] d
     modify fun (s, seen) => ({ s with assumes := s.assumes.push (tree.mergeObj (Json.mkObj fields)) }, seen)
   match e with
-  | .mdata _ e => statementOf find ctx outright claimed e
+  | .mdata _ e => under ctx outright claimed e
   | .forallE _ d b _ =>
     match isProposition find ctx d with
     | some false =>
       let carriers := (proofCarriers find d).run' {} |>.run
       unless carriers.isEmpty do assume d [("carries", toJson (carriers.map nameJson))]
     | _ => assume d []
-    statementOf find (d :: ctx) outright claimed b
-  | .lam _ d b _ => statementOf find (d :: ctx) false claimed b
-  | .letE _ _ v b _ => statementOf find ctx outright claimed (b.instantiate1 v)
-  | .proj _ _ e => statementOf find ctx false claimed e
+    under (d :: ctx) outright claimed b
+  | .lam _ d b _ => under (d :: ctx) false claimed b
+  | .letE _ _ v b _ => under ctx outright claimed (b.instantiate1 v)
+  | .proj _ _ e => under ctx false claimed e
   | .app .. | .const .. =>
     let head := skipMData e.getAppFn
     let args := e.getAppArgs
     if head.isLambda && !args.isEmpty then
-      statementOf find ctx outright claimed (head.beta args)
+      under ctx outright claimed (head.beta args)
       return
     if head.isConstOf ``And && args.size == 2 then
-      for a in args do statementOf find ctx outright claimed a
+      for a in args do under ctx outright claimed a
       return
     if outright then
       modify fun (s, seen) => ({ s with concludes := s.concludes.push (exprJson ctx.length 0 e) }, seen)
     -- Neither says its sides hold.
     if head.isConstOf ``Not || head.isConstOf ``Iff then
-      for a in args do statementOf find ctx false false a
+      for a in args do under ctx false false a
       return
     if let .const n us := head then
       if let some (ci, true) := find n then
         if claimed && endsInProp ci.type then
           modify fun (s, seen) => ({ s with establishes := s.establishes.push (exprJson ctx.length 0 e) }, seen)
-        if isProposition find ctx e != some false && !(← get).2.contains e then
-          modify fun (s, seen) => (s, seen.insert e)
+        if isProposition find ctx e != some false && !path.contains n then
           match ci with
           | .defnInfo i =>
-            statementOf find ctx false claimed ((i.value.instantiateLevelParams i.levelParams us).beta args)
+            under ctx false claimed ((i.value.instantiateLevelParams i.levelParams us).beta args)
           | .inductInfo i =>
             for (before, d) in fieldsOf find i us args do
-              statementOf find (before ++ ctx) false claimed d
+              statementOf find (n :: path) (before ++ ctx) false claimed d
           | _ => pure ()
-    for a in args do statementOf find ctx false claimed a
-    unless head.isConst || head.isBVar do statementOf find ctx false claimed head
+    for a in args do under ctx false claimed a
+    unless head.isConst || head.isBVar do under ctx false claimed head
   | _ => return
 
 /-- Audit every safe declaration, even an unused axiom generated by a tactic.
@@ -562,7 +597,7 @@ def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
       -- Every group a module joins replays the same imports beside it.
       if kind == "theorem" && roots.contains n && !read.contains (owner, n) then
         read := read.insert (owner, n)
-        let (((), s, _), known) := ((statementOf find [] true true ci.type).run ({}, {})).run codes
+        let (((), s, _), known) := ((statementOf find [] [] true true ci.type).run ({}, {})).run codes
         codes := known
         row := row.push (Json.mkObj [("assumes", .arr s.assumes), ("concludes", .arr s.concludes),
           ("establishes", .arr s.establishes)])

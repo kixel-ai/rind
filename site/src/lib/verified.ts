@@ -42,9 +42,11 @@ export const statusNotes = {
 const measured: ReportHost[] = report.hosts;
 export const hosts: Host[] = measured.map((h) => ({ name: h.name, cpu: h.cpu, arch: h.arch, os: h.os_kind }));
 
-export const sections: { title: string; rows: { label: string; cells: Cell[] }[] }[] = report.sections.map((s) => ({
+// `primitive` rows are the ones the published share counts, which
+// `admin/bench-report` decides.
+export const sections: { title: string; rows: { label: string; primitive: boolean; cells: Cell[] }[] }[] = report.sections.map((s) => ({
 	title: s.name,
-	rows: s.operations.map((op) => ({ label: op.label, cells: measured.map((h) => h.grid[op.id].rind) })),
+	rows: s.operations.map((op) => ({ label: op.label, primitive: op.primitive, cells: measured.map((h) => h.grid[op.id].rind) })),
 }));
 
 // Link directly to Rind’s proof files, named by file. The inventory records
@@ -113,11 +115,14 @@ export function show(cell: Cell, host: Host): Shown {
 
 const shown = sections.flatMap((s) => s.rows.flatMap((r) => r.cells.map((c, i) => show(c, hosts[i]))));
 
-// Overall proof progress across every timed operation × CPU cell.
+// Overall proof progress across every timed primitive × CPU cell. rustls's
+// rows time another project's code around the primitives, and those without a
+// DIT guard repeat rows already counted.
+const primitives = sections.flatMap((s) => s.rows.flatMap((r) => (r.primitive ? r.cells.map((c, i) => show(c, hosts[i])) : [])));
 export const progress = (() => {
 	const counts = { full: 0, assumed: 0, partial: 0, unproven: 0 };
 	let total = 0;
-	for (const cell of shown) {
+	for (const cell of primitives) {
 		if (cell.kind === "untimed" || cell.kind === "refused") continue;
 		total++;
 		if (cell.kind === "full") counts.full++;

@@ -705,12 +705,27 @@ class Cleanup(unittest.TestCase):
         self.check("baseline.SVG")
 
 
+def evidence(*blockers, assumes=()):
+    return {"blockers": list(blockers), "assumes": list(assumes)}
+
+
+# rind.open assumes what rind.proof proves, and rind.circular only by assuming it.
+RUNS = {"assumption": "RunsX", "by": ["rind.proof", "rind.circular"]}
+EVIDENCE = {
+    "rind.ok": evidence(),
+    "rind.bad": evidence("VerifiedGarbage.Spec", "VgOwned.Model"),
+    "rind.open": evidence(assumes=[RUNS]),
+    "rind.proof": evidence(),
+    "rind.circular": evidence(assumes=[RUNS]),
+}
+
+
 class Verified(unittest.TestCase):
     def load(self, text):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
             f.write(text)
         try:
-            with mock.patch.object(br, "read_summary", return_value={"rind.ok": None, "rind.bad": "VerifiedGarbage.Spec"}):
+            with mock.patch.object(br, "read_summary", return_value=EVIDENCE):
                 return br.load_verified(f.name)
         finally:
             os.unlink(f.name)
@@ -747,7 +762,50 @@ class Verified(unittest.TestCase):
         entry = self.entry(theorems='["rind.ok", "rind.bad"]')
         with self.assertRaisesRegex(SystemExit, "rind.bad.*VerifiedGarbage"):
             self.load(entry)
-        self.load(self.entry(theorems='["rind.bad"]', status='"assumed"', note='"VG"'))
+        table = self.load(self.entry(theorems='["rind.bad"]', status='"assumed"', note='"VG"'))
+        self.assertEqual(table[0]["blockers"], ["VerifiedGarbage.Spec", "VgOwned.Model"])
+
+    def test_an_assumption_needs_a_proof_in_its_entry(self):
+        for theorems in ['["rind.open"]', '["rind.open", "rind.ok"]', '["rind.open", "rind.circular"]']:
+            with self.subTest(theorems=theorems), \
+                    self.assertRaisesRegex(SystemExit, "rind.open assumes RunsX, which no theorem of the entry proves"):
+                self.load(self.entry(theorems=theorems))
+        table = self.load(self.entry(theorems='["rind.open", "rind.proof", "rind.circular"]'))
+        self.assertEqual(table[0]["blockers"], [])
+
+    def test_a_note_names_a_blocker_that_holds(self):
+        def noted(theorem, blocker, among=""):
+            note = f'"the entry\'s theorems rest on {blocker}{among}"'
+            return self.load(self.entry(theorems=f'["{theorem}"]', status='"assumed"', note=note))
+
+        noted("rind.bad", "VgOwned.Model", ", among 2 unaudited foundations")
+        noted("rind.open", "unproven: RunsX")
+        for theorem, blocker in [("rind.bad", "Gone.Spec"), ("rind.ok", "VgOwned.Model"), ("rind.bad", "unproven: RunsX")]:
+            with self.subTest(theorem=theorem, blocker=blocker), self.assertRaisesRegex(SystemExit, "no longer rest on"):
+                noted(theorem, blocker)
+
+    def test_burndown_counts_primitives_by_their_whole_blocker_set(self):
+        table = self.load(
+            self.entry(operations='["xwing-encaps"]', needs='["x25519-ecdh"]', theorems='["rind.bad"]',
+                       status='"assumed"', note='"VG"')
+            + self.entry(theorems='["rind.open"]', status='"assumed"', note='"open"')
+            + self.entry(operations='["p256-ecdh"]')
+            + self.entry(operations='["p384-ecdh"]', status='"partial"', note='"half"')
+        )
+        rows = ["xwing-encaps", "x25519-ecdh", "p256-ecdh", "p384-ecdh", "dit-per-call/x25519-ecdh",
+                "rustls-full-handshake-group/x25519/tls13"]
+        h = host("nixos", "x86_64", "NixOS", ZEN3, [(row, "rind", 1.0) for row in rows])
+        self.assertEqual(br.blockers_of(table, "xwing-encaps", h), {"VerifiedGarbage.Spec", "VgOwned.Model", "unproven: RunsX"})
+        self.assertEqual(br.blockers_of(table, "p256-ecdh", h), set())
+        self.assertIsNone(br.blockers_of(table, "p384-ecdh", h))
+        with mock.patch.object(br, "OPERATIONS", rows), mock.patch.object(br, "row_name", lambda op: op):
+            text = "\n".join(br.burndown({"nixos": h}, table))
+        self.assertIn("✓ 1 of 4 (25.0%), and 1 of TLS 1.3's 3. 1 have no whole proof.", text)
+        self.assertIn("| `unproven: RunsX` | 1 | 2 | 1 |", text)
+        self.assertIn("| `VerifiedGarbage.Spec`, `VgOwned.Model` | 0 | 1 |  |", text)
+        self.assertIn("| `p384-ecdh` | no whole proof |", text)
+        self.assertNotIn("rustls", text)
+        self.assertNotIn("dit-per-call", text)
 
     def test_replay_writes_even_an_unchanged_summary(self):
         from lean_dependencies import checksum, write_summary
@@ -756,7 +814,7 @@ class Verified(unittest.TestCase):
             root = pathlib.Path(directory)
             replay = root / "kernel-replay"
             replay.mkdir()
-            inputs, reasons = "a" * 64, {"rind.ok": None}
+            inputs, reasons = "a" * 64, {"rind.ok": evidence()}
             summary = root / "lean-proofs.json"
             body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
             summary.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
@@ -801,7 +859,7 @@ class Verified(unittest.TestCase):
                 for problem in ["checksum", "roots", "inputs", "verdict", "valid"]:
                     inputs = ("b" if problem == "inputs" else "a") * 64
                     reasons = {"rind.other" if problem == "roots" else "rind.ok":
-                               "Unaudited" if problem == "verdict" else None}
+                               evidence("Unaudited") if problem == "verdict" else evidence()}
                     body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
                     if problem == "checksum":
                         body["checksum"] = "0" * 64
@@ -862,7 +920,7 @@ class Verified(unittest.TestCase):
             prove.parent.mkdir()
             prove.write_text("charon --include sub::Choice --include '{impl core::X for crate::Y}'")
             summary = root / "summary.json"
-            reasons = {"rind.ok": None, "rind.bad": "VerifiedGarbage.Spec"}
+            reasons = {"rind.ok": evidence(), "rind.bad": evidence("VerifiedGarbage.Spec", assumes=[RUNS])}
             with mock.patch.multiple("lean_dependencies", ROOT=root, SUMMARY=summary):
                 body = {"inputs": input_digest(reasons), "theorems": reasons}
                 body["checksum"] = checksum([body["inputs"], reasons])
@@ -901,12 +959,16 @@ class Verified(unittest.TestCase):
                     with self.subTest(new=new), self.assertRaisesRegex(ValueError, error):
                         read_summary(set(reasons))
                 lock.write_text(original)
-                reasons["rind.bad"] = None
-                summary.write_text(json.dumps(body))
-                with self.assertRaises(ValueError):
-                    read_summary(set(reasons))
-                with self.assertRaises(ValueError):
-                    read_summary(set(reasons), check_inputs=False)
+                # Neither edited evidence nor a malformed one with a true checksum passes.
+                for bad, sign in [(evidence(), False), (None, True), ({"blockers": []}, True),
+                                  (evidence(assumes=["RunsX"]), True), (evidence(""), True)]:
+                    reasons["rind.bad"] = bad
+                    if sign:
+                        body["checksum"] = checksum([body["inputs"], reasons])
+                    summary.write_text(json.dumps(body))
+                    for check_inputs in [True, False]:
+                        with self.subTest(bad=bad, check_inputs=check_inputs), self.assertRaisesRegex(ValueError, "invalid Lean evidence"):
+                            read_summary(set(reasons), check_inputs=check_inputs)
 
     def test_accepts_a_valid_entry(self):
         self.assertEqual(len(self.load(self.entry(cpu='["adx", "!vaes"]'))), 1)

@@ -123,12 +123,27 @@ maintainer's approval.
 ## Benchmark proof marks
 
 Pin the fully qualified Lean theorems for each Rind claim in
-`benchmarks/verified.toml`, including target-specific copies. Roots always refer to the current tree, even for historical links. Review the
-foundations of new modules before adding them to `admin/lean-reviewed`, and
-list a Rind-authored spec's definitions in `admin/lean_foundations.py`'s
-`SPECS_AWAITING_GROUNDING` until a proof shows it equal to an audited spec.
-Unknown sources block a ✓. Each line lists a module prefix followed by
-individual module names. Axioms require separate review.
+`benchmarks/verified.toml`, including target-specific copies. Roots always refer to the current tree, even for historical links.
+
+Lean's kernel checks every proof, so `admin/lean_dependencies.py` reviews only
+what it cannot. A ✓ needs all three:
+
+- No unaudited axiom anywhere under the theorem, its proof included.
+- No unaudited definition under a statement: the theorem's own, or that of any
+  axiom its proof uses. Everything those definitions unfold to counts, and what
+  only a proof mentions does not.
+- No open assumption. A hypothesis that claims something of the code, such as a
+  routine's contract, needs a theorem in the same entry that proves it outright.
+  One about data, such as a well-formed key, needs one that establishes it.
+  `admin/lean_foundations.py` lists the exceptions with the reason for each:
+  `ENVIRONMENT` for the checks every call passes, and `INPUT_PRECONDITIONS` for
+  what an API documents that its caller must supply.
+
+Review a module that defines what a statement rests on before adding it to
+`admin/lean-reviewed`, which refuses any other, and list a Rind-authored spec's
+definitions in `SPECS_AWAITING_GROUNDING` until a proof shows it equal to an
+audited spec. Unknown sources block a ✓. Each line lists a module prefix
+followed by individual module names. Axioms require separate review.
 
 Stage any tracked file deletions before refreshing evidence so the Git index
 no longer lists the removed inputs. `just ci` checks the structure, checksum,
@@ -150,10 +165,13 @@ changed theorem roots, `admin/lean-reviewed` or proof provenance, run
 certificate checks and compiler audit, the driver writes
 `.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
 from the committed summary. If it wrote a changed file, review it and copy it
-into `benchmarks/` before rendering. Each theorem has either a blocking module, `module:name`
-for the named definitions of a spec awaiting grounding, or `null` for an
-audited closure. Other assumptions and partial coverage still limit
-the mark. Run `admin/bench-report render` and commit the updated files.
+into `benchmarks/` before rendering. Each theorem lists every blocker (a module, or
+`module:name` for a definition of a spec awaiting grounding) and every
+assumption with the theorems that discharge it.
+`admin/lean_dependencies.py --reach .tmp/prove/kernel-replay/dependencies <theorem>`
+prints the path to each blocker, and `docs/benchmarks.md` ranks them by the rows
+they hold back. Partial coverage still limits the mark.
+Run `admin/bench-report render` and commit the updated files.
 For Rust edits that leave translations unchanged, run
 `PROVE_REFRESH_SUMMARY=1 nix develop .#prove --command admin/prove lean`
 in the checkout of a previous complete replay to refresh `inputs` strictly.

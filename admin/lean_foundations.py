@@ -158,13 +158,65 @@ SPECS_AWAITING_GROUNDING = {
 }
 
 
-# The checks rind's entry guards and dispatch make of the CPU, by name past the
-# target's namespace. None reads an input, so a theorem may assume one returns,
-# or which way it went: the entry's `cpu` says where its rows run.
-ENTRY_CHECKS = frozenset({
+# What rind asks of the machine and the system it runs on, by name past the
+# target's namespace: the entry and data-independent timing guards, each
+# dispatch's choice by CPU (and, for ChaCha20-Poly1305, message length), the
+# build's target, and the system's random source. Each is opaque to Lean, reads
+# no secret and computes no part of a result, so a theorem may assume one
+# returns and what: an entry's `cpu` and `os` say where its rows run, and no
+# mark covers randomness.
+ENVIRONMENT = frozenset({
     "low.entry.Entry.new_secret",
     "low.entry.Entry.new_public",
     "low.entry.Entry.assert_held",
+    "low.mcdt.Mcdt.enter",
+    "build.isLinuxGnu",
+    "low.aarch64.cpu.HaveCryptoExt.check",
+    "low.aarch64.cpu.HaveSha3.check",
+    "low.aarch64.cpu.HaveSha3.check_fast",
+    "low.aarch64.cpu.HaveSve2.check",
+    "low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check",
+    "low.aarch64.curve25519_ifma.Curve25519Ifma.check",
+    "low.aarch64.p256_vg.P256.check",
+    "low.aarch64.p256_vg.P256.check_public_key",
+    "low.aarch64.p384_vg.MulBase.check",
+    "low.aarch64.p384_vg.Verify.check",
+    "low.arm.cpu.HaveCryptoExt.check",
+    "low.arm.cpu.HaveNeon.check",
+    "low.x86_64.cpu.HaveAesHardware.check",
+    "low.x86_64.cpu.HaveAvx2.check",
+    "low.x86_64.cpu.HaveAvx2.check_ed25519_verify",
+    "low.x86_64.cpu.HaveAvx2.check_edwards25519",
+    "low.x86_64.cpu.HaveAvx512ForAesGcm.check",
+    "low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5",
+    "low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere",
+    "low.x86_64.cpu.HaveAvx512ForMlKem.check",
+    "low.x86_64.cpu.HaveAvx512ForRsa.check",
+    "low.x86_64.cpu.HaveAvx512Vl.check",
+    "low.x86_64.cpu.HaveAvxMovbeForAesGcm.check",
+    "low.x86_64.cpu.HaveBmi2Adx.check",
+    "low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open",
+    "low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal",
+    "low.x86_64.cpu.HaveSha256.check",
+    "low.x86_64.cpu.HaveSse41.check",
+    "low.x86_64.cpu.HaveSsse3.check",
+    "low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check",
+    "low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check",
+    "low.x86_64.curve25519_ifma.Curve25519Ifma.check",
+    "low.x86_64.mlkem768_vg.Encaps.check",
+    "low.x86_64.mlkem768_vg.KeyPair.check",
+    "low.x86_64.p256_vg.P256.check",
+    "low.x86_64.p256_vg.P256.check_public_key",
+    "low.x86_64.p384_vg.MulBase.check",
+    "low.x86_64.p384_vg.Verify.check",
+    "low.x86_64.sha1_mux.path",
+    "low.x86_64.sha256_mux.path",
+    "low.x86_64.sha512.path",
+    "getrandom.fill",
+    "getrandom.fillBorrowed",
+    "mid.p256.PrivateKey.draw",
+    "mid.p384.PrivateKey.draw",
+    "mid.p521.PrivateKey.draw",
 })
 
 # Predicates of rind's own that only restrict a theorem's inputs, by name past
@@ -181,6 +233,13 @@ def untargeted(name) -> str:
     if parts[0] == "rind" and len(parts) > 2 and parts[1] in ("x86_64", "aarch64", "armv7", "portable", "mcu"):
         parts = parts[2:]
     return ".".join(parts)
+
+
+def of_environment(name) -> bool:
+    """Whether `name` is one of `ENVIRONMENT`, in a target's own translation or
+    in a family's, `rind.<arch>.<family>`, which translates the same Rust again."""
+    name = untargeted(name)
+    return name in ENVIRONMENT or name.partition(".")[2] in ENVIRONMENT
 
 
 _SPEC_MODULES = {tuple(module.split(".")): module for module in SPECS_AWAITING_GROUNDING}

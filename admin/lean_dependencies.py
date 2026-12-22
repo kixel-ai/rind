@@ -1,4 +1,4 @@
-"""Propagate foundation provenance through kernel replay dependency groups."""
+"""Classify what each pinned theorem rests on, from the kernel replay's dependency graph."""
 
 from collections import defaultdict, deque
 import hashlib
@@ -11,9 +11,10 @@ import tomllib
 
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import (
-    ENTRY_CHECKS,
+    ENVIRONMENT,
     INPUT_PRECONDITIONS,
     SPECS_AWAITING_GROUNDING,
+    of_environment,
     unaudited_reason,
     ungrounded_spec,
     untargeted,
@@ -26,17 +27,18 @@ SUMMARY = ROOT / "benchmarks/lean-proofs.json"
 # Toolchain libraries and upstream mathematics and Rust semantics pinned by Lake.
 UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta", "Aesop"}
 
-# Declaration keywords that can make a reviewed source contribute to the
-# kernel replay. Comments and literals are masked before this runs.
+# Declaration keywords whose meaning a statement can rest on, which is all a
+# review is for: the kernel checks theorems, and an axiom has its own review.
+# Comments and literals are masked before this runs.
 REVIEWED_DECLARATION = re.compile(
     r"(?<![A-Za-z0-9_'.!?])"
-    r"(?:def|theorem|lemma|abbrev|opaque|instance|structure|inductive|class|axiom)"
+    r"(?:def|abbrev|opaque|instance|structure|inductive|class)"
     r"(?![A-Za-z0-9_'.!?])"
 )
 
 
 def validate_reviewed_sources(root=ROOT):
-    """Reject reviewed proof sources that contain no Lean declarations."""
+    """Reject reviewed sources that define nothing a statement could name."""
     reviewed = root / "admin/lean-reviewed"
     for line_number, line in enumerate(reviewed.read_text().splitlines(), 1):
         fields = line.partition("#")[0].split()
@@ -53,7 +55,7 @@ def validate_reviewed_sources(root=ROOT):
             if not REVIEWED_DECLARATION.search(strip(source.read_text(), elab=True)):
                 raise ValueError(
                     f"admin/lean-reviewed line {line_number} names {source.relative_to(root)}, "
-                    "which declares zero Lean declarations"
+                    "which defines nothing for a statement to rest on"
                 )
 
 
@@ -327,6 +329,22 @@ def reach_dependencies(directory, roots, reviewed_modules, reviewed_axioms):
     return result
 
 
+def operands(e):
+    """The subexpressions of one of kernel-replay.lean's expressions, whose
+    first item is its kind, and how many binders each is under."""
+    match e[0]:
+        case "a":
+            return [(e[1], 0), (e[2], 0)]
+        case "l" | "p":
+            return [(e[1], 0), (e[2], 1)]
+        case "t":
+            return [(e[1], 0), (e[2], 0), (e[3], 1)]
+        case "j":
+            return [(e[3], 0)]
+        case _:
+            return []
+
+
 def covers(claim, assumption, exact):
     """Whether a pinned theorem's `claim` is `assumption` or a generalization.
 
@@ -334,17 +352,21 @@ def covers(claim, assumption, exact):
     statement stands for anything, but one of the assumption's only for itself.
     Unless `exact`, a claim about a result, such as a new key's invariant,
     also covers the assumption where its argument depends on its variables."""
+    if head(claim)[0] != "v" and head(claim) != head(assumption):
+        return False
     bound = {}
 
     def has_variable(e):
-        return isinstance(e, list) and (e[:1] == ["v"] or any(map(has_variable, e)))
+        return e[0] == "v" or any(has_variable(x) for x, _ in operands(e))
 
     def same(c, a):
-        if not isinstance(c, list) or not isinstance(a, list):
-            return type(c) is type(a) and c == a
-        if c[:1] == ["v"]:
-            return bound.setdefault(c[1], a) == a
-        return len(c) == len(a) and all(map(same, c, a))
+        if c[0] == "v":
+            # It was bound first, so it cannot depend on what is bound within.
+            return not escapes(a) and bound.setdefault(c[1], a) == a
+        within, other = operands(c), operands(a)
+        if c[0] != a[0] or not within:
+            return c == a
+        return (c[0] != "j" or c[1:3] == a[1:3]) and all(same(x, y) for (x, _), (y, _) in zip(within, other))
 
     def arguments(e):
         args = []
@@ -356,7 +378,7 @@ def covers(claim, assumption, exact):
     if exact:
         return same(claim, assumption)
     (_, claimed), (_, assumed) = arguments(claim), arguments(assumption)
-    return head(claim) == head(assumption) and len(claimed) == len(assumed) and all(
+    return head(claim)[0] != "v" and len(claimed) == len(assumed) and all(
         has_variable(c) or same(c, a) for c, a in zip(claimed, assumed)
     )
 
@@ -374,8 +396,9 @@ def requirement(node, statements, owner, within=None):
     prove it, and may have `parts`, requirements that suffice together. An
     assumption counts as proven in one of these ways:
 
-    - it says something of nothing but data, or only that this CPU passes the
-      entry guard's and dispatch's checks (`ENTRY_CHECKS`);
+    - it only restricts the theorem's variables, as a length's bound or a
+      choice of algorithm does;
+    - it says only what the machine and system return (`ENVIRONMENT`);
     - it restricts an input as `INPUT_PRECONDITIONS` reviewed;
     - a pinned theorem proves it outright;
     - it is an invariant of a value, such as a key, that a pinned theorem
@@ -387,8 +410,8 @@ def requirement(node, statements, owner, within=None):
     Everything else stays open, with `by` empty: a claim about rind's code or
     one no variable of the theorem limits, whatever its name.
     """
-    code = [tuple(c) for c in node["code"] if untargeted(c) not in ENTRY_CHECKS]
-    if not node.get("carries") and checks_entry(node):
+    code = [tuple(c) for c in node["code"] if not of_environment(c)]
+    if not node.get("carries") and (environmental(node) or selects(node["expr"])):
         return None
     predicate = node["predicate"] and tuple(node["predicate"])
     if predicate and not code and not node["closed"] and untargeted(predicate) in INPUT_PRECONDITIONS:
@@ -418,26 +441,47 @@ def requirement(node, statements, owner, within=None):
     return result
 
 
-def checks_entry(node):
-    """Whether an assumption says nothing of rind but that the CPU passes its checks."""
-    if node["parts"]:
-        return all(map(checks_entry, node["parts"]))
-    return all(untargeted(c) in ENTRY_CHECKS for c in node["claims"])
+def environmental(node):
+    """Whether an assumption says something of rind's environment and nothing else.
+
+    A part that names nothing of rind's may only narrow what the environment
+    returned, as `o = none` does under `∃ o, check = ok o`. Otherwise it could
+    be false, which proves anything."""
+    if parts := node["parts"]:
+        met = list(map(environmental, parts))
+        return any(met) and all(m or (not p["claims"] and escapes(p["expr"])) for m, p in zip(met, parts))
+    return bool(node["claims"]) and all(of_environment(c) for c in node["claims"])
+
+
+def selects(e):
+    """Whether an assumption is `True`, or only gives a variable of the theorem
+    a named value, as `algorithm = AES_128_GCM` does, which says nothing of it."""
+    match e:
+        case ["c", ["True"], []]:
+            return True
+        case ["a", ["a", ["a", ["c", ["Eq"], _], _], ["v", _]], ["c", _, _]]:
+            return True
+        case ["a", ["a", ["a", ["c", ["Eq"], _], _], ["c", _, _]], ["v", _]]:
+            return True
+    return False
+
+
+def escapes(e, depth=0):
+    """Whether an expression mentions a variable bound outside it but within its assumption."""
+    return e[0] == "b" and e[1] >= depth or any(escapes(x, depth + under) for x, under in operands(e))
 
 
 def conditional(node):
-    """Whether an assumption limits the theorem's variables, other than by CPU."""
-    if node["parts"]:
-        return any(map(conditional, node["parts"]))
-    return not node["closed"] and not (node["claims"] and checks_entry(node))
+    """Whether an assumption limits the theorem's variables, other than by its environment."""
+    return not node["closed"] and not environmental(node)
 
 
 def invariant(node):
-    """Whether an assumption constrains the theorem's data, beyond what the
-    CPU's checks and the code it runs decide."""
+    """Whether an assumption constrains the theorem's data, beyond what its
+    environment and the code it runs decide."""
     if node["parts"]:
         return any(map(invariant, node["parts"]))
-    claims = [c for c in node["claims"] if untargeted(c) not in ENTRY_CHECKS]
+    claims = [c for c in node["claims"] if not of_environment(c)]
     return bool(claims) and not node["closed"] and not node["code"]
 
 
@@ -447,7 +491,13 @@ def describe(node):
         return "data carrying " + ", ".join(sorted({format_name(c) for c in node["carries"]}))
     if node["predicate"]:
         return format_name(node["predicate"])
-    return "a claim about " + ", ".join(sorted({format_name(c) for c in node["code"] or node["claims"]}))
+    about = sorted({format_name(c) for c in node["code"] or node["claims"] or constants(node["expr"])})
+    return f"a claim about {about[0]}" + (f" and {len(about) - 1} more" if about[1:] else "")
+
+
+def constants(e):
+    """The constants an expression names."""
+    return [e[1]] if e[0] == "c" else [c for x, _ in operands(e) for c in constants(x)]
 
 
 def open_assumptions(theorems, evidence):
@@ -586,82 +636,93 @@ def read_summary(roots, *, check_inputs=True, path=None):
     """
     path = SUMMARY if path is None else path
     summary = json.loads(path.read_text())
-    reasons = summary.get("theorems") if isinstance(summary, dict) else None
+    evidence = summary.get("theorems") if isinstance(summary, dict) else None
     inputs = summary.get("inputs") if isinstance(summary, dict) else None
     if (
-        not isinstance(reasons, dict)
+        not isinstance(evidence, dict)
         or not isinstance(inputs, str)
         or not re.fullmatch(r"[0-9a-f]{64}", inputs)
-        or summary.get("checksum") != checksum([inputs, reasons])
-        or reasons.keys() != roots
-        or any(r is not None and (not isinstance(r, str) or not r.strip()) for r in reasons.values())
+        or summary.get("checksum") != checksum([inputs, evidence])
+        or evidence.keys() != roots
+        or not all(map(valid_evidence, evidence.values()))
     ):
         raise ValueError(f"{path}: invalid Lean evidence, run admin/prove lean")
     if check_inputs and inputs != input_digest(roots):
         raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
-    return reasons
+    return evidence
 
 
-def summarize(directory, roots):
-    """Combine all occurrences of each root without mixing translation environments."""
+def valid_evidence(e):
+    """Whether a theorem's evidence has the shape `evidence_of` writes."""
+    def names(x):
+        return isinstance(x, list) and all(isinstance(n, str) and n.strip() for n in x)
+
+    def assumed(r):
+        return (
+            isinstance(r, dict) and r.keys() <= {"assumption", "by", "parts"} and names([r.get("assumption")])
+            and names(r.get("by")) and isinstance(r.get("parts", []), list) and all(map(assumed, r.get("parts", [])))
+        )
+
+    return (
+        isinstance(e, dict) and e.keys() == {"blockers", "assumes"} and names(e["blockers"])
+        and isinstance(e["assumes"], list) and all(map(assumed, e["assumes"]))
+    )
+
+
+def reviewed_modules():
+    """The modules admin/lean-reviewed lists."""
     modules = set()
     for line in (ROOT / "admin/lean-reviewed").read_text().splitlines():
         if fields := line.partition("#")[0].split():
             modules.update(tuple(fields[0].split(".")) + (leaf,) for leaf in fields[1:])
-    axioms = audited_axioms()
-    wanted = {tuple(n.split(".")): n for n in roots}
-    reasons = {}
-    owners = set()
-    ungrounded = set()
+    return modules
 
-    def rows(stream):
-        for line in stream:
-            row = json.loads(line)
-            owners.add(tuple(row[0]))
-            yield row
 
-    for path in sorted(directory.glob("*.jsonl")):
-        with path.open() as stream:
-            group = classify_dependencies(rows(stream), modules, axioms, ungrounded)
-        for name in wanted.keys() & group.keys():
-            root = wanted[name]
-            reason = group[name]
-            if root not in reasons or (reason and (not reasons[root] or reason < reasons[root])):
-                reasons[root] = reason
-    if missing := roots - reasons.keys():
-        raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
+def summarize(directory, roots):
+    """The evidence for every root, refusing a review nothing needs."""
+    modules = reviewed_modules()
+    declared = set()
+    evidence, stated = evidence_of(directory, roots, modules, audited_axioms(), declared)
     # A stale entry would pre-approve whatever module later takes its name.
-    if stale := sorted(".".join(m) for m in modules - owners):
-        raise ValueError(f"admin/lean-reviewed names modules no replayed proof reaches: {stale}")
-    if unreviewed := sorted(SPECS_AWAITING_GROUNDING.keys() - {".".join(m) for m in modules}):
-        raise ValueError(f"admin/lean_foundations.py names unreviewed specs: {unreviewed}")
-    declared = {
+    if stale := sorted(".".join(m) for m in modules - stated):
+        raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
+    if stale := sorted(untargeted_unused(declared)):
+        raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")
+    specs = {
         module if names is None else f"{module}:{name}"
         for module, (_, names) in SPECS_AWAITING_GROUNDING.items()
         for name in (names or [None])
     }
-    if stale := sorted(declared - ungrounded):
+    if stale := sorted(specs - {ungrounded_spec(module, name) for module, name in declared}):
         raise ValueError(f"admin/lean_foundations.py names specs the kernel replay never declares: {stale}")
-    return reasons
+    return evidence
 
 
-def write_summary(directory, roots, expected, reasons, *, strict_inputs):
+def untargeted_unused(declared):
+    """The environment and input preconditions no replayed definition is."""
+    names = {untargeted(name) for _, name in declared}
+    # A translation family, as of_environment reads one, may alone declare it.
+    names |= {name.partition(".")[2] for name in names}
+    return (ENVIRONMENT | INPUT_PRECONDITIONS.keys()) - names
+
+
+def write_summary(directory, roots, expected, evidence, *, strict_inputs):
     """Leave the verified artifact even when the checked-in copy is current."""
-    summary = {"inputs": expected, "theorems": reasons, "checksum": checksum([expected, reasons])}
+    summary = {"inputs": expected, "theorems": evidence, "checksum": checksum([expected, evidence])}
     body = json.dumps(summary, indent=2, sort_keys=True) + "\n"
     output = Path(directory).parent / SUMMARY.name
     output.write_text(body)
-    existing_reasons = None
+    existing = None
     if SUMMARY.exists():
         try:
-            existing_reasons = read_summary(roots, check_inputs=strict_inputs)
+            existing = read_summary(roots, check_inputs=strict_inputs)
         except (ValueError, OSError):
-            existing_reasons = None
-    if existing_reasons != reasons or (strict_inputs and SUMMARY.read_text() != body):
+            existing = None
+    if existing != evidence or (strict_inputs and SUMMARY.read_text() != body):
         sys.exit(f"{SUMMARY} differs from replay, review and copy {output} into benchmarks/")
     if SUMMARY.read_text() != body:
         print(
-            f"lean_dependencies: all {len(reasons)} theorem verdicts match {SUMMARY} "
+            f"lean_dependencies: all {len(evidence)} theorem verdicts match {SUMMARY} "
             f"(inputs digest moved; updated copy written to {output})",
             file=sys.stderr,
         )
@@ -691,11 +752,7 @@ if __name__ == "__main__":
         unknown = selected - roots
         if unknown:
             sys.exit(f"unknown theorem root(s): {', '.join(sorted(unknown))}")
-        reviewed_modules = set()
-        for line in (ROOT / "admin/lean-reviewed").read_text().splitlines():
-            if fields := line.partition("#")[0].split():
-                reviewed_modules.update(tuple(fields[0].split(".")) + (leaf,) for leaf in fields[1:])
-        report = reach_dependencies(directory, selected, reviewed_modules, audited_axioms())
+        report = reach_dependencies(directory, selected, reviewed_modules(), audited_axioms())
         if json_output:
             print(json.dumps(report, indent=2, sort_keys=True))
         else:
@@ -710,11 +767,11 @@ if __name__ == "__main__":
         strict_inputs = True
         argv = argv[1:]
     directory, expected = argv
-    reasons = summarize(Path(directory), roots)
+    evidence = summarize(Path(directory), roots)
     if input_digest(roots) != expected:
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
     # Only a complete run writes this receipt, and only stable inputs can seal it.
     receipt = Path(directory).parent / "receipt"
     if receipt.exists():
         receipt.replace(receipt.with_name("checked"))
-    write_summary(directory, roots, expected, reasons, strict_inputs=strict_inputs)
+    write_summary(directory, roots, expected, evidence, strict_inputs=strict_inputs)

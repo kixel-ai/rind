@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as directory:
         validate_reviewed_sources(root)
     except ValueError as error:
         assert "Rind/Armv7/ChaCha20/TypesExternal.lean" in str(error)
-        assert "zero Lean declarations" in str(error)
+        assert "defines nothing" in str(error)
     else:
         raise AssertionError("empty Aeneas stub was accepted")
     (root / "admin/lean-reviewed").write_text("Rind.Armv7 Types\n")
@@ -125,7 +125,8 @@ fixtures["Rind.Assumed"] = """
 import Rind.Api
 open Aeneas.Std Result
 namespace rind.x86_64
-def low.entry.Entry.new_secret : Result Unit := ok ()
+opaque low.entry.Entry : Type
+def low.entry.Entry.new_secret : Result low.entry.Entry := fail
 def compress (n : Nat) : Result Nat := ok n
 def reference (n : Nat) : Nat := n
 structure Key where bytes : Nat
@@ -148,10 +149,20 @@ def Keyed (k : Key) : Prop := k.bytes = reference 0
 
 theorem entry (h : Enters) : compress 1 = ok 1 := rfl
 theorem bounded (n : Nat) (h : n < 5) (g : n ≤ reference 9) : compress n = ok n := rfl
+theorem absurd (h : False) : compress 1 = ok 2 := h.elim
+theorem falseNumber (h : 1 = 2) : compress 1 = ok 2 := nomatch h
+theorem falseEntry (h : Enters ∧ 1 = 2) : compress 1 = ok 2 := nomatch h.2
+theorem narrowed (h : ∃ e, low.entry.Entry.new_secret = ok e ∧ e = e) : compress 1 = ok 1 := rfl
 theorem routine (h : Runs) : compress 1 = ok 1 := rfl
 theorem inlineContract (h : ∀ n, compress n = ok (reference n)) : compress 1 = ok 1 := rfl
 theorem pointwise (n : Nat) (h : compress n = ok (reference n)) : compress n = ok n := rfl
 theorem byAlgorithm (a : Algorithm) (h : RunsFor a) : compress 1 = ok 1 := rfl
+structure Suite where
+  run : Nat → Result Nat
+def suite : Suite := ⟨compress⟩
+def Always : Prop := True
+theorem chosen (s : Suite) (h : s = suite) (g : Always) : s.run 1 = ok 1 := by subst h; rfl
+theorem chosenRun (s : Suite) (h : s.run 1 = suite.run 1) : s.run 1 = ok 1 := h
 theorem bundled (h : Bundled) : compress 1 = ok 1 := rfl
 theorem hidden : Claim := fun _ => rfl
 theorem packed : Packed := ⟨fun _ => rfl⟩
@@ -168,8 +179,15 @@ theorem notKey (k : Key) (h : k.bytes = 1) : ¬ Keyed k := fun g => nomatch h.sy
 
 theorem contract (h : Enters) : Contract := fun _ => rfl
 theorem runs (h : Enters) : Runs := ⟨h, contract h⟩
-theorem runsIfFact (h : Fact) : Runs := ⟨⟨(), rfl⟩, fun _ => rfl⟩
+theorem runsIfFact (e : Enters) (h : Fact) : Runs := ⟨e, fun _ => rfl⟩
 theorem factIfRuns (h : Runs) : Fact := fun _ => rfl
+def Constant (f : Nat → Nat) : Prop := reference (f 0) = f 1
+theorem usesIdentity (h : Constant fun x => x) : compress 1 = ok 2 := nomatch h
+theorem constant (n : Nat) : Constant fun _ => n := rfl
+inductive Reaches : Nat → Prop where
+  | here : Reaches 0
+  | there (m : Nat) : (Contract → Reaches m) → Reaches (m + 1)
+theorem recursive : Reaches 0 := .here
 theorem contractOf (n : Nat) (h : n = 0) : compress n = ok (reference n) := rfl
 theorem contractAt (n : Nat) : compress n = ok (reference n) := rfl
 """
@@ -203,6 +221,11 @@ expected = {
 entries = [
     (["entry"], {}),
     (["bounded"], {}),
+    # Assuming what is false proves anything, even beside a true entry check.
+    (["absurd"], {"absurd": ["a claim about False"]}),
+    (["falseNumber"], {"falseNumber": ["a claim about Eq and 3 more"]}),
+    (["falseEntry"], {"falseEntry": ["a claim about rind.x86_64.low.entry.Entry.new_secret"]}),
+    (["narrowed"], {}),
     (["routine"], {"routine": ["rind.x86_64.Contract"]}),
     (["routine", "runs"], {}),
     (["routine", "contract"], {}),
@@ -213,8 +236,15 @@ entries = [
     (["pointwise"], {"pointwise": ["a claim about rind.x86_64.compress"]}),
     (["pointwise", "contractAt"], {}),
     (["pointwise", "contractOf"], {"pointwise": ["a claim about rind.x86_64.compress"]}),
+    # Reading a predicate defined through itself ends, and still finds what it assumes.
+    (["recursive"], {"recursive": ["rind.x86_64.Contract"]}),
+    # What holds of every constant function holds not of the identity.
+    (["usesIdentity", "constant"], {"usesIdentity": ["rind.x86_64.Constant"]}),
     (["byAlgorithm"], {"byAlgorithm": ["rind.x86_64.Contract"]}),
     (["byAlgorithm", "contract"], {}),
+    # Naming a suite says nothing of what it runs, but equating what two run does.
+    (["chosen"], {}),
+    (["chosenRun"], {"chosenRun": ["a claim about rind.x86_64.Suite.run and 1 more"]}),
     (["bundled"], {"bundled": ["rind.x86_64.Fact"]}),
     (["hidden"], {"hidden": ["rind.x86_64.Contract"]}),
     (["packed"], {"packed": ["rind.x86_64.Contract"]}),

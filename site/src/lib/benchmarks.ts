@@ -142,7 +142,7 @@ export interface Report {
 	standing: [number, number];
 	libraries: { id: string; name: string }[];
 	// Each family is one expandable row in the comparison.
-	sections: { name: string; operations: { id: string; label: string; family: string }[] }[];
+	sections: { name: string; operations: { id: string; label: string; family: string; primitive: boolean }[] }[];
 	hosts: Host[];
 	unmeasured: string[];
 	tiers: {

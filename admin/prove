@@ -2331,7 +2331,8 @@ LEAN
     python3 ../admin/test-lean-dependencies
     # Publish the graph only once every group has passed replay.
     mkdir "$dir/pending"
-    replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending"
+    python3 ../admin/lean_dependencies.py --roots >"$dir/roots"
+    replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "--roots=$dir/roots"
     mv "$dir/pending" "$dir/dependencies"
 }
 
