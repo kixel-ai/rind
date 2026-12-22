@@ -1279,6 +1279,14 @@ removes.
 `sh/subshell.sh prove -- admin/prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
+
+One user's local Lean runs take turns across checkouts. On Linux two run at
+once when each has a memory cap and the host has room for both to grow to it
+(`admin/memory-budget --lean-slot`). `sh/subshell.sh prove` and, inside
+`quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`). An
+uncapped run, or one from a checkout before the second slot, runs alone or
+beside a run already admitted. A waiting run says why it waits.
+
 On aarch64 macOS, `sh/subshell.sh prove -- admin/prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,
 which need an x86_64 CPU with AVX2, and the LRAT certificate check, which
