@@ -176,6 +176,7 @@ theorem feed (p : Nat) (k : Key) (h : Fed p k) : ∃ r : Key, r.bytes = k.bytes 
   ⟨⟨k.bytes + 1⟩, rfl, congrArg (· + 1) h⟩
 theorem drain (p : Nat) (k : Key) (h : Fed p k) : compress k.bytes = ok p := congrArg ok h
 theorem notKey (k : Key) (h : k.bytes = 1) : ¬ Keyed k := fun g => nomatch h.symm.trans g
+theorem orKey (k : Key) : Keyed k ∨ k = k := .inr rfl
 
 theorem contract (h : Enters) : Contract := fun _ => rfl
 theorem runs (h : Enters) : Runs := ⟨h, contract h⟩
@@ -258,6 +259,7 @@ entries = [
     (["drain", "feed"], {"drain": ["rind.x86_64.Fed"], "feed": ["rind.x86_64.Fed"]}),
     (["drain", "feed", "fresh"], {}),
     (["useKey", "notKey"], {"useKey": ["rind.x86_64.Keyed"]}),
+    (["useKey", "orKey"], {"useKey": ["rind.x86_64.Keyed"]}),
 ]
 
 

@@ -523,8 +523,8 @@ partial def statementOf (find : Lookup) (path : List Name) (ctx : List Expr) (ou
       return
     if outright then
       modify fun (s, seen) => ({ s with concludes := s.concludes.push (exprJson ctx.length 0 e) }, seen)
-    -- Neither says its sides hold.
-    if head.isConstOf ``Not || head.isConstOf ``Iff then
+    -- None says its sides hold.
+    if head.isConstOf ``Not || head.isConstOf ``Iff || head.isConstOf ``Or then
       for a in args do under ctx false false a
       return
     if let .const n us := head then

@@ -676,9 +676,24 @@ open rind.{arch}.chacha20
 """ + "\n".join(tables) + f"\nend rind.{arch}\n"
 
 
+# The modules whose imports must stay clear of any routine's proof.
+INTERFACES = [
+    *(f"Rind.{target}.{module}" for target in ARCH.values()
+      for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")),
+    "Rind.Aarch64.Generated.VgRsa",
+    "Rind.Aarch64.Generated.VgPbkdf2",
+    "Rind.X86_64.Generated.VgPoly1305",
+    "Rind.X86_64.Generated.VgHmac",
+]
+
+
 def check_interface_imports(root, imports):
     """Keep the closed tables independent of execution proofs and audit roots."""
     for name in imports:
+        # What every AArch64 proof shares for running a program prove nothing of
+        # a routine, and the linked programs' layout and Sail bindings use them.
+        if name == "Rind.Aarch64.Asm" or name.startswith("VerifiedGarbage.Proof.Framework."):
+            continue
         require(not re.fullmatch(r"Rind\.(?:Aarch64|X86_64)\..*(?:Proof|Correct|Asm|Bridge|Audit)", name),
                 f"proof import via {root}: {name}")
         # `VgOwned.Impl` holds programs, as `VerifiedGarbage.Impl` does; its
@@ -2065,13 +2080,7 @@ if __name__ == "__main__":
         if sys.argv[2:] == ["--check"]:
             check_output(ROOT / "proofs/Rind" / target / "Generated", out)
     if sys.argv[2:] == ["--check"]:
-        roots = [f"Rind.{target}.{module}" for target in ARCH.values()
-                 for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
-        roots.append("Rind.Aarch64.Generated.VgRsa")
-        roots.append("Rind.Aarch64.Generated.VgPbkdf2")
-        roots.append("Rind.X86_64.Generated.VgPoly1305")
-        roots.append("Rind.X86_64.Generated.VgHmac")
         imports = subprocess.check_output(
-            ["lake", "query", "--json", *(f"+{root}:transImports" for root in roots)], cwd=ROOT / "proofs")
-        for root, line in zip(roots, imports.splitlines(), strict=True):
+            ["lake", "query", "--json", *(f"+{root}:transImports" for root in INTERFACES)], cwd=ROOT / "proofs")
+        for root, line in zip(INTERFACES, imports.splitlines(), strict=True):
             check_interface_imports(root, json.loads(line))

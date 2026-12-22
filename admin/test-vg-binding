@@ -2,6 +2,7 @@
 """Negative regressions for admin/vg-binding on the pinned VG checkout."""
 
 import pathlib
+import re
 import runpy
 import sys
 import tempfile
@@ -89,10 +90,11 @@ class TestBinding(unittest.TestCase):
                     path.write_text(original)
                     bridges["check_sources"](path, arch, {})
                     modules = bridges["linked_modules"](arch)
-                    bridges["check_interface_imports"](path, [*modules, "VgOwned.Impl.ByteCopy.AArch64.Stream"])
+                    bridges["check_interface_imports"](path, [*modules, "VgOwned.Impl.ByteCopy.AArch64.Stream",
+                                                                "Rind.Aarch64.Asm", "VerifiedGarbage.Proof.Framework.Mem"])
                     for proof in (f"Rind.{target}.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
                                   "Rind.VgAudit", "Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64", "VgOwned.Rsa.AArch64",
-                                  "VgOwned.Proof.ByteCopy.AArch64.Copy",
+                                  "VgOwned.Proof.ByteCopy.AArch64.Copy", "Rind.X86_64.Asm",
                                   "VerifiedGarbage.Proof.ChaCha20Poly1305", "VerifiedGarbage.Artifacts.ChaCha20Poly1305"):
                         path.write_text(original + f"public import {proof}\n")
                         with self.assertRaisesRegex(SystemExit, "proof import"):
@@ -103,6 +105,23 @@ class TestBinding(unittest.TestCase):
                     path.write_text(original + f"import {bridges['linked_modules'](other)[-1]}\n")
                     with self.assertRaisesRegex(SystemExit, "proof import"):
                         bridges["check_sources"](path, arch, {})
+
+    def test_committed_interfaces(self):
+        """Read the committed imports, so an edge the full Lean run would
+        refuse fails here without building anything."""
+        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
+        for root in bridges["INTERFACES"]:
+            seen, queue = set(), [root]
+            while queue:
+                name = queue.pop()
+                path = name.replace(".", "/") + ".lean"
+                found = [p for p in (ROOT / "proofs" / path, ROOT / "proofs/verified-garbage" / path) if p.exists()]
+                if name in seen or not found:
+                    continue
+                seen.add(name)
+                queue += re.findall(r"(?m)^\s*(?:public )?(?:meta )?import (?:all )?(\S+)", found[0].read_text())
+            self.assertGreater(len(seen), 1, root)
+            bridges["check_interface_imports"](root, seen - {root})
 
     def test_aead_contracts(self):
         render = runpy.run_path(str(ROOT / "admin/vg-bridges"))["poly1305"]

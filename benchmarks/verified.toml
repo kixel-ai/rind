@@ -607,6 +607,7 @@ theorems = [
     "rind.aarch64.kdf.prk_fill_spec",
     "rind.aarch64.kdf.hkdf_fill",
     "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
 ]
 operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "aarch64"
@@ -633,6 +634,7 @@ theorems = [
     "rind.aarch64.kdf.prk_fill_spec",
     "rind.aarch64.kdf.hkdf_fill",
     "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
 ]
 operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "aarch64"
@@ -728,6 +730,7 @@ theorems = [
     "rind.aarch64.ed25519_key_pair_verify",
     "rind.aarch64.ed25519_public_key_new",
     "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
 ]
 operations = ["ed25519-sign", "ed25519-verify"]
 arch = "aarch64"
@@ -747,6 +750,7 @@ theorems = [
     "rind.aarch64.ed25519_key_pair_verify",
     "rind.aarch64.ed25519_public_key_new",
     "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
 ]
 operations = ["ed25519-sign", "ed25519-verify"]
 arch = "aarch64"
@@ -986,6 +990,7 @@ theorems = [
     "rind.aarch64.p384_ecdsa_from_sec1",
     "rind.aarch64.runsSha512",
     "rind.aarch64.runsP384",
+    "rind.aarch64.sha512Hw",
 ]
 operations = ["p384-ecdsa-load-pkcs8", "p384-ecdsa-load-sec1", "p384-ecdsa-sign", "p384-ecdsa-verify", "p384-ecdsa-verify-der"]
 arch = "aarch64"
@@ -1095,6 +1100,7 @@ theorems = [
     "rind.aarch64.p521_ecdsa_public_key_new",
     "rind.aarch64.p521_ecdsa_public_key_new_asn1",
     "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
 ]
 operations = ["p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]
 arch = "aarch64"
@@ -1157,6 +1163,8 @@ theorems = [
     "rind.aarch64.kdf.salt_extract_spec",
     "rind.aarch64.kdf.prk_fill_spec",
     "rind.aarch64.kdf.hkdf_fill",
+    "rind.aarch64.sha512Hw",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["sha256/*", "sha256-updates/*", "hmac-sha256/*", "hkdf-sha256/*"]
 arch = "aarch64"
@@ -1184,6 +1192,8 @@ theorems = [
     "rind.aarch64.kdf.salt_extract_spec",
     "rind.aarch64.kdf.prk_fill_spec",
     "rind.aarch64.kdf.hkdf_fill",
+    "rind.aarch64.sha512Hw",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["sha256/*", "sha256-updates/*", "hmac-sha256/*", "hkdf-sha256/*"]
 arch = "aarch64"
@@ -1433,6 +1443,7 @@ theorems = [
     "rind.aarch64.SlhDsaSign.api_sign_spec",
     "rind.aarch64.SlhDsaApi.api_verify_spec",
     "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
 ]
 operations = [
     "slhdsa-sha2-128s-keygen", "slhdsa-sha2-128s-sign", "slhdsa-sha2-128s-verify",
@@ -1509,6 +1520,7 @@ theorems = [
     "rind.aarch64.SlhDsaSign.api_sign_spec",
     "rind.aarch64.SlhDsaApi.api_verify_spec",
     "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
 ]
 operations = [
     "slhdsa-sha2-128s-keygen", "slhdsa-sha2-128s-sign", "slhdsa-sha2-128s-verify",
@@ -1596,6 +1608,7 @@ theorems = [
     "rind.aarch64.MlKemApi.from_seed_fips",
     "rind.aarch64.MlKemApi.new_fips",
     "rind.aarch64.MlKemApi.decapsulate_fips",
+    "rind.aarch64.XWingApi.vgKeyPairChecks",
 ]
 operations = ["mlkem768-keygen", "mlkem768-decaps"]
 arch = "aarch64"
@@ -1641,6 +1654,7 @@ theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
     "rind.aarch64.MlKemApi.message_encapsulate_fips",
+    "rind.aarch64.XWingApi.vgEncapsChecks",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -1657,6 +1671,7 @@ theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
     "rind.aarch64.MlKemApi.message_encapsulate_fips",
+    "rind.aarch64.XWingApi.vgEncapsChecks",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -1672,6 +1687,7 @@ theorems = [
     "rind.aarch64.MlKemApi.encapsulation_key_new_fips",
     "rind.aarch64.MlKemApi.encapsulate_fips",
     "rind.aarch64.MlKemApi.message_encapsulate_fips",
+    "rind.aarch64.XWingApi.vgEncapsChecks",
 ]
 operations = ["mlkem768-encaps"]
 arch = "aarch64"
@@ -1900,6 +1916,7 @@ library = "rind"
 theorems = [
     "rind.aarch64.XWingApi.keygen",
     "rind.aarch64.XWingApi.from_seed",
+    "rind.aarch64.XWingApi.vgKeyPairChecks",
 ]
 operations = ["xwing-keygen"]
 arch = "aarch64"
@@ -1914,6 +1931,7 @@ library = "rind"
 theorems = [
     "rind.aarch64.XWingApi.parse_encapsulation_key",
     "rind.aarch64.XWingApi.encapsulate",
+    "rind.aarch64.XWingApi.vgEncapsChecks",
 ]
 operations = ["xwing-encaps"]
 arch = "aarch64"
@@ -2867,6 +2885,7 @@ theorems = [
     "rind.aarch64.constructors.encap_dh",
     "rind.aarch64.constructors.decap_dh",
     "rind.aarch64.runsSha512",
+    "rind.aarch64.sha512Hw",
 ]
 operations = ["hpke-x25519-setup-sender", "hpke-x25519-setup-recipient"]
 arch = "aarch64"
