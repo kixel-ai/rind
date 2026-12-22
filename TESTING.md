@@ -1369,7 +1369,8 @@ Rind roots outside the VG registration audits and their importers.
 Dependencies of those roots are checked too. It builds con-leche with
 the same Lean toolchain and requires verified acceptance of each export
 that uses only standard Lean axioms. This job alerts on failure
-and does not gate releases.
+and does not gate releases. A hosted branch dispatch would reach GitHub's
+six-hour limit, so check a branch locally on Linux with the same command.
 
 ## Lean spec fuzzing
 
@@ -1410,16 +1411,17 @@ SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
 ## Scheduled workflows
 
 The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
-and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, `nanoda`, `spec-fuzz`, and the
+and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, `spec-fuzz`, and the
 ESP32-S3 Poly1305 check on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
-The full `prove` suite runs every Sunday at 18:00 UTC.
+The full `prove` suite runs every Sunday at 18:00 UTC, and `nanoda` early on
+Monday, after it.
 `build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
 x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
-`build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
+`build` (wasm, qemu and portable), `nanoda` and `fuzz` (SDE replay) use the
 `public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
 runners, as do the ARM jobs and `prove`'s selector. Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
