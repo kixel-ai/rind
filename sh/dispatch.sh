@@ -426,6 +426,8 @@ step() {
                 # on Linux, which has no clippy. macOS has Xcode's libclang.
                 if [[ $(uname -s) == Linux ]]; then
                     RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
+                    # The adapters as `admin/ctgrind adapters` builds them.
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --features rind/__ctgrind --lib --test it --locked
                 else
                     run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
@@ -737,6 +739,7 @@ step() {
             run bash sh/test-dispatch.sh
             run bash sh/test-doctest.sh
             run bash sh/test-subshell.sh
+            run bash sh/test-mbx-toolchain.sh
             run bash sh/test-alert.sh
             ;;
         check:nix)

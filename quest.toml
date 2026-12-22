@@ -218,7 +218,7 @@ tier = "pr"
 # Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
 # paths against, and the workflows and scripts sh/test_affected.py compares.
 paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/", ".shellcheckrc", "Cargo.toml", "flake.nix"]
-inputs = [".gitignore", "**/.gitignore", "admin/"]
+inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock"]
 run = "sh/dispatch.sh task shell"
 
 [tests.nix]
