@@ -92,7 +92,7 @@ run = "sh/dispatch.sh task scope"
 # is not kept; the nightly `wasm` covers adapter changes.
 [tests.wasm-fixture]
 tier = "pr"
-paths = ["admin/wasm-fixture/"]
+paths = ["admin/wasm-fixture/", "sh/crates.sh"]
 cache = false
 run = "sh/dispatch.sh task wasm-fixture"
 
@@ -410,6 +410,7 @@ run = "sh/dispatch.sh task kani"
 [tests.wasm]
 tier = "nightly"
 paths = [
+  "sh/crates.sh",
   "rind/Cargo.toml",
   "rind-*/src/",
   "rind-*/tests/",
