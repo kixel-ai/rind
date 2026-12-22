@@ -472,8 +472,10 @@ def escapes(e, depth=0):
 
 
 def conditional(node):
-    """Whether an assumption limits the theorem's variables, other than by its environment."""
-    return not node["closed"] and not environmental(node)
+    """Whether an assumption limits the theorem's variables, other than by its
+    environment. One `within` a predicate the theorem concludes is part of what
+    that predicate says, as the lengths a routine's contract admits are."""
+    return not node.get("within") and not node["closed"] and not environmental(node)
 
 
 def invariant(node):

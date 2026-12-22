@@ -1783,7 +1783,6 @@ def mark_label(entry):
 
 # A blocker that is no unaudited declaration but an assumption left open.
 UNPROVEN = "unproven: "
-BLOCKER_NOTE = re.compile(r"the entry's theorems rest on (?P<blocker>.+?)(, among \d+ unaudited foundations)?")
 
 
 def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
@@ -1870,7 +1869,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             fail(f"{where}: since {e['since']} is no commit this checkout has; fetch its full history")
         if status_of(e) not in MARKS:
             fail(f"{where}: unknown status {e['status']}")
-        if ("note" in e) != (status_of(e) != "full"):
+        if "note" in e and status_of(e) == "full":
             fail(f"{where}: a note says why an entry falls short of a ✓, so only a status other than full takes one")
         if "note" in e and not e["note"].strip():
             fail(f"{where}: the note is blank")
@@ -1901,11 +1900,13 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
                 blockers.setdefault(f"{UNPROVEN}{why}", f"{name} assumes {why}, which no theorem of the entry proves")
         if status_of(e) == "full" and blockers:
             fail(f"{shown_path(path)}: entry {i}: {blockers[min(blockers)]}, mark it assumed with a note")
-        # A note this check could have written must still be true.
-        if named := BLOCKER_NOTE.fullmatch(e.get("note", "")):
-            if named["blocker"] not in blockers:
-                fail(f"{shown_path(path)}: entry {i}: its note names {named['blocker']}, which its theorems no longer rest on")
         e["blockers"] = sorted(blockers)
+        # The evidence says why better than prose that outlives it.
+        if status_of(e) == "assumed" and blockers:
+            e.setdefault("note", f"its theorems rest on {listed(blockers, str)}")
+    for i, e in enumerate(entries, 1):
+        if "note" not in e and status_of(e) != "full":
+            fail(f"{shown_path(path)}: entry {i}: nothing blocks it, so it needs a note saying why it falls short of a ✓")
     return entries
 
 
@@ -2759,9 +2760,9 @@ def blockers_of(verified, row, host):
     return min(options, key=lambda found: (len(found), sorted(found)), default=None)
 
 
-def listed(whys):
-    """The first few of some blockers and how many more, as Markdown."""
-    first = ", ".join(f"`{why}`" for why in sorted(whys)[:3])
+def listed(whys, shown="`{}`".format):
+    """The first few of some blockers and how many more."""
+    first = ", ".join(map(shown, sorted(whys)[:3]))
     return first + (f" and {len(whys) - 3} more" if len(whys) > 3 else "")
 
 

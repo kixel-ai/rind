@@ -773,16 +773,15 @@ class Verified(unittest.TestCase):
         table = self.load(self.entry(theorems='["rind.open", "rind.proof", "rind.circular"]'))
         self.assertEqual(table[0]["blockers"], [])
 
-    def test_a_note_names_a_blocker_that_holds(self):
-        def noted(theorem, blocker, among=""):
-            note = f'"the entry\'s theorems rest on {blocker}{among}"'
-            return self.load(self.entry(theorems=f'["{theorem}"]', status='"assumed"', note=note))
+    def test_the_evidence_writes_the_note(self):
+        def note(**fields):
+            return self.load(self.entry(status='"assumed"', **fields))[0]["note"]
 
-        noted("rind.bad", "VgOwned.Model", ", among 2 unaudited foundations")
-        noted("rind.open", "unproven: RunsX")
-        for theorem, blocker in [("rind.bad", "Gone.Spec"), ("rind.ok", "VgOwned.Model"), ("rind.bad", "unproven: RunsX")]:
-            with self.subTest(theorem=theorem, blocker=blocker), self.assertRaisesRegex(SystemExit, "no longer rest on"):
-                noted(theorem, blocker)
+        self.assertEqual(note(theorems='["rind.bad"]'), "its theorems rest on VerifiedGarbage.Spec, VgOwned.Model")
+        self.assertEqual(note(theorems='["rind.open"]'), "its theorems rest on unproven: RunsX")
+        self.assertEqual(note(theorems='["rind.bad"]', note='"more"'), "more")
+        with self.assertRaisesRegex(SystemExit, "nothing blocks it"):
+            note()
 
     def test_burndown_counts_primitives_by_their_whole_blocker_set(self):
         table = self.load(

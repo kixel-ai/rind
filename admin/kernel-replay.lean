@@ -499,6 +499,7 @@ partial def statementOf (find : Lookup) (path : List Name) (ctx : List Expr) (ou
   let under := statementOf find path
   let assume (d : Expr) (fields : List (String × Json)) : StateT (Statement × Seen) (StateM Codes) Unit := do
     let tree ← assumption find ctx 0 [] d
+    let fields := if outright then fields else ("within", true) :: fields
     modify fun (s, seen) => ({ s with assumes := s.assumes.push (tree.mergeObj (Json.mkObj fields)) }, seen)
   match e with
   | .mdata _ e => under ctx outright claimed e

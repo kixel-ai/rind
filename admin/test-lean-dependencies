@@ -190,6 +190,10 @@ inductive Reaches : Nat → Prop where
   | there (m : Nat) : (Contract → Reaches m) → Reaches (m + 1)
 theorem recursive : Reaches 0 := .here
 theorem contractOf (n : Nat) (h : n = 0) : compress n = ok (reference n) := rfl
+def Limited : Prop := ∀ n, n < 9 → compress n = ok (reference n)
+theorem useLimited (h : Limited) : compress 1 = ok 1 := h 1 (by decide)
+theorem limited : Limited := fun _ _ => rfl
+theorem limitedOf (n : Nat) (h : n = 0) : Limited := fun _ _ => rfl
 theorem contractAt (n : Nat) : compress n = ok (reference n) := rfl
 """
 expected = {
@@ -237,6 +241,10 @@ entries = [
     (["pointwise"], {"pointwise": ["a claim about rind.x86_64.compress"]}),
     (["pointwise", "contractAt"], {}),
     (["pointwise", "contractOf"], {"pointwise": ["a claim about rind.x86_64.compress"]}),
+    # A contract's own limits are not conditions on its proof.
+    (["useLimited"], {"useLimited": ["rind.x86_64.Limited"]}),
+    (["useLimited", "limited"], {}),
+    (["useLimited", "limitedOf"], {"useLimited": ["rind.x86_64.Limited"]}),
     # Reading a predicate defined through itself ends, and still finds what it assumes.
     (["recursive"], {"recursive": ["rind.x86_64.Contract"]}),
     # What holds of every constant function holds not of the identity.
