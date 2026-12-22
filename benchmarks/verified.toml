@@ -2518,8 +2518,8 @@ operations = ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]
 arch = "aarch64"
 since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
 status = "assumed"
-note = "the NEON and SHA3 proofs depend on rind's unaudited AArch64 instruction model"
-proof = "Lean proves Argon2id derive and verify against RFC 9106 with empty secret and associated data for every cost Params::new accepts, including wrong lengths and refused allocations. The proof covers streaming BLAKE2b, H0, H', memory traversal, final xor and G for both Set and Xor. The NEON and SHA3 programs are checked against ELF and Mach-O and proved through the AAPCS64 call boundary, including the compression routines' memory accesses and branch traces. The 64-bit Rust proof uses Aeneas, quote-checked models of the memory wrapper, dispatch and scratch wipe, and the generated comparison contracts. It does not model physical allocation or Rust destructors."
+note = "the NEON and SHA3 proofs depend on rind's unaudited lift to Arm's Sail model"
+proof = "Lean proves Argon2id derive and verify against RFC 9106 with empty secret and associated data for every cost Params::new accepts, including wrong lengths and refused allocations. The proof covers streaming BLAKE2b, H0, H', memory traversal, final xor and G for both Set and Xor. The NEON and SHA3 programs are checked against ELF and Mach-O and proved on Arm's Sail model through the AAPCS64 call boundary, including the compression routines' memory accesses and branch traces. The 64-bit Rust proof uses Aeneas, quote-checked models of the memory wrapper, dispatch and scratch wipe, and the generated comparison contracts. It does not model physical allocation or Rust destructors."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Argon2.lean"
 
 # Where rind's code below proven glue has no proof, the glue earns a ◐ on

@@ -16,7 +16,8 @@ open rind.aarch64.asm
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
 
-inductive Argon2Linked : {α : Type} → abi.Call I α → Prop where
+/-- Both compressors run on Arm's Sail model from their loaded words. -/
+inductive Argon2Linked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
   | argon2 (sha x y out) : Argon2Linked (argon2.invocation sha x y out)
 
 inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
@@ -97,7 +98,7 @@ axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
 
 axiom aapcs64_call.aesgcm {α} {c : abi.Call I α} :
     AesGcmLinked c → abi.Sound c
-axiom aapcs64_call.argon2 {α} {c : abi.Call I α} :
+axiom aapcs64_call.argon2 {α} {c : ArmPilot.Routine.SailCall α} :
     Argon2Linked c → abi.Sound c
 axiom aapcs64_call.ghashneon {α} {c : abi.Call I α} :
     GhashNeonLinked c → abi.Sound c

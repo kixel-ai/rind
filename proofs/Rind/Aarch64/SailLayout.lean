@@ -29,6 +29,8 @@ first word of their continuation, which the caller owns. -/
 structure Object where
   emitted : Option (List Nat × List Reloc)
 
+instance : Coe (Prog isa) Object := ⟨fun c => ⟨function c⟩⟩
+
 /-- The object word and relocation at the corresponding byte offset. -/
 def site (c : Object) (i : Nat) : Option (Nat × Option Reloc) := do
   let (ws, rs) ← c.emitted

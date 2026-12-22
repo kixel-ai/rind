@@ -135,9 +135,7 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-The only unmarked rows are scalar and vector UMULL and vector UMLAL. AESD and
-AESIMC have Sail refinements used by the single-block, schedule and CBC
-decryptor proofs.
+Every row is currently marked.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
