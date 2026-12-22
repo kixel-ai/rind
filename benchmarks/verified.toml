@@ -117,8 +117,8 @@
 #
 # rind: X25519, P-256, P-384 and P-521 ECDH and ECDSA,
 # SHA-1, SHA-256, HMAC over them, Ed25519, RSA verification and RSA public key
-# loading on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256
-# on aarch64 and on every x86_64 tier, SHA3-256
+# loading on armv7, SHA-1 and HMAC-SHA1 on aarch64 Linux, SHA-256, HMAC-SHA256,
+# and HKDF-SHA256 on aarch64 and on every x86_64 tier, SHA3-256
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
 # FIPS 202 spec and s2n-bignum's Keccak-f theorems, SHA-512 and Ed25519 on
 # aarch64, SHA-512 on all x86_64 CPUs and Ed25519 on the paths below, and HMAC and
@@ -1137,6 +1137,31 @@ status = "assumed"
 note = "the compiled proof of rind.armv7.p521_ecdsa_generate reaches an unaudited declaration in Rind.VgNist"
 proof = "rind's Lean proof of P-521 ECDSA with SHA-512 through the signature API, including key generation, PKCS#8 and SEC 1 loading, signing when the nonce loop returns and verification of fixed-length and DER signatures with uncompressed, compressed and hybrid keys. It checks the 18-limb scalar arithmetic, first verification and cached four-slice walk over the ARMv7 field and SHA-512 proofs, using fiat-crypto's Coq synthesis lemmas and trusting the Rust printer, importer edits and models of dispatch, caches and nonce draws"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P521/Axioms.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.aarch64.sha1_hash",
+    "rind.aarch64.digest_spec",
+    "rind.aarch64.digest_ctx_new_spec",
+    "rind.aarch64.digest_ctx_update_spec",
+    "rind.aarch64.digest_ctx_finish_spec",
+    "rind.aarch64.hmac_sha1_sign",
+    "rind.aarch64.key_new_spec",
+    "rind.aarch64.sign_spec",
+    "rind.aarch64.verify_spec",
+    "rind.aarch64.context_with_key_spec",
+    "rind.aarch64.context_update_spec'",
+    "rind.aarch64.context_sign_spec",
+]
+operations = ["sha1/*", "hmac-sha1/*"]
+arch = "aarch64"
+os = "linux"
+since = { added = "proofs/Rind/Aarch64/Sha1Sail.lean" }
+status = "assumed"
+note = "the compiled proof of rind.aarch64.sha1_hash reaches an unaudited declaration in Rind.Aarch64.Sha1Sail"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, of its digest and HMAC APIs' SHA-1, padding and CPU dispatch included, down to aws-lc's sha1_block_data_order_hw or sha1_block_data_order_nohw, selected by the crypto extension check, composed with rind's Lean proof of both routines, their fetch and address traces included, of the words rind's build emits, run on rind's slice of Arm's Sail model against rind's transcription of FIPS 180-4, which it proves equal to HACL*'s"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha1Sail.lean"
 
 [[verified]]
 library = "rind"

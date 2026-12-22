@@ -4888,7 +4888,9 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_c
     --opaque crate::low::aarch64::sha512::compress_hw \
     --opaque crate::low::aarch64::sha512::aligned::compress_aligned \
     --opaque crate::low::aarch64::sha512::aligned::is_aligned \
-    --include crate::low::aarch64::sha1::sha1_compress_padded \
+    --include crate::low::aarch64::sha1 \
+    --opaque crate::low::aarch64::sha1::compress_hw \
+    --opaque crate::low::aarch64::sha1::compress_nohw \
     --include crate::low::aarch64::sha3_keccak_f1600_mux \
     --include crate::low::aarch64::sha3_keccak4_f1600_mux \
     --include crate::low::aarch64::sha3_keccak_nof4_f1600 \
@@ -5980,7 +5982,7 @@ vg_hmac_none Portable
 # an opaque SHA-1 implementation.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d
     /\/- BEGIN aarch64/,/END aarch64 -\//d
-    /The opaque block dispatch/,$d
+    /^end rind\.x86_64\.witness$/d
     s/ = ok () ∧$/ = ok ()/
     s/⟨h.1, h.2.1, h.2.2⟩/⟨h.1, h.2⟩/
     s/X86_64/Portable/g; s/x86_64/portable/g' \
@@ -6790,7 +6792,11 @@ fi
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # Scoped runs never write a whole-run key or summary.
 if [[ ${#modules[@]} -gt 0 ]]; then
-    if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Nohw"* || " ${modules[*]} " == *" Rind.Aarch64.Sha1Hw"* ]]; then
+    # Both routines' release words are in the shared layout module.
+    sha1_nohw='' sha1_hw=''
+    [[ " ${modules[*]} " != *" Rind.Aarch64.Sha1"@(Nohw|Layout\ )* ]] || sha1_nohw=1
+    [[ " ${modules[*]} " != *" Rind.Aarch64.Sha1"@(Hw|Layout\ )* ]] || sha1_hw=1
+    if [[ $sha1_nohw || $sha1_hw ]]; then
         (hold scratch && build_aarch64_asm)
     fi
     hold_lean_host
@@ -6800,13 +6806,13 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     # Lake resolves a bare target name as a library before looking for a module.
     # Each SHA-1 check imports its routine, which a module below it leaves unbuilt.
     scoped_targets=("${modules[@]/#/+}")
-    [[ " ${modules[*]} " != *" Rind.Aarch64.Sha1Nohw"* ]] || scoped_targets+=(+Rind.Aarch64.Sha1NohwRoutine)
-    [[ " ${modules[*]} " != *" Rind.Aarch64.Sha1Hw"* ]] || scoped_targets+=(+Rind.Aarch64.Sha1HwRoutine)
+    [[ -z $sha1_nohw ]] || scoped_targets+=(+Rind.Aarch64.Sha1NohwRoutine)
+    [[ -z $sha1_hw ]] || scoped_targets+=(+Rind.Aarch64.Sha1HwRoutine)
     lake_build "${scoped_targets[@]}"
-    if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Nohw"* ]]; then
+    if [[ $sha1_nohw ]]; then
         lean_check --run Sha1NohwCheck.lean "../$out/sha1-nohw.bin"
     fi
-    if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Hw"* ]]; then
+    if [[ $sha1_hw ]]; then
         lean_check --run Sha1HwCheck.lean "../$out/sha1-hw.bin"{,.relocs,.data}
     fi
     if [[ " ${modules[*]} " == *" Rind.X86_64.Kraken "* ]]; then

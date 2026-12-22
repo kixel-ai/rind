@@ -483,7 +483,8 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: `unit::high::digest::secret_message`, each x86_64 path
   `low::x86_64::sha1::paths_match_generic`; SDE and qemu: through HMAC; BINSEC:
   `test::binsec::ct_binsec_digest`; proof: the branch and memory-access traces of armv7's
-  [crypto-extension, NEON, and integer routines](proofs/hol-light/armv7/sha1_armv4.ml); qemu on
+  [crypto-extension, NEON, and integer routines](proofs/hol-light/armv7/sha1_armv4.ml) and aarch64's
+  [crypto-extension and scalar routines](proofs/Rind/Aarch64/Sha1Sail.lean); qemu on
   loongarch64: `test::qemu::ct_qemu_digest`
 - **Zeroing** none: a digest context is not wiped
 

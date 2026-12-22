@@ -10,6 +10,7 @@
 ["rind","aarch64","aapcs64_call","mldsa"]
 ["rind","aarch64","aapcs64_call","pointselect"]
 ["rind","aarch64","aapcs64_call","rsamont"]
+["rind","aarch64","aapcs64_call","sha1"]
 ["rind","aarch64","aapcs64_call","vgchacha20"]
 ["rind","aarch64","aapcs64_call","vgchacha20poly1305"]
 ["rind","aarch64","aapcs64_call","vgp256"]

@@ -14,7 +14,7 @@ against FIPS 180-4 and RFC 2104 as `Rind/HashSpec.lean` transliterates them:
 
 Below rind's padding, these theorems take `Sha1Blocks` or `Sha256Blocks` as
 a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. No proof
-covers a SHA-1 block function rind runs on x86_64 or aarch64, or SHA-256's on x86_64 without the
+covers a SHA-1 block function rind runs on x86_64, or SHA-256's there without the
 SHA extensions or AVX2, so there each states that every such routine computes
 FIPS 180-4's block function, x86_64's SHA extensions' routine for SHA-1's
 padded last blocks pads as FIPS 180-4 does, and that rind's checks pass.
@@ -23,15 +23,18 @@ and `finish_padded_spec` from the generated SHA-extension axioms and proves that
 the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
 `Rind/X86_64/ShaBlocks.lean` derives `sha256_compress_blocks_avx2_spec`
 from the generated axiom for OpenSSL's AVX2 routine.
-On aarch64, `Sha256Blocks` assumes the CPU check returns and rind's entry
-checks pass. `Rind/Aarch64/Sha256Hw.lean` proves the dispatch for either
-CPU check result from the two generated wrapper axioms, and
+On aarch64, `Sha1Blocks` and `Sha256Blocks` assume the CPU check returns and
+rind's entry checks pass. `Rind/Aarch64/Sha1Sail.lean` proves SHA-1's dispatch
+for either CPU check result from both routines' runs on Arm's Sail model,
+through the [`aapcs64_call.sha1`](aarch64-sail.md#the-aarch64-sail-pilot) ABI rule.
+`Rind/Aarch64/Sha256Hw.lean` proves SHA-256's
+from the two generated wrapper axioms, and
 `Rind/S2nSha256.lean` proves that s2n-bignum's word-level block function
 (`s2n.block_eq`) and `HashSpec`'s byte-level one (`sha256.compress_eq_fips`)
 both compute `fips256.compressBlock`. Their composition, `s2n.block_words`,
 is the single-block step of `s2n.hashBlocks_eq`.
 `Rind/<Arch>/HashAxioms.lean` checks the axioms each theorem rests on: those
-for SHA-256 on x86_64 and aarch64. Armv7 reuses the SHA-1 and SHA-256 padding
+for SHA-256 on x86_64 and aarch64 and for SHA-1 on aarch64. Armv7 reuses the SHA-1 and SHA-256 padding
 and `Hash` proofs in `Rind/Armv7/Sha.lean`, over its own `ShaBlocks.lean`,
 where `Sha1Blocks` and `Sha256Blocks` state only rind's checks.
 `Rind/Armv7/Axioms.lean` checks each hash's three assembly restatements.

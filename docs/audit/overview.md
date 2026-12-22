@@ -368,6 +368,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   constant-time in Lean.
   [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
   its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
+  Both aarch64 SHA-1 routines are proven correct and constant-time on Arm's Sail
+  model for the Linux build's words.
+  [Sha1Binding](../../proofs/Rind/Aarch64/Sha1Binding.lean) binds their calls
+  under `aapcs64_call.sha1`, each with a count of 64-byte blocks, at least one.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`

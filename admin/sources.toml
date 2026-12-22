@@ -639,7 +639,7 @@ around it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA
 setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be
 the one `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and
 proves rind's key setup, derivation, and verification around them, whose hash of a secret past
-a block runs rind's SHA-256 and SHA-512 proofs but rind's unproven SHA-1. It uses those of its
+a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its
 aarch64 AES-GCM over VG's own SP 800-38D spec, which it proves is the Vale-based one rind's
 proofs use for AES-192, proves from a hand model of `VgKey::new` that rind's key context holds
 the key schedule and hash subkey VG's contract names, and proves rind's AES-GCM API around them

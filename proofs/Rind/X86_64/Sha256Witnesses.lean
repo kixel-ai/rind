@@ -17,6 +17,7 @@ END aarch64 -/
 
 theorem sha256Blocks (h : Sha256Checks) : Sha256Blocks := ⟨h.1, h.2.1, h.2.2⟩
 
+-- BEGIN x86_64
 /-- The opaque block dispatch can return the five words of the SHA-1 fold. -/
 def sha1State (h : Std.Array U32 5#usize) (m : List U8) : Std.Array U32 5#usize :=
   let v := (blocks 64 (bv m)).foldl sha1.compress (words h.val)
@@ -33,7 +34,6 @@ def sha1Model (h : Std.Array U32 5#usize) (m : Slice U8) := ok (sha1State h m.va
 theorem sha1BlocksModel : Compresses sha1.compress sha1Model :=
   fun h m _ => (WP.spec_ok _).mpr (stateWords h m.val)
 
--- BEGIN x86_64
 def sha1PaddedModel (h : Std.Array U32 5#usize) (m : Slice U8)
     (length : Std.Array U8 8#usize) (_ : low.x86_64.cpu.HaveSha1) :=
   ok (sha1State h (m.val ++ [128#u8] ++
@@ -53,12 +53,8 @@ theorem sha1Blocks (h : Sha1Checks) : Sha1Blocks := by
   exact (WP.spec_ok _).mpr (stateWords st _)
 -- END x86_64
 /- BEGIN aarch64
-def Sha1Checks : Prop :=
-  (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
-  low.x86_64.sha1.sha1_compress_blocks = sha1Model
-
-theorem sha1Blocks (h : Sha1Checks) : Sha1Blocks :=
-  ⟨h.1, h.2.1, h.2.2.symm ▸ sha1BlocksModel⟩
+abbrev Sha1Checks := Sha256Checks
+theorem sha1Blocks (h : Sha1Checks) : Sha1Blocks := sha256Blocks h
 END aarch64 -/
 
 end rind.x86_64.witness

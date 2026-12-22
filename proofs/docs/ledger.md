@@ -116,7 +116,7 @@ prepared GCM context to the registered constant-time proofs.
 specifications. Lean checks that the resulting instruction trees are
 definitionally equal to the ones in the registrations.
 
-The guard records the witness and the opaque calls it assumes return. For SHA-1
+The guard records the witness and the opaque calls it assumes return. For x86_64 SHA-1
 and Ed448 it pins the opaque routines to a concrete compression model and the
 portable implementation, respectively. Argon2 pins the allocator outcome for
 each success or failure path that assumes one. Direct axiom pins record the

@@ -235,6 +235,7 @@ aarch64_vpaes_items() {
 check_quote Aarch64/VpaesBinding aarch64_vpaes_items
 check_quote Aarch64/GhashPmullBinding items rind/src/low/aarch64/ghash_pmull.rs \
     'pub(super) unsafe fn init_asm(' 'pub(super) unsafe fn ghash_asm('
+check_quote Aarch64/Sha1Binding items rind/src/low/aarch64/sha1.rs 'unsafe fn compress_hw(' 'unsafe fn compress_nohw('
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" \

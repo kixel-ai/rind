@@ -377,8 +377,9 @@ value and input separate from the digest and the 96-byte frame: from entry
 through RET it stores the [`sha1.compress`](../Rind/HashSpec.lean) fold, writes
 only the digest and the frame, restores x18–x30 and SP, and fetches and
 accesses exactly the public addresses of [`Contract`](../Rind/Aarch64/Sha1NohwContract.lean).
-[`Sha1NohwCode.lean`](../Rind/Aarch64/Sha1NohwCode.lean) lists the 1,018 words
-and the kernel checks their Sail decoding; `Sha1NohwBlock.lean` proves one
+[`Sha1Layout.lean`](../Rind/Aarch64/Sha1Layout.lean) lists the 1,018 words and
+[`Sha1NohwCode.lean`](../Rind/Aarch64/Sha1NohwCode.lean) their Sail decoding, which the
+kernel checks; `Sha1NohwBlock.lean` proves one
 block against [`HolSha1.block`](../Rind/HolSha1.lean) for an arbitrary chaining
 value, which `block_words` equates with `sha1.compress`.
 `just prove lean Rind.Aarch64.Sha1NohwRoutine`
@@ -398,8 +399,8 @@ addresses of [`Contract`](../Rind/Aarch64/Sha1HwContract.lean). Sail's SHA1C,
 SHA1P, SHA1M, SHA1H, SHA1SU0 and SHA1SU1 run four rounds or schedule words per
 instruction; `Sha1HwBlock.lean` relates each group of four to
 [`HolSha1`](../Rind/HolSha1.lean)'s steps and schedule, partly by `bv_decide`.
-The code's only relocations are the table's ADRP and ADD, which
-`ArmPilot.Symbol`'s `adrp_page` and `add_low` resolve as the linker does.
+The code's only relocations are the table's ADRP and ADD, which the linker may
+keep or relax (`AddressWords`).
 [Sha1HwCheck.lean](../Sha1HwCheck.lean) checks that the release bytes hold the
 proven words with both immediates zero, that the relocations are exactly
 those two with no addend, and that their target holds the constants, from
@@ -407,8 +408,22 @@ which `placed_release` gives the code hypothesis for the symbol linked at
 address 0 with the table anywhere ADRP reaches. At another address `Placed`
 is `ArmPilot.Symbol`'s model of the linker resolving the same checked words.
 The check then runs the linked symbol on the release table, off its page,
-like the scalar check. The Rust dispatcher `sha1_compress_blocks` stays opaque to the
-translation, so no wrapper axiom or mark rests on either contract yet.
+like the scalar check.
+
+[Sha1Sail.lean](../Rind/Aarch64/Sha1Sail.lean) binds both contracts to Rust.
+`LoadedCode` of each release symbol gives its `Placed`, so `hw_paired` and
+`nohw_paired` state its result and matching fetch and data traces for calls
+that agree on the pointers, block count and stack. The contracts leave the
+scratch registers open, so `RindRelated`'s states cannot name a result, and
+the `aapcs64_call.sha1` ABI rule observes the Sail machine itself through
+`MachineCall` in [SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean).
+[Sha1Binding.lean](../Rind/Aarch64/Sha1Binding.lean) fixes its entry, frame and
+output for the two quoted wrappers from `Sha1Layout.lean`, which imports no
+proof, and
+[Sha1Witness.lean](../Rind/Aarch64/Sha1Witness.lean) shows each call the rule
+admits has an entry state, so none holds vacuously. Aeneas translates the dispatcher
+`sha1_compress_blocks`, which `compress_blocks_spec` proves computes FIPS
+180-4's block function for either CPU check result.
 
 `sh/subshell.sh vg -- admin/prove lean ArmPilot` builds the standalone
 library and replays the pilot and all local imports through a fresh Lean

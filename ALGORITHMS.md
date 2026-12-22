@@ -184,7 +184,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ? + HACL* ✓ | verified-garbage ? + aws-lc ✓ + HACL* ✓ | aws-lc ✓ + HACL* ✓ | HACL* ✓ + Graviola, except the ESP32-S3, where rind's Poly1305 ? runs |
 | MD5 | rind ? |  |  |  |
-| SHA-1 | rind | aws-lc | aws-lc ✓ | rind |
+| SHA-1 | aws-lc ? (Linux only) |  | aws-lc ✓ | rind |
 | SHA-256 | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ |
 | SHA-384, SHA-512, SHA-512/256 | verified-garbage ? | aws-lc ✓ | aws-lc ✓ | aws-lc ✓, except rind's rolled loop ? on 32-bit microcontrollers |
 | SHA3-256, SHA3-384, SHA3-512 | s2n-bignum ✓ + Graviola |  | OpenSSL ? + Graviola | rind + Graviola |
@@ -826,20 +826,20 @@ including the proof and test inputs that differ from the shipped code.
   setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be the one
   `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and proves rind's
   key setup, derivation, and verification around them, whose hash of a secret past a block runs
-  rind's SHA-256 and SHA-512 proofs but rind's unproven SHA-1. It uses those of its aarch64 AES-GCM
-  over VG's own SP 800-38D spec, which it proves is the Vale-based one rind's proofs use for
-  AES-192, proves from a hand model of `VgKey::new` that rind's key context holds the key schedule
-  and hash subkey VG's contract names, and proves rind's AES-GCM API around them for AES-192 keys on
-  cores without SHA-3, which so earns a ? there; it derives their constant-time theorems from VG's
-  checked registrations. No theorem about rind's wrapper uses those results yet, so the wrapper's
-  timing rests on `admin/ctgrind`, which suppresses every secret-dependent branch report inside VG's
-  open, and on BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of its x86_64 AES-CTR, which
-  earns a ?, and proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven
-  the one rind's Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC
-  contract over the equivalent inverse cipher, binds its Rust call to that contract by an axiom
-  `admin/prove lean` checks the bytes of, and proves rind's AES-CBC API around it from sixteen
-  blocks on Linux and macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's
-  AES-GCM spec is Vale's, and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
+  rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its aarch64 AES-GCM over VG's own SP
+  800-38D spec, which it proves is the Vale-based one rind's proofs use for AES-192, proves from a
+  hand model of `VgKey::new` that rind's key context holds the key schedule and hash subkey VG's
+  contract names, and proves rind's AES-GCM API around them for AES-192 keys on cores without SHA-3,
+  which so earns a ? there; it derives their constant-time theorems from VG's checked registrations.
+  No theorem about rind's wrapper uses those results yet, so the wrapper's timing rests on
+  `admin/ctgrind`, which suppresses every secret-dependent branch report inside VG's open, and on
+  BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of its x86_64 AES-CTR, which earns a ?, and
+  proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one rind's
+  Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract over the
+  equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove lean`
+  checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux and
+  macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is Vale's,
+  and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 
@@ -1739,7 +1739,8 @@ verification, as above. OpenSSL 3.5's SLH-DSA took
 ### Symmetric cryptography
 SHA-1 uses SHA-NI intrinsics on x86_64 with the SHA extensions, keeping the
 last block's padding in registers. Other x86_64 tiers and both aarch64 tiers
-use aws-lc assembly. SHA-256's
+use aws-lc assembly, which Lean proves on Arm's Sail model for both aarch64
+tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)). SHA-256's
 aarch64 routine keeps a register copy off each round's
 dependency chain, where LLVM's intrinsic code puts one on it, and x86_64 runs
 LLVM's SHA256 intrinsics frozen into inline assembly, so a proof can be about
