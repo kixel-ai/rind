@@ -618,9 +618,17 @@ private theorem discharge_witness_rsaSha512VerifySafe (h : Runs) (hs : Sha512Che
 private theorem discharge_witness_rsaSignLong (h : Runs) (hs : Sha512Checks) :
     hypotheses_of% rsa_pkcs1_sha384_sign_spec := witness.rsaSignLong h (runsSha512 hs)
 
+private theorem discharge_witness_rsaSignLongSafe (h : Runs) (hs : Sha512Checks) :
+    hypotheses_of% rsa_pkcs1_sha384_sign_panic_free := witness.rsaSignLongSafe h (runsSha512 hs)
+
 private theorem discharge_witness_rsaPss384 (h : Runs) (hs : Sha512Checks)
     (hf : getrandom.Returns 48#usize) : hypotheses_of% rsa_pss_sha384_sign_spec := by
   obtain ⟨_, hb, rest⟩ := discharge_witness_rsaSignLong h hs
+  exact ⟨h, hb, hf, rest⟩
+
+private theorem discharge_witness_rsaPss384Safe (h : Runs) (hs : Sha512Checks)
+    (hf : getrandom.Returns 48#usize) : hypotheses_of% rsa_pss_sha384_sign_panic_free := by
+  obtain ⟨_, hb, rest⟩ := discharge_witness_rsaSignLongSafe h hs
   exact ⟨h, hb, hf, rest⟩
 
 private theorem discharge_witness_rsaPss512 (h : Runs) (hs : Sha512Checks)
@@ -628,15 +636,20 @@ private theorem discharge_witness_rsaPss512 (h : Runs) (hs : Sha512Checks)
   obtain ⟨_, hb, rest⟩ := discharge_witness_rsaSignLong h hs
   exact ⟨h, hb, hf, rest⟩
 
+private theorem discharge_witness_rsaPss512Safe (h : Runs) (hs : Sha512Checks)
+    (hf : getrandom.Returns 64#usize) : hypotheses_of% rsa_pss_sha512_sign_panic_free := by
+  obtain ⟨_, hb, rest⟩ := discharge_witness_rsaSignLongSafe h hs
+  exact ⟨h, hb, hf, rest⟩
+
 private theorem discharge_witness_rsaGeneric (h : Runs) (hc : witness.Sha256Checks) :
     hypotheses_of% rsa_pkcs1_sign_spec := by
-  obtain ⟨_, hb, rest⟩ := witness.rsaSignApi h hc
-  exact ⟨h, .sha256, RsaHash.spec256 hb, rest⟩
+  obtain ⟨_, hb, rest⟩ := witness.rsaSignSafe h hc
+  exact ⟨h, .sha256, RsaHash.pkcs1Spec256 hb, rest⟩
 
 private theorem discharge_witness_rsaGenericPss (h : Runs) (hc : witness.Sha256Checks)
     (hf : getrandom.Returns 32#usize) : hypotheses_of% rsa_pss_sign_spec := by
-  obtain ⟨_, hb, rest⟩ := witness.rsaSignApi h hc
-  exact ⟨h, .sha256, RsaHash.spec256 hb, hf, rest⟩
+  obtain ⟨_, hb, rest⟩ := witness.rsaSignSafe h hc
+  exact ⟨h, .sha256, RsaHash.pssSpec256 hb, hf, rest⟩
 
 private theorem discharge_witness_slh_verify (h : witness.slh.Checks) (h5 : Sha512Checks)
     (h3 : RunsSha3) (he : ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) :
@@ -8956,6 +8969,30 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
   bignum_negmodinv_unchecked_spec_generated ct_compare_bytes_spec_generated aapcs64_call.compare
   aapcs64_call.rsamont
 
+/-- info: rind.aarch64.witness.oaepDecryptValid witnesses rind.aarch64.rsa_oaep_decrypt_valid_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.aarch64.cpu.HaveCryptoExt.check =
+         Aeneas.Std.Result.ok
+           t]; additional axioms: [rind.aarch64.sha256_block_data_order_hw_spec_generated,
+ rind.aarch64.sha256_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_oaep_decrypt_valid_spec using witness.oaepDecryptValid with [
+  sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
+
+#bv_axioms rsa_oaep_decrypt_valid_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated ct_compare_bytes_spec_generated aapcs64_call.compare
+  aapcs64_call.rsamont
+
 /-- info: rind.aarch64.witness.oaepDecrypt witnesses rind.aarch64.rsa_oaep_decrypt_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -9343,14 +9380,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
   bignum_negmodinv_unchecked_spec_generated sha256_block_data_order_hw_spec_generated
   sha256_block_data_order_nohw_spec_generated aapcs64_call.rsamont
 
-/-- info: rind.aarch64.witness.rsaSignApi witnesses rind.aarch64.rsa_pkcs1_sha256_sign_panic_free; outside facts: [(∃ e,
+/-- info: rind.aarch64.witness.rsaSignSafe witnesses rind.aarch64.rsa_pkcs1_sha256_sign_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
-#check_witness rsa_pkcs1_sha256_sign_panic_free using witness.rsaSignApi
+#check_witness rsa_pkcs1_sha256_sign_panic_free using witness.rsaSignSafe
 
 #bv_axioms rsa_pkcs1_sha256_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
   bignum_copy_row_from_table_16_unchecked_spec_generated
@@ -9381,7 +9418,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
   bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
   bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
-/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSignLong witnesses rind.aarch64.rsa_pkcs1_sha384_sign_panic_free; outside facts: [(∃
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSignLongSafe witnesses rind.aarch64.rsa_pkcs1_sha384_sign_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9389,7 +9426,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
      ∃ c,
        low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
 #guard_msgs in
-#check_witness rsa_pkcs1_sha384_sign_panic_free using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call.vgsha512]
+#check_witness rsa_pkcs1_sha384_sign_panic_free using discharge_witness_rsaSignLongSafe with [rind.aarch64.aapcs64_call.vgsha512]
 
 #bv_axioms rsa_pkcs1_sha384_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
   bignum_copy_row_from_table_16_unchecked_spec_generated
@@ -9419,7 +9456,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
   bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
   bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
-/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSignLong witnesses rind.aarch64.rsa_pkcs1_sha512_sign_panic_free; outside facts: [(∃
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSignLongSafe witnesses rind.aarch64.rsa_pkcs1_sha512_sign_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9427,7 +9464,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
      ∃ c,
        low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
 #guard_msgs in
-#check_witness rsa_pkcs1_sha512_sign_panic_free using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call.vgsha512]
+#check_witness rsa_pkcs1_sha512_sign_panic_free using discharge_witness_rsaSignLongSafe with [rind.aarch64.aapcs64_call.vgsha512]
 
 #bv_axioms rsa_pkcs1_sha512_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
   bignum_copy_row_from_table_16_unchecked_spec_generated
@@ -9458,7 +9495,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
   bignum_negmodinv_unchecked_spec_generated sha256_block_data_order_hw_spec_generated
   sha256_block_data_order_nohw_spec_generated aapcs64_call.rsamont
 
-/-- info: rind.aarch64.witness.rsaSignApiPss witnesses rind.aarch64.rsa_pss_sha256_sign_panic_free; outside facts: [(∃ e,
+/-- info: rind.aarch64.witness.rsaSignSafePss witnesses rind.aarch64.rsa_pss_sha256_sign_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9466,7 +9503,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
      ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness rsa_pss_sha256_sign_panic_free using witness.rsaSignApiPss
+#check_witness rsa_pss_sha256_sign_panic_free using witness.rsaSignSafePss
 
 #bv_axioms rsa_pss_sha256_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
   bignum_copy_row_from_table_16_unchecked_spec_generated
@@ -9498,7 +9535,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
   bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
   bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
-/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaPss384 witnesses rind.aarch64.rsa_pss_sha384_sign_panic_free; outside facts: [(∃
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaPss384Safe witnesses rind.aarch64.rsa_pss_sha384_sign_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9507,7 +9544,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
 #guard_msgs in
-#check_witness rsa_pss_sha384_sign_panic_free using discharge_witness_rsaPss384 with [rind.aarch64.aapcs64_call.vgsha512]
+#check_witness rsa_pss_sha384_sign_panic_free using discharge_witness_rsaPss384Safe with [rind.aarch64.aapcs64_call.vgsha512]
 
 #bv_axioms rsa_pss_sha384_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
   bignum_copy_row_from_table_16_unchecked_spec_generated
@@ -9538,7 +9575,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
   bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
   bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
-/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaPss512 witnesses rind.aarch64.rsa_pss_sha512_sign_panic_free; outside facts: [(∃
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaPss512Safe witnesses rind.aarch64.rsa_pss_sha512_sign_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9547,7 +9584,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
 #guard_msgs in
-#check_witness rsa_pss_sha512_sign_panic_free using discharge_witness_rsaPss512 with [rind.aarch64.aapcs64_call.vgsha512]
+#check_witness rsa_pss_sha512_sign_panic_free using discharge_witness_rsaPss512Safe with [rind.aarch64.aapcs64_call.vgsha512]
 
 #bv_axioms rsa_pss_sha512_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
   bignum_copy_row_from_table_16_unchecked_spec_generated

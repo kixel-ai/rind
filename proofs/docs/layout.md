@@ -194,6 +194,7 @@
   proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
 - `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing,
   verification, and RSAES-OAEP, transliterated, and its lemmas;
+  `Rind/RsaCrt.lean`: the proof that the CRT private operation is `m^d mod n`;
   `Rind/Hacl/RsaPss.lean`: HACL*'s `Spec.RSAPSS`, transliterated, and
   `Rind/RsaPssHacl.lean`: the proof that RFC 8017's RSASSA-PSS equals it; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
   the RSA verification proof shared with armv7, the portable backend, and

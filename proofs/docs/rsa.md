@@ -218,8 +218,8 @@ picks, using the same AVX2 and scalar routines as the point selects.
 The public key must meet `KeyOk`, with the modulus at least 2047 bits.
 Both primes must be odd, p of 1017 to 4096 bits (128 to 512 bytes), q of
 2 to 4096 bits, and d of at most 8192 bits. The components must meet
-RFC 8017's `CrtRelations`, which imply the reduced exponents and inverse
-fit their primes. Primality is unchecked. Unequal widths work because the
+RFC 8017's `CrtRelations`, from `Rind/RsaCrt.lean`, which imply the reduced
+exponents and inverse fit their primes. Primality is unchecked. Unequal widths work because the
 exponent checks use each prime's own width and the CRT uses the wider one.
 The Montgomery table set by `IfmaCrt::new` satisfies `CrtTable`, which
 `CrtTable.toVg` relates to VG's precomputation. `IfmaCrtInv` holds given that
@@ -255,7 +255,8 @@ with BMI2 and ADX, whose products at their 16 words are s2n-bignum's Karatsuba r
 On x86_64, `Rind/X86_64/RsaDispatch.lean` and `Rind/X86_64/RsaSign.lean`
 prove the signature API against RFC 8017 for all six SHA-2 signing statics.
 `RsaHash` selects SHA-256, SHA-384 or SHA-512, its `DigestInfo`, digest
-length, and translated signing methods. For a pair meeting `RsaKeyPairOf`:
+length, and translated signing methods. For any pair meeting `RsaKeyPairOf`,
+whose factors the loader does not test for primality:
 
 - `rsa_pkcs1_sign_spec` returns RSASSA-PKCS1-V1_5-SIGN.
 - `rsa_pss_sign_spec` returns RSASSA-PSS-SIGN with the same hash for MGF1
@@ -270,8 +271,17 @@ length, and translated signing methods. For a pair meeting `RsaKeyPairOf`:
   for RSA-4096. The general theorems take the same product and dispatch
   premises as `private_op_spec`.
 
-The shared lemmas take `RsaHash.Spec`, which supplies a `HashSpec` and
-connects it to the translated methods without hash-specific axioms.
+Each static's own theorem, such as `rsa_pss_sha256_sign_spec`, also takes
+both factors as prime. From the loader's `CrtRelations`, `Rind/RsaCrt.lean`
+then proves the CRT operation equal to `m^d mod n` and inverted by `e`, so
+the theorem rules `Fault` out and states no CRT. PKCS#1 v1.5 signing returns
+`m^d mod n` of its encoding (`Pkcs1SignedValid`), and PSS signing HACL*'s
+`rsapss_sign` under `(n, e, d)` (`PssSignedValid`).
+
+The shared lemmas take `RsaHash.Pkcs1Spec` or `RsaHash.PssSpec`, which supply
+a `HashSpec` and connect it to the translated method without hash-specific
+axioms. They are separate so that PSS does not rest on PKCS#1 v1.5's
+`DigestInfo`.
 Each per-hash theorem assumes `Runs`, `IfmaCheckReturns`, messages of at
 most `maxInput` bytes and the selected hash's dispatch conditions.
 For example, `rsa4096_pkcs1_sha256_sign_spec` takes `Sha256Blocks` and
@@ -328,6 +338,8 @@ maximum width. Drop is outside the model.
   reports `Fault` if an in-range ciphertext of the right length fails
   the private operation's check, and `DecryptFailed` for every other
   refusal, including a wrong length or an out-of-range representative.
+- `rsa_oaep_decrypt_valid_spec` proves for prime factors that it decodes
+  `c^d mod n` and never reports `Fault`.
 
 Both operations assume `Runs`, `HashSpec`, the hash initializers' contracts
 and the hash's input bound for the label. Encryption assumes the system

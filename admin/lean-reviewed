@@ -13,9 +13,10 @@ Rind HaclHashSpec HaclHmacHkdf HaclHpke HaclP256 HaclRfc8439 HolX25519
 Rind Hide HolInverseMod HolSha1 Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
 Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P384Multiples P521Comb P521Group
-Rind P521Multiples Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas RsaSignLemmas S2nChaCha20Poly1305
-Rind S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
+Rind P521Multiples Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaCrt RsaLemmas RsaPssHacl RsaSignLemmas
+Rind S2nChaCha20Poly1305 S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
 Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeBytes XWing
+Rind.Hacl RsaPss
 Rind.Exec Aes AesInverse AesKw AesModes ChaCha Clmul Curve448 Curve448Group Ed25519 Fips256 Fips512 Gf128
 Rind.Exec HashSpec HpkeSpec Keccak Nist PowMod Prelude Rsa S2nChaCha20Poly1305 S2nSha256 S2nSha512
 Rind.Exec Sha2 Sha3 SlhDsa Vale

@@ -118,7 +118,7 @@ theorem rsa_pkcs1_sha256_sign_panic_free (h : Runs) (hb : Sha256Blocks)
     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA256 message) :=
-  .of_spec (rsa_pkcs1_sha256_sign_spec h hb kp N E D P Q DP DQ QINV hkp hcrt message hm)
+  .of_spec (rsa_pkcs1_sign_spec h .sha256 (RsaHash.pkcs1Spec256 hb) kp N E D P Q DP DQ QINV hkp hcrt message hm)
 
 theorem rsa_pkcs1_sha384_sign_panic_free (h : Runs) (hb : RunsSha512)
     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -126,7 +126,7 @@ theorem rsa_pkcs1_sha384_sign_panic_free (h : Runs) (hb : RunsSha512)
     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA384 message) :=
-  .of_spec (rsa_pkcs1_sha384_sign_spec h hb kp N E D P Q DP DQ QINV hkp hcrt message hm)
+  .of_spec (rsa_pkcs1_sign_spec h .sha384 (RsaHash.pkcs1Spec384 hb) kp N E D P Q DP DQ QINV hkp hcrt message hm)
 
 theorem rsa_pkcs1_sha512_sign_panic_free (h : Runs) (hb : RunsSha512)
     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -134,7 +134,7 @@ theorem rsa_pkcs1_sha512_sign_panic_free (h : Runs) (hb : RunsSha512)
     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA512 message) :=
-  .of_spec (rsa_pkcs1_sha512_sign_spec h hb kp N E D P Q DP DQ QINV hkp hcrt message hm)
+  .of_spec (rsa_pkcs1_sign_spec h .sha512 (RsaHash.pkcs1Spec512 hb) kp N E D P Q DP DQ QINV hkp hcrt message hm)
 
 theorem rsa_pss_sha256_sign_panic_free (h : Runs) (hb : Sha256Blocks) (hfill : getrandom.Returns 32#usize)
     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -142,7 +142,7 @@ theorem rsa_pss_sha256_sign_panic_free (h : Runs) (hb : Sha256Blocks) (hfill : g
     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA256 message) :=
-  .of_spec (rsa_pss_sha256_sign_spec h hb hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
+  .of_spec (rsa_pss_sign_spec h .sha256 (RsaHash.pssSpec256 hb) hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
 
 theorem rsa_pss_sha384_sign_panic_free (h : Runs) (hb : RunsSha512) (hfill : getrandom.Returns 48#usize)
     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -150,7 +150,7 @@ theorem rsa_pss_sha384_sign_panic_free (h : Runs) (hb : RunsSha512) (hfill : get
     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA384 message) :=
-  .of_spec (rsa_pss_sha384_sign_spec h hb hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
+  .of_spec (rsa_pss_sign_spec h .sha384 (RsaHash.pssSpec384 hb) hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
 
 theorem rsa_pss_sha512_sign_panic_free (h : Runs) (hb : RunsSha512) (hfill : getrandom.Returns 64#usize)
     (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -158,6 +158,6 @@ theorem rsa_pss_sha512_sign_panic_free (h : Runs) (hb : RunsSha512) (hfill : get
     (hcrt : kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32)
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA512 message) :=
-  .of_spec (rsa_pss_sha512_sign_spec h hb hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
+  .of_spec (rsa_pss_sign_spec h .sha512 (RsaHash.pssSpec512 hb) hfill kp N E D P Q DP DQ QINV hkp hcrt message hm)
 
 end rind.aarch64

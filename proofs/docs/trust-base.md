@@ -103,8 +103,9 @@ vectors the spec passes.
 - That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 signing
   and verification, RSAES-OAEP encryption and decryption, and RSASP1 and RSADP
   by the CRT. `Rind/RsaPssHacl.lean` proves its RSASSA-PSS equal to
-  `Rind/Hacl/RsaPss.lean`'s, signing for keys whose CRT operation computes
-  `m^d mod n` and whose `e` inverts it.
+  `Rind/Hacl/RsaPss.lean`'s, signing for keys that meet RFC 8017's
+  relations with prime factors, whose CRT operation `Rind/RsaCrt.lean` proves
+  equal to `m^d mod n`.
 - That `Rind/HaclAes.lean` transliterates HACL*'s AES-128 and AES-256
   encryption and CTR from `Spec.AES`, `Spec.GaloisField`, `Spec.Agile.Cipher`
   and `Spec.Agile.CTR`, including the loops and byte conversions from

@@ -93,9 +93,10 @@ SPECS_AWAITING_GROUNDING = {
     # RSAVP1, equal to Rind.Hacl.RsaPss, which transliterates HACL*'s
     # specs/Spec.RSAPSS.fst at f557259007db9933442dde10aa995c1b00bd3446, for
     # SHA-256, SHA-384 and SHA-512 with their output length as hLen, the only
-    # hashes rind's PSS takes. HACL* signs with d, so the CRT private operation
-    # stays (https://github.com/kixel-ai/rind/issues/2444), and it specifies
-    # neither RSASSA-PKCS1-v1_5 nor RSAES-OAEP, which no quest grounds yet.
+    # hashes rind's PSS takes. HACL* signs with d, and Rind.RsaCrt proves the CRT
+    # private operation, `rsasp1Crt`, equal to that for prime factors meeting
+    # RFC 8017's relations. HACL* specifies neither RSASSA-PKCS1-v1_5 nor
+    # RSAES-OAEP, which no quest grounds yet.
     "Rind.Rsa": (
         "RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP",
         (
@@ -106,9 +107,8 @@ SPECS_AWAITING_GROUNDING = {
         ),
     ),
     "Rind.Exec.Rsa": (
-        "RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation",
+        "RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP",
         (
-            "rind.spec.rsa.rsasp1Crt",
             "rind.spec.rsa.emsaPkcs1v15Encode",
             "rind.spec.rsa.digestInfoSha1",
             "rind.spec.rsa.digestInfoSha256",

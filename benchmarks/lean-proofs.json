@@ -1,5 +1,5 @@
 {
-  "checksum": "6ff3935f940944f675166e1134a50b833a3d7bbee149be68d41c8863d2860b6d",
+  "checksum": "5798f7dabf4cd0985c52e2720ea6bcd595bbdc46406995ac39424d548b284d10",
   "inputs": "4d02115b4916173cc5176d3b6a2a0a7554d928dea06e8ae6683c6b2701d72c8b",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2.TraversalSpec",
@@ -541,7 +541,7 @@
     "rind.x86_64.rsa2048_key_pair_from_pkcs1_spec": "Rind.Der.Keys",
     "rind.x86_64.rsa2048_key_pair_from_pkcs8_spec": "Rind.Der.Keys",
     "rind.x86_64.rsa2048_pkcs1_sha256_sign_spec": "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode",
-    "rind.x86_64.rsa2048_pss_sha256_sign_spec": "Rind.Exec.Rsa:rind.spec.rsa.rsasp1Crt",
+    "rind.x86_64.rsa2048_pss_sha256_sign_spec": "Rind.X86_64.Power5Binding",
     "rind.x86_64.rsa4096_pkcs1_sha256_sign_spec": "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode",
     "rind.x86_64.rsa_key_pair_from_pkcs8_spec": "Rind.Der.Keys",
     "rind.x86_64.rsa_pkcs1_sha256_verify_spec": "Rind.Exec.Rsa:rind.spec.rsa.digestInfoSha256",
