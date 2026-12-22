@@ -290,6 +290,8 @@ inputs = [
   "admin/translation-cache-test",
   "admin/translation-cache.sh",
   "admin/upstream",
+  "admin/vg-bridges",
+  "admin/vg-bridges-test",
   "admin/vg-bytes",
 ]
 run = "sh/dispatch.sh task ledger"
