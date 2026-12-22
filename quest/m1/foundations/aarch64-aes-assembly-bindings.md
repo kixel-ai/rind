@@ -10,7 +10,7 @@ Decided 2026-12-22 (maintainer, [PR #2527](https://github.com/kixel-ai/rind/pull
 
 Ownership check against adjacent quests (2026-12-22):
 - [simd-to-asm/aarch64-aes-gcm](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md) (and draft [PR #2539](https://github.com/kixel-ai/rind/pull/2539), which touches only `rind/src/low/aarch64/{aes,aes_gcm,aes_gcm_short,ghash,mod}.rs`, `abi.rs`, and `ct_equal.rs`) already moved AES single-block, inversion, forward key expansion, CTR8, and CBC to `naked_asm!` routines proven in `AesBlock.lean`, `AesCtr8.lean`, and `AesCbc.lean`; its remaining work is replacing the short AES-GCM, PMULL GHASH, and NEON fallback intrinsics and retiring `AesGcmModel.lean`. It does not touch `proofs/Rind/Aarch64/Aes/FunsExternal.lean`.
-- [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md) replaces existing per-routine FFI axioms (VG bridges, comparison, SHA-2, VAES updates, P448) with closed family rules; it does not cover `Aarch64/Aes/FunsExternal.lean`'s result-restating Rust definitions.
+- [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md) replaces existing per-routine FFI axioms (VG bridges, comparison, SHA-2, VAES updates) with closed family rules; it does not cover `Aarch64/Aes/FunsExternal.lean`'s result-restating Rust definitions.
 - This quest is the sole owner of replacing those definitions in `proofs/Rind/Aarch64/Aes/FunsExternal.lean` with opaque adapters bound to the assembly entry state.
 
 Steps:

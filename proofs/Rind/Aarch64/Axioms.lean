@@ -55,7 +55,6 @@ public import Rind.Aarch64.GcmWitnesses
 public import Rind.Aarch64.AgreementWitnesses
 public import Rind.Aarch64.ChaChaDispatchWitnesses
 public import Rind.Aarch64.Ed25519Witnesses
-public import Rind.Aarch64.Ed448Witnesses
 public import Rind.Aarch64.KwWitnesses
 public import Rind.Aarch64.Pbkdf2Witnesses
 public import Rind.Aarch64.MlKemPolyWitnesses
@@ -446,15 +445,6 @@ private theorem discharge_oaepLoadComponents (h : Runs) (held : low.entry.Entry.
 #guard_msgs in
 #print axioms runsP384
 
--- Keep the shared witnesses independent of VG registrations. Only the entry
--- and CPU checks remain outside facts at the audit boundary; the SHA-512,
--- P-256, and P-384 audits discharge the routines.
-private theorem discharge_witness_hpke_dh_derive_x448 (h : Runs) (h5 : Sha512Checks) :
-    hypotheses_of% setup.dh_derive_x448 := witness.hpke.dh_derive_x448 h (runsSha512 h5)
-
-private theorem discharge_witness_hpke_derive_x448 (h : Runs) (h5 : Sha512Checks) :
-    hypotheses_of% constructors.derive_x448 := witness.hpke.derive_x448 h (runsSha512 h5)
-
 private theorem discharge_witness_digest (h : Sha512Checks) :
     hypotheses_of% sha512_family_digest := witness.digest (runsSha512 h)
 
@@ -780,303 +770,6 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
     (hv384 : P384Checks) (held : Held) :
     hypotheses_of% ecdsa_signing_scalar_panic_free :=
   witness.ecdsaSigningScalar h (runsP256 hv256) (runsP384 hv384) held
-
-/-- info: rind.aarch64.witness.x448Generate witnesses rind.aarch64.x448_generate; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 56#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness x448_generate using witness.x448Generate
-
-/-- info: 'rind.aarch64.x448_generate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs in
-#print axioms x448_generate
-
-/-- info: rind.aarch64.witness.x448FromScalar witnesses rind.aarch64.x448_from_scalar; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
-#guard_msgs in
-#check_witness x448_from_scalar using witness.x448FromScalar
-
-/-- info: 'rind.aarch64.x448_from_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs in
-#print axioms x448_from_scalar
-
-/-- info: rind.aarch64.witness.x448FromScalar witnesses rind.aarch64.x448_from_scalar_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
-#guard_msgs (whitespace := lax) in
-#check_witness x448_from_scalar_panic_free using witness.x448FromScalar
-
-/-- info: 'rind.aarch64.x448_from_scalar_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs (whitespace := lax) in
-#print axioms x448_from_scalar_panic_free
-
-/-- info: rind.aarch64.witness.x448FromScalar witnesses rind.aarch64.x448_pkcs8_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
-#guard_msgs (whitespace := lax) in
-#check_witness x448_pkcs8_panic_free using witness.x448FromScalar
-
-/-- info: 'rind.aarch64.x448_pkcs8_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs (whitespace := lax) in
-#print axioms x448_pkcs8_panic_free
-
-/-- info: rind.aarch64.witness.x448Public witnesses rind.aarch64.x448_public_key; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e,
-     low.entry.Entry.new_public =
-       Aeneas.Std.Result.ok
-         e]; additional axioms: [rind.aarch64.curve448.fiat_p448_add_spec,
- rind.aarch64.curve448.fiat_p448_carry_spec,
- rind.aarch64.curve448.fiat_p448_opp_spec,
- rind.aarch64.curve448.fiat_p448_relax_spec,
- rind.aarch64.curve448.fiat_p448_selectznz_spec,
- rind.aarch64.curve448.fiat_p448_sub_spec,
- rind.aarch64.curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs in
-#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_carry_spec, curve448.fiat_p448_opp_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
-
-/-- info: 'rind.aarch64.x448_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms x448_public_key
-
-/-- info: rind.aarch64.witness.x448Agree witnesses rind.aarch64.x448_agree; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness x448_agree using witness.x448Agree
-
-#bv_axioms x448_agree ct_compare_bytes_spec_generated aapcs64_call.compare
-  curve448.fiat_p448_add_spec curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_relax_spec
-  curve448.fiat_p448_selectznz_spec curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
-
-/-- info: rind.aarch64.witness.x448Agree witnesses rind.aarch64.x448_agree_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs (whitespace := lax) in
-#check_witness x448_agree_panic_free using witness.x448Agree
-
-#bv_axioms x448_agree_panic_free ct_compare_bytes_spec_generated aapcs64_call.compare
-  curve448.fiat_p448_add_spec curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_relax_spec
-  curve448.fiat_p448_selectznz_spec curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
-
-/-- info: rind.aarch64.witness.x448Secret witnesses rind.aarch64.x448_shared_secret; outside facts: [] -/
-#guard_msgs in
-#check_witness x448_shared_secret using witness.x448Secret
-
-/-- info: 'rind.aarch64.x448_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms x448_shared_secret
-
-/-- info: rind.aarch64.curve448.witness.fromSeed witnesses rind.aarch64.curve448.Points.SigningKey.from_seed_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness curve448.Points.SigningKey.from_seed_spec using curve448.witness.fromSeed
-
-/-- info: 'rind.aarch64.curve448.Points.SigningKey.from_seed_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs in
-#print axioms curve448.Points.SigningKey.from_seed_spec
-
-/-- info: rind.aarch64.curve448.witness.sign witnesses rind.aarch64.curve448.Points.SigningKey.sign_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness curve448.Points.SigningKey.sign_spec using curve448.witness.sign
-
-/-- info: 'rind.aarch64.curve448.Points.SigningKey.sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs in
-#print axioms curve448.Points.SigningKey.sign_spec
-
-/-- info: rind.aarch64.curve448.witness.fromBytes witnesses rind.aarch64.curve448.Points.VerifyingKey.from_bytes_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness curve448.Points.VerifyingKey.from_bytes_spec using curve448.witness.fromBytes
-
-#bv_axioms curve448.Points.VerifyingKey.from_bytes_spec ct_compare_bytes_spec_generated
-  aapcs64_call.compare curve448.fiat_p448_add_spec curve448.fiat_p448_carry_spec
-  curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_opp_spec curve448.fiat_p448_relax_spec
-  curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
-
-/-- info: rind.aarch64.curve448.witness.verify witnesses rind.aarch64.curve448.Points.VerifyingKey.verify_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness curve448.Points.VerifyingKey.verify_spec using curve448.witness.verify
-
-#bv_axioms curve448.Points.VerifyingKey.verify_spec ct_compare_bytes_spec_generated
-  aapcs64_call.compare curve448.fiat_p448_add_spec curve448.fiat_p448_carry_spec
-  curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_opp_spec curve448.fiat_p448_relax_spec
-  curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
-
-/-- info: rind.aarch64.curve448.witness.fromBytes witnesses rind.aarch64.curve448.ed448_pkcs8_panic_free; outside facts: [] -/
-#guard_msgs in
-#check_witness curve448.ed448_pkcs8_panic_free using curve448.witness.fromBytes
-
-/-- info: 'rind.aarch64.curve448.ed448_pkcs8_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs in
-#print axioms curve448.ed448_pkcs8_panic_free
-
-/-- info: rind.aarch64.curve448.witness.fromBytes witnesses rind.aarch64.curve448.ed448_spki_panic_free; outside facts: [] -/
-#guard_msgs in
-#check_witness curve448.ed448_spki_panic_free using curve448.witness.fromBytes
-
-#bv_axioms curve448.ed448_spki_panic_free ct_compare_bytes_spec_generated aapcs64_call.compare
-  curve448.fiat_p448_add_spec curve448.fiat_p448_carry_spec curve448.fiat_p448_from_bytes_spec
-  curve448.fiat_p448_opp_spec curve448.fiat_p448_relax_spec curve448.fiat_p448_sub_spec
-  curve448.fiat_p448_to_bytes_spec
-
-/-- info: rind.aarch64.curve448.witness.wrongLength witnesses rind.aarch64.curve448.ed448_verify_wrong_length; outside facts: [] -/
-#guard_msgs in
-#check_witness curve448.ed448_verify_wrong_length using curve448.witness.wrongLength
-
-/-- info: 'rind.aarch64.curve448.ed448_verify_wrong_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms curve448.ed448_verify_wrong_length
-
-/-- info: rind.aarch64.curve448.witness.fromBytes witnesses rind.aarch64.curve448.ed448_verify_panic_free; outside facts: [] -/
-#guard_msgs in
-#check_witness curve448.ed448_verify_panic_free using curve448.witness.fromBytes
-
-#bv_axioms curve448.ed448_verify_panic_free ct_compare_bytes_spec_generated aapcs64_call.compare
-  curve448.fiat_p448_add_spec curve448.fiat_p448_carry_spec curve448.fiat_p448_from_bytes_spec
-  curve448.fiat_p448_opp_spec curve448.fiat_p448_relax_spec curve448.fiat_p448_sub_spec
-  curve448.fiat_p448_to_bytes_spec
-
-/-- info: rind.aarch64.witness.hpke.x448_parse witnesses rind.aarch64.setup.x448_parse; outside facts: [] -/
-#guard_msgs in
-#check_witness setup.x448_parse using witness.hpke.x448_parse
-
-/-- info: 'rind.aarch64.setup.x448_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms setup.x448_parse
-
-/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_dh_derive_x448 witnesses rind.aarch64.setup.dh_derive_x448; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c,
-       low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
-#guard_msgs in
-#check_witness setup.dh_derive_x448 using discharge_witness_hpke_dh_derive_x448 with [rind.aarch64.aapcs64_call.vgsha512]
-
-#bv_axioms setup.dh_derive_x448 compress_aligned_spec sha256_block_data_order_hw_spec_generated
-  sha256_block_data_order_nohw_spec_generated aapcs64_call.sha1 curve448.fiat_p448_add_spec
-  curve448.fiat_p448_carry_spec curve448.fiat_p448_opp_spec curve448.fiat_p448_relax_spec
-  curve448.fiat_p448_selectznz_spec curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
-
-/-- info: rind.aarch64.witness.hpke.load_x448 witnesses rind.aarch64.constructors.load_x448; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
-#guard_msgs in
-#check_witness constructors.load_x448 using witness.hpke.load_x448
-
-/-- info: 'rind.aarch64.constructors.load_x448' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs in
-#print axioms constructors.load_x448
-
-/-- info: rind.aarch64.witness.hpke.load_x448 witnesses rind.aarch64.constructors.load_x448_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
-#guard_msgs (whitespace := lax) in
-#check_witness constructors.load_x448_panic_free using witness.hpke.load_x448
-
-/-- info: 'rind.aarch64.constructors.load_x448_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs (whitespace := lax) in
-#print axioms constructors.load_x448_panic_free
-
-/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_derive_x448 witnesses rind.aarch64.constructors.derive_x448; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ c,
-       low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
-#guard_msgs in
-#check_witness constructors.derive_x448 using discharge_witness_hpke_derive_x448 with [rind.aarch64.aapcs64_call.vgsha512]
-
-#bv_axioms constructors.derive_x448 compress_aligned_spec sha256_block_data_order_hw_spec_generated
-  sha256_block_data_order_nohw_spec_generated aapcs64_call.sha1 curve448.fiat_p448_add_spec
-  curve448.fiat_p448_carry_spec curve448.fiat_p448_opp_spec curve448.fiat_p448_relax_spec
-  curve448.fiat_p448_selectznz_spec curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
 
 /-- info: rind.aarch64.witness.x25519Generate witnesses rind.aarch64.x25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2697,13 +2390,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
   bignum_montsqr_p384_spec_generated bignum_mul_p521_spec_generated
   bignum_mux_unchecked_spec_generated bignum_neg_p256_spec_generated bignum_neg_p384_spec_generated
   bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated bignum_tomont_p256_spec_generated
-  bignum_tomont_p384_spec_generated compress_aligned_spec ct_compare_bytes_spec_generated
-  curve25519_x25519_spec_generated p256_scalarmul_spec_generated p384_montjscalarmul_spec_generated
-  p521_jscalarmul_spec_generated sha256_block_data_order_hw_spec_generated
-  sha256_block_data_order_nohw_spec_generated aapcs64_call.compare aapcs64_call.ghashneon
-  aapcs64_call.ghashpmull aapcs64_call.sha1 aapcs64_call.vpaes curve448.fiat_p448_add_spec
-  curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_relax_spec curve448.fiat_p448_selectznz_spec
-  curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
+  bignum_tomont_p384_spec_generated compress_aligned_spec curve25519_x25519_spec_generated
+  p256_scalarmul_spec_generated p384_montjscalarmul_spec_generated p521_jscalarmul_spec_generated
+  sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.sha1 aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.hpke.mlkem_decap_panic_free witnesses rind.aarch64.constructors.mlkem_decap_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3035,16 +2725,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
   bignum_montsqr_p384_spec_generated bignum_mul_p521_spec_generated
   bignum_mux_unchecked_spec_generated bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated
   bignum_sqr_p521_spec_generated bignum_tomont_p256_spec_generated bignum_tomont_p384_spec_generated
-  compress_aligned_spec ct_compare_bytes_spec_generated curve25519_x25519_spec_generated
-  curve25519_x25519base_spec_generated p256_scalarmul_spec_generated
-  p256_scalarmulbase_spec_generated p384_montjdouble_spec_generated
+  compress_aligned_spec curve25519_x25519_spec_generated curve25519_x25519base_spec_generated
+  p256_scalarmul_spec_generated p256_scalarmulbase_spec_generated p384_montjdouble_spec_generated
   p384_montjmixadd_unequal_spec_generated p384_montjscalarmul_spec_generated
   p521_jdouble_spec_generated p521_jmixadd_spec_generated p521_jscalarmul_spec_generated
   sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
-  aapcs64_call.compare aapcs64_call.mixadd aapcs64_call.pointselect aapcs64_call.sha1
-  curve448.fiat_p448_add_spec curve448.fiat_p448_carry_spec curve448.fiat_p448_from_bytes_spec
-  curve448.fiat_p448_opp_spec curve448.fiat_p448_relax_spec curve448.fiat_p448_selectznz_spec
-  curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
+  aapcs64_call.mixadd aapcs64_call.pointselect aapcs64_call.sha1
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_decap_dh witnesses rind.aarch64.constructors.decap_dh; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3065,12 +2751,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
   bignum_mul_p521_spec_generated bignum_mux_unchecked_spec_generated bignum_neg_p256_spec_generated
   bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
   bignum_tomont_p256_spec_generated bignum_tomont_p384_spec_generated compress_aligned_spec
-  ct_compare_bytes_spec_generated curve25519_x25519_spec_generated p256_scalarmul_spec_generated
-  p384_montjscalarmul_spec_generated p521_jscalarmul_spec_generated
-  sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
-  aapcs64_call.compare aapcs64_call.sha1 curve448.fiat_p448_add_spec
-  curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_relax_spec curve448.fiat_p448_selectznz_spec
-  curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
+  curve25519_x25519_spec_generated p256_scalarmul_spec_generated p384_montjscalarmul_spec_generated
+  p521_jscalarmul_spec_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.sha1
 
 /-- info: rind.aarch64.witness.hpke.mlkem_encap_result witnesses rind.aarch64.constructors.mlkem_encap_result; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

@@ -64,9 +64,7 @@ verified-garbage's routines re-encoded for it ?.
 | PBKDF2 | rind |  |  |  |  |
 | Argon2id | Argon2's reference + rind |  |  |  | rind |
 | X25519 | verified-garbage ? |  |  |  |  |
-| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind ? |  |  |  |  |
 | Ed25519 | verified-garbage ? |  |  |  |  |
-| Ed448 | rind ⚡ + OpenSSL ✓ + fiat-crypto ✓ + rind ? | OpenSSL ✓ + fiat-crypto ✓ + rind ? |  |  |  |
 | P-256 ECDH, ECDSA | verified-garbage ? + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ? + Graviola ✓ + verified-garbage ? |  |  |  |  |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ? |  |  |  |  |
@@ -194,9 +192,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | PBKDF2 | verified-garbage ? + rind | rind |  |  |
 | Argon2id | libsodium + rind |  | rind |  |
 | X25519 | s2n-bignum ✓ |  | BoringSSL ✓ + curve25519-dalek ✓ | curve25519-dalek ✓ |
-| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind ? |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | Ed25519 | s2n-bignum ✓ + Graviola ✓ + rind ? |  | curve25519-dalek ✓ + rind ? | curve25519-dalek ✓ + rind ? |
-| Ed448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | P-256 ECDH, ECDSA | verified-garbage ? + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ? + Graviola ✓ + verified-garbage ? |  | fiat-crypto ✓ + rind ? + Graviola ✓ | fiat-crypto ✓ + rind |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ? |  | fiat-crypto ✓ + rind ? | fiat-crypto ✓ + rind |
@@ -658,15 +654,13 @@ including the proof and test inputs that differ from the shipped code.
 - **License** Apache-2.0
 - **Use** copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from
   `sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON,
-  `keccak1600-armv4`, in Rust `global_asm!`. Ported to Rust from
-  `crypto/ec/curve448/arch_64/f_impl64.c`: its p448 products
+  `keccak1600-armv4`, in Rust `global_asm!`
 - **Verification** rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the
   object code rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
-  [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. Lean also
-  proves the shared 64-bit p448 products in [Curve448Field](proofs/Rind/X86_64/Curve448Field.lean).
-  rind's own HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build
-  against s2n-bignum's FIPS 202 spec, including their public traces and memory bounds. The AArch32
-  model and specifications are unaudited, so this coverage remains `?`.
+  [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. rind's own
+  HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build against
+  s2n-bignum's FIPS 202 spec, including their public traces and memory bounds. The AArch32 model and
+  specifications are unaudited, so this coverage remains `?`.
 
 ### [XKCP]
 
@@ -734,10 +728,9 @@ including the proof and test inputs that differ from the shipped code.
 - **Pin** [`67316f05d771`](admin/import-fiat)
 - **License** MIT OR Apache-2.0 OR BSD-1-Clause
 - **Use** copied, by `admin/import-fiat`: its NIST curve field and scalar arithmetic for armv7 and
-  the portable backend, and its p448 field for every backend, with each select's mask and each
-  subtraction's borrow out behind a value barrier, as its C has the masks with
-  `--use-value-barrier`, and its additions, subtractions, and multiplications wrapping, so debug
-  builds check none for overflow
+  the portable backend, with each select's mask and each subtraction's borrow out behind a value
+  barrier, as its C has the masks with `--use-value-barrier`, and its additions, subtractions, and
+  multiplications wrapping, so debug builds check none for overflow
 - **Verification** [Coq
   proofs](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd) that
   each generated field operation is correct: evidence for the arithmetic of the Rust fiat-crypto
@@ -1391,43 +1384,6 @@ verified `p256_scalarmulbase`.
 The armv7 and portable backends scan the tables in Rust. Lean proves the
 armv7 scans for P-256, P-384 and P-521. The portable backend's scans
 remain unverified.
-
-X448 uses RFC 7748's Montgomery ladder modulo 2^448 − 2^224 − 1 for
-agreement with a peer. Public-key derivation uses Ed448's portable fixed-base
-comb on every backend, including CPUs that accelerate Ed448 with IFMA.
-It clamps a scalar copy, reduces it modulo the subgroup order L, divides
-by four modulo L to account for the isogeny and encodes (Y/X)². At 4L
-the identity has X = 0 and inversion returns zero.
-On eight 56-bit limbs, rind ports OpenSSL 3.5.9's Karatsuba multiply and
-square to Rust. On x86_64 they took 32 and 23 ns against fiat-crypto's
-41 and 26 ns, and on aarch64 about 28 and 20 ns against 39 and 22 ns.
-Each product carries one limb further to meet fiat-crypto's tight bounds.
-On sixteen 28-bit limbs, fiat-crypto took 162 and 92 ns on a Neoverse N2
-running armv7 code. OpenSSL's 32-bit product with the input carry needed
-for loose limbs took 178 ns for both operations. Both widths form the
-ladder's AA + 39081 E by splitting each single-limb product at the
-radix and folding the last carry into the low and middle limbs. This
-leaves a loose sum for the next multiply.
-Fiat-crypto's Coq proof covers only its own operations. On x86_64 and
-aarch64, Lean proves the Rust products, comb derivation, ladder and all-zero rejection
-against RFC 7748 over those field contracts.
-Differential tests check the port's
-residues and bounds and the whole ladder against big-integer arithmetic.
-DHKEM(X448, HKDF-SHA512) uses this agreement with RFC 9180's KEM ID 0x0021.
-
-Ed448 (RFC 8032, pure with empty context) shares `low::p448` with X448.
-Arithmetic runs on the 4-isogenous twisted Edwards curve (`a = -1`, `d' = d - 1`),
-using a constant-time signed 9×5 comb for base-point multiplication and
-half-GCD 4-point Straus verification (`[S']B - [c0]A - [c1]R = O` with ~224-bit
-scalars) for signature verification, refusing small-order public keys.
-On x86_64 CPUs with AVX-512 IFMA, base-point multiplication and verification
-dispatch to a shared four-lane assembly kernel with ten 44- or 45-bit limbs
-(`low::x86_64::curve448_ifma`). Only verification indexes tables by public digits.
-[`proofs/`](proofs/README.md) proves `low::p448::openssl::{mul, square}`, the
-precomputed tables, the portable Ed448 signing and verification path over
-fiat-crypto's quote-checked 64-bit Solinas contracts, and the IFMA limb
-conversions and arithmetic models. The proof assumes the IFMA assembly implements
-those models. `admin/apple-bytes` compares its Linux and macOS machine code.
 
 On x86_64 and aarch64, X25519 directly uses the s2n-bignum implementation,
 but on x86_64 CPUs with AVX-512 IFMA, which run verified-garbage's (see above).

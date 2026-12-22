@@ -738,7 +738,7 @@ mod tests {
                 count += 1;
             }
         }
-        // Four KEMs and two KDFs with each of three AEADs, 257 messages each.
-        assert_eq!(count, 4 * 2 * 3 * 257);
+        // Three KEMs and two KDFs with each of three AEADs, 257 messages each.
+        assert_eq!(count, 3 * 2 * 3 * 257);
     }
 }

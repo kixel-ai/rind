@@ -67,7 +67,7 @@ const foundations: Group[] = [
 			{ name: "s2n-bignum", href: "https://github.com/awslabs/s2n-bignum", role: "AWS’s big-number, elliptic-curve, AES, ML-KEM and ML-DSA assembly, proven in HOL Light against its own x86-64 and Arm models" },
 			{ name: "mlkem-native", href: "https://github.com/pq-code-package/mlkem-native", role: "ML-KEM assembly with HOL Light proofs" },
 			{ name: "HACL* and Vale", href: "https://github.com/hacl-star/hacl-star", role: "Vale’s proven x86-64 AES-GCM assembly" },
-			{ name: "fiat-crypto", href: "https://github.com/mit-plv/fiat-crypto", role: "field arithmetic for P-256, P-384, P-521 and Curve448, generated together with its Coq proofs" },
+			{ name: "fiat-crypto", href: "https://github.com/mit-plv/fiat-crypto", role: "field arithmetic for P-256, P-384 and P-521, generated together with its Coq proofs" },
 			{ name: "aws-lc-verification", href: "https://github.com/awslabs/aws-lc-verification", role: "SAW and NSym proofs of aws-lc’s SHA-512 assembly on x86-64 and AArch64" },
 		],
 	},

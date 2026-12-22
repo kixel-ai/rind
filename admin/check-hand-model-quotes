@@ -15,7 +15,7 @@ check_quote Aarch64/ChaCha20Poly1305Binding items rind/src/low/aarch64/chacha20p
     'fn open_aws_lc(' '#[repr(C, align(16))]' 'impl Data {'
 check_quote Aarch64/Sha256ScalarBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_nohw('
 if [[ ${#modules[@]} -eq 0 ]]; then
-    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' 'pub static X448:' \
+    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
         'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
         'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
     items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
@@ -182,7 +182,7 @@ hpke_dispatch_items() {
 check_quote X86_64/Setup/FunsExternal hpke_dispatch_items
 hpke_constructor_items() {
     items rind/src/high/hpke.rs 'struct Ops {' 'impl Kem {' 'macro_rules! dhkem {' 'macro_rules! pqkem {' \
-        'pub static DHKEM_X25519_' 'pub static DHKEM_X448_' 'pub static DHKEM_P256_' 'pub static DHKEM_P384_' 'pub static DHKEM_P521_' \
+        'pub static DHKEM_X25519_' 'pub static DHKEM_P256_' 'pub static DHKEM_P384_' 'pub static DHKEM_P521_' \
         'pub static ML_KEM_512:' 'pub static ML_KEM_768:' 'pub static ML_KEM_1024:' 'pub static MLKEM768_X25519:'
 }
 check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
@@ -206,17 +206,6 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
-# The lane model assumes the assembly implements its formulas. Bind the
-# source alongside the dispatch to flag arithmetic edits for model review.
-curve448_items() {
-    local src=rind/src/low/x86_64/curve448_ifma
-    sha256sum "$src.s" | sed 's|^|// |'
-    items "$src.rs" 'static MASK52:' 'static TD_FACTOR:' 'static P_LIMBS:' \
-        'enum Multiplication' 'unsafe extern "sysv64" fn curve448_mul(' 'fn multiply(' \
-        'pub(crate) fn ed448_base_mul_compress(' 'pub(crate) fn ed448_base_mul_keypair(' \
-        'pub(crate) fn ed448_verify_vartime('
-}
-check_quote X86_64/Curve448Ifma curve448_items
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
 # `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
 slhdsa_params_items() {

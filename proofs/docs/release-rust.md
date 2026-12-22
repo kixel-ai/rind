@@ -86,7 +86,7 @@ For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
-[certificates](../verified-garbage/RindIsa/Drop.lean) cover 70 entries and
+[certificates](../verified-garbage/RindIsa/Drop.lean) cover 68 entries and
 the enum `rind::KeyPair`. The table gives each value's size in bytes, excluding
 heap allocations. For the `boxed_*` entries the proof covers the freed block,
 leaving the pointer itself outside the wipe requirement, and for the rest the
@@ -114,8 +114,6 @@ deallocation, except ML-DSA's public expansion (below).
 | `ecdsa::Scalar` | `ecdsa_scalar` | 80 | 80 |
 | `ed25519::KeyPair` | `ed25519` | 304 | 304 |
 | `ed25519::Seed` | `ed25519_seed` | 32 | 32 |
-| `ed448::KeyPair` | `ed448_key_pair` | 816 | 816 |
-| `ed448::Seed` | `ed448_seed` | 57 | 57 |
 | `aead::gcm::Key` | `gcm_key` | 960 | 528 |
 | `hkdf::Prk` | `hkdf_prk` | 160 | 160 |
 | `hkdf::Salt` | `hkdf_salt` | 160 | 160 |

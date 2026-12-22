@@ -62,7 +62,6 @@ Each file covers one topic or algorithm family, so that parallel changes to diff
 | Algorithm | File |
 |---|---|
 | X25519 and Ed25519 | [curve25519](docs/curve25519.md), and [BAIF's curve25519-dalek proofs](docs/curve25519-dalek.md) |
-| X448 and Ed448 | [curve448](docs/curve448.md) |
 | P-256, P-384 and P-521 ECDH and ECDSA, with their DER | [nist](docs/nist.md) |
 | RSA | [rsa](docs/rsa.md) |
 | ML-KEM | [mlkem](docs/mlkem.md) |

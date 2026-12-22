@@ -90,7 +90,6 @@ theorem parse_dh_panic_free (h : Runs) (held : Held) (ht : table kem.id.val = dh
   have hp : high.agreement.PublicKey.new d.agreement b ⦃ _ => True ⦄ := by
     cases d.agreement
     · exact WP.spec_mono (x25519_parse h b) fun _ _ => trivial
-    · exact WP.spec_mono (x448_parse b) fun _ _ => trivial
     · exact WP.spec_mono (p256_parse h held b) fun _ _ => trivial
     · exact WP.spec_mono (p384_parse h b) fun _ _ => trivial
     · exact WP.spec_mono (p521_parse h b) fun _ _ => trivial
@@ -109,10 +108,6 @@ theorem load_x25519_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519
     (h : Runs) (hc : CurveIfma o) (hid : kem.id.val = 32) :
     PanicFree (high.hpke.PrivateKey.from_bytes kem b) :=
   .of_spec (load_x25519 h hc hid)
-
-theorem load_x448_panic_free (h : Runs) (hid : kem.id.val = 33) :
-    PanicFree (high.hpke.PrivateKey.from_bytes kem b) :=
-  .of_spec (load_x448 h hid)
 
 theorem load_nist_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (ht : table kem.id.val = dh d) (order : Nat) (holds : Nat → DhKey → Prop)

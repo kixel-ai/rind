@@ -103,18 +103,6 @@ pub static DHKEM_X25519_HKDF_SHA256: Kem = dhkem!(
     }
 );
 
-pub static DHKEM_X448_HKDF_SHA512: Kem = dhkem!(
-    0x0021,
-    "DHKEM(X448, HKDF-SHA512)",
-    DhKem {
-        agreement: &agreement::X448,
-        kdf: &hkdf::HKDF_SHA512,
-        public_len: 56,
-        scalar_len: 56,
-        candidate_mask: None,
-    }
-);
-
 pub static DHKEM_P256_HKDF_SHA256: Kem = dhkem!(
     0x0010,
     "DHKEM(P-256, HKDF-SHA256)",
@@ -235,7 +223,6 @@ opaque otherTable : Nat → Table := fun _ => ⟨.div, fun _ _ => .div, fun _ =>
 def table (id : Nat) : Table :=
   match id with
   | 32 => dh ⟨.X25519, .HMAC_SHA256, 32#usize, 32#usize, none⟩
-  | 33 => dh ⟨.X448, .HMAC_SHA512, 56#usize, 56#usize, none⟩
   | 16 => dh ⟨.ECDH_P256, .HMAC_SHA256, 65#usize, 32#usize, some 255#u8⟩
   | 17 => dh ⟨.ECDH_P384, .HMAC_SHA384, 97#usize, 48#usize, some 255#u8⟩
   | 18 => dh ⟨.ECDH_P521, .HMAC_SHA512, 133#usize, 66#usize, some 1#u8⟩

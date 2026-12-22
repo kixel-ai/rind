@@ -307,7 +307,7 @@ establishes, and what it does not:
   no assembly, and skips the slow tests `sh/miri.sh` lists.
 - **Kani**, daily in `kani` on x86_64 Linux, model-checks the `#[kani::proof]`
   harnesses beside the ASN.1 reader, PKCS#1, PKCS#8, SEC 1, SPKI, the
-  RSA, X25519, X448, Ed25519, Ed448, HPKE, and ECDSA key loaders, ECDSA's
+  RSA, X25519, Ed25519, HPKE, and ECDSA key loaders, ECDSA's
   DER signatures, and the ML-KEM and X-Wing ciphertexts HPKE takes, on the
   portable backend:
   no panic, overflow, or out-of-bounds index on any input up to each

@@ -129,11 +129,6 @@ The tests exercise both settings of bit 255 of every non-canonical
 coordinate in the masked range, small-order inputs, and scalar clamping.
 X-Wing's spec tests call the same ladder.
 
-`rfcx448` runs directly on Wycheproof's 56-byte inputs and against rind
-on random scalars and coordinates. For KEM 0x0021, the RFC 9180 vectors
-check the unclamped private bytes (erratum 7121) and the HKDF-SHA512
-shared secret from the ladder output and the transmitted public keys.
-
 The Ed25519 tests use the executable group operations in
 `Rind/SpecTest/Upstream.lean` to exercise hashing, clamping, and encodings.
 Those group operations compute `edwards_add` and double-and-add scalar

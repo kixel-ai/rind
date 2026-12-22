@@ -45,24 +45,22 @@ the Rust key enums, DHKEM transcript and setup entry points. The results are
 conditional on the matching suite and key descriptors and the results of
 the underlying agreement or KEM operations.
 
-- `setup.x25519_parse` and `setup.x448_parse` check the length and preserve
-  all 32 or 56 bytes respectively.
+- `setup.x25519_parse` checks the length and preserves all 32 bytes.
   `setup.p256_parse`, `p384_parse` and `p521_parse` apply the shared SEC 1
   proof to agreement. Compressed and parity-correct hybrid encapsulations
   produce an uncompressed point for agreement. `recipient_length`,
   `recipient_hybrid` and `recipient_parse` cover the stricter DH recipient
   key parser. `dh_encap` and `dh_decap` use the KEM's KDF and hash the
   original encapsulation followed by the recipient's public encoding.
-- `setup.dh_derive_x25519` and `setup.dh_derive_x448` connect the expanded
-  bytes to scalar loading. KEM 0x0021 uses HKDF-SHA512 and 56 bytes. `dh_derive_p256`, `dh_derive_p384` and `dh_derive_p521` connect
+- `setup.dh_derive_x25519` connects the expanded bytes to scalar loading.
+  `dh_derive_p256`, `dh_derive_p384` and `dh_derive_p521` connect
   the translated `find_map` to `deriveNist` through `find_map_u8_spec`.
   Each attempt expands the one-byte counter, masks the first octet and
   invokes the curve's scalar loader. The result is the first accepted
   key pair or `ScalarOutOfRange` after all 256 attempts. These statements
   take the selected DH descriptor and KDF as inputs.
 - `setup.dh_private` proves scalar serialization, including the P-521 order
-  bound. X448 serializes the original unclamped bytes under RFC 9180
-  erratum 7121. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
+  bound. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
   `PublicHandle` and `PrivateHandle` associate each concrete variant with
   its live `KemModel` key. `pq_encap` and `pq_decap` transfer the KEM outputs
   to HPKE. Both ciphertext parsers reject incorrect lengths.
@@ -78,11 +76,11 @@ definitions, the macros and the calls through the table. As in
 `Setup/FunsExternal.lean`, they detect source drift. The mapping from a live
 boxed key to its KEM, allocation and drop remain trusted.
 
-- `derive_x25519`, `derive_x448`, `derive_p256`, `derive_p384` and `derive_p521` apply
+- `derive_x25519`, `derive_p256`, `derive_p384` and `derive_p521` apply
   the translated scalar derivations with the corresponding descriptor.
-  `load_x25519`, `load_x448` and `load_nist` wrap the scalar loaders. `encap_dh` keeps
+  `load_x25519` and `load_nist` wrap the scalar loaders. `encap_dh` keeps
   the random draw and key-generation outcome, then applies each curve's
-  agreement proof. `decap_dh` composes the SEC 1, X25519 or X448 parse,
+  agreement proof. `decap_dh` composes the SEC 1 or X25519 parse,
   agreement and transcript, including rejection.
 - `derive_mlkem` covers ML-KEM-512, ML-KEM-768 and ML-KEM-1024.
   `derive_xwing` covers MLKEM768-X25519. Both pass the labeled SHAKE256

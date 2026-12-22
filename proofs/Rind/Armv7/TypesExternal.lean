@@ -32,10 +32,9 @@ the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
 /-- `&'static high::agreement::Algorithm`, as `Rind.Armv7.Dispatch` models it:
-which of the five statics, since `high::agreement` builds no other. -/
+which of the four statics, since `high::agreement` builds no other. -/
 inductive high.agreement.Algorithm where
   | X25519
-  | X448
   | ECDH_P256
   | ECDH_P384
   | ECDH_P521

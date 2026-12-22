@@ -116,7 +116,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Ed448, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -626,22 +626,7 @@ secret names a zeroing test, or says why it has none.
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the
   AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded
   exchange (proofs/docs/assembly-x86_64.md, "The AVX-IFMA re-encoding"); BINSEC:
-  `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519_x448`
-- **Zeroing** `zeroing::ecdh`
-
-### X448
-
-- **Exports** `agreement::X448`
-- **Vectors** `x448_test`, `x448_asn_test`, RFC 7748 sections 5.2 and 6.2 including 1,000
-  iterations, and `mid::x448::test::clamped_multiple_of_order` for 4L and an alias.
-  Lean checks the RFC 7748 specification against `x448_test` and random rind
-  exchanges. The ACVP XECDH files omit Curve448.
-- **Fuzz target** none, `fuzz::kx` compares with aws-lc-rs, which lacks X448
-- **Differential test** `crosschecks_curves::ecdh_scalars::x448`
-- **Independent oracle** Montgomery doubling and differential addition over `num-bigint`
-- **Constant time** ctgrind: `unit::high::agreement::agrees`,
-  `high::agreement::loads_in_constant_time`; qemu on loongarch64:
-  `test::qemu::ct_qemu_x25519_x448`
+  `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519`
 - **Zeroing** `zeroing::ecdh`
 
 ### ECDH P-256, P-384, P-521
@@ -763,28 +748,27 @@ secret names a zeroing test, or says why it has none.
 - **Exports** `hpke::{Aead, EncapsulatedKey, Exporter, Kdf, Kem, PrivateKey, PrivateKeyBytes,
   PublicKey, Recipient, Sender, Suite, AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305,
   DHKEM_P256_HKDF_SHA256, DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512,
-  DHKEM_X25519_HKDF_SHA256, DHKEM_X448_HKDF_SHA512, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512,
+  DHKEM_X25519_HKDF_SHA256, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512,
   ML_KEM_512, ML_KEM_768, ML_KEM_1024, MLKEM768_X25519}`
 - **Vectors** `hpke_x25519_*_test`, `hpke_mlkem512_*_test`, `hpke_mlkem768_*_test`,
   `hpke_mlkem1024_*_test`: `high::hpke::wycheproof_encap`, `high::hpke::wycheproof_decrypt`,
   `high::hpke::wycheproof_sequence`; draft-ietf-hpke-pq-05's Appendix A (every post-quantum KEM,
   and the messages and exports of its four HKDF suites): `high::hpke::hpke_pq`; RFC 9180
-  (X25519, X448, P-256, and P-521 KEMs): `high::hpke::rfc9180`, including Lean spec
-  checks for KEM 0x0021. The IETF revision's edge cases
+  (X25519, P-256, and P-521 KEMs): `high::hpke::rfc9180`. The IETF revision's edge cases
   (hpkewg/hpke e298f94: P-256 DeriveKeyPair at counter 1, empty and zero-byte aad, pt, info, and
   exporter context, and the PSK vector's KEM): `high::hpke::rfc9180_edge_cases`,
   `high::hpke::derive_rejects_a_candidate_at_or_above_the_order`
-- **Fuzz target** `fuzz::hpke`, against rustls's aws-lc-rs provider, and hpke-rs but for P-521
-  and X448, which its RustCrypto backend lacks, for the DHKEMs, and against hpke-rs over libcrux
+- **Fuzz target** `fuzz::hpke`, against rustls's aws-lc-rs provider, and hpke-rs but for P-521,
+  which its RustCrypto backend lacks, for the DHKEMs, and against hpke-rs over libcrux
   for the post-quantum KEMs, as rustls has none
 - **Differential test** `crosschecks_hpke::hpke::matches_hpke_rs`, against hpke-rs, as aws-lc-rs
-  has no HPKE, over RustCrypto for the supported DHKEMs (excluding X448) and libcrux for the
+  has no HPKE, over RustCrypto for the supported DHKEMs and libcrux for the
   post-quantum KEMs; rind-rustls's tests/it/hpke.rs compares its suites with rustls's aws-lc-rs
   provider's
 - **Independent oracle** `hpke-rs`, over libcrux's ML-KEM and X-Wing for the post-quantum KEMs,
   for the protocol; the rows it builds on check its primitives
 - **Constant time** ctgrind: `unit::high::hpke::secret_decapsulation`,
-  `unit::high::hpke::secret_key_derivation`, every KEM; the keys, as X25519, X448, ECDH, ML-KEM,
+  `unit::high::hpke::secret_key_derivation`, every KEM; the keys, as X25519, ECDH, ML-KEM,
   and X-Wing above; BINSEC, with ChaCha20-Poly1305: `test::binsec::ct_binsec_hpke`
 - **Zeroing** `zeroing::hpke`
 
@@ -805,7 +789,7 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::curve25519_ifma::ct_sde_ed25519_sign`; proof: s2n-bignum's _SAFE theorems, for
   the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one;
   BINSEC: `test::binsec::ct_binsec_ed25519`; qemu on loongarch64:
-  `test::qemu::ct_qemu_ed25519_ed448`
+  `test::qemu::ct_qemu_ed25519`
 - **Zeroing** `zeroing::ed25519`, and inside rind::KeyPair: `zeroing::key_pair`
 
 ### Ed25519 verification
@@ -824,32 +808,6 @@ secret names a zeroing test, or says why it has none.
   multiplication against double-and-add:
   `low::generic::edwards25519_msm::matches_double_and_add`
 - **Independent oracle** libcrux's `libcrux-ed25519`, HACL*'s, which rind runs nowhere
-- **Constant time**
-- **Zeroing**
-
-### Ed448 signing
-
-- **Exports** `ed448::{KeyPair, Seed}`
-- **Vectors** RFC 8032 section 7.4: `mid::ed448::rfc8032_vectors`
-- **Fuzz target** none, `fuzz::sign` compares with aws-lc-rs, which lacks Ed448
-- **Differential test** `crosschecks_curves::ed448::oracle`, against textbook Ed448 over
-  num-bigint, as aws-lc-rs has no Ed448
-- **Independent oracle** Edwards448 arithmetic over `num-bigint` in
-  `rind-tests/tests/oracle/reference.rs`
-- **Constant time** ctgrind: the seed `mid::ed448::from_seed`; SDE:
-  `low::x86_64::curve448_ifma::ct_sde_curve448_ifma`; qemu on loongarch64:
-  `test::qemu::ct_qemu_ed25519_ed448`
-- **Zeroing** `zeroing::ed448`, and inside rind::KeyPair: `zeroing::key_pair`
-
-### Ed448 verification
-
-- **Exports** `ed448::{PublicKey, Signature}`
-- **Vectors** `ed448_test`, RFC 8032 section 7.4: `mid::ed448::rfc8032_vectors`
-- **Fuzz target** none, `fuzz::verify` compares with aws-lc-rs, which lacks Ed448
-- **Differential test** `crosschecks_curves::ed448::oracle`,
-  `crosschecks_curves::ed448::small_order_public_keys`
-- **Independent oracle** Edwards448 arithmetic over `num-bigint` in
-  `rind-tests/tests/oracle/reference.rs`
 - **Constant time**
 - **Zeroing**
 

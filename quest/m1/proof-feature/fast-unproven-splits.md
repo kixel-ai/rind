@@ -8,9 +8,7 @@ Non-goals: reviving <6% historically rejected micro-wins (`bn_powerx5` at 16/32 
 
 ## Plan
 
-Decided 2026-12-16 (maintainer, `/quest-plan`, superseding the earlier proof-first landing rulings in [X448](https://github.com/kixel-ai/rind/pull/2160) and [aarch64-aes-gcm-short-4x](/quest/m5/speed/aarch64-aes-gcm-short-4x.md) specifically for `!proof` builds): ✅ ship the three previously deferred high-win speedups (X448 comb, remaining 12 x86_64 P-521 `shrd`-free routines, and aarch64 AES-GCM `short()` 4-block unroll) immediately behind `#[cfg(not(feature = "proof"))]` while their proof quests promote each into `proof` and delete the slower path once proven (rejected: gating existing in-tree paths only; reviving historically rejected <6% wins).
-
-[The X448 comb proof](https://github.com/kixel-ai/rind/pull/2160) covered both targets before Curve448 was scheduled for removal in [remove-curve448](/quest/m1/remove-curve448.md) (no split needed).
+Decided 2026-12-16 (maintainer, `/quest-plan`, superseding the earlier proof-first landing rulings in [X448](https://github.com/kixel-ai/rind/pull/2160) and [aarch64-aes-gcm-short-4x](/quest/m5/speed/aarch64-aes-gcm-short-4x.md) specifically for `!proof` builds): ✅ ship the three previously deferred high-win speedups (X448 comb, remaining 12 x86_64 P-521 `shrd`-free routines, and aarch64 AES-GCM `short()` 4-block unroll) immediately behind `#[cfg(not(feature = "proof"))]` while their proof quests promote each into `proof` and delete the slower path once proven (rejected: gating existing in-tree paths only; reviving historically rejected <6% wins). The X448 comb has since gone with Curve448.
 
 - **Prerequisite: translate the proof build.** Each split makes the `proof` build diverge from the default build that `admin/prove` translates, so first make `admin/prove` translate and byte-check the `feature = "proof"` build for every split file, and have `benchmarks/verified.toml` distinguish the two series ([maintainer decision](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)).
 - **x86_64 P-521 `shrd`-free (remaining 12 routines in `rind/src/low/x86_64/`):**

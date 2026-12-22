@@ -435,16 +435,13 @@ license_from = "rind/src/low/x86_64/openssl/*.s"
 use = '''
 copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from
 `sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON,
-`keccak1600-armv4`, in Rust `global_asm!`. Ported to Rust from
-`crypto/ec/curve448/arch_64/f_impl64.c`: its p448 products
+`keccak1600-armv4`, in Rust `global_asm!`
 '''
 verification = '''
 rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the object code
 rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
-[`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. Lean also
-proves the shared 64-bit p448 products in
-[Curve448Field](proofs/Rind/X86_64/Curve448Field.lean). rind's own HOL Light proofs also cover
-the integer and NEON Keccak-f routines in the armv7 build against s2n-bignum's FIPS 202 spec,
+[`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them.
+rind's own HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build against s2n-bignum's FIPS 202 spec,
 including their public traces and memory bounds. The AArch32 model and specifications are
 unaudited, so this coverage remains `?`.
 '''
@@ -537,7 +534,7 @@ pin = "admin/import-fiat"
 license_from = "rind/src/low/generic/fiat/*.rs"
 use = '''
 copied, by `admin/import-fiat`: its NIST curve field and scalar arithmetic for armv7 and the
-portable backend, and its p448 field for every backend, with each select's mask and each
+portable backend, with each select's mask and each
 subtraction's borrow out behind a value barrier, as its C has the masks with
 `--use-value-barrier`, and its additions, subtractions, and multiplications wrapping, so debug
 builds check none for overflow

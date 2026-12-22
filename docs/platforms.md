@@ -70,8 +70,6 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
-  With `avx512dq` and `avx512vl` as well, Ed448 uses four-lane IFMA
-  arithmetic for base-point multiplication and verification.
   RSA signing and the public operation with e = 65537 run
   [verified-garbage]'s routines at 2048, 3072 and 4096 bits.
   Signing falls back to the 24-word power routines for 2945- to 3008-bit

@@ -1,5 +1,5 @@
 {
-  "checksum": "124fca3bada89733efdd7eaa7190d22a5605522e8c986ea36be41f62de009759",
+  "checksum": "bcc5a4109da6addca7cf78dac547aa047a48961aa331b030423299e12766986a",
   "inputs": "4d02115b4916173cc5176d3b6a2a0a7554d928dea06e8ae6683c6b2701d72c8b",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2.TraversalSpec",
@@ -163,11 +163,6 @@
     "rind.aarch64.x25519_generate": null,
     "rind.aarch64.x25519_public_key": null,
     "rind.aarch64.x25519_shared_secret": null,
-    "rind.aarch64.x448_agree": "Rind.Curve448:rind.spec.rfcx448",
-    "rind.aarch64.x448_from_scalar": "Rind.Curve448:rind.spec.rfcx448",
-    "rind.aarch64.x448_generate": "Rind.Curve448:rind.spec.rfcx448",
-    "rind.aarch64.x448_public_key": "Rind.Curve448:rind.spec.rfcx448",
-    "rind.aarch64.x448_shared_secret": null,
     "rind.armv7.MlDsaApi.new_spec": "Rind.Armv7.MlDsaApi",
     "rind.armv7.MlDsaApi.verify_44": "Rind.Armv7.MlDsaApi",
     "rind.armv7.MlDsaApi.verify_44_returns": "Rind.Armv7.MlDsaApi",
@@ -570,11 +565,6 @@
     "rind.x86_64.x25519_from_scalar": "Rind.VgCurve25519",
     "rind.x86_64.x25519_generate": "Rind.VgCurve25519",
     "rind.x86_64.x25519_public_key": null,
-    "rind.x86_64.x25519_shared_secret": null,
-    "rind.x86_64.x448_agree": "Rind.Curve448:rind.spec.rfcx448",
-    "rind.x86_64.x448_from_scalar": "Rind.Curve448:rind.spec.rfcx448",
-    "rind.x86_64.x448_generate": "Rind.Curve448:rind.spec.rfcx448",
-    "rind.x86_64.x448_public_key": "Rind.Curve448:rind.spec.rfcx448",
-    "rind.x86_64.x448_shared_secret": null
+    "rind.x86_64.x25519_shared_secret": null
   }
 }

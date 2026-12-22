@@ -148,22 +148,6 @@ theorem derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
   rintro _ ⟨_, ⟨k, rfl, hk⟩, rfl⟩
   exact ⟨k, rfl, hk⟩
 
-abbrev x448 : high.hpke.DhKem := ⟨.X448, .HMAC_SHA512, 56#usize, 56#usize, none⟩
-
-theorem derive_x448
-    (he : ∃ e, low.entry.Entry.new_secret = ok e) (h : Runs)
-    (hr : RunsHmac x448.kdf) (hid : kem.id.val = 33) (hlen : b.length ≤ 2 ^ 56) :
-    high.hpke.PrivateKey.derive kem b ⦃ r => ∃ key,
-      r = .Ok ⟨.Dh key x448, ⟨kem, .Dh key.public x448⟩⟩ ∧
-      x448Key (leNat (ofBv (deriveX448 (hmacOf x448.kdf) (bv b.val)))) key ⦄ := by
-  have hd := dh_derive_x448 x448 hr h rfl rfl rfl hid rfl b hlen
-  apply WP.spec_mono (derive (kem := kem) (b := b) he (P := fun x => ∃ key,
-    x = .Ok (.Dh key x448, .Dh key.public x448) ∧
-    x448Key (leNat (ofBv (deriveX448 (hmacOf x448.kdf) (bv b.val)))) key)
-    (by rw [hid]; exact hd))
-  rintro _ ⟨_, ⟨k, rfl, hk⟩, rfl⟩
-  exact ⟨k, rfl, hk⟩
-
 /-- Recover a concrete return and its postcondition from a terminating call. -/
 theorem returned {α : Type} {m : Result α} {P : α → Prop}
     (h : WP.spec m P) : ∃ x, m = ok x ∧ P x := by
@@ -472,8 +456,6 @@ inductive Key : high.hpke.DhKem → DhKey → Nat → (List U8 → Prop) →
     (List U8 → DhResult → Prop) → Prop where
   | x {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} {k d} (hc : CurveIfmaLadder o) (hk : x25519Key o d k) :
       Key x25519 k d (fun b => b.length = 32 ∧ leNat b = cpuX25519Base o d) (xAgreement o d)
-  | mont448 {k d} (held : Held) (hk : x448Key d k) :
-      Key x448 k d (fun b => b.length = 56 ∧ leNat b = rfcx448 d 5) (x448Agreement d)
   | p256 {k d} (hv : RunsP256) (hd : d < n256) (hk : p256Key d k) :
       Key p256 k d (p256PublicKey d) (p256Agreement d)
   | p384 {k d} (hk : p384Key d k) : Key p384 k d (p384PublicKey d) (p384Agreement d)
@@ -491,9 +473,6 @@ theorem Key.agree (h : Runs) (key : Key d k n pub ag) (peer : Slice U8) :
   | x hc hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
     exact ⟨x25519_agree h hc k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
-  | mont448 held hk =>
-    obtain ⟨x, hx, rfl, hp⟩ := hk
-    exact ⟨x448_agree h held k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
   | p256 hv hd hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
     exact ⟨p256_agree h hv k x hx hd peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
@@ -520,9 +499,6 @@ inductive Random : high.hpke.DhKem → (core.result.Result DhKey error.Error →
   | x {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (hc : CurveIfmaLadder o) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
       (hf : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
       Random x25519 (xGen (x25519Key o) r out)
-  | mont448 (held : Held) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-      (hf : getrandom.fill (Array.repeat 56#usize 0#u8).to_slice = ok (r, out)) :
-      Random x448 (xGen x448Key r out)
   | p256 (hv : RunsP256) (draws : Nat → P256.Draw)
       (hd : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i)) :
       Random p256 (p256Keygen draws 0 64)
@@ -548,15 +524,6 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
     | Ok _ =>
       obtain ⟨k, rfl, hk⟩ := hr
       exact .inr ⟨_, _, _, _, rfl, .x hc hk⟩
-  | mont448 held r out hf =>
-    apply WP.spec_mono (x448_generate h r out hf)
-    intro r' hr
-    refine ⟨by cases r <;> exact hr, ?_⟩
-    cases r with
-    | Err _ => exact .inl hr
-    | Ok _ =>
-      obtain ⟨k, rfl, hk⟩ := hr
-      exact .inr ⟨_, _, _, _, rfl, .mont448 held hk⟩
   | p256 hv draws hd =>
     apply WP.spec_mono (p256_generate h hv draws hd)
     intro r hr
@@ -616,7 +583,6 @@ theorem generate_dh (h : Runs) (rng : Random d G) :
 
 def raw : high.agreement.Secret → Slice U8
   | .X25519 x => x.to_slice
-  | .X448 x => x.to_slice
   | .P256 x => x.to_slice
   | .P384 x => x.to_slice
   | .P521 x => x.to_slice
@@ -669,16 +635,13 @@ def Parsed (d : high.hpke.DhKem) (b : Slice U8) (r : core.result.Result DhPublic
   | .ECDH_P256 => P256.sec1Outcome b.val (Normalized .ECDH_P256 65 (fun u => some (x962Coords u))) r
   | .ECDH_P384 => P384.sec1Outcome b.val (Normalized .ECDH_P384 97 (fun u => some (p384Coords u))) r
   | .ECDH_P521 => P521.sec1Outcome b.val (Normalized .ECDH_P521 133 (fun u => some (p521Coords u))) r
-  | .X448 => if b.length = 56 then ∃ pk, r = .Ok pk ∧ pk.algorithm = .X448 ∧
-      publicBytes pk ⦃ out => out = b ⦄ else r = .Err (.KeyRejected .WrongLength)
 
 theorem Key.parse (h : Runs) (held : Held) (key : Key d k n pub ag) (b : Slice U8) :
     high.agreement.PublicKey.new d.agreement b ⦃ r => Parsed d b r ∧
       ∀ pk, r = .Ok pk → ∃ u, publicBytes pk ⦃ out => out = u ⦄ ⦄ := by
   cases key
   case' x => apply WP.spec_mono (x25519_parse h b)
-  case' mont448 => apply WP.spec_mono (x448_parse b)
-  case x | mont448 =>
+  case x =>
     intro r hr
     refine ⟨hr, ?_⟩
     split at hr
@@ -766,20 +729,6 @@ theorem load_x25519 (h : Runs) (hc : CurveIfma o) (hid : kem.id.val = 32) :
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
   apply WP.spec_mono (load_dh (kem := kem) (d := x25519) h.1 (by rw [hid]; rfl)
     (x25519_from_scalar h hc b))
-  rintro _ ⟨x, hx, rfl⟩
-  split at hx
-  · obtain ⟨k, rfl, hk⟩ := hx
-    rw [ite_eq_left (by assumption)]
-    exact ⟨_, rfl, hk⟩
-  · subst x; simp [*]
-
-theorem load_x448 (h : Runs) (hid : kem.id.val = 33) :
-    high.hpke.PrivateKey.from_bytes kem b ⦃ r =>
-      if b.length = 56 then ∃ k, r = .Ok ⟨.Dh k x448, ⟨kem, .Dh k.public x448⟩⟩ ∧
-        x448Key (leNat b.val) k
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  apply WP.spec_mono (load_dh (kem := kem) (d := x448) h.1 (by rw [hid]; rfl)
-    (x448_from_scalar h b))
   rintro _ ⟨x, hx, rfl⟩
   split at hx
   · obtain ⟨k, rfl, hk⟩ := hx
