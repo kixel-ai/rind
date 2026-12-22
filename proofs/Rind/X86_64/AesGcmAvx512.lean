@@ -962,7 +962,7 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
   by_cases h2 : inout.len ≥ i
   · rw [ite_eq_left h2]
     exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
-  · rw [ite_eq_right h2, low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
+  · rw [ite_eq_right h2, low_powers_eq, bind_ok]
     exact by8_spec_of ENC hk alg kw hkey H hH t.vaes.lowPowers htc ⟨.Avx512 t, cur⟩ (avx512_ghashOf H hH t ht htc)
       j0 y0 hy aad inout
 

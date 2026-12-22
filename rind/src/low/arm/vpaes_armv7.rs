@@ -276,7 +276,8 @@ impl Drop for NeonKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for NeonKey {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for NeonKey {}
 
 /// An AES-128, AES-192, or AES-256 decryption key for NEON, which only a
 /// `HaveNeon` token builds.
@@ -349,7 +350,8 @@ impl Drop for NeonDecKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for NeonDecKey {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for NeonDecKey {}
 
 /// How many of `blocks` blocks bsaes takes, as aws-lc's
 /// `vpaes_ctr32_encrypt_blocks_with_bsaes` decides: none below one eight-block

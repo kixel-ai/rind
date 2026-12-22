@@ -98,8 +98,8 @@ The modules:
 The public modules wrap three private layers:
 
 - `low`: low level primitives. platform-specific. unsafe allowed. minimal alloc.
-- `mid`: constructions, protocols and encodings. platform agnostic. no unsafe. minimal alloc.
-- `high`: high level encodings and operations. platform agnostic. no unsafe.
+- `mid`: constructions, protocols and encodings. platform agnostic. no unsafe but `zeroable!`'s claims. minimal alloc.
+- `high`: high level encodings and operations. platform agnostic. no unsafe but `zeroable!`'s claims.
 
 rind is `no_std` with `alloc`. It uses `std` only where build.rs's `rind_std`
 says the target has an OS, and only for what needs one: aarch64's run-time CPU

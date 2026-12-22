@@ -40,8 +40,8 @@ pub(crate) struct Unbounded {
     count: u64,
 }
 
-// All zeroes is a valid state: an all-zero `Poly1305` and count.
-impl crate::low::Zeroable for Unbounded {}
+// SAFETY: all zeroes is a valid state: an all-zero `Poly1305` and count.
+unsafe impl crate::low::Zeroable for Unbounded {}
 
 impl Unbounded {
     pub(crate) fn new(key: &[u8; 32]) -> Self {

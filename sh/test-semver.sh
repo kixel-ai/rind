@@ -44,7 +44,8 @@ printf '[workspace]\nresolver = "3"\nmembers = ["rind*"]\n' >Cargo.toml
 printf '/bin/\n/cache/\n' >.gitignore
 crate rind 0.5.0
 crate rind-ring 0.17.5 $'[package.metadata.rind]\nupstream = "0.17"'
-crate rind-rustls 0.23.5 $'[package.metadata.rind]\nupstream = "0.23"'
+# Explicit crates.io publication must receive the same checks as the default.
+crate rind-rustls 0.23.5 $'publish = ["crates-io"]\n[package.metadata.rind]\nupstream = "0.23"'
 crate rind-dimpl 0.9.9 $'[package.metadata.rind]\nupstream = "0.9"'
 # Never released, and not an adapter.
 crate rind-bench 0.1.0 'publish = false'

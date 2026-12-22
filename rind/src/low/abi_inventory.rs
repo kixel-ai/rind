@@ -23,6 +23,11 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "keccak_f1600_neon_regs",
         "an entry on registers that only `keccak_f1600_neon`, whose harness call covers it, reaches",
     ),
+    (
+        "x86_64/mlkem768_vg.rs",
+        "vg_keccak_squeeze_scratch_avx512",
+        "a test, which only VG's key generation calls, by its own convention",
+    ),
 ];
 
 const DISPATCHED: &str = "picked into a function pointer that `asm_call!` calls";

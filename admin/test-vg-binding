@@ -205,8 +205,15 @@ class TestBinding(unittest.TestCase):
         for arch in ("aarch64", "x86_64"):
             rust = (ROOT / f"rind/src/low/{arch}/aes_gcm_vg.rs").read_text()
             check("VgAesGcm", arch, rust, set())
+            old = ("data,\n                data,"
+                   if arch == "aarch64"
+                   else "data.as_mut_ptr(), data.as_mut_ptr()")
+            new = ("data,\n                other,"
+                   if arch == "aarch64"
+                   else "data.as_mut_ptr(), other")
+            self.assertIn(old, rust)
             with self.assertRaisesRegex(SystemExit, "changed binding"):
-                check("VgAesGcm", arch, rust.replace("data,\n                data,", "data, other,"), set())
+                check("VgAesGcm", arch, rust.replace(old, new), set())
 
     def test_mlkem_forwarding(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]

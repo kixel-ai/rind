@@ -20,6 +20,17 @@ private abbrev buffer : alloc.vec.Vec U8 := ⟨data⟩
 private theorem maxBuffer : 32 ≤ Usize.max := by
   rcases Usize.bounds_eq with h | h <;> simp [h, U32.max_eq, U64.max_eq]
 
+def runsVaes : Prop :=
+  ∃ t, low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some t)
+
+theorem vaesNew (h : runsVaes) : hypotheses_of% vaes_new_eq := by
+  obtain ⟨t, _⟩ := h
+  exact ⟨0#u128, .Avx2 t, trivial⟩
+
+theorem vaesPowers (h : runsVaes) : hypotheses_of% low_powers_eq := by
+  obtain ⟨t, _⟩ := h
+  exact ⟨initialized 0#u128 (.Avx2 t), trivial⟩
+
 theorem aesGcmNewSse2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (hs : AesSse2Checks) :
     hypotheses_of% aes_gcm_new_sse2 :=
   ⟨he, hs, .AES_128, data, .inl ⟨rfl, rfl⟩, trivial⟩

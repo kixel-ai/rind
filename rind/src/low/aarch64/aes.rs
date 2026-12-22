@@ -89,7 +89,8 @@ impl Drop for AesKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for AesKey {}
+// SAFETY: all-zero is the `Hw` variant, at tag zero, of an all-zero key.
+unsafe impl low::generic::zeroise::Zeroable for AesKey {}
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 #[repr(u8)]
@@ -165,7 +166,8 @@ impl Drop for AesDecKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for AesDecKey {}
+// SAFETY: all-zero is the `Hw` variant, at tag zero, of an all-zero key.
+unsafe impl low::generic::zeroise::Zeroable for AesDecKey {}
 
 /// Align the payload itself so the enum tag cannot leave the first key at offset four.
 #[repr(C, align(16))]

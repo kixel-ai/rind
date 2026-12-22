@@ -1923,13 +1923,19 @@ def check_arguments(model, arch, rust, calls):
         once("let h=u128::from_le_bytes(key.encrypt_block(&[0;16]));ctx[30]=h as u64;ctx[31]=(h>>64)as u64;")
         if x86:
             once("let rounds=middle.len()+1;")
-        once("vg_aes_gcm_prepare_vpclmul_avx512(&mut ctx)" if x86 else
-             "vg_aes_gcm_prepare_aes(&mut ctx)")
-        for op, tag in [("seal", "&mut tag"), ("open", "tag.as_ptr(),tag.len()")]:
-            rounds = "self.rounds" if x86 else "ROUNDS"
-            data = "data,data" if op == "seal" else "data"
-            once(f"{gcm_symbol(arch, op)}(&self.ctx,{rounds},nonce.as_ptr(),nonce.len(),"
-                 f"aad.as_ptr(),aad.len(),{data},len,{tag})")
+            once("let rk=u128::from_le_bytes(*rk);*words=[rk as u64,(rk>>64)as u64];")
+            once("prepare(&mut ctx)")
+            once("vg_aes_gcm_prepare_vpclmul_avx512(ctx)")
+            once("seal_call(&self.ctx,self.rounds,nonce,aad,inout,&mut tag)")
+            once("open_call(&self.ctx,self.rounds,nonce,aad,inout,tag)")
+        else:
+            once("vg_aes_gcm_prepare_aes(&mut ctx)")
+        ctx = "ctx,rounds" if x86 else "&self.ctx,ROUNDS"
+        ptr, length = ("data.as_mut_ptr()", "data.len()") if x86 else ("data", "len")
+        for op, tag in [("seal", "tag" if x86 else "&mut tag"), ("open", "tag.as_ptr(),tag.len()")]:
+            data = f"{ptr},{ptr}" if op == "seal" else ptr
+            once(f"{gcm_symbol(arch, op)}({ctx},nonce.as_ptr(),nonce.len(),"
+                 f"aad.as_ptr(),aad.len(),{data},{length},{tag})")
     elif model == "VgRsa" and not x86:
         once("const MAX_WORDS: usize = 128;")
         once("""

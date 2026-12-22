@@ -44,7 +44,7 @@ enum Width {
 /// them out.
 #[repr(C, align(64))]
 #[derive(Clone)]
-struct Htable([[u64; 2]; 16]);
+struct Htable([[u8; 16]; 16]);
 
 /// A BoringSSL AES-GCM kernel, with the GHASH key it was made for.
 #[derive(Clone)]
@@ -66,17 +66,13 @@ impl VaesKernel {
 
     fn new(h: u128, width: Width) -> Self {
         let words = [(h >> 64) as u64, h as u64];
-        let mut htable = Htable([[0; 2]; 16]);
+        let mut htable = Htable([[0; 16]; 16]);
         // SAFETY: `htable` is an `Htable` and `words` two words. The token
         // proves the CPU has the kernel's features.
         unsafe {
             match width {
-                Width::Avx2(_) => {
-                    asm_call!(unsafe extern "sysv64" gcm_init_vpclmulqdq_avx2(&mut htable, &words))
-                }
-                Width::Avx512(_) => {
-                    asm_call!(unsafe extern "sysv64" gcm_init_vpclmulqdq_avx512(&mut htable, &words))
-                }
+                Width::Avx2(_) => init_avx2(&mut htable, &words),
+                Width::Avx512(_) => init_avx512(&mut htable, &words),
             }
         }
         Self { htable, width }
@@ -84,9 +80,8 @@ impl VaesKernel {
 
     /// The 512-bit kernel's table, H^16 down to H^1, which only
     /// `GhashTableAvx512`, the one holder of a 512-bit kernel, reads.
-    pub(crate) fn powers(&self) -> &[__m128i; 16] {
-        // SAFETY: as `halves`'.
-        unsafe { &*(&raw const self.htable).cast() }
+    pub(crate) fn powers(&self) -> &[[u8; 16]; 16] {
+        &self.htable.0
     }
 
     /// H^8 down to H^1, which the PCLMULQDQ path multiplies by: the 256-bit
@@ -94,16 +89,19 @@ impl VaesKernel {
     pub(crate) fn low_powers(&self) -> Clmul<'_> {
         let [first, last] = self.halves();
         match self.width {
-            Width::Avx2(token) => Clmul::new(first, token.aes_hardware()),
-            Width::Avx512(token) => Clmul::new(last, token.aes_hardware()),
+            Width::Avx2(_) => Clmul::new(first, self),
+            Width::Avx512(_) => Clmul::new(last, self),
         }
     }
 
     /// The table's 16 blocks, eight to a half.
-    fn halves(&self) -> &[[__m128i; 8]; 2] {
-        // SAFETY: an `Htable` is 16 blocks of 16 bytes, aligned for
-        // `__m128i`, and every bit pattern is a valid `__m128i`.
-        unsafe { &*(&raw const self.htable).cast() }
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the fixed 16-block table has exactly two 8-block chunks"
+    )]
+    fn halves(&self) -> [&[[u8; 16]; 8]; 2] {
+        let chunks = self.htable.0.as_chunks::<8>().0;
+        [&chunks[0], &chunks[1]]
     }
 
     /// Encrypts (if `ENC`) or decrypts `inout` in place, from the counter
@@ -125,12 +123,6 @@ impl VaesKernel {
         let mut state = State([add_to_counter(y0, 1), ghash.xi()]);
 
         if !bulk.is_empty() {
-            let (inout, len, aes_key, htable) = (
-                bulk.as_mut_ptr(),
-                bulk.len(),
-                key.as_aes_key(),
-                &self.htable,
-            );
             // SAFETY: `inout` is `len` readable and writable bytes, which the
             // kernels support in place, `aes_key` is an `AES_KEY` of a
             // `key.key_len()`-byte key, whose last round key the kernels find
@@ -138,25 +130,13 @@ impl VaesKernel {
             // features. `len` is a multiple of 16 for the AVX2 kernels.
             unsafe {
                 match (self.width, ENC) {
-                    (Width::Avx2(_), true) => {
-                        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx2(
-                            inout, key.key_len(), len, aes_key, &mut state, htable,
-                        ))
-                    }
-                    (Width::Avx2(_), false) => {
-                        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx2(
-                            inout, key.key_len(), len, aes_key, &mut state, htable,
-                        ))
-                    }
+                    (Width::Avx2(_), true) => update_enc_avx2(bulk, key, &mut state, &self.htable),
+                    (Width::Avx2(_), false) => update_dec_avx2(bulk, key, &mut state, &self.htable),
                     (Width::Avx512(_), true) => {
-                        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx512(
-                            inout, key.key_len(), len, aes_key, &mut state, htable,
-                        ))
+                        update_enc_avx512(bulk, key, &mut state, &self.htable)
                     }
                     (Width::Avx512(_), false) => {
-                        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx512(
-                            inout, key.key_len(), len, aes_key, &mut state, htable,
-                        ))
+                        update_dec_avx512(bulk, key, &mut state, &self.htable)
                     }
                 }
             }
@@ -180,6 +160,64 @@ impl VaesKernel {
                 ghash.add(partial);
             }
         }
+    }
+}
+
+#[inline(always)]
+unsafe fn init_avx2(htable: &mut Htable, h: &[u64; 2]) {
+    // SAFETY: The caller guarantees the initializer's CPU features. The
+    // table and the two input words are disjoint.
+    unsafe { asm_call!(unsafe extern "sysv64" gcm_init_vpclmulqdq_avx2(htable, h)) }
+}
+
+#[inline(always)]
+unsafe fn init_avx512(htable: &mut Htable, h: &[u64; 2]) {
+    // SAFETY: The caller guarantees the initializer's CPU features. The
+    // table and the two input words are disjoint.
+    unsafe { asm_call!(unsafe extern "sysv64" gcm_init_vpclmulqdq_avx512(htable, h)) }
+}
+
+#[inline(always)]
+unsafe fn update_enc_avx2(inout: &mut [u8], key: &HwKey, state: &mut State, htable: &Htable) {
+    // SAFETY: The caller guarantees the update kernel's CPU features
+    // and block count. The slice permits in-place updates.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx2(
+            inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
+    }
+}
+
+#[inline(always)]
+unsafe fn update_dec_avx2(inout: &mut [u8], key: &HwKey, state: &mut State, htable: &Htable) {
+    // SAFETY: The caller guarantees the update kernel's CPU features
+    // and block count. The slice permits in-place updates.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx2(
+            inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
+    }
+}
+
+#[inline(always)]
+unsafe fn update_enc_avx512(inout: &mut [u8], key: &HwKey, state: &mut State, htable: &Htable) {
+    // SAFETY: The caller guarantees the update kernel's CPU features
+    // and block count. The slice permits in-place updates.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx512(
+            inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
+    }
+}
+
+#[inline(always)]
+unsafe fn update_dec_avx512(inout: &mut [u8], key: &HwKey, state: &mut State, htable: &Htable) {
+    // SAFETY: The caller guarantees the update kernel's CPU features
+    // and block count. The slice permits in-place updates.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx512(
+            inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
     }
 }
 

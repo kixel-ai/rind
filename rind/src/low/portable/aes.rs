@@ -50,7 +50,8 @@ impl Drop for AesKey {
     }
 }
 
-impl low::Zeroable for AesKey {}
+// SAFETY: a `Schedule`, which is `Zeroable`.
+unsafe impl low::Zeroable for AesKey {}
 
 /// An AES key that decrypts. The inverse cipher runs the encryption round
 /// keys backwards.
@@ -79,4 +80,5 @@ impl Drop for AesDecKey {
     }
 }
 
-impl low::Zeroable for AesDecKey {}
+// SAFETY: a `Schedule`, which is `Zeroable`.
+unsafe impl low::Zeroable for AesDecKey {}
