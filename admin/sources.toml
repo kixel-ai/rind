@@ -478,7 +478,7 @@ rind [vendors](proofs/curve25519-dalek/RIND.md) and kernel-checks Beneficial AI 
 Lean proofs of the functions X25519 and Ed25519 call on armv7 and the portable backend.
 `admin/prove dalek` compares the reached definitions with the crates.io release translated for
 the serial backend with precomputed tables, on both 32- and 64-bit limbs. [rind's
-proofs](proofs/README.md#curve25519-daleks-proofs) use those theorems directly for X25519
+proofs](proofs/docs/curve25519-dalek.md#curve25519-daleks-proofs) use those theorems directly for X25519
 public keys, shared secrets without NEON and Ed25519 on every armv7 CPU and portable builds
 with the serial backend and default limb width. Portable X-Wing uses the same X25519 proofs.
 rind's HOL Light proofs cover [BoringSSL]'s NEON ladder and [aws-lc]'s SHA-384/512 routines.
@@ -569,7 +569,7 @@ implementations and proofs needed by the registrations under `proofs/verified-ga
 rind maintains the individual registrations in
 [`Artifacts/`](proofs/verified-garbage/VerifiedGarbage/Artifacts/) and
 [`VgOwned/`](proofs/verified-garbage/VgOwned/), including selected cleanup proofs.
-The importer applies the [BTR correction](proofs/README.md#x86_64-flag-definedness)
+The importer applies the [BTR correction](proofs/docs/vg.md#x86_64-flag-definedness)
 and its taint proof. It prunes unused variants from specifications, implementations
 and proofs, and redirects imports to shared lemmas and SHA descriptors in
 `VgOwned/`. Its `--check` mode verifies the result against the pin with those
@@ -606,7 +606,7 @@ It uses those of its x86_64 X25519 and Ed25519, which earn
 a ?, and proves rind's X25519 and Ed25519 API around them on CPUs with AVX-512 IFMA: the key
 types, which pass signing the digest and public key key-pair derivation wrote, and key loading.
 It imports those of its x86_64 RSA routines and proves verification, key loading, SHA-2 signing
-and OAEP around them. The [proofs guide](proofs/README.md#what-is-proven) details the RSA-2048
+and OAEP around them. The [proofs guide](proofs/docs/rsa.md) details the RSA-2048
 and RSA-4096 signing paths on CPUs with BMI2 and ADX, the extra Linux requirement for RSA-4096
 and the key generation model. It uses ML-KEM-768's and proves rind's encapsulation key check,
 encapsulation, key generation, and decapsulation around them, fallback included, which earns
@@ -649,7 +649,7 @@ use = '''
 Armv9.4-A excerpts translated to Lean for the proofs only
 '''
 verification = '''
-[AArch64 forms marked `sail` in the inventory](proofs/README.md#the-aarch64-sail-pilot) refine
+[AArch64 forms marked `sail` in the inventory](proofs/docs/aarch64-sail.md#the-aarch64-sail-pilot) refine
 the EL0 slice, including the emitted word, next PC and ordered data addresses
 '''
 

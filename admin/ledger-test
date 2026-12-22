@@ -307,7 +307,9 @@ class RenderTests(unittest.TestCase):
                                      ABI={"Aarch64/Abi.lean": "aapcs64_call"}, load_allowed=lambda _: allowed,
                                      DALEK={}, QUOTED={}, hand_models=lambda: {}))
         self.enterContext(patch("subprocess.check_output", return_value=""))
-        self.assertIn("Aarch64/Abi::aapcs64_call.mldsa", render())
+        pages = render()
+        self.assertIn("Aarch64/Abi::aapcs64_call.mldsa", pages["aarch64.md"])
+        self.assertNotIn("aapcs64_call", pages["x86_64.md"])
         files[0] = (files[0][0], files[0][1] + "\naxiom aapcs64_call.l5 : True")
         with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*Abi.lean"):
             render()
@@ -330,28 +332,38 @@ class RenderTests(unittest.TestCase):
         scratch = ROOT / ".tmp"
         scratch.mkdir(exist_ok=True)
         root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
-        page, audit = root / "README.md", root / "AUDIT.md"
+        docs, ledger, audit = root / "docs", root / "ledger", root / "AUDIT.md"
+        docs.mkdir()
         main = LEDGER["main"]
-        self.enterContext(patch.dict(main.__globals__, PAGE=page, AUDIT=audit, render=lambda: "current"))
-        self.enterContext(patch.object(sys, "argv", ["ledger", "check"]))
+        pages = {"x86_64.md": "x86_64\n", "shared.md": "shared\n"}
+        self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages))
         self.enterContext(patch("subprocess.run"))  # admin/prove quotes has its own suite.
-        text = f'## TCB & Axiom Ledger\n{LEDGER["BEGIN"]}\ncurrent\n{LEDGER["END"]}\n'
-        headings = ["## Trust base", "## curve25519-dalek's proofs"]
-        text = "\n".join([*headings, text])
-        page.write_text(text)
-        audit.write_text(f'[ledger]({LEDGER["LINK"]})')
-        main()
-        for heading in headings:
-            with self.subTest(heading=heading), self.assertRaisesRegex(SystemExit, "lacks the heading"):
-                page.write_text(text.replace(heading, heading + " renamed"))
+
+        def run(action):
+            with patch.object(sys, "argv", ["ledger", action]):
                 main()
-        page.write_text(text.replace("current", "stale"))
-        with self.assertRaisesRegex(SystemExit, "Ledger is stale"):
-            main()
-        page.write_text(text)
-        audit.write_text("[ledger](proofs/README.md)")
+
+        for name, heading in LEDGER["HEADINGS"].items():
+            (docs / name).write_text(heading + "\n")
+        audit.write_text(f'[ledger]({LEDGER["LINK"]})')
+        run("fix")
+        run("check")
+        for name, heading in LEDGER["HEADINGS"].items():
+            with self.subTest(heading=heading), self.assertRaisesRegex(SystemExit, "lacks the heading"):
+                (docs / name).write_text(heading + " renamed\n")
+                run("check")
+            (docs / name).write_text(heading + "\n")
+        for name, edit in [("x86_64.md", lambda p: p.write_text("stale\n")), ("shared.md", Path.unlink),
+                           ("retired.md", lambda p: p.write_text("retired\n"))]:
+            with self.subTest(page=name):
+                edit(ledger / name)
+                with self.assertRaisesRegex(SystemExit, "ledger/ is stale"):
+                    run("check")
+                run("fix")
+                run("check")
+        audit.write_text("[ledger](proofs/docs/ledger.md)")
         with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):
-            main()
+            run("check")
 
     def test_stale_non_trivial_hand_model_fails(self):
         check = LEDGER["check_non_trivial_hand_models"]

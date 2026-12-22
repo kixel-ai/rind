@@ -19,7 +19,7 @@ technical scope to attach.
   [December 7 build-tool measurements](https://github.com/kixel-ai/rind/blob/c6970dd994a50a0854262625c4f2cfd0aa791d59/docs/benchmarks.md#build-cost).
 - Formal proofs, and the trust base they rest on:
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code),
-  [proofs/README.md](../../proofs/README.md#trust-base).
+  [proofs/docs/trust-base.md](../../proofs/docs/trust-base.md#trust-base).
 - Drop-in providers for rustls, ring, and aws-lc-rs:
   [README.md](../../README.md), [docs/migrating/guide.md](../migrating/guide.md), [rind-rustls](../../rind-rustls/README.md).
 - Published on [crates.io](https://crates.io/crates/rind) under permissive licenses
