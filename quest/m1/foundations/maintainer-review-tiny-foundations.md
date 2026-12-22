@@ -10,7 +10,7 @@ Non-goals: reviewing `Rind.Der` or ISA models, which remain mechanically grounde
 
 Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ only the maintainer (never an agent) signs off entries in `HUMAN_REVIEWED_FOUNDATIONS`, and trust-boundary PRs are opened from a bot account so `@kixelated` can submit the required GitHub CODEOWNERS approval without hitting self-approval deadlock or granting the queue App a bypass.
 
-- Wait for all three required quests so file paths under `proofs/Foundations/` and statement-level dependency closures are stable before computing hashes (avoiding double review when `quarantine-layout` moves files).
+- Wait for both required quests so file paths under `proofs/Foundations/` and statement-level dependency closures are stable before computing hashes (avoiding double review when `quarantine-layout` moves files).
 - Open a bot-authored PR adding the verified reviewer (`@kixelated`), date, and transitive-closure SHA-256 digests in `HUMAN_REVIEWED_FOUNDATIONS`, have `@kixelated` review each definition and approve the PR, verify GitHub rulesets require `.github/CODEOWNERS` review on trust-boundary paths with no queue-App bypass (following the `repo-settings` policy), and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `benchmarks/report.json`.
 
 ## Waiting

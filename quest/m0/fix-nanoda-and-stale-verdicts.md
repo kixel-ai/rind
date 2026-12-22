@@ -26,6 +26,3 @@ Observed 2026-12-21 (pre-announcement audit): all four recent `.github/workflows
 ## Closes
 
 - [#2468](https://github.com/kixel-ai/rind/issues/2468)
-
-## Related
-
