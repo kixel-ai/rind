@@ -118,7 +118,7 @@ module scope '^(admin/test-scope(\.toml)?$|rind-tests/)' \
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_foundations|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/|admin/(check-hand-model-quotes|check-quote(\.sh|-test))$)' \
+module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|docs/|ledger/|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_foundations|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/|admin/(check-hand-model-quotes|check-quote(\.sh|-test))$)' \
     tools='python3 git flock' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
@@ -130,8 +130,8 @@ module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
 # Check the drop-glue manifest against zeroing.rs and run the lifter's self-test.
 module drops '^(admin/drop-(glue(\.rs|-test)?|manifest|cosim)|rind/src/.*\.rs|rind-low/src/low/x86_64/cpuid\.rs|rind-tests/tests/zeroing\.rs)$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|check-hand-model-quotes$|assembly-wrapper-bindings$|wrapper-abi/|drop-(glue|cosim)|linked-words$|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
-    tools='python3' check
+module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|check-hand-model-quotes$|assembly-wrapper-bindings$|wrapper-abi/|drop-(glue|cosim)|linked-words$|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$|proof-docs-test$|upstream$|spec-tests/check-core-models$|test-lean-dependencies$)|sh/release-proved\.sh$|\.github/workflows/prove\.yml$|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
+    tools='python3 git yq' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
     tools='actionlint yq jq' check
@@ -706,6 +706,7 @@ step() {
         check:bench)
             run python3 admin/bench-report-test
             run python3 admin/apple-bytes-test
+            run python3 admin/proof-docs-test
             run python3 admin/bench-report render --check
             ;;
         # Each fixture is its own workspace and resolves its own lockfile.

@@ -23,7 +23,3 @@ Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ narro
 ## Role
 
 - advice - evaluating ML-DSA rejection-sampling declassifications against KLS 2017 / `mldsa-native` and confining `unsafe trait Zeroable` require careful security judgment
-
-## Related
-
-- [Align README and site claims with verified reality](/quest/m1/pre-announcement-claims-audit.md) - updates CT and dependents' debug-build documentation
