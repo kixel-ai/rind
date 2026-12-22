@@ -5562,21 +5562,26 @@ uses \`HmacKey::new\`. \`admin/prove\` writes this file.
 
 namespace rind.${dir,,}
 
-theorem key_sha384_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+/-- What HMAC-SHA-384 and HMAC-SHA-512 need, here only SHA-512's dispatch. -/
+abbrev RunsHmac512 : Prop := RunsSha512
+
+theorem RunsHmac512.sha512 (h : RunsHmac512) : RunsSha512 := h
+
+theorem key_sha384_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
     high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
   have hn : high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states key = ok none := by
     simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
-      mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha384_hashSpec hc) key hk hn
+      mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.sha512.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha384_hashSpec hc.sha512) key hk hn
 
-theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
     high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
   have hn : high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states key = ok none := by
     simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
-      mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha512_hashSpec hc) key hk hn
+      mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.sha512.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha512_hashSpec hc.sha512) key hk hn
 
 end rind.${dir,,}
 LEAN
