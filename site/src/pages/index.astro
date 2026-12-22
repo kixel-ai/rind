@@ -43,7 +43,7 @@ const highlights = [
 				<h2>{landing.proofTitle}</h2>
 				<Fragment set:html={html(landing.explanation)} />
 				<a class="progress" href="/verified" aria-label={`Proof progress across ${progress.hosts} benchmark CPUs: ${progressLabel}`}>
-					<span class="caption">{progress.total} operations across {progress.hosts} benchmark CPUs</span>
+					<span class="caption">{progress.total} primitive operations across {progress.hosts} benchmark CPUs</span>
 					<span class="bar" aria-hidden="true">
 						{progressRows.map((row) => <span class={row.kind} style={`flex-grow: ${row.count}`} />)}
 					</span>

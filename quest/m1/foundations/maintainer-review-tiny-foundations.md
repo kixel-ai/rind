@@ -20,5 +20,4 @@ Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ only 
 ## Required
 
 - [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, and hash-pinned human review for tiny specs and minimal ABI axioms](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - provides the transitive hash-pinned review registry and `.github/CODEOWNERS`
-- [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - strips proof scripts out of the reviewed statement closure
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - moves minimal specs and ABI axioms to their final paths so pinned hashes do not churn immediately after review

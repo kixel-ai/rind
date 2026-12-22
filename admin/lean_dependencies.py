@@ -301,7 +301,7 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     evidence = {
         root: {
             "blockers": sorted(blockers[root]),
-            "assumes": deduplicate([r for a in statements[root]["assumes"] if (r := requirement(a, statements, root))]),
+            "assumes": deduplicate([r for a in statements[root]["assumes"] for r in requirements(a, statements, root)]),
         }
         for root in sorted(roots)
     }
@@ -389,8 +389,8 @@ def head(e):
     return e
 
 
-def requirement(node, statements, owner, within=None):
-    """What it takes to accept one assumption of the theorem `owner`, or None.
+def requirements(node, statements, owner, within=None):
+    """What it takes to accept one assumption of the theorem `owner`, all of it.
 
     A requirement names the assumption and `by`, the pinned theorems that
     prove it, and may have `parts`, requirements that suffice together. An
@@ -412,10 +412,10 @@ def requirement(node, statements, owner, within=None):
     """
     code = [tuple(c) for c in node["code"] if not of_environment(c)]
     if not node.get("carries") and (environmental(node) or selects(node["expr"])):
-        return None
+        return []
     predicate = node["predicate"] and tuple(node["predicate"])
     if predicate and not code and not node["closed"] and untargeted(predicate) in INPUT_PRECONDITIONS:
-        return None
+        return []
     # A proof under a condition on its own variables is not one for all of them.
     by = {name for name, s in statements.items() if any(covers(c, node["expr"], True) for c in s["concludes"])
           and not any(map(conditional, s["assumes"]))}
@@ -429,16 +429,15 @@ def requirement(node, statements, owner, within=None):
     name = describe(node) if predicate or node.get("carries") else within or describe(node)
     result = {"assumption": name, "by": sorted(by)}
     if node["parts"] and not node.get("carries"):
-        parts = [r for part in node["parts"] if (r := requirement(part, statements, owner, name))]
-        if not parts and not (predicate and invariant(node)):
-            return None
-        if not (predicate and invariant(node)):
-            result["parts"] = parts
-        return result
+        if predicate and invariant(node):
+            return [result]
+        parts = deduplicate([r for part in node["parts"] for r in requirements(part, statements, owner, name)])
+        # Only its parts can prove it where no theorem proves the whole.
+        return [result | {"parts": parts}] if parts and by else parts
     # An equation or a bound on the theorem's inputs.
     if not (node.get("carries") or predicate or node["closed"] or code):
-        return None
-    return result
+        return []
+    return [result]
 
 
 def environmental(node):
@@ -721,10 +720,16 @@ def untargeted_unused(declared):
     return (ENVIRONMENT | INPUT_PRECONDITIONS.keys()) - names
 
 
+def summary_text(inputs, evidence):
+    """The summary's JSON, one theorem a line, so a refresh shows which changed."""
+    lines = ",\n".join(f"    {json.dumps(name)}: {json.dumps(e, sort_keys=True)}" for name, e in sorted(evidence.items()))
+    return (f'{{\n  "checksum": "{checksum([inputs, evidence])}",\n  "inputs": "{inputs}",\n'
+            f'  "theorems": {{\n{lines}\n  }}\n}}\n')
+
+
 def write_summary(directory, roots, expected, evidence, *, strict_inputs):
     """Leave the verified artifact even when the checked-in copy is current."""
-    summary = {"inputs": expected, "theorems": evidence, "checksum": checksum([expected, evidence])}
-    body = json.dumps(summary, indent=2, sort_keys=True) + "\n"
+    body = summary_text(expected, evidence)
     output = Path(directory).parent / SUMMARY.name
     output.write_text(body)
     existing = None

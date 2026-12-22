@@ -38,5 +38,4 @@ Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit, amending t
 ## Related
 
 - [Maintainer reviews and hash-pins the eligible tiny specs and minimal ABI axioms](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - performs the actual human sign-off once this machinery lands
-- [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - isolates statement-level definitions so minimal ABI axioms stay tiny
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - houses the quarantined minimal specs and ABI axioms
