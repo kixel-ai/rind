@@ -726,7 +726,7 @@ mod tests {
     // HMAC-SHA1 and HMAC-SHA256 on the SHA extensions, which valgrind cannot
     // run, with a secret key and message, for `admin/ct-sde`. HMAC-SHA384 and
     // HMAC-SHA512 run no such instruction but, with AVX-512 FP16, in their key
-    // setup (`ct_binsec_hmac_key_vg`); `admin/ctgrind` covers the rest through
+    // setup (`ct_sde_key_fp16`); `admin/ctgrind` covers the rest through
     // `secret_key_and_message`. The longer key is hashed first, and the
     // messages end in a block that pads within itself, fills it exactly, pads
     // into another, or follows a whole one, both in one call and through a
@@ -751,6 +751,30 @@ mod tests {
                         ctx.sign()
                     });
                 }
+            }
+        }
+    }
+
+    // HMAC-SHA384's and HMAC-SHA512's key setup on VG's AVX-512 routine, which
+    // valgrind cannot run, with a secret key of each length class: one block
+    // or less, and a longer one that is hashed first. `admin/ct-sde` runs it
+    // on Sapphire Rapids, which has AVX-512 FP16, by its name's `key_fp16`.
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_key_fp16() {
+        use crate::low::ct_sde;
+
+        assert!(
+            crate::low::hmac_vg::sha512(b"key").is_some(),
+            "AVX-512 FP16"
+        );
+        let seed = ct_sde::seed().to_le_bytes();
+        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
+        for algorithm in [&HMAC_SHA384, &HMAC_SHA512] {
+            for key_len in [0, 16, 128, 129, 200] {
+                let key = bytes(key_len);
+                ct_sde::traced(|| Key::new(algorithm, &key));
             }
         }
     }
@@ -785,10 +809,27 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_hmac() {
-        use crate::low::{HaveCryptoExt, ct_qemu};
+        use crate::low::HaveCryptoExt;
 
         assert!(HaveCryptoExt::check().is_some(), "the crypto extension");
-        let algorithms = [&HMAC_SHA1, &HMAC_SHA256];
+        trace_qemu([&HMAC_SHA1, &HMAC_SHA256]);
+    }
+
+    // HMAC-SHA384 and HMAC-SHA512 on VG's compression, which takes aarch64's
+    // SHA-512 instructions, which rind takes only with SHA3, which valgrind
+    // hides.
+    #[cfg(rind_backend = "aarch64")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_hmac_sha512_vg() {
+        assert!(std::arch::is_aarch64_feature_detected!("sha3"), "SHA3");
+        trace_qemu([&HMAC_SHA384, &HMAC_SHA512]);
+    }
+
+    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))]
+    fn trace_qemu(algorithms: [&'static Algorithm; 2]) {
+        use crate::low::ct_qemu;
+
         let seed = ct_qemu::seed().to_le_bytes();
         let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
         for algorithm in algorithms {

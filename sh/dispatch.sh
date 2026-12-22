@@ -123,7 +123,7 @@ module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|docs/|ledge
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
-module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tools='python3' check
+module testing '^(TESTING\.md$|admin/(testing|import-vg)$|\.github/workflows/ctgrind\.yml$|benchmarks/lean-proofs\.json$|rind/src/|rind-tests/|fuzz/)' tools='python3' check
 module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
