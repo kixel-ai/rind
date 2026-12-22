@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.aarch64.rsa
 The signature API's RSA verification, key-pair loading and SHA-2 signing, which
 `admin/prove` writes from x86_64's proofs: `posint` over aws-lc's
 `bn_mul_mont`, whose Montgomery products `mont_products` proves at every
-width from rind's HOL Light theorem, with `R² mod n` from
+width from the Lean dispatch proof, with `R² mod n` from
 pyca/verified-garbage's `vg_rsa_public_precompute`, which every aarch64 CPU
 runs, by `Rind.Aarch64.VgRsa`'s generated bridge.
 -/
@@ -36,11 +36,11 @@ theorem pss_sha256_verify (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rs
 
 /-! ## RSA key loading and verification never panic -/
 
-theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : RsaLoadChecks)
     (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_pkcs1 der) :=
   .of_spec (rsa_signature_from_pkcs1_load_spec h hheld der)
 
-theorem rsa_signature_from_spki_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+theorem rsa_signature_from_spki_panic_free (h : Runs) (hheld : RsaLoadChecks)
     (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_spki der) :=
   .of_spec (rsa_signature_from_spki_load_spec h hheld der)
 
@@ -94,19 +94,19 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     .of_spec (rsa_pss_sha512_verify_spec h hs pk N E hk hP message signature hm)⟩
 
 /-- RSA component loading and public-key dispatch do not panic. -/
-theorem rsa_key_pair_from_components_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+theorem rsa_key_pair_from_components_panic_free (h : Runs) (hheld : RsaLoadChecks)
     (n e d p q dp dq qi : Slice U8) :
     PanicFree (high.signature.rsa.KeyPair.from_components n e d p q dp dq qi) :=
   .of_spec (rsa_key_pair_from_components_spec h hheld n e d p q dp dq qi)
 
 /-- RSA PKCS#8 key loading and public-key dispatch do not panic. -/
-theorem rsa_key_pair_from_pkcs8_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+theorem rsa_key_pair_from_pkcs8_panic_free (h : Runs) (hheld : RsaLoadChecks)
     (der : Slice U8) :
     PanicFree (high.signature.rsa.KeyPair.from_pkcs8 der) :=
   .of_spec (rsa_key_pair_from_pkcs8_spec h hheld der)
 
 /-- RSA PKCS#1 key loading and public-key dispatch do not panic. -/
-theorem rsa_key_pair_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+theorem rsa_key_pair_from_pkcs1_panic_free (h : Runs) (hheld : RsaLoadChecks)
     (der : Slice U8) :
     PanicFree (high.signature.rsa.KeyPair.from_pkcs1 der) :=
   .of_spec (rsa_key_pair_from_pkcs1_spec h hheld der)

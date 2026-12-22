@@ -126,10 +126,30 @@ separate first source, which may alias the destination. -/
 inductive PackedRead (m : Mem) (a : AddrExpr) : Instr → _root_.Instr → Prop
   | add (d : Xmm) : PackedRead m a (.xload .paddd d m)
       (.avx .W64 .W128 (.padd .W32 (.avx (x d)) (.mem a)))
+  | addW (d : Xmm) : PackedRead m a (.xload .paddw d m)
+      (.avx .W64 .W128 (.padd .W16 (.avx (x d)) (.mem a)))
+  | xor (d : Xmm) : PackedRead m a (.xload .pxor d m)
+      (.avx .W64 .W128 (.pxor (.avx (x d)) (.mem a)))
+  | or (d : Xmm) : PackedRead m a (.xload .por d m)
+      (.avx .W64 .W128 (.por (.avx (x d)) (.mem a)))
+  | and (d : Xmm) : PackedRead m a (.xload .pand d m)
+      (.avx .W64 .W128 (.pand (.avx (x d)) (.mem a)))
   | shuffle (d : Xmm) : PackedRead m a (.xload .pshufb d m)
       (.avx .W64 .W128 (.pshufb (.avx (x d)) (.mem a)))
   | vadd (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpaddd l d r m)
       (.avx .W64 (wide l) (.vpadd .W32 (.avx (v l d)) (.avx (v l r)) (.mem a)))
+  | vaddQ (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpaddq l d r m)
+      (.avx .W64 (wide l) (.vpadd .W64 (.avx (v l d)) (.avx (v l r)) (.mem a)))
+  | vaddW (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpaddw l d r m)
+      (.avx .W64 (wide l) (.vpadd .W16 (.avx (v l d)) (.avx (v l r)) (.mem a)))
+  | vxor (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpxor l d r m)
+      (.avx .W64 (wide l) (.vpxor (.avx (v l d)) (.avx (v l r)) (.mem a)))
+  | vor (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpor l d r m)
+      (.avx .W64 (wide l) (.vpor (.avx (v l d)) (.avx (v l r)) (.mem a)))
+  | vand (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpand l d r m)
+      (.avx .W64 (wide l) (.vpand (.avx (v l d)) (.avx (v l r)) (.mem a)))
+  | vandn (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpandn l d r m)
+      (.avx .W64 (wide l) (.vpandn (.avx (v l d)) (.avx (v l r)) (.mem a)))
   | vshuffle (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpshufb l d r m)
       (.avx .W64 (wide l) (.vpshufb (.avx (v l d)) (.avx (v l r)) (.mem a)))
 
@@ -153,7 +173,51 @@ private theorem shuffleMemory (a b : BitVec 256) :
     BitVec.extractLsb'_append_extractLsb'
   rw [← shuffledBytes, ← shuffledBytes, ← join_shuffle, lanes, lanes]
 
-set_option maxHeartbeats 800000 in
+private theorem addQMemory (a b : BitVec 256) :
+    BitVec.packedBinOp (simdW := .W256) Width.W64.toLaneWidth (· + ·) a b =
+      join .l256 (VG.X86_64.XBinOp.paddq.eval (a.extractLsb' 0 128) (b.extractLsb' 0 128))
+        (VG.X86_64.XBinOp.paddq.eval (a.extractLsb' 128 128) (b.extractLsb' 128 128)) := by
+  have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
+    BitVec.extractLsb'_append_extractLsb'
+  rw [← packedAddQ, ← packedAddQ, ← join_packed .l256 _ (by decide), lanes, lanes]
+
+private theorem addWMemory (a b : BitVec 256) :
+    BitVec.packedBinOp (simdW := .W256) Width.W16.toLaneWidth (· + ·) a b =
+      join .l256 (VG.X86_64.XBinOp.paddw.eval (a.extractLsb' 0 128) (b.extractLsb' 0 128))
+        (VG.X86_64.XBinOp.paddw.eval (a.extractLsb' 128 128) (b.extractLsb' 128 128)) := by
+  have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
+    BitVec.extractLsb'_append_extractLsb'
+  rw [← packedAddW, ← packedAddW, ← join_packed .l256 _ (by decide), lanes, lanes]
+
+private theorem xorMemory (a b : BitVec 256) :
+    a ^^^ b = join .l256 (a.extractLsb' 0 128 ^^^ b.extractLsb' 0 128)
+      (a.extractLsb' 128 128 ^^^ b.extractLsb' 128 128) := by
+  have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
+    BitVec.extractLsb'_append_extractLsb'
+  rw [← join_xor, lanes, lanes]
+
+private theorem orMemory (a b : BitVec 256) :
+    a ||| b = join .l256 (a.extractLsb' 0 128 ||| b.extractLsb' 0 128)
+      (a.extractLsb' 128 128 ||| b.extractLsb' 128 128) := by
+  have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
+    BitVec.extractLsb'_append_extractLsb'
+  rw [← join_or, lanes, lanes]
+
+private theorem andMemory (a b : BitVec 256) :
+    a &&& b = join .l256 (a.extractLsb' 0 128 &&& b.extractLsb' 0 128)
+      (a.extractLsb' 128 128 &&& b.extractLsb' 128 128) := by
+  have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
+    BitVec.extractLsb'_append_extractLsb'
+  rw [← join_and, lanes, lanes]
+
+private theorem andnMemory (a b : BitVec 256) :
+    (~~~a &&& b) = join .l256 (~~~a.extractLsb' 0 128 &&& b.extractLsb' 0 128)
+      (~~~a.extractLsb' 128 128 &&& b.extractLsb' 128 128) := by
+  have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
+    BitVec.extractLsb'_append_extractLsb'
+  rw [← join_and, ← join_not, lanes, lanes]
+
+set_option maxHeartbeats 4000000 in
 /-- Only the legacy forms require alignment. In both addressing modes
 the same mapped bytes supply the second operand, low lane first. -/
 theorem PackedRead.transfer [Kraken.Labels] {m a i j} (f : PackedRead m a i j)
@@ -161,7 +225,7 @@ theorem PackedRead.transfer [Kraken.Labels] {m a i j} (f : PackedRead m a i j)
     (e : exec i s = some t) (ea : a.interp (address_size := ⟨.W64⟩) k.regs p = m.ea s.vg) :
     Transfer p (run j k p) (m.ea s.vg) (Result k t p.upper) := by
   cases f with
-  | add d | shuffle d =>
+  | add d | addW d | xor d | or d | and d | shuffle d =>
     simp only [exec, VG.X86_64.State.load128] at e
     split at e <;> try contradiction
     rename_i aligned
@@ -170,9 +234,14 @@ theorem PackedRead.transfer [Kraken.Labels] {m a i j} (f : PackedRead m a i j)
     have b := h.regions _ _ hr
     simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx,
       MachineData.setAvxLegacy, Bool.true_and, isAligned, aligned, ea, AvxWidth.bytes,
-      h.bytes.load b, readBits, h.readX, BitVec.setWidth_eq]
+      VG.X86_64.XBinOp.eval,
+      h.bytes.load b, readBits, h.readX, VG.Mem.readW, Nat.reduceDiv, BitVec.setWidth_eq]
     apply Ground.transfer (.inl rfl) b.bound
-    first | erw [packedAdd] | rw [shuffledBytes]
+    first
+    | erw [packedAdd]
+    | erw [packedAddW]
+    | rw [shuffledBytes]
+    | skip
     exact ⟨rfl, rfl, fun _ => id, h.writeX d _, h.bytes, h.regions⟩
   | vadd l d r | vshuffle l d r =>
     cases l <;> cases m <;> simp only [vbinRead, exec, VG.X86_64.exec, Mem.ea] at e ea ⊢
@@ -195,6 +264,85 @@ theorem PackedRead.transfer [Kraken.Labels] {m a i j} (f : PackedRead m a i j)
       | guard_hyp b : Backed _ _ 32
         first | erw [addMemory] | erw [shuffleMemory]
         simp only [VG.X86_64.State.ymm, BitVec.extractLsb'_append_eq_left,
+          BitVec.extractLsb'_append_eq_right]
+        exact h.setV .l256 d _ _
+  | vaddQ l d r =>
+    cases l <;> cases m <;> simp only [vbinRead, exec, VG.X86_64.exec, Mem.ea] at e ea ⊢
+    all_goals
+      obtain ⟨_, mapped, rfl⟩ := Option.map_eq_some_iff.mp e
+      obtain ⟨_, loaded, rfl⟩ := Option.map_eq_some_iff.mp mapped
+      simp only [VG.X86_64.State.load128, VG.X86_64.State.load256] at loaded
+      split at loaded <;> cases loaded
+      rename_i hr
+      have b := h.regions _ _ hr
+      simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx,
+        MachineData.setAvx, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ea, wide, AvxWidth.bytes,
+        h.bytes.load b, readBits, v, h.readX, h.readY, BitVec.setWidth_eq]
+      apply Ground.transfer (.inl rfl) b.bound
+      refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+      first
+      | erw [packedAddQ]
+        exact h.setV .l128 d _ 0
+      | erw [addQMemory]
+        simp only [VG.X86_64.State.ymm, BitVec.extractLsb'_append_eq_left,
+          BitVec.extractLsb'_append_eq_right]
+        exact h.setV .l256 d _ _
+  | vaddW l d r =>
+    cases l <;> cases m <;> simp only [vbinRead, exec, VG.X86_64.exec, Mem.ea] at e ea ⊢
+    all_goals
+      obtain ⟨_, mapped, rfl⟩ := Option.map_eq_some_iff.mp e
+      obtain ⟨_, loaded, rfl⟩ := Option.map_eq_some_iff.mp mapped
+      simp only [VG.X86_64.State.load128, VG.X86_64.State.load256] at loaded
+      split at loaded <;> cases loaded
+      rename_i hr
+      have b := h.regions _ _ hr
+      simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx,
+        MachineData.setAvx, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ea, wide, AvxWidth.bytes,
+        h.bytes.load b, readBits, v, h.readX, h.readY, BitVec.setWidth_eq]
+      apply Ground.transfer (.inl rfl) b.bound
+      refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+      first
+      | rw [packedAddW]
+        exact h.setV .l128 d _ 0
+      | erw [addWMemory]
+        simp only [VG.X86_64.State.ymm, BitVec.extractLsb'_append_eq_left,
+          BitVec.extractLsb'_append_eq_right]
+        exact h.setV .l256 d _ _
+  | vxor l d r | vor l d r | vand l d r | vandn l d r =>
+    cases l <;> cases m <;> simp only [vbinRead, exec, VG.X86_64.exec, Mem.ea] at e ea ⊢
+    all_goals
+      obtain ⟨_, mapped, rfl⟩ := Option.map_eq_some_iff.mp e
+      obtain ⟨_, loaded, rfl⟩ := Option.map_eq_some_iff.mp mapped
+      simp only [VG.X86_64.State.load128, VG.X86_64.State.load256] at loaded
+      split at loaded <;> cases loaded
+      rename_i hr
+      have b := h.regions _ _ hr
+      simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx,
+        MachineData.setAvx, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ea, wide, AvxWidth.bytes,
+        h.bytes.load b, readBits, v, h.readX, h.readY, BitVec.setWidth_eq,
+        VG.X86_64.VBinOp.sse, VG.X86_64.XBinOp.eval]
+      apply Ground.transfer (.inl rfl) b.bound
+      refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+      first
+      | exact h.setV .l128 d _ 0
+      | simp only [VG.X86_64.State.ymm]
+        rw [xorMemory]
+        simp only [BitVec.extractLsb'_append_eq_left,
+          BitVec.extractLsb'_append_eq_right]
+        exact h.setV .l256 d _ _
+      | simp only [VG.X86_64.State.ymm]
+        rw [orMemory]
+        simp only [BitVec.extractLsb'_append_eq_left,
+          BitVec.extractLsb'_append_eq_right]
+        exact h.setV .l256 d _ _
+      | simp only [VG.X86_64.State.ymm]
+        rw [andMemory]
+        simp only [BitVec.extractLsb'_append_eq_left,
+          BitVec.extractLsb'_append_eq_right]
+        exact h.setV .l256 d _ _
+      | simp only [VG.X86_64.State.ymm]
+        rw [andnMemory]
+        simp only [BitVec.extractLsb'_append_eq_left,
           BitVec.extractLsb'_append_eq_right]
         exact h.setV .l256 d _ _
 

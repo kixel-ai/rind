@@ -22,7 +22,7 @@ theorem sha256_hash_length (M : List Byte) : (sha256.hash M).length = 32 := by
     induction B generalizing s with
     | nil => exact h
     | cons b B ih => exact ih _ (sha256_compress_length s b h)
-  simp only [sha256.hash, List.length_flatMap, BitVec.toBEBytes_length]
+  simp only [sha256.hash, exec.bytesBE_eq, List.length_flatMap, BitVec.toBEBytes_length]
   rw [List.map_const', List.sum_replicate, hFold _ _ (by simp [sha256.H0])]
   rfl
 

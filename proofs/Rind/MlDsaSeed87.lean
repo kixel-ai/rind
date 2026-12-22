@@ -1,5 +1,6 @@
 module
 public import Rind.MlDsaSeedWitnesses
+import Mathlib.Tactic.IntervalCases
 @[expose] public section
 
 open rind.spec rind.spec.mldsa

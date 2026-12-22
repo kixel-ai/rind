@@ -90,6 +90,17 @@ class OnePassTests(unittest.TestCase):
 
 
 class InlineBindingTests(unittest.TestCase):
+    def test_keccak_store_input(self):
+        check = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["keccak_store"]
+        source = (ROOT / "rind/src/low/x86_64/sha3_keccak4x_avx2.rs").read_text()
+        check(source)
+        operand = 'inout("ymm0") a => _'
+        self.assertIn(operand, source)
+        for replacement in ['inout("xmm0") a => _', 'inout("ymm0") b => _', 'in("ymm0") a']:
+            with self.subTest(change=replacement):
+                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                    check(source.replace(operand, replacement))
+
     def test_mix_add_abi(self):
         bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
         hol = bindings["hol"]
@@ -252,6 +263,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
             chacha_call = bindings["chacha"](hol)
             permute_call = bindings["keccak_permute"](hol)
+            store_call = bindings["keccak_store"]((ROOT / "rind/src/low/x86_64/sha3_keccak4x_avx2.rs").read_text())
             sha256x8_call = bindings["sha256x8"](hol)
 
             def emit_and_hash(hol_mod, work):
@@ -259,10 +271,10 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "Aarch64").mkdir(parents=True)
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
-                    out, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks,
+                    out, bindings["rsa_arm"](), sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks,
                     bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
-                    permute_call, sha256x8_call,
+                    permute_call, store_call, sha256x8_call,
                 )
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(

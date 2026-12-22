@@ -155,7 +155,7 @@ dependencies, without claiming a general resource limit for Lean.
 ## What would change the decision
 
 Keep checking the upstream objects and proofs and regenerating the
-[statement bindings](../proofs/README.md#generated-axioms). Continue
+[statement bindings](../proofs/docs/generated-axioms.md#generated-axioms). Continue
 Kraken refinement independently. Revisit replay if an importer can
 share a typed term graph across the library, preserve polymorphic
 instantiation and type definitions, and check a closed

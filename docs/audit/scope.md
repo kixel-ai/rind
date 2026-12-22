@@ -79,8 +79,8 @@ kernels (`rind/src/low/x86_64/aes_gcm_vaes/`), by
 `admin/aes-gcm-x86/generate`. Hand-written lines include each file's inline unit tests. Tests under `rind-tests/tests` and
 `rind/src/test`, vectors, fuzz targets, and tooling are not counted, since
 they are not what ships. The Lean split is by file name, from
-[`proofs/README.md`'s layout](../../proofs/README.md#layout), and is a reading aid:
-the trust base's own list, [`proofs/README.md#trust-base`](../../proofs/README.md#trust-base),
+[the proofs' layout](../../proofs/docs/layout.md#layout), and is a reading aid:
+the trust base's own list, [`proofs/docs/trust-base.md#trust-base`](../../proofs/docs/trust-base.md#trust-base),
 is authoritative.
 
 **Phase 1: the audit's first engagement**
@@ -219,9 +219,9 @@ by property.
 
 | Property | Machine-checked | Needs a human |
 |---|---|---|
-| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about, except x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to its proof through a Lean equivalence and the trusted HOL-to-RindIsa correspondence in the [axiom ledger](../../proofs/README.md#tcb--axiom-ledger) | That each proof's specification is the standard's, and that its preconditions hold at every call. Phase 1 does not re-prove upstream's theorems. |
-| Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/README.md`](../../proofs/README.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](../../ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
-| Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/README.md#trust-base). |
+| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about, except x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to its proof through a Lean equivalence and the trusted HOL-to-RindIsa correspondence in the [axiom ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger) | That each proof's specification is the standard's, and that its preconditions hold at every call. Phase 1 does not re-prove upstream's theorems. |
+| Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/docs/hol-light.md`](../../proofs/docs/hol-light.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](../../ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
+| Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/docs/trust-base.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
 | Constant time | valgrind, SDE, qemu, BINSEC, and `ct-vartime` over the paths each can run. s2n-bignum supplies `_SAFE` theorems for the routines it proves. Lean checks Linux aarch64 traces for VPAES key setup, block operations, CTR and CBC, NEON GHASH setup and update, and scalar SHA-256. BINSEC uses the GHASH update contract. | Whatever no tool reaches: wasm; macOS, iOS, Windows, and Android builds; every secret the tests do not mark; the `Mcdt` and DIT handling around the multiplier and the Apple speculation barrier. |
 | Memory safety | CI checks the [`unsafe` inventory](overview.md#unsafe). Miri and sanitizers check portable and Rust code. Guard pages check kernel accesses. | Assembly, which the dynamic tools do not instrument. |
@@ -274,7 +274,7 @@ restated as a work list:
    For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce
    words read as little-endian bytes, the data bound and the `u32` result.
    For aarch64 VPAES and NEON GHASH, compare
-   the arguments in `NeonModel` with the assembly entry states in
+   the quoted adapters' arguments with the assembly entry states in
    `VpaesBinding`, including the units of each length.
    Compare the four generated `AssemblyLinked` calls and
    `Rind/X86_64/OnePassBinding.lean` with the SysV wrapper. Check its entry,

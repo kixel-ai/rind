@@ -29,11 +29,11 @@ private theorem sealer_cipher_spec (streams : StreamRuns) (h : RunsCipher) (g : 
   rw [bvs_raw] at he
   exact (WP.spec_ok _).2 he
 
-private theorem feed_spec {k m p} (hp : Unbounded.Tracks k m p) (x : Bytes) (hu : x.length ≤ Usize.max) :
+private theorem feed_spec (polys : poly_simd.RunsPoly) {k m p} (hp : Unbounded.Tracks k m p) (x : Bytes) (hu : x.length ≤ Usize.max) :
     feed p x ⦃ q => Unbounded.Tracks k (m ++ x) q ⦄ := by
   unfold feed
   rw [dite_eq_left (show (raw x).length ≤ Usize.max by simpa)]
-  apply WP.spec_mono (Unbounded.update_spec hp _)
+  apply WP.spec_mono (Unbounded.update_spec polys hp _)
   intro q hq
   simpa only [Slice.from_val,bvs_raw] using hq
 
@@ -52,7 +52,7 @@ def ChaChaSeals (k n aad : Bytes) (s : aead.Sealer) (plain ct : Bytes) : List (S
       else r.1 = .Ok () ∧ r.2.2.length = input.length ∧
         ChaChaSeals k n aad r.2.1 (plain ++ spec.bvs input.val) (ct ++ spec.bvs r.2.2.val) rest ⦄
 
-private theorem updates (streams : StreamRuns) (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly1305)
+private theorem updates (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly1305)
     (n : aead.Nonce) (aad : Bytes) (pieces : List (Slice U8)) (p c : Bytes)
     (cur : Cursor) (poly : Unbounded)
     (hs : Valid (spec.bvs g.key.val) (spec.bvs n.bytes.val) p c cur)
@@ -66,19 +66,19 @@ private theorem updates (streams : StreamRuns) (runs : RunsCipher) (g : mid.chac
   induction pieces generalizing p c cur poly with
   | nil =>
     simp only [ChaChaSeals,aead.Sealer.finish,aead.ChaChaState.finish,he,bind_ok]
-    apply WP.spec_bind (feed_spec hp _ (pad_bound _))
+    apply WP.spec_bind (feed_spec polys hp _ (pad_bound _))
     intro p1 h1
-    apply WP.spec_bind (feed_spec h1 _ (by simp; scalar_tac))
+    apply WP.spec_bind (feed_spec polys h1 _ (by simp; scalar_tac))
     intro p2 h2
-    apply WP.spec_bind (feed_spec h2 _ (by simp; scalar_tac))
+    apply WP.spec_bind (feed_spec polys h2 _ (by simp; scalar_tac))
     intro p3 h3
-    apply WP.spec_bind (Unbounded.new_spec (poly_simd.choose_spec runs) _)
+    apply WP.spec_bind (Unbounded.new_spec _)
     intro _ _
     apply WP.spec_bind (Unbounded.finish_spec h3)
     intro tag ht
     have hl : c.length = p.length := by rw [← output hs,vg.length_encrypt _ _ _ _ hk hn]
     simp only [low.ct.public_slice,bind_ok,WP.spec_ok,chacha20poly1305.seal,output hs,ht,
-      chacha20poly1305.macData,chacha20poly1305.pad16,padding,hl]
+      chacha20poly1305.macData,rind.exec.bytesLE_eq,chacha20poly1305.pad16,padding,hl]
   | cons input rest ih =>
     simp only [ChaChaSeals,aead.Sealer.update,aead.ChaChaState.update]
     by_cases big : limit < p.length + input.length
@@ -93,7 +93,7 @@ private theorem updates (streams : StreamRuns) (runs : RunsCipher) (g : mid.chac
     have len : (raw out).length = input.length := by rw [length_raw,hout,length_bvs]
     have hu : (raw out).length ≤ Usize.max := len.trans_le input.property
     simp only [uncurry_apply_pair,dite_eq_left hu,Std.bind_assoc]
-    apply WP.spec_bind (Unbounded.update_spec hp _)
+    apply WP.spec_bind (Unbounded.update_spec polys hp _)
     intro q hq
     simp only [Slice.from_val,bvs_raw,List.append_assoc] at hq
     simp only [low.ct.public_slice,bind_ok,uncurry_apply_pair,WP.spec_ok,Slice.from_val,bvs_raw]
@@ -101,7 +101,7 @@ private theorem updates (streams : StreamRuns) (runs : RunsCipher) (g : mid.chac
     have hstate := ih _ _ _ q hnext (by simpa only [List.append_assoc] using hq)
     simpa only [List.length_append,length_bvs,Slice.length] using hstate
 
-private theorem begin_sealer (streams : StreamRuns) (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly1305)
+private theorem begin_sealer (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly1305)
     (n : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
     aead.Sealer.new (.ChaCha20Poly1305 g) n aad ⦃ started =>
       ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs g.key.val) (spec.bvs n.bytes.val)
@@ -116,23 +116,23 @@ private theorem begin_sealer (streams : StreamRuns) (runs : RunsCipher) (g : mid
   have len : (raw key).length = 32 := by
     rw [length_raw,hkey,List.length_take,s2n.length_block _ _ _ hk hn]; decide
   simp only [dite_eq_left len,Std.bind_assoc]
-  apply WP.spec_bind (Unbounded.new_spec (poly_simd.choose_spec runs) _)
+  apply WP.spec_bind (Unbounded.new_spec _)
   intro p hp
   simp only [Array.from_val,bvs_raw,hkey] at hp
-  apply WP.spec_bind (Unbounded.update_spec hp aad)
+  apply WP.spec_bind (Unbounded.update_spec polys hp aad)
   intro q hq
-  apply WP.spec_bind (feed_spec hq _ (pad_bound _))
+  apply WP.spec_bind (feed_spec polys hq _ (pad_bound _))
   intro r hr
   simp only [bind_ok,WP.spec_ok]
   refine ⟨_,rfl,?_⟩
-  have init := updates streams runs g n (spec.bvs aad.val) pieces [] [] ⟨1,[]⟩ r (start _ _)
+  have init := updates streams polys runs g n (spec.bvs aad.val) pieces [] [] ⟨1,[]⟩ r (start _ _)
     (by simpa only [List.append_nil,List.nil_append,chacha20poly1305.otk,chacha20poly1305.pad16,
           length_bvs,Slice.length,padding] using hr)
   simpa only [length_bvs,Slice.length,List.length_nil] using init
 
 /-- The public API, from key expansion through any partition and consuming
 finish, computes RFC 8439's ciphertext and tag on the accepted pieces. -/
-theorem chacha20_poly1305_sealer_of_runs (streams : StreamRuns) (runs : RunsCipher) (key : Slice U8)
+theorem chacha20_poly1305_sealer_of_runs (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs : RunsCipher) (key : Slice U8)
     (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
     aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
       if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
@@ -146,7 +146,7 @@ theorem chacha20_poly1305_sealer_of_runs (streams : StreamRuns) (runs : RunsCiph
     refine ⟨_,rfl,?_⟩
     have eq : spec.bvs g.key.val = spec.bvs key.val := hg
     rw [← eq]
-    exact begin_sealer streams runs g nonce aad pieces
+    exact begin_sealer streams polys runs g nonce aad pieces
   · exact hr
 
 end rind.x86_64

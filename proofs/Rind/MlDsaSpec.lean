@@ -2,8 +2,10 @@
 -- SPDX-License-Identifier: Apache-2.0 OR BSD-3-Clause
 
 module
-public import Rind.Sha3
+public import Rind.Exec.Sha3
 @[expose] public section
+
+open rind.exec
 
 /-!
 # Pure ML-DSA over byte strings (FIPS 204)

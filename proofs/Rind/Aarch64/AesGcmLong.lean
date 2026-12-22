@@ -45,7 +45,7 @@ theorem rev_leBytesToQuad32 (L : List (BitVec 8)) (hL : L.length = 16) :
 /-- `u128::from_be_bytes` of a block is its bytes loaded and reversed. -/
 theorem from_be_eq (a : Std.Array U8 16#usize) :
     (core.num.U128.from_be_bytes a).bv = reverseBytesQuad32 (loadBytes a.val) := by
-  rw [loadBytes, rev_leBytesToQuad32 _ (by simp), leBytesToQuad32]
+  rw [loadBytes, rev_leBytesToQuad32 _ (by simp), leBytesToQuad32, rind.exec.packLE_eq]
   unfold core.num.U128.from_be_bytes
   apply BitVec.eq_of_toNat_eq
   have hb := (BitVec.fromLEBytes ((a.val.map (·.bv)).reverse)).isLt
@@ -524,25 +524,27 @@ inductive PairFor (alg : Algorithm) (kw : List (BitVec 32)) :
     low.aarch64.aes.AesKey → low.aarch64.ghash.GhashTable → Prop
   | hw {k t} (key : HwKeyIs alg kw k) (table : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t) :
       PairFor alg kw (.Hw k) (.Pmull t)
-  | neon : PairFor alg kw (.Vpaes ⟨alg,kw⟩) (.Neon (reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0))))
+  | neon {k t} (key : vpaes.KeyIs alg kw k)
+      (table : ghashNeon.pair t = rind.s2n.ghashTwist (reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)))) :
+      PairFor alg kw (.Vpaes k) (.Neon t)
 
 theorem PairFor.key {alg kw k t} (h : PairFor alg kw k t) : EncKeyIs alg kw k := by
   cases h with
   | hw key _ => exact .inl ⟨_,rfl,key⟩
-  | neon => exact .inr rfl
+  | neon key _ => exact .inr ⟨_,rfl,key⟩
 
 theorem PairFor.table {alg kw k t} (h : PairFor alg kw k t) :
     GhashFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t := by
   cases h with
   | hw _ table => exact table
-  | neon => rfl
+  | neon _ table => exact ⟨_, rfl, table⟩
 
 /-- Without the crypto extension the translated dispatcher takes the
 composed path at every length and key size. -/
 theorem cipher_dispatch (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
     (t : low.aarch64.ghash.GhashTable) (hp : PairFor alg kw key t) (x : V) (j0 : Quad32)
     (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
-    (hin : inout.length < 2 ^ 61) :
+    (haad : aad.length < 2 ^ 61) (hin : inout.length < 2 ^ 61) :
     low.aarch64.aes_gcm.cipher ENC key ⟨t, x⟩ y0 aad inout ⦃ r =>
       r.1.table = t ∧ r.2.length = inout.length ∧
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
@@ -550,16 +552,14 @@ theorem cipher_dispatch (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algor
         ((padBlocks aad.val ++ padBlocks (if ENC then r.2.val else inout.val)).map toPoly) ⦄ := by
   cases hp with
   | hw hkey ht => exact cipher_spec ENC _ alg kw hkey _ ht x j0 y0 hy aad inout hin
-  | neon =>
-    let key : low.aarch64.aes.AesKey := .Vpaes ⟨alg,kw⟩
-    let t : low.aarch64.ghash.GhashTable := .Neon (reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)))
-    have hp : PairFor alg kw key t := .neon
-    obtain ⟨x1, hx1, hp1⟩ := add_dispatch _ (small_toPoly _) t hp.table x aad
+  | @neon k nt hkey ht =>
+    have hp : PairFor alg kw (.Vpaes k) (.Neon nt) := .neon hkey ht
+    obtain ⟨x1, hx1, hp1⟩ := add_dispatch _ (small_toPoly _) _ hp.table x aad (by omega)
     unfold low.aarch64.aes_gcm.cipher
     rw [hx1, bind_ok]
     apply WP.spec_bind (inc32_spec j0 y0 hy)
     intro c1 hc1
-    apply WP.spec_mono (composed.composed_spec ENC key alg kw hp.key _ (small_toPoly _) t hp.table
+    apply WP.spec_mono (composed.composed_spec ENC _ alg kw hp.key _ (small_toPoly _) _ hp.table
       x1 (inc32 j0 1) c1 hc1 inout)
     rintro ⟨g, out⟩ ⟨hgt, hl, hout, hg⟩
     exact ⟨hgt, hl, hout, by rw [hg, hp1, ← ghashPoly_append, List.map_append, polyLE]⟩
@@ -586,7 +586,7 @@ GCTR from `j0` on `gcm_hash` of the AAD and the ciphertext. -/
 theorem tagged_from_spec (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
     (t : low.aarch64.ghash.GhashTable) (hp : PairFor alg kw key t) (j0 : Quad32)
     (y0 : Std.Array U8 16#usize)
-    (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) (hin : inout.length < 2 ^ 61) :
+    (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61) (hin : inout.length < 2 ^ 61) :
     low.aarch64.aes_gcm.tagged_from ENC key t y0 aad inout ⦃ r =>
       r.2.length = inout.length ∧
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
@@ -611,14 +611,14 @@ theorem tagged_from_spec (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algo
       bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
     simp only [low.aarch64.ghash.Ghash.new, pmull.zero_eq, bind_ok]
-    apply WP.spec_bind (cipher_dispatch ENC key alg kw t hp 0 j0 y0 hy aad inout hin)
+    apply WP.spec_bind (cipher_dispatch ENC key alg kw t hp 0 j0 y0 hy aad inout haad hin)
     rintro ⟨⟨gt, gc⟩, out⟩ ⟨hgt, hl, hout, hgh⟩
     dsimp only at hgt hl hout hgh ⊢
     subst gt
     have hl' : (Slice.len out).val < 2 ^ 61 := by rw [Slice.len_val, hl]; exact hin
     apply WP.spec_bind (lengths_spec (Slice.len aad) (Slice.len out) hl')
     intro lb hlb
-    obtain ⟨y', hy', hyp'⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t hp.table gc lb.to_slice
+    obtain ⟨y', hy', hyp'⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t hp.table gc lb.to_slice (by simp)
     simp only [lift, bind_ok, hy', encrypt_dispatch alg kw key hp.key, low.aarch64.ghash.Ghash.into_bytes,
       low.aarch64.ghash.Ghash.state, low.aarch64.ghash.to_u128, WP.spec_ok]
     refine ⟨hl, hout, ?_⟩
@@ -637,7 +637,7 @@ theorem tagged_from_spec (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algo
     rw [gctr_block, ← hg, ← hy, bvs_load, tag_load, load_store, BitVec.xor_comm]
 
   cases hp with
-  | neon =>
+  | neon _ _ =>
     unfold low.aarch64.aes_gcm.tagged_from
     cases ENC <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] <;> exact finish
   | hw hkey ht =>
@@ -661,14 +661,14 @@ theorem tagged_from_spec (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algo
 theorem tagged_seal_spec (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
     (t : low.aarch64.ghash.GhashTable) (hp : PairFor alg kw key t)
     (nonce : Std.Array U8 12#usize)
-    (aad inout : Slice U8) (hin : inout.length < 2 ^ 61) :
+    (aad inout : Slice U8) (haad : aad.length < 2 ^ 61) (hin : inout.length < 2 ^ 61) :
     low.aarch64.aes_gcm.tagged true key t nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧ (bvs r.2.val, bvs r.1.val) =
         gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   unfold low.aarch64.aes_gcm.tagged
   apply WP.spec_bind (counter_block_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) nonce)
   intro y0 hy
-  apply WP.spec_mono (tagged_from_spec true key alg kw t hp _ y0 hy aad inout hin)
+  apply WP.spec_mono (tagged_from_spec true key alg kw t hp _ y0 hy aad inout haad hin)
   rintro r ⟨hl, ho, htag⟩
   refine ⟨hl, ?_⟩
   simp only [ite_true] at htag
@@ -680,7 +680,7 @@ its tag the one `open` compares. -/
 theorem tagged_open_spec (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
     (t : low.aarch64.ghash.GhashTable) (hp : PairFor alg kw key t)
     (nonce : Std.Array U8 12#usize)
-    (aad inout : Slice U8) (hin : inout.length < 2 ^ 61) :
+    (aad inout : Slice U8) (haad : aad.length < 2 ^ 61) (hin : inout.length < 2 ^ 61) :
     low.aarch64.aes_gcm.tagged false key t nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧ ∀ tag : List (BitVec 8),
         gcmDecrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) tag =
@@ -688,7 +688,7 @@ theorem tagged_open_spec (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : 
   unfold low.aarch64.aes_gcm.tagged
   apply WP.spec_bind (counter_block_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) nonce)
   intro y0 hy
-  apply WP.spec_mono (tagged_from_spec false key alg kw t hp _ y0 hy aad inout hin)
+  apply WP.spec_mono (tagged_from_spec false key alg kw t hp _ y0 hy aad inout haad hin)
   rintro r ⟨hl, ho, htag⟩
   refine ⟨hl, fun tag => ?_⟩
   simp only [Bool.false_eq_true, ite_false] at htag

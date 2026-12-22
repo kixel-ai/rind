@@ -2,11 +2,13 @@
 
 ## Goal
 
-After every child quest merges, verify and record the end-to-end before-and-after CPU time, wall time, and peak RSS across `just check`, `just ci`, and both merge-queue jobs (`Queue build / Build` on x86_64 and `Queue build / Build aarch64 Linux`), targeting ~10x less compile/check CPU and ~7x lower peak `rustc` RSS (~2-3s / ~0.35 GiB local check, ~15-20s / ~0.5 GiB local `just ci`, and ~12-18s merge-queue builds) with zero loss of test, lint, or proof coverage. Only if measured `mid/` or `high/` edits still miss the ~2-3s local target after `rind-low` and the non-split quests land, plan follow-ups for splitting `mid`/`high` into family crates or packing `naked_asm!(.byte ...)` into pre-assembled objects.
+After every remaining `m0` child quest merges, verify and record the end-to-end before-and-after CPU time, wall time, and peak RSS across `just check`, `just ci`, and both merge-queue jobs (`Queue build / Build` on x86_64 and `Queue build / Build aarch64 Linux`) with zero loss of test, lint, or proof coverage. Post-extraction `rind-low` evaluation (and any further crate splitting or pre-assembled object packing) is deferred to `m4` alongside [extract-rind-low](/quest/m4/extract-rind-low.md).
 
 Non-goals: duplicating `quest.toml` task caching (quest-task-cache), ARM64 `mbx` rollout, or release-gate sharding ([release-checks-speed](/quest/m1/release-checks-speed.md)); changing `rind`'s public crate API; weakening constant-time or formal proof checks.
 
 ## Plan
+
+Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ defer [extract-rind-low](/quest/m4/extract-rind-low.md) and [publish-internal-crates](/quest/m4/publish-internal-crates.md) from `m0` to `m4` (closing draft PR [kixel-ai/rind#2125](https://github.com/kixel-ai/rind/pull/2125)) since `just ci` median is already 0.9 min; close this `m0` epic on its remaining children.
 
 2026-12-10 baseline on `main` (`df459ebc7`, Ryzen 9 9950X 16C/32T 60 GiB RAM, Rust 1.98.1, LLD 22.1.8, `mbx 2.0.0`):
 
@@ -26,7 +28,7 @@ Closing verification steps once all children land:
 
 ## Related
 
-- [Measure CI and the thinner merge gate after ci-speed's changes](/quest/m1/ci-speed.md) - merge-queue measurement baseline
+- [kixel-ai/rind#2497](https://github.com/kixel-ai/rind/pull/2497) - merge-queue measurement baseline, rerun with `admin/ci-cost.py`
 - [kixel-ai/dotfiles#861](https://github.com/kixel-ai/dotfiles/issues/861) - content-addressed Nix dev-shell env cache (`nix-env-snap`)
 - [kixel-ai/quest#1788](https://github.com/kixel-ai/quest/issues/1788) - Linux PSI memory-pressure backpressure and gating heavy Nix/proof commands in `quest gate`
 - [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787) - fine-grained test-impact selection in `quest test`

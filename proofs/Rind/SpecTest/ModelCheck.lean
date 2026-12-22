@@ -1,8 +1,9 @@
 module
+public import Rind.Sha3
+public import Rind.SpecTest.XWing
 public import Rind.SpecTest.Framing
 public import Rind.ExecWitness
-public import Rind.Mcu.Sha256IramModel
-public import Rind.Mcu.Poly1305Model
+public import Rind.Mcu.WordCast
 public import Rind.Argon2.Block
 public import Rind.Argon2Avx2.Block
 public import Rind.Argon2Avx512.Block
@@ -36,33 +37,10 @@ def wordsLE (n : Usize) (bytes : List Byte) : Std.Array U32 n :=
   Std.Array.from (List.ofFn fun i : Fin n.val =>
     (⟨(BitVec.fromLEBytes ((bytes.drop (4*i.val)).take 4)).setWidth 32⟩ : U32)) (by simp)
 
-open rind.mcu.low.portable.sha.iram in
-/-- Read all four groups of constants and message blocks. Reverse the window
-reads to observe each slot separately after the writes. -/
-def iram (data : Slice U8) : Std.Result String := do
-  let k ← RoundConstants.first (wordsLE 64#usize (ofU8 data.val))
-  let b ← Blocks.new data
-  let w ← Window.new
-  let slots : List Usize := (List.range 16).map fun i => ⟨BitVec.ofNat _ i⟩
-  let (_, _, _, out) ← (List.range 4).foldlM (fun (k, b, w, out) _ => do
-    let block ← Blocks.block b
-    let w ← slots.foldlM (fun w i => do
-      let word ← RoundConstants.get i k
-      Window.set w i word) w
-    let words ← slots.reverse.mapM (Window.get w)
-    let k ← RoundConstants.next k
-    let b ← Blocks.next b
-    Std.Result.ok (k, b, w, out ++ ofU8 block.val ++ words.flatMap fun x => x.bv.toLEBytes))
-    (k, b, w, [])
-  Std.Result.ok (hex out)
-
-/-- Check the word cast for aligned input. The address predicate is opaque. -/
+/-- Check the word cast, which reads the whole words of any input. -/
 def polyWords (data : Slice U8) : Std.Result String := do
-  let cast := rind.mcu.low.generic.poly1305_32.words.cast
-  let aligned ← cast true data
-  let render := fun (x : Option (Slice U32)) => x.elim "none" fun words =>
-    hex (words.val.flatMap fun w => w.bv.toBEBytes)
-  Std.Result.ok (render aligned)
+  let words ← rind.mcu.low.generic.poly1305_32.words.words data
+  Std.Result.ok (hex (words.val.flatMap fun w => w.bv.toBEBytes))
 
 /-- Decode the table once for all implementations of a row selection. -/
 def tableWords (arg : Arg) : Except String (Slice U64) := do
@@ -233,10 +211,22 @@ def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher :
     ok (String.intercalate " " [hex (ofU8 c.val), hex (ofU8 tag.val), hex (ofU8 m.val), hex (ofU8 check.val)])
   ok (String.intercalate " " results)
 
-def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
+/-! ## ML-KEM -/
+
+open Spec.MLKEM in
+def paramOf : String → Except String ParameterSet
+  | "512" => pure .ML_KEM_512
+  | "768" => pure .ML_KEM_768
+  | "1024" => pure .ML_KEM_1024
+  | s => throw s!"no ML-KEM-{s}"
+
+def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
+  if h : b.length = n then pure ⟨b.toArray, by simpa using h⟩
+  else throw s!"{b.length} bytes, not {n}"
+
+
+def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
   match args with
-  | [.text "iram", data] =>
-    modelOutput id (iram (← coreModel.asSlice (toU8 (← bytesN 256 data))))
   | [.text "poly-words", data] =>
     modelOutput id (polyWords (← coreModel.asSlice (toU8 (← bytes data))))
   | [.text "argon-block", x, y, old] =>
@@ -264,7 +254,40 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
     let slice := fun arg => do coreModel.asSlice (toU8 (← bytes arg))
     modelOutput id (gcmKernels (← slice key) (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))
       (← slice aad) (← slice m) (← slice c))
+  | [.text "sha3_256-symcrypt", m] => return hex (Spec.SHA3.sha3_256 (toB (← bytes m))).toList
+  | [.text "shake128-symcrypt", m, n] => return hex (Spec.SHA3.shake128 (toB (← bytes m)) (← outputLength binary n)).toList
+  | [.text "mlkem-keygen", set, d, z] =>
+    let p ← paramOf set.asText
+    let (ek, dk) := Spec.MLKEM.KeyGen_internalC p (← vec 32 (← bytes d)) (← vec 32 (← bytes z))
+    return s!"{hex ek.toList} {hex dk.toList}"
+  | [.text "mlkem-encaps", set, ek, m] =>
+    let p ← paramOf set.asText
+    let ek ← vec _ (← bytes ek)
+    let m ← vec 32 (← bytes m)
+    if Spec.MLKEM.Encaps.KeyCheck p ek then
+      let (K, c) := Spec.MLKEM.Encaps_internalC p ek m
+      return s!"{hex K.toList} {hex c.toList}"
+    else return "badkey"
+  | [.text "mlkem-decaps", set, dk, c] =>
+    let p ← paramOf set.asText
+    let dk ← vec _ (← bytes dk)
+    match Spec.MLKEM.DecapsC p dk (← vec _ (← bytes c)) with
+    | some K => return hex K.toList
+    | none => return "badkey"
+  -- X-Wing over RFC 7748's ladder, as `x25519` runs it.
+  | [.text "xwing-keygen", sk] =>
+    return hex (xwing.publicKeyC (rfcx25519 · 9) (← vec 32 (← bytes sk))).toList
+  | [.text "xwing-encaps", pk, eseed] =>
+    match xwing.encapsulateDerandC rfcx25519 (rfcx25519 · 9) (← vec 1216 (← bytes pk)) (← vec 64 (← bytes eseed)) with
+    | some (ss, ct) => return s!"{hex ss.toList} {hex ct.toList}"
+    | none => return "badkey"
+  | [.text "xwing-decaps", sk, ct] =>
+    return hex (xwing.decapsulateC rfcx25519 (rfcx25519 · 9) (← vec 1120 (← bytes ct)) (← vec 32 (← bytes sk))).toList
+  | [op, a, b, x, y] =>
+    rind.spec.coreModel.answer hex op.asText (toU8 (← bytes a)) (toU8 (← bytes b))
+      (← nat x) (← nat y)
   | _ => throw s!"no request {args.map Arg.asText}"
+
 
 end rind.spec.server
 

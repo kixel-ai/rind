@@ -49,8 +49,22 @@ theorem ghashAdd (h : GcmHardware) : hypotheses_of% pmull.ghash_add_spec := by
 theorem gcmCounterBlock : hypotheses_of% counter_block_eq :=
   ⟨0, Array.repeat 12#usize 0#u8, trivial⟩
 
-theorem initialCounter : hypotheses_of% initial_counter_spec :=
-  ⟨hashBlock, .Neon (reverseBytesQuad32 hashBlock), rfl, data, by decide, trivial⟩
+/-- A NEON table for the zero block's encryption, built without a CPU token. -/
+private theorem neonTable : ∃ t, ghashNeon.pair t = rind.s2n.ghashTwist (reverseBytesQuad32 hashBlock) := by
+  obtain ⟨t, ht⟩ := WP.spec_exists (ghashNeon.new_spec (storeBytes hashBlock))
+  rw [blockBE, load_store] at ht
+  exact ⟨t, ht⟩
+
+/-- The NEON path's key and table. -/
+private theorem neonPrepared : ∃ k t, vpaes.KeyIs .AES_128 kw k ∧
+    ghashNeon.pair t = rind.s2n.ghashTwist (reverseBytesQuad32 hashBlock) := by
+  obtain ⟨k, hk⟩ := WP.spec_exists (vpaes.new_spec .AES_128 data (by decide))
+  obtain ⟨t, ht⟩ := neonTable
+  exact ⟨k, t, hk, ht⟩
+
+theorem initialCounter : hypotheses_of% initial_counter_spec := by
+  obtain ⟨t, ht⟩ := neonTable
+  exact ⟨hashBlock, .Neon t, ⟨_, rfl, ht⟩, data, by decide, trivial⟩
 
 private theorem zeroCounter : loadBytes zeroBlock.val = reverseBytesQuad32 (mkfour 0 0 0 0) := by decide
 
@@ -67,15 +81,18 @@ theorem taggedOpenShort (h : GcmHardware) : hypotheses_of% tagged_open_short_spe
   exact ⟨hk, .AES_128, kw, hh, t, ht, Array.repeat 12#usize 0#u8, data, data, by decide, trivial⟩
 
 -- The composed NEON path binds the table to the same AES key without a CPU token.
-theorem taggedFrom : hypotheses_of% long.tagged_from_spec :=
-  ⟨true, _, .AES_128, kw, _, .neon, _, zeroBlock, zeroCounter, data, data, by decide, trivial⟩
+theorem taggedFrom : hypotheses_of% long.tagged_from_spec := by
+  obtain ⟨k, t, hk, ht⟩ := neonPrepared
+  exact ⟨true, _, .AES_128, kw, _, .neon hk ht, _, zeroBlock, zeroCounter, data, data, by decide, by decide, trivial⟩
 
-theorem taggedSeal : hypotheses_of% long.tagged_seal_spec :=
-  ⟨_, .AES_128, kw, _, .neon, Array.repeat 12#usize 0#u8, data, data, by decide, trivial⟩
+theorem taggedSeal : hypotheses_of% long.tagged_seal_spec := by
+  obtain ⟨k, t, hk, ht⟩ := neonPrepared
+  exact ⟨_, .AES_128, kw, _, .neon hk ht, Array.repeat 12#usize 0#u8, data, data, by decide, by decide, trivial⟩
 
-theorem composedGcm : hypotheses_of% composed.composed_spec :=
-  ⟨true, .Vpaes ⟨.AES_128, kw⟩, .AES_128, kw, .inr rfl, _, small_toPoly _,
-    .Neon (reverseBytesQuad32 hashBlock), rfl, 0, _, zeroBlock, zeroCounter, data, trivial⟩
+theorem composedGcm : hypotheses_of% composed.composed_spec := by
+  obtain ⟨k, t, hk, ht⟩ := neonPrepared
+  exact ⟨true, .Vpaes k, .AES_128, kw, .inr ⟨k, rfl, hk⟩, _, small_toPoly _,
+    .Neon t, ⟨_, rfl, ht⟩, 0, _, zeroBlock, zeroCounter, data, trivial⟩
 
 private theorem maxBuffer : 32 ≤ Usize.max := by
   rcases Usize.bounds_eq with h | h <;> simp [h, U32.max_eq, U64.max_eq]

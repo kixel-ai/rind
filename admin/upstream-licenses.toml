@@ -40,11 +40,10 @@ files = [
 # and the assembly offer Apache-2.0 and ISC.
 
 [[source]]
-# aarch64/aws_lc/bn_mul_mont.linux.s and arm/aws_lc/vpaes-armv7.s.
+# arm/aws_lc/vpaes-armv7.s.
 license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
-  "proofs/hol-light/aarch64/bn_mul_mont.ml",
   "proofs/hol-light/armv7/vpaes_ctr32.ml",
   "proofs/hol-light/armv7/vpaes_encrypt.ml",
 ]
@@ -193,8 +192,11 @@ copyright = [
   "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
   "Copyright (c) 2022-2023 HACL* Contributors",
 ]
-# proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean"]
+# proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures,
+# proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs,
+# proofs/Rind/Argon2/HaclBlake2.lean transliterates specs/Spec.Blake2.fst, and
+# proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean"]
 
 [[source]]
 # The SAW and NSym SHA-512 excerpts the docstrings quote from

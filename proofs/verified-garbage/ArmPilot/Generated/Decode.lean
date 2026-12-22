@@ -27,7 +27,9 @@ inductive Fields where
   | addv (Rd : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | adr (Rd : BitVec 5) (immhi : BitVec 19) (immlo : BitVec 2) (op : BitVec 1)
   | adrp (Rd : BitVec 5) (immhi : BitVec 19) (immlo : BitVec 2) (op : BitVec 1)
+  | aesd (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
   | aese (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
+  | aesimc (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
   | aesmc (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
   | andI (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (immr : BitVec 6) (N : BitVec 1) (opc : BitVec 2) (sf : BitVec 1)
   | andsI (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (immr : BitVec 6) (N : BitVec 1) (opc : BitVec 2) (sf : BitVec 1)
@@ -707,9 +709,17 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.addv (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 22 2)
         (w.extractLsb' 30 1))
     else
+    -- SEE < 36
+    if w &&& 0xfffffc00 = 0x4e285800 then
+      some (.aesd (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
+    else
     -- SEE < 37
     if w &&& 0xfffffc00 = 0x4e284800 then
       some (.aese (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
+    else
+    -- SEE < 38
+    if w &&& 0xfffffc00 = 0x4e287800 then
+      some (.aesimc (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
     else
     -- SEE < 39
     if w &&& 0xfffffc00 = 0x4e286800 then

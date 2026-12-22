@@ -31,22 +31,23 @@ inductive CopyRowLinked : {α : Type} → abi.Call I α → Prop where
 
 open vpaes Rind.X86_64.Vpaes
 open rind.x86_64.low.x86_64.vpaes_x86_64
-open rind.x86_64.aes.low.x86_64.vpaes_x86_64
 
 inductive VpaesLinked : {α : Type} → abi.Call I α → Prop where
   | set_encrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
-      VpaesLinked (keyCall (set_encrypt_key key (bits a)) forward setEncryptKey a key)
+      VpaesLinked (keyCall (set_encrypt_key_asm key ⟨bits a⟩ ⟨Std.Array.repeat 60#usize 0#u32, 0#u32⟩)
+        forward setEncryptKey a key)
   | set_decrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
-      VpaesLinked (keyCall (set_decrypt_key key (bits a)) inverse setDecryptKey a key)
+      VpaesLinked (keyCall (set_decrypt_key_asm key ⟨bits a⟩ ⟨Std.Array.repeat 60#usize 0#u32, 0#u32⟩)
+        inverse setDecryptKey a key)
   | encrypt {a kw k} (h : KeyIs a kw k) (b) :
-      VpaesLinked (blockCall (VpaesKey.encrypt_block k b) encrypt a kw false b)
+      VpaesLinked (blockCall (encrypt_asm k b (Std.Array.repeat 16#usize 0#u8)) encrypt a kw false b)
   | decrypt {a kw k} (h : DecKeyIs a kw k) (b) :
-      VpaesLinked (blockCall (VpaesDecKey.decrypt_block k b) decrypt a kw true b)
+      VpaesLinked (blockCall (decrypt_asm k b) decrypt a kw true b)
   | ctr {a kw k} (h : KeyIs a kw k) (iv) (blocks : Slice Block) (hn : 16 * blocks.length < 2 ^ 63) :
-      VpaesLinked (modeCall (VpaesKey.ctr32 k iv blocks) ctr32EncryptBlocks a kw iv blocks none)
-  | cbc {a kw key dec} (h : CbcSchedule a kw key dec) (iv) (blocks : Slice Block)
-      (hn : 16 * blocks.length < 2 ^ 63) :
-      VpaesLinked (modeCall (cbc_call blocks (16 * blocks.length) key iv (if dec then 0 else 1))
+      VpaesLinked (modeCall (ctr32_asm k iv blocks) id ctr32EncryptBlocks a kw iv blocks none)
+  | cbc {a kw K} {key : K} {dec} (h : CbcSchedule a kw key dec) (iv) (blocks : Slice Block)
+      (bytes : Usize) (len : bytes.val = 16 * blocks.length) (hn : bytes.val < 2 ^ 63) :
+      VpaesLinked (modeCall (cbc_asm blocks bytes key iv (if dec then 0#i32 else 1#i32)) Prod.fst
         Rind.X86_64.Vpaes.cbcEncrypt a kw iv blocks (some dec))
 
 inductive GhashLinked : {α : Type} → abi.Call I α → Prop where
@@ -84,6 +85,10 @@ axiom sysv_x86_64_call.vgchacha20 {α} {c : abi.Call VG.X86_64.isa α} :
     VgChaCha20Linked c → abi.Sound c
 axiom sysv_x86_64_call.vgchacha20poly1305 {α} {c : abi.Call VG.X86_64.isa α} :
     VgChaCha20Poly1305Linked c → abi.Sound c
+axiom sysv_x86_64_call.vgpoly1305 {α} {c : abi.Call VG.X86_64.isa α} :
+    VgPoly1305Linked c → abi.Sound c
+axiom sysv_x86_64_call.vghmac {α} {c : abi.Call VG.X86_64.isa α} :
+    VgHmacLinked c → abi.Sound c
 
 axiom sysv_x86_64_call.argon2 {α} {c : abi.Call I α} :
     Argon2Linked c → abi.Sound c

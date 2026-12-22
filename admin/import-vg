@@ -52,6 +52,9 @@ ROOTS = {
         # ChaCha20-Poly1305 with AVX512_IFMA.
         "vg_chacha20_poly1305_seal_ifma",
         "vg_chacha20_poly1305_open_ifma",
+        # aead::Sealer's Poly1305 blocks, with AVX2, and with AVX512_IFMA.
+        "vg_poly1305_update_avx2",
+        "vg_poly1305_update_ifma",
         # AES-GCM on Zen 5 with AVX-512, VAES, and VPCLMULQDQ, for long
         # messages, over a key context prepared on first use.
         "vg_aes_gcm_prepare_vpclmul_avx512",

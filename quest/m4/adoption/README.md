@@ -15,7 +15,8 @@ don't ask again (✅ is the chosen option):
 
 - Milestone: m2 ✅ / m3.
 - Targets: rind-str0m (landed), [rustls 0.24](/quest/m4/rind-rustls-0.24.md),
-  Curve448, incremental AEAD, and randomness docs. Node, React Native, Go,
+  incremental AEAD, and randomness docs. (Curve448 was retired on 2026-12-21;
+  see [remove-curve448](/quest/m1/remove-curve448.md).) Node, React Native, Go,
   Java, .NET, Swift, Zig, C libraries, and FIPS (archived off `main` at the
   `archive/fips` tag) stay out.
 - opendal needs no quest: it already ships
