@@ -1,0 +1,47 @@
+---
+// What the CPU model logs for a copy that leaks and one that doesn't, for each
+// value of the secret. src/lib/how.ts holds the logs.
+import { runs } from "../lib/how";
+---
+
+<div class="runs">
+	{runs.map((run) => (
+		<figure class={run.matches ? "matches" : "differs"}>
+			<code class="source">{run.code}</code>
+			<div class="logs">
+				{run.logs.map((log, secret) => (
+					<div>
+						<span class="secret">keep = {secret}</span>
+						<ol>
+							{Array.from({ length: Math.max(...run.logs.map((l) => l.length)) }, (_, i) => (
+								<li class:list={{ odd: log[i] !== run.logs[1 - secret][i] }}>{log[i] ?? "–"}</li>
+							))}
+						</ol>
+					</div>
+				))}
+			</div>
+			<figcaption><strong>{run.matches ? "✓" : "✗"} {run.name}</strong> {run.result}</figcaption>
+		</figure>
+	))}
+</div>
+
+<style>
+	ol { list-style: none; margin: 0; padding: 0; }
+	code { background: none; padding: 0; border-radius: 0; }
+	.runs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem; }
+	figure { display: flex; flex-direction: column; margin: 0; min-width: 0; }
+	.source { min-height: 3.2em; font-size: 0.88rem; line-height: 1.6; white-space: pre-wrap; }
+	.logs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-block: 0.8rem; }
+	.secret { color: var(--muted); font: 0.78rem var(--mono); }
+	.logs ol { margin-top: 0.35rem; border-radius: 0.5rem; background: var(--surface); overflow: hidden; }
+	.logs li { padding: 0.22rem 0.6rem; font: 0.8rem/1.5 var(--mono); white-space: nowrap; }
+	.logs li + li { border-top: 1px solid var(--border); }
+	.logs .odd { background: color-mix(in srgb, #d4483b 22%, var(--surface)); }
+	figcaption { color: var(--muted); font-size: 0.94rem; line-height: 1.4; }
+	figcaption strong { color: var(--fg); }
+	.matches figcaption strong { color: var(--accent); }
+	@media (max-width: 40rem) {
+		.runs { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+		.source { min-height: 0; }
+	}
+</style>
