@@ -262,7 +262,12 @@ proofs use the bitsliced mode proofs above.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
-transliteration, whose `#guard`s check RFC 3394's and RFC 5649's vectors:
+transliteration, whose `#guard`s check RFC 3394's and RFC 5649's vectors.
+`Rind/CryptolAesKwEq.lean` proves its AES-256 KW and KWP, `kwAE256`, `kwAD256`,
+`kwpAE256` and `kwpAD256`, equal to the cryptol-specs aws-lc-verification
+proves aws-lc's against, cipher and key expansion included. Each takes only the
+lengths Cryptol's types do, which for KWP are plaintexts and ciphertexts below
+`2^32` bytes. No audited spec covers AES-128 or AES-192 key wrap. The theorems:
 
 - `kek_new_spec`: a key that is not the algorithm's length is refused, and
   otherwise the KEK holds it;

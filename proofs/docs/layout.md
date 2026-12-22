@@ -147,6 +147,9 @@
   `Rind/HaclAes.lean`, HACL*'s `Spec.AES` and `Spec.Agile.CTR` for AES-128 and
   AES-256, transliterated, and `Rind/HaclAesEq.lean`, which proves them Vale's
   AES and `Rind/AesModes.lean`'s 128-bit-counter `aesCtr128`;
+  `Rind/CryptolAesKw.lean`, cryptol-specs' AES-256, KW and KWP, transliterated,
+  and `Rind/{CryptolAesEq,CryptolAesKwEq}.lean`, which prove them Vale's AES,
+  FIPS 197's inverse cipher, and `Rind/Exec/AesKw.lean`'s AES-256 key wrap;
   `hol-light/x86_64/aes_hw_spec.ml`, AES on the AES-NI instructions and CTR32's
   counter blocks, for the x86_64 routines' HOL Light proofs; and
   `Rind/GhashSpec.lean` and

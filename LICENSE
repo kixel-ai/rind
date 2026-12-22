@@ -440,6 +440,17 @@ SymCrypt <https://github.com/microsoft/SymCrypt>
   Copyright (c) Microsoft Corporation. All rights reserved.
   License: MIT.
 
+cryptol-specs <https://github.com/GaloisInc/cryptol-specs>
+
+  What: the Lean specification in proofs/Rind/CryptolAesKw.lean, from
+  Primitive/Symmetric/Cipher/Block's AES.cry, AESKeyWrap.cry and
+  AESKeyWrapPadded.cry at commit
+  fba861b858fc62e6f77e7bc033d81eff6c0af9df, which upstream has since put
+  under its LICENSE.
+  Copyright (c) 2010-2018, Galois Inc.
+  Copyright (c) 2020, Galois Inc.
+  License: BSD-3-Clause.
+
 SPHINCS+ <https://github.com/sphincs/sphincsplus>
 
   What: rind/src/mid/slhdsa.rs, a port of the SPHINCS+ team's FIPS 205
@@ -739,6 +750,7 @@ SOFTWARE.
 BSD 3-Clause license
 -------------------------------------
 
+Copyright (c) 2013-2019 Galois Inc. All rights reserved.
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
 Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
