@@ -73,7 +73,7 @@ Rind.Portable MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch R
 Rind.Portable Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac X25519Agreement
 Rind.Portable XWing XWingApi
 Rind.Portable.Kdf Funs Types
-Rind.Portable.MlDsa AssemblyExternal Funs FunsExternal Types
+Rind.Portable.MlDsa AssemblyExternal Funs FunsExternal Types TypesExternal
 Rind.Portable.MlKem Funs FunsExternal Types
 Rind.Portable.SlhDsa Funs FunsExternal Kernels Types
 Rind.SymCrypt Defs MlKem NatBit Round Sha3 Xof
