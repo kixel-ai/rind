@@ -1752,11 +1752,13 @@ second. Anonymous and file-backed peaks fall at different times.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Cold, empty cache | 6,430 of 6,430 | 88m25s | 35 (5–192) | 28.2 GiB | 17.5 GiB | 11.6 GiB |
 | Every module cached, replay alone | 0 of 6,430 | 16m46s | 189 (112–391) | 15.2 GiB | 2.4 GiB | 12.8 GiB |
+| Warm, after a one-line edit in one algorithm family | not yet measured | | | | | |
 
-The whole cold `admin/prove lean` took about 1h56m after up to 4m41s waiting for
-`lean.lock`, at a median load of 37, with Lake's artifacts already cached. Removing a required line from
-`proofs/allowed-axioms.jsonl` with every module cached changed the aggregate
-`lean-<hash>` key and failed the full run with `unpermitted axiom`.
+The whole cold `admin/prove lean` took about 1h56m, after up to 4m41s waiting
+for `lean.lock`, at a median load of 37, with Lake's artifacts already cached.
+Removing a required line from `proofs/allowed-axioms.jsonl` with every module
+cached changed the aggregate `lean-<hash>` key and failed the full run with
+`unpermitted axiom`.
 
 Lazy `.olean` mapping is not needed. Mapping all 6,430 modules up front takes
 about a second and adds 0.1 GiB of anonymous memory and 5.0 GiB of file pages,
