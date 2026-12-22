@@ -259,6 +259,8 @@ On the hot x86_64 and aarch64 tiers, every assembly routine used by ML-KEM,
 ML-DSA, X-Wing and SHA-3 has a machine-checked constant-time proof except
 the variable-time rejection samplers. For ML-KEM and ML-DSA matrix sampling
 and ML-DSA eta sampling, s2n-bignum’s `_SAFE` theorems prove only memory bounds.
+ctgrind checks that eta sampling reveals only which nibbles it accepts:
+`mid::mldsa::acvp_key_gen` and `low::*::mldsa::eta_marks_spare_accepted_values`.
 X-Wing shares the routines in the ML-KEM-768, X25519 and SHA-3 entries.
 The entries below pair the assembly proofs with BINSEC checks of the Rust
 wrappers. Where BINSEC substitutes a contract for a routine, the assembly

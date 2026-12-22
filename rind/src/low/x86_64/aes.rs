@@ -81,7 +81,8 @@ impl Drop for AesKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for AesKey {}
+// SAFETY: all-zero is the `Hw` variant, at tag zero, of an all-zero key.
+unsafe impl low::generic::zeroise::Zeroable for AesKey {}
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 #[repr(u8)]
@@ -134,7 +135,8 @@ impl Drop for AesDecKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for AesDecKey {}
+// SAFETY: all-zero is the `Hw` variant, at tag zero, of an all-zero key.
+unsafe impl low::generic::zeroise::Zeroable for AesDecKey {}
 
 /// AES-NI round keys for the equivalent inverse cipher, FIPS 197 section
 /// 5.3.5, which only a `HaveAesHardware` token builds: the encryption round

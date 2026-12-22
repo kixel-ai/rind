@@ -859,7 +859,9 @@ impl<P: Params> Drop for DecapKey<P> {
     }
 }
 
-impl<P: Params> low::Zeroable for DecapKey<P> {}
+// SAFETY: every `Params`' keys are byte arrays, `hashed` is false at zero, and a
+// decoded form that is not kept is `None`.
+low::zeroable!(unsafe impl<P: Params> Zeroable for DecapKey<P>);
 
 /// An ML-KEM encapsulation key.
 #[doc(hidden)]

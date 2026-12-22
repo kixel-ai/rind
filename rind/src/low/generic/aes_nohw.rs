@@ -1139,7 +1139,8 @@ impl Drop for NohwKey {
     }
 }
 
-impl crate::low::Zeroable for NohwKey {}
+// SAFETY: integers only.
+unsafe impl crate::low::Zeroable for NohwKey {}
 
 /// Bitsliced round keys, which encrypt and decrypt `BATCH_SIZE` blocks a
 /// pass. It does not wipe itself: the key types that hold one do.
@@ -1149,7 +1150,8 @@ pub(crate) struct Schedule {
     rounds: usize,
 }
 
-impl crate::low::Zeroable for Schedule {}
+// SAFETY: integers only.
+unsafe impl crate::low::Zeroable for Schedule {}
 
 impl Schedule {
     /// The key's length in bytes, from its 10, 12, or 14 rounds.

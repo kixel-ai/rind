@@ -276,14 +276,29 @@ UNSAFE = [
     ),
 ]
 
+# `zeroable!(unsafe impl Zeroable for T)`, the one `unsafe` the layers above
+# `low` write: a claim that `deny(unsafe_code)` lets through by that macro alone.
+ZEROABLE = (
+    "`zeroable!` in `rind`'s other layers",
+    "claims that a type's all-zero bytes are a valid value, which a wipe leaves in it",
+    "each claim's `SAFETY:` comment, and `zeroise_value`'s compile-time check of the types it wipes",
+)
+
 # Test code and tooling, which the table leaves out: integration tests, and
 # the crates nothing ships.
 TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-bench-boring/", "rind-bench-common/", "rind-cpuid/", "rind-timing/", "rind-tests/")
 
 
+def unsafe_uses(src):
+    """The `unsafe` keywords in Rust source: its `zeroable!` claims, then the rest."""
+    words = list(idents(src))
+    claims = sum(1 for i in range(len(words)) if words[i : i + 3] == ["zeroable", "unsafe", "impl"])
+    return claims, words.count("unsafe") - claims
+
+
 def unsafe_counts():
     """Each area's count of the `unsafe` keyword outside comments and literals."""
-    counts = {area: 0 for area, _, _ in UNSAFE}
+    counts = {area: 0 for area, _, _ in [*UNSAFE, ZEROABLE]}
     # Tracked and new files alike, as the checks see the working tree; a file
     # deleted from it but not from the index is gone.
     files = subprocess.run(
@@ -295,7 +310,8 @@ def unsafe_counts():
     for f in sorted(set(files)):
         if not f or not (ROOT / f).is_file() or f.startswith(TOOLING) or "tests" in f.split("/")[:-1]:
             continue
-        n = sum(1 for t in idents((ROOT / f).read_text(encoding="utf-8")) if t == "unsafe")
+        claims, n = unsafe_uses((ROOT / f).read_text(encoding="utf-8"))
+        counts[ZEROABLE[0]] += claims
         if not n:
             continue
         area = next((a for a, _, _ in UNSAFE if f.startswith(a)), None)
@@ -320,6 +336,7 @@ def render_unsafe():
         "|---|---|---|",
     ]
     lines += [f"| {area_name(area)} | {what} | {why} |" for area, what, why in UNSAFE]
+    lines.append("| " + " | ".join(ZEROABLE) + " |")
     return "\n".join(lines)
 
 

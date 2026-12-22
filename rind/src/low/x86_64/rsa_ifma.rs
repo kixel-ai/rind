@@ -49,8 +49,8 @@ pub(crate) struct IfmaCrt {
     q: [u64; MAX_PRIME_WORDS],
 }
 
-// Every field is words or a length, valid at zero.
-impl low::Zeroable for IfmaCrt {}
+// SAFETY: every field is words or a length, valid at zero.
+unsafe impl low::Zeroable for IfmaCrt {}
 
 impl Drop for IfmaCrt {
     fn drop(&mut self) {

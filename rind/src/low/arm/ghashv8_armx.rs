@@ -72,4 +72,5 @@ impl Drop for GhashTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for GhashTable {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for GhashTable {}
