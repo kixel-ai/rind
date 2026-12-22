@@ -12,7 +12,6 @@ public import VerifiedGarbage.Spec.Ecdsa.P256
 import VerifiedGarbage.Proof.Ecdsa.AArch64.BoothContract
 import VerifiedGarbage.Proof.Ecdsa.AArch64.CombCall
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.TCombJP
-public import VerifiedGarbage.Proof.Ecdsa.Contract
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.CombProduction
 import VerifiedGarbage.Proof.P256.Order
 import VerifiedGarbage.Proof.Ecdsa.AArch64.Verified

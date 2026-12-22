@@ -30,8 +30,6 @@ public import VerifiedGarbage.Proof.Weierstrass.Joint
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Loop
 import VerifiedGarbage.Proof.Framework.Mem
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.P256Bounds
-public import VerifiedGarbage.Proof.Weierstrass.PointOpsContract
-public import VerifiedGarbage.Proof.Weierstrass.InverseContract
 import VerifiedGarbage.Proof.Weierstrass.AArch64.JointLoopTiming
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.JacTiming
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Pow

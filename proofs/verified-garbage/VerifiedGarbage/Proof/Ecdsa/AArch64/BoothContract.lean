@@ -9,7 +9,6 @@ import VerifiedGarbage.Proof.Ecdsa.AArch64.Verified
 import VerifiedGarbage.Proof.EcKey.AArch64.Verified
 import VerifiedGarbage.Proof.Ecdsa.AArch64.BoothLit
 public import VerifiedGarbage.Impl.P256.Booth
-public import VerifiedGarbage.Proof.Ecdsa.Contract
 import VerifiedGarbage.Proof.EcKey.AArch64.Lit
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.Snapshot
 import VerifiedGarbage.Proof.Ecdsa.AArch64.AbiOnce

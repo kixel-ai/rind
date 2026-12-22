@@ -695,7 +695,7 @@ class Cleanup(unittest.TestCase):
         """`render --check` with no results, beside a file `name`."""
         with tempfile.TemporaryDirectory() as d:
             open(os.path.join(d, name), "w").close()
-            with mock.patch.multiple(br, REPORT_DIR=d, DATA_DIR=d, REPORT=os.path.join(d, "BENCHMARKS.md")):
+            with mock.patch.multiple(br, REPORT_DIR=d, DATA_DIR=d, REPORT=os.path.join(d, "BENCHMARKS.md"), SITE_DATA=os.path.join(d, "report.json")):
                 br.render(mock.Mock(collection=None, check=True))
 
     def test_claims_only_the_svgs_it_names(self):
@@ -703,6 +703,10 @@ class Cleanup(unittest.TestCase):
             self.check("old.svg")
         # Windows matches a glob's pattern without case, and render deletes what it claims.
         self.check("baseline.SVG")
+
+    def test_refuses_a_committed_copy_of_the_sites_data(self):
+        with self.assertRaises(SystemExit):
+            self.check("report.json")
 
 
 class Verified(unittest.TestCase):
@@ -1132,7 +1136,6 @@ class Verified(unittest.TestCase):
             {"adx": 1, "intel": 1},
             {"adx": 0},
             {"adx": 1, "zen3": 1},
-            {"adx": 1, "intel": 1, "coffee_lake_u0": 1},
         ]:
             h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": avx2 | cpu}}
             entry = br.proof_for(table, "rind", "ed25519-verify", h)

@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 import re
+import runpy
 import struct
 import subprocess
 import sys
@@ -119,8 +120,9 @@ def vg_listing(tools, path, out, symbol, objects):
             current.append(kind, [name, *rest])
         else:
             fail(f"unexpected VG line {line}")
-    if len(roots) != 26 or not roots <= functions.keys():
-        fail("expected all 26 VG registrations")
+    want = set(runpy.run_path(str(Path(__file__).with_name("import-vg")))["ROOTS"]["aarch64"])
+    if roots != want or not roots <= functions.keys():
+        fail(f"registrations differ from admin/import-vg's: {sorted(roots ^ want)}")
     data = set()
     units = defaultdict(dict)
     for name, f in functions.items():
@@ -150,6 +152,9 @@ def vg_listing(tools, path, out, symbol, objects):
             body = functions[name]
             if raw != struct.pack(f"<{len(body.words)}I", *body.words):
                 fail(f"{name}: release object differs from Lean assembly")
+            # A table private to its object is named by its own section, whose
+            # start the bytes above are checked against.
+            relocs = {i: (k, t.removeprefix(".rodata.")) for i, (k, t) in relocs.items()}
             if relocs != {i: (k, symbol(t)) for i, (k, t) in body.relocs.items()}:
                 fail(f"{name}: release relocations differ from Lean assembly")
     return functions, roots, tables

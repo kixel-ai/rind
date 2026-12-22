@@ -364,7 +364,7 @@ theorem generic_cipher_spec (runs : StreamRuns)
   have hct : bvs ct.val =
       chacha20.encrypt (wordBytes chacha1.key.val) chacha1.counter_nonce.val[0]!.bv
         (wordBytes (chacha1.counter_nonce.val.drop 1)) (bvs inout.val) := by
-    simpa [WP.uncurry'_pair, uncurry_apply_pair] using hp
+    simpa [WP.uncurry'_pair, uncurry_apply_pair] using hp.1
   have hct' : bvs ct.val =
       chacha20.encrypt (bvs key.val) 1 (bvs nonce.val) (bvs inout.val) := by
     rw [hct, hkey1, hbv1, hnonce1]

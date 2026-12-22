@@ -13,9 +13,8 @@ slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
 issue reports; `X86_64`'s `AesGcmModel` and `AesNohwModel`, `Portable`'s `Compare`, and `X86_64`'s
-`FunsExternal`'s Keccak and ML-KEM sampler loads and stores, `zeroise`, and
-Ed25519's AVX2 `v` and `lanes` on raw pointers, whose model is merged only
-into a side branch
+`FunsExternal`'s Keccak and ML-KEM sampler loads and stores, and `zeroise`
+on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)).
@@ -24,10 +23,9 @@ depend on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several
 `RsaGenerate` keeps the last iteration of the two dynamic random sources
 and the primality and distance filters. Aeneas translates the candidate
 construction, sorting, exponent derivation and final key checks.
-The `Sealer` dispatch in `AeadDispatch` keeps `GcmSealer`'s key borrow
-beside its translated `State`, whose steps take the key as an argument.
-`ChaChaSealerModel` models ChaCha20-Poly1305's borrow, zipped XORs and saved
-keystream. `Poly1305Blocks` relates the scalar state to VG's streaming
+The `Sealer` dispatch in `AeadDispatch` keeps `GcmSealer`'s and
+`ChaCha20Poly1305Sealer`'s key borrows beside their translated `State`s, whose
+steps take the key as an argument. `Poly1305Blocks` relates the scalar state to VG's streaming
 Poly1305 update wrappers.
 `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s

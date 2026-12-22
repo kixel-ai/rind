@@ -3,9 +3,10 @@ public import Rind.Abi
 public import Rind.BytesLayout
 public import Rind.GcmSpec
 public import Rind.Aarch64.Aes.AssemblyExternal
-public import Rind.Aarch64.VpaesModes
-public import Rind.Aarch64.VpaesSetKey
-public import Rind.Aarch64.GhashNeon
+public import Rind.Aarch64.GhashNeonLayout
+public import Rind.Aarch64.SailCallLayout
+public import Rind.Aarch64.VpaesLayout
+public import VerifiedGarbage.TCB.AArch64.Target
 @[expose] public section
 
 /-!
@@ -182,7 +183,7 @@ open rind.aarch64.vpaes (Block)
 def pair (w : Std.Array U64 2#usize) : BitVec 128 := w.val[1]!.bv ++ w.val[0]!.bv
 
 /-- `NeonTable::new` passes its zeroed table at x0 and the key's words at x1. -/
-def initCall (h : Std.Array U64 2#usize) : abi.Call I NeonTable where
+def initCall (h : Std.Array U64 2#usize) : ArmPilot.Routine.SailCall NeonTable where
   rust := init_asm (Std.Array.repeat 2#usize 0#u64) h
   code := init
   entry s := InitPre s ∧ s.vg.mem.read (s.vg.gpr .x1) 16 = pair h
@@ -203,7 +204,8 @@ structure Arguments (xi : Block) (t : NeonTable) (bs : Slice Block) (s : S) : Pr
   input : Input (s.vg.rd ++ s.vg.wr) s.vg.mem (s.vg.gpr .x2) (bs.val.map fun b => blockBE b.val)
   count : (s.vg.gpr .x3).toNat = 16 * bs.length
 
-def ghashCall (xi : Block) (t : NeonTable) (bs : Slice Block) : abi.Call I Block where
+def ghashCall (xi : Block) (t : NeonTable) (bs : Slice Block) :
+    ArmPilot.Routine.SailCall Block where
   rust := ghash_asm xi t bs
   code := prog
   entry := Arguments xi t bs

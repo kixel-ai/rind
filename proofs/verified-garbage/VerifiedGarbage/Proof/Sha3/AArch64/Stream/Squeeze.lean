@@ -1,6 +1,5 @@
 module
 
-public import VerifiedGarbage.Proof.Sha3.Contract
 public import VerifiedGarbage.Proof.Sha3.AArch64.Call
 public import VerifiedGarbage.Proof.Sha3.Stream
 import VerifiedGarbage.Proof.Framework.Offset

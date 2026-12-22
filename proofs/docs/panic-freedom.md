@@ -59,8 +59,8 @@ stated within that constructor's post, for every key it returns.
   without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
   encapsulation key parsing and decapsulation over portable ML-KEM-768;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
-  keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
-  XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
+  keys and verification, SLH-DSA verification of a message under 2^32 bytes,
+  and AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
   and the shared `RsaDispatch.lean`;
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
@@ -86,7 +86,7 @@ The following proofs also cover the outer key encodings and dispatch.
   loaders, encryption and decryption. The operations inherit the hypotheses
   of `RsaOaepApi.lean` above. The message and ciphertext are arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
-  aarch64 and 64-bit portable.
+  aarch64, armv7 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
   every curve and digest pairing on x86_64, aarch64 and armv7.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.

@@ -1,7 +1,8 @@
 module
 
 public import VerifiedGarbage.Impl.Aes.AArch64.Ctr32
-public import VerifiedGarbage.Proof.Framework.AArch64.Linear
+public import VerifiedGarbage.Proof.Framework.AArch64.Straight
+public import VerifiedGarbage.Impl.Scrub.AArch64.Writes
 public import VerifiedGarbage.Proof.Aes.SboxSpec
 public import VerifiedGarbage.Proof.Aes.Bitsliced
 import VerifiedGarbage.Proof.Framework.Offset

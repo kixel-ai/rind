@@ -114,7 +114,7 @@ module ledger \
     tools='python3 git flock' check fix
 module versions tools='cargo jq' check
 module license \
-    tools='cmp find grep python3' check fix
+    tools='cargo cmp find grep jq python3' check fix
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
@@ -190,10 +190,6 @@ for module in "${modules[@]}"; do
         echo "$action: skipping $module; missing ${absent[*]}" >&2
     fi
 done
-
-# The portable backend, forced on a target; an explicit target keeps its
-# builds apart from the host's, and its build scripts unflagged.
-portable='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 
 # A trapped shell defers its trap while a foreground command runs, and a TERM
 # that lands just before the fork never reaches the command, so a cancel would
@@ -426,6 +422,8 @@ step() {
                 # on Linux, which has no clippy. macOS has Xcode's libclang.
                 if [[ $(uname -s) == Linux ]]; then
                     RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
+                    # The adapters as `admin/ctgrind adapters` builds them.
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check --workspace --exclude rind --exclude rind-tests --features rind/__ctgrind --lib --test it --locked
                 else
                     run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
@@ -525,6 +523,10 @@ step() {
                 run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
                 run cargo clippy -p rind --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
             fi
+            # The portable backend, forced on a target; an explicit target keeps
+            # its builds apart from the host's, and its build scripts unflagged.
+            local portable
+            portable=$(<sh/portable.rustflags)
             CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$portable" \
                 run cargo clippy -p rind --lib --locked --target x86_64-unknown-linux-gnu -- --deny warnings
             # And on a 32-bit target, whose Poly1305 and GHASH differ.
@@ -560,11 +562,10 @@ step() {
             done
             ;;
         task:wasm-fixture | check:wasm)
-            # Each published adapter, as sh/adapter-versions.sh finds them.
+            # Each published adapter.
             local adapters adapter_args
-            adapter_args=$(cargo metadata --format-version 1 --no-deps --locked |
-                jq -er '.packages[] | select((.name | startswith("rind-")) and .publish == null) | "-p", .name')
-            mapfile -t adapters <<<"$adapter_args"
+            adapter_args=$(sh/crates.sh adapter)
+            read -ra adapters <<<"$adapter_args"
             # The fixture adds the browser features a caller supplies.
             run cargo clippy -p wasm-fixture "${adapters[@]}" --lib --locked --target wasm32-unknown-unknown -- --deny warnings
             [[ "$2" != wasm-fixture ]] || return 0
@@ -649,7 +650,10 @@ step() {
             run python3 admin/check-upstream-license
             ;;
         fix:license) run bash admin/scan-license fix ;;
-        check:testing) run python3 admin/testing ;;
+        check:testing)
+            run python3 admin/testing
+            run python3 admin/ct-binsec --check
+            ;;
         check:audit)
             run python3 admin/audit check
             run python3 admin/audit-test
@@ -657,6 +661,7 @@ step() {
         fix:audit) run python3 admin/audit fix ;;
         check:ledger)
             run python3 admin/lean-modules
+            run python3 admin/vg-bridges --imports
             run python3 admin/ledger check
             # It compares two scans of every Lean file, which takes seconds and
             # which only a change to the scan can fail.
@@ -666,6 +671,7 @@ step() {
                 run python3 admin/ledger-test RenderTests TcbTests
             fi
             run bash admin/check-quote-test
+            run python3 admin/lean-kem-params-test
             if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-hand-model-quotes$|admin/check-quote\.sh$|admin/proof-quotes$)' "$changed"; then
                 run bash admin/check-hand-model-quotes
             fi
@@ -676,12 +682,13 @@ step() {
             # otherwise only proof-quotes-test and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
             # Each script's self-test on a change to what it reads: the first
-            # four build their fixtures from scratch, dalek-test stubs what
+            # five build their fixtures from scratch, dalek-test stubs what
             # admin/prove dalek calls, proof-quotes-test copies
             # an x86_64 wrapper and the Lean module quoting it, and
             # prove-fork-dependents-test reads the s2n-bignum fork.
             if [[ -n "$all" ]] || grep -q '^admin/' "$changed"; then
                 run python3 admin/lean-modules-test
+                run python3 admin/vg-bridges-test
                 run python3 admin/lean-translations-test
                 run python3 admin/memory-budget-test
                 run python3 admin/external-kernels-test
@@ -738,6 +745,7 @@ step() {
             run bash sh/test-dispatch.sh
             run bash sh/test-doctest.sh
             run bash sh/test-subshell.sh
+            run bash sh/test-mbx-toolchain.sh
             run bash sh/test-alert.sh
             ;;
         check:nix)

@@ -10,7 +10,6 @@ import VerifiedGarbage.Proof.P256.Point
 import VerifiedGarbage.Proof.P256.Prime
 import VerifiedGarbage.Proof.P256.Order
 public import VerifiedGarbage.Proof.Framework.X86_64.TaintErase
-public import VerifiedGarbage.Proof.Ecdsa.Contract
 import VerifiedGarbage.Proof.Weierstrass.X86_64.CallVerified
 import VerifiedGarbage.Proof.Framework.X86_64.CallInlineSig
 import VerifiedGarbage.Proof.Framework.LitShare
@@ -37,7 +36,6 @@ meta import VerifiedGarbage.Spec.Ecdsa.P256
 meta import VerifiedGarbage.TCB.X86_64.Target
 meta import VerifiedGarbage.Proof.Framework.Contract
 meta import VerifiedGarbage.Proof.Ecdsa.X86_64.Tables
-meta import VerifiedGarbage.Proof.Ecdsa.Contract
 
 /-! ### `Ecdsa.X86_64.Contract`, which this module and modules that import it used -/
 

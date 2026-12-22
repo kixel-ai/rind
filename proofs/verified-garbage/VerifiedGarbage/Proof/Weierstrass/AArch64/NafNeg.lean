@@ -9,8 +9,6 @@ public import VerifiedGarbage.Proof.Weierstrass.AArch64.JacWindowLayout
 import VerifiedGarbage.Proof.Weierstrass.Comb
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
-public import VerifiedGarbage.Proof.Weierstrass.PointOpsContract
-public import VerifiedGarbage.Proof.Weierstrass.InverseContract
 
 /-! ### `Weierstrass.AArch64.JacTreeArithmetic`, which the modules that import this one used -/
 

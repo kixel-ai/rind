@@ -8,8 +8,8 @@
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
 - `verified-garbage/VerifiedGarbage/` holds VG's ISA models, specs, implementations
-  and proofs. Its `Artifacts/` directory and `verified-garbage/VgOwned/` hold
-  rind's registrations and shared proofs, with the axiom pins in `Rind/VgAudit/`.
+  and proofs. `verified-garbage/VgOwned/` holds rind's registrations and
+  shared proofs, with the axiom pins in `Rind/VgAudit/`.
   See also `verified-garbage/RindIsa/`, rind's extension of them and its programs,
   with `rind-asm`; and `verified-garbage/Cosim/`, the cosimulation of both,
   which [verified-garbage's models](vg.md#verified-garbages-models) describes.
@@ -60,8 +60,7 @@
   The AWS and Vale docstrings quote [pinned upstream excerpts](../upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels,
-  multi-way Keccak kernels, eight-way ML-KEM
-  sampler, and Ed25519 AVX2 multiplication call;
+  multi-way Keccak kernels, and eight-way ML-KEM sampler call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
@@ -144,17 +143,23 @@
   `Rind/X86_64/VaesApi.lean` proves separate-tag seal and open on VAES.
   `Rind/AesModes.lean`, `Rind/AesModesBytes.lean`, and `Rind/AesKw.lean`,
   SP 800-38A's CTR and CBC and SP 800-38F's key wrap on bytes, and
-  `Rind/<Arch>/{AesModesLow,AesModesApi,AesKw}.lean`, their proofs;
+  `Rind/<Arch>/{AesModesLow,AesModesApi,AesKw}.lean`, their proofs (armv7's are
+  `Rind/Armv7/{AesModes,AesModesApi,AesCtr128}.lean`);
   `Rind/HaclAes.lean`, HACL*'s `Spec.AES` and `Spec.Agile.CTR` for AES-128 and
   AES-256, transliterated, and `Rind/HaclAesEq.lean`, which proves them Vale's
   AES and `Rind/AesModes.lean`'s 128-bit-counter `aesCtr128`;
+  `Rind/CryptolAesKw.lean`, cryptol-specs' AES-256, KW and KWP, transliterated,
+  and `Rind/{CryptolAesEq,CryptolAesKwEq}.lean`, which prove them Vale's AES,
+  FIPS 197's inverse cipher, and `Rind/Exec/AesKw.lean`'s AES-256 key wrap;
   `hol-light/x86_64/aes_hw_spec.ml`, AES on the AES-NI instructions and CTR32's
   counter blocks, for the x86_64 routines' HOL Light proofs; and
   `Rind/GhashSpec.lean` and
   `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmModel,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's hand model and its GHASH and AES-GCM proofs with
-  `Rind/Aarch64/{VpaesBinding,VpaesFfi,GhashDispatch}.lean`;
+  `Rind/Aarch64/{VpaesBinding,VpaesFfi,GhashDispatch}.lean`, and
+  `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullLayout,GhashPmullAsm,GhashPmullSail,GhashPmullBinding}.lean`,
+  its PMULL GHASH assembly's proofs;
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
   GCM-AD, and AES key schedules, likewise; `Rind/X86_64/GcmKey.lean`, the hand model
@@ -189,6 +194,7 @@
   proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
 - `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing,
   verification, and RSAES-OAEP, transliterated, and its lemmas;
+  `Rind/RsaCrt.lean`: the proof that the CRT private operation is `m^d mod n`;
   `Rind/Hacl/RsaPss.lean`: HACL*'s `Spec.RSAPSS`, transliterated, and
   `Rind/RsaPssHacl.lean`: the proof that RFC 8017's RSASSA-PSS equals it; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
   the RSA verification proof shared with armv7, the portable backend, and
@@ -252,7 +258,7 @@
   `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key parsing, as FIPS
   203's input checks, key generation, and decapsulation of any key, VG's
   routines included where they run; `Rind/X86_64/KemModel.lean`: the hand
-  model of `high::kem` and the parameter sets' impls;
+  model of the parameter sets' impls;
   `Rind/X86_64/MlKemApi.lean`: the KEM API for ML-KEM-512, ML-KEM-768, and
   ML-KEM-1024.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
@@ -265,7 +271,11 @@
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for both
   AArch64 routines, and `Rind/Aarch64/Sha256HwAsm.lean` and
-  `Rind/Aarch64/Sha256ScalarAsm.lean`, their Lean proofs; `Rind/X86_64/Sha256Shaext.lean`, the theorems for
+  `Rind/Aarch64/Sha256ScalarAsm.lean`, their Lean proofs; `Rind/Aarch64/Sha1Sail.lean`,
+  the same theorems for both AArch64 SHA-1 routines, over their
+  proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean`, their calls in
+  `Rind/Aarch64/Sha1Binding.lean` and their words and preconditions in
+  `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
   padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
   spec, with its equivalence proof in `Rind/S2nSha256.lean`;

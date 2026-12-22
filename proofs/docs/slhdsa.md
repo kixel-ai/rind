@@ -85,10 +85,15 @@ SLH-DSA is proven against `Rind/SlhDsa.lean`'s transliteration of FIPS 205
 for every parameter set of its table 2 (`P ∈ all`): the SHA2 and SHAKE sets
 at each security category, small and fast. Each proof is written once, in the
 `Rind/X86_64/SlhDsa*.lean` files below. `admin/prove` replays them over
-separate SLH-DSA translations for aarch64 and 64-bit portable. The dispatch
+separate SLH-DSA translations for aarch64, armv7 and 64-bit portable. The dispatch
 proofs include x86_64 without AVX2 and aarch64 without crypto instructions.
 Portable shares aarch64's serial SHA-256 loop and inactive SHAKE kernels,
-using portable Keccak-f for full and partial groups of four states. Each
+using portable Keccak-f for full and partial groups of four states.
+armv7 runs the portable backend's SLH-DSA Rust over its own SHA-256, SHA-512
+and Keccak-f, so its copies share that serial glue. Its SHA-2 contracts take
+each slice under 2^32 bytes, armv7's address space, which the `armv7:`
+markers in the shared files prove for every internal buffer and the API
+theorems assume of the message. Each
 target's `Axioms.lean` pins verification's panic freedom and the following
 signature API theorems:
 
@@ -145,7 +150,7 @@ outputs, as the copying path does.
 Aeneas translates the four- and eight-lane entry points and the check
 for eight-lane support into each target's `SlhDsa/Kernels.lean`.
 `SlhDsaGlue.lean` proves that dispatch selects the verified kernels
-on x86_64 and declines both widths on AArch64 and portable.
+on x86_64 and declines both widths on AArch64, armv7 and portable.
 `admin/prove` checks the x86_64 pointer operations against their Rust quotes.
 Aeneas translates the eight-way SHA-256 finish too: its serial loop, the
 x86_64 AVX2 path down to `compress`'s generated theorem, and the AArch64
@@ -157,3 +162,13 @@ its caller establishes, and that `Hasher::thash` is `F`, `H`, and `T_l`
 of each lane. The random draws are
 hypotheses, outside the functional spec. A message is within the SHA-2
 proofs' `maxInput`, less the bytes `H_msg`, HMAC, and the API's prefix add.
+
+## Foundations
+
+`benchmarks/verified.toml` registers key generation, signing and verification
+as `assumed` on x86_64, aarch64, armv7 and the portable backend. On every
+backend, `Rind.SlhDsa`, rind's own FIPS 205 spec, holds them short of a ✓: no
+audited, human-written FIPS 205 spec exists to prove it equal to
+([spec grounding](/quest/m2/tcb/spec-grounding/slh-dsa.md)). armv7 also rests
+on the AArch32 model, which rind wrote, under the HOL Light proofs of its
+SHA-256, SHA-512 and Keccak-f in `Rind/Armv7/Generated/HolLight.lean`.

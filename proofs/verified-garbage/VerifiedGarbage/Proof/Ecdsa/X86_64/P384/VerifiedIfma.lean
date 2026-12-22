@@ -14,9 +14,7 @@ import VerifiedGarbage.Proof.P384.Comb7Shape
 import VerifiedGarbage.Proof.P384.Point
 import VerifiedGarbage.Proof.P384.Order
 public import VerifiedGarbage.Proof.Ecdsa.X86_64.Layout
-public import VerifiedGarbage.Proof.Ecdsa.Contract
 import VerifiedGarbage.Proof.Framework.KernelRfl
-import VerifiedGarbage.Proof.Ecdsa.X86_64.RspMxcsr
 import VerifiedGarbage.Proof.P384.Prime
 import VerifiedGarbage.Proof.Weierstrass.X86_64.CallVerified
 import VerifiedGarbage.Proof.Framework.X86_64.CallInlineSig
@@ -24,7 +22,6 @@ import VerifiedGarbage.Proof.Ecdsa.X86_64.P384.LitIfma
 import VerifiedGarbage.Proof.Weierstrass.X86_64.FieldErase
 meta import VerifiedGarbage.Proof.Ecdsa.X86_64.P384.Verified
 meta import VerifiedGarbage.Proof.Ecdsa.X86_64.Layout
-meta import VerifiedGarbage.Proof.Ecdsa.X86_64.RspMxcsr
 meta import VerifiedGarbage.Proof.P384.Prime
 meta import VerifiedGarbage.Proof.P384.Point
 meta import VerifiedGarbage.Proof.Weierstrass.X86_64.CallVerified

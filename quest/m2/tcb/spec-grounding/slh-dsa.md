@@ -4,6 +4,10 @@
 
 `Rind.SlhDsa`'s FIPS 205 SLH-DSA is proven equal to an audited spec and leaves `SPECS_AWAITING_GROUNDING`.
 
+## Plan
+
+- Recheck every `assumed` SLH-DSA row in `benchmarks/verified.toml` once the spec is grounded. armv7's proofs also wait on review of the `Rind.Armv7.SlhDsa*` modules and on an audited AArch32 model under its SHA-256, SHA-512 and Keccak-f ([armv7 epic](/quest/m3/verified-armv7/README.md)), so keep a quest there for whatever still holds its `✓`.
+
 ## Waiting
 
 - Upstream: no audited FIPS 205 spec exists in Lean, HOL Light, HACL*, Vale, SymCrypt, s2n-bignum or aws-lc-verification (checked 2026-12-20); recheck those before starting.

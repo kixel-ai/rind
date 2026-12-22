@@ -3,7 +3,6 @@ module
 public import VerifiedGarbage.Spec.Ecdsa.P256
 public import VerifiedGarbage.Proof.Framework.Contract
 public import VerifiedGarbage.Proof.Ecdsa.AArch64.Tables
-public import VerifiedGarbage.Proof.Ecdsa.Contract
 
 /-!
 # ECDSA over P-256 on AArch64: the contract the proof is written against

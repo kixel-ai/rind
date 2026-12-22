@@ -6,6 +6,8 @@ public import Rind.Aarch64.AesGcm192Binding
 public import Rind.Aarch64.Argon2Binding
 public import Rind.Aarch64.PointSelectBinding
 public import Rind.Aarch64.VpaesBinding
+public import Rind.Aarch64.GhashPmullBinding
+public import Rind.Aarch64.Sha1Binding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -15,7 +17,8 @@ open rind.aarch64.asm
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
 
-inductive Argon2Linked : {α : Type} → abi.Call I α → Prop where
+/-- Both compressors run on Arm's Sail model from their loaded words. -/
+inductive Argon2Linked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
   | argon2 (sha x y out) : Argon2Linked (argon2.invocation sha x y out)
 
 inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
@@ -23,7 +26,8 @@ inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
       (h0 : 0 < blocks.length) (hn : blocks.length < 2 ^ 57) :
       AesGcmLinked (gcm8x192.invocation enc blocks tag ivec keys table)
 
-inductive PointSelectLinked : {α : Type} → abi.Call I α → Prop where
+/-- The select runs on Arm's Sail model from its loaded words. -/
+inductive PointSelectLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
   | pointSelect (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8)
       (size : table.length = 288) : PointSelectLinked (pointSelect.call z table index)
 
@@ -52,12 +56,27 @@ inductive VpaesLinked : {α : Type} → abi.Call I α → Prop where
 
 end
 
-/-- The Rust wrapper skips an empty fold, and Rust bounds the blocks as for
-`VpaesLinked`. -/
-inductive GhashNeonLinked : {α : Type} → abi.Call I α → Prop where
+/-- Both routines run on Arm's Sail model from their loaded words. The Rust
+wrapper skips an empty fold, and Rust bounds the blocks as for `VpaesLinked`. -/
+inductive GhashNeonLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
   | init (h : Std.Array U64 2#usize) : GhashNeonLinked (ghashNeon.initCall h)
   | ghash (xi t) (bs : Slice vpaes.Block) (hne : 0 < bs.length) (hn : 16 * bs.length < 2 ^ 63) :
       GhashNeonLinked (ghashNeon.ghashCall xi t bs)
+
+/-- Both routines run on Arm's Sail model from their loaded words. Rust bounds
+the blocks as for `VpaesLinked`. -/
+inductive GhashPmullLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
+  | init (h : vpaes.Block) : GhashPmullLinked (ghashPmull.initCall h)
+  | ghash (xi t) (bs : Slice vpaes.Block) (hn : 16 * bs.length < 2 ^ 63) :
+      GhashPmullLinked (ghashPmull.ghashCall xi t bs)
+
+/-- The Rust dispatch passes whole blocks, at least one, and Rust bounds them
+as for `VpaesLinked`. The linker resolves `CONST` at both relocations. -/
+inductive Sha1Linked : {α : Type} → ArmPilot.Routine.MachineCall α → Prop where
+  | hw (c state blocks) (hm : blocks.length % 64 = 0) (hn : 0 < blocks.length)
+      (hs : blocks.length < 2 ^ 63) : Sha1Linked (sha1.hwCall c state blocks)
+  | nohw (state blocks) (hm : blocks.length % 64 = 0) (hn : 0 < blocks.length)
+      (hs : blocks.length < 2 ^ 63) : Sha1Linked (sha1.nohwCall state blocks)
 
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
@@ -90,12 +109,16 @@ axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
 
 axiom aapcs64_call.aesgcm {α} {c : abi.Call I α} :
     AesGcmLinked c → abi.Sound c
-axiom aapcs64_call.argon2 {α} {c : abi.Call I α} :
+axiom aapcs64_call.argon2 {α} {c : ArmPilot.Routine.SailCall α} :
     Argon2Linked c → abi.Sound c
-axiom aapcs64_call.ghashneon {α} {c : abi.Call I α} :
+axiom aapcs64_call.ghashneon {α} {c : ArmPilot.Routine.SailCall α} :
     GhashNeonLinked c → abi.Sound c
-axiom aapcs64_call.pointselect {α} {c : abi.Call I α} :
+axiom aapcs64_call.ghashpmull {α} {c : ArmPilot.Routine.SailCall α} :
+    GhashPmullLinked c → abi.Sound c
+axiom aapcs64_call.pointselect {α} {c : ArmPilot.Routine.SailCall α} :
     PointSelectLinked c → abi.Sound c
+axiom aapcs64_call.sha1 {α} {c : ArmPilot.Routine.MachineCall α} :
+    Sha1Linked c → abi.Sound c
 axiom aapcs64_call.vpaes {α} {c : abi.Call I α} :
     VpaesLinked c → abi.Sound c
 

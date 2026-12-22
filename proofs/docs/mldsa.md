@@ -58,8 +58,14 @@ says the AVX2 probe returns. With a token, the wrappers use the AVX2
 permutation. Without one, they use natural order. Both paths meet the same
 bounds and rejection sampling contracts, including the generic loops that
 finish short assembly batches. `admin/prove` copies the API proofs to
-aarch64 and Portable, which call their routines directly. Portable uses
+aarch64, armv7 and Portable, which call their routines directly. Portable uses
 its own `--cfg rind_portable` translation and `Rind/Portable/Keccak.lean`.
+armv7 runs the portable backend's ML-DSA Rust over its own Keccak-f, so
+`admin/prove` translates the same family for armv7 and writes
+`Rind/Armv7/MlDsaRoutines.lean` and the family's boundary from Portable's by
+renaming the target. Its copies use `Rind/Armv7/KeccakDispatch.lean`'s
+`RunsSha3`, which includes the NEON check, and add the 32-bit length bound
+armv7's constant-time compares take.
 
 `Rind/X86_64/MlDsaPortable.lean` proves, on no axiom, the Rust port of
 mldsa-native's portable C in `low::generic::mldsa_poly`, which x86_64 runs
@@ -78,7 +84,7 @@ implements the corresponding fold of FIPS 204 Algorithm 41 or 42, with a
 bound that grows only on coefficients already written. From inputs of
 magnitude below `q`, the forward output stays below `9q`. The inverse's final
 multiply includes both `256⁻¹` and the Montgomery factor `2^32`, and its output
-stays below `q`. Portable shares both arithmetic proofs and
+stays below `q`. Portable and armv7 share both arithmetic proofs and
 `MlDsaNatural.lean`, which relates signed coefficients to the rounding,
 hint and pointwise product specifications.
 
@@ -237,7 +243,7 @@ where every attempt rejects within one (`SignReturns`), for a key pair whose `Ex
 for, as one from `from_seed` or `generate` does (`keyGen_expandA`), and one
 `from_secret_key` loads (`from_secret_key_*_returns`).
 
-On all three targets, `MlDsaStream.lean` proves
+On every target, `MlDsaStream.lean` proves
 `KeyPair::signer` and `PublicKey::verifier` reject contexts over 255 bytes
 with `WrongLength` (one-shot verification uses `BadSignature`).
 For every list of chunks, including empty chunks, `sign_mu` and `verify_mu`
@@ -268,7 +274,7 @@ constants meet its hypotheses, over `unpack_eta_spec`, `BitUnpack(·, η, η)`
 (Algorithm 19). `IsLoad` is the hand model of the `params!` macro's
 `public_key_from_secret`.
 
-On all three targets, `MlDsaPkcs8.lean` proves what `KeyPair::from_pkcs8` returns
+On every target, `MlDsaPkcs8.lean` proves what `KeyPair::from_pkcs8` returns
 for all three parameter sets. It proves the loader returns whenever the
 required sampling finishes. Malformed DER and a wrong length for the seed
 or standalone expanded key require no sampling. When both fields are present,
@@ -283,7 +289,7 @@ applies `SkValid` when the seed is absent, and checks any v2 public key
 against the derived one. All successes establish `Valid`, preserving the
 seed exactly when present.
 
-On all three targets, `MlDsaSpki.lean` proves what `PublicKey::from_spki` returns
+On every target, `MlDsaSpki.lean` proves what `PublicKey::from_spki` returns
 for all three parameter sets (`from_spki_44`, `from_spki_65`, `from_spki_87`),
 with no sampling, so it always returns. It refuses malformed DER, another
 algorithm, present parameters, and a key of the wrong length (`Loads`). A key
@@ -292,3 +298,25 @@ naming the parameter set's OID with absent parameters around them
 (`loads_der`, over `Rind/Der/Keys.lean`'s `decodeSpki_der`). Its `tr` and
 expansion cache meet the key hypotheses of `MlDsaApi`'s `verify_*`
 (`holds_verifies`).
+
+## Foundations
+
+`benchmarks/verified.toml` registers key generation, signing and verification
+as `assumed` on aarch64, on x86_64 with and without AVX2, on armv7, and on the
+portable backend. What holds them short of a ✓:
+
+- Every backend: `Rind.MlDsaSpec`, rind's own FIPS 204 spec. No audited,
+  human-written FIPS 204 spec covers key generation, signing or verification,
+  so [its quest](/quest/m3/verified/mldsa-cold-tiers.md) waits for one.
+  `Rind/S2nMlDsa.lean` and `Rind/MlDsaRounding.lean` already prove its NTTs
+  and rounding equal to s2n-bignum's HOL Light specs. The lemma modules over
+  the spec, `Rind/MlDsa{Coding,Ntt,Rounding,Sample,SeedWitnesses}.lean`, also await review
+  for `admin/lean-reviewed`, which the same quest owns.
+- aarch64 and x86_64 only: the ABI rules and instruction models under the
+  assembly proofs. x86_64's theorems cover both AVX2 probe results at once, so
+  a CPU without AVX2 shares them.
+- armv7 only: the AArch32 model under the HOL Light proofs of its Keccak-f and
+  constant-time compares, in `Rind/Armv7/Generated/HolLight.lean`. rind wrote
+  that model. Its polynomial arithmetic is Rust and reaches no assembly.
+
+The portable proofs reach no assembly or instruction model.

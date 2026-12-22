@@ -23,6 +23,6 @@ Updated 2026-12-18 (maintainer, `/quest-plan` after [kixel-ai/rind#2224](https:/
 
 ## Related
 
-- [Validate bounded kernel_replay memory and concurrency on Linux cgroup v2](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - live Linux cgroup v2 validation of #2224's per-user `lean.lock` and bounded replay workers
+- [Measure the kernel replay's memory with 1 to 4 workers](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - the two per-user Lean slots and bounded replay workers
 - [Cut the kernel memory of the heaviest Lean proof modules](/quest/m0/proof-speed/heavy-kernel-checks.md) - lowers single-module kernel memory floor
 - [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - unchanged pruned VG modules hit this unified per-module cache automatically

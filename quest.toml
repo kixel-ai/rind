@@ -92,16 +92,18 @@ run = "sh/dispatch.sh task scope"
 # is not kept; the nightly `wasm` covers adapter changes.
 [tests.wasm-fixture]
 tier = "pr"
-paths = ["admin/wasm-fixture/"]
+paths = ["admin/wasm-fixture/", "sh/crates.sh"]
 cache = false
 run = "sh/dispatch.sh task wasm-fixture"
 
-# TESTING.md's table names every export, test, and vector file.
+# TESTING.md's table names every export, test, and vector file, and
+# admin/ct-binsec has a contract and a region for every VG routine.
 [tests.testing]
 tier = "pr"
 paths = [
   ".github/workflows/ctgrind.yml",
   "TESTING.md",
+  "admin/ct-binsec",
   "admin/import-vg",
   "admin/testing",
   "benchmarks/lean-proofs.json",
@@ -199,7 +201,7 @@ paths = [
 inputs = [
   "admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
-  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes",
+  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/lean_kem_params.py",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",
   "admin/linked-words", "admin/vg-*", "admin/translation-cache.sh", "admin/upstream", "admin/spec-tests/check-core-models",
   "admin/test-lean-dependencies",
@@ -218,7 +220,7 @@ tier = "pr"
 # Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
 # paths against, and the workflows and scripts sh/test_affected.py compares.
 paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/", ".shellcheckrc", "Cargo.toml", "flake.nix"]
-inputs = [".gitignore", "**/.gitignore", "admin/"]
+inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock"]
 run = "sh/dispatch.sh task shell"
 
 [tests.nix]
@@ -253,6 +255,8 @@ inputs = [
   "admin/hol-axioms",
   "admin/hol-axioms-armv7",
   "admin/audit-scope",
+  "admin/lean_kem_params.py",
+  "admin/lean-kem-params-test",
   "admin/check-quote-test",
   "admin/check-quote.sh", "admin/check-hand-model-quotes",
   "admin/lean_axioms.py",
@@ -288,6 +292,8 @@ inputs = [
   "admin/translation-cache-test",
   "admin/translation-cache.sh",
   "admin/upstream",
+  "admin/vg-bridges",
+  "admin/vg-bridges-test",
   "admin/vg-bytes",
 ]
 run = "sh/dispatch.sh task ledger"
@@ -295,10 +301,9 @@ run = "sh/dispatch.sh task ledger"
 [tests.license]
 tier = "pr"
 paths = [
-  "LICENSE",
+  "**/LICENSE",
   "proofs/",
-  "rind*/Cargo.toml",
-  "rind*/LICENSE",
+  "**/Cargo.toml",
   "rind/src/",
   "admin/import-sail",
   "admin/sail-snapshot",
@@ -351,8 +356,10 @@ run = "sh/dispatch.sh task semver"
 
 # The landing page, on a change to its own code, the shell it builds in, or a
 # repository file it reads or links with an anchor, which site/inputs.txt
-# lists (sh/test_affected.py checks they agree). `just ci` also runs it on a
-# diff that deletes a file, since its link check catches a link to one gone.
+# lists (sh/test_affected.py checks they agree). It also renders the benchmark
+# report, which reads files, such as benchmarks/lean-proofs.json, that can fail
+# the render but not change it; `bench` checks those. `just ci` also runs it on
+# a diff that deletes a file, since its link check catches a link to one gone.
 [tests.site]
 tier = "nightly"
 paths = [
@@ -364,7 +371,16 @@ paths = [
   "README.md",
   "docs/benchmarks.md",
   "docs/migrating/guide.md",
-  "benchmarks/report.json",
+  "admin/bench-report",
+  "benchmarks/gaps.toml",
+  "benchmarks/verified.toml",
+  "benchmarks/data/azure-arm.json",
+  "benchmarks/data/azure-x64.json",
+  "benchmarks/data/desktop.json",
+  "benchmarks/data/fedora.json",
+  "benchmarks/data/mini.json",
+  "benchmarks/data/nixos.json",
+  "benchmarks/data/tiers.json",
   "admin/wordmark.svg",
   "admin/wordmark-light.svg",
   "admin/logo.png",
@@ -392,7 +408,7 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/portable.rustflags", "sh/subshell.sh"]
 cache = true
 run = "sh/dispatch.sh task cross"
 
@@ -402,7 +418,7 @@ run = "sh/dispatch.sh task cross"
 [tests.kani]
 tier = "pr"
 os = ["linux"]
-paths = ["rind/src/high/", "rind/build.rs", "rind/Cargo.toml", "sh/kani.sh", "flake.nix", "flake.lock"]
+paths = ["rind/src/high/", "rind/build.rs", "rind/Cargo.toml", "sh/kani.sh", "sh/portable.rustflags", "flake.nix", "flake.lock"]
 cache = false
 run = "sh/dispatch.sh task kani"
 
@@ -410,6 +426,7 @@ run = "sh/dispatch.sh task kani"
 [tests.wasm]
 tier = "nightly"
 paths = [
+  "sh/crates.sh",
   "rind/Cargo.toml",
   "rind-*/src/",
   "rind-*/tests/",
@@ -468,6 +485,7 @@ paths = [
   "admin/esp32s3-poly1305",
   "thirdparty/",
   "clippy.toml",
+  "sh/portable.rustflags",
   "sh/subshell.sh",
 ]
 cache = true

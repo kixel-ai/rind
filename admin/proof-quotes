@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES = ROOT / "proofs/upstream-statements"
 VALE = SOURCES / "hacl-star"
 AWS = SOURCES / "aws-lc-verification"
+RATTLE = SOURCES / "rattle"
+RATTLE_MODULE = "X86_64/RattleMatch"
+RATTLE_QUOTES = ("vpmadd52-arm.lean.txt", "runTernary.lean.txt", "aes-arm.lean.txt", "runBlocks.lean.txt")
 VALE_MODULE = "X86_64/ValeAesGcm"
 SHA_MODULES = {"x86_64": "X86_64/AwsLc", "aarch64": "Aarch64/AwsLc"}
 SHA_QUOTES = (
@@ -64,7 +67,7 @@ GROUPS = {
     "fiat-crypto": [(module, f"fiat_{curve}_{op}_spec") for curve, (module, ops) in FIAT_OPS.items() for op in ops]
     + [(module, f"fiat_{curve}_{op}_spec") for curve, (modules, _, _, ops) in FIAT_SOLINAS.items() for module in modules for op in ops],
 }
-LANGUAGES = {".vaf": "vale", ".saw": "saw", ".ml": "ocaml"}
+LANGUAGES = {".vaf": "vale", ".saw": "saw", ".ml": "ocaml", ".txt": "lean"}
 
 
 def fences(text):
@@ -333,6 +336,22 @@ def check_sha(symbols):
         check_axiom(SHA_MODULES[arch], f"{wrapper}_spec", f"low.{arch}.sha512.{lean} {args}", source_quotes(AWS, entries))
 
 
+def check_rattle():
+    """Rattle's two instruction arms sit in its machine monad, so the module
+    restates the function each applies per lane. It quotes both arms, and the
+    helpers they call, and applies the same functions."""
+    label = f"{RATTLE_MODULE}.lean"
+    text = (ROOT / f"proofs/Rind/{label}").read_text()
+    check_quote(label, fences(text), source_quotes(RATTLE, RATTLE_QUOTES))
+    for name, arm, lanes, args in (
+        ("vpmadd52", RATTLE_QUOTES[0], "zipLanes3 64", "old left right"),
+        ("aes", RATTLE_QUOTES[2], "zipLanes 128", "left right"),
+    ):
+        function = unique(r"fun .*$", (RATTLE / arm).read_text(), arm, re.M)[0]
+        body = re.escape(f"{lanes} ({function}) {args}")
+        unique(rf"^def {name} [^\n]* :=\n  {body}$", text, f"{label}'s {name} applying Rattle's function", re.M)
+
+
 def main():
     match sys.argv[1:]:
         case ["rust", file, output]:
@@ -347,6 +366,7 @@ def main():
             symbols = proof_symbols()
             check_vale(symbols)
             check_sha(symbols)
+            check_rattle()
         case ["list"]:
             for group, axioms in GROUPS.items():
                 for module, name in axioms:

@@ -490,8 +490,9 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
 theorem sha1_update_blocks_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1State)
     (blk : Slice U8) (hs : Sha1Absorbed P s) (hl : blk.length % 64 = 0)
     -- armv7: (hsl : blk.length < 2 ^ 32)
-    (hbound : P.length + blk.length ≤ U64.max) :
+    (hbound : P.length + blk.length ≤ maxInput) :
     mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks.update_blocks s blk ⦃ s' => Sha1Absorbed (P ++ blk.val) s' ⦄ := by
+  unfold maxInput at hbound
   obtain ⟨hh, hn⟩ := hs
   have hbl : blk.len.val = blk.length := by simp [Slice.len, Slice.length]
   have h64 : mid.sha1.Sha1Context.BLOCK_SZ.val = 64 := by simp [mid.sha1.Sha1Context.BLOCK_SZ]
@@ -546,14 +547,12 @@ theorem sha1_ctx_update_spec (hb : Sha1Blocks) (p : List U8) (c : mid.sha1.Sha1C
   -- BEGIN x86_64
   step with update_spec (N := 64#usize)
     mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha1Absorbed maxInput Usize.max
-    (fun p s b hs hl hb' _ => sha1_update_blocks_spec hb p s b hs hl
-      (by unfold maxInput at hb'; omega))
+    (fun p s b hs hl hb' _ => sha1_update_blocks_spec hb p s b hs hl hb')
     p c.blockwise bytes c.state hc (by decide) hlen (by scalar_tac) bytes.property as ⟨bw, s', h⟩
   -- END x86_64
   -- armv7: step with update_spec (N := 64#usize)
   -- armv7:   mid.sha1.Sha1State.Insts.RindLowGenericBlockwiseUpdateBlocks Sha1Absorbed maxInput (2 ^ 32 - 1)
-  -- armv7:   (fun p s b hs hl hb' hs' => sha1_update_blocks_spec hb p s b hs hl (by omega)
-  -- armv7:     (by unfold maxInput at hb'; omega))
+  -- armv7:   (fun p s b hs hl hb' hs' => sha1_update_blocks_spec hb p s b hs hl (by omega) hb')
   -- armv7:   p c.blockwise bytes c.state hc (by decide) hlen (by decide) (by omega) as ⟨bw, s', h⟩
   exact h
 
@@ -599,7 +598,7 @@ theorem sha1_hashSpec (hb : Sha1Blocks) :
     exact hs
   update_blocks := fun p s b hs hl hm /- armv7: hsl -/ => by
     simp only [high.hash.Sha1State.Insts.RindHighHashHashStateSha1Context.update_blocks]
-    step with sha1_update_blocks_spec hb p s b hs hl /- armv7: hsl -/ (by unfold maxInput at hm; omega) as ⟨s', h⟩
+    step with sha1_update_blocks_spec hb p s b hs hl /- armv7: hsl -/ hm as ⟨s', h⟩
     exact h
   finish_with := fun p s m hs hm /- armv7: hsl -/ => by
     simp only [high.hash.Sha1State.Insts.RindHighHashHashStateSha1Context.finish_with,

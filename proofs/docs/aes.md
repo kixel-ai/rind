@@ -21,8 +21,16 @@ inverse schedule. The block and bulk proofs use the corresponding
 restatements of the HOL Light theorems in `Rind/Armv7/AesNeon.lean`.
 Both mode key constructors assume `CpuAsm`, that the CPU checks find the
 crypto extension or NEON. `aes_new` assumes `RunsAesAsm`, which also
-requires the entry guard to pass. The CBC theorems require the buffer's byte length to fit in the target's
-32-bit address space.
+requires the entry guard to pass.
+`Rind/Armv7/AesModesApi.lean`, which `admin/prove` writes from x86_64's, proves
+`cipher::AesCtr`, `AesCbcEncryptingKey`, and `AesCbcDecryptingKey`, PKCS#7
+padding included, over these theorems on the same two tiers; the theorems are
+those listed for aarch64 below, except that `aes_cbc_encrypt_vec_spec` takes a
+padded `Vec` of at most 2^30 bytes: growth can ask for twice the old capacity,
+which must stay within armv7's `isize::MAX`. `Rind/Armv7/AesCtr128.lean` restates CTR with a
+128-bit counter through `aesCtr128`, which `Rind/HaclAesEq.lean` proves is
+HACL*'s `Spec.Agile.CTR`, for AES-128 and AES-256 and under 2^32 bytes. On a
+CPU with neither, these modes stay unproven.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
 `low/generic/aes_nohw.rs` in 32-bit words, is proven from the key to the
@@ -56,15 +64,16 @@ GCTR's keystream from the counter block it is handed (`ctr32_spec`,
 Karatsuba multiply. The shared `Rind/X86_64/GhashFold.lean`, copied into
 `Rind/Armv7/`, proves the reduction and GHASH fold against
 `Rind/Gf128.lean`. `Rind/Armv7/GhashNeon.lean` proves the same GHASH
-contract for NEON's `NeonTable` using the HOL Light proofs of its routines.
-`Rind/Armv7/AesHw.lean` and `Rind/Armv7/GhashV8.lean` restate the crypto
-extension's AES and GHASH proofs. `Rind/Armv7/AesGcm.lean` proves `Parts::tagged`, which
+contract for NEON's `NeonTable`, and `Rind/Armv7/GhashV8.lean` for the crypto
+extension's `GhashTable`, from the axioms `Rind/Armv7/Generated/Aes.lean`
+generates from the HOL Light proofs of their routines, and
+`Rind/Armv7/AesHw.lean` restates the crypto extension's AES proofs. `Rind/Armv7/AesGcm.lean` proves `Parts::tagged`, which
 encrypt and decrypt share, for any `Parts` whose table hashes, whose
 `encrypt_block` is AES, and whose `ctr` is GCTR (`PartsFor`, `tagged_spec`),
 `portable_partsFor` that `Portable` is one, and `arm_partsFor` that any
 `Arm` is whose block key encrypts and counts as AES and whose table hashes,
 `hw_partsFor` that the crypto extension's is, over `Rind/Armv7/AesHw.lean`'s
-and `Rind/Armv7/GhashV8.lean`'s restatements of its AES and GHASH proofs, and
+restatements of its AES proofs and `Rind/Armv7/GhashV8.lean`'s GHASH, and
 `neon_partsFor` that NEON's is, over `Rind/Armv7/AesNeon.lean`'s of the vpaes
 and bsaes proofs and `Rind/Armv7/GhashNeon.lean`'s of NEON GHASH's. Under `RunsAesGcm`, that the entry guard passes and the CPU checks
 return, `aes_gcm_new_spec` keys the crypto extension's `Arm`, NEON's, or
@@ -77,7 +86,10 @@ lengths x86_64's refuse with `WrongLength`, so
 `Rind/Armv7/AesGcmApi.lean` and `Rind/Armv7/GcmKey.lean`, which
 `admin/prove` writes from x86_64's, prove the AEAD API's `Key` and
 `aead::gcm::Key` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
-model. The tag check rests on
+model. The GHASH routines take their input's length in 32 bits, so armv7's
+theorems take AAD, and an IV that is not 12 bytes, under 2^32 bytes, as
+every slice on a 32-bit target is but Lean's `usize` does not say. The tag
+check rests on
 `Rind/Armv7/CtEqual.lean`, which derives the compares' statements from the
 axioms `Rind/Armv7/Generated/HolLight.lean` generates from their HOL Light
 proofs; `#bv_axioms` in
@@ -262,7 +274,12 @@ proofs use the bitsliced mode proofs above.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
-transliteration, whose `#guard`s check RFC 3394's and RFC 5649's vectors:
+transliteration, whose `#guard`s check RFC 3394's and RFC 5649's vectors.
+`Rind/CryptolAesKwEq.lean` proves its AES-256 KW and KWP, `kwAE256`, `kwAD256`,
+`kwpAE256` and `kwpAD256`, equal to the cryptol-specs aws-lc-verification
+proves aws-lc's against, cipher and key expansion included. Each takes only the
+lengths Cryptol's types do, which for KWP are plaintexts and ciphertexts below
+`2^32` bytes. No audited spec covers AES-128 or AES-192 key wrap. The theorems:
 
 - `kek_new_spec`: a key that is not the algorithm's length is refused, and
   otherwise the KEK holds it;

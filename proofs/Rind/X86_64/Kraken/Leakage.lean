@@ -31,8 +31,10 @@ theorem observations [Kraken.Labels] {i : Instr} {j} (tr : registers i = some j)
     observe j.val k p post ↔
     (j.val.interp k p (fun a => .done ⟨a, p.upper⟩) (fun pc a => .done ⟨a, pc⟩)).All
       (post ((addrs i s).map .word)) := by
-  unfold registers at tr
-  split at tr
+  rcases Option.or_eq_some_iff.mp tr with tr | ⟨_, tr⟩
+  all_goals
+    first | unfold legacyRegisters at tr | unfold avxRegisters at tr
+    split at tr
   all_goals try split at tr
   all_goals
     simp only [Option.map_eq_some_iff, Option.some.injEq, reduceCtorEq] at tr

@@ -34,6 +34,7 @@ Implementation guidance:
    - Expand `shellcheck` in `quest.toml` / `tools/ci/dispatch.sh` from `sh/*.sh` to every shell script under `tools/` plus `sh/fuzz-seed.sh` (fixing pre-existing shellcheck findings in former `admin/` scripts, including `prove` and `windows-shell`).
 5. **One-time proof cache invalidation (accepted):**
    - Moving `thirdparty/s2n-bignum`, `admin/spec-tests`, `admin/prove*`, and updating `proofs/` / `prove.yml` changes `result_hash` and the Lean verdict key, triggering **one** full HOL Light + Lean rerun on `main` that `release-proved.sh` waits on. Schedule merging this PR away from a release window.
+   - In the same rerun, drop the two copies left in place to keep the proof keys: `admin/prove`'s `portable_cfg` reads `sh/portable.rustflags`, and `prove.yml`'s AppArmor step uses `.github/actions/userns` (which `result_inputs` then hashes).
 6. **Update all callers:**
    - Update `justfile`, `quest.toml`, `.github/workflows/*.yml`, `.github/actions/*/action.yml`, `flake.nix` (`ct-qemu-plugin.c`, comments/hooks), `CONTRIBUTING.md`, `AGENTS.md`, `REVIEW.md`, and `docs/`.
 7. **Validation:** run `just ci --all`, `shellcheck` across all `tools/**/*.sh` and `sh/fuzz-seed.sh`, scoped `pytest` suites, `tools/ci/test-dispatch.sh`, `tools/ci/test-release-attestation.sh`, `tools/ci/test-semver.sh`, `tools/prove/prove quotes`, `tools/prove/prove bytes` (including `test-hol-axioms`), `tools/import/regenerate` fork-manifest check, `sh/fuzz-seed.sh` smoke check, and `cargo nextest run -p rind-aws-lc-rs`.

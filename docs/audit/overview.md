@@ -112,6 +112,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 |---|---|---|---|
 | aws-lc | `3368c472b359` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
+| Rattle | `3237c1496bb7` | `admin/import-proof-quotes` | Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with |
 | BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
 | BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
 | OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
@@ -362,7 +363,15 @@ Hand-written arithmetic no proof covers, by where it came from:
   binds each raw-pointer call to its assembly entry state under the
   `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
-  object bound of 2^63 bytes.
+  object bound of 2^63 bytes. With the crypto extension, GHASH outside the
+  one-pass short path is rind's own PMULL assembly, proven correct and
+  constant-time in Lean.
+  [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
+  its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
+  Both aarch64 SHA-1 routines are proven correct and constant-time on Arm's Sail
+  model for the Linux build's words.
+  [Sha1Binding](../../proofs/Rind/Aarch64/Sha1Binding.lean) binds their calls
+  under `aapcs64_call.sha1`, each with a count of 64-byte blocks, at least one.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`

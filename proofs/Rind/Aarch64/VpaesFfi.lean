@@ -1,6 +1,9 @@
 module
 public import Rind.Aarch64.Abi
 public import Rind.Aarch64.Aes.Funs
+public import Rind.Aarch64.GhashNeonSail
+public import Rind.Aarch64.VpaesModes
+public import Rind.Aarch64.VpaesSetKey
 public import Rind.ValeBytes
 @[expose] public section
 
@@ -246,8 +249,8 @@ theorem new_spec (h : Block) : NeonTable.new h ⦃ t => pair t = ghashTwist (blo
     ↓reduceIte, lift, bind_ok]
   refine aapcs64_call.ghashneon (.init _) _ ?_
   rintro s ⟨pre, key⟩
-  obtain ⟨u, run, post, f⟩ := init_correct s pre
-  refine ⟨_, u, run, ⟨frame_abi f (by decide) (by decide), f.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
+  obtain ⟨t, u, run, post, f⟩ := init_sail.1 () s pre
+  refine ⟨t, u, run, ⟨frame_abi f (by decide) (by decide), f.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
   · rw [post]
     exact rind.asm.write_other _ _ _ _ _ (rind.asm.outside (hx ⟨s.vg.gpr .x0, 16⟩ (by simp)))
   · rw [hr, post, read_write_self, key]
@@ -286,7 +289,7 @@ theorem ghash_spec (H : BitVec 128) (t : NeonTable) (ht : pair t = ghashTwist H)
         m1 := args.m1, m2 := args.m2, input := args.input,
         nonempty := by simpa [Slice.length] using Nat.pos_iff_ne_zero.mp hne,
         count := by simpa [Slice.length] using args.count }
-    obtain ⟨t', u, run, post, f⟩ := gcm_ghash_neon_correct s H _ pre
+    obtain ⟨t', u, run, post, f⟩ := ghash_sail.1 (H, _) s pre
     refine ⟨t', u, run, ⟨frame_abi f (by decide) (by decide), f.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
     · rw [post]
       exact rind.asm.write_other _ _ _ _ _ (rind.asm.outside (hx ⟨s.vg.gpr .x0, 16⟩ (by simp)))

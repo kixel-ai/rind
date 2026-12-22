@@ -103,13 +103,20 @@ vectors the spec passes.
 - That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 signing
   and verification, RSAES-OAEP encryption and decryption, and RSASP1 and RSADP
   by the CRT. `Rind/RsaPssHacl.lean` proves its RSASSA-PSS equal to
-  `Rind/Hacl/RsaPss.lean`'s, signing for keys whose CRT operation computes
-  `m^d mod n` and whose `e` inverts it.
+  `Rind/Hacl/RsaPss.lean`'s, signing for keys that meet RFC 8017's
+  relations with prime factors, whose CRT operation `Rind/RsaCrt.lean` proves
+  equal to `m^d mod n`.
 - That `Rind/HaclAes.lean` transliterates HACL*'s AES-128 and AES-256
   encryption and CTR from `Spec.AES`, `Spec.GaloisField`, `Spec.Agile.Cipher`
   and `Spec.Agile.CTR`, including the loops and byte conversions from
   `Lib.LoopCombinators`, `Lib.Sequence` and `Lib.ByteSequence` at
   [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446).
+- That `Rind/CryptolAesKw.lean` transliterates cryptol-specs' `AES.cry`,
+  `AESKeyWrap.cry` and `AESKeyWrapPadded.cry` at
+  [fba861b858fc](https://github.com/GaloisInc/cryptol-specs/tree/fba861b858fc62e6f77e7bc033d81eff6c0af9df/Primitive/Symmetric/Cipher/Block),
+  the revision aws-lc-verification
+  [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c17/SAW/proof/AES_KW)
+  proves aws-lc's key wrap against, with the Cryptol primitives they use.
 - That `Rind/Hacl/RsaPss.lean` transliterates HACL*'s `specs/Spec.RSAPSS.fst`
   and the library definitions it uses, at the commit it cites.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
@@ -132,7 +139,8 @@ vectors the spec passes.
   `Rind/AesInverse.lean` transliterates FIPS 197's equivalent inverse cipher,
   its inverse S-box and `InvMixColumns` irreducible; and that `Rind/Aes.lean`'s header
   mask is RFC 9001's, `Rind/AesModes.lean`'s CTR and CBC SP 800-38A's with
-  RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's.
+  RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's,
+  proven equal to cryptol-specs' for AES-256 alone.
 - That `Rind/X86_64/Simd.lean`'s and `Rind/Aarch64/Neon.lean`'s intrinsics
   compute what their instructions do beyond the inputs they are tested on.
   For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
@@ -142,8 +150,8 @@ vectors the spec passes.
   by inspection. `Rind/Aarch64/GhashPmull.lean` proves agreement with
   ArmPilot's `PolynomialMult`. This still trusts `admin/import-sail`'s
   replacement of the ASL loop by a fold and leaves decoding unchecked.
-  The vector and fuzz drivers compare PSHUFB at all three widths and Arm
-  TBL against Rust byte indexing. They also observe the SSE2 AES register
+  The vector and fuzz drivers compare PSHUFB at all three widths against
+  Rust byte indexing. They also observe the SSE2 AES register
   load, mask packing and store separately so two reversed operations cannot
   cancel. These comparisons check memory order, not instruction decoding.
   `admin/simd-vectors.rs` runs each x86_64 instruction on the checking

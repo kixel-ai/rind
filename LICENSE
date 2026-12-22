@@ -266,6 +266,16 @@ aws-lc-verification <https://github.com/awslabs/aws-lc-verification>
   License: Apache-2.0. The excerpt directory includes upstream's LICENSE
   and NOTICE files.
 
+Rattle <https://github.com/anthropics/rattle>
+
+  What: the x86 model excerpts under proofs/upstream-statements/rattle,
+  at commit 3237c1496bb7566637d2bacf51c67d8c984d4e56, and their copies in
+  proofs/Rind/X86_64/Rattle.lean, which joins them in one namespace, and
+  in the docstrings of proofs/Rind/X86_64/RattleMatch.lean.
+  Copyright 2026 Anthropic PBC
+  License: Apache-2.0. The excerpt directory includes upstream's LICENSE
+  and NOTICE files.
+
 BoringSSL <https://boringssl.googlesource.com/boringssl>
 
   What: the files under rind/src/low/{x86_64,arm}/boringssl, which
@@ -346,8 +356,9 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   operation and CRT on x86_64 with AVX-512 IFMA, and the Montgomery
   product they call; RSA's R² mod n for a public modulus on x86_64
   with BMI2 and ADX and on aarch64; ML-KEM-768's encapsulation key check and
-  encapsulation on x86_64 and on aarch64 with the SHA-3 instructions,
-  and its key generation and decapsulation on x86_64 with AVX-512;
+  encapsulation on x86_64 and on Apple's aarch64 cores with the SHA-3
+  instructions, and its key generation and decapsulation on x86_64 with
+  AVX-512;
   PBKDF2 on aarch64 over HMAC-SHA1 and HMAC-SHA256 with the crypto
   extension and over HMAC-SHA384 and HMAC-SHA512 with the SHA-512
   instructions; P-256's public key derivation, ECDH, and ECDSA
@@ -378,8 +389,8 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   under proofs/verified-garbage/VerifiedGarbage from the same commit.
   admin/import-vg-models applies rind's BTR correction and taint proof,
   omits SM4-GCM from AES-GCM and changes ML-KEM's vector load lemma.
-  VerifiedGarbage/Artifacts and VgOwned under proofs/verified-garbage
-  adapt the registrations and cleanup proofs, including memory lemmas
+  VgOwned under proofs/verified-garbage
+  adapts the registrations and cleanup proofs, including memory lemmas
   from the FFDH cleanup proof. proofs/Rind/MlDsaSpec.lean adapts
   VerifiedGarbage/Spec/MlDsa.lean to use Rind’s SHAKE functions.
   admin/import-vg-models --tables generates P-256's
@@ -429,6 +440,17 @@ SymCrypt <https://github.com/microsoft/SymCrypt>
   at commit c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be.
   Copyright (c) Microsoft Corporation. All rights reserved.
   License: MIT.
+
+cryptol-specs <https://github.com/GaloisInc/cryptol-specs>
+
+  What: the Lean specification in proofs/Rind/CryptolAesKw.lean, from
+  Primitive/Symmetric/Cipher/Block's AES.cry, AESKeyWrap.cry and
+  AESKeyWrapPadded.cry at commit
+  fba861b858fc62e6f77e7bc033d81eff6c0af9df, which upstream has since put
+  under its LICENSE.
+  Copyright (c) 2010-2018, Galois Inc.
+  Copyright (c) 2020, Galois Inc.
+  License: BSD-3-Clause.
 
 SPHINCS+ <https://github.com/sphincs/sphincsplus>
 
@@ -729,6 +751,7 @@ SOFTWARE.
 BSD 3-Clause license
 -------------------------------------
 
+Copyright (c) 2013-2019 Galois Inc. All rights reserved.
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
 Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.

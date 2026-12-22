@@ -208,6 +208,7 @@ theorem parse : hypotheses_of% constructors.parse := by
   change high.hpke.DhKem.parse constructors.x25519 emptyBytes ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
   rw [setup.recipient_length _ _ (by decide), WP.spec_ok]
 
+-- BEGIN x86_64
 theorem from_bytes (h : Runs) : hypotheses_of% constructors.from_bytes := by
   refine ⟨dhKem, emptyBytes, h.1, fun r => r = .Err (.KeyRejected .WrongLength), ?_, trivial⟩
   change constructors.liftKey (high.hpke.DhKem.pair constructors.p521)
@@ -217,12 +218,30 @@ theorem from_bytes (h : Runs) : hypotheses_of% constructors.from_bytes := by
   intro r hr
   rw [ite_eq_right (by decide)] at hr
   simp [hr]
+-- END x86_64
+/- BEGIN aarch64
+theorem from_bytes (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.from_bytes := by
+  refine ⟨x, emptyBytes, h.1, fun r => r = .Err (.KeyRejected .WrongLength), ?_, trivial⟩
+  change constructors.liftKey (high.hpke.DhKem.pair constructors.x25519)
+    (high.agreement.PrivateKey.from_scalar .X25519 emptyBytes) ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
+  unfold constructors.liftKey
+  apply WP.spec_bind (x25519_from_scalar h hc emptyBytes)
+  intro r hr
+  rw [ite_eq_right (by decide)] at hr
+  simp [hr]
+END aarch64 -/
 
 theorem load_x25519 (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.load_x25519 :=
   ⟨x, secret, none, h, hc, rfl, trivial⟩
 
+-- BEGIN x86_64
 theorem load_nist (h : Runs) : hypotheses_of% constructors.load_nist :=
   ⟨dhKem, emptyBytes, constructors.p521, h.1, rfl, n521, p521Key, p521_from_scalar h, trivial⟩
+-- END x86_64
+/- BEGIN aarch64
+theorem load_nist (h : Runs) (hv : RunsP256) : hypotheses_of% constructors.load_nist :=
+  ⟨p256, emptyBytes, constructors.p256, h.1, rfl, n256, p256Key, p256_from_scalar h hv, trivial⟩
+END aarch64 -/
 
 theorem derive_x25519 (h : Runs) (hc : NoCurveIfma) (h2 : Sha256Checks) :
     hypotheses_of% constructors.derive_x25519 :=
@@ -292,10 +311,11 @@ theorem pq_decap_result : hypotheses_of% setup.pq_decap_result := by
   obtain ⟨key, _⟩ := kem.key512
   exact ⟨ciphertext, _, key, _, .ml512 _, mlPub key, trivial⟩
 
-theorem mlkem_seed (h : Runs) : hypotheses_of% setup.mlkem_seed := by
+theorem mlkem_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()) :
+    hypotheses_of% setup.mlkem_seed := by
   obtain ⟨key, _⟩ := kem.key512
   let kept : high.hpke.MlKem512Private := {key with seed := ⟨Array.repeat 64#usize 0#u8, 1#u64⟩}
-  exact ⟨_, h, .ML_KEM_512, kept, .ml512 _, mlPub kept, by change 1#u64 ≠ 0#u64; decide, trivial⟩
+  exact ⟨_, h, held, .ML_KEM_512, kept, .ml512 _, mlPub kept, by change 1#u64 ≠ 0#u64; decide, trivial⟩
 
 theorem mlkem_bad_length : hypotheses_of% setup.mlkem_bad_length := by
   obtain ⟨key, _⟩ := kem.key512
@@ -474,8 +494,9 @@ private abbrev wingKey : high.hpke.XWingPrivate :=
   let dk : XWingApi.mlkem.DecapKey := ⟨ek, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), zero⟩
   ⟨⟨Array.repeat 4#usize 0#u64, zero, dk⟩, ⟨⟨Array.repeat 1216#usize 0#u8, zero, ek⟩⟩, ⟨zero, 1#u64⟩⟩
 
-theorem xwing_seed (h : Runs) : hypotheses_of% setup.xwing_seed :=
-  ⟨h, wingKey, ⟨wing, .XWing wingKey.public⟩, by decide, trivial⟩
+theorem xwing_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()) :
+    hypotheses_of% setup.xwing_seed :=
+  ⟨h, held, wingKey, ⟨wing, .XWing wingKey.public⟩, by decide, trivial⟩
 
 theorem xwing_bad_length : hypotheses_of% setup.xwing_bad_length :=
   ⟨emptyBytes, wingKey, ⟨wing, .XWing wingKey.public⟩, by decide, trivial⟩

@@ -14,6 +14,10 @@ namespace rind.armv7
 /-- The entry guard every operation holds, which changes no value. -/
 opaque low.entry.Entry : Type
 
+/-- The data-independent timing guard, which ML-DSA enters and which does
+nothing on armv7. The API theorems assume entry returns. -/
+opaque low.mcdt.Mcdt : Type
+
 /-- A hash context's own functions, called directly by `DigestDispatch`. -/
 @[reducible] def high.digest.Ops (_C : Type) : Type := Unit
 

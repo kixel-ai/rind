@@ -3,6 +3,7 @@ public import Rind.X86_64.Kraken.Moves
 public import Rind.X86_64.Kraken.Alu
 public import Rind.X86_64.Kraken.Adx
 public import Rind.X86_64.Kraken.Cmov
+public import Rind.X86_64.Kraken.Multiply
 
 @[expose] public section
 namespace Rind.X86_64.Ground
@@ -134,6 +135,8 @@ inductive PackedRead (m : Mem) (a : AddrExpr) : Instr → _root_.Instr → Prop
       (.avx .W64 .W128 (.por (.avx (x d)) (.mem a)))
   | and (d : Xmm) : PackedRead m a (.xload .pand d m)
       (.avx .W64 .W128 (.pand (.avx (x d)) (.mem a)))
+  | andn (d : Xmm) : PackedRead m a (.xload .pandn d m)
+      (.avx .W64 .W128 (.pandn (.avx (x d)) (.mem a)))
   | shuffle (d : Xmm) : PackedRead m a (.xload .pshufb d m)
       (.avx .W64 .W128 (.pshufb (.avx (x d)) (.mem a)))
   | vadd (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpaddd l d r m)
@@ -225,7 +228,7 @@ theorem PackedRead.transfer [Kraken.Labels] {m a i j} (f : PackedRead m a i j)
     (e : exec i s = some t) (ea : a.interp (address_size := ⟨.W64⟩) k.regs p = m.ea s.vg) :
     Transfer p (run j k p) (m.ea s.vg) (Result k t p.upper) := by
   cases f with
-  | add d | addW d | xor d | or d | and d | shuffle d =>
+  | add d | addW d | xor d | or d | and d | andn d | shuffle d =>
     simp only [exec, VG.X86_64.State.load128] at e
     split at e <;> try contradiction
     rename_i aligned
@@ -369,6 +372,20 @@ private theorem setWidth64_high (x : BitVec 64) :
 inductive IsaRead (m : MemOp) (a : AddrExpr) : Rind.X86_64.Instr → _root_.Instr → Prop
   | vmovq (d : Xmm) : IsaRead m a (.vload .vmovq d m)
       (.avx .W64 .W128 (.vmovIn .W64 (x d) (.mem a)))
+  | mul : IsaRead m a (.mulMem m) (.regular .W64 .W64 (.mul (.mem a)))
+  | imul (d : Gpr) : IsaRead m a (.imulMem d m)
+      (.regular .W64 .W64 (.imul none (.reg (g d)) (.mem a)))
+
+/-- RindIsa routes the loaded factor through RDX, which the product overwrites. -/
+private theorem mulLoaded (s : Cpu) (b : BitVec 64) :
+    let hi := BitVec.ofNat 64 ((s.gpr .rax).toNat * b.toNat / 2^64)
+    VG.X86_64.execMul .rdx (s.setReg .rdx b) =
+      ((s.setFlags (some (hi != 0)) (some (hi != 0)) none none).setReg .rax
+        (BitVec.ofNat 64 ((s.gpr .rax).toNat * b.toNat))).setReg .rdx hi := by
+  simp only [VG.X86_64.execMul, VG.X86_64.State.setReg, VG.X86_64.State.setFlags]
+  congr 1
+  funext r
+  cases r <;> rfl
 
 set_option exponentiation.threshold 512 in
 theorem IsaRead.access {m : MemOp} {w : Width} {i j}
@@ -400,5 +417,41 @@ theorem IsaRead.access {m : MemOp} {w : Width} {i j}
     simp only [VG.Mem.readW] at rel
     rw [setWidth64_low, setWidth64_high]
     simpa [join, v, VG.X86_64.State.setV, BitVec.setWidth_eq, h.bytes.load b] using rel
+  | mul =>
+    simp only [Rind.X86_64.exec, VG.X86_64.State.load64] at e
+    split at e <;> try contradiction
+    rename_i hr
+    have b := h.regions _ _ hr
+    simp only [Option.map_some, Option.some.injEq] at e
+    subst t
+    have rax : k.regs.get (.low .rax .W64) = s.vg.gpr .rax := h.read64 .rax
+    refine ⟨s.vg.ea m, rfl, ?_⟩
+    simp only [run, Instr.interp, Operation.interp, RegOrMem.interp, MachineData.load,
+      Width.bytes, h.ea m w hw p, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b,
+      readBits, rax]
+    apply transferWith (.inl rfl) b.bound
+    erw [mulOverflow]
+    simp only [BitVec.unsigned, Int.shiftRight_eq_div_pow, ← Int.natCast_mul, ← Int.natCast_ediv,
+      BitVec.ofInt_natCast]
+    refine .flag fun sf => .flag fun zf => .flag fun af => .flag fun pf => .done ?_
+    refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+    dsimp only
+    rw [mulLoaded]
+    exact ((productFlags h.toRelated _ sf zf af pf).write .rax _).write .rdx _
+  | imul d =>
+    simp only [Rind.X86_64.exec, VG.X86_64.State.load64] at e
+    split at e <;> try contradiction
+    rename_i hr
+    have b := h.regions _ _ hr
+    simp only [Option.map_some, Option.some.injEq, BitVec.ofInt_mul, BitVec.ofInt_toInt] at e
+    subst t
+    refine ⟨s.vg.ea m, rfl, ?_⟩
+    simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
+      MachineData.load, MachineData.set, Width.bytes, h.ea m w hw p, h.read64,
+      BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b, readBits]
+    apply transferWith (.inl rfl) b.bound
+    refine .flag fun sf => .flag fun zf => .flag fun af => .flag fun pf => .done ?_
+    exact ⟨rfl, rfl, fun _ => id, (productFlags h.toRelated _ sf zf af pf).write d _,
+      h.bytes, h.regions⟩
 
 end Rind.X86_64.Ground

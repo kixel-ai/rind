@@ -6,6 +6,9 @@ edition = "2024"
 rust-version = "1.95"
 publish = false
 
+[package.metadata.rind]
+role = "internal"
+
 [dependencies]
 rind = { path = "../rind" }
 

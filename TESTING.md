@@ -304,7 +304,9 @@ secret names a zeroing test, or says why it has none.
   [init](proofs/hol-light/armv7/gcm_init_v8.ml) and
   [update](proofs/hol-light/armv7/gcm_ghash_v8.ml); BINSEC: `test::binsec::ct_binsec_aes_gcm`,
   using the [aarch64 NEON GHASH update contract](proofs/Rind/Aarch64/GhashNeonCt.lean). Lean
-  also proves the traces of NEON GHASH setup and the VPAES calls listed below; qemu on
+  also proves the traces of NEON GHASH setup, of
+  [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean) and of the VPAES calls
+  listed below; qemu on
   loongarch64: `test::qemu::ct_qemu_aes_gcm`
 - **Zeroing** `zeroing::aead`
 
@@ -336,7 +338,8 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, VG's SVE2 and NEON seal and open:
   `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`; aws-lc's NEON routines are covered in [ChaCha20Poly1305Asm](proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean).
   The IFMA and NEON wrappers run in `low::x86_64::chacha20poly1305::ct_binsec_chacha20poly1305_ifma`
-  and `test::binsec::ct_binsec_chacha20_poly1305_neon`.
+  and `test::binsec::ct_binsec_chacha20_poly1305_neon`, and both Poly1305 updates' in
+  `low::x86_64::poly1305::test::ct_binsec_poly1305_vg`.
   BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, incremental sealing with 1024- and
   1089-byte pieces on x86_64 (AVX2 where available) and aarch64 (scalar) in
   `test::binsec::ct_binsec_chacha20_poly1305_sealer`, and on aarch64 the Rust around VG's SVE2
@@ -480,7 +483,8 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: `unit::high::digest::secret_message`, each x86_64 path
   `low::x86_64::sha1::paths_match_generic`; SDE and qemu: through HMAC; BINSEC:
   `test::binsec::ct_binsec_digest`; proof: the branch and memory-access traces of armv7's
-  [crypto-extension, NEON, and integer routines](proofs/hol-light/armv7/sha1_armv4.ml); qemu on
+  [crypto-extension, NEON, and integer routines](proofs/hol-light/armv7/sha1_armv4.ml) and aarch64's
+  [crypto-extension and scalar routines](proofs/Rind/Aarch64/Sha1Sail.lean); qemu on
   loongarch64: `test::qemu::ct_qemu_digest`
 - **Zeroing** none: a digest context is not wiped
 
@@ -720,16 +724,15 @@ secret names a zeroing test, or says why it has none.
   rind's arithmetic on a key VG generated; proof: on aarch64 except rejection sampling, and on
   x86_64 only for reduction, s2n-bignum's _SAFE theorems, for the routines
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean:
-  [verified-garbage’s four aarch64 encapsulation
-  routines](proofs/Rind/Aarch64/VgMlKem768Ct.lean) with both Keccak variants and with or without
-  H(ek); qemu: `mid::mlkem::ct_qemu_mlkem`, on aarch64 and on loongarch64's portable backend,
-  and verified-garbage's aarch64 encapsulation, `mid::mlkem::ct_qemu_mlkem768_vg` and, for the
-  Keccak variant only Apple's cores pick,
+  [verified-garbage’s two aarch64 encapsulation
+  routines](proofs/Rind/Aarch64/VgMlKem768Ct.lean), with and without H(ek);
+  qemu: `mid::mlkem::ct_qemu_mlkem`, on aarch64 and on loongarch64's portable backend,
+  and verified-garbage's aarch64 encapsulation,
   `low::aarch64::mlkem768_vg::ct_qemu_mlkem768_keccak_sha3`; SDE, its AVX-512 routines:
   `low::x86_64::mlkem768_vg::ct_sde_mlkem768_encaps`,
   `low::x86_64::mlkem768_vg::ct_sde_mlkem768_keygen`,
   `low::x86_64::mlkem768_vg::ct_sde_mlkem768_decaps`;
-  BINSEC: `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` for the key check and four encapsulation calls
+  BINSEC: `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` for the key check and both encapsulation calls
   with the routines stubbed by their contracts, `test::binsec::ct_binsec_mlkem512`,
   `test::binsec::ct_binsec_mlkem768`, `test::binsec::ct_binsec_mlkem1024` (re-encryption reaches
   the 10- and 4-bit compression wrappers for ML-KEM-512 and ML-KEM-768, 11- and 5-bit for
@@ -1227,7 +1230,8 @@ that runs only with SHA3; `sh/subshell.sh ct-qemu-loongarch64 --
 admin/ct-qemu --target loongarch64-unknown-linux-gnu` those of the portable
 backend on loongarch64, which valgrind has no port for; and `sh/subshell.sh binsec -- admin/ct-binsec
 [--exact] [test]` has BINSEC prove the region of each `ct_binsec_...` test
-constant time for every secret, symbolically. None of them but BINSEC, which
+constant time for every secret, symbolically. Its `--check`, which `just ci` runs,
+only checks that each imported verified-garbage routine has a contract and a region. None of them but BINSEC, which
 sees divisions, can see an instruction whose timing depends on its
 operands, so `admin/ct-vartime`, which runs nightly,
 scans its release builds for every architecture it builds for, and its
@@ -1274,10 +1278,39 @@ public division. Set `CARGO_PROFILE_RELEASE_LTO=fat` and
 against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
 workflow runs it on GitHub's runners, and a shared host adds noise that no gate
 removes.
-`sh/subshell.sh prove -- admin/prove` checks rind's HOL Light proofs of
+`just prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
-On aarch64 macOS, `sh/subshell.sh prove -- admin/prove lean` translates
+
+Run a local proof with `just prove <arguments>`, such as `just prove lean` or
+`just prove lean Rind.X86_64.AesGcm`. It runs `sh/subshell.sh prove --
+admin/prove <arguments>` under `quest gate` with a 12-hour deadline, so do not
+gate it again: the gate's default deadline also counts the wait for a Lean slot.
+In an agent session, start it in the background with the longest timeout the
+harness allows, since the harness counts that wait too.
+
+A run's own time budget, 4 hours unless `RIND_PROVE_BUDGET_MINUTES` says
+otherwise, starts when it takes its slot. The exit status is the run's own,
+except when its last line says that time ran out:
+
+| Exit status | Last line | Meaning |
+| ---: | --- | --- |
+| 75 | `timed out after waiting … for a Lean slot` | No Lean proof ran. The wait may last 11 hours from the start, less the budget. |
+| 124 | `timed out while proving` | The budget ran out. |
+
+A signal from anything else, such as the gate's deadline or the harness, makes a
+run that is proving, or waiting on Linux, say `stopped from outside` and which it
+was. One stopped before it asks for a slot, or killed outright, says nothing
+more. None of these is a proof failure.
+
+One user's local Lean runs take turns across checkouts. On Linux two run at
+once when each has a memory cap and the host has room for both to grow to it
+(`admin/memory-budget --lean-slot`). `sh/subshell.sh prove` and, inside
+`quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`). An
+uncapped run, or one from a checkout before the second slot, runs alone or
+beside a run already admitted. A waiting run says why it waits.
+
+On aarch64 macOS, `just prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,
 which need an x86_64 CPU with AVX2, and the LRAT certificate check, which
 needs Linux. It reports both omissions, exits nonzero and computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are

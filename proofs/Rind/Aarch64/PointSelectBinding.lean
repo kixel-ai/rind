@@ -2,6 +2,7 @@ module
 public import Rind.Abi
 public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.PointSelectLayout
+public import Rind.Aarch64.SailCallLayout
 public import VerifiedGarbage.TCB.AArch64.Target
 @[expose] public section
 
@@ -43,7 +44,7 @@ structure Arguments (table : Slice U64) (index : U8) (s : S) : Prop where
 
 /-- Rust reads `z` back from X0's 18 words. -/
 def call (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8) :
-    abi.Call Rind.AArch64.isa (Std.Array U64 18#usize) where
+    ArmPilot.Routine.SailCall (Std.Array U64 18#usize) where
   rust := low.aarch64.bignum_point_select.bignum_aff_point_select_p521 z table index
   code := Rind.AArch64.PointSelect.prog
   entry := Arguments table index
