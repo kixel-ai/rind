@@ -2985,6 +2985,25 @@ def decode_sli_advsimd_aarch64_instrs_vector_shift_left_insert_simd (Rd : (BitVe
   let shift := ((BitVec.toNat (immh ++ immb)) - esize)
   (execute_aarch64_instrs_vector_shift_left_insert_sisd d datasize elements esize n shift)
 
+def execute_aarch64_instrs_integer_arithmetic_mul_widening_32_64 (a : Nat) (d : Nat) (datasize : Nat) (destsize : Nat) (m : Nat) (n : Nat) (sub_op : Bool) (is_unsigned : Bool) : SailM Unit := do
+  let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )
+  let operand2 ← (( do (X_read m datasize) ) : SailM (BitVec datasize) )
+  let operand3 ← (( do (X_read a destsize) ) : SailM (BitVec destsize) )
+  if sub_op || !is_unsigned then reject else pure ()
+  let result := operand3.toNat + operand1.toNat * operand2.toNat
+  (X_set d 64 (BitVec.ofNat 64 result))
+
+def decode_umaddl_aarch64_instrs_integer_arithmetic_mul_widening_32_64 (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Ra : (BitVec 5)) (o0 : (BitVec 1)) (Rm : (BitVec 5)) (U : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let a := (BitVec.toNat Ra)
+  let destsize := 64
+  let datasize := 32
+  let sub_op : Bool := (o0 == 1#1)
+  let is_unsigned : Bool := (U == 1#1)
+  (execute_aarch64_instrs_integer_arithmetic_mul_widening_32_64 a d datasize destsize m n sub_op is_unsigned)
+
 def execute_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_single (d : Nat) (datasize : Nat) (elements : Nat) (esize : Nat) (m : Nat) (minimum : Bool) (n : Nat) (is_unsigned : Bool) : SailM Unit := do
   let operand1 ← V_read n datasize
   let operand2 ← V_read m datasize
@@ -3532,12 +3551,14 @@ def run : Fields → SailM Unit
   | .sha512su1 Rd Rn Rm => decode_sha512su1_advsimd_aarch64_instrs_vector_crypto_sha512_sha512su1 Rd Rn Rm
   | .shl Rd Rn immb immh Q => decode_shl_advsimd_aarch64_instrs_vector_shift_left_simd Rd Rn immb immh Q
   | .sli Rd Rn immb immh Q => decode_sli_advsimd_aarch64_instrs_vector_shift_left_insert_simd Rd Rn immb immh Q
+  | .umaddl Rd Rn Ra o0 Rm U => decode_umaddl_aarch64_instrs_integer_arithmetic_mul_widening_32_64 Rd Rn Ra o0 Rm U
   | .umin Rd Rn o1 Rm size U Q => decode_umin_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_max_min_single Rd Rn o1 Rm size U Q
   | .smlal Rd Rn o1 Rm size U Q => decode_smlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum Rd Rn o1 Rm size U Q
   | .smlsl Rd Rn o1 Rm size U Q => decode_smlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum Rd Rn o1 Rm size U Q
   | .umlal Rd Rn o1 Rm size U Q => decode_smlal_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_accum Rd Rn o1 Rm size U Q
   | .umulh Rd Rn Ra Rm U => decode_umulh_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi Rd Rn Ra Rm U
   | .smull Rd Rn Rm size U Q => decode_smull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product Rd Rn Rm size U Q
+  | .umull Rd Rn Rm size U Q => decode_smull_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_disparate_mul_product Rd Rn Rm size U Q
   | .sqdm Rd Rn Rm size U Q => decode_sqdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_simd Rd Rn Rm size U Q
   | .sqrdm Rd Rn Rm size U Q => decode_sqdmulh_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_doubling_simd Rd Rn Rm size U Q
   | .sqdmE Rd Rn H op Rm M L size Q => decode_sqdmulh_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_high_simd Rd Rn H op Rm M L size Q

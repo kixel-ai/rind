@@ -30,7 +30,7 @@ private theorem ghash_preservesX30 : PreservesX30 GhashPmull.prog GhashPmullPre 
 theorem ghashPmullInit (h : LoadedCode im GhashPmull.init p) :
     ReturnedConstant im GhashPmull.init p InitPre (Agree [] ⟨3, false⟩) :=
   (proven_loaded (x := proven[31]) (Pre := InitPre) (List.getElem_mem _) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) h init_preservesX30).constant
+    (by decide +kernel) h init_preservesX30).constant
     fun s₁ s₂ t₁ t₂ s₁' s₂' _ _ pub e e' =>
       init_constant_time s₁ s₂ t₁ t₂ s₁' s₂' trivial trivial pub e e'
 
@@ -38,7 +38,7 @@ theorem ghashPmullInit (h : LoadedCode im GhashPmull.init p) :
 theorem ghashPmull (h : LoadedCode im GhashPmull.prog p) :
     ReturnedConstant im GhashPmull.prog p GhashPmullPre (Agree [] ⟨0xf, false⟩) :=
   (proven_loaded (x := proven[32]) (Pre := GhashPmullPre) (List.getElem_mem _) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) h ghash_preservesX30).constant
+    (by decide +kernel) h ghash_preservesX30).constant
     fun s₁ s₂ t₁ t₂ s₁' s₂' _ _ pub e e' =>
       constant_time s₁ s₂ t₁ t₂ s₁' s₂' trivial trivial pub e e'
 

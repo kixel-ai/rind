@@ -18,8 +18,8 @@ meta import Rind.Aarch64.RindSail
 # Proven AArch64 routines in Sail
 
 Every inline block and every call-free function in rind's AArch64 registry
-except the Argon2 compressions use only instructions refined against Sail. The Argon2 pair awaits
-UMULL and UMLAL. A placement certificate (`Layout`) for its image then
+uses only instructions refined against Sail. A placement certificate
+(`Layout`) for its image then
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`). The
 emitted words of most call-free functions follow the generic layout that
 `placed` checks, so their loaded words alone supply it (`proven_loaded`), and
@@ -38,15 +38,8 @@ state these lifts for the machines' own word-by-word runs.
 namespace ArmPilot.Routine
 open VG Rind.AArch64
 
-/-- UMULL and UMLAL still need Sail word refinements. -/
-def pending : List String :=
-  ["rind::low::aarch64::argon2::neon",
-   "rind::low::aarch64::argon2::sha3"]
-
-/-- Pin the exact gap so either new unsupported code or a newly covered
-pending routine requires updating the lift. -/
-theorem proven_supported :
-    (proven.filter fun x => callFree x.prog && !supportedCode x.prog).map (·.path) = pending := by
+/-- Every call-free function uses only instructions refined against Sail. -/
+theorem proven_supported : proven.all fun x => !callFree x.prog || supportedCode x.prog := by
   decide +kernel
 
 /-- Only VPAES's callers use calls. -/
@@ -73,14 +66,11 @@ variable {im : Image} {p r : Addr}
 abbrev Ret (im : Image) (r : Addr) : Prop := im.fetch r = some (.ofNat 32 AArch64.retWord)
 
 theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
-    (ready : x.path ∉ pending) (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
+    (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
     (ret : Ret im r) :
     Returned im x.prog p Pre := by
   have ok : supportedCode x.prog := by
-    by_contra h
-    apply ready
-    rw [← proven_supported]
-    exact List.mem_map.mpr ⟨x, List.mem_filter.mpr ⟨hx, by simp [flat, h]⟩, rfl⟩
+    simpa [flat] using List.all_eq_true.mp proven_supported x hx
   exact (layout.lifted ok flat).returned preserve ret
 
 -- Every call-free function follows the generic layout. Compiled evaluation
@@ -89,10 +79,10 @@ theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) 
 
 /-- A placed call-free function lifts through RET from its loaded words alone. -/
 theorem proven_loaded {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
-    (ready : x.path ∉ pending) (fits : placed x.prog) (load : LoadedCode im x.prog p)
+    (fits : placed x.prog) (load : LoadedCode im x.prog p)
     (preserve : PreservesX30 x.prog Pre) : Returned im x.prog p Pre := by
   obtain ⟨_, layout, ret⟩ := load.function fits
-  exact proven_returned hx flat ready layout preserve ret
+  exact proven_returned hx flat layout preserve ret
 
 theorem provenBlocks_lifted {x : String × Prog isa} (hx : x ∈ provenBlocks)
     (layout : Layout im x.2 p r) : Lifted im x.2 p r :=

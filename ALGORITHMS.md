@@ -160,7 +160,7 @@ verified-garbage's routines re-encoded for it ?.
   on x86_64, of the Poly1305 ones.
 - Without AVX2, ML-DSA runs a Rust port of [mldsa-native]'s C. Its CBMC
   proofs cover the C. Rind proves the ported polynomial arithmetic in Lean
-  through the API on x86_64 and the portable backend.
+  through the API on x86_64, armv7 and the portable backend.
   [libcrux]'s ML-DSA measured slower at every parameter set, with AVX2
   and on the portable backend (see [ML-DSA](#ml-dsa)).
 
@@ -187,7 +187,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | SHA-1 | rind | aws-lc | aws-lc ✓ | rind |
 | SHA-256 | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ |
 | SHA-384, SHA-512, SHA-512/256 | verified-garbage ? | aws-lc ✓ | aws-lc ✓ | aws-lc ✓, except rind's rolled loop ? on 32-bit microcontrollers |
-| SHA3-256, SHA3-384, SHA3-512 | s2n-bignum ✓ + Graviola |  | OpenSSL ⚡ + Graviola | rind + Graviola |
+| SHA3-256, SHA3-384, SHA3-512 | s2n-bignum ✓ + Graviola |  | OpenSSL ? + Graviola | rind + Graviola |
 | HMAC | Graviola ⚡ |  |  |  |
 | HKDF | rind ⚡ |  |  |  |
 | HPKE, over the rows it builds on | rind |  |  |  |
@@ -200,10 +200,10 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | P-256 ECDH, ECDSA | verified-garbage ? + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ? + Graviola ✓ + verified-garbage ? |  | fiat-crypto ✓ + rind ? + Graviola ✓ | fiat-crypto ✓ + rind |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ? |  | fiat-crypto ✓ + rind ? | fiat-crypto ✓ + rind |
-| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ |  | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ✓ + rind ? + Graviola ✓ |
-| ML-KEM-768 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ + verified-garbage ? | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ✓ + rind ? + Graviola ✓ |
+| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ |  | mlkem-native ? + OpenSSL ? + Graviola ⚡ | mlkem-native ✓ + rind ? + Graviola ✓ |
+| ML-KEM-768 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ + verified-garbage ? | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ? + OpenSSL ? + Graviola ⚡ | mlkem-native ✓ + rind ? + Graviola ✓ |
 | X-Wing, over the rows it builds on | rind ? |  | rind | rind ? |
-| ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ? |  | mldsa-native ⚡ + OpenSSL ⚡ | mldsa-native ? + rind ? |
+| ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ? |  | mldsa-native ? + OpenSSL ? | mldsa-native ? + rind ? |
 | SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + rind ? | SPHINCS+ ✓ + rind ? | SPHINCS+ + rind | SPHINCS+ ✓ + rind ? (64-bit) |
 | RSA signatures, OAEP, key generation | s2n-bignum ✓ + aws-lc ⚡ + Graviola ⚡ + verified-garbage |  | aws-lc ✓ (Montgomery multiplication) + Graviola ⚡ + rind ⚡ | Graviola ⚡ + rind ⚡ |
 
@@ -433,9 +433,9 @@ including the proof and test inputs that differ from the shipped code.
   of memory safety and coefficient bounds for its C. They do not cover rind's port, which rind's
   tests check against s2n-bignum's routines, [Wycheproof], ACVP, and aws-lc-rs.
   [Lean](proofs/README.md) proves the Rust construction through Aeneas over s2n-bignum's routines on
-  aarch64 and x86_64 with AVX2, and over the translated Rust arithmetic on x86_64 without AVX2 and
-  the portable backend. The armv7 proof remains open. Lean checks agreement with
-  pyca/verified-garbage's transcription of FIPS 204. The specification remains unaudited.
+  aarch64 and x86_64 with AVX2, and over the translated Rust arithmetic on x86_64 without AVX2,
+  armv7 and the portable backend. Lean checks agreement with pyca/verified-garbage's transcription
+  of FIPS 204. The specification remains unaudited.
 
 ### [SymCrypt](https://github.com/microsoft/SymCrypt)
 
@@ -1611,17 +1611,18 @@ checks, and unpacking.
 
 x86_64 CPUs without AVX2, armv7, and the portable backend run a Rust port of
 mldsa-native's portable C arithmetic. Both transforms use counted loops
-with fixed layer sizes. On x86_64 and the portable backend,
+with fixed layer sizes. On all three,
 [Lean](proofs/Rind/X86_64/MlDsaPortableNtt.lean) checks their roots,
 butterflies and coefficient bounds against FIPS 204 Algorithms 41 and 42.
 
-On x86_64 with or without AVX2, aarch64 and the portable backend,
+On x86_64 with or without AVX2, aarch64, armv7 and the portable backend,
 [the Lean proofs](proofs/README.md) cover all three parameter sets from
 the API through key generation, expanded private key loading, signing and
 verification. Streaming feeds the same message representative to signing
 and verification as a single slice whenever the concatenation fits in one.
 The proofs rely on the FIPS 204 specification in `Rind.MlDsaSpec`, which
-still awaits audit.
+still awaits audit, and on armv7 on the unaudited AArch32 model under its
+Keccak-f and constant-time compares.
 
 Against split slices on a Core Ultra 7 270K Plus, the fixed-size loops
 cut portable verification time by 1.8-3.0% and instructions by 2.1-2.4%.

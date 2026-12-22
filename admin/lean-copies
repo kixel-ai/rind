@@ -70,6 +70,9 @@ Rind.Portable.MlKem.FunsExternal Rind.Armv7.MlKem.FunsExternal
 Rind.Portable.MlKemRoutines Rind.Armv7.MlKemRoutines
 Rind.Portable.MlKemLayout Rind.Armv7.MlKemLayout
 Rind.Portable.MlKem Rind.Armv7.MlKem
+Rind.Portable.MlDsa.TypesExternal Rind.Armv7.MlDsa.TypesExternal
+Rind.Portable.MlDsa.AssemblyExternal Rind.Armv7.MlDsa.AssemblyExternal
+Rind.Portable.MlDsaRoutines Rind.Armv7.MlDsaRoutines
 Rind.Armv7.CtrBlocks Rind.Aarch64.CtrBlocks
 Rind.Aarch64.SlhDsaGlue Rind.Portable.SlhDsaGlue
 Rind.Aarch64.SlhDsaGlueSpec Rind.Portable.SlhDsaGlueSpec

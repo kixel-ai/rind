@@ -150,6 +150,9 @@ def vg_listing(tools, path, out, symbol, objects):
             body = functions[name]
             if raw != struct.pack(f"<{len(body.words)}I", *body.words):
                 fail(f"{name}: release object differs from Lean assembly")
+            # A table private to its object is named by its own section, whose
+            # start the bytes above are checked against.
+            relocs = {i: (k, t.removeprefix(".rodata.")) for i, (k, t) in relocs.items()}
             if relocs != {i: (k, symbol(t)) for i, (k, t) in body.relocs.items()}:
                 fail(f"{name}: release relocations differ from Lean assembly")
     return functions, roots, tables

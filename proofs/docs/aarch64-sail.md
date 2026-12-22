@@ -17,14 +17,14 @@ ADRP on the target page to satisfy the signed displacement bound.
   widths of register and immediate ADD/SUB, flag-setting register forms,
   ADC/SBC with and without flags, ADD from SP, conditional selects
   and negation, CCMP, register logic and rotates, TST, EXTR, MOVK, MOVZ, MOVN,
-  REV, LSL, LSR, MUL, MADD and UMULH. Memory forms include unsigned scaled
+  REV, LSL, LSR, MUL, MADD, UMULL and UMULH. Memory forms include unsigned scaled
   LDR/STR, SP-relative LDR/STR, bytes, Q registers, 64-bit LDP/STP
   and STP Q with offsets from 0 to 1008 in steps of 16. Both store sources
   may name the same register.
   AdvSIMD includes MOVI, DUP, INS, bitwise logic and selects, ADD/SUB,
   comparisons, UMIN, ADDV, UADDLV, shifts and shift inserts, REV, ZIP,
   UZP, TRN, TBL/TBX, EXT and UMOV. It covers 16- and 32-bit lane
-  MUL/MLA/MLS and SQDMULH, 16-bit SQRDMULH and UMLAL, indexed
+  MUL/MLA/MLS and SQDMULH, 16-bit SQRDMULH, 32-bit UMULL, 16- and 32-bit UMLAL, indexed
   halfword products, both halves of byte and 64-bit polynomial
   multiplication, AESE, AESMC, the SHA-1, SHA-256 and
   SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
@@ -95,9 +95,9 @@ A call-free program reads no environment inputs, so
 [RindSail.lean](../Rind/Aarch64/RindSail.lean) lifts each of its model runs,
 and any model constant-time theorem, to Sail through an optional final RET,
 with the x30-preservation precondition carried through the boundary.
-[RindRoutines.lean](../Rind/Aarch64/RindRoutines.lean) checks instruction support
-for registered blocks and call-free functions. Its registry guards pin
-the unsupported functions and VPAES callers. A function lift through RET
+[RindRoutines.lean](../Rind/Aarch64/RindRoutines.lean) proves that every
+registered block and call-free function is supported, and its registry guard
+pins the VPAES callers. A function lift through RET
 also requires a checked model x30-preservation theorem under its precondition.
 
 [RindPlacement.lean](../Rind/Aarch64/RindPlacement.lean) separates plain word
@@ -338,10 +338,12 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 324 instruction-form rows. Of these, 321 are
-marked `sail`. The Argon2 compressions use three unmarked forms, scalar and
-vector UMULL and vector UMLAL. AESD and AESIMC are Sail-refined in the
-single-block, schedule and CBC decryptor proofs. VPAES key setup, the
+The AArch64 inventory has 324 instruction-form rows, all marked `sail`.
+[SailCall.lean](../Rind/Aarch64/SailCall.lean) turns a terminating RindIsa run
+of any placed, call-free function into the machine's own Sail run through RET
+(`LoadedCode.paired`). `SailRun` in
+[SailCallLayout.lean](../Rind/Aarch64/SailCallLayout.lean) is the relation an
+ABI rule can read instead of RindIsa's `Exec`. VPAES key setup, the
 schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
 the loading assumptions above, including zero-count calls. `blockLayout`
 checks each wrapper's emitted calls, helper bodies and return.

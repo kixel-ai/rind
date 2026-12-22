@@ -8,6 +8,7 @@ public import Rind.Armv7.DigestWitnesses
 public import Rind.Armv7.Sha3Witnesses
 public import Rind.Armv7.MlKemApiWitnesses
 public import Rind.Armv7.MlKem
+public import Rind.Armv7.MlDsaApiWitnesses
 public import Rind.Armv7.ChaChaWitnesses
 public import Rind.Armv7.ChaChaCipherWitnesses
 import Rind.BvAxioms
@@ -113,6 +114,9 @@ also uses the constant-time comparison contracts. ML-KEM, the portable
 backend's Rust over SHA-3 and SHAKE, uses the Keccak-f wrapper theorems at
 every rank, and decapsulation key parsing and decapsulation the comparison
 contracts too.
+ML-DSA, the portable backend's Rust too, uses the Keccak-f wrapper theorems
+in key generation, signing and verification, and verification and loading a
+private key the comparison contracts too.
 The AES and GHASH
 axioms are below.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
@@ -698,6 +702,1276 @@ A change here is a change to the trust base.
  permute_neon_spec_generated] -/
 #guard_msgs in
 #print axioms mlkem_decapsulate_panic_free
+
+/-- info: rind.armv7.witness.dsa.keygen44 witnesses rind.armv7.MlDsaKeygen.keygen_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaKeygen.keygen_44 using witness.dsa.keygen44
+
+/-- info: 'rind.armv7.MlDsaKeygen.keygen_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_44
+
+/-- info: rind.armv7.witness.dsa.keygen65 witnesses rind.armv7.MlDsaKeygen.keygen_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaKeygen.keygen_65 using witness.dsa.keygen65
+
+/-- info: 'rind.armv7.MlDsaKeygen.keygen_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_65
+
+/-- info: rind.armv7.witness.dsa.keygen87 witnesses rind.armv7.MlDsaKeygen.keygen_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaKeygen.keygen_87 using witness.dsa.keygen87
+
+/-- info: 'rind.armv7.MlDsaKeygen.keygen_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_87
+
+/-- info: rind.armv7.witness.dsa.seeded44 witnesses rind.armv7.MlDsaKeyPair.from_seed_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_44 using witness.dsa.seeded44
+
+/-- info: 'rind.armv7.MlDsaKeyPair.from_seed_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_44
+
+/-- info: rind.armv7.witness.dsa.seeded65 witnesses rind.armv7.MlDsaKeyPair.from_seed_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_65 using witness.dsa.seeded65
+
+/-- info: 'rind.armv7.MlDsaKeyPair.from_seed_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_65
+
+/-- info: rind.armv7.witness.dsa.seeded87 witnesses rind.armv7.MlDsaKeyPair.from_seed_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_87 using witness.dsa.seeded87
+
+/-- info: 'rind.armv7.MlDsaKeyPair.from_seed_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_87
+
+/-- info: rind.armv7.witness.dsa.generateExact44 witnesses rind.armv7.MlDsaKeyPair.generate_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_44 using witness.dsa.generateExact44
+
+/-- info: 'rind.armv7.MlDsaKeyPair.generate_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_44
+
+/-- info: rind.armv7.witness.dsa.generateExact65 witnesses rind.armv7.MlDsaKeyPair.generate_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_65 using witness.dsa.generateExact65
+
+/-- info: 'rind.armv7.MlDsaKeyPair.generate_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_65
+
+/-- info: rind.armv7.witness.dsa.generateExact87 witnesses rind.armv7.MlDsaKeyPair.generate_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_87 using witness.dsa.generateExact87
+
+/-- info: 'rind.armv7.MlDsaKeyPair.generate_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_87
+
+/-- info: rind.armv7.witness.dsa.fromSeed44 witnesses rind.armv7.MlDsaKeyPair.from_seed_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_44_returns using witness.dsa.fromSeed44
+
+/-- info: 'rind.armv7.MlDsaKeyPair.from_seed_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_44_returns
+
+/-- info: rind.armv7.witness.dsa.fromSeed65 witnesses rind.armv7.MlDsaKeyPair.from_seed_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_65_returns using witness.dsa.fromSeed65
+
+/-- info: 'rind.armv7.MlDsaKeyPair.from_seed_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_65_returns
+
+/-- info: rind.armv7.witness.dsa.fromSeed87 witnesses rind.armv7.MlDsaKeyPair.from_seed_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_87_returns using witness.dsa.fromSeed87
+
+/-- info: 'rind.armv7.MlDsaKeyPair.from_seed_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_87_returns
+
+/-- info: rind.armv7.witness.dsa.generate44 witnesses rind.armv7.MlDsaKeyPair.generate_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_44_returns using witness.dsa.generate44
+
+/-- info: 'rind.armv7.MlDsaKeyPair.generate_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_44_returns
+
+/-- info: rind.armv7.witness.dsa.generate65 witnesses rind.armv7.MlDsaKeyPair.generate_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_65_returns using witness.dsa.generate65
+
+/-- info: 'rind.armv7.MlDsaKeyPair.generate_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_65_returns
+
+/-- info: rind.armv7.witness.dsa.generate87 witnesses rind.armv7.MlDsaKeyPair.generate_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_87_returns using witness.dsa.generate87
+
+/-- info: 'rind.armv7.MlDsaKeyPair.generate_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_87_returns
+
+/-- info: rind.armv7.witness.dsa.loadSecret44 witnesses rind.armv7.MlDsaLoad.from_secret_key_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_44 using witness.dsa.loadSecret44
+
+/-- info: 'rind.armv7.MlDsaLoad.from_secret_key_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_44
+
+/-- info: rind.armv7.witness.dsa.loadSecret65 witnesses rind.armv7.MlDsaLoad.from_secret_key_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_65 using witness.dsa.loadSecret65
+
+/-- info: 'rind.armv7.MlDsaLoad.from_secret_key_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_65
+
+/-- info: rind.armv7.witness.dsa.loadSecret87 witnesses rind.armv7.MlDsaLoad.from_secret_key_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_87 using witness.dsa.loadSecret87
+
+/-- info: 'rind.armv7.MlDsaLoad.from_secret_key_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_87
+
+/-- info: rind.armv7.witness.dsa.fromSecret44 witnesses rind.armv7.MlDsaLoad.from_secret_key_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_44_returns using witness.dsa.fromSecret44
+
+/-- info: 'rind.armv7.MlDsaLoad.from_secret_key_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_44_returns
+
+/-- info: rind.armv7.witness.dsa.fromSecret65 witnesses rind.armv7.MlDsaLoad.from_secret_key_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_65_returns using witness.dsa.fromSecret65
+
+/-- info: 'rind.armv7.MlDsaLoad.from_secret_key_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_65_returns
+
+/-- info: rind.armv7.witness.dsa.fromSecret87 witnesses rind.armv7.MlDsaLoad.from_secret_key_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_87_returns using witness.dsa.fromSecret87
+
+/-- info: 'rind.armv7.MlDsaLoad.from_secret_key_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_87_returns
+
+/-- info: rind.armv7.witness.dsa.loadsKey witnesses rind.armv7.MlDsaLoad.keyGen_loads; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaLoad.keyGen_loads using witness.dsa.loadsKey
+
+/-- info: 'rind.armv7.MlDsaLoad.keyGen_loads' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaLoad.keyGen_loads
+
+/-- info: rind.armv7.witness.dsa.wrongLength witnesses rind.armv7.MlDsaStream.wrong_length; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness MlDsaStream.wrong_length using witness.dsa.wrongLength
+
+/-- info: 'rind.armv7.MlDsaStream.wrong_length' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.wrong_length
+
+/-- info: rind.armv7.witness.dsa.streamSign witnesses rind.armv7.MlDsaStream.sign_mu; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaStream.sign_mu using witness.dsa.streamSign
+
+/-- info: 'rind.armv7.MlDsaStream.sign_mu' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.sign_mu
+
+/-- info: rind.armv7.witness.dsa.streamVerify witnesses rind.armv7.MlDsaStream.verify_mu; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaStream.verify_mu using witness.dsa.streamVerify
+
+/-- info: 'rind.armv7.MlDsaStream.verify_mu' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.verify_mu
+
+/-- info: rind.armv7.witness.dsa.streamSignEq witnesses rind.armv7.MlDsaStream.sign_eq; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq
+
+/-- info: 'rind.armv7.MlDsaStream.sign_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.sign_eq
+
+/-- info: rind.armv7.witness.dsa.streamEq witnesses rind.armv7.MlDsaStream.verify_eq; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaStream.verify_eq using witness.dsa.streamEq
+
+/-- info: 'rind.armv7.MlDsaStream.verify_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaStream.verify_eq
+
+/-- info: rind.armv7.witness.dsa.pkcs44 witnesses rind.armv7.MlDsaPkcs8.from_pkcs8_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaPkcs8.from_pkcs8_44 using witness.dsa.pkcs44
+
+/-- info: 'rind.armv7.MlDsaPkcs8.from_pkcs8_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_44
+
+/-- info: rind.armv7.witness.dsa.pkcs65 witnesses rind.armv7.MlDsaPkcs8.from_pkcs8_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaPkcs8.from_pkcs8_65 using witness.dsa.pkcs65
+
+/-- info: 'rind.armv7.MlDsaPkcs8.from_pkcs8_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_65
+
+/-- info: rind.armv7.witness.dsa.pkcs87 witnesses rind.armv7.MlDsaPkcs8.from_pkcs8_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaPkcs8.from_pkcs8_87 using witness.dsa.pkcs87
+
+/-- info: 'rind.armv7.MlDsaPkcs8.from_pkcs8_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_87
+
+/-- info: rind.armv7.witness.dsa.spki44 witnesses rind.armv7.MlDsaSpki.from_spki_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSpki.from_spki_44 using witness.dsa.spki44
+
+/-- info: 'rind.armv7.MlDsaSpki.from_spki_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_44
+
+/-- info: rind.armv7.witness.dsa.spki65 witnesses rind.armv7.MlDsaSpki.from_spki_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSpki.from_spki_65 using witness.dsa.spki65
+
+/-- info: 'rind.armv7.MlDsaSpki.from_spki_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_65
+
+/-- info: rind.armv7.witness.dsa.spki87 witnesses rind.armv7.MlDsaSpki.from_spki_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSpki.from_spki_87 using witness.dsa.spki87
+
+/-- info: 'rind.armv7.MlDsaSpki.from_spki_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_87
+
+/-- info: rind.armv7.witness.dsa.loadsDer witnesses rind.armv7.MlDsaSpki.loads_der; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaSpki.loads_der using witness.dsa.loadsDer
+
+/-- info: 'rind.armv7.MlDsaSpki.loads_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.loads_der
+
+/-- info: rind.armv7.witness.dsa.holdsVerifies witnesses rind.armv7.MlDsaSpki.holds_verifies; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaSpki.holds_verifies using witness.dsa.holdsVerifies
+
+/-- info: 'rind.armv7.MlDsaSpki.holds_verifies' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.holds_verifies
+
+/-- info: rind.armv7.witness.dsa.signMuExact44 witnesses rind.armv7.MlDsaSignFips.sign_mu_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_44 using witness.dsa.signMuExact44
+
+/-- info: 'rind.armv7.MlDsaSignFips.sign_mu_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_44
+
+/-- info: rind.armv7.witness.dsa.signMuExact65 witnesses rind.armv7.MlDsaSignFips.sign_mu_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_65 using witness.dsa.signMuExact65
+
+/-- info: 'rind.armv7.MlDsaSignFips.sign_mu_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_65
+
+/-- info: rind.armv7.witness.dsa.signMuExact87 witnesses rind.armv7.MlDsaSignFips.sign_mu_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_87 using witness.dsa.signMuExact87
+
+/-- info: 'rind.armv7.MlDsaSignFips.sign_mu_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_87
+
+/-- info: rind.armv7.witness.dsa.signMuReturns44 witnesses rind.armv7.MlDsaSignFips.sign_mu_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_44_returns using witness.dsa.signMuReturns44
+
+/-- info: 'rind.armv7.MlDsaSignFips.sign_mu_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_44_returns
+
+/-- info: rind.armv7.witness.dsa.signMuReturns65 witnesses rind.armv7.MlDsaSignFips.sign_mu_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_65_returns using witness.dsa.signMuReturns65
+
+/-- info: 'rind.armv7.MlDsaSignFips.sign_mu_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_65_returns
+
+/-- info: rind.armv7.witness.dsa.signMuReturns87 witnesses rind.armv7.MlDsaSignFips.sign_mu_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_87_returns using witness.dsa.signMuReturns87
+
+/-- info: 'rind.armv7.MlDsaSignFips.sign_mu_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_87_returns
+
+/-- info: rind.armv7.witness.dsa.signContext44 witnesses rind.armv7.MlDsaSignApi.sign_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_44 using witness.dsa.signContext44
+
+/-- info: 'rind.armv7.MlDsaSignApi.sign_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_44
+
+/-- info: rind.armv7.witness.dsa.signContext65 witnesses rind.armv7.MlDsaSignApi.sign_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_65 using witness.dsa.signContext65
+
+/-- info: 'rind.armv7.MlDsaSignApi.sign_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_65
+
+/-- info: rind.armv7.witness.dsa.signContext87 witnesses rind.armv7.MlDsaSignApi.sign_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_87 using witness.dsa.signContext87
+
+/-- info: 'rind.armv7.MlDsaSignApi.sign_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_87
+
+/-- info: rind.armv7.witness.dsa.signReturns44 witnesses rind.armv7.MlDsaSignApi.sign_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_44_returns using witness.dsa.signReturns44
+
+/-- info: 'rind.armv7.MlDsaSignApi.sign_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_44_returns
+
+/-- info: rind.armv7.witness.dsa.signReturns65 witnesses rind.armv7.MlDsaSignApi.sign_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_65_returns using witness.dsa.signReturns65
+
+/-- info: 'rind.armv7.MlDsaSignApi.sign_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_65_returns
+
+/-- info: rind.armv7.witness.dsa.signReturns87 witnesses rind.armv7.MlDsaSignApi.sign_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_87_returns using witness.dsa.signReturns87
+
+/-- info: 'rind.armv7.MlDsaSignApi.sign_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_87_returns
+
+/-- info: rind.armv7.witness.dsa.verifyMu44 witnesses rind.armv7.MlDsaVerifyFips.verify_mu_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_mu_44 using witness.dsa.verifyMu44
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_mu_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_44
+
+/-- info: rind.armv7.witness.dsa.verifyMu65 witnesses rind.armv7.MlDsaVerifyFips.verify_mu_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_mu_65 using witness.dsa.verifyMu65
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_mu_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_65
+
+/-- info: rind.armv7.witness.dsa.verifyMu87 witnesses rind.armv7.MlDsaVerifyFips.verify_mu_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_mu_87 using witness.dsa.verifyMu87
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_mu_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_87
+
+/-- info: rind.armv7.witness.dsa.internal44 witnesses rind.armv7.MlDsaVerifyFips.verify_internal_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_44 using witness.dsa.internal44
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_internal_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_44
+
+/-- info: rind.armv7.witness.dsa.internalReturns44 witnesses rind.armv7.MlDsaVerifyFips.verify_internal_44_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_44_returns using witness.dsa.internalReturns44
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_internal_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_44_returns
+
+/-- info: rind.armv7.witness.dsa.internal65 witnesses rind.armv7.MlDsaVerifyFips.verify_internal_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_65 using witness.dsa.internal65
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_internal_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_65
+
+/-- info: rind.armv7.witness.dsa.internalReturns65 witnesses rind.armv7.MlDsaVerifyFips.verify_internal_65_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_65_returns using witness.dsa.internalReturns65
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_internal_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_65_returns
+
+/-- info: rind.armv7.witness.dsa.internal87 witnesses rind.armv7.MlDsaVerifyFips.verify_internal_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_87 using witness.dsa.internal87
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_internal_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_87
+
+/-- info: rind.armv7.witness.dsa.internalReturns87 witnesses rind.armv7.MlDsaVerifyFips.verify_internal_87_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_87_returns using witness.dsa.internalReturns87
+
+/-- info: 'rind.armv7.MlDsaVerifyFips.verify_internal_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_87_returns
+
+/-- info: rind.armv7.witness.dsa.verify44 witnesses rind.armv7.MlDsaApi.verify_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_44 using witness.dsa.verify44
+
+/-- info: 'rind.armv7.MlDsaApi.verify_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_44
+
+/-- info: rind.armv7.witness.dsa.verifyReturns44 witnesses rind.armv7.MlDsaApi.verify_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_44_returns using witness.dsa.verifyReturns44
+
+/-- info: 'rind.armv7.MlDsaApi.verify_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_44_returns
+
+/-- info: rind.armv7.witness.dsa.verify65 witnesses rind.armv7.MlDsaApi.verify_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_65 using witness.dsa.verify65
+
+/-- info: 'rind.armv7.MlDsaApi.verify_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_65
+
+/-- info: rind.armv7.witness.dsa.verifyReturns65 witnesses rind.armv7.MlDsaApi.verify_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_65_returns using witness.dsa.verifyReturns65
+
+/-- info: 'rind.armv7.MlDsaApi.verify_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_65_returns
+
+/-- info: rind.armv7.witness.dsa.verify87 witnesses rind.armv7.MlDsaApi.verify_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_87 using witness.dsa.verify87
+
+/-- info: 'rind.armv7.MlDsaApi.verify_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_87
+
+/-- info: rind.armv7.witness.dsa.verifyReturns87 witnesses rind.armv7.MlDsaApi.verify_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_87_returns using witness.dsa.verifyReturns87
+
+/-- info: 'rind.armv7.MlDsaApi.verify_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_87_returns
+
+/-- info: rind.armv7.witness.dsa.newKey witnesses rind.armv7.MlDsaApi.new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.new_spec using witness.dsa.newKey
+
+/-- info: 'rind.armv7.MlDsaApi.new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms MlDsaApi.new_spec
+
+/-- info: rind.armv7.witness.dsa.newKey witnesses rind.armv7.mldsa_public_key_new_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa_public_key_new_panic_free using witness.dsa.newKey
+
+/-- info: 'rind.armv7.mldsa_public_key_new_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa_public_key_new_panic_free
+
+/-- info: rind.armv7.witness.dsa.spkiPanicFree witnesses rind.armv7.mldsa_public_key_from_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa_public_key_from_spki_panic_free using witness.dsa.spkiPanicFree
+
+/-- info: 'rind.armv7.mldsa_public_key_from_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa_public_key_from_spki_panic_free
+
+/-- info: rind.armv7.witness.dsa.verifyReturns44 witnesses rind.armv7.mldsa44_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa44_verify_panic_free using witness.dsa.verifyReturns44
+
+/-- info: 'rind.armv7.mldsa44_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa44_verify_panic_free
+
+/-- info: rind.armv7.witness.dsa.verifyReturns65 witnesses rind.armv7.mldsa65_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa65_verify_panic_free using witness.dsa.verifyReturns65
+
+/-- info: 'rind.armv7.mldsa65_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa65_verify_panic_free
+
+/-- info: rind.armv7.witness.dsa.verifyReturns87 witnesses rind.armv7.mldsa87_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa87_verify_panic_free using witness.dsa.verifyReturns87
+
+/-- info: 'rind.armv7.mldsa87_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa87_verify_panic_free
+
+/-- info: rind.armv7.witness.dsa.streamSafe44 witnesses rind.armv7.mldsa44_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa44_stream_verify_panic_free using witness.dsa.streamSafe44
+
+/-- info: 'rind.armv7.mldsa44_stream_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa44_stream_verify_panic_free
+
+/-- info: rind.armv7.witness.dsa.streamSafe65 witnesses rind.armv7.mldsa65_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa65_stream_verify_panic_free using witness.dsa.streamSafe65
+
+/-- info: 'rind.armv7.mldsa65_stream_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa65_stream_verify_panic_free
+
+/-- info: rind.armv7.witness.dsa.streamSafe87 witnesses rind.armv7.mldsa87_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa87_stream_verify_panic_free using witness.dsa.streamSafe87
+
+/-- info: 'rind.armv7.mldsa87_stream_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa87_stream_verify_panic_free
+
+/-- info: rind.armv7.witness.dsa.fromSecret44 witnesses rind.armv7.mldsa44_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa44_from_secret_key_panic_free using witness.dsa.fromSecret44
+
+/-- info: 'rind.armv7.mldsa44_from_secret_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa44_from_secret_key_panic_free
+
+/-- info: rind.armv7.witness.dsa.fromSecret65 witnesses rind.armv7.mldsa65_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa65_from_secret_key_panic_free using witness.dsa.fromSecret65
+
+/-- info: 'rind.armv7.mldsa65_from_secret_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa65_from_secret_key_panic_free
+
+/-- info: rind.armv7.witness.dsa.fromSecret87 witnesses rind.armv7.mldsa87_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa87_from_secret_key_panic_free using witness.dsa.fromSecret87
+
+/-- info: 'rind.armv7.mldsa87_from_secret_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa87_from_secret_key_panic_free
+
+/-- info: rind.armv7.witness.dsa.pkcs44 witnesses rind.armv7.mldsa44_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa44_from_pkcs8_panic_free using witness.dsa.pkcs44
+
+/-- info: 'rind.armv7.mldsa44_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa44_from_pkcs8_panic_free
+
+/-- info: rind.armv7.witness.dsa.pkcs65 witnesses rind.armv7.mldsa65_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa65_from_pkcs8_panic_free using witness.dsa.pkcs65
+
+/-- info: 'rind.armv7.mldsa65_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa65_from_pkcs8_panic_free
+
+/-- info: rind.armv7.witness.dsa.pkcs87 witnesses rind.armv7.mldsa87_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa87_from_pkcs8_panic_free using witness.dsa.pkcs87
+
+/-- info: 'rind.armv7.mldsa87_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms mldsa87_from_pkcs8_panic_free
 
 /-- info: rind.armv7.witness.hmacHash witnesses rind.armv7.hmac_sha1_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

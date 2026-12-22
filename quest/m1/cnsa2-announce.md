@@ -53,7 +53,7 @@ Headings and notes only; the maintainer writes the prose.
   - The table above, against aws-lc-rs, libcrux, and OpenSSL.
   - Headline: ML-DSA-87 signing about 2-3× aws-lc-rs, ML-KEM-1024 decapsulation about 2-3×.
 - **What's not proven yet**
-  - ML-DSA on armv7 still lacks an API proof. The x86_64 proofs cover both AVX2 probe results and the portable backend has its own proof. The FIPS 204 specification still awaits audit.
+  - ML-DSA's FIPS 204 specification still awaits audit, as does the AArch32 model under armv7's Keccak-f. The x86_64 proofs cover both AVX2 probe results, and armv7 and the portable backend have their own proofs.
   - Trust base: Aeneas's translation, the hand models of the Params impls and of `ReuseCache`, the AVX-512 intrinsic models, upstream HOL Light theorems taken as axioms. Where a sampling loop never finishes, rind runs forever, as FIPS 203's and FIPS 204's own loops do, with two exceptions: ML-DSA signing stops after its 65535/ℓ attempt limit (above Appendix C's 814) and returns an error, and ML-DSA verification refuses a signature of the wrong length or with an out-of-range `z` before sampling.
 - **Try it**
   - rind-rustls: `kx_group::MLKEM1024`.

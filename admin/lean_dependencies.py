@@ -59,6 +59,7 @@ EQUATIONS = {
         "Proofs.Backend.Serial.U32.Field.Square2": ["Aeneas.Std.Slice.length.eq_1"],
         "Proofs.Scalar.ReadLeU64Into": ["BitVec.fromLEBytes.eq_2"],
         "Rind.Aarch64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
+        "Rind.Armv7.MlDsaApi": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.Armv7.MlKemTail": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.Exec.Sha2Test": ["rind.spec.sha256.hash.eq_1"],
         "Rind.SpecTest.Ed25519": ["rind.spec.ed25519Scalar.eq_1"],
