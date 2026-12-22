@@ -5144,6 +5144,9 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::ghash_neon_armv8 \
     --opaque crate::low::aarch64::ghash_neon_armv8::init_asm \
     --opaque crate::low::aarch64::ghash_neon_armv8::ghash_asm \
+    --include crate::low::aarch64::ghash_pmull \
+    --opaque crate::low::aarch64::ghash_pmull::init_asm \
+    --opaque crate::low::aarch64::ghash_pmull::ghash_asm \
     --start-from crate::low::aarch64::aes::AesDecKey::new \
     --start-from crate::low::aarch64::aes::AesDecKey::decrypt_block \
     --include crate::low::aarch64::aes_ctr \
@@ -5163,11 +5166,9 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::ghash \
     --opaque crate::low::aarch64::ghash::zero \
     --opaque crate::low::aarch64::ghash::from_u128 \
-    --opaque crate::low::aarch64::ghash::to_u128 \
     --opaque crate::low::aarch64::ghash::vmull_p64_fix \
     --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
     --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
-    --opaque crate::low::aarch64::ghash::GF128_POLY_CARRY_MASK \
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched

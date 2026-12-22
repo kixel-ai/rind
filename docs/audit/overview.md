@@ -363,7 +363,11 @@ Hand-written arithmetic no proof covers, by where it came from:
   binds each raw-pointer call to its assembly entry state under the
   `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
-  object bound of 2^63 bytes.
+  object bound of 2^63 bytes. With the crypto extension, GHASH outside the
+  one-pass short path is rind's own PMULL assembly, proven correct and
+  constant-time in Lean.
+  [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
+  its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`

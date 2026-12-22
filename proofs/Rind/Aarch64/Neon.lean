@@ -35,16 +35,6 @@ an aarch64 CPU.
 
 open rind.simd rind.vale
 
-/-- `uint8x16_t`'s `Clone`. -/
-def core.core_arch.arm_shared.neon.uint8x16_t.Insts.CoreCloneClone.clone
-    (x : core.core_arch.arm_shared.neon.uint8x16_t) : Result core.core_arch.arm_shared.neon.uint8x16_t :=
-  ok x
-
-/-- `uint64x2_t`'s `Clone`. -/
-def core.core_arch.arm_shared.neon.uint64x2_t.Insts.CoreCloneClone.clone
-    (x : core.core_arch.arm_shared.neon.uint64x2_t) : Result core.core_arch.arm_shared.neon.uint64x2_t :=
-  ok x
-
 /-- `veorq_u8`, `EOR`. -/
 def core.core_arch.arm_shared.neon.generated.veorq_u8 (a b : core.core_arch.arm_shared.neon.uint8x16_t) :
     Result core.core_arch.arm_shared.neon.uint8x16_t :=
@@ -55,11 +45,6 @@ to `a`, of the two bits of `LANE` the instruction reads. -/
 def core.core_arch.arm_shared.neon.generated.vsetq_lane_u32 (LANE : Std.I32) (a : Std.U32)
     (v : core.core_arch.arm_shared.neon.uint32x4_t) : Result core.core_arch.arm_shared.neon.uint32x4_t :=
   ok (ofLanes32 fun i => if i = LANE.bv.toNat % 4 then a.bv else lane32 v i)
-
-/-- `vzip1q_u64`, `ZIP1`: the low doublewords of `a` then `b`, `a`'s lowest. -/
-def core.core_arch.aarch64.neon.generated.vzip1q_u64 (a b : core.core_arch.arm_shared.neon.uint64x2_t) :
-    Result core.core_arch.arm_shared.neon.uint64x2_t :=
-  ok (lane64 b 0 ++ lane64 a 0)
 
 /-- `vaeseq_u8`, `AESE`: the round key XORed, then `SubBytes` and `ShiftRows`. -/
 def core.core_arch.arm_shared.neon.generated.vaeseq_u8 (data key : core.core_arch.arm_shared.neon.uint8x16_t) :
@@ -96,7 +81,7 @@ def core.core_arch.arm_shared.neon.generated.vreinterpretq_u8_u64
     (a : core.core_arch.arm_shared.neon.uint64x2_t) : Result core.core_arch.arm_shared.neon.uint8x16_t :=
   ok a
 
-/-! ## The intrinsics rind's PMULL GHASH and one-pass AES-GCM call -/
+/-! ## The intrinsics rind's one-pass AES-GCM calls -/
 
 /-- `vextq_u64::<N>`, `EXT`: the two doublewords from doubleword `N` of
 `b`:`a`, `a` lowest, of the bit of `N` the instruction reads. -/
@@ -109,20 +94,10 @@ def core.core_arch.arm_shared.neon.generated.veorq_u64 (a b : core.core_arch.arm
     Result core.core_arch.arm_shared.neon.uint64x2_t :=
   ok (a ^^^ b)
 
-/-- `vandq_u64`, `AND`. -/
-def core.core_arch.arm_shared.neon.generated.vandq_u64 (a b : core.core_arch.arm_shared.neon.uint64x2_t) :
-    Result core.core_arch.arm_shared.neon.uint64x2_t :=
-  ok (a &&& b)
-
 /-- `vandq_u8`, `AND`. -/
 def core.core_arch.arm_shared.neon.generated.vandq_u8 (a b : core.core_arch.arm_shared.neon.uint8x16_t) :
     Result core.core_arch.arm_shared.neon.uint8x16_t :=
   ok (a &&& b)
-
-/-- `vaddq_u64`, `ADD`: each doubleword lane's sum, wrapping. -/
-def core.core_arch.arm_shared.neon.generated.vaddq_u64 (a b : core.core_arch.arm_shared.neon.uint64x2_t) :
-    Result core.core_arch.arm_shared.neon.uint64x2_t :=
-  ok ((lane64 a 1 + lane64 b 1) ++ (lane64 a 0 + lane64 b 0))
 
 /-- `vgetq_lane_u64::<LANE>`, `UMOV`: doubleword lane `LANE` of `v`, of the
 bit of `LANE` the instruction reads. -/
@@ -143,35 +118,3 @@ def core.core_arch.aarch64.neon.generated.vmull_p64 (a b : Std.U64) : Result Std
 def core.core_arch.arm_shared.neon.generated.vrev64q_u8 (a : core.core_arch.arm_shared.neon.uint8x16_t) :
     Result core.core_arch.arm_shared.neon.uint8x16_t :=
   ok (ofBytes fun i => byte a (8 * (i / 8) + (7 - i % 8)))
-
-/-- `int32x4_t`: 128 bits, word lane 0 lowest. -/
-@[reducible] def core.core_arch.arm_shared.neon.int32x4_t : Type := BitVec 128
-
-/-- `vreinterpretq_s32_u64`: the same bits. -/
-def core.core_arch.arm_shared.neon.generated.vreinterpretq_s32_u64
-    (a : core.core_arch.arm_shared.neon.uint64x2_t) : Result core.core_arch.arm_shared.neon.int32x4_t :=
-  ok a
-
-/-- `vreinterpretq_u64_s32`: the same bits. -/
-def core.core_arch.arm_shared.neon.generated.vreinterpretq_u64_s32
-    (a : core.core_arch.arm_shared.neon.int32x4_t) : Result core.core_arch.arm_shared.neon.uint64x2_t :=
-  ok a
-
-/-- `vgetq_lane_s32::<LANE>`, `MOV`: word lane `LANE` of `v`, of the two bits
-of `LANE` the instruction reads. -/
-def core.core_arch.arm_shared.neon.generated.vgetq_lane_s32 (LANE : Std.I32)
-    (v : core.core_arch.arm_shared.neon.int32x4_t) : Result Std.I32 :=
-  ok ⟨lane32 v (LANE.bv.toNat % 4)⟩
-
-/-- `vsetq_lane_s32::<LANE>`, `INS` (general): `v` with word lane `LANE` set
-to `a`, of the two bits of `LANE` the instruction reads. -/
-def core.core_arch.arm_shared.neon.generated.vsetq_lane_s32 (LANE : Std.I32) (a : Std.I32)
-    (v : core.core_arch.arm_shared.neon.int32x4_t) : Result core.core_arch.arm_shared.neon.int32x4_t :=
-  ok (ofLanes32 fun i => if i = LANE.bv.toNat % 4 then a.bv else lane32 v i)
-
-/-- `vshrq_n_s32::<N>`, `SSHR`: each word lane shifted right by `N`, from 1
-to 32, filling with its sign; `core::arch` shifts by 31 for 32, which fills
-the same. -/
-def core.core_arch.arm_shared.neon.generated.vshrq_n_s32 (N : Std.I32)
-    (a : core.core_arch.arm_shared.neon.int32x4_t) : Result core.core_arch.arm_shared.neon.int32x4_t :=
-  ok (ofLanes32 fun i => (lane32 a i).sshiftRight (min N.bv.toNat 31))

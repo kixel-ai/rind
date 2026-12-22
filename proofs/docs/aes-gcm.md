@@ -93,19 +93,20 @@ of the crypto extension check, for the AAD below 2^61 bytes and the message leng
 API takes (up to 2^36 - 32 bytes), with AES-128, AES-192, and AES-256 keys.
 `tagged_from` and `tagged` below it are proven at every length below 2^61
 bytes with the same keys. Its GHASH key setup and hashing are proven at every
-length. `Rind/Aarch64/GhashPmull.lean` proves
-that `GhashTable::new` builds the PMULL table of H to H^8, each shifted as
-Vale's `shift_key_1` does (`ghash_table_new_spec`), and that `Ghash::add` on
-it is the Horner rule on the padded blocks, Vale's `ghash_LE`
-(`ghash_add_spec`): its `mul!` is the x86 Karatsuba step with the key's
-halves stored swapped, its `reduce!` the same reduction, and its eight-block
-loop the same sum of descending powers, the target-independent lemmas shared
-in `Rind/GhashSpec.lean`. Aeneas translates `Ghash::add`'s PMULL loops and
-multiplications; `Rind/Aarch64/AesGcmModel.lean` models by hand what it
-cannot translate, the NEON transmutes and the one-pass short path with its
-`Aggregate`, quoting the Rust. Aeneas translates `neon_add` around aws-lc's
-NEON table, which `Rind/Aarch64/GhashDispatch.lean` proves through its
-AAPCS64 binding. `Rind/Aarch64/AesGcmShort.lean` proves that `short` is Vale's
+length. Aeneas translates `GhashTable::new` and `Ghash::add` around two
+assembly GHASHes, rind's on PMULL and aws-lc's on NEON, each of which
+builds its table and hashes whole blocks. `Rind/Aarch64/GhashPmull.lean`
+proves that `GhashTable::new` builds the PMULL table of H to H^8 and their
+Karatsuba middle terms, s2n-bignum's `htable8` (`ghash_table_new_spec`), and
+that `PmullTable::ghash` is SP 800-38D's GHASH (`ghash_spec`), both through
+their AAPCS64 binding. `Rind/Aarch64/GhashDispatch.lean` proves that
+`Ghash::add` with either table is the Horner rule on the padded blocks,
+Vale's `ghash_LE` (`add_dispatch`). `Rind/Aarch64/AesGcmModel.lean` models by
+hand what Aeneas cannot translate, the NEON transmutes and the one-pass
+short path with its `Aggregate`, quoting the Rust. The short path multiplies
+by the same table with intrinsics: its `mul!` is the x86 Karatsuba step with
+the key's halves stored swapped and its `reduce!` the same reduction, by the
+target-independent lemmas in `Rind/GhashSpec.lean`. `Rind/Aarch64/AesGcmShort.lean` proves that `short` is Vale's
 `gctr_encrypt_LE` from the block after the counter block, and its tag GCTR
 from the counter block on `gcm_hash` of the AAD and the ciphertext
 (`short_spec`): its counter blocks are `inc32` of the counter block, its

@@ -304,7 +304,9 @@ secret names a zeroing test, or says why it has none.
   [init](proofs/hol-light/armv7/gcm_init_v8.ml) and
   [update](proofs/hol-light/armv7/gcm_ghash_v8.ml); BINSEC: `test::binsec::ct_binsec_aes_gcm`,
   using the [aarch64 NEON GHASH update contract](proofs/Rind/Aarch64/GhashNeonCt.lean). Lean
-  also proves the traces of NEON GHASH setup and the VPAES calls listed below; qemu on
+  also proves the traces of NEON GHASH setup, of
+  [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean) and of the VPAES calls
+  listed below; qemu on
   loongarch64: `test::qemu::ct_qemu_aes_gcm`
 - **Zeroing** `zeroing::aead`
 

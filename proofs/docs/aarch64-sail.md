@@ -127,6 +127,8 @@ all three key sizes through RET with the same guarantees for calls that
 agree on the pointers and block count. [AesBlockSail.lean](../Rind/Aarch64/AesBlockSail.lean)
 lifts the single-block and forward and inverse schedule kernels, and
 [AesCbcDecSail.lean](../Rind/Aarch64/AesCbcDecSail.lean) lifts CBC decryption.
+[GhashPmullSail.lean](../Rind/Aarch64/GhashPmullSail.lean) lifts PMULL GHASH's
+key setup and update for calls that agree on the pointers and block count.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's

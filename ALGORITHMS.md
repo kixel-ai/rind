@@ -1923,7 +1923,11 @@ sealed, or 31 opened, rind's own Rust runs instead: one pass that encrypts
 every counter block and the tag's, and hashes every block with one reduction
 per eight. It measured 0.41-0.97x the kernels' time on Neoverse N2 and
 0.51-0.89x on Apple M1, gaining least near those limits. Its tests check it
-against vpaes and NEON GHASH.
+against vpaes and NEON GHASH. rind's own PMULL assembly
+([proof](proofs/Rind/Aarch64/GhashPmullAsm.lean)) fills the table of the
+GHASH key's powers that the kernels and the one-pass Rust read. Past those
+limits it also hashes the AAD, the last partial block, and the length block,
+with one reduction per eight blocks.
 
 Without it, AES runs aws-lc's `vpaes-armv8`, Mike Hamburg's vector permutation
 AES, whose S-box is NEON `tbl` lookups into registers, and GHASH runs aws-lc's

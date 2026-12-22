@@ -233,11 +233,13 @@ aarch64_vpaes_items() {
     items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'unsafe fn init_asm(' 'unsafe fn ghash_asm('
 }
 check_quote Aarch64/VpaesBinding aarch64_vpaes_items
+check_quote Aarch64/GhashPmullBinding items rind/src/low/aarch64/ghash_pmull.rs \
+    'pub(super) unsafe fn init_asm(' 'pub(super) unsafe fn ghash_asm('
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" \
-        'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' 'fn to_u128(' \
-        'const GF128_POLY_HI:' 'const GF128_POLY_CARRY_MASK:'
+        'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' \
+        'fn from_words(' 'const GF128_POLY_HI:'
     items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
 }
 check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
