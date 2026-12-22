@@ -134,7 +134,9 @@ what it cannot. A ✓ needs all three:
   only a proof mentions does not.
 - No open assumption. A hypothesis that claims something of the code, such as a
   routine's contract, needs a theorem in the same entry that proves it outright.
-  One about data, such as a well-formed key, needs one that establishes it.
+  One about data, such as a well-formed key, needs one that establishes it, and
+  may name anything the theorem's conclusion runs no code on. A condition inside
+  a contract that a theorem concludes needs another that uses the contract.
   Only the checks every call passes, which `ENVIRONMENT` in
   `admin/lean_foundations.py` lists with its reason, are taken as given.
 

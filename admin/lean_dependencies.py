@@ -299,14 +299,20 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
     evidence = {
         root: {
             "blockers": sorted(blockers[root]),
-            "assumes": deduplicate([
-                r | ({"within": [format_name(p) for p in a["within"]]} if a.get("within") else {})
-                for a in statements[root]["assumes"] for r in requirements(a, statements, root)
-            ]),
+            "assumes": assumptions(root, statements),
         }
         for root in sorted(roots)
     }
     return evidence, stated_modules
+
+
+def assumptions(owner, statements):
+    """What it takes to accept all the theorem `owner` assumes, each noting the
+    predicates its conclusion makes that condition `within`."""
+    return deduplicate([
+        r | ({"within": [format_name(p) for p in a["within"]]} if a.get("within") else {})
+        for a in statements[owner]["assumes"] for r in requirements(a, statements, owner)
+    ])
 
 
 def deduplicate(requirements):
