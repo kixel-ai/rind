@@ -12,6 +12,8 @@ Decided 2026-12-21 ([maintainer](https://github.com/kixel-ai/rind/pull/2516#issu
 
 Decided 2026-12-21 ([maintainer](https://github.com/kixel-ai/rind/pull/2516#issuecomment-7939679095)): ✅ land the rule, the inventory and the ledger record now, and build the check, glyph and legend when a row is close (rejected: building it all up front).
 
+Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ move from `m1/foundations` to `m4` beside [second-source-badge](/quest/m4/second-source-badge.md) so `m1` stays focused on hardening and signing off `✓` first (rejected: keeping in `m1`; dropping `?²` entirely).
+
 **The rule**, added to CONTRIBUTING.md's "Benchmark proof marks". `?²` is still a ?, and counts as one in every share. An operation on any architecture earns it with:
 
 - **Two proofs of the same claim.** The second states what the first states about the operation, proven for every input over the second source. Where a specification is unaudited, each proof uses its own, and a third theorem proves the two definitions equal.

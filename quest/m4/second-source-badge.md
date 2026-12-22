@@ -45,7 +45,7 @@ Other rows may also need their Rust hand models [thinned](/quest/m1/foundations/
 
 ## Required
 
-- [Record second-source matches and the rule for the ?² badge](/quest/m1/foundations/second-source-evidence.md) - the rule, inventory and registry this enforces
+- [Record second-source matches and the rule for the ?² badge](/quest/m4/second-source-evidence.md) - the rule, inventory and registry this enforces
 - [Classify proof marks from statement-level dependencies](/quest/m1/foundations/statement-level-trust-and-burndown.md) - its [open PR](https://github.com/kixel-ai/rind/pull/2494) records the blockers, assumptions and conclusions this checks
 
 ## Closes
