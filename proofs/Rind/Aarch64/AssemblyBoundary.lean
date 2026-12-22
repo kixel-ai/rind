@@ -20,7 +20,9 @@ import all Rind.Aarch64.ChaCha20Poly1305Seal
 import all Rind.Aarch64.GhashNeon
 import all Rind.Aarch64.GhashNeonCt
 import all Rind.Aarch64.GhashNeonInit
+import all Rind.Aarch64.GhashNeonSail
 import all Rind.Aarch64.GhashPmullAsm
+import all Rind.Aarch64.GhashPmullSail
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
 import all Rind.Aarch64.Sha1NohwRoutine
@@ -87,10 +89,14 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.ghashNeon.init_constant_time
 #check_spec_boundary rind.aarch64.ghashNeon.constant_time
 #check_spec_boundary rind.aarch64.ghashNeon.init_correct
+#check_spec_boundary rind.aarch64.ghashNeon.init_sail
+#check_spec_boundary rind.aarch64.ghashNeon.ghash_sail
 #check_spec_boundary rind.aarch64.ghashPmull.init_correct
 #check_spec_boundary rind.aarch64.ghashPmull.init_constant_time
 #check_spec_boundary rind.aarch64.ghashPmull.gcm_ghash_pmull_correct
 #check_spec_boundary rind.aarch64.ghashPmull.constant_time
+#check_spec_boundary rind.aarch64.ghashPmull.init_sail
+#check_spec_boundary rind.aarch64.ghashPmull.ghash_sail
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha1Nohw.contract

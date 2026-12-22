@@ -24,8 +24,11 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 
 # Non-trivial LLM-written Rust hand-models and SIMD intrinsic models that force
 # ? until thinned/eliminated or audited: each computes something itself, as a
-# loop does. (Trivial quote-checked Aeneas dispatch shims, which only choose
-# what to call or draw a key again, are documented on /rigor#foundations instead.)
+# loop does. A quote-checked wrapper that never touches the data does not block:
+# one that only picks a function, passes arguments, maps errors, or retries with
+# fresh randomness, as the curve key redraws do (maintainer, 2026-12-22,
+# https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276).
+# /rigor#foundations documents those.
 # Lists each committed source, whose generated copy for another target counts too.
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {

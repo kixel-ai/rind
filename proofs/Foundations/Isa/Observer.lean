@@ -31,13 +31,15 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
     | .mul .. | .imul .. | .neg .. | .shrd .. | .ror .. | .shl .. | .shr ..
     | .rorx .. | .shlx .. | .shrx .. | .adcx .. | .adox .. | .mulx ..
     | .add .. | .adc .. | .sub .. | .sbb .. | .and .. | .or .. | .xor ..
-    | .cmp .. | .test .. => some []
+    | .cmp .. | .test .. | .inc .. | .dec ..
+    | .rol _ (.imm8 _) | .sar _ (.imm8 _) | .shld _ _ (.imm8 _) => some []
     | _ => none
   | .avx .W64 _ op =>
     match op with
     | .movdqa .. | .movdqu .. | .vmovdqa .. | .vmovdqu .. | .vmovdqu32 .. | .vmovIn .. | .vmovOut .. | .vmovq ..
     | .vpadd .. | .vpshufb .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
     | .vpand .. | .vpandn .. | .vpor .. | .vpxor .. | .vpunpckl .. | .vpunpckh .. | .vpror ..
+    | .vperm2i128 ..
     | .vpsll _ _ _ (.imm8 _) | .vpsrl _ _ _ (.imm8 _)
     | .padd .. | .pshufb .. | .palignr .. | .pblendw .. | .pshufd ..
     | .pand .. | .pandn .. | .por .. | .pxor .. | .punpckl .. | .punpckh ..

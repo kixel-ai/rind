@@ -46,7 +46,7 @@ theorem Edge.movSym {m : SymOp} (e : exec (.movSym d m) s = some t)
   apply transfer (.inl rfl) b.bound
   exact ⟨rfl, rfl, fun _ => id, h.write d _, h.bytes, h.regions⟩
 
-/-- A symbol load has a step witness only at spans where its disp32 reaches the named operand. -/
+/-- A symbol operand has a step witness only at spans where its disp32 reaches the named operand. -/
 def SymbolLoad (i : Instr) (j : _root_.Instr) (offset : BitVec 32) : Prop :=
   ∃ m, i.sym = some m ∧ ∀ [Kraken.Labels] {base p s t},
     exec i s = some t → Linked p offset ((Mem.sym m).ea s.vg) →
@@ -63,13 +63,19 @@ theorem PackedRead.symbol {m : SymOp} {i j}
   apply form.transfer h e
   simpa only [rip, relative_eq, Int64.toBitVec_ofBitVec, Linked] using link
 
-/-- Translate RIP-relative loads with the displacement from the linked text. -/
+/-- Translate RIP-relative operands with the displacement from the linked text. -/
 def translateLoad (offset : BitVec 32) : (i : Instr) → Option { j // SymbolLoad i j offset }
+  | .leaSym d m =>
+    some ⟨.regular .W64 .W64 (.lea (g d) (rip offset)), m, rfl, fun e link => .leaSym e link⟩
+  | .movSym d m =>
+    some ⟨.regular .W64 .W64 (.mov (.reg (g d)) (.mem (rip offset))), m, rfl,
+      fun e link => .movSym e link⟩
   | .xload .paddd d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.add d)⟩
   | .xload .paddw d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.addW d)⟩
   | .xload .pxor d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.xor d)⟩
   | .xload .por d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.or d)⟩
   | .xload .pand d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.and d)⟩
+  | .xload .pandn d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.andn d)⟩
   | .xload .pshufb d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.shuffle d)⟩
   | .vbinSym .vpaddd l d r m => some ⟨_, PackedRead.symbol (m := m) (.vadd l d r)⟩
   | .vbinSym .vpaddw l d r m => some ⟨_, PackedRead.symbol (m := m) (.vaddW l d r)⟩

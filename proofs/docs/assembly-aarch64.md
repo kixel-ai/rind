@@ -200,6 +200,8 @@
   and mask address. `admin/prove lean` matches both programs in
   `RindIsa/AArch64/GhashNeon.lean` to the emitted functions. BINSEC uses
   the update theorem at the call and treats all 16 output bytes as secret.
+  `GhashNeonSail.lean` lifts both functions' results and traces to Arm's Sail
+  model, whose runs `aapcs64_call.ghashneon` reads.
 
 - `Rind/Aarch64/GhashPmullAsm.lean` proves rind's PMULL GHASH, whose
   programs `RindIsa/AArch64/GhashPmull.lean` transcribes. `gcm_init_pmull`
@@ -212,9 +214,10 @@
   macro the routines are made of. `init_constant_time` and `constant_time`
   prove that the branches and addresses depend only on the pointers and the
   block count. The routines need no stack or static. `GhashPmullSail.lean`
-  lifts both through ArmPilot. `GhashPmullBinding.lean` quotes the two
-  adapters and binds their arguments under `aapcs64_call.ghashpmull`,
-  over `GhashPmullLayout.lean` rather than the execution proof.
+  lifts both to Arm's Sail model. `GhashPmullBinding.lean` quotes the two
+  adapters and binds their arguments under `aapcs64_call.ghashpmull`, which
+  reads those Sail runs, over `GhashPmullLayout.lean` rather than the
+  execution proof.
   `AsmRuns.lean` holds the run and register-frame lemmas these proofs share
   with the AES kernels'.
 

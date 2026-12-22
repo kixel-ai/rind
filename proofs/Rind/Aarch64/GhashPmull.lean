@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Aes.Funs
 public import Rind.Aarch64.Abi
-public import Rind.Aarch64.GhashPmullAsm
+public import Rind.Aarch64.GhashPmullSail
 public import Rind.Aarch64.VpaesFfi
 public import Rind.GhashSpec
 public import Rind.GcmSpec
@@ -133,7 +133,7 @@ theorem init_spec (h : Block) :
       ⦃ t => t.val.map pair = htable8 (ghashTwist (blockBE h.val)) ⦄ := by
   refine aapcs64_call.ghashpmull (.init h) _ ?_
   rintro s ⟨pre, key⟩
-  obtain ⟨t, u, run, post⟩ := init_correct s pre
+  obtain ⟨t, u, run, post⟩ := init_sail.1 () s pre
   refine ⟨t, u, run, ⟨frame_abi post.2 (by decide) (by decide), post.2.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
   · rw [post.1]
     exact stores_other _ _ _ _ (rind.asm.outside (hx ⟨s.vg.gpr .x0, 192⟩ (by simp)))
@@ -185,7 +185,7 @@ theorem ghash_spec (h : BitVec 128) (t : low.aarch64.ghash.PmullTable)
           rw [args.powers i hi, getElem!_pos t.htable.val i (by simpa using hi)]
           simp only [← ht, List.getElem_map],
         count := by simpa [Slice.length] using args.count }
-    obtain ⟨t', u, run, post, f⟩ := gcm_ghash_pmull_correct s h _ pre
+    obtain ⟨t', u, run, post, f⟩ := ghash_sail.1 (h, _) s pre
     refine ⟨t', u, run, ⟨frame_abi f (by decide) (by decide), f.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
     · rw [post]
       exact rind.asm.write_other _ _ _ _ _ (rind.asm.outside (hx ⟨s.vg.gpr .x0, 16⟩ (by simp)))

@@ -23,7 +23,7 @@ example : (layout Compare.bytes 0).map Prod.fst = some [
   decide +kernel
 
 private def packedReads (m : Rind.X86_64.Mem) : Array Rind.X86_64.Instr :=
-  #[.xload .paddd .xmm15 m, .xload .paddw .xmm6 m, .xload .pxor .xmm7 m,
+  #[.xload .pandn .xmm12 m, .xload .paddd .xmm15 m, .xload .paddw .xmm6 m, .xload .pxor .xmm7 m,
     .xload .por .xmm10 m, .xload .pand .xmm11 m, .xload .pshufb .xmm2 m,
     vbinRead .vpaddd .l128 .xmm1 .xmm8 m, vbinRead .vpaddd .l256 .xmm9 .xmm9 m,
     vbinRead .vpor .l128 .xmm2 .xmm7 m, vbinRead .vpor .l256 .xmm10 .xmm10 m,
@@ -50,13 +50,52 @@ private def sseOps : List VG.X86_64.XBinOp :=
     .punpckldq, .punpckhdq, .punpcklqdq, .punpckhqdq, .punpcklwd, .punpckhwd]
 private def vexShifts : List VG.X86_64.XShiftOp := [.pslld, .psrld, .psllq, .psrlq, .psllw, .psrlw]
 
-private def instructions : Array Rind.X86_64.Instr := Id.run do
-  let mut is := #[]
+/-- Scalar register forms, with every shift count. -/
+private def scalars : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
+  for d in regs do
+    for n in [1:64] do
+      is := is ++ #[.sar d n, .vg (.shld d .r9 n), .vg (.shld .rcx d n)]
+      if d != .rsp then is := is.push (.rol d n)
+      if n < 32 then is := is.push (.shrd32Self d n)
+    is := is ++ #[.inc d, .dec d, .dec32 d]
+    for r in xregs do is := is.push (.vmovqR d r)
+    if d != .rsp then is := is ++ #[.leaSym d ⟨"static", 0⟩, .movSym d ⟨"static", 0⟩]
+  return is
+
+private def permutes : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
+  for d in xregs do
+    for r in xregs do
+      is := is ++ #[.vg (.vop (.vperm2i128 d r .xmm9 0x20)), .vg (.vop (.vperm2i128 d .xmm9 r 0x31))]
+  for n in [0:256] do
+    is := is.push (.vg (.vop (.vperm2i128 .xmm7 .xmm8 .xmm15 (.ofNat 8 n))))
+  return is
+
+/-- EVEX.512 forms that reach `zmm16`–`zmm31`. -/
+private def highZmm : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
+  for d in vregs do
+    for r in vregs do
+      for op in zOps do
+        is := is ++ #[.zv (.bin op d r (.hi .xmm25)), .zv (.bin op d (.lo .xmm6) r)]
+      is := is ++ #[.zv (.vpternlogd d r (.hi .xmm20) 0x96), .zv (.vpternlogd d (.lo .xmm5) r 0xca)]
+    if let .hi b := d then
+      for a in xregs do
+        is := is ++ #[.vg (.zop (.zbinH .vpaddd a .xmm9 b)), .vg (.zop (.zbinH .vpaddd .xmm1 a b))]
+  for n in [0:256] do
+    is := is.push (.zv (.vpternlogd (.hi .xmm17) (.lo .xmm3) (.hi .xmm28) (.ofNat 8 n)))
+  return is
+
+/-- Memory operands: every base, the displacement encodings and every scale. -/
+private def memories : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
   let words := [0#64, 1, 2, 3, 4, 5, 6, 7]
   for base in regs do
     for disp in [0, 127, 128, 512, 576, 2147483647, -128, -129, -2147483648] do
       let m : MemOp := { base, disp }
-      is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovqLoad .xmm14 m),
+      is := is ++ #[.lea .rax m, .lea32 .r9 m, .mulMem m, .imulMem .r10 m,
+        .prefetcht0 m, .vg (.vmovqLoad .xmm14 m),
         .vg (.vmovdqu32Load .xmm3 m),
         .vg (.vmovdqu32Store m .xmm12), .vg (.e5InsertLoad (.hi .xmm31) (.lo .xmm9) m 0)]
       is := is ++ #[.movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
@@ -73,7 +112,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
       is := is ++ #[.vg (.movdquTbl .xmm15 m "table" words),
         .vg (.vmovdquTbl .xmm8 m "table" words), .vg (.vmovdqu32Tbl .xmm0 m "table" words)]
-      is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
+      is := is ++ #[.lea .r15 m, .lea32 .rbx m, .mulMem m, .imulMem base m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
         .vg (.e5InsertLoad (.lo .xmm1) (.hi .xmm16) m 0xff),
         .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
         .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8),
@@ -90,12 +129,22 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       for op in Cosim.X86_64.aluOps do
         is := is ++ #[.vg (.alu op base (.mem m)), .vg (.alu32 op base (.mem m)),
           .vg (.aluTbl op base m "table" words)]
+  return is
+
+/-- Immediate shifts and rotates by every count. -/
+private def shifts : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
   for n in [1:64] do
     for op in [VG.X86_64.ShiftOp.ror, .shl, .shr] do
       is := is.push (.vg (.shift op .r14 n))
       if n < 32 then is := is.push (.vg (.shift32 op .rax n))
     is := is.push (.vg (.rorx .r14 .rax n))
     if n < 32 then is := is.push (.vg (.rorx32 .rax .r14 n))
+  return is
+
+/-- Register and immediate forms of the general-purpose instructions. -/
+private def gprs : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
   for d in regs do
     for v in [0#32, 127, 128, 0x7fffffff, 0x80000000, 0xffffff7f, 0xffffff80, 0xffffffff] do
       is := is ++ #[.vg (.imul3 d .rax v), .vg (.mov d (.imm v)), .vg (.mov32 d (.imm v)),
@@ -119,10 +168,20 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       for c in regs do
         is := is ++ #[.vg (.shiftx .shlx d r c), .vg (.shiftx .shrx d r c),
           .vg (.mulx d r (.reg c))]
+  return is
+
+/-- Symbol reads and forms without a register sweep. -/
+private def symbols : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
   is := is ++ packedReads (.sym ⟨"static", 0⟩)
   is := is.push (.vg (.vop .vzeroupper))
   for imm in [0#8, 1, 15, 16, 17, 31, 32, 128, 255] do
     is := is ++ #[.vg (.xop (.palignr .xmm0 .xmm15 imm)), .vg (.xop (.pblendw .xmm2 .xmm2 imm))]
+  return is
+
+/-- Every pair of `xmm0`–`xmm15` and their wider views. -/
+private def xmms : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
   for d in xregs do
     let sym := Rind.X86_64.Mem.sym ⟨"static", 0⟩
     is := is ++ #[.xload .movdqa d sym, .vmovdqaLoad .l128 d sym, .vmovdqaLoad .l256 d sym]
@@ -147,6 +206,11 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vg (.zop (.vmovdqa64 d r)), .vg (.zop (.vshift .vpsllq d r 1)),
         .vg (.zop (.vshift .vpsrlq d r 1)), .vg (.zop (.vprorq d r 1)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
+  return is
+
+/-- Every vector immediate. -/
+private def immediates : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
   for n in [0:256] do
     let n := BitVec.ofNat 8 n
     for op in vexShifts do
@@ -161,6 +225,11 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       .vg (.eop (.shift .vpsllq (.lo .xmm3) (.lo .xmm12) n)), .vg (.eop (.shift .vpsrlq (.hi .xmm19) (.lo .xmm2) n)),
       .vg (.eop (.vprorq (.lo .xmm5) (.hi .xmm30) n))]
     is := is.push (.vg (.e5op (.vinserti64x4 (.hi .xmm17) (.lo .xmm9) (.hi .xmm31) n)))
+  return is
+
+/-- Every pair of EVEX registers. -/
+private def evexes : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
   for d in vregs do
     is := is ++ #[.vg (.e5op (.vinserti64x4 d d (.lo .xmm0) 0)),
       .vg (.e5op (.vinserti64x4 d (.hi .xmm30) d 1))]
@@ -177,6 +246,11 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.vg (.eop (.vmovdqa64 d r)), .vg (.e5op (.vmovdqa64 d r)),
         .vg (.eop (.vmovqx d r))]
   return is
+
+/-- Elaboration time grows steeply with the length of a `do` block, so each
+family has its own definition. -/
+private def instructions : Array Rind.X86_64.Instr :=
+  memories ++ shifts ++ gprs ++ scalars ++ symbols ++ xmms ++ permutes ++ immediates ++ evexes ++ highZmm
 
 /-- RIP-relative forms have no position-free witness. Each encodes a zero
 displacement here, so its Kraken AST is the refinement's at `disp = 0`. -/
@@ -200,7 +274,13 @@ example (op : VG.X86_64.ZOp) : (translate (.vg (.zop op))).isSome =
     (match op with
       | .zbin .vpaddd .. | .zbin .vpaddq .. | .zbin .vpaddw .. | .zbin .vpshufb ..
       | .zbin .vpunpckldq .. | .zbin .vpunpckhdq .. | .zbin .vpunpcklqdq .. | .zbin .vpunpckhqdq ..
-      | .vshift .. | .vprorq .. | .vpternlogd .. | .vmovdqa64 .. => true
+      | .zbinH .vpaddd .. | .vshift .. | .vprorq .. | .vpternlogd .. | .vmovdqa64 .. => true
+      | _ => false) := by
+  cases op <;> first | rfl | (rename_i o _ _ _; cases o <;> rfl)
+example (op : Rind.X86_64.ZVOp) : (translate (.zv op)).isSome =
+    (match op with
+      | .bin .vpaddd .. | .bin .vpaddq .. | .bin .vpaddw .. | .bin .vpshufb .. | .bin .vpunpckldq ..
+      | .bin .vpunpckhdq .. | .bin .vpunpcklqdq .. | .bin .vpunpckhqdq .. | .vpternlogd .. => true
       | _ => false) := by
   cases op <;> first | rfl | (rename_i o _ _ _; cases o <;> rfl)
 example (op : VG.X86_64.EOp) : (translate (.vg (.eop op))).isSome =
@@ -232,7 +312,7 @@ example (op : VG.X86_64.VOp) : (translate (.vg (.vop op))).isSome =
       | .vbin .vpunpckhdq .. | .vbin .vpunpcklqdq .. | .vbin .vpunpckhqdq .. | .vbin .vpunpcklwd ..
       | .vbin .vpunpckhwd .. | .vshift .pslld .. | .vshift .psrld .. | .vshift .psllq ..
       | .vshift .psrlq .. | .vshift .psllw .. | .vshift .psrlw .. | .vprorq .. | .vpternlogd ..
-      | .vmovdqa .. | .vmovq .. | .vzeroupper => true
+      | .vmovdqa .. | .vmovq .. | .vzeroupper | .vperm2i128 .. => true
       | _ => false) := by
   cases op <;> first | rfl | (rename_i o _ _ _ _; cases o <;> rfl)
 example (m r n) : translate (.vg (.e5ExtractStore m r n)) = none := by rfl
@@ -283,7 +363,7 @@ def main : IO Unit := do
       included := included.push i
       seen := seen.insert bs j
   IO.println s!"Kraken covers {covered} program instructions ({included.size} encodings), {unseen} unproved"
-  IO.println s!"{linked} covered loads require a linked displacement"
+  IO.println s!"{linked} covered RIP-relative operands require a linked displacement"
   IO.println s!"{tables} covered reads require a table image"
   let mut code := ByteArray.empty
   let mut expected := #[]

@@ -6,8 +6,8 @@ set -e
 # Run it as `sh/subshell.sh ctgrind -- admin/ctgrind`, whose shell has the
 # libclang and valgrind headers crabgrind builds with.
 #
-# Set `RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'`
-# on x86_64 to check the portable backend, as `just portable` tests it.
+# Set `RUSTFLAGS=$(<sh/portable.rustflags)` on x86_64 to check the portable
+# backend, as `just portable` tests it.
 # Check it as each target that runs only it builds it with `unit --target
 # "$RIND_QEMU_TARGET"` in `nix develop .#ctgrind-<shell>`, whose `valgrind`
 # is that target's, under qemu-user where the host cannot run it.
