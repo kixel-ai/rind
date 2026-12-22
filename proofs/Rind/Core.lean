@@ -27,6 +27,12 @@ def core.option.Option.ok_or_else {T E F : Type _}
     let e ← inst.call_once f ()
     ok (.Err e)
 
+/-- `Option::unwrap_or_else`. -/
+def core.option.Option.unwrap_or_else {T F : Type _}
+    (inst : core.ops.function.FnOnce F Unit T) : Option T → F → Result T
+  | some x, _ => ok x
+  | none, f => inst.call_once f ()
+
 /-- `Result::ok`. -/
 def core.result.Result.ok {T E : Type _} :
     core.result.Result T E → Result (Option T)

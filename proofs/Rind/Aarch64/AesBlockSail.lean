@@ -31,10 +31,10 @@ private def aesBlockProven (dec : Bool) (n : Nat) : Proven :=
 private theorem aesBlock_proven (dec : Bool) (n : Nat)
     (hn : n = 10 ∨ n = 12 ∨ n = 14) :
     aesBlockProven dec n ∈ proven ∧ (aesBlockProven dec n).prog = AesBlock.prog dec n ∧
-      callFree (aesBlockProven dec n).prog ∧ (aesBlockProven dec n).path ∉ pending ∧
+      callFree (aesBlockProven dec n).prog ∧
       placed (aesBlockProven dec n).prog := by
   rcases hn with rfl | rfl | rfl <;> cases dec <;>
-    exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel, by decide +kernel⟩
+    exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel⟩
 
 private theorem aesBlock_run (dec : Bool) (n : Nat)
     (hn : n = 10 ∨ n = 12 ∨ n = 14) :
@@ -150,8 +150,8 @@ theorem aesBlock_returned (dec : Bool) (n : Nat)
     (hn : n = 10 ∨ n = 12 ∨ n = 14)
     (h : LoadedCode im (AesBlock.prog dec n) p) :
     Returned im (AesBlock.prog dec n) p (AesBlockPre dec n) := by
-  obtain ⟨mem, prog, flat, ready, fits⟩ := aesBlock_proven dec n hn
-  have := proven_loaded (Pre := AesBlockPre dec n) mem flat ready fits (prog ▸ h)
+  obtain ⟨mem, prog, flat, fits⟩ := aesBlock_proven dec n hn
+  have := proven_loaded (Pre := AesBlockPre dec n) mem flat fits (prog ▸ h)
     (prog ▸ aesBlock_preservesX30 dec n hn)
   rwa [prog] at this
 
@@ -212,9 +212,9 @@ def aesScheduleProven : Algorithm → Proven
 
 private theorem aesSchedule_proven (alg : Algorithm) :
     aesScheduleProven alg ∈ proven ∧ (aesScheduleProven alg).prog = aesScheduleProg alg ∧
-      callFree (aesScheduleProg alg) ∧ (aesScheduleProven alg).path ∉ pending ∧
+      callFree (aesScheduleProg alg) ∧
       placed (aesScheduleProg alg) := by
-  cases alg <;> exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  cases alg <;> exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel⟩
 
 private theorem aesSchedule_run (alg : Algorithm) {s : S} : AesSchedulePre alg s →
     ∃ t tr, Exec I (aesScheduleProg alg) s tr t := by
@@ -262,8 +262,8 @@ private theorem aesSchedule_preservesX30 (alg : Algorithm) :
 
 private theorem aesSchedule_returned (alg : Algorithm) (h : LoadedCode im (aesScheduleProg alg) p) :
     Returned im (aesScheduleProg alg) p (AesSchedulePre alg) := by
-  obtain ⟨mem, prog, flat, ready, fits⟩ := aesSchedule_proven alg
-  have := proven_loaded (Pre := AesSchedulePre alg) mem (prog ▸ flat) ready (prog ▸ fits) (prog ▸ h)
+  obtain ⟨mem, prog, flat, fits⟩ := aesSchedule_proven alg
+  have := proven_loaded (Pre := AesSchedulePre alg) mem (prog ▸ flat) (prog ▸ fits) (prog ▸ h)
     (prog ▸ aesSchedule_preservesX30 alg)
   rwa [prog] at this
 
@@ -298,8 +298,8 @@ def aesInvertProven : Algorithm → Proven
 
 private theorem aesInvert_proven (alg : Algorithm) :
     aesInvertProven alg ∈ proven ∧ (aesInvertProven alg).prog = aesInvertProg alg ∧
-      callFree (aesInvertProg alg) ∧ (aesInvertProven alg).path ∉ pending ∧ placed (aesInvertProg alg) := by
-  cases alg <;> exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel, by decide +kernel⟩
+      callFree (aesInvertProg alg) ∧ placed (aesInvertProg alg) := by
+  cases alg <;> exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel⟩
 
 private theorem aesInvert_run (alg : Algorithm) {s : S} : AesInvertPre alg s →
     ∃ t tr, Exec I (aesInvertProg alg) s tr t := by
@@ -334,8 +334,8 @@ private theorem aesInvert_preservesX30 (alg : Algorithm) :
 
 private theorem aesInvert_returned (alg : Algorithm) (h : LoadedCode im (aesInvertProg alg) p) :
     Returned im (aesInvertProg alg) p (AesInvertPre alg) := by
-  obtain ⟨mem, prog, flat, ready, fits⟩ := aesInvert_proven alg
-  have := proven_loaded (Pre := AesInvertPre alg) mem (prog ▸ flat) ready (prog ▸ fits) (prog ▸ h)
+  obtain ⟨mem, prog, flat, fits⟩ := aesInvert_proven alg
+  have := proven_loaded (Pre := AesInvertPre alg) mem (prog ▸ flat) (prog ▸ fits) (prog ▸ h)
     (prog ▸ aesInvert_preservesX30 alg)
   rwa [prog] at this
 

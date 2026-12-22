@@ -166,28 +166,24 @@ fn from_u128(u: u128) -> uint64x2_t {
     unsafe { mem::transmute(u) }
 }
 
-fn to_u128(u: uint64x2_t) -> u128 {
-    // SAFETY: u128 and uint64x2_t have the same size and meaning of bits
-    unsafe { mem::transmute(u) }
+fn from_words(words: [u64; 2]) -> uint64x2_t {
+    from_u128((words[0] as u128) | ((words[1] as u128) << 64))
 }
 
 const GF128_POLY_HI: uint64x2_t =
     unsafe { mem::transmute(0xc2000000_00000000_c2000000_00000000u128) };
 
-const GF128_POLY_CARRY_MASK: uint64x2_t =
-    unsafe { mem::transmute(0xc2000000_00000001_00000000_00000001u128) };
-
 fn short<const ENC: bool, const ROUND_KEYS: usize>(
     round_keys: &[RoundKey; ROUND_KEYS],
     table: &PmullTable,
-    y0: [u8; 16],
+    y0: &[u8; 16],
     aad: &[u8],
     cipher_inout: &mut [u8],
 ) -> [u8; 16] {
     let blocks = aad.len().div_ceil(16) + cipher_inout.len().div_ceil(16) + 1;
     let mut ghash = Aggregate::new(table, blocks);
 
-    let y0_block = load(&y0);
+    let y0_block = load(y0);
     let tag_mask = encrypt(round_keys, y0_block);
     for chunk in aad.chunks(16) {
         ghash.add(load(chunk));
@@ -382,14 +378,8 @@ def low.aarch64.ghash.zero : Result V := ok 0
 /-- `from_u128`: the same bits. -/
 def low.aarch64.ghash.from_u128 (u : Std.U128) : Result V := ok u.bv
 
-/-- `to_u128`: the same bits. -/
-def low.aarch64.ghash.to_u128 (u : V) : Result Std.U128 := ok ⟨u⟩
-
 /-- `GF128_POLY_HI`. -/
 def low.aarch64.ghash.GF128_POLY_HI : Result V := ok 0xc2000000_00000000_c2000000_00000000#128
-
-/-- `GF128_POLY_CARRY_MASK`. -/
-def low.aarch64.ghash.GF128_POLY_CARRY_MASK : Result V := ok 0xc2000000_00000001_00000000_00000001#128
 
 /-- `vmull_p64_fix`: `PMULL` of the low lanes. -/
 def low.aarch64.ghash.vmull_p64_fix (a b : V) : Result V := do
@@ -471,6 +461,7 @@ def low.aarch64.ghash.Aggregate.POWERS : List (Nat × Nat) :=
 def low.aarch64.ghash.word (htable : List (Std.Array U64 2#usize)) (m : Nat) : Std.U64 :=
   htable[m / 2]!.val[m % 2]!
 
+/-- `from_words`: the first word in the low lane. -/
 def low.aarch64.ghash.wordsToV (words : Std.Array U64 2#usize) : V :=
   ⟨(words.val[1]!.bv ++ words.val[0]!.bv).toFin⟩
 

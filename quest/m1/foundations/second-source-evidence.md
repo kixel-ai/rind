@@ -2,7 +2,7 @@
 
 ## Goal
 
-CONTRIBUTING.md says what an operation needs to show `?²`. A checked-in x86_64 inventory lists every instruction form Rind's proven programs run and whether each was tested on a real CPU or only under Intel SDE. The axiom ledger lists each match between Rind's models and a second source, starting with the pilot's four instructions.
+CONTRIBUTING.md says what an operation needs to show `?²`. A checked-in x86_64 inventory lists every instruction form Rind's proven programs run and whether each was tested on a real CPU or only under Intel SDE. The axiom ledger lists each match between Rind's models and a second source, starting with the pilot's four instructions in `proofs/Rind/X86_64/RattleMatch.lean`.
 
 Non-goals: the `?²` check, glyph and legend, which [wait for a candidate row](/quest/m4/second-source-badge.md), and any change to a proof mark, the published page or `AGENTS.md`.
 
@@ -29,10 +29,6 @@ Say there that no row has the badge and that `admin/bench-report` can't grant it
 ## Hosts
 
 - linux - x86_64 with AVX512-IFMA and VAES, to record the inventory
-
-## Required
-
-- [Check Rind's IFMA and VAES models against Rattle's](/quest/m1/foundations/rattle-second-model.md) - the first matches the ledger lists
 
 ## Related
 

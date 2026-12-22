@@ -15,6 +15,7 @@ public import RindIsa.AArch64.ChaCha20Poly1305
 public import RindIsa.AArch64.Compare
 public import RindIsa.Drop
 public import RindIsa.AArch64.GhashNeon
+public import RindIsa.AArch64.GhashPmull
 public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
@@ -120,6 +121,8 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_init_neon", prog := GhashNeon.init, statics := [] },
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon", prog := GhashNeon.prog,
      statics := [(GhashNeon.masksName, "rind::low::aarch64::ghash_neon_armv8::MASKS", GhashNeon.masks)] },
+   { path := "rind::low::aarch64::ghash_pmull::gcm_init_pmull", prog := GhashPmull.init, statics := [] },
+   { path := "rind::low::aarch64::ghash_pmull::gcm_ghash_pmull", prog := GhashPmull.prog, statics := [] },
    { path := "rind::low::aarch64::sha256::sha256_block_data_order_nohw", prog := Sha256Scalar.prog,
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Scalar.table)] },
    { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,

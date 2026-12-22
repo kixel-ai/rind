@@ -55,8 +55,10 @@ scalar line. SHA3 uses two vector lines with UMLAL and XAR.
 including the row and column loops, stack frame and saved registers.
 `Argon2Ct.lean` checks the branch and address trace for each program
 with public pointers and output mode. The byte checks cover both ELF
-and Mach-O. Dispatch crosses `aapcs64_call.argon2`. The AArch64 instruction
-model remains unaudited.
+and Mach-O. `Argon2Sail.lean` lifts both programs to Arm's Sail model from
+their loaded words, with the same result, frame and trace claims. Dispatch
+crosses `aapcs64_call.argon2`, which reads those Sail runs. The ArmPilot
+slice, the lift and the block specification remain unaudited.
 
 The AVX2 and NEON translations also extract each target's kernel
 constructor. `Rind/<Arch>/Argon2.lean` proves that every combination of

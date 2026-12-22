@@ -26,15 +26,13 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 # ? until thinned/eliminated or audited: each computes something itself, as a
 # loop does. (Trivial quote-checked Aeneas dispatch shims, which only choose
 # what to call or draw a key again, are documented on /rigor#foundations instead.)
+# Lists each committed source, whose generated copy for another target counts too.
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Aarch64/AesGcmModel.lean",
-        "proofs/Rind/Aarch64/HkdfExpand.lean",
         "proofs/Rind/Aarch64/Neon.lean",
         "proofs/Rind/ChaChaSealerModel.lean",
-        "proofs/Rind/Mcu/Compare.lean",
         "proofs/Rind/Portable/Compare.lean",
-        "proofs/Rind/Portable/HkdfExpand.lean",
         "proofs/Rind/ReuseCache.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/AesNohwCbcModel.lean",
@@ -144,7 +142,15 @@ SPECS_AWAITING_GROUNDING = {
             "ctrBlock", "aesCtr", "cbcEncrypt", "cbcDecrypt", "pkcs7Pad", "pkcs7Unpad",
         )),
     ),
-    "Rind.Exec.AesKw": ("SP 800-38F's KW and KWP", None),
+    # `kwAE256`, `kwAD256`, `kwpAE256` and `kwpAD256`, which take only the inputs
+    # they are proven on, are grounded in the cryptol-specs aws-lc-verification
+    # proves aws-lc's AES-256 key wrap against (`Rind.CryptolAesKwEq`).
+    "Rind.Exec.AesKw": (
+        "SP 800-38F's KW and KWP at every AES key size and length",
+        tuple(f"rind.vale.{name}" for name in (
+            "wStep", "kwW", "uStep", "kwWInv", "kwAE", "kwAD", "kwpAE", "kwpAD",
+        )),
+    ),
     "Rind.GcmSpec": ("SP 800-38D's truncated GCM tags", ("rind.vale.gcmDecryptTrunc",)),
     "Rind.Der.EcdsaSig": ("X.690's DER of ECDSA signatures", None),
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
@@ -176,6 +182,7 @@ ENVIRONMENT = frozenset({
     "low.entry.Entry.new_secret",
     "low.entry.Entry.new_public",
     "low.entry.Entry.assert_held",
+    "low.entry.Entry.assert_secret_held",
     "low.mcdt.Mcdt.enter",
     "build.isLinuxGnu",
     "low.aarch64.cpu.HaveCryptoExt.check",
@@ -233,6 +240,10 @@ ENVIRONMENT = frozenset({
 INPUT_PRECONDITIONS: dict[str, str] = {}
 
 
+# The directories under proofs/Rind/ that hold one target's proofs each.
+TARGETS = ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu")
+
+
 def untargeted(name) -> str:
     """A declaration's name without its target's namespace, `rind.<arch>`, since
     every target's copy of a definition is reviewed once."""
@@ -280,6 +291,8 @@ def unaudited_reason(relpath: str) -> str | None:
     for prefix, label in UNAUDITED_TREES:
         if norm.startswith(prefix):
             return f"{label} ({norm})"
-    if norm in NON_TRIVIAL_HAND_MODELS:
+    prefix, _, rest = norm.partition("proofs/Rind/")[2].partition("/")
+    alike = {f"proofs/Rind/{target}/{rest}" for target in TARGETS} if prefix in TARGETS else set()
+    if not NON_TRIVIAL_HAND_MODELS.isdisjoint(alike | {norm}):
         return f"non-trivial LLM-written Rust or SIMD hand-model ({norm})"
     return None

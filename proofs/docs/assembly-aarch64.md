@@ -156,9 +156,9 @@
 
 - Aeneas translates the VPAES key constructors, block calls, CTR32 and
   CBC, and the NEON GHASH table and fold. `Aes/AssemblyExternal.lean`
-  leaves the eight raw-pointer adapters opaque. `VpaesBinding.lean` quotes
-  them and the key and table layouts, and binds each call's arguments to
-  its assembly entry state under the `aapcs64_call.vpaes` and
+  leaves their eight raw-pointer adapters opaque, and PMULL GHASH's two.
+  `VpaesBinding.lean` quotes the eight and the key and table layouts, and
+  binds each call's arguments to its assembly entry state under the `aapcs64_call.vpaes` and
   `aapcs64_call.ghashneon` axioms, whose buffers stay below Rust's object
   bound of 2^63 bytes. `VpaesFfi.lean` proves that the
   constructors pass the correct bit count and accept the return code, and
@@ -200,6 +200,23 @@
   and mask address. `admin/prove lean` matches both programs in
   `RindIsa/AArch64/GhashNeon.lean` to the emitted functions. BINSEC uses
   the update theorem at the call and treats all 16 output bytes as secret.
+
+- `Rind/Aarch64/GhashPmullAsm.lean` proves rind's PMULL GHASH, whose
+  programs `RindIsa/AArch64/GhashPmull.lean` transcribes. `gcm_init_pmull`
+  writes s2n-bignum's `htable8` of the twisted key, H to H^8 and their
+  middle terms, and nothing else (`init_correct`). `gcm_ghash_pmull` replaces
+  the hash with SP 800-38D's GHASH of any number of whole blocks, none
+  included (`gcm_ghash_pmull_correct`): an invariant over its eight-block
+  loop and over the rest, each group multiplied by descending powers and
+  reduced once. `GhashPmullSteps.lean` proves one lemma for each assembler
+  macro the routines are made of. `init_constant_time` and `constant_time`
+  prove that the branches and addresses depend only on the pointers and the
+  block count. The routines need no stack or static. `GhashPmullSail.lean`
+  lifts both through ArmPilot. `GhashPmullBinding.lean` quotes the two
+  adapters and binds their arguments under `aapcs64_call.ghashpmull`,
+  over `GhashPmullLayout.lean` rather than the execution proof.
+  `AsmRuns.lean` holds the run and register-frame lemmas these proofs share
+  with the AES kernels'.
 
 - `Rind/Aarch64/ChaCha20Poly1305Asm.lean`: `seal_constant_time` and
   `open_constant_time`, that rind's copy of aws-lc's NEON ChaCha20-Poly1305

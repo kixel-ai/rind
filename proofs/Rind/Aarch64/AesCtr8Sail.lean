@@ -22,10 +22,10 @@ def aesCtr8Proven : Nat → Proven
 
 private theorem aesCtr8_proven (n : Nat) (hn : n = 10 ∨ n = 12 ∨ n = 14) :
     aesCtr8Proven n ∈ proven ∧ (aesCtr8Proven n).prog = AesBlock.ctr8 n ∧
-      callFree (aesCtr8Proven n).prog ∧ (aesCtr8Proven n).path ∉ pending ∧
+      callFree (aesCtr8Proven n).prog ∧
       placed (aesCtr8Proven n).prog := by
   rcases hn with rfl | rfl | rfl <;>
-    exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel, by decide +kernel⟩
+    exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel⟩
 
 private theorem aesCtr8_preservesX30 (n : Nat) : PreservesX30 (AesBlock.ctr8 n) (AesCtr8Pre n) := by
   intro s t u ⟨_, _, pre⟩ run
@@ -35,8 +35,8 @@ private theorem aesCtr8_preservesX30 (n : Nat) : PreservesX30 (AesBlock.ctr8 n) 
 
 theorem aesCtr8_returned (n : Nat) (hn : n = 10 ∨ n = 12 ∨ n = 14)
     (h : LoadedCode im (AesBlock.ctr8 n) p) : Returned im (AesBlock.ctr8 n) p (AesCtr8Pre n) := by
-  obtain ⟨mem, prog, flat, ready, fits⟩ := aesCtr8_proven n hn
-  have := proven_loaded (Pre := AesCtr8Pre n) mem flat ready fits (prog ▸ h)
+  obtain ⟨mem, prog, flat, fits⟩ := aesCtr8_proven n hn
+  have := proven_loaded (Pre := AesCtr8Pre n) mem flat fits (prog ▸ h)
     (prog ▸ aesCtr8_preservesX30 n)
   rwa [prog] at this
 

@@ -6,6 +6,7 @@ public import Rind.Aarch64.AesGcm192Binding
 public import Rind.Aarch64.Argon2Binding
 public import Rind.Aarch64.PointSelectBinding
 public import Rind.Aarch64.VpaesBinding
+public import Rind.Aarch64.GhashPmullBinding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -15,7 +16,8 @@ open rind.aarch64.asm
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
 
-inductive Argon2Linked : {α : Type} → abi.Call I α → Prop where
+/-- Both compressors run on Arm's Sail model from their loaded words. -/
+inductive Argon2Linked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
   | argon2 (sha x y out) : Argon2Linked (argon2.invocation sha x y out)
 
 inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
@@ -59,6 +61,12 @@ inductive GhashNeonLinked : {α : Type} → abi.Call I α → Prop where
   | ghash (xi t) (bs : Slice vpaes.Block) (hne : 0 < bs.length) (hn : 16 * bs.length < 2 ^ 63) :
       GhashNeonLinked (ghashNeon.ghashCall xi t bs)
 
+/-- Rust bounds the blocks as for `VpaesLinked`. -/
+inductive GhashPmullLinked : {α : Type} → abi.Call I α → Prop where
+  | init (h : vpaes.Block) : GhashPmullLinked (ghashPmull.initCall h)
+  | ghash (xi t) (bs : Slice vpaes.Block) (hn : 16 * bs.length < 2 ^ 63) :
+      GhashPmullLinked (ghashPmull.ghashCall xi t bs)
+
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
@@ -90,10 +98,12 @@ axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
 
 axiom aapcs64_call.aesgcm {α} {c : abi.Call I α} :
     AesGcmLinked c → abi.Sound c
-axiom aapcs64_call.argon2 {α} {c : abi.Call I α} :
+axiom aapcs64_call.argon2 {α} {c : ArmPilot.Routine.SailCall α} :
     Argon2Linked c → abi.Sound c
 axiom aapcs64_call.ghashneon {α} {c : abi.Call I α} :
     GhashNeonLinked c → abi.Sound c
+axiom aapcs64_call.ghashpmull {α} {c : abi.Call I α} :
+    GhashPmullLinked c → abi.Sound c
 axiom aapcs64_call.pointselect {α} {c : abi.Call I α} :
     PointSelectLinked c → abi.Sound c
 axiom aapcs64_call.vpaes {α} {c : abi.Call I α} :

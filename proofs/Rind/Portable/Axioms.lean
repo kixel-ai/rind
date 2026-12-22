@@ -1530,7 +1530,8 @@ A change here is a change to the trust base.
 
 /-- info: rind.portable.witness.kem.toSeed witnesses rind.portable.MlKemApi.to_seed_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_secret_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness MlKemApi.to_seed_spec using witness.kem.toSeed
 

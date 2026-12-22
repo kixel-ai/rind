@@ -22,10 +22,10 @@ def aesCbcDecProven : Nat → Proven
 
 private theorem aesCbcDec_proven (n : Nat) (hn : n = 10 ∨ n = 12 ∨ n = 14) :
     aesCbcDecProven n ∈ proven ∧ (aesCbcDecProven n).prog = AesBlock.cbcDec n ∧
-      callFree (aesCbcDecProven n).prog ∧ (aesCbcDecProven n).path ∉ pending ∧
+      callFree (aesCbcDecProven n).prog ∧
       placed (aesCbcDecProven n).prog := by
   rcases hn with rfl | rfl | rfl <;>
-    exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel, by decide +kernel⟩
+    exact ⟨List.getElem_mem _, rfl, by decide +kernel, by decide +kernel⟩
 
 private theorem aesCbcDec_preservesX30 (n : Nat) : PreservesX30 (AesBlock.cbcDec n) (AesCbcDecPre n) := by
   intro s t u ⟨args, _, eq, pre⟩ run
@@ -36,8 +36,8 @@ private theorem aesCbcDec_preservesX30 (n : Nat) : PreservesX30 (AesBlock.cbcDec
 
 theorem aesCbcDec_returned (n : Nat) (hn : n = 10 ∨ n = 12 ∨ n = 14)
     (h : LoadedCode im (AesBlock.cbcDec n) p) : Returned im (AesBlock.cbcDec n) p (AesCbcDecPre n) := by
-  obtain ⟨mem, prog, flat, ready, fits⟩ := aesCbcDec_proven n hn
-  have := proven_loaded (Pre := AesCbcDecPre n) mem flat ready fits (prog ▸ h)
+  obtain ⟨mem, prog, flat, fits⟩ := aesCbcDec_proven n hn
+  have := proven_loaded (Pre := AesCbcDecPre n) mem flat fits (prog ▸ h)
     (prog ▸ aesCbcDec_preservesX30 n)
   rwa [prog] at this
 

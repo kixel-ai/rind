@@ -16,12 +16,18 @@ from lean_dependencies import (
     valid_evidence,
     validate_reviewed_sources,
 )
-from lean_foundations import INPUT_PRECONDITIONS
+from lean_foundations import INPUT_PRECONDITIONS, unaudited_reason
 
 
 # Keep this check before the replay fixtures and before admin/prove starts the
 # expensive full kernel replay.
 validate_reviewed_sources()
+
+
+# A hand model blocks in every target it is copied to, and nowhere else.
+assert unaudited_reason("proofs/Rind/Portable/Compare.lean") and unaudited_reason("proofs/Rind/Mcu/Compare.lean")
+assert unaudited_reason("proofs/Rind/Aarch64/HkdfExpand.lean") and not unaudited_reason("proofs/Rind/Argon2/Compare.lean")
+assert unaudited_reason("proofs/Rind/ReuseCache.lean") and not unaudited_reason("proofs/Rind/X86_64/ReuseCache.lean")
 
 
 with tempfile.TemporaryDirectory() as directory:

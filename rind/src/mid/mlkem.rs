@@ -1183,7 +1183,7 @@ pub struct Ciphertext<P: Params>(P::CiphertextBytes);
 impl<P: Params> Ciphertext<P> {
     /// The ciphertext `bytes`, if they are the parameter set's length.
     pub(crate) fn from_slice(bytes: &[u8]) -> Option<Self> {
-        P::CiphertextBytes::from_slice(bytes).map(Self)
+        Some(Self(P::CiphertextBytes::from_slice(bytes)?))
     }
 }
 
