@@ -793,7 +793,6 @@ theorems = [
     "rind.aarch64.p256_from_pkcs8",
     "rind.aarch64.p256_from_sec1",
     "rind.aarch64.runsP256",
-    "rind.aarch64.p256Vg",
 ]
 operations = ["p256-ecdh"]
 arch = "aarch64"
@@ -813,7 +812,6 @@ theorems = [
     "rind.aarch64.p256_ecdsa_from_pkcs8",
     "rind.aarch64.p256_ecdsa_from_sec1",
     "rind.aarch64.runsP256",
-    "rind.aarch64.p256Vg",
 ]
 operations = ["p256-ecdsa-load-pkcs8", "p256-ecdsa-load-sec1", "p256-ecdsa-sign", "p256-ecdsa-verify", "p256-ecdsa-verify-der"]
 arch = "aarch64"
@@ -939,7 +937,6 @@ theorems = [
     "rind.aarch64.p384_from_pkcs8",
     "rind.aarch64.p384_from_sec1",
     "rind.aarch64.runsP384",
-    "rind.aarch64.p384Vg",
 ]
 operations = ["p384-ecdh"]
 arch = "aarch64"
@@ -961,7 +958,6 @@ theorems = [
     "rind.aarch64.runsSha512",
     "rind.aarch64.runsP384",
     "rind.aarch64.sha512Hw",
-    "rind.aarch64.p384Vg",
 ]
 operations = ["p384-ecdsa-load-pkcs8", "p384-ecdsa-load-sec1", "p384-ecdsa-sign", "p384-ecdsa-verify", "p384-ecdsa-verify-der"]
 arch = "aarch64"
@@ -2762,8 +2758,6 @@ theorems = [
     "rind.aarch64.constructors.decap_dh",
     "rind.aarch64.runsSha512",
     "rind.aarch64.sha512Hw",
-    "rind.aarch64.p256Vg",
-    "rind.aarch64.p384Vg",
 ]
 operations = ["hpke-x25519-setup-sender", "hpke-x25519-setup-recipient"]
 arch = "aarch64"
@@ -2904,7 +2898,6 @@ theorems = [
     "rind.aarch64.rsa_signature_from_pkcs1_load_spec",
     "rind.aarch64.pkcs1_sha256_verify",
     "rind.aarch64.pss_sha256_verify",
-    "rind.aarch64.rsaPrecomputeRuns",
 ]
 operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify"]
 arch = "aarch64"
@@ -2920,7 +2913,6 @@ theorems = [
     "rind.aarch64.rsa_signature_from_pkcs1_load_spec",
     "rind.aarch64.pkcs1_sha256_verify",
     "rind.aarch64.pss_sha256_verify",
-    "rind.aarch64.rsaPrecomputeRuns",
 ]
 operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify"]
 arch = "aarch64"
@@ -2934,7 +2926,6 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 library = "rind"
 theorems = [
     "rind.aarch64.rsa_signature_from_spki_load_spec",
-    "rind.aarch64.rsaPrecomputeRuns",
 ]
 operations = ["rsa2048-load-spki"]
 arch = "aarch64"
@@ -2948,7 +2939,6 @@ library = "rind"
 theorems = [
     "rind.aarch64.rsa_key_pair_from_pkcs1_spec",
     "rind.aarch64.rsa_pkcs1_sha256_sign_spec",
-    "rind.aarch64.rsaPrecomputeRuns",
 ]
 operations = ["rsa2048-pkcs1-sha256-sign"]
 arch = "aarch64"
@@ -2963,7 +2953,6 @@ library = "rind"
 theorems = [
     "rind.aarch64.rsa_key_pair_from_pkcs1_spec",
     "rind.aarch64.rsa_pss_sha256_sign_spec",
-    "rind.aarch64.rsaPrecomputeRuns",
 ]
 operations = ["rsa2048-pss-sha256-sign"]
 arch = "aarch64"
@@ -2977,7 +2966,6 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 library = "rind"
 theorems = [
     "rind.aarch64.rsa_key_pair_from_pkcs8_spec",
-    "rind.aarch64.rsaPrecomputeRuns",
 ]
 operations = ["rsa2048-load-pkcs8"]
 arch = "aarch64"
