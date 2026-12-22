@@ -25,7 +25,8 @@ inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
       (h0 : 0 < blocks.length) (hn : blocks.length < 2 ^ 57) :
       AesGcmLinked (gcm8x192.invocation enc blocks tag ivec keys table)
 
-inductive PointSelectLinked : {α : Type} → abi.Call I α → Prop where
+/-- The select runs on Arm's Sail model from its loaded words. -/
+inductive PointSelectLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
   | pointSelect (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8)
       (size : table.length = 288) : PointSelectLinked (pointSelect.call z table index)
 
@@ -105,7 +106,7 @@ axiom aapcs64_call.ghashneon {α} {c : ArmPilot.Routine.SailCall α} :
     GhashNeonLinked c → abi.Sound c
 axiom aapcs64_call.ghashpmull {α} {c : ArmPilot.Routine.SailCall α} :
     GhashPmullLinked c → abi.Sound c
-axiom aapcs64_call.pointselect {α} {c : abi.Call I α} :
+axiom aapcs64_call.pointselect {α} {c : ArmPilot.Routine.SailCall α} :
     PointSelectLinked c → abi.Sound c
 axiom aapcs64_call.vpaes {α} {c : abi.Call I α} :
     VpaesLinked c → abi.Sound c

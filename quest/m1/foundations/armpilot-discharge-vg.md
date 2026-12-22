@@ -21,11 +21,12 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
-`aapcs64_call.rsamont`, `argon2`, `ghashneon` and `ghashpmull` read Sail runs,
-so RindIsa's instruction semantics are no longer trusted for RSA's Montgomery
-products, Argon2's compressors, or either GHASH's key setup and block hashing
-(`gcm_init_*` and `gcm_ghash_*`). The operations above them still reach `Exec`
-through other rules: Argon2's `verify_spec` and AES-GCM's open through
+`aapcs64_call.rsamont`, `argon2`, `ghashneon`, `ghashpmull` and `pointselect`
+read Sail runs, so RindIsa's instruction semantics are no longer trusted for
+RSA's Montgomery products, Argon2's compressors, either GHASH's key setup and
+block hashing (`gcm_init_*` and `gcm_ghash_*`), or P-521's comb row select
+(`bignum_aff_point_select_p521_neon`). Some operations above them still reach
+`Exec` through other rules: Argon2's `verify_spec` and AES-GCM's open through
 `compare`, and AES-GCM also through `aesgcm` and `vpaes`.
 
 - Advisor: Require checked direct BL targets and word-by-word Sail execution
@@ -37,9 +38,11 @@ through other rules: Argon2's `verify_spec` and AES-GCM's open through
 
 1. Move the other `aapcs64_call` rules in `Rind/Aarch64/Abi.lean` onto Sail
    runs, a family per PR:
-   - `aesgcm` and `pointselect` are call-free, so change their `abi.Call` to
-     `SailCall` and prove a `SailContract` with `sailContract`, as
-     `GhashPmullSail.lean` does. Their callers' `#print axioms` pins then become `#bv_axioms`.
+   - `aesgcm` is call-free, so change its `abi.Call` to `SailCall` and prove a
+     `SailContract` with `sailContract`, as `PointSelectSail.lean` does. Its
+     callers' `#print axioms` pins then become `#bv_axioms`. `#check_witness`
+     rejects the lift's `bv_decide` certificates, so a witness whose theorem
+     does not reach the rule itself must avoid it.
    - `chacha20poly1305`, `compare`, `mixadd` and `mldsa` go through the
      generator, so teach `Rind/AssemblyAxiom.lean` to emit `SailRun` for
      `proven` entries. The last three are inline blocks, which need a sibling

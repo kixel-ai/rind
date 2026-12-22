@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.Nist.Funs
 public import Rind.Aarch64.S2nRsa
 public import Rind.Aarch64.Abi
-public import Rind.Aarch64.PointSelectAsm
+public import Rind.Aarch64.PointSelectSail
 public import Rind.RsaLemmas
 public import Rind.RowSelect
 @[expose] public section
@@ -18,8 +18,9 @@ derives a mask that is all ones exactly for an index from 1 to 16, copies
 row `index - 1` (row 0 for any other index) with s2n-bignum's
 `bignum_copy_row_from_table`, whose contract `Rind.Aarch64.S2nRsa` states,
 and masks the copy. P-521's, `bignum_aff_point_select_p521`, calls a naked
-NEON routine, whose proof is `Rind.Aarch64.PointSelectAsm` and whose
-binding is `Rind.Aarch64.PointSelectBinding`. Both return row `index` of a
+NEON routine, whose proof is `Rind.Aarch64.PointSelectAsm`, lifted to Arm's
+Sail model in `Rind.Aarch64.PointSelectSail`, and whose binding is
+`Rind.Aarch64.PointSelectBinding`. Both return row `index` of a
 16-row table, counting from 1, or zeros.
 -/
 
@@ -165,7 +166,7 @@ theorem bignum_aff_point_select_p521_spec (z : Std.Array U64 18#usize)
       r.val = tableRow 18 table.val index.val ⦄ := by
   refine aapcs64_call.pointselect (.pointSelect z table index size) _ ?_
   intro s a
-  obtain ⟨t, u, run, post⟩ := pointSelect.correct s a.pre
+  obtain ⟨t, u, run, post⟩ := pointSelect.sail.1 () s a.pre
   refine ⟨t, u, run, ⟨⟨fun r hr => post.frame.gpr r ?_, post.frame.sp, fun r hr => ?_⟩,
     post.frame.x29, fun x hx => post.mem x (hx _ (by simp))⟩, ?_⟩
   · intro h

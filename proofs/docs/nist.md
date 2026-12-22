@@ -433,9 +433,12 @@ naked NEON routine that loads all 16 rows and keeps the one whose counter
 matches the index with BIT. `Rind/Aarch64/PointSelectAsm.lean` proves its
 RindIsa program, `RindIsa/AArch64/PointSelect.lean`, returns row `index`
 or zeros, keeps x30, and passes the taint check with only X0 and X1
-public. `Rind/Aarch64/PointSelectBinding.lean` quotes the wrapper, and
-`bignum_aff_point_select_p521_spec` reads the result through
-`aapcs64_call.pointselect`. Both take the exact table length.
+public. `Rind/Aarch64/PointSelectSail.lean` lifts both claims to Arm's Sail
+model: whatever the index and table hold, runs with the same pointers fetch
+the same PCs and data addresses. `Rind/Aarch64/PointSelectBinding.lean`
+quotes the wrapper, and `bignum_aff_point_select_p521_spec` reads the result
+through `aapcs64_call.pointselect`, over those Sail runs. Both take the exact
+table length.
 
 `Rind/X86_64/CopyRow.lean` proves the AVX2 kernel on the program in
 `RindIsa/X86_64/CopyRow.lean`. Each 16-word block starts with zero accumulators

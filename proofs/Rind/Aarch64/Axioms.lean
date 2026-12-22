@@ -189,8 +189,9 @@ contracts with `Generated.MixAddP256` and `Generated.MixAddP384`, derived
 from the Lean proofs in `Rind.Aarch64.MixAsm`, to cover equal and opposite
 inputs too.
 P-384's comb table select rests on s2n-bignum's contract for
-`bignum_copy_row_from_table`, and P-521's on `aapcs64_call.pointselect` for the Lean
-proof of its naked NEON routine in `Rind.Aarch64.PointSelectAsm`.
+`bignum_copy_row_from_table`, and P-521's on `aapcs64_call.pointselect`, which reads
+runs on Arm's Sail model, for the Lean proof of its naked NEON routine in
+`Rind.Aarch64.PointSelectAsm`.
 Both GHASHes' tables and `Ghash::add` rest on `aapcs64_call.ghashpmull` and
 `aapcs64_call.ghashneon`, which read runs on Arm's Sail model. AES-GCM's counter
 blocks and its `tagged_from` and `tagged` on short messages with the crypto
@@ -545,6 +546,9 @@ private theorem discharge_witness_hpke_export_only (h : Sha512Checks) :
 
 private theorem discharge_witness_hpke_decapDh (h : Runs) (hh : Held) (h5 : Sha512Checks) :
     hypotheses_of% constructors.decap_dh_panic_free := witness.hpke.decapDh h hh (runsSha512 h5)
+
+private theorem discharge_witness_hpke_load_nist (h : Runs) (hv : P256Checks) :
+    hypotheses_of% constructors.load_nist := witness.hpke.load_nist h (runsP256 hv)
 
 private theorem discharge_witness_hpke_derive_p384 (h : Runs) (hv : P384Checks) (h5 : Sha512Checks) :
     hypotheses_of% constructors.derive_p384 := witness.hpke.derive_p384 h (runsP384 hv) (runsSha512 h5)
@@ -1584,12 +1588,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness bignum_aff_point_select_p521_spec using witness.p521Select
 
-/-- info: 'rind.aarch64.bignum_aff_point_select_p521_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms bignum_aff_point_select_p521_spec
+#bv_axioms bignum_aff_point_select_p521_spec aapcs64_call.pointselect
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_digest witnesses rind.aarch64.sha512_family_digest; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2453,25 +2452,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness setup.dh_derive_p521 using discharge_witness_hpke_dh_derive_p521 with [aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.setup.dh_derive_p521' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- compress_aligned_spec,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms setup.dh_derive_p521
+#bv_axioms setup.dh_derive_p521 bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  compress_aligned_spec p521_jdouble_spec_generated p521_jmixadd_spec_generated
+  sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
+  aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.hpke.recipient_parse witnesses rind.aarch64.setup.recipient_parse; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2898,33 +2884,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 
 /-- info: rind.aarch64.witness.hpke.from_bytes witnesses rind.aarch64.constructors.from_bytes; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e,
-     low.entry.Entry.new_public =
-       Aeneas.Std.Result.ok
-         e]; additional axioms: [rind.aarch64.bignum_add_p521_spec_generated,
- rind.aarch64.bignum_eq_spec_generated,
- rind.aarch64.bignum_inv_p521_spec_generated,
- rind.aarch64.bignum_mod_n521_spec_generated,
- rind.aarch64.bignum_mul_p521_spec_generated,
- rind.aarch64.bignum_mux_unchecked_spec_generated,
- rind.aarch64.bignum_neg_p521_spec_generated,
- rind.aarch64.bignum_sqr_p521_spec_generated,
- rind.aarch64.p521_jdouble_spec_generated,
- rind.aarch64.p521_jmixadd_spec_generated,
- rind.aarch64.aapcs64_call.pointselect] -/
-#guard_msgs in
-#check_witness constructors.from_bytes using witness.hpke.from_bytes with [
-    aapcs64_call.pointselect,
-    bignum_add_p521_spec_generated,
-    bignum_eq_spec_generated,
-    bignum_inv_p521_spec_generated,
-    bignum_mod_n521_spec_generated,
-    bignum_mul_p521_spec_generated,
-    bignum_mux_unchecked_spec_generated,
-    bignum_neg_p521_spec_generated,
-    bignum_sqr_p521_spec_generated,
-    p521_jdouble_spec_generated,
-    p521_jmixadd_spec_generated]
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.aarch64.curve25519_ifma.Curve25519Ifma.check =
+   Aeneas.Std.Result.ok none]; additional axioms: [rind.aarch64.curve25519_x25519base_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.from_bytes using witness.hpke.from_bytes with [curve25519_x25519base_spec_generated]
 
 /-- info: 'rind.aarch64.constructors.from_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -2958,69 +2922,63 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs (whitespace := lax) in
 #print axioms constructors.load_x25519_panic_free
 
-/-- info: rind.aarch64.witness.hpke.load_nist witnesses rind.aarch64.constructors.load_nist; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e,
-     low.entry.Entry.new_public =
-       Aeneas.Std.Result.ok
-         e]; additional axioms: [rind.aarch64.bignum_add_p521_spec_generated,
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_load_nist witnesses rind.aarch64.constructors.load_nist; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t,
+     low.aarch64.p256_vg.P256.check_public_key =
+       Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.bignum_add_p256_spec_generated,
+ rind.aarch64.bignum_demont_p256_spec_generated,
  rind.aarch64.bignum_eq_spec_generated,
- rind.aarch64.bignum_inv_p521_spec_generated,
- rind.aarch64.bignum_mod_n521_spec_generated,
- rind.aarch64.bignum_mul_p521_spec_generated,
- rind.aarch64.bignum_mux_unchecked_spec_generated,
- rind.aarch64.bignum_neg_p521_spec_generated,
- rind.aarch64.bignum_sqr_p521_spec_generated,
- rind.aarch64.p521_jdouble_spec_generated,
- rind.aarch64.p521_jmixadd_spec_generated,
- rind.aarch64.aapcs64_call.pointselect] -/
-#guard_msgs in
-#check_witness constructors.load_nist using witness.hpke.load_nist with [
-    aapcs64_call.pointselect,
-    bignum_add_p521_spec_generated,
+ rind.aarch64.bignum_mod_n256_spec_generated,
+ rind.aarch64.bignum_montmul_p256_spec_generated,
+ rind.aarch64.bignum_montsqr_p256_spec_generated,
+ rind.aarch64.bignum_tomont_p256_spec_generated,
+ rind.aarch64.p256_scalarmulbase_spec_generated,
+ rind.aarch64.aapcs64_call.vgp256] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.load_nist using discharge_witness_hpke_load_nist with [
+    aapcs64_call.vgp256,
+    bignum_add_p256_spec_generated,
+    bignum_demont_p256_spec_generated,
     bignum_eq_spec_generated,
-    bignum_inv_p521_spec_generated,
-    bignum_mod_n521_spec_generated,
-    bignum_mul_p521_spec_generated,
-    bignum_mux_unchecked_spec_generated,
-    bignum_neg_p521_spec_generated,
-    bignum_sqr_p521_spec_generated,
-    p521_jdouble_spec_generated,
-    p521_jmixadd_spec_generated]
+    bignum_mod_n256_spec_generated,
+    bignum_montmul_p256_spec_generated,
+    bignum_montsqr_p256_spec_generated,
+    bignum_tomont_p256_spec_generated,
+    p256_scalarmulbase_spec_generated]
 
 /-- info: 'rind.aarch64.constructors.load_nist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms constructors.load_nist
 
-/-- info: rind.aarch64.witness.hpke.load_nist witnesses rind.aarch64.constructors.load_nist_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e,
-     low.entry.Entry.new_public =
-       Aeneas.Std.Result.ok
-         e]; additional axioms: [rind.aarch64.bignum_add_p521_spec_generated,
+/-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_load_nist witnesses rind.aarch64.constructors.load_nist_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t,
+     low.aarch64.p256_vg.P256.check_public_key =
+       Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.bignum_add_p256_spec_generated,
+ rind.aarch64.bignum_demont_p256_spec_generated,
  rind.aarch64.bignum_eq_spec_generated,
- rind.aarch64.bignum_inv_p521_spec_generated,
- rind.aarch64.bignum_mod_n521_spec_generated,
- rind.aarch64.bignum_mul_p521_spec_generated,
- rind.aarch64.bignum_mux_unchecked_spec_generated,
- rind.aarch64.bignum_neg_p521_spec_generated,
- rind.aarch64.bignum_sqr_p521_spec_generated,
- rind.aarch64.p521_jdouble_spec_generated,
- rind.aarch64.p521_jmixadd_spec_generated,
- rind.aarch64.aapcs64_call.pointselect] -/
+ rind.aarch64.bignum_mod_n256_spec_generated,
+ rind.aarch64.bignum_montmul_p256_spec_generated,
+ rind.aarch64.bignum_montsqr_p256_spec_generated,
+ rind.aarch64.bignum_tomont_p256_spec_generated,
+ rind.aarch64.p256_scalarmulbase_spec_generated,
+ rind.aarch64.aapcs64_call.vgp256] -/
 #guard_msgs (whitespace := lax) in
-#check_witness constructors.load_nist_panic_free using witness.hpke.load_nist with [
-    aapcs64_call.pointselect,
-    bignum_add_p521_spec_generated,
+#check_witness constructors.load_nist_panic_free using discharge_witness_hpke_load_nist with [
+    aapcs64_call.vgp256,
+    bignum_add_p256_spec_generated,
+    bignum_demont_p256_spec_generated,
     bignum_eq_spec_generated,
-    bignum_inv_p521_spec_generated,
-    bignum_mod_n521_spec_generated,
-    bignum_mul_p521_spec_generated,
-    bignum_mux_unchecked_spec_generated,
-    bignum_neg_p521_spec_generated,
-    bignum_sqr_p521_spec_generated,
-    p521_jdouble_spec_generated,
-    p521_jmixadd_spec_generated]
+    bignum_mod_n256_spec_generated,
+    bignum_montmul_p256_spec_generated,
+    bignum_montsqr_p256_spec_generated,
+    bignum_tomont_p256_spec_generated,
+    p256_scalarmulbase_spec_generated]
 
 /-- info: 'rind.aarch64.constructors.load_nist_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -3140,25 +3098,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness constructors.derive_p521 using discharge_witness_hpke_derive_p521 with [aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.constructors.derive_p521' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- compress_aligned_spec,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms constructors.derive_p521
+#bv_axioms constructors.derive_p521 bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  compress_aligned_spec p521_jdouble_spec_generated p521_jmixadd_spec_generated
+  sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
+  aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.hpke.derive_mlkem_result witnesses rind.aarch64.constructors.derive_mlkem_result; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3233,59 +3178,25 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness constructors.encap_dh using witness.hpke.encap_dh
 
-/-- info: 'rind.aarch64.constructors.encap_dh' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_add_p384_spec_generated,
- bignum_add_p521_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- bignum_tomont_p256_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_aligned_spec,
- ct_compare_bytes_spec_generated,
- curve25519_x25519_spec_generated,
- curve25519_x25519base_spec_generated,
- p256_scalarmul_spec_generated,
- p256_scalarmulbase_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_unequal_spec_generated,
- p384_montjscalarmul_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- p521_jscalarmul_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.compare,
- aapcs64_call.mixadd,
- aapcs64_call.pointselect,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_carry_spec,
- curve448.fiat_p448_from_bytes_spec,
- curve448.fiat_p448_opp_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs in
-#print axioms constructors.encap_dh
+#bv_axioms constructors.encap_dh bignum_add_p256_spec_generated bignum_add_p384_spec_generated
+  bignum_add_p521_spec_generated bignum_copy_row_from_table_unchecked_spec_generated
+  bignum_demont_p256_spec_generated bignum_demont_p384_spec_generated bignum_eq_spec_generated
+  bignum_inv_p384_spec_generated bignum_inv_p521_spec_generated bignum_mod_n256_spec_generated
+  bignum_mod_n384_spec_generated bignum_mod_n521_spec_generated bignum_montmul_p256_spec_generated
+  bignum_montmul_p384_spec_generated bignum_montsqr_p256_spec_generated
+  bignum_montsqr_p384_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated
+  bignum_sqr_p521_spec_generated bignum_tomont_p256_spec_generated bignum_tomont_p384_spec_generated
+  compress_aligned_spec ct_compare_bytes_spec_generated curve25519_x25519_spec_generated
+  curve25519_x25519base_spec_generated p256_scalarmul_spec_generated
+  p256_scalarmulbase_spec_generated p384_montjdouble_spec_generated
+  p384_montjmixadd_unequal_spec_generated p384_montjscalarmul_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated p521_jscalarmul_spec_generated
+  sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
+  aapcs64_call.compare aapcs64_call.mixadd aapcs64_call.pointselect curve448.fiat_p448_add_spec
+  curve448.fiat_p448_carry_spec curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_opp_spec
+  curve448.fiat_p448_relax_spec curve448.fiat_p448_selectznz_spec curve448.fiat_p448_sub_spec
+  curve448.fiat_p448_to_bytes_spec
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_decap_dh witnesses rind.aarch64.constructors.decap_dh; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4468,22 +4379,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness p521_ecdsa_generate using witness.p521EcdsaGenerate
 
-/-- info: 'rind.aarch64.p521_ecdsa_generate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_ecdsa_generate
+#bv_axioms p521_ecdsa_generate bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521EcdsaFromScalar witnesses rind.aarch64.p521_ecdsa_from_scalar_and_public_key; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4492,22 +4391,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness p521_ecdsa_from_scalar_and_public_key using witness.p521EcdsaFromScalar
 
-/-- info: 'rind.aarch64.p521_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_ecdsa_from_scalar_and_public_key
+#bv_axioms p521_ecdsa_from_scalar_and_public_key bignum_add_p521_spec_generated
+  bignum_eq_spec_generated bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated
+  bignum_mul_p521_spec_generated bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated
+  bignum_sqr_p521_spec_generated p521_jdouble_spec_generated p521_jmixadd_spec_generated
+  aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521EcdsaFromScalar witnesses rind.aarch64.p521_ecdsa_from_scalar_and_public_key_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4516,22 +4404,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs (whitespace := lax) in
 #check_witness p521_ecdsa_from_scalar_and_public_key_panic_free using witness.p521EcdsaFromScalar
 
-/-- info: 'rind.aarch64.p521_ecdsa_from_scalar_and_public_key_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs (whitespace := lax) in
-#print axioms p521_ecdsa_from_scalar_and_public_key_panic_free
+#bv_axioms p521_ecdsa_from_scalar_and_public_key_panic_free bignum_add_p521_spec_generated
+  bignum_eq_spec_generated bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated
+  bignum_mul_p521_spec_generated bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated
+  bignum_sqr_p521_spec_generated p521_jdouble_spec_generated p521_jmixadd_spec_generated
+  aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521EcdsaLoad witnesses rind.aarch64.p521_ecdsa_from_pkcs8; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4540,22 +4417,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness p521_ecdsa_from_pkcs8 using witness.p521EcdsaLoad
 
-/-- info: 'rind.aarch64.p521_ecdsa_from_pkcs8' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_ecdsa_from_pkcs8
+#bv_axioms p521_ecdsa_from_pkcs8 bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521EcdsaLoad witnesses rind.aarch64.p521_ecdsa_from_sec1; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4564,22 +4429,10 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness p521_ecdsa_from_sec1 using witness.p521EcdsaLoad
 
-/-- info: 'rind.aarch64.p521_ecdsa_from_sec1' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_ecdsa_from_sec1
+#bv_axioms p521_ecdsa_from_sec1 bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_p521EcdsaSign witnesses rind.aarch64.p521_ecdsa_sign; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4592,27 +4445,13 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness p521_ecdsa_sign using discharge_witness_p521EcdsaSign with [aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.p521_ecdsa_sign' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- compress_aligned_spec,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_ecdsa_sign
+#bv_axioms p521_ecdsa_sign bignum_add_p521_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_eq_spec_generated bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated
+  bignum_modadd_unchecked_spec_generated bignum_modinv_unchecked_spec_generated
+  bignum_montmul_unchecked_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  compress_aligned_spec p521_jdouble_spec_generated p521_jmixadd_spec_generated
+  aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521EcdsaPublic witnesses rind.aarch64.p521_ecdsa_key_pair_public_key; outside facts: [] -/
 #guard_msgs in
@@ -6723,22 +6562,10 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness p521_generate using witness.p521Generate
 
-/-- info: 'rind.aarch64.p521_generate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_generate
+#bv_axioms p521_generate bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521FromScalar witnesses rind.aarch64.p521_from_scalar; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6746,22 +6573,10 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness p521_from_scalar using witness.p521FromScalar
 
-/-- info: 'rind.aarch64.p521_from_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_from_scalar
+#bv_axioms p521_from_scalar bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521FromScalar witnesses rind.aarch64.p521_from_scalar_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6769,22 +6584,10 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs (whitespace := lax) in
 #check_witness p521_from_scalar_panic_free using witness.p521FromScalar
 
-/-- info: 'rind.aarch64.p521_from_scalar_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs (whitespace := lax) in
-#print axioms p521_from_scalar_panic_free
+#bv_axioms p521_from_scalar_panic_free bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521FromScalar witnesses rind.aarch64.p521_from_pkcs8; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6792,22 +6595,10 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness p521_from_pkcs8 using witness.p521FromScalar
 
-/-- info: 'rind.aarch64.p521_from_pkcs8' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_from_pkcs8
+#bv_axioms p521_from_pkcs8 bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521FromScalar witnesses rind.aarch64.p521_from_sec1; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6815,22 +6606,10 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness p521_from_sec1 using witness.p521FromScalar
 
-/-- info: 'rind.aarch64.p521_from_sec1' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_from_sec1
+#bv_axioms p521_from_sec1 bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521Public witnesses rind.aarch64.p521_public_key; outside facts: [] -/
 #guard_msgs in
@@ -10579,22 +10358,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness p521_from_pkcs8_panic_free using witness.p521FromScalar
 
-/-- info: 'rind.aarch64.p521_from_pkcs8_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_from_pkcs8_panic_free
+#bv_axioms p521_from_pkcs8_panic_free bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521FromScalar witnesses rind.aarch64.p521_from_sec1_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10602,22 +10369,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness p521_from_sec1_panic_free using witness.p521FromScalar
 
-/-- info: 'rind.aarch64.p521_from_sec1_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_from_sec1_panic_free
+#bv_axioms p521_from_sec1_panic_free bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_p256EcdsaLoad witnesses rind.aarch64.p256_ecdsa_from_pkcs8_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10730,22 +10485,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness p521_ecdsa_from_pkcs8_panic_free using witness.p521EcdsaLoad
 
-/-- info: 'rind.aarch64.p521_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_ecdsa_from_pkcs8_panic_free
+#bv_axioms p521_ecdsa_from_pkcs8_panic_free bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: rind.aarch64.witness.p521EcdsaLoad witnesses rind.aarch64.p521_ecdsa_from_sec1_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10754,22 +10497,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness p521_ecdsa_from_sec1_panic_free using witness.p521EcdsaLoad
 
-/-- info: 'rind.aarch64.p521_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_ecdsa_from_sec1_panic_free
+#bv_axioms p521_ecdsa_from_sec1_panic_free bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_p256EcdsaNew witnesses rind.aarch64.p256_ecdsa_verify_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -12393,66 +12124,30 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness p521_signing_pkcs8_panic_free using witness.p521SigningPkcs8
-/-- info: 'rind.aarch64.p521_signing_pkcs8_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_signing_pkcs8_panic_free
+#bv_axioms p521_signing_pkcs8_panic_free bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 /-- info: rind.aarch64.witness.p521SigningSec1 witnesses rind.aarch64.p521_signing_sec1_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness p521_signing_sec1_panic_free using witness.p521SigningSec1
-/-- info: 'rind.aarch64.p521_signing_sec1_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_signing_sec1_panic_free
+#bv_axioms p521_signing_sec1_panic_free bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 /-- info: rind.aarch64.witness.p521SigningScalar witnesses rind.aarch64.p521_signing_scalar_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness p521_signing_scalar_panic_free using witness.p521SigningScalar
-/-- info: 'rind.aarch64.p521_signing_scalar_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms p521_signing_scalar_panic_free
+#bv_axioms p521_signing_scalar_panic_free bignum_add_p521_spec_generated bignum_eq_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n521_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated
+  p521_jdouble_spec_generated p521_jmixadd_spec_generated aapcs64_call.pointselect
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_ecdsaSigningPkcs8 witnesses rind.aarch64.ecdsa_signing_pkcs8_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -12464,41 +12159,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256, rind.aarch64.aapcs64_call.vgp384] -/
 #guard_msgs in
 #check_witness ecdsa_signing_pkcs8_panic_free using discharge_witness_ecdsaSigningPkcs8 with [rind.aarch64.aapcs64_call.vgp256, rind.aarch64.aapcs64_call.vgp384]
-/-- info: 'rind.aarch64.ecdsa_signing_pkcs8_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_add_p384_spec_generated,
- bignum_add_p521_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- bignum_tomont_p256_spec_generated,
- bignum_tomont_p384_spec_generated,
- p256_scalarmulbase_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_unequal_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.mixadd,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms ecdsa_signing_pkcs8_panic_free
+#bv_axioms ecdsa_signing_pkcs8_panic_free bignum_add_p256_spec_generated
+  bignum_add_p384_spec_generated bignum_add_p521_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_p256_spec_generated
+  bignum_demont_p384_spec_generated bignum_eq_spec_generated bignum_inv_p384_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n256_spec_generated bignum_mod_n384_spec_generated
+  bignum_mod_n521_spec_generated bignum_montmul_p256_spec_generated
+  bignum_montmul_p384_spec_generated bignum_montsqr_p256_spec_generated
+  bignum_montsqr_p384_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated
+  bignum_sqr_p521_spec_generated bignum_tomont_p256_spec_generated bignum_tomont_p384_spec_generated
+  p256_scalarmulbase_spec_generated p384_montjdouble_spec_generated
+  p384_montjmixadd_unequal_spec_generated p521_jdouble_spec_generated p521_jmixadd_spec_generated
+  aapcs64_call.mixadd aapcs64_call.pointselect
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_ecdsaSigningSec1 witnesses rind.aarch64.ecdsa_signing_sec1_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -12510,41 +12183,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256, rind.aarch64.aapcs64_call.vgp384] -/
 #guard_msgs in
 #check_witness ecdsa_signing_sec1_panic_free using discharge_witness_ecdsaSigningSec1 with [rind.aarch64.aapcs64_call.vgp256, rind.aarch64.aapcs64_call.vgp384]
-/-- info: 'rind.aarch64.ecdsa_signing_sec1_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_add_p384_spec_generated,
- bignum_add_p521_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- bignum_tomont_p256_spec_generated,
- bignum_tomont_p384_spec_generated,
- p256_scalarmulbase_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_unequal_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.mixadd,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms ecdsa_signing_sec1_panic_free
+#bv_axioms ecdsa_signing_sec1_panic_free bignum_add_p256_spec_generated
+  bignum_add_p384_spec_generated bignum_add_p521_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_p256_spec_generated
+  bignum_demont_p384_spec_generated bignum_eq_spec_generated bignum_inv_p384_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n256_spec_generated bignum_mod_n384_spec_generated
+  bignum_mod_n521_spec_generated bignum_montmul_p256_spec_generated
+  bignum_montmul_p384_spec_generated bignum_montsqr_p256_spec_generated
+  bignum_montsqr_p384_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated
+  bignum_sqr_p521_spec_generated bignum_tomont_p256_spec_generated bignum_tomont_p384_spec_generated
+  p256_scalarmulbase_spec_generated p384_montjdouble_spec_generated
+  p384_montjmixadd_unequal_spec_generated p521_jdouble_spec_generated p521_jmixadd_spec_generated
+  aapcs64_call.mixadd aapcs64_call.pointselect
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_ecdsaSigningScalar witnesses rind.aarch64.ecdsa_signing_scalar_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -12556,38 +12207,16 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256, rind.aarch64.aapcs64_call.vgp384] -/
 #guard_msgs in
 #check_witness ecdsa_signing_scalar_panic_free using discharge_witness_ecdsaSigningScalar with [rind.aarch64.aapcs64_call.vgp256, rind.aarch64.aapcs64_call.vgp384]
-/-- info: 'rind.aarch64.ecdsa_signing_scalar_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_add_p384_spec_generated,
- bignum_add_p521_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- bignum_tomont_p256_spec_generated,
- bignum_tomont_p384_spec_generated,
- p256_scalarmulbase_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_unequal_spec_generated,
- p521_jdouble_spec_generated,
- p521_jmixadd_spec_generated,
- aapcs64_call.mixadd,
- aapcs64_call.pointselect] -/
-#guard_msgs in
-#print axioms ecdsa_signing_scalar_panic_free
+#bv_axioms ecdsa_signing_scalar_panic_free bignum_add_p256_spec_generated
+  bignum_add_p384_spec_generated bignum_add_p521_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_p256_spec_generated
+  bignum_demont_p384_spec_generated bignum_eq_spec_generated bignum_inv_p384_spec_generated
+  bignum_inv_p521_spec_generated bignum_mod_n256_spec_generated bignum_mod_n384_spec_generated
+  bignum_mod_n521_spec_generated bignum_montmul_p256_spec_generated
+  bignum_montmul_p384_spec_generated bignum_montsqr_p256_spec_generated
+  bignum_montsqr_p384_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated
+  bignum_sqr_p521_spec_generated bignum_tomont_p256_spec_generated bignum_tomont_p384_spec_generated
+  p256_scalarmulbase_spec_generated p384_montjdouble_spec_generated
+  p384_montjmixadd_unequal_spec_generated p521_jdouble_spec_generated p521_jmixadd_spec_generated
+  aapcs64_call.mixadd aapcs64_call.pointselect
