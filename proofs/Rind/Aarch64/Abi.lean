@@ -1,7 +1,6 @@
 module
 public import Rind.BytesLayout
 public import Rind.Aarch64.Generated.VgLinked
-public import Rind.Aarch64.Generated.AssemblyLinked
 public import Rind.Aarch64.AesGcm192Binding
 public import Rind.Aarch64.Argon2Binding
 public import Rind.Aarch64.PointSelectBinding
@@ -29,17 +28,6 @@ inductive PointSelectLinked : {α : Type} → abi.Call I α → Prop where
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
-axiom aapcs64_call.chacha20poly1305 {isa α Code run} {c : abi.Invocation isa α Code run} :
-    ChaCha20Poly1305Linked c → abi.Sound c
-axiom aapcs64_call.compare {isa α Code run} {c : abi.Invocation isa α Code run} :
-    CompareLinked c → abi.Sound c
-axiom aapcs64_call.mixadd {isa α Code run} {c : abi.Invocation isa α Code run} :
-    MixAddLinked c → abi.Sound c
-axiom aapcs64_call.mldsa {isa α Code run} {c : abi.Invocation isa α Code run} :
-    MlDsaLinked c → abi.Sound c
-axiom aapcs64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
-    RsaMontLinked c → abi.Sound c
-
 axiom aapcs64_call.vgchacha20 {α} {c : abi.Call VG.AArch64.isa α} :
     VgChaCha20Linked c → abi.Sound c
 axiom aapcs64_call.vgchacha20poly1305 {α} {c : abi.Call VG.AArch64.isa α} :

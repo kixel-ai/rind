@@ -403,6 +403,11 @@ def tcb_inventory(allow):
 
 
 ABI = {"Aarch64/Abi.lean": "aapcs64_call", "X86_64/Abi.lean": "sysv_x86_64_call"}
+ABI_SOURCES = {
+    "Aarch64/AssemblyAbi.lean": ("chacha20poly1305", "compare", "mixadd", "mldsa", "rsamont"),
+    "Aarch64/VpaesAbi.lean": ("vpaes", "ghashneon"),
+}
+
 
 
 # The iterator contract RustAx.alloc is proved. Only these two contracts
@@ -482,7 +487,8 @@ def render():
         listed = []
         for family in families:
             name = f"{rule}.{family}"
-            source = "Aarch64/VpaesAbi.lean" if arch == "Aarch64" and family in ("vpaes", "ghashneon") else file
+            source = next((path for path, group in ABI_SOURCES.items()
+                           if path.startswith(arch + "/") and family in group), file)
             if not named(source, name):
                 sys.exit(f"error: the ledger expects `{source}:{name}`")
             if f"rind.{arch.lower()}.{name}" not in checks:

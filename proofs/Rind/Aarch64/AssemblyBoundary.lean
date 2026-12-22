@@ -1,6 +1,7 @@
 module
 import Rind.SpecBoundary
 import all Rind.Aarch64.Abi
+import all Rind.Aarch64.AssemblyAbi
 import all Rind.Aarch64.VpaesAbi
 import all Rind.Aarch64.AesBlock
 import all Rind.Aarch64.AesCbc
