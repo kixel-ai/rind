@@ -357,6 +357,17 @@ def wait(host, reason, *args, **kwargs):
     return run
 
 
+def wait_queued(host, reason, count):
+    """Start `count` runs, each only once the kernel has queued the one before it
+    for slot one, which it hands out in that order."""
+    inode, waiting = (host.cache / "rind/locks/lean.lock").stat().st_ino, []
+    for number in range(1, count + 1):
+        waiting.append(wait(host, reason))
+        while sum("->" in line and f":{inode} " in line for line in Path("/proc/locks").read_text().splitlines()) < number:
+            time.sleep(0.01)
+    return waiting
+
+
 def two_slots():
     """Two capped runs share a host that says nothing else, though slot three is
     free. A third waits, and either slot reopens."""
@@ -439,11 +450,7 @@ def keeps_its_place():
     """Slot one goes to whoever has waited for it longest."""
     with Host(limit=3) as host:
         first, *_ = (start(host, slot) for slot in ("lean", "lean-2", "lean-3"))
-        host.clock(1)
-        waiting = []
-        for _ in range(2):
-            waiting.append(wait(host, "every slot is taken"))
-            waiting[-1].expect_unchanged()
+        waiting = wait_queued(host, "every slot is taken", 2)
         first.release()
         waiting[0].expect_held("lean")
         waiting[0].release()
@@ -454,11 +461,7 @@ def refused_runs_give_way():
     """With room for one, two waiting beside free slots never block each other."""
     with Host(60 * GiB, limit=3) as host:
         first = start(host, "lean")
-        host.clock(1)
-        waiting = []
-        for _ in range(2):
-            waiting.append(wait(host, "may use"))
-            waiting[-1].expect_unchanged()
+        waiting = wait_queued(host, "may use", 2)
         for before, after in zip((first, *waiting), waiting):
             before.release()
             after.expect_held("lean")
