@@ -129,6 +129,11 @@ on:
       - .github/workflows/prove.yml
       - .github/actions/nix/**
       - .github/actions/prove/**
+      # Prose no proof reads, last, since a later match would include it again.
+      # See PROOF_DOCS in admin/lean_dependencies.py.
+      - '!proofs/README.md'
+      - '!proofs/docs/*.md'
+      - '!proofs/ledger/*.md'
 
 permissions:
   contents: read

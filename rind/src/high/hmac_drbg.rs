@@ -333,6 +333,28 @@ mod tests {
         assert_eq!(crate::low::ct::into_public(nonces::<Sha384>(&key)), wanted);
     }
 
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_hmac_drbg_key_fp16() {
+        use crate::low::ct_sde;
+
+        assert!(Sha384::hmac_states(b"key").is_some(), "AVX-512 FP16");
+        assert!(Sha512::hmac_states(b"key").is_some(), "AVX-512 FP16");
+        let seed = ct_sde::seed().to_le_bytes();
+        let entropy = [seed; 4];
+        let reseed = [seed.map(|byte| !byte); 4];
+        let (entropy, reseed) = (entropy.as_flattened(), reseed.as_flattened());
+        ct_sde::traced(|| {
+            (
+                draw::<Sha384>(entropy, reseed),
+                draw::<Sha512>(entropy, reseed),
+                nonces::<Sha384>(entropy),
+                nonces::<Sha512>(entropy),
+            )
+        });
+    }
+
     #[test]
     fn zeroise_wipes_the_state() {
         let mut drbg = HmacDrbg::<Sha256>::new(&[1; 32], &[2; 16], b"");

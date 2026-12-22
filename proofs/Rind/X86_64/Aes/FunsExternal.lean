@@ -14,12 +14,12 @@ namespace rind.x86_64.aes
 opaque low.x86_64.aes_gcm_avx.counter_block
   :
   Std.Array Std.U8 12#usize → Std.Array Std.U8 16#usize →
-    Std.Array core.core_arch.x86.__m128i 8#usize → low.x86_64.cpu.HaveAvxMovbeForAesGcm →
+    Std.Array (Std.Array Std.U8 16#usize) 8#usize → low.x86_64.cpu.HaveAvxMovbeForAesGcm →
     Result (Std.Array Std.U8 16#usize)
 
 opaque low.x86_64.aes_gcm_avx.aead
   (ENC : Bool) :
-  low.x86_64.aes.HwKey → Std.Array core.core_arch.x86.__m128i 8#usize →
+  low.x86_64.aes.HwKey → Std.Array (Std.Array Std.U8 16#usize) 8#usize →
     low.x86_64.aes_gcm_avx.Buffers → low.x86_64.cpu.HaveAvxMovbeForAesGcm →
     Result (Std.U64 × low.x86_64.aes_gcm_avx.Buffers)
 

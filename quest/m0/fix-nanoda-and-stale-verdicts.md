@@ -30,4 +30,3 @@ Observed 2026-12-21 (pre-announcement audit): all four recent `.github/workflows
 ## Related
 
 - [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - tightens how `lean-proofs.json` verdicts are classified
-- [Align README and site claims with verified reality](/quest/m1/pre-announcement-claims-audit.md) - ensures `site/src/lib/rigor.ts` matches what `nanoda.yml` actually checks

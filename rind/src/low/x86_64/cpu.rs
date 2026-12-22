@@ -212,13 +212,6 @@ impl HaveAvx512ForAesGcm {
         const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
         HaveAvx512ForVgAesGcm(())
     }
-
-    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
-    /// PCLMULQDQ path run.
-    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
-        const { assert!(AVX512_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
-        HaveAesHardware(())
-    }
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 AES-GCM runs:
@@ -247,13 +240,6 @@ impl HaveVaesAvx2ForAesGcm {
             true => Some(Self(())),
             false => None,
         }
-    }
-
-    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
-    /// PCLMULQDQ path run.
-    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
-        const { assert!(VAES_AVX2_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
-        HaveAesHardware(())
     }
 
     /// Vale's AES-GCM, for short messages, runs here too.
@@ -766,7 +752,7 @@ const AVX2_KERNELS: u32 = AVX | AVX2 | BMI1 | BMI2 | POPCNT | SSSE3;
 /// and PCLMULQDQ for their key schedule and tail, and SSE4.1 and MOVBE for
 /// Vale's AES-GCM, which short messages run without AVX-512. Every VAES CPU
 /// has them all.
-const AES_GCM_BASE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | AVX2 | MOVBE;
+const AES_GCM_BASE: u32 = AES_HARDWARE | AVX | AVX2 | MOVBE;
 const DETECTED: u32 = 1 << 31;
 
 /// Whether the CPU has every feature in `wanted`.
