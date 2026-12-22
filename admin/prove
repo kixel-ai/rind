@@ -2565,8 +2565,10 @@ rind_isa() {
             if [[ $kind == part ]]; then
                 # Only relocation-free functions can be sliced without
                 # accounting for fixups that overlap either endpoint.
+                # A failed inspection must not count as an empty relocation list.
+                relocations "$obj" "$section" >"$dir/$n.relocs" || return 1
                 if [[ $arch != x86_64 || ! $b =~ ^[0-9]+$ || ! $c =~ ^[1-9][0-9]*$ ]] ||
-                    ((b + c > 16#$size)) || [[ -n $(relocations "$obj" "$section") ]]; then
+                    ((b + c > 16#$size)) || [[ -s $dir/$n.relocs ]]; then
                     echo "admin/prove: invalid or relocatable part of $a at $b, length $c" >&2
                     return 1
                 fi
