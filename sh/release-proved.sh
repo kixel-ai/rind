@@ -23,6 +23,12 @@ cd "$(git rev-parse --show-toplevel)"
 range=(--max-count=1 HEAD)
 [[ -z "$before" ]] || range=("$before..HEAD")
 
+# Each `on.push.paths` glob on stdin as a pathspec. Git applies an exclusion
+# wherever it is listed, as GitHub does one after every inclusion.
+pathspecs() {
+    sed -E 's/^!/:(exclude,glob)/; t; s/^/:(glob)/'
+}
+
 # Polls a minute apart: up to 10 minutes for a run to appear, as GitHub starts
 # the push's beside this one, then until one passes or all have ended. No run
 # on main is cancelled by another (prove.yml), so one that ended without
@@ -35,8 +41,8 @@ for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
     branches=$(gh api "repos/$GH_REPO/commits/$commit/pulls" --jq '.[].head.ref')
     grep -q '^release-plz-' <<<"$branches" || continue
 
-    # Each glob as a pathspec, from the workflow as of the commit.
-    mapfile -t paths < <(git show "$commit:.github/workflows/prove.yml" | yq -r '.on.push.paths[] | ":(glob)" + .')
+    # From the workflow as of the commit.
+    mapfile -t paths < <(git show "$commit:.github/workflows/prove.yml" | yq -r '.on.push.paths[]' | pathspecs)
     ((${#paths[@]})) || {
         echo "error: prove.yml at $commit lists no push paths" >&2
         exit 1

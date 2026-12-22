@@ -45,7 +45,7 @@
 # formulas, and proofs of memory safety, panic freedom, or secret
 # independence alone earn no mark. Trusting a trivial quote-checked Aeneas
 # dispatch shim, a CPU check's result, or a compiler is documented on
-# /rigor#foundations and in proofs/README.md's trust base.
+# /rigor#foundations and in proofs/docs/trust-base.md.
 # Where entries of different status cover the same operation on a host, the
 # report shows the strongest. A composite lists exact operation names in
 # needs. Its mark is the weakest of its own and those operations' marks for
@@ -800,7 +800,7 @@ arch = "portable"
 status = "assumed"
 note = "the compiled proof of rind.portable.edwards.ed25519_generate reaches an unaudited declaration in Rind.Portable.Edwards.Ed25519"
 proof = "rind's Lean proof through Aeneas of Ed25519 key generation, loading, signing and verification from the signature API, including small-order and canonical encoding checks, over vendored Lean proofs of curve25519-dalek's serial 32-bit and 64-bit arithmetic with precomputed tables and rind's Lean proofs of both ordinary and rolled SHA-512 compression. This covers the serial backend with the target's default limb width. The dalek proofs use BAIF's subtle contract. admin/prove dalek checks the definitions against the crates.io release"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/README.md#curve25519-daleks-proofs"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/docs/curve25519-dalek.md#curve25519-daleks-proofs"
 
 [[verified]]
 library = "rind"

@@ -20,7 +20,7 @@ The epic's own work, once every child lands:
 
 - Amend [the composition rule](/quest/m2/verified/README.md#composition-rule): the axiom is generated, the hand-written statement is a theorem proven from it, and its trust line names the generator, the vocabulary table, and the dropped-precondition list rather than each restatement.
 - Make `admin/ledger` fail on an `axiom` outside the active generated-axiom directory (`Rind/<Arch>/Generated/` before [quarantine-layout](/quest/m1/foundations/quarantine-layout.md) relocates axioms under `proofs/Foundations/Axioms/`, and `proofs/Foundations/Axioms/` thereafter), the quoted fiat-crypto, Vale, SAW and NSym axioms (each named by declaration rather than by file), the shared ABI axioms once [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md) lands, and the named `RustAx.subtle` and `RustAx.zeroize` contracts in the vendored dalek proofs. Keep rejecting hand-written VG axioms. Keep rejecting hand-written axioms in `Armv7/Dalek.lean`. `X86_64/AesCbcVaesFfi.lean` is owned by `lean-sources.md` (a child of this epic), so it has no interim exemption once this epic finishes. Each child keeps the ledger passing as it lands by moving its files' groups and `Axioms.lean` pins; only this final rule waits for the end.
-- Update [`proofs/README.md`](/proofs/README.md#tcb--axiom-ledger)'s ledger and trust base, and `admin/ledger`'s "Checked" column, to say what each group's check is now.
+- Update [`proofs/docs/ledger.md`](/proofs/docs/ledger.md#tcb--axiom-ledger)'s ledger and trust base, and `admin/ledger`'s "Checked" column, to say what each group's check is now.
 
 ## Related
 
