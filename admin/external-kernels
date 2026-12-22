@@ -27,7 +27,9 @@
 # declaration behind it.
 #
 # Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
-# (default 8G), on the resident set of its whole process group, which a
+# (default 12G, under a hosted runner's 16 GB: exporting
+# `ArmPilot.Routine.Mont.Run.sail` alone peaks at 8.4 GiB), on the resident set
+# of its whole process group, which a
 # helper samples with `ps` and kills at the cap, the same on Linux and macOS
 # whether or not systemd runs; a host without `fork` or `ps` fails before the
 # first step. A step that reaches the cap, or overflows a stack, fails its
@@ -104,7 +106,7 @@ def parse_size(text, what):
 
 def memory_cap():
     """The cap on each step, as written, and in bytes."""
-    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "8G"
+    text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_MEMORY") or "12G"
     return text, parse_size(text, "RIND_PROVE_EXTERNAL_KERNELS_MEMORY")
 
 
