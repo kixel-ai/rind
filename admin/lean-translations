@@ -56,7 +56,12 @@ while ((${#stack[@]} > 0)); do
     # imports before selecting this module's family.
     if [[ -f $path ]]; then
         for dep in $(imports "$path"); do
-            stack+=("$dep")
+            # A copy left by an earlier run, which this one rewrites, can
+            # import a hand-written module since deleted.
+            dep_path="proofs/${dep//./\/}.lean"
+            if [[ $dep != Rind.* || -f $dep_path ]] || git check-ignore --quiet -- "$dep_path"; then
+                stack+=("$dep")
+            fi
         done
     fi
     # Portable's SLH-DSA glue is aarch64's serial part. Following the
@@ -102,10 +107,6 @@ while ((${#stack[@]} > 0)); do
             Portable | Mcu) sed_expr+='; s/^-- portable: //' ;;
             Armv7) [[ -z $portable_lattice ]] || sed_expr+='; s/^-- portable: //' ;;
         esac
-        # Only the 64-bit backends model incremental sealing.
-        if [[ $target =~ ^(Armv7|Mcu)$ && $module == *.AeadDispatch ]]; then
-            sed_expr+='; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d'
-        fi
         for dep in $(imports <(sed "$sed_expr" "$source")); do
             # ARMv7's and aarch64's loader fixtures use RSA directly, without the
             # architecture-wide panic-freedom proofs.

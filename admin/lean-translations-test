@@ -86,6 +86,11 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.AesGcmApi") == ["Der", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Spec", "Rind.Der.Spec") == ["Aarch64", "Der"]
 
+    # An earlier run's copy can import a hand-written module since deleted.
+    write(rind / "Aarch64/AeadDispatch.lean", "module\npublic import Rind.DeletedModel\n")
+    assert select("Rind.Aarch64.AeadDispatch") == ["Aarch64", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric", "Der"]
+    (rind / "Aarch64/AeadDispatch.lean").unlink()
+
     # The API uses the shared translation's ct_equal and the target's
     # comparison contracts. Only the NEON family owns the Arm constructor.
     write(rind / "Aarch64/Argon2.lean", "module\npublic import Rind.Argon2.CtEqual\n"

@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Funs
+public import Rind.Slice
 import Rind.Ed25519
 import Rind.X86_64.Generated.CompareFixed
 import Rind.X86_64.Generated.CompareBytes
@@ -120,8 +121,8 @@ theorem ct_equal_word_spec (h : low.entry.Entry.assert_held = ok ()) (x y : Slic
       intro r hr
       rw [hr, ← hl, Nat.min_self, List.take_of_length_le (by simp [Slice.length]),
         List.take_of_length_le (by simp [Slice.length, hl])]
-    step with core.array.TryFromArrayCopySlice.try_from.step 16#usize core.marker.CopyU8 x as ⟨r⟩
-    step with core.array.TryFromArrayCopySlice.try_from.step 16#usize core.marker.CopyU8 y as ⟨r1⟩
+    step with rind.spec.try_from_shared_spec 16#usize x as ⟨r⟩
+    step with rind.spec.try_from_shared_spec 16#usize y as ⟨r1⟩
     split
     · rename_i a1 ha1
       split

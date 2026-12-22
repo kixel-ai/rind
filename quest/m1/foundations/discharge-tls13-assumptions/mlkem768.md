@@ -27,5 +27,5 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
 
 ## Related
 
-- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires `KemModel.lean` once `kixel-ai/aeneas#1` is pinned
+- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires `KemModel.lean` once upstream Aeneas fixes [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642)
 - [Replace x86_64 and aarch64 parallel SHA-256, SHAKE256, and ML-KEM SIMD intrinsics with assembly](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md) - coordinates ML-KEM SIMD proof work

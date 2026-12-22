@@ -23,10 +23,9 @@ depend on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several
 `RsaGenerate` keeps the last iteration of the two dynamic random sources
 and the primality and distance filters. Aeneas translates the candidate
 construction, sorting, exponent derivation and final key checks.
-The `Sealer` dispatch in `AeadDispatch` keeps `GcmSealer`'s key borrow
-beside its translated `State`, whose steps take the key as an argument.
-`ChaChaSealerModel` models ChaCha20-Poly1305's borrow, zipped XORs, saved
-keystream and the padded copy of a piece's last blocks. `Poly1305Blocks` relates the scalar state to VG's streaming
+The `Sealer` dispatch in `AeadDispatch` keeps `GcmSealer`'s and
+`ChaCha20Poly1305Sealer`'s key borrows beside their translated `State`s, whose
+steps take the key as an argument. `Poly1305Blocks` relates the scalar state to VG's streaming
 Poly1305 update wrappers.
 `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s

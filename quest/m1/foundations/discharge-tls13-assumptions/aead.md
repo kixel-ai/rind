@@ -4,7 +4,7 @@
 
 Every pinned theorem behind TLS 1.3 AES-GCM and ChaCha20-Poly1305 rows in `benchmarks/verified.toml` (`aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*`, `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` on `x86_64`; `chacha20poly1305/*` and `chacha20poly1305-sealer/*` on `x86_64`, `aarch64`, and `armv7`) leaves no open assumption under `#2494`'s checker, without loosening the checker.
 
-Non-goals: retiring `ChaChaSealerModel` or SIMD hand-models (tracked in [thin-rust-hand-models](/quest/m1/foundations/thin-rust-hand-models.md) and [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md)), or proving Apple's x86_64 SSSE3 ChaCha20 copy (`os = "macos"`, `cpu = ["!sse4.1", "ssse3"]` remains `partial`).
+Non-goals: retiring hand-models (tracked in [thin-rust-hand-models](/quest/m1/foundations/thin-rust-hand-models.md) and [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md)), or proving Apple's x86_64 SSSE3 ChaCha20 copy (`os = "macos"`, `cpu = ["!sse4.1", "ssse3"]` remains `partial`).
 
 ## Plan
 
@@ -32,5 +32,5 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
 ## Related
 
 - [Replace x86_64 Rust AES, CBC, CTR, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - touches x86_64 AES-GCM proofs
-- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - tracks `ChaChaSealerModel` retirement
+- [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires the non-SIMD hand models these theorems reach
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - owns `ChaCha20Audit` ABI wiring

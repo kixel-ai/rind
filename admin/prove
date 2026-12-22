@@ -3960,6 +3960,12 @@ chacha20=(
     --start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::encrypt
     --start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::decrypt
 )
+# Only the 64-bit backends prove incremental sealing.
+chacha20_sealer=(
+    --start-from crate::mid::chacha20poly1305::State::new
+    --start-from crate::mid::chacha20poly1305::State::update
+    --start-from crate::mid::chacha20poly1305::State::finish
+)
 symmetric=(
     --include crate::aead
     --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}'
@@ -5108,7 +5114,7 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --include crate::low::x86_64::aes_gcm_avx \
     --opaque crate::low::x86_64::aes_gcm_avx::counter_block \
     --opaque crate::low::x86_64::aes_gcm_avx::aead
-translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" \
+translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" "${chacha20_sealer[@]}" \
     --include crate::low::generic::poly1305 \
     --include crate::low::x86_64::poly1305 \
     --start-from crate::low::x86_64::poly1305::Unbounded::new \
@@ -5179,7 +5185,7 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
-translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" \
+translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" "${chacha20_sealer[@]}" \
     --include crate::low::generic::poly1305 \
     --start-from crate::low::generic::poly1305::Poly1305::new \
     --start-from crate::low::generic::poly1305::Poly1305::add_bytes \
@@ -6101,7 +6107,7 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\.
 # translation includes only ChaCha20-Poly1305, so reject AES keys, and
 # translates no symmetric family, so the copies read the target's alone.
 sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
-    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d' \
+    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d' \
     -e '/^The model departs from the Rust in four ways/c\
 The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
 the AES statics and fails on an AES key. The shared dispatch model also\
@@ -6196,7 +6202,7 @@ for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch D
     Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey ChaChaWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s|/- armv7: \([^/]*\) -/|\1|g
-        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d' \
+        /-- BEGIN incremental GCM/,/-- END incremental GCM/d' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # Both targets translate generic/aes_nohw.rs's CTR loops. Specialize the

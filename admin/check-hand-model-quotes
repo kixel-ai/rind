@@ -303,19 +303,13 @@ aead_dispatch_items() {
         'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
         'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
         'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"
-    # The AES arm keeps the key beside the translated `State`.
+    # Each arm keeps the key beside the translated `State`.
     items rind/src/mid/gcm_sealer.rs 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
+    items rind/src/mid/chacha20poly1305.rs 'pub(crate) struct ChaCha20Poly1305Sealer<' \
+        "impl<'a> ChaCha20Poly1305Sealer<"
     items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableBorrow<' "impl<'a, T> ZeroableBorrow<"
 }
 check_quote X86_64/AeadDispatch aead_dispatch_items
-chacha_sealer_items() {
-    items rind/src/mid/chacha20poly1305.rs 'const MAX_LEN:' 'const GROUP:' \
-        'pub(crate) struct ChaCha20Poly1305Sealer<' "impl<'a> ChaCha20Poly1305Sealer<" 'fn chacha20(' \
-        'fn cipher_last(' 'fn padding('
-    items rind/src/low/x86_64/chacha20.rs '    pub(crate) fn cipher('
-    items rind/src/low/aarch64/chacha20.rs '    pub(crate) fn cipher('
-}
-check_quote ChaChaSealerModel chacha_sealer_items
 gcm_items() {
     items rind/src/aead/gcm.rs 'pub enum TagLength {' 'impl TagLength {' "pub struct Iv<'a>(&'a [u8]);" \
         'pub struct Key {' 'impl Key {' 'pub struct Tag {' 'impl AsRef<[u8]> for Tag {'

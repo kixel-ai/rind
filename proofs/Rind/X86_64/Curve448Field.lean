@@ -1989,15 +1989,18 @@ theorem ct_equal_word_spec (a b : Slice U8) (hlen : a.length = b.length) :
   have hlen_eq : (Slice.len a != Slice.len b) = false := by
     simp [Slice.len, hlen]
   simp only [hlen_eq, Bool.false_eq_true, ↓reduceIte]
-  unfold core.array.TryFromArrayCopySlice.try_from
+  have hlen16 (s : Slice U8) : (Slice.len s = 16#usize) = (s.length = 16) :=
+    propext ⟨fun h => by simpa using congrArg UScalar.val h, fun h => UScalar.eq_of_val_eq (by simpa using h)⟩
+  unfold core.array.TryFromSharedArraySlice.try_from
+  simp only [hlen16]
   by_cases h16 : a.length = 16
   · have hb16 : b.length = 16 := by omega
-    simp only [h16, hb16, UScalar.ofNatCore_val_eq, ↓reduceDIte]
+    simp only [h16, hb16, ↓reduceDIte]
     step with rind.x86_64.ct_compare_16_spec as ⟨d, hd⟩
     apply rind.x86_64.ct_equal_diff
     simpa using hd
   · have hb16 : b.length ≠ 16 := by omega
-    simp only [h16, hb16, UScalar.ofNatCore_val_eq, ↓reduceDIte]
+    simp only [h16, hb16, ↓reduceDIte]
     step with rind.x86_64.ct_compare_bytes_spec a b as ⟨d, hd⟩
     apply rind.x86_64.ct_equal_diff
     rw [core.convert.num.FromUsizeU8.from_val_eq, hd, ← hlen, Nat.min_self,
