@@ -334,7 +334,7 @@ theorem round_vl_eq (S T : Nat → List (BitVec 64)) (rc : U64) :
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       ?_, ?_, ?_⟩ <;>
     · apply Q_congr; intro i _
-      simp only [keccakRound, List.getElem!_cons_succ, List.getElem!_cons_zero, hcast_I64_bv, rotl0]
+      simp only [keccakRound, keccakRoundWith, List.getElem!_cons_succ, List.getElem!_cons_zero, hcast_I64_bv, rotl0]
       ac_rfl
   · apply Aeneas.Std.Array.ext
     simp only [colpar, Array.from_val, Array.make_val, List.range_succ, List.range_zero,
@@ -347,12 +347,9 @@ theorem round_vl_eq (S T : Nat → List (BitVec 64)) (rc : U64) :
 def mat (m : Nat → Nat → BitVec 64) : Std.Array core.core_arch.x86.__m256i 4#usize :=
   Array.make 4#usize [Q (m 0), Q (m 1), Q (m 2), Q (m 3)]
 
-/-- `transpose` transposes. -/
+/-- The register shuffle in the fused store transposes the four words. -/
 theorem transpose_eq (m : Nat → Nat → BitVec 64) :
-    low.x86_64.sha3_keccak4x_avx2.transpose (mat m) = ok (mat fun j i => m i j) := by
-  unfold low.x86_64.sha3_keccak4x_avx2.transpose
-  apply congrArg ok
-  apply Aeneas.Std.Array.ext
+    regs (run (input (mat m).val)) = (mat fun j i => m i j).val := by
   have word (f : Nat → BitVec 64) (i : Nat) (hi : i < 4) :
       (Q f).extractLsb' (64 * i) 64 = f i := lane_Q f i hi
   simp (disch := decide) only [Array.make_val, mat, columns, List.map_cons, List.map_nil, word]
@@ -373,12 +370,10 @@ theorem lane_mat (m : Nat → Nat → BitVec 64) (j i : Nat) (hj : j < 4) (hi : 
   simp only [mat, Array.make_val]
   interval_cases j <;> simp [lane_Q _ _ hi]
 
-/-- `transpose`, element by element. -/
-@[step]
+/-- The register shuffle, element by element. -/
 theorem transpose_spec (r : Std.Array core.core_arch.x86.__m256i 4#usize) :
-    low.x86_64.sha3_keccak4x_avx2.transpose r ⦃ t =>
-      ∀ j < 4, ∀ i < 4, lane64x4 (t.val[j]!) i = lane64x4 (r.val[i]!) j ⦄ := by
-  rw [mat_lane r, transpose_eq, WP.spec_ok]
+    ∀ j < 4, ∀ i < 4, lane64x4 ((regs (run (input r.val)))[j]!) i = lane64x4 (r.val[i]!) j := by
+  rw [mat_lane r, transpose_eq]
   intro j hj i hi
   rw [lane_mat _ _ _ hj hi, lane_mat _ _ _ hi hj]
 

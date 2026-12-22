@@ -925,16 +925,6 @@ CASES = [
         "may not hold of every run",
     ),
     (
-        "a Montgomery theorem needing more than the 32 bytes of address headroom",
-        arm_change("BN_MUL_MONT_SUBROUTINE_CORRECT", 32, 64),
-        "unexpected Montgomery address bounds",
-    ),
-    (
-        "a Montgomery theorem omitting the wrapper's lower bound",
-        arm_change("BN_MUL_MONT_SUBROUTINE_CORRECT", 2, 1),
-        "the Montgomery wrapper and stack require",
-    ),
-    (
         "a d5 compressor loading another table",
         arm_change("MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT", "mlkem_compress_d5_table", "other_table"),
         "does not read its checked d5 table",

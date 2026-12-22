@@ -59,10 +59,6 @@ axiom bignum_eq_spec_generated : True
 axiom sha256_block_data_order_avx2_generated : True
 """,
     "Foundations.Isa.Observer": "def observer : Nat := 3",
-    "Rind.Aarch64.Generated.RsaMont": """
-namespace rind.aarch64
-axiom mul_mont_spec_generated : True
-""",
     "Unknown": "def mystery : Nat := 2",
 }
 api = """
@@ -76,7 +72,6 @@ theorem unknown : mystery = mystery := rfl
 theorem upstream : True := rind.x86_64.bignum_eq_spec_generated
 theorem localHol : True := rind.x86_64.sha256_block_data_order_avx2_generated
 theorem leakage : observer = observer := rfl
-theorem mont : True := rind.aarch64.mul_mont_spec_generated
 theorem clean : True := trivial
 """
 
@@ -84,7 +79,6 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     env = dict(os.environ, LEAN_PATH=directory, ELAN_TOOLCHAIN=toolchain.read_text().strip())
     (root / "allowed").write_text(
-        '["rind","aarch64","mul_mont_spec_generated"]\n'
         '["hol"]\n["rind","x86_64","bignum_eq_spec_generated"]\n'
         '["rind","x86_64","sha256_block_data_order_avx2_generated"]\n'
     )
@@ -112,8 +106,6 @@ with tempfile.TemporaryDirectory() as directory:
         "upstream": None,
         "localHol": "Rind.X86_64.Generated.S2nBignum",
         "leakage": "Foundations.Isa.Observer",
-        # Rind-authored HOL Light, even over s2n-bignum's unmodified Arm model.
-        "mont": "Rind.Aarch64.Generated.RsaMont",
         "clean": None,
     }.items():
         got = reasons[(theorem,)]

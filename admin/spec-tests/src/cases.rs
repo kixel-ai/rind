@@ -60,6 +60,7 @@ pub const SECTIONS: &[Section] = &[
     ("ed25519", "rest", ed25519),
     ("ed448", "rest", ed448),
     ("hpke", "rest", hpke::run),
+    ("hpke-pq", "models", hpke::run_pq),
     ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
     ("ecdsa", "rest", ecdsa),
     ("rfc6979", "rest", rfc6979),
@@ -100,48 +101,55 @@ pub const SECTIONS: &[Section] = &[
     ("pbkdf2-sha256", "rest", |run| pbkdf2(run, "sha256")),
     ("pbkdf2-sha512", "rest", |run| pbkdf2(run, "sha512")),
     ("pbkdf2-sha384", "rest", |run| pbkdf2(run, "sha384")),
-    ("xwing", "rest", xwing),
+    ("xwing", "models", xwing),
     ("sha3", "rest", sha3),
-    ("mlkem768.0", "rest", |run| {
+    ("symcrypt", "models", |run| {
+        sha3_vectors(
+            run,
+            &[("SHA3_256", "sha3_256-symcrypt")],
+            &[("SHAKE128", "shake128-symcrypt")],
+        );
+    }),
+    ("mlkem768.0", "models", |run| {
         mlkem::<rind::kem::MlKem768>(run, "768", 0, 4)
     }),
-    ("mlkem768.1", "rest", |run| {
+    ("mlkem768.1", "models", |run| {
         mlkem::<rind::kem::MlKem768>(run, "768", 1, 4)
     }),
-    ("mlkem768.2", "rest", |run| {
+    ("mlkem768.2", "models", |run| {
         mlkem::<rind::kem::MlKem768>(run, "768", 2, 4)
     }),
-    ("mlkem768.3", "rest", |run| {
+    ("mlkem768.3", "models", |run| {
         mlkem::<rind::kem::MlKem768>(run, "768", 3, 4)
     }),
-    ("mlkem512.0", "rest", |run| {
+    ("mlkem512.0", "models", |run| {
         mlkem::<rind::kem::MlKem512>(run, "512", 0, 2)
     }),
-    ("mlkem512.1", "rest", |run| {
+    ("mlkem512.1", "models", |run| {
         mlkem::<rind::kem::MlKem512>(run, "512", 1, 2)
     }),
-    ("mlkem1024.0", "rest", |run| {
+    ("mlkem1024.0", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 0, 8)
     }),
-    ("mlkem1024.1", "rest", |run| {
+    ("mlkem1024.1", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 1, 8)
     }),
-    ("mlkem1024.2", "rest", |run| {
+    ("mlkem1024.2", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 2, 8)
     }),
-    ("mlkem1024.3", "rest", |run| {
+    ("mlkem1024.3", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 3, 8)
     }),
-    ("mlkem1024.4", "rest", |run| {
+    ("mlkem1024.4", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 4, 8)
     }),
-    ("mlkem1024.5", "rest", |run| {
+    ("mlkem1024.5", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 5, 8)
     }),
-    ("mlkem1024.6", "rest", |run| {
+    ("mlkem1024.6", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 6, 8)
     }),
-    ("mlkem1024.7", "rest", |run| {
+    ("mlkem1024.7", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 7, 8)
     }),
     ("rsa", "rest", rsa),
@@ -160,7 +168,7 @@ pub const SECTIONS: &[Section] = &[
     ("layout", "models", layout),
     ("shuffle", "models", shuffle),
     ("clmul", "models", clmul),
-    ("core", "rest", crate::core_models::run),
+    ("core", "models", crate::core_models::run),
 ];
 
 /// The lowercase hex of a hex or quoted string, as the server reads it.
@@ -490,8 +498,8 @@ fn md5(run: &mut Run) {
     random_digests(run, &[("md5", &rind::digest::legacy::MD5)]);
 }
 
-fn sha3(run: &mut Run) {
-    for (file, op, _) in SHA3 {
+fn sha3_vectors(run: &mut Run, hashes: &[(&str, &str)], xofs: &[(&str, &str)]) {
+    for &(file, op) in hashes {
         for kind in ["ShortMsg", "LongMsg"] {
             let rel = format!("cavp/sha3/{file}{kind}.rsp");
             for rec in records(run, &rel) {
@@ -502,13 +510,10 @@ fn sha3(run: &mut Run) {
                 let m = hex(&rec.bytes("Msg")[..len / 8]);
                 let md = rec.h("MD");
                 run.check(Vector, &rel, &[op, &m], &md);
-                if *op == "sha3_256" {
-                    run.check(Vector, &rel, &["sha3_256-symcrypt", &m], &md);
-                }
             }
         }
     }
-    for (file, op) in [("SHAKE128", "shake128"), ("SHAKE256", "shake256")] {
+    for &(file, op) in xofs {
         for kind in ["ShortMsg", "LongMsg", "VariableOut"] {
             let rel = format!("cavp/sha3/{file}{kind}.rsp");
             for rec in records(run, &rel) {
@@ -526,12 +531,18 @@ fn sha3(run: &mut Run) {
                 let n = (out / 8).to_string();
                 let want = rec.h("Output");
                 run.check(Vector, &rel, &[op, &m, &n], &want);
-                if op == "shake128" {
-                    run.check(Vector, &rel, &["shake128-symcrypt", &m, &n], &want);
-                }
             }
         }
     }
+}
+
+fn sha3(run: &mut Run) {
+    let hashes: Vec<_> = SHA3.iter().map(|&(file, op, _)| (file, op)).collect();
+    sha3_vectors(
+        run,
+        &hashes,
+        &[("SHAKE128", "shake128"), ("SHAKE256", "shake256")],
+    );
     let algs: Vec<(&str, &rind::digest::Algorithm)> =
         SHA3.iter().map(|(_, op, alg)| (*op, *alg)).collect();
     random_digests(run, &algs);
@@ -4122,7 +4133,10 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
             check(run);
         }
         33 => crate::core_models::random(run),
-        34 => hpke::random(run),
+        34 => {
+            hpke::random(run, false);
+            hpke::random(run, true);
+        }
         35 => chacha_parts_random(run),
         36 => clmul_random(run),
         37 => shuffle_random(run),

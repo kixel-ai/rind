@@ -2,7 +2,7 @@
 
 ## Goal
 
-Add a `proof` Cargo feature to `rind` (forwarded by `rind-tests` and `rind-low` if [extract-rind-low](/quest/m0/dev-speed/extract-rind-low.md) has landed) that restricts compilation and runtime dispatch strictly to foundation-proven (`✓`) implementations, excludes unproven algorithms/modes/variants at compile time via `#[cfg(not(feature = "proof"))]`, enforces structurally in CI that `--features proof` links zero VG / LLM-assembly / unproven code, and updates `AGENTS.md` and `docs/architecture.md` so new optimizations land behind `#[cfg(not(feature = "proof"))]` until foundation-proven and then replace the slower path.
+Add a `proof` Cargo feature to `rind` (forwarded by `rind-tests` and `rind-low` if [extract-rind-low](/quest/m4/extract-rind-low.md) has landed) that restricts compilation and runtime dispatch strictly to foundation-proven (`✓`) implementations, excludes unproven algorithms/modes/variants at compile time via `#[cfg(not(feature = "proof"))]`, enforces structurally in CI that `--features proof` links zero VG / LLM-assembly / unproven code, and updates `AGENTS.md` and `docs/architecture.md` so new optimizations land behind `#[cfg(not(feature = "proof"))]` until foundation-proven and then replace the slower path.
 
 Non-goals: adding `proof` to `default` before TLS 1.3 + PQ fallbacks are ready ([proof-default-cutover](/quest/m3/proof-default-cutover.md)), changing which upstream proofs qualify as foundations ([kixel-ai/rind#2159](https://github.com/kixel-ai/rind/issues/2159)), adding an `unproven` feature that weakens `proof`'s whole-binary guarantee, or adding dual-mode benchmark reporting ([dual-benchmarks](/quest/m1/proof-feature/dual-benchmarks.md)).
 
@@ -30,7 +30,7 @@ Implementation:
   - **ML-KEM (512, 768, 1024) & X-Wing:** keep `s2n-bignum` + `mlkem-native` + Aeneas-proven `low::generic::mlkem` under `proof`; gate VG ML-KEM-768 and AVX-512 8-way sampler behind `not(feature = "proof")`.
   - **RSA:** keep `s2n-bignum` Karatsuba and Aeneas-proven 64-bit portable Rust (for proven operations) under `proof`; gate VG IFMA public/CRT, VG `R² mod n`, and aws-lc `bn_mul4x`/`sqr8x`/`power5`/`rsaz` behind `not(feature = "proof")`.
   - **Argon2id & PBKDF2:** keep Aeneas-proven portable Rust under `proof` (where proven); gate Argon2 ref AVX-512/AVX2/SSSE3, libsodium NEON, and VG aarch64 PBKDF2 behind `not(feature = "proof")`.
-  - **X448 / Ed448:** gate `curve448_ifma.rs` (and unproven Ed448 APIs) behind `not(feature = "proof")`.
+  - **X448 / Ed448:** removed in [remove-curve448](/quest/m1/remove-curve448.md); if `proof` resumes beforehand, gate `curve448_ifma.rs` (and unproven Ed448 APIs) behind `not(feature = "proof")`.
 - **Compile-time exclusion of unproven public APIs under `feature = "proof"`:**
   - Gate every public module, algorithm constant, `rind::KeyPair` variant, and `from_pkcs8` OID dispatch branch lacking a foundation-`✓` path on all reachable CPU tiers of the target behind `#[cfg(not(feature = "proof"))]` (initially including: AES-GCM until [aes-portable](/quest/m3/verified/aes-portable.md) or an audited slow HACL\*/`libcrux` fallback supplies baseline CPU fallbacks alongside Vale and `s2n-bignum`; AES-192-GCM; `cipher` AES modes; `key_wrap`; `digest::legacy::SHA1`; `ml_dsa` until rind's adapted FIPS 204 spec has an audited foundation and [mldsa-cold-tiers](/quest/m3/verified/mldsa-cold-tiers.md) lands; `ed448`; 32-bit portable RSA; and unproven RSA signing/OAEP entry points).
   - Ensure `#[cfg(feature = "proof")]` builds cleanly with zero warnings (no dead-code warnings on gated helpers, and `rind::KeyPair::from_pkcs8` rejects excluded OIDs cleanly as `Error::KeyRejected` without panicking).
@@ -48,4 +48,4 @@ Implementation:
 ## Related
 
 - [Minimize and quarantine Rind's proof foundations](/quest/m1/foundations/README.md) - grounds VG/RindIsa on Kraken, `sail-arm`, and SymCrypt so fast paths promote into `proof` (`✓`)
-- [Extract rind/src/low into a workspace crate rind-low](/quest/m0/dev-speed/extract-rind-low.md) - coordinates `rind-low` feature forwarding
+- [Extract rind/src/low into a workspace crate rind-low](/quest/m4/extract-rind-low.md) - coordinates `rind-low` feature forwarding

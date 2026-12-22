@@ -150,7 +150,9 @@ partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Ex
     unless mod == `Rind.FunsExternal || (mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal") ||
         mod == `Rind.Aarch64.Aes.FunsExternal || mod == `Rind.X86_64.Aes.FunsExternal ||
         mod == `Rind.Aarch64.ChaCha20.FunsExternal || mod == `Rind.X86_64.ChaCha20.FunsExternal ||
-        (mod == `Rind.X86_64.Rsa.AssemblyExternal && call == `rind.x86_64.low.x86_64.cpu.HaveAvx512ForRsa.check) do
+        (mod == `Rind.X86_64.Rsa.AssemblyExternal &&
+          [`rind.x86_64.low.x86_64.cpu.HaveAvx512ForRsa.check,
+           `rind.x86_64.low.x86_64.cpu.HaveBmi1Bmi2Adx.check].contains call) do
       throwError "{call} is outside the architecture's FunsExternal module"
     let_expr Aeneas.Std.Result.ok _ result := rhs | throwError "expected a successful return at {rhs}"
     let fields ← resultFields result

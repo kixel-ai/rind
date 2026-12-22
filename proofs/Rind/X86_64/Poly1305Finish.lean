@@ -86,16 +86,14 @@ theorem emit (p : Poly1305) (hu : p.bw.used.val = 0) (hlt : hv p.h < 5*2^128) :
   have hb3 : bvs a3.val = i6.bv.toLEBytes := by rw [a3_post]; simp [bvs, List.map_map, Function.comp_def]
   have hb4 : bvs a4.val = i7.bv.toLEBytes := by rw [a4_post]; simp [bvs, List.map_map, Function.comp_def]
   have hnum (x : U64) : leNum x.bv.toLEBytes = x.val := by
-    show Nat.ofDigits 256 (x.bv.toLEBytes.map BitVec.toNat) = _
-    rw [rind.spec.ofDigits_toLEBytes, UScalar.bv_toNat]
+    rw [rind.spec.poly1305.leNum_toLEBytes, UScalar.bv_toNat]
   apply rind.spec.poly1305.leNum_inj
   · rw [ht, bvs, List.map_append, List.length_append, List.length_map, List.length_map, ha3, ha4]
     simp
   have hl8 (x : U64) : x.bv.toLEBytes.length = 8 := by simp
   rw [ht, bvs, List.map_append, ← bvs, ← bvs, hb3, hb4,
     rind.spec.poly1305.leNum_append, hnum, hnum, hl8,
-    show ∀ v : BitVec 128, leNum v.toLEBytes = v.toNat from fun v => rind.spec.ofDigits_toLEBytes v,
-    BitVec.toNat_ofNat]
+    rind.spec.poly1305.leNum_toLEBytes, BitVec.toNat_ofNat]
   have hal : (↑a : List U64).length = 3 := a.property
   have hsl : (↑p.s : List U64).length = 2 := p.s.property
   have e6 : i6 = h0 := by rw [i6_post, a2_post, a1_post]; simp [Std.Array.set_val_eq]

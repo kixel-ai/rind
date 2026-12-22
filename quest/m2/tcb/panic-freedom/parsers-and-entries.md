@@ -18,7 +18,7 @@ Decided 2026-12-13 (maintainer, [kixel-ai/rind#1851](https://github.com/kixel-ai
 
 - **Statement shape:** each theorem takes the hypotheses of the total-correctness theorem it follows from: outside facts (`Runs`, `Held`, CPU checks pinned by `#check_witness`), the quote-checked hand models of untranslated dispatch (`AeadDispatch`, `EcdsaDispatch`, `RsaDispatch`, `Dispatch`, `KemModel`, `XWingModel`, and the `KeyPair::from_pkcs8` dispatcher model below) until [aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md) retires them, the key invariant the receiver's constructors establish (`KeyLoaded`, `KeyHolds`, `KeyReady`, `KekIs`, `Owned`), and for a message hashed in one call `maxInput`, past which `mid::sha2` panics by design. A verifier reachable only through its key's constructor is stated within that constructor's post. Derive each `PanicFree` from a full total-correctness theorem where one exists; prove it directly only where none does.
 
-[This implementation](https://github.com/kixel-ai/rind/pull/2144) covers the independent entries listed in [Panic freedom](/proofs/README.md#panic-freedom). It adds the x86_64 `rind::KeyPair::from_pkcs8` dispatcher, including Ed448 and the three ECDSA signing statics, raw SLH-DSA public keys, the Ed25519 and SLH-DSA SPKI and PKCS#8 wrappers, ECDSA and agreement SPKI, X25519 PKCS#8, portable X25519 agreement and X-Wing ciphertext parsing, Ed25519 parsing and verification on both portable limb widths and ESP32-S3, and the HPKE parser, decapsulation, recipient setup and open corollaries.
+[This implementation](https://github.com/kixel-ai/rind/pull/2144) covers the independent entries listed in [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom). It adds the x86_64 `rind::KeyPair::from_pkcs8` dispatcher, including Ed448 and the three ECDSA signing statics, raw SLH-DSA public keys, the Ed25519 and SLH-DSA SPKI and PKCS#8 wrappers, ECDSA and agreement SPKI, X25519 PKCS#8, portable X25519 agreement and X-Wing ciphertext parsing, Ed25519 parsing and verification on both portable limb widths and ESP32-S3, and the HPKE parser, decapsulation, recipient setup and open corollaries.
 
 Decided 2026-12-16 (afk, `/quest-afk`): use the existing quote-checked dispatch models for the ECDSA and agreement SPKI descriptor projections. Aeneas rejects their function pointers. The DER readers and point constructors retain their proofs. [aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md) tracks retiring these projections with the dispatcher (alternative: defer the wrappers until Aeneas translates the descriptors).
 
@@ -31,7 +31,7 @@ Decided 2026-12-16 (afk, `/quest-afk`): track the additional entries found in re
 ### Remaining on aarch64
 
 - Once the constituent loaders are proven, copy the signing-key dispatcher and pin `rind::KeyPair::from_pkcs8` there too.
-- Pin each theorem in `Rind/Aarch64/Axioms.lean`, run `admin/prove lean` with kernel replay and the compiled axiom audit, and update [Panic freedom](/proofs/README.md#panic-freedom).
+- Pin each theorem in `Rind/Aarch64/Axioms.lean`, run `admin/prove lean` with kernel replay and the compiled axiom audit, and update [Panic freedom](/proofs/docs/panic-freedom.md#panic-freedom).
 
 ## Required
 

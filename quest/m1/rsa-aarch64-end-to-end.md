@@ -7,17 +7,16 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 ## Plan
 
 - Decided 2026-12-17 (afk, /quest-afk): land verification and public key loading first. `proofs/Rind/Aarch64/Rsa.lean` proves the signature API's PKCS#1 v1.5 and PSS SHA-256 verification and panic freedom of loading and every verification algorithm over x86_64's files written for aarch64, with `R² mod n` from pyca/verified-garbage's `vg_rsa_public_precompute` (`Rind/Aarch64/VgRsa.lean`) and `-n⁻¹ mod 2⁶⁴` from s2n-bignum's `bignum_negmodinv` (`Rind/Aarch64/S2nRsa.lean`). Their `benchmarks/verified.toml` rows are `assumed`: VG's precompute contract and the aarch64 SHA-256 and comparison proofs rest on unaudited foundations.
-- Keep `proofs/Rind/Aarch64/RsaMont.lean` hand-written. It proves the Montgomery products on Linux and macOS from rind's combined HOL Light `BN_MUL_MONT_SUBROUTINE_CORRECT` theorem. The [maintainer accepted](https://github.com/kixel-ai/rind/pull/934#issuecomment-7405171090) the import's trusted Linux address bounds for the 4x path's `x + 32` and `m + 32`. For macOS, `proofs/README.md` cites XNU's user address limit.
+- Keep `proofs/Rind/Aarch64/RsaMont.lean` hand-written. It proves the Montgomery products on Linux and macOS from rind's Lean `bn_mul_mont_sail` dispatch theorem, on Arm's Sail model, through `aapcs64_call`. The binding retains the [maintainer-approved Linux](https://github.com/kixel-ai/rind/pull/934#issuecomment-7405171090) and macOS user-space address bounds for the 4x path's `x + 32` and `m + 32`, documented in `proofs/README.md`.
 - Decided 2026-12-18 (`quest advise`): land PSS encoding and OAEP encoding and decoding separately. `RsaPadding` and `RsaOaep` now cover the aarch64 translations with SHA-256 witnesses. Padding alone earns no verification badge.
 - Share the generic fixed-window proof in `RsaExp` over `MontProducts` and a table-gather contract.
 - Compose the private operation with signing and OAEP, including the dispatchers and panic-freedom proofs.
 - Pin the aarch64 signing and OAEP theorems in `proofs/Rind/Aarch64/Axioms.lean`, document RSA-4096 and OAEP in `proofs/README.md`, and add `benchmarks/verified.toml` rows for signing and private key loading (registering `rsa4096`/`oaep` rows first if badging them).
-- A `✓` needs every foundation audited: replace or ground VG's `vg_rsa_public_precompute` contract, the aarch64 SHA-256 and comparison proofs, and `bn_mul_mont`'s Rind-authored HOL Light binding (ground it through the m3 Lean port or have the generator discharge its `x + 32` and `m + 32` no-wrap premise rather than trust the OS address limits), which the compiled dependency check (`admin/lean_dependencies.py`) reports as the rows' unaudited dependencies. RSASSA-PSS's spec is proven equal to HACL*'s (`Rind/RsaPssHacl.lean`), but RFC 8017's RSASSA-PKCS1-v1_5, RSAES-OAEP and CRT private operation still await grounding in `admin/lean_foundations.py`.
+- A `✓` needs every foundation audited: replace or ground VG's `vg_rsa_public_precompute` contract, the aarch64 SHA-256 and comparison proofs, the `ArmPilot` and RindIsa definitions in the `bn_mul_mont` Sail statement (`RindRelated`, the graph and its `Pre`/`Post`), and its binding's `x + 32` and `m + 32` no-wrap premise (have the generator discharge it rather than trust the OS address limits), which the compiled dependency check (`admin/lean_dependencies.py`) reports as the rows' unaudited dependencies. RSASSA-PSS's spec is proven equal to HACL*'s (`Rind/RsaPssHacl.lean`), but RFC 8017's RSASSA-PKCS1-v1_5, RSAES-OAEP and CRT private operation still await grounding in `admin/lean_foundations.py`.
 
 ## Required
 
 - [/quest/m1/der-spec-grounding.md](/quest/m1/der-spec-grounding.md) - ground the DER key specification
-- [/quest/m1/sha1-spec-grounding.md](/quest/m1/sha1-spec-grounding.md) - ground the SHA-256 specification
 
 ### Progress
 

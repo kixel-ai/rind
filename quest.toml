@@ -187,7 +187,7 @@ paths = [
 inputs = [
   "admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
-  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh",
+  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",
   "admin/linked-words", "admin/vg-*", "admin/translation-cache.sh",
 ]
@@ -241,7 +241,7 @@ inputs = [
   "admin/hol-axioms-armv7",
   "admin/audit-scope",
   "admin/check-quote-test",
-  "admin/check-quote.sh",
+  "admin/check-quote.sh", "admin/check-hand-model-quotes",
   "admin/lean_axioms.py",
   "admin/lean_foundations.py",
   "admin/lean_source.py",
