@@ -1,8 +1,8 @@
 # The code each library runs that a published formal proof covers, which
 # docs/benchmarks.md marks with a ✓, a ?, or a ◐, by each entry's status.
 # `admin/bench-report render` reads it and refuses an entry that names no
-# library, operation, or CPU feature it knows, or one short of a ✓ without a
-# note saying why.
+# library, operation, or CPU feature it knows, or one short of a ✓ for no
+# reason that its theorems' evidence or a note gives.
 #
 # The marks hold for every library alike (maintainer, 2026-12-05 and
 # 2026-12-06, https://github.com/kixel-ai/rind/issues/1571):
@@ -70,8 +70,8 @@
 #   library     rind, aws-lc-rs, ring, rustcrypto, graviola, libcrux, openssl,
 #               or verified-garbage
 #   status      optional: full (the default), assumed, or partial
-#   note        with a status other than full, and only then: why the entry
-#               falls short of a ✓
+#   note        why the entry falls short of a ✓, for a partial one or where
+#               its theorems' evidence, which otherwise writes it, does not say
 #   operations  report rows from OPERATIONS or weekly-only rows, without
 #               the library; `*` matches any message size
 #   arch        optional: x86_64, aarch64, armv7, or portable (the portable

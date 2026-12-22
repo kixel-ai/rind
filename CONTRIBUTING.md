@@ -135,9 +135,8 @@ what it cannot. A ✓ needs all three:
 - No open assumption. A hypothesis that claims something of the code, such as a
   routine's contract, needs a theorem in the same entry that proves it outright.
   One about data, such as a well-formed key, needs one that establishes it.
-  `admin/lean_foundations.py` lists the exceptions with the reason for each:
-  `ENVIRONMENT` for the checks every call passes, and `INPUT_PRECONDITIONS` for
-  what an API documents that its caller must supply.
+  Only the checks every call passes, which `ENVIRONMENT` in
+  `admin/lean_foundations.py` lists with its reason, are taken as given.
 
 Review a module that defines what a statement rests on before adding it to
 `admin/lean-reviewed`, which refuses any other, and list a Rind-authored spec's

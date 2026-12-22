@@ -23,16 +23,23 @@ UNAUDITED_TREES = (
 X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 
 # Non-trivial LLM-written Rust hand-models and SIMD intrinsic models that force
-# ? until thinned/eliminated or audited (trivial quote-checked Aeneas dispatch
-# shims are documented on /rigor#foundations instead).
+# ? until thinned/eliminated or audited: each computes something itself, as a
+# loop does. (Trivial quote-checked Aeneas dispatch shims, which only choose
+# what to call or draw a key again, are documented on /rigor#foundations instead.)
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Aarch64/AesGcmModel.lean",
+        "proofs/Rind/Aarch64/HkdfExpand.lean",
         "proofs/Rind/Aarch64/Neon.lean",
         "proofs/Rind/ChaChaSealerModel.lean",
+        "proofs/Rind/Mcu/Compare.lean",
+        "proofs/Rind/Portable/Compare.lean",
+        "proofs/Rind/Portable/HkdfExpand.lean",
+        "proofs/Rind/ReuseCache.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/AesNohwCbcModel.lean",
         "proofs/Rind/X86_64/AesNohwModel.lean",
+        "proofs/Rind/X86_64/HkdfExpand.lean",
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesKeyModel.lean",
@@ -218,12 +225,6 @@ ENVIRONMENT = frozenset({
     "mid.p384.PrivateKey.draw",
     "mid.p521.PrivateKey.draw",
 })
-
-# Predicates of rind's own that only restrict a theorem's inputs, by name past
-# the target's namespace, and what each restricts them to. A caller must meet
-# it, so no pinned theorem has to prove it. Never list a claim about code: that
-# needs a proof, and admin/lean_dependencies.py refuses it here anyway.
-INPUT_PRECONDITIONS = {}
 
 
 def untargeted(name) -> str:

@@ -12,7 +12,6 @@ import tomllib
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import (
     ENVIRONMENT,
-    INPUT_PRECONDITIONS,
     SPECS_AWAITING_GROUNDING,
     of_environment,
     unaudited_reason,
@@ -29,10 +28,11 @@ UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta
 
 # Declaration keywords whose meaning a statement can rest on, which is all a
 # review is for: the kernel checks theorems, and an axiom has its own review.
+# `bv_decide` defines the formula its axiom states.
 # Comments and literals are masked before this runs.
 REVIEWED_DECLARATION = re.compile(
     r"(?<![A-Za-z0-9_'.!?])"
-    r"(?:def|abbrev|opaque|instance|structure|inductive|class)"
+    r"(?:def|abbrev|opaque|instance|structure|inductive|class|bv_decide)"
     r"(?![A-Za-z0-9_'.!?])"
 )
 
@@ -185,9 +185,7 @@ class Graph:
     def successors(self, name, stated):
         """What a declaration visited one way leads to, and how that is visited."""
         for _, kind, types, bodies in self.declarations[name]:
-            # cake_lpr decides a bv_decide axiom's closed proposition whoever
-            # wrote the formula, so its terms need no audit, only their axioms.
-            statement = kind == "axiom" or (stated and kind != "bv_decide")
+            statement = stated or kind in ("axiom", "bv_decide")
             for dep in types:
                 yield dep, statement
             for dep in bodies:
@@ -399,12 +397,12 @@ def requirements(node, statements, owner, within=None):
     - it only restricts the theorem's variables, as a length's bound or a
       choice of algorithm does;
     - it says only what the machine and system return (`ENVIRONMENT`);
-    - it restricts an input as `INPUT_PRECONDITIONS` reviewed;
     - a pinned theorem proves it outright;
-    - it is an invariant of a value, such as a key, that a pinned theorem
-      establishes, normally the value's constructor. Where `owner` only
-      preserves it, as a hash's update does, any other theorem that
-      establishes some case of it, such as the empty input's, starts it;
+    - it is an invariant of a value of rind's own type, such as a key, or a
+      predicate that runs no code, and a pinned theorem establishes it,
+      normally the value's constructor. Where `owner` only preserves it, as a
+      hash's update does, any other theorem that establishes some case of it,
+      such as the empty input's, starts it;
     - it only stands for assumptions that are each proven.
 
     Everything else stays open, with `by` empty: a claim about rind's code or
@@ -414,14 +412,17 @@ def requirements(node, statements, owner, within=None):
     if not node.get("carries") and (environmental(node) or selects(node["expr"])):
         return []
     predicate = node["predicate"] and tuple(node["predicate"])
-    if predicate and not code and not node["closed"] and untargeted(predicate) in INPUT_PRECONDITIONS:
-        return []
     # A proof under a condition on its own variables is not one for all of them.
-    by = {name for name, s in statements.items() if any(covers(c, node["expr"], True) for c in s["concludes"])
-          and not any(map(conditional, s["assumes"]))}
-    if predicate and not node["closed"]:
+    outright = {name for name, s in statements.items() if not any(map(conditional, s["assumes"]))}
+    by = {name for name in outright if any(covers(c, node["expr"], True) for c in statements[name]["concludes"])}
+    # Only constructors make a value of rind's own type, so what each result
+    # satisfies, every such value does. A routine's contract for one length,
+    # say, is none for another, so `value` allows a number no code takes, such
+    # as the scalar a key holds, but none that some code does.
+    if predicate and not node["closed"] and (node["value"] or not code):
         def establishing(matches):
-            return {name for name, s in statements.items() if any(map(matches, s["establishes"]))}
+            return {name for name, s in statements.items()
+                    if any(matches(c) and (name in outright or c not in s["concludes"]) for c in s["establishes"])}
 
         by |= establishing(lambda c: covers(c, node["expr"], False))
         if owner in by:
@@ -445,11 +446,12 @@ def environmental(node):
 
     A part that names nothing of rind's may only narrow what the environment
     returned, as `o = none` does under `∃ o, check = ok o`. Otherwise it could
-    be false, which proves anything."""
+    be false, which proves anything, as could a denial of what it returned."""
     if parts := node["parts"]:
         met = list(map(environmental, parts))
         return any(met) and all(m or (not p["claims"] and escapes(p["expr"])) for m, p in zip(met, parts))
-    return bool(node["claims"]) and all(of_environment(c) for c in node["claims"])
+    denies = {("False",), ("Not",)} & {tuple(c) for c in constants(node["expr"])}
+    return bool(node["claims"]) and not denies and all(of_environment(c) for c in node["claims"])
 
 
 def selects(e):
@@ -492,7 +494,7 @@ def describe(node):
         return "data carrying " + ", ".join(sorted({format_name(c) for c in node["carries"]}))
     if node["predicate"]:
         return format_name(node["predicate"])
-    about = sorted({format_name(c) for c in node["code"] or node["claims"] or constants(node["expr"])})
+    about = sorted({format_name(c) for c in node["code"] or node["claims"] or constants(node["expr"])}) or ["nothing"]
     return f"a claim about {about[0]}" + (f" and {len(about) - 1} more" if about[1:] else "")
 
 
@@ -713,11 +715,11 @@ def summarize(directory, roots):
 
 
 def untargeted_unused(declared):
-    """The environment and input preconditions no replayed definition is."""
+    """The environment no replayed definition is."""
     names = {untargeted(name) for _, name in declared}
     # A translation family, as of_environment reads one, may alone declare it.
     names |= {name.partition(".")[2] for name in names}
-    return (ENVIRONMENT | INPUT_PRECONDITIONS.keys()) - names
+    return ENVIRONMENT - names
 
 
 def summary_text(inputs, evidence):

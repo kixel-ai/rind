@@ -50,7 +50,13 @@ toolchain = replay.parent.parent / "proofs/lean-toolchain"
 # Compiled in order. Names decide provenance: `VerifiedGarbage.*` and the like
 # are unaudited trees, `Unknown` is in no list, and the rest count as reviewed.
 fixtures = {
-    "Aeneas.Std": "inductive Aeneas.Std.Result (α : Type) where | ok (x : α) | fail",
+    "Aeneas.Std": """
+inductive Aeneas.Std.Result (α : Type) where | ok (x : α) | fail
+def Aeneas.Std.bind {α β : Type} (x : Result α) (f : α → Result β) : Result β :=
+  match x with
+  | .ok x => f x
+  | .fail => .fail
+""",
     "VerifiedGarbage.Spec": "def spec : Nat := 0\ntheorem lemma : spec = 0 := rfl",
     "VgOwned.Rsa.AArch64": "def registration : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
@@ -62,7 +68,7 @@ fixtures = {
 import Std.Tactic.BVDecide
 def mystery : Nat := 2
 theorem deep : True := (fun _ : mystery = 2 => trivial) rfl
-theorem byBv (x y : BitVec 8) : x + y = y + x := by bv_decide
+theorem byBv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := by bv_decide
 mutual
   inductive Even where | zero | succ (n : Odd)
   inductive Odd where | succ (n : Even) (h : mystery = 2)
@@ -112,10 +118,10 @@ theorem baifLemma : True := baif
 theorem vgHelpers : (0 : Nat) = 0 := lemma.symm.trans lemma
 theorem ungroundedLemma : True := (fun _ : rind.spec.rsa.rsasp1Crt = 5 => trivial) rfl
 theorem unlisted : rind.spec.rsa.other = 5 := rfl
-theorem bv (x y : BitVec 8) : x + y = y + x := byBv x y
 
 -- But its axioms must, however deep, along with what they state.
 theorem arm : True := hol
+theorem bv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := byBv x y
 theorem nested : True := outer
 theorem upstream : True := bignum_eq_spec_generated
 theorem localHol : True := sha256_block_data_order_avx2_generated
@@ -200,6 +206,37 @@ theorem lifted (x : Unit × Lifted) : compress 1 = ok 1 := x.2.down 1
 inductive Kind where | a | b
 theorem numbered (k : Kind) (f : k.ctorIdx = 1 → Nat) : compress 1 = ok 1 := rfl
 theorem small (x : {n : Nat // n < 9}) : compress x.1 = ok x.1 := rfl
+def RunsAt (a : Nat) : Prop := ∀ n, compress (a + n) = ok (reference (a + n))
+theorem useRunsAt (a : Nat) (h : RunsAt a) : compress a = ok a := h 0
+theorem runsAt (a : Nat) : RunsAt a := fun _ => rfl
+theorem runsAtOf (a : Nat) (h : a = 0) : RunsAt a := fun _ => rfl
+theorem runsAtSome : ∃ a, a = 0 ∧ RunsAt a := ⟨0, rfl, fun _ => rfl⟩
+theorem runsForSome (g : Enters) : ∃ a, a = .small ∧ RunsFor a := ⟨.small, rfl, g⟩
+def run : Algorithm → Result Nat | .small => ok 0 | .large => fail
+def RunsOn (a : Algorithm) : Prop := run a = ok 0
+theorem runsOnSome : ∃ a, RunsOn a := ⟨.small, rfl⟩
+theorem useRunsOn (a : Algorithm) (h : RunsOn a) : run a = ok 0 := h
+def Coded (k : Key) : Prop := compress k.bytes = ok 0
+theorem useCoded (k : Key) (h : Coded k) : compress k.bytes = ok 0 := h
+theorem newCoded : ∃ k, Coded k := ⟨⟨0⟩, rfl⟩
+-- `n` only names what the key holds, unless code runs on it.
+def CodedAs (n : Nat) (k : Key) : Prop := compress k.bytes = ok n
+theorem newCodedAs : ∃ n k, CodedAs n k := ⟨0, ⟨0⟩, rfl⟩
+theorem useCodedAs (n : Nat) (k : Key) (h : CodedAs n k) : compress k.bytes = ok n := h
+theorem runCodedAs (n : Nat) (k : Key) (h : CodedAs n k) : compress k.bytes = ok n ∧ compress n = ok n := ⟨h, rfl⟩
+theorem bindCodedAs (n : Nat) (k : Key) (h : CodedAs n k) :
+    compress k.bytes = ok n ∧ Aeneas.Std.bind (ok n) (fun m => compress m) = ok n := ⟨h, rfl⟩
+theorem againCodedAs (n : Nat) (k : Key) (h : CodedAs n k) :
+    compress k.bytes = ok n ∧ Aeneas.Std.bind (compress k.bytes) (fun m => compress m) = ok k.bytes := ⟨h, rfl⟩
+theorem hideCodedAs (n : Nat) (k : Key) (h : CodedAs n k) : ∃ m, m = n ∧ compress m = ok n := ⟨n, rfl, rfl⟩
+def CodedOn (n : Nat) (k : Key) : Prop := compress (n + k.bytes) = ok (n + k.bytes)
+theorem newCodedOn : ∃ n k, CodedOn n k := ⟨0, ⟨0⟩, rfl⟩
+theorem useCodedOn (n : Nat) (k : Key) (h : CodedOn n k) : ∃ m, compress k.bytes = ok m := ⟨_, rfl⟩
+theorem keyOf (k : Key) (h : k.bytes = 0) : Keyed k := h
+theorem notTrue (h : ¬ True) : compress 1 = ok 2 := (h trivial).elim
+theorem notEnters (h : ¬ Enters) : compress 1 = ok 1 := rfl
+theorem neverEnters (h : (∃ e, low.entry.Entry.new_secret = ok e) → False) : compress 1 = ok 1 := rfl
+theorem anything (h : ∀ P : Prop, P) : compress 1 = ok 2 := h _
 theorem contractAt (n : Nat) : compress n = ok (reference n) := rfl
 """
 expected = {
@@ -221,7 +258,8 @@ expected = {
     "vgHelpers": [],
     "ungroundedLemma": [],
     "unlisted": [],
-    "bv": [],
+    # The formula it closes is defined in the unaudited module that states it.
+    "bv": ["Unknown"],
     "arm": ["Rind.Armv7.Generated.HolLight"],
     "nested": ["Rind.Armv7.Generated.HolLight"],
     "upstream": [],
@@ -265,6 +303,24 @@ entries = [
     (["packed"], {"packed": ["rind.x86_64.Contract"]}),
     (["packed", "contract"], {}),
     (["carried"], {"carried": ["data carrying rind.x86_64.Checked.mk"]}),
+    (["useRunsAt"], {"useRunsAt": ["rind.x86_64.RunsAt"]}),
+    (["useRunsAt", "runsAt"], {}),
+    (["useRunsAt", "runsAtOf"], {"useRunsAt": ["rind.x86_64.RunsAt"]}),
+    (["useRunsAt", "runsAtSome"], {"useRunsAt": ["rind.x86_64.RunsAt"]}),
+    (["byAlgorithm", "runsForSome"], {"byAlgorithm": ["rind.x86_64.Contract"]}),
+    (["useRunsOn", "runsOnSome"], {"useRunsOn": ["rind.x86_64.RunsOn"]}),
+    (["useCoded"], {"useCoded": ["rind.x86_64.Coded"]}),
+    (["useCoded", "newCoded"], {}),
+    (["useCodedAs", "newCodedAs"], {}),
+    (["againCodedAs", "newCodedAs"], {}),
+    (["useCodedOn", "newCodedOn"], {"useCodedOn": ["rind.x86_64.CodedOn"]}),
+    *((["newCodedAs", t], {t: ["rind.x86_64.CodedAs"]}) for t in ("runCodedAs", "bindCodedAs", "hideCodedAs")),
+    (["useKey", "keyOf"], {"useKey": ["rind.x86_64.Keyed"]}),
+    # Nor is a denial met by what it denies.
+    (["notTrue"], {"notTrue": ["a claim about Not and 1 more"]}),
+    (["notEnters"], {"notEnters": ["a claim about rind.x86_64.low.entry.Entry.new_secret"]}),
+    (["neverEnters"], {"neverEnters": ["a claim about rind.x86_64.low.entry.Entry.new_secret"]}),
+    (["anything"], {"anything": ["a claim about nothing"]}),
     # A library type can carry a claim about code as well as one of rind's can.
     (["subtyped"], {"subtyped": ["data carrying rind.x86_64.compress, rind.x86_64.reference"]}),
     (["lifted"], {"lifted": ["data carrying rind.x86_64.compress, rind.x86_64.reference"]}),
@@ -286,9 +342,10 @@ def qualified(name):
     return f"rind.x86_64.{name}"
 
 
-with tempfile.TemporaryDirectory() as directory:
+# As in the real replay, Aeneas is imported from another tree, unaudited.
+with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as library:
     root = Path(directory)
-    env = dict(os.environ, LEAN_PATH=directory, ELAN_TOOLCHAIN=toolchain.read_text().strip())
+    env = dict(os.environ, LEAN_PATH=f"{directory}:{library}", ELAN_TOOLCHAIN=toolchain.read_text().strip())
     (root / "allowed").write_text(
         '["hol"]\n["opaqueRoutine"]\n["rind","x86_64","bignum_eq_spec_generated"]\n'
         '["rind","x86_64","bignum_cmp_lt_spec_generated"]\n'
@@ -297,12 +354,14 @@ with tempfile.TemporaryDirectory() as directory:
     roots = {qualified(n) for n in [*expected, *(t for theorems, _ in entries for t in theorems)]}
     (root / "roots").write_text("\n".join(sorted(roots)) + "\n")
     for module, body in fixtures.items():
-        path = root.joinpath(*module.split("."))
+        tree = Path(library if module == "Aeneas.Std" else directory)
+        path = tree.joinpath(*module.split("."))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.with_suffix(".lean").write_text(body + "\n")
-        subprocess.run(["lean", "-Dlinter.unusedVariables=false", "-o", path.with_suffix(".olean"), path.with_suffix(".lean")], cwd=root, env=env, check=True)
+        subprocess.run(["lean", "-Dlinter.unusedVariables=false", "-o", path.with_suffix(".olean"), path.with_suffix(".lean")], cwd=tree, env=env, check=True)
     subprocess.run(
-        ["lean", "--run", replay, "--allowed-axioms=allowed", "--check-unused", "--dependencies=.", "--roots=roots", *fixtures],
+        ["lean", "--run", replay, "--allowed-axioms=allowed", "--check-unused", "--dependencies=.", "--roots=roots",
+         *(m for m in fixtures if m != "Aeneas.Std")],
         cwd=root, env=env, check=True,
     )
     reviewed = {tuple(m.split(".")) for m in fixtures if m != "Unknown"}
