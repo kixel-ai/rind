@@ -2279,6 +2279,7 @@ theorems = [
     "rind.armv7.aes_encrypt_block",
     "rind.armv7.aes_ctr_new_spec",
     "rind.armv7.aes_ctr_apply_keystream_spec",
+    "rind.armv7.aes_ctr128_apply_keystream_spec",
     "rind.armv7.aes_header_new",
     "rind.armv7.aes_header_mask",
 ]

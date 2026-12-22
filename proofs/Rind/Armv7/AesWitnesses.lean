@@ -1,7 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.AesModes
-public import Rind.Armv7.AesModesApi
+public import Rind.Armv7.AesCtr128
 @[expose] public section
 open rind.armv7.aes rind.armv7.symmetric
 
@@ -321,6 +321,12 @@ theorem ctrApi (h : RunsAes) : hypotheses_of% aes_ctr_apply_keystream_spec := by
   obtain ⟨s, hs⟩ := portKey
   exact ⟨h, .AES_128, key, 32, ⟨.Portable s, 4294967295#u128⟩,
     ⟨.inr (.inr ⟨s, rfl, hs⟩), by decide, rfl⟩, block, bytes, trivial⟩
+
+theorem ctr128Api (h : RunsAes) : hypotheses_of% aes_ctr128_apply_keystream_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨h, .AES_128, key, ⟨.Portable s, 340282366920938463463374607431768211455#u128⟩,
+    ⟨.inr (.inr ⟨s, rfl, hs⟩), by decide, rfl⟩, block, bytes,
+    ⟨.inl ⟨rfl, rfl⟩, rfl, by decide⟩, trivial⟩
 
 theorem cbcEncryptBlocks (h : RunsAes) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
   obtain ⟨s, hs⟩ := portKey
