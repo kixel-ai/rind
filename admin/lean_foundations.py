@@ -75,7 +75,21 @@ SPECS_AWAITING_GROUNDING = {
         ),
     ),
     "Rind.Exec.HashSpec": ("RFC 8018's PBKDF2", ("rind.spec.pbkdf2",)),
-    "Rind.Exec.HpkeSpec": ("RFC 9180's HPKE key schedule", ("rind.spec.hpke",)),
+    "Rind.Exec.HpkeSpec": (
+        "RFC 9180's HPKE suite-ID encodings and ExtractAndExpand, its DHKEM scalar derivation, "
+        "and draft-ietf-hpke-pq's labeled SHAKE256 seed derivation",
+        (
+            "rind.spec.hpke.deriveSeedInput",
+            "rind.spec.hpke.extractAndExpand",
+            "rind.spec.hpke.deriveX25519",
+            "rind.spec.hpke.deriveX448",
+            "rind.spec.hpke.scalarValue",
+            "rind.spec.hpke.candidate",
+            "rind.spec.hpke.deriveNist",
+            "rind.spec.hpke.kemSuiteId",
+            "rind.spec.hpke.hpkeSuiteId",
+        ),
+    ),
     # Rind.RsaPssHacl proves RSASSA-PSS, with EMSA-PSS, MGF1, OS2IP, I2OSP and
     # RSAVP1, equal to Rind.Hacl.RsaPss, which transliterates HACL*'s
     # specs/Spec.RSAPSS.fst at f557259007db9933442dde10aa995c1b00bd3446, for

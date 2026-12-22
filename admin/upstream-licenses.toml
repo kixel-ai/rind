@@ -196,8 +196,8 @@ copyright = [
 # proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures,
 # proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs,
 # proofs/Rind/Argon2/HaclBlake2.lean transliterates specs/Spec.Blake2.fst, and
-# proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean"]
+# proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean"]
 
 [[source]]
 # The SAW and NSym SHA-512 excerpts the docstrings quote from
