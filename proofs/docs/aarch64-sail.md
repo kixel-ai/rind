@@ -371,7 +371,7 @@ accesses exactly the public addresses of [`Contract`](../Rind/Aarch64/Sha1NohwCo
 and the kernel checks their Sail decoding; `Sha1NohwBlock.lean` proves one
 block against [`HolSha1.block`](../Rind/HolSha1.lean) for an arbitrary chaining
 value, which `block_words` equates with `sha1.compress`.
-`sh/subshell.sh prove -- admin/prove lean Rind.Aarch64.Sha1NohwRoutine`
+`just prove lean Rind.Aarch64.Sha1NohwRoutine`
 extracts the symbol from the AArch64 release library and runs
 [Sha1NohwCheck.lean](../Sha1NohwCheck.lean) on it, as does the full Lean run. It
 checks the bytes hold the proven words (`released`, from which

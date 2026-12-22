@@ -90,7 +90,7 @@
 # `dalek`. They compute no key. `session` checks
 # nothing: it starts a HOL Light session for developing the proofs of `arch`,
 # `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in the flake's
-# `prove` dev shell: `sh/subshell.sh prove -- admin/prove`, or for the HOL
+# `prove` dev shell: `just prove`, or for the HOL
 # Light proofs, the cosimulation, the bytes alone, or a session,
 # `sh/subshell.sh hol-light -- admin/prove hol-light`. A run keeps Aeneas's
 # translations for the next in `~/.cache/rind/`, and shares them between
@@ -765,7 +765,27 @@ stable_name() {
 # a build to the last command that reads it. Everything else a run writes
 # is its own.
 declare -A held
+check_count RIND_PROVE_BUDGET_MINUTES
+if [[ ${RIND_PROVE_BUDGET_MINUTES:-0} -ge 660 ]]; then
+    echo "admin/prove: RIND_PROVE_BUDGET_MINUTES must be under 660, since \`just prove\` stops a run after 12 hours" >&2
+    exit 2
+fi
 lean_host_fd=
+lean_budget_started=
+# A local run may prove for this long once it takes its Lean slot: 4 hours,
+# twice a cold `lean` run on azure-x64 and the longest deadline `quest gate`
+# gives a command on its own.
+lean_budget_minutes=${RIND_PROVE_BUDGET_MINUTES:-240}
+# Starts that budget, once. At its end `admin/memory-budget --lean-budget` stops
+# this script's commands and signals it to exit 124, unlike a failed proof.
+start_lean_budget() {
+    [[ -z $lean_budget_started ]] || return 0
+    lean_budget_started=1
+    trap 'echo "admin/prove: timed out while proving, $lean_budget_minutes minutes after taking its Lean slot; this is not a proof failure (RIND_PROVE_BUDGET_MINUTES sets the budget)" >&2; exit 124' USR1
+    python3 "$root/admin/memory-budget" --lean-budget "$lean_budget_minutes" "$$" </dev/null >/dev/null &
+    # Keeps it out of the jobs this script counts and waits for.
+    disown "$!"
+}
 # Bounds the heavy local Lean phases across one user's concurrent checkouts:
 # one at a time, and on Linux a second beside it while `admin/memory-budget
 # --lean-slot` finds both memory-capped and room for all they may still use.
@@ -773,11 +793,18 @@ lean_host_fd=
 # old and new checkouts together never run more than two. Skipped in CI so
 # same-run jobs on shared runner slices do not stall behind `lean` and hit
 # timeout-minutes.
+#
+# A run that waits too long for a slot exits 75, and a taken slot starts the
+# run's time budget.
 hold_lean_host() {
     [[ ${GITHUB_ACTIONS:-} != true ]] || return 0
     command -v flock >/dev/null 2>&1 || return 0
     [[ -z $lean_host_fd ]] || return 0
-    local locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks first second slot mem_high mem_max swap_max
+    local locks=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks first second slot mem_high mem_max swap_max wait_seconds
+    # `just prove` stops a run after 12 hours. Leave the whole budget before
+    # that, and an hour for the dev shell this script does not see start.
+    wait_seconds=$((660 * 60 - SECONDS - lean_budget_minutes * 60))
+    ((wait_seconds > 0)) || wait_seconds=1
     mkdir -p "$locks"
     exec {first}>"$locks/lean.lock"
     if [[ $(uname -s) == Linux ]]; then
@@ -788,7 +815,7 @@ hold_lean_host() {
         # `sh/subshell.sh` capped. Without one, this run waits to run alone.
         cap_gate_scope || true
         # It locks this shell's descriptors, which keep the lock once it exits.
-        slot=$(python3 "$root/admin/memory-budget" --lean-slot "$first" "$second" "$$")
+        slot=$(python3 "$root/admin/memory-budget" --lean-slot "$first" "$second" "$$" --wait-seconds "$wait_seconds")
         if [[ $slot == 1 ]]; then
             exec {second}>&-
         else
@@ -797,9 +824,13 @@ hold_lean_host() {
         fi
     elif ! flock -n "$first"; then
         echo "admin/prove: waiting for another local Lean proof ($locks/lean.lock)" >&2
-        flock "$first"
+        if ! flock -w "$wait_seconds" "$first"; then
+            echo "admin/prove: timed out after waiting $wait_seconds s for a Lean slot; no Lean proof ran, so none failed" >&2
+            exit 75
+        fi
     fi
     lean_host_fd=$first
+    start_lean_budget
 }
 release_lean_host() {
     [[ -n $lean_host_fd ]] || return 0
@@ -995,7 +1026,7 @@ result_inputs() {
                 proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
-            helpers+=(hold_lean_host release_lean_host aeneas_cached prepare_charon_target
+            helpers+=(hold_lean_host start_lean_budget release_lean_host aeneas_cached prepare_charon_target
                 dalek_translate dalek fork_unchanged lake_build kraken_bytes lean_deps
                 olean_audit_fixtures kernel_replay replay_modules bv_lrat_check)
             declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches

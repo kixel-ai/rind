@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """Checks admin/memory-budget against fake /proc and cgroup v2 trees."""
 
+import faulthandler
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 GiB = 1 << 30
+# A run that never ends or never speaks fails here, not at the caller's deadline.
+faulthandler.dump_traceback_later(120, exit=True)
 
 
 def budget(root, *extra):
@@ -129,6 +134,32 @@ hold_lean_host() {
 }
 release_lean_host() { flock -u "$lean_host_fd"; }
 """
+# The slots' and budget's part of admin/prove.
+SOURCE = r"""
+source <(sed -n -e '/^check_count() {/,/^}/p' \
+    -e '/^check_count RIND_PROVE_BUDGET_MINUTES/,/^hold() {/ { /^hold() {/!p; }' admin/prove)
+"""
+# A `python3` that runs admin/memory-budget by the host's fake clock and tree.
+# Each time it goes back to sleep it writes the last time it read to `idle`.
+PYTHON = f"""#!{sys.executable}
+import os, runpy, select, sys, time
+from pathlib import Path
+view = Path(os.environ["FAKE_ROOT"])
+def monotonic():
+    global now
+    now = float(Path(os.environ["FAKE_CLOCK"]).read_text())
+    return now
+def idle(wait):
+    (view / "idle.new").write_text(str(now))
+    (view / "idle.new").replace(view / "idle")
+    return wait()
+sleep, wait = time.sleep, select.select
+time.monotonic = monotonic
+time.sleep = lambda _: idle(lambda: sleep(0.1))
+select.select = lambda *files: idle(lambda: wait(*files[:3], 0.1))
+sys.argv = [*sys.argv[1:], "--root", os.environ["FAKE_ROOT"]]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 RUN = r"""
 set -euo pipefail
 unset GITHUB_ACTIONS
@@ -136,32 +167,46 @@ root=$PWD
 if [[ $1 == old ]]; then
     eval "$OLD_HOLD"
 else
-    source <(sed -n '/^lean_host_fd=/,/^hold() {/ { /^hold() {/!p; }' admin/prove)
+    eval "$SOURCE"
 fi
-python3() { command python3 "$@" --root "$FAKE_ROOT"; }
 read -r _
+SECONDS=$ELAPSED
 hold_lean_host
 echo "held $(readlink "/proc/$$/fd/$lean_host_fd")"
-read -r _
-release_lean_host
-echo released
-read -r _ || true
+while read -r command; do
+    case $command in
+    release)
+        release_lean_host
+        echo released
+        ;;
+    # A proof that never ends, whose failure the script would report.
+    prove) (echo proving && tail -f /dev/null) || echo "the proof failed" ;;
+    exit*) exit "${command#exit }" ;;
+    esac
+done
 """
 CAP = 40 * GiB
+HOUR = 3600
+# For a run that keeps its slot while the clock moves.
+LONG = {"RIND_PROVE_BUDGET_MINUTES": "659"}
 
 
 class LeanRun:
     """One checkout's run. `cap` is its scope's memory.max, None for none, and
-    `used` its non-reclaimable memory."""
+    `used` its non-reclaimable memory. It had run for `elapsed` seconds before
+    it asked for a slot."""
 
-    def __init__(self, host, kind="new", cap=CAP, used=0):
-        self.host = host
+    def __init__(self, host, kind="new", cap=CAP, used=0, elapsed=0, env={}):
+        self.host, self.kind, self.number = host, kind, host.runs
+        self.budget = env.get("RIND_PROVE_BUDGET_MINUTES", "240")
         self.process = subprocess.Popen(
             [shutil.which("bash"), "-c", RUN, "run", kind], cwd=ROOT, text=True, bufsize=1,
             env={**os.environ, "XDG_CACHE_HOME": str(host.cache), "OLD_HOLD": OLD_HOLD, "FAKE_ROOT": str(host.root / str(host.runs)),
+                 "SOURCE": SOURCE, "PATH": f"{host.root}:{os.environ['PATH']}", "FAKE_CLOCK": str(host.root / "clock"), "ELAPSED": str(elapsed),
                  # Leaves the real `quest gate` scope this test runs in uncapped.
-                 "RIND_SUBSHELL_MEMORY_MAX": "0"},
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                 "RIND_SUBSHELL_MEMORY_MAX": "0", **env},
+            # A group of its own, which a test can stop as `quest gate` stops its command.
+            start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         pid = self.process.pid
         self.scope = f"background.slice/run-{pid}.scope"
         write(host.cgroups / self.scope / "memory.max", "max\n" if cap is None else f"{cap}\n")
@@ -187,19 +232,42 @@ class LeanRun:
         return self.host.root / str(self.host.live.index(self)) / "proc" / str(run.process.pid)
 
     def expect_held(self, slot):
-        """The run takes `slot`, whatever it first reports waiting for."""
-        while (got := self.process.stdout.readline()).startswith("admin/prove: "):
-            pass
-        want = f"held {self.host.cache}/rind/locks/{slot}.lock\n"
-        assert got == want, (got, want)
+        """The run takes `slot`, whatever it first reports waiting for, and its
+        budget starts. Returns what it said of the wait."""
+        want = {f"held {self.host.cache}/rind/locks/{slot}.lock\n"}
+        if self.kind == "new":
+            want.add(f"admin/prove: the run may prove for {self.budget} minutes from now\n")
+        said = []
+        while want:
+            said.append(self.process.stdout.readline())
+            assert said[-1] in want or said[-1].startswith(("admin/prove: waiting", "admin/prove: took")), (said, want)
+            want.discard(said[-1])
+        return "".join(said)
 
     def expect_waiting(self, reason):
         got = self.process.stdout.readline()
         assert "waiting for another local Lean proof" in got and reason in got, (got, reason)
 
+    def expect_unchanged(self):
+        """The run looks at the clock's time and goes on waiting or proving."""
+        idle, now = self.host.root / str(self.number) / "idle", float((self.host.root / "clock").read_text())
+        while not idle.exists() or float(idle.read_text()) != now:
+            assert self.process.poll() is None, self.process.stdout.read()
+            time.sleep(0.01)
+
+    def say(self, command, reply):
+        self.process.stdin.write(f"{command}\n")
+        got = self.process.stdout.readline()
+        assert got == f"{reply}\n", got
+
     def release(self):
-        self.process.stdin.write("release\n")
-        assert self.process.stdout.readline().strip() == "released"
+        self.say("release", "released")
+
+    def expect_exit(self, status, *said):
+        """The run and all it started end, whose shared output so does too."""
+        got = self.process.stdout.read()
+        assert self.process.wait() == status and all(line in got for line in said), (self.process.returncode, got)
+        assert "the proof failed" not in got, got
 
 
 class Host:
@@ -211,9 +279,16 @@ class Host:
         self.runs, self.live = 0, []
         (self.cache / "rind/locks").mkdir(parents=True)
         self.available(available)
+        self.clock(0)
+        write(self.root / "python3", PYTHON)
+        (self.root / "python3").chmod(0o755)
         if slice_high:
             write(self.cgroups / "background.slice/memory.high", f"{slice_high}\n")
             write(self.cgroups / "background.slice/memory.stat", "anon 0\n")
+
+    def clock(self, seconds):
+        write(self.root / "clock.new", str(seconds))
+        (self.root / "clock.new").replace(self.root / "clock")
 
     def available(self, value):
         # Replaced whole, since a waiting run may be reading it.
@@ -306,23 +381,85 @@ def slot_one_beside_slot_two():
 
 
 def cancelled_waiter():
+    """Whether its script alone is stopped or, as by `quest gate`, its helper too."""
     with Host() as host:
         first, second = start(host, "lean"), start(host, "lean-2")
-        waiting = wait(host, "both slots are taken")
-        waiting.process.terminate()
-        # Its helper shares this pipe, which so ends only once the helper has.
-        assert waiting.process.stdout.read().startswith("admin/memory-budget: the run waiting") and waiting.process.wait() == -15
+        for stop in (lambda run: run.process.terminate(), lambda run: os.killpg(run.process.pid, signal.SIGTERM)):
+            waiting = wait(host, "both slots are taken")
+            host.clock(90)
+            stop(waiting)
+            waiting.expect_exit(-15, "stopped from outside after waiting", "no Lean proof ran")
         first.release()
         second.release()
         start(host, "lean")
         start(host, "lean-2")
 
 
+def budget_starts_at_slot():
+    """A wait costs a run none of its budget, whose end is no proof failure and
+    frees the slot."""
+    with Host() as host:
+        first, second = start(host, "lean", env=LONG), start(host, "lean-2", env=LONG)
+        waiting = wait(host, "both slots are taken")
+        host.clock(5 * HOUR)
+        second.release()
+        assert "took Lean slot 2 after waiting 18000 s" in waiting.expect_held("lean-2")
+        waiting.say("prove", "proving")
+        host.clock(9 * HOUR - 1)
+        waiting.expect_unchanged()
+        next_run = wait(host, "both slots are taken")
+        host.clock(9 * HOUR)
+        waiting.expect_exit(124, "timed out while proving, 240 minutes after")
+        next_run.expect_held("lean-2")
+
+
+def gives_up_waiting():
+    """Late enough to leave the budget before `just prove`'s deadline."""
+    with Host() as host:
+        start(host, "lean", env=LONG), start(host, "lean-2", env=LONG)
+        for kwargs, hours in (
+            ({}, 7),
+            (dict(elapsed=HOUR), 6),
+            (dict(env={"RIND_PROVE_BUDGET_MINUTES": "600"}), 1),
+        ):
+            host.clock(0)
+            waiting = wait(host, "both slots are taken", **kwargs)
+            host.clock(hours * HOUR - 60)
+            waiting.expect_unchanged()
+            host.clock(hours * HOUR)
+            waiting.expect_exit(75, "timed out after waiting", "no Lean proof ran")
+
+
+def own_status():
+    """A run that ends within its budget keeps its status, and no watcher."""
+    with Host() as host:
+        for status in (0, 1, 75, 124):
+            run = start(host, "lean")
+            run.process.stdin.write(f"exit {status}\n")
+            run.expect_exit(status)
+
+
+def stopped_proof():
+    with Host() as host:
+        run = start(host, "lean")
+        run.say("prove", "proving")
+        os.killpg(run.process.pid, signal.SIGTERM)
+        run.expect_exit(-15, "stopped from outside while proving")
+        start(host, "lean")
+
+
+# A budget that leaves nothing of the 11 hours is refused.
+for value, reason in (("0", "a positive integer"), ("4h", "a positive integer"), ("660", "under 660")):
+    run = subprocess.run([shutil.which("bash"), "-ec", SOURCE], cwd=ROOT, env={**os.environ, "RIND_PROVE_BUDGET_MINUTES": value}, capture_output=True, text=True)
+    if run.returncode != 2 or f"RIND_PROVE_BUDGET_MINUTES must be {reason}" not in run.stderr:
+        sys.exit(f"admin/memory-budget-test: admin/prove accepted RIND_PROVE_BUDGET_MINUTES={value}: {run.returncode} {run.stderr[-300:]}")
+
 if sys.platform == "linux":
     # Together, since each mostly waits for a run to look at its slots again.
     with ThreadPoolExecutor(16) as pool:
         for scenario in [
-            *map(pool.submit, (three_runs, mixed_scripts, counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter)),
+            *map(pool.submit, (three_runs, mixed_scripts, counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter,
+                                budget_starts_at_slot, gives_up_waiting, own_status, stopped_proof)),
             pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
             pool.submit(take_turns, "the two may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),
@@ -331,16 +468,30 @@ if sys.platform == "linux":
             scenario.result()
 
 # Elsewhere there is one slot, and CI takes none.
-for uname, ci, second_status in (("Darwin", "", 73), ("Linux", "true", 0)):
+for uname, ci, second_status in (("Darwin", "", 75), ("Linux", "true", 0)):
     with TemporaryDirectory(dir=ROOT / ".tmp") as cache:
         run = subprocess.run([shutil.which("bash"), "-ec", r"""
             root=$PWD uname_s=$1
-            source <(sed -n '/^lean_host_fd=/,/^hold() {/ { /^hold() {/!p; }' admin/prove)
+            eval "$SOURCE"
             uname() { echo "$uname_s"; }
-            flock() { if [[ $1 == -* ]]; then command flock "$@"; else return 73; fi; }
+            # The wait for a taken slot times out at once.
+            flock() { if [[ $1 == -w ]]; then return 1; else command flock "$@"; fi; }
+            start_lean_budget() { :; }
             hold_lean_host
             (lean_host_fd=; hold_lean_host)
-        """, "run", uname], cwd=ROOT, env={**os.environ, "XDG_CACHE_HOME": cache, "GITHUB_ACTIONS": ci}, capture_output=True, text=True)
+        """, "run", uname], cwd=ROOT, env={**os.environ, "XDG_CACHE_HOME": cache, "GITHUB_ACTIONS": ci, "SOURCE": SOURCE}, capture_output=True, text=True)
         if shutil.which("flock") and run.returncode != second_status:
             sys.exit(f"admin/memory-budget-test: {uname} CI={ci!r}: second run exited {run.returncode}, want {second_status}: {run.stderr}")
+
+# `just prove` runs admin/prove under the 12-hour deadline its limits assume,
+# and refuses an outer gate, whose deadline would also count the wait.
+with TemporaryDirectory(dir=ROOT / ".tmp") as d:
+    write(Path(d) / "quest", "#!/bin/sh\necho \"$@\"\nexit 75\n")
+    (Path(d) / "quest").chmod(0o755)
+    env = {**os.environ, "PATH": f"{d}:{os.environ['PATH']}"}
+    env.pop("QUEST_GATE_ADMITTED", None)
+    for admitted, want in ({}, (75, "gate --timeout 12h sh/subshell.sh prove -- admin/prove lean Rind.Der\n")), ({"QUEST_GATE_ADMITTED": "1"}, (2, "")):
+        run = subprocess.run([shutil.which("bash"), ROOT / "sh/prove.sh", "lean", "Rind.Der"], cwd=ROOT, env={**env, **admitted}, capture_output=True, text=True)
+        if (run.returncode, run.stdout) != want:
+            sys.exit(f"admin/memory-budget-test: sh/prove.sh with {admitted}: {run}")
 print("admin/memory-budget-test: memory budgets and Lean slots pass")
