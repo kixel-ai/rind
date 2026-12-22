@@ -7,7 +7,7 @@ const testing = (anchor: string) => `${repoUrl}/blob/main/TESTING.md#${anchor}`;
 
 export const intro = [
 	"**LLMs wrote Rind, and you should not blindly trust it.**",
-	"Rind’s proofs rely on a foundation of audited, human-written work. It is fully verified, provided the underlying sources are correct.",
+	"An operation marked **✓** is proven on audited, human-written work alone, and is correct provided those sources are. Most operations aren’t there yet: the [coverage page](/verified) shows what each one still lacks.",
 	"Traditional testing backs the proofs up as defense in depth.",
 ];
 
@@ -31,8 +31,8 @@ const foundations: Group[] = [
 		lead: "Check that every proof is valid.",
 		tools: [
 			{ name: "Lean", href: "https://lean-lang.org/", role: "the proof assistant whose kernel checks every Rind theorem, and whose compiler runs the certificate checks some proofs use" },
-			{ name: "nanoda", href: "https://github.com/ammkrn/nanoda_lib", role: "an independently written Lean kernel that rechecks Rind’s proofs each week" },
-			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, run each week on every proof that uses only Lean’s standard axioms" },
+			{ name: "nanoda", href: "https://github.com/ammkrn/nanoda_lib", role: "an independently written Lean kernel, scheduled weekly to recheck Rind’s proofs, except some about assembly" },
+			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, scheduled with nanoda for batches of proofs that use only Lean’s standard axioms" },
 			{ name: "HOL Light", href: "https://github.com/jrh13/hol-light", role: "the checker behind the imported s2n-bignum and mlkem-native proofs" },
 		],
 	},
@@ -48,8 +48,8 @@ const foundations: Group[] = [
 		name: "Instruction semantics",
 		lead: "Define what each CPU instruction does, so a proof about assembly holds on real hardware.",
 		tools: [
-			{ name: "Arm ASL via Sail", href: "https://github.com/rems-project/sail-arm", role: "Arm’s own machine-readable architecture specification, which grounds the AArch64 models" },
-			{ name: "Kraken", href: "https://github.com/AeneasVerif/kraken", role: "x86-64 instruction semantics in Lean, which ground the x86-64 models" },
+			{ name: "Arm ASL via Sail", href: "https://github.com/rems-project/sail-arm", role: "Arm’s own machine-readable architecture specification. Rind proves its AArch64 models against it, though not every instruction yet" },
+			{ name: "Kraken", href: "https://github.com/AeneasVerif/kraken", role: "x86-64 instruction semantics in Lean. Rind proves its x86-64 models against them, though not every instruction yet" },
 		],
 	},
 	{
@@ -77,10 +77,11 @@ const foundations: Group[] = [
 export const assumedTitle = "Also assumed";
 export const assumed = [
 	"**Transliterated specifications** say what the audited originals they copy say, such as Vale’s AES or s2n-bignum’s ML-KEM arithmetic. A specification Rind wrote from a standard counts only once proven equal to an audited one; until then a proof stated in it is a **?**, however many published vectors it passes.",
-	"**The toolchain** (compiler, assembler and linker) preserves the program. Rind checks that the bytes it ships match the bytes proven.",
+	"**The toolchain** (compiler, assembler and linker) preserves the program. For proven assembly, Rind checks that the bytes it ships match the bytes proven. For compiled Rust, it checks only two small constant-time functions and the code that wipes keys, and trusts the compiler for the rest.",
+	"**Imported theorems** are restated correctly. LLM-written, unaudited scripts turn many HOL Light theorems into the Lean axioms Rind’s proofs use.",
 	"**Dispatch shims**, where Aeneas can’t translate how Rust picks a routine, are small Lean stand-ins quoted from the Rust and checked against it.",
 	"**Calls into proven assembly** are made correctly. An imported proof holds only if its routine gets the right arguments, enough stack space, and buffers that don’t overlap; Rind’s Rust is trusted to provide them.",
-	"**Instruction timing** doesn’t depend on the data. The constant-time proofs show that branches and memory addresses never depend on secrets, but not how long each instruction takes. Rind scans its builds for instructions known to vary, such as division, and turns on Arm’s data-independent timing mode.",
+	"**Instruction timing** doesn’t depend on the data. The constant-time proofs show that branches and memory addresses never depend on secrets, but not how long each instruction takes, and Rind’s own rules for what leaks are unaudited. Rind scans its builds for instructions known to vary, such as division, and turns on Arm’s data-independent timing mode. [More on side channels](/side-channels)",
 ];
 
 // Checks that back the proofs up, and cover what they don't yet.
@@ -145,9 +146,9 @@ const defense: Group[] = [
 	},
 	{
 		name: "Supply chain",
-		lead: "Every dependency version needs an audit, a trusted publisher or a recorded exemption before it builds.",
+		lead: "The rind crate’s dependencies each need an audit, a trusted publisher or a recorded exemption. The adapters’ don’t.",
 		tools: [
-			{ name: "cargo-vet", href: "https://github.com/mozilla/cargo-vet", role: "tracks an audit or exemption for every dependency" },
+			{ name: "cargo-vet", href: "https://github.com/mozilla/cargo-vet", role: "enforces that. LLMs wrote Rind’s own audits, and some core dependencies, such as curve25519-dalek and getrandom, are exempt" },
 			{ name: "cargo-deny", href: "https://github.com/EmbarkStudios/cargo-deny", role: "checks licenses, security advisories, banned crates and sources" },
 			{ name: "cargo-semver-checks", href: "https://github.com/obi1kenobi/cargo-semver-checks", role: "catches breaking API changes" },
 		],
@@ -172,7 +173,7 @@ export const parts: { id: string; name: string; lead: string; groups: Group[] }[
 export const certificationTitle = "Not FIPS 140-3 certified";
 export const certification = `Rind has no FIPS 140-3 validation and has had no independent security audit. Validation is expensive. If your organization needs it, [please sponsor it](${builtBy.href}).`;
 
-export const sources = `[Full trust base](${repoUrl}/blob/main/proofs/README.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [How each primitive is tested](${testing("primitives")}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
+export const sources = `[Full trust base](${repoUrl}/blob/main/proofs/docs/trust-base.md#trust-base) · [Reviewed axioms](${repoUrl}/blob/main/proofs/allowed-axioms.jsonl) · [Run the proofs](${repoUrl}/blob/main/proofs/README.md) · [How each primitive is tested](${testing("primitives")}) · [Security review](${ref("audit")}) · [Report a vulnerability](${ref("security")})`;
 
 const groupMarkdown = ({ name, lead, tools }: Group) =>
 	`### ${name}\n\n${lead}\n\n${tools.map((t) => `- [${t.name}](${t.href}): ${t.role}`).join("\n")}`;

@@ -39,7 +39,7 @@ namespace rind.x86_64.shaext
 /-- A big-endian word is its bytes, most significant first. -/
 theorem be32_eq (a b c d : Byte) : be32 a b c d = a ++ b ++ c ++ d := by
   ext i hi
-  rw [be32, BitVec.fromBEBytes, BitVec.getElem_cast, BitVec.fromLEBytes_getElem]
+  rw [be32, rind.exec.packBE_eq, BitVec.fromBEBytes, BitVec.getElem_cast, BitVec.fromLEBytes_getElem]
   interval_cases i <;> simp only [Byte.testBit, BitVec.testBit_toNat, Nat.reduceDiv, Nat.reduceMod,
     List.getElem_cons_zero, List.getElem_cons_succ, List.reverse_cons, List.reverse_nil, List.nil_append,
     List.cons_append] <;> bv_decide

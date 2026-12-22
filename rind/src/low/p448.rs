@@ -26,7 +26,8 @@ pub(crate) use fiat::fiat_p448_loose_field_element as Loose;
 pub(crate) use fiat::fiat_p448_tight_field_element as Field;
 use fiat::*;
 
-impl super::Zeroable for Field {}
+// SAFETY: integers only.
+unsafe impl super::Zeroable for Field {}
 
 #[cfg(rind_limb = "64")]
 const LIMBS: usize = 8;

@@ -334,7 +334,7 @@ theorem round_vl_eq (S T : Nat → List (BitVec 64)) (rc : U64) :
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       ?_, ?_, ?_⟩ <;>
     · apply Q_congr; intro i _
-      simp only [keccakRound, List.getElem!_cons_succ, List.getElem!_cons_zero, hcast_I64_bv, rotl0]
+      simp only [keccakRound, keccakRoundWith, List.getElem!_cons_succ, List.getElem!_cons_zero, hcast_I64_bv, rotl0]
       ac_rfl
   · apply Aeneas.Std.Array.ext
     simp only [colpar, Array.from_val, Array.make_val, List.range_succ, List.range_zero,

@@ -26,7 +26,7 @@ reads the first four bytes of its slice in little-endian order. -/
   step with Slice.index_usize_spec s 2#usize (by simp; omega) as ⟨v2, hv2⟩
   step with Slice.index_usize_spec s 3#usize (by simp; omega) as ⟨v3, hv3⟩
   simp only [core.num.U32.from_le_bytes, UScalar.val, BitVec.toNat_cast,
-    rind.spec.toNat_fromLEBytes, rind.spec.poly1305.leNum]
+    rind.spec.toNat_fromLEBytes, rind.spec.poly1305.leNum, rind.exec.digits_eq]
   congr 1
   simp_all [Std.Array.make, Std.Array.from_val]
 

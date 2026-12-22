@@ -37,7 +37,8 @@ const inputs = new Set(
 for (const file of sources) if (!inputs.has(file)) fail(`inputs.txt lacks ${file}, which the build reads`);
 // An edit to a file a link names with a fragment can break the link.
 const anchored = (from: string, file: string, fragment: string) =>
-	(file === "proofs/README.md" && (fragment === "trust-base" || fragment === "curve25519-daleks-proofs")) ||
+	(file === "proofs/docs/trust-base.md" && fragment === "trust-base") ||
+	(file === "proofs/docs/curve25519-dalek.md" && fragment === "curve25519-daleks-proofs") ||
 	inputs.has(file) || fail(`${from}: links ${file} with an anchor or line range, so inputs.txt must list it`);
 
 // Pages, and what lists them.

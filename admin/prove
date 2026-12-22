@@ -75,9 +75,9 @@
 # everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the weekly run does unsampled, as
-# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` checks core model
-# coverage and links the executable. `model-check` translates and tests the
-# remaining models with the same driver. Weekly spec rows use
+# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` links the executable
+# without Mathlib or Aeneas. `model-check` checks core coverage and tests the
+# core, SymCrypt and translated models with the same driver. Weekly spec rows use
 # `SPEC_TESTS_SERVER` to run a previously linked spec binary.
 # After editing a spec, link it again or unset
 # `SPEC_TESTS_SERVER`. `lean` given Lean modules, such as `admin/prove lean
@@ -969,7 +969,7 @@ result_inputs() {
             helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg-models
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
-                proofs/hol-light/{objects.txt,aarch64,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
+                proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,Cosim}
                 proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
@@ -1265,6 +1265,10 @@ def inline(source, dest):
 
 
 if mode == "plan":
+    if not names:
+        units.mkdir()
+        (dir / f"{arch}-units.txt").write_text("")
+        sys.exit(0)
     inlined = dir / f"{arch}-inlined"
     inlined.mkdir()
     # The path `needs` finds each at, on the load path's first directory.
@@ -2184,6 +2188,10 @@ imported = {m for line in (d / "imports").open() for m in json.loads(line)}
 # of proofs whose Rust translations only the full Lean job generates.
 # Use the local libraries' source directories from the Lake manifests.
 root = tomllib.loads(Path("lakefile.toml").read_text())
+if root["name"] == "spec":
+    forbidden = sorted(m for m in imported if m.split(".")[0] in {"Mathlib", "Aeneas"})
+    if forbidden:
+        raise SystemExit("admin/prove: spec-server imports forbidden proof modules: " + ", ".join(forbidden))
 packages = [(Path("."), root)]
 for req in root.get("require", []):
     if "path" in req:
@@ -2399,33 +2407,28 @@ PYTHON
 )
 
 # Keep Lake locked until the caller finishes with the audited executable.
-# Only spec-server runs the core models and checks their registration.
 server_build() {
-    local target=$1 module=$2 translations
-    if [[ $target == spec-server ]]; then
-        translations=$(admin/lean-translations "$module")
-        if [[ -n $translations ]]; then
-            echo "admin/prove: move translated dependencies to model-check: $translations" >&2
-            exit 1
-        fi
-    fi
+    local target=$1 module=$2
     hold lake
+    if [[ $target == spec-server ]]; then
+        # Only the toolchain is needed, even on a clean checkout.
+        (
+            cd proofs/spec
+            lake build Rind "$target"
+            olean_audit "$module"
+            mkdir -p ../.lake/build/bin
+            rm -f ../.lake/build/bin/spec-server
+            cp .lake/build/bin/spec-server ../.lake/build/bin/spec-server
+        )
+        return
+    fi
     (
         cd proofs
-        # Check the extracted kernels without any proof packages on the search path.
-        if [[ $target == spec-server ]]; then
-            lake -d spec build
-        fi
         lean_deps
-        # Its import closure leaves out the proofs whose checks set
-        # `lake_build`'s memory floor, so it can run more workers than a full proof build.
         sample_memory_gib
         LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(jobs_fitting 2 4 8)} lake_build "$target"
         olean_audit "$module"
     )
-    [[ $target == spec-server ]] || return 0
-    # It reads the models from the `.olean` files that build just wrote, which
-    # a `spec-tests` run given `SPEC_TESTS_SERVER` lacks.
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
         admin/spec-tests/check-core-models coverage
 }
@@ -2439,7 +2442,7 @@ server_build() {
 # `SPEC_TESTS_SEED`. It samples the larger vector files
 # and the slowest specs' vectors unless `SPEC_TESTS_FULL` is set, as in the
 # weekly run, which runs every vector the driver's filters admit. Its `core`
-# section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
+# section, in the `models` group, compares `Rind/Core.lean`'s standard-library
 # models with a Rust oracle built with `overflow-checks = true`, and needs no
 # Charon toolchain. `server_build` checks each
 # executable model is registered. `lean` checks where the models live.
@@ -2448,7 +2451,11 @@ spec_tests() {
     local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
     if [[ $target == model-check ]]; then
+        # On a cache miss lean_deps cleans the directory that holds both binaries.
         server_build model-check Rind.SpecTest.ModelCheck
+        # HPKE-PQ vectors compose SymCrypt ML-KEM with the executable HPKE schedule.
+        server_build spec-server Rind.SpecTest.Server
+        local -x SPEC_TESTS_SERVER=proofs/.lake/build/bin/spec-server
         server=proofs/.lake/build/bin/model-check
         local -x SPEC_TESTS_GROUP=models
     elif [[ -z $server ]]; then
@@ -4681,6 +4688,10 @@ fi
 # operations and CTR. AesOps sits below those models and Aes above them.
 x86_aes=(
     --include crate::low::x86_64::aes
+    --opaque crate::low::x86_64::aes::HwKey::as_aes_key
+    --opaque crate::low::x86_64::aes::HwDecKey::as_aes_key
+    --opaque crate::low::x86_64::aes::HwDecKey::schedule
+    --opaque crate::low::x86_64::aes::load_stored
     --include crate::low::x86_64::vpaes_x86_64
     --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::new
     --start-from crate::low::x86_64::vpaes_x86_64::VpaesKey::key_len
@@ -4883,7 +4894,6 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include crate::low::x86_64::mont_exp \
     --opaque crate::low::x86_64::mont_exp::power5_call \
     --opaque crate::low::x86_64::mont_exp::powerx5_call \
-    --opaque crate::low::x86_64::mont_exp::power5_table \
     --include crate::low::x86_64::rsaz \
     --include 'crate::low::x86_64::rsa_ifma::_::runs' \
     --include 'crate::low::x86_64::rsa_ifma::_::new' \
@@ -4955,11 +4965,13 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque crate::low::x86_64::aes_cbc::hw_decrypt \
     --opaque crate::low::x86_64::aes_cbc::vaes_decrypt \
     --opaque crate::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes \
-    --opaque crate::low::x86_64::aes::HwDecKey::schedule \
     --opaque crate::low::x86_64::aes_cbc::aes_hw_cbc_encrypt \
     --opaque crate::low::x86_64::aes::HwKey::round_keys_512 \
     --opaque crate::low::x86_64::aes::RoundKeys512 \
     --include crate::low::x86_64::ghash \
+    --opaque crate::low::x86_64::ghash::store_vector \
+    --start-from crate::low::x86_64::ghash::load_partial \
+    --start-from crate::low::x86_64::ghash::store_partial \
     --include crate::low::x86_64::ghash_ssse3_x86_64 \
     --opaque 'crate::low::x86_64::ghash_ssse3_x86_64::_::ghash' \
     --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new' \
@@ -4977,6 +4989,14 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque crate::low::x86_64::aes_gcm::_cipher_avx512 \
     --opaque crate::low::x86_64::aes_gcm::Counter \
     --opaque crate::low::x86_64::aes_gcm::Counter512 \
+    --include crate::low::x86_64::aes_gcm_vaes \
+    --start-from 'crate::low::x86_64::aes_gcm_vaes::_::powers' \
+    --opaque 'crate::low::x86_64::aes_gcm_vaes::_::cipher' \
+    --opaque crate::low::x86_64::aes_gcm_vaes::init_avx2 \
+    --opaque crate::low::x86_64::aes_gcm_vaes::init_avx512 \
+    --opaque crate::low::x86_64::aes_gcm_vg \
+    --start-from 'crate::low::x86_64::aes_gcm_vg::_::seal' \
+    --start-from 'crate::low::x86_64::aes_gcm_vg::_::open' \
     --include crate::low::x86_64::aes_gcm_avx \
     --opaque crate::low::x86_64::aes_gcm_avx::counter_block \
     --opaque crate::low::x86_64::aes_gcm_avx::aead
@@ -5556,21 +5576,26 @@ uses \`HmacKey::new\`. \`admin/prove\` writes this file.
 
 namespace rind.${dir,,}
 
-theorem key_sha384_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+/-- What HMAC-SHA-384 and HMAC-SHA-512 need, here only SHA-512's dispatch. -/
+abbrev RunsHmac512 : Prop := RunsSha512
+
+theorem RunsHmac512.sha512 (h : RunsHmac512) : RunsSha512 := h
+
+theorem key_sha384_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
     high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
   have hn : high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states key = ok none := by
     simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
-      mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha384_hashSpec hc) key hk hn
+      mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.sha512.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha384_hashSpec hc.sha512) key hk hn
 
-theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
     high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
   have hn : high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states key = ok none := by
     simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
-      mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha512_hashSpec hc) key hk hn
+      mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.sha512.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha512_hashSpec hc.sha512) key hk hn
 
 end rind.${dir,,}
 LEAN
@@ -6724,6 +6749,13 @@ fi
 
 rind_isa
 
+# Lists, NUL-separated, the files under proofs/ that `lean`'s key hashes: all but
+# the prose that `PROOF_DOCS` in admin/lean_dependencies.py names.
+lean_proof_files() {
+    find proofs -name .lake -prune -o -type f ! -path proofs/README.md \
+        ! -path 'proofs/docs/*.md' ! -path 'proofs/ledger/*.md' -print0
+}
+
 # `proofs/` pins the toolchain and Mathlib.
 {
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
@@ -6733,12 +6765,14 @@ rind_isa
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
+    lean_proof_files >"$out/lean-proof-files"
+    mapfile -d '' -t proof_files <"$out/lean-proof-files"
     result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/check-hand-model-quotes admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
-        admin/import-dalek admin/dalek-closure admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.drops "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
+        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.drops "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
     # fingerprint. Reuse only the last complete replay in this checkout.
     # The CI pass includes offline freshness, even on a normalized cache hit.

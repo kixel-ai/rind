@@ -3,7 +3,7 @@ use super::{Run, Value, Vector, hex, jh, jn, js, label, read_vector_string, unhe
 
 pub(super) fn run(run: &mut Run) {
     for _ in 0..run.random {
-        random(run);
+        random(run, false);
     }
     for file in ["rfc9180/test-vectors.json", "hpke-pq/test-vectors.json"] {
         run.source(file);
@@ -82,7 +82,19 @@ pub(super) fn run(run: &mut Run) {
             }
         }
     }
-    for kem in ["x25519", "mlkem512", "mlkem768", "mlkem1024"] {
+    wycheproof_suites(run, &["x25519"]);
+}
+
+/// Compose the SymCrypt KEM with the same schedule and AEAD as the DH suites.
+pub(super) fn run_pq(run: &mut Run) {
+    for _ in 0..run.random {
+        random(run, true);
+    }
+    wycheproof_suites(run, &["mlkem512", "mlkem768", "mlkem1024"]);
+}
+
+fn wycheproof_suites(run: &mut Run, kems: &[&str]) {
+    for kem in kems {
         for op in ["encap", "decrypt", "sequence"] {
             let file = format!("hpke_{kem}_{op}_test");
             for (g, t) in wycheproof(run, &file) {
@@ -224,50 +236,67 @@ fn kem_secret(run: &mut Run, g: &Value, t: &Value, sender: bool) -> Option<(Stri
 }
 
 /// Have rind open the spec's first message and export from the resulting context.
-pub(super) fn random(run: &mut Run) {
+pub(super) fn random(run: &mut Run, pq: bool) {
     use rind::hpke;
 
     use super::Rind;
-    for (kem, id) in [
-        (&hpke::DHKEM_P256_HKDF_SHA256, "16"),
-        (&hpke::DHKEM_P384_HKDF_SHA384, "17"),
-        (&hpke::DHKEM_P521_HKDF_SHA512, "18"),
-    ] {
-        let ikm = run.rng.bytes(64);
-        let key = hpke::PrivateKey::derive(kem, &ikm).unwrap();
-        let bytes = key.to_bytes();
-        run.check(
-            Rind,
-            "derive",
-            &["hpke", "derive", id, &hex(&ikm)],
-            &hex(bytes.as_ref()),
-        );
-        let loaded = hpke::PrivateKey::from_bytes(kem, bytes.as_ref()).unwrap();
-        assert_eq!(loaded.public_key().as_ref(), key.public_key().as_ref());
+    if !pq {
+        for (kem, id) in [
+            (&hpke::DHKEM_P256_HKDF_SHA256, "16"),
+            (&hpke::DHKEM_P384_HKDF_SHA384, "17"),
+            (&hpke::DHKEM_P521_HKDF_SHA512, "18"),
+        ] {
+            let ikm = run.rng.bytes(64);
+            let key = hpke::PrivateKey::derive(kem, &ikm).unwrap();
+            let bytes = key.to_bytes();
+            run.check(
+                Rind,
+                "derive",
+                &["hpke", "derive", id, &hex(&ikm)],
+                &hex(bytes.as_ref()),
+            );
+            let loaded = hpke::PrivateKey::from_bytes(kem, bytes.as_ref()).unwrap();
+            assert_eq!(loaded.public_key().as_ref(), key.public_key().as_ref());
+        }
     }
-    for (kem, id, aead, alg, cipher) in [
-        (
-            &hpke::DHKEM_X25519_HKDF_SHA256,
-            "32",
-            &hpke::AES_128_GCM,
-            "1",
-            "aes-gcm",
-        ),
-        (
-            &hpke::DHKEM_X448_HKDF_SHA512,
-            "33",
-            &hpke::AES_128_GCM,
-            "1",
-            "aes-gcm",
-        ),
-        (
-            &hpke::ML_KEM_512,
-            "64",
-            &hpke::CHACHA20_POLY1305,
-            "3",
-            "chacha20poly1305",
-        ),
-    ] {
+    // Exercise both AEADs in each section, independently of the mix in the vectors.
+    let suites = if pq {
+        &[
+            (&hpke::ML_KEM_512, "64", &hpke::AES_128_GCM, "1", "aes-gcm"),
+            (
+                &hpke::ML_KEM_512,
+                "64",
+                &hpke::CHACHA20_POLY1305,
+                "3",
+                "chacha20poly1305",
+            ),
+        ][..]
+    } else {
+        &[
+            (
+                &hpke::DHKEM_X25519_HKDF_SHA256,
+                "32",
+                &hpke::AES_128_GCM,
+                "1",
+                "aes-gcm",
+            ),
+            (
+                &hpke::DHKEM_X448_HKDF_SHA512,
+                "33",
+                &hpke::AES_128_GCM,
+                "1",
+                "aes-gcm",
+            ),
+            (
+                &hpke::DHKEM_X25519_HKDF_SHA256,
+                "32",
+                &hpke::CHACHA20_POLY1305,
+                "3",
+                "chacha20poly1305",
+            ),
+        ][..]
+    };
+    for &(kem, id, aead, alg, cipher) in suites {
         let ikm = run.rng.bytes(64);
         let sk = hpke::PrivateKey::derive(kem, &ikm).unwrap();
         let seed = hex(sk.to_bytes().as_ref());

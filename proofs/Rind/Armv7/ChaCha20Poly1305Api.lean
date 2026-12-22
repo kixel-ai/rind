@@ -37,7 +37,7 @@ theorem macData_fits (aad ciphertext : Slice U8) (live : JointInputs aad ciphert
   unfold disjoint at ham has hms
   simp only [blockStateBytes] at hs has hms
   have fit : aad.length + ciphertext.length + 25 * 8 ≤ 2 ^ 32 := by omega
-  simp only [MacFits, rind.spec.chacha20poly1305.macData, rind.spec.chacha20poly1305.pad16,
+  simp only [MacFits, rind.spec.chacha20poly1305.macData, rind.exec.bytesLE_eq, rind.spec.chacha20poly1305.pad16,
     List.length_append, List.length_replicate, BitVec.toLEBytes_length, List.length_map,
     Slice.length, U32.max_eq] at fit ⊢
   omega
@@ -47,7 +47,7 @@ input fits HACL*'s length limit. -/
 theorem check_counter_spec (aad message : Slice U8) (hfit : MacFits aad message) :
     mid.chacha20.check_counter 1#u32 message.len ⦃ r => r = .Ok () ⦄ := by
   have hl : message.len.val < 2 ^ 32 := by
-    simp only [MacFits, rind.spec.chacha20poly1305.macData, List.length_append,
+    simp only [MacFits, rind.spec.chacha20poly1305.macData, rind.exec.bytesLE_eq, List.length_append,
       List.length_map, U32.max_eq] at hfit
     rw [Slice.len_val, Slice.length]
     omega

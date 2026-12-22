@@ -95,3 +95,29 @@ fn round_trips() {
         }
     }
 }
+
+// RFC 8410 nests the scalar's OCTET STRING in PKCS#8's, ending the document:
+// one a byte short, with every length that holds it cut to match, is refused.
+#[test]
+fn montgomery_pkcs8_refuses_a_short_scalar() {
+    for (algorithm, len) in [(&X25519, 32), (&X448, 56)] {
+        let key = PrivateKey::generate(algorithm).unwrap();
+        let mut der = ct::public_bytes(key.to_pkcs8().as_ref()).as_ref().to_vec();
+        der.pop();
+        let scalar = der.len() - (len - 1);
+        for length in [1, scalar - 3, scalar - 1] {
+            der[length] -= 1;
+        }
+        assert_eq!(
+            der[scalar - 4..scalar],
+            [4, len as u8 + 1, 4, len as u8 - 1]
+        );
+        let error = PrivateKey::from_pkcs8(algorithm, &der).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("an encoding of the wrong length"),
+            "{error}"
+        );
+    }
+}

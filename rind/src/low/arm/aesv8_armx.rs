@@ -160,7 +160,8 @@ impl Drop for AesHwKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for AesHwKey {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for AesHwKey {}
 
 /// An expanded AES-128, AES-192, or AES-256 decryption key: aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
@@ -233,7 +234,8 @@ impl Drop for AesHwDecKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for AesHwDecKey {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for AesHwDecKey {}
 
 /// `key`'s length in bits, which aws-lc's key schedules take.
 fn key_bits(key: &[u8]) -> i32 {

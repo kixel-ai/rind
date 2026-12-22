@@ -118,7 +118,8 @@ impl GhashTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for [u64; 2] {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for [u64; 2] {}
 
 impl Drop for PmullTable {
     fn drop(&mut self) {

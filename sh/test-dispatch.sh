@@ -27,41 +27,17 @@ for name, task in tomllib.load(open("quest.toml", "rb"))["tests"].items():
             sys.exit(f"quest.toml task {name}: no path selects {manifest}")
 '
 
-# Only the CI shell inputs and the deploy workflow differ between the two filters.
-python3 - <<'EOF'
-import pathlib, subprocess, sys, tomllib
-workflow = ".github/workflows/site-deploy.yml"
-deploy = set(subprocess.check_output(["yq", ".on.push.paths[]", workflow], text=True).splitlines())
-paths = set(tomllib.load(open("quest.toml", "rb"))["tests"]["site"]["paths"])
-listed = {line for line in pathlib.Path("site/inputs.txt").read_text().splitlines() if line and not line.startswith("#")}
-for source, actual, extra in [
-    ("quest.toml site", paths, {"site/", "sh/site.sh", "flake.nix", "flake.lock", ".github/actions/nix/"}),
-    (workflow, deploy, {"site/**", workflow}),
-]:
-    if diff := actual ^ (listed | extra):
-        sys.exit(f"{source} paths disagree with site/inputs.txt: {sorted(diff)}")
-EOF
+# quest.toml's selections, and the workflow filters that must agree with it.
+python3 sh/test_affected.py
 
 # The merge queue runs this under its own CHECK_QUEUE and CHECK_MODULES, which
 # each case below sets for itself.
 unset CHECK_QUEUE CHECK_MODULES
 
-# Ledger selection must include every hand-model quote input, while ordinary
-# documentation edits remain outside the quote-check scope.
-python3 - <<'EOF'
-import re
-line = next(line for line in open("sh/dispatch.sh") if line.startswith("module ledger "))
-pattern = line.split("'", 2)[1]
-for path in ("rind/src/high/digest.rs", "proofs/Rind/X86_64/Digest.lean", "admin/check-hand-model-quotes", "admin/check-quote.sh"):
-    assert re.search(pattern, path), path
-for path in ("docs/architecture.md", "rind-tests/tests/api.rs"):
-    assert not re.search(pattern, path), path
-EOF
-
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch,doctest-env}.sh "$fixture/sh/"
+cp sh/{ci,changed,dispatch,doctest-env}.sh sh/affected.py "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"

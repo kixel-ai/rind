@@ -132,8 +132,8 @@ impl Drop for DecapKey {
     }
 }
 
-// Words and bytes, and ML-KEM's key, which is wiped the same way.
-impl low::Zeroable for DecapKey {}
+// SAFETY: words and bytes, and ML-KEM's key, which is wiped the same way.
+low::zeroable!(unsafe impl Zeroable for DecapKey);
 
 /// An X-Wing encapsulation key.
 #[doc(hidden)]

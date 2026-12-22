@@ -10,7 +10,7 @@ use core::num::NonZeroU32;
 use super::digest::Digest;
 use super::hmac;
 use crate::Error;
-use crate::low::{Entry, Zeroable, ZeroableRef, ct, ct_equal_word, zeroise_value};
+use crate::low::{Entry, ZeroableRef, ct, ct_equal_word, zeroable, zeroise_value};
 use crate::mid::pbkdf2_vg;
 
 /// A PBKDF2 algorithm, chosen by one of this module's constants.
@@ -75,7 +75,8 @@ enum Keyed {
     Vg(ZeroableRef<hmac::Algorithm>, pbkdf2_vg::Key),
 }
 
-impl Zeroable for Secret {}
+// SAFETY: all-zero is the `Rind` variant, as `Keyed` says.
+zeroable!(unsafe impl Zeroable for Secret);
 
 // Wipes the keys, the discriminant, and the space a smaller variant leaves
 // unused.
@@ -426,6 +427,31 @@ mod tests {
             let mut key = [0u8; 40];
             ct_sde::traced(|| secret.derive(iterations, b"salt", &mut key)).unwrap();
             ct_sde::traced(|| secret.verify(iterations, b"salt", &key)).unwrap();
+        }
+    }
+
+    // What valgrind hides, for `admin/ct-qemu`: PBKDF2-HMAC-SHA384 and
+    // PBKDF2-HMAC-SHA512 on VG's routine, which takes aarch64's SHA-512
+    // instructions, which rind takes only with SHA3.
+    #[cfg(rind_backend = "aarch64")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_pbkdf2() {
+        use crate::low::ct_qemu;
+
+        assert!(std::arch::is_aarch64_feature_detected!("sha3"), "SHA3");
+        let seed = ct_qemu::seed().to_le_bytes();
+        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
+        let iterations = NonZeroU32::new(3).unwrap();
+        for algorithm in [&PBKDF2_HMAC_SHA384, &PBKDF2_HMAC_SHA512] {
+            for password_len in [16, 200] {
+                let password = bytes(password_len);
+                let secret = ct_qemu::traced(|| Secret::new(algorithm, &password));
+                assert!(matches!(secret.0, Keyed::Vg(..)));
+                let mut key = [0u8; 100];
+                ct_qemu::traced(|| secret.derive(iterations, b"salt", &mut key)).unwrap();
+                ct_qemu::traced(|| secret.verify(iterations, b"salt", &key)).unwrap();
+            }
         }
     }
 }

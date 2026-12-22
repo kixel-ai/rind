@@ -10,10 +10,11 @@ use crate::low;
 use crate::mid::edwards25519;
 use crate::mid::sha2::Sha512Context;
 
-// Both are plain integer arrays in every dalek backend, so all zeroes is a
+// SAFETY: both are plain integer arrays in every dalek backend, so all zeroes is a
 // value they can hold.
-impl low::Zeroable for Scalar {}
-impl low::Zeroable for EdwardsPoint {}
+low::zeroable!(unsafe impl Zeroable for Scalar);
+// SAFETY: as `Scalar`.
+low::zeroable!(unsafe impl Zeroable for EdwardsPoint);
 
 pub(crate) struct SigningKey {
     seed: [u8; 32],

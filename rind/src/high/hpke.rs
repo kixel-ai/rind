@@ -401,7 +401,8 @@ enum Decap {
     XWing(XWingPrivate),
 }
 
-impl low::Zeroable for Decap {}
+// SAFETY: all-zero is the `Dh` variant, as `Decap` says.
+low::zeroable!(unsafe impl Zeroable for Decap);
 
 impl DhKem {
     fn pair(&'static self, key: agreement::PrivateKey) -> (Decap, Encap) {
@@ -707,7 +708,8 @@ fn decapsulate<A: kem::Algorithm>(
     ))
 }
 
-impl low::Zeroable for PrivateKey {}
+// SAFETY: a `Decap`, an `Encap`, and a `ZeroableRef`.
+low::zeroable!(unsafe impl Zeroable for PrivateKey);
 
 impl Drop for PrivateKey {
     fn drop(&mut self) {
@@ -773,7 +775,8 @@ enum Encap {
     XWing(XWingPublic),
 }
 
-impl low::Zeroable for Encap {}
+// SAFETY: all-zero is the `Dh` variant of an all-zero agreement key.
+low::zeroable!(unsafe impl Zeroable for Encap);
 
 impl Encap {
     /// As [`Decap::free`].
@@ -974,9 +977,9 @@ impl Sender {
     }
 }
 
-// All-zero is a valid AEAD key, as `aead::Key`'s drop requires, a valid
+// SAFETY: all-zero is a valid AEAD key, as `aead::Key`'s drop requires, a valid
 // HMAC key in the exporter's `Prk`, and plain bytes and integers otherwise.
-impl low::Zeroable for Sender {}
+low::zeroable!(unsafe impl Zeroable for Sender);
 
 impl Drop for Sender {
     fn drop(&mut self) {
@@ -1056,8 +1059,8 @@ impl Recipient {
     }
 }
 
-// As `Sender`.
-impl low::Zeroable for Recipient {}
+// SAFETY: as `Sender`.
+low::zeroable!(unsafe impl Zeroable for Recipient);
 
 impl Drop for Recipient {
     fn drop(&mut self) {
@@ -1135,8 +1138,8 @@ impl Exporter {
     }
 }
 
-// All-zero is a valid HMAC key in the `Prk`, as its drop requires.
-impl low::Zeroable for Exporter {}
+// SAFETY: all-zero is a valid HMAC key in the `Prk`, as its drop requires.
+low::zeroable!(unsafe impl Zeroable for Exporter);
 
 impl Drop for Exporter {
     fn drop(&mut self) {

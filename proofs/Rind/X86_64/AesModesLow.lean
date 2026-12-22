@@ -151,7 +151,7 @@ theorem toNat_leBytesToQuad32_ctr (n : List (BitVec 8)) (hn : n.length = 12) (c 
     have := Nat.ofDigits_lt_base_pow_length (b := 256) (l := n.map BitVec.toNat) (by norm_num)
       (by simp only [List.mem_map]; rintro _ ⟨x, -, rfl⟩; exact x.isLt)
     simpa [hn] using this
-  rw [leBytesToQuad32, BitVec.toNat_setWidth, rind.spec.toNat_fromLEBytes, List.map_append,
+  rw [leBytesToQuad32, rind.exec.packLE_eq, BitVec.toNat_setWidth, rind.spec.toNat_fromLEBytes, List.map_append,
     Nat.ofDigits_append, be32_eq]
   simp only [List.map_cons, List.map_nil, Nat.ofDigits_cons, Nat.ofDigits_nil, BitVec.toNat_ofNat,
     List.length_map, hn]
@@ -222,19 +222,19 @@ theorem hw_key_schedule {alg : Algorithm} {kw : List (BitVec 32)} {hk : low.x86_
   cases hk with
   | Aes128 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_128 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_128 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwRounds] at hr
     refine ⟨⟨by simp [hwRoundKeys, hwRounds, hl, hr, nr], by simp [hwRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwRoundKeys, aesHwEncrypt_eq _ _ hl, hrk]; rfl
   | Aes192 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_192 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_192 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwRounds] at hr
     refine ⟨⟨by simp [hwRoundKeys, hwRounds, hl, hr, nr], by simp [hwRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwRoundKeys, aesHwEncrypt_eq _ _ hl, hrk]; rfl
   | Aes256 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_256 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_256 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwRounds] at hr
     refine ⟨⟨by simp [hwRoundKeys, hwRounds, hl, hr, nr], by simp [hwRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwRoundKeys, aesHwEncrypt_eq _ _ hl, hrk]; rfl
@@ -246,19 +246,19 @@ theorem hw_dec_key_schedule {alg : Algorithm} {kw : List (BitVec 32)} {hk : low.
   cases hk with
   | Aes128 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_128 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_128 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwDecRounds] at hr
     refine ⟨⟨by simp [hwDecRoundKeys, hwDecRounds, hl, hr, nr], by simp [hwDecRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwDecRoundKeys, aesHwDecrypt_eq _ _ hl, hrk]; rfl
   | Aes192 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_192 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_192 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwDecRounds] at hr
     refine ⟨⟨by simp [hwDecRoundKeys, hwDecRounds, hl, hr, nr], by simp [hwDecRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwDecRoundKeys, aesHwDecrypt_eq _ _ hl, hrk]; rfl
   | Aes256 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_256 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_256 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwDecRounds] at hr
     refine ⟨⟨by simp [hwDecRoundKeys, hwDecRounds, hl, hr, nr], by simp [hwDecRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwDecRoundKeys, aesHwDecrypt_eq _ _ hl, hrk]; rfl
@@ -552,7 +552,11 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
       have hschedule : vaesCbcSchedule hw =
           Rind.Spec.Cbc.invExpandKey (vaesCbcRounds hw) (VG.Spec.Aes.expandKey key) := by
         rw [hround, rind.vale.vg.invExpandKey_eq alg key hkey]
-        cases hw <;> rcases hwk with ⟨rfl, h⟩ <;> simp [vaesCbcSchedule, ← h, leSeqQuad32ToBytes]
+        have bytes_eq (b : Std.Array U8 16#usize) :
+            rind.spec.bvs b.val = leQuad32ToBytes (decodeKeyBlock b) :=
+          bvs_eq_of_load (a := b) rfl
+        cases hw <;> rcases hwk with ⟨rfl, h⟩ <;>
+          simp [vaesCbcSchedule, ← h, leSeqQuad32ToBytes, List.flatMap_map, bytes_eq]
       apply WP.spec_mono (vaes_cbc_decrypt_spec hw token iv blocks hn key hk' hround hschedule)
       intro r h
       have bytes (s : CbcBlocks) : (cbcBlockBytes s).flatten = s.val.flatMap (fun b => bvs b.val) := rfl

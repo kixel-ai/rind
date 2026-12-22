@@ -14,6 +14,18 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - Delete `proofs/Rind/X86_64/{AesGcmModel,AesNohwModel,AesNohwCbcModel,VgAesGcmModel,VaesKeyModel}.lean` and remove them from `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
 - Run paired `swole` benchmarks across AES-GCM, AES-CTR, AES-CBC, and QUIC header protection on all x86_64 tiers to confirm no >3% regression.
 
+### Progress
+
+AES round keys and GHASH tables now use aligned byte or word arrays. Aeneas
+translates the VAES key setup and accessors, and `VaesKey.lean` proves them
+directly. `VaesKeyModel.lean` is retired. The two assembly calls and the
+table views used by the remaining loop models are isolated in the
+quote-checked, unaudited `VaesInitBinding.lean`.
+
+The AES-NI, PCLMULQDQ GHASH, and SSE2 bitsliced kernels still need assembly,
+proofs, and benchmarks. Isolate the atomic cache in `LazyVgKey` to retire
+`VgAesGcmModel.lean` along with the remaining intrinsic models.
+
 ## Related
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds the x86_64 Lean ISA semantics for `✓`

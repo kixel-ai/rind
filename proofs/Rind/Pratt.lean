@@ -1,4 +1,5 @@
 module
+public import Rind.Exec.PowMod
 public import Mathlib.NumberTheory.LucasPrimality
 public import Mathlib.Tactic.NormNum.Prime
 @[expose] public section
@@ -12,15 +13,6 @@ bits.
 -/
 
 namespace rind.spec
-
-/-- `b ^ e % m`, by squaring, for `e < 2 ^ fuel`. -/
-def powMod (m : ℕ) : ℕ → ℕ → ℕ → ℕ
-  | 0, _, _ => 1 % m
-  | fuel + 1, b, e =>
-    if e = 0 then 1 % m
-    else
-      let r := powMod m fuel (b * b % m) (e / 2)
-      if e % 2 = 0 then r else b * r % m
 
 theorem powMod_eq (m : ℕ) : ∀ fuel b e, e < 2 ^ fuel → powMod m fuel b e = b ^ e % m
   | 0, b, e, h => by

@@ -168,8 +168,8 @@ pub struct EncryptingKey {
     _align: [u64; 0],
 }
 
-// Words, bytes, lengths, and a `ZeroableRef`, all valid at zero.
-impl low::Zeroable for EncryptingKey {}
+// SAFETY: words, bytes, lengths, and a `ZeroableRef`, all valid at zero.
+low::zeroable!(unsafe impl Zeroable for EncryptingKey);
 
 impl EncryptingKey {
     /// Parses a PKCS#1 `RSAPublicKey` for `algorithm`.

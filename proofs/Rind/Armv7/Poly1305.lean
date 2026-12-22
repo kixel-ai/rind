@@ -161,6 +161,6 @@ theorem encode_tag (key msg : List (BitVec 8)) (a : Nat)
     | zero => exact (by decide : 0 < poly1305.p)
     | succ n => rw [acc_succ]; exact Nat.mod_lt _ (by decide)
   unfold Nat.ModEq at h
-  rw [poly1305.mac, ← s2n.poly1305Acc_eq, h, Nat.mod_eq_of_lt (hlt _ _)]
+  rw [poly1305.mac, rind.exec.bytesLE_eq, ← s2n.poly1305Acc_eq, h, Nat.mod_eq_of_lt (hlt _ _)]
 
 end rind.armv7.poly1305
