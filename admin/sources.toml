@@ -368,6 +368,22 @@ bytes` checks the pinned upstream files and object code.
 '''
 
 [[upstream]]
+name = "[Rattle]"
+pin = "admin/import-proof-quotes#RATTLE_REV"
+license_from = "proofs/Rind/X86_64/Rattle.lean"
+use = '''
+copied, by `admin/import-proof-quotes`: the Lean definitions its x86 model computes `vpmadd52luq`,
+`vpmadd52huq`, `vaesenc` and `vaesenclast` with, assembled in `proofs/Rind/X86_64/Rattle.lean`. No
+shipped code comes from it
+'''
+verification = '''
+none: it is tested, not proved, and rind treats it as LLM-generated and unaudited.
+`proofs/Rind/X86_64/RattleMatch.lean` proves rind's models of the four instructions' unmasked
+VEX and EVEX forms compute the same register values, a second reading that earns no mark.
+`admin/prove quotes` checks the copies against the pinned excerpts
+'''
+
+[[upstream]]
 name = "[BoringSSL]"
 pin = "admin/import-boringssl"
 license_from = "rind/src/low/x86_64/boringssl/*"

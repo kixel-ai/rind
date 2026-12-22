@@ -127,6 +127,8 @@ all three key sizes through RET with the same guarantees for calls that
 agree on the pointers and block count. [AesBlockSail.lean](../Rind/Aarch64/AesBlockSail.lean)
 lifts the single-block and forward and inverse schedule kernels, and
 [AesCbcDecSail.lean](../Rind/Aarch64/AesCbcDecSail.lean) lifts CBC decryption.
+[GhashPmullSail.lean](../Rind/Aarch64/GhashPmullSail.lean) lifts PMULL GHASH's
+key setup and update for calls that agree on the pointers and block count.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -371,7 +373,7 @@ accesses exactly the public addresses of [`Contract`](../Rind/Aarch64/Sha1NohwCo
 and the kernel checks their Sail decoding; `Sha1NohwBlock.lean` proves one
 block against [`HolSha1.block`](../Rind/HolSha1.lean) for an arbitrary chaining
 value, which `block_words` equates with `sha1.compress`.
-`sh/subshell.sh prove -- admin/prove lean Rind.Aarch64.Sha1NohwRoutine`
+`just prove lean Rind.Aarch64.Sha1NohwRoutine`
 extracts the symbol from the AArch64 release library and runs
 [Sha1NohwCheck.lean](../Sha1NohwCheck.lean) on it, as does the full Lean run. It
 checks the bytes hold the proven words (`released`, from which

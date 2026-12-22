@@ -266,6 +266,16 @@ aws-lc-verification <https://github.com/awslabs/aws-lc-verification>
   License: Apache-2.0. The excerpt directory includes upstream's LICENSE
   and NOTICE files.
 
+Rattle <https://github.com/anthropics/rattle>
+
+  What: the x86 model excerpts under proofs/upstream-statements/rattle,
+  at commit 3237c1496bb7566637d2bacf51c67d8c984d4e56, and their copies in
+  proofs/Rind/X86_64/Rattle.lean, which joins them in one namespace, and
+  in the docstrings of proofs/Rind/X86_64/RattleMatch.lean.
+  Copyright 2026 Anthropic PBC
+  License: Apache-2.0. The excerpt directory includes upstream's LICENSE
+  and NOTICE files.
+
 BoringSSL <https://boringssl.googlesource.com/boringssl>
 
   What: the files under rind/src/low/{x86_64,arm}/boringssl, which

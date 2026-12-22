@@ -195,24 +195,24 @@ theorem initial_counter_spec (hLE : Quad32) (t : low.aarch64.ghash.GhashTable) (
     intro y0 hy
     rw [hy, hav]
   · rw [try_from_ne 12#usize iv h12, bind_ok]
-    obtain ⟨y, hy, hyp⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t ht 0 iv (by omega)
-    simp only [low.aarch64.ghash.Ghash.new, pmull.zero_eq, bind_ok, hy]
+    obtain ⟨y, hy, hyp⟩ := add_dispatch (polyLE hLE) t ht (Std.Array.repeat 16#usize 0#u8) iv (by omega)
+    simp only [low.aarch64.ghash.Ghash.new, bind_ok, hy]
     apply WP.spec_bind (lengths_spec 0#usize iv.len (by rw [Slice.len_val]; exact hiv))
     intro lb hlb
-    obtain ⟨y', hy', hyp'⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t ht y lb.to_slice (by simp)
-    simp only [lift, bind_ok, hy', low.aarch64.ghash.Ghash.into_bytes, low.aarch64.ghash.Ghash.state,
-      low.aarch64.ghash.to_u128, WP.spec_ok]
+    obtain ⟨y', hy', hyp'⟩ := add_dispatch (polyLE hLE) t ht y lb.to_slice (by simp)
+    simp only [lift, bind_ok, hy', WP.spec_ok]
     have hpb : padBlocks lb.to_slice.val = [blockBE lb.val] := by
       have hl : lb.to_slice.val = lb.val := by simp [Std.Array.to_slice]
       have hr : chunksRest 16 lb.val = [] := List.eq_nil_of_length_eq_zero (by rw [chunksRest_length]; simp)
       rw [hl, padBlocks, chunksOf_self _ (by omega) (by simp), hr]
       rfl
     have e0 : (0#usize).val = 0 := rfl
-    have hg := gcmHash_eq hLE [] iv.val y' (by
-      rw [hyp', hpb, List.map_singleton, ghashPoly_cons, ghashPoly_nil, blockBE, hlb, hyp, padBlocks_nil,
-        List.nil_append, toPoly_zero, Slice.len_val, List.length_nil, e0])
+    have hg := gcmHash_eq hLE [] iv.val (blockBE y'.val) (by
+      rw [hyp', hpb, List.map_singleton, ghashPoly_cons, ghashPoly_nil,
+        show blockBE lb.val = _ from hlb, hyp, padBlocks_nil, List.nil_append, blockBE_zero, toPoly_zero,
+        Slice.len_val, List.length_nil, e0])
     rw [List.map_nil] at hg
-    rw [computeIvBE_other _ _ (by simpa [bvs] using h12), reverseBytesQuad32_involutive, ← hg]
-    conv_lhs => rw [← reverseBytesQuad32_involutive (loadBytes _), short.rev_load_be]
+    rw [computeIvBE_other _ _ (by simpa [bvs] using h12), reverseBytesQuad32_involutive, ← hg, blockBE,
+      reverseBytesQuad32_involutive]
 
 end rind.aarch64

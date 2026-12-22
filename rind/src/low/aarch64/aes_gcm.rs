@@ -157,7 +157,7 @@ pub(crate) fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
     let mut ghash = Ghash::new(table);
     ghash.add(iv);
     ghash.add(&lengths(0, iv.len()));
-    ghash.into_bytes()
+    ghash.current
 }
 
 /// GCM's last GHASH block: the bit lengths of the AAD and the message.
@@ -192,9 +192,9 @@ pub(crate) fn tagged_from<const ENC: bool>(
         // `aes` cpu feature.
         return unsafe {
             match key {
-                HwKey::Aes128(k) => short::<ENC, 11>(k.round_keys(), table, y0, aad, cipher_inout),
-                HwKey::Aes192(k) => short::<ENC, 13>(k.round_keys(), table, y0, aad, cipher_inout),
-                HwKey::Aes256(k) => short::<ENC, 15>(k.round_keys(), table, y0, aad, cipher_inout),
+                HwKey::Aes128(k) => short::<ENC, 11>(k.round_keys(), table, &y0, aad, cipher_inout),
+                HwKey::Aes192(k) => short::<ENC, 13>(k.round_keys(), table, &y0, aad, cipher_inout),
+                HwKey::Aes256(k) => short::<ENC, 15>(k.round_keys(), table, &y0, aad, cipher_inout),
             }
         };
     }
@@ -204,7 +204,7 @@ pub(crate) fn tagged_from<const ENC: bool>(
     ghash.add(&lengths(aad.len(), cipher_inout.len()));
 
     let mask = u128::from_be_bytes(key.encrypt_block(&y0));
-    (mask ^ u128::from_be_bytes(ghash.into_bytes())).to_be_bytes()
+    (mask ^ u128::from_be_bytes(ghash.current)).to_be_bytes()
 }
 
 /// The most AAD and message blocks [`short`] seals and opens, past which the
@@ -229,14 +229,14 @@ const _: () = assert!(2 <= SHORT_SEAL_BLOCKS && SHORT_SEAL_BLOCKS <= SHORT_OPEN_
 fn short<const ENC: bool, const ROUND_KEYS: usize>(
     round_keys: &[RoundKey; ROUND_KEYS],
     table: &PmullTable,
-    y0: [u8; 16],
+    y0: &[u8; 16],
     aad: &[u8],
     cipher_inout: &mut [u8],
 ) -> [u8; 16] {
     let blocks = aad.len().div_ceil(16) + cipher_inout.len().div_ceil(16) + 1;
     let mut ghash = Aggregate::new(table, blocks);
 
-    let y0_block = load(&y0);
+    let y0_block = load(y0);
     let tag_mask = encrypt(round_keys, y0_block);
     for chunk in aad.chunks(16) {
         ghash.add(load(chunk));
@@ -378,9 +378,7 @@ fn cipher<const ENC: bool>(
 
     let (blocks, remainder) = cipher_inout.as_chunks_mut::<16>();
 
-    let mut tag = ghash.state();
-    stitched::<ENC>(hw_key, table, &mut tag, &mut counter, blocks);
-    ghash.set_state(tag);
+    stitched::<ENC>(hw_key, table, &mut ghash.current, &mut counter, blocks);
 
     partial::<ENC>(key, ghash, &counter, remainder);
 }
@@ -423,7 +421,7 @@ fn partial<const ENC: bool>(
 
 /// Runs the stitched kernel for `key` and `table` over `blocks`, if any, from
 /// the counter block `counter` and the running GHASH `tag`, in
-/// `Ghash::state`'s byte order, and advances both past them. Checking for no
+/// `Ghash::current`'s byte order, and advances both past them. Checking for no
 /// blocks here, not in `cipher`, keeps that `if` out of `cipher`, as
 /// `partial` says.
 #[expect(
@@ -502,7 +500,7 @@ fn stitched<const ENC: bool>(
 /// Defines a naked function running rind's structured copy of aws-lc's
 /// stitched AES-192-GCM. From the counter block `ivec`, it encrypts or
 /// decrypts the `bits / 8` bytes at `input` into `output`, hashes the
-/// ciphertext into `xi`, the running GHASH in `Ghash::state`'s byte order,
+/// ciphertext into `xi`, the running GHASH in `Ghash::current`'s byte order,
 /// and advances `ivec` past them. `bits` is a whole number of blocks.
 ///
 /// The copies use unsigned pointer comparisons, duplicate the tail for
