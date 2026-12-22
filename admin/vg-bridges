@@ -88,7 +88,10 @@ def pbkdf2_linkage(rows):
         assert!(hash_len.checked_mul(u32::MAX as usize).is_none_or(|most| out.len() <= most));
         unsafe { routine(password.as_ptr(), password.len(), salt.as_ptr(), salt.len(), iterations.get(),
                          out.as_mut_ptr(), out.len()) }
-        }}"""), "PBKDF2 dispatch, arguments or length guard changed")
+        }}
+        #[cfg(test)]
+        #[cfg_attr(coverage_nightly, coverage(off))]
+        mod test;"""), "PBKDF2 dispatch, arguments or length guard changed")
     return f"""
 section
 open low.aarch64.pbkdf2_vg VG VG.Impl
