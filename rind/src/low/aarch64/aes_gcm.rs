@@ -142,10 +142,12 @@ fn tagged<const ENC: bool>(
 
 /// GCM's first counter block for a 96-bit nonce: the nonce, then 1.
 fn counter_block(nonce: &[u8; 12]) -> [u8; 16] {
-    let mut y0 = [0u8; 16];
-    y0[..12].copy_from_slice(nonce);
-    y0[15] = 0x01;
-    y0
+    // In registers, so one 16-byte store holds the block: `short`'s vector load
+    // of it stalls behind separate stores of its parts.
+    let [a, b, c, d, e, f, g, h, i, j, k, l] = *nonce;
+    let lo = u64::from_le_bytes([a, b, c, d, e, f, g, h]);
+    let hi = u64::from(u32::from_le_bytes([i, j, k, l])) | 1 << 56;
+    (u128::from(lo) | u128::from(hi) << 64).to_le_bytes()
 }
 
 /// GCM's first counter block for `iv`, of any length but zero: the 96-bit
