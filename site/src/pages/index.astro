@@ -1,5 +1,6 @@
 ---
 import Adapters from "../components/Adapters.astro";
+import How from "../components/How.astro";
 import Knot from "../components/Knot.astro";
 import Matrix from "../components/Matrix.svelte";
 import Base from "../layouts/Base.astro";
@@ -60,12 +61,18 @@ const highlights = [
 				<nav class="links" aria-label="Verification">
 					<a href="/verified">Coverage <span aria-hidden="true">↗</span></a>
 					<a href="/rigor">Rigor <span aria-hidden="true">↗</span></a>
+					<a href="/side-channels">Side channels <span aria-hidden="true">↗</span></a>
 				</nav>
 			</div>
 			<div>
 				<h3 class="proves">Lean is used to prove:</h3>
 				<div class="guarantees" set:html={html(landing.guarantees)} />
 			</div>
+		</section>
+
+		<section id="how">
+			<div class="label">How it works</div>
+			<How />
 		</section>
 
 		<section id="benchmarks">
@@ -307,7 +314,7 @@ const highlights = [
 		font-size: 1.55rem;
 		margin: 0;
 	}
-	#benchmarks { display: block; }
+	#how, #benchmarks { display: block; }
 	.performance :global(p) { margin: 0.55rem 0; max-width: 54rem; }
 	.performance :global(ul) { margin: 0.55rem 0; padding-left: 1.2rem; max-width: 54rem; color: var(--muted); font-size: 1.08rem; line-height: 1.6; }
 	.performance :global(p:first-child) {

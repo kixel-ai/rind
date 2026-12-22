@@ -607,7 +607,7 @@ secret names a zeroing test, or says why it has none.
   s2n-bignum's _SAFE theorems, for the routines
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the
   AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded
-  exchange (proofs/README.md, "The AVX-IFMA re-encoding"); BINSEC:
+  exchange (proofs/docs/assembly-x86_64.md, "The AVX-IFMA re-encoding"); BINSEC:
   `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519_x448`
 - **Zeroing** `zeroing::ecdh`
 
@@ -1171,7 +1171,7 @@ Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
 The daily `kani` workflow, or `sh/subshell.sh kani -- sh/kani.sh` locally,
 runs on x86_64 Linux: Kani's bounded panic-freedom harnesses over the hostile-input parsers,
-which supplement the Lean `PanicFree` theorems (proofs/README.md, "Panic
+which supplement the Lean `PanicFree` theorems (proofs/docs/panic-freedom.md, "Panic
 freedom").
 For ARMv6, use [the armv6 job](.github/workflows/ctgrind.yml) on an arm64
 host that runs AArch32. It uses `ctgrind-armv6`'s patched armhf Valgrind
@@ -1266,7 +1266,7 @@ A module whose imports reach only committed `Rind` modules, such as
 `Rind.X86_64.Simd` or the assembly proofs over `RindIsa`, selects none.
 Copy guards run only for selected architectures. The special target
 `admin/prove lean RindIsa.Rust` runs all RindIsa ELF checks, including
-assembly and drop glue, on both Linux targets. See [release Rust](proofs/README.md#release-rust)
+assembly and drop glue, on both Linux targets. See [release Rust](proofs/docs/release-rust.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
 `admin/prove lean --changed` prints and builds the Lean modules changed
 since the merge base with `origin/main`, including local edits and new files,

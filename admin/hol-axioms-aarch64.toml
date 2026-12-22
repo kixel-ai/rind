@@ -190,14 +190,6 @@ theorem = "P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT"
 core = "P384_MONTJSCALARMUL_ALT_CORRECT"
 
 [[axiom]]
-name = "mul_mont_spec_generated"
-module = "RsaMont"
-wrapper = "rind::low::aarch64::mont::mul_mont"
-file = "aarch64/bn_mul_mont.ml"
-theorem = "BN_MUL_MONT_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
 name = "p521_jscalarmul_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::aarch64::p521_jscalarmul::p521_jscalarmul"
