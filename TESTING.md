@@ -1150,8 +1150,9 @@ adapters under `cargo test`, leaving out the tools
 the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
 it reruns only the affected primitive tests under each CPU mask and Intel
 SDE, plus the TLS and DTLS suite preference and peer handshake tests without
-hardware AES. SDE also runs an RSA-2048 signing test on
-Ice Lake server to cover IFMA dispatch without FP16. `portable` forces the
+hardware AES. SDE also runs the ML-KEM tests on Skylake server to cover the
+eight-way AVX-512 matrix sampler without VBMI2, and an RSA-2048 signing test
+on Ice Lake server to cover IFMA dispatch without FP16. `portable` forces the
 portable backend on x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
 
 The nightly `coverage` workflow measures the native tier on x86_64 Linux,
