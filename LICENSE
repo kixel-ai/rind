@@ -356,8 +356,9 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   operation and CRT on x86_64 with AVX-512 IFMA, and the Montgomery
   product they call; RSA's R² mod n for a public modulus on x86_64
   with BMI2 and ADX and on aarch64; ML-KEM-768's encapsulation key check and
-  encapsulation on x86_64 and on aarch64 with the SHA-3 instructions,
-  and its key generation and decapsulation on x86_64 with AVX-512;
+  encapsulation on x86_64 and on Apple's aarch64 cores with the SHA-3
+  instructions, and its key generation and decapsulation on x86_64 with
+  AVX-512;
   PBKDF2 on aarch64 over HMAC-SHA1 and HMAC-SHA256 with the crypto
   extension and over HMAC-SHA384 and HMAC-SHA512 with the SHA-512
   instructions; P-256's public key derivation, ECDH, and ECDSA
@@ -388,8 +389,8 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   under proofs/verified-garbage/VerifiedGarbage from the same commit.
   admin/import-vg-models applies rind's BTR correction and taint proof,
   omits SM4-GCM from AES-GCM and changes ML-KEM's vector load lemma.
-  VerifiedGarbage/Artifacts and VgOwned under proofs/verified-garbage
-  adapt the registrations and cleanup proofs, including memory lemmas
+  VgOwned under proofs/verified-garbage
+  adapts the registrations and cleanup proofs, including memory lemmas
   from the FFDH cleanup proof. proofs/Rind/MlDsaSpec.lean adapts
   VerifiedGarbage/Spec/MlDsa.lean to use Rind’s SHAKE functions.
   admin/import-vg-models --tables generates P-256's

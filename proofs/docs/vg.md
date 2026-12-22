@@ -9,8 +9,7 @@ tests, so before a routine rind takes from VG counts as proven, rind checks
 both against hardware.
 
 rind maintains one registration per public assembly root in
-[`VerifiedGarbage/Artifacts/`](../verified-garbage/VerifiedGarbage/Artifacts/)
-and [`VgOwned/`](../verified-garbage/VgOwned/). Each registration supplies
+[`VgOwned/Artifacts/`](../verified-garbage/VgOwned/Artifacts/). Each registration supplies
 the selected routine's `VerifiedScrubbed` proof and its instances directly.
 The two RSA precomputations share the proof that their postconditions read
 only output words from final memory. Their cleanup proofs need no FFDH proofs.
@@ -20,7 +19,8 @@ to the models, specs and implementations at the commit `admin/import-vg`
 pins for the assembly. It applies the [BTR flag correction](#x86_64-flag-definedness)
 and its taint proof, removes the SM4-GCM sections from both architectures'
 AES-GCM proofs and uses ML-KEM's existing vector load lemma in place of
-RC4's. Import and check apply the same edits. The importer also generates
+RC4's. It also drops the modules no kept proof uses, which `UNUSED` there
+lists. Import and check apply the same edits. The importer also generates
 a pin under `Rind/VgAudit/` for each architecture and symbol, where Lean
 checks the registered name. The internal RSA variants and SHA-512 compression
 have their own proofs. Each `rind.vg.Source` includes a kernel-checked
@@ -392,11 +392,11 @@ each byte of the 32 KiB scratch buffer is zero or unchanged. The register,
 flag and stack guarantees are those of `VG.X86_64.NoResidue`.
 
 On aarch64, `Rind/Aarch64/VgMlKem768Ct.lean` checks the encapsulation key
-check and the four encapsulation programs in `Cosim.ProgsAArch64` against the registered proofs, including
+check and both encapsulation programs in `Cosim.ProgsAArch64` against the registered proofs, including
 their constant tables and Keccak callees. The only input bytes the traces of encapsulation
 may reveal are the public matrix seed ρ at the end of the encapsulation key.
 `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` checks the Rust
-key check and both encapsulation variants, with and without the cached hash.
+key check and encapsulation, with and without the cached hash.
 
 `Rind/Aarch64/VgChaCha20Poly1305.lean` uses the generated bridges to VG's theorems about the
 aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, `Fn.sealWhole` and

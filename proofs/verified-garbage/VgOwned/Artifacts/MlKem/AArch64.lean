@@ -31,9 +31,6 @@ open VG.Proof.Variants
     verified := Proof.MlKem.AArch64.Scrub.encaps_scrubbed x2 v
     publicOutOk := Proof.MlKem.AArch64.Scrub.encaps_public x2 v }
 
-@[expose] public def vg_mlkem768_encaps_x2_sha3.artifact :=
-  encaps Keccak.AArch64.scalar
-
 @[expose] public def vg_mlkem768_encaps_x2_sha3_keccak_sha3.artifact :=
   encaps Keccak.AArch64.sha3
 
@@ -45,9 +42,6 @@ open VG.Proof.Variants
     code := Impl.MlKem.AArch64.Fn.encapsH (qualifiedName "" (parts x2 v)) x2.sha3 v.callee
     verified := Proof.MlKem.AArch64.Scrub.encapsH_scrubbed x2 v
     publicOutOk := Proof.MlKem.AArch64.Scrub.encapsH_public x2 v }
-
-@[expose] public def vg_mlkem768_encaps_h_x2_sha3.artifact :=
-  encapsH Keccak.AArch64.scalar
 
 @[expose] public def vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact :=
   encapsH Keccak.AArch64.sha3

@@ -30,8 +30,6 @@
   - `Rind/X86_64/Sqrx8xTriProof.lean`: `rind.x86_64.sqrx8x.wordTerms`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean`: `VG.FastDecide.holds?`, `VG.FastDecide.inst?`, `VG.FastDecide.prove?`, `VG.FastDecide.val?`, `VG.FastDecide.vals?`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean`: `VG.FastElab.go`, `VG.FastElab.ofRCases`, `VG.FastElab.ofRCasesLo`, `VG.FastElab.ofRCasesMed`, `VG.FastElab.ofTerm`
-  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean`: `VG.FastNames.ofHead?`, `VG.FastNames.simpArgs?`
-  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean`: `VG.FastOps.Tree.build`, `VG.FastOps.Tree.toSyntax`, `VG.FastOps.toTree`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean`: `VG.FillCode.close`, `VG.FillCode.elems?`, `VG.FillCode.emptyBlock`, `VG.FillCode.norm`, `VG.FillCode.prove`, `VG.FillCode.prove'`, `VG.FillCode.sync`, `VG.FillCode.unfoldVars`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/InlineMatch.lean`: `VG.InlineMatch.build`, `VG.InlineMatch.ctorFVars`, `VG.InlineMatch.headReduce`, `VG.InlineMatch.reduceCalls`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean`: `VG.Lit.abstractCalls`, `VG.Lit.antiUnify`, `VG.Lit.betaAll`, `VG.Lit.expandLit`, `VG.Lit.kernelConst`, `VG.Lit.kernelTerm`, `VG.Lit.reaches`, `VG.Lit.replaceFunctions`, `VG.Lit.specialConst`, `VG.Lit.specialConst'`, `VG.Lit.specialTerm`, `VG.Lit.spine`, `VG.Lit.unfoldNotation`, `VG.Lit.unfoldWhere`, `VG.Lit.unfoldWrappers`

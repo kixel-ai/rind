@@ -66,7 +66,7 @@ def Aeneas.Std.bind {α β : Type} (x : Result α) (f : α → Result β) : Resu
   | .fail => .fail
 """,
     "VerifiedGarbage.Spec": "def spec : Nat := 0\ntheorem lemma : spec = 0 := rfl",
-    "VgOwned.Rsa.AArch64": "def registration : Nat := 0",
+    "VgOwned.Artifacts.Rsa.AArch64": "def registration : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
     "Rind.Armv7.Generated.HolLight": "axiom hol : True\naxiom opaqueRoutine : Nat → Nat",
     "ForHumans.Curve": "theorem baif : True := trivial\ndef baifPoint : Nat := 0",
@@ -271,7 +271,7 @@ theorem contractAt (n : Nat) : compress n = ok (reference n) := rfl
 """
 expected = {
     "vg": ["VerifiedGarbage.Spec"],
-    "owned": ["VgOwned.Rsa.AArch64"],
+    "owned": ["VgOwned.Artifacts.Rsa.AArch64"],
     "model": ["Rind.X86_64.Simd"],
     "dalek": ["ForHumans.Curve"],
     "curve": ["EllipticCurve.Point"],

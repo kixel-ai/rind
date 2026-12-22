@@ -208,6 +208,7 @@ theorem parse : hypotheses_of% constructors.parse := by
   change high.hpke.DhKem.parse constructors.x25519 emptyBytes ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
   rw [setup.recipient_length _ _ (by decide), WP.spec_ok]
 
+-- BEGIN x86_64
 theorem from_bytes (h : Runs) : hypotheses_of% constructors.from_bytes := by
   refine ⟨dhKem, emptyBytes, h.1, fun r => r = .Err (.KeyRejected .WrongLength), ?_, trivial⟩
   change constructors.liftKey (high.hpke.DhKem.pair constructors.p521)
@@ -217,12 +218,30 @@ theorem from_bytes (h : Runs) : hypotheses_of% constructors.from_bytes := by
   intro r hr
   rw [ite_eq_right (by decide)] at hr
   simp [hr]
+-- END x86_64
+/- BEGIN aarch64
+theorem from_bytes (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.from_bytes := by
+  refine ⟨x, emptyBytes, h.1, fun r => r = .Err (.KeyRejected .WrongLength), ?_, trivial⟩
+  change constructors.liftKey (high.hpke.DhKem.pair constructors.x25519)
+    (high.agreement.PrivateKey.from_scalar .X25519 emptyBytes) ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄
+  unfold constructors.liftKey
+  apply WP.spec_bind (x25519_from_scalar h hc emptyBytes)
+  intro r hr
+  rw [ite_eq_right (by decide)] at hr
+  simp [hr]
+END aarch64 -/
 
 theorem load_x25519 (h : Runs) (hc : NoCurveIfma) : hypotheses_of% constructors.load_x25519 :=
   ⟨x, secret, none, h, hc, rfl, trivial⟩
 
+-- BEGIN x86_64
 theorem load_nist (h : Runs) : hypotheses_of% constructors.load_nist :=
   ⟨dhKem, emptyBytes, constructors.p521, h.1, rfl, n521, p521Key, p521_from_scalar h, trivial⟩
+-- END x86_64
+/- BEGIN aarch64
+theorem load_nist (h : Runs) (hv : RunsP256) : hypotheses_of% constructors.load_nist :=
+  ⟨p256, emptyBytes, constructors.p256, h.1, rfl, n256, p256Key, p256_from_scalar h hv, trivial⟩
+END aarch64 -/
 
 theorem derive_x25519 (h : Runs) (hc : NoCurveIfma) (h2 : Sha256Checks) :
     hypotheses_of% constructors.derive_x25519 :=

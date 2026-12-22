@@ -356,8 +356,10 @@ run = "sh/dispatch.sh task semver"
 
 # The landing page, on a change to its own code, the shell it builds in, or a
 # repository file it reads or links with an anchor, which site/inputs.txt
-# lists (sh/test_affected.py checks they agree). `just ci` also runs it on a
-# diff that deletes a file, since its link check catches a link to one gone.
+# lists (sh/test_affected.py checks they agree). It also renders the benchmark
+# report, which reads files, such as benchmarks/lean-proofs.json, that can fail
+# the render but not change it; `bench` checks those. `just ci` also runs it on
+# a diff that deletes a file, since its link check catches a link to one gone.
 [tests.site]
 tier = "nightly"
 paths = [
@@ -369,7 +371,16 @@ paths = [
   "README.md",
   "docs/benchmarks.md",
   "docs/migrating/guide.md",
-  "benchmarks/report.json",
+  "admin/bench-report",
+  "benchmarks/gaps.toml",
+  "benchmarks/verified.toml",
+  "benchmarks/data/azure-arm.json",
+  "benchmarks/data/azure-x64.json",
+  "benchmarks/data/desktop.json",
+  "benchmarks/data/fedora.json",
+  "benchmarks/data/mini.json",
+  "benchmarks/data/nixos.json",
+  "benchmarks/data/tiers.json",
   "admin/wordmark.svg",
   "admin/wordmark-light.svg",
   "admin/logo.png",

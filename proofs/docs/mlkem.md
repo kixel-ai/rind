@@ -268,8 +268,8 @@ for a key that holds its decoded form, as every key rind's arithmetic makes
 does, and, on every CPU whose VG check returns (`VgEncapsChecks`), where x86_64's
 AVX2 check returns (`Simd`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`, which accepts a key exactly when FIPS
 203's encapsulation key check (`Encaps.KeyCheck`, section 7.2) does. Where
-VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on aarch64
-CPUs with the SHA-3 instructions, the two compose VG's contracts in
+VG's encapsulation runs, for ML-KEM-768 on every x86_64 CPU and on Apple's
+aarch64 cores, the two compose VG's contracts in
 `Rind/<Arch>/VgMlKem.lean` with `Rind/VgMlKemSpec.lean`, which proves VG's
 FIPS 203 spec SymCrypt's at ML-KEM-768 (`ekCheck_eq`, `encapsInternal_eq`),
 and encapsulation falls back to rind's arithmetic where VG's `SampleNTT`

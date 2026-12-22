@@ -191,7 +191,7 @@ with TemporaryDirectory(dir=scratch) as directory:
         "proofs/Rind/Qualified.lean": "module.foo\n",
         "proofs/verified-garbage/ArmPilot/Missing.lean": "import Lean\n",
         "proofs/verified-garbage/RindIsa/Prefix.lean": "module₁\n",
-        "proofs/verified-garbage/VerifiedGarbage/Artifacts/Rsa/Missing.lean": "import Lean\n",
+        "proofs/verified-garbage/VgOwned/Artifacts/Rsa/Missing.lean": "import Lean\n",
         "proofs/verified-garbage/VgOwned/Rsa/Missing.lean": "import Lean\n",
     }
     for path, source in bad_files.items():

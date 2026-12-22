@@ -1,9 +1,10 @@
-// The benchmarks page's data: `admin/bench-report render` writes
-// benchmarks/report.json, which decides what counts as the fastest, a proof,
-// or a gap, so the page only lays it out.
+// The benchmarks page's data: `admin/bench-report render --site` prints the
+// report, which decides what counts as the fastest, a proof, or a gap, so the
+// page only lays it out.
+import { execFileSync } from "node:child_process";
 import { lex, link, section } from "./markdown";
 import type { Page } from "./pages";
-import { read, repoUrl } from "./repo";
+import { read, repoUrl, root } from "./repo";
 
 // A proof's index in `verified`; the same for a proof limited to an OS other
 // than the host's; or why there is none.
@@ -169,9 +170,16 @@ export interface Report {
 	}[];
 }
 
-export const report = JSON.parse(read("benchmarks/report.json")) as Report;
-if (report.schema !== 1) throw new Error(`benchmarks/report.json has schema ${report.schema}; the page reads 1`);
-if (report.tiers === null) throw new Error("benchmarks/report.json has no CPU tiers");
+// Rendered here rather than committed, where any two branches that change it would conflict.
+export const report = JSON.parse(
+	execFileSync("python3", ["admin/bench-report", "render", "--site"], {
+		cwd: root,
+		encoding: "utf8",
+		maxBuffer: Number.POSITIVE_INFINITY,
+	}),
+) as Report;
+if (report.schema !== 1) throw new Error(`the benchmark report has schema ${report.schema}; the page reads 1`);
+if (report.tiers === null) throw new Error("the benchmark report has no CPU tiers");
 export const tiers = report.tiers;
 
 const names = new Map(report.libraries.map((l) => [l.id, l.name]));

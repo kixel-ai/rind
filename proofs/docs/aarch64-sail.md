@@ -130,6 +130,8 @@ lifts the single-block and forward and inverse schedule kernels, and
 [GhashPmullSail.lean](../Rind/Aarch64/GhashPmullSail.lean) and
 [GhashNeonSail.lean](../Rind/Aarch64/GhashNeonSail.lean) lift both GHASHes'
 key setup and update, for calls that agree on the pointers and length.
+[PointSelectSail.lean](../Rind/Aarch64/PointSelectSail.lean) lifts P-521's comb
+row select, for calls that agree on the pointers, whatever the secret index.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -204,7 +206,7 @@ the image's words, which the routine's stores must leave unchanged.
 `admin/prove lean RindIsa.Rust` runs the release check alone. It links
 rind's AArch64 release objects with lld's defaults, rooting the RindIsa
 functions, the Rust functions containing the eight inline bignum blocks
-and all 26 VG registrations. `admin/linked-words` compares each block at
+and every VG registration. `admin/linked-words` compares each block at
 the offset of its `asm!` in the release object, stopping at its continuation.
 
 [`vg-words`](../verified-garbage/Cosim/WordsMain.lean) emits Lean's
@@ -347,7 +349,7 @@ of any placed, call-free function into the machine's own Sail run through RET
 ABI rule can read instead of RindIsa's `Exec`. `sailContract` derives a
 routine's result over it, and its leakage over paired runs, from the model's
 correctness and constant-time theorems. The `aapcs64_call` rules for Argon2's
-compressors and for both GHASHes read `SailRun`. VPAES key setup, the
+compressors, both GHASHes and P-521's comb row select read `SailRun`. VPAES key setup, the
 schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
 the loading assumptions above, including zero-count calls. `blockLayout`
 checks each wrapper's emitted calls, helper bodies and return.

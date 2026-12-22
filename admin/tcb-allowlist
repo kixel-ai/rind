@@ -81,11 +81,6 @@ partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofRCasesLo
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofRCasesMed
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofTerm
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean VG.FastNames.ofHead?
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean VG.FastNames.simpArgs?
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.Tree.build
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.Tree.toSyntax
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.toTree
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.close
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.elems?
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.emptyBlock

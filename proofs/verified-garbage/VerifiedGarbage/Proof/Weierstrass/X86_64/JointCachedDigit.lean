@@ -62,8 +62,6 @@ meta import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
 meta import VerifiedGarbage.Proof.Mont.X86_64.MulPX
 meta import VerifiedGarbage.Proof.Mont.X86_64.Wide
-public import VerifiedGarbage.Proof.Weierstrass.PointOpsContract
-meta import VerifiedGarbage.Proof.Weierstrass.PointOpsContract
 
 /-! ### `Weierstrass.X86_64.PointOpsWrap`, which this module and modules that import it used -/
 
