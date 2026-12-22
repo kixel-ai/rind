@@ -238,7 +238,14 @@ fn exercise(client_config: Arc<ClientConfig>, server_config: Arc<ServerConfig>) 
         transfer!(server, client, buf);
     }
 
-    client.writer().write_all(b"hello world").unwrap();
+    // Exercise the record nonce on both sides of a TLS 1.3 key update.
+    // The first application record under the new key starts at sequence zero.
+    client.writer().write_all(b"hello ").unwrap();
+    drain(&mut client, &mut server, "first application record");
+    if client.protocol_version() == Some(rustls::ProtocolVersion::TLSv1_3) {
+        client.refresh_traffic_keys().unwrap();
+    }
+    client.writer().write_all(b"world").unwrap();
     client.send_close_notify();
     drain(&mut client, &mut server, "application exchange");
 
