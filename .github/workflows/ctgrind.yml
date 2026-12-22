@@ -77,7 +77,7 @@ jobs:
 
   # Valgrind hides SHA3 and SVE2 from aarch64 programs, so the arm64 rows
   # check the code for cores with the crypto extension but without either,
-  # and say so. QEMU traces SHA3 kernels and BINSEC checks VG wrappers. x86_64
+  # and say so; `aarch64-qemu` checks the SHA3 and SVE2 paths. x86_64
   # ignores the variables.
   build:
     needs: select
@@ -242,7 +242,7 @@ jobs:
 
   # Valgrind runs no AVX-512, VAES, VPCLMULQDQ, or SHA instruction, so
   # `admin/ct-sde` compares Intel SDE traces of those paths for two secrets
-  # instead. Lean and BINSEC cover VG and its wrappers separately.
+  # instead. `admin/testing` checks that the rows reach every test.
   x86_64-sde:
     name: x86_64-sde (${{ matrix.test }})
     needs: select
@@ -250,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_cbc_vaes_avx2, hmac, poly1305, expand_mask, x25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
+        test: [crt_ifma_, crt_ifma512, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_gcm_vg, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, ct_sde_chacha20, ct_sde_poly1305, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -431,8 +431,13 @@ jobs:
       - name: ct-qemu
         run: nix develop .#ct-qemu --command admin/ct-qemu
 
-  # Trace the eight-way AES-GCM and SHA3 Keccak kernels under qemu-aarch64.
-  # Valgrind hides SHA3. Lean and BINSEC cover VG and its wrappers.
+  # Valgrind hides SHA3 and SVE2 from aarch64 programs too, so what rind
+  # runs only with them never runs under ctgrind: the eight-way AES-GCM
+  # kernels, the SHA-512 instructions, the SHA3 Keccak kernels, and
+  # pyca/verified-garbage's SVE2 ChaCha20. `admin/ct-qemu` traces them
+  # under qemu-aarch64 instead, natively built on the arm64 runner, with
+  # VG's NEON ChaCha20-Poly1305, whose open branches on whether the tag
+  # matched.
   aarch64-qemu:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}

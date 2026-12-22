@@ -187,13 +187,13 @@ def hwKey (key : List U8) : Std.Result HwKey := do
   match key.length with
   | 16 =>
     let ks ← aes.aes128_expand (coreModel.array 16#usize key) (Std.Array.repeat 11#usize 0)
-    ok (.Aes128 ⟨ks, Std.Array.repeat 4#usize 0, 9#u32⟩)
+    ok (.Aes128 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), Std.Array.repeat 64#usize 0#u8, 9#u32⟩)
   | 24 =>
     let ks ← aes.aes192_expand (coreModel.array 24#usize key)
-    ok (.Aes192 ⟨ks, Std.Array.repeat 2#usize 0, 11#u32⟩)
+    ok (.Aes192 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), Std.Array.repeat 32#usize 0#u8, 11#u32⟩)
   | 32 =>
     let ks ← aes.aes256_expand (coreModel.array 32#usize key) (Std.Array.repeat 15#usize 0)
-    ok (.Aes256 ⟨ks, 13#u32⟩)
+    ok (.Aes256 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), 13#u32⟩)
   | _ => fail .panic
 
 open rind.x86_64.aes.low.x86_64 rind.vale rind.simd Aeneas.Std.Result in

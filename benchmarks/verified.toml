@@ -2176,7 +2176,7 @@ arch = "x86_64"
 cpu = ["aes", "pclmulqdq", "ssse3", "sse4.1", "avx", "avx2", "bmi2", "movbe", "vaes", "vpclmulqdq"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.aes_gcm_new reaches an unaudited declaration in Rind.X86_64.Simd"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the by-8 AES-GCM and PCLMULQDQ GHASH, of the VAES key table and kernel call, and of pyca/verified-garbage's lazily made key context Aeneas cannot translate, and of the SIMD intrinsics as Intel's manual defines them, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to rind's structured copies of BoringSSL's aes_gcm_enc_update_vaes_avx2, aes_gcm_dec_update_vaes_avx2, aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512, the table gcm_init_vpclmulqdq_avx2 and gcm_init_vpclmulqdq_avx512 write, rind's by-8 and AVX-512 by-16 AES-CTR and GHASH at the lengths its selector gives them, HACL*'s Vale AES-GCM routines for opens under 256 bytes without AVX-512, and on Zen 5 pyca/verified-garbage's vg_aes_gcm_prepare_vpclmul_avx512, vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512, and vg_aes_gcm_open_prepared_vaes_vpclmul_avx512 from 9 KB, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's Lean proofs of those four update kernels and two key setups, as rind's Linux build emits them, in its extension of pyca/verified-garbage's x86_64 model, which rind cosimulates against the CPU, with Vale's F* proofs of Gcm_blocks_decrypt_stdcall and Compute_iv_stdcall, of the code Vale prints at HACL* f557259007db, which rind imports, with pyca/verified-garbage's Lean proofs of its routines against its model of its own machine code, and with rind's Lean proofs of its constant-time tag compare"
+proof = "rind's Lean proof, through Aeneas translations of the VAES key constructors and accessors and hand models of the function-pointer dispatch, of the by-8 AES-GCM and PCLMULQDQ GHASH, of the VAES assembly calls and table views, and of pyca/verified-garbage's lazily made key context Aeneas cannot translate, and of the SIMD intrinsics as Intel's manual defines them, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to rind's structured copies of BoringSSL's aes_gcm_enc_update_vaes_avx2, aes_gcm_dec_update_vaes_avx2, aes_gcm_enc_update_vaes_avx512, and aes_gcm_dec_update_vaes_avx512, the table gcm_init_vpclmulqdq_avx2 and gcm_init_vpclmulqdq_avx512 write, rind's by-8 and AVX-512 by-16 AES-CTR and GHASH at the lengths its selector gives them, HACL*'s Vale AES-GCM routines for opens under 256 bytes without AVX-512, and on Zen 5 pyca/verified-garbage's vg_aes_gcm_prepare_vpclmul_avx512, vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512, and vg_aes_gcm_open_prepared_vaes_vpclmul_avx512 from 9 KB, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's Lean proofs of those four update kernels and two key setups, as rind's Linux build emits them, in its extension of pyca/verified-garbage's x86_64 model, which rind cosimulates against the CPU, with Vale's F* proofs of Gcm_blocks_decrypt_stdcall and Compute_iv_stdcall, of the code Vale prints at HACL* f557259007db, which rind imports, with pyca/verified-garbage's Lean proofs of its routines against its model of its own machine code, and with rind's Lean proofs of its constant-time tag compare"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean"
 
 [[verified]]
@@ -2899,7 +2899,7 @@ arch = "x86_64"
 since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["aes128-gcm/1350B"]
 status = "assumed"
-note = "the compiled proof of rind.x86_64.kdf.sender_seal_spec reaches an unaudited declaration in Rind.X86_64.AesGcmModel"
+note = "the compiled proof of rind.x86_64.kdf.sender_seal_spec reaches the unaudited declaration in Rind.X86_64.AesGcmModel"
 proof = "rind's Lean proof through Aeneas of RFC 9180 sender sealing with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 
@@ -2913,7 +2913,7 @@ arch = "x86_64"
 since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["aes128-gcm-open/1350B"]
 status = "assumed"
-note = "the compiled proof of rind.x86_64.kdf.recipient_open_spec reaches an unaudited declaration in Rind.X86_64.VaesKeyModel"
+note = "the compiled proof of rind.x86_64.kdf.recipient_open_spec reaches the unaudited declaration in Rind.X86_64.AesGcmModel"
 proof = "rind's Lean proof through Aeneas of RFC 9180 recipient opening with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 
