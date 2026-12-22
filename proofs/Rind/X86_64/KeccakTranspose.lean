@@ -3,14 +3,15 @@ public import RindIsa.X86_64.KeccakTranspose
 public import Rind.Asm
 @[expose] public section
 
-/-! The four SHAKE256 digests leave the permutation one word per YMM
-register. The inline block regroups them by state without touching memory. -/
+/-! Each YMM register holds one word from each of four SHAKE256 states.
+This module proves the register-only prefix of `transpose_and_store`.
+`KeccakStore` proves the complete block, including its four memory writes. -/
 
 namespace rind.x86_64.keccak4x
 
 open VG VG.X86_64 Rind.X86_64.KeccakTranspose
 
-/-- Run exactly the vector operations registered for the release-byte check. -/
+/-- Run the register shuffle that precedes the digest stores. -/
 def run (s : VG.X86_64.State) : VG.X86_64.State :=
   ops.foldl (fun g op => op.exec g) s
 

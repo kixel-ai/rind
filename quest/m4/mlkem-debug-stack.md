@@ -18,4 +18,4 @@ Settled 2026-12-17 (maintainer, `/quest-import`): ✅ eliminate redundant debug-
 
 ## Related
 
-- [Extract rind/src/low into a single internal rind-low crate](/quest/m0/dev-speed/extract-rind-low.md) - moves `rind/src/low/` and edits `VgMlKem.lean` / `MlKem/AssemblyExternal.lean` in open PR [#2125](https://github.com/kixel-ai/rind/pull/2125)
+- [Extract rind/src/low into a single internal rind-low crate](/quest/m4/extract-rind-low.md) - moves `rind/src/low/` and edits `VgMlKem.lean` / `MlKem/AssemblyExternal.lean` (deferred to `m4`; draft PR [#2125](https://github.com/kixel-ai/rind/pull/2125) closed)

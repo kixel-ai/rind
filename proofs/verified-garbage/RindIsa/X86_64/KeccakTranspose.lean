@@ -21,4 +21,14 @@ def ops : List VOp := [
 
 def prog : Prog isa := .block (ops.map fun op => .vg (.vop op))
 
+/-- Write four consecutive 32-byte digests without assuming alignment. -/
+def writes : Prog isa := .block [
+  .vg (.vmovdquStore .l256 { base := .rdi } .xmm0),
+  .vg (.vmovdquStore .l256 { base := .rdi, disp := 32 } .xmm1),
+  .vg (.vmovdquStore .l256 { base := .rdi, disp := 64 } .xmm2),
+  .vg (.vmovdquStore .l256 { base := .rdi, disp := 96 } .xmm3)]
+
+/-- The registered assembly runs the shuffle and then the four stores. -/
+def store : Prog isa := .seq prog writes
+
 end Rind.X86_64.KeccakTranspose

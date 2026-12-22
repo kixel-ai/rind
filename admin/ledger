@@ -56,10 +56,10 @@ LINK = f"{pathlib.Path(os.path.relpath(PAGE, AUDIT.parent)).as_posix()}#tcb--axi
 # how far it is checked. The first group that matches a file takes it.
 GROUPS = [
     (
-        r"Aarch64/Generated/(S2n[A-Za-z0-9]*|MlKemRoutines|MlDsaRoutines|RsaMont)\.lean",
+        r"Aarch64/Generated/(S2n[A-Za-z0-9]*|MlKemRoutines|MlDsaRoutines)\.lean",
         "mixed",
-        "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements",
-        "published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables",
+        "s2n-bignum's and mlkem-native's HOL Light theorems of AArch64 assembly, generated from their statements",
+        "`admin/prove bytes` checks upstream objects and regenerates each axiom from the published statements with `admin/hol-axioms`. Trust the vocabulary, dropped premises, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables",
     ),
     (
         r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
@@ -148,7 +148,15 @@ def lean_files():
 def hand_models():
     """The Lean files `admin/prove` checks quote the Rust they model, by
     target directory."""
-    quoted = sorted(set(re.findall(r"^check_quote ([A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*)\b", (ROOT / "admin/prove").read_text(), re.M)))
+    quoted = sorted(set(
+        q
+        for name in ("admin/prove", "admin/check-hand-model-quotes")
+        for q in re.findall(
+            r"^check_quote ([A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*)\b",
+            (ROOT / name).read_text(),
+            re.M,
+        )
+    ))
     if not quoted:
         sys.exit("error: admin/prove has no check_quote lines, which admin/ledger lists the hand models from")
     by_dir = {}

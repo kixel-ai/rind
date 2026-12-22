@@ -386,6 +386,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     | some i => groups := groups.modify i fun (ls, o) => (ls.push leaf, add o)
     | none => groups := groups.push (#[leaf], add {})
   let mut done : NameSet := {}
+  let hits := skipped.size
   let mut failed := false
   for (ls, _) in groups, n in [0:groups.size] do
     let members := postorder mods ls
@@ -412,6 +413,13 @@ unsafe def main (args : List String) : IO UInt32 := do
     let env ← importModules imports {} (loadExts := false)
     let graph ← graphs.mapM fun dir => IO.FS.Handle.mk s!"{dir}/{n}.jsonl" .write
     unused ← audit mods members env allowed unused graph
+    -- A trusted inductive cannot depend on a declaration still awaiting replay
+    -- in its chunk. Postorder visits imports first, so erasing a hit propagates
+    -- to all its importers, including those in later groups.
+    for m in order do
+      if skipped.contains m && mods[m]!.imports.any (fun i =>
+          mods.contains i.module && !skipped.contains i.module) then
+        skipped := skipped.erase m
     let replayOrder := order.filter (!skipped.contains ·)
     let mut chunks : Array (Array Name) := #[]
     for i in [0:replayOrder.size:chunkSize] do
@@ -459,6 +467,8 @@ unsafe def main (args : List String) : IO UInt32 := do
           failed := true
     dropOLeanCache
     env.freeRegions
+  if skipped.size < hits then
+    IO.eprintln s!"kernel-replay: cache hits promoted to replay for uncached local imports: {hits - skipped.size}"
   if done.size != mods.size then
     throw <| IO.userError s!"kernel-replay: replayed {done.size} of {mods.size} modules"
   unless unused.isEmpty do

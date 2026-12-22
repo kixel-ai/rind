@@ -24,4 +24,4 @@ Non-goals: keeping `proof` permanently opt-in, silently falling back to non-foun
 - [Minimize and quarantine Rind's proof foundations](/quest/m1/foundations/README.md) - grounds VG/RindIsa on `AeneasVerif/kraken`, `sail-arm`, and `microsoft/SymCrypt` so fast paths promote into `proof` (`✓`) without slow fallbacks
 - [Flip proof into default features for rind and adapters](/quest/m3/proof-default-cutover.md) - promotes `proof` to a default feature once TLS 1.3 + PQ foundation fallbacks land
 - [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - coordinates which VG routines stay behind `not(feature = "proof")`
-- [Extract rind/src/low into a workspace crate rind-low](/quest/m0/dev-speed/extract-rind-low.md) - forward `proof` to `rind-low/proof` if `rind-low` lands first
+- [Extract rind/src/low into a workspace crate rind-low](/quest/m4/extract-rind-low.md) - forward `proof` to `rind-low/proof` if `rind-low` lands first

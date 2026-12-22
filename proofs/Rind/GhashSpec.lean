@@ -458,7 +458,7 @@ theorem leBytesToSeqQuad32_eq (b : List (BitVec 8)) :
     have hword : ∀ k, k < b.length / 4 → ∀ m, m < 4 →
         wbyte (seqNat8ToSeqNat32LE b)[k]! m = b[4 * k + m]! := by
       intro k hk m hm
-      rw [seqNat8ToSeqNat32LE, getElem!_range_map _ hk, wbyte, byte_word _ hm, getElem!_take_drop _ _ _ _ hm]
+      rw [seqNat8ToSeqNat32LE, exec.packLE_eq, getElem!_range_map _ hk, wbyte, byte_word _ hm, getElem!_take_drop _ _ _ _ hm]
     have hk : ∀ j, j < 4 → n * 4 + j < b.length / 4 := fun j hj => by
       have : n * 16 + 16 ≤ b.length := by
         have := Nat.mul_le_of_le_div 16 (n + 1) b.length (by omega); linarith

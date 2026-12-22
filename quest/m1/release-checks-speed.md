@@ -15,7 +15,7 @@ Decided 2026-12-01 and 2026-12-02 by the maintainer (the cross-repo release mode
 - ✅ Cache aggressively: the shared `mbx` remote compile cache, Quest's task-result cache, and the Nix binary cache.
 - ✅ Shard long suites.
 - ✅ Keep slow signal-only work out of the release checks: miri, fuzz, coverage's measurement, benches, the AVX-512 and other SDE tiers (`x86-cpu`), the long proofs, and long measurements (mutation testing was deleted in [kixel-ai/rind#1208](https://github.com/kixel-ai/rind/pull/1208)). `prove` runs in them in `mode: strict` through Quest's task cache, reusing only matching strict verdicts (never `--fast` / `lean-fast-*` passes that skipped `kernel-replay` or external Lean kernels) and running strict verification on any cache miss.
-- ✅ No emulation in the release checks. armv7 and Android's arm, armv7 and aarch64 test binaries move to a Raspberry Pi 5 `public-aarch32` class ([aarch32-pi](/quest/m1/release-aarch32-pi.md)). s390x, the big-endian leg, moves to IBM's free actionspz runners ([s390x-ibm](/quest/m1/release-s390x-ibm.md)). The remaining retained qemu leg (`riscv64`) leaves the release checks for batch or weekly signal, while `powerpc` was retired with its Nix shells, and `armv6`, `armv6-softfloat`, `powerpc64`, `powerpc64le`, `riscv64-musl`, `loongarch64`, and `qemu (i686)` were retired by [kixel-ai/rind#1815](https://github.com/kixel-ai/rind/pull/1815) (32-bit x86 stays covered by `i686-windows` and `android (i686-linux-android)`).
+- ✅ No emulation in the release checks. armv7 and Android's arm, armv7 and aarch64 test binaries move to a Raspberry Pi 5 `public-aarch32` class ([aarch32-pi](/quest/m1/release-aarch32-pi.md)). s390x, the big-endian leg, moves to IBM's free actionspz runners ([s390x-ibm](/quest/m4/release-s390x-ibm.md)). The remaining retained qemu leg (`riscv64`) leaves the release checks for batch or weekly signal, while `powerpc` was retired with its Nix shells, and `armv6`, `armv6-softfloat`, `powerpc64`, `powerpc64le`, `riscv64-musl`, `loongarch64`, and `qemu (i686)` were retired by [kixel-ai/rind#1815](https://github.com/kixel-ai/rind/pull/1815) (32-bit x86 stays covered by `i686-windows` and `android (i686-linux-android)`).
 - ✅ `i686-windows` runs on the self-hosted Windows class with `mbx` caching (kixel-ai/dotfiles' `quest/m0/runner-classes/windows.md`), or is cut to a fast subset.
 - ✅ x86_64 macOS has left CI (already removed from `.github/workflows/`).
 
@@ -69,4 +69,4 @@ The historical two-hour critical path, `i686-windows`, took 46 minutes with `tes
 ## Related
 
 - [aarch32-pi](/quest/m1/release-aarch32-pi.md) - the armv7 and Android ARM legs' native runner
-- [s390x-ibm](/quest/m1/release-s390x-ibm.md) - the big-endian leg's native runner
+- [s390x-ibm](/quest/m4/release-s390x-ibm.md) - the big-endian leg's native runner

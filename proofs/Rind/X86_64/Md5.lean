@@ -110,7 +110,7 @@ theorem words_get (b : List U8) (hb : b.length = 64) (m : Nat) (hm : m < 16) :
   have hg : ∀ n < 64, (bv b)[n]! = b[n]!.bv := fun n hn => by
     rw [getElem!_pos _ n (by simp [bv_length]; omega), getElem!_pos _ n (by omega)]
     simp [bv]
-  rw [md5.words, getElem!_pos _ m (by simp [bv_length, hb]; omega), List.getElem_map,
+  rw [md5.words, rind.exec.packLE_eq, getElem!_pos _ m (by simp [bv_length, hb]; omega), List.getElem_map,
     List.getElem_range, hg _ (by omega), hg _ (by omega), hg _ (by omega), hg _ (by omega)]
 
 /-- Loads the block's words `iter.start` to 15 into `x`, which holds the earlier ones. -/
@@ -471,7 +471,7 @@ theorem md5_pad_bv (P m : List U8) (bits : U64) (hP : P.length % 64 = 0)
     simp only [BitVec.toNat_ofNat, bv, List.length_map, List.length_append]
     rw [← hb]
     rfl
-  rw [md5.pad, hz, hbits]
+  rw [md5.pad, rind.exec.bytesLE_eq, hz, hbits]
   simp [bv, List.map_map, Function.comp_def]
 
 theorem md5_finish_with_spec (hr : RunsMd5) (P : List U8) (s : mid.md5.Md5State)
@@ -518,7 +518,7 @@ theorem md5_finish_with_spec (hr : RunsMd5) (P : List U8) (s : mid.md5.Md5State)
     simp only [Slice.length] at hb4 ⊢
     rw [hb4]
     simp [bv, List.append_assoc]
-  rw [hrr, md5.hash, ← md5_pad_bv P message.val bits hP hbits, ← hcat, hfold]
+  rw [hrr, md5.hash, rind.exec.bytesLE_eq, ← md5_pad_bv P message.val bits hP hbits, ← hcat, hfold]
 
 theorem md5_update_blocks_spec (hr : RunsMd5) (P : List U8) (s : mid.md5.Md5State)
     (blk : Slice U8) (hs : Md5Absorbed P s) (hl : blk.length % 64 = 0) :

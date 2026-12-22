@@ -180,8 +180,9 @@ theorem mac_spec (key : Std.Array U8 32#usize) (aad padA ct padC lenA lenC : Sli
   have hla' : rind.spec.bvs lenA.val = (BitVec.ofNat 64 (rind.spec.bvs aad.val).length).toLEBytes := hla
   have hlc' : rind.spec.bvs lenC.val = (BitVec.ofNat 64 (rind.spec.bvs ct.val).length).toLEBytes := hlc
   rw [List.nil_append, ha', hc', hla', hlc'] at h₆
+  simp only [chacha20poly1305.macData, rind.exec.bytesLE_eq]
   refine poly_scalar.finish_spec p₆ _ _ h₆ ?_
-  simp [chacha20poly1305.macData, chacha20poly1305.pad16]
+  simp [chacha20poly1305.pad16]
   omega
 
 theorem pad_is_pad16 (s pad : Slice U8)

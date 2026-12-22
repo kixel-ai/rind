@@ -81,7 +81,7 @@ theorem leQuad32ToBytes_leBytesToQuad32' (M : List (BitVec 8)) (h : M.length = 1
 /-- `u128::from_be_bytes` of a block is the block as GHASH reads it. -/
 theorem fromBE_blockBE (a : Std.Array U8 16#usize) :
     (BitVec.fromBEBytes (a.val.map U8.bv)).cast (by simp) = blockBE a.val := by
-  rw [blockBE, loadBytes, reverseBytesQuad32, leQuad32ToBytes_leBytesToQuad32' _ (by simp), leBytesToQuad32]
+  rw [blockBE, loadBytes, reverseBytesQuad32, leQuad32ToBytes_leBytesToQuad32' _ (by simp), leBytesToQuad32, exec.packLE_eq]
   apply BitVec.eq_of_toNat_eq
   have hb := (BitVec.fromLEBytes ((a.val.map (·.bv)).reverse)).isLt
   simp only [List.length_reverse, List.length_map, Std.Array.property] at hb
@@ -98,7 +98,7 @@ theorem blockBE_to_be (u : Std.U128) : blockBE (core.num.U128.to_be_bytes u).val
     exact List.map_id _
   have hl : u.bv.toLEBytes.length = 16 := by simp
   rw [blockBE, loadBytes, hb, BitVec.toBEBytes, reverseBytesQuad32,
-    leQuad32ToBytes_leBytesToQuad32' _ (by simp [hl]), List.reverse_reverse, leBytesToQuad32,
+    leQuad32ToBytes_leBytesToQuad32' _ (by simp [hl]), List.reverse_reverse, leBytesToQuad32, exec.packLE_eq,
     BitVec.fromLEBytes_toLEBytes (by decide)]
   apply BitVec.eq_of_getLsbD_eq; intro k hk
   simp [hk]

@@ -185,9 +185,8 @@ def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
     | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
   else fail .panic
 
-/-! Aeneas translates the power5 dispatch. The two assembly calls are
-bound separately to the byte-checked programs. The power5 table construction
-remains opaque. -/
+/-! Aeneas translates the power5 dispatch and the indexed power5 table copy.
+The two assembly calls are bound separately to the byte-checked programs. -/
 
 opaque low.x86_64.cpu.HaveBmi1Bmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi1Bmi2Adx)
@@ -196,9 +195,6 @@ opaque low.x86_64.mont_exp.power5_call (z : Slice Std.U64) (table : Slice low.x8
     (m : Slice Std.U64) (n0 i : Std.U64) : Result (Slice Std.U64)
 opaque low.x86_64.mont_exp.powerx5_call (z : Slice Std.U64) (table : Slice low.x86_64.mont_exp.Row)
     (m : Slice Std.U64) (n0 i : Std.U64) (t : low.x86_64.cpu.HaveBmi1Bmi2Adx) : Result (Slice Std.U64)
-
-opaque low.x86_64.mont_exp.power5_table
-  : Slice Std.U64 → Std.Usize → Std.Usize → Result (alloc.vec.Vec low.x86_64.mont_exp.Row)
 
 namespace rsa.low.x86_64.rsaz
 

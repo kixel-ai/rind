@@ -1,5 +1,6 @@
 module
 public import Rind.MlDsaSpec
+public import Rind.ExecBytes
 @[expose] public section
 
 /-!

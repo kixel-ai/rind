@@ -42,7 +42,7 @@ theorem keccak_round_spec (a : Std.Array U64 25#usize) (rc : U64) :
     low.portable.keccak.round a rc ⦃ r => lanes r = keccakRound rc.bv (lanes a) ⦄ := by
   unfold low.portable.keccak.round
   simp (disch := simp) only [index_lane a, lift, bind_ok, WP.spec_ok]
-  simp (disch := simp) only [keccakRound, lanes_get a, lanes, Array.make_val, List.map_cons, List.map_nil,
+  simp (disch := simp) only [keccakRound, keccakRoundWith, lanes_get a, lanes, Array.make_val, List.map_cons, List.map_nil,
     UScalar.bv_xor, UScalar.bv_and, UScalar.bv_not, bv_rotate_left, rotateLeft_zero]
   rfl
 

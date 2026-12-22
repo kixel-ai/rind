@@ -1,4 +1,34 @@
 module
+import Rind.BvAxioms
+-- `#bv_axioms` reads the Sail lift's `bv_decide` certificates in these modules.
+import all ArmPilot.Bignum
+import all ArmPilot.Branch
+import all ArmPilot.Carry
+import all ArmPilot.Copy
+import all ArmPilot.CopyWords
+import all ArmPilot.Data
+import all ArmPilot.DataWords
+import all ArmPilot.Encode
+import all ArmPilot.FallbackWords
+import all ArmPilot.Group
+import all ArmPilot.GroupWords
+import all ArmPilot.ImmediateWords
+import all ArmPilot.Lanes
+import all ArmPilot.Masks
+import all ArmPilot.Mix
+import all ArmPilot.MixedWords
+import all ArmPilot.MontWords
+import all ArmPilot.PairWords
+import all ArmPilot.Permute
+import all ArmPilot.Rust
+import all ArmPilot.Sha
+import all ArmPilot.Shift
+import all ArmPilot.Simd
+import all ArmPilot.Symbol
+import all ArmPilot.Transfer
+import all ArmPilot.TransferWords
+import all ArmPilot.Vector
+import all ArmPilot.VectorWords
 import Rind.HypothesisWitness
 public import Rind.Aarch64.ChaCha20Poly1305Audit
 public import Rind.Aarch64.ChaCha20Audit
@@ -221,11 +251,12 @@ through `aapcs64_call.vgchacha20` to the wrappers in `Rind.Aarch64.VgChaCha20`.
 Four-way SHA-256 has a separate interleaved assembly loop. Its checked
 wrapper uses the same round and schedule lemmas as the aws-lc hardware
 routine, with a separate execution and trace proof.
-RSA's Montgomery products rest on the axiom in `Rind.Aarch64.RsaMont` that
-restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. `admin/apple-bytes`
-checks that Apple's build holds the same bytes. The axiom trusts that Linux
-and macOS user-space addresses leave room for the 4x path's `x + 32` and
-`m + 32` additions. RSA verification in `Rind.Aarch64.Rsa` also rests on the
+RSA's Montgomery products rest on `Rind.Aarch64.RsaMont`'s Lean proof of the
+joined `bn_mul_mont` dispatch on Arm's Sail model, whose assembly call uses the
+`aapcs64_call.rsamont` ABI rule. `admin/apple-bytes` checks that Apple's build
+holds the same bytes. The proof requires that Linux and macOS user-space
+addresses leave room for the 4x path's `x + 32` and `m + 32` additions. RSA
+verification in `Rind.Aarch64.Rsa` also rests on the
 generated axiom restating s2n-bignum's HOL Light proof of
 `bignum_negmodinv`, and RSA public key loading on pyca/verified-garbage's
 Lean proof of its `R² mod n` routine, which `Rind.Aarch64.VgRsaAudit` applies
@@ -9351,25 +9382,19 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness mont_mul_spec using witness.montMul
 
-/-- info: 'rind.aarch64.mont_mul_spec' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms mont_mul_spec
+#bv_axioms mont_mul_spec aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.montSqr witnesses rind.aarch64.mont_sqr_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness mont_sqr_spec using witness.montSqr
 
-/-- info: 'rind.aarch64.mont_sqr_spec' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms mont_sqr_spec
+#bv_axioms mont_sqr_spec aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.montProducts witnesses rind.aarch64.mont_products; outside facts: [] -/
 #guard_msgs in
 #check_witness mont_products using witness.montProducts
 
-/-- info: 'rind.aarch64.mont_products' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms mont_products
+#bv_axioms mont_products aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.negModInv witnesses rind.aarch64.bignum_negmodinv_spec; outside facts: [] -/
 #guard_msgs in
@@ -9391,16 +9416,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness pkcs1_sha256_verify using witness.rsaVerify
 
-/-- info: 'rind.aarch64.pkcs1_sha256_verify' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
-#guard_msgs in
-#print axioms pkcs1_sha256_verify
+#bv_axioms pkcs1_sha256_verify bignum_cmp_lt_spec_generated
+  bignum_negmodinv_unchecked_spec_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.rsaPss witnesses rind.aarch64.pss_sha256_verify; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9411,18 +9429,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness pss_sha256_verify using witness.rsaPss
 
-/-- info: 'rind.aarch64.pss_sha256_verify' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- ct_compare_bytes_spec_generated,
- mul_mont_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.compare] -/
-#guard_msgs in
-#print axioms pss_sha256_verify
+#bv_axioms pss_sha256_verify bignum_cmp_lt_spec_generated bignum_negmodinv_unchecked_spec_generated
+  ct_compare_bytes_spec_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.compare aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.pssEncode witnesses rind.aarch64.encode_pss_sig_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9493,14 +9502,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #check_witness rsa_oaep_encrypt_spec using witness.oaepEncrypt with [
   sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
 
-/-- info: 'rind.aarch64.rsa_oaep_encrypt_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_oaep_encrypt_spec
+#bv_axioms rsa_oaep_encrypt_spec bignum_cmp_lt_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.oaepEncrypt witnesses rind.aarch64.rsa_oaep_encrypt_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9517,14 +9520,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #check_witness rsa_oaep_encrypt_panic_free using witness.oaepEncrypt with [
   sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
 
-/-- info: 'rind.aarch64.rsa_oaep_encrypt_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_oaep_encrypt_panic_free
+#bv_axioms rsa_oaep_encrypt_panic_free bignum_cmp_lt_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.oaepDecrypt witnesses rind.aarch64.rsa_oaep_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9540,27 +9537,15 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #check_witness rsa_oaep_decrypt_spec using witness.oaepDecrypt with [
   sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
 
-/-- info: 'rind.aarch64.rsa_oaep_decrypt_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- ct_compare_bytes_spec_generated,
- mul_mont_spec_generated,
- aapcs64_call.compare] -/
-#guard_msgs in
-#print axioms rsa_oaep_decrypt_spec
+#bv_axioms rsa_oaep_decrypt_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated ct_compare_bytes_spec_generated aapcs64_call.compare
+  aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.oaepDecrypt witnesses rind.aarch64.rsa_oaep_decrypt_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9576,27 +9561,15 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #check_witness rsa_oaep_decrypt_panic_free using witness.oaepDecrypt with [
   sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
 
-/-- info: 'rind.aarch64.rsa_oaep_decrypt_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- ct_compare_bytes_spec_generated,
- mul_mont_spec_generated,
- aapcs64_call.compare] -/
-#guard_msgs in
-#print axioms rsa_oaep_decrypt_panic_free
+#bv_axioms rsa_oaep_decrypt_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated ct_compare_bytes_spec_generated aapcs64_call.compare
+  aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_oaepLoadPublic witnesses rind.aarch64.rsa_oaep_encrypting_from_pkcs1_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9695,22 +9668,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_oaep_decrypting_from_pkcs1_spec using discharge_oaepLoadPrivate
 
-/-- info: 'rind.aarch64.rsa_oaep_decrypting_from_pkcs1_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_oaep_decrypting_from_pkcs1_spec
+#bv_axioms rsa_oaep_decrypting_from_pkcs1_spec bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_oaepLoadPrivate witnesses rind.aarch64.rsa_oaep_decrypting_from_pkcs1_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9719,22 +9681,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_oaep_decrypting_from_pkcs1_panic_free using discharge_oaepLoadPrivate
 
-/-- info: 'rind.aarch64.rsa_oaep_decrypting_from_pkcs1_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_oaep_decrypting_from_pkcs1_panic_free
+#bv_axioms rsa_oaep_decrypting_from_pkcs1_panic_free bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_oaepLoadPrivate witnesses rind.aarch64.rsa_oaep_decrypting_from_pkcs8_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9743,22 +9694,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_oaep_decrypting_from_pkcs8_spec using discharge_oaepLoadPrivate
 
-/-- info: 'rind.aarch64.rsa_oaep_decrypting_from_pkcs8_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_oaep_decrypting_from_pkcs8_spec
+#bv_axioms rsa_oaep_decrypting_from_pkcs8_spec bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_oaepLoadPrivate witnesses rind.aarch64.rsa_oaep_decrypting_from_pkcs8_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9767,22 +9707,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_oaep_decrypting_from_pkcs8_panic_free using discharge_oaepLoadPrivate
 
-/-- info: 'rind.aarch64.rsa_oaep_decrypting_from_pkcs8_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_oaep_decrypting_from_pkcs8_panic_free
+#bv_axioms rsa_oaep_decrypting_from_pkcs8_panic_free bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: rind.aarch64.witness.rsaVerifySafe witnesses rind.aarch64.rsa_sha256_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9793,18 +9722,10 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_sha256_verify_panic_free using witness.rsaVerifySafe
 
-/-- info: 'rind.aarch64.rsa_sha256_verify_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- ct_compare_bytes_spec_generated,
- mul_mont_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.compare] -/
-#guard_msgs in
-#print axioms rsa_sha256_verify_panic_free
+#bv_axioms rsa_sha256_verify_panic_free bignum_cmp_lt_spec_generated
+  bignum_negmodinv_unchecked_spec_generated ct_compare_bytes_spec_generated
+  sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
+  aapcs64_call.compare aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.rsaSha1VerifySafe witnesses rind.aarch64.rsa_sha1_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9814,14 +9735,8 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_sha1_verify_panic_free using witness.rsaSha1VerifySafe
 
-/-- info: 'rind.aarch64.rsa_sha1_verify_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_sha1_verify_panic_free
+#bv_axioms rsa_sha1_verify_panic_free bignum_cmp_lt_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSha512VerifySafe witnesses rind.aarch64.rsa_sha512_verify_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9833,17 +9748,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_sha512_verify_panic_free using discharge_witness_rsaSha512VerifySafe with [aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_sha512_verify_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- ct_compare_bytes_spec_generated,
- mul_mont_spec_generated,
- aapcs64_call.compare] -/
-#guard_msgs in
-#print axioms rsa_sha512_verify_panic_free
+#bv_axioms rsa_sha512_verify_panic_free bignum_cmp_lt_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec ct_compare_bytes_spec_generated
+  aapcs64_call.compare aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaFromPkcs1 witnesses rind.aarch64.rsa_signature_from_pkcs1_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9882,22 +9789,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_private_key_new_spec using discharge_rsaPrivateNew
 
-/-- info: 'rind.aarch64.rsa_private_key_new_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_private_key_new_spec
+#bv_axioms rsa_private_key_new_spec bignum_bitsize_spec_generated bignum_cmp_lt_spec_generated
+  bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_signingComponents witnesses rind.aarch64.signing_key_from_components_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9906,46 +9802,24 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness signing_key_from_components_spec using discharge_signingComponents
 
-/-- info: 'rind.aarch64.signing_key_from_components_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms signing_key_from_components_spec
+#bv_axioms signing_key_from_components_spec bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: rind.aarch64.witness.rsaPrivate witnesses rind.aarch64.private_op_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness private_op_spec using witness.rsaPrivate
 
-/-- info: 'rind.aarch64.private_op_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms private_op_spec
+#bv_axioms private_op_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.rsaSign witnesses rind.aarch64.sign_pkcs1_sha2_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9961,25 +9835,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #check_witness sign_pkcs1_sha2_spec using witness.rsaSign with [
   sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
 
-/-- info: 'rind.aarch64.sign_pkcs1_sha2_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms sign_pkcs1_sha2_spec
+#bv_axioms sign_pkcs1_sha2_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.rsaSignPss witnesses rind.aarch64.sign_pss_sha2_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9996,25 +9859,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #check_witness sign_pss_sha2_spec using witness.rsaSignPss with [
   sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
 
-/-- info: 'rind.aarch64.sign_pss_sha2_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms sign_pss_sha2_spec
+#bv_axioms sign_pss_sha2_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaGeneric witnesses rind.aarch64.rsa_pkcs1_sign_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10030,25 +9882,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #check_witness rsa_pkcs1_sign_spec using discharge_witness_rsaGeneric with [
   sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
 
-/-- info: 'rind.aarch64.rsa_pkcs1_sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pkcs1_sign_spec
+#bv_axioms rsa_pkcs1_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaGenericPss witnesses rind.aarch64.rsa_pss_sign_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10065,25 +9906,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #check_witness rsa_pss_sign_spec using discharge_witness_rsaGenericPss with [
   sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
 
-/-- info: 'rind.aarch64.rsa_pss_sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pss_sign_spec
+#bv_axioms rsa_pss_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.rsaSignApi witnesses rind.aarch64.rsa_pkcs1_sha256_sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10094,27 +9924,15 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pkcs1_sha256_sign_spec using witness.rsaSignApi
 
-/-- info: 'rind.aarch64.rsa_pkcs1_sha256_sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pkcs1_sha256_sign_spec
+#bv_axioms rsa_pkcs1_sha256_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.rsaSignApi witnesses rind.aarch64.rsa_pkcs1_sha256_sign_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10125,27 +9943,15 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pkcs1_sha256_sign_panic_free using witness.rsaSignApi
 
-/-- info: 'rind.aarch64.rsa_pkcs1_sha256_sign_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pkcs1_sha256_sign_panic_free
+#bv_axioms rsa_pkcs1_sha256_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSignLong witnesses rind.aarch64.rsa_pkcs1_sha384_sign_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10157,26 +9963,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pkcs1_sha384_sign_spec using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_pkcs1_sha384_sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pkcs1_sha384_sign_spec
+#bv_axioms rsa_pkcs1_sha384_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSignLong witnesses rind.aarch64.rsa_pkcs1_sha384_sign_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10188,26 +9982,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pkcs1_sha384_sign_panic_free using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_pkcs1_sha384_sign_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pkcs1_sha384_sign_panic_free
+#bv_axioms rsa_pkcs1_sha384_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSignLong witnesses rind.aarch64.rsa_pkcs1_sha512_sign_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10219,26 +10001,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pkcs1_sha512_sign_spec using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_pkcs1_sha512_sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pkcs1_sha512_sign_spec
+#bv_axioms rsa_pkcs1_sha512_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaSignLong witnesses rind.aarch64.rsa_pkcs1_sha512_sign_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10250,26 +10020,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pkcs1_sha512_sign_panic_free using discharge_witness_rsaSignLong with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_pkcs1_sha512_sign_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pkcs1_sha512_sign_panic_free
+#bv_axioms rsa_pkcs1_sha512_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.rsaSignApiPss witnesses rind.aarch64.rsa_pss_sha256_sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10281,27 +10039,15 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pss_sha256_sign_spec using witness.rsaSignApiPss
 
-/-- info: 'rind.aarch64.rsa_pss_sha256_sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pss_sha256_sign_spec
+#bv_axioms rsa_pss_sha256_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.rsamont
 
 /-- info: rind.aarch64.witness.rsaSignApiPss witnesses rind.aarch64.rsa_pss_sha256_sign_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10313,27 +10059,15 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pss_sha256_sign_panic_free using witness.rsaSignApiPss
 
-/-- info: 'rind.aarch64.rsa_pss_sha256_sign_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- mul_mont_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pss_sha256_sign_panic_free
+#bv_axioms rsa_pss_sha256_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaPss384 witnesses rind.aarch64.rsa_pss_sha384_sign_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10346,26 +10080,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pss_sha384_sign_spec using discharge_witness_rsaPss384 with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_pss_sha384_sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pss_sha384_sign_spec
+#bv_axioms rsa_pss_sha384_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaPss384 witnesses rind.aarch64.rsa_pss_sha384_sign_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10378,26 +10100,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pss_sha384_sign_panic_free using discharge_witness_rsaPss384 with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_pss_sha384_sign_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pss_sha384_sign_panic_free
+#bv_axioms rsa_pss_sha384_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaPss512 witnesses rind.aarch64.rsa_pss_sha512_sign_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10410,26 +10120,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pss_sha512_sign_spec using discharge_witness_rsaPss512 with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_pss_sha512_sign_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pss_sha512_sign_spec
+#bv_axioms rsa_pss_sha512_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_rsaPss512 witnesses rind.aarch64.rsa_pss_sha512_sign_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10442,26 +10140,14 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_pss_sha512_sign_panic_free using discharge_witness_rsaPss512 with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.rsa_pss_sha512_sign_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_copy_row_from_table_16_unchecked_spec_generated,
- bignum_copy_row_from_table_32_unchecked_spec_generated,
- bignum_copy_row_from_table_8n_unchecked_spec_generated,
- bignum_copy_row_from_table_unchecked_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_digitsize_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- compress_aligned_spec,
- mul_mont_spec_generated] -/
-#guard_msgs in
-#print axioms rsa_pss_sha512_sign_panic_free
+#bv_axioms rsa_pss_sha512_sign_panic_free bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated compress_aligned_spec aapcs64_call.rsamont
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaLoad witnesses rind.aarch64.rsa_key_pair_from_pkcs1_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10470,22 +10156,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_key_pair_from_pkcs1_spec using discharge_rsaLoad
 
-/-- info: 'rind.aarch64.rsa_key_pair_from_pkcs1_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_key_pair_from_pkcs1_spec
+#bv_axioms rsa_key_pair_from_pkcs1_spec bignum_bitsize_spec_generated bignum_cmp_lt_spec_generated
+  bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaLoad witnesses rind.aarch64.rsa_key_pair_from_pkcs1_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10494,22 +10169,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_key_pair_from_pkcs1_panic_free using discharge_rsaLoad
 
-/-- info: 'rind.aarch64.rsa_key_pair_from_pkcs1_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_key_pair_from_pkcs1_panic_free
+#bv_axioms rsa_key_pair_from_pkcs1_panic_free bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaLoad witnesses rind.aarch64.rsa_key_pair_from_pkcs8_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10518,22 +10182,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_key_pair_from_pkcs8_spec using discharge_rsaLoad
 
-/-- info: 'rind.aarch64.rsa_key_pair_from_pkcs8_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_key_pair_from_pkcs8_spec
+#bv_axioms rsa_key_pair_from_pkcs8_spec bignum_bitsize_spec_generated bignum_cmp_lt_spec_generated
+  bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaLoad witnesses rind.aarch64.rsa_key_pair_from_pkcs8_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10542,22 +10195,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_key_pair_from_pkcs8_panic_free using discharge_rsaLoad
 
-/-- info: 'rind.aarch64.rsa_key_pair_from_pkcs8_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_key_pair_from_pkcs8_panic_free
+#bv_axioms rsa_key_pair_from_pkcs8_panic_free bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaLoadComponents witnesses rind.aarch64.rsa_key_pair_from_components_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10566,22 +10208,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_key_pair_from_components_spec using discharge_rsaLoadComponents
 
-/-- info: 'rind.aarch64.rsa_key_pair_from_components_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_key_pair_from_components_spec
+#bv_axioms rsa_key_pair_from_components_spec bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaLoadComponents witnesses rind.aarch64.rsa_key_pair_from_components_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10590,22 +10221,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness rsa_key_pair_from_components_panic_free using discharge_rsaLoadComponents
 
-/-- info: 'rind.aarch64.rsa_key_pair_from_components_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms rsa_key_pair_from_components_panic_free
+#bv_axioms rsa_key_pair_from_components_panic_free bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaLoad witnesses rind.aarch64.signing_key_from_pkcs1_der_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10614,22 +10234,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness signing_key_from_pkcs1_der_spec using discharge_rsaLoad
 
-/-- info: 'rind.aarch64.signing_key_from_pkcs1_der_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms signing_key_from_pkcs1_der_spec
+#bv_axioms signing_key_from_pkcs1_der_spec bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_rsaLoad witnesses rind.aarch64.signing_key_from_pkcs8_der_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -10638,22 +10247,11 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #check_witness signing_key_from_pkcs8_der_spec using discharge_rsaLoad
 
-/-- info: 'rind.aarch64.signing_key_from_pkcs8_der_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_bitsize_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_montifier_unchecked_spec_generated,
- bignum_montredc_unchecked_spec_generated,
- bignum_mul_unchecked_spec_generated,
- bignum_negmodinv_unchecked_spec_generated,
- bignum_optsub_unchecked_spec_generated,
- mul_mont_spec_generated,
- word_recip_spec_generated,
- aapcs64_call.vgrsa] -/
-#guard_msgs in
-#print axioms signing_key_from_pkcs8_der_spec
+#bv_axioms signing_key_from_pkcs8_der_spec bignum_bitsize_spec_generated
+  bignum_cmp_lt_spec_generated bignum_eq_spec_generated bignum_montifier_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated bignum_optsub_unchecked_spec_generated
+  word_recip_spec_generated aapcs64_call.rsamont aapcs64_call.vgrsa
 
 /-- info: rind.aarch64.witness.signingPublic witnesses rind.aarch64.signing_public_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
