@@ -127,8 +127,9 @@ all three key sizes through RET with the same guarantees for calls that
 agree on the pointers and block count. [AesBlockSail.lean](../Rind/Aarch64/AesBlockSail.lean)
 lifts the single-block and forward and inverse schedule kernels, and
 [AesCbcDecSail.lean](../Rind/Aarch64/AesCbcDecSail.lean) lifts CBC decryption.
-[GhashPmullSail.lean](../Rind/Aarch64/GhashPmullSail.lean) lifts PMULL GHASH's
-key setup and update for calls that agree on the pointers and block count.
+[GhashPmullSail.lean](../Rind/Aarch64/GhashPmullSail.lean) and
+[GhashNeonSail.lean](../Rind/Aarch64/GhashNeonSail.lean) lift both GHASHes'
+key setup and update, for calls that agree on the pointers and length.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -343,7 +344,10 @@ The AArch64 inventory has 324 instruction-form rows, all marked `sail`.
 of any placed, call-free function into the machine's own Sail run through RET
 (`LoadedCode.paired`). `SailRun` in
 [SailCallLayout.lean](../Rind/Aarch64/SailCallLayout.lean) is the relation an
-ABI rule can read instead of RindIsa's `Exec`. VPAES key setup, the
+ABI rule can read instead of RindIsa's `Exec`. `sailContract` derives a
+routine's result over it, and its leakage over paired runs, from the model's
+correctness and constant-time theorems. The `aapcs64_call` rules for Argon2's
+compressors and for both GHASHes read `SailRun`. VPAES key setup, the
 schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
 the loading assumptions above, including zero-count calls. `blockLayout`
 checks each wrapper's emitted calls, helper bodies and return.

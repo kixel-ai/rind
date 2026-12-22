@@ -42,7 +42,7 @@ theorem compress_spec (sha : Bool) (x y : Argon2Block) (out : Option Argon2Block
   have run : WP.spec (compress sha x y out) (fun r => r = result x y out) := by
     refine rind.aarch64.aapcs64_call.argon2 (.argon2 sha x y out) _ ?_
     intro s hs
-    obtain ⟨tr, t, run, frame, eq⟩ := (sail sha).1 _ _ _ _ hs
+    obtain ⟨tr, t, run, frame, eq⟩ := (sail sha).1 (x, y, out) _ hs
     exact ⟨tr, t, run, frame, fun _ read => unique read eq⟩
   obtain ⟨r, hr, he⟩ := returned run
   exact hr.trans (congrArg ok he)

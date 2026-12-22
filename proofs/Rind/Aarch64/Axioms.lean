@@ -14,6 +14,7 @@ import all ArmPilot.Group
 import all ArmPilot.GroupWords
 import all ArmPilot.ImmediateWords
 import all ArmPilot.Lanes
+import all ArmPilot.Link
 import all ArmPilot.Masks
 import all ArmPilot.Mix
 import all ArmPilot.MixedWords
@@ -190,9 +191,10 @@ inputs too.
 P-384's comb table select rests on s2n-bignum's contract for
 `bignum_copy_row_from_table`, and P-521's on `aapcs64_call.pointselect` for the Lean
 proof of its naked NEON routine in `Rind.Aarch64.PointSelectAsm`.
-The PMULL GHASH's table and `Ghash::add`, and AES-GCM's counter blocks
-and its `tagged_from` and `tagged` on short messages with the crypto
-extension's key, rest on no axiom, only on the hand model in
+Both GHASHes' tables and `Ghash::add` rest on `aapcs64_call.ghashpmull` and
+`aapcs64_call.ghashneon`, which read runs on Arm's Sail model. AES-GCM's counter
+blocks and its `tagged_from` and `tagged` on short messages with the crypto
+extension's key rest on no axiom, only on the hand model in
 `Rind.Aarch64.AesGcmModel`. The all-length `tagged_from` and `tagged` proofs,
 and the AEAD API and `gcm::Key` above them, rest also on s2n-bignum's
 stitched kernels' contracts for AES-128 and AES-256 keys, the `_alt` ones'
@@ -203,7 +205,8 @@ aws-lc's eight-way AES-192 kernels, which `stitched` runs on cores with SHA3.
 AES-192 past the short path on cores without SHA3 runs pyca/verified-garbage's
 routines, whose three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open`
 proofs, and the AEAD API above them, rest on; `composed`, the AES-CTR and
-GHASH it replaced there, rests on no axiom. Those three axioms state VG's
+GHASH it replaced there, rests on both GHASH rules and `aapcs64_call.vpaes`.
+Those three axioms state VG's
 contracts over VG's own spec, which `Rind.VgGcm` proves is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt`
 for AES-192. Beyond VG's proofs they trust a hand model of `VgKey::new`
 (`VgCtxOf`), from which the key context's `KeyRepr` is proven, and that
@@ -1811,17 +1814,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness kdf.expand_aes_gcm_spec using discharge_witness_hkdfAesGcm with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.kdf.expand_aes_gcm_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_aligned_spec,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms kdf.expand_aes_gcm_spec
+#bv_axioms kdf.expand_aes_gcm_spec compress_aligned_spec sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hkdfChaCha witnesses rind.aarch64.kdf.expand_chacha20_poly1305_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1978,25 +1973,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated , aapcs64_call.vgchacha20poly1305, aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.kdf.sender_seal_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- vg_aes_gcm_prepare_aes_ffi,
- vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms kdf.sender_seal_spec
+#bv_axioms kdf.sender_seal_spec aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  vg_aes_gcm_prepare_aes_ffi vg_aes_gcm_seal_contiguous_prepared_aes_ffi aapcs64_call.aesgcm
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_recipient_open_spec witnesses rind.aarch64.kdf.recipient_open_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2017,27 +1998,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated , aapcs64_call.vgchacha20poly1305, aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.kdf.recipient_open_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms kdf.recipient_open_spec
+#bv_axioms kdf.recipient_open_spec aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi vg_aes_gcm_prepare_aes_ffi
+  aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_recipient_open_spec witnesses rind.aarch64.kdf.recipient_open_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2058,27 +2024,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated , aapcs64_call.vgchacha20poly1305, aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.kdf.recipient_open_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs (whitespace := lax) in
-#print axioms kdf.recipient_open_panic_free
+#bv_axioms kdf.recipient_open_panic_free aes128_gcm_dec_alt_spec_generated
+  aes128_gcm_dec_spec_generated aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated
+  aes256_gcm_dec_alt_spec_generated aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated
+  aes256_gcm_enc_spec_generated ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi
+  vg_aes_gcm_prepare_aes_ffi aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon
+  aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpkeExporterSchedule witnesses rind.aarch64.kdf.exporter_schedule_spec; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2105,17 +2056,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness kdf.schedule_spec using discharge_witness_hpkeSchedule with [rind.aarch64.aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.kdf.schedule_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_aligned_spec,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms kdf.schedule_spec
+#bv_axioms kdf.schedule_spec compress_aligned_spec sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_sender_result witnesses rind.aarch64.setup.sender_result; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2171,17 +2114,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
     vg_mlkem768_encaps_ffi,
     vg_mlkem768_encaps_h_ffi]
 
-/-- info: 'rind.aarch64.setup.sender_result' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_aligned_spec,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms setup.sender_result
+#bv_axioms setup.sender_result compress_aligned_spec sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_recipient_result witnesses rind.aarch64.setup.recipient_result; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2236,17 +2171,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
   sha3_keccak_f1600_alt_spec_generated,
   sha3_keccak_f1600_spec_generated]
 
-/-- info: 'rind.aarch64.setup.recipient_result' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_aligned_spec,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms setup.recipient_result
+#bv_axioms setup.recipient_result compress_aligned_spec sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_recipient_result witnesses rind.aarch64.setup.recipient_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2301,17 +2228,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
   sha3_keccak_f1600_alt_spec_generated,
   sha3_keccak_f1600_spec_generated]
 
-/-- info: 'rind.aarch64.setup.recipient_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_aligned_spec,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs (whitespace := lax) in
-#print axioms setup.recipient_panic_free
+#bv_axioms setup.recipient_panic_free compress_aligned_spec
+  sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.hpke.x25519_parse witnesses rind.aarch64.setup.x25519_parse; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2730,25 +2649,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated , aapcs64_call.vgchacha20poly1305, aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.setup.first_seal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- vg_aes_gcm_prepare_aes_ffi,
- vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms setup.first_seal
+#bv_axioms setup.first_seal aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  vg_aes_gcm_prepare_aes_ffi vg_aes_gcm_seal_contiguous_prepared_aes_ffi aapcs64_call.aesgcm
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_first_open witnesses rind.aarch64.setup.first_open; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2769,27 +2674,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated , aapcs64_call.vgchacha20poly1305, aapcs64_call.vgsha512]
 
-/-- info: 'rind.aarch64.setup.first_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms setup.first_open
+#bv_axioms setup.first_open aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi vg_aes_gcm_prepare_aes_ffi
+  aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: _private.Rind.Aarch64.Axioms.0.discharge_witness_hpke_export_context witnesses rind.aarch64.setup.export_context; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2934,49 +2824,21 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c]; additional axioms: [rind.aarch64.aapcs64_call.vgsha512] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.decap_dh_panic_free using discharge_witness_hpke_decapDh with [aapcs64_call.vgsha512]
-/-- info: 'rind.aarch64.constructors.decap_dh_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_add_p384_spec_generated,
- bignum_add_p521_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_spec_generated,
- bignum_tomont_p256_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_aligned_spec,
- ct_compare_bytes_spec_generated,
- curve25519_x25519_spec_generated,
- p256_scalarmul_spec_generated,
- p384_montjscalarmul_spec_generated,
- p521_jscalarmul_spec_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes,
- curve448.fiat_p448_add_spec,
- curve448.fiat_p448_from_bytes_spec,
- curve448.fiat_p448_relax_spec,
- curve448.fiat_p448_selectznz_spec,
- curve448.fiat_p448_sub_spec,
- curve448.fiat_p448_to_bytes_spec] -/
-#guard_msgs (whitespace := lax) in
-#print axioms constructors.decap_dh_panic_free
+#bv_axioms constructors.decap_dh_panic_free bignum_add_p256_spec_generated
+  bignum_add_p384_spec_generated bignum_add_p521_spec_generated bignum_demont_p256_spec_generated
+  bignum_demont_p384_spec_generated bignum_eq_spec_generated bignum_inv_p384_spec_generated
+  bignum_inv_p521_spec_generated bignum_montmul_p256_spec_generated
+  bignum_montmul_p384_spec_generated bignum_montsqr_p256_spec_generated
+  bignum_montsqr_p384_spec_generated bignum_mul_p521_spec_generated
+  bignum_mux_unchecked_spec_generated bignum_neg_p256_spec_generated bignum_neg_p384_spec_generated
+  bignum_neg_p521_spec_generated bignum_sqr_p521_spec_generated bignum_tomont_p256_spec_generated
+  bignum_tomont_p384_spec_generated compress_aligned_spec ct_compare_bytes_spec_generated
+  curve25519_x25519_spec_generated p256_scalarmul_spec_generated p384_montjscalarmul_spec_generated
+  p521_jscalarmul_spec_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated aapcs64_call.compare aapcs64_call.ghashneon
+  aapcs64_call.ghashpmull aapcs64_call.vpaes curve448.fiat_p448_add_spec
+  curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_relax_spec curve448.fiat_p448_selectznz_spec
+  curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
 
 /-- info: rind.aarch64.witness.hpke.mlkem_decap_panic_free witnesses rind.aarch64.constructors.mlkem_decap_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2987,36 +2849,16 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
        ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.mlkem_decap_panic_free using witness.hpke.mlkem_decap_panic_free
-/-- info: 'rind.aarch64.constructors.mlkem_decap_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_aligned_spec,
- ct_compare_bytes_spec_generated,
- mlkem_basemul_k2_generated,
- mlkem_basemul_k3_generated,
- mlkem_basemul_k4_generated,
- mlkem_compress_d10_generated,
- mlkem_compress_d11_generated,
- mlkem_compress_d4_generated,
- mlkem_compress_d5_generated,
- mlkem_intt_generated,
- mlkem_mulcache_compute_generated,
- mlkem_ntt_generated,
- mlkem_reduce_generated,
- mlkem_rej_uniform_vartime_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- sha3_keccak2_f1600_spec_generated,
- sha3_keccak4_f1600_alt_spec_generated,
- sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_alt_spec_generated,
- sha3_keccak_f1600_spec_generated,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs (whitespace := lax) in
-#print axioms constructors.mlkem_decap_panic_free
+#bv_axioms constructors.mlkem_decap_panic_free compress_aligned_spec ct_compare_bytes_spec_generated
+  mlkem_basemul_k2_generated mlkem_basemul_k3_generated mlkem_basemul_k4_generated
+  mlkem_compress_d10_generated mlkem_compress_d11_generated mlkem_compress_d4_generated
+  mlkem_compress_d5_generated mlkem_intt_generated mlkem_mulcache_compute_generated
+  mlkem_ntt_generated mlkem_reduce_generated mlkem_rej_uniform_vartime_generated
+  sha256_block_data_order_hw_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha3_keccak2_f1600_spec_generated sha3_keccak4_f1600_alt_spec_generated
+  sha3_keccak4_f1600_spec_generated sha3_keccak_f1600_alt_spec_generated
+  sha3_keccak_f1600_spec_generated aapcs64_call.compare aapcs64_call.ghashneon
+  aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.hpke.xwing_decap_panic_free witnesses rind.aarch64.constructors.xwing_decap_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3035,37 +2877,16 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
   curve25519_x25519base_spec_generated,
   mlkem_tobytes_generated,
   mlkem_tomont_generated]
-/-- info: 'rind.aarch64.constructors.xwing_decap_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_aligned_spec,
- ct_compare_bytes_spec_generated,
- curve25519_x25519_spec_generated,
- mlkem_basemul_k2_generated,
- mlkem_basemul_k3_generated,
- mlkem_basemul_k4_generated,
- mlkem_compress_d10_generated,
- mlkem_compress_d11_generated,
- mlkem_compress_d4_generated,
- mlkem_compress_d5_generated,
- mlkem_intt_generated,
- mlkem_mulcache_compute_generated,
- mlkem_ntt_generated,
- mlkem_reduce_generated,
- mlkem_rej_uniform_vartime_generated,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated,
- sha3_keccak2_f1600_spec_generated,
- sha3_keccak4_f1600_alt_spec_generated,
- sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_alt_spec_generated,
- sha3_keccak_f1600_spec_generated,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs (whitespace := lax) in
-#print axioms constructors.xwing_decap_panic_free
+#bv_axioms constructors.xwing_decap_panic_free compress_aligned_spec ct_compare_bytes_spec_generated
+  curve25519_x25519_spec_generated mlkem_basemul_k2_generated mlkem_basemul_k3_generated
+  mlkem_basemul_k4_generated mlkem_compress_d10_generated mlkem_compress_d11_generated
+  mlkem_compress_d4_generated mlkem_compress_d5_generated mlkem_intt_generated
+  mlkem_mulcache_compute_generated mlkem_ntt_generated mlkem_reduce_generated
+  mlkem_rej_uniform_vartime_generated sha256_block_data_order_hw_spec_generated
+  sha256_block_data_order_nohw_spec_generated sha3_keccak2_f1600_spec_generated
+  sha3_keccak4_f1600_alt_spec_generated sha3_keccak4_f1600_spec_generated
+  sha3_keccak_f1600_alt_spec_generated sha3_keccak_f1600_spec_generated aapcs64_call.compare
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.hpke.parse witnesses rind.aarch64.constructors.parse; outside facts: [] -/
 #guard_msgs in
@@ -6182,24 +6003,13 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness pmull.ghash_table_new_spec using witness.ghashTable
 
-/-- info: 'rind.aarch64.pmull.ghash_table_new_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.ghashpmull] -/
-#guard_msgs in
-#print axioms pmull.ghash_table_new_spec
+#bv_axioms pmull.ghash_table_new_spec aapcs64_call.ghashpmull
 
 /-- info: rind.aarch64.witness.ghashAdd witnesses rind.aarch64.add_dispatch; outside facts: [] -/
 #guard_msgs in
 #check_witness add_dispatch using witness.ghashAdd
 
-/-- info: 'rind.aarch64.add_dispatch' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull] -/
-#guard_msgs in
-#print axioms add_dispatch
+#bv_axioms add_dispatch aapcs64_call.ghashneon aapcs64_call.ghashpmull
 
 /-- info: rind.aarch64.witness.gcmCounterBlock witnesses rind.aarch64.counter_block_eq; outside facts: [] -/
 #guard_msgs in
@@ -6213,13 +6023,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness initial_counter_spec using witness.initialCounter
 
-/-- info: 'rind.aarch64.initial_counter_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull] -/
-#guard_msgs in
-#print axioms initial_counter_spec
+#bv_axioms initial_counter_spec aapcs64_call.ghashneon aapcs64_call.ghashpmull
 
 /-- info: rind.aarch64.witness.taggedFromShort witnesses rind.aarch64.tagged_from_short_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6255,80 +6059,34 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness long.tagged_from_spec using witness.taggedFrom
 
-/-- info: 'rind.aarch64.long.tagged_from_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms long.tagged_from_spec
+#bv_axioms long.tagged_from_spec aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  aapcs64_call.aesgcm aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.taggedSeal witnesses rind.aarch64.long.tagged_seal_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness long.tagged_seal_spec using witness.taggedSeal
 
-/-- info: 'rind.aarch64.long.tagged_seal_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms long.tagged_seal_spec
+#bv_axioms long.tagged_seal_spec aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  aapcs64_call.aesgcm aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.taggedSeal witnesses rind.aarch64.long.tagged_open_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness long.tagged_open_spec using witness.taggedSeal
 
-/-- info: 'rind.aarch64.long.tagged_open_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms long.tagged_open_spec
+#bv_axioms long.tagged_open_spec aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  aapcs64_call.aesgcm aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.composedGcm witnesses rind.aarch64.composed.composed_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness composed.composed_spec using witness.composedGcm
 
-/-- info: 'rind.aarch64.composed.composed_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms composed.composed_spec
+#bv_axioms composed.composed_spec aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmNew witnesses rind.aarch64.aes_gcm_new; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6337,14 +6095,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
 
-/-- info: 'rind.aarch64.aes_gcm_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_new
+#bv_axioms aes_gcm_new aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmSealer witnesses rind.aarch64.aes_gcm_sealer; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6353,14 +6104,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_sealer using witness.aesGcmSealer
 
-/-- info: 'rind.aarch64.aes_gcm_sealer' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_sealer
+#bv_axioms aes_gcm_sealer aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmSeal witnesses rind.aarch64.aes_gcm_seal; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6369,25 +6113,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_seal using witness.aesGcmSeal
 
-/-- info: 'rind.aarch64.aes_gcm_seal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- vg_aes_gcm_prepare_aes_ffi,
- vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_seal
+#bv_axioms aes_gcm_seal aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  vg_aes_gcm_prepare_aes_ffi vg_aes_gcm_seal_contiguous_prepared_aes_ffi aapcs64_call.aesgcm
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmAppend witnesses rind.aarch64.aes_gcm_seal_append_tag; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6396,25 +6126,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag using witness.aesGcmAppend
 
-/-- info: 'rind.aarch64.aes_gcm_seal_append_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- vg_aes_gcm_prepare_aes_ffi,
- vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_seal_append_tag
+#bv_axioms aes_gcm_seal_append_tag aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  vg_aes_gcm_prepare_aes_ffi vg_aes_gcm_seal_contiguous_prepared_aes_ffi aapcs64_call.aesgcm
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmSealVec witnesses rind.aarch64.aes_gcm_seal_append_tag_vec; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6423,25 +6139,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag_vec using witness.aesGcmSealVec
 
-/-- info: 'rind.aarch64.aes_gcm_seal_append_tag_vec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- vg_aes_gcm_prepare_aes_ffi,
- vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_seal_append_tag_vec
+#bv_axioms aes_gcm_seal_append_tag_vec aes128_gcm_dec_alt_spec_generated
+  aes128_gcm_dec_spec_generated aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated
+  aes256_gcm_dec_alt_spec_generated aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated
+  aes256_gcm_enc_spec_generated vg_aes_gcm_prepare_aes_ffi
+  vg_aes_gcm_seal_contiguous_prepared_aes_ffi aapcs64_call.aesgcm aapcs64_call.ghashneon
+  aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmOpenTag witnesses rind.aarch64.aes_gcm_open_separate_tag; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6451,27 +6154,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag using witness.aesGcmOpenTag
 
-/-- info: 'rind.aarch64.aes_gcm_open_separate_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_open_separate_tag
+#bv_axioms aes_gcm_open_separate_tag aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi vg_aes_gcm_prepare_aes_ffi
+  aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmOpen witnesses rind.aarch64.aes_gcm_open; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6481,27 +6169,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_gcm_open using witness.aesGcmOpen
 
-/-- info: 'rind.aarch64.aes_gcm_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_open
+#bv_axioms aes_gcm_open aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi vg_aes_gcm_prepare_aes_ffi
+  aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.gcmNew witnesses rind.aarch64.gcm_key_new; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6510,14 +6183,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
 
-/-- info: 'rind.aarch64.gcm_key_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms gcm_key_new
+#bv_axioms gcm_key_new aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.gcmSeal witnesses rind.aarch64.gcm_key_seal; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6526,25 +6192,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness gcm_key_seal using witness.gcmSeal
 
-/-- info: 'rind.aarch64.gcm_key_seal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- vg_aes_gcm_prepare_aes_ffi,
- vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms gcm_key_seal
+#bv_axioms gcm_key_seal aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  vg_aes_gcm_prepare_aes_ffi vg_aes_gcm_seal_contiguous_prepared_aes_ffi aapcs64_call.aesgcm
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.gcmAppend witnesses rind.aarch64.gcm_key_seal_append_tag; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6553,25 +6205,11 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness gcm_key_seal_append_tag using witness.gcmAppend
 
-/-- info: 'rind.aarch64.gcm_key_seal_append_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- vg_aes_gcm_prepare_aes_ffi,
- vg_aes_gcm_seal_contiguous_prepared_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms gcm_key_seal_append_tag
+#bv_axioms gcm_key_seal_append_tag aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  vg_aes_gcm_prepare_aes_ffi vg_aes_gcm_seal_contiguous_prepared_aes_ffi aapcs64_call.aesgcm
+  aapcs64_call.ghashneon aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.gcmOpenTag witnesses rind.aarch64.gcm_key_open_separate_tag; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6581,27 +6219,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag using witness.gcmOpenTag
 
-/-- info: 'rind.aarch64.gcm_key_open_separate_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms gcm_key_open_separate_tag
+#bv_axioms gcm_key_open_separate_tag aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi vg_aes_gcm_prepare_aes_ffi
+  aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.gcmOpen witnesses rind.aarch64.gcm_key_open; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6611,27 +6234,12 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness gcm_key_open using witness.gcmOpen
 
-/-- info: 'rind.aarch64.gcm_key_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms gcm_key_open
+#bv_axioms gcm_key_open aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi vg_aes_gcm_prepare_aes_ffi
+  aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.sealSve2 witnesses rind.aarch64.chacha20_poly1305_seal_sve2_spec; outside facts: [∃ t,
    chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
@@ -11854,27 +11462,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness aes_gcm_open_panic_free using witness.aesGcmOpen
 
-/-- info: 'rind.aarch64.aes_gcm_open_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_open_panic_free
+#bv_axioms aes_gcm_open_panic_free aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi vg_aes_gcm_prepare_aes_ffi
+  aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesGcmOpenTag witnesses rind.aarch64.aes_gcm_open_separate_tag_panic_free; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -11884,27 +11477,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag_panic_free using witness.aesGcmOpenTag
 
-/-- info: 'rind.aarch64.aes_gcm_open_separate_tag_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_gcm_open_separate_tag_panic_free
+#bv_axioms aes_gcm_open_separate_tag_panic_free aes128_gcm_dec_alt_spec_generated
+  aes128_gcm_dec_spec_generated aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated
+  aes256_gcm_dec_alt_spec_generated aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated
+  aes256_gcm_enc_spec_generated ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi
+  vg_aes_gcm_prepare_aes_ffi aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon
+  aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.gcmOpen witnesses rind.aarch64.gcm_key_open_panic_free; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -11914,27 +11492,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness gcm_key_open_panic_free using witness.gcmOpen
 
-/-- info: 'rind.aarch64.gcm_key_open_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms gcm_key_open_panic_free
+#bv_axioms gcm_key_open_panic_free aes128_gcm_dec_alt_spec_generated aes128_gcm_dec_spec_generated
+  aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated aes256_gcm_dec_alt_spec_generated
+  aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated aes256_gcm_enc_spec_generated
+  ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi vg_aes_gcm_prepare_aes_ffi
+  aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon aapcs64_call.ghashpmull
+  aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.gcmOpenTag witnesses rind.aarch64.gcm_key_open_separate_tag_panic_free; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -11944,27 +11507,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag_panic_free using witness.gcmOpenTag
 
-/-- info: 'rind.aarch64.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes128_gcm_dec_alt_spec_generated,
- aes128_gcm_dec_spec_generated,
- aes128_gcm_enc_alt_spec_generated,
- aes128_gcm_enc_spec_generated,
- aes256_gcm_dec_alt_spec_generated,
- aes256_gcm_dec_spec_generated,
- aes256_gcm_enc_alt_spec_generated,
- aes256_gcm_enc_spec_generated,
- ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_prepared_aes_ffi,
- vg_aes_gcm_prepare_aes_ffi,
- aapcs64_call.aesgcm,
- aapcs64_call.compare,
- aapcs64_call.ghashneon,
- aapcs64_call.ghashpmull,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms gcm_key_open_separate_tag_panic_free
+#bv_axioms gcm_key_open_separate_tag_panic_free aes128_gcm_dec_alt_spec_generated
+  aes128_gcm_dec_spec_generated aes128_gcm_enc_alt_spec_generated aes128_gcm_enc_spec_generated
+  aes256_gcm_dec_alt_spec_generated aes256_gcm_dec_spec_generated aes256_gcm_enc_alt_spec_generated
+  aes256_gcm_enc_spec_generated ct_compare_bytes_spec_generated vg_aes_gcm_open_prepared_aes_ffi
+  vg_aes_gcm_prepare_aes_ffi aapcs64_call.aesgcm aapcs64_call.compare aapcs64_call.ghashneon
+  aapcs64_call.ghashpmull aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.chachaOpen witnesses rind.aarch64.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
