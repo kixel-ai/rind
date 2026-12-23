@@ -52,7 +52,6 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ replace the besp
 
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - guards the families that have not moved yet, and closes [#2552](https://github.com/kixel-ai/rind/issues/2552)
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - shares closed family call rules that sit directly on top of this generic descriptor
-- [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - records the "minimize untrusted Lean" goal in `AGENTS.md` and supplies the transitive hash-pinning registry
 - [Maintainer reviews and hash-pins the eligible tiny specs and minimal ABI axioms](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs off the two generic ABI rules instead of the bespoke binding files
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - houses the two generic calling-convention modules under `proofs/Foundations/`
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - supplies `SailRun`/`SailBlock`/`CallsRun` semantics composed under `Aapcs64` `CallDesc`

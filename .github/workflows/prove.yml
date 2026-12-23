@@ -118,6 +118,7 @@ on:
       - admin/hol-axioms-*
       - admin/hol-axioms*.toml
       - admin/hol_replays.py
+      - admin/s2n_fork.py
       - admin/test-hol-axioms
       - benchmarks/verified.toml
       - admin/upstream

@@ -15,11 +15,20 @@
 #   partial  ◐  a proof of a whole part of the code and not the rest, such as
 #               a verified routine under unverified glue, or verified glue
 #               over an unverified routine
-# A ✓ also needs every foundation it trusts to be audited and human-written
-# (maintainer, 2026-12-16): Lean and nanoda, Charon and Aeneas, HOL Light over
-# unmodified upstream audited models (such as s2n-bignum and mlkem-native),
-# Kraken, Arm ASL via Sail, SymCrypt, HACL* and Vale, fiat-crypto, and
-# aws-lc-verification.
+# A ✓ also needs every foundation it trusts to be audited and publicly
+# maintained with named human reviewers (maintainer, 2026-12-16 and
+# 2026-12-22): Lean, Charon and Aeneas, HOL Light over unmodified upstream
+# audited models (such as s2n-bignum and mlkem-native), Kraken, Arm ASL via
+# Sail, SymCrypt, HACL* and Vale, fiat-crypto, and aws-lc-verification
+# (proofs/docs/trust-base.md#upstream-foundations). A HOL Light theorem whose
+# proof or routine rind's s2n-bignum fork changes, or whose code rind rewrites
+# after the proof, is not upstream's.
+# Everything else a ✓ theorem's statement or axioms rest on is Lean of rind's
+# own, and needs the maintainer's signature in admin/lean_foundations.py's
+# HUMAN_REVIEWED_FOUNDATIONS, pinned to a SHA-256 of all it rests on
+# (maintainer, 2026-12-22, CONTRIBUTING.md#signed-foundations). A signed entry
+# is a foundation. AWAITING_HUMAN_REVIEW there lists the theorems whose ✓s
+# predate that rule and keep their marks until they are signed.
 # verified-garbage is not a foundation on its own unless its instruction models
 # are refined against an audited ISA and its specs are proven equivalent to
 # Rind/audited specs. Unaudited foundations—ungrounded VG or RindIsa models and
@@ -43,9 +52,8 @@
 #
 # Pieces smaller than that, such as field arithmetic under unverified point
 # formulas, and proofs of memory safety, panic freedom, or secret
-# independence alone earn no mark. Trusting a trivial quote-checked Aeneas
-# dispatch shim, a CPU check's result, or a compiler is documented on
-# /rigor#foundations and in proofs/docs/trust-base.md.
+# independence alone earn no mark. Trusting a CPU check's result or a compiler
+# is documented on /rigor#foundations and in proofs/docs/trust-base.md.
 # Where entries of different status cover the same operation on a host, the
 # report shows the strongest. A composite lists exact operation names in
 # needs. Its mark is the weakest of its own and those operations' marks for

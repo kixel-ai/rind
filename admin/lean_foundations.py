@@ -1,10 +1,17 @@
-"""Shared classification of unaudited Lean proof foundations.
+"""Shared classification of Lean proof foundations.
 
 Both `admin/lean_dependencies.py` (which enforces ✓ vs ? marks) and `admin/ledger`
 (which validates and publishes the TCB & Axiom Ledger) import this module so
-the list of unaudited proof trees, non-trivial LLM-written Rust hand-models and
-Rind-authored specs awaiting external grounding lives in one place.
+the list of unaudited proof trees, non-trivial LLM-written Rust hand-models,
+Rind-authored specs awaiting external grounding, and what the maintainer has
+signed lives in one place, which `.github/CODEOWNERS` protects.
 """
+
+import datetime
+import hashlib
+from pathlib import Path
+import re
+from typing import NamedTuple
 
 # Proof trees that do not count as audited foundations on their own:
 # - verified-garbage: LLM-generated ISA models, specs, and proofs; only rests on
@@ -24,11 +31,11 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 
 # Non-trivial LLM-written Rust hand-models and SIMD intrinsic models that force
 # ? until thinned/eliminated or audited: each computes something itself, as a
-# loop does. A quote-checked wrapper that never touches the data does not block:
-# one that only picks a function, passes arguments, maps errors, or retries with
-# fresh randomness, as the curve key redraws do (maintainer, 2026-12-22,
-# https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276).
-# /rigor#foundations documents those.
+# loop does. A quote-checked wrapper that never touches the data does not block
+# here: one that only picks a function, passes arguments, maps errors, or retries
+# with fresh randomness, as the curve key redraws do (maintainer, 2026-12-22,
+# https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276). It needs a
+# signature below instead, as every other foundation of rind's own does.
 # Lists each committed source, whose generated copy for another target counts too.
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
@@ -232,8 +239,259 @@ ENVIRONMENT = frozenset({
 INPUT_PRECONDITIONS: dict[str, str] = {}
 
 
+class Category(NamedTuple):
+    """One kind of foundation the maintainer signs."""
+
+    # Whether it is an axiom, which no other category covers, or a definition.
+    axiom: bool
+    # The most lines of hand-written Lean, without comments, its closure may
+    # hold, so that what is signed stays short enough to read.
+    lines: int
+    # Whether an entry must say what upstream text, at which commit or
+    # version, it restates.
+    upstream: bool
+    # The `module:declaration` keys an axiom's review may name.
+    scope: str | None
+    what: str
+
+
+# Each limit fits the largest closure of its kind, as measured on 2026-12-23,
+# and no more (maintainer, 2026-12-22): 171 lines for aarch64's AES-256-GCM
+# axiom, 125 for an ABI rule over the generic call descriptor, 216 for HACL*'s
+# AES, 95 for CBC, 103 for an X25519 shim and 178 for SHA-3's streaming state.
+# So rind's ML-DSA and SLH-DSA specs, at 353 and 461, need an audited source.
+CATEGORIES = {
+    "generated-hol-axiom": Category(
+        True, 200, True, r"Rind\.(X86_64|Aarch64)\.Generated\.\w+:rind\.(x86_64|aarch64)\.\w+",
+        "a HOL Light theorem admin/hol-axioms restates"),
+    "minimal-abi-axiom": Category(
+        True, 150, False, r"Rind\.(X86_64|Aarch64)\.Abi:rind\.(x86_64\.sysv_x86_64_call|aarch64\.aapcs64_call)\.\w+",
+        "one family of Rust calls into proven assembly"),
+    "transliterated-spec": Category(False, 250, True, None, "an upstream spec rewritten in Lean"),
+    "tiny-spec": Category(False, 100, True, None, "a standard's short definition, read against its text"),
+    "core-or-shim": Category(False, 150, False, None, "a model of Rust's core or a dispatch Aeneas cannot translate"),
+    "api-policy": Category(False, 100, True, None, "which inputs an API accepts"),
+    "routine-contract": Category(False, 200, False, None, "what a routine promises its caller"),
+}
+
+
+class Review(NamedTuple):
+    """The maintainer's signature on one declaration and everything under it."""
+
+    # The declaration and its module. A definition's covers every target's
+    # copy with the same digest. An axiom's covers only the one it names.
+    module: str
+    declaration: str
+    category: str
+    reviewer: str
+    # The day of the review, as YYYY-MM-DD.
+    date: str
+    # What `admin/lean_dependencies.py --foundations` prints for it.
+    sha256: str
+    # Why it says what it should.
+    justification: str
+    # What it restates and at which commit or version. An API policy names the
+    # source and version behind each clause.
+    upstream: str = ""
+
+    @property
+    def key(self):
+        return f"{self.module}:{self.declaration}"
+
+
+# Everything the maintainer has signed (maintainer, 2026-12-22,
+# https://github.com/kixel-ai/rind/pull/2593). A ✓ needs an entry here for each
+# declaration of rind's own that its theorems' statements, or the axioms under
+# their proofs, rest on. The digest covers the declaration, all it leads to, and
+# for a generated HOL Light axiom the Rust it binds, so changing any of that
+# voids the entry. Only a pull request @kixelated approves may add one
+# (CONTRIBUTING.md#signed-foundations). Never add, edit or re-hash an entry on
+# an agent's own judgment.
+HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = ()
+
+# The only account whose reviews count, which .github/CODEOWNERS also names.
+REVIEWERS = frozenset({"@kixelated"})
+
+# The theorems behind the ✓ entries that predate the signatures, which keep
+# their marks until the maintainer signs what they rest on. Only remove from
+# this list: every other ✓ needs its signatures first. It empties with
+# quest/m1/foundations/maintainer-review-current-checkmarks.md.
+AWAITING_HUMAN_REVIEW = frozenset({
+    "rind.aarch64.md5_context_spec",
+    "rind.aarch64.md5_digest_api_spec",
+    "rind.aarch64.sha3Family_fips202",
+    "rind.aarch64.sha3_family_context",
+    "rind.aarch64.sha3_family_digest",
+    "rind.aarch64.sha3_family_finish_reset",
+    "rind.aarch64.x25519_agree",
+    "rind.aarch64.x25519_from_scalar",
+    "rind.aarch64.x25519_generate",
+    "rind.aarch64.x25519_public_key",
+    "rind.aarch64.x25519_shared_secret",
+    "rind.armv7.md5_context_spec",
+    "rind.armv7.md5_digest_api_spec",
+    "rind.mcu.md5_context_spec",
+    "rind.mcu.md5_digest_api_spec",
+    "rind.portable.md5_context_spec",
+    "rind.portable.md5_digest_api_spec",
+    "rind.portable.sha3Family_fips202",
+    "rind.portable.sha3_family_context",
+    "rind.portable.sha3_family_digest",
+    "rind.portable.sha3_family_finish_reset",
+    "rind.x86_64.md5_context_spec",
+    "rind.x86_64.md5_digest_api_spec",
+    "rind.x86_64.sha3Family_fips202",
+    "rind.x86_64.sha3_family_context",
+    "rind.x86_64.sha3_family_digest",
+    "rind.x86_64.sha3_family_finish_reset",
+})
+
+# Lean vendored from upstream, by module, with the digest of the file reviewed
+# against upstream's. Each file's header names its source, commit and changes.
+# These need no signature, and any edit needs a new digest here.
+VENDORED_UPSTREAM = {
+    "Rind.SymCrypt.Clmul": "8080f9231f21479380de0f4e1250bd32e38d9f8eac3187e9e6eb5b9c2349d7c6",
+    "Rind.SymCrypt.Defs": "3911fb20682663e0340ec35519c74939e8c40d4e9ec5ba9c9815eb7db9e9f0e9",
+    "Rind.SymCrypt.MlKem": "4c648e93ad3cef40ad97dd617a2a9cdade6ccae545ae9df6370eb7c7d786e716",
+    "Rind.SymCrypt.MlKemNtt": "e437b3659116718a6f2f41104e94db454f9cb6794c26f4696d176bc8c379e3d3",
+    "Rind.SymCrypt.MlKemPolynomials": "025651461343039a6650053a26909cf27ed22f0b0b3a799984a6d0994abf516c",
+    "Rind.SymCrypt.NatBit": "630c013fe76f9a935afe54526f74477fc93b0ef1f7acf7bca139344be403f362",
+    "Rind.SymCrypt.Round": "cced1458225ed87cfb5d18c8f5a3e7d988a1dfbe0b41da018e54405622029c41",
+    "Rind.SymCrypt.Sha3": "ca702fd40a370357133b4df35f0df1fa15dd207e61127052e7ffe6f9dc2a8e01",
+    "Rind.SymCrypt.Xof": "1441c3d9e1e192530512d793976c3406f1b0950cecec641c0067c947fb36cee2",
+}
+
+# What no signature can stand in for: these need a proof against an audited
+# source (maintainer, 2026-12-21). Module prefixes, with why.
+UNSIGNABLE = (
+    ("Rind.Der", "DER specs must be proven equal to an audited one"),
+    ("Foundations.Isa", "ISA models must be refined against an audited one"),
+    ("RindIsa", "ISA models must be refined against an audited one"),
+    ("ArmPilot", "ISA models must be refined against an audited one"),
+    ("AvxIfma", "vendored LLM-generated code"),
+    ("Cosim", "vendored LLM-generated code"),
+    ("VerifiedGarbage", "vendored LLM-generated code"),
+    ("VgOwned", "vendored LLM-generated code"),
+    ("Curve25519Dalek", "externally unaudited proofs"),
+    ("ForHumans", "externally unaudited proofs"),
+    ("Proofs", "externally unaudited proofs"),
+    ("EllipticCurve", "externally unaudited specs"),
+)
+
+
+def unsignable(module) -> str | None:
+    """Why no signature can cover anything in `module`, or None."""
+    module = ".".join(map(str, module)) if not isinstance(module, str) else module
+    return next((why for prefix, why in UNSIGNABLE if module == prefix or module.startswith(prefix + ".")), None)
+
+
+def translated(module: tuple) -> bool:
+    """Whether Aeneas wrote `module` from rind's Rust. It is the code a theorem
+    is about, not something it trusts, so it needs no signature. `admin/ledger`
+    checks that no such file is hand-written."""
+    return module[0] == "Rind" and module[-1] in ("Funs", "Types")
+
+
+def check_reviews(reviews=None):
+    """Refuse a malformed or forbidden signature."""
+    reviews = HUMAN_REVIEWED_FOUNDATIONS if reviews is None else reviews
+    seen = set()
+    for r in reviews:
+        def fail(why):
+            raise ValueError(f"admin/lean_foundations.py: the review of {r.key} {why}")
+
+        if r.category not in CATEGORIES:
+            fail(f"has unknown category {r.category!r}")
+        if why := unsignable(r.module):
+            fail(f"is not allowed: {why}")
+        # Else a call's signature could clear an axiom no audited proof backs.
+        if (scope := CATEGORIES[r.category].scope) and not re.fullmatch(scope, r.key):
+            fail(f"cannot be a {r.category}, which is {CATEGORIES[r.category].what}")
+        if translated(tuple(r.module.split("."))) or r.module in VENDORED_UPSTREAM:
+            fail("is of a translation or vendored file, which needs none")
+        if r.reviewer not in REVIEWERS:
+            fail(f"is by {r.reviewer!r}, not {' or '.join(sorted(REVIEWERS))}")
+        try:
+            if datetime.date.fromisoformat(r.date).isoformat() != r.date:
+                raise ValueError
+        except ValueError:
+            fail(f"has no YYYY-MM-DD date but {r.date!r}")
+        if not re.fullmatch(r"[0-9a-f]{64}", r.sha256):
+            fail("has no SHA-256 digest")
+        if not r.justification.strip():
+            fail("gives no justification")
+        if CATEGORIES[r.category].upstream and not r.upstream.strip():
+            fail(f"names no upstream source, which a {r.category} needs")
+        if (r.key, r.sha256) in seen:
+            fail("is listed twice")
+        seen.add((r.key, r.sha256))
+
+
+def any_target(key):
+    """A `module:declaration` key with its target, if any, left open."""
+    return re.sub(rf"\b(Rind|rind)\.(?:{_TARGET})(?=\.)", r"\1.*", key)
+
+
+def signature(key, record, reviews=None):
+    """The review that covers a foundation's `record`, or None and why not. A
+    changed declaration, or a change to anything under it, has another digest."""
+    if "refused" in record:
+        return None, f"rests on {record['refused']}"
+    why = "has no review"
+    for r in HUMAN_REVIEWED_FOUNDATIONS if reviews is None else reviews:
+        category = CATEGORIES[r.category]
+        # An axiom speaks for one target's assembly, so no copy shares its review.
+        if not (r.key == key if record["axiom"] else any_target(r.key) == any_target(key)):
+            continue
+        if r.sha256 != record["sha256"]:
+            why = f"changed since its review of {r.date}"
+        elif category.axiom != record["axiom"]:
+            return None, f"is {'an axiom' if record['axiom'] else 'no axiom'}, so it cannot be a {r.category}"
+        elif record["lines"] > category.lines:
+            return None, f"rests on {record['lines']} lines, more than the {category.lines} a {r.category} may"
+        else:
+            return r, None
+    return None, why
+
+
+def unsigned(foundations, reviews=None):
+    """Why no review covers each of a theorem's `foundations` that none does."""
+    return {key: why for key, record in sorted(foundations.items()) if (why := signature(key, record, reviews)[1])}
+
+
+def full_theorems(entries):
+    """The theorems of every Rind entry that claims a ✓."""
+    return {t for e in entries if e["library"] == "rind" and e.get("status", "full") == "full" for t in e["theorems"]}
+
+
+def check_used(foundations, reviews=None):
+    """Refuse a review that covers none of the `foundations` a ✓ rests on, as
+    one does once anything under what it signed changes."""
+    for r in HUMAN_REVIEWED_FOUNDATIONS if reviews is None else reviews:
+        why = [signature(key, record, [r])[1] for key, record in foundations.items() if any_target(key) == any_target(r.key)]
+        if all(why):
+            raise ValueError(f"admin/lean_foundations.py: {r.key}, reviewed {r.date}, " + (why[0] if why else "is nothing a ✓ rests on"))
+
+
+def check_awaiting(entries, awaiting=None):
+    """Refuse a theorem spared a signature that no ✓ needs, which would spare
+    whatever later takes its name."""
+    awaiting = AWAITING_HUMAN_REVIEW if awaiting is None else awaiting
+    if stale := sorted(awaiting - full_theorems(entries)):
+        raise ValueError(f"admin/lean_foundations.py's AWAITING_HUMAN_REVIEW names theorems behind no ✓, so remove them: {', '.join(stale)}")
+
+
+def check_vendored(root: Path):
+    """Refuse a vendored upstream file whose content is not the one reviewed."""
+    for module, digest in VENDORED_UPSTREAM.items():
+        path = root / "proofs" / f"{module.replace('.', '/')}.lean"
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"{path} is not the vendored file admin/lean_foundations.py reviewed against upstream")
+
+
 # The directories under proofs/Rind/ that hold one target's proofs each.
 TARGETS = ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu")
+_TARGET = "|".join((*TARGETS, *map(str.lower, TARGETS)))
 
 
 def untargeted(name) -> str:

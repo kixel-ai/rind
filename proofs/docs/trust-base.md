@@ -1,11 +1,13 @@
 ## Trust base
 
-Beyond Lean's kernel, the items below. Those that trust a Rind-authored spec
+Beyond Lean's kernel and the [upstream foundations](#upstream-foundations), the items below. Those that trust a Rind-authored spec
 to transliterate a standard, rather than an audited upstream spec, are
 unaudited until a proof shows the spec equal to an audited one, as
 [`admin/lean_foundations.py`](../../admin/lean_foundations.py) records:
 `admin/bench-report` marks a theorem stated in one ? at best, however many
-vectors the spec passes.
+vectors the spec passes. Whatever of `proofs/`'s own a ✓ rests on also needs the
+maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
+[the ledger](../ledger/reviews.md) lists.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.
@@ -231,3 +233,31 @@ vectors the spec passes.
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.
+
+## Upstream foundations
+
+A ✓ may rest on these, each publicly maintained with named human reviewers.
+The last column samples 20 pull requests merged by rind's pin, the latest
+updated ones on GitHub as of 2026-12-23: how many someone other than the author
+approved, and who did most often. It is thinnest for Lean, fiat-crypto,
+sail-arm and SymCrypt.
+
+| Foundation | Owner | Revision, and what pins it | Review evidence |
+|---|---|---|---|
+| Lean | Lean FRO | [v4.36.0](https://github.com/leanprover/lean4/tree/v4.36.0), `proofs/lean-toolchain` | 3 of 20 approved; 4 of 20 merged by another maintainer (`TwoFX`, `hargoniX`, `Kha`) |
+| Mathlib | Lean community | [fc4f59e577fe](https://github.com/leanprover-community/mathlib4/tree/fc4f59e577feb1a4956671bc04ac18aaaf8cd842), `proofs/lake-manifest.json` | bors merges only what a [listed maintainer](https://leanprover-community.github.io/teams/maintainers.html) approves, so GitHub shows its pull requests as closed |
+| Aeneas | AeneasVerif | [b434e6e83413](https://github.com/AeneasVerif/aeneas/tree/b434e6e83413c88a359dd15a2068885ccc4744c2), `proofs/lakefile.toml` and `flake.nix` | 11 of 20 approved (`sonmarcho`, `oliver-butterley`, `Nadrieril`); 18 of 20 merged by another maintainer |
+| Charon | AeneasVerif | [d8d7ce8db0d3](https://github.com/AeneasVerif/charon/tree/d8d7ce8db0d39b017f79d139ecf838134e22c14e), Aeneas's `charon-pin` | 7 of 20 approved (`Nadrieril`, `N1ark`) |
+| Kraken | AeneasVerif | [2d43729d743c](https://github.com/AeneasVerif/kraken/tree/2d43729d743c5c28a1f66ccb71de275c95ddcc2e), `proofs/lakefile.toml` | 19 of 20 approved (`zrlk`, `protz`, `miriampolzer`) |
+| Arm ASL via Sail | REMS, from Arm's published ASL | [329d5009fe33](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8), `admin/import-sail` | 1 of all 8 approved; 6 of 8 merged by another maintainer (`bacam`, `bauereiss`, `Alasdair`) |
+| HOL Light | John Harrison | [a4e3638841f8](https://github.com/jrh13/hol-light/tree/a4e3638841f84c246c7fd58f092f1f2734a0514d), `flake.nix` | 9 of 20 approved, and `jrh13` merged all 20 |
+| s2n-bignum | AWS | [aa59eba476b9](https://github.com/awslabs/s2n-bignum/tree/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0), `thirdparty/s2n-bignum/RIND.md`, which lists the files rind's fork changes | 9 of 20 approved (`hanno-becker`, `jargh`, `aqjune-aws`) |
+| mlkem-native | Post-Quantum Cryptography Alliance | [e03f864b922a](https://github.com/pq-code-package/mlkem-native/tree/e03f864b922a3162f31f32d62b49080a4ad9919c), `admin/import-mlkem-native` | 20 of 20 approved (`hanno-becker`, `mkannwischer`) |
+| HACL* and Vale | Project Everest | [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446), `admin/import-hacl` | 19 of 20 approved (`R1kM`, `msprotz`, `protz`) |
+| fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd), `admin/import-fiat` | 1 of 20 approved; 9 of 20 merged by another maintainer (`JasonGross`, `andres-erbsen`) |
+| aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80), `admin/import-proof-quotes` | 20 of 20 approved (`andrewhop`, `justsmth`, `torben-hansen`) |
+| SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be), each file's header, and its digest in `admin/lean_foundations.py` | Microsoft reviews it internally: its commits name a merged pull request GitHub does not have |
+
+[nanoda](https://github.com/kixel-ai/nanoda) and
+[con-leche](https://github.com/leanprover/con-leche) recheck the Lean proofs on
+a schedule. No ✓ rests on them.

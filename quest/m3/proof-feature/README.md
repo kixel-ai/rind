@@ -4,7 +4,7 @@
 
 Add a `proof` Cargo feature to `rind` that restricts compilation and dispatch strictly to foundation-proven (`✓`) implementations, excludes unproven APIs at compile time via `#[cfg(not(feature = "proof"))]`, benchmarks both modes side-by-side if they diverge, and prepares `rind` and its adapters for the `default = ["proof", ...]` cutover in [proof-default-cutover](/quest/m3/proof-default-cutover.md) once TLS 1.3 and post-quantum fallbacks are foundation-proven.
 
-Non-goals: shipping new unproven fast paths behind `#[cfg(not(feature = "proof"))]` (`fast-unproven-splits.md` was dropped on 2026-12-22), keeping `proof` permanently opt-in, silently falling back to non-foundation code when `proof` is enabled, adding an `unproven` escape hatch that lets unproven algorithms sneak into a `proof` build via Cargo unification, or redefining which upstream projects qualify as foundations (settled in [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md)).
+Non-goals: shipping new unproven fast paths behind `#[cfg(not(feature = "proof"))]` (`fast-unproven-splits.md` was dropped on 2026-12-22), keeping `proof` permanently opt-in, silently falling back to non-foundation code when `proof` is enabled, adding an `unproven` escape hatch that lets unproven algorithms sneak into a `proof` build via Cargo unification, or redefining which upstream projects qualify as foundations (settled in [signed foundations](/CONTRIBUTING.md#signed-foundations)).
 
 ## Plan
 

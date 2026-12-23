@@ -145,7 +145,8 @@ Review a module that defines what a statement rests on before adding it to
 `admin/lean-reviewed`, which refuses any other, and list a Rind-authored spec's
 definitions in `SPECS_AWAITING_GROUNDING` until a proof shows it equal to an
 audited spec. Unknown sources block a ✓. Each line lists a module prefix
-followed by individual module names. Axioms require separate review.
+followed by individual module names. Axioms require separate review, and a ✓ the
+[maintainer's signatures](#signed-foundations) too.
 
 Stage any tracked file deletions before refreshing evidence so the Git index
 no longer lists the removed inputs. `just ci` checks the structure, checksum,
@@ -171,7 +172,7 @@ from the committed summary. If it wrote a changed file, review it and copy it
 into `benchmarks/` before rendering. Each theorem lists every blocker (a module, or
 `module:name` for a definition of a spec awaiting grounding) and every
 assumption with the theorems that discharge it.
-`admin/lean_dependencies.py --reach .tmp/prove/kernel-replay/dependencies <theorem>`
+`python3 admin/lean_dependencies.py --reach .tmp/prove/kernel-replay/dependencies <theorem>`
 prints the path to each blocker, and `docs/benchmarks.md` ranks them by the rows
 they hold back. Partial coverage still limits the mark.
 Run `admin/bench-report render` and commit the updated files.
@@ -186,6 +187,46 @@ A ✓ that reaches an upstream HOL Light theorem also needs a record of
 `admin/prove hol-light` running its proof in `benchmarks/hol-replays.json`,
 which `admin/bench-report` names the command for
 ([how it works](proofs/docs/hol-light.md#replayed-upstream-proofs)).
+
+## Signed foundations
+
+A ✓ still trusts some Lean that rind wrote: upstream theorems restated as axioms,
+upstream specs rewritten in Lean, models of Rust's `core`, and dispatch shims.
+The maintainer reads each one and signs it in `HUMAN_REVIEWED_FOUNDATIONS` in
+`admin/lean_foundations.py`, which defines the seven categories. `admin/ledger`
+and `admin/bench-report` refuse a ✓ without them.
+
+- **What needs one:** every declaration that a ✓ theorem's statement, or an axiom
+  its proof uses, rests on. Exempt are the libraries Lake pins, SymCrypt's
+  vendored specs, pinned by file digest, and Aeneas's translations, which are the
+  code being proven.
+- **What it covers:** a SHA-256 of the declaration and all it leads to, such as a
+  helper's body, an inductive type's constructors, or the manifest entry, Rust and
+  assembly a generated axiom speaks for. Changing any of it voids the signature.
+  Comments, variable names and proofs are free to change. One signature covers
+  every target's identical copy of a definition, but never another target's axiom.
+- **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
+  declaration's own text or its Rust. A change to its meaning from outside that
+  text, such as an `open` above it, waits for main's nightly replay, which fails.
+- **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
+  or more lines than its category allows. Those need a proof against an audited
+  source.
+
+To add a ✓, set its entry's status to full and run `just prove lean`. Then
+`python3 admin/lean_dependencies.py --foundations .tmp/prove/kernel-replay/dependencies`
+prints each foundation's digest and size and whether it is signed, and `--json`
+its text. Leave the entry `assumed` until the maintainer signs them all. Agents
+prepare the list, but never sign, edit or re-hash an entry on their own judgment.
+
+`.github/CODEOWNERS` lists the files that can change a mark or these rules, all
+owned by `@kixelated`. GitHub lets nobody approve their own pull request, so a
+bot account opens each one that edits them. The maintainer approves it, and
+the merge queue's App gets no bypass. `main`'s ruleset does not require that
+approval [yet](quest/m1/foundations/maintainer-review-current-checkmarks.md), so
+until then ask for it before queueing one.
+
+The theorems in `AWAITING_HUMAN_REVIEW` had their ✓ before this rule and keep it
+until signed. Only remove from that list.
 
 ## Windows
 

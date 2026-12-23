@@ -1,22 +1,30 @@
 #!/usr/bin/env python3
 """Exercise the dependency audit on real compiled types, bodies and proofs."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+from unittest.mock import patch
 
+import lean_dependencies
 from lean_dependencies import (
     Graph,
     audited_axioms,
     evidence_of,
+    hol_axioms,
     open_assumptions,
     reach_dependencies,
+    read_summary,
+    rust_binding,
+    source_file,
+    summary_text,
     valid_evidence,
     validate_reviewed_sources,
 )
-from lean_foundations import INPUT_PRECONDITIONS, unaudited_reason
+from lean_foundations import CATEGORIES, INPUT_PRECONDITIONS, Review, check_reviews, unaudited_reason, unsigned
 
 
 # Keep this check before the replay fixtures and before admin/prove starts the
@@ -495,3 +503,238 @@ for bad, message in [
         assert message in str(error)
     else:
         raise AssertionError(f"accepted {bad}")
+
+
+# Nobody can sign what has no text to read.
+rows = [(["Rind", "Api"], ["root"], "theorem", [["made"]], []), (["Rind", "Api"], ["made"], "definition", [], [])]
+unwritten = Graph(rows, {("Rind", "Api")}, set(), [(["Rind", "Api"], ["made"], None, [], "definition", [])])
+assert unwritten.foundations(("root",))["Rind.Api:made"]["refused"] == "a declaration with no source to read"
+
+# What a ✓ rests on needs a signature, which any change under it voids. The
+# second tree changes one thing beneath each of several foundations, and other
+# things that mean nothing to a reader, so the digests that move show both.
+signed_fixtures = {
+    "Aeneas.Std": "axiom Aeneas.Std.upstream : True",
+    "Rind.SymCrypt.Sha3": "def rind.symcrypt.sha3 (n : Nat) : Nat := n",
+    "Rind.Exec.Keccak": "def rind.spec.rotate (n : Nat) : Nat := n + 1\ndef rind.spec.keccak (n : Nat) : Nat := rind.spec.rotate n",
+    "Rind.Exec.Rsa": "def rind.spec.rsa.emsaPkcs1v15Encode (n : Nat) : Nat := n",
+    # A name inside another that is written apart, and a `match` that reuses one
+    # an unreached function made.
+    "Rind.Core": """def rind.core.min (a b : Nat) : Nat := if a < b then a else b
+def rind.core.Vec.as_mut (n : Nat) : Nat := n
+def rind.core.Vec (n : Nat) : Nat := rind.core.Vec.as_mut n
+def rind.core.first : Option Nat → Nat
+  | none => 0
+  | some n => n
+def rind.core.second : Option Nat → Nat
+  | none => 1
+  | some n => n""",
+    "Rind.X86_64.Types": "structure rind.x86_64.State where\n  words : Nat",
+    "Rind.X86_64.Funs": "import Rind.X86_64.Types\ndef rind.x86_64.permute (s : rind.x86_64.State) : rind.x86_64.State := s",
+    **{f"Rind.{t.capitalize()}.Policy": f"namespace rind.{t}\ninductive Hash where\n  | sha256\n  | sha384\n"
+       f"def KeyOk (n : Nat) : Hash → Prop\n  | .sha256 => 32 ≤ n\n  | .sha384 => 48 ≤ n\nend rind.{t}" for t in ("x86_64", "aarch64")},
+    "Rind.X86_64.Contract": "import Rind.X86_64.Funs\nimport Rind.Exec.Keccak\n"
+        "/-- A comment. -/\ndef rind.x86_64.Permutes (s : rind.x86_64.State) : Prop :=\n"
+        "  -- Another.\n  ∃ n, (rind.x86_64.permute s).words = rind.spec.keccak n",
+    "Rind.X86_64.Generated.S2nSha3": "import Rind.X86_64.Funs\nimport Rind.Exec.Keccak\n"
+        "axiom rind.x86_64.sha3_keccak_f1600_spec_generated (s : rind.x86_64.State) :\n"
+        "    (rind.x86_64.permute s).words = rind.spec.keccak s.words",
+    "Rind.CallDesc": "structure rind.abi.CallDesc where\n  reads : Nat\n  writes : Nat",
+    "Rind.X86_64.Abi": "import Rind.CallDesc\nnamespace rind.x86_64\nopen rind.abi\n"
+        "inductive SelectLinked : CallDesc → Prop where\n  | select (n : Nat) : SelectLinked ⟨n, n⟩\n"
+        "axiom sysv_x86_64_call.select {c : CallDesc} : SelectLinked c → c.reads = c.writes\nend rind.x86_64",
+    "RindIsa.X86_64.Step": "def RindIsa.step (n : Nat) : Nat := n",
+    "Rind.Der.Oid": "def rind.der.oid (n : Nat) : Nat := n",
+    "Rind.X86_64.Machine": "import RindIsa.X86_64.Step\ndef rind.x86_64.runs (n : Nat) : Nat := RindIsa.step n",
+    "Rind.X86_64.Api": """import Rind.X86_64.Policy
+import Rind.X86_64.Contract
+import Rind.X86_64.Generated.S2nSha3
+import Rind.X86_64.Abi
+import Rind.X86_64.Machine
+import Rind.Core
+import Rind.Exec.Rsa
+import Rind.SymCrypt.Sha3
+import Rind.Der.Oid
+namespace rind.x86_64
+theorem policy (k : Nat) (h : KeyOk k .sha256) : k = k := rfl
+theorem contract (s : State) : Permutes s := ⟨_, sha3_keccak_f1600_spec_generated s⟩
+theorem shim (a b : Nat) : core.min a b = core.min a b := rfl
+theorem written (n : Nat) (o : Option Nat) : core.Vec n = n ∧ core.second o = core.second o := ⟨rfl, rfl⟩
+theorem vendored (n : Nat) : symcrypt.sha3 n = n := rfl
+theorem encoded (n : Nat) : spec.rsa.emsaPkcs1v15Encode n = n := rfl
+theorem called (n : Nat) : n = n := sysv_x86_64_call.select (.select n)
+theorem der (n : Nat) : rind.der.oid n = n := rfl
+theorem isa (n : Nat) : runs n = n := rfl
+end rind.x86_64""",
+    "Rind.Aarch64.Api": "import Rind.Aarch64.Policy\n"
+        "theorem rind.aarch64.policy (k : Nat) (h : rind.aarch64.KeyOk k .sha256) : k = k := rfl",
+}
+signed_changes = {
+    # A helper's body, a constructor's type, one structure's fields in another
+    # order, and an inductive type's constructors in another.
+    "Rind.Exec.Keccak": [("n + 1", "n + 2")],
+    "Rind.X86_64.Abi": [("⟨n, n⟩", "⟨n + 0, n⟩")],
+    "Rind.CallDesc": [("  reads : Nat\n  writes : Nat", "  writes : Nat\n  reads : Nat")],
+    "Rind.X86_64.Policy": [("| sha256\n  | sha384\n", "| sha384\n  | sha256\n")],
+    # Comments, variables' names, a proof and the code under proof.
+    "Rind.X86_64.Contract": [("A comment", "Its comment"), ("Another", "One more")],
+    "Rind.Core": [("(a b : Nat) : Nat := if a < b then a else b", "(x y : Nat) : Nat := if x < y then x else y")],
+    "Rind.Aarch64.Api": [(":= rfl", ":= Eq.refl k")],
+    "Rind.X86_64.Funs": [("State := s", "State := ⟨s.words⟩")],
+}
+# Each foundation, its category, and whether the second tree voids its review.
+signed_expected = {
+    "Rind.X86_64.Policy:rind.x86_64.KeyOk": ("api-policy", True),
+    "Rind.X86_64.Policy:rind.x86_64.Hash": ("api-policy", True),
+    "Rind.Aarch64.Policy:rind.aarch64.KeyOk": ("api-policy", False),
+    "Rind.Aarch64.Policy:rind.aarch64.Hash": ("api-policy", False),
+    "Rind.X86_64.Contract:rind.x86_64.Permutes": ("routine-contract", True),
+    "Rind.Exec.Keccak:rind.spec.keccak": ("transliterated-spec", True),
+    "Rind.Exec.Keccak:rind.spec.rotate": ("transliterated-spec", True),
+    "Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated": ("generated-hol-axiom", True),
+    "Rind.Core:rind.core.min": ("core-or-shim", False),
+    "Rind.Core:rind.core.Vec": ("core-or-shim", False),
+    "Rind.Core:rind.core.Vec.as_mut": ("core-or-shim", False),
+    "Rind.Core:rind.core.second": ("core-or-shim", False),
+    "Rind.Core:rind.core.first.match_1": ("core-or-shim", False),
+    "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode": ("tiny-spec", False),
+    "Rind.CallDesc:rind.abi.CallDesc": ("core-or-shim", True),
+    "Rind.X86_64.Abi:rind.x86_64.SelectLinked": ("core-or-shim", True),
+    "Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select": ("minimal-abi-axiom", True),
+}
+# Those no signature reaches: a DER spec, an ISA model, and what names one.
+signed_refused = {
+    "Rind.Der.Oid:rind.der.oid", "RindIsa.X86_64.Step:RindIsa.step", "Rind.X86_64.Machine:rind.x86_64.runs",
+}
+signed_roots = {
+    *(f"rind.x86_64.{n}" for n in ("policy", "contract", "shim", "written", "vendored", "encoded", "called", "der", "isa")),
+    "rind.aarch64.policy",
+}
+
+
+def signed_tree(root, changes):
+    """Build and replay one version of the fixtures."""
+    env = dict(os.environ, LEAN_PATH=str(root), ELAN_TOOLCHAIN=toolchain.read_text().strip())
+    (root / "roots").write_text("\n".join(sorted(signed_roots)) + "\n")
+    (root / "allowed").write_text(
+        '["Aeneas","Std","upstream"]\n["rind","x86_64","sha3_keccak_f1600_spec_generated"]\n["rind","x86_64","sysv_x86_64_call","select"]\n'
+    )
+    for module, body in signed_fixtures.items():
+        for old, new in changes.get(module, []):
+            assert body.count(old) == 1, (module, old)
+            body = body.replace(old, new)
+        # As in proofs/, where some libraries keep their sources in a directory.
+        path, built = root / source_file(module.split(".")), root.joinpath(*module.split(".")).with_suffix(".olean")
+        for file in (path, built):
+            file.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body + "\n")
+        subprocess.run(["lean", "-Dlinter.unusedVariables=false", "-o", built, path], cwd=root, env=env, check=True)
+    subprocess.run(
+        ["lean", "--run", replay, "--allowed-axioms=allowed", "--dependencies=.", "--roots=roots", "--describe=roots",
+         *signed_fixtures], cwd=root, env=env, check=True,
+    )
+
+
+def signed_evidence(root, reviews):
+    return evidence_of(
+        root, signed_roots, {tuple(m.split(".")) for m in signed_fixtures if not m.startswith("RindIsa")},
+        {(("Rind", "X86_64", "Generated", "S2nSha3"), ("rind", "x86_64", "sha3_keccak_f1600_spec_generated"))},
+        signing=signed_roots, reviews=reviews, sources=root,
+    )[0]
+
+
+def foundations_in(evidence):
+    return {k: r for e in evidence.values() for k, r in e["foundations"].items()}
+
+
+def refused(call, message):
+    try:
+        call()
+    except ValueError as error:
+        assert message in str(error), error
+    else:
+        raise AssertionError(f"accepted what {message!r} refuses")
+
+
+with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as after:
+    before, after = Path(before), Path(after)
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(signed_tree, (before, after), ({}, signed_changes)))
+    evidence = signed_evidence(before, ())
+    records = foundations_in(evidence)
+    # Nothing else blocks: not the translation, the vendored spec, the library.
+    assert records.keys() == signed_expected.keys() | signed_refused, records.keys() ^ (signed_expected.keys() | signed_refused)
+    assert evidence["rind.x86_64.vendored"]["foundations"] == {}
+    # A theorem answers for what its proof's axioms state, not just its own statement.
+    assert {k.partition(":")[2] for k in evidence["rind.x86_64.called"]["foundations"]} == {
+        "rind.x86_64.sysv_x86_64_call.select", "rind.x86_64.SelectLinked", "rind.abi.CallDesc"}
+    assert records["Rind.Exec.Keccak:rind.spec.rotate"]["source"] == "def rind.spec.rotate (n : Nat) : Nat := n + 1"
+    assert records["RindIsa.X86_64.Step:RindIsa.step"]["source"] == "def RindIsa.step (n : Nat) : Nat := n"
+    # What Lean made shows the function that made it, whose lines are not its own.
+    made = records["Rind.Core:rind.core.first.match_1"]
+    assert made["source"].startswith("def rind.core.first ") and made["lines"] == 0, made
+    # Its own three lines, not its comment, and the two under it.
+    assert records["Rind.X86_64.Contract:rind.x86_64.Permutes"]["lines"] == 4
+
+    def review(key, category):
+        module, _, declaration = key.partition(":")
+        return Review(module, declaration, category, "@kixelated", "2026-12-23", records[key]["sha256"], "a fixture", "a source")
+
+    reviews = {key: review(key, category) for key, (category, _) in signed_expected.items()}
+    check_reviews(reviews.values())
+    assert {r.category for r in reviews.values()} == CATEGORIES.keys()
+    assert unsigned(records, reviews.values()).keys() == signed_refused
+    # An unlisted declaration of any kind is unsigned, but one review covers
+    # every target's copy of a definition.
+    for key in signed_expected:
+        rest = [r for k, r in reviews.items() if k != key]
+        copied = ".Policy:" in key
+        assert unsigned(records, rest).keys() == signed_refused | (set() if copied else {key}), key
+    assert unsigned(records, [r for k, r in reviews.items() if ".Policy:" not in k]).keys() == signed_refused | {
+        k for k in signed_expected if ".Policy:" in k}
+
+    # A signature stands in for an audited source only where the category says.
+    blockers = {t.rpartition(".")[2]: e["blockers"] for t, e in evidence.items() if "x86_64" in t}
+    assert blockers["called"] == ["Rind.X86_64.Abi"]
+    assert blockers["encoded"] == ["Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"]
+    signed = signed_evidence(before, tuple(reviews.values()))
+    assert foundations_in(signed) == records
+    assert {t: e["blockers"] for t, e in signed.items() if e["blockers"]} == {
+        "rind.x86_64.der": ["Rind.Der.Oid"], "rind.x86_64.isa": ["RindIsa.X86_64.Step"]}
+    wrong = {**reviews, (key := "Rind.Exec.Rsa:rind.spec.rsa.emsaPkcs1v15Encode"): review(key, "core-or-shim")}
+    assert signed_evidence(before, tuple(wrong.values()))["rind.x86_64.encoded"]["blockers"]
+
+    changed = foundations_in(signed_evidence(after, tuple(reviews.values())))
+    assert changed.keys() == records.keys()
+    assert {k for k in signed_expected if changed[k]["sha256"] != records[k]["sha256"]} == {
+        k for k, (_, voided) in signed_expected.items() if voided}
+    void = unsigned(changed, reviews.values())
+    assert void["Rind.X86_64.Abi:rind.x86_64.sysv_x86_64_call.select"] == "changed since its review of 2026-12-23"
+    assert void["Rind.Der.Oid:rind.der.oid"].startswith("rests on Rind.Der.Oid: DER specs")
+    # So the blockers a review cleared are back.
+    assert signed_evidence(after, tuple(reviews.values()))["rind.x86_64.called"]["blockers"] == ["Rind.X86_64.Abi"]
+
+    # The digest of a generated axiom also covers the Rust it speaks for.
+    axiom = "Rind.X86_64.Generated.S2nSha3:rind.x86_64.sha3_keccak_f1600_spec_generated"
+    with patch.object(lean_dependencies, "rust_binding", lambda name: ["another asm! block"]):
+        rebound = foundations_in(signed_evidence(before, ()))
+    assert {k for k in records if rebound[k]["sha256"] != records[k]["sha256"]} == {axiom}
+
+    # What the replay writes, the offline checks read back.
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "summary.json"
+        path.write_text(text := summary_text("0" * 64, signed))
+        assert read_summary(signed_roots, check_inputs=False, path=path) == signed
+        path.write_text(text.replace("n + 1", "n + 3"))
+        refused(lambda: read_summary(signed_roots, check_inputs=False, path=path), "invalid Lean evidence")
+
+# Every generated axiom's binding names the wrapper its manifest does.
+for name, entry in hol_axioms().items():
+    assert entry["wrapper"].rpartition("::")[2] in next(iter(rust_binding(name)[1].values())), name
+
+# An upstream theorem counts only as upstream proves it, of its own code.
+# admin/ledger-test covers each reason alone.
+trusted = {name for _, name in audited_axioms()}
+assert ("rind", "x86_64", "sha3_keccak_f1600_spec_generated") in trusted
+assert trusted.isdisjoint({("rind", "x86_64", n) for n in (
+    "mlkem_reduce_generated", "mlkem_tobytes_generated", "bignum_mul_p521_spec_generated")})

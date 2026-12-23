@@ -8,7 +8,7 @@ Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their
 
 ## Plan
 
-Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust hand-models and SIMD intrinsic models force `?` until thinned/eliminated or audited, while trivial quote-checked Aeneas dispatch shims stay documented on `/rigor#foundations` (amended by the 2026-12-22 `✓` audit in [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md): reached dispatch shims require hash-pinned sign-off in `HUMAN_REVIEWED_FOUNDATIONS`; originally rejected: allowing large hand-models under `✓`; blocking `✓` on trivial dispatch shims).
+Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust hand-models and SIMD intrinsic models force `?` until thinned/eliminated or audited, while trivial quote-checked Aeneas dispatch shims stay documented on `/rigor#foundations` (amended by the 2026-12-22 `✓` audit, [signed foundations](/CONTRIBUTING.md#signed-foundations): reached dispatch shims require hash-pinned sign-off in `HUMAN_REVIEWED_FOUNDATIONS`; originally rejected: allowing large hand-models under `✓`; blocking `✓` on trivial dispatch shims).
 
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
 
@@ -103,4 +103,3 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 - [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, `Neon.lean`, `set_row`, and the SIMD kernel hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire the remaining non-computing API wrappers and Argon2's raw-pointer memory
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - quarantines any remaining models under `proofs/Foundations/RustModels/`
-- [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - requires hash-pinned sign-off for any remaining non-computing shim reached by `✓`

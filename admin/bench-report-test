@@ -20,6 +20,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import lean_foundations
+
 # The script has no .py name to cache bytecode under.
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -702,18 +704,29 @@ class Cleanup(unittest.TestCase):
             self.check("report.json")
 
 
-def evidence(*blockers, assumes=()):
-    return {"blockers": list(blockers), "assumes": list(assumes)}
+def evidence(*blockers, assumes=(), foundations=None):
+    return {
+        "blockers": list(blockers), "assumes": list(assumes),
+        **({} if foundations is None else {"foundations": foundations}),
+    }
 
 
 # rind.open assumes what rind.proof proves, and rind.circular only by assuming it.
 RUNS = {"assumption": "RunsX", "by": ["rind.proof", "rind.circular"]}
+# rind.signs rests on a definition of rind's own, and rind.unlisted on what no replay has listed.
+HOL_X25519 = "Rind.HolX25519:rind.spec.hol.clamp"
+FOUNDATION = {
+    "axiom": False, "lines": 3, "sha256": "5" * 64,
+    "source": next(line for line in pathlib.Path(HERE, "../proofs/Rind/HolX25519.lean").read_text().splitlines() if line.startswith("def ")),
+}
 EVIDENCE = {
-    "rind.ok": evidence(),
+    "rind.ok": evidence(foundations={}),
     "rind.bad": evidence("VerifiedGarbage.Spec", "VgOwned.Model"),
-    "rind.open": evidence(assumes=[RUNS]),
-    "rind.proof": evidence(),
-    "rind.circular": evidence(assumes=[RUNS]),
+    "rind.open": evidence(assumes=[RUNS], foundations={}),
+    "rind.proof": evidence(foundations={}),
+    "rind.circular": evidence(assumes=[RUNS], foundations={}),
+    "rind.signs": evidence(foundations={HOL_X25519: FOUNDATION}),
+    "rind.unlisted": evidence(),
 }
 
 
@@ -774,6 +787,46 @@ class Verified(unittest.TestCase):
                 self.load(self.entry(theorems=theorems))
         table = self.load(self.entry(theorems='["rind.open", "rind.proof", "rind.circular"]'))
         self.assertEqual(table[0]["blockers"], [])
+
+    def test_a_full_mark_needs_the_maintainers_signatures(self):
+        module, _, declaration = HOL_X25519.partition(":")
+        review = lean_foundations.Review(module, declaration, "transliterated-spec", "@kixelated", "2026-12-23",
+                                         FOUNDATION["sha256"], "It is HOL Light's.", "s2n-bignum at 1234")
+        entry = self.entry(theorems='["rind.signs"]')
+
+        def signed(*reviews):
+            return mock.patch.object(lean_foundations, "HUMAN_REVIEWED_FOUNDATIONS", reviews)
+
+        with signed(), self.assertRaisesRegex(SystemExit, rf"maintainer's signature.*\n  {HOL_X25519} has no review"):
+            self.load(entry)
+        # Short of a ✓, nothing needs one.
+        self.load(self.entry(theorems='["rind.signs"]', status='"assumed"', note='"unsigned"'))
+        with signed(review._replace(sha256="6" * 64)), self.assertRaisesRegex(SystemExit, "changed since its review of 2026-12-23"):
+            self.load(entry)
+        with signed(review):
+            table = self.load(entry)
+            # An edit voids it before any replay runs.
+            with mock.patch.dict(FOUNDATION, source=FOUNDATION["source"] + " + 1"), \
+                    self.assertRaisesRegex(SystemExit, "changed since the last replay"):
+                self.load(entry)
+        data = br.site_data({}, None, table, [])
+        self.assertEqual(data["verified"][0]["foundations"], [HOL_X25519])
+        self.assertNotIn("awaiting_review", data["verified"][0])
+        self.assertEqual(data["foundations"][HOL_X25519], {
+            "module": module, "declaration": declaration, "category": "transliterated-spec", "reviewer": "@kixelated",
+            "date": "2026-12-23", "sha256": FOUNDATION["sha256"], "justification": "It is HOL Light's.",
+            "upstream": "s2n-bignum at 1234", "lines": 3, "source": FOUNDATION["source"],
+        })
+
+    def test_only_a_listed_theorem_awaits_its_signatures(self):
+        entry = self.entry(theorems='["rind.unlisted"]')
+        with self.assertRaisesRegex(SystemExit, "no replay has listed what rind.unlisted rests on"):
+            self.load(entry)
+        with mock.patch.object(br, "AWAITING_HUMAN_REVIEW", {"rind.unlisted"}):
+            data = br.site_data({}, None, self.load(entry), [])
+            self.assertIs(data["verified"][0]["awaiting_review"], True)
+            with self.assertRaisesRegex(SystemExit, HOL_X25519):
+                self.load(self.entry(theorems='["rind.unlisted", "rind.signs"]'))
 
     def test_the_evidence_writes_the_note(self):
         def note(**fields):
@@ -860,7 +913,7 @@ class Verified(unittest.TestCase):
                 for problem in ["checksum", "roots", "inputs", "verdict", "valid"]:
                     inputs = ("b" if problem == "inputs" else "a") * 64
                     reasons = {"rind.other" if problem == "roots" else "rind.ok":
-                               evidence("Unaudited") if problem == "verdict" else evidence()}
+                               evidence("Unaudited") if problem == "verdict" else evidence(foundations=[])}
                     body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
                     if problem == "checksum":
                         body["checksum"] = "0" * 64

@@ -169,7 +169,7 @@ proofs' `maxInput`, less the bytes `H_msg`, HMAC, and the API's prefix add.
 `benchmarks/verified.toml` registers key generation, signing and verification
 as `assumed` on x86_64, aarch64, armv7 and the portable backend. On every
 backend, `Rind.SlhDsa`, rind's own FIPS 205 spec, holds them short of a ✓: no
-audited, human-written FIPS 205 spec exists to prove it equal to
+audited FIPS 205 spec exists to prove it equal to
 ([spec grounding](/quest/m2/tcb/spec-grounding/slh-dsa.md)). armv7 also rests
 on the AArch32 model, which rind wrote, under the HOL Light proofs of its
 SHA-256, SHA-512 and Keccak-f in `Rind/Armv7/Generated/HolLight.lean`.

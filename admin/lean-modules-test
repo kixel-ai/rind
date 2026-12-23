@@ -23,7 +23,7 @@ scratch.mkdir(exist_ok=True)
 with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
-    for script in ("prove", "lean-modules", "lean-copies", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean-copies", "lean_source.py", "lean_axioms.py", "lean_foundations.py", "s2n_fork.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
     (root / "admin/lean-copies").chmod(0o755)
 

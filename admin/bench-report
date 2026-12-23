@@ -104,7 +104,8 @@ import tomllib
 _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
-from lean_dependencies import open_assumptions, read_summary, theorem_roots
+from lean_dependencies import edited, open_assumptions, read_summary, theorem_roots
+from lean_foundations import AWAITING_HUMAN_REVIEW, signature, unsigned
 
 import hol_replays
 
@@ -1902,6 +1903,9 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
                 blockers.setdefault(f"{UNPROVEN}{why}", f"{name} assumes {why}, which no theorem of the entry proves")
         if status_of(e) == "full" and blockers:
             fail(f"{shown_path(path)}: entry {i}: {blockers[min(blockers)]}, mark it assumed with a note")
+        if status_of(e) == "full":
+            e["awaiting"] = not AWAITING_HUMAN_REVIEW.isdisjoint(e["theorems"])
+            e["reviews"] = signed_foundations(e["theorems"], evidence, f"{shown_path(path)}: entry {i}")
         e["blockers"] = sorted(blockers)
         # The evidence says why better than prose that outlives it.
         if status_of(e) == "assumed" and blockers:
@@ -1910,6 +1914,34 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         if "note" not in e and status_of(e) != "full":
             fail(f"{shown_path(path)}: entry {i}: nothing blocks it, so it needs a note saying why it falls short of a ✓")
     return entries
+
+
+def signed_foundations(theorems, evidence, where):
+    """The maintainer's review of each foundation a ✓'s theorems rest on, as
+    the site shows it, refusing a ✓ on one that lacks a current one."""
+    found = {}
+    for name in theorems:
+        if name in AWAITING_HUMAN_REVIEW:
+            continue
+        if "foundations" not in evidence[name]:
+            fail(f"{where}: no replay has listed what {name} rests on; run admin/prove lean")
+        found |= evidence[name]["foundations"]
+    if missing := unsigned(found) | edited(found):
+        fail(
+            f"{where}: a ✓ needs the maintainer's signature on all its theorems rest on, so mark it assumed with a note until it "
+            "has them (CONTRIBUTING.md#signed-foundations):\n" + "\n".join(f"  {key} {why}" for key, why in sorted(missing.items()))
+        )
+    return {
+        key: {
+            **{k: v for k, v in signature(key, record)[0]._asdict().items() if v},
+            # A review may name another target's copy, so show this one's.
+            "module": key.partition(":")[0],
+            "declaration": key.partition(":")[2],
+            "lines": record["lines"],
+            "source": record["source"],
+        }
+        for key, record in sorted(found.items())
+    }
 
 
 def check_replays(entries, path):
@@ -3267,9 +3299,13 @@ def site_data(hosts, tiers, verified, gaps):
                 **({"note": e["note"]} if "note" in e else {}),
                 "proof": e["proof"],
                 "link": e["link"],
+                **({"foundations": list(e["reviews"])} if "reviews" in e else {}),
+                **({"awaiting_review": True} if e.get("awaiting") else {}),
             }
             for e in verified
         ],
+        # What the maintainer signed for the entries above, by the names they list.
+        "foundations": {key: review for e in verified for key, review in e.get("reviews", {}).items()},
     }
     if tiers is not None:
         order = tier_columns(tiers)

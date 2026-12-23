@@ -5,7 +5,9 @@ README.md
 docs/benchmarks.md
 docs/migrating/guide.md
 admin/bench-report
+admin/lean_foundations.py
 benchmarks/gaps.toml
+benchmarks/lean-proofs.json
 benchmarks/verified.toml
 benchmarks/data/azure-arm.json
 benchmarks/data/azure-x64.json

@@ -83,7 +83,7 @@ BLs. `callsCall` builds such a call from a RindIsa entry, frame and output.
    `admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
    [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
    hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
-   [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md);
+   [signed foundations](/CONTRIBUTING.md#signed-foundations);
    Sail leakage claims feed the separate constant-time badge/column in
    [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
    Keep the existing marks until then.
