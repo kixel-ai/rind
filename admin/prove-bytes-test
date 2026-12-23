@@ -251,7 +251,7 @@ class CallDescTests(unittest.TestCase):
         for old, new in refused:
             with self.subTest(refused=new):
                 self.assertIn(old, source)
-                with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention)"):
+                with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature)"):
                     describe(source.replace(old, new, 1))
         for old, new, line in changed:
             with self.subTest(changed=new):
@@ -289,7 +289,7 @@ class CallDescTests(unittest.TestCase):
             ("z: &mut [u64; 18]", "z: &mut [u32; 18]"),
             ("z: &mut [u64; 18]", "z: &[u64; 18]"),
             ("z: *mut [u64; 18]", "z: *mut [u64; 12]"),
-            ("index: u8", "index: u32"),
+            ("index: u8", "index: u16"),
             ("u64::from(index)", "index"),
             ("(z, table.as_ptr(), u64::from(index))", "(z, table.as_ptr())"),
             ("table.as_ptr()", "z"),
@@ -298,6 +298,59 @@ class CallDescTests(unittest.TestCase):
             ("#[unsafe(naked)]", ""),
         ], changed=[
             ("index: u8) {\n    assert!", "index: u8, other: u8) {\n    assert!", "(index other : U8)"),
+            ("index: u8", "index: u32", "(index : U32)"),
+        ])
+
+    def test_aes_macros(self):
+        """The AES routines and their wrappers are functions macros write."""
+        root = ROOT / "rind/src/low/aarch64"
+        sources = {name: (root / f"{name}.rs").read_text() for name in ("aes", "aes_cbc", "aes_ctr")}
+
+        def check(module, call, **cases):
+            with tempfile.TemporaryDirectory() as tmp:
+                low = Path(tmp) / "rind/src/low/aarch64"
+                low.mkdir(parents=True)
+                for name, source in sources.items():
+                    (low / f"{name}.rs").write_text(source)
+
+                def describe(text):
+                    (low / f"{module}.rs").write_text(text)
+                    with patch.dict(self.bindings["aes"].__globals__, ROOT=Path(tmp)):
+                        return self.bindings["aes"]()[call].definition(f"{call}Call")
+
+                self.check(sources[module], describe, arch="Aarch64", **cases)
+
+        check("aes", "aes128Block", refused=[
+            ("type RoundKey = [u8; 16]", "type RoundKey = [u8; 32]"),
+            ("out: &mut [u8; 16],", "out: *mut [u8; 16],"),
+            ("($name:ident, $keys:literal)", "($name:ident, $keys:expr)"),
+            ("aes_encrypt_kernel!(aes128_block_asm, 11);", ""),
+        ], changed=[
+            ("(aes128_block_asm, 11)", "(aes128_block_asm, 12)", "(round_keys : Std.Array (Std.Array U8 16#usize) 12#usize)"),
+            ("block: &[u8; 16],\n            round_keys: &[RoundKey; $keys],",
+             "round_keys: &[RoundKey; $keys],\n            block: &[u8; 16],", "(.x0, .ref (bytes round_keys))"),
+        ])
+        # The caller promises nothing about a buffer it never wrote, and the
+        # function must return just that buffer.
+        check("aes", "aes128Expand", refused=[
+            ("MaybeUninit::uninit()", "MaybeUninit::zeroed()"),
+            ("aes128_expand_asm(key, &mut out)", "aes128_expand_asm(key, key)"),
+            ("aes128_expand_asm(key, &mut out)", "aes128_expand_asm(&mut out, key)"),
+            ("-> [RoundKey; 11]", "-> [RoundKey; 12]"),
+            ("out: &mut core::mem::MaybeUninit<[RoundKey; 11]>", "out: &mut [RoundKey; 11]"),
+            ("unsafe fn aes128_expand(", "fn aes128_expand("),
+        ])
+        check("aes_ctr", "aes128Ctr8", refused=[
+            ("u64::from(counter)", "counter"),
+            ("chunks.len(),", "nonce.len(),"),
+            ("chunks: &mut [[u8; 128]]", "chunks: &mut [[u8; 64]]"),
+            ("unsafe fn $name(", "fn $name("),
+            ("use super::aes::{", "use super::other::{"),
+        ])
+        check("aes_cbc", "aes128CbcEncrypt", refused=[
+            ("blocks.as_mut_ptr()", "blocks.as_ptr()"),
+            ("fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {",
+             "fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {\n            if blocks.is_empty() { return; }"),
         ])
 
     def test_inline_block(self):
@@ -388,7 +441,8 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 bindings["emit"](
                     out, bindings["rsa_arm"](), sha_calls, sha2_calls, rsa_calls, powers, compare_blocks,
                     {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
-                    copy_row_call, point_select_call, arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
+                    copy_row_call, point_select_call, bindings["aes"](), arm_mix, x86_mix, affine_calls, chacha_call,
+                    bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     permute_call, store_call, sha256x8_call,
                 )

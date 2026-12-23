@@ -20,7 +20,7 @@ local notation "P" => Polynomial (ZMod 2)
 set_option maxRecDepth 20000
 
 namespace rind.aarch64.short
-open rind.aarch64.aes
+open rind.aarch64.aes hiding Keys
 
 open rind.aarch64.pmull
 

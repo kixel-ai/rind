@@ -118,15 +118,10 @@ and the final RET. It derives x30 preservation from `Post.abi`
 and execution determinism. Public-equivalent calls have the same fetch
 and data traces in the machines' own word-by-word runs, each returning
 its own digest with the model's memory and ABI guarantees.
-[AesCtr8Sail.lean](../Rind/Aarch64/AesCtr8Sail.lean) lifts the three AES-CTR
-loop kernels the same way, through `proven_loaded`: calls that agree on the
-pointers and chunk count fetch the same PCs and append the same data
-addresses, each XORing its own keystream into its own chunks.
-[AesCbcSail.lean](../Rind/Aarch64/AesCbcSail.lean) lifts CBC encryption for
-all three key sizes through RET with the same guarantees for calls that
-agree on the pointers and block count. [AesBlockSail.lean](../Rind/Aarch64/AesBlockSail.lean)
-lifts the single-block and forward and inverse schedule kernels, and
-[AesCbcDecSail.lean](../Rind/Aarch64/AesCbcDecSail.lean) lifts CBC decryption.
+[AesSail.lean](../Rind/Aarch64/AesSail.lean) lifts the 21 AES kernels the
+same way: single blocks, both key schedules, CTR and CBC. Calls that agree on
+the pointers and the block or chunk count fetch the same PCs and append the
+same data addresses, whatever their keys and data.
 [GhashPmullSail.lean](../Rind/Aarch64/GhashPmullSail.lean) and
 [GhashNeonSail.lean](../Rind/Aarch64/GhashNeonSail.lean) lift both GHASHes'
 key setup and update, for calls that agree on the pointers and length.
@@ -367,8 +362,9 @@ correctness and constant-time theorems. An inline block has no RET, so
 AArch64 routine it binds except those its `onExec` lists. For a call built from a
 `CallDesc`, `registered_program%` returns only a program on that list and
 `registered_sail_program%` only one off it. The `aapcs64_call`
-rules for Argon2's compressors, both GHASHes, the one-pass short AES-GCM
-routines, the eight-way AES-192-GCM kernels, P-521's comb row select, the 16-byte comparison and
+rules for Argon2's compressors, the AES instructions' blocks, key schedules, CTR
+and CBC, both GHASHes, the one-pass short AES-GCM routines, the eight-way
+AES-192-GCM kernels, P-521's comb row select, the 16-byte comparison and
 ChaCha20-Poly1305 read these runs.
 
 A function that calls others may leave a callee's return address below the

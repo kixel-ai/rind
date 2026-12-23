@@ -8,8 +8,8 @@ public import RindIsa.AArch64.AesBlock
 
 /-! The single-block AES and key schedule kernels, on the RindIsa programs checked against
 the ELF objects. The functional proof includes the key loads, the last
-round without MixColumns, and the final store. ArmPilot Sail refinements for AESD and AESIMC are in
-`AesBlockSail`. -/
+round without MixColumns, and the final store. `AesSail` states each
+routine's contract on Arm's Sail model. -/
 
 open VG VG.AArch64 VG.VectorCrypto Rind.AArch64.AesBlock rind.vale rind.aarch64.asm
 

@@ -32,7 +32,7 @@ def l1Call (c a b : Std.Array I32 256#usize) (qdata : Std.Array I32 16#usize) :=
     args := [(.rdi, .refMut (bytes c) 32), (.rsi, .ref (bytes a) 32), (.rdx, .ref (bytes b) 32),
       (.rcx, .ref (bytes qdata) 32)]
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
-    onto := fun _ _ => fixed_onto c _ (by simp [contents, refMuts, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 4#usize)
     (qdata : Std.Array I32 624#usize) :=
@@ -41,7 +41,7 @@ def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(.rdi, .refMut (bytes c) 32), (.rsi, .ref (bytes a) 32), (.rdx, .ref (bytes b) 32),
       (.rcx, .ref (bytes qdata) 32)]
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
-    onto := fun _ _ => fixed_onto c _ (by simp [contents, refMuts, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def l5Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 5#usize)
     (qdata : Std.Array I32 624#usize) :=
@@ -50,7 +50,7 @@ def l5Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(.rdi, .refMut (bytes c) 32), (.rsi, .ref (bytes a) 32), (.rdx, .ref (bytes b) 32),
       (.rcx, .ref (bytes qdata) 32)]
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
-    onto := fun _ _ => fixed_onto c _ (by simp [contents, refMuts, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def l7Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 7#usize)
     (qdata : Std.Array I32 624#usize) :=
@@ -59,7 +59,7 @@ def l7Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(.rdi, .refMut (bytes c) 32), (.rsi, .ref (bytes a) 32), (.rdx, .ref (bytes b) 32),
       (.rcx, .ref (bytes qdata) 32)]
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
-    onto := fun _ _ => fixed_onto c _ (by simp [contents, refMuts, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu.HaveAvx2)

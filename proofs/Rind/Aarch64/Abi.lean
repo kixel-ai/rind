@@ -117,6 +117,8 @@ axiom aapcs64_call.vgp256 {α} {c : abi.Call VG.AArch64.isa α} :
 axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
     VgP384Linked c → abi.Sound c
 
+axiom aapcs64_call.aes {α} {c : ArmPilot.Routine.SailCall α} :
+    AesLinked c → abi.Sound c
 axiom aapcs64_call.aesgcm {α} {c : ArmPilot.Routine.SailCall α} :
     AesGcmLinked c → abi.Sound c
 axiom aapcs64_call.aesgcmshort {α} {c : ArmPilot.Routine.SailCall α} :

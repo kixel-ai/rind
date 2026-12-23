@@ -48,12 +48,13 @@ theorem Frame.of {s u : S} {vs : List VReg} {gs : List Reg} (h : asm.Frame s u v
   rest := Prod.ext h.sp (Prod.ext h.x29 (congrArg Prod.fst h.others))
   mem := mem
 
+/-- The two runs may differ in what `Pre` quantifies, such as a key. -/
 theorem _root_.ArmPilot.Routine.SailContract.constant_time {code : Prog I} {Pub : S → S → Prop} {β : Type}
-    {Pre : β → S → Prop} {Post : β → S → S → Prop} (h : SailContract code Pub Pre Post) (x : β) :
-    SailCT code (Pre x) Pub := by
-  intro im a b s u loaded pc pre pre' pub rel rel' sym sym'
-  obtain ⟨pcs, data, y, z, _, _, run, run', _, _, _, _, link, link', log, log'⟩ :=
+    {Pre : β → S → Prop} {Post : β → S → S → Prop} (h : SailContract code Pub Pre Post) :
+    SailCT code (fun s => ∃ x, Pre x s) Pub := by
+  intro im a b s u loaded pc ⟨x, pre⟩ ⟨y, pre'⟩ pub rel rel' sym sym'
+  obtain ⟨pcs, data, x, y, _, _, run, run', _, _, _, _, link, link', log, log'⟩ :=
     h.2 loaded pc pre pre' pub rel rel' sym sym'
-  exact ⟨pcs, data, y, z, run, run', link.trans (rel.gpr .x30), link'.trans (rel'.gpr .x30), log, log'⟩
+  exact ⟨pcs, data, x, y, run, run', link.trans (rel.gpr .x30), link'.trans (rel'.gpr .x30), log, log'⟩
 
 end rind.aarch64.aapcs64

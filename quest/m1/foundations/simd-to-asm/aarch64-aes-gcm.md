@@ -25,4 +25,4 @@ The maintainer accepted one Apple row on 2026-12-21, AES-256-CTR at 32 B (+3.54%
 
 - Slice 7 alone accounts for CBC decryption: +5.3% to +14.4% against its parent. Unwrapping slowed in the [second](https://github.com/kixel-ai/rind/pull/2279), [third](https://github.com/kixel-ai/rind/pull/2315) and [sixth](https://github.com/kixel-ai/rind/pull/2365) slices.
 - Try instruction placement first. The M5 fuses AESE with AESMC, and PMULL with an EOR of its product, only at an even instruction of an aligned routine, which cost the short AES-GCM opens up to 20% until `aes_gcm_short.rs` aligned its routines and added a NOP. AESD with AESIMC may follow the same rule; that is untested.
-- Update `proofs/verified-garbage/RindIsa/AArch64/`'s programs with the Rust, then `AesCbc.lean`, `AesCbcDecSail.lean` and `AesBlock.lean`.
+- Update `proofs/verified-garbage/RindIsa/AArch64/`'s programs with the Rust, then `AesCbc.lean`, `AesBlock.lean` and `AesSail.lean`.

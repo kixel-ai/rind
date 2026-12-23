@@ -365,9 +365,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   Arm's Sail model. The vpaes rule covers a link whose calls to its helpers use
   no veneer, which `admin/linked-words` checks of rind's own link. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
-  object bound of 2^63 bytes. With the crypto extension, GHASH and
-  AES-GCM of short messages are rind's own assembly, proven correct and
-  constant-time in Lean.
+  object bound of 2^63 bytes. With the crypto extension, AES's blocks, key
+  schedules, CTR and CBC, GHASH, and AES-GCM of short messages are rind's own
+  assembly, proven correct and constant-time in Lean. The 21 AES calls are
+  generated `AssemblyLinked` entries under `aapcs64_call.aes`. CTR and CBC take
+  a count of chunks or blocks, and a key expansion's output is uninitialized on
+  entry.
   [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
   its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
   [AesGcmShortBinding](../../proofs/Rind/Aarch64/AesGcmShortBinding.lean) binds

@@ -39,7 +39,8 @@ elab "#check_spec_boundary " id:ident : command => do
 calls that `linked` builds from a `CallDesc` to that too. Each entry of
 `models` names what builds a call, the constant-time claim about the model it
 runs on, and which of the claim's arguments is the program. One of `theorems`
-must make that claim about the call's own program. -/
+must make that claim about the call's own program, as the registry writes it:
+unfolding two programs to compare them takes seconds. -/
 def checkTimed (linked : Name) (models : List (Name × Name × Nat)) (theorems : List Name) : MetaM Unit :=
   withoutExporting do
   let env ← getEnv
@@ -50,5 +51,5 @@ def checkTimed (linked : Name) (models : List (Name × Name × Nat)) (theorems :
     lambdaTelescope value fun _ body => do
       let some (_, claimed, program) := models.find? (body.isAppOf ·.1) | return
       let timed ← (claims.filter (·.isAppOf claimed)).anyM fun claim =>
-        isDefEq claim.getAppArgs[program]! body.getAppArgs[3]!
+        withReducible <| isDefEq claim.getAppArgs[program]! body.getAppArgs[3]!
       unless timed do throwError "{call} has no constant-time theorem"

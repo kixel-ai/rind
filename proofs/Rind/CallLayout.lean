@@ -25,6 +25,8 @@ class Fixed (β : Type) [Layout β] where
   length : ∀ x : β, (bytes x).length = size
   onto : ∀ bs : List (BitVec 8), bs.length = size → ∃ x : β, bytes x = bs
 
+instance : Fixed U8 :=
+  ⟨1, fun _ => BitVec.toLEBytes_length _, fun bs h => (word_onto bs h).imp' (⟨·⟩) fun _ => id⟩
 instance : Fixed U64 :=
   ⟨8, fun _ => BitVec.toLEBytes_length _, fun bs h => (word_onto bs h).imp' (⟨·⟩) fun _ => id⟩
 instance : Fixed I32 :=
@@ -53,15 +55,12 @@ instance : Fixed (Aeneas.Std.Array β n) where
     obtain ⟨xs, len, eq⟩ := list_onto n.val bs h
     exact ⟨.from xs len, (congrArg (List.flatMap bytes) (Array.from_val xs len)).trans eq⟩
 
+@[simp] theorem size_u8 : Fixed.size U8 = 1 := rfl
 @[simp] theorem size_u64 : Fixed.size U64 = 8 := rfl
 @[simp] theorem size_i32 : Fixed.size I32 = 4 := rfl
 @[simp] theorem size_array : Fixed.size (Aeneas.Std.Array β n) = Fixed.size β * n.val := rfl
 @[simp] theorem bytes_length (x : β) : (bytes x).length = Fixed.size β := Fixed.length x
 @[simp] theorem slice_length (x : Slice β) : (bytes x).length = Fixed.size β * x.val.length := list_length x.val
-
-/-- Any bytes as long as an array are some array. -/
-theorem fixed_onto (_ : β) (bs : List (BitVec 8)) (h : bs.length = Fixed.size β) : ∃ y : β, bytes y = bs :=
-  Fixed.onto bs h
 
 /-- Any bytes as long as a slice are some slice of its length. -/
 theorem slice_onto (x : Slice β) (bs : List (BitVec 8)) (h : bs.length = Fixed.size β * x.val.length) :

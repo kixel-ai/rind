@@ -142,37 +142,38 @@ On AArch64 with the crypto extension, `Rind/Aarch64/AesBlock.lean`
 proves the six single-block programs store the round fold used by
 `AesKey.lean` and the three in-place inverse schedule programs write
 `eqInvRoundKeys` in reverse. It proves that the three forward expansions
-write all 11, 13 or 15 keys of Vale's `keyToRoundKeys`. Each program's branch and address
-traces depend only on the pointers. The Aeneas bindings quote the macros,
-the expansion kernels and their `MaybeUninit` wrappers and trust the argument layout. `admin/prove lean RindIsa.Rust` checks the programs
-against the release ELF objects and `admin/prove bytes` compares the Apple
-build. The proofs use the unaudited RindIsa model, whose AESD and AESIMC
-instructions are refined through ArmPilot Sail in `AesBlockSail.lean`.
+write all 11, 13 or 15 keys of Vale's `keyToRoundKeys`.
 
 The CTR by-eight crypto-extension path uses three fixed-size assembly
 programs, one for each key size, each looping over every 128-byte chunk.
 `Rind/Aarch64/AesCtr8.lean` proves with a loop invariant over the chunks
 that each program XORs every block of the chunks with the cipher of its
-counter block, from the nonce and the 32-bit counter, and preserves x30 and
-the registers outside its lists. `AesBlock.lean` proves its branch and
-address traces depend only on the pointers and the chunk count.
-`AesCtr8Sail.lean` lifts both to paired Sail runs through the RET. The
-Aeneas bindings quote the macro and bind its safe wrappers, which pass the
-slice's pointer and length, to exactly those stores. `AesModesLow.lean`
-proves `generic::ctr::by8`'s single call and padded tail over them. The
-proofs use the unaudited RindIsa model, which ArmPilot refines for these
-instructions.
+counter block, from the nonce and the 32-bit counter, whatever the upper
+half of the counter's register holds.
 
 `Rind/Aarch64/AesCbc.lean` proves exact stores and register preservation
 for all six CBC kernels. Encryption keeps the chain without the last key
 XOR in v31 and cancels it against the adjusted first key. Decryption
 reloads the preceding ciphertext before overwriting it and passes the
-last ciphertext to the next eight-block group or scalar tail. The same
-recurrence defines the Aeneas bindings. Given the argument layout,
-`cbcApply_asm` in `AesModesLow.lean` proves that every returned block
-matches the corresponding memory read. The bindings quote the macros and their invocations.
-`AesCbcDecSail.lean` lifts the three decryption kernels through RET with
-paired Sail runs, including their AESD and AESIMC instructions.
+last ciphertext to the next eight-block group or scalar tail.
+
+`Rind/Aarch64/AesSail.lean` lifts all 21 programs through RET to paired
+runs of their loaded words on Arm's Sail model, and shows that two calls
+with the same pointers, counts and round count fetch and access the same
+addresses, whatever their keys and data. The programs are proven on the
+unaudited RindIsa model, which ArmPilot refines for these instructions,
+AESD and AESIMC included. `admin/prove lean RindIsa.Rust` checks the
+programs against the release ELF objects and `admin/prove bytes` compares
+the Apple build.
+
+The Aeneas adapters of the 21 calls are opaque. `admin/assembly-wrapper-bindings`
+generates each call's descriptor from its Rust signature and program, and the
+one rule `aapcs64_call.aes` says that a call returns what every Sail run of the
+descriptor's program returns. `Rind/Aarch64/AesFfi.lean` gets each adapter's
+result from that rule and the program's proof, and `AesKey.lean` and
+`AesModesLow.lean` prove `generic::ctr::by8`'s single call, its padded tail and
+the CBC modes over them. A key expansion's output is `MaybeUninit`, so the rule
+promises nothing about its bytes on entry.
 
 On x86_64 CPUs with SSSE3 but missing AES-NI, PCLMULQDQ or SSE4.1,
 `Rind/X86_64/VpaesSetup.lean` proves the three key expansions in both

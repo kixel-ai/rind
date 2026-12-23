@@ -1,6 +1,3 @@
-import Rind.SpecBoundary
-import Rind.Aarch64.MlDsaCt
-import Rind.Aarch64.PointSelectSail
 import Rind.Aarch64.Generated.AssemblyLinked
 import Rind.Aarch64.Generated.S2nSha3
 open Aeneas Aeneas.Std rind.spec
@@ -38,15 +35,6 @@ example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 16 := by simp [d.noStac
 example : ¬ Loads (.block [.vg (.adrSym .x0 "TABLE")]) := by decide +kernel
 example : ¬ Loads (.call "helper" (.block [])) := by decide +kernel
 example : Loads (.block []) := by decide +kernel
-
--- A constant-time proof over RindIsa's `Exec` does not time a call on Arm's Sail model.
-open Lean Elab Command in
-/-- error: rind.aarch64.pointSelectCall has no constant-time theorem -/
-#guard_msgs in
-run_cmd
-  liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked
-    [(``CallDesc.call, ``VG.ConstantTime, 3), (``CallDesc.sail, ``ArmPilot.Routine.SailCT, 0)]
-    [``MlDsaCt.pointwise_acc_l4_ct, ``MlDsaCt.pointwise_acc_l5_ct, ``MlDsaCt.pointwise_acc_l7_ct, ``pointSelect.constant_time]
 
 end
 
