@@ -236,6 +236,19 @@ public import Rind.X86_64.RsaSign
     for target in ("Portable", "Mcu"):
         for module in ("AesKey", "AesModesLow", "AesModesApi", "AesModesWitnesses"):
             assert select(f"Rind.{target}.{module}") == sorted(["Der", target, f"{target}.Aes"]), (target, module)
+    # The portable backend's AES-GCM is armv7's without its assembly tiers,
+    # and its AEAD API x86_64's over that, whose ChaCha20 the base holds.
+    write(rind / "Armv7/AesGcm.lean", "module\n-- BEGIN armv7\npublic import Rind.Armv7.Curves.Funs\n-- END armv7\n"
+          "public import Rind.Armv7.Aes.Funs\n")
+    write(rind / "X86_64/AesGcmAead.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
+    write(rind / "X86_64/AeadDispatch.lean", "module\npublic import Rind.X86_64.Symmetric.Funs\npublic import Rind.X86_64.ChaCha20.Funs\n")
+    write(rind / "X86_64/AesGcmApi.lean", "module\npublic import Rind.X86_64.AesGcmAead\npublic import Rind.X86_64.AeadDispatch\n")
+    write(rind / "Portable/GcmWitnesses.lean", "module\npublic import Rind.Portable.AesGcmApi\n")
+    for target in ("Portable", "Mcu"):
+        cipher = sorted(["Der", target, f"{target}.Aes"])
+        assert select(f"Rind.{target}.AesGcm") == cipher, target
+        for module in ("Symmetric.Funs", "AesGcmApi", "GcmWitnesses"):
+            assert select(f"Rind.{target}.{module}") == sorted([*cipher, f"{target}.Symmetric"]), (target, module)
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
     assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Aes", "Der"]
     assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Aes", "Der"]

@@ -82,11 +82,12 @@ boundary and random inputs, and `admin/spec-fuzz` on libFuzzer's
 | `hmac-model` | `HmacDispatch` |
 | `hkdf-model` | `HkdfExpand`, `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |
-| `hp-chacha20-model` | `QuicDispatch`'s ChaCha20 half |
+| `hp-model` | `QuicDispatch`, `AesQuicDispatch` |
 | `ct-compare-bytes`, `ct-compare-16` | `Portable/Compare` |
 | `reuse-cache` | `ReuseCache`, on one thread |
 | `argon2-model` | `Argon2/FunsExternal`'s memory |
-| `aead-model`, `xchacha-model` | `AeadDispatch`'s ChaCha20-Poly1305 and XChaCha20-Poly1305 |
+| `aead-model`, `xchacha-model` | `AeadDispatch`, but its `Sealer` |
+| `gcm-model` | `GcmKey`'s `aead::gcm::Key` |
 | `rsa-model` | `RsaDispatch`'s loading and verification, `SignatureBuffer`, its DER lifts |
 | `der-model` | x86_64's `DerLink`, which the other targets' are generated from |
 | `poly-words` | `Mcu/WordCast` |
@@ -102,9 +103,9 @@ A model that proofs must not see through, such as the entry guard, is an
 Nothing runs these, for the reason given:
 
 - **They call assembly, which Lean only declares**: the agreement `Dispatch`,
-  `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, the AES halves of
-  `AeadDispatch`, `QuicDispatch` and `AesQuicDispatch`, `GcmKey`, `AnyKey`, the
-  VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`, PBKDF2's), and
+  `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, `AeadDispatch`'s
+  `Sealer`, `AnyKey`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
+  PBKDF2's), and
   `Rsa/AssemblyExternal`'s length guards.
 - **They draw from the system's random source**, a parameter their proofs
   assume: `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `RsaGenerate`,

@@ -57,7 +57,9 @@ stated within that constructor's post, for every key it returns.
   `Rind/Portable/MlKem.lean` covers ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation
   without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
-  encapsulation key parsing and decapsulation over portable ML-KEM-768;
+  encapsulation key parsing and decapsulation over portable ML-KEM-768.
+  `Rind/Portable/GcmPanicFree.lean`, which `admin/prove` copies to
+  `Rind/Mcu/`, covers AES-GCM and GCM opening on 64-bit and 32-bit targets;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, SLH-DSA verification of a message under 2^32 bytes,
   and AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`

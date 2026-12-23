@@ -429,7 +429,7 @@ theorem tag_len_le (k : aead.gcm.Key) : (aead.gcm.Key.tag_len k).val ≤ 16 := b
 theorem bvs_take (l : List U8) (n : Nat) : bvs (l.take n) = (bvs l).take n := List.map_take ..
 
 /-- Writing `s` at the front of `l` leaves `s` as its first bytes. -/
-theorem take_setSlice {α : Type} (l s : List α) (h : s.length ≤ l.length) :
+private theorem take_setSlice {α : Type} (l s : List α) (h : s.length ≤ l.length) :
     (l.setSlice! 0 s).take s.length = s := by
   simp [List.setSlice!, Nat.min_eq_left h]
 

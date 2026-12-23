@@ -81,7 +81,7 @@ const PORTABLE_MODELS: &[&str] = &[
     "hmac-model",
     "hkdf-model",
     "pbkdf2-model",
-    "hp-chacha20-model",
+    "hp-model",
     "ct-compare-bytes",
     "ct-compare-16",
     "reuse-cache",
@@ -89,7 +89,7 @@ const PORTABLE_MODELS: &[&str] = &[
 ];
 
 /// Requests served by the executable of the microcontroller's translation.
-const MCU_MODELS: &[&str] = &["aead-model", "xchacha-model", "rsa-model"];
+const MCU_MODELS: &[&str] = &["aead-model", "gcm-model", "xchacha-model", "rsa-model"];
 
 /// A compiled Lean executable that answers requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

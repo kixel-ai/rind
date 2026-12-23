@@ -24,7 +24,7 @@ Implementation:
 ## Required
 
 - [Add proof feature, compile-time export gates, and foundation enforcement](/quest/m3/proof-feature/feature-and-gates.md) - establishes the `proof` feature, compile-time gates, and foundation checks
-- [Prove the portable backend's key wrap, QUIC masks and one-shot AES-GCM](/quest/m3/verified/aes-portable.md) - provides the foundation-`✓` AES-GCM and AES QUIC header-protection fallback for baseline CPU tiers (`!avx`, `!crypto`, `portable`)
+- [Prove the portable backend's key wrap and register its AES proofs](/quest/m3/verified/aes-portable.md) - provides the foundation-`✓` AES-GCM and AES QUIC header-protection fallback for baseline CPU tiers (`!avx`, `!crypto`, `portable`)
 - [ML-DSA's FIPS 204 spec is grounded in a publicly maintained upstream spec](/quest/m3/verified/mldsa-cold-tiers.md) - the ML-DSA fallbacks for `!avx2` and `portable` are proven but `?`, and no backend's ML-DSA can compile under `proof` until a publicly maintained FIPS 204 spec exists
 - [SLH-DSA's spec is proven equal to an audited one](/quest/m2/tcb/spec-grounding/slh-dsa.md) - required for `slh-dsa` to remain in `default = ["proof", "ml-dsa", "slh-dsa"]` under `feature = "proof"`
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - completes aarch64 RSA proofs for `rind-rustls`

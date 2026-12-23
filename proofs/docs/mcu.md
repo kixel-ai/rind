@@ -15,7 +15,9 @@ their namespace renamed, SHA-256's block function among them.
 - `Rind/Mcu/AesSchedule.lean` is [the portable backend's proof](portable.md#the-portable-backend)
   of its AES keys, one block, CTR and CBC, over the bitsliced AES in one
   lane, and `Rind/Mcu/AesModesApi.lean` proves the block, CTR and CBC APIs
-  above them. Key wrap, AES header protection, and AES-GCM are not proven here.
+  above them. `Rind/Mcu/AesQuic.lean` proves AES header protection, and
+  `Rind/Mcu/{AesGcmApi,GcmKey}.lean` one-shot AES-GCM over the 32-bit
+  Karatsuba GHASH, as [AES](aes.md) describes. Key wrap is not proven here.
 - `Rind/Mcu/ChaCha20Cipher.lean` proves the portable cipher for any slice
   length, including the counter update after a partial block. It uses the
   same single-block loop proof as scalar x86_64.
@@ -83,7 +85,7 @@ ChaCha20 and RSA verification use Lean's own. The RSA loading and DER
 verification theorems each have a compiled witness, including the eager
 PKCS#1 encoder, so their axioms and entry facts are pinned. Ed25519 also uses
 BAIF's `RustAx.subtle`.
-Poly1305 and the AEADs also use `bv_decide`'s
+AES, Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
 16-bit multiplies are outside this translation. The portable benchmark

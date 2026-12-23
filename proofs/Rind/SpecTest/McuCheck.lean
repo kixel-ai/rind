@@ -1,22 +1,22 @@
 module
 public import Rind.SpecTest.Framing
-public import Rind.Mcu.AeadVec
+public import Rind.Mcu.CipherConstants
+public import Rind.Mcu.GcmKey
 public import Rind.Mcu.RsaDispatch
 @[expose] public section
 
 /-!
 # The 32-bit microcontroller's hand models of Rust code, run
 
-Only this translation holds an AEAD whose cipher is Rust throughout, and its
-RSA loader also runs `Buffer::write`. It has an executable of its own, as
-`Rind.SpecTest.PortableCheck` says. `proofs/docs/hand-models.md` lists which
+This translation runs the AEADs, and its RSA loader `Buffer::write`. It has an
+executable of its own, as `Rind.SpecTest.PortableCheck` says. `proofs/docs/hand-models.md` lists which
 request covers which model.
 -/
 
 open Aeneas Aeneas.Std Result rind.spec rind.spec.server
 
 namespace rind.spec.mcuModel
-open rind.mcu rind.mcu.rsa
+open rind.mcu rind.mcu.aes rind.mcu.symmetric rind.mcu.rsa
 
 deriving instance Repr for high.asn1.Error
 deriving instance Repr for error.KeyFormatError
@@ -26,10 +26,15 @@ deriving instance Repr for error.Error
 def opened (r : core.result.Result (Slice U8) error.Error × Slice U8) : String :=
   s!"{outcome hexOf r.1} {hexOf r.2}"
 
+/-- The AEAD statics, in the order `hand.rs` lists them. -/
+def aeads : List aead.Algorithm :=
+  [aead.AES_128_GCM, aead.AES_192_GCM, aead.AES_256_GCM, aead.CHACHA20_POLY1305]
+
 /-- `message` sealed with its tag apart and appended, then `sealed` opened
 with its last 16 bytes as the tag, in place and apart. -/
-def aead (key aad message sealed : Slice U8) (nonce : Std.Array U8 12#usize) : Result String := do
-  let key ← aead.Key.new aead.CHACHA20_POLY1305 key
+def aead (algorithm : aead.Algorithm) (key aad message sealed : Slice U8)
+    (nonce : Std.Array U8 12#usize) : Result String := do
+  let key ← aead.Key.new algorithm key
   match key with
   | .Err e => ok s!"0 {errorWord e}"
   | .Ok key =>
@@ -43,6 +48,26 @@ def aead (key aad message sealed : Slice U8) (nonce : Std.Array U8 12#usize) : R
     let apart ← aead.Key.open_in_place_separate_tag key nonce aad ⟨tag'⟩
       (Slice.from body' (by have := sealed.property; simp [body']; omega))
     ok (String.intercalate " " [outcome (fun t => hexOf t.bytes.to_slice) tag, hexOf body,
+      verdict appended, hexOf whole.deref, opened inPlace, opened apart])
+
+/-- The custom-IV key's AES statics and tag lengths, in the order `hand.rs` lists them. -/
+def ciphers : List cipher.Algorithm := [cipher.AES_128, cipher.AES_192, cipher.AES_256]
+def tagLengths : List aead.gcm.TagLength :=
+  [.Full, .Truncated120, .Truncated112, .Truncated104, .Truncated96, .Truncated64, .Truncated32]
+
+/-- As `aead`, for `aead::gcm::Key`, whose separate tag is `tag`. -/
+def gcm (algorithm : cipher.Algorithm) (length : aead.gcm.TagLength)
+    (key iv aad message sealed tag : Slice U8) : Result String := do
+  let key ← aead.gcm.Key.new algorithm key length
+  match key with
+  | .Err e => ok s!"0 {errorWord e}"
+  | .Ok key =>
+    let (sealedTag, body) ← aead.gcm.Key.seal_in_place_separate_tag key ⟨iv⟩ aad message
+    let (appended, whole) ← aead.gcm.Key.seal_in_place_append_tag VecAsMut VecExtend key ⟨iv⟩ aad
+      (coreModel.asVec message)
+    let inPlace ← aead.gcm.Key.open_in_place key ⟨iv⟩ aad sealed
+    let apart ← aead.gcm.Key.open_in_place_separate_tag key ⟨iv⟩ aad tag message
+    ok (String.intercalate " " [outcome (fun t => hexOf (aead.gcm.Tag.as_ref t)) sealedTag, hexOf body,
       verdict appended, hexOf whole.deref, opened inPlace, opened apart])
 
 /-- XChaCha20-Poly1305's open. Its seal draws a nonce, so nothing here runs it. -/
@@ -82,9 +107,15 @@ end
 
 def answer (args : List Arg) (_ : Bool) : Except String String := do
   match args with
-  | [.text "aead-model", key, nonce, aad, message, sealed] =>
-    modelOutput id (aead (← slice key) (← slice aad) (← slice message) (← slice sealed)
+  | [.text "aead-model", algorithm, key, nonce, aad, message, sealed] =>
+    let some algorithm := aeads[← nat algorithm]? | throw "no such algorithm"
+    modelOutput id (aead algorithm (← slice key) (← slice aad) (← slice message) (← slice sealed)
       (← arrayN 12#usize nonce))
+  | [.text "gcm-model", algorithm, length, key, iv, aad, message, sealed, tag] =>
+    let some algorithm := ciphers[← nat algorithm]? | throw "no such algorithm"
+    let some length := tagLengths[← nat length]? | throw "no such tag length"
+    modelOutput id (gcm algorithm length (← slice key) (← slice iv) (← slice aad) (← slice message)
+      (← slice sealed) (← slice tag))
   | [.text "xchacha-model", key, nonce, aad, sealed] =>
     modelOutput id (xchacha (← arrayN 32#usize key) (← arrayN 24#usize nonce) (← slice aad)
       (← slice sealed))

@@ -303,13 +303,17 @@
   and `Rind/Portable/AesSchedule{,Witnesses}.lean`, its key types' proofs, to the last two.
   `Rind/{Portable,Mcu}/` also take `CipherConstants`, `AesCipher` and `AesModesApi`,
   and `Rind/Mcu/` the portable `AesKey`, `AesModesLow` and `AesModesWitnesses` they rest on.
+  For AES-GCM and AES header protection both take armv7's `AesGcm` and
+  x86_64's `GhashFold`, `AeadDispatch`, `AeadVec`, `AesGcmApi`, `GcmKey`,
+  `AesQuicDispatch` and `AesQuic`; `Rind/Mcu/` also takes the portable
+  `GcmPanicFree` and `GcmWitnesses`.
 - `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own
   proofs, which [the portable backend](portable.md#the-portable-backend) describes.
 - `admin/prove` copies the portable backend's SHA-256 block, hash, HMAC, and
   header-protection files to `Rind/Mcu/` with the namespace renamed. It
-  also shares x86_64's single-block ChaCha20 proof, AEAD dispatch (with
-  AES keys excluded) and `Vec` model. The `ChaCha20*`, `HChaCha20` and
+  also shares x86_64's single-block ChaCha20 proof, AEAD dispatch and
+  `Vec` model. The `ChaCha20*`, `HChaCha20` and
   `Poly1305*` files cover the ESP32-S3 AEADs.
   `Rind/Mcu/{TypesExternal,FunsExternal,Sha512Rolled,Sha512Entry,ShaBlocks,HashAxioms,Axioms}.lean`:
   the microcontroller build's opaque items and its own proofs, which

@@ -44,17 +44,6 @@ opaque low.entry.Entry.new_public : Result low.entry.Entry := ok {}
 /-- The ML-DSA entry guard takes no input. -/
 opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 
-/-! AES, which no proof covers on this backend. -/
-
-opaque mid.aes.Aes.new
-  : cipher.Algorithm → Slice Std.U8 → Result (core.result.Result mid.aes.Aes error.Error)
-
-opaque mid.aes.Aes.encrypt_block
-  : mid.aes.Aes → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque mid.aes.Aes.header_protection_mask
-  : mid.aes.Aes → Array Std.U8 16#usize → Result (Array Std.U8 5#usize)
-
 /-- `low::generic::hide::hide`, the barrier MD5's steps run, which
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide

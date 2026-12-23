@@ -66,10 +66,28 @@ x86_64's `AesCipher.lean` and `AesModesApi.lean` above them, whose theorems the
 rest of this section lists, and both of these for the MCUs. They assume only
 that the entry guards pass: this backend checks no CPU feature. The MCU's
 `aes_cbc_encrypt_vec_spec` takes a padded `Vec` of at most 2^30 bytes, as
-armv7's does. [Key wrap, header protection, and
-AES-GCM](/quest/m3/verified/aes-portable.md) are not proven there yet.
+armv7's does. AES QUIC header protection follows from the same key and block
+theorems through the copied `AesQuic.lean`.
+[Key wrap](/quest/m3/verified/aes-portable.md) is not proven there yet.
 
-AES-GCM on that tier, `mid/portable/aes_gcm.rs`'s `Portable`, is proven from
+One-shot AES-GCM is proven on both translations, through `aead::Key` and
+`aead::gcm::Key`: sealing with the tag apart or appended, opening in both
+forms, IVs of 1 to 2^61 - 1 bytes, all seven tag lengths, and authentication
+failures on open, which wipe the ciphertext (short inputs and wrong-length
+tags leave the buffer unchanged). `admin/prove` writes each target's `AesGcm.lean` from armv7's,
+described next, leaving out the lines between its `armv7` markers and taking
+its `portable` ones. What remains is the `Portable` tier over that target's
+own GHASH: the 64-bit word product of `GhashWide.lean` and `GhashNohw.lean`
+from x86_64, or the 32-bit Karatsuba one of `Rind/Armv7/GhashNohw.lean`, each
+under the shared `GhashFold.lean`. `AeadDispatch`, `AesGcmApi` and `GcmKey`
+are x86_64's above it. Nothing here calls assembly, so the lengths need no
+2^32 bound and [the spec tests](hand-models.md#run-against-the-compiled-rust) run the
+dispatch models. `Rind/Portable/GcmPanicFree.lean` adds that opening never
+panics, and `Rind/Portable/GcmWitnesses.lean` applies each theorem to a
+concrete key. The MCU's `aes_gcm_seal_append_tag_vec` bounds the sealed `Vec`
+by 2^30 bytes, as CBC's does.
+
+AES-GCM on armv7's bitsliced tier, `mid/portable/aes_gcm.rs`'s `Portable`, is proven from
 the key to the API, over `Rind/Armv7/AesSchedule.lean`'s key setup, block, and
 counter mode. `Rind/Armv7/GhashNohw.lean` proves the 32-bit
 Karatsuba multiply. The shared `Rind/X86_64/GhashFold.lean`, copied into
