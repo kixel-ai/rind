@@ -1,3 +1,4 @@
+import Rind.X86_64.CopyRowSpec
 import Rind.X86_64.S2nNist
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nRsa
@@ -41,6 +42,27 @@ example (z x y : Slice U64) (t : Std.Array U64 32#usize)
     have : low.x86_64.bignum_kmul_16_32.bignum_kmul_16_32_unchecked z x y t ⦃ r =>
         r.1.length = z.length ∧ wordsNat r.1.val = wordsNat x.val * wordsNat y.val ⦄ := by
       apply bignum_kmul_16_32_unchecked_spec_generated <;> assumption
+  trivial
+
+-- Two slices under 2^64 bytes need not fit in memory beside the row copy's
+-- frame. If the ABI axiom took them, no state would meet the call's entry
+-- layout and the axiom would prove `False` (kixel-ai/rind#2552). Bounded by
+-- Rust's `isize::MAX`, the same proof links the call, and a state exists.
+example (z table : Slice U64) (height index : U64) (token : low.x86_64.cpu.HaveAvx2)
+    (avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token)) (size : table.length = height.val * z.length)
+    (out : 8 * z.length < 2 ^ 63) (input : 8 * table.length < 2 ^ 63) :
+    ∃ s, (copyRow.call z table height index token).entry s := by
+  have linked : CopyRowLinked (copyRow.call z table height index token) := by
+    apply CopyRowLinked.copyRow <;> first | assumption | omega
+  exact copyRow.exists_entry linked
+
+set_option linter.unusedVariables false in
+example (z table : Slice U64) (height index : U64) (token : low.x86_64.cpu.HaveAvx2)
+    (avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token)) (size : table.length = height.val * z.length)
+    (out : 8 * z.length < 2 ^ 64) (input : 8 * table.length < 2 ^ 64) : True := by
+  fail_if_success
+    have : CopyRowLinked (copyRow.call z table height index token) := by
+      apply CopyRowLinked.copyRow <;> first | assumption | omega
   trivial
 
 end rind.x86_64

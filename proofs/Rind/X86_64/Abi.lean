@@ -23,11 +23,14 @@ inductive Argon2Linked : {α : Type} → abi.Call I α → Prop where
   | argon2Ssse3 (x y out) : Argon2Linked (argon2ssse3asm.invocation x y out)
   | argon2Avx512 (x y out) : Argon2Linked (argon2avx512asm.invocation x y out)
 
+/-- A Rust object spans at most `isize::MAX` bytes. With each slice under
+2^63 bytes, both still fit beside the 16-byte frame, as
+`copyRow.exists_entry` proves. -/
 inductive CopyRowLinked : {α : Type} → abi.Call I α → Prop where
   | copyRow (z table : Slice U64) (height index : U64) (token : low.x86_64.cpu.HaveAvx2)
       (avx : low.x86_64.cpu.HaveAvx2.check = Result.ok (some token))
-      (size : table.length = height.val * z.length) (out : 8 * z.length < 2^64)
-      (input : 8 * table.length < 2^64) : CopyRowLinked (copyRow.call z table height index token)
+      (size : table.length = height.val * z.length) (out : 8 * z.length < 2^63)
+      (input : 8 * table.length < 2^63) : CopyRowLinked (copyRow.call z table height index token)
 
 open vpaes Rind.X86_64.Vpaes
 open rind.x86_64.low.x86_64.vpaes_x86_64
