@@ -162,6 +162,18 @@ This compares normalized translations and every saved dependency graph before
 reusing that replay. A mismatch requires the full command above. Keep inputs
 unchanged during either run. A partial run cannot produce a summary.
 
+Rind's ✓ covers functional correctness and panic freedom only. What checks an
+operation's constant time goes in `benchmarks/constant-time.toml`, whose
+statuses must cite evidence `TESTING.md` or `ALGORITHMS.md` already lists. Leave
+out what nothing checks: it shows as unchecked.
+
+`site-deploy.yml` also reads how `prove.yml`'s scheduled runs on main ended and
+builds the site again after each. One run that didn't pass marks Rind's ✓s
+stale, and two in a row show them as ? until a run passes. A night whose inputs
+already passed is a pass, and pushes and dispatches don't count.
+`admin/replay_status.py` states the whole rule, and prints the current state.
+To clear a failure that wasn't the proofs' fault, rerun the run's failed jobs.
+
 ## Windows
 
 The Lean proofs' chain, `admin/prove lean`, runs on a native Windows x86_64

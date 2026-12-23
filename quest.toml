@@ -194,12 +194,12 @@ tier = "pr"
 # sources and direct dependencies from which the full replay builds its
 # untracked translations, but not the proof shell, which the replay key covers.
 paths = [
-  "docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "rind-rustls/tests/allocations.rs",
+  "docs/benchmarks.md", "README.md", "TESTING.md", "ALGORITHMS.md", "benchmarks/", "quest/", "rind-rustls/tests/allocations.rs",
   "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
   "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", "sh/release-proved.sh",
 ]
 inputs = [
-  "admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test", "admin/proof-docs-test",
+  "admin/bench-report", "admin/bench-report-test", "admin/constant_time.py", "admin/replay_status.py", "admin/apple-bytes", "admin/apple-bytes-test", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/lean_kem_params.py",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",
@@ -372,6 +372,9 @@ paths = [
   "docs/benchmarks.md",
   "docs/migrating/guide.md",
   "admin/bench-report",
+  "admin/constant_time.py",
+  "admin/replay_status.py",
+  "benchmarks/constant-time.toml",
   "benchmarks/gaps.toml",
   "benchmarks/verified.toml",
   "benchmarks/data/azure-arm.json",

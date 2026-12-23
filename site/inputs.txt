@@ -5,6 +5,9 @@ README.md
 docs/benchmarks.md
 docs/migrating/guide.md
 admin/bench-report
+admin/constant_time.py
+admin/replay_status.py
+benchmarks/constant-time.toml
 benchmarks/gaps.toml
 benchmarks/verified.toml
 benchmarks/data/azure-arm.json

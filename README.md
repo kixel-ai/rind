@@ -26,6 +26,8 @@ Rind proves its cryptography in [Lean][lean], from the Rust API down to the asse
 
 Like recent LLM-discovered math proofs, LLM slop marked ✓ is as trustworthy as the audited, human-written [foundations][trust] it rests on. Where no such foundation exists, such as an instruction no audited model covers, Rind writes its own model, tests it against real CPUs and emulators, and marks the proof unaudited (?).
 
+Rind’s own ✓ means correct results and no panics. It doesn’t cover constant time or wiping keys: [coverage][coverage] shows what checks each operation’s constant time beside its proof.
+
 - **[Correctness][theorem]** For every valid input, the result matches the specification.
 - **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead. Argon2id is the exception: its standard requires secret-dependent addresses.
 - **[Memory safety][bounds-proof]** Assembly reads and writes only its own buffers, and restores the registers its caller relies on.
@@ -60,7 +62,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | QUIC headers | 1.00× ? | 1.42× | - | 1.54× | - | - | - |
 | X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
 
-✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
+Functional correctness: ✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
 
 aws-lc-rs has no public HPKE API.
 

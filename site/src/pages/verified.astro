@@ -1,21 +1,24 @@
 ---
 import { cpuName } from "../lib/benchmarks";
 import Base from "../layouts/Base.astro";
-import { html, lex } from "../lib/markdown";
+import { badgeFor } from "../lib/constant-time";
+import { cell, html, lex } from "../lib/markdown";
 import { verifiedPage } from "../lib/pages";
+import { freshness } from "../lib/replay";
 import * as v from "../lib/verified";
 ---
 
 <Base page={verifiedPage} title={`rind · ${v.title}`}>
 	<header>
 		<h1>{v.title}</h1>
-		<Fragment set:html={html(lex(v.intro[0]))} />
+		<Fragment set:html={html(lex(v.intro.slice(0, 2).join("\n\n")))} />
+		<p class:list={["replay", v.replay?.state]} set:html={cell(freshness(v.replay))} />
 	</header>
 
 	<main>
 		<details class="definitions">
 			<summary>How to read the proofs</summary>
-			<Fragment set:html={html(lex(v.intro.slice(1).join("\n\n")))} />
+			<Fragment set:html={html(lex(v.intro.slice(2).join("\n\n")))} />
 			<dl class="legend">
 				{
 					v.legend.map(([mark, meaning]) => (
@@ -84,6 +87,7 @@ import * as v from "../lib/verified";
 									<th scope="row">{r.label}</th>
 									{r.cells.map((c, i) => {
 										const shown = v.show(c, v.hosts[i]);
+										const ct = badgeFor(r.id, i);
 										return (
 											<td class={shown.kind} title={shown.title}>
 												{shown.proof === undefined ? (
@@ -92,6 +96,14 @@ import * as v from "../lib/verified";
 													<a href={`#${v.proofId(shown.proof)}`} aria-label={shown.label}>
 														{shown.text}
 													</a>
+												)}
+												{shown.stale && (
+													<a class="recheck" href={shown.stale.url} title={`Didn’t pass the scheduled recheck on ${shown.stale.date}`}>stale</a>
+												)}
+												{ct && (
+													<span class:list={["ct", ct.status]} title={ct.title}>
+														{ct.href ? <a href={ct.href}>{ct.text}</a> : ct.text}
+													</span>
 												)}
 											</td>
 										);
@@ -159,7 +171,8 @@ import * as v from "../lib/verified";
 		gap: 1rem;
 	}
 	.legend dt {
-		min-width: min(8rem, 24%);
+		flex: none;
+		width: min(10rem, 34%);
 		font-weight: 600;
 	}
 	.legend dd {
@@ -211,6 +224,31 @@ import * as v from "../lib/verified";
 	.assumed {
 		font-style: italic;
 	}
+	.replay {
+		padding: 0.8rem 1rem;
+		border-left: 3px solid var(--border);
+		background: var(--surface);
+	}
+	.replay.fresh { border-color: var(--accent); }
+	.replay.stale,
+	.replay.demoted { border-color: var(--warn); }
+	/* The box is a surface already, so a chip inside it would only add gaps. */
+	.replay :global(code) { padding: 0; }
+	.recheck {
+		margin-left: 0.3rem;
+		color: var(--warn);
+		font-size: 0.85em;
+	}
+	/* Quieter than the proof mark above it, which it never stands in for. */
+	.ct {
+		display: block;
+		color: var(--muted);
+		font-size: 0.8rem;
+		font-style: normal;
+		font-weight: normal;
+		white-space: nowrap;
+	}
+	.ct a { color: inherit; }
 	.section {
 		background: var(--surface);
 		font-size: 0.95em;

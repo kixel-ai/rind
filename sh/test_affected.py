@@ -21,7 +21,7 @@ PROVE_ONLY = matcher([
 ])
 TASKS_ONLY = matcher([
     # The offline checks' own tests and tools.
-    "admin/*-test", "admin/audit-scope", "admin/bench-report",
+    "admin/*-test", "admin/audit-scope", "admin/bench-report", "admin/constant_time.py", "admin/replay_status.py",
     # nanoda.yml's kernel, which no push runs.
     "admin/external-kernels",
     # Importers of code whose output prove.yml checks instead.

@@ -28,4 +28,3 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ gate the announc
 - [Rerun upstream HOL Light proofs for every HOL axiom under ✓](/quest/m1/foundations/rerun-upstream-hol-proofs.md) - replays every upstream HOL Light proof under `✓` locally
 - [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - ensures published `✓` marks have signed human review
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - publishes the exact theorem and reviewed axioms behind every `✓`
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - ensures green scheduled replays and unambiguous functional vs. constant-time marks before announcing

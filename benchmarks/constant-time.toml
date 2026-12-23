@@ -1,0 +1,320 @@
+# What checks that each operation runs in constant time: no branch or memory
+# address depends on a secret. docs/benchmarks.md and the coverage page show it
+# beside Rind's proof marks, which it never changes. A ✓ needs no entry here.
+#
+# Each status comes from evidence TESTING.md or ALGORITHMS.md already lists, and
+# `admin/bench-report render` refuses one whose evidence is missing there. What
+# no entry covers reads as unchecked, so leave out what nothing checks. The
+# statuses, which `admin/constant_time.py` defines:
+#   proven     every assembly routine that takes a secret has a constant-time
+#              theorem on audited, human-written models, which today means an
+#              s2n-bignum `_SAFE` theorem
+#   unaudited  the same, but some of those theorems rest on unaudited models,
+#              such as RindIsa's or verified-garbage's leakage rules
+#   tested     ctgrind, SDE or QEMU traces, or BINSEC check it, and some
+#              assembly that takes a secret has no constant-time theorem
+#   exception  its standard makes it depend on a secret, as the note says
+#   public     it takes no secret
+# The weakest routine decides: one without a theorem makes the operation
+# tested. The Rust around the assembly is tested, whatever the status. The
+# tests run on Linux, so a macOS host reads as unchecked.
+#
+# Each entry:
+#   operations  report rows, as in verified.toml, without the library
+#   status      one of the above
+#   primitives  the TESTING.md entries whose Constant time field lists the
+#               checks. The coverage page links the first
+#   arch        x86_64 or aarch64, where the assembly's evidence differs
+#   cpu         features the host has, or lacks with a leading `!`, as
+#               rind-cpuid names them; needs an arch
+#   routines    the s2n-bignum routines it runs, by the function names in
+#               ALGORITHMS.md's "s2n-bignum's constant-time theorems", each of
+#               which must have a theorem there
+#   proofs      the Lean files, which one of the primitives or ALGORITHMS.md
+#               links
+#   note        only for an exception: what its standard requires
+
+[[constant_time]]
+operations = ["sha3-*"]
+status = "proven"
+primitives = ["SHA-3"]
+arch = "aarch64"
+routines = ["sha3_keccak_f1600", "sha3_keccak_f1600_alt::sha3_keccak_f1600"]
+
+[[constant_time]]
+operations = ["sha3-*"]
+status = "unaudited"
+primitives = ["SHA-3"]
+arch = "x86_64"
+proofs = ["proofs/Rind/X86_64/S2nKeccakCt.lean"]
+
+# TESTING.md's Primitives section says every assembly routine ML-KEM, ML-DSA
+# and X-Wing use on x86_64 and aarch64 has a theorem but the rejection samplers.
+# ML-KEM's sample only the public matrix. ML-DSA key generation's sample its
+# secret vectors, so it is tested, and signing expands no key.
+[[constant_time]]
+operations = ["mlkem*"]
+status = "unaudited"
+primitives = ["ML-KEM-512, ML-KEM-768, ML-KEM-1024", "SHA-3"]
+arch = "x86_64"
+proofs = [
+  "proofs/Rind/X86_64/S2nMlKemCt.lean",
+  "proofs/Rind/X86_64/MlKemCompressCt.lean",
+  "proofs/Rind/X86_64/VgMlKem768Ct.lean",
+  "proofs/Rind/X86_64/S2nKeccakCt.lean",
+]
+
+[[constant_time]]
+operations = ["mlkem*"]
+status = "unaudited"
+primitives = ["ML-KEM-512, ML-KEM-768, ML-KEM-1024"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/MlKemCompressCt.lean", "proofs/Rind/Aarch64/VgMlKem768Ct.lean"]
+
+[[constant_time]]
+operations = ["xwing-*"]
+status = "unaudited"
+primitives = ["X-Wing", "ML-KEM-512, ML-KEM-768, ML-KEM-1024", "X25519", "SHA-3"]
+arch = "x86_64"
+proofs = [
+  "proofs/Rind/X86_64/S2nMlKemCt.lean",
+  "proofs/Rind/X86_64/MlKemCompressCt.lean",
+  "proofs/Rind/X86_64/VgMlKem768Ct.lean",
+  "proofs/Rind/X86_64/VgCurve25519Ct.lean",
+  "proofs/Rind/X86_64/S2nKeccakCt.lean",
+]
+
+[[constant_time]]
+operations = ["xwing-*"]
+status = "unaudited"
+primitives = ["X-Wing", "ML-KEM-512, ML-KEM-768, ML-KEM-1024", "X25519", "SHA-3"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/MlKemCompressCt.lean", "proofs/Rind/Aarch64/VgMlKem768Ct.lean"]
+
+[[constant_time]]
+operations = ["mldsa*-sign"]
+status = "unaudited"
+primitives = ["ML-DSA signing", "SHA-3"]
+arch = "x86_64"
+proofs = ["proofs/Rind/X86_64/MlDsaCt.lean", "proofs/Rind/X86_64/S2nMlKemCt.lean", "proofs/Rind/X86_64/S2nKeccakCt.lean"]
+
+[[constant_time]]
+operations = ["mldsa*-sign"]
+status = "unaudited"
+primitives = ["ML-DSA signing"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/MlDsaCt.lean"]
+
+[[constant_time]]
+operations = ["mldsa*-keygen"]
+status = "tested"
+primitives = ["ML-DSA signing"]
+
+[[constant_time]]
+operations = ["chacha20poly1305/*"]
+status = "unaudited"
+primitives = ["ChaCha20-Poly1305"]
+arch = "x86_64"
+proofs = ["proofs/Rind/X86_64/VgChaCha20Poly1305Ct.lean", "proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean"]
+
+[[constant_time]]
+operations = ["chacha20poly1305/*"]
+status = "unaudited"
+primitives = ["ChaCha20-Poly1305"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean", "proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean"]
+
+# HChaCha20, which derives the subkey, is Rust.
+[[constant_time]]
+operations = ["xchacha20poly1305/*"]
+status = "unaudited"
+primitives = ["XChaCha20-Poly1305", "ChaCha20-Poly1305"]
+arch = "x86_64"
+proofs = ["proofs/Rind/X86_64/VgChaCha20Poly1305Ct.lean", "proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean"]
+
+[[constant_time]]
+operations = ["xchacha20poly1305/*"]
+status = "unaudited"
+primitives = ["XChaCha20-Poly1305", "ChaCha20-Poly1305"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean", "proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean"]
+
+[[constant_time]]
+operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
+status = "tested"
+primitives = ["AES-GCM"]
+arch = "x86_64"
+
+# The eight-way kernels, and Lean's for short messages, GHASH, and key setup.
+[[constant_time]]
+operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
+status = "unaudited"
+primitives = ["AES-GCM", "AES block"]
+arch = "aarch64"
+routines = [
+  "aes128_gcm_enc", "aes128_gcm_enc_alt", "aes128_gcm_dec", "aes128_gcm_dec_alt",
+  "aes256_gcm_enc", "aes256_gcm_enc_alt", "aes256_gcm_dec", "aes256_gcm_dec_alt",
+]
+proofs = [
+  "proofs/Rind/Aarch64/AesGcmShortAsm.lean",
+  "proofs/Rind/Aarch64/GhashPmullAsm.lean",
+  "proofs/Rind/Aarch64/AesBlock.lean",
+]
+
+[[constant_time]]
+operations = ["quic-header-protection/aes*"]
+status = "tested"
+primitives = ["QUIC header protection", "AES block"]
+arch = "x86_64"
+
+[[constant_time]]
+operations = ["quic-header-protection/aes*"]
+status = "unaudited"
+primitives = ["QUIC header protection", "AES block"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/AesBlock.lean"]
+
+[[constant_time]]
+operations = ["quic-header-protection/chacha20"]
+status = "tested"
+primitives = ["QUIC header protection", "ChaCha20"]
+
+[[constant_time]]
+operations = ["sha256/*", "sha512/*"]
+status = "tested"
+primitives = ["SHA-2"]
+arch = "x86_64"
+
+[[constant_time]]
+operations = ["sha256/*", "sha512/*"]
+status = "unaudited"
+primitives = ["SHA-2"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/VgSha512Ct.lean"]
+
+[[constant_time]]
+operations = ["hmac-*"]
+status = "tested"
+primitives = ["HMAC", "SHA-2"]
+arch = "x86_64"
+
+[[constant_time]]
+operations = ["hmac-*"]
+status = "unaudited"
+primitives = ["HMAC", "SHA-2"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/VgSha512Ct.lean"]
+
+[[constant_time]]
+operations = ["hkdf-*"]
+status = "tested"
+primitives = ["HKDF", "SHA-2"]
+arch = "x86_64"
+
+[[constant_time]]
+operations = ["hkdf-*"]
+status = "unaudited"
+primitives = ["HKDF", "SHA-2"]
+arch = "aarch64"
+proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/VgSha512Ct.lean"]
+
+# `bignum_eq`, which compares the shared secret with zero, has a theorem on
+# aarch64 alone.
+[[constant_time]]
+operations = ["x25519-ecdh"]
+status = "tested"
+primitives = ["X25519"]
+arch = "x86_64"
+
+[[constant_time]]
+operations = ["x25519-ecdh"]
+status = "unaudited"
+primitives = ["X25519"]
+arch = "aarch64"
+routines = ["curve25519_x25519", "curve25519_x25519base"]
+proofs = ["proofs/Rind/Aarch64/BignumEqCt.lean"]
+
+# `bignum_mod_n256`, `bignum_mod_n384` and x86_64's `bignum_eq` have no theorem.
+[[constant_time]]
+operations = ["p256-ecdh", "p384-ecdh", "p521-ecdh"]
+status = "tested"
+primitives = ["ECDH P-256, P-384, P-521"]
+
+[[constant_time]]
+operations = ["p*-ecdsa-sign"]
+status = "tested"
+primitives = ["ECDSA signing", "ECDH P-256, P-384, P-521"]
+
+[[constant_time]]
+operations = ["ed25519-sign"]
+status = "unaudited"
+primitives = ["Ed25519 signing"]
+arch = "x86_64"
+cpu = ["avx512ifma"]
+proofs = ["proofs/Rind/X86_64/VgCurve25519Ct.lean"]
+
+[[constant_time]]
+operations = ["ed25519-sign"]
+status = "tested"
+primitives = ["Ed25519 signing"]
+arch = "x86_64"
+cpu = ["!avx512ifma"]
+
+[[constant_time]]
+operations = ["ed25519-sign"]
+status = "unaudited"
+primitives = ["Ed25519 signing", "SHA-2"]
+arch = "aarch64"
+routines = ["bignum_mod_n25519", "edwards25519_scalarmulbase", "bignum_madd_n25519"]
+proofs = ["proofs/Rind/Aarch64/VgSha512Ct.lean"]
+
+[[constant_time]]
+operations = ["rsa2048-*-sign"]
+status = "tested"
+primitives = ["RSA signing and key generation"]
+
+[[constant_time]]
+operations = ["p256-ecdsa-load-*", "p384-ecdsa-load-*", "rsa2048-load-pkcs8"]
+status = "tested"
+primitives = ["Key encodings"]
+
+[[constant_time]]
+operations = ["slhdsa-*-keygen", "slhdsa-*-sign"]
+status = "tested"
+primitives = ["SLH-DSA signing"]
+
+[[constant_time]]
+operations = ["hpke-x25519-*"]
+status = "tested"
+primitives = ["HPKE", "X25519", "AES-GCM"]
+
+[[constant_time]]
+operations = ["argon2id-*"]
+status = "exception"
+primitives = ["Argon2id"]
+note = "RFC 9106 makes Argon2id read memory at addresses that depend on the password after the first half of its first pass. On Linux, tests check the rest."
+
+[[constant_time]]
+operations = ["ed25519-verify"]
+status = "public"
+primitives = ["Ed25519 verification"]
+
+[[constant_time]]
+operations = ["p*-ecdsa-verify", "p*-ecdsa-verify-der"]
+status = "public"
+primitives = ["ECDSA verification"]
+
+[[constant_time]]
+operations = ["rsa2048-*-verify", "rsa2048-load-spki"]
+status = "public"
+primitives = ["RSA verification"]
+
+[[constant_time]]
+operations = ["mldsa*-verify"]
+status = "public"
+primitives = ["ML-DSA verification"]
+
+[[constant_time]]
+operations = ["slhdsa-*-verify"]
+status = "public"
+primitives = ["SLH-DSA verification"]

@@ -16,7 +16,7 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ benchmark **both** `proof` a
   - Operations excluded at compile time under `feature = "proof"` simply emit no `proof` row (rendering as `-` until proven), while `!proof` continues timing every operation.
 - **Series naming, report, SVG, and site updates:**
   - Keep `rind` as the series name for the shipped default (`!proof`) build during `m1` and record the opt-in verified series as `rind-proof`, preserving `admin/bench-report`'s gap checks against `benchmarks/gaps.toml` and continuity with committed `benchmarks/data/*.json` until [proof-default-cutover](/quest/m3/proof-default-cutover.md) flips `rind` to `proof` and moves `!proof` to `rind-fast`.
-  - Update `admin/bench-report`, `admin/bench-report-test`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `site/src/lib/benchmarks.ts` / `site/src/components/` to display both `rind` and `rind-proof` cleanly without breaking `swole` data loading, overview charts, or the separate constant-time badge/column from [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md).
+  - Update `admin/bench-report`, `admin/bench-report-test`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `site/src/lib/benchmarks.ts` / `site/src/components/` to display both `rind` and `rind-proof` cleanly without breaking `swole` data loading, overview charts, or the separate constant-time badge/column from [kixel-ai/rind#2567](https://github.com/kixel-ai/rind/pull/2567).
   - Ensure `admin/bench-report` verifies that every timed `rind-proof` operation carries a foundation-`✓` mark in `benchmarks/verified.toml` (failing if an unproven or `?` row ever sneaks into the `proof` series, while keeping site-build stale/demotion freshness overrides decoupled so a transient scheduled replay failure does not break local `rind-proof` builds).
 - Under the export-only `proof` build ([maintainer decision, 2026-12-17](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228); `fast-unproven-splits` dropped 2026-12-22), both series time identical code until a future low-level `proof` gate diverges them, so keep this parked until `proof` and `!proof` diverge.
 - **Validation:** run `just ci`, `admin/bench-report-test`, site build/check (`site/scripts/check.ts`), and local `swole` smoke benchmarks covering both plain and `--features proof` invocations of `rind-bench`.
@@ -28,7 +28,3 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ benchmark **both** `proof` a
 ## Required
 
 - [Add proof feature, compile-time gates, and foundation enforcement](/quest/m3/proof-feature/feature-and-gates.md) - introduces the `proof` Cargo feature and compile-time export gates
-
-## Related
-
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - keeps site replay-freshness demotion decoupled from `rind-proof` report checks and tracks the separate CT column

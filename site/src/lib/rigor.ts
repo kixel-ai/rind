@@ -1,5 +1,7 @@
+import { report } from "./benchmarks";
 import type { Page } from "./pages";
 import { builtBy, ref } from "./landing";
+import { kernels } from "./replay";
 import { repoUrl } from "./repo";
 
 const title = "Rigor";
@@ -7,13 +9,15 @@ const testing = (anchor: string) => `${repoUrl}/blob/main/TESTING.md#${anchor}`;
 
 export const intro = [
 	"**LLMs wrote Rind, and you should not blindly trust it.**",
-	"An operation marked **✓** is proven on audited, human-written work alone, and is correct provided those sources are. Most operations aren’t there yet: the [coverage page](/verified) shows what each one still lacks.",
+	"An operation marked **✓** is proven on audited, human-written work alone. Provided those sources are right, it gives correct results and never panics. Most operations aren’t there yet: the [coverage page](/verified) shows what each one still lacks.",
+	"A ✓ doesn’t cover wiping keys or [constant time](/side-channels), which the coverage page shows separately.",
 	"Traditional testing backs the proofs up as defense in depth.",
 ];
 
 export interface Tool {
 	name: string;
 	href: string;
+	// Markdown.
 	role: string;
 }
 
@@ -31,8 +35,8 @@ const foundations: Group[] = [
 		lead: "Check that every proof is valid.",
 		tools: [
 			{ name: "Lean", href: "https://lean-lang.org/", role: "the proof assistant whose kernel checks every Rind theorem, and whose compiler runs the certificate checks some proofs use" },
-			{ name: "nanoda", href: "https://github.com/ammkrn/nanoda_lib", role: "an independently written Lean kernel, scheduled weekly to recheck Rind’s proofs, except some about assembly" },
-			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, scheduled with nanoda for batches of proofs that use only Lean’s standard axioms" },
+			{ name: "nanoda", href: "https://github.com/ammkrn/nanoda_lib", role: `an independently written Lean kernel, scheduled weekly to recheck Rind’s proofs, except some about assembly. ${kernels(report.replay)}` },
+			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "a third Lean checker, for batches of proofs that use only Lean’s standard axioms. It shares nanoda’s scheduled run" },
 			{ name: "HOL Light", href: "https://github.com/jrh13/hol-light", role: "the checker behind the imported s2n-bignum and mlkem-native proofs" },
 		],
 	},

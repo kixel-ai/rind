@@ -96,7 +96,7 @@ export const coverage: { leak: string; cover: Cover; text: string }[] = [
 
 export const limitsTitle = "What should you know?";
 export const limits = [
-	"**A ✓ doesn’t mean constant time.** The [coverage page](/verified) tracks correct results, not timing.",
+	"**A ✓ doesn’t mean constant time.** The [coverage page](/verified) shows what checks each operation’s constant time under its proof mark.",
 	"**Compiled Rust is mostly tested, not proven.** A compiler can turn careful Rust into a branch.",
 	"**Rind’s own rules for what leaks are unaudited**, so the [tests](/rigor#defense-in-depth) stay.",
 	"**Argon2id reads secret-dependent addresses**, because [its standard](https://www.rfc-editor.org/rfc/rfc9106) requires it.",

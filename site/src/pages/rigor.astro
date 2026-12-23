@@ -24,7 +24,7 @@ import { assumed, assumedTitle, certification, certificationTitle, intro, parts,
 							{tools.map((t) => (
 								<li>
 									<a href={t.href}>{t.name}</a>
-									<span>{t.role}</span>
+									<span set:html={cell(t.role)} />
 								</li>
 							))}
 						</ul>

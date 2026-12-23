@@ -10,7 +10,8 @@ import * as landing from "../lib/landing";
 import { cell, html } from "../lib/markdown";
 import { home } from "../lib/pages";
 import { constantTime } from "../lib/side-channels";
-import { progress } from "../lib/verified";
+import { warning } from "../lib/replay";
+import { progress, replay } from "../lib/verified";
 
 const [first, second] = landing.headline.split(/(?<=\.) /);
 const progressLabel = progress.rows.map((row) => `${row.count} of ${progress.total} ${row.label} (${row.percentage})`).join(", ");
@@ -62,6 +63,7 @@ const highlights = [
 						))}
 					</span>
 				</a>
+				{warning(replay) && <p class="recheck" set:html={cell(warning(replay)!)} />}
 				<nav class="links" aria-label="Verification">
 					<a href="/verified">Coverage <span aria-hidden="true">↗</span></a>
 					<a href="/rigor">Rigor <span aria-hidden="true">↗</span></a>
@@ -211,6 +213,7 @@ const highlights = [
 		border-radius: 3px;
 		background: var(--part);
 	}
+	.recheck { font-size: 0.9rem; }
 	.progress .full { --part: var(--accent); }
 	.progress .assumed { --part: color-mix(in srgb, var(--accent) 50%, var(--border)); }
 	.progress .partial { --part: color-mix(in srgb, var(--accent) 25%, var(--border)); }
