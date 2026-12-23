@@ -53,6 +53,11 @@ def Op.encode (at' : Nat) (labels : Nat → Option Nat) : Op → Option (List Na
   | .jmp (.sym name) => linked [0xe9] "R_X86_64_PLT32" name
   | .jmpGot name => linked [0xff, 0x25] "R_X86_64_GOTPCREL" name
   | .call name => linked [0xe8] "R_X86_64_PLT32" name
+  | .zero => some ([0x31, 0xc0], [])
+  | .cmp k => some ([0x80, 0x3f, k.toNat], [])
+  | .lea off => if off < 128 then some ([0x48, 0x8d, 0x4f, off], []) else none
+  | .cmove => some ([0x48, 0x0f, 0x44, 0xc1], [])
+  | .ret => some ([0xc3], [])
 where
   low (r : Reg64) : List Nat := if num r < 8 then [] else [0x41]
   linked (code : List Nat) (kind sym : String) : Option (List Nat × List Reloc) :=
@@ -101,6 +106,12 @@ def zeroBytes : Fun where
 def viaDrop (name ty : String) : Fun := ⟨name, [.jmpGot (dropOf ty 0).name]⟩
 def viaWipe (name : String) (size : BitVec 32) : Fun := ⟨name, [.imm .rsi size, .jmpGot zeroName]⟩
 
+/-- The accessor of a `rind::KeyPair` variant: the address of the payload at
+`off` where the first byte is `k`, or null. -/
+def accessor (variant : String) (k : BitVec 8) (off : Nat) : Fun where
+  name := "variant_key_pair_" ++ variant
+  body := [.zero, .cmp k, .lea off, .cmove, .ret]
+
 /-- The exported entries of `admin/drop-glue.rs` proven here. -/
 def entries : List String :=
   ["aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
@@ -111,7 +122,8 @@ def entries : List String :=
    "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
    "private", "sec1", "secret"]
 
-/-- Those entries and every function they reach but the wipes and `detect_once`. -/
+/-- Those entries, every function they reach but the wipes and `detect_once`,
+and the enums' accessors. -/
 def code : List Fun :=
   [viaDrop "drop_aead_randomized_nonce_key" "rind::mid::xchacha20poly1305::XChaCha20Poly1305",
    viaDrop "drop_aead_sealer" "rind::aead::Sealer",
@@ -160,7 +172,27 @@ def code : List Fun :=
    dropOf "rind::mid::mlkem::SharedSecret" 32,
    dropOf "rind::mid::xchacha20poly1305::XChaCha20Poly1305" 32,
    dropOf "rind::mid::xwing::SharedSecret" 32,
-   zeroBytes]
+   zeroBytes,
+   accessor "ecdsa_p256" 0 8,
+   accessor "ecdsa_p384" 1 8,
+   accessor "ecdsa_p521" 2 8,
+   accessor "ed25519" 3 8,
+   accessor "rsa" 4 8,
+   accessor "ml_dsa_44" 5 8,
+   accessor "ml_dsa_65" 6 8,
+   accessor "ml_dsa_87" 7 8,
+   accessor "slh_dsa_sha2_128s" 8 1,
+   accessor "slh_dsa_sha2_128f" 9 1,
+   accessor "slh_dsa_sha2_192s" 10 1,
+   accessor "slh_dsa_sha2_192f" 11 1,
+   accessor "slh_dsa_sha2_256s" 12 1,
+   accessor "slh_dsa_sha2_256f" 13 1,
+   accessor "slh_dsa_shake128s" 14 1,
+   accessor "slh_dsa_shake128f" 15 1,
+   accessor "slh_dsa_shake192s" 16 1,
+   accessor "slh_dsa_shake192f" 17 1,
+   accessor "slh_dsa_shake256s" 18 1,
+   accessor "slh_dsa_shake256f" 19 1]
 
 /-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
 def certified (e : String) : Option (Fun × Glue) := do
@@ -171,6 +203,12 @@ admin/drop-glue lifts from the same bytes, which `admin/prove` compares with
 the certificate. -/
 theorem agrees : entries.all (fun e => (certified e).any fun (f, g) =>
     g.wipes == .whole && paths (step code g.size) 40 { loc := .fn f 0 } == some g.paths) = true := by decide +kernel
+
+/-- Every variant of every enum certified has an accessor whose paths find it,
+in the bytes that `admin/drop-glue` reads the variant's tag and payload from. -/
+theorem variants_agree : x86_64Enums.all (fun e => e.variants.all fun v =>
+    (code.find? (·.name == e.accessor v)).any fun f =>
+      (explore (step code e.size) 5 { loc := .fn f 0 }).any (v.found e)) = true := by decide +kernel
 
 /-- The program holds a function, wherever its layout puts it. -/
 def Within (p : Program) (part : Program) : Prop := ∃ k : Nat, ∀ (i : Nat) d, part[i]? = some d → p[k + i]? = some d
@@ -212,5 +250,20 @@ theorem drops {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Hol
     refine ⟨g', List.mem_of_find?_eq_some hg, entry, fun a ra m pc ready at' => ?_⟩
     exact wipes image.loaded ready (List.mem_of_find?_eq_some hf)
       (List.all_eq_true.mp x86_64_ok g' (List.mem_of_find?_eq_some hg)) ok.1 ok.2 (name ▸ at')
+
+/-- Called at its symbol in any program that holds the release code, the
+accessor of a variant returns the address of the variant's payload if the
+value is of that variant, or null if not, and every byte outside its scratch
+stays as it was. -/
+theorem finds {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Holds p env) {e : Enum}
+    (he : e ∈ x86_64Enums) {v : Variant} (hv : v ∈ e.variants) {a : MachineData} {ra : Int64} {m : VG.Mem} {pc : Int64}
+    (ready : Ready p env code a ra m e.size) (at' : At p (e.accessor v) pc) :
+    Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧ gpr z.data .rax = v.payload e m (gpr a .rdi) ∧
+      ∀ x u, a.dmem[x]? = some u → ¬ env.Scratch a x → z.data.dmem[x]? = some u) ⟨a, pc⟩ := by
+  obtain ⟨f, hf, found⟩ := Option.any_eq_true _ _ |>.mp
+    (List.all_eq_true.mp (List.all_eq_true.mp variants_agree e he) v hv)
+  have name := List.find?_some hf
+  simp only [beq_iff_eq] at name
+  exact X86_64.finds_at image.loaded ready (List.mem_of_find?_eq_some hf) found (name ▸ at')
 
 end Rind.Drop.X86_64

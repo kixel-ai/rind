@@ -2093,7 +2093,7 @@ def plain(name):
 
 
 def code(entries):
-    """Print every function the entries reach by relocation, as the ELF holds it.
+    """Print every function `entries` reach by relocation, as the ELF holds it.
 
     proofs/DropCheck.lean requires the code rind.drop's Lean modules prove to be
     among these, once each. Nothing here decodes an instruction: a relocation is
@@ -2166,8 +2166,6 @@ def main():
         entries[sym] = section.removeprefix(".text.")
     source = (Path(__file__).resolve().parent / "drop-glue.rs").read_text()
     check_entries(source, set(entries))
-    if mode == ["code"]:
-        sys.exit(code(entries))
     # Each enum's variants, from their accessors: drop_<enum> names them.
     variants = {}
     for entry, fn, size, ty in re.findall(r"^variant!\((drop_\w+),\s*(variant_\w+),\s*(SIZE_\w+),\s*[\w:]+,\s*(.+)\);$",
@@ -2175,6 +2173,8 @@ def main():
         require(entry in entries and fn.startswith("variant_" + entry.removeprefix("drop_") + "_")
                 and size == "SIZE_" + fn.upper(), f"variant line {fn}")
         variants.setdefault(entry, []).append((fn, size, strip_type(ty)))
+    if mode == ["code"]:
+        sys.exit(code({**entries, **{fn: fn for lines in variants.values() for fn, _, _ in lines}}))
     # Lift every entry before printing any, so one run reports every path
     # that stopped, and none of them is certified.
     lifted, enums = {}, {}

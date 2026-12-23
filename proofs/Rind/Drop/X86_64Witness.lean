@@ -122,7 +122,7 @@ theorem detects {p : Program} [Kraken.WellFormedLayout p] {k : Nat} (env : Env)
   intro s ra m called _ _ _
   refine eventually_trans _ _ _ _ (run_imm (post := (· = _)) (h 1 _ rfl) rfl) ?_
   rintro _ rfl
-  refine run_ret (m := m) (ra := ra) (h 2 _ rfl) called.bytes ?_ ?_ ?_
+  refine run_ret (m := m) (pc := ra) (h 2 _ rfl) called.bytes ?_ ?_ ?_
   · simpa [gpr, get_set] using called.top
   · simpa [gpr, get_set] using called.ra
   · refine ⟨⟨rfl, ?_, fun r hr => ?_, rfl, fun _ h => h⟩, ?_, m, called.bytes, fun _ _ _ => rfl⟩

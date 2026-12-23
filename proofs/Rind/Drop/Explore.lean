@@ -7,7 +7,7 @@ public import RindIsa.Drop
 # Path exploration for release drop glue
 
 `explore` follows every path of a symbolic machine for a bounded number of
-steps and collects the memory effects of each. It knows no ISA: each one
+steps and collects how each ends. It knows no ISA: each one
 supplies a symbolic step and proves `Sound` over its audited semantics,
 `rind.drop.aarch64` over sail-arm and `rind.drop.x86_64` over Kraken. Both
 machines run as Kraken's `Eventually`, which holds only if every outcome the
@@ -23,27 +23,56 @@ theorem run_whole (v : Nat → VG.Mem) (p : VG.Addr) (m : VG.Mem) (n : Nat) :
   rw [BitVec.add_zero]
   rfl
 
+/-- What a path found of the value's byte at `off` on entry: whether it is `k`. -/
+structure Fact where
+  off : Nat
+  k : BitVec 8
+  is : Bool
+  deriving DecidableEq
+
+def Fact.on (f : Fact) (b : BitVec 8) : Bool := (b == f.k) == f.is
+
+/-- What a path returns: null, the address of the value's byte at `off`, or
+nothing to rely on. -/
+inductive Ret where
+  | any
+  | null
+  | field (off : Nat)
+  deriving DecidableEq
+
+def Ret.Holds (p : VG.Addr) : Ret → BitVec 64 → Prop
+  | .any, _ => True
+  | .null, x => x = 0
+  | .field off, x => x = p + BitVec.ofNat 64 off
+
+/-- How a path ends: what it found, the effects it had and what it returns. -/
+structure End where
+  facts : List Fact
+  effects : List Effect
+  ret : Ret := .any
+  deriving DecidableEq
+
 /-- What a symbolic step finds: the states that between them cover the
-machine's next ones, or the end of the path and the effects it had. -/
+machine's next ones, or the end of the path. -/
 inductive Next (σ : Type) where
   | go (next : List σ)
-  | done (effects : List Effect)
+  | done (path : End)
 
-/-- The effects of every path from a state, or `none` if a path reaches code
+/-- The end of every path from a state, or `none` if a path reaches code
 `step` refuses or runs out of fuel. -/
-def explore {σ : Type} (step : σ → Option (Next σ)) : Nat → σ → Option (List (List Effect))
+def explore {σ : Type} (step : σ → Option (Next σ)) : Nat → σ → Option (List End)
   | 0, _ => none
   | n + 1, s => (step s).bind fun
-    | .done es => some [es]
+    | .done e => some [e]
     | .go ss => (ss.mapM (explore step n)).map List.flatten
 
 /-- `step` covers a machine: from any machine state `s` describes, the machine
-reaches one that some next state describes, or one with the path's effects. -/
+reaches one that some next state describes, or one that ends as the path does. -/
 def Sound {σ M : Type} (trans : M → (M → Prop) → Prop) (step : σ → Option (Next σ))
-    (rel : σ → M → Prop) (post : List Effect → M → Prop) : Prop :=
+    (rel : σ → M → Prop) (post : End → M → Prop) : Prop :=
   ∀ s m, rel s m →
     (∀ ss, step s = some (.go ss) → Eventually trans (fun m' => ∃ s' ∈ ss, rel s' m') m) ∧
-    ∀ es, step s = some (.done es) → Eventually trans (post es) m
+    ∀ e, step s = some (.done e) → Eventually trans (post e) m
 
 theorem mem_of_mapM {α β : Type} {f : α → Option β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ∀ x ∈ xs, ∃ y ∈ ys, f x = some y
@@ -58,14 +87,13 @@ theorem mem_of_mapM {α β : Type} {f : α → Option β} :
       obtain ⟨z, hz, eq⟩ := mem_of_mapM hzs a h
       exact ⟨z, .tail _ hz, eq⟩
 
-/-- Every machine a state describes ends with the effects of a path `explore`
-found. -/
+/-- Every machine a state describes ends as a path `explore` found. -/
 theorem Sound.explore {σ M : Type} {trans : M → (M → Prop) → Prop} {step : σ → Option (Next σ)}
-    {rel : σ → M → Prop} {post : List Effect → M → Prop} (sound : Sound trans step rel post) :
-    ∀ {n : Nat} {s : σ} {m : M} {paths : List (List Effect)}, explore step n s = some paths →
-      rel s m → Eventually trans (fun m' => ∃ es ∈ paths, post es m') m
+    {rel : σ → M → Prop} {post : End → M → Prop} (sound : Sound trans step rel post) :
+    ∀ {n : Nat} {s : σ} {m : M} {ends : List End}, explore step n s = some ends →
+      rel s m → Eventually trans (fun m' => ∃ e ∈ ends, post e m') m
   | 0, _, _, _, e, _ => by cases e
-  | n + 1, s, m, paths, e, r => by
+  | n + 1, s, m, ends, e, r => by
     simp only [Drop.explore, Option.bind_eq_some_iff] at e
     obtain ⟨next, he, e⟩ := e
     cases next with
@@ -81,19 +109,73 @@ theorem Sound.explore {σ M : Type} {trans : M → (M → Prop) → Prop} {step 
       rintro _ ⟨es, mem, h⟩
       exact ⟨es, List.mem_flatten.mpr ⟨ps, hp, mem⟩, h⟩
 
-/-- The distinct paths, as admin/drop-glue lists them. -/
+/-- The effects of each distinct path, as admin/drop-glue lists them. -/
 def paths {σ : Type} (step : σ → Option (Next σ)) (fuel : Nat) (s : σ) : Option (List (List Effect)) :=
-  (explore step fuel s).map List.eraseDups
+  (explore step fuel s).map fun ends => (ends.map (·.effects)).eraseDups
 
 /-- A certificate whose paths are the ones found from its entry is what every
 run does to the value: its span ends wiped and nothing else changes. -/
 theorem Sound.wipes {σ M : Type} {trans : M → (M → Prop) → Prop} {step : σ → Option (Next σ)}
-    {rel : σ → M → Prop} {post : List Effect → M → Prop} (sound : Sound trans step rel post)
+    {rel : σ → M → Prop} {post : End → M → Prop} (sound : Sound trans step rel post)
     {n : Nat} {s : σ} {m : M} {g : Glue} (found : paths step n s = some g.paths) (r : rel s m) :
-    Eventually trans (fun m' => ∃ es ∈ g.paths, post es m') m := by
+    Eventually trans (fun m' => ∃ e, e.effects ∈ g.paths ∧ post e m') m := by
   obtain ⟨all, e, eq⟩ := Option.map_eq_some_iff.mp found
   refine eventually_weaken _ _ _ _ ?_ (sound.explore e r)
-  rintro _ ⟨es, mem, h⟩
-  exact ⟨es, eq ▸ List.mem_eraseDups.mpr mem, h⟩
+  rintro _ ⟨e, mem, h⟩
+  exact ⟨e, eq ▸ List.mem_eraseDups.mpr (List.mem_map_of_mem mem), h⟩
+
+/-! ## Enums
+
+`admin/drop-glue.rs` exports an accessor per variant of an enum: rustc's own
+`match`, which returns the address of that variant's payload, or null. -/
+
+/-- The accessor's symbol. -/
+def Enum.accessor (e : Enum) (v : Variant) : String := "variant_" ++ e.name ++ "_" ++ v.name
+
+/-- The enum's tag in memory. -/
+def Enum.tag (e : Enum) (m : VG.Mem) (p : VG.Addr) : Nat := (m.read (p + BitVec.ofNat 64 e.tagOff) e.tagWidth).toNat
+
+/-- What the accessor of the variant `v` must return for the value at `p`. -/
+def Variant.payload (v : Variant) (e : Enum) (m : VG.Mem) (p : VG.Addr) : BitVec 64 :=
+  if v.lo ≤ e.tag m p ∧ e.tag m p ≤ v.hi then p + BitVec.ofNat 64 v.off else 0
+
+/-- Every path of the accessor of `v` has no effect, tests nothing but the
+one-byte tag and, on each value of it the path is for, returns the payload if
+that value is the variant's and null if not. -/
+def Variant.found (v : Variant) (e : Enum) (ends : List End) : Bool :=
+  e.tagWidth == 1 && ends.all fun d => d.effects.isEmpty && d.facts.all (·.off == e.tagOff) &&
+    (List.range 256).all fun t => !d.facts.all (·.on (.ofNat 8 t)) ||
+      d.ret == if v.lo ≤ t ∧ t ≤ v.hi then .field v.off else .null
+
+theorem Variant.found_payload {v : Variant} {e : Enum} {ends : List End} (h : v.found e ends = true)
+    {d : End} (hd : d ∈ ends) {m : VG.Mem} {p : VG.Addr} {x : BitVec 64}
+    (facts : ∀ f ∈ d.facts, f.on (m (p + BitVec.ofNat 64 f.off)) = true) (ret : d.ret.Holds p x) :
+    d.effects = [] ∧ x = v.payload e m p := by
+  simp only [Variant.found, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.isEmpty_iff] at h
+  obtain ⟨width, h⟩ := h
+  obtain ⟨⟨none, tag⟩, all⟩ := h d hd
+  refine ⟨none, ?_⟩
+  have byte : ∀ a w, w = 1 → (m.read a w).toNat = (m a).toNat := by
+    rintro a _ rfl
+    simp [VG.Mem.read]
+  have one : e.tag m p = (m (p + BitVec.ofNat 64 e.tagOff)).toNat := byte _ _ width
+  have lt := (m (p + BitVec.ofNat 64 e.tagOff)).isLt
+  have is := all _ (List.mem_range.mpr lt)
+  rw [Bool.or_eq_true, Bool.not_eq_true', BitVec.ofNat_toNat, BitVec.setWidth_eq, List.all_eq_false] at is
+  have is := is.resolve_left fun ⟨f, hf, no⟩ => no (tag f hf ▸ facts f hf)
+  rw [beq_iff_eq] at is
+  rw [Variant.payload, one]
+  rw [is] at ret
+  split <;> rename_i c
+  · rwa [ite_eq_left c] at ret
+  · rwa [ite_eq_right c] at ret
+
+/-- An accessor whose paths find the variant returns what it must. -/
+theorem Sound.finds {σ M : Type} {trans : M → (M → Prop) → Prop} {step : σ → Option (Next σ)}
+    {rel : σ → M → Prop} {post : End → M → Prop} (sound : Sound trans step rel post)
+    {n : Nat} {s : σ} {m : M} {e : Enum} {v : Variant} (found : (Drop.explore step n s).any (v.found e) = true)
+    (r : rel s m) : Eventually trans (fun m' => ∃ ends, v.found e ends = true ∧ ∃ d ∈ ends, post d m') m := by
+  obtain ⟨ends, he, ok⟩ := Option.any_eq_true _ _ |>.mp found
+  exact eventually_weaken _ _ _ _ (fun _ h => ⟨ends, ok, h⟩) (sound.explore he r)
 
 end Rind.Drop

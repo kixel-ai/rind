@@ -103,6 +103,81 @@ theorem step_movz {w : BitVec 32} {d : BitVec 5} {imm : BitVec 16} (dec : dispat
     simp
   exact stepped dec rfl run
 
+private theorem reg31 {d : BitVec 5} (nz : d ≠ 31) : (d.toNat == 31) = false :=
+  beq_eq_false_iff_ne.mpr fun h => nz (BitVec.eq_of_toNat_eq h)
+
+/-- `LDRB Wt, [Xn], #imm`. -/
+theorem step_ldrb {w : BitVec 32} {t n : BitVec 5} {imm : BitVec 9} (dec : dispatch w = some (.ldrbPost t n imm 1 0))
+    (nt : t ≠ 31) (nn : n ≠ 31) (ne : n ≠ t) (a : Machine) : ArmPilot.step execute w a =
+      some { ({ a with trace := a.trace ++ [a.x n.toNat] }.writeX t.toNat ((a.mem (a.x n.toNat)).setWidth 64)).writeX
+        n.toNat (a.x n.toNat + imm.signExtend 64) with pc := a.pc + 4 } := by
+  have ne : (n.toNat == t.toNat) = false := beq_eq_false_iff_ne.mpr fun h => ne (BitVec.eq_of_toNat_eq h)
+  have byte : ((readLE a.mem (a.x n.toNat) 1).setWidth 32).setWidth 64 = (a.mem (a.x n.toNat)).setWidth 64 := by
+    apply BitVec.eq_of_toNat_eq
+    have := (a.mem (a.x n.toNat)).isLt
+    simp [readLE]
+  refine stepped dec rfl ?_
+  rw [← byte]
+  simp only [execute, ArmPilot.run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, X_read, X_set, reg31 nt, reg31 nn, ne]
+  rfl
+
+/-- Subtracting as Arm does sets Z where the operands are equal. -/
+private theorem zero_flag (x y : BitVec 32) :
+    (AddWithCarry x (~~~y) 1).2.extractLsb' 2 1 = BitVec.ofBool (x == y) := by
+  have sum : BitVec.ofNat 32 (x.toNat + (~~~y).toNat + (1 : BitVec 1).toNat) = x - y := by
+    apply BitVec.eq_of_toNat_eq
+    have := y.isLt
+    simp only [BitVec.toNat_ofNat, BitVec.toNat_not, BitVec.toNat_sub, show (1 : BitVec 1).toNat = 1 from rfl]
+    omega
+  have bit (n z c v : BitVec 1) : (((n ++ z) ++ c) ++ v).extractLsb' 2 1 = z := by
+    revert n z c v; decide
+  simp only [AddWithCarry, sum]
+  refine (bit _ _ _ _).trans ?_
+  rw [show (x - y == 0) = (x == y) by
+    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, BitVec.sub_eq_iff_eq_add]
+    simp]
+  cases x == y <;> rfl
+
+/-- Comparing a byte as a word is comparing the byte. -/
+private theorem byte_eq (x : BitVec 8) (imm : BitVec 12) (h : imm.toNat < 256) :
+    ((x.setWidth 64).setWidth 32 == imm.setWidth 32) = (x == imm.setWidth 8) := by
+  have := x.isLt
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, ← BitVec.toNat_inj, ← BitVec.toNat_inj]
+  simp only [BitVec.toNat_setWidth]
+  omega
+
+/-- `CMP Wn, #imm`, of which only Z matters here. -/
+theorem step_cmp {w : BitVec 32} {n : BitVec 5} {imm : BitVec 12} (dec : dispatch w = some (.subsImm 31 n imm 0 1 1 0))
+    (nn : n ≠ 31) (a : Machine) : ∃ f : BitVec 4, f.extractLsb' 2 1 = BitVec.ofBool ((a.x n.toNat).setWidth 32 == imm.setWidth 32) ∧
+      ArmPilot.step execute w a = some { a with nzcv := f, pc := a.pc + 4 } := by
+  let f := (AddWithCarry ((a.x n.toNat).setWidth 32) (~~~(imm.setWidth 32)) 1).2
+  refine ⟨f, zero_flag _ _, stepped (b := { a with nzcv := f }) dec rfl ?_⟩
+  simp only [execute, ArmPilot.run, decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate,
+    execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, X_read, reg31 nn]
+  rfl
+
+/-- `CSEL Xd, Xn, XZR, EQ`. -/
+theorem step_csel {w : BitVec 32} {d n : BitVec 5} (dec : dispatch w = some (.csel d n 0 0 31 0 1))
+    (nd : d ≠ 31) (nn : n ≠ 31) (a : Machine) : ArmPilot.step execute w a =
+      some { a.writeX d.toNat (if a.nzcv.extractLsb' 2 1 = 1#1 then a.x n.toNat else 0) with pc := a.pc + 4 } := by
+  refine stepped dec rfl ?_
+  have holds : (ConditionHolds 0).run a = some (a.nzcv.extractLsb' 2 1 == 1#1, a) := rfl
+  simp only [execute, ArmPilot.run, decode_csel_aarch64_instrs_integer_conditional_select,
+    execute_aarch64_instrs_integer_conditional_select, X_read, X_set, reg31 nd, reg31 nn, StateT.run_bind, holds,
+    Option.bind_eq_bind, Option.bind_some]
+  by_cases z : a.nzcv.extractLsb' 2 1 = 1#1
+  · simp only [z]
+    rfl
+  · simp only [beq_eq_false_iff_ne.mpr z, z]
+    rfl
+
+/-- `RET`. -/
+theorem step_ret {w : BitVec 32} (dec : dispatch w = some (.ret 0 30 0 0 2 0)) (a : Machine) :
+    ArmPilot.step execute w a = some { a with pc := a.x 30 } := by
+  simp only [ArmPilot.step, dec]
+  rfl
+
 section Wipe
 open Rind.AArch64
 
@@ -276,21 +351,45 @@ theorem zero_bytes {im : Image} {a : Machine} (load : LoadedCode im Zero.prog a.
     · exact y .v15 (by decide) rfl
 end Wipe
 
-/-- What a register holds, in terms of the registers on entry. -/
+/-- What a register holds, in terms of the registers and memory on entry: the
+last two are the value's byte at `off` and that byte's address. -/
 inductive Val where
   | init (r : Nat)
   | const (n : BitVec 64)
+  | byte (off : Nat)
+  | field (off : Nat)
   deriving DecidableEq
 
 def Val.eval (a : Machine) : Val → BitVec 64
   | .init r => a.x r
   | .const n => n
+  | .byte off => (a.mem (a.x 0 + BitVec.ofNat 64 off)).setWidth 64
+  | .field off => a.x 0 + BitVec.ofNat 64 off
 
-/-- A point in a function, and the registers written since entry, latest first. -/
+/-- What a function whose `x0` holds this returns. -/
+def Val.ret : Val → Ret
+  | .const n => if n = 0 then .null else .any
+  | .field off => .field off
+  | _ => .any
+
+theorem Val.ret_eval (a : Machine) : ∀ v : Val, v.ret.Holds (a.x 0) (v.eval a)
+  | .const n => by
+    change (if n = 0 then Ret.null else Ret.any).Holds _ n
+    split
+    · assumption
+    · trivial
+  | .field _ => rfl
+  | .init _ | .byte _ => trivial
+
+/-- A point in a function, the registers written since entry, latest first,
+the byte of the value that Z compares and with what, and what the path found
+of the value. -/
 structure Sym where
   fn : Fun
   at' : Nat := 0
   regs : List (Nat × Val) := []
+  flags : Option (Nat × BitVec 8) := none
+  facts : List Fact := []
 
 def Sym.reg (s : Sym) (r : Nat) : Val := (s.regs.lookup r).getD (.init r)
 
@@ -300,8 +399,8 @@ def Sym.keeps (s : Sym) : Bool := (List.range' 19 12).all fun r => s.reg r = .in
 /-- The release build's name for the wipe, whose program `Zero.correct` is about. -/
 def zeroName : String := "rind::low::aarch64::cpu::zero_bytes"
 
-/-- One word on symbolic registers. A branch to the wipe ends the path, as the
-wipe returns to the entry's own caller. -/
+/-- One word on symbolic registers. A branch to the wipe ends the path, as
+`ret` does: the wipe returns to the entry's own caller. -/
 def step (code : List Fun) (s : Sym) : Option (Next Sym) :=
   match site s.fn.object s.at' with
   | some (w, none) =>
@@ -309,12 +408,34 @@ def step (code : List Fun) (s : Sym) : Option (Next Sym) :=
     | some (.movz d imm 0 2 0) =>
       if d = 31 then none
       else some (.go [{ s with at' := s.at' + 1, regs := (d.toNat, .const (imm.setWidth 64)) :: s.regs }])
+    -- ldrb wt, [xn], #imm
+    | some (.ldrbPost t n imm 1 0) =>
+      if t = 31 ∨ n = 31 ∨ n = t ∨ imm.msb = true ∨ s.reg n.toNat ≠ .init 0 then none
+      else some (.go [{ s with
+        at' := s.at' + 1, regs := (n.toNat, .field imm.toNat) :: (t.toNat, .byte 0) :: s.regs }])
+    -- cmp wn, #imm
+    | some (.subsImm 31 n imm 0 1 1 0) =>
+      match s.reg n.toNat with
+      | .byte off =>
+        if n = 31 ∨ 256 ≤ imm.toNat then none
+        else some (.go [{ s with at' := s.at' + 1, flags := some (off, imm.setWidth 8) }])
+      | _ => none
+    -- csel xd, xn, xzr, eq
+    | some (.csel d n 0 0 31 0 1) =>
+      match s.flags with
+      | some (off, k) =>
+        let after (z : Bool) : Sym := { s with
+          at' := s.at' + 1, regs := (d.toNat, if z then s.reg n.toNat else .const 0) :: s.regs
+          facts := ⟨off, k, z⟩ :: s.facts }
+        if d = 31 ∨ n = 31 then none else some (.go [after true, after false])
+      | none => none
+    | some (.ret 0 30 0 0 2 0) => if s.keeps then some (.done ⟨s.facts, [], (s.reg 0).ret⟩) else none
     | _ => none
   | some (w, some r) =>
     if w = 0x14000000 ∧ r = ⟨4 * s.at', "R_AARCH64_JUMP26", r.sym, 0⟩ then
       if r.sym = zeroName then
         match s.reg 0, s.reg 1 with
-        | .init 0, .const n => if s.keeps then some (.done [.wipe [] 0 (.const n.toNat)]) else none
+        | .init 0, .const n => if s.keeps then some (.done ⟨s.facts, [.wipe [] 0 (.const n.toNat)], .any⟩) else none
         | _, _ => none
       else (code.find? (·.name == r.sym)).map fun f => .go [{ s with fn := f, at' := 0 }]
     else none
@@ -333,10 +454,33 @@ structure Describes (im : Image) (code : List Fun) (a : Machine) (s : Sym) (b : 
   sp : b.sp = a.sp
   z : b.z = a.z
   mem : b.mem = a.mem
+  flags : ∀ off k, s.flags = some (off, k) →
+    b.nzcv.extractLsb' 2 1 = BitVec.ofBool (a.mem (a.x 0 + BitVec.ofNat 64 off) == k)
+  facts : ∀ f ∈ s.facts, f.on (a.mem (a.x 0 + BitVec.ofNat 64 f.off)) = true
+
+/-- A path's effects are all it did to memory: it returned as the path says,
+and what it found of the value holds. -/
+structure Ends (a : Machine) (e : End) (b : Machine) : Prop where
+  returned : Returned a b (run (fun _ _ => 0) (a.x 0) a.mem e.effects)
+  facts : ∀ f ∈ e.facts, f.on (a.mem (a.x 0 + BitVec.ofNat 64 f.off)) = true
+  ret : e.ret.Holds (a.x 0) (b.x 0)
+
+/-- Writing a register. -/
+theorem Sym.writeX {s : Sym} {a b : Machine} (x : ∀ r, b.x r = (s.reg r).eval a) (d : Nat) {v : Val} {n : BitVec 64}
+    (h : n = v.eval a) (q : Nat) : (b.writeX d n).x q = (({ s with regs := (d, v) :: s.regs } : Sym).reg q).eval a := by
+  simp only [Machine.writeX, Sym.reg, List.lookup]
+  by_cases e : q = d
+  · subst e; simp [h]
+  · simp only [e, ↓reduceIte, beq_eq_false_iff_ne.mpr e]; exact x q
+
+theorem Describes.keeps {im : Image} {code : List Fun} {a b : Machine} {s : Sym} (r : Describes im code a s b)
+    (keeps : s.keeps = true) (q : Nat) (lo : 19 ≤ q) (hi : q ≤ 30) : b.x q = a.x q := by
+  rw [r.x, show s.reg q = .init q from
+    of_decide_eq_true (List.all_eq_true.mp keeps q (List.mem_range'_1.mpr ⟨lo, by omega⟩))]
+  rfl
 
 theorem sound {im : Image} {code : List Fun} (load : Loaded im code) (a : Machine) :
-    Sound (trans im) (step code) (Describes im code a)
-      (fun es b => Returned a b (run (fun _ _ => 0) (a.x 0) a.mem es)) := by
+    Sound (trans im) (step code) (Describes im code a) (Ends a) := by
   intro s b r
   have link := load.funs _ r.fn
   constructor
@@ -344,17 +488,66 @@ theorem sound {im : Image} {code : List Fun} (load : Loaded im code) (a : Machin
     unfold step at e
     split at e
     · next w here =>
+      have fetch : im.fetch b.pc = some (.ofNat 32 w) := by rw [r.pc]; exact link.plain _ _ here
+      have next : b.pc + 4 = wordPc (im.symbols s.fn.name) (s.at' + 1) := by rw [r.pc]; rfl
       split at e <;> try contradiction
-      next d imm dec =>
-      split at e <;> cases e
-      next nz =>
-      refine .step _ _ ⟨_, _, by rw [r.pc]; exact link.plain _ _ here, step_movz dec nz b, rfl⟩ ?_
-      rintro _ rfl
-      refine .done _ ⟨_, .head _, r.fn, by rw [r.pc]; rfl, fun q => ?_, r.sp, r.z, r.mem⟩
-      simp only [Machine.writeX, Sym.reg, List.lookup]
-      by_cases h : q = d.toNat
-      · subst h; simp [Val.eval]
-      · simp only [h, ↓reduceIte, beq_eq_false_iff_ne.mpr h]; exact r.x q
+      · -- movz
+        next d imm dec =>
+        split at e <;> cases e
+        next nz =>
+        refine .step _ _ ⟨_, _, fetch, step_movz dec nz b, rfl⟩ ?_
+        rintro _ rfl
+        exact .done _ ⟨_, .head _, { r with pc := next, x := Sym.writeX r.x _ rfl }⟩
+      · -- ldrb
+        next t n imm dec =>
+        split at e <;> cases e
+        next ok =>
+        simp only [not_or, ne_eq, Decidable.not_not, Bool.not_eq_true] at ok
+        obtain ⟨nt, nn, ne, pos, self⟩ := ok
+        refine .step _ _ ⟨_, _, fetch, step_ldrb dec nt nn ne b, rfl⟩ ?_
+        rintro _ rfl
+        have ptr : b.x n.toNat = a.x 0 := by rw [r.x, self]; rfl
+        have off : imm.signExtend 64 = BitVec.ofNat 64 imm.toNat := by
+          rw [BitVec.signExtend_eq_setWidth_of_msb_false pos]; exact BitVec.eq_of_toNat_eq (by simp)
+        refine .done _ ⟨_, .head _, { r with pc := next, x := ?_ }⟩
+        refine Sym.writeX (Sym.writeX (b := { b with trace := _ }) r.x t.toNat (v := .byte 0) ?_) n.toNat ?_
+        · simp only [Val.eval, ptr, r.mem, BitVec.add_zero]
+        · simp only [Val.eval, ptr, off]
+      · -- cmp
+        next n imm dec =>
+        split at e <;> try contradiction
+        next off held =>
+        split at e <;> cases e
+        next ok =>
+        rw [not_or, Nat.not_le] at ok
+        obtain ⟨f, z, go⟩ := step_cmp dec ok.1 b
+        refine .step _ _ ⟨_, _, fetch, go, rfl⟩ ?_
+        rintro _ rfl
+        refine .done _ ⟨_, .head _, { r with pc := next, flags := ?_ }⟩
+        rintro _ _ ⟨⟩
+        rw [z, r.x, held]
+        exact congrArg BitVec.ofBool (byte_eq _ _ ok.2)
+      · -- csel
+        next d n dec =>
+        split at e <;> try contradiction
+        next off k flags =>
+        split at e <;> cases e
+        next ok =>
+        rw [not_or] at ok
+        refine .step _ _ ⟨_, _, fetch, step_csel dec ok.1 ok.2 b, rfl⟩ ?_
+        rintro _ rfl
+        rw [r.flags _ _ flags]
+        have fact (z : Bool) (h : (a.mem (a.x 0 + BitVec.ofNat 64 off) == k) = z) :
+            ∀ f ∈ (⟨off, k, z⟩ : Fact) :: s.facts, f.on (a.mem (a.x 0 + BitVec.ofNat 64 f.off)) = true := by
+          intro f hf
+          rcases List.mem_cons.mp hf with rfl | hf
+          · simp [Fact.on, h]
+          · exact r.facts f hf
+        cases z : a.mem (a.x 0 + BitVec.ofNat 64 off) == k
+        · exact .done _ ⟨_, .tail _ (.head _), { r with pc := next, x := Sym.writeX r.x _ rfl, facts := fact _ z }⟩
+        · exact .done _ ⟨_, .head _, { r with pc := next, x := Sym.writeX r.x _ (r.x _), facts := fact _ z }⟩
+      · -- ret
+        split at e <;> cases e
     · next w rel here =>
       split at e <;> try contradiction
       next h =>
@@ -369,15 +562,31 @@ theorem sound {im : Image} {code : List Fun} (load : Loaded im code) (a : Machin
       obtain ⟨off, fetch, dest⟩ := link.jump _ _ (eq ▸ here)
       refine .step _ _ ⟨_, _, by rw [r.pc]; exact fetch, step_b off b, rfl⟩ ?_
       rintro _ rfl
-      refine .done _ ⟨_, .head _, List.mem_of_find?_eq_some found, ?_, r.x, r.sp, r.z, r.mem⟩
+      refine .done _ ⟨_, .head _, { r with fn := List.mem_of_find?_eq_some found, pc := ?_, x := r.x }⟩
       change b.pc + _ = im.symbols f.name
       rw [r.pc, dest, name]
     · contradiction
   · intro es e
     unfold step at e
     split at e
-    · split at e <;> try contradiction
-      split at e <;> cases e
+    · next w here =>
+      split at e <;> try contradiction
+      · split at e <;> cases e
+      · split at e <;> cases e
+      · split at e <;> try contradiction
+        split at e <;> cases e
+      · split at e <;> try contradiction
+        split at e <;> cases e
+      · next dec =>
+        split at e <;> cases e
+        next keeps =>
+        refine .step _ _ ⟨_, _, by rw [r.pc]; exact link.plain _ _ here, step_ret dec b, rfl⟩ ?_
+        rintro _ rfl
+        have keeps := r.keeps keeps
+        refine .done _ ⟨⟨keeps 30 (by decide) (by decide), r.sp, keeps, fun _ _ _ => by rw [r.z], r.mem⟩, r.facts, ?_⟩
+        change (s.reg 0).ret.Holds _ (b.x 0)
+        rw [r.x]
+        exact Val.ret_eval a _
     · next w rel here =>
       split at e <;> try contradiction
       next h =>
@@ -388,19 +597,16 @@ theorem sound {im : Image} {code : List Fun} (load : Loaded im code) (a : Machin
         next n self len =>
         split at e <;> cases e
         next keeps =>
-        have keeps (q : Nat) (lo : 19 ≤ q) (hi : q ≤ 30) : b.x q = a.x q := by
-          rw [r.x, show s.reg q = .init q from
-            of_decide_eq_true (List.all_eq_true.mp keeps q (List.mem_range'_1.mpr ⟨lo, by omega⟩))]
-          rfl
+        have keeps := r.keeps keeps
         obtain ⟨off, fetch, dest⟩ := link.jump _ _ (eq ▸ here)
         refine .step _ _ ⟨_, _, by rw [r.pc]; exact fetch, step_b off b, rfl⟩ ?_
         rintro _ rfl
         have pc : b.pc + (off ++ 0#2).signExtend 64 = im.symbols zeroName := by rw [r.pc, dest, name]
         obtain ⟨pcs, z, run, ret⟩ := zero_bytes (im := im)
           (a := { b with pc := b.pc + (off ++ 0#2).signExtend 64 }) (by simpa only [pc] using load.zero)
-        refine eventually run ⟨ret.pc.trans (keeps 30 (by decide) (by decide)), ret.sp.trans r.sp,
+        refine eventually run ⟨⟨ret.pc.trans (keeps 30 (by decide) (by decide)), ret.sp.trans r.sp,
           fun q lo hi => (ret.saved q lo hi).trans (keeps q lo hi),
-          fun q lo hi => (ret.savedV q lo hi).trans (by rw [r.z]), ret.mem.trans ?_⟩
+          fun q lo hi => (ret.savedV q lo hi).trans (by rw [r.z]), ret.mem.trans ?_⟩, r.facts, trivial⟩
         have ptr : b.x 0 = a.x 0 := by rw [r.x, self]; rfl
         have size : b.x 1 = n := by rw [r.x, len]; rfl
         change Rind.Zero.wipe b.mem (b.x 0) (b.x 1).toNat = _
@@ -409,17 +615,41 @@ theorem sound {im : Image} {code : List Fun} (load : Loaded im code) (a : Machin
         cases e
     · contradiction
 
+/-- A function's entry is where its first path starts. -/
+theorem Describes.start {im : Image} {code : List Fun} {f : Fun} (hf : f ∈ code) {a : Machine}
+    (pc : a.pc = im.symbols f.name) : Describes im code a { fn := f } a where
+  fn := hf
+  pc := pc
+  x _ := rfl
+  sp := rfl
+  z := rfl
+  mem := rfl
+  flags := nofun
+  facts := nofun
+
 /-- From its entry in a loaded image, a function whose paths are its
 certificate's returns to its caller with its whole value wiped, the rest of
 memory unchanged, and the registers and stack its caller expects. -/
 theorem wipes {im : Image} {code : List Fun} (load : Loaded im code) {f : Fun} (hf : f ∈ code)
     {fuel : Nat} {g : Glue} (cert : g.ok) (whole : g.wipes = .whole)
-    (found : paths (step code) fuel ⟨f, 0, []⟩ = some g.paths) {a : Machine}
+    (found : paths (step code) fuel { fn := f } = some g.paths) {a : Machine}
     (pc : a.pc = im.symbols f.name) :
     ∃ pcs z, im.Runs a pcs z ∧ Returned a z (Rind.Zero.wipe a.mem (a.x 0) g.size) := by
-  obtain ⟨pcs, z, path, es, mem, ret⟩ := runs ((sound load a).wipes found
-    (r := ⟨hf, pc, fun _ => rfl, rfl, rfl, rfl⟩))
+  obtain ⟨pcs, z, path, e, mem, ret, _⟩ := runs ((sound load a).wipes found (.start hf pc))
   refine ⟨pcs, z, path, ret.pc, ret.sp, ret.saved, ret.savedV, ret.mem.trans ?_⟩
-  rw [correct g cert (by rw [whole]; decide) es mem, Glue.span, whole]
+  rw [correct g cert (by rw [whole]; decide) _ mem, Glue.span, whole]
+
+/-- From its entry in a loaded image, an accessor whose paths find the variant
+`v` returns to its caller with the address of `v`'s payload if the value is of
+that variant, or null if not, and all memory unchanged. -/
+theorem finds_at {im : Image} {code : List Fun} (load : Loaded im code) {f : Fun} (hf : f ∈ code)
+    {fuel : Nat} {e : Enum} {v : Variant} (found : (explore (step code) fuel { fn := f }).any (v.found e) = true)
+    {a : Machine} (pc : a.pc = im.symbols f.name) :
+    ∃ pcs z, im.Runs a pcs z ∧ Returned a z a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
+  obtain ⟨pcs, z, path, all, ok, d, mem, ends⟩ := runs ((sound load a).finds found (.start hf pc))
+  obtain ⟨none, is⟩ := Variant.found_payload ok mem ends.facts ends.ret
+  have ret := ends.returned
+  rw [none] at ret
+  exact ⟨pcs, z, path, ret, is⟩
 
 end Rind.Drop.AArch64

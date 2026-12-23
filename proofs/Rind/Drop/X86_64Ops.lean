@@ -45,6 +45,15 @@ inductive Op where
   /-- `jmp *name@GOTPCREL(%rip)` -/
   | jmpGot (name : String)
   | call (name : String)
+  /-- `xor %eax, %eax` -/
+  | zero
+  /-- `cmpb $k, (%rdi)` -/
+  | cmp (k : BitVec 8)
+  /-- `lea off(%rdi), %rcx` -/
+  | lea (off : Nat)
+  /-- `cmove %rcx, %rax` -/
+  | cmove
+  | ret
   deriving DecidableEq
 
 /-- The label of a place in the function `f`, and of a symbol's GOT entry.
@@ -59,6 +68,9 @@ def Target.label (f : String) : Target → String
 /-- An operand `name(%rip)`, and a branch to `name`, as Kraken's parser reads them. -/
 def rel (name : String) : ConstExpr := .sub (.label name) .after_current_instruction
 def rip (name : String) : AddrExpr := ⟨some .rip, none, rel name⟩
+
+/-- An operand `off(%rdi)`. -/
+def rdi (off : Nat) : AddrExpr := ⟨some (.reg .rdi), none, .int64 (.ofNat off)⟩
 
 /-- The instruction in Kraken's syntax. -/
 def Op.directive (f : String) : Op → Directive
@@ -77,6 +89,11 @@ def Op.directive (f : String) : Op → Directive
   | .jmp t => .instr (.regular .W64 .W64 (.jmp (.rel (rel (t.label f)))))
   | .jmpGot name => .instr (.regular .W64 .W64 (.jmp (.mem (rip (got name)))))
   | .call name => .instr (.regular .W64 .W64 (.call (.rel (rel name))))
+  | .zero => .instr (.regular .W64 .W32 (.xor (.reg .eax) (.reg .eax)))
+  | .cmp k => .instr (.regular .W64 .W8 (.cmp (.mem (rdi 0)) (.imm (.int64 (.ofNat k.toNat)))))
+  | .lea off => .instr (.regular .W64 .W64 (.lea (.low .rcx .W64) (rdi off)))
+  | .cmove => .instr (.regular .W64 .W64 (.cmovcc .z (.low .rax .W64) (.reg (.low .rcx .W64))))
+  | .ret => .instr (.regular .W64 .W64 .ret)
 
 /-- A function of the release build. -/
 structure Fun where
@@ -309,6 +326,78 @@ theorem run_pop {r} (h : p[k]? = some ((Op.pop r).directive f)) (bytes : Bytes m
   change (b.load (gpr b .rsp) .W64 fun v s =>
     .done ⟨{ s with regs := (s.regs.set64 .rsp (gpr b .rsp + 8)).set64 r v }, _⟩).All post
   exact read bytes mapped ok
+
+private theorem rdi_eq {_ : Kraken.Labels} (off : Nat) (q : Std.Rco Int64) (r : Reg64s) :
+    (rdi off).interp (address_size := ⟨.W64⟩) r q = r.get64 .rdi + BitVec.ofNat 64 off := by
+  simp only [rdi, AddrExpr.interp, ConstExpr.interp!, Width.bits, BitVec.toAddressSize, BitVec.take, BitVec.signed,
+    Int.add_zero, BitVec.ofInt_add, ← Int64.toInt_toBitVec, Int64.toBitVec_ofNat', BitVec.ofInt_toInt]
+  simp
+
+/-- `xor` leaves AF undefined, so nothing may rest on it. -/
+theorem run_zero (h : p[k]? = some (Op.zero.directive f))
+    (ok : ∀ st, post ⟨{ b with regs := b.regs.set64 .rax 0, status := st }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine eventually_of_interp h ?_
+  intro af
+  have := ok (.from_result (b.regs.get (.low .rax .W32) ^^^ b.regs.get (.low .rax .W32)) { cf := false, of := false, af })
+  rw [show (0 : BitVec 64) = (b.regs.get (.low .rax .W32) ^^^ b.regs.get (.low .rax .W32)).setWidth 64 by
+    rw [BitVec.xor_self]; rfl] at this
+  exact this
+
+theorem run_cmp {n} (h : p[k]? = some ((Op.cmp n).directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b .rdi) 1)
+    (ok : ∀ st : StatusFlags, st.zf = (m (gpr b .rdi) == n) → post ⟨{ b with status := st }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  let i : BitVec 8 := (Int64.ofNat n.toNat).toBitVec.setWidth 8
+  change (b.load (((rdi 0).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W8 fun x s =>
+    .done ⟨{ s with status := .from_result (x - i) {
+      cf := (x - i).unsigned != x.unsigned - i.unsigned
+      af := ((x - i).take 4).unsigned != (x.take 4).unsigned - (i.take 4).unsigned
+      of := (x - i).signed != x.signed - i.signed } }, _⟩).All post
+  rw [rdi_eq]
+  erw [BitVec.setWidth_eq]
+  rw [show gpr b .rdi + BitVec.ofNat 64 0 = gpr b .rdi from BitVec.add_zero _]
+  refine read bytes mapped (ok _ ?_)
+  have hi : i = n := by
+    apply BitVec.eq_of_toNat_eq
+    have := n.isLt
+    simp only [i, BitVec.toNat_setWidth, Int64.toBitVec_ofNat', BitVec.toNat_ofNat]
+    omega
+  have hx : m.readW (gpr b .rdi) 8 = m (gpr b .rdi) :=
+    BitVec.eq_of_toNat_eq (by simp [VG.Mem.readW, VG.Mem.read])
+  change (m.readW (gpr b .rdi) 8 - i == 0) = _
+  rw [hx, hi, Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, BitVec.sub_eq_iff_eq_add,
+    show (0 : BitVec 8) + n = n from BitVec.zero_add n]
+
+theorem run_lea {off} (h : p[k]? = some ((Op.lea off).directive f))
+    (ok : post ⟨{ b with regs := b.regs.set64 .rcx (gpr b .rdi + BitVec.ofNat 64 off) }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  change post ⟨{ b with regs := b.regs.set64 .rcx (((rdi off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) }, _⟩
+  rw [rdi_eq]
+  erw [BitVec.setWidth_eq]
+  exact ok
+
+theorem run_cmove (h : p[k]? = some (Op.cmove.directive f))
+    (ok : post ⟨{ b with regs := b.regs.set64 .rax (if b.status.zf then gpr b .rcx else gpr b .rax) }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine eventually_of_interp h ?_
+  change post ⟨{ b with regs := (b.regs.set64 .rax
+    (if b.status.zf then b.regs.get (.low .rcx .W64) else b.regs.get (.low .rax .W64))) }, _⟩
+  rwa [get_64, get_64]
+
+theorem run_ret (h : p[k]? = some (.instr (.regular .W64 .W64 .ret))) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b .rsp) 8) (to : m.readW (gpr b .rsp) 64 = pc.toBitVec)
+    (ok : post ⟨{ b with regs := b.regs.set64 .rsp (gpr b .rsp + 8) }, pc⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine eventually_of_interp h ?_
+  change (b.load (gpr b .rsp) .W64 fun v s => .done ⟨{ s with regs := s.regs.set64 .rsp (gpr b .rsp + 8) }, .ofBitVec v⟩).All post
+  refine read bytes mapped ?_
+  change post ⟨_, .ofBitVec (m.readW (gpr b .rsp) 64)⟩
+  rwa [to, Int64.ofBitVec_toBitVec]
 
 end Run
 end Rind.Drop.X86_64

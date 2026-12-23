@@ -126,13 +126,14 @@ structure Ready (env : Env) (code : List Fun) (a : MachineData) (ra : Int64) (m 
 /-! ## Symbolic execution -/
 
 /-- What a register or a stack slot holds: a register's value on entry, a
-constant, the path's feature word or its complement in the low 32 bits, or
-anything. -/
+constant, the path's feature word or its complement in the low 32 bits, the
+address of the value's byte at `off`, or anything. -/
 inductive Val where
   | init (r : Reg64)
   | const (n : BitVec 32)
   | word
   | missing
+  | field (off : Nat)
   | junk
   deriving DecidableEq
 
@@ -140,18 +141,26 @@ def Val.forget : Val → Val
   | .word | .missing => .junk
   | v => v
 
-/-- What ZF says: the feature word is zero, or it has every bit of `k`. -/
+/-- What a function whose `rax` holds this returns. -/
+def Val.ret : Val → Ret
+  | .const n => if n = 0 then .null else .any
+  | .field off => .field off
+  | _ => .any
+
+/-- What ZF says: the feature word is zero, it has every bit of `k`, or the
+value's first byte is `k`. -/
 inductive Test where
   | word
   | missing (k : BitVec 32)
+  | byte (k : BitVec 8)
   deriving DecidableEq
 
 inductive Loc where
   | fn (f : Fun) (i : Nat)
   | leaf (avx : Bool)
 
-/-- A point on a path: the masks its feature word was found to have, and
-whether it is yet to read one. -/
+/-- A point on a path: the masks its feature word was found to have, whether it
+is yet to read one, and what it found of the value. -/
 structure Sym where
   loc : Loc
   regs : Reg64 → Val := .init
@@ -160,6 +169,7 @@ structure Sym where
   flags : Option Test := none
   has : List (BitVec 32) := []
   fresh : Bool := true
+  facts : List Fact := []
 
 def Sym.set (s : Sym) (r : Reg64) (v : Val) : Sym := { s with regs := fun q => if q = r then v else s.regs q }
 
@@ -178,10 +188,11 @@ def goto (code : List Fun) (f : Fun) : Target → Option Loc
 def Sym.learn (s : Sym) (t : Test) (z : Bool) : Sym :=
   match t, z with
   | .missing k, true => { s with has := k :: s.has }
+  | .byte k, z => { s with facts := ⟨0, k, z⟩ :: s.facts }
   | _, _ => s
 
-/-- One instruction, or one wipe. A wipe ends the path, as it returns to the
-entry's caller. The AVX2 one needs a mask that found AVX and AVX2 (`List.any`,
+/-- One instruction, or one wipe. A wipe ends the path, as `ret` does: it
+returns to the entry's caller. The AVX2 one needs a mask that found AVX and AVX2 (`List.any`,
 as deciding `∃ k ∈ s.has` would try every 32-bit `k`). -/
 def step (code : List Fun) (size : Nat) (s : Sym) : Option (Next Sym) :=
   match s.loc with
@@ -190,7 +201,7 @@ def step (code : List Fun) (size : Nat) (s : Sym) : Option (Next Sym) :=
     | .const n =>
       if s.regs .rdi = .init .rdi ∧ s.stack = [] ∧ (∀ r ∈ saved, s.regs r = .init r) ∧ n.toNat ≤ size ∧
           (avx = true → s.has.any (· &&& avxBits == avxBits)) then
-        some (.done [.wipe [] 0 (.const n.toNat)])
+        some (.done ⟨s.facts, [.wipe [] 0 (.const n.toNat)], .any⟩)
       else none
     | _ => none
   | .fn f i =>
@@ -229,6 +240,16 @@ def step (code : List Fun) (size : Nat) (s : Sym) : Option (Next Sym) :=
           let t := s.renew
           on ({ t with regs := fun r => if r ∈ saved then t.regs r else .junk }.set .rax .word)
         else none
+      | .zero => on ({ s with flags := none }.set .rax (.const 0))
+      | .cmp k => if s.regs .rdi = .init .rdi ∧ 0 < size then on { s with flags := some (.byte k) } else none
+      | .lea off => if s.regs .rdi = .init .rdi then on (s.set .rcx (.field off)) else none
+      | .cmove => do
+        let test ← s.flags
+        let after (z : Bool) : Sym :=
+          { (s.learn test z).set .rax (s.regs (if z then .rcx else .rax)) with loc := .fn f (i + 1) }
+        return .go [after true, after false]
+      | .ret =>
+        if s.stack = [] ∧ ∀ r ∈ saved, s.regs r = .init r then some (.done ⟨s.facts, [], (s.regs .rax).ret⟩) else none
 
 /-! ## Soundness -/
 
@@ -237,15 +258,27 @@ def Val.Holds (a : MachineData) (w : BitVec 32) : Val → BitVec 64 → Prop
   | .const n, x => x = n.setWidth 64
   | .word, x => x.setWidth 32 = w
   | .missing, x => x.setWidth 32 = ~~~w
+  | .field off, x => x = gpr a .rdi + BitVec.ofNat 64 off
   | .junk, _ => True
 
+theorem Val.Holds.ret {a w x} : ∀ {v : Val}, v.Holds a w x → v.ret.Holds (gpr a .rdi) x
+  | .const n, h => by
+    change (if n = 0 then Ret.null else Ret.any).Holds _ x
+    split
+    · next z => rw [z] at h; exact h
+    · trivial
+  | .field _, h => h
+  | .init _, _ | .word, _ | .missing, _ | .junk, _ => trivial
+
 theorem Val.Holds.forget {a w w' x} : ∀ {v : Val}, v.Holds a w x → v.forget.Holds a w' x
-  | .init _, h | .const _, h => h
+  | .init _, h | .const _, h | .field _, h => h
   | .word, _ | .missing, _ | .junk, _ => trivial
 
-def Test.zf (w : BitVec 32) : Test → Bool
+/-- ZF, where the value's first byte is `b`. -/
+def Test.zf (w : BitVec 32) (b : BitVec 8) : Test → Bool
   | .word => w = 0
   | .missing k => ~~~w &&& k = 0
+  | .byte k => b == k
 
 /-- The `n`th quadword pushed since entry. -/
 def slot (a : MachineData) (n : Nat) : Addr := gpr a .rsp - BitVec.ofNat 64 (8 * n)
@@ -326,18 +359,22 @@ structure Rel (p : Program) [Kraken.WellFormedLayout p] (env : Env) (code : List
   stack : Stacked a w m s.stack
   frame : ∀ x, ¬ env.Scratch a x → m x = m₀ x
   fresh : s.fresh = true → ∀ x, ¬ Below (gpr a .rsp) env.stack x → m x = m₀ x
-  flags : ∀ t, s.flags = some t → b.data.status.zf = t.zf w
+  flags : ∀ t, s.flags = some t → b.data.status.zf = t.zf w (m₀ (gpr a .rdi))
   has : ∀ k ∈ s.has, w &&& k = k
+  facts : ∀ f ∈ s.facts, f.on (m₀ (gpr a .rdi + BitVec.ofNat 64 f.off)) = true
   honest : env.Honest w
 
 def Describes (p : Program) [Kraken.WellFormedLayout p] (env : Env) (code : List Fun) (a : MachineData)
     (m₀ : VG.Mem) (s : Sym) (b : MachineState) : Prop := ∃ w m, Rel p env code a m₀ w m s b
 
-/-- A path's effects are all it did: it returned with them, and changed no
-other byte but its scratch. -/
-def Ends (env : Env) (a : MachineData) (ra : Int64) (m₀ : VG.Mem) (es : List Effect) (z : MachineState) : Prop :=
-  Back a ra z ∧ ∃ m, Bytes m z.data.dmem ∧
-    ∀ x, ¬ env.Scratch a x → m x = run (fun _ _ => 0) (gpr a .rdi) m₀ es x
+/-- A path's effects are all it did: it returned as the path says, what it
+found of the value holds, and it changed no other byte but its scratch. -/
+structure Ends (env : Env) (a : MachineData) (ra : Int64) (m₀ : VG.Mem) (e : End) (z : MachineState) : Prop where
+  back : Back a ra z
+  facts : ∀ f ∈ e.facts, f.on (m₀ (gpr a .rdi + BitVec.ofNat 64 f.off)) = true
+  ret : e.ret.Holds (gpr a .rdi) (gpr z.data .rax)
+  mem : ∃ m, Bytes m z.data.dmem ∧
+    ∀ x, ¬ env.Scratch a x → m x = run (fun _ _ => 0) (gpr a .rdi) m₀ e.effects x
 
 theorem Ready.low (ready : Ready p env code a ra m₀ size) : env.stack ≤ (gpr a .rsp).toNat ∧
     (gpr a .rsp).toNat + 8 ≤ 2 ^ 64 := by
@@ -460,7 +497,7 @@ theorem Rel.set (r : Rel p env code a m₀ w m s ⟨b, pc⟩) {loc : Loc} {pc' :
       exact r.rsp }
 
 theorem Rel.flag (r : Rel p env code a m₀ w m s ⟨b, pc⟩) {loc : Loc} {pc' : Int64} (at' : loc.At p code pc')
-    {t : Option Test} {st : StatusFlags} (h : ∀ u, t = some u → st.zf = u.zf w) :
+    {t : Option Test} {st : StatusFlags} (h : ∀ u, t = some u → st.zf = u.zf w (m₀ (gpr a .rdi))) :
     Rel p env code a m₀ w m { s with flags := t, loc } ⟨{ b with status := st }, pc'⟩ :=
   { r with loc := at', flags := h, regs := r.regs, rsp := r.rsp }
 
@@ -485,6 +522,13 @@ theorem Rel.learn (r : Rel p env code a m₀ w m s ⟨b, pc⟩) {t : Test} (h : 
       revert z
       cases w.getLsbD i <;> cases k'.getLsbD i <;> simp
     · exact r.has k' hk
+  · next k =>
+    refine { r with facts := ?_, regs := r.regs, rsp := r.rsp }
+    intro f hf
+    rcases List.mem_cons.mp hf with rfl | hf
+    · rw [r.flags _ h]
+      simp [Fact.on, Test.zf]
+    · exact r.facts f hf
   · exact r
 
 theorem Rel.renew (r : Rel p env code a m₀ w m s ⟨b, pc⟩) {w' : BitVec 32} (honest : env.Honest w') :
@@ -509,6 +553,37 @@ theorem Rel.pushed (ready : Ready p env code a ra m₀ size) (r : Rel p env code
   · exact Mem.readW_writeW_sep (w := 64) (w' := 64)
       (slot_sep ready (i := n) (j := s.stack.length + 1) (by omega) (by omega) (by omega)) (by decide)
   · refine Mem.write_apply fun h => hy (slot_below ready (by omega) (by omega) h)
+
+/-- A path that has popped all it pushed is where its caller called it. -/
+theorem Rel.called (ready : Ready p env code a ra m₀ size) (r : Rel p env code a m₀ w m s ⟨b, pc⟩) (empty : s.stack = []) :
+    gpr b .rsp = gpr a .rsp ∧ Called b ra m := by
+  have low := ready.low
+  have sp : gpr b .rsp = gpr a .rsp := by
+    have := r.rsp
+    rw [empty] at this
+    simpa only [slot, List.length_nil, Nat.mul_zero, BitVec.ofNat_eq_ofNat, BitVec.sub_zero] using this
+  refine ⟨sp, r.bytes, sp ▸ ready.top.mono r.ext, ?_⟩
+  rw [sp, ← ready.ra]
+  refine Mem.readW_congr fun i hi => r.frame _ ?_
+  have c := slot_clear ready (n := 0) (k := 0) (by omega) (by omega) hi
+  simp only [slot, Nat.mul_zero, BitVec.sub_zero] at c
+  rintro (h | h)
+  · simp only [Below, Env.stack] at h low
+    have := (gpr a .rsp).isLt
+    rw [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat] at h
+    omega
+  · exact c.1 h
+
+/-- Returning from there returns from the function. -/
+theorem Rel.back (r : Rel p env code a m₀ w m s ⟨b, pc⟩) (sp : gpr b .rsp = gpr a .rsp)
+    (keep : ∀ r ∈ saved, s.regs r = .init r) {z : MachineState} (back : Back b ra z) : Back a ra z where
+  pc := back.pc
+  rsp := by rw [back.rsp, sp]
+  saved q hq := (back.saved q hq).trans <| by
+    have := r.regs q (by rintro rfl; revert hq; decide)
+    rwa [keep q hq] at this
+  df := back.df.trans r.df
+  ext x hx := back.ext x (r.ext x hx)
 
 /-- Where a path is in the program after its directive. -/
 private theorem fetch {f : Fun} {i : Nat} (h : (Loc.fn f i).At p code pc) {op : Op} (is : f.body[i]? = some op) :
@@ -738,6 +813,7 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ siz
           fresh := nofun
           flags := nofun
           has := nofun
+          facts := r.facts
           honest }
       · have part := Backed.part ready.stack (i := 32 - 8 * (s.stack.length + 1)) (k := env.room)
           (by simp only [Env.stack]; omega)
@@ -755,6 +831,40 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ siz
           rw [BitVec.toNat_sub, nat, BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
             BitVec.toNat_ofNat]
           omega
+    · -- zero
+      cases e
+      refine run_zero hd fun st => ⟨_, .head _, w, m, ?_⟩
+      exact Rel.set (s := { s with flags := none }) (pc := addr p k) (b := { b with status := st })
+        (r.flag (t := none) r.loc nofun) next (by decide) rfl
+    · -- cmp
+      split at e <;> cases e
+      next n ok =>
+      obtain ⟨ptr, pos⟩ := ok
+      have di : gpr b .rdi = gpr a .rdi := by have := r.regs .rdi (by decide); rwa [ptr] at this
+      have mapped := (Backed.part ready.value (i := 0) (k := 1) (by omega) (by decide)).mono r.ext
+      rw [show gpr a .rdi + BitVec.ofNat 64 0 = gpr b .rdi by rw [di]; exact BitVec.add_zero _] at mapped
+      refine run_cmp hd r.bytes mapped fun st hz => ⟨_, .head _, _, _, r.flag next ?_⟩
+      rintro _ ⟨⟩
+      rw [hz, di, r.frame _ (ready.clear _ (by rwa [BitVec.sub_self]))]
+      rfl
+    · -- lea
+      split at e <;> cases e
+      next off ptr =>
+      refine run_lea hd ⟨_, .head _, _, _, r.set next (by decide) ?_⟩
+      have := r.regs .rdi (by decide)
+      rw [ptr] at this
+      exact congrArg (· + _) this
+    · -- cmove
+      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
+        Next.go.injEq] at e
+      obtain ⟨u, flag, rfl⟩ := e
+      have l := r.learn flag
+      refine run_cmove hd ?_
+      cases hz : b.status.zf <;> rw [hz] at l
+      · exact ⟨_, .tail _ (.head _), _, _, l.set next (by decide) (r.regs .rax (by decide))⟩
+      · exact ⟨_, .head _, _, _, l.set next (by decide) (r.regs .rcx (by decide))⟩
+    · -- ret
+      split at e <;> cases e
   · intro es e
     unfold step at e
     split at e
@@ -766,10 +876,7 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ siz
       obtain ⟨ptr, empty, keep, fits, tested⟩ := ok
       have here := r.loc
       rw [loc] at here
-      have sp : gpr b .rsp = gpr a .rsp := by
-        have := r.rsp
-        rw [empty] at this
-        simpa only [slot, List.length_nil, Nat.mul_zero, BitVec.ofNat_eq_ofNat, BitVec.sub_zero] using this
+      obtain ⟨sp, called⟩ := r.called ready empty
       have di : gpr b .rdi = gpr a .rdi := by have := r.regs .rdi (by decide); rwa [ptr] at this
       have si : (gpr b .rsi).toNat = n.toNat := by
         have := r.regs .rsi (by decide)
@@ -787,39 +894,61 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ siz
           rw [beq_iff_eq] at bits
           rw [show pc = pc' from Option.some.inj (here.symm.trans at')]
           exact h (r.honest (by rw [← bits, ← BitVec.and_assoc, r.has k hk]))
-      have called : Called b ra m := by
-        refine ⟨r.bytes, sp ▸ ready.top.mono r.ext, ?_⟩
-        rw [sp, ← ready.ra]
-        refine Mem.readW_congr fun i hi => r.frame _ ?_
-        have c := slot_clear ready (n := 0) (k := 0) (by omega) (by omega) hi
-        simp only [slot, Nat.mul_zero, BitVec.sub_zero] at c
-        rintro (h | h)
-        · simp only [Below, Env.stack] at h low
-          have := (gpr a .rsp).isLt
-          rw [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat] at h
-          omega
-        · exact c.1 h
       have run := wipes b ra m called
         (by rw [di, si]
             exact ⟨by have := ready.value.bound; omega, fun i hi => r.ext _ (ready.value.mapped i (by omega))⟩)
         (fun i hi => by rw [sp, di, si]; exact fun h => ready.apart i hi (by omega))
       refine eventually_weaken _ _ _ _ ?_ run
       rintro z ⟨back, bytes⟩
-      refine ⟨⟨back.pc, by rw [back.rsp, sp], fun q hq => (back.saved q hq).trans ?_, back.df.trans r.df,
-        fun x hx => back.ext x (r.ext x hx)⟩, _, bytes, fun x hx => ?_⟩
-      · have := r.regs q (by rintro rfl; revert hq; decide)
-        rwa [keep q hq] at this
-      · rw [di, si, run_whole]
-        simp only [Rind.Zero.wipe]
-        split
-        · rfl
-        · exact r.frame x hx
-    · dsimp only at e
-      split at e <;> try contradiction
-      split at e <;> (try split at e) <;> (try split at e) <;> first
+      refine ⟨r.back sp keep back, r.facts, trivial, _, bytes, fun x hx => ?_⟩
+      rw [di, si, run_whole]
+      simp only [Rind.Zero.wipe]
+      split
+      · rfl
+      · exact r.frame x hx
+    next f i loc =>
+    dsimp only at e
+    split at e <;> try contradiction
+    next op is =>
+    by_cases ret : op = .ret
+    · subst ret
+      dsimp only at e
+      split at e <;> cases e
+      next ok =>
+      have here := r.loc
+      rw [loc] at here
+      obtain ⟨k, rfl, hd, _⟩ := fetch here is
+      obtain ⟨sp, called⟩ := r.called ready ok.1
+      refine run_ret hd called.bytes called.top called.ra ⟨r.back sp ok.2 ?_, r.facts, ?_, m, r.bytes, r.frame⟩
+      · refine ⟨rfl, by simp only [gpr, gpr_set, ↓reduceIte], fun q hq => ?_, rfl, fun _ h => h⟩
+        have : q ≠ .rsp := by rintro rfl; revert hq; decide
+        simp only [gpr, gpr_set, this, ↓reduceIte]
+      · simpa only [gpr, gpr_set, reduceCtorEq, ↓reduceIte] using (r.regs .rax (by decide)).ret
+    · split at e <;> (try split at e) <;> (try split at e) <;> first
         | contradiction
+        | exact absurd rfl ret
         | (simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
             Option.map_eq_some_iff, reduceCtorEq, and_false, exists_false] at e)
+
+/-- A function's entry is where its first path starts. -/
+theorem Ready.start (load : Loaded p env code) (ready : Ready p env code a ra m₀ size) {f : Fun} (hf : f ∈ code)
+    (at' : At p f.name pc) : Describes p env code a m₀ { loc := .fn f 0 } ⟨a, pc⟩ := by
+  obtain ⟨k, holds⟩ := load.funs f hf
+  have start : pc = addr p (k + 0) := Option.some.inj (at'.symm.trans holds.symbol)
+  exact ⟨0, m₀, {
+    loc := ⟨hf, k, holds, start⟩, regs := fun _ _ => rfl, rsp := by simp [slot], depth := by simp, df := rfl
+    bytes := ready.bytes, ext := fun _ h => h, stack := trivial, frame := fun _ _ => rfl
+    fresh := fun _ _ _ => rfl, flags := nofun, has := nofun, facts := nofun
+    honest := fun h => absurd h (by decide) }⟩
+
+/-- A byte mapped on entry still is, with what the path's effects leave. -/
+theorem Ends.byte {e : End} {z : MachineState} (ends : Ends env a ra m₀ e z) {x : Addr} {v : UInt8}
+    (hv : a.dmem[x]? = some v) (out : ¬ env.Scratch a x) :
+    ∃ u, z.data.dmem[x]? = some u ∧ u.toBitVec = run (fun _ _ => 0) (gpr a .rdi) m₀ e.effects x := by
+  obtain ⟨m, bytes, same⟩ := ends.mem
+  obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (Std.ExtHashMap.isSome_getElem?_iff_mem.mpr
+    (ends.back.ext x (Std.ExtHashMap.mem_iff_isSome_getElem?.mpr (by rw [hv]; rfl))))
+  exact ⟨u, hu, by rw [bytes x u hu, same x out]⟩
 
 /-- From its entry in a program that holds it, a function whose paths are its
 certificate's returns to its caller with its whole value zero and every other
@@ -830,22 +959,33 @@ theorem wipes (load : Loaded p env code) {g : Glue} (ready : Ready p env code a 
     Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧
       ∀ x v, a.dmem[x]? = some v → ¬ env.Scratch a x →
         z.data.dmem[x]? = some (if (x - gpr a .rdi).toNat < g.size then 0 else v)) ⟨a, pc⟩ := by
-  obtain ⟨k, holds⟩ := load.funs f hf
-  have start : pc = addr p (k + 0) := Option.some.inj (at'.symm.trans holds.symbol)
-  refine eventually_weaken _ _ _ _ ?_ ((sound load ready).wipes found (r := ⟨0, m₀, {
-    loc := ⟨hf, k, holds, start⟩, regs := fun _ _ => rfl, rsp := by simp [slot], depth := by simp, df := rfl
-    bytes := ready.bytes, ext := fun _ h => h, stack := trivial, frame := fun _ _ => rfl
-    fresh := fun _ _ _ => rfl, flags := nofun, has := nofun, honest := fun h => absurd h (by decide) }⟩))
-  rintro z ⟨es, mem, back, m, bytes, same⟩
-  refine ⟨back, fun x v hv out => ?_⟩
-  obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp
-    (Std.ExtHashMap.isSome_getElem?_iff_mem.mpr (back.ext x (Std.ExtHashMap.mem_iff_isSome_getElem?.mpr (by rw [hv]; rfl))))
+  refine eventually_weaken _ _ _ _ ?_ ((sound load ready).wipes found (ready.start load hf at'))
+  rintro z ⟨e, mem, ends⟩
+  refine ⟨ends.back, fun x v hv out => ?_⟩
+  obtain ⟨u, hu, is⟩ := ends.byte hv out
   rw [hu]
   refine congrArg some (UInt8.toBitVec_inj.mp ?_)
-  rw [bytes x u hu, same x out, correct g cert (by rw [whole]; decide) es mem, Glue.span, whole]
+  rw [is, correct g cert (by rw [whole]; decide) _ mem, Glue.span, whole]
   simp only [Rind.Zero.wipe]
   split
   · rfl
   · exact (ready.bytes x v hv).symm
+
+/-- From its entry in a program that holds it, an accessor whose paths find
+the variant `v` returns to its caller with the address of `v`'s payload if the
+value is of that variant, or null if not, and every byte outside its scratch
+unchanged. -/
+theorem finds_at (load : Loaded p env code) {e : Enum} {v : Variant} (ready : Ready p env code a ra m₀ e.size)
+    {f : Fun} (hf : f ∈ code) {fuel : Nat}
+    (found : (explore (step code e.size) fuel { loc := .fn f 0 }).any (v.found e) = true) (at' : At p f.name pc) :
+    Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧ gpr z.data .rax = v.payload e m₀ (gpr a .rdi) ∧
+      ∀ x u, a.dmem[x]? = some u → ¬ env.Scratch a x → z.data.dmem[x]? = some u) ⟨a, pc⟩ := by
+  refine eventually_weaken _ _ _ _ ?_ ((sound load ready).finds found (ready.start load hf at'))
+  rintro z ⟨all, ok, d, mem, ends⟩
+  obtain ⟨none, is⟩ := Variant.found_payload ok mem ends.facts ends.ret
+  refine ⟨ends.back, is, fun x u hu out => ?_⟩
+  obtain ⟨u', hu', same⟩ := ends.byte hu out
+  rw [none] at same
+  rw [hu', UInt8.toBitVec_inj.mp (same.trans (ready.bytes x u hu).symm)]
 
 end Rind.Drop.X86_64

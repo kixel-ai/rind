@@ -289,23 +289,29 @@ value reaches rest on review.
 
 ### Drops proven on audited ISAs
 
-[Rind.Drop](../Rind/Drop/) proves 29 of the entries on both architectures with
-none of the lifter's instruction semantics, on Arm's Sail model (`sail-arm`)
-and on Kraken: every entry that wipes its value once and frees nothing, but for
-`aes`, which reads an enum's tag first. [Moving the rest](/quest/m4/drop-glue-sail-kraken.md)
-is a quest.
+[Rind.Drop](../Rind/Drop/) proves 29 of the entries and `rind::KeyPair`'s 20
+accessors on both architectures with none of the lifter's instruction
+semantics, on Arm's Sail model (`sail-arm`) and on Kraken: every entry that
+wipes its value once and frees nothing, but for `aes`, which reads an enum's tag
+first. [Moving the rest](/quest/m4/drop-glue-sail-kraken.md), `drop_key_pair`
+among them, is a quest.
 
 `drops` says that an entry called at its symbol returns to its caller with every
 byte of its value zero, the callee-saved registers and stack pointer kept, and
 all other memory unchanged (on x86_64, all but the stack below the caller's and
 the cache `detect_once` writes). It holds on Sail in any image that links the
 functions, and on Kraken in any program and layout that holds them, even where
-LLVM merged two into one:
+LLVM merged two into one.
 
-- **Code**. `{Aarch64,X86_64}Code.lean` hold every function an entry reaches: on aarch64
+`finds` says the same of an accessor, but that it returns the address of its
+variant's payload if the value's tag is one of the variant's, or null if not, and
+leaves the value as it was. The tag's offset and width, the variant's tags and the
+payload's offset are the certificate's.
+
+- **Code**. `{Aarch64,X86_64}Code.lean` hold every accessor and every function an entry reaches: on aarch64
   its words, which Sail's own decoder reads, and on x86_64 instructions that
   `Op.directive` gives Kraken's syntax and `Fun.encode` bytes.
-  `admin/drop-glue <arch> ... code` prints every function the entries reach
+  `admin/drop-glue <arch> ... code` prints every function the entries and accessors reach
   from the ELF, its bytes and relocations, decoding nothing.
   [DropCheck.lean](../DropCheck.lean) requires each proven function to be there
   once and the same, and `FEATURES`'s AVX and AVX2 bits to be the ones proven.
@@ -314,10 +320,12 @@ LLVM merged two into one:
   check gives it a GOT jump's operand as a `pushq`'s. The full Lean run does this,
   and `--changed` when the code or the proofs change; `RindIsa.Rust` alone does not.
 - **Paths**. `step` runs one instruction on symbolic registers, flags and stack
-  slots, forks on a branch, and refuses anything else. `sound` proves
+  slots, forks on a branch or a conditional select, and refuses anything else. `sound` proves
   that Sail's or Kraken's step does what it says, and `explore` follows every
   path within a bound on its length. `agrees` evaluates it in the
   kernel and finds the effects the lifter found, those of the certificate.
+  `variants_agree` does so for every variant the certificate lists, on all 256
+  values of its one-byte tag.
 - **Wipes**. `zero_bytes`, `zero_bytes_sse2` and `zero_bytes_avx2` are not
   contracts but proven on Sail and Kraken, from the same programs as below. A
   path may call the AVX2 one only after finding both feature bits.

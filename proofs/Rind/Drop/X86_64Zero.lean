@@ -232,19 +232,6 @@ private theorem stateOf_matches {k : MachineData} {m : VG.Mem} (bytes : Bytes m 
     · have := value.part (i := (x - gpr k .rdi).toNat) c pos
       rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel] at this
 
-theorem run_ret {k : Nat} {b : MachineData} {m : VG.Mem} {post : MachineState → Prop} {ra : Int64}
-    (h : p[k]? = some (.instr (.regular .W64 .W64 .ret))) (bytes : Bytes m b.dmem) (mapped : Backed b.dmem (gpr b .rsp) 8)
-    (to : m.readW (gpr b .rsp) 64 = ra.toBitVec)
-    (ok : post ⟨{ b with regs := b.regs.set64 .rsp (gpr b .rsp + 8) }, ra⟩) :
-    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
-  refine eventually_of_interp h ?_
-  change (b.load (gpr b .rsp) .W64 fun v s => .done ⟨{ s with regs := s.regs.set64 .rsp (gpr b .rsp + 8) }, .ofBitVec v⟩).All post
-  unfold MachineData.load
-  rw [Kraken.Effects.All_require_read_access, bytes.load mapped]
-  simp only [readBits]
-  change post ⟨_, .ofBitVec (m.readW (gpr b .rsp) 64)⟩
-  rwa [to, Int64.ofBitVec_toBitVec]
-
 omit [Kraken.WellFormedLayout p] in
 private theorem within {code before part after : Program} {k : Nat} (eq : code = before ++ (part ++ after))
     (h : ∀ (i : Nat) d, code[i]? = some d → p[k + i]? = some d) (i : Nat) (d : Directive) (hd : part[i]? = some d) :
@@ -298,7 +285,7 @@ theorem leaf_wipes {avx : Bool} (held : ∃ k : Nat, ∀ (i : Nat) d, (leaf avx)
   have sp : gpr z .rsp = gpr s .rsp := g .rsp rfl
   have mem : t.vg.mem = Rind.Zero.wipe m (gpr s .rdi) (gpr s .rsi).toNat := mem
   have bytes : Bytes (Rind.Zero.wipe m (gpr s .rdi) (gpr s .rsi).toNat) z.dmem := mem ▸ rz.bytes
-  refine run_ret (held (if avx then 31 else 30) _ (by cases avx <;> rfl)) bytes (sp ▸ called.top.mono ext) (ra := ra) ?_ ?_
+  refine run_ret (held (if avx then 31 else 30) _ (by cases avx <;> rfl)) bytes (sp ▸ called.top.mono ext) (pc := ra) ?_ ?_
   · rw [sp, ← called.ra]
     refine Mem.readW_congr fun i hi => ?_
     simp only [Rind.Zero.wipe, apart i hi, ↓reduceIte]

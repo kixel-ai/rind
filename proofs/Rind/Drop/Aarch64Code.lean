@@ -17,6 +17,13 @@ open VG ArmPilot ArmPilot.Routine
 
 abbrev tail (off : Nat) (sym : String) : Rind.AArch64.Reloc := ⟨off, "R_AARCH64_JUMP26", sym, 0⟩
 
+/-- The accessor of a `rind::KeyPair` variant, the address of the payload at
+`off` where the first byte is `k`, or null: `ldrb w8, [x0], #off`,
+`cmp w8, #k`, `csel x0, x0, xzr, eq`, `ret`. -/
+def accessor (variant : String) (k off : Nat) : Fun where
+  name := "variant_key_pair_" ++ variant
+  words := [0x38400408 + 0x1000 * off, 0x7100011f + 0x400 * k, 0x9a9f0000, 0xd65f03c0]
+
 /-- The exported entries of `admin/drop-glue.rs` proven here. Each tail-calls
 its type's `Drop::drop`, or LLVM inlined it, and that tail-calls the wipe. -/
 def entries : List String :=
@@ -28,7 +35,7 @@ def entries : List String :=
    "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
    "private", "sec1", "secret"]
 
-/-- Those entries and every function they reach but the wipe. -/
+/-- Those entries, every function they reach but the wipe, and the enums' accessors. -/
 def code : List Fun :=
   [{ name := "drop_aead_randomized_nonce_key",
      words := [0x14000000], relocs := [tail 0 "<rind::mid::xchacha20poly1305::XChaCha20Poly1305 as core::ops::drop::Drop>::drop"] },
@@ -123,7 +130,27 @@ def code : List Fun :=
    { name := "<rind::mid::xchacha20poly1305::XChaCha20Poly1305 as core::ops::drop::Drop>::drop",
      words := [0x52800401, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::mid::xwing::SharedSecret as core::ops::drop::Drop>::drop",
-     words := [0x52800401, 0x14000000], relocs := [tail 4 zeroName] }]
+     words := [0x52800401, 0x14000000], relocs := [tail 4 zeroName] },
+   accessor "ecdsa_p256" 0 8,
+   accessor "ecdsa_p384" 1 8,
+   accessor "ecdsa_p521" 2 8,
+   accessor "ed25519" 3 8,
+   accessor "rsa" 4 8,
+   accessor "ml_dsa_44" 5 8,
+   accessor "ml_dsa_65" 6 8,
+   accessor "ml_dsa_87" 7 8,
+   accessor "slh_dsa_sha2_128s" 8 1,
+   accessor "slh_dsa_sha2_128f" 9 1,
+   accessor "slh_dsa_sha2_192s" 10 1,
+   accessor "slh_dsa_sha2_192f" 11 1,
+   accessor "slh_dsa_sha2_256s" 12 1,
+   accessor "slh_dsa_sha2_256f" 13 1,
+   accessor "slh_dsa_shake128s" 14 1,
+   accessor "slh_dsa_shake128f" 15 1,
+   accessor "slh_dsa_shake192s" 16 1,
+   accessor "slh_dsa_shake192f" 17 1,
+   accessor "slh_dsa_shake256s" 18 1,
+   accessor "slh_dsa_shake256f" 19 1]
 
 /-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
 def certified (e : String) : Option (Fun × Glue) := do
@@ -132,7 +159,13 @@ def certified (e : String) : Option (Fun × Glue) := do
 /-- The paths found over Sail's decoder are exactly the ones admin/drop-glue
 lifts from the same bytes, which `admin/prove` compares with the certificate. -/
 theorem agrees : entries.all (fun e => (certified e).any fun (f, g) =>
-    g.wipes == .whole && paths (step code) 4 ⟨f, 0, []⟩ == some g.paths) = true := by decide +kernel
+    g.wipes == .whole && paths (step code) 4 { fn := f } == some g.paths) = true := by decide +kernel
+
+/-- Every variant of every enum certified has an accessor whose paths find it,
+in the bytes that `admin/drop-glue` reads the variant's tag and payload from. -/
+theorem variants_agree : aarch64Enums.all (fun e => e.variants.all fun v =>
+    (code.find? (·.name == e.accessor v)).any fun f =>
+      (explore (step code) 4 { fn := f }).any (v.found e)) = true := by decide +kernel
 
 /-- Called at its symbol in any image that loads `code`, each entry returns to
 its caller with every byte of its value zero and all other memory unchanged. -/
@@ -155,5 +188,17 @@ theorem drops {im : Image} (load : Loaded im code) {e : String} (he : e ∈ entr
     refine ⟨g', List.mem_of_find?_eq_some hg, entry, ?_⟩
     exact wipes load (List.mem_of_find?_eq_some hf)
       (List.all_eq_true.mp aarch64_ok g' (List.mem_of_find?_eq_some hg)) ok.1 ok.2 (name ▸ pc)
+
+/-- Called at its symbol in any image that loads `code`, the accessor of a
+variant returns the address of the variant's payload if the value is of that
+variant, or null if not, and all memory unchanged. -/
+theorem finds {im : Image} (load : Loaded im code) {e : Enum} (he : e ∈ aarch64Enums) {v : Variant}
+    (hv : v ∈ e.variants) {a : Machine} (pc : a.pc = im.symbols (e.accessor v)) :
+    ∃ pcs z, im.Runs a pcs z ∧ Returned a z a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
+  obtain ⟨f, hf, found⟩ := Option.any_eq_true _ _ |>.mp
+    (List.all_eq_true.mp (List.all_eq_true.mp variants_agree e he) v hv)
+  have name := List.find?_some hf
+  simp only [beq_iff_eq] at name
+  exact finds_at load (List.mem_of_find?_eq_some hf) found (name ▸ pc)
 
 end Rind.Drop.AArch64

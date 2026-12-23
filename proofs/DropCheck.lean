@@ -58,7 +58,7 @@ def altered (n : Nat) (f : String → String) : List (String × List String) →
 /-- Whether an entry's paths are still its certificate's in other code or at another size. -/
 def armAgrees (code : List AArch64.Fun) (size : Nat → Nat := id) (e : String := "kem_message") : Bool :=
   (AArch64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
-    paths (AArch64.step code) 4 ⟨f, 0, []⟩ == some (g.paths.map (·.map fun
+    paths (AArch64.step code) 4 { fn := f } == some (g.paths.map (·.map fun
       | .wipe b o (.const n) => .wipe b o (.const (size n))
       | other => other))
 
@@ -108,6 +108,61 @@ def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (·.map fun op => if 
 -- A branch to a label or a function that is not there.
 #guard !x86Agrees (x86Swap (.je (.here 1)) (.je (.here 2)))
 #guard !x86Agrees (x86Swap (.jmp (.sym X86_64.avx2)) (.jmp (.sym "rind::other")))
+
+/-! ### Accessors -/
+
+#guard [aarch64Enums, x86_64Enums].all fun es => es.map (fun e => (e.name, e.variants.length)) = [("key_pair", 20)]
+
+/-- Whether the Ed25519 accessor's paths find its variant, changed as `f` says, in other code. -/
+def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk) : Bool :=
+  aarch64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v => let (e, v) := f e v
+    (explore (AArch64.step []) 4 { fn := { name := "", words } }).any (v.found e)
+
+#guard armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
+-- cmp w8, #4, and cmp w8, #259, whose low byte is 3.
+#guard !armFinds [0x38408408, 0x7100111f, 0x9a9f0000, 0xd65f03c0]
+#guard !armFinds [0x38408408, 0x71040d1f, 0x9a9f0000, 0xd65f03c0]
+-- ldrb from x0 + 1, x0 - 248, x1, and pre-indexed.
+#guard !armFinds [0x38401408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
+#guard !armFinds [0x38508408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
+#guard !armFinds [0x38408428, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
+#guard !armFinds [0x38408c08, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
+-- csel on ne, with x1 for null, and of 32 bits.
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f1000, 0xd65f03c0]
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a810000, 0xd65f03c0]
+#guard !armFinds [0x38408408, 0x71000d1f, 0x1a9f0000, 0xd65f03c0]
+-- The caller's x19 changed, no cmp, no csel, no ret, and ret x1.
+#guard !armFinds [0x38408413, 0x71000e7f, 0x9a9f0000, 0xd65f03c0]
+#guard !armFinds [0x38408408, 0x9a9f0000, 0xd65f03c0]
+#guard !armFinds [0x38408408, 0x71000d1f, 0xd65f03c0]
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000]
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f0020]
+-- A certificate with another range of tags, payload, tag offset or tag width.
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => (e, { v with hi := 4 })
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => (e, { v with off := 16 })
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => ({ e with tagOff := 1 }, v)
+#guard !armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0] fun e v => ({ e with tagWidth := 2 }, v)
+
+def x86Finds (body : List X86_64.Op) (size : Nat → Nat := id) : Bool :=
+  x86_64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v =>
+    (explore (X86_64.step [] (size e.size)) 6 { loc := .fn ⟨"", body⟩ 0 }).any (v.found e)
+
+#guard x86Finds [.zero, .cmp 3, .lea 8, .cmove, .ret]
+-- Another tag, another payload, and a tag past the value.
+#guard !x86Finds [.zero, .cmp 4, .lea 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp 3, .lea 1, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp 3, .lea 8, .cmove, .ret] fun _ => 0
+-- No null, flags lost to `xor`, no payload, and each other instruction gone.
+#guard !x86Finds [.cmp 3, .lea 8, .cmove, .ret]
+#guard !x86Finds [.cmp 3, .zero, .lea 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp 3, .cmove, .ret]
+#guard !x86Finds [.zero, .lea 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp 3, .lea 8, .ret]
+#guard !x86Finds [.zero, .cmp 3, .lea 8, .cmove]
+-- The value's pointer lost, the caller's register changed, and a push left behind.
+#guard !x86Finds [.imm .rdi 0, .zero, .cmp 3, .lea 8, .cmove, .ret]
+#guard !x86Finds [.imm .rbx 0, .zero, .cmp 3, .lea 8, .cmove, .ret]
+#guard !x86Finds [.push .rbx, .zero, .cmp 3, .lea 8, .cmove, .ret]
 
 /-! ## The x86_64 encoder -/
 
@@ -210,4 +265,4 @@ def main (args : List String) : IO Unit := do
   unless wrong = [] do
     throw <| IO.userError ("the release build's drop glue is not the proven one:\n" ++ "\n".intercalate wrong)
   let n ← readBack tools X86_64.code
-  IO.println s!"the release build holds the {armProven.length} AArch64 and {X86_64.code.length} x86_64 functions of the drop theorems, and LLVM and Kraken read {n} x86_64 instructions back"
+  IO.println s!"the release build holds the {armProven.length} AArch64 and {X86_64.code.length} x86_64 functions of the drop and accessor theorems, and LLVM and Kraken read {n} x86_64 instructions back"
