@@ -1,6 +1,6 @@
 module
-import Rind.SpecBoundary
 import Rind.Aarch64.Aapcs64Proof
+import Rind.Aarch64.CallBoundary
 import all Rind.Aarch64.Abi
 import all Rind.Aarch64.AesBlock
 import all Rind.Aarch64.AesCbc
@@ -48,11 +48,29 @@ import all Rind.Aarch64.VpaesBinding
 import all Rind.Aarch64.VpaesCallsSail
 import all Rind.Aarch64.VpaesWitness
 
+-- Each calling rule names the theorem that its calls are possible, or has a
+-- line in `Rind.CallBoundary`'s `exemptions`.
+theorem rind.aarch64.gcm8x192.possible {α} {c : ArmPilot.Routine.SailCall α} (h : rind.aarch64.AesGcmLinked c) :
+    rind.abi.Possible c := ⟨linked_entry h, fun s u _ _ => linked_output h s u⟩
+theorem rind.aarch64.vpaes.possible {α} {c : ArmPilot.Routine.CallsCall α} (h : rind.aarch64.VpaesLinked c) :
+    rind.abi.Possible c := by
+  refine ⟨(linked_entry h).imp fun s entry => ⟨entry, ?_⟩, fun s u _ _ => linked_output h s u⟩
+  cases h <;> exact ⟨entry.1, entry.2.1, entry.2.2.1⟩
+theorem rind.aarch64.mldsa_possible {α} {c : rind.abi.Call rind.aarch64.asm.I α} :
+    rind.aarch64.MlDsaLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.aarch64.pointSelect_possible {α} {c : ArmPilot.Routine.SailCall α} :
+    rind.aarch64.PointSelectLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
+    rind.aarch64.AesLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
+
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
 #check_spec_boundary rind.aarch64.aapcs64_call.compare
 #check_spec_boundary rind.aarch64.aapcs64_call.mixadd
-#check_spec_boundary rind.aarch64.aapcs64_call.mldsa
+#check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305
 #check_spec_boundary rind.aarch64.aapcs64_call.vgrsa
@@ -60,16 +78,16 @@ import all Rind.Aarch64.VpaesWitness
 #check_spec_boundary rind.aarch64.aapcs64_call.vgpbkdf2
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp256
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp384
-#check_spec_boundary rind.aarch64.aapcs64_call.aes
-#check_spec_boundary rind.aarch64.aapcs64_call.aesgcm
+#check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
+#check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.gcm8x192.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
 #check_spec_boundary rind.aarch64.aapcs64_call.argon2
-#check_spec_boundary rind.aarch64.aapcs64_call.pointselect
+#check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashpmull
 #check_spec_boundary rind.aarch64.aapcs64_call.rsamont
 #check_spec_boundary rind.aarch64.aapcs64_call.sha1
-#check_spec_boundary rind.aarch64.aapcs64_call.vpaes
+#check_spec_boundary rind.aarch64.aapcs64_call.vpaes using rind.aarch64.vpaes.possible
 #check_spec_boundary rind.aarch64.aesBlock.correct
 #check_spec_boundary rind.aarch64.aesBlock.constant_time
 #check_spec_boundary rind.aarch64.aesBlock.expand_correct
@@ -159,23 +177,6 @@ import all Rind.Aarch64.VpaesWitness
 #check_spec_boundary ArmPilot.Routine.vpaesSetKeyDirect
 #check_spec_boundary ArmPilot.Routine.vpaesModeDirect
 #check_spec_boundary ArmPilot.Routine.vpaesEmptyDirect
-
--- A call that cannot happen, or cannot return, would make its rule prove `False`
--- (kixel-ai/rind#2552), and so would one whose code no machine can hold. No
--- call built from `aapcs64.CallDesc` is one.
-theorem rind.aarch64.mldsa_possible {α} {c : rind.abi.Call rind.aarch64.asm.I α} :
-    rind.aarch64.MlDsaLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
-  rintro ⟨⟩ <;> exact rind.aarch64.aapcs64.possible _
-open ArmPilot ArmPilot.Routine in
-def rind.aarch64.Possible {α} (c : SailCall α) : Prop :=
-  (∃ s, c.entry s ∧ ∃ im a, LoadedCode im c.code a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols) ∧
-    ∀ s u, ∃ r, c.output s u r
-theorem rind.aarch64.pointSelect_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.PointSelectLinked c → rind.aarch64.Possible c := by
-  rintro ⟨⟩; exact rind.aarch64.aapcs64.sail_possible _
-theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.AesLinked c → rind.aarch64.Possible c := by
-  rintro ⟨⟩ <;> exact rind.aarch64.aapcs64.sail_possible _
 
 -- The calls' timing depends on the stack pointer, their pointers and any length alone.
 namespace rind.aarch64

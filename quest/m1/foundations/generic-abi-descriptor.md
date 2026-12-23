@@ -36,7 +36,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ replace the besp
 - Do the x86_64 slices in table order: each adds features the next one uses. The AArch64 slices can start at any time.
 - Compose over `SailRun`/`SailBlock`/`CallsRun` ([armpilot-discharge-vg](/quest/m1/foundations/armpilot-discharge-vg.md)) and `Kraken` ([x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md)) so that no migrated call loses its ISA grounding.
 - Refuse in `admin/assembly-wrapper-bindings` whatever a description cannot say, and add a refusal case to `CallDescTests`.
-- Delete each retired `*Binding.lean` and any calling-convention-only `*Layout.lean` helper it leaves unused. Give each migrated family its one-line `*_possible` theorem in `AssemblyBoundary.lean`.
+- Delete each retired `*Binding.lean` and any calling-convention-only `*Layout.lean` helper it leaves unused. Give each migrated family its one-line `*_possible` theorem in `AssemblyBoundary.lean`, name it after `using` in the family's pin, and delete the family from `exemptions` in `CallBoundary.lean`.
 - Report trusted code lines before and after in each PR.
 - Validate with `just prove lean --changed`, `admin/ledger check`, and `just ci`.
 

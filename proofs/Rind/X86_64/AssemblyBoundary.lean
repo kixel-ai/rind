@@ -1,5 +1,5 @@
 module
-import Rind.SpecBoundary
+import Rind.CallBoundary
 import Rind.X86_64.SysVProof
 import all Rind.X86_64.Abi
 import all Rind.X86_64.AesCbcVaesAsm
@@ -37,6 +37,16 @@ import all Rind.X86_64.Sqr8xInternal
 import all Rind.X86_64.Sqrx8xInternal
 import all Rind.X86_64.VaesApi
 
+-- Each calling rule names the theorem that its calls are possible, or has a
+-- line in `Rind.CallBoundary`'s `exemptions`.
+instance : rind.abi.Represents _ (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
+theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.CopyRowLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.MlDsaLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.affine
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20
@@ -44,7 +54,7 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.compare
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.keccak
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa using rind.x86_64.mldsa_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.rsamont
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
@@ -52,7 +62,7 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgpoly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vghmac
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow using rind.x86_64.copyRow_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vaescbc
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vpaes
@@ -99,14 +109,6 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.aes_gcm_seal_avx512
 #check_spec_boundary rind.x86_64.aes_gcm_open_separate_tag_avx512
 
--- A call that cannot happen, or cannot return, would make its rule prove `False`
--- (kixel-ai/rind#2552). No call built from `sysv.CallDesc` is one.
-theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
-    rind.x86_64.CopyRowLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
-  rintro ⟨⟩; exact rind.x86_64.sysv.possible _
-theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
-    rind.x86_64.MlDsaLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
-  rintro ⟨⟩ <;> exact rind.x86_64.sysv.possible _
 -- Any memory the HMAC routines leave holds two states.
 theorem rind.x86_64.hmac_returns {α} {c : rind.abi.Call VG.X86_64.isa α} :
     rind.x86_64.VgHmacLinked c → ∀ s u, ∃ r, c.output s u r := by

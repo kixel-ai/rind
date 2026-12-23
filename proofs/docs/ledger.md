@@ -109,6 +109,16 @@ rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
 use VG for checked equivalences. The separate axiom pins still include
 per-routine FFI assumptions whose types reference VG.
 
+A calling rule, `Linked c → Sound c`, proves `False` if it covers a call with no
+entry state or an exit no Rust result matches. `#check_spec_boundary rule using
+theorem` (`Rind/CallBoundary.lean`) therefore requires a theorem that every call
+it covers is `rind.abi.Possible`, resting only on Lean's axioms and
+`bv_decide`'s. Each target lists the run relations it knows and the entry states
+they describe, on Arm's Sail model those a machine at the loaded code represents.
+The families still without a theorem are the `exemptions` there, each with its
+reason and number of calls. A line goes when its family names a theorem, and
+`admin/prove lean --changed` refuses a line or call the base lacks.
+
 `Rind/Leakage.lean` describes the assembly inputs and public observations
 without the functional postconditions. `Rind/VgLeakage.lean` and
 `Rind/VgGcmLeakage.lean` relate the hashes, authentication results and

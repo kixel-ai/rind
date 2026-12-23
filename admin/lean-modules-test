@@ -211,7 +211,12 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "admin/translation-cache.sh", "")
     write(root / "proofs/lean-toolchain", "v1\n")
     write(root / "proofs/new-policy.toml", "")
+    exemptions = root / "proofs/Rind/CallBoundary.lean"
 
+    def exempt(**rules):
+        write(exemptions, "module\n" + "".join(f"  ⟨`rind.{rule}, {calls}, descriptor⟩,\n" for rule, calls in rules.items()))
+
+    exempt(affine=2, keccak=3)
     def manifest(**revisions):
         write(root / "proofs/lake-manifest.json", json.dumps({"packages": [{"name": n, "rev": r} for n, r in revisions.items()]}))
 
@@ -313,6 +318,15 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/lean-toolchain", "v2\n")
     refused(2, "proofs/lean-toolchain requires a full")
     restore("proofs/lean-toolchain")
+
+    # The exempt calling rules may lose lines and calls, never gain them.
+    exempt(keccak=2)
+    assert select()["module"] == ["Rind.CallBoundary"], select()
+    for rules, message in (({"affine": 2, "keccak": 4}, "rind.keccak is exempt for 4 calls and was for 3"),
+                           ({"affine": 2, "ghash": 1}, "rind.ghash is exempt for 1 calls and was for 0")):
+        exempt(**rules)
+        refused(1, message)
+    restore("proofs/Rind/CallBoundary.lean")
 
     # A host that cannot run a step fails only where the diff reaches it.
     hosts = "uname() { [[ $1 == -m ]] && echo aarch64 || echo 'Linux aarch64'; }\n"
