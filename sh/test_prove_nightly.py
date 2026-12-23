@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test which of prove.yml's jobs each event runs, where they may trust a
-cached verdict, and that no nightly run opens sh/release-proved.sh's gate."""
+cached verdict, which runs may cancel another's jobs, and that no nightly run
+opens sh/release-proved.sh's gate."""
 
 import json
 import os
@@ -53,15 +54,21 @@ def context(event, ref="refs/heads/main", jobs="", release=False, schedule=""):
     selected = jobs.split()
     return {
         "github.event_name": event, "github.event.schedule": schedule, "github.ref": ref,
-        "github.repository": "kixel-ai/rind", "inputs.jobs": jobs,
+        "github.repository": "kixel-ai/rind", "github.run_id": 1, "inputs.jobs": jobs,
         "needs.select.outputs.jobs": json.dumps(selected) if selected else "",
-        "needs.select.outputs.release": "true" if release else "",
+        "needs.select.outputs.release": str(release).lower() if event == "push" else "",
         "needs.spec-server-build.result": "success",
     }
 
 
 def ran(ctx):
     return {job for job, spec in JOBS.items() if "if" not in spec or evaluate(spec["if"], ctx)}
+
+
+def groups(ctx):
+    """Each job's concurrency group, by job, for the jobs that have one."""
+    render = lambda m: str(evaluate(m[0], ctx))
+    return {j: re.sub(r"\$\{\{.*?\}\}", render, JOBS[j]["concurrency"]) for j in ran(ctx) if "concurrency" in JOBS[j]}
 
 
 def step(steps, name):
@@ -90,6 +97,41 @@ class Jobs(unittest.TestCase):
         self.assertEqual(ran(self.release) - ran(self.push), {"lean"})
         self.assertEqual(ran(context("workflow_dispatch", "refs/heads/x", "lean cosim")), {"select", "lean", "cosim"})
 
+    def test_only_ordinary_pushes_replace_each_other(self):
+        later = {**self.push, "github.run_id": 2}
+        self.assertEqual(groups(self.push), groups(later))
+        self.assertEqual(groups(self.push).keys(), ran(self.push) - {"select"})
+        self.assertEqual(len(set(groups(self.push).values())), len(groups(self.push)))
+        unknown = {**self.push, "needs.select.outputs.release": ""}
+        others = (self.night, self.week, self.dispatch, self.release, unknown)
+        for ctx in others:
+            for other in (*others, self.push):
+                self.assertFalse(set(groups(ctx).values()) & set(groups({**other, "github.run_id": 2}).values()))
+        # A group with no `cancel-in-progress` replaces only a job still waiting.
+        self.assertFalse([j for j, spec in JOBS.items() if not isinstance(spec.get("concurrency", ""), str)])
+
+    def test_replaced_keys_check_nothing(self):
+        hol = {j for j in JOBS if j.startswith("hol-light-")}
+        self.assertEqual(ran({**self.push, "needs.keys.result": "failure"}) & hol, hol)
+        self.assertEqual(ran({**self.push, "needs.keys.result": "cancelled"}) & hol, set())
+
+    def test_release_output(self):
+        run = next(s for s in JOBS["select"]["steps"] if s.get("id") == "release")["run"]
+        for commits, expected in [
+            (["a"], "release=false\n"), (["a", "plz", "b"], "release=true\n"), (["a", "missing"], None), ([], None),
+        ]:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "gh").write_text(PULLS)
+                (root / "gh").chmod(0o755)
+                (root / "event").write_text(json.dumps({"commits": [{"id": c} for c in commits]}))
+                env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "GITHUB_REPOSITORY": "o/r",
+                       "GITHUB_EVENT_PATH": str(root / "event"), "GITHUB_OUTPUT": str(root / "output")}
+                # The shell GitHub runs a step's `run:` with.
+                result = subprocess.run(["bash", "-e", "-c", run], env=env, capture_output=True, text=True)
+                output = (root / "output").read_text() if (root / "output").exists() else ""
+                self.assertEqual((result.returncode == 0, output), (expected is not None, expected or ""), result.stderr)
+
     def test_name(self):
         name = JOBS["lean"]["name"]
         self.assertEqual(evaluate(name, self.night), "lean (nightly)")
@@ -112,6 +154,16 @@ class Jobs(unittest.TestCase):
         lookup = step(ACTION, "Look up")["with"]
         self.assertEqual((lookup["key"], lookup.get("restore-keys")), ("${{ inputs.key }}", None))
 
+
+# A commit's pull requests, for `select`'s step: `plz` landed a release PR, and
+# `missing` answers with an error.
+PULLS = r"""#!/usr/bin/env bash
+case $2 in
+*/missing/*) exit 1 ;;
+*/plz/*) echo release-plz-1 ;;
+*) echo quest/other ;;
+esac
+"""
 
 GH = r"""#!/usr/bin/env bash
 filter=${*: -1}

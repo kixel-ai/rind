@@ -20,7 +20,10 @@ name: prove
 # or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
 # the flake that pins their tools runs only the cached checks, looking each
 # key up and checking and saving the ones main lacks, so a failure shows on
-# the commit that caused it. Beneath a HOL Light target's key, its entry
+# the commit that caused it or, when pushes queue up, on a later one: each job
+# runs for one push at a time, and a newer push replaces the one waiting. A
+# push that lands a release PR, a schedule and a dispatch never wait for or
+# replace another run. Beneath a HOL Light target's key, its entry
 # holds a verdict for each proof that passed, so a push that misses the key
 # restores main's last entry for the target and checks only the proofs whose
 # own key changed (`admin/prove --fast`). Lean takes about two hours on
@@ -150,7 +153,9 @@ jobs:
   # and its matrix's `exclude` read; every other job needs it, so a run without `jobs` skips it and
   # runs them all. A release takes any passing run on main
   # (sh/release-proved.sh), so `jobs` there fails the run. On a push it
-  # tells `lean` whether the commit landed a release PR.
+  # tells the other jobs whether the push landed a release PR. If it fails,
+  # `release` is empty, and the push's jobs replace nothing and are never
+  # replaced.
   select:
     if: inputs.jobs || github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -176,13 +181,16 @@ jobs:
       - id: release
         if: github.event_name == 'push'
         run: |
-          for commit in $(jq -r '.commits[].id' "$GITHUB_EVENT_PATH"); do
+          commits=$(jq -er '.commits[].id' "$GITHUB_EVENT_PATH")
+          release=false
+          for commit in $commits; do
             branches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" --jq '.[].head.ref')
             if grep -q '^release-plz-' <<<"$branches"; then
-              echo "release=true" >>"$GITHUB_OUTPUT"
+              release=true
               break
             fi
           done
+          echo "release=$release" >>"$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -222,6 +230,7 @@ jobs:
   bytes:
     needs: select
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-bytes
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 105
     steps:
@@ -316,6 +325,7 @@ jobs:
   keys:
     needs: select
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-keys
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     # Push lookups took up to 71s in the canary sample, uncached runs up to 14s.
     timeout-minutes: 30
@@ -379,10 +389,10 @@ jobs:
   # queued next, and `admin/prove` prints each proof's time to show where it
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
   # failed.
-  # No job shares a concurrency group with another run's, so no run on main is
-  # ever cancelled and its conclusion is its proofs' result, which
-  # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
-  # both check it, rare now that keys change only with the proven code.
+  # Only pushes that land no release PR share these jobs' concurrency groups,
+  # so no run sh/release-proved.sh counts is ever cancelled by another. When
+  # `keys` was replaced, so are these, which would otherwise check every proof
+  # without a key.
   #
   # The Dec 15 public-async runs (TESTING.md) took up to 13m55s, 47m01s
   # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
@@ -394,7 +404,8 @@ jobs:
   # slower one.
   hol-light-aarch64:
     needs: [select, keys]
-    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-aarch64
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
@@ -418,7 +429,8 @@ jobs:
   # them. At up to 1.8 times as long, a slow runner takes about 80.
   hol-light-x86_64:
     needs: [select, keys]
-    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-x86_64
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 100
     steps:
@@ -441,7 +453,8 @@ jobs:
   # slow runner takes about 60.
   hol-light-armv7:
     needs: [select, keys]
-    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-armv7
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 75
     steps:
@@ -469,6 +482,7 @@ jobs:
   cosim:
     needs: select
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-cosim
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:

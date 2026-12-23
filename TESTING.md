@@ -1383,18 +1383,22 @@ GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
 The full `prove` suite runs every Sunday at 18:00 UTC, and its `lean` job alone
 every night at 08:23.
-`build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
-x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
+`build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily, each at an hour
+no other workflow's `cron:` takes, with `build` three hours before the nightly `lean`, since both use
+`public-async`. On `kixel-ai/rind`'s `main`, the Nix-backed
+x86_64 Linux jobs in `prove`, `Check`, `miri`, `x86-cpu`,
 `build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
 `public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
-runners, as do the ARM jobs and `prove`'s selector. Every day on main, `Check` runs
+runners, as do the ARM jobs, `prove`'s selector, and all of `coverage` and `lints`
+([why](#coverage-and-lints-back-on-hosted-runners)). Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
 tier, including `rs-extended`, and reuses matching public passes. Kani runs in its own scheduled workflow because its uncached model checking can take about half an hour. This covers
 tasks the diff-scoped gates omit. To rerun them all locally without reusing
 passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
 checking the bytes, plus the HOL Light proofs and cosimulation that main has
-not passed on the same inputs. It checks the Lean proofs every night, on manual
+not passed on the same inputs. Each of those jobs runs for one push at a time,
+and a newer push replaces the one waiting, unless that one lands a release PR. It checks the Lean proofs every night, on manual
 dispatches, and on a push that lands a release PR
 ([Strict Lean](#strict-lean)). A release waits for that push's run, or
 another of the whole suite on its inputs, to pass with its `lean` job. Sunday's
@@ -1501,6 +1505,27 @@ under SDE. Keep the existing limits. They cover the slower reference runs
 above, including 60m13s for Diamond Rapids. On `public-async`, Check uses
 Quest's remote task cache and the preinstalled Nix store. The [hosted Check baseline](https://github.com/kixel-ai/rind/actions/runs/49743361057)
 used `mbx`.
+
+### Coverage and lints back on hosted runners
+
+`public-async` has two slots, whose jobs yield CPU to the host's merge queue
+and agents, and `prove`'s pushes keep them busy. On Dec 22, 2026 the x86_64
+jobs of `coverage` and `lints` returned to hosted runners. Below are the
+passing scheduled runs on `public-async` from Dec 15 to 23 UTC and the
+passing hosted runs of the same jobs from Dec 15 on.
+
+| Job | public-async wait / wall time | Hosted wait / wall time |
+| --- | ---: | ---: |
+| coverage, native | 0–127m / 36–40m | 0m / 20–82m |
+| coverage, portable | 7–69m / 78–83m | 0–1m / 28–80m |
+| lints, powerset | 1–92m / 3–6m | 0m / 4–6m |
+
+The Dec 22 [coverage run](https://github.com/kixel-ai/rind/actions/runs/51190646732)
+waited 55 minutes for `portable`, which then ran past its 2-hour test limit.
+Its two hosted runs that day took
+[28](https://github.com/kixel-ai/rind/actions/runs/50948874726) and
+[31 minutes](https://github.com/kixel-ai/rind/actions/runs/50959787122).
+Powerset's limit is now 15 minutes, about twice its slowest hosted run.
 
 ### public-async canary
 

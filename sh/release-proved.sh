@@ -31,9 +31,10 @@ pathspecs() {
 }
 
 # Polls a minute apart: up to 10 minutes for a run to appear, as GitHub starts
-# the push's beside this one, then until one passes or all have ended. No run
-# on main is cancelled by another (prove.yml), so one that ended without
-# passing failed or was stopped, and is never retried.
+# the push's beside this one, then until one passes or all have ended. Only a
+# push that landed no release PR, which runs no `lean` and never counts, can be
+# cancelled by another run (prove.yml), so one that ended without passing
+# failed or was stopped, and is never retried.
 appear=10
 for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
     # release-plz's own test for a release (release_always = false): a pull

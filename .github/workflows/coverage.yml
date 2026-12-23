@@ -2,7 +2,7 @@ name: coverage
 
 on:
   schedule:
-    - cron: "0 18 * * *"
+    - cron: "23 20 * * *"
   workflow_dispatch:
 
 permissions:
@@ -38,7 +38,10 @@ jobs:
           - os: macos-latest
             tier: native
 
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || matrix.os }}
+    # Hosted even on main: on public-async the x86_64 tiers queued for up to
+    # two hours and ran no faster (TESTING.md, "Coverage and lints back on
+    # hosted runners").
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
