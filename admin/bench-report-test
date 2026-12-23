@@ -2028,6 +2028,23 @@ After.
             for op in br.OPERATIONS:
                 br.constant_time_of(checks, br.row_name(op), host)
 
+    def test_no_proof_covers_aarch64s_scalar_sha512(self):
+        checks, host = br.load_constant_time(), br.load_hosts(br.DATA_DIR)["azure-arm"]
+
+        def shown(row, sha3):
+            cpuid = host["rind_cpu"]["cpuid"] | {"sha3": sha3}
+            return br.constant_time.text(br.constant_time_of(checks, row, host | {"rind_cpu": {"cpuid": cpuid}}))
+
+        rows = [br.row_name(op) for op in br.OPERATIONS]
+        scalar = [r for r in rows if re.match(r"(sha512|(hmac|hkdf)-sha(384|512))/|ed25519-sign$", r)]
+        others = [r for r in rows if re.match(r"(sha256|(hmac|hkdf)-sha256)/", r)]
+        self.assertTrue(scalar and others)
+        for row in rows:
+            with self.subTest(row):
+                self.assertEqual(shown(row, 0) != shown(row, 1), row.removeprefix(br.DIT_PER_CALL) in scalar)
+        self.assertEqual({(shown(r, 1), shown(r, 0)) for r in scalar}, {("proven, unaudited", "tested")})
+        self.assertEqual({shown(r, 0) for r in others}, {"proven, unaudited"})
+
 
 class Replay(unittest.TestCase):
     """Rind's marks after its proofs' scheduled rechecks."""
@@ -2078,6 +2095,7 @@ class Replay(unittest.TestCase):
         sunday, night = (self.SUNDAY, ()), (self.NIGHT, ())
         lean, bad_night, timed_out = (self.SUNDAY, ("lean",)), (self.NIGHT, self.NIGHT), (self.NIGHT, "cancelled")
         other, both = (self.SUNDAY, ("hol-light-x86_64",)), (self.SUNDAY, ("lean", "bytes"))
+        last = (self.SUNDAY, ("bytes",))
         reused = (self.NIGHT, (), "reused")
         for runs, want in [
             ([sunday], "fresh"),
@@ -2097,6 +2115,9 @@ class Replay(unittest.TestCase):
             ([sunday, lean, reused], "stale"),
             ([sunday, lean, reused, lean], "demoted"),
             ([sunday, lean, reused, night], "fresh"),
+            # It still answers for a night that failed after that Sunday.
+            ([sunday, lean, bad_night, reused], "stale"),
+            ([sunday, lean, bad_night, night], "fresh"),
             # Only a Sunday rechecks what it does outside Lean.
             ([sunday, other, night], "stale"),
             ([sunday, other, night, other], "demoted"),
@@ -2104,6 +2125,14 @@ class Replay(unittest.TestCase):
             ([sunday, other, bad_night, night], "stale"),
             ([sunday, both, night], "stale"),
             ([sunday, other, other, night, sunday], "fresh"),
+            # It clears each job it passes, though another fails.
+            ([sunday, other, night, last], "stale"),
+            ([sunday, both, night, other], "stale"),
+            ([sunday, (self.SUNDAY, ("hol-light-x86_64", "bytes")), night, last], "demoted"),
+            ([sunday, other, last], "demoted"),
+            ([sunday, other, last, night], "stale"),
+            # A job it never ran stays open.
+            ([sunday, other, night, (("lean", "bytes"), ("bytes",))], "demoted"),
             # A Sunday that fails in Lean alone still passes the rest, but
             # two runs in a row failed.
             ([sunday, other, lean], "demoted"),
@@ -2111,6 +2140,7 @@ class Replay(unittest.TestCase):
             ([sunday, other, lean, night], "fresh"),
             # Nothing says what a run that failed in no job left unchecked.
             ([sunday, (self.SUNDAY, "cancelled"), night], "stale"),
+            ([sunday, (self.SUNDAY, "cancelled"), night, other], "demoted"),
             # No Sunday has passed in the runs kept.
             ([night], "fresh"),
             ([bad_night, bad_night], "demoted"),
@@ -2130,6 +2160,9 @@ class Replay(unittest.TestCase):
         # The link names a failure that still stands, not one a night cleared.
         after = self.fetch(sunday, (self.SUNDAY, ("bytes",)), bad, night)
         self.assertEqual((after["failures"], after["failed"]["url"]), (1, "https://example.com/1"))
+        # Nor one whose job a later Sunday passed while failing another.
+        after = self.fetch(sunday, (self.SUNDAY, ("bytes",)), night, (self.SUNDAY, ("hol-light-x86_64",)), night)
+        self.assertEqual((after["failures"], after["failed"]["url"]), (1, "https://example.com/3"))
         # Nor does a reused verdict count as the last pass after one.
         after = self.fetch(sunday, (self.SUNDAY, ("lean",)), (self.NIGHT, (), "reused"))
         self.assertEqual((after["passed"]["url"], after["failed"]["url"]), ("https://example.com/0", "https://example.com/1"))

@@ -186,11 +186,29 @@ primitives = ["SHA-2"]
 arch = "x86_64"
 
 [[constant_time]]
-operations = ["sha256/*", "sha512/*"]
+operations = ["sha256/*"]
 status = "unaudited"
 primitives = ["SHA-2"]
 arch = "aarch64"
-proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/VgSha512Ct.lean"]
+proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/Sha256ScalarAsm.lean"]
+
+[[constant_time]]
+operations = ["sha512/*"]
+status = "unaudited"
+primitives = ["SHA-2"]
+arch = "aarch64"
+cpu = ["sha3"]
+proofs = ["proofs/Rind/Aarch64/VgSha512Ct.lean"]
+
+# Without the SHA-512 instructions, which `sha3` includes, SHA-384 and SHA-512
+# run aws-lc's scalar routine, which has no constant-time theorem. ctgrind
+# checks it, since valgrind hides those instructions.
+[[constant_time]]
+operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*", "ed25519-sign"]
+status = "tested"
+primitives = ["SHA-2", "HMAC", "HKDF", "Ed25519 signing"]
+arch = "aarch64"
+cpu = ["!sha3"]
 
 [[constant_time]]
 operations = ["hmac-*"]
@@ -199,11 +217,19 @@ primitives = ["HMAC", "SHA-2"]
 arch = "x86_64"
 
 [[constant_time]]
-operations = ["hmac-*"]
+operations = ["hmac-sha256/*"]
 status = "unaudited"
 primitives = ["HMAC", "SHA-2"]
 arch = "aarch64"
-proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/VgSha512Ct.lean"]
+proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/Sha256ScalarAsm.lean"]
+
+[[constant_time]]
+operations = ["hmac-sha384/*", "hmac-sha512/*"]
+status = "unaudited"
+primitives = ["HMAC", "SHA-2"]
+arch = "aarch64"
+cpu = ["sha3"]
+proofs = ["proofs/Rind/Aarch64/VgSha512Ct.lean"]
 
 [[constant_time]]
 operations = ["hkdf-*"]
@@ -212,11 +238,19 @@ primitives = ["HKDF", "SHA-2"]
 arch = "x86_64"
 
 [[constant_time]]
-operations = ["hkdf-*"]
+operations = ["hkdf-sha256/*"]
 status = "unaudited"
 primitives = ["HKDF", "SHA-2"]
 arch = "aarch64"
-proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/VgSha512Ct.lean"]
+proofs = ["proofs/Rind/Aarch64/Sha256HwAsm.lean", "proofs/Rind/Aarch64/Sha256ScalarAsm.lean"]
+
+[[constant_time]]
+operations = ["hkdf-sha384/*", "hkdf-sha512/*"]
+status = "unaudited"
+primitives = ["HKDF", "SHA-2"]
+arch = "aarch64"
+cpu = ["sha3"]
+proofs = ["proofs/Rind/Aarch64/VgSha512Ct.lean"]
 
 # `bignum_eq`, which compares the shared secret with zero, has a theorem on
 # aarch64 alone.
@@ -265,6 +299,7 @@ operations = ["ed25519-sign"]
 status = "unaudited"
 primitives = ["Ed25519 signing", "SHA-2"]
 arch = "aarch64"
+cpu = ["sha3"]
 routines = ["bignum_mod_n25519", "edwards25519_scalarmulbase", "bignum_madd_n25519"]
 proofs = ["proofs/Rind/Aarch64/VgSha512Ct.lean"]
 
