@@ -105,7 +105,8 @@ private def memories : Array Rind.X86_64.Instr := Id.run do
       is := is ++ packedReadsQ (.op m)
       is := is ++ packedReadsW (.op m)
       is := is ++ packedReadsXor (.op m)
-      for r in xregs do is := is.push (.vmovdStore m r)
+      for r in xregs do
+        is := is ++ #[.vmovdStore m r, .ps (.movdquLoad r m), .ps (.movdquStore m r)]
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
     for scale in [1, 2, 4, 8] do
@@ -123,7 +124,8 @@ private def memories : Array Rind.X86_64.Instr := Id.run do
       is := is ++ packedReadsQ (.op m)
       is := is ++ packedReadsW (.op m)
       is := is ++ packedReadsXor (.op m)
-      for r in xregs do is := is.push (.vmovdStore m r)
+      for r in xregs do
+        is := is ++ #[.vmovdStore m r, .ps (.movdquLoad r m), .ps (.movdquStore m r)]
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
       for op in Cosim.X86_64.aluOps do

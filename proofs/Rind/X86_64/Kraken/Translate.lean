@@ -281,6 +281,8 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩
     | .vmovdqaLoad l d (.op m) => extension m fun _ => ⟨_, .loadV l d⟩
     | .vmovdqaStore l m r => extension m fun _ => ⟨_, .storeV l r⟩
+    | .ps (.movdquLoad d m) => isaMemory m fun _ => ⟨_, .move (.movupsLoad d)⟩
+    | .ps (.movdquStore m r) => isaMemory m fun _ => ⟨_, .move (.movupsStore r)⟩
     | .vmovdStore m r => isaMemory m fun _ => ⟨_, .move (.vmovdStore r)⟩
     | _ => none
 

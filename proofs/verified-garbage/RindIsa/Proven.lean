@@ -28,6 +28,7 @@ public import RindIsa.AArch64.Vpaes
 public import RindIsa.AArch64.Zero
 public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
+public import RindIsa.X86_64.AesHwCbc
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.Argon2Avx512
@@ -446,5 +447,12 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", S2nKeccak.prog),
    ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
   rewrites.map fun p => (p.blockPath, p.rewritten)
+
+/-- Parts of functions whose whole body does not yet lay out in `layout`,
+proven on their own: each function's Rust path, byte offset and program.
+`vg-cosim --rind` cosimulates their instructions, and `admin/prove`
+checks the encoded bytes at that offset in the release function. -/
+def provenParts : List (String × Nat × VG.Prog isa) :=
+  [("rind::low::x86_64::aes_cbc::aes_hw_cbc_encrypt", 0x30, AesHwCbc.encLoop)]
 
 end Rind.X86_64

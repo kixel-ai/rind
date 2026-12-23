@@ -48,6 +48,10 @@ inductive Move (m : MemOp) (a : AddrExpr) : VG.X86_64.Instr → _root_.Instr →
 forms separate from VG-backed moves so the translator cannot accidentally
 erase the stack and opmask state. -/
 inductive IsaMove (m : MemOp) (a : AddrExpr) : Rind.X86_64.Instr → _root_.Instr → Prop
+  | movupsLoad (d : Xmm) : IsaMove m a (.ps (.movdquLoad d m))
+      (.avx .W64 .W128 (.movups (.avx (x d)) (.mem a)))
+  | movupsStore (r : Xmm) : IsaMove m a (.ps (.movdquStore m r))
+      (.avx .W64 .W128 (.movups (.mem a) (.avx (x r))))
   | vmovdStore (r : Xmm) : IsaMove m a (.vmovdStore m r)
       (.avx .W64 .W128 (.vmovOut .W32 (.mem a) (x r)))
 
@@ -192,6 +196,16 @@ theorem IsaMove.access {m : MemOp} {w : Width} {i j}
     ExtensionAccess i j := by
   intro s t k h e _ p
   cases move with
+  -- Kraken gives legacy MOVUPS and MOVDQU the same unaligned memory
+  -- semantics. The witness still names the instruction encoded by .ps.
+  | movupsLoad d =>
+    simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at e
+    obtain ⟨g, hg, rfl⟩ := e
+    exact (Move.loadX (m := m) (a := address m w) d).access hw h hg p
+  | movupsStore r =>
+    simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at e
+    obtain ⟨g, hg, rfl⟩ := e
+    exact (Move.storeX (m := m) (a := address m w) r).access hw h hg p
   | vmovdStore r =>
     simp only [Rind.X86_64.exec, VG.X86_64.State.store32] at e
     split at e <;> cases e

@@ -75,6 +75,12 @@ quadword by the count modulo 64. The [proofs](../../Rind/X86_64/Kraken/Vex.lean)
 split Kraken's lane map at 128 bits. The observer records no event for
 these register shifts and rotates.
 
+Legacy MOVUPS loads and stores use Kraken's `movups` instruction. Its
+unaligned 128-bit memory effects and preservation of the upper register bits
+agree with MOVDQU. The observer records the address of each access. This
+does not cover XORPS, AESENC or AESENCLAST, so the CBC loop as a whole has
+no witness.
+
 VMOVQ from a general-purpose register or an XMM register copies the low
 64 bits and clears bits 64–511, even when the source and destination are
 the same XMM register. VG's `EOp` writes a zero-extended YMM value and
@@ -121,16 +127,16 @@ Kraken choice. The path records the full address. Binding these steps
 into whole routines still requires preserving the table contents and
 accounting for the offset conversion in `Shape`.
 
-The corpus run covers 890,635 of 983,847 instructions through 23,917 distinct
-encodings, leaving 93,212 unproved. Of the covered instructions, 668 have a
+The corpus run covers 890,648 of 983,864 instructions through 23,923 distinct
+encodings, leaving 93,216 unproved. Of the covered instructions, 668 have a
 RIP-relative operand that requires a linked displacement and 5,342 are
 table-image reads. Including the operand matrix and RIP-relative forms, objdump
-and Kraken's AT&T parser check 163,480 rows.
+and Kraken's AT&T parser check 170,142 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
-moves, VMOVD stores, VMOVDQU64 at both widths, 32-bit LEA, the MUL and IMUL
-reads and the twenty-three non-symbol packed reads.
-It includes the seventeen RIP-relative packed reads and all 16 destinations
-for each RIP-relative MOVDQA and VMOVDQA form. For VINSERTI64X4 it checks
+moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
+32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed
+reads. It includes the seventeen RIP-relative packed reads and all 16
+destinations for each RIP-relative MOVDQA and VMOVDQA form. For VINSERTI64X4 it checks
 all 256 immediates, each destination aliasing either source, and base,
 displacement and indexed memory operands. It checks every register pair for
 both VG forms of the 512-bit VMOVDQA64 copy and both VMOVQ register sources.
@@ -180,9 +186,9 @@ VAES and vector carry-less multiply. The pinned Kraken and its `main` (as of
 2026-12-20) have no opmask registers, no masked or mask-writing syntax
 (AeneasVerif/kraken#323) and no VPBROADCASTQ, so `vpcmpq` into an
 opmask, `vpblendmq` under one and `vpbroadcastq` from a general register
-have no witness. Nor do they have XORPS, legacy MOVQ, PSUB*, PMULUDQ,
-VPERMQ, VPBLENDD, VSHUFI32X4, VPTERNLOGQ, VPSRAQ or the EVEX-only
-VPXORD/VPXORQ, VPANDQ and VPORQ. The translator rejects these forms.
+have no witness. Nor do they have XORPS, AESENC, AESENCLAST, legacy MOVQ,
+PSUB*, PMULUDQ, VPERMQ, VPBLENDD, VSHUFI32X4, VPTERNLOGQ, VPSRAQ or the
+EVEX-only VPXORD/VPXORQ, VPANDQ and VPORQ. The translator rejects these forms.
 Their executable models remain in the VG and RindIsa source trees.
 `admin/prove vg` exercises emitted forms on hardware or Intel SDE with
 random inputs and [directed cases](../../verified-garbage/Cosim/X86_64.lean)
