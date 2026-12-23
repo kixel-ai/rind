@@ -115,8 +115,13 @@ why = "Reduces the exponent's top bit index by the window width. The index is 64
 [[public]]
 why = "Divides by a limb's bits, and the divstep bound's numerator by its denominator, to count limbs and batches from the modulus's length in words, which is public."
 [public.functions]
-"rind::low::generic::limb32::safegcd::bignum_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x5" }
+"<rind::low::posint::PosInt<64>>::is_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x5" }
 "rind::low::generic::limb32::safegcd::bignum_modinv" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x3" }
+
+[[public]]
+why = "Divides the bytes of Argon2id's undropped lanes by a lane vector's size to count them. The lane count is a public cost parameter."
+[public.functions]
+"<alloc::vec::drain::Drain<alloc::vec::Vec<rind::low::generic::argon2::Argon2Block>> as core::ops::drop::Drop>::drop" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 
 [[public]]
 why = "Finds the bit where fiat-crypto's limb i starts, 521 * i / 19, from the loop's index, not the limb."
@@ -161,8 +166,3 @@ why = "Counts the leading zeros of the top word of a public RSA modulus, to shif
 why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its count of limbs, which is public, to count the squarings."
 [public.functions]
 "rind::low::generic::limb32::mont::bignum_montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2" }
-
-[[public]]
-why = "Uses `leading_zeros` to find the bit length of Ed448 verification's public scalars."
-[public.functions]
-"rind::low::generic::curve448::ed448_verify_vartime" = { "thumbv6m-none-eabi" = "calls __clzsi2 x4" }

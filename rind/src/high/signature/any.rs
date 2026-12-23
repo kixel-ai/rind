@@ -51,13 +51,6 @@ macro_rules! key_pair {
         /// # }
         /// ```
         #[non_exhaustive]
-        #[cfg_attr(
-            not(target_has_atomic = "8"),
-            allow(
-                clippy::large_enum_variant,
-                reason = "without reuse caches the other keys shrink; boxing Ed448 would change the public variant and allocate"
-            )
-        )]
         pub enum KeyPair {
             /// An ECDSA key on P-256, which signs with
             /// [`P256_SHA256_ASN1`](crate::ecdsa::sign::P256_SHA256_ASN1).
