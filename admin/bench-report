@@ -1799,6 +1799,15 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         for suffix in ["", "-open"]
         for size in ["32B", "1200B", "1350B", "16KB", "quic-32B", "quic-64B", "quic-128B", "quic-256B", "quic-512B"]
     )
+    # The weekly-only AES-CTR and AES-CBC rows use SIZES in rind-bench-common,
+    # plus rind-bench/benches/cipher.rs's CBC decrypting-key benchmark.
+    rows.extend(
+        f"aes{bits}-{mode}/{size}"
+        for bits in [128, 192, 256]
+        for mode in ["ctr", "cbc-encrypt", "cbc-decrypt"]
+        for size in ["32B", "1200B", "1350B", "16KB"]
+    )
+    rows.extend(f"aes{bits}-cbc-key/decrypt" for bits in [128, 192, 256])
     # The unranked sealers take PIECES in rind-bench/benches/aead_sealer.rs.
     rows.extend(
         f"{aead}-sealer/{size}"

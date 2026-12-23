@@ -40,7 +40,3 @@ backends because it carries counter and GHASH state between calls.
   to both translations. Pin each API theorem's axioms and update the proof
   ledger. Register the measured operations in `benchmarks/verified.toml`, the
   proven CTR and CBC ones included.
-
-## Related
-
-- [armv7 AES modes](/quest/m3/verified-armv7/aes-modes-cells.md) - connects the same armv7 lane proofs into armv7's AES mode APIs and `verified.toml`

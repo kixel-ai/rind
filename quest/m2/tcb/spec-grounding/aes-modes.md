@@ -31,7 +31,3 @@ When a publicly maintained upstream spec with named human reviewers appears for 
 ## Closes
 
 - [#2446](https://github.com/kixel-ai/rind/issues/2446)
-
-## Related
-
-- [armv7 AES modes](/quest/m3/verified-armv7/aes-modes-cells.md) - paths stated through the remaining ungrounded CTR/CBC/PKCS#7 specs stay `?`

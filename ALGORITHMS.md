@@ -581,11 +581,11 @@ including the proof and test inputs that differ from the shipped code.
   `cipher::ChaCha20` around the SSSE3 ChaCha20, and proves rind's Rust port of its C SHA-256 and
   64-bit SHA-384/512 block functions against FIPS 180-4 in Lean, and its ports of constant-time AES
   and integer GHASH on armv7 without NEON and x86_64 without SSSE3, against FIPS 197 and SP 800-38D,
-  and composes armv7's AES-GCM around its crypto-extension AES and GHASH routines and its NEON
-  vpaes, bsaes, and GHASH routines, and armv7's `cipher::ChaCha20`, ChaCha20-Poly1305, and
-  XChaCha20-Poly1305 APIs around its ChaCha20 and NEON Poly1305 routines. On armv7 it proves RSA
-  public key loading and PKCS#1 v1.5 and PSS verification through the Rust Montgomery dispatch.
-  Signing remains outside that proof.
+  and composes armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its
+  crypto-extension AES and GHASH routines and its NEON vpaes, bsaes, and GHASH routines, and armv7's
+  `cipher::ChaCha20`, ChaCha20-Poly1305, and XChaCha20-Poly1305 APIs around its ChaCha20 and NEON
+  Poly1305 routines. On armv7 it proves RSA public key loading and PKCS#1 v1.5 and PSS verification
+  through the Rust Montgomery dispatch. Signing remains outside that proof.
 
 ### [aws-lc-verification]
 

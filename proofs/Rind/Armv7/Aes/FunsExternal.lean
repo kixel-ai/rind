@@ -86,19 +86,6 @@ opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_bsaes
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Array Std.U8 16#usize × Slice (Array Std.U8 16#usize))
 
-/-! The modes of the portable tier reached by the backend dispatch. -/
-
-opaque low.portable.aes_ctr.apply
-  : low.portable.aes.AesKey → Array Std.U8 12#usize → U32 → Slice U8 → Result (Slice U8)
-
-opaque low.portable.aes_cbc.encrypt
-  : low.portable.aes.AesKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.portable.aes_cbc.decrypt
-  : low.portable.aes.AesDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
 opaque low.arm.ghash_armv4.NeonTable.Insts.CoreCloneClone.clone
   : low.arm.ghash_armv4.NeonTable → Result low.arm.ghash_armv4.NeonTable
 

@@ -5442,6 +5442,8 @@ translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
     --include crate::low::arm::aes \
     --include crate::low::arm::aes_ctr \
     --include crate::low::arm::aes_cbc \
+    --include crate::low::portable::aes_cbc \
+    --include crate::low::portable::aes_ctr \
     --include crate::low::portable::ghash_nohw \
     --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
     --include crate::low::arm::aesv8_armx::AesHwKey \
@@ -6316,9 +6318,9 @@ for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch D
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # armv7's AES-CTR and CBC APIs are x86_64's over `Rind/Armv7/AesModes.lean`,
-# which covers the two assembly tiers, proves `expand_dec_key_spec` itself, and
-# calls x86_64's `AesIs` and `AesDecIs` `ModeKeyIs` and `ModeDecKeyIs`: its own
-# `AesIs` is the block cipher's. armv7's routines take their input's length in
+# which covers every tier, proves `expand_dec_key_spec` itself, and calls
+# x86_64's `AesIs` and `AesDecIs` `ModeKeyIs` and `ModeDecKeyIs`: its own
+# `AesIs` is the block cipher's. armv7's assembly takes its input's length in
 # 32 bits, so its buffers are under 2^32 bytes rather than at most
 # `isize::MAX`.
 aes_modes_32 | sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
@@ -6330,7 +6332,7 @@ aes_modes_32 | sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
     s|/- armv7: \([^/]*\) -/|\1|g
     s/^public import Rind\.Armv7\.AesModesLow$/public import Rind.Armv7.AesModes/
     s/low\.armv7\./low.arm./g
-    s/\<RunsAes\>/RunsAesAsm/g; s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
+    s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
     s/expand_dec_key_spec h alg key hk/expand_dec_key_spec alg key hk h.2/
     /^-- BEGIN dec key$/,/^-- END dec key$/d' >proofs/Rind/Armv7/AesModesApi.lean
 # The word product differs, but both targets translate the same GHASH fold.

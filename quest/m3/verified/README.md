@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every operation rind exports is proven on the tiers few machines run: legacy hashes, portable backends, and x86_64 and aarch64 without AES or SHA hardware earn `benchmarks/verified.toml`'s strict ✓ once grounded on audited foundations (armv7 stays `?` in [verified-armv7](/quest/m3/verified-armv7/README.md) until an audited AArch32 ISA such as `asl_to_sail` exists).
+Every operation rind exports is proven on the tiers few machines run: legacy hashes, portable backends, and x86_64 and aarch64 without AES or SHA hardware earn `benchmarks/verified.toml`'s strict ✓ once grounded on audited foundations (armv7 stays `?` until [an audited AArch32 ISA](/quest/m3/verified/hol-light-to-lean-armv7.md) such as `asl_to_sail` exists, and [rind#2579](https://github.com/kixel-ai/rind/issues/2579) lists its rows with no entry yet).
 
 ## Plan
 
@@ -10,8 +10,4 @@ Moved from [the verified epic](/quest/m2/verified/README.md) with the maintainer
 
 Follow the source-selection, TCB-minimization, and proof-preservation rules in [AGENTS.md](/AGENTS.md#required). Where these tiers still run unproven code, prove it here.
 
-Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ unlink `m3/verified/` from requiring [verified-armv7](/quest/m3/verified-armv7/README.md) so non-armv7 cold-tier proofs and x86_64/aarch64 HOL Light porting are not blocked behind armv7 work (rejected: keep `m3/verified/` blocked behind `verified-armv7`). BAIF's vendored `curve25519-dalek` proofs stay `?` (unaudited external project).
-
-## Related
-
-- [armv7 is proven](/quest/m3/verified-armv7/README.md) - armv7's assembly, curves, and Rust proofs (`?` until an audited AArch32 ISA exists)
+Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ unlink `m3/verified/` from requiring armv7 coverage so non-armv7 cold-tier proofs and x86_64/aarch64 HOL Light porting are not blocked behind armv7 work (rejected: keep `m3/verified/` blocked behind armv7). BAIF's vendored `curve25519-dalek` proofs stay `?` (unaudited external project).

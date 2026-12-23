@@ -10,7 +10,7 @@ open rind.armv7.aes
 
 /-- The ARMv7 API at the full counter width, on the AES-128 and AES-256
 inputs covered by HACL*'s Spec.Agile.CTR. -/
-theorem aes_ctr128_apply_keystream_spec (h : RunsAesAsm) (alg : Algorithm) (key : List (BitVec 8))
+theorem aes_ctr128_apply_keystream_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8))
     (c : mid.aes.AesCtr) (hc : AesCtrIs alg key 128 c) (counter_block : Std.Array U8 16#usize)
     (inout : Slice U8) (hi : Ctr128Inputs alg key (bvs counter_block.val) (bvs inout.val)) :
     c.apply_keystream counter_block inout ⦃ r =>
