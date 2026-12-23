@@ -17,8 +17,9 @@ two, and `Rind.Portable.DigestAlgorithm` `Algorithm` and `Digest`. -/
 
 namespace rind.portable
 
-/-- The entry guard every operation holds, which changes no value. -/
-opaque low.entry.Entry : Type
+/-- The entry guard every operation holds, which changes no value and which no
+model reads. -/
+structure low.entry.Entry where
 
 /-- The guard is opaque. The API theorems assume entry returns. -/
 opaque low.mcdt.Mcdt : Type

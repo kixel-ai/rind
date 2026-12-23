@@ -10,19 +10,13 @@ public import Rind.Argon2Avx512.Block
 public import Rind.Argon2Ssse3.Block
 public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
+public import Rind.X86_64.DerLink
 public import Rind.X86_64.Simd
 @[expose] public section
 
 open Aeneas Aeneas.Std rind.spec
 
 namespace rind.spec.server
-
-/-- Only the core oracle compares panics. Every other model must return a value. -/
-def modelOutput {T : Type} (render : T → String) (r : Std.Result T) : Except String String :=
-  match r.match with
-  | .ok v => .ok (render v)
-  | .vis (.fail e) _ => .error s!"model failure {repr e}"
-  | .div => .error "model diverged"
 
 /-- Decode two full registers and return the intrinsic's result in memory order. -/
 def binaryVector (n : Nat)
@@ -197,6 +191,50 @@ def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
   else throw s!"{b.length} bytes, not {n}"
 
 
+/-! ## DER -/
+
+section
+open rind.x86_64 Aeneas.Std.Result
+
+deriving instance Repr for high.asn1.Error
+deriving instance Repr for error.KeyFormatError
+deriving instance Repr for error.Error
+
+/-- A private key, and whether the container held a public key and which. -/
+def pairHex (secret : Slice U8) : Option (Slice U8) → String
+  | none => s!"{hexOf secret} 0 -"
+  | some pub => s!"{hexOf secret} 1 {hexOf pub}"
+
+/-- The key a container holds, before its loader checks it. -/
+def derKey (container curve : String) (der : Slice U8) : Except String String := do
+  let ec := match curve with
+    | "p256" => high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "p384" => high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "p521" => high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "ed25519" => high.asn1.oid.id_ed25519
+    | "x25519" => high.asn1.oid.id_X25519
+    | _ => fail .panic
+  let sec1 : core.result.Result high.sec1.Decoded error.Error → String :=
+    outcome fun d => pairHex d.private_key d.public_key
+  modelOutput id do
+    let oid ← ec
+    match container, curve.startsWith "p" with
+    | "spki", _ =>
+      let r ← high.spki.decode der (.from [oid] (by simp; scalar_tac)) none
+      ok (outcome hexOf r)
+    | "sec1", _ =>
+      let r ← high.sec1.decode der oid
+      ok (sec1 r)
+    | "pkcs8", true =>
+      let r ← high.sec1.decode_pkcs8 der oid
+      ok (sec1 r)
+    | "pkcs8", false =>
+      let r ← high.pkcs8.decode_curve der oid
+      ok (outcome (fun (secret, pub) => pairHex secret pub) r)
+    | _, _ => fail .panic
+
+end
+
 def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
   match args with
   | [.text "poly-words", data] =>
@@ -211,6 +249,8 @@ def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
     let i ← nat imm
     unless i < 256 do throw "expected an 8-bit immediate"
     binaryVector 16 (core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128 ⟨BitVec.ofNat 32 i⟩) a b
+  | [.text "der-model", container, curve, der] =>
+    derKey container.asText curve.asText (← slice der)
   | [.text "gcm-kernels", key, iv, aad, m, c] =>
     let slice := fun arg => do coreModel.asSlice (toU8 (← bytes arg))
     modelOutput id (gcmKernels (← slice key) (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))

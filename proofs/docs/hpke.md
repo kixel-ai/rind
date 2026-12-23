@@ -25,8 +25,8 @@ taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
   `KeyReady` or `ChaChaKeyHolds` for those exact bytes;
 - `kdf.sealing_step_spec`: the sequence number is refused at 2^64 − 1.
   Otherwise the nonce is the base nonce XOR the 96-bit big-endian sequence
-  number. The zip in `Nonce::from_sequence` is modelled in
-  `Kdf/FunsExternal.lean` against the Rust quote in `AeadDispatch.lean`.
+  number, which `kdf.nonce_spec` proves of the translated
+  `Nonce::from_sequence`.
 - `kdf.sender_seal_spec` and `kdf.recipient_open_spec` prove the translated
   context operations against AES-GCM and ChaCha20-Poly1305, including tag
   append on a vector with room and counter advancement only after success.

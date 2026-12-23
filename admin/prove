@@ -78,7 +78,7 @@
 # `spec-tests` runs those tests alone, which the weekly run does unsampled, as
 # `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` links the executable
 # without Mathlib or Aeneas. `model-check` checks core coverage and tests the
-# core, SymCrypt and translated models with the same driver. Weekly spec rows use
+# core, SymCrypt, translated and hand-written Rust models with the same driver. Weekly spec rows use
 # `SPEC_TESTS_SERVER` to run a previously linked spec binary.
 # After editing a spec, link it again or unset
 # `SPEC_TESTS_SERVER`. `lean` given Lean modules, such as `admin/prove lean
@@ -2542,16 +2542,21 @@ PYTHON
     lake env ../admin/external-kernels "$dir/export"
 )
 
+# The executables that run models of Rust, one a translation, since any two of
+# those name some instances alike, and their roots.
+model_servers=(model-check portable-check mcu-check)
+model_roots=(Rind.SpecTest.{ModelCheck,PortableCheck,McuCheck})
+
 # Keep Lake locked until the caller finishes with the audited executable.
 server_build() {
-    local target=$1 module=$2
+    local target=$1
     hold lake
     if [[ $target == spec-server ]]; then
         # Only the toolchain is needed, even on a clean checkout.
         (
             cd proofs/spec
             lake build Rind "$target"
-            olean_audit "$module"
+            olean_audit Rind.SpecTest.Server
             mkdir -p ../.lake/build/bin
             rm -f ../.lake/build/bin/spec-server
             cp .lake/build/bin/spec-server ../.lake/build/bin/spec-server
@@ -2562,8 +2567,8 @@ server_build() {
         cd proofs
         lean_deps
         sample_memory_gib
-        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(jobs_fitting 2 4 8)} lake_build "$target"
-        olean_audit "$module"
+        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(jobs_fitting 2 4 8)} lake_build "${model_servers[@]}"
+        olean_audit "${model_roots[@]}"
     )
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
         admin/spec-tests/check-core-models coverage
@@ -2587,15 +2592,15 @@ spec_tests() {
     local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
     if [[ $target == model-check ]]; then
-        # On a cache miss lean_deps cleans the directory that holds both binaries.
-        server_build model-check Rind.SpecTest.ModelCheck
+        # On a cache miss lean_deps cleans the directory that holds every binary.
+        server_build model-check
         # HPKE-PQ vectors compose SymCrypt ML-KEM with the executable HPKE schedule.
-        server_build spec-server Rind.SpecTest.Server
+        server_build spec-server
         local -x SPEC_TESTS_SERVER=proofs/.lake/build/bin/spec-server
         server=proofs/.lake/build/bin/model-check
         local -x SPEC_TESTS_GROUP=models
     elif [[ -z $server ]]; then
-        server_build spec-server Rind.SpecTest.Server
+        server_build spec-server
         server=proofs/.lake/build/bin/spec-server
     fi
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
@@ -3353,12 +3358,12 @@ if [[ $only == spec-tests ]]; then
     spec_tests spec-server
     exit 0
 elif [[ $only == spec-server ]]; then
-    server_build spec-server Rind.SpecTest.Server
+    server_build spec-server
     release lake
     exit 0
 elif [[ $only == model-check ]]; then
     # Select only the translations imported by the executable models.
-    modules=(Rind.SpecTest.ModelCheck)
+    modules=("${model_roots[@]}")
 elif [[ -n $only && $only != lean && $only != external-kernels ]]; then
     exit 0
 fi
@@ -5289,6 +5294,8 @@ hpke=(
     --start-from crate::high::hpke::labeled_derive_seed
     --start-from crate::high::hpke::Exporter::schedule
     --start-from crate::high::hpke::Exporter::export
+    --include crate::aead::Nonce
+    --include 'crate::aead::_::from_sequence'
     --opaque crate::high::hpke::Ops
     --opaque crate::high::agreement
 )

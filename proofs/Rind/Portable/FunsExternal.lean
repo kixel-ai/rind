@@ -28,17 +28,18 @@ ML-KEM reduction's sign mask runs: the identity. -/
 def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
   ok x
 
-/-! The entry guard, which reads no input. -/
+/-! The entry guard, which reads no input. The values here only let
+`Rind.SpecTest.PortableCheck` run the models; no proof can see an `opaque`'s. -/
 
-opaque low.entry.Entry.new_secret : Result low.entry.Entry
+opaque low.entry.Entry.new_secret : Result low.entry.Entry := ok {}
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
-opaque low.entry.Entry.assert_held : Result Unit
+opaque low.entry.Entry.assert_held : Result Unit := ok ()
 
 /-- Whether a secret entry guard is held, which a debug build asserts. -/
-opaque low.entry.Entry.assert_secret_held : Result Unit
+opaque low.entry.Entry.assert_secret_held : Result Unit := ok ()
 
-opaque low.entry.Entry.new_public : Result low.entry.Entry
+opaque low.entry.Entry.new_public : Result low.entry.Entry := ok {}
 
 /-- The ML-DSA entry guard takes no input. -/
 opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt

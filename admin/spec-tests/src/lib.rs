@@ -16,8 +16,10 @@
 //! have no behaviour to compare, as `NON_EXECUTABLE`.
 //!
 //! `admin/prove model-check` sets `SPEC_TESTS_GROUP=models` for the separate
-//! translated models, core models and SymCrypt specs. The HPKE-PQ section
-//! also uses `SPEC_TESTS_SERVER` for the schedule and AEAD.
+//! translated models, core models and SymCrypt specs, which `model-check`
+//! answers, and the hand models of Rust code, which the `portable-check` and
+//! `mcu-check` beside it do. The HPKE-PQ section also uses `SPEC_TESTS_SERVER` for the schedule
+//! and AEAD.
 //! With no group the driver runs all spec-server sections.
 //! The weekly spec matrix runs one group per runner. Each group
 //! checks that each of its specs ran on enough cases, and fails a section that
@@ -39,6 +41,7 @@
 
 mod cases;
 mod core_models;
+mod low;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -64,15 +67,64 @@ const MODELS: &[&str] = &[
     "gcm-kernels",
     "argon-block",
     "poly-words",
+    "der-model",
     "pshufb",
     "vpshufb256",
     "vpshufb512",
     "pclmulqdq",
 ];
 
-/// Whether the binary driver needs the translated model executable.
-pub fn is_model(request: &str) -> bool {
-    MODELS.contains(&request) || core_models::names().any(|name| name == request)
+/// Requests served by the executable of the portable translation. Aeneas names
+/// some instances alike in every target's, so each links apart.
+const PORTABLE_MODELS: &[&str] = &[
+    "digest-model",
+    "hmac-model",
+    "hkdf-model",
+    "pbkdf2-model",
+    "hp-chacha20-model",
+    "ct-compare-bytes",
+    "ct-compare-16",
+    "reuse-cache",
+    "argon2-model",
+];
+
+/// Requests served by the executable of the microcontroller's translation.
+const MCU_MODELS: &[&str] = &["aead-model", "xchacha-model", "rsa-model"];
+
+/// A compiled Lean executable that answers requests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Oracle {
+    /// `spec-server`.
+    Specs,
+    /// `model-check`.
+    Models,
+    /// `portable-check`.
+    Portable,
+    /// `mcu-check`.
+    Mcu,
+}
+
+/// The executable that answers `request`.
+pub fn oracle(request: &str) -> Oracle {
+    if MCU_MODELS.contains(&request) {
+        Oracle::Mcu
+    } else if PORTABLE_MODELS.contains(&request) {
+        Oracle::Portable
+    } else if MODELS.contains(&request) || core_models::names().any(|name| name == request) {
+        Oracle::Models
+    } else {
+        Oracle::Specs
+    }
+}
+
+/// The executables of the models, all built beside `models`, `model-check`'s path.
+pub fn model_paths(models: &Path) -> [(Oracle, PathBuf); 3] {
+    let beside = |name| models.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    [
+        (Oracle::Models, models.to_owned()),
+        (Oracle::Portable, beside("portable-check")),
+        (Oracle::Mcu, beside("mcu-check")),
+    ]
 }
 
 const SPECS: &[&str] = &[
@@ -151,13 +203,15 @@ fn specs() -> impl Iterator<Item = &'static str> {
     SPECS
         .iter()
         .chain(MODELS)
+        .chain(PORTABLE_MODELS)
+        .chain(MCU_MODELS)
         .copied()
         .chain(core_models::names())
 }
 
 /// The job responsible for each request.
 fn group_of(spec: &str) -> &'static str {
-    if is_model(spec) {
+    if oracle(spec) != Oracle::Specs {
         "models"
     } else if spec.starts_with("slhdsa") {
         "slhdsa"
@@ -270,6 +324,28 @@ impl Server {
     }
 }
 
+/// The servers a section asks, each started by its first request.
+struct Servers {
+    paths: BTreeMap<Oracle, PathBuf>,
+    started: BTreeMap<Oracle, Server>,
+}
+
+impl Servers {
+    fn ask(&mut self, words: &[&str]) -> String {
+        let oracle = oracle(words[0]);
+        self.started
+            .entry(oracle)
+            .or_insert_with(|| {
+                let path = self
+                    .paths
+                    .get(&oracle)
+                    .unwrap_or_else(|| panic!("spec-tests: no {oracle:?} server for {}", words[0]));
+                Server::start(path).unwrap_or_else(|e| panic!("spec-tests: {e}"))
+            })
+            .ask(words)
+    }
+}
+
 /// Where a case comes from.
 #[derive(Clone, Copy)]
 enum From {
@@ -299,7 +375,7 @@ struct Run<'a> {
 }
 
 enum Transport<'a> {
-    Lines(&'a mut Server, Option<&'a mut Server>),
+    Lines(&'a mut Servers),
     Fuzz(&'a mut dyn FnMut(&[&str]) -> String),
 }
 
@@ -333,17 +409,16 @@ impl Run<'_> {
 
     /// The server's answer to `words`, counted, for a check of its own.
     pub fn ask(&mut self, from: From, words: &[&str]) -> String {
-        let server = match &mut self.server {
+        let servers = match &mut self.server {
             Transport::Fuzz(ask) => return ask(words),
-            Transport::Lines(_, Some(specs)) if !is_model(words[0]) => specs,
-            Transport::Lines(server, _) => server,
+            Transport::Lines(servers) => servers,
         };
         self.counts.entry(words[0].to_owned()).or_default()[from as usize] += 1;
         if let (From::Vector, Some(source)) = (from, &self.source) {
             *self.sources.get_mut(source).unwrap() += 1;
         }
         let start = Instant::now();
-        let got = server.ask(words);
+        let got = servers.ask(words);
         *self.times.entry(words[0].to_owned()).or_default() += start.elapsed().as_secs_f64();
         got
     }
@@ -557,9 +632,19 @@ pub fn run_cli() -> ExitCode {
     }
 
     let core_selected = sections.iter().any(|(name, ..)| *name == "core");
-    if core_selected {
-        core_models::install_panic_hook();
-    }
+    core_models::install_panic_hook();
+
+    // The models group takes `model-check`, and a spec-server beside it only
+    // for the section that composes both.
+    let paths = if sections.iter().all(|(_, g, _)| *g == "models") {
+        let specs = std::env::var_os("SPEC_TESTS_SERVER").map(PathBuf::from);
+        model_paths(&server)
+            .into_iter()
+            .chain(specs.map(|path| (Oracle::Specs, path)))
+            .collect()
+    } else {
+        BTreeMap::from([(Oracle::Specs, server)])
+    };
 
     // Each group's slowest sections first, so its longest starts at once.
     let queue = Mutex::new(sections.iter().enumerate());
@@ -582,28 +667,13 @@ pub fn run_cli() -> ExitCode {
                         for b in name.bytes() {
                             h = (h ^ b as u64).wrapping_mul(0x100000001b3);
                         }
-                        let mut process = match Server::start(&server) {
-                            Ok(process) => process,
-                            Err(e) => {
-                                let report = Report {
-                                    counts: BTreeMap::new(),
-                                    times: BTreeMap::new(),
-                                    failures: vec![format!("{name}: {e}")],
-                                    sources: BTreeMap::new(),
-                                    took: 0.0,
-                                };
-                                done.push((i, *name, report));
-                                continue;
-                            }
-                        };
                         let paired = *name == "hpke-pq";
-                        let mut specs = paired.then(|| {
-                            let path = std::env::var_os("SPEC_TESTS_SERVER")
-                                .expect("set SPEC_TESTS_SERVER for the HPKE-PQ section");
-                            Server::start(Path::new(&path)).unwrap()
-                        });
+                        let mut servers = Servers {
+                            paths: paths.clone(),
+                            started: BTreeMap::new(),
+                        };
                         let mut run = Run {
-                            server: Transport::Lines(&mut process, specs.as_mut()),
+                            server: Transport::Lines(&mut servers),
                             rng: Rng(h, &[]),
                             random,
                             full,
@@ -655,13 +725,10 @@ pub fn run_cli() -> ExitCode {
                             sources: run.sources,
                             took,
                         };
-                        report
-                            .failures
-                            .extend(process.finish().map(|e| format!("{name}: {e}")));
-                        if let Some(specs) = specs {
+                        for (_, server) in servers.started {
                             report
                                 .failures
-                                .extend(specs.finish().map(|e| format!("{name}: {e}")));
+                                .extend(server.finish().map(|e| format!("{name}: {e}")));
                         }
                         done.push((i, *name, report));
                     }

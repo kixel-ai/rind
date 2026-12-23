@@ -583,11 +583,10 @@ impl Nonce {
     /// The caller promises that `seq` is used once under `iv` and the key:
     /// the counter never repeats, wraps, or starts over while the key lives.
     pub fn from_sequence(iv: &[u8; NONCE_LEN], seq: u64) -> Self {
-        let mut nonce = *iv;
-        for (n, s) in nonce[NONCE_LEN - 8..].iter_mut().zip(seq.to_be_bytes()) {
-            *n ^= s;
-        }
-        Self(nonce)
+        let [a, b, c, d, e, f, g, h, i, j, k, l] = *iv;
+        let tail = u64::from_be_bytes([e, f, g, h, i, j, k, l]) ^ seq;
+        let [e, f, g, h, i, j, k, l] = tail.to_be_bytes();
+        Self([a, b, c, d, e, f, g, h, i, j, k, l])
     }
 }
 

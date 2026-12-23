@@ -39,10 +39,17 @@ whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` 
 table prints what each ran.
 
 The separate weekly `model-check` job runs `admin/prove model-check`.
-It translates the Rust dependencies of `Rind.SpecTest.ModelCheck`, links
-`model-check` and runs the same driver with `SPEC_TESTS_GROUP=models`.
-Both executables use `Rind.SpecTest.Framing` for line and binary requests.
-The core models stay with the specs and need no Rust translation.
+It translates the Rust the models call, links `model-check`, `portable-check`
+and `mcu-check`, and runs the same driver with `SPEC_TESTS_GROUP=models`. The
+driver starts each executable at its first request, and finds the last two
+beside `model-check`: every target's translation names some instances alike, so
+no two of x86_64's, Portable's and MCU's link into one. All use
+`Rind.SpecTest.Framing` for line and binary requests.
+
+The sections named `-model`, `reuse-cache`, `ct-compare-bytes` and
+`ct-compare-16` run rind's hand-modelled Rust.
+[Hand models](hand-models.md#run-against-the-compiled-rust) lists what each
+covers, and what none does.
 
 The `clmul` section compares the executable PCLMULQDQ model
 with a Rust polynomial product. It covers every immediate byte on distinct
@@ -56,11 +63,12 @@ with a PCLMUL table against the result.
 
 The `argon-block` section compares scalar and SIMD compression with a Rust
 implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
-RAM accessors and aligned Poly1305 word casts against Rust slice operations.
-These oracles use independent Rust references. GCM calls rind directly. Linking the server translates the imported Rust families.
+RAM accessors against Rust slice operations and the Poly1305 word cast against
+rind's own, whose file the driver includes. The others use independent Rust
+references. GCM calls rind directly. Linking the server translates the imported Rust families.
 Running a supplied server needs no translator.
 
-The `core` section, in the `rest` group, tests the standard-library models
+The `core` section tests the standard-library models
 the translations call, `Rind/Core.lean`'s and `Rind/CoreLittleEndian.lean`'s,
 against a Rust oracle in `admin/spec-tests/src/core_models.rs`, which the
 release profile builds with `overflow-checks = true` so that a model's panic

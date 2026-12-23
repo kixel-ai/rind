@@ -66,3 +66,57 @@ dispatch models' quotes, if it builds a digest `Algorithm` outside
 `EcdsaKey::`, clones a `Key`, builds a `VerifyOps`, `EcdsaOps`, or
 `EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. The modeled RSA
 signature and OAEP statics are built wholly by quoted code.
+
+## Run against the compiled Rust
+
+A quote only shows that the Rust a model was written from has not changed.
+These requests run the model and rind on the same input and compare every
+result, error and written buffer. `admin/spec-tests` runs each on fixed,
+boundary and random inputs, and `admin/spec-fuzz` on libFuzzer's
+([spec tests](spec-tests.md)).
+
+| Request | Hand models |
+| --- | --- |
+| each name in `core_models.rs` | `Rind/Core`, `Rind/CoreLittleEndian` |
+| `digest-model` | `DigestAlgorithm`, `DigestDispatch` |
+| `hmac-model` | `HmacDispatch` |
+| `hkdf-model` | `HkdfExpand`, `Kdf`'s externals |
+| `pbkdf2-model` | PBKDF2's `Keyed.chain` |
+| `hp-chacha20-model` | `QuicDispatch`'s ChaCha20 half |
+| `ct-compare-bytes`, `ct-compare-16` | `Portable/Compare` |
+| `reuse-cache` | `ReuseCache`, on one thread |
+| `argon2-model` | `Argon2/FunsExternal`'s memory |
+| `aead-model`, `xchacha-model` | `AeadDispatch`'s ChaCha20-Poly1305 and XChaCha20-Poly1305 |
+| `rsa-model` | `RsaDispatch`'s loading and verification, `SignatureBuffer`, its DER lifts |
+| `der-model` | x86_64's `DerLink`, which the other targets' are generated from |
+| `poly-words` | `Mcu/WordCast` |
+| `argon-block` | the Argon2 kernels |
+
+`digest-model` to `argon2-model` run Portable's translation and `aead-model`
+to `rsa-model` MCU's. `admin/prove` generates every target's copy of those
+models from x86_64's file, over that target's own kernels.
+
+A model that proofs must not see through, such as the entry guard, is an
+`opaque` with a value: compiled code runs the value and no proof can use it.
+
+Nothing runs these, for the reason given:
+
+- **They call assembly, which Lean only declares**: the agreement `Dispatch`,
+  `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, the AES halves of
+  `AeadDispatch`, `QuicDispatch` and `AesQuicDispatch`, `GcmKey`, `AnyKey`, the
+  VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgHmac`, `VgRsa`, PBKDF2's), and
+  `Rsa/AssemblyExternal`'s length guards.
+- **They draw from the system's random source**, a parameter their proofs
+  assume: `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `RsaGenerate`,
+  `RandomizedNonceKey`'s seal.
+- **No public call reaches them**: `Buffer::write`'s error arm.
+- **They need a fault or a race**: Argon2's refused allocation, and
+  `ReuseCache` shared between threads.
+- **Their decoded value never leaves rind**: `privateComponentsOfDer`,
+  `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
+  the tested `decode_curve` does.
+- **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
+  replace them first**: `KemModel`, which could run since nothing under
+  Portable's reaches assembly; `XWingModel`; `hashValue`; and aarch64's AES
+  block, key setup, CTR and CBC. Assembly replaces the SIMD ones: `AesGcmModel`,
+  `set_row`, and the ML-KEM sampler's loads and stores.

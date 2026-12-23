@@ -2,6 +2,7 @@
 //! against rind.
 
 mod argon;
+mod hand;
 mod hpke;
 
 use std::collections::BTreeMap;
@@ -78,6 +79,11 @@ pub const SECTIONS: &[Section] = &[
     }),
     ("aes_modes", "rest", aes_modes),
     ("argon-block", "models", argon::run),
+    ("rsa-model", "models", |run| hand::run(run, "rsa-model")),
+    ("der-model", "models", |run| hand::run(run, "der-model")),
+    ("argon2-model", "models", |run| {
+        hand::run(run, "argon2-model")
+    }),
     ("mcu", "models", mcu),
     ("mldsa65.0", "rest", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
@@ -162,6 +168,28 @@ pub const SECTIONS: &[Section] = &[
     ("kdfs", "rest", kdfs),
     ("x25519", "rest", x25519),
     ("macs", "rest", macs),
+    ("hkdf-model", "models", |run| hand::run(run, "hkdf-model")),
+    ("pbkdf2-model", "models", |run| {
+        hand::run(run, "pbkdf2-model")
+    }),
+    ("digest-model", "models", |run| {
+        hand::run(run, "digest-model")
+    }),
+    ("hmac-model", "models", |run| hand::run(run, "hmac-model")),
+    ("aead-model", "models", |run| hand::run(run, "aead-model")),
+    ("xchacha-model", "models", |run| {
+        hand::run(run, "xchacha-model")
+    }),
+    ("reuse-cache", "models", |run| hand::run(run, "reuse-cache")),
+    ("hp-chacha20-model", "models", |run| {
+        hand::run(run, "hp-chacha20-model")
+    }),
+    ("ct-compare-bytes", "models", |run| {
+        hand::run(run, "ct-compare-bytes")
+    }),
+    ("ct-compare-16", "models", |run| {
+        hand::run(run, "ct-compare-16")
+    }),
     ("shuffle", "models", shuffle),
     ("clmul", "models", clmul),
     ("core", "models", crate::core_models::run),
@@ -1598,11 +1626,16 @@ fn mcu_random(run: &mut Run) {
 }
 
 fn mcu_case(run: &mut Run, from: crate::From, data: &[u8; 256], len: usize) {
-    let words: Vec<_> = data[..len]
-        .as_chunks::<4>()
-        .0
+    // rind casts only whole words that start on one; the model also takes a
+    // tail, which holds none.
+    let mut buffer = [0; 259];
+    let start = buffer.as_ptr().align_offset(4);
+    let aligned = &mut buffer[start..][..len & !3];
+    aligned.copy_from_slice(&data[..len & !3]);
+    let words: Vec<_> = crate::low::poly1305_words(aligned)
+        .unwrap()
         .iter()
-        .flat_map(|&w| u32::from_le_bytes(w).to_be_bytes())
+        .flat_map(|word| word.to_be_bytes())
         .collect();
     run.check(
         from,
@@ -3907,7 +3940,10 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
 }
 
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 41;
+pub const FUZZ_OPERATIONS: u8 = 54;
+
+/// The first operation of `hand::CASES`, which come last.
+const HAND_OPERATIONS: usize = FUZZ_OPERATIONS as usize - hand::CASES.len();
 
 /// Keeps the vector driver's comparisons and the fuzzer on the same paths.
 pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
@@ -3998,7 +4034,12 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         37 => shuffle_random(run),
         38 => gcm_stream_random(run),
         39 => argon::random(run),
-        _ => mcu_random(run),
+        40 => mcu_random(run),
+        _ => {
+            const { assert!(HAND_OPERATIONS == 41, "an operation has no case, or two") };
+            let (_, _, random) = hand::CASES[usize::from(operation) - HAND_OPERATIONS];
+            random(run);
+        }
     }
 }
 
