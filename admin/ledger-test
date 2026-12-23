@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Check the ledger's scanner, rejected proofs, and published documentation.
-
-The comparison over every Lean file takes seconds, so `just check` runs
-StripTests only when the scanner, admin/ledger or this file changes, or on everything.
-"""
+"""Check the ledger's scanner, rejected proofs, and published documentation."""
 
 from itertools import product
 from pathlib import Path
@@ -30,6 +26,10 @@ CHAR = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'")
 RAW = re.compile(r'r(#*)"')
 
 
+# Every character a branch of `reference` but its last can start with.
+SPECIAL = frozenset("-/«r'\"{}")
+
+
 def reference(src):
     """Scan one character at a time, independently of the fast span matches."""
     out = []
@@ -39,7 +39,10 @@ def reference(src):
     i = 0
     n = len(src)
     while i < n:
-        if src.startswith("--", i):
+        if src[i] not in SPECIAL:
+            out.append(src[i])
+            i += 1
+        elif src.startswith("--", i):
             j = src.find("\n", i)
             i = n if j < 0 else j
         elif src.startswith("/-", i):
@@ -499,9 +502,6 @@ end VG"""
         witness = "proofs/Rind/HypothesisWitness.lean"
         (root / "allow").write_text(f"init {witness} rind.witness.checked\n")
         self.assertEqual(LEDGER["tcb_allowlist"](root / "allow"), [("init", witness, "rind.witness.checked", None)])
-
-    def test_published_allowlist_matches_sources(self):
-        LEDGER["tcb_check"](LEDGER["lean_files"](), LEDGER["tcb_allowlist"]())
 
 
 if __name__ == "__main__":

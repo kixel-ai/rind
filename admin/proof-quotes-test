@@ -25,6 +25,9 @@ class QuoteTests(unittest.TestCase):
         cls.symbols = CHECK["proof_symbols"]()
         cls.ledger = runpy.run_path(str(ROOT / "admin/ledger"))
         cls.lean = cls.ledger["lean_files"]()
+        # `admin/ledger check` scans every file for trust overrides, and
+        # ledger-test covers the scan, so no render here repeats it.
+        cls.enterClassContext(patch.dict(cls.ledger["render"].__globals__, {"tcb_check": lambda files, allow: None}))
 
     def setUp(self):
         scratch = ROOT / ".tmp"
