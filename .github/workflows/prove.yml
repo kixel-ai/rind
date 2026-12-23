@@ -114,6 +114,7 @@ on:
       - admin/hol-axioms.ml
       - admin/hol-axioms-*
       - admin/hol-axioms*.toml
+      - admin/hol_replays.py
       - admin/test-hol-axioms
       - benchmarks/verified.toml
       - admin/upstream
@@ -387,15 +388,15 @@ jobs:
   # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
   # below, which also cover twice those times under concurrent proof load.
   #
-  # aarch64's proofs took 668 s on GitHub's runner, nearly all of it P-384's
-  # mixed point addition (633 s), so the job ran 16 minutes with the build.
-  # The runners took up to 1.8 times as long as one another on x86_64's
-  # proofs, so a slow runner takes about 30.
+  # aarch64's proofs are the upstream ones under a ✓, bounded by X25519's two,
+  # which run side by side. They took 721 s and 1097 s on GitHub's runners, so
+  # the job ran 16 and 23 minutes with the build. The limit covers twice the
+  # slower one.
   hol-light-aarch64:
     needs: [select, keys]
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -413,8 +414,8 @@ jobs:
   # x86_64's proofs took 1966 s on GitHub's runner, bounded by the AVX2
   # SHA-256 (1421 s) and the proofs queued behind the others, after the
   # fork's changed proofs, which `admin/prove` runs first, and the build, so
-  # the job ran 43 minutes. At up to 1.8 times as long, a slow runner takes
-  # about 80.
+  # the job ran 43 minutes. SHA-3's upstream proof (864 s) starts with
+  # them. At up to 1.8 times as long, a slow runner takes about 80.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}

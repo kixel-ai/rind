@@ -199,7 +199,7 @@ paths = [
   "Cargo.toml", "Cargo.lock", "flake.nix", ".github/workflows/prove.yml", "sh/release-proved.sh",
 ]
 inputs = [
-  "admin/bench-report", "admin/bench-report-test", "admin/constant_time.py", "admin/replay_status.py", "admin/apple-bytes", "admin/apple-bytes-test", "admin/proof-docs-test",
+  "admin/bench-report", "admin/bench-report-test", "admin/constant_time.py", "admin/hol_replays.py", "admin/hol-replays-test", "admin/replay_status.py", "admin/apple-bytes", "admin/apple-bytes-test", "admin/proof-docs-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/lean_kem_params.py",
   "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",

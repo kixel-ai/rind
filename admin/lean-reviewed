@@ -6,7 +6,7 @@
 # are not grounded stay listed here but still block a ✓, as
 # admin/lean_foundations.py's SPECS_AWAITING_GROUNDING records. Axioms require
 # their own review even inside a listed module.
-Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core
+Rind Aes AesInverse AesKw AesModes AesModesBytes AesRoundtrip AesSbox ArrayFromFn Bytes ChaChaCursor Core
 Rind Ed25519 Ed25519Coords Ed25519Group
 Rind Ed25519Points ExecBytes FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
 Rind HaclHashSpec HaclHmacHkdf HaclHpke HaclP256 HaclRfc8439 HolX25519
@@ -64,8 +64,8 @@ Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rounds Types TypesExt
 Rind.Argon2Avx512 Block Mixing Permutation Rounds
 Rind.Argon2Neon Funs FunsExternal Types TypesExternal
 Rind.Argon2Ssse3 Block Mixing Round
-Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBatch AesNohwBlock AesNohwCipher
-Rind.Armv7 AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
+Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBlocks AesNohwCipher AesNohwCtr
+Rind.Armv7 AesNohwKey AesNohwLanes AesNohwRound AesSchedule AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
 Rind.Armv7 ChaCha20Poly1305 ChaCha20Poly1305Api ChaChaQuic CtEqual Curve25519 DerDecode DerLink
 Rind.Armv7 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Entry Funs
 Rind.Armv7 FunsExternal GhashFold GhashNeon GhashNohw GhashV8 HaclPoly1305 HaclPoly1305Block
@@ -118,8 +118,8 @@ Rind.Portable.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types
 Rind.SymCrypt Defs MlKem MlKemNtt MlKemPolynomials NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesCipher AesGcm AesGcmAead AesGcmApi AesGcmAvx512 AesGcmBy8 AesGcmClmul
 Rind.X86_64 AesGcmComposed AesGcmGlue AesGcmVaes AesKey AesModesCpu AesModesLow AesModesSpec AesNohw
-Rind.X86_64 AesNohwBatch AesNohwBlock AesNohwCipher AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound
-Rind.X86_64 AesNohwSchedule AesQuic AesQuicDispatch AffineField AffineSpec Argon2 AvxIfmaCurve25519 AwsLc
+Rind.X86_64 AesNohwBlocks AesNohwCipher AesNohwCtr AesNohwKey AesNohwLanes AesNohwRound
+Rind.X86_64 AesQuic AesQuicDispatch AffineField AffineSpec Argon2 AvxIfmaCurve25519 AwsLc
 Rind.X86_64 Blockwise ChaCha20 ChaCha20Cipher ChaCha20Generic ChaCha20Poly1305Api
 Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Rounds4 ChaCha20Poly1305Separate ChaChaQuic ChaChaSealer
 Rind.X86_64 CipherBytes CipherConstants CtEqual

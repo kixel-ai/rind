@@ -435,9 +435,10 @@ RindIsa program, `RindIsa/AArch64/PointSelect.lean`, returns row `index`
 or zeros, keeps x30, and passes the taint check with only X0 and X1
 public. `Rind/Aarch64/PointSelectSail.lean` lifts both claims to Arm's Sail
 model: whatever the index and table hold, runs with the same pointers fetch
-the same PCs and data addresses. `Rind/Aarch64/PointSelectBinding.lean`
-quotes the wrapper, and `bignum_aff_point_select_p521_spec` reads the result
-through `aapcs64_call.pointselect`, over those Sail runs. Both take the exact
+the same PCs and data addresses. `admin/assembly-wrapper-bindings` describes the
+call from the Rust wrapper, `Rind/Aarch64/Aapcs64.lean` says what the description
+means, and `bignum_aff_point_select_p521_spec` reads the result through
+`aapcs64_call.pointselect`, over those Sail runs. Both selects take the exact
 table length.
 
 `Rind/X86_64/CopyRow.lean` proves the AVX2 kernel on the program in
@@ -446,8 +447,8 @@ and scans every row. The width-18 path takes the last two words in the same
 scan. Other tails scan once per word. The program returns zeros when the
 zero-based index is out of range. Its entire trace is fixed by the pointers,
 stack address and dimensions. The proof uses rind's unaudited x86_64 model.
-`CopyRowBinding.lean` quotes the Rust wrapper, and `CopyRowSpec.lean` reads
-the result through `sysv_x86_64_call.copyrow`. The scalar fallback uses s2n-bignum's
+`admin/assembly-wrapper-bindings` describes the call from the Rust wrapper, and
+`CopyRowSpec.lean` reads the result through `sysv_x86_64_call.copyrow`. The scalar fallback uses s2n-bignum's
 HOL Light contract. s2n-bignum's row copy alone, for P-521's selects and
 RSA's gathers, made P-521 key generation 19% and signing 15% slower, and
 RSA-2048 signing 16% and RSA-4096 9% slower, on an Intel Core Ultra 7 270K

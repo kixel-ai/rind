@@ -128,7 +128,7 @@
 # `proofs/` proves against RFC 8439, HACL*'s rounds included, AES header
 # protection on x86_64 and aarch64,
 # whose Rust `proofs/` proves against Vale's FIPS 197 spec, and AES-GCM on
-# x86_64 without SSSE3, where the bitsliced SSE2 AES and integer GHASH
+# x86_64 without SSSE3, where the bitsliced AES and integer GHASH
 # have functional proofs but no constant-time proof, on SSSE3 with any
 # of AES-NI, PCLMULQDQ or SSE4.1 missing, where Lean proves vpaes and
 # SSSE3 GHASH and the assembly's leakage contracts, on x86_64 with
@@ -2030,7 +2030,7 @@ arch = "x86_64"
 cpu = ["!ssse3"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.aes_header_new reaches an unaudited declaration in Rind.X86_64.VpaesBinding"
-proof = "rind's Lean proof of RFC 9001 header protection through key setup and the five-byte mask, using Aeneas's translation of the bitsliced SSE2 cipher, models of the register operations and the function-pointer dispatch, and Vale's AES specification. The dispatch model assumes each key uses its own cipher's mask, the only pairing rind builds. SSE2 AES has no constant-time proof"
+proof = "rind's Lean proof of RFC 9001 header protection through key setup and the five-byte mask, using Aeneas's translation of the whole bitsliced cipher, a hand model of the function-pointer dispatch, and Vale's AES specification. The dispatch model assumes each key uses its own cipher's mask, the only pairing rind builds. The bitsliced AES has no constant-time proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean"
 
 [[verified]]
@@ -2047,7 +2047,7 @@ arch = "x86_64"
 cpu = ["!ssse3"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.aes_gcm_new reaches an unaudited declaration in Rind.X86_64.Simd"
-proof = "rind's Lean proof of AEAD key setup, seal and open against Vale's AES-GCM specification for every accepted length, through Aeneas's translation of bitsliced SSE2 AES, CTR and integer GHASH, with hand models of register operations, dispatch, padding and the composed loop, and the Lean proofs of tag comparison. SSE2 AES and integer GHASH have constant-time checks but no constant-time proof"
+proof = "rind's Lean proof of AEAD key setup, seal and open against Vale's AES-GCM specification for every accepted length, through Aeneas's translation of bitsliced AES, CTR and integer GHASH, with hand models of dispatch, padding and the composed loop, and the Lean proofs of tag comparison. The bitsliced AES and integer GHASH have constant-time checks but no constant-time proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean"
 
 [[verified]]
@@ -2184,7 +2184,7 @@ os = "linux"
 # key expansion, which runs in the untimed rind_key setup.
 status = "assumed"
 note = "the compiled proof of rind.aarch64.aes_header_new reaches an unaudited declaration in Rind.Aarch64.VpaesBinding"
-proof = "rind's Lean proof of RFC 9001 header protection for either CPU check result. Aeneas and the model of the mask function pointer compose the API with the single-block assembly proof on the unaudited RindIsa model or the Linux vpaes_set_encrypt_key and vpaes_encrypt machine code proofs against FIPS 197. The proof relates the hand model of the raw-pointer calls to the assembly stores. It checks the quoted Rust source and trusts that the wrappers pass the modeled arguments."
+proof = "rind's Lean proof of RFC 9001 header protection for either CPU check result. Aeneas and the model of the mask function pointer compose the API with the single-block assembly proof on the unaudited RindIsa model or the Linux vpaes_set_encrypt_key and vpaes_encrypt machine code proofs against FIPS 197, on Arm's Sail model through rind's unaudited lift. The proof relates the hand model of the raw-pointer calls to the assembly stores. It checks the quoted Rust source and trusts that the wrappers pass the modeled arguments."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean"
 
 [[verified]]
@@ -2270,7 +2270,7 @@ cpu = ["aes", "pmull", "sha2", "sha3"]
 since = "4651bb10f17bc0955b19470706233791e4c2405b"
 status = "assumed"
 note = "the compiled proof of rind.aarch64.aes_gcm_new reaches an unaudited declaration in Rind.Aarch64.VgAesGcm"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, of its AEAD API's AES-192-GCM key setup, seal, and open against Vale's gcm_encrypt_LE and gcm_decrypt_LE for every AAD and message length it takes. It covers PMULL GHASH, the one-pass AES-GCM for short messages, and rind's structured copies of aws-lc's aesv8_gcm_8x_enc_192 and aesv8_gcm_8x_dec_192 for the whole blocks of longer messages. The kernel contracts restate rind's Lean proofs of the machine code its Linux build emits, on pyca/verified-garbage's AArch64 model with rind's instructions that admin/prove vg cosimulates against the CPU. The proof trusts AesGcm192.lean's restatement of enc_correct and dec_correct as per-routine axioms and that the wrapper passes what KernelPre names. admin/apple-bytes checks that Apple's build holds the same bytes. Open also uses rind's Lean proofs of its constant-time tag compare. Single-block hardware AES uses the assembly proofs on the unaudited RindIsa model, and PMULL GHASH and the one-pass short path use their assembly proofs on Arm's Sail model through rind's unaudited lift, with the quoted call boundaries trusting the argument layouts."
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch, of its AEAD API's AES-192-GCM key setup, seal, and open against Vale's gcm_encrypt_LE and gcm_decrypt_LE for every AAD and message length it takes. It covers PMULL GHASH, the one-pass AES-GCM for short messages, and rind's structured copies of aws-lc's aesv8_gcm_8x_enc_192 and aesv8_gcm_8x_dec_192 for the whole blocks of longer messages. The kernel contracts are rind's Lean proofs of the machine code its Linux build emits, on Arm's Sail model through rind's unaudited lift. The proof trusts that the wrapper passes the arguments AesGcm192Binding names. admin/apple-bytes checks that Apple's build holds the same bytes. Open also uses rind's Lean proofs of its constant-time tag compare. Single-block hardware AES uses the assembly proofs on the unaudited RindIsa model, and PMULL GHASH and the one-pass short path use their assembly proofs on Arm's Sail model through rind's unaudited lift, with the quoted call boundaries trusting the argument layouts."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean"
 
 [[verified]]
@@ -2289,7 +2289,7 @@ os = "linux"
 since = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
 status = "assumed"
 note = "the compiled proof of rind.aarch64.aes_gcm_new reaches an unaudited declaration in Rind.Aarch64.VgAesGcm"
-proof = "rind's Lean proof through Aeneas of AES-GCM key setup, seal and open against Vale's SP 800-38D spec at every accepted length. Without the crypto extension it composes vpaes_set_encrypt_key, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, gcm_init_neon and gcm_ghash_neon over eight-block chunks and a tail. The hand models quote the Rust. The proof checks those quotes and trusts that the wrappers pass the modeled arguments. VpaesBinding relates the modeled results to the Linux machine code, vpaes on rind's cosimulated extension of VG's AArch64 model and NEON GHASH on Arm's Sail model through rind's unaudited lift. With the extension it uses PMULL and the short path, s2n-bignum or the AES-192 kernels, including VG's contracts on cores without SHA3. Single-block hardware AES uses the assembly proofs on the unaudited RindIsa model, and PMULL GHASH and the one-pass short path use their assembly proofs on Arm's Sail model through rind's unaudited lift, with the quoted call boundaries trusting the argument layouts."
+proof = "rind's Lean proof through Aeneas of AES-GCM key setup, seal and open against Vale's SP 800-38D spec at every accepted length. Without the crypto extension it composes vpaes_set_encrypt_key, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, gcm_init_neon and gcm_ghash_neon over eight-block chunks and a tail. The hand models quote the Rust. The proof checks those quotes and trusts that the wrappers pass the modeled arguments. VpaesBinding relates the modeled results to the Linux machine code of vpaes and NEON GHASH on Arm's Sail model through rind's unaudited lift. With the extension it uses PMULL and the short path, s2n-bignum or the AES-192 kernels, including VG's contracts on cores without SHA3. Single-block hardware AES uses the assembly proofs on the unaudited RindIsa model, and PMULL GHASH and the one-pass short path use their assembly proofs on Arm's Sail model through rind's unaudited lift, with the quoted call boundaries trusting the argument layouts."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean"
 
 [[verified]]
@@ -2305,7 +2305,7 @@ operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-o
 arch = "armv7"
 status = "assumed"
 note = "the compiled proof of rind.armv7.aes_gcm_new reaches an unaudited declaration in Rind.Armv7.Generated.Aes"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to aws-lc's aes_hw_set_encrypt_key, aes_hw_encrypt, aes_hw_ctr32_encrypt_blocks, gcm_init_v8, and gcm_ghash_v8, which rind runs on CPUs with the crypto extension, its vpaes_set_encrypt_key, vpaes_encrypt_key_to_bsaes, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, bsaes_ctr32_encrypt_blocks, gcm_init_neon, and gcm_ghash_neon, which it runs on CPUs with NEON but not the crypto extension, and rind's Rust ports of aws-lc's constant-time AES and integer GHASH in 32-bit words, which it runs on CPUs without NEON and whose Lean proof is over the Rust itself, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish the assembly routines' secret-independent traces; the Rust AES and GHASH that CPUs without NEON run have no constant-time proof, only dynamic checks: admin/ctgrind, and admin/ct-vartime's scan of the armv7 release build"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to aws-lc's aes_hw_set_encrypt_key, aes_hw_encrypt, aes_hw_ctr32_encrypt_blocks, gcm_init_v8, and gcm_ghash_v8, which rind runs on CPUs with the crypto extension, its vpaes_set_encrypt_key, vpaes_encrypt_key_to_bsaes, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, bsaes_ctr32_encrypt_blocks, gcm_init_neon, and gcm_ghash_neon, which it runs on CPUs with NEON but not the crypto extension, and rind's bitsliced AES and Rust port of aws-lc's integer GHASH, both in 32-bit words, which it runs on CPUs without NEON and whose Lean proof is over the Rust itself, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish the assembly routines' secret-independent traces; the Rust AES and GHASH that CPUs without NEON run have no constant-time proof, only dynamic checks: admin/ctgrind, and admin/ct-vartime's scan of the armv7 release build"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean"
 
 [[verified]]
@@ -2958,7 +2958,7 @@ operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
 arch = "x86_64"
 status = "assumed"
 note = "the compiled proof of rind.x86_64.aes_gcm_sealer reaches an unaudited declaration in Rind.X86_64.VgAesGcmModel"
-proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of CTR and GHASH. The proof covers AES-NI and VG's VAES CTR, PCLMULQDQ and AVX-512 GHASH, SSSE3 vpaes and GHASH, and SSE2 AES with integer GHASH. SSE2 AES and integer GHASH have constant-time checks but no constant-time proof."
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of CTR and GHASH. The proof covers AES-NI and VG's VAES CTR, PCLMULQDQ and AVX-512 GHASH, SSSE3 vpaes and GHASH, and bitsliced AES with integer GHASH. The bitsliced AES and integer GHASH have constant-time checks but no constant-time proof."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
 
 [[verified]]
@@ -2985,7 +2985,7 @@ os = "linux"
 since = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
 status = "assumed"
 note = "the compiled proof of rind.aarch64.aes_gcm_sealer reaches an unaudited declaration in Rind.Aarch64.VgAesGcm"
-proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of CTR and GHASH over hardware AES and PMULL or vpaes and NEON GHASH. PMULL GHASH runs the assembly proof on Arm's Sail model through rind's unaudited lift, with the quoted call boundary trusting the argument layout. admin/prove copies the shared API proof to AArch64. VpaesBinding relates the software path to the Linux machine code, with NEON GHASH on Arm's Sail model."
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of CTR and GHASH over hardware AES and PMULL or vpaes and NEON GHASH. PMULL GHASH runs the assembly proof on Arm's Sail model through rind's unaudited lift, with the quoted call boundary trusting the argument layout. admin/prove copies the shared API proof to AArch64. VpaesBinding relates the software path to the Linux machine code on Arm's Sail model."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
 
 [[verified]]

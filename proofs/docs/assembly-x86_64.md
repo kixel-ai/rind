@@ -193,6 +193,14 @@
   `Rind/X86_64/AesCbcVaesCorrect.lean`'s `correct` proves it meets
   `Rind.Spec.Cbc.aesDecryptInvContract`.
 
+- `Rind/X86_64/AesHwCbcEnc.lean`: the serial loop of aws-lc's AES-NI CBC
+  encryption, `RindIsa/X86_64/AesHwCbc.lean`'s `encLoop`, bytes `0x30` to
+  `0x70` of `low::x86_64::aes_cbc::aes_hw_cbc_encrypt`. `encLoop_run` proves
+  it encrypts the blocks in place, and `encLoop_constant_time` that its
+  branches and addresses depend only on the pointers, length and round count.
+  XORPS, AESENC and AESENCLAST have no Kraken witness, so HOL Light's theorem
+  of the whole function still carries the claim.
+
 - `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
   `encUpdate` and `decUpdate`, which mask their last partial vector's load

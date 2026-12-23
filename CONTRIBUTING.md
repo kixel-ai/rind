@@ -162,6 +162,11 @@ This compares normalized translations and every saved dependency graph before
 reusing that replay. A mismatch requires the full command above. Keep inputs
 unchanged during either run. A partial run cannot produce a summary.
 
+A ✓ that reaches an upstream HOL Light theorem also needs a record of
+`admin/prove hol-light` running its proof in `benchmarks/hol-replays.json`,
+which `admin/bench-report` names the command for
+([how it works](proofs/docs/hol-light.md#replayed-upstream-proofs)).
+
 Rind's ✓ covers functional correctness and panic freedom only. What checks an
 operation's constant time goes in `benchmarks/constant-time.toml`, whose
 statuses must cite evidence `TESTING.md` or `ALGORITHMS.md` already lists. Leave

@@ -1,32 +1,36 @@
-# [XL] Prove the portable backend's AES and one-shot AES-GCM
+# [XL] Prove the portable backend's key wrap, QUIC masks and one-shot AES-GCM
 
 ## Goal
 
-Prove AES and one-shot AES-GCM through the portable backend's exported APIs
-on both 32-bit and 64-bit targets, building on the shared bitsliced lane
-proofs in [aes-nohw-lanes](/quest/m3/verified/aes-nohw-lanes.md) to cover
-the portable backend's key types, dispatch, key wrap, QUIC header protection,
-and one-shot GCM.
+Prove AES key wrap, QUIC header protection, and one-shot AES-GCM through the
+portable backend's exported APIs on both 32-bit and 64-bit targets. The
+`Portable.Aes` and `Mcu.Aes` translations already prove `cipher`'s AES keys,
+block, CTR, and CBC APIs, over `Rind/Portable/{AesSchedule,AesKey,AesModesLow}.lean`.
 
 ## Plan
 
 Decided 2026-12-22 (maintainer, `/quest-import`; supersedes the 2026-12-14
 AFK decision to wait on armv7's 32-bit `aes_nohw.c` inverse cipher): ✅
-build on [aes-nohw-lanes](/quest/m3/verified/aes-nohw-lanes.md)'s shared
+build on the shared
 `u32` lane proofs on both 32-bit and 64-bit targets, dropping the old 64-bit
 word proofs and armv7 inverse-cipher dependency. Prove
 [incremental sealing](/quest/m3/verified/gcm-sealer.md) separately across
 backends because it carries counter and GHASH state between calls.
 
-- Extend `admin/prove`'s `Portable` (64-bit) and `Mcu` (32-bit) Aeneas
-  translations to the exported AES and AES-GCM APIs, removing the generated
-  MCU dispatch's rejection of AES keys, and compose over `aes-nohw-lanes`'s
-  key setup, block, CTR, and CBC proofs on both widths.
-- Reuse armv7's `PartsFor` (`Rind/Armv7/AesGcm.lean`) and the AES API proof
-  pattern (`Rind/X86_64/AesModesApi.lean`) in both translations, with the
-  integer GHASH fold over each width's word product. Prove key types,
-  dispatch, key wrap, QUIC masks, and one-shot GCM including custom IVs,
-  truncated tags, and failed opens.
+- **Key wrap**: `mid/aes_kw.rs` goes through `u64::{from_ne_bytes,to_ne_bytes,to_be}`,
+  whose only model, `Rind/CoreLittleEndian.lean`, is
+  [barred from these translations](/proofs/docs/spec-tests.md) because the
+  portable backend also runs on big-endian targets. First write the register
+  as explicit big-endian bytes within the 3% speed budget, or model the
+  conversions for both byte orders. Then add `mid::aes_kw` to `admin/prove`'s
+  `portable_cipher` and copy `Rind/X86_64/AesKw.lean`.
+- **QUIC masks**: the base translations declare `mid.aes.Aes` opaque in
+  `Rind/{Portable,Mcu}/FunsExternal.lean`. Move QUIC into a `Symmetric` family
+  above `Aes`, as armv7 does, and delete those declarations.
+- **One-shot GCM**: reuse armv7's `PartsFor` (`Rind/Armv7/AesGcm.lean`) in both
+  translations, with the integer GHASH fold over each width's word product and
+  the generated MCU `AeadDispatch`'s rejection of AES keys removed. Cover
+  custom IVs, truncated tags, and failed opens.
 - For 32-bit buffer growth keep the generic contract assuming successful
   `Extend`. For concrete `Vec<u8>` appends use the MCU
   [growth bound](/proofs/Rind/Mcu/ChaCha20Poly1305Api.lean#L225) of at most
@@ -34,11 +38,8 @@ backends because it carries counter and GHASH state between calls.
   `isize::MAX`. The x86_64 proofs' `Usize.max` bound alone is insufficient.
 - Apply the [composition rule](/quest/m2/verified/README.md#composition-rule)
   to both translations. Pin each API theorem's axioms and update the proof
-  ledger and coverage for measured operations.
-
-## Required
-
-- [Share the bitsliced AES lane implementation and proofs across portable and armv7](/quest/m3/verified/aes-nohw-lanes.md) - supplies the 32-bit and 64-bit key setup, block, CTR, and CBC proofs
+  ledger. Register the measured operations in `benchmarks/verified.toml`, the
+  proven CTR and CBC ones included.
 
 ## Related
 

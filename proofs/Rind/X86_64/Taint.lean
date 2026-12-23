@@ -551,7 +551,7 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
 /-- What an instruction leaves the runs agreeing on, from `a`; `none` if
 its addresses may differ, or for an instruction `step` does not know. -/
 def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
-  | .vg i, a | .pad _ i, a => vgStep names i a
+  | .vg i, a | .ps i, a | .pad _ i, a => vgStep names i a
   | .vmovdquLoadD32 d m, a => vgStep names (.vmovdquLoad .l256 d m) a
   | .vzeroall, a => some a
   | .imul32 d _, a => some ((a.flags false false).set d false)
@@ -1036,7 +1036,7 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     (h₁ : Rind.X86_64.exec i s₁ = some s₁') (h₂ : Rind.X86_64.exec i s₂ = some s₂') :
     Rind.X86_64.addrs i s₁ = Rind.X86_64.addrs i s₂ ∧ AgreeV names a' s₁'.vg s₂'.vg := by
   cases i
-  case vg j | pad _ j | vmovdquLoadD32 =>
+  case vg j | ps j | pad _ j | vmovdquLoadD32 =>
     simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨g₁, hg₁, rfl⟩ := h₁; obtain ⟨g₂, hg₂, rfl⟩ := h₂
     exact vg_sound (by exact h) hA hg₁ hg₂

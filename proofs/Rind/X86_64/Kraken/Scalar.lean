@@ -1,8 +1,10 @@
 module
 public import Rind.X86_64.Kraken.Address
 public import Rind.X86_64.Kraken.Alu
+public import Rind.X86_64.Kraken.Cmov
+public import Rind.X86_64.Kraken.Shift
 
-/-! Scalar register forms only RindIsa models, and VG's SHLD. -/
+/-! Scalar register forms only RindIsa models, and VG's SHLD and shifts by CL. -/
 
 @[expose] public section
 namespace Rind.X86_64.Ground
@@ -243,4 +245,103 @@ theorem vmovqR (d : Gpr) (r : Xmm) : RindRefines (.vmovqR d r)
   intro _ p
   simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, MachineData.set, h.readX, true_and]
   exact ⟨rfl, rfl, h.write d _⟩
+
+open VG.X86_64 (VarShiftOp ShiftOp)
+
+def shiftCl (op : VarShiftOp) (d : Gpr) : _root_.Instr :=
+  .regular .W64 .W64 <| match op with
+    | .shl => .shl (.reg (g d)) .cl
+    | .shr => .shr (.reg (g d)) .cl
+    | .sar => .sar (.reg (g d)) .cl
+
+theorem Related.count [Kraken.Labels] {s : Cpu} {k : MachineData} (h : Related s k)
+    (p : Std.Rco Int64) :
+    ShiftCountExpr.interpMasked .cl k p .W64 = (s.gpr .rcx).toNat % 64 := by
+  have rcx : k.regs.rcx.toBitVec = s.gpr .rcx := h.gpr .rcx
+  simp only [ShiftCountExpr.interpMasked, ShiftCountExpr.interp, rcx]
+  rw [Nat.and_two_pow_sub_one_eq_mod _ 6]
+  simp only [BitVec.take, BitVec.extractLsb'_toNat, Nat.shiftRight_zero]
+  omega
+
+/-- A zero count changes no flag. The destination may be RCX itself. -/
+theorem shiftClRefines (op : VarShiftOp) (d : Gpr) : Refines (.shiftCl op d) (shiftCl op d) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.execShiftCl, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  have lt : (s.gpr .rcx).toNat % 64 < 64 := Nat.mod_lt _ (by decide)
+  have count := h.count p
+  generalize (s.gpr .rcx).toNat % 64 = n at lt count
+  by_cases zero : n = 0
+  · obtain rfl := zero
+    have same : ∀ r, r = s.gpr d → Related (s.setReg d r) (k.setReg (g d) (s.gpr d)) := by
+      rintro _ rfl; exact h.write d _
+    cases op <;>
+      simp only [shiftCl, Instr.interp, Kraken.Effects.All, Operation.interp, RegOrMem.interp,
+        MachineData.set, h.read64, count, BEq.rfl, ↓reduceIte, true_and] <;>
+      refine ⟨rfl, rfl, same _ ?_⟩ <;>
+      simp [VarShiftOp.eval]
+  · have nz : (n == 0) = false := beq_eq_false_iff_ne.mpr zero
+    have sarCarry : ((s.gpr d).sshiftRight (n - 1)).getLsbD 0 = (s.gpr d).getLsbD (n - 1) := by
+      rw [BitVec.getLsbD_sshiftRight]
+      simp [show n - 1 < 64 by omega]
+    cases op <;>
+      simp only [shiftCl, Instr.interp, Kraken.Effects.All, Operation.interp, RegOrMem.interp,
+        MachineData.set, h.read64, count, nz, zero, lt, VarShiftOp.eval, Bool.false_eq_true, ↓reduceIte]
+    case shl =>
+      rw [leftCarry _ (Nat.pos_of_ne_zero zero) lt]
+      intro af
+      by_cases one : n = 1
+      · obtain rfl := one
+        simp only [BEq.rfl, ↓reduceIte, Kraken.Effects.All, true_and]
+        refine ⟨rfl, rfl, Related.write (h.shifted _ ?_) d _⟩
+        intro b eq
+        obtain rfl := Option.some.inj eq
+        rw [xorFlag, BitVec.msb_eq_getLsbD_last (s.gpr d)]
+      · simp only [beq_eq_false_iff_ne.mpr one, one, Bool.false_eq_true, ↓reduceIte, Kraken.Effects.All, true_and]
+        intro of
+        exact ⟨rfl, rfl, Related.write (h.shifted _ fun _ e => by cases e) d _⟩
+    case shr =>
+      intro af
+      by_cases one : n = 1
+      · obtain rfl := one
+        simp only [BEq.rfl, ↓reduceIte, Kraken.Effects.All, true_and]
+        refine ⟨rfl, rfl, Related.write (h.shifted _ ?_) d _⟩
+        intro b eq
+        obtain rfl := Option.some.inj eq
+        rfl
+      · simp only [beq_eq_false_iff_ne.mpr one, one, Bool.false_eq_true, ↓reduceIte, Kraken.Effects.All, true_and]
+        intro of
+        exact ⟨rfl, rfl, Related.write (h.shifted _ fun _ e => by cases e) d _⟩
+    case sar =>
+      erw [sarCarry]
+      intro af
+      by_cases one : n = 1
+      · obtain rfl := one
+        simp only [BEq.rfl, ↓reduceIte, Kraken.Effects.All, true_and]
+        refine ⟨rfl, rfl, Related.write (h.shifted _ ?_) d _⟩
+        intro b eq
+        obtain rfl := Option.some.inj eq
+        rfl
+      · simp only [beq_eq_false_iff_ne.mpr one, one, Bool.false_eq_true, ↓reduceIte, Kraken.Effects.All, true_and]
+        intro of
+        exact ⟨rfl, rfl, Related.write (h.shifted _ fun _ e => by cases e) d _⟩
+
+/-- A shift by an immediate zero changes nothing. VG's `shift` leaves it out. -/
+def shift0Ast (op : ShiftOp) (d : Gpr) : _root_.Instr := shift .W64 op d 0
+
+theorem shift0 (op : ShiftOp) (d : Gpr) : RindRefines (.shift0 op d) (shift0Ast op d) := by
+  intro s t k h e
+  change some s = some t at e
+  obtain rfl := Option.some.inj e
+  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  intro _ p
+  have zero : (((Int64.ofNat 0).toBitVec.take 8).toNat &&& 63) = 0 := by decide
+  cases op <;>
+    simp only [shift0Ast, shift, Instr.interp, Kraken.Effects.All, Operation.interp, RegOrMem.interp,
+      ShiftCountExpr.interpMasked, ShiftCountExpr.interp, ConstExpr.interp!, MachineData.set, h.read64,
+      zero, BEq.rfl, ↓reduceIte, true_and] <;>
+    exact ⟨rfl, rfl, h.same d⟩
+
 end Rind.X86_64.Ground

@@ -591,8 +591,8 @@ fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
 /// their kernels also use: rind's AES-GCM and GHASH intrinsics, and aws-lc's
 /// AES-CTR.
 ///
-/// Without it, aws-lc's vpaes and SSSE3 GHASH, or ports of its SSE2 AES and
-/// integer GHASH where the CPU also lacks SSSE3, run instead, and
+/// Without it, aws-lc's vpaes and SSSE3 GHASH, or rind's bitsliced AES and a
+/// port of aws-lc's integer GHASH where the CPU also lacks SSSE3, run instead, and
 /// `has_aes_hardware()` is false, as aws-lc's `EVP_has_aes_hardware` is.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAesHardware(());
@@ -620,9 +620,9 @@ impl HaveAvx {
 /// Proof that the CPU has SSSE3, which aws-lc's vpaes, GHASH, ChaCha20,
 /// SHA-1, and SHA-256 routines for CPUs without AES-NI or AVX2 use.
 ///
-/// Without it, aws-lc's integer SHA-1 and SHA-256 routines, ports of its
-/// constant-time AES and GHASH in SSE2 and integer code, and HACL*'s ChaCha20
-/// rounds run instead.
+/// Without it, aws-lc's integer SHA-1 and SHA-256 routines, a port of its
+/// integer GHASH, rind's bitsliced AES, and HACL*'s ChaCha20 rounds run
+/// instead.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveSsse3(());
 

@@ -703,7 +703,12 @@ class Cleanup(unittest.TestCase):
             self.check("report.json")
 
 
+# For a table of made-up theorems, which have no guards to look up.
+UNREPLAYED = mock.patch.object(br.hol_replays, "refusals", lambda entries: [])
+
+
 class Verified(unittest.TestCase):
+    @UNREPLAYED
     def load(self, text):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
             f.write(text)
@@ -762,6 +767,7 @@ class Verified(unittest.TestCase):
                 write_summary(replay / "dependencies", set(reasons), inputs, reasons, strict_inputs=False)
             self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
 
+    @UNREPLAYED
     def test_refresh_lean(self):
         from lean_dependencies import checksum
 

@@ -2,6 +2,7 @@ module
 public import Rind.Abi
 public import Rind.Aarch64.VpaesBinding
 public import Rind.Aarch64.AesGcm192Layout
+public import Rind.Aarch64.SailCallLayout
 @[expose] public section
 
 /-!
@@ -55,7 +56,7 @@ structure Arguments (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Arr
 /-- Rust observes the blocks, tag and counter at their entry addresses. -/
 def invocation (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
     (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
-    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) : abi.Call I KernelOut where
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) : ArmPilot.Routine.SailCall KernelOut where
   rust := (if enc then aes192_gcm_enc else aes192_gcm_dec) blocks tag ivec keys htable
   code := kernelProg enc
   entry := Arguments blocks tag ivec keys htable

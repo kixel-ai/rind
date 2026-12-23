@@ -3930,6 +3930,36 @@ def proof_closure(path):
     return out
 
 
+def statement_lines(arch, path, entries):
+    """The OCaml that prints what `Axiom` reads of each of `entries`' theorems,
+    once `path`, the proof file they cite, is loaded."""
+    lines = []
+    for e in entries:
+        if "fold" in e:
+            original = e["frame"]
+            defs = ";".join(e["fold"])
+            lines.append(f'rind_axiom_theorem "{original}" {original};;')
+            lines.append(f'let {e["theorem"]} = rind_prefix_rule [{defs}] {original};;')
+        for k in ("theorem", "core"):
+            if k in e:
+                lines.append(f'rind_axiom_theorem "{e[k]}" {e[k]};;')
+        if arch == "x86_64" and e.get("session") != "mlkem_native":
+            routine = os.path.basename(path).removesuffix(".ml")
+            if "core" in e:
+                lines.append(f'rind_axiom_outside "{routine}" {symbol(routine)}_tmc {e["core"]};;')
+            else:
+                lines.append(f'rind_axiom_block "{routine}" {symbol(routine)}_tmc;;')
+    return lines
+
+
+def definition_lines(m, arch):
+    """The OCaml that prints the definition of each vocabulary constant."""
+    # An OCaml string, since names such as `/\` hold a backslash.
+    quoted = (name.replace("\\", "\\\\").replace('"', '\\"')
+              for name in dict.fromkeys(n for v in vocabulary(m, arch) for n in vocabulary_constants(v)))
+    return [f'rind_axiom_definition "{name}";;' for name in quoted]
+
+
 def program(dir):
     """Writes the programs `admin/prove bytes` runs in parallel. Targets, and
     files whose definitions conflict, need separate HOL Light sessions; the
@@ -4002,21 +4032,7 @@ def program(dir):
                     # for the common dependencies inline_load loads only once.
                     lines.append(f'module Compressor{i} = struct')
                 lines.append(f'loadt "{path}";;')
-                for e in entries:
-                    if "fold" in e:
-                        original = e["frame"]
-                        defs = ";".join(e["fold"])
-                        lines.append(f'rind_axiom_theorem "{original}" {original};;')
-                        lines.append(f'let {e["theorem"]} = rind_prefix_rule [{defs}] {original};;')
-                    for k in ("theorem", "core"):
-                        if k in e:
-                            lines.append(f'rind_axiom_theorem "{e[k]}" {e[k]};;')
-                    if arch == "x86_64" and session != "mlkem_native":
-                        routine = os.path.basename(path).removesuffix(".ml")
-                        if "core" in e:
-                            lines.append(f'rind_axiom_outside "{routine}" {symbol(routine)}_tmc {e["core"]};;')
-                        else:
-                            lines.append(f'rind_axiom_block "{routine}" {symbol(routine)}_tmc;;')
+                lines += statement_lines(arch, path, entries)
                 if session == "mlkem_native":
                     lines += ['end;;', f'open Compressor{i};;']
             # One session refuses a file that redefines a constant another
@@ -4025,10 +4041,7 @@ def program(dir):
             # each shape's included, so `check` refuses programs that
             # disagree, as `statements` reads.
             if not session:
-                for name in dict.fromkeys(n for v in vocabulary(m, arch) for n in vocabulary_constants(v)):
-                    # An OCaml string, since names such as `/\` hold a backslash.
-                    quoted = name.replace("\\", "\\\\").replace('"', '\\"')
-                    lines.append(f'rind_axiom_definition "{quoted}";;')
+                lines += definition_lines(m, arch)
             with open(os.path.join(dir, f"axioms_{arch}_{shard}.ml"), "w") as f:
                 f.write("\n".join(lines) + "\n")
 

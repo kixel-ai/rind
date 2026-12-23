@@ -46,18 +46,24 @@ theorem Edge.movSym {m : SymOp} (e : exec (.movSym d m) s = some t)
   apply transfer (.inl rfl) b.bound
   exact ⟨rfl, rfl, fun _ => id, h.write d _, h.bytes, h.regions⟩
 
+/-- The symbol an instruction names. VG's symbol LEA has no encoder, so
+RindIsa's `Instr.sym`, which places relocations, leaves it out. -/
+def symbol : Instr → Option SymOp
+  | .vg (.leaSym _ name) => some ⟨name, 0⟩
+  | i => i.sym
+
 /-- A symbol operand has a step witness only at spans where its disp32 reaches the named operand. -/
 def SymbolLoad (i : Instr) (j : _root_.Instr) (offset : BitVec 32) : Prop :=
-  ∃ m, i.sym = some m ∧ ∀ [Kraken.Labels] {base p s t},
+  ∃ m, symbol i = some m ∧ ∀ [Kraken.Labels] {base p s t},
     exec i s = some t → Linked p offset ((Mem.sym m).ea s.vg) →
-    Edge base p j s ((addrs i s).map .addr) t p.upper
+    Edge base p j s ((leaks i s).map .addr) t p.upper
 
 omit [Kraken.Labels] in
 theorem PackedRead.symbol {m : SymOp} {i j}
     (form : PackedRead (.sym m) (rip disp) i j) : SymbolLoad i j disp := by
   refine ⟨m, by cases form <;> rfl, ?_⟩
   intro _ base p s t e link
-  rw [form.addrs]
+  rw [show leaks i s = Rind.X86_64.addrs i s by cases form <;> rfl, form.addrs]
   apply Edge.access (.packed form)
   intro k _ h
   apply form.transfer h e
@@ -67,6 +73,9 @@ theorem PackedRead.symbol {m : SymOp} {i j}
 def translateLoad (offset : BitVec 32) : (i : Instr) → Option { j // SymbolLoad i j offset }
   | .leaSym d m =>
     some ⟨.regular .W64 .W64 (.lea (g d) (rip offset)), m, rfl, fun e link => .leaSym e link⟩
+  | .vg (.leaSym d name) =>
+    some ⟨.regular .W64 .W64 (.lea (g d) (rip offset)), ⟨name, 0⟩, rfl, fun e link =>
+      .vgSym e (by simpa [Mem.ea] using link)⟩
   | .movSym d m =>
     some ⟨.regular .W64 .W64 (.mov (.reg (g d)) (.mem (rip offset))), m, rfl,
       fun e link => .movSym e link⟩

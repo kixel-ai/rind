@@ -128,6 +128,7 @@ copyright = ["Copyright 2009-2016 The OpenSSL Project Authors. All Rights Reserv
 files = [
   "proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml",
   "proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml",
+  "proofs/verified-garbage/RindIsa/X86_64/AesHwCbc.lean",
 ]
 
 [[source]]
@@ -447,8 +448,6 @@ files = ["rind/src/low/arm/poly1305_arm.rs"]
 license = "ISC"
 copyright = ["Copyright (c) 2019, Google Inc."]
 files = [
-  "proofs/Rind/X86_64/AesNohwCbcModel.lean",
-  "proofs/Rind/X86_64/AesNohwModel.lean",
   "rind/src/low/generic/aes_nohw.rs",
   "rind/src/low/generic/ghash_nohw.rs",
 ]

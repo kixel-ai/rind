@@ -7,49 +7,18 @@ open rind.armv7.aes rind.armv7.symmetric
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 namespace rind.armv7.witness.aes
 open low.arm.aesv8_armx (AesHwKey AesHwDecKey)
-open low.portable.aes_nohw (Batch Schedule)
 
 private abbrev block := Array.repeat 16#usize 0#u8
 private abbrev bytes := block.to_slice
 private abbrev key := bvs bytes.val
 private abbrev words := seqNat8ToSeqNat32LE key
 private abbrev nonce := Array.repeat 12#usize 0#u8
--- A full bitsliced batch satisfies both the minimum and the CBC tail constraint.
+-- Enough blocks for the counter mode's minimum and for CBC's tail.
 private abbrev blocks := (Array.repeat 8#usize block).to_slice
 private theorem valid : KeyLen .AES_128 bytes.length := .inl ⟨rfl, rfl⟩
 private abbrev counter := reverseBytesQuad32 (loadBytes block.val)
 private theorem iv : loadBytes block.val = reverseBytesQuad32 counter :=
   (reverseBytesQuad32_involutive _).symm
-
-private abbrev batch : Batch := ⟨Array.repeat 8#usize 0#u32⟩
-private abbrev schedule : Schedule := ⟨Array.repeat 15#usize batch, 10#usize⟩
-
-theorem encryptBatch : hypotheses_of% encrypt_batch_spec :=
-  ⟨schedule, batch, by decide, by decide, trivial⟩
-
-theorem encryptBlock : hypotheses_of% encrypt_block_spec :=
-  ⟨schedule, block, by decide, by decide, trivial⟩
-
-theorem newSchedule : hypotheses_of% new_schedule_spec :=
-  ⟨.AES_128, bytes, valid, trivial⟩
-
--- Pack the mathematical round keys directly. This uses the same batch conversion
--- as encrypt_block_spec and avoids assuming the key expansion certificates.
-theorem scheduleEncrypt : hypotheses_of% schedule_encrypt_block := by
-  have pack (q : Nat) : ∃ b : Batch, b.block 0 = roundKey .AES_128 words q := by
-    let x : U128 := ⟨reverseBytesQuad32 (roundKey .AES_128 words q)⟩
-    let input := (Array.repeat 1#usize (core.num.U128.to_be_bytes x)).to_slice
-    obtain ⟨b, hb⟩ := WP.spec_exists (to_batch_spec input (by simp [input]))
-    refine ⟨b, (hb 0 (by simp [input])).trans ?_⟩
-    change blockQ (core.num.U128.to_be_bytes x) = _
-    rw [blockQ_to_be]
-    exact reverseBytesQuad32_involutive _
-  choose keys hkeys using pack
-  let s : Schedule := ⟨Array.from ((List.range 15).map keys) (by simp), 10#usize⟩
-  refine ⟨.AES_128, words, s, rfl, ?_, block, trivial⟩
-  intro q hq
-  change q ≤ 10 at hq
-  simp only [s, Array.from_val, getElem!_range_map keys (show q < 15 by omega), hkeys]
 
 abbrev Neon := ∃ t, low.arm.cpu.HaveNeon.check = ok (some t)
 abbrev Crypto := ∃ t, low.arm.cpu.HaveCryptoExt.check = ok (some t)

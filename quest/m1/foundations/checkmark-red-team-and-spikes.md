@@ -15,7 +15,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
 
 - **End-to-end `✓` red-team mutation suite (`admin/`):**
   - Extend [PR #2494](https://github.com/kixel-ai/rind/pull/2494)'s classifier mutation tests across the entire trust boundary:
-    1. Mutate a generated HOL Light Lean axiom (drop a premise, swap two operands, widen a postcondition) → `admin/prove bytes` (`admin/hol-axioms check <statements.json> <out>`) and hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` must both reject; mutate an upstream HOL Light proof or statement snapshot → `admin/prove hol-light` (from `rerun-upstream-hol-proofs.md`) must reject.
+    1. Mutate a generated HOL Light Lean axiom (drop a premise, swap two operands, widen a postcondition) → `admin/prove bytes` (`admin/hol-axioms check <statements.json> <out>`) and hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` must both reject; mutate an upstream HOL Light proof or statement snapshot → `admin/prove hol-light` must reject.
     2. Mutate an assembly byte or constant-table relocation (Linux and macOS) → `admin/prove-bytes` / `admin/apple-bytes` must reject.
     3. Mutate a transliterated spec or reached `Core.lean`/dispatch shim definition → transitive hash check must reject `✓`.
     4. Introduce an unreviewed or unsatisfiable `*Linked` constructor → statement-channel classifier and `#check_spec_boundary` must reject.
@@ -42,4 +42,3 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
 - [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - supplies `HUMAN_REVIEWED_FOUNDATIONS` hash checks exercised by mutations 1 and 3
 - [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - supplies the statement-channel classifier and initial 44 mutation fixtures
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - supplies the `#check_spec_boundary` entry/output satisfiability checks exercised by mutation 4
-- [Rerun upstream HOL Light proofs for every HOL axiom under ✓](/quest/m1/foundations/rerun-upstream-hol-proofs.md) - supplies local upstream HOL Light replay exercised by mutation 1 and serves as the baseline Spike 2 compares against

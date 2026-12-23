@@ -2,6 +2,7 @@
 //! against rind.
 
 mod argon;
+mod hand;
 mod hpke;
 
 use std::collections::BTreeMap;
@@ -77,8 +78,12 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
     }),
     ("aes_modes", "rest", aes_modes),
-    ("nohw-cbc", "models", nohw_cbc),
     ("argon-block", "models", argon::run),
+    ("rsa-model", "models", |run| hand::run(run, "rsa-model")),
+    ("der-model", "models", |run| hand::run(run, "der-model")),
+    ("argon2-model", "models", |run| {
+        hand::run(run, "argon2-model")
+    }),
     ("mcu", "models", mcu),
     ("mldsa65.0", "rest", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
@@ -163,7 +168,28 @@ pub const SECTIONS: &[Section] = &[
     ("kdfs", "rest", kdfs),
     ("x25519", "rest", x25519),
     ("macs", "rest", macs),
-    ("layout", "models", layout),
+    ("hkdf-model", "models", |run| hand::run(run, "hkdf-model")),
+    ("pbkdf2-model", "models", |run| {
+        hand::run(run, "pbkdf2-model")
+    }),
+    ("digest-model", "models", |run| {
+        hand::run(run, "digest-model")
+    }),
+    ("hmac-model", "models", |run| hand::run(run, "hmac-model")),
+    ("aead-model", "models", |run| hand::run(run, "aead-model")),
+    ("xchacha-model", "models", |run| {
+        hand::run(run, "xchacha-model")
+    }),
+    ("reuse-cache", "models", |run| hand::run(run, "reuse-cache")),
+    ("hp-chacha20-model", "models", |run| {
+        hand::run(run, "hp-chacha20-model")
+    }),
+    ("ct-compare-bytes", "models", |run| {
+        hand::run(run, "ct-compare-bytes")
+    }),
+    ("ct-compare-16", "models", |run| {
+        hand::run(run, "ct-compare-16")
+    }),
     ("shuffle", "models", shuffle),
     ("clmul", "models", clmul),
     ("core", "models", crate::core_models::run),
@@ -1600,55 +1626,22 @@ fn mcu_random(run: &mut Run) {
 }
 
 fn mcu_case(run: &mut Run, from: crate::From, data: &[u8; 256], len: usize) {
-    let words: Vec<_> = data[..len]
-        .as_chunks::<4>()
-        .0
+    // rind casts only whole words that start on one; the model also takes a
+    // tail, which holds none.
+    let mut buffer = [0; 259];
+    let start = buffer.as_ptr().align_offset(4);
+    let aligned = &mut buffer[start..][..len & !3];
+    aligned.copy_from_slice(&data[..len & !3]);
+    let words: Vec<_> = crate::low::poly1305_words(aligned)
+        .unwrap()
         .iter()
-        .flat_map(|&w| u32::from_le_bytes(w).to_be_bytes())
+        .flat_map(|word| word.to_be_bytes())
         .collect();
     run.check(
         from,
         "poly-words",
         &["poly-words", &hex(&data[..len])],
         &hex(&words),
-    );
-}
-
-fn nohw_cbc(run: &mut Run) {
-    for blocks in [0, 1, 7, 8, 9, 15, 16, 17] {
-        let message: Vec<u8> = (0..16 * blocks).map(|i| i as u8).collect();
-        nohw_cbc_case(run, Vector, &[0; 16], [1; 16], &message);
-    }
-    for _ in 0..run.random {
-        nohw_cbc_random(run);
-    }
-}
-
-fn nohw_cbc_random(run: &mut Run) {
-    let key = run.rng.aes_key();
-    let iv = run.rng.bytes(16).try_into().unwrap();
-    let message = run.rng.message(512);
-    nohw_cbc_case(run, Rind, &key, iv, &message[..message.len() / 16 * 16]);
-}
-
-fn nohw_cbc_case(run: &mut Run, from: crate::From, key: &[u8], iv: [u8; 16], message: &[u8]) {
-    let mut ciphertext = message.to_vec();
-    rind::cipher::AesCbcEncryptingKey::new(cipher_alg(key.len()), key)
-        .unwrap()
-        .encrypt(
-            rind::cipher::CbcIv::assume_unpredictable(iv),
-            &mut ciphertext,
-        )
-        .unwrap();
-    // The modeled loops take whole blocks before padding. Give decryption
-    // Rust's ciphertext so matching errors in the two loops cannot cancel.
-    let c = hex(&ciphertext[..message.len()]);
-    let m = hex(message);
-    run.check(
-        from,
-        "nohw-cbc",
-        &["nohw-cbc", &hex(key), &hex(&iv), &m, &c],
-        &format!("{c} {m}"),
     );
 }
 
@@ -3947,7 +3940,10 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
 }
 
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 43;
+pub const FUZZ_OPERATIONS: u8 = 54;
+
+/// The first operation of `hand::CASES`, which come last.
+const HAND_OPERATIONS: usize = FUZZ_OPERATIONS as usize - hand::CASES.len();
 
 /// Keeps the vector driver's comparisons and the fuzzer on the same paths.
 pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
@@ -4036,39 +4032,15 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         35 => chacha_parts_random(run),
         36 => clmul_random(run),
         37 => shuffle_random(run),
-        38 => layout_random(run),
-        39 => gcm_stream_random(run),
-        40 => nohw_cbc_random(run),
-        41 => argon::random(run),
-        _ => mcu_random(run),
+        38 => gcm_stream_random(run),
+        39 => argon::random(run),
+        40 => mcu_random(run),
+        _ => {
+            const { assert!(HAND_OPERATIONS == 41, "an operation has no case, or two") };
+            let (_, _, random) = hand::CASES[usize::from(operation) - HAND_OPERATIONS];
+            random(run);
+        }
     }
-}
-
-fn layout(run: &mut Run) {
-    for bit in 0..128 {
-        let block = 1u128 << bit;
-        layout_case(run, Vector, block.to_le_bytes(), (!block).to_le_bytes());
-    }
-    for _ in 0..run.random {
-        layout_random(run);
-    }
-}
-
-fn layout_random(run: &mut Run) {
-    let block = run.rng.bytes(16).try_into().unwrap();
-    let mask = run.rng.bytes(16).try_into().unwrap();
-    layout_case(run, Rind, block, mask);
-}
-
-fn layout_case(run: &mut Run, from: crate::From, block: [u8; 16], mask: [u8; 16]) {
-    let block = hex(&block);
-    let mask = hex(&mask);
-    run.check(
-        from,
-        "layout",
-        &["aes-layout", &block, &mask],
-        &format!("{block} {mask} {mask}"),
-    );
 }
 
 /// Cross every selector with every byte position, including the lane boundaries.

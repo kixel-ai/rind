@@ -42,6 +42,18 @@ theorem imul3 (d r : Gpr) (v : BitVec 32) : Refines (.imul3 d r v)
   intro sf zf af pf
   exact ⟨trivial, rfl, rfl, (productFlags h _ sf zf af pf).write d _⟩
 
+theorem imul32 (d r : Gpr) : RindRefines (.imul32 d r)
+    (.regular .W64 .W32 (.imul none (.reg (g d .W32)) (.reg (g r .W32)))) := by
+  intro s t k h e
+  simp only [exec, Option.some.injEq, BitVec.ofInt_mul, BitVec.ofInt_toInt] at e
+  subst t
+  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, Operation.interp, RegOrMem.interp,
+    Operand.interp, MachineData.set, h.read]
+  intro sf zf af pf
+  exact ⟨trivial, rfl, rfl, (productFlags h _ sf zf af pf).write32 d _⟩
+
 theorem mulOverflow (a b : BitVec 64) :
     ((a * b).unsigned != a.unsigned * b.unsigned) =
       (BitVec.ofNat 64 (a.toNat * b.toNat / 2^64) != 0) := by

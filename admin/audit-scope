@@ -60,7 +60,7 @@ LEAN_MODEL = re.compile(
     # Include the contracts for traces, frames, control flow and linked data.
     r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|Address|EL0|Forward|Relation|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
     # Closed linkage fixes the programs and layouts the per-family ABI rules may trust.
-    r"|^proofs/Rind/(?:.*/)?(Abi|AssemblyAxiom|CompareBridge|Leakage|MemoryBytes|.*Binding|.*Layout|.*Linked)\.lean$"
+    r"|^proofs/Rind/(?:.*/)?(Aapcs64|Abi|AssemblyAxiom|CallDesc|CompareBridge|Leakage|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
     # The `ReuseCache` hand model, by exact name.
     r"|^proofs/Rind/ReuseCache\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"

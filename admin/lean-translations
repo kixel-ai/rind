@@ -81,13 +81,16 @@ while ((${#stack[@]} > 0)); do
     # the portable families' hand-written proofs import theirs, renamed, and
     # its copies of x86_64's proofs take the portable backend's lines.
     portable_lattice=
-    if [[ $target == Armv7 && ${module#Rind.Armv7.} =~ ^(Entry|KemModel|MlKem.*|MlDsa.*)$ ]]; then
-        portable_lattice=1
-        portable="proofs/Rind/Portable/${module#Rind.Armv7.}"
+    [[ $target != Armv7 || ! ${module#Rind.Armv7.} =~ ^(Entry|KemModel|MlKem.*|MlDsa.*)$ ]] || portable_lattice=1
+    # So are its and the MCUs' keys over the bitsliced AES, and the MCUs'
+    # low-level modes under x86_64's cipher API.
+    if [[ -n $portable_lattice || $module =~ ^Rind\.(Armv7|Mcu)\.AesSchedule ||
+        $module =~ ^Rind\.Mcu\.Aes(Key|ModesLow|ModesWitnesses)$ ]]; then
+        portable="proofs/Rind/Portable/${module#Rind.*.}"
         portable="${portable//./\/}.lean"
         if hand_written "$portable"; then
             for dep in $(imports "$portable"); do
-                stack+=("${dep/#Rind.Portable./Rind.Armv7.}")
+                stack+=("${dep/#Rind.Portable./Rind.$target.}")
             done
             source=
         fi
@@ -166,8 +169,10 @@ while ((${#stack[@]} > 0)); do
         X86_64.*) echo X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;
         Portable.Rsa.*) echo Portable.Rsa Portable Der ;;
+        Portable.Aes.*) echo Portable.Aes Portable Der ;;
+        Mcu.Aes.*) echo Mcu.Aes Mcu Der ;;
         Portable.*) echo Portable Der ;;
-        Armv7.Aes.*|Armv7.AesNohwCtrLoop) echo Armv7.Aes Armv7 Der ;;
+        Armv7.Aes.*) echo Armv7.Aes Armv7 Der ;;
         Armv7.ChaCha20.*) echo Armv7.ChaCha20 Armv7 Der ;;
         Armv7.Symmetric.*) echo Armv7.Symmetric Armv7.Aes Armv7.ChaCha20 Armv7 Der ;;
         Armv7.Curve25519.*) echo Armv7.Curve25519 Armv7 Der ;;

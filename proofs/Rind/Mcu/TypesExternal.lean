@@ -13,8 +13,9 @@ set_option linter.dupNamespace false
 
 namespace rind.mcu
 
-/-- The entry guard every operation holds, which changes no value. -/
-opaque low.entry.Entry : Type
+/-- The entry guard every operation holds, which changes no value and which no
+model reads. -/
+structure low.entry.Entry where
 
 /-- An AES key, whose header protection no proof covers. -/
 opaque mid.aes.Aes : Type

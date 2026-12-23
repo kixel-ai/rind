@@ -1,5 +1,6 @@
 module
 import Rind.SpecBoundary
+import Rind.X86_64.SysVProof
 import all Rind.X86_64.Abi
 import all Rind.X86_64.AesCbcVaesAsm
 import all Rind.X86_64.AesGcmAvx2Asm
@@ -18,11 +19,13 @@ import all Rind.X86_64.ChaCha20Poly1305Asm
 import all Rind.X86_64.ChaCha20Poly1305Correct
 import all Rind.X86_64.ChaCha20Ssse3
 import all Rind.X86_64.ChaCha20Ssse3Proof
+import all Rind.X86_64.CopyRow
 import all Rind.X86_64.GcmInitAvx2
 import all Rind.X86_64.GcmInitAvx512
 import all Rind.X86_64.KeccakPermuteCt
 import all Rind.X86_64.KeccakPermuteProof
 import all Rind.X86_64.KeccakStore
+import all Rind.X86_64.MlDsaPointAsm
 import all Rind.X86_64.MontNohwProof
 import all Rind.X86_64.Mul4xProof
 import all Rind.X86_64.Mulx4xProof
@@ -95,6 +98,40 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.aes_gcm_seal_avx2
 #check_spec_boundary rind.x86_64.aes_gcm_seal_avx512
 #check_spec_boundary rind.x86_64.aes_gcm_open_separate_tag_avx512
+
+-- A call that cannot happen, or cannot return, would make its rule prove `False`
+-- (kixel-ai/rind#2552). No call built from `sysv.CallDesc` is one.
+theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.CopyRowLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
+  rintro ⟨⟩; exact rind.x86_64.sysv.possible _
+theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.MlDsaLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
+  rintro ⟨⟩ <;> exact rind.x86_64.sysv.possible _
+
+-- The ML-DSA products' timing depends on their four pointers alone.
+namespace rind.x86_64.point
+open VG
+def pointers (s t : asm.S) : Prop :=
+  s.vg.gpr .rdi = t.vg.gpr .rdi ∧ s.vg.gpr .rsi = t.vg.gpr .rsi ∧
+    s.vg.gpr .rdx = t.vg.gpr .rdx ∧ s.vg.gpr .rcx = t.vg.gpr .rcx
+theorem l1_constant_time : ConstantTime asm.I (Pre 1) pointers
+    (registered_program% "rind::low::x86_64::mldsa_pointwise::mldsa_pointwise") := mldsa_pointwise_correct.2.1
+theorem l4_constant_time : ConstantTime asm.I (Pre 4) pointers
+    (registered_program% "rind::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4") :=
+  mldsa_pointwise_acc_l4_correct.2.1
+theorem l5_constant_time : ConstantTime asm.I (Pre 5) pointers
+    (registered_program% "rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5") :=
+  mldsa_pointwise_acc_l5_correct.2.1
+theorem l7_constant_time : ConstantTime asm.I (Pre 7) pointers
+    (registered_program% "rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7") :=
+  mldsa_pointwise_acc_l7_correct.2.1
+end rind.x86_64.point
+
+open rind.x86_64 point in
+run_cmd
+  Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.X86_64.Generated.AssemblyLinked
+    [(``sysv.CallDesc.call, ``VG.ConstantTime, 3)]
+    [``Rind.X86_64.CopyRow.constantTime, ``l1_constant_time, ``l4_constant_time, ``l5_constant_time, ``l7_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.
