@@ -87,6 +87,9 @@ Rind.Portable.AesSchedule Rind.Armv7.AesSchedule
 Rind.Portable.AesSchedule Rind.Mcu.AesSchedule
 Rind.Portable.AesScheduleWitnesses Rind.Armv7.AesScheduleWitnesses
 Rind.Portable.AesScheduleWitnesses Rind.Mcu.AesScheduleWitnesses
+Rind.Portable.AesKey Rind.Mcu.AesKey
+Rind.Portable.AesModesLow Rind.Mcu.AesModesLow
+Rind.Portable.AesModesWitnesses Rind.Mcu.AesModesWitnesses
 Rind.Armv7.Rsa.Borrow Rind.Mcu.Rsa.Borrow
 Rind.Portable.Mont Rind.Mcu.Mont
 Rind.Armv7.Nist.Booth Rind.Armv7.Nist.P521.Booth

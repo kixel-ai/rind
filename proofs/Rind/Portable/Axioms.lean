@@ -10,6 +10,7 @@ import all Rind.Portable.AesNohwCtr
 import all Rind.Portable.AesNohwKey
 import all Rind.Portable.AesNohwLanes
 import all Rind.Portable.AesNohwRound
+public import Rind.Portable.AesModesWitnesses
 public import Rind.Portable.AesScheduleWitnesses
 public import Rind.Portable.RsaWitnesses
 public import Rind.Portable.ChaChaWitnesses
@@ -56,7 +57,8 @@ its entry checks.
 Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
 all six signature API theorems for each limb width this target runs.
 The bitsliced AES's keys, both block directions, counter mode, and CBC rest
-on Lean's own and `bv_decide`'s.
+on Lean's own and `bv_decide`'s, as do `cipher::Aes`'s keys, block, CTR, and
+CBC APIs above it; `RunsAes`, their hypothesis, states only their entry checks.
 A change here is a change to the trust base.
 -/
 
@@ -94,6 +96,104 @@ A change here is a change to the trust base.
 #guard_msgs in
 #check_witness aes_dec_key_cbc_decrypt_spec using witness.schedule.cbcDecrypt
 #bv_axioms aes_dec_key_cbc_decrypt_spec
+
+/-- info: rind.portable.aes.witness.expandKey witnesses rind.portable.aes.expand_key_mode_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.expand_key_mode_spec using aes.witness.expandKey
+#bv_axioms aes.expand_key_mode_spec
+
+/-- info: rind.portable.aes.witness.decKeyNew witnesses rind.portable.aes.dec_key_new_mode_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.dec_key_new_mode_spec using aes.witness.decKeyNew
+#bv_axioms aes.dec_key_new_mode_spec
+
+/-- info: rind.portable.aes.witness.aesNew witnesses rind.portable.aes.aes_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_new using aes.witness.aesNew
+#bv_axioms aes.aes_new
+
+/-- info: rind.portable.aes.witness.aesEncrypt witnesses rind.portable.aes.aes_encrypt_block; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_encrypt_block using aes.witness.aesEncrypt
+#bv_axioms aes.aes_encrypt_block
+
+/-- info: rind.portable.aes.witness.ctrApply witnesses rind.portable.aes.aes_ctr_apply_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes.aes_ctr_apply_spec using aes.witness.ctrApply
+#bv_axioms aes.aes_ctr_apply_spec
+
+/-- info: rind.portable.aes.witness.cbcEncrypt witnesses rind.portable.aes.aes_cbc_encrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes.aes_cbc_encrypt_spec using aes.witness.cbcEncrypt
+#bv_axioms aes.aes_cbc_encrypt_spec
+
+/-- info: rind.portable.aes.witness.cbcDecrypt witnesses rind.portable.aes.aes_cbc_decrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes.aes_cbc_decrypt_spec using aes.witness.cbcDecrypt
+#bv_axioms aes.aes_cbc_decrypt_spec
+
+/-- info: rind.portable.aes.witness.ctrNew witnesses rind.portable.aes.aes_ctr_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_ctr_new_spec using aes.witness.ctrNew
+#bv_axioms aes.aes_ctr_new_spec
+
+/-- info: rind.portable.aes.witness.ctrApi witnesses rind.portable.aes.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_ctr_apply_keystream_spec using aes.witness.ctrApi
+#bv_axioms aes.aes_ctr_apply_keystream_spec
+
+/-- info: rind.portable.aes.witness.cbcEncNew witnesses rind.portable.aes.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_cbc_encrypting_key_new_spec using aes.witness.cbcEncNew
+#bv_axioms aes.aes_cbc_encrypting_key_new_spec
+
+/-- info: rind.portable.aes.witness.cbcDecNew witnesses rind.portable.aes.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_cbc_decrypting_key_new_spec using aes.witness.cbcDecNew
+#bv_axioms aes.aes_cbc_decrypting_key_new_spec
+
+/-- info: rind.portable.aes.witness.cbcEncryptBlocks witnesses rind.portable.aes.aes_cbc_encrypt_blocks_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_cbc_encrypt_blocks_spec using aes.witness.cbcEncryptBlocks
+#bv_axioms aes.aes_cbc_encrypt_blocks_spec
+
+/-- info: rind.portable.aes.witness.cbcDecryptBlocks witnesses rind.portable.aes.aes_cbc_decrypt_blocks_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_cbc_decrypt_blocks_spec using aes.witness.cbcDecryptBlocks
+#bv_axioms aes.aes_cbc_decrypt_blocks_spec
+
+/-- info: rind.portable.aes.witness.cbcDecryptApi witnesses rind.portable.aes.aes_cbc_decrypting_key_decrypt_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_cbc_decrypting_key_decrypt_spec using aes.witness.cbcDecryptApi
+#bv_axioms aes.aes_cbc_decrypting_key_decrypt_spec
+
+/-- info: rind.portable.aes.witness.cbcEncryptVec witnesses rind.portable.aes.aes_cbc_encrypt_vec_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.aes_cbc_encrypt_vec_spec using aes.witness.cbcEncryptVec
+#bv_axioms aes.aes_cbc_encrypt_vec_spec
 
 /-- info: rind.portable.witness.dsa.keygen44 witnesses rind.portable.MlDsaKeygen.keygen_44; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

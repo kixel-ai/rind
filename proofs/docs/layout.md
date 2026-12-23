@@ -141,7 +141,7 @@
   `Rind/X86_64/CipherBytes.lean` holds the shared byte conversions and
   `Rind/GcmSlices.lean` the slice-to-array lemmas for GCM.
   `Rind/X86_64/VaesApi.lean` proves separate-tag seal and open on VAES.
-  `Rind/AesModes.lean`, `Rind/AesModesBytes.lean`, and `Rind/AesKw.lean`,
+  `Rind/AesModes.lean`, `Rind/AesModesBytes.lean`, `Rind/AesCtr32.lean`, and `Rind/AesKw.lean`,
   SP 800-38A's CTR and CBC and SP 800-38F's key wrap on bytes, and
   `Rind/<Arch>/{AesModesLow,AesModesApi,AesKw}.lean`, their proofs (armv7's are
   `Rind/Armv7/{AesModes,AesModesApi,AesCtr128}.lean`);
@@ -290,6 +290,8 @@
   header-protection, SHA-3 and SHAKE, and RSA verification ones to
   `Rind/Portable/`. It copies the bitsliced AES's to `Rind/{Portable,Armv7,Mcu}/`,
   and `Rind/Portable/AesSchedule{,Witnesses}.lean`, its key types' proofs, to the last two.
+  `Rind/{Portable,Mcu}/` also take `CipherConstants`, `AesCipher` and `AesModesApi`,
+  and `Rind/Mcu/` the portable `AesKey`, `AesModesLow` and `AesModesWitnesses` they rest on.
 - `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own
   proofs, which [the portable backend](portable.md#the-portable-backend) describes.

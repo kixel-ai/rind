@@ -226,6 +226,16 @@ public import Rind.X86_64.RsaSign
     for target in ("Portable", "Armv7", "Mcu"):
         for module in ("AesNohwCtr", "AesSchedule", "AesScheduleWitnesses"):
             assert select(f"Rind.{target}.{module}") == sorted(["Der", target, f"{target}.Aes"]), (target, module)
+    # The cipher API over those keys is x86_64's, whose own AesKey and
+    # AesModesLow reach other families than the portable modules of those names.
+    write(rind / "X86_64/AesKey.lean", "module\npublic import Rind.X86_64.ChaCha20.Funs\n")
+    write(rind / "X86_64/AesModesLow.lean", "module\npublic import Rind.X86_64.AesKey\n")
+    write(rind / "Portable/AesKey.lean", "module\npublic import Rind.Portable.AesSchedule\n")
+    write(rind / "Portable/AesModesLow.lean", "module\npublic import Rind.Portable.AesKey\n")
+    write(rind / "Portable/AesModesWitnesses.lean", "module\npublic import Rind.Portable.AesModesApi\n")
+    for target in ("Portable", "Mcu"):
+        for module in ("AesKey", "AesModesLow", "AesModesApi", "AesModesWitnesses"):
+            assert select(f"Rind.{target}.{module}") == sorted(["Der", target, f"{target}.Aes"]), (target, module)
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
     assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Aes", "Der"]
     assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Aes", "Der"]

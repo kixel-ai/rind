@@ -278,6 +278,9 @@ proofs/Rind/Portable/AesNohwKey.lean
 proofs/Rind/Portable/AesNohwBlocks.lean
 proofs/Rind/Portable/AesNohwCtr.lean
 proofs/Rind/Portable/AesNohwCbc.lean
+proofs/Rind/Portable/CipherConstants.lean
+proofs/Rind/Portable/AesCipher.lean
+proofs/Rind/Portable/AesModesApi.lean
 proofs/Rind/Portable/ChaCha20.lean
 proofs/Rind/Portable/ChaChaQuic.lean
 proofs/Rind/Portable/ChaChaWitnesses.lean
@@ -318,6 +321,12 @@ proofs/Rind/Mcu/AesNohwCtr.lean
 proofs/Rind/Mcu/AesNohwCbc.lean
 proofs/Rind/Mcu/AesSchedule.lean
 proofs/Rind/Mcu/AesScheduleWitnesses.lean
+proofs/Rind/Mcu/CipherConstants.lean
+proofs/Rind/Mcu/AesKey.lean
+proofs/Rind/Mcu/AesCipher.lean
+proofs/Rind/Mcu/AesModesLow.lean
+proofs/Rind/Mcu/AesModesApi.lean
+proofs/Rind/Mcu/AesModesWitnesses.lean
 proofs/Rind/Mcu/Bignum.lean
 proofs/Rind/Mcu/Mont.lean
 proofs/Rind/Mcu/Rsa/Borrow.lean

@@ -36,6 +36,10 @@ private theorem schedule : ∃ k, ScheduleIs .AES_128 words k := by
   unfold ws
   rw [List.getElem_ofFn]
 
+/-- An AES-128 key with its round keys, for the witnesses of theorems about the APIs above. -/
+theorem zeroKey : ∃ k, ScheduleIs .AES_128 (seqNat8ToSeqNat32LE ((Array.repeat 16#usize 0#u8).val.map (·.bv))) k :=
+  schedule
+
 theorem new : hypotheses_of% aes_key_new_spec := ⟨.AES_128, bytes, valid, trivial⟩
 
 theorem decNew : hypotheses_of% aes_dec_key_new_spec := new

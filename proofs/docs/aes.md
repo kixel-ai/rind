@@ -51,8 +51,19 @@ a partial final block (`aes_key_ctr32_spec`), and CBC in each direction.
 `sbox` and `mixColumns` are irreducible definitions rather than opaque ones,
 so the round proofs alone unfold them, through `sbox_eq` and `mixColumns_eq`,
 and `Rind/AesSbox.lean` has the kernel check the S-box table against a
-decision tree on its input's bits. The portable backend's dispatch and APIs
-over these theorems [are not proven yet](/quest/m3/verified/aes-portable.md).
+decision tree on its input's bits.
+
+The portable backend's `cipher::{Aes,AesCtr,AesCbcEncryptingKey,AesCbcDecryptingKey}`
+are proven over those key types, on its 64-bit and 32-bit translations alike.
+`Rind/Portable/AesKey.lean` proves `mid::aes`'s key expansion and
+`Rind/Portable/AesModesLow.lean` its CTR and CBC, through `Rind/AesCtr32.lean`'s
+proof that GCTR is SP 800-38A's CTR with a 32-bit counter. `admin/prove` copies
+x86_64's `AesCipher.lean` and `AesModesApi.lean` above them, whose theorems the
+rest of this section lists, and both of these for the MCUs. They assume only
+that the entry guards pass: this backend checks no CPU feature. The MCU's
+`aes_cbc_encrypt_vec_spec` takes a padded `Vec` of at most 2^30 bytes, as
+armv7's does. [Key wrap, header protection, and
+AES-GCM](/quest/m3/verified/aes-portable.md) are not proven there yet.
 
 AES-GCM on that tier, `mid/portable/aes_gcm.rs`'s `Portable`, is proven from
 the key to the API, over `Rind/Armv7/AesSchedule.lean`'s key setup, block, and

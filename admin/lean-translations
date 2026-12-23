@@ -82,8 +82,10 @@ while ((${#stack[@]} > 0)); do
     # its copies of x86_64's proofs take the portable backend's lines.
     portable_lattice=
     [[ $target != Armv7 || ! ${module#Rind.Armv7.} =~ ^(Entry|KemModel|MlKem.*|MlDsa.*)$ ]] || portable_lattice=1
-    # So are its and the MCUs' keys over the bitsliced AES.
-    if [[ -n $portable_lattice || $module =~ ^Rind\.(Armv7|Mcu)\.AesSchedule ]]; then
+    # So are its and the MCUs' keys over the bitsliced AES, and the MCUs'
+    # low-level modes under x86_64's cipher API.
+    if [[ -n $portable_lattice || $module =~ ^Rind\.(Armv7|Mcu)\.AesSchedule ||
+        $module =~ ^Rind\.Mcu\.Aes(Key|ModesLow|ModesWitnesses)$ ]]; then
         portable="proofs/Rind/Portable/${module#Rind.*.}"
         portable="${portable//./\/}.lean"
         if hand_written "$portable"; then
