@@ -334,7 +334,8 @@ secret names a zeroing test, or says why it has none.
   IFMA, NEON and SVE2 seal and open in VgChaCha20Poly1305Ct for
   [x86_64](proofs/Rind/X86_64/VgChaCha20Poly1305Ct.lean) and [aarch64](proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean).
   VgPoly1305Ct covers the x86_64 AVX2 and IFMA update routines
-  ([proofs/Rind/X86_64/VgPoly1305Ct.lean](proofs/Rind/X86_64/VgPoly1305Ct.lean)).
+  ([proofs/Rind/X86_64/VgPoly1305Ct.lean](proofs/Rind/X86_64/VgPoly1305Ct.lean)), and
+  [ChaCha20Poly1305Asm](proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean) aws-lc's x86_64 AVX2 and SSE4.1 seal and open.
   SDE: `low::x86_64::poly1305::test::ct_sde_poly1305`,
   `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, VG's SVE2 and NEON seal and open:
   `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`; aws-lc's NEON routines are covered in [ChaCha20Poly1305Asm](proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean).
@@ -507,8 +508,9 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::sha256::paths_match_generic`, `low::x86_64::sha512::paths_match_nohw`; SDE:
   SHA-256 through HMAC; qemu: through HMAC.
   On aarch64, [VgSha512Ct](proofs/Rind/Aarch64/VgSha512Ct.lean) and `low::aarch64::sha512::ct_binsec_sha512_vg` cover SHA-512 compression.
-  Lean checks the [aarch64 scalar SHA-256
-  trace](proofs/Rind/Aarch64/Sha256ScalarAsm.lean). BINSEC: `test::binsec::ct_binsec_digest`;
+  Lean checks the aarch64 SHA-256 traces of the
+  [crypto-extension](proofs/Rind/Aarch64/Sha256HwAsm.lean) and
+  [scalar](proofs/Rind/Aarch64/Sha256ScalarAsm.lean) routines. BINSEC: `test::binsec::ct_binsec_digest`;
   qemu on loongarch64: `test::qemu::ct_qemu_digest`
 - **Zeroing** none: a digest context is not wiped
 
@@ -624,7 +626,8 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::curve25519_ifma::ct_binsec_curve25519_ifma`; proof: [the branch and
   memory-access trace of armv7's NEON ladder](proofs/hol-light/armv7/x25519_neon.ml);
   s2n-bignum's _SAFE theorems, for the routines
-  [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the
+  [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, Lean's for
+  [aarch64's comparison of the shared secret with zero](proofs/Rind/Aarch64/BignumEqCt.lean), and for the
   AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded
   exchange (proofs/docs/assembly-x86_64.md, "The AVX-IFMA re-encoding"); BINSEC:
   `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519`
@@ -701,7 +704,7 @@ secret names a zeroing test, or says why it has none.
   [NEON](proofs/Rind/Aarch64/MlKemCompressCt.lean) (Rust callers use Mcdt::enter() to mitigate
   Intel's MXCSR-dependent multiply timing), and the leakage of verified-garbage's x86_64
   ML-KEM-768 key generation and decapsulation with AVX-512 and encapsulation, with H(ek) given
-  or not, at each width, theorems in proofs/Rind/X86_64/VgMlKem768Ct.lean derived from its
+  or not, at each width, theorems in [VgMlKem768Ct](proofs/Rind/X86_64/VgMlKem768Ct.lean) derived from its
   keyGen_scrubbed, encapsH_scrubbed, encaps_scrubbed, and decaps_scrubbed at c692639e, of the
   functions as emitted with their cleanup (the routines alone, not rind's Rust around them),
   whose Rust BINSEC checks in `low::x86_64::mlkem768_vg::ct_binsec_mlkem768_widths` for both key checks
@@ -1071,7 +1074,11 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_curves::pkcs8_attributes::v2_without_public_key`
 - **Independent oracle** RustCrypto's `pkcs8`, `p256`, `p384`, and `p521`, which read rind's EC,
   Ed25519, and X25519 keys, and `rsa`, which reads its RSA keys
-- **Constant time** none: a key is marked once parsed, and its DER's lengths are not secret
+- **Constant time** ctgrind, with a key's secret integers marked inside its DER, whose lengths are
+  not secret: `high::agreement::loads_in_constant_time` for X25519's and the NIST curves' PKCS#8
+  and SEC 1, which ECDSA's loaders share, `high::signature::any::keys_stay_secret` for
+  the loader that tells algorithms apart, and `high::rsa::loads_secret_integers_in_constant_time` for RSA's PKCS#1,
+  which its PKCS#8 wraps
 - **Zeroing** `zeroing::ecdh`, `zeroing::ecdsa`, `zeroing::ed25519`, `zeroing::rsa`
 
 ### Constant-time comparison

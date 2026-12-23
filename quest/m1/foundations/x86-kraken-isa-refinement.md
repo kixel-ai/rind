@@ -144,4 +144,3 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `SysV` `CallDesc`
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every ABI constructor carries entry and output satisfiability witnesses
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half alongside Kraken ISA grounding
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - tracks the separate constant-time badge/column while leakage stays quarantined from functional `✓`

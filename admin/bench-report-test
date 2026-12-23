@@ -4,6 +4,7 @@
 Usage: admin/bench-report-test
 """
 
+import argparse
 import contextlib
 import copy
 import importlib.machinery
@@ -227,7 +228,7 @@ class Render(unittest.TestCase):
         for meaning in ["fully proven", "proven on unaudited foundations", "partly proven"]:
             self.assertEqual(svg.count(f'aria-label="{meaning}"'), 1)
         md = br.report(hosts(), None, verified, [])[br.REPORT]
-        self.assertIn("| X25519 | **30.00 µs** ? | - | 33.00 µs ◐ | 300.00 µs |", md)
+        self.assertIn("| X25519 | **30.00 µs** ? | unchecked | - | 33.00 µs ◐ | 300.00 µs |", md)
         self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [Source](l) · [Coverage](https://rind.kixel.me/verified#proof-1) |", md)
 
     def test_shows_the_strongest_mark_that_holds(self):
@@ -585,8 +586,8 @@ class Render(unittest.TestCase):
         self.assertIn("Not measured yet: `fedora`, `azure-x64`, `azure-arm`.", md)
         self.assertNotIn("`fedora` |", md)
         self.assertIn("No weekly results yet.", md)
-        self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
-        self.assertIn("| X25519 | **30.00 µs** ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
+        self.assertIn("| Operation | rind | rind constant time | aws-lc-rs | ring | OpenSSL |", md)
+        self.assertIn("| X25519 | **30.00 µs** ✓ | unchecked | - | 33.00 µs ✓ | 300.00 µs |", md)
 
     def test_handshake_allocations_follow_the_pinned_test(self):
         md = br.report(hosts(), None, VERIFIED, [])[br.REPORT]
@@ -1304,7 +1305,7 @@ class Gaps(unittest.TestCase):
         self.assertIn("and CPUs 22,23, efficiency cores", md)
         self.assertIn("<summary>Times on desktop's E-cores</summary>", md)
         # The E-cores keep the same column order even though the winner changes.
-        self.assertIn("| AES-256-GCM seal, 16 KB | 2.40 µs ✓ | **2.00 µs** |", md)
+        self.assertIn("| AES-256-GCM seal, 16 KB | 2.40 µs ✓ | unchecked | **2.00 µs** |", md)
         self.assertIn(", noisy |", md)
         data = br.site_data(self.hosts, None, VERIFIED, gaps)
         # The site has no table for the E-cores, so the place links to none.
@@ -1726,10 +1727,10 @@ class Comparison(unittest.TestCase):
         h = hosts()
         h["nixos"]["results"][1]["ns"] = 29999.9  # ties only after rounding
         report = br.report(h, None, VERIFIED, [])[br.REPORT]
-        self.assertIn("| X25519 | 30.00 µs ✓ | - | **30.00 µs** ✓ | 300.00 µs |", report)
+        self.assertIn("| X25519 | 30.00 µs ✓ | unchecked | - | **30.00 µs** ✓ | 300.00 µs |", report)
         # The aarch64 proof is Linux-only. The Mac gets no check.
-        self.assertIn("| X25519 | **20.00 µs** | 40.00 µs ✓ |", report)
-        self.assertIn("| AES-256-GCM seal, 16 KB | **2.00 µs** ✓ | 2.10 µs |", report)
+        self.assertIn("| X25519 | **20.00 µs** | unchecked | 40.00 µs ✓ |", report)
+        self.assertIn("| AES-256-GCM seal, 16 KB | **2.00 µs** ✓ | unchecked | 2.10 µs |", report)
         self.assertNotIn("| TLS 1.3 overall |", report)
 
     def test_readme_shows_geometric_mean_and_marks_partial_proof_coverage(self):
@@ -1744,7 +1745,7 @@ class Comparison(unittest.TestCase):
         self.assertIn("| AES-256-GCM | 1.00× ◐ | 1.45× |", readme)
         self.assertIn("| TLS 1.3 overall | 1.00× ◐ | 1.45× |", readme)
         self.assertNotIn("AES-256-GCM open, 32 B", readme)
-        self.assertIn("| AES-256-GCM open, 32 B | **100 ns** | 200 ns |", files[br.REPORT])
+        self.assertIn("| AES-256-GCM open, 32 B | **100 ns** | unchecked | 200 ns |", files[br.REPORT])
 
     def cells(self, hosts):
         table = br.comparison_table(hosts, VERIFIED)
@@ -1895,6 +1896,317 @@ class Comparison(unittest.TestCase):
 
     def test_checked_in_readme_has_the_markers(self):
         br.readme_with_comparison([])
+
+
+class ConstantTime(unittest.TestCase):
+    """benchmarks/constant-time.toml's statuses, beside and apart from the proof marks."""
+
+    TESTING = """# Testing
+
+## Primitives
+
+### Curve
+
+- **Exports** `c`
+- **Constant time** ctgrind: `mid::c`, and [Lean](proofs/C.lean)
+- **Zeroing** `zeroing::c`
+
+### Curve verification
+
+- **Constant time**
+- **Zeroing**
+
+### Encodings
+
+- **Constant time** none: public
+- **Zeroing**
+
+## Adapters
+"""
+    ALGORITHMS = """## s2n-bignum's constant-time theorems
+
+<!-- admin/prove-bytes inventory -->
+| Function | x86_64 | aarch64 |
+|---|---|---|
+| `mul` | `mul`: none | `mul_alt`: `MUL_ALT_SUBROUTINE_SAFE` |
+| `sample` | not imported | `sample`: `SAMPLE_VARIABLE_TIME_SUBROUTINE_SAFE` |
+
+After.
+"""
+    ENTRY = {"operations": ["x25519-ecdh"], "status": "tested", "primitives": ["Curve"]}
+
+    def load(self, *entries, replace=()):
+        """`entries`, as the table a repository with the evidence above holds."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "proofs").mkdir()
+            (root / "proofs/C.lean").touch()
+            (root / "proofs/Unlisted.lean").touch()
+            (root / "TESTING.md").write_text(self.TESTING, encoding="utf-8")
+            (root / "ALGORITHMS.md").write_text(self.ALGORITHMS, encoding="utf-8")
+            table = "".join(
+                "[[constant_time]]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in entry.items()) for entry in entries
+            )
+            (root / "table.toml").write_text(table, encoding="utf-8")
+            rows = ["x25519-ecdh", "aes256-gcm/16KB", "argon2id-64MiB-t3-p4"]
+            return br.constant_time.load(rows, br.CPU_FEATURES, root=root, path=root / "table.toml")
+
+    def test_takes_each_status_only_with_its_evidence(self):
+        for entry in [
+            self.ENTRY,
+            self.ENTRY | {"status": "proven", "arch": "aarch64", "routines": ["mul"]},
+            self.ENTRY | {"status": "unaudited", "arch": "aarch64", "proofs": ["proofs/C.lean"]},
+            self.ENTRY | {"status": "exception", "note": "its standard"},
+            self.ENTRY | {"status": "public", "primitives": ["Curve verification"]},
+        ]:
+            self.assertEqual(self.load(entry), [entry])
+        for change, why in [
+            ({"status": "unchecked"}, "unknown status"),
+            ({"status": "constant"}, "unknown status"),
+            ({"operations": ["x448"]}, "names no operation"),
+            ({"primitives": ["Curves"]}, "no primitive Curves"),
+            ({"primitives": ["Curve verification"]}, "lists no constant-time check of Curve verification"),
+            ({"primitives": ["Curve", "Encodings"]}, "lists no constant-time check of Encodings"),
+            ({"status": "public"}, "so it takes a secret"),
+            ({"cpu": ["adx"]}, "need an arch"),
+            ({"arch": "x86_64", "cpu": ["adxx"]}, "unknown x86_64 CPU feature"),
+            ({"status": "proven", "arch": "aarch64"}, "names the routines"),
+            ({"status": "proven", "routines": ["mul"]}, "one architecture"),
+            ({"status": "proven", "arch": "x86_64", "routines": ["mul"]}, "no x86_64 constant-time theorem for mul"),
+            ({"status": "proven", "arch": "aarch64", "routines": ["mul", "sample"]}, "theorem for sample"),
+            ({"routines": ["mul"], "arch": "aarch64"}, "only a proven or unaudited"),
+            ({"status": "unaudited", "arch": "aarch64"}, "cites its Lean proofs"),
+            ({"status": "unaudited", "arch": "aarch64", "proofs": ["proofs/D.lean"]}, "does not exist"),
+            ({"status": "unaudited", "arch": "aarch64", "proofs": ["proofs/Unlisted.lean"]}, "links proofs/Unlisted.lean"),
+            ({"proofs": ["proofs/C.lean"]}, "only an unaudited"),
+            ({"status": "exception"}, "has a note"),
+            ({"note": "slow"}, "has a note"),
+            ({"notes": "slow"}, "unknown keys"),
+        ]:
+            with self.subTest(change), self.assertRaisesRegex(br.constant_time.Refused, why):
+                self.load(self.ENTRY | change)
+
+    def test_a_host_shows_only_what_was_checked_there(self):
+        adx = self.ENTRY | {"arch": "x86_64", "cpu": ["adx"]}
+        exception = {"operations": ["argon2id-*"], "status": "exception", "primitives": ["Curve"], "note": "its standard"}
+        checks = [adx, exception]
+
+        def shown(row, host):
+            return br.constant_time.text(br.constant_time_of(checks, row, host))
+
+        h = hosts()
+        self.assertEqual(shown("x25519-ecdh", h["nixos"]), "tested")
+        self.assertEqual(shown("dit-per-call/x25519-ecdh", h["nixos"]), "tested")
+        self.assertEqual(shown("aes256-gcm/16KB", h["nixos"]), "unchecked")
+        without = h["nixos"] | {"rind_cpu": {"cpuid": ZEN3 | {"adx": 0}}}
+        self.assertEqual(shown("x25519-ecdh", without), "unchecked")
+        # The checks run on Linux, but what cannot be constant time is so everywhere.
+        checks = [{k: v for k, v in adx.items() if k not in ("arch", "cpu")}, exception]
+        self.assertEqual(shown("x25519-ecdh", h["mini"]), "unchecked")
+        self.assertEqual(shown("argon2id-64MiB-t3-p4", h["mini"]), "exception")
+        with self.assertRaisesRegex(br.constant_time.Refused, "2 entries cover x25519-ecdh"):
+            br.constant_time_of([self.ENTRY, adx], "x25519-ecdh", hosts()["nixos"])
+
+    def test_has_its_own_column_and_changes_no_mark(self):
+        checks = [self.ENTRY]
+        plain, checked = (br.report(hosts(), None, VERIFIED, [], c) for c in ([], checks))
+        self.assertIn("| X25519 | **30.00 µs** ✓ | tested | - | 33.00 µs ✓ | 300.00 µs |", checked[br.REPORT])
+        self.assertIn("| X25519 | **30.00 µs** ✓ | unchecked | - | 33.00 µs ✓ | 300.00 µs |", plain[br.REPORT])
+        before, after = (json.loads(files[br.SITE_DATA]) for files in (plain, checked))
+        for old, new in zip(before["hosts"], after["hosts"]):
+            self.assertEqual((old["proofs"], old["grid"]), (new["proofs"], new["grid"]))
+        nixos, _, mini = after["hosts"]
+        self.assertEqual(nixos["constant_time"]["x25519-ecdh"], 0)
+        self.assertIsNone(nixos["constant_time"]["aes256-gcm/16KB"])
+        self.assertIsNone(mini["constant_time"]["x25519-ecdh"])
+        self.assertNotIn("dit-per-call/x25519-ecdh", nixos["constant_time"])
+        self.assertEqual(after["constant_time"]["entries"][0]["evidence"], "TESTING.md#curve")
+
+    def test_checked_in_table_loads_and_covers_each_primitive_once(self):
+        checks = br.load_constant_time()
+        for host in br.load_hosts(br.DATA_DIR).values():
+            for op in br.OPERATIONS:
+                br.constant_time_of(checks, br.row_name(op), host)
+
+    def test_no_proof_covers_aarch64s_scalar_sha512(self):
+        checks, host = br.load_constant_time(), br.load_hosts(br.DATA_DIR)["azure-arm"]
+
+        def shown(row, sha3):
+            cpuid = host["rind_cpu"]["cpuid"] | {"sha3": sha3}
+            return br.constant_time.text(br.constant_time_of(checks, row, host | {"rind_cpu": {"cpuid": cpuid}}))
+
+        rows = [br.row_name(op) for op in br.OPERATIONS]
+        scalar = [r for r in rows if re.match(r"(sha512|(hmac|hkdf)-sha(384|512))/|ed25519-sign$", r)]
+        others = [r for r in rows if re.match(r"(sha256|(hmac|hkdf)-sha256)/", r)]
+        self.assertTrue(scalar and others)
+        for row in rows:
+            with self.subTest(row):
+                self.assertEqual(shown(row, 0) != shown(row, 1), row.removeprefix(br.DIT_PER_CALL) in scalar)
+        self.assertEqual({(shown(r, 1), shown(r, 0)) for r in scalar}, {("proven, unaudited", "tested")})
+        self.assertEqual({shown(r, 0) for r in others}, {"proven, unaudited"})
+
+
+class Replay(unittest.TestCase):
+    """Rind's marks after its proofs' scheduled rechecks."""
+
+    # A run's jobs: a Sunday's, and the one a night runs.
+    SUNDAY = ("lean", "hol-light-x86_64", "bytes")
+    NIGHT = ("lean (nightly)",)
+
+    def fetch(self, *runs, kernels=()):
+        """What replay_status makes of `runs`, oldest first, each its jobs and
+        those that failed, and whether it reused a verdict, and of nanoda.yml's
+        `kernels`, by conclusion."""
+        records, jobs, replayed = [], {}, []
+        for i, (names, failed, *reused) in enumerate(runs):
+            if not reused:
+                replayed.append({"workflow_run": {"id": i}})
+            conclusion = "success" if not failed else "cancelled" if failed == "cancelled" else "failure"
+            records.append({
+                "id": i, "head_sha": f"{i:040x}", "created_at": f"2026-12-{i + 1:02}T08:23:00Z",
+                "html_url": f"https://example.com/{i}", "conclusion": conclusion,
+            })
+            jobs[i] = [{"name": n, "conclusion": "failure" if n in failed else "success"} for n in names]
+            jobs[i].append({"name": "select", "conclusion": "skipped"})
+        others = [
+            {"head_sha": "f" * 40, "created_at": f"2026-12-{i + 1:02}T14:23:00Z", "html_url": f"https://example.com/k{i}", "conclusion": c}
+            for i, c in enumerate(kernels)
+        ]
+
+        def get(path):
+            if "/nanoda.yml/" in path:
+                self.assertIn("branch=main", path)
+                wanted = [r for r in others if not path.endswith("=success") or r["conclusion"] == "success"]
+                return {"workflow_runs": wanted[::-1][:1]}
+            if "/workflows/prove.yml/" in path:
+                self.assertIn("event=schedule&branch=main&status=completed", path)
+                return {"workflow_runs": records[::-1]}
+            if "/artifacts?" in path:
+                self.assertIn("name=lean-proofs", path)
+                return {"artifacts": [*replayed, {"workflow_run": None}]}
+            return {"jobs": jobs[int(path.split("/runs/")[1].split("/")[0])]}
+
+        return br.replay_status.fetch(get)
+
+    def state(self, *runs):
+        return self.fetch(*runs)["state"]
+
+    def test_counts_scheduled_runs_that_did_not_pass(self):
+        sunday, night = (self.SUNDAY, ()), (self.NIGHT, ())
+        lean, bad_night, timed_out = (self.SUNDAY, ("lean",)), (self.NIGHT, self.NIGHT), (self.NIGHT, "cancelled")
+        other, both = (self.SUNDAY, ("hol-light-x86_64",)), (self.SUNDAY, ("lean", "bytes"))
+        last = (self.SUNDAY, ("bytes",))
+        reused = (self.NIGHT, (), "reused")
+        for runs, want in [
+            ([sunday], "fresh"),
+            ([sunday, night, night], "fresh"),
+            ([sunday, bad_night], "stale"),
+            ([sunday, timed_out], "stale"),
+            ([sunday, bad_night, bad_night], "demoted"),
+            ([sunday, bad_night, bad_night, bad_night], "demoted"),
+            ([sunday, bad_night, lean], "demoted"),
+            # A night rechecks what a night, or Lean on a Sunday, left open.
+            ([sunday, bad_night, bad_night, night], "fresh"),
+            ([sunday, lean, night], "fresh"),
+            ([sunday, bad_night, night, bad_night], "stale"),
+            # A reused verdict answers for a night, whose inputs differ from
+            # what it passed on, but not for a Sunday that replayed them.
+            ([sunday, bad_night, reused], "fresh"),
+            ([sunday, lean, reused], "stale"),
+            ([sunday, lean, reused, lean], "demoted"),
+            ([sunday, lean, reused, night], "fresh"),
+            # It still answers for a night that failed after that Sunday.
+            ([sunday, lean, bad_night, reused], "stale"),
+            ([sunday, lean, bad_night, night], "fresh"),
+            # Only a Sunday rechecks what it does outside Lean.
+            ([sunday, other, night], "stale"),
+            ([sunday, other, night, other], "demoted"),
+            ([sunday, other, bad_night], "demoted"),
+            ([sunday, other, bad_night, night], "stale"),
+            ([sunday, both, night], "stale"),
+            ([sunday, other, other, night, sunday], "fresh"),
+            # It clears each job it passes, though another fails.
+            ([sunday, other, night, last], "stale"),
+            ([sunday, both, night, other], "stale"),
+            ([sunday, (self.SUNDAY, ("hol-light-x86_64", "bytes")), night, last], "demoted"),
+            ([sunday, other, last], "demoted"),
+            ([sunday, other, last, night], "stale"),
+            # A job it never ran stays open.
+            ([sunday, other, night, (("lean", "bytes"), ("bytes",))], "demoted"),
+            # A Sunday that fails in Lean alone still passes the rest, but
+            # two runs in a row failed.
+            ([sunday, other, lean], "demoted"),
+            ([sunday, other, night, lean], "stale"),
+            ([sunday, other, lean, night], "fresh"),
+            # Nothing says what a run that failed in no job left unchecked.
+            ([sunday, (self.SUNDAY, "cancelled"), night], "stale"),
+            ([sunday, (self.SUNDAY, "cancelled"), night, other], "demoted"),
+            # No Sunday has passed in the runs kept.
+            ([night], "fresh"),
+            ([bad_night, bad_night], "demoted"),
+        ]:
+            with self.subTest(runs=runs):
+                self.assertEqual(self.state(*runs), want)
+        with self.assertRaises(SystemExit):
+            self.fetch()
+
+    def test_names_the_passing_and_failing_runs(self):
+        sunday, night, bad = (self.SUNDAY, ()), (self.NIGHT, ()), (self.NIGHT, self.NIGHT)
+        got = self.fetch(sunday, night, bad, kernels=["failure"])
+        self.assertEqual(got["full"], {"commit": f"{0:040x}", "date": "2026-12-01", "url": "https://example.com/0"})
+        self.assertEqual(got["passed"]["url"], "https://example.com/1")
+        self.assertEqual(got["failed"]["url"], "https://example.com/2")
+        self.assertIsNone(self.fetch(sunday, bad, night)["failed"])
+        # The link names a failure that still stands, not one a night cleared.
+        after = self.fetch(sunday, (self.SUNDAY, ("bytes",)), bad, night)
+        self.assertEqual((after["failures"], after["failed"]["url"]), (1, "https://example.com/1"))
+        # Nor one whose job a later Sunday passed while failing another.
+        after = self.fetch(sunday, (self.SUNDAY, ("bytes",)), night, (self.SUNDAY, ("hol-light-x86_64",)), night)
+        self.assertEqual((after["failures"], after["failed"]["url"]), (1, "https://example.com/3"))
+        # Nor does a reused verdict count as the last pass after one.
+        after = self.fetch(sunday, (self.SUNDAY, ("lean",)), (self.NIGHT, (), "reused"))
+        self.assertEqual((after["passed"]["url"], after["failed"]["url"]), ("https://example.com/0", "https://example.com/1"))
+        self.assertIsNone(got["kernels"]["passed"])
+        self.assertFalse(got["kernels"]["latest"]["passed"])
+        kernels = self.fetch(sunday, kernels=["success", "failure"])["kernels"]
+        self.assertEqual((kernels["passed"]["url"], kernels["latest"]["url"]), ("https://example.com/k0", "https://example.com/k1"))
+        self.assertEqual(self.fetch(sunday)["kernels"], {"latest": None, "passed": None})
+
+    def test_demotes_only_rinds_ticks(self):
+        verified = [*VERIFIED, {"library": "rind", "operations": ["aes256-gcm/*"], "arch": "x86_64", "cpu": ["vaes"],
+                                "status": "partial", "note": "n", "proof": "p", "link": "https://example.com/p"}]
+        sunday, bad = (self.SUNDAY, ()), (self.NIGHT, self.NIGHT)
+        fresh, stale, demoted = (self.fetch(sunday, *[bad] * n) for n in range(3))
+
+        def shown(replay):
+            entries = br.replay_status.apply(verified, replay)
+            data = json.loads(br.report(hosts(), None, entries, [], replay=replay)[br.SITE_DATA])
+            marks = {}
+            for host in data["hosts"]:
+                for libs in host["proofs"].values():
+                    for lib, i in libs.items():
+                        marks.setdefault("rind" if lib == "rind" else "others", []).append(data["verified"][i]["status"])
+            return data, marks
+
+        for replay in (None, fresh, stale):
+            data, marks = shown(replay)
+            self.assertEqual(data["replay"], replay)
+            self.assertIn("full", marks["rind"])
+            self.assertEqual(data["marks"]["assumed"]["meaning"], "proven on unaudited foundations")
+        before = marks
+        data, marks = shown(demoted)
+        self.assertEqual(marks["others"], before["others"])
+        self.assertIn("full", marks["others"])
+        self.assertEqual(marks["rind"], ["assumed" if m == "full" else m for m in before["rind"]])
+        self.assertIn("recheck", data["marks"]["assumed"]["meaning"])
+        notes = [v["note"] for v in data["verified"] if v["library"] == "rind" and v["status"] == "assumed"]
+        self.assertIn(br.replay_status.NOTE, notes)
+        # The table the entries came from keeps its marks.
+        self.assertNotIn("status", verified[0])
+
+    def test_only_the_site_takes_a_recheck(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            br.render(argparse.Namespace(collection=None, check=False, site=False, strict_lean=False, replay="replay.json"))
 
 
 if __name__ == "__main__":

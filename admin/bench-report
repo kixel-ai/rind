@@ -104,6 +104,8 @@ import tomllib
 _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
+import constant_time
+import replay_status
 from lean_dependencies import read_summary, theorem_roots
 
 import hol_replays
@@ -2569,6 +2571,7 @@ def measured(host):
 
 # What each mark means, which the report and the site's verified page both state.
 VERIFIED_RULE = (
+    "The marks cover functional correctness, for every library alike. "
     "A ✓ means a published, machine-checked proof shows that all the code computing the operation, as "
     "that library runs it on that host, gives the specified result for every input: the cipher and its "
     "mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, "
@@ -2583,6 +2586,13 @@ VERIFIED_RULE = (
     "proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety "
     "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage "
     "page explains each ? and ◐."
+)
+
+
+# What a ✓ of rind's own covers beyond the rule every library shares.
+RIND_RULE = (
+    "Rind’s own ✓ also proves that its Rust never panics on an input the proof covers. It proves neither "
+    "constant time nor that keys are wiped."
 )
 
 
@@ -2617,12 +2627,28 @@ def scaling(host):
     return [f"rind-rustls on all {host['cpu']['logical_cpus']} logical CPUs runs {and_list(parts)} its one-thread rate.", ""]
 
 
-def host_table(host, verified, order):
+def load_constant_time():
+    """What checks each operation's constant time, from benchmarks/constant-time.toml."""
+    try:
+        return constant_time.load([row_name(op).removeprefix(DIT_PER_CALL) for op in OPERATIONS], CPU_FEATURES)
+    except (ValueError, OSError) as error:
+        fail(str(error))
+
+
+def constant_time_of(checks, row, host):
+    """The `load_constant_time` entry covering rind's code for `row` on a host, if one does."""
+    cpuid = host.get("rind_cpu", {}).get("cpuid", {})
+    return constant_time.entry_for(checks, row.removeprefix(DIT_PER_CALL), host_arch(host), host_os(host), cpuid)
+
+
+def host_table(host, verified, order, checks=()):
     host_times = times(host)
     libs_shown = host_columns(host, order)
+    # rind's constant time sits beside its proof marks, a column of its own.
+    heads = [head for lib in libs_shown for head in [COLUMNS[lib], *(["rind constant time"] if lib == "rind" else [])]]
     lines = [
-        "| Operation | " + " | ".join(COLUMNS[lib] for lib in libs_shown) + " |",
-        "|---|" + "---|" * len(libs_shown),
+        "| Operation | " + " | ".join(heads) + " |",
+        "|---|" + "---|" * len(heads),
     ]
     for op in filter(lambda op: applies(host, op), OPERATIONS):
         row = row_name(op)
@@ -2632,13 +2658,15 @@ def host_table(host, verified, order):
         cells = []
         for lib in libs_shown:
             if lib not in libs:
-                cells.append("-")
+                cells += ["-", "-"] if lib == "rind" else ["-"]
                 continue
             proof = proof_for(verified, lib, row, host)
             time = human(libs[lib])
             if lib == winner:
                 time = f"**{time}**"
             cells.append(f"{time}{f' {mark_of(proof)}' if proof else ''}")
+            if lib == "rind":
+                cells.append(constant_time.text(constant_time_of(checks, row, host)))
         lines.append(f"| {label(row)} | " + " | ".join(cells) + " |")
     return lines
 
@@ -2893,7 +2921,7 @@ def family_comparison(data, hosts, *, highlights=False):
                 lines.append(f"| **{section}** |" + " |" * len(libs))
             lines.extend(scores(name, by_family[name]) for name in names)
         lines.append("")
-    lines.append("✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement")
+    lines.append("Functional correctness: ✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement")
     if highlights and cases and "aws-lc-rs" in libs and "HPKE for ECH" in by_family:
         lines.extend(["", UNTIMED["aws-lc-rs", "HPKE"] + "."])
     return lines
@@ -2914,7 +2942,7 @@ def tier_table(tiers):
     return lines
 
 
-def site_data(hosts, tiers, verified, gaps):
+def site_data(hosts, tiers, verified, gaps, checks=(), replay=None):
     """The report as data for the site's benchmarks page, which reads nothing
     else, so it never decides for itself what counts as the fastest, a proof,
     or a gap. A row's times are one cell per library of its host or tier, in
@@ -2932,6 +2960,7 @@ def site_data(hosts, tiers, verified, gaps):
 
     gap_of = {place: i for i, (_, covered) in enumerate(gaps) for place in covered}
     proof_index = {id(e): i for i, e in enumerate(verified)}
+    check_index = {id(e): i for i, e in enumerate(checks)}
     rows = {row_name(op) for op in OPERATIONS}
     # The libraries the verified page has a column for.
     proven = columns(*hosts.values())
@@ -2983,6 +3012,13 @@ def site_data(hosts, tiers, verified, gaps):
             "grid": {
                 row_name(op): {lib: grid_cell(h, host_times, lib, row_name(op)) for lib in proven}
                 for op in OPERATIONS
+            },
+            # The index in `constant_time.entries` of what checks rind's code
+            # for each operation it runs here, or null where nothing does.
+            "constant_time": {
+                row_name(op): check_index.get(id(constant_time_of(checks, row_name(op), h)))
+                for op in OPERATIONS
+                if applies(h, row_name(op)) and "rind" not in h.get("refused", {})
             },
             "gaps": {},
         }
@@ -3125,7 +3161,12 @@ def site_data(hosts, tiers, verified, gaps):
             }
             for e in verified
         ],
+        "constant_time": constant_time.site(checks),
+        # Whether the proofs passed their scheduled rechecks, if this build asked.
+        "replay": replay,
     }
+    if replay and replay["state"] == "demoted":
+        data["marks"]["assumed"]["meaning"] = replay_status.ASSUMED
     if tiers is not None:
         order = tier_columns(tiers)
         data["tiers"] = {
@@ -3264,7 +3305,7 @@ def handshake_allocations():
     return int(pinned[1])
 
 
-def report(hosts, tiers, verified, gaps):
+def report(hosts, tiers, verified, gaps, checks=(), replay=None):
     """docs/benchmarks.md, the overview SVGs, the site's data, and the README with its
     comparison, by path."""
     hosts = {name: public_host(h) for name, h in hosts.items()}
@@ -3297,7 +3338,8 @@ def report(hosts, tiers, verified, gaps):
         f"machine{'' if len(shown) == 1 else 's'}. Every library runs its native "
         "path on each host. A ✓ marks an operation whose whole computation a published formal proof covers, a ? "
         "one whose proof rests on an assumption, and a ◐ one a proof covers only part of, as "
-        "[Verified code](#verified-code) lists.",
+        "[Verified code](#verified-code) lists. The marks are about correct results. rind's "
+        "[constant time](#constant-time) has its own column in each host's table.",
         "",
         BASELINE_APIS,
         "",
@@ -3319,7 +3361,7 @@ def report(hosts, tiers, verified, gaps):
         "and the host times no every-logical-CPU rows and no builds.",
         "",
     ]
-    data = site_data(hosts, tiers, verified, gaps)
+    data = site_data(hosts, tiers, verified, gaps, checks, replay)
     measured_hosts = [hosts[n] for n in shown]
     if shown:
         md += methodology(hosts, shown)
@@ -3388,7 +3430,7 @@ def report(hosts, tiers, verified, gaps):
             "<details>",
             f"<summary>Times on {name}</summary>",
             "",
-            *host_table(h, verified, order),
+            *host_table(h, verified, order, checks),
             "",
             "</details>",
             "",
@@ -3397,7 +3439,7 @@ def report(hosts, tiers, verified, gaps):
                     "<details>",
                     f"<summary>Times on {name}'s E-cores</summary>",
                     "",
-                    *host_table(h | h["e_cores"], verified, order),
+                    *host_table(h | h["e_cores"], verified, order, checks),
                     "",
                     "</details>",
                     "",
@@ -3497,6 +3539,8 @@ def report(hosts, tiers, verified, gaps):
         f"{VERIFIED_RULE} [Browse Rind’s coverage](https://rind.kixel.me/verified) or "
         "[see what Rind’s proofs rest on](https://rind.kixel.me/rigor#foundations).",
         "",
+        f"{RIND_RULE} The coverage page also shows when Rind’s proofs last passed their scheduled recheck.",
+        "",
         "| Mark | Library | Operations | Platform | Proof |",
         "|---|---|---|---|---|",
     ]
@@ -3507,6 +3551,13 @@ def report(hosts, tiers, verified, gaps):
         coverage = f" · [Coverage](https://rind.kixel.me/verified#proof-{next(rind)})" if e["library"] == "rind" else ""
         md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){coverage} |")
     md += [
+        "",
+        "## Constant time",
+        "",
+        f"{constant_time.RULE} `benchmarks/constant-time.toml` cites the evidence for each status, which "
+        "[TESTING.md](../TESTING.md#primitives) lists by primitive.",
+        "",
+        *(f"- **{shown}**: {meaning}." for shown, meaning in constant_time.STATUSES.values()),
         "",
         "## Updating this report",
         "",
@@ -3595,7 +3646,11 @@ def render(args):
         if not args.check:
             fail("no results in benchmarks/data: run `collect`, then `render --from DIR`")
         return
-    files = report(hosts, tiers, verified, load_gaps(hosts, tiers))
+    if getattr(args, "replay", None) and not args.site:
+        fail("--replay needs --site: the committed report shows no recheck")
+    replay = json.loads(pathlib.Path(args.replay).read_text(encoding="utf-8")) if getattr(args, "replay", None) else None
+    verified = replay_status.apply(verified, replay)
+    files = report(hosts, tiers, verified, load_gaps(hosts, tiers), load_constant_time(), replay)
     site = files.pop(SITE_DATA)
     if args.site:
         sys.stdout.write(site)
@@ -3970,6 +4025,7 @@ def main():
         action="store_true",
         help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
     )
+    p.add_argument("--replay", metavar="FILE", help="with --site, apply admin/replay_status.py's output to rind's marks")
     p.set_defaults(func=render)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")

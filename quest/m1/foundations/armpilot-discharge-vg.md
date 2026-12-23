@@ -81,7 +81,7 @@ next family with calls can copy.
    hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
    [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md);
    Sail leakage claims feed the separate constant-time badge/column in
-   [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
+   [kixel-ai/rind#2567](https://github.com/kixel-ai/rind/pull/2567)).
    Keep the existing marks until then.
 
 ## Related
@@ -90,4 +90,3 @@ next family with calls can copy.
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `Aapcs64` `CallDesc` over `SailRun`/`SailBlock`/`CallsRun`
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every `aapcs64_call` constructor carries entry and output satisfiability witnesses
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - consumes Sail leakage proofs for the separate constant-time column

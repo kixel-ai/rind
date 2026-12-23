@@ -2,8 +2,11 @@
 // report, which decides what counts as the fastest, a proof, or a gap, so the
 // page only lays it out.
 import { execFileSync } from "node:child_process";
+import path from "node:path";
+import type { ConstantTime } from "./constant-time";
 import { lex, link, section } from "./markdown";
 import type { Page } from "./pages";
+import { type Replay, warning } from "./replay";
 import { read, repoUrl, root } from "./repo";
 
 // A proof's index in `verified`; the same for a proof limited to an OS other
@@ -46,6 +49,9 @@ export interface Host extends Times {
 	os_kind: "linux" | "macos";
 	// What each library's code shows for every operation here, timed or not, for the verified page.
 	grid: Record<string, Record<string, VerifiedCell>>;
+	// The index in `constant_time.entries` of what checks rind's code, by each
+	// operation it runs here, or null where nothing does.
+	constant_time: Record<string, number | null>;
 	build?: Build | { reason: string };
 }
 
@@ -168,11 +174,15 @@ export interface Report {
 		proof: string;
 		link: string;
 	}[];
+	constant_time: ConstantTime;
+	replay: Replay | null;
 }
 
 // Rendered here rather than committed, where any two branches that change it would conflict.
+// The deploy names a file of admin/replay_status.py's output in RIND_REPLAY.
+const replayFile = process.env.RIND_REPLAY;
 export const report = JSON.parse(
-	execFileSync("python3", ["admin/bench-report", "render", "--site"], {
+	execFileSync("python3", ["admin/bench-report", "render", "--site", ...(replayFile ? ["--replay", path.resolve(replayFile)] : [])], {
 		cwd: root,
 		encoding: "utf8",
 		maxBuffer: Number.POSITIVE_INFINITY,
@@ -379,6 +389,7 @@ function markdown(): string {
 		),
 		"## Verified code",
 		"[Browse proofs by CPU](/verified) or [see what Rind’s proofs rest on](/rigor#foundations).",
+		...(warning(report.replay) ? [warning(report.replay) as string] : []),
 	].join("\n\n")}\n`;
 }
 

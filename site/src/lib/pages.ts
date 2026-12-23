@@ -7,6 +7,7 @@ import { benchmarks } from "./benchmarks";
 import * as how from "./how";
 import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
+import { warning } from "./replay";
 import { origin } from "./repo";
 import { constantTimeMarkdown, sideChannels } from "./side-channels";
 import * as verified from "./verified";
@@ -40,6 +41,7 @@ export const home: Page = {
 			`## ${landing.proofTitle}`,
 			blocks(landing.proofText),
 			`Progress across ${verified.progress.hosts} benchmark CPUs ([coverage](/verified)):\n\n${verified.progress.rows.map((row) => `- **${row.count}/${verified.progress.total} (${row.percentage})** ${row.glyph ? `${row.glyph} ` : ""}${row.label}: ${row.note}`).join("\n")}`,
+			...(warning(verified.replay) ? [warning(verified.replay) as string] : []),
 			"[Coverage](/verified) · [Rigor](/rigor)",
 			...how.markdown(),
 			"## Benchmarks",
@@ -66,7 +68,7 @@ export const home: Page = {
 export const verifiedPage: Page = {
 	path: "/verified",
 	title: verified.title,
-	answers: "Which of Rind’s operations run code a published formal proof covers, on which CPU, with a link to each proof.",
+	answers: "Which of Rind’s operations run code a published formal proof covers, on which CPU, with a link to each proof, what checks each one’s constant time, and when the proofs last passed their scheduled recheck.",
 	markdown: verified.markdown,
 };
 

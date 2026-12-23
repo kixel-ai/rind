@@ -17,7 +17,3 @@ Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ add an automated CI guard ma
 ## Required
 
 - [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) - covers public hostile-input entry points except the verification statics, whose theorems landed in [kixel-ai/rind#2177](https://github.com/kixel-ai/rind/pull/2177)
-
-## Related
-
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - defines Rind's `✓` as functional correctness + Rust panic-freedom

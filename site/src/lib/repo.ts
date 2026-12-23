@@ -23,6 +23,9 @@ export const sources = [
 	"docs/migrating/guide.md",
 	// What benchmarks.ts's report is rendered from.
 	"admin/bench-report",
+	"admin/constant_time.py",
+	"admin/replay_status.py",
+	"benchmarks/constant-time.toml",
 	"benchmarks/gaps.toml",
 	"benchmarks/verified.toml",
 	...readdirSync(path.join(root, "benchmarks/data")).map((f) => `benchmarks/data/${f}`),

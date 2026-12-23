@@ -27,4 +27,3 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ gate the announc
 - [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) - finishes aarch64 hostile-input panic-freedom coverage behind Rind's `✓` Rust panic-freedom claim
 - [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - ensures published `✓` marks have signed human review
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - publishes the exact theorem and reviewed axioms behind every `✓`
-- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - ensures green scheduled replays and unambiguous functional vs. constant-time marks before announcing
