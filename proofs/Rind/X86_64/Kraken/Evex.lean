@@ -274,41 +274,305 @@ theorem quad_ternary (a0 a1 a2 a3 b0 b1 b2 b3 c0 c1 c2 c3 : BitVec 128) (imm : B
         (BitVec.ternaryLogic a2 b2 c2 imm) (BitVec.ternaryLogic a3 b3 c3 imm) := by
   rw [quad, quad, quad, ternary_append, ternary_append, ternary_append]
 
-/-- `vpaddd zmm, zmm, zmm` (EVEX.512.66.0F.W0 FE). -/
-theorem zpaddd (d a b : Xmm) : Refines (.zop (.zbin .vpaddd d a b))
-    (.avx .W64 .W512 (.vpadd .W32 (.avx (z d)) (.avx (z a)) (.avx (z b)))) := by
+theorem quad_map {lw : LaneWidth} (f : BitVec lw.bits → BitVec lw.bits)
+    (h₁ : lw.bits < AvxWidth.W512.bits) (h₂ : lw.bits < AvxWidth.W256.bits)
+    (h₃ : lw.bits < AvxWidth.W128.bits) (a0 a1 a2 a3 : BitVec 128) :
+    BitVec.mapLanes lw f (quad a0 a1 a2 a3) h₁ =
+      quad (a0.mapLanes lw f h₃) (a1.mapLanes lw f h₃) (a2.mapLanes lw f h₃) (a3.mapLanes lw f h₃) :=
+  quad_packed (fun x _ => f x) h₁ h₂ h₃ a0 a1 a2 a3 0 0 0 0
+
+theorem quad_unpack (lw : Width) (high : Bool) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 128) :
+    BitVec.unpack lw.bits high (quad a0 a1 a2 a3) (quad b0 b1 b2 b3) =
+      quad (BitVec.unpack lw.bits high a0 b0) (BitVec.unpack lw.bits high a1 b1)
+        (BitVec.unpack lw.bits high a2 b2) (BitVec.unpack lw.bits high a3 b3) := by
+  rw [quad, quad, unpack_append _ _ _ _ _ _ rfl, unpack_append _ _ _ _ _ _ rfl,
+    unpack_append _ _ _ _ _ _ rfl]
+
+abbrev zv (r : VReg) := AvxReg.zmm (vreg r)
+
+/-- The EVEX.512 operations on all 32 registers with Kraken semantics. -/
+inductive ZBin (d a b : VReg) : VG.X86_64.ZBinOp → AvxOperation .W512 → Prop
+  | addD : ZBin d a b .vpaddd (.vpadd .W32 (.avx (zv d)) (.avx (zv a)) (.avx (zv b)))
+  | addQ : ZBin d a b .vpaddq (.vpadd .W64 (.avx (zv d)) (.avx (zv a)) (.avx (zv b)))
+  | addW : ZBin d a b .vpaddw (.vpadd .W16 (.avx (zv d)) (.avx (zv a)) (.avx (zv b)))
+  | bytes : ZBin d a b .vpshufb (.vpshufb (.avx (zv d)) (.avx (zv a)) (.avx (zv b)))
+  | lowD : ZBin d a b .vpunpckldq (.vpunpckl .W32 (.avx (zv d)) (.avx (zv a)) (.avx (zv b)))
+  | highD : ZBin d a b .vpunpckhdq (.vpunpckh .W32 (.avx (zv d)) (.avx (zv a)) (.avx (zv b)))
+  | lowQ : ZBin d a b .vpunpcklqdq (.vpunpckl .W64 (.avx (zv d)) (.avx (zv a)) (.avx (zv b)))
+  | highQ : ZBin d a b .vpunpckhqdq (.vpunpckh .W64 (.avx (zv d)) (.avx (zv a)) (.avx (zv b)))
+
+theorem ZBin.step {d a b op j} (form : ZBin d a b op j) (h : Related s k) :
+    let f (i : Nat) := op.sse.eval (s.vz a i) (s.vz b i)
+    Step (.avx .W64 .W512 j) k (s.setVz d (f 0) (f 1) (f 2) (f 3)) := by
+  intro _ _ p
+  cases form <;>
+    simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+      MachineData.setAvx, h.readVz, quad_shuffle, shuffledBytes]
+  -- `simp` does not index these lane lemmas, so `rw` applies them.
+  all_goals
+    first
+    | rw [quad_packed _ _ (by decide) (by decide)]
+      first
+      | rw [packedAdd, packedAdd, packedAdd, packedAdd]
+      | rw [packedAddQ, packedAddQ, packedAddQ, packedAddQ]
+      | rw [packedAddW, packedAddW, packedAddW, packedAddW]
+    | rw [quad_unpack]
+      first
+      | rw [unpackLowD, unpackLowD, unpackLowD, unpackLowD]
+      | rw [unpackHighD, unpackHighD, unpackHighD, unpackHighD]
+      | rw [unpackLowQ, unpackLowQ, unpackLowQ, unpackLowQ]
+      | rw [unpackHighQ, unpackHighQ, unpackHighQ, unpackHighQ]
+    | skip
+    exact ⟨trivial, rfl, rfl, h.setVz d _ _ _ _⟩
+
+private theorem setVz_frame (s : Cpu) (d : VReg) (l0 l1 l2 l3 : BitVec 128) :
+    let t := s.setVz d l0 l1 l2 l3
+    (t.mem, t.rd, t.wr) = (s.mem, s.rd, s.wr) ∧ t.mxcsr = s.mxcsr := by
+  cases d <;> exact ⟨rfl, rfl⟩
+
+theorem ZBin.zop {d a b : Xmm} {op j} (form : ZBin (.lo d) (.lo a) (.lo b) op j) :
+    Refines (.zop (.zbin op d a b)) (.avx .W64 .W512 j) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
+  subst t
+  exact ⟨rfl, rfl, form.step h⟩
+
+/-- VG names the AES keys in `zmm16`–`zmm31` with a separate operation type. -/
+theorem ZBin.zopH {d a : Xmm} {b : VG.X86_64.HReg} {op' op j} (same : op'.sse = op.sse)
+    (form : ZBin (.lo d) (.lo a) (.hi b) op j) :
+    Refines (.zop (.zbinH op' d a b)) (.avx .W64 .W512 j) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq, same] at e
+  subst t
+  exact ⟨rfl, rfl, form.step h⟩
+
+theorem ZBin.e5op {d a b : VReg} {op' op j} (same : op'.sse = op.sse) (form : ZBin d a b op j) :
+    Refines (.e5op (.bin op' d a b)) (.avx .W64 .W512 j) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.E5Op.exec, Option.some.injEq, same] at e
+  subst t
+  exact ⟨(setVz_frame ..).1, (setVz_frame ..).2, form.step h⟩
+
+theorem ZBin.zv {d a b : VReg} {op j} (form : ZBin d a b op j) :
+    RindRefines (.zv (.bin op d a b)) (.avx .W64 .W512 j) := by
+  intro s t k h e
+  simp only [exec, ZVOp.exec, Option.some.injEq] at e
+  subst t
+  exact ⟨rfl, rfl, (setVz_frame ..).1, (setVz_frame ..).2, form.step h⟩
+
+/-- `vpsllq` and `vpsrlq` by an immediate (EVEX.512.66.0F.W1 73 /6 and /2). -/
+inductive ZShift : VG.X86_64.ZShiftOp →
+    (AvxDst .W512 → AvxRegOrMem .W512 → AvxShiftCount → AvxOperation .W512) → Prop
+  | left : ZShift .vpsllq (.vpsll .W64)
+  | right : ZShift .vpsrlq (.vpsrl .W64)
+
+theorem ZShift.refines {op f} (form : ZShift op f) (d r : Xmm) (n : BitVec 8) :
+    Refines (.zop (.vshift op d r n)) (.avx .W64 .W512 (f (.avx (z d)) (.avx (z r)) (.imm8 (imm8 n)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  cases form <;>
+    simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+      AvxShiftCount.interp, MachineData.setAvx, h.readZ, zmm_quad, imm8_bits]
+  all_goals
+    rw [quad_map _ _ (by decide) (by decide)]
+    first
+    | rw [shiftLeftQ, shiftLeftQ, shiftLeftQ, shiftLeftQ]
+    | rw [shiftRightQ, shiftRightQ, shiftRightQ, shiftRightQ]
+    exact ⟨trivial, rfl, rfl, h.setZ d _ _ _ _⟩
+
+/-- `vprorq zmm, zmm, imm8` (EVEX.512.66.0F.W1 72 /0). -/
+theorem zprorq (d r : Xmm) (n : BitVec 8) : Refines (.zop (.vprorq d r n))
+    (.avx .W64 .W512 (.vpror .W64 (.avx (z d)) (.avx (z r)) (imm8 n))) := by
   intro s t k h e
   simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
   subst t
   refine ⟨rfl, rfl, ?_⟩
   intro _ p
   simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
-    MachineData.setAvx, h.readZ, zmm_quad]
-  rw [quad_packed _ _ (by decide) (by decide), packedAdd, packedAdd, packedAdd, packedAdd]
+    MachineData.setAvx, h.readZ, zmm_quad, imm8_bits]
+  rw [quad_map _ _ (by decide) (by decide), rotateQwords, rotateQwords, rotateQwords, rotateQwords]
   exact ⟨trivial, rfl, rfl, h.setZ d _ _ _ _⟩
 
-/-- `vpshufb zmm, zmm, zmm` (EVEX.512.66.0F38.WIG 00, AVX512BW). -/
-theorem zpshufb (d a b : Xmm) : Refines (.zop (.zbin .vpshufb d a b))
-    (.avx .W64 .W512 (.vpshufb (.avx (z d)) (.avx (z a)) (.avx (z b)))) := by
+theorem ZShift.e5refines {op f} (form : ZShift op f) (d r : VReg) (n : BitVec 8) :
+    Refines (.e5op (.shift op d r n))
+      (.avx .W64 .W512 (f (.avx (.zmm (vreg d))) (.avx (.zmm (vreg r))) (.imm8 (imm8 n)))) := by
   intro s t k h e
-  simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
+  simp only [VG.X86_64.exec, VG.X86_64.E5Op.exec, Option.some.injEq] at e
   subst t
-  refine ⟨rfl, rfl, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  cases form <;>
+    simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+      AvxShiftCount.interp, MachineData.setAvx, h.readVz, imm8_bits]
+  all_goals
+    rw [quad_map _ _ (by decide) (by decide)]
+    first
+    | rw [shiftLeftQ, shiftLeftQ, shiftLeftQ, shiftLeftQ]
+    | rw [shiftRightQ, shiftRightQ, shiftRightQ, shiftRightQ]
+    exact ⟨trivial, rfl, rfl, h.setVz d _ _ _ _⟩
+
+/-- `vprorq zmm, zmm, imm8` on all 32 registers. -/
+theorem e5prorq (d r : VReg) (n : BitVec 8) : Refines (.e5op (.vprorq d r n))
+    (.avx .W64 .W512 (.vpror .W64 (.avx (.zmm (vreg d))) (.avx (.zmm (vreg r))) (imm8 n))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.E5Op.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> rfl
+  · cases d <;> rfl
   intro _ p
   simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
-    MachineData.setAvx, h.readZ, zmm_quad, quad_shuffle, shuffledBytes]
-  exact ⟨trivial, rfl, rfl, h.setZ d _ _ _ _⟩
+    MachineData.setAvx, h.readVz, imm8_bits]
+  rw [quad_map _ _ (by decide) (by decide), rotateQwords, rotateQwords, rotateQwords, rotateQwords]
+  exact ⟨trivial, rfl, rfl, h.setVz d _ _ _ _⟩
+
+/-- A 256-bit value from VG's two 128-bit lanes. -/
+theorem lanes_join (x : BitVec 256) :
+    join .l256 (VG.X86_64.lane256 x 0) (VG.X86_64.lane256 x 1) = x :=
+  BitVec.extractLsb'_append_extractLsb'
+
+theorem packed256 {lw : LaneWidth} (op : BitVec lw.bits → BitVec lw.bits → BitVec lw.bits)
+    (h₁ : lw.bits < AvxWidth.W256.bits) (h₂ : lw.bits < AvxWidth.W128.bits) (a b : BitVec 256) :
+    BitVec.packedBinOp lw op a b h₁ = join .l256
+      (BitVec.packedBinOp lw op (VG.X86_64.lane256 a 0) (VG.X86_64.lane256 b 0) h₂)
+      (BitVec.packedBinOp lw op (VG.X86_64.lane256 a 1) (VG.X86_64.lane256 b 1) h₂) := by
+  conv => lhs; rw [← lanes_join a, ← lanes_join b]
+  exact join_packed .l256 op h₁ h₂ _ _ _ _
+
+theorem shuffle256 (a m : BitVec 256) :
+    a.shuffleBytes m = join .l256
+      ((VG.X86_64.lane256 a 0).shuffleBytes (VG.X86_64.lane256 m 0))
+      ((VG.X86_64.lane256 a 1).shuffleBytes (VG.X86_64.lane256 m 1)) := by
+  conv => lhs; rw [← lanes_join a, ← lanes_join m]
+  exact join_shuffle .l256 _ _ _ _
+
+theorem map256 {lw : LaneWidth} (f : BitVec lw.bits → BitVec lw.bits)
+    (h₁ : lw.bits < AvxWidth.W256.bits) (h₂ : lw.bits < AvxWidth.W128.bits) (a : BitVec 256) :
+    BitVec.mapLanes lw f a h₁ = join .l256
+      ((VG.X86_64.lane256 a 0).mapLanes lw f h₂) ((VG.X86_64.lane256 a 1).mapLanes lw f h₂) := by
+  conv => lhs; rw [← lanes_join a]
+  exact join_map .l256 f h₁ h₂ _ _
+
+/-- The EVEX.256 operations on all 32 registers with Kraken semantics, sources
+in VG's order. -/
+inductive EBin (d a b : VReg) : VG.X86_64.EBinOp → AvxOperation .W256 → Prop
+  | addQ : EBin d a b .vpaddq
+      (.vpadd .W64 (.avx (.ymm (vreg d))) (.avx (.ymm (vreg a))) (.avx (.ymm (vreg b))))
+  | bytes : EBin d a b .vpshufb
+      (.vpshufb (.avx (.ymm (vreg d))) (.avx (.ymm (vreg a))) (.avx (.ymm (vreg b))))
+
+theorem EBin.refines {d a b op j} (form : EBin d a b op j) :
+    Refines (.eop (.bin op d a b)) (.avx .W64 .W256 j) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.EOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  cases form <;>
+    simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+      MachineData.setAvx, h.readVy, shuffle256, shuffledBytes]
+  all_goals
+    try rw [packed256 _ _ (by decide), packedAddQ, packedAddQ]
+    exact ⟨trivial, rfl, rfl, h.setVy d _⟩
+
+/-- The encoder uses VEX when every operand is in `ymm0`–`ymm15`, and then
+exchanges commutative sources as `shortVex` says. -/
+def shortEvex : VReg → VReg → VReg → Bool
+  | .lo _, .lo a, .lo b => shortVex a b
+  | _, _, _ => false
+
+/-- A commutative EVEX.256 operation, with its sources in encoded order. -/
+theorem EBin.encoded {d a b op} (form : ∀ a b, { j // EBin d a b op j })
+    (comm : ∀ u w, op.sse.eval u w = op.sse.eval w u) :
+    Refines (.eop (.bin op d a b)) (.avx .W64 .W256
+      (form (if shortEvex d a b then b else a) (if shortEvex d a b then a else b)).val) := by
+  by_cases swap : shortEvex d a b
+  · have src1 : (if shortEvex d a b then b else a) = b := by simp only [swap, ↓reduceIte]
+    have src2 : (if shortEvex d a b then a else b) = a := by simp only [swap, ↓reduceIte]
+    rw [src1, src2]
+    intro s t k h e
+    have same : VG.X86_64.exec (.eop (.bin op d b a)) s = VG.X86_64.exec (.eop (.bin op d a b)) s := by
+      simp only [VG.X86_64.exec, VG.X86_64.EOp.exec, VG.X86_64.lanes256,
+        comm (VG.X86_64.lane256 (s.vy b) 0), comm (VG.X86_64.lane256 (s.vy b) 1)]
+    exact (form b a).property.refines h (same.trans e)
+  · have src1 : (if shortEvex d a b then b else a) = a := by
+      simp only [swap, Bool.false_eq_true, ↓reduceIte]
+    have src2 : (if shortEvex d a b then a else b) = b := by
+      simp only [swap, Bool.false_eq_true, ↓reduceIte]
+    rw [src1, src2]
+    exact (form a b).property.refines
+
+/-- `vpsllq` and `vpsrlq ymm, ymm, imm8`, VEX or EVEX. -/
+inductive EShift : VG.X86_64.ZShiftOp →
+    (AvxDst .W256 → AvxRegOrMem .W256 → AvxShiftCount → AvxOperation .W256) → Prop
+  | left : EShift .vpsllq (.vpsll .W64)
+  | right : EShift .vpsrlq (.vpsrl .W64)
+
+theorem EShift.refines {op f} (form : EShift op f) (d r : VReg) (n : BitVec 8) :
+    Refines (.eop (.shift op d r n))
+      (.avx .W64 .W256 (f (.avx (.ymm (vreg d))) (.avx (.ymm (vreg r))) (.imm8 (imm8 n)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.EOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  cases form <;>
+    simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+      AvxShiftCount.interp, MachineData.setAvx, h.readVy, imm8_bits]
+  all_goals
+    rw [map256 _ _ (by decide)]
+    first | rw [shiftLeftQ, shiftLeftQ] | rw [shiftRightQ, shiftRightQ]
+    exact ⟨trivial, rfl, rfl, h.setVy d _⟩
+
+/-- `vprorq ymm, ymm, imm8` on all 32 registers. -/
+theorem eprorq (d r : VReg) (n : BitVec 8) : Refines (.eop (.vprorq d r n))
+    (.avx .W64 .W256 (.vpror .W64 (.avx (.ymm (vreg d))) (.avx (.ymm (vreg r))) (imm8 n))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.EOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readVy, imm8_bits]
+  rw [map256 _ _ (by decide), rotateQwords, rotateQwords]
+  exact ⟨trivial, rfl, rfl, h.setVy d _⟩
 
 /-- `vpternlogd zmm, zmm, zmm, imm8` (EVEX.512.66.0F3A.W0 25). -/
-theorem zpternlogd (d a b : Xmm) (n : BitVec 8) : Refines (.zop (.vpternlogd d a b n))
-    (.avx .W64 .W512 (.vpternlogd (.avx (z d)) (.avx (z a)) (.avx (z b)) (imm8 n))) := by
+abbrev ternaryZ (d a b : VReg) (n : BitVec 8) : _root_.Instr :=
+  .avx .W64 .W512 (.vpternlogd (.avx (zv d)) (.avx (zv a)) (.avx (zv b)) (imm8 n))
+
+theorem ternaryZ_step (h : Related s k) (d a b : VReg) (n : BitVec 8) :
+    let f (i : Nat) := VG.X86_64.ternlog (s.vz d i) (s.vz a i) (s.vz b i) n
+    Step (ternaryZ d a b n) k (s.setVz d (f 0) (f 1) (f 2) (f 3)) := by
+  simp only [ternlog_eq]
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readVz, imm8_bits, quad_ternary]
+  exact ⟨trivial, rfl, rfl, h.setVz d _ _ _ _⟩
+
+theorem zpternlogd (d a b : Xmm) (n : BitVec 8) :
+    Refines (.zop (.vpternlogd d a b n)) (ternaryZ (.lo d) (.lo a) (.lo b) n) := by
   intro s t k h e
   simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
   subst t
-  refine ⟨rfl, rfl, ?_⟩
-  intro _ p
-  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
-    MachineData.setAvx, h.readZ, zmm_quad, imm8_bits, quad_ternary, ternlog_eq]
-  exact ⟨trivial, rfl, rfl, h.setZ d _ _ _ _⟩
+  exact ⟨rfl, rfl, ternaryZ_step h (.lo d) (.lo a) (.lo b) n⟩
+
+theorem zvpternlogd (d a b : VReg) (n : BitVec 8) :
+    RindRefines (.zv (.vpternlogd d a b n)) (ternaryZ d a b n) := by
+  intro s t k h e
+  simp only [exec, ZVOp.exec, Option.some.injEq] at e
+  subst t
+  exact ⟨rfl, rfl, (setVz_frame ..).1, (setVz_frame ..).2, ternaryZ_step h d a b n⟩
 
 end Rind.X86_64.Ground

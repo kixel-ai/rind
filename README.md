@@ -20,18 +20,18 @@
 
 ## What does Lean prove?
 
-Rind proves its cryptography in [Lean][lean], from the Rust API down to the assembly it ships. A proof holds for every possible input, not just the ones a test tries.
+Rind proves its cryptography in [Lean][lean], from the Rust API down to the assembly it ships. A proof holds for every possible input, not just the ones a test tries. The work isn’t finished: [coverage][coverage] varies by operation and CPU.
 
-Each assembly instruction is modeled in Lean against audited semantics: [Arm’s own specification][sail] for AArch64, [Kraken][kraken] for x86-64, and [s2n-bignum][s2n]’s models. [Aeneas][aeneas] translates the Rust API into Lean.
+[Aeneas][aeneas] translates the Rust API into Lean, and a model of each CPU instruction says what the assembly does. Rind checks its models against audited semantics, [Arm’s own specification][sail] for AArch64 and [Kraken][kraken] for x86-64, but not every instruction is covered yet. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
 
-Like recent LLM-discovered math proofs, this LLM slop is fully trustworthy, provided you trust the human-written [foundations][trust] it rests on. Where no such foundation exists, such as an instruction no audited model covers, Rind writes its own model, tests it against real CPUs and emulators, and marks the proof unaudited (?).
+Like recent LLM-discovered math proofs, LLM slop marked ✓ is as trustworthy as the audited [foundations][trust] it rests on, which are publicly maintained with named human reviewers. Where no such foundation exists, such as an instruction no audited model covers, Rind writes its own model, tests it against real CPUs and emulators, and marks the proof unaudited (?).
 
 - **[Correctness][theorem]** For every valid input, the result matches the specification.
-- **[Constant time][ct-proof]** Branches and memory addresses never depend on secret data.
+- **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead. Argon2id is the exception: its standard requires secret-dependent addresses.
 - **[Memory safety][bounds-proof]** Assembly reads and writes only its own buffers, and restores the registers its caller relies on.
-- **[No panics][panic-proof]** The Rust code never panics, whatever the input.
+- **[No panics][panic-proof]** Rust entry points with a panic proof never panic on any input within the proof’s stated limits. Lints and tests guard the rest.
 - **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
-- **[Zeroing][wipe-proof]** Dropping a key wipes all of it, and on return a routine’s scratch space and temporary registers hold no secret-derived data.
+- **[Zeroing][wipe-proof]** Dropping a key wipes all of it. Copies on the stack and in registers generally remain.
 
 [Browse proofs by operation and CPU][coverage] · [Check the foundations][trust] · [Run the proofs][proofs]
 
@@ -86,8 +86,8 @@ These niche optimizations are only feasible with LLMs to write them and proofs t
 | Authenticated encryption | AES-128/192/256-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 |
 | Ciphers and key wrapping | AES block, AES-CTR, AES-CBC, AES-KW, AES-KWP, ChaCha20, QUIC header protection |
 | Public-key encryption | HPKE, RSA-OAEP |
-| Key agreement | X25519, X448, ECDH on P-256, P-384 and P-521 |
-| Signatures | Ed25519, Ed448, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
+| Key agreement | X25519, ECDH on P-256, P-384 and P-521 |
+| Signatures | Ed25519, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
 | Post-quantum signatures | ML-DSA-44/65/87, SLH-DSA (all 12 parameter sets) |
 | Key encapsulation | ML-KEM-512/768/1024, X-Wing |
 | Hybrid TLS groups in rustls | X25519MLKEM768, secp256r1MLKEM768 |
@@ -189,7 +189,7 @@ specifies.
 
 Rind wipes keys, keyed state and private-key-derived heap scratch on drop.
 This limits how long secrets stay in freed memory. Messages, digest contexts
-and stack copies generally remain untouched.
+and copies on the stack or in registers generally remain untouched.
 
 ### Data-independent timing
 
@@ -200,6 +200,11 @@ thread.
 ```rust
 let _dit = rind::cpu::Dit::hold();
 ```
+
+### Debug builds
+
+Some dependencies branch on secrets in debug builds. Before using real keys
+in one, add [these profile overrides][debug-builds] to your workspace.
 
 ## Supplying randomness
 
@@ -231,7 +236,7 @@ code retains its original licenses, listed in [LICENSE].
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
 [ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
 [bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
-[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Scrub.lean
+[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/release-rust.md
 [panic-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/PanicFree.lean
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
@@ -250,5 +255,6 @@ code retains its original licenses, listed in [LICENSE].
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md
 [sources]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md#sources
 [platforms]: https://github.com/kixel-ai/rind/blob/main/docs/platforms.md
+[debug-builds]: https://github.com/kixel-ai/rind/blob/main/docs/platforms.md#debug-builds
 [audit]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md
 [stability]: https://github.com/kixel-ai/rind/blob/main/docs/stability.md

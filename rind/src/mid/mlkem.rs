@@ -859,7 +859,9 @@ impl<P: Params> Drop for DecapKey<P> {
     }
 }
 
-impl<P: Params> low::Zeroable for DecapKey<P> {}
+// SAFETY: every `Params`' keys are byte arrays, `hashed` is false at zero, and a
+// decoded form that is not kept is `None`.
+low::zeroable!(unsafe impl<P: Params> Zeroable for DecapKey<P>);
 
 /// An ML-KEM encapsulation key.
 #[doc(hidden)]
@@ -1181,7 +1183,7 @@ pub struct Ciphertext<P: Params>(P::CiphertextBytes);
 impl<P: Params> Ciphertext<P> {
     /// The ciphertext `bytes`, if they are the parameter set's length.
     pub(crate) fn from_slice(bytes: &[u8]) -> Option<Self> {
-        P::CiphertextBytes::from_slice(bytes).map(Self)
+        Some(Self(P::CiphertextBytes::from_slice(bytes)?))
     }
 }
 
@@ -1860,7 +1862,7 @@ const Q: i16 = 3329;
 const Q_HALF: i16 = (Q + 1) / 2;
 const N: usize = 256;
 
-#[cfg(all(test, rind_backend = "aarch64"))]
+#[cfg(test)]
 mod test;
 
 #[cfg(test)]
@@ -2229,20 +2231,6 @@ mod tests {
             let rho = [0x5a; 32];
             let sigma = core::array::from_fn(|i| seed[i % seed.len()]);
             ct_qemu::traced(|| DecapKey::<MlKem768>::kpke_keygen_interleaved(&rho, &sigma));
-        }
-
-        // pyca/verified-garbage's ML-KEM-768 encapsulation, which runs with
-        // SHA3, to a key pair's public key, with its hash, and to a parsed
-        // one, without.
-        #[cfg(rind_backend = "aarch64")]
-        {
-            assert!(vg_encaps::<MlKem768>().is_some());
-            let dk = DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64]);
-            let m = || Message(core::array::from_fn(|i| seed[i % seed.len()]));
-            let ek = dk.encapsulation_key();
-            ct_qemu::traced(|| ek.encaps_internal(m()));
-            let ek = EncapKey::<MlKem768>::from_bytes(ek.as_bytes()).unwrap();
-            ct_qemu::traced(|| ek.encaps_internal(m()));
         }
     }
 

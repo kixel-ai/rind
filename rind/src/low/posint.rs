@@ -578,8 +578,15 @@ impl<const N: usize> PosInt<N> {
         // Each word above `used` is zero.
         let mut r = Self::zero();
         r.used = n.used;
+        #[expect(
+            clippy::question_mark,
+            reason = "Aeneas cannot translate ? on a mutable slice"
+        )]
+        let Some(out) = r.words.first_chunk_mut() else {
+            return None;
+        };
         rsaz.mod_exp(
-            r.words.first_chunk_mut()?,
+            out,
             self.words.first_chunk()?,
             e.words.first_chunk()?,
             n.words.first_chunk()?,
@@ -829,8 +836,8 @@ impl<const N: usize> PosInt<N> {
     }
 }
 
-// All-zero bytes are a valid zero.
-impl<const N: usize> low::Zeroable for PosInt<N> {}
+// SAFETY: all-zero bytes are a valid zero.
+unsafe impl<const N: usize> low::Zeroable for PosInt<N> {}
 
 /// The widest operands of `is_coprime` and `mod_inverse`, an 8192-bit
 /// modulus, whose scratch is sized for it on the stack.

@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use core::arch::aarch64::*;
-
-use super::aes::{AesDecKey, AesKey, HwDecKey, HwKey, RoundKey, load, store};
+use super::aes::{AesDecKey, AesKey, HwDecKey, HwKey, RoundKey};
 
 /// Encrypts whole blocks in place in CBC mode, the first chained from `iv`.
 pub(crate) fn encrypt(key: &AesKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     match key {
-        // SAFETY: only a `HaveCryptoExt` token builds the round keys, and
-        // rind requires NEON.
-        AesKey::Hw(HwKey::Aes128(key)) => unsafe { hw_encrypt(key.round_keys(), iv, blocks) },
-        // SAFETY: as above.
-        AesKey::Hw(HwKey::Aes192(key)) => unsafe { hw_encrypt(key.round_keys(), iv, blocks) },
-        // SAFETY: as above.
-        AesKey::Hw(HwKey::Aes256(key)) => unsafe { hw_encrypt(key.round_keys(), iv, blocks) },
+        AesKey::Hw(HwKey::Aes128(key)) => aes128_cbc_encrypt(iv, key.round_keys(), blocks),
+        AesKey::Hw(HwKey::Aes192(key)) => aes192_cbc_encrypt(iv, key.round_keys(), blocks),
+        AesKey::Hw(HwKey::Aes256(key)) => aes256_cbc_encrypt(iv, key.round_keys(), blocks),
         AesKey::Vpaes(key) => key.cbc_encrypt(iv, blocks),
     }
 }
@@ -21,190 +15,236 @@ pub(crate) fn encrypt(key: &AesKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
 /// Decrypts whole blocks in place in CBC mode, the first chained from `iv`.
 pub(crate) fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     match key {
-        // SAFETY: only a `HaveCryptoExt` token builds the round keys, and
-        // rind requires NEON.
-        AesDecKey::Hw(HwDecKey::Aes128(round_keys)) => unsafe {
-            hw_decrypt(&round_keys.0, iv, blocks)
-        },
-        // SAFETY: as above.
-        AesDecKey::Hw(HwDecKey::Aes192(round_keys)) => unsafe {
-            hw_decrypt(&round_keys.0, iv, blocks)
-        },
-        // SAFETY: as above.
-        AesDecKey::Hw(HwDecKey::Aes256(round_keys)) => unsafe {
-            hw_decrypt(&round_keys.0, iv, blocks)
-        },
+        AesDecKey::Hw(HwDecKey::Aes128(round_keys)) => {
+            aes128_cbc_decrypt(iv, &round_keys.0, blocks)
+        }
+        AesDecKey::Hw(HwDecKey::Aes192(round_keys)) => {
+            aes192_cbc_decrypt(iv, &round_keys.0, blocks)
+        }
+        AesDecKey::Hw(HwDecKey::Aes256(round_keys)) => {
+            aes256_cbc_decrypt(iv, &round_keys.0, blocks)
+        }
         AesDecKey::Vpaes(key) => key.cbc_decrypt(iv, blocks),
     }
 }
 
-/// Each block's encryption waits on the last, so this keeps the chain to
-/// the `aese`/`aesmc` pairs, as aws-lc's `aesv8-armx` does: the plaintext
-/// and the first round key join the last round key off the chain, since
-/// `aese` XORs its key in first. `y` is each ciphertext block less the last
-/// round key.
-// Loops by index, each in its own function: Aeneas translates no loop that
-// writes through an iterator's references, nor one nested in another.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates no loop that writes through an iterator"
-)]
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "N is 11, 13 or 15 round keys, so N - 1 indexes the last; i < blocks.len()"
-)]
-#[target_feature(enable = "aes,neon")]
-fn hw_encrypt<const N: usize>(round_keys: &[RoundKey; N], iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-    let last = load(&round_keys[N - 1]);
-    let first_last = veorq_u8(load(&round_keys[0]), last);
-    let mut y = veorq_u8(load(iv), last);
-    for i in 0..blocks.len() {
-        let b = veorq_u8(load(&blocks[i]), first_last);
-        y = encrypt_rounds(round_keys, vaesmcq_u8(aese_chained(y, b)));
-        blocks[i] = store(veorq_u8(y, last));
-    }
+macro_rules! aes_cbc_encrypt_kernel {
+    ($asm:ident, $name:ident, $keys:literal, $section:literal) => {
+        #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
+        unsafe extern "C" fn $asm(
+            iv: &[u8; 16],
+            round_keys: &[RoundKey; $keys],
+            blocks: *mut [u8; 16],
+            count: usize,
+        ) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                // v31 holds the chain before its final XOR. Fold that key
+                // into the first round and compensate for it in the IV.
+                "ldr q16, [x1, #(16 * ({keys} - 1))]",
+                "ldr q17, [x1]",
+                "eor v17.16b, v17.16b, v16.16b",
+                ".irp k,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if \\k <= {penult}",
+                "ldr q\\k, [x1, #(16 * (\\k - 17))]",
+                ".endif",
+                ".endr",
+                "ldr q31, [x0]",
+                "eor v31.16b, v31.16b, v16.16b",
+                "cbz x3, 2f",
+                "1:",
+                "ldr q0, [x2]",
+                "eor v0.16b, v0.16b, v17.16b",
+                "aese v31.16b, v0.16b",
+                "aesmc v31.16b, v31.16b",
+                ".irp k,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if \\k <= {penult}",
+                "aese v31.16b, v\\k\\().16b",
+                ".if \\k < {penult}",
+                "aesmc v31.16b, v31.16b",
+                ".endif",
+                ".endif",
+                ".endr",
+                "eor v0.16b, v31.16b, v16.16b",
+                "str q0, [x2]",
+                "add x2, x2, #16",
+                "subs x3, x3, #1",
+                "b.ne 1b",
+                "2:",
+                "ret",
+                keys = const $keys,
+                penult = const $keys + 15,
+            );
+        }
+
+        fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {
+            // SAFETY: the hardware key token selects this routine, and the
+            // kernel reads only the schedule and IV and writes `blocks`,
+            // however many there are.
+            unsafe {
+                asm_call!(unsafe extern "C" $asm(
+                    iv,
+                    round_keys,
+                    blocks.as_mut_ptr(),
+                    blocks.len()
+                ))
+            }
+        }
+    };
 }
 
-/// The middle rounds of [`hw_encrypt`]'s block, `b` after its first, and
-/// the `aese` of the second-last round key.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "N is 11, 13 or 15 round keys, so 1..N - 2 and N - 2 index them"
-)]
-#[inline]
-#[target_feature(enable = "aes,neon")]
-fn encrypt_rounds<const N: usize>(round_keys: &[RoundKey; N], mut b: uint8x16_t) -> uint8x16_t {
-    for round_key in &round_keys[1..N - 2] {
-        b = vaesmcq_u8(vaeseq_u8(b, load(round_key)));
-    }
-    vaeseq_u8(b, load(&round_keys[N - 2]))
+aes_cbc_encrypt_kernel!(
+    aes128_cbc_encrypt_asm,
+    aes128_cbc_encrypt,
+    11,
+    "__TEXT,__text_cbc_e128"
+);
+aes_cbc_encrypt_kernel!(
+    aes192_cbc_encrypt_asm,
+    aes192_cbc_encrypt,
+    13,
+    "__TEXT,__text_cbc_e192"
+);
+aes_cbc_encrypt_kernel!(
+    aes256_cbc_encrypt_asm,
+    aes256_cbc_encrypt,
+    15,
+    "__TEXT,__text_cbc_e256"
+);
+
+macro_rules! aes_cbc_decrypt_kernel {
+    ($asm:ident, $name:ident, $keys:literal, $section:literal) => {
+        #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
+        unsafe extern "C" fn $asm(
+            iv: &[u8; 16],
+            round_keys: &[RoundKey; $keys],
+            blocks: *mut [u8; 16],
+            count: usize,
+        ) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                "cbz x3, 4f",
+                "ldr q31, [x0]",
+                ".irp k,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if \\k <= {last}",
+                "ldr q\\k, [x1, #(16 * (\\k - 16))]",
+                ".endif",
+                ".endr",
+                "lsr x4, x3, #3",
+                "and x5, x3, #7",
+                "cbz x4, 2f",
+                "1:",
+                "ldr q16, [x1]",
+                "ldr q17, [x1, #16]",
+                "ldp q0, q1, [x2]",
+                "ldp q2, q3, [x2, #32]",
+                "ldp q4, q5, [x2, #64]",
+                "ldp q6, q7, [x2, #96]",
+                ".irp k,16,17,18,19,20,21,22,23,24,25,26,27,28,29",
+                ".if \\k < {last}",
+                ".irp r,v0.16b,v1.16b,v2.16b,v3.16b,v4.16b,v5.16b,v6.16b,v7.16b",
+                "aesd \\r, v\\k\\().16b",
+                ".if \\k + 1 < {last}",
+                "aesimc \\r, \\r",
+                ".endif",
+                ".endr",
+                ".endif",
+                ".endr",
+                // Reuse the first two key registers for the previous
+                // ciphertexts. Save block seven before overwriting it.
+                "ldp q16, q17, [x2, #96]",
+                "eor v7.16b, v7.16b, v{last}.16b",
+                "eor v7.16b, v7.16b, v16.16b",
+                "ldp q16, q17, [x2, #64]",
+                "eor v6.16b, v6.16b, v{last}.16b",
+                "eor v6.16b, v6.16b, v17.16b",
+                "eor v5.16b, v5.16b, v{last}.16b",
+                "eor v5.16b, v5.16b, v16.16b",
+                "ldp q16, q17, [x2, #32]",
+                "eor v4.16b, v4.16b, v{last}.16b",
+                "eor v4.16b, v4.16b, v17.16b",
+                "eor v3.16b, v3.16b, v{last}.16b",
+                "eor v3.16b, v3.16b, v16.16b",
+                "stp q4, q5, [x2, #64]",
+                "ldp q16, q17, [x2]",
+                "eor v2.16b, v2.16b, v{last}.16b",
+                "eor v2.16b, v2.16b, v17.16b",
+                "eor v1.16b, v1.16b, v{last}.16b",
+                "eor v1.16b, v1.16b, v16.16b",
+                "eor v0.16b, v0.16b, v{last}.16b",
+                "eor v0.16b, v0.16b, v31.16b",
+                "ldr q17, [x2, #112]",
+                "mov v31.16b, v17.16b",
+                "stp q6, q7, [x2, #96]",
+                "stp q2, q3, [x2, #32]",
+                "stp q0, q1, [x2]",
+                "add x2, x2, #128",
+                "subs x4, x4, #1",
+                "b.ne 1b",
+                "2:",
+                "cbz x5, 4f",
+                "3:",
+                "ldr q16, [x1]",
+                "ldr q17, [x1, #16]",
+                "ldr q0, [x2]",
+                ".irp k,16,17,18,19,20,21,22,23,24,25,26,27,28,29",
+                ".if \\k < {last}",
+                "aesd v0.16b, v\\k\\().16b",
+                ".if \\k + 1 < {last}",
+                "aesimc v0.16b, v0.16b",
+                ".endif",
+                ".endif",
+                ".endr",
+                "ldr q16, [x2]",
+                "eor v0.16b, v0.16b, v{last}.16b",
+                "eor v0.16b, v0.16b, v31.16b",
+                "str q0, [x2]",
+                "mov v31.16b, v16.16b",
+                "add x2, x2, #16",
+                "subs x5, x5, #1",
+                "b.ne 3b",
+                "4:",
+                "ret",
+                last = const $keys + 15,
+            );
+        }
+
+        fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {
+            // SAFETY: the hardware key token selects this routine, and the
+            // kernel reads only the schedule and IV and writes `blocks`,
+            // however many there are.
+            unsafe {
+                asm_call!(unsafe extern "C" $asm(
+                    iv,
+                    round_keys,
+                    blocks.as_mut_ptr(),
+                    blocks.len()
+                ))
+            }
+        }
+    };
 }
 
-/// `vaeseq_u8(y, b)`, with `y`'s register its destination.
-///
-/// LLVM takes `aese` as commutative and makes the fresh operand its
-/// destination, which puts a `mov` of `y` on the chain each block, costing
-/// about a tenth of the throughput on Neoverse N2.
-#[inline]
-#[target_feature(enable = "aes,neon")]
-fn aese_chained(y: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-    let out;
-    // SAFETY: `aese` only reads and writes the two registers named, and the
-    // target feature enables it.
-    unsafe {
-        core::arch::asm!(
-            "aese {y:v}.16b, {b:v}.16b",
-            y = inout(vreg) y => out,
-            b = in(vreg) b,
-            options(pure, nomem, nostack, preserves_flags),
-        );
-    }
-    out
-}
-
-/// Decrypts eight blocks at a time, which are independent, so the AES
-/// units pipeline them; the rest go one at a time. The round keys are the
-/// equivalent inverse cipher's, as `AesDecKey::decrypt_block` takes them, and the
-/// last joins the chaining block off the critical path.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates no loop that writes through an iterator"
-)]
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "N is 11, 13 or 15 round keys, so N - 1 indexes the last; c < chunks.len() and t < tail.len()"
-)]
-#[target_feature(enable = "aes,neon")]
-fn hw_decrypt<const N: usize>(round_keys: &[RoundKey; N], iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-    let last = load(&round_keys[N - 1]);
-    let mut prev = load(iv);
-    let (chunks, tail) = blocks.as_chunks_mut::<8>();
-    for c in 0..chunks.len() {
-        prev = decrypt_8(round_keys, prev, &mut chunks[c]);
-    }
-
-    for t in 0..tail.len() {
-        let c = load(&tail[t]);
-        let b = decrypt_rounds(round_keys, c);
-        tail[t] = store(veorq_u8(b, veorq_u8(last, prev)));
-        prev = c;
-    }
-}
-
-/// [`hw_decrypt`] of eight blocks chained from `prev`, returning the last
-/// ciphertext block, the next chaining block.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates no loop that writes through an iterator"
-)]
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "N is 11, 13 or 15 round keys, so r < N - 2 and N - 2, N - 1 index them; j, k < 8, so i = 7 - k \
-              and i - 1 (taken only when i > 0) index the 8 blocks"
-)]
-#[inline]
-#[target_feature(enable = "aes,neon")]
-fn decrypt_8<const N: usize>(
-    round_keys: &[RoundKey; N],
-    prev: uint8x16_t,
-    chunk: &mut [[u8; 16]; 8],
-) -> uint8x16_t {
-    let last = load(&round_keys[N - 1]);
-    let mut b = [prev; 8];
-    for j in 0..8 {
-        b[j] = load(&chunk[j]);
-    }
-    let next = b[7];
-    for r in 0..N - 2 {
-        b = decrypt_round_8(b, load(&round_keys[r]));
-    }
-    // Go backwards, so each block's ciphertext is read before it is
-    // overwritten.
-    for k in 0..8 {
-        let i = 7 - k;
-        let chain = if i == 0 { prev } else { load(&chunk[i - 1]) };
-        let out = veorq_u8(
-            vaesdq_u8(b[i], load(&round_keys[N - 2])),
-            veorq_u8(last, chain),
-        );
-        chunk[i] = store(out);
-    }
-    next
-}
-
-/// An `aesd` and `aesimc` round of each of eight blocks.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates no loop that writes through an iterator"
-)]
-#[expect(clippy::indexing_slicing, reason = "j < 8 = b.len()")]
-#[inline]
-#[target_feature(enable = "aes,neon")]
-fn decrypt_round_8(mut b: [uint8x16_t; 8], round_key: uint8x16_t) -> [uint8x16_t; 8] {
-    for j in 0..8 {
-        b[j] = vaesimcq_u8(vaesdq_u8(b[j], round_key));
-    }
-    b
-}
-
-/// All but the last round key's XOR of [`hw_decrypt`]'s block `b`.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "N is 11, 13 or 15 round keys, so ..N - 2 and N - 2 index them"
-)]
-#[inline]
-#[target_feature(enable = "aes,neon")]
-fn decrypt_rounds<const N: usize>(round_keys: &[RoundKey; N], mut b: uint8x16_t) -> uint8x16_t {
-    for round_key in &round_keys[..N - 2] {
-        b = vaesimcq_u8(vaesdq_u8(b, load(round_key)));
-    }
-    vaesdq_u8(b, load(&round_keys[N - 2]))
-}
+aes_cbc_decrypt_kernel!(
+    aes128_cbc_decrypt_asm,
+    aes128_cbc_decrypt,
+    11,
+    "__TEXT,__text_cbc_d128"
+);
+aes_cbc_decrypt_kernel!(
+    aes192_cbc_decrypt_asm,
+    aes192_cbc_decrypt,
+    13,
+    "__TEXT,__text_cbc_d192"
+);
+aes_cbc_decrypt_kernel!(
+    aes256_cbc_decrypt_asm,
+    aes256_cbc_decrypt,
+    15,
+    "__TEXT,__text_cbc_d256"
+);
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -212,9 +252,6 @@ mod tests {
     use super::*;
     use crate::low::aarch64::vpaes_armv8::{VpaesDecKey, VpaesKey};
 
-    // Every other test sees only the path the CPU picks, so each path is
-    // compared here with a model chaining single blocks, for each key size,
-    // at lengths around the eight-block loop and its tail.
     #[test]
     fn paths_match() {
         let bytes = |n: usize, seed: u32| -> Vec<u8> {

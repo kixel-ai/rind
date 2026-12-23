@@ -13,7 +13,7 @@ theorem nonce_counter_rev (n : List (BitVec 8)) (hn : n.length = 12) (c : Nat) :
       rind.s2n.ctrBlock (BitVec.ofNat 96 (ofBe n)) c := by
   apply BitVec.eq_of_toNat_eq
   rw [reverseBytesQuad32, leQuad32ToBytes_leBytesToQuad32 _ (by simp [hn, length_be32]),
-    leBytesToQuad32, BitVec.toNat_setWidth]
+    leBytesToQuad32, rind.exec.packLE_eq, BitVec.toNat_setWidth]
   have hbe : (BitVec.fromLEBytes (n ++ be32 c).reverse).toNat = ofBe (n ++ be32 c) := by
     simpa only [BitVec.fromBEBytes, BitVec.toNat_cast] using toNat_fromBEBytes (n ++ be32 c)
   have hnonce : ofBe n < 2 ^ 96 := calc

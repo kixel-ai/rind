@@ -33,42 +33,43 @@ def keccakRho56 : List (BitVec 64) :=
 
 /-- `keccak_round`: one round, its lanes named `Axy` for `A[x, y]`. HOL Light's
 `^^` associates to the right, as the parentheses here do. -/
-def keccakRound (RCi : BitVec 64) (Alist : List (BitVec 64)) : List (BitVec 64) :=
-  let A00 := Alist[0]!
-  let A10 := Alist[1]!
-  let A20 := Alist[2]!
-  let A30 := Alist[3]!
-  let A40 := Alist[4]!
-  let A01 := Alist[5]!
-  let A11 := Alist[6]!
-  let A21 := Alist[7]!
-  let A31 := Alist[8]!
-  let A41 := Alist[9]!
-  let A02 := Alist[10]!
-  let A12 := Alist[11]!
-  let A22 := Alist[12]!
-  let A32 := Alist[13]!
-  let A42 := Alist[14]!
-  let A03 := Alist[15]!
-  let A13 := Alist[16]!
-  let A23 := Alist[17]!
-  let A33 := Alist[18]!
-  let A43 := Alist[19]!
-  let A04 := Alist[20]!
-  let A14 := Alist[21]!
-  let A24 := Alist[22]!
-  let A34 := Alist[23]!
-  let A44 := Alist[24]!
+@[inline] def keccakRoundWith {α : Type} [XorOp α] [AndOp α] [Complement α]
+    (rot : α → Nat → α) (RCi : α) (lane : Nat → α) : List α :=
+  let A00 := lane 0
+  let A10 := lane 1
+  let A20 := lane 2
+  let A30 := lane 3
+  let A40 := lane 4
+  let A01 := lane 5
+  let A11 := lane 6
+  let A21 := lane 7
+  let A31 := lane 8
+  let A41 := lane 9
+  let A02 := lane 10
+  let A12 := lane 11
+  let A22 := lane 12
+  let A32 := lane 13
+  let A42 := lane 14
+  let A03 := lane 15
+  let A13 := lane 16
+  let A23 := lane 17
+  let A33 := lane 18
+  let A43 := lane 19
+  let A04 := lane 20
+  let A14 := lane 21
+  let A24 := lane 22
+  let A34 := lane 23
+  let A44 := lane 24
   let C0 := A00 ^^^ (A01 ^^^ (A02 ^^^ (A03 ^^^ A04)))
   let C1 := A10 ^^^ (A11 ^^^ (A12 ^^^ (A13 ^^^ A14)))
   let C2 := A20 ^^^ (A21 ^^^ (A22 ^^^ (A23 ^^^ A24)))
   let C3 := A30 ^^^ (A31 ^^^ (A32 ^^^ (A33 ^^^ A34)))
   let C4 := A40 ^^^ (A41 ^^^ (A42 ^^^ (A43 ^^^ A44)))
-  let D0 := C4 ^^^ C1.rotateLeft 1
-  let D1 := C0 ^^^ C2.rotateLeft 1
-  let D2 := C1 ^^^ C3.rotateLeft 1
-  let D3 := C2 ^^^ C4.rotateLeft 1
-  let D4 := C3 ^^^ C0.rotateLeft 1
+  let D0 := C4 ^^^ rot C1 1
+  let D1 := C0 ^^^ rot C2 1
+  let D2 := C1 ^^^ rot C3 1
+  let D3 := C2 ^^^ rot C4 1
+  let D4 := C3 ^^^ rot C0 1
   let At00 := A00 ^^^ D0
   let At01 := A01 ^^^ D0
   let At02 := A02 ^^^ D0
@@ -94,31 +95,31 @@ def keccakRound (RCi : BitVec 64) (Alist : List (BitVec 64)) : List (BitVec 64) 
   let At42 := A42 ^^^ D4
   let At43 := A43 ^^^ D4
   let At44 := A44 ^^^ D4
-  let B00 := At00.rotateLeft 0
-  let B01 := At30.rotateLeft 28
-  let B02 := At10.rotateLeft 1
-  let B03 := At40.rotateLeft 27
-  let B04 := At20.rotateLeft 62
-  let B10 := At11.rotateLeft 44
-  let B11 := At41.rotateLeft 20
-  let B12 := At21.rotateLeft 6
-  let B13 := At01.rotateLeft 36
-  let B14 := At31.rotateLeft 55
-  let B20 := At22.rotateLeft 43
-  let B21 := At02.rotateLeft 3
-  let B22 := At32.rotateLeft 25
-  let B23 := At12.rotateLeft 10
-  let B24 := At42.rotateLeft 39
-  let B30 := At33.rotateLeft 21
-  let B31 := At13.rotateLeft 45
-  let B32 := At43.rotateLeft 8
-  let B33 := At23.rotateLeft 15
-  let B34 := At03.rotateLeft 41
-  let B40 := At44.rotateLeft 14
-  let B41 := At24.rotateLeft 61
-  let B42 := At04.rotateLeft 18
-  let B43 := At34.rotateLeft 56
-  let B44 := At14.rotateLeft 2
+  let B00 := rot At00 0
+  let B01 := rot At30 28
+  let B02 := rot At10 1
+  let B03 := rot At40 27
+  let B04 := rot At20 62
+  let B10 := rot At11 44
+  let B11 := rot At41 20
+  let B12 := rot At21 6
+  let B13 := rot At01 36
+  let B14 := rot At31 55
+  let B20 := rot At22 43
+  let B21 := rot At02 3
+  let B22 := rot At32 25
+  let B23 := rot At12 10
+  let B24 := rot At42 39
+  let B30 := rot At33 21
+  let B31 := rot At13 45
+  let B32 := rot At43 8
+  let B33 := rot At23 15
+  let B34 := rot At03 41
+  let B40 := rot At44 14
+  let B41 := rot At24 61
+  let B42 := rot At04 18
+  let B43 := rot At34 56
+  let B44 := rot At14 2
   [(B00 ^^^ (~~~B10 &&& B20)) ^^^ RCi,
    B10 ^^^ (~~~B20 &&& B30),
    B20 ^^^ (~~~B30 &&& B40),
@@ -145,9 +146,45 @@ def keccakRound (RCi : BitVec 64) (Alist : List (BitVec 64)) : List (BitVec 64) 
    B34 ^^^ (~~~B44 &&& B04),
    B44 ^^^ (~~~B04 &&& B14)]
 
+def keccakRound (RCi : BitVec 64) (Alist : List (BitVec 64)) : List (BitVec 64) :=
+  keccakRoundWith BitVec.rotateLeft RCi (fun i => Alist[i]!)
+
 /-- `keccak`: `n` rounds, round `i` with the `i`th constant. -/
 def keccak : Nat → List (BitVec 64) → List (BitVec 64)
   | 0, l => l
   | n + 1, l => keccakRound keccakRoundConstants[n]! (keccak n l)
+
+/-! The same round on machine words. Keep the state in this representation
+between rounds. Zero rotation is separate because machine shifts mask their count. -/
+
+@[inline] private def rotl64 (x : UInt64) (n : Nat) : UInt64 :=
+  if n = 0 then UInt64.ofBitVec (x.toBitVec.rotateLeft 0)
+  else (x <<< n.toUInt64) ||| (x >>> (64 - n.toUInt64))
+
+private def keccakWords : Nat → List UInt64 → List UInt64
+  | 0, l => l
+  | n + 1, l =>
+    let a := keccakWords n l
+    keccakRoundWith rotl64 (UInt64.ofBitVec keccakRoundConstants[n]!) (fun i => a[i]!)
+
+private theorem keccakWords_eq (n : Nat) (l : List UInt64) :
+    (keccakWords n l).map UInt64.toBitVec = keccak n (l.map UInt64.toBitVec) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have lane (a : List UInt64) :
+        (fun i : Nat => (a.map UInt64.toBitVec)[i]!) = fun i => a[i]!.toBitVec := by
+      funext i
+      rw [List.getElem!_eq_getElem?_getD, List.getElem?_map, List.getElem!_eq_getElem?_getD]
+      cases a[i]? <;> rfl
+    rw [keccakWords, keccak, ← ih, keccakRound, lane]
+    rfl
+
+@[no_expose] def keccakC (n : Nat) (l : List (BitVec 64)) : List (BitVec 64) :=
+  (keccakWords n (l.map UInt64.ofBitVec)).map UInt64.toBitVec
+
+@[csimp] theorem compile_keccak : keccak = keccakC := by
+  funext n l
+  simp [keccakC, keccakWords_eq, List.map_map, Function.comp_def]
 
 end rind.spec

@@ -22,7 +22,8 @@ vulnerability on every target, wasm included:
 - **Constant time.** No branch, memory index, or variable-time instruction in
   rind's secret-handling code depends on a secret, except Argon2id's
   data-dependent addressing after the first half of its first pass, which
-  RFC 9106 specifies.
+  RFC 9106 specifies. Debug builds need the
+  [profile overrides](docs/platforms.md#debug-builds) for their dependencies.
 - **Correct results.** rind computes what the algorithm's specification says,
   and accepts no forged signature or tag.
 - **Wiping.** A key, keyed state, or heap scratch derived from a private key

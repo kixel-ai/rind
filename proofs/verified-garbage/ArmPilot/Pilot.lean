@@ -50,6 +50,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (multiply _ _ _ _ .x0).1
   · exact (multiply _ _ _ _ _).2
   · exact high_refines _ _ _
+  · exact umull_refines _ _ _
   · exact clz_refines _ _ _
   · exact (wide_refines _ _ _ _ hl).1
   · exact (wide_refines _ _ _ _ hl).2.1
@@ -81,6 +82,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact rax1_refines _ _ _
   · exact xarD_refines _ _ _ _ hl
   · exact aese_refines _ _
+  · exact aesd_refines _ _
   · exact xar_refines _ _ _ hl
   · exact pair_load _ _ _ _ hl
   · exact pair_store _ _ _ _ hl
@@ -115,6 +117,8 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact perm_refines _ _ _ _ _
   · exact (tables_refine _ _ _).1
   · exact (tables_refine _ _ _).2 _ _ hl
+  · exact (unsigned_long_refines _ _ _ _).1
+  · exact (unsigned_long_refines _ _ _ _).2
   · exact umlalH_refines _ _ _ _
   · exact sqdmulh_refines _ _ _
   · exact (mulH_refines _ _ _ _).1
@@ -122,6 +126,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (poly_refines _ _ _ _).1
   · exact (poly_refines _ _ _ _).2
   · exact aesmc_refines _ _
+  · exact aesimc_refines _ _
   · contradiction
 
 theorem framePilot (i : Instr) (hc : frame i) (hl : Legal i) :

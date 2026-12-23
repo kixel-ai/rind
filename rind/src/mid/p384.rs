@@ -1148,8 +1148,8 @@ impl FieldElement {
 #[derive(Default)]
 pub(crate) struct Scalar([u64; 6]);
 
-// Plain words, so all zeroes is a value it can hold.
-impl low::Zeroable for Scalar {}
+// SAFETY: plain words, so all zeroes is a value it can hold.
+low::zeroable!(unsafe impl Zeroable for Scalar);
 
 impl Scalar {
     pub(crate) const BYTES: usize = 48;

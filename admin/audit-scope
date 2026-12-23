@@ -53,26 +53,24 @@ OUT = (
 # Lean files that state what a reviewer must read rather than check: a file
 # with an `axiom`, a hand model of Rust Aeneas cannot translate, a model of an
 # instruction, and a transliteration of a standard or an upstream spec. Chosen
-# by name, from proofs/README.md's Layout; the ledger there is authoritative.
+# by name, from proofs/docs/layout.md; proofs/ledger/ is authoritative.
 LEAN_MODEL = re.compile(
     # ArmPilot and Kraken both have Compare and Simd proofs.
     r"^proofs/(?!verified-garbage/ArmPilot/|Rind/X86_64/Kraken/).*(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
     # Include the contracts for traces, frames, control flow and linked data.
-    r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|EL0|Forward|Relation|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
+    r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|Address|EL0|Forward|Relation|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
     # Closed linkage fixes the programs and layouts the per-family ABI rules may trust.
-    r"|^proofs/Rind/(?:.*/)?(Abi|AssemblyAxiom|CompareBridge|Leakage|MemoryBytes|.*Binding|.*Layout|.*Linked)\.lean$"
-    # The remaining NEON models are selected by exact name.
-    r"|/(Neon|NeonVectors)\.lean$"
+    r"|^proofs/Rind/(?:.*/)?(Aapcs64|Abi|AssemblyAxiom|CallDesc|CompareBridge|Leakage|MemoryBytes|SysV|.*Binding|.*Layout|.*Linked)\.lean$"
     # The `ReuseCache` hand model, by exact name.
     r"|^proofs/Rind/ReuseCache\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
-    r"|^proofs/Rind/Exec/(Fips256|Fips512|Keccak|S2nSha256|S2nSha512)\.lean$"
+    r"|^proofs/Rind/Exec/(Aes|AesInverse|AesKw|AesModes|ChaCha|Ed25519|Fips256|Fips512|Gf128|HashSpec|HpkeSpec|Nist|Prelude|Rfc6979|Rsa|S2nChaCha20Poly1305|S2nSha256|S2nSha512|Sha2|Sha3|SlhDsa|Vale)\.lean$"
     # The specs `proofs/Rind` states its theorems against, at its top level.
-    r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|HpkeSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
-    r"|AesModesBytes|AesKw|Rsa|Ed25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|S2nMlKem"
-    r"|HolSha1)\.lean$"
-    r"|/(SignatureBuffer|RsaOaepApi|GcmKey|HkdfExpand|AesGcmModel)\.lean$"
-    r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
+    r"|^proofs/Rind/(Core|Spec|Bytes|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
+    r"|AesModesBytes|AesKw|CryptolAesKw|HaclAes|HaclHpke|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|HaclRfc8439|S2nMlKem"
+    r"|HaclHashSpec|HolInverseMod|HolSha1|HolX25519|Hacl/RsaPss)\.lean$"
+    r"|/(SignatureBuffer|RsaOaepApi|GcmKey|HkdfExpand|AesGcmModel|AesGcmBytes)\.lean$"
+    r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HaclBlake2|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
     r"|/(X86_64|Aarch64)/Argon2\.lean$"
 )
 LEAN_AXIOMS = "Lean TCB: files that state axioms"
@@ -88,12 +86,19 @@ HOL_OWN = "HOL Light: rind-authored models and specs in its s2n-bignum fork"
 
 GEN = re.compile(r"generated source|[Gg]enerated by `?admin/")
 # rind's structured copies of aws-lc's AArch64 ChaCha20-Poly1305 and of its
-# x86_64 `poly_hash_ad_internal` and 8x square, which no importer writes:
+# x86_64 `poly_hash_ad_internal`, 8x square, and `bn_power5` and `bn_powerx5`
+# with their multiplications and postprocessing, which no importer writes:
 # `admin/prove lean` holds them to the Lean programs instead.
 HAND_ASM = (
     "rind/src/low/aarch64/chacha20poly1305/",
     "rind/src/low/x86_64/aes_cbc_vaes.s",
     "rind/src/low/x86_64/poly_hash_ad.s",
+    "rind/src/low/x86_64/mul4x_internal.s",
+    "rind/src/low/x86_64/mulx4x_internal.s",
+    "rind/src/low/x86_64/post4x_internal.s",
+    "rind/src/low/x86_64/postx4x_internal.s",
+    "rind/src/low/x86_64/power5.s",
+    "rind/src/low/x86_64/powerx5.s",
     "rind/src/low/x86_64/sqr8x_internal.s",
     "rind/src/low/x86_64/sqr8x_mont.s",
     "rind/src/low/x86_64/sqrx8x_internal.s",
@@ -216,7 +221,7 @@ def scan():
 
 
 def lean_trust():
-    """The Lean `axiom` and `sorry` counts, which the ledger in proofs/README.md must list.
+    """The Lean `axiom` and `sorry` counts, which proofs/ledger/ must list.
 
     Both scan the text with comments and strings masked, as `admin/ledger` does,
     so a doc comment that names `sorry` counts as none."""

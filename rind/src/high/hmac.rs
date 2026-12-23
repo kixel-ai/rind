@@ -10,7 +10,7 @@ use core::fmt;
 use super::digest::Digest;
 use super::hash::{Hash, HashContext, HashState, LegacySha1, Sha256, Sha384, Sha512};
 use crate::Error;
-use crate::low::{Entry, Zeroable, ZeroableRef, zeroise_value};
+use crate::low::{Entry, ZeroableRef, zeroable, zeroise_value};
 use crate::mid::{sha1, sha2};
 
 /// HMAC's keyed hash states, each one key block in, using hash function `H`.
@@ -464,7 +464,8 @@ impl Drop for Keyed {
     }
 }
 
-impl Zeroable for Keyed {}
+// SAFETY: all-zero is the `Sha1` variant, as `Keyed` says.
+zeroable!(unsafe impl Zeroable for Keyed);
 
 /// An in-progress tag computation that, unlike a [`Context`], is not wiped on drop.
 #[derive(Clone)]
@@ -517,7 +518,8 @@ impl Streaming {
     }
 }
 
-impl Zeroable for Streaming {}
+// SAFETY: all-zero is the `Sha1` variant, as `Tagged` says.
+zeroable!(unsafe impl Zeroable for Streaming);
 
 /// A hash HMAC offers, and its places in [`Keyed`] and [`Tagged`].
 trait HmacHash: Hash + Sized + 'static {
@@ -804,24 +806,32 @@ mod tests {
         }
     }
 
-    // What valgrind hides, as `ct_sde_hmac`, for `admin/ct-qemu`: HMAC-SHA1
-    // and HMAC-SHA256 on armv7's crypto extension, and HMAC-SHA384 and
-    // HMAC-SHA512 on aarch64's SHA-512 instructions, which rind takes only
-    // with SHA3.
-    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))]
+    // Valgrind hides the ARMv7 crypto extension.
+    #[cfg(rind_backend = "arm")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_hmac() {
-        use crate::low::{HaveCryptoExt, ct_qemu};
+        use crate::low::HaveCryptoExt;
 
         assert!(HaveCryptoExt::check().is_some(), "the crypto extension");
-        #[cfg(rind_backend = "arm")]
-        let algorithms = [&HMAC_SHA1, &HMAC_SHA256];
-        #[cfg(rind_backend = "aarch64")]
-        let algorithms = {
-            assert!(std::arch::is_aarch64_feature_detected!("sha3"), "SHA3");
-            [&HMAC_SHA384, &HMAC_SHA512]
-        };
+        trace_qemu([&HMAC_SHA1, &HMAC_SHA256]);
+    }
+
+    // HMAC-SHA384 and HMAC-SHA512 on VG's compression, which takes aarch64's
+    // SHA-512 instructions, which rind takes only with SHA3, which valgrind
+    // hides.
+    #[cfg(rind_backend = "aarch64")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_hmac_sha512_vg() {
+        assert!(std::arch::is_aarch64_feature_detected!("sha3"), "SHA3");
+        trace_qemu([&HMAC_SHA384, &HMAC_SHA512]);
+    }
+
+    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))]
+    fn trace_qemu(algorithms: [&'static Algorithm; 2]) {
+        use crate::low::ct_qemu;
+
         let seed = ct_qemu::seed().to_le_bytes();
         let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
         for algorithm in algorithms {
@@ -830,5 +840,28 @@ mod tests {
                 ct_qemu::traced(|| sign(&Key::new(algorithm, &key), &message));
             }
         }
+    }
+
+    // Valgrind and BINSEC cannot run VG's AVX-512 key setup. Its leakage is
+    // VG's proven contracts, which `Rind.X86_64.VgHmacCt` imports; this checks
+    // the Rust around it, which forces its CPU check, while `admin/ct-binsec`
+    // stubs both routines by their contracts (`CONTRACTS`), with a secret key
+    // of no bytes, one block or less, and more than one, and a secret message.
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_hmac_key_vg() {
+        use crate::low::ct::into_secret;
+
+        crate::low::force_vg_contracts();
+        crate::low::ct_binsec::checked(|| {
+            for algorithm in [&HMAC_SHA384, &HMAC_SHA512] {
+                let (key, message) = (into_secret([1; 200]), into_secret([2; 20]));
+                for key_len in [0, 16, 128, 200] {
+                    let key = Key::new(algorithm, &key[..key_len]);
+                    core::hint::black_box(sign(&key, &message));
+                }
+            }
+        });
     }
 }

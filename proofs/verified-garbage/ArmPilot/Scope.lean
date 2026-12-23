@@ -11,14 +11,14 @@ def covered : Instr → Bool
   | .adc .. | .adcs .. | .sbc .. | .sbcs ..
   | .ldr .. | .str .. | .ldrSp .. | .strSp ..
   | .csel .. | .cselc .. | .csneg .. | .ccmp .. | .tst ..
-  | .mul .. | .madd .. | .umulh .. | .clz .. | .movk .. | .movz .. | .movn .. | .rev .. | .rev32 ..
+  | .mul .. | .madd .. | .umulh .. | .umull .. | .clz .. | .movk .. | .movz .. | .movn .. | .rev .. | .rev32 ..
   | .logic .. | .logicRor .. | .bicRor .. | .ror .. | .extr ..
   | .ldrb .. | .strb .. | .ldrq .. | .strq .. | .umov ..
   | .vop (.add ..) | .vop (.sub ..) | .vop (.mul ..) | .vop (.mla ..) | .vop (.mls ..)
   | .vop (.not ..) | .vop (.ext ..)
   | .vop (.mov ..) | .vop (.logic ..) | .vop (.bsel ..)
   | .vop (.eor3 ..) | .vop (.bcax ..) | .vop (.rax1 ..) | .vop (.xar ..)
-  | .vop (.aese ..) | .vop (.xarS ..)
+  | .vop (.aese ..) | .vop (.aesd ..) | .vop (.xarS ..)
   | .ldp .. | .stp .. | .stpq ..
   | .vop (.sha1 ..) | .vop (.sha1h ..) | .vop (.sha1su0 ..) | .vop (.sha1su1 ..)
   | .vop (.sha256h ..) | .vop (.sha256h2 ..) | .vop (.sha256su0 ..) | .vop (.sha256su1 ..)
@@ -27,8 +27,8 @@ def covered : Instr → Bool
   | .vop (.movi0 ..) | .vop (.dup ..) | .vop (.ins ..) | .vop (.dupS ..) | .vop (.dupE ..) | .vop (.insE ..)
   | .vop (.cmeq ..) | .vop (.cmp ..) | .vop (.umin ..) | .vop (.addv ..) | .vop (.uaddlv ..)
   | .vop (.shift ..) | .vop (.rev ..) | .vop (.perm ..) | .vop (.tbl ..) | .vop (.tblN ..)
-  | .vop (.umlalH ..) | .vop (.sqdmulh ..) | .vop (.mulH ..) | .vop (.mulHE ..)
-  | .vop (.pmull ..) | .vop (.pmull8 ..) | .vop (.aesmc ..) => true
+  | .vop (.umull ..) | .vop (.umlal ..) | .vop (.umlalH ..) | .vop (.sqdmulh ..) | .vop (.mulH ..) | .vop (.mulHE ..)
+  | .vop (.pmull ..) | .vop (.pmull8 ..) | .vop (.aesmc ..) | .vop (.aesimc ..) => true
   | _ => false
 
 /-- VG runs frame instructions through push and pop, never through exec. -/

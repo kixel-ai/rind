@@ -27,12 +27,7 @@ private theorem keyHolds : ChaChaKeyHolds (bvs key.key.val) (.ChaCha20Poly1305 k
 private theorem room : 16 ≤ Usize.max := by
   rcases Usize.bounds_eq with h | h <;> simp [h, U32.max_eq, U64.max_eq]
 
--- BEGIN x86_64
-theorem polyUnbounded (ha : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)) :
-    hypotheses_of% poly_simd.Unbounded.mac_spec := by
-  obtain ⟨t,ht⟩ := ha
-  exact ⟨⟨some .avx2, by simp [poly_simd.choose,ht]⟩,key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩
--- END x86_64
+-- x86_64's runs VG's routines, so its audit states it.
 /- BEGIN aarch64
 theorem polyUnbounded : hypotheses_of% poly_simd.Unbounded.mac_spec :=
   ⟨key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩

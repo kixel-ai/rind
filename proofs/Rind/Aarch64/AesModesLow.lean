@@ -1,7 +1,8 @@
 module
 public import Rind.Aarch64.AesCipher
+public import Rind.Aarch64.AesFfi
 public import Rind.Aarch64.CtrBlocks
-public import Rind.Aarch64.VpaesBinding
+public import Rind.Aarch64.VpaesFfi
 public import Rind.Aarch64.Sha3
 public import Rind.AesModes
 public import Rind.ValeBytes
@@ -16,13 +17,11 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 `Rind.Aarch64.AesKey` proves holds FIPS 197's round keys. CTR runs eight
 blocks at a time through `generic::ctr::by8`, each a counter block built from
 the nonce and the big-endian 32-bit counter; CBC encryption chains one block
-at a time, with its first `AESE` the inline-assembly `aese_chained`, which
-`Rind.Aarch64.FunsExternal` models by hand as the `AESE` it runs, and CBC
-decryption runs eight independent blocks at a time, then the rest one at a
-time. Each regroups the cipher's rounds on the crypto extension as `AESE`, `AESMC`, `AESD`, and
+at a time, and CBC decryption
+runs eight independent blocks at a time, then the rest one at a time. Each regroups the cipher's rounds on the crypto extension as `AESE`, `AESMC`, `AESD`, and
 `AESIMC` run them, which `evalCipher_fold` and `eqInvCipher_fold` show are
 Vale's `eval_cipher` and FIPS 197's `EqInvCipher`. Without it,
-`VpaesBinding` supplies the block results for the CBC chain and the shared
+`VpaesFfi` supplies the block results for the CBC chain and the shared
 `generic::ctr::blocks` loop, including its partial tail.
 -/
 
@@ -74,7 +73,6 @@ theorem usize_sub_ok (N c : Usize) (hc : c.val ≤ N.val) :
     show (BitVec.ofNat _ (N.val - c.val)).toNat = _
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1]
 
-abbrev V := core.core_arch.arm_shared.neon.uint8x16_t
 
 /-! ## Blocks as bytes -/
 
@@ -125,551 +123,156 @@ theorem cbcDecrypt_cons (alg : Algorithm) (key iv c rest : List (BitVec 8)) (hc 
   rw [cbcDecrypt]
   simp [hc]
 
-/-! ## CBC encryption -/
-
-theorem encrypt_rounds_loop_eq (s : Slice (Std.Array U8 16#usize)) (n : Nat) :
-    ∀ i b, s.val.length - i = n →
-      low.aarch64.aes_cbc.encrypt_rounds_loop ⟨s, i⟩ b = ok (((s.val.drop i).map (fun k => loadBytes k.val)).foldl aeseMc b) := by
-  induction n with
-  | zero =>
-    intro i b hn
-    unfold low.aarch64.aes_cbc.encrypt_rounds_loop
-    rw [loop_done (z := b)]
-    · simp [List.drop_eq_nil_of_le (show s.val.length ≤ i by omega)]
-    · simp only [low.aarch64.aes_cbc.encrypt_rounds_loop.body, core.slice.iter.IteratorSliceIter.next]
-      rw [dite_eq_right (by simp [Slice.len]; omega)]
-      simp
-  | succ n ih =>
-    intro i b hn
-    have hi : i < s.val.length := by omega
-    unfold low.aarch64.aes_cbc.encrypt_rounds_loop
-    rw [loop_cont (y := (⟨s, i + 1⟩, aeseMc b (loadBytes s.val[i].val)))]
-    · rw [List.drop_eq_getElem_cons hi, List.map_cons, List.foldl_cons]
-      exact ih (i + 1) _ (by omega)
-    · simp only [low.aarch64.aes_cbc.encrypt_rounds_loop.body, core.slice.iter.IteratorSliceIter.next]
-      rw [dite_eq_left (by simp [Slice.len]; omega)]
-      simp [load_eq, aese_eq, aesmc_eq, aeseMc]
-      rfl
-
-theorem encrypt_rounds_spec {N : Usize} (hN : 3 ≤ N.val) (rk : Std.Array (Std.Array U8 16#usize) N) (b : V) :
-    low.aarch64.aes_cbc.encrypt_rounds rk b ⦃ r =>
-      r = shiftRows (subBytes ((((rk.val.drop 1).take (N.val - 3)).map (fun k => loadBytes k.val)).foldl aeseMc b ^^^ loadBytes rk.val[N.val - 2]!.val)) ⦄ := by
-  have hl : rk.val.length = N.val := by simp
-  obtain ⟨i, hi, hiv⟩ := usize_sub_ok N 2#usize (by simp; omega)
-  have hiv : i.val = N.val - 2 := by simpa using hiv
-  unfold low.aarch64.aes_cbc.encrypt_rounds
-  simp only [hi, bind_ok]
-  step with core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec as ⟨s, hs, hsl⟩
-  simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
-  rw [encrypt_rounds_loop_eq s _ 0 _ rfl, bind_ok]
-  step*
-  rw [a_post, load_eq, bind_ok, aese_eq, WP.spec_ok, hs, ← getElem!_pos, hiv, List.drop_zero]
-  simp [List.slice]
-  rw [show N.val - 2 - 1 = N.val - 3 by omega]
-
-/-- `aese_chained`'s `AESE` and an `AESMC` of the plaintext block XORed with
-the first round key and the chaining block. -/
-theorem xor_chain (p c k l : BitVec 128) : (c ^^^ l) ^^^ (p ^^^ (k ^^^ l)) = (p ^^^ c) ^^^ k := by
-  apply BitVec.eq_of_getLsbD_eq; intro i hi
-  simp only [BitVec.getLsbD_xor]
-  cases p.getLsbD i <;> cases c.getLsbD i <;> cases k.getLsbD i <;> cases l.getLsbD i <;> rfl
-
-/-- One block of `hw_encrypt`'s chain: `aese_chained` of the chaining block
-and the plaintext block, each XORed with the last round key off the chain,
-then the rounds of `encrypt_rounds`, are the cipher of the plaintext XORed
-with the chaining block, less the last round key. -/
-theorem enc_chain {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) (rk : Std.Array (Std.Array U8 16#usize) N)
-    (p c : BitVec 128) :
-    shiftRows (subBytes ((((rk.val.drop 1).take (N.val - 3)).map (fun k => loadBytes k.val)).foldl aeseMc
-      (mixColumns (shiftRows (subBytes ((c ^^^ (loadBytes rk.val[N.val - 1]!.val)) ^^^
-        (p ^^^ ((loadBytes rk.val[0]!.val) ^^^ (loadBytes rk.val[N.val - 1]!.val))))))) ^^^ (loadBytes rk.val[N.val - 2]!.val))) =
-      evalCipher alg (p ^^^ c) (rk.val.map (fun k => loadBytes k.val)) ^^^ (loadBytes rk.val[N.val - 1]!.val) := by
-  have hnr : 2 ≤ nr alg := by cases alg <;> decide
-  have hl : rk.val.length = nr alg + 1 := by simp [hN]
-  have htake : (rk.val.map (fun k => loadBytes k.val)).take (nr alg - 1) = (loadBytes rk.val[0]!.val) :: ((rk.val.map (fun k => loadBytes k.val)).drop 1).take (N.val - 3) := by
-    obtain ⟨l, hl'⟩ : ∃ l, l = rk.val := ⟨_, rfl⟩
-    rw [← hl'] at hl ⊢
-    cases l with
-    | nil => simp at hl
-    | cons a t => rw [show nr alg - 1 = (N.val - 3) + 1 by omega]; simp
-  rw [xor_chain, evalCipher_fold alg _ (by rw [List.length_map, hl]),
-    show N.val - 1 = nr alg by omega,
-    getElem!_pos (rk.val.map _) (nr alg) (by rw [List.length_map, hl]; omega),
-    List.getElem_map, ← getElem!_pos, BitVec.xor_assoc (shiftRows _),
-    BitVec.xor_self, BitVec.xor_zero, htake, List.foldl_cons, show N.val - 2 = nr alg - 1 by omega,
-    List.map_take, List.map_drop, getElem!_pos (rk.val.map _) (nr alg - 1) (by rw [List.length_map, hl]; omega),
-    List.getElem_map, ← getElem!_pos]
-  rfl
-
-theorem getElem!_of_drop_eq {α : Type _} [Inhabited α] {l l' : List α} {j : Nat} (h : l.drop j = l'.drop j) :
-    l[j]! = l'[j]! := by
-  have := congrArg (fun x => x[0]!) h
-  simpa [List.getElem!_eq_getElem?_getD, List.getElem?_drop] using this
-
-theorem drop_set_succ {α : Type _} (l : List α) (j : Nat) (x : α) :
-    (l.set j x).drop (j + 1) = l.drop (j + 1) := by
-  apply List.ext_getElem (by simp)
-  intro k h1 h2
-  simp only [List.getElem_drop, List.getElem_set]
-  rw [ite_f (by omega)]
-
-private theorem take_set_succ {α : Type _} (l : List α) (j : Nat) (x : α) (hj : j < l.length) :
-    (l.set j x).take (j + 1) = l.take j ++ [x] := by
-  apply List.ext_getElem (by simp; omega)
-  intro k h1 h2
-  simp only [List.getElem_take, List.getElem_set, List.getElem_append]
-  by_cases hk : k < j
-  · rw [dite_eq_left_of_eq_true (eq_true (by simp; omega)), ite_f (by omega)]
-  · rw [dite_eq_right_of_eq_false (eq_false (by simp; omega)), ite_t (by simp at h1; omega)]
-    simp
-
-theorem bvs_storeBytes (q : BitVec 128) : blockBytes (storeBytes q) = leQuad32ToBytes q := store_bytes q
-
-theorem hw_encrypt_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) (key : List (BitVec 8))
-    (rk : Std.Array (Std.Array U8 16#usize) N) (hrk : rk.val.map (fun k => loadBytes k.val) = keyToRoundKeys alg (seqNat8ToSeqNat32LE key))
-    (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
-    low.aarch64.aes_cbc.hw_encrypt rk iv blocks ⦃ r =>
-      r.val.flatMap blockBytes = cbcEncrypt alg key (blockBytes iv) (blocks.val.flatMap blockBytes) ⦄ := by
-  have hnr : 2 ≤ nr alg := by cases alg <;> decide
-  have hl : rk.val.length = N.val := by simp
-  obtain ⟨i, hi, hiv⟩ := usize_sub_ok N 1#usize (by simp; omega)
-  have hiv : i.val = N.val - 1 := by simpa using hiv
-  unfold low.aarch64.aes_cbc.hw_encrypt
-  simp only [hi, bind_ok, load_eq, core.core_arch.arm_shared.neon.generated.veorq_u8]
-  step as ⟨last, hlast⟩
-  step as ⟨k0, hk0⟩
-  rw [← getElem!_pos, hiv] at hlast
-  rw [← getElem!_pos] at hk0
-  subst hlast hk0
-  unfold low.aarch64.aes_cbc.hw_encrypt_loop
-  apply range_loop _ (Slice.len blocks)
-    (fun j (st : Slice (Std.Array U8 16#usize) × V) =>
-      st.1.val.length = blocks.val.length ∧ st.1.val.drop j = blocks.val.drop j ∧
-      ∃ cB : List (BitVec 8), cB.length = 16 ∧ st.2 = leBytesToQuad32 cB ^^^ (loadBytes rk.val[N.val - 1]!.val) ∧
-        cbcEncrypt alg key (blockBytes iv) (blocks.val.flatMap blockBytes) =
-          (st.1.val.take j).flatMap blockBytes ++ cbcEncrypt alg key cB ((blocks.val.drop j).flatMap blockBytes))
-  · rintro it ⟨bl, y⟩ he hlt ⟨hlen, hdrop, cB, hcB, hy, hW⟩
-    simp only at hlen hdrop hy hW
-    have hlt : it.start.val < blocks.val.length := by simpa [he] using hlt
-    unfold low.aarch64.aes_cbc.hw_encrypt_loop.body
-    step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-    subst ho
-    step as ⟨a, ha⟩
-    rw [← getElem!_pos, getElem!_of_drop_eq hdrop] at ha
-    subst ha
-    simp only [load_eq, core.core_arch.arm_shared.neon.generated.veorq_u8,
-      low.aarch64.aes_cbc.aese_chained, aese_eq, aesmc_eq, bind_ok, hy]
-    step with encrypt_rounds_spec (N := N) (by omega) as ⟨y1, hy1⟩
-    rw [enc_chain alg hN rk] at hy1
-    simp only [store_eq, bind_ok, hy1, BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
-    step as ⟨s', hs'⟩
-    refine ⟨it', (s', _), rfl, hst, by rw [hen, he], ?_⟩
-    have hp : blocks.val.drop it.start.val =
-        blocks.val[it.start.val]! :: blocks.val.drop (it.start.val + 1) := by
-      rw [List.drop_eq_getElem_cons hlt, getElem!_pos]
-    rw [hs', Slice.set_val_eq]
-    refine ⟨by simp [hlen], by rw [drop_set_succ, ← List.drop_drop, hdrop, List.drop_drop],
-      leQuad32ToBytes (evalCipher alg (loadBytes (blocks.val[it.start.val]!).val ^^^ leBytesToQuad32 cB)
-        (rk.val.map fun k => loadBytes k.val)),
-      length_leQuad32ToBytes _, ?_, ?_⟩
-    · simp only [leBytesToQuad32_leQuad32ToBytes']
-    · rw [hW, take_set_succ _ _ _ (by omega), hp, List.flatMap_cons, cbcEncrypt_cons _ _ _ _ _ (by simp),
-        aesBlock_eq _ _ _ _ (by simp) hcB, List.flatMap_append, List.append_assoc]
-      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, bvs_storeBytes, aesEncrypt, hrk]
-      rfl
-  · rintro it ⟨bl, y⟩ he hst ⟨hlen, hdrop, cB, hcB, hy, hW⟩
-    simp only at hlen hdrop hy hW
-    have hst : it.start.val = blocks.val.length := by simpa [he] using hst
-    unfold low.aarch64.aes_cbc.hw_encrypt_loop.body
-    step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-    subst ho
-    simp only [WP.spec_ok]
-    refine ⟨bl, rfl, ?_⟩
-    rw [hW, hst, List.drop_length, List.flatMap_nil, cbcEncrypt_nil, List.append_nil,
-      List.take_of_length_le (by omega)]
-  · rfl
-  · simp
-  · refine ⟨rfl, rfl, blockBytes iv, by simp, by simp [loadBytes], by simp⟩
+private theorem cbc_flat (l : List (Std.Array U8 16#usize)) :
+    l.flatMap (fun b => bvs b.val) = (l.flatMap (fun b => b.val)).map (·.bv) := by
+  simp [bvs, List.map_flatMap]
 
 namespace vpaes
 open low.aarch64.vpaes_armv8
 
-theorem ctr32Is (alg : Algorithm) (kw : List (BitVec 32)) :
-    Ctr32Is VpaesKey.Insts.RindLowGenericCtrCtr32 alg kw ⟨alg,kw⟩ := by
-  intro iv bs
-  simp only [VpaesKey.Insts.RindLowGenericCtrCtr32.ctr32,
-    VpaesKey.ctr32, WP.spec_ok, blocks_length, true_and]
-  exact fun i hi => blocks_read bs _ i hi
+theorem KeyIs.ctr32Is {alg kw k} (h : KeyIs alg kw k) :
+    Ctr32Is VpaesKey.Insts.RindLowGenericCtrCtr32 alg kw k := fun iv bs hn =>
+  h.ctr32 iv bs hn
 
-theorem cbc_spec (d : Bool) (alg : Algorithm) (key : List (BitVec 8))
-    (iv : Block) (bs : Slice Block) :
-    applyMode (if d then .dec else .enc) alg (seqNat8ToSeqNat32LE key) iv bs ⦃ r =>
+private theorem bvs_iv (iv : Block) : bvs iv.val = leQuad32ToBytes (loadBytes iv.val) :=
+  (rind.modes.leQuad32ToBytes_leBytesToQuad32 _ (by simp)).symm
+
+theorem cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) {k : VpaesKey}
+    (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Block) (bs : Slice Block)
+    (hn : 16 * bs.length ≤ Usize.max / 2) :
+    VpaesKey.cbc_encrypt k iv bs ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
-        (if d then cbcDecrypt else cbcEncrypt) alg key (bvs iv.val) (bs.val.flatMap fun b => bvs b.val) ⦄ := by
-  have flat (l : List Block) : l.flatMap (fun b => bvs b.val) = (l.flatMap (·.val)).map (·.bv) := by
-    simp [bvs, List.map_flatMap]
-  have h : bvs iv.val = leQuad32ToBytes (loadBytes iv.val) :=
-    (rind.modes.leQuad32ToBytes_leBytesToQuad32 _ (by simp)).symm
-  cases d <;> simp only [Bool.false_eq_true, ↓reduceIte, applyMode, VpaesKey.cbc_encrypt,
-    VpaesDecKey.cbc_decrypt, WP.spec_ok, flat, h]
-  · refine rind.modes.cbc_encrypt_chain alg key _ (fun _ => rfl) _ _ _ (blocks_length _ _) ?_
-    intro i hi
-    rw [show loadBytes _ = _ from blocks_read bs _ i hi, chain]
-    cases i with
-    | zero => rfl
-    | succ i =>
-      rw [ite_eq_right (by omega), Nat.add_sub_cancel, show loadBytes _ = _ from blocks_read bs _ i (by
-        change i < bs.val.length; omega)]
-      rfl
-  · exact rind.modes.cbc_decrypt_chain alg key _ (fun _ => rfl) _ _ _ (blocks_length _ _)
-      (fun i hi => blocks_read bs _ i hi)
+        cbcEncrypt alg key (bvs iv.val) (bs.val.flatMap fun b => bvs b.val) ⦄ := by
+  apply WP.spec_mono (h.cbc_encrypt iv bs hn)
+  rintro r ⟨hl, hr⟩
+  rw [cbc_flat, cbc_flat, bvs_iv]
+  exact rind.modes.cbc_encrypt_chain alg key _ (fun _ => rfl) _ _ _ hl hr
+
+theorem cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) {k : VpaesDecKey}
+    (h : DecKeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Block) (bs : Slice Block)
+    (hn : 16 * bs.length ≤ Usize.max / 2) :
+    VpaesDecKey.cbc_decrypt k iv bs ⦃ r =>
+      r.val.flatMap (fun b => bvs b.val) =
+        cbcDecrypt alg key (bvs iv.val) (bs.val.flatMap fun b => bvs b.val) ⦄ := by
+  apply WP.spec_mono (h.cbc_decrypt iv bs hn)
+  rintro r ⟨hl, hr⟩
+  rw [cbc_flat, cbc_flat, bvs_iv]
+  exact rind.modes.cbc_decrypt_chain alg key _ (fun _ => rfl) _ _ _ hl hr
 
 end vpaes
 
-/-! ## CBC -/
+open aesFfi (keyList cbcRun)
+
+/-- What the CBC encryption routine stores chains as SP 800-38A's mode does. -/
+private theorem cbc_encrypt_bytes {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1)
+    (key : List (BitVec 8)) (rk : Keys N) (hrk : keyList rk = keyToRoundKeys alg (seqNat8ToSeqNat32LE key))
+    (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    {rust : Result (Slice (Std.Array U8 16#usize))} (run : rust ⦃ r => r.length = blocks.length ∧
+      ∀ i < blocks.length, loadBytes r.val[i]!.val = (cbcRun (nr alg) iv rk blocks).output false i ⦄) :
+    rust ⦃ r => r.val.flatMap (fun b => bvs b.val) =
+      cbcEncrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
+  have e (x : BitVec 128) : aesBlock.result false (nr alg) x (keyList rk) =
+      aesEncrypt alg (seqNat8ToSeqNat32LE key) x := by rw [cipher_eq alg hN, hrk, aesEncrypt]
+  apply WP.spec_mono run
+  rintro r ⟨len, hr⟩
+  have hiv : bvs iv.val = leQuad32ToBytes (loadBytes iv.val) :=
+    (rind.modes.leQuad32ToBytes_leBytesToQuad32 _ (by simp)).symm
+  simp only [cbc_flat, hiv]
+  refine rind.modes.cbc_encrypt_chain alg key _ e blocks.val r.val (loadBytes iv.val) len fun i hi => ?_
+  rw [hr i hi]
+  cases i with
+  | zero => rfl
+  | succ i =>
+    rw [ite_eq_right (by omega), Nat.add_sub_cancel, hr i (Nat.lt_of_succ_lt hi)]
+    rfl
+
+private theorem cbc_decrypt_bytes {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1)
+    (key : List (BitVec 8)) {rk : Keys N}
+    (hrk : (keyList rk).reverse = eqInvRoundKeys alg (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)))
+    (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    {rust : Result (Slice (Std.Array U8 16#usize))} (run : rust ⦃ r => r.length = blocks.length ∧
+      ∀ i < blocks.length, loadBytes r.val[i]!.val = (cbcRun (nr alg) iv rk blocks).output true i ⦄) :
+    rust ⦃ r => r.val.flatMap (fun b => bvs b.val) =
+      cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
+  have e (x : BitVec 128) : aesBlock.result true (nr alg) x (keyList rk) =
+      aesDecrypt alg (seqNat8ToSeqNat32LE key) x := by rw [inverse_eq alg hN, hrk, aesDecrypt]
+  apply WP.spec_mono run
+  rintro r ⟨len, hr⟩
+  have hiv : bvs iv.val = leQuad32ToBytes (loadBytes iv.val) :=
+    (rind.modes.leQuad32ToBytes_leBytesToQuad32 _ (by simp)).symm
+  simp only [cbc_flat, hiv]
+  refine rind.modes.cbc_decrypt_chain alg key _ e blocks.val r.val (loadBytes iv.val) len fun i hi => ?_
+  rw [hr i hi]
+  cases i <;> rfl
+
+private theorem object_fits {n : Nat} (h : n ≤ Usize.max / 2) : n < 2 ^ 63 := by
+  rcases Usize.bounds_eq with e | e <;> rw [e] at h <;> simp [U32.max_eq, U64.max_eq] at h <;> omega
 
 /-- `low::aarch64::aes_cbc::encrypt` is SP 800-38A's CBC encryption of the
 blocks, chained from `iv`. -/
 theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)
-    (hk : AesIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hk : AesIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    (hn : 16 * blocks.length ≤ Usize.max / 2) :
     low.aarch64.aes_cbc.encrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcEncrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
-  rcases hk.2 with h | rfl
+  have fit := object_fits hn
+  rcases hk.2 with h | ⟨vk, rfl, hvk⟩
   · obtain ⟨hwk, rfl, hwk_is⟩ := h
     cases hwk with
     | Aes128 k =>
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.encrypt, low.aarch64.aes.AesKey128.impl.round_keys, bind_ok]
-      exact hw_encrypt_spec .AES_128 (by simp [nr]) key k.round_keys (by simp [hrk, Function.comp_def]) iv blocks
+      exact cbc_encrypt_bytes .AES_128 rfl key k.round_keys (by simp [keyList, hrk, Function.comp_def]) iv blocks <|
+        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes128CbcEncrypt iv k.round_keys blocks fit)) fit
+          (by shape) (by shape) (by shape) (by shape) (by shape)
     | Aes192 k =>
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.encrypt, low.aarch64.aes.AesKey192.impl.round_keys, bind_ok]
-      exact hw_encrypt_spec .AES_192 (by simp [nr]) key k.round_keys (by simp [hrk, Function.comp_def]) iv blocks
+      exact cbc_encrypt_bytes .AES_192 rfl key k.round_keys (by simp [keyList, hrk, Function.comp_def]) iv blocks <|
+        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes192CbcEncrypt iv k.round_keys blocks fit)) fit
+          (by shape) (by shape) (by shape) (by shape) (by shape)
     | Aes256 k =>
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.encrypt, low.aarch64.aes.AesKey256.impl.round_keys, bind_ok]
-      exact hw_encrypt_spec .AES_256 (by simp [nr]) key k.round_keys (by simp [hrk, Function.comp_def]) iv blocks
-  · exact vpaes.cbc_spec false alg key iv blocks
+      exact cbc_encrypt_bytes .AES_256 rfl key k.round_keys (by simp [keyList, hrk, Function.comp_def]) iv blocks <|
+        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes256CbcEncrypt iv k.round_keys blocks fit)) fit
+          (by shape) (by shape) (by shape) (by shape) (by shape)
+  · exact vpaes.cbc_encrypt_spec alg key hvk iv blocks hn
 
-theorem decrypt_rounds_loop_eq (s : Slice (Std.Array U8 16#usize)) (n : Nat) :
-    ∀ i b, s.val.length - i = n →
-      low.aarch64.aes_cbc.decrypt_rounds_loop ⟨s, i⟩ b = ok (((s.val.drop i).map (fun k => loadBytes k.val)).foldl aesdImc' b) := by
-  induction n with
-  | zero =>
-    intro i b hn
-    unfold low.aarch64.aes_cbc.decrypt_rounds_loop
-    rw [loop_done (z := b)]
-    · simp [List.drop_eq_nil_of_le (show s.val.length ≤ i by omega)]
-    · simp only [low.aarch64.aes_cbc.decrypt_rounds_loop.body, core.slice.iter.IteratorSliceIter.next]
-      rw [dite_eq_right (by simp [Slice.len]; omega)]
-      simp
-  | succ n ih =>
-    intro i b hn
-    have hi : i < s.val.length := by omega
-    unfold low.aarch64.aes_cbc.decrypt_rounds_loop
-    rw [loop_cont (y := (⟨s, i + 1⟩, aesdImc' b (loadBytes s.val[i].val)))]
-    · rw [List.drop_eq_getElem_cons hi, List.map_cons, List.foldl_cons]
-      exact ih (i + 1) _ (by omega)
-    · simp only [low.aarch64.aes_cbc.decrypt_rounds_loop.body, core.slice.iter.IteratorSliceIter.next]
-      rw [dite_eq_left (by simp [Slice.len]; omega)]
-      simp [load_eq, core.core_arch.arm_shared.neon.generated.vaesimcq_u8,
-        core.core_arch.arm_shared.neon.generated.vaesdq_u8, aesdImc']
-      rfl
+/-- `low::aarch64::aes_cbc::decrypt` is SP 800-38A's CBC decryption of the
+blocks, chained from `iv`. -/
+theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey)
+    (hk : AesDecIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    (hn : 16 * blocks.length ≤ Usize.max / 2) :
+    low.aarch64.aes_cbc.decrypt k iv blocks ⦃ r =>
+      r.val.flatMap (fun b => bvs b.val) =
+        cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
+  have fit := object_fits hn
+  rcases hk.2 with h | ⟨vk, rfl, hvk⟩
+  · obtain ⟨hwk, rfl, hwk_is⟩ := h
+    cases hwk with
+    | Aes128 k =>
+      obtain ⟨rfl, hrk⟩ := hwk_is
+      simp only [low.aarch64.aes_cbc.decrypt]
+      exact cbc_decrypt_bytes .AES_128 rfl key (load_dec_keys hrk) iv blocks <|
+        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes128CbcDecrypt iv k blocks fit)) fit
+          (by shape) (by shape) (by shape) (by shape) (by shape)
+    | Aes192 k =>
+      obtain ⟨rfl, hrk⟩ := hwk_is
+      simp only [low.aarch64.aes_cbc.decrypt]
+      exact cbc_decrypt_bytes .AES_192 rfl key (load_dec_keys hrk) iv blocks <|
+        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes192CbcDecrypt iv k blocks fit)) fit
+          (by shape) (by shape) (by shape) (by shape) (by shape)
+    | Aes256 k =>
+      obtain ⟨rfl, hrk⟩ := hwk_is
+      simp only [low.aarch64.aes_cbc.decrypt]
+      exact cbc_decrypt_bytes .AES_256 rfl key (load_dec_keys hrk) iv blocks <|
+        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes256CbcDecrypt iv k blocks fit)) fit
+          (by shape) (by shape) (by shape) (by shape) (by shape)
+  · exact vpaes.cbc_decrypt_spec alg key hvk iv blocks hn
 
-/-- The inverse cipher's rounds as `AESD` and `AESIMC` run them, all but the
-last round key's XOR. -/
-def decRounds {N : Usize} (rk : Std.Array (Std.Array U8 16#usize) N) (x : BitVec 128) : BitVec 128 :=
-  invSubBytes (invShiftRows (((rk.val.take (N.val - 2)).map (fun k => loadBytes k.val)).foldl aesdImc' x ^^^ loadBytes rk.val[N.val - 2]!.val))
-
-theorem decrypt_rounds_spec {N : Usize} (hN : 2 ≤ N.val) (rk : Std.Array (Std.Array U8 16#usize) N) (b : V) :
-    low.aarch64.aes_cbc.decrypt_rounds rk b ⦃ r => r = decRounds rk b ⦄ := by
-  have hl : rk.val.length = N.val := by simp
-  obtain ⟨i, hi, hiv⟩ := usize_sub_ok N 2#usize (by simp; omega)
-  have hiv : i.val = N.val - 2 := by simpa using hiv
-  unfold low.aarch64.aes_cbc.decrypt_rounds
-  simp only [hi, bind_ok]
-  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec as ⟨s, hs, hsl⟩
-  simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
-  rw [decrypt_rounds_loop_eq s _ 0 _ rfl, bind_ok]
-  step*
-  simp only [load_eq, bind_ok, core.core_arch.arm_shared.neon.generated.vaesdq_u8, WP.spec_ok]
-  rw [a_post, hs, ← getElem!_pos, hiv, List.drop_zero, decRounds]
-  simp [List.slice]
-
-/-- `decRounds` and the last round key's XOR are FIPS 197's decryption under
-the key whose `KeyExpansionEIC` round keys are `rk` reversed. -/
-theorem decRounds_eq {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) (kw : List (BitVec 32))
-    (rk : Std.Array (Std.Array U8 16#usize) N) (hrk : (rk.val.map (fun k => loadBytes k.val)).reverse = eqInvRoundKeys alg (keyToRoundKeys alg kw)) (x : BitVec 128) :
-    decRounds rk x ^^^ (loadBytes rk.val[N.val - 1]!.val) = aesDecrypt alg kw x := by
-  have hl : rk.val.length = nr alg + 1 := by simp [hN]
-  rw [aesDecrypt, ← hrk, eqInvCipher_fold alg _ (by rw [List.length_map, hl]), decRounds, show N.val - 2 = nr alg - 1 by omega,
-    show N.val - 1 = nr alg by omega, List.map_take,
-    getElem!_pos (rk.val.map _) (nr alg - 1) (by rw [List.length_map, hl]; omega),
-    getElem!_pos (rk.val.map _) (nr alg) (by rw [List.length_map, hl]; omega),
-    List.getElem_map, List.getElem_map, ← getElem!_pos, ← getElem!_pos]
-
-theorem decrypt_round_8_spec (b : Std.Array V 8#usize) (k : BitVec 128) :
-    low.aarch64.aes_cbc.decrypt_round_8 b k ⦃ r => ∀ i < 8, r.val[i]! = aesdImc' b.val[i]! k ⦄ := by
-  unfold low.aarch64.aes_cbc.decrypt_round_8 low.aarch64.aes_cbc.decrypt_round_8_loop
-  apply range_loop _ 8#usize
-    (fun j (b' : Std.Array V 8#usize) => ∀ i < 8, b'.val[i]! = if i < j then aesdImc' b.val[i]! k else b.val[i]!)
-  · intro it b' he hlt hP
-    have hlt : it.start.val < 8 := by simpa using hlt
-    unfold low.aarch64.aes_cbc.decrypt_round_8_loop.body
-    step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-    subst ho
-    simp only [core.core_arch.arm_shared.neon.generated.vaesimcq_u8,
-      core.core_arch.arm_shared.neon.generated.vaesdq_u8, bind_ok]
-    step*
-    refine ⟨it', _, rfl, hst, by rw [hen, he], ?_⟩
-    intro i hi
-    rw [a_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega)]
-    by_cases h1 : it.start.val = i
-    · subst h1
-      rw [ite_t rfl, ite_t (by omega), uxt_post, ← getElem!_pos, hP _ hlt, ite_f (by omega)]
-      rfl
-    · rw [ite_f h1, hP _ hi]
-      by_cases h2 : i < it.start.val
-      · rw [ite_t h2, ite_t (by omega)]
-      · rw [ite_f h2, ite_f (by omega)]
-  · intro it b' he hst hP
-    unfold low.aarch64.aes_cbc.decrypt_round_8_loop.body
-    step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-    subst ho
-    simp only [WP.spec_ok]
-    refine ⟨b', rfl, ?_⟩
-    intro i hi
-    rw [hP _ hi, ite_t (by simp at hst; omega)]
-  · rfl
-  · simp
-  · intro i hi; simp
-
-/-- `decrypt_8` decrypts eight blocks, each XORed with the one before it, the
-first with `prev`, and returns the last ciphertext block. -/
-theorem decrypt_8_spec {N : Usize} (hN : 3 ≤ N.val) (rk : Std.Array (Std.Array U8 16#usize) N) (prev : V)
-    (chunk : Std.Array (Std.Array U8 16#usize) 8#usize) :
-    low.aarch64.aes_cbc.decrypt_8 rk prev chunk ⦃ next chunk' =>
-      next = loadBytes (chunk.val[7]!).val ∧
-      ∀ j < 8, chunk'.val[j]! = storeBytes (decRounds rk (loadBytes (chunk.val[j]!).val) ^^^
-        ((loadBytes rk.val[N.val - 1]!.val) ^^^ if j = 0 then prev else loadBytes (chunk.val[j - 1]!).val)) ⦄ := by
-  have hl : rk.val.length = N.val := by simp
-  obtain ⟨i, hi, hiv⟩ := usize_sub_ok N 1#usize (by simp; omega)
-  have hiv : i.val = N.val - 1 := by simpa using hiv
-  obtain ⟨i1, hi1, hi1v⟩ := usize_sub_ok N 2#usize (by simp; omega)
-  have hi1v : i1.val = N.val - 2 := by simpa using hi1v
-  unfold low.aarch64.aes_cbc.decrypt_8
-  simp only [hi, hi1, bind_ok]
-  step as ⟨last, hlast⟩
-  rw [← getElem!_pos, hiv] at hlast
-  subst hlast
-  rw [load_eq, bind_ok]
-  -- The eight ciphertext blocks.
-  apply WP.spec_bind (Pₘ := fun b1 : Std.Array V 8#usize => ∀ j < 8, b1.val[j]! = loadBytes (chunk.val[j]!).val)
-  · unfold low.aarch64.aes_cbc.decrypt_8_loop0
-    apply range_loop _ 8#usize (fun r (b' : Std.Array V 8#usize) =>
-      ∀ j < 8, b'.val[j]! = if j < r then loadBytes (chunk.val[j]!).val else prev)
-    · intro it b' he hlt hP
-      have hlt : it.start.val < 8 := by simpa using hlt
-      unfold low.aarch64.aes_cbc.decrypt_8_loop0.body
-      step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-      subst ho
-      simp only [load_eq, bind_ok]
-      step*
-      refine ⟨it', _, rfl, hst, by rw [hen, he], ?_⟩
-      intro j hj
-      rw [a1_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega)]
-      by_cases h1 : it.start.val = j
-      · subst h1
-        rw [ite_t rfl, ite_t (by omega), a_post, ← getElem!_pos]
-      · rw [ite_f h1, hP _ hj]
-        by_cases h2 : j < it.start.val
-        · rw [ite_t h2, ite_t (by omega)]
-        · rw [ite_f h2, ite_f (by omega)]
-    · intro it b' he hst hP
-      unfold low.aarch64.aes_cbc.decrypt_8_loop0.body
-      step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      refine ⟨b', rfl, ?_⟩
-      intro j hj
-      rw [hP _ hj, ite_t (by simp at hst; omega)]
-    · rfl
-    · simp
-    · intro j hj
-      rw [Array.repeat_val, List.getElem!_eq_getElem?_getD, List.getElem?_replicate]
-      simp [hj]
-  intro b1 hb1
-  step as ⟨next, hnext⟩
-  rw [← getElem!_pos, hb1 7 (by decide)] at hnext
-  subst hnext
-  -- Their rounds but the last.
-  apply WP.spec_bind (Pₘ := fun b2 : Std.Array V 8#usize =>
-    ∀ j < 8, b2.val[j]! = ((rk.val.take (N.val - 2)).map (fun k => loadBytes k.val)).foldl aesdImc' (loadBytes (chunk.val[j]!).val))
-  · unfold low.aarch64.aes_cbc.decrypt_8_loop1
-    apply range_loop _ i1 (fun r (b' : Std.Array V 8#usize) =>
-      ∀ j < 8, b'.val[j]! = ((rk.val.take r).map (fun k => loadBytes k.val)).foldl aesdImc' (loadBytes (chunk.val[j]!).val))
-    · intro it b' he hlt hP
-      unfold low.aarch64.aes_cbc.decrypt_8_loop1.body
-      step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-      subst ho
-      step as ⟨a, ha⟩
-      subst ha
-      simp only [load_eq, bind_ok]
-      step with decrypt_round_8_spec as ⟨b3, hb3⟩
-      refine ⟨it', b3, rfl, hst, by rw [hen, he], ?_⟩
-      intro j hj
-      rw [hb3 j hj, hP j hj, List.take_add_one, List.map_append, List.foldl_append,
-        List.getElem?_eq_getElem (show it.start.val < rk.val.length by rw [← he] at hlt; omega)]
-      rfl
-    · intro it b' he hst hP
-      unfold low.aarch64.aes_cbc.decrypt_8_loop1.body
-      step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      refine ⟨b', rfl, ?_⟩
-      intro j hj
-      rw [hP j hj, hst, hi1v]
-    · rfl
-    · simp
-    · intro j hj; simp [hb1 j hj]
-  intro b2 hb2
-  -- The last round's `AESD` and the chaining XOR, backwards.
-  apply WP.spec_bind (Pₘ := fun c' : Std.Array (Std.Array U8 16#usize) 8#usize =>
-    ∀ j < 8, c'.val[j]! = storeBytes (decRounds rk (loadBytes (chunk.val[j]!).val) ^^^
-      ((loadBytes rk.val[N.val - 1]!.val) ^^^ if j = 0 then prev else loadBytes (chunk.val[j - 1]!).val)))
-  swap
-  · intro c' hc'
-    simp only [WP.spec_ok]
-    exact ⟨rfl, hc'⟩
-  unfold low.aarch64.aes_cbc.decrypt_8_loop2
-  apply range_loop _ 8#usize (fun r (c' : Std.Array (Std.Array U8 16#usize) 8#usize) =>
-    ∀ j < 8, c'.val[j]! = if 8 - r ≤ j then storeBytes (decRounds rk (loadBytes (chunk.val[j]!).val) ^^^
-        ((loadBytes rk.val[N.val - 1]!.val) ^^^ if j = 0 then prev else loadBytes (chunk.val[j - 1]!).val))
-      else chunk.val[j]!)
-  · intro it c' he hlt hP
-    have hlt : it.start.val < 8 := by simpa using hlt
-    unfold low.aarch64.aes_cbc.decrypt_8_loop2.body
-    step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-    subst ho
-    step as ⟨j, hj⟩
-    have hj : j.val = 7 - it.start.val := by simpa using hj
-    apply WP.spec_bind (Pₘ := fun chain : V => chain = if j.val = 0 then prev else loadBytes (chunk.val[j.val - 1]!).val)
-    · by_cases hz : j = 0#usize
-      · have : j.val = 0 := by simp [hz]
-        rw [ite_t hz, WP.spec_ok, ite_t this]
-      · have : j.val ≠ 0 := fun h => hz (by scalar_tac)
-        rw [ite_f hz, ite_f this]
-        step as ⟨j1, hj1⟩
-        step as ⟨a, ha⟩
-        rw [← getElem!_pos, hP _ (by omega), ite_f (by omega), hj1] at ha
-        subst ha
-        rw [load_eq, WP.spec_ok]
-    intro chain hchain
-    step as ⟨u, hu⟩
-    step as ⟨u1, hu1⟩
-    rw [← getElem!_pos, hb2 _ (by omega)] at hu
-    rw [← getElem!_pos, hi1v] at hu1
-    subst hu hu1
-    simp only [load_eq, core.core_arch.arm_shared.neon.generated.vaesdq_u8,
-      core.core_arch.arm_shared.neon.generated.veorq_u8, store_eq, bind_ok]
-    step as ⟨c2, hc2⟩
-    refine ⟨it', c2, rfl, hst, by rw [hen, he], ?_⟩
-    intro k hk
-    rw [hc2, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega)]
-    by_cases h1 : j.val = k
-    · subst h1
-      rw [ite_t rfl, ite_t (show 8 - (it.start.val + 1) ≤ j.val by omega), hchain, decRounds]
-    · rw [ite_f h1, hP _ hk]
-      by_cases h2 : 8 - it.start.val ≤ k
-      · rw [ite_t h2, ite_t (show 8 - (it.start.val + 1) ≤ k by omega)]
-      · rw [ite_f h2, ite_f (show ¬ 8 - (it.start.val + 1) ≤ k by omega)]
-  · intro it c' he hst hP
-    unfold low.aarch64.aes_cbc.decrypt_8_loop2.body
-    step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-    subst ho
-    simp only [WP.spec_ok]
-    refine ⟨c', rfl, ?_⟩
-    intro j hj
-    rw [hP _ hj, ite_t (show 8 - it.start.val ≤ j by simp at hst; omega)]
-  · rfl
-  · simp
-  · intro j hj
-    have : ¬ 8 ≤ j := by omega
-    simp [this]
-
-theorem leQuad32ToBytes_leBytesToQuad32 (l : List (BitVec 8)) (hl : l.length = 16) :
-    leQuad32ToBytes (leBytesToQuad32 l) = l := by
-  apply List.ext_getElem (by rw [length_leQuad32ToBytes, hl])
-  intro i h1 h2
-  rw [length_leQuad32ToBytes] at h1
-  rw [← getElem!_pos, ← getElem!_pos, leQuad32ToBytes_getElem! _ h1, byte_leBytesToQuad32 _ h1]
-
-theorem zipWith_leQuad32ToBytes (q : BitVec 128) (c : List (BitVec 8)) (hc : c.length = 16) :
-    List.zipWith (· ^^^ ·) (leQuad32ToBytes q) c = leQuad32ToBytes (q ^^^ leBytesToQuad32 c) := by
-  rw [← leQuad32ToBytes_leBytesToQuad32 (List.zipWith _ _ _) (by simp [length_leQuad32ToBytes, hc]),
-    leBytesToQuad32_zipWith _ _ (length_leQuad32ToBytes q) hc, leBytesToQuad32_leQuad32ToBytes']
-
-theorem loadBytes_eq (a : Std.Array U8 16#usize) : loadBytes a.val = leBytesToQuad32 (blockBytes a) := rfl
-
-/-- One block of CBC decryption: `decRounds`, then the XOR with the last
-round key and the chaining block `cB`. -/
-theorem dec_block {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) (key : List (BitVec 8))
-    (rk : Std.Array (Std.Array U8 16#usize) N)
-    (hrk : (rk.val.map (fun k => loadBytes k.val)).reverse = eqInvRoundKeys alg (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)))
-    (a : Std.Array U8 16#usize) (cB rest : List (BitVec 8)) (hcB : cB.length = 16) :
-    blockBytes (storeBytes (decRounds rk (loadBytes a.val) ^^^ ((loadBytes rk.val[N.val - 1]!.val) ^^^ leBytesToQuad32 cB))) ++
-      cbcDecrypt alg key (blockBytes a) rest = cbcDecrypt alg key cB (blockBytes a ++ rest) := by
-  rw [cbcDecrypt_cons _ _ _ _ _ (bvs_length_16 a), aesBlockDecrypt, zipWith_leQuad32ToBytes _ _ hcB,
-    bvs_storeBytes, ← BitVec.xor_assoc, decRounds_eq alg hN _ rk hrk, loadBytes_eq]
-
-/-- A run of blocks of CBC decryption, each chained from the one before it,
-the first from `cB`. -/
-theorem dec_chain {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) (key : List (BitVec 8))
-    (rk : Std.Array (Std.Array U8 16#usize) N)
-    (hrk : (rk.val.map (fun k => loadBytes k.val)).reverse = eqInvRoundKeys alg (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)))
-    (R : List (BitVec 8)) :
-    ∀ (xs ds : List (Std.Array U8 16#usize)) (cB : List (BitVec 8)), cB.length = 16 →
-      ds.length = xs.length →
-      (∀ j < xs.length, ds[j]! = storeBytes (decRounds rk (loadBytes (xs[j]!).val) ^^^
-        ((loadBytes rk.val[N.val - 1]!.val) ^^^ if j = 0 then leBytesToQuad32 cB else loadBytes (xs[j - 1]!).val))) →
-      ds.flatMap blockBytes ++ cbcDecrypt alg key ((cB :: xs.map blockBytes).getLast (by simp)) R =
-        cbcDecrypt alg key cB (xs.flatMap blockBytes ++ R)
-  | [], ds, cB, _, hl, _ => by
-    rw [List.length_nil, List.length_eq_zero_iff] at hl
-    subst hl
-    simp
-  | a :: xs, [], cB, _, hl, _ => by simp at hl
-  | a :: xs, d :: ds, cB, hcB, hl, hd => by
-    have h0 : d = storeBytes (decRounds rk (loadBytes a.val) ^^^ ((loadBytes rk.val[N.val - 1]!.val) ^^^ leBytesToQuad32 cB)) := by
-      simpa using hd 0 (by simp)
-    have ih := dec_chain alg hN key rk hrk R xs ds (blockBytes a) (bvs_length_16 a) (by simpa using hl) (by
-      intro j hj
-      have := hd (j + 1) (by simp; omega)
-      cases j with
-      | zero => simpa [loadBytes_eq] using this
-      | succ j => simpa using this)
-    rw [List.flatMap_cons, List.flatMap_cons, List.append_assoc, List.append_assoc,
-      ← dec_block alg hN key rk hrk a cB _ hcB, ← ih, h0]
-    simp only [List.map_cons, List.getLast_cons_cons]
-
-/-- Eight blocks of CBC decryption xs `decrypt_8_spec` gives them. -/
-theorem dec_chunk {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) (key : List (BitVec 8))
-    (rk : Std.Array (Std.Array U8 16#usize) N)
-    (hrk : (rk.val.map (fun k => loadBytes k.val)).reverse = eqInvRoundKeys alg (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)))
-    (ch ch' : Std.Array (Std.Array U8 16#usize) 8#usize) (cB : List (BitVec 8)) (hcB : cB.length = 16)
-    (R : List (BitVec 8))
-    (h : ∀ j < 8, ch'.val[j]! = storeBytes (decRounds rk (loadBytes (ch.val[j]!).val) ^^^
-        ((loadBytes rk.val[N.val - 1]!.val) ^^^ if j = 0 then leBytesToQuad32 cB else loadBytes (ch.val[j - 1]!).val))) :
-    ch'.val.flatMap blockBytes ++ cbcDecrypt alg key (blockBytes ch.val[7]!) R =
-      cbcDecrypt alg key cB (ch.val.flatMap blockBytes ++ R) := by
-  rw [← dec_chain alg hN key rk hrk R ch.val ch'.val cB hcB (by simp) (by simpa using h)]
-  have : (cB :: ch.val.map blockBytes).getLast (by simp) = blockBytes ch.val[7]! := by
-    rw [List.getLast_eq_getElem, getElem!_pos ch.val 7 (by simp)]
-    simp
-  rw [this]
-
-/-- The chunks `as_chunks_mut` splits off are the slice's start. -/
+/-! The generic chunk lemmas are shared by the long GCM proof. -/
 theorem flatMap_chunks {T : Type} [Inhabited T] {M : Usize} :
     ∀ (cs : List (Std.Array T M)) (s : List T),
       (∀ i < cs.length, (cs[i]!).val = (s.drop (i * M.val)).take M.val) →
@@ -688,163 +291,8 @@ theorem length_flatMap_val {T : Type} {M : Usize} (cs : List (Std.Array T M)) :
     (cs.flatMap (·.val)).length = cs.length * M.val := by
   induction cs with
   | nil => simp
-  | cons c cs ih =>
-    rw [List.flatMap_cons, List.length_append, ih, c.property, List.length_cons, Nat.succ_mul, Nat.add_comm]
+  | cons c cs ih => simp [ih, c.property, Nat.add_mul, Nat.one_mul, Nat.add_comm]
 
-theorem hw_decrypt_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) (key : List (BitVec 8))
-    (rk : Std.Array (Std.Array U8 16#usize) N)
-    (hrk : (rk.val.map (fun k => loadBytes k.val)).reverse = eqInvRoundKeys alg (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)))
-    (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
-    low.aarch64.aes_cbc.hw_decrypt rk iv blocks ⦃ r =>
-      r.val.flatMap blockBytes = cbcDecrypt alg key (blockBytes iv) (blocks.val.flatMap blockBytes) ⦄ := by
-  have hnr : 2 ≤ nr alg := by cases alg <;> decide
-  obtain ⟨i, hi, hiv⟩ := usize_sub_ok N 1#usize (by simp; omega)
-  have hiv : i.val = N.val - 1 := by simpa using hiv
-  unfold low.aarch64.aes_cbc.hw_decrypt
-  simp only [hi, bind_ok, load_eq]
-  step as ⟨last, hlast⟩
-  rw [← getElem!_pos, hiv] at hlast
-  subst hlast
-  step with as_chunks_mut_spec 8#usize blocks (by simp) as ⟨chunks, tail, back, hcl, hci, htl, hback⟩
-  have hcl' : chunks.val.length = blocks.val.length / 8 := by simpa using hcl
-  have htl' : tail.val = blocks.val.drop (blocks.val.length / 8 * 8) := by simpa using htl
-  have hjoin : blocks.val.flatMap blockBytes =
-      chunks.val.flatMap (fun ch => ch.val.flatMap blockBytes) ++ tail.val.flatMap blockBytes := by
-    have h1 := flatMap_chunks (M := 8#usize) chunks.val blocks.val (fun i hi => by simpa using hci i hi)
-    have h1' : chunks.val.flatMap (·.val) = blocks.val.take (blocks.val.length / 8 * 8) := by
-      simpa [hcl'] using h1
-    rw [← List.flatMap_assoc, h1', htl', ← List.flatMap_append, List.take_append_drop]
-  -- The eight-block chunks.
-  apply WP.spec_bind (Pₘ := fun st : V × Slice (Std.Array (Std.Array U8 16#usize) 8#usize) =>
-    st.2.val.length = chunks.val.length ∧ ∃ cB : List (BitVec 8), cB.length = 16 ∧ st.1 = leBytesToQuad32 cB ∧
-      cbcDecrypt alg key (blockBytes iv) (blocks.val.flatMap blockBytes) =
-        st.2.val.flatMap (fun ch => ch.val.flatMap blockBytes) ++
-          cbcDecrypt alg key cB (tail.val.flatMap blockBytes))
-  · unfold low.aarch64.aes_cbc.hw_decrypt_loop0
-    apply range_loop _ (Slice.len chunks)
-      (fun c (st : V × Slice (Std.Array (Std.Array U8 16#usize) 8#usize)) =>
-        st.2.val.length = chunks.val.length ∧ st.2.val.drop c = chunks.val.drop c ∧
-        ∃ cB : List (BitVec 8), cB.length = 16 ∧ st.1 = leBytesToQuad32 cB ∧
-          cbcDecrypt alg key (blockBytes iv) (blocks.val.flatMap blockBytes) =
-            (st.2.val.take c).flatMap (fun ch => ch.val.flatMap blockBytes) ++
-              cbcDecrypt alg key cB ((chunks.val.drop c).flatMap (fun ch => ch.val.flatMap blockBytes) ++
-                tail.val.flatMap blockBytes))
-    · rintro it ⟨pv, cs⟩ he hlt ⟨hlen, hdrop, cB, hcB, hpv, hW⟩
-      simp only at hlen hdrop hpv hW
-      subst hpv
-      have hlt : it.start.val < chunks.val.length := by simpa [he] using hlt
-      unfold low.aarch64.aes_cbc.hw_decrypt_loop0.body
-      step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-      subst ho
-      step as ⟨a, bk, ha, hbk⟩
-      rw [← getElem!_pos, getElem!_of_drop_eq hdrop] at ha
-      subst ha hbk
-      step with decrypt_8_spec (N := N) (by omega) as ⟨next, ch', hnext, hch'⟩
-      refine ⟨it', (next, cs.set it.start ch'), rfl, hst, by rw [hen, he], ?_⟩
-      have hp : chunks.val.drop it.start.val =
-          chunks.val[it.start.val]! :: chunks.val.drop (it.start.val + 1) := by
-        rw [List.drop_eq_getElem_cons hlt, getElem!_pos]
-      simp only [Slice.set_val_eq]
-      refine ⟨by simp [hlen], by rw [drop_set_succ, ← List.drop_drop, hdrop, List.drop_drop], _, bvs_length_16 _,
-        by rw [hnext, loadBytes_eq], ?_⟩
-      rw [hW, take_set_succ _ _ _ (by omega), hp]
-      simp only [List.flatMap_cons, List.flatMap_nil, List.flatMap_append, List.append_nil, List.append_assoc]
-      rw [← dec_chunk alg hN key rk hrk _ ch' cB hcB _ hch']
-    · rintro it ⟨pv, cs⟩ he hst ⟨hlen, hdrop, cB, hcB, hpv, hW⟩
-      simp only at hlen hdrop hpv hW
-      have hst : it.start.val = chunks.val.length := by simpa [he] using hst
-      unfold low.aarch64.aes_cbc.hw_decrypt_loop0.body
-      step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      refine ⟨(pv, cs), rfl, hlen, cB, hcB, hpv, ?_⟩
-      rw [hW, hst, List.drop_length, List.flatMap_nil, List.nil_append, List.take_of_length_le (by omega)]
-    · rfl
-    · simp
-    · refine ⟨rfl, rfl, blockBytes iv, by simp, loadBytes_eq iv, ?_⟩
-      simp [hjoin]
-  rintro ⟨prev1, chunks1⟩ ⟨hlen1, cB1, hcB1, hprev1, hW1⟩
-  simp only at hlen1 hprev1 hW1 ⊢
-  -- The blocks left over.
-  apply WP.spec_bind (Pₘ := fun tl : Slice (Std.Array U8 16#usize) =>
-    tl.val.length = tail.val.length ∧
-      cbcDecrypt alg key cB1 (tail.val.flatMap blockBytes) = tl.val.flatMap blockBytes)
-  · unfold low.aarch64.aes_cbc.hw_decrypt_loop1
-    apply range_loop _ (Slice.len tail)
-      (fun t (st : V × Slice (Std.Array U8 16#usize)) =>
-        st.2.val.length = tail.val.length ∧ st.2.val.drop t = tail.val.drop t ∧
-        ∃ cB : List (BitVec 8), cB.length = 16 ∧ st.1 = leBytesToQuad32 cB ∧
-          cbcDecrypt alg key cB1 (tail.val.flatMap blockBytes) =
-            (st.2.val.take t).flatMap blockBytes ++ cbcDecrypt alg key cB ((tail.val.drop t).flatMap blockBytes))
-    · rintro it ⟨pv, tl⟩ he hlt ⟨hlen, hdrop, cB, hcB, hpv, hW⟩
-      simp only at hlen hdrop hpv hW
-      subst hpv
-      have hlt : it.start.val < tail.val.length := by simpa [he] using hlt
-      unfold low.aarch64.aes_cbc.hw_decrypt_loop1.body
-      step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-      subst ho
-      step as ⟨a, ha⟩
-      rw [← getElem!_pos, getElem!_of_drop_eq hdrop] at ha
-      subst ha
-      simp only [load_eq, bind_ok]
-      step with decrypt_rounds_spec (N := N) (by omega) as ⟨b, hb⟩
-      subst hb
-      simp only [core.core_arch.arm_shared.neon.generated.veorq_u8, store_eq, bind_ok]
-      step as ⟨s', hs'⟩
-      refine ⟨it', (_, s'), rfl, hst, by rw [hen, he], ?_⟩
-      have hp : tail.val.drop it.start.val = tail.val[it.start.val]! :: tail.val.drop (it.start.val + 1) := by
-        rw [List.drop_eq_getElem_cons hlt, getElem!_pos]
-      rw [hs', Slice.set_val_eq]
-      refine ⟨by simp [hlen], by rw [drop_set_succ, ← List.drop_drop, hdrop, List.drop_drop], _, bvs_length_16 _,
-        loadBytes_eq _, ?_⟩
-      rw [hW, take_set_succ _ _ _ (by omega), hp]
-      simp only [List.flatMap_cons, List.flatMap_nil, List.flatMap_append, List.append_nil, List.append_assoc]
-      rw [← dec_block alg hN key rk hrk _ cB _ hcB]
-    · rintro it ⟨pv, tl⟩ he hst ⟨hlen, hdrop, cB, hcB, hpv, hW⟩
-      simp only at hlen hdrop hpv hW
-      have hst : it.start.val = tail.val.length := by simpa [he] using hst
-      unfold low.aarch64.aes_cbc.hw_decrypt_loop1.body
-      step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      simp only [WP.spec_ok]
-      refine ⟨tl, rfl, hlen, ?_⟩
-      rw [hW, hst, List.drop_length, List.flatMap_nil, cbcDecrypt_nil, List.append_nil,
-        List.take_of_length_le (by omega)]
-    · rfl
-    · simp
-    · refine ⟨rfl, rfl, cB1, hcB1, hprev1, by simp⟩
-  rintro tail1 ⟨hlen2, hW2⟩
-  have hbound : (chunks1.val.flatMap (·.val) ++ tail1.val).length ≤ Usize.max := by
-    have h1 := Slice.length_ineq blocks
-    have h2 := Nat.div_mul_le_self blocks.val.length 8
-    rw [List.length_append, length_flatMap_val, hlen1, hlen2, hcl', htl', List.length_drop,
-      show (8#usize).val = 8 by simp]
-    omega
-  rw [WP.spec_ok, hback _ _ hbound, List.flatMap_append, List.flatMap_assoc, hW1, hW2]
-
-/-- `low::aarch64::aes_cbc::decrypt` is SP 800-38A's CBC decryption of the
-blocks, chained from `iv`. -/
-theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey)
-    (hk : AesDecIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
-    low.aarch64.aes_cbc.decrypt k iv blocks ⦃ r =>
-      r.val.flatMap (fun b => bvs b.val) =
-        cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
-  rcases hk.2 with h | rfl
-  · obtain ⟨hwk, rfl, hwk_is⟩ := h
-    cases hwk with
-    | Aes128 k =>
-      obtain ⟨rfl, hrk⟩ := hwk_is
-      simp only [low.aarch64.aes_cbc.decrypt]
-      exact hw_decrypt_spec .AES_128 (by simp [nr]) key k (load_dec_keys hrk) iv blocks
-    | Aes192 k =>
-      obtain ⟨rfl, hrk⟩ := hwk_is
-      simp only [low.aarch64.aes_cbc.decrypt]
-      exact hw_decrypt_spec .AES_192 (by simp [nr]) key k (load_dec_keys hrk) iv blocks
-    | Aes256 k =>
-      obtain ⟨rfl, hrk⟩ := hwk_is
-      simp only [low.aarch64.aes_cbc.decrypt]
-      exact hw_decrypt_spec .AES_256 (by simp [nr]) key k (load_dec_keys hrk) iv blocks
-  · exact vpaes.cbc_spec true alg key iv blocks
 
 /-! ## CTR -/
 
@@ -1017,47 +465,39 @@ private theorem storeBytes_getElem! (v : BitVec 128) {k : Nat} (hk : k < 16) :
   rw [storeBytes, Std.Array.from_val, getElem!_pos _ k (by simp [leQuad32ToBytes, hk]), List.getElem_map,
     ← getElem!_pos]
 
-private theorem blocks_length (f : Nat → BitVec 128) :
-    (((List.range 8).map fun j => storeBytes (f j)).flatMap (fun b : Std.Array U8 16#usize => b.val)).length = 128 := by
-  rw [rind.modes.length_flatMap16]; simp
+open aesFfi (block) in
+/-- Byte `i` of a chunk is byte `i % 16` of block `i / 16`. -/
+private theorem byte_block {bs : List (BitVec 8)} {i : Nat} : byte (block bs (i / 16)) (i % 16) = bs[i]! := by
+  have hi := Nat.mod_lt i (show 16 > 0 by decide)
+  rw [block, byte_leBytesToQuad32 _ hi, getElem!_take_drop _ _ _ _ hi, Nat.div_add_mod]
 
-private theorem blocks_getElem! (f : Nat → BitVec 128) {i : Nat} (hi : i < 128) :
-    ((((List.range 8).map fun j => storeBytes (f j)).flatMap (fun b : Std.Array U8 16#usize => b.val))[i]!).bv =
-      byte (f (i / 16)) (i % 16) := by
-  rw [rind.modes.getElem!_flatMap16 _ (by simp; omega), getElem!_pos _ (i / 16) (by simp; omega),
-    List.getElem_map, List.getElem_range, storeBytes_getElem! _ (Nat.mod_lt _ (by norm_num)),
-    leQuad32ToBytes_getElem! _ (Nat.mod_lt _ (by norm_num))]
-
-private theorem getElem!_mapIdx' {α β : Type _} [Inhabited α] [Inhabited β] (f : Nat → α → β) (l : List α)
-    {q : Nat} (hq : q < l.length) : (l.mapIdx f)[q]! = f q l[q]! := by
-  rw [getElem!_pos _ q (by simpa using hq), List.getElem_mapIdx, getElem!_pos l q hq]
-
-private theorem ctr_chunks_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1)
-    (key : List (BitVec 8)) (rk : Std.Array (Std.Array U8 16#usize) N)
-    (hrk : rk.val = (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)).map bytesOf)
-    (nonce : Std.Array U8 12#usize) (counter : U32) (chunks : Slice (Std.Array U8 128#usize)) :
-    ctrChunks nonce rk chunks counter ⦃ out => out.length = chunks.length ∧ ∀ q < chunks.length,
+open aesFfi (block) in
+/-- What the CTR routine stores, by chunk, under FIPS 197's round keys. -/
+private theorem ctr_chunks {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) (key : List (BitVec 8))
+    {rk : Keys N} (hrk : rk.val = (keyToRoundKeys alg (seqNat8ToSeqNat32LE key)).map bytesOf)
+    {nonce : Std.Array U8 12#usize} {counter : U32} {chunks : Slice (Std.Array U8 128#usize)}
+    {rust : Result (Slice (Std.Array U8 128#usize))} (run : rust ⦃ r => r.length = chunks.length ∧
+      ∀ i < 8 * chunks.length, block (abi.bytes r) i = block (abi.bytes chunks) i ^^^
+        aesBlock.keystream (nr alg) ((loadBytes nonce.val).setWidth 96) counter.bv (keyList rk) i ⦄) :
+    rust ⦃ out => out.length = chunks.length ∧ ∀ q < chunks.length,
       bvs (out.val[q]!).val = ctrXor (fun j => aesBlock alg key (bvs nonce.val ++ be32 ((counter.val + j) % 2 ^ 32)))
         (8 * q) (bvs (chunks.val[q]!).val) ⦄ := by
-  have e (x : BitVec 128) : aesBlock.result false (N.val - 1) x
-      (rk.val.map fun k => loadBytes k.val) = aesEncrypt alg (seqNat8ToSeqNat32LE key) x := by
-    rw [hrk, aesEncrypt, evalCipher_fold _ _ (by simp [keyToRoundKeys_eq]), hN]
-    simp only [List.map_map, Function.comp_def, loadBytes_bytesOf, List.map_id']
-    rfl
-  simp only [ctrChunks, WP.spec_ok]
-  refine ⟨by simp [Slice.from_val], fun q hq => ?_⟩
-  have hq' : q < chunks.val.length := hq
-  have hc : (chunks.val[q]!).val.length = 128 := (chunks.val[q]!).property
-  rw [Slice.from_val, getElem!_mapIdx' _ _ hq', Std.Array.from_val]
-  apply ext_getElem! (by rw [bvs, List.length_map, blocks_length, length_ctrXor, bvs, List.length_map, hc])
+  have e (x : BitVec 128) : aesBlock.result false (nr alg) x (keyList rk) =
+      aesEncrypt alg (seqNat8ToSeqNat32LE key) x := by
+    rw [cipher_eq alg hN, aesEncrypt, keyList, hrk]
+    simp [Function.comp_def]
+  apply WP.spec_mono run
+  rintro out ⟨len, hr⟩
+  refine ⟨len, fun q hq => ?_⟩
+  have size (xs : Slice (Std.Array U8 128#usize)) : (bvs (xs.val[q]!).val).length = 128 := by simp
+  apply ext_getElem! (by rw [size, length_ctrXor, size])
   intro i hi
-  rw [bvs, List.length_map, blocks_length] at hi
-  rw [bvs_getElem! _ _ (by rw [blocks_length]; exact hi), blocks_getElem! _ hi, byte_xor,
-    getElem!_ctrXor _ _ _ _ (by rw [bvs, List.length_map, hc]; exact hi), bvs_getElem! _ _ (by rw [hc]; exact hi),
-    loadBytes, byte_leBytesToQuad32 _ (Nat.mod_lt _ (by norm_num)),
-    rind.modes.getElem!_bvs _ (by simp; omega), getElem!_take_drop _ _ _ _ (Nat.mod_lt _ (by norm_num)),
-    show 16 * (i / 16) + i % 16 = i by omega, aesBlock.keystream, e, ctrIn_eq, aesBlock,
-    leQuad32ToBytes_getElem! _ (Nat.mod_lt _ (by norm_num))]
+  rw [size] at hi
+  have same := hr (8 * q + i / 16) (by omega)
+  rw [show abi.bytes out = out.val.flatMap abi.bytes from rfl, show abi.bytes chunks = chunks.val.flatMap abi.bytes from rfl,
+    aesFfi.block_chunk out.val (hq.trans_eq len.symm) (by omega), aesFfi.block_chunk chunks.val hq (by omega)] at same
+  rw [getElem!_ctrXor _ _ _ _ (by rw [size]; exact hi), ← byte_block, same, byte_xor, byte_block,
+    aesBlock.keystream, e, ctrIn_eq, aesBlock, leQuad32ToBytes_getElem! _ (Nat.mod_lt _ (by norm_num))]
   congr 6
   have := counter.bv.isLt
   rw [BitVec.toNat_add, BitVec.toNat_ofNat]
@@ -1065,30 +505,41 @@ private theorem ctr_chunks_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr a
   omega
 
 /-- The assembly CTR kernels XOR CTR's keystream into each chunk, from the
-counter eight blocks on a chunk. -/
+counter eight blocks on a chunk. The wrapper returns no chunks unchanged. -/
 theorem ctr8_spec (alg : Algorithm) (key : List (BitVec 8)) (hk : low.aarch64.aes.HwKey)
     (h : HwKeyIs alg (seqNat8ToSeqNat32LE key) hk) (nonce : Std.Array U8 12#usize) (counter : U32)
-    (chunks : Slice (Std.Array U8 128#usize)) :
+    (chunks : Slice (Std.Array U8 128#usize)) (fit : 128 * chunks.length < 2 ^ 63) :
     low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8 hk nonce counter chunks ⦃ out =>
       out.length = chunks.length ∧ ∀ q < chunks.length,
         bvs (out.val[q]!).val = ctrXor (fun j => aesBlock alg key (bvs nonce.val ++ be32 ((counter.val + j) % 2 ^ 32)))
           (8 * q) (bvs (chunks.val[q]!).val) ⦄ := by
+  unfold low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8
+  simp only [core.slice.Slice.is_empty, bind_ok]
+  split
+  · next none =>
+    have none : chunks.length = 0 := of_decide_eq_true none
+    exact (WP.spec_ok _).mpr ⟨rfl, fun q hq => by omega⟩
+  next some =>
+  have some : 0 < chunks.length := Nat.pos_of_ne_zero fun none => some (decide_eq_true none)
   cases hk with
   | Aes128 k =>
     obtain ⟨rfl, hrk⟩ := h
-    simpa only [low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8,
-      low.aarch64.aes.AesKey128.impl.round_keys, low.aarch64.aes_ctr.aes128_ctr8, bind_ok] using
-      (ctr_chunks_spec .AES_128 (by simp [nr]) key k.round_keys hrk nonce counter chunks)
+    simp only [low.aarch64.aes.AesKey128.impl.round_keys, bind_ok]
+    exact ctr_chunks .AES_128 rfl key hrk <| aesFfi.ctr8_spec rfl (by simp [nr])
+      (aapcs64_call.aes (.aes128Ctr8 nonce k.round_keys chunks counter fit)) some fit
+      (by shape) (by shape) (by shape) (by shape) (by shape) (by shape)
   | Aes192 k =>
     obtain ⟨rfl, hrk⟩ := h
-    simpa only [low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8,
-      low.aarch64.aes.AesKey192.impl.round_keys, low.aarch64.aes_ctr.aes192_ctr8, bind_ok] using
-      (ctr_chunks_spec .AES_192 (by simp [nr]) key k.round_keys hrk nonce counter chunks)
+    simp only [low.aarch64.aes.AesKey192.impl.round_keys, bind_ok]
+    exact ctr_chunks .AES_192 rfl key hrk <| aesFfi.ctr8_spec rfl (by simp [nr])
+      (aapcs64_call.aes (.aes192Ctr8 nonce k.round_keys chunks counter fit)) some fit
+      (by shape) (by shape) (by shape) (by shape) (by shape) (by shape)
   | Aes256 k =>
     obtain ⟨rfl, hrk⟩ := h
-    simpa only [low.aarch64.aes.HwKey.Insts.RindLowGenericCtrCtr8.ctr8,
-      low.aarch64.aes.AesKey256.impl.round_keys, low.aarch64.aes_ctr.aes256_ctr8, bind_ok] using
-      (ctr_chunks_spec .AES_256 (by simp [nr]) key k.round_keys hrk nonce counter chunks)
+    simp only [low.aarch64.aes.AesKey256.impl.round_keys, bind_ok]
+    exact ctr_chunks .AES_256 rfl key hrk <| aesFfi.ctr8_spec rfl (by simp [nr])
+      (aapcs64_call.aes (.aes256Ctr8 nonce k.round_keys chunks counter fit)) some fit
+      (by shape) (by shape) (by shape) (by shape) (by shape) (by shape)
 
 /-- A counter block built in a vector holding the nonce: the nonce, then the
 counter's bytes big-endian, which `swap_bytes` makes of its little-endian lane. -/
@@ -1115,10 +566,11 @@ theorem getElem!_take_drop {α : Type _} [Inhabited α] (l : List α) (a n k : N
 
 /-- `by8` runs `ctr8` on the 128-byte chunks, then on the rest padded with
 zeros, counting the counter up by eight blocks a chunk: CTR over the whole
-input, whichever keystream `ctr8` XORs. -/
+input, whichever keystream `ctr8` XORs. A Rust object spans at most
+`isize::MAX` bytes. -/
 theorem by8_spec {T : Type} (inst : low.generic.ctr.Ctr8 T) (key : T) (nonce : Std.Array U8 12#usize)
-    (counter : U32) (inout : Slice U8) (ks : Nat → List (BitVec 8))
-    (hctr : ∀ (m : Nat) (ctr : U32) (cs : Slice (Std.Array U8 128#usize)),
+    (counter : U32) (inout : Slice U8) (hobj : inout.length < 2 ^ 63) (ks : Nat → List (BitVec 8))
+    (hctr : ∀ (m : Nat) (ctr : U32) (cs : Slice (Std.Array U8 128#usize)), 128 * cs.length < 2 ^ 63 →
       ctr.val = (counter.val + 8 * m) % 2 ^ 32 →
       inst.ctr8 key nonce ctr cs ⦃ out => out.length = cs.length ∧
         ∀ q < cs.length, bvs (out.val[q]!).val = ctrXor ks (8 * (m + q)) (bvs (cs.val[q]!).val) ⦄) :
@@ -1137,7 +589,7 @@ theorem by8_spec {T : Type} (inst : low.generic.ctr.Ctr8 T) (key : T) (nonce : S
   have hc0 : counter.val = (counter.val + 8 * 0) % 2 ^ 32 := by
     have := counter.bv.isLt
     exact (Nat.mod_eq_of_lt this).symm
-  step with hctr 0 counter chunks hc0 as ⟨chunks1, hlen1, hdone1⟩
+  step with hctr 0 counter chunks (by change _ < 2 ^ 63 at hobj; change 128 * chunks.val.length < _; omega) hc0 as ⟨chunks1, hlen1, hdone1⟩
   have hlen1 : chunks1.val.length = chunks.val.length := hlen1
   -- The whole result, from the chunks and the rest.
   have hfin : ∀ tail1 : Slice U8, tail1.val.length = tail.val.length →
@@ -1205,7 +657,7 @@ theorem by8_spec {T : Type} (inst : low.generic.ctr.Ctr8 T) (key : T) (nonce : S
         show chunks1.length = chunks.val.length from hlen1]
       simp only [UScalar.size, UScalarTy.numBits, show (8#u32).val = 8 from rfl]
       omega
-    step with hctr chunks.val.length _ (bk0 (bk s1)).to_slice hc1 as ⟨s3, hl3, hs3⟩
+    step with hctr chunks.val.length _ (bk0 (bk s1)).to_slice (by simp) hc1 as ⟨s3, hl3, hs3⟩
     have hsl1 : (bk0 (bk s1)).to_slice.val = [bk s1] := by rw [Array.to_slice, Slice.from_val, hbuf]
     have hl3' : s3.val.length = 1 := by
       have : s3.val.length = (bk0 (bk s1)).to_slice.val.length := hl3
@@ -1238,18 +690,18 @@ CTR mode with the nonce and counter as the first counter block, counting in
 its last four bytes. -/
 theorem aes_ctr_apply_hw_spec (alg : Algorithm) (key : List (BitVec 8)) (hwk : low.aarch64.aes.HwKey)
     (hwk_is : HwKeyIs alg (seqNat8ToSeqNat32LE key) hwk) (nonce : Std.Array U8 12#usize) (counter : U32)
-    (inout : Slice U8) :
+    (inout : Slice U8) (hobj : inout.length < 2 ^ 63) :
     low.aarch64.aes_ctr.apply (.Hw hwk) nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
   have hc : counter.val < 2 ^ 32 := by scalar_tac
   have hn : (bvs nonce.val).length = 12 := by simp
   simp only [low.aarch64.aes_ctr.apply]
-  apply WP.spec_mono (by8_spec _ hwk nonce counter inout
+  apply WP.spec_mono (by8_spec _ hwk nonce counter inout hobj
     (fun j => aesBlock alg key (be128 (ctrBlock 32 (ofBe (bvs nonce.val ++ be32 counter.val)) j))) ?_)
   · intro r hr
     rw [hr, aesCtr_eq]
-  · intro m ctr cs hctr
-    apply WP.spec_mono (ctr8_spec alg key hwk hwk_is nonce ctr cs)
+  · intro m ctr cs fit hctr
+    apply WP.spec_mono (ctr8_spec alg key hwk hwk_is nonce ctr cs fit)
     rintro out ⟨hl, hout⟩
     refine ⟨hl, fun q hq => ?_⟩
     have hj : ∀ j, (ctr.val + (8 * q + j)) % 2 ^ 32 = (counter.val + (8 * (m + q) + j)) % 2 ^ 32 := by
@@ -1261,13 +713,14 @@ theorem aes_ctr_apply_hw_spec (alg : Algorithm) (key : List (BitVec 8)) (hwk : l
 
 /-- CTR with either kind of expanded key. -/
 theorem aes_ctr_apply_dispatch (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)
-    (hk : EncKeyIs alg (seqNat8ToSeqNat32LE key) k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    (hk : EncKeyIs alg (seqNat8ToSeqNat32LE key) k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
+    (hobj : inout.length < 2 ^ 63) :
     low.aarch64.aes_ctr.apply k nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
-  rcases hk with ⟨hwk, rfl, hwk_is⟩ | rfl
-  · exact aes_ctr_apply_hw_spec alg key hwk hwk_is nonce counter inout
+  rcases hk with ⟨hwk, rfl, hwk_is⟩ | ⟨vk, rfl, hvk⟩
+  · exact aes_ctr_apply_hw_spec alg key hwk hwk_is nonce counter inout hobj
   · have hnl : (bvs nonce.val).length = 12 := by simp
-    apply WP.spec_mono (ctr_blocks_spec _ alg key _ (vpaes.ctr32Is alg _) nonce counter inout)
+    apply WP.spec_mono (ctr_blocks_spec _ alg key _ hvk.ctr32Is nonce counter inout hobj)
     rintro r ⟨hl, hj⟩
     have hrl : r.val.length = inout.val.length := hl
     apply List.ext_getElem (by simp [aesCtr, bvs, hrl])
@@ -1278,9 +731,10 @@ theorem aes_ctr_apply_dispatch (alg : Algorithm) (key : List (BitVec 8)) (k : lo
       getElem!_pos r.val j (by rw [hrl]; exact hj')]
 
 theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)
-    (hk : AesIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    (hk : AesIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
+    (hobj : inout.length < 2 ^ 63) :
     low.aarch64.aes_ctr.apply k nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ :=
-  aes_ctr_apply_dispatch alg key k hk.2 nonce counter inout
+  aes_ctr_apply_dispatch alg key k hk.2 nonce counter inout hobj
 
 end rind.aarch64

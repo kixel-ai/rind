@@ -1,4 +1,5 @@
 module
+public import Rind.RsaCrt
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaKey
 public import Rind.X86_64.CtEqual
@@ -1911,14 +1912,6 @@ theorem keyWords_bounds (P Q pw qw : Nat) (hpw : pw = (P.size + 64 - 1) / 64) (h
   unfold keyWords
   refine ⟨?_, ?_, ?_, fun h => ⟨?_, ?_⟩, fun h => ⟨?_, ?_⟩⟩ <;> omega
 
-/-- RFC 8017's relations between a private key's components, which
-`RsaPrivateKey::new` checks: `n = p·q`; `dP` is `d mod (p - 1)` and inverts
-`e` modulo `p - 1`, and `dQ` the same for `q`; and `qInv` is below `p` and
-inverts `q` modulo `p`. -/
-def CrtRelations (N P Q D DP DQ QINV E : Nat) : Prop :=
-  N = P * Q ∧ DP = D % (P - 1) ∧ DP * E % (P - 1) = 1 ∧ DQ = D % (Q - 1) ∧ DQ * E % (Q - 1) = 1 ∧
-    QINV < P ∧ QINV * Q % P = 1
-
 /-- Exactly the numbers RSA private key loading accepts. The lower bound on
 `p` is in whole bytes (128), and `q` need only exceed one. Neither primality
 nor equal widths are checked. -/
@@ -2312,7 +2305,9 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     by rw [hp3v]; omega, by rw [hq3v]; omega, by rw [hvn, hp3v, hq3v]; exact hn.symm, hp0,
     by rw [hq3v]; exact hq0, by rw [hpmv, hp3v], by rw [hq3v]; exact hqmv, by rw [hdp1u]; omega, by rw [hdq1u]; omega,
 -- BEGIN x86_64
-    by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v], ?_⟩,
+    by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v],
+    ⟨by rw [hdp1u, hp3u]; omega, clean_lowWords hdp1c (by rw [hdp1u, h64]; omega) (by rw [hdp1u, hp3u]; omega)⟩,
+    ⟨by rw [hdq1u, hp3u]; omega, clean_lowWords hdq1c (by rw [hdq1u, h64]; omega) (by rw [hdq1u, hp3u]; omega)⟩, ?_⟩,
 -- END x86_64
 -- aarch64:     by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v]⟩,
     hvn, hve, hp3u, hp3v, hq3v, rfl, hDP1, hDQ1, hIQK,
@@ -2325,9 +2320,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   · exact Or.inl ⟨hw0.1, by rw [hs2l, hsl] at hw0; exact hw0.2⟩
   rw [hsv, hs2v, hs3v] at hvg
   refine Or.inr ⟨UScalar.eq_of_val_eq (by rw [hwp, hs2l]), hck, hw3, by rw [← hsl, hnw], by rw [hpre, hsv],
-    by rw [hpp, hs2v], by rw [hqq, hs3v], ?_, ?_, hvg⟩
-  · exact clean_lowWords hdp1c (by rw [hdp1u, h64]; omega) (by rw [hdp1u, hp3u]; omega)
-  · exact clean_lowWords hdq1c (by rw [hdq1u, h64]; omega) (by rw [hdq1u, hp3u]; omega)
+    by rw [hpp, hs2v], by rw [hqq, hs3v], hvg⟩
 
 -- END x86_64
 

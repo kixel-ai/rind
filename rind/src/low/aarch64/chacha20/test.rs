@@ -38,7 +38,8 @@ fn paths() -> Vec<(&'static str, Path)> {
 // partial block, on `cipher`, then 200 bytes more from the next block,
 // and on each path alone, against RustCrypto's, under a key
 // `admin/ctgrind` keeps secret from rind. Valgrind hides SVE2, so ctgrind
-// checks the scalar and NEON paths, and `ct_qemu_chacha20` VG's SVE2 routine.
+// checks the scalar and NEON paths, `ct_qemu_chacha20` VG's SVE2 routine, and
+// `ct_binsec_chacha20_vg` both VG wrappers.
 #[test]
 fn paths_match() {
     // The reference's own copy, which ctgrind does not mark.
@@ -116,4 +117,22 @@ fn ct_qemu_chacha20() {
         ct_qemu::traced(|| cipher_vg(Some(sve2), &key, &nonce, &mut msg));
         ct_qemu::traced(|| cipher_vg(None, &key, &nonce, &mut msg));
     }
+}
+
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_chacha20_vg() {
+    crate::low::force_vg_contracts();
+    crate::low::ct_binsec::checked(|| {
+        let mut nonce = ct::into_secret([2; 16]);
+        nonce[..4].copy_from_slice(&3u32.to_le_bytes());
+        let mut cipher = ChaCha20::new(&ct::into_secret([1; 32]), &nonce);
+        assert!(cipher.sve2.is_some());
+        for sve2 in [None, cipher.sve2] {
+            cipher.sve2 = sve2;
+            let mut msg = ct::into_secret([4; 257]);
+            cipher.cipher(&mut msg);
+            core::hint::black_box(msg);
+        }
+    });
 }

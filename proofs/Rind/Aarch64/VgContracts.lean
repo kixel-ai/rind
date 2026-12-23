@@ -1,5 +1,7 @@
 module
 public import Rind.Aarch64.VgLinked
+public import Rind.VgAudit
+public import Rind.Aarch64.SailRun
 public import Cosim.ProgsAArch64
 
 @[expose] public section
@@ -68,6 +70,48 @@ def Constant (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.pc = a.x 30 ∧ y.pc = b.x 30
 
+/-- The direct image has no linker veneer, so its Sail executions are the
+machine's own word-by-word runs. -/
+def CorrectDirect (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
+  ∃ D, UniqueTrace D ∧ ∀ {s a}, k.pre s → Related s a → Valid im tables s c.aarch64Depth → a.pc = p →
+    ∃ t pcs data z b, im.Runs a pcs z ∧ Related b z ∧ z.pc = a.x 30 ∧
+      abiPreserved s b ∧ k.post s b ∧ D t pcs data ∧ z.trace = a.trace ++ data ∧
+      ∃ f, Exec isa c s t f
+
+def ConstantDirect (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
+  ∀ {s u a b}, k.pre s → k.pre u → k.pub s u → Related s a → Related u b →
+    Valid im tables s c.aarch64Depth → Valid im tables u c.aarch64Depth → a.pc = p → b.pc = p →
+    ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧
+    x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.pc = a.x 30 ∧ y.pc = b.x 30
+
+theorem Valid.direct {im : Image} {tables : Tables} {s : State} {n : Nat}
+    (h : Valid im tables s n) : Valid im.direct tables s n := by
+  refine ⟨?_, h.aligned, h.bound, h.immutable⟩
+  simpa [Image.direct] using h.symbols
+
+theorem Correct.direct {im : Image} {tables : Tables} {c : Prog isa} {k : Contract isa} {p : Addr}
+    (h : Correct im.direct tables c k p) : CorrectDirect im tables c k p := by
+  obtain ⟨D, hd, go⟩ := h
+  refine ⟨D, hd, ?_⟩
+  intro s a pre rel valid pc
+  obtain ⟨t, pcs, data, z, b, path, rb, pz, abi, post, obs, trace, f, run⟩ :=
+    go pre rel valid.direct pc
+  exact ⟨t, pcs, data, z, b, path.run, rb, pz, abi, post, obs, trace, f, run⟩
+
+theorem Constant.direct {im : Image} {tables : Tables} {c : Prog isa} {k : Contract isa} {p : Addr}
+    (h : Constant im.direct tables c k p) : ConstantDirect im tables c k p := by
+  intro s u a b pre other pub rel rel' vs vu pc pc'
+  obtain ⟨pcs, data, x, y, path, path', trace, trace', lr, lr'⟩ :=
+    h pre other pub rel rel' vs.direct vu.direct pc pc'
+  exact ⟨pcs, data, _, _, path.run, path'.run, trace, trace', lr, lr'⟩
+
+def RegisteredDirect {name : String}
+    (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines name) :=
+  ∀ {im : Image} {tables r}, Lifts im.direct tables src.code (im.symbols name) r →
+    im.fetch r = some (.ofNat 32 retWord) →
+    CorrectDirect im tables src.code src.contract (im.symbols name) ∧
+    ConstantDirect im tables src.code src.contract (im.symbols name)
+
 /-- A registration accepts a lift of the exact printed program from its
 entry symbol to a fetched RET, independent of how the lift was proved. -/
 def Registered {name : String} (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines name) :=
@@ -111,6 +155,13 @@ theorem source {name : String} (src : rind.vg.Source AArch64.target Cosim.Progs.
   obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
   exact ⟨_, _, _, _, path, path', log, log', lr, lr'⟩
 
+theorem Registered.direct {name : String}
+    (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines name)
+    (registered : Registered src) : RegisteredDirect src := by
+  intro im tables r lift stop
+  obtain ⟨correct, constant⟩ := registered (im := im.direct) (tables := tables) lift stop
+  exact ⟨correct.direct, constant.direct⟩
+
 theorem artifact {name : String} (a : Artifact AArch64.target) (plain : a.tables = [])
     (printed : Cosim.Progs.aarch64Routines.lookup name = some a.code) :
     Registered (rind.vg.ofVerified a.verified.verified printed) :=
@@ -122,3 +173,7 @@ end ArmPilot.Routine.Linked
 /-- info: 'ArmPilot.Routine.Linked.source' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.Linked.source
+
+/-- info: 'ArmPilot.Routine.Linked.Registered.direct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.Linked.Registered.direct

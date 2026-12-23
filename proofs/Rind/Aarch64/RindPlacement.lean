@@ -7,11 +7,6 @@ public import Rind.Aarch64.SailImage
 namespace ArmPilot.Routine
 open VG Rind.AArch64
 
-/-- Word offsets relative to the function entry, with wrapping PC arithmetic. -/
-def wordPc (p : Addr) : Nat → Addr
-  | 0 => p
-  | i+1 => wordPc p i + 4
-
 theorem pc_eq (p : Addr) (i : Nat) : wordPc p i = p + BitVec.ofNat 64 (4*i) := by
   induction i with
   | zero => simp [wordPc]
@@ -23,27 +18,7 @@ theorem wordPc_dest (p : Addr) (i j : Nat) :
     show ((4 * i : Nat) : Int) + 4 * ((j : Int) - i) = ((4 * j : Nat) : Int) by omega,
     BitVec.ofInt_natCast]
 
-/-- The object word and relocation at the corresponding byte offset. -/
-def site (c : Prog isa) (i : Nat) : Option (Nat × Option Reloc) := do
-  let (ws, rs) ← function c
-  return (← ws[i]?, rs.find? (·.off == 4*i))
-
-/-- Both halves of the address refer to the same symbol and addend. -/
-abbrev AddressAt (c : Prog isa) (i : Nat) (d : AArch64.Reg) (name : String) (off : Nat) : Prop :=
-    site c i = some (0x90000000 ||| d.index, some ⟨4*i, "R_AARCH64_ADR_PREL_PG_HI21", name, off⟩) ∧
-    site c (i+1) = some (0x91000000 ||| d.index <<< 5 ||| d.index,
-      some ⟨4*i+4, "R_AARCH64_ADD_ABS_LO12_NC", name, off⟩)
-
-/-- Image obligations for plain code and static addresses, independent of
-calls. Each address pair may be linked as relocated or relaxed. -/
-structure LoadedCode (im : Image) (c : Prog isa) (p : Addr) : Prop where
-  plain : ∀ i w, site c i = some (w, none) → im.fetch (wordPc p i) = some (.ofNat 32 w)
-  address : ∀ i (d : AArch64.Reg) name off,
-    AddressAt c i d name off →
-    ∃ w w', AddressWords d (wordPc p i) (im.symbols name + BitVec.ofNat 64 off) w w' ∧
-      im.fetch (wordPc p i) = some w ∧ im.fetch (wordPc p (i+1)) = some w'
-
-variable {im : Image} {c : Prog isa} {p r : Addr}
+variable {im : Image} {c : Object} {p r : Addr}
 
 theorem LoadedCode.word (h : LoadedCode im c p) {i : Nat} {ins : Instr} {is : List Instr} {w : Nat}
     (enc : ins.encode = some [w]) (fits : w < 2^32) (obj : site c i = some (w, none))
@@ -80,7 +55,7 @@ theorem LoadedCode.sym (h : LoadedCode im c p) {i d name is}
   exact .symbol words hi lo (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
 
 /-- `n` NOP words from word `i`, none relocated. -/
-def padAt (c : Prog isa) (i : Nat) : Nat → Bool
+def padAt (c : Object) (i : Nat) : Nat → Bool
   | 0 => true
   | n+1 => decide (site c i = some (nopWord, none)) && padAt c (i+1) n
 
@@ -94,66 +69,97 @@ theorem LoadedCode.pad (h : LoadedCode im c p) {i n : Nat} (ok : padAt c i n) :
     rw [show i + 1 + n = i + (n+1) by omega] at rest
     exact ⟨_, .cons (h.plain i nopWord ok.1) rest⟩
 
+/-- `blockEnd` with the words left to place, `ws` from word `i`, and the
+object's relocations `rs`. Taking each word off `ws` keeps the kernel from
+indexing the whole object again for every instruction. -/
+def blockWalk (c : Object) (rs : List Reloc) : List Instr → Nat → List Nat → Option Nat
+  | [], i, _ => some i
+  | ins :: is, i, ws =>
+    match ins with
+    | .vg (.adrSym d name) =>
+      if AddressAt c i d name 0 then blockWalk c rs is (i+2) (ws.drop 2) else none
+    | .adrOffset d name off =>
+      if AddressAt c i d name off then blockWalk c rs is (i+2) (ws.drop 2) else none
+    | .vg (.align k) =>
+      if 4 ≤ k ∧ k ≤ 6 ∧ padAt c i (padding i k) then
+        blockWalk c rs is (i + padding i k) (ws.drop (padding i k))
+      else none
+    | _ =>
+      match ins.encode, ws with
+      | some [w], v :: ws =>
+        if w < 2^32 ∧ v = w ∧ rs.find? (·.off == 4*i) = none then blockWalk c rs is (i+1) ws else none
+      | _, _ => none
+
 /-- The word after a block checked against the object, including both sites
 of each ADRP/ADD address load and the NOPs each `align` pads with, counted
 from the function entry. Single words must fit and have no relocation. -/
-def blockEnd (c : Prog isa) : List Instr → Nat → Option Nat
-  | [], i => some i
-  | ins :: is, i =>
-    match ins with
-    | .vg (.adrSym d name) => if AddressAt c i d name 0 then blockEnd c is (i+2) else none
-    | .adrOffset d name off => if AddressAt c i d name off then blockEnd c is (i+2) else none
-    | .vg (.align k) =>
-      if 4 ≤ k ∧ k ≤ 6 ∧ padAt c i (padding i k) then blockEnd c is (i + padding i k) else none
-    | _ =>
-      match ins.encode with
-      | some [w] => if w < 2^32 ∧ site c i = some (w, none) then blockEnd c is (i+1) else none
-      | _ => none
+def blockEnd (c : Object) (is : List Instr) (i : Nat) : Option Nat :=
+  c.emitted.bind fun (ws, rs) => blockWalk c rs is i (ws.drop i)
 
-theorem LoadedCode.block (h : LoadedCode im c p) {is : List Instr} {i j : Nat}
-    (ok : blockEnd c is i = some j) : Layout im (.block is) (wordPc p i) (wordPc p j) := by
-  apply Layout.block
-  induction is generalizing i with
+/-- The first word left is the one `site` indexes. -/
+theorem site_drop {c : Object} {all ws : List Nat} {rs : List Reloc} {i w : Nat}
+    (obj : c.emitted = some (all, rs)) (left : w :: ws = all.drop i)
+    (plain : rs.find? (·.off == 4*i) = none) : site c i = some (w, none) := by
+  have word : all[i]? = some w := by rw [← List.head?_drop, ← left]; rfl
+  simp [site, obj, word, plain]
+
+theorem LoadedCode.walk (h : LoadedCode im c p) {all : List Nat} {rs : List Reloc}
+    (obj : c.emitted = some (all, rs)) {is : List Instr} {i j : Nat} {ws : List Nat}
+    (left : ws = all.drop i) (ok : blockWalk c rs is i ws = some j) :
+    Placed im is (wordPc p i) (wordPc p j) := by
+  induction is generalizing i ws with
   | nil =>
-    simp only [blockEnd, Option.some.injEq] at ok
+    simp only [blockWalk, Option.some.injEq] at ok
     subst ok
     exact .nil _
   | cons ins is ih =>
-    unfold blockEnd at ok
+    have skip (n : Nat) : ws.drop n = all.drop (i+n) := by rw [left, List.drop_drop]
+    unfold blockWalk at ok
     split at ok
     · split at ok
-      · next obj => exact h.sym obj (ih ok)
+      · next site => exact h.sym site (ih (skip 2) ok)
       · contradiction
     · split at ok
-      · next obj => exact h.adr obj (ih ok)
+      · next site => exact h.adr site (ih (skip 2) ok)
       · contradiction
     · split at ok
       · next legal =>
         obtain ⟨_, pad⟩ := h.pad legal.2.2
-        exact .align ⟨legal.1, legal.2.1⟩ pad (ih ok)
+        exact .align ⟨legal.1, legal.2.1⟩ pad (ih (skip _) ok)
       · contradiction
     · split at ok
-      · rename_i w enc
+      · rename_i w v ws enc
         split at ok
-        · next fits => exact h.word enc fits.1 fits.2 (ih ok)
+        · next fits =>
+          obtain ⟨fits, rfl, plain⟩ := fits
+          exact h.word enc fits (site_drop obj left plain) (ih (skip 1) ok)
         · contradiction
       · contradiction
+
+theorem LoadedCode.words (h : LoadedCode im c p) {is : List Instr} {i j : Nat}
+    (ok : blockEnd c is i = some j) : Placed im is (wordPc p i) (wordPc p j) := by
+  obtain ⟨_, obj, ok⟩ := Option.bind_eq_some_iff.mp ok
+  exact h.walk obj rfl ok
+
+theorem LoadedCode.block (h : LoadedCode im c p) {is : List Instr} {i j : Nat}
+    (ok : blockEnd c is i = some j) : Layout im (.block is) (wordPc p i) (wordPc p j) :=
+  .block (h.words ok)
 
 def FunctionAt (im : Image) (c : Prog isa) (p : Addr) : Prop :=
   ∃ r, Layout im c p r ∧ im.fetch r = some (.ofNat 32 AArch64.retWord)
 
-theorem LoadedCode.finish (h : LoadedCode im c p) (i : Nat)
+theorem LoadedCode.finish {c : Prog isa} (h : LoadedCode im c p) (i : Nat)
     (obj : site c i = some (AArch64.retWord, none))
     (body : Layout im c (wordPc p 0) (wordPc p i)) : FunctionAt im c p :=
   ⟨_, body, h.plain _ _ obj⟩
 
 /-- A conditional branch at word `i` to word `j`. -/
-def testAt (c : Prog isa) (cond : Cond) (i j : Nat) : Bool :=
+def testAt (c : Object) (cond : Cond) (i j : Nat) : Bool :=
   decide (-2^18 ≤ (j : Int) - i ∧ (j : Int) - i < 2^18) &&
     decide (site c i = (branchWord cond ((j : Int) - i)).map (·, none))
 
 /-- An unconditional jump at word `i` to word `j`. -/
-def edgeAt (c : Prog isa) (i j : Nat) : Bool :=
+def edgeAt (c : Object) (i j : Nat) : Bool :=
   decide (-2^25 ≤ (j : Int) - i ∧ (j : Int) - i < 2^25) &&
     decide (site c i = (jumpWord ((j : Int) - i)).map (·, none))
 
@@ -166,7 +172,7 @@ def skips : Prog isa → Bool
 entry, NOPs to a 16-byte boundary that nothing executes, the body, the entry
 and the test back to the body. Both copies of the entry and both tests must
 agree. -/
-def roundsAt (c : Prog isa) : Prog isa → Prog isa → Nat → Option Nat
+def roundsAt (c : Object) : Prog isa → Prog isa → Nat → Option Nat
   | .block entry, .ite cond (.loop (.seq (.block body) (.block tail)) test) (.block []), i =>
     if entry = tail ∧ cond = test then
       let start := i + 1 + pad16 (i + 1)
@@ -198,10 +204,10 @@ theorem LoadedCode.rounds (h : LoadedCode im c p) {a b : Prog isa} {i j : Nat}
   · contradiction
 
 /-- The word after a call-free subprogram placed at word `i` of the emitted
-function `c`: blocks, loops tested at their tail, rounds sharing their entry,
+object `c`: blocks, loops tested at their tail, rounds sharing their entry,
 branches skipping one arm, and two-armed branches with the taken arm last,
 whose branch skips any NOPs that align the taken arm. Calls fail. -/
-def placeAt (c : Prog isa) : Prog isa → Nat → Option Nat
+def placeAt (c : Object) : Prog isa → Nat → Option Nat
   | .block is, i => blockEnd c is i
   | .seq a b, i => (roundsAt c a b i).or ((placeAt c a i).bind (placeAt c b))
   | .loop body cond, i => (placeAt c body i).bind fun k =>
@@ -265,10 +271,100 @@ def placed (c : Prog isa) : Bool :=
   | some n => decide (site c n = some (AArch64.retWord, none))
   | none => false
 
-theorem LoadedCode.function (h : LoadedCode im c p) (ok : placed c) : FunctionAt im c p := by
+theorem LoadedCode.function {c : Prog isa} (h : LoadedCode im c p) (ok : placed c) : FunctionAt im c p := by
   unfold placed at ok
   split at ok
   · next n body => exact h.finish n (of_decide_eq_true ok) (h.place body)
   · contradiction
+
+/-- A loaded inline block places `c` through its last word. No inline block
+has a relocation. -/
+def InlinePlaced (c : Prog isa) : Prop :=
+  ∀ {im : Image} {p : Addr}, LoadedCode im (inlineObject c) p →
+    ∃ ws, layout c 0 = some (ws, []) ∧ Layout im c p (wordPc p ws.length)
+
+/-- `InlinePlaced`, checked against the emitted words. -/
+def placedInline (c : Prog isa) : Bool :=
+  match layout c 0 with
+  | some (ws, []) => decide (placeAt (inlineObject c) c 0 = some ws.length)
+  | _ => false
+
+theorem inlinePlaced {c : Prog isa} (ok : placedInline c) : InlinePlaced c := by
+  intro im p h
+  unfold placedInline at ok
+  split at ok
+  · next ws obj => exact ⟨ws, obj, h.place (of_decide_eq_true ok)⟩
+  · contradiction
+
+/-! `layout` appends one word at a time, so `placedInline` costs the kernel the
+square of a block's length. Plain instructions emit one word each, whatever
+surrounds them, so a straight-line block of them needs only one pass. -/
+
+/-- The one word `ins` encodes to, unless it needs relocations or padding. -/
+def plainWord (ins : Instr) : Option Nat :=
+  match ins with
+  | .vg (.adrSym ..) | .adrOffset .. | .vg (.align _) => none
+  | _ => match ins.encode with
+    | some [w] => if w < 2^32 then some w else none
+    | _ => none
+
+theorem plainWord_encode {ins : Instr} {w : Nat} (h : plainWord ins = some w) :
+    ins.encode = some [w] ∧ w < 2^32 ∧ ∀ o acc, layoutInstr o acc ins = some (acc.1 ++ [w], acc.2) := by
+  unfold plainWord at h
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  rename_i sym adr al _ _ enc
+  split at h <;> try contradiction
+  obtain rfl := Option.some.inj h
+  refine ⟨enc, ‹_›, fun o (_, _) => ?_⟩
+  unfold layoutInstr
+  dsimp only
+  split
+  · exact (sym _ _ rfl).elim
+  · exact (adr _ _ _ rfl).elim
+  · exact (al _ rfl).elim
+  · rw [enc]; rfl
+
+theorem plain_layout {is : List Instr} {ws : List Nat} (h : is.mapM plainWord = some ws) :
+    layout (.block is) 0 = some (ws, []) := by
+  suffices ∀ acc : List Nat × List Reloc, is.foldlM (layoutInstr 0) acc = some (acc.1 ++ ws, acc.2) from this ([], [])
+  induction is generalizing ws with
+  | nil => intro acc; simp_all
+  | cons ins is ih =>
+    intro acc
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨w, one, vs, rest, rfl⟩ := h
+    rw [List.foldlM_cons, (plainWord_encode one).2.2, Option.bind_eq_bind, Option.bind_some, ih rest]
+    simp
+
+/-- A block of plain instructions is placed. -/
+theorem plain_placed {is : List Instr} (ok : (is.mapM plainWord).isSome) : InlinePlaced (.block is) := by
+  obtain ⟨ws, h⟩ := Option.isSome_iff_exists.mp ok
+  intro im p loaded
+  have obj := plain_layout h
+  refine ⟨ws, obj, .block (?_ : Placed im is (wordPc p 0) _)⟩
+  have at' (k : Nat) : site (inlineObject (.block is)) k = ws[k]?.map (·, none) := by
+    simp [site, inlineObject, obj, Option.map_eq_bind, Function.comp_def]
+  suffices ∀ (is : List Instr) (vs : List Nat) i, is.mapM plainWord = some vs → vs = ws.drop i →
+      i ≤ ws.length → Placed im is (wordPc p i) (wordPc p ws.length) from this is ws 0 h rfl (Nat.zero_le _)
+  clear at'
+  intro is
+  induction is with
+  | nil =>
+    intro vs i h left le
+    obtain rfl : vs = [] := by simpa using h.symm
+    have : i = ws.length := Nat.le_antisymm le (List.drop_eq_nil_iff.mp left.symm)
+    exact this ▸ .nil _
+  | cons ins is ih =>
+    intro vs i h left le
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨w, one, vs, rest, rfl⟩ := h
+    obtain ⟨enc, fits, _⟩ := plainWord_encode one
+    have lt : i < ws.length := by
+      by_contra ge
+      rw [List.drop_eq_nil_of_le (by omega)] at left
+      cases left
+    refine loaded.word enc fits (site_drop obj left rfl) (ih vs (i+1) rest ?_ lt)
+    rw [← List.tail_drop, ← left]; rfl
 
 end ArmPilot.Routine

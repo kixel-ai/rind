@@ -38,6 +38,8 @@ private def mlkem : mid.xwing.MlKem768 where
     ok (asArray 32#usize ss, ct)
   ciphertext_from_slice s := ok (if h : s.length = 1088 then some (MlKemCoding.toVec 1088 s.val h) else none)
   ciphertext_as_ref c := ok (asArray 1088#usize c).to_slice
+  free_decoded ek := ok ek
+  clone ek := ok ek
 
 private def holds (dk : mlkem.DecapKey) (e : 𝔹 1184) (d : 𝔹 2400) : Prop := dk = (e, d)
 

@@ -89,12 +89,6 @@ theorem zero_exit {n : Reg} {k : Nat} (hk : k < 2^58) (h : u.vg.gpr n = bytes k)
     rw [show (bytes k == (0 : W)) = false from beq_eq_false_iff_ne.mpr he, decide_eq_false hz, ite_eq_left hn]
     rfl
 
-/-- Untouched registers and VG metadata throughout the body. -/
-def Preserved (s u : S) :=
-  u.vg.gpr .x25 = s.vg.gpr .x25 ∧ u.vg.gpr .x26 = s.vg.gpr .x26 ∧
-  u.vg.gpr .x27 = s.vg.gpr .x27 ∧ u.vg.gpr .x28 = s.vg.gpr .x28 ∧
-  u.vg.gpr .x30 = s.vg.gpr .x30 ∧ u.vg.v = s.vg.v ∧ others u.vg = others s.vg
-
 structure Live (p : Args) (s u : S) : Prop where
   regs : Preserved s u
   fp : u.x29 = p.fp

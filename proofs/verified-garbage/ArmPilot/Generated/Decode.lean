@@ -27,7 +27,9 @@ inductive Fields where
   | addv (Rd : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | adr (Rd : BitVec 5) (immhi : BitVec 19) (immlo : BitVec 2) (op : BitVec 1)
   | adrp (Rd : BitVec 5) (immhi : BitVec 19) (immlo : BitVec 2) (op : BitVec 1)
+  | aesd (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
   | aese (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
+  | aesimc (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
   | aesmc (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
   | andI (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (immr : BitVec 6) (N : BitVec 1) (opc : BitVec 2) (sf : BitVec 1)
   | andsI (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (immr : BitVec 6) (N : BitVec 1) (opc : BitVec 2) (sf : BitVec 1)
@@ -104,6 +106,7 @@ inductive Fields where
   | ldrPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldrPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldr (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
+  | ldrbPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldrbPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldrb (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | strPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
@@ -150,12 +153,14 @@ inductive Fields where
   | sha512su1 (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
   | shl (Rd : BitVec 5) (Rn : BitVec 5) (immb : BitVec 3) (immh : BitVec 4) (Q : BitVec 1)
   | sli (Rd : BitVec 5) (Rn : BitVec 5) (immb : BitVec 3) (immh : BitVec 4) (Q : BitVec 1)
+  | umaddl (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (o0 : BitVec 1) (Rm : BitVec 5) (U : BitVec 1)
   | umin (Rd : BitVec 5) (Rn : BitVec 5) (o1 : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | smlal (Rd : BitVec 5) (Rn : BitVec 5) (o1 : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | smlsl (Rd : BitVec 5) (Rn : BitVec 5) (o1 : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | umlal (Rd : BitVec 5) (Rn : BitVec 5) (o1 : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | umulh (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (Rm : BitVec 5) (U : BitVec 1)
   | smull (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
+  | umull (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | sqdm (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | sqrdm (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | sqdmE (Rd : BitVec 5) (Rn : BitVec 5) (H : BitVec 1) (op : BitVec 1) (Rm : BitVec 4) (M : BitVec 1) (L : BitVec 1) (size : BitVec 2) (Q : BitVec 1)
@@ -165,6 +170,7 @@ inductive Fields where
   | ushr (Rd : BitVec 5) (Rn : BitVec 5) (o0 : BitVec 1) (o1 : BitVec 1) (immb : BitVec 3) (immh : BitVec 4) (U : BitVec 1) (Q : BitVec 1)
   | tbl (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (len : BitVec 2) (Rm : BitVec 5) (Q : BitVec 1)
   | tbx (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (len : BitVec 2) (Rm : BitVec 5) (Q : BitVec 1)
+  | tbz (Rt : BitVec 5) (imm14 : BitVec 14) (b40 : BitVec 5) (op : BitVec 1) (b5 : BitVec 1)
   | trn1 (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | trn2 (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | umov (Rd : BitVec 5) (Rn : BitVec 5) (imm5 : BitVec 5) (Q : BitVec 1)
@@ -312,6 +318,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.cbz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
         (w.extractLsb' 31 1))
     else
+    -- SEE < 1010
+    if w &&& 0x7f000000 = 0x36000000 then
+      some (.tbz (w.extractLsb' 0 5) (w.extractLsb' 5 14) (w.extractLsb' 19 5)
+        (w.extractLsb' 24 1) (w.extractLsb' 31 1))
+    else
     none
   else
   -- __DecodeA64_LoadStore
@@ -451,6 +462,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
     -- SEE < 630
     if w &&& 0xbfc00000 = 0xb9400000 then
       some (.ldr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 631
+    if w &&& 0xffe00c00 = 0x38400400 then
+      some (.ldrbPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
         (w.extractLsb' 22 2) (w.extractLsb' 30 2))
     else
     -- SEE < 632
@@ -677,6 +693,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.rev (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
         (w.extractLsb' 31 1))
     else
+    -- SEE < 830
+    if w &&& 0xffe08000 = 0x9ba00000 then
+      some (.umaddl (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 1) (w.extractLsb' 16 5) (w.extractLsb' 23 1))
+    else
     -- SEE < 862
     if w &&& 0xffe0fc00 = 0x9bc07c00 then
       some (.umulh (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
@@ -707,9 +728,17 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.addv (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 22 2)
         (w.extractLsb' 30 1))
     else
+    -- SEE < 36
+    if w &&& 0xfffffc00 = 0x4e285800 then
+      some (.aesd (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
+    else
     -- SEE < 37
     if w &&& 0xfffffc00 = 0x4e284800 then
       some (.aese (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
+    else
+    -- SEE < 38
+    if w &&& 0xfffffc00 = 0x4e287800 then
+      some (.aesimc (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
     else
     -- SEE < 39
     if w &&& 0xfffffc00 = 0x4e286800 then
@@ -973,6 +1002,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
     -- SEE < 863
     if w &&& 0xbf20fc00 = 0x0e20c000 then
       some (.smull (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 864
+    if w &&& 0xbf20fc00 = 0x2e20c000 then
+      some (.umull (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
         (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
     else
     -- SEE < 884

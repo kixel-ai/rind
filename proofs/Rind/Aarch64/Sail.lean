@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.SailLayout
 public import Rind.Aarch64.SailTrace
 public import ArmPilot.Inputs
 public import ArmPilot.Pilot
@@ -7,15 +8,6 @@ public import VerifiedGarbage.Proof.Framework.Semantics
 @[expose] public section
 namespace ArmPilot.Routine
 open VG Rind.AArch64
-
-/-- Executable words and the ABI clobbers at each linker veneer. -/
-structure Image where
-  symbols : String → Addr
-  fetch : Addr → Option (BitVec 32)
-  veneerAt : Addr → Option Addr
-  ip0 : Machine → Addr
-  ip1 : Machine → Addr
-  nzcv : Machine → BitVec 4
 
 /-- An ordinary BL bypasses the veneer and keeps both scratch registers and flags. -/
 def arrive (im : Image) (a : Machine) : Machine :=
@@ -271,7 +263,7 @@ inductive Placed (im : Image) : List Instr → Addr → Addr → Prop
       Legal (.align k) → Padding im p n q pcs →
       Placed im is q r → Placed im (.vg (.align k) :: is) p r
 
-private theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
+theorem Placed.run {is} (h : Placed im is p r) (scope : Supported is) :
     ∃ D, UniqueTrace D ∧ ∀ {s b : State} {t : List Leak} {a : Machine},
     RindRelated s a → s.vg.syms = im.symbols → a.pc = p → execBlock isa is s = some (b, t) →
     ∃ pcs z, SailExec im a pcs z ∧ RindRelated b z ∧ b.vg.syms = im.symbols ∧ z.pc = r ∧

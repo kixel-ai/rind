@@ -30,4 +30,4 @@ Decided 2026-12-12 (maintainer): ✅ revisit the earlier 2026-12-12 `public-asyn
 
 ## Related
 
-- [public-async-remaining](/quest/m0/nightly-green/public-async-remaining.md) - switches the other Nix-backed async x86_64 workflows onto `public-async`
+- [Second public-async rollout](/TESTING.md#second-public-async-rollout) - results for the other Nix-backed x86_64 workflows

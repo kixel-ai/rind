@@ -14,11 +14,6 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "a test, whose assembly only reads DIT",
     ),
     (
-        "aarch64/aes_cbc.rs",
-        "aese_chained",
-        "one `aese` on registers the compiler allocates, which no ABI governs",
-    ),
-    (
         "x86_64/sha256.rs",
         "finish_padded",
         "always inlined into `sha256_finish_shaext`, whose harness call covers it",
@@ -27,6 +22,11 @@ const EXEMPT: &[(&str, &str, &str)] = &[
         "arm/keccak1600_armv4.rs",
         "keccak_f1600_neon_regs",
         "an entry on registers that only `keccak_f1600_neon`, whose harness call covers it, reaches",
+    ),
+    (
+        "x86_64/mlkem768_vg.rs",
+        "vg_keccak_squeeze_scratch_avx512",
+        "a test, which only VG's key generation calls, by its own convention",
     ),
 ];
 

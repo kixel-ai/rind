@@ -1,24 +1,21 @@
 module
 public import Rind.MlDsaSpec
 public import Rind.Exec.S2nSha256
-public import Rind.SpecTest.Framing
+public import Rind.Exec.Framing
 public import Rind.Exec.S2nSha512Test
-public import Rind.SpecTest.Sha2
-public import Rind.HpkeSpec
-public import Rind.Sha3
-public import Rind.SpecTest.MlKem
-public import Rind.SpecTest.XWing
-public import Rind.S2nChaCha20Poly1305
-public import Rind.AesKw
-public import Rind.SpecTest.Rsa
-public import Rind.SpecTest.Gcm
-public import Rind.SpecTest.Ed25519
-public import Rind.SpecTest.Ed448
-public import Rind.SlhDsa
-public import Rind.Rfc6979
+public import Rind.Exec.Sha2Test
+public import Rind.Exec.HpkeSpec
+public import Rind.Exec.Sha3
+public import Rind.Exec.ChaCha
+public import Rind.Exec.S2nChaCha20Poly1305
+public import Rind.Exec.AesKw
+public import Rind.Exec.RsaTest
+public import Rind.Exec.Gcm
+public import Rind.Exec.Ed25519Test
+public import Rind.Exec.Montgomery
+public import Rind.Exec.SlhDsa
+public import Rind.Exec.Rfc6979
 @[expose] public section
-
-open Aeneas Aeneas.Std rind.spec
 
 namespace rind.spec.server
 
@@ -28,15 +25,12 @@ def beNum (bytes : List Byte) : Nat := bytes.foldl (fun a b => 256 * a + b.toNat
 /-- `n` as `k` big-endian bytes. -/
 def beBytesOf (k n : Nat) : List Byte := (List.range k).reverse.map fun i => BitVec.ofNat 8 (n / 256 ^ i)
 
-def sha384B (m : List Byte) : List Byte := ofU8 (sha384 (toU8 m))
-def sha512B (m : List Byte) : List Byte := ofU8 (sha512 (toU8 m))
-
 /-- A hash by name, and its block length. -/
 def hashOf : String → Except String ((List Byte → List Byte) × Nat × Nat)
   | "sha1" => pure (sha1.hash, 64, 20)
   | "sha256" => pure (sha256.hashC, 64, 32)
-  | "sha384" => pure (ofU8 ∘ sha384C ∘ toU8, 128, 48)
-  | "sha512" => pure (ofU8 ∘ sha512C ∘ toU8, 128, 64)
+  | "sha384" => pure (sha2.sha384C, 128, 48)
+  | "sha512" => pure (sha2.sha512C, 128, 64)
   | h => throw s!"no hash {h}"
 
 /-- RFC 8017's `DigestInfo` prefix for a hash, by name. -/
@@ -58,15 +52,15 @@ def crtOf (d p q : Nat) : Nat × Nat × Nat :=
 words, and `sha256_hash_blocks` from the initial value. -/
 def sha256S2n (m : List Byte) : List Byte :=
   let bs := blocks 64 (pad m)
-  (s2n.hashBlocks (fun i => words bs[i]!) sha256.H0 bs.length).flatMap BitVec.toBEBytes
+  (s2n.hashBlocks (fun i => words bs[i]!) sha256.H0 bs.length).flatMap BitVec.bytesBE
 
 /-- The SHA-512 family over s2n-bignum's block function, from `iv`. -/
-def sha512S2n (iv : List U64) (len : Nat) (m : List Byte) : List Byte :=
-  let p := sha512Pad (toU8 m)
+def sha512S2n (iv : List (BitVec 64)) (len : Nat) (m : List Byte) : List Byte :=
+  let p := sha2.sha512Pad m
   let n := p.length / 128
-  let h := s2n.sha512.hashBlocksC (fun i => (blockWords ((p.drop (128 * i)).take 128)).map (·.bv))
-    (iv.map (·.bv)) n
-  (h.flatMap BitVec.toBEBytes).take len
+  let h := s2n.sha512.hashBlocksC (fun i => sha2.blockWords ((p.drop (128 * i)).take 128))
+    iv n
+  (h.flatMap BitVec.bytesBE).take len
 
 /-- A 32-bit counter, as its decimal value. -/
 def word (s : Arg) : Except String (BitVec 32) := do
@@ -98,32 +92,19 @@ structure Curve where
 
 def curveOf : String → Except String Curve
   | "p256" => pure ⟨p256, n256, b256, p256G, 32, sha256.hash⟩
-  | "p384" => pure ⟨p384, n384, b384, p384G, 48, sha384B⟩
-  | "p521" => pure ⟨p521, n521, b521, p521G, 66, sha512B⟩
+  | "p384" => pure ⟨p384, n384, b384, p384G, 48, sha2.sha384⟩
+  | "p521" => pure ⟨p521, n521, b521, p521G, 66, sha2.sha512⟩
   | c => throw s!"no curve {c}"
 
 def point (C : Curve) : nist.Point → String
   | some (x, y) => s!"{hex (beBytesOf C.len x)} {hex (beBytesOf C.len y)}"
   | none => "infinity"
 
-/-! ## ML-KEM -/
-
-open Spec.MLKEM in
-def paramOf : String → Except String ParameterSet
-  | "512" => pure .ML_KEM_512
-  | "768" => pure .ML_KEM_768
-  | "1024" => pure .ML_KEM_1024
-  | s => throw s!"no ML-KEM-{s}"
-
 /-- An SLH-DSA parameter set by its FIPS 205 name. -/
 def slhOf (set : String) : Except String slhdsa.Params :=
   match slhdsa.ofName set with
   | some p => pure p
   | none => throw s!"no SLH-DSA set {set}"
-
-def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
-  if h : b.length = n then pure ⟨b.toArray, by simpa using h⟩
-  else throw s!"{b.length} bytes, not {n}"
 
 /-! ## ML-DSA
 
@@ -159,16 +140,9 @@ def hpkeRequest : List Arg → Except String String
       let (H, B, len) ← hashOf (if id == 16 then "sha256" else if id == 17 then "sha384" else "sha512")
       return opt (hpke.deriveNist (hmac H B) len id C.len C.n ikm)
     if id == 32 then return hex (hpke.deriveX25519 (hmac sha256.hashC 64) ikm)
-    if id == 33 then
-      let (H, B, _) ← hashOf "sha512"
-      return hex (hpke.deriveX448 (hmac H B) ikm)
     unless [64, 65, 66, 0x647a].contains id do throw s!"unsupported HPKE derivation {id}"
     let n := if id == 0x647a then 32 else 64
     return hex (shake256 (hpke.deriveSeedInput id ikm n) n)
-  | [.text "dh", .text "33", dh, enc, pk] => do
-    let (H, B, len) ← hashOf "sha512"
-    return hex (hpke.extractAndExpand (hmac H B) len 33 (← bytesN 56 dh)
-      ((← bytesN 56 enc) ++ (← bytesN 56 pk)))
   | [.text "dh", dh, enc, pk] => do
     return hex (hpke.extractAndExpand (hmac sha256.hashC 64) 32 32 (← bytesN 32 dh)
       ((← bytesN 32 enc) ++ (← bytesN 32 pk)))
@@ -203,11 +177,6 @@ where
 
 /-! ## Requests -/
 
-def outputLength (binary : Bool) (arg : Arg) : Except String Nat := do
-  let n ← nat arg
-  if binary && n > 16384 then throw "binary SHAKE output limit exceeded"
-  return n
-
 def answer (args : List Arg) (binary : Bool) : Except String String := do
   match args with
   | (.text "hpke") :: rest => hpkeRequest rest
@@ -215,19 +184,17 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
   | [.text "md5", m] => return hex (md5.hash (← bytes m))
   | [.text "sha256", m] => return hex (sha256.hash (← bytes m))
   | [.text "sha256-s2n", m] => return hex (sha256S2n (← bytes m))
-  | [.text "sha384", m] => return hex (sha384B (← bytes m))
-  | [.text "sha384-s2n", m] => return hex (sha512S2n sha384Iv 48 (← bytes m))
-  | [.text "sha512", m] => return hex (sha512B (← bytes m))
-  | [.text "sha512-s2n", m] => return hex (sha512S2n sha512Iv 64 (← bytes m))
-  | [.text "sha512_256", m] => return hex (ofU8 (sha512_256 (toU8 (← bytes m))))
-  | [.text "sha512_256-s2n", m] => return hex (sha512S2n sha512_256Iv 32 (← bytes m))
+  | [.text "sha384", m] => return hex (sha2.sha384 (← bytes m))
+  | [.text "sha384-s2n", m] => return hex (sha512S2n sha2.sha384Iv 48 (← bytes m))
+  | [.text "sha512", m] => return hex (sha2.sha512 (← bytes m))
+  | [.text "sha512-s2n", m] => return hex (sha512S2n sha2.sha512Iv 64 (← bytes m))
+  | [.text "sha512_256", m] => return hex (sha2.sha512_256 (← bytes m))
+  | [.text "sha512_256-s2n", m] => return hex (sha512S2n sha2.sha512_256Iv 32 (← bytes m))
   | [.text "sha3_256", m] => return hex (sha3_256 (← bytes m))
   | [.text "sha3_384", m] => return hex (sha3_384 (← bytes m))
   | [.text "sha3_512", m] => return hex (sha3_512 (← bytes m))
   | [.text "shake128", m, n] => return hex (shake128 (← bytes m) (← outputLength binary n))
   | [.text "shake256", m, n] => return hex (shake256 (← bytes m) (← outputLength binary n))
-  | [.text "sha3_256-symcrypt", m] => return hex (Spec.SHA3.sha3_256 (toB (← bytes m))).toList
-  | [.text "shake128-symcrypt", m, n] => return hex (Spec.SHA3.shake128 (toB (← bytes m)) (← outputLength binary n)).toList
   | [.text "hmac", h, k, m] =>
     let (H, B, _) ← hashOf h.asText
     return hex (hmac H B (← bytes k) (← bytes m))
@@ -366,18 +333,18 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
       return bool (nist.ecdsaVerifiesC C.p C.n C.G Q (beNum (C.hash m)) r s)
     else return "offcurve"
   | [.text "ed25519-public", seed] =>
-    return hex (ofU8 (publicKeyWith upstream.edPow (toU8 (← bytes seed))))
+    return hex (publicKeyWith upstream.edPow (← bytes seed))
   | [.text "ed25519-sign", seed, m] =>
-    return hex (ofU8 (signWith upstream.edPow (toU8 (← bytes seed)) (toU8 (← bytes m))))
+    return hex (signWith upstream.edPow (← bytes seed) (← bytes m))
   | [.text "ed25519-verify", key, m, sig] =>
     let (key, m, sig) := (← bytes key, ← bytes m, ← bytes sig)
     if key.length ≠ 32 then return "badkey"
-    match decodeC (leNat (toU8 key)) with
-    | some A => return bool (verifiesWith upstream.edPow upstream.edMul A (toU8 key) (toU8 m) (toU8 sig))
+    match decodeC (leNumC key) with
+    | some A => return bool (verifiesWith upstream.edPow upstream.edMul A key m sig)
     | none => return "badkey"
   | [.text "ed25519-small-key", key] =>
     -- Whether rind's theorems refuse `key` as of small order before verifying.
-    return bool (decide (leNat (toU8 (← bytes key)) % 2 ^ 255 ∈ edSmallOrderY))
+    return bool (decide (leNumC (← bytes key) % 2 ^ 255 ∈ edSmallOrderY))
   | [.text "ed25519-small-order"] =>
     -- Each listed y is of a point whose order divides 8, and the distinct
     -- ones are the y of all eight such points.
@@ -388,26 +355,8 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let count := (edSmallOrderY.eraseDups.filter (· < p25519)).foldl (fun c y =>
       c + ([0, 2 ^ 255].filter fun sign => (decodeC (sign + y)).isSome).length) 0
     return bool (ok && count == 8)
-  | [.text "ed448-public", seed] =>
-    return hex (ofU8 (ed448PublicKeyC (toU8 (← bytes seed))))
-  | [.text "ed448-sign", seed, m] =>
-    return hex (ofU8 (ed448SignC (toU8 (← bytes seed)) (toU8 (← bytes m))))
-  | [.text "ed448-verify", key, m, sig] =>
-    let (key, m, sig) := (← bytes key, ← bytes m, ← bytes sig)
-    if key.length ≠ 57 then return "badkey"
-    match ed448DecodeC (leNat (toU8 key)) with
-    | some A => return bool (ed448VerifiesC A (toU8 key) (toU8 m) (toU8 sig))
-    | none => return "badkey"
-  | [.text "ed448-small-key", key] =>
-    let key ← bytes key
-    if key.length ≠ 57 then return "badkey"
-    match ed448DecodeC (leNat (toU8 key)) with
-    | some A => return bool (ed448IsSmallOrderC A)
-    | none => return "badkey"
-  | [.text "x448", k, u] =>
-    return hex (ofU8 (leBytesOf 56 (rfcx448 (leNat (toU8 (← bytesN 56 k))) (leNat (toU8 (← bytesN 56 u))))))
   | [.text "x25519", k, u] =>
-    return hex (ofU8 (leBytesOf 32 (rfcx25519 (leNat (toU8 (← bytes k))) (leNat (toU8 (← bytes u))))))
+    return hex (leBytesC 32 (rfcx25519C (leNumC (← bytes k)) (leNumC (← bytes u))))
   | [.text "rsa-pkcs1-verify", h, n, e, m, s] =>
     let (H, _, _) ← hashOf h.asText
     let di ← digestInfoOf h.asText
@@ -444,33 +393,6 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
         (← bytes seed) with
       | some C => hex C
       | none => "none"
-  | [.text "mlkem-keygen", set, d, z] =>
-    let p ← paramOf set.asText
-    let (ek, dk) := Spec.MLKEM.KeyGen_internalC p (← vec 32 (← bytes d)) (← vec 32 (← bytes z))
-    return s!"{hex ek.toList} {hex dk.toList}"
-  | [.text "mlkem-encaps", set, ek, m] =>
-    let p ← paramOf set.asText
-    let ek ← vec _ (← bytes ek)
-    let m ← vec 32 (← bytes m)
-    if Spec.MLKEM.Encaps.KeyCheck p ek then
-      let (K, c) := Spec.MLKEM.Encaps_internalC p ek m
-      return s!"{hex K.toList} {hex c.toList}"
-    else return "badkey"
-  | [.text "mlkem-decaps", set, dk, c] =>
-    let p ← paramOf set.asText
-    let dk ← vec _ (← bytes dk)
-    match Spec.MLKEM.DecapsC p dk (← vec _ (← bytes c)) with
-    | some K => return hex K.toList
-    | none => return "badkey"
-  -- X-Wing over RFC 7748's ladder, as `x25519` runs it.
-  | [.text "xwing-keygen", sk] =>
-    return hex (xwing.publicKeyC (rfcx25519 · 9) (← vec 32 (← bytes sk))).toList
-  | [.text "xwing-encaps", pk, eseed] =>
-    match xwing.encapsulateDerandC rfcx25519 (rfcx25519 · 9) (← vec 1216 (← bytes pk)) (← vec 64 (← bytes eseed)) with
-    | some (ss, ct) => return s!"{hex ss.toList} {hex ct.toList}"
-    | none => return "badkey"
-  | [.text "xwing-decaps", sk, ct] =>
-    return hex (xwing.decapsulateC rfcx25519 (rfcx25519 · 9) (← vec 1120 (← bytes ct)) (← vec 32 (← bytes sk))).toList
   | [.text "mldsa-keygen", set, xi] =>
     let p ← mldsaOf set.asText
     match rind.spec.mldsa.keyGenInternal p rind.spec.mldsa.minBounds (← bytesN 32 xi) with
@@ -513,9 +435,6 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
   | [.text "slhdsa-verify", set, .text "external", pk, m, ctx, sig] =>
     let p ← slhOf set.asText
     return bool (slhdsa.verify p (← bytes m) (← bytes sig) (← bytes ctx) (← bytes pk))
-  | [op, a, b, x, y] =>
-    rind.spec.coreModel.answer hex op.asText (toU8 (← bytes a)) (toU8 (← bytes b))
-      (← nat x) (← nat y)
   | _ => throw s!"no request {args.map Arg.asText}"
 
 end rind.spec.server

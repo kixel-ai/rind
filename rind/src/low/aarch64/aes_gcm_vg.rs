@@ -135,9 +135,9 @@ pub(crate) struct VgKey {
     token: HaveCryptoExt,
 }
 
-// All-zero is the context of no key, which nothing reads, and the token is
+// SAFETY: all-zero is the context of no key, which nothing reads, and the token is
 // zero-sized.
-impl low::Zeroable for VgKey {}
+unsafe impl low::Zeroable for VgKey {}
 
 /// AES-192's rounds, which VG's routines take as their `rounds`.
 const ROUNDS: usize = 12;
@@ -240,6 +240,23 @@ fn words_of(round_key: [u8; 16]) -> [u64; 2] {
 mod tests {
     use super::*;
     use crate::low::aarch64::aes::{AesKey, HwKey};
+
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_gcm_prepared() {
+        use low::ct::into_secret;
+        let token = HaveCryptoExt::for_binsec_aes();
+        low::ct_binsec::checked(|| {
+            let key = AesKey192::new(&into_secret([1; 24]), token);
+            let cell = LazyVgKey::new(token);
+            let vg = cell.get(&key);
+            let nonce = into_secret([2; 12]);
+            let aad = into_secret([3; 13]);
+            let mut msg = into_secret([4; 257]);
+            let tag = vg.seal(&nonce, &aad, &mut msg);
+            vg.open(&nonce, &aad, &mut msg, &tag)
+        });
+    }
 
     /// An empty cell, if the CPU has the crypto extension.
     fn cell() -> Option<LazyVgKey> {
