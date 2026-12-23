@@ -22,7 +22,10 @@ separate: an axiom depends on every constructor of its input relation. -/
 inductive Argon2Linked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
   | argon2 (sha x y out) : Argon2Linked (argon2.invocation sha x y out)
 
-inductive AesGcmLinked : {α : Type} → abi.Call I α → Prop where
+/-- Both kernels run on Arm's Sail model from their loaded words. The caller
+bounds the blocks below 2^61 bytes, which leaves room for the other borrows
+and the frame: `gcm8x192.linked_entry` gives every call here an entry state. -/
+inductive AesGcmLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
   | gcm192 (enc) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec keys table)
       (h0 : 0 < blocks.length) (hn : blocks.length < 2 ^ 57) :
       AesGcmLinked (gcm8x192.invocation enc blocks tag ivec keys table)
@@ -117,7 +120,7 @@ axiom aapcs64_call.vgp256 {α} {c : abi.Call VG.AArch64.isa α} :
 axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
     VgP384Linked c → abi.Sound c
 
-axiom aapcs64_call.aesgcm {α} {c : abi.Call I α} :
+axiom aapcs64_call.aesgcm {α} {c : ArmPilot.Routine.SailCall α} :
     AesGcmLinked c → abi.Sound c
 axiom aapcs64_call.aesgcmshort {α} {c : ArmPilot.Routine.SailCall α} :
     AesGcmShortLinked c → abi.Sound c

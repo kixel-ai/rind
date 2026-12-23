@@ -210,8 +210,9 @@ and the AEAD API and `gcm::Key` above them, rest also on s2n-bignum's
 stitched kernels' contracts for AES-128 and AES-256 keys, the `_alt` ones'
 taking their address bound from the compare `stitched` makes before running
 one, which the opaque `KernelBuffersLow` stands for, and on `aapcs64_call.aesgcm` in
-`Rind.Aarch64.AesGcm192` for the Lean proofs of rind's copies of
-aws-lc's eight-way AES-192 kernels, which `stitched` runs on cores with SHA3.
+`Rind.Aarch64.AesGcm192`, which reads runs of rind's copies of aws-lc's
+eight-way AES-192 kernels on Arm's Sail model. `stitched` runs those on cores
+with SHA3.
 AES-192 past the short path on cores without SHA3 runs pyca/verified-garbage's
 routines, whose three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open`
 proofs, and the AEAD API above them, rest on; `composed`, the AES-CTR and

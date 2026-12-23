@@ -1951,7 +1951,8 @@ measuring 1.01-1.10x of before there; AES-128 and AES-256 keys never run
 them.
 `proofs/Rind/Aarch64/AesGcm8x192Kernel.lean` proves both complete kernels
 compute AES-192 CTR and GHASH over their whole blocks in place on rind's
-AArch64 model, and `AesGcm8x192Asm.lean` proves them constant-time.
+AArch64 model, `AesGcm8x192Asm.lean` proves them constant-time, and
+`AesGcm8x192Sail.lean` lifts both to Arm's Sail model.
 The copies in `low/aarch64/aes_gcm/` compare pointers unsigned, have a
 separate tail for each block count and join at one return. This lets
 `admin/prove lean` match both programs to the whole functions, with

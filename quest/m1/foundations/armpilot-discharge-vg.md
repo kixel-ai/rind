@@ -24,15 +24,20 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
-`aapcs64_call.rsamont`, `aesgcmshort`, `argon2`, `ghashneon`, `ghashpmull`,
-`pointselect`, `compare` and `chacha20poly1305` read Sail runs, and the generated
-`ct_compare_bytes` axiom comes from one. RindIsa's instruction semantics are no
-longer trusted for RSA's Montgomery products, short AES-GCM messages, Argon2's
-compressors, either
+`aapcs64_call.rsamont`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
+`ghashpmull`, `pointselect`, `compare` and `chacha20poly1305` read Sail runs, and
+the generated `ct_compare_bytes` axiom comes from one. RindIsa's instruction
+semantics are no longer trusted for RSA's Montgomery products, the eight-way
+AES-192-GCM kernels, short AES-GCM messages, Argon2's compressors, either
 GHASH's key setup and block hashing (`gcm_init_*` and `gcm_ghash_*`), P-521's
 comb row select (`bignum_aff_point_select_p521_neon`), the comparisons behind
 `ct_equal`, or aws-lc's NEON ChaCha20-Poly1305. Some operations above them still
-reach `Exec` through other rules, such as AES-GCM through `aesgcm` and `vpaes`.
+reach `Exec` through other rules, such as AES-GCM through `vpaes`.
+
+`gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
+that every call `aesgcm` admits has an entry state, a loaded machine in that
+state, which `SailRun` is vacuous without, and a readback. `imageOf_loaded` and
+`machineOf_related` there serve any call-free routine without relocations.
 
 - Advisor: Require checked direct BL targets and word-by-word Sail execution
   for foundation discharge and future arbitrary-run claims. Reject veneers
@@ -46,16 +51,14 @@ reach `Exec` through other rules, such as AES-GCM through `aesgcm` and `vpaes`.
    satisfiability witnesses per [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md)
    and coordinating with `Aapcs64` `CallDesc` in
    [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)):
-   - `aesgcm` is call-free, so change its `abi.Call` to `SailCall` and prove a
-     `SailContract` with `sailContract`, as `PointSelectSail.lean` does. Its
-     callers' `#print axioms` pins then become `#bv_axioms`. The lift also brings
-     `bv_decide` certificates into any witness that reaches the rule. Where the
-     checked theorem does not reach it, prefer a witness that avoids it, as
-     HPKE's `recipient_result` does, or else name the certificates with
-     `#check_witness ... with [...]`, as `ssse3.TableFor.rows` does.
    - `mixadd` and `mldsa` are inline blocks behind the generator, so prove a
      `SailBlock` theorem with `sailBlock`, as `CompareSail.lean` does, name it in
      `admin/assembly-wrapper-bindings` and drop the routine from `onExec`.
+     Their callers' `#print axioms` pins then become `#bv_axioms`. The lift also
+     brings `bv_decide` certificates into any witness that reaches the rule.
+     Where the checked theorem does not reach it, prefer a witness that avoids
+     it, as HPKE's `recipient_result` does, or else name the certificates with
+     `#check_witness ... with [...]`, as `ssse3.TableFor.rows` does.
    - The generated SHA-256 axioms (`_hw`, `_nohw` and `_x4`) use no rule but
      still come from `Exec`. Their functions need `sailFunction` instead.
    - `vpaes` calls helpers, so its relation needs every callee loaded over `Image.direct`.

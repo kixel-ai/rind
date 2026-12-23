@@ -6,6 +6,8 @@ import all Rind.Aarch64.AesCbc
 import all Rind.Aarch64.AesCtr8
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
+import all Rind.Aarch64.AesGcm8x192Sail
+import all Rind.Aarch64.AesGcm8x192Witness
 import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
@@ -80,6 +82,9 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct
 #check_spec_boundary rind.aarch64.gcm8x192.dec_correct
+#check_spec_boundary rind.aarch64.gcm8x192.sail
+#check_spec_boundary rind.aarch64.gcm8x192.linked_entry
+#check_spec_boundary rind.aarch64.gcm8x192.linked_output
 #check_spec_boundary rind.aarch64.gcmShort.correct
 #check_spec_boundary rind.aarch64.gcmShort.constant_time
 #check_spec_boundary rind.aarch64.gcmShort.sail

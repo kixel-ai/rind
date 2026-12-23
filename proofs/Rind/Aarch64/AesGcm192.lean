@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.AesGcm8x192Kernel
+public import Rind.Aarch64.AesGcm8x192Sail
 public import Rind.Aarch64.S2nAesGcm
 public import Rind.Aarch64.Abi
 @[expose] public section
@@ -13,15 +13,13 @@ open Aeneas Aeneas.Std Result
 table with `eight_way`, which cores with SHA3 build, on its whole blocks in
 place.
 
-The two wrapper theorems use the shared AAPCS64 rule with `kernel_ok`
-in `Rind/Aarch64/AesGcm8x192Kernel.lean`. Lean establishes the table,
+The two wrapper theorems use the shared AAPCS64 rule with `sail`
+in `Rind/Aarch64/AesGcm8x192Sail.lean`. Lean establishes the table,
 round keys, counter, tag and input blocks from the Rust arguments.
 The programs are definitionally equal to `encProg` and `decProg`,
 which `admin/prove lean` checks are the machine code of rind's naked
 functions `aesv8_gcm_8x_enc_192` and `aesv8_gcm_8x_dec_192` as rind's Linux
-release build emits them, run in rind's extension of pyca/verified-garbage's
-AArch64 model, whose instructions `admin/prove vg` cosimulates against the
-CPU. Apple's build assembles its own copies, each in a Mach-O section of its
+release build emits them, run word by word on Arm's Sail model. Apple's build assembles its own copies, each in a Mach-O section of its
 own, and `admin/apple-bytes` (run by `admin/prove bytes`) checks they hold the
 Linux build's bytes.
 
@@ -84,7 +82,7 @@ private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)
       exact BitVec.extractLsb'_append_extractLsb' (w := 64) (len := 64) (x := ts[i])
     · rw [h.ctr, hin.ivec, wordReversefields8, ctrLane]
     · rw [h.xi, hin.tag, wordReversefields8]
-  obtain ⟨t, u, run, post⟩ := kernel_ok enc pre
+  obtain ⟨t, u, run, post⟩ := (sail enc).1 ⟨blocks.length, nonce, c, k, aes192Cipher 0 rk, tag0⟩ s pre
   refine ⟨t, u, run, ⟨post.abi, post.x29, post.mem⟩, ?_⟩
   rintro r ⟨len, output, tagOut, ctrOut⟩
   have input (i) (hi : i < blocks.length) := (h.input i hi).trans (hin.input i hi)
