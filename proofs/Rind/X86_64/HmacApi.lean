@@ -59,7 +59,7 @@ def RunsHmac (a : high.hmac.Algorithm) : Prop :=
     | .HMAC_SHA1 => Sha1Blocks
     | .HMAC_SHA256 => Sha256Blocks
 -- BEGIN other hashes
-    | .HMAC_SHA384 | .HMAC_SHA512 => RunsSha512
+    | .HMAC_SHA384 | .HMAC_SHA512 => RunsHmac512
 -- END other hashes
 
 /-- `k` is the key `Key::new(a, key)` makes. -/
@@ -107,8 +107,8 @@ theorem hmacOf_length (a : high.hmac.Algorithm) (key text : List Byte) :
   · exact (sha1_hashSpec hc).out.2.2.2.2 _
   · exact (sha256_hashSpec hc).out.2.2.2.2 _
 -- BEGIN other hashes
-  · exact (sha384_hashSpec hc).out.2.2.2.2 _
-  · exact (sha512_hashSpec hc).out.2.2.2.2 _
+  · exact (sha384_hashSpec hc.sha512).out.2.2.2.2 _
+  · exact (sha512_hashSpec hc.sha512).out.2.2.2.2 _
 -- END other hashes
 
 /-- `Key::new` keys HMAC under `a` with `key`. -/
@@ -142,8 +142,8 @@ theorem keyed_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List 
   · exact hmac_sign_spec (sha1_hashSpec hc) key _ hk m hm /- armv7: hm32 -/
   · exact hmac_sign_spec (sha256_hashSpec hc) key _ hk m hm /- armv7: hm32 -/
 -- BEGIN other hashes
-  · exact hmac_sign_spec (sha384_hashSpec hc) key _ hk m hm
-  · exact hmac_sign_spec (sha512_hashSpec hc) key _ hk m hm
+  · exact hmac_sign_spec (sha384_hashSpec hc.sha512) key _ hk m hm
+  · exact hmac_sign_spec (sha512_hashSpec hc.sha512) key _ hk m hm
 -- END other hashes
 
 /-- `sign` is HMAC of the message. -/
@@ -166,8 +166,8 @@ theorem RunsHmac.held {a : high.hmac.Algorithm} (hr : RunsHmac a) :
   · exact h.held
   · exact h.held
 -- BEGIN other hashes
-  · exact h.held
-  · exact h.held
+  · exact h.sha512.held
+  · exact h.sha512.held
 -- END other hashes
 
 /-- `verify` accepts exactly HMAC's tag of the message. -/
@@ -205,8 +205,8 @@ theorem key_start_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List B
   · exact spec_bind_ok (hmac_start_spec (sha1_hashSpec hc) key _ hk) fun _ h => ⟨rfl, h⟩
   · exact spec_bind_ok (hmac_start_spec (sha256_hashSpec hc) key _ hk) fun _ h => ⟨rfl, h⟩
 -- BEGIN other hashes
-  · exact spec_bind_ok (hmac_start_spec (sha384_hashSpec hc) key _ hk) fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_start_spec (sha512_hashSpec hc) key _ hk) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_start_spec (sha384_hashSpec hc.sha512) key _ hk) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_start_spec (sha512_hashSpec hc.sha512) key _ hk) fun _ h => ⟨rfl, h⟩
 -- END other hashes
 
 /-- `Context::with_key` begins a tag computation, under its secret entry. -/
@@ -229,9 +229,9 @@ theorem stream_update_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Li
   · exact spec_bind_ok (hmac_update_spec (sha256_hashSpec hc) key p _ _ hs b b rfl hm /- armv7: hb32 -/)
       fun _ h => ⟨rfl, h⟩
 -- BEGIN other hashes
-  · exact spec_bind_ok (hmac_update_spec (sha384_hashSpec hc) key p _ _ hs b b rfl hm)
+  · exact spec_bind_ok (hmac_update_spec (sha384_hashSpec hc.sha512) key p _ _ hs b b rfl hm)
       fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_update_spec (sha512_hashSpec hc) key p _ _ hs b b rfl hm)
+  · exact spec_bind_ok (hmac_update_spec (sha512_hashSpec hc.sha512) key p _ _ hs b b rfl hm)
       fun _ h => ⟨rfl, h⟩
 -- END other hashes
 
@@ -252,8 +252,8 @@ theorem stream_finish_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Li
   · exact hmac_finish_spec (sha1_hashSpec hc) key p _ hs hm
   · exact hmac_finish_spec (sha256_hashSpec hc) key p _ hs hm
 -- BEGIN other hashes
-  · exact hmac_finish_spec (sha384_hashSpec hc) key p _ hs hm
-  · exact hmac_finish_spec (sha512_hashSpec hc) key p _ hs hm
+  · exact hmac_finish_spec (sha384_hashSpec hc.sha512) key p _ hs hm
+  · exact hmac_finish_spec (sha512_hashSpec hc.sha512) key p _ hs hm
 -- END other hashes
 
 /-- Signing is HMAC of what the computation was given, and restarts it under
@@ -271,9 +271,9 @@ theorem stream_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List
   · exact spec_bind_ok (hmac_ctx_sign_spec (sha256_hashSpec hc) key p _ hs hm)
       fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
 -- BEGIN other hashes
-  · exact spec_bind_ok (hmac_ctx_sign_spec (sha384_hashSpec hc) key p _ hs hm)
+  · exact spec_bind_ok (hmac_ctx_sign_spec (sha384_hashSpec hc.sha512) key p _ hs hm)
       fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
-  · exact spec_bind_ok (hmac_ctx_sign_spec (sha512_hashSpec hc) key p _ hs hm)
+  · exact spec_bind_ok (hmac_ctx_sign_spec (sha512_hashSpec hc.sha512) key p _ hs hm)
       fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
 -- END other hashes
 
@@ -312,8 +312,8 @@ theorem stream_clone_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Lis
   · exact spec_bind_ok (hmac_clone_spec (sha1_hashSpec hc) key p _ hs) fun _ h => ⟨rfl, h⟩
   · exact spec_bind_ok (hmac_clone_spec (sha256_hashSpec hc) key p _ hs) fun _ h => ⟨rfl, h⟩
 -- BEGIN other hashes
-  · exact spec_bind_ok (hmac_clone_spec (sha384_hashSpec hc) key p _ hs) fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_clone_spec (sha512_hashSpec hc) key p _ hs) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_clone_spec (sha384_hashSpec hc.sha512) key p _ hs) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_clone_spec (sha512_hashSpec hc.sha512) key p _ hs) fun _ h => ⟨rfl, h⟩
 -- END other hashes
 
 /-- HMAC of `m` under `key` in one call: `sign(&Key::new(a, key), m)`. -/

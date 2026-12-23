@@ -11,8 +11,8 @@ pub(crate) struct Blockwise<const N: usize> {
     buffer: [u8; N],
 }
 
-// All zeroes is empty: nothing used.
-impl<const N: usize> crate::low::Zeroable for Blockwise<N> {}
+// SAFETY: all zeroes is empty: nothing used.
+unsafe impl<const N: usize> crate::low::Zeroable for Blockwise<N> {}
 
 impl<const N: usize> Blockwise<N> {
     pub(crate) const fn new() -> Self {

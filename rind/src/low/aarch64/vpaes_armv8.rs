@@ -82,7 +82,8 @@ impl Drop for VpaesKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for VpaesKey {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for VpaesKey {}
 
 /// An expanded AES-128, AES-192, or AES-256 decryption key, in vpaes's own format:
 /// aws-lc's `AES_KEY`.
@@ -128,7 +129,8 @@ impl Drop for VpaesDecKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for VpaesDecKey {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for VpaesDecKey {}
 
 #[inline(always)]
 unsafe fn set_encrypt_key_asm(key: &[u8], bits: u32, out: &mut VpaesKey) -> i32 {

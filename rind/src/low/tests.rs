@@ -55,7 +55,11 @@ fn no_debug_assert_beside_unsafe() {
                     "unsafe impl",
                 ]
                 .iter()
-                .any(|word| text.contains(word));
+                .any(|word| {
+                    // `Zeroable` claims a layout, with no caller to check.
+                    text.lines()
+                        .any(|line| line.contains(word) && !line.contains("Zeroable for "))
+                });
                 if asserts && unsafe_ {
                     found.push(path.display().to_string());
                 }

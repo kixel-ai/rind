@@ -3,10 +3,11 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.AesOps.KeyBits
 public import Rind.X86_64.AesOps.Types
 public import Rind.X86_64.AesModesCpu
-public import Rind.X86_64.AesNohwModel
+public import Rind.X86_64.Simd
 public import Rind.X86_64.VpaesModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
+open rind.vale
 set_option linter.dupNamespace false
 
 namespace rind.x86_64
@@ -22,10 +23,14 @@ def vgCtrRounds : low.x86_64.aes.HwKey → Nat
   | .Aes192 _ => 12
   | .Aes256 _ => 14
 
+/-- Read a stored AES or GHASH block in x86 lane order. -/
+def decodeKeyBlock (block : Std.Array U8 16#usize) : Quad32 :=
+  leBytesToQuad32 (block.val.map U8.bv)
+
 def vgSchedule : low.x86_64.aes.HwKey → List (BitVec 128)
-  | .Aes128 k => k.round_keys.val
-  | .Aes192 k => k.round_keys.val
-  | .Aes256 k => k.round_keys.val
+  | .Aes128 k => k.round_keys.val.map decodeKeyBlock
+  | .Aes192 k => k.round_keys.val.map decodeKeyBlock
+  | .Aes256 k => k.round_keys.val.map decodeKeyBlock
 
 opaque low.x86_64.aes_ctr.vgRun
   : List (BitVec 128) → Nat → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →

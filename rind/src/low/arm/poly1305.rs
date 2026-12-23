@@ -52,7 +52,8 @@ pub(crate) enum Unbounded {
     Portable(poly1305_32::Poly1305),
 }
 
-impl crate::low::Zeroable for Unbounded {}
+// SAFETY: all-zero is the `Neon` variant, as `Unbounded` says.
+unsafe impl crate::low::Zeroable for Unbounded {}
 
 impl Unbounded {
     pub(crate) fn new(key: &[u8; 32]) -> Self {

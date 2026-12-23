@@ -51,9 +51,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   as on the first Core 2s and Atoms and AMD's Bobcat, ChaCha20 and Poly1305
   run in separate passes.
   Without `ssse3` either, as on Intel's CPUs before Core 2, AMD's before
-  Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES and GHASH run
-  Rust ports of [aws-lc]'s constant-time SSE2 and integer C, SHA1 and SHA256
-  its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
+  Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES runs rind's
+  constant-time bitsliced Rust, GHASH a Rust port of [aws-lc]'s integer C, SHA1
+  and SHA256 its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
   Without `adx`, as on Haswell, AMD's cores before Zen, and virtual CPUs
   that hide it, [s2n-bignum]'s `_alt` routines replace those that use it,
   P-384's `d·G`, for key generation and ECDSA signing, runs
@@ -70,8 +70,6 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
-  With `avx512dq` and `avx512vl` as well, Ed448 uses four-lane IFMA
-  arithmetic for base-point multiplication and verification.
   RSA signing and the public operation with e = 65537 run
   [verified-garbage]'s routines at 2048, 3072 and 4096 bits.
   Signing falls back to the 24-word power routines for 2945- to 3008-bit
@@ -283,8 +281,8 @@ fixed-base and variable-base: Ed25519 key derivation and signing and X25519
 public-key derivation.
 Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
 runs it, also branch in X25519's ladder, on each scalar bit's test against
-`Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace
-builds it (`Cargo.toml`).
+`Option`'s niche, which `opt-level = 3` folds away. Your workspace must set
+that itself: see [Debug builds](#debug-builds).
 rind's own portable code compiles without a secret branch on `riscv64gc` and
 `s390x`, as ctgrind checked under qemu in release and debug builds, and
 `ctgrind.yml`'s `portable-targets` job checks it weekly on both in release
@@ -330,6 +328,38 @@ Intel guarantees the timing of the instructions it lists as data-independent
 
 [docs/compatibility.md](compatibility.md) lists the features of each Intel CPU
 family since 2004, and of some AMD cores.
+
+## Debug builds
+
+Debug builds of three dependencies branch on secrets:
+
+- curve25519-dalek and subtle, which X25519 and Ed25519 run on `armv7` and the
+  portable backend;
+- base64ct, which adapters such as rind-rcgen and rind-object-store decode PEM
+  private keys with, on every target.
+
+Cargo reads profiles only from the workspace being built, so rind's own
+overrides do not reach yours. If a debug build handles real keys, add these to
+your workspace's root `Cargo.toml`, leaving out any Cargo warns that your
+build does not use:
+
+```toml
+[profile.dev.package.curve25519-dalek]
+debug-assertions = false
+overflow-checks = false
+opt-level = 3
+
+[profile.dev.package.subtle]
+debug-assertions = false
+
+[profile.dev.package.base64ct]
+overflow-checks = false
+```
+
+A custom profile that lowers `opt-level` or turns on either check needs the
+same. The default release profile needs none of them. They do not fix 32-bit
+`powerpc`, where curve25519-dalek branches on secrets in every build, as
+described above.
 
 [s2n-bignum]: https://github.com/awslabs/s2n-bignum
 [getrandom]: https://docs.rs/getrandom
