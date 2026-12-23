@@ -39,10 +39,6 @@ public import Rind.X86_64.ShakeWitnesses
 import all Rind.X86_64.AesOps.FunsExternal
 import all Rind.X86_64.Aes.FunsExternal
 import all Rind.X86_64.ChaCha20.FunsExternal
-import Rind.X86_64.Generated.MixAddP256
-import Rind.X86_64.Generated.MixAddP256Alt
-import Rind.X86_64.Generated.MixAddP384
-import Rind.X86_64.Generated.MixAddP384Alt
 import Rind.X86_64.Generated.Sha256Avx
 import Rind.X86_64.Generated.Sha256Nohw
 import Rind.X86_64.Generated.Sha256Ssse3
@@ -84,7 +80,6 @@ import all Rind.X86_64.VpaesRound
 public import Rind.X86_64.AesGcmComposed
 public import Rind.X86_64.AesNohwCbc
 public import Rind.X86_64.AesNohwKey
-import Rind.X86_64.Generated.CompareFixed
 import Rind.X86_64.Generated.CompareBytes
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlDsa

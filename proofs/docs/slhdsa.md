@@ -24,10 +24,9 @@ every 64-byte input block and its eight chaining words.
   `Sha256x8Round.lean` checks one round of each loop by evaluating an
   abstract interpreter (`Sha256x8Sim.lean`, proven sound) by
   `decide +kernel`, and `Sha256x8Loop.lean` runs those rounds through the
-  block's two loops. `admin/assembly-wrapper-bindings` checks the Rust
-  operands and `Sha256x8Binding.lean` names the entry layout, so
-  `admin/prove` turns `compress_correct` into `Generated/Sha256x8.lean`'s
-  theorem on the opaque Rust call, through `sysv_x86_64_call.sha256x8`.
+  block's two loops. `admin/assembly-wrapper-bindings` describes the call from
+  the Rust operands, under `SysV.lean`'s rule, and `Sha256x8Bridge.lean`
+  carries `compress_correct` to it through `sysv_x86_64_call.sha256x8`.
   `SlhDsaGlueSpec.lean` discharges its table hypothesis from the translated
   `TABLE`.
 

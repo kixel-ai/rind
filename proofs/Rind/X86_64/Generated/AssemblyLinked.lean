@@ -4,16 +4,13 @@ public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 public import Rind.X86_64.AffineBinding
 public import Rind.X86_64.ChaCha20Ssse3Binding
-public import Rind.X86_64.CompareBinding
 public import Rind.X86_64.FunsExternal
 public import Rind.X86_64.KeccakLanesExternal
-public import Rind.X86_64.MixAddBinding
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.OnePassBinding
 public import Rind.X86_64.Power5Binding
 public import Rind.X86_64.RsaMontBinding
 public import Rind.X86_64.RsazBinding
-public import Rind.X86_64.Sha256x8Binding
 public import Rind.X86_64.SlhDsa.AssemblyExternal
 public import Rind.X86_64.SysV
 @[expose] public section
@@ -22,16 +19,13 @@ open Aeneas Aeneas.Std VG
 namespace rind.x86_64
 open abi sysv
 
-def compare16Call := assembly_call% "rind::low::x86_64::cpu::ct_compare_16"
-  rind.x86_64.low.x86_64.cpu.ct_compare_16 _
-  (rind.x86_64.compare.fixedBinding .rax .rcx .rdx .r8 .rax)
-
 def l1Call (c a b : Std.Array I32 256#usize) (qdata : Std.Array I32 16#usize) :=
   CallDesc.call (low.x86_64.mldsa_pointwise.mldsa_pointwise c a b qdata)
     (registered_program% "rind::low::x86_64::mldsa_pointwise::mldsa_pointwise") {
     args := [(.rdi, .refMut (bytes c) 32), (.rsi, .ref (bytes a) 32), (.rdx, .ref (bytes b) 32),
       (.rcx, .ref (bytes qdata) 32)]
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
+    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 4#usize)
@@ -41,6 +35,7 @@ def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(.rdi, .refMut (bytes c) 32), (.rsi, .ref (bytes a) 32), (.rdx, .ref (bytes b) 32),
       (.rcx, .ref (bytes qdata) 32)]
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
+    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def l5Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 5#usize)
@@ -50,6 +45,7 @@ def l5Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(.rdi, .refMut (bytes c) 32), (.rsi, .ref (bytes a) 32), (.rdx, .ref (bytes b) 32),
       (.rcx, .ref (bytes qdata) 32)]
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
+    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def l7Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 7#usize)
@@ -59,6 +55,39 @@ def l7Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(.rdi, .refMut (bytes c) 32), (.rsi, .ref (bytes a) 32), (.rdx, .ref (bytes b) 32),
       (.rcx, .ref (bytes qdata) 32)]
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
+    low := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def p256Call (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :=
+  CallDesc.call (low.x86_64.p256_montjmixadd.p256_montjmixadd p3 p1 p2)
+    (registered_program% "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd") {
+    args := [(.rdi, .refMut (bytes p3) 8), (.rsi, .ref (bytes p1) 8), (.rdx, .ref (bytes p2) 8)]
+    stack := 240
+    clobbers := [.r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .rax, .rcx, .rdi, .rdx, .rsi]
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def p256_altCall (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :=
+  CallDesc.call (low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt p3 p1 p2)
+    (registered_program% "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt") {
+    args := [(.rdi, .refMut (bytes p3) 8), (.rsi, .ref (bytes p1) 8), (.rdx, .ref (bytes p2) 8)]
+    stack := 240
+    clobbers := [.r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .rax, .rcx, .rdi, .rdx, .rsi]
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def p384Call (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :=
+  CallDesc.call (low.x86_64.p384_montjmixadd.p384_montjmixadd p3 p1 p2)
+    (registered_program% "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd") {
+    args := [(.rdi, .refMut (bytes p3) 8), (.rsi, .ref (bytes p1) 8), (.rdx, .ref (bytes p2) 8)]
+    stack := 352
+    clobbers := [.r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .rax, .rcx, .rdi, .rdx, .rsi]
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def p384_altCall (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :=
+  CallDesc.call (low.x86_64.p384_montjmixadd_alt.p384_montjmixadd_alt p3 p1 p2)
+    (registered_program% "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt") {
+    args := [(.rdi, .refMut (bytes p3) 8), (.rsi, .ref (bytes p1) 8), (.rdx, .ref (bytes p2) 8)]
+    stack := 352
+    clobbers := [.r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15, .rax, .rcx, .rdi, .rdx, .rsi]
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def keccakPermuteCall (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.Array U64 104#usize) :=
@@ -67,6 +96,7 @@ def keccakPermuteCall (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.
     args := [(.rdi, .refMut (bytes a) 8), (.r8, .ref (bytes k) 8)]
     stack := 832
     clobbers := [.r11, .rax, .rdi, .rdx, .rsi]
+    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def permute4Call (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.Array U64 104#usize) :=
@@ -74,6 +104,7 @@ def permute4Call (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.Array
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute4") {
     args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
     clobbers := [.rax, .rsi]
+    low := true
     high := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
@@ -82,6 +113,7 @@ def permute8Call (a : Std.Array (Std.Array U64 8#usize) 25#usize) (k : Std.Array
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute8") {
     args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
     clobbers := [.rax, .rsi]
+    low := true
     high := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
@@ -90,6 +122,7 @@ def absorb8Call (a : Std.Array (Std.Array U64 8#usize) 17#usize) (k : Std.Array 
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::absorb8") {
     args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
     clobbers := [.rax, .rsi]
+    low := true
     high := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
@@ -99,6 +132,7 @@ def digests4Call (out : Std.Array (Std.Array U8 32#usize) 4#usize)
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests4") {
     args := [(.rdi, .refMut (bytes out)), (.rsi, .ref (bytes a) 8)]
     clobbers := []
+    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def digests8Call (out : Std.Array (Std.Array U8 32#usize) 8#usize)
@@ -107,6 +141,7 @@ def digests8Call (out : Std.Array (Std.Array U8 32#usize) 8#usize)
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests8") {
     args := [(.rdi, .refMut (bytes out)), (.rsi, .ref (bytes a) 8)]
     clobbers := []
+    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def interleaveCall (out : Std.Array (Std.Array U64 8#usize) 25#usize)
@@ -115,6 +150,7 @@ def interleaveCall (out : Std.Array (Std.Array U64 8#usize) 25#usize)
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::interleave") {
     args := [(.rdi, .refMut (bytes out) 8), (.rsi, .ref (bytes a) 8)]
     clobbers := [.rax]
+    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def deinterleaveCall (out : Std.Array (Std.Array U64 25#usize) 8#usize)
@@ -123,7 +159,28 @@ def deinterleaveCall (out : Std.Array (Std.Array U64 25#usize) 8#usize)
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::deinterleave") {
     args := [(.rdi, .refMut (bytes out) 8), (.rsi, .ref (bytes a) 8)]
     clobbers := [.rax]
+    low := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def sha256x8Call (states : Std.Array (Std.Array U32 8#usize) 8#usize)
+    (blocks : Std.Array (Std.Array U8 64#usize) 8#usize) (table : Std.Array U32 520#usize) :=
+  CallDesc.call (low.x86_64.sha256x8.compress states blocks table)
+    (registered_program% "rind::low::x86_64::sha256x8::compress") {
+    args := [(.rdi, .refMut (bytes states) 4), (.rsi, .ref (bytes blocks)), (.rdx, .ref (bytes table) 4)]
+    stack := 2336
+    clobbers := [.r9, .r11, .rax, .rcx]
+    low := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def compare16Call (a b : Std.Array U8 16#usize) :=
+  CallDesc.usize (low.x86_64.cpu.ct_compare_16 a b)
+    (registered_program% "rind::low::x86_64::cpu::ct_compare_16") .rax {
+    args := [(.rax, .imm ((BitVec.fromLEBytes (bytes a)).setWidth 64)),
+      (.rcx, .imm ((BitVec.fromLEBytes (bytes a) >>> 64).setWidth 64)),
+      (.rdx, .imm ((BitVec.fromLEBytes (bytes b)).setWidth 64)),
+      (.r8, .imm ((BitVec.fromLEBytes (bytes b) >>> 64).setWidth 64))]
+    clobbers := [.rax, .rcx]
+    onto := fun _ _ => ⟨(), rfl⟩ }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu.HaveAvx2)
@@ -134,6 +191,7 @@ def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu
       (.rcx, .imm (BitVec.ofNat 64 z.length)), (.r8, .imm idx.bv)]
     stack := 16
     clobbers := volatile
+    low := true
     high := true
     masks := true
     onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
@@ -190,26 +248,6 @@ def rsazSqrCall := assembly_call% "rind::low::x86_64::rsaz::rsaz_1024_sqr_avx2"
   rind.x86_64.rsazBinding.sqrCall _
   (rind.x86_64.rsazBinding.sqrBinding .rdi .rsi .rdx .rcx .r8)
 
-def p256Call := assembly_call% "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
-  rind.x86_64.mixAdd.p256Call p3
-  (rind.x86_64.mixAdd.binding false 12#usize 8#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
-
-def p256_altCall := assembly_call% "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt"
-  rind.x86_64.mixAdd.p256_altCall p3
-  (rind.x86_64.mixAdd.binding false 12#usize 8#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
-
-def p384Call := assembly_call% "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd"
-  rind.x86_64.mixAdd.p384Call p3
-  (rind.x86_64.mixAdd.binding true 18#usize 12#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
-
-def p384_altCall := assembly_call% "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
-  rind.x86_64.mixAdd.p384_altCall p3
-  (rind.x86_64.mixAdd.binding true 18#usize 12#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
-
-def sha256x8Call := assembly_call% "rind::low::x86_64::sha256x8::compress"
-  rind.x86_64.sha256x8.call c
-  (rind.x86_64.sha256x8.binding .rdi .rsi .rdx)
-
 def affineCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
   rind.x86_64.affine.affineCall p1
   (rind.x86_64.affine.binding .rdi .rsi .rdx)
@@ -238,17 +276,17 @@ def openSseCall := assembly_call% "rind::low::x86_64::chacha20poly1305::open_sse
   rind.x86_64.onePass.openSse msg
   (rind.x86_64.onePass.binding rind.x86_64.onePass.Sse .rdi .rsi .rdx .rcx .r8 .r9 32 36)
 
-inductive CompareLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
-  | compare16 (a b) :
-      CompareLinked (compare16Call a b)
-
 inductive MlDsaLinked : {α : Type} → abi.Call asm.I α → Prop where
   | l1 (c a b qdata) : MlDsaLinked (l1Call c a b qdata)
   | l4 (c a b qdata) : MlDsaLinked (l4Call c a b qdata)
   | l5 (c a b qdata) : MlDsaLinked (l5Call c a b qdata)
   | l7 (c a b qdata) : MlDsaLinked (l7Call c a b qdata)
+
+inductive MixAddLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | p256 (p3 p1 p2) : MixAddLinked (p256Call p3 p1 p2)
+  | p256_alt (p3 p1 p2) : MixAddLinked (p256_altCall p3 p1 p2)
+  | p384 (p3 p1 p2) : MixAddLinked (p384Call p3 p1 p2)
+  | p384_alt (p3 p1 p2) : MixAddLinked (p384_altCall p3 p1 p2)
 
 inductive KeccakLinked : {α : Type} → abi.Call asm.I α → Prop where
   | keccakPermute (a k) : KeccakLinked (keccakPermuteCall a k)
@@ -259,6 +297,12 @@ inductive KeccakLinked : {α : Type} → abi.Call asm.I α → Prop where
   | digests8 (out a) : KeccakLinked (digests8Call out a)
   | interleave (out a) : KeccakLinked (interleaveCall out a)
   | deinterleave (out a) : KeccakLinked (deinterleaveCall out a)
+
+inductive Sha256x8Linked : {α : Type} → abi.Call asm.I α → Prop where
+  | sha256x8 (states blocks table) : Sha256x8Linked (sha256x8Call states blocks table)
+
+inductive CompareLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | compare16 (a b) : CompareLinked (compare16Call a b)
 
 inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
   | copyRow (z table height idx token) (hz : 8 * z.length < 2 ^ 63) (htable : 8 * table.length < 2 ^ 63)
@@ -308,24 +352,6 @@ inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
       RsaMontLinked (rsazMulCall f z op)
   | rsazSqr (f z a c) (hc : 0 < c.val) :
       RsaMontLinked (rsazSqrCall f z a c)
-
-inductive MixAddLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
-  | p256 (d a b) :
-      MixAddLinked (p256Call d a b)
-  | p256_alt (d a b) :
-      MixAddLinked (p256_altCall d a b)
-  | p384 (d a b) :
-      MixAddLinked (p384Call d a b)
-  | p384_alt (d a b) :
-      MixAddLinked (p384_altCall d a b)
-
-inductive Sha256x8Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
-  | sha256x8 (c b k) :
-      Sha256x8Linked (sha256x8Call c b k)
 
 inductive AffineLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →

@@ -7,7 +7,7 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64
 
-/-- The eight-way SHA-256 compression's assembly, which `Sha256x8Binding` states. -/
+/-- The eight-way SHA-256 compression's assembly, which `Sha256x8Bridge` proves. -/
 opaque low.x86_64.sha256x8.compress :
   Array (Array U32 8#usize) 8#usize → Array (Array U8 64#usize) 8#usize → Array U32 520#usize →
     Result (Array (Array U32 8#usize) 8#usize)

@@ -28,6 +28,7 @@ instance {ty} : Layout (UScalar ty) := ⟨(·.bv.toLEBytes)⟩
 instance {ty} : Layout (IScalar ty) := ⟨(·.bv.toLEBytes)⟩
 instance {α n} [Layout α] : Layout (Aeneas.Std.Array α n) := ⟨(·.val.flatMap bytes)⟩
 instance {α} [Layout α] : Layout (Slice α) := ⟨(·.val.flatMap bytes)⟩
+instance : Layout Unit := ⟨fun _ => []⟩
 
 /-- What a register holds: an integer, or a pointer to bytes that are shared
 and constant (`ref`), the call's alone (`refMut`) or also uninitialized

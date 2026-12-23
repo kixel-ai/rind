@@ -38,8 +38,9 @@ def checkSpecBoundary (root : Name) (visited : NameSet) : CoreM NameSet := do
 
 /-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
 calls that `linked` builds from a `CallDesc` to that too. Each entry of
-`models` names what builds a call, the constant-time claim about the model it
-runs on, and which of the claim's arguments is the program. One of `theorems`
+`models` names what builds a call, one of whose arguments is its program, the
+constant-time claim about the model it runs on, and which of the claim's
+arguments is the program. One of `theorems`
 must make that claim about the call's own program, as the registry writes it:
 unfolding two programs to compare them takes seconds. -/
 def checkTimed (linked : Name) (models : List (Name × Name × Nat)) (theorems : List Name) : MetaM Unit :=
@@ -51,8 +52,8 @@ def checkTimed (linked : Name) (models : List (Name × Name × Nat)) (theorems :
     let some value := (← getConstInfo call).value? | continue
     lambdaTelescope value fun _ body => do
       let some (_, claimed, program) := models.find? (body.isAppOf ·.1) | return
-      let timed ← (claims.filter (·.isAppOf claimed)).anyM fun claim =>
-        withReducible <| isDefEq claim.getAppArgs[program]! body.getAppArgs[3]!
+      let timed ← (claims.filter (·.isAppOf claimed)).anyM fun claim => body.getAppArgs.anyM fun arg =>
+        withReducible <| isDefEq claim.getAppArgs[program]! arg
       unless timed do throwError "{call} has no constant-time theorem"
 
 end rind

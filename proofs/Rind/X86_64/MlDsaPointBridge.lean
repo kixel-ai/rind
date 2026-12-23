@@ -30,6 +30,7 @@ structure Describes (d : CallDesc Coeffs) (n : Nat) (c a b q : List (BitVec 8)) 
   args : d.args = [(.rdi, .refMut c 32), (.rsi, .ref a 32), (.rdx, .ref b 32), (.rcx, .ref q 32)]
   stack : d.stack = 0
   clobbers : d.clobbers = [.rax, .rcx, .rdi, .rdx, .rsi]
+  low : d.low = true
   c : c.length = 1024
   a : Ints a (256*n) x
   b : Ints b (256*n) y
@@ -84,7 +85,7 @@ theorem result (h : Describes d n c a b q x y) {rust : Result Coeffs} {prog : Pr
   have writes : refMuts d.args s.vg.gpr = [out s] := by simp [h.args, refMuts, h.c, out]
   have rest := p.frame.rest
   simp only [other, Prod.mk.injEq] at rest
-  refine ⟨t, u, run, ⟨fun r hr => p.frame.gpr r ?_, fun _ => Prod.ext rest.1 rest.2.1,
+  refine ⟨t, u, run, ⟨fun r hr => p.frame.gpr r ?_, by simp [h.low], fun _ => Prod.ext rest.1 rest.2.1,
     fun _ => rest.2.2.2.2.2.2, rest.2.2.1, ?_⟩, ?_⟩
   · rw [h.clobbers] at hr; exact fun m => hr (by revert m; cases r <;> decide)
   · intro a ha
@@ -108,7 +109,7 @@ theorem mldsa_pointwise_spec (c a b : Coeffs) (qdata : Std.Array I32 16#usize)
     low.x86_64.mldsa_pointwise.mldsa_pointwise c a b qdata ⦃ r => ∀ j < 256,
       ResultAt 1 (fun i => (a.val[i]!).val) (fun i => (b.val[i]!).val) (fun i => (r.val[i]!).val) j ⦄ :=
   result (h := {
-    args := rfl, stack := rfl, clobbers := rfl
+    args := rfl, stack := rfl, clobbers := rfl, low := rfl
     c := by simp
     a := cells a
     b := cells b
@@ -120,7 +121,7 @@ theorem mldsa_pointwise_acc_l4_spec (c : Coeffs) (a b : Rows 4#usize) (qdata : S
     low.x86_64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b qdata ⦃ r => ∀ j < 256,
       ResultAt 4 (word a) (word b) (fun i => (r.val[i]!).val) j ⦄ :=
   result (h := {
-    args := rfl, stack := rfl, clobbers := rfl
+    args := rfl, stack := rfl, clobbers := rfl, low := rfl
     c := by simp
     a := flat a
     b := flat b
@@ -132,7 +133,7 @@ theorem mldsa_pointwise_acc_l5_spec (c : Coeffs) (a b : Rows 5#usize) (qdata : S
     low.x86_64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b qdata ⦃ r => ∀ j < 256,
       ResultAt 5 (word a) (word b) (fun i => (r.val[i]!).val) j ⦄ :=
   result (h := {
-    args := rfl, stack := rfl, clobbers := rfl
+    args := rfl, stack := rfl, clobbers := rfl, low := rfl
     c := by simp
     a := flat a
     b := flat b
@@ -144,7 +145,7 @@ theorem mldsa_pointwise_acc_l7_spec (c : Coeffs) (a b : Rows 7#usize) (qdata : S
     low.x86_64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b qdata ⦃ r => ∀ j < 256,
       ResultAt 7 (word a) (word b) (fun i => (r.val[i]!).val) j ⦄ :=
   result (h := {
-    args := rfl, stack := rfl, clobbers := rfl
+    args := rfl, stack := rfl, clobbers := rfl, low := rfl
     c := by simp
     a := flat a
     b := flat b

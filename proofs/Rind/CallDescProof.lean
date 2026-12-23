@@ -258,6 +258,32 @@ theorem read_le {k n : Nat} (hk : 0 < k) {ws : List (BitVec (8 * k))} (h : memor
 
 /-! ## Rust values in memory -/
 
+/-- Element `i` of the concatenated elements, each of `k` bytes. -/
+theorem piece {α : Type} [Inhabited α] {f : α → List (BitVec 8)} {k : Nat} (len : ∀ x, (f x).length = k) :
+    ∀ (xs : List α) (i : Nat), i < xs.length → ((xs.flatMap f).drop (k * i)).take k = f xs[i]!
+  | [], _, h => by simp at h
+  | x :: xs, 0, _ => by simp [← len x]
+  | x :: xs, i + 1, h => by
+    rw [List.flatMap_cons, Nat.mul_succ, Nat.add_comm, ← List.drop_drop, List.drop_left' (len x),
+      List.getElem!_cons_succ]
+    exact piece len xs i (by simpa using h)
+
+/-- Memory that holds an array's bytes holds each element's. -/
+theorem part_held {β : Type} [Inhabited β] {f : β → List (BitVec 8)} {k n : Nat} {xs : List β}
+    (len : ∀ x, (f x).length = k) (h : memoryBytes m p n = xs.flatMap f) {i : Nat} (hi : i < xs.length) :
+    memoryBytes m (p + BitVec.ofNat 64 (k * i)) k = f xs[i]! := by
+  have size : n = k * xs.length := by
+    have := congrArg List.length h
+    rwa [List.length_flatMap, List.map_congr_left fun x _ => len x, List.map_const', List.sum_replicate,
+      smul_eq_mul, Nat.mul_comm, memoryBytes, List.length_map, List.length_range] at this
+  have fit : k * i + k ≤ n := by rw [size, ← Nat.mul_succ]; exact Nat.mul_le_mul_left k hi
+  rw [← piece len xs i hi, ← h]
+  apply List.ext_getElem
+  · simp [memoryBytes]; omega
+  · intro j h1 h2
+    simp only [memoryBytes, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop,
+      BitVec.add_assoc, ← BitVec.ofNat_add]
+
 theorem flatMap_le {β : Type} {w : Nat} (f : β → BitVec w) (xs : List β) :
     xs.flatMap (fun x => (f x).toLEBytes) = le (xs.map f) := by rw [le, List.flatMap_map]
 

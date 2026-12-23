@@ -19,6 +19,7 @@ import all Rind.X86_64.ChaCha20Poly1305Asm
 import all Rind.X86_64.ChaCha20Poly1305Correct
 import all Rind.X86_64.ChaCha20Ssse3
 import all Rind.X86_64.ChaCha20Ssse3Proof
+import all Rind.X86_64.CompareAsm
 import all Rind.X86_64.CopyRow
 import all Rind.X86_64.GcmInitAvx2
 import all Rind.X86_64.GcmInitAvx512
@@ -26,6 +27,7 @@ import all Rind.X86_64.KeccakLanesProof
 import all Rind.X86_64.KeccakPermuteCt
 import all Rind.X86_64.KeccakPermuteProof
 import all Rind.X86_64.KeccakWordsProof
+import all Rind.X86_64.MixAddProof
 import all Rind.X86_64.MlDsaPointAsm
 import all Rind.X86_64.MontNohwProof
 import all Rind.X86_64.Mul4xProof
@@ -41,26 +43,35 @@ import all Rind.X86_64.VaesApi
 -- Each calling rule names the theorem that its calls are possible, or has a
 -- line in `Rind.CallBoundary`'s `exemptions`.
 instance : rind.abi.Represents _ (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
+theorem rind.x86_64.compare_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.CompareLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact (rind.x86_64.sysv.usize_possible).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CopyRowLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.keccak_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.KeccakLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.mixadd_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.MixAddLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.MlDsaLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.Sha256x8Linked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.affine
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20poly1305
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.compare
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.compare using rind.x86_64.compare_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.keccak using rind.x86_64.keccak_possible
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd using rind.x86_64.mixadd_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa using rind.x86_64.mldsa_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.rsamont
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8 using rind.x86_64.sha256x8_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20poly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgpoly1305
@@ -167,13 +178,34 @@ theorem deinterleave_constant_time : ConstantTime asm.I (Pre 1600 1600) Public
     (registered_program% "rind::low::x86_64::sha3_keccak_lanes::deinterleave") := deinterleave_correct.2.1
 end rind.x86_64.keccakLanes
 
+-- The mixed additions' and the SHA-256 rounds' timing depends on their pointers and RSP.
+namespace rind.x86_64.mixAdd
+open VG
+theorem p256_constant_time : ConstantTime asm.I (Pre false) pub
+    (registered_program% "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd") := p256_correct.2.1
+theorem p256_alt_constant_time : ConstantTime asm.I (Pre false) pub
+    (registered_program% "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt") := p256_alt_correct.2.1
+theorem p384_constant_time : ConstantTime asm.I (Pre true) pub
+    (registered_program% "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd") := p384_correct.2.1
+theorem p384_alt_constant_time : ConstantTime asm.I (Pre true) pub
+    (registered_program% "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt") := p384_alt_correct.2.1
+end rind.x86_64.mixAdd
+theorem rind.x86_64.sha256x8.compress_constant_time : VG.ConstantTime asm.I Pre Public
+    (registered_program% "rind::low::x86_64::sha256x8::compress") := compress_correct.2.1
+
+-- Comparing 16 bytes, all in registers, has one trace.
+theorem rind.x86_64.compare.ct_compare_16_constant_time : VG.ConstantTime asm.I FixedPre (fun _ _ => True)
+    (registered_program% "rind::low::x86_64::cpu::ct_compare_16") := ct_compare_16_correct.2.1
+
 open rind.x86_64 point keccakLanes in
 run_cmd
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.X86_64.Generated.AssemblyLinked
-    [(``sysv.CallDesc.call, ``VG.ConstantTime, 3)]
+    [(``sysv.CallDesc.call, ``VG.ConstantTime, 3), (``sysv.CallDesc.usize, ``VG.ConstantTime, 3)]
     [``Rind.X86_64.CopyRow.constantTime, ``l1_constant_time, ``l4_constant_time, ``l5_constant_time, ``l7_constant_time,
       ``permute_constant_time, ``permute4_constant_time, ``permute8_constant_time, ``absorb8_constant_time,
-      ``digests4_constant_time, ``digests8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time]
+      ``digests4_constant_time, ``digests8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time,
+      ``mixAdd.p256_constant_time, ``mixAdd.p256_alt_constant_time, ``mixAdd.p384_constant_time,
+      ``mixAdd.p384_alt_constant_time, ``sha256x8.compress_constant_time, ``compare.ct_compare_16_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.

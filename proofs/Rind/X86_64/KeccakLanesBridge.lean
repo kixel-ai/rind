@@ -83,7 +83,7 @@ variable {α : Type} [Layout α] {d : CallDesc α} {o i : List (BitVec 8)} {al b
 
 /-- A proof of a block that writes at RDI, reads at RSI and uses no stack gives Rust's result. -/
 theorem call (sound : abi.Sound (d.call rust prog)) (args : d.args = [(.rdi, .refMut o al), (.rsi, .ref i bl)])
-    (stack : d.stack = 0) {Q : α → Prop}
+    (stack : d.stack = 0) (low : d.low = true) {Q : α → Prop}
     (correct : ∀ s, Pre i.length o.length s → memoryBytes s.vg.mem (s.vg.gpr .rdi) o.length = o →
       memoryBytes s.vg.mem (s.vg.gpr .rsi) i.length = i → ∃ t u, Exec I prog s t u ∧
         Frame d.clobbers o.length s u ∧ (d.high = false → high u = high s) ∧
@@ -100,7 +100,7 @@ theorem call (sound : abi.Sound (d.call rust prog)) (args : d.args = [(.rdi, .re
     ⟨rd, wr, shared _ (.head _) _ (by rw [Operands.owned, writes]; exact .tail _ (.head _))⟩ out inp
   have rest := f.other
   simp only [other, Prod.mk.injEq] at rest
-  refine ⟨t, u, run, ⟨f.gpr, hi, fun _ => rest.2.2.2.2.2, rest.2.2.1, fun x hx => f.mem x fun w hw => ?_⟩,
+  refine ⟨t, u, run, ⟨f.gpr, by simp [low], hi, fun _ => rest.2.2.2.2.2, rest.2.2.1, fun x hx => f.mem x fun w hw => ?_⟩,
     fun r hr => res r ?_⟩
   · exact hx w (by rw [Operands.owned, writes]; exact .tail _ hw)
   · change bytes r = contents _ (refMuts d.args s.vg.gpr) at hr
@@ -111,13 +111,13 @@ end
 theorem permuted {o : Nat} {a : Std.Array (Std.Array U64 c) n} {k : Std.Array U64 104#usize}
     {d : CallDesc (Std.Array (Std.Array U64 c) n)} {rust : Result (Std.Array (Std.Array U64 c) n)} {prog : Prog I}
     (sound : abi.Sound (d.call rust prog)) (args : d.args = [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)])
-    (stack : d.stack = 0) (clobbers : d.clobbers = [.rax, .rsi]) (vectors : d.high = true)
+    (stack : d.stack = 0) (clobbers : d.clobbers = [.rax, .rsi]) (low : d.low = true) (vectors : d.high = true)
     (hk : k.val.map (·.bv) = keccakPermute.constants)
     (correct : ∀ s, PermutePre (8 * (c.val * n.val)) s → ∃ t u, Exec I prog s t u ∧ Permuted c.val n.val o s u) :
     rust ⦃ r => ∀ i < o, (bits r)[i]! = (List.range c.val).map fun j => (keccak 24 (state (bits a) j))[i]! ⦄ := by
   have la : (bytes a).length = 8 * (c.val * n.val) := by simp [Nat.mul_assoc]
   have lk : (bytes k).length = 832 := by simp
-  refine call sound args stack fun s pre out inp => ?_
+  refine call sound args stack low fun s pre out inp => ?_
   rw [la, lk] at pre
   obtain ⟨t, u, run, post⟩ := correct s ⟨pre, (words_of inp).trans hk⟩
   refine ⟨t, u, run, ?_, fun no => absurd (vectors.symm.trans no) (by decide), fun r hr i hi => ?_⟩
@@ -128,13 +128,13 @@ theorem permuted {o : Nat} {a : Std.Array (Std.Array U64 c) n} {k : Std.Array U6
 theorem moved {out : Std.Array (Std.Array U64 n) c} {a : Std.Array (Std.Array U64 c) n}
     {d : CallDesc (Std.Array (Std.Array U64 n) c)} {rust : Result (Std.Array (Std.Array U64 n) c)} {prog : Prog I}
     (sound : abi.Sound (d.call rust prog)) (args : d.args = [(.rdi, .refMut (bytes out) 8), (.rsi, .ref (bytes a) 8)])
-    (stack : d.stack = 0) (clobbers : d.clobbers = [.rax])
+    (stack : d.stack = 0) (clobbers : d.clobbers = [.rax]) (low : d.low = true)
     (correct : ∀ s, Pre (8 * (c.val * n.val)) (8 * (n.val * c.val)) s →
       ∃ t u, Exec I prog s t u ∧ Moved c.val n.val s u) :
     rust ⦃ r => bits r = transpose (bits a) c.val n.val ⦄ := by
   have lo : (bytes out).length = 8 * (n.val * c.val) := by simp [Nat.mul_assoc]
   have la : (bytes a).length = 8 * (c.val * n.val) := by simp [Nat.mul_assoc]
-  refine call sound args stack fun s pre _ inp => ?_
+  refine call sound args stack low fun s pre _ inp => ?_
   rw [lo, la] at pre
   obtain ⟨t, u, run, post⟩ := correct s pre
   refine ⟨t, u, run, ?_, fun _ => post.high, fun r hr => ?_⟩
@@ -146,12 +146,12 @@ theorem digested {l : Usize} {out : Std.Array (Std.Array U8 32#usize) l} {a : St
     {d : CallDesc (Std.Array (Std.Array U8 32#usize) l)} {rust : Result (Std.Array (Std.Array U8 32#usize) l)}
     {prog : Prog I} (sound : abi.Sound (d.call rust prog))
     (args : d.args = [(.rdi, .refMut (bytes out)), (.rsi, .ref (bytes a) 8)])
-    (stack : d.stack = 0) (clobbers : d.clobbers = [])
+    (stack : d.stack = 0) (clobbers : d.clobbers = []) (low : d.low = true)
     (correct : ∀ s, Pre (8 * (c.val * n.val)) (32 * l.val) s → ∃ t u, Exec I prog s t u ∧ Wrote c.val n.val l.val s u) :
     rust ⦃ r => r.val = digests (bits a) l.val ⦄ := by
   have lo : (bytes out).length = 32 * l.val := by simp
   have la : (bytes a).length = 8 * (c.val * n.val) := by simp [Nat.mul_assoc]
-  refine call sound args stack fun s pre _ inp => ?_
+  refine call sound args stack low fun s pre _ inp => ?_
   rw [lo, la] at pre
   obtain ⟨t, u, run, post⟩ := correct s pre
   refine ⟨t, u, run, ?_, fun _ => post.high, fun r hr => ?_⟩
@@ -162,39 +162,39 @@ theorem permute4_rows (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.
     (hk : k.val.map (·.bv) = keccakPermute.constants) :
     low.x86_64.sha3_keccak_lanes.permute4 a k ⦃ r => ∀ i < 25, (bits r)[i]! =
       (List.range (4#usize : Usize).val).map fun j => (keccak 24 (state (bits a) j))[i]! ⦄ :=
-  permuted (sysv_x86_64_call.keccak (.permute4 a k)) rfl rfl rfl rfl hk permute4_correct.1
+  permuted (sysv_x86_64_call.keccak (.permute4 a k)) rfl rfl rfl rfl rfl hk permute4_correct.1
 
 theorem permute8_rows (a : Std.Array (Std.Array U64 8#usize) 25#usize) (k : Std.Array U64 104#usize)
     (hk : k.val.map (·.bv) = keccakPermute.constants) :
     low.x86_64.sha3_keccak_lanes.permute8 a k ⦃ r => ∀ i < 25, (bits r)[i]! =
       (List.range (8#usize : Usize).val).map fun j => (keccak 24 (state (bits a) j))[i]! ⦄ :=
-  permuted (sysv_x86_64_call.keccak (.permute8 a k)) rfl rfl rfl rfl hk permute8_correct.1
+  permuted (sysv_x86_64_call.keccak (.permute8 a k)) rfl rfl rfl rfl rfl hk permute8_correct.1
 
 theorem absorb8_rows (a : Std.Array (Std.Array U64 8#usize) 17#usize) (k : Std.Array U64 104#usize)
     (hk : k.val.map (·.bv) = keccakPermute.constants) :
     low.x86_64.sha3_keccak_lanes.absorb8 a k ⦃ r => ∀ i < 4, (bits r)[i]! =
       (List.range (8#usize : Usize).val).map fun j => (keccak 24 (state (bits a) j))[i]! ⦄ :=
-  permuted (sysv_x86_64_call.keccak (.absorb8 a k)) rfl rfl rfl rfl hk absorb8_correct.1
+  permuted (sysv_x86_64_call.keccak (.absorb8 a k)) rfl rfl rfl rfl rfl hk absorb8_correct.1
 
 theorem digests4_rows (out : Std.Array (Std.Array U8 32#usize) 4#usize)
     (a : Std.Array (Std.Array U64 4#usize) 25#usize) :
     low.x86_64.sha3_keccak_lanes.digests4 out a ⦃ r => r.val = digests (bits a) (4#usize : Usize).val ⦄ :=
-  digested (sysv_x86_64_call.keccak (.digests4 out a)) rfl rfl rfl digests4_correct.1
+  digested (sysv_x86_64_call.keccak (.digests4 out a)) rfl rfl rfl rfl digests4_correct.1
 
 theorem digests8_rows (out : Std.Array (Std.Array U8 32#usize) 8#usize)
     (a : Std.Array (Std.Array U64 8#usize) 17#usize) :
     low.x86_64.sha3_keccak_lanes.digests8 out a ⦃ r => r.val = digests (bits a) (8#usize : Usize).val ⦄ :=
-  digested (sysv_x86_64_call.keccak (.digests8 out a)) rfl rfl rfl digests8_correct.1
+  digested (sysv_x86_64_call.keccak (.digests8 out a)) rfl rfl rfl rfl digests8_correct.1
 
 theorem interleave_rows (out : Std.Array (Std.Array U64 8#usize) 25#usize)
     (a : Std.Array (Std.Array U64 25#usize) 8#usize) :
     low.x86_64.sha3_keccak_lanes.interleave out a ⦃ r => bits r = transpose (bits a) 25 8 ⦄ :=
-  moved (sysv_x86_64_call.keccak (.interleave out a)) rfl rfl rfl interleave_correct.1
+  moved (sysv_x86_64_call.keccak (.interleave out a)) rfl rfl rfl rfl interleave_correct.1
 
 theorem deinterleave_rows (out : Std.Array (Std.Array U64 25#usize) 8#usize)
     (a : Std.Array (Std.Array U64 8#usize) 25#usize) :
     low.x86_64.sha3_keccak_lanes.deinterleave out a ⦃ r => bits r = transpose (bits a) 8 25 ⦄ :=
-  moved (sysv_x86_64_call.keccak (.deinterleave out a)) rfl rfl rfl deinterleave_correct.1
+  moved (sysv_x86_64_call.keccak (.deinterleave out a)) rfl rfl rfl rfl deinterleave_correct.1
 
 /-! ## The AVX2 rounds, which reserve stack -/
 
@@ -228,7 +228,7 @@ theorem permute_rows (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.A
     ⟨rd, wr, room, apart.1, shared.1.symm, shared.2, (words_of table).trans hk⟩
   have rest := post.other
   simp only [keccakPermute.other, Prod.mk.injEq] at rest
-  refine ⟨t, u, run, ⟨fun r hr => post.gpr r ?_, fun _ => Prod.ext rest.1 rest.2.1, fun _ => rest.2.2.2.2.2,
+  refine ⟨t, u, run, ⟨fun r hr => post.gpr r ?_, nofun, fun _ => Prod.ext rest.1 rest.2.1, fun _ => rest.2.2.2.2.2,
     rest.2.2.1, ?_⟩, fun r hr i hi => ?_⟩
   · change r ∉ [Reg.r11, .rax, .rdi, .rdx, .rsi] at hr
     simp only [List.mem_cons, not_or] at hr ⊢

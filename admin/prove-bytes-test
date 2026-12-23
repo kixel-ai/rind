@@ -89,40 +89,6 @@ class OnePassTests(unittest.TestCase):
                     check(source.replace(old, new, 1))
 
 
-class InlineBindingTests(unittest.TestCase):
-    def test_mix_add_abi(self):
-        bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
-        hol = bindings["hol"]
-        root = ROOT / "rind/src/low/x86_64"
-        source = (root / "p256_montjmixadd.rs").read_text()
-        expected = bindings["x86_mix_adds"](hol)
-        with tempfile.TemporaryDirectory() as tmp:
-            low = Path(tmp) / "rind/src/low/x86_64"
-            low.mkdir(parents=True)
-            for src in root.glob("p*_montjmixadd*.rs"):
-                if src.name != "p256_montjmixadd.rs":
-                    (low / src.name).symlink_to(src)
-            edited = low / "p256_montjmixadd.rs"
-            with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
-                edited.write_text(source.replace("pub(crate) fn p256_montjmixadd(",
-                                                 "/// wrapper\npub(crate) fn p256_montjmixadd(\n")
-                                  .replace('inout("rsi")', 'inout( /* input */ "rsi" )\n'))
-                self.assertNotEqual(edited.read_text(), source)
-                self.assertEqual(bindings["x86_mix_adds"](hol), expected)
-                for old, new in [
-                    ("p1: &[u64; 12]", "p1: &mut [u64; 12]"),
-                    ("p1: &[u64; 12]", "p1: &[u32; 12]"),
-                    ("p1: &[u64; 12]", "p1: &[u64; 11]"),
-                    ('inout("rsi") p1.as_ptr() => _,\n        inout("rdx") p2.as_ptr()',
-                     'inout("rsi") p2.as_ptr() => _,\n        inout("rdx") p1.as_ptr()'),
-                ]:
-                    with self.subTest(change=old):
-                        self.assertIn(old, source)
-                        edited.write_text(source.replace(old, new, 1))
-                        with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
-                            bindings["x86_mix_adds"](hol)
-
-
 class ResultKeyTests(unittest.TestCase):
     # Load the driver's actual definitions and object parser without running a proof.
     # Only the shell derivation and large source trees are stand-ins.
@@ -240,7 +206,8 @@ class CallDescTests(unittest.TestCase):
         for old, new in refused:
             with self.subTest(refused=new):
                 self.assertIn(old, source)
-                with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature)"):
+                with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature)|"
+                                            "does not return|must return|is `nostack`, but its routine uses the stack"):
                     describe(source.replace(old, new, 1))
         for old, new, line in changed:
             with self.subTest(changed=new):
@@ -344,7 +311,7 @@ class CallDescTests(unittest.TestCase):
 
     def test_inline_block(self):
         self.inline("x86_64", "mldsa_pointwise", "l1Call", refused=[
-            # Every description lets the code change zmm0-15, so Rust must too.
+            # A description lets the code change zmm0-15 all together, and so zmm16-31.
             ('        out("zmm9") _,\n', ""),
             ('        out("zmm9") _,\n', '        out("zmm9") _,\n        out("zmm16") _,\n'),
         ], changed=[
@@ -393,34 +360,94 @@ class CallDescTests(unittest.TestCase):
             declared.write_text(text.replace(old, new))
             self.assertIn(line, describe(source))
 
-    def test_keccak_blocks(self):
+    def test_inline_table(self):
+        """The blocks that `inline_blocks` lists, each edited in its own file."""
         hol = self.bindings["hol"]
-        path = "rind/src/low/x86_64/sha3_keccak_lanes.rs"
-        with tempfile.TemporaryDirectory() as tmp:
-            low = Path(tmp) / "rind/src/low/x86_64"
-            low.mkdir(parents=True)
-            rounds = "sha3_keccak4x_avx2.rs"
-            (low / rounds).symlink_to(ROOT / "rind/src/low/x86_64" / rounds)
+        path = "rind/src/low/x86_64"
 
-            def describe(text, name="interleave"):
-                (Path(tmp) / path).write_text(text)
-                with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
-                    return self.bindings["keccak"](hol)[name].definition(f"{name}Call")
+        def check(file, name, **cases):
+            with tempfile.TemporaryDirectory() as tmp:
+                low = Path(tmp) / path
+                low.mkdir(parents=True)
+                for src in (ROOT / path).glob("*.rs"):
+                    if src.name != file:
+                        (low / src.name).symlink_to(src)
 
-            source = (ROOT / path).read_text()
-            for name in ("keccakPermute", "permute4", "permute8", "absorb8", "digests4", "digests8", "deinterleave"):
-                self.assertIn(describe(source, name),
-                              (ROOT / "proofs/Rind/X86_64/Generated/AssemblyLinked.lean").read_text())
-            self.check(source, describe, refused=[
-                # The rule promises nothing about flags, so Rust must not rely on them.
-                ("options(nostack)", "options(nostack, preserves_flags)"),
-                ("options(nostack)", "options(nostack, readonly)"),
-                ('            out("zmm31") _,\n', ""),
-                ('in("rdi") out.as_mut_ptr()', 'in("rdi") a.as_ptr()'),
-            ], changed=[
-                ("out: &mut [[u64; 8]; 25]", "out: &mut [[u64; 4]; 50]", "(out : Std.Array (Std.Array U64 4#usize) 50#usize)"),
-                ('            out("rax") _,\n', "", "clobbers := []"),
-            ])
+                def describe(text):
+                    (low / file).write_text(text)
+                    with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
+                        return self.bindings["inline_blocks"](hol)[name][2].definition(f"{name}Call")
+
+                self.check((ROOT / path / file).read_text(), describe, **cases)
+
+        for name in ("keccakPermute", "permute4", "permute8", "absorb8", "digests4", "digests8", "deinterleave"):
+            check("sha3_keccak4x_avx2.rs" if name == "keccakPermute" else "sha3_keccak_lanes.rs", name)
+        check("sha3_keccak_lanes.rs", "interleave", refused=[
+            # The rule promises nothing about flags, so Rust must not rely on them.
+            ("options(nostack)", "options(nostack, preserves_flags)"),
+            ("options(nostack)", "options(nostack, readonly)"),
+            ("options(nostack)", "options(nostack, pure, nomem)"),
+            ('            out("zmm31") _,\n', ""),
+            ('in("rdi") out.as_mut_ptr()', 'in("rdi") a.as_ptr()'),
+        ], changed=[
+            ("out: &mut [[u64; 8]; 25]", "out: &mut [[u64; 4]; 50]", "(out : Std.Array (Std.Array U64 4#usize) 50#usize)"),
+            ('            out("rax") _,\n', "", "clobbers := []"),
+        ])
+
+        for name in ("p256_alt", "p384", "p384_alt"):
+            check(f"{name[:4]}_montjmixadd{name[4:]}.rs", name)
+        jacobian, affine = 'inout("rsi") p1.as_ptr() => _,', 'inout("rdx") p2.as_ptr() => _,'
+        check("p256_montjmixadd.rs", "p256", refused=[
+            ("p3: &mut [u64; 12]", "p3: &[u64; 12]"),
+            ("p1: &[u64; 12]", "p1: &mut [u64; 12]"),
+            ("p1: &[u64; 12]", "p1: &[u64]"),
+            (jacobian, 'inout("rsi") p2.as_ptr() => _,'),
+            (jacobian, jacobian + '\n        in("rbx") p1.as_ptr(),'),
+            # The stack that the description lends must be the code's to use.
+            ('out("rax") _,', 'out("rax") _,\n        options(nostack),'),
+            # Part of the vector registers is not something a description says.
+            ('out("rax") _,', 'out("rax") _,\n        out("xmm0") _,'),
+        ], changed=[
+            (f"{jacobian}\n        {affine}", 'inout("rsi") p2.as_ptr() => _,\n        inout("rdx") p1.as_ptr() => _,',
+             "(.rdx, .ref (bytes p1) 8), (.rsi, .ref (bytes p2) 8)"),
+            ("p1: &[u64; 12]", "p1: &[u32; 12]", "(p1 : Std.Array U32 12#usize)"),
+            ("p1: &[u64; 12]", "p1: &[u64; 11]", "(p1 : Std.Array U64 11#usize)"),
+            (jacobian, 'in("rsi") p1.as_ptr(),', ".rax, .rcx, .rdi, .rdx]"),
+            ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16)), "low := true"),
+        ])
+
+        check("sha256x8.rs", "sha256x8", refused=[
+            ("fn compress(states: &mut [[u32; 8]; 8]", "fn compress(states: &[[u32; 8]; 8]"),
+            ('            out("ymm15") _,\n', ""),
+            ('            out("ymm15") _,\n', '            out("ymm15") _,\n            options(nostack),\n'),
+            ('            out("ymm15") _,\n', '            out("ymm15") _,\n            options(readonly),\n'),
+            ('in("rdx") table.as_ptr()', 'in("rdx") blocks.as_ptr()'),
+        ], changed=[
+            ('in("rsi") blocks.as_ptr(),\n            in("rdx") table.as_ptr()',
+             'in("rdx") blocks.as_ptr(),\n            in("rsi") table.as_ptr()', "(.rdx, .ref (bytes blocks)), (.rsi,"),
+            ('            out("r9") _,\n', "", "clobbers := [.r11, .rax, .rcx]"),
+        ])
+
+        check("cpu.rs", "compare16", refused=[
+            ("b: &[u8; 16]) -> usize", "b: &[u8; 16]) -> u64"),
+            ("a: &[u8; 16], b: &[u8; 16]) -> usize", "a: &[u8; 32], b: &[u8; 32]) -> usize"),
+            ("(u128::from_ne_bytes(*a), u128::from_ne_bytes(*b))", "(u128::from_be_bytes(*a), u128::from_ne_bytes(*b))"),
+            ("(u128::from_ne_bytes(*a), u128::from_ne_bytes(*b))", "(u128::from_ne_bytes(*b), u128::from_ne_bytes(*a))"),
+            ("(a >> 64) as u64 => _", "(a >> 32) as u64 => _"),
+            ("(a >> 64) as u64 => _", "a as u64 => _"),
+            ('in("r8") (b >> 64) as u64,', ""),
+            ('in("r8") (b >> 64) as u64,', 'in("r8") (b >> 64) as u64,\n            in("r9") b as u64,'),
+            ("a as u64 => diff", "a as u64 => _"),
+            ('inout("rax") a as u64 => diff,\n            inout("rcx") (a >> 64) as u64 => _,',
+             'inout("rax") a as u64 => _,\n            inout("rcx") (a >> 64) as u64 => diff,'),
+            ("diff as usize", "(diff >> 1) as usize"),
+            ("options(pure, nomem, nostack)", "options(pure, readonly, nostack)"),
+            ("options(pure, nomem, nostack)", "options(pure, nomem, nostack, preserves_flags)"),
+        ], changed=[
+            ('in("rdx") b as u64,\n            in("r8") (b >> 64) as u64,',
+             'in("r8") b as u64,\n            in("rdx") (b >> 64) as u64,', "(.r8, .imm ((BitVec.fromLEBytes (bytes b)).setWidth 64))"),
+            ('in("r8") (b >> 64) as u64,', 'inout("r8") (b >> 64) as u64 => _,', "clobbers := [.r8, .rax, .rcx]"),
+        ])
 
 
 class LeanKeyWrapperTests(unittest.TestCase):
@@ -446,12 +473,11 @@ class LeanKeyWrapperTests(unittest.TestCase):
             arm_points = bindings["pointwise"](hol, "aarch64")
             point_select_call = bindings["point_select"](
                 (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
-            arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
+            arm_mix = bindings["arm_mix_adds"](hol)
             chacha_call = bindings["chacha"](hol)
-            keccak_calls = bindings["keccak"](hol)
+            inline_calls = bindings["inline_blocks"](hol)
             copy_row_call = bindings["copy_row"](
                 (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
-            sha256x8_call = bindings["sha256x8"](hol)
 
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
@@ -460,10 +486,10 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 bindings["emit"](
                     out, bindings["rsa_arm"](), sha_calls, sha2_calls, rsa_calls, powers, compare_blocks,
                     {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
-                    copy_row_call, point_select_call, bindings["aes"](), arm_mix, x86_mix, affine_calls, chacha_call,
+                    copy_row_call, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
                     bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
-                    keccak_calls, sha256x8_call,
+                    inline_calls,
                 )
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(

@@ -31,4 +31,11 @@ theorem possible {rust : Aeneas.Std.Result α} {code : Prog I} :
     (∃ s, (d.call rust code).entry s) ∧ ∀ s u, ∃ r, (d.call rust code).output s u r :=
   ⟨entry_satisfiable d, fun _ _ => d.returned_satisfiable _ _⟩
 
+theorem usize_possible {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize} {code : Prog I} {reg : Reg} :
+    (∃ s, (d.usize rust code reg).entry s) ∧ ∀ s u, ∃ r, (d.usize rust code reg).output s u r := by
+  refine ⟨entry_satisfiable d, fun _ u => ?_⟩
+  by_cases zero : u.vg.gpr reg = 0
+  · exact ⟨0#usize, iff_of_true rfl zero⟩
+  · exact ⟨1#usize, iff_of_false (by simp) zero⟩
+
 end rind.x86_64.sysv

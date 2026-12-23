@@ -27,6 +27,8 @@ class Fixed (β : Type) [Layout β] where
 
 instance : Fixed U8 :=
   ⟨1, fun _ => BitVec.toLEBytes_length _, fun bs h => (word_onto bs h).imp' (⟨·⟩) fun _ => id⟩
+instance : Fixed U32 :=
+  ⟨4, fun _ => BitVec.toLEBytes_length _, fun bs h => (word_onto bs h).imp' (⟨·⟩) fun _ => id⟩
 instance : Fixed U64 :=
   ⟨8, fun _ => BitVec.toLEBytes_length _, fun bs h => (word_onto bs h).imp' (⟨·⟩) fun _ => id⟩
 instance : Fixed I32 :=
@@ -56,6 +58,7 @@ instance : Fixed (Aeneas.Std.Array β n) where
     exact ⟨.from xs len, (congrArg (List.flatMap bytes) (Array.from_val xs len)).trans eq⟩
 
 @[simp] theorem size_u8 : Fixed.size U8 = 1 := rfl
+@[simp] theorem size_u32 : Fixed.size U32 = 4 := rfl
 @[simp] theorem size_u64 : Fixed.size U64 = 8 := rfl
 @[simp] theorem size_i32 : Fixed.size I32 = 4 := rfl
 @[simp] theorem size_array : Fixed.size (Aeneas.Std.Array β n) = Fixed.size β * n.val := rfl
