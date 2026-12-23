@@ -147,7 +147,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one. For `--changed`,
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
@@ -5311,8 +5311,21 @@ constructors=(
 )
 translating extract_family x86_64 X86_64 Constructors "${constructors[@]}"
 translating extract_family aarch64 Aarch64 Constructors "${constructors[@]}"
+# The keys of `low::portable::aes`, over the bitsliced AES, which armv7 without
+# NEON runs too.
+portable_aes=(
+    --include crate::low::portable::aes
+    --include crate::low::portable::aes_nohw
+    --start-from crate::low::portable::aes::AesKey::new
+    --start-from crate::low::portable::aes::AesKey::encrypt_block
+    --start-from crate::low::portable::aes::AesKey::ctr32
+    --start-from crate::low::portable::aes::AesKey::cbc_encrypt
+    --start-from crate::low::portable::aes::AesDecKey::new
+    --start-from crate::low::portable::aes::AesDecKey::decrypt_block
+    --start-from crate::low::portable::aes::AesDecKey::cbc_decrypt
+)
 translating extract_armv7
-translating extract_family armv7 Armv7 Aes \
+translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
     --include crate::cipher \
     --include crate::mid::aes_gcm \
     --start-from crate::mid::aes::Aes::new \
@@ -5344,9 +5357,6 @@ translating extract_family armv7 Armv7 Aes \
     --include crate::low::arm::aes \
     --include crate::low::arm::aes_ctr \
     --include crate::low::arm::aes_cbc \
-    --include crate::low::portable::aes \
-    --opaque 'crate::low::portable::aes::_::decrypt_block' \
-    --include crate::low::portable::aes_nohw \
     --include crate::low::portable::ghash_nohw \
     --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
     --include crate::low::arm::aesv8_armx::AesHwKey \
@@ -5529,6 +5539,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
     --include crate::low::generic::limb64::join \
     --include crate::low::generic::limb64::limbs \
     --include crate::low::generic::limb64::mont
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Aes "${portable_aes[@]}"
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kdf x86_64 Portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlKem "${generic_mlkem[@]}"
 
@@ -5563,6 +5574,7 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
     --start-from crate::error::Error --start-from crate::low::ct::into_public
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Edwards "${portable_ed25519[@]}"
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Aes "${portable_aes[@]}"
 # RSA verification on the 32-bit limbs wasm32 and the MCUs run, with the
 # word routines' 32-bit-pointer bodies, and no `rind_lazy_der`, so loading a
 # key encodes its PKCS#1 DER at once, with the encoder translated as
@@ -5581,6 +5593,8 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family
 translated
 family_lean Portable Edwards
 family_lean Mcu Edwards
+family_lean Portable Aes
+family_lean Mcu Aes
 family_lean X86_64 MlKem
 family_lean Aarch64 MlKem
 family_lean X86_64 MlDsa
@@ -5926,6 +5940,24 @@ for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 Cha
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 vg_hmac_none Portable
+# The bitsliced AES is one Rust file everywhere, in four lanes on a target
+# whose every CPU has 128-bit vectors, as x86_64's do, and in one on the
+# 32-bit Arm targets. Only x86_64's keys rebuild the schedule for each call.
+# The keys that hold it are `low::portable::aes`'s, on every other target.
+for dir in Portable Armv7 Mcu; do
+    lanes=()
+    [[ $dir == Portable ]] || lanes=(-e 's/^\(scoped notation "batch" => \)8$/\12/')
+    for file in AesNohw AesNohwRound AesNohwLanes AesNohwCipher AesNohwKey AesNohwBlocks AesNohwCtr AesNohwCbc; do
+        sed -e '/^-- BEGIN x86_64$/,/^-- END x86_64$/d' "${lanes[@]}" \
+            -e 's/low\.x86_64\.aes_nohw/low.portable.aes_nohw/g' \
+            -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+            "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
+    done
+    [[ $dir == Portable ]] || for file in AesSchedule AesScheduleWitnesses; do
+        sed "s/Portable/$dir/g; s/rind\.portable/rind.${dir,,}/g" \
+            "proofs/Rind/Portable/$file.lean" >"proofs/Rind/$dir/$file.lean"
+    done
+done
 # Both portable block proofs need only the entry checks. Neither assumes
 # an opaque SHA-1 implementation.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d

@@ -1,6 +1,6 @@
 module
 public import Rind.Slice
-public import Rind.Armv7.AesNohwCtr
+public import Rind.Armv7.AesSchedule
 public import Rind.Armv7.GhashFold
 public import Rind.Armv7.CtEqual
 public import Rind.Armv7.AesHw
@@ -15,7 +15,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 # AES-GCM on armv7
 
 `mid/portable/aes_gcm.rs`'s `Portable`: aws-lc's bitsliced AES in 32-bit
-words, `Rind.Armv7.AesNohwCtr`'s counter mode, and its integer GHASH,
+words, `Rind.Armv7.AesSchedule`'s counter mode, and its integer GHASH,
 `Rind.Armv7.GhashFold`'s, composed by `Parts::tagged`. `tagged_spec` proves
 `tagged` for any `Parts` whose table hashes, whose `encrypt_block` is AES, whose
 `ctr` is GCTR, and whose `pass` is the trait's default; `Portable` is proven to
@@ -44,7 +44,13 @@ open low.portable.aes_nohw low.portable.ghash_nohw
 
 /-! ## Blocks -/
 
-theorem blockQ_load (a : Std.Array U8 16#usize) : blockQ a = loadBytes a.val := blockQ_eq a
+/-- A block as Vale's `quad32`. -/
+def blockQ (a : Std.Array U8 16#usize) : Quad32 := loadBytes a.val
+
+theorem blockQ_load (a : Std.Array U8 16#usize) : blockQ a = loadBytes a.val := rfl
+
+theorem byte_blockQ (a : Std.Array U8 16#usize) {m : Nat} (hm : m < 16) : byte (blockQ a) m = a.val[m]!.bv :=
+  byte_load _ hm
 
 theorem blockBE_blockQ (a : Std.Array U8 16#usize) : blockBE a.val = reverseBytesQuad32 (blockQ a) := by
   rw [blockBE, blockQ_load]
@@ -594,7 +600,7 @@ theorem tagged_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) {S T 
   intro i h1 h2
   rw [List.length_map, hl5] at h1
   rw [← getElem!_pos _ i (by simpa using h1), ← getElem!_pos _ i h2, leQuad32ToBytes_getElem! _ h1, byte_xor,
-    blockQ, blockQ, byte_ofBytes _ h1, byte_ofBytes _ h1, ← hx5 i h1]
+    byte_blockQ _ h1, byte_blockQ _ h1, ← hx5 i h1]
   rw [getElem!_pos _ i (by simpa using h1), List.getElem_map, getElem!_pos xi5.val i (by omega)]
 
 /-! ## `Portable` -/
@@ -606,20 +612,24 @@ theorem inc32_mod (q : Quad32) (n : Nat) : inc32 q (n % 2 ^ 32) = inc32 q n := b
   apply BitVec.eq_of_toNat_eq
   simp
 
+theorem div_ceil_spec (a b : Usize) (hb : b.val ≠ 0) :
+    core.num.Usize.div_ceil a b ⦃ r => r.val = (a.val + b.val - 1) / b.val ⦄ := by
+  simp [core.num.Usize.div_ceil, hb]
+
 /-- A `Portable` keyed with `kw`: its round keys and its GHASH table. -/
 def PortableFor (alg : Algorithm) (kw : List (BitVec 32)) (p : mid.aes_gcm.Portable) : Prop :=
-  Keyed alg kw p.key ∧ TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) p.table
+  low.portable.aes_nohw.ScheduleIs alg kw p.key ∧ TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) p.table
 
 /-- `Portable` hashes, encrypts, and counts as GCM's `Parts` do. -/
 theorem portable_partsFor (alg : Algorithm) (kw : List (BitVec 32)) (p : mid.aes_gcm.Portable)
     (h : PortableFor alg kw p) :
     PartsFor alg kw mid.aes_gcm.Portable.Insts.RindMidAes_gcmPartsNohwTable p where
   table := ⟨p.table, rfl, nohw_ghashFor _ (small_toPoly _) p.table h.2⟩
-  encrypt_block b := aes_key_encrypt_block_spec alg kw p.key h.1 b
+  encrypt_block b := WP.spec_mono (aes_key_encrypt_block_spec h.1 b) fun r hr => by rw [hr, blockQ, load_store]; rfl
   ctr J ivec hiv inout _ := by
     show mid.aes_gcm.Portable.Insts.RindMidAes_gcmPartsNohwTable.ctr p ivec inout ⦃ _ ⦄
-    unfold mid.aes_gcm.Portable.Insts.RindMidAes_gcmPartsNohwTable.ctr low.portable.aes.AesKey.ctr32
-    step with ctr32_spec alg kw p.key h.1 J ivec hiv inout as ⟨r, hrl, hr⟩
+    unfold mid.aes_gcm.Portable.Insts.RindMidAes_gcmPartsNohwTable.ctr
+    step with aes_key_ctr32_bytes h.1 J ivec hiv inout as ⟨r, hrl, hr⟩
     step with div_ceil_spec r.len 16#usize (by decide) as ⟨i1, hi1⟩
     step as ⟨i2, hi2⟩
     step with add32_spec J ivec hiv i2 as ⟨a, ha⟩
@@ -636,10 +646,10 @@ theorem portable_new_spec (alg : Algorithm) (key : Slice U8) (h : KeyLen alg key
     mid.aes_gcm.Portable.new key ⦃ p => PortableFor alg (seqNat8ToSeqNat32LE (key.val.map (·.bv))) p ⦄ := by
   unfold mid.aes_gcm.Portable.new
   step with aes_key_new_spec alg key h as ⟨k, hk⟩
-  step with aes_key_encrypt_block_spec alg _ k hk _ as ⟨hb, hhb⟩
+  step with aes_key_encrypt_block_spec hk _ as ⟨hb, hhb⟩
   step with table_new_spec hb as ⟨t, ht⟩
   refine ⟨hk, ?_⟩
-  rw [blockBE_blockQ, hhb, blockQ_zero] at ht
+  rw [blockBE_blockQ, hhb, blockQ, load_store, ← blockQ_load, blockQ_zero] at ht
   exact ht
 
 /-! ## `Arm` -/
@@ -691,9 +701,6 @@ theorem arm_ctr_loop_spec (f : Nat → BitVec 8) (stream : Std.Array U8 16#usize
       refine ⟨hl, fun i hi => ?_⟩
       rw [hd i hi, ite_eq_left (by omega)]
   · exact ⟨hs, he, hl, hd⟩
-
-theorem byte_blockQ (a : Std.Array U8 16#usize) {m : Nat} (hm : m < 16) : byte (blockQ a) m = a.val[m]!.bv := by
-  rw [blockQ, byte_ofBytes _ hm]
 
 /-- `Arm`'s `ctr`: the block key's `ctr32` over the whole blocks, then its
 `encrypt_block` of the next counter block over the rest. -/

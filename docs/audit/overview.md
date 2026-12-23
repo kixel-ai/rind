@@ -404,9 +404,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   portable arithmetic on edge-case limbs, as
   [TESTING.md](../../TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; and aws-lc's constant-time bitsliced AES and integer GHASH. On x86_64
-  the AES is rind's own around aws-lc's S-box circuit. The x86_64 and armv7
-  no-NEON code has functional proofs in Lean, but no constant-time proof.
+  proofs; and aws-lc's integer GHASH. The bitsliced AES beside it is rind's
+  own around aws-lc's S-box circuit. Lean proves both functionally correct on
+  x86_64 and armv7, and the AES's keys and block modes on the portable backend,
+  but none of it constant-time.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
 - **curve25519-dalek's serial backend**, X25519 and Ed25519 on armv7 and the portable backend.

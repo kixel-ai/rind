@@ -4,7 +4,7 @@ public import Rind.X86_64.AesNohwKey
 open Aeneas Aeneas.Std Result ControlFlow rind.vale rind.simd rind.modes
 set_option linter.dupNamespace false
 
-/-! # Blocks and chunks of eight, for the bitsliced modes -/
+/-! # Blocks, and chunks of a pass's most blocks, for the bitsliced modes -/
 
 namespace rind.x86_64.low.x86_64.aes_nohw
 open rind.x86_64.aes.low.x86_64.aes_nohw
@@ -51,53 +51,61 @@ theorem xor_block_spec (a b : Block) : xor_block a b ⦃ r => loadBytes r.val = 
   intro i hi
   rw [byte_xor, byte_load _ hi, byte_load _ hi, byte_load _ hi, hr i hi]
 
-/-- Block `8 * c + i` of a chunked message is block `i` of chunk `c`. -/
-theorem getElem!_chunks (cs : List (Std.Array Block 8#usize)) (t : List Block) {q : Nat} :
-    (cs.flatMap (·.val) ++ t)[q]! = if q < 8 * cs.length then cs[q / 8]!.val[q % 8]! else t[q - 8 * cs.length]! := by
+/-- Block `n * c + i` of a chunked message is block `i` of chunk `c`. -/
+theorem getElem!_chunks {n : Usize} (hn : 0 < n.val) (cs : List (Std.Array Block n)) (t : List Block) {q : Nat} :
+    (cs.flatMap (·.val) ++ t)[q]! =
+      if q < n.val * cs.length then cs[q / n.val]!.val[q % n.val]! else t[q - n.val * cs.length]! := by
   induction cs generalizing q with
   | nil => simp
   | cons c cs ih =>
-    have hc : c.val.length = 8 := by simp
+    have hc : c.val.length = n.val := c.property
+    have hm : n.val * (cs.length + 1) = n.val * cs.length + n.val := Nat.mul_succ _ _
     rw [List.flatMap_cons, List.append_assoc]
-    by_cases h : q < 8
-    · rw [ite_eq_left (by simp; omega), List.getElem!_eq_getElem?_getD, List.getElem?_append_left (by omega),
-        Nat.div_eq_of_lt h, Nat.mod_eq_of_lt h]
+    by_cases h : q < n.val
+    · rw [ite_eq_left (by rw [List.length_cons, hm]; omega), List.getElem!_eq_getElem?_getD,
+        List.getElem?_append_left (by omega), Nat.div_eq_of_lt h, Nat.mod_eq_of_lt h]
       simp [List.getElem!_eq_getElem?_getD]
-    · obtain ⟨p, rfl⟩ : ∃ p, q = 8 + p := ⟨q - 8, by omega⟩
-      rw [List.getElem!_eq_getElem?_getD, List.getElem?_append_right (by omega), hc, Nat.add_sub_cancel_left,
-        ← List.getElem!_eq_getElem?_getD, ih, show (8 + p) / 8 = p / 8 + 1 by omega, show (8 + p) % 8 = p % 8 by omega,
-        List.length_cons, show 8 + p - 8 * (cs.length + 1) = p - 8 * cs.length by omega]
-      simp only [List.getElem!_cons_succ, show 8 + p < 8 * (cs.length + 1) ↔ p < 8 * cs.length by omega]
+    · obtain ⟨p, rfl⟩ : ∃ p, q = p + n.val := ⟨q - n.val, by omega⟩
+      rw [List.getElem!_eq_getElem?_getD, List.getElem?_append_right (by omega), hc, Nat.add_sub_cancel,
+        ← List.getElem!_eq_getElem?_getD, ih, Nat.add_div_right _ hn, Nat.add_mod_right, List.length_cons, hm,
+        show p + n.val - (n.val * cs.length + n.val) = p - n.val * cs.length by omega]
+      simp only [List.getElem!_cons_succ,
+        show p + n.val < n.val * cs.length + n.val ↔ p < n.val * cs.length by omega]
 
-theorem length_chunks (cs : List (Std.Array Block 8#usize)) (t : List Block) :
-    (cs.flatMap (·.val) ++ t).length = 8 * cs.length + t.length := by
+theorem length_chunks {n : Usize} (cs : List (Std.Array Block n)) (t : List Block) :
+    (cs.flatMap (·.val) ++ t).length = n.val * cs.length + t.length := by
   induction cs with
   | nil => simp
   | cons c cs ih =>
-    rw [List.flatMap_cons, List.append_assoc, List.length_append, ih]
-    simp
+    rw [List.flatMap_cons, List.append_assoc, List.length_append, ih, List.length_cons, Nat.mul_succ, c.property]
     omega
 
-/-- `as_chunks_mut` splits a message into chunks and a tail of fewer than eight blocks. -/
-theorem chunks_spec (blocks : Slice Block) :
-    core.slice.Slice.as_chunks_mut 8#usize blocks ⦃ p back =>
-      p.1.val.flatMap (·.val) ++ p.2.val = blocks.val ∧ p.2.val.length < 8 ∧
-      ∀ c t, 8 * c.val.length + t.val.length = blocks.val.length → (back (c, t)).val = c.val.flatMap (·.val) ++ t.val ⦄ := by
-  apply WP.spec_mono (as_chunks_mut_spec 8#usize (by decide) blocks)
+/-- `as_chunks_mut` splits a message into chunks and a tail of fewer blocks. -/
+theorem chunks_spec {n : Usize} (hn : 0 < n.val) (blocks : Slice Block) :
+    core.slice.Slice.as_chunks_mut n blocks ⦃ p back =>
+      p.1.val.flatMap (·.val) ++ p.2.val = blocks.val ∧ p.2.val.length < n.val ∧
+      ∀ c t, n.val * c.val.length + t.val.length = blocks.val.length → (back (c, t)).val = c.val.flatMap (·.val) ++ t.val ⦄ := by
+  apply WP.spec_mono (as_chunks_mut_spec n (by omega) blocks)
   rintro ⟨⟨c, t⟩, back⟩ ⟨h1, h2, h3, h4⟩
-  simp only [UScalar.ofNatCore_val_eq] at h1 h2 h3 h4
-  have hc : c.val.length = blocks.val.length / 8 := h1
-  have ht : t.val = blocks.val.drop (blocks.val.length / 8 * 8) := h3
+  simp only at h1 h2 h3 h4
+  have hc : c.val.length = blocks.val.length / n.val := h1
+  have ht : t.val = blocks.val.drop (blocks.val.length / n.val * n.val) := h3
+  have hm := Nat.div_add_mod blocks.val.length n.val
+  have hl := Nat.mod_lt blocks.val.length hn
+  have hcm := Nat.mul_comm (blocks.val.length / n.val) n.val
   refine ⟨?_, ?_, fun c' t' hl => h4 c' t' (by rw [length_chunks, hl]; exact blocks.property)⟩
   · show c.val.flatMap (·.val) ++ t.val = blocks.val
     apply List.ext_getElem (by rw [length_chunks, hc, ht, List.length_drop]; omega)
     intro q h h'
-    rw [← getElem!_pos, ← getElem!_pos, getElem!_chunks]
+    rw [← getElem!_pos, ← getElem!_pos, getElem!_chunks hn]
     split_ifs with e
-    · rw [getElem!_pos c.val (q / 8) (by omega), h2 _ (by omega)]
-      simp [List.getElem!_eq_getElem?_getD, Nat.mod_lt, show q / 8 * 8 + q % 8 = q by omega]
-    · simp only [ht, hc, List.getElem!_eq_getElem?_getD, List.getElem?_drop]
-      rw [show blocks.val.length / 8 * 8 + (q - 8 * (blocks.val.length / 8)) = q by omega]
+    · have hq : q / n.val < c.val.length := Nat.div_lt_of_lt_mul e
+      have hd : q / n.val * n.val + q % n.val = q := by rw [Nat.mul_comm]; exact Nat.div_add_mod q n.val
+      rw [getElem!_pos c.val (q / n.val) hq, h2 _ hq]
+      simp [List.getElem!_eq_getElem?_getD, Nat.mod_lt _ hn, hd]
+    · simp only [ht, List.getElem!_eq_getElem?_getD, List.getElem?_drop]
+      rw [hc] at e ⊢
+      rw [show blocks.val.length / n.val * n.val + (q - n.val * (blocks.val.length / n.val)) = q by omega]
   · simp only [ht, List.length_drop]
     omega
 

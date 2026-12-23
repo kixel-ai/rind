@@ -243,9 +243,9 @@ restated as a work list:
    ALGORITHMS.md, such as parts of P-384 and P-521 and the
    portable RSA multiplication but its Montgomery products on 64-bit limbs
    and, as the MCU translation runs them, on 32-bit limbs.
-2. Hand ports of aws-lc's bitsliced AES and integer GHASH and curve25519-dalek's
-   AVX2 backend, and rind's own bitsliced AES on x86_64. For bitsliced AES and integer GHASH, focus on constant time.
-   Lean covers their functional correctness on x86_64.
+2. Hand ports of aws-lc's integer GHASH and curve25519-dalek's
+   AVX2 backend, and rind's own bitsliced AES. For bitsliced AES and integer GHASH, focus on constant time.
+   Lean covers both's functional correctness on x86_64 and armv7, and the AES's on the portable backend.
 3. Imported assembly that runs without a proof: RSAZ's 1024-bit AVX2
    exponentiation, the exponentiation's `bn_power5` and `bn_powerx5`, and all of
    armv7's but its NEON GHASH, its NEON AES's

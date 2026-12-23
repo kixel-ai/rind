@@ -219,6 +219,14 @@ public import Rind.X86_64.RsaSign
     write(rind / "X86_64/AesModesApi.lean", "module\npublic import Rind.X86_64.AesModesLow\n")
     write(rind / "Armv7/AesModes.lean", "module\npublic import Rind.Armv7.Symmetric.Funs\n")
     assert select("Rind.Armv7.AesModesApi") == ["Armv7", "Armv7.Aes", "Armv7.ChaCha20", "Armv7.Symmetric", "Der"]
+    # Each portable target's bitsliced AES proofs are copies of x86_64's, and
+    # its keys' copies of the portable backend's.
+    write(rind / "X86_64/AesNohwCtr.lean", "module\npublic import Rind.X86_64.Aes.Funs\n")
+    write(rind / "Portable/AesSchedule.lean", "module\npublic import Rind.Portable.AesNohwCtr\n")
+    write(rind / "Portable/AesScheduleWitnesses.lean", "module\npublic import Rind.Portable.AesSchedule\n")
+    for target in ("Portable", "Armv7", "Mcu"):
+        for module in ("AesNohwCtr", "AesSchedule", "AesScheduleWitnesses"):
+            assert select(f"Rind.{target}.{module}") == sorted(["Der", target, f"{target}.Aes"]), (target, module)
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
     assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Aes", "Der"]
     assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Aes", "Der"]

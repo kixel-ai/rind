@@ -307,13 +307,11 @@ private theorem store_load (b : Block) : storeBytes (loadBytes b.val) = b := by
     List.map_map]
   exact List.map_id _
 
-theorem KeyIs.encrypt (h : KeyIs alg kw k) (block : Block) :
-    NohwKey.encrypt_block k block ⦃ r => r = storeBytes (aesEncrypt alg kw (loadBytes block.val)) ⦄ := by
-  unfold NohwKey.encrypt_block
-  apply WP.spec_bind h.schedule
-  intro s hs
+theorem ScheduleIs.encrypt_block (h : ScheduleIs alg kw s) (block : Block) :
+    Schedule.encrypt_block s block ⦃ r => r = storeBytes (aesEncrypt alg kw (loadBytes block.val)) ⦄ := by
+  unfold Schedule.encrypt_block
   simp only [lift, bind_ok, Array.to_slice_mut]
-  step with hs.encrypt_batch (Array.make 1#usize [block]).to_slice (by simp [Array.to_slice]) as ⟨r, hl, hr⟩
+  step with h.encrypt_batch (Array.make 1#usize [block]).to_slice (by simp [Array.to_slice]) as ⟨r, hl, hr⟩
   have h1 : r.val.length = 1 := by simpa [Array.to_slice] using hl
   step as ⟨b, hb⟩
   have e : b = r.val[0]! := by
@@ -323,18 +321,26 @@ theorem KeyIs.encrypt (h : KeyIs alg kw k) (block : Block) :
   rw [← store_load b, e, hr 0 (by simp [Array.to_slice])]
   simp [Array.to_slice]
 
-theorem KeyIs.decrypt (h : KeyIs alg kw k) (block : Block) :
-    NohwKey.decrypt_block k block ⦃ r => r = storeBytes (aesDecrypt alg kw (loadBytes block.val)) ⦄ := by
-  unfold NohwKey.decrypt_block
-  apply WP.spec_bind h.schedule
-  intro s hs
+theorem ScheduleIs.decrypt_block (h : ScheduleIs alg kw s) (block : Block) :
+    Schedule.decrypt_block s block ⦃ r => r = storeBytes (aesDecrypt alg kw (loadBytes block.val)) ⦄ := by
+  unfold Schedule.decrypt_block
   step with from_mut_spec as ⟨b, back, hb, hback⟩
-  step with hs.decrypt_batch b (by simp [hb]) as ⟨r, hl, hr⟩
+  step with h.decrypt_batch b (by simp [hb]) as ⟨r, hl, hr⟩
   have h1 : r.val.length = 1 := by simpa [hb] using hl
   have e : back r = r.val[0]! := by
     rw [hback]
     cases hv : r.val <;> simp_all
   rw [← store_load (back r), e, hr 0 (by simp [hb])]
   simp [hb]
+
+-- BEGIN x86_64
+theorem KeyIs.encrypt (h : KeyIs alg kw k) (block : Block) :
+    NohwKey.encrypt_block k block ⦃ r => r = storeBytes (aesEncrypt alg kw (loadBytes block.val)) ⦄ :=
+  WP.spec_bind h.schedule fun _ hs => hs.encrypt_block block
+
+theorem KeyIs.decrypt (h : KeyIs alg kw k) (block : Block) :
+    NohwKey.decrypt_block k block ⦃ r => r = storeBytes (aesDecrypt alg kw (loadBytes block.val)) ⦄ :=
+  WP.spec_bind h.schedule fun _ hs => hs.decrypt_block block
+-- END x86_64
 
 end rind.x86_64.low.x86_64.aes_nohw

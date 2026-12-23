@@ -1,6 +1,16 @@
 module
 import all Rind.FunsExternal
 import all Rind.Portable.FunsExternal
+import Rind.BvAxioms
+-- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.Aes
+import all Rind.AesRoundtrip
+import all Rind.Portable.AesNohw
+import all Rind.Portable.AesNohwCtr
+import all Rind.Portable.AesNohwKey
+import all Rind.Portable.AesNohwLanes
+import all Rind.Portable.AesNohwRound
+public import Rind.Portable.AesScheduleWitnesses
 public import Rind.Portable.RsaWitnesses
 public import Rind.Portable.ChaChaWitnesses
 public import Rind.Portable.HashWitnesses
@@ -45,8 +55,45 @@ the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
 Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
 all six signature API theorems for each limb width this target runs.
+The bitsliced AES's keys, both block directions, counter mode, and CBC rest
+on Lean's own and `bv_decide`'s.
 A change here is a change to the trust base.
 -/
+
+/-- info: rind.portable.witness.schedule.new witnesses rind.portable.aes_key_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_new_spec using witness.schedule.new
+#bv_axioms aes_key_new_spec
+
+/-- info: rind.portable.witness.schedule.decNew witnesses rind.portable.aes_dec_key_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_dec_key_new_spec using witness.schedule.decNew
+#bv_axioms aes_dec_key_new_spec
+
+/-- info: rind.portable.witness.schedule.encrypt witnesses rind.portable.aes_key_encrypt_block_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_encrypt_block_spec using witness.schedule.encrypt
+#bv_axioms aes_key_encrypt_block_spec
+
+/-- info: rind.portable.witness.schedule.decrypt witnesses rind.portable.aes_dec_key_decrypt_block_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_dec_key_decrypt_block_spec using witness.schedule.decrypt
+#bv_axioms aes_dec_key_decrypt_block_spec
+
+/-- info: rind.portable.witness.schedule.ctr32 witnesses rind.portable.aes_key_ctr32_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_ctr32_spec using witness.schedule.ctr32
+#bv_axioms aes_key_ctr32_spec
+
+/-- info: rind.portable.witness.schedule.cbcEncrypt witnesses rind.portable.aes_key_cbc_encrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_cbc_encrypt_spec using witness.schedule.cbcEncrypt
+#bv_axioms aes_key_cbc_encrypt_spec
+
+/-- info: rind.portable.witness.schedule.cbcDecrypt witnesses rind.portable.aes_dec_key_cbc_decrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_dec_key_cbc_decrypt_spec using witness.schedule.cbcDecrypt
+#bv_axioms aes_dec_key_cbc_decrypt_spec
 
 /-- info: rind.portable.witness.dsa.keygen44 witnesses rind.portable.MlDsaKeygen.keygen_44; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

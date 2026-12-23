@@ -35,34 +35,28 @@ armv7's `isize::MAX`. `Rind/Armv7/AesCtr128.lean` restates CTR with a
 HACL*'s `Spec.Agile.CTR`, for AES-128 and AES-256 and under 2^32 bytes. On a
 CPU with neither, these modes stay unproven.
 
-The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
-`low/generic/aes_nohw.rs` in 32-bit words, is proven from the key to the
-block: `new_schedule_spec` in `Rind/Armv7/AesNohwKey.lean` proves that
-`NohwKey::new` and `NohwKey::schedule` turn a 16-, 24-, or 32-byte key into a
-schedule holding Vale's `key_to_round_keys_LE` of its words, and
-`schedule_encrypt_block` that such a schedule's `encrypt_block` is Vale's
-`aes_encrypt_LE` under that key. Under them, `setup_key_128_spec`,
-`setup_key_192_spec`, and `setup_key_256_spec` state each key expansion
-against `Rind/Aes.lean`'s round key recurrences, a step of the schedule at a
-time in compact words (`rot_step`, `sub_step`, and AES-192's `step192_a` and
-`step192_b`), and `encrypt_block_spec` in `Rind/Armv7/AesNohwBlock.lean`
-proves that `Schedule::encrypt_block` is `cipherRounds`, Vale's `eval_cipher`
-for the schedule's number of rounds, on the round keys the schedule holds, and
-`encrypt_batch_spec` the same of both blocks of a batch.
-`Rind/Armv7/AesNohw.lean` proves the S-box circuit, `AesNohwRound.lean`
-`ShiftRows`, `MixColumns`, and `AddRoundKey`, and `AesNohwBatch.lean` the
-compact form and the transpose, each at every bit position by `bv_decide`, as
-`AesNohwKey.lean` proves each key schedule step at every byte,
-against the FIPS 197 functions Vale's spec names: `sbox` and `mixColumns` are
-irreducible definitions rather than opaque ones, so these proofs alone unfold
-them, through `sbox_eq` and `mixColumns_eq`, and `Rind/AesSbox.lean` has the
-kernel check the S-box table against a decision tree on its input's bits.
+The bitsliced AES armv7 runs with neither NEON nor the crypto extension is
+the portable backend's, `low/generic/aes_nohw.rs`, the same Rust x86_64 runs
+without SSSE3. `admin/prove` copies x86_64's proofs of it, described below, to
+`Rind/{Portable,Armv7,Mcu}/AesNohw*.lean`, so Lean checks them over each
+target's own translation: four lanes in the x86_64 portable build and one in
+the 32-bit Arm ones, which only the `batch` notation in `AesNohwCipher.lean`
+tells apart. Aeneas's `usize` is either width and nothing else in this Rust
+depends on the target, so the four-lane theorems hold wherever 128-bit
+vectors are always there and the one-lane ones everywhere else. `Rind/Portable/AesSchedule.lean`, copied to
+the other two, proves the key types that hold the bitsliced round keys:
+`AesKey::new` and `AesDecKey::new` (`aes_key_new_spec`,
+`aes_dec_key_new_spec`), one block in each direction, `AesKey::ctr32` down to
+a partial final block (`aes_key_ctr32_spec`), and CBC in each direction.
+`sbox` and `mixColumns` are irreducible definitions rather than opaque ones,
+so the round proofs alone unfold them, through `sbox_eq` and `mixColumns_eq`,
+and `Rind/AesSbox.lean` has the kernel check the S-box table against a
+decision tree on its input's bits. The portable backend's dispatch and APIs
+over these theorems [are not proven yet](/quest/m3/verified/aes-portable.md).
 
 AES-GCM on that tier, `mid/portable/aes_gcm.rs`'s `Portable`, is proven from
-the key to the API. `Rind/Armv7/AesNohwCtrLoop.lean` proves the loop over
-two-block batches, and `Rind/Armv7/AesNohwCtr.lean` uses it to prove that `ctr32` XORs in
-GCTR's keystream from the counter block it is handed (`ctr32_spec`,
-`aes_key_ctr32_spec`). `Rind/Armv7/GhashNohw.lean` proves the 32-bit
+the key to the API, over `Rind/Armv7/AesSchedule.lean`'s key setup, block, and
+counter mode. `Rind/Armv7/GhashNohw.lean` proves the 32-bit
 Karatsuba multiply. The shared `Rind/X86_64/GhashFold.lean`, copied into
 `Rind/Armv7/`, proves the reduction and GHASH fold against
 `Rind/Gf128.lean`. `Rind/Armv7/GhashNeon.lean` proves the same GHASH
@@ -100,8 +94,8 @@ proofs; `#bv_axioms` in
 and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ?, unaudited, in
 `benchmarks/verified.toml`, whose rubric asks for functional correctness. The
 crypto extension's and NEON's AES and GHASH routines also have HOL Light
-proofs of secret-independent traces, but the Rust ports of aws-lc's
-constant-time AES and integer GHASH that CPUs without NEON run have no
+proofs of secret-independent traces, but the bitsliced AES and the port of
+aws-lc's integer GHASH that CPUs without NEON run have no
 constant-time proof: `admin/ctgrind`'s no-NEON armv7 run checks them, and
 `admin/ct-vartime` scans the armv7 release build.
 
@@ -191,7 +185,7 @@ that table to vpaes encryption of zero. The two software tiers share
 the proofs of GCM composition, including arbitrary IVs and truncated
 tags, and of the higher-level AES operations.
 
-On x86_64 CPUs without SSSE3, `low/x86_64/aes_nohw.rs` runs plain integer
+On x86_64 CPUs without SSSE3, `low/generic/aes_nohw.rs` runs plain integer
 Rust, so Aeneas translates all of it and no model of it or of an intrinsic is
 trusted. In `Rind/X86_64/`, `AesNohw.lean` proves that the masked swaps
 transpose two blocks into a lane's bit planes and back, and SubBytes and

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use super::*;
-use crate::low::x86_64::cpu::HaveSsse3;
-use crate::low::x86_64::vpaes_x86_64::VpaesKey;
 
 fn bytes(n: usize, seed: u32) -> Vec<u8> {
     (0..n as u32)
@@ -24,7 +22,7 @@ fn fips197() {
         (24, 0xdda97ca4_864cdfe0_6eaf70a0_ec0d7191u128),
         (32, 0x8ea2b7ca_516745bf_eafc4990_4b496089u128),
     ] {
-        let key = NohwKey::new(&(0..key_len).collect::<Vec<u8>>());
+        let key = NohwKey::new(&(0..key_len).collect::<Vec<u8>>()).schedule();
         assert_eq!(key.key_len(), usize::from(key_len));
         let mut block = key.encrypt_block(&plaintext);
         assert_eq!(block, ciphertext.to_be_bytes(), "{key_len}-byte key");
@@ -33,13 +31,13 @@ fn fips197() {
     }
 }
 
-// Every length up to two passes and a tail, so each lane and both lane
-// counts, against the single-block cipher, with the counter's 32-bit wrap
-// inside the first pass and past it.
+// Every length up to two passes and a tail, so each lane and lane count,
+// against the single-block cipher, with the counter's 32-bit wrap inside the
+// first pass of eight blocks and past it.
 #[test]
 fn modes_match_blocks() {
     for (key_len, seed) in [16, 24, 32].into_iter().zip(1..) {
-        let key = NohwKey::new(&bytes(key_len, seed));
+        let key = NohwKey::new(&bytes(key_len, seed)).schedule();
         let [iv] = blocks(1, seed + 7).try_into().unwrap();
         for n in 0..=2 * BATCH + 3 {
             let input = blocks(n, seed);
@@ -73,8 +71,12 @@ fn modes_match_blocks() {
 }
 
 // vpaes is the arm above this one, so the two must agree.
+#[cfg(rind_backend = "x86_64")]
 #[test]
 fn matches_vpaes() {
+    use crate::low::x86_64::cpu::HaveSsse3;
+    use crate::low::x86_64::vpaes_x86_64::VpaesKey;
+
     let Some(token) = HaveSsse3::check() else {
         return;
     };

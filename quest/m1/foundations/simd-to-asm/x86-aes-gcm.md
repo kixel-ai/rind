@@ -24,7 +24,7 @@ directly. The two assembly calls and the table views used by the remaining
 loop models are isolated in the quote-checked, unaudited
 `VaesInitBinding.lean`.
 
-Without SSSE3, `rind/src/low/x86_64/aes_nohw.rs` runs AES, CTR and CBC as
+Without SSSE3, `rind/src/low/generic/aes_nohw.rs` runs AES, CTR and CBC as
 plain integer Rust over lanes that LLVM vectorizes to SSE2, with Lean functional
 proofs and no intrinsics or hand model of its AES. That tier's AES is done.
 

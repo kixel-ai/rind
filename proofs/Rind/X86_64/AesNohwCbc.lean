@@ -6,14 +6,14 @@ set_option linter.dupNamespace false
 
 /-! # The bitsliced AES's CBC mode
 
-Encryption runs one block at a time. Decryption takes eight, and saves the ciphertext
-they chain from, which decrypting in place overwrites.
+Encryption runs one block at a time. Decryption takes a batch, and saves the ciphertext
+its blocks chain from, which decrypting in place overwrites.
 -/
 
 namespace rind.x86_64.low.x86_64.aes_nohw
 open rind.x86_64.aes.low.x86_64.aes_nohw
 
-variable {alg : Algorithm} {kw : List (BitVec 32)} {key : List (BitVec 8)} {s : Schedule} {k : NohwKey}
+variable {alg : Algorithm} {kw : List (BitVec 32)} {key : List (BitVec 8)} {s : Schedule}
 
 private theorem bvs_eq (l : List Block) : (l.flatMap fun b => b.val.map (·.bv)) = (l.flatMap (·.val)).map (·.bv) := by
   rw [List.map_flatMap]
@@ -22,22 +22,17 @@ private theorem bytes_iv (iv : Block) : leQuad32ToBytes (loadBytes iv.val) = iv.
   rw [loadBytes, leQuad32ToBytes_leBytesToQuad32 _ (by simp)]
 
 /-- Encryption chains each block from the ciphertext before it. -/
-theorem KeyIs.cbc_encrypt (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Block) (blocks : Slice Block) :
-    NohwKey.cbc_encrypt k iv blocks ⦃ r => r.val.length = blocks.val.length ∧
+theorem ScheduleIs.cbc_encrypt (h : ScheduleIs alg (seqNat8ToSeqNat32LE key) s) (iv : Block) (blocks : Slice Block) :
+    Schedule.cbc_encrypt s iv blocks ⦃ r => r.val.length = blocks.val.length ∧
       r.val.flatMap (fun b => b.val.map (·.bv)) =
         cbcEncrypt alg key (iv.val.map (·.bv)) (blocks.val.flatMap fun b => b.val.map (·.bv)) ⦄ := by
-  simp only [NohwKey.cbc_encrypt, core.slice.Slice.is_empty, bind_ok, decide_eq_true_eq]
-  split
-  · rename_i hz
-    have hz' : blocks.val.length = 0 := hz
-    simp [List.length_eq_zero_iff.mp hz', cbcEncrypt]
-  apply WP.spec_bind h.schedule
-  intro s hs
-  have : NohwKey.cbc_encrypt_loop { start := 0#usize, «end» := blocks.len } blocks s iv ⦃ r =>
+  unfold Schedule.cbc_encrypt
+  simp only
+  have : Schedule.cbc_encrypt_loop { start := 0#usize, «end» := blocks.len } s blocks iv ⦃ r =>
       r.val.length = blocks.val.length ∧ ∀ i < blocks.val.length, loadBytes r.val[i]!.val =
         aesEncrypt alg (seqNat8ToSeqNat32LE key) (loadBytes blocks.val[i]!.val ^^^
           if i = 0 then loadBytes iv.val else loadBytes r.val[i - 1]!.val) ⦄ := by
-    unfold NohwKey.cbc_encrypt_loop
+    unfold Schedule.cbc_encrypt_loop
     apply loop.spec_decr_nat (fun x => blocks.val.length - x.1.start.val)
       (fun x => x.1.start.val ≤ blocks.val.length ∧ x.1.end.val = blocks.val.length ∧
         x.2.1.val.length = blocks.val.length ∧
@@ -48,7 +43,7 @@ theorem KeyIs.cbc_encrypt (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Bloc
         ∀ i, x.1.start.val ≤ i → x.2.1.val[i]! = blocks.val[i]!)
     · rintro ⟨it, st, prev⟩ ⟨hb, he, hl, hp, hd, hu⟩
       simp only at hb he hl hp hd hu ⊢
-      unfold NohwKey.cbc_encrypt_loop.body
+      unfold Schedule.cbc_encrypt_loop.body
       by_cases hlt : it.start.val < it.end.val
       · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
         subst ho
@@ -57,7 +52,7 @@ theorem KeyIs.cbc_encrypt (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Bloc
         step with xor_block_spec a1 prev as ⟨a2, ha2⟩
         simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
         have hs1 : (bk a2).to_slice.val = [a2] := by simp [hbk, Array.to_slice, Std.Array.make]
-        step with hs.encrypt_batch (bk a2).to_slice (by simp [hs1]) as ⟨s1, hl1, hs1'⟩
+        step with h.encrypt_batch (bk a2).to_slice (by simp [hs1]) as ⟨s1, hl1, hs1'⟩
         have h1 : s1.val.length = 1 := by rw [hl1, hs1]; rfl
         step as ⟨prev1, hprev⟩
         step as ⟨s2, hs2⟩
@@ -99,7 +94,7 @@ theorem KeyIs.cbc_encrypt (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Bloc
 
 /-- `cbc_decrypt_batch` chains a batch from `prev`, and hands on its last ciphertext. -/
 private theorem ScheduleIs.cbc_decrypt_batch (h : ScheduleIs alg kw s) (prev : Block) (blocks : Slice Block)
-    (hn : blocks.val.length ≤ 8) :
+    (hn : blocks.val.length ≤ batch) :
     Schedule.cbc_decrypt_batch s prev blocks ⦃ p r => r.val.length = blocks.val.length ∧
       (∀ i < blocks.val.length, loadBytes r.val[i]!.val = aesDecrypt alg kw (loadBytes blocks.val[i]!.val) ^^^
         loadBytes (if i = 0 then prev else blocks.val[i - 1]!).val) ∧
@@ -149,47 +144,47 @@ private theorem ScheduleIs.cbc_decrypt_batch (h : ScheduleIs alg kw s) (prev : B
   · simp [hl1]
 
 private theorem ScheduleIs.cbc_decrypt_chunks (h : ScheduleIs alg kw s) (iv : Block)
-    (c : Slice (Std.Array Block 8#usize)) :
-    NohwKey.cbc_decrypt_loop { start := 0#usize, «end» := c.len } s iv c ⦃ p r => r.val.length = c.val.length ∧
-      (∀ q < 8 * c.val.length, loadBytes r.val[q / 8]!.val[q % 8]!.val =
-        aesDecrypt alg kw (loadBytes c.val[q / 8]!.val[q % 8]!.val) ^^^
-          loadBytes (if q = 0 then iv else c.val[(q - 1) / 8]!.val[(q - 1) % 8]!).val) ∧
-      p = if c.val.length = 0 then iv else c.val[(8 * c.val.length - 1) / 8]!.val[(8 * c.val.length - 1) % 8]! ⦄ := by
-  unfold NohwKey.cbc_decrypt_loop
+    (c : Slice (Std.Array Block batch#usize)) :
+    Schedule.cbc_decrypt_loop { start := 0#usize, «end» := c.len } s iv c ⦃ p r => r.val.length = c.val.length ∧
+      (∀ q < batch * c.val.length, loadBytes r.val[q / batch]!.val[q % batch]!.val =
+        aesDecrypt alg kw (loadBytes c.val[q / batch]!.val[q % batch]!.val) ^^^
+          loadBytes (if q = 0 then iv else c.val[(q - 1) / batch]!.val[(q - 1) % batch]!).val) ∧
+      p = if c.val.length = 0 then iv else c.val[(batch * c.val.length - 1) / batch]!.val[(batch * c.val.length - 1) % batch]! ⦄ := by
+  unfold Schedule.cbc_decrypt_loop
   apply loop.spec_decr_nat (fun x => c.val.length - x.1.start.val)
     (fun x => x.1.start.val ≤ c.val.length ∧ x.1.end.val = c.val.length ∧ x.2.2.val.length = c.val.length ∧
       x.2.1 = (if x.1.start.val = 0 then iv else
-        c.val[(8 * x.1.start.val - 1) / 8]!.val[(8 * x.1.start.val - 1) % 8]!) ∧
-      (∀ q < 8 * x.1.start.val, loadBytes x.2.2.val[q / 8]!.val[q % 8]!.val =
-        aesDecrypt alg kw (loadBytes c.val[q / 8]!.val[q % 8]!.val) ^^^
-          loadBytes (if q = 0 then iv else c.val[(q - 1) / 8]!.val[(q - 1) % 8]!).val) ∧
+        c.val[(batch * x.1.start.val - 1) / batch]!.val[(batch * x.1.start.val - 1) % batch]!) ∧
+      (∀ q < batch * x.1.start.val, loadBytes x.2.2.val[q / batch]!.val[q % batch]!.val =
+        aesDecrypt alg kw (loadBytes c.val[q / batch]!.val[q % batch]!.val) ^^^
+          loadBytes (if q = 0 then iv else c.val[(q - 1) / batch]!.val[(q - 1) % batch]!).val) ∧
       ∀ i, x.1.start.val ≤ i → x.2.2.val[i]! = c.val[i]!)
   · rintro ⟨it, p, st⟩ ⟨hb, he, hl, hp, hd, hu⟩
     simp only at hb he hl hp hd hu ⊢
-    unfold NohwKey.cbc_decrypt_loop.body
+    unfold Schedule.cbc_decrypt_loop.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
       subst ho
       step as ⟨a, bk, ha, hbk⟩
       simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
-      have ha8 : a.to_slice.val = a.val := by simp only [Array.to_slice, Slice.from_val]
-      have ha8' : a.val.length = 8 := by simp
-      step with h.cbc_decrypt_batch p a.to_slice (by rw [ha8]; omega) as ⟨p', r, hrl, hr, hp'⟩
-      rw [ha8] at hrl hr hp'
+      have hab : a.to_slice.val = a.val := by simp only [Array.to_slice, Slice.from_val]
+      have hab' : a.val.length = batch := by simp
+      step with h.cbc_decrypt_batch p a.to_slice (by rw [hab]; omega) as ⟨p', r, hrl, hr, hp'⟩
+      rw [hab] at hrl hr hp'
       have hf : (a.from_slice r).val = r.val := by simp [Std.Array.from_slice, hrl]
       have e' : a = c.val[it.start.val]! := by rw [ha, ← getElem!_pos, hu _ le_rfl]
       have hen' : it'.end.val = it.end.val := by rw [hen]
       refine ⟨by omega, by omega, by simp [hbk, hl], ?_, ?_, ?_, by omega⟩
-      · rw [hp', ite_eq_right (by omega), ite_eq_right (by omega), ha8', e',
-          show (8 * it'.start.val - 1) / 8 = it.start.val by omega, show (8 * it'.start.val - 1) % 8 = 7 by omega]
+      · rw [hp', ite_eq_right (by omega), ite_eq_right (by omega), hab', e',
+          show (batch * it'.start.val - 1) / batch = it.start.val by omega, show (batch * it'.start.val - 1) % batch = batch - 1 by omega]
       · intro q hq
         rw [hbk, Slice.set_val_eq, getElem!_set _ _ _ (by omega)]
         split_ifs with e e0 e0
-        · rw [hf, hr (q % 8) (by omega), hp, ite_eq_left (by omega), ite_eq_left (by omega), e', e]
-        · rw [hf, hr (q % 8) (by omega), hp, e', e]
-          by_cases e8 : q % 8 = 0
-          · rw [ite_eq_left e8, ite_eq_right (by omega), show 8 * (q / 8) - 1 = q - 1 by omega]
-          · rw [ite_eq_right e8, show (q - 1) / 8 = q / 8 by omega, show (q - 1) % 8 = q % 8 - 1 by omega]
+        · rw [hf, hr (q % batch) (by omega), hp, ite_eq_left (by omega), ite_eq_left (by omega), e', e]
+        · rw [hf, hr (q % batch) (by omega), hp, e', e]
+          by_cases eb : q % batch = 0
+          · rw [ite_eq_left eb, ite_eq_right (by omega), show batch * (q / batch) - 1 = q - 1 by omega]
+          · rw [ite_eq_right eb, show (q - 1) / batch = q / batch by omega, show (q - 1) % batch = q % batch - 1 by omega]
         · rw [hd q (by omega), ite_eq_left e0]
         · rw [hd q (by omega), ite_eq_right e0]
       · intro i hi
@@ -202,49 +197,43 @@ private theorem ScheduleIs.cbc_decrypt_chunks (h : ScheduleIs alg kw s) (iv : Bl
   · simp
 
 /-- Decryption chains each block from the ciphertext before it, across batches too. -/
-theorem KeyIs.cbc_decrypt (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Block) (blocks : Slice Block) :
-    NohwKey.cbc_decrypt k iv blocks ⦃ r => r.val.length = blocks.val.length ∧
+theorem ScheduleIs.cbc_decrypt (h : ScheduleIs alg (seqNat8ToSeqNat32LE key) s) (iv : Block) (blocks : Slice Block) :
+    Schedule.cbc_decrypt s iv blocks ⦃ r => r.val.length = blocks.val.length ∧
       r.val.flatMap (fun b => b.val.map (·.bv)) =
         cbcDecrypt alg key (iv.val.map (·.bv)) (blocks.val.flatMap fun b => b.val.map (·.bv)) ⦄ := by
-  simp only [NohwKey.cbc_decrypt, core.slice.Slice.is_empty, bind_ok, decide_eq_true_eq]
-  split
-  · rename_i hz
-    have hz' : blocks.val.length = 0 := hz
-    simp [List.length_eq_zero_iff.mp hz', cbcDecrypt]
-  apply WP.spec_bind h.schedule
-  intro s hs
+  simp only [Schedule.cbc_decrypt, core.slice.Slice.is_empty, bind_ok, decide_eq_true_eq]
   -- Each output block, from the ciphertext and the block before it, is all `cbc_decrypt_chain` asks.
   suffices done : ∀ r : Slice Block, r.val.length = blocks.val.length → (∀ i < blocks.val.length,
       loadBytes r.val[i]!.val = aesDecrypt alg (seqNat8ToSeqNat32LE key) (loadBytes blocks.val[i]!.val) ^^^
         loadBytes (if i = 0 then iv else blocks.val[i - 1]!).val) →
       r.val.length = blocks.val.length ∧ r.val.flatMap (fun b => b.val.map (·.bv)) =
         cbcDecrypt alg key (iv.val.map (·.bv)) (blocks.val.flatMap fun b => b.val.map (·.bv)) by
-    step with chunks_spec blocks as ⟨c, t, back, hp, ht8, hback⟩
-    have hlen : 8 * c.val.length + t.val.length = blocks.val.length := by rw [← hp, length_chunks]
-    step with hs.cbc_decrypt_chunks iv c as ⟨p, c', hcl, hc', hp'⟩
-    have get : ∀ (x : Slice (Std.Array Block 8#usize)) (y : List Block), x.val.length = c.val.length → ∀ i,
+    step with chunks_spec (n := batch#usize) (by decide) blocks as ⟨c, t, back, hp, htb, hback⟩
+    have hlen : batch * c.val.length + t.val.length = blocks.val.length := by rw [← hp, length_chunks]; rfl
+    step with h.cbc_decrypt_chunks iv c as ⟨p, c', hcl, hc', hp'⟩
+    have get : ∀ (x : Slice (Std.Array Block batch#usize)) (y : List Block), x.val.length = c.val.length → ∀ i,
         (x.val.flatMap (·.val) ++ y)[i]! =
-          if i < 8 * c.val.length then x.val[i / 8]!.val[i % 8]! else y[i - 8 * c.val.length]! := by
+          if i < batch * c.val.length then x.val[i / batch]!.val[i % batch]! else y[i - batch * c.val.length]! := by
       intro x y hx i
-      rw [getElem!_chunks, hx]
+      rw [getElem!_chunks (by decide), hx]; rfl
     split
     · rename_i hz
       have hz' : t.val.length = 0 := hz
       simp only [WP.spec_ok]
       apply done
-      · rw [hback c' t (by omega), length_chunks]; omega
+      · rw [hback c' t (by omega), length_chunks]; show batch * _ + _ = _; omega
       · intro i hi
         rw [hback c' t (by omega), get _ _ hcl, ← hp, get _ _ rfl, get _ _ rfl, ite_eq_left (by omega),
           ite_eq_left (by omega), ite_eq_left (show i - 1 < _ by omega), hc' i (by omega)]
-    · step with hs.cbc_decrypt_batch p t (by omega) as ⟨_, t', htl, ht', _⟩
+    · step with h.cbc_decrypt_batch p t (by omega) as ⟨_, t', htl, ht', _⟩
       apply done
-      · rw [hback c' t' (by omega), length_chunks]; omega
+      · rw [hback c' t' (by omega), length_chunks]; show batch * _ + _ = _; omega
       · intro i hi
         rw [hback c' t' (by omega), get _ _ hcl, ← hp, get _ _ rfl, get _ _ rfl]
-        by_cases e : i < 8 * c.val.length
+        by_cases e : i < batch * c.val.length
         · rw [ite_eq_left e, ite_eq_left e, ite_eq_left (show i - 1 < _ by omega), hc' i e]
         rw [ite_eq_right e, ite_eq_right e, ht' _ (by omega), hp']
-        by_cases e' : i = 8 * c.val.length
+        by_cases e' : i = batch * c.val.length
         · rw [ite_eq_left (show i - _ = 0 by omega), ← e']
           by_cases e0 : i = 0
           · rw [ite_eq_left (by omega), ite_eq_left e0]
@@ -257,5 +246,19 @@ theorem KeyIs.cbc_decrypt (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Bloc
   refine cbc_decrypt_chain alg key _ (fun _ => rfl) blocks.val r.val _ hl fun i hi => ?_
   rw [hr i hi]
   split_ifs <;> rfl
+
+-- BEGIN x86_64
+theorem KeyIs.cbc_encrypt {k : NohwKey} (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Block) (blocks : Slice Block) :
+    NohwKey.cbc_encrypt k iv blocks ⦃ r => r.val.length = blocks.val.length ∧
+      r.val.flatMap (fun b => b.val.map (·.bv)) =
+        cbcEncrypt alg key (iv.val.map (·.bv)) (blocks.val.flatMap fun b => b.val.map (·.bv)) ⦄ :=
+  WP.spec_bind h.schedule fun _ hs => hs.cbc_encrypt iv blocks
+
+theorem KeyIs.cbc_decrypt {k : NohwKey} (h : KeyIs alg (seqNat8ToSeqNat32LE key) k) (iv : Block) (blocks : Slice Block) :
+    NohwKey.cbc_decrypt k iv blocks ⦃ r => r.val.length = blocks.val.length ∧
+      r.val.flatMap (fun b => b.val.map (·.bv)) =
+        cbcDecrypt alg key (iv.val.map (·.bv)) (blocks.val.flatMap fun b => b.val.map (·.bv)) ⦄ :=
+  WP.spec_bind h.schedule fun _ hs => hs.cbc_decrypt iv blocks
+-- END x86_64
 
 end rind.x86_64.low.x86_64.aes_nohw

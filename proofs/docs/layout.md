@@ -284,7 +284,8 @@
 - `admin/prove` copies the other `Rind/X86_64/` models and proofs to
   `Rind/Aarch64/` with the target renamed, and the hash, KDF,
   header-protection, SHA-3 and SHAKE, and RSA verification ones to
-  `Rind/Portable/`.
+  `Rind/Portable/`. It copies the bitsliced AES's to `Rind/{Portable,Armv7,Mcu}/`,
+  and `Rind/Portable/AesSchedule{,Witnesses}.lean`, its key types' proofs, to the last two.
 - `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own
   proofs, which [the portable backend](portable.md#the-portable-backend) describes.

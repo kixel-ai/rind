@@ -3,8 +3,8 @@
 ## Goal
 
 Prove AES and one-shot AES-GCM through the portable backend's exported APIs
-on both 32-bit and 64-bit targets, building on the shared bitsliced lane
-proofs in [aes-nohw-lanes](/quest/m3/verified/aes-nohw-lanes.md) to cover
+on both 32-bit and 64-bit targets, building on `AesSchedule.lean`'s proofs of
+`low::portable::aes` in `Rind/Portable/` and `Rind/Mcu/` to cover
 the portable backend's key types, dispatch, key wrap, QUIC header protection,
 and one-shot GCM.
 
@@ -12,7 +12,7 @@ and one-shot GCM.
 
 Decided 2026-12-22 (maintainer, `/quest-import`; supersedes the 2026-12-14
 AFK decision to wait on armv7's 32-bit `aes_nohw.c` inverse cipher): ✅
-build on [aes-nohw-lanes](/quest/m3/verified/aes-nohw-lanes.md)'s shared
+build on the shared
 `u32` lane proofs on both 32-bit and 64-bit targets, dropping the old 64-bit
 word proofs and armv7 inverse-cipher dependency. Prove
 [incremental sealing](/quest/m3/verified/gcm-sealer.md) separately across
@@ -20,7 +20,7 @@ backends because it carries counter and GHASH state between calls.
 
 - Extend `admin/prove`'s `Portable` (64-bit) and `Mcu` (32-bit) Aeneas
   translations to the exported AES and AES-GCM APIs, removing the generated
-  MCU dispatch's rejection of AES keys, and compose over `aes-nohw-lanes`'s
+  MCU dispatch's rejection of AES keys, and compose over `AesSchedule.lean`'s
   key setup, block, CTR, and CBC proofs on both widths.
 - Reuse armv7's `PartsFor` (`Rind/Armv7/AesGcm.lean`) and the AES API proof
   pattern (`Rind/X86_64/AesModesApi.lean`) in both translations, with the
@@ -35,10 +35,6 @@ backends because it carries counter and GHASH state between calls.
 - Apply the [composition rule](/quest/m2/verified/README.md#composition-rule)
   to both translations. Pin each API theorem's axioms and update the proof
   ledger and coverage for measured operations.
-
-## Required
-
-- [Share the bitsliced AES lane implementation and proofs across portable and armv7](/quest/m3/verified/aes-nohw-lanes.md) - supplies the 32-bit and 64-bit key setup, block, CTR, and CBC proofs
 
 ## Related
 

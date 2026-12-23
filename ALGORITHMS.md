@@ -176,7 +176,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | Algorithm | aarch64 | no crypto | armv7 | portable |
 |---|---|---|---|---|
 | AES-GCM | s2n-bignum + Graviola + rind | aws-lc ✓ + rind ? |  | aws-lc + rind |
-| AES block, AES-CTR | Graviola + rind | aws-lc ✓ |  | aws-lc |
+| AES block, AES-CTR | Graviola + rind | aws-lc ✓ |  | aws-lc + rind |
 | AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc ✓ + rind ? | aws-lc ✓ + rind | aws-lc + rind |
 | ChaCha20 | verified-garbage ? + Graviola ✓ |  | aws-lc ✓ + HACL* ✓ | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |
@@ -509,11 +509,11 @@ including the proof and test inputs that differ from the shipped code.
   zeroing of its registers after key setup and its conversion to bsaes's schedule, temporaries rind
   leaves unwiped) and GHASH, and NEON Poly1305, in Rust `global_asm!`; and the C that drives that
   Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table, that computes its
-  constant-time bitsliced AES for armv7 without NEON and the portable backend and its integer GHASH
-  for both and x86_64 CPUs without SSSE3, ported to Rust, the S-box circuit of that AES, in rind's
-  own bitsliced AES for x86_64 CPUs without SSSE3, and its C SHA-256 and 64-bit SHA-384/512 block
-  functions, ported to Rust for the portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305,
-  SSSE3 GHASH, and constant-time AES and GHASH from BoringSSL and the rest from OpenSSL
+  integer GHASH for armv7 without NEON, the portable backend, and x86_64 CPUs without SSSE3, ported
+  to Rust, the S-box circuit of its constant-time bitsliced AES, in rind's own bitsliced AES for the
+  same CPUs, and its C SHA-256 and 64-bit SHA-384/512 block functions, ported to Rust for the
+  portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305, SSSE3 GHASH, and constant-time AES
+  and GHASH from BoringSSL and the rest from OpenSSL
 - **Verification** [SAW and NSym
   proofs](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80)
   that its x86_64 AVX and aarch64 scalar SHA-384/512 routines compute their specified result for all
@@ -1777,7 +1777,7 @@ With SSSE3 but missing any of the other three, AES and AES-CTR
 run aws-lc's `vpaes-x86_64` assembly and GHASH its `ghash-ssse3-x86_64`,
 composed into AES-GCM as aws-lc composes them, taking turns over 3 KB; both
 modes measured level with aws-lc's. Without SSSE3 either, as on QEMU's
-`qemu64`, AES runs `low/x86_64/aes_nohw.rs`, plain integer Rust that bitslices
+`qemu64`, AES runs `low/generic/aes_nohw.rs`, plain integer Rust that bitslices
 two blocks into eight 32-bit words, as [BearSSL's `aes_ct`](https://bearssl.org/constanttime.html#aes)
 does, and computes the S-box with the circuit of aws-lc's `aes_nohw.c`. For
 longer runs, four such lanes side by side vectorize to SSE2. GHASH runs a Rust
@@ -1922,18 +1922,17 @@ CTR and CBC decryption runs, and `ghash-armv4`'s NEON GHASH. Neither AES reads
 memory or branches by a secret. bsaes reads a plain key schedule, which aws-lc
 converts from vpaes's at each CTR call and rind once, when the key is made.
 aws-lc's `AES_ctr128_encrypt` and `AES_cbc_encrypt`, which aws-lc-rs's
-one-shot `cipher` keys call, run vpaes alone there. Without NEON either, they use a
-Rust port of aws-lc's `aes_nohw.c` in its 32-bit
-configuration, which bitslices two blocks into 32-bit words, and for AES-GCM a
+one-shot `cipher` keys call, run vpaes alone there. Without NEON either, they use the
+bitsliced AES x86_64 runs without SSSE3, one lane at a time, and for AES-GCM a
 port of aws-lc's `gcm_nohw.c` in its 32-bit configuration, composed the same
 way. A key expands both once, when it is made, holding its round keys
 bitsliced, and seals and opens in place. The portable backend always takes the
-paths without NEON and the extension, and runs both ports in their 64-bit
-configurations on 64-bit targets, four blocks into 64-bit words. On x86_64
-under `--cfg rind_portable` they measured 0.18x the time of the libcrux
-bitsliced block cipher they replaced for AES-GCM from 1200 bytes, and
-0.93-1.03x aws-lc's time there, whose C bitslices eight blocks into SSE2
-registers on that row; AES-CTR and CBC decryption measured 1.08-1.23x it.
+paths without NEON and the extension. It runs the GHASH port in its 64-bit
+configuration on 64-bit targets, and the AES in four lanes where every CPU of
+the target has 128-bit vectors and in one elsewhere. On x86_64 under
+`--cfg rind_portable`, from 1200 bytes to 16 KB, AES-GCM measured 0.70-0.80x
+the time of aws-lc's C, which also bitslices eight blocks into SSE2 registers
+there, and AES-CTR and CBC decryption 0.60-0.73x (medians of three runs).
 
 AES-192 takes each of these paths with 12 rounds, but for three sources with
 no AES-192: Vale's AES-GCM, so x86_64 runs the by-8 code where Vale would

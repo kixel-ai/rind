@@ -260,24 +260,33 @@ theorem ScheduleIs.decrypt_lanes (h : ScheduleIs alg kw s) (N : Usize) (blocks :
   rw [hr q hq, hw3 q (by omega), hw2 q (by omega), hw1 q (by omega), hw q hq, aesDecrypt,
     eqInvCipher_forward_keys _ _ _ (by simp [keyToRoundKeys_eq]), keys_get (Nat.zero_le _), keys_get le_rfl, midKeys]
 
-/-! ## Batches of up to eight blocks -/
+/-! ## Batches -/
 
-theorem ScheduleIs.encrypt_batch (h : ScheduleIs alg kw s) (blocks : Slice Block) (hn : blocks.val.length ≤ 8) :
+/-- The most blocks a pass takes, `BATCH`: eight in four lanes, or, as `admin/prove` writes this line
+for a target whose build has no 128-bit vectors, two in one. -/
+scoped notation "batch" => 8
+
+theorem batch_spec : BATCH ⦃ n => n.val = batch ⦄ := by
+  unfold BATCH LANES
+  step as ⟨n, hn⟩
+  simp [hn]
+
+theorem ScheduleIs.encrypt_batch (h : ScheduleIs alg kw s) (blocks : Slice Block) (hn : blocks.val.length ≤ batch) :
     s.encrypt_batch blocks ⦃ r => r.val.length = blocks.val.length ∧
       ∀ q < blocks.val.length, loadBytes r.val[q]!.val = aesEncrypt alg kw (loadBytes blocks.val[q]!.val) ⦄ := by
   unfold Schedule.encrypt_batch
   simp only
   split
   · exact h.encrypt_lanes 1#usize blocks (by scalar_tac)
-  · exact h.encrypt_lanes 4#usize blocks (by scalar_tac)
+  · exact h.encrypt_lanes _ blocks (by scalar_tac)
 
-theorem ScheduleIs.decrypt_batch (h : ScheduleIs alg kw s) (blocks : Slice Block) (hn : blocks.val.length ≤ 8) :
+theorem ScheduleIs.decrypt_batch (h : ScheduleIs alg kw s) (blocks : Slice Block) (hn : blocks.val.length ≤ batch) :
     Schedule.decrypt_batch s blocks ⦃ r => r.val.length = blocks.val.length ∧
       ∀ q < blocks.val.length, loadBytes r.val[q]!.val = aesDecrypt alg kw (loadBytes blocks.val[q]!.val) ⦄ := by
   unfold Schedule.decrypt_batch
   simp only
   split
   · exact h.decrypt_lanes 1#usize blocks (by scalar_tac)
-  · exact h.decrypt_lanes 4#usize blocks (by scalar_tac)
+  · exact h.decrypt_lanes _ blocks (by scalar_tac)
 
 end rind.x86_64.low.x86_64.aes_nohw

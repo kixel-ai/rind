@@ -3,9 +3,17 @@ import all Rind.FunsExternal
 import all Rind.Mcu.FunsExternal
 import Rind.BvAxioms
 -- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.Aes
+import all Rind.AesRoundtrip
+import all Rind.Mcu.AesNohw
+import all Rind.Mcu.AesNohwCtr
+import all Rind.Mcu.AesNohwKey
+import all Rind.Mcu.AesNohwLanes
+import all Rind.Mcu.AesNohwRound
 import all Rind.Mcu.Poly1305Block
 import all Rind.Mcu.Poly1305Tag
 import all Rind.Mcu.Poly1305Words
+public import Rind.Mcu.AesScheduleWitnesses
 public import Rind.Mcu.ChaChaWitnesses
 public import Rind.Mcu.HashWitnesses
 public import Rind.Mcu.PolyWitnesses
@@ -34,8 +42,45 @@ Montgomery product in `rsa2048_mont_products`. Its key loading theorems and
 the panic freedom of verifying from DER are pinned with compiled witnesses.
 Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
 all six signature API theorems for each limb width this target runs.
+The bitsliced AES's keys, both block directions, counter mode, and CBC rest
+on Lean's own and `bv_decide`'s.
 A change here is a change to the trust base.
 -/
+
+/-- info: rind.mcu.witness.schedule.new witnesses rind.mcu.aes_key_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_new_spec using witness.schedule.new
+#bv_axioms aes_key_new_spec
+
+/-- info: rind.mcu.witness.schedule.decNew witnesses rind.mcu.aes_dec_key_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_dec_key_new_spec using witness.schedule.decNew
+#bv_axioms aes_dec_key_new_spec
+
+/-- info: rind.mcu.witness.schedule.encrypt witnesses rind.mcu.aes_key_encrypt_block_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_encrypt_block_spec using witness.schedule.encrypt
+#bv_axioms aes_key_encrypt_block_spec
+
+/-- info: rind.mcu.witness.schedule.decrypt witnesses rind.mcu.aes_dec_key_decrypt_block_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_dec_key_decrypt_block_spec using witness.schedule.decrypt
+#bv_axioms aes_dec_key_decrypt_block_spec
+
+/-- info: rind.mcu.witness.schedule.ctr32 witnesses rind.mcu.aes_key_ctr32_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_ctr32_spec using witness.schedule.ctr32
+#bv_axioms aes_key_ctr32_spec
+
+/-- info: rind.mcu.witness.schedule.cbcEncrypt witnesses rind.mcu.aes_key_cbc_encrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_cbc_encrypt_spec using witness.schedule.cbcEncrypt
+#bv_axioms aes_key_cbc_encrypt_spec
+
+/-- info: rind.mcu.witness.schedule.cbcDecrypt witnesses rind.mcu.aes_dec_key_cbc_decrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_dec_key_cbc_decrypt_spec using witness.schedule.cbcDecrypt
+#bv_axioms aes_dec_key_cbc_decrypt_spec
 
 /-- info: rind.mcu.witness.digest witnesses rind.mcu.sha512_family_digest; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

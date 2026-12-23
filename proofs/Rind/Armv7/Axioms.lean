@@ -15,13 +15,15 @@ public import Rind.Armv7.ChaChaWitnesses
 public import Rind.Armv7.ChaChaCipherWitnesses
 import Rind.BvAxioms
 -- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.Aes
 import all Rind.AesInverse
+import all Rind.AesRoundtrip
 import all Rind.Armv7.AesGcm
 import all Rind.Armv7.AesHw
 import all Rind.Armv7.AesNohw
-import all Rind.Armv7.AesNohwBatch
-import all Rind.Armv7.AesNohwCtrLoop
+import all Rind.Armv7.AesNohwCtr
 import all Rind.Armv7.AesNohwKey
+import all Rind.Armv7.AesNohwLanes
 import all Rind.Armv7.AesNohwRound
 import all Rind.Armv7.GhashFold
 import all Rind.Armv7.GhashNohw
@@ -40,7 +42,7 @@ public import Rind.Armv7.X25519Agreement
 public import Rind.Armv7.Ed25519
 public import Rind.Armv7.AeadWitnesses
 public import Rind.Armv7.AesWitnesses
-public import Rind.Armv7.AesNohwKey
+public import Rind.Armv7.AesScheduleWitnesses
 public import Rind.Armv7.AesModes
 public import Rind.Armv7.AesModesApi
 public import Rind.Armv7.AesCtr128
@@ -2598,25 +2600,40 @@ NEON's axioms below.
 #bv_axioms sha256_context_finish sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
   sha256_block_data_order_nohw_spec_generated
 
-/-- info: rind.armv7.witness.aes.encryptBatch witnesses rind.armv7.encrypt_batch_spec; outside facts: [] -/
+/-- info: rind.armv7.witness.schedule.new witnesses rind.armv7.aes_key_new_spec; outside facts: [] -/
 #guard_msgs in
-#check_witness encrypt_batch_spec using witness.aes.encryptBatch
-#bv_axioms encrypt_batch_spec
+#check_witness aes_key_new_spec using witness.schedule.new
+#bv_axioms aes_key_new_spec
 
-/-- info: rind.armv7.witness.aes.encryptBlock witnesses rind.armv7.encrypt_block_spec; outside facts: [] -/
+/-- info: rind.armv7.witness.schedule.decNew witnesses rind.armv7.aes_dec_key_new_spec; outside facts: [] -/
 #guard_msgs in
-#check_witness encrypt_block_spec using witness.aes.encryptBlock
-#bv_axioms encrypt_block_spec
+#check_witness aes_dec_key_new_spec using witness.schedule.decNew
+#bv_axioms aes_dec_key_new_spec
 
-/-- info: rind.armv7.witness.aes.newSchedule witnesses rind.armv7.new_schedule_spec; outside facts: [] -/
+/-- info: rind.armv7.witness.schedule.encrypt witnesses rind.armv7.aes_key_encrypt_block_spec; outside facts: [] -/
 #guard_msgs in
-#check_witness new_schedule_spec using witness.aes.newSchedule
-#bv_axioms new_schedule_spec
+#check_witness aes_key_encrypt_block_spec using witness.schedule.encrypt
+#bv_axioms aes_key_encrypt_block_spec
 
-/-- info: rind.armv7.witness.aes.scheduleEncrypt witnesses rind.armv7.schedule_encrypt_block; outside facts: [] -/
+/-- info: rind.armv7.witness.schedule.decrypt witnesses rind.armv7.aes_dec_key_decrypt_block_spec; outside facts: [] -/
 #guard_msgs in
-#check_witness schedule_encrypt_block using witness.aes.scheduleEncrypt
-#bv_axioms schedule_encrypt_block
+#check_witness aes_dec_key_decrypt_block_spec using witness.schedule.decrypt
+#bv_axioms aes_dec_key_decrypt_block_spec
+
+/-- info: rind.armv7.witness.schedule.ctr32 witnesses rind.armv7.aes_key_ctr32_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_ctr32_spec using witness.schedule.ctr32
+#bv_axioms aes_key_ctr32_spec
+
+/-- info: rind.armv7.witness.schedule.cbcEncrypt witnesses rind.armv7.aes_key_cbc_encrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_key_cbc_encrypt_spec using witness.schedule.cbcEncrypt
+#bv_axioms aes_key_cbc_encrypt_spec
+
+/-- info: rind.armv7.witness.schedule.cbcDecrypt witnesses rind.armv7.aes_dec_key_cbc_decrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness aes_dec_key_cbc_decrypt_spec using witness.schedule.cbcDecrypt
+#bv_axioms aes_dec_key_cbc_decrypt_spec
 
 /-- info: rind.armv7.witness.aesGcmNewSpec witnesses rind.armv7.aes_gcm_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

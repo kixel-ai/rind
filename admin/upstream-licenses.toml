@@ -450,7 +450,6 @@ copyright = ["Copyright (c) 2019, Google Inc."]
 files = [
   "rind/src/low/generic/aes_nohw.rs",
   "rind/src/low/generic/ghash_nohw.rs",
-  "rind/src/low/x86_64/aes_nohw.rs",
 ]
 
 [[source]]
