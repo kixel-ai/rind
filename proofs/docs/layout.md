@@ -153,7 +153,7 @@
   `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmBytes,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's GHASH and AES-GCM proofs with
-  `Rind/Aarch64/{VpaesBinding,VpaesFfi,GhashDispatch}.lean`, and
+  `Rind/Aarch64/{VpaesBinding,VpaesCallsSail,VpaesWitness,VpaesFfi,GhashDispatch}.lean`, and
   `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullLayout,GhashPmullAsm,GhashPmullSail,GhashPmullBinding}.lean`,
   its PMULL GHASH assembly's proofs, and
   `Rind/Aarch64/{AesGcmShortCt,AesGcmShortHash,AesGcmShortBytes,AesGcmShortSteps,AesGcmShortInv,AesGcmShortBlocks,AesGcmShortPartial,AesGcmShortAsm,AesGcmShortSail,AesGcmShortBinding}.lean`,

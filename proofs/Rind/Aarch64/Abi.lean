@@ -47,9 +47,12 @@ inductive PointSelectLinked : {α : Type} → ArmPilot.Routine.SailCall α → P
 section
 open vpaes rind.aarch64.aes.low.aarch64.vpaes_armv8 Rind.AArch64.Vpaes
 
-/-- A Rust object spans at most `isize::MAX` bytes, so a slice of blocks
-spans fewer than 2^63 and leaves room for the key, tables and stack. -/
-inductive VpaesLinked : {α : Type} → abi.Call I α → Prop where
+/-- Each routine and its helpers run on Arm's Sail model from their loaded
+words, for a link that reaches the helpers without a veneer. A Rust object
+spans at most `isize::MAX` bytes, so a slice of blocks spans fewer than 2^63
+and leaves room for the key, tables and stack: `vpaes.linked_entry` gives
+every call here an entry state. -/
+inductive VpaesLinked : {α : Type} → ArmPilot.Routine.CallsCall α → Prop where
   | set_encrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
       VpaesLinked (keyCall (set_encrypt_key_asm key ⟨keyBits a⟩ ⟨Std.Array.repeat 60#usize 0#u32, 0#u32⟩)
         encView false a key)
@@ -134,7 +137,7 @@ axiom aapcs64_call.pointselect {α} {c : ArmPilot.Routine.SailCall α} :
     PointSelectLinked c → abi.Sound c
 axiom aapcs64_call.sha1 {α} {c : ArmPilot.Routine.MachineCall α} :
     Sha1Linked c → abi.Sound c
-axiom aapcs64_call.vpaes {α} {c : abi.Call I α} :
+axiom aapcs64_call.vpaes {α} {c : ArmPilot.Routine.CallsCall α} :
     VpaesLinked c → abi.Sound c
 
 end rind.aarch64

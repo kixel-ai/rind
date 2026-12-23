@@ -208,9 +208,12 @@ and the loaded words. `Paired im.Runs` states a paired lift for those runs.
 `sha256ScalarSail` concludes it from `LoadedCode` alone, since a call-free
 function needs no call resolution. The VPAES schedule
 core, key setup, both modes, empty calls and one-block wrappers conclude it
-from direct loading (`vpaesScheduleCoreDirect`, `vpaesSetKeyDirect`,
-`vpaesModeDirect`, `vpaesEmptyDirect` and `block_direct`). The run fetches
-the image's words, which the routine's stores must leave unchanged.
+from `LoadedCalls`, which holds the function and each one it reaches at its
+symbol, with every BL encoding its callee's address (`vpaesScheduleCoreDirect`,
+`vpaesSetKeyDirect`, `vpaesModeDirect` and `vpaesEmptyDirect` in
+[VpaesCallsSail.lean](../Rind/Aarch64/VpaesCallsSail.lean), and `block_direct`).
+The run fetches the image's words, which the routine's stores must leave
+unchanged.
 
 `admin/prove lean RindIsa.Rust` runs the release check alone. It links
 rind's AArch64 release objects with lld's defaults, rooting the RindIsa
@@ -364,10 +367,19 @@ correctness and constant-time theorems. An inline block has no RET, so
 AArch64 routine it binds except those its `onExec` lists. The `aapcs64_call`
 rules for Argon2's compressors, both GHASHes, the one-pass short AES-GCM
 routines, the eight-way AES-192-GCM kernels, P-521's comb row select, the 16-byte comparison and
-ChaCha20-Poly1305 read these runs. VPAES key setup, the
-schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
-the loading assumptions above, including zero-count calls. `blockLayout`
-checks each wrapper's emitted calls, helper bodies and return.
+ChaCha20-Poly1305 read these runs.
+
+A function that calls others may leave a callee's return address below the
+stack pointer, as VPAES key setup does, so its exit state depends on where the
+image puts it. `CallsRun` in
+[SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean) therefore runs
+from a state that holds the image and the machine beside the RindIsa state that
+describes them. `aapcs64_call.vpaes` reads it for key setup, both one-block
+wrappers, CTR and CBC, including zero-count calls.
+[VpaesWitness.lean](../Rind/Aarch64/VpaesWitness.lean) links the six callers and
+their helpers into one image and proves that every call the rule admits has an
+entry state there and a readback. `blockLayout` checks each wrapper's emitted
+calls, helper bodies and return.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin

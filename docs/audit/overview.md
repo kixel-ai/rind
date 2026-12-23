@@ -361,7 +361,9 @@ Hand-written arithmetic no proof covers, by where it came from:
   routine. For the Linux aarch64 fallback, Aeneas translates the VPAES and
   NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
   binds each raw-pointer call to its assembly entry state under the
-  `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms. CTR takes a
+  `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms, which read runs on
+  Arm's Sail model. The vpaes rule covers a link whose calls to its helpers use
+  no veneer, which `admin/linked-words` checks of rind's own link. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
   object bound of 2^63 bytes. With the crypto extension, GHASH and
   AES-GCM of short messages are rind's own assembly, proven correct and

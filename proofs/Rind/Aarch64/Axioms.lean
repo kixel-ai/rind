@@ -216,7 +216,8 @@ with SHA3.
 AES-192 past the short path on cores without SHA3 runs pyca/verified-garbage's
 routines, whose three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open`
 proofs, and the AEAD API above them, rest on; `composed`, the AES-CTR and
-GHASH it replaced there, rests on both GHASH rules and `aapcs64_call.vpaes`.
+GHASH it replaced there, rests on both GHASH rules and `aapcs64_call.vpaes`,
+which all read runs on Arm's Sail model.
 Those three axioms state VG's
 contracts over VG's own spec, which `Rind.VgGcm` proves is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt`
 for AES-192. Beyond VG's proofs they trust a hand model of `VgKey::new`
@@ -4204,9 +4205,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness expand_key_mode_spec using witness.aesModeNew
 
-/-- info: 'rind.aarch64.expand_key_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms expand_key_mode_spec
+#bv_axioms expand_key_mode_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesModeDecNew witnesses rind.aarch64.dec_key_new_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4214,9 +4213,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness dec_key_new_mode_spec using witness.aesModeDecNew
 
-/-- info: 'rind.aarch64.dec_key_new_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms dec_key_new_mode_spec
+#bv_axioms dec_key_new_mode_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCtr witnesses rind.aarch64.aes_ctr_apply_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4224,9 +4221,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_ctr_apply_spec using witness.aesCtr
 
-/-- info: 'rind.aarch64.aes_ctr_apply_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_ctr_apply_spec
+#bv_axioms aes_ctr_apply_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCbcEncrypt witnesses rind.aarch64.aes_cbc_encrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4234,9 +4229,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_encrypt_spec using witness.aesCbcEncrypt
 
-/-- info: 'rind.aarch64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_spec
+#bv_axioms aes_cbc_encrypt_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCbcDecrypt witnesses rind.aarch64.aes_cbc_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4244,9 +4237,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_decrypt_spec using witness.aesCbcDecrypt
 
-/-- info: 'rind.aarch64.aes_cbc_decrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypt_spec
+#bv_axioms aes_cbc_decrypt_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.kekNew witnesses rind.aarch64.kek_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4264,9 +4255,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness kek_wrap_spec using witness.kekWrap
 
-/-- info: 'rind.aarch64.kek_wrap_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms kek_wrap_spec
+#bv_axioms kek_wrap_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.kekUnwrap witnesses rind.aarch64.kek_unwrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4283,9 +4272,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness kek_wrap_padded_spec using witness.kekWrapPadded
 
-/-- info: 'rind.aarch64.kek_wrap_padded_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms kek_wrap_padded_spec
+#bv_axioms kek_wrap_padded_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.kekUnwrapPadded witnesses rind.aarch64.kek_unwrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4303,9 +4290,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness kek_wrap_key_spec using witness.kekWrapKey
 
-/-- info: 'rind.aarch64.kek_wrap_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms kek_wrap_key_spec
+#bv_axioms kek_wrap_key_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.kekUnwrapKey witnesses rind.aarch64.kek_unwrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4323,9 +4308,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aesCtrNew
 
-/-- info: 'rind.aarch64.aes_ctr_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_ctr_new_spec
+#bv_axioms aes_ctr_new_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCtrApi witnesses rind.aarch64.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4333,12 +4316,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_ctr_apply_keystream_spec using witness.aesCtrApi
 
-/-- info: 'rind.aarch64.aes_ctr_apply_keystream_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_ctr_apply_keystream_spec
+#bv_axioms aes_ctr_apply_keystream_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCbcNew witnesses rind.aarch64.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4346,12 +4324,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aesCbcNew
 
-/-- info: 'rind.aarch64.aes_cbc_encrypting_key_new_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypting_key_new_spec
+#bv_axioms aes_cbc_encrypting_key_new_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCbcDecNew witnesses rind.aarch64.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4359,12 +4332,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aesCbcDecNew
 
-/-- info: 'rind.aarch64.aes_cbc_decrypting_key_new_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypting_key_new_spec
+#bv_axioms aes_cbc_decrypting_key_new_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCbcEncryptBlocks witnesses rind.aarch64.aes_cbc_encrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4372,12 +4340,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_encrypt_blocks_spec using witness.aesCbcEncryptBlocks
 
-/-- info: 'rind.aarch64.aes_cbc_encrypt_blocks_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_blocks_spec
+#bv_axioms aes_cbc_encrypt_blocks_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCbcDecryptBlocks witnesses rind.aarch64.aes_cbc_decrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4385,12 +4348,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_decrypt_blocks_spec using witness.aesCbcDecryptBlocks
 
-/-- info: 'rind.aarch64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypt_blocks_spec
+#bv_axioms aes_cbc_decrypt_blocks_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCbcEncryptVec witnesses rind.aarch64.aes_cbc_encrypt_vec_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4398,9 +4356,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_encrypt_vec_spec using witness.aesCbcEncryptVec
 
-/-- info: 'rind.aarch64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_vec_spec
+#bv_axioms aes_cbc_encrypt_vec_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.aesCbcDecryptApi witnesses rind.aarch64.aes_cbc_decrypting_key_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4408,12 +4364,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
 
-/-- info: 'rind.aarch64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call.vpaes] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypting_key_decrypt_spec
+#bv_axioms aes_cbc_decrypting_key_decrypt_spec aapcs64_call.vpaes
 
 /-- info: rind.aarch64.witness.assembly.d4_constant_time witnesses rind.aarch64.MlKemCompress.d4_constant_time; outside facts: [] -/
 #guard_msgs in

@@ -40,6 +40,8 @@ import all Rind.Aarch64.VpaesCt
 import all Rind.Aarch64.VpaesModes
 import all Rind.Aarch64.VpaesSetKey
 import all Rind.Aarch64.VpaesBinding
+import all Rind.Aarch64.VpaesCallsSail
+import all Rind.Aarch64.VpaesWitness
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
@@ -134,6 +136,12 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.vpaes.setKey_correct
 #check_spec_boundary rind.aarch64.vpaes.ModePre.run
 #check_spec_boundary rind.aarch64.vpaes.empty_run
+#check_spec_boundary rind.aarch64.vpaes.block_direct
+#check_spec_boundary rind.aarch64.vpaes.linked_entry
+#check_spec_boundary rind.aarch64.vpaes.linked_output
+#check_spec_boundary ArmPilot.Routine.vpaesSetKeyDirect
+#check_spec_boundary ArmPilot.Routine.vpaesModeDirect
+#check_spec_boundary ArmPilot.Routine.vpaesEmptyDirect
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.

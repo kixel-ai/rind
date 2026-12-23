@@ -152,16 +152,17 @@
   in-place CTR and CBC calls for zero, odd and even block counts. It
   tracks the wrapping big-endian counter or CBC chain and the stack frame
   across the one- and two-block helpers. The public layout determines the
-  trace. The helper calls allow linker veneers to clobber x16, x17 and
-  flags. The count lives in x12, which the importer checks no helper uses.
+  trace. The model's helper calls allow linker veneers to clobber x16, x17 and
+  flags, but `aapcs64_call.vpaes` covers only BLs that go straight to their
+  helper. The count lives in x12, which the importer checks no helper uses.
 
 - Aeneas translates the VPAES key constructors, block calls, CTR32 and
   CBC, and the NEON GHASH table and fold. `Aes/AssemblyExternal.lean`
   leaves their eight raw-pointer adapters opaque, and PMULL GHASH's two.
   `VpaesBinding.lean` quotes the eight and the key and table layouts, and
   binds each call's arguments to its assembly entry state under the `aapcs64_call.vpaes` and
-  `aapcs64_call.ghashneon` axioms, whose buffers stay below Rust's object
-  bound of 2^63 bytes. `VpaesFfi.lean` proves that the
+  `aapcs64_call.ghashneon` axioms, which read runs on Arm's Sail model and whose
+  buffers stay below Rust's object bound of 2^63 bytes. `VpaesFfi.lean` proves that the
   constructors pass the correct bit count and accept the return code, and
   the block, CTR, CBC and GHASH results. `GhashDispatch.lean` proves the
   zero-padded tail. The assembly proofs cover Linux objects. Apple's
