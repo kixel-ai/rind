@@ -2032,9 +2032,12 @@ class Replay(unittest.TestCase):
 
     def fetch(self, *runs, kernels=()):
         """What replay_status makes of `runs`, oldest first, each its jobs and
-        those that failed, and of nanoda.yml's `kernels`, by conclusion."""
-        records, jobs = [], {}
-        for i, (names, failed) in enumerate(runs):
+        those that failed, and whether it reused a verdict, and of nanoda.yml's
+        `kernels`, by conclusion."""
+        records, jobs, replayed = [], {}, []
+        for i, (names, failed, *reused) in enumerate(runs):
+            if not reused:
+                replayed.append({"workflow_run": {"id": i}})
             conclusion = "success" if not failed else "cancelled" if failed == "cancelled" else "failure"
             records.append({
                 "id": i, "head_sha": f"{i:040x}", "created_at": f"2026-12-{i + 1:02}T08:23:00Z",
@@ -2055,6 +2058,9 @@ class Replay(unittest.TestCase):
             if "/workflows/prove.yml/" in path:
                 self.assertIn("event=schedule&branch=main&status=completed", path)
                 return {"workflow_runs": records[::-1]}
+            if "/artifacts?" in path:
+                self.assertIn("name=lean-proofs", path)
+                return {"artifacts": [*replayed, {"workflow_run": None}]}
             return {"jobs": jobs[int(path.split("/runs/")[1].split("/")[0])]}
 
         return br.replay_status.fetch(get)
@@ -2065,7 +2071,8 @@ class Replay(unittest.TestCase):
     def test_counts_scheduled_runs_that_did_not_pass(self):
         sunday, night = (self.SUNDAY, ()), (self.NIGHT, ())
         lean, bad_night, timed_out = (self.SUNDAY, ("lean",)), (self.NIGHT, self.NIGHT), (self.NIGHT, "cancelled")
-        other = (self.SUNDAY, ("hol-light-x86_64",))
+        other, both = (self.SUNDAY, ("hol-light-x86_64",)), (self.SUNDAY, ("lean", "bytes"))
+        reused = (self.NIGHT, (), "reused")
         for runs, want in [
             ([sunday], "fresh"),
             ([sunday, night, night], "fresh"),
@@ -2078,11 +2085,23 @@ class Replay(unittest.TestCase):
             ([sunday, bad_night, bad_night, night], "fresh"),
             ([sunday, lean, night], "fresh"),
             ([sunday, bad_night, night, bad_night], "stale"),
+            # A reused verdict answers for a night, whose inputs differ from
+            # what it passed on, but not for a Sunday that replayed them.
+            ([sunday, bad_night, reused], "fresh"),
+            ([sunday, lean, reused], "stale"),
+            ([sunday, lean, reused, lean], "demoted"),
+            ([sunday, lean, reused, night], "fresh"),
             # Only a Sunday rechecks what it does outside Lean.
             ([sunday, other, night], "stale"),
             ([sunday, other, night, other], "demoted"),
             ([sunday, other, bad_night, night], "demoted"),
+            ([sunday, both, night], "stale"),
             ([sunday, other, other, night, sunday], "fresh"),
+            # A Sunday that fails in Lean alone still passes the rest.
+            ([sunday, other, lean], "demoted"),
+            ([sunday, other, lean, night], "fresh"),
+            # Nothing says what a run that failed in no job left unchecked.
+            ([sunday, (self.SUNDAY, "cancelled"), night], "stale"),
             # No Sunday has passed in the runs kept.
             ([night], "fresh"),
             ([bad_night, bad_night], "demoted"),
@@ -2099,6 +2118,9 @@ class Replay(unittest.TestCase):
         self.assertEqual(got["passed"]["url"], "https://example.com/1")
         self.assertEqual(got["failed"]["url"], "https://example.com/2")
         self.assertIsNone(self.fetch(sunday, bad, night)["failed"])
+        # Nor does a reused verdict count as the last pass after one.
+        after = self.fetch(sunday, (self.SUNDAY, ("lean",)), (self.NIGHT, (), "reused"))
+        self.assertEqual((after["passed"]["url"], after["failed"]["url"]), ("https://example.com/0", "https://example.com/1"))
         self.assertIsNone(got["kernels"]["passed"])
         self.assertFalse(got["kernels"]["latest"]["passed"])
         kernels = self.fetch(sunday, kernels=["success", "failure"])["kernels"]

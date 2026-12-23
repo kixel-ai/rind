@@ -11,9 +11,10 @@ count, since they run whether or not anyone is watching:
   passed on the same inputs, which is a pass too.
 Any conclusion but success, a cancellation or a time limit included, is a run
 that did not pass: it leaves the proofs unchecked, whatever the cause. One such
-run marks Rind's ✓s stale, and two in a row turn them to ?. A Sunday run that
-passes clears both. A night does too, unless a Sunday run failed outside Lean,
-which no night checks again. Rerunning a run's failed jobs changes its result.
+run marks Rind's ✓s stale, and two turn them to ?, until later runs pass all
+that failed. A night can pass only Lean, and one that reuses a verdict cannot
+answer for a Sunday whose own Lean replay failed. Rerunning a run's failed jobs
+changes its result.
 
 Pushes and dispatches count neither way. It also reads nanoda.yml's runs, which
 recheck Lean's proofs with other kernels.
@@ -26,7 +27,9 @@ import sys
 REPO = "kixel-ai/rind"
 # The name prove.yml gives a night's one job, which no other run has.
 NIGHT = "lean (nightly)"
-# One page of runs: over three months of nights and Sundays.
+# About a month of nights and Sundays, each of which takes a request.
+RUNS = 30
+# GitHub's largest page.
 PAGE = 100
 NOTE = "at least two scheduled rechecks of Rind’s proofs didn’t pass, and no later one has cleared them"
 # What a ? means while some mark a proof no recheck has cleared.
@@ -43,42 +46,54 @@ def summary(run):
 
 def history(get):
     """prove.yml's scheduled runs on main, oldest first, from the newest
-    Sunday run that passed, each with whether it is a night's, whether it
-    passed, and whether it failed outside Lean."""
+    Sunday run that passed. Each names what it left failed and what it passed:
+    `lean`, a Sunday's own Lean `replay`, and the `rest`."""
     path = f"repos/{REPO}/actions"
-    runs = get(f"{path}/workflows/prove.yml/runs?event=schedule&branch=main&status=completed&per_page={PAGE}")["workflow_runs"]
+    runs = get(f"{path}/workflows/prove.yml/runs?event=schedule&branch=main&status=completed&per_page={RUNS}")["workflow_runs"]
+    # Only a run that replayed Lean uploads its verdicts.
+    artifacts = get(f"{path}/artifacts?name=lean-proofs&per_page={PAGE}")["artifacts"]
+    replayed = {(artifact["workflow_run"] or {}).get("id") for artifact in artifacts}
     found = []
     for run in sorted(runs, key=lambda run: run["created_at"], reverse=True):
-        jobs = get(f"{path}/runs/{run['id']}/jobs?per_page={PAGE}")["jobs"]
-        failed = [job["name"] for job in jobs if job["conclusion"] not in ("success", "skipped")]
-        entry = {
-            "run": summary(run),
-            "night": any(job["name"] == NIGHT for job in jobs),
-            "passed": run["conclusion"] == "success",
-            # A run that failed before any job did says nothing of what broke.
-            "outside": not failed or any(name not in ("lean", NIGHT) for name in failed),
-        }
-        found.append(entry)
-        if entry["passed"] and not entry["night"]:
+        jobs = {job["name"]: job["conclusion"] for job in get(f"{path}/runs/{run['id']}/jobs?per_page={PAGE}")["jobs"]}
+        night = NIGHT in jobs
+        parts = {"lean", "replay"} if night else {"lean", "replay", "rest"}
+        if run["conclusion"] == "success":
+            failed = set()
+        elif night:
+            failed = {"lean"}
+        else:
+            failed = {"replay"} if jobs.get("lean") != "success" else set()
+            if any(end not in ("success", "skipped") for name, end in jobs.items() if name != "lean"):
+                failed.add("rest")
+            # A run that failed though no job did says nothing of what broke.
+            failed = failed or parts
+        found.append({
+            "run": summary(run), "night": night, "failed": failed,
+            "passed": set() if night and failed else parts - failed,
+            "reused": night and not failed and run["id"] not in replayed,
+        })
+        if not night and not failed:
             break
     return found[::-1]
 
 
 def judge(runs):
     """The marks' state after `runs`, oldest first."""
-    failures, outside = 0, False
+    failures, unresolved = 0, set()
     passed = full = failed = None
     for entry in runs:
-        if entry["passed"]:
-            passed = entry["run"]
-            if not entry["night"]:
-                full, outside = entry["run"], False
-            if not outside:
-                failures, failed = 0, None
-        else:
+        if entry["reused"] and "replay" in unresolved:
+            continue
+        unresolved = (unresolved - entry["passed"]) | entry["failed"]
+        if entry["failed"]:
             failures += 1
             failed = entry["run"]
-            outside |= entry["outside"]
+        else:
+            passed = entry["run"]
+            full = full if entry["night"] else passed
+        if not unresolved:
+            failures, failed = 0, None
     return {
         "state": "fresh" if failures == 0 else "stale" if failures == 1 else "demoted",
         "failures": failures,
