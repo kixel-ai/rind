@@ -96,10 +96,10 @@ def machine (pc : Addr) : Machine where
   mem _ := 0
 
 /-- Each entry is certified for a value that fits there. -/
-theorem fits : entries.all (fun (e, room) => (certified e).any (·.2.size ≤ 4096) && room ≤ 4096) = true := by decide +kernel
+theorem fits : entries.all (fun (e, room) => (certified e).any (·.2.size ≤ 16384) && room ≤ 4096) = true := by decide +kernel
 
-/-- A drop of up to 4,096 bytes, with as much stack, may start at any symbol. -/
-theorem ready {pc : Addr} {size room : Nat} (small : size ≤ 4096 ∧ room ≤ 4096) : Ready (machine pc) size room where
+/-- A drop of up to 16,384 bytes, with up to 4,096 of stack, may start at any symbol. -/
+theorem ready {pc : Addr} {size room : Nat} (small : size ≤ 16384 ∧ room ≤ 4096) : Ready (machine pc) size room where
   aligned _ := (by decide : (0x300000 : BitVec 64).toNat % 16 = 0)
   apart x h := by
     change (x - 0x100000).toNat < size at h

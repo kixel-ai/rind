@@ -3256,7 +3256,19 @@ def __DecodeA64_BranchExcSys (pc : Int) (__opcode : (BitVec 32)) : SailM Unit :=
                                   let op := (BitVec.slice __opcode 24 1)
                                   let sf := (BitVec.slice __opcode 31 1)
                                   (decode_cbz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf))
-                              else sailThrow ((Error_Undefined ())))))))))
+                              else
+                                (do
+                                  if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110110#7 : (BitVec 7))) && ((← readReg SEE) <b 1010)) : Bool)
+                                  then
+                                    (do
+                                      writeReg SEE 1010
+                                      let Rt := (BitVec.slice __opcode 0 5)
+                                      let imm14 := (BitVec.slice __opcode 5 14)
+                                      let b40 := (BitVec.slice __opcode 19 5)
+                                      let op := (BitVec.slice __opcode 24 1)
+                                      let b5 := (BitVec.slice __opcode 31 1)
+                                      (decode_tbz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5))
+                                  else sailThrow ((Error_Undefined ()))))))))))
 
 def decode_b_uncond_aarch64_instrs_branch_unconditional_immediate (imm26 : (BitVec 26)) (op : (BitVec 1)) : SailM Unit := do
   let branch_type : BranchType :=
@@ -9712,6 +9724,25 @@ def decode_tbx_advsimd_aarch64_instrs_vector_transfer_vector_table (Rd : (BitVec
   let regs := ((BitVec.toNat len) +i 1)
   let is_tbl : Bool := (op == 0#1)
   (execute_aarch64_instrs_vector_transfer_vector_table d datasize elements is_tbl m n regs)
+
+def decode_tbz_aarch64_instrs_branch_conditional_test (Rt : (BitVec 5)) (imm14 : (BitVec 14)) (b40 : (BitVec 5)) (op : (BitVec 1)) (b5 : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let datasize :=
+    if ((b5 == 1#1) : Bool)
+    then 64
+    else 32
+  let bit_pos := (BitVec.toNat (b5 +++ b40))
+  let bit_val : (BitVec 1) := op
+  let offset : (BitVec 64) := (sign_extend (imm14 +++ 0b00#2) 64)
+  (execute_aarch64_instrs_branch_conditional_test bit_pos bit_val datasize offset t)
+
+def execute_aarch64_instrs_branch_conditional_test (bit_pos : Nat) (bit_val : (BitVec 1)) (datasize : Nat) (offset : (BitVec 64)) (t : Nat) : SailM Unit := do
+  let operand ← (( do (X_read t datasize) ) : SailM (BitVec datasize) )
+  let branch_conditional : Bool := true
+  assert (bit_pos <b datasize) "src/instrs64.sail:52095.43-52095.44"
+  if (((BitVec.join1 [(BitVec.access operand bit_pos)]) == bit_val) : Bool)
+  then (BranchTo ((← (PC_read ())) + offset) BranchType_DIR branch_conditional)
+  else (BranchNotTaken BranchType_DIR branch_conditional)
 
 def decode_trn1_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose (Rd : (BitVec 5)) (Rn : (BitVec 5)) (op : (BitVec 1)) (Rm : (BitVec 5)) (size : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)

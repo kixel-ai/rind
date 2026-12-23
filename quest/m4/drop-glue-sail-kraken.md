@@ -24,18 +24,19 @@ Amended 2026-12-22 (maintainer, `/quest-plan` verification-first backlog audit):
   - Land end-to-end lifting, byte+relocation round-trip verification, and Lean symbolic derivation on one small drop entry per architecture first, checking exact agreement with the existing Python checker on the same release bytes before scaling to all 68 `glue!` entries, `box_*` frees, and `rind::KeyPair` (20 `variant!` accessors).
   - Once coverage is complete, delete the ~2,000 lines of Python x86_64/AArch64 instruction semantics and symbolic execution from `admin/drop-glue`, retaining `admin/drop-cosim` as an independent concrete cross-check and adding negative controls in `admin/drop-glue-test`.
   - Update `proofs/README.md` and `docs/audit/overview.md` to document the narrowed trust base.
-- **Progress**: the staged cutover's first three slices have landed ([Rind.Drop](/proofs/Rind/Drop/), [what it proves](/proofs/docs/release-rust.md#drops-proven-on-audited-isas)).
+- **Progress**: the staged cutover's first four slices have landed ([Rind.Drop](/proofs/Rind/Drop/), [what it proves](/proofs/docs/release-rust.md#drops-proven-on-audited-isas)).
   - Inventory, on the paths the certificates take: aarch64 runs 1,667 instructions of 42 forms and 274 encodings, x86_64 2,573 of 39 forms and 356 encodings.
     - aarch64: `movz`, `mov` of registers and sp, `add` (immediate, register, shifted), `lsl`; `ldr`, `str`, `ldrb`, `ldp` and `stp`, on sp or a pointer, with offsets and writeback; `b`, `bl`, `br`, `ret`, `cbz`, `tbz`, `tbnz`, `b.eq`, `b.gt`, `b.le`, `b.hi`; `cmp`, `csel`; and one each of the compact jump table's `adr`, its indexed `ldrb`, and an `adrp` and `add` pair.
     - x86_64: `mov` between registers, of immediates, and to and from `d(R64)`, `d(%rip)` and the GOT, `movzbl`, `movslq`; `lea`, `add`, `shl`, `xor`, `not`, `test`, `cmpb`, `cmpq`, `cmove`; `push`, `pop`, `call`, `ret`, `jmp`, `je`, `jne`, `ja`, `jbe`; and `call` and `jmp` through a register, the GOT or memory.
-  - Proven on both architectures, end to end from the release bytes: 41 of the 68 entries. 29 wipe their value once and return. The other 12 keep a stack frame across a call: `ed25519`, `hpke_exporter`, the six `slh_dsa_*f`, and `aes`, `aes_ctr` and the two `aes_cbc_*`, which branch on an enum's tag that a wipe has already zeroed. Their paths equal the certificate's, which the Python lifter's must equal too.
+  - Proven on both architectures, end to end from the release bytes: 45 of the 68 entries. 29 wipe their value once and return. The other 16 keep a stack frame across a call: `ed25519`, `hpke_exporter`, the six `slh_dsa_*f`, `rsa_key_pair` and `rsa_decrypting_key`, and `aes`, `aes_ctr`, the two `aes_cbc_*`, `pbkdf2_secret` and `quic_header_protection_key`, which branch on an enum's tag that a wipe has already zeroed. Their paths equal the certificate's, which the Python lifter's must equal too.
   - Proven the same way: the 20 `variant_key_pair_*` accessors. Each returns its variant's payload for exactly the tags the certificate's `Enum` gives the variant, and null for every other value of the tag.
-  - LLVM reads the tag with a post-indexed `ldrb` on aarch64, so `admin/import-sail` now takes that form from sail-arm too. A new form costs a fresh `admin/sail-snapshot` on Linux AArch64, and `just prove lean --changed` then rebuilds all of `ArmPilot`.
+  - On x86_64 RSA's glue tests `FEATURES` before each of 16 wipes, so `explore` follows paths that reach the same state at such a test as one: 682 steps in place of 4¹⁶ paths.
+  - `admin/import-sail` takes the post-indexed `ldrb` and `tbz` from sail-arm too. A new form costs a fresh `admin/sail-snapshot` on Linux AArch64, and `just prove lean --changed` then rebuilds all of `ArmPilot`.
   - Next, by what each needs:
-    - `pbkdf2_secret` and `quic_header_protection_key`: `tbz`, which `admin/import-sail` does not take yet, and on x86_64 `cmpb $0, (%rbx)`.
-    - `rsa_key_pair` and `rsa_decrypting_key`: `add` of a shifted register, `lea` from `%rbx`, and calls nested one deeper, on paths of up to 16 wipes.
-    - The other 22 entries free blocks, as `box_*` do: contracts for `__rust_dealloc` and `memset`, and pointers and lengths read from the value.
-    - `drop_key_pair`: a jump table, and payload wipes that compose with the accessors.
+    - 21 entries free blocks, as `box_*` do: contracts for `__rust_dealloc` and `memset`, and pointers and lengths read from the value. `aead_key`, `gcm_key`, `hpke_recipient` and `hpke_sender` also take `tbnz` on aarch64.
+    - `hpke_private_key`: `KeyOps::free` called through a pointer, by `br` on aarch64, a tag that no wipe reached, and jump tables on x86_64.
+    - `drop_key_pair`: a jump table, `br` and `adr` on aarch64, frees, and payload wipes that compose with the accessors.
+    - `admin/import-sail` takes neither `tbnz` nor `br` yet.
 - **Non-goals**:
   - Covering inlined downstream caller copies, unwinding landing pads, or LTO binaries (keeps `admin/drop-glue.rs`'s `-O -C panic=abort` non-LTO boundary).
 

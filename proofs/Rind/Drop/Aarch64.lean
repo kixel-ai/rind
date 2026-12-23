@@ -274,6 +274,19 @@ theorem step_add {w : BitVec 32} {d n : BitVec 5} {imm : BitVec 12} (dec : dispa
       rfl
   exact stepped dec rfl run
 
+/-- `ADD Xd, Xn, Xm`, whose second operand is shifted by nothing. -/
+theorem step_addReg {w : BitVec 32} {d n m : BitVec 5} (dec : dispatch w = some (.addReg d n 0 m 0 0 0 1))
+    (nd : d ≠ 31) (nn : n ≠ 31) (nm : m ≠ 31) (a : Machine) : ArmPilot.step execute w a =
+      some { a.writeX d.toNat (a.x n.toNat + a.x m.toNat) with pc := a.pc + 4 } := by
+  have run : execute (.addReg d n 0 m 0 0 0 1) a = some (a.writeX d.toNat (a.x n.toNat + a.x m.toNat)) := by
+    simp only [execute, ArmPilot.run, decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg,
+      execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg, X_set, reg31 nd]
+    simp only [DecodeShift, ShiftReg, X_read, reg31 nn, reg31 nm]
+    refine Eq.trans (b := some (a.writeX d.toNat
+      ((AddWithCarry ((a.x n.toNat).setWidth 64) ((a.x m.toNat).setWidth 64 <<< 0) 0).1.setWidth 64))) rfl ?_
+    rw [plus, BitVec.shiftLeft_zero, BitVec.setWidth_eq, BitVec.setWidth_eq, BitVec.setWidth_eq]
+  exact stepped dec rfl run
+
 /-- `MOV Xd, Xm`, an `ORR` with XZR. -/
 theorem step_mov {w : BitVec 32} {d m : BitVec 5} (dec : dispatch w = some (.orrR d 31 0 m 0 0 1 1))
     (nd : d ≠ 31) (nm : m ≠ 31) (a : Machine) : ArmPilot.step execute w a =
@@ -323,6 +336,29 @@ theorem step_cbz {w : BitVec 32} {t : BitVec 5} {off : BitVec 19} (dec : dispatc
     simp only [beq_iff_eq]
   simp only [ArmPilot.step, dec, Fields.branch, Option.bind_eq_bind, Option.bind_some, run]
   rfl
+
+/-- `TBZ Wt, #bit, #off`. -/
+theorem step_tbz {w : BitVec 32} {t bit : BitVec 5} {off : BitVec 14} (dec : dispatch w = some (.tbz t off bit 0 0))
+    (nt : t ≠ 31) (a : Machine) : ArmPilot.step execute w a =
+      some { a with pc := a.pc + if ((a.x t.toNat).setWidth 32).extractLsb' bit.toNat 1 = 0 then
+        (off ++ 0#2).signExtend 64 else 4 } := by
+  have go (z : Bool) : ((if z = true then do
+        let pc ← PC_read ()
+        BranchTo (pc + (off ++ 0#2).signExtend 64) .BranchType_DIR true
+      else BranchNotTaken .BranchType_DIR true).run a).map Prod.snd =
+      some { a with pc := a.pc + if z = true then (off ++ 0#2).signExtend 64 else 4 } := by cases z <;> rfl
+  have run : execute (.tbz t off bit 0 0) a =
+      some { a with pc := a.pc + if ((a.x t.toNat).setWidth 32).extractLsb' bit.toNat 1 = 0 then
+        (off ++ 0#2).signExtend 64 else 4 } := by
+    have pos : ((0 : BitVec 1) ++ bit).toNat = bit.toNat := by simp
+    have fits : (bit.toNat < if ((0 : BitVec 1) == 1#1) = true then 64 else 32) = True := eq_true bit.isLt
+    simp only [execute, ArmPilot.run, decode_tbz_aarch64_instrs_branch_conditional_test,
+      execute_aarch64_instrs_branch_conditional_test, X_read, reg31 nt, pos, fits, ite_true]
+    refine (go (((a.x t.toNat).setWidth 32).extractLsb' bit.toNat 1 == 0)).trans ?_
+    simp only [beq_iff_eq]
+  simp only [ArmPilot.step, dec, Fields.branch, Option.bind_eq_bind, Option.bind_some, run]
+  rfl
+
 /-- `RET`. -/
 theorem step_ret {w : BitVec 32} (dec : dispatch w = some (.ret 0 30 0 0 2 0)) (a : Machine) :
     ArmPilot.step execute w a = some { a with pc := a.x 30 } := by
@@ -540,6 +576,9 @@ structure Sym where
   facts : List Fact := []
   effects : List Effect := []
 
+/-- No path here waits for another. -/
+instance : Same Sym := ⟨fun _ _ => false, nofun⟩
+
 def Sym.set (s : Sym) (r : Nat) (v : Val) : Sym := { s with regs := fun q => if q = r then v else s.regs q }
 
 /-- `x19`-`x30`, the link included, hold what they did on entry. -/
@@ -592,6 +631,11 @@ def step (code : List Fun) (size room : Nat) (s : Sym) : Option (Next Sym) :=
       else on (s.set d.toNat (match if n = 31 then none else (s.regs n.toNat).offset with
         | some off => .field (off + imm.toNat)
         | none => .junk))
+    -- add xd, xn, xm
+    | some (.addReg d n 0 m 0 0 0 1) =>
+      match (s.regs n.toNat).offset, s.regs m.toNat with
+      | some off, .const k => if d = 31 ∨ n = 31 ∨ m = 31 then none else on (s.set d.toNat (.field (off + k.toNat)))
+      | _, _ => none
     -- stp xt, xu, [sp, #off]!
     | some (.stpPre t 31 u off 0 2) =>
       let depth := s.depth + (128 - off.toNat)
@@ -644,6 +688,13 @@ def step (code : List Fun) (size room : Nat) (s : Sym) : Option (Next Sym) :=
       | .const n =>
         if t = 31 ∨ off.msb = true then none
         else some (.go [{ s with at' := s.at' + if n.setWidth 32 = 0 then off.toNat else 1 }])
+      | _ => none
+    -- tbz wt, #bit, #off, where the register's value is known
+    | some (.tbz t off bit 0 0) =>
+      match s.regs t.toNat with
+      | .const n =>
+        if t = 31 ∨ off.msb = true then none
+        else some (.go [{ s with at' := s.at' + if (n.setWidth 32).extractLsb' bit.toNat 1 = 0 then off.toNat else 1 }])
       | _ => none
     | some (.ret 0 30 0 0 2 0) => s.back
     | _ => none
@@ -896,9 +947,9 @@ private theorem offsets {n : Nat} (p : Addr) (off : Nat) (imm : BitVec n) :
   rw [BitVec.add_assoc, BitVec.ofNat_add, BitVec.ofNat_toNat]
 
 /-- A branch forward by `off` words. -/
-private theorem forward (off : BitVec 19) (pos : off.msb = false) (p : Addr) (i : Nat) :
+private theorem forward {n : Nat} (off : BitVec n) (pos : off.msb = false) (p : Addr) (i : Nat) :
     wordPc p i + (off ++ 0#2).signExtend 64 = wordPc p (i + off.toNat) := by
-  have pos : (off ++ 0#2).msb = false := by rw [BitVec.msb_append]; simpa using pos
+  have pos : (off ++ 0#2).msb = false := by simp [BitVec.msb_append, pos]
   have field : (off ++ 0#2).setWidth 64 = BitVec.ofNat 64 (4 * off.toNat) := by
     apply BitVec.eq_of_toNat_eq
     simp [BitVec.toNat_append, Nat.shiftLeft_eq, Nat.mul_comm]
@@ -950,6 +1001,19 @@ theorem sound (load : Loaded im code) (ready : Ready a size room) (fits : room <
         rw [ite_eq_right ne, (r.x _).offset ptr]
         exact offsets _ _ _
       · trivial
+    · -- add, of registers
+      next dd n m dec =>
+      split at e <;> try contradiction
+      next off k ptr held =>
+      split at e <;> cases e
+      next ok =>
+      simp only [not_or] at ok
+      have is := r.x m.toNat
+      rw [held] at is
+      refine next fetch (step_addReg dec ok.1 ok.2.1 ok.2.2 b) { r with fn := d.fn, pc := pc4, x := r.set _ ?_ }
+      rw [(r.x _).offset ptr, show b.x m.toNat = k from is]
+      refine Eq.trans ?_ (offsets _ _ k)
+      rw [BitVec.setWidth_eq]
     · -- stp
       next t u off dec =>
       split at e <;> cases e
@@ -1073,6 +1137,21 @@ theorem sound (load : Loaded im code) (ready : Ready a size room) (fits : room <
       have is := r.x t.toNat
       rw [held] at is
       refine next fetch (step_cbz dec ok.1 b) { r with fn := d.fn, pc := ?_ }
+      dsimp only
+      rw [show b.x t.toNat = n from is, d.pc]
+      split
+      · exact forward _ ok.2 _ _
+      · rfl
+    · -- tbz
+      next t off bit dec =>
+      split at e <;> try contradiction
+      next n held =>
+      split at e <;> cases e
+      next ok =>
+      rw [not_or, Bool.not_eq_true] at ok
+      have is := r.x t.toNat
+      rw [held] at is
+      refine next fetch (step_tbz dec ok.1 b) { r with fn := d.fn, pc := ?_ }
       dsimp only
       rw [show b.x t.toNat = n from is, d.pc]
       split

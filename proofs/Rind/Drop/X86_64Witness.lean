@@ -9,7 +9,7 @@ import VerifiedGarbage.Proof.Framework.Mem
 `drops` holds vacuously of a program that holds no release code, or a machine
 no caller leaves. `program` holds every proven function, both wipes, a
 `detect_once` that finds no feature, and a GOT, and `machine` has just called
-into it with a value of up to 4,096 bytes.
+into it with a value of up to 16,384 bytes.
 -/
 
 namespace Rind.Drop.X86_64
@@ -38,7 +38,7 @@ def program : Program := text ++ quads.flatMap fun (name, value) => [.label name
 def key (label : String) : Nat := label.toByteArray.data.toList.foldl (fun n b => 256 * n + b.toNat) 0
 
 /-- All that is computed of the program, at once for the kernel to share the work. -/
-theorem computed : ((Kraken.Program.labels program).map key).Nodup ∧ quads.length = 31 ∧ program.length < 2000 ∧
+theorem computed : ((Kraken.Program.labels program).map key).Nodup ∧ quads.length = 37 ∧ program.length < 2000 ∧
     program.all (fun | .byteArray _ => false | .word n _ => n == 8 | _ => true) = true ∧
     gots.all (fun name => code.any fun f => key f.name == key name && f.name == name) = true := by decide +kernel
 
@@ -51,7 +51,7 @@ theorem labels_unique : (Kraken.Program.labels program).Nodup :=
   instrSize _ := 8
   instrSize_pos _ := by decide
 
-theorem quads_length : quads.length = 31 := computed.2.1
+theorem quads_length : quads.length = 37 := computed.2.1
 
 theorem program_ok : program.length < 2000 ∧
     program.all (fun | .byteArray _ => false | .word n _ => n == 8 | _ => true) = true :=
@@ -228,12 +228,12 @@ def quad (j : Nat) : BitVec 64 :=
 /-- The loaded quadwords, and zero elsewhere. -/
 def memory : VG.Mem := fun x => (quad ((x - table).toNat / 8)).extractLsb' (8 * ((x - table).toNat % 8)) 8
 
-theorem slot_sub {j i : Nat} (h : j < 31) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
+theorem slot_sub {j i : Nat} (h : j < 37) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
   rw [slotOf]
   generalize table = t
   bv_omega
 
-theorem memory_quad {j : Nat} (h : j < 31) : memory.readW (slotOf j) 64 = quad j := by
+theorem memory_quad {j : Nat} (h : j < 37) : memory.readW (slotOf j) 64 = quad j := by
   refine Eq.trans (VG.Mem.readW_congr (m' := VG.Mem.writeW (fun _ => 0) (slotOf j) (quad j)) fun i hi => ?_)
     (VG.Mem.readW_writeW_self64 _ _ _)
   replace hi : i < 8 := hi
@@ -294,21 +294,21 @@ def env (hasAvx2 : Prop) : Env := ⟨hasAvx2, 0, fun x => (x - table).toNat < 4�
 
 def machine : MachineData where
   regs := (({} : Reg64s).set64 .rsp top).set64 .rdi value
-  dmem := load (region table 248 ++ (region value 4096 ++ region (top - 64) 72))
+  dmem := load (region table 296 ++ (region value 16384 ++ region (top - 64) 72))
 
 theorem machine_rsp : gpr machine .rsp = top := rfl
 theorem machine_rdi : gpr machine .rdi = value := rfl
 
-theorem mapped_table {i : Nat} (h : i < 248) : table + BitVec.ofNat 64 i ∈ machine.dmem :=
+theorem mapped_table {i : Nat} (h : i < 296) : table + BitVec.ofNat 64 i ∈ machine.dmem :=
   load_mem (List.mem_append_left _ (region_mem h))
-theorem mapped_value {i : Nat} (h : i < 4096) : value + BitVec.ofNat 64 i ∈ machine.dmem :=
+theorem mapped_value {i : Nat} (h : i < 16384) : value + BitVec.ofNat 64 i ∈ machine.dmem :=
   load_mem (List.mem_append_right _ (List.mem_append_left _ (region_mem h)))
 theorem mapped_stack {i : Nat} (h : i < 72) : top - 64 + BitVec.ofNat 64 i ∈ machine.dmem :=
   load_mem (List.mem_append_right _ (List.mem_append_right _ (region_mem h)))
 
 /-- Each function called through the GOT has an entry that names it. -/
 theorem got_entry {name : String} (mem : name ∈ gots) :
-    ∃ j, j + 1 < 31 ∧ quads[j + 1]? = some (got name, .label name) := by
+    ∃ j, j + 1 < 37 ∧ quads[j + 1]? = some (got name, .label name) := by
   obtain ⟨j, at'⟩ := List.getElem?_of_mem mem
   have at' : quads[j + 1]? = some (got name, .label name) := by
     unfold quads
@@ -332,10 +332,10 @@ theorem not_scratch {hasAvx2 : Prop} {x : Addr} (below : ¬ (x - (top - 64)).toN
   · exact cache h
 
 /-- Each entry's value fits. -/
-theorem fits : entries.all (fun e => (certified e).any (·.2.size ≤ 4096)) = true := by decide +kernel
+theorem fits : entries.all (fun e => (certified e).any (·.2.size ≤ 16384)) = true := by decide +kernel
 
-/-- A drop of up to 4,096 bytes may start here. -/
-theorem ready {hasAvx2 : Prop} {size : Nat} (small : size ≤ 4096) :
+/-- A drop of up to 16,384 bytes may start here. -/
+theorem ready {hasAvx2 : Prop} {size : Nat} (small : size ≤ 16384) :
     Ready program (env hasAvx2) code machine (.ofBitVec (memory.readW top 64)) memory size := by
   have low := table_lt
   constructor

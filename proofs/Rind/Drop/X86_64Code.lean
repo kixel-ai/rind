@@ -32,9 +32,9 @@ structure Reloc where
 
 def imm32 (n : BitVec 32) : List Nat := (List.range 4).map fun i => n.toNat / 256 ^ i % 256
 
-/-- An instruction's bytes at the offset `at'`, where `labels` has the
-function's own. A branch within the function is short. -/
-def Op.encode (at' : Nat) (labels : Nat → Option Nat) : Op → Option (List Nat × List Reloc)
+/-- An instruction's bytes at the offset `at'`, where `jump` says how far each
+label of its function is from an offset. -/
+def Op.encode (at' : Nat) (jump : Nat → Nat → Option Int) : Op → Option (List Nat × List Reloc)
   | .label _ => some ([], [])
   | .load name => linked [0x8b, 0x05] "R_X86_64_PC32" name
   | .imm d n => some (low d ++ [0xb8 + num d % 8] ++ imm32 n, [])
@@ -52,6 +52,9 @@ def Op.encode (at' : Nat) (labels : Nat → Option Nat) : Op → Option (List Na
   | .je (.here n) => short 0x74 n
   | .jne (.here n) => short 0x75 n
   | .jmp (.here n) => short 0xeb n
+  | .je (.far n) => near [0x0f, 0x84] n
+  | .jne (.far n) => near [0x0f, 0x85] n
+  | .jmp (.far n) => near [0xe9] n
   | .je (.sym name) => linked [0x0f, 0x84] "R_X86_64_PLT32" name
   | .jne (.sym name) => linked [0x0f, 0x85] "R_X86_64_PLT32" name
   | .jmp (.sym name) => linked [0xe9] "R_X86_64_PLT32" name
@@ -62,10 +65,10 @@ def Op.encode (at' : Nat) (labels : Nat → Option Nat) : Op → Option (List Na
   | .callReg r => some (low r ++ [0xff, 0xd0 + num r % 8], [])
   | .loadGot d name => linked [0x48 + 4 * (num d / 8), 0x8b, 0x05 + 8 * (num d % 8)] "R_X86_64_GOTPCREL" name
   | .zero => some ([0x31, 0xc0], [])
-  | .cmp k => some ([0x80, 0x3f, k.toNat], [])
-  | .tag => some ([0x0f, 0xb6, 0x03], [])
+  | .cmp r k => do return (low r ++ [0x80] ++ (← mem 7 r 0) ++ [k.toNat], [])
+  | .tag off => do return ([0x0f, 0xb6] ++ (← mem 0 .rbx off), [])
   | .cmpTag k => if k.toNat < 128 then some ([0x83, 0xf8, k.toNat], []) else none
-  | .lea off => if off < 128 then some ([0x48, 0x8d, 0x4f, off], []) else none
+  | .lea d r off => do return ([0x48 + 4 * (num d / 8) + num r / 8, 0x8d] ++ (← mem (num d % 8) r off), [])
   | .cmove => some ([0x48, 0x0f, 0x44, 0xc1], [])
   | .ret => some ([0xc3], [])
 where
@@ -73,24 +76,37 @@ where
   linked (code : List Nat) (kind sym : String) : Option (List Nat × List Reloc) :=
     some (code ++ [0, 0, 0, 0], [⟨at' + code.length, kind, sym⟩])
   short (code n : Nat) : Option (List Nat × List Reloc) := do
-    let d : Int := (← labels n) - (at' + 2)
+    let d ← jump (at' + 2) n
     if -128 ≤ d ∧ d < 128 then some ([code, (d % 256).toNat], []) else none
+  near (code : List Nat) (n : Nat) : Option (List Nat × List Reloc) := do
+    let d ← jump (at' + code.length + 4) n
+    if -2 ^ 31 ≤ d ∧ d < 2 ^ 31 then some (code ++ imm32 (.ofInt 32 d), []) else none
+  /-- The operands `reg` and `off(%r)`, but for `rsp` and `r12`, which take one more byte. -/
+  mem (reg : Nat) (r : Reg64) (off : Nat) : Option (List Nat) :=
+    let b := 8 * reg + num r % 8
+    if num r % 8 = 4 then none
+    else if off = 0 ∧ num r % 8 ≠ 5 then some [b]
+    else if off < 128 then some [0x40 + b, off]
+    else if off < 2 ^ 31 then some ((0x80 + b) :: imm32 (.ofNat 32 off))
+    else none
 
 /-- Instructions' bytes from the offset `at'`. A branch is as long wherever it goes. -/
-def encodeAll (labels : Nat → Option Nat) : Nat → List Op → Option (List Nat × List Reloc)
+def encodeAll (jump : Nat → Nat → Option Int) : Nat → List Op → Option (List Nat × List Reloc)
   | _, [] => some ([], [])
   | at', op :: ops => do
-    let (bytes, rels) ← op.encode at' labels
-    let (rest, more) ← encodeAll labels (at' + bytes.length) ops
+    let (bytes, rels) ← op.encode at' jump
+    let (rest, more) ← encodeAll jump (at' + bytes.length) ops
     return (bytes ++ rest, rels ++ more)
 
 /-- Each label's offset, taking every branch to go nowhere. -/
 def offsets (ops : List Op) (n : Nat) : Option Nat := do
   let i ← ops.findIdx? (· = .label n)
-  let (before, _) ← encodeAll (fun _ => some 0) 0 (ops.take i)
+  let (before, _) ← encodeAll (fun _ _ => some 0) 0 (ops.take i)
   return before.length
 
-def Fun.encode (f : Fun) : Option (List Nat × List Reloc) := encodeAll (offsets f.body) 0 f.body
+def Fun.jump (f : Fun) (at' n : Nat) : Option Int := (offsets f.body n).map fun l => l - at'
+
+def Fun.encode (f : Fun) : Option (List Nat × List Reloc) := encodeAll f.jump 0 f.body
 
 /-! ## The release build's functions -/
 
@@ -135,13 +151,13 @@ def slh (set : String) (n : Nat) : Fun where
     .imm .rsi (.ofNat 32 n), .callReg .r14, .imm .rsi (.ofNat 32 (2 * n)), .mov .rdi .rbx, .mov .rax .r14,
     .free, .pop .rbx, .pop .r14, .jmpReg .rax]
 
-/-- The end of an AES key's glue: it drops the implementation that the first
-byte says the key is. The drops before it wiped that byte to the one with none. -/
-def fallback (vpaes : String) : List Op :=
-  [.tag, .test, .je (.here 0), .cmpTag 1, .jne (.here 1),
-   .add .rbx 16, .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf vpaes 0).name,
+/-- The end of an AES key's glue: it drops the implementation that the byte at
+`off` says the key is. The drops before it wiped that byte to the one with none. -/
+def fallback (vpaes : String) (off : Nat := 0) : List Op :=
+  [.tag off, .test, .je (.here 0), .cmpTag 1, .jne (.here 1),
+   .add .rbx (off + 16), .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf vpaes 0).name,
    .label 0, .pop .rbx, .ret,
-   .label 1, .add .rbx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf "rind::low::x86_64::aes_nohw::NohwKey" 0).name]
+   .label 1, .add .rbx (off + 8), .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf "rind::low::x86_64::aes_nohw::NohwKey" 0).name]
 
 def aes (outer vpaes : String) : Fun where
   name := "drop_aes"
@@ -153,15 +169,48 @@ def aesMode (mode outer inner vpaes : String) : Fun where
   body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf outer 0).name, .mov .rdi .rbx, .callGot (dropOf inner 0).name] ++
     fallback vpaes
 
+/-- The glue rustc shares between RSA's key types: the key's own drop, a wipe of
+each of its nine other numbers, and the drop of its values for `vpmadd52`. -/
+def rsaGlue : Fun where
+  name := "_RINvNtC4core3ptr9drop_glueNtNtNtC4rind4high3rsa10SigningKeyEC9drop_glue"
+  body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .callGot (dropOf "rind::mid::rsa_priv::RsaPrivateKey" 0).name,
+      .lea .rdi .rbx 2072, .loadGot .r14 zeroName, .imm .rsi 520, .callReg .r14] ++
+    ([(2592, 520), (3112, 1032), (4144, 520), (4664, 520), (5184, 520), (5704, 520), (6224, 520), (6744, 520)].flatMap
+      fun (off, n) => [.lea .rdi .rbx off, .imm .rsi n, .callReg .r14]) ++
+    [.add .rbx 7296, .mov .rdi .rbx, .free, .pop .rbx, .pop .r14, .jmpGot (dropOf "rind::low::x86_64::rsa_ifma::IfmaCrt" 0).name]
+
+/-- An RSA key type's glue, which calls `outer`'s drop first. -/
+def rsa (entry outer : String) : Fun where
+  name := "drop_rsa_" ++ entry
+  body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf outer 0).name, .mov .rdi .rbx, .pop .rbx, .jmp (.sym rsaGlue.name)]
+
+/-- An RSA private key's own drop: wipes of `p0`, `q0` and the primes' bit
+lengths, then of its public key, each with `zero_bytes` inlined. The branches from the first
+three wipes to their calls of `detect_once` are too long for eight bits. -/
+def rsaPrivate : Fun where
+  name := (dropOf "rind::mid::rsa_priv::RsaPrivateKey" 0).name
+  body :=
+    let away (k : Nat) : Target := if k < 3 then .far (4 * k) else .here (4 * k)
+    let back (k : Nat) : Target := if k < 3 then .far (4 * k + 1) else .here (4 * k + 1)
+    [.push .rbx, .mov .rbx .rdi] ++
+    ([0, 1, 2, 3].flatMap fun k =>
+      [.load features, .test, .je (away k), .label (4 * k + 1), .lea .rdi .rbx (7264 + 8 * k), .not, .imm .rsi 8,
+       .mask 0x1003d0, .jne (.here (4 * k + 2)), .call avx2, .jmp (.here (4 * k + 3)), .label (4 * k + 2), .call sse2,
+       .label (4 * k + 3)]) ++
+    [.load features, .test, .je (away 4), .label 17, .not, .imm .rsi 2072, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 18),
+     .pop .rbx, .jmp (.sym avx2), .label 18, .pop .rbx, .jmp (.sym sse2)] ++
+    ([0, 1, 2, 3, 4].flatMap fun k => [.label (4 * k), .call detect, .jmp (back k)])
+
 /-- The accessor of a `rind::KeyPair` variant: the address of the payload at
 `off` where the first byte is `k`, or null. -/
 def accessor (variant : String) (k : BitVec 8) (off : Nat) : Fun where
   name := "variant_key_pair_" ++ variant
-  body := [.zero, .cmp k, .lea off, .cmove, .ret]
+  body := [.zero, .cmp .rdi k, .lea .rcx .rdi off, .cmove, .ret]
 
 /-- The exported entries of `admin/drop-glue.rs` proven here. -/
 def entries : List String :=
   ["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
+   "pbkdf2_secret", "quic_header_protection_key", "rsa_decrypting_key", "rsa_key_pair",
    "slh_dsa_sha2_128f", "slh_dsa_sha2_192f", "slh_dsa_sha2_256f",
    "slh_dsa_shake128f", "slh_dsa_shake192f", "slh_dsa_shake256f",
    "aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
@@ -183,6 +232,19 @@ def code : List Fun :=
    aesMode "ctr" "rind::mid::aes::AesCtr" "rind::low::x86_64::aes::AesKey" "rind::low::x86_64::vpaes_x86_64::VpaesKey",
    twice "ed25519" "rind::high::signature::ed25519::KeyPair" "rind::mid::ed25519::SigningKey",
    twice "hpke_exporter" "rind::high::hpke::Exporter" "rind::high::hmac::Keyed",
+   { name := "drop_pbkdf2_secret",
+     body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf "rind::high::pbkdf2::Secret" 0).name, .cmp .rbx 0, .je (.here 0),
+       .pop .rbx, .ret,
+       .label 0, .add .rbx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf "rind::high::hmac::Keyed" 0).name] },
+   { name := "drop_quic_header_protection_key",
+     body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf "rind::aead::quic::Key" 0).name, .cmp .rbx 0, .je (.here 2),
+       .add .rbx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf "rind::mid::chacha20::ChaCha20" 0).name,
+       .label 2, .lea .rdi .rbx 16, .callGot (dropOf "rind::low::x86_64::aes::AesKey" 0).name] ++
+       fallback "rind::low::x86_64::vpaes_x86_64::VpaesKey" 16 },
+   rsa "decrypting_key" "rind::high::oaep::DecryptingKey",
+   rsa "key_pair" "rind::high::signature::rsa::KeyPair",
+   rsaGlue,
+   rsaPrivate,
    slh "sha2_128f" 32,
    slh "sha2_192f" 48,
    slh "sha2_256f" 64,
@@ -237,6 +299,11 @@ def code : List Fun :=
    dropOf "rind::mid::xchacha20poly1305::XChaCha20Poly1305" 32,
    dropOf "rind::mid::xwing::SharedSecret" 32,
    dropOf "rind::high::hpke::Exporter" 176,
+   dropOf "rind::high::pbkdf2::Secret" 168,
+   dropOf "rind::aead::quic::Key" 320,
+   dropAt "rind::high::oaep::DecryptingKey" 9352 3176,
+   dropAt "rind::high::signature::rsa::KeyPair" 9352 3176,
+   dropOf "rind::low::x86_64::rsa_ifma::IfmaCrt" 2056,
    dropAt "rind::high::signature::ed25519::KeyPair" 200 104,
    dropOf "rind::low::x86_64::aes::AesDecKey" 288,
    dropOf "rind::low::x86_64::aes::AesKey" 288,
@@ -277,13 +344,13 @@ def certified (e : String) : Option (Fun × Glue) := do
 admin/drop-glue lifts from the same bytes, which `admin/prove` compares with
 the certificate. -/
 theorem agrees : entries.all (fun e => (certified e).any fun (f, g) =>
-    g.wipes == .whole && paths (step code g.size) 80 { loc := .fn f 0 } == some g.paths) = true := by decide +kernel
+    g.wipes == .whole && paths (step code g.size) 1000 { loc := .fn f 0 } == some g.paths) = true := by decide +kernel
 
 /-- Every variant of every enum certified has an accessor whose paths find it,
 in the bytes that `admin/drop-glue` reads the variant's tag and payload from. -/
 theorem variants_agree : x86_64Enums.all (fun e => e.variants.all fun v =>
     (code.find? (·.name == e.accessor v)).any fun f =>
-      (explore (step code e.size) 5 { loc := .fn f 0 }).any (v.found e)) = true := by decide +kernel
+      (explore (step code e.size) 8 { loc := .fn f 0 }).any (v.found e)) = true := by decide +kernel
 
 /-- The program holds a function, wherever its layout puts it. -/
 def Within (p : Program) (part : Program) : Prop := ∃ k : Nat, ∀ (i : Nat) d, part[i]? = some d → p[k + i]? = some d

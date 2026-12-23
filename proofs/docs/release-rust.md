@@ -289,19 +289,20 @@ value reaches rest on review.
 
 ### Drops proven on audited ISAs
 
-[Rind.Drop](../Rind/Drop/) proves 41 of the 68 entries and `rind::KeyPair`'s 20
+[Rind.Drop](../Rind/Drop/) proves 45 of the 68 entries and `rind::KeyPair`'s 20
 accessors on both architectures with none of the lifter's instruction
 semantics, on Arm's Sail model (`sail-arm`) and on Kraken. 29 wipe their value
-once and return. The other 12 (`ed25519`, `hpke_exporter`, `slh_dsa_*f`, `aes`,
-`aes_ctr` and `aes_cbc_*`) keep a stack frame across that wipe, and all but
-`aes` then wipe again. [Moving the
+once and return. The other 16 (`ed25519`, `hpke_exporter`, `slh_dsa_*f`, `aes`,
+`aes_ctr`, `aes_cbc_*`, `pbkdf2_secret`, `quic_header_protection_key` and the two
+`rsa_*`) keep a stack frame across that wipe, and all but
+`aes` then wipe again, RSA's 15 times in all on aarch64 and 16 on x86_64. [Moving the
 rest](/quest/m4/drop-glue-sail-kraken.md), every entry that frees a block and
 `drop_key_pair` among them, is a quest.
 
 `drops` says that an entry called at its symbol returns to its caller with every
 byte of its value zero, the callee-saved registers and stack pointer kept, and
 all other memory unchanged but the stack below the caller's (none of it for 29
-entries on aarch64, 32 bytes for the others) and, on x86_64, the cache
+entries on aarch64, 64 bytes for RSA's and 32 for the others) and, on x86_64, the cache
 `detect_once` writes. It holds on Sail in any image that links the
 functions, and on Kraken in any program and layout that holds them, even where
 LLVM merged two into one.
@@ -327,9 +328,12 @@ payload's offset are the certificate's.
   slots, follows a call into the glue's own functions and back, forks on a
   branch or a conditional select, and refuses anything else. `sound` proves
   that Sail's or Kraken's step does what it says, and `explore` follows every
-  path within a bound on its length. `agrees` evaluates it in the
+  path within a bound on their steps. `agrees` evaluates it in the
   kernel and finds the effects the lifter found, those of the certificate.
-  The AES glue reads its enum's tag after a wipe has reached it, so the tag is
+  On x86_64 the paths wait for each other where the code loads `FEATURES`, and
+  equal ones go on as one: RSA's glue tests that word before each of its 16
+  wipes, which would make 4¹⁶ paths.
+  The AES, QUIC and PBKDF2 glue reads its enum's tag after a wipe has reached it, so the tag is
   zero and the path takes that branch alone. `step` refuses the branch on a
   tag that no wipe reached.
   `variants_agree` does so for every variant the certificate lists, on all 256

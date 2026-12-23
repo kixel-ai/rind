@@ -60,7 +60,7 @@ another size or with another room for its stack. -/
 def armAgrees (code : List AArch64.Fun) (size : Nat → Nat := id) (e : String := "kem_message")
     (room : Nat := (AArch64.entries.lookup e).getD 0) : Bool :=
   (AArch64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
-    paths (AArch64.step code g.size room) 20 { fn := f } == some (g.paths.map (·.map fun
+    paths (AArch64.step code g.size room) 200 { fn := f } == some (g.paths.map (·.map fun
       | .wipe b o (.const n) => .wipe b o (.const (size n))
       | other => other))
 
@@ -83,12 +83,13 @@ def armWith (f : AArch64.Fun → AArch64.Fun) : List AArch64.Fun := AArch64.code
 
 /-! ### AArch64 frames -/
 
-/-- Whether an entry still agrees with the word at `i` replaced by `w`. -/
-def armSet (e : String) (words : List (Nat × Nat)) (relocs : List Rind.AArch64.Reloc → List Rind.AArch64.Reloc := id) : Bool :=
-  armAgrees (e := e) <| AArch64.code.map fun g => if g.name ≠ "drop_" ++ e then g else
+/-- Whether an entry still agrees with its word at `i`, or that of the function `fn`, replaced by `w`. -/
+def armSet (e : String) (words : List (Nat × Nat)) (relocs : List Rind.AArch64.Reloc → List Rind.AArch64.Reloc := id)
+    (fn : String := "drop_" ++ e) : Bool :=
+  armAgrees (e := e) <| AArch64.code.map fun g => if g.name ≠ fn then g else
     { g with words := words.foldl (fun ws (i, w) => ws.set i w) g.words, relocs := relocs g.relocs }
 
-#guard AArch64.framed.all fun e => armSet e []
+#guard (AArch64.framed ++ AArch64.nested).all fun e => armSet e []
 -- Less stack than the frame, and none.
 #guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := 24)
 #guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := 0)
@@ -129,14 +130,45 @@ def armSet (e : String) (words : List (Nat × Nat)) (relocs : List Rind.AArch64.
 #guard !armSet "aes" [(4, 0x910003fd)] (·.drop 1)
 #guard !armSet "aes" [(6, 0x350000a8)]
 #guard !armSet "aes" [(6, 0x340000c8)]
+-- The same of tbz: no wipe before it, tbnz, one past x19's reload, one backwards, and of another register.
+#guard !armSet "pbkdf2_secret" [(4, 0x910003fd)] (·.drop 1)
+#guard !armSet "pbkdf2_secret" [(6, 0x37000088)]
+#guard !armSet "pbkdf2_secret" [(6, 0x360000a8)]
+#guard !armSet "pbkdf2_secret" [(6, 0x3607ffe8)]
+#guard !armSet "pbkdf2_secret" [(6, 0x36000089)]
+-- Bit 0 of a tag that is 1, which leaves the inner key.
+#guard !armSet "pbkdf2_secret" [(5, 0x52800028)]
+-- The inner key's drop a byte late, and a tag read past the value.
+#guard !armSet "pbkdf2_secret" [(10, 0x91002660)]
+#guard !armSet "quic_header_protection_key" [(13, 0x3944c268)]
+-- The stack of one frame, where a call pushes another.
+#guard !armAgrees AArch64.code (e := "rsa_key_pair") (room := 32)
+#guard !armAgrees AArch64.code (e := "rsa_key_pair") (room := 48)
+-- add x0, x19, x8, lsl #1; sub; of 32 bits; from x20; and of an x8 one byte further.
+#guard !armSet "rsa_key_pair" [(18, 0x8b080660)]
+#guard !armSet "rsa_key_pair" [(18, 0xcb080260)]
+#guard !armSet "rsa_key_pair" [(18, 0x0b080260)]
+#guard !armSet "rsa_key_pair" [(18, 0x8b080280)]
+#guard !armSet "rsa_key_pair" [(16, 0x52820628)]
+-- A wipe short, the last one gone, and the private key's own drop not called.
+#guard !armSet "rsa_key_pair" [(17, 0x528040e1)]
+#guard !armSet "rsa_key_pair" [(41, 0xd65f03c0)] (·.dropLast)
+#guard !armSet "rsa_key_pair" [(6, 0x910003fd)] fun rs => rs.take 1 ++ rs.drop 2
+/-- The private key's own drop, whose x19 is its caller's too. -/
+def rsaDrop : String := "<rind::mid::rsa_priv::RsaPrivateKey as core::ops::drop::Drop>::drop"
+-- In it: x19 from x1, x20 for x19 on return, and the caller's return address lost.
+#guard armSet "rsa_key_pair" [] (fn := rsaDrop)
+#guard !armSet "rsa_key_pair" [(4, 0xaa0103f3)] (fn := rsaDrop)
+#guard !armSet "rsa_key_pair" [(22, 0xf9400bf4)] (fn := rsaDrop)
+#guard !armSet "rsa_key_pair" [(23, 0x910083ff)] (fn := rsaDrop)
 
 /-! ### x86_64 -/
 
-def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 80) (e : String := "kem_message") : Bool :=
+def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 1000) (e : String := "kem_message") : Bool :=
   (X86_64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
     paths (X86_64.step code g.size) fuel { loc := .fn f 0 } == some g.paths
 
-/-- Every function's body but the entries', rewritten. -/
+/-- Every function's body but the ones that only tail-call, rewritten. -/
 def x86With (f : List X86_64.Op → List X86_64.Op) : List X86_64.Fun :=
   X86_64.code.map fun g => if g.body.length ≤ 2 then g else { g with body := f g.body }
 
@@ -162,15 +194,15 @@ def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (·.map fun op => if 
 #guard !x86Agrees (x86Swap (.je (.here 1)) (.je (.here 2)))
 #guard !x86Agrees (x86Swap (.jmp (.sym X86_64.avx2)) (.jmp (.sym "rind::other")))
 
-/-- Whether an entry still agrees with its body rewritten. -/
-def x86Edit (e : String) (f : List X86_64.Op → List X86_64.Op) : Bool :=
-  x86Agrees (e := e) <| X86_64.code.map fun g => if g.name = "drop_" ++ e then { g with body := f g.body } else g
+/-- Whether an entry still agrees with its body, or that of the function `fn`, rewritten. -/
+def x86Edit (e : String) (f : List X86_64.Op → List X86_64.Op) (fn : String := "drop_" ++ e) : Bool :=
+  x86Agrees (e := e) <| X86_64.code.map fun g => if g.name = fn then { g with body := f g.body } else g
 
 /-- The same with the instructions `a` replaced by `b`. -/
-def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
-  x86Edit e fun body => body.flatMap fun op => if op = a then b else [op]
+def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op) (fn : String := "drop_" ++ e) : Bool :=
+  x86Edit e (fn := fn) fun body => body.flatMap fun op => if op = a then b else [op]
 
-#guard ["aes_ctr", "ed25519", "slh_dsa_sha2_128f"].all fun e => x86Edit e id
+#guard ["aes_ctr", "ed25519", "slh_dsa_sha2_128f", "pbkdf2_secret", "quic_header_protection_key"].all fun e => x86Edit e id
 #guard !x86Agrees X86_64.code (e := "slh_dsa_sha2_128f") (fuel := 20)
 -- The first wipe a byte early, short, and past the value.
 #guard !x86Set "slh_dsa_sha2_128f" (.add .rdi 64) [.add .rdi 63]
@@ -198,6 +230,48 @@ def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
 -- The tag tested where no wipe reached it, and the branch on it backwards.
 #guard !x86Set "aes" (.callGot (X86_64.dropOf "rind::low::x86_64::aes::AesKey" 0).name) []
 #guard !x86Set "aes" (.je (.here 0)) [.jne (.here 0)]
+-- The same in memory, compared with 1, and through a pointer that is not the value's.
+#guard !x86Set "pbkdf2_secret" (.callGot (X86_64.dropOf "rind::high::pbkdf2::Secret" 0).name) []
+#guard !x86Set "pbkdf2_secret" (.je (.here 0)) [.jne (.here 0)]
+#guard !x86Set "pbkdf2_secret" (.cmp .rbx 0) [.cmp .rbx 1]
+#guard !x86Set "pbkdf2_secret" (.cmp .rbx 0) [.cmp .rcx 0]
+-- The inner key a byte late and from another register, and a tag read past the value.
+#guard !x86Set "quic_header_protection_key" (.lea .rdi .rbx 16) [.lea .rdi .rbx 17]
+#guard !x86Set "quic_header_protection_key" (.lea .rdi .rbx 16) [.lea .rdi .rcx 16]
+#guard !x86Set "quic_header_protection_key" (.tag 16) [.tag 320]
+
+/-! ### Paths that meet
+
+RSA's private key has 1,024 paths through its own drop's five wipes. -/
+
+/-- Whether RSA's glue agrees with its private key's own drop changed. -/
+def x86Rsa (f : List X86_64.Op → List X86_64.Op) : Bool := x86Edit "rsa_key_pair" f (fn := X86_64.rsaPrivate.name)
+
+/-- The same with only the first `a` replaced by `b`. -/
+def x86First (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
+  x86Rsa fun body => body.takeWhile (· ≠ a) ++ b ++ (body.dropWhile (· ≠ a)).drop 1
+
+#guard x86Rsa id
+#guard x86First (.imm .rsi 8) [.imm .rsi 8]
+#guard !x86Agrees X86_64.code (e := "rsa_key_pair") (fuel := 600)
+-- One arm of the first wipe without it, of another length, or with the other arm's routine.
+#guard !x86First (.call X86_64.sse2) []
+#guard !x86First (.call X86_64.avx2) []
+#guard !x86First (.call X86_64.sse2) [.imm .rsi 7, .call X86_64.sse2]
+#guard !x86First (.call X86_64.sse2) [.call X86_64.avx2]
+#guard !x86First (.jne (.here 2)) [.je (.here 2)]
+-- After its `detect_once`, back past the first wipe.
+#guard !x86First (.jmp (.far 1)) [.jmp (.far 5)]
+-- Every AVX2 wipe but the first without a test of the feature word it loaded.
+#guard !x86Rsa fun body => body.take 16 ++ (body.drop 16).filter fun op => op ≠ .mask 0x1003d0 ∧ !(op matches .jne _)
+-- The first wipe a byte late, the last short, and the caller's `rbx` in `r12` on one arm.
+#guard !x86First (.lea .rdi .rbx 7264) [.lea .rdi .rbx 7265]
+#guard !x86First (.imm .rsi 2072) [.imm .rsi 2071]
+#guard !x86First (.pop .rbx) [.pop .r12]
+-- `detect_once` off the ABI's stack alignment two calls deep, and more stack than `Env.stack` allows.
+#guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name) (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
+#guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name)
+  (·.flatMap fun | .push .rax => [.push .rax, .push .rax, .push .rax] | .free => [.free, .free, .free] | op => [op])
 
 /-! ### Accessors -/
 
@@ -206,7 +280,7 @@ def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
 /-- Whether the Ed25519 accessor's paths find its variant, changed as `f` says, in other code. -/
 def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk) : Bool :=
   aarch64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v => let (e, v) := f e v
-    (explore (AArch64.step [] e.size 0) 4 { fn := { name := "", words } }).any (v.found e)
+    (explore (AArch64.step [] e.size 0) 8 { fn := { name := "", words } }).any (v.found e)
 
 #guard armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
 -- cmp w8, #4, and cmp w8, #259, whose low byte is 3.
@@ -235,24 +309,25 @@ def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk
 
 def x86Finds (body : List X86_64.Op) (size : Nat → Nat := id) : Bool :=
   x86_64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v =>
-    (explore (X86_64.step [] (size e.size)) 6 { loc := .fn ⟨"", body⟩ 0 }).any (v.found e)
+    (explore (X86_64.step [] (size e.size)) 10 { loc := .fn ⟨"", body⟩ 0 }).any (v.found e)
 
-#guard x86Finds [.zero, .cmp 3, .lea 8, .cmove, .ret]
--- Another tag, another payload, and a tag past the value.
-#guard !x86Finds [.zero, .cmp 4, .lea 8, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp 3, .lea 1, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp 3, .lea 8, .cmove, .ret] fun _ => 0
+#guard x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
+-- Another tag, another payload, one not of the value, and a tag past the value.
+#guard !x86Finds [.zero, .cmp .rdi 4, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 1, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rsi 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret] fun _ => 0
 -- No null, flags lost to `xor`, no payload, and each other instruction gone.
-#guard !x86Finds [.cmp 3, .lea 8, .cmove, .ret]
-#guard !x86Finds [.cmp 3, .zero, .lea 8, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp 3, .cmove, .ret]
-#guard !x86Finds [.zero, .lea 8, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp 3, .lea 8, .ret]
-#guard !x86Finds [.zero, .cmp 3, .lea 8, .cmove]
+#guard !x86Finds [.cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.cmp .rdi 3, .zero, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 3, .cmove, .ret]
+#guard !x86Finds [.zero, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 8, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove]
 -- The value's pointer lost, the caller's register changed, and a push left behind.
-#guard !x86Finds [.imm .rdi 0, .zero, .cmp 3, .lea 8, .cmove, .ret]
-#guard !x86Finds [.imm .rbx 0, .zero, .cmp 3, .lea 8, .cmove, .ret]
-#guard !x86Finds [.push .rbx, .zero, .cmp 3, .lea 8, .cmove, .ret]
+#guard !x86Finds [.imm .rdi 0, .zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.imm .rbx 0, .zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.push .rbx, .zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
 
 /-! ## The x86_64 encoder -/
 
@@ -266,7 +341,7 @@ def named (labels : Nat → Option Nat) : X86_64.Op → X86_64.Op
 where
   target : X86_64.Target → X86_64.Target
     | .sym _ => .sym "sym"
-    | .here n => .sym s!"at_{(labels n).getD 0}"
+    | .here n | .far n => .sym s!"at_{(labels n).getD 0}"
 
 /-- One instruction of LLVM's listing: its offset and its text without comments. -/
 def instruction (line : String) : Option (Nat × String) := do
@@ -305,7 +380,7 @@ def expected (code : List X86_64.Fun) : Except String (List Nat × List (Nat × 
     let labels := X86_64.offsets f.body
     let base := bytes.length
     for op in f.body do
-      let some (bs, rels) := op.encode (bytes.length - base) labels | throw s!"no encoding in {f.name}"
+      let some (bs, rels) := op.encode (bytes.length - base) f.jump | throw s!"no encoding in {f.name}"
       let stop := bytes.length + bs.length
       match op, bs, rels with
       | .label n, [], [] => unless labels n = some (stop - base) do throw s!"label {n} of {f.name} is elsewhere"

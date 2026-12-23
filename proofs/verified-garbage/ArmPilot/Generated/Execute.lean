@@ -3246,6 +3246,25 @@ def decode_tbl_advsimd_aarch64_instrs_vector_transfer_vector_table (Rd : (BitVec
   let is_tbl : Bool := (op == 0#1)
   (execute_aarch64_instrs_vector_transfer_vector_table d datasize elements is_tbl m n regs)
 
+def execute_aarch64_instrs_branch_conditional_test (bit_pos : Nat) (bit_val : (BitVec 1)) (datasize : Nat) (offset : (BitVec 64)) (t : Nat) : SailM Unit := do
+  let operand ← (( do (X_read t datasize) ) : SailM (BitVec datasize) )
+  let branch_conditional : Bool := true
+  if bit_pos < datasize then pure () else reject
+  if (((operand.extractLsb' bit_pos 1) == bit_val) : Bool)
+  then (BranchTo ((← (PC_read ())) + offset) BranchType_DIR branch_conditional)
+  else (BranchNotTaken BranchType_DIR branch_conditional)
+
+def decode_tbz_aarch64_instrs_branch_conditional_test (Rt : (BitVec 5)) (imm14 : (BitVec 14)) (b40 : (BitVec 5)) (op : (BitVec 1)) (b5 : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let datasize :=
+    if ((b5 == 1#1) : Bool)
+    then 64
+    else 32
+  let bit_pos := (BitVec.toNat (b5 ++ b40))
+  let bit_val : (BitVec 1) := op
+  let offset : (BitVec 64) := (sign_extend (imm14 ++ 0b00#2) 64)
+  (execute_aarch64_instrs_branch_conditional_test bit_pos bit_val datasize offset t)
+
 def execute_aarch64_instrs_vector_transfer_vector_permute_transpose (d : Nat) (datasize : Nat) (esize : Nat) (m : Nat) (n : Nat) (pairs : Nat) (part : Nat) : SailM Unit := do
   let x ← V_read n datasize
   let y ← V_read m datasize
@@ -3569,6 +3588,7 @@ def run : Fields → SailM Unit
   | .ushr Rd Rn o0 o1 immb immh U Q => decode_sshr_advsimd_aarch64_instrs_vector_shift_right_simd Rd Rn o0 o1 immb immh U Q
   | .tbl Rd Rn op len Rm Q => decode_tbl_advsimd_aarch64_instrs_vector_transfer_vector_table Rd Rn op len Rm Q
   | .tbx Rd Rn op len Rm Q => decode_tbl_advsimd_aarch64_instrs_vector_transfer_vector_table Rd Rn op len Rm Q
+  | .tbz Rt imm14 b40 op b5 => decode_tbz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5
   | .trn1 Rd Rn op Rm size Q => decode_trn1_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose Rd Rn op Rm size Q
   | .trn2 Rd Rn op Rm size Q => decode_trn1_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose Rd Rn op Rm size Q
   | .umov Rd Rn imm5 Q => decode_umov_advsimd_aarch64_instrs_vector_transfer_integer_move_unsigned Rd Rn imm5 Q

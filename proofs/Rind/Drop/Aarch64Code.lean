@@ -56,6 +56,29 @@ def aesMode (mode outer inner soft : String) : Fun where
     restore ++ [0xd65f03c0]
   relocs := [call 16 outer, call 24 inner, tail 48 soft]
 
+/-- `mov w1, #n` -/
+def len (n : Nat) : Nat := 0x52800001 + 0x20 * n
+/-- `mov w8, #off` and `add x0, x<n>, x8`, for an offset too large for one `add`. -/
+def far (off : Nat) : Nat := 0x52800008 + 0x20 * off
+def past (n : Nat) : Nat := 0x8b080000 + 0x20 * n
+
+/-- An RSA private key's glue: it calls `outer`, then the key's own drop, and
+wipes its nine other numbers. -/
+def rsa (entry outer : String) : Fun where
+  name := "drop_rsa_" ++ entry
+  words := save ++ [0x94000000, self, 0x94000000] ++
+    [0x91206260, len 520, 0x94000000, 0x91288260, len 520, 0x94000000, 0x9130a260, len 1032, 0x94000000] ++
+    [4144, 4664, 5184, 5704, 6224].flatMap (fun off => [far off, len 520, past 19, 0x94000000]) ++
+    [far 6744, past 19, len 520] ++ restore ++ [0x14000000]
+  relocs := [call 16 outer, call 24 "<rind::mid::rsa_priv::RsaPrivateKey as core::ops::drop::Drop>::drop"] ++
+    [36, 48, 60, 76, 92, 108, 124, 140].map (call · zeroName) ++ [tail 164 zeroName]
+
+/-- An RSA key type's own drop, which wipes its public key. -/
+def rsaDrop (ty : String) : Fun where
+  name := "<" ++ ty ++ " as core::ops::drop::Drop>::drop"
+  words := [far 7296, len 3176, past 0, 0x14000000]
+  relocs := [tail 12 zeroName]
+
 /-- The accessor of a `rind::KeyPair` variant, the address of the payload at
 `off` where the first byte is `k`, or null: `ldrb w8, [x0], #off`,
 `cmp w8, #k`, `csel x0, x0, xzr, eq`, `ret`. -/
@@ -77,12 +100,16 @@ def leaves : List String :=
 /-- Entries that keep a frame to wipe more than once. -/
 def framed : List String :=
   ["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
+   "pbkdf2_secret", "quic_header_protection_key",
    "slh_dsa_sha2_128f", "slh_dsa_sha2_192f", "slh_dsa_sha2_256f",
    "slh_dsa_shake128f", "slh_dsa_shake192f", "slh_dsa_shake256f"]
 
+/-- Entries that keep a frame and call a function that keeps its own. -/
+def nested : List String := ["rsa_decrypting_key", "rsa_key_pair"]
+
 /-- The exported entries of `admin/drop-glue.rs` proven here, and the bytes of
 stack each uses. -/
-def entries : List (String × Nat) := leaves.map (·, 0) ++ framed.map (·, 32)
+def entries : List (String × Nat) := leaves.map (·, 0) ++ framed.map (·, 32) ++ nested.map (·, 64)
 
 /-- Those entries, every function they name but the wipe, and the enums' accessors. -/
 def code : List Fun :=
@@ -101,6 +128,20 @@ def code : List Fun :=
      "<rind::mid::ed25519::SigningKey as core::ops::drop::Drop>::drop",
    twice "hpke_exporter" "<rind::high::hpke::Exporter as core::ops::drop::Drop>::drop"
      "<rind::high::hmac::Keyed as core::ops::drop::Drop>::drop",
+   -- `tbz w8, #0` on the wiped tag, past a `ret` and to the inner key's drop.
+   { name := "drop_pbkdf2_secret",
+     words := save ++ [0x94000000, 0x39400268, 0x36000088] ++ restore ++ [0xd65f03c0, 0x91002260] ++ restore ++ [0x14000000],
+     relocs := [call 16 "<rind::high::pbkdf2::Secret as core::ops::drop::Drop>::drop",
+       tail 52 "<rind::high::hmac::Keyed as core::ops::drop::Drop>::drop"] },
+   { name := "drop_quic_header_protection_key",
+     words := save ++ [0x94000000, 0x39400268, 0x360000a8, 0x91002260] ++ restore ++ [0x14000000, 0x91004260, 0x94000000,
+       0x39404268, 0x340000a8, 0x91008260] ++ restore ++ [0x14000000] ++ restore ++ [0xd65f03c0],
+     relocs := [call 16 "<rind::aead::quic::Key as core::ops::drop::Drop>::drop",
+       tail 40 "<rind::mid::chacha20::ChaCha20 as core::ops::drop::Drop>::drop",
+       call 48 "<rind::low::aarch64::aes::AesKey as core::ops::drop::Drop>::drop",
+       tail 72 "<rind::low::aarch64::vpaes_armv8::VpaesKey as core::ops::drop::Drop>::drop"] },
+   rsa "decrypting_key" "<rind::high::oaep::DecryptingKey as core::ops::drop::Drop>::drop",
+   rsa "key_pair" "<rind::high::signature::rsa::KeyPair as core::ops::drop::Drop>::drop",
    slh "sha2_128f" 32,
    slh "sha2_192f" 48,
    slh "sha2_256f" 64,
@@ -221,6 +262,17 @@ def code : List Fun :=
      words := [0x52802401, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::mid::ed25519::SigningKey as core::ops::drop::Drop>::drop",
      words := [0x52801901, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::high::pbkdf2::Secret as core::ops::drop::Drop>::drop",
+     words := [len 168, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::aead::quic::Key as core::ops::drop::Drop>::drop",
+     words := [len 304, 0x14000000], relocs := [tail 4 zeroName] },
+   rsaDrop "rind::high::oaep::DecryptingKey",
+   rsaDrop "rind::high::signature::rsa::KeyPair",
+   -- `p0`, `q0` and the primes' bit lengths, then its own copy of the public key.
+   { name := "<rind::mid::rsa_priv::RsaPrivateKey as core::ops::drop::Drop>::drop",
+     words := save.take 3 ++ [far 7264, 0xaa0003f3, len 8, past 0, 0x94000000] ++
+       [7272, 7280, 7288].flatMap (fun off => [far off, len 8, past 19, 0x94000000]) ++ [self, len 2072] ++ restore ++ [0x14000000],
+     relocs := [28, 44, 60, 76].map (call · zeroName) ++ [tail 96 zeroName] },
    accessor "ecdsa_p256" 0 8,
    accessor "ecdsa_p384" 1 8,
    accessor "ecdsa_p521" 2 8,
@@ -249,14 +301,14 @@ def certified (e : String) : Option (Fun × Glue) := do
 /-- The paths found over Sail's decoder are exactly the ones admin/drop-glue
 lifts from the same bytes, which `admin/prove` compares with the certificate. -/
 theorem agrees : entries.all (fun (e, room) => (certified e).any fun (f, g) =>
-    g.wipes == .whole && room < 2 ^ 64 && paths (step code g.size room) 20 { fn := f } == some g.paths) = true := by
+    g.wipes == .whole && room < 2 ^ 64 && paths (step code g.size room) 200 { fn := f } == some g.paths) = true := by
   decide +kernel
 
 /-- Every variant of every enum certified has an accessor whose paths find it,
 in the bytes that `admin/drop-glue` reads the variant's tag and payload from. -/
 theorem variants_agree : aarch64Enums.all (fun e => e.variants.all fun v =>
     (code.find? (·.name == e.accessor v)).any fun f =>
-      (explore (step code e.size 0) 4 { fn := f }).any (v.found e)) = true := by decide +kernel
+      (explore (step code e.size 0) 8 { fn := f }).any (v.found e)) = true := by decide +kernel
 
 /-- Called at its symbol in any image that loads `code`, with the stack it
 uses apart from its value, each entry returns to its caller with every byte of

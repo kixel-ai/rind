@@ -289,9 +289,9 @@ establishes, and what it does not:
   cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
   They rest on `admin/drop-glue`'s own model of each instruction, but for
-  [`rind::KeyPair`'s 20 accessors and 41 of the
+  [`rind::KeyPair`'s 20 accessors and 45 of the
   entries](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas),
-  those of Ed25519, SLH-DSA `f`, HPKE exporter and AES keys among them, which
+  those of Ed25519, RSA, SLH-DSA `f`, HPKE exporter and AES keys among them, which
   are proven on Arm's Sail model and on Kraken.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every

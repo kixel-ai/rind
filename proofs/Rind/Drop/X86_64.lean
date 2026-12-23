@@ -9,6 +9,8 @@ import VerifiedGarbage.Proof.Framework.Mem
 
 `step` runs one `Op` on symbolic registers, stack and feature word, follows
 calls into the glue's own functions, and refuses any use it does not list.
+Paths meet at each load of the feature word: what they found of the last one
+says nothing of the next.
 `sound` proves it over Kraken's `step1`, for every program and layout that
 holds the functions.
 
@@ -170,6 +172,7 @@ inductive Test where
 inductive Loc where
   | fn (f : Fun) (i : Nat)
   | leaf (avx : Bool)
+  deriving DecidableEq
 
 /-- A point on a path: the masks its feature word was found to have, and what
 it found of the value and did to it. -/
@@ -183,6 +186,20 @@ structure Sym where
   facts : List Fact := []
   effects : List Effect := []
 
+def allRegs : List Reg64 := [.rax, .rcx, .rdx, .rbx, .rsp, .rbp, .rsi, .rdi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15]
+
+instance : Same Sym where
+  same s t := s.loc = t.loc && s.effects = t.effects && s.stack = t.stack && s.flags = t.flags && s.has = t.has &&
+    s.facts = t.facts && allRegs.all fun r => s.regs r = t.regs r
+  eq {s t} h := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+    obtain ⟨⟨⟨⟨⟨⟨loc, effects⟩, stack⟩, flags⟩, has⟩, facts⟩, regs⟩ := h
+    cases s
+    cases t
+    simp only at loc effects stack flags has facts regs
+    simp only [Sym.mk.injEq]
+    exact ⟨loc, funext fun r => regs r (by cases r <;> simp [allRegs]), stack, flags, has, facts, effects⟩
+
 def Sym.set (s : Sym) (r : Reg64) (v : Val) : Sym := { s with regs := fun q => if q = r then v else s.regs q }
 
 /-- `s` with a new feature word: nothing says anything of the last one. -/
@@ -190,7 +207,7 @@ def Sym.renew (s : Sym) : Sym :=
   { s with regs := fun r => (s.regs r).forget, stack := s.stack.map Val.forget, flags := none, has := [] }
 
 def goto (code : List Fun) (f : Fun) : Target → Option Loc
-  | .here n => (f.body.findIdx? (· = .label n)).map (.fn f <| · + 1)
+  | .here n | .far n => (f.body.findIdx? (· = .label n)).map (.fn f <| · + 1)
   | .sym name =>
     if name = sse2 then some (.leaf false)
     else if name = avx2 then some (.leaf true)
@@ -216,10 +233,10 @@ def Sym.wipe (s : Sym) (off n : Nat) : Sym :=
     regs := fun r => if r ∈ saved then s.regs r else .junk
     flags := none, effects := s.effects ++ [.wipe [] off (.const n)] }
 
-/-- The byte `r` points at: where it is in the value, and whether it was wiped. -/
-def Sym.load (size : Nat) (s : Sym) (r : Reg64) : Option (Nat × Bool) := do
+/-- The byte `n` past where `r` points: where it is in the value, and whether it was wiped. -/
+def Sym.load (size : Nat) (s : Sym) (r : Reg64) (n : Nat) : Option (Nat × Bool) := do
   let off ← (s.regs r).offset
-  return (off, ← wiped size off s.effects)
+  return (off + n, ← wiped size (off + n) s.effects)
 
 /-- One instruction, or one wipe. The AVX2 one needs a mask that found AVX and AVX2 (`List.any`,
 as deciding `∃ k ∈ s.has` would try every 32-bit `k`). -/
@@ -248,7 +265,8 @@ def step (code : List Fun) (size : Nat) (s : Sym) : Option (Next Sym) :=
     | none => none
     | some op => match op with
       | .label _ => on s
-      | .load name => if name = features then on (s.renew.set .rax .word) else none
+      | .load name =>
+        if name = features then some (.meet { s.renew.set .rax .word with loc := .fn f (i + 1) }) else none
       | .imm d n => if d = .rsp then none else on (s.set d (.const n))
       | .mov d q => if d = .rsp ∨ q = .rsp then none else on (s.set d (s.regs q))
       | .test =>
@@ -281,11 +299,13 @@ def step (code : List Fun) (size : Nat) (s : Sym) : Option (Next Sym) :=
         | .sym name => if r = .rsp then none else jump name
         | _ => none
       | .call name =>
-        -- The ABI's stack alignment too.
-        if name = detect ∧ s.stack.length % 2 = 1 ∧ s.stack.length < 8 then
-          let t := s.renew
-          on ({ t with regs := fun r => if r ∈ saved then t.regs r else .junk }.set .rax .word)
-        else none
+        if name = detect then
+          -- The ABI's stack alignment too.
+          if s.stack.length % 2 = 1 ∧ s.stack.length < 8 then
+            let t := s.renew
+            on ({ t with regs := fun r => if r ∈ saved then t.regs r else .junk }.set .rax .word)
+          else none
+        else call name
       | .callGot name => call name
       | .callReg r =>
         match s.regs r with
@@ -293,16 +313,20 @@ def step (code : List Fun) (size : Nat) (s : Sym) : Option (Next Sym) :=
         | _ => none
       | .loadGot d name => if d = .rsp then none else on (s.set d (.sym name))
       | .zero => on ({ s with flags := none }.set .rax (.const 0))
-      | .cmp k =>
-        match s.load size .rdi with
-        | some (off, false) => on { s with flags := some (.byte off k) }
-        | _ => none
-      | .tag =>
-        match s.load size .rbx with
+      | .cmp r k =>
+        match s.load size r 0 with
+        | some (off, z) =>
+          if r = .rsp then none else on { s with flags := some (if z then .known (k = 0) else .byte off k) }
+        | none => none
+      | .tag off =>
+        match s.load size .rbx off with
         | some (_, true) => on (s.set .rax (.const 0))
         | _ => none
       | .cmpTag _ => none
-      | .lea off => if s.regs .rdi = .init .rdi then on (s.set .rcx (.field off)) else none
+      | .lea d r n =>
+        match (s.regs r).offset with
+        | some off => if d = .rsp ∨ r = .rsp then none else on (s.set d (.field (off + n)))
+        | none => none
       | .cmove => do
         let test ← s.flags
         let after (z : Bool) : Sym :=
@@ -395,8 +419,8 @@ theorem _root_.Rind.X86_64.Ground.Backed.mono {d d' : DataMem} {x : Addr} {n : N
 theorem goto_at (load : Loaded p env code) {f : Fun} {k : Nat} (hf : f ∈ code)
     (at' : Placed p f k) {t : Target} {loc : Loc}
     (h : goto code f t = some loc) : ∃ pc, At p (t.label f.name) pc ∧ loc.At p code pc := by
-  cases t with
-  | here n =>
+  have label {n : Nat} (h : (f.body.findIdx? (· = .label n)).map (.fn f <| · + 1) = some loc) :
+      ∃ pc, At p (place f.name n) pc ∧ loc.At p code pc := by
     obtain ⟨i, found, rfl⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨lt, is, _⟩ := List.findIdx?_eq_some_iff_getElem.mp found
     have here : p[k + i]? = some (.label (place f.name n)) := by
@@ -405,6 +429,8 @@ theorem goto_at (load : Loaded p env code) {f : Fun} {k : Nat} (hf : f ∈ code)
         of_decide_eq_true is, Option.map_some]
       rfl
     exact ⟨_, label_at here, hf, k, at', rfl⟩
+  cases t with
+  | here n | far n => exact label h
   | sym name =>
     simp only [goto] at h
     split at h
@@ -753,13 +779,13 @@ theorem Core.back (ready : Ready p env code a ra m₀ size) {z : MachineState} (
 
 /-- A byte of the value. -/
 theorem Rel.load (ready : Ready p env code a ra m₀ size) (r : Rel p env code a m₀ size w m s ⟨b, pc⟩) {q : Reg64} (nq : q ≠ .rsp)
-    {off : Nat} {z : Bool} (h : s.load size q = some (off, z)) : Backed b.dmem (gpr b q) 1 ∧
-      m (gpr b q) = if z then 0 else m₀ (gpr a .rdi + BitVec.ofNat 64 off) := by
+    {n off : Nat} {z : Bool} (h : s.load size q n = some (off, z)) : Backed b.dmem (gpr b q + BitVec.ofNat 64 n) 1 ∧
+      m (gpr b q + BitVec.ofNat 64 n) = if z then 0 else m₀ (gpr a .rdi + BitVec.ofNat 64 off) := by
   simp only [Sym.load, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
     Prod.mk.injEq] at h
   obtain ⟨_, ptr, _, known, rfl, rfl⟩ := h
   obtain ⟨lt, is⟩ := run_wiped r.bounded known (fun _ _ => 0) (gpr a .rdi) m₀
-  rw [(r.regs q nq).offset ptr]
+  rw [(r.regs q nq).offset ptr, BitVec.add_assoc, ← BitVec.ofNat_add]
   refine ⟨(Backed.part ready.value (by omega) (by decide)).mono r.ext, (r.frame _ (ready.clear _ ?_)).trans is⟩
   rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat]
   exact Nat.lt_of_le_of_lt (Nat.mod_le ..) lt
@@ -887,7 +913,7 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ siz
     next name ok =>
     subst ok
     obtain ⟨q, at', mapped, _⟩ := ready.features
-    refine run_load hd at' r.bytes (mapped.mono r.ext) ⟨_, .head _, m.readW q.toBitVec 32, m, ?_⟩
+    refine run_load hd at' r.bytes (mapped.mono r.ext) ⟨m.readW q.toBitVec 32, m, ?_⟩
     refine Rel.set (s := s.renew) (pc := addr p k) (r.renew (r.static q at')) next (by decide) ?_
     simp only [Val.Holds]
     exact BitVec.setWidth_setWidth_of_le _ (by decide)
@@ -1004,9 +1030,22 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ siz
     obtain ⟨pc', there, v⟩ := v
     exact run_jmpReg hd v ⟨_, .head _, _, _, r.move (enter load here to there)⟩
   · -- call
+    split at e
+    rotate_left
+    · next name other =>
+      split at e <;> try contradiction
+      next dep =>
+      rw [Nat.not_le] at dep
+      obtain ⟨loc', to, e⟩ := Option.map_eq_some_iff.mp e
+      cases e
+      obtain ⟨pc', at', there⟩ := goto_at load hf at₀ to
+      exact run_call hd at' r.bytes (r.pushes ready dep) fun d bytes ext =>
+        .done _ ⟨_, .head _, w, _, r.push ready dep (v := .link f (i + 1)) ⟨_, next, rfl⟩ bytes ext there⟩
+    next name is' =>
+    subst is'
     split at e <;> cases e
-    next name ok =>
-    obtain ⟨rfl, odd, dep⟩ := ok
+    next ok =>
+    obtain ⟨odd, dep⟩ := ok
     obtain ⟨q, at', contract⟩ := load.detect
     obtain ⟨old, apart⟩ := r.pushed ready dep (x := (addr p (k + 1)).toBitVec)
     have top : gpr b .rsp - 8 = slot a (s.stack.length + 1) := by rw [hr, slot_succ]
@@ -1116,13 +1155,17 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ siz
       (r.flag (t := none) r.loc nofun) next (by decide) rfl
   · -- cmp
     split at e <;> try contradiction
-    next n off held =>
-    cases e
-    obtain ⟨mapped, byte⟩ := r.load ready (by decide) held
+    next q k' _ off z held =>
+    split at e <;> cases e
+    next ne =>
+    obtain ⟨mapped, byte⟩ := r.load ready ne held
+    rw [show gpr b q + BitVec.ofNat 64 0 = gpr b q from BitVec.add_zero _] at mapped byte
     refine run_cmp hd r.bytes mapped fun st hz => ⟨_, .head _, _, _, r.flag next ?_⟩
     rintro _ ⟨⟩
     rw [hz, byte]
-    rfl
+    cases z
+    · rfl
+    · exact Bool.eq_iff_iff.mpr (beq_iff_eq.trans (eq_comm.trans decide_eq_true_iff.symm))
   · -- tag
     split at e <;> try contradiction
     next held =>
@@ -1133,12 +1176,13 @@ theorem sound (load : Loaded p env code) (ready : Ready p env code a ra m₀ siz
     rfl
   · contradiction
   · -- lea
+    split at e <;> try contradiction
     split at e <;> cases e
-    next off ptr =>
-    refine run_lea hd ⟨_, .head _, _, _, r.set next (by decide) ?_⟩
-    have := r.regs .rdi (by decide)
-    rw [ptr] at this
-    exact congrArg (· + _) this
+    next off ptr ne =>
+    rw [not_or] at ne
+    refine run_lea hd ⟨_, .head _, _, _, r.set next ne.1 ?_⟩
+    simp only [Val.Holds]
+    rw [(r.regs _ ne.2).offset ptr, BitVec.add_assoc, ← BitVec.ofNat_add]
   · -- cmove
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at e
     obtain ⟨u, flag, rfl⟩ := e
