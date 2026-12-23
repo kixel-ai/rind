@@ -17,14 +17,16 @@ once.
 @[expose] public section
 namespace Rind.X86_64.Ground
 
-/-- The address the linker gives each name, the symbols the code names, the
-immutable statics whose words the source instructions carry, and whether
-the code moves the stack pointer. -/
-structure Linkage where
-  addr : String → VG.Addr
+/-- What code asks of its linkage: the symbols it names, the immutable statics
+whose words its instructions carry, and whether it moves the stack pointer. -/
+structure Needs where
   symbols : List String := []
   statics : List (String × List (BitVec 64)) := []
   stack : Bool := false
+
+/-- Those needs with the address the linker gives each name. -/
+structure Linkage extends Needs where
+  addr : String → VG.Addr
 
 def Linkage.regions (L : Linkage) : List VG.Region := VG.Abi.constRegions L.addr L.statics
 

@@ -3,7 +3,8 @@
 - [Foundations/Isa/](../Foundations/Isa/README.md) holds the unaudited x86_64
   leakage observer and the Linux x86_64 encoding check.
 - [Rind/X86_64/Kraken/](../Rind/X86_64/Kraken/) holds the refinement proofs,
-  including SIMD steps, RIP-relative static loads and both inline comparisons.
+  including SIMD steps, RIP-relative static loads and the routines bound to
+  their linked text.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
   `Explore.lean` follows a symbolic machine down every path, `Aarch64.lean`
   and `X86_64.lean` are its two machines (`X86_64Ops.lean` steps Kraken's

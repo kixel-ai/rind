@@ -57,6 +57,7 @@ inductive Edge (base : DataMem) [Kraken.Labels] (p : Std.Rco Int64) :
         { s with vg := s.vg.setReg d v } p.upper
   | jump (s : State) (off : Int64) :
       Edge base p (.regular .W64 .W64 (.jmp (.rel (.int64 off)))) s [] s (p.upper + off)
+  | nop (s : State) (size : Nat) : Edge base p (.regular .W64 .W64 (.nop size)) s [] s p.upper
   | access {j} {s : State} {a t pc} (op : AccessOp j)
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
         Transfer p (run j k p) a (Result k t pc)) :
@@ -97,6 +98,7 @@ theorem Edge.step [Kraken.Labels] (edge : Edge base p j s tr t pc)
     simp only [run, Instr.interp, Operation.interp, rcx, Kraken.Labels.label!_of_label? hl]
     split <;> exact ⟨rfl, rfl, fun _ => id, h⟩
   | jump => exact ⟨Int64.ofBitVec_toBitVec _, rfl, fun _ => id, h⟩
+  | nop => exact ⟨rfl, rfl, fun _ => id, h⟩
   | @branch c code label target s b hc hl test =>
     simp only [run, Instr.interp, Operation.interp, h.cc _ _ hc _ test,
       Kraken.Labels.label!_of_label? hl]

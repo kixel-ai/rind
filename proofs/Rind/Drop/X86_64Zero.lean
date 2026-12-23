@@ -1,6 +1,6 @@
 module
 public import Rind.Drop.X86_64
-public import Rind.X86_64.Kraken.Routine
+public import Rind.X86_64.Kraken.Places
 public import RindIsa.X86_64.Zero
 import VerifiedGarbage.Proof.Framework.Inline
 import VerifiedGarbage.Proof.Framework.Mem
@@ -17,57 +17,19 @@ theorem is about. So `Loaded` assumes neither.
 namespace Rind.Drop.X86_64
 open VG Rind.X86_64 Rind.X86_64.Ground
 
-/-- Where code stands in a program, whatever its execution does. -/
-inductive Lies (p : Program) [Kraken.WellFormedLayout p] : VG.Prog isa → Int64 → Int64 → Prop
-  | block {items start stop} (at' : Block { addr := fun _ => 0 } p start items stop)
-      (still : items.all (fun i => !isa.writesSp i) = true) : Lies p (.block items) start stop
-  | seq {x y start mid stop} (a : Lies p x start mid) (b : Lies p y mid stop) : Lies p (.seq x y) start stop
-  | ite {c x y start yes no stop} (test : Ground.Test p c start yes no) (a : Lies p x yes stop) (b : Lies p y no stop) :
-      Lies p (.ite c x y) start stop
-  | loop {x c start mid stop} (body : Lies p x start mid) (test : Ground.Test p c mid start stop) :
-      Lies p (.loop x c) start stop
+/-- Where a wipe stands in a program. It names no symbol and leaves the stack alone. -/
+abbrev Stands (p : Program) [Kraken.WellFormedLayout p] := Places { addr := fun _ => 0 } p
 
 variable {p : Program} [Kraken.WellFormedLayout p]
 
-theorem Lies.path {base : DataMem} {c : VG.Prog isa} {s t : State} {l : List Leak} (e : Exec isa c s l t) :
-    ∀ {start stop}, Lies p c start stop → ∃ m, Path base p start s m stop t := by
-  have plain (s : State) : Linkage.Holds { addr := fun _ => 0 } base s := by
+theorem stands_path {c : VG.Prog isa} {start stop : Int64} (at' : Stands p c start stop) (free : c.calls = [])
+    (still : c.all (fun i => !isa.writesSp i) = true) {base : DataMem} {s t : State} {l : List Leak}
+    (e : Exec isa c s l t) : ∃ m, Path base p start s m stop t := by
+  have plain : Linkage.Holds { addr := fun _ => 0 } base s := by
     constructor <;> intro _ <;> (try intro h) <;> contradiction
-  induction e with
-  | block e =>
-    rintro _ _ ⟨⟩
-    next still at' =>
-    obtain ⟨m, run, _⟩ := execBlock_retrace (f := addrs) (f' := leaks) (fun _ h s => (leaks_quiet h s).symm) e
-    obtain ⟨m, path, _⟩ := at'.path (plain _) (.still still _) run
-    exact ⟨m, path⟩
-  | seq _ _ iha ihb =>
-    rintro _ _ ⟨⟩
-    next a b =>
-    obtain ⟨_, x⟩ := iha a
-    obtain ⟨_, y⟩ := ihb b
-    exact ⟨_, x.seq y⟩
-  | iteT test _ ih =>
-    rintro _ _ ⟨⟩
-    next at' a _ =>
-    obtain ⟨_, x⟩ := ih a
-    exact ⟨_, (at'.path (bit := true) test).seq x⟩
-  | iteF test _ ih =>
-    rintro _ _ ⟨⟩
-    next at' _ b =>
-    obtain ⟨_, x⟩ := ih b
-    exact ⟨_, (at'.path (bit := false) test).seq x⟩
-  | loopExit _ test ih =>
-    rintro _ _ ⟨⟩
-    next body at' =>
-    obtain ⟨_, x⟩ := ih body
-    exact ⟨_, x.seq (at'.path (bit := false) test)⟩
-  | loopNext _ test _ iha ihb =>
-    rintro _ _ ⟨⟩
-    next body at' =>
-    obtain ⟨_, x⟩ := iha body
-    obtain ⟨_, y⟩ := ihb (.loop body at')
-    exact ⟨_, x.seq ((at'.path (bit := true) test).seq y)⟩
-  | call | frame | icall | icallNext => rintro _ _ ⟨⟩
+  obtain ⟨_, e, _⟩ := Exec.retrace (f := addrs) (f' := leaks) (fun _ h s => (leaks_quiet h s).symm) e
+  obtain ⟨m, run⟩ := at'.follow free (.inl still) e
+  exact ⟨m, at'.path plain run⟩
 
 /-! ## The code -/
 
@@ -104,56 +66,69 @@ private theorem addr_label {l : String} {k : Nat} (h : p[k]? = some (.label l)) 
   rw [addr, p.toExecutable.addrOf_succ hc]
   simp
 
+private theorem test_at {c : Rind.X86_64.Cond} {code : CondCode} {l : String} {k : Nat} {yes no : Int64}
+    (h : p[k]? = some (.instr (.regular .W64 .W64 (.jcc code l)))) (hc : cc c = some code) (to : At p l yes)
+    (next : no = addr p (k + 1)) : Ground.Test p c false (addr p k) yes no := by
+  intro base s bit e
+  letI := p.toExecutable.labels
+  subst next
+  rw [Bool.xor_false]
+  exact .one h (.branch hc to e)
+
 /-- A run of instructions that `translate` covers. -/
-private theorem lies_block {items : List Rind.X86_64.Instr} (still : items.all (fun i => !isa.writesSp i) = true)
-    (covered : items.all (fun i => (translate i).isSome) = true) : ∀ {k : Nat},
-    (∀ (i : Nat) d, (items.map ast)[i]? = some d → p[k + i]? = some d) →
-    Lies p (.block items) (addr p k) (addr p (k + items.length)) := by
-  intro k h
-  refine .block ?_ still
-  clear still
+private theorem block_at {items : List Rind.X86_64.Instr} {k : Nat}
+    (covered : items.all (fun i => (translate i).isSome) = true)
+    (h : ∀ (i : Nat) d, (items.map ast)[i]? = some d → p[k + i]? = some d) :
+    Block { addr := fun _ => 0 } p (addr p k) items (addr p (k + items.length)) := by
   induction items generalizing k with
-  | nil => exact .nil
+  | nil => intro _ _ _ _ _ _ r; cases r; exact .nil
   | cons i items ih =>
+    intro _ _ _ _ _ holds r
     simp only [List.all_cons, Bool.and_eq_true] at covered
     obtain ⟨j, tr⟩ := Option.isSome_iff_exists.mp covered.1
     have here : p[k]? = some (.instr j.val) := h 0 _ (by simp [ast, tr])
-    have rest := ih covered.2 (k := k + 1) fun i d hd => by
-      rw [show k + 1 + i = k + (i + 1) by omega]
-      exact h (i + 1) d (by simpa using hd)
+    have rest : Block { addr := fun _ => 0 } p (addr p (k + 1)) items (addr p (k + 1 + items.length)) :=
+      ih covered.2 fun i d hd => by
+        rw [show k + 1 + i = k + (i + 1) by omega]
+        exact h (i + 1) d (by simpa using hd)
     rw [show k + 1 + items.length = k + (i :: items).length by simp only [List.length_cons]; omega] at rest
-    exact .cons (.plain tr) here rest
+    cases r with
+    | cons e kept tail =>
+      letI := p.toExecutable.labels
+      exact .seq (.one here ((Placed.plain tr).edge holds e kept)) (rest (holds.exec e) tail)
 
-private theorem lies_phase {n : Nat} {store : VG.X86_64.Instr} {again done : String} {k : Nat}
+private def phase_at {n : Nat} {store : VG.X86_64.Instr} {again done : String} {k : Nat}
     (covered : [(.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n))) : Rind.X86_64.Instr), .vg store,
       .vg (.alu .add .rdi (.imm (BitVec.ofNat 32 n))), .vg (.alu .sub .rsi (.imm (BitVec.ofNat 32 n)))].all
-      (fun i => (translate i).isSome && !isa.writesSp i) = true)
+      (fun i => (translate i).isSome) = true)
     (h : ∀ (i : Nat) d, (phaseCode n store again done)[i]? = some d → p[k + i]? = some d) :
-    Lies p (Zero.phase n store).prog (addr p k) (addr p (k + 9)) := by
-  simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at covered
-  obtain ⟨⟨c, c'⟩, ⟨s, s'⟩, ⟨a, a'⟩, d, d'⟩ := covered
+    Stands p (Zero.phase n store).prog (addr p k) (addr p (k + 9)) :=
   have loop := addr_label (h 2 _ rfl)
   have fin := addr_label (h 8 _ rfl)
-  have back : Ground.Test p (.vg .ae) (addr p (k + 7)) (addr p (k + 3)) (addr p (k + 9)) :=
-    ⟨k + 7, .nc, again, h 7 _ rfl, rfl, label_at (h 2 _ rfl), rfl, fin⟩
-  have skip : Ground.Test p (.vg .b) (addr p (k + 1)) (addr p (k + 9)) (addr p (k + 3)) :=
-    ⟨k + 1, .c, done, h 1 _ rfl, rfl, label_at (h 8 _ rfl), rfl, loop⟩
   have cmp (j : Nat) (hj : p[j]? = some (ast (.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n)))))) :
-      Lies p (Zero.phase n store).test (addr p j) (addr p (j + 1)) :=
-    lies_block (by simp [c']) (by simp [c]) fun i d hd => by
-      cases i with
-      | zero => simp only [List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at hd; exact hd ▸ hj
-      | succ i => simp at hd
-  have step : Lies p (Zero.phase n store).step (addr p (k + 3)) (addr p (k + 6)) :=
-    lies_block (k := k + 3) (by simp [s']) (by simp [s, a, d]) fun i d hd => by
-      match i with
-      | 0 => simp only [List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at hd; exact hd ▸ h 3 _ rfl
-      | 1 => simp only [List.map_cons, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hd
-             exact hd ▸ h 4 _ rfl
-      | 2 => simp only [List.map_cons, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hd
-             exact hd ▸ h 5 _ rfl
-      | i + 3 => simp at hd
-  exact .seq (cmp k (h 0 _ rfl)) (.ite skip (.block .nil rfl) (.loop (.seq step (cmp (k + 6) (h 6 _ rfl))) back))
+      Block { addr := fun _ => 0 } p (addr p j) [.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n)))] (addr p (j + 1)) :=
+    block_at (by simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at covered ⊢; exact covered.1)
+      fun i d hd => by
+        cases i with
+        | zero => simp only [List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at hd; exact hd ▸ hj
+        | succ i => simp at hd
+  have step : Block { addr := fun _ => 0 } p (addr p (k + 3)) [.vg store,
+      .vg (.alu .add .rdi (.imm (BitVec.ofNat 32 n))), .vg (.alu .sub .rsi (.imm (BitVec.ofNat 32 n)))]
+      (addr p (k + 6)) :=
+    block_at (k := k + 3) (by simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at covered ⊢; exact covered.2)
+      fun i d hd => by
+        match i with
+        | 0 => simp only [List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at hd; exact hd ▸ h 3 _ rfl
+        | 1 => simp only [List.map_cons, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hd
+               exact hd ▸ h 4 _ rfl
+        | 2 => simp only [List.map_cons, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hd
+               exact hd ▸ h 5 _ rfl
+        | i + 3 => simp at hd
+  .seq (.block (cmp k (h 0 _ rfl))) <|
+    .ite false (test_at (h 1 _ rfl) rfl (label_at (h 8 _ rfl)) loop)
+      (.block fun _ r => by cases r; exact .nil) <|
+      .loop (fun _ _ => .nil) false (.seq (.block step) (.block (cmp (k + 6) (h 6 _ rfl))))
+        (test_at (h 7 _ rfl) rfl (label_at (h 2 _ rfl)) fin)
 
 /-! ## The contract -/
 
@@ -280,28 +255,30 @@ private theorem within {code before part after : Program} {k : Nat} (eq : code =
   rwa [eq, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, List.getElem?_append_left lt]
 
 /-- `Zero.prog avx` is `leaf avx` between its label and its `ret`. -/
-private theorem leaf_lies {avx : Bool} {k : Nat} (h : ∀ (i : Nat) d, (leaf avx)[i]? = some d → p[k + i]? = some d) :
-    Lies p (Zero.prog avx) (addr p (k + 1)) (addr p (k + if avx then 31 else 30)) := by
+private def leaf_at {avx : Bool} {k : Nat} (h : ∀ (i : Nat) d, (leaf avx)[i]? = some d → p[k + i]? = some d) :
+    Stands p (Zero.prog avx) (addr p (k + 1)) (addr p (k + if avx then 31 else 30)) := by
   cases avx with
   | false =>
-    refine .seq (mid := addr p (k + 3)) (lies_block (k := k + 1) rfl rfl
-        (within (before := (leaf false).take 1) (after := (leaf false).drop 3) rfl h)) <|
-      .seq (mid := addr p (k + 12)) (lies_phase (k := k + 3) rfl
-        (within (before := (leaf false).take 3) (after := (leaf false).drop 12) rfl h)) <|
-      .seq (mid := addr p (k + 21)) (lies_phase (k := k + 12) rfl
-        (within (before := (leaf false).take 12) (after := (leaf false).drop 21) rfl h)) <|
-      .seq (mid := addr p (k + 30)) (lies_phase (k := k + 21) rfl
-        (within (before := (leaf false).take 21) (after := (leaf false).drop 30) rfl h)) (.block .nil rfl)
+    refine .seq (m := addr p (k + 3)) (.block ?_) <| .seq (m := addr p (k + 12)) ?_ <|
+      .seq (m := addr p (k + 21)) ?_ <| .seq (m := addr p (k + 30)) ?_ <| .block fun _ r => by cases r; exact .nil
+    · refine block_at (k := k + 1) ?_ ?_
+      · rfl
+      · exact within (before := (leaf false).take 1) (after := (leaf false).drop 3) rfl h
+    · exact phase_at (k := k + 3) rfl (within (before := (leaf false).take 3) (after := (leaf false).drop 12) rfl h)
+    · exact phase_at (k := k + 12) rfl (within (before := (leaf false).take 12) (after := (leaf false).drop 21) rfl h)
+    · exact phase_at (k := k + 21) rfl (within (before := (leaf false).take 21) (after := (leaf false).drop 30) rfl h)
   | true =>
-    refine .seq (mid := addr p (k + 3)) (lies_block (k := k + 1) rfl rfl
-        (within (before := (leaf true).take 1) (after := (leaf true).drop 3) rfl h)) <|
-      .seq (mid := addr p (k + 12)) (lies_phase (k := k + 3) rfl
-        (within (before := (leaf true).take 3) (after := (leaf true).drop 12) rfl h)) <|
-      .seq (mid := addr p (k + 21)) (lies_phase (k := k + 12) rfl
-        (within (before := (leaf true).take 12) (after := (leaf true).drop 21) rfl h)) <|
-      .seq (mid := addr p (k + 30)) (lies_phase (k := k + 21) rfl
-        (within (before := (leaf true).take 21) (after := (leaf true).drop 30) rfl h)) <|
-      lies_block (k := k + 30) rfl rfl (within (before := (leaf true).take 30) (after := (leaf true).drop 31) rfl h)
+    refine .seq (m := addr p (k + 3)) (.block ?_) <| .seq (m := addr p (k + 12)) ?_ <|
+      .seq (m := addr p (k + 21)) ?_ <| .seq (m := addr p (k + 30)) ?_ <| .block ?_
+    · refine block_at (k := k + 1) ?_ ?_
+      · rfl
+      · exact within (before := (leaf true).take 1) (after := (leaf true).drop 3) rfl h
+    · exact phase_at (k := k + 3) rfl (within (before := (leaf true).take 3) (after := (leaf true).drop 12) rfl h)
+    · exact phase_at (k := k + 12) rfl (within (before := (leaf true).take 12) (after := (leaf true).drop 21) rfl h)
+    · exact phase_at (k := k + 21) rfl (within (before := (leaf true).take 21) (after := (leaf true).drop 30) rfl h)
+    · refine block_at (k := k + 30) ?_ ?_
+      · rfl
+      · exact within (before := (leaf true).take 30) (after := (leaf true).drop 31) rfl h
 
 /-- A program that holds the release wipe `leaf avx` meets its contract. -/
 theorem leaf_wipes {avx : Bool} (held : ∃ k : Nat, ∀ (i : Nat) d, (leaf avx)[i]? = some d → p[k + i]? = some d) :
@@ -310,7 +287,7 @@ theorem leaf_wipes {avx : Bool} (held : ∃ k : Nat, ∀ (i : Nat) d, (leaf avx)
   refine ⟨_, label_at (held 0 _ rfl), fun s ra m called value apart => ?_⟩
   have rel := stateOf_matches called.bytes value
   obtain ⟨t, l, run, mem, _⟩ := Zero.correct avx (stateOf s m) rfl
-  obtain ⟨_, path⟩ := (leaf_lies held).path (base := s.dmem) run
+  obtain ⟨_, path⟩ := stands_path (leaf_at held) (by cases avx <;> rfl) (by cases avx <;> rfl) (base := s.dmem) run
   have same := zero_kept run
   have reg' (r : VG.X86_64.Reg) (hr : Kept r = true) : t.vg.gpr r = gpr s (reg r) := by
     have : t.vg.gpr r = (stateOf s m).vg.gpr r := by simpa only [kept, hr, ↓reduceIte] using congrFun same r
