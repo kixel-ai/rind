@@ -741,6 +741,28 @@ end
 #guard_msgs in
 #print axioms rsa_pss_sha256_verify_spec
 
+/-- info: rind.mcu.witness.rsaVerify witnesses rind.mcu.pkcs1_sha256_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness pkcs1_sha256_verify using witness.rsaVerify
+
+/-- info: 'rind.mcu.pkcs1_sha256_verify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms pkcs1_sha256_verify
+
+/-- info: rind.mcu.witness.rsaVerifyPss witnesses rind.mcu.pss_sha256_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness pss_sha256_verify using witness.rsaVerifyPss
+
+/-- info: 'rind.mcu.pss_sha256_verify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms pss_sha256_verify
+
 /-- info: rind.mcu.witness.rsaVerifyLong witnesses rind.mcu.rsa_pkcs1_sha384_verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,

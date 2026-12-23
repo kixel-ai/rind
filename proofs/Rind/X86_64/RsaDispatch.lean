@@ -1153,13 +1153,44 @@ theorem rsa_pss_sha512_verify_spec (h : Runs) (hb : RunsSha512) (pk : high.signa
   simpa [pssSaltLen] using this
 
 -- BEGIN x86_64
-/-- A 2048-bit modulus fills 32 words, whose Montgomery products rind runs
-on s2n-bignum's proven routines on a CPU with BMI2 and ADX. -/
+/-- A 2048-bit modulus fills 32 words. Its Montgomery products run
+s2n-bignum's Karatsuba routines on a CPU with BMI2 and ADX and `bn_mul4x_mont`
+and `bn_sqr8x_mont` on one without, so they never reach `bn_mulx4x_mont`, for
+which alone `mont_products` takes `LinuxBuild`. -/
 theorem rsa2048_mont_products (o : Option low.x86_64.cpu.HaveBmi2Adx)
-    (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hsome : o.isSome) (N : Nat) (hN : N.size = 2048) :
+    (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (N : Nat) (hN : N.size = 2048) :
     MontProducts ((N.size + 63) / 64) := by
   rw [hN]
-  exact karatsuba_products o hcheck hsome (Or.inr rfl)
+  cases o with
+  | none => exact mont_products none hcheck (by simp)
+  | some t => exact karatsuba_products (some t) hcheck rfl (Or.inr rfl)
+
+/-- RSA-2048 verification with `verify::PKCS1_SHA256`:
+`rsa_pkcs1_sha256_verify_spec` with its products proven, on every CPU. -/
+theorem rsa2048_pkcs1_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (hifma : IfmaCheckReturns)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E) (hN : N.size = 2048)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message signature ⦃ r =>
+      r = .Ok () ↔ rsassaPkcs1v15Verify N E sha256.hash digestInfoSha256 (bv message.val)
+        (bv signature.val) ⦄ := by
+  obtain ⟨-, -, ⟨o, ho⟩, -⟩ := id h
+  apply WP.spec_mono (rsa_pkcs1_sha256_verify_spec h hb pk N E hk (rsa2048_mont_products o ho N hN) hifma
+    message signature hm)
+  intro r hr
+  rwa [ite_eq_right (by omega)] at hr
+
+/-- RSA-2048 verification with `verify::PSS_SHA256`:
+`rsa_pss_sha256_verify_spec` with its products proven, on every CPU. -/
+theorem rsa2048_pss_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (hifma : IfmaCheckReturns)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E) (hN : N.size = 2048)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message signature ⦃ r =>
+      r = .Ok () ↔ RsassaPss N E sha256.hash 32 (bv message.val) (bv signature.val) (some 32) ⦄ := by
+  obtain ⟨-, -, ⟨o, ho⟩, -⟩ := id h
+  apply WP.spec_mono (rsa_pss_sha256_verify_spec h hb pk N E hk (rsa2048_mont_products o ho N hN) hifma
+    message signature hm)
+  intro r hr
+  rwa [ite_eq_right (by omega)] at hr
 -- END x86_64
 
 -- BEGIN rsa_vg

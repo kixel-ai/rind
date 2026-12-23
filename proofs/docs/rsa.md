@@ -32,9 +32,12 @@ transliterates it:
   smallest modulus. `RsaScheme::min_bits` returns the supplied floor unchanged
   for PKCS#1 v1.5. The proofs use `Sha1Blocks` for SHA-1 and `RunsSha512` for SHA-384
   and SHA-512;
-- `rsa2048_mont_products`: on a CPU with BMI2 and ADX, a 2048-bit modulus's
-  Montgomery products, s2n-bignum's Karatsuba routines and Montgomery
-  reduction, return their results.
+- `rsa2048_mont_products`: a 2048-bit modulus's Montgomery products return
+  their results on every CPU, s2n-bignum's Karatsuba routines and Montgomery
+  reduction with BMI2 and ADX, aws-lc's `bn_mul_mont` routines without.
+- `rsa2048_pkcs1_sha256_verify_spec` and `rsa2048_pss_sha256_verify_spec`: the
+  SHA-256 theorems for an RSA-2048 key, with that lemma supplying
+  `MontProducts`.
 
 Below the API, `Rind/X86_64/RsaKey.lean` proves key loading
 (`from_components_spec`): components with no leading zero byte, an odd
@@ -66,7 +69,8 @@ return their results at the modulus's width of k words, and
 `Rind/X86_64/RsaMont.lean`'s `karatsuba_products` proves it at 16 and 32
 words with BMI2 and ADX from s2n-bignum's theorems. Given the result of
 `HaveBmi2Adx.check`, `mont_products` covers every width under `MontArgs`,
-assuming `LinuxBuild` only when that check finds both features. The scalar
+assuming `LinuxBuild` only when that check finds both features, so
+`rsa2048_mont_products` needs no `LinuxBuild`. The scalar
 fallback `bn_mul_mont_nohw` handles every width from two words to below
 `2^32` for a reduced first operand and the low-word Montgomery inverse.
 `MontNohwProof.lean` proves its product, the probed `8k + 1088` byte frame
@@ -135,7 +139,10 @@ x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
 pyca/verified-garbage's `vg_rsa_public_precompute`. `Rind/Aarch64/VgRsaAudit.lean`
 checks the printed program and contract, then supplies execution evidence to
-`Rind/Aarch64/VgRsa.lean` through the closed `aapcs64_call.vgrsa` rule.
+`Rind/Aarch64/VgRsa.lean` through the closed `aapcs64_call.vgrsa` rule. Its
+`rsa_signature_from_{pkcs1,spki}_closed` and
+`rsa_key_pair_from_{pkcs1,pkcs8}_closed` are the signature API's DER loaders
+with that evidence supplied, assuming only `Runs` and the entry guard.
 The loader computes `-n⁻¹ mod 2⁶⁴` with s2n-bignum's
 `bignum_negmodinv`, whose HOL Light theorem `Rind/Aarch64/S2nRsa.lean`
 restates. `Rind/Aarch64/Rsa.lean` composes them with `mont_products` into
@@ -184,7 +191,10 @@ dispatch uses Aeneas's translation of `Signature::as_ref`. Signing assumes
 `RsaKeyPairOf`, 16- or 32-word factors, the entry and hash contracts and
 messages of at most `maxInput` bytes. PSS also assumes that `getrandom`
 returns on the digest-length salt buffer, including an error return.
-`Rind/Aarch64/Rsa.lean` derives panic freedom under the same hypotheses.
+`Rind/Aarch64/Rsa.lean` derives panic freedom under the same hypotheses, and
+its `rsa2048_pkcs1_sha256_sign_spec` and `rsa2048_pss_sha256_sign_spec` derive
+the 16-word factors from a 2048-bit modulus whose factors are primes of at
+most 1024 bits.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with

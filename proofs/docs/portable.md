@@ -61,7 +61,9 @@ portable backend's in their place:
   the 32-bit microcontrollers' copy shares.
 - `Rind/Portable/RsaMont.lean`: `mont_mul` and `mont_sqr` return
   `MontResult` at every width to 128 words, so `mont_products` discharges
-  the `MontProducts` hypothesis RSA's theorems take.
+  the `MontProducts` hypothesis RSA's theorems take, as
+  `Rind/Portable/Rsa.lean` does for PKCS#1 v1.5 and PSS SHA-256 verification
+  with every key that loads.
 - `Rind/Portable/Entry.lean` gives RSA, X25519, Ed25519, ML-KEM and X-Wing their entry checks (`Runs`).
 - `Rind/Portable/MlKemLayout.lean` connects the portable translation of
   `low::generic::{mlkem, mlkem_poly}` to the shared construction. Its

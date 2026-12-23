@@ -71,7 +71,8 @@ their namespace renamed, SHA-256's block function among them.
   widths and takes the lines its markers give, and copies the shared RSA
   proofs as it does for the portable backend. `Rind/Mcu/Limbs.lean` holds
   the 32-bit limbs' lemmas and `mont::sub_borrow`'s top-bit borrow, and
-  `Rind/Mcu/RsaMont.lean` `limbs`, `join` and `mont_products`. The build
+  `Rind/Mcu/RsaMont.lean` `limbs`, `join` and `mont_products`, which
+  `Rind/Mcu/Rsa.lean` composes into SHA-256 verification. The build
   sets no `rind_lazy_der`, so `PublicKey::from_key` encodes the key's
   PKCS#1 DER at once; the shared `RsaDer.lean` proof establishes that eager
   encoding fits and succeeds for every loaded key. `Rind/Mcu/RsaPanicFree.lean`

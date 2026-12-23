@@ -1572,6 +1572,28 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms rsa_pss_sha256_verify_spec
 
+/-- info: rind.portable.witness.rsaVerify witnesses rind.portable.pkcs1_sha256_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness pkcs1_sha256_verify using witness.rsaVerify
+
+/-- info: 'rind.portable.pkcs1_sha256_verify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms pkcs1_sha256_verify
+
+/-- info: rind.portable.witness.rsaVerifyPss witnesses rind.portable.pss_sha256_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness pss_sha256_verify using witness.rsaVerifyPss
+
+/-- info: 'rind.portable.pss_sha256_verify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms pss_sha256_verify
+
 /-- info: rind.portable.witness.rsaVerifyLong witnesses rind.portable.rsa_pkcs1_sha384_verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,

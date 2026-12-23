@@ -220,7 +220,10 @@
   prove OAEP key loading, encoding and decoding and the API operations over them.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
   `Rind/Aarch64/Generated/RsaMont.lean`; `Rind/Aarch64/Rsa.lean`: the
-  signature API's RSA verification, key loading and SHA-2 signing theorems.
+  signature API's RSA verification, key loading and SHA-2 signing theorems;
+  `Rind/Aarch64/VgRsaAudit.lean`: its DER loaders with VG's precomputation
+  supplied. `Rind/{Portable,Mcu}/Rsa.lean`: SHA-256 verification with the
+  Montgomery products supplied.
   `admin/prove` generates the aarch64 OAEP proofs from the shared x86_64 files.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;
   `Rind/Exec/Keccak.lean` and `Rind/Keccak.lean` hold s2n-bignum's Keccak spec and its proof

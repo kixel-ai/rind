@@ -92,7 +92,7 @@ Rind.X86_64 MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt MlKemKem MlKemKeygen
 Rind.X86_64 MlKemRoutines MlKemTables P256 P256Agree P256Agreement P256Decompress P256Dispatch P256Ecdsa P256Field
 Rind.X86_64 P256Signature P384 P384Agreement P384Decompress P384Dispatch P384Ecdsa P384Keygen P384Signature P521
 Rind.X86_64 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Signature Poly1305Unbounded QuicDispatch
-Rind.X86_64 Rejection Rng RsaDispatch RsaIfma RsaKey RsaLoad RsaMont RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign
+Rind.X86_64 Rejection Rng RsaDispatch RsaIfma RsaKey RsaLoad RsaPrivKey RsaPrivate RsaPss RsaPublic RsaSign
 Rind.X86_64 S2nBignum S2nCurve25519 Sha Sha256Padding Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi
 Rind.X86_64 SlhDsaGlueSpec SlhDsaSign Types TypesExternal VaesKey VaesPowers VaesUpdate ValeAesGcm VpaesCipher VpaesCtr
 Rind.X86_64 VpaesRound X25519Agreement XWing XWingApi
