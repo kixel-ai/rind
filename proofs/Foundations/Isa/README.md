@@ -4,7 +4,8 @@ Run `admin/prove lean Rind.X86_64.Kraken` in the prove shell. On Linux
 x86_64, [the encoding check](X86_64.lean) walks the straight-line
 instructions in the VG and AVX-IFMA program lists used by `vg-print` and the
 RindIsa programs used by `vg-cosim`. Counts include repeated instructions
-and callees. Branches, call sites and layout are outside this count.
+and callees. Branches, call sites and layout are outside this count. The
+check then links [the bound routines](#linked-routines).
 
 [translate](../../Rind/X86_64/Kraken/Translate.lean) handles position-independent
 instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles RIP-relative
@@ -39,12 +40,51 @@ static it reads (as VG's own `Abi.withConsts` states them), and, if it moves
 RSP, a mapping of the stack it may claim. [Keeps](../../Rind/X86_64/Kraken/Keeps.lean)
 proves that every step, call and return changes no symbol or readable region
 and writes only the writable regions and that stack, so `Linkage.Holds` at
-entry holds at every later state. `Block` in
-[Routine](../../Rind/X86_64/Kraken/Routine.lean) then takes any translated
-instruction, and each symbol or static operand needs only its displacement
-in the linked text. `Settled` asks that a release draw zero unknowns, which a
-theorem for every unknown allows. [Sample](../../Rind/X86_64/Kraken/Sample.lean)
-binds one block through every part of the contract.
+entry holds at every later state. A release of stack leaves what the machine
+has there where VG draws an unknown, so `Calm` asks that the code release none
+or that those unknowns be zero, which a theorem for every unknown allows.
+
+## Linked routines
+
+A `Text` in [Link](../../Rind/X86_64/Kraken/Link.lean) is a routine's machine
+code as pieces: its instructions, and the branches, fixed jumps and padding
+its layout adds. A `Site` is a start address and an address for each name,
+with every RIP-relative operand within a 32-bit displacement and every
+aligned static aligned. `Text.link` is the Kraken program there, with the
+displacements a linker writes. `Text.runs` follows the source through the
+text. The kernel evaluates it once, which gives the source its
+[Places](../../Rind/X86_64/Kraken/Places.lean) at every site, and
+`Text.correct` then carries the source's proof to the linked program there. Nothing rests on
+[Emit](../../Rind/X86_64/Kraken/Emit.lean), which writes the texts.
+
+[Routines](../../Rind/X86_64/Kraken/Routines.lean) lists the bound routines.
+[Grounded](../../Rind/X86_64/Kraken/Grounded.lean) is the functional claim about
+each: from any machine in an entry state the routine's proof covers
+(`Enters`), every Kraken run reaches the end of the text in a state its
+postcondition describes. `possible` exhibits a site, a state and a machine
+that meet those premises.
+[Oblivious](../../Rind/X86_64/Kraken/Oblivious.lean) is the leakage claim, that
+two runs which agree on the public inputs give the same observations. It alone
+rests on the unaudited observer. `routines_grounded` proves both for every
+routine on the list.
+
+`Text.link` is rind's own model of an assembler and a linker, so the encoding
+check tests it. It takes the bytes `admin/prove bytes` compares with rind's
+objects, links them with GNU `ld`, which places the statics and writes the
+displacements, and compares each address, size, branch target and operand
+objdump and Kraken's parser read with `Text.link` at the addresses `ld` chose.
+
+Kraken has every form of 23 of the 98 x86_64 functions and blocks rind proves
+over RindIsa. Eleven are bound, 4,379 instructions: both constant-time
+comparisons, both zeroing loops, the scalar Montgomery product, RSAZ's two
+radix conversions, the four-way Keccak permutation, the scalar SHA-256 and
+SHA-512 blocks and the eight-way SHA-256 block. Each proof ends where the routine's return starts.
+The return, `Enters` at each caller, the wrapper and the specification each
+contract states are separate obligations.
+[Sample](../../Rind/X86_64/Kraken/Sample.lean) binds one block through every
+part of the contract and shows broken texts the checker refuses.
+
+## Instruction families
 
 Kraken applies VEX.256 and EVEX.512 operations to the whole register, and
 VG applies them to each 128-bit lane. [Wide](../../Rind/X86_64/Kraken/Wide.lean)
@@ -142,15 +182,15 @@ returns those words in order. `Matches` connects that load to Kraken's mapped
 bytes. `TableRead.constantTime` shows that equal source offsets
 and a shared public symbol address give equal observations for every
 Kraken choice. The path records the full address. Binding these steps
-into a block takes the table's contents from `Linkage.Holds`, and
-`Linkage.expose` maps the source's offset to the address in `Shape`.
+into a text takes the table's contents from `Linkage.Holds`, and
+`Linkage.expose` maps the source's offset to the address.
 
-The corpus run covers 891,432 of 983,864 instructions through 24,002 distinct
-encodings, leaving 92,432 unproved. Of the covered instructions, 1,063 have a
+The corpus run covers 891,992 of 984,713 instructions through 24,341 distinct
+encodings, leaving 92,721 unproved. Of the covered instructions, 1,063 have a
 RIP-relative operand that requires a linked displacement, 386 of them symbol
 LEAs the assembler encodes, and 5,342 are table-image reads. Including the
 operand matrix and RIP-relative forms, objdump and Kraken's AT&T parser check
-174,023 rows.
+174,362 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
 32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed
@@ -178,14 +218,7 @@ covers every destination and width with a zero displacement.
 
 VG prints its symbol LEA as text for the assembler, and its encoder returns no
 bytes. The check assembles that text with GNU `as` and compares the result
-with the witness. It says nothing about the assembler that builds the crate,
-whose output a routine's binding must read from the object, as it does for
-any relocated displacement.
-
-[Compare](../../Rind/X86_64/Kraken/Compare.lean) connects both inline
-comparisons to their source contracts. The loop shares a header in the
-emitted code. Its JE tests the complement of the source loop's continuation
-bit after the first test. These functional proofs do not import the observer.
+with the witness. It says nothing about the assembler that builds the crate.
 
 ## Leakage and remaining assumptions
 
@@ -193,19 +226,21 @@ bit after the first test. These functional proofs do not import the observer.
 execution for conditional branches, prefetch addresses, POPCNT sources and
 the masked count of a shift by CL, then follows Kraken's effects for memory accesses and undefined choices.
 [Leakage](../../Rind/X86_64/Kraken/Leakage.lean) transports equal source
-traces along bound paths with public code, entry and exit. The comparison
-proofs also account for the branch inversion. Leakage claims stay at `?`.
+traces along a linked text with public code, entry and exit, including a
+branch the text takes on the complement of the source's condition. Leakage
+claims stay at `?`, and no functional proof imports them.
 A RET reveals its stack read address and the target it pops.
 `ret_targets_observed` checks that two returns reading the same slot but
-popping different targets are distinguished. Each bound path also has a
-`Shape` that determines its machine trace, return targets included, from
-the source trace. VG records nothing for a shift by CL, so bound code runs
+popping different targets are distinguished. The place of a routine in its
+text determines its machine trace, return targets included, from the source
+trace (`Places.agree`). VG records nothing for a shift by CL, so bound code runs
 over `observed`, RindIsa with that count added to its trace
 ([Observed](../../Rind/X86_64/Kraken/Observed.lean)). A secret count has no
 constant-time proof there, and `ConstantTime.observed` carries an existing
-proof over only for code with no such shift. `Bound.call` returns to the call site's successor, and
-`WellFormedLayout` makes instruction spans injective, so equal source
-traces give equal targets without a premise in any binding.
+proof over only for code with no such shift. `Places.call` returns to the
+call site's successor, so equal source traces give equal targets without a
+premise in any binding. `Text.runs` does not follow calls yet, so no bound
+routine makes one.
 A functional claim still needs the complete routine, specification, emitted
 bytes and wrapper obligations grounded independently.
 

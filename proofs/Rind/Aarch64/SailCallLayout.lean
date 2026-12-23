@@ -54,4 +54,7 @@ def SailBlockCT (c : Prog isa) (Pre : State → Prop) (Pub : State → State →
 /-- A call whose ABI rule reads the machine's own Sail run. -/
 abbrev SailCall (α : Type) := rind.abi.Invocation isa α (Prog isa) SailRun
 
+/-- As `SailCall`, for an inline block. -/
+abbrev SailBlockCall (α : Type) := rind.abi.Invocation isa α (Prog isa) SailBlock
+
 end ArmPilot.Routine

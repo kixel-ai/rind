@@ -79,7 +79,7 @@ theorem copy_row_spec (z table : Slice U64) (height index : U64) (token : low.x8
   refine sysv_x86_64_call.copyrow (.copyRow z table height index token out input avx size) _ fun s h => ?_
   obtain ⟨entry, sel, src⟩ := bridge size h
   obtain ⟨tr, u, e, post⟩ := correct entry
-  refine ⟨tr, u, e, ⟨fun r hr => ?_, nofun, mxcsr.kept (by decide +kernel) (by decide +kernel) e, ?_⟩, ?_⟩
+  refine ⟨tr, u, e, ⟨fun r hr => ?_, nofun, nofun, nofun, mxcsr.kept (by decide +kernel) (by decide +kernel) e, ?_⟩, ?_⟩
   · have keep := post.keep
     simp only [saved, Prod.mk.injEq] at keep
     change r ∉ volatile at hr

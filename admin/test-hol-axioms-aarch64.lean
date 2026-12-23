@@ -1,6 +1,3 @@
-import Rind.SpecBoundary
-import Rind.Aarch64.MlDsaCt
-import Rind.Aarch64.PointSelectSail
 import Rind.Aarch64.Generated.AssemblyLinked
 import Rind.Aarch64.Generated.S2nSha3
 open Aeneas Aeneas.Std rind.spec
@@ -35,18 +32,20 @@ open abi aapcs64
 example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 16 := by simp [d.noStack]
 
 -- The linker must resolve a symbol's address and a call.
-example : ¬ Loads (.block [.vg (.adrSym .x0 "TABLE")]) := by decide +kernel
-example : ¬ Loads (.call "helper" (.block [])) := by decide +kernel
-example : Loads (.block []) := by decide +kernel
+open ArmPilot.Routine in
+example : ¬ Loads (inlineObject (.block [.vg (.adrSym .x0 "TABLE")])) := by decide +kernel
+open ArmPilot.Routine in
+example : ¬ Loads (inlineObject (.call "helper" (.block []))) := by decide +kernel
+example : ¬ Loads (.call "helper" (.block []) : VG.Prog asm.I) := by decide +kernel
+example : Loads (.block [] : VG.Prog asm.I) := by decide +kernel
 
--- A constant-time proof over RindIsa's `Exec` does not time a call on Arm's Sail model.
-open Lean Elab Command in
-/-- error: rind.aarch64.pointSelectCall has no constant-time theorem -/
+-- An inline block has no RET, so it is no function, and a function is no block.
+/-- error: rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4 is not a function on Arm's Sail model -/
 #guard_msgs in
-run_cmd
-  liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked
-    [(``CallDesc.call, ``VG.ConstantTime, 3), (``CallDesc.sail, ``ArmPilot.Routine.SailCT, 0)]
-    [``MlDsaCt.pointwise_acc_l4_ct, ``MlDsaCt.pointwise_acc_l5_ct, ``MlDsaCt.pointwise_acc_l7_ct, ``pointSelect.constant_time]
+example := registered_sail_program% "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
+/-- error: rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon is not an inline block on Arm's Sail model -/
+#guard_msgs in
+example := registered_sail_block% "rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon"
 
 end
 

@@ -1085,7 +1085,6 @@ A change here is a change to the trust base.
 /-- info: rind.armv7.witness.dsa.streamSign witnesses rind.armv7.MlDsaStream.sign_mu; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness MlDsaStream.sign_mu using witness.dsa.streamSign
@@ -1116,7 +1115,6 @@ A change here is a change to the trust base.
 /-- info: rind.armv7.witness.dsa.streamSignEq witnesses rind.armv7.MlDsaStream.sign_eq; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq
@@ -1262,8 +1260,7 @@ A change here is a change to the trust base.
 /-- info: rind.armv7.witness.dsa.signMuExact44 witnesses rind.armv7.MlDsaSignFips.sign_mu_44; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_44 using witness.dsa.signMuExact44
 
@@ -1278,8 +1275,7 @@ A change here is a change to the trust base.
 /-- info: rind.armv7.witness.dsa.signMuExact65 witnesses rind.armv7.MlDsaSignFips.sign_mu_65; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_65 using witness.dsa.signMuExact65
 
@@ -1294,8 +1290,7 @@ A change here is a change to the trust base.
 /-- info: rind.armv7.witness.dsa.signMuExact87 witnesses rind.armv7.MlDsaSignFips.sign_mu_87; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_87 using witness.dsa.signMuExact87
 
@@ -1310,8 +1305,7 @@ A change here is a change to the trust base.
 /-- info: rind.armv7.witness.dsa.signMuReturns44 witnesses rind.armv7.MlDsaSignFips.sign_mu_44_returns; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_44_returns using witness.dsa.signMuReturns44
 
@@ -1326,8 +1320,7 @@ A change here is a change to the trust base.
 /-- info: rind.armv7.witness.dsa.signMuReturns65 witnesses rind.armv7.MlDsaSignFips.sign_mu_65_returns; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_65_returns using witness.dsa.signMuReturns65
 
@@ -1342,8 +1335,7 @@ A change here is a change to the trust base.
 /-- info: rind.armv7.witness.dsa.signMuReturns87 witnesses rind.armv7.MlDsaSignFips.sign_mu_87_returns; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_87_returns using witness.dsa.signMuReturns87
 
@@ -3366,14 +3358,15 @@ are proven Vale's with none.
 #bv_axioms hw_new_spec aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated gcm_init_v8_spec_generated
 
 /-! The AES block and modes APIs compose the same crypto-extension and NEON
-contracts for decryption as for encryption. NEON's CBC decryption needs
+contracts for decryption as for encryption, and on a CPU with neither the
+bitsliced AES's theorems, which need no contract. NEON's CBC decryption needs
 the bulk contract and the single-block contract for the tail. -/
 
 /-- info: rind.armv7.witness.aes.newKey witnesses rind.armv7.aes_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
 #guard_msgs in
 #check_witness aes_new using witness.aes.newKey
 #bv_axioms aes_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
@@ -3399,7 +3392,7 @@ the bulk contract and the single-block contract for the tail. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
 #guard_msgs in
 #check_witness aes_header_new using witness.aes.headerNew
 #bv_axioms aes_header_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
@@ -3424,7 +3417,7 @@ the bulk contract and the single-block contract for the tail. -/
 /-- info: rind.armv7.witness.aes.modeNew witnesses rind.armv7.mode_key_new; outside facts: [(∃ t,
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
    low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness mode_key_new using witness.aes.modeNew
 #bv_axioms mode_key_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
@@ -3433,7 +3426,7 @@ the bulk contract and the single-block contract for the tail. -/
 /-- info: rind.armv7.witness.aes.modeNew witnesses rind.armv7.mode_dec_key_new; outside facts: [(∃ t,
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
    low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness mode_dec_key_new using witness.aes.modeNew
 #bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
@@ -3442,7 +3435,7 @@ the bulk contract and the single-block contract for the tail. -/
 /-- info: rind.armv7.witness.aes.expandDec witnesses rind.armv7.expand_dec_key_spec; outside facts: [(∃ t,
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
    low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness expand_dec_key_spec using witness.aes.expandDec
 #bv_axioms expand_dec_key_spec aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
@@ -3571,14 +3564,14 @@ the bulk contract and the single-block contract for the tail. -/
 #bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
   neon_decrypt_block_spec_generated
 
-/-! The cipher API's CTR and CBC theorems, padding included, cover the crypto
-extension and NEON, and rest on the contracts of the routines those tiers call. -/
+/-! The cipher API's CTR and CBC theorems, padding included, cover every tier,
+and rest on the contracts of the routines the crypto extension's and NEON's call. -/
 
 /-- info: rind.armv7.witness.aes.ctrNew witnesses rind.armv7.aes_ctr_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aes.ctrNew
 #bv_axioms aes_ctr_new_spec aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
@@ -3622,7 +3615,7 @@ extension and NEON, and rest on the contracts of the routines those tiers call. 
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aes.cbcNew
 #bv_axioms aes_cbc_encrypting_key_new_spec aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
@@ -3632,7 +3625,7 @@ extension and NEON, and rest on the contracts of the routines those tiers call. 
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aes.cbcNew
 #bv_axioms aes_cbc_decrypting_key_new_spec aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated

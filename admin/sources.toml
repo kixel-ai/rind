@@ -347,8 +347,8 @@ over them around their crypto-extension, NEON, and integer routines, `cipher::Ch
 the SSSE3 ChaCha20, and proves rind's Rust port of its C SHA-256 and 64-bit SHA-384/512 block
 functions against FIPS 180-4 in Lean, and its ports of constant-time AES and integer GHASH on
 armv7 without NEON and x86_64 without SSSE3, against FIPS 197 and SP 800-38D, and composes
-armv7's AES-GCM around its crypto-extension AES and GHASH routines and its NEON vpaes, bsaes,
-and GHASH routines, and armv7's `cipher::ChaCha20`, ChaCha20-Poly1305, and XChaCha20-Poly1305
+armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its
+crypto-extension AES and GHASH routines and its NEON vpaes, bsaes, and GHASH routines, and armv7's `cipher::ChaCha20`, ChaCha20-Poly1305, and XChaCha20-Poly1305
 APIs around its ChaCha20 and NEON Poly1305 routines. On armv7 it proves RSA public key loading
 and PKCS#1 v1.5 and PSS verification through the Rust Montgomery dispatch. Signing remains
 outside that proof.
@@ -452,13 +452,13 @@ license = "CC0-1.0"
 use = '''
 ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in
 `KeccakP-1600-times4-SIMD256.c`, one row of the output state at a time as its
-`thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for AVX2 and to Rust intrinsics
-with AVX-512 VL rotations, for SLH-DSA's SHAKE sets on x86_64 with AVX2
+`thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for SLH-DSA's SHAKE sets on
+x86_64 CPUs with AVX2 but not AVX-512 VL
 '''
 verification = '''
-[`proofs/`](proofs/README.md) proves the port's one-block SHAKE256, AVX2 and AVX-512 VL,
-against FIPS 202 in Lean, and the AVX2 assembly's leakage, over RindIsa's x86_64 model, some of
-whose instruction forms Kraken does not yet ground
+[`proofs/`](proofs/README.md) proves the port's one-block SHAKE256 against FIPS 202 in Lean,
+and the assembly's leakage, over RindIsa's x86_64 model, some of whose instruction forms Kraken
+does not yet ground
 '''
 
 [[upstream]]

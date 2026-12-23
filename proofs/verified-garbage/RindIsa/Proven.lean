@@ -46,7 +46,7 @@ public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.GhashSsse3
 public import RindIsa.X86_64.KeccakPermute
-public import RindIsa.X86_64.KeccakTranspose
+public import RindIsa.X86_64.KeccakLanes
 public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
@@ -421,7 +421,13 @@ def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
    ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),
-   ("rind::low::x86_64::sha3_keccak4x_avx2::transpose_and_store", KeccakTranspose.store),
+   ("rind::low::x86_64::sha3_keccak_lanes::permute4", KeccakLanes.permute4),
+   ("rind::low::x86_64::sha3_keccak_lanes::permute8", KeccakLanes.permute8),
+   ("rind::low::x86_64::sha3_keccak_lanes::absorb8", KeccakLanes.absorb8),
+   ("rind::low::x86_64::sha3_keccak_lanes::digests4", KeccakLanes.digests4),
+   ("rind::low::x86_64::sha3_keccak_lanes::digests8", KeccakLanes.digests8),
+   ("rind::low::x86_64::sha3_keccak_lanes::interleave", KeccakLanes.interleave),
+   ("rind::low::x86_64::sha3_keccak_lanes::deinterleave", KeccakLanes.deinterleave),
    ("rind::low::x86_64::sha256x8::compress", Sha256x8.prog),
    ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),

@@ -135,6 +135,7 @@ PILOT = {
     "ldrb": "decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned",
     "strb": "decode_strb_imm_aarch64_instrs_memory_single_general_immediate_unsigned",
     "ldrbPre": "decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_pre_idx",
+    "ldrbPost": "decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
     "strbPost": "decode_strb_imm_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
     "ldrV": "decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned",
     "strV": "decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned",
@@ -170,6 +171,7 @@ PILOT = {
     "bcond": "decode_b_cond_aarch64_instrs_branch_conditional_cond",
     "cbnz": "decode_cbnz_aarch64_instrs_branch_conditional_compare",
     "cbz": "decode_cbz_aarch64_instrs_branch_conditional_compare",
+    "tbz": "decode_tbz_aarch64_instrs_branch_conditional_test",
     "ldr": "decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned",
     "str": "decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned",
     "ldrPost": "decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
@@ -1535,8 +1537,11 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
                 run = run.replace(f"({arg} : Bool)", f"(_{arg} : Bool)")
         if key in ("cbz", "cbnz"):
             run = run.replace("(IsZero operand1)", "(operand1 == 0)")
-        if key in ("ldrReg", "strReg", "ldrbReg", "ldr", "str", "ldrPost", "strPre", "ldrb", "strb", "ldrbPre", "strbPost",
-                   "ldrPre", "strPost"):
+        if key == "tbz":
+            run = re.sub(r"  assert .*\n", "  if bit_pos < datasize then pure () else reject\n", run)
+            run = run.replace("(BitVec.join1 [(BitVec.access operand bit_pos)])", "(operand.extractLsb' bit_pos 1)")
+        if key in ("ldrReg", "strReg", "ldrbReg", "ldr", "str", "ldrPost", "strPre", "ldrb", "strb", "ldrbPre", "ldrbPost",
+                   "strbPost", "ldrPre", "strPost"):
             # Reject both constrained-unpredictable writeback overlaps.
             # The masks fix opc to 00 or 01 (no sign extension or prefetch).
             for op in ("LOAD", "STORE"):

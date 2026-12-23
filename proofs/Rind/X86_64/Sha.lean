@@ -138,10 +138,9 @@ theorem sha256_finish_with_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha2.
   step with sha256_length_spec P s message.len hn (by rw [hml]; omega) as ⟨l, bits, hbits, hl⟩
   simp only [hb.held, bind_ok]
   -- BEGIN x86_64
-  apply WP.spec_mono (sha256_finish_spec hb P s.h message l ⟨hh, hP⟩)
+  step with sha256_finish_spec hb P s.h message l ⟨hh, hP⟩ as ⟨r, hr⟩
   -- END x86_64
-  -- armv7: apply WP.spec_mono (sha256_finish_spec hb P s.h message l ⟨hh, hP⟩ hsl)
-  intro r hr
+  -- armv7: step with sha256_finish_spec hb P s.h message l ⟨hh, hP⟩ hsl as ⟨r, hr⟩
   rw [hr, sha256Finished, hl, pad_bv P message.val bits hP (by rw [hbits, hml]),
     sha256.hash, rind.exec.bytesBE_eq]
 
@@ -156,7 +155,7 @@ theorem saturating_add_val (x y : U64) (h : x.val + y.val ≤ U64.max) :
 theorem sha256_update_blocks_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha2.Sha256State)
     (blk : Slice U8) (hs : Sha256Absorbed P s) (hl : blk.length % 64 = 0)
     -- armv7: (hsl : blk.length < 2 ^ 32)
-    (hbound : P.length + blk.length ≤ U64.max) :
+    (hbound : 8 * (P.length + blk.length) ≤ U64.max) :
     mid.sha2.Sha256State.Insts.RindLowGenericBlockwiseUpdateBlocks.update_blocks s blk ⦃ s' => Sha256Absorbed (P ++ blk.val) s' ⦄ := by
   obtain ⟨hh, hn⟩ := hs
   have hbl : blk.len.val = blk.length := by simp [Slice.len, Slice.length]

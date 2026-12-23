@@ -28,7 +28,8 @@ rind's entry checks pass. `Rind/Aarch64/Sha1Sail.lean` proves SHA-1's dispatch
 for either CPU check result from both routines' runs on Arm's Sail model,
 through the [`aapcs64_call.sha1`](aarch64-sail.md#the-aarch64-sail-pilot) ABI rule.
 `Rind/Aarch64/Sha256Hw.lean` proves SHA-256's
-from the two generated wrapper axioms, and
+from the two generated wrapper axioms, which come from runs on the same model
+(`Rind/Aarch64/Sha256Sail.lean`), and
 `Rind/S2nSha256.lean` proves that s2n-bignum's word-level block function
 (`s2n.block_eq`) and `HashSpec`'s byte-level one (`sha256.compress_eq_fips`)
 both compute `fips256.compressBlock`. Their composition, `s2n.block_words`,
@@ -118,13 +119,17 @@ The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 `Sha256Blocks` for SHA-256, and `RunsHmac512` for SHA-384 and SHA-512, so `Rind/<Arch>/Axioms.lean`
 checks their axioms. `RunsHmac512` is `RunsSha512` and, on x86_64, `RunsHmacVg`,
 which `Rind/X86_64/VgHmacAudit.lean` proves.
+Nothing proves x86_64's `Sha1Blocks` yet, so `Rind/X86_64/Sha2Audit.lean`
+restates the digest, HMAC and HKDF theorems for SHA-2 alone, as `sha2.<name>`,
+assuming only the entry checks and that each CPU dispatch picks a path.
 `benchmarks/verified.toml` gives HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and
 HKDF-SHA512 the same mark on exactly the CPUs and operating systems where it gives
 SHA-512 its own, which are where `RunsSha512` holds, as defined with SHA-512's
 theorems below. Their theorems are the generic ones over every HMAC algorithm,
-where SHA-384 and SHA-512 select `RunsHmac512`, so `Rind/<Arch>/Axioms.lean`'s
-`#print axioms` lists the axioms of every hash's routines at once, SHA-256's
-included, and the SHA-384 and SHA-512 cases use only SHA-512's.
+or on x86_64 every SHA-2 one, where SHA-384 and SHA-512 select `RunsHmac512`, so
+`Rind/<Arch>/Axioms.lean`'s `#print axioms` lists the axioms of every hash's
+routines at once, SHA-256's included, and the SHA-384 and SHA-512 cases use only
+SHA-512's.
 `hmac::verify` and `Secret::verify` compare through `low::generic::ct_equal`,
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 using contracts generated from Lean proofs of the inline assembly on

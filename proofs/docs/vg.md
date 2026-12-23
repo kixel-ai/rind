@@ -19,8 +19,8 @@ to the models, specs and implementations at the commit `admin/import-vg`
 pins for the assembly. It applies the [BTR flag correction](#x86_64-flag-definedness)
 and its taint proof, removes the SM4-GCM sections from both architectures'
 AES-GCM proofs and uses ML-KEM's existing vector load lemma in place of
-RC4's. It also drops the modules no kept proof uses, which `UNUSED` there
-lists. Import and check apply the same edits. The importer also generates
+RC4's. It also leaves out the modules and declarations no kept proof uses,
+which `admin/vg-unused.toml` lists. Import and check apply the same edits. The importer also generates
 a pin under `Rind/VgAudit/` for each architecture and symbol, where Lean
 checks the registered name. The internal RSA variants and SHA-512 compression
 have their own proofs. Each `rind.vg.Source` includes a kernel-checked
@@ -54,7 +54,8 @@ The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
 and result reads. Each conditional theorem needs an execution of that
 program satisfying the checked contract. The family rules remain
-unaudited. Their types pass `#check_spec_boundary`. The closed tables
+unaudited. Their types pass `#check_spec_boundary`, which exempts them for now
+from a theorem that their calls are possible. The closed tables
 import programs, layouts and contract definitions (`*Layout.lean`), never
 execution proofs. `just ci` checks that from the import lines
 (`admin/vg-bridges --imports`), and the full proof run from Lake's graph.
@@ -345,23 +346,26 @@ whose contract, `compressAArch64`, is in VG's proofs, via the generated binding 
 `low::aarch64::sha512::compress_hw`, from which it proves the wrapper
 computes `Rind/Sha2.lean`'s `compress`.
 
-`Rind/X86_64/VgHmac.lean` uses the generated bridge to VG's contract for HMAC-SHA-384's and
-HMAC-SHA-512's key setup with AVX-512 FP16, `initAnyKeyContract` of `sha384I`
-and `sha512I`, for both wrappers in `low::x86_64::hmac_vg`, through the closed
-`sysv_x86_64_call.vghmac` rule. The rule's programs start from
+`Rind/X86_64/VgHmac.lean` uses the generated bridge to VG's contract for
+HMAC-SHA-384's and HMAC-SHA-512's key setup with AVX-512 FP16,
+`initAnyKeyContract` of `sha384I` and `sha512I`, for the two raw calls in
+`low::x86_64::hmac_vg`, through the closed `sysv_x86_64_call.vghmac` rule.
+Aeneas translates the rest of that module. The rule's programs start from
 `Rind/Exec/Sha2.lean`'s initial values, and its calls from keys shorter than
-`2^63` bytes. The two arrays a wrapper returns hold the hash values of
+`2^63` bytes. It reads each 192-byte streaming state as the three rows of eight
+words Rust declares. The two arrays a wrapper returns hold the hash values of
 `K₀ ⊕ ipad` and `K₀ ⊕ opad` after one block, which `RunsHmacVg` states over
-rind's own spec. From it and the translated Rust that builds the
-states, the file proves that `HmacKey::with_key` keys HMAC as
-`HmacKey::new` does. `Rind/X86_64/VgHmacAudit.lean` matches both printed
-programs and contracts against their registrations and proves `RunsHmacVg`
-as `hmacVg`, so the HMAC theorems import no VG proof.
-`Rind/X86_64/Axioms.lean` pins it, `key_sha384_closed`, `key_sha512_closed`,
-and the dependencies of the HMAC API theorems. aarch64, portable, and mcu get
-no joint pad states from `low::generic::hmac_vg`, so there `RunsHmac512` is
-`RunsSha512`. `admin/prove` writes their `VgHmac.lean` and
-`HmacDispatch.lean`.
+rind's own spec. From it and the translated Rust that builds HMAC's states, the
+file proves that `HmacKey::with_key` keys HMAC as `HmacKey::new` does.
+`Rind/X86_64/VgHmacAudit.lean` matches both printed programs and contracts
+against their registrations and proves `RunsHmacVg` as `hmacVg`, so the HMAC
+theorems import neither routine's VG proof. `Rind/X86_64/Sha2Audit.lean` applies
+it to the HMAC and HKDF API theorems over SHA-2, and
+`Rind/X86_64/P384SignatureAudit.lean` to P-384 signing. `Rind/X86_64/Axioms.lean`
+pins it, `key_sha384_closed`, `key_sha512_closed`, and the dependencies of the
+HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
+`low::generic::hmac_vg`, so there `RunsHmac512` is `RunsSha512`. `admin/prove`
+writes their `VgHmac.lean` and `HmacDispatch.lean`.
 
 `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean` restate VG's contracts
 for the ML-KEM-768 routines rind runs through a generated axiom per wrapper in

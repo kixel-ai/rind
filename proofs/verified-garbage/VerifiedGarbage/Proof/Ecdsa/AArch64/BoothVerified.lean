@@ -2,7 +2,6 @@ module
 public import VerifiedGarbage.Impl.EcKey.P256.AArch64
 public import VerifiedGarbage.Proof.EcKey.AArch64.Scrub
 public import VerifiedGarbage.Proof.Framework.AArch64.ScrubProved
-public import VerifiedGarbage.Proof.EcKey.AArch64.Lit
 public import VerifiedGarbage.Proof.Ecdsa.AArch64.BoothLit
 public import VerifiedGarbage.Proof.Ecdsa.AArch64.Main
 public import VerifiedGarbage.Proof.Framework.Contract

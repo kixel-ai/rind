@@ -14,10 +14,10 @@ variable {R : Type} {args : List (R × Arg)} {g h : R → Addr} {m : Mem} {p x :
 /-! ## A place for every argument -/
 
 private theorem refs_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refs args g = refs args h :=
-  List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _⟩ <;> simp [e _ ha]
+  List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _ | _⟩ <;> simp [e _ ha]
 
 private theorem refMuts_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refMuts args g = refMuts args h :=
-  List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _⟩ <;> simp [e _ ha]
+  List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _ | _⟩ <;> simp [e _ ha]
 
 private theorem byte_mem {n i : Nat} (hi : i < n) : (⟨p, n⟩ : Region).Contains (p + BitVec.ofNat 64 i) 1 := by
   change (p + BitVec.ofNat 64 i - p).toNat + 1 ≤ n
@@ -58,7 +58,7 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     (old : Placed rest (p + bytes.length) g m) (fresh : ∀ b ∈ rest, b.1 ≠ r) (le : o ≤ p)
     (fit : p + bytes.length ≤ 2 ^ 64)
     (holds : ∀ m, memoryBytes m (BitVec.ofNat 64 p) bytes.length = bytes → a.At m (BitVec.ofNat 64 p))
-    (kind : (∃ al, a = .ref bytes al) ∨ ∃ al, a = .refMut bytes al) :
+    (kind : (∃ al, a = .ref bytes al) ∨ (∃ al, a = .refMut bytes al) ∨ ∃ al, a = .out bytes.length al) :
     ∃ g m, Placed ((r, a) :: rest) o g m := by
   let R : Region := ⟨BitVec.ofNat 64 p, bytes.length⟩
   let g' := Function.update g r R.base
@@ -84,12 +84,13 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     · rw [here]; exact holds _ new
     rw [same b hb]
     have at' := old.holds b hb
-    rcases b with ⟨s, v | ⟨bs, al⟩ | ⟨bs, al⟩⟩
+    rcases b with ⟨s, v | ⟨bs, al⟩ | ⟨bs, al⟩ | ⟨n, al⟩⟩
     · exact at'
     · exact ⟨(keep ⟨g s, bs.length⟩ (List.mem_append_left _
         (List.mem_filterMap.mpr ⟨_, hb, rfl⟩))).trans at'.1, at'.2⟩
     · exact ⟨(keep ⟨g s, bs.length⟩ (List.mem_append_right _
         (List.mem_filterMap.mpr ⟨_, hb, rfl⟩))).trans at'.1, at'.2⟩
+    · exact at'
   have low : ∀ x, R.Contains x 1 → o ≤ x.toNat := fun x hx => le.trans (within fit hx).1
   have rs : refs rest g' = refs rest g := refs_congr same
   have ws : refMuts rest g' = refMuts rest g := refMuts_congr same
@@ -97,16 +98,17 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     fun t ht x hx => by have := old.above t ht x hx; omega
   refine ⟨g', m', args', ?_, ?_, ?_⟩
   all_goals
-    rcases kind with ⟨al, rfl⟩ | ⟨al, rfl⟩
+    rcases kind with ⟨al, rfl⟩ | ⟨al, rfl⟩ | ⟨al, rfl⟩
     all_goals simp only [refs, refMuts, List.filterMap_cons] at rs ws far above ⊢
     all_goals simp only [rs, ws, here]
   · exact old.apart
-  · exact List.pairwise_cons.mpr ⟨fun t ht => far t (List.mem_append_right _ ht), old.apart⟩
+  iterate 2 exact List.pairwise_cons.mpr ⟨fun t ht => far t (List.mem_append_right _ ht), old.apart⟩
   · intro t ht w hw
     rcases List.mem_cons.mp ht with rfl | ht
     · exact far w (List.mem_append_right _ hw)
     · exact old.shared t ht w hw
-  · intro t ht w hw
+  iterate 2
+    intro t ht w hw
     rcases List.mem_cons.mp hw with rfl | hw
     · exact (far t (List.mem_append_left _ ht)).symm
     · exact old.shared t ht w hw
@@ -114,7 +116,8 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     rcases List.mem_cons.mp ht with rfl | ht
     · exact low
     · exact above t ht
-  · intro t ht
+  iterate 2
+    intro t ht
     rcases List.mem_append.mp ht with ht | ht
     · exact above t (List.mem_append_left _ ht)
     rcases List.mem_cons.mp ht with rfl | ht
@@ -131,7 +134,7 @@ private theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), 
     have other : ∀ b ∈ rest, b.1 ≠ r := fun b hb e => fresh (List.mem_map.mpr ⟨b, hb, e⟩)
     have buffer {bytes} {al : ℕ+} (room : a.room = bytes.length + (al - 1))
         (holds : ∀ m p, memoryBytes m p bytes.length = bytes ∧ p.toNat % al = 0 → a.At m p)
-        (kind : (∃ al, a = .ref bytes al) ∨ ∃ al, a = .refMut bytes al) :
+        (kind : (∃ al, a = .ref bytes al) ∨ (∃ al, a = .refMut bytes al) ∨ ∃ al, a = .out bytes.length al) :
         ∃ g m, Placed ((r, a) :: rest) o g m := by
       rw [room] at fit
       obtain ⟨le, low, multiple⟩ := up_spec o al
@@ -156,7 +159,11 @@ private theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), 
       · exact Function.update_self ..
       · rw [same b hb]; exact old.holds b hb
     | ref bytes al => exact buffer rfl (fun _ _ h => h) (.inl ⟨al, rfl⟩)
-    | refMut bytes al => exact buffer rfl (fun _ _ h => h) (.inr ⟨al, rfl⟩)
+    | refMut bytes al => exact buffer rfl (fun _ _ h => h) (.inr (.inl ⟨al, rfl⟩))
+    | out size al =>
+      have len : (List.replicate size (0 : BitVec 8)).length = size := List.length_replicate
+      exact buffer (bytes := .replicate size 0) (al := al) (by rw [len]; rfl) (fun _ _ h => h.2)
+        (.inr (.inr ⟨al, by rw [len]⟩))
 
 variable {α : Type} [Layout α] (d : Operands R α)
 
@@ -250,6 +257,32 @@ theorem read_le {k n : Nat} (hk : 0 < k) {ws : List (BitVec (8 * k))} (h : memor
   rw [← List.getElem_of_eq (le_inj hk h) (by simpa using hi), List.getElem_map, List.getElem_range]
 
 /-! ## Rust values in memory -/
+
+/-- Element `i` of the concatenated elements, each of `k` bytes. -/
+theorem piece {α : Type} [Inhabited α] {f : α → List (BitVec 8)} {k : Nat} (len : ∀ x, (f x).length = k) :
+    ∀ (xs : List α) (i : Nat), i < xs.length → ((xs.flatMap f).drop (k * i)).take k = f xs[i]!
+  | [], _, h => by simp at h
+  | x :: xs, 0, _ => by simp [← len x]
+  | x :: xs, i + 1, h => by
+    rw [List.flatMap_cons, Nat.mul_succ, Nat.add_comm, ← List.drop_drop, List.drop_left' (len x),
+      List.getElem!_cons_succ]
+    exact piece len xs i (by simpa using h)
+
+/-- Memory that holds an array's bytes holds each element's. -/
+theorem part_held {β : Type} [Inhabited β] {f : β → List (BitVec 8)} {k n : Nat} {xs : List β}
+    (len : ∀ x, (f x).length = k) (h : memoryBytes m p n = xs.flatMap f) {i : Nat} (hi : i < xs.length) :
+    memoryBytes m (p + BitVec.ofNat 64 (k * i)) k = f xs[i]! := by
+  have size : n = k * xs.length := by
+    have := congrArg List.length h
+    rwa [List.length_flatMap, List.map_congr_left fun x _ => len x, List.map_const', List.sum_replicate,
+      smul_eq_mul, Nat.mul_comm, memoryBytes, List.length_map, List.length_range] at this
+  have fit : k * i + k ≤ n := by rw [size, ← Nat.mul_succ]; exact Nat.mul_le_mul_left k hi
+  rw [← piece len xs i hi, ← h]
+  apply List.ext_getElem
+  · simp [memoryBytes]; omega
+  · intro j h1 h2
+    simp only [memoryBytes, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop,
+      BitVec.add_assoc, ← BitVec.ofNat_add]
 
 theorem flatMap_le {β : Type} {w : Nat} (f : β → BitVec w) (xs : List β) :
     xs.flatMap (fun x => (f x).toLEBytes) = le (xs.map f) := by rw [le, List.flatMap_map]

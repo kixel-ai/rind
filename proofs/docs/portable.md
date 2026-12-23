@@ -6,7 +6,9 @@ The separate `Portable.SlhDsa` translation covers all twelve FIPS 205
 parameter sets over this backend's SHA-256, SHA-512 and Keccak-f proofs.
 SLH-DSA's coverage is limited to 64-bit portable builds. The MCU translation
 includes neither. The separate `Portable.Aes` translation covers the
-backend's AES keys and the block, CTR and CBC APIs.
+backend's AES keys, the block, CTR and CBC APIs, GHASH and
+`mid::aes_gcm`, and `Portable.Symmetric` above it the AEAD and QUIC
+header-protection APIs.
 
 `admin/prove` translates the portable backend too, under `--cfg
 rind_portable`, the cfg CI's portable jobs build with, on x86_64, into
@@ -59,7 +61,9 @@ portable backend's in their place:
   the 32-bit microcontrollers' copy shares.
 - `Rind/Portable/RsaMont.lean`: `mont_mul` and `mont_sqr` return
   `MontResult` at every width to 128 words, so `mont_products` discharges
-  the `MontProducts` hypothesis RSA's theorems take.
+  the `MontProducts` hypothesis RSA's theorems take, as
+  `Rind/Portable/Rsa.lean` does for PKCS#1 v1.5 and PSS SHA-256 verification
+  with every key that loads.
 - `Rind/Portable/Entry.lean` gives RSA, X25519, Ed25519, ML-KEM and X-Wing their entry checks (`Runs`).
 - `Rind/Portable/MlKemLayout.lean` connects the portable translation of
   `low::generic::{mlkem, mlkem_poly}` to the shared construction. Its
@@ -89,8 +93,9 @@ some code with other targets.
   proofs](aes.md#aes-block-header-protection-ctr-cbc-and-key-wrap) on this
   backend's translation. `Rind/Portable/AesModesApi.lean` proves
   [the AES block, CTR and CBC APIs](aes.md#aes-block-header-protection-ctr-cbc-and-key-wrap)
-  above them. [Key wrap, AES header protection, and
-  AES-GCM](/quest/m3/verified/aes-portable.md) still need proofs.
+  above them. `AesQuic`, `AesGcmApi` and `GcmKey` prove AES header
+  protection and one-shot AES-GCM.
+  [Key wrap](/quest/m3/verified/aes-portable.md) still needs a proof.
 - P-256, P-384 and P-521 still need proofs for the 64-bit portable
   implementation. [The armv7 proofs](../Rind/Armv7/Nist/) cover the 32-bit
   limbs. For P-521, `low/generic/limb64.rs` uses the same point and

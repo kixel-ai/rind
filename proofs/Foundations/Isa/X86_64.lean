@@ -1,4 +1,7 @@
-import Rind.X86_64.Kraken
+import Rind.X86_64.Kraken.Emit
+import Rind.X86_64.Kraken.Leakage
+import Rind.X86_64.Kraken.Routines
+import RindIsa.Proven
 import Cosim.ProgsX86_64Roots
 import Cosim.RindX86_64
 import AvxIfma.Progs
@@ -8,6 +11,9 @@ import Kraken.X64.Parser
 Decode the bytes fed to the RindIsa object checks and require the same
 Kraken AST as the proof. GNU objdump supplies instruction boundaries and
 AT&T syntax, Kraken's parser resolves operand widths and register numbers.
+
+Then link each routine with a `Grounded` proof and require Kraken's reading
+of the linked text to be the program that proof runs.
 -/
 
 open Cosim.X86_64 (regs xregs vregs)
@@ -351,11 +357,7 @@ private def corpus : List Rind.X86_64.Instr :=
 
 /-- The encoder leaves a zero disp32 for the linker. Only the encoding check
 uses that placeholder, the step proof requires the actual displacement. -/
-private def encodingAst (i : Rind.X86_64.Instr) : Option _root_.Instr :=
-  (translate i).map Subtype.val <|> (translateUpdate i).map Subtype.val <|>
-    (translateStack i).map Subtype.val <|>
-    (translateLoad 0 i).map Subtype.val <|> (translateTable i).map TableRead.ast <|>
-    (translateStatic 0 i).map StaticRead.ast
+private def encodingAst : Rind.X86_64.Instr → Option _root_.Instr := form 0
 
 /-- The line VG emits for its symbol LEA, whose operand `SymPart.ripRel`
 defines as `[rip + <sym>]`. -/
@@ -399,6 +401,107 @@ example (op d m n ws) : translate (.vg (.aluTbl op d m n ws)) = none := by rfl
 example (d m n ws) : translate (.vg (.movdquTbl d m n ws)) = none := by rfl
 example (d m n ws) : translate (.vg (.vmovdquTbl d m n ws)) = none := by rfl
 example (d m n ws) : translate (.vg (.vmovdqu32Tbl d m n ws)) = none := by rfl
+
+/-- The address, size and AT&T text of each instruction objdump prints. -/
+private def disassemble (args : Array String) : IO (Array (Nat × Nat × String)) := do
+  let output ← IO.Process.run { cmd := "objdump", args := #["-z", "--insn-width=16"] ++ args }
+  (output.splitOn "\n").toArray.filterMapM fun line => do
+    let [address, raw, asm] := line.splitOn "\t" | return none
+    return some (← hex (address.trimAscii.toString.takeWhile (· != ':')).toString,
+      (raw.trimAscii.toString.splitOn " ").length, asm.trimAscii.toString)
+where
+  hex (digits : String) : IO Nat := digits.toList.foldlM (init := 0) fun n c => do
+    let some d := "0123456789abcdef".toList.idxOf? c |
+      throw (.userError s!"{digits} is not an address")
+    return 16 * n + d
+
+/-- Require Kraken's parser to read each line as the instruction beside it. -/
+private def requireParsed (rows : Array (String × _root_.Instr)) : IO Unit := do
+  -- Bound the size of the expression elaborated by the parser.
+  for off in [0:rows.size:64] do
+    let chunk := (rows.extract off (off + 64)).toList
+    let parsed ← Kraken.X64.Parser.parse (String.intercalate "\n" (chunk.map Prod.fst) ++ "\n")
+    if parsed.length != chunk.length then throw (.userError "wrong directive count")
+    for (asm, ast) in chunk, actual in parsed do
+      unless decide (actual = .instr ast) do throw (.userError s!"{asm} differs from {repr ast}")
+
+/-- The bytes `admin/prove bytes` compares with rind's build, the program first
+and then its return, with the relocations against the statics it names. -/
+private def objectBytes (b : Routine) : IO (List Nat × List Nat × List Rind.X86_64.Reloc) := do
+  let path := "rind::low::x86_64::" ++ b.path
+  let some (prog, ret) := (Rind.X86_64.proven.find? (·.path == path)).map (fun p => (p.prog, p.ret)) <|>
+      (Rind.X86_64.provenBlocks.lookup path).map (·, []) | throw (.userError s!"no object check of {path}")
+  let some (bytes, relocs) := Rind.X86_64.layout prog 0 | throw (.userError s!"{path} has no layout")
+  unless (text b.code).encode = some bytes do
+    throw (.userError s!"the bound text of {path} is not its object's")
+  return (bytes, ret, relocs)
+
+/-- Link the bound routines' object bytes with GNU `ld`, which places the
+statics and writes the displacements, and read the result back. `Text.link` at
+the addresses the linker chose must be what Kraken reads there. -/
+private def checkLinked : IO Unit := IO.FS.withTempDir fun dir => do
+  let path file := (dir / file).toString
+  let run cmd args := IO.Process.run { cmd, args }
+  let objects ← routines.mapM fun b => return (b, ← objectBytes b)
+  let mut source := ".text\n"
+  for (_, bytes, ret, relocs) in objects, n in [0:objects.length] do
+    source := source ++ s!".balign 64\nroutine{n}:\n"
+    for b in bytes ++ ret do source := source ++ s!".byte {b}\n"
+    for r in relocs do
+      source := source ++ s!".reloc routine{n} + {r.off}, {r.type}, {r.sym} + {r.addend}\n"
+  let statics := (objects.flatMap fun (_, _, _, relocs) => relocs.map (·.sym)).eraseDups
+  source := source ++ ".section .rodata\n"
+  for sym in statics do source := source ++ s!".balign 64\n{sym}: .zero 64\n"
+  IO.FS.writeFile (path "text.s") source
+  discard <| run "as" #["--64", "-o", path "text.o", path "text.s"]
+  discard <| run "ld" #["-e", "routine0", "-o", path "text", path "text.o"]
+  let symbols ← (← run "nm" #[path "text"]).splitOn "\n" |>.filterMapM fun line => do
+    let [address, _, sym] := line.splitOn " " | return none
+    return some (sym, ← disassemble.hex address)
+  let address (sym : String) : IO Nat := match symbols.lookup sym with
+    | some a => pure a
+    | none => throw (.userError s!"the linker placed no {sym}")
+  let placed ← statics.mapM fun sym => return (sym, BitVec.ofNat 64 (← address sym))
+  let lines ← disassemble #["-d", "-j", ".text", path "text"]
+  let mut rows := #[]
+  let mut operands := 0
+  let mut branches := 0
+  for (b, _, ret, _) in objects, n in [0:objects.length] do
+    let T := text b.code
+    let L : Linkage := { b.needs with addr := fun sym => (placed.lookup sym).getD 0 }
+    let start := Int64.ofNat (← address s!"routine{n}")
+    let mut k := (lines.findIdx? (·.1 == start.toBitVec.toNat)).getD lines.size
+    let goesTo (asm : String) (dest : Int64) : Option String :=
+      match asm.splitOn " " |>.filter (· != "") with
+      | mnemonic :: target :: _ =>
+        if target = String.ofList (Nat.toDigits 16 dest.toBitVec.toNat) then some mnemonic else none
+      | _ => none
+    for piece in T, directive in T.link L start, i in [0:T.length] do
+      if let .label _ := piece then continue
+      let (address, size, asm) := lines.getD k (0, 0, "")
+      k := k + 1
+      let wrong := IO.userError s!"{b.path}: {asm} at {address} is not {repr piece}"
+      unless address = (T.pc start i).toBitVec.toNat ∧ size = piece.size do throw wrong
+      match directive with
+      | .instr (.regular .W64 .W64 (.nop _)) =>
+        unless ["nop", "xchg"].any fun nop => (asm.splitOn nop).length = 2 do throw wrong
+      | .instr (.regular .W64 .W64 (.jmp (.rel (.int64 distance)))) =>
+        unless goesTo asm (T.pc start (i + 1) + distance) = some "jmp" do throw wrong
+      | .instr (.regular .W64 .W64 (.jcc code label)) =>
+        let some mnemonic := (T.find label).bind fun q => goesTo asm (T.pc start q.1) | throw wrong
+        branches := branches + 1
+        rows := rows.push (s!"{mnemonic} target", .regular .W64 .W64 (.jcc code "target"))
+      | .instr ast =>
+        if let .instr j _ := piece then if (target L j).isSome then operands := operands + 1
+        rows := rows.push (asm, ast)
+      | _ => throw wrong
+    unless ret.isEmpty do
+      let (address, size, asm) := lines.getD k (0, 0, "")
+      unless address = (T.pc start T.length).toBitVec.toNat ∧ size = ret.length ∧ asm.endsWith "ret" do
+        throw (.userError s!"{b.path} ends at {address} with {asm}, not its return")
+  requireParsed rows
+  let count := (routines.map fun b => (text b.code).countP fun | .instr .. => true | _ => false).sum
+  IO.println s!"linked {routines.length} bound routines of {count} instructions: {branches} branches, {operands} RIP-relative operands"
 
 def main : IO Unit := do
   let mut included := #[]
@@ -450,26 +553,13 @@ def main : IO Unit := do
   for (d, name) in leas do
     let some j := encodingAst (.vg (.leaSym d name)) | throw (.userError "missing symbol address proof")
     expected := expected.push (7, j)
-  let output ← IO.FS.withTempFile fun h path => do
+  let lines ← IO.FS.withTempFile fun h path => do
     h.write code
     h.flush
-    IO.Process.run { cmd := "objdump", args := #["-D", "-z", "-b", "binary", "-m",
-      "i386:x86-64", "--insn-width=16", path.toString] }
-  let lines : List (Nat × String) := output.splitOn "\n" |>.filterMap fun line =>
-    match line.splitOn "\t" with
-    | [_, raw, asm] => some ((raw.trimAscii.toString.splitOn " ").length, asm)
-    | _ => none
-  if lines.length != expected.size then throw (.userError "wrong instruction count")
-  let mut n := 0
-  -- Bound the size of the expression elaborated by the parser.
-  let rows := lines.toArray
-  for off in [0:rows.size:64] do
-    let chunk := (rows.extract off (off + 64)).toList
-    let parsed ← Kraken.X64.Parser.parse (String.intercalate "\n" (chunk.map Prod.snd) ++ "\n")
-    if parsed.length != chunk.length then throw (.userError "wrong directive count")
-    for (size, asm) in chunk, actual in parsed do
-      let some (width, ast) := expected[n]? | throw (.userError "unexpected instruction")
-      unless size == width && decide (actual = .instr ast) do
-        throw (.userError s!"{asm} ({size} bytes) differs from {repr ast} ({width} bytes)")
-      n := n + 1
-  IO.println s!"checked {n} x86_64 encodings against Kraken"
+    disassemble #["-D", "-b", "binary", "-m", "i386:x86-64", path.toString]
+  if lines.size != expected.size then throw (.userError "wrong instruction count")
+  for (_, size, asm) in lines, (width, ast) in expected do
+    if size != width then throw (.userError s!"{asm} ({size} bytes) differs from {repr ast} ({width} bytes)")
+  requireParsed (lines.zipWith (fun (_, _, asm) (_, ast) => (asm, ast)) expected)
+  IO.println s!"checked {expected.size} x86_64 encodings against Kraken"
+  checkLinked

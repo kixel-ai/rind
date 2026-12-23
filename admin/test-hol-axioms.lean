@@ -79,6 +79,18 @@ example (a b : List (BitVec 8)) (ha : a.length = 2 ^ 64 - 48) (hb : b.length = 4
      onto := fun m gpr => ⟨⟨contents m (refMuts [(.rdi, .refMut a), (.rsi, .ref b)] gpr),
       by simp [refMuts, contents, memoryBytes]⟩, rfl⟩ }, rfl⟩
 
+-- A call that returns a register writes no buffer, which `Unit` could not hold.
+example (d : CallDesc Unit) (r : VG.X86_64.Reg) (bs : List (BitVec 8)) (al : ℕ+)
+    (h : (r, .refMut bs al) ∈ d.args) : bs = [] := by
+  obtain ⟨_, e⟩ := d.onto (fun _ => 0) (fun _ => 0)
+  have := List.flatMap_eq_nil_iff.mp (Eq.symm e) ⟨0, bs.length⟩ (List.mem_filterMap.mpr ⟨_, h, rfl⟩)
+  simpa [memoryBytes] using this
+
+-- A description that does not mention the vector registers or masks keeps them all.
+example (o : Operands VG.X86_64.Reg Unit) (rsp) :
+    let d : CallDesc Unit := { o with rsp }
+    (d.low, d.high, d.masks) = (false, false, false) := rfl
+
 end
 
 end rind.x86_64

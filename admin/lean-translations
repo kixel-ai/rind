@@ -85,7 +85,7 @@ while ((${#stack[@]} > 0)); do
     # So are its and the MCUs' keys over the bitsliced AES, and the MCUs'
     # low-level modes under x86_64's cipher API.
     if [[ -n $portable_lattice || $module =~ ^Rind\.(Armv7|Mcu)\.AesSchedule ||
-        $module =~ ^Rind\.Mcu\.Aes(Key|ModesLow|ModesWitnesses)$ ]]; then
+        $module =~ ^Rind\.Mcu\.(Aes(Key|ModesLow|ModesWitnesses)|Gcm(PanicFree|Witnesses))$ ]]; then
         portable="proofs/Rind/Portable/${module#Rind.*.}"
         portable="${portable//./\/}.lean"
         if hand_written "$portable"; then
@@ -94,6 +94,17 @@ while ((${#stack[@]} > 0)); do
             done
             source=
         fi
+    fi
+    # The portable backend's AES-GCM is armv7's without its assembly tiers.
+    if [[ $module =~ ^Rind\.(Portable|Mcu)\.AesGcm$ ]]; then
+        source=proofs/Rind/Armv7/AesGcm.lean
+        if hand_written "$source"; then
+            stack+=("Rind.$target.AesKey")
+            for dep in $(imports <(sed '/^-- BEGIN armv7$/,/^-- END armv7$/d' "$source")); do
+                stack+=("${dep/#Rind.Armv7./Rind.$target.}")
+            done
+        fi
+        source=
     fi
     if [[ $target =~ ^(Aarch64|Portable|Armv7|Mcu)$ ]] && hand_written "$source"; then
         # Copies drop target-specific sections, while AArch64 retains the shared RSA
@@ -123,6 +134,13 @@ while ((${#stack[@]} > 0)); do
             # armv7's cipher API is over the mode proofs its block cipher shares.
             if [[ $module == Rind.Armv7.AesModesApi && $dep == Rind.X86_64.AesModesLow ]]; then
                 dep=Rind.Armv7.AesModes
+            fi
+            # The portable backend has one AES family and one AES-GCM proof, and
+            # its base translation holds its ChaCha20.
+            if [[ $target =~ ^(Portable|Mcu)$ ]]; then
+                dep=${dep/#Rind.X86_64.AesOps./Rind.X86_64.Aes.}
+                dep=${dep/#Rind.X86_64.ChaCha20./Rind.X86_64.}
+                [[ ! $dep =~ ^Rind\.X86_64\.AesGcmA(ead|ny)$ ]] || dep=Rind.X86_64.AesGcm
             fi
             stack+=("${dep/#Rind.X86_64./Rind.$target.}")
         done
@@ -171,6 +189,8 @@ while ((${#stack[@]} > 0)); do
         Portable.Rsa.*) echo Portable.Rsa Portable Der ;;
         Portable.Aes.*) echo Portable.Aes Portable Der ;;
         Mcu.Aes.*) echo Mcu.Aes Mcu Der ;;
+        Portable.Symmetric.*|Portable.Kdf.*) echo Portable.Symmetric Portable.Aes Portable Der ;;
+        Mcu.Symmetric.*) echo Mcu.Symmetric Mcu.Aes Mcu Der ;;
         Portable.*) echo Portable Der ;;
         Armv7.Aes.*) echo Armv7.Aes Armv7 Der ;;
         Armv7.ChaCha20.*) echo Armv7.ChaCha20 Armv7 Der ;;

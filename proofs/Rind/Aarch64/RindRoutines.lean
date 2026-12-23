@@ -1,10 +1,9 @@
 module
+public import Rind.Aarch64.RindPlacement
 public import Rind.Aarch64.RindSail
 public import Rind.Aarch64.SailRun
 public import RindIsa.Proven
-public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.PointSelectAsm
-public import Rind.Aarch64.Sha256ScalarSail
 import all ArmPilot.Scope
 meta import RindIsa.Proven
 meta import Rind.Aarch64.RindPlacement
@@ -21,9 +20,8 @@ emitted words of most call-free functions follow the generic layout that
 `placed` checks, so their loaded words alone supply it (`proven_loaded`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
-`sha256ScalarSail` derives placement from the loaded function; `mlDsaPointwise`
-and `pointSelect` take a placement certificate. `VpaesCallsSail` lifts VPAES's
-callers.
+`pointSelect` takes a placement certificate.
+`VpaesCallsSail` lifts VPAES's callers.
 -/
 
 @[expose] public section
@@ -96,16 +94,6 @@ theorem pointSelect (layout : Layout im PointSelect.prog p r) (ret : Ret im r) :
     ReturnedConstant im PointSelect.prog p rind.aarch64.pointSelect.Pre rind.aarch64.pointSelect.Pub :=
   (pointSelect_returned layout ret).constant fun s₁ s₂ _ _ _ _ _ _ pub e₁ e₂ =>
     rind.aarch64.pointSelect.constant_time s₁ s₂ _ _ _ _ trivial trivial pub e₁ e₂
-
-theorem mlDsaPointwise (n : Nat) (h : n = 4 ∨ n = 5 ∨ n = 7) (layout : Layout im (MlDsa.pointwiseAcc n) p r) :
-    LiftedConstant im (MlDsa.pointwiseAcc n) p r (fun _ => True) rind.aarch64.MlDsaCt.PointwisePublic := by
-  rcases h with rfl | rfl | rfl
-  · exact (layout.lifted (by decide +kernel) (by decide +kernel)).constant
-      rind.aarch64.MlDsaCt.pointwise_acc_l4_ct
-  · exact (layout.lifted (by decide +kernel) (by decide +kernel)).constant
-      rind.aarch64.MlDsaCt.pointwise_acc_l5_ct
-  · exact (layout.lifted (by decide +kernel) (by decide +kernel)).constant
-      rind.aarch64.MlDsaCt.pointwise_acc_l7_ct
 
 end ArmPilot.Routine
 

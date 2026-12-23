@@ -90,6 +90,15 @@ Rind.Portable.AesScheduleWitnesses Rind.Mcu.AesScheduleWitnesses
 Rind.Portable.AesKey Rind.Mcu.AesKey
 Rind.Portable.AesModesLow Rind.Mcu.AesModesLow
 Rind.Portable.AesModesWitnesses Rind.Mcu.AesModesWitnesses
+Rind.Portable.GcmPanicFree Rind.Mcu.GcmPanicFree
+Rind.Portable.GcmWitnesses Rind.Mcu.GcmWitnesses
+Rind.Armv7.GhashNohw Rind.Mcu.GhashNohw
+Rind.Armv7.AesGcm Rind.Portable.AesGcm
+Rind.Armv7.AesGcm Rind.Mcu.AesGcm
+Rind.Armv7.Symmetric.TypesExternal Rind.Portable.Symmetric.TypesExternal
+Rind.Armv7.Symmetric.FunsExternal Rind.Portable.Symmetric.FunsExternal
+Rind.Armv7.Symmetric.TypesExternal Rind.Mcu.Symmetric.TypesExternal
+Rind.Armv7.Symmetric.FunsExternal Rind.Mcu.Symmetric.FunsExternal
 Rind.Armv7.Rsa.Borrow Rind.Mcu.Rsa.Borrow
 Rind.Portable.Mont Rind.Mcu.Mont
 Rind.Armv7.Nist.Booth Rind.Armv7.Nist.P521.Booth

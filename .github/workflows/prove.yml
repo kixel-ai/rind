@@ -118,6 +118,7 @@ on:
       - admin/hol-axioms-*
       - admin/hol-axioms*.toml
       - admin/hol_replays.py
+      - admin/s2n_fork.py
       - admin/test-hol-axioms
       - benchmarks/verified.toml
       - admin/upstream
@@ -130,6 +131,7 @@ on:
       - admin/test-vg-binding
       - admin/test-vg-programs.lean
       - admin/vg-bytes
+      - admin/vg-unused.toml
       - admin/vg-cosim-runner.rs
       - thirdparty/vectors/**
       - ALGORITHMS.md

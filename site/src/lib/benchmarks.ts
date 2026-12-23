@@ -131,6 +131,23 @@ export interface Gap {
 	reason: string | null;
 }
 
+// What the maintainer signed, and its Lean verbatim.
+export interface Foundation {
+	module: string;
+	declaration: string;
+	category: string;
+	reviewer: string;
+	date: string;
+	// Of the declaration and all it rests on.
+	sha256: string;
+	justification: string;
+	// What it restates, at which commit or version.
+	upstream?: string;
+	// How much hand-written Lean it rests on, itself included.
+	lines: number;
+	source: string;
+}
+
 export interface Report {
 	schema: 1;
 	slower: number;
@@ -143,7 +160,7 @@ export interface Report {
 	standing: [number, number];
 	libraries: { id: string; name: string }[];
 	// Each family is one expandable row in the comparison.
-	sections: { name: string; operations: { id: string; label: string; family: string }[] }[];
+	sections: { name: string; operations: { id: string; label: string; family: string; primitive: boolean }[] }[];
 	hosts: Host[];
 	unmeasured: string[];
 	tiers: {
@@ -157,6 +174,8 @@ export interface Report {
 		groups: { name: string; benchmarks: string[] }[];
 	} | null;
 	gaps: Gap[];
+	// The maintainer's review of each declaration of rind's own that a ✓ rests on, by the key `verified` lists.
+	foundations: Record<string, Foundation>;
 	verified: {
 		library: string;
 		operations: string[];
@@ -167,6 +186,10 @@ export interface Report {
 		note?: string;
 		proof: string;
 		link: string;
+		// The keys in `foundations` of what a ✓ rests on.
+		foundations?: string[];
+		// Whether a ✓ predates the maintainer's signatures and still awaits them.
+		awaiting_review?: boolean;
 	}[];
 }
 

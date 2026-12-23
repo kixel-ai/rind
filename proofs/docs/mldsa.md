@@ -32,7 +32,8 @@ to transfer the sum without assumptions about adjacent memory.
 prove the three blocks on each target with one induction over the rows
 inside a 16-iteration loop. Each iteration writes 16 coefficients
 and preserves the completed prefix, the memory outside the destination and
-every register outside the Rust clobbers. `Rind/S2nMlDsa.lean` proves the
+every register outside the Rust clobbers. `Rind/Aarch64/MlDsaAccSail.lean`
+lifts aarch64's three to Arm's Sail model. `Rind/S2nMlDsa.lean` proves the
 signed bound and Montgomery residue of the high word after reduction.
 
 The AVX2 pointwise product uses ten batches of 24 coefficients and a tail
@@ -309,8 +310,8 @@ expansion cache meet the key hypotheses of `MlDsaApi`'s `verify_*`
 as `assumed` on aarch64, on x86_64 with and without AVX2, on armv7, and on the
 portable backend. What holds them short of a ✓:
 
-- Every backend: `Rind.MlDsaSpec`, rind's own FIPS 204 spec. No audited,
-  human-written FIPS 204 spec covers key generation, signing or verification,
+- Every backend: `Rind.MlDsaSpec`, rind's own FIPS 204 spec. No audited
+  FIPS 204 spec covers key generation, signing or verification,
   so [its quest](/quest/m3/verified/mldsa-cold-tiers.md) waits for one.
   `Rind/S2nMlDsa.lean` and `Rind/MlDsaRounding.lean` already prove its NTTs
   and rounding equal to s2n-bignum's HOL Light specs. The lemma modules over

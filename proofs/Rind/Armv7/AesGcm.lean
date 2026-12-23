@@ -3,10 +3,12 @@ public import Rind.Slice
 public import Rind.Armv7.AesSchedule
 public import Rind.Armv7.GhashFold
 public import Rind.Armv7.CtEqual
+-- BEGIN armv7
 public import Rind.Armv7.AesHw
 public import Rind.Armv7.GhashV8
 public import Rind.Armv7.AesNeon
 public import Rind.Armv7.GhashNeon
+-- END armv7
 @[expose] public section
 open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
@@ -652,6 +654,7 @@ theorem portable_new_spec (alg : Algorithm) (key : Slice U8) (h : KeyLen alg key
   rw [blockBE_blockQ, hhb, blockQ, load_store, ← blockQ_load, blockQ_zero] at ht
   exact ht
 
+-- BEGIN armv7
 /-! ## `Arm` -/
 
 /-- `ctr`'s loop over the bytes past the last whole block, from `iter.start`
@@ -982,7 +985,12 @@ def GcmReady (alg : Algorithm) (kw : List (BitVec 32)) : mid.aes_gcm.AesGcm → 
   | .Hw a => PartsFor alg kw (mid.aes_gcm.Arm.Insts.RindMidAes_gcmParts
       low.arm.aesv8_armx.AesHwKey.Insts.RindMidAes_gcmBlocksKey
       low.arm.ghashv8_armx.GhashTable.Insts.RindMidAes_gcmGhash) a
+-- END armv7
+-- portable: /-- An `AesGcm` keyed with `kw`: its round keys and its GHASH table. -/
+-- portable: def GcmReady (alg : Algorithm) (kw : List (BitVec 32)) : mid.aes_gcm.AesGcm → Prop
+-- portable:   | .Portable p => PortableFor alg kw p
 
+-- BEGIN armv7
 /-- rind runs proven AES-GCM on this CPU: its entry guards pass and its CPU
 checks return, finding the crypto extension, or not and then checking for
 NEON. Every tier `AesGcm::new` picks is proven. None reads an input. -/
@@ -994,9 +1002,17 @@ def RunsAesGcm : Prop :=
 /-- `AesGcm::new` keys the crypto extension's `Arm`, NEON's, or `Portable`,
 whichever the CPU checks pick, with the key's words, which the theorem states
 as `GcmReady`, all that `encrypt` and `decrypt` need. -/
+-- END armv7
+-- portable: /-- The entry guard passes. This backend checks no CPU feature. -/
+-- portable: def RunsAesGcm : Prop := ∃ e, low.entry.Entry.new_secret = ok e
+
+-- portable: /-- `AesGcm::new` keys `Portable` with the key's words, as `GcmReady` states. -/
 theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.length) :
     mid.aes_gcm.AesGcm.new key ⦃ g => GcmReady alg (seqNat8ToSeqNat32LE (bvs key.val)) g ⦄ := by
+-- BEGIN armv7
   obtain ⟨⟨e, he⟩, hcpu⟩ := h
+-- END armv7
+  -- portable: obtain ⟨e, he⟩ := h
   have hl : key.length ≤ 32 := by rcases hk with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;> omega
   unfold mid.aes_gcm.AesGcm.new
   rw [he, bind_ok]
@@ -1004,6 +1020,7 @@ theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8) (hk
     { «end» := key.len } (by scalar_tac) as ⟨s, back, hs, hsl, hback⟩
   step with core.slice.Slice.copy_from_slice.step_spec _ s key (by rw [hsl]; simp) as ⟨s1, hs1⟩
   rw [hs1]
+-- BEGIN armv7
   rcases hcpu with ⟨t, hce⟩ | ⟨hce, o, hneon⟩
   · simp only [low.ct.secret_slice, bind_ok, hce]
     step with hw_new_spec alg key hk t as ⟨a, ha⟩
@@ -1018,6 +1035,10 @@ theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8) (hk
     simp only
     step with portable_new_spec alg key hk as ⟨p, hp⟩
     exact portable_partsFor alg _ p hp
+-- END armv7
+  -- portable: simp only [low.ct.secret_slice, bind_ok]
+  -- portable: step with portable_new_spec alg key hk as ⟨p, hp⟩
+  -- portable: exact hp
 
 /-! ## The refusals -/
 
@@ -1124,8 +1145,7 @@ message past 2^36 - 32 bytes, is refused, the buffer and tag left as they
 were; otherwise the ciphertext in place and the tag are AES-GCM's. -/
 theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hg : GcmReady alg kw g)
-    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (haad32 : aad.length < 2 ^ 32) :
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize) (haad32 : aad.length < 2 ^ 32) :
     mid.aes_gcm.AesGcm.encrypt g nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
@@ -1163,8 +1183,7 @@ leaving the plaintext in place, and otherwise fails, leaving zeros. -/
 theorem aes_gcm_decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hg : GcmReady alg kw g)
-    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (haad32 : aad.length < 2 ^ 32) :
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize) (haad32 : aad.length < 2 ^ 32) :
     mid.aes_gcm.AesGcm.decrypt g nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout
@@ -1194,8 +1213,7 @@ theorem aes_gcm_decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     obtain ⟨want, out⟩ := res
     simp only [Bool.false_eq_true, ite_false, Array.val_to_slice] at hl hout htag
     step*
-    refine WP.spec_bind (ct_equal_spec hheld _ _ ?_) ?_
-    · simp
+    refine WP.spec_bind (ct_equal_spec hheld _ _ (by simp)) ?_
     rintro b rfl
     simp only [Array.val_to_slice]
     have hb : (gcmDecrypt alg (seqNat32ToSeqNat8LE kw) (nonce.val.map (·.bv)) (inout.val.map (·.bv))
@@ -1218,8 +1236,8 @@ under the IV, and `tag_out`, of at most 16 bytes, holds the first bytes of
 its tag. -/
 theorem aes_gcm_encrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hg : GcmReady alg kw g)
-    (iv aad inout tag_out : Slice U8) (htl : tag_out.length ≤ 16)
-    (hiv32 : iv.length < 2 ^ 32) (haad32 : aad.length < 2 ^ 32) :
+    (iv aad inout tag_out : Slice U8)
+    (htl : tag_out.length ≤ 16) (hiv32 : iv.length < 2 ^ 32) (haad32 : aad.length < 2 ^ 32) :
     mid.aes_gcm.AesGcm.encrypt_any g iv aad inout tag_out ⦃ r =>
       if iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag_out
@@ -1270,8 +1288,8 @@ in place, and otherwise fails, leaving zeros. -/
 theorem aes_gcm_decrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hg : GcmReady alg kw g)
-    (iv aad inout tag : Slice U8) (htl : tag.length ≤ 16)
-    (hiv32 : iv.length < 2 ^ 32) (haad32 : aad.length < 2 ^ 32) :
+    (iv aad inout tag : Slice U8)
+    (htl : tag.length ≤ 16) (hiv32 : iv.length < 2 ^ 32) (haad32 : aad.length < 2 ^ 32) :
     mid.aes_gcm.AesGcm.decrypt_any g iv aad inout tag ⦃ r =>
       if iv.length = 0 ∨ 2 ^ 61 ≤ iv.length ∨ 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout

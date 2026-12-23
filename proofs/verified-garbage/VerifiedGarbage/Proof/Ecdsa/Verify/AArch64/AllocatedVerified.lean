@@ -99,11 +99,9 @@ meta import VerifiedGarbage.Proof.Weierstrass.CombLay
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedTiming
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.FastNaf9
 import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedFixedDigitTiming
-import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedDigitTiming
 meta import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedTiming
 meta import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedFixedDigitTiming
 meta import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.JointInitTiming
-meta import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedDigitTiming
 meta import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.NafWindowTiming
 meta import VerifiedGarbage.Proof.Ecdsa.AArch64.Stages
 public import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedFieldTiming

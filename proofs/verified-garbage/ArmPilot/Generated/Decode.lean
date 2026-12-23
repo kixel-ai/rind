@@ -106,6 +106,7 @@ inductive Fields where
   | ldrPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldrPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldr (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
+  | ldrbPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldrbPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldrb (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | strPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
@@ -169,6 +170,7 @@ inductive Fields where
   | ushr (Rd : BitVec 5) (Rn : BitVec 5) (o0 : BitVec 1) (o1 : BitVec 1) (immb : BitVec 3) (immh : BitVec 4) (U : BitVec 1) (Q : BitVec 1)
   | tbl (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (len : BitVec 2) (Rm : BitVec 5) (Q : BitVec 1)
   | tbx (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (len : BitVec 2) (Rm : BitVec 5) (Q : BitVec 1)
+  | tbz (Rt : BitVec 5) (imm14 : BitVec 14) (b40 : BitVec 5) (op : BitVec 1) (b5 : BitVec 1)
   | trn1 (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | trn2 (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | umov (Rd : BitVec 5) (Rn : BitVec 5) (imm5 : BitVec 5) (Q : BitVec 1)
@@ -316,6 +318,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.cbz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
         (w.extractLsb' 31 1))
     else
+    -- SEE < 1010
+    if w &&& 0x7f000000 = 0x36000000 then
+      some (.tbz (w.extractLsb' 0 5) (w.extractLsb' 5 14) (w.extractLsb' 19 5)
+        (w.extractLsb' 24 1) (w.extractLsb' 31 1))
+    else
     none
   else
   -- __DecodeA64_LoadStore
@@ -455,6 +462,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
     -- SEE < 630
     if w &&& 0xbfc00000 = 0xb9400000 then
       some (.ldr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 631
+    if w &&& 0xffe00c00 = 0x38400400 then
+      some (.ldrbPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
         (w.extractLsb' 22 2) (w.extractLsb' 30 2))
     else
     -- SEE < 632

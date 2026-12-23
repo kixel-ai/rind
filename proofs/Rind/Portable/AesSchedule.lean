@@ -1,6 +1,7 @@
 module
 public import Rind.Portable.AesNohwCtr
 public import Rind.Portable.AesNohwCbc
+public import Rind.AesCtr32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow rind.vale rind.simd rind.modes
 set_option linter.dupNamespace false
@@ -8,8 +9,8 @@ set_option linter.dupNamespace false
 /-!
 # The portable AES keys
 
-`low::portable::aes`'s keys, which hold the bitsliced round keys. `admin/prove` copies this
-module for the MCUs and for armv7, whose CPUs without NEON run it.
+`low::portable::aes`'s keys, which hold the bitsliced round keys, and `low::portable::aes_ctr` over
+them. `admin/prove` copies this module for the MCUs and for armv7, whose CPUs without NEON run it.
 -/
 
 namespace rind.portable
@@ -218,5 +219,21 @@ theorem aes_dec_key_cbc_decrypt_spec (h : ScheduleIs alg (seqNat8ToSeqNat32LE ke
       r.val.flatMap (fun b => b.val.map (·.bv)) =
         cbcDecrypt alg key (iv.val.map (·.bv)) (blocks.val.flatMap fun b => b.val.map (·.bv)) ⦄ :=
   h.cbc_decrypt iv blocks
+
+/-- `aes_ctr::apply` is SP 800-38A's CTR mode from the counter block of the nonce and the big-endian
+`counter`, counting in its last 32 bits. -/
+theorem portable_ctr_apply_spec (h : ScheduleIs alg (seqNat8ToSeqNat32LE key) k) (nonce : Array U8 12#usize)
+    (counter : U32) (inout : Slice U8) :
+    aes.low.portable.aes_ctr.apply k nonce counter inout ⦃ r => r.val.map (·.bv) =
+      aesCtr alg key 32 (nonce.val.map (·.bv) ++ be32 counter.val) (inout.val.map (·.bv)) ⦄ := by
+  unfold aes.low.portable.aes_ctr.apply
+  step*
+  have hiv : loadBytes (index_mut_back1 s5).val = leBytesToQuad32 (nonce.val.map (·.bv) ++ be32 counter.val) := by
+    rw [s3_post2, s5_post, s4_post, s2_post, s1_post, s_post2, Array.val_to_slice, Array.val_to_slice,
+      nonce_counter_write nonce a.val (by simp), load_nonce_counter nonce a.val counter a_post]
+  apply WP.spec_mono (aes_key_ctr32_spec h _ _ (hiv.trans (reverseBytesQuad32_involutive _).symm) inout)
+  rintro r ⟨-, hr⟩
+  have hn : (nonce.val.map (·.bv)).length = 12 := by simp
+  rw [hr, gctr_eq_aesCtr alg key _ hn]
 
 end rind.portable

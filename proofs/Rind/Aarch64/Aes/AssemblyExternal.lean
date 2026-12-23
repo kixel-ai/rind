@@ -6,12 +6,61 @@ set_option linter.dupNamespace false
 
 namespace rind.aarch64.aes
 
-/- The AAPCS64 bindings in `VpaesBinding`, `GhashPmullBinding`,
-`AesGcmShortBinding` and `AesGcm192Binding` quote these raw-pointer calls, and
-`Generated.S2nAesGcm` states s2n-bignum's theorems about the other AES-GCM
+/- `Generated.AssemblyLinked` describes the calls of the AES instructions'
+routines below, the AAPCS64 bindings in `VpaesBinding`, `GhashPmullBinding`,
+`AesGcmShortBinding` and `AesGcm192Binding` quote the other raw-pointer calls,
+and `Generated.S2nAesGcm` states s2n-bignum's theorems about the other AES-GCM
 kernels.
 Aeneas translates the key constructors, block operations, CTR and CBC
 wrappers, the GHASH table and fold, and AES-GCM around them. -/
+
+/-- A key schedule of `N` round keys. -/
+abbrev Keys (N : Usize) : Type := Std.Array (Std.Array U8 16#usize) N
+
+namespace low.aarch64.aes
+
+/-- The block, the round keys, and the output's contents before the call. -/
+abbrev Encrypt (N : Usize) : Type :=
+  Std.Array U8 16#usize → Keys N → Std.Array U8 16#usize → Result (Std.Array U8 16#usize)
+opaque aes128_block_asm : Encrypt 11#usize
+opaque aes192_block_asm : Encrypt 13#usize
+opaque aes256_block_asm : Encrypt 15#usize
+
+abbrev Decrypt (N : Usize) : Type := Std.Array U8 16#usize → Keys N → Result (Std.Array U8 16#usize)
+opaque aes128_block_dec_asm : Decrypt 11#usize
+opaque aes192_block_dec_asm : Decrypt 13#usize
+opaque aes256_block_dec_asm : Decrypt 15#usize
+
+opaque aes128_invert_asm : Keys 11#usize → Result (Keys 11#usize)
+opaque aes192_invert_asm : Keys 13#usize → Result (Keys 13#usize)
+opaque aes256_invert_asm : Keys 15#usize → Result (Keys 15#usize)
+
+opaque aes128_expand : Std.Array U8 16#usize → Result (Keys 11#usize)
+opaque aes192_expand : Std.Array U8 24#usize → Result (Keys 13#usize)
+opaque aes256_expand : Std.Array U8 32#usize → Result (Keys 15#usize)
+
+end low.aarch64.aes
+
+/-- The nonce, the round keys, the chunks XORed in place, and the counter. -/
+abbrev low.aarch64.aes_ctr.Ctr8 (N : Usize) : Type :=
+  Std.Array U8 12#usize → Keys N → Slice (Std.Array U8 128#usize) → U32 → Result (Slice (Std.Array U8 128#usize))
+opaque low.aarch64.aes_ctr.aes128_ctr8 : low.aarch64.aes_ctr.Ctr8 11#usize
+opaque low.aarch64.aes_ctr.aes192_ctr8 : low.aarch64.aes_ctr.Ctr8 13#usize
+opaque low.aarch64.aes_ctr.aes256_ctr8 : low.aarch64.aes_ctr.Ctr8 15#usize
+
+namespace low.aarch64.aes_cbc
+
+/-- The IV, the round keys, and the blocks replaced in place. -/
+abbrev Cbc (N : Usize) : Type :=
+  Std.Array U8 16#usize → Keys N → Slice (Std.Array U8 16#usize) → Result (Slice (Std.Array U8 16#usize))
+opaque aes128_cbc_encrypt : Cbc 11#usize
+opaque aes192_cbc_encrypt : Cbc 13#usize
+opaque aes256_cbc_encrypt : Cbc 15#usize
+opaque aes128_cbc_decrypt : Cbc 11#usize
+opaque aes192_cbc_decrypt : Cbc 13#usize
+opaque aes256_cbc_decrypt : Cbc 15#usize
+
+end low.aarch64.aes_cbc
 
 namespace low.aarch64.vpaes_armv8
 

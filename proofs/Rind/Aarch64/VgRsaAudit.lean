@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.Aarch64.RsaKey
+public import Rind.Aarch64.RsaLoad
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
 public section
 
@@ -51,6 +51,29 @@ theorem pubPrecomputeClosed (hrun : Runs) (pre : Slice U64) (n : Slice U8) (bits
         2 ^ (128 * ((bits.val + 63) / 64)) % beNat n.val ⦄ :=
   pub_precompute_spec hrun rsaPrecomputeRuns pre n bits hn h0 hbits hodd hsz1 hsz2 hpre
 
+/-! ## The key loaders, assuming only the entry guard -/
+
+theorem rsa_signature_from_pkcs1_closed (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.signature.rsa.PublicKey.from_pkcs1 der ⦃ r => rsaLoadDer rind.der.pkcs1Components der.val r ⦄ :=
+  rsa_signature_from_pkcs1_load_spec h ⟨hheld, rsaPrecomputeRuns⟩ der
+
+theorem rsa_signature_from_spki_closed (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.signature.rsa.PublicKey.from_spki der ⦃ r => rsaLoadDer rind.der.spkiComponents der.val r ⦄ :=
+  rsa_signature_from_spki_load_spec h ⟨hheld, rsaPrecomputeRuns⟩ der
+
+theorem rsa_key_pair_from_pkcs1_closed (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.signature.rsa.KeyPair.from_pkcs1 der ⦃ r => KeyPairLoad rind.der.privateComponents der.val r ⦄ :=
+  rsa_key_pair_from_pkcs1_spec h ⟨hheld, rsaPrecomputeRuns⟩ der
+
+theorem rsa_key_pair_from_pkcs8_closed (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) :
+    high.signature.rsa.KeyPair.from_pkcs8 der ⦃ r =>
+      KeyPairLoad rind.der.pkcs8PrivateComponents der.val r ⦄ :=
+  rsa_key_pair_from_pkcs8_spec h ⟨hheld, rsaPrecomputeRuns⟩ der
+
 namespace witness
 
 private def modulusBytes := (Array.make 128#usize
@@ -62,6 +85,10 @@ theorem rsaPrecompute : hypotheses_of% rsaPrecomputeClosed :=
 theorem pubPrecompute (h : Runs) : hypotheses_of% pubPrecomputeClosed := by
   refine ⟨h, (Array.repeat 32#usize 0#u64).to_slice, modulusBytes, 1017#usize, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, trivial⟩ <;> decide +kernel
+
+theorem rsaLoadClosed (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_signature_from_pkcs1_closed :=
+  ⟨h, held, modulusBytes, trivial⟩
 
 end witness
 end rind.aarch64

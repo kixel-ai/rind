@@ -95,9 +95,9 @@ axiom aapcs64_call.chacha20poly1305 {isa α Code run} {c : abi.Invocation isa α
     ChaCha20Poly1305Linked c → abi.Sound c
 axiom aapcs64_call.compare {isa α Code run} {c : abi.Invocation isa α Code run} :
     CompareLinked c → abi.Sound c
-axiom aapcs64_call.mixadd {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom aapcs64_call.mixadd {α} {c : ArmPilot.Routine.SailBlockCall α} :
     MixAddLinked c → abi.Sound c
-axiom aapcs64_call.mldsa {α} {c : abi.Call I α} :
+axiom aapcs64_call.mldsa {α} {c : ArmPilot.Routine.SailBlockCall α} :
     MlDsaLinked c → abi.Sound c
 axiom aapcs64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
     RsaMontLinked c → abi.Sound c
@@ -117,6 +117,8 @@ axiom aapcs64_call.vgp256 {α} {c : abi.Call VG.AArch64.isa α} :
 axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
     VgP384Linked c → abi.Sound c
 
+axiom aapcs64_call.aes {α} {c : ArmPilot.Routine.SailCall α} :
+    AesLinked c → abi.Sound c
 axiom aapcs64_call.aesgcm {α} {c : ArmPilot.Routine.SailCall α} :
     AesGcmLinked c → abi.Sound c
 axiom aapcs64_call.aesgcmshort {α} {c : ArmPilot.Routine.SailCall α} :

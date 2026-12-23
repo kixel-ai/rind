@@ -11,7 +11,8 @@ every 64-byte input block and its eight chaining words.
   The proof covers the public trace and the 64-byte frame that saves
   D8–D15. `admin/prove lean` compares the instructions, relocations and
   shared K256 table with the release build and generates the contract
-  for `compress_x4` from the assembly theorem.
+  for `compress_x4` from the theorem's lift to Arm's Sail model in
+  `Rind/Aarch64/Sha256Sail.lean`.
 - `Rind/X86_64/Sha256x8Proof.lean` proves, over RindIsa's unaudited x86_64
   model, the inline assembly of `sha256x8::compress`, registered in
   `RindIsa.Proven` as `RindIsa/X86_64/Sha256x8.lean`. The block byte-swaps
@@ -23,10 +24,9 @@ every 64-byte input block and its eight chaining words.
   `Sha256x8Round.lean` checks one round of each loop by evaluating an
   abstract interpreter (`Sha256x8Sim.lean`, proven sound) by
   `decide +kernel`, and `Sha256x8Loop.lean` runs those rounds through the
-  block's two loops. `admin/assembly-wrapper-bindings` checks the Rust
-  operands and `Sha256x8Binding.lean` names the entry layout, so
-  `admin/prove` turns `compress_correct` into `Generated/Sha256x8.lean`'s
-  theorem on the opaque Rust call, through `sysv_x86_64_call.sha256x8`.
+  block's two loops. `admin/assembly-wrapper-bindings` describes the call from
+  the Rust operands, under `SysV.lean`'s rule, and `Sha256x8Bridge.lean`
+  carries `compress_correct` to it through `sysv_x86_64_call.sha256x8`.
   `SlhDsaGlueSpec.lean` discharges its table hypothesis from the translated
   `TABLE`.
 
@@ -36,17 +36,16 @@ multilane glue, which the SLH-DSA proofs below cover.
 
 SLH-DSA's SHAKE sets hash many inputs of under a rate at once, each given in
 parts. `Rind/X86_64/Shake4xAvx2.lean` proves rind's four-way AVX2 SHAKE256,
-`low::x86_64::sha3_keccak4x_avx2::shake256`, and its AVX-512 VL copy, and
+`low::x86_64::sha3_keccak4x_avx2::shake256`, its AVX-512 VL counterpart, and
 `Rind/X86_64/Shake8Avx512.lean` its eight-way one-block SHAKE256,
 `sha3_keccak8_f1600::shake256`, around the eight-way permutation above:
 
 - `keccak4x.shake256_spec`, `keccak4x.shake256_vl_spec`, `keccak8.shake256_spec`:
   given parts that agree in length across the inputs, whole 8-byte words,
-  under SHAKE256's 136-byte rate in all, and, for the intrinsic rounds, FIPS
-  202's round constants, each output is the first 32 bytes of SHAKE256 on its
-  input's parts in turn.
+  under SHAKE256's 136-byte rate in all, each output is the first 32 bytes of
+  SHAKE256 on its input's parts in turn.
 
-`absorb` and `part` pack one word per input into each vector before padding
+`absorb` and `part` write one word per input into each row before padding
 (`load_spec`). With AVX2 the 24 rounds are the inline assembly of
 `sha3_keccak4x_avx2::permute`, registered in `RindIsa.Proven` as
 `RindIsa/X86_64/KeccakPermute.lean`. `KeccakPermuteProof.lean` proves, over
@@ -62,22 +61,19 @@ restores RSP, and leaks only its pointers (`KeccakPermuteCt.lean`):
   each round reading the buffer the previous one wrote, with RAX counting
   down and RDX stepping through the round constants.
 
-`admin/assembly-wrapper-bindings` checks the Rust operands of `permute` and
-`KeccakPermuteBinding.lean` names its entry layout, so `admin/prove` turns
-`permute_correct` into `Generated/KeccakPermute.lean`'s theorem on the opaque
-Rust call, through `sysv_x86_64_call.keccak`. `Shake4xAvx2.lean` discharges its
-table hypothesis from the translated `CONSTANTS`. The AVX-512 VL rounds are
-`keccakRound` on each state by unfolding `Rind/X86_64/Simd.lean`'s models of
-the intrinsics (`Keccak4xAvx2.lean`). `Rind/X86_64/KeccakTranspose.lean`
-proves the register shuffle, which `Keccak4xAvx2.lean` identifies with
-a four-by-four transpose. `KeccakStore.lean` proves the complete registered
-block transposes the first four words of four states, writes four consecutive
-32-byte digests in little-endian order, preserves other memory and all
-registers outside the first eight vector registers, and leaks only the
-destination address.
-`KeccakStoreBinding.lean` connects the Rust operands to that proof through
-the same closed Keccak ABI rule. The eight-way kernel calls the block once
-per half of its four input vectors.
+The AVX-512 rounds, `permute4` and `absorb8`, which reads and writes only the
+rows the hash needs, share `permute8`'s round and proof
+(`KeccakLanesProof.lean`). `digests4` and `digests8` transpose the first four
+rows into consecutive 32-byte digests (`KeccakWordsProof.lean`). Each block
+preserves other memory and every register its Rust wrapper does not declare
+clobbered, and leaks only its pointers.
+
+`admin/assembly-wrapper-bindings` describes each block's call from its Rust
+operands, under `SysV.lean`'s rule. `KeccakLanesBridge.lean` proves that each
+description meets the entry conditions above and that its result is the
+permuted or moved rows, and `KeccakRows.lean` states that of the opaque Rust
+functions through `sysv_x86_64_call.keccak`. `Shake4xAvx2.lean` discharges the
+table hypothesis from the translated `CONSTANTS`.
 No theorem assumes `RunsSha3`: the kernels' callers
 pick them by CPU feature.
 
@@ -168,7 +164,7 @@ proofs' `maxInput`, less the bytes `H_msg`, HMAC, and the API's prefix add.
 `benchmarks/verified.toml` registers key generation, signing and verification
 as `assumed` on x86_64, aarch64, armv7 and the portable backend. On every
 backend, `Rind.SlhDsa`, rind's own FIPS 205 spec, holds them short of a ✓: no
-audited, human-written FIPS 205 spec exists to prove it equal to
+audited FIPS 205 spec exists to prove it equal to
 ([spec grounding](/quest/m2/tcb/spec-grounding/slh-dsa.md)). armv7 also rests
 on the AArch32 model, which rind wrote, under the HOL Light proofs of its
 SHA-256, SHA-512 and Keccak-f in `Rind/Armv7/Generated/HolLight.lean`.

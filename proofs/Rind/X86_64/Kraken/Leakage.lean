@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Kraken.Routine
+public import Rind.X86_64.Kraken.Link
 public import Rind.X86_64.Kraken.Table
 public import Foundations.Isa.Observer
 
@@ -203,7 +203,7 @@ theorem Edge.observations [Kraken.Labels] {p base j s tr t pc k}
   | @branch c code label target s b hc hl test =>
     simp only [observe, before, run, Instr.interp, Operation.interp, h.cc _ _ hc _ test]
     cases b <;> rfl
-  | jump | symbol => rfl
+  | jump | nop | symbol => rfl
   | zero s hl =>
     have rcx : k.regs.get (.low .rcx .W64) = s.vg.gpr .rcx := h.read64 .rcx
     simp only [observe, before, run, Instr.interp, Operation.interp, rcx]
@@ -291,28 +291,45 @@ def Observes (prog : Program) [Kraken.WellFormedLayout prog] (start stop : Int64
     (⟨k, start⟩, [])
 
 /-- The two executions need not agree on any undefined Kraken choices.
-The same program, entry, exit and linkage are public, so both runs see each
-static at one address. The source must be constant time over `observed`,
-which `ConstantTime.observed` gives where no shift takes its count from CL. Return targets agree because
-each return reaches the successor of a call at the same layout position. -/
-theorem Bound.constantTime {prog : Program} [Kraken.WellFormedLayout prog]
-    {L : Linkage} {start stop code s₁ s₂ t₁ t₂ l r k₁ k₂}
+The same text, site and linkage are public, so both runs see each static at
+one address. The source must be constant time over `observed`, which
+`ConstantTime.observed` gives where no shift takes its count from CL. Return
+targets agree because each return reaches the successor of the same call. -/
+theorem Places.constantTime {prog : Program} [Kraken.WellFormedLayout prog] {L : Linkage}
+    {start stop code} (d : Places L prog code start stop) {s₁ s₂ t₁ t₂ l r m n k₁ k₂}
     {pre : State → Prop} {pub : State → State → Prop}
     (ct : VG.ConstantTime observed pre pub code) (p₁ : pre s₁) (p₂ : pre s₂) (eq : pub s₁ s₂)
-    (x : Bound L (MachineData.dmem k₁) prog code start s₁ l stop t₁)
-    (y : Bound L (MachineData.dmem k₂) prog code start s₂ r stop t₂)
-    (h₁ : Matches s₁.vg k₁) (h₂ : Matches s₂.vg k₂) :
+    (x : d.run s₁ l m t₁) (y : d.run s₂ r n t₂)
+    (h₁ : Matches s₁.vg k₁) (h₂ : Matches s₂.vg k₂)
+    (link₁ : L.Holds (MachineData.dmem k₁) s₁) (link₂ : L.Holds (MachineData.dmem k₂) s₂) :
     ∃ trace, Observes prog start stop k₁ t₁ trace ∧ Observes prog start stop k₂ t₂ trace := by
-  have same := ct _ _ _ _ _ _ p₁ p₂ eq x.source y.source
-  subst r
-  obtain ⟨m₁, path₁, shape₁⟩ := x.machine
-  obtain ⟨m₂, path₂, shape₂⟩ := y.machine
-  obtain ⟨-, rfl, -⟩ := shape₁.agree (r₁ := []) (r₂ := []) shape₂ rfl rfl
-  exact ⟨m₁.map event, path₁.observed (fun _ => id) h₁ [], path₂.observed (fun _ => id) h₂ []⟩
+  obtain rfl := ct _ _ _ _ _ _ p₁ p₂ eq (d.source x) (d.source y)
+  obtain ⟨-, rfl⟩ := d.agree (r₁ := []) (r₂ := []) x y rfl
+  exact ⟨m.map event, (d.path link₁ x).observed (fun _ => id) h₁ [], (d.path link₂ y).observed (fun _ => id) h₂ []⟩
 
-/-- info: 'Rind.X86_64.Ground.Bound.constantTime' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- The observer cannot tell apart two runs of a checked text whose source
+proof calls them equal, at any site. -/
+theorem Text.constantTime {N : Needs} {T : Text} {code : VG.Prog isa}
+    (runs : T.runs N code = true) (S : Site N T)
+    {pre : State → Prop} {pub : State → State → Prop} (ct : VG.ConstantTime isa pre pub code)
+    (noCL : code.all quiet = true) (free : code.calls = [])
+    {s₁ s₂ t₁ t₂ l r k₁ k₂} (p₁ : pre s₁) (p₂ : pre s₂) (eq : pub s₁ s₂)
+    (x : VG.Exec isa code s₁ l t₁) (y : VG.Exec isa code s₂ r t₂)
+    (h₁ : Matches s₁.vg k₁) (h₂ : Matches s₂.vg k₂)
+    (link₁ : S.linkage.Holds (MachineData.dmem k₁) s₁) (link₂ : S.linkage.Holds (MachineData.dmem k₂) s₂)
+    (calm₁ : Calm code s₁) (calm₂ : Calm code s₂) :
+    ∃ trace, Observes S.program S.start S.stop k₁ t₁ trace ∧
+      Observes S.program S.start S.stop k₂ t₂ trace := by
+  obtain ⟨d⟩ := T.places runs S
+  obtain ⟨_, x, _⟩ := Exec.retrace (f := addrs) (f' := leaks) (fun _ h s => (leaks_quiet h s).symm) x
+  obtain ⟨_, y, _⟩ := Exec.retrace (f := addrs) (f' := leaks) (fun _ h s => (leaks_quiet h s).symm) y
+  obtain ⟨_, x⟩ := d.follow free calm₁ x
+  obtain ⟨_, y⟩ := d.follow free calm₂ y
+  exact d.constantTime (ConstantTime.observed noCL ct) p₁ p₂ eq x y h₁ h₂ link₁ link₂
+
+/-- info: 'Rind.X86_64.Ground.Text.constantTime' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Bound.constantTime
+#print axioms Text.constantTime
 
 /-- info: 'Rind.X86_64.Ground.Path.functional' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

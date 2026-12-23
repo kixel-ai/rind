@@ -56,18 +56,19 @@ structure Frame (s u : S) : Prop where
   rest : (u.vg.sp, u.x29, u.vg.dit) = (s.vg.sp, s.x29, s.vg.dit)
   mem : Outside (d.owned s.vg.gpr s.vg.sp) s.vg.mem u.vg.mem
 
-/-- Rust's `rust` runs `code` as described. -/
-def CallDesc.call (rust : Result α) (code : Prog I) (d : CallDesc α) : Call I α :=
-  ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
+/-- A machine can hold the code: it assembles to words that need no linking.
+If none could, `SailRun` and `SailBlock` would hold of every state. -/
+abbrev Loads (code : ArmPilot.Routine.Object) : Prop :=
+  code.emitted.any (fun (ws, rs) => rs.isEmpty && ws.length < 2 ^ 62) = true
 
-/-- A machine can hold the function: it assembles to words that need no linking.
-If none could, `SailRun` would hold of every state. -/
-abbrev Loads (code : Prog I) : Prop :=
-  (Rind.AArch64.function code).any (fun (ws, rs) => rs.isEmpty && ws.length < 2 ^ 62) = true
-
-/-- `CallDesc.call` for a function, on Arm's Sail model from its loaded words through RET. -/
+/-- Rust's `rust` calls the function `code` as described, on Arm's Sail model from its loaded words through RET. -/
 def CallDesc.sail (rust : Result α) (code : Prog I) (d : CallDesc α) (_ : Loads code := by decide +kernel) :
     ArmPilot.Routine.SailCall α :=
+  ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
+
+/-- `CallDesc.sail` for an inline block, which has no RET and ends at the word after it. -/
+def CallDesc.sailBlock (rust : Result α) (code : Prog I) (d : CallDesc α)
+    (_ : Loads (ArmPilot.Routine.inlineObject code) := by decide +kernel) : ArmPilot.Routine.SailBlockCall α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
 
 end rind.aarch64.aapcs64

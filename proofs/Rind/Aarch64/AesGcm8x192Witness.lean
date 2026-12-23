@@ -1,9 +1,8 @@
 module
 public import Rind.Aarch64.Abi
 public import Rind.Aarch64.AesGcmBytes
-public import Rind.Aarch64.SailWitness
+public import Rind.Aarch64.SailLink
 import VerifiedGarbage.Proof.Framework.Mem
-import VerifiedGarbage.Proof.Framework.Offset
 @[expose] public section
 
 /-!
@@ -18,19 +17,10 @@ and the blocks.
 -/
 
 open Aeneas Aeneas.Std VG ArmPilot ArmPilot.Routine rind.simd rind.aarch64.asm
-open Rind.AArch64 (function)
 
 namespace rind.aarch64.gcm8x192
 
-/-- Neither kernel has a relocation. -/
-theorem emitted (enc : Bool) : ∃ ws, function (kernelProg enc) = some (ws, []) ∧ ws.length < 2 ^ 62 := by
-  have h : (function (kernelProg enc)).any (fun x => x.2.isEmpty && decide (x.1.length < 2 ^ 62)) = true := by
-    cases enc <;> decide +kernel
-  match eq : function (kernelProg enc) with
-  | none => simp [eq] at h
-  | some (ws, rs) =>
-    simp only [eq, Option.any_some, Bool.and_eq_true, List.isEmpty_iff, decide_eq_true_eq] at h
-    exact ⟨ws, by rw [h.1], h.2⟩
+theorem kernel_fits (enc : Bool) : fits [("", kernelProg enc)] := by cases enc <;> decide +kernel
 
 variable (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
     (keys : Std.Array (Std.Array U8 16#usize) 13#usize) (htable : Std.Array (Std.Array U64 2#usize) 12#usize)
@@ -57,7 +47,8 @@ def entryState : S where
     mem := fun p => (cell blocks tag ivec keys htable (p.toNat / 16)).extractLsb' (8 * (p.toNat % 16)) 8
     rd := [⟨BitVec.ofNat 64 (16 * 2), 208⟩, ⟨BitVec.ofNat 64 (16 * 15), 192⟩]
     wr := [⟨BitVec.ofNat 64 (16 * 32), 16 * blocks.length⟩, ⟨BitVec.ofNat 64 (16 * 0), 16⟩,
-      ⟨BitVec.ofNat 64 (16 * 1), 16⟩, ⟨512 - 80#64, 80⟩] }
+      ⟨BitVec.ofNat 64 (16 * 1), 16⟩, ⟨512 - 80#64, 80⟩]
+    syms := tables }
   x29 := 0
 
 theorem block_cell (b i : Nat) (h : b + i < 2 ^ 60) :
@@ -75,12 +66,6 @@ theorem read_cell (b : Nat) (h : b < 2 ^ 60) :
     (entryState blocks tag ivec keys htable).vg.mem.read (BitVec.ofNat 64 (16 * b)) 16 =
       cell blocks tag ivec keys htable b := by
   simpa [block] using block_cell blocks tag ivec keys htable b 0 h
-
-/-- Ordered ranges that do not wrap are apart, either way round. -/
-theorem ordered {r₁ r₂ : Region} (h : r₁.base.toNat + r₁.len ≤ r₂.base.toNat)
-    (h' : r₂.base.toNat + r₂.len ≤ 2 ^ 64) : r₁.Disjoint r₂ ∧ r₂.Disjoint r₁ :=
-  have d := Offset.disjoint_of_le h h'
-  ⟨d, fun a h₂ h₁ => d a h₁ h₂⟩
 
 /-- The blocks lie above everything else. -/
 theorem above {n : Nat} (hn : n < 2 ^ 57) {r : Region} (h : r.base.toNat + r.len ≤ 512) :
@@ -134,9 +119,7 @@ theorem linked_entry {α : Type} {c : SailCall α} (h : AesGcmLinked c) :
     ∃ s, c.entry s ∧ ∃ im a, LoadedCode im c.code a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols := by
   cases h with
   | gcm192 enc blocks tag ivec keys table h0 hn =>
-    obtain ⟨ws, code, fit⟩ := emitted enc
-    exact ⟨_, entryState_arguments blocks tag ivec keys table hn, imageOf ws, machineOf _,
-      imageOf_loaded code fit, machineOf_related _, rfl⟩
+    exact ⟨_, entryState_arguments blocks tag ivec keys table hn, linked_alone (kernel_fits enc) _ rfl⟩
 
 /-- Every exit state reads back as some Rust result. -/
 theorem linked_output {α : Type} {c : SailCall α} (h : AesGcmLinked c) (s u : S) : ∃ r, c.output s u r := by

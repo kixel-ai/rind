@@ -4,7 +4,7 @@
 
 Add a `proof` Cargo feature to `rind` that restricts compilation and dispatch strictly to foundation-proven (`✓`) implementations, excludes unproven APIs at compile time via `#[cfg(not(feature = "proof"))]`, benchmarks both modes side-by-side if they diverge, and prepares `rind` and its adapters for the `default = ["proof", ...]` cutover in [proof-default-cutover](/quest/m3/proof-default-cutover.md) once TLS 1.3 and post-quantum fallbacks are foundation-proven.
 
-Non-goals: shipping new unproven fast paths behind `#[cfg(not(feature = "proof"))]` (`fast-unproven-splits.md` was dropped on 2026-12-22), keeping `proof` permanently opt-in, silently falling back to non-foundation code when `proof` is enabled, adding an `unproven` escape hatch that lets unproven algorithms sneak into a `proof` build via Cargo unification, or redefining which upstream projects qualify as foundations (settled in [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md)).
+Non-goals: shipping new unproven fast paths behind `#[cfg(not(feature = "proof"))]` (`fast-unproven-splits.md` was dropped on 2026-12-22), keeping `proof` permanently opt-in, silently falling back to non-foundation code when `proof` is enabled, adding an `unproven` escape hatch that lets unproven algorithms sneak into a `proof` build via Cargo unification, or redefining which upstream projects qualify as foundations (settled in [signed foundations](/CONTRIBUTING.md#signed-foundations)).
 
 ## Plan
 
@@ -17,7 +17,7 @@ Non-goals: shipping new unproven fast paths behind `#[cfg(not(feature = "proof")
 
 ## Waiting
 
-- Rind proofs: resume once a TLS 1.3 cipher suite (its AEAD and hash) is ✓ on a tier-1 target such as x86_64 or aarch64 Linux, and `admin/prove` translates the `proof` build ([maintainer decision](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)). Check that `benchmarks/verified.toml` has `full` entries for `aes128-gcm`, `aes256-gcm` or `chacha20-poly1305`, plus that suite's hash, covering every reachable CPU tier of such a target, and that `admin/prove` has a leg translating `rind` with `feature = "proof"` enabled, as it translates the Portable and Mcu builds through `RUSTFLAGS` cfgs. Every algorithm being proven is not the condition: `AGENTS.md` lets the fastest unproven paths stay.
+- Rind proofs: resume once a TLS 1.3 cipher suite (its AEAD and hash) is ✓ on a tier-1 target such as x86_64 or aarch64 Linux, and `admin/prove` translates the `proof` build ([maintainer decision](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)). Check that `benchmarks/verified.toml` has `full` entries for `aes128-gcm`, `aes256-gcm` or `chacha20-poly1305`, plus that suite's hash, covering every reachable CPU tier of such a target, and that `admin/prove` has a leg translating `rind` with `feature = "proof"` enabled, as it translates the Portable and Mcu builds through `RUSTFLAGS` cfgs. Every algorithm being proven is not the condition: `AGENTS.md` still allows maintainer-approved ≥20% exceptions.
 
 ## Related
 

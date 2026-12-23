@@ -2,7 +2,9 @@ module
 
 public import VerifiedGarbage.Proof.Framework.PlainSimp
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.AllocatedFrame
-public import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedDigit
+public import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixed
+public import VerifiedGarbage.Proof.Weierstrass.AArch64.NafNeg
+public import VerifiedGarbage.Proof.Framework.AArch64.Syms
 import VerifiedGarbage.Proof.Ed25519.AArch64.RowAcc
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.ArithmeticJacTail
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.ArithmeticMixedHead

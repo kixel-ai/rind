@@ -91,6 +91,7 @@ RUN_ONLY = {
     "proofs/Sha1NohwCheck.lean": "Rind.Aarch64.Sha1NohwRoutine",
     "proofs/Sha1HwCheck.lean": "Rind.Aarch64.Sha1HwRoutine",
     "proofs/Foundations/Isa/X86_64.lean": None,
+    "proofs/DropCheck.lean": None,
 }
 # A small module over Mathlib, for a diff that reaches a step but no module:
 # `admin/prove` takes no modules to mean all of them.
@@ -111,8 +112,10 @@ CHECKS = {
     # Any type's layout can reach the drop glue.
     "isa": Check(
         r"rind/(build\.rs|src/(?!low/(arm|portable)/).*\.(rs|s|bin))|rind-tests/tests/zeroing\.rs"
-        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt",
+        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|proofs/DropCheck\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
+        ("proofs/DropCheck.lean",),
     ),
     "pilot": Check(r"proofs/verified-garbage/(lakefile\.toml|lake-manifest\.json)", ("ArmPilot.Axioms",)),
     # Its quoted Rust comes from the dalek and subtle crates too.
@@ -155,6 +158,8 @@ COVERED = re.compile(
     r"|check-hand-model-quotes|check-quote\.sh|translation-cache\.sh|tcb-allowlist|hol-axioms.*)"
     r"|proofs/(hol-light|upstream-statements)/.*"
 )
+# A line of `Rind.CallBoundary`'s `exemptions`: a calling rule and its number of calls.
+EXEMPTION = re.compile(r"^ +⟨`(\S+), (\d+), ", re.M)
 AXIOM = re.compile(rf"(?<![{ID_REST}.])axiom\s+([^\s(:\[{{]+)")
 
 
@@ -204,6 +209,14 @@ def affected(base, families):
     def changed_lines(path):
         old, new = ({line for line in text.splitlines() if line.partition("#")[0].strip()} for text in versions(path))
         return old ^ new, new
+
+    # The Lean guard cannot see the base, so it cannot tell a new exemption from an old one.
+    old, new = versions("proofs/Rind/CallBoundary.lean")
+    exempt = {rule: int(calls) for rule, calls in EXEMPTION.findall(old)}
+    for rule, calls in EXEMPTION.findall(new) if old else ():
+        if int(calls) > exempt.get(rule, 0):
+            sys.exit(f"admin/lean-modules: {rule} is exempt for {calls} calls and was for {exempt.get(rule, 0)} at the base: "
+                     "name a theorem that its calls are possible after `using` instead")
 
     if "proofs/lean-toolchain" in changes:
         refuse("proofs/lean-toolchain", "another Lean rebuilds and rechecks every proof")

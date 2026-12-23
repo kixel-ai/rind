@@ -8,6 +8,7 @@ public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPrivate
 -- END x86_64
+-- portable: public import Rind.X86_64.Rsa
 -- portable: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.RsaOaepLoad
@@ -154,10 +155,10 @@ theorem mont (hl : LinuxBuild) (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok
   obtain ⟨o, ho⟩ := h
   exact ⟨32, o, ho, fun _ => hl, trivial⟩
 
-theorem rsa2048Mont (h : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) :
+theorem rsa2048Mont (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
     hypotheses_of% rsa2048_mont_products := by
-  obtain ⟨t, ht⟩ := h
-  exact ⟨some t, ht, rfl, modulus, by decide +kernel, trivial⟩
+  obtain ⟨o, ho⟩ := h
+  exact ⟨o, ho, modulus, by decide +kernel, trivial⟩
 
 def SignatureChecks : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
@@ -173,7 +174,7 @@ theorem rsaPkcs1 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
   have runs : Runs := ⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩
   have blocks : Sha256Blocks := ⟨secret, held, .Shaext sha, hsha⟩
   exact ⟨runs, blocks, signatureKey, modulus, 5, loaded,
-    rsa2048_mont_products _ hadx rfl modulus (by decide +kernel), hi, emptyBytes, emptyBytes, emptyBound, trivial⟩
+    karatsuba_products _ hadx rfl (Or.inr (by decide +kernel)), hi, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 theorem rsaVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
     hypotheses_of% rsa_sha256_verify_panic_free := by
@@ -201,6 +202,14 @@ theorem rsaLoadVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : L
 
 theorem rsaPss (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 hc hi
+
+theorem verify2048 (h : Runs) (hc : Sha256Checks) (hi : IfmaCheckReturns) :
+    hypotheses_of% rsa2048_pkcs1_sha256_verify_spec :=
+  ⟨h, sha256Blocks hc, hi, signatureKey, modulus, 5, loaded, by decide +kernel, emptyBytes, emptyBytes,
+    emptyBound, trivial⟩
+
+theorem verifyPss2048 (h : Runs) (hc : Sha256Checks) (hi : IfmaCheckReturns) :
+    hypotheses_of% rsa2048_pss_sha256_verify_spec := verify2048 h hc hi
 
 -- END x86_64
 -- BEGIN rsa_vg
@@ -307,6 +316,15 @@ private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq iqmp := by
 -- aarch64:   obtain ⟨_, hb, rest⟩ := rsaSignApi h hc
 -- aarch64:   exact ⟨h, hb, hf, rest⟩
 
+-- aarch64: theorem sign2048 (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa2048_pkcs1_sha256_sign_spec :=
+-- aarch64:   ⟨h, sha256Blocks hc, pair, _, _, _, _, _, _, _, _, pairOf, rind.spec.rsa.prime1024P_prime, rind.spec.rsa.prime1024Q_prime,
+-- aarch64:     by decide +kernel, by decide +kernel, by decide +kernel, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem signPss2048 (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+-- aarch64:     hypotheses_of% rsa2048_pss_sha256_sign_spec := by
+-- aarch64:   obtain ⟨_, hb, rest⟩ := sign2048 h hc
+-- aarch64:   exact ⟨h, hb, hf, rest⟩
+
 -- aarch64: theorem rsaSignLong (h : Runs) (hs : RunsSha512) : hypotheses_of% rsa_pkcs1_sha384_sign_spec :=
 -- aarch64:   ⟨h, hs, pair, _, _, _, _, _, _, _, _, pairOf, rind.spec.rsa.prime1024P_prime, rind.spec.rsa.prime1024Q_prime,
 -- aarch64:     Or.inl rfl, emptyBytes, emptyBound, trivial⟩
@@ -335,8 +353,9 @@ theorem sign2048 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
 theorem rsaSign (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa_pkcs1_sha256_sign_spec := by
   obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hPp, hQp, hn, hp, hq, m, hm, _⟩ := sign2048 hc hi
-  obtain ⟨_, h16⟩ := rsa2048_widths N P Q hk.crt.1 hn hp hq
-  exact ⟨h, hb, some t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hPp, hQp, rsa2048_mont_products _ ht rfl N hn,
+  obtain ⟨h32, h16⟩ := rsa2048_widths N P Q hk.crt.1 hn hp hq
+  exact ⟨h, hb, some t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hPp, hQp,
+    karatsuba_products _ ht rfl (Or.inr h32),
     fun _ => karatsuba_crt t ht (Or.inl h16), m, hm, trivial⟩
 
 theorem oaepEncrypt (hc : SignatureChecks) (hi : IfmaCheckReturns) (hf : getrandom.Returns 32#usize) :
@@ -638,6 +657,13 @@ theorem oaepGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi
 
 -- portable: theorem rsaPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 -- portable:     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 h held
+
+-- portable: theorem rsaVerify (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- portable:     hypotheses_of% pkcs1_sha256_verify :=
+-- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- portable: theorem rsaVerifyPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- portable:     hypotheses_of% pss_sha256_verify := rsaVerify h held
 
 -- portable: theorem rsaVerifyLong (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 -- portable:     hypotheses_of% rsa_pkcs1_sha384_verify_spec :=

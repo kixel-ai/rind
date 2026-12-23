@@ -89,4 +89,8 @@ nothing, since `Hashing::start` builds the only one, of `C`'s own
 proves. -/
 opaque low.x86_64.cpu.HaveAvx512Vl : Type
 
+/-- The token proving the CPU runs pyca/verified-garbage's HMAC-SHA-384 and
+HMAC-SHA-512 key setup. -/
+opaque low.x86_64.cpu.HaveFp16ForVgHmac : Type
+
 end rind.x86_64

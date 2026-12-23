@@ -7,6 +7,11 @@ public meta section
 
 namespace rind
 
+/-- What a pin asserts: a definition's proposition, which lets a test state a
+rule without assuming it, or else the constant's own statement. -/
+def statement (info : ConstantInfo) : Expr :=
+  if info.type.isProp then info.value?.getD info.type else info.type
+
 /-- Follow a contract's type, including definitions and structure fields.
 Theorem bodies may use VG to prove equivalence. Check module provenance
 because namespaces need not match file names. -/
@@ -14,7 +19,7 @@ def checkSpecBoundary (root : Name) (visited : NameSet) : CoreM NameSet := do
   let env := (← getEnv).setExporting false
   let some info := env.find? root | throwError "missing contract {root}"
   let mut seen := visited
-  let mut pending := info.type.getUsedConstantsAsSet.toList
+  let mut pending := (statement info).getUsedConstantsAsSet.toList
   while let name :: rest := pending do
     pending := rest
     if seen.contains name then continue
@@ -31,15 +36,13 @@ def checkSpecBoundary (root : Name) (visited : NameSet) : CoreM NameSet := do
     pending := deps.toList ++ pending
   return seen
 
-/-- Check a standalone routine pinned outside a witness inventory. -/
-elab "#check_spec_boundary " id:ident : command => do
-  liftCoreM do discard <| checkSpecBoundary (← realizeGlobalConstNoOverloadWithInfo id) {}
-
 /-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
 calls that `linked` builds from a `CallDesc` to that too. Each entry of
-`models` names what builds a call, the constant-time claim about the model it
-runs on, and which of the claim's arguments is the program. One of `theorems`
-must make that claim about the call's own program. -/
+`models` names what builds a call, one of whose arguments is its program, the
+constant-time claim about the model it runs on, and which of the claim's
+arguments is the program. One of `theorems`
+must make that claim about the call's own program, as the registry writes it:
+unfolding two programs to compare them takes seconds. -/
 def checkTimed (linked : Name) (models : List (Name × Name × Nat)) (theorems : List Name) : MetaM Unit :=
   withoutExporting do
   let env ← getEnv
@@ -49,6 +52,8 @@ def checkTimed (linked : Name) (models : List (Name × Name × Nat)) (theorems :
     let some value := (← getConstInfo call).value? | continue
     lambdaTelescope value fun _ body => do
       let some (_, claimed, program) := models.find? (body.isAppOf ·.1) | return
-      let timed ← (claims.filter (·.isAppOf claimed)).anyM fun claim =>
-        isDefEq claim.getAppArgs[program]! body.getAppArgs[3]!
+      let timed ← (claims.filter (·.isAppOf claimed)).anyM fun claim => body.getAppArgs.anyM fun arg =>
+        withReducible <| isDefEq claim.getAppArgs[program]! arg
       unless timed do throwError "{call} has no constant-time theorem"
+
+end rind

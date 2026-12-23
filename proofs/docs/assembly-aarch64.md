@@ -101,7 +101,9 @@
   including P-384's saves of x19–x26. `MixCore.lean` checks register, flag
   and memory dependencies through every instruction. With the Jacobian
   input and affine x fixed, the output z is independent of affine y.
-  `MixBinding.lean` binds this fact to the arrays in the Rust wrappers.
+  `MixSail.lean` lifts both blocks to Arm's Sail model, up to the word after each.
+  `MixBinding.lean` binds this fact to the arrays in the Rust wrappers, and
+  `MixWitness.lean` lays out every call the binding admits.
   `Rind/NistMixAdd.lean` and `Rind/Aarch64/S2nNist.lean` use s2n-bignum's
   unequal-point theorem, which accepts any reduced coordinates. For equal
   or opposite inputs, change the affine y to a different decoded value at
@@ -126,7 +128,10 @@
 
 - `Rind/Aarch64/Sha256ScalarAsm.lean` proves the same block result, ABI
   preservation and leakage bound for `sha256_block_data_order_nohw` on
-  nonempty inputs whose byte count fits in 64 bits. The scalar code uses
+  nonempty inputs whose byte count fits in 64 bits. `Sha256Sail.lean` lifts both,
+  and `Sha256x4Asm.lean`'s four lanes, to Arm's Sail model. The wrapper axioms
+  take slices below 2^63 bytes, or 2^61 for each of the four lanes, so that
+  `Sha256Witness.lean` can lay out every call they admit. The scalar code uses
   144 bytes of stack. It writes the state after each block, so the state
   must be separate from the blocks and table. The proof tracks all sixteen
   schedule words through the registers and four spill slots. It checks

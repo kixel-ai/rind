@@ -18,7 +18,8 @@
   overlap. The proof covers the saves and restores and shows that a caller's
   return slot outside the output is preserved. The blocks end before the
   return. `MixAddRun.lean` proves that any two executions with the same
-  Jacobian input and affine x have the same output z. `Rind/NistMixAdd.lean`
+  Jacobian input and affine x have the same output z, and `MixAddBridge.lean`
+  carries that to Rust through the generated descriptions. `Rind/NistMixAdd.lean`
   supplies a different affine y with the same x. For equal or opposite
   inputs, the modified sum is infinity. The upstream theorem accepts any
   reduced coordinates for unequal points, so `Rind/X86_64/S2nNist.lean`
@@ -216,9 +217,9 @@
   memory and return zero exactly on equality, and the byte loop keeps
   its accumulator below 256 when initialized to zero. The fixed block
   may change RAX, RCX and arithmetic flags. The loop may also change RDI,
-  RSI, RDX and R8. `CompareBinding.lean` maps the fixed block's operands to
-  registers. `CompareBridge.lean` does the same for the byte loop. The
-  layout shares the loop's `cmp`/`je` header to reproduce the emitted bytes.
+  RSI, RDX and R8. `CtEqual.lean` carries the fixed block's proof to Rust
+  through its generated description, and `CompareBridge.lean` maps the byte
+  loop's operands to registers. The layout shares the loop's `cmp`/`je` header to reproduce the emitted bytes.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`

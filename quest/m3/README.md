@@ -4,8 +4,7 @@
 
 Prove every cold tier (portable, legacy hashes, x86_64/aarch64 without hardware
 extensions, and cold-tier post-quantum backends; plus armv7 at `?` until an
-audited AArch32 ISA exists) in [verified](/quest/m3/verified/README.md) and
-[verified-armv7](/quest/m3/verified-armv7/README.md), port rind's own
+audited AArch32 ISA exists) in [verified](/quest/m3/verified/README.md), port rind's own
 HOL Light proofs to Lean on audited ISAs (while keeping local HOL Light replays
 for upstream `s2n-bignum` axioms under `✓`), and land the parked
 [proof-feature](/quest/m3/proof-feature/README.md) and

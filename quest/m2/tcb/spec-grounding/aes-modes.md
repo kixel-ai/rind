@@ -10,7 +10,7 @@ Decided 2026-12-21 (maintainer, [rind#2434](https://github.com/kixel-ai/rind/pul
 
 No audited upstream spec covers these entries in HACL* `f557259007db`, aws-lc-verification `797302470c17`, fiat-crypto, SymCrypt, or s2n-bignum (checked 2026-12-21):
 
-- **Eligible for earlier promotion via transitive hash-pinned maintainer review** (per 2026-12-21 amendment in [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) and [maintainer-review-tiny-foundations](/quest/m1/foundations/maintainer-review-tiny-foundations.md)):
+- **Eligible for earlier promotion via transitive hash-pinned maintainer review** (per the 2026-12-21 amendment, [signed foundations](/CONTRIBUTING.md#signed-foundations), and [maintainer-review-tiny-foundations](/quest/m1/foundations/maintainer-review-tiny-foundations.md)):
   - `Rind.Exec.Aes`'s `rind.vale.aesHeaderMask` (RFC 9001 AES header protection).
   - `Rind.Exec.AesModes`' generic `rind.vale.ctrBlock` / `rind.vale.aesCtr` and `rind.vale.cbcEncrypt` / `rind.vale.cbcDecrypt` (SP 800-38A CTR/CBC). ([rind#2434](https://github.com/kixel-ai/rind/pull/2434) already grounded `aesCtr128` below `2^32` bytes in HACL*'s `Spec.Agile.CTR`.)
 - **Remaining externally grounded only:**
@@ -31,7 +31,3 @@ When a publicly maintained upstream spec with named human reviewers appears for 
 ## Closes
 
 - [#2446](https://github.com/kixel-ai/rind/issues/2446)
-
-## Related
-
-- [armv7 AES modes](/quest/m3/verified-armv7/aes-modes-cells.md) - paths stated through the remaining ungrounded CTR/CBC/PKCS#7 specs stay `?`

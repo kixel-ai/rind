@@ -2,7 +2,7 @@ module
 public import Rind.SpecTest.Framing
 public import Rind.Portable.HmacDispatch
 public import Rind.Portable.DigestDispatch
-public import Rind.Portable.QuicDispatch
+public import Rind.Portable.AesQuicDispatch
 public import Rind.Portable.Kdf.Funs
 public import Rind.Portable.Compare
 public import Rind.ReuseCache
@@ -24,7 +24,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.server
 namespace rind.spec.portableModel
 
 section
-open rind.portable
+open rind.portable rind.portable.symmetric
 
 deriving instance Repr for high.asn1.Error
 deriving instance Repr for error.KeyFormatError
@@ -84,9 +84,13 @@ def hmac (a : high.hmac.Algorithm) (key tag head : Slice U8) (tail : List (Slice
   let answers ← [once, all, rest, on].mapM digestHex
   ok s!"{verdict checked} {String.intercalate " " answers}"
 
-/-- QUIC's ChaCha20 header protection, whose key may be any length. -/
-def quicMask (key : Slice U8) (sample : Std.Array U8 16#usize) : Result String := do
-  let key ← aead.quic.HeaderProtectionKey.new aead.quic.CHACHA20 key
+/-- The header-protection statics, in the order `hand.rs` lists them. -/
+def quicAlgorithms : List aead.quic.Algorithm := [aead.quic.AES_128, aead.quic.AES_256, aead.quic.CHACHA20]
+
+/-- QUIC's header protection, whose key may be any length. -/
+def quicMask (algorithm : aead.quic.Algorithm) (key : Slice U8) (sample : Std.Array U8 16#usize) :
+    Result String := do
+  let key ← aead.quic.HeaderProtectionKey.new algorithm key
   match key with
   | .Ok key =>
     let mask ← aead.quic.HeaderProtectionKey.mask key sample
@@ -109,8 +113,8 @@ def hkdf (a : high.hmac.Algorithm) (salt ikm : Slice U8) (info : Slice (Slice U8
   let prk ← high.hkdf.Salt.extract salt ikm
   let (r, out) ← high.hkdf.Prk.fill prk info out
   let key ← high.hkdf.Prk.expand SharedStaticAlgorithm.Insts.RindHighHkdfKeyTypeHeaderProtectionKey
-    prk info rind.portable.aead.quic.CHACHA20
-  let mask ← aead.quic.HeaderProtectionKey.mask key sample
+    prk info symmetric.aead.quic.CHACHA20
+  let mask ← symmetric.aead.quic.HeaderProtectionKey.mask key sample
   ok s!"{verdict r} {hexOf out} {hexOf mask.to_slice}"
 
 /-- PBKDF2 into `out`, then checked against `tag`. The key skips `Secret::new`,
@@ -251,8 +255,9 @@ def answer (args : List Arg) (_ : Bool) : Except String String := do
   | [.text "pbkdf2-model", a, iterations, password, salt, len, tag] =>
     modelOutput id (pbkdf2 (← hmacOf a.asText) (← u32 iterations) (← slice password)
       (← slice salt) (← buffer len) (← slice tag))
-  | [.text "hp-chacha20-model", key, sample] =>
-    modelOutput id (quicMask (← slice key) (← arrayN 16#usize sample))
+  | [.text "hp-model", algorithm, key, sample] =>
+    let some algorithm := quicAlgorithms[← nat algorithm]? | throw "no such algorithm"
+    modelOutput id (quicMask algorithm (← slice key) (← arrayN 16#usize sample))
   | [.text "ct-compare-bytes", a, b] =>
     modelOutput (toString ·.val)
       (rind.portable.low.portable.cpu.ct_compare_bytes (← slice a) (← slice b))

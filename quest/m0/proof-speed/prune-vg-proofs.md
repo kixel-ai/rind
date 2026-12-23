@@ -2,7 +2,7 @@
 
 ## Goal
 
-`rind` stops blindly mirroring `pyca/verified-garbage`'s 4,015-file transitive `Artifacts.*` closure: `proofs/verified-garbage/` holds only VG's `TCB/` ISA models (`X86_64`, `AArch64`), the specific high-benchmark-win VG routines `rind` keeps (pruning routines whose non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` fallback is within the amended `AGENTS.md` <3% threshold), and their minimal pruned, kernel-checked Lean proofs owned directly in this repository—completely severing unrelated algorithms (Blowfish, RC4, SM4/SM4-GCM, BrainpoolP256–P512, P-224, Camellia, RC2, FFDH) and unused variants. Unchanged pruned VG modules hit the unified per-module `kernel-replay` cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) automatically without a second VG-specific cache layer. VG is never trusted as an axiom.
+`rind` stops blindly mirroring `pyca/verified-garbage`'s 4,015-file transitive `Artifacts.*` closure: `proofs/verified-garbage/` holds only VG's `TCB/` ISA models (`X86_64`, `AArch64`), the specific high-benchmark-win VG routines `rind` keeps (pruning routines whose non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` fallback is within the 3% threshold decided below), and their minimal pruned, kernel-checked Lean proofs owned directly in this repository—completely severing unrelated algorithms (Blowfish, RC4, SM4/SM4-GCM, BrainpoolP256–P512, P-224, Camellia, RC2, FFDH) and unused variants. Unchanged pruned VG modules hit the unified per-module `kernel-replay` cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) automatically without a second VG-specific cache layer. VG is never trusted as an axiom.
 
 Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA models used by `RindIsa`/`ArmPilot`, adding a bespoke VG-only verdict cache that bypasses `admin/kernel-replay.lean`, or leaving unbridged hand-restated VG axioms on kept routines.
 
@@ -12,11 +12,13 @@ Slice 3 moved the shared Blowfish, RC4 and RC2 helpers into `VgOwned`, split Bra
 
 Slice 7 measured every AArch64 row on two cores, dropped the two ML-KEM-768 encapsulations that only non-Apple cores ran, moved the registrations into `VgOwned/Artifacts/` and cut 76 modules no kept proof uses. The implementation PR is https://github.com/kixel-ai/rind/pull/2486.
 
-Remaining work, each on a host this one is not:
+Slice 8 cut the modules only unused declarations kept, and those declarations. The implementation PR is https://github.com/kixel-ai/rind/pull/2583.
+
+Remaining work. The first two need x86_64 hosts:
 
 - Measure x86_64 without AVX-512, HMAC on AVX-512 FP16 and ML-KEM encapsulation with a prehashed key, and drop what misses 3%.
 - Profile the Zen 5 AES-GCM seal variance before changing that path.
-- Extend `UNUSED` in `admin/import-vg-models` (https://github.com/kixel-ai/rind/pull/2471 landed and settles which aarch64 AES-GCM proofs stay). About 370 more modules (88,000 lines, over a third of them AES-GCM's) hold no declaration a kept proof mentions, but unused declarations in modules that stay still name theirs, so each needs its importer trimmed too.
+- Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.
 
 Slice 1 removed 218 modules by registering only AArch64 RSA public precomputation.
@@ -81,7 +83,7 @@ Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mi
 
 - **Benchmark audit derived dynamically from `ROOTS` (`admin/import-vg`, currently 40 x86_64 + 24 aarch64 = 64 roots; the aarch64 half is done):**
   - Measure every VG root in `admin/import-vg`'s `ROOTS` against `rind`'s existing non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` implementation across its dispatched sizes using `swole`.
-  - Drop VG routines whose non-VG alternative ties within noise or loses by <3% across dispatched sizes (per `AGENTS.md`'s amended speed-vs-simplicity rule), removing their `.byte` files under `rind/src/low/{x86_64,aarch64}/vg/`, dispatch branches, and proof axioms; keep clear material winners (>3%, e.g., AVX-512 IFMA curves/RSA, standout ML-KEM-768 / ChaCha20-Poly1305 / AES-GCM / P-256 / P-384 wins).
+  - Drop VG routines whose non-VG alternative ties within noise or loses by <3% across dispatched sizes (per the 2026-12-14 decision above), removing their `.byte` files under `rind/src/low/{x86_64,aarch64}/vg/`, dispatch branches, and proof axioms; keep clear material winners (>3%, e.g., AVX-512 IFMA curves/RSA, standout ML-KEM-768 / ChaCha20-Poly1305 / AES-GCM / P-256 / P-384 wins).
 - **Prune `proofs/verified-garbage/`:** the raw mirror and its unrelated algorithms are gone. For each further cut, update `proofs/docs/`, `docs/audit/overview.md`, `ALGORITHMS.md`, and `benchmarks/verified.toml`. Preserve the binding between checked programs and printed assembly, ISA cosimulation, and the ledger checks against handwritten VG axioms outside the FFI seam and any axioms in `Vg*Ct.lean`.
 - **Validation:** report before/after module count, `.lean` LOC, `.lake/build` bytes, crates.io tarball size, and warm/cold `admin/prove lean` wall time; verify `admin/ledger`, `admin/vg-bytes`, `admin/prove vg`, and `admin/prove lean` pass with zero `sorry` and zero unbridged VG axioms on kept routines.
 
@@ -190,6 +192,28 @@ and with them 38 only they reach.
 
 By Slice 5's procedure, `.olean` files go from 575,418,960 to 569,447,536
 bytes. The crate tarball goes from 5,405,373 to 5,393,461 bytes.
+
+### Slice 8
+
+All 64 assembly roots and the Rust stay as they were. A module stayed
+before if a module that stays imported it, even where only a declaration
+nothing uses named it. `admin/vg-unused.toml` now lists those modules and
+declarations, found by walking what the compiled terms of every kept proof
+mention. The importer cuts them, gives their clients the imports they passed
+on, and fails on an entry that matches nothing. A missing piece fails the
+build. This replaces Slice 7's import edits for each client.
+
+VG's own axiom audit (`TCB/AuditRecords`), `TaintCT` and `LitHidden` go too.
+Nothing kept ran them, and with them go nine pins of `admin/tcb-allowlist`
+and the exception that let a file of VG's register initializers.
+
+| Tracked Lean sources | Modules before → after | Lines before → after |
+|---|---:|---:|
+| `VerifiedGarbage/` | 3,251 → 2,860 | 1,030,343 → 893,375 |
+| `VgOwned/` | 46 → 42 | 2,249 → 1,959 |
+
+By Slice 5's procedure, `.olean` files go from 569,447,536 to 495,885,608
+bytes. The crate does not change.
 
 ## Related
 

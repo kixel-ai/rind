@@ -24,8 +24,12 @@ open asm (S I)
 
 /-- One call of a Rust function. -/
 structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
-  /-- Whether it may change `zmm16`–`zmm31` and `k1`–`k7`. It may always change `zmm0`–`zmm15`. -/
+  /-- Whether it may change `zmm0`–`zmm15`. -/
+  low : Bool := false
+  /-- Whether it may change `zmm16`–`zmm31`. -/
   high : Bool := false
+  /-- Whether it may change `k1`–`k7`. -/
+  masks : Bool := false
   rsp : ∀ a ∈ args, a.1 ≠ .rsp := by simp
 
 /-- The registers a System V function may change. -/
@@ -42,12 +46,20 @@ structure Entry (s : S) : Prop extends d.Passed s.vg.gpr (s.vg.gpr .rsp) s.vg.me
 
 structure Frame (s u : S) : Prop where
   gpr : ∀ r ∉ d.clobbers, u.vg.gpr r = s.vg.gpr r
-  high : d.high = false → (u.vg.ymmH, u.vg.zmmHiH, u.k) = (s.vg.ymmH, s.vg.zmmHiH, s.k)
+  low : d.low = false → (u.vg.xmm, u.vg.ymmHi, u.vg.zmmHi) = (s.vg.xmm, s.vg.ymmHi, s.vg.zmmHi)
+  high : d.high = false → (u.vg.ymmH, u.vg.zmmHiH) = (s.vg.ymmH, s.vg.zmmHiH)
+  masks : d.masks = false → u.k = s.k
   mxcsr : u.vg.mxcsr = s.vg.mxcsr
   mem : Outside (d.owned s.vg.gpr (s.vg.gpr .rsp)) s.vg.mem u.vg.mem
 
 /-- Rust's `rust` runs `code` as described. -/
 def CallDesc.call (rust : Result α) (code : Prog I) (d : CallDesc α) : Call I α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
+
+/-- `CallDesc.call` for code that writes no buffer and returns `reg`. This says
+only whether the result is zero: Lean allows a 32-bit `usize`, which cannot
+equal every register. -/
+def CallDesc.usize (rust : Result Usize) (code : Prog I) (reg : Reg) (d : CallDesc Unit) : Call I Usize :=
+  ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
 
 end rind.x86_64.sysv

@@ -148,7 +148,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one. For `--changed`,
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
@@ -1026,7 +1026,7 @@ result_inputs() {
         helpers+=(release jobs_fitting "${asm[@]}" asm_function asm_routine routine_symbol source_aligned
             hol_light hol_light_due hol_light_passed hol_light_stems hol_light_sandbox hol_light_batch
             hol_light_fork hol_light_objects s2n_object s2n_objects)
-        paths+=(admin/prove-fork-dependents admin/hol-axioms{,.ml,-x86.ml} admin/hol_replays.py)
+        paths+=(admin/prove-fork-dependents admin/hol-axioms{,.ml,-x86.ml} admin/hol_replays.py admin/s2n_fork.py)
         echo "${hol_light_base[$arch]}"
         for kind in hol_light_proofs hol_light_data hol_light_reads; do
             local -n entries=$kind
@@ -1041,14 +1041,14 @@ result_inputs() {
         ;;
     bytes | lean)
         helpers+=(release jobs_fitting "${asm[@]}" "${isa[@]}" "${cache[@]}")
-        paths+=(admin/upstream admin/hol-axioms* admin/prove-bytes admin/apple-bytes admin/import-mlkem-native
+        paths+=(admin/upstream admin/hol-axioms* admin/s2n_fork.py admin/prove-bytes admin/apple-bytes admin/import-mlkem-native
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
             admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-manifest
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
             admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
-            paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models
+            paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models admin/vg-unused.toml
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
@@ -1056,7 +1056,7 @@ result_inputs() {
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
             helpers+=(hold_lean_host start_lean_budget release_lean_host aeneas_cached prepare_charon_target
-                dalek_translate dalek fork_unchanged lake_build kraken_bytes lean_deps
+                dalek_translate dalek fork_unchanged lake_build kraken_bytes drop_code lean_deps
                 olean_audit_fixtures replay_fixtures kernel_replay replay_modules bv_lrat_check)
             declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches
             # Lean's translation helpers and replay driver live together after bytes.
@@ -2242,6 +2242,13 @@ kraken_bytes() {
     fi
 }
 
+# Checks, from `proofs/`, that the code `Rind.Drop` proves is in the release
+# build as `rind_isa` printed it.
+drop_code() {
+    lake_build +Rind.Drop.Aarch64Code +Rind.Drop.X86_64Code +Kraken.X64.Parser
+    lean_check --run DropCheck.lean "$tools" "../$out/rind-isa/"{aarch64,x86_64}.code
+}
+
 # Fetches Mathlib and Aeneas for the Lean proofs, from `proofs/`. Mathlib's
 # cache unpacks a copy into each checkout, so take Mathlib and Aeneas from
 # Lake's artifact cache, which `lakefile.toml` turns on, when another checkout
@@ -2461,7 +2468,9 @@ kernel_replay() {
     fi
     # Publish the graph only once every group has passed replay.
     mkdir "$dir/pending"
-    replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending"
+    python3 ../admin/lean_dependencies.py --roots >"$dir/roots"
+    python3 ../admin/lean_dependencies.py --described >"$dir/described"
+    replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "--roots=$dir/roots" "--describe=$dir/described"
     mv "$dir/pending" "$dir/dependencies"
 }
 
@@ -2808,6 +2817,8 @@ rind_isa() {
         }
         diff -u "$dir/$arch.want" "$dir/$arch.drops" || glue_failed=1
         python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch-glue.o" rust >"$dir/$arch.rust" ||
+            glue_failed=1
+        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch-glue.o" code >"$dir/$arch.code" ||
             glue_failed=1
     done
     [[ -z $glue_failed ]] || exit 1
@@ -3530,19 +3541,23 @@ sha3=(
     --start-from 'crate::mid::sha3::Shake::_'
     --start-from 'crate::mid::sha3::Shake8x::_'
 )
-# QUIC header-protection paths, kept in the base translation on portable and MCU
-# targets, and split across the cipher families on x86_64 and aarch64.
-quic=(
-    --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}'
-    --start-from '{impl crate::aead::quic::Mask for crate::mid::aes::Aes}'
-    --start-from crate::aead::quic::HeaderProtectionKey
-    --start-from crate::aead::quic::AlgorithmId
+# The portable backend's ChaCha20 and its AEADs, with the generator that draws
+# XChaCha20's nonces, which its base translations hold below the `Symmetric`
+# family's APIs.
+portable_chacha20=(
     --start-from crate::mid::chacha20::ChaCha20::new
-    --start-from crate::mid::aes::Aes::new
-    --start-from crate::mid::aes::Aes::encrypt_block
-    --opaque crate::aead::quic::Masker
-    --opaque crate::mid::aes
+    --start-from crate::mid::chacha20::ChaCha20::header_protection_mask
+    --start-from '{impl core::clone::Clone for crate::mid::chacha20poly1305::ChaCha20Poly1305}'
+    --start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::new
+    --start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::encrypt
+    --start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::decrypt
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt
+    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}'
+    --include crate::low::portable::chacha20
     --include crate::low::generic::chacha20
+    --include crate::low::generic::chacha20poly1305
 )
 # The hash and HMAC paths, which every target translates, and the curves' and
 # signatures', which only the assembly targets do.
@@ -4808,6 +4823,11 @@ translates() {
 # Only transliterated blocks need this. The naked-call wrappers themselves
 # are opaque, and hol-axioms follows their forwarding calls.
 inventory=$(python3 admin/prove-bytes list)
+# The interleaved Keccak states' assembly, which `KeccakLanesBridge` proves.
+keccak_lanes=(--include crate::low::x86_64::sha3_keccak_lanes)
+for block in permute4 permute8 absorb8 digests4 digests8 interleave deinterleave; do
+    keccak_lanes+=(--opaque "crate::low::x86_64::sha3_keccak_lanes::$block")
+done
 x86_64_checking=() aarch64_checking=()
 while read -r arch kind path _; do
     [[ $kind == block && $path == *_unchecked ]] || continue
@@ -4889,10 +4909,13 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --opaque crate::low::x86_64::sha256_mux::path \
     --include crate::low::x86_64::sha512::Path \
     --opaque crate::low::x86_64::sha512::path \
+    --include crate::low::x86_64::hmac_vg \
+    --opaque crate::low::x86_64::hmac_vg::init384 \
+    --opaque crate::low::x86_64::hmac_vg::init512 \
     --include crate::low::x86_64::sha3_keccak4_f1600_shim \
     --include crate::low::x86_64::sha3_keccak_nof4_f1600 \
     --include crate::low::x86_64::sha3_keccak8_f1600 \
-    --opaque crate::low::x86_64::sha3_keccak8_f1600::set_row \
+    "${keccak_lanes[@]}" \
     --include crate::low::generic::keccak8
 translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_checking[@]}" \
     --start-from crate::low::aarch64::bignum_modadd::bignum_modadd \
@@ -4941,9 +4964,9 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
-    --include crate::low::x86_64::sha3_keccak8_f1600::RC \
+    --include crate::low::x86_64::sha3_keccak8_f1600::Lanes \
+    "${keccak_lanes[@]}" \
     --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::load \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store \
     --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store_low \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
@@ -4974,11 +4997,13 @@ translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
     --opaque crate::low::x86_64::sha256x8::compress \
     --include crate::low::x86_64::sha3_keccak8_f1600::sha3_keccak8x_shake256 \
     --include crate::low::x86_64::sha3_keccak8_f1600::shake256 \
+    --include crate::low::x86_64::sha3_keccak8_f1600::LAST \
     --include crate::low::x86_64::sha3_keccak8_f1600::absorb \
     --include crate::low::x86_64::sha3_keccak8_f1600::part \
+    --include crate::low::x86_64::sha3_keccak8_f1600::Lanes \
+    "${keccak_lanes[@]}" \
     --include crate::low::x86_64::sha3_keccak4x_avx2 \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::permute \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::transpose_and_store
+    --opaque crate::low::x86_64::sha3_keccak4x_avx2::permute
 translating extract_family aarch64 Aarch64 SlhDsa "${slhdsa[@]}" \
     --include crate::low::aarch64::sha256x8 \
     --opaque crate::low::aarch64::sha256x8::compress_x4
@@ -5276,8 +5301,8 @@ translating extract aarch64 Argon2Neon \
     --opaque crate::low::aarch64::cpu::_
 # Only the assembly targets model AEAD key derivation.
 aead_key_from=(--start-from crate::high::hkdf::aead_key)
-# HPKE's schedule, contexts and PQ seed derivation beside HKDF. The portable
-# backend lacks an AEAD model. These roots use Kem.id without calling Ops.
+# HPKE's schedule, contexts and PQ seed derivation beside HKDF, on those targets
+# alone too. These roots use Kem.id without calling Ops.
 hpke=(
     --start-from crate::high::hpke::Labels::expand_scalar
     --start-from crate::high::hpke::SharedSecret::dh
@@ -5376,7 +5401,8 @@ portable_aes=(
     --start-from crate::low::portable::aes::AesDecKey::decrypt_block
     --start-from crate::low::portable::aes::AesDecKey::cbc_decrypt
 )
-# The cipher API over those keys, on the targets that run no other AES.
+# The cipher API over those keys, and AES-GCM over them and the integer GHASH, on
+# the targets that run no other AES.
 portable_cipher=(
     "${portable_aes[@]}"
     --include crate::cipher
@@ -5387,6 +5413,7 @@ portable_cipher=(
     --include crate::mid::aes_cbc
     --start-from crate::mid::aes::Aes::new
     --start-from crate::mid::aes::Aes::encrypt_block
+    --start-from crate::mid::aes::Aes::header_protection_mask
     --start-from crate::mid::aes::AesCtr::new
     --start-from crate::mid::aes::AesCtr::apply_keystream
     --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new
@@ -5395,6 +5422,14 @@ portable_cipher=(
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
+    --include crate::low::portable::ghash_nohw
+    --include crate::mid::aes_gcm
+    --start-from crate::mid::aes_gcm::AesGcm::new
+    --start-from crate::mid::aes_gcm::AesGcm::encrypt
+    --start-from crate::mid::aes_gcm::AesGcm::decrypt
+    --start-from crate::mid::aes_gcm::AesGcm::encrypt_any
+    --start-from crate::mid::aes_gcm::AesGcm::decrypt_any
+    --start-from '{impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}'
 )
 translating extract_armv7
 translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
@@ -5429,6 +5464,8 @@ translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
     --include crate::low::arm::aes \
     --include crate::low::arm::aes_ctr \
     --include crate::low::arm::aes_cbc \
+    --include crate::low::portable::aes_cbc \
+    --include crate::low::portable::aes_ctr \
     --include crate::low::portable::ghash_nohw \
     --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
     --include crate::low::arm::aesv8_armx::AesHwKey \
@@ -5561,7 +5598,8 @@ translating extract_family armv7 Armv7 Nist "${nist[@]}" \
 # key check, for the slice equality its families' copies drop.
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${quic[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
+    --include crate::low::generic::poly1305 \
     --include crate::low::generic::sha1 \
     --start-from crate::mid::xwing::combiner \
     --start-from crate::mid::xwing::Ciphertext::from_slice \
@@ -5612,6 +5650,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
     --include crate::low::generic::limb64::limbs \
     --include crate::low::generic::limb64::mont
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Aes "${portable_cipher[@]}"
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Symmetric "${symmetric[@]}"
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kdf x86_64 Portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlKem "${generic_mlkem[@]}"
 
@@ -5622,17 +5661,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
 # fork of Rust, so force the ESP32-S3's 26-bit Poly1305 and translate the
 # 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
 mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${quic[@]}" --start-from crate::high::asn1::ObjectId \
-    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}' \
-    --start-from '{impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}' \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt \
-    --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt \
-    --start-from crate::aead::Key --start-from crate::aead::AlgorithmId \
-    --opaque crate::aead::Algorithm --opaque crate::aead::Expanded --opaque crate::aead::Ops \
-    --opaque crate::mid::aes_gcm \
-    --include crate::low::portable::chacha20 \
-    --include crate::low::generic::chacha20poly1305 \
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" --start-from crate::high::asn1::ObjectId \
     --include crate::low::generic::poly1305_32 \
     --opaque crate::low::generic::poly1305_32::words::address \
     --opaque crate::low::generic::poly1305_32::words::words \
@@ -5647,6 +5676,7 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --start-from crate::error::Error --start-from crate::low::ct::into_public
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Edwards "${portable_ed25519[@]}"
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Aes "${portable_cipher[@]}"
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Symmetric "${symmetric[@]}"
 # RSA verification on the 32-bit limbs wasm32 and the MCUs run, with the
 # word routines' 32-bit-pointer bodies, and no `rind_lazy_der`, so loading a
 # key encodes its PKCS#1 DER at once, with the encoder translated as
@@ -5667,6 +5697,8 @@ family_lean Portable Edwards
 family_lean Mcu Edwards
 family_lean Portable Aes
 family_lean Mcu Aes
+family_lean Portable Symmetric Aes
+family_lean Mcu Symmetric Aes
 family_lean X86_64 MlKem
 family_lean Aarch64 MlKem
 family_lean X86_64 MlDsa
@@ -5998,6 +6030,12 @@ if grep -n 'HasAvx2\|Probes8x\|-- aarch64: ' proofs/Rind/Aarch64/PanicFree.lean 
     echo "admin/prove: aarch64's PanicFree.lean still names an unstripped aarch64 line" >&2
     exit 1
 fi
+# Rewrites an x86_64 proof on stdin for the portable backend's target `$1`,
+# whose base translation holds the ChaCha20 its `Symmetric` family is above.
+portable_symmetric() {
+    sed "s/X86_64/$1/g; s/x86_64/${1,,}/g; s/Rind\.$1\.ChaCha20\./Rind.$1./g
+        /^open rind\.${1,,}\.chacha20\$/d; /^open /s/ rind\.${1,,}\.chacha20\$//; s/rind\.${1,,}\.chacha20\>/rind.${1,,}/g"
+}
 # The portable backend's hash, HMAC, KDF, and header-protection proofs are the
 # x86_64 ones with the target renamed, over its own block functions' contracts
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
@@ -6005,11 +6043,8 @@ fi
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha Md5 Hmac \
     HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3 \
     HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses; do
-    sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/
-        s/Rind\.Portable\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Portable./g
-        /^open rind\.portable\.\(symmetric\|aes\|chacha20\)\>/d
-        s/rind\.portable\.\(symmetric\|aes\|chacha20\)\>/rind.portable/g' \
-        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+    sed 's/Rind\.X86_64\.AwsLc/Rind.Portable.Sha512Entry/' "proofs/Rind/X86_64/$file.lean" |
+        portable_symmetric Portable >"proofs/Rind/Portable/$file.lean"
 done
 vg_hmac_none Portable
 # The bitsliced AES is one Rust file everywhere, in four lanes on a target
@@ -6045,9 +6080,7 @@ aes_modes_32() {
     fi
     printf '%s\n' "$bounded"
 }
-# The cipher API over those keys is x86_64's, in the `Aes` family's namespace:
-# the base translations of both targets leave QUIC's `mid::aes::Aes` opaque
-# under the name the family gives the real one.
+# The cipher API over those keys is x86_64's, in the `Aes` family's namespace.
 for dir in Portable Mcu; do
     for file in CipherConstants AesCipher AesModesApi; do
         proof=(cat "proofs/Rind/X86_64/$file.lean")
@@ -6060,6 +6093,38 @@ for dir in Portable Mcu; do
         sed "s/Portable/$dir/g; s/rind\.portable/rind.${dir,,}/g" \
             "proofs/Rind/Portable/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
+done
+# The integer GHASH translates one key and fold everywhere, over x86_64's word
+# product on 64-bit targets and armv7's on 32-bit ones.
+sed 's/X86_64/Portable/g; s/x86_64/portable/g' proofs/Rind/X86_64/GhashWide.lean >proofs/Rind/Portable/GhashWide.lean
+sed 's/Rind\.X86_64\.AesOps\.Funs/Rind.Portable.Aes.Funs/; s/^\(namespace\|end\) rind\.x86_64$/\1 rind.portable.aes/
+    s/X86_64/Portable/g; s/x86_64/portable/g' \
+    proofs/Rind/X86_64/GhashNohw.lean >proofs/Rind/Portable/GhashNohw.lean
+sed "/^open rind\.armv7\.aes\$/d; s/^\(namespace\|end\) rind\.armv7\$/\1 rind.mcu.aes/
+    s/^# armv7's/# The MCUs'/; s/Armv7/Mcu/g; s/armv7/mcu/g" proofs/Rind/Armv7/GhashNohw.lean >proofs/Rind/Mcu/GhashNohw.lean
+for dir in Portable Mcu; do
+    sed "s/^\(namespace\|end\) rind\.x86_64\.integer\$/\1 rind.${dir,,}.aes/; s/low\.x86_64/low.portable/g
+        s/X86_64/$dir/g" proofs/Rind/X86_64/GhashFold.lean >"proofs/Rind/$dir/GhashFold.lean"
+    # AES-GCM is armv7's without its assembly tiers. Those take lengths in 32
+    # bits, so armv7 bounds its IV and AAD by 2^32 bytes. The integer code has no
+    # such limit, so its copies take any length the API does, below 2^61 bytes.
+    sed "/^-- BEGIN armv7\$/,/^-- END armv7\$/d; s/^\( *\)-- portable: /\1/
+        /^# AES-GCM on armv7\$/,/^axioms generated from their HOL Light proofs\.\$/c\\
+# The portable backend's AES-GCM\\
+\\
+\`mid/portable/aes_gcm.rs\`'s \`Portable\`: the bitsliced AES and the integer\\
+GHASH, composed by \`Parts::tagged\`, which \`tagged_spec\` proves for any \`Parts\`\\
+that hash, encrypt, and count as GCM's do. \`AesGcm\`'s \`encrypt\`, \`decrypt\`, and\\
+\`encrypt_any\` are Vale's \`gcm_encrypt_LE\` and \`gcm_decrypt_LE\`, and \`decrypt_any\`\\
+is \`gcmDecryptTrunc\`, which compares only the tag's first \`tag.length\` bytes.
+        /^open rind\.armv7\.aes\$/d; s/^\(namespace\|end\) rind\.armv7\$/\1 rind.${dir,,}.aes/
+        s/^public import Rind\.Armv7\.AesSchedule\$/public import Rind.$dir.AesKey/
+        s/^    simp only \[GcmReady\] at hg\$/&\n    replace hg := portable_partsFor _ _ _ hg/
+        s/^open low\.portable\.aes_nohw /open rind.${dir,,}.low.portable.aes_nohw /
+        s/ as ⟨res, / as ⟨res1, res2, /; s/obtain ⟨\(tg\|tag\|want\), out⟩ := res\$/rename' res1 => \1, res2 => out/
+        s/ (h\(iv\|aad\)32 : \(iv\|aad\)\.length < 2 ^ 32)//g; s/ h\(iv\|aad\)32\>/ (by omega)/g; s/length < 2 ^ 32/length < 2 ^ 61/g
+        s/\(ct_equal_spec hheld _ _\) (by simp)/\1/; s/\(ct_equal_spec hheld s tag\) (by rw \[hs2, Slice\.len_val\]; omega)/\1/
+        s/Armv7/$dir/g; s/armv7/${dir,,}/g" proofs/Rind/Armv7/AesGcm.lean >"proofs/Rind/$dir/AesGcm.lean"
 done
 # Both portable block proofs need only the entry checks. Neither assumes
 # an opaque SHA-1 implementation.
@@ -6097,7 +6162,7 @@ while read -r source copy; do
     mkdir -p "$(dirname "$dst")"
     sed 's/Rind\.Portable/Rind.Armv7/g; s/rind\.portable/rind.armv7/g' "$src" >"$dst"
 done < <(admin/lean-copies --map)
-sed -i '/Rind.Portable.AeadDispatch/d; /-- BEGIN symmetric/,/-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
+sed -i '/Rind.Portable.AeadDispatch/d; /^abbrev aead\.Algorithm /,/^-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' SHA-1 and SHA-256 block, hash, HMAC, and header-protection
 # proofs and compares' models are the portable backend's with the namespace
@@ -6198,22 +6263,36 @@ The `ed25519_*` theorems state what the signature API\x27s' \
         proofs/Rind/Armv7/Ed25519Witnesses.lean >"$dest/Ed25519Witnesses.lean"
 done
 # The portable cipher uses the same single-block loop as scalar x86_64.
-sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
-    proofs/Rind/X86_64/ChaCha20Generic.lean >proofs/Rind/Mcu/ChaCha20Generic.lean
-# Share the quote-checked AEAD dispatch and buffer model. The Mcu
-# translation includes only ChaCha20-Poly1305, so reject AES keys, and
-# translates no symmetric family, so the copies read the target's alone.
-sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
-    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d' \
-    -e '/^The model departs from the Rust in four ways/c\
-The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
-the AES statics and fails on an AES key. The shared dispatch model also\
-makes the following simplifications and adds no axiom.' \
-    -e '/^\/-- The `AES_[0-9]*_GCM` static/,/^$/d' \
-    -e 's/^    | \.AesGcm key => aead\.Expanded\..*/    | .AesGcm _ => fail .panic/' \
-    proofs/Rind/X86_64/AeadDispatch.lean >proofs/Rind/Mcu/AeadDispatch.lean
-sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
-    proofs/Rind/X86_64/AeadVec.lean >proofs/Rind/Mcu/AeadVec.lean
+portable_symmetric Mcu <proofs/Rind/X86_64/ChaCha20Generic.lean >proofs/Rind/Mcu/ChaCha20Generic.lean
+# Share the quote-checked AEAD and header-protection dispatch and the buffer
+# model. The portable backend's `Symmetric` family has x86_64's shape.
+for dir in Portable Mcu; do
+    mkdir -p "proofs/Rind/$dir/Symmetric"
+    for file in TypesExternal FunsExternal; do
+        sed "s/Rind\.Armv7\.ChaCha20\./Rind.Armv7./; s/Armv7/$dir/g; s/armv7/${dir,,}/g" \
+            "proofs/Rind/Armv7/Symmetric/$file.lean" >"proofs/Rind/$dir/Symmetric/$file.lean"
+    done
+    # The two AES-GCM API files are over `AesGcm`'s copy, which proves under
+    # x86_64's names what x86_64's `AesGcmAead` and `AesGcmAny` do.
+    for file in AeadDispatch AeadVec AesQuicDispatch AesQuic AesGcmApi GcmKey; do
+        sed '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.X86_64\.AesGcmAny$/d
+            s/^public import Rind\.X86_64\.AesGcmAead$/public import Rind.X86_64.AesGcm/' "proofs/Rind/X86_64/$file.lean" |
+            portable_symmetric "$dir" >"proofs/Rind/$dir/$file.lean"
+    done
+done
+for file in GcmPanicFree GcmWitnesses; do
+    sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g; s/portable backend/MCUs/' \
+        "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
+done
+# As in `aes_modes_32`, bound the sealed `Vec` by 2^30 bytes.
+sed -i 's|^/-- Sealing a `Vec<u8>` with room for the tag: the vector becomes the$|/-- Sealing a `Vec<u8>` whose tag fits in 2^30 bytes, so that growing it stays\nwithin 32-bit `isize::MAX` whatever its capacity: the vector becomes the|
+    s|^\(    (in_out : alloc.vec.Vec U8) (hroom : in_out.length + 16\) ≤ Usize.max) :$|\1 ≤ 2 ^ 30) :|
+    /^theorem aes_gcm_seal_append_tag_vec /,/^  have hl : /s|^  have hl : .*|&\n  have hmax : 2 ^ 32 - 1 ≤ Usize.max := by\n    rcases System.Platform.numBits_eq with h \| h <;> simp [Usize.max, Usize.numBits, h]\n  replace hroom : in_out.length + 16 ≤ Usize.max := by omega|' \
+    proofs/Rind/Mcu/AesGcmApi.lean
+if translates Mcu && [[ $(grep -c '≤ 2 ^ 30) :$\|^  replace hroom : \|^/-- Sealing a `Vec<u8>` whose tag fits in 2^30 bytes' proofs/Rind/Mcu/AesGcmApi.lean) != 3 ]]; then
+    echo "admin/prove: proofs/Rind/X86_64/AesGcmApi.lean no longer has the lines a 32-bit copy bounds its Vec with" >&2
+    exit 1
+fi
 # The three targets use the same generic bignum routines and the
 # verification proofs over their own Montgomery products. None has x86_64's
 # IFMA or VG precomputation. Only the signing sections need SignatureBuffer
@@ -6303,9 +6382,9 @@ for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch D
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # armv7's AES-CTR and CBC APIs are x86_64's over `Rind/Armv7/AesModes.lean`,
-# which covers the two assembly tiers, proves `expand_dec_key_spec` itself, and
-# calls x86_64's `AesIs` and `AesDecIs` `ModeKeyIs` and `ModeDecKeyIs`: its own
-# `AesIs` is the block cipher's. armv7's routines take their input's length in
+# which covers every tier, proves `expand_dec_key_spec` itself, and calls
+# x86_64's `AesIs` and `AesDecIs` `ModeKeyIs` and `ModeDecKeyIs`: its own
+# `AesIs` is the block cipher's. armv7's assembly takes its input's length in
 # 32 bits, so its buffers are under 2^32 bytes rather than at most
 # `isize::MAX`.
 aes_modes_32 | sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
@@ -6317,7 +6396,7 @@ aes_modes_32 | sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
     s|/- armv7: \([^/]*\) -/|\1|g
     s/^public import Rind\.Armv7\.AesModesLow$/public import Rind.Armv7.AesModes/
     s/low\.armv7\./low.arm./g
-    s/\<RunsAes\>/RunsAesAsm/g; s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
+    s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
     s/expand_dec_key_spec h alg key hk/expand_dec_key_spec alg key hk h.2/
     /^-- BEGIN dec key$/,/^-- END dec key$/d' >proofs/Rind/Armv7/AesModesApi.lean
 # The word product differs, but both targets translate the same GHASH fold.
@@ -6980,14 +7059,15 @@ lean_proof_files() {
 if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
+    python3 admin/lean_dependencies.py --described >"$out/lean-described"
     lean_proof_files >"$out/lean-proof-files"
     mapfile -d '' -t proof_files <"$out/lean-proof-files"
-    result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" "$out/lean-described" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/check-hand-model-quotes admin/lean_kem_params.py admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
-        admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
+        admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models admin/vg-unused.toml \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64,-armv7}.lean \
-        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.drops "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
+        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.{drops,code} "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
     # fingerprint. Reuse only the last complete replay in this checkout.
     # The CI pass includes offline freshness, even on a normalized cache hit.
@@ -7032,6 +7112,9 @@ fi
 ../admin/spec-tests/check-core-models imports "${core_models[@]}"
 echo "admin/prove: building Lean proofs" >&2
 build_proofs
+if due isa; then
+    drop_code
+fi
 if due kraken; then
     kraken_bytes
 fi
@@ -7048,7 +7131,7 @@ if due axioms; then
     if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
         ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'ct_compare_16_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'ct_compare_16_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||

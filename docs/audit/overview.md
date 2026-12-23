@@ -135,7 +135,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519 and Ed25519 arithmetic on armv7 and the portable backend |
-| getrandom | 0.4.3 | `Cargo.lock` | the random source: the operating system's by default |
+| getrandom | 0.4.4 | `Cargo.lock` | the random source: the operating system's by default |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
@@ -286,8 +286,13 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 70 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
+  cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
+  They rest on `admin/drop-glue`'s own model of each instruction, but for
+  [`rind::KeyPair`'s 20 accessors and 45 of the
+  entries](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas),
+  those of Ed25519, RSA, SLH-DSA `f`, HPKE exporter and AES keys among them, which
+  are proven on Arm's Sail model and on Kraken.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
@@ -365,9 +370,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   Arm's Sail model. The vpaes rule covers a link whose calls to its helpers use
   no veneer, which `admin/linked-words` checks of rind's own link. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
-  object bound of 2^63 bytes. With the crypto extension, GHASH and
-  AES-GCM of short messages are rind's own assembly, proven correct and
-  constant-time in Lean.
+  object bound of 2^63 bytes. With the crypto extension, AES's blocks, key
+  schedules, CTR and CBC, GHASH, and AES-GCM of short messages are rind's own
+  assembly, proven correct and constant-time in Lean. The 21 AES calls are
+  generated `AssemblyLinked` entries under `aapcs64_call.aes`. CTR and CBC take
+  a count of chunks or blocks, and a key expansion's output is uninitialized on
+  entry.
   [GhashPmullBinding](../../proofs/Rind/Aarch64/GhashPmullBinding.lean) binds
   its two calls under `aapcs64_call.ghashpmull`; its update takes a block count.
   [AesGcmShortBinding](../../proofs/Rind/Aarch64/AesGcmShortBinding.lean) binds
@@ -377,6 +385,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   model for the Linux build's words.
   [Sha1Binding](../../proofs/Rind/Aarch64/Sha1Binding.lean) binds their calls
   under `aapcs64_call.sha1`, each with a count of 64-byte blocks, at least one.
+  So are the three SHA-256 block functions, whose generated wrapper axioms take
+  a slice below 2^63 bytes, or four below 2^61 for the four-way routine.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`

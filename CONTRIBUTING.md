@@ -123,12 +123,30 @@ maintainer's approval.
 ## Benchmark proof marks
 
 Pin the fully qualified Lean theorems for each Rind claim in
-`benchmarks/verified.toml`, including target-specific copies. Roots always refer to the current tree, even for historical links. Review the
-foundations of new modules before adding them to `admin/lean-reviewed`, and
-list a Rind-authored spec's definitions in `admin/lean_foundations.py`'s
-`SPECS_AWAITING_GROUNDING` until a proof shows it equal to an audited spec.
-Unknown sources block a ✓. Each line lists a module prefix followed by
-individual module names. Axioms require separate review.
+`benchmarks/verified.toml`, including target-specific copies. Roots always refer to the current tree, even for historical links.
+
+Lean's kernel checks every proof, so `admin/lean_dependencies.py` reviews only
+what it cannot. A ✓ needs all three:
+
+- No unaudited axiom anywhere under the theorem, its proof included.
+- No unaudited definition under a statement: the theorem's own, or that of any
+  axiom its proof uses. Everything those definitions unfold to counts, and what
+  only a proof mentions does not.
+- No open assumption. A hypothesis that claims something of the code, such as a
+  routine's contract, needs a theorem in the same entry that proves it outright.
+  One about data, such as a well-formed key, needs one that establishes it, and
+  may name anything the theorem's conclusion runs no code on. A condition inside
+  a contract that a theorem concludes needs another that uses the contract.
+  Only two lists in `admin/lean_foundations.py` are taken as given:
+  `ENVIRONMENT`, the checks every call passes, and `INPUT_PRECONDITIONS`, the
+  limits an API documents for its caller.
+
+Review a module that defines what a statement rests on before adding it to
+`admin/lean-reviewed`, which refuses any other, and list a Rind-authored spec's
+definitions in `SPECS_AWAITING_GROUNDING` until a proof shows it equal to an
+audited spec. Unknown sources block a ✓. Each line lists a module prefix
+followed by individual module names. Axioms require separate review, and a ✓ the
+[maintainer's signatures](#signed-foundations) too.
 
 Stage any tracked file deletions before refreshing evidence so the Git index
 no longer lists the removed inputs. `just ci` checks the structure, checksum,
@@ -151,10 +169,13 @@ or a strict render past the last artifact needs `just prove lean`. After kernel 
 certificate checks and compiler audit, the driver writes
 `.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
 from the committed summary. If it wrote a changed file, review it and copy it
-into `benchmarks/` before rendering. Each theorem has either a blocking module, `module:name`
-for the named definitions of a spec awaiting grounding, or `null` for an
-audited closure. Other assumptions and partial coverage still limit
-the mark. Run `admin/bench-report render` and commit the updated files.
+into `benchmarks/` before rendering. Each theorem lists every blocker (a module, or
+`module:name` for a definition of a spec awaiting grounding) and every
+assumption with the theorems that discharge it.
+`python3 admin/lean_dependencies.py --reach .tmp/prove/kernel-replay/dependencies <theorem>`
+prints the path to each blocker, and `docs/benchmarks.md` ranks them by the rows
+they hold back. Partial coverage still limits the mark.
+Run `admin/bench-report render` and commit the updated files.
 For Rust edits that leave translations unchanged, run
 `PROVE_REFRESH_SUMMARY=1 just prove lean`
 in the checkout of a previous complete replay to refresh `inputs` strictly.
@@ -166,6 +187,46 @@ A ✓ that reaches an upstream HOL Light theorem also needs a record of
 `admin/prove hol-light` running its proof in `benchmarks/hol-replays.json`,
 which `admin/bench-report` names the command for
 ([how it works](proofs/docs/hol-light.md#replayed-upstream-proofs)).
+
+## Signed foundations
+
+A ✓ still trusts some Lean that rind wrote: upstream theorems restated as axioms,
+upstream specs rewritten in Lean, models of Rust's `core`, and dispatch shims.
+The maintainer reads each one and signs it in `HUMAN_REVIEWED_FOUNDATIONS` in
+`admin/lean_foundations.py`, which defines the seven categories. `admin/ledger`
+and `admin/bench-report` refuse a ✓ without them.
+
+- **What needs one:** every declaration that a ✓ theorem's statement, or an axiom
+  its proof uses, rests on. Exempt are the libraries Lake pins, SymCrypt's
+  vendored specs, pinned by file digest, and Aeneas's translations, which are the
+  code being proven.
+- **What it covers:** a SHA-256 of the declaration and all it leads to, such as a
+  helper's body, an inductive type's constructors, or the manifest entry, Rust and
+  assembly a generated axiom speaks for. Changing any of it voids the signature.
+  Comments, variable names and proofs are free to change. One signature covers
+  every target's identical copy of a definition, but never another target's axiom.
+- **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
+  declaration's own text or its Rust. A change to its meaning from outside that
+  text, such as an `open` above it, waits for main's nightly replay, which fails.
+- **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
+  or more lines than its category allows. Those need a proof against an audited
+  source.
+
+To add a ✓, set its entry's status to full and run `just prove lean`. Then
+`python3 admin/lean_dependencies.py --foundations .tmp/prove/kernel-replay/dependencies`
+prints each foundation's digest and size and whether it is signed, and `--json`
+its text. Leave the entry `assumed` until the maintainer signs them all. Agents
+prepare the list, but never sign, edit or re-hash an entry on their own judgment.
+
+`.github/CODEOWNERS` lists the files that can change a mark or these rules, all
+owned by `@kixelated`. GitHub lets nobody approve their own pull request, so a
+bot account opens each one that edits them. The maintainer approves it, and
+the merge queue's App gets no bypass. `main`'s ruleset does not require that
+approval [yet](quest/m1/foundations/maintainer-review-current-checkmarks.md), so
+until then ask for it before queueing one.
+
+The theorems in `AWAITING_HUMAN_REVIEW` had their ✓ before this rule and keep it
+until signed. Only remove from that list.
 
 ## Windows
 

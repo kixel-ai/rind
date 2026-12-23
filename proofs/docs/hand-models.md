@@ -13,7 +13,7 @@ slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
 issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
-`FunsExternal`'s Keccak and ML-KEM sampler loads and stores, and `zeroise`
+`FunsExternal`'s ML-KEM sampler loads and stores, and `zeroise`
 on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
@@ -82,11 +82,12 @@ boundary and random inputs, and `admin/spec-fuzz` on libFuzzer's
 | `hmac-model` | `HmacDispatch` |
 | `hkdf-model` | `HkdfExpand`, `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |
-| `hp-chacha20-model` | `QuicDispatch`'s ChaCha20 half |
+| `hp-model` | `QuicDispatch`, `AesQuicDispatch` |
 | `ct-compare-bytes`, `ct-compare-16` | `Portable/Compare` |
 | `reuse-cache` | `ReuseCache`, on one thread |
 | `argon2-model` | `Argon2/FunsExternal`'s memory |
-| `aead-model`, `xchacha-model` | `AeadDispatch`'s ChaCha20-Poly1305 and XChaCha20-Poly1305 |
+| `aead-model`, `xchacha-model` | `AeadDispatch`, but its `Sealer` |
+| `gcm-model` | `GcmKey`'s `aead::gcm::Key` |
 | `rsa-model` | `RsaDispatch`'s loading and verification, `SignatureBuffer`, its DER lifts |
 | `der-model` | x86_64's `DerLink`, which the other targets' are generated from |
 | `poly-words` | `Mcu/WordCast` |
@@ -102,9 +103,9 @@ A model that proofs must not see through, such as the entry guard, is an
 Nothing runs these, for the reason given:
 
 - **They call assembly, which Lean only declares**: the agreement `Dispatch`,
-  `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, the AES halves of
-  `AeadDispatch`, `QuicDispatch` and `AesQuicDispatch`, `GcmKey`, `AnyKey`, the
-  VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgHmac`, `VgRsa`, PBKDF2's), and
+  `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, `AeadDispatch`'s
+  `Sealer`, `AnyKey`, the VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`,
+  PBKDF2's), and
   `Rsa/AssemblyExternal`'s length guards.
 - **They draw from the system's random source**, a parameter their proofs
   assume: `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `RsaGenerate`,
@@ -117,6 +118,5 @@ Nothing runs these, for the reason given:
   the tested `decode_curve` does.
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
   replace them first**: `KemModel`, which could run since nothing under
-  Portable's reaches assembly; `XWingModel`; `hashValue`; and aarch64's AES
-  block, key setup, CTR and CBC. Assembly replaces the SIMD ones: `AesGcmModel`,
-  `set_row`, and the ML-KEM sampler's loads and stores.
+  Portable's reaches assembly; and `XWingModel`. Assembly replaces the SIMD
+  ones: `AesGcmModel` and the ML-KEM sampler's loads and stores.

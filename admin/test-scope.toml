@@ -40,16 +40,16 @@ rsa = [
     'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*', 'word_recip',
 ]
 mlkem = [
-    'mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem', 'sha3', 'keccak8',
+    'mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem', 'sha3', 'keccak8', 'sha3_keccak_lanes',
     'sha3_keccak(8|4|_nof4|2)_f1600\w*',
 ]
 mldsa = [
-    'mldsa[\w-]*', 'ml_dsa', 'sha3', 'keccak8',
+    'mldsa[\w-]*', 'ml_dsa', 'sha3', 'keccak8', 'sha3_keccak_lanes',
     'sha3_keccak(8|4|_nof4|2)_f1600\w*',
 ]
 slhdsa = [
     'slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'keccak8',
-    'sha3_keccak4x_avx2', 'sha3_keccak(8|4|_nof4|2)_f1600\w*',
+    'sha3_keccak4x_avx2', 'sha3_keccak_lanes', 'sha3_keccak(8|4|_nof4|2)_f1600\w*',
 ]
 argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']

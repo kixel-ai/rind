@@ -12,8 +12,8 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The rind types the portable translation leaves opaque.
-`Rind.Portable.QuicDispatch` and `Rind.Portable.DigestDispatch` model the last
-two, and `Rind.Portable.DigestAlgorithm` `Algorithm` and `Digest`. -/
+`Rind.Portable.DigestDispatch` models `Ops`, and
+`Rind.Portable.DigestAlgorithm` `Algorithm` and `Digest`. -/
 
 namespace rind.portable
 
@@ -23,14 +23,6 @@ structure low.entry.Entry where
 
 /-- The guard is opaque. The API theorems assume entry returns. -/
 opaque low.mcdt.Mcdt : Type
-
-/-- An AES key, whose header protection no proof covers. -/
-opaque mid.aes.Aes : Type
-
-/-- A header-protection key with its cipher's mask, as
-`Rind.Portable.QuicDispatch` models it: the key, since `Masker::new` builds
-every one with `C`'s own `mask`, which the model calls directly. -/
-@[reducible] def aead.quic.Masker (C : Type) : Type := C
 
 /-- A hash's context functions, as `Rind.Portable.DigestDispatch` models them:
 nothing, since `Hashing::start` builds the only one, of `C`'s own

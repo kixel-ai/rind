@@ -112,21 +112,15 @@ final RET. Every call-free registered function passes, and
 `proven_loaded` lifts them from their loaded words. `Placed.align` takes
 any run of NOP words, so placement assumes no alignment of the function
 entry: the NOPs are a silent step wherever they end.
-[Sha256ScalarSail.lean](../Rind/Aarch64/Sha256ScalarSail.lean) places scalar
-SHA-256 this way, including its K256 relocation pair, both loop branches
-and the final RET. It derives x30 preservation from `Post.abi`
-and execution determinism. Public-equivalent calls have the same fetch
+[Sha256Sail.lean](../Rind/Aarch64/Sha256Sail.lean) lifts the crypto-extension,
+scalar and four-way SHA-256 block functions this way, including their K256
+relocation pairs and loop branches. Public-equivalent calls have the same fetch
 and data traces in the machines' own word-by-word runs, each returning
-its own digest with the model's memory and ABI guarantees.
-[AesCtr8Sail.lean](../Rind/Aarch64/AesCtr8Sail.lean) lifts the three AES-CTR
-loop kernels the same way, through `proven_loaded`: calls that agree on the
-pointers and chunk count fetch the same PCs and append the same data
-addresses, each XORing its own keystream into its own chunks.
-[AesCbcSail.lean](../Rind/Aarch64/AesCbcSail.lean) lifts CBC encryption for
-all three key sizes through RET with the same guarantees for calls that
-agree on the pointers and block count. [AesBlockSail.lean](../Rind/Aarch64/AesBlockSail.lean)
-lifts the single-block and forward and inverse schedule kernels, and
-[AesCbcDecSail.lean](../Rind/Aarch64/AesCbcDecSail.lean) lifts CBC decryption.
+its own hash values with the model's memory and ABI guarantees.
+[AesSail.lean](../Rind/Aarch64/AesSail.lean) lifts the 21 AES kernels the
+same way: single blocks, both key schedules, CTR and CBC. Calls that agree on
+the pointers and the block or chunk count fetch the same PCs and append the
+same data addresses, whatever their keys and data.
 [GhashPmullSail.lean](../Rind/Aarch64/GhashPmullSail.lean) and
 [GhashNeonSail.lean](../Rind/Aarch64/GhashNeonSail.lean) lift both GHASHes'
 key setup and update, for calls that agree on the pointers and length.
@@ -141,6 +135,13 @@ row select, for calls that agree on the pointers, whatever the secret index.
 comparisons behind `ct_equal` to the word after each block, whatever bytes they
 compare, and [ChaCha20Poly1305Sail.lean](../Rind/Aarch64/ChaCha20Poly1305Sail.lean)
 the NEON ChaCha20-Poly1305 seal and open, whatever the key, nonce and data.
+[MixSail.lean](../Rind/Aarch64/MixSail.lean) lifts the inline P-256 and P-384
+mixed additions, for calls that agree on the pointers and SP, whatever the
+points, and [MlDsaAccSail.lean](../Rind/Aarch64/MlDsaAccSail.lean) ML-DSA's three
+inner products, for calls that agree on the pointers and SP, whatever the
+coefficients. `plain_placed` places the mixed additions, straight-line blocks of
+1,361 and 3,057 words, in one pass over their instructions, since
+`placedInline`'s cost is quadratic in a block's length.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -205,7 +206,7 @@ target to be the callee's symbol. `SailExec.run` shows that every Sail
 execution there is the machine's own run (`Image.run` in `SailLayout.lean`): each step executes
 the word fetched at the current PC, and the run is a function of its start
 and the loaded words. `Paired im.Runs` states a paired lift for those runs.
-`sha256ScalarSail` concludes it from `LoadedCode` alone, since a call-free
+`LoadedCode.paired` concludes it from `LoadedCode` alone, since a call-free
 function needs no call resolution. The VPAES schedule
 core, key setup, both modes, empty calls and one-block wrappers conclude it
 from `LoadedCalls`, which holds the function and each one it reaches at its
@@ -364,12 +365,27 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds except those its `onExec` lists. For a call built from a
-`CallDesc`, `registered_program%` returns only a program on that list and
-`registered_sail_program%` only one off it. The `aapcs64_call`
-rules for Argon2's compressors, both GHASHes, the one-pass short AES-GCM
-routines, the eight-way AES-192-GCM kernels, P-521's comb row select, the 16-byte comparison and
-ChaCha20-Poly1305 read these runs.
+AArch64 routine it binds. For a call built from a `CallDesc`,
+`registered_sail_program%` returns only a function and `registered_sail_block%`
+only an inline block. The `aapcs64_call` rules for Argon2's compressors, the
+AES instructions' blocks, key schedules, CTR and CBC, both GHASHes, the one-pass short AES-GCM routines, the eight-way AES-192-GCM kernels,
+P-521's comb row select, the 16-byte comparison, the P-256 and P-384 mixed
+additions, ML-DSA's inner products and ChaCha20-Poly1305 read these runs, and the
+generated SHA-256 and `ct_compare_bytes` axioms come from them.
+
+[SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
+contracts are not vacuous: `linked` is an image of the given objects, and
+`machineAt` a machine at one of them in a given state. It resolves the three
+relocation types rind's encoder emits, for BL, ADRP and ADD, and puts any symbol
+that names no object at one table address. `linked_code` proves that each object
+meets the loading contract there.
+[Sha256Witness.lean](../Rind/Aarch64/Sha256Witness.lean) uses it to prove that every
+call the generated SHA-256 axioms admit, which have at least one block, has an entry
+state a loaded machine represents, and that every exit state reads back as a Rust
+result.
+[MixWitness.lean](../Rind/Aarch64/MixWitness.lean) proves the same of every call
+`aapcs64_call.mixadd` admits. A `CallDesc` needs no such file:
+[Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) proves it of every one.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the

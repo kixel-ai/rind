@@ -177,13 +177,12 @@ pub const SECTIONS: &[Section] = &[
     }),
     ("hmac-model", "models", |run| hand::run(run, "hmac-model")),
     ("aead-model", "models", |run| hand::run(run, "aead-model")),
+    ("gcm-model", "models", |run| hand::run(run, "gcm-model")),
     ("xchacha-model", "models", |run| {
         hand::run(run, "xchacha-model")
     }),
     ("reuse-cache", "models", |run| hand::run(run, "reuse-cache")),
-    ("hp-chacha20-model", "models", |run| {
-        hand::run(run, "hp-chacha20-model")
-    }),
+    ("hp-model", "models", |run| hand::run(run, "hp-model")),
     ("ct-compare-bytes", "models", |run| {
         hand::run(run, "ct-compare-bytes")
     }),
@@ -3940,7 +3939,7 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
 }
 
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 54;
+pub const FUZZ_OPERATIONS: u8 = 55;
 
 /// The first operation of `hand::CASES`, which come last.
 const HAND_OPERATIONS: usize = FUZZ_OPERATIONS as usize - hand::CASES.len();
@@ -4070,7 +4069,7 @@ fn shuffle_case(run: &mut Run, from: crate::From, table: [u8; 64], indices: [u8;
             shuffled[i] = table[(i & !15) + usize::from(index & 15)];
         }
     }
-    for (op, n) in [("pshufb", 16), ("vpshufb256", 32), ("vpshufb512", 64)] {
+    for (op, n) in [("pshufb", 16), ("vpshufb512", 64)] {
         run.check(
             from,
             "shuffle",

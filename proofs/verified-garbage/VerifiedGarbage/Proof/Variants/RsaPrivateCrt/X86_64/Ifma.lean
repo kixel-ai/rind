@@ -66,6 +66,8 @@ public import VerifiedGarbage.Proof.Bignum.X86_64.Loop
 public import VerifiedGarbage.Proof.Bignum.X86_64.MulAdd
 public import VerifiedGarbage.Proof.Bignum.X86_64.PcCT
 public import VerifiedGarbage.Proof.Bignum.X86_64.PubFail
+public import VerifiedGarbage.Proof.Bignum.X86_64.CrtEntry
+public import VerifiedGarbage.Proof.Framework.X86_64.StackScratch
 public import VerifiedGarbage.Proof.Bignum.X86_64.R2aStep
 public import VerifiedGarbage.Proof.Bignum.X86_64.R2aSub
 public import VerifiedGarbage.Proof.Bignum.X86_64.R2aWord

@@ -188,20 +188,20 @@ theorem armParts (h : Crypto) : hypotheses_of% arm_partsFor := by
   rw [← byte_blockQ _ hm, ← byte_blockQ _ hm, blockQ_load, blockQ_load, hr q hq, byte_xor, ksByte,
     show (16 * q + m) / 16 = q by omega, show (16 * q + m) % 16 = m by omega]
 
-theorem newKey (h : RunsAesAsm) : hypotheses_of% aes_new :=
+theorem newKey (h : RunsAes) : hypotheses_of% aes_new :=
   ⟨h, .AES_128, cipher.AES_128, rfl, bytes, trivial⟩
 
 theorem cipherBlock (he : Entry) (h : Crypto) : hypotheses_of% aes_encrypt_block := by
   obtain ⟨k, hk⟩ := hwKey h
   exact ⟨he, .AES_128, key, .Hw k, ⟨rfl, .inl ⟨k, rfl, hk⟩⟩, block, trivial⟩
 
-theorem headerNew (h : RunsAesAsm) : hypotheses_of% aes_header_new :=
+theorem headerNew (h : RunsAes) : hypotheses_of% aes_header_new :=
   ⟨h, .AES_128, aead.quic.AES_128, .inl ⟨rfl, rfl⟩, bytes, trivial⟩
 
-theorem modeNew (h : CpuAsm) : hypotheses_of% mode_key_new :=
+theorem modeNew (h : CpuChecked) : hypotheses_of% mode_key_new :=
   ⟨.AES_128, bytes, valid, h, trivial⟩
 
-theorem expandDec (h : CpuAsm) : hypotheses_of% expand_dec_key_spec :=
+theorem expandDec (h : CpuChecked) : hypotheses_of% expand_dec_key_spec :=
   ⟨.AES_128, bytes, rfl, h, trivial⟩
 
 theorem modeDecrypt (h : Crypto) : hypotheses_of% mode_decrypt_block := by
@@ -234,10 +234,10 @@ theorem cbcDecrypt (h : Crypto) : hypotheses_of% aes_cbc_decrypt_spec := by
 
 /-! The cipher API. -/
 
-theorem ctrNew (h : RunsAesAsm) : hypotheses_of% aes_ctr_new_spec :=
+theorem ctrNew (h : RunsAes) : hypotheses_of% aes_ctr_new_spec :=
   ⟨h, .AES_128, cipher.AES_128, rfl, bytes, 32#u8, trivial⟩
 
-theorem cbcNew (h : RunsAesAsm) : hypotheses_of% aes_cbc_encrypting_key_new_spec :=
+theorem cbcNew (h : RunsAes) : hypotheses_of% aes_cbc_encrypting_key_new_spec :=
   ⟨h, .AES_128, cipher.AES_128, rfl, bytes, trivial⟩
 
 theorem ctrApi (he : Entry) (h : Crypto) : hypotheses_of% aes_ctr_apply_keystream_spec := by

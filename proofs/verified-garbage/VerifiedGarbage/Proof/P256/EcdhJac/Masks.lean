@@ -1,7 +1,6 @@
 module
 
 public import VerifiedGarbage.Proof.P256.EcdhJac.BuildDblu
-public import VerifiedGarbage.Impl.P256.EcdhJac
 public import VerifiedGarbage.Proof.P256.EcdhTable.Dblu
 public import VerifiedGarbage.Proof.P256.EcdhTable.Zaddu
 public import VerifiedGarbage.Proof.Weierstrass.PrimeOrder

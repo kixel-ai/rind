@@ -1,5 +1,6 @@
 ["RustAx","subtle"]
 ["RustAx","zeroize"]
+["rind","aarch64","aapcs64_call","aes"]
 ["rind","aarch64","aapcs64_call","aesgcm"]
 ["rind","aarch64","aapcs64_call","aesgcmshort"]
 ["rind","aarch64","aapcs64_call","argon2"]
