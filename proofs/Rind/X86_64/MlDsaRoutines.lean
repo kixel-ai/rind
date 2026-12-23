@@ -185,7 +185,7 @@ overlap each other. The generator reads the Lean proofs on the emitted
 blocks, which permit that aliasing and read the first 16 words of `QDATA`. -/
 
 open low.generic.mldsa_poly
-open point (Rows word)
+open mldsaCall (Rows word)
 open rind.spec.s2n.mldsa (accSum montInv)
 open MlDsaTables
 

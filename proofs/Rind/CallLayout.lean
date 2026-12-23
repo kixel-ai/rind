@@ -1,12 +1,12 @@
 module
-public import Rind.X86_64.SysV
+public import Rind.CallDesc
 @[expose] public section
 
 /-! How many bytes a Rust value occupies, and that any bytes of that size are a
-value. A `CallDesc` needs both to show that its call can happen and return. -/
+value. `Operands` needs both to show that its call can happen and return. -/
 
 open Aeneas.Std
-namespace rind.x86_64.sysv
+namespace rind.abi
 
 theorem word_onto {k : Nat} (bs : List (BitVec 8)) (len : bs.length = k) :
     ∃ w : BitVec (8 * k), w.toLEBytes = bs := by
@@ -70,4 +70,4 @@ theorem slice_onto (x : Slice β) (bs : List (BitVec 8)) (h : bs.length = Fixed.
   exact ⟨.from xs (len ▸ x.property), (congrArg (List.flatMap bytes) (Slice.from_val xs _)).trans eq⟩
 end
 
-end rind.x86_64.sysv
+end rind.abi

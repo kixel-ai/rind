@@ -5256,9 +5256,9 @@ translating extract_family x86_64 X86_64 Nist "${nist[@]}" "${x86_64_checking[@]
     --include crate::low::x86_64::adx_mux::p521_jadd \
     --include crate::low::x86_64::bignum_point_select
 # x86_64's selects are translated over s2n-bignum's row copy and the AVX2
-# one, whose call `admin/assembly-wrapper-bindings` describes from the Rust.
-# aarch64's P-384 select is translated over s2n-bignum's row copy; P-521's
-# calls a naked routine, whose binding `Rind.Aarch64.PointSelectBinding` states.
+# one, and aarch64's P-384 select over s2n-bignum's; its P-521 select calls a
+# naked routine. `admin/assembly-wrapper-bindings` describes the AVX2 and naked
+# routines' calls from the Rust.
 translating extract_family aarch64 Aarch64 Nist "${nist[@]}" "${aarch64_checking[@]}" \
     --opaque crate::low::aarch64::p384_vg \
     --include crate::low::aarch64::bignum_point_select \

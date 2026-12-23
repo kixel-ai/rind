@@ -245,13 +245,13 @@ class CallDescTests(unittest.TestCase):
     def setUp(self):
         self.bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
 
-    def check(self, source, describe, *, refused=(), changed=()):
+    def check(self, source, describe, *, arch="X86_64", refused=(), changed=()):
         expected = describe(source)
-        self.assertIn(expected, (ROOT / "proofs/Rind/X86_64/Generated/AssemblyLinked.lean").read_text())
+        self.assertIn(expected, (ROOT / f"proofs/Rind/{arch}/Generated/AssemblyLinked.lean").read_text())
         for old, new in refused:
             with self.subTest(refused=new):
                 self.assertIn(old, source)
-                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention)"):
                     describe(source.replace(old, new, 1))
         for old, new, line in changed:
             with self.subTest(changed=new):
@@ -278,35 +278,76 @@ class CallDescTests(unittest.TestCase):
             ("height, z.len() as u64, idx) }", "z.len() as u64, height, idx) }", "(.rcx, .imm height.bv)"),
         ])
 
+    def test_aapcs64_function(self):
+        source = (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text()
+        # The file defines P-384's select first, over the same parameters.
+        head, source = source.split("/// Select an affine P-521 point", 1)
+        self.check(source, lambda text: self.bindings["point_select"](head + "/// " + text).definition("pointSelectCall"),
+                   arch="Aarch64", refused=[
+            ("    assert!(table.len() == 288);\n", ""),
+            ("assert!(table.len() == 288)", "assert!(table.len() == 144)"),
+            ("z: &mut [u64; 18]", "z: &mut [u32; 18]"),
+            ("z: &mut [u64; 18]", "z: &[u64; 18]"),
+            ("z: *mut [u64; 18]", "z: *mut [u64; 12]"),
+            ("index: u8", "index: u32"),
+            ("u64::from(index)", "index"),
+            ("(z, table.as_ptr(), u64::from(index))", "(z, table.as_ptr())"),
+            ("table.as_ptr()", "z"),
+            ('asm_call!(unsafe extern "C"', 'asm_call!(unsafe extern "sysv64"'),
+            ("unsafe extern \"C\" fn", "unsafe extern \"sysv64\" fn"),
+            ("#[unsafe(naked)]", ""),
+        ], changed=[
+            ("index: u8) {\n    assert!", "index: u8, other: u8) {\n    assert!", "(index other : U8)"),
+        ])
+
     def test_inline_block(self):
-        path = "rind/src/low/x86_64/mldsa_pointwise.rs"
+        self.inline("x86_64", "mldsa_pointwise", "l1Call", refused=[
+            # Every description lets the code change zmm0-15, so Rust must too.
+            ('        out("zmm9") _,\n', ""),
+            ('        out("zmm9") _,\n', '        out("zmm9") _,\n        out("zmm16") _,\n'),
+        ], changed=[
+            ('out("rax") _,', 'out("rax") _,\n        out("r8") _,', "[.r8, .rax, .rcx, .rdi, .rdx, .rsi]"),
+            ('inout("rcx") qdata.0.as_ptr() => _,', 'in("rcx") qdata.0.as_ptr(),', "clobbers := [.rax, .rdi, .rdx, .rsi]"),
+            ("Coeffs<16>", "Coeffs<32>", "(qdata : Std.Array I32 32#usize)"),
+        ], table=("mldsa.rs", "align(32)", "align(64)", "(bytes qdata) 64)"))
+
+    def test_aarch64_inline_block(self):
+        self.inline("aarch64", "mldsa_pointwise_acc_l4", "l4Call", refused=[
+            # Only a register the model has can be one the code may change.
+            ('        out("x3") _,\n', '        out("x3") _,\n        out("p0") _,\n'),
+            ('        out("x3") _,\n', '        out("x3") _,\n        out("x18") _,\n'),
+            ('inout("x1") a.as_ptr() => _,', 'inout("x1") b.as_ptr() => _,'),
+        ], changed=[
+            ('        out("x3") _,\n', "", "clobbers := [.x0, .x1, .x2]"),
+            ('inout("x2") b.as_ptr() => _,', 'in("x2") b.as_ptr(),', "clobbers := [.x0, .x1, .x3]"),
+            ('        out("v16") _,\n', '        out("v8") _,\n', "vectors := [.v0, .v1, .v8, .v17,"),
+        ], table=("../generic/mldsa_poly.rs", "align(32)", "align(64)", "(bytes a) 64)"))
+
+    def inline(self, arch, name, call, *, refused, changed, table):
+        """Check a block, and that an argument takes its alignment from the type another file declares."""
+        path = f"rind/src/low/{arch}/{name}.rs"
+        table_name, old, new, line = table
         hol = self.bindings["hol"]
         with tempfile.TemporaryDirectory() as tmp:
             low = Path(tmp) / "rind/src/low"
-            (low / "x86_64").mkdir(parents=True)
+            (low / arch).mkdir(parents=True)
             (low / "generic").mkdir()
-            (low / "generic/mldsa_poly.rs").symlink_to(ROOT / "rind/src/low/generic/mldsa_poly.rs")
-            table = (ROOT / "rind/src/low/x86_64/mldsa.rs").read_text()
+            for shared in ("generic/mldsa_poly.rs", f"{arch}/mldsa.rs"):
+                (low / shared).write_text((ROOT / "rind/src/low" / shared).read_text())
+            declared = low / arch / table_name
 
-            def describe(text, table=table):
+            def describe(text):
                 (Path(tmp) / path).write_text(text)
-                (low / "x86_64/mldsa.rs").write_text(table)
                 with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
-                    block = hol["Wrapper"]("x86_64", "rind::low::x86_64::mldsa_pointwise::mldsa_pointwise")
-                    return self.bindings["inline_call"](block).definition("l1Call")
+                    block = hol["Wrapper"](arch, f"rind::low::{arch}::{name}::{name}")
+                    return self.bindings["inline_call"](block).definition(call)
 
             source = (ROOT / path).read_text()
-            self.check(source, describe, refused=[
-                # Every description lets the code change zmm0-15, so Rust must too.
-                ('        out("zmm9") _,\n', ""),
-                ('        out("zmm9") _,\n', '        out("zmm9") _,\n        out("zmm16") _,\n'),
-            ], changed=[
-                ('out("rax") _,', 'out("rax") _,\n        out("r8") _,', "[.r8, .rax, .rcx, .rdi, .rdx, .rsi]"),
-                ('inout("rcx") qdata.0.as_ptr() => _,', 'in("rcx") qdata.0.as_ptr(),', "clobbers := [.rax, .rdi, .rdx, .rsi]"),
-                ("Coeffs<16>", "Coeffs<32>", "(qdata : Std.Array I32 32#usize)"),
-            ])
-            self.assertIn("(bytes qdata) 64)",
-                          describe(source, table.replace("align(32)", "align(64)")))
+            self.check(source, describe, arch={"x86_64": "X86_64", "aarch64": "Aarch64"}[arch], refused=refused, changed=changed)
+            text = declared.read_text()
+            self.assertIn(old, text)
+            declared.write_text(text.replace(old, new))
+            self.assertIn(line, describe(source))
 
 
 class LeanKeyWrapperTests(unittest.TestCase):
@@ -329,7 +370,9 @@ class LeanKeyWrapperTests(unittest.TestCase):
             rsa_calls = bindings["rsa"]()
             powers = bindings["power_calls"]((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
             compare_blocks = {arch: bindings["compares"](hol, arch) for arch in ("aarch64", "x86_64")}
-            acc_blocks = bindings["accumulations"](hol)
+            arm_points = bindings["pointwise"](hol, "aarch64")
+            point_select_call = bindings["point_select"](
+                (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
             arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
             chacha_call = bindings["chacha"](hol)
             permute_call = bindings["keccak_permute"](hol)
@@ -343,8 +386,9 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "Aarch64").mkdir(parents=True)
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
-                    out, bindings["rsa_arm"](), sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks,
-                    bindings["pointwise"](hol_mod), copy_row_call, arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
+                    out, bindings["rsa_arm"](), sha_calls, sha2_calls, rsa_calls, powers, compare_blocks,
+                    {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
+                    copy_row_call, point_select_call, arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     permute_call, store_call, sha256x8_call,
                 )

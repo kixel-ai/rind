@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.Abi
-public import Rind.Aarch64.AesGcm8x192Witness
 public import Rind.Aarch64.AesGcmBytes
+public import Rind.Aarch64.SailWitness
 public import Rind.Aarch64.VpaesModeWitness
 public import Rind.Aarch64.VpaesPlacement
 public import Rind.Aarch64.VpaesSetKey
@@ -184,10 +184,10 @@ theorem tables : symbol consts = 1024 := by decide +kernel
 def relink (s : S) : S := { s with vg := { s.vg with syms := symbol } }
 
 /-- A machine at routine `k` in the state `s`. -/
-def machineAt (k : Nat) (s : S) : Machine := { gcm8x192.machineOf s with pc := page k }
+def machineAt (k : Nat) (s : S) : Machine := { machineOf s with pc := page k }
 
 theorem machineAt_related (k : Nat) (s : S) : RindRelated s (machineAt k s) :=
-  have h := gcm8x192.machineOf_related s
+  have h := machineOf_related s
   ⟨⟨h.gpr, h.sp, h.nzcv, h.dit, h.low, h.mem⟩, h.fp⟩
 
 theorem KeyPre.relink {a kw s} (h : KeyPre a kw s) (at' : s.vg.syms consts = 1024) :

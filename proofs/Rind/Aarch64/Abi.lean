@@ -5,7 +5,6 @@ public import Rind.Aarch64.Generated.AssemblyLinked
 public import Rind.Aarch64.AesGcm192Binding
 public import Rind.Aarch64.AesGcmShortBinding
 public import Rind.Aarch64.Argon2Binding
-public import Rind.Aarch64.PointSelectBinding
 public import Rind.Aarch64.VpaesBinding
 public import Rind.Aarch64.GhashPmullBinding
 public import Rind.Aarch64.Sha1Binding
@@ -38,11 +37,6 @@ inductive AesGcmShortLinked : {α : Type} → ArmPilot.Routine.SailCall α → P
   | short {N f dec} (h : gcmShort.Linked (N := N) f dec) (lo hi keys table) (aad inout : Slice U8)
       (ha : aad.length < 2 ^ 61) (hn : inout.length < 2 ^ 61) :
       AesGcmShortLinked (gcmShort.call f dec lo hi keys table aad inout)
-
-/-- The select runs on Arm's Sail model from its loaded words. -/
-inductive PointSelectLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
-  | pointSelect (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8)
-      (size : table.length = 288) : PointSelectLinked (pointSelect.call z table index)
 
 section
 open vpaes rind.aarch64.aes.low.aarch64.vpaes_armv8 Rind.AArch64.Vpaes
@@ -103,7 +97,7 @@ axiom aapcs64_call.compare {isa α Code run} {c : abi.Invocation isa α Code run
     CompareLinked c → abi.Sound c
 axiom aapcs64_call.mixadd {isa α Code run} {c : abi.Invocation isa α Code run} :
     MixAddLinked c → abi.Sound c
-axiom aapcs64_call.mldsa {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom aapcs64_call.mldsa {α} {c : abi.Call I α} :
     MlDsaLinked c → abi.Sound c
 axiom aapcs64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
     RsaMontLinked c → abi.Sound c

@@ -3,14 +3,14 @@ public import Rind.X86_64.Abi
 public import Rind.X86_64.MlDsaPointAsm
 public import Rind.X86_64.MlDsaTables
 public import Rind.X86_64.SysVProof
-import Rind.MlDsaCall
+public import Rind.MlDsaCall
 @[expose] public section
 
 /-! The generic call rule gives the pointwise proofs their entry state and
 turns their result into Rust's. -/
 
 open Aeneas Aeneas.Std Result VG VG.X86_64
-open rind.x86_64.mldsa rind.x86_64.sysv Rind.X86_64.MlDsa rind.x86_64.asm rind.spec.s2n.mldsa
+open rind.abi rind.mldsaCall rind.x86_64.mldsa rind.x86_64.sysv Rind.X86_64.MlDsa rind.x86_64.asm rind.spec.s2n.mldsa
 
 namespace rind.x86_64.point
 
@@ -25,15 +25,6 @@ theorem registered_tables :
     qwords 4 = MlDsaTables.pointwiseAccConsts.map (BitVec.ofInt 32) := by
   decide +kernel
 
-abbrev Coeffs := Std.Array I32 256#usize
-abbrev Rows (n : Usize) := Std.Array low.generic.mldsa_poly.MldsaPoly n
-
-def word {n : Usize} (p : Rows n) (i : Nat) := ((p.val[i / 256]!).val[i % 256]!).val
-
-/-- `bs` are the bytes of `n` integers, each given by `x`. -/
-def Ints (bs : List (BitVec 8)) (n : Nat) (x : Nat → Int) : Prop :=
-  ∃ ws : List (BitVec 32), bs = le ws ∧ ws.map (·.toInt) = (List.range n).map x
-
 /-- What the four descriptions share. `x` and `y` index the coefficients of `a` and `b`. -/
 structure Describes (d : CallDesc Coeffs) (n : Nat) (c a b q : List (BitVec 8)) (x y : Nat → Int) : Prop where
   args : d.args = [(.rdi, .refMut c 32), (.rsi, .ref a 32), (.rdx, .ref b 32), (.rcx, .ref q 32)]
@@ -44,51 +35,12 @@ structure Describes (d : CallDesc Coeffs) (n : Nat) (c a b q : List (BitVec 8)) 
   b : Ints b (256*n) y
   q : q.length = (if n = 1 then 64 else 2496) ∧ ∃ rest, q = le (qwords n ++ rest)
 
-theorem Ints.length {bs : List (BitVec 8)} {n : Nat} {x : Nat → Int} : Ints bs n x → bs.length = 4 * n
-  | ⟨ws, e, hx⟩ => by rw [e, le_length (k := 4), show ws.length = n by simpa using congrArg List.length hx]
-
-/-- Coefficients whose bytes memory holds. -/
-theorem coeffs {m : Mem} {p : Addr} {n k : Nat} {bs : List (BitVec 8)} {x : Nat → Int}
-    (h : memoryBytes m p k = bs) (hx : Ints bs n x) : ∀ i < n, coeff m p i = x i := fun i hi => by
-  obtain ⟨ws, rfl, hx⟩ := hx
-  have len : ws.length = n := by simpa using congrArg List.length hx
-  have e := List.getElem_of_eq hx (i := i) (by simp [len, hi])
-  simp only [List.getElem_map, List.getElem_range] at e
-  exact (congrArg BitVec.toInt (read_le (k := 4) (by decide) h i (by omega))).trans e
-
 theorem words_eq {m : Mem} {p : Addr} {k : Nat} {ws rest : List (BitVec 32)}
     (h : memoryBytes m p k = le (ws ++ rest)) (len : ws.length = 16) : words m p = ws := by
   apply List.ext_getElem (by simp [words, len])
   intro i h1 h2
   simp only [words, List.getElem_map, List.getElem_range]
   exact (read_le (k := 4) (by decide) h i (by rw [List.length_append]; omega)).trans (List.getElem_append_left h2)
-
-private theorem cells' (p : Coeffs) :
-    (p.val.map (·.bv)).map (·.toInt) = (List.range 256).map fun i => (p.val[i]!).val := by
-  apply List.ext_getElem (by simp)
-  intro i h1 h2
-  simp at h1
-  simp [h1]
-
-theorem cells (p : Coeffs) : Ints (bytes p) 256 fun i => (p.val[i]!).val :=
-  ⟨_, flatMap_le IScalar.bv p.val, cells' p⟩
-
-/-- Row `i / 256` of consecutive rows holds coefficient `i`. -/
-theorem flat {n : Usize} (p : Rows n) : Ints (bytes p) (256*n.val) (word p) := by
-  refine ⟨p.val.flatMap (·.val.map (·.bv)), ?_, ?_⟩
-  · rw [le, List.flatMap_assoc]
-    exact List.flatMap_congr fun row _ => flatMap_le IScalar.bv row.val
-  unfold word
-  rw [← p.property]
-  induction p.val with
-  | nil => rfl
-  | cons row rest ih =>
-    rw [List.flatMap_cons, List.map_append, ih, cells', List.length_cons, Nat.mul_succ 256 rest.length,
-      Nat.add_comm (256 * rest.length), List.range_add, List.map_append, List.map_map]
-    refine congrArg₂ _ (List.map_congr_left fun i hi => ?_) (List.map_congr_left fun i _ => ?_)
-    · have := List.mem_range.mp hi
-      simp [Nat.div_eq_of_lt this, Nat.mod_eq_of_lt this]
-    · simp [Nat.add_div_left]
 
 theorem prefix_bytes {n : Usize} (q : Std.Array I32 n) {ws : List (BitVec 32)}
     (h : (q.val.take 16).map (·.bv) = ws) : ∃ rest, bytes q = le (ws ++ rest) :=
@@ -102,7 +54,7 @@ variable {d : CallDesc Coeffs} {n : Nat} {c a b q : List (BitVec 8)} {x y : Nat 
 theorem bridge (h : Describes d n c a b q x y) {s : S} (e : Entry d s)
     (hx : Bounded n (if n = 1 then 75423752 else 8380416) x) (hy : Bounded n 75423752 y) :
     Pre n s ∧ (∀ k < 256*n, input s .rsi k = x k) ∧ (∀ k < 256*n, input s .rdx k = y k) := by
-  obtain ⟨args, -, rd, wr, -, shared⟩ := e
+  obtain ⟨⟨args, -, shared⟩, -, rd, wr⟩ := e
   have la : a.length = 1024*n := by rw [h.a.length]; omega
   have lb : b.length = 1024*n := by rw [h.b.length]; omega
   have reads : refs d.args s.vg.gpr = [src s .rsi n, src s .rdx n, table s n] := by
@@ -113,7 +65,7 @@ theorem bridge (h : Describes d n c a b q x y) {s : S} (e : Entry d s)
   obtain ⟨⟨-, ac⟩, ⟨ma, aa⟩, ⟨mb, ab⟩, ⟨mq, aq⟩, -⟩ := args
   rw [reads] at rd shared
   rw [writes, h.stack] at wr
-  have sep := fun r hr => shared r hr (out s) (by rw [owned, writes]; exact .tail _ (.head _))
+  have sep := fun r hr => shared r hr (out s) (by rw [Operands.owned, writes]; exact .tail _ (.head _))
   have ax := coeffs ma h.a
   have ay := coeffs mb h.b
   refine ⟨⟨rd, wr, sep _ (.head _), sep _ (.tail _ (.head _)), sep _ (.tail _ (.tail _ (.head _))), ac, aa, ab, aq,
@@ -136,7 +88,7 @@ theorem result (h : Describes d n c a b q x y) {rust : Result Coeffs} {prog : Pr
   · rw [h.clobbers] at hr; exact fun m => hr (by revert m; cases r <;> decide)
   · exact Prod.ext rest.1 (Prod.ext rest.2.1 rest.2.2.2.2.2.2)
   · intro a ha
-    exact p.done.mem a (ha _ (by rw [owned, writes]; exact .tail _ (.head _)))
+    exact p.done.mem a (ha _ (by rw [Operands.owned, writes]; exact .tail _ (.head _)))
   intro r hr j hj
   change bytes r = contents _ (refMuts d.args s.vg.gpr) at hr
   rw [writes, contents, List.flatMap_singleton] at hr

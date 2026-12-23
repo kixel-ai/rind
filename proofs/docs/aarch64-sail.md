@@ -364,7 +364,9 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds except those its `onExec` lists. The `aapcs64_call`
+AArch64 routine it binds except those its `onExec` lists. For a call built from a
+`CallDesc`, `registered_program%` returns only a program on that list and
+`registered_sail_program%` only one off it. The `aapcs64_call`
 rules for Argon2's compressors, both GHASHes, the one-pass short AES-GCM
 routines, the eight-way AES-192-GCM kernels, P-521's comb row select, the 16-byte comparison and
 ChaCha20-Poly1305 read these runs.

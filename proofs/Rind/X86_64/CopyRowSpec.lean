@@ -8,7 +8,7 @@ import Rind.X86_64.Mxcsr
 open Aeneas Aeneas.Std Result VG Rind.X86_64.CopyRow
 
 namespace rind.x86_64
-open sysv
+open abi sysv
 
 /-- RDI and RSI point at the borrowed slices. The private frame lies
 immediately below the incoming stack pointer. -/
@@ -20,22 +20,17 @@ def copyRow.words (m : Mem) (addr : Addr) (xs : List U64) : Prop :=
 
 open copyRow
 
-theorem copyRow.words_of {m : Mem} {p : Addr} {n : Nat} {xs : Slice U64}
-    (h : memoryBytes m p n = bytes xs) : words m p xs.val := fun i hi => by
-  have := read_le (k := 8) (by decide) (h.trans (flatMap_le UScalar.bv xs.val)) i (by simpa using hi)
-  rwa [List.getElem_map] at this
-
 /-- The generic rule gives the entry state that the assembly proof assumes. -/
 theorem copyRow.bridge {z table : Slice U64} {height index : U64} {token hz ht} {s : S}
     (size : table.length = height.val * z.length) (h : (copyRowCall z table height index token hz ht).entry s) :
     Rind.X86_64.CopyRow.Entry (args z height s) s ∧ s.vg.gpr .r8 = index.bv ∧
       words s.vg.mem (s.vg.gpr .rsi) table.val := by
-  obtain ⟨regs, stack, rd, wr, apart, shared⟩ := h
+  obtain ⟨⟨regs, apart, shared⟩, stack, rd, wr⟩ := h
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨-, ⟨src, -⟩, rdx, rcx, r8, -⟩ := regs
   have total : height.val * (8 * z.length) = 8 * table.length := by rw [size]; ring
   have from' : (args z height s).src = ⟨s.vg.gpr .rsi, 8 * table.val.length⟩ := congrArg (Region.mk _) total
-  simp only [owned, refs, refMuts, List.filterMap_cons, List.filterMap_nil, slice_length, size_u64,
+  simp only [Operands.owned, refs, refMuts, List.filterMap_cons, List.filterMap_nil, slice_length, size_u64,
     List.pairwise_cons, List.forall_mem_cons, List.mem_singleton, forall_eq] at rd wr apart shared
   have sp : s.vg.gpr .rsp = s.vg.gpr .rsp - 16 + 16#64 := (BitVec.sub_add_cancel ..).symm
   change _ + 16 ≤ _ at stack
@@ -54,7 +49,7 @@ theorem copyRow.bridge {z table : Slice U64} {height index : U64} {token hz ht} 
     h := by rw [rdx]; change height.bv = BitVec.ofNat 64 height.bv.toNat; simp
     w := rcx
     rd := by rw [rd, from']
-    wr := by rw [wr]; exact congrArg (fun a : Addr => [⟨a, 0⟩, (args z height s).dest]) sp }, r8, words_of src⟩
+    wr := by rw [wr]; exact congrArg (fun a : Addr => [⟨a, 0⟩, (args z height s).dest]) sp }, r8, read_words src⟩
 
 /-- Reassemble an output limb from the eight copied bytes. -/
 theorem copyRow.read {p : Public} {s u : S} (h : Rind.X86_64.CopyRow.Result p s u)
@@ -89,12 +84,12 @@ theorem copy_row_spec (z table : Slice U64) (height index : U64) (token : low.x8
     simp only [saved, Prod.mk.injEq] at keep
     change r ∉ volatile at hr
     cases r <;> first | exact absurd (by decide) hr | exact post.sp | tauto
-  · simp only [owned, refMuts, List.filterMap_cons, List.filterMap_nil, slice_length, size_u64]
+  · simp only [Operands.owned, refMuts, List.filterMap_cons, List.filterMap_nil, slice_length, size_u64]
     exact post.frame
   intro r hr
   change bytes r = memoryBytes _ _ _ ++ [] at hr
   rw [List.append_nil] at hr
-  have dst := words_of hr.symm
+  have dst := read_words hr.symm
   have len := congrArg List.length hr
   simp only [slice_length, size_u64, memoryBytes, List.length_map, List.length_range] at len
   replace len : r.length = z.length := by change r.val.length = z.val.length; omega

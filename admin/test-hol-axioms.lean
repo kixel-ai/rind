@@ -48,7 +48,7 @@ example (z x y : Slice U64) (t : Std.Array U64 32#usize)
 state, so its ABI axiom would prove `False` (kixel-ai/rind#2552). -/
 
 section
-open sysv
+open abi sysv
 
 -- Two slices under 2^64 bytes need not fit in memory beside the row copy's frame.
 example (z table : Slice U64) (hz : z.length = 2 ^ 60) (ht : table.length = 2 ^ 60) :
@@ -61,9 +61,9 @@ example (z table : Slice U64) (hz : z.length = 2 ^ 60) (ht : table.length = 2 ^ 
   change table.val.length = _ at ht
   omega
 
--- 2^64 - 48 bytes and 40 bytes fit in memory, but not both at multiples of 32.
-example {α} [Layout α] (d : CallDesc α) (a b : List (BitVec 8)) (ha : a.length = 2 ^ 64 - 48) (hb : b.length = 40) :
-    d.args ≠ [(.rdi, .refMut a 32), (.rsi, .ref b 32)] := by
+-- 2^64 - 48 bytes and 40 bytes fit in memory, but not both at multiples of 32, on either target.
+example {R α} [Layout α] (d : Operands R α) (r s : R) (a b : List (BitVec 8)) (ha : a.length = 2 ^ 64 - 48)
+    (hb : b.length = 40) : d.args ≠ [(r, .refMut a 32), (s, .ref b 32)] := by
   intro args
   have fits := d.fits.2
   simp only [args, Arg.room, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, ha, hb, PNat.val_ofNat] at fits

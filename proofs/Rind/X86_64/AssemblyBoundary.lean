@@ -103,10 +103,10 @@ import all Rind.X86_64.VaesApi
 -- (kixel-ai/rind#2552). No call built from `sysv.CallDesc` is one.
 theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CopyRowLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
-  rintro ⟨⟩; exact ⟨rind.x86_64.sysv.entry_satisfiable _, rind.x86_64.sysv.output_satisfiable _⟩
+  rintro ⟨⟩; exact rind.x86_64.sysv.possible _
 theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.MlDsaLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
-  rintro ⟨⟩ <;> exact ⟨rind.x86_64.sysv.entry_satisfiable _, rind.x86_64.sysv.output_satisfiable _⟩
+  rintro ⟨⟩ <;> exact rind.x86_64.sysv.possible _
 
 -- The ML-DSA products' timing depends on their four pointers alone.
 namespace rind.x86_64.point
@@ -127,24 +127,11 @@ theorem l7_constant_time : ConstantTime asm.I (Pre 7) pointers
   mldsa_pointwise_acc_l7_correct.2.1
 end rind.x86_64.point
 
--- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
--- calls built from `sysv.CallDesc` to that too: each one's program has a theorem here.
-open Lean Meta rind.x86_64.point in
-run_cmd Lean.Elab.Command.liftTermElabM <| withoutExporting do
-  let mut timed : List Expr := []
-  for thm in [``Rind.X86_64.CopyRow.constantTime, ``l1_constant_time, ``l4_constant_time, ``l5_constant_time,
-      ``l7_constant_time] do
-    let claim := (← getConstInfo thm).type
-    unless claim.isAppOfArity ``VG.ConstantTime 4 do throwError "{thm} is not a constant-time theorem"
-    timed := claim.appArg! :: timed
-  let env ← getEnv
-  let some linked := env.getModuleIdx? `Rind.X86_64.Generated.AssemblyLinked | throwError "missing linkage"
-  for call in env.header.moduleData[linked]!.constNames do
-    let some value := (← getConstInfo call).value? | continue
-    lambdaTelescope value fun _ body => do
-      if body.isAppOf ``rind.x86_64.sysv.CallDesc.call then
-        unless ← timed.anyM fun program => isDefEq program body.appFn!.appArg! do
-          throwError "{call} has no constant-time theorem"
+open rind.x86_64 point in
+run_cmd
+  Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.X86_64.Generated.AssemblyLinked
+    [(``sysv.CallDesc.call, ``VG.ConstantTime, 3)]
+    [``Rind.X86_64.CopyRow.constantTime, ``l1_constant_time, ``l4_constant_time, ``l5_constant_time, ``l7_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.

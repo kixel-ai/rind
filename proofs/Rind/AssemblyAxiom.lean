@@ -189,6 +189,12 @@ elab "registered_program% " path:str : term => do
     | throwError "{path.getString} is not a structured program"
   return program
 
+/-- As `registered_program%`, for a function that must run on Arm's Sail model. -/
+elab "registered_sail_program% " path:str : term => do
+  let .sail program `ArmPilot.Routine.SailRun _ ← registeredProgram path.getString
+    | throwError "{path.getString} is not a function on Arm's Sail model"
+  return program
+
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do
   let last :: rest := conditions.reverse | throwError "empty ABI observation"
   rest.foldlM (fun q p => mkAppM ``And #[p, q]) last

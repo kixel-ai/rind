@@ -24,7 +24,7 @@ opaque low.aarch64.bignum_copy_row_from_table.bignum_copy_row_from_table_uncheck
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-- P-521's comb row select, which calls a naked NEON routine.
-`Rind.Aarch64.PointSelectBinding` binds it to the routine's proof. -/
+`Rind.Aarch64.Aapcs64` describes the call. -/
 opaque low.aarch64.bignum_point_select.bignum_aff_point_select_p521
     (z : Std.Array Std.U64 18#usize) (table : Slice Std.U64) (index : Std.U8) :
     Result (Std.Array Std.U64 18#usize)

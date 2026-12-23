@@ -14,11 +14,12 @@ input's coefficients are within `q - 1` and the second's within `9q - 1`.
 Both targets allow the two shared inputs to overlap.
 The accumulation theorems and the x86_64 pointwise product instantiate
 `aapcs64_call.mldsa` or `sysv_x86_64_call.mldsa` in `Rind/<Arch>/Abi.lean`.
-On aarch64, `Generated/AssemblyLinked.lean` uses `assembly_call%` to derive the
-opaque call, registered program, entry, frame and readback from the same
-`Binding` used to check the theorem. On x86_64 it gives each call a
-`sysv.CallDesc`, which lists the operands and clobbers read from the Rust, and
-`Rind/X86_64/SysV.lean` says what every description means. Each ABI rule takes a closed relation for one
+`Generated/AssemblyLinked.lean` gives each call a `CallDesc`, which lists the
+operands and clobbers read from the Rust. `Rind/CallDesc.lean`, with
+`Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`, says what every
+description means, and `MlDsaPointBridge.lean` and `MlDsaAccBridge.lean` turn
+that into the proofs' own entry state and Rust's result.
+Each ABI rule takes a closed relation for one
 family on one architecture. Lean follows every constructor of that relation
 when collecting dependencies, so the ML-DSA rule covers all row counts
 without reaching unrelated bindings. The generated VG families and manual
