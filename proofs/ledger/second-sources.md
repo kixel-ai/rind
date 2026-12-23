@@ -20,8 +20,8 @@ Rattle's two instruction arms sit in its machine monad, so the module restates t
 | `rind.x86_64.rattle.vpmadd52_zmm` | adapted | `vg zop.vpmadd52luq`, `vg zop.vpmadd52huq` | `vg zop.vpmadd52luq` cpu, `vg zop.vpmadd52huq` cpu |
 | `rind.x86_64.rattle.vpmadd52_vz` | adapted | `vg e5op.vpmadd52luq`, `vg e5op.vpmadd52huq` | `vg e5op.vpmadd52luq` cpu, `vg e5op.vpmadd52huq` cpu |
 | `rind.x86_64.rattle.vaes_xmm` | adapted | `vg vop.vaesenc.l128`, `vg vop.vaesenclast.l128` | `vg vop.vaesenc.l128` cpu, `vg vop.vaesenclast.l128` cpu |
-| `rind.x86_64.rattle.vaes_xmm_load` | adapted | `vg vop.vaesenc.l128`, `vg vop.vaesenclast.l128` | `vg vop.vaesenc.l128` cpu, `vg vop.vaesenclast.l128` cpu |
+| `rind.x86_64.rattle.vaes_xmm_load` | adapted | none the inventory lists | no proven program runs this form |
 | `rind.x86_64.rattle.vaes_ymm` | adapted | `vg vop.vaesenc.l256`, `vg vop.vaesenclast.l256` | `vg vop.vaesenc.l256` cpu, `vg vop.vaesenclast.l256` cpu |
-| `rind.x86_64.rattle.vaes_ymm_load` | adapted | `vg vop.vaesenc.l256`, `vg vop.vaesenclast.l256` | `vg vop.vaesenc.l256` cpu, `vg vop.vaesenclast.l256` cpu |
+| `rind.x86_64.rattle.vaes_ymm_load` | adapted | none the inventory lists | no proven program runs this form |
 | `rind.x86_64.rattle.vaes_zmm` | adapted | `vg zop.vaesenc`, `vg zop.vaesenclast` | `vg zop.vaesenc` cpu, `vg zop.vaesenclast` cpu |
 | `rind.x86_64.rattle.vaes_zmm_high_key` | adapted | `vg zop.vaesencH`, `vg zop.vaesenclastH` | `vg zop.vaesencH` cpu, `vg zop.vaesenclastH` cpu |

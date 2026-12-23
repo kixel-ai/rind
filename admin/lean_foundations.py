@@ -605,21 +605,13 @@ SECOND_SOURCES = (
                 ("vg vop.vaesenc.l128", "vg vop.vaesenclast.l128"),
                 "adapted",
             ),
-            (
-                "rind.x86_64.rattle.vaes_xmm_load",
-                ("vg vop.vaesenc.l128", "vg vop.vaesenclast.l128"),
-                "adapted",
-            ),
+            ("rind.x86_64.rattle.vaes_xmm_load", (), "adapted"),
             (
                 "rind.x86_64.rattle.vaes_ymm",
                 ("vg vop.vaesenc.l256", "vg vop.vaesenclast.l256"),
                 "adapted",
             ),
-            (
-                "rind.x86_64.rattle.vaes_ymm_load",
-                ("vg vop.vaesenc.l256", "vg vop.vaesenclast.l256"),
-                "adapted",
-            ),
+            ("rind.x86_64.rattle.vaes_ymm_load", (), "adapted"),
             ("rind.x86_64.rattle.vaes_zmm", ("vg zop.vaesenc", "vg zop.vaesenclast"), "adapted"),
             (
                 "rind.x86_64.rattle.vaes_zmm_high_key",
