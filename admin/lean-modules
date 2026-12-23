@@ -91,6 +91,7 @@ RUN_ONLY = {
     "proofs/Sha1NohwCheck.lean": "Rind.Aarch64.Sha1NohwRoutine",
     "proofs/Sha1HwCheck.lean": "Rind.Aarch64.Sha1HwRoutine",
     "proofs/Foundations/Isa/X86_64.lean": None,
+    "proofs/DropCheck.lean": None,
 }
 # A small module over Mathlib, for a diff that reaches a step but no module:
 # `admin/prove` takes no modules to mean all of them.
@@ -111,8 +112,10 @@ CHECKS = {
     # Any type's layout can reach the drop glue.
     "isa": Check(
         r"rind/(build\.rs|src/(?!low/(arm|portable)/).*\.(rs|s|bin))|rind-tests/tests/zeroing\.rs"
-        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt",
+        r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
+        r"|proofs/DropCheck\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
+        ("proofs/DropCheck.lean",),
     ),
     "pilot": Check(r"proofs/verified-garbage/(lakefile\.toml|lake-manifest\.json)", ("ArmPilot.Axioms",)),
     # Its quoted Rust comes from the dalek and subtle crates too.

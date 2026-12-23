@@ -44,6 +44,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         write(root / f"admin/{driver}.lean", "import Lean\n")
     write(root / "proofs/Rind/X86_64/Avx512Vectors.lean", "module\npublic import Rind.X86_64.Simd\n")
     write(root / "proofs/Foundations/Isa/X86_64.lean", "import Rind.X86_64.Program\n")
+    write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\nimport Rind.Drop.X86_64Code\n")
     write(root / "admin/test-hol-axioms.lean", "import Rind.Hol\nimport Rind.HolOther\n")
 
     # Stub the upstream quote checks and P-256 table generation.
@@ -196,6 +197,8 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     write(root / "proofs/Rind/X86_64/Encoding.lean", "module\nimport Kraken.X64.Parser\n")
     write(root / "proofs/Rind/X86_64/Simd.lean", "module\n")
     write(root / "proofs/Rind/X86_64/Program.lean", "module\n")
+    write(root / "proofs/Rind/Drop/Aarch64Code.lean", "module\n")
+    write(root / "proofs/Rind/Drop/X86_64Code.lean", "module\n")
     for routine in ("Nohw", "Hw"):
         write(root / f"proofs/Rind/Aarch64/Sha1{routine}Routine.lean", "module\n")
     for name in ("Bound", "Hol", "HolOther", "Trusted"):
@@ -254,11 +257,16 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     found = select()
     assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["hol"], ["Rind.Hol", "Rind.HolOther"]), found
     restore("admin/test-hol-axioms.lean")
-    for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("Bound", "axioms", []), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", [])):
+    for name, step, build in (("Hol", "hol", ["Rind.HolOther"]), ("Bound", "axioms", []), ("X86_64/Simd", "vectors", []), ("X86_64/Program", "kraken", []),
+                              ("Drop/Aarch64Code", "isa", ["Rind.Drop.X86_64Code"])):
         write(root / f"proofs/Rind/{name}.lean", "module\n-- edit\n")
         found = select()
         assert (found["check"], found["build"]) == ([step], build), found
         restore(f"proofs/Rind/{name}.lean")
+    write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\n")
+    found = select()
+    assert (found["module"], found["check"], found["build"]) == (["Rind.Keccak"], ["isa"], ["Rind.Drop.Aarch64Code"]), found
+    restore("proofs/DropCheck.lean")
     write(root / "admin/simd-vectors.rs", "")
     found = select()
     assert (found["check"], found["build"]) == (["vectors"], ["Rind.X86_64.Simd"]), found

@@ -286,8 +286,10 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 70 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
+  cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
+  They rest on `admin/drop-glue`'s own model of each instruction, but for [29
+  entries](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas) proven on Arm's Sail model and on Kraken.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU

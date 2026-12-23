@@ -287,6 +287,52 @@ entry, variant and box to run, and reports how many lifted paths ran. It
 validates the lifter's semantics on the paths values reach; the paths no
 value reaches rest on review.
 
+### Drops proven on audited ISAs
+
+[Rind.Drop](../Rind/Drop/) proves 29 of the entries on both architectures with
+none of the lifter's instruction semantics, on Arm's Sail model (`sail-arm`)
+and on Kraken: every entry that wipes its value once and frees nothing, but for
+`aes`, which reads an enum's tag first. [Moving the rest](/quest/m4/drop-glue-sail-kraken.md)
+is a quest.
+
+`drops` says that an entry called at its symbol returns to its caller with every
+byte of its value zero, the callee-saved registers and stack pointer kept, and
+all other memory unchanged (on x86_64, all but the stack below the caller's and
+the cache `detect_once` writes). It holds on Sail in any image that links the
+functions, and on Kraken in any program and layout that holds them, even where
+LLVM merged two into one:
+
+- **Code**. `{Aarch64,X86_64}Code.lean` hold every function an entry reaches: on aarch64
+  its words, which Sail's own decoder reads, and on x86_64 instructions that
+  `Op.directive` gives Kraken's syntax and `Fun.encode` bytes.
+  `admin/drop-glue <arch> ... code` prints every function the entries reach
+  from the ELF, its bytes and relocations, decoding nothing.
+  [DropCheck.lean](../DropCheck.lean) requires each proven function to be there
+  once and the same, and `FEATURES`'s AVX and AVX2 bits to be the ones proven.
+  It then has LLVM disassemble `Fun.encode`'s bytes and Kraken's parser read the
+  text back to the same syntax. Kraken's parser has no indirect jump, so the
+  check gives it a GOT jump's operand as a `pushq`'s. The full Lean run does this,
+  and `--changed` when the code or the proofs change; `RindIsa.Rust` alone does not.
+- **Paths**. `step` runs one instruction on symbolic registers, flags and stack
+  slots, forks on a branch, and refuses anything else. `sound` proves
+  that Sail's or Kraken's step does what it says, and `explore` follows every
+  path within a bound on its length. `agrees` evaluates it in the
+  kernel and finds the effects the lifter found, those of the certificate.
+- **Wipes**. `zero_bytes`, `zero_bytes_sse2` and `zero_bytes_avx2` are not
+  contracts but proven on Sail and Kraken, from the same programs as below. A
+  path may call the AVX2 one only after finding both feature bits.
+- **Premises**. Of the callees only `detect_once` has a contract, as it reads CPUID,
+  which Kraken lacks: it returns AVX and AVX2 only on a CPU with AVX2, keeps
+  the ABI, and writes only its stack and cache. The value must be
+  mapped and apart from the return address, the stack below it and that cache,
+  the stack aligned, and each GOT entry resolved. `{Aarch64,X86_64}Witness.lean` meet every premise
+  with a linked image, and a program and a machine that has just called into it.
+
+What stays trusted for these entries is Sail or Kraken, the ELF reader, LLVM's
+disassembler on x86_64, the linker and loader, and `detect_once`.
+
+### Wipes and inline masks
+
 [Zero.lean](../verified-garbage/RindIsa/Zero.lean) proves the loop invariant
 for the AVX2, SSE2 and AArch64 programs. For any pointer and 64-bit length,
 VG execution succeeds with only that region writable, zeroes its bytes and

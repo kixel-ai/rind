@@ -1,0 +1,213 @@
+import Rind.Drop.Aarch64Code
+import Rind.Drop.X86_64Code
+import Kraken.X64.Parser
+
+/-! Check that the machine code the release drop theorems are about is the
+release build's, `lean --run DropCheck.lean <llvm tools> <aarch64> <x86_64>`
+from the two files `admin/drop-glue`'s `code` mode wrote. Then check what
+`Fun.encode` says each x86_64 instruction's bytes are: LLVM disassembles them
+and Kraken's parser reads the text back. Sail decodes AArch64's words itself. -/
+
+open Rind.Drop
+
+/-- A function as `admin/drop-glue` prints it: its name, bytes and relocations. -/
+def listing (name : String) (bytes : List Nat) (relocs : List (Nat × String × Int × String)) : String × List String :=
+  let hex := bytes.map fun b => String.ofList [Nat.digitChar (b / 16), Nat.digitChar (b % 16)]
+  (name, (List.range ((hex.length + 15) / 16)).map (fun i => "text " ++ String.join ((hex.drop (16 * i)).take 16)) ++
+    relocs.map fun (off, kind, addend, sym) => s!"reloc {off} {kind} {addend} {sym}")
+
+def armProven : List (String × List String) := AArch64.code.map fun f =>
+  listing f.name (f.words.flatMap fun w => (List.range 4).map fun i => w / 256 ^ i % 256)
+    (f.relocs.map fun r => (r.off, r.type, r.addend, r.sym))
+
+/-- `avx` is the mask of the feature bits the AVX2 wipe needs. -/
+def x86Proven : List (String × List String) := ("header", [s!"avx {X86_64.avxBits.toNat}"]) :: X86_64.code.map fun f =>
+  match f.encode with
+  | some (bytes, rels) => listing f.name bytes (rels.map fun r => (r.off, r.kind, -4, r.sym))
+  | none => (f.name, ["no encoding"])
+
+/-- The functions of a file, and as `header` what comes before the first. -/
+def functions (lines : List String) : List (String × List String) :=
+  let (last, done) := lines.foldl (init := (("header", []), [])) fun ((name, body), done) line =>
+    if line.startsWith "function " then (((line.drop 9).toString, []), (name, body) :: done) else ((name, body ++ [line]), done)
+  (last :: done).reverse
+
+/-- What is wrong with the release build's functions, which must hold each proven one once. -/
+def mismatches (proven release : List (String × List String)) : List String :=
+  proven.flatMap fun (name, body) =>
+    match release.filter (·.1 = name) with
+    | [(_, found)] => if found = body then [] else [s!"{name} is\n{"\n".intercalate found}\nnot\n{"\n".intercalate body}"]
+    | found => [s!"{found.length} functions named {name}"]
+
+/-! ## Broken variants it refuses -/
+
+def altered (n : Nat) (f : String → String) : List (String × List String) → List (String × List String) :=
+  List.map fun (name, body) => (name, body.modify n f)
+
+#guard AArch64.code.length > AArch64.entries.length ∧ X86_64.code.length > X86_64.entries.length
+#guard mismatches armProven armProven = [] ∧ mismatches x86Proven x86Proven = []
+#guard functions (["avx 768", "function a", "text 00", "function b"]) = [("header", ["avx 768"]), ("a", ["text 00"]), ("b", [])]
+-- Another byte, another relocation, a missing function, a second one of its name, and an empty file.
+#guard mismatches armProven (altered 0 (·.replace "14" "17") armProven) ≠ []
+#guard mismatches armProven (altered 1 (·.replace "JUMP26 0" "JUMP26 4") armProven) ≠ []
+#guard mismatches x86Proven (altered 0 (·.replace "768" "256") x86Proven) ≠ []
+#guard mismatches x86Proven x86Proven.tail ≠ []
+#guard mismatches x86Proven (x86Proven ++ x86Proven.drop 1) ≠ []
+#guard mismatches armProven [] ≠ []
+
+/-- Whether an entry's paths are still its certificate's in other code or at another size. -/
+def armAgrees (code : List AArch64.Fun) (size : Nat → Nat := id) (e : String := "kem_message") : Bool :=
+  (AArch64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
+    paths (AArch64.step code) 4 ⟨f, 0, []⟩ == some (g.paths.map (·.map fun
+      | .wipe b o (.const n) => .wipe b o (.const (size n))
+      | other => other))
+
+/-- Every function that sets the length, rewritten. -/
+def armWith (f : AArch64.Fun → AArch64.Fun) : List AArch64.Fun := AArch64.code.map fun g => if g.words.length = 2 then f g else g
+
+#guard armAgrees AArch64.code
+#guard !armAgrees AArch64.code (· + 1)
+-- mov w1, #31; mov w19, #32 before the branch; nop; bl; no relocation; an addend; another symbol.
+#guard !armAgrees (armWith fun f => { f with words := [0x528003e1, 0x14000000] })
+#guard !armAgrees (armWith fun f => { f with words := [0x52800413, 0x14000000] })
+#guard !armAgrees (armWith fun f => { f with
+  words := [0x52800401, 0x52800413, 0x14000000], relocs := [AArch64.tail 8 AArch64.zeroName] })
+#guard !armAgrees (armWith fun f => { f with
+  words := [0x52800401, 0xd503201f, 0x14000000], relocs := [AArch64.tail 8 AArch64.zeroName] })
+#guard !armAgrees (armWith fun f => { f with words := [0x52800401, 0x94000000] })
+#guard !armAgrees (armWith fun f => { f with relocs := [] })
+#guard !armAgrees (armWith fun f => { f with relocs := [{ AArch64.tail 4 AArch64.zeroName with addend := 4 }] })
+#guard !armAgrees (armWith fun f => { f with relocs := [AArch64.tail 4 "rind::low::aarch64::cpu::other"] })
+
+def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 40) (e : String := "kem_message") : Bool :=
+  (X86_64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
+    paths (X86_64.step code g.size) fuel { loc := .fn f 0 } == some g.paths
+
+/-- Every function's body but the entries', rewritten. -/
+def x86With (f : List X86_64.Op → List X86_64.Op) : List X86_64.Fun :=
+  X86_64.code.map fun g => if g.body.length ≤ 2 then g else { g with body := f g.body }
+
+def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (·.map fun op => if op = a then b else op)
+
+#guard x86Agrees X86_64.code
+#guard !x86Agrees X86_64.code (fuel := 8)
+-- A short length, and one past the value.
+#guard !x86Agrees (x86Swap (.imm .rsi 32) (.imm .rsi 31))
+#guard !x86Agrees (x86Swap (.imm .rsi 32) (.imm .rsi 33))
+-- The AVX2 wipe without AVX2 tested, without the test, and with it backwards.
+#guard !x86Agrees (x86Swap (.mask 0x1003d0) (.mask 0x1001d0))
+#guard !x86Agrees (x86Swap (.jne (.sym X86_64.sse2)) (.mask 0x1003d0))
+#guard !x86Agrees (x86Swap (.jne (.sym X86_64.sse2)) (.je (.sym X86_64.sse2)))
+#guard !x86Agrees (x86Swap .not .test)
+-- `detect_once` called off the ABI's stack alignment.
+#guard !x86Agrees (x86With (·.filter fun op => op ≠ .push .rbx ∧ op ≠ .pop .rbx))
+-- The value's pointer lost across the call, and the caller's register left changed.
+#guard !x86Agrees (x86Swap (.mov .rdi .rbx) .test)
+#guard !x86Agrees (x86Swap (.pop .rbx) .free)
+#guard !x86Agrees (x86Swap (.pop .rbx) (.pop .r12))
+-- A branch to a label or a function that is not there.
+#guard !x86Agrees (x86Swap (.je (.here 1)) (.je (.here 2)))
+#guard !x86Agrees (x86Swap (.jmp (.sym X86_64.avx2)) (.jmp (.sym "rind::other")))
+
+/-! ## The x86_64 encoder -/
+
+/-- An instruction with the names LLVM's text gets below: `sym` for the symbol
+a relocation reaches, and `at_<offset>` for a label. -/
+def named (labels : Nat → Option Nat) : X86_64.Op → X86_64.Op
+  | .load _ => .load "sym" | .jmpGot _ => .jmpGot "sym" | .call _ => .call "sym"
+  | .je t => .je (target t) | .jne t => .jne (target t) | .jmp t => .jmp (target t)
+  | op => op
+where
+  target : X86_64.Target → X86_64.Target
+    | .sym _ => .sym "sym"
+    | .here n => .sym s!"at_{(labels n).getD 0}"
+
+/-- One instruction of LLVM's listing: its offset and its text without comments. -/
+def instruction (line : String) : Option (Nat × String) := do
+  let [at', text] := line.splitOn ":" | none
+  let digits := at'.trimAscii.toString
+  if digits.isEmpty then none
+  let off ← digits.toList.foldlM (init := 0) fun n c =>
+    ("0123456789abcdef".toList.idxOf? c).map (16 * n + ·)
+  return (off, (((text.splitOn "#").headD "").replace "\t" " ").trimAscii.toString)
+
+/-- The text with its symbol in: a relocated field is an instruction's last
+four bytes, zero here, so LLVM prints a memory operand with no displacement or
+a branch to the instruction's own end. -/
+def symbolic (base stop : Nat) (rel : Option X86_64.Reloc) (text : String) : Except String String :=
+  let mnemonic := (text.splitOn " ").headD ""
+  let hex (n : Nat) := "0x" ++ String.ofList (Nat.toDigits 16 n)
+  match rel with
+  | some r =>
+    if (text.splitOn "(%rip)").length = 2 ∧ (text.splitOn "0x").length = 1 then
+      .ok (text.replace "(%rip)" (if r.kind = "R_X86_64_GOTPCREL" then "GOT.sym(%rip)" else "sym(%rip)"))
+    else if text.startsWith s!"{mnemonic} {hex stop} <" then .ok s!"{mnemonic} sym"
+    else .error s!"{text}: relocated at its end, {hex stop}"
+  | none =>
+    if mnemonic ∈ ["je", "jne", "jmp"] then
+      -- A branch within the function: `je 0x1f <...>`.
+      match instruction (((text.drop (mnemonic.length + 3)).toString.splitOn " ").headD "" ++ ":") with
+      | some (dest, _) => .ok s!"{mnemonic} at_{dest - base}"
+      | none => .error s!"{text}: no target"
+    else .ok text
+
+/-- Every instruction of `code`, its bytes from `base` on, and Kraken's directive for it. -/
+def expected (code : List X86_64.Fun) : Except String (List Nat × List (Nat × Nat × Nat × Option X86_64.Reloc × Directive)) := do
+  let mut bytes := []
+  let mut rows := []
+  for f in code do
+    let labels := X86_64.offsets f.body
+    let base := bytes.length
+    for op in f.body do
+      let some (bs, rels) := op.encode (bytes.length - base) labels | throw s!"no encoding in {f.name}"
+      let stop := bytes.length + bs.length
+      match op, bs, rels with
+      | .label n, [], [] => unless labels n = some (stop - base) do throw s!"label {n} of {f.name} is elsewhere"
+      | _, [], _ => throw s!"an instruction of {f.name} has no bytes"
+      | _, _, [] => rows := (base, bytes.length, stop, none, (named labels op).directive "") :: rows
+      | _, _, [r] =>
+        unless r.off + 4 = stop - base ∧ bs.drop (bs.length - 4) = [0, 0, 0, 0] do throw s!"a relocation of {f.name} is not at an instruction's end"
+        rows := (base, bytes.length, stop, some r, (named labels op).directive "") :: rows
+      | _, _, _ => throw s!"two relocations in one instruction of {f.name}"
+      bytes := bytes ++ bs
+  return (bytes, rows.reverse)
+
+/-- The text and directive to compare. Kraken's parser reads no indirect jump,
+so it reads the operand of one as a push's. -/
+def readable : String × Directive → Except String (String × Directive)
+  | (text, .instr (.regular .W64 .W64 (.jmp (.mem a)))) =>
+    if text.startsWith "jmpq *" then
+      .ok ("pushq " ++ (text.drop 6).toString, .instr (.regular .W64 .W64 (.push (.regOrMem (.mem a)))))
+    else .error s!"{text} is not an indirect jump"
+  | (text, want) => if text.contains '*' then .error s!"{text} is not {repr want}" else .ok (text, want)
+
+def disassemble (tools : System.FilePath) (bytes : List Nat) : IO (List (Nat × String)) :=
+  IO.FS.withTempDir fun dir => do
+    let run (tool : String) (args : Array String) := IO.Process.run { cmd := (tools / tool).toString, args }
+    IO.FS.writeBinFile (dir / "code.bin") (ByteArray.mk (bytes.map Nat.toUInt8).toArray)
+    discard <| run "llvm-objcopy" #["-I", "binary", "-O", "elf64-x86-64", "--rename-section", ".data=.text,code",
+      (dir / "code.bin").toString, (dir / "code.o").toString]
+    let out ← run "llvm-objdump" #["-d", "--no-show-raw-insn", (dir / "code.o").toString]
+    return (out.splitOn "\n").filterMap instruction
+
+/-- Read every instruction's bytes back and require Kraken's directive for it. -/
+def readBack (tools : System.FilePath) (code : List X86_64.Fun) : IO Nat := do
+  let (bytes, rows) ← IO.ofExcept (expected code)
+  let found ← disassemble tools bytes
+  unless found.map (·.1) = rows.map (·.2.1) do throw <| IO.userError "LLVM finds other instructions in the drop glue"
+  let pairs ← IO.ofExcept <| (rows.zip found).mapM fun ((base, _, stop, rel, want), (_, text)) => do
+    readable (← symbolic base stop rel text, want)
+  let directives ← Kraken.X64.Parser.parse ("\n".intercalate (pairs.map (·.1)) ++ "\n")
+  unless directives.length = pairs.length do throw <| IO.userError "Kraken reads another number of instructions"
+  for (text, want) in pairs, got in directives do
+    unless got = want do throw <| IO.userError s!"{text} is not {repr want}"
+  return rows.length
+
+def main (args : List String) : IO Unit := do
+  let [tools, arm, x86] := args | throw <| IO.userError "usage: DropCheck.lean <llvm tools> <aarch64> <x86_64>"
+  let read (path : String) := return functions (← IO.FS.lines path).toList
+  let wrong := mismatches armProven (← read arm) ++ mismatches x86Proven (← read x86)
+  unless wrong = [] do
+    throw <| IO.userError ("the release build's drop glue is not the proven one:\n" ++ "\n".intercalate wrong)
+  let n ← readBack tools X86_64.code
+  IO.println s!"the release build holds the {armProven.length} AArch64 and {X86_64.code.length} x86_64 functions of the drop theorems, and LLVM and Kraken read {n} x86_64 instructions back"

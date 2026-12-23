@@ -1,0 +1,216 @@
+module
+public import Rind.Drop.X86_64Zero
+@[expose] public section
+
+/-!
+# The x86_64 release drops proven on Kraken
+
+`code` is the release build's glue as `Op`s, and `Fun.encode` its bytes and
+relocations. `proofs/DropCheck.lean` requires the release ELF to hold them, as
+`admin/drop-glue`'s `code` mode prints it without decoding, and reads the
+bytes back through LLVM's disassembler and Kraken's parser, so `Fun.encode`
+is not trusted. `Rind.Drop.X86_64Witness` has a program and a machine that
+meet every premise.
+-/
+
+namespace Rind.Drop.X86_64
+open VG
+
+/-! ## Machine code -/
+
+/-- A register's number in an encoding. -/
+def num : Reg64 → Nat
+  | .rax => 0 | .rcx => 1 | .rdx => 2 | .rbx => 3 | .rsp => 4 | .rbp => 5 | .rsi => 6 | .rdi => 7
+  | .r8 => 8 | .r9 => 9 | .r10 => 10 | .r11 => 11 | .r12 => 12 | .r13 => 13 | .r14 => 14 | .r15 => 15
+
+/-- A relocation: its offset, its kind, its symbol, and an addend of -4, as
+each field is the last four bytes of its instruction. -/
+structure Reloc where
+  off : Nat
+  kind : String
+  sym : String
+
+def imm32 (n : BitVec 32) : List Nat := (List.range 4).map fun i => n.toNat / 256 ^ i % 256
+
+/-- An instruction's bytes at the offset `at'`, where `labels` has the
+function's own. A branch within the function is short. -/
+def Op.encode (at' : Nat) (labels : Nat → Option Nat) : Op → Option (List Nat × List Reloc)
+  | .label _ => some ([], [])
+  | .load name => linked [0x8b, 0x05] "R_X86_64_PC32" name
+  | .imm d n => some (low d ++ [0xb8 + num d % 8] ++ imm32 n, [])
+  | .mov d s => some ([0x48 + 4 * (num s / 8) + num d / 8, 0x89, 0xc0 + 8 * (num s % 8) + num d % 8], [])
+  | .test => some ([0x85, 0xc0], [])
+  | .mask k => some (0xa9 :: imm32 k, [])
+  | .not => some ([0xf7, 0xd0], [])
+  | .push r => some (low r ++ [0x50 + num r % 8], [])
+  | .pop r => some (low r ++ [0x58 + num r % 8], [])
+  | .free => some ([0x48, 0x83, 0xc4, 0x08], [])
+  | .je (.here n) => short 0x74 n
+  | .jne (.here n) => short 0x75 n
+  | .jmp (.here n) => short 0xeb n
+  | .je (.sym name) => linked [0x0f, 0x84] "R_X86_64_PLT32" name
+  | .jne (.sym name) => linked [0x0f, 0x85] "R_X86_64_PLT32" name
+  | .jmp (.sym name) => linked [0xe9] "R_X86_64_PLT32" name
+  | .jmpGot name => linked [0xff, 0x25] "R_X86_64_GOTPCREL" name
+  | .call name => linked [0xe8] "R_X86_64_PLT32" name
+where
+  low (r : Reg64) : List Nat := if num r < 8 then [] else [0x41]
+  linked (code : List Nat) (kind sym : String) : Option (List Nat × List Reloc) :=
+    some (code ++ [0, 0, 0, 0], [⟨at' + code.length, kind, sym⟩])
+  short (code n : Nat) : Option (List Nat × List Reloc) := do
+    let d : Int := (← labels n) - (at' + 2)
+    if -128 ≤ d ∧ d < 128 then some ([code, (d % 256).toNat], []) else none
+
+/-- Instructions' bytes from the offset `at'`. A branch is as long wherever it goes. -/
+def encodeAll (labels : Nat → Option Nat) : Nat → List Op → Option (List Nat × List Reloc)
+  | _, [] => some ([], [])
+  | at', op :: ops => do
+    let (bytes, rels) ← op.encode at' labels
+    let (rest, more) ← encodeAll labels (at' + bytes.length) ops
+    return (bytes ++ rest, rels ++ more)
+
+/-- Each label's offset, taking every branch to go nowhere. -/
+def offsets (ops : List Op) (n : Nat) : Option Nat := do
+  let i ← ops.findIdx? (· = .label n)
+  let (before, _) ← encodeAll (fun _ => some 0) 0 (ops.take i)
+  return before.length
+
+def Fun.encode (f : Fun) : Option (List Nat × List Reloc) := encodeAll (offsets f.body) 0 f.body
+
+/-! ## The release build's functions -/
+
+def zeroName : String := "rind::low::x86_64::cpu::zero_bytes"
+
+/-- LLVM's inlined test of `FEATURES`, with what the caller saves around
+`detect_once` where it has yet to be written. -/
+def dispatch (len before after : List Op) : List Op :=
+  [.load features, .test, .je (.here 1), .label 0, .not] ++ len ++
+  [.mask 0x1003d0, .jne (.sym sse2), .jmp (.sym avx2), .label 1] ++ before ++ [.call detect] ++ after ++ [.jmp (.here 0)]
+
+/-- A type's `Drop::drop`, with `zero_bytes` inlined. -/
+def dropOf (ty : String) (size : BitVec 32) : Fun where
+  name := "<" ++ ty ++ " as core::ops::drop::Drop>::drop"
+  body := dispatch [.imm .rsi size] [.push .rbx, .mov .rbx .rdi] [.mov .rdi .rbx, .pop .rbx]
+
+def zeroBytes : Fun where
+  name := zeroName
+  body := dispatch [] [.push .r14, .push .rbx, .push .rax, .mov .rbx .rsi, .mov .r14 .rdi]
+    [.mov .rdi .r14, .mov .rsi .rbx, .free, .pop .rbx, .pop .r14]
+
+/-- An exported entry that tail-calls its type's drop, or the wipe where that drop is inlined. -/
+def viaDrop (name ty : String) : Fun := ⟨name, [.jmpGot (dropOf ty 0).name]⟩
+def viaWipe (name : String) (size : BitVec 32) : Fun := ⟨name, [.imm .rsi size, .jmpGot zeroName]⟩
+
+/-- The exported entries of `admin/drop-glue.rs` proven here. -/
+def entries : List String :=
+  ["aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
+   "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "hkdf_prk", "hkdf_salt", "hmac",
+   "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
+   "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024", "kem_message",
+   "kem_seed_512", "kem_seed_768", "kem_seed_1024", "kem_seed_xwing", "kem_shared_secret_512",
+   "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
+   "private", "sec1", "secret"]
+
+/-- Those entries and every function they reach but the wipes and `detect_once`. -/
+def code : List Fun :=
+  [viaDrop "drop_aead_randomized_nonce_key" "rind::mid::xchacha20poly1305::XChaCha20Poly1305",
+   viaDrop "drop_aead_sealer" "rind::aead::Sealer",
+   viaDrop "drop_aes_kek" "rind::mid::aes_kw::AesKek",
+   viaDrop "drop_agreement_scalar" "rind::high::agreement::Scalar",
+   viaDrop "drop_chacha20" "rind::mid::chacha20::ChaCha20",
+   viaDrop "drop_ecdsa_key_pair" "rind::high::signature::ecdsa::KeyPair",
+   viaDrop "drop_ecdsa_scalar" "rind::high::signature::ecdsa::Scalar",
+   viaDrop "drop_ed25519_seed" "rind::high::signature::ed25519::Seed",
+   viaDrop "drop_hkdf_prk" "rind::high::hmac::Keyed",
+   viaDrop "drop_hkdf_salt" "rind::high::hmac::Keyed",
+   viaDrop "drop_hmac" "rind::high::hmac::Keyed",
+   viaDrop "drop_hmac_context" "rind::high::hmac::Context",
+   viaDrop "drop_hpke_private_key_bytes" "rind::high::hpke::PrivateKeyBytes",
+   viaWipe "drop_kem_decapsulation_key_bytes_512" 1632,
+   viaWipe "drop_kem_decapsulation_key_bytes_768" 2400,
+   viaWipe "drop_kem_decapsulation_key_bytes_1024" 3168,
+   viaDrop "drop_kem_message" "rind::high::kem::Message",
+   viaWipe "drop_kem_seed_1024" 64,
+   viaWipe "drop_kem_seed_512" 64,
+   viaWipe "drop_kem_seed_768" 64,
+   viaWipe "drop_kem_seed_xwing" 32,
+   viaDrop "drop_kem_shared_secret_1024" "rind::mid::mlkem::SharedSecret",
+   viaDrop "drop_kem_shared_secret_512" "rind::mid::mlkem::SharedSecret",
+   viaDrop "drop_kem_shared_secret_768" "rind::mid::mlkem::SharedSecret",
+   viaDrop "drop_kem_shared_secret_xwing" "rind::mid::xwing::SharedSecret",
+   viaDrop "drop_ml_dsa_seed" "rind::high::signature::ml_dsa::Seed",
+   viaDrop "drop_private" "rind::high::agreement::PrivateKey",
+   viaDrop "drop_sec1" "rind::high::signature::Sec1",
+   viaDrop "drop_secret" "rind::high::agreement::SharedSecret",
+   dropOf "rind::aead::Sealer" 200,
+   dropOf "rind::high::agreement::PrivateKey" 240,
+   dropOf "rind::high::agreement::Scalar" 80,
+   dropOf "rind::high::agreement::SharedSecret" 67,
+   dropOf "rind::high::hmac::Context" 384,
+   dropOf "rind::high::hmac::Keyed" 160,
+   dropOf "rind::high::hpke::PrivateKeyBytes" 80,
+   dropOf "rind::high::kem::Message" 32,
+   dropOf "rind::high::signature::Sec1" 336,
+   dropOf "rind::high::signature::ecdsa::KeyPair" 2864,
+   dropOf "rind::high::signature::ecdsa::Scalar" 80,
+   dropOf "rind::high::signature::ed25519::Seed" 32,
+   dropOf "rind::high::signature::ml_dsa::Seed" 32,
+   dropOf "rind::mid::aes_kw::AesKek" 40,
+   dropOf "rind::mid::chacha20::ChaCha20" 32,
+   dropOf "rind::mid::mlkem::SharedSecret" 32,
+   dropOf "rind::mid::xchacha20poly1305::XChaCha20Poly1305" 32,
+   dropOf "rind::mid::xwing::SharedSecret" 32,
+   zeroBytes]
+
+/-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
+def certified (e : String) : Option (Fun × Glue) := do
+  return (← code.find? (·.name == "drop_" ++ e), ← Rind.Drop.x86_64.find? (·.name == e))
+
+/-- The paths found over Kraken's instructions are exactly the ones
+admin/drop-glue lifts from the same bytes, which `admin/prove` compares with
+the certificate. -/
+theorem agrees : entries.all (fun e => (certified e).any fun (f, g) =>
+    g.wipes == .whole && paths (step code g.size) 40 { loc := .fn f 0 } == some g.paths) = true := by decide +kernel
+
+/-- The program holds a function, wherever its layout puts it. -/
+def Within (p : Program) (part : Program) : Prop := ∃ k : Nat, ∀ (i : Nat) d, part[i]? = some d → p[k + i]? = some d
+
+/-- The program is linked from the release glue, both wipes, and a
+`detect_once` that meets its contract. -/
+structure Holds (p : Program) [Kraken.WellFormedLayout p] (env : Env) : Prop where
+  glue : ∀ f ∈ code, ∃ k, Placed p f k
+  wipes : ∀ avx, Within p (leaf avx)
+  detect : ∃ pc, At p detect pc ∧ Detects p env pc
+
+theorem Holds.loaded {p : Program} [Kraken.WellFormedLayout p] {env : Env} (h : Holds p env) : Loaded p env code where
+  funs := h.glue
+  sse2 := leaf_wipes (h.wipes false)
+  avx2 := have ⟨pc, at', w⟩ := leaf_wipes (h.wipes true); ⟨pc, at', fun _ => w⟩
+  detect := h.detect
+
+/-- Called at its symbol in any program that holds the release code, each
+entry returns to its caller with every byte of its value zero and every byte
+outside its scratch as it was. -/
+theorem drops {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Holds p env) {e : String}
+    (he : e ∈ entries) :
+    ∃ g ∈ Rind.Drop.x86_64, g.name = e ∧ ∀ a ra m pc, Ready p env code a ra m g.size → At p ("drop_" ++ e) pc →
+      Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧
+        ∀ x v, a.dmem[x]? = some v → ¬ env.Scratch a x →
+          z.data.dmem[x]? = some (if (x - gpr a .rdi).toNat < g.size then 0 else v)) ⟨a, pc⟩ := by
+  have ok := List.all_eq_true.mp agrees e he
+  cases h : certified e with
+  | none => simp [h] at ok
+  | some fg =>
+    obtain ⟨f, g⟩ := fg
+    simp only [h, Option.any_some, Bool.and_eq_true, beq_iff_eq] at ok
+    simp only [certified, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
+      Prod.mk.injEq, Option.pure_def] at h
+    obtain ⟨f', hf, g', hg, rfl, rfl⟩ := h
+    have name := List.find?_some hf
+    have entry := List.find?_some hg
+    simp only [beq_iff_eq] at name entry
+    refine ⟨g', List.mem_of_find?_eq_some hg, entry, fun a ra m pc ready at' => ?_⟩
+    exact wipes image.loaded ready (List.mem_of_find?_eq_some hf)
+      (List.all_eq_true.mp x86_64_ok g' (List.mem_of_find?_eq_some hg)) ok.1 ok.2 (name ▸ at')
+
+end Rind.Drop.X86_64

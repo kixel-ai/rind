@@ -4,6 +4,13 @@
   leakage observer and the Linux x86_64 encoding check.
 - [Rind/X86_64/Kraken/](../Rind/X86_64/Kraken/) holds the refinement proofs,
   including SIMD steps, RIP-relative static loads and both inline comparisons.
+- `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
+  `Explore.lean` follows a symbolic machine down every path, `Aarch64.lean`
+  and `X86_64.lean` are its two machines (`X86_64Ops.lean` steps Kraken's
+  instructions, `X86_64Zero.lean` proves both wipes on Kraken),
+  `{Aarch64,X86_64}Code.lean` hold the release code and each entry's theorem, and
+  `{Aarch64,X86_64}Witness.lean` meet their premises. `DropCheck.lean` compares the
+  code with the release ELF.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
