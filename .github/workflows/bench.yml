@@ -390,7 +390,7 @@ jobs:
               # CPUID leaf 7's EBX, so both run RSAZ for RSA-2048, and
               # neither the dual AVX-512 RSAZ.
               x86_64-*/generic)
-                export RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
+                RUSTFLAGS=$(<sh/portable.rustflags)
                 export AWS_LC_SYS_NO_ASM=1 AWS_LC_SYS_CMAKE_BUILDER=0
                 config=(--config profile.bench.package.aws-lc-sys.opt-level=2)
                 # verified-garbage has no portable code: its baseline assembly.
@@ -437,9 +437,9 @@ jobs:
           filter="(^|/)($libs)(/|\$)"
           # Time RustCrypto where aws-lc-rs and ring offer no baseline.
           # RUSTCRYPTO_ONLY skips Argon2id and SLH-DSA on portable rows.
-          # Keep the portable rind rows for Ed448, X448, X-Wing and HPKE.
+          # Keep the portable rind rows for X-Wing and HPKE.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|ed448|x448|xwing|hpke)-[^/]+/rustcrypto(/|$)'
+            filter+='|^(argon2id|slhdsa|xwing|hpke)-[^/]+/rustcrypto(/|$)'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})

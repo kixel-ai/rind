@@ -135,9 +135,9 @@ pub(crate) struct VgKey {
     token: HaveCryptoExt,
 }
 
-// All-zero is the context of no key, which nothing reads, and the token is
+// SAFETY: all-zero is the context of no key, which nothing reads, and the token is
 // zero-sized.
-impl low::Zeroable for VgKey {}
+unsafe impl low::Zeroable for VgKey {}
 
 /// AES-192's rounds, which VG's routines take as their `rounds`.
 const ROUNDS: usize = 12;

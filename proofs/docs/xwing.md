@@ -86,7 +86,8 @@ A decoded key uses rind's arithmetic directly. An undecoded key first tries
 VG where available. The second always returns a token for VG's modulus
 check and encapsulation on x86_64. `Rind/Aarch64/XWingDispatch.lean`
 shows that aarch64 never uses VG for key generation or decapsulation and
-selects it for parsing and encapsulation exactly with SHA3. On portable, `MlKemApi.portable_dispatch .ML_KEM_768`
+selects it for parsing and encapsulation exactly where `HaveSha3::check_fast`
+passes, on Apple's cores. On portable, `MlKemApi.portable_dispatch .ML_KEM_768`
 discharges both checks with `none`. The arithmetic,
 Keccak, X25519 and VG contracts have the same object-code and model
 boundaries as the individual proofs above.

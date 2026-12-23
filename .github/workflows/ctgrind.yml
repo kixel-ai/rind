@@ -122,7 +122,7 @@ jobs:
   # without VEX encoding, and aws-lc's AES-NI CTR. The `no-aes` row also
   # denies AES-NI, PCLMULQDQ, and SSE4.1, for aws-lc's vpaes and SSSE3 GHASH,
   # and ChaCha20 and Poly1305 in separate passes, as the first Core 2s run,
-  # and the `no-ssse3` row SSSE3, for aws-lc's SSE2 AES, integer GHASH,
+  # and the `no-ssse3` row SSSE3, for rind's bitsliced AES, integer GHASH,
   # SHA-1, and SHA-256, and HACL*'s ChaCha20 rounds, as `qemu64` runs. Valgrind already hides
   # VAES and the SHA extensions, so their denials only keep each row the CPU
   # it names. The denial takes `--cfg rind_cpu_disable`, so the release build
@@ -196,9 +196,11 @@ jobs:
       - uses: ./.github/actions/nix
 
       - name: ctgrind tests
-        run: nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
+        run: |
+          RUSTFLAGS="$(<sh/portable.rustflags) $RUSTFLAGS"
+          nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
         env:
-          RUSTFLAGS: --cfg rind_portable --cfg curve25519_dalek_backend="serial" --cfg rind_limb="${{ matrix.limb }}"
+          RUSTFLAGS: --cfg rind_limb="${{ matrix.limb }}"
 
   # The portable backend built for each target that runs nothing else and
   # valgrind runs, since a compiler can turn a mask select into a branch
@@ -250,7 +252,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [crt_ifma_, crt_ifma512, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_gcm_vg, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, ct_sde_chacha20, ct_sde_poly1305, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
+        test: [crt_ifma_, crt_ifma512, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, _vg, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, ct_sde_chacha20, ct_sde_poly1305, expand_mask, x25519, ed25519, argon2_avx512, keccak4x_vl, keccak8x]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -261,9 +263,7 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      # As in x86-cpu.yml, for the dev shell's SDE sandbox.
-      - name: Allow user namespaces
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: ./.github/actions/userns
 
       - name: ct-sde
         run: nix develop .#sde --command admin/ct-sde ${{ matrix.test }}
@@ -349,10 +349,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf valgrind:armhf
 
-      # The dev shell's version, as a checksum-verified prebuilt.
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
-        with:
-          tool: cargo-nextest@0.9.149
+      - uses: ./.github/actions/nextest
 
       # A denial set to any value takes effect, so only the `no-neon` rows set
       # one.
@@ -434,10 +431,10 @@ jobs:
   # Valgrind hides SHA3 and SVE2 from aarch64 programs too, so what rind
   # runs only with them never runs under ctgrind: the eight-way AES-GCM
   # kernels, the SHA-512 instructions, the SHA3 Keccak kernels, and
-  # pyca/verified-garbage's SVE2 ChaCha20. `admin/ct-qemu` traces them
-  # under qemu-aarch64 instead, natively built on the arm64 runner, with
-  # VG's NEON ChaCha20-Poly1305, whose open branches on whether the tag
-  # matched.
+  # pyca/verified-garbage's SVE2 ChaCha20 and ChaCha20-Poly1305.
+  # `admin/ct-qemu` traces them under qemu-aarch64 instead, natively built on
+  # the arm64 runner, with VG's NEON ChaCha20-Poly1305, whose open branches on
+  # whether the tag matched.
   aarch64-qemu:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
@@ -497,9 +494,12 @@ jobs:
       - uses: ./.github/actions/nix
 
       - name: ct-binsec
-        run: nix develop .#binsec --command admin/ct-binsec --timeout 480
+        run: |
+          [[ "${{ matrix.backend }}" != portable ]] || RUSTFLAGS=$(<sh/portable.rustflags)
+          export RUSTFLAGS
+          nix develop .#binsec --command admin/ct-binsec --timeout 480
         env:
-          RUSTFLAGS: ${{ matrix.backend == 'portable' && '--cfg rind_portable --cfg curve25519_dalek_backend="serial"' || '' }}
+          RUSTFLAGS: ''
 
   # Consumers often build rind with LTO, which inlines it into their code and
   # reoptimizes it, or for size, where LLVM may pick a branch over a select

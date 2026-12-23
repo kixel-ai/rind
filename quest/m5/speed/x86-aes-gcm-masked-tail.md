@@ -14,6 +14,11 @@ Rapids: block boundaries and their neighbours from 63 to 257 bytes, AAD of 0, 13
 both directions, through `aead::Key`, alternating the two thresholds in one process. If it wins there, drop the `zen5`
 condition from `cipher`'s guard (or move the crossover) and update `cipher_avx512_tier` and the SDE trace to match.
 
+Check against `AGENTS.md`'s published-row / narrow-length-bracket rule before taking a change; keep only measured wins
+that preserve proofs without growing untrusted Lean LOC (refreshing `HUMAN_REVIEWED_FOUNDATIONS` CODEOWNERS hash-pins if
+`AVX512_MINIMUM_CIPHER_LEN` or `AVX512_ZEN5_MINIMUM_CIPHER_LEN` sits in a `✓` dispatch closure), with Lean, SDE,
+constant-time, and differential checks covering the new crossover.
+
 ## Waiting
 
 - Maintainer (PC): run the paired 81-versus-256 sweep from kixel-ai/rind#1951's Validation on a Granite Rapids (or other non-Zen 5 AVX-512) host and post the per-length ratios on this quest's PR, since no such CPU is reachable from an agent host

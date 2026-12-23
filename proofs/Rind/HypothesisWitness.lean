@@ -102,14 +102,7 @@ each to one concrete implementation, so an arbitrary predicate on the
 dispatch (or an equation to a different function) cannot serve as a fact. -/
 private def dispatchModels : List (Name × Name) := [
   (`rind.x86_64.low.x86_64.sha1_mux.sha1_compress_blocks, `rind.x86_64.witness.sha1Model),
-  (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel),
-  (`rind.aarch64.low.aarch64.sha1.sha1_compress_blocks, `rind.aarch64.witness.sha1Model),
-  (`rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_compress,
-    `rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_compress),
-  (`rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair,
-    `rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair),
-  (`rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime,
-    `rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime)]
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel)]
 
 /-- Unfold wrappers so the pin records the actual calls, successful return
 patterns, and connectives. Each existential belongs to a single return. -/

@@ -240,7 +240,8 @@ struct SeedSlot<A: Algorithm> {
     held: u64,
 }
 
-impl<A: Algorithm> low::Zeroable for SeedSlot<A> {}
+// SAFETY: every `Algorithm`'s `Seed` is a byte array, and `held` an integer.
+low::zeroable!(unsafe impl<A: Algorithm> Zeroable for SeedSlot<A>);
 
 impl<A: Algorithm> DecapsulationKey<A> {
     fn from_parts(mut key: A::DecapKey, seed: Option<A::Seed>) -> Self {
@@ -380,8 +381,8 @@ impl<A: MlKem> Drop for DecapsulationKeyBytes<A> {
     }
 }
 
-// Bytes, a hash and its flag, and a decoded form that is `None` once freed.
-impl<A: Algorithm> low::Zeroable for EncapsulationKey<A> {}
+// SAFETY: bytes, a hash and its flag, and a decoded form that is `None` once freed.
+low::zeroable!(unsafe impl<A: Algorithm> Zeroable for EncapsulationKey<A>);
 
 impl<A: Algorithm> fmt::Debug for DecapsulationKey<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -744,7 +745,7 @@ mod tests {
             #[cfg(rind_backend = "x86_64")]
             let tier = low::mlkem768_vg::cctv_tier();
             #[cfg(rind_backend = "aarch64")]
-            let tier = if low::mlkem768_vg::Encaps::check().is_some() {
+            let tier = if low::mlkem_keygen_interleaves() {
                 "sha3"
             } else {
                 "neon"

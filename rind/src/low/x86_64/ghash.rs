@@ -130,8 +130,8 @@ impl Drop for GhashTable {
     }
 }
 
-// SAFETY: GhashTable is POD type
-impl low::generic::zeroise::Zeroable for GhashTable {}
+// SAFETY: all-zero is the `Clmul` variant of all-zero powers.
+unsafe impl low::generic::zeroise::Zeroable for GhashTable {}
 
 /// Powers of a GHASH key for PCLMULQDQ, on a CPU without VAES. Only a
 /// `HaveAesHardware` token builds one.

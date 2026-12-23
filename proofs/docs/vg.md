@@ -9,8 +9,7 @@ tests, so before a routine rind takes from VG counts as proven, rind checks
 both against hardware.
 
 rind maintains one registration per public assembly root in
-[`VerifiedGarbage/Artifacts/`](../verified-garbage/VerifiedGarbage/Artifacts/)
-and [`VgOwned/`](../verified-garbage/VgOwned/). Each registration supplies
+[`VgOwned/Artifacts/`](../verified-garbage/VgOwned/Artifacts/). Each registration supplies
 the selected routine's `VerifiedScrubbed` proof and its instances directly.
 The two RSA precomputations share the proof that their postconditions read
 only output words from final memory. Their cleanup proofs need no FFDH proofs.
@@ -20,7 +19,8 @@ to the models, specs and implementations at the commit `admin/import-vg`
 pins for the assembly. It applies the [BTR flag correction](#x86_64-flag-definedness)
 and its taint proof, removes the SM4-GCM sections from both architectures'
 AES-GCM proofs and uses ML-KEM's existing vector load lemma in place of
-RC4's. Import and check apply the same edits. The importer also generates
+RC4's. It also leaves out the modules and declarations no kept proof uses,
+which `admin/vg-unused.toml` lists. Import and check apply the same edits. The importer also generates
 a pin under `Rind/VgAudit/` for each architecture and symbol, where Lean
 checks the registered name. The internal RSA variants and SHA-512 compression
 have their own proofs. Each `rind.vg.Source` includes a kernel-checked
@@ -54,7 +54,11 @@ The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
 and result reads. Each conditional theorem needs an execution of that
 program satisfying the checked contract. The family rules remain
-unaudited. Their types pass `#check_spec_boundary`.
+unaudited. Their types pass `#check_spec_boundary`, which exempts them for now
+from a theorem that their calls are possible. The closed tables
+import programs, layouts and contract definitions (`*Layout.lean`), never
+execution proofs. `just ci` checks that from the import lines
+(`admin/vg-bridges --imports`), and the full proof run from Lake's graph.
 
 The ordinary proofs take this execution evidence as `AeadRuns` only as far
 as `Seals` and `Opens`, and as `StreamRuns` only as far as each target's
@@ -132,9 +136,7 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-The only unmarked rows are scalar and vector UMULL and vector UMLAL. AESD and
-AESIMC have Sail refinements used by the single-block, schedule and CBC
-decryptor proofs.
+Every row is currently marked.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -344,23 +346,26 @@ whose contract, `compressAArch64`, is in VG's proofs, via the generated binding 
 `low::aarch64::sha512::compress_hw`, from which it proves the wrapper
 computes `Rind/Sha2.lean`'s `compress`.
 
-`Rind/X86_64/VgHmac.lean` uses the generated bridge to VG's contract for HMAC-SHA-384's and
-HMAC-SHA-512's key setup with AVX-512 FP16, `initAnyKeyContract` of `sha384I`
-and `sha512I`, for both wrappers in `low::x86_64::hmac_vg`, through the closed
-`sysv_x86_64_call.vghmac` rule. The rule's programs start from
+`Rind/X86_64/VgHmac.lean` uses the generated bridge to VG's contract for
+HMAC-SHA-384's and HMAC-SHA-512's key setup with AVX-512 FP16,
+`initAnyKeyContract` of `sha384I` and `sha512I`, for the two raw calls in
+`low::x86_64::hmac_vg`, through the closed `sysv_x86_64_call.vghmac` rule.
+Aeneas translates the rest of that module. The rule's programs start from
 `Rind/Exec/Sha2.lean`'s initial values, and its calls from keys shorter than
-`2^63` bytes. The two arrays a wrapper returns hold the hash values of
+`2^63` bytes. It reads each 192-byte streaming state as the three rows of eight
+words Rust declares. The two arrays a wrapper returns hold the hash values of
 `K₀ ⊕ ipad` and `K₀ ⊕ opad` after one block, which `RunsHmacVg` states over
-rind's own spec. From it and the translated Rust that builds the
-states, the file proves that `HmacKey::with_key` keys HMAC as
-`HmacKey::new` does. `Rind/X86_64/VgHmacAudit.lean` matches both printed
-programs and contracts against their registrations and proves `RunsHmacVg`
-as `hmacVg`, so the HMAC theorems import no VG proof.
-`Rind/X86_64/Axioms.lean` pins it, `key_sha384_closed`, `key_sha512_closed`,
-and the dependencies of the HMAC API theorems. aarch64, portable, and mcu get
-no joint pad states from `low::generic::hmac_vg`, so there `RunsHmac512` is
-`RunsSha512`. `admin/prove` writes their `VgHmac.lean` and
-`HmacDispatch.lean`.
+rind's own spec. From it and the translated Rust that builds HMAC's states, the
+file proves that `HmacKey::with_key` keys HMAC as `HmacKey::new` does.
+`Rind/X86_64/VgHmacAudit.lean` matches both printed programs and contracts
+against their registrations and proves `RunsHmacVg` as `hmacVg`, so the HMAC
+theorems import neither routine's VG proof. `Rind/X86_64/Sha2Audit.lean` applies
+it to the HMAC and HKDF API theorems over SHA-2, and
+`Rind/X86_64/P384SignatureAudit.lean` to P-384 signing. `Rind/X86_64/Axioms.lean`
+pins it, `key_sha384_closed`, `key_sha512_closed`, and the dependencies of the
+HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
+`low::generic::hmac_vg`, so there `RunsHmac512` is `RunsSha512`. `admin/prove`
+writes their `VgHmac.lean` and `HmacDispatch.lean`.
 
 `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean` restate VG's contracts
 for the ML-KEM-768 routines rind runs through a generated axiom per wrapper in
@@ -391,11 +396,11 @@ each byte of the 32 KiB scratch buffer is zero or unchanged. The register,
 flag and stack guarantees are those of `VG.X86_64.NoResidue`.
 
 On aarch64, `Rind/Aarch64/VgMlKem768Ct.lean` checks the encapsulation key
-check and the four encapsulation programs in `Cosim.ProgsAArch64` against the registered proofs, including
+check and both encapsulation programs in `Cosim.ProgsAArch64` against the registered proofs, including
 their constant tables and Keccak callees. The only input bytes the traces of encapsulation
 may reveal are the public matrix seed ρ at the end of the encapsulation key.
 `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` checks the Rust
-key check and both encapsulation variants, with and without the cached hash.
+key check and encapsulation, with and without the cached hash.
 
 `Rind/Aarch64/VgChaCha20Poly1305.lean` uses the generated bridges to VG's theorems about the
 aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, `Fn.sealWhole` and

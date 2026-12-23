@@ -587,7 +587,8 @@ impl Drop for Poly1305 {
     }
 }
 
-impl Zeroable for Poly1305 {}
+// SAFETY: integers only.
+unsafe impl Zeroable for Poly1305 {}
 
 // The word load's `unsafe` lives apart, as this file's `debug_assert!`s keep
 // it from sharing a file with any (`low::tests::no_debug_assert_beside_unsafe`).

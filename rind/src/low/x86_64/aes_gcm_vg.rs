@@ -134,9 +134,9 @@ pub(crate) struct VgKey {
     _token: HaveAvx512ForVgAesGcm,
 }
 
-// All-zero is the context of no key, which nothing reads, and the token is
+// SAFETY: all-zero is the context of no key, which nothing reads, and the token is
 // zero-sized.
-impl low::Zeroable for VgKey {}
+unsafe impl low::Zeroable for VgKey {}
 
 impl VgKey {
     /// The context for `key`.

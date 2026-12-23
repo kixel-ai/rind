@@ -15,11 +15,11 @@ theorem vgKeyPairNone : mid.mlkem.vg_key_pair (base .ML_KEM_768) = ok none := by
 
 theorem vgKeyPairChecks : MlKemApi.VgKeyPairChecks .ML_KEM_768 := fun _ => ⟨none, vgKeyPairNone⟩
 
-/-- VG checks the modulus and encapsulates exactly on cores with SHA3.
-The probe is the same one the SHA-3 sponge needs. -/
+/-- VG checks the modulus and encapsulates exactly where Keccak-f runs on the
+SHA3 instructions: on Apple's cores. -/
 theorem vgEncaps (h3 : RunsSha3) :
-    low.aarch64.mlkem768_vg.Encaps.check = low.aarch64.cpu.HaveSha3.check := by
-  obtain ⟨t, ht⟩ := h3.2.2.2
+    low.aarch64.mlkem768_vg.Encaps.check = low.aarch64.cpu.HaveSha3.check_fast := by
+  obtain ⟨t, ht⟩ := h3.2.2.1
   unfold low.aarch64.mlkem768_vg.Encaps.check
   rw [ht, bind_ok]
   cases t <;> simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
@@ -27,7 +27,7 @@ theorem vgEncaps (h3 : RunsSha3) :
 
 theorem vgEncapsChecks (h3 : RunsSha3) : MlKemKem.VgEncapsChecks .ML_KEM_768 := by
   intro _
-  obtain ⟨t, ht⟩ := h3.2.2.2
+  obtain ⟨t, ht⟩ := h3.2.2.1
   exact ⟨t, (vgEncaps h3).trans ht⟩
 
 end rind.aarch64.XWingApi

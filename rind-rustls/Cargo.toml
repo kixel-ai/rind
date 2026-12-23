@@ -10,6 +10,9 @@ categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
 readme = "README.md"
 
+[package.metadata.rind]
+role = "adapter"
+
 # The provider admin/adapter-api diffs this crate's API against.
 [package.metadata.rind.api]
 crate = "rustls"
