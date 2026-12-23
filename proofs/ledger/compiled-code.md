@@ -18,7 +18,6 @@
   - `verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Lanes.lean`: `VG.Bitslice.atomsAtK`, `VG.Bitslice.mkK`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean`: `VG.KList.all`, `VG.KList.any`, `VG.KList.append`, `VG.KList.drop`, `VG.KList.filter`, `VG.KList.find?`, `VG.KList.map`, `VG.KList.take`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/Taint.lean`: `VG.Taint.checkBlock`
-  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean`: `VG.TaintCT.checkBlock`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/KeepReg.lean`: `VG.X86_64.KeepReg.run`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean`: `VG.X86_64.RTaint.eqs3`, `VG.X86_64.RTaint.natsEq`, `VG.X86_64.RTaint.ofWords`, `VG.X86_64.RTaint.pbGet`, `VG.X86_64.RTaint.pbLe`, `VG.X86_64.RTaint.pbMeet`, `VG.X86_64.RTaint.pbMod`, `VG.X86_64.RTaint.subl`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Taint.lean`: `VG.X86_64.Taint.slotKeys`, `VG.X86_64.Taint.slotMask`
@@ -42,12 +41,9 @@
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean`: `VG.TacticTemplate.globalNames`, `VG.TacticTemplate.setInfo`, `VG.TacticTemplate.subst`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean`: `VG.checksWithHole`, `VG.decAnd`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ScrubSelAll.lean`: `VG.X86_64.Scrub.splitGoals`
-  - `verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean`: `VG.AuditRecords.axiomsOf`, `VG.AuditRecords.overridesOf`
 - `unsafe` definitions and terms, elaboration-only helpers:
   - `verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean`: `VG.Lit.codeToExprUnsafe`, `VG.Lit.evalCodes`, `VG.Lit.evalOnce`, `VG.Lit.materializeTemplate`, `VG.Lit.materializeValue`, `VG.elab.materialize_table`
-  - `verified-garbage/VerifiedGarbage/Proof/Framework/LitHidden.lean`: `VG.LitHidden.taintDecideLit`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean`: `VG.elab.taint_decide_all`
-  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean`: `VG.taintDecideCTAt`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintOps.lean`: `VG.TaintOps.hintOf`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintSum.lean`: `VG.TaintSum.hintChecked`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintTactic.lean`: `VG.taintDecideAt`
@@ -58,4 +54,3 @@
   - `verified-garbage/VerifiedGarbage/Proof/Weierstrass/X86_64/FieldErase.lean`: `VG.Proof.Weierstrass.X86_64.elab.def_literal`
 - proof metadata registered at elaboration:
   - `Rind/HypothesisWitness.lean`: `rind.witness.checked`, `rind.witness.rind.requireWitness`
-  - `verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean`: `VG.AuditRecords.constExt`, `VG.AuditRecords.moduleExt`

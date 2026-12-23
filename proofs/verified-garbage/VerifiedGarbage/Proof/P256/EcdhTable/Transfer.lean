@@ -3,6 +3,7 @@ module
 import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedCall
 public import VerifiedGarbage.Proof.P256.EcdhTable.Dblu
 public import VerifiedGarbage.Proof.P256.EcdhTable.Zaddu
+public import VerifiedGarbage.Proof.P256.EcdhJac.FieldCase
 public import VerifiedGarbage.Proof.Weierstrass.PrimeOrder
 import VerifiedGarbage.Proof.P256.EcdhTable.DbluRaw
 public import VerifiedGarbage.Proof.P256.EcdhJac.State

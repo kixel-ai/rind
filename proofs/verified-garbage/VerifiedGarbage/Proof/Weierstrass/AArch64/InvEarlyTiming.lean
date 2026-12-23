@@ -33,7 +33,8 @@ import VerifiedGarbage.Proof.Weierstrass.AArch64.InvEarlyCheck
 import VerifiedGarbage.Proof.Weierstrass.AArch64.InvMain
 import VerifiedGarbage.Proof.Weierstrass.AArch64.InvStep
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Zero
-meta import VerifiedGarbage.Impl.Ecdh.P256.AArch64
+import VerifiedGarbage.Impl.Weierstrass.Layout.Mul
+meta import VerifiedGarbage.Impl.Weierstrass.Layout.Mul
 meta import VerifiedGarbage.Impl.Weierstrass.AArch64.TCombJ
 meta import VerifiedGarbage.Proof.Divstep.Batch
 meta import VerifiedGarbage.Proof.Divstep.Incl

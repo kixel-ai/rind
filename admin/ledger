@@ -359,8 +359,7 @@ def tcb_allowlist(path=None):
             sys.exit(f"error: {where}: an implemented_by in {file} needs the kernel-checked theorem equating {decl} with its replacement")
         if kind == "unsafe" and file.startswith("proofs/Rind/"):
             sys.exit(f"error: {where}: proofs/Rind/ permits no unsafe declaration")
-        if kind == "init" and file not in ("proofs/Rind/HypothesisWitness.lean",
-                                          "proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean"):
+        if kind == "init" and file != "proofs/Rind/HypothesisWitness.lean":
             sys.exit(f"error: {where}: only proof metadata may register initializers")
         if not compiled:
             entries.append((kind, file, decl, theorem))

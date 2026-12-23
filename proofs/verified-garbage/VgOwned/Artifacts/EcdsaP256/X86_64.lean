@@ -6,7 +6,6 @@ public import VerifiedGarbage.TCB.X86_64.Target
 public import VerifiedGarbage.TCB.Registration
 public import VerifiedGarbage.Spec.Ecdsa.Verify.P256
 public import VerifiedGarbage.Impl.Ecdsa.X86_64.VerifyHash
-public import VerifiedGarbage.Impl.Ecdsa.Verify.P256.X86_64
 public import VerifiedGarbage.Proof.Ecdsa.Verify.X86_64.JointVerified
 public import VerifiedGarbage.Proof.Ecdsa.Verify.X86_64.JointIfmaVerified
 import VerifiedGarbage.Proof.Framework.Registration

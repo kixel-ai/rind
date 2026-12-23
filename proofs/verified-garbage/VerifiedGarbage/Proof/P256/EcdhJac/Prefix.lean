@@ -5,6 +5,7 @@ import VerifiedGarbage.Proof.P256.EcdhJac.Setup
 public import VerifiedGarbage.Proof.Ecdh.AArch64.Prefix
 import VerifiedGarbage.Proof.Ecdh.AArch64.Peer
 import VerifiedGarbage.Proof.Framework.Offset
+import VerifiedGarbage.Proof.Framework.Block
 
 @[expose] public section
 

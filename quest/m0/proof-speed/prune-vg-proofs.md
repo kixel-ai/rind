@@ -12,11 +12,13 @@ Slice 3 moved the shared Blowfish, RC4 and RC2 helpers into `VgOwned`, split Bra
 
 Slice 7 measured every AArch64 row on two cores, dropped the two ML-KEM-768 encapsulations that only non-Apple cores ran, moved the registrations into `VgOwned/Artifacts/` and cut 76 modules no kept proof uses. The implementation PR is https://github.com/kixel-ai/rind/pull/2486.
 
-Remaining work, each on a host this one is not:
+Slice 8 cut the modules only unused declarations kept, and those declarations. The implementation PR is https://github.com/kixel-ai/rind/pull/2583.
+
+Remaining work. The first two need x86_64 hosts:
 
 - Measure x86_64 without AVX-512, HMAC on AVX-512 FP16 and ML-KEM encapsulation with a prehashed key, and drop what misses 3%.
 - Profile the Zen 5 AES-GCM seal variance before changing that path.
-- Extend `UNUSED` in `admin/import-vg-models` (https://github.com/kixel-ai/rind/pull/2471 landed and settles which aarch64 AES-GCM proofs stay). About 370 more modules (88,000 lines, over a third of them AES-GCM's) hold no declaration a kept proof mentions, but unused declarations in modules that stay still name theirs, so each needs its importer trimmed too.
+- Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.
 
 Slice 1 removed 218 modules by registering only AArch64 RSA public precomputation.
@@ -190,6 +192,28 @@ and with them 38 only they reach.
 
 By Slice 5's procedure, `.olean` files go from 575,418,960 to 569,447,536
 bytes. The crate tarball goes from 5,405,373 to 5,393,461 bytes.
+
+### Slice 8
+
+All 64 assembly roots and the Rust stay as they were. A module stayed
+before if a module that stays imported it, even where only a declaration
+nothing uses named it. `admin/vg-unused.toml` now lists those modules and
+declarations, found by walking what the compiled terms of every kept proof
+mention. The importer cuts them, gives their clients the imports they passed
+on, and fails on an entry that matches nothing. A missing piece fails the
+build. This replaces Slice 7's import edits for each client.
+
+VG's own axiom audit (`TCB/AuditRecords`), `TaintCT` and `LitHidden` go too.
+Nothing kept ran them, and with them go nine pins of `admin/tcb-allowlist`
+and the exception that let a file of VG's register initializers.
+
+| Tracked Lean sources | Modules before → after | Lines before → after |
+|---|---:|---:|
+| `VerifiedGarbage/` | 3,251 → 2,860 | 1,030,343 → 893,375 |
+| `VgOwned/` | 46 → 42 | 2,249 → 1,959 |
+
+By Slice 5's procedure, `.olean` files go from 569,447,536 to 495,885,608
+bytes. The crate does not change.
 
 ## Related
 

@@ -1,7 +1,6 @@
 module
 
 public import VerifiedGarbage.Proof.ChaCha20Poly1305.AArch64.Correct
-import VerifiedGarbage.Proof.ChaCha20.AArch64.Mixed5.Lit
 import VerifiedGarbage.Proof.Poly1305.AArch64.Lit
 import VerifiedGarbage.Proof.Poly1305.AArch64.Radix64.Lit
 import VerifiedGarbage.Proof.ChaCha20Poly1305.Spec

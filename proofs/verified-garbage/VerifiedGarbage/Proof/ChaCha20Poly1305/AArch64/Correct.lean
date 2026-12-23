@@ -7,8 +7,6 @@ public import VerifiedGarbage.Proof.Framework.Omega
 import VerifiedGarbage.Proof.ChaCha20.AArch64.Lit
 import VerifiedGarbage.Proof.Poly1305.AArch64.Lit
 import VerifiedGarbage.Proof.Poly1305.AArch64.Radix64.Lit
-public import VerifiedGarbage.Proof.ChaCha20.AArch64.Neon4.Lit
-public import VerifiedGarbage.Proof.ChaCha20.AArch64.Rows6.Lit
 public import VerifiedGarbage.Proof.ChaCha20.AArch64.Small.Lit
 public import VerifiedGarbage.Proof.ChaCha20Poly1305.AArch64.Lit
 import VerifiedGarbage.Proof.ChaCha20Poly1305.Spec

@@ -4,7 +4,6 @@ import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedCall
 import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedLit
 meta import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedLit
 
-import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedDigit
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.AllocatedJointDigits
 import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedCached
 public import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedArithmetic

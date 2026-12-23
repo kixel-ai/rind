@@ -130,6 +130,7 @@ on:
       - admin/test-vg-binding
       - admin/test-vg-programs.lean
       - admin/vg-bytes
+      - admin/vg-unused.toml
       - admin/vg-cosim-runner.rs
       - thirdparty/vectors/**
       - ALGORITHMS.md

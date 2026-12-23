@@ -19,8 +19,8 @@ to the models, specs and implementations at the commit `admin/import-vg`
 pins for the assembly. It applies the [BTR flag correction](#x86_64-flag-definedness)
 and its taint proof, removes the SM4-GCM sections from both architectures'
 AES-GCM proofs and uses ML-KEM's existing vector load lemma in place of
-RC4's. It also drops the modules no kept proof uses, which `UNUSED` there
-lists. Import and check apply the same edits. The importer also generates
+RC4's. It also leaves out the modules and declarations no kept proof uses,
+which `admin/vg-unused.toml` lists. Import and check apply the same edits. The importer also generates
 a pin under `Rind/VgAudit/` for each architecture and symbol, where Lean
 checks the registered name. The internal RSA variants and SHA-512 compression
 have their own proofs. Each `rind.vg.Source` includes a kernel-checked
