@@ -169,7 +169,7 @@ out what nothing checks: it shows as unchecked.
 
 `site-deploy.yml` also reads how `prove.yml`'s scheduled runs on main ended and
 builds the site again after each. One run that didn't pass marks Rind's ✓s
-stale, and two show them as ?, until later runs pass what failed. A night whose
+stale, and two show them as ?, until a later run passes what failed. A night whose
 inputs already passed is a pass, and pushes and dispatches don't count.
 `admin/replay_status.py` states the whole rule, and prints the current state.
 To clear a failure that wasn't the proofs' fault, rerun the run's failed jobs.

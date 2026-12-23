@@ -11,10 +11,10 @@ count, since they run whether or not anyone is watching:
   passed on the same inputs, which is a pass too.
 Any conclusion but success, a cancellation or a time limit included, is a run
 that did not pass: it leaves the proofs unchecked, whatever the cause. One such
-run marks Rind's ✓s stale, and two turn them to ?, until later runs pass all
-that failed. A night can pass only Lean, and one that reuses a verdict cannot
-answer for a Sunday whose own Lean replay failed. Rerunning a run's failed jobs
-changes its result.
+run marks Rind's ✓s stale until a later run passes what failed. Two such runs,
+or any two in a row, turn them to ?. A night can pass only Lean, and one that
+reuses a verdict cannot answer for a Sunday whose own Lean replay failed.
+Rerunning a run's failed jobs changes its result.
 
 Pushes and dispatches count neither way. It also reads nanoda.yml's runs, which
 recheck Lean's proofs with other kernels.
@@ -31,7 +31,7 @@ NIGHT = "lean (nightly)"
 RUNS = 30
 # GitHub's largest page.
 PAGE = 100
-NOTE = "at least two scheduled rechecks of Rind’s proofs didn’t pass, and no later one has cleared them"
+NOTE = "at least two scheduled rechecks of Rind’s proofs didn’t pass, and the proofs haven’t all passed since"
 # What a ? means while some mark a proof no recheck has cleared.
 ASSUMED = "proven, but on unaudited foundations or without a recent passing recheck"
 
@@ -63,7 +63,7 @@ def history(get):
         elif night:
             failed = {"lean"}
         else:
-            failed = {"replay"} if jobs.get("lean") != "success" else set()
+            failed = {"lean", "replay"} if jobs.get("lean") != "success" else set()
             if any(end not in ("success", "skipped") for name, end in jobs.items() if name != "lean"):
                 failed.add("rest")
             # A run that failed though no job did says nothing of what broke.
@@ -80,20 +80,22 @@ def history(get):
 
 def judge(runs):
     """The marks' state after `runs`, oldest first."""
-    failures, unresolved = 0, set()
-    passed = full = failed = None
+    # The runs that failed, each with what no later one has passed, and how
+    # many failed in a row.
+    uncleared, streak = [], 0
+    passed = full = None
     for entry in runs:
-        if entry["reused"] and "replay" in unresolved:
+        if entry["reused"] and any("replay" in parts for _, parts in uncleared):
             continue
-        unresolved = (unresolved - entry["passed"]) | entry["failed"]
+        uncleared = [(run, parts - entry["passed"]) for run, parts in uncleared if parts - entry["passed"]]
         if entry["failed"]:
-            failures += 1
-            failed = entry["run"]
+            uncleared.append((entry["run"], entry["failed"]))
+            streak += 1
         else:
             passed = entry["run"]
             full = full if entry["night"] else passed
-        if not unresolved:
-            failures, failed = 0, None
+            streak = 0
+    failures = max(len(uncleared), streak)
     return {
         "state": "fresh" if failures == 0 else "stale" if failures == 1 else "demoted",
         "failures": failures,
@@ -101,7 +103,7 @@ def judge(runs):
         # that did not and that no later pass clears.
         "passed": passed,
         "full": full,
-        "failed": failed,
+        "failed": uncleared[-1][0] if uncleared else None,
     }
 
 

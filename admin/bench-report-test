@@ -2094,11 +2094,14 @@ class Replay(unittest.TestCase):
             # Only a Sunday rechecks what it does outside Lean.
             ([sunday, other, night], "stale"),
             ([sunday, other, night, other], "demoted"),
-            ([sunday, other, bad_night, night], "demoted"),
+            ([sunday, other, bad_night], "demoted"),
+            ([sunday, other, bad_night, night], "stale"),
             ([sunday, both, night], "stale"),
             ([sunday, other, other, night, sunday], "fresh"),
-            # A Sunday that fails in Lean alone still passes the rest.
+            # A Sunday that fails in Lean alone still passes the rest, but
+            # two runs in a row failed.
             ([sunday, other, lean], "demoted"),
+            ([sunday, other, night, lean], "stale"),
             ([sunday, other, lean, night], "fresh"),
             # Nothing says what a run that failed in no job left unchecked.
             ([sunday, (self.SUNDAY, "cancelled"), night], "stale"),
@@ -2118,6 +2121,9 @@ class Replay(unittest.TestCase):
         self.assertEqual(got["passed"]["url"], "https://example.com/1")
         self.assertEqual(got["failed"]["url"], "https://example.com/2")
         self.assertIsNone(self.fetch(sunday, bad, night)["failed"])
+        # The link names a failure that still stands, not one a night cleared.
+        after = self.fetch(sunday, (self.SUNDAY, ("bytes",)), bad, night)
+        self.assertEqual((after["failures"], after["failed"]["url"]), (1, "https://example.com/1"))
         # Nor does a reused verdict count as the last pass after one.
         after = self.fetch(sunday, (self.SUNDAY, ("lean",)), (self.NIGHT, (), "reused"))
         self.assertEqual((after["passed"]["url"], after["failed"]["url"]), ("https://example.com/0", "https://example.com/1"))
