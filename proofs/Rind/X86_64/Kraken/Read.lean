@@ -49,8 +49,8 @@ theorem aluRead (wide : Bool) (op : AluOp) (d : Gpr) (m : MemOp) (scale : Width)
         RegOrMem.interp, MachineData.set, MachineData.load, h.ea m scale hs p, h.read,
         Width.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load mapped, readBits]
       apply transferWith (.inl rfl) mapped.bound
-      try apply Finish.flag; intro af
-      apply Finish.done
+      try apply Accesses.flag; intro af
+      apply Accesses.done
       refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
       dsimp only
       try rw [carry]
@@ -375,6 +375,37 @@ inductive IsaRead (m : MemOp) (a : AddrExpr) : Rind.X86_64.Instr → _root_.Inst
   | mul : IsaRead m a (.mulMem m) (.regular .W64 .W64 (.mul (.mem a)))
   | imul (d : Gpr) : IsaRead m a (.imulMem d m)
       (.regular .W64 .W64 (.imul none (.reg (g d)) (.mem a)))
+  | cmpZero : IsaRead m a (.cmpByteZero m)
+      (.regular .W64 .W8 (.cmp (.mem a) (.imm (immediate .W8 0))))
+  | sub8 (d : Gpr) : IsaRead m a (.sub8Mem d m)
+      (.regular .W64 .W8 (.sub (.reg (g d .W8)) (.mem a)))
+  /-- A forced 32-bit displacement changes only the encoding. -/
+  | mulxD32 (hi lo : Gpr) : IsaRead m a (.mulxD32 hi lo m)
+      (.regular .W64 .W64 (.mulx (g hi) (g lo) (.mem a)))
+  | vmovdquD32 (d : Xmm) : IsaRead m a (.vmovdquLoadD32 d m)
+      (.avx .W64 .W256 (.vmovdqu (.avx (y d)) (.mem a)))
+
+theorem Access.lift {i : VG.X86_64.Instr} {i' : Rind.X86_64.Instr} {j} (a : Access i j)
+    (step : ∀ s, Rind.X86_64.exec i' s = (VG.X86_64.exec i s.vg).map fun g => { s with vg := g })
+    (same : ∀ s, Rind.X86_64.addrs i' s = VG.X86_64.addrs i s.vg) : ExtensionAccess i' j := by
+  intro s t k h e _ p
+  rw [step, Option.map_eq_some_iff] at e
+  obtain ⟨_, e, rfl⟩ := e
+  rw [same]
+  exact a h e p
+
+/-- A byte write keeps the rest of the register. -/
+theorem Related.write8 {s : Cpu} {k : MachineData} (h : Related s k) (r : Gpr) (v : BitVec 8) :
+    Related (s.setReg r ((s.gpr r).extractLsb' 8 56 ++ v)) (k.setReg (g r .W8) v) := by
+  have rel := h.write r ((s.gpr r).extractLsb' 8 56 ++ v)
+  rw [← h.gpr] at rel ⊢
+  exact rel
+
+theorem sub8Flags (a b : BitVec 8) :
+    ((a - b).unsigned != a.unsigned - b.unsigned) = decide (a < b) ∧
+      ((a - b).signed != a.signed - b.signed) = VG.X86_64.subOverflow a b (a - b) := by
+  revert a b
+  decide +kernel
 
 /-- RindIsa routes the loaded factor through RDX, which the product overwrites. -/
 private theorem mulLoaded (s : Cpu) (b : BitVec 64) :
@@ -392,6 +423,55 @@ theorem IsaRead.access {m : MemOp} {w : Width} {i j}
     (form : IsaRead m (address m w) i j) (hw : w.bytes = m.scale) : ExtensionAccess i j := by
   intro s t k h e _ p
   cases form with
+  | mulxD32 hi lo =>
+    exact ((Read.mulx hi lo).access hw).lift (i' := .mulxD32 hi lo m) (fun _ => rfl) (fun _ => rfl) h e p
+  | vmovdquD32 d =>
+    exact ((Move.loadY d).access hw).lift (i' := .vmovdquLoadD32 d m) (fun _ => rfl) (fun _ => rfl) h e p
+  | cmpZero =>
+    simp only [Rind.X86_64.exec, VG.X86_64.State.load8] at e
+    split at e <;> cases e
+    rename_i hr
+    have b := h.regions _ _ hr
+    have one : s.vg.mem.read (s.vg.ea m) 1 = s.vg.mem (s.vg.ea m) := by
+      simp [VG.Mem.read]
+      exact BitVec.zero_width_append _ _
+    have fl := sub8Flags (s.vg.mem (s.vg.ea m)) 0
+    refine ⟨s.vg.ea m, rfl, ?_⟩
+    simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
+      MachineData.load, Width.bytes, h.ea m w hw p, BitVec.zeroExtend, BitVec.setWidth_eq,
+      h.bytes.load b, readBits, immediate, ConstExpr.interp!, reduceCtorEq, ↓reduceIte,
+      Int64.toBitVec_ofBitVec, BitVec.truncate]
+    apply transfer (.inl rfl) b.bound
+    refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+    dsimp only
+    erw [one, fl.1, fl.2]
+    have none : decide (s.vg.mem (s.vg.ea m) < 0) = false := by simp
+    have over : VG.X86_64.subOverflow (s.vg.mem (s.vg.ea m)) 0 (s.vg.mem (s.vg.ea m) - 0) = false := by
+      generalize s.vg.mem (s.vg.ea m) = v
+      revert v; decide +kernel
+    rw [none, over]
+    have zero : s.vg.mem (s.vg.ea m) - 0 = s.vg.mem (s.vg.ea m) := by simp
+    erw [zero]
+    exact h.toRelated.flags _ _ _ _
+  | sub8 d =>
+    simp only [Rind.X86_64.exec, VG.X86_64.State.load8] at e
+    split at e <;> try contradiction
+    split at e <;> cases e
+    rename_i hr
+    have b := h.regions _ _ hr
+    have one : s.vg.mem.read (s.vg.ea m) 1 = s.vg.mem (s.vg.ea m) := by
+      simp [VG.Mem.read]
+      exact BitVec.zero_width_append _ _
+    have fl := sub8Flags ((s.vg.gpr d).setWidth 8) (s.vg.mem (s.vg.ea m))
+    refine ⟨s.vg.ea m, rfl, ?_⟩
+    simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
+      MachineData.load, MachineData.set, Width.bytes, h.ea m w hw p, h.read, BitVec.zeroExtend,
+      BitVec.setWidth_eq, h.bytes.load b, readBits]
+    apply transfer (.inl rfl) b.bound
+    refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+    dsimp only
+    erw [one, fl.1, fl.2]
+    exact (h.toRelated.flags _ _ _ _).write8 d _
   | vmovq d =>
     simp only [Rind.X86_64.exec, VLoad.read, VG.X86_64.State.load64] at e
     split at e <;> try contradiction

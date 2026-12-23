@@ -16,10 +16,11 @@ inductive Event where
 
 /-- Information lost by execution. Extend this whitelist only after checking
 the timing policy. In particular there is no masked or compress instruction
-in this revision of Kraken. Vector shifts appear only with immediate counts. -/
+in this revision of Kraken. A shift by CL reveals its masked count. Vector
+shifts, rotates and double shifts appear only with immediate counts. -/
 def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
     Instr → Option (List Event)
-  | .regular .W64 _ op =>
+  | .regular .W64 w op =>
     match op with
     | .prefetch .t0 a =>
       some [.word (a.interp (address_size := ⟨.W64⟩) k.regs p)]
@@ -28,11 +29,14 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
     | .jcc cond _ => some [.branch (cond.interp k.status)]
     | .jmp (.rel _) | .call (.rel _) | .ret | .push .. | .pop ..
     | .mov .. | .movzx .. | .lea .. | .cmovcc .. | .not .. | .xchg .. | .bswap ..
-    | .mul .. | .imul .. | .neg .. | .shrd .. | .ror .. | .shl .. | .shr ..
+    | .mul .. | .imul .. | .neg ..
     | .rorx .. | .shlx .. | .shrx .. | .adcx .. | .adox .. | .mulx ..
     | .add .. | .adc .. | .sub .. | .sbb .. | .and .. | .or .. | .xor ..
     | .cmp .. | .test .. | .inc .. | .dec ..
-    | .rol _ (.imm8 _) | .sar _ (.imm8 _) | .shld _ _ (.imm8 _) => some []
+    | .shl _ (.imm8 _) | .shr _ (.imm8 _) | .sar _ (.imm8 _) | .rol _ (.imm8 _) | .ror _ (.imm8 _)
+    | .shld _ _ (.imm8 _) | .shrd _ _ (.imm8 _) => some []
+    | .shl _ .cl | .shr _ .cl | .sar _ .cl =>
+      some [.word (.ofNat 64 (ShiftCountExpr.interpMasked .cl k p w))]
     | _ => none
   | .avx .W64 w op =>
     match op with

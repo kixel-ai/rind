@@ -10,8 +10,12 @@ and callees. Branches, call sites and layout are outside this count.
 instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles RIP-relative
 LEA, MOV, MOVDQA, VMOVDQA, PADDD, PADDW, PXOR, POR, PAND, PANDN, PSHUFB,
 VPADDD, VPADDW, VPXOR, VPOR, VPAND, VPANDN and VPSHUFB symbol operands.
-[translateTable](../../Rind/X86_64/Kraken/Table.lean) handles reads from
-named tables under a separate memory premise. Each returns a Kraken
+[translateTable](../../Rind/X86_64/Kraken/Table.lean) and
+[translateStatic](../../Rind/X86_64/Kraken/Static.lean) handle reads from
+named tables and RIP-relative statics under a separate memory premise,
+[translateStack](../../Rind/X86_64/Kraken/Stack.lean) PUSH, POP and the moves
+of RSP, and [translateUpdate](../../Rind/X86_64/Kraken/Update.lean) NOT and OR
+of memory, which read and then write one operand. Each returns a Kraken
 AST and a Lean witness for that AST. The check compares
 each distinct encoding with GNU objdump and Kraken's AT&T parser. This is a
 differential test of the encoder. The existing object and assembly checks
@@ -28,6 +32,19 @@ labels and step relation. [Stack](../../Rind/X86_64/Kraken/Stack.lean)
 instantiates the model's unknowns with the public return address and with
 zero masks for bytes the machine leaves alone on release. These choices,
 frame bounds and mappings are premises to establish at each call.
+
+[Linkage](../../Rind/X86_64/Kraken/Linkage.lean) is one contract on a
+routine's entry state: the address of each symbol it names, the words of each
+static it reads (as VG's own `Abi.withConsts` states them), and, if it moves
+RSP, a mapping of the stack it may claim. [Keeps](../../Rind/X86_64/Kraken/Keeps.lean)
+proves that every step, call and return changes no symbol or readable region
+and writes only the writable regions and that stack, so `Linkage.Holds` at
+entry holds at every later state. `Block` in
+[Routine](../../Rind/X86_64/Kraken/Routine.lean) then takes any translated
+instruction, and each symbol or static operand needs only its displacement
+in the linked text. `Settled` asks that a release draw zero unknowns, which a
+theorem for every unknown allows. [Sample](../../Rind/X86_64/Kraken/Sample.lean)
+binds one block through every part of the contract.
 
 Kraken applies VEX.256 and EVEX.512 operations to the whole register, and
 VG applies them to each 128-bit lane. [Wide](../../Rind/X86_64/Kraken/Wide.lean)
@@ -52,8 +69,9 @@ or zero as VG's.
 
 [Scalar](../../Rind/X86_64/Kraken/Scalar.lean) covers INC and DEC (which keep
 CF), DEC of a 32-bit register, SAR, ROL and SHLD by an immediate, SHRD of a
-32-bit register with itself, 32-bit LEA and VEX VMOVQ to a general-purpose
-register. OF after a shift by more than one is undefined in both models, so
+32-bit register with itself, 32-bit IMUL, 32-bit LEA and VEX VMOVQ to a
+general-purpose register. It also covers SHL, SHR and SAR by CL, whose count
+may be zero, and an immediate shift by zero, which changes nothing. OF after a shift by more than one is undefined in both models, so
 the proofs hold for each value Kraken may choose. MUL and IMUL of a memory
 quadword have access witnesses for every choice of their undefined flags.
 
@@ -124,14 +142,15 @@ returns those words in order. `Matches` connects that load to Kraken's mapped
 bytes. `TableRead.constantTime` shows that equal source offsets
 and a shared public symbol address give equal observations for every
 Kraken choice. The path records the full address. Binding these steps
-into whole routines still requires preserving the table contents and
-accounting for the offset conversion in `Shape`.
+into a block takes the table's contents from `Linkage.Holds`, and
+`Linkage.expose` maps the source's offset to the address in `Shape`.
 
-The corpus run covers 890,648 of 983,864 instructions through 23,923 distinct
-encodings, leaving 93,216 unproved. Of the covered instructions, 668 have a
-RIP-relative operand that requires a linked displacement and 5,342 are
-table-image reads. Including the operand matrix and RIP-relative forms, objdump
-and Kraken's AT&T parser check 170,142 rows.
+The corpus run covers 891,432 of 983,864 instructions through 24,002 distinct
+encodings, leaving 92,432 unproved. Of the covered instructions, 1,063 have a
+RIP-relative operand that requires a linked displacement, 386 of them symbol
+LEAs the assembler encodes, and 5,342 are table-image reads. Including the
+operand matrix and RIP-relative forms, objdump and Kraken's AT&T parser check
+174,023 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
 32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed
@@ -153,9 +172,15 @@ MOVDQA, VEX VMOVDQU and EVEX VMOVDQA64 loads from a static. The proofs cover
 all XMM and VReg destinations and both VEX widths. RindIsa reads the static
 as a constant. Kraken reads the linked bytes, faults when an aligned MOVDQA or
 VMOVDQA64 address is misaligned, and otherwise performs the corresponding load.
-The linked address and the static bytes in Kraken's memory are premises. The
-encoding check covers every destination and width with a zero displacement.
-Path and the observer do not take these forms yet.
+`Linkage.Holds` supplies the static's bytes. The VEX packed operations that
+read a static share the proofs of their symbol forms. The encoding check
+covers every destination and width with a zero displacement.
+
+VG prints its symbol LEA as text for the assembler, and its encoder returns no
+bytes. The check assembles that text with GNU `as` and compares the result
+with the witness. It says nothing about the assembler that builds the crate,
+whose output a routine's binding must read from the object, as it does for
+any relocated displacement.
 
 [Compare](../../Rind/X86_64/Kraken/Compare.lean) connects both inline
 comparisons to their source contracts. The loop shares a header in the
@@ -165,8 +190,8 @@ bit after the first test. These functional proofs do not import the observer.
 ## Leakage and remaining assumptions
 
 [Observer](Observer.lean) is unaudited. It reads the translated AST before
-execution for conditional branches, prefetch addresses and POPCNT sources,
-then follows Kraken's effects for memory accesses and undefined choices.
+execution for conditional branches, prefetch addresses, POPCNT sources and
+the masked count of a shift by CL, then follows Kraken's effects for memory accesses and undefined choices.
 [Leakage](../../Rind/X86_64/Kraken/Leakage.lean) transports equal source
 traces along bound paths with public code, entry and exit. The comparison
 proofs also account for the branch inversion. Leakage claims stay at `?`.
@@ -174,13 +199,20 @@ A RET reveals its stack read address and the target it pops.
 `ret_targets_observed` checks that two returns reading the same slot but
 popping different targets are distinguished. Each bound path also has a
 `Shape` that determines its machine trace, return targets included, from
-the source trace. `Bound.call` returns to the call site's successor, and
+the source trace. VG records nothing for a shift by CL, so bound code runs
+over `observed`, RindIsa with that count added to its trace
+([Observed](../../Rind/X86_64/Kraken/Observed.lean)). A secret count has no
+constant-time proof there, and `ConstantTime.observed` carries an existing
+proof over only for code with no such shift. `Bound.call` returns to the call site's successor, and
 `WellFormedLayout` makes instruction spans injective, so equal source
 traces give equal targets without a premise in any binding.
 A functional claim still needs the complete routine, specification, emitted
 bytes and wrapper obligations grounded independently.
 
-An instruction without a witness stays ungrounded. This includes unproved
+An instruction without a witness stays ungrounded. Kraken's parser takes an
+address-size prefix only on string operations, so VG's encodings padded with
+one have none, and VG's own frames (`push`, `pop`, `alloc`, `free`) do not run
+in RindIsa. This includes unproved
 scalar and SIMD forms and extensions such as opmasks, VPCOMPRESSW, IFMA,
 VAES and vector carry-less multiply. The pinned Kraken and its `main` (as of
 2026-12-20) have no opmask registers, no masked or mask-writing syntax
