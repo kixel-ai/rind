@@ -288,8 +288,11 @@ establishes, and what it does not:
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
   cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
-  They rest on `admin/drop-glue`'s own model of each instruction, but for [29
-  entries](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas) proven on Arm's Sail model and on Kraken.
+  They rest on `admin/drop-glue`'s own model of each instruction, but for
+  [`rind::KeyPair`'s 20 accessors and 41 of the
+  entries](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas),
+  those of Ed25519, SLH-DSA `f`, HPKE exporter and AES keys among them, which
+  are proven on Arm's Sail model and on Kraken.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU

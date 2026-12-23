@@ -45,6 +45,10 @@ def Op.encode (at' : Nat) (labels : Nat → Option Nat) : Op → Option (List Na
   | .push r => some (low r ++ [0x50 + num r % 8], [])
   | .pop r => some (low r ++ [0x58 + num r % 8], [])
   | .free => some ([0x48, 0x83, 0xc4, 0x08], [])
+  | .add r n =>
+    if n < 128 then some ([0x48 + num r / 8, 0x83, 0xc0 + num r % 8, n], [])
+    else if n < 2 ^ 31 then some ([0x48 + num r / 8, 0x81, 0xc0 + num r % 8] ++ imm32 (.ofNat 32 n), [])
+    else none
   | .je (.here n) => short 0x74 n
   | .jne (.here n) => short 0x75 n
   | .jmp (.here n) => short 0xeb n
@@ -52,9 +56,15 @@ def Op.encode (at' : Nat) (labels : Nat → Option Nat) : Op → Option (List Na
   | .jne (.sym name) => linked [0x0f, 0x85] "R_X86_64_PLT32" name
   | .jmp (.sym name) => linked [0xe9] "R_X86_64_PLT32" name
   | .jmpGot name => linked [0xff, 0x25] "R_X86_64_GOTPCREL" name
+  | .jmpReg r => some (low r ++ [0xff, 0xe0 + num r % 8], [])
   | .call name => linked [0xe8] "R_X86_64_PLT32" name
+  | .callGot name => linked [0xff, 0x15] "R_X86_64_GOTPCREL" name
+  | .callReg r => some (low r ++ [0xff, 0xd0 + num r % 8], [])
+  | .loadGot d name => linked [0x48 + 4 * (num d / 8), 0x8b, 0x05 + 8 * (num d % 8)] "R_X86_64_GOTPCREL" name
   | .zero => some ([0x31, 0xc0], [])
   | .cmp k => some ([0x80, 0x3f, k.toNat], [])
+  | .tag => some ([0x0f, 0xb6, 0x03], [])
+  | .cmpTag k => if k.toNat < 128 then some ([0x83, 0xf8, k.toNat], []) else none
   | .lea off => if off < 128 then some ([0x48, 0x8d, 0x4f, off], []) else none
   | .cmove => some ([0x48, 0x0f, 0x44, 0xc1], [])
   | .ret => some ([0xc3], [])
@@ -88,14 +98,19 @@ def zeroName : String := "rind::low::x86_64::cpu::zero_bytes"
 
 /-- LLVM's inlined test of `FEATURES`, with what the caller saves around
 `detect_once` where it has yet to be written. -/
-def dispatch (len before after : List Op) : List Op :=
-  [.load features, .test, .je (.here 1), .label 0, .not] ++ len ++
+def dispatch (len before after : List Op) (at' : List Op := []) : List Op :=
+  [.load features, .test, .je (.here 1), .label 0] ++ at' ++ [.not] ++ len ++
   [.mask 0x1003d0, .jne (.sym sse2), .jmp (.sym avx2), .label 1] ++ before ++ [.call detect] ++ after ++ [.jmp (.here 0)]
 
 /-- A type's `Drop::drop`, with `zero_bytes` inlined. -/
 def dropOf (ty : String) (size : BitVec 32) : Fun where
   name := "<" ++ ty ++ " as core::ops::drop::Drop>::drop"
   body := dispatch [.imm .rsi size] [.push .rbx, .mov .rbx .rdi] [.mov .rdi .rbx, .pop .rbx]
+
+/-- One that wipes only the `size` bytes at `off`. -/
+def dropAt (ty : String) (off : Nat) (size : BitVec 32) : Fun where
+  name := "<" ++ ty ++ " as core::ops::drop::Drop>::drop"
+  body := dispatch [.imm .rsi size] [.push .rbx, .mov .rbx .rdi] [.mov .rdi .rbx, .pop .rbx] [.add .rdi off]
 
 def zeroBytes : Fun where
   name := zeroName
@@ -106,6 +121,38 @@ def zeroBytes : Fun where
 def viaDrop (name ty : String) : Fun := ⟨name, [.jmpGot (dropOf ty 0).name]⟩
 def viaWipe (name : String) (size : BitVec 32) : Fun := ⟨name, [.imm .rsi size, .jmpGot zeroName]⟩
 
+/-- The glue of a type whose drops of itself and of a field each wipe: it
+calls `outer`'s with the value's address, which it keeps, and tail-calls `inner`'s. -/
+def twice (entry outer inner : String) : Fun where
+  name := "drop_" ++ entry
+  body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf outer 0).name, .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf inner 0).name]
+
+/-- An SLH-DSA `f` key's glue: a wipe of the `n` bytes at `2 * n`, and one of
+the `2 * n` before them. -/
+def slh (set : String) (n : Nat) : Fun where
+  name := "drop_slh_dsa_" ++ set
+  body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .add .rdi (2 * n), .loadGot .r14 zeroName,
+    .imm .rsi (.ofNat 32 n), .callReg .r14, .imm .rsi (.ofNat 32 (2 * n)), .mov .rdi .rbx, .mov .rax .r14,
+    .free, .pop .rbx, .pop .r14, .jmpReg .rax]
+
+/-- The end of an AES key's glue: it drops the implementation that the first
+byte says the key is. The drops before it wiped that byte to the one with none. -/
+def fallback (vpaes : String) : List Op :=
+  [.tag, .test, .je (.here 0), .cmpTag 1, .jne (.here 1),
+   .add .rbx 16, .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf vpaes 0).name,
+   .label 0, .pop .rbx, .ret,
+   .label 1, .add .rbx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf "rind::low::x86_64::aes_nohw::NohwKey" 0).name]
+
+def aes (outer vpaes : String) : Fun where
+  name := "drop_aes"
+  body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf outer 0).name] ++ fallback vpaes
+
+/-- The glue of an AES mode's key, which calls the mode's own drop first. -/
+def aesMode (mode outer inner vpaes : String) : Fun where
+  name := "drop_aes_" ++ mode
+  body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf outer 0).name, .mov .rdi .rbx, .callGot (dropOf inner 0).name] ++
+    fallback vpaes
+
 /-- The accessor of a `rind::KeyPair` variant: the address of the payload at
 `off` where the first byte is `k`, or null. -/
 def accessor (variant : String) (k : BitVec 8) (off : Nat) : Fun where
@@ -114,7 +161,10 @@ def accessor (variant : String) (k : BitVec 8) (off : Nat) : Fun where
 
 /-- The exported entries of `admin/drop-glue.rs` proven here. -/
 def entries : List String :=
-  ["aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
+  ["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
+   "slh_dsa_sha2_128f", "slh_dsa_sha2_192f", "slh_dsa_sha2_256f",
+   "slh_dsa_shake128f", "slh_dsa_shake192f", "slh_dsa_shake256f",
+   "aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
    "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "hkdf_prk", "hkdf_salt", "hmac",
    "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
    "kem_decapsulation_key_bytes_768", "kem_decapsulation_key_bytes_1024", "kem_message",
@@ -122,10 +172,24 @@ def entries : List String :=
    "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
    "private", "sec1", "secret"]
 
-/-- Those entries, every function they reach but the wipes and `detect_once`,
+/-- Those entries, every function they name but the wipes and `detect_once`,
 and the enums' accessors. -/
 def code : List Fun :=
-  [viaDrop "drop_aead_randomized_nonce_key" "rind::mid::xchacha20poly1305::XChaCha20Poly1305",
+  [aes "rind::low::x86_64::aes::AesKey" "rind::low::x86_64::vpaes_x86_64::VpaesKey",
+   aesMode "cbc_decrypting_key" "rind::mid::aes_cbc::AesCbcDecryptingKey" "rind::low::x86_64::aes::AesDecKey"
+     "rind::low::x86_64::vpaes_x86_64::VpaesDecKey",
+   aesMode "cbc_encrypting_key" "rind::mid::aes_cbc::AesCbcEncryptingKey" "rind::low::x86_64::aes::AesKey"
+     "rind::low::x86_64::vpaes_x86_64::VpaesKey",
+   aesMode "ctr" "rind::mid::aes::AesCtr" "rind::low::x86_64::aes::AesKey" "rind::low::x86_64::vpaes_x86_64::VpaesKey",
+   twice "ed25519" "rind::high::signature::ed25519::KeyPair" "rind::mid::ed25519::SigningKey",
+   twice "hpke_exporter" "rind::high::hpke::Exporter" "rind::high::hmac::Keyed",
+   slh "sha2_128f" 32,
+   slh "sha2_192f" 48,
+   slh "sha2_256f" 64,
+   slh "shake128f" 32,
+   slh "shake192f" 48,
+   slh "shake256f" 64,
+   viaDrop "drop_aead_randomized_nonce_key" "rind::mid::xchacha20poly1305::XChaCha20Poly1305",
    viaDrop "drop_aead_sealer" "rind::aead::Sealer",
    viaDrop "drop_aes_kek" "rind::mid::aes_kw::AesKek",
    viaDrop "drop_agreement_scalar" "rind::high::agreement::Scalar",
@@ -172,6 +236,17 @@ def code : List Fun :=
    dropOf "rind::mid::mlkem::SharedSecret" 32,
    dropOf "rind::mid::xchacha20poly1305::XChaCha20Poly1305" 32,
    dropOf "rind::mid::xwing::SharedSecret" 32,
+   dropOf "rind::high::hpke::Exporter" 176,
+   dropAt "rind::high::signature::ed25519::KeyPair" 200 104,
+   dropOf "rind::low::x86_64::aes::AesDecKey" 288,
+   dropOf "rind::low::x86_64::aes::AesKey" 288,
+   dropOf "rind::low::x86_64::aes_nohw::NohwKey" 248,
+   dropOf "rind::low::x86_64::vpaes_x86_64::VpaesDecKey" 256,
+   dropOf "rind::low::x86_64::vpaes_x86_64::VpaesKey" 256,
+   dropOf "rind::mid::aes::AesCtr" 304,
+   dropOf "rind::mid::aes_cbc::AesCbcDecryptingKey" 304,
+   dropOf "rind::mid::aes_cbc::AesCbcEncryptingKey" 304,
+   dropOf "rind::mid::ed25519::SigningKey" 200,
    zeroBytes,
    accessor "ecdsa_p256" 0 8,
    accessor "ecdsa_p384" 1 8,
@@ -202,7 +277,7 @@ def certified (e : String) : Option (Fun × Glue) := do
 admin/drop-glue lifts from the same bytes, which `admin/prove` compares with
 the certificate. -/
 theorem agrees : entries.all (fun e => (certified e).any fun (f, g) =>
-    g.wipes == .whole && paths (step code g.size) 40 { loc := .fn f 0 } == some g.paths) = true := by decide +kernel
+    g.wipes == .whole && paths (step code g.size) 80 { loc := .fn f 0 } == some g.paths) = true := by decide +kernel
 
 /-- Every variant of every enum certified has an accessor whose paths find it,
 in the bytes that `admin/drop-glue` reads the variant's tag and payload from. -/

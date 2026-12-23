@@ -16,6 +16,45 @@ namespace Rind.Drop.AArch64
 open VG ArmPilot ArmPilot.Routine
 
 abbrev tail (off : Nat) (sym : String) : Rind.AArch64.Reloc := ⟨off, "R_AARCH64_JUMP26", sym, 0⟩
+abbrev call (off : Nat) (sym : String) : Rind.AArch64.Reloc := ⟨off, "R_AARCH64_CALL26", sym, 0⟩
+
+/-- `stp x29, x30, [sp, #-32]!`, `str x19, [sp, #16]`, `mov x29, sp`,
+`mov x19, x0`: a frame that keeps the value's address across calls. -/
+def save : List Nat := [0xa9be7bfd, 0xf9000bf3, 0x910003fd, 0xaa0003f3]
+/-- `mov x0, x19` -/
+def self : Nat := 0xaa1303e0
+/-- `ldr x19, [sp, #16]`, `ldp x29, x30, [sp], #32` -/
+def restore : List Nat := [0xf9400bf3, 0xa8c27bfd]
+
+/-- The glue of a type whose drops of itself and of a field each wipe: it
+calls `outer` and tail-calls `inner`. -/
+def twice (entry outer inner : String) : Fun where
+  name := "drop_" ++ entry
+  words := save ++ [0x94000000, self] ++ restore ++ [0x14000000]
+  relocs := [call 16 outer, tail 32 inner]
+
+/-- An SLH-DSA `f` key's glue: a wipe of the `n` bytes at `2 * n`, and one of
+the `2 * n` before them. -/
+def slh (set : String) (n : Nat) : Fun where
+  name := "drop_slh_dsa_" ++ set
+  words := save ++ [0x91000000 + 0x800 * n, 0x52800001 + 0x20 * n, 0x94000000, self, 0x52800001 + 0x40 * n] ++
+    restore ++ [0x14000000]
+  relocs := [call 24 zeroName, tail 44 zeroName]
+
+/-- An AES key's glue: it calls `outer`, then drops the fallback `soft`, 16
+bytes in, if the first byte says the key is one: `ldrb w8, [x19]`,
+`cbz w8, 1f`, `add x0, x19, #16`. The drops before it wiped that byte to zero. -/
+def aes (outer soft : String) : Fun where
+  name := "drop_aes"
+  words := save ++ [0x94000000, 0x39400268, 0x340000a8, 0x91004260] ++ restore ++ [0x14000000] ++ restore ++ [0xd65f03c0]
+  relocs := [call 16 outer, tail 40 soft]
+
+/-- The glue of an AES mode's key, which calls the mode's own drop first. -/
+def aesMode (mode outer inner soft : String) : Fun where
+  name := "drop_aes_" ++ mode
+  words := save ++ [0x94000000, self, 0x94000000, 0x39400268, 0x340000a8, 0x91004260] ++ restore ++ [0x14000000] ++
+    restore ++ [0xd65f03c0]
+  relocs := [call 16 outer, call 24 inner, tail 48 soft]
 
 /-- The accessor of a `rind::KeyPair` variant, the address of the payload at
 `off` where the first byte is `k`, or null: `ldrb w8, [x0], #off`,
@@ -24,9 +63,9 @@ def accessor (variant : String) (k off : Nat) : Fun where
   name := "variant_key_pair_" ++ variant
   words := [0x38400408 + 0x1000 * off, 0x7100011f + 0x400 * k, 0x9a9f0000, 0xd65f03c0]
 
-/-- The exported entries of `admin/drop-glue.rs` proven here. Each tail-calls
-its type's `Drop::drop`, or LLVM inlined it, and that tail-calls the wipe. -/
-def entries : List String :=
+/-- Entries that tail-call their type's `Drop::drop`, or that LLVM inlined it
+into, and that tail-calls the wipe. -/
+def leaves : List String :=
   ["aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
    "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "hkdf_prk", "hkdf_salt", "hmac",
    "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
@@ -35,9 +74,40 @@ def entries : List String :=
    "kem_shared_secret_768", "kem_shared_secret_1024", "kem_shared_secret_xwing", "ml_dsa_seed",
    "private", "sec1", "secret"]
 
-/-- Those entries, every function they reach but the wipe, and the enums' accessors. -/
+/-- Entries that keep a frame to wipe more than once. -/
+def framed : List String :=
+  ["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
+   "slh_dsa_sha2_128f", "slh_dsa_sha2_192f", "slh_dsa_sha2_256f",
+   "slh_dsa_shake128f", "slh_dsa_shake192f", "slh_dsa_shake256f"]
+
+/-- The exported entries of `admin/drop-glue.rs` proven here, and the bytes of
+stack each uses. -/
+def entries : List (String × Nat) := leaves.map (·, 0) ++ framed.map (·, 32)
+
+/-- Those entries, every function they name but the wipe, and the enums' accessors. -/
 def code : List Fun :=
-  [{ name := "drop_aead_randomized_nonce_key",
+  [aes "<rind::low::aarch64::aes::AesKey as core::ops::drop::Drop>::drop"
+     "<rind::low::aarch64::vpaes_armv8::VpaesKey as core::ops::drop::Drop>::drop",
+   aesMode "cbc_decrypting_key" "<rind::mid::aes_cbc::AesCbcDecryptingKey as core::ops::drop::Drop>::drop"
+     "<rind::low::aarch64::aes::AesDecKey as core::ops::drop::Drop>::drop"
+     "<rind::low::aarch64::vpaes_armv8::VpaesDecKey as core::ops::drop::Drop>::drop",
+   aesMode "cbc_encrypting_key" "<rind::mid::aes_cbc::AesCbcEncryptingKey as core::ops::drop::Drop>::drop"
+     "<rind::low::aarch64::aes::AesKey as core::ops::drop::Drop>::drop"
+     "<rind::low::aarch64::vpaes_armv8::VpaesKey as core::ops::drop::Drop>::drop",
+   aesMode "ctr" "<rind::mid::aes::AesCtr as core::ops::drop::Drop>::drop"
+     "<rind::low::aarch64::aes::AesKey as core::ops::drop::Drop>::drop"
+     "<rind::low::aarch64::vpaes_armv8::VpaesKey as core::ops::drop::Drop>::drop",
+   twice "ed25519" "<rind::high::signature::ed25519::KeyPair as core::ops::drop::Drop>::drop"
+     "<rind::mid::ed25519::SigningKey as core::ops::drop::Drop>::drop",
+   twice "hpke_exporter" "<rind::high::hpke::Exporter as core::ops::drop::Drop>::drop"
+     "<rind::high::hmac::Keyed as core::ops::drop::Drop>::drop",
+   slh "sha2_128f" 32,
+   slh "sha2_192f" 48,
+   slh "sha2_256f" 64,
+   slh "shake128f" 32,
+   slh "shake192f" 48,
+   slh "shake256f" 64,
+   { name := "drop_aead_randomized_nonce_key",
      words := [0x14000000], relocs := [tail 0 "<rind::mid::xchacha20poly1305::XChaCha20Poly1305 as core::ops::drop::Drop>::drop"] },
    { name := "drop_aead_sealer",
      words := [0x14000000], relocs := [tail 0 "<rind::aead::Sealer as core::ops::drop::Drop>::drop"] },
@@ -131,6 +201,26 @@ def code : List Fun :=
      words := [0x52800401, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::mid::xwing::SharedSecret as core::ops::drop::Drop>::drop",
      words := [0x52800401, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::high::hpke::Exporter as core::ops::drop::Drop>::drop",
+     words := [0x52801601, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::high::signature::ed25519::KeyPair as core::ops::drop::Drop>::drop",
+     words := [0x91032000, 0x52800d01, 0x14000000], relocs := [tail 8 zeroName] },
+   { name := "<rind::low::aarch64::aes::AesDecKey as core::ops::drop::Drop>::drop",
+     words := [0x52802201, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::low::aarch64::aes::AesKey as core::ops::drop::Drop>::drop",
+     words := [0x52802201, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::low::aarch64::vpaes_armv8::VpaesDecKey as core::ops::drop::Drop>::drop",
+     words := [0x52802001, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::low::aarch64::vpaes_armv8::VpaesKey as core::ops::drop::Drop>::drop",
+     words := [0x52802001, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::mid::aes::AesCtr as core::ops::drop::Drop>::drop",
+     words := [0x52802401, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::mid::aes_cbc::AesCbcDecryptingKey as core::ops::drop::Drop>::drop",
+     words := [0x52802401, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::mid::aes_cbc::AesCbcEncryptingKey as core::ops::drop::Drop>::drop",
+     words := [0x52802401, 0x14000000], relocs := [tail 4 zeroName] },
+   { name := "<rind::mid::ed25519::SigningKey as core::ops::drop::Drop>::drop",
+     words := [0x52801901, 0x14000000], relocs := [tail 4 zeroName] },
    accessor "ecdsa_p256" 0 8,
    accessor "ecdsa_p384" 1 8,
    accessor "ecdsa_p521" 2 8,
@@ -158,43 +248,45 @@ def certified (e : String) : Option (Fun × Glue) := do
 
 /-- The paths found over Sail's decoder are exactly the ones admin/drop-glue
 lifts from the same bytes, which `admin/prove` compares with the certificate. -/
-theorem agrees : entries.all (fun e => (certified e).any fun (f, g) =>
-    g.wipes == .whole && paths (step code) 4 { fn := f } == some g.paths) = true := by decide +kernel
+theorem agrees : entries.all (fun (e, room) => (certified e).any fun (f, g) =>
+    g.wipes == .whole && room < 2 ^ 64 && paths (step code g.size room) 20 { fn := f } == some g.paths) = true := by
+  decide +kernel
 
 /-- Every variant of every enum certified has an accessor whose paths find it,
 in the bytes that `admin/drop-glue` reads the variant's tag and payload from. -/
 theorem variants_agree : aarch64Enums.all (fun e => e.variants.all fun v =>
     (code.find? (·.name == e.accessor v)).any fun f =>
-      (explore (step code) 4 { fn := f }).any (v.found e)) = true := by decide +kernel
+      (explore (step code e.size 0) 4 { fn := f }).any (v.found e)) = true := by decide +kernel
 
-/-- Called at its symbol in any image that loads `code`, each entry returns to
-its caller with every byte of its value zero and all other memory unchanged. -/
-theorem drops {im : Image} (load : Loaded im code) {e : String} (he : e ∈ entries) {a : Machine}
-    (pc : a.pc = im.symbols ("drop_" ++ e)) :
-    ∃ g ∈ Rind.Drop.aarch64, g.name = e ∧
-      ∃ pcs z, im.Runs a pcs z ∧ Returned a z (Rind.Zero.wipe a.mem (a.x 0) g.size) := by
-  have ok := List.all_eq_true.mp agrees e he
+/-- Called at its symbol in any image that loads `code`, with the stack it
+uses apart from its value, each entry returns to its caller with every byte of
+the value zero and all other memory but that stack unchanged. -/
+theorem drops {im : Image} (load : Loaded im code) {e : String} {room : Nat} (he : (e, room) ∈ entries) :
+    ∃ g ∈ Rind.Drop.aarch64, g.name = e ∧ ∀ a, Ready a g.size room → a.pc = im.symbols ("drop_" ++ e) →
+      ∃ pcs z, im.Runs a pcs z ∧ Returned a z ∧
+        ∀ x, ¬ Below a.sp room x → z.mem x = Rind.Zero.wipe a.mem (a.x 0) g.size x := by
+  have ok := List.all_eq_true.mp agrees _ he
   cases h : certified e with
   | none => simp [h] at ok
   | some fg =>
     obtain ⟨f, g⟩ := fg
-    simp only [h, Option.any_some, Bool.and_eq_true, beq_iff_eq] at ok
+    simp only [h, Option.any_some, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ok
     simp only [certified, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
       Prod.mk.injEq, Option.pure_def] at h
     obtain ⟨f', hf, g', hg, rfl, rfl⟩ := h
     have name := List.find?_some hf
     have entry := List.find?_some hg
     simp only [beq_iff_eq] at name entry
-    refine ⟨g', List.mem_of_find?_eq_some hg, entry, ?_⟩
+    refine ⟨g', List.mem_of_find?_eq_some hg, entry, fun a ready pc => ?_⟩
     exact wipes load (List.mem_of_find?_eq_some hf)
-      (List.all_eq_true.mp aarch64_ok g' (List.mem_of_find?_eq_some hg)) ok.1 ok.2 (name ▸ pc)
+      (List.all_eq_true.mp aarch64_ok g' (List.mem_of_find?_eq_some hg)) ok.1.1 ok.2 ok.1.2 ready (name ▸ pc)
 
 /-- Called at its symbol in any image that loads `code`, the accessor of a
 variant returns the address of the variant's payload if the value is of that
 variant, or null if not, and all memory unchanged. -/
 theorem finds {im : Image} (load : Loaded im code) {e : Enum} (he : e ∈ aarch64Enums) {v : Variant}
     (hv : v ∈ e.variants) {a : Machine} (pc : a.pc = im.symbols (e.accessor v)) :
-    ∃ pcs z, im.Runs a pcs z ∧ Returned a z a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
+    ∃ pcs z, im.Runs a pcs z ∧ Returned a z ∧ z.mem = a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
   obtain ⟨f, hf, found⟩ := Option.any_eq_true _ _ |>.mp
     (List.all_eq_true.mp (List.all_eq_true.mp variants_agree e he) v hv)
   have name := List.find?_some hf

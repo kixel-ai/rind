@@ -39,22 +39,41 @@ inductive Op where
   | pop (r : Reg64)
   /-- `add $8, %rsp` -/
   | free
+  /-- `add $n, %r` -/
+  | add (r : Reg64) (n : Nat)
   | je (t : Target)
   | jne (t : Target)
   | jmp (t : Target)
   /-- `jmp *name@GOTPCREL(%rip)` -/
   | jmpGot (name : String)
+  /-- `jmp *%r` -/
+  | jmpReg (r : Reg64)
   | call (name : String)
+  /-- `call *name@GOTPCREL(%rip)` -/
+  | callGot (name : String)
+  /-- `call *%r` -/
+  | callReg (r : Reg64)
+  /-- `mov name@GOTPCREL(%rip), %d` -/
+  | loadGot (d : Reg64) (name : String)
   /-- `xor %eax, %eax` -/
   | zero
   /-- `cmpb $k, (%rdi)` -/
   | cmp (k : BitVec 8)
+  /-- `movzbl (%rbx), %eax` -/
+  | tag
+  /-- `cmp $k, %eax` -/
+  | cmpTag (k : BitVec 32)
   /-- `lea off(%rdi), %rcx` -/
   | lea (off : Nat)
   /-- `cmove %rcx, %rax` -/
   | cmove
   | ret
   deriving DecidableEq
+
+/-- The symbol whose GOT entry the instruction reads. -/
+def Op.symbol : Op → Option String
+  | .jmpGot name | .callGot name | .loadGot _ name => some name
+  | _ => none
 
 /-- The label of a place in the function `f`, and of a symbol's GOT entry.
 No Rust path has a `#` or begins with `GOT.`. -/
@@ -69,8 +88,8 @@ def Target.label (f : String) : Target → String
 def rel (name : String) : ConstExpr := .sub (.label name) .after_current_instruction
 def rip (name : String) : AddrExpr := ⟨some .rip, none, rel name⟩
 
-/-- An operand `off(%rdi)`. -/
-def rdi (off : Nat) : AddrExpr := ⟨some (.reg .rdi), none, .int64 (.ofNat off)⟩
+/-- An operand `off(%r)`. -/
+def ptr (r : Reg64) (off : Nat) : AddrExpr := ⟨some (.reg r), none, .int64 (.ofNat off)⟩
 
 /-- The instruction in Kraken's syntax. -/
 def Op.directive (f : String) : Op → Directive
@@ -84,14 +103,21 @@ def Op.directive (f : String) : Op → Directive
   | .push r => .instr (.regular .W64 .W64 (.push (.reg (.low r .W64))))
   | .pop r => .instr (.regular .W64 .W64 (.pop (.reg (.low r .W64))))
   | .free => .instr (.regular .W64 .W64 (.add (.reg .rsp) (.imm (.int64 8))))
+  | .add r n => .instr (.regular .W64 .W64 (.add (.reg (.low r .W64)) (.imm (.int64 (.ofNat n)))))
   | .je t => .instr (.regular .W64 .W64 (.jcc .z (t.label f)))
   | .jne t => .instr (.regular .W64 .W64 (.jcc .nz (t.label f)))
   | .jmp t => .instr (.regular .W64 .W64 (.jmp (.rel (rel (t.label f)))))
   | .jmpGot name => .instr (.regular .W64 .W64 (.jmp (.mem (rip (got name)))))
+  | .jmpReg r => .instr (.regular .W64 .W64 (.jmp (.reg (.low r .W64))))
   | .call name => .instr (.regular .W64 .W64 (.call (.rel (rel name))))
+  | .callGot name => .instr (.regular .W64 .W64 (.call (.mem (rip (got name)))))
+  | .callReg r => .instr (.regular .W64 .W64 (.call (.reg (.low r .W64))))
+  | .loadGot d name => .instr (.regular .W64 .W64 (.mov (.reg (.low d .W64)) (.mem (rip (got name)))))
   | .zero => .instr (.regular .W64 .W32 (.xor (.reg .eax) (.reg .eax)))
-  | .cmp k => .instr (.regular .W64 .W8 (.cmp (.mem (rdi 0)) (.imm (.int64 (.ofNat k.toNat)))))
-  | .lea off => .instr (.regular .W64 .W64 (.lea (.low .rcx .W64) (rdi off)))
+  | .cmp k => .instr (.regular .W64 .W8 (.cmp (.mem (ptr .rdi 0)) (.imm (.int64 (.ofNat k.toNat)))))
+  | .tag => .instr (.regular .W64 .W32 (.movzx (w' := .W8) (.reg .eax) (.mem (ptr .rbx 0))))
+  | .cmpTag k => .instr (.regular .W64 .W32 (.cmp (.reg .eax) (.imm (.int64 (.ofNat k.toNat)))))
+  | .lea off => .instr (.regular .W64 .W64 (.lea (.low .rcx .W64) (ptr .rdi off)))
   | .cmove => .instr (.regular .W64 .W64 (.cmovcc .z (.low .rax .W64) (.reg (.low .rcx .W64))))
   | .ret => .instr (.regular .W64 .W64 .ret)
 
@@ -99,6 +125,7 @@ def Op.directive (f : String) : Op → Directive
 structure Fun where
   name : String
   body : List Op
+  deriving DecidableEq
 
 def Fun.program (f : Fun) : Program := f.body.map (·.directive f.name)
 
@@ -227,6 +254,20 @@ theorem run_free (h : p[k]? = some (Op.free.directive f))
   rw [← show (8 : BitVec 64) + b.regs.get (.low .rsp .W64) = gpr b .rsp + 8 by rw [get_64, BitVec.add_comm]] at this
   exact this
 
+theorem run_add {r n} (h : p[k]? = some ((Op.add r n).directive f))
+    (ok : ∀ st, post ⟨{ b with regs := b.regs.set64 r (gpr b r + BitVec.ofNat 64 n), status := st }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine eventually_of_interp h ?_
+  let i : BitVec 64 := (Int64.ofNat n).toBitVec.setWidth 64
+  have := ok (.from_result (i + b.regs.get (.low r .W64)) {
+      cf := (i + b.regs.get (.low r .W64)).unsigned != i.unsigned + (b.regs.get (.low r .W64)).unsigned
+      af := ((i + b.regs.get (.low r .W64)).take 4).unsigned != (i.take 4).unsigned + ((b.regs.get (.low r .W64)).take 4).unsigned
+      of := (i + b.regs.get (.low r .W64)).signed != i.signed + (b.regs.get (.low r .W64)).signed })
+  rw [← show i + b.regs.get (.low r .W64) = gpr b r + BitVec.ofNat 64 n by
+    rw [get_64, BitVec.add_comm]
+    exact congrArg (_ + ·) ((BitVec.setWidth_eq _).trans Int64.toBitVec_ofNat')] at this
+  exact this
+
 theorem run_jcc {t : Target} {z : Bool} (h : p[k]? = some ((if z then Op.je t else Op.jne t).directive f))
     (at' : At p (t.label f) pc)
     (ok : post ⟨b, if b.status.zf = z then pc else addr p (k + 1)⟩) :
@@ -271,7 +312,8 @@ theorem run_load {name : String} (h : p[k]? = some ((Op.load name).directive f))
   erw [BitVec.setWidth_eq]
   exact read bytes mapped ok
 
-theorem run_got {name : String} {q : Int64} (h : p[k]? = some ((Op.jmpGot name).directive f)) (at' : At p (got name) q)
+/-- An indirect jump through a GOT entry. -/
+theorem run_jmpGot {name : String} {q : Int64} (h : p[k]? = some ((Op.jmpGot name).directive f)) (at' : At p (got name) q)
     (bytes : Bytes m b.dmem) (mapped : Backed b.dmem q.toBitVec 8) (slot : m.readW q.toBitVec 64 = pc.toBitVec)
     (ok : post ⟨b, pc⟩) : Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
   letI := p.toExecutable.labels
@@ -283,6 +325,24 @@ theorem run_got {name : String} {q : Int64} (h : p[k]? = some ((Op.jmpGot name).
   refine read bytes mapped ?_
   change post ⟨b, .ofBitVec (m.readW q.toBitVec 64)⟩
   rwa [slot, Int64.ofBitVec_toBitVec]
+
+theorem run_jmpReg {r} (h : p[k]? = some ((Op.jmpReg r).directive f)) (to : gpr b r = pc.toBitVec)
+    (ok : post ⟨b, pc⟩) : Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine eventually_of_interp h ?_
+  change post ⟨b, .ofBitVec (b.regs.get (.low r .W64))⟩
+  rwa [get_64, show b.regs.get64 r = _ from to, Int64.ofBitVec_toBitVec]
+
+theorem run_loadGot {d} {name : String} {q : Int64} (h : p[k]? = some ((Op.loadGot d name).directive f))
+    (at' : At p (got name) q) (bytes : Bytes m b.dmem) (mapped : Backed b.dmem q.toBitVec 8)
+    (ok : post ⟨{ b with regs := b.regs.set64 d (m.readW q.toBitVec 64) }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  change (b.load (((rip (got name)).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W64 fun v s =>
+    .done ⟨{ s with regs := s.regs.set64 d v }, _⟩).All post
+  rw [rip_eq at']
+  erw [BitVec.setWidth_eq]
+  exact read bytes mapped ok
 
 /-- Storing a quadword just below the stack pointer, as `push` and `call` do. -/
 private theorem pushes {v : BitVec 64} {ret : MachineData → Effects} (bytes : Bytes m b.dmem)
@@ -318,6 +378,35 @@ theorem run_call {name : String} (h : p[k]? = some ((Op.call name).directive f))
   rw [rel_eq at', Int64.ofBitVec_toBitVec]
   exact pushes bytes mapped ok
 
+theorem run_callGot {name : String} {q : Int64} (h : p[k]? = some ((Op.callGot name).directive f))
+    (at' : At p (got name) q) (bytes : Bytes m b.dmem) (entry : Backed b.dmem q.toBitVec 8)
+    (slot : m.readW q.toBitVec 64 = pc.toBitVec) (mapped : Backed b.dmem (gpr b .rsp - 8) 8)
+    (ok : ∀ d, Bytes (m.writeW (gpr b .rsp - 8) (addr p (k + 1)).toBitVec) d → Extends b.dmem d →
+      post ⟨{ b with regs := b.regs.set64 .rsp (gpr b .rsp - 8), dmem := d }, pc⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  change (b.load (((rip (got name)).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W64 fun v s =>
+    MachineData.store { s with regs := s.regs.set64 .rsp (gpr s .rsp - 8) } (gpr s .rsp - 8) (w := .W64)
+      _ fun s => .done ⟨s, .ofBitVec v⟩).All post
+  rw [rip_eq at']
+  erw [BitVec.setWidth_eq]
+  refine read bytes entry ?_
+  change (MachineData.store _ _ _ fun s => .done ⟨s, .ofBitVec (m.readW q.toBitVec 64)⟩).All post
+  rw [slot, Int64.ofBitVec_toBitVec]
+  exact pushes bytes mapped ok
+
+theorem run_callReg {r} (h : p[k]? = some ((Op.callReg r).directive f)) (to : gpr b r = pc.toBitVec)
+    (bytes : Bytes m b.dmem) (mapped : Backed b.dmem (gpr b .rsp - 8) 8)
+    (ok : ∀ d, Bytes (m.writeW (gpr b .rsp - 8) (addr p (k + 1)).toBitVec) d → Extends b.dmem d →
+      post ⟨{ b with regs := b.regs.set64 .rsp (gpr b .rsp - 8), dmem := d }, pc⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine eventually_of_interp h ?_
+  change (MachineData.store { b with regs := b.regs.set64 .rsp (gpr b .rsp - 8) } (gpr b .rsp - 8) (w := .W64)
+    _ fun s => .done ⟨s, .ofBitVec (b.regs.get (.low r .W64))⟩).All _
+  rw [get_64, show b.regs.get64 r = _ from to, Int64.ofBitVec_toBitVec]
+  exact pushes bytes mapped ok
+
 theorem run_pop {r} (h : p[k]? = some ((Op.pop r).directive f)) (bytes : Bytes m b.dmem)
     (mapped : Backed b.dmem (gpr b .rsp) 8)
     (ok : post ⟨{ b with regs := (b.regs.set64 .rsp (gpr b .rsp + 8)).set64 r (m.readW (gpr b .rsp) 64) }, addr p (k + 1)⟩) :
@@ -327,9 +416,9 @@ theorem run_pop {r} (h : p[k]? = some ((Op.pop r).directive f)) (bytes : Bytes m
     .done ⟨{ s with regs := (s.regs.set64 .rsp (gpr b .rsp + 8)).set64 r v }, _⟩).All post
   exact read bytes mapped ok
 
-private theorem rdi_eq {_ : Kraken.Labels} (off : Nat) (q : Std.Rco Int64) (r : Reg64s) :
-    (rdi off).interp (address_size := ⟨.W64⟩) r q = r.get64 .rdi + BitVec.ofNat 64 off := by
-  simp only [rdi, AddrExpr.interp, ConstExpr.interp!, Width.bits, BitVec.toAddressSize, BitVec.take, BitVec.signed,
+private theorem ptr_eq {_ : Kraken.Labels} (d : Reg64) (off : Nat) (q : Std.Rco Int64) (r : Reg64s) :
+    (ptr d off).interp (address_size := ⟨.W64⟩) r q = r.get64 d + BitVec.ofNat 64 off := by
+  simp only [ptr, AddrExpr.interp, ConstExpr.interp!, Width.bits, BitVec.toAddressSize, BitVec.take, BitVec.signed,
     Int.add_zero, BitVec.ofInt_add, ← Int64.toInt_toBitVec, Int64.toBitVec_ofNat', BitVec.ofInt_toInt]
   simp
 
@@ -351,12 +440,12 @@ theorem run_cmp {n} (h : p[k]? = some ((Op.cmp n).directive f)) (bytes : Bytes m
   letI := p.toExecutable.labels
   refine eventually_of_interp h ?_
   let i : BitVec 8 := (Int64.ofNat n.toNat).toBitVec.setWidth 8
-  change (b.load (((rdi 0).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W8 fun x s =>
+  change (b.load (((ptr .rdi 0).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W8 fun x s =>
     .done ⟨{ s with status := .from_result (x - i) {
       cf := (x - i).unsigned != x.unsigned - i.unsigned
       af := ((x - i).take 4).unsigned != (x.take 4).unsigned - (i.take 4).unsigned
       of := (x - i).signed != x.signed - i.signed } }, _⟩).All post
-  rw [rdi_eq]
+  rw [ptr_eq]
   erw [BitVec.setWidth_eq]
   rw [show gpr b .rdi + BitVec.ofNat 64 0 = gpr b .rdi from BitVec.add_zero _]
   refine read bytes mapped (ok _ ?_)
@@ -371,13 +460,31 @@ theorem run_cmp {n} (h : p[k]? = some ((Op.cmp n).directive f)) (bytes : Bytes m
   rw [hx, hi, Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, BitVec.sub_eq_iff_eq_add,
     show (0 : BitVec 8) + n = n from BitVec.zero_add n]
 
+theorem run_tag (h : p[k]? = some (Op.tag.directive f)) (bytes : Bytes m b.dmem) (mapped : Backed b.dmem (gpr b .rbx) 1)
+    (ok : post ⟨{ b with regs := b.regs.set64 .rax ((m (gpr b .rbx)).setWidth 64) }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  change (b.load (((ptr .rbx 0).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W8 fun v s =>
+    .done ⟨{ s with regs := s.regs.set64 .rax ((v.setWidth 32).setWidth 64) }, _⟩).All post
+  rw [ptr_eq]
+  erw [BitVec.setWidth_eq]
+  rw [show gpr b .rbx + BitVec.ofNat 64 0 = gpr b .rbx from BitVec.add_zero _]
+  refine read bytes mapped ?_
+  have hx : ((m.readW (gpr b .rbx) 8).setWidth 32).setWidth 64 = (m (gpr b .rbx)).setWidth 64 := by
+    apply BitVec.eq_of_toNat_eq
+    have := (m (gpr b .rbx)).isLt
+    simp [VG.Mem.readW, VG.Mem.read]
+  change post ⟨{ b with regs := b.regs.set64 .rax (((m.readW (gpr b .rbx) 8).setWidth 32).setWidth 64) }, _⟩
+  rwa [hx]
+
 theorem run_lea {off} (h : p[k]? = some ((Op.lea off).directive f))
     (ok : post ⟨{ b with regs := b.regs.set64 .rcx (gpr b .rdi + BitVec.ofNat 64 off) }, addr p (k + 1)⟩) :
     Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
   letI := p.toExecutable.labels
   refine eventually_of_interp h ?_
-  change post ⟨{ b with regs := b.regs.set64 .rcx (((rdi off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) }, _⟩
-  rw [rdi_eq]
+  change post ⟨{ b with regs := b.regs.set64 .rcx (((ptr .rdi off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) }, _⟩
+  rw [ptr_eq]
   erw [BitVec.setWidth_eq]
   exact ok
 

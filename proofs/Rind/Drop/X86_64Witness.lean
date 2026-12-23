@@ -17,8 +17,7 @@ open VG
 open Rind.X86_64.Ground (Bytes Backed Extends)
 
 /-- The functions reached through the GOT, in its order. -/
-def gots : List String :=
-  (code.flatMap fun f => f.body.filterMap fun | .jmpGot name => some name | _ => none).eraseDups
+def gots : List String := (code.flatMap fun f => f.body.filterMap Op.symbol).eraseDups
 
 /-- `detect_once` on a CPU with no feature the drops look for. -/
 def detectNone : Program := [.label detect, (Op.imm .rax 0).directive detect, .instr (.regular .W64 .W64 .ret)]
@@ -39,7 +38,7 @@ def program : Program := text ++ quads.flatMap fun (name, value) => [.label name
 def key (label : String) : Nat := label.toByteArray.data.toList.foldl (fun n b => 256 * n + b.toNat) 0
 
 /-- All that is computed of the program, at once for the kernel to share the work. -/
-theorem computed : ((Kraken.Program.labels program).map key).Nodup ∧ quads.length = 20 ∧ program.length < 1000 ∧
+theorem computed : ((Kraken.Program.labels program).map key).Nodup ∧ quads.length = 31 ∧ program.length < 2000 ∧
     program.all (fun | .byteArray _ => false | .word n _ => n == 8 | _ => true) = true ∧
     gots.all (fun name => code.any fun f => key f.name == key name && f.name == name) = true := by decide +kernel
 
@@ -52,9 +51,9 @@ theorem labels_unique : (Kraken.Program.labels program).Nodup :=
   instrSize _ := 8
   instrSize_pos _ := by decide
 
-theorem quads_length : quads.length = 20 := computed.2.1
+theorem quads_length : quads.length = 31 := computed.2.1
 
-theorem program_ok : program.length < 1000 ∧
+theorem program_ok : program.length < 2000 ∧
     program.all (fun | .byteArray _ => false | .word n _ => n == 8 | _ => true) = true :=
   ⟨computed.2.2.1, computed.2.2.2.1⟩
 
@@ -91,7 +90,7 @@ theorem sized {k : Nat} {d : Directive} (h : program[k]? = some d) :
     program.toExecutable.program[k]? = some {directive := d, size := layout.size k} := by
   simp only [Kraken.Layout.apply_getElem?, h, Option.map_some]
 
-theorem before_lt (k : Nat) : program.toExecutable.sizeBefore k < 8000 := by
+theorem before_lt (k : Nat) : program.toExecutable.sizeBefore k < 16000 := by
   have := program_ok.1
   have := sum_le (xs := (program.toExecutable.program.take k).map (·.size)) fun x hx => by
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
@@ -119,13 +118,13 @@ theorem honest_zero (env : Env) : env.Honest 0 := fun h => absurd h (by decide)
 
 theorem detects {p : Program} [Kraken.WellFormedLayout p] {k : Nat} (env : Env)
     (h : ∀ (i : Nat) d, detectNone[i]? = some d → p[k + i]? = some d) : Detects p env (addr p (k + 1)) := by
-  intro s ra m called _ _ _
+  intro s ra m called _ _ _ static
   refine eventually_trans _ _ _ _ (run_imm (post := (· = _)) (h 1 _ rfl) rfl) ?_
   rintro _ rfl
   refine run_ret (m := m) (pc := ra) (h 2 _ rfl) called.bytes ?_ ?_ ?_
   · simpa [gpr, get_set] using called.top
   · simpa [gpr, get_set] using called.ra
-  · refine ⟨⟨rfl, ?_, fun r hr => ?_, rfl, fun _ h => h⟩, ?_, m, called.bytes, fun _ _ _ => rfl⟩
+  · refine ⟨⟨rfl, ?_, fun r hr => ?_, rfl, fun _ h => h⟩, ?_, m, called.bytes, static, fun _ _ _ => rfl⟩
     · simp [gpr, get_set]
     · have : r ≠ .rsp ∧ r ≠ .rax := by revert hr; cases r <;> decide
       simp [gpr, get_set, this.1, this.2]
@@ -164,15 +163,15 @@ attribute [local irreducible] text quads
 def table : Addr := (addr program text.length).toBitVec
 def slotOf (j : Nat) : Addr := table + BitVec.ofNat 64 (8 * j)
 
-theorem addrOf_lt {e : _root_.Executable} {k : Nat} (start : e.startAddr = 0x1000) (small : e.sizeBefore k < 8000) :
-    (e.addrOf k).toBitVec.toNat < 0x3000 := by
+theorem addrOf_lt {e : _root_.Executable} {k : Nat} (start : e.startAddr = 0x1000) (small : e.sizeBefore k < 16000) :
+    (e.addrOf k).toBitVec.toNat < 0x5000 := by
   rw [Kraken.Executable.addrOf, start]
   generalize e.sizeBefore k = n at small
   rw [Int64.toBitVec_add, Int64.toBitVec_ofNat', BitVec.toNat_add, BitVec.toNat_ofNat]
   change (0x1000 + _) % _ < _
   omega
 
-theorem table_lt : table.toNat < 0x3000 := addrOf_lt (e := program.toExecutable) rfl (before_lt _)
+theorem table_lt : table.toNat < 0x5000 := addrOf_lt (e := program.toExecutable) rfl (before_lt _)
 
 theorem quads_flat {j : Nat} {name : String} {value : ConstExpr} : ∀ {xs : List (String × ConstExpr)}, xs[j]? = some (name, value) →
     (xs.flatMap fun (name, value) => [(.label name : Directive), .word 8 value])[2 * j]? = some (.label name) ∧
@@ -229,12 +228,12 @@ def quad (j : Nat) : BitVec 64 :=
 /-- The loaded quadwords, and zero elsewhere. -/
 def memory : VG.Mem := fun x => (quad ((x - table).toNat / 8)).extractLsb' (8 * ((x - table).toNat % 8)) 8
 
-theorem slot_sub {j i : Nat} (h : j < 20) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
+theorem slot_sub {j i : Nat} (h : j < 31) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
   rw [slotOf]
   generalize table = t
   bv_omega
 
-theorem memory_quad {j : Nat} (h : j < 20) : memory.readW (slotOf j) 64 = quad j := by
+theorem memory_quad {j : Nat} (h : j < 31) : memory.readW (slotOf j) 64 = quad j := by
   refine Eq.trans (VG.Mem.readW_congr (m' := VG.Mem.writeW (fun _ => 0) (slotOf j) (quad j)) fun i hi => ?_)
     (VG.Mem.readW_writeW_self64 _ _ _)
   replace hi : i < 8 := hi
@@ -295,21 +294,21 @@ def env (hasAvx2 : Prop) : Env := ⟨hasAvx2, 0, fun x => (x - table).toNat < 4�
 
 def machine : MachineData where
   regs := (({} : Reg64s).set64 .rsp top).set64 .rdi value
-  dmem := load (region table 160 ++ (region value 4096 ++ region (top - 32) 40))
+  dmem := load (region table 248 ++ (region value 4096 ++ region (top - 64) 72))
 
 theorem machine_rsp : gpr machine .rsp = top := rfl
 theorem machine_rdi : gpr machine .rdi = value := rfl
 
-theorem mapped_table {i : Nat} (h : i < 160) : table + BitVec.ofNat 64 i ∈ machine.dmem :=
+theorem mapped_table {i : Nat} (h : i < 248) : table + BitVec.ofNat 64 i ∈ machine.dmem :=
   load_mem (List.mem_append_left _ (region_mem h))
 theorem mapped_value {i : Nat} (h : i < 4096) : value + BitVec.ofNat 64 i ∈ machine.dmem :=
   load_mem (List.mem_append_right _ (List.mem_append_left _ (region_mem h)))
-theorem mapped_stack {i : Nat} (h : i < 40) : top - 32 + BitVec.ofNat 64 i ∈ machine.dmem :=
+theorem mapped_stack {i : Nat} (h : i < 72) : top - 64 + BitVec.ofNat 64 i ∈ machine.dmem :=
   load_mem (List.mem_append_right _ (List.mem_append_right _ (region_mem h)))
 
 /-- Each function called through the GOT has an entry that names it. -/
 theorem got_entry {name : String} (mem : name ∈ gots) :
-    ∃ j, j + 1 < 20 ∧ quads[j + 1]? = some (got name, .label name) := by
+    ∃ j, j + 1 < 31 ∧ quads[j + 1]? = some (got name, .label name) := by
   obtain ⟨j, at'⟩ := List.getElem?_of_mem mem
   have at' : quads[j + 1]? = some (got name, .label name) := by
     unfold quads
@@ -323,12 +322,12 @@ theorem got_target {name : String} (h : name ∈ gots) : ∃ pc, At program name
   simp only [Bool.and_eq_true, beq_iff_eq] at eq
   exact ⟨_, eq.2 ▸ at'.symbol⟩
 
-theorem backed_top : Backed machine.dmem (top - 32) 40 := ⟨by decide, fun _ => mapped_stack⟩
+theorem backed_top : Backed machine.dmem (top - 64) 72 := ⟨by decide, fun _ => mapped_stack⟩
 
-theorem not_scratch {hasAvx2 : Prop} {x : Addr} (below : ¬ (x - (top - 32)).toNat < 40) (cache : ¬ (x - table).toNat < 4) :
+theorem not_scratch {hasAvx2 : Prop} {x : Addr} (below : ¬ (x - (top - 64)).toNat < 72) (cache : ¬ (x - table).toNat < 4) :
     ¬ (env hasAvx2).Scratch machine x := by
   rintro (h | h)
-  · refine below (Nat.lt_of_lt_of_le ?_ (show 32 ≤ 40 by decide))
+  · refine below (Nat.lt_of_lt_of_le ?_ (show 64 ≤ 72 by decide))
     exact h
   · exact cache h
 
@@ -343,7 +342,7 @@ theorem ready {hasAvx2 : Prop} {size : Nat} (small : size ≤ 4096) :
   · constructor
     · exact fun _ _ h => load_get h
     · refine ⟨by decide, fun i hi => ?_⟩
-      rw [machine_rsp, show top + BitVec.ofNat 64 i = top - 32 + BitVec.ofNat 64 (32 + i) by unfold top; bv_omega]
+      rw [machine_rsp, show top + BitVec.ofNat 64 i = top - 64 + BitVec.ofNat 64 (64 + i) by unfold top; bv_omega]
       exact mapped_stack (by omega)
     · rw [machine_rsp, Int64.toBitVec_ofBitVec]
   · decide
@@ -365,7 +364,7 @@ theorem ready {hasAvx2 : Prop} {size : Nat} (small : size ≤ 4096) :
     have := mapped_table (i := (x - table).toNat) (Nat.lt_of_lt_of_le hx (by decide))
     rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel] at this
   · intro x hx
-    change ¬ (x - (top - 32)).toNat < 40
+    change ¬ (x - (top - 64)).toNat < 72
     replace hx : (x - table).toNat < 4 := hx
     generalize table = t at low hx
     unfold top
@@ -375,18 +374,17 @@ theorem ready {hasAvx2 : Prop} {size : Nat} (small : size ≤ 4096) :
     refine ⟨q, at', ?_, ?_, ?_⟩
     · rw [e]
       exact ⟨Nat.le_trans (Nat.add_le_add_right (Nat.le_of_lt low) _) (by decide), fun i hi => mapped_table (by omega)⟩
-    · intro i hi h
-      rw [e, machine_rsp] at h
-      replace h : (table + BitVec.ofNat 64 i - (top - 32)).toNat < 32 := h
-      generalize table = t at low h
-      unfold top at h
+    · intro i hi
+      rw [e]
+      change (table + BitVec.ofNat 64 i - table).toNat < 4
+      generalize table = t
       bv_omega
     · rw [e, features_zero]
       exact honest_zero _
-  · intro f hf name h
+  · intro f hf op ho name h
     have mem : name ∈ gots := by
       rw [gots, List.mem_eraseDups, List.mem_flatMap]
-      exact ⟨f, hf, List.mem_filterMap.mpr ⟨_, h, rfl⟩⟩
+      exact ⟨f, hf, List.mem_filterMap.mpr ⟨_, ho, h⟩⟩
     obtain ⟨j, hj, entry⟩ := got_entry mem
     obtain ⟨q, at', e⟩ := slot_at entry
     obtain ⟨pc, to⟩ := got_target mem
@@ -401,11 +399,15 @@ theorem ready {hasAvx2 : Prop} {size : Nat} (small : size ≤ 4096) :
         exact mapped_table (by omega)
     · intro i hi
       rw [e]
-      refine not_scratch ?_ (by rw [slot_sub hj hi]; omega)
-      rw [slotOf]
-      generalize table = t at low ⊢
-      unfold top
-      bv_omega
+      refine ⟨not_scratch ?_ (by rw [slot_sub hj hi]; omega), ?_⟩
+      · rw [slotOf]
+        generalize table = t at low ⊢
+        unfold top
+        bv_omega
+      · rw [slotOf, machine_rdi]
+        generalize table = t at low ⊢
+        unfold value
+        bv_omega
     · rw [e, memory_quad hj, quad, entry]
       simp only [show program.toExecutable.labels.label? name = some pc from to, Option.getD_some]
 

@@ -55,10 +55,12 @@ def altered (n : Nat) (f : String → String) : List (String × List String) →
 #guard mismatches x86Proven (x86Proven ++ x86Proven.drop 1) ≠ []
 #guard mismatches armProven [] ≠ []
 
-/-- Whether an entry's paths are still its certificate's in other code or at another size. -/
-def armAgrees (code : List AArch64.Fun) (size : Nat → Nat := id) (e : String := "kem_message") : Bool :=
+/-- Whether an entry's paths are still its certificate's in other code, at
+another size or with another room for its stack. -/
+def armAgrees (code : List AArch64.Fun) (size : Nat → Nat := id) (e : String := "kem_message")
+    (room : Nat := (AArch64.entries.lookup e).getD 0) : Bool :=
   (AArch64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
-    paths (AArch64.step code) 4 { fn := f } == some (g.paths.map (·.map fun
+    paths (AArch64.step code g.size room) 20 { fn := f } == some (g.paths.map (·.map fun
       | .wipe b o (.const n) => .wipe b o (.const (size n))
       | other => other))
 
@@ -79,7 +81,58 @@ def armWith (f : AArch64.Fun → AArch64.Fun) : List AArch64.Fun := AArch64.code
 #guard !armAgrees (armWith fun f => { f with relocs := [{ AArch64.tail 4 AArch64.zeroName with addend := 4 }] })
 #guard !armAgrees (armWith fun f => { f with relocs := [AArch64.tail 4 "rind::low::aarch64::cpu::other"] })
 
-def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 40) (e : String := "kem_message") : Bool :=
+/-! ### AArch64 frames -/
+
+/-- Whether an entry still agrees with the word at `i` replaced by `w`. -/
+def armSet (e : String) (words : List (Nat × Nat)) (relocs : List Rind.AArch64.Reloc → List Rind.AArch64.Reloc := id) : Bool :=
+  armAgrees (e := e) <| AArch64.code.map fun g => if g.name ≠ "drop_" ++ e then g else
+    { g with words := words.foldl (fun ws (i, w) => ws.set i w) g.words, relocs := relocs g.relocs }
+
+#guard AArch64.framed.all fun e => armSet e []
+-- Less stack than the frame, and none.
+#guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := 24)
+#guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := 0)
+-- stp x29, x30, [sp, #-16]!; stp without writeback, and of w29 and w30; x30 not saved.
+#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa9bf7bfd)]
+#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa93e7bfd)]
+#guard !armSet "slh_dsa_sha2_128f" [(0, 0x29be7bfd)]
+#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa9be77fd)]
+-- str x19 over x30's slot, over the caller's stack, and nowhere.
+#guard !armSet "slh_dsa_sha2_128f" [(1, 0xf90007f3)]
+#guard !armSet "slh_dsa_sha2_128f" [(1, 0xf90013f3)]
+#guard !armSet "slh_dsa_sha2_128f" [(1, 0x910003fd)]
+-- The value's address in x8 across the call, and from x20.
+#guard !armSet "slh_dsa_sha2_128f" [(3, 0xaa0003e8), (7, 0xaa0803e0)]
+#guard !armSet "slh_dsa_sha2_128f" [(7, 0xaa1403e0)]
+-- add x0, x0, #63; mov w1, #33, which leaves a gap or passes the value; add x0, x0, #64, lsl #12.
+#guard !armSet "slh_dsa_sha2_128f" [(4, 0x9100fc00)]
+#guard !armSet "slh_dsa_sha2_128f" [(5, 0x52800421)]
+#guard !armSet "slh_dsa_sha2_128f" [(4, 0x91410000)]
+-- The second wipe short, and gone.
+#guard !armSet "slh_dsa_sha2_128f" [(8, 0x528007e1)]
+#guard !armSet "slh_dsa_sha2_128f" [(11, 0xd65f03c0)] (·.take 1)
+-- The first call as a branch, with a branch's relocation, to another symbol, and gone.
+#guard !armSet "slh_dsa_sha2_128f" [(6, 0x14000000)]
+#guard !armSet "slh_dsa_sha2_128f" [] fun rs => AArch64.tail 24 AArch64.zeroName :: rs.drop 1
+#guard !armSet "slh_dsa_sha2_128f" [] fun rs => AArch64.call 24 "rind::low::aarch64::cpu::other" :: rs.drop 1
+#guard !armSet "slh_dsa_sha2_128f" [(6, 0x910003fd)] (·.drop 1)
+-- ldr x20, and x19 from a slot never written and from x30's; ldp of 16, and with x29 and x30 swapped.
+#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf9400bf4)]
+#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf9400ff3)]
+#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf94007f3)]
+#guard !armSet "slh_dsa_sha2_128f" [(10, 0xa8c17bfd)]
+#guard !armSet "slh_dsa_sha2_128f" [(10, 0xa8c277fe)]
+-- The outer drop, which wipes the end of the key pair, called twice, or not at all.
+#guard !armSet "ed25519" [] fun rs => rs.map ({ · with sym := (rs.headD (AArch64.tail 0 "")).sym })
+#guard !armSet "ed25519" [(4, 0x910003fd)] (·.drop 1)
+-- The tag tested where no wipe reached it, cbnz for cbz, and cbz past x19's reload.
+#guard !armSet "aes" [(4, 0x910003fd)] (·.drop 1)
+#guard !armSet "aes" [(6, 0x350000a8)]
+#guard !armSet "aes" [(6, 0x340000c8)]
+
+/-! ### x86_64 -/
+
+def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 80) (e : String := "kem_message") : Bool :=
   (X86_64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
     paths (X86_64.step code g.size) fuel { loc := .fn f 0 } == some g.paths
 
@@ -109,6 +162,43 @@ def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (·.map fun op => if 
 #guard !x86Agrees (x86Swap (.je (.here 1)) (.je (.here 2)))
 #guard !x86Agrees (x86Swap (.jmp (.sym X86_64.avx2)) (.jmp (.sym "rind::other")))
 
+/-- Whether an entry still agrees with its body rewritten. -/
+def x86Edit (e : String) (f : List X86_64.Op → List X86_64.Op) : Bool :=
+  x86Agrees (e := e) <| X86_64.code.map fun g => if g.name = "drop_" ++ e then { g with body := f g.body } else g
+
+/-- The same with the instructions `a` replaced by `b`. -/
+def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
+  x86Edit e fun body => body.flatMap fun op => if op = a then b else [op]
+
+#guard ["aes_ctr", "ed25519", "slh_dsa_sha2_128f"].all fun e => x86Edit e id
+#guard !x86Agrees X86_64.code (e := "slh_dsa_sha2_128f") (fuel := 20)
+-- The first wipe a byte early, short, and past the value.
+#guard !x86Set "slh_dsa_sha2_128f" (.add .rdi 64) [.add .rdi 63]
+#guard !x86Set "slh_dsa_sha2_128f" (.imm .rsi 32) [.imm .rsi 31]
+#guard !x86Set "slh_dsa_sha2_128f" (.imm .rsi 32) [.imm .rsi 33]
+-- The second wipe short, and gone.
+#guard !x86Set "slh_dsa_sha2_128f" (.imm .rsi 64) [.imm .rsi 63]
+#guard !x86Set "slh_dsa_sha2_128f" (.jmpReg .rax) [.ret]
+-- A call through another symbol's entry, through a register without one, and gone.
+#guard !x86Set "slh_dsa_sha2_128f" (.loadGot .r14 X86_64.zeroName) [.loadGot .r14 "rind::other"]
+#guard !x86Set "slh_dsa_sha2_128f" (.callReg .r14) [.callReg .r15]
+#guard !x86Set "slh_dsa_sha2_128f" (.callReg .r14) []
+-- The value's address in `rcx` across the call, and lost.
+#guard !x86Edit "slh_dsa_sha2_128f" (·.map fun | .mov .rbx .rdi => .mov .rcx .rdi | .mov .rdi .rbx => .mov .rdi .rcx | op => op)
+#guard !x86Set "slh_dsa_sha2_128f" (.mov .rdi .rbx) []
+-- `detect_once` called off the ABI's stack alignment, and with more stack than `Env.stack` allows.
+#guard !x86Edit "slh_dsa_sha2_128f" (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
+#guard !x86Edit "slh_dsa_sha2_128f" (·.flatMap fun | .push .rax => [.push .rax, .push .rax, .push .rax] | .free => [.free, .free, .free] | op => [op])
+-- The caller's registers restored in the wrong order, and one not.
+#guard !x86Edit "slh_dsa_sha2_128f" (·.map fun | .pop .rbx => .pop .r14 | .pop .r14 => .pop .rbx | op => op)
+#guard !x86Set "ed25519" (.pop .rbx) [.free]
+-- A return address popped as the caller's register, and a quadword left above one.
+#guard !x86Set "ed25519" (.pop .rbx) []
+#guard !x86Set "ed25519" (.pop .rbx) [.pop .rbx, .push .rbx]
+-- The tag tested where no wipe reached it, and the branch on it backwards.
+#guard !x86Set "aes" (.callGot (X86_64.dropOf "rind::low::x86_64::aes::AesKey" 0).name) []
+#guard !x86Set "aes" (.je (.here 0)) [.jne (.here 0)]
+
 /-! ### Accessors -/
 
 #guard [aarch64Enums, x86_64Enums].all fun es => es.map (fun e => (e.name, e.variants.length)) = [("key_pair", 20)]
@@ -116,7 +206,7 @@ def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (·.map fun op => if 
 /-- Whether the Ed25519 accessor's paths find its variant, changed as `f` says, in other code. -/
 def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk) : Bool :=
   aarch64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v => let (e, v) := f e v
-    (explore (AArch64.step []) 4 { fn := { name := "", words } }).any (v.found e)
+    (explore (AArch64.step [] e.size 0) 4 { fn := { name := "", words } }).any (v.found e)
 
 #guard armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
 -- cmp w8, #4, and cmp w8, #259, whose low byte is 3.
@@ -170,6 +260,7 @@ def x86Finds (body : List X86_64.Op) (size : Nat → Nat := id) : Bool :=
 a relocation reaches, and `at_<offset>` for a label. -/
 def named (labels : Nat → Option Nat) : X86_64.Op → X86_64.Op
   | .load _ => .load "sym" | .jmpGot _ => .jmpGot "sym" | .call _ => .call "sym"
+  | .callGot _ => .callGot "sym" | .loadGot d _ => .loadGot d "sym"
   | .je t => .je (target t) | .jne t => .jne (target t) | .jmp t => .jmp (target t)
   | op => op
 where
@@ -227,14 +318,21 @@ def expected (code : List X86_64.Fun) : Except String (List Nat × List (Nat × 
       bytes := bytes ++ bs
   return (bytes, rows.reverse)
 
-/-- The text and directive to compare. Kraken's parser reads no indirect jump,
-so it reads the operand of one as a push's. -/
-def readable : String × Directive → Except String (String × Directive)
-  | (text, .instr (.regular .W64 .W64 (.jmp (.mem a)))) =>
-    if text.startsWith "jmpq *" then
-      .ok ("pushq " ++ (text.drop 6).toString, .instr (.regular .W64 .W64 (.push (.regOrMem (.mem a)))))
-    else .error s!"{text} is not an indirect jump"
-  | (text, want) => if text.contains '*' then .error s!"{text} is not {repr want}" else .ok (text, want)
+/-- Whether an instruction jumps or calls through a register or memory. -/
+def indirect : Directive → Bool
+  | .instr (.regular _ _ (.jmp t)) | .instr (.regular _ _ (.call t)) => !(t matches .rel _)
+  | _ => false
+
+/-- The text as Kraken's parser reads it, which marks no indirect jump or call:
+LLVM's `*` goes, from exactly the instructions that should have one. -/
+def readable (text : String) (want : Directive) : Except String String :=
+  if (text.splitOn " *").length = (if indirect want then 2 else 1) then .ok (text.replace " *" " ")
+  else .error s!"{text} is not {repr want}"
+
+#guard (readable "callq *%r14" ((X86_64.Op.callReg .r14).directive "")).toOption = some "callq %r14"
+-- A direct call for an indirect one, and the reverse.
+#guard (readable "callq sym" ((X86_64.Op.callGot "sym").directive "")).toOption = none
+#guard (readable "callq *GOT.sym(%rip)" ((X86_64.Op.call "sym").directive "")).toOption = none
 
 def disassemble (tools : System.FilePath) (bytes : List Nat) : IO (List (Nat × String)) :=
   IO.FS.withTempDir fun dir => do
@@ -251,7 +349,7 @@ def readBack (tools : System.FilePath) (code : List X86_64.Fun) : IO Nat := do
   let found ← disassemble tools bytes
   unless found.map (·.1) = rows.map (·.2.1) do throw <| IO.userError "LLVM finds other instructions in the drop glue"
   let pairs ← IO.ofExcept <| (rows.zip found).mapM fun ((base, _, stop, rel, want), (_, text)) => do
-    readable (← symbolic base stop rel text, want)
+    return (← readable (← symbolic base stop rel text) want, want)
   let directives ← Kraken.X64.Parser.parse ("\n".intercalate (pairs.map (·.1)) ++ "\n")
   unless directives.length = pairs.length do throw <| IO.userError "Kraken reads another number of instructions"
   for (text, want) in pairs, got in directives do
