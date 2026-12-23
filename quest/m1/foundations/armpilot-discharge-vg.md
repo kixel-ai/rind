@@ -42,7 +42,10 @@ reach `Exec` through other rules, such as AES-GCM through `aesgcm` and `vpaes`.
 **Remains**
 
 1. Move the other `aapcs64_call` rules in `Rind/Aarch64/Abi.lean` onto Sail
-   runs, a family per PR:
+   runs, a family per PR (preserving `#check_spec_boundary` entry and output
+   satisfiability witnesses per [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md)
+   and coordinating with `Aapcs64` `CallDesc` in
+   [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)):
    - `aesgcm` is call-free, so change its `abi.Call` to `SailCall` and prove a
      `SailContract` with `sailContract`, as `PointSelectSail.lean` does. Its
      callers' `#print axioms` pins then become `#bv_axioms`. The lift also brings
@@ -60,9 +63,18 @@ reach `Exec` through other rules, such as AES-GCM through `aesgcm` and `vpaes`.
      `_emitted` theorems.
 2. Once no rule reads `Exec`, update the compiled foundation classifier after
    [statement-level classification](/quest/m1/foundations/statement-level-trust-and-burndown.md)
-   lands. Keep the existing marks until then.
+   lands (earning `✓` also requires spec grounding from
+   [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
+   hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
+   [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md);
+   Sail leakage claims feed the separate constant-time badge/column in
+   [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
+   Keep the existing marks until then.
 
 ## Related
 
-- [Classify proof marks from statement-level dependencies](/quest/m1/foundations/statement-level-trust-and-burndown.md) - owns the classifier the last slice updates
+- [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - owns the classifier the last slice updates
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end
+- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `Aapcs64` `CallDesc` over `SailRun`/`SailBlock`
+- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every `aapcs64_call` constructor carries entry and output satisfiability witnesses
+- [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - consumes Sail leakage proofs for the separate constant-time column

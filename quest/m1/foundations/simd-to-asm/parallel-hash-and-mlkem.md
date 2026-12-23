@@ -19,6 +19,8 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - [SHA-1 is proven on every x86_64 and aarch64 tier and the portable backend](/quest/m3/verified/sha1.md) - proves the replaced SHA-1 assembly routines without needing `Simd.lean`/`Neon.lean`
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds x86_64 Lean ISA semantics for `✓`
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 Lean ISA semantics for `✓`
+- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - supplies `CallDesc` for remaining assembly bindings
+- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - enforces entry and output satisfiability witnesses
 
 ### Progress
 
@@ -52,10 +54,13 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 ### Remains
 
 - Replace x86_64 multi-way Keccak and the eight-way ML-KEM sampler
-  intrinsics with proven assembly and retire the corresponding models.
+  intrinsics with proven assembly (bound via `SysV` `CallDesc` from
+  [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)
+  with `#check_spec_boundary` entry/output satisfiability witnesses rather than
+  new bespoke `*Binding.lean` files) and retire the corresponding models.
   Four-way SHAKE256 still needs its word packing and AVX-512 VL rounds.
-- Replace the x86_64 SHA-NI compressor and register-padded finish together.
-  Passing a stack-padded block to aws-lc slowed 32-byte SHA-1 by 36% and
-  64-byte SHA-1 by 14% in paired measurements, above the 3% budget.
-- Prove the imported x86_64 and AArch64 SHA-1 assembly routines against the
-  FIPS 180-4 specification and retire the remaining SHA-1 hand-model witness.
+- Replace the x86_64 SHA-NI compressor and register-padded finish intrinsics
+  with assembly (passing a stack-padded block to aws-lc slowed 32-byte SHA-1 by
+  36% and 64-byte SHA-1 by 14% in paired measurements, above the 3% budget).
+  Leave the FIPS 180-4 SHA-1 assembly correctness proofs to cold-tier
+  [sha1](/quest/m3/verified/sha1.md) rather than pulling `m3` proofs into `m1`.

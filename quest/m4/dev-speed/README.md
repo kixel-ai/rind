@@ -4,7 +4,7 @@
 
 After every remaining `m0` child quest merges, verify and record the end-to-end before-and-after CPU time, wall time, and peak RSS across `just check`, `just ci`, and both merge-queue jobs (`Queue build / Build` on x86_64 and `Queue build / Build aarch64 Linux`) with zero loss of test, lint, or proof coverage. Post-extraction `rind-low` evaluation (and any further crate splitting or pre-assembled object packing) is deferred to `m4` alongside [extract-rind-low](/quest/m4/extract-rind-low.md).
 
-Non-goals: duplicating `quest.toml` task caching (quest-task-cache), ARM64 `mbx` rollout, or release-gate sharding ([release-checks-speed](/quest/m1/release-checks-speed.md)); changing `rind`'s public crate API; weakening constant-time or formal proof checks.
+Non-goals: duplicating `quest.toml` task caching (quest-task-cache), ARM64 `mbx` rollout, or release-gate sharding ([release-checks-speed](/quest/m4/release-checks-speed.md)); changing `rind`'s public crate API; weakening constant-time or formal proof checks.
 
 ## Plan
 

@@ -28,4 +28,4 @@ On the first release push, use the landed SHA, even if a later commit is already
 
 ## Related
 
-- [release-gate](/quest/m0/release-checks/release-gate.md) - will eventually delete these PR lookups once its stable-branch prerequisites land
+- [release-gate](/quest/m4/release-checks/release-gate.md) - will eventually delete these PR lookups once its stable-branch prerequisites land

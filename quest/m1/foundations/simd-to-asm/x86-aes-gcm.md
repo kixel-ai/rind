@@ -23,10 +23,19 @@ table views used by the remaining loop models are isolated in the
 quote-checked, unaudited `VaesInitBinding.lean`.
 
 The AES-NI, PCLMULQDQ GHASH, and SSE2 bitsliced kernels still need assembly,
-proofs, and benchmarks. Isolate the atomic cache in `LazyVgKey` to retire
-`VgAesGcmModel.lean` along with the remaining intrinsic models.
+proofs, and benchmarks; sequence hot TLS 1.3 AES-NI and PCLMULQDQ GHASH slices
+ahead of the cold fallback SSE2 bitsliced `aes_nohw` path, and bind remaining
+kernels via `SysV` `CallDesc` ([generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md))
+with `#check_spec_boundary` entry and output satisfiability witnesses
+([abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md))
+rather than adding more bespoke `*Binding.lean` files. Isolate the atomic cache
+in `LazyVgKey` (coordinating with [discharge-tls13-assumptions/aead](/quest/m1/foundations/discharge-tls13-assumptions/aead.md))
+to retire `VgAesGcmModel.lean` along with the remaining intrinsic models.
 
 ## Related
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds the x86_64 Lean ISA semantics for `✓`
 - [Port x86_64 AES HOL Light proofs to Lean](/quest/m3/verified/hol-light-to-lean/x86-aes.md) - coordinates x86_64 AES Lean ISA coverage
+- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces `VaesInitBinding.lean` and supplies `SysV` `CallDesc` for remaining slices
+- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - enforces entry and output satisfiability witnesses
+- [Discharge open assumptions on AES-GCM and ChaCha20-Poly1305 theorems](/quest/m1/foundations/discharge-tls13-assumptions/aead.md) - coordinates `LazyVgKey` isolation

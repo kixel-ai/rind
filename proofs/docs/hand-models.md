@@ -1,6 +1,6 @@
 # Hand models
 
-The hand models [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md)
+The hand models [the hand-model quest](/quest/m4/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
 `HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`,

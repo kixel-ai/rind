@@ -10,12 +10,9 @@ for every partition on armv7 and both portable widths.
 Decided 2026-12-14 (afk, /quest-afk): instantiate the shared incremental
 proof here so the hot tiers can land in m2 ahead of the cold tiers.
 
-The shared proof now covers every x86_64 and aarch64 tier.
+The shared proof now covers every x86_64 and aarch64 tier (using Aeneas-translated `State` from PR #2390 with only one-line key-borrow shims in `AeadDispatch`).
 
-Compose the quote-checked API and partial-block invariant with each tier's
-CTR and GHASH proofs. Keep cumulative lengths independent of slice size
-on 32-bit targets. Pin the API axioms and extend the proof ledger and
-sealer benchmark coverage.
+Compose the Aeneas-translated `State` (avoiding computing hand models; any minimal non-computing key-borrow shim reached by `✓` is hash-pinned in `HUMAN_REVIEWED_FOUNDATIONS`) and partial-block invariant with each tier's CTR and GHASH proofs. Keep cumulative lengths independent of slice size on 32-bit targets. Pin the API axioms and extend the proof ledger and sealer benchmark coverage (note armv7 rows stay `?` until an audited AArch32 ISA exists).
 
 ## Required
 

@@ -15,12 +15,12 @@ Decided 2026-12-05 (maintainer, `/quest-run`, [kixel-ai/rind#1168](https://githu
   - commits touching callers or tests reaching that code (`git log -G '<function name>'`, crate `tests/`, and the file's own test module);
   - for a stale `admin/coverage.allow` entry, commits changing the function or its callers.
 - Map commits to PRs via squash-commit `(#N)` subjects. Treat every history match (even a lone candidate) as a lead, never a verdict: a gap is *attributed* only after same-host before/after confirmation, and otherwise stays *unattributed* with candidates listed. If the last passing run's tier artifacts expired, say so and report every gap as *unattributed*.
-- Target the final workflow layout once [one-nightly](/quest/m0/nightly-green/one-nightly.md) makes `coverage` a reusable suite under `nightly.yml` (reading the newest passing `nightly.yml` coverage gate, or `coverage.yml` before that). Keep `contents: read` and upload a `coverage-blame` artifact (Markdown + JSON) on gate failure.
+- Target the final workflow layout once [one-nightly](/quest/m4/nightly-green/one-nightly.md) makes `coverage` a reusable suite under `nightly.yml` (reading the newest passing `nightly.yml` coverage gate, or `coverage.yml` before that). Keep `contents: read` and upload a `coverage-blame` artifact (Markdown + JSON) on gate failure.
 - Test `blame` against a fixture cut from [kixel-ai/rind#1168](https://github.com/kixel-ai/rind/pull/1168) (`run 46092106690` and the last green run before it): verify it lists `#1053`, `#1047`, and `#1102` as candidates, lists or marks *unattributed* `#1054`, `#1139`, `#1142`, and `#1032`, and never names a PR outside `<last green>..<failing>`.
 
 ## Required
 
-- [one-nightly](/quest/m0/nightly-green/one-nightly.md) - settles the `nightly.yml` artifact layout that `blame` reads
+- [one-nightly](/quest/m4/nightly-green/one-nightly.md) - settles the `nightly.yml` artifact layout that `blame` reads
 
 ## Closes
 

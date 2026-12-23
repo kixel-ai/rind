@@ -17,7 +17,7 @@ Checked baseline at PR `#2494` (`98532e433`): the remaining TLS 1.3 rows already
 Apply discharges across every TLS 1.3 family in strict order of preference:
 1. **Compose in Lean**: pin a closed theorem with the assumption already supplied so Lean's kernel checks the match (precedent: `rsaPrecomputeRuns` and `rsaPrecomputeClosed` in `proofs/Rind/Aarch64/VgRsaAudit.lean:21`, keeping VG proofs in audit modules per `admin/prove:5622`).
 2. **Pin the constructor theorem** that establishes a key or state invariant.
-3. **Reduce CPU-only assumptions** to reviewed `ENVIRONMENT` checks in `admin/lean_foundations.py` (never listing claims about code or bypassing non-Linux target guards).
+3. **Reduce CPU-only assumptions** to reviewed `ENVIRONMENT` checks in `admin/lean_foundations.py` (never listing claims about code or bypassing non-Linux target guards; once [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) lands, `admin/lean_foundations.py` is CODEOWNERS-protected and any non-upstream Lean definitions referenced by `ENVIRONMENT`/`INPUT_PRECONDITIONS` in a `✓` statement closure are hash-pinned in `HUMAN_REVIEWED_FOUNDATIONS`).
 4. **Use `INPUT_PRECONDITIONS`** only for documented caller limits (such as armv7's `JointInputs`), preserving `#2494`'s refusal of code claims there.
 
 Once every child quest merges, this final PR:
@@ -43,4 +43,5 @@ Once every child quest merges, this final PR:
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - replaces per-routine VG contracts under shared ABI rules
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 ISA foundations separately
 - [Thin non-SIMD LLM-written Rust hand-models and fuzz remaining models against Rust](/quest/m1/foundations/thin-rust-hand-models.md) - retires remaining non-SIMD hand-models such as `KemModel`
-- [Every hand model of untranslated Rust is retired](/quest/m2/verified/aeneas-fn-pointers.md) - retires `Held` and `Entry.new_secret` assumptions (`aeneas-fn-pointers.md:37`)
+- [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - retires `Held` and `Entry.new_secret` assumptions (`aeneas-fn-pointers.md:37`)
+- [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - protects `ENVIRONMENT` and `INPUT_PRECONDITIONS` under CODEOWNERS and `HUMAN_REVIEWED_FOUNDATIONS`

@@ -4,7 +4,7 @@
 
 The pinned `p256_ecdsa_sign` and `p384_ecdsa_sign` theorems behind TLS 1.3 P-256 and P-384 ECDSA rows in `benchmarks/verified.toml` (`x86_64`, `aarch64`, and `armv7`) leave no open `Drbg` or `DrawsAt` assumption under `#2494`'s checker, without loosening the checker.
 
-Non-goals: P-521 ECDSA rows (out of TLS 1.3 scope; reuse the same helper only if zero-cost), or retiring `Held` / `Entry.new_secret` (tracked in [aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md)).
+Non-goals: P-521 ECDSA rows (out of TLS 1.3 scope; reuse the same helper only if zero-cost), or retiring `Held` / `Entry.new_secret` (tracked in [aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
 
 ## Plan
 
@@ -26,4 +26,4 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
 
 ## Related
 
-- [Every hand model of untranslated Rust is retired](/quest/m2/verified/aeneas-fn-pointers.md) - notes `drbg_spec` discharge and tracks `Held` / `Entry.new_secret`
+- [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - notes `drbg_spec` discharge and tracks `Held` / `Entry.new_secret`

@@ -45,6 +45,6 @@ Measured 2026-12-21 baseline on `main` (post-[kixel-ai/rind#2428](https://github
 
 ## Related
 
-- [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, and hash-pinned human review for tiny specs and minimal ABI axioms](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - protects `admin/lean-reviewed`, `admin/lean_foundations.py`, and evidence files once narrowed
-- [Classify per-target spec glue under the strict spec-foundation rule](/quest/m1/foundations/per-target-spec-glue.md) - classifies statement-level definitions in `Rind.<arch>.*`
+- [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - protects `admin/lean-reviewed`, `admin/lean_foundations.py`, and evidence files and upgrades module-level `admin/lean-reviewed` to per-declaration `HUMAN_REVIEWED_FOUNDATIONS`
+- [Classify per-target spec glue and computing hand models under the unified inventory](/quest/m1/foundations/per-target-spec-glue.md) - classifies statement-level definitions in `Rind.<arch>.*`
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - isolates statement-level definitions from proof scripts on disk

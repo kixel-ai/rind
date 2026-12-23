@@ -1,8 +1,8 @@
-# [L] armv7's AES block, AES-CTR, and AES-CBC rows earn the ✓
+# [L] armv7's AES block, AES-CTR, and AES-CBC rows are proven and registered at ?
 
 ## Goal
 
-`benchmarks/verified.toml` carries armv7 entries for the AES block and AES-CTR row (`cipher::Aes`, `cipher::AesCtr`, and AES header protection) and the AES-CBC row, so the report's armv7 cells show the ✓: `cipher::Aes`, `AesCtr`, `AesCbcEncryptingKey`, and `AesCbcDecryptingKey` are proven on armv7 down to every tier's routines, as x86_64's and aarch64's `Rind/<Arch>/AesModesApi.lean` prove theirs.
+`benchmarks/verified.toml` carries armv7 entries (`status = "assumed"`, `?`, because armv7's crypto-extension and NEON assembly proofs rest on Rind's unaudited AArch32 HOL Light ISA extension) for the AES block and AES-CTR row (`cipher::Aes`, `cipher::AesCtr`, and AES header protection) and the AES-CBC row: `cipher::Aes`, `AesCtr`, `AesCbcEncryptingKey`, and `AesCbcDecryptingKey` are proven on armv7 down to every tier's routines, as x86_64's and aarch64's `Rind/<Arch>/AesModesApi.lean` prove theirs.
 
 ## Plan
 
@@ -12,8 +12,7 @@ On the crypto extension and NEON, `Rind/Armv7/AesModes.lean` proves `cipher::Aes
 
 - **No NEON.** Remove the opaque declarations for `low::portable::aes_ctr::apply`, `aes_cbc::encrypt` and `decrypt`, and `AesDecKey::decrypt_block` from `Rind/Armv7/Aes/FunsExternal.lean`, and connect the shared lane proofs from [aes-nohw-lanes](/quest/m3/verified/aes-nohw-lanes.md) into `Rind/Armv7/AesModes.lean`.
 - Then widen `ModeKeyIs`, `ModeDecKeyIs`, `CpuAsm`, and `RunsAesAsm` in `AesModes.lean` to the portable tier, as `Rind/Armv7/AesGcm.lean`'s `RunsAesGcm` covers all three, which widens the API theorems with them.
-- Add the two `verified.toml` entries with their proof strings and links. The CBC rows time the padded calls, so their entry must name `rind.armv7.aes_cbc_encrypt_vec_spec` and `rind.armv7.aes_cbc_decrypting_key_decrypt_spec`, not only the whole-block theorems. No CBC key-setup entry's `since` may predate `cf2c81cd9` ([kixel-ai/rind#2315](https://github.com/kixel-ai/rind/pull/2315)), which rewrote `expand_dec_key`; date each entry from the last change to the code its theorems cover, including the lane port.
-- No audited spec covers the other counter widths, AES-192 CTR, CBC, or PKCS#7 padding yet ([aes-modes](/quest/m2/tcb/spec-grounding/aes-modes.md)), so the cells that state through them stay at `?`.
+- Add the two `verified.toml` entries as `status = "assumed"` (`?`, citing Rind's unaudited AArch32 HOL Light ISA extension as well as any ungrounded CTR/CBC/PKCS#7 specs in [aes-modes](/quest/m2/tcb/spec-grounding/aes-modes.md)) with their proof strings and links. The CBC rows time the padded calls, so their entry must name `rind.armv7.aes_cbc_encrypt_vec_spec` and `rind.armv7.aes_cbc_decrypting_key_decrypt_spec`, not only the whole-block theorems. No CBC key-setup entry's `since` may predate `cf2c81cd9` ([kixel-ai/rind#2315](https://github.com/kixel-ai/rind/pull/2315)), which rewrote `expand_dec_key`; date each entry from the last change to the code its theorems cover, including the lane port.
 
 ## Required
 

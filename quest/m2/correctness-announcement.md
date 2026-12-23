@@ -24,6 +24,8 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ gate the announc
 
 - [Every rind path is proven, with the smallest trust base](/quest/m2/verified/README.md) - every remaining hot tier of x86_64 and aarch64 proven, which is as far as the post's claim goes
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - completes hot-tier RSA proofs
-- [Maintainer reviews and hash-pins the foundations of today's three ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - ensures published `✓` marks have signed human review
+- [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) - finishes aarch64 hostile-input panic-freedom coverage behind Rind's `✓` Rust panic-freedom claim
+- [Rerun upstream HOL Light proofs for every HOL axiom under ✓](/quest/m1/foundations/rerun-upstream-hol-proofs.md) - replays every upstream HOL Light proof under `✓` locally
+- [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - ensures published `✓` marks have signed human review
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - publishes the exact theorem and reviewed axioms behind every `✓`
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - ensures green scheduled replays and unambiguous functional vs. constant-time marks before announcing

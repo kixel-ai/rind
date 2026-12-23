@@ -18,7 +18,7 @@ No audited upstream spec covers these entries in HACL* `f557259007db`, aws-lc-ve
   - `Rind.GcmSpec`'s `rind.vale.gcmDecryptTrunc` (SP 800-38D truncated GCM tags; Vale and aws-lc-verification prove full 16-byte tags only).
   - `Rind.Exec.AesKw`'s `rind.vale.kwAE`, `kwAD`, `kwpAE` and `kwpAD`, with W and its inverse, for AES-128 and AES-192, and for AES-256 KWP ciphertexts of `2^32` bytes or more. `Rind.CryptolAesKwEq` grounds the rest of AES-256 as `kwAE256`, `kwAD256`, `kwpAE256` and `kwpAD256`, in the cryptol-specs aws-lc-verification proves aws-lc against, which fix AES-256.
 
-When an audited upstream spec appears for any item above, transliterate it as `Rind.HaclAes` and `Rind.CryptolAesKw` are, split out only its exact audited domain by name, taking a proof of its inputs (as `kwAE256` and `aesCtr128` do), and prove that slice equal. Until externally grounded or (for the eligible tiny specs above) signed off in `HUMAN_REVIEWED_FOUNDATIONS`, every path stated through these specs stays `?`.
+When a publicly maintained upstream spec with named human reviewers appears for any item above, prefer verbatim vendored Lean or transliterate it (as `Rind.HaclAes` and `Rind.CryptolAesKw` are, with transitive-closure hash-pinned CODEOWNERS sign-off under `HUMAN_REVIEWED_FOUNDATIONS` `transliterated-spec` before unblocking `✓`), split out only its exact audited domain by name, taking a proof of its inputs (as `kwAE256` and `aesCtr128` do), and prove that slice equal. Until externally grounded (and hash-pinned if transliterated) or (for the eligible tiny specs above) signed off in `HUMAN_REVIEWED_FOUNDATIONS`, every path stated through these specs stays `?`.
 
 ## Hosts
 

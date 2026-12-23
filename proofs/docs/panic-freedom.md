@@ -39,7 +39,7 @@ stated within that constructor's post, for every key it returns.
   X-Wing ciphertexts, encapsulation keys, and decapsulation, over
   `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
   returning are hypotheses until
-  `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
+  `quest/m4/aeneas-fn-pointers.md` lands; ML-DSA public
   keys, alone and from SPKI, one-shot verification, streaming verification
   with no limit on the combined length of the chunks, expanded secret keys
   and PKCS#8 key pairs; and SLH-DSA verification;

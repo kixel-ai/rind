@@ -2,7 +2,7 @@
 
 ## Goal
 
-The maintainer writes and publishes a blog post saying that ML-KEM-1024 and ML-DSA-87, CNSA 2.0's key-establishment and signature algorithms, are formally verified and faster than aws-lc-rs in rind, using the stub and numbers below. Delete this quest once the post is out.
+The maintainer writes and publishes a blog post about ML-KEM-1024 and ML-DSA-87 (CNSA 2.0's key-establishment and signature algorithms) in rind—being careful to match live `benchmarks/verified.toml` status (`?` vs. `✓`) and `AGENTS.md` marketing rules—using the stub and refreshed numbers below. Delete this quest once the post is out.
 
 Non-goals: LMS/HSS and XMSS (rind doesn't implement them); armv7 and the other cold tiers; FIPS validation; an agent drafting the post's prose.
 
@@ -52,9 +52,10 @@ Headings and notes only; the maintainer writes the prose.
 - **How fast**
   - The table above, against aws-lc-rs, libcrux, and OpenSSL.
   - Headline: ML-DSA-87 signing about 2-3× aws-lc-rs, ML-KEM-1024 decapsulation about 2-3×.
-- **What's not proven yet**
-  - ML-DSA's FIPS 204 specification still awaits audit, as does the AArch32 model under armv7's Keccak-f. The x86_64 proofs cover both AVX2 probe results, and armv7 and the portable backend have their own proofs.
-  - Trust base: Aeneas's translation, the hand models of the Params impls and of `ReuseCache`, the AVX-512 intrinsic models, upstream HOL Light theorems taken as axioms. Where a sampling loop never finishes, rind runs forever, as FIPS 203's and FIPS 204's own loops do, with two exceptions: ML-DSA signing stops after its 65535/ℓ attempt limit (above Appendix C's 814) and returns an error, and ML-DSA verification refuses a signature of the wrong length or with an out-of-range `z` before sampling.
+- **Note (`AGENTS.md` marketing rule):** Never name `verified-garbage` in the published blog prose (keep the internal comparison note below for maintainer context only). Re-measure current `main` numbers before publishing (the table above is from 2026-12-06).
+- **What's not proven yet (and trust base)**
+  - Explain clearly why both ML-KEM-1024 and ML-DSA-87 currently carry `?` rather than `✓` (ML-DSA's FIPS 204 spec awaits a publicly maintained upstream spec; ML-KEM-1024's remaining blockers per `admin/lean_dependencies.py --reach`, such as `KemModel` / ungrounded assembly / non-replayed axioms).
+  - State the 2026-12-22 trust-base rules accurately: Rind's `✓` covers functional correctness + Rust panic-freedom (with constant time tracked separately), rests only on publicly maintained upstream foundations with named human reviewers plus transitive-hash-pinned CODEOWNERS-reviewed non-upstream Lean declarations published verbatim on the website, and replays upstream HOL Light proofs locally for every HOL axiom under `✓`. Where a sampling loop never finishes, rind runs forever, as FIPS 203's and FIPS 204's own loops do, with two exceptions: ML-DSA signing stops after its 65535/ℓ attempt limit (above Appendix C's 814) and returns an error, and ML-DSA verification refuses a signature of the wrong length or with an out-of-range `z` before sampling.
 - **Try it**
   - rind-rustls: `kx_group::MLKEM1024`.
   - `rind::ml_dsa::KeyPair<MlDsa87>` for signing.

@@ -17,10 +17,10 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ move from `m1/fo
 **The rule**, added to CONTRIBUTING.md's "Benchmark proof marks". `?²` is still a ?, and counts as one in every share. An operation on any architecture earns it with:
 
 - **Two proofs of the same claim.** The second states what the first states about the operation, proven for every input over the second source. Where a specification is unaudited, each proof uses its own, and a third theorem proves the two definitions equal.
-- **Every unaudited part replaced**: specifications, instruction and memory models, call axioms and Rust models. The two proofs share only audited parts, which need no second source.
+- **Every unaudited part replaced**: specifications, instruction and memory models, call axioms and Rust models. The two proofs share only publicly maintained upstream foundations with named human reviewers and transitive-hash-pinned CODEOWNERS-reviewed non-upstream declarations (`HUMAN_REVIEWED_FOUNDATIONS`), which need no second source.
 - **An independent source.** An importer copies it unchanged from a pinned commit of another project, and neither source derives from the other. A Rind-written adaptation, such as the pilot's two lines, is evidence for the ledger but not a second source.
 - **Tests.** Every instruction form the operation runs passes Rind's cosimulation on a real CPU, or under Intel SDE where no test CPU has it, and is labelled so. Specifications pass published vectors, Rust models the tests against the compiled Rust or CPU, and call axioms `sh/abi-check.sh`.
-- **Composites** (`needs`) take their weakest part's mark, ordered ✓, `?²`, ?, ◐.
+- **Composites** (`needs`) take their weakest part's mark, ordered ✓, `?²`, ?, ◐ (functional correctness + Rust panic-freedom; constant time is tracked in its own badge/column per [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
 
 Say there that no row has the badge and that `admin/bench-report` can't grant it yet, so nobody writes it by hand.
 

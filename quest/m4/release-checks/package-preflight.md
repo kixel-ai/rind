@@ -13,7 +13,7 @@ Every release candidate packages and verifies the entire set of publishable work
 
 ## Required
 
-- [release-gate](/quest/m0/release-checks/release-gate.md) - establishes `release-checks.yml` where this preflight runs on release candidates
+- [release-gate](/quest/m4/release-checks/release-gate.md) - establishes `release-checks.yml` where this preflight runs on release candidates
 
 ## Closes
 
