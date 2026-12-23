@@ -26,8 +26,13 @@ chunks without checking them, since their own chunks check them.
 
 With `--dependencies=<dir>` the audit streams one declaration graph per
 group to <dir>/<n>.jsonl. Only consume it after successful replay. Rows
-give the owning module, declaration, kind and direct dependencies. Keep
-all rows for a name, since imported proofs can differ.
+give the owning module, declaration, kind, the constants its statement (its
+type) names, and those only its body does: a theorem's proof, a
+definition's value, an inductive's constructors and mutual siblings. Keep
+all rows for a name, since imported proofs can differ. With
+`--roots=<file>`, one dotted theorem name per line, those theorems' rows end,
+in the first group that replays each, with what `statementOf` finds the
+statement assumes and concludes.
 
 With `--export-only=<dir>` it skips replay and writes `<dir>/<n>.json` for the `n`th
 group, for `admin/external-kernels`: the group's leaves, which import every
@@ -216,12 +221,459 @@ def isBvAxiom (info : AxiomVal) : Bool := Id.run do
       (.const _ []) := lhs | return false
   return info.levelParams.isEmpty
 
+/-- What a pinned theorem's statement takes for granted, and what it proves.
+`assumes` holds each proposition the statement supposes, and each type of
+data whose values carry a proof. `concludes` holds the propositions it
+proves outright, and `establishes` the uses of this repository's predicates
+its conclusion claims of a result, such as a new key's invariant. -/
+structure Statement where
+  assumes : Array Json := #[]
+  concludes : Array Json := #[]
+  establishes : Array Json := #[]
+
+/-- Looks up a declaration, and whether it is from this repository, whose
+propositions and types `statementOf` reads through. -/
+abbrev Lookup := Name → Option (ConstantInfo × Bool)
+
+/-- Removes `mdata`, which the kernel ignores. -/
+partial def skipMData : Expr → Expr
+  | .mdata _ e => skipMData e
+  | e => e
+
+/-- Whether a term of type `type` is a proposition, reading through type
+synonyms, or none where that is not enough to tell. -/
+partial def ofPropType (find : Lookup) (type : Expr) : Option Bool :=
+  match skipMData type with
+  | .sort l =>
+    let l := l.normalize
+    if l.isZero then some true else if l.isNeverZero then some false else none
+  | .forallE .. => some false
+  | type =>
+    let head := skipMData type.getAppFn
+    if head.isLambda && type.isApp then ofPropType find (head.beta type.getAppArgs) else
+    match head with
+    | .const n us => match find n with
+      | some (.defnInfo d, _) =>
+        ofPropType find ((d.value.instantiateLevelParams d.levelParams us).beta type.getAppArgs)
+      | some (.inductInfo _, _) | some (.opaqueInfo _, _) => some false
+      | _ => none
+    | _ => none
+
+/-- Whether `e`, under binders of the types `ctx` (innermost first), is a
+proposition, or none where its head's declared type does not tell, which
+callers take for one. -/
+partial def isProposition (find : Lookup) (ctx : List Expr) (e : Expr) : Option Bool :=
+  match skipMData e with
+  | .forallE _ d b _ => isProposition find (d :: ctx) b
+  | .letE _ _ v b _ => isProposition find ctx (b.instantiate1 v)
+  | .sort _ | .lit _ => some false
+  | e =>
+    let head := skipMData e.getAppFn
+    -- `headBeta` stops at the first redex, and a `match`'s motive nests them.
+    if head.isLambda && e.isApp then isProposition find ctx (head.beta e.getAppArgs) else
+    let type : Option Expr := match head with
+      | .const n us => (find n).map fun (ci, _) => ci.type.instantiateLevelParams ci.levelParams us
+      | .bvar i => ctx[i]?.map (·.liftLooseBVars 0 (i + 1))
+      | _ => none
+    let result := e.getAppArgs.foldl (init := type) fun t arg =>
+      match t.map skipMData with
+      | some (.forallE _ _ b _) => some (b.instantiate1 arg)
+      | _ => none
+    result.bind (ofPropType find)
+
+/-- An expression as JSON, `depth` binders below the theorem's statement:
+`["v", n]` is the statement's `n`th bound variable, outermost first, and
+`["b", i]` one bound within the expression, `below` binders deep. -/
+partial def exprJson (depth : Nat) (below : Nat) : Expr → Json
+  | .bvar i => if i < below then toJson [toJson "b", toJson i]
+      else toJson [toJson "v", toJson (depth + below - 1 - i)]
+  | .sort l => toJson [toJson "s", toJson (toString l)]
+  | .const n us => toJson [toJson "c", toJson (nameJson n), toJson (us.map toString)]
+  | .app f a => toJson [toJson "a", exprJson depth below f, exprJson depth below a]
+  | .lam _ d b _ => toJson [toJson "l", exprJson depth below d, exprJson depth (below + 1) b]
+  | .forallE _ d b _ => toJson [toJson "p", exprJson depth below d, exprJson depth (below + 1) b]
+  | .letE _ t v b _ => toJson [toJson "t", exprJson depth below t, exprJson depth below v, exprJson depth (below + 1) b]
+  | .lit (.natVal n) => toJson [toJson "n", toJson (toString n)]
+  | .lit (.strVal s) => toJson [toJson "str", toJson s]
+  | .mdata _ e => exprJson depth below e
+  | .proj n i e => toJson [toJson "j", toJson (nameJson n), toJson i, exprJson depth below e]
+  | .fvar _ | .mvar _ => toJson [toJson "?"]
+
+/-- Whether a declared type ends in `Prop`, so its constant is a predicate. -/
+def endsInProp : Expr → Bool
+  | .forallE _ _ b _ => endsInProp b
+  | .mdata _ e => endsInProp e
+  | .sort l => l.normalize.isZero
+  | _ => false
+
+/-- Whether a declared type ends in a universe of data, so its constant is a type. -/
+def endsInSort : Expr → Bool
+  | .forallE _ _ b _ => endsInSort b
+  | .mdata _ e => endsInSort e
+  | .sort l => l.normalize.isNeverZero
+  | _ => false
+
+/-- Whether a declared type ends in Aeneas's `Result`, as every translated
+Rust function's does, so its constant is code rather than a specification. -/
+def endsInResult : Expr → Bool
+  | .forallE _ _ b _ => endsInResult b
+  | .mdata _ e => endsInResult e
+  | e => e.getAppFn.isConstOf `Aeneas.Std.Result
+
+/-- The code each definition leads to, kept across a group's assumptions. -/
+abbrev Codes := Std.HashMap Name NameSet
+
+/-- The code `n` leads to, through every definition of this repository it
+unfolds to, so no name or wrapper hides one. It stops at the code itself, and
+at types and theorems. -/
+partial def codeOf (find : Lookup) (n : Name) : StateM Codes NameSet :=
+  Prod.fst <$> visit 0 {} n
+where
+  -- `none` for code itself.
+  uses (n : Name) : Option (Array Name) :=
+    match find n with
+    | none => none
+    | some (_, false) => some #[]
+    | some (ci, true) => match ci with
+      | .thmInfo _ | .ctorInfo _ => some #[]
+      -- Charon leaves a type it cannot read opaque, or an axiom.
+      | .axiomInfo a => if endsInSort a.type then some #[] else none
+      | .defnInfo d => if endsInResult d.type then none else some d.value.getUsedConstants
+      | .opaqueInfo d => if endsInResult d.type then none else some d.value.getUsedConstants
+      | .inductInfo i => some <| if endsInProp i.type then
+          i.ctors.toArray.flatMap fun c => ((find c).map (·.1.type.getUsedConstants)).getD #[]
+        else #[]
+      | _ => some #[]
+  -- What `n` leads to, and the outermost constant of `path` it leads back to,
+  -- by depth, if any. One that leads back sees only part of its cycle's code
+  -- and keeps nothing. Only an inductive predicate's constructors do.
+  visit (depth : Nat) (path : NameMap Nat) (n : Name) : StateM Codes (NameSet × Option Nat) := do
+    if let some known := (← get)[n]? then return (known, none)
+    if let some above := path.find? n then return ({}, some above)
+    let some next := uses n | do
+      modify (·.insert n (NameSet.empty.insert n))
+      return (NameSet.empty.insert n, none)
+    let mut found : NameSet := {}
+    let mut back := depth
+    for m in next do
+      let (code, above) ← visit (depth + 1) (path.insert n depth) m
+      found := code.foldl NameSet.insert found
+      back := min back (above.getD depth)
+    if back < depth then return (found, some back)
+    modify (·.insert n found)
+    return (found, none)
+
+/-- The constants of this repository through which `e` says something: not
+data types, their constructors and fields, or theorems, which only spell what
+it is about. -/
+def claims (find : Lookup) (e : Expr) : Array Name :=
+  let isData n := match find n with
+    | some (.inductInfo i, _) => !endsInProp i.type
+    | none => false
+    | some (ci, _) => endsInSort ci.type
+  let rec isField : Expr → Bool
+    | .lam _ _ b _ => isField b
+    | .mdata _ e => isField e
+    | .proj n _ (.bvar 0) => isData n
+    | _ => false
+  e.getUsedConstants.filter fun n => match find n with
+    | some (.thmInfo _, _) | some (_, false) => false
+    | some (.ctorInfo c, _) => !isData c.induct
+    -- Lean's own numbering of a type's constructors, which `match` compares.
+    | some (.defnInfo d, _) => !isData n && !isField d.value && !(n matches .str _ "ctorIdx" && isData n.getPrefix)
+    | _ => !isData n
+
+/-- The fields of `args`' instance of a structure or inductive: each
+constructor's binder types past the parameters, with the binders before each. -/
+def fieldsOf (find : Lookup) (i : InductiveVal) (us : List Level) (args : Array Expr) :
+    Array (List Expr × Expr) := Id.run do
+  let mut found := #[]
+  for c in i.ctors do
+    let some (ctor, _) := find c | continue
+    let mut t := ctor.type.instantiateLevelParams ctor.levelParams us
+    for a in args[0:i.numParams] do
+      if let .forallE _ _ b _ := skipMData t then t := b.instantiate1 a
+    let mut before := []
+    while true do
+      let .forallE _ d b _ := skipMData t | break
+      found := found.push (before, d)
+      before := d :: before
+      t := b
+  return found
+
+/-- Whether `type` is one of this repository's own that holds something, whose
+values only its constructors make, unlike a number or an enum. -/
+partial def isOwnType (find : Lookup) (type : Expr) : Bool :=
+  match (skipMData (skipMData type).getAppFn).constName?.bind find with
+  | some (.inductInfo t, true) => t.ctors.any fun ctor =>
+    if let some (.ctorInfo c, _) := find ctor then c.numFields > 0 else false
+  | some (.defnInfo d, true) => isOwnType find d.value
+  | _ => false
+
+/-- The statement's variables, numbered as `exprJson` does, that `e` depends on
+where each variable in scope depends on those `env` gives. -/
+def dependsOn (env : List (List Nat)) (e : Expr) : List Nat :=
+  ((List.range env.length).flatMap fun i => if e.hasLooseBVar i then env[i]?.getD [] else []).eraseDups
+
+/-- What `takenBy` finds: the statement's variables its code takes, and the
+groups that one binder's type ties together. -/
+structure Taken where
+  vars : List Nat := []
+  ties : List (List Nat) := []
+
+/-- Collects the variables that the code a statement concludes something of
+takes, reading through this repository's predicates. Its hypotheses run no
+code for it, but may tie one variable to another, as `m = n` does. A variable
+bound within the conclusion may depend on all that `e` or the call around it
+mentions, and a computation's result on what that computation does. `own`
+holds the statement's variables that only a constructor makes. -/
+partial def takenBy (find : Lookup) (own : List Nat) (env : List (List Nat)) (outright : Bool) (e : Expr) :
+    StateT (Taken × Std.HashSet (Expr × List (List Nat))) (StateM Codes) Unit := do
+  unless outright do
+    let key := (e, if e.hasLooseBVars then env else [])
+    if (← get).2.contains key then return
+    modify fun (t, seen) => (t, seen.insert key)
+  let inner (scope : Expr) (a : Expr) := do
+    let mut a := skipMData a
+    let mut env := env
+    let bound := dependsOn env scope
+    while true do
+      let .lam _ d b _ := a | break
+      takenBy find own env false d
+      env := bound :: env
+      a := skipMData b
+    takenBy find own env false a
+  match e with
+  | .mdata _ e => takenBy find own env outright e
+  | .proj _ _ e => takenBy find own env false e
+  | .letE _ _ v b _ => takenBy find own env outright (b.instantiate1 v)
+  | .forallE _ d b _ =>
+    if outright then
+      let level := env.length
+      let own := if isOwnType find d then level :: own else own
+      let tie := (level :: dependsOn env d).filter (!own.contains ·)
+      modify fun (t, seen) => ({ t with ties := tie :: t.ties }, seen)
+      takenBy find own ([level] :: env) true b
+    else
+      takenBy find own env false d
+      takenBy find own (dependsOn env e :: env) false b
+  | .lam .. => inner e e
+  | .app .. | .const .. =>
+    let head := skipMData e.getAppFn
+    let args := e.getAppArgs
+    if head.isLambda && !args.isEmpty then return ← takenBy find own env outright (head.beta args)
+    if let .const n us := head then
+      if n == ``And && args.size == 2 then
+        for a in args do takenBy find own env outright a
+        return
+      unless (← codeOf find n).isEmpty do
+        if let some (.defnInfo d, true) := find n then
+          if endsInProp d.type then
+            return ← takenBy find own env false ((d.value.instantiateLevelParams d.levelParams us).beta args)
+        modify fun (t, seen) => ({ t with vars := dependsOn env e ++ t.vars }, seen)
+        return
+      if n == `Aeneas.Std.bind || n == `Aeneas.Std.WP.spec then
+        if let some then_ := args.back? then
+          let ran := args.pop.back?.getD then_
+          takenBy find own env false ran
+          return ← inner ran then_
+    else takenBy find own env false head
+    for a in args do inner e a
+  | _ => return
+
+/-- Every variable the code takes, directly or through ties. -/
+partial def Taken.all (t : Taken) : List Nat :=
+  let found := (t.ties.filter (·.any t.vars.contains)).flatten.filter (!t.vars.contains ·)
+  if found.isEmpty then t.vars else { t with vars := found.eraseDups ++ t.vars }.all
+
+/-- Whether `args`, a predicate's, hold a value of this repository's own, and
+nothing else that is in `taken`. Whatever constructs such a value then fits
+the theorem's code to it, whichever other arguments its invariant names. A
+predicate that also ranges over what the code takes says what a routine does
+on some of its inputs. -/
+def isInvariant (find : Lookup) (ctx : List Expr) (below : Nat) (taken : List Nat) (args : Array Expr) : Bool :=
+  let isOwn i := isOwnType find (ctx[i]?.getD (.sort 0))
+  args.any (fun a => if let .bvar i := skipMData a then isOwn i else false) &&
+    (List.range ctx.length).all fun i => !args.any (·.hasLooseBVar i) || isOwn i ||
+      (i ≥ below && !taken.contains (ctx.length - 1 - i))
+
+/-- An assumption `e` as a tree: `expr`, the code it is about, what else it
+claims something through, whether it mentions the statement's variables,
+whether it is an invariant of this repository's own values, and the
+assumptions it stands for, whether it is a predicate of this repository or
+a connective over other propositions, and the `body` of a universal quantifier
+or an implication. `ctx` binds `below` variables of its
+own past the statement's, and `path` holds the predicates being unfolded. -/
+partial def assumption (find : Lookup) (taken : List Nat) (ctx : List Expr) (below : Nat) (path : List Name) (e : Expr) :
+    StateM Codes Json := do
+  let e := skipMData e
+  let head := skipMData e.getAppFn
+  let args := e.getAppArgs
+  if head.isLambda && !args.isEmpty then assumption find taken ctx below path (head.beta args) else
+  let under := assumption find taken
+  let ours := match head with
+    | .const n us => (find n).bind fun (ci, ours) => if ours && endsInProp ci.type then some (n, us, ci) else none
+    | _ => none
+  let parts : Array Json ← match ours with
+    | some (n, us, ci) => if path.contains n then pure #[] else match ci with
+      | .defnInfo d => pure #[← under ctx below (n :: path) ((d.value.instantiateLevelParams d.levelParams us).beta args)]
+      | .inductInfo i => (fieldsOf find i us args).filterMapM fun (before, d) => do
+          let ctx := before ++ ctx
+          if isProposition find ctx d == some false then return none
+          return some (← under ctx (below + before.length) (n :: path) d)
+      | _ => pure #[]
+    -- What a denial denies is no part of what it says.
+    | none => if head.isConstOf ``Not then pure #[] else args.filterMapM fun a => do
+      -- `And`, `Exists`, `match` and the like, whose arguments are propositions.
+      let mut a := skipMData a
+      let mut ctx := ctx
+      let mut bound := 0
+      while true do
+        let .lam _ d b _ := a | break
+        ctx := d :: ctx
+        a := skipMData b
+        bound := bound + 1
+      if a matches .sort _ | .lit _ | .bvar _ then return none
+      if isProposition find ctx a != some true then return none
+      return some (← under ctx (below + bound) path a)
+  let body : List (String × Json) ← match e with
+    | .forallE _ d b _ => pure [("body", ← under (d :: ctx) (below + 1) path b)]
+    | _ => pure []
+  let mut code : NameSet := {}
+  for n in e.getUsedConstants do code := (← codeOf find n).foldl NameSet.insert code
+  return Json.mkObj <| body ++ [
+    ("expr", exprJson (ctx.length - below) below e),
+    ("closed", toJson (!(e.hasLooseBVars && (List.range ctx.length).any fun i => i ≥ below && e.hasLooseBVar i))),
+    ("predicate", toJson (ours.map fun (n, _, _) => nameJson n)),
+    ("value", toJson (ours.isSome && isInvariant find ctx below taken args)),
+    ("claims", toJson ((claims find e).map nameJson)),
+    ("code", toJson (code.toList.map nameJson)),
+    ("parts", .arr parts)]
+
+/-- What the propositions inside `type`, under binders of the types `ctx`,
+claim something through, as a library's subtype or `PLift` holds one. -/
+partial def claimsWithin (find : Lookup) (ctx : List Expr) (type : Expr) : Array Name :=
+  match skipMData type with
+  | .forallE _ d b _ | .lam _ d b _ =>
+    if isProposition find ctx type == some true then claims find type
+    else claimsWithin find ctx d ++ claimsWithin find (d :: ctx) b
+  | .letE _ _ v b _ => claimsWithin find ctx (b.instantiate1 v)
+  | .proj _ _ e => claimsWithin find ctx e
+  | e =>
+    if isProposition find ctx e == some true then claims find e
+    else e.getAppArgs.flatMap (claimsWithin find ctx)
+
+/-- The constants of `type`, the type of some data under binders of the types
+`ctx`, that let its values carry a proof: a predicate it names, what a
+proposition within it claims something through, or an inductive of this
+repository with a field that is one, wherever its fields' types and type
+synonyms lead. -/
+partial def proofCarriers (find : Lookup) (ctx : List Expr) (type : Expr) : StateM NameSet (Array Name) := do
+  let mut found := claimsWithin find ctx type
+  for n in type.getUsedConstants do
+    if (← get).contains n then continue
+    let some (ci, true) := find n | continue
+    modify (·.insert n)
+    -- A theorem proves its proposition rather than supposing it, as an
+    -- array's length does in its type.
+    if ci matches .thmInfo _ then continue
+    if endsInProp ci.type then found := found.push n
+    match ci with
+    | .inductInfo i =>
+      for c in i.ctors do
+        if let some (ctor, _) := find c then
+          let mut t := ctor.type
+          let mut ctx := []
+          let mut index := 0
+          while true do
+            let .forallE _ d b _ := skipMData t | break
+            if index ≥ i.numParams then
+              if isProposition find ctx d != some false then found := found.push c
+              else found := found ++ (← proofCarriers find ctx d)
+            ctx := d :: ctx
+            t := b
+            index := index + 1
+    | .defnInfo i => if endsInSort i.type then found := found ++ (← proofCarriers find [] i.value)
+    | _ => pure ()
+  return found
+
+/-- The subterms `statementOf` has read: whether as a claim, and under what
+binders where a subterm mentions any. -/
+abbrev Seen := Std.HashSet (Expr × Bool × List Expr × List Name)
+
+/-- Collects `Statement` from a theorem's type. It visits every subterm, and
+reads through this repository's propositions where the statement claims one,
+so an assumption stays visible inside a definition or a structure's field.
+`outright` holds while nothing but universal quantifiers and conjunctions
+surround `e`. An assumption within an assumption counts too, which can only
+ask for more, but notes in `within` the predicates claimed around it, `inside`.
+`path` holds the inductive predicates being read, whose own occurrences in
+their fields say nothing new. -/
+partial def statementOf (find : Lookup) (taken : List Nat) (inside path : List Name) (ctx : List Expr)
+    (outright claimed : Bool) (e : Expr) : StateT (Statement × Seen) (StateM Codes) Unit := do
+  -- Terms share subterms, so walking one as a tree can take exponential time.
+  unless outright do
+    let key := (e, claimed, if e.hasLooseBVars then ctx else [], inside)
+    if (← get).2.contains key then return
+    modify fun (s, seen) => (s, seen.insert key)
+  let under := statementOf find taken inside path
+  let assume (d : Expr) (fields : List (String × Json)) : StateT (Statement × Seen) (StateM Codes) Unit := do
+    let tree ← assumption find taken ctx 0 [] d
+    let fields := if outright then fields else ("within", toJson (inside.map nameJson)) :: fields
+    modify fun (s, seen) => ({ s with assumes := s.assumes.push (tree.mergeObj (Json.mkObj fields)) }, seen)
+  match e with
+  | .mdata _ e => under ctx outright claimed e
+  | .forallE _ d b _ =>
+    match isProposition find ctx d with
+    | some false =>
+      let carriers := (proofCarriers find ctx d).run' {} |>.run
+      unless carriers.isEmpty do assume d [("carries", toJson (carriers.map nameJson))]
+    | _ => assume d []
+    under (d :: ctx) outright claimed b
+  | .lam _ d b _ => under (d :: ctx) false claimed b
+  | .letE _ _ v b _ => under ctx outright claimed (b.instantiate1 v)
+  | .proj _ _ e => under ctx false claimed e
+  | .app .. | .const .. =>
+    let head := skipMData e.getAppFn
+    let args := e.getAppArgs
+    if head.isLambda && !args.isEmpty then
+      under ctx outright claimed (head.beta args)
+      return
+    if head.isConstOf ``And && args.size == 2 then
+      for a in args do under ctx outright claimed a
+      return
+    if outright then
+      modify fun (s, seen) => ({ s with concludes := s.concludes.push (exprJson ctx.length 0 e) }, seen)
+    -- None says its sides hold.
+    if head.isConstOf ``Not || head.isConstOf ``Iff || head.isConstOf ``Or then
+      for a in args do under ctx false false a
+      return
+    if let .const n us := head then
+      if let some (ci, true) := find n then
+        if claimed && endsInProp ci.type then
+          modify fun (s, seen) => ({ s with establishes := s.establishes.push (exprJson ctx.length 0 e) }, seen)
+        if isProposition find ctx e != some false && !path.contains n then
+          match ci with
+          | .defnInfo i =>
+            statementOf find taken (if claimed then n :: inside else inside) path ctx false claimed
+              ((i.value.instantiateLevelParams i.levelParams us).beta args)
+          | .inductInfo i =>
+            for (before, d) in fieldsOf find i us args do
+              statementOf find taken (if claimed then n :: inside else inside) (n :: path) (before ++ ctx) false claimed d
+          | _ => pure ()
+    for a in args do under ctx false claimed a
+    unless head.isConst || head.isBVar do under ctx false claimed head
+  | _ => return
+
 /-- Audit every safe declaration, even an unused axiom generated by a tactic.
 Follow types and bodies into the imported environment (including sorryAx in Init).
 Use one worklist per group since different translations reuse names. -/
 def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
-    (base : Environment) (allowed unused : NameSet) (graph : Option IO.FS.Handle) : IO NameSet := do
+    (base : Environment) (allowed unused roots : NameSet) (read : Std.HashSet (Name × Name))
+    (graph : Option IO.FS.Handle) : IO (NameSet × Std.HashSet (Name × Name)) := do
   let mut unused := unused
+  let mut read := read
+  let mut codes : Codes := {}
   -- Lean allows different proofs of the same theorem, even across imported
   -- and replayed modules. Environment.find? retains only one of them.
   let data := base.header.moduleData
@@ -230,13 +682,17 @@ def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
   for m in data, owner in base.header.moduleNames do
     for n in m.constNames, ci in m.constants do
       imported := imported.insert n ((owner, ci) :: imported.getD n [])
-  let mut localNames : Std.HashSet Name := {}
+  let mut localNames : Std.HashMap Name ConstantInfo := {}
   let mut todo := #[]
   for m in members do
     for (n, ci) in mods[m]!.constants do
       unless ci.isUnsafe || ci.isPartial do
-        localNames := localNames.insert n
+        localNames := localNames.insert n ci
         todo := todo.push (m, ci)
+  let own := localNames
+  let find : Lookup := fun n => match own[n]? with
+    | some ci => some (ci, true)
+    | none => (imported[n]?.bind List.head?).map fun (_, ci) => (ci, false)
   let mut seen : Std.HashSet Name := {}
   while let some (owner, ci) := todo.back? do
     todo := todo.pop
@@ -247,25 +703,36 @@ def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
       unused := unused.erase n
     -- getUsedConstantsAsSet includes an inductive's own constructors.
     -- The kernel checks the whole mutual block, including sibling types.
-    let deps := ci.getUsedConstantsAsSet
-    let deps := match ci with
-      | .inductInfo i => i.all.foldl NameSet.insert deps
-      | _ => deps
+    let types := ci.type.getUsedConstantsAsSet
+    let bodies := match ci with
+      | .inductInfo i => i.all.foldl NameSet.insert ci.getUsedConstantsAsSet
+      | _ => ci.getUsedConstantsAsSet
+    let bodies := bodies.toList.filter (!types.contains ·)
     if let some out := graph then
       let kind := match ci with
         | .axiomInfo ax => if isBvAxiom ax then "bv_decide" else "axiom"
         | .thmInfo _ => "theorem"
         | _ => "definition"
-      out.putStrLn (Json.arr #[toJson (nameJson owner), toJson (nameJson n), toJson kind,
-        toJson (deps.toList.map nameJson)]).compress
-    for d in deps do
+      let row := #[toJson (nameJson owner), toJson (nameJson n), toJson kind,
+        toJson (types.toList.map nameJson), toJson (bodies.map nameJson)]
+      let mut row := row
+      -- Every group a module joins replays the same imports beside it.
+      if kind == "theorem" && roots.contains n && !read.contains (owner, n) then
+        read := read.insert (owner, n)
+        let (((), taken, _), known) := ((takenBy find [] [] true ci.type).run ({}, {})).run codes
+        let (((), s, _), known) := ((statementOf find taken.all [] [] [] true true ci.type).run ({}, {})).run known
+        codes := known
+        row := row.push (Json.mkObj [("assumes", .arr s.assumes), ("concludes", .arr s.concludes),
+          ("establishes", .arr s.establishes)])
+      out.putStrLn (Json.arr row).compress
+    for d in types.toList ++ bodies do
       unless seen.contains d do
         seen := seen.insert d
         if let some deps := imported[d]? then
           for dep in deps do todo := todo.push dep
         else unless localNames.contains d do
           throw <| IO.userError s!"kernel-replay: unknown dependency {d}"
-  return unused
+  return (unused, read)
 
 /-- What `admin/external-kernels` exports of the modules `order` of a group
 whose leaves are `leaves`: every declaration of theirs an external kernel can
@@ -344,6 +811,14 @@ unsafe def main (args : List String) : IO UInt32 := do
         (some (arg.drop 15).toString, rest)
       else (none, args)
     | [] => (none, [])
+  let (rootsFile, args) := match args with
+    | arg :: rest => if graphs.isSome && arg.startsWith "--roots=" then
+        (some (arg.drop 8).toString, rest)
+      else (none, args)
+    | [] => (none, [])
+  let mut roots : NameSet := {}
+  if let some path := rootsFile then
+    for line in ← IO.FS.lines path do roots := roots.insert line.toName
   let mut unused := if checkUnused then allowed else {}
   -- `@<file>` stands for the modules its lines name, since Windows caps a
   -- command line at 32,767 characters and the proofs' modules take more.
@@ -355,7 +830,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     else
       names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay [--workers=<N>] [--skip-replay=<file>] [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir>] | --export-only=<dir>) (<module> | @<file of modules>)..."
+    throw <| IO.userError "usage: kernel-replay [--workers=<N>] [--skip-replay=<file>] [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir> [--roots=<file>]] | --export-only=<dir>) (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
   for m in names do
     let data ← readModule m
@@ -386,6 +861,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     | some i => groups := groups.modify i fun (ls, o) => (ls.push leaf, add o)
     | none => groups := groups.push (#[leaf], add {})
   let mut done : NameSet := {}
+  let mut read : Std.HashSet (Name × Name) := {}
   let hits := skipped.size
   let mut failed := false
   for (ls, _) in groups, n in [0:groups.size] do
@@ -412,7 +888,7 @@ unsafe def main (args : List String) : IO UInt32 := do
         throw <| IO.userError s!"kernel-replay: {i.module}, from this build at {path}, is imported but not an argument"
     let env ← importModules imports {} (loadExts := false)
     let graph ← graphs.mapM fun dir => IO.FS.Handle.mk s!"{dir}/{n}.jsonl" .write
-    unused ← audit mods members env allowed unused graph
+    (unused, read) ← audit mods members env allowed unused roots read graph
     -- A trusted inductive cannot depend on a declaration still awaiting replay
     -- in its chunk. Postorder visits imports first, so erasing a hit propagates
     -- to all its importers, including those in later groups.

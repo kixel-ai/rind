@@ -12,20 +12,30 @@ Rind-authored specs awaiting external grounding lives in one place.
 #   s2n-bignum's x86.ml) and proven equivalent to Rind/audited specs.
 # - curve25519-dalek: Beneficial AI Foundation's Lean proofs, held at ? until
 #   externally audited.
+# - elliptic-curve: the curve definitions those proofs' statements name.
 UNAUDITED_TREES = (
     ("proofs/verified-garbage/", "vendored verified-garbage code"),
     ("proofs/curve25519-dalek/", "Beneficial AI Foundation's unaudited curve25519-dalek proofs"),
+    ("proofs/elliptic-curve/", "the elliptic curves Beneficial AI Foundation's specs are stated over, unaudited"),
 )
 
 # The leakage policy needs its own audit even when Kraken proves the step.
 X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 
 # Non-trivial LLM-written Rust hand-models and SIMD intrinsic models that force
-# ? until thinned/eliminated or audited (trivial quote-checked Aeneas dispatch
-# shims are documented on /rigor#foundations instead).
+# ? until thinned/eliminated or audited: each computes something itself, as a
+# loop does. A quote-checked wrapper that never touches the data does not block:
+# one that only picks a function, passes arguments, maps errors, or retries with
+# fresh randomness, as the curve key redraws do (maintainer, 2026-12-22,
+# https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276).
+# /rigor#foundations documents those.
+# Lists each committed source, whose generated copy for another target counts too.
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
+        "proofs/Rind/Portable/Compare.lean",
+        "proofs/Rind/ReuseCache.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
+        "proofs/Rind/X86_64/HkdfExpand.lean",
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
@@ -153,6 +163,95 @@ SPECS_AWAITING_GROUNDING = {
 }
 
 
+# What rind asks of the machine and the system it runs on, by name past the
+# target's namespace: the entry and data-independent timing guards, each
+# dispatch's choice by CPU (and, for ChaCha20-Poly1305, message length), the
+# build's target, and the system's random source. Each is opaque to Lean, reads
+# no secret and computes no part of a result, so a theorem may assume one
+# returns and what: an entry's `cpu` and `os` say where its rows run, and no
+# mark covers randomness.
+ENVIRONMENT = frozenset({
+    "low.entry.Entry.new_secret",
+    "low.entry.Entry.new_public",
+    "low.entry.Entry.assert_held",
+    "low.entry.Entry.assert_secret_held",
+    "low.mcdt.Mcdt.enter",
+    "build.isLinuxGnu",
+    "low.aarch64.cpu.HaveCryptoExt.check",
+    "low.aarch64.cpu.HaveSha3.check",
+    "low.aarch64.cpu.HaveSha3.check_fast",
+    "low.aarch64.cpu.HaveSve2.check",
+    "low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check",
+    "low.aarch64.curve25519_ifma.Curve25519Ifma.check",
+    "low.aarch64.p256_vg.P256.check",
+    "low.aarch64.p256_vg.P256.check_public_key",
+    "low.aarch64.p384_vg.MulBase.check",
+    "low.aarch64.p384_vg.Verify.check",
+    "low.arm.cpu.HaveCryptoExt.check",
+    "low.arm.cpu.HaveNeon.check",
+    "low.x86_64.cpu.HaveAesHardware.check",
+    "low.x86_64.cpu.HaveAvx2.check",
+    "low.x86_64.cpu.HaveAvx2.check_ed25519_verify",
+    "low.x86_64.cpu.HaveAvx2.check_edwards25519",
+    "low.x86_64.cpu.HaveAvx512ForAesGcm.check",
+    "low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5",
+    "low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere",
+    "low.x86_64.cpu.HaveAvx512ForMlKem.check",
+    "low.x86_64.cpu.HaveAvx512ForRsa.check",
+    "low.x86_64.cpu.HaveAvx512Vl.check",
+    "low.x86_64.cpu.HaveAvxMovbeForAesGcm.check",
+    "low.x86_64.cpu.HaveBmi2Adx.check",
+    "low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open",
+    "low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal",
+    "low.x86_64.cpu.HaveSha256.check",
+    "low.x86_64.cpu.HaveSse41.check",
+    "low.x86_64.cpu.HaveSsse3.check",
+    "low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check",
+    "low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check",
+    "low.x86_64.curve25519_ifma.Curve25519Ifma.check",
+    "low.x86_64.mlkem768_vg.Encaps.check",
+    "low.x86_64.mlkem768_vg.KeyPair.check",
+    "low.x86_64.p256_vg.P256.check",
+    "low.x86_64.p256_vg.P256.check_public_key",
+    "low.x86_64.p384_vg.MulBase.check",
+    "low.x86_64.p384_vg.Verify.check",
+    "low.x86_64.sha1_mux.path",
+    "low.x86_64.sha256_mux.path",
+    "low.x86_64.sha512.path",
+    "getrandom.fill",
+    "getrandom.fillBorrowed",
+    "mid.p256.PrivateKey.draw",
+    "mid.p384.PrivateKey.draw",
+    "mid.p521.PrivateKey.draw",
+})
+
+# Predicates of rind's own that only restrict a theorem's inputs, by name past
+# the target's namespace, and the caller limit each documents. A caller must
+# meet it, so no pinned theorem has to prove it. Never list a claim about code:
+# that needs a proof, and admin/lean_dependencies.py refuses it here anyway.
+INPUT_PRECONDITIONS: dict[str, str] = {}
+
+
+# The directories under proofs/Rind/ that hold one target's proofs each.
+TARGETS = ("X86_64", "Aarch64", "Armv7", "Portable", "Mcu")
+
+
+def untargeted(name) -> str:
+    """A declaration's name without its target's namespace, `rind.<arch>`, since
+    every target's copy of a definition is reviewed once."""
+    parts = [str(p) for p in name]
+    if parts[0] == "rind" and len(parts) > 2 and parts[1] in ("x86_64", "aarch64", "armv7", "portable", "mcu"):
+        parts = parts[2:]
+    return ".".join(parts)
+
+
+def of_environment(name) -> bool:
+    """Whether `name` is one of `ENVIRONMENT`, in a target's own translation or
+    in a family's, `rind.<arch>.<family>`, which translates the same Rust again."""
+    name = untargeted(name)
+    return name in ENVIRONMENT or name.partition(".")[2] in ENVIRONMENT
+
+
 _SPEC_MODULES = {tuple(module.split(".")): module for module in SPECS_AWAITING_GROUNDING}
 
 
@@ -184,6 +283,8 @@ def unaudited_reason(relpath: str) -> str | None:
     for prefix, label in UNAUDITED_TREES:
         if norm.startswith(prefix):
             return f"{label} ({norm})"
-    if norm in NON_TRIVIAL_HAND_MODELS:
+    prefix, _, rest = norm.partition("proofs/Rind/")[2].partition("/")
+    alike = {f"proofs/Rind/{target}/{rest}" for target in TARGETS} if prefix in TARGETS else set()
+    if not NON_TRIVIAL_HAND_MODELS.isdisjoint(alike | {norm}):
         return f"non-trivial LLM-written Rust or SIMD hand-model ({norm})"
     return None

@@ -50,10 +50,6 @@ Decided 2026-12-22 (maintainer, [PR #2527](https://github.com/kixel-ai/rind/pull
 
 - linux - `admin/prove lean` replays the proofs and refreshes `benchmarks/lean-proofs.json` only on Linux and Windows
 
-## Required
-
-- [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - rewrites the dependency classifier and `admin/lean-reviewed` ([PR #2494](https://github.com/kixel-ai/rind/pull/2494))
-
 ## Closes
 
 - [#2383](https://github.com/kixel-ai/rind/issues/2383)

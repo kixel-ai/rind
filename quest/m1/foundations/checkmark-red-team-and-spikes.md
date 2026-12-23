@@ -22,7 +22,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
     5. Age `benchmarks/lean-proofs.json` or inject consecutive scheduled failures → freshness check must flag stale / demote `✓`.
   - Wire the fast offline mutations into `just ci` and any Lean/byte mutations into `prove.yml`.
 - **Spike 1 — Axiom-bundle consistency structure (`docs/axiom-consistency-spike.md`):**
-  - On a throwaway branch/scratch module (this spike and Spike 2 have no prerequisites and may run independently ahead of the mutation suite if split), replace the six axioms under today's four `✓` entries (`aarch64` `curve25519_x25519`, `curve25519_x25519base`, `bignum_eq`, `sha3_keccak_f1600`, `sha3_keccak_f1600_alt`, and `x86_64` `sha3_keccak_f1600`) with fields of one Lean `structure`, parameterize the top-level theorems over an instance, and construct one concrete Lean inhabitant (proving the bundle cannot derive `False`).
+  - On a throwaway branch/scratch module (this spike and Spike 2 have no prerequisites and may run independently ahead of the mutation suite if split), replace the six axioms under today's `✓` entries (`aarch64` `curve25519_x25519`, `curve25519_x25519base`, `bignum_eq`, `sha3_keccak_f1600`, `sha3_keccak_f1600_alt`, and `x86_64` `sha3_keccak_f1600`) with fields of one Lean `structure`, parameterize the top-level theorems over an instance, and construct one concrete Lean inhabitant (proving the bundle cannot derive `False`).
   - Test the same pattern against the unfixed `copyrow` axiom from [kixel-ai/rind#2552](https://github.com/kixel-ai/rind/issues/2552) to confirm Lean rejects instantiation.
   - Measure ergonomics, proof churn, build time, and compatibility with `kernel-replay` / `nanoda` / `con-leche`, and write a crisp go/no-go recommendation.
 - **Spike 2 — Sail-native aarch64 Keccak (`docs/sail-keccak-spike.md`):**
@@ -40,6 +40,5 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ add an end-to-en
 ## Required
 
 - [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - supplies `HUMAN_REVIEWED_FOUNDATIONS` hash checks exercised by mutations 1 and 3
-- [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - supplies the statement-channel classifier and initial 44 mutation fixtures
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - supplies the `#check_spec_boundary` entry/output satisfiability checks exercised by mutation 4
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - supplies the stale/demotion freshness logic exercised by mutation 5

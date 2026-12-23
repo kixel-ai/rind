@@ -104,7 +104,7 @@ import tomllib
 _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
-from lean_dependencies import read_summary, theorem_roots
+from lean_dependencies import open_assumptions, read_summary, theorem_roots
 
 import hol_replays
 
@@ -181,6 +181,13 @@ REMOTE_DIR = ".cache/rind-bench-report"
 # The prefix of a row rind-bench times rind alone in, without `Dit::hold()`,
 # naming the row it repeats.
 DIT_PER_CALL = "dit-per-call/"
+
+# What the published share of proven operations counts. A rustls row times
+# another project's code around the primitives, and a row without a DIT guard
+# repeats one already counted. The tables still show both.
+def is_primitive(row):
+    return not row.startswith(("rustls-", DIT_PER_CALL))
+
 
 # Each family is one expandable row on the homepage and one row in the
 # README. Keep protocol timings separate from the primitives they call.
@@ -287,6 +294,13 @@ OTHER = {
         f"{DIT_PER_CALL}rustls-full-handshake-group/x25519/{{lib}}",
     ],
 }
+# The primitives a TLS 1.3 session runs, whose proofs come first: the cipher
+# suites, their hashes and key schedule, the key exchanges, and the signatures
+# certificates carry.
+TLS13 = re.compile(
+    r"(aes(128|256)-gcm|chacha20poly1305|(hmac-|hkdf-)?sha(256|384|512)|x25519-ecdh|p(256|384)-ecd|ed25519|"
+    r"rsa2048-.*verify|mlkem768|x25519mlkem768)"
+)
 GROUPS = {**TLS, "Other algorithms": OTHER}
 SECTIONS = [(name, [op for ops in families.values() for op in ops]) for name, families in GROUPS.items()]
 OPERATIONS = [op for _, ops in SECTIONS for op in ops]
@@ -1759,6 +1773,10 @@ def mark_label(entry):
     return f"{glyph} {meaning}"
 
 
+# A blocker that is no unaudited declaration but an assumption left open.
+UNPROVEN = "unproven: "
+
+
 def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
@@ -1843,7 +1861,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             fail(f"{where}: since {e['since']} is no commit this checkout has; fetch its full history")
         if status_of(e) not in MARKS:
             fail(f"{where}: unknown status {e['status']}")
-        if ("note" in e) != (status_of(e) != "full"):
+        if "note" in e and status_of(e) == "full":
             fail(f"{where}: a note says why an entry falls short of a ✓, so only a status other than full takes one")
         if "note" in e and not e["note"].strip():
             fail(f"{where}: the note is blank")
@@ -1852,7 +1870,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
     except graphlib.CycleError as error:
         fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
     try:
-        reasons = read_summary(theorem_roots(entries), check_inputs=check_inputs, path=summary)
+        evidence = read_summary(theorem_roots(entries), check_inputs=check_inputs, path=summary)
         tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         fail(f"{shown_path(path)}: {error}")
@@ -1863,10 +1881,25 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
             source = e["link"].removeprefix(proof_url).partition("?")[0].partition("#")[0]
             if source not in tracked or not os.path.isfile(os.path.join(ROOT, source)):
                 fail(f"{shown_path(path)}: entry {i}: untracked proof or missing source {source}")
-        if status_of(e) == "full":
-            for name in e.get("theorems", []):
-                if why := reasons[name]:
-                    fail(f"{shown_path(path)}: entry {i}: {name} reaches {why}, mark it assumed with a note")
+        if "theorems" not in e:
+            continue
+        # Everything between this entry and a ✓, each named with its first theorem.
+        blockers = {}
+        for name in e["theorems"]:
+            for why in evidence[name]["blockers"]:
+                blockers.setdefault(why, f"{name} reaches {why}")
+        for name, assumed in open_assumptions(e["theorems"], evidence).items():
+            for why in assumed:
+                blockers.setdefault(f"{UNPROVEN}{why}", f"{name} assumes {why}, which no theorem of the entry proves")
+        if status_of(e) == "full" and blockers:
+            fail(f"{shown_path(path)}: entry {i}: {blockers[min(blockers)]}, mark it assumed with a note")
+        e["blockers"] = sorted(blockers)
+        # The evidence says why better than prose that outlives it.
+        if status_of(e) == "assumed" and blockers:
+            e.setdefault("note", f"its theorems rest on {listed(blockers, str)}")
+    for i, e in enumerate(entries, 1):
+        if "note" not in e and status_of(e) != "full":
+            fail(f"{shown_path(path)}: entry {i}: nothing blocks it, so it needs a note saying why it falls short of a ✓")
     return entries
 
 
@@ -1914,18 +1947,12 @@ def _is_ancestor(ancestor, commit):
     )
 
 
-def proof_for(verified, library, row, host):
-    """Choose the strongest applicable proof after limiting each candidate
-    to its weakest component. Return the original entry so the site can
-    link the limiting proof and its note. The first entry wins ties."""
-    def rank(entry):
-        return list(MARKS).index(status_of(entry))
-
+def candidates(verified, library, row, host):
+    """The entries that cover an operation on a host, whatever its components."""
     cpuid = host.get("rind_cpu", {}).get("cpuid", {})
     # Reports from before rind-cpuid read `zen3` lack it; an Intel CPU is none.
     if cpuid.get("intel") == 1:
         cpuid = {"zen3": 0} | cpuid
-    best = None
     for e in verified:
         if e["library"] != library or e.get("arch", host_arch(host)) != host_arch(host):
             continue
@@ -1941,10 +1968,21 @@ def proof_for(verified, library, row, host):
         if "revision" in e and any(f"({e['revision']}" not in v for v in versions):
             continue
         # A DIT-per-call row runs the same code as the row it repeats.
-        if not any(fnmatch.fnmatchcase(row.removeprefix(DIT_PER_CALL), p) for p in e["operations"]):
-            continue
-        candidate = e
-        for need in e.get("needs", []):
+        if any(fnmatch.fnmatchcase(row.removeprefix(DIT_PER_CALL), p) for p in e["operations"]):
+            yield e
+
+
+def proof_for(verified, library, row, host):
+    """Choose the strongest applicable proof after limiting each candidate
+    to its weakest component. Return the original entry so the site can
+    link the limiting proof and its note. The first entry wins ties."""
+    def rank(entry):
+        return list(MARKS).index(status_of(entry))
+
+    best = None
+    for entry in candidates(verified, library, row, host):
+        candidate = entry
+        for need in entry.get("needs", []):
             component = proof_for(verified, library, need, host)
             if component is None:
                 break
@@ -2705,6 +2743,104 @@ def covers_every_cpu(entries, verified, arch):
     return True
 
 
+def blockers_of(verified, row, host):
+    """Everything between a rind row and a ✓ on a host, by the proof closest to
+    one and with its components' blockers, or None where no proof covers it whole."""
+    options = []
+    for e in candidates(verified, "rind", row, host):
+        parts = [blockers_of(verified, need, host) for need in e.get("needs", [])]
+        if status_of(e) == "partial" or None in parts:
+            continue
+        # load_verified refuses blockers under a ✓, and an entry can fall short
+        # for a reason only its note gives.
+        own = e.get("blockers") or ([f"note: {e['note']}"] if status_of(e) == "assumed" else [])
+        options.append(set(own).union(*parts))
+    return min(options, key=lambda found: (len(found), sorted(found)), default=None)
+
+
+def listed(whys, shown="`{}`".format):
+    """The first few of some blockers and how many more."""
+    first = ", ".join(map(shown, sorted(whys)[:3]))
+    return first + (f" and {len(whys) - 3} more" if len(whys) > 3 else "")
+
+
+# How many of the heaviest blockers each architecture's table shows. The list
+# under it gives every operation's whole set.
+BURNDOWN = 12
+
+
+def burndown(hosts, verified):
+    """What keeps each architecture's primitives from a ✓, as Markdown: the
+    share proven, then every row's blockers and how many rows each one holds
+    back, TLS 1.3's primitives first."""
+    lines = []
+    for arch in ["x86_64", "aarch64"]:
+        on = {name: h for name, h in hosts.items() if host_arch(h) == arch}
+        if not on:
+            continue
+        rows, unproven = {}, []
+        for row in map(row_name, OPERATIONS):
+            if not is_primitive(row):
+                continue
+            # A proof covers the code whether or not the host timed it, as the
+            # verified page counts its cells.
+            found = [
+                why
+                for h in on.values()
+                if (why := blockers_of(verified, row, h)) is not None or proof_for(verified, "rind", row, h) or row in times(h)
+            ]
+            if not found:
+                continue
+            if None in found:
+                unproven.append(row)
+            else:
+                rows[row] = set().union(*found)
+        total = len(rows) + len(unproven)
+        proven = sum(not found for found in rows.values())
+        tls = [row for row in [*rows, *unproven] if TLS13.match(row)]
+        tls_proven = sum(row in rows and not rows[row] for row in tls)
+        lines += [
+            f"### {arch}",
+            "",
+            f"✓ {proven} of {total} ({proven / total:.1%}), and {tls_proven} of TLS 1.3's {len(tls)}. "
+            f"{len(unproven)} have no whole proof.",
+            "",
+            "| Blockers | TLS 1.3 rows | Rows | Rows nothing else blocks |",
+            "|---|---|---|---|",
+        ]
+        held = collections.defaultdict(list)
+        for row, found in rows.items():
+            for why in found:
+                held[why].append(row)
+        # One axiom that states every routine's contract brings in all their
+        # models, so blockers that hold the same rows share a line.
+        together = collections.defaultdict(list)
+        for why, on_rows in held.items():
+            together[tuple(on_rows)].append(why)
+        def weight(item):
+            on_rows, whys = item
+            return -sum(bool(TLS13.match(r)) for r in on_rows), -len(on_rows), min(whys)
+        for on_rows, whys in sorted(together.items(), key=weight)[:BURNDOWN]:
+            alone = sum(rows[r] <= set(whys) for r in on_rows)
+            lines.append(f"| {listed(whys)} | {-weight((on_rows, whys))[0]} | {len(on_rows)} | {alone or ''} |")
+        lines += [
+            "",
+            "<details>",
+            f"<summary>Every {arch} operation without a ✓</summary>",
+            "",
+            "| Operation | Blockers |",
+            "|---|---|",
+        ]
+        # Rows of one family usually share their blockers.
+        shared = {}
+        for row in sorted([r for r in rows if rows[r]] + unproven, key=lambda r: not TLS13.match(r)):
+            why = "no whole proof" if row in unproven else ", ".join(f"`{b}`" for b in sorted(rows[row]))
+            shared.setdefault(why, []).append(row)
+        lines += [f"| {', '.join(f'`{r}`' for r in group)} | {why} |" for why, group in shared.items()]
+        lines += ["", "</details>", ""]
+    return lines
+
+
 def comparison_table(hosts, verified):
     """The report's table of rind against the libraries an adopter weighs it
     against, every cell drawn from the results, build costs, and verified
@@ -3102,7 +3238,7 @@ def site_data(hosts, tiers, verified, gaps):
             {
                 "name": section,
                 "operations": [
-                    {"id": row, "label": label(row), "family": FAMILY[row]}
+                    {"id": row, "label": label(row), "family": FAMILY[row], "primitive": is_primitive(row)}
                     for row in map(row_name, ops)
                 ],
             }
@@ -3508,6 +3644,15 @@ def report(hosts, tiers, verified, gaps):
         md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){coverage} |")
     md += [
         "",
+        "## What blocks a ✓",
+        "",
+        "Every unaudited foundation Rind's proofs rest on, by the benchmarked primitives it holds back on any of "
+        "an architecture's hosts. A ✓ needs its row's whole list gone. A `module:name` is a specification no proof "
+        "shows equal to an audited one, `unproven` an assumption no pinned theorem proves, and the rest are modules "
+        "whose definitions a theorem's statement rests on, or whose axioms its proof uses. rustls's rows and those "
+        "without a DIT guard are left out. `admin/lean_dependencies.py --reach` prints the path to each.",
+        "",
+        *burndown(hosts, verified),
         "## Updating this report",
         "",
         "`admin/bench-report collect` runs each host in turn over ssh in the Nix dev shell under `quest gate`.",

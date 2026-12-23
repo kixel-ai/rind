@@ -45,10 +45,9 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit):
 
 ## Related
 
-- [Maintainer reviews and hash-pins the foundations of today's three ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - signs off today's 3 `✓` entries without waiting on quarantine
+- [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - signs off today's five `✓` entries without waiting on quarantine
 - [Maintainer reviews and hash-pins the eligible tiny specs and minimal ABI axioms](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs off post-quarantine tiny specs and ABI axioms
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - renders the hash-pinned declarations verbatim per `✓`
-- [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - isolates statement-level definitions (including inductive constructors) so reviewed closures stay minimal
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - houses quarantined minimal specs and ABI axioms
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - collapses the 35 bespoke `*Binding.lean` files (2,515 LOC) into one ~100-line generic rule per arch
 - [Classify per-target spec glue and computing hand models under the unified inventory](/quest/m1/foundations/per-target-spec-glue.md) - classifies API policies, routine contracts, and non-computing wrappers promoted into `HUMAN_REVIEWED_FOUNDATIONS`

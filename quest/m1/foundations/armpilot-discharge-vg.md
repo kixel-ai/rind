@@ -74,9 +74,8 @@ next family with calls can copy.
      still come from `Exec`. Their functions need `sailFunction` instead.
    - The `vg*` rules need `CallsRun`'s shape over VG's state, from the `_emitted`
      theorems.
-2. Once no rule reads `Exec`, update the compiled foundation classifier after
-   [statement-level classification](/quest/m1/foundations/statement-level-trust-and-burndown.md)
-   lands (earning `✓` also requires spec grounding from
+2. Once no rule reads `Exec`, update the compiled foundation classifier in
+   `admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
    [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
    hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
    [codeowners-and-human-reviewed-foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md);
@@ -86,7 +85,6 @@ next family with calls can copy.
 
 ## Related
 
-- [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - owns the classifier the last slice updates
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end
 - [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `Aapcs64` `CallDesc` over `SailRun`/`SailBlock`/`CallsRun`
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every `aapcs64_call` constructor carries entry and output satisfiability witnesses
