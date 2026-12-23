@@ -4,7 +4,7 @@
 
 On every `release-plz` Release PR (including its bump-only fast path on `stable`) and every crates.io direct cut, `cargo-semver-checks` compares each Rust crate being published against its last released version on crates.io on the same release line and fails when the proposed version bump does not match the API change, while allowing zero-bump `main -> stable` promotions (whose version bumps happen afterward in `release-plz` on `stable`), non-crates.io direct cuts, and verified adapter upstream-parity patch fixes.
 
-Non-goal: modifying `sh/release-check.sh` or `just release-check`, which [release-gate](/quest/m0/release-checks/release-gate.md) deletes.
+Non-goal: modifying `sh/release-check.sh` or `just release-check`, which [release-gate](/quest/m4/release-checks/release-gate.md) deletes.
 
 ## Plan
 
@@ -17,7 +17,7 @@ Found by the re-review of [kixel-ai/rind#1039](https://github.com/kixel-ai/rind/
 
 ## Required
 
-- [release-gate](/quest/m0/release-checks/release-gate.md) - introduces `release-checks.yml`, `stable`'s bump-only fast path, and deletes `just release-check`
+- [release-gate](/quest/m4/release-checks/release-gate.md) - introduces `release-checks.yml`, `stable`'s bump-only fast path, and deletes `just release-check`
 
 ## Closes
 

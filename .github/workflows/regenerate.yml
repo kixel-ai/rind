@@ -6,7 +6,7 @@ name: regenerate
 # fork change gates no merge on it.
 on:
   schedule:
-    - cron: "0 18 * * *"
+    - cron: "23 13 * * *"
   workflow_dispatch:
 
 permissions:

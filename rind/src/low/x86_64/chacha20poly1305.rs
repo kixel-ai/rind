@@ -333,7 +333,8 @@ mod tests {
     // messages through VG's wider loops, and opening under a tag one bit off,
     // which VG's routine answers by zeroing the message. Valgrind hides
     // AVX-512, so ctgrind checks only the AVX2 and SSE4.1 routines, and
-    // `ct_sde_chacha20poly1305` VG's.
+    // `ct_sde_chacha20poly1305` VG's, and `ct_binsec_chacha20poly1305_ifma`
+    // the wrapper around them.
     #[test]
     fn paths_match() {
         let mut key = core::array::from_fn(|i| i as u8);
@@ -440,5 +441,29 @@ mod tests {
                 &wrong
             )));
         }
+    }
+
+    // Valgrind and BINSEC cannot run VG's routines. Their leakage is VG's
+    // proven contracts, which `Rind.X86_64.VgChaCha20Poly1305Ct` imports;
+    // this checks the Rust around them, from the dispatch, which it forces,
+    // while `admin/ct-binsec` stubs each by its contract (`CONTRACTS`), under
+    // a secret key, nonce, AAD, message, and tag, at every message length up
+    // to a bound. The AAD's length stays fixed: the Rust only passes it
+    // through, and a symbolic one would multiply the paths.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_chacha20poly1305_ifma() {
+        use crate::low::ct_binsec::{checked, length};
+
+        crate::low::force_vg_contracts();
+        checked(|| {
+            let key = ct::into_secret([1; 32]);
+            let nonce = ct::into_secret([2; 12]);
+            let aad = ct::into_secret([4; 21]);
+            let mut msg = ct::into_secret([3; 75]);
+            let msg = &mut msg[..length(75)];
+            let tag = seal(&key, &nonce, &aad, msg);
+            core::hint::black_box(open(&key, &nonce, &aad, msg, &tag))
+        });
     }
 }

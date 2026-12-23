@@ -22,7 +22,7 @@ lengths `SealsNeon` and `OpensNeon` name, and rind's structured copy of
 aws-lc's NEON routines at the rest.
 
 The shared AAPCS64 rule binds each wrapper to the program checked against
-the emitted bytes. Lean uses `seal_correct` and `open_correct` to prove the
+the emitted bytes. Lean uses `seal_sail` and `open_sail` to prove the
 frame and read the result at the original X0 and X5. The Rust AAD bound
 and the message counter limit imply the machine length requirements.
 -/
@@ -30,7 +30,7 @@ and the message counter limit imply the machine length requirements.
 namespace rind.aarch64
 open rind.aarch64.chacha20
 
-/-- From `seal_correct`, with the wrapper ABI conditions discharged by the binding. -/
+/-- From `seal_sail`, with the wrapper ABI conditions discharged by the binding. -/
 theorem seal_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (ha : aad.length < 2 ^ 63) (hl : inout.length < 2 ^ 62) :
     low.aarch64.chacha20poly1305.seal_aws_lc key nonce aad inout ⦃ r =>
@@ -39,7 +39,7 @@ theorem seal_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#
         chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ :=
   chacha20_poly1305_seal_spec_generated key nonce aad inout hl ha
 
-/-- From `open_correct`, with the wrapper ABI conditions discharged by the binding. -/
+/-- From `open_sail`, with the wrapper ABI conditions discharged by the binding. -/
 theorem open_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (ha : aad.length < 2 ^ 63) (hl : inout.length < 2 ^ 62) :
     low.aarch64.chacha20poly1305.open_aws_lc key nonce aad inout ⦃ r =>

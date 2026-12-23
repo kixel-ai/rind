@@ -32,10 +32,17 @@ SHA = r"([0-9a-f]{40})"
 REV = rf'^REV = "{SHA}"$'
 
 # Each pin: the upstream, what rind takes from it at that pin, the file that
-# pins it, and the pattern whose group is the pin there.
+# pins it, and the pattern whose group is the pin there. A file's second pin
+# adds its name after a `#`.
 PINS = [
     ("aws-lc", "copied and ported code", "admin/import-aws-lc", REV),
     ("aws-lc-verification", "SAW and NSym SHA-512 proof excerpts", "admin/import-proof-quotes", REV),
+    (
+        "Rattle",
+        "Lean definitions of `vpmadd52` and the AES rounds, to compare rind's model with",
+        "admin/import-proof-quotes#RATTLE_REV",
+        rf'^RATTLE_REV = "{SHA}"$',
+    ),
     ("BoringSSL", "copied code", "admin/import-boringssl", REV),
     ("BAIF's curve25519-dalek fork", "Lean translation, specs and proofs", "admin/import-dalek", REV),
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
@@ -82,6 +89,7 @@ CRATES = {
 
 
 def pin(path, pattern):
+    path = path.partition("#")[0]
     found = re.findall(pattern, (ROOT / path).read_text(encoding="utf-8"), re.M)
     if len(found) != 1:
         sys.exit(f"error: {path} has {len(found)} lines matching {pattern}, not one")
@@ -149,7 +157,7 @@ def render_pins():
         "|---|---|---|---|",
     ]
     for name, what, path, pattern in PINS:
-        lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path}` | {what} |")
+        lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path.partition('#')[0]}` | {what} |")
     for name, version in crates():
         if name not in CRATES:
             sys.exit(f"error: admin/audit's CRATES does not say what rind takes from {name}")
@@ -172,7 +180,7 @@ def render_sources():
         lines.extend(["", f"### {source['name']}", ""])
         if "pin" in source:
             path = source["pin"]
-            lines.append(f"- **Pin** [`{pins[path][:12]}`]({path})")
+            lines.append(f"- **Pin** [`{pins[path][:12]}`]({path.partition('#')[0]})")
         if "license_from" in source:
             license = licenses[source["license_from"]] + source.get("license_note", "")
         else:
@@ -249,8 +257,8 @@ UNSAFE = [
     ("rind/src/low/arm/", "`global_asm!` and the calls into it", "the same"),
     (
         "rind/src/low/generic/",
-        "SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and "
-        "`WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier",
+        "Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time "
+        "initialization, the volatile wipe, and MD5's empty `asm!` barrier",
         "each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe",
     ),
     (
@@ -276,14 +284,29 @@ UNSAFE = [
     ),
 ]
 
+# `zeroable!(unsafe impl Zeroable for T)`, the one `unsafe` the layers above
+# `low` write: a claim that `deny(unsafe_code)` lets through by that macro alone.
+ZEROABLE = (
+    "`zeroable!` in `rind`'s other layers",
+    "claims that a type's all-zero bytes are a valid value, which a wipe leaves in it",
+    "each claim's `SAFETY:` comment, and `zeroise_value`'s compile-time check of the types it wipes",
+)
+
 # Test code and tooling, which the table leaves out: integration tests, and
 # the crates nothing ships.
 TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-bench-boring/", "rind-bench-common/", "rind-cpuid/", "rind-timing/", "rind-tests/")
 
 
+def unsafe_uses(src):
+    """The `unsafe` keywords in Rust source: its `zeroable!` claims, then the rest."""
+    words = list(idents(src))
+    claims = sum(1 for i in range(len(words)) if words[i : i + 3] == ["zeroable", "unsafe", "impl"])
+    return claims, words.count("unsafe") - claims
+
+
 def unsafe_counts():
     """Each area's count of the `unsafe` keyword outside comments and literals."""
-    counts = {area: 0 for area, _, _ in UNSAFE}
+    counts = {area: 0 for area, _, _ in [*UNSAFE, ZEROABLE]}
     # Tracked and new files alike, as the checks see the working tree; a file
     # deleted from it but not from the index is gone.
     files = subprocess.run(
@@ -295,7 +318,8 @@ def unsafe_counts():
     for f in sorted(set(files)):
         if not f or not (ROOT / f).is_file() or f.startswith(TOOLING) or "tests" in f.split("/")[:-1]:
             continue
-        n = sum(1 for t in idents((ROOT / f).read_text(encoding="utf-8")) if t == "unsafe")
+        claims, n = unsafe_uses((ROOT / f).read_text(encoding="utf-8"))
+        counts[ZEROABLE[0]] += claims
         if not n:
             continue
         area = next((a for a, _, _ in UNSAFE if f.startswith(a)), None)
@@ -320,6 +344,7 @@ def render_unsafe():
         "|---|---|---|",
     ]
     lines += [f"| {area_name(area)} | {what} | {why} |" for area, what, why in UNSAFE]
+    lines.append("| " + " | ".join(ZEROABLE) + " |")
     return "\n".join(lines)
 
 

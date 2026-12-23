@@ -13,6 +13,10 @@ opaque low.x86_64.cpu.HaveSse41 : Type
 runs here. -/
 opaque low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305 : Type
 
+/-- The token proving pyca/verified-garbage's AVX-512 IFMA Poly1305 update
+runs here. -/
+opaque low.x86_64.cpu.HaveIfmaForVgPoly1305 : Type
+
 /-- pyca/verified-garbage's ChaCha20 streaming state, as its routines see it:
 the 768 bytes of memory they keep it in, all that VG's spec reads of it, as
 `Rind.VgChaCha20` proves. Rust leaves it uninitialised: `init` writes the bytes

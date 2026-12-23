@@ -4,6 +4,9 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[package.metadata.rind]
+role = "internal"
+
 [features]
 default = ["ml-dsa", "slh-dsa"]
 ml-dsa = ["rind/ml-dsa"]

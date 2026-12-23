@@ -7,7 +7,3 @@
 ## Waiting
 
 - Upstream: no audited X-Wing spec exists (checked 2026-12-20); recheck HACL*, SymCrypt and aws-lc-verification before starting.
-
-## Related
-
-- [X25519](/quest/m2/tcb/spec-grounding/x25519.md) - X-Wing's X25519 is `rind.spec.rfcx25519`

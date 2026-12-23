@@ -6,6 +6,12 @@ public import Rind.Leakage
 public import VerifiedGarbage.TCB.X86_64.Target
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Fn
 public import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
+public import VerifiedGarbage.Impl.Poly1305.X86_64.Fn
+public import Rind.CallDesc
+public import Rind.Exec.Sha2
+public import Rind.Program
+public import Rind.X86_64.FunsExternal
+public import Cosim.ProgsX86_64Roots
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -96,6 +102,81 @@ def chacha20_apply_avx512vl_call (st : low.x86_64.chacha20.VgState) (t : low.x86
     memoryBytes u.mem (s.gpr .rsi) data.length = r.2.2.val.map (·.bv) ∧
     r.1.bv = (VG.X86_64.abi.ret u).setWidth 32
 
+/-- The 128 bytes of VG's Poly1305 state each update wrapper passes,
+little-endian words: the accumulator's three, `r`'s two, then zeros. -/
+def poly1305_update_state (h : Std.Array U64 3#usize) (r : Std.Array U64 2#usize) : List (BitVec 8) :=
+  (h.val.map (·.bv) ++ r.val.map (·.bv) ++ List.replicate 11 (0 : BitVec 64)).flatMap BitVec.toLEBytes
+
+/-- The blocks' bytes, which each update wrapper passes flattened. -/
+def poly1305_update_blocks (blocks : Slice (Std.Array U8 16#usize)) : List (BitVec 8) :=
+  (blocks.val.flatMap (·.val)).map (·.bv)
+
+-- rind.vg.x86_64.vg_poly1305_update_ifma
+def poly1305_update_ifma_code : VG.Prog VG.X86_64.isa :=
+  VG.Impl.Poly1305.X86_64.Fn.update .avx [] (VG.Impl.Poly1305.X86_64.Blocks.name .ifma)
+    (VG.Impl.Poly1305.X86_64.Blocks.code .ifma)
+
+def poly1305_update_ifma_call (t : low.x86_64.cpu.HaveIfmaForVgPoly1305) (h : Std.Array U64 3#usize)
+    (r : Std.Array U64 2#usize) (count : U64) (blocks : Slice (Std.Array U8 16#usize)) :
+    abi.Call VG.X86_64.isa (Std.Array U64 3#usize) where
+  rust := low.x86_64.poly1305.update_ifma t h r count blocks
+  code := poly1305_update_ifma_code
+  entry := fun s => (leakage.poly1305UpdateContract VG.X86_64.abi 160).pre s ∧
+    s.gpr .rsi = count.bv ∧ (s.gpr .rcx).toNat = 16 * blocks.length ∧
+    memoryBytes s.mem (s.gpr .rdi) 128 = poly1305_update_state h r ∧
+    memoryBytes s.mem (s.gpr .rdx) (16 * blocks.length) = poly1305_update_blocks blocks
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 24 = (r.val.map (·.bv)).flatMap BitVec.toLEBytes
+
+-- rind.vg.x86_64.vg_poly1305_update_avx2
+def poly1305_update_avx2_code : VG.Prog VG.X86_64.isa :=
+  VG.Impl.Poly1305.X86_64.Fn.update .avx [] (VG.Impl.Poly1305.X86_64.Blocks.name .avx2)
+    (VG.Impl.Poly1305.X86_64.Blocks.code .avx2)
+
+def poly1305_update_avx2_call (t : low.x86_64.cpu.HaveAvx2) (h : Std.Array U64 3#usize)
+    (r : Std.Array U64 2#usize) (count : U64) (blocks : Slice (Std.Array U8 16#usize)) :
+    abi.Call VG.X86_64.isa (Std.Array U64 3#usize) where
+  rust := low.x86_64.poly1305.update_avx2 t h r count blocks
+  code := poly1305_update_avx2_code
+  entry := fun s => (leakage.poly1305UpdateContract VG.X86_64.abi 160).pre s ∧
+    s.gpr .rsi = count.bv ∧ (s.gpr .rcx).toNat = 16 * blocks.length ∧
+    memoryBytes s.mem (s.gpr .rdi) 128 = poly1305_update_state h r ∧
+    memoryBytes s.mem (s.gpr .rdx) (16 * blocks.length) = poly1305_update_blocks blocks
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 24 = (r.val.map (·.bv)).flatMap BitVec.toLEBytes
+
+def hmacSig : VG.Sig where
+  params := [("inner", .array true .u8 192), ("outer", .array true .u8 192),
+    ("key", .slice false .u8 "key_len")]
+
+def hmacInputs := leakage.inputs VG.X86_64.abi 3136 hmacSig
+
+noncomputable def vg_hmac_sha384_init_avx512_code : VG.Prog VG.X86_64.isa :=
+  specialize_program% whnf (Cosim.ProgsX86_64.hmacInit "sha384" 48 ⟨spec.sha2.sha384Iv.toArray, rfl⟩)
+
+noncomputable def vg_hmac_sha384_init_avx512_call (t : low.x86_64.cpu.HaveFp16ForVgHmac)
+    (inner outer : HmacState) (key : Slice U8) : abi.Call VG.X86_64.isa (HmacState × HmacState) where
+  rust := low.x86_64.hmac_vg.init384 t inner outer key
+  code := vg_hmac_sha384_init_avx512_code
+  entry := fun s => hmacInputs.pre s ∧ (s.gpr .rcx).toNat = key.length ∧
+    memoryBytes s.mem (s.gpr .rdx) key.length = key.val.map (·.bv)
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 192 = abi.bytes r.1 ∧
+    memoryBytes u.mem (s.gpr .rsi) 192 = abi.bytes r.2
+
+noncomputable def vg_hmac_sha512_init_avx512_code : VG.Prog VG.X86_64.isa :=
+  specialize_program% whnf (Cosim.ProgsX86_64.hmacInit "sha512" 64 ⟨spec.sha2.sha512Iv.toArray, rfl⟩)
+
+noncomputable def vg_hmac_sha512_init_avx512_call (t : low.x86_64.cpu.HaveFp16ForVgHmac)
+    (inner outer : HmacState) (key : Slice U8) : abi.Call VG.X86_64.isa (HmacState × HmacState) where
+  rust := low.x86_64.hmac_vg.init512 t inner outer key
+  code := vg_hmac_sha512_init_avx512_code
+  entry := fun s => hmacInputs.pre s ∧ (s.gpr .rcx).toNat = key.length ∧
+    memoryBytes s.mem (s.gpr .rdx) key.length = key.val.map (·.bv)
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 192 = abi.bytes r.1 ∧
+    memoryBytes u.mem (s.gpr .rsi) 192 = abi.bytes r.2
+
 inductive VgChaCha20Poly1305Linked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
   | seal_ifma (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
@@ -115,5 +196,21 @@ inductive VgChaCha20Linked : {α : Type} → abi.Call VG.X86_64.isa α → Prop 
   | chacha20_apply_avx512vl (st : low.x86_64.chacha20.VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8)
       (hd : data.length < 2 ^ 63) :
       VgChaCha20Linked (chacha20_apply_avx512vl_call st t data)
+
+inductive VgPoly1305Linked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
+  | poly1305_update_ifma (t : low.x86_64.cpu.HaveIfmaForVgPoly1305) (h : Std.Array U64 3#usize)
+    (r : Std.Array U64 2#usize) (count : U64) (blocks : Slice (Std.Array U8 16#usize))
+      (hb : 16 * blocks.length < 2 ^ 63) :
+      VgPoly1305Linked (poly1305_update_ifma_call t h r count blocks)
+  | poly1305_update_avx2 (t : low.x86_64.cpu.HaveAvx2) (h : Std.Array U64 3#usize)
+    (r : Std.Array U64 2#usize) (count : U64) (blocks : Slice (Std.Array U8 16#usize))
+      (hb : 16 * blocks.length < 2 ^ 63) :
+      VgPoly1305Linked (poly1305_update_avx2_call t h r count blocks)
+
+inductive VgHmacLinked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
+  | sha384 (t : low.x86_64.cpu.HaveFp16ForVgHmac) (inner outer : HmacState) (key : Slice U8)
+      (hk : key.length < 2 ^ 63) : VgHmacLinked (vg_hmac_sha384_init_avx512_call t inner outer key)
+  | sha512 (t : low.x86_64.cpu.HaveFp16ForVgHmac) (inner outer : HmacState) (key : Slice U8)
+      (hk : key.length < 2 ^ 63) : VgHmacLinked (vg_hmac_sha512_init_avx512_call t inner outer key)
 
 end rind.x86_64

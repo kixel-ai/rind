@@ -4,7 +4,7 @@ use core::fmt;
 
 use crate::Error;
 use crate::cipher::{self, Aes, ChaCha20};
-use crate::low::{Zeroable, ZeroableRef, zeroise_value};
+use crate::low::{ZeroableRef, zeroable, zeroise_value};
 
 /// The length of a header-protection sample, in bytes, for every algorithm.
 pub const SAMPLE_LEN: usize = 16;
@@ -159,4 +159,5 @@ impl Drop for Key {
     }
 }
 
-impl Zeroable for Key {}
+// SAFETY: all-zero is the `Aes` variant, as `Key` says.
+zeroable!(unsafe impl Zeroable for Key);

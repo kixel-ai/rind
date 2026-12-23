@@ -137,7 +137,8 @@ ARCH = {
     "x86_64": "x86", "i686": "x86", "armv7": "arm", "powerpc64": "powerpc",
     "powerpc64le": "powerpc", "riscv64gc": "riscv", "thumbv6m": "arm",
 }
-PORTABLE = '--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../sh/portable.rustflags")) as f:
+    PORTABLE = f.read().strip()
 # The flags of each backend a target's `+` suffix names.
 POLY1305_32 = "--cfg rind_poly1305_32"
 BACKENDS = {

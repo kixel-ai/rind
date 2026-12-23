@@ -190,7 +190,8 @@ theorem mgf1_xor_loop_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
   · exact hinv
 
 theorem mgf1_eq (H : List Byte → List Byte) (L : Nat) (seed : List Byte) (n : Nat) :
-    mgf1 H L seed n = (mgfStream H seed ((n + L - 1) / L)).take n := rfl
+    mgf1 H L seed n = (mgfStream H seed ((n + L - 1) / L)).take n := by
+  simp only [mgf1, mgfStream, rind.exec.bytesBE_eq]
 
 theorem mgfStream_agree (H : List Byte → List Byte) (L : Nat) (hH : ∀ m, (H m).length = L)
     (seed : List Byte) (a b p : Nat) (ha : p < a * L) (hb : p < b * L) :

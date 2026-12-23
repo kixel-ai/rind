@@ -7,7 +7,7 @@ name: quality lints
 # `admin/structure` and the MSRV check nightly.
 on:
   schedule:
-    - cron: "0 18 * * *"
+    - cron: "23 22 * * *"
   workflow_dispatch:
 
 permissions:
@@ -37,10 +37,10 @@ jobs:
   # Every combination of each published crate's Cargo features, linted
   # (`just powerset`).
   powerset:
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
-    # Powerset took 11m05s on public-async in the Dec 15 dispatch and
-    # 5m53s on hosted Ubuntu. The 44m54s queue wait is outside the limit.
-    timeout-minutes: 25
+    # Hosted even on main: it queued for up to 92 minutes on public-async.
+    runs-on: ubuntu-latest
+    # Twice the slowest of its last 19 hosted runs (6.9 minutes), rounded up.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

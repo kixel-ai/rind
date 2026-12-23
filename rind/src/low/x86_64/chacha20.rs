@@ -62,7 +62,6 @@ impl ChaCha20 {
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
         match (self.vg, self.ssse3, buffer.len()) {
             (Some(vg), _, VG_MIN_LEN..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
-            (Some(vg), _, 65..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
             // SAFETY: the buffer is at least `SSSE3_4X_MIN_LEN` bytes.
             (None, Some(t), SSSE3_4X_MIN_LEN..) => unsafe {
                 cipher_ssse3_4x(t, &self.key, &self.counter_nonce, buffer)
@@ -212,9 +211,9 @@ fn words<const B: usize, const W: usize>(bytes: &[u8; B]) -> [u32; W] {
     words
 }
 
-/// This is the primary verified-garbage threshold. Shorter buffers on AVX2 or
-/// AVX-512 VL use the same routines from the 65-byte accelerated-path cutoff.
-const VG_MIN_LEN: usize = 256;
+/// From this length, more than one block, AVX2 and AVX-512 VL run
+/// verified-garbage's routines.
+const VG_MIN_LEN: usize = 65;
 
 /// From this length aws-lc runs its SSSE3 routine, which computes four
 /// blocks at a time, rather than its integer one.
@@ -407,5 +406,25 @@ mod tests {
             .map(|_| rng.next() as u8)
             .collect();
         ct_sde::traced(|| cipher_vg(Vg::Avx512Vl(t), &key, &nonce, &mut msg));
+    }
+
+    // Both routines take the whole message. Only the initial counter
+    // is public, since apply may observe the remaining keystream length.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_chacha20_vg() {
+        let wide = crate::low::force_vg_contracts().chacha20;
+        let avx2 = HaveAvx2::check().unwrap();
+        crate::low::ct_binsec::checked(|| {
+            let mut nonce = ct::into_secret([2; 16]);
+            nonce[..4].copy_from_slice(&3u32.to_le_bytes());
+            let mut cipher = ChaCha20::new(&ct::into_secret([1; 32]), &nonce);
+            for vg in [Vg::Avx2(avx2), Vg::Avx512Vl(wide)] {
+                cipher.vg = Some(vg);
+                let mut msg = ct::into_secret([4; 257]);
+                cipher.cipher(&mut msg);
+                core::hint::black_box(msg);
+            }
+        });
     }
 }

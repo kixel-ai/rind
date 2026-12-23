@@ -224,8 +224,169 @@ impl KeyPair {
 mod tests {
     use super::*;
     use crate::low::ct;
+    use crate::low::x86_64::ct_sde;
     use crate::mid::sha3::Sha3_256Context;
     use crate::test::{Acvp, acvp};
+
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_mlkem768_widths() {
+        use crate::mid::mlkem::{DecapKey, MlKem768};
+        let ek = *DecapKey::<MlKem768>::keygen_internal(&[1; 64])
+            .encapsulation_key()
+            .as_bytes();
+        let mut h = Sha3_256Context::new();
+        h.update(&ek);
+        let h = h.finish();
+        let widths = [
+            Width::Base,
+            Width::Avx(HaveAvx::check().unwrap()),
+            Width::Avx2(HaveAvx2::check().unwrap()),
+        ];
+        crate::low::ct_binsec::checked(|| {
+            let m = ct::into_secret([2; 32]);
+            core::hint::black_box(check_ek(None, &ek));
+            core::hint::black_box(check_ek(Some(HaveAvx2::check().unwrap()), &ek));
+            for width in widths {
+                for hash in [None, Some(&h)] {
+                    core::hint::black_box(encaps(width, &ek, hash, &m));
+                }
+            }
+        });
+    }
+
+    /// The public `ρ` of [`fixed_rho`]'s keys.
+    const RHO: [u8; 32] = [0x5a; 32];
+
+    /// VG's AVX-512 key generation with [`RHO`] for the `ρ` it derives. Its
+    /// timing may depend on `ρ`, which `SHA3-512(d || 3)` yields beside the
+    /// noise secret `σ`, so no two secrets `d` trace alike through the
+    /// routine itself. This assembles the text of the routine and its body
+    /// again, unedited, and links their calls to the Keccak squeeze to
+    /// one that overwrites `ρ`; everything else they call is what the routine
+    /// calls.
+    mod fixed_rho {
+        // The text names each routine it calls as a neighbour.
+        use crate::low::x86_64::vg::*;
+
+        #[rustfmt::skip]
+        pub(super) mod vg_mlkem768_keygen_avx512 {
+            include!("vg/vg_mlkem768_keygen_avx512.rs");
+        }
+
+        #[rustfmt::skip]
+        mod vg_mlkem768_keygen_body_avx512 {
+            include!("vg/vg_mlkem768_keygen_body_avx512.rs");
+        }
+
+        mod vg_keccak_squeeze_scratch_avx512 {
+            /// VG's squeeze of `r8` bytes to `rcx`, then [`super::super::RHO`]
+            /// over the first 32 of them if there are 64: `ρ || σ`, where the
+            /// body's other squeeze, `H(ek)`, takes 32.
+            #[unsafe(naked)]
+            pub(super) unsafe extern "sysv64" fn vg_keccak_squeeze_scratch_avx512() {
+                core::arch::naked_asm!(
+                    "push rcx",
+                    "push r8",
+                    "call {squeeze}",
+                    "pop r8",
+                    "pop rcx",
+                    "cmp r8, 64",
+                    "jne 2f",
+                    "vmovdqu ymm0, ymmword ptr [rip + {rho}]",
+                    "vmovdqu ymmword ptr [rcx], ymm0",
+                    "2: ret",
+                    squeeze = sym crate::low::x86_64::vg::vg_keccak_squeeze_scratch_avx512::vg_keccak_squeeze_scratch_avx512,
+                    rho = sym RHO,
+                )
+            }
+
+            static RHO: [u8; 32] = super::super::RHO;
+        }
+    }
+
+    /// [`KeyPair::keygen`], but on [`fixed_rho`]'s routine.
+    fn keygen_fixed_rho(_: KeyPair, seed: &[u8; 64]) -> [u8; 2400] {
+        let mut ek = [0u8; 1184];
+        let mut dk = [0u8; 2400];
+        let mut scratch = Scratch::new();
+        // SAFETY: as for `KeyPair::keygen`, whose code this is but for the
+        // squeeze, which writes only where VG's does.
+        let ok = unsafe {
+            fixed_rho::vg_mlkem768_keygen_avx512::vg_mlkem768_keygen_avx512(
+                seed,
+                &mut ek,
+                &mut dk,
+                scratch.as_mut_ptr(),
+            )
+        };
+        assert_eq!(ok, 1);
+        dk
+    }
+
+    /// `N` bytes from the seed `admin/ct-sde` sets.
+    fn seeded<const N: usize>() -> [u8; N] {
+        let mut rng = crate::low::x86_64::adx_mux::tests::Rng(ct_sde::seed());
+        core::array::from_fn(|_| rng.next() as u8)
+    }
+
+    // Valgrind and BINSEC run no AVX-512, so `admin/ct-sde` traces VG's
+    // AVX-512 routines here. Each one's time may depend on the public `ρ`, so
+    // every key a run traces has the same one.
+    //
+    // Encapsulation, with the key's hash and without, of a secret message to
+    // a fixed key.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_mlkem768_encaps() {
+        let vg = KeyPair::check().expect("AVX-512 F, BW, and VL");
+        let dk = vg.keygen(&[0x5a; 64]).unwrap();
+        let (ek, h) = public(&dk);
+        let m = seeded();
+        for h in [None, Some(&h)] {
+            assert!(ct_sde::traced(|| encaps(Width::Avx512(vg.0), &ek, h, &m)).is_some());
+        }
+    }
+
+    // Key generation: the routine itself from a fixed `d` and a secret `z`,
+    // then, with `ρ` fixed, from a secret `d` too.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_mlkem768_keygen() {
+        let vg = KeyPair::check().expect("AVX-512 F, BW, and VL");
+        let seed = seeded();
+        let mut fixed_d = seed;
+        fixed_d[..32].fill(0x5a);
+        assert!(ct_sde::traced(|| vg.keygen(&fixed_d)).is_some());
+        let dk = ct_sde::traced(|| keygen_fixed_rho(vg, &seed));
+        assert_eq!(dk[2304..2336], RHO);
+    }
+
+    // Decapsulation with a wholly secret key but for its `ρ`, of a ciphertext
+    // it accepts in one run and implicitly rejects in the other, both ways
+    // around, as the routine may not reveal which it did.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_mlkem768_decaps() {
+        let vg = KeyPair::check().expect("AVX-512 F, BW, and VL");
+        let dk = keygen_fixed_rho(vg, &seeded());
+        let (ek, h) = public(&dk);
+        let (k, ct) = encaps(Width::Avx512(vg.0), &ek, Some(&h), &[0xa5; 32]).unwrap();
+        for tamper in [ct_sde::extreme(), !ct_sde::extreme()] {
+            let mut ct = ct;
+            ct[0] ^= u8::from(tamper);
+            let got = ct_sde::traced(|| vg.decaps(&dk, &ct)).unwrap();
+            assert_eq!(got == k, !tamper);
+        }
+    }
+
+    /// The encapsulation key in `dk` and its hash.
+    fn public(dk: &[u8; 2400]) -> ([u8; 1184], [u8; 32]) {
+        (
+            dk[1152..2336].try_into().unwrap(),
+            dk[2336..2368].try_into().unwrap(),
+        )
+    }
 
     // The CPU's widest variant hides the others from every other test, so
     // each variant it runs, with the key's hash and without, is checked

@@ -134,9 +134,9 @@ pub(crate) struct VgKey {
     _token: HaveAvx512ForVgAesGcm,
 }
 
-// All-zero is the context of no key, which nothing reads, and the token is
+// SAFETY: all-zero is the context of no key, which nothing reads, and the token is
 // zero-sized.
-impl low::Zeroable for VgKey {}
+unsafe impl low::Zeroable for VgKey {}
 
 impl VgKey {
     /// The context for `key`.
@@ -155,10 +155,8 @@ impl VgKey {
         // At most 15 round keys, in the first 30 of the context's words.
         let round_keys = core::iter::once(&first).chain(middle).chain([&last]);
         for (words, rk) in ctx.as_chunks_mut::<2>().0.iter_mut().zip(round_keys) {
-            // SAFETY: every bit pattern of an `__m128i` is two valid words,
-            // in the order x86_64 stores them.
-            let rk: [u64; 2] = unsafe { core::mem::transmute(*rk) };
-            *words = rk;
+            let rk = u128::from_le_bytes(*rk);
+            *words = [rk as u64, (rk >> 64) as u64];
         }
         let h = u128::from_le_bytes(key.encrypt_block(&[0; 16]));
         ctx[30] = h as u64;
@@ -167,7 +165,7 @@ impl VgKey {
         // of `vg_aes_gcm_init` in its first 256, and overlaps nothing on the
         // stack; the token proves the CPU has SSSE3, PCLMULQDQ, AVX, AVX2,
         // VPCLMULQDQ, and AVX-512 F.
-        unsafe { asm_call!(unsafe extern "sysv64" vg_aes_gcm_prepare_vpclmul_avx512(&mut ctx)) };
+        unsafe { prepare(&mut ctx) };
         Self {
             ctx,
             rounds,
@@ -179,7 +177,6 @@ impl VgKey {
     /// `aad` and the ciphertext.
     pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
-        let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: `self.ctx` is a prepared key context for `self.rounds`
         // rounds, 10, 12, or 14 (`new`). Source and destination are identical.
         // The other pointers span distinct objects of the lengths the
@@ -187,20 +184,7 @@ impl VgKey {
         // return address or wraps the address space. The token proves SSSE3,
         // PCLMULQDQ, AVX, AVX2, AVX-512 F and BW, VAES, VPCLMULQDQ, and
         // AES-NI.
-        unsafe {
-            asm_call!(unsafe extern "sysv64" vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512(
-                &self.ctx,
-                self.rounds,
-                nonce.as_ptr(),
-                nonce.len(),
-                aad.as_ptr(),
-                aad.len(),
-                data,
-                data,
-                len,
-                &mut tag,
-            ))
-        };
+        unsafe { seal_call(&self.ctx, self.rounds, nonce, aad, inout, &mut tag) };
         tag
     }
 
@@ -219,23 +203,48 @@ impl VgKey {
         inout: &mut [u8],
         tag: &[u8; 16],
     ) -> bool {
-        let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: as in `seal`, with `tag` 16 readable bytes.
-        let valid = unsafe {
-            asm_call!(unsafe extern "sysv64" vg_aes_gcm_open_prepared_vaes_vpclmul_avx512(
-                &self.ctx,
-                self.rounds,
-                nonce.as_ptr(),
-                nonce.len(),
-                aad.as_ptr(),
-                aad.len(),
-                data,
-                len,
-                tag.as_ptr(),
-                tag.len(),
-            ))
-        };
+        let valid = unsafe { open_call(&self.ctx, self.rounds, nonce, aad, inout, tag) };
         valid == 1
+    }
+}
+
+#[inline(always)]
+unsafe fn prepare(ctx: &mut [u64; 129]) {
+    // SAFETY: The caller supplies a valid key context and CPU features.
+    // The references bound all buffers passed to assembly.
+    unsafe { asm_call!(unsafe extern "sysv64" vg_aes_gcm_prepare_vpclmul_avx512(ctx)) }
+}
+
+#[inline(always)]
+unsafe fn seal_call(
+    ctx: &[u64; 129],
+    rounds: usize,
+    nonce: &[u8; 12],
+    aad: &[u8],
+    data: &mut [u8],
+    tag: &mut [u8; 16],
+) {
+    // SAFETY: The caller supplies a valid key context and CPU features.
+    // The references bound all buffers passed to assembly.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512(ctx, rounds, nonce.as_ptr(), nonce.len(), aad.as_ptr(), aad.len(), data.as_mut_ptr(), data.as_mut_ptr(), data.len(), tag))
+    }
+}
+
+#[inline(always)]
+unsafe fn open_call(
+    ctx: &[u64; 129],
+    rounds: usize,
+    nonce: &[u8; 12],
+    aad: &[u8],
+    data: &mut [u8],
+    tag: &[u8; 16],
+) -> u32 {
+    // SAFETY: The caller supplies a valid key context and CPU features.
+    // The references bound all buffers passed to assembly.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" vg_aes_gcm_open_prepared_vaes_vpclmul_avx512(ctx, rounds, nonce.as_ptr(), nonce.len(), aad.as_ptr(), aad.len(), data.as_mut_ptr(), data.len(), tag.as_ptr(), tag.len()))
     }
 }
 
@@ -299,5 +308,42 @@ mod tests {
         let _ = cell.get(key);
         cell.wipe();
         assert!(cell.ctx.get_mut().is_null());
+    }
+
+    // Valgrind and BINSEC cannot run VG's routines. Their leakage is VG's
+    // proven contracts, which `Rind.X86_64.VgAesGcmCt` imports; this checks
+    // the Rust around them, which `admin/ct-binsec` stubs by those contracts
+    // (`CONTRACTS`), for each key size, under a secret key, nonce, AAD,
+    // message, and tag: making the context, sealing, and opening, with a
+    // clone's copy of the context too, and wiping both. The AES-NI
+    // instructions of the key's setup are stubbed by fresh secrets.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_gcm_prepared() {
+        use crate::low::ct::into_secret;
+        use crate::low::ct_binsec::{checked, length};
+        use crate::low::x86_64::aes::{AesKey128, AesKey192, AesKey256};
+
+        let t = low::force_vg_contracts();
+        checked(|| {
+            // One for every key, since the paths of each would multiply.
+            let len = length(75);
+            for key in [
+                HwKey::Aes128(AesKey128::new(&into_secret([1; 16]), t.aes)),
+                HwKey::Aes192(AesKey192::new(&into_secret([1; 24]), t.aes)),
+                HwKey::Aes256(AesKey256::new(&into_secret([1; 32]), t.aes)),
+            ] {
+                let cell = LazyVgKey::with(t.aes_gcm);
+                let _ = cell.get(&key);
+                let (nonce, aad) = (into_secret([2; 12]), into_secret([4; 21]));
+                let mut msg = into_secret([3; 75]);
+                let msg = &mut msg[..len];
+                for cell in [cell.clone(), cell] {
+                    let vg = cell.get(&key);
+                    let tag = vg.seal(&nonce, &aad, msg);
+                    core::hint::black_box(vg.open(&nonce, &aad, msg, &tag));
+                }
+            }
+        });
     }
 }

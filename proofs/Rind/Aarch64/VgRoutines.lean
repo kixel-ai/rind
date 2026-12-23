@@ -137,23 +137,11 @@ theorem vg_mlkem768_check_ek_sail : Registered vg_mlkem768_check_ek :=
 theorem vg_mlkem768_check_ek_emitted : Emitted vg_mlkem768_check_ek :=
   Registered.emitted vg_mlkem768_check_ek_sail
 
-theorem vg_mlkem768_encaps_x2_sha3_sail : Registered vg_mlkem768_encaps_x2_sha3 :=
-  source _ (artifactInputs vg_mlkem768_encaps_x2_sha3.artifact rfl)
-
-theorem vg_mlkem768_encaps_x2_sha3_emitted : Emitted vg_mlkem768_encaps_x2_sha3 :=
-  Registered.emitted vg_mlkem768_encaps_x2_sha3_sail
-
 theorem vg_mlkem768_encaps_x2_sha3_keccak_sha3_sail : Registered vg_mlkem768_encaps_x2_sha3_keccak_sha3 :=
   source _ (artifactInputs vg_mlkem768_encaps_x2_sha3_keccak_sha3.artifact rfl)
 
 theorem vg_mlkem768_encaps_x2_sha3_keccak_sha3_emitted : Emitted vg_mlkem768_encaps_x2_sha3_keccak_sha3 :=
   Registered.emitted vg_mlkem768_encaps_x2_sha3_keccak_sha3_sail
-
-theorem vg_mlkem768_encaps_h_x2_sha3_sail : Registered vg_mlkem768_encaps_h_x2_sha3 :=
-  source _ (artifactInputs vg_mlkem768_encaps_h_x2_sha3.artifact rfl)
-
-theorem vg_mlkem768_encaps_h_x2_sha3_emitted : Emitted vg_mlkem768_encaps_h_x2_sha3 :=
-  Registered.emitted vg_mlkem768_encaps_h_x2_sha3_sail
 
 theorem vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_sail : Registered vg_mlkem768_encaps_h_x2_sha3_keccak_sha3 :=
   source _ (artifactInputs vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact rfl)

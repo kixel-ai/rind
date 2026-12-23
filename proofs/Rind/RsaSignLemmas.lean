@@ -62,7 +62,7 @@ theorem emsaPkcs1v15Encode_lt (H : List Byte → List Byte) (di M : List Byte) (
 theorem mgf1_length (H : List Byte → List Byte) (hLen : Nat) (hL : 0 < hLen)
     (hH : ∀ m, (H m).length = hLen) (seed : List Byte) (n : Nat) : (mgf1 H hLen seed n).length = n := by
   unfold mgf1
-  rw [List.length_take, List.length_flatMap]
+  rw [rind.exec.bytesBE_eq, List.length_take, List.length_flatMap]
   have : (List.map (fun a => (H (seed ++ (BitVec.ofNat 32 a).toBEBytes)).length)
       (List.range ((n + hLen - 1) / hLen))) = List.replicate ((n + hLen - 1) / hLen) hLen := by
     apply List.ext_getElem <;> simp [hH]

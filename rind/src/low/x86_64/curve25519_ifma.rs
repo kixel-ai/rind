@@ -298,4 +298,34 @@ pub(super) mod tests {
         let msg = [0x5a; 200];
         ct_sde::traced(|| ifma.ed25519_sign(&expanded, &public, &msg));
     }
+
+    // Valgrind and BINSEC cannot run VG's IFMA routines. Their leakage is
+    // VG's proven contracts, which `Rind.X86_64.VgCurve25519Ct` imports; this
+    // checks the Rust around them, which forces its CPU check, while
+    // `admin/ct-binsec` stubs each routine by its contract (`CONTRACTS`): the
+    // X25519 and Ed25519 private operations on secrets, and verification,
+    // whose inputs are public, so that a secret one fails.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_curve25519_ifma() {
+        use core::hint::black_box;
+
+        use crate::low::ct::{into_public, into_secret};
+        use crate::low::ct_binsec::{checked, length};
+
+        low::force_vg_contracts();
+        let ifma = Curve25519Ifma::check().expect("the IFMA check is forced");
+        checked(|| {
+            let mut res = [0; 4];
+            ifma.x25519(&mut res, &into_secret([1; 4]), &into_secret([9, 0, 0, 0]));
+            black_box(&res);
+            ifma.x25519_base(&mut res, &into_secret([1; 4]));
+            black_box(&res);
+            let (expanded, public) = ifma.ed25519_key_pair(&into_secret([2; 32]));
+            let len = length(75);
+            let sig = ifma.ed25519_sign(&expanded, &public, &into_secret([3; 75])[..len]);
+            let (public, sig) = (into_public(public), into_public(sig));
+            black_box(ifma.ed25519_verify(&public, &[3; 75][..len], &sig))
+        });
+    }
 }

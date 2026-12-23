@@ -40,6 +40,9 @@ def exchangeContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
     ("peer", .array false .u8 65), ("scratch", .array true .u64 1024)], ret := some .u32 }
     (leak := some fun _ _ peer _ m => (bytes m peer 65).map (·.toNat))
 
+def checkEkContract {M : ISA} (A : Abi M) : Inputs M :=
+  inputs A 0 { params := [("ek", .array false .u8 1184)], ret := some .u32 } (writeArgs := false)
+
 def publicKeySig (len : Nat) : Sig where
   params := [("out", .array true .u8 (2 * len + 1)), ("d", .array false .u8 len),
     ("scratch", .array true .u64 1024)]
@@ -59,6 +62,15 @@ def verifyHashContract {M : ISA} (len : Nat) (A : Abi M) (stack : Nat) : Inputs 
   inputs A stack (verifyHashSig len)
     (leak := some fun pk digest digestLen sig _ m =>
       (bytes m pk (2 * len + 1) ++ bytes m digest digestLen.toNat ++ bytes m sig (2 * len)).map (·.toNat))
+
+/-- RSA precomputation permits observations of the modulus and its length. -/
+def rsaPublicPrecomputeInputs {M : ISA} (A : Abi M) (stack : Nat := 0) : Inputs M :=
+  inputs A stack { params := [("pre", .slice true .u64 "pre_len"), ("n", .slice false .u8 "n_len"),
+    ("scratch", .slice true .u64 "scratch_len")], ret := some .u32 }
+    (fun _ preLen _ nLen _ scratchLen _ =>
+      (64 ≤ nLen.toNat ∧ nLen.toNat ≤ 1024) ∧ preLen.toNat = 2 * ((nLen.toNat + 7) / 8) ∧
+        8 * ((nLen.toNat + 7) / 8) + 48 ≤ scratchLen.toNat)
+    (some fun _ _ n nLen _ _ m => (bytes m n nLen.toNat).map (·.toNat))
 
 /-- FIPS 203 Algorithm 13 releases the first half of G(d ‖ k) as ρ. -/
 def keyGenContract {M : ISA} (A : Abi M) (stack : Nat)
@@ -124,5 +136,12 @@ def chacha20ApplySig : Sig where
 def chacha20ApplyContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
   inputs A stack chacha20ApplySig
     (leak := some fun state _ _ m => [(m.readW (state + 128) 64).toNat]) (writeArgs := true)
+
+def poly1305UpdateSig : Sig where
+  params := [("state", .array true .u64 16), ("count", .int .u64 true),
+    ("data", .slice false .u8 "len")]
+
+def poly1305UpdateContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack poly1305UpdateSig (writeArgs := false)
 
 end rind.leakage

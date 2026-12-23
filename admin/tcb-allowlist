@@ -4,8 +4,11 @@
 # source and compiled pins for auxiliaries introduced by elaboration.
 # Strict implemented_by pins require a theorem stating @decl = @replacement.
 
-# Kernel-checked equations for the compiled Keccak implementation.
-csimp proofs/Rind/Sha3.lean rind.spec.compile_squeeze
+# Kernel-checked equations for the compiled SHA-2 and Keccak implementations.
+csimp proofs/Rind/Exec/Sha2Test.lean rind.spec.sha256.compile_hash
+csimp proofs/Rind/Exec/Sha2Test.lean rind.spec.sha2.compile_sha512
+csimp proofs/Rind/Exec/Keccak.lean rind.spec.compile_keccak
+csimp proofs/Rind/Exec/Sha3.lean rind.spec.compile_squeeze
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_G
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_H
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_J
@@ -18,8 +21,8 @@ csimp proofs/Rind/SpecTest/Keccak.lean Spec.SHA3.compile_shake256
 csimp proofs/Rind/SpecTest/Keccak.lean rind.spec.compile_permutation
 
 # The two AES tables have equality proofs. VG overrides run only in proofs.
-implemented_by proofs/Rind/AesInverse.lean rind.vale.invSbox rind.vale.invSbox_eq_invSboxFast
-implemented_by proofs/Rind/Vale.lean rind.vale.sbox rind.vale.sbox_eq_sboxFast
+implemented_by proofs/Rind/Exec/AesInverse.lean rind.vale.invSbox rind.vale.invSbox_eq_invSboxFast
+implemented_by proofs/Rind/Exec/Vale.lean rind.vale.sbox rind.vale.sbox_eq_sboxFast
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Ecdsa/AArch64/Abi.lean VG.Proof.Ecdsa.AArch64.topAll
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/AArch64/ResidueWin.lean VG.AArch64.RTaintG.forceL
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/AArch64/ResidueWin.lean VG.AArch64.RTaintG.regsOf
@@ -38,7 +41,6 @@ implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelLis
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.map
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.take
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Taint.lean VG.Taint.checkBlock
-implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean VG.TaintCT.checkBlock
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/KeepReg.lean VG.X86_64.KeepReg.run
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.eqs3
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.natsEq
@@ -52,11 +54,9 @@ implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Ta
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Taint.lean VG.X86_64.Taint.slotMask
 implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/TaintErase.lean VG.X86_64.KeepReg.runN
 
-# Elaboration metadata for witness checks and VG audit records.
+# Elaboration metadata for witness checks.
 init proofs/Rind/HypothesisWitness.lean rind.witness.checked
 init proofs/Rind/HypothesisWitness.lean rind.witness.rind.requireWitness
-init proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.constExt
-init proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.moduleExt
 
 # Proof helpers.
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ScrubSelAll.lean VG.X86_64.Scrub.splitGoals
@@ -78,11 +78,6 @@ partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofRCasesLo
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofRCasesMed
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofTerm
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean VG.FastNames.ofHead?
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean VG.FastNames.simpArgs?
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.Tree.build
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.Tree.toSyntax
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.toTree
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.close
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.elems?
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.emptyBlock
@@ -137,8 +132,6 @@ partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.l
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.subst
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean VG.checksWithHole
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean VG.decAnd
-partial proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.axiomsOf
-partial proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.overridesOf
 
 # VG evaluation helpers. Terms produce separate private implementations.
 unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe
@@ -150,9 +143,7 @@ source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean V
 source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.elab.materialize_table
 source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.elab.materialize_table
 source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.elab.materialize_table
-source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/LitHidden.lean VG.LitHidden.taintDecideLit
 source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean VG.elab.taint_decide_all
-source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean VG.taintDecideCTAt
 source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintOps.lean VG.TaintOps.hintOf
 source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintSum.lean VG.TaintSum.hintChecked
 source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintTactic.lean VG.taintDecideAt
@@ -177,9 +168,7 @@ compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG._aux_VerifiedGarbage_Proof_Framework_Lit___elabRules_VG_commandMaterialize_table____1.unsafe_13
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG._aux_VerifiedGarbage_Proof_Framework_Lit___elabRules_VG_commandMaterialize_table____1.unsafe_5
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG._aux_VerifiedGarbage_Proof_Framework_Lit___elabRules_VG_commandMaterialize_table____1.unsafe_8
-compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/LitHidden.lean VG.LitHidden.taintDecideLit.unsafe_1
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean VG._aux_VerifiedGarbage_Proof_Framework_TaintBatch___elabRules_VG_tacticTaint_decide_all_1.unsafe_3
-compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean VG.taintDecideCTAt.unsafe_1
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintOps.lean VG.TaintOps.hintOf.unsafe_1
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintSum.lean VG.TaintSum.hintChecked.unsafe_1
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintTactic.lean VG.taintDecideAt.unsafe_4

@@ -4,7 +4,7 @@ use core::fmt;
 use core::mem::ManuallyDrop;
 
 use crate::Error;
-use crate::low::{Entry, Zeroable, ZeroableRef, zeroise_value};
+use crate::low::{Entry, ZeroableRef, zeroable, zeroise_value};
 use crate::mid::aes_gcm::AesGcm;
 use crate::mid::chacha20poly1305::{ChaCha20Poly1305, ChaCha20Poly1305Sealer};
 use crate::mid::gcm_sealer::GcmSealer;
@@ -314,7 +314,8 @@ impl Drop for Sealer<'_> {
     }
 }
 
-impl Zeroable for Sealer<'_> {}
+// SAFETY: all-zero is the `AesGcm` variant, as `SealerState` says.
+zeroable!(unsafe impl Zeroable for Sealer<'_>);
 
 impl fmt::Debug for Sealer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -561,7 +562,8 @@ impl Drop for Inner {
     }
 }
 
-impl Zeroable for Inner {}
+// SAFETY: all-zero is the `AesGcm` variant, as `Inner` says.
+zeroable!(unsafe impl Zeroable for Inner);
 
 /// A 96-bit nonce, which the caller promises seals only once under a key.
 ///
@@ -581,11 +583,10 @@ impl Nonce {
     /// The caller promises that `seq` is used once under `iv` and the key:
     /// the counter never repeats, wraps, or starts over while the key lives.
     pub fn from_sequence(iv: &[u8; NONCE_LEN], seq: u64) -> Self {
-        let mut nonce = *iv;
-        for (n, s) in nonce[NONCE_LEN - 8..].iter_mut().zip(seq.to_be_bytes()) {
-            *n ^= s;
-        }
-        Self(nonce)
+        let [a, b, c, d, e, f, g, h, i, j, k, l] = *iv;
+        let tail = u64::from_be_bytes([e, f, g, h, i, j, k, l]) ^ seq;
+        let [e, f, g, h, i, j, k, l] = tail.to_be_bytes();
+        Self([a, b, c, d, e, f, g, h, i, j, k, l])
     }
 }
 
@@ -736,7 +737,7 @@ mod tests {
                 count += 1;
             }
         }
-        // Four KEMs and two KDFs with each of three AEADs, 257 messages each.
-        assert_eq!(count, 4 * 2 * 3 * 257);
+        // Three KEMs and two KDFs with each of three AEADs, 257 messages each.
+        assert_eq!(count, 3 * 2 * 3 * 257);
     }
 }

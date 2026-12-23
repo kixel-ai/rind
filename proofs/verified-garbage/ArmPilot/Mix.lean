@@ -15,6 +15,11 @@ private theorem coefficients : ∀ x : BitVec 8,
     FFmul02 x = VG.VectorCrypto.aesMul 2 x ∧ FFmul03 x = VG.VectorCrypto.aesMul 3 x ∧
     x = VG.VectorCrypto.aesMul 1 x := by decide +kernel
 
+private theorem inverse_coefficients : ∀ x : BitVec 8,
+    FFmul09 x = VG.VectorCrypto.aesMul 9 x ∧ FFmul0B x = VG.VectorCrypto.aesMul 11 x ∧
+    FFmul0D x = VG.VectorCrypto.aesMul 13 x ∧ FFmul0E x = VG.VectorCrypto.aesMul 14 x := by
+  decide +kernel
+
 private theorem mix (x : BitVec 128) : AESMixColumns x = pure (aesMixColumns x) := by
   rw [AESMixColumns, aesMixColumns, aesMixWith, pack_bytes]
   congr 2
@@ -24,12 +29,30 @@ private theorem mix (x : BitVec 128) : AESMixColumns x = pure (aesMixColumns x) 
     rw [Nat.mod_add_mod, Nat.add_comm]
   simp only [index, vbyte, (coefficients _).1, (coefficients _).2.1, ← (coefficients _).2.2]
 
+private theorem inv_mix (x : BitVec 128) : AESInvMixColumns x = pure (aesInvMixColumns x) := by
+  rw [AESInvMixColumns, aesInvMixColumns, aesMixWith, pack_bytes]
+  congr 2
+  funext i
+  have index (k : Nat) :
+      4 * (i / 4) + (i + k) % 4 = (i % 4 + k) % 4 + 4 * (i / 4) := by
+    rw [Nat.mod_add_mod, Nat.add_comm]
+  simp only [index, vbyte, (inverse_coefficients _).1, (inverse_coefficients _).2.1,
+    (inverse_coefficients _).2.2.1, (inverse_coefficients _).2.2.2]
+
 theorem aesmc_refines (d n : VReg) : Refines execute (.vop (.aesmc d n)) := by
   apply simd_refines (d := d) (value := fun s => aesMixColumns (s.v n))
     (misc_words d n n).1 rfl (fun _ => rfl)
   intro s b h
   simp only [execute, run, decode_aesmc_advsimd_aarch64_instrs_vector_crypto_aes_mix, vec_nat,
     execute_aarch64_instrs_vector_crypto_aes_mix, ← h.low, mix]
+  rfl
+
+theorem aesimc_refines (d n : VReg) : Refines execute (.vop (.aesimc d n)) := by
+  apply simd_refines (d := d) (value := fun s => aesInvMixColumns (s.v n))
+    (aesimc_word d n) rfl (fun _ => rfl)
+  intro s b h
+  simp only [execute, run, decode_aesimc_advsimd_aarch64_instrs_vector_crypto_aes_mix, vec_nat,
+    execute_aarch64_instrs_vector_crypto_aes_mix, ← h.low, inv_mix]
   rfl
 
 private theorem byte_products (hi : Bool) (x y : BitVec 2048) :

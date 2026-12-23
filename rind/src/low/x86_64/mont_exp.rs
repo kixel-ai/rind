@@ -45,8 +45,8 @@
 //! aws-lc-rs. The shared AVX2 row-copy routine has the same row contract as
 //! s2n-bignum's audited implementation. `bn_power5`'s
 //! products are almost Montgomery: below `R`, not `m`, given inputs below
-//! `R`. So the last product, by `R mod m`, is below `2m`, and one
-//! subtraction reduces it.
+//! `R`. The final multiply takes the reduced Montgomery one first, so
+//! its input product is below `m * R`, as Montgomery reduction requires.
 
 use alloc::vec::Vec;
 
@@ -62,7 +62,8 @@ use crate::low;
 #[repr(C, align(64))]
 struct Row([u64; 32]);
 
-impl low::Zeroable for Row {}
+// SAFETY: integers only.
+unsafe impl low::Zeroable for Row {}
 
 /// `z = x^e` in Montgomery form modulo `m`, for `x` and `one`, which is
 /// `R mod m`, in Montgomery form below `m`, where `n0` is `-m^-1 mod 2^64`.
@@ -134,7 +135,7 @@ fn mont_exp_by(
             power5(z, &table, m, n0, bits(e, lsb, 5), adx);
         }
         low::zeroise(&mut table);
-        mont_mul(spare, z, one, m, n0);
+        mont_mul(spare, one, z, m, n0);
         let ge = 1 - low::bignum_cmp_lt(spare, m);
         low::bignum_optsub(z, spare, m, ge);
     } else {
@@ -154,12 +155,11 @@ fn mont_exp_by(
 
 /// The 32 powers of `powers`, rows of `w` words of which the first `k` are
 /// the value, laid out as `bn_scatter5` does for `bn_power5`.
-// Inlined before it is optimized, where the compiler sees `powers` hold 32
-// rows: optimized alone, it bounds the loop by dividing the length by `w`.
+// Inline so the optimizer sees both the stride and the allocation bounds.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "powers holds 32 rows of w words, so i * w <= powers.len() for i < 32 = Row's length"
+    reason = "table has k rows, i < 32 and j < k <= w, so i * w + j < powers.len() = 32 * w"
 )]
 #[inline(always)]
 fn power5_table(powers: &[u64], w: usize, k: usize) -> Vec<Row> {
@@ -167,8 +167,8 @@ fn power5_table(powers: &[u64], w: usize, k: usize) -> Vec<Row> {
     // Indexed rather than `chunks_exact`, which divides by `w`, and
     // `admin/ct-vartime` refuses a division here.
     for i in 0..32 {
-        for (row, &word) in table.iter_mut().zip(&powers[i * w..]) {
-            row.0[i] = word;
+        for j in 0..k {
+            table[j].0[i] = powers[i * w + j];
         }
     }
     table

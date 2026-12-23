@@ -110,4 +110,25 @@ theorem square8Trace (loaded : Loaded im a.pc) (pc : b.pc = a.pc)
     direct.same (head tail) (head' tail') rfl rel rel' sym sym' rfl pc
   exact ⟨_, _, _, _, left.run, right.run, tx, ty⟩
 
+theorem Run.sail {l t u} (run : Run l s t u) (lr : u.vg.gpr .x30 = s.vg.gpr .x30) :
+    SailRun l s t u := by
+  intro im p a loaded pc rel sym
+  have direct : Loaded im.direct p := ⟨loaded.plain, loaded.address⟩
+  obtain ⟨pcs, _, x, _, path, _, rx, _, px, _, _⟩ := direct.same run run rfl rel rel sym sym pc pc
+  exact ⟨pcs, x, path.run, rx, px.trans lr⟩
+
+theorem GraphCT.sail {Pre : State → Prop} {Post : State → State → Prop}
+    {Pub : State → State → Prop}
+    (correct : ∀ s, Pre s → ∃ t u, Run (some .start) s t u ∧ Post s u)
+    (ct : GraphCT Pre Pub) (lr : ∀ s u, Post s u → u.vg.gpr .x30 = s.vg.gpr .x30) :
+    SailCT Pre Pub := by
+  intro im p a b s s' loaded pc pc' pre pre' pub rel rel' sym sym'
+  obtain ⟨_, _, run, post⟩ := correct s pre
+  obtain ⟨_, _, run', post'⟩ := correct s' pre'
+  have direct : Loaded im.direct p := ⟨loaded.plain, loaded.address⟩
+  obtain ⟨pcs, data, x, y, left, right, _, _, px, py, tx, ty⟩ :=
+    direct.same run run' (ct _ _ _ _ _ _ pre pre' pub run run') rel rel' sym sym' pc (pc'.trans pc)
+  exact ⟨pcs, data, x, y, left.run, right.run, px.trans (lr _ _ post), py.trans (lr _ _ post'),
+    tx, ty⟩
+
 end ArmPilot.Routine.Mont

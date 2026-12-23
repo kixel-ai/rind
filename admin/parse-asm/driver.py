@@ -591,6 +591,13 @@ class RustDriver:
             extra_clobbers=extra_clobbers,
         )
 
+    def mark_public(self, opcode, operands, value):
+        """
+        Declassifies `value`, `Public!`'s arguments, for ctgrind after each
+        `opcode operands`.
+        """
+        self.formatter.public_marks[opcode, operands] = value
+
     def add_const_symbol(self, sym, shared=False, same_as=None):
         self.formatter.add_const_symbol(sym, shared=shared, same_as=same_as)
 
@@ -659,6 +666,7 @@ class RustFormatter(Dispatcher):
         self.abi_args = {}
         self.harness = []
         self.mnemonics = set()
+        self.public_marks = {}
         self.source = None
         self.start()
 
@@ -1091,12 +1099,15 @@ use crate::low::macros::*;
         self.visit_operands(operands)
         self.note_mnemonics(opcode, operands)
 
+        operands_in = operands
         operands = operands.replace("{", "{{").replace("}", "}}")
         operands = self.expand_rust_macros_in_asm(operands)
 
         parts = ['"    %-15s "' % opcode]
         parts.append(operands)
         print("Q!(" + (" ".join(parts)) + "),", file=self.output)
+        if (opcode, operands_in) in self.public_marks:
+            print("Public!(%s)," % self.public_marks[opcode, operands_in], file=self.output)
 
         if self.function_state and self.function_state.finishes_hoist(opcode, operands):
             return self.finish_function()
@@ -1414,14 +1425,12 @@ ABI_ARGS = {
         "&super::mldsa::MLDSA_REJ_UNIFORM_TABLE",
     ],
 }
-# AES-GCM's `blocks` counts 128-byte strides, eight AES blocks each.
 for bits in (128, 256):
     for op in ("enc", "dec"):
         for alt in ("", "_alt"):
-            ABI_ARGS["aes%d_gcm_%s%s" % (bits, op, alt)] = [
-                "[[0; 16]; 8].as_mut_ptr()",
-                "1",
-            ] + [None] * 4
+            ABI_ARGS["aes%d_gcm_%s%s" % (bits, op, alt)] = ["&mut [[0; 16]]"] + [
+                None
+            ] * 4
 
 
 def zero_value(ty):

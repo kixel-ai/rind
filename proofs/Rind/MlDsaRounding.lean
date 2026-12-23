@@ -83,7 +83,7 @@ theorem useHint32_eq (r : Zq) (h : Bool) :
   generalize holDecompose 523776 r.val = p
   obtain ⟨hi, lo⟩ := p
   cases h <;> simp [q]
-  repeat' split <;> omega
+  (repeat' split) <;> omega
 
 theorem useHint88_eq (r : Zq) (h : Bool) :
     (holUseHint88 h.toNat r.val : Int) = useHint 95232 h r := by
@@ -94,7 +94,7 @@ theorem useHint88_eq (r : Zq) (h : Bool) :
   generalize holDecompose 190464 r.val = p at *
   obtain ⟨hi, lo⟩ := p
   cases h <;> simp [q]
-  repeat' split <;> omega
+  (repeat' split) <;> omega
 
 /-- The quotient in `compute_t` rounds a half down, so the low part may equal 4096. -/
 theorem power2Round_eq (r : Zq) :

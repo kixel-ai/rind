@@ -152,7 +152,7 @@ def polys(l):
     return "&[%s; %d]" % (POLY, l)
 
 
-def emit(arch, source, output, symbol, rust_decl, parameter_map, **kwargs):
+def emit(arch, source, output, symbol, rust_decl, parameter_map, public=(), **kwargs):
     architecture = Architecture_amd64 if arch == "x86_64" else Architecture_aarch64
     directory = "x86" if arch == "x86_64" else "arm"
     with (
@@ -160,6 +160,8 @@ def emit(arch, source, output, symbol, rust_decl, parameter_map, **kwargs):
         generated("../../rind/src/low/%s/%s.rs" % (arch, output)) as out,
     ):
         d = RustDriver(out, architecture)
+        for mark in public:
+            d.mark_public(*mark)
         d.emit_rust_function(
             symbol,
             parameter_map=parameter_map,
@@ -306,7 +308,10 @@ def x86_64():
         abi_args=[POLY_MUT, None, None],
     )
 
-    for eta, length in ((2, 136), (4, 272)):
+    # Which nibbles are accepted is public, though their values are not: the
+    # vector loop's mask of the sixteen comparisons with the bound, and the
+    # scalar loop's borrow from each.
+    for eta, length, bound in ((2, 136, "0xf"), (4, 272, "0x9")):
         emit(
             "x86_64",
             "mldsa_rej_uniform_eta%d_VARIABLE_TIME" % eta,
@@ -322,6 +327,11 @@ def x86_64():
             return_value=("u64", "ret", "ret"),
             return_map=("out", "ret"),
             abi_args=[POLY_MUT, None, None],
+            public=[
+                ("vpmovmskb", "r8d, ymm1", '"r8"'),
+                ("cmp", "r10d, " + bound, "carry"),
+                ("cmp", "r11d, " + bound, "carry"),
+            ],
         )
 
 
@@ -475,6 +485,8 @@ def aarch64():
                 ("inout", "table.as_ptr() => _"),
             ],
             return_value=("u64", "ret", "ret"),
+            # As on x86_64: the two vectors of comparisons with the bound.
+            public=[("cmhi", "v5.8h, v30.8h, v17.8h", '"q4", "q5"')],
         )
 
 

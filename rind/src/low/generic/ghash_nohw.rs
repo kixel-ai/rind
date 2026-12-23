@@ -71,7 +71,8 @@ impl Drop for NohwTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for NohwTable {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for NohwTable {}
 
 #[cfg(target_pointer_width = "32")]
 use gcm_mul64_split as gcm_mul64_nohw;

@@ -15,11 +15,25 @@ private theorem sbox_eq : ∀ b : BitVec 8, sbox b = aesSbox b := by decide +ker
 private theorem shift_rows (x : BitVec 128) : AESShiftRows x = aesShiftRows x := by
   simp only [AESShiftRows, aesShiftRows, ofVBytes, vbyte, BitVec.append_assoc]
 
+private theorem inv_sbox_eq : ∀ b : BitVec 8, invSbox b = aesInvSbox b := by decide +kernel
+
+private theorem inv_shift_rows (x : BitVec 128) : AESInvShiftRows x = aesInvShiftRows x := by
+  simp only [AESInvShiftRows, aesInvShiftRows, ofVBytes, vbyte, BitVec.append_assoc]
+
 set_option maxRecDepth 4096 in
 private theorem sub_bytes (x : BitVec 128) :
     lanes (fun i => sbox (x.extractLsb' (i * 8) 8)) 15 = aesMapBytes aesSbox x := by
   rw [funext sbox_eq]
   generalize aesSbox = f
+  simp [lanes, aesMapBytes, ofVBytes, vbyte, Nat.mul_comm]
+  bv_decide
+
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 4096 in
+private theorem inv_sub_bytes (x : BitVec 128) :
+    lanes (fun i => invSbox (x.extractLsb' (i * 8) 8)) 15 = aesMapBytes aesInvSbox x := by
+  rw [funext inv_sbox_eq]
+  generalize aesInvSbox = f
   simp [lanes, aesMapBytes, ofVBytes, vbyte, Nat.mul_comm]
   bv_decide
 
@@ -39,6 +53,25 @@ theorem aese_refines (d n : VReg) :
       unfold z x
       rw [sub_bytes, shift_rows, h.low, h.low, BitVec.setWidth_setWidth_of_le _ (by decide),
         BitVec.setWidth_eq]
+    rw [hz] at hv
+    exact hv
+
+theorem aesd_refines (d n : VReg) :
+    Refines execute (.vop (.aesd d n)) := by
+  apply (aesd_word d n).refines rfl
+  intro s a t h _ ok
+  simp only [exec, VOp.eval, Option.map_some, Option.some.injEq] at ok
+  subst t
+  let x := AESInvShiftRows ((a.z d.index).setWidth 128 ^^^ (a.z n.index).setWidth 128)
+  let z := (lanes (fun i => invSbox (x.extractLsb' (i * 8) 8)) 15).setWidth 2048
+  refine ⟨a.writeZ d.index z, ?_, ?_⟩
+  · simp only [execute, run, decode_aesd_advsimd_aarch64_instrs_vector_crypto_aes_round, vec_nat]
+    rfl
+  · have hv := h.setV d z
+    have hz : z.setWidth 128 = aesMapBytes aesInvSbox (aesInvShiftRows (s.v d ^^^ s.v n)) := by
+      unfold z x
+      rw [inv_sub_bytes, inv_shift_rows, h.low, h.low,
+        BitVec.setWidth_setWidth_of_le _ (by decide), BitVec.setWidth_eq]
     rw [hz] at hv
     exact hv
 

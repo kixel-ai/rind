@@ -20,8 +20,8 @@ pub(crate) struct Poly1305 {
     pub(super) bw: Blockwise<16>,
 }
 
-// All zeroes is a valid state: integers and an empty buffer.
-impl crate::low::Zeroable for Poly1305 {}
+// SAFETY: all zeroes is a valid state: integers and an empty buffer.
+unsafe impl crate::low::Zeroable for Poly1305 {}
 
 impl Poly1305 {
     pub(crate) fn new(key: &[u8; 32]) -> Self {
@@ -51,6 +51,27 @@ impl Poly1305 {
         for block in full_blocks {
             self.process_whole_block(block);
         }
+
+        self.bw.add_trailing(remainder);
+    }
+
+    /// As `add_bytes`, but hashes the whole blocks that follow the buffered
+    /// bytes with `blocks`, which takes the accumulator reduced below
+    /// 2^130 - 5, the clamped `r`, and the blocks, and returns the
+    /// accumulator after them, below 5 * 2^128.
+    #[cfg(rind_backend = "x86_64")]
+    pub(crate) fn add_bytes_by<F>(&mut self, bytes: &[u8], blocks: F)
+    where
+        F: FnOnce([u64; 3], [u64; 2], &[[u8; 16]]) -> [u64; 3],
+    {
+        let bytes = self.bw.add_leading(bytes);
+
+        if let Some(block) = self.bw.take() {
+            self.process_whole_block(&block);
+        }
+
+        let (full_blocks, remainder) = bytes.as_chunks::<16>();
+        self.h = blocks(canonical(self.h), self.r, full_blocks);
 
         self.bw.add_trailing(remainder);
     }
@@ -200,6 +221,23 @@ fn full_reduce(h: &mut [u64; 3]) {
     h[0] = (h[0] & negative_mask) | (g0 & positive_mask);
     h[1] = (h[1] & negative_mask) | (g1 & positive_mask);
     // `finish` reads only the low 128 bits, so `h[2]` is left as it is.
+}
+
+/// `h` modulo 2^130 - 5 in all three limbs, for `h < 2 * (2^130 - 5)`:
+/// `full_reduce`, but also keeping the top limb of `h - p`.
+#[cfg(rind_backend = "x86_64")]
+fn canonical(h: [u64; 3]) -> [u64; 3] {
+    let (g0, borrow) = sub_borrow(h[0], 0u64.wrapping_sub(5), 0);
+    let (g1, borrow) = sub_borrow(h[1], u64::MAX, borrow);
+    let (g2, negative) = sub_borrow(h[2], 3, borrow);
+
+    let positive_mask = ct::opaque(negative.wrapping_sub(1));
+    let negative_mask = !positive_mask;
+    [
+        (h[0] & negative_mask) | (g0 & positive_mask),
+        (h[1] & negative_mask) | (g1 & positive_mask),
+        (h[2] & negative_mask) | (g2 & positive_mask),
+    ]
 }
 
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, from the top

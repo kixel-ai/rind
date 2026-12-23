@@ -373,6 +373,7 @@ theorem mac_spec : rind.mcu.chacha20poly1305.Poly1305Mac := by
   apply WP.spec_bind (update_spec _ _ _ lenC h₅)
   intro p₆ h₆
   rw [List.nil_append,ha,hc,hla,hlc] at h₆
+  simp only [chacha20poly1305.macData, rind.exec.bytesLE_eq]
   exact finish_spec p₆ _ _ h₆
 
 end rind.mcu.poly
