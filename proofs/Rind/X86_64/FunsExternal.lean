@@ -143,35 +143,38 @@ opaque low.x86_64.sha512.compress_avx
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
-/-- The two function pointers in the quoted HMAC dispatcher share the CPU check. -/
-opaque low.x86_64.hmac_vg.available : Bool
+/-! HMAC-SHA-384's and HMAC-SHA-512's key setup. The two raw calls are opaque,
+and `Rind.X86_64.VgHmac` quotes them. The CPU check returns one of two options,
+which no proof tells apart. `admin/prove` fails unless this quote is still that
+Rust:
 
-abbrev HmacPads := Array Std.U64 8#usize × Array Std.U64 8#usize
+```rust
+impl HaveFp16ForVgHmac {
+    pub(crate) fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
+        has(AVX | AVX2 | BMI1 | BMI2 | AVX512F | AVX512VL | AVX512FP16).then_some(Self(()))
+    }
+}
 
-/-- Both output buffers in the memory after the assembly call. -/
-structure HmacStates where
-  inner : VG.Addr
-  outer : VG.Addr
-  mem : VG.Mem
+```
+-/
 
-opaque low.x86_64.hmac_vg.init384 : Slice Std.U8 → Result HmacStates
-opaque low.x86_64.hmac_vg.init512 : Slice Std.U8 → Result HmacStates
+/-- VG's streaming state in 64-byte rows: the hash value, then a buffer. -/
+abbrev HmacState := Array (Array Std.U64 8#usize) 3#usize
 
-/-- hash_value reads the first eight little-endian words of the 192-byte state. -/
-def low.x86_64.hmac_vg.hashValue (m : VG.Mem) (p : VG.Addr) : Array Std.U64 8#usize :=
-  Std.Array.from (List.ofFn fun j : Fin 8 => (⟨m.readW (p + BitVec.ofNat 64 (8 * j.val)) 64⟩ : Std.U64))
-    (by simp)
+opaque low.x86_64.hmac_vg.init384 : low.x86_64.cpu.HaveFp16ForVgHmac → HmacState → HmacState →
+  Slice Std.U8 → Result (HmacState × HmacState)
+opaque low.x86_64.hmac_vg.init512 : low.x86_64.cpu.HaveFp16ForVgHmac → HmacState → HmacState →
+  Slice Std.U8 → Result (HmacState × HmacState)
 
-def low.x86_64.hmac_vg.run (init : Slice Std.U8 → Result HmacStates) (key : Slice Std.U8) :
-    Result (Option HmacPads) :=
-  if low.x86_64.hmac_vg.available then do
-    let states ← init key
-    ok (some (low.x86_64.hmac_vg.hashValue states.mem states.inner,
-      low.x86_64.hmac_vg.hashValue states.mem states.outer))
-  else ok none
+opaque hmacVgCpu : Option low.x86_64.cpu.HaveFp16ForVgHmac
 
-def low.x86_64.hmac_vg.sha384 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init384
-def low.x86_64.hmac_vg.sha512 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init512
+/-- The check gives a token exactly when the features are available. -/
+def low.x86_64.cpu.HaveFp16ForVgHmac.check : Result (Option low.x86_64.cpu.HaveFp16ForVgHmac) :=
+  ok hmacVgCpu
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
 assembly `Rind.X86_64.CompareAsm` proves in Lean. -/

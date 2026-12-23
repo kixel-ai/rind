@@ -4899,6 +4899,9 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --opaque crate::low::x86_64::sha256_mux::path \
     --include crate::low::x86_64::sha512::Path \
     --opaque crate::low::x86_64::sha512::path \
+    --include crate::low::x86_64::hmac_vg \
+    --opaque crate::low::x86_64::hmac_vg::init384 \
+    --opaque crate::low::x86_64::hmac_vg::init512 \
     --include crate::low::x86_64::sha3_keccak4_f1600_shim \
     --include crate::low::x86_64::sha3_keccak_nof4_f1600 \
     --include crate::low::x86_64::sha3_keccak8_f1600 \

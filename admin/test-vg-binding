@@ -283,7 +283,9 @@ end A
         calls = {"vg_hmac_sha384_init_avx512", "vg_hmac_sha512_init_avx512"}
         check("VgHmac", "x86_64", rust, calls)
         with self.assertRaisesRegex(SystemExit, "changed binding"):
-            check("VgHmac", "x86_64", rust.replace("init(&mut inner, &mut outer", "init(&mut outer, &mut inner"), calls)
+            check("VgHmac", "x86_64", rust.replace("from_mut(inner)", "from_mut(outer)", 1), calls)
+        with self.assertRaisesRegex(SystemExit, "changed binding"):
+            check("VgHmac", "x86_64", rust.replace("vg_hmac_sha512_init_avx512(\n", "vg_hmac_sha384_init_avx512(\n"), calls)
 
     def test_rsa_precompute_layout(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]

@@ -107,6 +107,13 @@ theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I �
 theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.MlDsaLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
   rintro ⟨⟩ <;> exact rind.x86_64.sysv.possible _
+-- Any memory the HMAC routines leave holds two states.
+theorem rind.x86_64.hmac_returns {α} {c : rind.abi.Call VG.X86_64.isa α} :
+    rind.x86_64.VgHmacLinked c → ∀ s u, ∃ r, c.output s u r := by
+  have state (m p) : ∃ r : rind.x86_64.HmacState, rind.memoryBytes m p 192 = rind.abi.bytes r :=
+    (rind.abi.Fixed.onto _ (by simp [rind.memoryBytes])).imp fun _ => Eq.symm
+  rintro ⟨⟩ s u <;>
+    exact ⟨(_, _), (state u.mem (s.gpr .rdi)).choose_spec, (state u.mem (s.gpr .rsi)).choose_spec⟩
 
 -- The ML-DSA products' timing depends on their four pointers alone.
 namespace rind.x86_64.point

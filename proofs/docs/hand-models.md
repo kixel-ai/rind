@@ -104,7 +104,7 @@ Nothing runs these, for the reason given:
 - **They call assembly, which Lean only declares**: the agreement `Dispatch`,
   `EcdsaDispatch`, RSA signing and `RsaOaepApi`/`RsaOaepLoad`, the AES halves of
   `AeadDispatch`, `QuicDispatch` and `AesQuicDispatch`, `GcmKey`, `AnyKey`, the
-  VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgHmac`, `VgRsa`, PBKDF2's), and
+  VG wrappers (`VgAesGcm`, `VgAesCtr`, `VgRsa`, PBKDF2's), and
   `Rsa/AssemblyExternal`'s length guards.
 - **They draw from the system's random source**, a parameter their proofs
   assume: `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `RsaGenerate`,
@@ -117,6 +117,6 @@ Nothing runs these, for the reason given:
   the tested `decode_curve` does.
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
   replace them first**: `KemModel`, which could run since nothing under
-  Portable's reaches assembly; `XWingModel`; `hashValue`; and aarch64's AES
+  Portable's reaches assembly; `XWingModel`; and aarch64's AES
   block, key setup, CTR and CBC. Assembly replaces the SIMD ones: `AesGcmModel`,
   `set_row`, and the ML-KEM sampler's loads and stores.
