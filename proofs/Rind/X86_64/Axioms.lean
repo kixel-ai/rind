@@ -8529,7 +8529,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.mont] -/
+ sysv_x86_64_call.mont,
+ sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms private_op_rsa3072_spec
 
@@ -8562,7 +8563,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.mont] -/
+ sysv_x86_64_call.mont,
+ sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms private_op_fallback_spec
 
@@ -9019,8 +9021,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_oaep_decrypting_from_pkcs1_spec
 
@@ -9053,8 +9054,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rsa_oaep_decrypting_from_pkcs1_panic_free
 
@@ -9087,8 +9087,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_oaep_decrypting_from_pkcs8_spec
 
@@ -9121,8 +9120,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rsa_oaep_decrypting_from_pkcs8_panic_free
 
@@ -9156,8 +9154,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_generate_spec
 
@@ -9191,8 +9188,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_generate_spec
 
@@ -9226,8 +9222,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_oaep_generate_spec
 
@@ -9298,8 +9293,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs1_spec
 
@@ -9332,8 +9326,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs8_spec
 
@@ -14802,7 +14795,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sysv_x86_64_call.mixadd,
  sysv_x86_64_call.mldsa,
  sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont,
  sysv_x86_64_call.sha256x8] -/
 #guard_msgs (whitespace := lax) in
 #print axioms anyKey.from_pkcs8_panic_free
@@ -15990,8 +15982,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs8_panic_free
 
@@ -16024,8 +16015,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
- sysv_x86_64_call.mont,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs1_panic_free
 

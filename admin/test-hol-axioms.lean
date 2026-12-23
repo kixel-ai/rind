@@ -101,13 +101,15 @@ example (d : CallDesc Unit) (r q : VG.X86_64.Reg) (a : Arg) (args : d.args = [(r
 example (d : CallDesc Unit) (r q : VG.X86_64.Reg) : d.same ≠ [(r, q), (q, r)] := fun same => by
   simpa [same] using d.distinct.2
 
--- A limit leaves room for the stack and the return address, and is never above the end of memory.
-example (d : CallDesc Unit) (limit : d.limit = some (2 ^ 12)) : d.stack ≠ 2 ^ 12 - 8 := fun stack => by
+-- A limit leaves room for the stack and the return address, and none lets them pass the end of memory.
+example (d : CallDesc Unit) (ret : d.ret = true) (limit : d.limit = some (2 ^ 12)) : d.stack ≠ 2 ^ 12 - 8 :=
+  fun stack => by
+    have := d.room
+    simp only [limit, stack, ret, true_or, ↓reduceIte, Option.getD_some] at this
+    omega
+example (d : CallDesc Unit) (ret : d.ret = true) : d.stack ≠ 2 ^ 64 - 7 := fun stack => by
   have := d.room
-  simp only [limit, stack, Option.getD_some] at this
-  omega
-example (d : CallDesc Unit) (l : Nat) (_ : d.limit = some l) : d.stack ≠ 2 ^ 64 - 7 := fun stack => by
-  have := d.room
+  simp only [stack, ret, true_or, ↓reduceIte] at this
   omega
 
 -- A description that does not mention the vector registers, masks or return address keeps them all, and one
