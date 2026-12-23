@@ -12,9 +12,12 @@ open asm (S I)
 
 variable {α : Type} [Layout α] (d : CallDesc α)
 
+/-- The size of the return address, if the code can tell where it is. -/
+def CallDesc.link : Nat := if d.ret ∨ d.pushed ≠ [] then 8 else 0
+
 /-- One buffer for the stack, the return address and the pushed arguments, then the statics and the arguments. -/
 def CallDesc.laid : List (Option (String ⊕ Reg) × Arg) :=
-  (none, .refMut (.replicate (d.stack + 8) 0 ++ le d.pushed)) ::
+  (none, .refMut (.replicate (d.stack + d.link) 0 ++ le d.pushed)) ::
     (d.statics.map (Prod.map (some ∘ .inl) id) ++ d.args.map (Prod.map (some ∘ .inr) id))
 
 /-- Part of a region whose bytes do not wrap. -/
@@ -22,31 +25,46 @@ private theorem part {p x : Addr} {i n size : Nat} (fit : i + n ≤ size) (small
     (h : (⟨p + BitVec.ofNat 64 i, n⟩ : Region).Contains x 1) :
     (⟨p, size⟩ : Region).Contains x 1 ∧ i ≤ (x - p).toNat ∧ (x - p).toNat < i + n := by
   simp only [Region.Contains] at h ⊢
-  have e : x - (p + BitVec.ofNat 64 i) = x - p - BitVec.ofNat 64 i := by rw [BitVec.sub_add_eq]
+  have e : x - (p + BitVec.ofNat 64 i) = x - p - BitVec.ofNat 64 i :=
+    (BitVec.sub_sub ..).symm
   rw [e, BitVec.toNat_sub, BitVec.toNat_ofNat] at h
   have := (x - p).isLt
   omega
 
 theorem entry_satisfiable : ∃ s, Entry d s := by
-  let size := d.stack + 8 + 8 * d.pushed.length
-  let frame : List (BitVec 8) := .replicate (d.stack + 8) 0 ++ le d.pushed
+  have returns (h : d.ret) : d.link = 8 := ite_eq_left (.inl h)
+  have pushes (h : 0 < d.pushed.length) : d.link = 8 := ite_eq_left (.inr (List.ne_nil_of_length_pos h))
+  let size := d.stack + d.link + 8 * d.pushed.length
+  let frame : List (BitVec 8) := .replicate (d.stack + d.link) 0 ++ le d.pushed
   have len : frame.length = size := by
     simp only [frame, size, List.length_append, List.length_replicate, le_length (k := 8)]
   have total : (d.laid.map (·.2.room)).sum =
       size + ((d.statics.map (·.2.room)).sum + (d.args.map (·.2.room)).sum) := by
     simp only [CallDesc.laid, List.map_cons, List.map_append, List.map_map, List.sum_cons, List.sum_append]
     congr 1
-  have room := d.room
+  have room : size + (d.statics.map (·.2.room)).sum + (d.args.map (·.2.room)).sum <
+      min (2 ^ 64 + 1) (d.limit.getD (2 ^ 64 + 1)) := by
+    refine lt_of_le_of_lt (Nat.add_le_add_right (Nat.add_le_add_right ?_ _) _) d.room
+    simp only [size, CallDesc.link]
+    split
+    · omega
+    · rename_i none
+      simp [not_not.mp (not_or.mp none).2]
   have cap : (d.laid.map (·.2.room)).sum < min (2 ^ 64 + 1) (d.limit.getD (2 ^ 64 + 1)) := by
-    rw [total]; simp only [size]; omega
+    rw [total]; omega
   have names : (d.laid.map (·.1)).Nodup := by
     simp only [CallDesc.laid, List.map_cons, List.map_append, List.map_map]
-    refine List.nodup_cons.mpr ⟨by simp, List.nodup_append'.mpr ⟨?_, ?_, by simp [List.disjoint_left]⟩⟩
+    refine List.nodup_cons.mpr ⟨by simp, List.nodup_append'.mpr ⟨?_, ?_, ?_⟩⟩
     · simpa [Function.comp_def] using d.symbols.map ((Option.some_injective _).comp (Sum.inl_injective (β := Reg)))
     · simpa [Function.comp_def] using d.regs.map ((Option.some_injective _).comp (Sum.inr_injective (α := String)))
-  obtain ⟨g, m, placed⟩ := place d.laid 0 names (by omega)
+    · rintro _ h h'
+      obtain ⟨_, -, rfl⟩ := List.mem_map.mp h
+      obtain ⟨_, -, e⟩ := List.mem_map.mp h'
+      cases e
+  obtain ⟨g, m, placed, first⟩ := place d.laid 0 names (by omega)
   -- The stack pointer is where the return address goes, and a repeat holds what its register does.
   let f := g none
+  have start : f.toNat = 0 := by rw [show f = _ from first _ _ _ rfl]; rfl
   let sp := f + BitVec.ofNat 64 d.stack
   let own (r : Reg) : Addr := if r = .rsp then sp else g (some (.inr r))
   let gpr (r : Reg) : Addr := open Classical in if h : ∃ p ∈ d.same, p.1 = r then own h.choose.2 else own r
@@ -57,41 +75,41 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
     wr := (if d.ret then [⟨gpr .rsp, 8⟩] else if d.stack = 0 then [] else [⟨gpr .rsp, 0⟩]) ++ refMuts d.args gpr } }
   obtain ⟨distinct, once⟩ := d.distinct
   obtain ⟨-, repeats, fresh⟩ := List.nodup_append'.mp distinct
-  have first {r : Reg} (h : r ∉ d.same.map (·.1)) : gpr r = own r :=
-    dif_neg fun ⟨p, hp, e⟩ => h (e ▸ List.mem_map_of_mem hp)
-  have rsp : gpr .rsp = sp := (first (fresh List.mem_cons_self)).trans (if_pos rfl)
+  have alone {r : Reg} (h : r ∉ d.same.map (·.1)) : gpr r = own r :=
+    dite_eq_right fun ⟨p, hp, e⟩ => h (e ▸ List.mem_map_of_mem hp)
+  have rsp : gpr .rsp = sp := (alone (fresh List.mem_cons_self)).trans (ite_eq_left rfl)
   have arg : ∀ a ∈ d.args, gpr a.1 = g (some (.inr a.1)) := fun a ha =>
-    (first (fresh (List.mem_cons_of_mem _ (List.mem_map_of_mem ha)))).trans (if_neg fun e =>
+    (alone (fresh (List.mem_cons_of_mem _ (List.mem_map_of_mem ha)))).trans (ite_eq_right fun (e : a.1 = .rsp) =>
       (List.nodup_cons.mp (List.nodup_append'.mp distinct).1).1 (e ▸ List.mem_map_of_mem ha))
   -- Where the pieces are.
   have reads : refs d.laid g = refs d.statics s₀.vg.syms ++ refs d.args gpr := by
-    rw [refs_congr arg]
-    simp only [CallDesc.laid, refs, List.filterMap_cons, List.filterMap_append]
-    exact congrArg₂ _ (refs_map (some ∘ .inl) g _) (refs_map (some ∘ .inr) g _)
+    rw [refs_congr (h := g ∘ some ∘ .inr) arg]
+    rw [CallDesc.laid, refs, List.filterMap_cons, List.filterMap_append]
+    exact congrArg₂ (· ++ ·) (refs_map (some ∘ Sum.inl) g d.statics) (refs_map (some ∘ Sum.inr) g d.args)
   have writes : refMuts d.laid g = ⟨f, size⟩ :: (refMuts d.statics s₀.vg.syms ++ refMuts d.args gpr) := by
-    rw [refMuts_congr arg, ← len]
-    simp only [CallDesc.laid, refMuts, List.filterMap_cons, List.filterMap_append]
-    exact congrArg _ (congrArg₂ _ (refMuts_map (some ∘ .inl) g _) (refMuts_map (some ∘ .inr) g _))
+    rw [refMuts_congr (h := g ∘ some ∘ .inr) arg, ← len]
+    rw [CallDesc.laid, refMuts, List.filterMap_cons, List.filterMap_append]
+    exact congrArg _ (congrArg₂ (· ++ ·) (refMuts_map (some ∘ Sum.inl) g d.statics) (refMuts_map (some ∘ Sum.inr) g d.args))
   obtain ⟨holds, apart, shared, bounds⟩ := placed
   rw [writes] at apart shared bounds
   rw [reads] at shared bounds
-  have top := (bounds ⟨f, size⟩ (by simp)).2
   obtain ⟨apart, others⟩ := List.pairwise_cons.mp apart
   have others := (List.pairwise_append.mp others).2.1
   have apart : ∀ w ∈ refMuts d.args gpr, (⟨f, size⟩ : Region).Disjoint w := fun w hw =>
     apart w (List.mem_append_right _ hw)
-  have small : size ≤ 2 ^ 64 := by change f.toNat + size ≤ _ at top; omega
-  have spn : sp.toNat = f.toNat + d.stack := by
-    change f.toNat + size ≤ _ at top
-    simp only [sp, BitVec.toNat_add, BitVec.toNat_ofNat]
+  have small : size ≤ 2 ^ 64 := by omega
+  have spn : sp.toNat = d.stack := by
+    have := d.fits.1
+    simp only [sp, BitVec.toNat_add, BitVec.toNat_ofNat, start]
     omega
   have stack {x} (h : (⟨gpr .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ : Region).Contains x 1) :
       (⟨f, size⟩ : Region).Contains x 1 ∧ (x - f).toNat < d.stack := by
     rw [rsp, show sp - BitVec.ofNat 64 d.stack = f + BitVec.ofNat 64 0 by simp [sp]] at h
     have := part (size := size) (by omega) small h
-    omega
-  have ret {x} (h : (⟨gpr .rsp, 8⟩ : Region).Contains x 1) :
+    exact ⟨this.1, by omega⟩
+  have ret {x} (given : d.ret) (h : (⟨gpr .rsp, 8⟩ : Region).Contains x 1) :
       (⟨f, size⟩ : Region).Contains x 1 ∧ d.stack ≤ (x - f).toNat ∧ (x - f).toNat < d.stack + 8 := by
+    have := returns given
     rw [rsp] at h
     exact part (by omega) small h
   -- A constant is a pushed argument, above the return address, or a static.
@@ -113,9 +131,10 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
   have pushed {x} {i : Nat} (hi : i < d.pushed.length)
       (h : (⟨f + BitVec.ofNat 64 (d.stack + 8 + 8 * i), 8⟩ : Region).Contains x 1) :
       (⟨f, size⟩ : Region).Contains x 1 ∧ d.stack + 8 ≤ (x - f).toNat := by
+    have := pushes (by omega)
     have := part (size := size) (by omega) small h
-    omega
-  have held : memoryBytes m f (d.stack + 8 + 8 * d.pushed.length) = .replicate (d.stack + 8) 0 ++ le d.pushed := by
+    exact ⟨this.1, by omega⟩
+  have held : memoryBytes m f (d.stack + d.link + 8 * d.pushed.length) = .replicate (d.stack + d.link) 0 ++ le d.pushed := by
     have := (holds _ List.mem_cons_self).1
     change memoryBytes m f frame.length = _ at this
     rwa [len] at this
@@ -135,7 +154,7 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
     have h : ∃ p ∈ d.same, p.1 = r.1 := ⟨r, hr, rfl⟩
     have e := List.inj_on_of_nodup_map repeats h.choose_spec.1 hr h.choose_spec.2
     change gpr r.1 = gpr r.2
-    rw [first (once r hr), show gpr r.1 = own h.choose.2 from dif_pos h, e]
+    rw [alone (once r hr), show gpr r.1 = own h.choose.2 from dite_eq_left h, e]
   · intro a ha
     rcases List.mem_append.mp ha with ha | ha
     · obtain ⟨i, hi, rfl⟩ := List.mem_mapIdx.mp ha
@@ -144,7 +163,8 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
         (rest_held held (by simp)) hi
       rw [getElem!_pos d.pushed i hi] at word
       have address : sp + BitVec.ofNat 64 (8 * i + 8) =
-          f + BitVec.ofNat 64 (d.stack + 8) + BitVec.ofNat 64 (8 * i) := by
+          f + BitVec.ofNat 64 (d.stack + d.link) + BitVec.ofNat 64 (8 * i) := by
+        rw [pushes (by omega)]
         simp only [sp, BitVec.add_assoc, ← BitVec.ofNat_add]
         congr 2
         omega
@@ -162,8 +182,8 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
     · rcases List.mem_cons.mp hw with rfl | hw
       · exact shared r (List.mem_append_left _ hr) _ List.mem_cons_self x hx (stack hx').1
       · exact shared r (List.mem_append_left _ hr) w (List.mem_cons_of_mem _ (List.mem_append_right _ hw)) x hx hx'
-  · intro _ r hr x hx hx'
-    have hx' := ret hx'
+  · intro given r hr x hx hx'
+    have hx' := ret given hx'
     rcases List.mem_append.mp hr with hr | hr
     · rcases List.mem_append.mp hr with hr | hr
       · exact shared r (List.mem_append_right _ hr) _ List.mem_cons_self x hx hx'.1
@@ -177,19 +197,20 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
         ⟨f, size⟩ :: (refMuts d.statics s₀.vg.syms ++ refMuts d.args gpr)) : t.base.toNat + t.len < l := by
       have := (bounds t h).2
       omega
-    change f.toNat + size ≤ _ at top
     rcases List.mem_append.mp hr with hr | hr <;> rcases List.mem_append.mp hr with hr | hr
     · exact low (by simp [hr])
     · rcases constant r hr with ⟨i, hi, rfl⟩ | hr
-      · have := Nat.mod_le (f.toNat + (d.stack + 8 + 8 * i) % 2 ^ 64) (2 ^ 64)
+      · have := pushes (by omega)
+        have := Nat.mod_le (f.toNat + (d.stack + 8 + 8 * i) % 2 ^ 64) (2 ^ 64)
         have := Nat.mod_le (d.stack + 8 + 8 * i) (2 ^ 64)
         simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
         omega
       · exact low (by simp [hr])
-    · have : r.base = sp ∧ r.len ≤ 8 := by
+    · have : r.base = sp ∧ r.len ≤ d.link := by
         rw [← rsp]
         split at hr
-        · simp_all
+        · rename_i given
+          simp [List.mem_singleton.mp hr, returns given]
         · split at hr <;> simp_all
       rw [this.1, spn]
       omega
@@ -224,9 +245,8 @@ theorem Entry.const (e : Entry d s) {p : Addr} {b : List (BitVec 8)} {align : �
   obtain ⟨held, aligned⟩ := e.constants _ h
   exact ⟨held, aligned, e.rd ▸ List.mem_append_right _ (List.mem_filterMap.mpr ⟨_, h, rfl⟩)⟩
 
-/-- Two regions that neither share a byte nor wrap are apart. -/
-theorem apart {r t : Region} (h : r.Disjoint t) (hr : r.base.toNat + r.len ≤ 2 ^ 64) (ht : t.base.toNat + t.len ≤ 2 ^ 64)
-    (pr : 0 < r.len) (pt : 0 < t.len) :
+/-- Two regions that share no byte are apart. -/
+theorem apart {r t : Region} (h : r.Disjoint t) (pr : 0 < r.len) (pt : 0 < t.len) :
     r.base.toNat + r.len ≤ t.base.toNat ∨ t.base.toNat + t.len ≤ r.base.toNat := by
   by_contra! both
   have low := h r.base
@@ -234,11 +254,9 @@ theorem apart {r t : Region} (h : r.Disjoint t) (hr : r.base.toNat + r.len ≤ 2
   simp only [Region.Contains, BitVec.toNat_sub] at low high
   omega
 
-variable {l : Nat} (ret : d.ret = true) (limit : d.limit = some l) (small : l ≤ 2 ^ 64)
-include ret limit small
-
 /-- The return address ends below the limit, and so does each buffer, below the call's stack or above its return address. -/
-theorem Entry.clear (e : Entry d s) (stack : 0 < d.stack) : (s.vg.gpr .rsp).toNat + 8 < l ∧
+theorem Entry.clear {l : Nat} (e : Entry d s) (ret : d.ret = true) (limit : d.limit = some l) (stack : 0 < d.stack) :
+    (s.vg.gpr .rsp).toNat + 8 < l ∧
     ∀ r ∈ s.vg.rd ++ refMuts d.args s.vg.gpr, 0 < r.len → r.base.toNat + r.len < l ∧
       (r.base.toNat + r.len ≤ (s.vg.gpr .rsp).toNat - d.stack ∨ (s.vg.gpr .rsp).toNat + 8 ≤ r.base.toNat) := by
   have wr := e.wr
@@ -258,24 +276,20 @@ theorem Entry.clear (e : Entry d s) (stack : 0 < d.stack) : (s.vg.gpr .rsp).toNa
       · exact e.shared r hr _ List.mem_cons_self
       · exact e.constant r hr _ List.mem_cons_self
     · exact fun x h h' => (List.pairwise_cons.mp e.owned).1 r hr x h' h
-  have h₁ := apart frame (by omega) (by simp only [base]; omega) pos stack
-  have h₂ := apart (e.ret ret r hr) (by omega) (by simp only; omega) pos (by decide)
+  have h₁ := apart frame pos stack
+  have h₂ := apart (e.ret ret r hr) pos (Nat.zero_lt_succ 7)
   simp only [base] at h₁ h₂
   omega
 
 /-- What the call reads is apart from what it writes. -/
 theorem Entry.sep (e : Entry d s) {r w : Region} (hr : r ∈ s.vg.rd) (hw : w ∈ refMuts d.args s.vg.gpr) (pr : 0 < r.len)
     (pw : 0 < w.len) : w.base.toNat + w.len ≤ r.base.toNat ∨ r.base.toNat + r.len ≤ w.base.toNat := by
-  have below := e.limit l limit
-  have h₁ := below r (List.mem_append_left _ hr)
-  have h₂ := below w (by rw [e.wr]; simp [hw])
-  refine (apart ?_ (by omega) (by omega) pr pw).symm
+  refine (apart ?_ pr pw).symm
   rw [e.rd] at hr
   rcases List.mem_append.mp hr with hr | hr
   · exact e.shared r hr w (List.mem_cons_of_mem _ hw)
   · exact e.constant r hr w (List.mem_cons_of_mem _ hw)
 
-omit ret limit small
 variable (d)
 
 theorem possible {rust : Aeneas.Std.Result α} {code : Prog I} :

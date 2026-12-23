@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.GhashSsse3
 public import Rind.X86_64.Abi
 public import Rind.X86_64.AesGcmClmul
+import Rind.X86_64.Asm
 public import Rind.X86_64.SysVProof
 import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section
@@ -29,7 +30,7 @@ theorem vector_held {m : Mem} {p : Addr} {n : Nat} {b : List (BitVec 8)} (h : me
   simp only [memoryBytes, List.getElem_map, List.getElem_range]
   exact (congrArg (BitVec.extractLsb' (8 * i) 8) (BitVec.setWidth_eq (m.read p 16))).trans (Mem.extractLsb'_read m p hi)
 
-theorem block_held {m : Mem} {p : Addr} {n : Nat} {b : Std.Array U8 16#usize} (h : memoryBytes m p n = bytes b)
+theorem block_held {m : Mem} {p : Addr} {n : Nat} {b : Std.Array U8 16#usize} (h : memoryBytes m p n = abi.bytes b)
     (len : n = 16) : m.readW p 128 = loadBytes b.val :=
   vector_held (h.trans (flatMap_u8 b.val)) len
 
@@ -39,7 +40,7 @@ theorem load {s : S} {p : Addr} {n i : Nat} (rd : ⟨p, n⟩ ∈ s.vg.rd) (fit :
     s.vg.load128 (p + BitVec.ofNat 64 (16 * i)) = some v := by
   have : InRegions (s.vg.rd ++ s.vg.wr) (p + BitVec.ofNat 64 (16 * i)) 16 :=
     inR (List.mem_append_left _ rd) (by simp only [add_sub_cancel_left, BitVec.toNat_ofNat]; omega)
-  simp [VG.X86_64.State.load128, this, h]
+  rw [VG.X86_64.State.load128, ite_eq_left this, h]
 
 theorem reads {s : S} : ∀ {xs : List (Std.Array U8 16#usize)} {p : Addr},
     (∀ i (hi : i < xs.length), s.vg.load128 (p + BitVec.ofNat 64 (16 * i)) = some (loadBytes xs[i].val)) →
@@ -52,59 +53,67 @@ theorem reads {s : S} : ∀ {xs : List (Std.Array U8 16#usize)} {p : Addr},
     · have := h (i + 1) (Nat.succ_lt_succ hi)
       rwa [Nat.mul_succ, Nat.add_comm, BitVec.ofNat_add, ← BitVec.add_assoc] at this
 
-/-- The assembly call preserves the hash interpretation of each table row. -/
-theorem callback {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) :
-    Ssse3Call (toPoly h) t := by
-  intro xi bs hne hobj
-  refine sysv_x86_64_call.ghash (.ghash xi t bs hobj) _ fun s e => ?_
-  obtain ⟨state, -⟩ := e.args (.rdi, .refMut (bytes xi)) (by simp)
-  obtain ⟨table, aligned, tableRd⟩ := e.ref (r := .rsi) (b := bytes t) (align := 16) (by simp)
-  obtain ⟨input, -, inputRd⟩ := e.ref (r := .rdx) (b := bytes bs) (align := 1) (by simp)
+variable {h : Quad32} {t : Ssse3Table} {xi : Std.Array U8 16#usize} {bs : Slice (Std.Array U8 16#usize)}
+
+/-- The call's one mutable buffer, all it may write. -/
+theorem writes {hobj : 16 * bs.length < 2 ^ 63} {s : S} (e : (ghashCall xi t bs hobj).entry s) :
+    s.vg.wr = [⟨s.vg.gpr .rdi, 16⟩] := e.wr.trans (by simp [refMuts])
+
+/-- The state Rust calls the assembly in is one its proof covers. -/
+theorem enters (hne : 0 < bs.length) {hobj : 16 * bs.length < 2 ^ 63} {s : S} (e : (ghashCall xi t bs hobj).entry s) :
+    Call s (tableRow t) (blockBE xi.val) (bs.val.map fun b => blockBE b.val) := by
+  obtain ⟨state, -⟩ := e.args (.rdi, .refMut (abi.bytes xi)) (by simp)
+  obtain ⟨table, aligned, tableRd⟩ := e.ref (r := .rsi) (b := abi.bytes t) (align := 16) (by simp)
+  obtain ⟨input, -, inputRd⟩ := e.ref (r := .rdx) (b := abi.bytes bs) (align := 1) (by simp)
   have count : s.vg.gpr .rcx = BitVec.ofNat 64 (16 * bs.length) := e.args (.rcx, .imm _) (by simp)
   obtain ⟨revs, revsAligned, revsRd⟩ := e.const (p := s.vg.syms reverseName) (b := le reverseBytes) (align := 16)
     (.head _)
   obtain ⟨low, lowAligned, lowRd⟩ := e.const (p := s.vg.syms maskName) (b := le low4Mask) (align := 16) (.tail _ (.head _))
-  have writes : s.vg.wr = [⟨s.vg.gpr .rdi, 16⟩] := e.wr.trans (by simp [refMuts])
+  have writes := writes e
   have static {p : Addr} {words : List (BitVec 64)} (held : memoryBytes s.vg.mem p (le words).length = le words)
       (rd : ⟨p, (le words).length⟩ ∈ s.vg.rd) (two : words.length = 2) :
       s.vg.load128 p = some (leBytesToQuad32 (le words)) := by
     have len : (le words).length = 16 := by rw [le_length (k := 8), two]
     have := load (i := 0) rd (by omega) rfl
     rwa [Nat.mul_zero, BitVec.add_zero, vector_held held len] at this
-  have size : (bytes t).length = 256 := by simp
-  have length : (bytes bs).length = 16 * bs.length := by simp
-  obtain ⟨tr, u, run, value, hu, hash⟩ := ghash_spec (table := tableRow t) (y := blockBE xi.val)
-    (bs := bs.val.map fun b => blockBE b.val) (s := s) {
-      xi := by
-        rw [blockBE, reverseBytesQuad32_involutive, ← block_held state (by simp)]
-        have : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rdi) 16 :=
-          inR (List.mem_append_right _ (writes ▸ .head _)) (by simp)
-        simp [VG.X86_64.State.load128, this]
-      write := inR (writes ▸ .head _) (by simp)
-      tab := fun i hi => by
-        have hi' : i < t.val.length := by simpa using hi
-        have row := block_held (part_held (k := 16) (f := bytes) (fun x => by simp) table hi') rfl
-        refine ⟨?_, load tableRd (by rw [size]; omega) row⟩
-        change _ % 16 = 0 at aligned
-        simp only [Cursor.ptr, BitVec.toNat_add, BitVec.toNat_ofNat]
-        omega
-      input := reads fun i hi => load inputRd (by rw [length]; change i < bs.val.length at hi; change _ ≤ 16 * bs.val.length; omega) (by
-        have row := block_held (part_held (k := 16) (f := bytes) (fun x => by simp) input hi) rfl
-        rwa [getElem!_pos bs.val i hi] at row)
-      len := by rw [count, BitVec.toNat_ofNat, List.length_map]; exact Nat.mod_eq_of_lt (by omega)
-      nonempty := by simpa using List.ne_nil_of_length_pos hne
-      reverse := ⟨revsAligned, (static revs revsRd rfl).trans (congrArg some (by decide +kernel))⟩
-      lowMask := ⟨lowAligned, (static low lowRd rfl).trans (congrArg some (by decide +kernel))⟩ } ht.rows
+  have size : (abi.bytes t).length = 256 := by simp
+  have length : (abi.bytes bs).length = 16 * bs.length := by simp
+  exact {
+    xi := by
+      rw [blockBE, reverseBytesQuad32_involutive, ← block_held state (by simp)]
+      have : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rdi) 16 :=
+        inR (List.mem_append_right _ (by rw [writes]; exact .head _)) (by simp)
+      rw [VG.X86_64.State.load128, ite_eq_left this]
+    write := inR (by rw [writes]; exact .head _) (by simp)
+    tab := fun i hi => by
+      have hi' : i < t.val.length := by simpa using hi
+      have row := block_held (part_held (k := 16) (f := abi.bytes) (fun x => by simp) table hi') rfl
+      refine ⟨?_, load tableRd (by rw [size]; omega) row⟩
+      change _ % 16 = 0 at aligned
+      simp only [Cursor.ptr, BitVec.toNat_add, BitVec.toNat_ofNat]
+      omega
+    input := reads fun i hi => load inputRd (by rw [length]; change i < bs.val.length at hi; change _ ≤ 16 * bs.val.length; omega) (by
+      have row := block_held (part_held (k := 16) (f := abi.bytes) (fun x => by simp) input hi) rfl
+      rwa [getElem!_pos bs.val i hi] at row)
+    len := by rw [count, BitVec.toNat_ofNat, List.length_map]; exact Nat.mod_eq_of_lt (by omega)
+    nonempty := by simpa using List.ne_nil_of_length_pos hne
+    reverse := ⟨revsAligned, (static revs revsRd rfl).trans (congrArg some (by decide +kernel))⟩
+    lowMask := ⟨lowAligned, (static low lowRd rfl).trans (congrArg some (by decide +kernel))⟩ }
+
+/-- The assembly call preserves the hash interpretation of each table row. -/
+theorem callback (ht : TableFor h t) : Ssse3Call (toPoly h) t := by
+  intro xi bs hne hobj
+  refine sysv_x86_64_call.ghash (.ghash xi t bs hobj) _ fun s e => ?_
+  obtain ⟨tr, u, run, value, hu, hash⟩ := ghash_spec (enters hne e) ht.rows
   have mem : u.vg.mem = s.vg.mem.writeW (s.vg.gpr .rdi) (reverseBytesQuad32 value) := congrArg (fun z => z.vg.mem) hu
   refine ⟨tr, u, run, ⟨fun r hr => ?_, nofun, nofun, nofun, congrArg (fun z => z.vg.mxcsr) hu, fun x hx => ?_⟩, fun r hr => ?_⟩
   · have := congrArg (fun z => z.vg.gpr r) hu
     change r ∉ volatile at hr
     revert hr this
-    cases r <;> intro hr this <;> first | exact this | exact absurd (by decide) hr
-  · rw [mem]
-    have out : ⟨s.vg.gpr .rdi, 16⟩ ∈ Operands.owned _ s.vg.gpr (s.vg.gpr .rsp) := .tail _ (.head _)
-    exact write_other _ _ 16 _ x (rind.asm.outside (hx _ out))
-  · change bytes r = memoryBytes _ _ _ ++ [] at hr
+    cases r <;> intro this hr <;> first | exact this | exact absurd (by decide) hr
+  · have out := hx ⟨s.vg.gpr .rdi, 16⟩ (List.mem_cons_of_mem _ (by simp [refMuts]))
+    exact mem ▸ write_other _ _ 16 _ x (rind.asm.outside out)
+  · change abi.bytes r = memoryBytes _ _ _ ++ [] at hr
     rw [List.append_nil] at hr
     have out := (block_held hr.symm (by simp)).symm
     rw [mem, Mem.readW_writeW_self _ _ 16 _ (by decide)] at out

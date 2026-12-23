@@ -22,6 +22,14 @@ namespace rind.x86_64.sysv
 open abi
 open asm (S I)
 
+/-- A `static` that `registered_static%` finds, which Rust aligns to `align` bytes. -/
+def static (found : String × List (BitVec 64)) (align : ℕ+) : String × Arg :=
+  (found.1, .ref (found.2.flatMap BitVec.toLEBytes) align)
+
+@[simp] theorem static_room (found : String × List (BitVec 64)) (align : ℕ+) :
+    (static found align).2.room = 8 * found.2.length + (align - 1) := by
+  simp [static, Arg.room, List.length_flatMap, BitVec.toLEBytes_length, Nat.mul_comm]
+
 /-- One call of a Rust function. -/
 structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   /-- Whether it may change `zmm0`–`zmm15`. -/
@@ -44,12 +52,9 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   -- Each register and symbol holds one thing, and memory has room for everything below the limit.
   distinct : (.rsp :: args.map (·.1) ++ same.map (·.1)).Nodup ∧ ∀ r ∈ same, r.2 ∉ same.map (·.1) := by simp
   symbols : (statics.map (·.1)).Nodup := by decide
-  room : stack + 8 + 8 * pushed.length + (statics.map (·.2.room)).sum + (args.map (·.2.room)).sum <
-    min (2 ^ 64 + 1) (limit.getD (2 ^ 64 + 1)) := by simp [Arg.room] <;> scalar_tac
-
-/-- A `static` that `registered_static%` finds, which Rust aligns to `align` bytes. -/
-def static (found : String × List (BitVec 64)) (align : ℕ+) : String × Arg :=
-  (found.1, .ref (found.2.flatMap BitVec.toLEBytes) align)
+  room : stack + (if ret ∨ pushed ≠ [] then 8 + 8 * pushed.length else 0) + (statics.map (·.2.room)).sum +
+      (args.map (·.2.room)).sum < min (2 ^ 64 + 1) (limit.getD (2 ^ 64 + 1)) := by
+    simp only [List.map_cons, List.map_nil, static_room] <;> simp [Arg.room] <;> scalar_tac
 
 /-- The registers a System V function may change. -/
 def volatile : List Reg := [.rax, .rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11]

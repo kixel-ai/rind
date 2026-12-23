@@ -20,7 +20,7 @@ theorem block_held {m : Mem} {p : Addr} {n : Nat} {b : Argon2Block} (h : memoryB
   funext i
   refine words_ext fun j hj => ?_
   have lt : 8 * i.val + j < b.val.length := by simp; omega
-  rw [unpack _ _ _ hj, word, blockAt, show 64 * j = 8 * (8 * j) by omega]
+  rw [unpack _ _ _ hj, Rind.Argon2.Avx512.word, blockAt, show 64 * j = 8 * (8 * j) by omega]
   refine (VG.X86_64.readW_extract m _ (k := 8 * j) (n := 8) (by omega)).trans ?_
   rw [ptr, BitVec.add_assoc, ← BitVec.ofNat_add, show 64 * i.val + 8 * j = 8 * (8 * i.val + j) by omega,
     getElem!_pos b.val _ lt]

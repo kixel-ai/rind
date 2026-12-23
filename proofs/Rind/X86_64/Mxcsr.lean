@@ -87,7 +87,8 @@ private theorem call_keeps {s s₁ s₂ u : S} (c : I.call s = some s₁) (r : I
     Option.some.injEq] at c
   obtain ⟨_, e, _, ⟨_, rfl⟩, rfl⟩ := c
   simp only [Rind.X86_64.ret, guard_some] at r
-  exact (move r.2).trans (same.trans (move e))
+  have m := move e
+  exact (move r.2).trans (same.trans m)
 
 /-- A program whose instructions pass the check, its callees' included, returns with the caller's MXCSR. -/
 theorem kept {c : Prog I} (hc : c.allInstrs keeps = true) {s u : S} {t : List Leak}

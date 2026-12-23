@@ -60,7 +60,7 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     (close : p + bytes.length ≤ o + a.room) (fit : p + bytes.length ≤ 2 ^ 64)
     (holds : ∀ m, memoryBytes m (BitVec.ofNat 64 p) bytes.length = bytes → a.At m (BitVec.ofNat 64 p))
     (kind : (∃ al, a = .ref bytes al) ∨ (∃ al, a = .refMut bytes al) ∨ ∃ al, a = .out bytes.length al) :
-    ∃ g m, Placed ((r, a) :: rest) o g m := by
+    ∃ g m, Placed ((r, a) :: rest) o g m ∧ g r = BitVec.ofNat 64 p := by
   let R : Region := ⟨BitVec.ofNat 64 p, bytes.length⟩
   let g' := Function.update g r R.base
   let m' : Mem := fun x => if h : (x - R.base).toNat < bytes.length then bytes[(x - R.base).toNat] else m x
@@ -103,11 +103,11 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
   have above : ∀ t ∈ refs rest g ++ refMuts rest g, (∀ x, t.Contains x 1 → o ≤ x.toNat) ∧
       t.base.toNat + t.len ≤ o + (((r, a) :: rest).map (·.2.room)).sum := by
     intro t ht
-    obtain ⟨from_, to⟩ := old.bounds t ht
-    refine ⟨fun x hx => by have := from_ x hx; omega, ?_⟩
+    obtain ⟨start, stop⟩ := old.bounds t ht
+    refine ⟨fun x hx => by have := start x hx; omega, ?_⟩
     simp only [List.map_cons, List.sum_cons]
     omega
-  refine ⟨g', m', args', ?_, ?_, ?_⟩
+  refine ⟨g', m', ⟨args', ?_, ?_, ?_⟩, here⟩
   all_goals
     rcases kind with ⟨al, rfl⟩ | ⟨al, rfl⟩ | ⟨al, rfl⟩
     all_goals simp only [refs, refMuts, List.filterMap_cons] at rs ws far above ⊢
@@ -135,9 +135,11 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     · exact low
     · exact above t (List.mem_append_right _ ht)
 
+/-- Memory holds any arguments it has room for, and a first unaligned buffer is at the start. -/
 theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), (args.map (·.1)).Nodup →
-    o + (args.map (·.2.room)).sum ≤ 2 ^ 64 → ∃ g m, Placed args o g m
-  | [], _, _, _ => ⟨fun _ => 0, fun _ => 0, by simp, .nil, by simp [refs], by simp [refs, refMuts]⟩
+    o + (args.map (·.2.room)).sum ≤ 2 ^ 64 → ∃ g m, Placed args o g m ∧
+      ∀ r bytes rest, args = (r, .refMut bytes) :: rest → g r = BitVec.ofNat 64 o
+  | [], _, _, _ => ⟨fun _ => 0, fun _ => 0, ⟨by simp, .nil, by simp [refs], by simp [refs, refMuts]⟩, nofun⟩
   | (r, a) :: rest, o, distinct, fit => by
     rw [List.map_cons, List.nodup_cons] at distinct
     obtain ⟨fresh, distinct⟩ := distinct
@@ -146,10 +148,10 @@ theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), (args.ma
     have buffer {bytes} {al : ℕ+} (room : a.room = bytes.length + (al - 1))
         (holds : ∀ m p, memoryBytes m p bytes.length = bytes ∧ p.toNat % al = 0 → a.At m p)
         (kind : (∃ al, a = .ref bytes al) ∨ (∃ al, a = .refMut bytes al) ∨ ∃ al, a = .out bytes.length al) :
-        ∃ g m, Placed ((r, a) :: rest) o g m := by
+        ∃ g m, Placed ((r, a) :: rest) o g m ∧ g r = BitVec.ofNat 64 (up o al) := by
       obtain ⟨le, low, multiple⟩ := up_spec o al
       rw [room] at fit
-      obtain ⟨g, m, old⟩ := place rest (up o al + bytes.length) distinct (by omega)
+      obtain ⟨g, m, old, -⟩ := place rest (up o al + bytes.length) distinct (by omega)
       refine old.cons other le (by omega) (by omega) (fun m e => holds m _ ⟨e, ?_⟩) kind
       rw [BitVec.toNat_ofNat]
       rcases (show up o al ≤ 2 ^ 64 by omega).eq_or_lt with e | lt
@@ -157,26 +159,33 @@ theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), (args.ma
       · rwa [Nat.mod_eq_of_lt lt]
     cases a with
     | imm value =>
-      obtain ⟨g, m, old⟩ := place rest o distinct (by omega)
+      obtain ⟨g, m, old, -⟩ := place rest o distinct (by omega)
       have same : ∀ b ∈ rest, Function.update g r value b.1 = g b.1 := fun b hb =>
         Function.update_of_ne (other b hb) _ _
       have rs : refs ((r, .imm value) :: rest) (Function.update g r value) = refs rest g := by
         rw [← refs_congr same]; rfl
       have ws : refMuts ((r, .imm value) :: rest) (Function.update g r value) = refMuts rest g := by
         rw [← refMuts_congr same]; rfl
-      refine ⟨Function.update g r value, m, ?_, ws ▸ old.apart, rs ▸ ws ▸ old.shared, ?_⟩
+      refine ⟨Function.update g r value, m, ⟨?_, ws ▸ old.apart, rs ▸ ws ▸ old.shared, ?_⟩, nofun⟩
       · intro b hb
         rcases List.mem_cons.mp hb with rfl | hb
         · exact Function.update_self ..
         · rw [same b hb]; exact old.holds b hb
       · rw [rs, ws, List.map_cons, List.sum_cons]
         simpa [Arg.room] using old.bounds
-    | ref bytes al => exact buffer rfl (fun _ _ h => h) (.inl ⟨al, rfl⟩)
-    | refMut bytes al => exact buffer rfl (fun _ _ h => h) (.inr (.inl ⟨al, rfl⟩))
+    | ref bytes al =>
+      obtain ⟨g, m, placed, -⟩ := buffer rfl (fun _ _ h => h) (.inl ⟨al, rfl⟩)
+      exact ⟨g, m, placed, nofun⟩
+    | refMut bytes al =>
+      obtain ⟨g, m, placed, first⟩ := buffer rfl (fun _ _ h => h) (.inr (.inl ⟨al, rfl⟩))
+      refine ⟨g, m, placed, fun _ _ _ e => ?_⟩
+      cases e
+      rw [first, up, PNat.one_coe, Nat.sub_self, Nat.div_one, Nat.one_mul, Nat.add_zero]
     | out size al =>
       have len : (List.replicate size (0 : BitVec 8)).length = size := List.length_replicate
-      exact buffer (bytes := .replicate size 0) (al := al) (by rw [len]; rfl) (fun _ _ h => h.2)
+      obtain ⟨g, m, placed, -⟩ := buffer (bytes := .replicate size 0) (al := al) (by rw [len]; rfl) (fun _ _ h => h.2)
         (.inr (.inr ⟨al, by rw [len]⟩))
+      exact ⟨g, m, placed, nofun⟩
 
 theorem refs_map {S : Type} (f : R → S) (g : S → Addr) (l : List (R × Arg)) :
     refs (l.map (Prod.map f id)) g = refs l (g ∘ f) := by
@@ -200,7 +209,7 @@ theorem Operands.Passed.congr {sp : Addr} (passed : d.Passed g sp m) (same : ∀
 
 /-- Some registers and memory hold the arguments, above a stack at address 0. -/
 theorem Operands.passed_satisfiable [DecidableEq R] : ∃ g m, d.Passed g (BitVec.ofNat 64 d.stack) m := by
-  obtain ⟨g, m, placed⟩ := place d.args d.stack d.regs d.fits.2
+  obtain ⟨g, m, placed, -⟩ := place d.args d.stack d.regs d.fits.2
   have low : ∀ w ∈ refs d.args g ++ refMuts d.args g,
       (⟨BitVec.ofNat 64 d.stack - BitVec.ofNat 64 d.stack, d.stack⟩ : Region).Disjoint w := by
     intro w hw x hx hx'

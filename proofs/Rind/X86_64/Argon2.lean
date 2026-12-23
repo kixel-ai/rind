@@ -65,9 +65,12 @@ def compress (x y : Argon2Block) : Option Argon2Block → Result Argon2Block
 theorem compress_spec (x y : Argon2Block) (out : Option Argon2Block) :
     compress x y out = ok (result x y out) := by
   cases out with
-  | none => exact rind.x86_64.argon2avx512asm.compress_spec (rind.x86_64.sysv_x86_64_call.argon2avx512 (.argon2Set x y))
+  | none =>
+    exact rind.x86_64.argon2avx512asm.compress_spec (x := x) (y := y) (out := none)
+      (rind.x86_64.sysv_x86_64_call.argon2avx512 (.argon2Set x y))
       rfl rfl rfl ⟨rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩
-  | some old => exact rind.x86_64.argon2avx512asm.compress_spec
+  | some old =>
+    exact rind.x86_64.argon2avx512asm.compress_spec (x := x) (y := y) (out := some old)
       (rind.x86_64.sysv_x86_64_call.argon2avx512 (.argon2Xor x y old))
       rfl rfl rfl ⟨rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩
 

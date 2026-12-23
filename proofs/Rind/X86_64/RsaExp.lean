@@ -60,11 +60,11 @@ theorem power5_spec (hcpu : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t)
   have lt : m.len < bound := by scalar_tac
   simp only [lt, ↓reduceIte, bind_ok]
   cases adx with
-  | none => simpa only [hz] using base
+  | none => simpa only [hz, montCall.Power] using base
   | some _ =>
     cases t with
-    | none => simpa only [hz] using base
-    | some token => simpa only [hz] using accel token
+    | none => simpa only [hz, montCall.Power] using base
+    | some token => simpa only [hz, montCall.Power] using accel token
 
 /-- The active words of a power, excluding alignment padding. -/
 def rowOfStride (l : List U64) (w k j : Nat) : List U64 := (l.drop (j * w)).take k
