@@ -6,8 +6,8 @@
 # are not grounded stay listed here but still block a ✓, as
 # admin/lean_foundations.py's SPECS_AWAITING_GROUNDING records. Axioms require
 # their own review even inside a listed module.
-Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core Curve448
-Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Coords Ed25519Group
+Rind Aes AesInverse AesKw AesModes AesModesBytes AesRoundtrip AesSbox ArrayFromFn Bytes ChaChaCursor Core
+Rind Ed25519 Ed25519Coords Ed25519Group
 Rind Ed25519Points ExecBytes FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
 Rind HaclHashSpec HaclHmacHkdf HaclHpke HaclP256 HaclRfc8439 HolX25519
 Rind Hide HolInverseMod HolSha1 Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
@@ -17,14 +17,14 @@ Rind P521Multiples Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaCrt RsaLemmas
 Rind S2nChaCha20Poly1305 S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
 Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeBytes XWing
 Rind.Hacl RsaPss
-Rind.Exec Aes AesInverse AesKw AesModes ChaCha Clmul Curve448 Curve448Group Ed25519 Fips256 Fips512 Gf128
+Rind.Exec Aes AesInverse AesKw AesModes ChaCha Clmul Ed25519 Fips256 Fips512 Gf128
 Rind.Exec HashSpec HpkeSpec Keccak Nist PowMod Prelude Rsa S2nChaCha20Poly1305 S2nSha256 S2nSha512
 Rind.Exec Sha2 Sha3 SlhDsa Vale
-Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmComposed AesGcmLong
+Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmBytes AesGcmComposed AesGcmLong
 Rind.Aarch64 AesGcmShort AesKey AesModesApi AesModesLow AesQuic AesQuicDispatch Argon2 AwsLc Blockwise
 Rind.Aarch64 ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaCha20Scalar ChaChaQuic ChaChaSealer
-Rind.Aarch64 CipherBytes CipherConstants CtEqual CtEqualBindings CtrBlocks Curve448Fiat Curve448Field
-Rind.Aarch64 Curve448Points Curve448Scalar Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi
+Rind.Aarch64 CipherBytes CipherConstants CtEqual CtEqualBindings CtrBlocks
+Rind.Aarch64 DerDecode DerLink DigestAlgorithm DigestApi
 Rind.Aarch64 DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Msm Ed25519Verify Funs
 Rind.Aarch64 FunsExternal GcmBackend GcmSealer GcmState GhashDispatch GhashPmull HalfSize Hkdf HkdfAead HkdfExpand Hmac
 Rind.Aarch64 HmacApi HmacDispatch Hpke HpkeConstructors HpkeSetup KeccakDispatch KeyLoad Md5
@@ -42,11 +42,10 @@ Rind.Aarch64 Poly1305Unbounded QuicDispatch Rejection Rng S2nAesGcm S2nBignum S2
 Rind.Aarch64 Sha256Hw Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaAddress SlhDsaApi
 Rind.Aarch64 SlhDsaChains SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes
 Rind.Aarch64 SlhDsaMessage SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Types TypesExternal
-Rind.Aarch64 VgHmac X25519 X25519Agreement X25519Bytes X448 XWing XWingApi
+Rind.Aarch64 VgHmac X25519 X25519Agreement X25519Bytes XWing XWingApi
 Rind.Aarch64.Aes Funs FunsExternal Types TypesExternal
 Rind.Aarch64.ChaCha20 Funs FunsExternal Types TypesExternal
 Rind.Aarch64.Curve25519 Funs Types
-Rind.Aarch64.Curve448 Funs FunsExternal Types
 Rind.Aarch64.Curves Funs FunsExternal Types
 Rind.Aarch64 Rsa RsaBytes RsaDispatch RsaIfma RsaKey RsaMont RsaPss RsaPublic RsaVerify S2nRsa
 Rind.Aarch64.Rsa Funs Types
@@ -55,7 +54,6 @@ Rind.Aarch64.Kdf Funs FunsExternal Types TypesExternal
 Rind.Aarch64.MlDsa AssemblyExternal Funs FunsExternal Types
 Rind.Aarch64.MlKem AssemblyExternal Funs FunsExternal Types TypesExternal
 Rind.Aarch64.Nist Funs FunsExternal Types
-Rind.Aarch64.P448 Funs FunsExternal Types
 Rind.Aarch64.Setup Funs FunsExternal Types TypesExternal
 Rind.Aarch64.SlhDsa Funs FunsExternal Kernels Types
 Rind.Aarch64.Symmetric Funs Types TypesExternal
@@ -66,8 +64,8 @@ Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rounds Types TypesExt
 Rind.Argon2Avx512 Block Mixing Permutation Rounds
 Rind.Argon2Neon Funs FunsExternal Types TypesExternal
 Rind.Argon2Ssse3 Block Mixing Round
-Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBatch AesNohwBlock AesNohwCipher
-Rind.Armv7 AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
+Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBlocks AesNohwCipher AesNohwCtr
+Rind.Armv7 AesNohwKey AesNohwLanes AesNohwRound AesSchedule AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
 Rind.Armv7 ChaCha20Poly1305 ChaCha20Poly1305Api ChaChaQuic CtEqual Curve25519 DerDecode DerLink
 Rind.Armv7 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Entry Funs
 Rind.Armv7 FunsExternal GhashFold GhashNeon GhashNohw GhashV8 HaclPoly1305 HaclPoly1305Block
@@ -120,12 +118,12 @@ Rind.Portable.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types
 Rind.SymCrypt Defs MlKem MlKemNtt MlKemPolynomials NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesCipher AesGcm AesGcmAead AesGcmApi AesGcmAvx512 AesGcmBy8 AesGcmClmul
 Rind.X86_64 AesGcmComposed AesGcmGlue AesGcmVaes AesKey AesModesCpu AesModesLow AesModesSpec AesNohw
-Rind.X86_64 AesNohwBatch AesNohwBlock AesNohwCipher AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound
-Rind.X86_64 AesNohwSchedule AesQuic AesQuicDispatch AffineField AffineSpec Argon2 AvxIfmaCurve25519 AwsLc
+Rind.X86_64 AesNohwBlocks AesNohwCipher AesNohwCtr AesNohwKey AesNohwLanes AesNohwRound
+Rind.X86_64 AesQuic AesQuicDispatch AffineField AffineSpec Argon2 AvxIfmaCurve25519 AwsLc
 Rind.X86_64 Blockwise ChaCha20 ChaCha20Cipher ChaCha20Generic ChaCha20Poly1305Api
 Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Rounds4 ChaCha20Poly1305Separate ChaChaQuic ChaChaSealer
-Rind.X86_64 CipherBytes CipherConstants CtEqual Curve448Fiat Curve448Field Curve448Points Curve448Scalar
-Rind.X86_64 Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch
+Rind.X86_64 CipherBytes CipherConstants CtEqual
+Rind.X86_64 DerDecode DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch
 Rind.X86_64 EcdsaPublicKey Ed25519
 Rind.X86_64 Ed25519Ifma Ed25519Msm
 Rind.X86_64 Ed25519Verify Funs FunsExternal GcmBackend GcmSealer GcmState Ghash GhashAvx512
@@ -152,19 +150,17 @@ Rind.X86_64 SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLan
 Rind.X86_64 SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Sqrx8xMontTail Types TypesExternal
 Rind.X86_64 VaesCipher VaesKey VaesPowers VaesUpdate ValeAesGcm VpaesBlock VpaesCipher VpaesCore VpaesCtr
 Rind.X86_64 VpaesDecrypt VpaesLoops VpaesMangle VpaesMode VpaesPair VpaesRound VpaesSchedule VpaesSetKey
-Rind.X86_64 VpaesSetup VpaesStart VpaesWriter X25519 X25519Agreement X25519Bytes X448 XWing XWingApi
+Rind.X86_64 VpaesSetup VpaesStart VpaesWriter X25519 X25519Agreement X25519Bytes XWing XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
 Rind.X86_64.ChaCha20 Funs FunsExternal Types TypesExternal
 Rind.X86_64.Curve25519 Funs Types
-Rind.X86_64.Curve448 Funs FunsExternal Types
 Rind.X86_64.Curves Funs FunsExternal Types
 Rind.X86_64.Generated S2nAes S2nBignum S2nCurve25519 S2nMlDsa S2nMlKem S2nNist S2nRsa S2nSha3
 Rind.X86_64.Kdf Funs FunsExternal Types TypesExternal
 Rind.X86_64.MlDsa AssemblyExternal Funs FunsExternal Types
 Rind.X86_64.MlKem AssemblyExternal Funs FunsExternal Types TypesExternal
 Rind.X86_64.Nist Funs FunsExternal Types
-Rind.X86_64.P448 Funs FunsExternal Types
 Rind.X86_64.Rsa AssemblyExternal Funs Types TypesExternal
 Rind.X86_64.Setup Funs FunsExternal Types TypesExternal
 Rind.X86_64.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types

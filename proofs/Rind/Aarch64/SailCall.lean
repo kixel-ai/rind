@@ -5,11 +5,13 @@ public import Rind.Aarch64.SailCallLayout
 public import Rind.Aarch64.SailRun
 
 /-!
-# Calls to call-free functions on Arm's Sail model
+# Calls to call-free code on Arm's Sail model
 
-A terminating RindIsa run of a placed function supplies the `SailRun` that
-its ABI rule reads. `SailContract` states a whole routine's result and leakage
-over those runs.
+A terminating RindIsa run of a placed function or inline block supplies the
+`SailRun` or `SailBlock` that its ABI rule reads. `SailContract` states a
+whole routine's result and leakage over those runs. `sailFunction` and
+`sailBlock` restate a checked model theorem in the form the generated axioms
+read.
 -/
 
 @[expose] public section
@@ -72,5 +74,55 @@ theorem sailContract {Pub : State → State → Prop} {α : Type} {Pre : α → 
     obtain ⟨_, _, run', post'⟩ := correct y u pre'
     obtain rfl := leak _ _ _ _ _ _ trivial trivial pub run run'
     exact loaded.paired fits ok flat run run' (link _ _ _ post) (link _ _ _ post') pc rel rel' sym sym' post post'
+
+section Generated
+variable {Pre : State → Prop} {Post Pub : State → State → Prop}
+
+/-- A checked theorem about a function's model runs holds of the machine's
+own runs. -/
+theorem sailFunction (fits : placed c) (ok : supportedCode c) (flat : callFree c)
+    (link : ∀ s v, Post s v → v.vg.gpr .x30 = s.vg.gpr .x30)
+    (model : (∀ s, Pre s → ∃ t v, Exec isa c s t v ∧ Post s v) ∧ ConstantTime isa Pre Pub c ∧ ∃ s, Pre s) :
+    (∀ s, Pre s → ∃ t v, SailRun c s t v ∧ Post s v) ∧ SailCT c Pre Pub ∧ ∃ s, Pre s := by
+  obtain ⟨correct, ct, entry⟩ := model
+  refine ⟨fun s pre => ?_, ?_, entry⟩
+  · obtain ⟨t, v, run, post⟩ := correct s pre
+    exact ⟨t, v, sailRun fits ok flat run (link _ _ post), post⟩
+  · intro im a b s u loaded pc pre pre' pub rel rel' sym sym'
+    obtain ⟨_, _, run, post⟩ := correct s pre
+    obtain ⟨_, _, run', post'⟩ := correct u pre'
+    obtain rfl := ct _ _ _ _ _ _ pre pre' pub run run'
+    obtain ⟨pcs, data, x, y, _, _, path, path', _, _, _, _, px, py, log, log'⟩ :=
+      loaded.paired fits ok flat run run' (link _ _ post) (link _ _ post') pc rel rel' sym sym'
+        (P := fun _ => True) (Q := fun _ => True) trivial trivial
+    exact ⟨pcs, data, x, y, path, path', px.trans (rel.gpr .x30), py.trans (rel'.gpr .x30), log, log'⟩
+
+/-- A checked theorem about an inline block's model runs holds of the
+machine's own runs, up to the word after the block. -/
+theorem sailBlock (fits : InlinePlaced c) (ok : supportedCode c) (flat : callFree c)
+    (model : (∀ s, Pre s → ∃ t v, Exec isa c s t v ∧ Post s v) ∧ ConstantTime isa Pre Pub c ∧ ∃ s, Pre s) :
+    (∀ s, Pre s → ∃ t v, SailBlock c s t v ∧ Post s v) ∧ SailBlockCT c Pre Pub ∧ ∃ s, Pre s := by
+  obtain ⟨correct, ct, entry⟩ := model
+  have place {im : Image} {p : Addr} (loaded : LoadedCode im (inlineObject c) p) :
+      ∃ r, blockExit c p = some r ∧ Lifted im.direct c p r := by
+    have direct : LoadedCode im.direct (inlineObject c) p := ⟨loaded.plain, loaded.address⟩
+    obtain ⟨ws, enc, lay⟩ := fits direct
+    exact ⟨_, by rw [blockExit, enc]; rfl, lay.lifted ok flat⟩
+  refine ⟨fun s pre => ?_, ?_, entry⟩
+  · obtain ⟨t, v, run, post⟩ := correct s pre
+    refine ⟨t, v, ?_, post⟩
+    intro im a loaded rel sym
+    obtain ⟨r, exit, lift⟩ := place loaded
+    obtain ⟨pcs, _, x, _, path, _, rx, _, px, _⟩ := lift.same run run rel rel sym sym rfl rfl
+    exact ⟨pcs, x, path.run, rx, by rw [exit, px]⟩
+  · intro im a b s u loaded pc pre pre' pub rel rel' sym sym'
+    obtain ⟨_, _, run, _⟩ := correct s pre
+    obtain ⟨_, _, run', _⟩ := correct u pre'
+    obtain ⟨r, exit, lift⟩ := place loaded
+    obtain ⟨pcs, data, x, y, path, path', _, _, px, py, log, log'⟩ :=
+      lift.constant ct pre pre' pub run run' rel rel' sym sym' rfl pc
+    exact ⟨pcs, data, x, y, path.run, path'.run, by rw [exit, px], by rw [exit, py], log, log'⟩
+
+end Generated
 
 end ArmPilot.Routine

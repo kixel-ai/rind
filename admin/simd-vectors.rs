@@ -311,13 +311,10 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         );
     }
 
-    let unary: [(&str, [Unary; 256]); 10] = [
+    let unary: [(&str, [Unary; 256]); 7] = [
         ("_mm_srai_epi32", imm8!(srai)),
         ("_mm_shuffle_epi32", imm8!(shuffle)),
         ("_mm_slli_si128", imm8!(slli)),
-        ("_mm_srli_si128", imm8!(_mm_srli_si128)),
-        ("_mm_slli_epi32", imm8!(_mm_slli_epi32)),
-        ("_mm_srli_epi32", imm8!(_mm_srli_epi32)),
         ("_mm_shufflelo_epi16", imm8!(shufflelo)),
         ("_mm_shufflehi_epi16", imm8!(shufflehi)),
         ("_mm_slli_epi16", imm8!(slli16)),

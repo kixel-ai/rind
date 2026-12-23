@@ -131,7 +131,6 @@ slow=(
     mid::sha3::tests::cavp_shake
     mid::slhdsa::tests::sign_verify_round_trip
     mid::x25519::tests::rfc7748_3
-    mid::x448::test::iterations
 )
 # An entry ending in `::` names its module's every test.
 filter=

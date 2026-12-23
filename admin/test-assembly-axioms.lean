@@ -105,8 +105,29 @@ theorem vacuousPublic :
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-register.lean"
   "Rind.Aarch64.CompareBinding" "rejected"
   "rind::low::aarch64::cpu::ct_compare_16"
-  rind.aarch64.compare.ct_compare_16_correct rind.aarch64.low.aarch64.cpu.ct_compare_16 _
+  rind.aarch64.compare.ct_compare_16_sail rind.aarch64.low.aarch64.cpu.ct_compare_16 _
   (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x1)
+
+-- A theorem about RindIsa's `Exec` cannot stand in for Arm's Sail model.
+#assembly_axiom "../.tmp/prove/assembly-axioms/model-execution.lean"
+  "Rind.Aarch64.CompareBinding" "rejected"
+  "rind::low::aarch64::cpu::ct_compare_16"
+  rind.aarch64.compare.ct_compare_16_correct rind.aarch64.low.aarch64.cpu.ct_compare_16 _
+  (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x0)
+
+theorem modelLeakage :
+    (∀ s, rind.aarch64.compare.FixedPre s → ∃ t s',
+      ArmPilot.Routine.SailBlock Rind.AArch64.Compare.fixed s t s' ∧ rind.aarch64.compare.FixedPost s s') ∧
+      ConstantTime Rind.AArch64.isa rind.aarch64.compare.FixedPre (fun _ _ => True)
+        Rind.AArch64.Compare.fixed ∧ ∃ s, rind.aarch64.compare.FixedPre s :=
+  ⟨rind.aarch64.compare.ct_compare_16_sail.1, rind.aarch64.compare.ct_compare_16_correct.2⟩
+
+-- Neither can a leakage claim over `Exec`'s traces.
+#assembly_axiom "../.tmp/prove/assembly-axioms/model-leakage.lean"
+  "Rind.Aarch64.CompareBinding" "rejected"
+  "rind::low::aarch64::cpu::ct_compare_16"
+  modelLeakage rind.aarch64.low.aarch64.cpu.ct_compare_16 _
+  (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x0)
 
 -- The closed linkage table must itself reject a swapped ABI register, even
 -- before the proof generator checks the wrapper against its source theorem.

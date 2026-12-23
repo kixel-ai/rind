@@ -19,7 +19,7 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
   - Inspect the exact `assumes` JSON produced by `#2494`'s `admin/kernel-replay.lean` for each ML-KEM-768 theorem and compose/restate closed ML-KEM-768 wrapper theorems in Lean (specializing `ps = .ML_KEM_768`, discharging `mid.mlkem.vg_encaps` against the CPU check, and avoiding reducible `alg ps` / `params ps` expansion inside implication premises) so Lean's kernel checks the exact same FIPS 203 functional + divergence contract with zero open assumptions.
 - **Pin and verify**:
   - Pin the closed ML-KEM-768 theorems in `benchmarks/verified.toml` across `x86_64`, `aarch64`, `armv7`, and `portable`.
-  - Replay on Linux (`admin/prove lean`), refresh `benchmarks/lean-proofs.json` and `docs/benchmarks.md`, confirm zero open assumptions on all `mlkem768-*` rows, and run `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
+  - Replay on Linux (`admin/prove lean --changed`), refresh `benchmarks/lean-proofs.json` [as its rules say](/CONTRIBUTING.md#benchmark-proof-marks) and `docs/benchmarks.md`, confirm zero open assumptions on all `mlkem768-*` rows, and run `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
 
 ## Hosts
 

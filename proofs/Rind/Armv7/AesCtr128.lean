@@ -20,6 +20,6 @@ theorem aes_ctr128_apply_keystream_spec (h : RunsAesAsm) (alg : Algorithm) (key 
   have h64 := usize_lt_2_64
   have hlen : ¬ 2 ^ 128 < (inout.length + 15) / 16 := by omega
   simpa only [hlen, not_false_eq_true, false_implies, true_implies, true_and] using
-    aes_ctr_apply_keystream_spec h alg key 128 c hc counter_block inout
+    aes_ctr_apply_keystream_spec h alg key 128 c hc counter_block inout (by simpa [bvs, Slice.length] using hi.2.2)
 
 end rind.armv7

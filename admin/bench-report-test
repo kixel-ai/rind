@@ -571,13 +571,6 @@ class Render(unittest.TestCase):
         for key in ["aes256-gcm-open/*/16KB", "chacha20poly1305-open/*/16KB"]:
             self.assertIsNotNone(br.tier_row(key), key)
 
-    def test_ed448_host_and_weekly_rows(self):
-        for step in ["keygen", "sign", "verify"]:
-            name = f"ed448-{step}"
-            self.assertEqual(br.tier_row(f"{name}/*"), "Ed448")
-            for lib in ["rind", "rustcrypto", "openssl"]:
-                self.assertEqual(br.operation_of(f"{name}/{lib}"), (f"{name}/{{lib}}", lib))
-
     def test_refuses_a_benchmark_neither_ranked_nor_unranked(self):
         with self.assertRaises(SystemExit):
             br.tier_row("md6/*/32B")
@@ -709,7 +702,12 @@ class Cleanup(unittest.TestCase):
             self.check("report.json")
 
 
+# For a table of made-up theorems, which have no guards to look up.
+UNREPLAYED = mock.patch.object(br.hol_replays, "refusals", lambda entries: [])
+
+
 class Verified(unittest.TestCase):
+    @UNREPLAYED
     def load(self, text):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
             f.write(text)
@@ -768,6 +766,7 @@ class Verified(unittest.TestCase):
                 write_summary(replay / "dependencies", set(reasons), inputs, reasons, strict_inputs=False)
             self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
 
+    @UNREPLAYED
     def test_refresh_lean(self):
         from lean_dependencies import checksum
 

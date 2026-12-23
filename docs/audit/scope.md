@@ -222,7 +222,7 @@ by property.
 
 | Property | Machine-checked | Needs a human |
 |---|---|---|
-| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about, except x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to its proof through a Lean equivalence and the trusted HOL-to-RindIsa correspondence in the [axiom ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger) | That each proof's specification is the standard's, and that its preconditions hold at every call. Phase 1 does not re-prove upstream's theorems. |
+| Functional correctness of imported assembly | The published proofs of s2n-bignum and mlkem-native (HOL Light), HACL\* and Vale (F\*), fiat-crypto (Coq), and aws-lc-verification (SAW); for s2n-bignum's, mlkem-native's, Vale's, and aws-lc's routines `admin/prove bytes` checks that the release build holds the bytes the proof is about, except x86_64 `bignum_mul_p521`, whose rewrite `admin/prove lean` binds to its proof through a Lean equivalence and the trusted HOL-to-RindIsa correspondence in the [axiom ledger](../../proofs/docs/ledger.md#tcb--axiom-ledger) | That each proof's specification is the standard's, and that its preconditions hold at every call. Of upstream's theorems, only the s2n-bignum ones [under a ✓](../../proofs/docs/hol-light.md#replayed-upstream-proofs) are proven again here. |
 | Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/docs/hol-light.md`](../../proofs/docs/hol-light.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](../../ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
 | Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/docs/trust-base.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
@@ -243,9 +243,9 @@ restated as a work list:
    ALGORITHMS.md, such as parts of P-384 and P-521 and the
    portable RSA multiplication but its Montgomery products on 64-bit limbs
    and, as the MCU translation runs them, on 32-bit limbs.
-2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
-   AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
-   Lean covers their functional correctness on x86_64.
+2. Hand ports of aws-lc's integer GHASH and curve25519-dalek's
+   AVX2 backend, and rind's own bitsliced AES. For bitsliced AES and integer GHASH, focus on constant time.
+   Lean covers both's functional correctness on x86_64 and armv7, and the AES's on the portable backend.
 3. Imported assembly that runs without a proof: RSAZ's 1024-bit AVX2
    exponentiation, the exponentiation's `bn_power5` and `bn_powerx5`, and all of
    armv7's but its NEON GHASH, its NEON AES's
@@ -272,6 +272,9 @@ restated as a work list:
    `Generated/AssemblyLinked.lean`, `Generated/VgLinked.lean` and
    each architecture’s `Abi.lean` names the right
    wrapper, code, input layout, permitted changes and output locations.
+   `CallDesc` entries take their meaning from `Rind/CallDesc.lean`,
+   `Rind/Aarch64/Aapcs64.lean` and `Rind/X86_64/SysV.lean`: check that these
+   assume only what Rust guarantees and keep all that Rust relies on.
    For ChaCha20-Poly1305, check
    the AAD and message bounds and the key, nonce and tag locations.
    For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce
@@ -279,7 +282,8 @@ restated as a work list:
    For aarch64 VPAES and NEON GHASH, compare
    the quoted adapters' arguments with the assembly entry states in
    `VpaesBinding`, including the units of each length, and do the same for
-   PMULL GHASH in `GhashPmullBinding` and both SHA-1 routines in `Sha1Binding`.
+   PMULL GHASH in `GhashPmullBinding`, short AES-GCM in `AesGcmShortBinding` and
+   both SHA-1 routines in `Sha1Binding`.
    Compare the four generated `AssemblyLinked` calls and
    `Rind/X86_64/OnePassBinding.lean` with the SysV wrapper. Check its entry,
    frame and output, including the aliasing pointers, zero counter,
@@ -303,7 +307,8 @@ For both phases:
   taken as theorems, as the Lean proofs take them as axioms. The auditor
   checks that rind restates them faithfully and runs the object code they are
   about. The s2n-bignum proofs rind's fork changes, which its `RIND.md` lists,
-  are in scope, and `admin/prove hol-light` checks them.
+  are in scope, and `admin/prove hol-light` checks them, as it does the
+  s2n-bignum proofs a ✓ rests on.
 - Third-party crates rind links (`curve25519-dalek`, `fiat-crypto`,
   `getrandom`, `libcrux-*`, `libc`, `cfg-if`) beyond how rind calls them.
   [docs/audit/overview.md's pins table](overview.md#provenance) lists them.

@@ -290,7 +290,7 @@ def translated_crates():
     return names - {"crate", "core", "alloc", "std"}
 
 
-def cargo_inputs():
+def cargo_inputs(manifest=None, lock=None):
     """Pin the library's manifest and the locked crates its translations read.
 
     These are rind's direct dependencies, whose items it names, and the
@@ -298,9 +298,10 @@ def cargo_inputs():
     behind curve25519-dalek. The rest of the closure holds crates no translated
     target builds, such as wasm-bindgen behind getrandom; the kernel replay
     key, over the generated translations, covers whatever of it reaches them.
-    Release versions and dev-only crates stay out.
+    Release versions and dev-only crates stay out. The texts default to this
+    checkout's, and admin/lean-modules passes its base's.
     """
-    manifest = tomllib.loads((ROOT / "rind/Cargo.toml").read_text())
+    manifest = tomllib.loads((ROOT / "rind/Cargo.toml").read_text() if manifest is None else manifest)
     tables = [manifest, *manifest.get("target", {}).values()]
     deps = {spec.get("package", name) if isinstance(spec, dict) else name
             for table in tables for kind in ("dependencies", "build-dependencies")
@@ -308,7 +309,7 @@ def cargo_inputs():
     for table in tables:
         table.pop("dev-dependencies", None)
     manifest["package"].pop("version")
-    packages = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
+    packages = tomllib.loads((ROOT / "Cargo.lock").read_text() if lock is None else lock)["package"]
     rind = locked([p for p in packages if "source" not in p], "rind")
     # Cargo.lock lists dev-dependencies alongside the rest.
     direct = [p for p in (locked(packages, e) for e in rind.get("dependencies", [])) if p["name"] in deps]
@@ -338,17 +339,23 @@ def checksum(data):
 PROOF_DOCS = ("proofs/README.md", "proofs/docs/*.md", "proofs/ledger/*.md")
 
 
+# The files the evidence fingerprint covers, which admin/lean-modules also holds
+# a scoped run to.
+INPUT_PATHSPECS = (
+    "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
+    "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
+    "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
+    "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
+    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
+    "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
+    *(f":(exclude){doc}" for doc in PROOF_DOCS),
+)
+
+
 def input_paths():
     """List the files the evidence fingerprint covers."""
     paths = subprocess.check_output([
-        "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
-        "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
-        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
-        "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
-        "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
-        "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
-        "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
-        *(f":(exclude){doc}" for doc in PROOF_DOCS),
+        "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *INPUT_PATHSPECS,
     ], cwd=ROOT)
     return sorted(paths.decode().split("\0")[:-1])
 

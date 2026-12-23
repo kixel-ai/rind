@@ -2,7 +2,7 @@ module
 public import Lean
 public meta import Lean
 
-open Lean Elab Command
+open Lean Elab Command Meta
 public meta section
 
 namespace rind
@@ -34,3 +34,21 @@ def checkSpecBoundary (root : Name) (visited : NameSet) : CoreM NameSet := do
 /-- Check a standalone routine pinned outside a witness inventory. -/
 elab "#check_spec_boundary " id:ident : command => do
   liftCoreM do discard <| checkSpecBoundary (← realizeGlobalConstNoOverloadWithInfo id) {}
+
+/-- `#assembly_axiom` refuses a call without a constant-time theorem. Hold the
+calls that `linked` builds from a `CallDesc` to that too. Each entry of
+`models` names what builds a call, the constant-time claim about the model it
+runs on, and which of the claim's arguments is the program. One of `theorems`
+must make that claim about the call's own program. -/
+def checkTimed (linked : Name) (models : List (Name × Name × Nat)) (theorems : List Name) : MetaM Unit :=
+  withoutExporting do
+  let env ← getEnv
+  let some idx := env.getModuleIdx? linked | throwError "missing module {linked}"
+  let claims ← theorems.mapM fun thm => return (← getConstInfo thm).type
+  for call in env.header.moduleData[idx]!.constNames do
+    let some value := (← getConstInfo call).value? | continue
+    lambdaTelescope value fun _ body => do
+      let some (_, claimed, program) := models.find? (body.isAppOf ·.1) | return
+      let timed ← (claims.filter (·.isAppOf claimed)).anyM fun claim =>
+        isDefEq claim.getAppArgs[program]! body.getAppArgs[3]!
+      unless timed do throwError "{call} has no constant-time theorem"

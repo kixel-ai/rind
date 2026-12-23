@@ -45,6 +45,7 @@ axiom aes_hw_decrypt_block_spec_generated (self : low.arm.aesv8_armx.AesHwDecKey
 
 /-- `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/aes_hw_ctr32_encrypt_blocks.ml:725`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom aes_hw_ctr32_spec_generated (self : low.arm.aesv8_armx.AesHwKey) (ivec : Std.Array U8 16#usize) (inout : Slice (Std.Array U8 16#usize)) (ks : List (BitVec 128)) :
+    16 * inout.length < 2 ^ 32 →
     (ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →
     self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →
     (∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →
@@ -54,6 +55,7 @@ axiom aes_hw_ctr32_spec_generated (self : low.arm.aesv8_armx.AesHwKey) (ivec : S
 
 /-- `AES_HW_CBC_ENCRYPT_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/aes_hw_cbc_encrypt.ml:1261`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom aes_hw_cbc_encrypt_spec_generated (self : low.arm.aesv8_armx.AesHwKey) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (ks : List (BitVec 128)) :
+    16 * blocks.length < 2 ^ 32 →
     (ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →
     self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →
     (∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →
@@ -63,6 +65,7 @@ axiom aes_hw_cbc_encrypt_spec_generated (self : low.arm.aesv8_armx.AesHwKey) (iv
 
 /-- `AES_HW_CBC_DECRYPT_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/aes_hw_cbc_encrypt.ml:1267`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom aes_hw_cbc_decrypt_spec_generated (self : low.arm.aesv8_armx.AesHwDecKey) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (ks : List (BitVec 128)) :
+    16 * blocks.length < 2 ^ 32 →
     (ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →
     self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →
     (∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →
@@ -115,6 +118,7 @@ axiom neon_encrypt_block_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (bl
 
 /-- `VPAES_CTR32_FIPS197_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/vpaes_ctr32.ml:1101`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom neon_ctr32_vpaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (n : ℕ) (ks : List (BitVec 128)) :
+    16 * blocks.length < 2 ^ 32 →
     (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
     self.vpaes.rounds.bv = (BitVec.ofNat 32 n) →
     (∀ j < (n + 2), ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.vpaes.rd_key.val.drop (4 * (j))).take 4))) = ((rind.armv7.vpaesSchedule n ks)[j]!))) →
@@ -124,6 +128,7 @@ axiom neon_ctr32_vpaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec
 
 /-- `BSAES_CTR32_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/bsaes_ctr32.ml:3339`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom neon_ctr32_bsaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (n : ℕ) (ks : List (BitVec 128)) :
+    16 * blocks.length < 2 ^ 32 →
     (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
     8 ≤ blocks.length →
     self.bsaes.rounds.bv = (BitVec.ofNat 32 (n + 1)) →
@@ -178,6 +183,7 @@ axiom neon_decrypt_block_spec_generated (self : low.arm.vpaes_armv7.NeonDecKey) 
 
 /-- `BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/bsaes_cbc_encrypt.ml:927`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom neon_cbc_decrypt_bsaes_spec_generated (self : low.arm.vpaes_armv7.NeonDecKey) (chain : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (n : ℕ) (ks : List (BitVec 128)) :
+    16 * blocks.length < 2 ^ 32 →
     (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
     ks.length = (n + 2) →
     8 ≤ blocks.length →

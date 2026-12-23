@@ -25,11 +25,7 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 # shims are documented on /rigor#foundations instead).
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
-        "proofs/Rind/Aarch64/AesGcmModel.lean",
-        "proofs/Rind/Aarch64/Neon.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
-        "proofs/Rind/X86_64/AesNohwCbcModel.lean",
-        "proofs/Rind/X86_64/AesNohwModel.lean",
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
@@ -81,7 +77,6 @@ SPECS_AWAITING_GROUNDING = {
             "rind.spec.hpke.deriveSeedInput",
             "rind.spec.hpke.extractAndExpand",
             "rind.spec.hpke.deriveX25519",
-            "rind.spec.hpke.deriveX448",
             "rind.spec.hpke.scalarValue",
             "rind.spec.hpke.candidate",
             "rind.spec.hpke.deriveNist",
@@ -119,11 +114,6 @@ SPECS_AWAITING_GROUNDING = {
         ),
     ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
-    "Rind.Curve448": (
-        "RFC 7748's X448 and RFC 8032's Ed448",
-        ("rind.spec.ed448Sign", "rind.spec.ed448Verifies", "rind.spec.rfcx448"),
-    ),
-    "Rind.Exec.Curve448": ("RFC 7748's X448 and RFC 8032's Ed448", None),
     "Rind.Exec.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Exec.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
     # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32

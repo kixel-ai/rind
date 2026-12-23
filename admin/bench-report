@@ -106,6 +106,8 @@ if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 from lean_dependencies import read_summary, theorem_roots
 
+import hol_replays
+
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
 # destination where it isn't the name, and `note` describes the machine in the
 # report. A host with
@@ -195,7 +197,6 @@ TLS = {
     },
     "Key exchange": {
         "X25519": ["x25519-ecdh/{lib}"],
-        "X448": ["x448-ecdh/{lib}"],
         **{f"ECDH P-{bits}": [f"p{bits}-ecdh/{{lib}}"] for bits in [256, 384, 521]},
         **{
             f"ML-KEM-{level}": [f"mlkem{level}-{step}/{{lib}}" for step in ["keygen", "encaps", "decaps"]]
@@ -204,7 +205,6 @@ TLS = {
     },
     "Signatures and certificates": {
         "Ed25519": ["ed25519-sign/{lib}", "ed25519-verify/{lib}"],
-        "Ed448": ["ed448-keygen/{lib}", "ed448-sign/{lib}", "ed448-verify/{lib}"],
         **{
             f"ECDSA P-{bits}": [f"p{bits}-ecdsa-{step}/{{lib}}" for step in ["sign", "verify", "verify-der"]]
             for bits in [256, 384, 521]
@@ -340,7 +340,6 @@ CRATES = {
         "x-wing",
         "ed25519-dalek",
         "x25519-dalek",
-        "ed448-goldilocks",
         # HPKE, on RustCrypto's primitives.
         "hpke",
         "argon2",
@@ -1413,13 +1412,9 @@ NAMES = {
     "quic-header-protection/aes256": "AES-256 header protection",
     "quic-header-protection/chacha20": "ChaCha20 header protection",
     "x25519-ecdh": "X25519",
-    "x448-ecdh": "X448",
     "p256-ecdh": "P-256 ECDH",
     "ed25519-sign": "Ed25519 sign",
     "ed25519-verify": "Ed25519 verify",
-    "ed448-keygen": "Ed448 key generation",
-    "ed448-sign": "Ed448 sign",
-    "ed448-verify": "Ed448 verify",
     "p256-ecdsa-sign": "P-256 ECDSA sign",
     "p256-ecdsa-verify": "P-256 ECDSA verify",
     "p256-ecdsa-verify-der": "P-256 ECDSA verify, DER signature",
@@ -1540,9 +1535,7 @@ ALGORITHMS = [
     ("HMAC", r"hmac-"),
     ("HKDF", r"hkdf-"),
     ("X25519", r"x25519-"),
-    ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
-    ("Ed448", r"ed448-"),
     ("P-256", r"p256-"),
     ("P-384", r"p384-"),
     ("P-521", r"p521-"),
@@ -1637,9 +1630,7 @@ TIER_ROWS = [
     ("HKDF", r"hkdf-"),
     ("PBKDF2", r"pbkdf2-"),
     ("X25519", r"x25519-"),
-    ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
-    ("Ed448", r"ed448-"),
     ("P-256 ECDH, ECDSA", r"p256-"),
     ("P-384 ECDH, ECDSA", r"p384-"),
     ("P-521 ECDH, ECDSA", r"p521-"),
@@ -1865,6 +1856,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         fail(f"{shown_path(path)}: {error}")
+    check_replays(entries, path)
     proof_url = f"https://github.com/{REPO}/blob/main/"
     for i, e in enumerate(entries, 1):
         if e["library"] == "rind" and e["link"].startswith(proof_url + "proofs/"):
@@ -1876,6 +1868,13 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
                 if why := reasons[name]:
                     fail(f"{shown_path(path)}: entry {i}: {name} reaches {why}, mark it assumed with a note")
     return entries
+
+
+def check_replays(entries, path):
+    """Refuse a ✓ on an upstream HOL Light theorem whose proof
+    `admin/prove hol-light` has no record of running on this checkout."""
+    if refused := hol_replays.refusals(entries):
+        fail("\n".join(f"{shown_path(path)}: {why}" for why in refused))
 
 
 @functools.cache
@@ -3191,11 +3190,6 @@ def methodology(hosts, shown):
         "load times stay in the raw results and are excluded from comparisons.",
         "",
         ML_DSA_CACHE,
-        "",
-        "The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. "
-        "Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message "
-        "`03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty "
-        "context. Each library loads its key before timing and verifies the same RFC signature.",
         "",
         "On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls "
         "(`Dit` in `rind-bench-common/src/lib.rs`) except in rows marked *without a DIT guard*. "

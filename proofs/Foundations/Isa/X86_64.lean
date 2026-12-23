@@ -22,6 +22,28 @@ example : (layout Compare.bytes 0).map Prod.fst = some [
     0x09, 0xc8, 0x48, 0x83, 0xc7, 0x01, 0x48, 0x83, 0xc6, 0x01, 0x48, 0x83, 0xea, 0x01, 0xeb, 0xe0] := by
   decide +kernel
 
+/-- `NOT` and `OR` of memory, byte `CMP` and `SUB`, and the one-off stores and loads. -/
+private def oneOffs (base : VG.X86_64.Reg) (m : MemOp) : Array Rind.X86_64.Instr :=
+  #[.notMem m, .orMem m base, .orMem m .r9, .cmpByteZero m, .storeImm m 0, .storeImm m 0x7fffffff,
+    .storeImm m 0x80000001, .vstoreQ false m .xmm3, .vstoreQ false m .xmm15,
+    .vmovdquLoadD32 .xmm4 m, .vmovdquLoadD32 .xmm14 m, .sub8Mem .r10 m] ++
+    (if base = .rsp then #[] else #[.sub8Mem base m]) ++
+    -- Its encoder takes no index.
+    if m.index.isSome then #[] else #[.mulxD32 base .rax m, .mulxD32 .r12 base m]
+
+private def stackMoves : Array Rind.X86_64.Instr := Id.run do
+  let mut is : Array Rind.X86_64.Instr := #[]
+  for r in regs do
+    is := is.push (.movRsp r)
+    if r != .rsp then is := is ++ #[.push r, .pop r]
+    for disp in [0, 8, 127, 128, -128, -129, 2147483647, -2147483648] do
+      is := is.push (.leaRsp { base := r, disp })
+    is := is.push (.leaRsp { base := r, index := some .r12, disp := 32, scale := 8 })
+  for op in [VG.X86_64.AluOp.add, .sub, .and] do
+    for v in [0#32, 8, 127, 128, 0x7fffffff, 0x80000000, 0xffffff80, 0xffffffc0, 0xffffffff] do
+      is := is.push (.aluRsp op v)
+  return is
+
 private def packedReads (m : Rind.X86_64.Mem) : Array Rind.X86_64.Instr :=
   #[.xload .pandn .xmm12 m, .xload .paddd .xmm15 m, .xload .paddw .xmm6 m, .xload .pxor .xmm7 m,
     .xload .por .xmm10 m, .xload .pand .xmm11 m, .xload .pshufb .xmm2 m,
@@ -98,6 +120,7 @@ private def memories : Array Rind.X86_64.Instr := Id.run do
         .prefetcht0 m, .vg (.vmovqLoad .xmm14 m),
         .vg (.vmovdqu32Load .xmm3 m),
         .vg (.vmovdqu32Store m .xmm12), .vg (.e5InsertLoad (.hi .xmm31) (.lo .xmm9) m 0)]
+      is := is ++ oneOffs base m
       is := is ++ #[.movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
         .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
@@ -105,13 +128,15 @@ private def memories : Array Rind.X86_64.Instr := Id.run do
       is := is ++ packedReadsQ (.op m)
       is := is ++ packedReadsW (.op m)
       is := is ++ packedReadsXor (.op m)
-      for r in xregs do is := is.push (.vmovdStore m r)
+      for r in xregs do
+        is := is ++ #[.vmovdStore m r, .ps (.movdquLoad r m), .ps (.movdquStore m r)]
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
     for scale in [1, 2, 4, 8] do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
       is := is ++ #[.vg (.movdquTbl .xmm15 m "table" words),
         .vg (.vmovdquTbl .xmm8 m "table" words), .vg (.vmovdqu32Tbl .xmm0 m "table" words)]
+      is := is ++ oneOffs base m
       is := is ++ #[.lea .r15 m, .lea32 .rbx m, .mulMem m, .imulMem base m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
         .vg (.e5InsertLoad (.lo .xmm1) (.hi .xmm16) m 0xff),
         .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
@@ -123,7 +148,8 @@ private def memories : Array Rind.X86_64.Instr := Id.run do
       is := is ++ packedReadsQ (.op m)
       is := is ++ packedReadsW (.op m)
       is := is ++ packedReadsXor (.op m)
-      for r in xregs do is := is.push (.vmovdStore m r)
+      for r in xregs do
+        is := is ++ #[.vmovdStore m r, .ps (.movdquLoad r m), .ps (.movdquStore m r)]
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
       for op in Cosim.X86_64.aluOps do
@@ -134,6 +160,9 @@ private def memories : Array Rind.X86_64.Instr := Id.run do
 /-- Immediate shifts and rotates by every count. -/
 private def shifts : Array Rind.X86_64.Instr := Id.run do
   let mut is : Array Rind.X86_64.Instr := #[]
+  for d in regs do
+    for op in [VG.X86_64.VarShiftOp.shl, .shr, .sar] do is := is.push (.vg (.shiftCl op d))
+    for op in [VG.X86_64.ShiftOp.ror, .shl, .shr] do is := is.push (.shift0 op d)
   for n in [1:64] do
     for op in [VG.X86_64.ShiftOp.ror, .shl, .shr] do
       is := is.push (.vg (.shift op .r14 n))
@@ -155,7 +184,7 @@ private def gprs : Array Rind.X86_64.Instr := Id.run do
     if d != .rsp then is := is.push (.notReg d)
     for r in regs do
       is := is ++ #[.vg (.mov d (.reg r)), .vg (.mov32 d (.reg r)),
-        .vg (.imul d r), .vg (.adcx d (.reg r)), .vg (.adox d (.reg r)), .vg (.popcnt d r)]
+        .vg (.imul d r), .imul32 d r, .vg (.adcx d (.reg r)), .vg (.adox d (.reg r)), .vg (.popcnt d r)]
       for op in Cosim.X86_64.aluOps do
         is := is ++ #[.vg (.alu op d (.reg r)), .vg (.alu32 op d (.reg r))]
       for c in Cosim.X86_64.conds do
@@ -175,6 +204,12 @@ private def symbols : Array Rind.X86_64.Instr := Id.run do
   let mut is : Array Rind.X86_64.Instr := #[]
   is := is ++ packedReads (.sym ⟨"static", 0⟩)
   is := is.push (.vg (.vop .vzeroupper))
+  for d in xregs do
+    is := is ++ #[.rip (.movdqa d) "static" [], .rip (.vmovdqu .l128 d) "static" [],
+      .rip (.vmovdqu .l256 d) "static" []]
+    for op in [VG.X86_64.VBinOp.vpaddd, .vpaddw, .vpxor, .vpor, .vpand, .vpandn, .vpshufb] do
+      is := is ++ #[.rip (.vbin op .l128 d .xmm9) "static" [], .rip (.vbin op .l256 .xmm7 d) "static" []]
+  for d in vregs do is := is.push (.rip (.vmovdqa64 d) "static" [])
   for imm in [0#8, 1, 15, 16, 17, 31, 32, 128, 255] do
     is := is ++ #[.vg (.xop (.palignr .xmm0 .xmm15 imm)), .vg (.xop (.pblendw .xmm2 .xmm2 imm))]
   return is
@@ -250,21 +285,7 @@ private def evexes : Array Rind.X86_64.Instr := Id.run do
 /-- Elaboration time grows steeply with the length of a `do` block, so each
 family has its own definition. -/
 private def instructions : Array Rind.X86_64.Instr :=
-  memories ++ shifts ++ gprs ++ scalars ++ symbols ++ xmms ++ permutes ++ immediates ++ evexes ++ highZmm
-
-/-- RIP-relative forms have no position-free witness. Each encodes a zero
-displacement here, so its Kraken AST is the refinement's at `disp = 0`. -/
-private def statics : List (Rind.X86_64.Instr × _root_.Instr) :=
-  (xregs.map fun d => (.rip (.movdqa d) "static" [], movdqaRip.ast d 0)) ++
-    (xregs.map fun d => (.rip (.vmovdqu .l128 d) "static" [], vmovdquRip.ast .l128 d 0)) ++
-    (xregs.map fun d => (.rip (.vmovdqu .l256 d) "static" [], vmovdquRip.ast .l256 d 0)) ++
-    (vregs.map fun d => (.rip (.vmovdqa64 d) "static" [], vmovdqa64Rip.ast d 0))
-
-private def staticAst : Rind.X86_64.Instr → Option _root_.Instr
-  | .rip (.movdqa d) .. => some (movdqaRip.ast d 0)
-  | .rip (.vmovdqu l d) .. => some (vmovdquRip.ast l d 0)
-  | .rip (.vmovdqa64 d) .. => some (vmovdqa64Rip.ast d 0)
-  | _ => none
+  memories ++ shifts ++ gprs ++ scalars ++ symbols ++ xmms ++ permutes ++ immediates ++ evexes ++ highZmm ++ stackMoves
 
 /-- The extension families with no Kraken proof must stay outside the
 translator even when their operands fit in the low sixteen registers. -/
@@ -331,9 +352,46 @@ private def corpus : List Rind.X86_64.Instr :=
 /-- The encoder leaves a zero disp32 for the linker. Only the encoding check
 uses that placeholder, the step proof requires the actual displacement. -/
 private def encodingAst (i : Rind.X86_64.Instr) : Option _root_.Instr :=
-  (translate i).map Subtype.val <|> (translateLoad 0 i).map Subtype.val <|>
-    (translateTable i).map TableRead.ast <|> staticAst i
+  (translate i).map Subtype.val <|> (translateUpdate i).map Subtype.val <|>
+    (translateStack i).map Subtype.val <|>
+    (translateLoad 0 i).map Subtype.val <|> (translateTable i).map TableRead.ast <|>
+    (translateStatic 0 i).map StaticRead.ast
 
+/-- The line VG emits for its symbol LEA, whose operand `SymPart.ripRel`
+defines as `[rip + <sym>]`. -/
+private def leaText (d : VG.X86_64.Reg) (name : String) : IO String := do
+  let some [.sym text .ripRel sym] := VG.X86_64.printer.symLines (.leaSym d name) |
+    throw (.userError s!"a symbol address of {name} is not one RIP-relative line")
+  return s!"{text}[rip + {sym}]"
+
+/-- VG prints its symbol LEA as text and leaves the encoding to the
+assembler, so the check runs that text through GNU `as`. The bytes a build
+links come from its own assembler, as the disp32 of any relocation does. -/
+private def assembled (texts : Array String) : IO ByteArray :=
+  IO.FS.withTempDir fun dir => do
+    let path name := (dir / name).toString
+    IO.FS.writeFile (path "text.s") (texts.foldl (· ++ · ++ "\n") ".intel_syntax noprefix\n")
+    discard <| IO.Process.run { cmd := "as", args := #["--64", "-o", path "text.o", path "text.s"] }
+    discard <| IO.Process.run
+      { cmd := "objcopy", args := #["-O", "binary", "-j", ".text", path "text.o", path "text.bin"] }
+    IO.FS.readBinFile (path "text.bin")
+
+/-- What Kraken's parser rejects or its semantics lack has no witness of any kind. -/
+example (n i) : encodingAst (.pad n i) = none := by rfl
+example (m r) : encodingAst (.vstoreQ true m r) = none := by rfl
+example (d m) : encodingAst (.movdMem d m) = none := by rfl
+/-- The witness without premises must not cover a form that moves the stack or accesses
+memory twice. -/
+example (r) : translate (.push r) = none := by rfl
+example (r) : translate (.pop r) = none := by rfl
+example (op v) : translate (.aluRsp op v) = none := by rfl
+example (m) : translate (.leaRsp m) = none := by rfl
+example (r) : translate (.movRsp r) = none := by rfl
+/-- VG's frames run as none in RindIsa, so a refinement of one would be vacuous. -/
+example (r) : encodingAst (.vg (.push r)) = none := by rfl
+example (r k) : encodingAst (.vg (.pop r k)) = none := by rfl
+example (m) : translate (.notMem m) = none := by rfl
+example (m r) : translate (.orMem m r) = none := by rfl
 example (op d m) : translate (.xload op d (.sym m)) = none := by cases op <;> rfl
 example (op l d r m) : translate (.vbinSym op l d r m) = none := by rfl
 example (l d m) : translate (.vmovdqaLoad l d (.sym m)) = none := by rfl
@@ -348,14 +406,18 @@ def main : IO Unit := do
   let mut covered := 0
   let mut linked := 0
   let mut tables := 0
+  let mut texts := #[]
   let mut seen : Std.HashMap (List Nat) _root_.Instr := {}
   for i in corpus do
     let some j := encodingAst i | do
       unseen := unseen + 1
       continue
     covered := covered + 1
-    if i.sym.isSome || (staticAst i).isSome then linked := linked + 1
+    if (symbol i).isSome || (translateStatic 0 i).isSome then linked := linked + 1
     if (translateTable i).isSome then tables := tables + 1
+    if let .vg (.leaSym d name) := i then
+      texts := texts.push (d, name)
+      continue
     let some bs := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
     if let some ast := seen[bs]? then
       unless ast = j do throw (.userError s!"conflicting interpretations for {repr i}")
@@ -363,6 +425,7 @@ def main : IO Unit := do
       included := included.push i
       seen := seen.insert bs j
   IO.println s!"Kraken covers {covered} program instructions ({included.size} encodings), {unseen} unproved"
+  IO.println s!"{texts.size} covered symbol addresses are text the assembler encodes"
   IO.println s!"{linked} covered RIP-relative operands require a linked displacement"
   IO.println s!"{tables} covered reads require a table image"
   let mut code := ByteArray.empty
@@ -371,12 +434,22 @@ def main : IO Unit := do
   for i in included ++ instructions do
     let some j := encodingAst i | throw (.userError s!"missing proof for {repr i}")
     proved := proved.push (i, j)
-  for (i, j) in proved ++ statics.toArray do
+  for (i, j) in proved do
     let some bytes := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
     expected := expected.push (bytes.length, j)
     for b in bytes do
       if b > 255 then throw (.userError s!"invalid byte {b}")
       code := code.push b.toUInt8
+  let mut leas := #[]
+  for d in regs do
+    for (_, name) in #[(d, "static")] ++ texts.filter (·.1 = d) do
+      unless leas.contains (d, name) do leas := leas.push (d, name)
+  let bytes ← assembled (← leas.mapM fun (d, name) => leaText d name)
+  if bytes.size != 7 * leas.size then throw (.userError "a symbol address is not one 7-byte LEA")
+  code := code ++ bytes
+  for (d, name) in leas do
+    let some j := encodingAst (.vg (.leaSym d name)) | throw (.userError "missing symbol address proof")
+    expected := expected.push (7, j)
   let output ← IO.FS.withTempFile fun h path => do
     h.write code
     h.flush

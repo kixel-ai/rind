@@ -18,7 +18,7 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
   - Where x86_64 HMAC-SHA-384/SHA-512 takes `RunsHmacVg` (`proofs/Rind/X86_64/VgHmac.lean:68`), compose `hmacVg` (`proofs/Rind/X86_64/VgHmacAudit.lean:40`) / `runsHmac512` (`:42`) inside the audit module (respecting `admin/prove:5622`'s separation of VG proofs from main modules) so the pinned theorem takes no open VG execution assumption.
 - **Pin and verify**:
   - Pin the specialized closed theorems in `benchmarks/verified.toml` for the TLS 1.3 SHA-2, HMAC, and HKDF rows on `x86_64` and `aarch64`.
-  - Replay on Linux (`admin/prove lean`), refresh `benchmarks/lean-proofs.json` and `docs/benchmarks.md`, confirm zero open assumptions on all touched rows, and run `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
+  - Replay on Linux (`admin/prove lean --changed`), refresh `benchmarks/lean-proofs.json` [as its rules say](/CONTRIBUTING.md#benchmark-proof-marks) and `docs/benchmarks.md`, confirm zero open assumptions on all touched rows, and run `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
 
 ## Hosts
 

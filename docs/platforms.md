@@ -51,9 +51,9 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   as on the first Core 2s and Atoms and AMD's Bobcat, ChaCha20 and Poly1305
   run in separate passes.
   Without `ssse3` either, as on Intel's CPUs before Core 2, AMD's before
-  Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES and GHASH run
-  Rust ports of [aws-lc]'s constant-time SSE2 and integer C, SHA1 and SHA256
-  its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
+  Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES runs rind's
+  constant-time bitsliced Rust, GHASH a Rust port of [aws-lc]'s integer C, SHA1
+  and SHA256 its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
   Without `adx`, as on Haswell, AMD's cores before Zen, and virtual CPUs
   that hide it, [s2n-bignum]'s `_alt` routines replace those that use it,
   P-384's `d·G`, for key generation and ECDSA signing, runs
@@ -70,8 +70,6 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
-  With `avx512dq` and `avx512vl` as well, Ed448 uses four-lane IFMA
-  arithmetic for base-point multiplication and verification.
   RSA signing and the public operation with e = 65537 run
   [verified-garbage]'s routines at 2048, 3072 and 4096 bits.
   Signing falls back to the 24-word power routines for 2945- to 3008-bit

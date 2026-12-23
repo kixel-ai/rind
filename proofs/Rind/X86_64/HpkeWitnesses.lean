@@ -106,20 +106,6 @@ private abbrev p384 := kem 17#u16 (toStr "DHKEM(P-384, HKDF-SHA384)") 48#usize
 private abbrev dhPub (key : high.agreement.PrivateKey) : high.hpke.PublicKey :=
   ⟨p384, .Dh key.public constructors.p384⟩
 
-private abbrev kem448 := kem 33#u16 (toStr "DHKEM(X448, HKDF-SHA512)") 56#usize
-private abbrev secret448 := (Array.repeat 56#usize 0#u8).to_slice
-
-theorem x448_parse : hypotheses_of% setup.x448_parse := ⟨secret448, trivial⟩
-
-theorem dh_derive_x448 (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_derive_x448 :=
-  ⟨kem448, constructors.x448, ⟨h.1, h5⟩, h, rfl, rfl, rfl, rfl, rfl, emptyBytes, by decide, trivial⟩
-
-theorem load_x448 (h : Runs) : hypotheses_of% constructors.load_x448 :=
-  ⟨kem448, secret448, h, rfl, trivial⟩
-
-theorem derive_x448 (h : Runs) (h5 : RunsHmac512) : hypotheses_of% constructors.derive_x448 :=
-  ⟨kem448, emptyBytes, h.1, h, ⟨h.1, h5⟩, rfl, by decide, trivial⟩
-
 theorem x25519_parse (h : Runs) : hypotheses_of% setup.x25519_parse := ⟨h, secret, trivial⟩
 theorem agreementSpki (h : Runs) (hh : Held) : hypotheses_of% setup.agreement_spki_panic_free :=
   ⟨h, hh, .ECDH_P256, emptyBytes, trivial⟩
@@ -154,10 +140,7 @@ theorem dh_derive_p521 (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_d
 theorem recipient_parse (h : Runs) : hypotheses_of% setup.recipient_parse :=
   ⟨constructors.x25519, secret, by decide, by simp, _, setup.x25519_parse h secret, trivial⟩
 
-theorem dh_decap_result (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_decap_result := by
-  suffices hypotheses_of% setup.dh_decap by
-    obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, _, _, _, _, _, _, hw, _⟩ := this
-    exact ⟨wire, d, hr, k, pub, hw, trivial⟩
+private theorem p384Decap (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_decap := by
   obtain ⟨k, sk, hk, hd, hp⟩ := p384One
   obtain ⟨wire, ho, hw, h4, hg⟩ := constructors.returned hp
   change p384G = some (p384Coords wire.val) at hg
@@ -179,6 +162,10 @@ theorem dh_decap_result (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_
     by change high.agreement.PublicKey.new .ECDH_P384 wire ⦃ _ => _ ⦄; rw [hparse, WP.spec_ok],
     hn, by rw [ha, WP.spec_ok], (constructors.raw_spec _).1, by rw [ho, WP.spec_ok],
     (constructors.raw_spec _).2, bound, bound, trivial⟩
+
+theorem dh_decap_result (h : Runs) (h5 : RunsHmac512) : hypotheses_of% setup.dh_decap_result := by
+  obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, _, _, _, _, _, _, hw, _⟩ := p384Decap h h5
+  exact ⟨wire, d, hr, k, pub, hw, trivial⟩
 
 private abbrev basePoint := ((Array.repeat 32#usize 0#u8).set 0#usize 9#u8).to_slice
 
@@ -380,7 +367,11 @@ theorem mlkem_decap_panic_free (h : Runs) (h3 : RunsSha3) : hypotheses_of% const
 Decapsulation succeeds for this key and wire. For encapsulation we can prove
 the sampler terminates, but the outside draw can still report an error. -/
 
-theorem recipient_result (h : Runs) (h3 : RunsSha3) (h5 : RunsHmac512) :
+theorem recipient_result (h : Runs)
+    -- BEGIN x86_64
+    (h3 : RunsSha3)
+    -- END x86_64
+    (h5 : RunsHmac512) :
     hypotheses_of% setup.recipient_result := by
   suffices hypotheses_of% setup.export_recipient by
     obtain ⟨_, _, info, sk, wire, k, hr, _⟩ := this
@@ -388,17 +379,22 @@ theorem recipient_result (h : Runs) (h3 : RunsSha3) (h5 : RunsHmac512) :
   suffices hypotheses_of% setup.recipient_new by
     obtain ⟨s, kem, ss, info, _, sk, wire, hr, _, hi, hk, _⟩ := this
     exact ⟨kem, ss, info, sk, wire, s.kdf, hr, hi, hk, trivial⟩
+  -- BEGIN x86_64
   obtain ⟨key, d, hd, halts⟩ := kem.key512
   obtain ⟨_, hk, sh, ss, rfl, _, hs⟩ := constructors.returned
     (constructors.mlkem_decap (b := ciphertext) h (kem.simd h3) h3 .ML_KEM_512
-      -- BEGIN x86_64
       (fun hx => by cases hx)
-      -- END x86_64
       (fun hx => by cases hx) key (.ml512 _) (mlPub key) d hd (zeros_length 768#usize) (fun _ _ => halts))
   refine ⟨suite, ml512, ss.toList, emptyBytes, ChaChaKeyHolds, ⟨.MlKem512 key, mlPub key⟩, ciphertext,
     ⟨h.1, h5⟩, .chacha, by decide, ?_, trivial⟩
   rw [hk, WP.spec_ok]
   exact ⟨sh, rfl, hs⟩
+  -- END x86_64
+  /- BEGIN aarch64
+  obtain ⟨wire, d, hr, k, pub, _, _, _, _, _, hp, hn, ha, hs, ho, hraw, hw, hown, _⟩ := p384Decap h h5
+  exact ⟨suite, pub.kem, _, emptyBytes, ChaChaKeyHolds, ⟨.Dh k d, pub⟩, wire, ⟨h.1, h5⟩, .chacha,
+    by decide, setup.dh_decap d hr k pub _ _ _ _ _ hp hn ha hs ho hraw hw hown, trivial⟩
+  END aarch64 -/
 
 theorem sender_result (h : Runs) (h3 : RunsSha3) (h5 : RunsHmac512) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% setup.sender_result := by

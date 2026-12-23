@@ -12,6 +12,10 @@ loads aligned blocks as words. Other targets use 64-bit sums when they force
 `rind_poly1305_32`. The shared portable proofs run on this translation with
 their namespace renamed, SHA-256's block function among them.
 
+- `Rind/Mcu/AesSchedule.lean` is [the portable backend's proof](portable.md#the-portable-backend)
+  of its AES keys, one block, CTR and CBC, over the bitsliced AES in one
+  lane, and `Rind/Mcu/AesModesApi.lean` proves the block, CTR and CBC APIs
+  above them. Key wrap, AES header protection, and AES-GCM are not proven here.
 - `Rind/Mcu/ChaCha20Cipher.lean` proves the portable cipher for any slice
   length, including the counter update after a partial block. It uses the
   same single-block loop proof as scalar x86_64.

@@ -37,12 +37,6 @@ in `Aes.FunsExternal`; their wrappers only return the initialized output. -/
 
 /-! ## The block cipher -/
 
-theorem aese_eq (s k : BitVec 128) :
-    core.core_arch.arm_shared.neon.generated.vaeseq_u8 s k = ok (shiftRows (subBytes (s ^^^ k))) := rfl
-
-theorem aesmc_eq (s : BitVec 128) : core.core_arch.arm_shared.neon.generated.vaesmcq_u8 s = ok (mixColumns s) :=
-  rfl
-
 /-- `AESE` then `AESMC`: a round with its key XORed first. -/
 def aeseMc (s k : BitVec 128) : BitVec 128 := mixColumns (shiftRows (subBytes (s ^^^ k)))
 

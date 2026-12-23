@@ -1157,6 +1157,37 @@ LENGTH_HYPOTHESES = {
         "blocks.length = input.length →",
         "(∀ i < input.length, ((rind.simd.loadBytes input.val[i]!.val) = (blocks[i]!))) →",
     ],
+    ("Armv7", "aes_hw_ctr32_spec_generated"): [
+        "16 * inout.length < 2 ^ 32 →",
+        "(ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →",
+        "self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →",
+        "(∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →",
+    ],
+    ("Armv7", "aes_hw_cbc_encrypt_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+        "(ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →",
+        "self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →",
+        "(∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →",
+    ],
+    ("Armv7", "aes_hw_cbc_decrypt_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+        "(ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →",
+        "self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →",
+        "(∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →",
+    ],
+    ("Armv7", "neon_ctr32_vpaes_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+    ],
+    ("Armv7", "neon_ctr32_bsaes_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+        "8 ≤ blocks.length →",
+    ],
+    ("Armv7", "neon_cbc_decrypt_bsaes_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+        "ks.length = (n + 2) →",
+        "8 ≤ blocks.length →",
+        "((blocks.length % 8) = 0) ∨ (((blocks.length % 8) = 6) ∨ ((blocks.length % 8) = 7)) →",
+    ],
 }
 
 # Wrappers whose result the generator must not read: through an expression

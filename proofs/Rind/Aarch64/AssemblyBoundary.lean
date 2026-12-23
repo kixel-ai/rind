@@ -1,11 +1,15 @@
 module
 import Rind.SpecBoundary
+import Rind.Aarch64.Aapcs64Proof
 import all Rind.Aarch64.Abi
 import all Rind.Aarch64.AesBlock
 import all Rind.Aarch64.AesCbc
 import all Rind.Aarch64.AesCtr8
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
+import all Rind.Aarch64.AesGcm8x192Sail
+import all Rind.Aarch64.AesGcm8x192Witness
+import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
 import all Rind.Aarch64.BignumModAddCt
@@ -16,13 +20,16 @@ import all Rind.Aarch64.BnMulMont
 import all Rind.Aarch64.BnMulMontJoin
 import all Rind.Aarch64.ChaCha20Poly1305Asm
 import all Rind.Aarch64.ChaCha20Poly1305Open
+import all Rind.Aarch64.ChaCha20Poly1305Sail
 import all Rind.Aarch64.ChaCha20Poly1305Seal
+import all Rind.Aarch64.CompareSail
 import all Rind.Aarch64.GhashNeon
 import all Rind.Aarch64.GhashNeonCt
 import all Rind.Aarch64.GhashNeonInit
 import all Rind.Aarch64.GhashNeonSail
 import all Rind.Aarch64.GhashPmullAsm
 import all Rind.Aarch64.GhashPmullSail
+import all Rind.Aarch64.MlDsaAccAsm
 import all Rind.Aarch64.PointSelectSail
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
@@ -35,6 +42,8 @@ import all Rind.Aarch64.VpaesCt
 import all Rind.Aarch64.VpaesModes
 import all Rind.Aarch64.VpaesSetKey
 import all Rind.Aarch64.VpaesBinding
+import all Rind.Aarch64.VpaesCallsSail
+import all Rind.Aarch64.VpaesWitness
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
@@ -49,6 +58,7 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp256
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp384
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm
+#check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
 #check_spec_boundary rind.aarch64.aapcs64_call.argon2
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
@@ -76,6 +86,12 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct
 #check_spec_boundary rind.aarch64.gcm8x192.dec_correct
+#check_spec_boundary rind.aarch64.gcm8x192.sail
+#check_spec_boundary rind.aarch64.gcm8x192.linked_entry
+#check_spec_boundary rind.aarch64.gcm8x192.linked_output
+#check_spec_boundary rind.aarch64.gcmShort.correct
+#check_spec_boundary rind.aarch64.gcmShort.constant_time
+#check_spec_boundary rind.aarch64.gcmShort.sail
 #check_spec_boundary rind.aarch64.bignumCmpLt.constant_time
 #check_spec_boundary rind.aarch64.bignumEq.constant_time
 #check_spec_boundary rind.aarch64.bignumModAdd.constant_time
@@ -89,6 +105,10 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.open_constant_time
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.open_correct
 #check_spec_boundary rind.aarch64.chacha20poly1305asm.seal_correct
+#check_spec_boundary rind.aarch64.chacha20poly1305asm.open_sail
+#check_spec_boundary rind.aarch64.chacha20poly1305asm.seal_sail
+#check_spec_boundary rind.aarch64.compare.ct_compare_16_sail
+#check_spec_boundary rind.aarch64.compare.ct_compare_bytes_sail
 #check_spec_boundary rind.aarch64.ghashNeon.gcm_ghash_neon_correct
 #check_spec_boundary rind.aarch64.ghashNeon.init_constant_time
 #check_spec_boundary rind.aarch64.ghashNeon.constant_time
@@ -118,6 +138,55 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.vpaes.setKey_correct
 #check_spec_boundary rind.aarch64.vpaes.ModePre.run
 #check_spec_boundary rind.aarch64.vpaes.empty_run
+#check_spec_boundary rind.aarch64.vpaes.block_direct
+#check_spec_boundary rind.aarch64.vpaes.linked_entry
+#check_spec_boundary rind.aarch64.vpaes.linked_output
+#check_spec_boundary ArmPilot.Routine.vpaesSetKeyDirect
+#check_spec_boundary ArmPilot.Routine.vpaesModeDirect
+#check_spec_boundary ArmPilot.Routine.vpaesEmptyDirect
+
+-- A call that cannot happen, or cannot return, would make its rule prove `False`
+-- (kixel-ai/rind#2552), and so would one whose code no machine can hold. No
+-- call built from `aapcs64.CallDesc` is one.
+theorem rind.aarch64.mldsa_possible {α} {c : rind.abi.Call rind.aarch64.asm.I α} :
+    rind.aarch64.MlDsaLinked c → (∃ s, c.entry s) ∧ ∀ s u, ∃ r, c.output s u r := by
+  rintro ⟨⟩ <;> exact rind.aarch64.aapcs64.possible _
+open ArmPilot ArmPilot.Routine in
+theorem rind.aarch64.pointSelect_possible {α} {c : SailCall α} :
+    rind.aarch64.PointSelectLinked c →
+      (∃ s, c.entry s ∧ ∃ im a, LoadedCode im c.code a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols) ∧
+        ∀ s u, ∃ r, c.output s u r := by
+  rintro ⟨⟩; exact rind.aarch64.aapcs64.sail_possible _
+
+-- The calls' timing depends on the stack pointer and their two or three pointers alone.
+namespace rind.aarch64
+open VG
+def pointers (rs : List AArch64.Reg) (s t : asm.S) : Prop :=
+  (∀ r ∈ rs, s.vg.gpr r = t.vg.gpr r) ∧ s.vg.sp = t.vg.sp
+theorem acc.pointers {n p} (h : ConstantTime asm.I (Pre n) Pub p) :
+    ConstantTime asm.I (Pre n) (pointers [.x0, .x1, .x2]) p :=
+  fun _ _ _ _ _ _ hs ht ⟨regs, sp⟩ => h _ _ _ _ _ _ hs ht
+    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp⟩
+theorem acc.l4_constant_time : ConstantTime asm.I (Pre 4) (rind.aarch64.pointers [.x0, .x1, .x2])
+    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4") :=
+  acc.pointers l4_correct.2.1
+theorem acc.l5_constant_time : ConstantTime asm.I (Pre 5) (rind.aarch64.pointers [.x0, .x1, .x2])
+    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5") :=
+  acc.pointers l5_correct.2.1
+theorem acc.l7_constant_time : ConstantTime asm.I (Pre 7) (rind.aarch64.pointers [.x0, .x1, .x2])
+    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7") :=
+  acc.pointers l7_correct.2.1
+theorem pointSelect.sail_constant_time : ArmPilot.Routine.SailCT (registered_sail_program%
+    "rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon") Pre (pointers [.x0, .x1]) :=
+  fun loaded pc hs ht ⟨regs, sp⟩ => sail.constant_time () loaded pc hs ht
+    ⟨fun r hr => regs r (by revert hr; cases r <;> decide), nofun, sp, by simp⟩
+end rind.aarch64
+
+open rind.aarch64 in
+run_cmd
+  Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked
+    [(``aapcs64.CallDesc.call, ``VG.ConstantTime, 3), (``aapcs64.CallDesc.sail, ``ArmPilot.Routine.SailCT, 0)]
+    [``acc.l4_constant_time, ``acc.l5_constant_time, ``acc.l7_constant_time, ``pointSelect.sail_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.

@@ -9,6 +9,31 @@ tail. The first branch is unchanged. Each subsequent decision is negated. -/
 namespace Rind.X86_64.Ground.Comparison
 open rind.x86_64.compare
 
+/-- Neither block names a symbol, reads a static or shifts by CL, so the
+observer sees the trace VG records. -/
+theorem straight {prog : Program} [Kraken.WellFormedLayout prog] {base : DataMem}
+    {items : List Instr} {start stop : Int64} {s t : State} {l : List VG.Leak}
+    (block : Block { addr := fun _ => 0 } prog start items stop)
+    (plain : items.all (fun i => quiet i && (translate i).isSome) = true)
+    (still : items.all (fun i => !isa.writesSp i) = true)
+    (e : VG.execBlock isa items s = some (t, l)) : Path base prog start s l stop t := by
+  have hold : Linkage.Holds { addr := fun _ => 0 } base s := by
+    constructor <;> intro _ <;> (try intro h) <;> contradiction
+  obtain ⟨m, run, tr⟩ := execBlock_retrace (f := addrs) (f' := leaks)
+    (fun _ h s => (leaks_quiet h s).symm) e
+  replace tr := tr (List.all_eq_true.mpr fun i hi =>
+    (Bool.and_eq_true_iff.mp (List.all_eq_true.mp plain i hi)).1)
+  obtain ⟨n, path, seen⟩ := block.path (base := base) hold (.still still _) run
+  have same : n = m := by
+    clear path run block e still tr
+    induction seen with
+    | nil => rfl
+    | @cons i items l m u _ ih =>
+      simp only [List.all_cons, Bool.and_eq_true] at plain
+      rw [ih plain.2, translate_direct (Option.some_get plain.1.2).symm]
+  rw [← tr, ← same]
+  exact path
+
 def fixed : Program :=
   [.instr (alu .xor .W64 .rax (.reg .rdx)), .instr (alu .xor .W64 .rcx (.reg .r8)),
     .instr (alu .or .W64 .rax (.reg .rcx))]
@@ -24,8 +49,8 @@ theorem fixedPath {s t : State} {base : DataMem} (e : VG.Exec isa Compare.fixed 
     Path base fixed 0 s [] 9 t := by
   cases e with
   | block step =>
-    apply (Block.path (prog := fixed) (start := 0) (stop := 9) (base := base) _ step)
-    exact .cons (n := 0) rfl rfl (.cons (n := 1) rfl rfl (.cons (n := 2) rfl rfl .nil))
+    refine straight (prog := fixed) (start := 0) (stop := 9) (base := base) ?_ rfl rfl step
+    exact .cons (n := 0) (.plain rfl) rfl (.cons (n := 1) (.plain rfl) rfl (.cons (n := 2) (.plain rfl) rfl .nil))
 
 theorem fixedCorrect {s : State} {k : MachineData} (h : Matches s.vg k) :
     Eventually (step1 fixed.toExecutable)
@@ -89,8 +114,8 @@ variable {s t : State} {base : DataMem} {l : List VG.Leak}
 theorem cmpPath (e : VG.Exec isa cmp s l t) : Path base bytes 0 s l 4 t ∧ l = [] := by
   cases e with
   | block step =>
-    refine ⟨(Block.path (prog := bytes) (start := 0) (stop := 4) (base := base)
-      (.cons (n := 0) rfl rfl .nil) step), ?_⟩
+    refine ⟨(straight (prog := bytes) (start := 0) (stop := 4) (base := base)
+      (.cons (n := 0) (.plain rfl) rfl .nil) rfl rfl step), ?_⟩
     rw [VG.execBlock] at step
     split at step <;> cases step
     rfl
@@ -104,10 +129,10 @@ theorem bodyPath (e : VG.Exec isa (.seq Compare.step cmp) s l t) :
     cases body with
     | block step =>
       rw [List.append_nil, blockTrace step]
-      have first := (Block.path (prog := bytes) (start := 6) (stop := 30) (base := base)
-        (.cons (n := 2) rfl rfl (.cons (n := 3) rfl rfl (.cons (n := 4) rfl rfl
-          (.cons (n := 5) rfl rfl (.cons (n := 6) rfl rfl (.cons (n := 7) rfl rfl
-            (.cons (n := 8) rfl rfl .nil))))))) step)
+      have first := (straight (prog := bytes) (start := 6) (stop := 30) (base := base)
+        (.cons (n := 2) (.plain rfl) rfl (.cons (n := 3) (.plain rfl) rfl (.cons (n := 4) (.plain rfl) rfl
+          (.cons (n := 5) (.plain rfl) rfl (.cons (n := 6) (.plain rfl) rfl (.cons (n := 7) (.plain rfl) rfl
+            (.cons (n := 8) (.plain rfl) rfl .nil))))))) rfl rfl step)
       have back : Path base bytes 30 middle [] 0 middle :=
         .one (n := 9) rfl (.jump _ (-32))
       simpa only [List.append_nil] using first.seq (back.seq last)

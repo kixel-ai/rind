@@ -15,7 +15,7 @@ check_quote Aarch64/ChaCha20Poly1305Binding items rind/src/low/aarch64/chacha20p
     'fn open_aws_lc(' '#[repr(C, align(16))]' 'impl Data {'
 check_quote Aarch64/Sha256ScalarBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_nohw('
 if [[ ${#modules[@]} -eq 0 ]]; then
-    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' 'pub static X448:' \
+    items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
         'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
         'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
     items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
@@ -96,8 +96,6 @@ vpaes_items() {
         'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
 }
 check_quote X86_64/VpaesBinding vpaes_items
-check_quote X86_64/AesNohwCbcModel items rind/src/low/generic/aes_nohw.rs \
-    '    pub(crate) fn cbc_encrypt_blocks(' '    pub(crate) fn cbc_decrypt_blocks('
 check_quote X86_64/VgHmac items rind/src/low/x86_64/hmac_vg.rs 'type State =' 'type Init =' 'pub(crate) fn sha384(' 'pub(crate) fn sha512(' 'fn run(' 'fn hash_value('
 vg_aes_ctr_items() {
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn vg_schedule(' '    pub(crate) fn as_aes_key('
@@ -124,9 +122,6 @@ vg_aes_gcm_items() {
         '    pub(crate) fn open(' 'unsafe fn prepare(' 'unsafe fn seal_call(' 'unsafe fn open_call('
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
-check_quote X86_64/AesNohwModel items rind/src/low/generic/aes_nohw.rs \
-    '    const fn splat(' '    pub(super) fn compact_block(input: &[u8; 16]) -> [Word; 1]' \
-    '    pub(super) fn uncompact_block(out: &mut [u8; 16], input: &[Word; 1])'
 aes_gcm_items() {
     items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         '    fn add(self, bytes: &[u8], mut current: __m128i)' '    pub(super) fn add_tail(' \
@@ -182,7 +177,7 @@ hpke_dispatch_items() {
 check_quote X86_64/Setup/FunsExternal hpke_dispatch_items
 hpke_constructor_items() {
     items rind/src/high/hpke.rs 'struct Ops {' 'impl Kem {' 'macro_rules! dhkem {' 'macro_rules! pqkem {' \
-        'pub static DHKEM_X25519_' 'pub static DHKEM_X448_' 'pub static DHKEM_P256_' 'pub static DHKEM_P384_' 'pub static DHKEM_P521_' \
+        'pub static DHKEM_X25519_' 'pub static DHKEM_P256_' 'pub static DHKEM_P384_' 'pub static DHKEM_P521_' \
         'pub static ML_KEM_512:' 'pub static ML_KEM_768:' 'pub static ML_KEM_1024:' 'pub static MLKEM768_X25519:'
 }
 check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
@@ -206,17 +201,6 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
-# The lane model assumes the assembly implements its formulas. Bind the
-# source alongside the dispatch to flag arithmetic edits for model review.
-curve448_items() {
-    local src=rind/src/low/x86_64/curve448_ifma
-    sha256sum "$src.s" | sed 's|^|// |'
-    items "$src.rs" 'static MASK52:' 'static TD_FACTOR:' 'static P_LIMBS:' \
-        'enum Multiplication' 'unsafe extern "sysv64" fn curve448_mul(' 'fn multiply(' \
-        'pub(crate) fn ed448_base_mul_compress(' 'pub(crate) fn ed448_base_mul_keypair(' \
-        'pub(crate) fn ed448_verify_vartime('
-}
-check_quote X86_64/Curve448Ifma curve448_items
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
 # `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
 slhdsa_params_items() {
@@ -235,15 +219,10 @@ aarch64_vpaes_items() {
 check_quote Aarch64/VpaesBinding aarch64_vpaes_items
 check_quote Aarch64/GhashPmullBinding items rind/src/low/aarch64/ghash_pmull.rs \
     'pub(super) unsafe fn init_asm(' 'pub(super) unsafe fn ghash_asm('
+check_quote Aarch64/AesGcmShortBinding items rind/src/low/aarch64/aes_gcm_short.rs \
+    '        pub(super) unsafe fn $name('
+check_quote Aarch64/AesGcm192Binding items rind/src/low/aarch64/aes_gcm.rs '        unsafe fn $name('
 check_quote Aarch64/Sha1Binding items rind/src/low/aarch64/sha1.rs 'unsafe fn compress_hw(' 'unsafe fn compress_nohw('
-aarch64_aes_gcm_items() {
-    items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" \
-        'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' \
-        'fn from_words(' 'const GF128_POLY_HI:'
-    items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
-}
-check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
 check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
     '    fn new(key: &AesKey192' 'fn words_of(' \
     '    pub(crate) fn get(' '    fn init(' 'const ROUNDS:' '    pub(crate) fn seal(' '    pub(crate) fn open('
@@ -263,6 +242,7 @@ aarch64_aes_calls() {
     # rustfmt gives each of the three invocations the same first line.
     # Quote both macros and all their invocations as one contiguous section.
     sed -n '/^macro_rules! aes_cbc_encrypt_kernel {/,/^#\[cfg(test)\]$/{ /^#\[cfg(test)\]$/!p; }' rind/src/low/aarch64/aes_cbc.rs
+    items rind/src/low/aarch64/aes_gcm.rs 'fn in_low_half('
     items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
 }
 check_quote Aarch64/Aes/FunsExternal aarch64_aes_calls
@@ -292,15 +272,11 @@ check_quote X86_64/MlKem/AssemblyExternal mlkem_assembly_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
     'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d5(' 'pub(crate) fn mlkem_compress_d10(' \
     'pub(crate) fn mlkem_compress_d11('
-check_quote X86_64/CopyRowBinding items rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs \
-    'pub(crate) fn copy_row('
-check_quote Aarch64/PointSelectBinding items rind/src/low/aarch64/bignum_point_select.rs \
-    'pub(crate) fn bignum_aff_point_select_p521('
 aead_dispatch_items() {
     items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
         'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
         'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher + Named> Expanded<C> {' \
-        'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
+        'pub struct Nonce(' '    pub fn assume_unique_for_key(' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
         'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
         'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
         'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"

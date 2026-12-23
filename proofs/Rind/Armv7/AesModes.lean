@@ -359,7 +359,8 @@ theorem neon_cbc_encrypt_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low
 
 /-- Backend CBC encryption implements SP 800-38A on whole blocks, in place. -/
 theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey)
-    (hk : ModeKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hk : ModeKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    (hlen : 16 * blocks.length < 2 ^ 32) :
     low.arm.aes_cbc.encrypt k iv blocks ⦃ r => r.val.flatMap (fun b => bvs b.val) =
       cbcEncrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
   simp only [show ∀ l : List (Std.Array U8 16#usize), l.flatMap (fun b => bvs b.val) = bvs (l.flatMap (·.val)) from
@@ -367,7 +368,7 @@ theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesK
   rw [← bytes_of_load iv]
   rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩
   · simp only [low.arm.aes_cbc.encrypt]
-    apply WP.spec_mono (aes_hw_cbc_encrypt_spec hw iv blocks (hw_length alg _ hw h))
+    apply WP.spec_mono (aes_hw_cbc_encrypt_spec hw iv blocks (hw_length alg _ hw h) hlen)
     rintro r ⟨hl, hr⟩
     have he : ∀ b, aesv8Encrypt (hwRoundKeys hw) b = aesEncrypt alg (seqNat8ToSeqNat32LE key) b := by
       intro b
@@ -430,7 +431,8 @@ theorem neon_cbc_decrypt_loop_spec (alg : Algorithm) (kw : List (BitVec 32)) (k 
 /-- The returned IV joins the bitsliced prefix to the single-block tail.
 When the prefix is empty the loop starts from the caller's IV. -/
 theorem neon_cbc_decrypt_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.vpaes_armv7.NeonDecKey)
-    (hk : NeonDecKeyed alg kw k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hk : NeonDecKeyed alg kw k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    (hlen : 16 * blocks.length < 2 ^ 32) :
     k.cbc_decrypt iv blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val =
         cbcPlain (aesDecrypt alg kw) (loadBytes iv.val) blocks.val i ⦄ := by
@@ -451,7 +453,7 @@ theorem neon_cbc_decrypt_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low
   · cases b
     · simp only [Bool.false_eq_true, ↓reduceIte]
       have hnz : bulk.length ≠ 0 := by rw [Ne, ← hb]; simp
-      apply WP.spec_bind (neon_cbc_decrypt_bsaes_vale alg kw k hk iv bulk (by omega) (by rw [hbl]; exact ht))
+      apply WP.spec_bind (neon_cbc_decrypt_bsaes_vale alg kw k hk iv bulk (by omega) (by rw [hbl]; exact ht) (by omega))
       rintro ⟨chain, bulk1⟩ ⟨hl, hc, hp⟩
       simp only [uncurry, WP.spec_ok]
       exact ⟨hl, by simpa only [cbcPrev, ite_eq_right hnz] using hc, hp⟩
@@ -488,7 +490,8 @@ theorem neon_cbc_decrypt_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low
 
 /-- Backend CBC decryption implements SP 800-38A on whole blocks, in place. -/
 theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesDecKey)
-    (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+    (hlen : 16 * blocks.length < 2 ^ 32) :
     low.arm.aes_cbc.decrypt k iv blocks ⦃ r => r.val.flatMap (fun b => bvs b.val) =
       cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
   simp only [show ∀ l : List (Std.Array U8 16#usize), l.flatMap (fun b => bvs b.val) = bvs (l.flatMap (·.val)) from
@@ -496,32 +499,32 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesD
   rw [← bytes_of_load iv]
   rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩
   · simp only [low.arm.aes_cbc.decrypt]
-    apply WP.spec_mono (aes_hw_cbc_decrypt_spec hw iv blocks (hw_dec_rounds alg _ hw h))
+    apply WP.spec_mono (aes_hw_cbc_decrypt_spec hw iv blocks (hw_dec_rounds alg _ hw h) hlen)
     rintro r ⟨hl, hr⟩
     have hd : ∀ b, aesv8Decrypt (hwDecRoundKeys hw) b = aesDecrypt alg (seqNat8ToSeqNat32LE key) b := by
       intro b
       rw [aesv8Decrypt_eq alg _ (hw_dec_length alg _ hw h), h, aesDecrypt]
     exact cbc_decrypt_chain alg key _ hd blocks.val r.val (loadBytes iv.val) hl hr
   · simp only [low.arm.aes_cbc.decrypt]
-    apply WP.spec_mono (neon_cbc_decrypt_vale alg _ nk h iv blocks)
+    apply WP.spec_mono (neon_cbc_decrypt_vale alg _ nk h iv blocks hlen)
     rintro r ⟨hl, hr⟩
     exact cbc_decrypt_chain alg key _ (fun _ => rfl) blocks.val r.val (loadBytes iv.val) hl hr
 
 theorem hw_ctr32Is (alg : Algorithm) (kw : List (BitVec 32)) (hw : low.arm.aesv8_armx.AesHwKey)
     (hk : hwRoundKeys hw = keyToRoundKeys alg kw) :
-    Ctr32Is low.arm.aesv8_armx.AesHwKey.Insts.RindLowGenericCtrCtr32 alg kw hw := fun ivec blocks _ =>
-  aes_hw_ctr32_vale alg _ hw hk _ ivec (reverseBytesQuad32_involutive _).symm blocks
+    Ctr32Is low.arm.aesv8_armx.AesHwKey.Insts.RindLowGenericCtrCtr32 alg kw hw := fun ivec blocks hlen =>
+  aes_hw_ctr32_vale alg _ hw hk _ ivec (reverseBytesQuad32_involutive _).symm blocks hlen
 
 theorem neon_ctr32Is (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.vpaes_armv7.NeonKey)
     (hk : NeonKeyed alg kw k) :
-    Ctr32Is low.arm.vpaes_armv7.NeonKey.Insts.RindLowGenericCtrCtr32 alg kw k := fun ivec blocks _ =>
-  neon_ctr32_vale alg _ k hk _ ivec (reverseBytesQuad32_involutive _).symm blocks
+    Ctr32Is low.arm.vpaes_armv7.NeonKey.Insts.RindLowGenericCtrCtr32 alg kw k := fun ivec blocks hlen =>
+  neon_ctr32_vale alg _ k hk _ ivec (reverseBytesQuad32_involutive _).symm blocks hlen
 
 /-- `aes_ctr::apply` is SP 800-38A's CTR mode under the key, from the counter
 block of the nonce and the big-endian `counter`, counting in its last 32 bits. -/
 theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey)
     (hk : ModeKeyIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
-    (hobj : inout.length < 2 ^ 63) :
+    (hobj : inout.length < 2 ^ 32) :
     low.arm.aes_ctr.apply k nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
   have hnl : (bvs nonce.val).length = 12 := by simp

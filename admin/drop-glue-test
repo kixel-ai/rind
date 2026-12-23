@@ -1472,16 +1472,16 @@ def check_manifest():
                "duplicate entry drop_hmac")
         text = manifest.read_text()
         reject(manifest, "".join(line for line in text.splitlines(keepends=True)
-                                 if "variant_key_pair_ed448," not in line),
-               "rind::KeyPair::Ed448 (ed448::KeyPair) has no variant line")
-        ed448 = next(line for line in text.splitlines(keepends=True) if "variant_key_pair_ed448," in line)
-        reject(manifest, text.replace(ed448, ed448.replace("rind::ed448::KeyPair", "rind::ed25519::KeyPair")),
-               "variant line for rind::KeyPair::Ed448 names no variant of that type")
-        reject(manifest, text + ed448, "duplicate variant line for Ed448")
-        reject(manifest, text + ed448.replace("drop_key_pair", "drop_other"),
+                                 if "variant_key_pair_ed25519," not in line),
+               "rind::KeyPair::Ed25519 (ed25519::KeyPair) has no variant line")
+        ed25519 = next(line for line in text.splitlines(keepends=True) if "variant_key_pair_ed25519," in line)
+        reject(manifest, text.replace(ed25519, ed25519.replace("rind::ed25519::KeyPair", "rind::ecdsa::KeyPair")),
+               "variant line for rind::KeyPair::Ed25519 names no variant of that type")
+        reject(manifest, text + ed25519, "duplicate variant line for Ed25519")
+        reject(manifest, text + ed25519.replace("drop_key_pair", "drop_other"),
                "does not name drop_key_pair")
-        reject(variants, variants.read_text().replace("Ed448(ed448::KeyPair),", "Ed448(ed448::KeyPair),\n    Extra(ed448::KeyPair),"),
-               "rind::KeyPair::Extra (ed448::KeyPair) has no variant line")
+        reject(variants, variants.read_text().replace("Ed25519(ed25519::KeyPair),", "Ed25519(ed25519::KeyPair),\n    Extra(ed25519::KeyPair),"),
+               "rind::KeyPair::Extra (ed25519::KeyPair) has no variant line")
         lines = manifest.read_text().splitlines(keepends=True)
         reject(manifest, "".join(line for line in lines if "!(drop_boxed_rsa_key_pair," not in line),
                "Boxed<rsa::KeyPair> has no glue entry")

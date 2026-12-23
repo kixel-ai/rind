@@ -2,7 +2,7 @@
 
 ## Goal
 
-`Rind.SlhDsa`'s FIPS 205 SLH-DSA is proven equal to an audited spec and leaves `SPECS_AWAITING_GROUNDING`.
+`Rind.Exec.SlhDsa`'s FIPS 205 SLH-DSA is proven equal to a publicly maintained upstream spec with named human reviewers (hash-pinned as `transliterated-spec` if non-Lean) and leaves `SPECS_AWAITING_GROUNDING`.
 
 ## Plan
 

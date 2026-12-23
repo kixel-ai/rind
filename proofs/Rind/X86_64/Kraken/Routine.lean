@@ -1,18 +1,133 @@
 module
 public import Rind.X86_64.Kraken.Stack
-public import Rind.X86_64.Kraken.Symbol
+public import Rind.X86_64.Kraken.Linkage
+public import Rind.X86_64.Kraken.Update
+
+/-!
+# Binding a routine to its linked layout
+
+A binding fixes a `Linkage` and one Kraken program, and shows `Linkage.Holds`
+of its entry state. Each instruction then has its step wherever the text
+places it, symbol, table and static operands included.
+-/
 
 @[expose] public section
 namespace Rind.X86_64.Ground
 
-/-- Physical placement of a translated straight-line block. -/
+variable (L : Linkage)
+
+/-- An instruction's Kraken form in the linked text at the span `p`. What a
+form needs of the layout is here and what it needs of the state is in
+`Linkage.Holds`. -/
+inductive Placed (p : Std.Rco Int64) : Instr → _root_.Instr → Prop
+  | plain {i j} (tr : translate i = some j) : Placed p i j.val
+  | update {i j} (tr : translateUpdate i = some j) : Placed p i j.val
+  | symbol {i offset} {j : { j // SymbolLoad i j offset }} {m : SymOp} (tr : translateLoad offset i = some j) (operand : symbol i = some m)
+      (named : m.name ∈ L.symbols)
+      (link : Linked p offset (L.addr m.name + .ofInt 64 m.disp)) : Placed p i j.val
+  | stack {i j} (tr : translateStack i = some j) (moves : L.stack = true) : Placed p i j.val
+  | table {i read} (tr : translateTable i = some read) (placed : (read.name, read.words) ∈ L.statics) :
+      Placed p i read.ast
+  | static {i offset read} (tr : translateStatic offset i = some read)
+      (placed : (read.name, read.words) ∈ L.statics) (link : Linked p offset (L.addr read.name))
+      (aligned : (L.addr read.name).toNat % read.align = 0) : Placed p i read.ast
+
+/-- What the observer sees where the source records `l`: VG and RindIsa
+record a static's offset for its address, and one address for a read
+written back. -/
+def Linkage.expose (L : Linkage) : Instr → List VG.Addr → List VG.Leak
+  | .vg (.aluTbl _ _ _ name _), l | .vg (.movdquTbl _ _ name _), l | .vg (.vmovdquTbl _ _ name _), l
+  | .vg (.vmovdqu32Tbl _ _ name _), l | .rip _ name _, l => l.map fun off => .addr (off + L.addr name)
+  | .notMem _, l | .orMem .., l => l.flatMap fun a => [.addr a, .addr a]
+  | _, l => l.map .addr
+
+/-- An instruction whose trace the observer sees as the source records it. -/
+abbrev direct (i : Instr) : Prop := ∀ (L : Linkage) l, L.expose i l = l.map .addr
+
+theorem translate_direct {i j} (tr : translate i = some j) : direct i := by
+  intro L l
+  unfold Linkage.expose
+  split <;> first | rfl | exact nomatch (show none = some _ from tr)
+
+theorem translateLoad_direct {i offset} {j : { j // SymbolLoad i j offset }} (tr : translateLoad offset i = some j) : direct i := by
+  intro L l
+  unfold Linkage.expose
+  split <;> first | rfl | exact nomatch (show none = some _ from tr)
+
+theorem translateStack_direct {i j} (tr : translateStack i = some j) : direct i := by
+  intro L l
+  unfold Linkage.expose
+  split <;> first | rfl | exact nomatch (show none = some _ from tr)
+
+theorem translateUpdate_expose {i j} (tr : translateUpdate i = some j) (l : List VG.Addr) :
+    L.expose i l = l.flatMap fun a => [.addr a, .addr a] := by
+  unfold translateUpdate at tr
+  split at tr <;> first | rfl | cases tr
+
+theorem translateTable_expose {i read} (tr : translateTable i = some read) (l : List VG.Addr) :
+    L.expose i l = l.map fun off => .addr (off + L.addr read.name) := by
+  unfold translateTable at tr
+  split at tr <;> first
+    | cases tr
+    | (simp only [TableForm.translate, Option.map_eq_some_iff] at tr
+       obtain ⟨_, _, rfl⟩ := tr
+       rfl)
+
+theorem translateStatic_expose {i offset read} (tr : translateStatic offset i = some read)
+    (l : List VG.Addr) : L.expose i l = l.map fun off => .addr (off + L.addr read.name) := by
+  unfold translateStatic at tr
+  split at tr <;> first
+    | (cases tr; done)
+    | (cases tr; rfl)
+    | (simp only [StaticRead.packed, Option.map_eq_some_iff] at tr
+       obtain ⟨_, _, rfl⟩ := tr
+       rfl)
+
+variable {L}
+
+/-- One contract at entry discharges every premise about the state but the
+unknowns a release draws. -/
+theorem Placed.edge [Kraken.Labels] {p : Std.Rco Int64} {base : DataMem} {i j} {s t : State}
+    (place : Placed L p i j) (h : L.Holds base s) (e : exec i s = some t)
+    (kept : isa.writesSp i = true → Kept s t) :
+    Edge base p j s (L.expose i (leaks i s)) t p.upper := by
+  cases place with
+  | @plain j tr => rw [translate_direct tr]; exact .straight j.property e
+  | @update j tr => rw [translateUpdate_expose L tr]; exact j.property e
+  | @symbol _ j m tr operand named link =>
+    rw [translateLoad_direct tr]
+    obtain ⟨m', operand', step⟩ := j.property
+    obtain rfl := Option.some.inj (operand.symm.trans operand')
+    exact step e (by simpa only [Mem.ea, h.symbols _ named] using link)
+  | @stack j tr moves =>
+    rw [translateStack_direct tr]
+    exact j.property e (kept (translateStack_writes tr)) ((h.exec e).mapped moves).regions
+  | @table read tr placed =>
+    have edge := read.edge (base := base) (p := p) e (h.table placed)
+    rwa [h.named _ placed, ← translateTable_expose L tr] at edge
+  | @static _ read tr placed link aligned =>
+    have named := h.named _ placed
+    dsimp only at named
+    have edge := read.edge (base := base) (p := p) e (h.static placed) (by rw [named]; exact link)
+      (by rw [named]; exact aligned)
+    rwa [named, ← translateStatic_expose L tr] at edge
+
+variable (L)
+
+/-- Physical placement of a straight-line block. -/
 inductive Block (prog : Program) [Kraken.WellFormedLayout prog] :
     Int64 → List Instr → Int64 → Prop
   | nil {pc} : Block prog pc [] pc
   | cons {n : Nat} {i j tail stop}
-      (tr : translate i = some j) (atPC : prog[n]? = some (.instr j.val))
+      (place : Placed L (span prog n) i j) (atPC : prog[n]? = some (.instr j))
       (rest : Block prog (span prog n).upper tail stop) :
       Block prog (span prog n).lower (i :: tail) stop
+
+/-- The observer's trace of a block beside the source's. -/
+inductive Exposed : List Instr → List VG.Leak → List VG.Leak → Prop
+  | nil : Exposed [] [] []
+  | cons {i items l m} (s : State) (rest : Exposed items l m) :
+      Exposed (i :: items) ((leaks i s).map .addr ++ l) (L.expose i (leaks i s) ++ m)
 
 /-- A direct conditional branch with its target resolved by Kraken. -/
 structure Test (prog : Program) [Kraken.WellFormedLayout prog] (c : Cond)
@@ -22,13 +137,13 @@ structure Test (prog : Program) [Kraken.WellFormedLayout prog] (c : Cond)
     start = (span prog n).lower ∧ fall = (span prog n).upper
 
 /-- Where an execution of `code` runs in the layout, apart from its states.
-The first trace is the source's. The second, the path's, adds after each
-return's stack read its target: the address just past its call. -/
+The first trace is the source's. The second, the path's, shows each access
+as `Linkage.expose` does and adds after each return's stack read its
+target: the address just past its call. -/
 inductive Shape (prog : Program) [Kraken.WellFormedLayout prog] :
-    VG.Prog isa → Int64 → List VG.Leak → List VG.Leak → Int64 → Prop
-  | block {items start stop l} (place : Block prog start items stop)
-      (run : ∃ s t, VG.execBlock isa items s = some (t, l)) :
-      Shape prog (.block items) start l l stop
+    VG.Prog observed → Int64 → List VG.Leak → List VG.Leak → Int64 → Prop
+  | block {items start stop l m} (place : Block L prog start items stop) (trace : Exposed L items l m) :
+      Shape prog (.block items) start l m stop
   | seq {a b start mid stop l m r n} (x : Shape prog a start l m mid)
       (y : Shape prog b mid r n stop) :
       Shape prog (.seq a b) start (l ++ r) (m ++ n) stop
@@ -50,39 +165,45 @@ inductive Shape (prog : Program) [Kraken.WellFormedLayout prog] :
 /-- A source execution bound to a particular program, entry and exit.
 Neither a byte comparison nor an instruction count supplies this proof. -/
 structure Bound (base : DataMem) (prog : Program) [Kraken.WellFormedLayout prog]
-    (code : VG.Prog isa) (start : Int64) (s : State) (trace : List VG.Leak)
+    (code : VG.Prog observed) (start : Int64) (s : State) (trace : List VG.Leak)
     (stop : Int64) (t : State) : Prop where
-  source : VG.Exec isa code s trace t
-  machine : ∃ m, Path base prog start s m stop t ∧ Shape prog code start trace m stop
+  source : VG.Exec observed code s trace t
+  machine : ∃ m, Path base prog start s m stop t ∧ Shape L prog code start trace m stop
 
-variable {prog : Program} [Kraken.WellFormedLayout prog] {base : DataMem}
-    {start mid stop : Int64} {s u t : State} {a b : VG.Prog isa} {l r : List VG.Leak}
+variable {L} {prog : Program} [Kraken.WellFormedLayout prog] {base : DataMem}
+    {start mid stop : Int64} {s u t : State} {a b : VG.Prog observed} {l r : List VG.Leak}
 
-theorem Block.path {items} (block : Block prog start items stop)
-    (e : VG.execBlock isa items s = some (t, l)) : Path base prog start s l stop t := by
+theorem Block.path {items} (block : Block L prog start items stop) (h : L.Holds base s)
+    (settled : Settled items s) (e : VG.execBlock observed items s = some (t, l)) :
+    ∃ m, Path base prog start s m stop t ∧ Exposed L items l m := by
   letI := prog.toExecutable.labels
   induction block generalizing s l with
   | nil =>
     simp only [VG.execBlock, Option.some.injEq, Prod.mk.injEq] at e
     obtain ⟨rfl, rfl⟩ := e
-    exact .nil
-  | @cons n i j tail stop tr atPC rest ih =>
-    cases step : exec i s with
-    | none => simp [VG.execBlock, isa, step] at e
-    | some v =>
-      change isa.exec i s = some v at step
-      rw [VG.execBlock, step] at e
-      obtain ⟨⟨t', l'⟩, rest', eq⟩ := Option.map_eq_some_iff.mp e
-      cases eq
-      exact .seq (.one atPC (.straight j.property step)) (ih rest')
+    exact ⟨[], .nil, .nil⟩
+  | @cons n i j tail stop place atPC rest ih =>
+    rw [VG.execBlock] at e
+    split at e <;> try contradiction
+    rename_i v step
+    obtain ⟨⟨t', l'⟩, rest', eq⟩ := Option.map_eq_some_iff.mp e
+    cases eq
+    obtain ⟨kept, settled⟩ := settled v step
+    obtain ⟨m, path, trace⟩ := ih (h.exec step) settled rest'
+    exact ⟨_, .seq (.one atPC (place.edge h step kept)) path, .cons s trace⟩
 
-theorem Block.bind {items} (block : Block prog start items stop)
-    (e : VG.execBlock isa items s = some (t, l)) :
-    Bound base prog (.block items) start s l stop t :=
-  ⟨.block e, l, block.path e, .block block ⟨s, t, e⟩⟩
+theorem Block.bind {items} (block : Block L prog start items stop) (h : L.Holds base s)
+    (settled : Settled items s) (e : VG.execBlock observed items s = some (t, l)) :
+    Bound L base prog (.block items) start s l stop t :=
+  have ⟨m, path, trace⟩ := block.path h settled e
+  ⟨.block e, m, path, .block block trace⟩
 
-theorem Bound.seq (x : Bound base prog a start s l mid u) (y : Bound base prog b mid u r stop t) :
-    Bound base prog (.seq a b) start s (l ++ r) stop t := by
+/-- The contract still holds wherever a bound piece of the routine ends. -/
+theorem Bound.holds (x : Bound L base prog a start s l stop t) (h : L.Holds base s) : L.Holds base t :=
+  h.keeps (Exec.keeps x.source)
+
+theorem Bound.seq (x : Bound L base prog a start s l mid u) (y : Bound L base prog b mid u r stop t) :
+    Bound L base prog (.seq a b) start s (l ++ r) stop t := by
   obtain ⟨m, p, f⟩ := x.machine
   obtain ⟨n, q, g⟩ := y.machine
   exact ⟨.seq x.source y.source, m ++ n, .seq p q, .seq f g⟩
@@ -96,24 +217,24 @@ theorem Test.path {c taken fall bit} (test : Test prog c start taken fall)
 
 theorem Bound.ite {c yes no bit} (test : Test prog c start yes no)
     (e : eval c s.vg = some bit)
-    (arm : Bound base prog (if bit then a else b) (if bit then yes else no) s l stop t) :
-    Bound base prog (.ite c a b) start s (.branch bit :: l) stop t := by
+    (arm : Bound L base prog (if bit then a else b) (if bit then yes else no) s l stop t) :
+    Bound L base prog (.ite c a b) start s (.branch bit :: l) stop t := by
   obtain ⟨m, p, f⟩ := arm.machine
   refine ⟨?_, .branch bit :: m, .seq (test.path e) p, .ite bit test f⟩
   cases bit
   · exact .iteF e arm.source
   · exact .iteT e arm.source
 
-theorem Bound.exit {c} (body : Bound base prog a start s l mid u)
+theorem Bound.exit {c} (body : Bound L base prog a start s l mid u)
     (test : Test prog c mid start stop) (e : eval c u.vg = some false) :
-    Bound base prog (.loop a c) start s (l ++ [.branch false]) stop u := by
+    Bound L base prog (.loop a c) start s (l ++ [.branch false]) stop u := by
   obtain ⟨m, p, f⟩ := body.machine
   exact ⟨.loopExit body.source e, m ++ [.branch false], .seq p (test.path e), .exit f test⟩
 
-theorem Bound.again {c} (body : Bound base prog a start s l mid u)
+theorem Bound.again {c} (body : Bound L base prog a start s l mid u)
     (test : Test prog c mid start stop) (e : eval c u.vg = some true)
-    (rest : Bound base prog (.loop a c) start u r stop t) :
-    Bound base prog (.loop a c) start s (l ++ .branch true :: r) stop t := by
+    (rest : Bound L base prog (.loop a c) start u r stop t) :
+    Bound L base prog (.loop a c) start s (l ++ .branch true :: r) stop t := by
   obtain ⟨m, p, f⟩ := body.machine
   obtain ⟨n, q, g⟩ := rest.machine
   exact ⟨.loopNext body.source e rest.source, m ++ .branch true :: n,
@@ -125,21 +246,22 @@ theorem Bound.call {n e : Nat} {off : Int64} {name : String} {v : State}
     (site : prog[n]? = some (.instr (.regular .W64 .W64 (.call (.rel (.int64 off))))))
     (exitPC : prog[e]? = some (.instr (.regular .W64 .W64 .ret)))
     (enter : Rind.X86_64.call s = some u)
-    (body : Bound base prog a ((span prog n).upper + off) u l (span prog e).lower v)
+    (body : Bound L base prog a ((span prog n).upper + off) u l (span prog e).lower v)
     (leave : ret u v = some t)
     (ra : s.vg.unknowns 0 = (span prog n).upper.toBitVec)
     (down : (s.vg.gpr .rsp - 8).toNat ≤ (s.vg.gpr .rsp).toNat)
     (keep : v.vg.unknowns 0 = 0)
     (up : (v.vg.gpr .rsp).toNat < (v.vg.gpr .rsp + 8).toNat)
-    (entryMap : Regions u.vg base) (exitMap : Regions t.vg base)
-    (stack : Backed base (v.vg.gpr .rsp) 8) :
-    Bound base prog (.call name a) (span prog n).lower s
+    (mapped : Mapped base s) :
+    Bound L base prog (.call name a) (span prog n).lower s
       ([.addr (s.vg.gpr .rsp - 8)] ++ l ++ [.addr (v.vg.gpr .rsp)]) (span prog n).upper t := by
   letI := prog.toExecutable.labels
-  obtain ⟨push, saved⟩ := Edge.enter (p := span prog n) off enter ra down entryMap
+  have entry := mapped.keeps (call_keeps enter)
+  have exit := entry.keeps (Exec.keeps body.source)
+  obtain ⟨push, saved⟩ := Edge.enter (p := span prog n) off enter ra down entry.regions
   obtain ⟨m, p, f⟩ := body.machine
   refine ⟨.call enter body.source leave, _,
-    .seq (.seq (.one site push) p) (.one exitPC (.leave saved leave keep up exitMap stack)),
+    .seq (.seq (.one site push) p) (.one exitPC (.leave saved leave keep up (exit.keeps (ret_keeps leave)).regions (exit.top leave up))),
     .call site f⟩
 
 /-! Two executions of the same code from the same entry visit the same
@@ -167,14 +289,14 @@ theorem span_inj {n₁ n₂ : Nat} {j₁ j₂ : _root_.Instr}
   · rfl
   · exact absurd same.symm (Nat.ne_of_lt (grows h₂ gt))
 
-theorem Block.unique {items start stop₁ stop₂} (x : Block prog start items stop₁)
-    (y : Block prog start items stop₂) : stop₁ = stop₂ := by
+theorem Block.unique {items start stop₁ stop₂} (x : Block L prog start items stop₁)
+    (y : Block L prog start items stop₂) : stop₁ = stop₂ := by
   induction x generalizing stop₂ with
   | nil => cases y; rfl
-  | @cons n i j tail stop tr atPC rest ih =>
+  | @cons n i j tail stop place atPC rest ih =>
     generalize hs : (span prog n).lower = pc at y
     cases y with
-    | @cons n' _ j' _ _ tr' atPC' rest' =>
+    | @cons n' _ j' _ _ place' atPC' rest' =>
       obtain rfl := span_inj atPC atPC' hs
       exact ih rest'
 
@@ -199,42 +321,51 @@ theorem vg_length (i : VG.X86_64.Instr) (s u : VG.X86_64.State) :
 
 omit [Kraken.WellFormedLayout prog] in
 /-- An instruction's source trace has the same length in every state. -/
-theorem addrs_length (i : Instr) (s u : State) : (addrs i s).length = (addrs i u).length := by
-  cases i <;> simp only [addrs, List.length_cons, List.length_nil, vg_length _ s.vg u.vg]
+theorem leaks_length (i : Instr) (s u : State) : (leaks i s).length = (leaks i u).length := by
+  cases h : quiet i with
+  | true =>
+    rw [leaks_quiet h, leaks_quiet h]
+    cases i <;> simp only [addrs, List.length_cons, List.length_nil, vg_length _ s.vg u.vg]
+  | false =>
+    unfold quiet at h
+    split at h
+    · rfl
+    · cases h
 
-theorem block_length {items : List Instr} {s u s' u' : State} {l r : List VG.Leak}
-    (x : VG.execBlock isa items s = some (s', l)) (y : VG.execBlock isa items u = some (u', r)) :
-    l.length = r.length := by
-  induction items generalizing s u l r with
-  | nil => cases x; cases y; rfl
-  | cons i items ih =>
-    rw [VG.execBlock] at x y
-    split at x <;> try contradiction
-    split at y <;> try contradiction
-    obtain ⟨⟨_, l'⟩, x', ex⟩ := Option.map_eq_some_iff.mp x
-    obtain ⟨⟨_, r'⟩, y', ey⟩ := Option.map_eq_some_iff.mp y
-    cases ex; cases ey
-    simp only [List.length_append, List.length_map]
-    rw [addrs_length i s u, ih x' y']
-
+omit [Kraken.WellFormedLayout prog] in
 theorem prefix_eq {l₁ l₂ r₁ r₂ : List VG.Leak} (len : l₁.length = l₂.length)
     (eq : l₁ ++ r₁ = l₂ ++ r₂) : l₁ = l₂ ∧ r₁ = r₂ :=
   List.append_inj eq len
 
+omit [Kraken.WellFormedLayout prog] in
+/-- What the observer sees of a block depends only on the source's trace. -/
+theorem Exposed.agree {items l₁ m₁} (x : Exposed L items l₁ m₁) :
+    ∀ {l₂ m₂ r₁ r₂}, Exposed L items l₂ m₂ → l₁ ++ r₁ = l₂ ++ r₂ → l₁ = l₂ ∧ m₁ = m₂ := by
+  induction x with
+  | nil => intro _ _ _ _ y _; cases y; exact ⟨rfl, rfl⟩
+  | cons s rest ih =>
+    intro _ _ _ _ y eq
+    cases y with
+    | cons u rest' =>
+      simp only [List.append_assoc] at eq
+      obtain ⟨here, eq⟩ := prefix_eq (by simp only [List.length_map, leaks_length _ s u]) eq
+      have same := (List.map_inj_right fun _ _ h => VG.Leak.addr.inj h).mp here
+      obtain ⟨rfl, rfl⟩ := ih rest' eq
+      rw [same]
+      exact ⟨rfl, rfl⟩
+
 /-- Shapes of the same code from the same entry agree on everything a
 common source trace prefix determines. -/
-theorem Shape.agree {code start₁ l₁ m₁ stop₁} (x : Shape prog code start₁ l₁ m₁ stop₁) :
-    ∀ {start₂ l₂ m₂ stop₂ r₁ r₂}, Shape prog code start₂ l₂ m₂ stop₂ → start₁ = start₂ →
+theorem Shape.agree {code start₁ l₁ m₁ stop₁} (x : Shape L prog code start₁ l₁ m₁ stop₁) :
+    ∀ {start₂ l₂ m₂ stop₂ r₁ r₂}, Shape L prog code start₂ l₂ m₂ stop₂ → start₁ = start₂ →
       l₁ ++ r₁ = l₂ ++ r₂ → l₁ = l₂ ∧ m₁ = m₂ ∧ stop₁ = stop₂ := by
   induction x with
-  | block place run =>
+  | block place trace =>
     intro _ _ _ _ _ _ y hs eq
     cases y with
-    | block place' run' =>
+    | block place' trace' =>
       subst hs
-      obtain ⟨_, _, e⟩ := run
-      obtain ⟨_, _, e'⟩ := run'
-      obtain ⟨rfl, -⟩ := prefix_eq (block_length e e') eq
+      obtain ⟨rfl, rfl⟩ := trace.agree trace' eq
       exact ⟨rfl, rfl, place.unique place'⟩
   | seq x y ihx ihy =>
     intro _ _ _ _ _ _ z hs eq

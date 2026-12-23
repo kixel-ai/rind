@@ -18,7 +18,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
 | An allocated `Document`, `Vec`, or `Box` output | an owned value of its own type, such as `encoding::Pkcs8` |
 | `error::Unspecified`, `error::KeyRejected` | `rind::Error`, by kind of call (see [error](#error)) |
-| One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ed448](#ed448), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
+| One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
 | aws-lc-rs wipes keys and keyed state on drop; ring doesn't | rind wipes them too, always, and its `zeroize` feature marks each such type `zeroize::ZeroizeOnDrop` |
 
 ## digest
@@ -150,7 +150,7 @@ protocols with their own integrity protection need. ring has none.
 | `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(&alg, point)?`, which decompresses a compressed or hybrid point, then `key.agree(peer.as_ref())`; `agree` alone takes an uncompressed point |
 | `ParsedPublicKey` of a `SubjectPublicKeyInfo` | `PublicKey::from_spki(&alg, der)?`, which also takes WebCrypto's `id-ecDH` |
 | `ParsedPublicKeyFormat` | none |
-| `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, X25519's 32 bytes, or X448's 56 bytes |
+| `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, or X25519's 32 bytes |
 | `X25519`, `ECDH_P256`, `ECDH_P384`, `ECDH_P521` | the same |
 | `PrivateKey::from_private_key(alg, bytes)` | `PrivateKey::from_scalar(&alg, bytes)` |
 | `PrivateKey::from_private_key_der(alg, der)` | `from_pkcs8(&alg, der)` or `from_sec1(&alg, der)`, whichever the caller holds |
@@ -167,10 +167,6 @@ bytes after it and curve parameters written out, and takes WebCrypto's
 `id-ecDH`, which aws-lc-rs refuses.
 X25519 keys load from and encode to PKCS#8 (RFC 8410), which aws-lc-rs's
 agreement keys refuse.
-For X448, which aws-lc-rs lacks, pass `&agreement::X448` to the same
-constructors. Scalars and peer keys are 56 bytes. PKCS#8 and SPKI use
-RFC 8410's id-X448 with absent parameters. For HPKE use
-`&hpke::DHKEM_X448_HKDF_SHA512` (KEM ID `0x0021`).
 
 ## kem
 
@@ -198,7 +194,7 @@ its bytes through `AsRef<[u8]>`.
 ## signature
 
 rind has no `signature` module: each algorithm is a module of its own,
-[ecdsa](#ecdsa), [ed25519](#ed25519), [ed448](#ed448), [ml_dsa](#ml_dsa), [rsa](#rsa),
+[ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa),
 and [slh_dsa](#slh_dsa), each with a `KeyPair`, a `PublicKey`, and a
 `Signature`.
 A key's type names its algorithm, so a key of one cannot reach a call of
@@ -280,13 +276,6 @@ takes, and `from_spki` takes it. Both refuse a key of small order, as
 libsodium does, which aws-lc-rs and ring take: with the identity as the key,
 `R` the identity and `S = 0` verify any message. No honest key has small
 order.
-
-## ed448
-
-Neither aws-lc-rs nor ring has Ed448. `ed448` mirrors `ed25519` for pure Ed448
-(RFC 8032 with the empty context): 57-byte seeds and public keys, 114-byte
-signatures, RFC 8410 `id-Ed448` PKCS#8 (v1 and v2) and SPKI with absent
-parameters, and small-order public key rejection.
 
 ## ml_dsa
 

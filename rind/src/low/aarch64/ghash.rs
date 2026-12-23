@@ -1,11 +1,7 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! GHASH on PMULL, and on aws-lc's NEON code for CPUs without it. Short
-//! AES-GCM hashes with intrinsics, based on low/x86_64/ghash.rs.
-
-use core::arch::aarch64::*;
-use core::mem;
+//! GHASH on PMULL, and on aws-lc's NEON code for CPUs without it.
 
 use super::aes_gcm_vg::LazyVgKey;
 use super::cpu::{HaveCryptoExt, HaveSha3};
@@ -34,7 +30,7 @@ impl GhashTable {
 #[repr(C, align(16))]
 pub(crate) struct PmullTable {
     /// H to H^8 in the layout `gcm_init_v8` writes, which s2n-bignum's
-    /// AES-GCM kernels read and `mul!` multiplies by: H, m(H, H^2), H^2,
+    /// AES-GCM kernels read: H, m(H, H^2), H^2,
     /// H^3, m(H^3, H^4), H^4, and so on to H^8, with each power's 64-bit
     /// halves swapped and m(A, B) holding the Karatsuba middle terms of A and
     /// B in its low and high halves. The four-way kernels read only the first
@@ -133,181 +129,6 @@ impl<'a> Ghash<'a> {
         }
     }
 }
-
-/// Accumulates `x` times a power of H, read as `htable` holds it: `hs`, its
-/// halves swapped, and the half of `m` that `mul_m` takes, its Karatsuba
-/// middle term. Swapping `x` lines it up with `hs` and also sums its halves
-/// into both lanes of `xx`, so the layout costs no extra instructions.
-macro_rules! mul {
-    ($lo:ident, $mi:ident, $hi:ident, $x:expr, $hs:expr, $m:expr, $mul_m:ident) => {
-        let x = $x;
-        let xs = vextq_u64(x, x, 1);
-
-        let tlo = vmull_high_p64_fix(xs, $hs);
-        $lo = veorq_u64(tlo, $lo);
-
-        let xx = veorq_u64(xs, x);
-
-        let thi = vmull_p64_fix(xs, $hs);
-        $hi = veorq_u64(thi, $hi);
-
-        let tmi = $mul_m(xx, $m);
-        $mi = veorq_u64(tmi, $mi);
-    };
-}
-
-macro_rules! reduce {
-    ($lo:ident, $mi:ident, $hi:ident) => {{
-        let $mi = veorq_u64($mi, $lo);
-        let $mi = veorq_u64($mi, $hi);
-
-        let ls = vextq_u64($lo, $lo, 1);
-        let $lo = vmull_p64_fix(GF128_POLY_HI, $lo);
-        let $mi = veorq_u64($mi, ls);
-        let $mi = veorq_u64($mi, $lo);
-
-        let ms = vextq_u64($mi, $mi, 1);
-        let $mi = vmull_p64_fix(GF128_POLY_HI, $mi);
-        let $hi = veorq_u64($hi, ms);
-        let $hi = veorq_u64($hi, $mi);
-        $hi
-    }};
-}
-
-/// The GHASH of `n` blocks from zero, with one reduction per eight: of a
-/// group of `k` blocks, the first, plus the hash of the groups before it, is
-/// multiplied by H^k, the next by H^(k-1), and so on. The first group takes
-/// what is left over from eights.
-pub(crate) struct Aggregate<'a> {
-    table: &'a PmullTable,
-    /// The power of H the next block is multiplied by, or zero when it
-    /// starts a group.
-    power: usize,
-    lo: uint64x2_t,
-    mi: uint64x2_t,
-    hi: uint64x2_t,
-}
-
-impl<'a> Aggregate<'a> {
-    /// Starts a hash of `n` blocks, at least one.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "n > 0 is asserted, so (n - 1) % 8 + 1 is 1 to 8"
-    )]
-    pub(crate) fn new(table: &'a PmullTable, n: usize) -> Self {
-        assert!(n > 0);
-        Self {
-            table,
-            power: (n - 1) % 8 + 1,
-            lo: zero(),
-            mi: zero(),
-            hi: zero(),
-        }
-    }
-
-    /// Adds the next block, in memory order.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        clippy::indexing_slicing,
-        reason = "power is 0 to 8 and reset to 8 at 0, so power - 1 < 8 = POWERS.len(), whose entries index the \
-                  12 vectors and 24 words of htable"
-    )]
-    #[target_feature(enable = "neon,aes")]
-    #[inline]
-    pub(crate) fn add(&mut self, block: uint8x16_t) {
-        // For H^p, `htable`'s index of its swapped halves, and of the 64-bit
-        // word holding its Karatsuba middle term.
-        const POWERS: [(usize, usize); 8] = [
-            (0, 2),
-            (2, 3),
-            (3, 8),
-            (5, 9),
-            (6, 14),
-            (8, 15),
-            (9, 20),
-            (11, 21),
-        ];
-        let (mut lo, mut mi, mut hi) = (self.lo, self.mi, self.hi);
-        let mut x = reverse(block);
-        if self.power == 0 {
-            x = veorq_u64(x, reduce!(lo, mi, hi));
-            (lo, mi, hi) = (zero(), zero(), zero());
-            self.power = 8;
-        }
-        self.power -= 1;
-        let (hs, m) = POWERS[self.power];
-        mul!(
-            lo,
-            mi,
-            hi,
-            x,
-            from_words(self.table.htable[hs]),
-            vdupq_n_u64(self.table.htable[m / 2][m % 2]),
-            vmull_p64_fix
-        );
-        (self.lo, self.mi, self.hi) = (lo, mi, hi);
-    }
-
-    /// The hash, in memory order.
-    #[target_feature(enable = "neon,aes")]
-    #[inline]
-    pub(crate) fn finish(self) -> uint8x16_t {
-        let (lo, mi, hi) = (self.lo, self.mi, self.hi);
-        vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce!(lo, mi, hi))))
-    }
-}
-
-/// Reverses `block`'s bytes, between memory order and the big-endian integer
-/// [`Aggregate`] multiplies. [`Ghash::current`] stays in memory order.
-#[target_feature(enable = "neon")]
-#[inline]
-fn reverse(block: uint8x16_t) -> uint64x2_t {
-    let r = vreinterpretq_u64_u8(vrev64q_u8(block));
-    vextq_u64(r, r, 1)
-}
-
-// the intrinsics exist, but have the wrong types :(
-
-#[inline]
-#[target_feature(enable = "neon,aes")]
-fn vmull_p64_fix(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
-    let a = vgetq_lane_u64::<0>(a);
-    let b = vgetq_lane_u64::<0>(b);
-    let p = vmull_p64(a, b);
-    // SAFETY: uint64x2_t and u128 have the same representation
-    unsafe { mem::transmute(p) }
-}
-
-#[inline]
-#[target_feature(enable = "neon,aes")]
-fn vmull_high_p64_fix(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
-    let a = vgetq_lane_u64::<1>(a);
-    let b = vgetq_lane_u64::<1>(b);
-    let p = vmull_p64(a, b);
-    // SAFETY: uint64x2_t and u128 have the same representation
-    unsafe { mem::transmute(p) }
-}
-
-#[inline]
-fn zero() -> uint64x2_t {
-    // SAFETY: u128 and uint64x2_t have the same size and meaning of bits
-    unsafe { mem::transmute(0u128) }
-}
-
-#[inline]
-fn from_u128(u: u128) -> uint64x2_t {
-    // SAFETY: u128 and uint64x2_t have the same size and meaning of bits
-    unsafe { mem::transmute(u) }
-}
-
-#[inline]
-fn from_words(words: [u64; 2]) -> uint64x2_t {
-    from_u128((words[0] as u128) | ((words[1] as u128) << 64))
-}
-
-// SAFETY: u128 and uint64x2_t have the same size and meaning of bits
-const GF128_POLY_HI: uint64x2_t =
-    unsafe { mem::transmute(0xc2000000_00000000_c2000000_00000000u128) };
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

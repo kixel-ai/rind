@@ -630,7 +630,9 @@ pub fn install_panic_hook() {
     }));
 }
 
-fn catch<T>(oracle: impl FnOnce() -> T + std::panic::UnwindSafe) -> std::thread::Result<T> {
+pub(crate) fn catch<T>(
+    oracle: impl FnOnce() -> T + std::panic::UnwindSafe,
+) -> std::thread::Result<T> {
     IN_ORACLE.set(true);
     let result = std::panic::catch_unwind(oracle);
     IN_ORACLE.set(false);

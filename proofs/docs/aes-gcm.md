@@ -101,19 +101,14 @@ Karatsuba middle terms, s2n-bignum's `htable8` (`ghash_table_new_spec`), and
 that `PmullTable::ghash` is SP 800-38D's GHASH (`ghash_spec`), both through
 their AAPCS64 binding. `Rind/Aarch64/GhashDispatch.lean` proves that
 `Ghash::add` with either table is the Horner rule on the padded blocks,
-Vale's `ghash_LE` (`add_dispatch`). `Rind/Aarch64/AesGcmModel.lean` models by
-hand what Aeneas cannot translate, the NEON transmutes and the one-pass
-short path with its `Aggregate`, quoting the Rust. The short path multiplies
-by the same table with intrinsics: its `mul!` is the x86 Karatsuba step with
-the key's halves stored swapped and its `reduce!` the same reduction, by the
-target-independent lemmas in `Rind/GhashSpec.lean`. `Rind/Aarch64/AesGcmShort.lean` proves that `short` is Vale's
-`gctr_encrypt_LE` from the block after the counter block, and its tag GCTR
-from the counter block on `gcm_hash` of the AAD and the ciphertext
-(`short_spec`): its counter blocks are `inc32` of the counter block, its
-rounds FIPS 197's, `load` and `store` move a partial block's bytes, `KEEP`
-masks the keystream past a short ciphertext chunk before it is hashed, and
-`Aggregate` is the Horner rule, each group of up to eight blocks multiplied by
-descending powers of H and reduced once. `Rind/Aarch64/AesGcm.lean` proves
+Vale's `ghash_LE` (`add_dispatch`). Aeneas translates `short`, which picks
+one of six assembly routines by key size and direction. Each encrypts and
+hashes a short message in one pass, proven in `AesGcmShortAsm.lean`
+([assembly](assembly-aarch64.md)) and called under
+`aapcs64_call.aesgcmshort`. `Rind/Aarch64/AesGcmShort.lean` proves that
+`short` is Vale's `gctr_encrypt_LE` from the block after the counter block,
+and its tag GCTR from the counter block on `gcm_hash` of the AAD and the
+ciphertext (`short_spec`). `Rind/Aarch64/AesGcm.lean` proves
 that the counter block of a 96-bit nonce and of any other IV under 2^61 bytes is
 `compute_iv_BE`'s (`counter_block_eq`, `initial_counter_spec`), and that
 `tagged_from`, when the AAD's and the message's blocks, each rounded up,
@@ -140,14 +135,15 @@ below 2^61 bytes are GCTR and the tag on `gcm_hash` (`tagged_from_spec`) and `gc
 `gcm_decrypt_LE` (`tagged_seal_spec`, `tagged_open_spec`). On the cores
 with SHA3, `stitched` runs the `_alt` kernels only after comparing the
 blocks' address plus their length with 2^63, as their theorems require, which
-the hand model leaves opaque as `KernelBuffersLow`; a pointer tag that sets
+is the opaque `KernelBuffersLow` in the proofs, as an address is outside
+Aeneas's Rust; a pointer tag that sets
 bit 63, as Android's heap tags do, runs the four-way kernels, so the proofs
 cover either branch. With an AES-192 key, `stitched` runs rind's copies of
 aws-lc's eight-way kernels on cores with SHA3, whose tables have
 `eight_way`, and `Rind/Aarch64/AesGcm192.lean` applies `aapcs64_call.aesgcm` to
-`Rind/Aarch64/AesGcm8x192Kernel.lean`'s `kernel_ok`, obtaining the
-wrapper contracts in the same
-vocabulary, AES-192 stated as s2n-bignum states the others
+their runs on Arm's Sail model, which `Rind/Aarch64/AesGcm8x192Sail.lean`
+lifts from `Rind/Aarch64/AesGcm8x192Kernel.lean`'s `kernel_ok`, obtaining the
+wrapper contracts in the same vocabulary, AES-192 stated as s2n-bignum states the others
 (`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs
 pyca/verified-garbage's (VG's)
 `vg_aes_gcm_{seal_contiguous,open}_prepared_aes` behind `seal` and `open`, whose

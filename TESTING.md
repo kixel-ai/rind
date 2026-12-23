@@ -116,7 +116,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Ed448, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -305,7 +305,8 @@ secret names a zeroing test, or says why it has none.
   [update](proofs/hol-light/armv7/gcm_ghash_v8.ml); BINSEC: `test::binsec::ct_binsec_aes_gcm`,
   using the [aarch64 NEON GHASH update contract](proofs/Rind/Aarch64/GhashNeonCt.lean). Lean
   also proves the traces of NEON GHASH setup, of
-  [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean) and of the VPAES calls
+  [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean), of the
+  [one-pass routines for short messages](proofs/Rind/Aarch64/AesGcmShortAsm.lean) and of the VPAES calls
   listed below; qemu on
   loongarch64: `test::qemu::ct_qemu_aes_gcm`
 - **Zeroing** `zeroing::aead`
@@ -626,22 +627,7 @@ secret names a zeroing test, or says why it has none.
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the
   AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded
   exchange (proofs/docs/assembly-x86_64.md, "The AVX-IFMA re-encoding"); BINSEC:
-  `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519_x448`
-- **Zeroing** `zeroing::ecdh`
-
-### X448
-
-- **Exports** `agreement::X448`
-- **Vectors** `x448_test`, `x448_asn_test`, RFC 7748 sections 5.2 and 6.2 including 1,000
-  iterations, and `mid::x448::test::clamped_multiple_of_order` for 4L and an alias.
-  Lean checks the RFC 7748 specification against `x448_test` and random rind
-  exchanges. The ACVP XECDH files omit Curve448.
-- **Fuzz target** none, `fuzz::kx` compares with aws-lc-rs, which lacks X448
-- **Differential test** `crosschecks_curves::ecdh_scalars::x448`
-- **Independent oracle** Montgomery doubling and differential addition over `num-bigint`
-- **Constant time** ctgrind: `unit::high::agreement::agrees`,
-  `high::agreement::loads_in_constant_time`; qemu on loongarch64:
-  `test::qemu::ct_qemu_x25519_x448`
+  `test::binsec::ct_binsec_x25519`; qemu on loongarch64: `test::qemu::ct_qemu_x25519`
 - **Zeroing** `zeroing::ecdh`
 
 ### ECDH P-256, P-384, P-521
@@ -763,28 +749,27 @@ secret names a zeroing test, or says why it has none.
 - **Exports** `hpke::{Aead, EncapsulatedKey, Exporter, Kdf, Kem, PrivateKey, PrivateKeyBytes,
   PublicKey, Recipient, Sender, Suite, AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305,
   DHKEM_P256_HKDF_SHA256, DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512,
-  DHKEM_X25519_HKDF_SHA256, DHKEM_X448_HKDF_SHA512, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512,
+  DHKEM_X25519_HKDF_SHA256, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512,
   ML_KEM_512, ML_KEM_768, ML_KEM_1024, MLKEM768_X25519}`
 - **Vectors** `hpke_x25519_*_test`, `hpke_mlkem512_*_test`, `hpke_mlkem768_*_test`,
   `hpke_mlkem1024_*_test`: `high::hpke::wycheproof_encap`, `high::hpke::wycheproof_decrypt`,
   `high::hpke::wycheproof_sequence`; draft-ietf-hpke-pq-05's Appendix A (every post-quantum KEM,
   and the messages and exports of its four HKDF suites): `high::hpke::hpke_pq`; RFC 9180
-  (X25519, X448, P-256, and P-521 KEMs): `high::hpke::rfc9180`, including Lean spec
-  checks for KEM 0x0021. The IETF revision's edge cases
+  (X25519, P-256, and P-521 KEMs): `high::hpke::rfc9180`. The IETF revision's edge cases
   (hpkewg/hpke e298f94: P-256 DeriveKeyPair at counter 1, empty and zero-byte aad, pt, info, and
   exporter context, and the PSK vector's KEM): `high::hpke::rfc9180_edge_cases`,
   `high::hpke::derive_rejects_a_candidate_at_or_above_the_order`
-- **Fuzz target** `fuzz::hpke`, against rustls's aws-lc-rs provider, and hpke-rs but for P-521
-  and X448, which its RustCrypto backend lacks, for the DHKEMs, and against hpke-rs over libcrux
+- **Fuzz target** `fuzz::hpke`, against rustls's aws-lc-rs provider, and hpke-rs but for P-521,
+  which its RustCrypto backend lacks, for the DHKEMs, and against hpke-rs over libcrux
   for the post-quantum KEMs, as rustls has none
 - **Differential test** `crosschecks_hpke::hpke::matches_hpke_rs`, against hpke-rs, as aws-lc-rs
-  has no HPKE, over RustCrypto for the supported DHKEMs (excluding X448) and libcrux for the
+  has no HPKE, over RustCrypto for the supported DHKEMs and libcrux for the
   post-quantum KEMs; rind-rustls's tests/it/hpke.rs compares its suites with rustls's aws-lc-rs
   provider's
 - **Independent oracle** `hpke-rs`, over libcrux's ML-KEM and X-Wing for the post-quantum KEMs,
   for the protocol; the rows it builds on check its primitives
 - **Constant time** ctgrind: `unit::high::hpke::secret_decapsulation`,
-  `unit::high::hpke::secret_key_derivation`, every KEM; the keys, as X25519, X448, ECDH, ML-KEM,
+  `unit::high::hpke::secret_key_derivation`, every KEM; the keys, as X25519, ECDH, ML-KEM,
   and X-Wing above; BINSEC, with ChaCha20-Poly1305: `test::binsec::ct_binsec_hpke`
 - **Zeroing** `zeroing::hpke`
 
@@ -805,7 +790,7 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::curve25519_ifma::ct_sde_ed25519_sign`; proof: s2n-bignum's _SAFE theorems, for
   the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one;
   BINSEC: `test::binsec::ct_binsec_ed25519`; qemu on loongarch64:
-  `test::qemu::ct_qemu_ed25519_ed448`
+  `test::qemu::ct_qemu_ed25519`
 - **Zeroing** `zeroing::ed25519`, and inside rind::KeyPair: `zeroing::key_pair`
 
 ### Ed25519 verification
@@ -824,32 +809,6 @@ secret names a zeroing test, or says why it has none.
   multiplication against double-and-add:
   `low::generic::edwards25519_msm::matches_double_and_add`
 - **Independent oracle** libcrux's `libcrux-ed25519`, HACL*'s, which rind runs nowhere
-- **Constant time**
-- **Zeroing**
-
-### Ed448 signing
-
-- **Exports** `ed448::{KeyPair, Seed}`
-- **Vectors** RFC 8032 section 7.4: `mid::ed448::rfc8032_vectors`
-- **Fuzz target** none, `fuzz::sign` compares with aws-lc-rs, which lacks Ed448
-- **Differential test** `crosschecks_curves::ed448::oracle`, against textbook Ed448 over
-  num-bigint, as aws-lc-rs has no Ed448
-- **Independent oracle** Edwards448 arithmetic over `num-bigint` in
-  `rind-tests/tests/oracle/reference.rs`
-- **Constant time** ctgrind: the seed `mid::ed448::from_seed`; SDE:
-  `low::x86_64::curve448_ifma::ct_sde_curve448_ifma`; qemu on loongarch64:
-  `test::qemu::ct_qemu_ed25519_ed448`
-- **Zeroing** `zeroing::ed448`, and inside rind::KeyPair: `zeroing::key_pair`
-
-### Ed448 verification
-
-- **Exports** `ed448::{PublicKey, Signature}`
-- **Vectors** `ed448_test`, RFC 8032 section 7.4: `mid::ed448::rfc8032_vectors`
-- **Fuzz target** none, `fuzz::verify` compares with aws-lc-rs, which lacks Ed448
-- **Differential test** `crosschecks_curves::ed448::oracle`,
-  `crosschecks_curves::ed448::small_order_public_keys`
-- **Independent oracle** Edwards448 arithmetic over `num-bigint` in
-  `rind-tests/tests/oracle/reference.rs`
 - **Constant time**
 - **Zeroing**
 
@@ -1335,16 +1294,20 @@ Copy guards run only for selected architectures. The special target
 `admin/prove lean RindIsa.Rust` runs all RindIsa ELF checks, including
 assembly and drop glue, on both Linux targets. See [release Rust](proofs/docs/release-rust.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
-`admin/prove lean --changed` prints and builds the Lean modules changed
-since the merge base with `origin/main`, including local edits and new files,
-and their transitive importers. Pass `--changed=<base>` to compare with
-another ref. Rust edits select translation families by backend and algorithm.
-Shared inputs, including `admin/prove` and `proofs/lakefile.toml`, select all
-translation families. The kernel checks the selected modules and their local
-imports, auditing axioms even on cache hits. This partial check writes no
-whole-run summary. Inputs that require the full graph, such as the axiom
-allowlist or the Lean toolchain, stop the scoped command with instructions
-to run the full check.
+`admin/prove lean --changed` is what a PR runs. It builds the Lean modules
+changed since the merge base with `origin/main`, including local edits and new
+files, and their transitive importers. It replays those through the kernel,
+audits every axiom they reach, checks their LRAT certificates and compiled
+files, and runs the full run's other steps that the diff reaches. Pass
+`--changed=<base>` to compare with another ref. Rust edits select translation
+families by backend and algorithm. Shared inputs, including `admin/prove` and
+`proofs/lakefile.toml`, select all of them. A line of
+`proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
+one of `admin/tcb-allowlist` the modules it names. The run ends by naming what
+it left to main's nightly run, and writes no summary. It fails on a host that
+cannot run a step the diff reaches: the intrinsic vectors need x86_64 with
+AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
+package but Kraken, sit under every proof and still need the full run.
 
 Local replays share per-module verdicts under
 `${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
@@ -1359,9 +1322,9 @@ allowlist, prints the checked module list and both check results, and writes no
 whole-run Lean summary. It accepts the same verdict-cache options as other
 Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
 
-Use bare `admin/prove lean` for Rust quotation checks, kernel replay,
-the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
-(`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.
+Bare `admin/prove lean`, which main runs [every night](#strict-lean), does all
+of this for every proof, rejects unused allowlist entries, and compares the
+verdicts in `benchmarks/lean-proofs.json`.
 
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
@@ -1373,12 +1336,13 @@ and does not gate releases.
 
 ## Lean spec fuzzing
 
-The weekly `spec-fuzz` job builds `spec-server` and `model-check` in the pinned Lean shell,
+The weekly `spec-fuzz` job builds `spec-server` and the three model executables
+`admin/prove model-check` links in the pinned Lean shell,
 runs `admin/spec-fuzz`'s server tests (100,000 requests to one server with
 its memory bounded, each malformed binary frame answered by one error frame
 and a non-zero exit, and every fuzzed operation once), then fuzzes for
 twenty minutes with one worker per core, starting from the corpus the last
-run saved. Each fuzz worker keeps both servers open in binary mode. It reuses
+run saved. Each fuzz worker keeps all four servers open in binary mode. It reuses
 the vector driver's comparisons with rind and its reference implementations
 for operations rind exposes only through higher-level APIs. The target is
 a root workspace member outside `fuzz/`, so it shares the vetted
@@ -1396,7 +1360,8 @@ which take no caller randomness, the spec signs, encapsulates, or seals
 with input bytes and rind must verify, decapsulate, or open the result. The
 line-mode vector driver still checks rind's own randomized outputs.
 
-From the repository root on a host with cargo-fuzz and nightly Rust, build both servers and run the target.
+From the repository root on a host with cargo-fuzz and nightly Rust, build the servers and run the target.
+`SPEC_FUZZ_MODELS` names `model-check`; the other two are found beside it.
 
 ```shell
 nix develop .#prove --command admin/prove spec-server
@@ -1416,23 +1381,30 @@ each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
-The full `prove` suite runs every Sunday at 18:00 UTC.
-`build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
-x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
+The full `prove` suite runs every Sunday at 18:00 UTC, and its `lean` job alone
+every night at 08:23.
+`build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily, each at an hour
+no other workflow's `cron:` takes, with `build` three hours before the nightly `lean`, since both use
+`public-async`. On `kixel-ai/rind`'s `main`, the Nix-backed
+x86_64 Linux jobs in `prove`, `Check`, `miri`, `x86-cpu`,
 `build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
 `public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
-runners, as do the ARM jobs and `prove`'s selector. Every day on main, `Check` runs
+runners, as do the ARM jobs, `prove`'s selector, and all of `coverage` and `lints`
+([why](#coverage-and-lints-back-on-hosted-runners)). Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
 tier, including `rs-extended`, and reuses matching public passes. Kani runs in its own scheduled workflow because its uncached model checking can take about half an hour. This covers
 tasks the diff-scoped gates omit. To rerun them all locally without reusing
 passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
 checking the bytes, plus the HOL Light proofs and cosimulation that main has
-not passed on the same inputs. It checks the Lean proofs weekly on Sunday, on
-manual dispatches, and on a push that lands a release PR
-([Strict Lean](#strict-lean)). A release waits for that run to pass with its
-`lean` job. The Sunday schedule and dispatches always run strict `admin/prove lean`, including
-fresh kernel replay and the compiled axiom audit. Each runs on demand with
+not passed on the same inputs. Each of those jobs runs for one push at a time,
+and a newer push replaces the one waiting, unless that one lands a release PR. It checks the Lean proofs every night, on manual
+dispatches, and on a push that lands a release PR
+([Strict Lean](#strict-lean)). A release waits for that push's run, or
+another of the whole suite on its inputs, to pass with its `lean` job. Sunday's
+run and dispatches always run strict `admin/prove lean`, including
+fresh kernel replay and the compiled axiom audit; a night or a release push
+skips it when the same inputs already passed. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.
@@ -1533,6 +1505,27 @@ under SDE. Keep the existing limits. They cover the slower reference runs
 above, including 60m13s for Diamond Rapids. On `public-async`, Check uses
 Quest's remote task cache and the preinstalled Nix store. The [hosted Check baseline](https://github.com/kixel-ai/rind/actions/runs/49743361057)
 used `mbx`.
+
+### Coverage and lints back on hosted runners
+
+`public-async` has two slots, whose jobs yield CPU to the host's merge queue
+and agents, and `prove`'s pushes keep them busy. On Dec 22, 2026 the x86_64
+jobs of `coverage` and `lints` returned to hosted runners. Below are the
+passing scheduled runs on `public-async` from Dec 15 to 23 UTC and the
+passing hosted runs of the same jobs from Dec 15 on.
+
+| Job | public-async wait / wall time | Hosted wait / wall time |
+| --- | ---: | ---: |
+| coverage, native | 0–127m / 36–40m | 0m / 20–82m |
+| coverage, portable | 7–69m / 78–83m | 0–1m / 28–80m |
+| lints, powerset | 1–92m / 3–6m | 0m / 4–6m |
+
+The Dec 22 [coverage run](https://github.com/kixel-ai/rind/actions/runs/51190646732)
+waited 55 minutes for `portable`, which then ran past its 2-hour test limit.
+Its two hosted runs that day took
+[28](https://github.com/kixel-ai/rind/actions/runs/50948874726) and
+[31 minutes](https://github.com/kixel-ai/rind/actions/runs/50959787122).
+Powerset's limit is now 15 minutes, about twice its slowest hosted run.
 
 ### public-async canary
 
@@ -1715,6 +1708,22 @@ runaway local proofs cannot starve sibling builds on shared hosts.
 [Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
 would remove most of each miss.
 
+On 2026-12-22 the maintainer brought daily Lean back, since PRs now recheck
+only what they affect. The queue came from the pushes, which still run no
+Lean: one night holds one of the two runners for one check, at an hour no other
+schedule uses, and a night with no changed input skips it. So a mistake only
+the whole library shows can sit on main for up to a day.
+
+The last full check to pass on main before that,
+[run 50165036128](https://github.com/kixel-ai/rind/actions/runs/50165036128)
+on Dec 17 with a warm Lake build, took 1h38m and peaked at 27.8 GiB. Kernel
+replay took 82 minutes of it, translation with the RindIsa and ArmPilot checks
+9.5, the olean audit and LRAT 2, the Lake build 1, and the other checks 3.
+Three `--changed` runs on `azure-arm` that week took 63, 65 and 72 minutes for
+190 to 1,508 selected modules. Their audit and replay took 12 minutes with 314
+uncached modules and 65 with 1,859, which counted imports the diff did not
+affect. Those no longer replay.
+
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB
 MemoryHigh, with a 45.6 GiB zram swap peak. Full memory stall totalled 45 s,
@@ -1734,7 +1743,7 @@ crate versions and changelogs, which the key leaves out: it takes only curve2551
 entries from `Cargo.lock` and `rind/Cargo.toml`, the prove shell builds
 nothing from the workspace, and the RindIsa check hashes machine code. So the
 release push's `lean` job hits the scheduled run's entry when no Lean input changed
-since Sunday, and checks strictly otherwise. `sh/release-proved.sh`
+since, and checks strictly otherwise. `sh/release-proved.sh`
 then accepts only a run whose `lean` job passed. No push hit the Lean cache
 in this window, since each changed the key's inputs. A
 [rerun](https://github.com/kixel-ai/rind/actions/runs/49933810317/job/154302552376)

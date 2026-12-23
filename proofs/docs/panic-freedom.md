@@ -39,7 +39,7 @@ stated within that constructor's post, for every key it returns.
   X-Wing ciphertexts, encapsulation keys, and decapsulation, over
   `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
   returning are hypotheses until
-  `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
+  `quest/m4/aeneas-fn-pointers.md` lands; ML-DSA public
   keys, alone and from SPKI, one-shot verification, streaming verification
   with no limit on the combined length of the chunks, expanded secret keys
   and PKCS#8 key pairs; and SLH-DSA verification;
@@ -72,16 +72,6 @@ The following proofs also cover the outer key encodings and dispatch.
   three, `Ed25519.lean` also covers public key parsing and verification.
   `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but ESP32-S3.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
-- `X448.lean` covers scalar and PKCS#8 loading and agreement on x86_64
-  and aarch64. The translated PKCS#8 loader also checks a supplied
-  public key.
-- On x86_64 and aarch64, `Ed448Keys.lean` covers the Ed448-specific
-  PKCS#8 loader, raw public keys, SPKI and verification with any message
-  and signature under a key returned by `PublicKey::new`. Only x86_64
-  assumes the point proof's IFMA dispatch contract. On both targets,
-  `ed448_verify_wrong_length` proves that every signature length other
-  than 114 bytes returns `BadSignature` for any key, without a point
-  invariant or dispatch assumption.
 - On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
   of `RsaOaepApi.lean` above. The message and ciphertext are arbitrary.
@@ -94,7 +84,7 @@ The following proofs also cover the outer key encodings and dispatch.
   SPKI reader. The ledger lists the files with their Rust quotes,
   `EcdsaDispatch.lean` and `Setup/FunsExternal.lean`, respectively.
 - On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
-  the selected loader, including Ed448 (`Ed448Keys.lean`). It discards
+  the selected loader. It discards
   returned values after each loader and preserves failure and divergence.
   The ECDSA signing statics use the same point parsers for ASN.1 and fixed
   signatures. The typed post-quantum table allows any selection of the

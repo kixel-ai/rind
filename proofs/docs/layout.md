@@ -22,7 +22,7 @@
   `Curve25519`, `Nist`, and `Curves` above both curve families), so an
   edit to one rebuilds only the proofs importing it. On x86_64 `AesOps`
   supplies AES block operations, CTR and software GHASH
-  to the CBC and GCM models that the AES translation itself imports.
+  to the GCM model that the AES translation itself imports.
   The shared System V ABI imports the six raw vpaes calls from
   `VpaesModel` and the raw VAES-CBC and SSSE3 GHASH calls from
   `Aes.AssemblyExternal`. Importing the loop models here would make
@@ -69,16 +69,16 @@
   translated slice as a list for all three key sizes.
   Its composed GCM loop groups up to 24 whole 128-byte
   chunks and calls the translated CTR driver, including on the remainder.
-  `Rind/X86_64/AesNohwCbcModel.lean` models CBC iteration and chaining
-  over the translated packing, rounds and unpacking.
   `Rind/X86_64/Avx512Vectors.lean`, the vectors
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
-  `Rind/X86_64/CopyRowBinding.lean`, which binds the AVX2 row copy's
-  quote-checked Rust wrapper to its proven program;
-  `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind calls,
-  `Rind/Aarch64/NeonVectors.lean`, the vectors
-  `admin/neon-vectors.rs` tests them with; `Rind/Lanes.lean`, both targets'
+  `Rind/CallDesc.lean`, the trusted account of what Rust passes to assembly,
+  with `Rind/X86_64/SysV.lean` and `Rind/Aarch64/Aapcs64.lean`, the trusted rules
+  each target adds; `Rind/CallLayout.lean`, the size facts a description needs;
+  `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
+  `Rind/Aarch64/Aapcs64Proof.lean`, which prove that every call they describe can
+  happen, the last with `Rind/Aarch64/SailWitness.lean`'s loaded machine;
+  `Rind/Lanes.lean`, both targets'
   vector lanes and bytes, and
   `Rind/RowSelect.lean`, what both targets' select proofs share.
 - `Rind/Spec.lean` and `Rind/Bytes.lean`: the elliptic-curve, ChaCha20,
@@ -141,7 +141,7 @@
   `Rind/X86_64/CipherBytes.lean` holds the shared byte conversions and
   `Rind/GcmSlices.lean` the slice-to-array lemmas for GCM.
   `Rind/X86_64/VaesApi.lean` proves separate-tag seal and open on VAES.
-  `Rind/AesModes.lean`, `Rind/AesModesBytes.lean`, and `Rind/AesKw.lean`,
+  `Rind/AesModes.lean`, `Rind/AesModesBytes.lean`, `Rind/AesCtr32.lean`, and `Rind/AesKw.lean`,
   SP 800-38A's CTR and CBC and SP 800-38F's key wrap on bytes, and
   `Rind/<Arch>/{AesModesLow,AesModesApi,AesKw}.lean`, their proofs (armv7's are
   `Rind/Armv7/{AesModes,AesModesApi,AesCtr128}.lean`);
@@ -155,11 +155,13 @@
   counter blocks, for the x86_64 routines' HOL Light proofs; and
   `Rind/GhashSpec.lean` and
   `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
-  the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmModel,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
-  aarch64's hand model and its GHASH and AES-GCM proofs with
-  `Rind/Aarch64/{VpaesBinding,VpaesFfi,GhashDispatch}.lean`, and
+  the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmBytes,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
+  aarch64's GHASH and AES-GCM proofs with
+  `Rind/Aarch64/{VpaesBinding,VpaesCallsSail,VpaesWitness,VpaesFfi,GhashDispatch}.lean`, and
   `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullLayout,GhashPmullAsm,GhashPmullSail,GhashPmullBinding}.lean`,
-  its PMULL GHASH assembly's proofs;
+  its PMULL GHASH assembly's proofs, and
+  `Rind/Aarch64/{AesGcmShortCt,AesGcmShortHash,AesGcmShortBytes,AesGcmShortSteps,AesGcmShortInv,AesGcmShortBlocks,AesGcmShortPartial,AesGcmShortAsm,AesGcmShortSail,AesGcmShortBinding}.lean`,
+  its short AES-GCM assembly's;
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
   GCM-AD, and AES key schedules, likewise; `Rind/X86_64/GcmKey.lean`, the hand model
@@ -286,7 +288,10 @@
 - `admin/prove` copies the other `Rind/X86_64/` models and proofs to
   `Rind/Aarch64/` with the target renamed, and the hash, KDF,
   header-protection, SHA-3 and SHAKE, and RSA verification ones to
-  `Rind/Portable/`.
+  `Rind/Portable/`. It copies the bitsliced AES's to `Rind/{Portable,Armv7,Mcu}/`,
+  and `Rind/Portable/AesSchedule{,Witnesses}.lean`, its key types' proofs, to the last two.
+  `Rind/{Portable,Mcu}/` also take `CipherConstants`, `AesCipher` and `AesModesApi`,
+  and `Rind/Mcu/` the portable `AesKey`, `AesModesLow` and `AesModesWitnesses` they rest on.
 - `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own
   proofs, which [the portable backend](portable.md#the-portable-backend) describes.

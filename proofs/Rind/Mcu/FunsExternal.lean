@@ -27,13 +27,14 @@ here. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
-/-! The entry guard, which reads no input. -/
+/-! The entry guard, which reads no input. The values here only let
+`Rind.SpecTest.McuCheck` run the models; no proof can see an `opaque`'s. -/
 
-opaque low.entry.Entry.new_secret : Result low.entry.Entry
-opaque low.entry.Entry.new_public : Result low.entry.Entry
+opaque low.entry.Entry.new_secret : Result low.entry.Entry := ok {}
+opaque low.entry.Entry.new_public : Result low.entry.Entry := ok {}
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
-opaque low.entry.Entry.assert_held : Result Unit
+opaque low.entry.Entry.assert_held : Result Unit := ok ()
 
 /-- The wipe in Poly1305's drop. Aeneas ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :

@@ -141,26 +141,19 @@ vectors the spec passes.
   mask is RFC 9001's, `Rind/AesModes.lean`'s CTR and CBC SP 800-38A's with
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's,
   proven equal to cryptol-specs' for AES-256 alone.
-- That `Rind/X86_64/Simd.lean`'s and `Rind/Aarch64/Neon.lean`'s intrinsics
-  compute what their instructions do beyond the inputs they are tested on.
+- That `Rind/X86_64/Simd.lean`'s intrinsics compute what their instructions do beyond the inputs they are tested on.
   For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
   PCLMULQDQ result for every immediate against SymCrypt's `clmul64` at
   `c2e575ac`. Only the pure definition is imported. The lane selectors
   agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
-  by inspection. `Rind/Aarch64/GhashPmull.lean` proves agreement with
-  ArmPilot's `PolynomialMult`. This still trusts `admin/import-sail`'s
-  replacement of the ASL loop by a fold and leaves decoding unchecked.
+  by inspection.
   The vector and fuzz drivers compare PSHUFB at all three widths against
-  Rust byte indexing. They also observe the SSE2 AES register
-  load, mask packing and store separately so two reversed operations cannot
-  cancel. These comparisons check memory order, not instruction decoding.
-  `admin/simd-vectors.rs` runs each x86_64 instruction on the checking
+  Rust byte indexing. These comparisons check memory order, not instruction
+  decoding.
+  `admin/simd-vectors.rs` runs each instruction on the checking
   machine's CPU, on every immediate it reads, zero and all-ones lanes, and
   random inputs from a fixed seed, and Lean checks each model gives the
-  same. `admin/neon-vectors.rs` does the same for the aarch64 ones; its
-  output is committed as `Rind/Aarch64/NeonVectors.lean`, which Lean checks
-  on any host, and the `prove` workflow reruns it on an aarch64 CPU and fails
-  if the output changed. `admin/avx512-vectors.rs` does the same for the
+  same. `admin/avx512-vectors.rs` does the same for the
   AVX-512, VAES, and VPCLMULQDQ ones, committed as
   `Rind/X86_64/Avx512Vectors.lean`; `admin/prove` reruns it only on a CPU
   with those features, and fails if the output changed. The eight-way ML-KEM
@@ -173,8 +166,9 @@ vectors the spec passes.
 - For `Rind/X86_64/Generated/S2n*.lean` and their AArch64 counterparts,
   the [generator's rules](generated-axioms.md#generated-axioms). These trust that loading an
   upstream proof file with `prove` admitting each goal prints the statement
-  upstream proves. For rind's own proofs, the real proof run checks the
-  printed statements. Both rely on the TOML vocabulary, the conjuncts
+  upstream proves, and that upstream's CI proves it. For rind's own proofs, and
+  the [upstream ones a ✓ rests on](hol-light.md#replayed-upstream-proofs), the
+  real proof run checks the statements instead. All rely on the TOML vocabulary, the conjuncts
   `DROPPED` lists, the Rust binding and the frame check.
 - For the axioms in `Rind/Armv7/Generated/{HolLight,Aes,RsaMont}.lean`, the AArch32
   binding, `DROPPED` and frame rules and the vocabulary of
@@ -185,6 +179,16 @@ vectors the spec passes.
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
   Linux build emits.
+- For both targets' ML-DSA products, the x86_64 row copy and aarch64's P-521
+  select, one rule per target for how Rust enters assembly, what it relies on
+  afterwards and how it reads the result: `Rind/CallDesc.lean` with
+  `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
+  `admin/assembly-wrapper-bindings`, which describes each call from its Rust
+  operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
+  description has an entry state and a result, and `Aapcs64Proof.lean` that a
+  machine loaded with the code represents some entry of each call on Arm's Sail
+  model. Without one, `SailRun` would hold vacuously. So no such rule is vacuous.
+  The other calls keep the bindings below until they move to it.
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs
   the byte-checked program with the binding's ABI and argument and result
   layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit

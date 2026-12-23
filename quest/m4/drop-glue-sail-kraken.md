@@ -1,0 +1,41 @@
+# [L] Move drop-glue instruction semantics from Python onto audited Sail and Kraken ISAs
+
+## Goal
+
+Replace the ~2,000 lines of ungrounded x86_64 and AArch64 Python instruction semantics and symbolic execution in `admin/drop-glue` with a Lean program emitter whose emitted release ELF functions are checked byte-for-byte (with relocations and static/jump tables) against the compiled release ELF objects (`admin/drop-glue.rs` and release rlib callees), and derive every drop-glue path's memory effects in Lean directly over audited ISA foundations—Arm ASL (`sail-arm` / `ArmPilot`) on AArch64 and `AeneasVerif/kraken` on x86_64 (without expanding unaudited `RindIsa`)—covering all 70 `glue!` entries, `box_*` key-table frees, and `rind::KeyPair` (including its 21 `variant!` accessors) on both architectures, closing the path-coverage gap from [#2439](https://github.com/kixel-ai/rind/pull/2439) (120 of 198 x86_64 paths reached by concrete cosimulation), and removing the Python instruction interpreter from the drop-zeroing TCB.
+
+## Plan
+
+Decided 2026-12-21 (maintainer, `/quest-import`, [#2456](https://github.com/kixel-ai/rind/issues/2456)): ✅ replace `admin/drop-glue`'s ~2,000-line Python x86_64/AArch64 instruction interpreter with Lean derivation over release ELF bytes so Python instruction semantics leave the TCB and [#2439](https://github.com/kixel-ai/rind/pull/2439)'s cosimulation path-coverage gap closes (rejected: keeping Python instruction semantics in the TCB).
+
+Amended 2026-12-22 (maintainer, `/quest-plan` verification-first backlog audit): ✅ retarget directly onto audited `sail-arm` (AArch64) and `AeneasVerif/kraken` (x86_64) semantics instead of adding dozens of general-purpose LLVM-emitted instructions into unaudited `RindIsa`, and move from `m2/tcb/` to `m4/` behind `m1`–`m3` formal verification (rejected: expanding unaudited `RindIsa`; dropping outright).
+
+- **Audited ISA coverage (no `RindIsa` expansion)**:
+  - Inventory every x86_64 and AArch64 instruction form executed across all release `drop_*` entries, `box_*` frees, `variant_*` accessors, and reachable rlib callees (currently decoded in `admin/drop-glue`'s `x86_decode` and `arm_decode`).
+  - Target `sail-arm` (`ArmPilot`) on AArch64 and `AeneasVerif/kraken` on x86_64 directly rather than growing unaudited `proofs/verified-garbage/RindIsa/`. Explicitly reject unsupported opcodes, prefixes, and constrained-unpredictable writeback forms.
+- **CFG representation & exact ELF byte/relocation round-trip (removing Python decoding from the TCB)**:
+  - Represent lifted drop-glue functions, `variant!` accessors, and deduplicated rlib callees in Lean as offset-indexed instruction-stream CFGs over the audited ISA decoder/AST with explicit control-flow terminators (direct/conditional branches with exact PC offsets, direct/tail calls, GOT/static-table indirect calls, jump-table switches referencing `.rodata` entries, and `ret`).
+  - Verify every lifted function's machine bytes, relocation records (`R_X86_64_PLT32`/`PC32`/GOT, `R_AARCH64_CALL26`/`JUMP26`/`ADR_PREL_PG_HI21`/`ADD_ABS_LO12_NC`/`LD64_GOT_LO12_NC`/`LDST64_ABS_LO12_NC`), and referenced `.rodata` jump-table/static-table bytes byte-for-byte against `drop-glue.o` and the release rlib sections so Python's disassembler/emitter is untrusted.
+- **Sound Lean symbolic executor over audited Sail/Kraken semantics**:
+  - Implement a total, fuel-bounded symbolic evaluator in Lean over the lifted CFGs that tracks abstract constants, symbolic pointers (`base + off`), entry-field values `(base, off, width, shift)`, zeroed vector registers, symbolic flags, stack slots, and path constraints (enum tag ranges, null checks, bit tests, `FEATURES` masks), deriving both the `List Effect` paths for every drop/`box_*` entry and the tag offset/width, variant tag ranges, and payload offsets from the lifted `variant!` accessors.
+  - Prove soundness of the symbolic step and path-splitting rules in Lean directly against `sail-arm` and `Kraken` step semantics, composing with `Rind.Zero.Clears` for proven wipe routines and feeding the derived effect lists and enum metadata into `Rind.Drop.Glue.ok` / `Enum.ok`. Keep external contracts explicit only for `__rust_dealloc`, `memset`, `FEATURES`/`detect_once`, `PUBLIC_FREES` (`free_expansion`), and HPKE `KeyOps::free` (`box_*`).
+  - Deduplicate shared rlib callees and keep the evaluator kernel-friendly so `lake build` and `admin/prove lean --replay` stay within compile and replay budgets on `azure-x64` / `azure-arm`.
+- **Staged cutover, shrinking `admin/drop-glue`, and independent controls**:
+  - Land end-to-end lifting, byte+relocation round-trip verification, and Lean symbolic derivation on one small drop entry per architecture first, checking exact agreement with the existing Python checker on the same release bytes before scaling to all 70 `glue!` entries, `box_*` frees, and `rind::KeyPair` (21 `variant!` accessors).
+  - Once coverage is complete, delete the ~2,000 lines of Python x86_64/AArch64 instruction semantics and symbolic execution from `admin/drop-glue`, retaining `admin/drop-cosim` as an independent concrete cross-check and adding negative controls in `admin/drop-glue-test`.
+  - Update `proofs/README.md` and `docs/audit/overview.md` to document the narrowed trust base.
+- **Non-goals**:
+  - Covering inlined downstream caller copies, unwinding landing pads, or LTO binaries (keeps `admin/drop-glue.rs`'s `-O -C panic=abort` non-LTO boundary).
+
+## Hosts
+
+- linux - `admin/prove lean` and `admin/prove vg` (hardware, Intel SDE, `qemu-aarch64`) run on Linux
+
+## Closes
+
+- [#2456](https://github.com/kixel-ai/rind/issues/2456)
+
+## Related
+
+- [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - establishes the `sail-arm` AArch64 ISA infrastructure
+- [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - establishes the `Kraken` x86_64 ISA infrastructure

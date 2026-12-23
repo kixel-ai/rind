@@ -8,32 +8,38 @@ name: prove
 # from it, checks that the NEON vectors the Lean proofs test their aarch64
 # intrinsic models with are what an aarch64 CPU computes, and tests the Lean
 # specs the proofs in `proofs/` trust against the published vectors and rind.
-# The full suite runs every Sunday at 18:00 UTC. A failure on main alerts
-# without blocking merges.
+# The full suite runs every Sunday at 18:00 UTC, and Lean alone every night. A
+# failure on main alerts without blocking merges.
 # Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
 # Bytes, Lean, each HOL Light target and the cosimulation cache a passing verdict
 # under the key that `result_key` in `admin/prove` computes from their
-# inputs. Scheduled and dispatched runs never read the cache: they check
+# inputs. Sunday's and dispatched runs never read the cache: they check
 # everything, so a stale or planted entry never hides a failure there, and
 # save passing keys except bytes. A push to main that changes rind's source
 # or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
 # the flake that pins their tools runs only the cached checks, looking each
 # key up and checking and saving the ones main lacks, so a failure shows on
-# the commit that caused it. Beneath a HOL Light target's key, its entry
+# the commit that caused it or, when pushes queue up, on a later one: each job
+# runs for one push at a time, and a newer push replaces the one waiting. A
+# push that lands a release PR, a schedule and a dispatch never wait for or
+# replace another run. Beneath a HOL Light target's key, its entry
 # holds a verdict for each proof that passed, so a push that misses the key
 # restores main's last entry for the target and checks only the proofs whose
-# own key changed (`admin/prove --fast`). On a push to main, Lean runs only
-# when the push lands a release PR. A miss takes about two hours on
-# public-async, and checking every push queued them for up to 8.5 hours
-# (TESTING.md, "Strict Lean"). A release push reuses the weekly run's verdict
-# when the Lean inputs are unchanged since then, and checks them strictly
-# otherwise. A release publishes only once such a run on its inputs, Lean
-# included, passed (sh/release-proved.sh).
+# own key changed (`admin/prove --fast`). Lean takes about two hours on
+# public-async, and checking every push queued runs for up to 8.5 hours, so it
+# runs at night instead, after PRs checked only what they affect (TESTING.md,
+# "Strict Lean"). A night looks its key up and otherwise replays every proof.
+# A push runs Lean only when it lands a release PR, looking its key up alike.
+# A release publishes only once a push, Sunday's or a dispatched run on its
+# inputs, Lean included, passed (sh/release-proved.sh).
 on:
   schedule:
-    # Sunday: full suite including strict Lean.
+    # Sunday: the full suite, reading no cached verdict.
     - cron: "0 18 * * 0"
+    # Every night: `lean` alone, unless its inputs passed already. The jobs'
+    # `if:`s repeat this string.
+    - cron: "23 8 * * *"
   # A dispatch runs every job the schedule runs, unless `jobs` names some,
   # such as `-f jobs='hol-light-armv7 cosim'`, on a branch other than main:
   # see sh/select-jobs.sh.
@@ -77,7 +83,6 @@ on:
       - admin/spec-tests/list-core-models.lean
       - admin/simd-vectors.rs
       - admin/avx512-vectors.rs
-      - admin/neon-vectors.rs
       - admin/drop-glue
       - admin/drop-glue.rs
       - admin/drop-glue-test
@@ -112,6 +117,7 @@ on:
       - admin/hol-axioms.ml
       - admin/hol-axioms-*
       - admin/hol-axioms*.toml
+      - admin/hol_replays.py
       - admin/test-hol-axioms
       - benchmarks/verified.toml
       - admin/upstream
@@ -147,7 +153,9 @@ jobs:
   # and its matrix's `exclude` read; every other job needs it, so a run without `jobs` skips it and
   # runs them all. A release takes any passing run on main
   # (sh/release-proved.sh), so `jobs` there fails the run. On a push it
-  # tells `lean` whether the commit landed a release PR.
+  # tells the other jobs whether the push landed a release PR. If it fails,
+  # `release` is empty, and the push's jobs replace nothing and are never
+  # replaced.
   select:
     if: inputs.jobs || github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -173,13 +181,16 @@ jobs:
       - id: release
         if: github.event_name == 'push'
         run: |
-          for commit in $(jq -r '.commits[].id' "$GITHUB_EVENT_PATH"); do
+          commits=$(jq -er '.commits[].id' "$GITHUB_EVENT_PATH")
+          release=false
+          for commit in $commits; do
             branches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" --jq '.[].head.ref')
             if grep -q '^release-plz-' <<<"$branches"; then
-              echo "release=true" >>"$GITHUB_OUTPUT"
+              release=true
               break
             fi
           done
+          echo "release=$release" >>"$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -218,7 +229,8 @@ jobs:
   # 34m38s excluding queue time. See TESTING.md for both runs.
   bytes:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-bytes
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 105
     steps:
@@ -312,7 +324,8 @@ jobs:
   # opmask registers.
   keys:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-keys
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     # Push lookups took up to 71s in the canary sample, uncached runs up to 14s.
     timeout-minutes: 30
@@ -376,24 +389,25 @@ jobs:
   # queued next, and `admin/prove` prints each proof's time to show where it
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
   # failed.
-  # No job shares a concurrency group with another run's, so no run on main is
-  # ever cancelled and its conclusion is its proofs' result, which
-  # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
-  # both check it, rare now that keys change only with the proven code.
+  # Only pushes that land no release PR share these jobs' concurrency groups,
+  # so no run sh/release-proved.sh counts is ever cancelled by another. When
+  # `keys` was replaced, so are these, which would otherwise check every proof
+  # without a key.
   #
   # The Dec 15 public-async runs (TESTING.md) took up to 13m55s, 47m01s
   # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
   # below, which also cover twice those times under concurrent proof load.
   #
-  # aarch64's proofs took 668 s on GitHub's runner, nearly all of it P-384's
-  # mixed point addition (633 s), so the job ran 16 minutes with the build.
-  # The runners took up to 1.8 times as long as one another on x86_64's
-  # proofs, so a slow runner takes about 30.
+  # aarch64's proofs are the upstream ones under a ✓, bounded by X25519's two,
+  # which run side by side. They took 721 s and 1097 s on GitHub's runners, so
+  # the job ran 16 and 23 minutes with the build. The limit covers twice the
+  # slower one.
   hol-light-aarch64:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-aarch64
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -411,11 +425,12 @@ jobs:
   # x86_64's proofs took 1966 s on GitHub's runner, bounded by the AVX2
   # SHA-256 (1421 s) and the proofs queued behind the others, after the
   # fork's changed proofs, which `admin/prove` runs first, and the build, so
-  # the job ran 43 minutes. At up to 1.8 times as long, a slow runner takes
-  # about 80.
+  # the job ran 43 minutes. SHA-3's upstream proof (864 s) starts with
+  # them. At up to 1.8 times as long, a slow runner takes about 80.
   hol-light-x86_64:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-x86_64
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 100
     steps:
@@ -438,7 +453,8 @@ jobs:
   # slow runner takes about 60.
   hol-light-armv7:
     needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-armv7
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 75
     steps:
@@ -465,7 +481,8 @@ jobs:
   # 37 to 44. Public-async nightlies took up to 11m17s. Keep room for hosted runs.
   cosim:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
+    concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-cosim
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
@@ -492,7 +509,7 @@ jobs:
   # Each run takes its run ID as the seed, so each tries new cases.
   vg:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'vg')) && github.event_name != 'push' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'vg')) && github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -527,35 +544,19 @@ jobs:
         env:
           VG_COSIM_SEED: ${{ github.run_id }}
 
-  neon:
-    needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'neon')) && github.event_name != 'push' }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install stable toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-
-      - name: Vectors
-        run: |
-          rustc --edition 2024 -O -o "$RUNNER_TEMP/neon-vectors" admin/neon-vectors.rs
-          "$RUNNER_TEMP/neon-vectors" | diff - proofs/Rind/Aarch64/NeonVectors.lean
-
-  # Runs weekly on Sunday (`0 18 * * 0`), on manual dispatches, and on a push
-  # only when it lands a release PR. A release push translates to compute
-  # the key, then reuses main's verdict or checks the miss. Weekly and
-  # dispatched runs always check the proofs and replay the kernel.
+  # Runs every night, on Sunday, on manual dispatches, and on a push only when
+  # it lands a release PR. A night or release push translates to compute the
+  # key, then reuses main's verdict or checks the miss. Sunday's and dispatched
+  # runs always check the proofs and replay the kernel.
   # On public-async a miss took 3h49m–4h18m with a
   # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS
   # (TESTING.md, "Strict Lean"). A hosted branch dispatch ran over 4h30m,
   # so allow the full six hours on both runner classes.
   lean:
+    # A release takes any passing run whose `lean` passed (sh/release-proved.sh).
+    # A night runs nothing else, so another name keeps it from counting. Its
+    # saved key still answers the release push's own `lean`.
+    name: ${{ github.event.schedule == '23 8 * * *' && 'lean (nightly)' || 'lean' }}
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && (github.event_name != 'push' || needs.select.outputs.release == 'true') }}
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
@@ -579,9 +580,10 @@ jobs:
             echo "RIND_PROVE_TRANSLATIONS=4"
           } >>"$GITHUB_ENV"
 
+      # No key means no lookup, so every other run checks everything.
       - name: Key
         id: key
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.event.schedule == '23 8 * * *'
         run: |
           key=$(nix develop .#prove --command admin/prove key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
@@ -596,7 +598,8 @@ jobs:
           key: ${{ steps.key.outputs.key }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs.json') != ''
+        # A run that failed only since a verdict differs has the right ones.
+        if: ${{ !cancelled() && github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs.json') != '' }}
         with:
           name: lean-proofs
           path: .tmp/prove/kernel-replay/lean-proofs.json
@@ -608,7 +611,7 @@ jobs:
   # job builds the Aeneas and SymCrypt dependencies and checks core coverage.
   spec-server-build:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
@@ -645,7 +648,7 @@ jobs:
   # 15m52s for slhdsa and 7m35s for rest.
   spec-tests:
     needs: [select, spec-server-build]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -679,7 +682,7 @@ jobs:
 
   model-check:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && github.event_name != 'push' }}
+    if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && github.event_name != 'push' }}
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:

@@ -2,7 +2,7 @@ name: build
 
 on:
   schedule:
-    - cron: "0 18 * * *"
+    - cron: "23 5 * * *"
   workflow_dispatch:
 
 permissions:

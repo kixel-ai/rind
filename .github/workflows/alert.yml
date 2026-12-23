@@ -48,7 +48,7 @@ jobs:
     # A workflow alerts when a schedule, a push, or a branch-protection
     # change (Scorecard's) started it, whichever workflow it is, not a dispatch, since whoever dispatched one is already
     # watching it: prove's runs on a push to main, which gate no merge, name
-    # the commit that broke a proof here. Release alerts however it ran: it
+    # the commit that broke a proof here, or a later one when pushes queued up. Release alerts however it ran: it
     # follows the queue's pushes to main, which nobody watches. So does
     # Site deploy. A cancellation posts only when a job hit
     # its time limit (`sh/alert.sh timed-out`), since a newer run or a hand
