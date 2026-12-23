@@ -240,6 +240,12 @@ A change here is a change to the trust base.
 #check_witness aes_gcm_new using witness.gcm.keyNew
 #bv_axioms aes_gcm_new
 
+/-- info: rind.portable.witness.gcm.keySealer witnesses rind.portable.aes_gcm_sealer; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes_gcm_sealer using witness.gcm.keySealer
+#bv_axioms aes_gcm_sealer
+
 /-- info: rind.portable.witness.gcm.keySeal witnesses rind.portable.aes_gcm_seal; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs (whitespace := lax) in

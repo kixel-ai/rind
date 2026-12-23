@@ -5,15 +5,14 @@
 Prove AES key wrap through the portable backend's exported API on both 32-bit
 and 64-bit targets, and publish the backend's AES proofs in
 `benchmarks/verified.toml`. The `Portable` and `Mcu` translations already
-prove `cipher`'s AES keys, block, CTR and CBC APIs, one-shot AES-GCM, and AES
-QUIC header protection, as [AES](/proofs/docs/aes.md) describes.
+prove `cipher`'s AES keys, block, CTR and CBC APIs, one-shot and incremental
+AES-GCM, and AES QUIC header protection, as [AES](/proofs/docs/aes.md) describes.
 
 ## Plan
 
 Decided 2026-12-22 (maintainer, `/quest-import`): ✅ build on the shared `u32`
-lane proofs on both widths. Prove
-[incremental sealing](/quest/m3/verified/gcm-sealer.md) separately across
-backends because it carries counter and GHASH state between calls.
+lane proofs on both widths. Incremental sealing's rows are
+[their own quest](/quest/m3/verified/gcm-sealer.md).
 
 - **Key wrap**: `mid/aes_kw.rs` goes through `u64::{from_ne_bytes,to_ne_bytes,to_be}`,
   whose only model, `Rind/CoreLittleEndian.lean`, is

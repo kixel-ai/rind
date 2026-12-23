@@ -174,8 +174,8 @@
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
   GCM-AD, and AES key schedules, likewise; `Rind/X86_64/GcmKey.lean`, the hand model
   of `aead::gcm::Key` and its proofs. `Rind/{GcmCounter,GcmStreamProof,GcmMethods}.lean`,
-  both targets' `GcmBackend.lean` and `Rind/X86_64/{GcmState,GcmSealer}.lean` cover incremental
-  AES-GCM. `Rind/X86_64/AesGcmApi.lean`, the shared
+  `Rind/{X86_64,Aarch64,Armv7}/GcmBackend.lean` and `Rind/X86_64/{GcmState,GcmSealer}.lean`
+  cover incremental AES-GCM. `Rind/X86_64/AesGcmApi.lean`, the shared
   AES-GCM API proofs; `Rind/X86_64/AeadVec.lean`, the AEAD
   API's `Vec` buffers; `Rind/X86_64/{ChaCha20Poly1305Core,ChaCha20Poly1305Api}.lean`, the
   ChaCha20-Poly1305 and XChaCha20-Poly1305 proof down to the one pass, both
@@ -306,9 +306,9 @@
   and `Rind/Portable/AesSchedule{,Witnesses}.lean`, its key types' proofs, to the last two.
   `Rind/{Portable,Mcu}/` also take `CipherConstants`, `AesCipher` and `AesModesApi`,
   and `Rind/Mcu/` the portable `AesKey`, `AesModesLow` and `AesModesWitnesses` they rest on.
-  For AES-GCM and AES header protection both take armv7's `AesGcm` and
-  x86_64's `GhashFold`, `AeadDispatch`, `AeadVec`, `AesGcmApi`, `GcmKey`,
-  `AesQuicDispatch` and `AesQuic`; `Rind/Mcu/` also takes the portable
+  For AES-GCM and AES header protection both take armv7's `AesGcm` and `GcmBackend` and
+  x86_64's `GhashFold`, `AeadDispatch`, `AeadVec`, `AesGcmApi`, `GcmKey`, `GcmState`,
+  `GcmSealer`, `AesQuicDispatch` and `AesQuic`; `Rind/Mcu/` also takes the portable
   `GcmPanicFree` and `GcmWitnesses`.
 - `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own

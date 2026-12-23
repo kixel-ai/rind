@@ -79,8 +79,8 @@ described next, leaving out the lines between its `armv7` markers and taking
 its `portable` ones. What remains is the `Portable` tier over that target's
 own GHASH: the 64-bit word product of `GhashWide.lean` and `GhashNohw.lean`
 from x86_64, or the 32-bit Karatsuba one of `Rind/Armv7/GhashNohw.lean`, each
-under the shared `GhashFold.lean`. `AeadDispatch`, `AesGcmApi` and `GcmKey`
-are x86_64's above it. Nothing here calls assembly, so the lengths need no
+under the shared `GhashFold.lean`. `AeadDispatch`, `AesGcmApi`, `GcmKey`
+and the incremental `GcmSealer` are x86_64's above it. Nothing here calls assembly, so the lengths need no
 2^32 bound and [the spec tests](hand-models.md#run-against-the-compiled-rust) run the
 dispatch models. `Rind/Portable/GcmPanicFree.lean` adds that opening never
 panics, and `Rind/Portable/GcmWitnesses.lean` applies each theorem to a
@@ -112,9 +112,9 @@ return, `aes_gcm_new_spec` keys the crypto extension's `Arm`, NEON's, or
 and `aes_gcm_decrypt_any_spec` state `AesGcm`'s API against Vale's
 `gcm_encrypt_LE` and `gcm_decrypt_LE` under x86_64's names, refusing the
 lengths x86_64's refuse with `WrongLength`, so
-`Rind/Armv7/AesGcmApi.lean` and `Rind/Armv7/GcmKey.lean`, which
-`admin/prove` writes from x86_64's, prove the AEAD API's `Key` and
-`aead::gcm::Key` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
+`Rind/Armv7/{AesGcmApi,GcmKey,GcmSealer}.lean`, which
+`admin/prove` writes from x86_64's, prove the AEAD API's `Key`,
+`aead::gcm::Key` and `Sealer` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
 model. The GHASH routines take their input's length in 32 bits, so armv7's
 theorems take AAD, and an IV that is not 12 bytes, under 2^32 bytes, as
 every slice on a 32-bit target is but Lean's `usize` does not say. The message

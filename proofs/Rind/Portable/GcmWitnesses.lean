@@ -2,6 +2,7 @@ module
 public import Rind.Portable.AesScheduleWitnesses
 public import Rind.Portable.AesQuic
 public import Rind.Portable.GcmPanicFree
+public import Rind.Portable.GcmSealer
 @[expose] public section
 
 /-!
@@ -63,6 +64,9 @@ theorem gcmDecryptAny (h : Entry) (held : Held) : hypotheses_of% aes_gcm_decrypt
 
 theorem keyNew (h : RunsAesGcm) : hypotheses_of% aes_gcm_new :=
   ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, trivial⟩
+
+theorem keySealer (h : RunsAesGcm) : hypotheses_of% aes_gcm_sealer :=
+  ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, nonce, data, [data], trivial⟩
 
 theorem keySeal (h : Entry) : hypotheses_of% aes_gcm_seal := by
   obtain ⟨k, hk⟩ := keyReady

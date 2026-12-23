@@ -287,6 +287,9 @@ proofs/Rind/Portable/GhashFold.lean
 proofs/Rind/Portable/AesGcm.lean
 proofs/Rind/Portable/AesGcmApi.lean
 proofs/Rind/Portable/GcmKey.lean
+proofs/Rind/Portable/GcmBackend.lean
+proofs/Rind/Portable/GcmState.lean
+proofs/Rind/Portable/GcmSealer.lean
 proofs/Rind/Portable/AeadDispatch.lean
 proofs/Rind/Portable/AeadVec.lean
 proofs/Rind/Portable/AesQuicDispatch.lean
@@ -344,6 +347,9 @@ proofs/Rind/Mcu/GhashFold.lean
 proofs/Rind/Mcu/AesGcm.lean
 proofs/Rind/Mcu/AesGcmApi.lean
 proofs/Rind/Mcu/GcmKey.lean
+proofs/Rind/Mcu/GcmBackend.lean
+proofs/Rind/Mcu/GcmState.lean
+proofs/Rind/Mcu/GcmSealer.lean
 proofs/Rind/Mcu/GcmPanicFree.lean
 proofs/Rind/Mcu/GcmWitnesses.lean
 proofs/Rind/Mcu/AesQuicDispatch.lean
@@ -641,6 +647,8 @@ proofs/Rind/Armv7/AeadVec.lean
 proofs/Rind/Armv7/AesGcmApi.lean
 proofs/Rind/Armv7/AesModesApi.lean
 proofs/Rind/Armv7/GcmKey.lean
+proofs/Rind/Armv7/GcmState.lean
+proofs/Rind/Armv7/GcmSealer.lean
 patch/*/Cargo.lock
 __pycache__/
 site/node_modules/

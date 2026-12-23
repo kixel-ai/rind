@@ -2,6 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.PanicFree
 public import Rind.Armv7.AesQuicDispatch
+public import Rind.Armv7.GcmSealer
 @[expose] public section
 open rind.armv7.symmetric rind.armv7.aes rind.armv7.chacha20
 
@@ -51,6 +52,9 @@ theorem aesGcmDecryptAny (h : HwChecks) (held : Held) : hypotheses_of% aes_gcm_d
 
 theorem aesGcmNew (h : RunsAesGcm) : hypotheses_of% aes_gcm_new :=
   ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, trivial⟩
+
+theorem aesGcmSealer (h : RunsAesGcm) : hypotheses_of% aes_gcm_sealer :=
+  ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, nonce, data, by decide, [data], trivial⟩
 
 theorem gcmNew (h : RunsAesGcm) : hypotheses_of% gcm_key_new :=
   ⟨h, cipher.AES_128, .AES_128, .inl ⟨rfl, rfl⟩, .Full, data, trivial⟩

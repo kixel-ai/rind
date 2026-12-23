@@ -94,7 +94,8 @@ some code with other targets.
   backend's translation. `Rind/Portable/AesModesApi.lean` proves
   [the AES block, CTR and CBC APIs](aes.md#aes-block-header-protection-ctr-cbc-and-key-wrap)
   above them. `AesQuic`, `AesGcmApi` and `GcmKey` prove AES header
-  protection and one-shot AES-GCM.
+  protection and one-shot AES-GCM, and `GcmSealer`
+  [incremental AES-GCM](aes-gcm.md).
   [Key wrap](/quest/m3/verified/aes-portable.md) still needs a proof.
 - P-256, P-384 and P-521 still need proofs for the 64-bit portable
   implementation. [The armv7 proofs](../Rind/Armv7/Nist/) cover the 32-bit
