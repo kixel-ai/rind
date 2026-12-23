@@ -106,6 +106,8 @@ if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 from lean_dependencies import read_summary, theorem_roots
 
+import hol_replays
+
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
 # destination where it isn't the name, and `note` describes the machine in the
 # report. A host with
@@ -1854,6 +1856,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
         tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         fail(f"{shown_path(path)}: {error}")
+    check_replays(entries, path)
     proof_url = f"https://github.com/{REPO}/blob/main/"
     for i, e in enumerate(entries, 1):
         if e["library"] == "rind" and e["link"].startswith(proof_url + "proofs/"):
@@ -1865,6 +1868,13 @@ def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
                 if why := reasons[name]:
                     fail(f"{shown_path(path)}: entry {i}: {name} reaches {why}, mark it assumed with a note")
     return entries
+
+
+def check_replays(entries, path):
+    """Refuse a ✓ on an upstream HOL Light theorem whose proof
+    `admin/prove hol-light` has no record of running on this checkout."""
+    if refused := hol_replays.refusals(entries):
+        fail("\n".join(f"{shown_path(path)}: {why}" for why in refused))
 
 
 @functools.cache

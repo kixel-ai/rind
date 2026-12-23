@@ -166,8 +166,9 @@ vectors the spec passes.
 - For `Rind/X86_64/Generated/S2n*.lean` and their AArch64 counterparts,
   the [generator's rules](generated-axioms.md#generated-axioms). These trust that loading an
   upstream proof file with `prove` admitting each goal prints the statement
-  upstream proves. For rind's own proofs, the real proof run checks the
-  printed statements. Both rely on the TOML vocabulary, the conjuncts
+  upstream proves, and that upstream's CI proves it. For rind's own proofs, and
+  the [upstream ones a ✓ rests on](hol-light.md#replayed-upstream-proofs), the
+  real proof run checks the statements instead. All rely on the TOML vocabulary, the conjuncts
   `DROPPED` lists, the Rust binding and the frame check.
 - For the axioms in `Rind/Armv7/Generated/{HolLight,Aes,RsaMont}.lean`, the AArch32
   binding, `DROPPED` and frame rules and the vocabulary of

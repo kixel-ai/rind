@@ -74,8 +74,10 @@ The x86_64 and AArch64 rules rely on the following.
   so it parses and type-checks every statement as the real proof does,
   without the proof's run time, and prints each cited theorem's conclusion as
   JSON, fully parenthesized and typed, with the frame's ABI abbreviations
-  rewritten to their definitions. Whether the statement is proven stays with
-  upstream's published proof. Each object a proof file asserts its bytes
+  rewritten to their definitions. That proves nothing, so whether a statement
+  is proven stays with upstream's published proof, except for each axiom a ✓ in
+  `benchmarks/verified.toml` reaches, whose proof [runs
+  here](hol-light.md#replayed-upstream-proofs). Each object a proof file asserts its bytes
   against is assembled from the fork's source, so `define_assert_from_elf`
   checks the bytes as in s2n-bignum's own build. A cited file must be the one
   `admin/prove-bytes` checks the wrapper's block against, unchanged from

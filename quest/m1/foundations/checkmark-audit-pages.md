@@ -25,7 +25,6 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ generate a dedic
 
 - [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - defines the `HUMAN_REVIEWED_FOUNDATIONS` schema and verbatim export consumed here
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - supplies the replay commit SHA and stale/demotion metadata shown on each page
-- [Rerun upstream HOL Light proofs for every HOL axiom under ✓](/quest/m1/foundations/rerun-upstream-hol-proofs.md) - supplies the local HOL Light replay status shown on each page
 
 ## Related
 

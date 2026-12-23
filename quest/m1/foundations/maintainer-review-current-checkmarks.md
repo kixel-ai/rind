@@ -12,7 +12,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ split immediate 
 
 - Print the exact statement/axiom transitive closure of `aarch64 x25519-ecdh`, `aarch64 sha3`, `x86_64 sha3`, and `portable sha3` using `admin/lean_dependencies.py` once statement-level classification and `HUMAN_REVIEWED_FOUNDATIONS` land.
 - Open a bot-authored PR populating `HUMAN_REVIEWED_FOUNDATIONS` with the verified reviewer (`@kixelated`), review date, upstream links/pins, and transitive-closure SHA-256 digests for every non-upstream Lean item in those four closures.
-- Have `@kixelated` inspect each declaration against its upstream theorem/spec/Rust source, approve the bot-opened PR, confirm GitHub rulesets enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass (following `repo-settings`), and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, and `docs/benchmarks.md` (keeping compatible with [rerun-upstream-hol-proofs](/quest/m1/foundations/rerun-upstream-hol-proofs.md)).
+- Have `@kixelated` inspect each declaration against its upstream theorem/spec/Rust source, approve the bot-opened PR, confirm GitHub rulesets enforce `.github/CODEOWNERS` on trust-boundary paths with no queue-App bypass (following `repo-settings`), and refresh `benchmarks/lean-proofs.json`, `benchmarks/verified.toml`, and `docs/benchmarks.md` (keeping compatible with [replayed upstream proofs](/proofs/docs/hol-light.md#replayed-upstream-proofs)).
 
 ## Role
 
@@ -29,6 +29,5 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ split immediate 
 
 ## Related
 
-- [Rerun upstream HOL Light proofs for every HOL axiom under ✓](/quest/m1/foundations/rerun-upstream-hol-proofs.md) - replays the six upstream HOL Light proofs locally
 - [Generate readable per-✓ audit pages on the website](/quest/m1/foundations/checkmark-audit-pages.md) - renders these signed declarations verbatim on `rind.kixel.me`
 - [Maintainer reviews and hash-pins the eligible tiny specs and minimal ABI axioms](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - covers the post-quarantine wave

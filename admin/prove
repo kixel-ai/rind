@@ -35,8 +35,9 @@
 # `quotes`, which `lean` and a run of everything include, checks offline that
 # the seven Vale, SAW, and NSym axioms' docstrings quote those excerpts and
 # that the Rust wrappers call the routines they bind. `hol-light <arch>`
-# checks only that target's HOL Light proofs, rind's own and the routine
-# proofs rind's fork of s2n-bignum changes, so CI runs each target in its
+# checks only that target's HOL Light proofs, rind's own, the upstream ones a
+# ✓ in `benchmarks/verified.toml` rests on, named `upstream_<proof>`, and the
+# routine proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job, in parallel across this host's CPUs, as `hol_light` below
 # describes. Given proofs, such as `admin/prove hol-light x86_64
 # aes_hw_cbc_encrypt`, it checks only those and the proofs that load them. `--fast`
@@ -1024,8 +1025,8 @@ result_inputs() {
         arch=${job#hol-light-}
         helpers+=(release jobs_fitting "${asm[@]}" asm_function asm_routine routine_symbol source_aligned
             hol_light hol_light_due hol_light_passed hol_light_stems hol_light_sandbox hol_light_batch
-            hol_light_fork hol_light_objects)
-        paths+=(admin/prove-fork-dependents admin/hol-axioms admin/hol-axioms.ml)
+            hol_light_fork hol_light_objects s2n_object s2n_objects)
+        paths+=(admin/prove-fork-dependents admin/hol-axioms{,.ml,-x86.ml} admin/hol_replays.py)
         echo "${hol_light_base[$arch]}"
         for kind in hol_light_proofs hol_light_data hol_light_reads; do
             local -n entries=$kind
@@ -1046,7 +1047,7 @@ result_inputs() {
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
             admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
-            helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile)
+            helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
@@ -1122,23 +1123,36 @@ done <proofs/hol-light/objects.txt
 # error or an axiom beyond HOL Light's. The child runs in a directory holding
 # only the files its proofs declare they read, as `hol_light_sandbox`
 # describes, so the unit's key, which hashes them, is complete. Units start
-# in `objects.txt`'s order, which lists the slowest first. For each unit that
+# in `objects.txt`'s order, which lists the slowest first, after the upstream
+# ones. For each unit that
 # passes, the run writes its key to `$out/keys/hol-light-<arch>.d/<unit>`,
 # and `--fast` skips a unit whose file there holds its current key, as the
 # prove workflow restores them from main's last pass. The fork's own proofs
 # are one more unit, `s2n-bignum`. Given proofs, it checks only the units
 # holding them and writes no target key.
+#
+# Each upstream proof a ✓ rests on is a unit too, `upstream_<proof>`.
+# `admin/hol_replays.py` writes it, with the evidence a pass gives, which its
+# key hashes, and checks what it proved against the committed Lean axioms. Its
+# child reads the objects assembled from the fork. A run fails, once every
+# proof has passed, if `benchmarks/hol-replays.json` lacks the evidence of one,
+# whether it passed now or before.
 hol_light() {
-    local dir=$out/hol-light arches arch stems unit name members units run passed status snapshot inputs
+    local dir=$out/hol-light arches arch stems unit name members units run passed upstream evidence=() status snapshot inputs obj
     local -A snapshot_units
     hold hol-light
     hold scratch
     rm -rf "$dir"
     mkdir -p "$dir/generated"
-    cp admin/hol-axioms.ml "$dir/generated/"
-    arches=${hol_light_arch:-$(printf '%s\n' "${hol_light_proofs[@]}" | cut -d' ' -f1 | sort -u)}
+    cp admin/hol-axioms{,-x86}.ml "$dir/generated/"
+    arches=${hol_light_arch:-aarch64 armv7 x86_64}
     for arch in $arches; do
+        mkdir "$dir/generated/$arch"
         admin/hol-axioms rind-program "$dir/generated" "$arch"
+        python3 -B admin/hol_replays.py program "$dir/generated" "$arch" >"$dir/$arch-upstream.txt"
+        while read -r name; do
+            hol_light_proofs=("$arch $name.ml" "${hol_light_proofs[@]}")
+        done <"$dir/$arch-upstream.txt"
         hol_light_objects "$arch" "$dir/$arch"
     done
     release scratch
@@ -1156,13 +1170,21 @@ hol_light() {
             unit=${members[0]}
             hol_light_sandbox "$dir/$arch-run/$unit" "$arch" "${members[@]}"
             inputs=()
-            for name in "${members[@]}"; do
-                if [[ -f $dir/generated/$arch/$name.ml ]]; then
-                    inputs=("${snapshot[@]}")
-                    snapshot_units[$unit]=1
-                    break
-                fi
-            done
+            if [[ $unit == upstream_* ]]; then
+                inputs=("$dir/generated/$arch/$unit.json")
+                for obj in $(s2n_objects "$dir/$arch-units/$unit.ml"); do
+                    s2n_object "$dir" "$obj"
+                    install -Dm644 "$dir/$obj" "$dir/$arch-run/$unit/$obj"
+                done
+            else
+                for name in "${members[@]}"; do
+                    if [[ -f $dir/generated/$arch/$name.ml ]]; then
+                        inputs=("${snapshot[@]}")
+                        snapshot_units[$unit]=1
+                        break
+                    fi
+                done
+            fi
             result_hash "$dir/$arch-keys/$unit" "hol-light-$arch-$unit" "$dir/$arch-units/$unit.ml" "$dir/$arch-run/$unit" "${inputs[@]}"
             if ((${#hol_light_only[@]} == 0)); then
                 units+=("$unit")
@@ -1177,13 +1199,13 @@ hol_light() {
         done <"$dir/$arch-units.txt"
         for name in "${hol_light_only[@]}"; do
             if ! grep -qw -- "$name" "$dir/$arch-units.txt"; then
-                echo "admin/prove: objects.txt lists no $arch proof $name" >&2
+                echo "admin/prove: no $arch proof $name in objects.txt or, as upstream_<proof>, under a ✓" >&2
                 return 2
             fi
         done
         result_hash "$dir/$arch-keys/s2n-bignum" "hol-light-$arch-s2n-bignum"
         if ((${#hol_light_only[@]} == 0)); then
-            result_key "hol-light-$arch" "$dir/$arch-units" "$dir/$arch" "${snapshot[@]}"
+            result_key "hol-light-$arch" "$dir/$arch-units" "$dir/$arch" "$dir/generated/$arch" "${snapshot[@]}"
         fi
         [[ -z $key_only ]] || continue
         mkdir -p "$out/keys/hol-light-$arch.d"
@@ -1200,6 +1222,7 @@ hol_light() {
         fi
         run=()
         for unit in "${units[@]}"; do
+            [[ $unit != upstream_* ]] || evidence+=("$dir/generated/$arch/$unit.json")
             if hol_light_due "$arch" "$unit"; then
                 run+=("$unit")
             fi
@@ -1211,11 +1234,13 @@ hol_light() {
         status=0
         hol_light_batch run "$dir" "$arch" "${run[@]}" || status=$?
         ((status != 3)) || return "$status"
-        passed=()
+        passed=() upstream=()
         for unit in "${run[@]}"; do
             if [[ -f $dir/$arch-batch/logs/$unit.log ]]; then
                 if [[ ${snapshot_units[$unit]:-} ]]; then
                     passed+=("$unit")
+                elif [[ $unit == upstream_* ]]; then
+                    upstream+=("$unit")
                 else
                     hol_light_passed "$arch" "$unit"
                 fi
@@ -1226,10 +1251,15 @@ hol_light() {
         for unit in "${passed[@]}"; do
             hol_light_passed "$arch" "$unit"
         done
+        python3 -B admin/hol_replays.py check "$dir" "$arch" "${upstream[@]}" || return
+        for unit in "${upstream[@]}"; do
+            hol_light_passed "$arch" "$unit"
+        done
         if ((status)); then
             return "$status"
         fi
     done
+    python3 -B admin/hol_replays.py record "$dir" "${evidence[@]}"
     release hol-light
 }
 
@@ -1413,10 +1443,11 @@ for name in names:
     sources.append((name, write_plugin(name, dir / f"{arch}-run" / name, suffix)))
 # An object file that exists, which the canary's empty directory lacks.
 canary_dir = dir / f"{arch}-run" / "canary"
-(canary_dir / arch).mkdir(parents=True)
-undeclared = sorted(p.name for p in (dir / arch).iterdir())[0]
+canary_dir.mkdir(parents=True)
+undeclared = next(p.relative_to(dir).as_posix() for sub in (arch, "arm") for p in sorted((dir / sub).rglob("*")) if p.is_file())
+(canary_dir / undeclared).parent.mkdir(parents=True)
 canaries = {
-    "canary_read": ("No such file or directory", f"let _ = open_in_bin {ocaml_string(f'{arch}/{undeclared}')};;".encode()),
+    "canary_read": ("No such file or directory", f"let _ = open_in_bin {ocaml_string(undeclared)};;".encode()),
     "canary_axiom": ("check_axioms: [", b"let _ = new_axiom `F`;;"),
 }
 for name, (_, body) in canaries.items():
@@ -3061,7 +3092,7 @@ hol_axioms() {
     system=$(nix eval --impure --raw --expr builtins.currentSystem)
     common=$({
         nix eval --raw ".#devShells.$system.hol-light.drvPath"
-        declare -f hol_axioms_print hol_light_compile
+        declare -f hol_axioms_print hol_light_compile s2n_object s2n_objects
         files_hash thirdparty/s2n-bignum
     })
     for source in "$dir"/axioms_*.ml; do
@@ -3127,31 +3158,45 @@ hol_axioms() {
     echo "admin/prove: HOL Light statements printed in $((start - begin)) s, checked in $((SECONDS - start)) s" >&2
 }
 
-# Assembles each s2n-bignum object `$1/$2-inlined.ml` reads from its source,
-# as s2n-bignum's Makefile does, `.obj` with Windows's ABI, so
-# `define_assert_from_elf` checks the bytes its proof lists, then compiles and
-# runs the program `$2` in `$1` and puts its `statements.json` in its cache
-# directory.
+# Prints the s2n-bignum objects the HOL Light program `$1` names, one to a line.
+s2n_objects() {
+    grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$1" | tr -d '"' | sort -u
+}
+
+# Assembles s2n-bignum's object `$2` into `$1` from the fork's source, as its
+# Makefile does, `.obj` with Windows's ABI, so `define_assert_from_elf` checks
+# the bytes its proof lists.
+s2n_object() {
+    local dir=$1 obj=$2 abi=0
+    mkdir -p "$dir/$(dirname "$obj")"
+    if [[ $obj == arm/* ]]; then
+        aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
+            aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj"
+    else
+        [[ $obj != *.obj ]] || abi=1
+        x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
+            x86_64-linux-gnu-as -o "$dir/$obj"
+    fi
+}
+
+# Assembles each object the program `$1/$2-inlined.ml` names, then compiles
+# and runs it in `$1` and puts its `statements.json` in its cache directory.
 hol_axioms_print() {
-    local dir=$1 name=$2 obj abi arch='x86|arm' start compiled
-    # Some proof comments quote another project's object paths.
-    [[ $name != *_mlkem_native ]] || arch=${name#axioms_}
-    arch=${arch%_mlkem_native}
-    for obj in $(grep -oE '"('"$arch"')/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
-        mkdir -p "$dir/$(dirname "$obj")"
-        if [[ $obj == x86_64/* || $obj == aarch64/* ]]; then
+    local dir=$1 name=$2 obj arch start compiled
+    if [[ $name == *_mlkem_native ]]; then
+        # Some proof comments quote another project's object paths.
+        arch=${name#axioms_}
+        arch=${arch%_mlkem_native}
+        for obj in $(grep -oE '"('"$arch"')/[A-Za-z0-9_/]+\.o"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
+            mkdir -p "$dir/$(dirname "$obj")"
             "$arch-linux-gnu-cpp" ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
                 "$arch-linux-gnu-as" -o "$dir/$obj" || return
-        elif [[ $obj == arm/* ]]; then
-            aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
-                aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
-        else
-            abi=0
-            [[ $obj != *.obj ]] || abi=1
-            x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
-                x86_64-linux-gnu-as -o "$dir/$obj" || return
-        fi
-    done
+        done
+    else
+        for obj in $(s2n_objects "$dir/$name-inlined.ml"); do
+            s2n_object "$dir" "$obj" || return
+        done
+    fi
     start=$SECONDS
     hol_light_compile "$dir" "$name" || return
     compiled=$SECONDS
