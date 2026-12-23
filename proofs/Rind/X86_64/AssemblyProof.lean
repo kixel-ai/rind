@@ -1,8 +1,6 @@
 module
-public import Rind.MlDsaCall
 public import Rind.X86_64.Abi
 public import Rind.X86_64.CompareBridge
-public import Rind.X86_64.MlDsaPointBridge
 public import Rind.X86_64.MontNohwProof
 public import Rind.X86_64.Mulx4xProof
 public import Rind.X86_64.Sqr8xInternal

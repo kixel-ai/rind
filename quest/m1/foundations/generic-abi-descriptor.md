@@ -2,40 +2,46 @@
 
 ## Goal
 
-Collapse Rind's **35 bespoke `*Binding.lean` files (2,515 LOC)**—plus the pure calling-convention boilerplate in `*Layout.lean` and `Generated/AssemblyLinked.lean` that only those bindings use—into **one small generic declarative calling-convention descriptor per architecture** (`SysV` for x86_64 and `Aapcs64` for AArch64, ~100 trusted LOC each), with per-argument and per-symbol alignment and kernel-checked generic `entry_satisfiable` and `output_satisfiable` theorems proven **once** for every valid descriptor (whose padded stack, buffer, and symbol-table layout fits below `2^64`), so per-routine ABI review scales O(1) (~5 lines per routine, checked mechanically against Rust `extern "C"` / `asm_call!`) and `#2552`-class vacuous ABI axioms become unrepresentable by construction.
+Replace Rind's **34 remaining hand-written `*Binding.lean` files (2,528 lines: 19 for x86_64, 15 for AArch64)** with descriptions that `admin/assembly-wrapper-bindings` writes from the Rust, under **one small trusted rule per architecture**: `proofs/Rind/X86_64/SysV.lean`, which exists, and a matching `Aapcs64`. Each rule proves once that every description has an entry state and a result, so no call axiom built on it can be vacuous ([#2552](https://github.com/kixel-ai/rind/issues/2552)), and reviewing a routine means reading about eight generated lines.
 
-Non-goals: deleting non-ABI proof, math, instruction-word, or Sail-adapter modules that happen to be named `*Layout.lean` (such as `MlKemLayout.lean`, `VpaesLayout.lean`, `Sha1Layout.lean`, or `Sail*Layout.lean`), migrating `Generated/VgLinked.lean` (handled as VG families move off bespoke contracts in [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md)), rewriting existing assembly correctness proofs (each routine keeps a kernel-checked bridge lemma `GenericEntry → ExistingEntry`), or blocking [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md) from closing [#2552](https://github.com/kixel-ai/rind/issues/2552) immediately while bindings migrate.
+Non-goals: deleting non-ABI proof, math, instruction-word, or Sail-adapter modules that happen to be named `*Layout.lean` (such as `MlKemLayout.lean`, `VpaesLayout.lean`, `Sha1Layout.lean`, or `Sail*Layout.lean`), migrating `Generated/VgLinked.lean` (handled as VG families move off bespoke contracts in [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md)), rewriting existing assembly correctness proofs (each routine keeps a kernel-checked bridge lemma from the generic `Entry` to its own), or blocking [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md).
 
 ## Plan
 
-Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit, validated by throwaway Lean 4.36 spike on `azure-x64`): ✅ replace the 35 bespoke `*Binding.lean` files with one generic System V / AAPCS64 calling-convention descriptor per architecture (`CallDesc` + generic `Entry`/`Frame`/`Output` + generic `entry_satisfiable` and `output_satisfiable` theorems) and explicitly add ABI bindings to `AGENTS.md`'s rule to minimize the unverified/trusted Lean TCB (rejected: continuing to add bespoke ~70-line `*Binding.lean` files per routine family).
+Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ replace the bespoke `*Binding.lean` files with one generic calling-convention descriptor per architecture, and count ABI bindings under `AGENTS.md`'s rule to minimize the trusted base (rejected: continuing to add bespoke ~70-line `*Binding.lean` files per routine family).
 
-Observed spike results on `azure-x64` (Lean 4.36, zero `sorry`, `[propext, Quot.sound]` only):
-- Unaligned prototype System V descriptor (`CallDesc` + `Entry`/`Frame`/`OutputMut`) was ~75 trusted LOC; `entry_satisfiable` and `output_satisfiable` proved once for all routines fitting below `2^64`.
-- `copy_row` shrank from `CopyRowBinding.lean` (49 LOC) + `CopyRowLinked` to a 5-line `CallDesc`, with `copyRow_implies_real_entry` proving generic `Entry` implies `Rind.X86_64.CopyRow.Entry` with zero changes to the assembly proof, and `issue_2552_rejected` showing `#2552`'s broken bounds cannot construct a `CallDesc`.
-- Repo-wide audit of all 35 `*Binding.lean` files (2,515 LOC): 17/35 (856 LOC) use buffer/scalar args (several requiring 16/32-byte pointer alignment such as `MlDsaPointBinding`, `Argon2*Binding`, `Power5Binding`), +11/35 (895 LOC) also use read-only constant tables with alignment (e.g., `OnePassBinding` 32-byte, `RsazBinding` 32-byte), and the remaining 7/35 (764 LOC) are flat `repr(C)` structs (`AES_KEY`, `PmullTable`, `Data`) that lower to aligned fixed-length byte buffers.
+**What exists.** `SysV.lean` (111 lines) defines `Layout`, `Arg`, `CallDesc`, `Entry`, `Frame` and `Output`. `SysVLayout.lean` holds the size facts a description needs, `SysVProof.lean` proves `entry_satisfiable` and `output_satisfiable`, and `Abi.lean` may import only the first (`admin/vg-bridges --imports`). `CopyRow` and `MlDsaPoint` use them, `admin/test-hol-axioms.lean` checks that #2552's impossible calls have no description, and `admin/prove-bytes-test` checks that a changed Rust signature changes the description or is refused.
 
-- **Core generic ABI modules (one per architecture, under `proofs/Foundations/` once quarantined):**
-  - Define `Arg` (`mutBuf (bytes) (align := 1)`, `roBuf (bytes) (align := 1)`, `imm`, plus optional in-place alias mode where a routine permits `in == out`), `Sym` (`name`, `bytes`, `align := 1` for read-only constant tables), and `Ret` (`mutArg i`, `pairMut i j`, `u64Reg`, `boolZeroReg`).
-  - Define `CallDesc` enforcing register count (`≤6` SysV / `≤8` AAPCS64), valid power-of-two alignments (`align ≥ 1`, dividing address placement), and a **padded total size bound** covering stack alignment, every buffer's alignment padding + byte length, and every symbol table's alignment padding + byte length (`paddedTotal stackBytes args syms < 2^64`), so adding alignment never breaks linear placement or reintroduces `#2552`-style unsatisfiability.
-  - Define generic `Entry` (including `(ptr.toNat % align = 0)` for every aligned buffer and symbol table), `Frame` (SysV / AAPCS64 callee-saved GPRs + vector regs + `abi.Outside` of stack and writable buffers), and `Output` directly from `CallDesc`, composing cleanly over `SailRun`/`SailBlock`, and over `CallsRun`, whose states also hold the image and machine, for functions that call others such as `Vpaes` ([armpilot-discharge-vg](/quest/m1/foundations/armpilot-discharge-vg.md)) and `Kraken` ([x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md)) so migrating bindings never regresses ISA grounding.
-  - Prove once per architecture:
-    1. `entry_satisfiable (d : CallDesc) : ∃ s, Entry d s` (using aligned linear placement via `roundUp`)
-    2. `output_satisfiable (d : CallDesc) (s u) : Entry d s → Frame d s u → ∃ r, Output d s u r`
-  - Add negative tests confirming `#2552`'s broken bounds (`8 * z.length < 2^64`, `8 * table.length < 2^64`) and an alignment-padded overflow near `2^64` cannot construct a `CallDesc`.
-- **Mechanical Rust-to-descriptor checking (`admin/assembly-wrapper-bindings`):**
-  - Generate or verify each routine's ~5-line `CallDesc` directly against its Rust `extern "C"` / `asm_call!` signature, buffer mutability, pointer/struct alignment (`align_of` / `#[repr(align(N))]`), slice lengths, return type, and constant-table symbols, replacing bespoke per-family Lean builders.
-- **Incremental migration of all 35 `*Binding.lean` files (sliceable by tier):**
-  - **Tier 1 (17 files, 856 LOC):** buffer/scalar calls (`CopyRow`, `MlDsaPoint`, `Compare`, `PointSelect`, `RsaMont`, `Mix`/`MixAdd`, `MlDsaAcc`, `Keccak*`, `GhashSsse3`, `Power5`, `Sha256x8`, `Argon2*`). Pilot **`CopyRow`** (unaligned) and **`MlDsaPoint`** (four 32-byte aligned pointers) first to prove both unaligned and aligned bridge ergonomics end-to-end.
-  - **Tier 2 (11 files, 895 LOC):** aligned `syms` support and migration of `Sha1`, `Sha256*`, `Sha2`, `Affine`, `Argon2{Avx2,Ssse3}`, `ChaCha20Ssse3`, `OnePass`, `Rsaz`.
-  - **Tier 3 (7 files, 764 LOC):** lower flat `repr(C)` struct arguments (`AES_KEY`, `PmullTable`, `Data`) to aligned fixed-size byte-buffer views and migrate `GhashPmull`, `Vpaes`, `VaesInit`, `AesGcm192`, `AesCbcVaes`, `ChaCha20Poly1305`.
-  - Delete each retired `*Binding.lean` file (and any calling-convention-only `*Layout.lean` helper that becomes unused) as its family migrates; keep non-ABI proof/math/word `*Layout.lean` modules intact, and keep each routine's `GenericEntry → ExistingEntry` bridge lemma in proof space outside the trusted statement closure.
-- **Validation:**
-  - `admin/prove lean --changed`, `admin/ledger check`, and `just ci`, verifying all 35 `*Binding.lean` files (2,515 LOC) are replaced by the two generic calling-convention modules (~100 trusted LOC per arch) plus ~5-line mechanically checked descriptors.
+**What the two pilots showed:**
+- **System V does not cover every x86_64 call.** `MlDsaPoint`, `MixAdd`, `Compare`, `KeccakPermute`, `KeccakStore` and `Sha256x8` are inline `asm!` blocks, where Rust relies on every register the block does not list. One rule serves both kinds because a description names each argument's register and the clobbers.
+- **The rule is paid for once.** For the pilots' five calls, trusted code went from 112 lines to 103, and its hand-written part from 89 to 53. Each further call adds 8 to 11 generated lines. The AArch64 rule costs about 55 lines again.
+- **The bridges are the work, not the descriptions.** `copyRow.bridge` is about 30 lines and `MlDsaPointBridge.lean` about 200 for four calls. Reuse `read_le` and `flatMap_le` from `SysVProof.lean`.
+- **`Frame` asks for all of MXCSR**, though System V keeps only its control bits. `mxcsr.kept` in `Mxcsr.lean` proves it for a program that never writes MXCSR. A routine that sets status flags (check `Sha2`, whose proof gives only the control bits) needs a flag in the description.
+- **Constant time is stated by hand.** `#assembly_axiom` checks it for the calls it generates. `AssemblyBoundary.lean` refuses a described call without a constant-time theorem, but a person still reads which registers that theorem calls public. Generating it needs a secrecy flag per argument.
+
+**Slices, each its own PR.** Extend the rule only by what the slice's calls need, and keep each feature a field that defaults to the strictest reading.
+
+| Slice | Size | Files (lines) | What the rule still lacks |
+|---|---|---|---|
+| x86_64 inline blocks: `MixAdd`, `KeccakPermute`, `KeccakStore`, `Sha256x8`, `Compare` | M | 5 (196) | vector clobbers other than exactly `zmm0`–`zmm15`, vector arguments, a result in a register |
+| x86_64 functions: `GhashSsse3`, `Argon2Avx512`, `RsaMont`, `Power5` | L | 4 (291) | the return address the code may read at `rsp`, a pointer to a local (`&n0`), a status in `rax`. `Power5` also takes a seventh argument on the stack and its input in place |
+| x86_64 constant tables: `Affine`, `OnePass`, `ChaCha20Ssse3`, `Sha2`, `Rsaz`, `Argon2Avx2`, `Argon2Ssse3` | L | 7 (600) | aligned symbols, one buffer passed twice, 32-bit immediates. `OnePass` returns a `u128` beside its buffer, and `ChaCha20Ssse3` is a graph program, so `CallDesc.call` must be generic in the code |
+| x86_64 keys: `VaesInit`, `AesCbcVaes`, `Vpaes` | M | 3 (309) | `Layout` for key structs and schedules, scratch the caller does not see |
+| `Aapcs64`, with `PointSelect` and `MlDsaAcc` as pilots | L | 2 (95) | the whole rule: `x29`, the link register, `v8`–`v15`'s low halves, and both `abi.Call` and `SailCall` semantics. `SailRun` holds vacuously of a state no loaded machine represents, so the rule must also prove that one exists, as `AesGcm8x192Witness.lean` and `VpaesWitness.lean` do |
+| AArch64 scalars: `Compare`, `Mix`, `RsaMont`, `Argon2` | M | 4 (170) | register results, a pointer to a local |
+| AArch64 hashes: `Sha1`, `Sha256Scalar`, `Sha256Hw`, `Sha256x4` | L | 4 (295) | symbols reached through relocations, slices that share a length |
+| AArch64 AEADs: `GhashPmull`, `AesGcm192`, `AesGcmShort`, `ChaCha20Poly1305`, `Vpaes` | L | 5 (572) | one buffer passed twice, a `u128` in `x0` and `x1`, the `repr(C)` `Data` block on Rust's stack. `GhashNeon` moves here too, though its calls are in `GhashNeonSail.lean`. `Vpaes` calls helpers, so it runs over `CallsRun`, whose states also hold the image and machine |
+
+- Do the x86_64 slices in table order: each adds features the next one uses. The AArch64 rule can start at any time.
+- Compose over `SailRun`/`SailBlock`/`CallsRun` ([armpilot-discharge-vg](/quest/m1/foundations/armpilot-discharge-vg.md)) and `Kraken` ([x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md)) so that no migrated call loses its ISA grounding.
+- Refuse in `admin/assembly-wrapper-bindings` whatever a description cannot say, and add a refusal case to `CallDescTests`.
+- Delete each retired `*Binding.lean` and any calling-convention-only `*Layout.lean` helper it leaves unused. Give each migrated family its one-line `*_possible` theorem in `AssemblyBoundary.lean`.
+- Report trusted code lines before and after in each PR.
+- Validate with `just prove lean --changed`, `admin/ledger check`, and `just ci`.
 
 ## Role
 
-- advice - designing a minimal, sound calling-convention abstraction across both architectures and all 35 bindings requires careful judgment
+- advice - extending a trusted calling-convention rule without making it wrong or vacuous requires careful judgment
 
 ## Hosts
 
@@ -43,10 +49,10 @@ Observed spike results on `azure-x64` (Lean 4.36, zero `sorry`, `[propext, Quot.
 
 ## Related
 
-- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - closes [#2552](https://github.com/kixel-ai/rind/issues/2552) immediately while bindings migrate
+- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - guards the families that have not moved yet, and closes [#2552](https://github.com/kixel-ai/rind/issues/2552)
 - [Share closed ABI axioms by calling convention and assembly family](/quest/m1/foundations/unify-ffi-axioms.md) - shares closed family call rules that sit directly on top of this generic descriptor
 - [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - records the "minimize untrusted Lean" goal in `AGENTS.md` and supplies the transitive hash-pinning registry
-- [Maintainer reviews and hash-pins the eligible tiny specs and minimal ABI axioms](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs off the two ~100-line generic ABI rules instead of 35 bespoke binding files
+- [Maintainer reviews and hash-pins the eligible tiny specs and minimal ABI axioms](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - signs off the two generic ABI rules instead of the bespoke binding files
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - houses the two generic calling-convention modules under `proofs/Foundations/`
 - [Bind aarch64 AES block, key setup, inversion, CTR and CBC to proven assembly](/quest/m1/foundations/aarch64-aes-assembly-bindings.md) - adopts `CallDesc` rather than authoring a new bespoke binding
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - supplies `SailRun`/`SailBlock`/`CallsRun` semantics composed under `Aapcs64` `CallDesc`

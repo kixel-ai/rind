@@ -179,6 +179,12 @@ vectors the spec passes.
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
   Linux build emits.
+- For the x86_64 row copy and ML-DSA products, `Rind/X86_64/SysV.lean`'s one
+  rule for how Rust enters assembly, what it relies on afterwards and how it
+  reads the result, and `admin/assembly-wrapper-bindings`, which describes each
+  call from its Rust operands. `Rind/X86_64/SysVProof.lean` proves that every
+  description has an entry state and a result, so no such rule is vacuous.
+  The other calls keep the bindings below until they move to it.
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs
   the byte-checked program with the binding's ABI and argument and result
   layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit

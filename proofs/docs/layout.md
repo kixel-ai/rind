@@ -72,8 +72,10 @@
   `Rind/X86_64/Avx512Vectors.lean`, the vectors
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
-  `Rind/X86_64/CopyRowBinding.lean`, which binds the AVX2 row copy's
-  quote-checked Rust wrapper to its proven program;
+  `Rind/X86_64/SysV.lean`, the trusted rule for Rust's calls of x86_64
+  assembly, `Rind/X86_64/SysVLayout.lean`, the size facts a description needs,
+  and `Rind/X86_64/SysVProof.lean`, which proves that every call it describes
+  can happen;
   `Rind/Lanes.lean`, both targets'
   vector lanes and bytes, and
   `Rind/RowSelect.lean`, what both targets' select proofs share.

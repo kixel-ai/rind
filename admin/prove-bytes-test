@@ -239,6 +239,76 @@ done 3>&1
             self.assertEqual((calls & names) - selected - {"result_inputs"}, set(), job)
 
 
+class CallDescTests(unittest.TestCase):
+    """A Rust call is described from its own operands or refused."""
+
+    def setUp(self):
+        self.bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
+
+    def check(self, source, describe, *, refused=(), changed=()):
+        expected = describe(source)
+        self.assertIn(expected, (ROOT / "proofs/Rind/X86_64/Generated/AssemblyLinked.lean").read_text())
+        for old, new in refused:
+            with self.subTest(refused=new):
+                self.assertIn(old, source)
+                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                    describe(source.replace(old, new, 1))
+        for old, new, line in changed:
+            with self.subTest(changed=new):
+                self.assertIn(old, source)
+                description = describe(source.replace(old, new, 1))
+                self.assertNotIn(line, expected)
+                self.assertIn(line, description)
+
+    def test_sysv_function(self):
+        source = (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text()
+        assertion = "    assert!(height.checked_mul(z.len() as u64) == Some(table.len() as u64));\n"
+        self.check(source, lambda text: self.bindings["copy_row"](text).definition("copyRowCall"), refused=[
+            (assertion, ""),
+            ("z: &mut [u64]", "z: &mut [u32]"),
+            ("z: &mut [u64]", "z: &[u64]"),
+            ("z: *mut u64", "z: *const u64"),
+            ("table.as_ptr()", "z.as_ptr()"),
+            ("z.len() as u64, idx) }", "z.len(), idx) }"),
+            ("z.len() as u64, idx) }", "idx) }"),
+            ("_token: super::cpu::HaveAvx2", "_token: ()"),
+            ('extern "sysv64"', 'extern "C"'),
+            ("#[unsafe(naked)]", ""),
+        ], changed=[
+            ("height, z.len() as u64, idx) }", "z.len() as u64, height, idx) }", "(.rcx, .imm height.bv)"),
+        ])
+
+    def test_inline_block(self):
+        path = "rind/src/low/x86_64/mldsa_pointwise.rs"
+        hol = self.bindings["hol"]
+        with tempfile.TemporaryDirectory() as tmp:
+            low = Path(tmp) / "rind/src/low"
+            (low / "x86_64").mkdir(parents=True)
+            (low / "generic").mkdir()
+            (low / "generic/mldsa_poly.rs").symlink_to(ROOT / "rind/src/low/generic/mldsa_poly.rs")
+            table = (ROOT / "rind/src/low/x86_64/mldsa.rs").read_text()
+
+            def describe(text, table=table):
+                (Path(tmp) / path).write_text(text)
+                (low / "x86_64/mldsa.rs").write_text(table)
+                with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
+                    block = hol["Wrapper"]("x86_64", "rind::low::x86_64::mldsa_pointwise::mldsa_pointwise")
+                    return self.bindings["inline_call"](block).definition("l1Call")
+
+            source = (ROOT / path).read_text()
+            self.check(source, describe, refused=[
+                # Every description lets the code change zmm0-15, so Rust must too.
+                ('        out("zmm9") _,\n', ""),
+                ('        out("zmm9") _,\n', '        out("zmm9") _,\n        out("zmm16") _,\n'),
+            ], changed=[
+                ('out("rax") _,', 'out("rax") _,\n        out("r8") _,', "[.r8, .rax, .rcx, .rdi, .rdx, .rsi]"),
+                ('inout("rcx") qdata.0.as_ptr() => _,', 'in("rcx") qdata.0.as_ptr(),', "clobbers := [.rax, .rdi, .rdx, .rsi]"),
+                ("Coeffs<16>", "Coeffs<32>", "(qdata : Std.Array I32 32#usize)"),
+            ])
+            self.assertIn("(bytes qdata) 64)",
+                          describe(source, table.replace("align(32)", "align(64)")))
+
+
 class LeanKeyWrapperTests(unittest.TestCase):
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
         prove = (ROOT / "admin/prove").read_text()
@@ -263,6 +333,8 @@ class LeanKeyWrapperTests(unittest.TestCase):
             arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
             chacha_call = bindings["chacha"](hol)
             permute_call = bindings["keccak_permute"](hol)
+            copy_row_call = bindings["copy_row"](
+                (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
             store_call = bindings["keccak_store"]((ROOT / "rind/src/low/x86_64/sha3_keccak4x_avx2.rs").read_text())
             sha256x8_call = bindings["sha256x8"](hol)
 
@@ -272,7 +344,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
                     out, bindings["rsa_arm"](), sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks,
-                    bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
+                    bindings["pointwise"](hol_mod), copy_row_call, arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     permute_call, store_call, sha256x8_call,
                 )
@@ -281,7 +353,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                     ["bash", "-euo", "pipefail", "-c", f'{rooted_fn}\nrooted_hash "$1"', "_", "assembly-axioms"],
                     cwd=work, text=True,
                 )
-                return (out / "generate-x86_64-axioms.lean").read_text().replace(str(work), "@WORK@"), digest
+                return (out / "X86_64/AssemblyLinked.lean").read_text(), digest
 
             scratch = ROOT / ".tmp"
             scratch.mkdir(exist_ok=True)
@@ -313,7 +385,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                     with patch.dict(hol["Wrapper"].__init__.__globals__, {"ROOT": str(root)}):
                         x86_mut, hash_mut = emit_and_hash(mutated, Path(work))
                     self.assertNotEqual(x86_mut, x86_1)
-                    self.assertIn(".rcx .rsi .rdx .rdi", x86_mut)
+                    self.assertIn("(.rcx, .refMut (bytes c)", x86_mut)
                     self.assertNotEqual(hash_mut, hash_1)
 
 

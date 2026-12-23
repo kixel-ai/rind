@@ -44,25 +44,41 @@ example (z x y : Slice U64) (t : Std.Array U64 32#usize)
       apply bignum_kmul_16_32_unchecked_spec_generated <;> assumption
   trivial
 
--- Two slices under 2^64 bytes need not fit in memory beside the row copy's
--- frame. If the ABI axiom took them, no state would meet the call's entry
--- layout and the axiom would prove `False` (kixel-ai/rind#2552). Bounded by
--- Rust's `isize::MAX`, the same proof links the call, and a state exists.
-example (z table : Slice U64) (height index : U64) (token : low.x86_64.cpu.HaveAvx2)
-    (avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token)) (size : table.length = height.val * z.length)
-    (out : 8 * z.length < 2 ^ 63) (input : 8 * table.length < 2 ^ 63) :
-    ∃ s, (copyRow.call z table height index token).entry s := by
-  have linked : CopyRowLinked (copyRow.call z table height index token) := by
-    apply CopyRowLinked.copyRow <;> first | assumption | omega
-  exact copyRow.exists_entry linked
+/-! No `CallDesc` describes a call that cannot happen. Such a call has no entry
+state, so its ABI axiom would prove `False` (kixel-ai/rind#2552). -/
 
-set_option linter.unusedVariables false in
-example (z table : Slice U64) (height index : U64) (token : low.x86_64.cpu.HaveAvx2)
-    (avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token)) (size : table.length = height.val * z.length)
-    (out : 8 * z.length < 2 ^ 64) (input : 8 * table.length < 2 ^ 64) : True := by
-  fail_if_success
-    have : CopyRowLinked (copyRow.call z table height index token) := by
-      apply CopyRowLinked.copyRow <;> first | assumption | omega
-  trivial
+section
+open sysv
+
+-- Two slices under 2^64 bytes need not fit in memory beside the row copy's frame.
+example (z table : Slice U64) (hz : z.length = 2 ^ 60) (ht : table.length = 2 ^ 60) :
+    8 * z.length < 2 ^ 64 ∧ 8 * table.length < 2 ^ 64 ∧ ∀ d : CallDesc (Slice U64), d.stack = 16 →
+      ∀ rest, d.args ≠ (.rdi, .refMut (bytes z)) :: (.rsi, .ref (bytes table)) :: rest := by
+  refine ⟨by omega, by omega, fun d stack rest args => ?_⟩
+  have fits := d.fits.2
+  simp only [stack, args, Arg.room, List.map_cons, List.sum_cons, slice_length, size_u64] at fits
+  change z.val.length = _ at hz
+  change table.val.length = _ at ht
+  omega
+
+-- 2^64 - 48 bytes and 40 bytes fit in memory, but not both at multiples of 32.
+example {α} [Layout α] (d : CallDesc α) (a b : List (BitVec 8)) (ha : a.length = 2 ^ 64 - 48) (hb : b.length = 40) :
+    d.args ≠ [(.rdi, .refMut a 32), (.rsi, .ref b 32)] := by
+  intro args
+  have fits := d.fits.2
+  simp only [args, Arg.room, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, ha, hb, PNat.val_ofNat] at fits
+  omega
+
+local instance (n : Nat) : Layout {bs : List (BitVec 8) // bs.length = n} := ⟨(·.1)⟩
+example (a b : List (BitVec 8)) (ha : a.length = 2 ^ 64 - 48) (hb : b.length = 40) :
+    ∃ d : CallDesc {bs : List (BitVec 8) // bs.length = a.length}, d.args = [(.rdi, .refMut a), (.rsi, .ref b)] :=
+  ⟨{ args := [(.rdi, .refMut a), (.rsi, .ref b)], clobbers := []
+     fits := by
+      simp only [Arg.room, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, ha, hb, PNat.val_ofNat]
+      omega
+     onto := fun m gpr => ⟨⟨contents m (refMuts [(.rdi, .refMut a), (.rsi, .ref b)] gpr),
+      by simp [refMuts, contents, memoryBytes]⟩, rfl⟩ }, rfl⟩
+
+end
 
 end rind.x86_64

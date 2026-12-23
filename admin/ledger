@@ -513,7 +513,9 @@ def render():
             listed.append((file, f"`{arch}/Abi::{name}`"))
         row("unaudited", "Rust calls to Lean-verified assembly", listed,
                     "Audit each closed family separately on this architecture, including entry layouts, "
-                    "permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. "
+                    "permitted changes and readback"
+                    + (", which `X86_64/SysV` states once for every `CallDesc`" if arch == "X86_64" else "") +
+                    ". Review the manual extern mappings in `Abi` against Rust. "
                     "`admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands "
                     "and program registrations and checks those in `VgLinked` against Rust calls, VG signatures "
                     "and argument placement. Rust quotes pin the quoted source only. The Lean job checks release "

@@ -12,11 +12,13 @@ the 4, 5, or 7 rows of each parameter set, writes the rows' summed pointwise
 products times `2^-32` mod `q`, within `q - 1` in magnitude, when the first
 input's coefficients are within `q - 1` and the second's within `9q - 1`.
 Both targets allow the two shared inputs to overlap.
-The generated ML-DSA accumulation theorems and the x86_64 pointwise product
-instantiate `aapcs64_call.mldsa` or `sysv_x86_64_call.mldsa` in `Rind/<Arch>/Abi.lean`.
-`Generated/AssemblyLinked.lean` uses `assembly_call%` to derive the opaque
-call, registered program, entry, frame and readback from the same `Binding`
-used to check the theorem. Each ABI rule takes a closed relation for one
+The accumulation theorems and the x86_64 pointwise product instantiate
+`aapcs64_call.mldsa` or `sysv_x86_64_call.mldsa` in `Rind/<Arch>/Abi.lean`.
+On aarch64, `Generated/AssemblyLinked.lean` uses `assembly_call%` to derive the
+opaque call, registered program, entry, frame and readback from the same
+`Binding` used to check the theorem. On x86_64 it gives each call a
+`sysv.CallDesc`, which lists the operands and clobbers read from the Rust, and
+`Rind/X86_64/SysV.lean` says what every description means. Each ABI rule takes a closed relation for one
 family on one architecture. Lean follows every constructor of that relation
 when collecting dependencies, so the ML-DSA rule covers all row counts
 without reaching unrelated bindings. The generated VG families and manual
@@ -36,9 +38,10 @@ The AVX2 pointwise product uses ten batches of 24 coefficients and a tail
 of 16, with both inputs bounded by `9q - 1`. Its result has the same scale
 and bound. The four AVX2 proofs require 32-byte alignment, preserve RCX
 and write only the 1024-byte output. `admin/assembly-wrapper-bindings`
-reads the registers and alignment from Rust. The product loads all of
+reads the registers and alignment from Rust, and `MlDsaPointBridge.lean`
+derives the entry state the proofs assume. The product loads all of
 `POINTWISE_QDATA` and the accumulations load the first 64 bytes of `QDATA`,
-with the two vectors reversed. `registered_tables` in `MlDsaPointBridge.lean`
+with the two vectors reversed. `registered_tables` there
 checks the registered words against s2n-bignum's constants, and
 `MlDsaRoutines.lean` checks the translated arrays. `admin/prove lean`
 compares the instructions and table prefixes against the Linux release
