@@ -1,6 +1,6 @@
 module
-public import Rind.X86_64.Generated.Power5
-public import Rind.X86_64.Generated.Powerx5
+public import Rind.X86_64.MontBridge
+public import Rind.X86_64.Rsa.Funs
 public import Rind.X86_64.RsaGather
 public import Rind.X86_64.RsaWindow
 @[expose] public section
@@ -28,8 +28,8 @@ open rind.x86_64.rsa
 /-! ## The interleaved power table -/
 
 /-- The Rust dispatcher checks the width and both lengths, then uses the
-accelerated routine exactly when both feature checks return tokens. The
-generated System V bindings include the masked seventh argument on the stack. -/
+accelerated routine exactly when both feature checks return tokens. Each
+call's description passes the masked seventh argument on the stack. -/
 @[step]
 theorem power5_spec (hcpu : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t)
     (z : Slice U64) (table : Slice low.x86_64.mont_exp.Row) (m : Slice U64) (n0 i : U64)
@@ -43,10 +43,9 @@ theorem power5_spec (hcpu : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t)
   have hd : core.num.Usize.is_multiple_of m.len 8#usize = ok true := by
     simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
     simpa [Slice.len_val] using h0
-  have hi : i.val % 32 < 32 := Nat.mod_lt _ (by decide)
-  have base := power5_spec_generated z table m n0 i hz ht h8 h0 hbig (lowWordInverse hn0) hi
-  have accel := fun token => powerx5_spec_generated z table m n0 i token hz ht h8 h0
-    (lt_trans hbig (by norm_num)) (lowWordInverse hn0) hi
+  have few : m.length < 2 ^ 29 := lt_trans hbig (by norm_num)
+  have base := montCall.power5_call_spec hz few table i ht h8 h0 hbig (lowWordInverse hn0)
+  have accel := fun token => montCall.powerx5_call_spec hz few table i ht token h8 h0 (lowWordInverse hn0)
   have hz' : z.len = m.len := by scalar_tac
   have ht' : table.len = m.len := by scalar_tac
   have hk : m.len ≥ 8#usize := by scalar_tac

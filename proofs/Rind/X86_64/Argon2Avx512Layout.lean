@@ -36,10 +36,10 @@ def depth (s : S) := (s.vg.gpr .rsp).toNat - (base s).toNat
 def ptr (a : Addr) (i : Nat) := a + BitVec.ofNat 64 (64 * i)
 def blockAt (m : Mem) (a : Addr) : Vectors := fun i => m.readW (ptr a i.val) 512
 
-/-- The input blocks may alias one another. Set mode has no constraint on
-the initial contents of the output. The stack starts with the return
-address. Every access is an unaligned `vmovdqu32` or EVEX memory operand,
-so no block needs an alignment. -/
+/-- What the proof assumes of an entry state. The input blocks may alias one
+another. Set mode has no constraint on the initial contents of the output. The
+stack starts with the return address. Every access is an unaligned `vmovdqu32`
+or EVEX memory operand, so no block needs an alignment. -/
 structure Layout (s : S) (x y : Argon2Block) (out : Option Argon2Block) : Prop where
   stack : s.vg.wr = [⟨s.vg.gpr .rsp, 8⟩, ⟨s.vg.gpr .rdi, 1024⟩]
   space : s.lo.toNat + 2119 ≤ (s.vg.gpr .rsp).toNat
@@ -55,15 +55,5 @@ def Preserved (s t : S) :=
   (∀ r ∈ [Reg.rbp, .rbx, .r12, .r13, .r14, .r15, .rsp], t.vg.gpr r = s.vg.gpr r) ∧
   t.vg.wr = s.vg.wr ∧ t.vg.rd = s.vg.rd ∧ t.vg.mxcsr = s.vg.mxcsr ∧ t.lo = s.lo ∧
   abi.Outside [⟨base s, depth s⟩, ⟨s.vg.gpr .rdi, 1024⟩] s.vg.mem t.vg.mem
-
-/-- The Rust call consumes three borrows and the public output mode. -/
-opaque compress (x y : Argon2Block) (out : Option Argon2Block) : Aeneas.Std.Result Argon2Block
-
-def invocation (x y : Argon2Block) (out : Option Argon2Block) : abi.Call I Argon2Block where
-  rust := compress x y out
-  code := prog
-  entry := fun s => Layout s x y out
-  frame := Preserved
-  output := fun s t r => load r = blockAt t.vg.mem (s.vg.gpr .rdi)
 
 end rind.x86_64.argon2avx512asm

@@ -33,21 +33,30 @@ import all Rind.X86_64.MontNohwProof
 import all Rind.X86_64.Mul4xProof
 import all Rind.X86_64.Mulx4xProof
 import all Rind.X86_64.PolyHashAdProof
+import all Rind.X86_64.Power5Proof
+import all Rind.X86_64.Powerx5Proof
 import all Rind.X86_64.Sha256x8Ct
 import all Rind.X86_64.Sha256x8Proof
 import all Rind.X86_64.Sha2Proof
 import all Rind.X86_64.Sqr8xInternal
 import all Rind.X86_64.Sqrx8xInternal
+import all Rind.X86_64.Ssse3Ct
 import all Rind.X86_64.VaesApi
 
 -- Each calling rule names the theorem that its calls are possible, or has a
 -- line in `Rind.CallBoundary`'s `exemptions`.
 instance : rind.abi.Represents _ (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
+theorem rind.x86_64.argon2avx512_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.Argon2Avx512Linked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.compare_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CompareLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.usize_possible).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CopyRowLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.ghash_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.GhashLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.keccak_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.KeccakLinked c → rind.abi.Possible c := by
@@ -57,6 +66,9 @@ theorem rind.x86_64.mixadd_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α
   rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.MlDsaLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.mont_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.MontLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.Sha256x8Linked c → rind.abi.Possible c := by
@@ -70,6 +82,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.keccak using rind.x86_64.keccak_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd using rind.x86_64.mixadd_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa using rind.x86_64.mldsa_possible
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.mont using rind.x86_64.mont_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.rsamont
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8 using rind.x86_64.sha256x8_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
@@ -77,8 +90,9 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgpoly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vghmac
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2avx512 using rind.x86_64.argon2avx512_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow using rind.x86_64.copyRow_possible
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash using rind.x86_64.ghash_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vaescbc
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vpaes
 #check_spec_boundary rind.x86_64.aescbcvaesasm.constant_time
@@ -119,6 +133,8 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.mul4x.bn_mul4x_mont_correct
 #check_spec_boundary rind.x86_64.mulx4x.bn_mulx4x_mont_correct
 #check_spec_boundary rind.x86_64.polyhashad.poly_hash_ad_internal_correct
+#check_spec_boundary rind.x86_64.power5.bn_power5_correct
+#check_spec_boundary rind.x86_64.powerx5.bn_powerx5_correct
 #check_spec_boundary rind.x86_64.sha2asm.correct
 #check_spec_boundary rind.x86_64.sha256x8.constant_time
 #check_spec_boundary rind.x86_64.sha256x8.compress_correct
@@ -193,6 +209,34 @@ end rind.x86_64.mixAdd
 theorem rind.x86_64.sha256x8.compress_constant_time : VG.ConstantTime asm.I Pre Public
     (registered_program% "rind::low::x86_64::sha256x8::compress") := compress_correct.2.1
 
+-- The Montgomery products' timing depends on their pointers, width and RSP, and the powers' on `INC`'s address too.
+namespace rind.x86_64.montCall
+open VG
+theorem nohw_constant_time : ConstantTime asm.I montNohw.Pre mul4x.Pub
+    (registered_program% "rind::low::x86_64::mont::bn_mul_mont_nohw") := montNohw.bn_mul_mont_nohw_correct.2.1
+theorem mul4x_constant_time : ConstantTime asm.I mul4x.Pre mul4x.Pub
+    (registered_program% "rind::low::x86_64::mont::bn_mul4x_mont") := mul4x.bn_mul4x_mont_correct.2.1
+theorem mulx4x_constant_time : ConstantTime asm.I mulx4x.Pre mulx4x.Pub
+    (registered_program% "rind::low::x86_64::mont::bn_mulx4x_mont") := mulx4x.bn_mulx4x_mont_correct.2.1
+theorem sqr8x_constant_time : ConstantTime asm.I sqr8xmont.Pre8 sqrx8xmont.Pub
+    (registered_program% "rind::low::x86_64::mont::bn_sqr8x_mont") := sqr8xmont.bn_sqr8x_mont_correct.2.1
+theorem sqrx8x_constant_time : ConstantTime asm.I sqrx8xmont.Pre sqrx8xmont.Pub
+    (registered_program% "rind::low::x86_64::mont::bn_sqrx8x_mont") := sqrx8xmont.bn_sqrx8x_mont_correct.2.1
+theorem power5_constant_time : ConstantTime asm.I power5.Pre powerx5.Pub
+    (registered_program% "rind::low::x86_64::mont_exp::bn_power5") := power5.bn_power5_correct.2.1
+theorem powerx5_constant_time : ConstantTime asm.I powerx5.Pre powerx5.Pub
+    (registered_program% "rind::low::x86_64::mont_exp::bn_powerx5") := powerx5.bn_powerx5_correct.2.1
+end rind.x86_64.montCall
+
+-- GHASH's timing depends on its operands' registers and its two statics' addresses,
+-- and the Argon2 compression's on its pointers, mode and RSP.
+theorem rind.x86_64.ssse3.ghash_constant_time : VG.ConstantTime asm.I (fun _ => True)
+    (taint.Agree [Rind.X86_64.GhashSsse3.reverseName, Rind.X86_64.GhashSsse3.maskName]
+      (taint.entry [.rdi, .rsi, .rdx, .rcx]))
+    (registered_program% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3") := ghash_ct
+theorem rind.x86_64.argon2avx512asm.compress_constant_time : VG.ConstantTime asm.I (fun _ => True) Public
+    (registered_program% "rind::low::x86_64::argon2_avx512::compress_avx512_asm") := constant_time
+
 -- Comparing 16 bytes, all in registers, has one trace.
 theorem rind.x86_64.compare.ct_compare_16_constant_time : VG.ConstantTime asm.I FixedPre (fun _ _ => True)
     (registered_program% "rind::low::x86_64::cpu::ct_compare_16") := ct_compare_16_correct.2.1
@@ -205,12 +249,15 @@ run_cmd
       ``permute_constant_time, ``permute4_constant_time, ``permute8_constant_time, ``absorb8_constant_time,
       ``digests4_constant_time, ``digests8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time,
       ``mixAdd.p256_constant_time, ``mixAdd.p256_alt_constant_time, ``mixAdd.p384_constant_time,
-      ``mixAdd.p384_alt_constant_time, ``sha256x8.compress_constant_time, ``compare.ct_compare_16_constant_time]
+      ``mixAdd.p384_alt_constant_time, ``sha256x8.compress_constant_time, ``compare.ct_compare_16_constant_time,
+      ``ssse3.ghash_constant_time, ``argon2avx512asm.compress_constant_time, ``montCall.nohw_constant_time,
+      ``montCall.mul4x_constant_time, ``montCall.mulx4x_constant_time, ``montCall.sqr8x_constant_time,
+      ``montCall.sqrx8x_constant_time, ``montCall.power5_constant_time, ``montCall.powerx5_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
--- Check a binding from each of the three former tables.
+-- Check a binding from each other kind of family.
 open rind.x86_64 in
 run_cmd do
   let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``sysv_x86_64_call.mldsa {}
-  for other in [``compare16Call, ``chacha20_init_call, ``ssse3.invocation] do
+  for other in [``compare16Call, ``chacha20_init_call, ``ghashCall] do
     if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"

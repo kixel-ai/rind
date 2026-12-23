@@ -193,8 +193,8 @@ rind's HOL Light proofs of its routines for the SHA extensions in
 `Rind.X86_64.ValeAesGcm` for AES-GCM, with, on CPUs with VAES, rind's Lean
 proofs of its copies of BoringSSL's update kernels in `Rind.X86_64.VaesUpdate`
 and, on Zen 5, pyca/verified-garbage's of its routines in
-`Rind.X86_64.VgAesGcm`, the generated applications of `sysv_x86_64_call.rsamont` in `Rind.X86_64.Generated`
-from rind's Lean proofs of `bn_mul_mont_nohw` for scalar RSA Montgomery products,
+`Rind.X86_64.VgAesGcm`, the applications of `sysv_x86_64_call.mont` in `Rind.X86_64.MontBridge`
+to rind's Lean proofs of `bn_mul_mont_nohw` for scalar RSA Montgomery products,
 `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of
 `bn_sqrx8x_mont` and `bn_sqr8x_mont` for the 8x squares, the generated contracts
 of the Lean comparison proofs in `Rind.X86_64.CompareAsm`, used by
@@ -7238,7 +7238,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa2048_pkcs1_sha256_verify_spec
 
@@ -7273,7 +7273,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa2048_pss_sha256_verify_spec
 
@@ -7292,7 +7292,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa2048_mont_products
 
@@ -7312,7 +7312,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms mont_products
 
@@ -7343,6 +7343,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms private_op_rsaz_spec
@@ -8528,7 +8529,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms private_op_rsa3072_spec
 
@@ -8561,7 +8562,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms private_op_fallback_spec
 
@@ -8593,7 +8594,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms private_op_padded_spec
 
@@ -8626,7 +8627,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms private_op_rsa4096_spec
 
@@ -8669,7 +8670,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa4096_pkcs1_sha256_sign_spec
 
@@ -8711,7 +8712,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa4096_pkcs1_sha384_sign_spec
 
@@ -8753,7 +8754,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa4096_pkcs1_sha512_sign_spec
 
@@ -8797,7 +8798,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa4096_pss_sha256_sign_spec
 
@@ -8840,7 +8841,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa4096_pss_sha384_sign_spec
 
@@ -8883,7 +8884,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
  sysv_x86_64_call.copyrow,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa4096_pss_sha512_sign_spec
 
@@ -9018,6 +9019,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_oaep_decrypting_from_pkcs1_spec
@@ -9051,6 +9053,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rsa_oaep_decrypting_from_pkcs1_panic_free
@@ -9084,6 +9087,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_oaep_decrypting_from_pkcs8_spec
@@ -9117,6 +9121,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rsa_oaep_decrypting_from_pkcs8_panic_free
@@ -9151,6 +9156,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_generate_spec
@@ -9185,6 +9191,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_generate_spec
@@ -9219,6 +9226,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_oaep_generate_spec
@@ -9290,6 +9298,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs1_spec
@@ -9323,6 +9332,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs8_spec
@@ -14791,6 +14801,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sysv_x86_64_call.keccak,
  sysv_x86_64_call.mixadd,
  sysv_x86_64_call.mldsa,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont,
  sysv_x86_64_call.sha256x8] -/
 #guard_msgs (whitespace := lax) in
@@ -15979,6 +15990,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs8_panic_free
@@ -16012,6 +16024,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_optsub_unchecked_spec_generated,
  rsa_vg_precompute_ffi,
  word_recip_spec_generated,
+ sysv_x86_64_call.mont,
  sysv_x86_64_call.rsamont] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs1_panic_free
@@ -16048,7 +16061,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_sha256_verify_panic_free
 
@@ -16084,7 +16097,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_sha256_any_salt_1024_verify_panic_free
 
@@ -16115,7 +16128,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
  rsa_ifma_public_ffi,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_sha1_verify_panic_free
 
@@ -16148,7 +16161,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
  sysv_x86_64_call.compare,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_sha512_verify_panic_free
 
@@ -16185,7 +16198,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_spki_verify_panic_free
 
@@ -16222,7 +16235,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sysv_x86_64_call.compare,
- sysv_x86_64_call.rsamont] -/
+ sysv_x86_64_call.mont] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_verify_panic_free
 
@@ -17038,19 +17051,20 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness Rind.Argon2.X86_64.dispatch_spec using rind.witness.noArguments
 
-#bv_axioms Rind.Argon2.X86_64.dispatch_spec sysv_x86_64_call.argon2
+#bv_axioms Rind.Argon2.X86_64.dispatch_spec sysv_x86_64_call.argon2 sysv_x86_64_call.argon2avx512
 
 /-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.X86_64.derive_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness Rind.Argon2.X86_64.derive_spec using Rind.Argon2.apiWitness
 
-#bv_axioms Rind.Argon2.X86_64.derive_spec sysv_x86_64_call.argon2
+#bv_axioms Rind.Argon2.X86_64.derive_spec sysv_x86_64_call.argon2 sysv_x86_64_call.argon2avx512
 
 /-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.X86_64.verify_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness Rind.Argon2.X86_64.verify_spec using Rind.Argon2.apiWitness
 
-#bv_axioms Rind.Argon2.X86_64.verify_spec ct_compare_bytes_generated sysv_x86_64_call.argon2 sysv_x86_64_call.compare
+#bv_axioms Rind.Argon2.X86_64.verify_spec ct_compare_bytes_generated sysv_x86_64_call.argon2
+  sysv_x86_64_call.argon2avx512 sysv_x86_64_call.compare
 
 /- ECDSA signing loader panic-freedom pins. -/
 /-- info: rind.x86_64.witness.p256SigningPkcs8 witnesses rind.x86_64.p256_signing_pkcs8_panic_free; outside facts: [(∃ e,

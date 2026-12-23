@@ -38,8 +38,7 @@ theorem blocks_held {a : Blocks} (h : memoryBytes m p n = bytes a) :
   have hj : j < a.val.length := by simpa using h2
   have row := part_held (k := 64) (fun x => by simp) h hj
   rw [getElem!_pos a.val j hj] at row
-  have e : bytes a.val[j] = a.val[j].val.map (·.bv) :=
-    (List.flatMap_congr fun x _ => by simp [bytes, BitVec.toLEBytes]).trans (List.map_eq_flatMap ..).symm
+  have e : bytes a.val[j] = a.val[j].val.map (·.bv) := flatMap_u8 _
   simp only [blocksAt, List.getElem_map, List.getElem_range, ← e, ← row, memoryBytes, BitVec.add_assoc,
     ← BitVec.ofNat_add]
 
@@ -48,7 +47,9 @@ theorem compress_spec (c : States) (b : Blocks) (k : Std.Array U32 520#usize) (h
     low.x86_64.sha256x8.compress c b k ⦃ r => r.val.map (fun row => row.val.map (·.bv)) = (List.range 8).map fun j =>
       rind.spec.sha256.compress (c.val.map fun row => row.val.map (·.bv))[j]!
         (b.val.map fun row => row.val.map (·.bv))[j]! ⦄ := by
-  refine sysv_x86_64_call.sha256x8 (.sha256x8 c b k) _ fun s ⟨⟨regs, apart, shared⟩, room, rd, wr⟩ => ?_
+  refine sysv_x86_64_call.sha256x8 (.sha256x8 c b k) _ fun s e => ?_
+  obtain ⟨rd, wr⟩ := e.plain ⟨rfl, rfl, rfl⟩
+  obtain ⟨⟨regs, apart, shared⟩, room, -⟩ := e
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨⟨st, -⟩, ⟨blk, -⟩, ⟨tab, -⟩, -⟩ := regs
   simp only [Operands.owned, refs, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8,

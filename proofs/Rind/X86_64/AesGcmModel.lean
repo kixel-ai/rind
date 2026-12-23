@@ -1049,12 +1049,9 @@ fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
         if input.is_empty() {
             return;
         }
-        // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
-        // of 16, and `self` an aligned table. The routine needs only SSSE3,
-        // and only a `HaveSsse3` token builds `self`.
-        unsafe {
-            asm_call!(unsafe extern "sysv64" gcm_ghash_ssse3(xi, self, input.as_ptr().cast(), size_of_val(input)))
-        }
+        // SAFETY: `input` is not empty, and only a `HaveSsse3` token builds
+        // `self`.
+        unsafe { ghash_call(xi, self, input) }
     }
 
 ```
@@ -1410,7 +1407,7 @@ abbrev BlockHash := Std.Array U8 16#usize → Slice (Std.Array U8 16#usize) → 
 def low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash
     (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table) : BlockHash := fun xi blocks =>
   if blocks.val = [] then ok xi
-  else low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks (BitVec.ofNat 64 (16 * blocks.length))
+  else low.x86_64.ghash_ssse3_x86_64.ghash_call xi t blocks
 
 /-- `Ghash::xi` stores the reversed accumulator in GCM byte order. -/
 def low.x86_64.ghash.Ghash.xi (self : low.x86_64.ghash.Ghash) :

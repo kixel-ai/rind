@@ -5019,6 +5019,14 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include crate::low::x86_64::mont::karatsuba_mul \
     --include crate::low::x86_64::mont::karatsuba_sqr \
     --include crate::low::x86_64::mont::redc_8n \
+    --include crate::low::x86_64::mont::nohw \
+    --include crate::low::x86_64::mont::mul4x \
+    --include crate::low::x86_64::mont::sqr8x \
+    --opaque crate::low::x86_64::mont::nohw_call \
+    --opaque crate::low::x86_64::mont::mul4x_call \
+    --opaque crate::low::x86_64::mont::mulx4x_call \
+    --opaque crate::low::x86_64::mont::sqr8x_call \
+    --opaque crate::low::x86_64::mont::sqrx8x_call \
     --include crate::high::asn1 \
     --opaque 'crate::high::asn1::_::fmt' \
     --opaque 'crate::high::asn1::pkix::_::fmt' \

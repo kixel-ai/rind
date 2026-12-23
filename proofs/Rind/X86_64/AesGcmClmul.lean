@@ -107,14 +107,12 @@ theorem nohw_hashes (H : P) (t : low.x86_64.ghash_nohw.NohwTable) (ht : HashesBl
 
 /-- The assembly callback on a nonempty whole-block slice. -/
 def Ssse3Call (H : P) (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table) : Prop :=
-  ∀ xi (blocks : Slice (Std.Array U8 16#usize)) (len : BitVec 64),
-      0 < blocks.length → len.toNat = 16 * blocks.length → len.toNat < 2 ^ 63 →
-      low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks len ⦃ r =>
+  ∀ xi (blocks : Slice (Std.Array U8 16#usize)), 0 < blocks.length → 16 * blocks.length < 2 ^ 63 →
+      low.x86_64.ghash_ssse3_x86_64.ghash_call xi t blocks ⦃ r =>
         toPoly (blockBE r.val) = ghashPoly H (toPoly (blockBE xi.val))
           (blocks.val.map fun b => toPoly (blockBE b.val)) ⦄
 
-/-- Only the nonempty case needs an assembly theorem. Its byte count is
-the exact size of the slice, even before rounding down in the kernel. -/
+/-- Only the nonempty case needs an assembly theorem. -/
 theorem ssse3_hashes (H : P) (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table)
     (call : Ssse3Call H t) :
     GhashOnSlices H (.Ssse3 t) ∧ LengthsOf H (.Ssse3 t) := by
@@ -125,9 +123,7 @@ theorem ssse3_hashes (H : P) (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table)
     · rename_i h
       simp only [h, List.map_nil, ghashPoly_nil, WP.spec_ok]
     · rename_i h
-      have hl : (BitVec.ofNat 64 (16 * blocks.length)).toNat = 16 * blocks.length :=
-        (BitVec.toNat_ofNat ..).trans (Nat.mod_eq_of_lt (by omega))
-      exact call xi blocks _ (List.length_pos_of_ne_nil h) hl (by rw [hl]; exact hn)
+      exact call xi blocks (List.length_pos_of_ne_nil h) hn
   have hg : GhashOnSlices H (.Ssse3 t) := fun c => add_by_spec H t.ghash ht ⟨.Ssse3 t, c⟩
   exact ⟨hg, .inr ⟨rfl, hg⟩⟩
 
