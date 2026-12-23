@@ -60,6 +60,7 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/ledger
+      - admin/x86-inventory
       - admin/lean-modules
       - admin/lean-copies
       - admin/lean-translations
