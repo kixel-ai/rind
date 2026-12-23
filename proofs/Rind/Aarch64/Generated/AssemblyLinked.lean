@@ -37,8 +37,8 @@ def p384Call := assembly_call% "rind::low::aarch64::p384_montjmixadd::p384_montj
   (rind.aarch64.mix.binding .p384 18#usize 12#usize .x0 .x1 .x2 [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17])
 
 def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 4#usize) :=
-  CallDesc.call (low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b)
-    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4") {
+  CallDesc.sailBlock (low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b)
+    (registered_sail_block% "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4") {
     args := [(.x0, .refMut (bytes c) 4), (.x1, .ref (bytes a) 32), (.x2, .ref (bytes b) 32)]
     clobbers := [.x0, .x1, .x2, .x3]
     vectors := [.v0, .v1, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29,
@@ -46,8 +46,8 @@ def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def l5Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 5#usize) :=
-  CallDesc.call (low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b)
-    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5") {
+  CallDesc.sailBlock (low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b)
+    (registered_sail_block% "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5") {
     args := [(.x0, .refMut (bytes c) 4), (.x1, .ref (bytes a) 32), (.x2, .ref (bytes b) 32)]
     clobbers := [.x0, .x1, .x2, .x3]
     vectors := [.v0, .v1, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29,
@@ -55,8 +55,8 @@ def l5Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def l7Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 7#usize) :=
-  CallDesc.call (low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b)
-    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7") {
+  CallDesc.sailBlock (low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b)
+    (registered_sail_block% "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7") {
     args := [(.x0, .refMut (bytes c) 4), (.x1, .ref (bytes a) 32), (.x2, .ref (bytes b) 32)]
     clobbers := [.x0, .x1, .x2, .x3]
     vectors := [.v0, .v1, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29,
@@ -298,15 +298,13 @@ inductive CompareLinked : {isa : ISA} → {α Code : Type} →
   | compare16 (a b) :
       CompareLinked (compare16Call a b)
 
-inductive MixAddLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive MixAddLinked : {α : Type} → ArmPilot.Routine.SailBlockCall α → Prop where
   | p256 (d a b) :
       MixAddLinked (p256Call d a b)
   | p384 (d a b) :
       MixAddLinked (p384Call d a b)
 
-inductive MlDsaLinked : {α : Type} → abi.Call asm.I α → Prop where
+inductive MlDsaLinked : {α : Type} → ArmPilot.Routine.SailBlockCall α → Prop where
   | l4 (c a b) : MlDsaLinked (l4Call c a b)
   | l5 (c a b) : MlDsaLinked (l5Call c a b)
   | l7 (c a b) : MlDsaLinked (l7Call c a b)

@@ -141,16 +141,6 @@ private inductive Program where
   | sail (program : Expr) (run ct : Name)
   | graph (isa start run ct : Name)
 
-/-- AArch64 routines whose axioms still trust RindIsa's `Exec`. Every other
-registered AArch64 program must state its execution and leakage on Arm's Sail
-model, so a new one cannot trust `Exec` without an entry here. -/
-private meta def onExec : List String :=
-  ["rind::low::aarch64::p256_montjmixadd::p256_montjmixadd",
-   "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd",
-   "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4",
-   "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5",
-   "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"]
-
 /-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
 private meta def registeredProgram (path : String) : MetaM Program := do
   let mut matching : List Program := []
@@ -163,8 +153,8 @@ private meta def registeredProgram (path : String) : MetaM Program := do
     matching := .graph ``Rind.AArch64.isa ``Rind.AArch64.BnMulMont.Label.start
       `ArmPilot.Routine.Mont.SailRun `ArmPilot.Routine.Mont.SailCT :: matching
   let exec (isa : Name) (program : Expr) : Program := .vg (mkConst isa) program
-  let arm (run ct : Name) (program : Expr) : Program :=
-    if onExec.contains path then exec ``Rind.AArch64.isa program else .sail program run ct
+  -- An aarch64 program states its execution and leakage on Arm's Sail model.
+  let arm (run ct : Name) (program : Expr) : Program := .sail program run ct
   for (registry, ctor, arity, model) in
       [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, arm `ArmPilot.Routine.SailRun `ArmPilot.Routine.SailCT),
        (``Rind.AArch64.provenBlocks, ``Prod.mk, 4, arm `ArmPilot.Routine.SailBlock `ArmPilot.Routine.SailBlockCT),
@@ -180,7 +170,7 @@ private meta def registeredProgram (path : String) : MetaM Program := do
   | [] => throwError "no byte-checked program registered for {path}"
   | _ => throwError "multiple byte-checked programs registered for {path}"
 
-/-- The byte-checked program registered for the routine at a Rust path. -/
+/-- The byte-checked program registered for the x86_64 routine at a Rust path. -/
 elab "registered_program% " path:str : term => do
   let .vg _ program ← registeredProgram path.getString
     | throwError "{path.getString} is not a structured program"
@@ -190,6 +180,12 @@ elab "registered_program% " path:str : term => do
 elab "registered_sail_program% " path:str : term => do
   let .sail program `ArmPilot.Routine.SailRun _ ← registeredProgram path.getString
     | throwError "{path.getString} is not a function on Arm's Sail model"
+  return program
+
+/-- As `registered_sail_program%`, for an inline block, which has no RET. -/
+elab "registered_sail_block% " path:str : term => do
+  let .sail program `ArmPilot.Routine.SailBlock _ ← registeredProgram path.getString
+    | throwError "{path.getString} is not an inline block on Arm's Sail model"
   return program
 
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do

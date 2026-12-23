@@ -252,6 +252,10 @@ class Call:
     `fields` gives the description's other fields, whose names differ by target."""
 
     SCALARS = {"i32": ("I32", 4), "u8": ("U8", 1), "u32": ("U32", 4), "u64": ("U64", 8)}
+    # How each constructor looks its program up, and the type of its calls.
+    RUNS = {"call": ("registered_program%", "abi.Call asm.I"),
+            "sail": ("registered_sail_program%", "ArmPilot.Routine.SailCall"),
+            "sailBlock": ("registered_sail_block%", "ArmPilot.Routine.SailBlockCall")}
 
     def __init__(self, lean, program, params, operands, fields, *, run="call"):
         self.lean, self.program, self.params = lean, program, params
@@ -306,7 +310,7 @@ class Call:
                          for field, value in self.fields.items())
         doc = "/-- A Rust object spans at most `isize::MAX` bytes. -/\n" if self.slices else ""
         onto = f"slice_onto {self.output}" if self.output in self.slices else "Fixed.onto"
-        program = "registered_sail_program%" if self.run == "sail" else "registered_program%"
+        program = self.RUNS[self.run][0]
         return f"""{doc}{self.fill([f"def {name}", *self.binders(), *self.facts, ":="], "    ")}
   CallDesc.{self.run} ({self.lean} {" ".join(self.params)})
     ({program} "{self.program}") {{
@@ -333,6 +337,7 @@ def inline_call(block, stack=0):
         vectors = block.written - general
         high = "ZMM16" in vectors
         expect(block.path, vectors, {f"ZMM{i}" for i in range(32 if high else 16)})
+        run = "call"
         fields = {**({"stack": str(stack)} if stack else {}), "clobbers": registers(block.written & general),
                   **({"high": "true"} if high else {})}
     else:
@@ -340,8 +345,8 @@ def inline_call(block, stack=0):
         general = {f"X{i}" for i in range(31) if i not in (18, 19, 29)}
         vectors = {reg for reg in block.written - general if re.fullmatch(r"Q\d+", reg)}
         expect(block.path, block.written - general - vectors, set())
-        fields = {"clobbers": registers(block.written & general),
-                  "vectors": registers("V" + reg[1:] for reg in vectors)}
+        run, fields = "sailBlock", {"clobbers": registers(block.written & general),
+                                    "vectors": registers("V" + reg[1:] for reg in vectors)}
     inputs = {expr: reg.lower() for reg, expr in block.inputs.items()}
     expect(block.path, len(inputs), len(block.order))
     params, operands = {}, []
@@ -352,7 +357,7 @@ def inline_call(block, stack=0):
         if elem not in Call.SCALARS or count is None or pointer not in inputs:
             raise ValueError(f"{block.path}: unsupported Rust wrapper binding for {name}")
         operands.append((inputs[pointer], (mode, name, block.align[name])))
-    return Call(block.lean, block.path, params, operands, fields)
+    return Call(block.lean, block.path, params, operands, fields, run=run)
 
 
 def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None):
@@ -443,16 +448,15 @@ class Linkage:
         self.families = {}
         # Families whose calls may run on another machine or as a graph.
         self.general = set()
-        # Families whose calls run on Arm's Sail model.
-        self.sail = set()
+        # Which of `Call.RUNS` each described family uses.
+        self.runs = {}
         self.modules = set()
 
     def describe(self, name, family, module, call, premises=()):
         """Link one Rust call through its target's `CallDesc`."""
         rule = "SysV" if self.arch == "X86_64" else "Aapcs64"
         self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.CallLayout", "Rind.AssemblyAxiom", module])
-        if call.run == "sail":
-            self.sail.add(family)
+        expect(family, self.runs.setdefault(family, call.run), call.run)
         self.layouts.append(call.definition(name + "Call"))
         names = " ".join(call.params)
         used = " ".join([names, *(f"h{name}" for name in call.slices)])
@@ -460,14 +464,15 @@ class Linkage:
             [f"  | {name} ({names})", *call.facts, *premises, ":", f"{family}Linked ({name}Call {used})"], "      "))
 
     def add(self, name, args, path, call, output, binding, *, bounds=""):
-        # The binding namespace fixes both the import and the closed relation
-        # used by the constructor and by its wrapper proof.
-        module, family = {
+        # The binding namespace fixes the import, the closed relation used by the
+        # constructor and by its wrapper proof, and the run where a family has
+        # one, which a witness that its calls are possible needs.
+        module, family, *run = {
             "chacha20poly1305binding": ("ChaCha20Poly1305", "ChaCha20Poly1305"),
             "onePass": ("OnePass", "ChaCha20Poly1305"),
             "chacha20ssse3": ("ChaCha20Ssse3", "ChaCha20"),
             "compare": ("Compare", "Compare"),
-            "mix": ("Mix", "MixAdd"),
+            "mix": ("Mix", "MixAdd", "sailBlock"),
             "mixAdd": ("MixAdd", "MixAdd"),
             "affine": ("Affine", "Affine"),
             "montBinding": ("RsaMont", "RsaMont"),
@@ -479,7 +484,10 @@ class Linkage:
         self.layouts.append(f'''def {name}Call := assembly_call% "{path}"
   {call} {output}
   ({binding})''')
-        self.general.add(family)
+        if run:
+            [self.runs[family]] = run
+        else:
+            self.general.add(family)
         entries = self.families.setdefault(family, [])
         entries.append(f"  | {name} ({args}){bounds} :\n      {family}Linked ({name}Call {args})")
         return family.lower()
@@ -492,7 +500,7 @@ class Linkage:
                       "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", "",
                       "\n\n".join(self.layouts)])
         for family, entries in self.families.items():
-            call = "ArmPilot.Routine.SailCall" if family in self.sail else "abi.Call asm.I"
+            call = Call.RUNS[self.runs.get(family, "call")][1]
             index = ["{isa : ISA} → {α Code : Type} →", "    {run : Code → isa.State → List Leak → isa.State → Prop} →",
                      "    abi.Invocation isa α Code run → Prop where"] if family in self.general else [
                          f"{{α : Type}} → {call} α → Prop where"]
@@ -960,7 +968,7 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
     for curve, name, path, roles in arm_mix:
         drivers.append(declaration(
             folder, "Aarch64", f"MixAdd{curve.upper()}", arm_module, f"rind.aarch64.{name}_same_x_spec_generated",
-            path, f"rind.aarch64.mix.{curve}_correct", f"rind.aarch64.mix.{curve}Call", "p3",
+            path, f"rind.aarch64.mix.{curve}_sail", f"rind.aarch64.mix.{curve}Call", "p3",
             f"rind.aarch64.mix.binding .{curve} {roles}",
             link=(arm, curve, "d a b", "", "", mix_proof(True)),
         ))

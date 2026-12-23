@@ -12986,14 +12986,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated] -/
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
-#check_witness MlDsaLoad.from_secret_key_44 using witness.dsa.loadSecret44 with [
-  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated, rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated]
+#check_witness MlDsaLoad.from_secret_key_44 using witness.dsa.loadSecret44
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_44' depends on axioms: [propext,
  Classical.choice,
@@ -13020,14 +13015,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated] -/
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
-#check_witness MlDsaLoad.from_secret_key_65 using witness.dsa.loadSecret65 with [
-  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated, rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated]
+#check_witness MlDsaLoad.from_secret_key_65 using witness.dsa.loadSecret65
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_65' depends on axioms: [propext,
  Classical.choice,
@@ -13054,14 +13044,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated] -/
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
-#check_witness MlDsaLoad.from_secret_key_87 using witness.dsa.loadSecret87 with [
-  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated, rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated]
+#check_witness MlDsaLoad.from_secret_key_87 using witness.dsa.loadSecret87
 
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_87' depends on axioms: [propext,
  Classical.choice,
@@ -13213,33 +13198,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_caddq_generated,
- rind.x86_64.mldsa_intt_generated,
- rind.x86_64.mldsa_ntt_generated,
- rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_reduce_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated,
- rind.x86_64.sha3_keccak4_f1600_spec_generated,
- rind.x86_64.sysv_x86_64_call.keccak,
- rind.x86_64.sysv_x86_64_call.mldsa] -/
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
-#check_witness MlDsaStream.sign_mu using witness.dsa.streamSign with [sysv_x86_64_call.keccak,
-  rind.x86_64.mldsa_caddq_generated,
-  rind.x86_64.mldsa_intt_generated,
-  rind.x86_64.mldsa_ntt_generated,
-  rind.x86_64.mldsa_nttunpack_generated,
-  rind.x86_64.mldsa_reduce_generated,
-  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_vartime_generated,
-  rind.x86_64.sha3_keccak4_f1600_spec_generated,
-  sysv_x86_64_call.mldsa]
+#check_witness MlDsaStream.sign_mu using witness.dsa.streamSign
 
 /-- info: 'rind.x86_64.MlDsaStream.sign_mu' depends on axioms: [propext,
  Classical.choice,
@@ -13269,33 +13230,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_caddq_generated,
- rind.x86_64.mldsa_intt_generated,
- rind.x86_64.mldsa_ntt_generated,
- rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_reduce_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated,
- rind.x86_64.sha3_keccak4_f1600_spec_generated,
- rind.x86_64.sysv_x86_64_call.keccak,
- rind.x86_64.sysv_x86_64_call.mldsa] -/
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
-#check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq with [sysv_x86_64_call.keccak,
-  rind.x86_64.mldsa_caddq_generated,
-  rind.x86_64.mldsa_intt_generated,
-  rind.x86_64.mldsa_ntt_generated,
-  rind.x86_64.mldsa_nttunpack_generated,
-  rind.x86_64.mldsa_reduce_generated,
-  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_vartime_generated,
-  rind.x86_64.sha3_keccak4_f1600_spec_generated,
-  sysv_x86_64_call.mldsa]
+#check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq
 
 /-- info: 'rind.x86_64.MlDsaStream.sign_eq' depends on axioms: [propext,
  Classical.choice,
@@ -13498,18 +13435,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
-#check_witness MlDsaSignFips.sign_mu_44 using witness.dsa.signMuExact44 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignFips.sign_mu_44 using witness.dsa.signMuExact44
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_44' depends on axioms: [propext,
  Classical.choice,
@@ -13535,18 +13463,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
-#check_witness MlDsaSignFips.sign_mu_65 using witness.dsa.signMuExact65 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignFips.sign_mu_65 using witness.dsa.signMuExact65
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_65' depends on axioms: [propext,
  Classical.choice,
@@ -13572,18 +13491,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
-#check_witness MlDsaSignFips.sign_mu_87 using witness.dsa.signMuExact87 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignFips.sign_mu_87 using witness.dsa.signMuExact87
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_87' depends on axioms: [propext,
  Classical.choice,
@@ -13609,18 +13519,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
-#check_witness MlDsaSignFips.sign_mu_44_returns using witness.dsa.signMuReturns44 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignFips.sign_mu_44_returns using witness.dsa.signMuReturns44
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_44_returns' depends on axioms: [propext,
  Classical.choice,
@@ -13646,18 +13547,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
-#check_witness MlDsaSignFips.sign_mu_65_returns using witness.dsa.signMuReturns65 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignFips.sign_mu_65_returns using witness.dsa.signMuReturns65
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_65_returns' depends on axioms: [propext,
  Classical.choice,
@@ -13683,18 +13575,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e,
-   low.entry.Entry.new_secret =
-     Aeneas.Std.Result.ok
-       e]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
-#check_witness MlDsaSignFips.sign_mu_87_returns using witness.dsa.signMuReturns87 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignFips.sign_mu_87_returns using witness.dsa.signMuReturns87
 
 /-- info: 'rind.x86_64.MlDsaSignFips.sign_mu_87_returns' depends on axioms: [propext,
  Classical.choice,
@@ -13722,17 +13605,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ p,
-   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok
-       p]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness MlDsaSignApi.sign_44 using witness.dsa.signContext44 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignApi.sign_44 using witness.dsa.signContext44
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_44' depends on axioms: [propext,
  Classical.choice,
@@ -13760,17 +13635,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ p,
-   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok
-       p]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness MlDsaSignApi.sign_65 using witness.dsa.signContext65 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignApi.sign_65 using witness.dsa.signContext65
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_65' depends on axioms: [propext,
  Classical.choice,
@@ -13798,17 +13665,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ p,
-   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok
-       p]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness MlDsaSignApi.sign_87 using witness.dsa.signContext87 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignApi.sign_87 using witness.dsa.signContext87
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_87' depends on axioms: [propext,
  Classical.choice,
@@ -13836,17 +13695,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ p,
-   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok
-       p]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness MlDsaSignApi.sign_44_returns using witness.dsa.signReturns44 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignApi.sign_44_returns using witness.dsa.signReturns44
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_44_returns' depends on axioms: [propext,
  Classical.choice,
@@ -13874,17 +13725,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ p,
-   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok
-       p]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness MlDsaSignApi.sign_65_returns using witness.dsa.signReturns65 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignApi.sign_65_returns using witness.dsa.signReturns65
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_65_returns' depends on axioms: [propext,
  Classical.choice,
@@ -13912,17 +13755,9 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
  ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ p,
-   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok
-       p]; additional axioms: [rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
- rind.x86_64.mldsa_rej_uniform_vartime_generated] -/
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness MlDsaSignApi.sign_87_returns using witness.dsa.signReturns87 with [
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated]
+#check_witness MlDsaSignApi.sign_87_returns using witness.dsa.signReturns87
 
 /-- info: 'rind.x86_64.MlDsaSignApi.sign_87_returns' depends on axioms: [propext,
  Classical.choice,

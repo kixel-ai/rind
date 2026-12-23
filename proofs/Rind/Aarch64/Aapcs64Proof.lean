@@ -6,8 +6,8 @@ public import Rind.Aarch64.SailCall
 public import Rind.Aarch64.SailWitness
 @[expose] public section
 
-/-! Every description has a possible entry state and a possible result, and
-every Sail call a machine loaded with its code in that state. A proof's own
+/-! Every description has a possible entry state, a machine loaded with its
+code in that state, and a possible result. A proof's own
 register frame gives the rule's, and its Sail contract the constant time that
 `AssemblyBoundary` asks of a call. -/
 
@@ -18,24 +18,25 @@ namespace rind.aarch64.aapcs64
 variable {α : Type} [Layout α] (d : CallDesc α)
 
 /-- `imageOf` puts every symbol at address 0. -/
-theorem entry_satisfiable : ∃ s, Entry d s ∧ s.vg.syms = fun _ => 0 := by
+theorem entry_satisfiable {code : Object} (loads : Loads code) :
+    ∃ s, Entry d s ∧ ∃ im a, LoadedCode im code a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols := by
   obtain ⟨g, m, passed⟩ := d.passed_satisfiable
-  exact ⟨{ x29 := 0, vg := { gpr := g, sp := BitVec.ofNat 64 d.stack, mem := m
-                             rd := refs d.args g, wr := refMuts d.args g } }, ⟨passed, rfl, rfl⟩, rfl⟩
-
-theorem possible {rust : Aeneas.Std.Result α} {code : Prog I} :
-    (∃ s, (d.call rust code).entry s) ∧ ∀ s u, ∃ r, (d.call rust code).output s u r :=
-  ⟨(entry_satisfiable d).imp fun _ => And.left, fun _ _ => d.returned_satisfiable _ _⟩
-
-theorem sail_possible {rust : Aeneas.Std.Result α} {code : Prog I} {loads : Loads code} :
-    (∃ s, (d.sail rust code loads).entry s ∧ ∃ im a, LoadedCode im code a.pc ∧ RindRelated s a ∧
-      s.vg.syms = im.symbols) ∧ ∀ s u, ∃ r, (d.sail rust code loads).output s u r := by
-  obtain ⟨s, entry, syms⟩ := entry_satisfiable d
   obtain ⟨⟨ws, rs⟩, emitted, plain⟩ := (Option.any_eq_true ..).mp loads
   simp only [Bool.and_eq_true, List.isEmpty_iff, decide_eq_true_eq] at plain
   obtain ⟨rfl, fit⟩ := plain
-  exact ⟨⟨s, entry, imageOf ws, machineOf s, imageOf_loaded emitted fit, machineOf_related s, syms⟩,
-    fun _ _ => d.returned_satisfiable _ _⟩
+  let s : S := { x29 := 0, vg := { gpr := g, sp := BitVec.ofNat 64 d.stack, mem := m
+                                   rd := refs d.args g, wr := refMuts d.args g } }
+  exact ⟨s, ⟨passed, rfl, rfl⟩, imageOf ws, machineOf s, imageOf_loaded emitted fit, machineOf_related s, rfl⟩
+
+theorem sail_possible {rust : Aeneas.Std.Result α} {code : Prog I} {loads : Loads code} :
+    (∃ s, (d.sail rust code loads).entry s ∧ ∃ im a, LoadedCode im code a.pc ∧ RindRelated s a ∧
+      s.vg.syms = im.symbols) ∧ ∀ s u, ∃ r, (d.sail rust code loads).output s u r :=
+  ⟨entry_satisfiable d loads, fun _ _ => d.returned_satisfiable _ _⟩
+
+theorem sailBlock_possible {rust : Aeneas.Std.Result α} {code : Prog I} {loads : Loads (inlineObject code)} :
+    (∃ s, (d.sailBlock rust code loads).entry s ∧ ∃ im a, LoadedCode im (inlineObject code) a.pc ∧
+      RindRelated s a ∧ s.vg.syms = im.symbols) ∧ ∀ s u, ∃ r, (d.sailBlock rust code loads).output s u r :=
+  ⟨entry_satisfiable d loads, fun _ _ => d.returned_satisfiable _ _⟩
 
 variable {d} in
 /-- The code may change every register its proof says it does. -/

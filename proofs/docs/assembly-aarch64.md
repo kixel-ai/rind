@@ -101,7 +101,9 @@
   including P-384's saves of x19–x26. `MixCore.lean` checks register, flag
   and memory dependencies through every instruction. With the Jacobian
   input and affine x fixed, the output z is independent of affine y.
-  `MixBinding.lean` binds this fact to the arrays in the Rust wrappers.
+  `MixSail.lean` lifts both blocks to Arm's Sail model, up to the word after each.
+  `MixBinding.lean` binds this fact to the arrays in the Rust wrappers, and
+  `MixWitness.lean` lays out every call the binding admits.
   `Rind/NistMixAdd.lean` and `Rind/Aarch64/S2nNist.lean` use s2n-bignum's
   unequal-point theorem, which accepts any reduced coordinates. For equal
   or opposite inputs, change the affine y to a different decoded value at

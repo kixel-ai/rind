@@ -30,7 +30,9 @@ import all Rind.Aarch64.GhashNeonInit
 import all Rind.Aarch64.GhashNeonSail
 import all Rind.Aarch64.GhashPmullAsm
 import all Rind.Aarch64.GhashPmullSail
-import all Rind.Aarch64.MlDsaAccAsm
+import all Rind.Aarch64.MixSail
+import all Rind.Aarch64.MixWitness
+import all Rind.Aarch64.MlDsaAccSail
 import all Rind.Aarch64.PointSelectSail
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
@@ -56,9 +58,11 @@ theorem rind.aarch64.vpaes.possible {α} {c : ArmPilot.Routine.CallsCall α} (h 
     rind.abi.Possible c := by
   refine ⟨(linked_entry h).imp fun s entry => ⟨entry, ?_⟩, fun s u _ _ => linked_output h s u⟩
   cases h <;> exact ⟨entry.1, entry.2.1, entry.2.2.1⟩
-theorem rind.aarch64.mldsa_possible {α} {c : rind.abi.Call rind.aarch64.asm.I α} :
+theorem rind.aarch64.mix.possible {α} {c : ArmPilot.Routine.SailBlockCall α} (h : rind.aarch64.MixAddLinked c) :
+    rind.abi.Possible c := ⟨linked_entry h, fun s u _ _ => linked_output h s u⟩
+theorem rind.aarch64.mldsa_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
     rind.aarch64.MlDsaLinked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sailBlock_possible _).imp_right fun h s u _ _ => h s u
 theorem rind.aarch64.pointSelect_possible {α} {c : ArmPilot.Routine.SailCall α} :
     rind.aarch64.PointSelectLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
@@ -69,7 +73,7 @@ theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
 #check_spec_boundary rind.aarch64.aapcs64_call.compare
-#check_spec_boundary rind.aarch64.aapcs64_call.mixadd
+#check_spec_boundary rind.aarch64.aapcs64_call.mixadd using rind.aarch64.mix.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305
@@ -149,6 +153,10 @@ theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
 #check_spec_boundary rind.aarch64.ghashPmull.init_sail
 #check_spec_boundary rind.aarch64.ghashPmull.ghash_sail
 #check_spec_boundary rind.aarch64.pointSelect.sail
+#check_spec_boundary rind.aarch64.mix.p256_sail
+#check_spec_boundary rind.aarch64.mix.p384_sail
+#check_spec_boundary rind.aarch64.mix.linked_entry
+#check_spec_boundary rind.aarch64.mix.linked_output
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_sail
@@ -183,19 +191,19 @@ namespace rind.aarch64
 open VG
 def pointers (rs : List AArch64.Reg) (s t : asm.S) : Prop :=
   (∀ r ∈ rs, s.vg.gpr r = t.vg.gpr r) ∧ s.vg.sp = t.vg.sp
-theorem acc.pointers {n p} (h : ConstantTime asm.I (Pre n) Pub p) :
-    ConstantTime asm.I (Pre n) (pointers [.x0, .x1, .x2]) p :=
-  fun _ _ _ _ _ _ hs ht ⟨regs, sp⟩ => h _ _ _ _ _ _ hs ht
+theorem acc.pointers {n p} (h : ArmPilot.Routine.SailBlockCT p (Pre n) Pub) :
+    ArmPilot.Routine.SailBlockCT p (Pre n) (pointers [.x0, .x1, .x2]) :=
+  fun loaded pc hs ht ⟨regs, sp⟩ => h loaded pc hs ht
     ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp⟩
-theorem acc.l4_constant_time : ConstantTime asm.I (Pre 4) (rind.aarch64.pointers [.x0, .x1, .x2])
-    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4") :=
-  acc.pointers l4_correct.2.1
-theorem acc.l5_constant_time : ConstantTime asm.I (Pre 5) (rind.aarch64.pointers [.x0, .x1, .x2])
-    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5") :=
-  acc.pointers l5_correct.2.1
-theorem acc.l7_constant_time : ConstantTime asm.I (Pre 7) (rind.aarch64.pointers [.x0, .x1, .x2])
-    (registered_program% "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7") :=
-  acc.pointers l7_correct.2.1
+theorem acc.l4_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
+    "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4") (Pre 4) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
+  acc.pointers l4_sail.2.1
+theorem acc.l5_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
+    "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5") (Pre 5) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
+  acc.pointers l5_sail.2.1
+theorem acc.l7_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
+    "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7") (Pre 7) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
+  acc.pointers l7_sail.2.1
 theorem pointSelect.sail_constant_time : ArmPilot.Routine.SailCT (registered_sail_program%
     "rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon") Pre (pointers [.x0, .x1]) :=
   fun loaded pc hs ht ⟨regs, sp⟩ => sail.constant_time loaded pc ⟨(), hs⟩ ⟨(), ht⟩
@@ -248,7 +256,8 @@ meta def timings : List Lean.Name :=
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked
-    [(``aapcs64.CallDesc.call, ``VG.ConstantTime, 3), (``aapcs64.CallDesc.sail, ``ArmPilot.Routine.SailCT, 0)] claims
+    [(``aapcs64.CallDesc.sail, ``ArmPilot.Routine.SailCT, 0),
+      (``aapcs64.CallDesc.sailBlock, ``ArmPilot.Routine.SailBlockCT, 0)] claims
 
 run_cmd checkCalls timings
 
@@ -256,6 +265,9 @@ run_cmd checkCalls timings
 /-- error: rind.aarch64.pointSelectCall has no constant-time theorem -/
 #guard_msgs in
 run_cmd checkCalls (``pointSelect.constant_time :: timings.erase ``pointSelect.sail_constant_time)
+/-- error: rind.aarch64.l7Call has no constant-time theorem -/
+#guard_msgs in
+run_cmd checkCalls (``MlDsaCt.pointwise_acc_l7_ct :: timings.erase ``acc.l7_constant_time)
 end rind.aarch64
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.

@@ -621,7 +621,6 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.dsa.streamSign witnesses rind.portable.MlDsaStream.sign_mu; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness MlDsaStream.sign_mu using witness.dsa.streamSign
@@ -644,7 +643,6 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.dsa.streamSignEq witnesses rind.portable.MlDsaStream.sign_eq; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq
@@ -752,8 +750,7 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.dsa.signMuExact44 witnesses rind.portable.MlDsaSignFips.sign_mu_44; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_44 using witness.dsa.signMuExact44
 
@@ -764,8 +761,7 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.dsa.signMuExact65 witnesses rind.portable.MlDsaSignFips.sign_mu_65; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_65 using witness.dsa.signMuExact65
 
@@ -776,8 +772,7 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.dsa.signMuExact87 witnesses rind.portable.MlDsaSignFips.sign_mu_87; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_87 using witness.dsa.signMuExact87
 
@@ -788,8 +783,7 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.dsa.signMuReturns44 witnesses rind.portable.MlDsaSignFips.sign_mu_44_returns; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_44_returns using witness.dsa.signMuReturns44
 
@@ -800,8 +794,7 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.dsa.signMuReturns65 witnesses rind.portable.MlDsaSignFips.sign_mu_65_returns; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_65_returns using witness.dsa.signMuReturns65
 
@@ -812,8 +805,7 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.dsa.signMuReturns87 witnesses rind.portable.MlDsaSignFips.sign_mu_87_returns; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs in
 #check_witness MlDsaSignFips.sign_mu_87_returns using witness.dsa.signMuReturns87
 

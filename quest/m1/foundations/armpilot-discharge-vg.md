@@ -17,7 +17,7 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
   the run relation an ABI rule reads in place of RindIsa's `Exec`, and
   `SailBlock` the one for an inline block, which ends at the word after it.
 - `Rind/AssemblyAxiom.lean` requires those relations, and their leakage claims,
-  of every AArch64 routine it binds except those its `onExec` lists.
+  of every AArch64 routine it binds.
 - The `Direct` theorems and `block_direct` cover the VPAES callers, and
   `VgPlacement`'s `_emitted` theorems all 26 VG registrations.
 - `Bignum.Contract` covers the eight inline bignum blocks, whose arithmetic
@@ -25,18 +25,19 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
 `aapcs64_call.rsamont`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
-`ghashpmull`, `pointselect`, `compare`, `chacha20poly1305` and `vpaes` read Sail
-runs, and the generated `ct_compare_bytes` and SHA-256 axioms come from them. RindIsa's
-instruction semantics are no longer trusted for RSA's Montgomery products, the
-eight-way AES-192-GCM kernels, short AES-GCM messages, aws-lc's VPAES key setup,
-single blocks, CTR and CBC, Argon2's compressors, either
-GHASH's key setup and block hashing (`gcm_init_*` and `gcm_ghash_*`), P-521's
-comb row select (`bignum_aff_point_select_p521_neon`), the comparisons behind
-`ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256 block function
-(`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and SLH-DSA's SHA2 sets
-rest on. No axiom under AES-GCM's proofs reads
-`Exec` any more. The three VG axioms behind AES-192 without SHA3 name no run:
-they restate contracts VG proves over its own `Exec`.
+`ghashpmull`, `pointselect`, `compare`, `mixadd`, `mldsa`, `chacha20poly1305`
+and `vpaes` read Sail runs, and the generated `ct_compare_bytes` and SHA-256
+axioms come from them. RindIsa's instruction semantics are no longer trusted for
+RSA's Montgomery products, the eight-way AES-192-GCM kernels, short AES-GCM
+messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, Argon2's
+compressors, either GHASH's key setup and block hashing (`gcm_init_*` and
+`gcm_ghash_*`), P-521's comb row select (`bignum_aff_point_select_p521_neon`),
+the P-256 and P-384 mixed additions, ML-DSA's three inner products, the
+comparisons behind `ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256
+block function (`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and
+SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
+more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
+contracts VG proves over its own `Exec`.
 
 `gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
 that every call `aesgcm` admits has an entry state, a loaded machine in that
@@ -47,7 +48,11 @@ memory holds the 2^64 - 64 bytes the axioms used to allow beside the scalar
 routine's 144-byte frame or the four lanes' state.
 `SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD
 relocations rind's encoder emits, and gives a machine at each. `linked_alone` serves a call-free function or an
-inline block.
+inline block. `MixWitness.lean` uses it to prove the same of every call `mixadd`
+admits, whose operands have fixed sizes, so it needed no bound. `mldsa` takes
+its calls from `CallDesc.sailBlock` in `Aapcs64.lean`, whose `sailBlock_possible`
+proves it of every description. `plain_placed` places a long straight-line block
+in one pass, where `placedInline` is quadratic in its length.
 
 `vpaes` calls helpers, and key setup's leave a return address below the stack
 pointer, so no one exit state fits every image as `SailRun` needs. `CallsRun` in
@@ -64,21 +69,17 @@ BLs. `callsCall` builds such a call from a RindIsa entry, frame and output.
 
 **Remains**
 
-1. Move the other `aapcs64_call` rules in `Rind/Aarch64/Abi.lean` onto Sail
-   runs, a family per PR (preserving `#check_spec_boundary` entry and output
-   satisfiability witnesses per [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md)
+1. Move the `vg*` rules in `Rind/Aarch64/Abi.lean`, the last that read `Exec`,
+   onto Sail runs, a family per PR (preserving `#check_spec_boundary` entry and
+   output satisfiability witnesses per [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md)
    and coordinating with `Aapcs64` `CallDesc` in
-   [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)):
-   - `mixadd` and `mldsa` are inline blocks behind the generator, so prove a
-     `SailBlock` theorem with `sailBlock`, as `CompareSail.lean` does, name it in
-     `admin/assembly-wrapper-bindings` and drop the routine from `onExec`.
-     Their callers' `#print axioms` pins then become `#bv_axioms`. The lift also
-     brings `bv_decide` certificates into any witness that reaches the rule.
-     Where the checked theorem does not reach it, prefer a witness that avoids
-     it, as HPKE's `recipient_result` does, or else name the certificates with
-     `#check_witness ... with [...]`, as `ssse3.TableFor.rows` does.
-   - The `vg*` rules need `CallsRun`'s shape over VG's state, from the `_emitted`
-     theorems.
+   [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)).
+   They need `CallsRun`'s shape over VG's state, from the `_emitted` theorems.
+   Their callers' `#print axioms` pins then become `#bv_axioms`. The lift also
+   brings `bv_decide` certificates into any witness that reaches the rule.
+   Where the checked theorem does not reach it, prefer a witness that avoids it,
+   as HPKE's `recipient_result` does, or else name the certificates with
+   `#check_witness ... with [...]`, as `ssse3.TableFor.rows` does.
 2. Once no rule reads `Exec`, update the compiled foundation classifier in
    `admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
    [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and

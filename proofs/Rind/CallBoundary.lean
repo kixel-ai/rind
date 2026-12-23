@@ -78,7 +78,6 @@ def exemptions : List Exemption := [
   ⟨`rind.aarch64.aapcs64_call.compare, 1, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.ghashneon, 2, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.ghashpmull, 2, descriptor⟩,
-  ⟨`rind.aarch64.aapcs64_call.mixadd, 2, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.rsamont, 1, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.sha1, 2, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.vgchacha20, 3, generated⟩,

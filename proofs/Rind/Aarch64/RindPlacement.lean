@@ -296,4 +296,75 @@ theorem inlinePlaced {c : Prog isa} (ok : placedInline c) : InlinePlaced c := by
   · next ws obj => exact ⟨ws, obj, h.place (of_decide_eq_true ok)⟩
   · contradiction
 
+/-! `layout` appends one word at a time, so `placedInline` costs the kernel the
+square of a block's length. Plain instructions emit one word each, whatever
+surrounds them, so a straight-line block of them needs only one pass. -/
+
+/-- The one word `ins` encodes to, unless it needs relocations or padding. -/
+def plainWord (ins : Instr) : Option Nat :=
+  match ins with
+  | .vg (.adrSym ..) | .adrOffset .. | .vg (.align _) => none
+  | _ => match ins.encode with
+    | some [w] => if w < 2^32 then some w else none
+    | _ => none
+
+theorem plainWord_encode {ins : Instr} {w : Nat} (h : plainWord ins = some w) :
+    ins.encode = some [w] ∧ w < 2^32 ∧ ∀ o acc, layoutInstr o acc ins = some (acc.1 ++ [w], acc.2) := by
+  unfold plainWord at h
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  rename_i sym adr al _ _ enc
+  split at h <;> try contradiction
+  obtain rfl := Option.some.inj h
+  refine ⟨enc, ‹_›, fun o (_, _) => ?_⟩
+  unfold layoutInstr
+  dsimp only
+  split
+  · exact (sym _ _ rfl).elim
+  · exact (adr _ _ _ rfl).elim
+  · exact (al _ rfl).elim
+  · rw [enc]; rfl
+
+theorem plain_layout {is : List Instr} {ws : List Nat} (h : is.mapM plainWord = some ws) :
+    layout (.block is) 0 = some (ws, []) := by
+  suffices ∀ acc : List Nat × List Reloc, is.foldlM (layoutInstr 0) acc = some (acc.1 ++ ws, acc.2) from this ([], [])
+  induction is generalizing ws with
+  | nil => intro acc; simp_all
+  | cons ins is ih =>
+    intro acc
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨w, one, vs, rest, rfl⟩ := h
+    rw [List.foldlM_cons, (plainWord_encode one).2.2, Option.bind_eq_bind, Option.bind_some, ih rest]
+    simp
+
+/-- A block of plain instructions is placed. -/
+theorem plain_placed {is : List Instr} (ok : (is.mapM plainWord).isSome) : InlinePlaced (.block is) := by
+  obtain ⟨ws, h⟩ := Option.isSome_iff_exists.mp ok
+  intro im p loaded
+  have obj := plain_layout h
+  refine ⟨ws, obj, .block (?_ : Placed im is (wordPc p 0) _)⟩
+  have at' (k : Nat) : site (inlineObject (.block is)) k = ws[k]?.map (·, none) := by
+    simp [site, inlineObject, obj, Option.map_eq_bind, Function.comp_def]
+  suffices ∀ (is : List Instr) (vs : List Nat) i, is.mapM plainWord = some vs → vs = ws.drop i →
+      i ≤ ws.length → Placed im is (wordPc p i) (wordPc p ws.length) from this is ws 0 h rfl (Nat.zero_le _)
+  clear at'
+  intro is
+  induction is with
+  | nil =>
+    intro vs i h left le
+    obtain rfl : vs = [] := by simpa using h.symm
+    have : i = ws.length := Nat.le_antisymm le (List.drop_eq_nil_iff.mp left.symm)
+    exact this ▸ .nil _
+  | cons ins is ih =>
+    intro vs i h left le
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨w, one, vs, rest, rfl⟩ := h
+    obtain ⟨enc, fits, _⟩ := plainWord_encode one
+    have lt : i < ws.length := by
+      by_contra ge
+      rw [List.drop_eq_nil_of_le (by omega)] at left
+      cases left
+    refine loaded.word enc fits (site_drop obj left rfl) (ih vs (i+1) rest ?_ lt)
+    rw [← List.tail_drop, ← left]; rfl
+
 end ArmPilot.Routine

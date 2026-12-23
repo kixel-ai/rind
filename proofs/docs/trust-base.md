@@ -182,14 +182,16 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   vg` checks the same way and `admin/prove lean` against the bytes rind's
   Linux build emits.
 - For both targets' ML-DSA products, the x86_64 row copy and multi-way Keccak,
-  and aarch64's P-521 select, one rule per target for how Rust enters assembly, what it relies on
-  afterwards and how it reads the result: `Rind/CallDesc.lean` with
+  and aarch64's AES and P-521 select, one rule per target for how Rust enters
+  assembly, what it relies on afterwards and how it reads the result:
+  `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
   operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
   description has an entry state and a result, and `Aapcs64Proof.lean` that a
   machine loaded with the code represents some entry of each call on Arm's Sail
-  model. Without one, `SailRun` would hold vacuously. So no such rule is vacuous.
+  model. Without one, `SailRun` and `SailBlock` would hold vacuously. So no such
+  rule is vacuous.
   The other calls keep the bindings below until they move to it.
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs
   the byte-checked program with the binding's ABI and argument and result
