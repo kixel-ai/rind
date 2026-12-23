@@ -90,17 +90,6 @@ class OnePassTests(unittest.TestCase):
 
 
 class InlineBindingTests(unittest.TestCase):
-    def test_keccak_store_input(self):
-        check = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["keccak_store"]
-        source = (ROOT / "rind/src/low/x86_64/sha3_keccak4x_avx2.rs").read_text()
-        check(source)
-        operand = 'inout("ymm0") a => _'
-        self.assertIn(operand, source)
-        for replacement in ['inout("xmm0") a => _', 'inout("ymm0") b => _', 'in("ymm0") a']:
-            with self.subTest(change=replacement):
-                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
-                    check(source.replace(operand, replacement))
-
     def test_mix_add_abi(self):
         bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
         hol = bindings["hol"]
@@ -362,6 +351,8 @@ class CallDescTests(unittest.TestCase):
             ('out("rax") _,', 'out("rax") _,\n        out("r8") _,', "[.r8, .rax, .rcx, .rdi, .rdx, .rsi]"),
             ('inout("rcx") qdata.0.as_ptr() => _,', 'in("rcx") qdata.0.as_ptr(),', "clobbers := [.rax, .rdi, .rdx, .rsi]"),
             ("Coeffs<16>", "Coeffs<32>", "(qdata : Std.Array I32 32#usize)"),
+            ('        out("zmm9") _,\n', "".join(f'        out("zmm{i}") _,\n' for i in (9, *range(16, 32))),
+             "high := true"),
         ], table=("mldsa.rs", "align(32)", "align(64)", "(bytes qdata) 64)"))
 
     def test_aarch64_inline_block(self):
@@ -402,6 +393,35 @@ class CallDescTests(unittest.TestCase):
             declared.write_text(text.replace(old, new))
             self.assertIn(line, describe(source))
 
+    def test_keccak_blocks(self):
+        hol = self.bindings["hol"]
+        path = "rind/src/low/x86_64/sha3_keccak_lanes.rs"
+        with tempfile.TemporaryDirectory() as tmp:
+            low = Path(tmp) / "rind/src/low/x86_64"
+            low.mkdir(parents=True)
+            rounds = "sha3_keccak4x_avx2.rs"
+            (low / rounds).symlink_to(ROOT / "rind/src/low/x86_64" / rounds)
+
+            def describe(text, name="interleave"):
+                (Path(tmp) / path).write_text(text)
+                with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
+                    return self.bindings["keccak"](hol)[name].definition(f"{name}Call")
+
+            source = (ROOT / path).read_text()
+            for name in ("keccakPermute", "permute4", "permute8", "absorb8", "digests4", "digests8", "deinterleave"):
+                self.assertIn(describe(source, name),
+                              (ROOT / "proofs/Rind/X86_64/Generated/AssemblyLinked.lean").read_text())
+            self.check(source, describe, refused=[
+                # The rule promises nothing about flags, so Rust must not rely on them.
+                ("options(nostack)", "options(nostack, preserves_flags)"),
+                ("options(nostack)", "options(nostack, readonly)"),
+                ('            out("zmm31") _,\n', ""),
+                ('in("rdi") out.as_mut_ptr()', 'in("rdi") a.as_ptr()'),
+            ], changed=[
+                ("out: &mut [[u64; 8]; 25]", "out: &mut [[u64; 4]; 50]", "(out : Std.Array (Std.Array U64 4#usize) 50#usize)"),
+                ('            out("rax") _,\n', "", "clobbers := []"),
+            ])
+
 
 class LeanKeyWrapperTests(unittest.TestCase):
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
@@ -428,10 +448,9 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
             arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
             chacha_call = bindings["chacha"](hol)
-            permute_call = bindings["keccak_permute"](hol)
+            keccak_calls = bindings["keccak"](hol)
             copy_row_call = bindings["copy_row"](
                 (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
-            store_call = bindings["keccak_store"]((ROOT / "rind/src/low/x86_64/sha3_keccak4x_avx2.rs").read_text())
             sha256x8_call = bindings["sha256x8"](hol)
 
             def emit_and_hash(hol_mod, work):
@@ -444,7 +463,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                     copy_row_call, point_select_call, bindings["aes"](), arm_mix, x86_mix, affine_calls, chacha_call,
                     bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
-                    permute_call, store_call, sha256x8_call,
+                    keccak_calls, sha256x8_call,
                 )
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(

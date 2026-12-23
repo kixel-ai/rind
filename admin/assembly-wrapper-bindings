@@ -320,17 +320,21 @@ def registers(names):
     return "[" + ", ".join("." + reg.lower() for reg in order) + "]"
 
 
-def inline_call(block):
+def inline_call(block, stack=0):
     """Describe an inline block that takes the function's parameters unchanged."""
     expect(block.path, rust.function(block.module, block.name)["ret"], None)
-    expect(block.path, (block.return_type, block.output, block.options, block.prepared, block.stores, block.copies,
-                        block.fields, block.assertions, block.syms, block.early),
+    expect(block.path, (block.return_type, block.output, block.options - {"nostack"}, block.prepared, block.stores,
+                        block.copies, block.fields, block.assertions, block.syms, block.early),
            (None, None, set(), {}, {}, {}, {}, [], {}, None))
+    expect(block.path, bool(stack and "nostack" in block.options), False)
     if block.path.startswith("rind::low::x86_64::"):
         general = {"RAX", "RBX", "RCX", "RDX", "RSI", "RDI", "RBP", *(f"R{i}" for i in range(8, 16))}
-        # `CallDesc` always lets the code change these sixteen, so Rust must too.
-        expect(block.path, block.written - general, {f"ZMM{i}" for i in range(16)})
-        fields = {"clobbers": registers(block.written & general)}
+        # `CallDesc` lets the code change the first sixteen or all of these, so Rust must too.
+        vectors = block.written - general
+        high = "ZMM16" in vectors
+        expect(block.path, vectors, {f"ZMM{i}" for i in range(32 if high else 16)})
+        fields = {**({"stack": str(stack)} if stack else {}), "clobbers": registers(block.written & general),
+                  **({"high": "true"} if high else {})}
     else:
         # Rust reserves x18, x19 and x29.
         general = {f"X{i}" for i in range(31) if i not in (18, 19, 29)}
@@ -425,7 +429,7 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     expect(symbol, len(values) <= len(registers), True)
     operands = [(reg, forms[value, ty]) for reg, value, ty in zip(registers, values, types)]
     fields = {**({"stack": str(stack)} if stack else {}), "clobbers": "volatile",
-              **({"high": "true"} if x86 else {"vectors": "volatileV"})}
+              **({"high": "true", "masks": "true"} if x86 else {"vectors": "volatileV"})}
     lean = f"{family}{path.removeprefix('rind::').replace('::', '.')}.{name}"
     return checks, Call(lean, f"{path}::{symbol}", params, operands, fields, run="call" if x86 else "sail")
 
@@ -469,8 +473,6 @@ class Linkage:
             "montBinding": ("RsaMont", "RsaMont"),
             "rsazBinding": ("Rsaz", "RsaMont"),
             "powerBinding": ("Power5", "RsaMont"),
-            "keccakPermute": ("KeccakPermute", "Keccak"),
-            "keccakStore": ("KeccakStore", "Keccak"),
             "sha256x8": ("Sha256x8", "Sha256x8"),
         }[binding.split()[0].rsplit(".", 2)[-2]]
         self.modules.add(f"Rind.{self.arch}.{module}Binding")
@@ -862,55 +864,18 @@ def aes():
     return calls
 
 
-KECCAK_PERMUTE_PROOF = """rintro s ⟨rd, wr, room, sepA, sepK, sepAK, hv, hw⟩
-    obtain ⟨t, u, e, p⟩ := RUN s ⟨rd, wr, room, sepA, sepK, sepAK, hw.trans hk⟩
-    refine ⟨t, u, e, ⟨p.gpr, p.other, p.rd, p.wr, p.mem⟩, ?_⟩
-    intro r hr j hj
-    rw [← hr, ← hv]
-    exact p.out j hj"""
-
-
-def keccak_permute(hol):
-    """Check the four-way SHAKE256 rounds' vectors, constants and clobbers."""
-    name = "permute"
-    path = f"rind::low::x86_64::sha3_keccak4x_avx2::{name}"
+def keccak(hol):
+    """Describe the blocks on interleaved Keccak states."""
+    calls = {}
     try:
-        block = hol["Wrapper"]("x86_64", path)
+        # The AVX2 rounds align RSP to 32 bytes, then reserve 800.
+        calls["keccakPermute"] = inline_call(hol["Wrapper"]("x86_64", "rind::low::x86_64::sha3_keccak4x_avx2::permute"),
+                                             stack=832)
+        for name in ("permute4", "permute8", "absorb8", "digests4", "digests8", "interleave", "deinterleave"):
+            calls[name] = inline_call(hol["Wrapper"]("x86_64", f"rind::low::x86_64::sha3_keccak_lanes::{name}", inline=True))
     except hol["Untranslatable"] as e:
         raise ValueError(str(e)) from e
-    expect(name, block.order, ["a", "k"])
-    expect(name, block.args, {"a": ("mut", "__m256i", 25), "k": ("ref", "u64", 104)})
-    expect(name, (block.return_type, block.options, block.prepared, block.rows), (None, set(), {}, {}))
-    expect(name, block.written, {"RAX", "RDI", "RSI", "RDX", "R11"} | {f"ZMM{i}" for i in range(16)})
-    inputs = ["a.as_mut_ptr()", "k.as_ptr()"]
-    expect(name, sorted(block.inputs.values()), sorted(inputs))
-    registers = {expr: reg for reg, expr in block.inputs.items()}
-    return path, " ".join("." + registers[arg].lower() for arg in inputs)
-
-
-KECCAK_STORE_PROOF = """rintro s ⟨wr, hv⟩
-    obtain ⟨t, u, e, p⟩ := RUN s ⟨wr⟩
-    refine ⟨t, u, e, ⟨p.frame, p.high, p.mem⟩, ?_⟩
-    intro r hr
-    rw [← hr, ← hv]
-    exact p.out"""
-
-
-def keccak_store(source):
-    """Check the complete YMM operands, including the register order and width."""
-    module = rust.parse(source, "x86_64")
-    name = "transpose_and_store"
-    wrapper(module, name, "out:&mut[[u8;32];4],v:&[__m256i;4]",
-            ["let[a,b,c,d]=*v;", "unsafe{core::arch::asm!(0);}"])
-    [block] = rust.function(module, name)["blocks"]
-    expect(name, (block["clobbers"], block["syms"], block["options"]),
-           ([f"ymm{i}" for i in range(8)], {}, ["nostack", "preserves_flags"]))
-    dst, *vectors = block["operands"]
-    expect(name, (dst["kind"], dst["input"], dst["output"]), ("in", "out.as_mut_ptr()", None))
-    expect(name, [(op["kind"], op["reg"], op["input"], op["output"]) for op in vectors],
-           [("inout", f"ymm{i}", arg, "_") for i, arg in enumerate("abcd")] +
-           [("out", f"ymm{i}", None, "_") for i in range(4, 8)])
-    return f"rind::low::x86_64::sha3_keccak4x_avx2::{name}", f".{dst['reg']}"
+    return calls
 
 
 SHA256X8_PROOF = """rintro s ⟨rd, wr, room, sepD, sepB, sepK, sepBD, sepKD, hc, hb, hw⟩
@@ -939,7 +904,7 @@ def sha256x8(hol):
     return path, " ".join("." + registers[arg].lower() for arg in inputs)
 
 
-def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, point_select_call, aes_calls, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, store_call, sha256x8_call):
+def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, point_select_call, aes_calls, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, keccak_calls, sha256x8_call):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -1032,6 +997,9 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
     sysv_module = "Rind.X86_64.AssemblyProof"
     for rows, call in point_calls["x86_64"].items():
         sysv.describe(f"l{rows}", "MlDsa", "Rind.X86_64.MlDsa.AssemblyExternal", call)
+    for name, call in keccak_calls.items():
+        module = "SlhDsa.AssemblyExternal" if name == "keccakPermute" else "KeccakLanesExternal"
+        sysv.describe(name, "Keccak", f"Rind.X86_64.{module}", call)
     sysv.describe("copyRow", "CopyRow", "Rind.X86_64.FunsExternal", copy_row_call, [
         "(avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token))", "(size : table.length = height.val * z.length)"])
     for bits, path, (_, symbol, args) in sha2_calls:
@@ -1102,20 +1070,6 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
             f"{mix_ns}.binding {str(words == 6).lower()} {3*words}#usize {2*words}#usize {roles} [{writes}]",
             link=(sysv, curve, "d a b", "", "", mix_proof(False)),
         ))
-    path, roles = permute_call
-    ns = "rind.x86_64.keccakPermute"
-    x86_drivers.append(declaration(
-        folder, "X86_64", "KeccakPermute", sysv_module, "rind.x86_64.sha3_keccak4x_permute_generated",
-        path, f"{ns}.permute_correct", f"{ns}.call", "a", f"{ns}.binding {roles}",
-        link=(sysv, "keccakPermute", "a k", "hk", "", KECCAK_PERMUTE_PROOF),
-    ))
-    path, roles = store_call
-    ns = "rind.x86_64.keccakStore"
-    x86_drivers.append(declaration(
-        folder, "X86_64", "KeccakStore", sysv_module, "rind.x86_64.sha3_keccak4x_store_generated",
-        path, f"{ns}.store_correct", f"{ns}.call", "out", f"{ns}.binding {roles}",
-        link=(sysv, "keccakStore", "out v", "", "", KECCAK_STORE_PROOF),
-    ))
     path, roles = sha256x8_call
     ns = "rind.x86_64.sha256x8"
     x86_drivers.append(declaration(
@@ -1165,11 +1119,10 @@ def main():
         arm_mont = rsa_arm()
         chacha_arm_calls = chacha_arm()
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
-        permute_call = keccak_permute(hol)
-        store_call = keccak_store((ROOT / "rind/src/low/x86_64/sha3_keccak4x_avx2.rs").read_text())
+        keccak_calls = keccak(hol)
         sha256x8_call = sha256x8(hol)
         if options.emit is not None:
-            emit(options.emit, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, point_select_call, aes_calls, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, store_call, sha256x8_call)
+            emit(options.emit, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, point_select_call, aes_calls, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, keccak_calls, sha256x8_call)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

@@ -149,7 +149,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `c2e575ac`. Only the pure definition is imported. The lane selectors
   agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
   by inspection.
-  The vector and fuzz drivers compare PSHUFB at all three widths against
+  The vector and fuzz drivers compare PSHUFB at 128 and 512 bits against
   Rust byte indexing. These comparisons check memory order, not instruction
   decoding.
   `admin/simd-vectors.rs` runs each instruction on the checking
@@ -181,8 +181,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
   Linux build emits.
-- For both targets' ML-DSA products, the x86_64 row copy and aarch64's P-521
-  select, one rule per target for how Rust enters assembly, what it relies on
+- For both targets' ML-DSA products, the x86_64 row copy and multi-way Keccak,
+  and aarch64's P-521 select, one rule per target for how Rust enters assembly, what it relies on
   afterwards and how it reads the result: `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust

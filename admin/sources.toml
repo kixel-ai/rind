@@ -452,13 +452,13 @@ license = "CC0-1.0"
 use = '''
 ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in
 `KeccakP-1600-times4-SIMD256.c`, one row of the output state at a time as its
-`thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for AVX2 and to Rust intrinsics
-with AVX-512 VL rotations, for SLH-DSA's SHAKE sets on x86_64 with AVX2
+`thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for SLH-DSA's SHAKE sets on
+x86_64 CPUs with AVX2 but not AVX-512 VL
 '''
 verification = '''
-[`proofs/`](proofs/README.md) proves the port's one-block SHAKE256, AVX2 and AVX-512 VL,
-against FIPS 202 in Lean, and the AVX2 assembly's leakage, over RindIsa's x86_64 model, some of
-whose instruction forms Kraken does not yet ground
+[`proofs/`](proofs/README.md) proves the port's one-block SHAKE256 against FIPS 202 in Lean,
+and the assembly's leakage, over RindIsa's x86_64 model, some of whose instruction forms Kraken
+does not yet ground
 '''
 
 [[upstream]]

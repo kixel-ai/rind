@@ -6,8 +6,7 @@ public import Rind.X86_64.AffineBinding
 public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.CompareBinding
 public import Rind.X86_64.FunsExternal
-public import Rind.X86_64.KeccakPermuteBinding
-public import Rind.X86_64.KeccakStoreBinding
+public import Rind.X86_64.KeccakLanesExternal
 public import Rind.X86_64.MixAddBinding
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.OnePassBinding
@@ -15,6 +14,7 @@ public import Rind.X86_64.Power5Binding
 public import Rind.X86_64.RsaMontBinding
 public import Rind.X86_64.RsazBinding
 public import Rind.X86_64.Sha256x8Binding
+public import Rind.X86_64.SlhDsa.AssemblyExternal
 public import Rind.X86_64.SysV
 @[expose] public section
 
@@ -61,6 +61,70 @@ def l7Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     clobbers := [.rax, .rcx, .rdi, .rdx, .rsi]
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
+def keccakPermuteCall (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.Array U64 104#usize) :=
+  CallDesc.call (low.x86_64.sha3_keccak4x_avx2.permute a k)
+    (registered_program% "rind::low::x86_64::sha3_keccak4x_avx2::permute") {
+    args := [(.rdi, .refMut (bytes a) 8), (.r8, .ref (bytes k) 8)]
+    stack := 832
+    clobbers := [.r11, .rax, .rdi, .rdx, .rsi]
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def permute4Call (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.Array U64 104#usize) :=
+  CallDesc.call (low.x86_64.sha3_keccak_lanes.permute4 a k)
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute4") {
+    args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
+    clobbers := [.rax, .rsi]
+    high := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def permute8Call (a : Std.Array (Std.Array U64 8#usize) 25#usize) (k : Std.Array U64 104#usize) :=
+  CallDesc.call (low.x86_64.sha3_keccak_lanes.permute8 a k)
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute8") {
+    args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
+    clobbers := [.rax, .rsi]
+    high := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def absorb8Call (a : Std.Array (Std.Array U64 8#usize) 17#usize) (k : Std.Array U64 104#usize) :=
+  CallDesc.call (low.x86_64.sha3_keccak_lanes.absorb8 a k)
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::absorb8") {
+    args := [(.rdi, .refMut (bytes a) 8), (.rsi, .ref (bytes k) 8)]
+    clobbers := [.rax, .rsi]
+    high := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def digests4Call (out : Std.Array (Std.Array U8 32#usize) 4#usize)
+    (a : Std.Array (Std.Array U64 4#usize) 25#usize) :=
+  CallDesc.call (low.x86_64.sha3_keccak_lanes.digests4 out a)
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests4") {
+    args := [(.rdi, .refMut (bytes out)), (.rsi, .ref (bytes a) 8)]
+    clobbers := []
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def digests8Call (out : Std.Array (Std.Array U8 32#usize) 8#usize)
+    (a : Std.Array (Std.Array U64 8#usize) 17#usize) :=
+  CallDesc.call (low.x86_64.sha3_keccak_lanes.digests8 out a)
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests8") {
+    args := [(.rdi, .refMut (bytes out)), (.rsi, .ref (bytes a) 8)]
+    clobbers := []
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def interleaveCall (out : Std.Array (Std.Array U64 8#usize) 25#usize)
+    (a : Std.Array (Std.Array U64 25#usize) 8#usize) :=
+  CallDesc.call (low.x86_64.sha3_keccak_lanes.interleave out a)
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::interleave") {
+    args := [(.rdi, .refMut (bytes out) 8), (.rsi, .ref (bytes a) 8)]
+    clobbers := [.rax]
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def deinterleaveCall (out : Std.Array (Std.Array U64 25#usize) 8#usize)
+    (a : Std.Array (Std.Array U64 8#usize) 25#usize) :=
+  CallDesc.call (low.x86_64.sha3_keccak_lanes.deinterleave out a)
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::deinterleave") {
+    args := [(.rdi, .refMut (bytes out) 8), (.rsi, .ref (bytes a) 8)]
+    clobbers := [.rax]
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu.HaveAvx2)
     (hz : 8 * z.length < 2 ^ 63) (htable : 8 * table.length < 2 ^ 63) :=
@@ -71,6 +135,7 @@ def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu
     stack := 16
     clobbers := volatile
     high := true
+    masks := true
     onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
 def nohwCall := assembly_call% "rind::low::x86_64::mont::bn_mul_mont_nohw"
@@ -141,14 +206,6 @@ def p384_altCall := assembly_call% "rind::low::x86_64::p384_montjmixadd_alt::p38
   rind.x86_64.mixAdd.p384_altCall p3
   (rind.x86_64.mixAdd.binding true 18#usize 12#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
 
-def keccakPermuteCall := assembly_call% "rind::low::x86_64::sha3_keccak4x_avx2::permute"
-  rind.x86_64.keccakPermute.call a
-  (rind.x86_64.keccakPermute.binding .rdi .r8)
-
-def keccakStoreCall := assembly_call% "rind::low::x86_64::sha3_keccak4x_avx2::transpose_and_store"
-  rind.x86_64.keccakStore.call out
-  (rind.x86_64.keccakStore.binding .rdi)
-
 def sha256x8Call := assembly_call% "rind::low::x86_64::sha256x8::compress"
   rind.x86_64.sha256x8.call c
   (rind.x86_64.sha256x8.binding .rdi .rsi .rdx)
@@ -192,6 +249,16 @@ inductive MlDsaLinked : {α : Type} → abi.Call asm.I α → Prop where
   | l4 (c a b qdata) : MlDsaLinked (l4Call c a b qdata)
   | l5 (c a b qdata) : MlDsaLinked (l5Call c a b qdata)
   | l7 (c a b qdata) : MlDsaLinked (l7Call c a b qdata)
+
+inductive KeccakLinked : {α : Type} → abi.Call asm.I α → Prop where
+  | keccakPermute (a k) : KeccakLinked (keccakPermuteCall a k)
+  | permute4 (a k) : KeccakLinked (permute4Call a k)
+  | permute8 (a k) : KeccakLinked (permute8Call a k)
+  | absorb8 (a k) : KeccakLinked (absorb8Call a k)
+  | digests4 (out a) : KeccakLinked (digests4Call out a)
+  | digests8 (out a) : KeccakLinked (digests8Call out a)
+  | interleave (out a) : KeccakLinked (interleaveCall out a)
+  | deinterleave (out a) : KeccakLinked (deinterleaveCall out a)
 
 inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
   | copyRow (z table height idx token) (hz : 8 * z.length < 2 ^ 63) (htable : 8 * table.length < 2 ^ 63)
@@ -253,14 +320,6 @@ inductive MixAddLinked : {isa : ISA} → {α Code : Type} →
       MixAddLinked (p384Call d a b)
   | p384_alt (d a b) :
       MixAddLinked (p384_altCall d a b)
-
-inductive KeccakLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
-  | keccakPermute (a k) :
-      KeccakLinked (keccakPermuteCall a k)
-  | keccakStore (out v) :
-      KeccakLinked (keccakStoreCall out v)
 
 inductive Sha256x8Linked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →

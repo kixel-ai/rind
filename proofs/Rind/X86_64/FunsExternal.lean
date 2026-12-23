@@ -5,6 +5,7 @@ public import Rind.Hide
 public import Rind.CoreLittleEndian
 public import Rind.Spec
 public import Rind.X86_64.DerLink
+public import Rind.X86_64.KeccakLanesExternal
 public import Rind.X86_64.MlKem.TypesExternal
 public import Rind.RowSelect
 @[expose] public section
@@ -12,8 +13,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the x86_64 translation leaves opaque, and the
-eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
+The rind functions the x86_64 translation leaves opaque. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 and `Rind.X86_64.VgChaCha20` state for s2n-bignum's, aws-lc's, Vale's, and
@@ -189,29 +189,6 @@ opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.
   T → Result T
 
 opaque low.x86_64.cpu.HaveAvx512Vl.check : Result (Option low.x86_64.cpu.HaveAvx512Vl)
-
-/-! The eight-way AVX-512 Keccak-f's store of one vector to a state's lanes,
-which goes through a raw pointer, modelled by hand. `admin/prove` fails unless
-this quote is still that Rust:
-
-```rust
-fn set_row(s: &mut [u64; 25], i: usize, v: __m512i) {
-    // SAFETY: the eight lanes are 64 bytes, exactly the width of one `__m512i`.
-    unsafe { _mm512_storeu_si512(s[i..i + 8].as_mut_ptr().cast(), v) }
-}
-
-```
-
-The slice `s[i..i + 8]` panics unless `i + 8 ≤ 25`, and an unaligned store
-writes `v`'s 64-bit elements to it in order, element 0 first. -/
-
-/-- `set_row`: lanes `i` to `i + 7` of `s` replaced by `v`'s elements. -/
-def low.x86_64.sha3_keccak8_f1600.set_row (s : Array Std.U64 25#usize) (i : Std.Usize)
-    (v : core.core_arch.x86.__m512i) : Result (Array Std.U64 25#usize) :=
-  if h : i.val + 8 ≤ 25 then
-    ok (Array.make 25#usize (s.val.take i.val ++ (List.range 8).map (fun k => ⟨rind.simd.lane64x8 v k⟩) ++
-      s.val.drop (i.val + 8)) (by simp; omega))
-  else fail .panic
 
 /-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
 

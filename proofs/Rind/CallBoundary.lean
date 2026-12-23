@@ -63,7 +63,6 @@ def exemptions : List Exemption := [
   ⟨`rind.x86_64.sysv_x86_64_call.chacha20poly1305, 4, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.compare, 1, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.ghash, 1, descriptor⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.keccak, 2, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.mixadd, 4, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.rsamont, 13, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.sha256x8, 1, descriptor⟩,

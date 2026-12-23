@@ -22,9 +22,10 @@ import all Rind.X86_64.ChaCha20Ssse3Proof
 import all Rind.X86_64.CopyRow
 import all Rind.X86_64.GcmInitAvx2
 import all Rind.X86_64.GcmInitAvx512
+import all Rind.X86_64.KeccakLanesProof
 import all Rind.X86_64.KeccakPermuteCt
 import all Rind.X86_64.KeccakPermuteProof
-import all Rind.X86_64.KeccakStore
+import all Rind.X86_64.KeccakWordsProof
 import all Rind.X86_64.MlDsaPointAsm
 import all Rind.X86_64.MontNohwProof
 import all Rind.X86_64.Mul4xProof
@@ -43,6 +44,9 @@ instance : rind.abi.Represents _ (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => Tr
 theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CopyRowLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.keccak_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.KeccakLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.MlDsaLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
@@ -52,7 +56,7 @@ theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α}
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20poly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.compare
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.keccak
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.keccak using rind.x86_64.keccak_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa using rind.x86_64.mldsa_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.rsamont
@@ -91,9 +95,15 @@ theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α}
 #check_spec_boundary rind.x86_64.chacha20ssse3.chacha20_ctr32_ssse3_4x_correct
 #check_spec_boundary rind.x86_64.gcm_init_avx2.gcm_init_vpclmulqdq_avx2_correct
 #check_spec_boundary rind.x86_64.gcm_init_avx512.gcm_init_vpclmulqdq_avx512_correct
+#check_spec_boundary rind.x86_64.keccakLanes.permute4_correct
+#check_spec_boundary rind.x86_64.keccakLanes.permute8_correct
+#check_spec_boundary rind.x86_64.keccakLanes.absorb8_correct
+#check_spec_boundary rind.x86_64.keccakLanes.digests4_correct
+#check_spec_boundary rind.x86_64.keccakLanes.digests8_correct
+#check_spec_boundary rind.x86_64.keccakLanes.interleave_correct
+#check_spec_boundary rind.x86_64.keccakLanes.deinterleave_correct
 #check_spec_boundary rind.x86_64.keccakPermute.constant_time
 #check_spec_boundary rind.x86_64.keccakPermute.permute_correct
-#check_spec_boundary rind.x86_64.keccakStore.store_correct
 #check_spec_boundary rind.x86_64.montNohw.bn_mul_mont_nohw_correct
 #check_spec_boundary rind.x86_64.mul4x.bn_mul4x_mont_correct
 #check_spec_boundary rind.x86_64.mulx4x.bn_mulx4x_mont_correct
@@ -136,11 +146,34 @@ theorem l7_constant_time : ConstantTime asm.I (Pre 7) pointers
   mldsa_pointwise_acc_l7_correct.2.1
 end rind.x86_64.point
 
-open rind.x86_64 point in
+-- The Keccak blocks' timing depends on their two pointers, and the AVX2 rounds' on RSP too.
+namespace rind.x86_64.keccakLanes
+open VG
+theorem permute_constant_time : ConstantTime asm.I keccakPermute.Pre keccakPermute.Public
+    (registered_program% "rind::low::x86_64::sha3_keccak4x_avx2::permute") := keccakPermute.permute_correct.2.1
+theorem permute4_constant_time : ConstantTime asm.I (PermutePre 800) Public
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute4") := permute4_correct.2.1
+theorem permute8_constant_time : ConstantTime asm.I (PermutePre 1600) Public
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::permute8") := permute8_correct.2.1
+theorem absorb8_constant_time : ConstantTime asm.I (PermutePre 1088) Public
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::absorb8") := absorb8_correct.2.1
+theorem digests4_constant_time : ConstantTime asm.I (Pre 800 128) Public
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests4") := digests4_correct.2.1
+theorem digests8_constant_time : ConstantTime asm.I (Pre 1088 256) Public
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::digests8") := digests8_correct.2.1
+theorem interleave_constant_time : ConstantTime asm.I (Pre 1600 1600) Public
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::interleave") := interleave_correct.2.1
+theorem deinterleave_constant_time : ConstantTime asm.I (Pre 1600 1600) Public
+    (registered_program% "rind::low::x86_64::sha3_keccak_lanes::deinterleave") := deinterleave_correct.2.1
+end rind.x86_64.keccakLanes
+
+open rind.x86_64 point keccakLanes in
 run_cmd
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.X86_64.Generated.AssemblyLinked
     [(``sysv.CallDesc.call, ``VG.ConstantTime, 3)]
-    [``Rind.X86_64.CopyRow.constantTime, ``l1_constant_time, ``l4_constant_time, ``l5_constant_time, ``l7_constant_time]
+    [``Rind.X86_64.CopyRow.constantTime, ``l1_constant_time, ``l4_constant_time, ``l5_constant_time, ``l7_constant_time,
+      ``permute_constant_time, ``permute4_constant_time, ``permute8_constant_time, ``absorb8_constant_time,
+      ``digests4_constant_time, ``digests8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.

@@ -84,9 +84,9 @@ theorem result (h : Describes d n c a b q x y) {rust : Result Coeffs} {prog : Pr
   have writes : refMuts d.args s.vg.gpr = [out s] := by simp [h.args, refMuts, h.c, out]
   have rest := p.frame.rest
   simp only [other, Prod.mk.injEq] at rest
-  refine ⟨t, u, run, ⟨fun r hr => p.frame.gpr r ?_, fun _ => ?_, rest.2.2.1, ?_⟩, ?_⟩
+  refine ⟨t, u, run, ⟨fun r hr => p.frame.gpr r ?_, fun _ => Prod.ext rest.1 rest.2.1,
+    fun _ => rest.2.2.2.2.2.2, rest.2.2.1, ?_⟩, ?_⟩
   · rw [h.clobbers] at hr; exact fun m => hr (by revert m; cases r <;> decide)
-  · exact Prod.ext rest.1 (Prod.ext rest.2.1 rest.2.2.2.2.2.2)
   · intro a ha
     exact p.done.mem a (ha _ (by rw [Operands.owned, writes]; exact .tail _ (.head _)))
   intro r hr j hj

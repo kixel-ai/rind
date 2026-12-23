@@ -224,8 +224,8 @@ input, and diverges without failing or panicking otherwise. The
 proof uses s2n-bignum's Keccak-f axiom for the tails. It samples eight
 polynomials at a time on
 `low::x86_64::mlkem_sample_poly_ntt_8x`, which `sample_poly_ntt_8x_avx512_spec`
-proves: it lays each padded input into the eight-way Keccak-f's vectors,
-whose proof `Rind/X86_64/Keccak8Avx512.lean` gives, and of each of three
+proves: it lays each padded input into the eight-way Keccak-f's rows,
+whose proof `Rind/X86_64/KeccakLanesProof.lean` gives, and of each of three
 blocks keeps the 12-bit candidates below `q`, 32 at a time, through
 `VPERMB`, `VPSRLVW`, `VPCMPUW`, and `VPCOMPRESSW` over `Rind/X86_64/Simd.lean`'s
 models and `Rind/X86_64/MlKem/AssemblyExternal.lean`'s hand models of its load and

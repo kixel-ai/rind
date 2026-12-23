@@ -60,9 +60,8 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/Abi.lean", "module\npublic import Rind.X86_64.Generated.AssemblyLinked\n")
     write(rind / "X86_64/Generated/AssemblyLinked.lean", "module\n"
           "public import Rind.X86_64.MlDsa.AssemblyExternal\n"
-          "public import Rind.X86_64.KeccakPermuteBinding\n"
+          "public import Rind.X86_64.SlhDsa.AssemblyExternal\n"
           "public import Rind.X86_64.RsaMontBinding\n")
-    write(rind / "X86_64/KeccakPermuteBinding.lean", "module\npublic import Rind.X86_64.SlhDsa.AssemblyExternal\n")
     write(rind / "X86_64/RsaMontBinding.lean", "module\npublic import Rind.X86_64.Rsa.AssemblyExternal\n")
     write(rind / "X86_64/MlDsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.MlDsa.Types\n")
     write(rind / "X86_64/SlhDsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.SlhDsa.Types\n")

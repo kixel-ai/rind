@@ -668,11 +668,11 @@ including the proof and test inputs that differ from the shipped code.
 - **License** CC0-1.0
 - **Use** ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in
   `KeccakP-1600-times4-SIMD256.c`, one row of the output state at a time as its
-  `thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for AVX2 and to Rust intrinsics
-  with AVX-512 VL rotations, for SLH-DSA's SHAKE sets on x86_64 with AVX2
-- **Verification** [`proofs/`](proofs/README.md) proves the port's one-block SHAKE256, AVX2 and
-  AVX-512 VL, against FIPS 202 in Lean, and the AVX2 assembly's leakage, over RindIsa's x86_64
-  model, some of whose instruction forms Kraken does not yet ground
+  `thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for SLH-DSA's SHAKE sets on x86_64
+  CPUs with AVX2 but not AVX-512 VL
+- **Verification** [`proofs/`](proofs/README.md) proves the port's one-block SHAKE256 against FIPS
+  202 in Lean, and the assembly's leakage, over RindIsa's x86_64 model, some of whose instruction
+  forms Kraken does not yet ground
 
 ### [SPHINCS+]
 
@@ -1501,12 +1501,13 @@ have some different options depending on CPU features:
   one still runs alone. Running ML-KEM's four states on it took 2-5% off
   ML-KEM-512's key generation, encapsulation, and decapsulation on Emerald
   Rapids and Granite Rapids Xeons, and moved ML-KEM-1024's by less than
-  their noise. Its rotations are `vprolq`. `proofs/` proves it computes
-  Keccak-f on each state (`Rind/X86_64/Keccak8Avx512.lean`).
+  their noise. It is one round in assembly, looped 24 times, with a whole
+  state in registers and `vprolq` rotations. `proofs/` proves it computes
+  Keccak-f on each state (`Rind/X86_64/KeccakLanesProof.lean`).
 - We have s2n-bignum's verified 4-wide Keccak-f using AVX2 on x86-64, and its
   single-state Keccak-f otherwise, except that SLH-DSA's one-block SHAKE
-  hashes of three or four lanes run a port of XKCP's four-way Keccak-f ?
-  (see [SLH-DSA](#slh-dsa)).
+  hashes of three or four lanes run a port of XKCP's four-way Keccak-f ?,
+  or rind's own ? with AVX-512 VL (see [SLH-DSA](#slh-dsa)).
 - We have s2n-bignum's verified 2-wide Keccak-f using Neon+SHA3 on Apple
   targets.
 - We have s2n-bignum's verified single-state Keccak-f on aarch64, using the
@@ -1626,17 +1627,18 @@ and on armv7 on the unaudited AArch32 model under its SHA-2 and Keccak-f.
   `PK.seed`, the address, and the message where they lie, without copying
   them together. On x86_64 with AVX2, the one-block hashes of three or
   four lanes (every F, H, and PRF) run a port of [XKCP]'s
-  `KeccakP1600times4_PermuteAll_24rounds` ?, its 25 vectors each holding
-  one word of all four states. The kernel loads one 64-bit word per
-  input into each vector. With AVX2 the 24 rounds are one assembly block,
-  which alternates between the vectors and 800 bytes of stack, rotates by
+  `KeccakP1600times4_PermuteAll_24rounds` ?, its 25 rows each holding
+  one word of all four states. Plain Rust writes one 64-bit word per
+  input into each row. With AVX2 the 24 rounds are one assembly block,
+  which alternates between the rows and 800 bytes of stack, rotates by
   8 and 56 with `vpshufb`, and stops the last round after its first row,
-  all the digests read. An AVX2 assembly block transposes the first four
-  vectors into four digests. The AVX-512 VL copy runs the rounds in Rust
-  intrinsics and rotates a word with one `vprolq` instruction. With
-  AVX-512, five to eight lanes run rind's eight-way Keccak-f instead, the one ML-KEM's sampler and
-  ML-DSA's expansion run, which `proofs/` proves
-  (`Rind/X86_64/Keccak8Avx512.lean`), on every vendor's cores. Hashes of
+  all the digests read. With AVX-512 VL they are the eight-way Keccak-f's
+  round on `ymm` registers. Another block transposes the first four rows
+  into the digests. With AVX-512, five to eight lanes run rind's eight-way
+  Keccak-f instead, the one ML-KEM's sampler and ML-DSA's expansion run,
+  reading only the 17 rows of the rate and writing only the four the
+  digests take, which `proofs/` proves
+  (`Rind/X86_64/KeccakLanesProof.lean`), on every vendor's cores. Hashes of
   several blocks, short batches, and other backends move the lanes into
   four states around the backend's four-way Keccak-f, as ML-KEM's (see
   [ML-KEM-768](#ml-kem)); a single lane, as verification's paths up
@@ -1650,18 +1652,17 @@ and on armv7 on the unaudited AArch32 model under its SHA-2 and Keccak-f.
   which runs four lanes, and verified in 0.75-0.88x. XKCP's port replaces
   s2n-bignum's verified four-way Keccak-f, which transposes four separate
   states in and out on every call, as it measured faster. `proofs/` proves
-  the port and its VL copy (`Rind/X86_64/Shake4xAvx2.lean`), and the
-  eight-way one-block hash around rind's eight-way Keccak-f
-  (`Rind/X86_64/Shake8Avx512.lean`), compute FIPS 202's SHAKE256 of each
-  lane's parts, with their absorbing, padding, and transposes, over Lean
-  models of the instructions they run, as `proofs/` translates
-  `mid::sha3`. The AVX2 rounds' proof
-  (`Rind/X86_64/KeccakPermuteProof.lean`) runs RindIsa's model of the
-  assembly's instructions, one round lemma checked by evaluation and a
-  loop over the 24, and proves its trace depends only on its pointers.
+  the port, the AVX-512 VL hash (`Rind/X86_64/Shake4xAvx2.lean`), and the
+  eight-way one-block hash (`Rind/X86_64/Shake8Avx512.lean`) compute
+  FIPS 202's SHAKE256 of each lane's parts, with their absorbing, padding,
+  and transposes. The assembly's proofs
+  (`Rind/X86_64/KeccakPermuteProof.lean`, `KeccakLanesProof.lean` and
+  `KeccakWordsProof.lean`) run RindIsa's model of its
+  instructions, one round lemma checked by evaluation and a
+  loop over the 24, and prove its trace depends only on its pointers.
   Its constant time follows from having no branch or address that depends
   on the state, which ctgrind checks of the AVX2 copy and `admin/ct-sde`
-  of the AVX-512 VL copy and the eight-way hash, which valgrind cannot
+  of the AVX-512 VL hash and the eight-way one, which valgrind cannot
   decode.
 - The SHA-2 sets hash eight lanes, each continuing SHA-256 from the state
   after the block `PK.seed || 0`, which every F, PRF, and category 1 H and

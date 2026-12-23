@@ -4823,6 +4823,11 @@ translates() {
 # Only transliterated blocks need this. The naked-call wrappers themselves
 # are opaque, and hol-axioms follows their forwarding calls.
 inventory=$(python3 admin/prove-bytes list)
+# The interleaved Keccak states' assembly, which `KeccakLanesBridge` proves.
+keccak_lanes=(--include crate::low::x86_64::sha3_keccak_lanes)
+for block in permute4 permute8 absorb8 digests4 digests8 interleave deinterleave; do
+    keccak_lanes+=(--opaque "crate::low::x86_64::sha3_keccak_lanes::$block")
+done
 x86_64_checking=() aarch64_checking=()
 while read -r arch kind path _; do
     [[ $kind == block && $path == *_unchecked ]] || continue
@@ -4910,7 +4915,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --include crate::low::x86_64::sha3_keccak4_f1600_shim \
     --include crate::low::x86_64::sha3_keccak_nof4_f1600 \
     --include crate::low::x86_64::sha3_keccak8_f1600 \
-    --opaque crate::low::x86_64::sha3_keccak8_f1600::set_row \
+    "${keccak_lanes[@]}" \
     --include crate::low::generic::keccak8
 translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_checking[@]}" \
     --start-from crate::low::aarch64::bignum_modadd::bignum_modadd \
@@ -4959,9 +4964,9 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" "${x86_64_checking[
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
-    --include crate::low::x86_64::sha3_keccak8_f1600::RC \
+    --include crate::low::x86_64::sha3_keccak8_f1600::Lanes \
+    "${keccak_lanes[@]}" \
     --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::load \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store \
     --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store_low \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
@@ -4992,11 +4997,13 @@ translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
     --opaque crate::low::x86_64::sha256x8::compress \
     --include crate::low::x86_64::sha3_keccak8_f1600::sha3_keccak8x_shake256 \
     --include crate::low::x86_64::sha3_keccak8_f1600::shake256 \
+    --include crate::low::x86_64::sha3_keccak8_f1600::LAST \
     --include crate::low::x86_64::sha3_keccak8_f1600::absorb \
     --include crate::low::x86_64::sha3_keccak8_f1600::part \
+    --include crate::low::x86_64::sha3_keccak8_f1600::Lanes \
+    "${keccak_lanes[@]}" \
     --include crate::low::x86_64::sha3_keccak4x_avx2 \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::permute \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::transpose_and_store
+    --opaque crate::low::x86_64::sha3_keccak4x_avx2::permute
 translating extract_family aarch64 Aarch64 SlhDsa "${slhdsa[@]}" \
     --include crate::low::aarch64::sha256x8 \
     --opaque crate::low::aarch64::sha256x8::compress_x4

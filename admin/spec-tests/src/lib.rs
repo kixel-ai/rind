@@ -69,7 +69,6 @@ const MODELS: &[&str] = &[
     "poly-words",
     "der-model",
     "pshufb",
-    "vpshufb256",
     "vpshufb512",
     "pclmulqdq",
 ];

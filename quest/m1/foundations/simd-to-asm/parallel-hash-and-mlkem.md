@@ -37,7 +37,7 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - The x86_64 four-way SHAKE256 AVX2 rounds run one assembly block, proven
   over RindIsa against Keccak-f[1600] with pointer-only leakage. Against the
   intrinsic rounds, paired SLH-DSA-SHAKE-128f runs on desktop took 0.4–0.8%
-  longer, within noise. The AVX-512 VL copy keeps the intrinsic rounds.
+  longer, within noise.
 - x86_64 eight-way SHA-256 runs one AVX2 assembly block, proven over
   RindIsa against FIPS 180-4 with pointer-only leakage. `Sha256x8Model`,
   its Sha256x8Ops translation, and the `Simd.lean` models only it used are
@@ -51,14 +51,24 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
   −0.90% to +0.11% across three paired repeats. All other AVX2 rows took
   at most 1.65% longer in the full run.
 
+- Every x86_64 multi-way Keccak kernel runs assembly: the four-way AVX-512 VL
+  and eight-way rounds, and the digest and lane transposes. Plain Rust packs
+  and pads the words. Each block reads and writes plain `u64` arrays and is
+  proven over RindIsa with pointer-only leakage. `Keccak4xAvx2`,
+  `Keccak8Avx512`, the `set_row` and sampler `store` models, and the 16
+  `Simd.lean` models only they used are gone. On azure-x64, the largest paired
+  slowdowns were 2.77% on AVX-512 (ML-KEM-512 encapsulation) and 1.23% on AVX2
+  (SLH-DSA-SHAKE-256f verification). ML-KEM-512 key generation on AVX-512 had
+  a +2.53% median over five runs, which the maintainer accepted.
+
 ### Remains
 
-- Replace x86_64 multi-way Keccak and the eight-way ML-KEM sampler
-  intrinsics with proven assembly (bound via `SysV` `CallDesc` from
+- Replace the eight-way ML-KEM sampler's rejection intrinsics with proven
+  assembly (bound via `SysV` `CallDesc` from
   [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)
   with `#check_spec_boundary` entry/output satisfiability witnesses rather than
-  new bespoke `*Binding.lean` files) and retire the corresponding models.
-  Four-way SHAKE256 still needs its word packing and AVX-512 VL rounds.
+  new bespoke `*Binding.lean` files), and retire its `load` and `store_low`
+  models with the `Simd.lean` models only it uses.
 - Replace the x86_64 SHA-NI compressor and register-padded finish intrinsics
   with assembly (passing a stack-padded block to aws-lc slowed 32-byte SHA-1 by
   36% and 64-byte SHA-1 by 14% in paired measurements, above the 3% budget).

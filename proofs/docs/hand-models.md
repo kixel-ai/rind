@@ -13,7 +13,7 @@ slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
 issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
-`FunsExternal`'s Keccak and ML-KEM sampler loads and stores, and `zeroise`
+`FunsExternal`'s ML-KEM sampler loads and stores, and `zeroise`
 on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
@@ -118,6 +118,5 @@ Nothing runs these, for the reason given:
   the tested `decode_curve` does.
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
   replace them first**: `KemModel`, which could run since nothing under
-  Portable's reaches assembly; `XWingModel`; and aarch64's AES
-  block, key setup, CTR and CBC. Assembly replaces the SIMD ones: `AesGcmModel`,
-  `set_row`, and the ML-KEM sampler's loads and stores.
+  Portable's reaches assembly; and `XWingModel`. Assembly replaces the SIMD
+  ones: `AesGcmModel` and the ML-KEM sampler's loads and stores.

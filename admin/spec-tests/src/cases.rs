@@ -4069,7 +4069,7 @@ fn shuffle_case(run: &mut Run, from: crate::From, table: [u8; 64], indices: [u8;
             shuffled[i] = table[(i & !15) + usize::from(index & 15)];
         }
     }
-    for (op, n) in [("pshufb", 16), ("vpshufb256", 32), ("vpshufb512", 64)] {
+    for (op, n) in [("pshufb", 16), ("vpshufb512", 64)] {
         run.check(
             from,
             "shuffle",

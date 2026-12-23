@@ -74,7 +74,7 @@ objects, links them with GNU `ld`, which places the statics and writes the
 displacements, and compares each address, size, branch target and operand
 objdump and Kraken's parser read with `Text.link` at the addresses `ld` chose.
 
-Kraken has every form of 22 of the 92 x86_64 functions and blocks rind proves
+Kraken has every form of 23 of the 98 x86_64 functions and blocks rind proves
 over RindIsa. Eleven are bound, 4,379 instructions: both constant-time
 comparisons, both zeroing loops, the scalar Montgomery product, RSAZ's two
 radix conversions, the four-way Keccak permutation, the scalar SHA-256 and
@@ -185,12 +185,12 @@ Kraken choice. The path records the full address. Binding these steps
 into a text takes the table's contents from `Linkage.Holds`, and
 `Linkage.expose` maps the source's offset to the address.
 
-The corpus run covers 891,432 of 983,864 instructions through 24,002 distinct
-encodings, leaving 92,432 unproved. Of the covered instructions, 1,063 have a
+The corpus run covers 891,992 of 984,713 instructions through 24,341 distinct
+encodings, leaving 92,721 unproved. Of the covered instructions, 1,063 have a
 RIP-relative operand that requires a linked displacement, 386 of them symbol
 LEAs the assembler encodes, and 5,342 are table-image reads. Including the
 operand matrix and RIP-relative forms, objdump and Kraken's AT&T parser check
-174,023 rows.
+174,362 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
 32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed

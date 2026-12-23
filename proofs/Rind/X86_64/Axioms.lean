@@ -254,12 +254,10 @@ of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` object. RSA's `mont_p
 `LinuxBuild` on CPUs with BMI2 and ADX for `bn_mulx4x_mont` alone.
 `admin/apple-bytes` checks the other Montgomery routines and the AES-CTR
 and AES-CBC routines against Apple's build.
-`Rind.X86_64.Keccak8Avx512` rind's eight-way Keccak-f, which SHA-3's and
-SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
-`Rind.X86_64.FunsExternal`'s hand model of its one store, and
-`Rind.X86_64.Shake4xAvx2` and `Rind.X86_64.Shake8Avx512` SLH-DSA's four-way
-AVX2 and eight-way AVX-512 SHAKE256 over the same models and the hand models
-there of the four-way kernel's slice compare, row load, and store.
+`Rind.X86_64.KeccakRows` takes rind's eight-way Keccak-f, which SHA-3's and
+SHAKE's theorems take on AVX-512, from its assembly's proof, and
+`Rind.X86_64.Shake4xAvx2` and `Rind.X86_64.Shake8Avx512` SLH-DSA's four- and
+eight-way SHAKE256 from the same blocks'.
 ML-KEM-768's key check, encapsulation, key generation and decapsulation take
 VG's bounded contracts in `Rind.X86_64.VgMlKem`. `Rind.VgMlKemSpec` proves
 that a successful matrix sample witnesses termination on every entry, so
@@ -2709,9 +2707,10 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  rind.x86_64.sha3_keccak_f1600_spec_generated,
  rind.x86_64.vg_mlkem768_encaps_ffi,
  rind.x86_64.vg_mlkem768_encaps_h_ffi,
+ rind.x86_64.sysv_x86_64_call.keccak,
  rind.x86_64.sysv_x86_64_call.vghmac] -/
 #guard_msgs in
-#check_witness setup.sender_result using discharge_witness_hpke_sender_result with [
+#check_witness setup.sender_result using discharge_witness_hpke_sender_result with [sysv_x86_64_call.keccak,
   sysv_x86_64_call.vghmac,
     mlkem_basemul_k2_generated,
     mlkem_basemul_k3_generated,
@@ -2771,9 +2770,10 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  rind.x86_64.sha3_keccak_f1600_spec_generated,
  rind.x86_64.vg_mlkem768_decaps_ffi,
  rind.x86_64.sysv_x86_64_call.compare,
+ rind.x86_64.sysv_x86_64_call.keccak,
  rind.x86_64.sysv_x86_64_call.vghmac] -/
 #guard_msgs in
-#check_witness setup.recipient_result using discharge_witness_hpke_recipient_result with [
+#check_witness setup.recipient_result using discharge_witness_hpke_recipient_result with [sysv_x86_64_call.keccak,
   sysv_x86_64_call.vghmac,
   ct_compare_bytes_generated,
   mlkem_basemul_k2_generated,
@@ -2833,9 +2833,10 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  rind.x86_64.sha3_keccak_f1600_spec_generated,
  rind.x86_64.vg_mlkem768_decaps_ffi,
  rind.x86_64.sysv_x86_64_call.compare,
+ rind.x86_64.sysv_x86_64_call.keccak,
  rind.x86_64.sysv_x86_64_call.vghmac] -/
 #guard_msgs (whitespace := lax) in
-#check_witness setup.recipient_panic_free using discharge_witness_hpke_recipient_result with [
+#check_witness setup.recipient_panic_free using discharge_witness_hpke_recipient_result with [sysv_x86_64_call.keccak,
   sysv_x86_64_call.vghmac,
   ct_compare_bytes_generated,
   mlkem_basemul_k2_generated,
@@ -3755,7 +3756,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_check_ek_ffi,
- vg_mlkem768_keygen_ffi] -/
+ vg_mlkem768_keygen_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs (whitespace := lax) in
 #print axioms constructors.mlkem_keys_panic_free
 
@@ -3793,7 +3795,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_check_ek_ffi,
  vg_mlkem768_keygen_ffi,
- vg_x25519_base_ffi] -/
+ vg_x25519_base_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs (whitespace := lax) in
 #print axioms constructors.xwing_keys_panic_free
 
@@ -3842,7 +3845,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.mlkem_decap_panic_free using witness.hpke.mlkem_decap_panic_free
-#bv_axioms constructors.mlkem_decap_panic_free compress_avx_spec sysv_x86_64_call.compare sysv_x86_64_call.ghash sysv_x86_64_call.vpaes
+#bv_axioms constructors.mlkem_decap_panic_free sysv_x86_64_call.keccak compress_avx_spec sysv_x86_64_call.compare sysv_x86_64_call.ghash sysv_x86_64_call.vpaes
   ct_compare_bytes_generated mlkem_basemul_k2_generated mlkem_basemul_k3_generated
   mlkem_basemul_k4_generated mlkem_compress_d10_generated mlkem_compress_d11_generated
   mlkem_compress_d4_generated mlkem_compress_d5_generated mlkem_frombytes_generated mlkem_intt_generated
@@ -3884,7 +3887,7 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
   mlkem_tomont_generated,
   vg_mlkem768_keygen_ffi,
   vg_x25519_base_ffi]
-#bv_axioms constructors.xwing_decap_panic_free avx_ifma_x25519_ffi compress_avx_spec sysv_x86_64_call.compare sysv_x86_64_call.ghash sysv_x86_64_call.vpaes
+#bv_axioms constructors.xwing_decap_panic_free sysv_x86_64_call.keccak avx_ifma_x25519_ffi compress_avx_spec sysv_x86_64_call.compare sysv_x86_64_call.ghash sysv_x86_64_call.vpaes
   ct_compare_bytes_generated curve25519_x25519_alt_spec_generated curve25519_x25519_spec_generated
   mlkem_basemul_k2_generated mlkem_basemul_k3_generated mlkem_basemul_k4_generated
   mlkem_compress_d10_generated mlkem_compress_d11_generated mlkem_compress_d4_generated
@@ -4312,7 +4315,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_keygen_ffi] -/
+ vg_mlkem768_keygen_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms constructors.derive_mlkem_result
 
@@ -4350,7 +4354,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_keygen_ffi,
- vg_x25519_base_ffi] -/
+ vg_x25519_base_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms constructors.derive_xwing_result
 
@@ -4550,7 +4555,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_encaps_ffi,
- vg_mlkem768_encaps_h_ffi] -/
+ vg_mlkem768_encaps_h_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms constructors.mlkem_encap_result
 
@@ -4587,7 +4593,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_ffi,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms constructors.mlkem_decap_result
 
@@ -4643,7 +4650,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  vg_mlkem768_encaps_ffi,
  vg_mlkem768_encaps_h_ffi,
  vg_x25519_base_ffi,
- vg_x25519_exchange_ffi] -/
+ vg_x25519_exchange_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms constructors.xwing_encap_result
 
@@ -4702,7 +4710,8 @@ private theorem discharge_witness_p521EcdsaSign (h : Runs) (hs : RunsSha512)
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_ffi,
  vg_x25519_exchange_ffi,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms constructors.xwing_decap
 
@@ -9429,7 +9438,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms shake128x4_new_spec
 
@@ -9445,7 +9455,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms shake128x4_squeeze_spec
 
@@ -9461,7 +9472,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms shake256_batch_spec
 
@@ -10697,7 +10709,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemCbd.sample_poly_cbd_spec
 
@@ -10986,7 +10999,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_ntt_generated,
  mlkem_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemEncrypt.kpke_encrypt_fips
 
@@ -11006,7 +11020,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemSample.decoded_new_spec
 
@@ -11032,7 +11047,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_tomont_generated,
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemKeygen.kpke_keygen_fips
 
@@ -11066,7 +11082,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_ntt_generated,
  mlkem_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemKem.encaps_rind_fips
 
@@ -11101,7 +11118,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemKem.decaps_rind_fips
 
@@ -11136,7 +11154,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemKem.decaps_mitigated_fips
 
@@ -11168,7 +11187,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_encaps_ffi,
- vg_mlkem768_encaps_h_ffi] -/
+ vg_mlkem768_encaps_h_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemKem.encaps_mitigated_fips
 
@@ -11190,7 +11210,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_ffi] -/
+ vg_mlkem768_check_ek_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemKem.parse_mitigated_fips
 
@@ -11210,7 +11231,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_rej_uniform_vartime_unchecked_generated,
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.from_bytes_mitigated_fips
 
@@ -11233,7 +11255,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.parse_mitigated_fips
 
@@ -11261,7 +11284,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_keygen_ffi] -/
+ vg_mlkem768_keygen_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.keygen_mitigated_fips
 
@@ -11294,7 +11318,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_ffi,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.decaps_undecoded_fips
 
@@ -11327,7 +11352,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_ffi,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.decaps_parsed_fips
 
@@ -11367,7 +11393,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_keygen_ffi] -/
+ vg_mlkem768_keygen_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemApi.from_seed_fips
 
@@ -11400,7 +11427,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_keygen_ffi] -/
+ vg_mlkem768_keygen_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemApi.generate_fips
 
@@ -11437,7 +11465,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_ffi,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemApi.decapsulate_fips
 
@@ -11464,7 +11493,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemApi.new_fips
 
@@ -11490,7 +11520,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_ffi] -/
+ vg_mlkem768_check_ek_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemApi.encapsulation_key_new_fips
 
@@ -11527,7 +11558,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_encaps_ffi,
- vg_mlkem768_encaps_h_ffi] -/
+ vg_mlkem768_encaps_h_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemApi.encapsulate_fips
 
@@ -11563,7 +11595,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_encaps_ffi,
- vg_mlkem768_encaps_h_ffi] -/
+ vg_mlkem768_encaps_h_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemApi.message_encapsulate_fips
 
@@ -11579,7 +11612,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.MlKemSample8x.sample_ntt_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms MlKemSample8x.sample_ntt_fips
 
@@ -12022,7 +12056,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_keygen_ffi,
- vg_x25519_base_ffi] -/
+ vg_x25519_base_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms XWingApi.keygen
 
@@ -12076,7 +12111,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  vg_mlkem768_encaps_ffi,
  vg_mlkem768_encaps_h_ffi,
  vg_x25519_base_ffi,
- vg_x25519_exchange_ffi] -/
+ vg_x25519_exchange_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms XWingApi.encapsulate
 
@@ -12132,7 +12168,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_ffi,
  vg_x25519_exchange_ffi,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms XWingApi.decapsulate
 
@@ -12170,7 +12207,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_keygen_ffi,
- vg_x25519_base_ffi] -/
+ vg_x25519_base_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms XWingApi.from_seed
 
@@ -12197,7 +12235,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_ffi] -/
+ vg_mlkem768_check_ek_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms XWingApi.parse_encapsulation_key
 
@@ -12235,7 +12274,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_keygen_ffi,
- vg_x25519_base_ffi] -/
+ vg_x25519_base_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms XWingApi.from_seed_panic_free
 
@@ -12262,7 +12302,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_ffi] -/
+ vg_mlkem768_check_ek_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms XWingApi.encapsulation_key_new_panic_free
 
@@ -12318,7 +12359,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_ffi,
  vg_x25519_exchange_ffi,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms XWingApi.decapsulate_panic_free
 
@@ -12468,6 +12510,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_44
@@ -12494,6 +12537,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_65
@@ -12520,6 +12564,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_87
@@ -12547,6 +12592,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_44
@@ -12574,6 +12620,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_65
@@ -12601,6 +12648,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_87
@@ -12629,6 +12677,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_44
@@ -12657,6 +12706,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_65
@@ -12685,6 +12735,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_87
@@ -12712,6 +12763,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_44_returns
@@ -12739,6 +12791,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_65_returns
@@ -12766,6 +12819,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_87_returns
@@ -12794,6 +12848,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_44_returns
@@ -12822,6 +12877,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_65_returns
@@ -12850,6 +12906,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_87_returns
@@ -12883,6 +12940,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_44
@@ -12916,6 +12974,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_65
@@ -12949,6 +13008,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_87
@@ -12977,6 +13037,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_44_returns
@@ -13005,6 +13066,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_65_returns
@@ -13033,6 +13095,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_87_returns
@@ -13094,9 +13157,10 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
  rind.x86_64.mldsa_rej_uniform_vartime_generated,
  rind.x86_64.sha3_keccak4_f1600_spec_generated,
+ rind.x86_64.sysv_x86_64_call.keccak,
  rind.x86_64.sysv_x86_64_call.mldsa] -/
 #guard_msgs in
-#check_witness MlDsaStream.sign_mu using witness.dsa.streamSign with [
+#check_witness MlDsaStream.sign_mu using witness.dsa.streamSign with [sysv_x86_64_call.keccak,
   rind.x86_64.mldsa_caddq_generated,
   rind.x86_64.mldsa_intt_generated,
   rind.x86_64.mldsa_ntt_generated,
@@ -13149,9 +13213,10 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
  rind.x86_64.mldsa_rej_uniform_vartime_generated,
  rind.x86_64.sha3_keccak4_f1600_spec_generated,
+ rind.x86_64.sysv_x86_64_call.keccak,
  rind.x86_64.sysv_x86_64_call.mldsa] -/
 #guard_msgs in
-#check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq with [
+#check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq with [sysv_x86_64_call.keccak,
   rind.x86_64.mldsa_caddq_generated,
   rind.x86_64.mldsa_intt_generated,
   rind.x86_64.mldsa_ntt_generated,
@@ -13212,6 +13277,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_44
@@ -13242,6 +13308,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_65
@@ -13272,6 +13339,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_87
@@ -13388,6 +13456,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_44
@@ -13424,6 +13493,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_65
@@ -13460,6 +13530,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_87
@@ -13496,6 +13567,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_44_returns
@@ -13532,6 +13604,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_65_returns
@@ -13568,6 +13641,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_87_returns
@@ -13605,6 +13679,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_44
@@ -13642,6 +13717,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_65
@@ -13679,6 +13755,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_87
@@ -13716,6 +13793,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_44_returns
@@ -13753,6 +13831,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_65_returns
@@ -13790,6 +13869,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_87_returns
@@ -13821,6 +13901,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_44
@@ -13852,6 +13933,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_65
@@ -13883,6 +13965,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_87
@@ -13914,6 +13997,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44
@@ -13945,6 +14029,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44_returns
@@ -13976,6 +14061,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65
@@ -14007,6 +14093,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65_returns
@@ -14038,6 +14125,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87
@@ -14069,6 +14157,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87_returns
@@ -14101,6 +14190,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_44
@@ -14133,6 +14223,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_44_returns
@@ -14165,6 +14256,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_65
@@ -14197,6 +14289,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_65_returns
@@ -14229,6 +14322,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_87
@@ -14261,6 +14355,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_87_returns
@@ -16373,7 +16468,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_ffi] -/
+ vg_mlkem768_check_ek_ffi,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms mlkem_encapsulation_key_new_panic_free
 
@@ -16400,7 +16496,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms mlkem_decapsulation_key_new_panic_free
 
@@ -16437,7 +16534,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  vg_mlkem768_decaps_ffi,
- sysv_x86_64_call.compare] -/
+ sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms mlkem_decapsulate_panic_free
 
@@ -16546,6 +16644,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa44_verify_panic_free
@@ -16578,6 +16677,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa65_verify_panic_free
@@ -16610,6 +16710,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa87_verify_panic_free
@@ -16642,6 +16743,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa44_stream_verify_panic_free
@@ -16674,6 +16776,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa65_stream_verify_panic_free
@@ -16706,6 +16809,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa87_stream_verify_panic_free
@@ -16734,6 +16838,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa44_from_secret_key_panic_free
@@ -16762,6 +16867,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa65_from_secret_key_panic_free
@@ -16790,6 +16896,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa87_from_secret_key_panic_free
@@ -16820,6 +16927,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa44_from_pkcs8_panic_free
@@ -16850,6 +16958,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa65_from_pkcs8_panic_free
@@ -16880,6 +16989,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sysv_x86_64_call.compare,
+ sysv_x86_64_call.keccak,
  sysv_x86_64_call.mldsa] -/
 #guard_msgs in
 #print axioms mldsa87_from_pkcs8_panic_free
