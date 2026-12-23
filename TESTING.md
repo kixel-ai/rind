@@ -1388,7 +1388,9 @@ no other workflow's `cron:` takes, with `build` three hours before the nightly `
 `public-async`. On `kixel-ai/rind`'s `main`, the Nix-backed
 x86_64 Linux jobs in `prove`, `Check`, `miri`, `x86-cpu`,
 `build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
-`public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
+`public-async` runners with Nix preinstalled, except `prove`'s `bytes`, `keys`
+and HOL Light jobs, which need no x86 CPU and use azure-arm's
+`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). Branch and fork dispatches use GitHub-hosted
 runners, as do the ARM jobs, `prove`'s selector, and all of `coverage` and `lints`
 ([why](#coverage-and-lints-back-on-hosted-runners)). Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
@@ -1526,6 +1528,26 @@ Its two hosted runs that day took
 [28](https://github.com/kixel-ai/rind/actions/runs/50948874726) and
 [31 minutes](https://github.com/kixel-ai/rind/actions/runs/50959787122).
 Powerset's limit is now 15 minutes, about twice its slowest hosted run.
+
+### Proofs on public-async-arm64
+
+On Dec 23, 2026, `prove`'s `bytes`, `keys` and HOL Light jobs on main moved
+from azure-x64 to azure-arm, whose three `public-async-arm64` runners take no
+x86-only job. `lean`, `cosim`, `vg`'s x86_64 row, the spec tests and
+`model-check` stay on `public-async`. Each check passed on
+azure-arm that day, run by hand outside the runners on `b2d53eac8`'s proofs
+with `RIND_PROVE_HOL_JOBS=8`, the runners' own count:
+
+| Check | Wall time | Limit (min) |
+| --- | ---: | ---: |
+| HOL Light aarch64 | 10m59s | 60 |
+| HOL Light x86_64 | 13m08s | 100 |
+| HOL Light armv7 | 9m44s | 75 |
+| bytes, uncached | 22m36s | 105 |
+
+A result's key hashes the dev shell, so an aarch64 runner's differs from an
+x86_64 one's: `keys` runs where the HOL Light jobs do, and a branch's hosted
+`bytes` prints every statement rather than reuse main's.
 
 ### public-async canary
 

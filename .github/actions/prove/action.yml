@@ -59,6 +59,10 @@ runs:
         if [[ $CHECK == lean ]]; then
           nix shell --inputs-from . nixpkgs#time --command time -v nix develop .#prove --command admin/prove --verdict-dir .tmp/prove/keys/lean.d lean
         else
+          # A hosted runner has four CPUs. A self-hosted slot sets its own count.
+          if [[ $RUNNER_ENVIRONMENT != self-hosted ]]; then
+            export RIND_PROVE_HOL_JOBS=4
+          fi
           nix develop .#hol-light --command admin/prove $FAST $CHECK
         fi
         key=$(<".tmp/prove/keys/${CHECK// /-}")

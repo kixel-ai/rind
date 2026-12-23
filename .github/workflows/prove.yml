@@ -219,7 +219,9 @@ jobs:
   # runners, three printers run at a time to fit in 16 GiB. The statements
   # rind proves itself come from the snapshot its HOL Light jobs check.
   # Pushes and branch dispatches restore the newest archives by prefix. Each printer
-  # reuses its archive only if the content key matches. All comparisons run.
+  # reuses its archive only if the content key matches. The key hashes the dev
+  # shell, so main's aarch64 archives never match on a branch's hosted x86_64
+  # runner, which prints them all. All comparisons run.
   # Sunday runs and dispatches on main print fresh statements. Only main
   # saves archives, including on a push that missed.
   # Each save takes a key built from a hash of the archive keys and the run
@@ -233,7 +235,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
     concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-bytes
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 105
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -323,12 +325,13 @@ jobs:
   # whose key main saved. The cosimulation computes its own key in its job,
   # since it depends on the runner's CPU,
   # which checks the SHA extensions and, with AVX-512, the whole ZMM and
-  # opmask registers.
+  # opmask registers. A key hashes the dev shell, which differs by
+  # architecture, so this runs on the same runners as the HOL Light jobs.
   keys:
     needs: select
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
     concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-keys
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     # Push lookups took up to 71s in the canary sample, uncached runs up to 14s.
     timeout-minutes: 30
     outputs:
@@ -408,7 +411,7 @@ jobs:
     needs: [select, keys]
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
     concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-aarch64
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -418,8 +421,6 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
-        env:
-          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light aarch64
           key: ${{ needs.keys.outputs.hol-light-aarch64 }}
@@ -433,7 +434,7 @@ jobs:
     needs: [select, keys]
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
     concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-x86_64
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -443,8 +444,6 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
-        env:
-          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light x86_64
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
@@ -457,7 +456,7 @@ jobs:
     needs: [select, keys]
     if: ${{ !cancelled() && ((!inputs.jobs && github.event.schedule != '23 8 * * *') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.result != 'cancelled' && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
     concurrency: prove-${{ needs.select.outputs.release == 'false' && 'push' || github.run_id }}-hol-light-armv7
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async-arm64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -467,8 +466,6 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
-        env:
-          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light armv7
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
