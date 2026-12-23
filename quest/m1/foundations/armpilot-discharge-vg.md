@@ -26,29 +26,36 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
 
 `aapcs64_call.rsamont`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
 `ghashpmull`, `pointselect`, `compare`, `chacha20poly1305` and `vpaes` read Sail
-runs, and the generated `ct_compare_bytes` axiom comes from one. RindIsa's
+runs, and the generated `ct_compare_bytes` and SHA-256 axioms come from them. RindIsa's
 instruction semantics are no longer trusted for RSA's Montgomery products, the
 eight-way AES-192-GCM kernels, short AES-GCM messages, aws-lc's VPAES key setup,
 single blocks, CTR and CBC, Argon2's compressors, either
 GHASH's key setup and block hashing (`gcm_init_*` and `gcm_ghash_*`), P-521's
 comb row select (`bignum_aff_point_select_p521_neon`), the comparisons behind
-`ct_equal`, or aws-lc's NEON ChaCha20-Poly1305. No axiom under AES-GCM's proofs reads
+`ct_equal`, aws-lc's NEON ChaCha20-Poly1305, or any SHA-256 block function
+(`_hw`, `_nohw` and `_x4`), which TLS 1.3, HMAC, HKDF and SLH-DSA's SHA2 sets
+rest on. No axiom under AES-GCM's proofs reads
 `Exec` any more. The three VG axioms behind AES-192 without SHA3 name no run:
 they restate contracts VG proves over its own `Exec`.
 
 `gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
 that every call `aesgcm` admits has an entry state, a loaded machine in that
-state, which `SailRun` is vacuous without, and a readback. `imageOf_loaded` and
-`machineOf_related` there serve any call-free routine without relocations.
+state, which `SailRun` is vacuous without, and a readback. `Sha256Witness.lean`
+proves the same of every call the generated SHA-256 axioms admit. That needed
+bounds on the slices, below 2^63 bytes, or 2^61 for each of the four lanes: no
+memory holds the 2^64 - 64 bytes the axioms used to allow beside the scalar
+routine's 144-byte frame or the four lanes' state.
+`SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD
+relocations rind's encoder emits, and gives a machine at each. `linked_alone` serves a call-free function or an
+inline block.
 
 `vpaes` calls helpers, and key setup's leave a return address below the stack
 pointer, so no one exit state fits every image as `SailRun` needs. `CallsRun` in
 `SailMachineLayout.lean` holds the image and machine in its states instead, and
 `LoadedCalls` requires every function in `Code.calls` at its symbol with direct
 BLs. `callsCall` builds such a call from a RindIsa entry, frame and output.
-`VpaesWitness.lean` proves its entry states and readbacks. Its `linked` image
-puts each routine on its own page and resolves its relocations, a pattern the
-next family with calls can copy.
+`VpaesWitness.lean` proves its entry states and readbacks in the image
+`SailLink.lean` links of its callers and helpers.
 
 - Advisor: Require checked direct BL targets and word-by-word Sail execution
   for foundation discharge and future arbitrary-run claims. Reject veneers
@@ -70,8 +77,6 @@ next family with calls can copy.
      Where the checked theorem does not reach it, prefer a witness that avoids
      it, as HPKE's `recipient_result` does, or else name the certificates with
      `#check_witness ... with [...]`, as `ssse3.TableFor.rows` does.
-   - The generated SHA-256 axioms (`_hw`, `_nohw` and `_x4`) use no rule but
-     still come from `Exec`. Their functions need `sailFunction` instead.
    - The `vg*` rules need `CallsRun`'s shape over VG's state, from the `_emitted`
      theorems.
 2. Once no rule reads `Exec`, update the compiled foundation classifier in

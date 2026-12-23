@@ -149,10 +149,7 @@ private meta def onExec : List String :=
    "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd",
    "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4",
    "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5",
-   "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7",
-   "rind::low::aarch64::sha256::sha256_block_data_order_hw",
-   "rind::low::aarch64::sha256::sha256_block_data_order_nohw",
-   "rind::low::aarch64::sha256x8::sha256_compress_x4"]
+   "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"]
 
 /-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
 private meta def registeredProgram (path : String) : MetaM Program := do

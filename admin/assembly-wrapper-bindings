@@ -963,6 +963,7 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
             link=(arm, "chacha" + direction.capitalize(), "key nonce aad inout", "hl ha", "hl ha", proof),
             bounds=" (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63)",
         ))
+    imports.append("import Rind.Aarch64.Sha256Sail")
     for _, symbol, args in sha_calls:
         origins = dict(zip(args, AAPCS64))
         if symbol == "sha256_compress_x4":
@@ -971,7 +972,7 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
             roles = " ".join("." + origins[arg] for arg in args)
             drivers.append(declaration(
                 folder, "Aarch64", "Sha256x4", module, f"rind.aarch64.{symbol}_spec_generated",
-                f"rind::low::aarch64::sha256x8::{symbol}", f"rind.aarch64.sha256x4.{symbol}_correct",
+                f"rind::low::aarch64::sha256x8::{symbol}", f"rind.aarch64.sha256x4.{symbol}_sail",
                 "rind.aarch64.sha256x4.wrapperCall", "states",
                 f"rind.aarch64.sha256x4.binding {roles} {int(args[-1].split('/')[1])}",
             ))
@@ -984,7 +985,7 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
         imports.append(f"import {module}")
         drivers.append(declaration(
             folder, "Aarch64", stem, module, f"rind.aarch64.{symbol}_spec_generated",
-            f"rind::low::aarch64::sha256::{symbol}", f"rind.aarch64.{ns}.{symbol}_correct",
+            f"rind::low::aarch64::sha256::{symbol}", f"rind.aarch64.{ns}.{symbol}_sail",
             f"rind.aarch64.{ns}.wrapperCall", "state",
             f"rind.aarch64.{ns}.binding .{state} .{blocks} .{count} {block_bytes}",
         ))

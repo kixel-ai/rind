@@ -1,10 +1,10 @@
 module
+public import Rind.Aarch64.RindPlacement
 public import Rind.Aarch64.RindSail
 public import Rind.Aarch64.SailRun
 public import RindIsa.Proven
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.PointSelectAsm
-public import Rind.Aarch64.Sha256ScalarSail
 import all ArmPilot.Scope
 meta import RindIsa.Proven
 meta import Rind.Aarch64.RindPlacement
@@ -21,9 +21,8 @@ emitted words of most call-free functions follow the generic layout that
 `placed` checks, so their loaded words alone supply it (`proven_loaded`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
-`sha256ScalarSail` derives placement from the loaded function; `mlDsaPointwise`
-and `pointSelect` take a placement certificate. `VpaesCallsSail` lifts VPAES's
-callers.
+`mlDsaPointwise` and `pointSelect` take a placement certificate.
+`VpaesCallsSail` lifts VPAES's callers.
 -/
 
 @[expose] public section

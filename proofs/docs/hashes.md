@@ -28,7 +28,8 @@ rind's entry checks pass. `Rind/Aarch64/Sha1Sail.lean` proves SHA-1's dispatch
 for either CPU check result from both routines' runs on Arm's Sail model,
 through the [`aapcs64_call.sha1`](aarch64-sail.md#the-aarch64-sail-pilot) ABI rule.
 `Rind/Aarch64/Sha256Hw.lean` proves SHA-256's
-from the two generated wrapper axioms, and
+from the two generated wrapper axioms, which come from runs on the same model
+(`Rind/Aarch64/Sha256Sail.lean`), and
 `Rind/S2nSha256.lean` proves that s2n-bignum's word-level block function
 (`s2n.block_eq`) and `HashSpec`'s byte-level one (`sha256.compress_eq_fips`)
 both compute `fips256.compressBlock`. Their composition, `s2n.block_words`,

@@ -112,12 +112,11 @@ final RET. Every call-free registered function passes, and
 `proven_loaded` lifts them from their loaded words. `Placed.align` takes
 any run of NOP words, so placement assumes no alignment of the function
 entry: the NOPs are a silent step wherever they end.
-[Sha256ScalarSail.lean](../Rind/Aarch64/Sha256ScalarSail.lean) places scalar
-SHA-256 this way, including its K256 relocation pair, both loop branches
-and the final RET. It derives x30 preservation from `Post.abi`
-and execution determinism. Public-equivalent calls have the same fetch
+[Sha256Sail.lean](../Rind/Aarch64/Sha256Sail.lean) lifts the crypto-extension,
+scalar and four-way SHA-256 block functions this way, including their K256
+relocation pairs and loop branches. Public-equivalent calls have the same fetch
 and data traces in the machines' own word-by-word runs, each returning
-its own digest with the model's memory and ABI guarantees.
+its own hash values with the model's memory and ABI guarantees.
 [AesSail.lean](../Rind/Aarch64/AesSail.lean) lifts the 21 AES kernels the
 same way: single blocks, both key schedules, CTR and CBC. Calls that agree on
 the pointers and the block or chunk count fetch the same PCs and append the
@@ -200,7 +199,7 @@ target to be the callee's symbol. `SailExec.run` shows that every Sail
 execution there is the machine's own run (`Image.run` in `SailLayout.lean`): each step executes
 the word fetched at the current PC, and the run is a function of its start
 and the loaded words. `Paired im.Runs` states a paired lift for those runs.
-`sha256ScalarSail` concludes it from `LoadedCode` alone, since a call-free
+`LoadedCode.paired` concludes it from `LoadedCode` alone, since a call-free
 function needs no call resolution. The VPAES schedule
 core, key setup, both modes, empty calls and one-block wrappers conclude it
 from `LoadedCalls`, which holds the function and each one it reaches at its
@@ -365,7 +364,19 @@ AArch64 routine it binds except those its `onExec` lists. For a call built from 
 rules for Argon2's compressors, the AES instructions' blocks, key schedules, CTR
 and CBC, both GHASHes, the one-pass short AES-GCM routines, the eight-way
 AES-192-GCM kernels, P-521's comb row select, the 16-byte comparison and
-ChaCha20-Poly1305 read these runs.
+ChaCha20-Poly1305 read these runs, and the generated SHA-256 and
+`ct_compare_bytes` axioms come from them.
+
+[SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
+contracts are not vacuous: `linked` is an image of the given objects, and
+`machineAt` a machine at one of them in a given state. It resolves the three
+relocation types rind's encoder emits, for BL, ADRP and ADD, and puts any symbol
+that names no object at one table address. `linked_code` proves that each object
+meets the loading contract there.
+[Sha256Witness.lean](../Rind/Aarch64/Sha256Witness.lean) uses it to prove that every
+call the generated SHA-256 axioms admit, which have at least one block, has an entry
+state a loaded machine represents, and that every exit state reads back as a Rust
+result.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the

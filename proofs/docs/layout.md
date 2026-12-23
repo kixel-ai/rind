@@ -281,7 +281,10 @@
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for both
   AArch64 routines, and `Rind/Aarch64/Sha256HwAsm.lean` and
-  `Rind/Aarch64/Sha256ScalarAsm.lean`, their Lean proofs; `Rind/Aarch64/Sha1Sail.lean`,
+  `Rind/Aarch64/Sha256ScalarAsm.lean`, their Lean proofs, which
+  `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model and
+  `Rind/Aarch64/Sha256Witness.lean` shows are not vacuous, with an entry state and
+  a readback for every call the generated axioms admit; `Rind/Aarch64/Sha1Sail.lean`,
   the same theorems for both AArch64 SHA-1 routines, over their
   proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean`, their calls in
   `Rind/Aarch64/Sha1Binding.lean` and their words and preconditions in

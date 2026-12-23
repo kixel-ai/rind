@@ -7066,7 +7066,7 @@ if due axioms; then
     if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
         ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'ct_compare_16_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'ct_compare_16_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||

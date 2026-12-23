@@ -34,6 +34,8 @@ import all Rind.Aarch64.MlDsaAccAsm
 import all Rind.Aarch64.PointSelectSail
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
+import all Rind.Aarch64.Sha256Sail
+import all Rind.Aarch64.Sha256Witness
 import all Rind.Aarch64.Sha1NohwRoutine
 import all Rind.Aarch64.Sha1HwRoutine
 import all Rind.Aarch64.Sha1Sail
@@ -131,6 +133,12 @@ import all Rind.Aarch64.VpaesWitness
 #check_spec_boundary rind.aarch64.pointSelect.sail
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
+#check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_sail
+#check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_sail
+#check_spec_boundary rind.aarch64.sha256x4.sha256_compress_x4_sail
+#check_spec_boundary rind.aarch64.sha256hw.call_entry
+#check_spec_boundary rind.aarch64.sha256Scalar.call_entry
+#check_spec_boundary rind.aarch64.sha256x4.call_entry
 #check_spec_boundary rind.aarch64.sha1Nohw.contract
 #check_spec_boundary rind.aarch64.sha1Hw.contract
 #check_spec_boundary rind.aarch64.sha1.nohw_paired

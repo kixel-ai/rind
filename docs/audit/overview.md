@@ -382,6 +382,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   model for the Linux build's words.
   [Sha1Binding](../../proofs/Rind/Aarch64/Sha1Binding.lean) binds their calls
   under `aapcs64_call.sha1`, each with a count of 64-byte blocks, at least one.
+  So are the three SHA-256 block functions, whose generated wrapper axioms take
+  a slice below 2^63 bytes, or four below 2^61 for the four-way routine.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
