@@ -10,7 +10,7 @@ Non-goals: labelling single assumptions on the coverage page, importing another 
 
 ## Plan
 
-Decided 2026-12-21 (maintainer): ✅ [badge the operation](https://github.com/kixel-ai/rind/pull/2516#issuecomment-7938563274) once every unaudited part has a second source that agrees and is tested. ✅ [Build the check, glyph and legend when a row is close](https://github.com/kixel-ai/rind/pull/2516#issuecomment-7939679095) (rejected: building them up front). The rule itself is in CONTRIBUTING.md's "Benchmark proof marks", written by the quest under `## Required`.
+Decided 2026-12-21 (maintainer): ✅ [badge the operation](https://github.com/kixel-ai/rind/pull/2516#issuecomment-7938563274) once every unaudited part has a second source that agrees and is tested. ✅ [Build the check, glyph and legend when a row is close](https://github.com/kixel-ai/rind/pull/2516#issuecomment-7939679095) (rejected: building them up front). The rule itself is in CONTRIBUTING.md's "`?²`: a second source".
 
 **How a match ties to an entry's blockers.** The dependency graph sees a whole step function, not one instruction, so it can't subtract matched instructions from a blocker, and splitting the step function wouldn't help: it would still reach every arm. Ask it about the second proof instead. That proof never reaches Rind's step function, so its own blockers show whether anything was left unreplaced. The per-instruction matches are how such a proof gets built.
 
