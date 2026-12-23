@@ -961,9 +961,16 @@ source admin/translation-cache.sh
 # itself runs every time: it
 # costs little once its target directory is warm, and the key would otherwise
 # have to name every file the crate's build reads.
+#
+# Each translation runs in one domain. Aeneas's default pool of OCaml domains
+# writes the same Lean for some 15 times the CPU, so four at once contend: on
+# a 64-core host all of them took 637 seconds, and 259 in one domain each.
+# Alone, the pool is faster on a third of them, by at most 12 seconds.
+# `dalek_translate`, which runs alone, keeps it.
 aeneas_cached() {
     local aeneas=$1 llbc=$2 dest=$3 key
     shift 3
+    set -- -sequential "$@"
     key=$({
         "$aeneas" -version
         printf '%q\n' "$@"
@@ -4171,13 +4178,7 @@ aeneas_lean() {
     # which only the NIST families hold: below that the translation still
     # builds, with the comb and its callers silently noncomputable.
     case $name in *-nist) recdepth=32768 ;; esac
-    # On a 128-thread host the OCaml domain pool spent over 30 minutes on
-    # `portable-slhdsa` alone, which one domain translates in under three. On a
-    # 64-core one it spent 335 and 273 seconds on `portable` and `mcu`, which one
-    # domain each translates in 116 and 64.
-    local -a mode=()
-    case $name in portable | mcu | portable-slhdsa) mode=(-sequential) ;; esac
-    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" "${mode[@]}" -backend lean -split-files -abort-on-error -filter-trait-methods \
+    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
         -no-progress-bar -max-recdepth "$recdepth" -subdir "$subdir" -namespace "$namespace"
 }
 
