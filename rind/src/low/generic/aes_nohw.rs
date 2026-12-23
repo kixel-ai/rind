@@ -3,18 +3,16 @@
 
 //! Bitsliced AES for CPUs without AES instructions: aws-lc's
 //! `crypto/fipsmodule/aes/aes_nohw.c` at commit
-//! 5ed12cce0fd4453f2f63300d44325ed14f845d6f, in Rust. It bitslices eight
-//! blocks into 128-bit SSE2 words on x86_64 CPUs without SSSE3, and in the
-//! portable backend, which armv7 without the crypto extension runs, four
+//! 5ed12cce0fd4453f2f63300d44325ed14f845d6f, in Rust, for the portable
+//! backend, which armv7 without the crypto extension runs. It bitslices four
 //! blocks into 64-bit words on 64-bit targets and two into 32-bit words
-//! otherwise, as aws-lc's configurations do.
+//! otherwise, as aws-lc's configurations do. x86_64 has its own.
 //!
 //! The S-box is a circuit of ANDs and XORs, so no branch or memory index
 //! depends on the key or data. In 32-bit words, its key schedule, rounds,
-//! and counter mode are proven in Lean, in `proofs/Rind/Armv7/AesNohw*.lean`;
-//! `proofs/Rind/X86_64/AesNohw*.lean` covers SSE2, including decryption and
-//! CBC. The portable 64-bit configuration rests on testing in BoringSSL,
-//! aws-lc and rind against FIPS 197, Wycheproof and other AES implementations.
+//! and counter mode are proven in Lean, in `proofs/Rind/Armv7/AesNohw*.lean`.
+//! The 64-bit configuration rests on testing in BoringSSL, aws-lc and rind
+//! against FIPS 197, Wycheproof and other AES implementations.
 //! It follows <https://bearssl.org/constanttime.html#aes>,
 //! <https://eprint.iacr.org/2009/129.pdf>, and
 //! <https://eprint.iacr.org/2009/191.pdf>.
@@ -31,122 +29,8 @@
 
 use word::*;
 
-#[cfg(rind_backend = "x86_64")]
-mod word {
-    use core::arch::x86_64::*;
-
-    pub(super) type Word = __m128i;
-    pub(super) const BATCH_SIZE: usize = 8;
-    pub(super) const BLOCK_WORDS: usize = 1;
-
-    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
-    const fn splat(mask: [u32; 4]) -> Word {
-        // SAFETY: `__m128i` is 16 bytes, any bits of which are valid.
-        unsafe { core::mem::transmute(mask) }
-    }
-
-    pub(super) const ZERO: Word = splat([0; 4]);
-    pub(super) const ROW0: Word = splat([0x000000ff; 4]);
-    pub(super) const ROW1: Word = splat([0x0000ff00; 4]);
-    pub(super) const ROW2: Word = splat([0x00ff0000; 4]);
-    pub(super) const ROW3: Word = splat([0xff000000; 4]);
-    pub(super) const COL01: Word = splat([!0, !0, 0, 0]);
-    pub(super) const COL2: Word = splat([0, 0, !0, 0]);
-    pub(super) const COL3: Word = splat([0, 0, 0, !0]);
-
-    #[inline(always)]
-    pub(super) fn and(a: Word, b: Word) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { _mm_and_si128(a, b) }
-    }
-
-    #[inline(always)]
-    pub(super) fn or(a: Word, b: Word) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { _mm_or_si128(a, b) }
-    }
-
-    #[inline(always)]
-    pub(super) fn xor(a: Word, b: Word) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { _mm_xor_si128(a, b) }
-    }
-
-    #[inline(always)]
-    pub(super) fn not(a: Word) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { _mm_xor_si128(a, _mm_set1_epi32(-1)) }
-    }
-
-    /// Shifts left by `N` logical bytes.
-    #[inline(always)]
-    pub(super) fn shift_left<const N: i32>(a: Word) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { _mm_slli_si128::<N>(a) }
-    }
-
-    /// Shifts right by `N` logical bytes.
-    #[inline(always)]
-    pub(super) fn shift_right<const N: i32>(a: Word) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { _mm_srli_si128::<N>(a) }
-    }
-
-    /// Rotates the rows in each column down by one.
-    #[inline(always)]
-    pub(super) fn rotate_rows_down(v: Word) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { or(_mm_srli_epi32::<8>(v), _mm_slli_epi32::<24>(v)) }
-    }
-
-    /// Rotates the rows in each column by two.
-    #[inline(always)]
-    pub(super) fn rotate_rows_twice(v: Word) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { or(_mm_srli_epi32::<16>(v), _mm_slli_epi32::<16>(v)) }
-    }
-
-    /// Swaps the bits in `a & (mask << SHIFT)` with those in `b & mask`,
-    /// `mask` repeated in every 32-bit lane. `mask` and `mask << SHIFT` must
-    /// not overlap.
-    #[inline(always)]
-    pub(super) fn swap_bits<const SHIFT: i32>(a: Word, b: Word, mask: u32) -> (Word, Word) {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe {
-            let swap = and(
-                xor(_mm_srli_epi32::<SHIFT>(a), b),
-                _mm_set1_epi32(mask as i32),
-            );
-            (xor(a, _mm_slli_epi32::<SHIFT>(swap)), xor(b, swap))
-        }
-    }
-
-    /// The `i`th group of `BATCH_SIZE` bits of `rcon`: with 128-bit words,
-    /// all of it, in the first logical byte.
-    #[inline(always)]
-    pub(super) fn rcon_slice(rcon: u8, _i: usize) -> Word {
-        // SAFETY: every x86_64 CPU has SSE2.
-        unsafe { _mm_set_epi32(0, 0, 0, rcon.into()) }
-    }
-
-    /// A block in compact form, which with 128-bit words is its bytes.
-    #[inline(always)]
-    pub(super) fn compact_block(input: &[u8; 16]) -> [Word; 1] {
-        // SAFETY: `input` is 16 readable bytes, and every x86_64 CPU has
-        // SSE2.
-        [unsafe { _mm_loadu_si128(input.as_ptr().cast()) }]
-    }
-
-    #[inline(always)]
-    pub(super) fn uncompact_block(out: &mut [u8; 16], input: &[Word; 1]) {
-        // SAFETY: `out` is 16 writable bytes, and every x86_64 CPU has SSE2.
-        unsafe { _mm_storeu_si128(out.as_mut_ptr().cast(), input[0]) }
-    }
-}
-
 /// Plain integer words, whose operations are Rust's own; the masks and
 /// shifts then differ by width.
-#[cfg(not(rind_backend = "x86_64"))]
 macro_rules! integer_word_ops {
     () => {
         pub(super) const ZERO: Word = 0;
@@ -226,7 +110,7 @@ macro_rules! integer_word_ops {
     };
 }
 
-#[cfg(all(not(rind_backend = "x86_64"), target_pointer_width = "64"))]
+#[cfg(target_pointer_width = "64")]
 mod word {
     pub(super) type Word = u64;
     pub(super) const BATCH_SIZE: usize = 4;
@@ -296,7 +180,7 @@ mod word {
     }
 }
 
-#[cfg(all(not(rind_backend = "x86_64"), not(target_pointer_width = "64")))]
+#[cfg(not(target_pointer_width = "64"))]
 mod word {
     pub(super) type Word = u32;
     pub(super) const BATCH_SIZE: usize = 2;
@@ -494,15 +378,6 @@ fn transpose(batch: &mut Batch) {
         let (w4, w6) = swap_bits::<2>(w4, w6, 0x33333333);
         let (w5, w7) = swap_bits::<2>(w5, w7, 0x33333333);
         batch.w = [w0, w1, w2, w3, w4, w5, w6, w7];
-
-        if BATCH_SIZE >= 8 {
-            // Swap bits with index 0-3 and 4-7 mod 8 (0x0f = 0b00001111).
-            let (w0, w4) = swap_bits::<4>(w0, w4, 0x0f0f0f0f);
-            let (w1, w5) = swap_bits::<4>(w1, w5, 0x0f0f0f0f);
-            let (w2, w6) = swap_bits::<4>(w2, w6, 0x0f0f0f0f);
-            let (w3, w7) = swap_bits::<4>(w3, w7, 0x0f0f0f0f);
-            batch.w = [w0, w1, w2, w3, w4, w5, w6, w7];
-        }
     }
 }
 
@@ -1053,16 +928,6 @@ impl NohwKey {
         Self { rd_key, rounds }
     }
 
-    /// The key's length in bytes, from its 10, 12, or 14 rounds.
-    #[cfg(rind_backend = "x86_64")]
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "rounds is 10, 12, or 14, so rounds * 4 - 24 is 16, 24, or 32"
-    )]
-    pub(crate) fn key_len(&self) -> usize {
-        self.rounds * 4 - 24
-    }
-
     /// The bitsliced round keys, aws-lc's `AES_NOHW_SCHEDULE`: `BATCH_SIZE`
     /// copies of each.
     #[allow(
@@ -1089,50 +954,6 @@ impl NohwKey {
     }
 }
 
-/// x86_64's AES for CPUs without SSSE3 bitslices the round keys again each
-/// call, as aws-lc does: holding them bitsliced would take 1.9 KiB, which
-/// every `AesKey` would then occupy, on every CPU.
-#[cfg(rind_backend = "x86_64")]
-impl NohwKey {
-    /// Encrypts one block.
-    ///
-    /// Out of line: the bitsliced round keys take a 1.9 KiB frame, which
-    /// would otherwise land on every caller of `AesKey`'s.
-    #[must_use]
-    #[inline(never)]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
-        self.schedule().encrypt_block(block)
-    }
-
-    /// Decrypts one block in place.
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
-        self.schedule().decrypt_block(inout)
-    }
-
-    /// XORs counter-mode keystream into whole blocks, as [`Schedule::ctr32`].
-    pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
-        if !inout.is_empty() {
-            self.schedule().ctr32(ivec, inout.as_flattened_mut());
-        }
-    }
-
-    /// Encrypts whole blocks in place in CBC mode, the first chained from
-    /// `iv`.
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        if !blocks.is_empty() {
-            self.schedule().cbc_encrypt_blocks(iv, blocks);
-        }
-    }
-
-    /// Decrypts whole blocks in place in CBC mode, the first chained from
-    /// `iv`.
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        if !blocks.is_empty() {
-            self.schedule().cbc_decrypt_blocks(iv, blocks);
-        }
-    }
-}
-
 impl Drop for NohwKey {
     fn drop(&mut self) {
         crate::low::zeroise_value(self);
@@ -1155,7 +976,6 @@ unsafe impl crate::low::Zeroable for Schedule {}
 
 impl Schedule {
     /// The key's length in bytes, from its 10, 12, or 14 rounds.
-    #[cfg(any(not(rind_backend = "x86_64"), test))]
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "rounds is 10, 12, or 14, so rounds * 4 - 24 is 16, 24, or 32"
@@ -1340,53 +1160,6 @@ impl Schedule {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-
-    // vpaes is the arm above this one on x86_64, so the two must agree for
-    // every key size: on single blocks, and on CTR runs around the batch
-    // size and across the counter's 32-bit wrap.
-    #[cfg(rind_backend = "x86_64")]
-    #[test]
-    fn matches_vpaes() {
-        use crate::low::x86_64::cpu::HaveSsse3;
-        use crate::low::x86_64::vpaes_x86_64::VpaesKey;
-
-        let Some(token) = HaveSsse3::check() else {
-            return;
-        };
-        let bytes = |n: usize, seed: u32| -> Vec<u8> {
-            (0..n as u32)
-                .map(|i| (i.wrapping_add(seed).wrapping_mul(0x9e3779b9) >> 24) as u8)
-                .collect()
-        };
-        for (key_len, seed) in [16, 24, 32].into_iter().zip(1..) {
-            let key = bytes(key_len, seed);
-            let nohw = NohwKey::new(&key);
-            let vpaes = VpaesKey::new(&key, token);
-
-            let block: [u8; 16] = bytes(16, seed).try_into().unwrap();
-            assert_eq!(
-                nohw.encrypt_block(&block),
-                vpaes.encrypt_block(&block),
-                "{key_len}-byte key, one block"
-            );
-
-            for counter in [0, u32::MAX - 3] {
-                let mut ivec: [u8; 16] = bytes(16, counter).try_into().unwrap();
-                ivec[12..].copy_from_slice(&counter.to_be_bytes());
-                for blocks in [0, 1, 7, 8, 9, 17] {
-                    let input: Vec<[u8; 16]> = bytes(16 * blocks, seed).as_chunks().0.to_vec();
-                    let mut want = input.clone();
-                    vpaes.ctr32(&ivec, &mut want);
-                    let mut got = input;
-                    nohw.ctr32(&ivec, &mut got);
-                    assert_eq!(
-                        got, want,
-                        "{key_len}-byte key, counter {counter}, {blocks} blocks"
-                    );
-                }
-            }
-        }
-    }
 
     // FIPS-197 Appendix C.1 to C.3, which hold the circuit to AES itself
     // rather than to another implementation, and decryption inverts them.

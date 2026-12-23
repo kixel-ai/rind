@@ -84,7 +84,7 @@ ESP32-S3 AEADs separately. The remaining portable operations share
 some code with other targets.
 
 - [AES and AES-GCM](/quest/m3/verified/aes-portable.md) still need the portable backend's translation and glue.
-  `Rind/X86_64/` proves SSE2 AES and 64-bit integer GHASH.
+  `Rind/X86_64/` proves its own bitsliced AES and 64-bit integer GHASH.
   `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH.
 - P-256, P-384 and P-521 still need proofs for the 64-bit portable
   implementation. [The armv7 proofs](../Rind/Armv7/Nist/) cover the 32-bit

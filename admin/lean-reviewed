@@ -118,8 +118,8 @@ Rind.Portable.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types
 Rind.SymCrypt Defs MlKem MlKemNtt MlKemPolynomials NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesCipher AesGcm AesGcmAead AesGcmApi AesGcmAvx512 AesGcmBy8 AesGcmClmul
 Rind.X86_64 AesGcmComposed AesGcmGlue AesGcmVaes AesKey AesModesCpu AesModesLow AesModesSpec AesNohw
-Rind.X86_64 AesNohwBatch AesNohwBlock AesNohwCipher AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound
-Rind.X86_64 AesNohwSchedule AesQuic AesQuicDispatch AffineField AffineSpec Argon2 AvxIfmaCurve25519 AwsLc
+Rind.X86_64 AesNohwBlocks AesNohwCipher AesNohwCtr AesNohwKey AesNohwLanes AesNohwRound
+Rind.X86_64 AesQuic AesQuicDispatch AffineField AffineSpec Argon2 AvxIfmaCurve25519 AwsLc
 Rind.X86_64 Blockwise ChaCha20 ChaCha20Cipher ChaCha20Generic ChaCha20Poly1305Api
 Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Rounds4 ChaCha20Poly1305Separate ChaChaQuic ChaChaSealer
 Rind.X86_64 CipherBytes CipherConstants CtEqual

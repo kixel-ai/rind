@@ -12,14 +12,14 @@ retires stay until Aeneas translates the Rust they quote: the dispatch models,
 slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
-issue reports; `X86_64`'s `AesGcmModel` and `AesNohwModel`, `Portable`'s `Compare`, and `X86_64`'s
+issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
 `FunsExternal`'s Keccak and ML-KEM sampler loads and stores, and `zeroise`
 on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)).
-`X86_64`'s `AesNohwCbcModel` and the composed loop in `AesGcmModel` also
-depend on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
+The composed loop in `X86_64`'s `AesGcmModel` also
+depends on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
 `RsaGenerate` keeps the last iteration of the two dynamic random sources
 and the primality and distance filters. Aeneas translates the candidate
 construction, sorting, exponent derivation and final key checks.

@@ -49,18 +49,15 @@ with a Rust polynomial product. It covers every immediate byte on distinct
 lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
 through the binary server.
 
-The `layout` and `shuffle` sections test the AES register
-layouts and byte selectors. The `gcm-kernels` section seals with rind's
-`Sealer` in two updates, including a split inside a block and input spanning
-the 192-block loop, and checks AES-NI and bitsliced seal and open with a
-PCLMUL table against the result. The `nohw-cbc`
-section tests chaining in both directions across partial and full batches.
+The `shuffle` section tests the byte selectors. The `gcm-kernels` section
+seals with rind's `Sealer` in two updates, including a split inside a block and
+input spanning the 192-block loop, and checks AES-NI and bitsliced seal and open
+with a PCLMUL table against the result.
 
 The `argon-block` section compares scalar and SIMD compression with a Rust
 implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
 RAM accessors and aligned Poly1305 word casts against Rust slice operations.
-These oracles use independent Rust references. GCM and CBC call rind
-directly. Linking the server translates the imported Rust families.
+These oracles use independent Rust references. GCM calls rind directly. Linking the server translates the imported Rust families.
 Running a supplied server needs no translator.
 
 The `core` section, in the `rest` group, tests the standard-library models

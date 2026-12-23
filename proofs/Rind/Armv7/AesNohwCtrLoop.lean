@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.AesNohwSchedule
+public import Rind.Armv7.AesNohwKey
 public import Rind.GcmSpec
 public import Rind.AesModesBytes
 @[expose] public section
@@ -16,44 +16,15 @@ byte: byte `j` of GCTR's output is byte `j` of its input XORed with byte
 `j % 16` of the cipher of counter block `j / 16`.
 -/
 
-namespace rind.x86_64.low.x86_64.aes_nohw
+namespace rind.armv7
+open rind.armv7.aes
+open low.portable.aes_nohw
 
--- The Rust loop works a batch at a time. admin/prove instantiates this
--- proof for armv7's two blocks as well as x86_64's eight.
-local notation "batchBlocks" => 8
-local notation "batchBlocksU" => 8#usize
-local notation "batchBytes" => 128
-local notation "batchBytesU" => 128#usize
-
--- BEGIN x86_64
-/-- A block as the CTR proof reads it, byte zero first. -/
-def blockQ (a : Std.Array U8 16#usize) : Quad32 := ofBytes fun m => a.val[m]!.bv
-
-theorem blockQ_load (a : Std.Array U8 16#usize) : blockQ a = loadBytes a.val := by
-  apply eq_of_byte_eq; intro m hm
-  rw [blockQ, byte_ofBytes _ hm, loadBytes, byte_leBytesToQuad32 _ hm,
-    getElem!_pos a.val m (by simp; omega), getElem!_pos _ m (by simp; omega), List.getElem_map]
-
-private theorem ctr_to_batch_spec (input : Slice (Std.Array U8 16#usize)) (hn : input.val.length ≤ 8) :
-    to_batch input ⦃ r => ∀ i < input.val.length, r.block i = blockQ input.val[i]! ⦄ := by
-  simpa only [blockQ_load] using to_batch_spec input hn
-
-private theorem ctr_from_batch_spec (out : Slice (Std.Array U8 16#usize)) (b : Batch) (hn : out.val.length ≤ 8) :
-    from_batch out b ⦃ r =>
-      r.val.length = out.val.length ∧ ∀ i < out.val.length, blockQ r.val[i]! = b.block i ⦄ := by
-  apply WP.spec_mono (from_batch_spec out b hn)
-  rintro r ⟨hl, hr⟩
-  refine ⟨hl, fun i hi => ?_⟩
-  rw [blockQ_load, hr i hi]
-  simp [loadBytes, storeBytes, Function.comp_def, rind.modes.leBytesToQuad32_leQuad32ToBytes']
-
-private theorem encrypt_batch_aes (alg : Algorithm) (kw : List (BitVec 32)) (s : Schedule)
-    (hs : ScheduleIs alg kw s) (b : Batch) :
-    s.encrypt_batch b ⦃ r => ∀ i < 8, r.block i = aesEncrypt alg kw (b.block i) ⦄ := by
-  apply WP.spec_mono (encrypt_batch_spec s b alg hs.1)
-  intro r h i hi
-  rw [h i hi, hs.cipher _ i hi]
--- END x86_64
+-- The Rust loop works a batch of two blocks at a time.
+local notation "batchBlocks" => 2
+local notation "batchBlocksU" => 2#usize
+local notation "batchBytes" => 32
+local notation "batchBytesU" => 32#usize
 
 /-! ## Counter blocks -/
 
@@ -163,7 +134,7 @@ theorem schedule_keystream_loop_spec (J : Quad32) (ivec : Std.Array U8 16#usize)
 
 /-- `keystream` is GCTR's keystream for the first `todo` blocks from counter
 block `inc32 J n`, given `ivec` holds `J` and `ctr` its low word plus `n`. -/
-theorem schedule_keystream_spec (alg : Algorithm) (kw : List (BitVec 32)) (sch : Schedule) (hs : ScheduleIs alg kw sch)
+theorem schedule_keystream_spec (alg : Algorithm) (kw : List (BitVec 32)) (sch : Schedule) (hs : Keyed alg kw sch)
     (J : Quad32) (ivec : Std.Array U8 16#usize) (hiv : blockQ ivec = reverseBytesQuad32 J)
     (n : Nat) (ctr : U32) (hc : ctr.bv = lane32 J 0 + BitVec.ofNat 32 n) (todo : Usize) (ht : todo.val ≤ batchBlocks) :
     sch.keystream ivec ctr todo ⦃ r =>
@@ -175,12 +146,12 @@ theorem schedule_keystream_spec (alg : Algorithm) (kw : List (BitVec 32)) (sch :
     as ⟨ivs, hivs⟩
   step as ⟨sl, hsl, hsll⟩
   have hsll' : sl.val.length = todo.val := by simpa [Slice.length] using hsll
-  step with ctr_to_batch_spec sl (by omega) as ⟨b, hb⟩
+  step with to_batch_spec sl (by omega) as ⟨b, hb⟩
   step with encrypt_batch_aes alg kw sch hs b as ⟨b1, hb1⟩
   step with Array.index_mut_SliceIndexRangeToUsizeSlice (Std.Array.repeat batchBlocksU (Std.Array.repeat 16#usize 0#u8))
     { «end» := todo } (by scalar_tac) as ⟨s1, back, hs1, hs1l, hback⟩
   have hs1l' : s1.val.length = todo.val := by simpa [Slice.length] using hs1l
-  step with ctr_from_batch_spec s1 b1 (by omega) as ⟨s2, hs2l, hs2⟩
+  step with from_batch_spec s1 b1 (by omega) as ⟨s2, hs2l, hs2⟩
   intro k hk m hm
   have hbyte : (s2.val[k]!).val[m]!.bv = byte (blockQ s2.val[k]!) m := by rw [blockQ, byte_ofBytes _ hm]
   have hslk : sl.val[k]! = ivs.val[k]! := by
@@ -282,7 +253,7 @@ theorem ctr32_inner_spec (alg : Algorithm) (kw : List (BitVec 32)) (J : Quad32) 
 
 /-- Whole batches from `iter.start` on, each XORed with the keystream
 of the counter blocks `keystream` makes for it. -/
-theorem ctr32_loop0_spec (alg : Algorithm) (kw : List (BitVec 32)) (sch : Schedule) (hk : ScheduleIs alg kw sch)
+theorem ctr32_loop0_spec (alg : Algorithm) (kw : List (BitVec 32)) (sch : Schedule) (hk : Keyed alg kw sch)
     (J : Quad32) (ivec : Std.Array U8 16#usize) (hiv : blockQ ivec = reverseBytesQuad32 J)
     (c0 : Slice (Std.Array U8 batchBytesU)) (iter : core.ops.range.Range Usize) (ctr : U32)
     (chunks : Slice (Std.Array U8 batchBytesU))
@@ -397,7 +368,7 @@ theorem div_ceil_spec (a b : Usize) (hb : b.val ≠ 0) :
 
 /-- `ctr32` XORs GCTR's keystream from counter block `J` into `inout`, given
 `ivec` holds `J`. -/
-theorem ctr32_spec (alg : Algorithm) (kw : List (BitVec 32)) (sch : Schedule) (hk : ScheduleIs alg kw sch)
+theorem ctr32_spec (alg : Algorithm) (kw : List (BitVec 32)) (sch : Schedule) (hk : Keyed alg kw sch)
     (J : Quad32) (ivec : Std.Array U8 16#usize) (hiv : blockQ ivec = reverseBytesQuad32 J) (inout : Slice U8) :
     sch.ctr32 ivec inout ⦃ r => r.length = inout.length ∧
       ∀ j < inout.length, r.val[j]!.bv = inout.val[j]!.bv ^^^ ksByte alg kw J j ⦄ := by
@@ -441,4 +412,4 @@ theorem ctr32_spec (alg : Algorithm) (kw : List (BitVec 32)) (sch : Schedule) (h
       (fun i hi => by rw [ht1 i hi, show 16 * (batchBlocks * chunks.length) + i = batchBytes * chunks.length + i by omega]; rfl) _
       (chunks_post3 _ _ (hlen t1 ht1l))
 
-end rind.x86_64.low.x86_64.aes_nohw
+end rind.armv7

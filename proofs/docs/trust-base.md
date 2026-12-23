@@ -148,9 +148,8 @@ vectors the spec passes.
   agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
   by inspection.
   The vector and fuzz drivers compare PSHUFB at all three widths against
-  Rust byte indexing. They also observe the SSE2 AES register
-  load, mask packing and store separately so two reversed operations cannot
-  cancel. These comparisons check memory order, not instruction decoding.
+  Rust byte indexing. These comparisons check memory order, not instruction
+  decoding.
   `admin/simd-vectors.rs` runs each instruction on the checking
   machine's CPU, on every immediate it reads, zero and all-ones lanes, and
   random inputs from a fixed seed, and Lean checks each model gives the

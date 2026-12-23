@@ -10,7 +10,7 @@ Decided 2026-12-22 (maintainer, `/quest-import`):
 
 - ✅ Move both the portable backend and armv7 without NEON onto x86_64's `u32` lane source, prove key setup, both block directions, CTR, and CBC on 32-bit and 64-bit targets, and delete the old `aes_nohw.c` port and its armv7-only proofs (rejected: sharing on 32-bit targets only; closing the issue and proving the old code).
 - ✅ Accept bulk AES running about 1.66x slower on 64-bit CPUs whose builds do not vectorize, such as `riscv64gc`: no published row in `docs/benchmarks.md` covers them, and `docs/platforms.md` prefers ChaCha20-Poly1305 there (rejected: keeping and separately proving the 64-bit word layout). Still measure a real scalar 64-bit target below.
-- Note on x86_64: [kixel-ai/rind#2514](https://github.com/kixel-ai/rind/pull/2514) has an open maintainer question on whether plain Rust is x86_64's final form or whether [x86-aes-gcm](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) later replaces x86_64's SSE2 tier with assembly. If assembly is chosen for x86_64, x86_64 stops sharing the source while portable (32-bit and 64-bit) and armv7 without NEON still share this lane implementation and its Lean proofs and still drop the old port.
+- ✅ Plain Rust is x86_64's final form on CPUs without SSSE3 ([kixel-ai/rind#2514](https://github.com/kixel-ai/rind/pull/2514#issuecomment-7960896265)), so all three backends share this source for good (rejected: replacing x86_64's tier with assembly later).
 
 ### Shared Rust implementation
 
@@ -32,16 +32,12 @@ Decided 2026-12-22 (maintainer, `/quest-import`):
 - Move `proofs/Rind/Armv7/AesGcm.lean` (which imports `AesNohwCtr` and uses `Keyed`) and `proofs/Rind/Armv7/AesWitnesses.lean` onto the new lane module in the same PR so armv7's AES-GCM `?` rows stay green. Delete the old armv7-only `AesNohw*.lean` proofs, update `benchmarks/verified.toml`'s armv7 AES-GCM description, `admin/lean-reviewed`, and `proofs/docs/aes.md`, and refresh `benchmarks/lean-proofs.json` [as its rules say](/CONTRIBUTING.md#benchmark-proof-marks).
 - These Lean proofs cover functional correctness only. Keep `admin/ctgrind` and `admin/ct-vartime` checking key setup, block ops, CTR, CBC, and GCM across x86_64, armv7, and portable targets.
 
-## Waiting
-
-- kixel-ai/rind: [kixel-ai/rind#2514](https://github.com/kixel-ai/rind/pull/2514) lands the plain-Rust `u32` lane implementation (`rind/src/low/x86_64/aes_nohw.rs`) and its Lean proofs (`proofs/Rind/X86_64/AesNohw*.lean`) on `main`. Check with `gh pr view 2514 --repo kixel-ai/rind --json state,mergedAt` (waiting on the PR rather than `## Required` on `x86-aes-gcm.md` because #2514 is a slice that leaves `x86-aes-gcm.md` open).
-
 ## Closes
 
 - [#2531](https://github.com/kixel-ai/rind/issues/2531)
 
 ## Related
 
-- [Replace x86_64 Rust AES, AES-GCM, GHASH, and bitsliced SSE2 intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - introduces the x86_64 lane source in #2514; may later replace x86_64's copy with assembly
+- [Replace x86_64 Rust AES, AES-GCM, and GHASH intrinsics with assembly](/quest/m1/foundations/simd-to-asm/x86-aes-gcm.md) - introduced the x86_64 lane source in #2514
 - [armv7's AES block, AES-CTR, and AES-CBC rows earn the ✓](/quest/m3/verified-armv7/aes-modes-cells.md) - connects the shared armv7 lane proofs into `AesModes.lean` and `verified.toml`
 - [Prove the portable backend's AES and one-shot AES-GCM](/quest/m3/verified/aes-portable.md) - composes the shared 32-bit and 64-bit portable lane proofs through the public APIs

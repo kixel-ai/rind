@@ -24,7 +24,7 @@ def leaves(*modules):
     return subprocess.check_output([BASH, "admin/lean-translations", "--leaves", *args], cwd=ROOT, text=True).split()
 
 
-for model in ("AesNohwCbcModel", "AesGcmModel", "GhashNohw"):
+for model in ("AesGcmModel", "GhashNohw"):
     assert "Rind.X86_64.AesOps.Funs" in leaves(model), model
 controls = leaves("P256", "ChaCha20Cipher")
 assert {"Rind.X86_64.Nist.Funs", "Rind.X86_64.ChaCha20.Funs"} <= set(controls), controls

@@ -270,8 +270,9 @@ rind's copies drop bsaes's wipe of the key schedule it builds on the stack each 
 vpaes's zeroing of its registers after key setup and its conversion to bsaes's schedule,
 temporaries rind leaves unwiped) and GHASH, and NEON Poly1305, in Rust `global_asm!`; and the C
 that drives that Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table,
-and that computes its constant-time SSE2 AES and integer GHASH for x86_64 CPUs without SSSE3,
-ported to Rust, both also for armv7 without NEON and the portable backend, and its C SHA-256
+that computes its constant-time bitsliced AES for armv7 without NEON and the portable backend
+and its integer GHASH for both and x86_64 CPUs without SSSE3, ported to Rust, the S-box circuit
+of that AES, in rind's own bitsliced AES for x86_64 CPUs without SSSE3, and its C SHA-256
 and 64-bit SHA-384/512 block functions, ported to Rust for the portable backend. aws-lc takes
 its Poly1305, ChaCha20-Poly1305, SSSE3 GHASH, and constant-time AES and GHASH from BoringSSL
 and the rest from OpenSSL

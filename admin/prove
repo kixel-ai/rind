@@ -4754,8 +4754,8 @@ if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     exit 1
 fi
 
-# The quote-checked CBC and composed GCM models call translated block
-# operations and CTR. AesOps sits below those models and Aes above them.
+# The quote-checked composed GCM model calls translated block operations
+# and CTR. AesOps sits below that model and Aes above it.
 x86_aes=(
     --include crate::low::x86_64::aes
     --opaque crate::low::x86_64::aes::HwKey::as_aes_key
@@ -4778,9 +4778,6 @@ x86_aes=(
     --opaque crate::low::x86_64::vpaes_x86_64::ctr32_asm
     --opaque crate::low::x86_64::vpaes_x86_64::cbc_asm
     --include crate::low::x86_64::aes_nohw
-    --opaque crate::low::x86_64::aes_nohw::word::splat
-    --opaque crate::low::x86_64::aes_nohw::word::compact_block
-    --opaque crate::low::x86_64::aes_nohw::word::uncompact_block
     --include crate::low::x86_64::aes_ctr
     --opaque crate::low::x86_64::aes_ctr::hw_ctr32
     --opaque crate::low::x86_64::aes_ctr::vg_ctr128
@@ -4795,8 +4792,6 @@ translating extract_family x86_64 X86_64 AesOps \
     "${x86_aes[@]}" \
     --include crate::low::generic::ctr \
     --start-from crate::low::x86_64::aes_ctr::apply \
-    --start-from crate::low::x86_64::aes_nohw::Schedule::encrypt_block \
-    --start-from crate::low::x86_64::aes_nohw::Schedule::decrypt_block \
     --include crate::low::x86_64::ghash_nohw \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::new \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::ghash \
@@ -5024,12 +5019,8 @@ translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@
     --include 'crate::low::aarch64::rsa_vg::_::check' \
     --opaque crate::high::rsa::private_components \
     --opaque crate::high::rsa::pkcs8_private_components
-# Charon matches inherent methods here by name across impls. Only the
-# Schedule methods have the _blocks suffix, so NohwKey stays translated.
 translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     "${x86_aes[@]}" \
-    --opaque 'crate::low::x86_64::aes_nohw::_::cbc_encrypt_blocks' \
-    --opaque 'crate::low::x86_64::aes_nohw::_::cbc_decrypt_blocks' \
     --start-from crate::low::x86_64::aes::AesDecKey::new \
     --start-from crate::low::x86_64::aes::AesDecKey::decrypt_block \
     --include crate::low::x86_64::aes_cbc \
@@ -6158,18 +6149,6 @@ for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch D
         /-- BEGIN incremental GCM/,/-- END incremental GCM/d' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# Both targets translate generic/aes_nohw.rs's CTR loops. Specialize the
-# batch dimensions and use armv7's own block and schedule contracts.
-sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d
-    s/Rind\.X86_64\.AesNohwSchedule/Rind.Armv7.AesNohwKey/
-    s/rind\.x86_64\.low\.x86_64\.aes_nohw/rind.armv7/
-    /^namespace rind\.armv7$/a open rind.armv7.aes\nopen low.portable.aes_nohw
-    /^local notation "batchBlocks/s/=> 8/=> 2/
-    /^local notation "batchBytes/s/=> 128/=> 32/
-    s/ScheduleIs/Keyed/g
-    s/ctr_to_batch_spec/to_batch_spec/g
-    s/ctr_from_batch_spec/from_batch_spec/g' \
-    proofs/Rind/X86_64/AesNohwCtrLoop.lean >proofs/Rind/Armv7/AesNohwCtrLoop.lean
 # armv7's AES-CTR and CBC APIs are x86_64's over `Rind/Armv7/AesModes.lean`,
 # which covers the two assembly tiers, proves `expand_dec_key_spec` itself, and
 # calls x86_64's `AesIs` and `AesDecIs` `ModeKeyIs` and `ModeDecKeyIs`: its own

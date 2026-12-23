@@ -32,10 +32,6 @@ def binaryVector (n : Nat)
   let y := (BitVec.fromLEBytes (← bytesN n b)).setWidth (8*n)
   modelOutput (fun z => hex z.toLEBytes) (op x y)
 
-def wordsLE (n : Usize) (bytes : List Byte) : Std.Array U32 n :=
-  Std.Array.from (List.ofFn fun i : Fin n.val =>
-    (⟨(BitVec.fromLEBytes ((bytes.drop (4*i.val)).take 4)).setWidth 32⟩ : U32)) (by simp)
-
 /-- Check the word cast, which reads the whole words of any input. -/
 def polyWords (data : Slice U8) : Std.Result String := do
   let words ← rind.mcu.low.generic.poly1305_32.words.words data
@@ -157,29 +153,6 @@ def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2
   if h : words.val.length = 128 then return Std.Array.from words.val h
   else throw "invalid Argon2 block"
 
-open rind.x86_64.aes.low.x86_64.aes_nohw in
-/-- Run both SSE2 chaining loops independently on whole blocks supplied by Rust. -/
-def nohwCbc (key : Slice U8) (iv : Std.Array U8 16#usize)
-    (plain cipher : Slice (Std.Array U8 16#usize)) : Std.Result String := do
-  let k ← NohwKey.new key
-  let c ← NohwKey.cbc_encrypt k iv plain
-  let m ← NohwKey.cbc_decrypt k iv cipher
-  Std.Result.ok (hex (ofU8 (c.val.flatMap (·.val))) ++ " " ++ hex (ofU8 (m.val.flatMap (·.val))))
-
-def cbcBlocks (arg : Arg) : Except String (Slice (Std.Array U8 16#usize)) := do
-  let data ← bytes arg
-  if data.length % 16 ≠ 0 then throw "partial CBC block"
-  coreModel.asSlice ((vale.chunksUpTo 16 data).map fun b => coreModel.array 16#usize (toU8 b))
-
-open rind.x86_64.low.x86_64.aes_nohw.word in
-/-- Return both registers before the store so reversed loads and stores cannot cancel. -/
-def aesLayout (block mask : List Byte) : Std.Result String := do
-  let input := coreModel.array 16#usize (toU8 block)
-  let key ← splat (wordsLE 4#usize mask)
-  let data ← compact_block input
-  let out ← uncompact_block input (Std.Array.from [key] (by simp))
-  Std.Result.ok (hex data.val[0]!.toLEBytes ++ " " ++ hex key.toLEBytes ++ " " ++ hex (ofU8 out.val))
-
 open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64.aes Aeneas.Std.Result in
 /-- Expand the keys with translated code without fabricating a CPU feature token. -/
 def hwKey (key : List U8) : Std.Result HwKey := do
@@ -231,11 +204,6 @@ def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
   | [.text "argon-block", x, y, old] =>
     let dest ← if (← bytes old).isEmpty then pure none else some <$> argonInput old
     modelOutput id (argonBlock (← argonInput x) (← argonInput y) dest)
-  | [.text "nohw-cbc", key, iv, m, c] =>
-    modelOutput id (nohwCbc (← coreModel.asSlice (toU8 (← bytes key)))
-      (coreModel.array 16#usize (toU8 (← bytesN 16 iv))) (← cbcBlocks m) (← cbcBlocks c))
-  | [.text "aes-layout", block, mask] =>
-    modelOutput id (aesLayout (← bytesN 16 block) (← bytesN 16 mask))
   | [.text "pshufb", a, b] => binaryVector 16 core.core_arch.x86.ssse3._mm_shuffle_epi8 a b
   | [.text "vpshufb256", a, b] => binaryVector 32 core.core_arch.x86.avx2._mm256_shuffle_epi8 a b
   | [.text "vpshufb512", a, b] => binaryVector 64 core.core_arch.x86.avx512bw._mm512_shuffle_epi8 a b

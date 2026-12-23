@@ -128,7 +128,7 @@
 # `proofs/` proves against RFC 8439, HACL*'s rounds included, AES header
 # protection on x86_64 and aarch64,
 # whose Rust `proofs/` proves against Vale's FIPS 197 spec, and AES-GCM on
-# x86_64 without SSSE3, where the bitsliced SSE2 AES and integer GHASH
+# x86_64 without SSSE3, where the bitsliced AES and integer GHASH
 # have functional proofs but no constant-time proof, on SSSE3 with any
 # of AES-NI, PCLMULQDQ or SSE4.1 missing, where Lean proves vpaes and
 # SSSE3 GHASH and the assembly's leakage contracts, on x86_64 with
@@ -2030,7 +2030,7 @@ arch = "x86_64"
 cpu = ["!ssse3"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.aes_header_new reaches an unaudited declaration in Rind.X86_64.VpaesBinding"
-proof = "rind's Lean proof of RFC 9001 header protection through key setup and the five-byte mask, using Aeneas's translation of the bitsliced SSE2 cipher, models of the register operations and the function-pointer dispatch, and Vale's AES specification. The dispatch model assumes each key uses its own cipher's mask, the only pairing rind builds. SSE2 AES has no constant-time proof"
+proof = "rind's Lean proof of RFC 9001 header protection through key setup and the five-byte mask, using Aeneas's translation of the whole bitsliced cipher, a hand model of the function-pointer dispatch, and Vale's AES specification. The dispatch model assumes each key uses its own cipher's mask, the only pairing rind builds. The bitsliced AES has no constant-time proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesQuic.lean"
 
 [[verified]]
@@ -2047,7 +2047,7 @@ arch = "x86_64"
 cpu = ["!ssse3"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.aes_gcm_new reaches an unaudited declaration in Rind.X86_64.Simd"
-proof = "rind's Lean proof of AEAD key setup, seal and open against Vale's AES-GCM specification for every accepted length, through Aeneas's translation of bitsliced SSE2 AES, CTR and integer GHASH, with hand models of register operations, dispatch, padding and the composed loop, and the Lean proofs of tag comparison. SSE2 AES and integer GHASH have constant-time checks but no constant-time proof"
+proof = "rind's Lean proof of AEAD key setup, seal and open against Vale's AES-GCM specification for every accepted length, through Aeneas's translation of bitsliced AES, CTR and integer GHASH, with hand models of dispatch, padding and the composed loop, and the Lean proofs of tag comparison. The bitsliced AES and integer GHASH have constant-time checks but no constant-time proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean"
 
 [[verified]]
@@ -2958,7 +2958,7 @@ operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
 arch = "x86_64"
 status = "assumed"
 note = "the compiled proof of rind.x86_64.aes_gcm_sealer reaches an unaudited declaration in Rind.X86_64.VgAesGcmModel"
-proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of CTR and GHASH. The proof covers AES-NI and VG's VAES CTR, PCLMULQDQ and AVX-512 GHASH, SSSE3 vpaes and GHASH, and SSE2 AES with integer GHASH. SSE2 AES and integer GHASH have constant-time checks but no constant-time proof."
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps and block loops, which call its translations of CTR and GHASH. The proof covers AES-NI and VG's VAES CTR, PCLMULQDQ and AVX-512 GHASH, SSSE3 vpaes and GHASH, and bitsliced AES with integer GHASH. The bitsliced AES and integer GHASH have constant-time checks but no constant-time proof."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
 
 [[verified]]

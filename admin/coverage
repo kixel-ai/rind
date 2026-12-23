@@ -133,7 +133,7 @@ case $tier in
                     timeout 2h cargo test --locked -p rind -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m \
                     --lib --test it --test crosschecks_symmetric -- "${aes[@]}" "${chacha[@]}" \
                     prefers_chacha20_without_aes_hardware rtc::dtls
-                # SSE2 AES, integer GHASH and SHA, scalar ChaCha and Argon2.
+                # Bitsliced AES, integer GHASH and SHA, scalar ChaCha and Argon2.
                 # The AES differential tests cover the same block routines
                 # as the long ECB, CBC and key-wrap ACVP vectors.
                 env RIND_CPU_DISABLE_ssse3=1 \

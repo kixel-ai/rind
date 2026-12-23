@@ -59,9 +59,8 @@ them, through `sbox_eq` and `mixColumns_eq`, and `Rind/AesSbox.lean` has the
 kernel check the S-box table against a decision tree on its input's bits.
 
 AES-GCM on that tier, `mid/portable/aes_gcm.rs`'s `Portable`, is proven from
-the key to the API. `admin/prove` specializes the shared
-`Rind/X86_64/AesNohwCtrLoop.lean` proof for Armv7's two-block batches.
-`Rind/Armv7/AesNohwCtr.lean` uses it to prove that `ctr32` XORs in
+the key to the API. `Rind/Armv7/AesNohwCtrLoop.lean` proves the loop over
+two-block batches, and `Rind/Armv7/AesNohwCtr.lean` uses it to prove that `ctr32` XORs in
 GCTR's keystream from the counter block it is handed (`ctr32_spec`,
 `aes_key_ctr32_spec`). `Rind/Armv7/GhashNohw.lean` proves the 32-bit
 Karatsuba multiply. The shared `Rind/X86_64/GhashFold.lean`, copied into
@@ -192,19 +191,19 @@ that table to vpaes encryption of zero. The two software tiers share
 the proofs of GCM composition, including arbitrary IVs and truncated
 tags, and of the higher-level AES operations.
 
-On x86_64 CPUs without SSSE3,
-`Rind/X86_64/AesNohwBatch.lean` proves that the three masked
-swaps transpose eight blocks into bit planes and back. `AesNohw.lean` and
-`AesNohwRound.lean` prove SubBytes, ShiftRows and MixColumns in both
-directions and AddRoundKey on every block. `AesNohwCipher.lean` proves
-the round loops, including the reverse traversal of the encryption keys
-against FIPS 197's equivalent inverse cipher. `AesNohwBlock.lean` and
-`AesNohwSchedule.lean` prove block encryption and decryption given the
-compact FIPS 197 round keys, including replication into each batch lane.
-`AesNohwKey.lean` proves that the translated key expansions produce those
-keys at all three sizes. `AesNohwCbc.lean` proves CBC in both directions
-over the quoted iterators, and `AesNohwCtr.lean` and `AesModesLow.lean`
-prove wrapping CTR down to the final byte over the translation.
+On x86_64 CPUs without SSSE3, `low/x86_64/aes_nohw.rs` runs plain integer
+Rust, so Aeneas translates all of it and no model of it or of an intrinsic is
+trusted. In `Rind/X86_64/`, `AesNohw.lean` proves that the masked swaps
+transpose two blocks into a lane's bit planes and back, and SubBytes and
+MixColumns in both directions. `AesNohwRound.lean` adds ShiftRows and
+AddRoundKey and states each step on a block. `AesNohwLanes.lean` proves the
+loops that load, transform and store one or four lanes, and
+`AesNohwCipher.lean` the rounds, including the reverse traversal of the
+encryption keys against FIPS 197's equivalent inverse cipher.
+`AesNohwKey.lean` proves that key setup produces the FIPS 197 key words at all
+three sizes, and block encryption and decryption under them. `AesNohwCbc.lean`
+proves CBC in both directions, and `AesNohwCtr.lean` and `AesModesLow.lean`
+wrapping CTR down to the final byte.
 
 `Rind/X86_64/AesGcmClmul.lean` proves the GHASH callback's padding, byte
 order and length block given a correct whole-block hash.
@@ -215,11 +214,11 @@ that each masked integer product has at most 15 contributions per nibble,
 so no carry reaches a retained bit. It restores the four low bits separately.
 `GhashNohw.lean` proves the translated multiply against that polynomial
 product. `GhashFold.lean` proves the reduction, key shift and whole-block
-fold shared with Armv7. `aes_gcm_new_sse2` establishes both the compact
-schedule and the whole-block contract from the key bytes. The correspondence
-of the quoted CBC and GCM iterators and SSE2 register models to Rust remains
-trusted. The proofs establish functional correctness. The SSE2 AES and
-integer GHASH paths have constant-time checks but no constant-time proof.
+fold shared with Armv7. `aes_gcm_new_sse2` establishes both the key words and
+the whole-block contract from the key bytes. The correspondence of the quoted
+GCM iterators to Rust remains trusted. The proofs establish functional
+correctness. The bitsliced AES and integer GHASH paths have constant-time
+checks but no constant-time proof.
 The x86_64 theorems that cover both hardware and SSE2 also rely on
 `bv_decide`'s compiled certificate checker through the bitsliced cipher.
 
@@ -305,4 +304,4 @@ lengths Cryptol's types do, which for KWP are plaintexts and ciphertexts below
 The unwraps' integrity check rests on the constant-time compares' contracts
 (`Rind/X86_64/CtEqual.lean` and `Rind/Aarch64/CtEqualBindings.lean`).
 On x86_64, KW and KWP also rely on `bv_decide`'s compiled certificate
-checker through SSE2 AES.
+checker through the bitsliced AES.

@@ -96,8 +96,6 @@ vpaes_items() {
         'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
 }
 check_quote X86_64/VpaesBinding vpaes_items
-check_quote X86_64/AesNohwCbcModel items rind/src/low/generic/aes_nohw.rs \
-    '    pub(crate) fn cbc_encrypt_blocks(' '    pub(crate) fn cbc_decrypt_blocks('
 check_quote X86_64/VgHmac items rind/src/low/x86_64/hmac_vg.rs 'type State =' 'type Init =' 'pub(crate) fn sha384(' 'pub(crate) fn sha512(' 'fn run(' 'fn hash_value('
 vg_aes_ctr_items() {
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn vg_schedule(' '    pub(crate) fn as_aes_key('
@@ -124,9 +122,6 @@ vg_aes_gcm_items() {
         '    pub(crate) fn open(' 'unsafe fn prepare(' 'unsafe fn seal_call(' 'unsafe fn open_call('
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
-check_quote X86_64/AesNohwModel items rind/src/low/generic/aes_nohw.rs \
-    '    const fn splat(' '    pub(super) fn compact_block(input: &[u8; 16]) -> [Word; 1]' \
-    '    pub(super) fn uncompact_block(out: &mut [u8; 16], input: &[Word; 1])'
 aes_gcm_items() {
     items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         '    fn add(self, bytes: &[u8], mut current: __m128i)' '    pub(super) fn add_tail(' \

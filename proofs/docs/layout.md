@@ -22,7 +22,7 @@
   `Curve25519`, `Nist`, and `Curves` above both curve families), so an
   edit to one rebuilds only the proofs importing it. On x86_64 `AesOps`
   supplies AES block operations, CTR and software GHASH
-  to the CBC and GCM models that the AES translation itself imports.
+  to the GCM model that the AES translation itself imports.
   The shared System V ABI imports the six raw vpaes calls from
   `VpaesModel` and the raw VAES-CBC and SSSE3 GHASH calls from
   `Aes.AssemblyExternal`. Importing the loop models here would make
@@ -69,8 +69,6 @@
   translated slice as a list for all three key sizes.
   Its composed GCM loop groups up to 24 whole 128-byte
   chunks and calls the translated CTR driver, including on the remainder.
-  `Rind/X86_64/AesNohwCbcModel.lean` models CBC iteration and chaining
-  over the translated packing, rounds and unpacking.
   `Rind/X86_64/Avx512Vectors.lean`, the vectors
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;

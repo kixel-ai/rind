@@ -62,8 +62,6 @@ const MODELS: &[&str] = &[
     "xwing-encaps",
     "xwing-decaps",
     "gcm-kernels",
-    "aes-layout",
-    "nohw-cbc",
     "argon-block",
     "poly-words",
     "pshufb",

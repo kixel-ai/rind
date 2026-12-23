@@ -47,7 +47,7 @@ verified-garbage's routines re-encoded for it ?.
 | Algorithm | x86_64 | no AVX2 | no AVX | no AES-NI | SSE2 |
 |---|---|---|---|---|---|
 | AES-GCM | BoringSSL ✓ (GNU/Linux and macOS) + HACL* ✓ + verified-garbage ? (Zen 5) + Graviola | aws-lc + rind | Graviola | aws-lc + rind |  |
-| AES block, AES-CTR | Graviola + aws-lc ✓ (GNU/Linux and macOS) + verified-garbage ? (AES-CTR from four blocks) | Graviola + aws-lc ✓ (GNU/Linux and macOS) |  | aws-lc |  |
+| AES block, AES-CTR | Graviola + aws-lc ✓ (GNU/Linux and macOS) + verified-garbage ? (AES-CTR from four blocks) | Graviola + aws-lc ✓ (GNU/Linux and macOS) |  | aws-lc | aws-lc + rind |
 | AES-KW, AES-KWP | Graviola + rind |  |  | aws-lc + rind |  |
 | AES-CBC | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind ? (GNU/Linux and macOS) | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind |  | aws-lc + rind |  |
 | ChaCha20 | verified-garbage ? + Graviola ✓ + HACL* ✓ | aws-lc ✓ (x86_64-unknown-linux-gnu only) + HACL* ✓ |  |  | HACL* ✓ |
@@ -508,9 +508,10 @@ including the proof and test inputs that differ from the shipped code.
   rind's copies drop bsaes's wipe of the key schedule it builds on the stack each call and vpaes's
   zeroing of its registers after key setup and its conversion to bsaes's schedule, temporaries rind
   leaves unwiped) and GHASH, and NEON Poly1305, in Rust `global_asm!`; and the C that drives that
-  Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table, and that computes its
-  constant-time SSE2 AES and integer GHASH for x86_64 CPUs without SSSE3, ported to Rust, both also
-  for armv7 without NEON and the portable backend, and its C SHA-256 and 64-bit SHA-384/512 block
+  Poly1305, RSAZ, and `bn_power5`, that sets up its x86_64 SSSE3 GHASH table, that computes its
+  constant-time bitsliced AES for armv7 without NEON and the portable backend and its integer GHASH
+  for both and x86_64 CPUs without SSSE3, ported to Rust, the S-box circuit of that AES, in rind's
+  own bitsliced AES for x86_64 CPUs without SSSE3, and its C SHA-256 and 64-bit SHA-384/512 block
   functions, ported to Rust for the portable backend. aws-lc takes its Poly1305, ChaCha20-Poly1305,
   SSSE3 GHASH, and constant-time AES and GHASH from BoringSSL and the rest from OpenSSL
 - **Verification** [SAW and NSym
@@ -1776,16 +1777,19 @@ With SSSE3 but missing any of the other three, AES and AES-CTR
 run aws-lc's `vpaes-x86_64` assembly and GHASH its `ghash-ssse3-x86_64`,
 composed into AES-GCM as aws-lc composes them, taking turns over 3 KB; both
 modes measured level with aws-lc's. Without SSSE3 either, as on QEMU's
-`qemu64`, they run Rust ports of the C aws-lc runs there: `aes_nohw.c`, which
-bitslices eight blocks into SSE2 registers and computes the S-box as a
-circuit, and `gcm_nohw.c`, which multiplies with integer multiplies of
+`qemu64`, AES runs `low/x86_64/aes_nohw.rs`, plain integer Rust that bitslices
+two blocks into eight 32-bit words, as [BearSSL's `aes_ct`](https://bearssl.org/constanttime.html#aes)
+does, and computes the S-box with the circuit of aws-lc's `aes_nohw.c`. For
+longer runs, four such lanes side by side vectorize to SSE2. GHASH runs a Rust
+port of aws-lc's `gcm_nohw.c`, which multiplies with integer multiplies of
 operands masked to every fourth bit, so no carry reaches a bit it keeps.
 Neither branches or indexes memory by a secret. [Lean](proofs/README.md)
-proves both the SSSE3 and SSE2 paths through the AES-GCM and QUIC header
-protection APIs, including the assembly's branch and address traces.
+proves both paths through the AES-GCM and QUIC header
+protection APIs, and the SSSE3 assembly's branch and address traces.
 Composed the same way,
-AES-GCM and AES-CTR measured 0.82-0.92x aws-lc's time; libcrux's portable
-AES-GCM measured 3-7x slower. With AES-NI and PCLMULQDQ, AES-CTR runs aws-lc's
+AES-GCM and AES-CTR measured 0.60-0.90x aws-lc's time from 32 bytes to 16 KB on
+Granite Rapids; libcrux's portable AES-GCM measured 3-7x slower than the port of
+`aes_nohw.c` that ran there before. With AES-NI and PCLMULQDQ, AES-CTR runs aws-lc's
 `aes_hw_ctr32_encrypt_blocks`, 1.1-2x faster than rind's by-8 intrinsics at
 every length, with or without AVX. With AVX2 and VAES, from four blocks it
 runs [verified-garbage]'s `vg_aes_ctr_vaes` ? on rind's round keys instead,
@@ -1918,8 +1922,8 @@ CTR and CBC decryption runs, and `ghash-armv4`'s NEON GHASH. Neither AES reads
 memory or branches by a secret. bsaes reads a plain key schedule, which aws-lc
 converts from vpaes's at each CTR call and rind once, when the key is made.
 aws-lc's `AES_ctr128_encrypt` and `AES_cbc_encrypt`, which aws-lc-rs's
-one-shot `cipher` keys call, run vpaes alone there. Without NEON either, they use the
-same `aes_nohw.c` port x86_64 runs without SSSE3, in its 32-bit
+one-shot `cipher` keys call, run vpaes alone there. Without NEON either, they use a
+Rust port of aws-lc's `aes_nohw.c` in its 32-bit
 configuration, which bitslices two blocks into 32-bit words, and for AES-GCM a
 port of aws-lc's `gcm_nohw.c` in its 32-bit configuration, composed the same
 way. A key expands both once, when it is made, holding its round keys
@@ -1956,7 +1960,7 @@ separate tail for each block count and join at one return. This lets
 under qemu-aarch64.
 AES-NI and ARMv8 expand an AES-192 key six words per vector step, with the
 SubWord the other sizes take, measured 0.88-0.94x aws-lc-rs's AES-GCM key
-setup on Zen 3 and Neoverse N2; the bitsliced path runs aws-lc's schedule,
+setup on Zen 3 and Neoverse N2; the generic bitsliced path runs aws-lc's schedule,
 which keeps a window of a block and a half. Against aws-lc-rs, AES-192-GCM measured 0.43-0.57x on
 Zen 3 with VAES and 0.44-1.03x without AVX2, as AES-128 did, 0.43-0.47x on
 N2 at 32 bytes and 0.74-0.84x from 1200 bytes, where aws-lc runs its by-4
