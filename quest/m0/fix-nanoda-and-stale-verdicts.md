@@ -4,7 +4,7 @@
 
 Fix the failing `Rind.Armv7.Rsa.Axioms` target in `.github/workflows/nanoda.yml` so weekly independent external-kernel checking passes, refresh the stale P-256, P-384, and P-521 ECDSA verdicts in `benchmarks/lean-proofs.json` ([kixel-ai/rind#2468](https://github.com/kixel-ai/rind/issues/2468)), and add a non-strict proof-mark integrity check to `.github/workflows/site-deploy.yml` so malformed or mismatched marks cannot publish without blocking ordinary Rust/docs deploys.
 
-Non-goals: replacing `nanoda` with `con-leche` or `lean4lean` (independent rechecks, not foundations), requiring exact `input_digest` equality on every site deploy (which would block normal Rust/docs deploys per `CONTRIBUTING.md:133`), building replay-freshness / 1-failure-stale / 2-failure-demotion UI ([kixel-ai/rind#2567](https://github.com/kixel-ai/rind/pull/2567)) or bot-PR refreshes (owned by [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)), changing how `admin/lean_dependencies.py` classifies proofs (tracked in [statement-level-trust-and-burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md)), or re-running full benchmarks.
+Non-goals: replacing `nanoda` with `con-leche` or `lean4lean` (independent rechecks, not foundations), requiring exact `input_digest` equality on every site deploy (which would block normal Rust/docs deploys per `CONTRIBUTING.md:133`), building replay-freshness / 1-failure-stale / 2-failure-demotion UI ([kixel-ai/rind#2567](https://github.com/kixel-ai/rind/pull/2567)), changing how `admin/lean_dependencies.py` classifies proofs (tracked in [statement-level-trust-and-burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md)), or re-running full benchmarks.
 
 ## Plan
 
@@ -30,5 +30,4 @@ Observed 2026-12-21 (pre-announcement audit): all four recent `.github/workflows
 ## Related
 
 - [Classify proof marks from statement-level dependencies and publish full blocker burndown](/quest/m1/foundations/statement-level-trust-and-burndown.md) - tightens how `lean-proofs.json` verdicts are classified
-- [Decide whether a bot refreshes lean-proofs.json](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - owns the bot PRs refreshing `benchmarks/lean-proofs.json`
 - [Add trust-boundary CODEOWNERS, s2n-bignum fork guard, upstream metadata, and hash-pinned human review for all non-upstream ✓ foundations](/quest/m1/foundations/codeowners-and-human-reviewed-foundations.md) - protects `benchmarks/lean-proofs.json` and `benchmarks/verified.toml` under CODEOWNERS
