@@ -2,7 +2,7 @@
 
 ## Goal
 
-`rind/src/low/{x86_64,aarch64}/{sha256x8,sha1}.rs`, `rind/src/low/x86_64/{sha3_keccak4x_avx2,sha3_keccak8_f1600,mlkem_sample_poly_ntt_8x,sha_tail}.rs`, and the `__m128i` store/tail glue in `rind/src/low/x86_64/sha256.rs` use no `core::arch` SIMD intrinsics: every parallel hash, multi-way Keccak, 8x ML-KEM sampler, and SHA-1 SIMD kernel runs assembly checked by `admin/prove bytes` and `admin/apple-bytes` with Lean functional and leakage proofs (where secret-handling), and `proofs/Rind/X86_64/Sha256x8Model.lean`, `proofs/Rind/Aarch64/Sha256x4Model.lean`, and the `sha3_keccak4x_avx2` / `sha3_keccak8_f1600` / `mlkem_sample_poly_ntt_8x` hand-model entries in `proofs/Rind/X86_64/FunsExternal.lean` are deleted within `AGENTS.md`'s 3% speed budget.
+`rind/src/low/{x86_64,aarch64}/{sha256x8,sha1}.rs`, `rind/src/low/x86_64/{sha3_keccak4x_avx2,sha3_keccak8_f1600,mlkem_sample_poly_ntt_8x,sha_tail}.rs`, and the `__m128i` store/tail glue in `rind/src/low/x86_64/sha256.rs` use no `core::arch` SIMD intrinsics: every parallel hash, multi-way Keccak, 8x ML-KEM sampler, and SHA-1 SIMD kernel runs assembly checked by `admin/prove bytes` and `admin/apple-bytes` with Lean functional and leakage proofs (where secret-handling), and `proofs/Rind/X86_64/Sha256x8Model.lean`, `proofs/Rind/Aarch64/Sha256x4Model.lean`, and the `sha3_keccak4x_avx2` / `sha3_keccak8_f1600` / `mlkem_sample_poly_ntt_8x` hand-model entries in `proofs/Rind/X86_64/FunsExternal.lean` are deleted within `AGENTS.md`'s 20% threshold.
 
 ## Plan
 
