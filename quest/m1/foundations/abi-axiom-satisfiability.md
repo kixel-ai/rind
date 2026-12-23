@@ -18,7 +18,7 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ fix `#2552` and 
     1. `∃ s, c.entry s` (entry state is satisfiable), and
     2. `∀ s u, c.entry s → c.frame s u → ∃ r, c.output s u r` (readback/output relation cannot vacuously satisfy `∀ r, c.output s u r → False` in `abi.Sound`).
   - Add negative fixtures confirming `#check_spec_boundary` rejects a `*Linked` relation missing either witness, one with an unsatisfiable `entry`, and one with an unsatisfiable `output`.
-  - Run `admin/prove lean` (scoped + boundary checks) and `just ci`.
+  - Run `admin/prove lean --changed` and `just ci`.
 
 ## Hosts
 

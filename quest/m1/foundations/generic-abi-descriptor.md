@@ -31,7 +31,7 @@ Observed spike results on `azure-x64` (Lean 4.36, zero `sorry`, `[propext, Quot.
   - **Tier 3 (7 files, 764 LOC):** lower flat `repr(C)` struct arguments (`AES_KEY`, `PmullTable`, `Data`) to aligned fixed-size byte-buffer views and migrate `GhashPmull`, `Vpaes`, `VaesInit`, `AesGcm192`, `AesCbcVaes`, `ChaCha20Poly1305`.
   - Delete each retired `*Binding.lean` file (and any calling-convention-only `*Layout.lean` helper that becomes unused) as its family migrates; keep non-ABI proof/math/word `*Layout.lean` modules intact, and keep each routine's `GenericEntry → ExistingEntry` bridge lemma in proof space outside the trusted statement closure.
 - **Validation:**
-  - Full `admin/prove lean`, `admin/ledger check`, and `just ci`, verifying all 35 `*Binding.lean` files (2,515 LOC) are replaced by the two generic calling-convention modules (~100 trusted LOC per arch) plus ~5-line mechanically checked descriptors.
+  - `admin/prove lean --changed`, `admin/ledger check`, and `just ci`, verifying all 35 `*Binding.lean` files (2,515 LOC) are replaced by the two generic calling-convention modules (~100 trusted LOC per arch) plus ~5-line mechanically checked descriptors.
 
 ## Role
 

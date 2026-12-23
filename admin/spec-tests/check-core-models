@@ -113,16 +113,16 @@ def resolves(name, declared):
     )
 
 
-def placement():
+def placement(modules):
     """Refuse a standard-library model outside Rind.Core and its endian half."""
-    declarations = inventory(run("lake", "query", "--text", "Rind:modules").splitlines())
+    if not modules and len(sys.argv) > 2:
+        return
+    declarations = inventory(modules)
     endian = {d.user for d in declarations if d.module == ENDIAN}
     misplaced = {d.user for d in declarations if d.module == SHARED and NATIVE_ENDIAN.search(d.user)}
-    if ENDIAN_MODELS - endian or misplaced:
-        raise SystemExit(
-            f"native-endian definitions must live in {ENDIAN}, not {SHARED}: "
-            f"{sorted(ENDIAN_MODELS - endian | misplaced)}"
-        )
+    missing = ENDIAN_MODELS - endian if ENDIAN in modules else set()
+    if missing or misplaced:
+        raise SystemExit(f"native-endian definitions must live in {ENDIAN}, not {SHARED}: {sorted(missing | misplaced)}")
 
     declared = {d.user for d in declarations}
     allowed = set()
@@ -151,7 +151,7 @@ def placement():
         else:
             advice = f"place this standard-library model in {ENDIAN if NATIVE_ENDIAN.search(d.user) else SHARED}"
         errors.append(f"{d.module}: {advice}: {d.kind} {d.name}")
-    errors += [f"stale target-local exemption: {key}" for key in sorted(TARGET_LOCAL - allowed)]
+    errors += [f"stale target-local exemption: {key}" for key in sorted(TARGET_LOCAL - allowed) if key[0] in modules]
     if errors:
         raise SystemExit("\n".join(errors))
     print(
@@ -160,7 +160,7 @@ def placement():
     )
 
 
-def coverage():
+def coverage(_):
     """Compare the models the driver lists on stdin with those the build holds."""
     models = inventory([SHARED, ENDIAN, "Rind.FunsExternal"], "--models")
     random = {(d.user, d.kind) for d in models if d.user.startswith("getrandom.")}
@@ -183,12 +183,13 @@ def coverage():
     print(f"proof-core-models: {len(registered)} registered differential models")
 
 
-def imports():
+def imports(modules):
     """Refuse a native-endian model in what the endian-neutral targets import."""
-    modules = run("lake", "query", "--text", "Rind:modules").splitlines()
     for target in ("Portable", "Mcu"):
         names = [m for m in modules if m.startswith(f"Rind.{target}.")]
         if not names:
+            if len(sys.argv) > 2:
+                continue
             raise SystemExit(f"proof-core-models: no {target} modules to check")
         closures = run("lake", "query", "--json", *(f"+{m}:transImports" for m in names)).splitlines()
         if len(closures) != len(names):
@@ -200,6 +201,13 @@ def imports():
 
 
 CHECKS = {"coverage": coverage, "imports": imports, "placement": placement}
-if len(sys.argv) != 2 or sys.argv[1] not in CHECKS:
-    raise SystemExit("usage: admin/spec-tests/check-core-models coverage|imports|placement")
-CHECKS[sys.argv[1]]()
+if len(sys.argv) not in (2, 3) or sys.argv[1] not in CHECKS or (sys.argv[1] == "coverage" and len(sys.argv) > 2):
+    raise SystemExit("usage: admin/spec-tests/check-core-models coverage|((imports|placement) [<file of modules>])")
+if sys.argv[1] == "coverage":
+    listed = []
+elif len(sys.argv) > 2:
+    # A module and its local imports, for `admin/prove lean --changed`.
+    listed = [m for m in Path(sys.argv[2]).read_text(encoding="utf-8").splitlines() if m.startswith("Rind.")]
+else:
+    listed = run("lake", "query", "--text", "Rind:modules").splitlines()
+CHECKS[sys.argv[1]](listed)

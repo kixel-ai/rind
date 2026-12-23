@@ -23,7 +23,7 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
   - `proofs/Rind/Armv7/ChaCha20Poly1305Api.lean:20` (`JointInputs`) documents a genuine 32-bit address-space caller limit (AAD, in-place message, and HACL*'s 200-byte block state occupy disjoint live ranges within `2^32`, ensuring `MacFits`).
   - Inline `disjoint` into `JointInputs` (or keep `disjoint` private/unexposed) and register `chacha20poly1305.JointInputs` in `admin/lean_foundations.py`'s `INPUT_PRECONDITIONS` with its exact caller-limit rationale, verifying `admin/test-lean-dependencies` still refuses code claims in `INPUT_PRECONDITIONS`.
 - **Verify**:
-  - Replay on Linux (`admin/prove lean`), refresh `benchmarks/lean-proofs.json` and `docs/benchmarks.md`, confirm zero open assumptions on all TLS 1.3 AES-GCM and ChaCha20-Poly1305 rows, and run `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
+  - Replay on Linux (`admin/prove lean --changed`), refresh `benchmarks/lean-proofs.json` [as its rules say](/CONTRIBUTING.md#benchmark-proof-marks) and `docs/benchmarks.md`, confirm zero open assumptions on all TLS 1.3 AES-GCM and ChaCha20-Poly1305 rows, and run `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
 
 ## Hosts
 

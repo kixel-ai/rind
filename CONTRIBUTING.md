@@ -144,9 +144,10 @@ the newest available Lean summary from a passing `prove.yml` run on upstream
 this checkout before replacing `benchmarks/lean-proofs.json`. Rendering
 itself stays offline.
 
-If no artifact exists, the checkout has moved past the last replay, or you
-changed theorem roots, `admin/lean-reviewed` or proof provenance, run
-`just prove lean`. After kernel replay,
+PRs run `just prove lean --changed`. Main's nightly run checks the rest and
+fails where a verdict differs, uploading the right summary as `lean-proofs`.
+Only a PR that changes theorem roots, whose verdicts `just ci` wants committed,
+or a strict render past the last artifact needs `just prove lean`. After kernel replay,
 certificate checks and compiler audit, the driver writes
 `.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
 from the committed summary. If it wrote a changed file, review it and copy it
@@ -218,7 +219,7 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` runs the full suite every Sunday at 18:00 UTC. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation for inputs main has not passed. It checks the Lean proofs weekly on Sunday, on manual dispatches, and on a push that lands a release PR. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
+The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` runs the full suite every Sunday at 18:00 UTC. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation for inputs main has not passed. It checks the Lean proofs every night, on manual dispatches, and on a push that lands a release PR; a PR checks those it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
@@ -288,7 +289,7 @@ An agent merging a release PR, as `/quest-merge` does, runs it first.
 It records the result as the `release-check` status on the head the runs tested, so a release-plz update to the PR needs a new run.
 A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from the `bench-report-refresh` quest's last version in git history and run as [Updating this report](docs/benchmarks.md#updating-this-report) describes, so the report measures what ships.
 `just ci` fails a scheduled workflow that a dispatch would not run whole.
-Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `prove` run on `main` with the commit's inputs to pass (`sh/release-proved.sh`): that run checked the bytes, the cosimulation, and every Lean and HOL Light proof of the released code that main had not passed on the same inputs, and its `lean` job passed. The release push's `lean` job reuses Sunday's weekly verdict when no Lean input changed since then, and otherwise checks strictly for about two hours (four with a cold Lake build). If the matching run passed without `lean`, or the Proofs job timed out first, dispatch `prove` on `main` while its prove inputs are still the release's, then dispatch `Release` with `-f before=<the failed run's BEFORE>`. A rerun keeps the failed run's commit, so it never sees the new `prove` run. A failure there stops the release and alerts. After a flake, rerun that `prove` run's failed jobs, then the failed `Release` run; a real failure needs a fix on main and a new release PR.
+Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `prove` run on `main` with the commit's inputs to pass (`sh/release-proved.sh`): that run checked the bytes, the cosimulation, and every Lean and HOL Light proof of the released code that main had not passed on the same inputs, and its `lean` job passed. The release push's `lean` job reuses a scheduled run's verdict when no Lean input changed since then, and otherwise checks strictly for about two hours (four with a cold Lake build). If the matching run passed without `lean`, or the Proofs job timed out first, dispatch `prove` on `main` while its prove inputs are still the release's, then dispatch `Release` with `-f before=<the failed run's BEFORE>`. A rerun keeps the failed run's commit, so it never sees the new `prove` run. A failure there stops the release and alerts. After a flake, rerun that `prove` run's failed jobs, then the failed `Release` run; a real failure needs a fix on main and a new release PR.
 
 Each published `rind-<consumer>` adapter's version begins with the breaking part of the upstream version it adapts (major.minor below 1.0, major from 1.0 on), so rind-rustls 0.23.x adapts rustls 0.23; the rest of the version is the adapter's own.
 `sh/adapter-versions.sh`, in `just ci`, fails when the two drift.

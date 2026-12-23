@@ -12,7 +12,7 @@ Non-goals: dropping `vg_hmac_sha{384,512}_init_avx512` (which beats non-VG on Gr
 
 1. https://github.com/kixel-ai/rind/pull/2490 holds the removal: `aes_gcm_vg.rs`, its VG `.byte` files, the `long_aes192` dispatch checks, and the `Rind.Aarch64.VgAesGcm` proof and ledger references. Without SHA-3 it runs AES-192-GCM as AES-CTR and PMULL GHASH, and paired `swole` on Neoverse V3 with SHA-3 disabled put that 5.2% to 9.3% slower from 1200 bytes up.
 2. After https://github.com/kixel-ai/rind/pull/2539 replaces the short path with assembly, measure again with paired `swole`: AES-192-GCM without SHA-3, and short AES-128/256-GCM, whose opens were about 2 ns (2% to 4%) slower with the check removed, for no cause found, while seals held.
-3. **Verify:** run `just ci`, `admin/ledger check`, `admin/prove bytes`, `admin/prove lean` on Linux, and `admin/bench-report render`.
+3. **Verify:** run `just ci`, `admin/ledger check`, `admin/prove bytes`, `admin/prove lean --changed` on Linux, and `admin/bench-report render`.
 
 ## Waiting
 

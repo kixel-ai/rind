@@ -18,7 +18,7 @@ Decided 2026-12-21 (maintainer, `/quest-import`, [kixel-ai/rind#2512](https://gi
   - On `x86_64`, P-384's `drbg_spec` (`proofs/Rind/X86_64/Rfc6979.lean:17`) requires `keyed` for SHA-384 HMAC setup (`key_sha384_spec`), which takes `RunsHmac512` (`proofs/Rind/X86_64/VgHmac.lean:188`, wrapping `RunsHmacVg`; cf. `proofs/Rind/X86_64/EcdsaPublicWitnesses.lean:150`). Supply `runsHmac512` from `proofs/Rind/X86_64/VgHmacAudit.lean:42` in an audit module (not in the shared `P384Signature.lean`, respecting `admin/prove:5622`'s rule keeping VG proofs out of main modules) and pin that closed x86_64 P-384 signing theorem in `benchmarks/verified.toml`.
   - Keep existing constructor invariants (`EcdsaKeyPairOf` established by `from_pkcs8`, `from_sec1`, `generate`) and unconditional VG discharge theorems pinned in `benchmarks/verified.toml`.
 - **Verify**:
-  - Replay on Linux (`admin/prove lean`), refresh `benchmarks/lean-proofs.json` and `docs/benchmarks.md`, confirm zero open assumptions on all P-256 and P-384 ECDSA rows across `x86_64`, `aarch64`, and `armv7`, and run `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
+  - Replay on Linux (`admin/prove lean --changed`), refresh `benchmarks/lean-proofs.json` [as its rules say](/CONTRIBUTING.md#benchmark-proof-marks) and `docs/benchmarks.md`, confirm zero open assumptions on all P-256 and P-384 ECDSA rows across `x86_64`, `aarch64`, and `armv7`, and run `admin/test-lean-dependencies`, `admin/bench-report-test`, and `just ci`.
 
 ## Hosts
 

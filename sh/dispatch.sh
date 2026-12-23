@@ -747,6 +747,7 @@ step() {
             run bash sh/test-subshell.sh
             run bash sh/test-mbx-toolchain.sh
             run bash sh/test-alert.sh
+            run python3 sh/test_prove_nightly.py
             ;;
         check:nix)
             files '*.nix'

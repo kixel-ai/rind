@@ -84,8 +84,9 @@ the ledger and theorem pins, and edit the allowlist in the same PR. Put
 one fully qualified name per line in compact JSON, sorted by line, with
 a string for each text component and an integer for each numeric one.
 For example, `["RustAx","subtle"]` names `RustAx.subtle`.
-`admin/ledger check` checks the format. Full `admin/prove lean` rejects
-both unlisted compiled axioms and entries unused across all replay groups.
+`admin/ledger check` checks the format. `admin/prove lean --changed` rejects
+unlisted axioms under the modules an edit affects, and the full run, main's
+nightly, any other and entries unused across all replay groups.
 The weekly check covers a subset, so it allows unused entries.
 
 In the architecture, NIST, RSA, hash and Argon2 pin files,

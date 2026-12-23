@@ -149,8 +149,17 @@ fi
 # `admin/lean-translations` selects.
 families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
-# proofs a scoped `hol-light` checks, empty for every one.
-modules=() hol_light_only=() changed= replay=
+# proofs a scoped `hol-light` checks, empty for every one. For `--changed`,
+# `admin/lean-modules` also picks the full run's steps to run, the modules those
+# read, and what to name as left to main's nightly run.
+modules=() hol_light_only=() changed='' replay='' checks=() builds=() left=()
+# Whether this run includes the full run's step `$1`, a key of CHECKS there.
+due() {
+    [[ ${#modules[@]} -eq 0 || " ${checks[*]} " == *" $1 "* ]]
+}
+report_left() {
+    printf "admin/prove: left to main's nightly run: %s\n" "${left[@]}" >&2
+}
 case "${1:-}" in
 '' | bytes | cosim | vg | dalek | quotes) only=${1:-} ;;
 lean)
@@ -268,13 +277,23 @@ case $only in
     '' | lean | external-kernels | model-check) admin/lean-copies --clean ;;
 esac
 if [[ -n $changed ]]; then
-    impacted=$(python3 admin/lean-modules --changed "$changed" "${families[@]}")
-    if [[ -z $impacted ]]; then
+    selection=$(python3 admin/lean-modules --changed "$changed" "${families[@]}")
+    while read -r kind value; do
+        case $kind in
+        module) modules+=("$value") ;;
+        check) checks+=("$value") ;;
+        build) builds+=("$value") ;;
+        left) left+=("$value") ;;
+        *) echo "admin/prove: admin/lean-modules printed '$kind $value'" >&2; exit 1 ;;
+        esac
+    done <<<"$selection"
+    if [[ ${#modules[@]} -eq 0 ]]; then
         echo "admin/prove: no Lean modules affected since $changed" >&2
+        report_left
         exit 0
     fi
-    mapfile -t modules <<<"$impacted"
     echo "admin/prove: affected Lean modules since $changed: ${modules[*]}" >&2
+    echo "admin/prove: the full run's steps they reach: ${checks[*]:-none}" >&2
 fi
 for module in "${modules[@]}"; do
     if [[ ! $module =~ ^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*$ ]]; then
@@ -305,13 +324,21 @@ if [[ -z $only || $only == lean ]]; then
     python3 admin/lean-modules
 fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
-# and fails for, so a partial run never passes as the whole one. On macOS that
-# is the intrinsic vectors, which run x86_64's instructions on this CPU, and
-# need AVX2. Git for Windows provides `/proc/cpuinfo` as Linux does. Decided
-# before any translation, so a key this host cannot compute fails at once.
-skipped=()
-if [[ $(uname -m) != x86_64 ]] || ! grep -qw avx2 /proc/cpuinfo; then
-    skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
+# and fails for, so a partial run never passes as the whole one. `--changed`
+# counts only what its diff reaches. The intrinsic vectors run x86_64's
+# instructions on this CPU, and need AVX2. Git for Windows provides
+# `/proc/cpuinfo` as Linux does. Decided before any translation, so a key this
+# host cannot compute fails at once.
+skipped=() vectors=
+if due vectors; then
+    if [[ $(uname -m) == x86_64 ]] && grep -qw avx2 /proc/cpuinfo; then
+        vectors=1
+    else
+        skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
+    fi
+fi
+if [[ -n $changed && $(uname -sm) != "Linux x86_64" ]] && due kraken; then
+    skipped+=("the Kraken encoding and rejection checks (need Linux on x86_64)")
 fi
 # cake_lpr, which checks `bv_decide`'s certificates, for the runs that do:
 # Linux has it in the prove and vg shells, so its absence there fails at once;
@@ -319,7 +346,7 @@ fi
 # `skipped`, which also decides whether the intrinsic vectors run.
 bv_lrat=1
 if [[ -z $key_only && (-z $only || ($only == vg && $(uname -m) == aarch64) ||
-    ($only == lean && (${#modules[@]} -eq 0 || -n $replay || ${modules[*]} == ArmPilot))) ]] &&
+    ($only == lean && (${#modules[@]} -eq 0 || -n $replay$changed || ${modules[*]} == ArmPilot))) ]] &&
     ! command -v cake_lpr >/dev/null; then
     if [[ $(uname -s) == Linux ]]; then
         echo "admin/prove: no cake_lpr on PATH; run in the flake's prove or vg shell, which pin it" >&2
@@ -1029,7 +1056,7 @@ result_inputs() {
         else
             helpers+=(hold_lean_host start_lean_budget release_lean_host aeneas_cached prepare_charon_target
                 dalek_translate dalek fork_unchanged lake_build kraken_bytes lean_deps
-                olean_audit_fixtures kernel_replay replay_modules bv_lrat_check)
+                olean_audit_fixtures replay_fixtures kernel_replay replay_modules bv_lrat_check)
             declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches
             # Lean's translation helpers and replay driver live together after bytes.
             awk '/^arm_pilot\(\) \(/ { driver = 1 } driver; END { if (!driver) exit 1 }' admin/prove
@@ -2144,15 +2171,20 @@ lake_build() {
     python3 ../admin/lean_cache.py build "$@"
 }
 
-# Publish only after every chunk and the full axiom audit pass.
+# Publish only after every chunk and the full axiom audit pass. Where
+# `$dir/affected` exists, `--changed` wrote it: only those modules replay. The
+# audit still reads all of the manifest.
 replay_modules() {
-    local dir=$1 manifest=$2 mode=$3
+    local dir=$1 manifest=$2 mode=$3 recheck=$2
     shift 3
-    local -a args=(--workers="$workers")
+    local -a args=(--workers="$workers" "--skip-replay=$dir/hits")
+    mkdir -p "$dir"
+    : >"$dir/hits"
+    [[ ! -e $dir/affected ]] || recheck=$dir/affected
     if [[ -n $verdict_dir ]]; then
-        lake env python3 "$root/admin/kernel-replay-cache.py" "$verdict_dir" "$dir/newkeys" "$manifest" "$dir/hits" "$mode"
-        args+=("--skip-replay=$dir/hits")
+        lake env python3 "$root/admin/kernel-replay-cache.py" "$verdict_dir" "$dir/newkeys" "$recheck" "$dir/hits" "$mode"
     fi
+    [[ ! -e $dir/affected ]] || LC_ALL=C comm -23 "$manifest" "$dir/affected" >>"$dir/hits"
     lean_check -j "$workers" --run "$root/admin/kernel-replay.lean" "${args[@]}" "$@" "@$manifest"
     if [[ -n $verdict_dir ]]; then
         python3 "$root/admin/kernel-replay-cache.py" --publish "$verdict_dir" "$dir/newkeys"
@@ -2314,8 +2346,8 @@ olean_audit_fixtures() {
 # to upstream's CI. First it checks the replay rejects
 # `proofs/KernelReplayFixture.lean`'s theorem that no kernel checked, so a
 # replay that checks nothing fails too. From `proofs/`, after the build.
-kernel_replay() {
-    local dir=../$out/kernel-replay
+replay_fixtures() {
+    local dir=../$out/replay-fixtures
     rm -rf "$dir"
     mkdir -p "$dir"
     : >"$dir/allowed"
@@ -2373,6 +2405,15 @@ LEAN
             return 1
         fi
     done
+    python3 ../admin/kernel-replay-cache-test
+    python3 ../admin/test-lean-cache
+    python3 ../admin/test-lean-dependencies
+}
+kernel_replay() {
+    local dir=../$out/kernel-replay
+    replay_fixtures
+    rm -rf "$dir"
+    mkdir -p "$dir"
     repo_closure "$dir"
     # The replay checks `LEAN_NUM_THREADS` chunks at once, through `lean -j`,
     # since `lean --run` ignores the variable and would otherwise run one per
@@ -2387,9 +2428,6 @@ LEAN
     if ((memory_gib < 14)); then
         echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB live budget (admin/memory-budget --live, capped at ${RIND_PROVE_MAX_MEMORY_GIB:-32} GiB); it runs anyway and may be killed" >&2
     fi
-    python3 ../admin/kernel-replay-cache-test
-    python3 ../admin/test-lean-cache
-    python3 ../admin/test-lean-dependencies
     # Publish the graph only once every group has passed replay.
     mkdir "$dir/pending"
     replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending"
@@ -2414,6 +2452,12 @@ bv_lrat_check() {
         return 2
     fi
     if [[ -z $bv_lrat ]]; then
+        # A scoped run misses nothing where its modules hold no certificate.
+        if [[ -n $allow_empty ]]; then
+            local found
+            found=$(lake env lean --run "$root/admin/check-bv-lrat.lean" --scan "@$2") || return
+            [[ -n $found ]] || { due pilot || bv_lrat=1; return; }
+        fi
         echo "admin/prove: no cake_lpr on this host, so $bv_lrat_skipped are not checked" >&2
         return
     fi
@@ -3194,7 +3238,7 @@ arm_pilot() (
     bv_lrat_check "$root/$out/arm-pilot-bv-lrat" "$modules"
 )
 
-if [[ $only == lean && ${modules[*]} == ArmPilot && -z $key_only ]]; then
+if [[ $only == lean && ${modules[*]} == ArmPilot && -z $key_only$changed ]]; then
     hold_lean_host
     hold lake
     arm_pilot
@@ -3222,7 +3266,7 @@ fi
 # it translates something.
 case $only in
 '' | bytes | external-kernels | dalek) artifact_cache ;;
-lean) [[ ${#modules[@]} -gt 0 ]] || artifact_cache ;;
+lean) if due dalek; then artifact_cache; fi ;;
 esac
 if [[ -z $only || $only == bytes ]]; then
     bytes
@@ -3272,7 +3316,7 @@ fi
 # subtle that dalek depends on, whose getters armv7's translation reaches.
 # Followed along the dependency edges, since the workspace also resolves an
 # older dalek for tests.
-if [[ ${#modules[@]} -eq 0 ]]; then
+if due dalek; then
 { read -r subtle_src; read -r dalek_src; } < <(cargo metadata --locked --format-version 1 \
     --filter-platform armv7-unknown-linux-gnueabihf | python3 -c 'import json, os, sys
 m = json.load(sys.stdin)
@@ -3289,7 +3333,11 @@ armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
 }
+# `just ci` checks the other quotes, which a scoped run skips. It can't check
+# this one. `admin/ledger` lists the lines that start with `check_quote`.
+if due dalek; then quote_scoped=1; fi
 check_quote Armv7/Curve25519/FunsExternal armv7_funs_external_items
+quote_scoped=
 rm -rf "$out/assembly-axioms"
 mkdir -p "$out/assembly-axioms/"{Aarch64,X86_64}
 (cd proofs && ../admin/assembly-wrapper-bindings --emit "../$out/assembly-axioms")
@@ -4662,7 +4710,7 @@ if [[ ${#modules[@]} -gt 0 ]]; then
                 ;;
         esac
     done
-    wanted=$(admin/lean-translations "${modules[@]}")
+    wanted=$(admin/lean-translations "${modules[@]}" "${builds[@]}")
     for target in $wanted; do
         if [[ " ${families[*]} " != *" $target "* ]]; then
             echo "admin/prove: admin/lean-translations selects $target, which is not in this script's families" >&2
@@ -6690,31 +6738,39 @@ if [[ $only == model-check ]]; then
     exit 0
 fi
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
-# Scoped runs never write a whole-run key or summary.
+sha1_nohw=1 sha1_hw=1
 if [[ ${#modules[@]} -gt 0 ]]; then
     # Both routines' release words are in the shared layout module.
-    sha1_nohw='' sha1_hw=''
-    [[ " ${modules[*]} " != *" Rind.Aarch64.Sha1"@(Nohw|Layout\ )* ]] || sha1_nohw=1
-    [[ " ${modules[*]} " != *" Rind.Aarch64.Sha1"@(Hw|Layout\ )* ]] || sha1_hw=1
-    if [[ $sha1_nohw || $sha1_hw ]]; then
+    [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1"@(Nohw|Layout\ )* ]] || sha1_nohw=
+    [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1"@(Hw|Layout\ )* ]] || sha1_hw=
+    # `rind_isa` builds the same.
+    if [[ -n $sha1_nohw$sha1_hw ]] && ! due isa; then
         (hold scratch && build_aarch64_asm)
     fi
+fi
+# Builds the modules in scope, or every default target, and checks the SHA-1
+# routines among them.
+build_proofs() {
+    # Lake resolves a bare target name as a library before looking for a module.
+    local scope=("${modules[@]/#/+}" "${builds[@]/#/+}")
+    # Each SHA-1 check imports its routine, which a module below it leaves unbuilt.
+    if [[ ${#modules[@]} -gt 0 ]]; then
+        [[ -z $sha1_nohw ]] || scope+=(+Rind.Aarch64.Sha1NohwRoutine)
+        [[ -z $sha1_hw ]] || scope+=(+Rind.Aarch64.Sha1HwRoutine)
+    fi
+    lake_build "${scope[@]}"
+    [[ -z $sha1_nohw ]] || lean_check --run Sha1NohwCheck.lean "../$out/sha1-nohw.bin"
+    [[ -z $sha1_hw ]] || lean_check --run Sha1HwCheck.lean "../$out/sha1-hw.bin"{,.relocs,.data}
+}
+# The rest runs in full, or for `--changed` only the steps `due` selects, over
+# the modules in scope. A run of named modules ends here. Only a full run
+# writes a key or summary.
+if [[ ${#modules[@]} -gt 0 && -z $changed ]]; then
     hold_lean_host
     hold lake
     cd proofs
     lean_deps
-    # Lake resolves a bare target name as a library before looking for a module.
-    # Each SHA-1 check imports its routine, which a module below it leaves unbuilt.
-    scoped_targets=("${modules[@]/#/+}")
-    [[ -z $sha1_nohw ]] || scoped_targets+=(+Rind.Aarch64.Sha1NohwRoutine)
-    [[ -z $sha1_hw ]] || scoped_targets+=(+Rind.Aarch64.Sha1HwRoutine)
-    lake_build "${scoped_targets[@]}"
-    if [[ $sha1_nohw ]]; then
-        lean_check --run Sha1NohwCheck.lean "../$out/sha1-nohw.bin"
-    fi
-    if [[ $sha1_hw ]]; then
-        lean_check --run Sha1HwCheck.lean "../$out/sha1-hw.bin"{,.relocs,.data}
-    fi
+    build_proofs
     if [[ " ${modules[*]} " == *" Rind.X86_64.Kraken "* ]]; then
         kraken_bytes
     fi
@@ -6742,17 +6798,6 @@ if [[ ${#modules[@]} -gt 0 ]]; then
         echo "admin/prove: scoped bv_decide LRAT check: passed" >&2
         exit 0
     fi
-    if [[ -n $changed ]]; then
-        # The kernel must see every local import. Only the full graph can
-        # reject unused allowlist entries or produce a proof summary.
-        dir=../$out/changed-replay
-        rm -rf "$dir"
-        mkdir -p "$dir"
-        repo_closure "$dir" "${modules[@]}"
-        sample_memory_gib
-        workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
-        replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl
-    fi
     echo "admin/prove: scoped build complete (partial Lean check)" >&2
     exit 0
 fi
@@ -6765,7 +6810,7 @@ fi
 # them, through the line before the eight-way ML-KEM sampler's unless it also
 # has VBMI and VBMI2; no CI runner is sure to. Fail on a model none tests, so
 # a new one cannot go untested.
-if [[ ${#skipped[@]} -eq 0 ]]; then
+if [[ -n $vectors ]]; then
     rustc --edition 2024 -O -o "$out/simd-vectors" admin/simd-vectors.rs
     "$out/simd-vectors" >"$out/SimdVectors.lean"
     # It detects the CPU's features itself: it exits 2 without AVX-512, and
@@ -6796,7 +6841,9 @@ if [[ ${#skipped[@]} -eq 0 ]]; then
     fi
 fi
 
-rind_isa
+if due isa; then
+    rind_isa
+fi
 
 # Lists, NUL-separated, the files under proofs/ that `lean`'s key hashes: all but
 # the prose that `PROOF_DOCS` in admin/lean_dependencies.py names.
@@ -6811,7 +6858,7 @@ lean_proof_files() {
     grep '^curve25519-dalek = ' rind/Cargo.toml
 } >"$out/dalek-inputs"
 # A host that skipped the vectors or ran on Windows has no key to save.
-if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
+if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
     lean_proof_files >"$out/lean-proof-files"
@@ -6831,7 +6878,7 @@ if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     [[ -z $key_only ]] || cat "$out/keys/lean" >&3
 fi
 [[ -z $key_only ]] || exit 0
-if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean ]]; then
+if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean && -z $changed ]]; then
     if [[ -n ${RIND_WINDOWS_SHELL:-} || ${#skipped[@]} -gt 0 || -z $bv_lrat ]] ||
         ! files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" | cmp - "$out/kernel-replay/checked"; then
         echo "admin/prove: no matching local replay, run admin/prove lean" >&2
@@ -6841,95 +6888,132 @@ if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean ]]; then
     exit 0
 fi
 
-dalek
+if due dalek; then
+    dalek
+fi
 hold_lean_host
 hold lake
 (cd proofs && lean_deps)
-arm_pilot
+if due pilot; then
+    arm_pilot
+fi
 cd proofs
-../admin/spec-tests/check-core-models imports
+# For `--changed`, `affected` holds the modules to recheck and `modules` those
+# and their local imports, which `core_models` also covers. Both are empty in
+# a full run.
+affected='' core_models=()
+if [[ -n $changed ]]; then
+    dir=../$out/changed-replay
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    affected=$dir/affected core_models=("$dir/modules")
+    printf '%s\n' "${modules[@]}" | LC_ALL=C sort >"$affected"
+    repo_closure "$dir" "${modules[@]}"
+fi
+../admin/spec-tests/check-core-models imports "${core_models[@]}"
 echo "admin/prove: building Lean proofs" >&2
-lake_build
-lean_check --run Sha1NohwCheck.lean "../$out/sha1-nohw.bin"
-lean_check --run Sha1HwCheck.lean "../$out/sha1-hw.bin"{,.relocs,.data}
-kraken_bytes
-../admin/spec-tests/check-core-models placement
-# The generation reads the proofs the build just checked, using the drivers
-# emitted before `result_key lean`. Compare the output even when Lake reused
-# every proof from its artifact cache.
-lean_check "../$out/assembly-axioms/generate-aarch64-axioms.lean"
-lean_check "../$out/assembly-axioms/generate-x86_64-axioms.lean"
-# Reject widened frames, unmatched byte registration, and wrong outputs.
-# The source theorem must also cover leakage over the binding's public
-# state and witness its entry state.
-if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
-    ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'ct_compare_16_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
-    [[ $(grep -cF 'error: machine observation changed:' "../$out/assembly-axioms/test.log") != 2 ]] ||
-    ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'does not witness its functional precondition' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'constant-time claim uses a different machine execution or precondition' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'constant-time claim uses a different public relation than the binding' "../$out/assembly-axioms/test.log"; then
-    cat "../$out/assembly-axioms/test.log" >&2
-    echo "admin/prove: generator did not reject all unsupported assembly proofs" >&2
-    exit 1
+build_proofs
+if due kraken; then
+    kraken_bytes
 fi
-# Keep the two targets' same-named Aeneas instances in separate environments.
-if lake env lean ../admin/test-assembly-axioms-x86_64.lean >"../$out/assembly-axioms/x86_64.log" 2>&1 ||
-    ! grep -qF "GraphTest.skippedEntry proves a different machine execution" "../$out/assembly-axioms/x86_64.log" ||
-    ! grep -qF "chacha20_ctr32_ssse3_4x_correct's constant-time claim uses a different public relation" "../$out/assembly-axioms/x86_64.log"; then
-    cat "../$out/assembly-axioms/x86_64.log" >&2
-    echo "admin/prove: generator did not reject the skipped graph entry and missing buffer register" >&2
-    exit 1
+../admin/spec-tests/check-core-models placement "${core_models[@]}"
+if due axioms; then
+    # The generation reads the proofs the build just checked, using the drivers
+    # emitted before `result_key lean`. Compare the output even when Lake reused
+    # every proof from its artifact cache.
+    lean_check "../$out/assembly-axioms/generate-aarch64-axioms.lean"
+    lean_check "../$out/assembly-axioms/generate-x86_64-axioms.lean"
+    # Reject widened frames, unmatched byte registration, and wrong outputs.
+    # The source theorem must also cover leakage over the binding's public
+    # state and witness its entry state.
+    if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
+        ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'ct_compare_16_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
+        [[ $(grep -cF 'error: machine observation changed:' "../$out/assembly-axioms/test.log") != 2 ]] ||
+        ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'does not witness its functional precondition' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'constant-time claim uses a different machine execution or precondition' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'constant-time claim uses a different public relation than the binding' "../$out/assembly-axioms/test.log"; then
+        cat "../$out/assembly-axioms/test.log" >&2
+        echo "admin/prove: generator did not reject all unsupported assembly proofs" >&2
+        exit 1
+    fi
+    # Keep the two targets' same-named Aeneas instances in separate environments.
+    if lake env lean ../admin/test-assembly-axioms-x86_64.lean >"../$out/assembly-axioms/x86_64.log" 2>&1 ||
+        ! grep -qF "GraphTest.skippedEntry proves a different machine execution" "../$out/assembly-axioms/x86_64.log" ||
+        ! grep -qF "chacha20_ctr32_ssse3_4x_correct's constant-time claim uses a different public relation" "../$out/assembly-axioms/x86_64.log"; then
+        cat "../$out/assembly-axioms/x86_64.log" >&2
+        echo "admin/prove: generator did not reject the skipped graph entry and missing buffer register" >&2
+        exit 1
+    fi
+    # The Lean and HOL Light generators share the Generated directories. The
+    # header names which generator owns each file, including obsolete ones.
+    for axiom_arch in Aarch64 X86_64; do
+        axiom_committed="Rind/$axiom_arch/Generated"
+        axiom_snapshot="../$out/assembly-axioms/committed/$axiom_arch"
+        mkdir -p "$axiom_snapshot"
+        while IFS= read -r -d '' axiom_file; do
+            { IFS= read -r axiom_module && IFS= read -r axiom_header; } <"$axiom_file" || continue
+            [[ $axiom_module == module &&
+                ( $axiom_header == '-- Generated by admin/prove from the Lean assembly theorem '* ||
+                  $axiom_header == '-- Generated by admin/assembly-wrapper-bindings from Rust operands.' ) ]] || continue
+            install -D -- "$axiom_file" "$axiom_snapshot/${axiom_file#"$axiom_committed/"}"
+        done < <(find "$axiom_committed" -type f -name '*.lean' -print0)
+        diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
+    done
 fi
-# The Lean and HOL Light generators share the Generated directories. The
-# header names which generator owns each file, including obsolete ones.
-for axiom_arch in Aarch64 X86_64; do
-    axiom_committed="Rind/$axiom_arch/Generated"
-    axiom_snapshot="../$out/assembly-axioms/committed/$axiom_arch"
-    mkdir -p "$axiom_snapshot"
-    while IFS= read -r -d '' axiom_file; do
-        { IFS= read -r axiom_module && IFS= read -r axiom_header; } <"$axiom_file" || continue
-        [[ $axiom_module == module &&
-            ( $axiom_header == '-- Generated by admin/prove from the Lean assembly theorem '* ||
-              $axiom_header == '-- Generated by admin/assembly-wrapper-bindings from Rust operands.' ) ]] || continue
-        install -D -- "$axiom_file" "$axiom_snapshot/${axiom_file#"$axiom_committed/"}"
-    done < <(find "$axiom_committed" -type f -name '*.lean' -print0)
-    diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
-done
-echo "admin/prove: checking VG program bindings" >&2
-lean_check ../admin/test-vg-programs.lean
-echo "admin/prove: regenerating VG bridges from checked contracts" >&2
-rm -rf "../$out/vg-bridges"
-lean_check ../admin/vg-contracts.lean >"../$out/vg-contracts.jsonl"
-../admin/vg-bridges "../$out/vg-bridges" --check <"../$out/vg-contracts.jsonl"
-echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
-# Aeneas emits same-named instances in both targets' Types modules.
-lean_check ../admin/test-hol-axioms.lean
-lean_check ../admin/test-hol-axioms-aarch64.lean
-echo "admin/prove: evaluating armv7's generated ChaCha20 and GHASH axioms on their wrappers' test vectors" >&2
-lean_check ../admin/test-hol-axioms-armv7.lean
-if [[ ${#skipped[@]} -eq 0 ]]; then
+if due vg; then
+    echo "admin/prove: checking VG program bindings" >&2
+    lean_check ../admin/test-vg-programs.lean
+    echo "admin/prove: regenerating VG bridges from checked contracts" >&2
+    rm -rf "../$out/vg-bridges"
+    lean_check ../admin/vg-contracts.lean >"../$out/vg-contracts.jsonl"
+    ../admin/vg-bridges "../$out/vg-bridges" --check <"../$out/vg-contracts.jsonl"
+fi
+if due hol; then
+    echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
+    # Aeneas emits same-named instances in both targets' Types modules.
+    lean_check ../admin/test-hol-axioms.lean
+    lean_check ../admin/test-hol-axioms-aarch64.lean
+    echo "admin/prove: evaluating armv7's generated ChaCha20 and GHASH axioms on their wrappers' test vectors" >&2
+    lean_check ../admin/test-hol-axioms-armv7.lean
+fi
+if [[ -n $vectors ]]; then
     echo "admin/prove: checking x86_64 SIMD vectors" >&2
     lean_check "../$out/SimdVectors.lean"
 fi
-echo "admin/prove: replaying Lean declarations" >&2
-kernel_replay
-echo "admin/prove: checking bv_decide's LRAT certificates with cake_lpr" >&2
-bv_lrat_check "../$out/bv-lrat" "../$out/kernel-replay/modules"
-echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
-olean_audit_fixtures
 # The modules the kernel replay checked, `Rind` and its repository imports.
-lean_check --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@../$out/kernel-replay/modules"
+replayed=../$out/kernel-replay/modules
+echo "admin/prove: replaying Lean declarations" >&2
+if [[ -z $changed ]]; then
+    kernel_replay
+else
+    # Only the full graph can reject unused allowlist entries or produce a
+    # proof summary.
+    if due fixtures; then
+        replay_fixtures
+    fi
+    replayed=$affected
+    sample_memory_gib
+    workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
+    replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl
+fi
+echo "admin/prove: checking bv_decide's LRAT certificates with cake_lpr" >&2
+bv_lrat_check "../$out/bv-lrat" "$replayed" ${changed:+--allow-empty}
+echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
+if due fixtures; then
+    olean_audit_fixtures
+fi
+lean_check --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@$replayed"
 cd ..
 # A stale summary fails the run at its end, after the spec tests still run.
 summary_failed=
-if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 ]]; then
+if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 && -z $changed ]]; then
     if [[ -z ${RIND_WINDOWS_SHELL:-} ]]; then
         files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
     fi
@@ -6949,3 +7033,7 @@ if [[ ${#skipped[@]} -gt 0 ]]; then
     exit 1
 fi
 [[ -z $summary_failed ]] || exit 1
+if [[ -n $changed ]]; then
+    report_left
+    echo "admin/prove: the affected proofs pass (partial Lean check)" >&2
+fi

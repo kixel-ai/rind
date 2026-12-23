@@ -5,9 +5,10 @@
 # commit's, and fails unless one passed with its `lean` job. Such a run checked
 # the bytes, every Lean and HOL Light proof main had not passed on the same
 # inputs, and the cosimulation. A push runs `lean` only when it lands a release
-# PR, reusing Sunday's weekly verdict when the Lean inputs match, so another
-# push's run never counts. The weekly run's model and spec tests (`vg`,
-# `spec-tests`) are left to `just release-check`.
+# PR, reusing a scheduled run's verdict when the Lean inputs match, so another
+# push's run never counts. Nor does a nightly run, which checks nothing but
+# Lean: prove.yml names its job `lean (nightly)`. The weekly run's model and
+# spec tests (`vg`, `spec-tests`) are left to `just release-check`.
 # release.yml runs this before publishing.
 #
 # Usage: GH_TOKEN=... GH_REPO=owner/repo sh/release-proved.sh [BEFORE]

@@ -20,7 +20,7 @@ Once every child quest merges, this final PR:
 - Confirms zero remaining imports of `Rind.X86_64.Simd`, and deletes it along with `proofs/Rind/X86_64/Avx512Vectors.lean` and the intrinsic vector testers (`admin/simd-vectors.rs`, `admin/avx512-vectors.rs`) and their `admin/prove` / `admin/spec-tests/check-core-models` / `admin/lean_foundations.py` / `proofs/README.md` entries.
 - Deletes the SIMD `impl Zeroable for __m128i / __m256i / __m512i` impls in `rind/src/low/generic/zeroise.rs` once no Rust struct carries SIMD vector types.
 - Extends `admin/structure` to fail if any non-test code under `rind/src/low/{x86_64,aarch64,generic}` imports or uses `core::arch` SIMD vector types or intrinsics (`__m128*`, `__m256*`, `__m512*`, `_mm*`, `uint*x*_t`, `poly*x*_t`, `v*q_*`, etc.), allowing only `asm!`/`global_asm!` and CPU feature/timer/prefetch helpers in `cpu.rs`.
-- Verifies `just ci`, `admin/prove lean`, and `admin/ledger check`.
+- Verifies `just ci`, `admin/prove lean --changed`, and `admin/ledger check`.
 
 ## Related
 

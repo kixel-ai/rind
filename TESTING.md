@@ -1294,16 +1294,20 @@ Copy guards run only for selected architectures. The special target
 `admin/prove lean RindIsa.Rust` runs all RindIsa ELF checks, including
 assembly and drop glue, on both Linux targets. See [release Rust](proofs/docs/release-rust.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
-`admin/prove lean --changed` prints and builds the Lean modules changed
-since the merge base with `origin/main`, including local edits and new files,
-and their transitive importers. Pass `--changed=<base>` to compare with
-another ref. Rust edits select translation families by backend and algorithm.
-Shared inputs, including `admin/prove` and `proofs/lakefile.toml`, select all
-translation families. The kernel checks the selected modules and their local
-imports, auditing axioms even on cache hits. This partial check writes no
-whole-run summary. Inputs that require the full graph, such as the axiom
-allowlist or the Lean toolchain, stop the scoped command with instructions
-to run the full check.
+`admin/prove lean --changed` is what a PR runs. It builds the Lean modules
+changed since the merge base with `origin/main`, including local edits and new
+files, and their transitive importers. It replays those through the kernel,
+audits every axiom they reach, checks their LRAT certificates and compiled
+files, and runs the full run's other steps that the diff reaches. Pass
+`--changed=<base>` to compare with another ref. Rust edits select translation
+families by backend and algorithm. Shared inputs, including `admin/prove` and
+`proofs/lakefile.toml`, select all of them. A line of
+`proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
+one of `admin/tcb-allowlist` the modules it names. The run ends by naming what
+it left to main's nightly run, and writes no summary. It fails on a host that
+cannot run a step the diff reaches: the intrinsic vectors need x86_64 with
+AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
+package but Kraken, sit under every proof and still need the full run.
 
 Local replays share per-module verdicts under
 `${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
@@ -1318,9 +1322,9 @@ allowlist, prints the checked module list and both check results, and writes no
 whole-run Lean summary. It accepts the same verdict-cache options as other
 Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
 
-Use bare `admin/prove lean` for Rust quotation checks, kernel replay,
-the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
-(`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.
+Bare `admin/prove lean`, which main runs [every night](#strict-lean), does all
+of this for every proof, rejects unused allowlist entries, and compares the
+verdicts in `benchmarks/lean-proofs.json`.
 
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
@@ -1375,7 +1379,8 @@ each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
-The full `prove` suite runs every Sunday at 18:00 UTC.
+The full `prove` suite runs every Sunday at 18:00 UTC, and its `lean` job alone
+every night at 08:23.
 `build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
 x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
 `build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
@@ -1387,11 +1392,13 @@ tasks the diff-scoped gates omit. To rerun them all locally without reusing
 passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
 checking the bytes, plus the HOL Light proofs and cosimulation that main has
-not passed on the same inputs. It checks the Lean proofs weekly on Sunday, on
-manual dispatches, and on a push that lands a release PR
-([Strict Lean](#strict-lean)). A release waits for that run to pass with its
-`lean` job. The Sunday schedule and dispatches always run strict `admin/prove lean`, including
-fresh kernel replay and the compiled axiom audit. Each runs on demand with
+not passed on the same inputs. It checks the Lean proofs every night, on manual
+dispatches, and on a push that lands a release PR
+([Strict Lean](#strict-lean)). A release waits for that push's run, or
+another of the whole suite on its inputs, to pass with its `lean` job. Sunday's
+run and dispatches always run strict `admin/prove lean`, including
+fresh kernel replay and the compiled axiom audit; a night or a release push
+skips it when the same inputs already passed. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.
@@ -1674,6 +1681,22 @@ runaway local proofs cannot starve sibling builds on shared hosts.
 [Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
 would remove most of each miss.
 
+On 2026-12-22 the maintainer brought daily Lean back, since PRs now recheck
+only what they affect. The queue came from the pushes, which still run no
+Lean: one night holds one of the two runners for one check, at an hour no other
+schedule uses, and a night with no changed input skips it. So a mistake only
+the whole library shows can sit on main for up to a day.
+
+The last full check to pass on main before that,
+[run 50165036128](https://github.com/kixel-ai/rind/actions/runs/50165036128)
+on Dec 17 with a warm Lake build, took 1h38m and peaked at 27.8 GiB. Kernel
+replay took 82 minutes of it, translation with the RindIsa and ArmPilot checks
+9.5, the olean audit and LRAT 2, the Lake build 1, and the other checks 3.
+Three `--changed` runs on `azure-arm` that week took 63, 65 and 72 minutes for
+190 to 1,508 selected modules. Their audit and replay took 12 minutes with 314
+uncached modules and 65 with 1,859, which counted imports the diff did not
+affect. Those no longer replay.
+
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB
 MemoryHigh, with a 45.6 GiB zram swap peak. Full memory stall totalled 45 s,
@@ -1693,7 +1716,7 @@ crate versions and changelogs, which the key leaves out: it takes only curve2551
 entries from `Cargo.lock` and `rind/Cargo.toml`, the prove shell builds
 nothing from the workspace, and the RindIsa check hashes machine code. So the
 release push's `lean` job hits the scheduled run's entry when no Lean input changed
-since Sunday, and checks strictly otherwise. `sh/release-proved.sh`
+since, and checks strictly otherwise. `sh/release-proved.sh`
 then accepts only a run whose `lean` job passed. No push hit the Lean cache
 in this window, since each changed the key's inputs. A
 [rerun](https://github.com/kixel-ai/rind/actions/runs/49933810317/job/154302552376)
