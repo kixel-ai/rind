@@ -232,10 +232,11 @@ signing and verification take its `Sha256Blocks` and messages of at most
 `maxInput` bytes. Signing draws nonces until r and s are both
 nonzero, with no bound, so `p256_ecdsa_sign` says what a returned signature
 is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
-with 16 bytes from the system source. `Rind/X86_64/Rfc6979.lean` proves
-the signing premise `Drbg` for the translated wrapper. Instantiation and
+with 16 bytes from the system source. `drbg_sha256` in
+`Rind/X86_64/Rfc6979.lean` proves what signing needs of the translated
+wrapper, `Drbg`, so the theorem does not assume it. Instantiation and
 each draw preserve the digest length, including the deferred update before
-each draw after the first. The signing theorems use only `Drbg`'s
+each draw after the first. Signing uses only `Drbg`'s
 `DrawsAt` contract. It rules out a panic and preserves the invariant, allows
 an inner `RngFailed` error and makes no distribution claim. The system source need only return on the
 zeroed buffer the code supplies, 16 bytes for the hedge and 32, 48 or 66
@@ -328,8 +329,8 @@ zero-extended 525-digit width-4 NAF of r/s across those rows and adds
 the signed comb windows of e/s at offsets 15, 10, 5 and 0. Both walks
 compute e/s·G + r/s·Q in Mathlib's group of points, skipping doublings
 at infinity and using `public_add_affine`, which `Rind/X86_64/P521Msm.lean`
-proves for any points. The theorems assume `Drbg`, the same system and
-entry checks as P-256, and the cache invariants for public key encodings
+proves for any points. The theorems assume the same system and
+entry checks as P-256, `Drbg` for signing, and the cache invariants for public key encodings
 and the four slices.
 Loading and cloning preserve the latter through the quote-checked
 `Rind/ReuseCache.lean` model.
@@ -377,8 +378,12 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind proves for equal or opposite points in Lean on both architectures.
-The theorems assume `Drbg`, the same system and entry checks as P-256,
-and correct cached slices and public key encodings.
+The theorems assume the same system and entry checks as P-256,
+and correct cached slices and public key encodings. `drbg_sha384` proves
+the nonces' `Drbg`. On x86_64 it takes `RunsHmac512`, since VG keys
+SHA-384's HMAC there on CPUs with AVX-512 FP16, and
+`Rind/X86_64/P384SignatureAudit.lean`'s `p384_ecdsa_sign_closed` supplies
+VG's checked run.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and

@@ -360,9 +360,10 @@ file proves that `HmacKey::with_key` keys HMAC as `HmacKey::new` does.
 `Rind/X86_64/VgHmacAudit.lean` matches both printed programs and contracts
 against their registrations and proves `RunsHmacVg` as `hmacVg`, so the HMAC
 theorems import neither routine's VG proof. `Rind/X86_64/Sha2Audit.lean` applies
-it to the HMAC and HKDF API theorems over SHA-2. `Rind/X86_64/Axioms.lean` pins
-it, `key_sha384_closed`, `key_sha512_closed`, and the dependencies of the HMAC
-API theorems. aarch64, portable, and mcu get no joint pad states from
+it to the HMAC and HKDF API theorems over SHA-2, and
+`Rind/X86_64/P384SignatureAudit.lean` to P-384 signing. `Rind/X86_64/Axioms.lean`
+pins it, `key_sha384_closed`, `key_sha512_closed`, and the dependencies of the
+HMAC API theorems. aarch64, portable, and mcu get no joint pad states from
 `low::generic::hmac_vg`, so there `RunsHmac512` is `RunsSha512`. `admin/prove`
 writes their `VgHmac.lean` and `HmacDispatch.lean`.
 
