@@ -16,35 +16,18 @@ without reading its key argument, so `get` models both branches (`FunsExternal`)
 `Rind.X86_64.VgAesGcm`'s cache proof shows what it returns only on a cell
 `VgCellFor` its key: empty, or holding the context `VgKey::new` made for that
 key (`VgCtxOf`, quoting the Rust). `Rind.X86_64.AesGcmVaes` carries the
-invariant from `AesGcm::new`, where the table's cell is made beside its key,
-taking that `LazyVgKey::with` makes an empty cell (`RunsVaesAesGcm`) as a
-hypothesis, as the Rust it quotes is opaque to Aeneas. `get` takes `&self`,
-so the Lean model cannot see it fill the cell; the invariant still holds
-after it, as what it stores is the context of the key the invariant names.
+invariant from `AesGcm::new`, where `LazyVgKey::with` makes the table's empty
+cell beside its key. `get` takes `&self`, so the Lean model cannot see it fill
+the cell; the invariant still holds after it, as what it stores is the context
+of the key the invariant names.
 -/
 
 namespace rind.x86_64
 open rind.x86_64.aes
 
-/-- The cell holds no context, as `LazyVgKey::with` leaves it:
-
-```rust
-pub(crate) struct LazyVgKey {
-    ctx: AtomicPtr<VgKey>,
-    token: HaveAvx512ForVgAesGcm,
-}
-
-    pub(crate) fn with(token: HaveAvx512ForVgAesGcm) -> Self {
-        Self {
-            ctx: AtomicPtr::new(ptr::null_mut()),
-            token,
-        }
-    }
-
-```
--/
+/-- The cell holds no context, as `LazyVgKey::with` leaves it. -/
 def VgCellEmpty (c : low.x86_64.aes_gcm_vg.LazyVgKey) : Prop :=
-  low.x86_64.aes_gcm_vg.LazyVgKey.cached c = none
+  c.ctx = none
 
 /-- The cell holds the `VgKey` that `VgKey::new` made for a key with `key`'s
 round keys, as `init` stores it and `get` then returns it:
@@ -84,7 +67,7 @@ round keys, as `init` stores it and `get` then returns it:
 ```
 -/
 def VgCellHolds (c : low.x86_64.aes_gcm_vg.LazyVgKey) (key : low.x86_64.aes.HwKey) : Prop :=
-  ∃ vk, low.x86_64.aes_gcm_vg.LazyVgKey.cached c = some vk ∧ low.x86_64.aes_gcm_vg.VgKey.make key = ok vk
+  ∃ vk, c.ctx = some vk ∧ low.x86_64.aes_gcm_vg.VgKey.make key = ok vk
 
 /-- The cell's invariant for the key it belongs to: empty, or holding that
 key's context, so `get` with that key returns that key's context. -/

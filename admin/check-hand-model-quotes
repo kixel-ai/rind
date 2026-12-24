@@ -114,8 +114,7 @@ check_quote X86_64/VgP384 items rind/src/low/x86_64/p384_vg.rs '    pub(crate) f
 check_quote X86_64/VgCurve25519 items rind/src/low/x86_64/curve25519_ifma.rs '    pub(super) fn new(' '    pub(super) fn as_mut_ptr(' '    pub(crate) fn x25519(' '    pub(crate) fn x25519_base(' '    pub(crate) fn ed25519_key_pair(' '    pub(crate) fn ed25519_sign(' '    pub(crate) fn ed25519_verify(' 'pub(super) fn as_bytes(' 'pub(super) fn as_bytes_mut('
 check_quote X86_64/AvxIfmaCurve25519 items rind/src/low/x86_64/curve25519_avx_ifma.rs '    pub(crate) fn x25519(' '    pub(crate) fn ed25519_verify('
 vg_aes_gcm_items() {
-    items rind/src/low/x86_64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {' '    pub(crate) fn with(' \
-        '    pub(crate) fn get(' '    fn init(' 'pub(crate) struct VgKey {' '    fn new(' '    pub(crate) fn seal(' \
+    items rind/src/low/x86_64/aes_gcm_vg.rs '    pub(crate) fn get(' '    fn init(' 'pub(crate) struct VgKey {' '    fn new(' '    pub(crate) fn seal(' \
         '    pub(crate) fn open(' 'unsafe fn prepare(' 'unsafe fn seal_call(' 'unsafe fn open_call('
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
@@ -176,6 +175,16 @@ hpke_constructor_items() {
         'pub static ML_KEM_512:' 'pub static ML_KEM_768:' 'pub static ML_KEM_1024:' 'pub static MLKEM768_X25519:'
 }
 check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
+aes_ops_types_external_items() {
+    items rind/src/low/x86_64/cpu.rs 'pub(crate) struct HaveAvxMovbeForAesGcm('
+    items rind/src/low/x86_64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {'
+}
+check_quote X86_64/AesOps/TypesExternal aes_ops_types_external_items
+aes_funs_external_items() {
+    items rind/src/low/x86_64/aes_gcm_vg.rs '    pub(crate) fn with('
+    items rind/src/low/x86_64/cpu.rs '    pub(crate) fn avx_movbe('
+}
+check_quote X86_64/Aes/FunsExternal aes_funs_external_items
 check_quote X86_64/ChaCha20/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote X86_64/ChaCha20/FunsExternal items rind/src/low/x86_64/chacha20.rs '    fn uninit('
 check_quote Aarch64/Aes/TypesExternal items rind/src/low/aarch64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {'
