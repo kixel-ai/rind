@@ -36,6 +36,13 @@ theorem in_value {size off n : Nat} (fits : off + n ≤ size) {x p : Addr}
   rw [BitVec.toNat_sub, BitVec.toNat_ofNat] at h
   omega
 
+theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] {a : α} {b : β} : ∀ {l : List (α × β)}, l.lookup a = some b → (a, b) ∈ l
+  | (c, d) :: l, h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · next same => cases h; cases eq_of_beq same; exact .head _
+    · exact .tail _ (lookup_mem h)
+
 /-- A store of zero is a wipe. -/
 theorem write_zero (m : Mem) (p : Addr) (n : Nat) : m.write p n 0 = Rind.Zero.wipe m p n := by
   funext x
@@ -115,10 +122,14 @@ structure Block where
   «public» : Bool := false
   deriving DecidableEq
 
-/-- A type's size and the blocks its value may own. -/
+/-- A type's size and the blocks its value may own. A shape of fewer values
+also has the bytes they all hold at some offsets, its `tags`, and the bases at
+which a static table starts, whose first quadword is a function's address. -/
 structure Shape where
   size : Nat
   blocks : List Block := []
+  tags : List (Nat × BitVec 8) := []
+  tables : List (Base × String) := []
 
 def Block.Set (m : Mem) (p : Addr) (b : Block) : Prop :=
   (∀ f ∈ b.tags, f.on (m (p + BitVec.ofNat 64 f.off)) = true) ∧ (b.null = true → start m p b.base ≠ 0)
@@ -174,6 +185,7 @@ structure Shape.Owns (sh : Shape) (h : Heap) (rest : Cell → Prop) (scratch : A
   value : ∀ x, (x - p).toNat < sh.size → ¬ scratch x
   /-- The value and the scratch are not the allocator's. -/
   spared : ∀ x, (x - p).toNat < sh.size ∨ scratch x → h.Spares rest x
+  tags : ∀ off k, (off, k) ∈ sh.tags → m (p + BitVec.ofNat 64 off) = k
 
 /-! ## What a path may do -/
 
@@ -791,6 +803,21 @@ theorem Trace.Holds.other (ok : t.Holds sh h rest scratch m p m') {x : Addr} (hx
     (out : ∀ b, ¬ sh.In m p b x) : m' x = m x :=
   (ok.mem x hx (spared.mono fun _ => .inl)).trans (after_other out fun e he => ok.fits e (List.mem_reverse.mp he))
 
+/-- Neither the drop nor the allocator may write `x`, as in a static table. -/
+structure Shape.Fixed (sh : Shape) (h : Heap) (rest : Cell → Prop) (scratch : Addr → Prop) (m : Mem) (p x : Addr) : Prop where
+  scratch : ¬ scratch x
+  spared : h.Spares rest x
+  value : ¬ (x - p).toNat < sh.size
+  blocks : ∀ b, sh.Has m p b → ¬ (b.cell m p).Has x
+
+theorem Trace.Holds.fixed (ok : t.Holds sh h rest scratch m p m') {x : Addr} (is : sh.Fixed h rest scratch m p x) : m' x = m x :=
+  ok.other is.scratch is.spared fun b hb => by
+    simp only [Shape.In] at hb
+    split at hb
+    · exact is.value hb
+    · obtain ⟨c, has, _, hx⟩ := hb
+      exact is.blocks c has hx
+
 /-- Off the value's blocks, memory is what `run` makes of the writes to the value. -/
 theorem after_outside {v : Nat → Mem} {x : Addr} (out : ∀ b, sh.Has m p b → ¬ (b.cell m p).Has x) : ∀ {es : List Effect},
     (∀ e ∈ es, sh.Fits m p e) → after m p es x = runRev v p m es x
@@ -811,17 +838,17 @@ theorem after_outside {v : Nat → Mem} {x : Addr} (out : ∀ b, sh.Has m p b �
     | free | release => exact ih
     | clobber | box => exact fit.elim
 
-/-- What a path that covers the first `span` bytes of the value leaves, once it is done. -/
-theorem Trace.Holds.covered (ok : t.Holds sh h rest scratch m p m') (all : sh.done t = true) {span : Nat}
-    (covers : Covers sh.size span t.effects = true) : h.live m' rest ∧
+/-- What a path whose writes to the value come to one wipe leaves, once it is done. -/
+theorem Trace.Holds.covered (ok : t.Holds sh h rest scratch m p m') (all : sh.done t = true) {q : Addr} {n : Nat}
+    (covers : run (fun _ _ => 0) p m t.effects = Rind.Zero.wipe m q n) : h.live m' rest ∧
       ∀ x, ¬ scratch x → h.Spares rest x → (∀ b, sh.Has m p b → ¬ (b.cell m p).Has x) →
-        m' x = Rind.Zero.wipe m p span x := by
+        m' x = Rind.Zero.wipe m q n x := by
   have live := ok.live
   rw [ok.done all] at live
   refine ⟨live, fun x hx spared out => ?_⟩
   rw [ok.mem x hx (by rwa [ok.done all]),
     after_outside (v := fun _ _ => 0) out fun e he => ok.fits e (List.mem_reverse.mp he)]
-  exact congrFun (run_eq (v := fun _ _ => 0) _ covers) x
+  exact congrFun covers x
 
 /-- On entry a path has found nothing and done nothing. -/
 theorem Trace.Holds.entry (own : sh.Owns h rest scratch m p) : ({} : Trace).Holds sh h rest scratch m p m where

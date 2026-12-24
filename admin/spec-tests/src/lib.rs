@@ -83,7 +83,6 @@ const PORTABLE_MODELS: &[&str] = &[
     "hp-model",
     "ct-compare-bytes",
     "ct-compare-16",
-    "reuse-cache",
     "argon2-model",
 ];
 

@@ -7,12 +7,14 @@
   their linked text.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
   `Explore.lean` follows a symbolic machine down every path, `Heap.lean` has the
-  allocator and what a path may do to a value's blocks, which `Blocks.lean` lists,
+  allocator and what a path may do to a value's blocks, which `Blocks.lean` lists
+  and `Tagged.lean` by the value's tags,
   `Aarch64.lean` and `X86_64.lean` are the two machines (`{Aarch64,X86_64}Ops.lean`
   step Sail's and Kraken's instructions, `X86_64Zero.lean` proves both wipes on
   Kraken), `{Aarch64,X86_64}Code.lean` hold the release code and each entry's
-  theorem, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
-  `DropCheck.lean` compares the code with the release ELF.
+  theorem, `{Aarch64,X86_64}Tagged.lean` those of an HPKE private key and a
+  `rind::KeyPair`, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
+  `DropCheck.lean` compares the code and its jump tables with the release ELF.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
@@ -42,6 +44,11 @@
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
+- `Rind/ReuseCache/`: the translation of the lock-free cache keys keep a
+  value in, which every target's families call, and in `TypesExternal.lean`
+  the contract its proofs, `Rind/ReuseCache.lean`, take for its atomics and
+  cell. Both are private to the modules that define a key's cache invariant,
+  as `Rind/ReuseCacheTest.lean` checks.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
   allocator and standard library in `{Types,Funs}External.lean`, and the
@@ -98,6 +105,7 @@
   known-answer tests; `Rind/Exec/S2nSha512.lean`, s2n-bignum's SHA-512 spec,
   transliterated, with its equivalence proof in `Rind/S2nSha512.lean`;
   `Rind/Ed25519.lean`: Ed25519's affine group and API policy, and `Rind/HaclEd25519.lean`: HACL* `Spec.Ed25519.fst` at commit `f557259007db9933442dde10aa995c1b00bd3446`;
+  `Rind/HaclP256.lean`: HACL*'s `Spec.P256.fst` at the same commit, ECDSA, ECDH and SEC 1 points, and `Rind/X86_64/P256Hacl.lean`: the P-256 theorems' encodings and ECDH, proven equal to it;
   `Rind/HaclHashSpec.lean`: HACL*'s SHA-1, SHA-256 and MD5 padding, blocking and output, and its SHA-1 and MD5 updates, proven equal to `Exec.HashSpec` at the pinned commit; `Rind/Exec/HashSpec.lean`: HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
   9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
@@ -284,17 +292,16 @@
   `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
-  finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for both
-  AArch64 routines, and `Rind/Aarch64/Sha256HwAsm.lean` and
-  `Rind/Aarch64/Sha256ScalarAsm.lean`, their Lean proofs, which
-  `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model and
-  `Rind/Aarch64/Sha256Witness.lean` shows are not vacuous, with an entry state and
-  a readback for every call the generated axioms admit; `Rind/Aarch64/Sha1Sail.lean`,
-  the same theorems for both AArch64 SHA-1 routines, over their
-  proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean`, their calls in
-  `Rind/Aarch64/Sha1Binding.lean` and their words and preconditions in
-  `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha1Bridge.lean`, the theorem for
-  x86_64's integer SHA-1 routine, over its proof in `Rind/X86_64/Sha1Proof.lean`;
+  finish; `Rind/Aarch64/Sha256Hw.lean` and `Rind/Aarch64/Sha256x4.lean`, the
+  wrapper theorems for the AArch64 routines, and
+  `Rind/Aarch64/Sha256{Hw,Scalar,x4}Asm.lean`, their Lean proofs, which
+  `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model;
+  `Rind/Aarch64/Sha1Sail.lean`, the same theorems for both AArch64 SHA-1
+  routines, over their proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean` and
+  their words and table in `Rind/Aarch64/Sha1Layout.lean`;
+  `Rind/Aarch64/ShaCall.lean`, what the call rule gives all five proofs;
+  `Rind/X86_64/Sha1Bridge.lean`, the theorem for x86_64's integer SHA-1 routine,
+  over its proof in `Rind/X86_64/Sha1Proof.lean`;
   `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
   padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256

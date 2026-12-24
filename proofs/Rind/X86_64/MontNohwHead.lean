@@ -27,14 +27,14 @@ theorem scratch_bounds (sp0 : Addr) (k : Nat) (h : 8 * k + 64 ≤ sp0.toNat) :
 
 /-- The stack setup executes with a trace determined by the entry stack
 pointer and width and leaves the scratch frame writable. -/
-theorem head_ok (s : S) (k : Nat) (sp0 : Addr) (rest : List Region)
+theorem head_ok (s : S) (k : Nat) {lent : Nat} (sp0 : Addr) (rest : List Region)
     (hk : k < 2 ^ 32) (hlo : s.lo.toNat + 8 * k + 1088 ≤ sp0.toNat)
     (hsp : sp0.toNat + 8 ≤ 2 ^ 64) (hrsp : s.vg.gpr .rsp = sp0)
-    (hr9 : s.vg.gpr .r9 = BitVec.ofNat 64 k) (hwr : s.vg.wr = ⟨sp0, 8⟩ :: rest) :
+    (hr9 : s.vg.gpr .r9 = BitVec.ofNat 64 k) (hwr : s.vg.wr = ⟨sp0, lent⟩ :: rest) :
     let tp := scratchOf sp0 k 16
     ∃ s', Exec I head s (headTrace sp0 k) s' ∧
       s'.vg.gpr .rsp = tp ∧ s'.vg.gpr .rax = sp0 ∧ s'.vg.gpr .r9 = BitVec.ofNat 64 k ∧
-      s'.vg.wr = ⟨tp, sp0.toNat + 8 - tp.toNat⟩ :: rest ∧
+      s'.vg.wr = ⟨tp, sp0.toNat + lent - tp.toNat⟩ :: rest ∧
       s'.vg.mem = (((((s.vg.mem.writeW (sp0 - BitVec.ofNat 64 8) (s.vg.gpr .rbx)).writeW
         (sp0 - BitVec.ofNat 64 16) (s.vg.gpr .rbp)).writeW (sp0 - BitVec.ofNat 64 24) (s.vg.gpr .r12)).writeW
         (sp0 - BitVec.ofNat 64 32) (s.vg.gpr .r13)).writeW (sp0 - BitVec.ofNat 64 40) (s.vg.gpr .r14)).writeW
@@ -50,14 +50,14 @@ structure HeadPre (s : S) : Prop where
   width : (s.vg.gpr .r9).toNat < 2 ^ 32
   lo : s.lo.toNat + 8 * (s.vg.gpr .r9).toNat + 1088 ≤ (s.vg.gpr .rsp).toNat
   hi : (s.vg.gpr .rsp).toNat + 8 ≤ 2 ^ 64
-  wr : ∃ rest, s.vg.wr = ⟨s.vg.gpr .rsp, 8⟩ :: rest
+  wr : ∃ lent rest, s.vg.wr = ⟨s.vg.gpr .rsp, lent⟩ :: rest
 
 /-- The stack setup has equal leakage for equal entry stack pointers and widths. -/
 theorem head_constant_time : ConstantTime I HeadPre
     (fun s t => s.vg.gpr .rsp = t.vg.gpr .rsp ∧ s.vg.gpr .r9 = t.vg.gpr .r9) head := by
   have runs (s : S) (h : HeadPre s) :
       ∃ s', Exec I head s (headTrace (s.vg.gpr .rsp) (s.vg.gpr .r9).toNat) s' := by
-    obtain ⟨rest, hwr⟩ := h.wr
+    obtain ⟨_, rest, hwr⟩ := h.wr
     obtain ⟨s', he, -⟩ := head_ok s _ _ rest h.width h.lo h.hi rfl (by simp) hwr
     exact ⟨s', he⟩
   intro s t st tt s' t' hs ht ⟨hsp, hk⟩ es et

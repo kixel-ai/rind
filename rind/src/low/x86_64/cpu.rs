@@ -27,7 +27,11 @@ pub(crate) fn leave_cpu_state(_old: u32) {}
 /// The caller must ensure that there are `len` bytes writable at `ptr`,
 /// and that the pointed-to object has a safe all-zeroes representation.
 /// (see `low::generic::zeroise` which expresses this within the type system).
-pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
+//
+// `extern "C"` here and on `detect_once` tells every codegen unit that neither
+// can unwind. Without it, a drop that wipes a block it still owns gains or
+// loses a landing pad nothing can reach whenever it lands in another unit.
+pub(in crate::low) unsafe extern "C" fn zero_bytes(ptr: *mut u8, len: usize) {
     match HaveAvx2::check() {
         // SAFETY: the caller's guarantee, and the token proves AVX2
         Some(_) => unsafe { zero_bytes_avx2(ptr, len) },
@@ -772,7 +776,7 @@ fn features() -> u32 {
 
 #[cold]
 #[inline(never)]
-fn detect_once() -> u32 {
+extern "C" fn detect_once() -> u32 {
     let features = detect() | DETECTED;
     FEATURES.store(features, Ordering::Relaxed);
     features

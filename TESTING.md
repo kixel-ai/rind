@@ -232,6 +232,13 @@ it would draw, against rind's answers alone (`rind/src/test/replay.rs`).
 Their values are target independent, so the host records them for every
 target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
+Miri runs one thread schedule per test. `cargo test -p rind-loom`
+(`admin/loom`), in `just ci`, compiles `ReuseCache` from rind's own file over
+[loom](https://docs.rs/loom)'s atomics and runs two threads through every order
+of their steps that the C11 memory model allows, and three within a bound on
+preemptions. The Lean proofs of ECDSA and ML-DSA assume of its atomics only what
+those tests check.
+
 ## Sanitizers
 
 The nightly `sanitizers` workflow runs the native backends' tests under
@@ -1319,8 +1326,23 @@ files, and runs the full run's other steps that the diff reaches. Pass
 families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/lakefile.toml`, select all of them. A line of
 `proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
-one of `admin/tcb-allowlist` the modules it names. The run ends by naming what
-it left to main's nightly run, and writes no summary. It fails on a host that
+one of `admin/tcb-allowlist` the modules it names.
+
+If the diff affects a module, or a file that decides what counts as proven, the run
+also checks the verdicts in `benchmarks/lean-proofs.json`
+([what to do when they differ](CONTRIBUTING.md#benchmark-proof-marks)). Any pinned
+theorem can prove what another assumes, so it then builds and audits every module
+that a full run does, though it replays only the affected ones.
+On `azure-arm` that added 3 minutes to a 55-minute run over 1,584 affected modules,
+to write the graphs and classify them. A diff whose modules import 721 pays about
+15 minutes, since auditing all 6,152 takes 13 minutes and its own 14 seconds, plus
+any translation or module its caches lack.
+
+`admin/test-lean-dependencies` holds these verdicts to a full run's on small
+compiled trees, and `admin/lean-verdicts-test` checks the report and that every
+file the classifier reads is one the selection knows.
+
+The run ends by naming what it left to main's nightly run. It fails on a host that
 cannot run a step the diff reaches: the intrinsic vectors need x86_64 with
 AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
 package but Kraken, sit under every proof and still need the full run.

@@ -331,9 +331,9 @@ impl<P: Params> PublicKey<P> {
     /// Frees the expansion its verifications kept, so that wiping its value
     /// forgets none.
     ///
-    /// The expansion is public, so it is freed unwiped. admin/drop-glue
-    /// certifies every block freed within this call as public, so it must
-    /// stay a call of its own and free nothing else.
+    /// The expansion is public, so it is freed unwiped, as the drop proof's
+    /// table of blocks (proofs/Rind/Drop/Blocks.lean) says. It is a call of
+    /// its own, which that proof names.
     #[inline(never)]
     pub(crate) fn free_expansion(&mut self) {
         self.key.expanded = low::ReuseCache::new();
