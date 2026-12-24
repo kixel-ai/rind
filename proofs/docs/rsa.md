@@ -194,7 +194,9 @@ returns on the digest-length salt buffer, including an error return.
 `Rind/Aarch64/Rsa.lean` derives panic freedom under the same hypotheses, and
 its `rsa2048_pkcs1_sha256_sign_spec` and `rsa2048_pss_sha256_sign_spec` derive
 the 16-word factors from a 2048-bit modulus whose factors are primes of at
-most 1024 bits.
+most 1024 bits. Its `rsa4096_pkcs1_sha256_sign_spec` derives the 32-word
+factors from a 4096-bit modulus whose factors are primes of at most 2048 bits,
+and its witness is a 4096-bit key.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with

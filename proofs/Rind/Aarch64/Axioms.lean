@@ -422,6 +422,25 @@ private theorem discharge_oaepLoadComponents (h : Runs) (held : low.entry.Entry.
   bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
   aapcs64_call.sha256
 
+/-- info: rind.aarch64.witness.sign4096 witnesses rind.aarch64.rsa4096_pkcs1_sha256_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa4096_pkcs1_sha256_sign_spec using witness.sign4096
+
+#bv_axioms rsa4096_pkcs1_sha256_sign_spec bignum_add_spec_generated bignum_cmp_lt_spec_generated
+  bignum_copy_row_from_table_16_unchecked_spec_generated
+  bignum_copy_row_from_table_32_unchecked_spec_generated
+  bignum_copy_row_from_table_8n_unchecked_spec_generated
+  bignum_copy_row_from_table_unchecked_spec_generated bignum_demont_unchecked_spec_generated
+  bignum_digitsize_spec_generated bignum_eq_spec_generated bignum_modsub_unchecked_spec_generated
+  bignum_montredc_unchecked_spec_generated bignum_mul_unchecked_spec_generated
+  bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont
+  aapcs64_call.sha256
+
 /-- info: rind.aarch64.witness.sha512Hardware witnesses rind.aarch64.sha512Hw; outside facts: [∃ c,
    low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok (some c)] -/
 #guard_msgs in

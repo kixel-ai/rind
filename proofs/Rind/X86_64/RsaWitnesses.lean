@@ -530,6 +530,8 @@ theorem rsaPadded (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
   ⟨ha, hd, hi, key2176, inv2176, rfl, by decide +kernel, rfl,
     limbs 128#usize 1#usize 2, by decide, by decide +kernel, trivial⟩
 
+-- END x86_64
+-- BEGIN rsa_vg
 private abbrev pWide : Nat := rind.spec.rsa.prime2048P
 private abbrev qWide : Nat := rind.spec.rsa.prime2048Q
 private abbrev nWide := pWide * qWide
@@ -548,17 +550,34 @@ private theorem wideLoaded : KeyLoaded widePublic nWide 5 := by
   unfold KeyLoaded PubKeyInv
   decide +kernel
 
+-- BEGIN x86_64
 private theorem wideInv (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) : PrivKeyInv wideKey := by
   unfold PrivKeyInv ExponentFits
   refine ⟨wideLoaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     Or.inl ⟨rfl, fun _ _ => hn⟩⟩ <;> decide +kernel
 
 private theorem widePair (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) :
+-- END x86_64
+-- aarch64: private theorem wideInv : PrivKeyInv wideKey := by
+-- aarch64:   unfold PrivKeyInv
+-- aarch64:   refine ⟨wideLoaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+-- aarch64:     decide +kernel
+
+-- aarch64: private theorem widePair :
     RsaKeyPairOf ⟨wideKey, ⟨widePublic⟩⟩ nWide 5 dWide pWide qWide (dWide % (pWide - 1))
       (dWide % (qWide - 1)) iqmpWide := by
+-- BEGIN x86_64
   refine ⟨wideInv hn, rfl, wideLoaded, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+-- END x86_64
+-- aarch64:   refine ⟨wideInv, rfl, wideLoaded, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | decide +kernel | unfold rind.spec.rsa.CrtRelations; decide +kernel
 
+-- aarch64: theorem sign4096 (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa4096_pkcs1_sha256_sign_spec :=
+-- aarch64:   ⟨h, sha256Blocks hc, _, _, _, _, _, _, _, _, _, widePair, rind.spec.rsa.prime2048P_prime, rind.spec.rsa.prime2048Q_prime,
+-- aarch64:     by decide +kernel, by decide +kernel, by decide +kernel, emptyBytes, emptyBound, trivial⟩
+
+-- END rsa_vg
+-- BEGIN x86_64
 theorem rsa4096Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
     (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (hl : LinuxBuild)
     (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) :

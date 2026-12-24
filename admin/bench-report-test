@@ -1426,6 +1426,19 @@ class Verified(unittest.TestCase):
                 missing = host | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
                 self.assertIsNone(br.proof_for(table, "rind", row, missing))
 
+    def test_aarch64_rsa4096_sign_is_assumed_on_linux(self):
+        table = br.load_verified()
+        row = "rsa4096-pkcs1-sha256-sign"
+        since = "d74c1239680c062ae041992c12d8cf9bc9579aed"
+        cpu = {"aes": 1, "pmull": 1, "sha2": 1}
+        host = {"cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+        proof = br.proof_for(table, "rind", row, host)
+        self.assertIsNotNone(proof)
+        self.assertEqual(br.status_of(proof), "assumed")
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+        self.assertIsNone(br.proof_for(table, "rind", row, host | {"rind_cpu": {"cpuid": cpu | {"sha2": 0}}}))
+
     def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
         # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.
         proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"

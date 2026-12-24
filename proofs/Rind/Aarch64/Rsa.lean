@@ -67,6 +67,28 @@ theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : get
   rsa_pss_sha256_sign_spec h hb hfill kp N E D P Q DP DQ QINV hkp hPp hQp
     (rsa2048_factor_words hkp hN hP hQ) message hm
 
+/-! ## RSA-4096 signing -/
+
+/-- A 4096-bit modulus whose factors have at most 2048 bits has factors of
+32 words, a width the private operation is proven at. -/
+private theorem rsa4096_factor_words {kp : high.signature.rsa.KeyPair} {N E D P Q DP DQ QINV : Nat}
+    (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hN : N.size = 4096) (hP : P.size ≤ 2048) (hQ : Q.size ≤ 2048) :
+    kp.key.p.used.val = 16 ∨ kp.key.p.used.val = 32 := by
+  have hw := rsa4096_key_words N P Q hkp.crt.1 hN hP hQ
+  obtain ⟨-, -, -, -, -, -, -, -, -, hpw, -⟩ := hkp
+  exact .inr (hpw.trans hw)
+
+/-- RSA-4096 signing with `sign::PKCS1_SHA256`. -/
+theorem rsa4096_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
+    (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
+    (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV)
+    (hPp : P.Prime) (hQp : Q.Prime) (hN : N.size = 4096) (hP : P.size ≤ 2048) (hQ : Q.size ≤ 2048)
+    (message : Slice U8) (hm : message.length ≤ maxInput) :
+    high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA256 message ⦃ r =>
+      Pkcs1SignedValid .sha256 N D message r ⦄ :=
+  rsa_pkcs1_sha256_sign_spec h hb kp N E D P Q DP DQ QINV hkp hPp hQp
+    (rsa4096_factor_words hkp hN hP hQ) message hm
+
 /-! ## RSA key loading and verification never panic -/
 
 theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : RsaLoadChecks)
