@@ -844,6 +844,27 @@ class ReleaseWordTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     read(bad)
 
+    def test_strays(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary, "Release")
+            folder.mkdir()
+            for family in self.script["FAMILIES"]:
+                (folder / f"{family}.lean").touch()
+            strays = self.script["strays"]
+            self.assertEqual(strays(folder), [])
+            (folder / "Empty").mkdir()
+            self.assertEqual(strays(folder), [])
+            (folder / "Deep/Er").mkdir(parents=True)
+            (folder / "Linked").symlink_to(folder / "Deep")
+            (folder / "Aes.olean").touch()
+            (folder / ".Hidden.lean").touch()
+            (folder / "Deep/Sha256.lean").touch()
+            (folder / "Deep/Er/New.lean").touch()
+            self.assertEqual(strays(folder), [".Hidden.lean", "Aes.olean", "Deep/Er/New.lean", "Deep/Sha256.lean", "Linked"])
+            (folder / "Sha256.lean").unlink()
+            (folder / "Sha256.lean").symlink_to(folder / "Deep/Sha256.lean")
+            self.assertIn("Sha256.lean", strays(folder))
+
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--smoke":

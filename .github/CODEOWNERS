@@ -21,6 +21,7 @@
 /admin/s2n_fork.py                  @kixelated
 /admin/hol_replays.py               @kixelated
 /admin/lean_source.py               @kixelated
+/admin/aarch64-words                @kixelated
 /admin/proof-quotes                 @kixelated
 /admin/ledger                       @kixelated
 /admin/foundation_sources.py        @kixelated
