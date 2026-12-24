@@ -137,7 +137,7 @@ A `✓` also requires spec grounding from
 [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md),
 sign-off from [signed foundations](/CONTRIBUTING.md#signed-foundations), and
 `ArmPilot.EL0` and `Generated.{Decode,Execute}` proven equal to Sail's own Lean
-output (SAILISSUE). Sail leakage claims feed the separate constant-time badge in
+output (https://github.com/kixel-ai/rind/issues/2689). Sail leakage claims feed the separate constant-time badge in
 [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md).
 
 ## Related
