@@ -2,7 +2,6 @@ module
 public import Rind.BytesLayout
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Generated.AssemblyLinked
-public import Rind.Aarch64.AesGcmShortBinding
 public import Rind.Aarch64.VpaesBinding
 @[expose] public section
 
@@ -12,15 +11,6 @@ open rind.aarch64.asm
 
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
-
-/-- Each routine runs on Arm's Sail model from its loaded words. GCM bounds
-the AAD and the message below 2^61 bytes each. The 2^63 that Rust gives a
-slice would not do for two: they could fill memory and leave no room for the
-keys, so no state would meet `entry` and the rule would prove anything. -/
-inductive AesGcmShortLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
-  | short {N f dec} (h : gcmShort.Linked (N := N) f dec) (lo hi keys table) (aad inout : Slice U8)
-      (ha : aad.length < 2 ^ 61) (hn : inout.length < 2 ^ 61) :
-      AesGcmShortLinked (gcmShort.call f dec lo hi keys table aad inout)
 
 section
 open vpaes rind.aarch64.aes.low.aarch64.vpaes_armv8 Rind.AArch64.Vpaes
@@ -83,7 +73,7 @@ axiom aapcs64_call.aes {α} {c : aapcs64.Call α} :
     AesLinked c → abi.Sound c
 axiom aapcs64_call.aesgcm {α} {c : aapcs64.Call α} :
     AesGcmLinked c → abi.Sound c
-axiom aapcs64_call.aesgcmshort {α} {c : ArmPilot.Routine.SailCall α} :
+axiom aapcs64_call.aesgcmshort {α} {c : aapcs64.Call α} :
     AesGcmShortLinked c → abi.Sound c
 axiom aapcs64_call.argon2 {α} {c : aapcs64.Call α} :
     Argon2Linked c → abi.Sound c

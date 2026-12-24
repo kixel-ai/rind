@@ -8,6 +8,7 @@ public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.MlDsa.AssemblyExternal
 public import Rind.Aarch64.Release.Aes
 public import Rind.Aarch64.Release.AesGcm
+public import Rind.Aarch64.Release.AesGcmShort
 public import Rind.Aarch64.Release.Argon2
 public import Rind.Aarch64.Release.Compare
 public import Rind.Aarch64.Release.GhashNeon
@@ -404,6 +405,78 @@ def gcm192DecCall (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array
     onto := by exact fun _ _ => slice_fixed_onto blocks _ (by simp [held, writable, memoryBytes]) }
     (fun out (_ : Unit) => out) [(2, 0)]
 
+/-- GCM's bounds, whose lengths in bits fit 64 each. -/
+def short128SealCall (y0_lo y0_hi : U64) (round_keys : Std.Array (Std.Array U8 16#usize) 11#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
+    (hinout : inout.length < 2 ^ 61) :=
+  CallDesc.callWith (aes.low.aarch64.aes_gcm_short.aes128_seal y0_lo y0_hi round_keys htable aad inout)
+    release.aes_gcm_short.aes128_gcm_short_seal {
+    args := [(0, .imm y0_lo.bv), (1, .imm y0_hi.bv), (2, .ref (bytes round_keys)), (3, .ref (bytes htable)),
+      (4, .ref (bytes aad)), (5, .imm (BitVec.ofNat 64 aad.length)), (6, .refMut (bytes inout)),
+      (7, .imm (BitVec.ofNat 64 inout.length))]
+    onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (r : U128) => (r, out))
+
+/-- GCM's bounds, whose lengths in bits fit 64 each. -/
+def short128OpenCall (y0_lo y0_hi : U64) (round_keys : Std.Array (Std.Array U8 16#usize) 11#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
+    (hinout : inout.length < 2 ^ 61) :=
+  CallDesc.callWith (aes.low.aarch64.aes_gcm_short.aes128_open y0_lo y0_hi round_keys htable aad inout)
+    release.aes_gcm_short.aes128_gcm_short_open {
+    args := [(0, .imm y0_lo.bv), (1, .imm y0_hi.bv), (2, .ref (bytes round_keys)), (3, .ref (bytes htable)),
+      (4, .ref (bytes aad)), (5, .imm (BitVec.ofNat 64 aad.length)), (6, .refMut (bytes inout)),
+      (7, .imm (BitVec.ofNat 64 inout.length))]
+    onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (r : U128) => (r, out))
+
+/-- GCM's bounds, whose lengths in bits fit 64 each. -/
+def short192SealCall (y0_lo y0_hi : U64) (round_keys : Std.Array (Std.Array U8 16#usize) 13#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
+    (hinout : inout.length < 2 ^ 61) :=
+  CallDesc.callWith (aes.low.aarch64.aes_gcm_short.aes192_seal y0_lo y0_hi round_keys htable aad inout)
+    release.aes_gcm_short.aes192_gcm_short_seal {
+    args := [(0, .imm y0_lo.bv), (1, .imm y0_hi.bv), (2, .ref (bytes round_keys)), (3, .ref (bytes htable)),
+      (4, .ref (bytes aad)), (5, .imm (BitVec.ofNat 64 aad.length)), (6, .refMut (bytes inout)),
+      (7, .imm (BitVec.ofNat 64 inout.length))]
+    onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (r : U128) => (r, out))
+
+/-- GCM's bounds, whose lengths in bits fit 64 each. -/
+def short192OpenCall (y0_lo y0_hi : U64) (round_keys : Std.Array (Std.Array U8 16#usize) 13#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
+    (hinout : inout.length < 2 ^ 61) :=
+  CallDesc.callWith (aes.low.aarch64.aes_gcm_short.aes192_open y0_lo y0_hi round_keys htable aad inout)
+    release.aes_gcm_short.aes192_gcm_short_open {
+    args := [(0, .imm y0_lo.bv), (1, .imm y0_hi.bv), (2, .ref (bytes round_keys)), (3, .ref (bytes htable)),
+      (4, .ref (bytes aad)), (5, .imm (BitVec.ofNat 64 aad.length)), (6, .refMut (bytes inout)),
+      (7, .imm (BitVec.ofNat 64 inout.length))]
+    onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (r : U128) => (r, out))
+
+/-- GCM's bounds, whose lengths in bits fit 64 each. -/
+def short256SealCall (y0_lo y0_hi : U64) (round_keys : Std.Array (Std.Array U8 16#usize) 15#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
+    (hinout : inout.length < 2 ^ 61) :=
+  CallDesc.callWith (aes.low.aarch64.aes_gcm_short.aes256_seal y0_lo y0_hi round_keys htable aad inout)
+    release.aes_gcm_short.aes256_gcm_short_seal {
+    args := [(0, .imm y0_lo.bv), (1, .imm y0_hi.bv), (2, .ref (bytes round_keys)), (3, .ref (bytes htable)),
+      (4, .ref (bytes aad)), (5, .imm (BitVec.ofNat 64 aad.length)), (6, .refMut (bytes inout)),
+      (7, .imm (BitVec.ofNat 64 inout.length))]
+    onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (r : U128) => (r, out))
+
+/-- GCM's bounds, whose lengths in bits fit 64 each. -/
+def short256OpenCall (y0_lo y0_hi : U64) (round_keys : Std.Array (Std.Array U8 16#usize) 15#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (aad inout : Slice U8) (haad : aad.length < 2 ^ 61)
+    (hinout : inout.length < 2 ^ 61) :=
+  CallDesc.callWith (aes.low.aarch64.aes_gcm_short.aes256_open y0_lo y0_hi round_keys htable aad inout)
+    release.aes_gcm_short.aes256_gcm_short_open {
+    args := [(0, .imm y0_lo.bv), (1, .imm y0_hi.bv), (2, .ref (bytes round_keys)), (3, .ref (bytes htable)),
+      (4, .ref (bytes aad)), (5, .imm (BitVec.ofNat 64 aad.length)), (6, .refMut (bytes inout)),
+      (7, .imm (BitVec.ofNat 64 inout.length))]
+    onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (r : U128) => (r, out))
+
 inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
     abi.Invocation σ ω α Code run → Prop where
   | chachaSeal (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
@@ -500,5 +573,25 @@ inductive AesGcmLinked : {α : Type} → aapcs64.Call α → Prop where
       AesGcmLinked (gcm192EncCall blocks tag ivec keys htable hblocks)
   | gcm192Dec (blocks tag ivec keys htable) (hblocks : blocks.length < 2 ^ 57) (hsome : 0 < blocks.length) :
       AesGcmLinked (gcm192DecCall blocks tag ivec keys htable hblocks)
+
+inductive AesGcmShortLinked : {α : Type} → aapcs64.Call α → Prop where
+  | short128Seal (y0_lo y0_hi round_keys htable aad inout) (haad : aad.length < 2 ^ 61)
+      (hinout : inout.length < 2 ^ 61) :
+      AesGcmShortLinked (short128SealCall y0_lo y0_hi round_keys htable aad inout haad hinout)
+  | short128Open (y0_lo y0_hi round_keys htable aad inout) (haad : aad.length < 2 ^ 61)
+      (hinout : inout.length < 2 ^ 61) :
+      AesGcmShortLinked (short128OpenCall y0_lo y0_hi round_keys htable aad inout haad hinout)
+  | short192Seal (y0_lo y0_hi round_keys htable aad inout) (haad : aad.length < 2 ^ 61)
+      (hinout : inout.length < 2 ^ 61) :
+      AesGcmShortLinked (short192SealCall y0_lo y0_hi round_keys htable aad inout haad hinout)
+  | short192Open (y0_lo y0_hi round_keys htable aad inout) (haad : aad.length < 2 ^ 61)
+      (hinout : inout.length < 2 ^ 61) :
+      AesGcmShortLinked (short192OpenCall y0_lo y0_hi round_keys htable aad inout haad hinout)
+  | short256Seal (y0_lo y0_hi round_keys htable aad inout) (haad : aad.length < 2 ^ 61)
+      (hinout : inout.length < 2 ^ 61) :
+      AesGcmShortLinked (short256SealCall y0_lo y0_hi round_keys htable aad inout haad hinout)
+  | short256Open (y0_lo y0_hi round_keys htable aad inout) (haad : aad.length < 2 ^ 61)
+      (hinout : inout.length < 2 ^ 61) :
+      AesGcmShortLinked (short256OpenCall y0_lo y0_hi round_keys htable aad inout haad hinout)
 
 end rind.aarch64

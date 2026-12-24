@@ -185,7 +185,7 @@
   `Rind/Aarch64/{VpaesBinding,VpaesCallsSail,VpaesWitness,VpaesFfi,GhashDispatch}.lean`, and
   `Rind/Aarch64/{AsmRuns,GhashPmullSteps,GhashPmullAsm,GhashPmullSail,GhashCall}.lean`,
   its PMULL GHASH assembly's proofs, and
-  `Rind/Aarch64/{AesGcmShortCt,AesGcmShortHash,AesGcmShortBytes,AesGcmShortSteps,AesGcmShortInv,AesGcmShortBlocks,AesGcmShortPartial,AesGcmShortAsm,AesGcmShortSail,AesGcmShortBinding}.lean`,
+  `Rind/Aarch64/{AesGcmShortCt,AesGcmShortHash,AesGcmShortBytes,AesGcmShortSteps,AesGcmShortInv,AesGcmShortBlocks,AesGcmShortPartial,AesGcmShortAsm,AesGcmShortSail}.lean`,
   its short AES-GCM assembly's;
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,

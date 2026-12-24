@@ -371,19 +371,19 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. The `aapcs64_call` rules for the
-one-pass short AES-GCM routines and ChaCha20-Poly1305 read these runs, and the generated `ct_compare_bytes` axiom
-comes from them.
+AArch64 routine it binds. The `aapcs64_call` rule for ChaCha20-Poly1305 reads
+these runs, and the generated `ct_compare_bytes` axiom comes from them.
 
 ### Calls over release words
 
 The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
 compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
 comb row select, ML-DSA's inner products, RSA's Montgomery product and
-`R² mod n`, the eight-way AES-192-GCM kernels, both GHASHes, SHA-1 and SHA-256
-name neither RindIsa nor VG. Such a call is `CallDesc.call`, `CallDesc.callUsize`
-for the comparison, which returns a register, or `CallDesc.callWith` for the
-AES-192-GCM kernels and `R² mod n`. Its trusted statement is:
+`R² mod n`, one-pass AES-GCM, the eight-way AES-192-GCM kernels, both GHASHes,
+SHA-1 and SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`,
+`CallDesc.callUsize` for the comparison, which returns a register, or
+`CallDesc.callWith` for both kinds of AES-GCM and `R² mod n`. Its trusted
+statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
   writes from the Rust;
@@ -394,8 +394,9 @@ AES-192-GCM kernels and `R² mod n`. Its trusted statement is:
 - [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean), what holds at entry, what the code
   must keep and how Rust reads the result;
 - for `callWith`, [Aapcs64Result.lean](../Rind/Aarch64/Aapcs64Result.lean), which
-  adds an integer the code returns, a buffer that Rust drops, as `R² mod n`'s
-  scratch, and a pointer that Rust passes twice, as the kernels' blocks. The
+  adds an integer the code returns, as one-pass AES-GCM's tag, a buffer that Rust
+  drops, as `R² mod n`'s scratch, and a pointer that Rust passes twice, as the
+  kernels' blocks. The
   integer has the width that the routine's Rust declaration gives it, so no rule
   can read the bits AAPCS64 leaves unspecified.
 

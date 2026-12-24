@@ -419,6 +419,33 @@ class CallDescTests(unittest.TestCase):
             (call, "$asm(inout, len * 128, inout, ivec, tag, keys, htable)", "(3, .refMut (bytes ivec))"),
         ])
 
+    def test_returned_integer(self):
+        """An integer comes back before the buffer only as the code returns it."""
+        check = self.family("aes_gcm_short", ("aes_gcm_short",), lambda described: described["AesGcmShort"][0])
+        operands = """                    y0_lo,
+                    y0_hi,
+                    round_keys,
+                    htable,
+                    aad.as_ptr(),
+                    aad.len(),
+                    inout.as_mut_ptr(),
+                    inout.len()
+                ))"""
+        check("aes_gcm_short", "short128Seal", refused=[
+            (operands, operands + " as u128"),
+            (operands, operands + " + 1"),
+            ("inout: *mut u8,", "inout: *const u8,"),
+            # Rust and the code must agree on the integer.
+            ("            len: usize,\n        ) -> u128 {", "            len: usize,\n        ) -> u64 {"),
+            ("inout: &mut [u8],\n        ) -> u128 {", "inout: &mut [u8],\n        ) -> u64 {"),
+            (operands, operands.replace("round_keys", "htable")),
+            (operands, operands.replace("aad.len()", "round_keys.len()")),
+        ], changed=[
+            (operands, operands.replace("y0_lo", "y0", 1).replace("y0_hi", "y0_lo").replace("y0,", "y0_hi,"),
+             "(0, .imm y0_hi.bv), (1, .imm y0_lo.bv)"),
+            (operands, operands.replace("aad.len()", "inout.len()"), "(5, .imm (BitVec.ofNat 64 inout.length))"),
+        ])
+
     def test_inline_block(self):
         self.inline("x86_64", "mldsa_pointwise", "l1Call", refused=[
             # A description lets the code change zmm0-15 all together, and so zmm16-31.

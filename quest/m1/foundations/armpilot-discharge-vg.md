@@ -39,7 +39,7 @@ SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
 more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
 contracts VG proves over its own `Exec`.
 
-The AES, `aesgcm`, `argon2`, `compare`, `ghashneon`, `ghashpmull`, `mixadd`, `mldsa`,
+The AES, `aesgcm`, `aesgcmshort`, `argon2`, `compare`, `ghashneon`, `ghashpmull`, `mixadd`, `mldsa`,
 `pointselect`, `rsamont`, `sha1`, `sha256` and `vgrsa` rules read no RindIsa program,
 encoder or VG state either: a call names the Rust computation, its `CallDesc`, the
 release build's words and `ArmPilot`, our Lean model generated from Sail's Arm
@@ -87,8 +87,7 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 1. The statements of the calling rules not yet over release words reach them. A
    theorem drops them only when every rule it rests on has moved. Left to move:
-   `aesgcmshort`, `vpaes` and `chacha20poly1305`, which need register results or
-   callees, and the `vg*` rules other than `vgrsa`. `ArmPilot` stays the model under
+   `vpaes`, which needs callees, `chacha20poly1305`, and the `vg*` rules other than `vgrsa`. `ArmPilot` stays the model under
    them, and https://github.com/kixel-ai/rind/issues/2689 is to prove it equal to
    Arm's specification. `compare`, `mldsa` and `mixadd` are to leave it for
    s2n-bignum's HOL Light model instead, which the maintainer

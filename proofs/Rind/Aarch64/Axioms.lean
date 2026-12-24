@@ -202,9 +202,8 @@ runs on Arm's Sail model, for the Lean proof of its naked NEON routine in
 Both GHASHes' tables and `Ghash::add` rest on `aapcs64_call.ghashpmull` and
 `aapcs64_call.ghashneon`, which name the release build's words. AES-GCM's counter
 blocks rest on no axiom, and its `tagged_from` and `tagged` on short messages
-with the crypto extension's key on `aapcs64_call.aesgcmshort`, which reads
-runs of `Rind.Aarch64.AesGcmShortAsm`'s routine on Arm's Sail model. The
-all-length `tagged_from` and `tagged` proofs,
+with the crypto extension's key on `aapcs64_call.aesgcmshort`, which names the
+release build's words too. The all-length `tagged_from` and `tagged` proofs,
 and the AEAD API and `gcm::Key` above them, rest also on s2n-bignum's
 stitched kernels' contracts for AES-128 and AES-256 keys, the `_alt` ones'
 taking their address bound from the compare `stitched` makes before running

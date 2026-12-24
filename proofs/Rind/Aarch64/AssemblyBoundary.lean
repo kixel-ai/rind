@@ -32,6 +32,7 @@ import Rind.Aarch64.AesGcm192
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
 import all Rind.Aarch64.AesGcm8x192Sail
+import Rind.Aarch64.AesGcmShort
 import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.AesSail
 import all Rind.Aarch64.Argon2Sail
@@ -99,6 +100,9 @@ theorem rind.aarch64.aes_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : r
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.aesGcm_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.AesGcmLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_with
+theorem rind.aarch64.aesGcmShort_possible {α} {c : rind.aarch64.aapcs64.Call α}
+    (h : rind.aarch64.AesGcmShortLinked c) : rind.abi.Possible c := by
+  cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_with
 theorem rind.aarch64.ghashNeon_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.GhashNeonLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.ghashPmull_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.GhashPmullLinked c) :
@@ -122,7 +126,7 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp384 using rind.aarch64.VgP384Linked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.aesGcm_possible
-#check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
+#check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort using rind.aarch64.aesGcmShort_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.argon2 using rind.aarch64.argon2_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon using rind.aarch64.ghashNeon_possible
@@ -315,6 +319,18 @@ theorem gcm8x192.enc_timing : release.aes_gcm.aesv8_gcm_8x_enc_192.ConstantTime
 theorem gcm8x192.dec_timing : release.aes_gcm.aesv8_gcm_8x_dec_192.ConstantTime
     (Described fun s => ∃ x : Input, KernelPre s x.n x.nonce x.c x.k x.H x.tag) (Public [0, 1, 2, 3, 4, 5, 6]) :=
   masked_constant_time _ (sail false) dec_released
+-- The counter block, keys, table, AAD and message may differ, but not the lengths.
+namespace gcmShort
+local macro "timed " thm:ident code:ident n:term:max dec:ident words:ident : command =>
+  `(theorem $thm : ($code).ConstantTime (Described fun s => ∃ x : Input, Pre $n x.rk x.H x.alen x.len s)
+      (Public [2, 3, 4, 5, 6, 7]) := masked_constant_time _ (sail $dec (by simp)) $words)
+timed seal128 release.aes_gcm_short.aes128_gcm_short_seal 10 false short.seal128_released
+timed open128 release.aes_gcm_short.aes128_gcm_short_open 10 true short.open128_released
+timed seal192 release.aes_gcm_short.aes192_gcm_short_seal 12 false short.seal192_released
+timed open192 release.aes_gcm_short.aes192_gcm_short_open 12 true short.open192_released
+timed seal256 release.aes_gcm_short.aes256_gcm_short_seal 14 false short.seal256_released
+timed open256 release.aes_gcm_short.aes256_gcm_short_open 14 true short.open256_released
+end gcmShort
 open rind.argon2.low.generic.argon2 in
 abbrev argon2.Blocks := Argon2Block × Argon2Block × Option Argon2Block
 theorem argon2.sha3_constant_time : release.argon2.sha3.ConstantTime
@@ -353,7 +369,8 @@ meta def timings : List Lean.Name :=
    ``sha1.hw_timing, ``argon2.sha3_constant_time, ``argon2.neon_constant_time, ``mix.p256_constant_time,
    ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time,
    ``ghashNeon.init_timing, ``ghashNeon.timing, ``ghashPmull.init_timing, ``ghashPmull.timing,
-   ``gcm8x192.enc_timing, ``gcm8x192.dec_timing]
+   ``gcm8x192.enc_timing, ``gcm8x192.dec_timing, ``gcmShort.seal128, ``gcmShort.open128, ``gcmShort.seal192,
+   ``gcmShort.open192, ``gcmShort.seal256, ``gcmShort.open256]
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked

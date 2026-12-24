@@ -385,9 +385,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   Both GHASHes' key setups and updates are generated entries too, under
   `aapcs64_call.ghashneon`, whose update takes a byte count and at least one block,
   and `aapcs64_call.ghashpmull`, whose update takes a block count.
-  [AesGcmShortBinding](../../proofs/Rind/Aarch64/AesGcmShortBinding.lean) binds
-  the six one-pass calls under `aapcs64_call.aesgcmshort`; both lengths are in
-  bytes, each below 2^61, and the tag returns in x0 and x1.
+  The six one-pass calls are generated entries under `aapcs64_call.aesgcmshort`;
+  both lengths are in bytes, each below 2^61, and the tag returns in x0 and x1.
   Both aarch64 SHA-1 routines and the three SHA-256 block functions are proven
   correct and constant-time on Arm's Sail model for the Linux build's words.
   Their five calls are generated `AssemblyLinked` entries under
