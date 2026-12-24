@@ -985,17 +985,21 @@ theorem constant_time :
   exact compress_constant_time s t tr tr' out out' trivial trivial agree hrun hrun'
 
 open Rind.X86_64.Sha256Shaext in
-private def witness : S :=
-  ⟨{ gpr := fun r => if r = .rdi then 512 else 0,
+/-- One block of zeros, beside the table at address 0. -/
+def witness : S :=
+  ⟨{ gpr := fun r => match r with | .rdi => 512 | .rsi => 1024 | .rdx => 1 | _ => 0,
       cf := none, zf := none, sf := none, of := none,
       mem := fun a => table[a.toNat / 8]!.extractLsb' (8 * (a.toNat % 8)) 8,
-      rd := [⟨0, 272⟩], wr := [⟨512, 32⟩] }, 0, fun _ => 0⟩
+      rd := [⟨0, 272⟩, ⟨1024, 64⟩], wr := [⟨512, 32⟩] }, 0, fun _ => 0⟩
 
-private theorem pre_witness : Pre witness := by
+theorem pre_witness : Pre witness := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact ⟨⟨512, 32⟩, by simp [witness], by decide⟩
   · exact ⟨⟨512, 32⟩, by simp [witness], by decide⟩
-  · simp [count, witness]
+  · intro i hi j hj
+    obtain rfl : i = 0 := by simp [count, witness] at hi; exact hi
+    refine ⟨⟨1024, 64⟩, by simp [witness], ?_⟩
+    interval_cases j <;> decide
   · intro d hlo hhi hal
     let j := d / 16
     have hj : d = 16 * j := by dsimp [j]; omega

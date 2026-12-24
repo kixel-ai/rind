@@ -22,6 +22,7 @@ theorem routines_grounded : ∀ r ∈ routines, ∃ Pre Post Pub,
     ⟨_, _, _, keccak_digests4, keccak_digests4_oblivious⟩,
     ⟨_, _, _, keccak_digests8, keccak_digests8_oblivious⟩,
     ⟨_, _, _, sha256_block_data_order_nohw, sha256_block_data_order_nohw_oblivious⟩,
+    ⟨_, _, _, sha256_compress_blocks_shaext, sha256_compress_blocks_shaext_oblivious⟩,
     ⟨_, _, _, sha256x8_compress, sha256x8_compress_oblivious⟩,
     ⟨_, _, _, sha512_block_data_order_nohw, sha512_block_data_order_nohw_oblivious⟩,
     ⟨_, _, _, vpaes_preheat, vpaes_preheat_oblivious⟩,
@@ -66,6 +67,7 @@ info: 'Rind.X86_64.Ground.routines_grounded' depends on axioms: [propext,
 #check_spec_boundary keccak_digests4
 #check_spec_boundary keccak_digests8
 #check_spec_boundary sha256_block_data_order_nohw
+#check_spec_boundary sha256_compress_blocks_shaext
 #check_spec_boundary sha256x8_compress
 #check_spec_boundary sha512_block_data_order_nohw
 #check_spec_boundary vpaes_preheat

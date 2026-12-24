@@ -7,6 +7,7 @@ public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.RsazNorm2Red
 public import RindIsa.X86_64.RsazRed2Norm
 public import RindIsa.X86_64.Sha2
+public import RindIsa.X86_64.Sha256Shaext
 public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.Zero
@@ -41,6 +42,7 @@ def routines : List Routine :=
     { path := "sha3_keccak_lanes::digests8", code := KeccakLanes.digests8 },
     { path := "sha256::sha256_block_data_order_nohw", needs := { symbols := ["K256"], stack := true },
       code := Sha2.prog .scalar256 },
+    { path := "sha256::sha256_compress_blocks_shaext", code := Sha256Shaext.compress },
     { path := "sha256x8::compress", needs := { stack := true }, code := Sha256x8.prog },
     { path := "sha512::sha512_block_data_order_nohw", needs := { symbols := ["K512"], stack := true },
       code := Sha2.prog .scalar512 }] ++

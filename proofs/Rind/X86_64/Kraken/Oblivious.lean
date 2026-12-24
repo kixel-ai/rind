@@ -99,6 +99,11 @@ theorem sha256_block_data_order_nohw_oblivious :
   oblivious sha256_block_data_order_nohw (by decide +kernel) sha2asm.sha256_block_data_order_nohw_correct.2.1
     fun _ _ h => h
 
+theorem sha256_compress_blocks_shaext_oblivious :
+    Oblivious {} Sha256Shaext.compress sha256shaext.Pre sha256shaext.Pub :=
+  oblivious sha256_compress_blocks_shaext (by decide +kernel) sha256shaext.sha256_compress_blocks_shaext_correct.2.1
+    fun _ _ h => h
+
 theorem sha256x8_compress_oblivious : Oblivious { stack := true } Sha256x8.prog sha256x8.Pre sha256x8.Public :=
   oblivious sha256x8_compress (by decide +kernel) sha256x8.compress_correct.2.1 fun _ _ h => h
 
