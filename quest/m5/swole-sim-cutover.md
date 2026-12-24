@@ -8,7 +8,7 @@ Non-goals: removing `VALGRIND_BUG_494162` from `admin/ctgrind` or `rind/src/low/
 
 ## Plan
 
-On `3d4650700`, standalone SwoleSim counted all 1,915 non-threaded rows, including the 23 Graviola rustls rows, and wrote 1,120,364 bytes. Quest's [local reader](https://github.com/kixel-ai/quest/blob/171e7cc149a68f086e4b0986830ef347cd0435e7/packages/core/src/core/ci-reports.ts) accepted all 13,405 metrics. [Swole #394](https://github.com/kixel-ai/swole/pull/394) raised the output limit to 8 MiB, superseding the earlier local failure tracked in [bench-metrics-size](/quest/m4/nightly-green/bench-metrics-size.md). A writer still needs clearance and an approved takeover to verify the narrowed workflow and hosted ingestion below.
+On `3d4650700`, standalone SwoleSim counted all 1,915 non-threaded rows, including the 23 Graviola rustls rows, and wrote 1,120,364 bytes. Quest's [local reader](https://github.com/kixel-ai/quest/blob/171e7cc149a68f086e4b0986830ef347cd0435e7/packages/core/src/core/ci-reports.ts) accepted all 13,405 metrics. [Swole #394](https://github.com/kixel-ai/swole/pull/394) raised the output limit to 8 MiB, superseding two failures at the old 1 MiB limit: the [December 13 run on main](https://github.com/kixel-ai/rind/actions/runs/49067817658) (1,077,128 bytes) and a full local run on Swole `efa189299e` (1,866 rows, 1,091,862 bytes), after which Swole exited 1 without writing `metrics.json`. A writer still needs clearance and an approved takeover to verify the narrowed workflow and hosted ingestion below.
 
 Settled decisions:
 - ✅ Fold `#2209` into this SwoleSim cutover for a single `swole` pin bump (rejected: separate follow-up quest, verdicts-only). The original draft PR [kixel-ai/rind#1936](https://github.com/kixel-ai/rind/pull/1936) targeted pre-`#408` rev `efa189299e` and now targets a post-`#408` commit (`>= f71ab4f569`, `swole` `0.2.0`).
@@ -40,6 +40,7 @@ Implementation steps:
   - Run `admin/bench-report-test` covering `"unresolved"` verdicts and `bench --report` v4 window-mismatch fixtures.
   - Dispatch `.github/workflows/bench.yml` on the PR branch (narrowed with `-f benches='rustls sha2'` or `-f benchmarks=...`) to verify both the `instructions` job and `bench --report` v4 capture in CI.
   - Run `just ci` locally.
+  - After the cutover lands, check the next full scheduled `bench.yml` run on `main`: compare the rows in the uploaded `kixel-metrics` artifact with the full non-threaded selection and confirm Quest ingested every row. The narrowed run on the PR branch cannot verify the full artifact's size.
 
 ## Closes
 
