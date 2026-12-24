@@ -167,6 +167,12 @@ inputs = [
 ]
 run = "sh/dispatch.sh task audit"
 
+# `blame` reads two of main's commits, so it needs their history.
+[tests.coverage-gate]
+tier = "pr"
+paths = ["admin/coverage-gate", "admin/coverage-gate-test", "admin/coverage-gate-fixtures/"]
+run = "sh/dispatch.sh task coverage-gate"
+
 # Synthetic traces need neither Intel SDE nor an x86 host.
 [tests.ct-sde]
 tier = "pr"

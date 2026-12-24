@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test that nightly.yml and weekly.yml run every suite they should with the
 permissions it needs, which verdicts a batch records, the version preview, and
-where the fuzzers find their last corpus."""
+where the fuzzers find their last corpus and a coverage gate its last pass."""
 
 import json
 import os
@@ -245,6 +245,57 @@ jq -r "${*: -1}" <<<"$body"
         status, corpus = self.restored([], [(1, 4, "schedule", 1)], FAIL="1")
         self.assertNotEqual(status, 0)
         self.assertIsNone(corpus)
+
+
+class LastGreen(unittest.TestCase):
+    gh = r"""
+[[ -z "${FAIL:-}" || "$*" != *"$FAIL"* ]] || exit 1
+args=$*; id=${args#*/runs/}; id=${id%%/*}
+case "$*" in
+*/workflows/nightly.yml/runs*branch=main*event=schedule*) body=$NIGHTLY ;;
+*/workflows/coverage.yml/runs*branch=main*event=schedule*status=success*) body=$COVERAGE ;;
+*/runs/*/jobs*) body=$(jq -c --arg id "$id" '{jobs: .[$id]}' <<<"$JOBS") ;;
+*/runs/*/artifacts*) body=$(jq -c --arg id "$id" '{artifacts: .[$id]}' <<<"$ARTIFACTS") ;;
+run\ download\ *) echo "$3" >"${*: -1}/tiers"; exit ;;
+*) echo "unexpected $*" >&2; exit 96 ;;
+esac
+jq -r "${*: -1}" <<<"$body"
+"""
+
+    def found(self, nightly, coverage=(), expired=(), **env):
+        """The commit and the run whose tiers were downloaded, of nightlies
+        (ID, commit, gate's conclusion) and coverage.yml runs (ID, commit)."""
+        listed = lambda runs: json.dumps({"workflow_runs": [{"id": id, "head_sha": sha} for id, sha, *_ in runs]})
+        # Another suite's `gate` job says nothing about coverage's.
+        jobs = {id: [{"id": 1, "name": "coverage / gate", "conclusion": gate}, {"id": 2, "name": "x / gate", "conclusion": "success"}]
+                for id, _, gate in nightly}
+        artifacts = {id: [{"name": "coverage-Linux-X64-native", "expired": id in expired}, {"name": "coverage-blame", "expired": True}]
+                     for id, *_ in [*nightly, *coverage]}
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "x", "NIGHTLY": listed(nightly), "COVERAGE": listed(coverage),
+                   "JOBS": json.dumps(jobs), "ARTIFACTS": json.dumps(artifacts), **env}
+            # Only BASE is no ancestor of HEAD.
+            stubs = {"gh": self.gh, "git": f'[[ "$1" == merge-base && "$3" != {BASE} ]]\n'}
+            result = run(["sh/coverage-last-green.sh", directory], stubs, env)
+            tiers = Path(directory) / "tiers"
+            return result.returncode, result.stdout.strip(), tiers.read_text().strip() if tiers.exists() else None
+
+    def test_newest_passing_gate(self):
+        old = [("1", "c" * 40)]
+        self.assertEqual(self.found([("9", HEAD, "failure"), ("8", "d" * 40, "success"), ("7", "e" * 40, "success")], old), (0, "d" * 40, "8"))
+        # A commit HEAD does not hold, as when an old failure is rerun.
+        self.assertEqual(self.found([("9", BASE, "success"), ("8", "d" * 40, "success")], old), (0, "d" * 40, "8"))
+        self.assertEqual(self.found([("9", HEAD, "skipped")], old), (0, "c" * 40, "1"))
+
+    def test_expired_tiers_leave_the_commit(self):
+        self.assertEqual(self.found([("8", HEAD, "success")], expired=["8"]), (0, HEAD, None))
+
+    def test_no_pass_or_unreadable_history_fails(self):
+        self.assertEqual(self.found([("9", HEAD, "failure")]), (1, "", None))
+        for fail in ("nightly.yml", "/jobs", "/artifacts"):
+            code, commit, _ = self.found([("9", HEAD, "success")], [("1", "c" * 40)], FAIL=fail)
+            self.assertNotEqual(code, 0, fail)
+            self.assertEqual(commit, "", fail)
 
 
 if __name__ == "__main__":

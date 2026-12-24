@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Tests admin/coverage-gate's `blame`.
+
+Usage: admin/coverage-gate-test
+
+admin/coverage-gate-fixtures/RUN.json holds two real coverage runs of main,
+each its five tiers' artifacts summed into one tier file, cut to the files whose
+gaps kixel-ai/rind#1168 traced to PRs by hand, and the functions
+admin/coverage.allow allows:
+  46092106690  at 813a39ae8, whose gate failed, without most of what ran.
+  45737406690  at c5ecc041b, the oldest five tiers main has.
+The last green run before 46092106690 is 45529768259, at 2cd5bd023. It uploaded
+no tier files: #965 added them, and the gate, later. So the test of the whole
+range has no files to compare with, and the test that compares starts at
+c5ecc041b, whose own gate failed.
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = ROOT / "admin/coverage-gate-fixtures"
+BAD = "813a39ae8"
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("coverage_gate", str(ROOT / "admin/coverage-gate"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+gate = importlib.util.module_from_spec(spec)
+loader.exec_module(gate)
+
+
+def blame(good, bad, tiers, before=None):
+    """The report, as JSON and as Markdown, given tier files as paths."""
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory) / "out"
+        if before:
+            (Path(directory) / "before").mkdir()
+            shutil.copy(before, Path(directory) / "before/tier.json")
+        gate.blame(before and f"{directory}/before", good, bad, str(out), [str(t) for t in tiers])
+        return json.loads(Path(f"{out}.json").read_text()), Path(f"{out}.md").read_text()
+
+
+class Real(unittest.TestCase):
+    def report(self, good, before=None):
+        report, text = blame(good, BAD, [FIXTURES / "46092106690.json"], before)
+        prs = {c["commit"]: c["pr"] for c in report["commits"]}
+        subjects = subprocess.check_output(["git", "log", "--format=%s", f"{good}..{BAD}"], cwd=ROOT, text=True)
+        for commit in report["commits"]:
+            self.assertIn(commit["subject"], subjects.splitlines())
+        self.assertEqual({g["attribution"] for g in report["gaps"]}, {"unattributed"})
+        # The candidates of the gaps of a file whose description holds a string.
+        def named(path, detail="", why=("touched", "mentions")):
+            return {prs[c] for g in report["gaps"] if g["path"] == path and detail in g["detail"] for w in why for c in g["candidates"][w]}
+        return report, text, named
+
+    def causes(self, named):
+        """The PRs that #1168 blamed, but #1047, each on its own gap."""
+        self.assertIn(1053, named("rind/src/high/kem.rs", "Seed", ["touched"]))
+        self.assertIn(1053, named("rind/src/mid/mlkem.rs", "432:14", ["touched"]))
+        self.assertIn(1102, named("rind-aws-lc-rs/src/buffer.rs", "DecapsulationKeyBytes"))
+        self.assertIn(1054, named("rind/src/low/ct.rs"))
+        self.assertIn(1139, named("rind/src/low/x86_64/cpu.rs", "vg", ["touched"]))
+        self.assertIn(1142, named("rind/src/low/x86_64/cpu.rs", "force_avx512", ["touched"]))
+        self.assertEqual({1032}, named("rind/src/high/signature/rsa.rs", "PublicKey::modulus_bits"))
+
+    def test_since_the_last_green_run(self):
+        report, text, named = self.report("2cd5bd023")
+        self.causes(named)
+        self.assertIn(1047, named("rind/src/mid/mlkem.rs", "514:13", ["touched"]))
+        self.assertFalse(report["good_tiers"])
+        self.assertIn("no tier files left", text)
+        # Every gap the gate counts: two unrun functions in kem.rs and two in
+        # cpu.rs, the stale entry, and each region, branch, and copy.
+        self.assertEqual(len(report["gaps"]), 4 + 1 + 13 + 12 + 6 + 12 + 2)
+        self.assertEqual({g["status"] for g in report["gaps"]}, {"unknown"})
+
+    def test_against_an_earlier_runs_tiers(self):
+        report, text, named = self.report("c5ecc041b", FIXTURES / "45737406690.json")
+        self.causes(named)
+        # #1047 merged before this range.
+        self.assertNotIn(1047, {c["pr"] for c in report["commits"]})
+        self.assertNotIn("no tier files left", text)
+        self.assertEqual([g["detail"] for g in report["gaps"] if g["path"] == "rind/src/mid/mlkem.rs"], ["432:14-432:28 never false"])
+        self.assertEqual(report["known"], {"rind/src/high/kem.rs": 1, "rind/src/mid/mlkem.rs": 17, "rind-aws-lc-rs/src/buffer.rs": 11})
+
+
+SOURCE = """\
+pub fn f(x: bool) {
+    if x {
+        g();
+    }
+}
+
+pub fn h() {}
+// End.
+"""
+
+
+class Synthetic(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.addCleanup(setattr, gate, "ROOT", gate.ROOT)
+        gate.ROOT = str(self.root)
+        self.git("init", "-q")
+        self.good = self.commit("start (#1)", {
+            "a/src/lib.rs": SOURCE,
+            "a/tests/t.rs": "#[test]\nfn all() {\n    indirect();\n}\n",
+            "admin/coverage.allow": "",
+            "admin/coverage.baseline": "1 1 0 a/src/lib.rs\n",
+        })
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false", *args],
+            cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, subject, files):
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", subject)
+        return self.git("rev-parse", "HEAD")
+
+    def tier(self, name, path, h, f=1, hs=1, end=None, extra=()):
+        """A tier file where `f`, whose first line is F, ran without its `if`
+        ever taken, and `h`, whose first line is H, ran HS times."""
+        end = end or f + 3
+        tier = {
+            "functions": [[path, f, "a::f", 1], [path, h, "a::h", hs], *([path, l, n, 0] for l, n in extra)],
+            "regions": [[path, f, 1, f + 1, 9, 1], [path, end - 2, 10, end, 6, 0], [path, h, 1, h, 14, hs]],
+            "branches": [[path, end - 2, 8, end - 2, 9, True, 0], [path, end - 2, 8, end - 2, 9, False, 1]],
+        }
+        file = self.root.parent / f"{self.root.name}-{name}.json"
+        self.addCleanup(file.unlink)
+        file.write_text(json.dumps(tier))
+        return file
+
+    def blame(self, bad, now, before=True):
+        report, text = blame(self.good, bad, [now], self.tier("before", "a/src/lib.rs", 7) if before else None)
+        prs = {c["commit"]: c["pr"] for c in report["commits"]}
+        gaps = {(g["kind"], g["status"], g["line"]): {k: [prs[c] for c in v] for k, v in g["candidates"].items()} for g in report["gaps"]}
+        return report, gaps, text
+
+    def test_moved_lines_open_no_gap(self):
+        # New lines before the function and inside it, and a renamed file, move
+        # an old gap; the new function is the only new one.
+        self.commit("comments (#2)", {"a/src/lib.rs": "//! A.\n" + SOURCE.replace("    if x {", "    // Why.\n    if x {").replace("h() {}", "h() {}\n\npub fn new() {}")})
+        self.git("mv", "a/src/lib.rs", "a/src/b.rs")
+        bad = self.commit("move (#3)", {})
+        now = self.tier("now", "a/src/b.rs", 9, 2, end=6, extra=[(11, "a::new")])
+        report, gaps, _ = self.blame(bad, now)
+        self.assertEqual(report["known"], {"a/src/b.rs": 2})
+        self.assertEqual(list(gaps), [("function", "new", 11)])
+        self.assertEqual(gaps["function", "new", 11]["touched"], [2])
+
+    def test_lines_inserted_inside_a_gap_leave_it_old(self):
+        self.git("rm", "-q", "a/tests/t.rs")
+        bad = self.commit("comment (#2)", {"a/src/lib.rs": SOURCE.replace("        g();", "        // Why.\n        g();")})
+        now = self.tier("now", "a/src/lib.rs", 8, hs=0)
+        data = json.loads(now.read_text())
+        data["regions"][1][3] = 5
+        now.write_text(json.dumps(data))
+        report, gaps, _ = self.blame(bad, now)
+        self.assertEqual(report["known"], {"a/src/lib.rs": 2})
+        self.assertEqual({(k, s) for k, s, _ in gaps}, {("function", "lost"), ("region", "lost")})
+
+    def test_a_lost_test_is_a_candidate_for_unchanged_code(self):
+        # The test never named `h`, so only its file ties it to the gap, and a
+        # commit that only adds a test loses nothing. The line deleted after `h`
+        # leaves it in place.
+        self.commit("more tests (#2)", {"a/tests/u.rs": "#[test]\nfn more() {}\n"})
+        self.git("rm", "-q", "a/tests/t.rs")
+        bad = self.commit("drop a test (#3)", {"a/src/lib.rs": SOURCE.replace("// End.\n", "")})
+        _, gaps, text = self.blame(bad, self.tier("now", "a/src/lib.rs", 7, hs=0))
+        self.assertEqual(gaps["function", "lost", 7], {"touched": [], "mentions": [], "tests": [3]})
+        self.assertIn("ran at the last passing gate", text)
+
+    def test_an_inline_test_module(self):
+        module = "\n#[cfg(test)]\nmod tests {\n    fn a() {}\n    fn b() {}\n}\n"
+        self.good = self.commit("tests (#2)", {"a/src/lib.rs": SOURCE + module})
+        self.commit("not tests (#3)", {"a/src/lib.rs": SOURCE.replace("g()", "k()") + module})
+        bad = self.commit("drop a test (#4)", {"a/src/lib.rs": SOURCE.replace("g()", "k()") + module.replace("    fn b() {}\n", "")})
+        _, gaps, _ = self.blame(bad, self.tier("now", "a/src/lib.rs", 7, hs=0))
+        self.assertEqual(gaps["function", "lost", 7]["tests"], [4])
+
+    def test_no_commits_leave_a_gap_without_candidates(self):
+        report, gaps, _ = self.blame(self.good, self.tier("now", "a/src/lib.rs", 7, hs=0))
+        self.assertEqual(report["commits"], [])
+        self.assertEqual(gaps["function", "lost", 7], {"touched": [], "mentions": [], "tests": []})
+
+    def test_a_passing_check_blames_nothing(self):
+        report, _, text = self.blame(self.good, self.tier("now", "a/src/lib.rs", 7), before=False)
+        self.assertEqual(report["gaps"], [])
+        self.assertIn("failed on something else", text)
+
+    def test_refuses_a_commit_outside_the_history(self):
+        bad = self.commit("next (#2)", {"x": ""})
+        now = self.tier("now", "a/src/lib.rs", 7)
+        with self.assertRaisesRegex(SystemExit, "is no ancestor of"):
+            blame(bad, self.good, [now])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -77,7 +77,8 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: coverage-*
+          # Not `coverage-blame`, which an earlier attempt may have left.
+          pattern: coverage-*-*
           path: tiers
           merge-multiple: true
 
@@ -89,3 +90,42 @@ jobs:
         with:
           name: coverage.baseline
           path: coverage.baseline
+
+  # Lists the PRs merged since the last passing gate that may have caused each
+  # gap, as the `coverage-blame` artifact. It only reads: filing follow-ups and
+  # commenting on PRs takes tooling with write access.
+  blame:
+    needs: gate
+    if: "!cancelled() && needs.gate.result == 'failure' && github.ref == 'refs/heads/main'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Finds the last passing gate and downloads its tier files.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*-*
+          path: tiers
+          merge-multiple: true
+
+      - name: List candidate PRs
+        run: |
+          good=$(sh/coverage-last-green.sh before)
+          before=()
+          if [[ -n "$(ls before)" ]]; then before=(--before before); fi
+          python3 admin/coverage-gate blame "${before[@]}" "$good" HEAD coverage-blame tiers/*.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-blame
+          path: coverage-blame.*
+          if-no-files-found: error

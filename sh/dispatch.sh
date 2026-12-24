@@ -123,6 +123,7 @@ module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
 module ct-sde tools='python3' check
+module coverage-gate tools='python3 git' check
 # Check the drop-glue manifest against zeroing.rs and run the lifter's self-test.
 module drops tools='python3' check
 module compat tools='python3' check fix
@@ -711,6 +712,7 @@ step() {
             run python3 admin/prove-fork-dependents-test
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
+        check:coverage-gate) run python3 admin/coverage-gate-test ;;
         check:ct-sde) run python3 admin/ct-sde-test ;;
         check:drops)
             run python3 admin/drop-manifest

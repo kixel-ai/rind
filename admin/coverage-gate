@@ -15,6 +15,14 @@
         admin/coverage.baseline, which leaves out the regions and branches
         of rind's backends (`rind/src/low/`). FILE gets this run's counts in the
         baseline's format.
+    admin/coverage-gate blame [--before DIR] GOOD BAD OUT TIER.json...
+        After `check` failed at commit BAD, writes OUT.md and OUT.json: what
+        failed it that DIR's `*.json`, the tiers of the last passing run, at
+        commit GOOD, does not already show, each with the commits in
+        GOOD..BAD that may have caused it. Without DIR, as when that run's
+        artifacts expired, it lists every gap in the files that failed.
+        History only gives leads, so every gap stays unattributed until a
+        run on one host before and after a commit confirms it.
 
 Published code is each crate's `src/`, but for its test modules. A function
 runs when any tier runs any copy of it: each architecture compiles its own,
@@ -25,6 +33,8 @@ by its source span, so it is covered when any tier covers it in any copy.
 """
 
 import collections
+import functools
+import glob
 import json
 import os
 import re
@@ -128,7 +138,8 @@ def load(tiers):
     regions = collections.Counter()
     branches = collections.Counter()
     for tier in tiers:
-        data = json.load(open(tier))
+        with open(tier) as f:
+            data = json.load(f)
         for path, line, name, count in data["functions"]:
             copies[path, line, name] += count
         for *k, v in data["regions"]:
@@ -138,12 +149,12 @@ def load(tiers):
     return copies, regions, branches
 
 
-def allowlist():
+def allowlist(lines):
     """Each entry: a path, or a directory ending in `/`, and the name of a
     function it allows there, or none to allow every function in it. A line
     naming several functions is an entry for each, so each must stay in use."""
     entries = []
-    for line in open(ALLOW):
+    for line in lines:
         words = line.split("#", 1)[0].split()
         if words:
             entries.extend((words[0], (fn,) if fn else ()) for fn in words[1:] or [None])
@@ -166,90 +177,365 @@ def allows(entry, path, names):
     )
 
 
+class Findings:
+    """What these tiers leave uncovered, against an allowlist and a baseline."""
+
+    def __init__(self, tiers, allow, baseline):
+        copies, regions, branches = load(tiers)
+        entries = allowlist(allow)
+
+        # A function is identified by where its code starts: the copies of one
+        # definition, such as a blanket impl's `<u8 as T>::f` and `<u16 as T>::f`,
+        # demangle to different paths, so no name tells them from two functions.
+        self.functions = collections.defaultdict(lambda: [[], 0])
+        for (path, line, name), count in copies.items():
+            self.functions[path, line][0].append(name)
+            self.functions[path, line][1] += count
+        self.listed, self.allowed, used = [], [], set()
+        for (path, line), (names, count) in sorted(self.functions.items()):
+            if count:
+                continue
+            matches = [e for e in entries if allows(e, path, names)]
+            used.update(matches)
+            (self.allowed if matches else self.listed).append((path, line, min(names)))
+        self.stale = [e for e in entries if e not in used]
+        self.copies = sorted(
+            (path, line, name) for (path, line, name), count in copies.items()
+            if not count and self.functions[path, line][1] and not UNINSTANTIATED.search(name)
+        )
+        self.regions, self.branches = regions, branches
+
+        # Per file: uncovered regions, uncovered branch sides, and copies no
+        # test ran. Whole files and directories the allowlist allows stay out.
+        # So do rind's backends' regions and branches, which vary from run to run
+        # with the CPU a hosted runner draws, Intel or AMD, with AVX-512 IFMA or
+        # without, and with which thread wins a race; the functions and copies
+        # each tier runs there are the same from run to run, so they still count.
+        measured = collections.defaultdict(lambda: [0, 0, 0])
+        for (path, *_), count in regions.items():
+            measured[path][0] += not count and not path.startswith("rind/src/low/")
+        for (path, *_), count in branches.items():
+            measured[path][1] += not count and not path.startswith("rind/src/low/")
+        for path, *_ in self.copies:
+            measured[path][2] += 1
+        self.measured = {
+            path: c for path, c in sorted(measured.items())
+            if any(c) and not any(within(path, where) for where, fns in entries if not fns)
+        }
+        self.header, self.baseline = [], {}
+        for line in baseline:
+            if line.startswith("#") or not line.strip():
+                self.header.append(line)
+            else:
+                *counts, path = line.split()
+                self.baseline[path] = [int(c) for c in counts]
+        self.past, self.lower = [], False
+        for path in sorted(self.measured.keys() | self.baseline.keys()):
+            now, base = self.counts(path)
+            if any(n > b for n, b in zip(now, base)):
+                self.past.append(path)
+            elif now != base:
+                self.lower = True
+
+    def counts(self, path):
+        return self.measured.get(path, [0, 0, 0]), self.baseline.get(path, [0, 0, 0])
+
+    def gaps(self):
+        """What fails the gate, bar stale entries, as (path, first line, last
+        line, kind, detail, key): the key identifies the gap in its file, and
+        starts with every line number it holds."""
+        ends = collections.defaultdict(int)
+        for path, ls, _, le, _ in self.regions:
+            ends[path, ls] = max(ends[path, ls], le)
+        for path, line, name in self.listed:
+            yield path, line, max(line, ends[path, line]), "function", name, (line,)
+        for path, line, name in self.copies:
+            if path in self.past:
+                yield path, line, max(line, ends[path, line]), "copy", name, (line, name)
+        for spans, kind in (self.regions, "region"), (self.branches, "branch"):
+            for (path, ls, cs, le, ce, *side), count in sorted(spans.items()):
+                if not count and path in self.past and not path.startswith("rind/src/low/"):
+                    detail = f"{ls}:{cs}-{le}:{ce}" + "".join(f" never {str(s).lower()}" for s in side)
+                    yield path, ls, le, kind, detail, (ls, le, cs, ce, *side)
+
+    def ran(self, path, kind, key):
+        """Whether a test ran what `gaps` gave this key, or None if there was
+        no such code."""
+        if kind == "function":
+            return self.functions[path, *key][1] > 0 if (path, *key) in self.functions else None
+        if kind == "copy":
+            names, _ = self.functions.get((path, key[0]), ((), 0))
+            return (path, *key) not in self.copies if key[1] in names else None
+        ls, le, cs, ce, *side = key
+        count = (self.regions if kind == "region" else self.branches).get((path, ls, cs, le, ce, *side))
+        return None if count is None else count > 0
+
+    def function_at(self, path, line):
+        """The name of the function that holds a line, "" for none."""
+        starts = [l for p, l in self.functions if p == path and l <= line]
+        return min(self.functions[path, max(starts)][0]) if starts else ""
+
+
+def git(*args):
+    return subprocess.run(
+        ["git", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", *args], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace", check=True,
+    ).stdout
+
+
+HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def hunks(diff):
+    """Each file of a `-U0` diff as (old path, new path, its hunks), a hunk
+    being the old start and length, then the new. A path is None for a file
+    added or deleted. Only lines outside a hunk's body are headers."""
+    files, body = [], 0
+    for line in diff.split("\n"):
+        if body and line[:1] in ("-", "+"):
+            body -= 1
+        elif line.startswith("diff --git "):
+            files.append([None, None, []])
+        elif line.startswith(("--- a/", "+++ b/")):
+            files[-1][line[0] == "+"] = line[6:].rstrip("\t")
+        elif line.startswith("rename from "):
+            files[-1][0] = line.removeprefix("rename from ")
+        elif line.startswith("rename to "):
+            files[-1][1] = line.removeprefix("rename to ")
+        elif m := HUNK.match(line):
+            old, n, new, k = (int(g) if g else 1 for g in m.groups())
+            files[-1][2].append((old, n, new, k))
+            body = n + k
+    return files
+
+
+class History:
+    """The commits in good..bad, and where bad's lines were at good."""
+
+    def __init__(self, good, bad):
+        self.range = f"{good}..{bad}"
+        self.bad = bad
+        self.commits = {}
+        for line in git("log", "--format=%H %s", self.range).splitlines():
+            sha, _, subject = line.partition(" ")
+            pr = re.search(r"\(#(\d+)\)$", subject)
+            self.commits[sha] = {"commit": sha, "pr": int(pr[1]) if pr else None, "subject": subject}
+        self.moved = {
+            new: (old, changed)
+            for old, new, changed in hunks(git("diff", "-U0", "-M", "--no-ext-diff", good, bad, "--", "*/src/*.rs"))
+        }
+
+    def before(self, path, line):
+        """The path and line at good of an unchanged line at bad, or None."""
+        old, changed = self.moved.get(path, (path, []))
+        shift = 0
+        for _, n, new, k in changed:
+            # A hunk that only deletes names the line before it.
+            if line < new + (k == 0):
+                break
+            if line < new + k:
+                return None
+            shift += n - k
+        return (old, line + shift) if old else None
+
+    @functools.cached_property
+    def order(self):
+        return {sha: i for i, sha in enumerate(self.commits)}
+
+    def sorted(self, shas):
+        return sorted(set(shas) & self.commits.keys(), key=self.order.get)
+
+    @functools.cache
+    def blame(self, path):
+        out = git("blame", "--porcelain", self.range, "--", path)
+        return {int(m[2]): m[1] for m in re.finditer(r"^([0-9a-f]{40}) \d+ (\d+)", out, re.M)}
+
+    @functools.cache
+    def mentions(self, word):
+        """The commits whose diffs add or remove a line of Rust with a word."""
+        edge = "[^A-Za-z0-9_]"
+        return git("log", "--format=%H", f"-G(^|{edge}){re.escape(word)}({edge}|$)", self.range, "--", "*.rs").split()
+
+    @functools.cache
+    def touching(self, *paths):
+        return git("log", "--format=%H", self.range, "--", *paths).split()
+
+    @functools.cache
+    def tests(self, path):
+        """The commits that removed or changed a line of the tests likeliest to
+        reach a file: its crate's integration tests, rind-tests, and its own test
+        module. Adding a test loses no coverage."""
+        crate, stem = path.split("/")[0], path.removesuffix(".rs").removesuffix("/mod")
+        own = [f"{stem}/test.rs", f"{stem}/tests.rs", f"{stem}/tests/"]
+        found = []
+        for sha in self.touching(f"{crate}/tests/", "rind-tests/", *own, path):
+            for old, _, changed in hunks(git("show", "-U0", "-M", "--no-ext-diff", "--format=", sha, "--", f"{crate}/tests/", "rind-tests/", *own, path)):
+                removed = [start for start, n, *_ in changed if n]
+                if old == path and removed:
+                    # Only what follows the start of its inline test module.
+                    source = git("show", f"{sha}^:{path}").split("\n")
+                    start = next((i for i, l in enumerate(source, 1) if re.match(r"\s*(pub(\(\w+\))? )?mod tests? \{", l)), None)
+                    removed = start and [r for r in removed if r >= start]
+                if old and removed:
+                    found.append(sha)
+                    break
+        return found
+
+
+def search_word(name, functions):
+    """The word that finds a function's callers in a diff: its name, or its
+    type's when a trait or another type has a function of that name."""
+    path = defining(name)
+    if len(path) < 2:
+        return "".join(path)
+    others = {tuple(defining(n)) for names, _ in functions.values() for n in names}
+    shared = sum(o[-1:] == (path[-1],) for o in others) > 1
+    return path[-2] if path[-2][:1].isupper() and (shared or re.search(r" as [^<>]*(<.*>)?>::", name)) else path[-1]
+
+
+def blame(before, good, bad, out, tiers):
+    good, bad = (git("rev-parse", "--verify", f"{c}^{{commit}}").strip() for c in (good, bad))
+    if subprocess.run(["git", "merge-base", "--is-ancestor", good, bad], cwd=ROOT).returncode:
+        sys.exit(f"error: {good} is no ancestor of {bad}")
+    allow, baseline = (git("show", f"{bad}:admin/coverage.{f}").splitlines(True) for f in ("allow", "baseline"))
+    now = Findings(tiers, allow, baseline)
+    then = None
+    if before:
+        files = sorted(glob.glob(os.path.join(before, "**", "*.json"), recursive=True))
+        if not files:
+            sys.exit(f"error: no tier file in {before}")
+        then = Findings(files, [], [])
+    history = History(good, bad)
+
+    gaps, known = [], collections.Counter()
+    for path, first, last, kind, detail, key in now.gaps():
+        status = "unknown"
+        if then:
+            # A gap whose first and last lines are unchanged is the same one,
+            # whatever was inserted between them.
+            lines = [history.before(path, l) for l in ((first, last) if kind in ("region", "branch") else (first,))]
+            ran = None
+            if all(lines):
+                ran = then.ran(lines[0][0], kind, (*(l for _, l in lines), *key[len(lines):]))
+            if ran is False:
+                known[path] += 1
+                continue
+            status = "new" if ran is None else "lost"
+        name = detail if kind in ("function", "copy") else now.function_at(path, first)
+        candidates = {"touched": history.sorted(history.blame(path).get(l) for l in range(first, last + 1))}
+        word = search_word(name, now.functions)
+        candidates["mentions"] = history.sorted(history.mentions(word)) if word else []
+        # Code that is new since GOOD never had a test to lose.
+        candidates["tests"] = history.sorted(history.tests(path)) if status != "new" else []
+        gaps.append({"path": path, "line": first, "kind": kind, "detail": detail, "function": name, "status": status, "candidates": candidates})
+    for where, fns in now.stale:
+        shas = history.mentions(fns[0].split("::")[-1]) if fns else history.touching(where)
+        gaps.append({
+            "path": where, "line": None, "kind": "stale-allow", "detail": " ".join([where, *fns]), "function": fns[0] if fns else "",
+            "status": "new" if then else "unknown", "candidates": {"touched": [], "mentions": history.sorted(shas), "tests": []},
+        })
+    for gap in gaps:
+        gap["attribution"] = "unattributed"
+
+    named = history.sorted(sha for g in gaps for shas in g["candidates"].values() for sha in shas)
+    report = {
+        "good": good, "bad": bad, "good_tiers": bool(then), "known": known,
+        "commits": [history.commits[sha] for sha in named], "gaps": gaps,
+    }
+    with open(out + ".json", "w") as f:
+        json.dump(report, f, indent=1)
+    with open(out + ".md", "w") as f:
+        f.write(markdown(report))
+
+
+STATUS = {"lost": "ran at the last passing gate", "new": "new or edited since", "unknown": "unknown"}
+
+
+def markdown(report):
+    commits = {c["commit"]: c for c in report["commits"]}
+    if not report["gaps"] and not report["known"]:
+        return f"# Coverage gaps\n\nThe gate's check passes at {report['bad'][:10]}: it failed on something else.\n"
+
+    def names(shas):
+        return ", ".join(f"#{commits[s]['pr']}" if commits[s]["pr"] else s[:10] for s in shas) or "none"
+
+    def code(text):
+        return "`" + text.replace("|", "\\|") + "`"
+
+    lines = [
+        "# Coverage gaps and the PRs that may have caused them", "",
+        f"From the last passing gate, {report['good'][:10]}, to {report['bad'][:10]}.", "",
+        "Every gap is *unattributed*: a candidate is a lead from history, never a verdict, even alone. "
+        "To attribute a gap, run `admin/coverage TIER` on one host at the candidate and at its parent, and see it appear.",
+    ]
+    if not report["good_tiers"]:
+        lines += ["", "The last passing run has no tier files left (its artifacts expired, or it uploaded none), "
+                  "so this lists every gap in each file that failed, older ones included."]
+    for path in dict.fromkeys([*(g["path"] for g in report["gaps"] if g["line"]), *report["known"]]):
+        gaps = [g for g in report["gaps"] if g["path"] == path and g["line"]]
+        lines += ["", f"## {path}", ""]
+        if gaps:
+            lines += ["| Gap | Since the last passing gate | Commits touching it | Commits naming its function or type |", "|---|---|---|---|"]
+        for g in gaps:
+            what = f"{g['kind']} {code(g['detail'])}"
+            if g["kind"] in ("region", "branch"):
+                what += f" in {code(g['function'])}"
+            else:
+                what = f"line {g['line']}: {what}"
+            lines.append(f"| {what} | {STATUS[g['status']]} | {names(g['candidates']['touched'])} | {names(g['candidates']['mentions'])} |")
+        if any(g["status"] != "new" for g in gaps):
+            tests = next(g["candidates"]["tests"] for g in gaps if g["status"] != "new")
+            lines += ["", f"Commits that removed or changed lines of tests that may reach this file: {names(tests)}."]
+        if known := report["known"].get(path):
+            lines += ["", f"{known} more were already uncovered at the last passing gate."]
+    stale = [g for g in report["gaps"] if g["kind"] == "stale-allow"]
+    if stale:
+        lines += ["", "## admin/coverage.allow", "", "| Entry that allows no unrun function | Commits naming its function, or touching its path |", "|---|---|"]
+        lines += [f"| {code(g['detail'])} | {names(g['candidates']['mentions'])} |" for g in stale]
+    if commits:
+        lines += ["", "## Candidates", ""]
+        lines += [f"- {c['commit'][:10]} {c['subject']}" for c in commits.values()]
+    return "\n".join(lines) + "\n"
+
+
 def main():
     args = sys.argv[1:]
     command, args = (args[0], args[1:]) if args else ("", [])
     if command == "export" and len(args) == 2:
         return export(*args)
+    if command == "blame":
+        before = None
+        if args[:1] == ["--before"]:
+            before, args = args[1], args[2:]
+        if len(args) < 4:
+            sys.exit(__doc__)
+        good, bad, out, *tiers = args
+        return blame(before, good, bad, out, tiers)
     baseline_out = None
     if command == "check" and args[:1] == ["--baseline-out"]:
         baseline_out, args = args[1], args[2:]
     if command not in ("list", "check") or not args:
         sys.exit(__doc__)
 
-    copies, regions, branches = load(args)
-    entries = allowlist()
-
-    # A function is identified by where its code starts: the copies of one
-    # definition, such as a blanket impl's `<u8 as T>::f` and `<u16 as T>::f`,
-    # demangle to different paths, so no name tells them from two functions.
-    functions = collections.defaultdict(lambda: [[], 0])
-    for (path, line, name), count in copies.items():
-        functions[path, line][0].append(name)
-        functions[path, line][1] += count
-    listed, allowed, used = [], [], set()
-    for (path, line), (names, count) in sorted(functions.items()):
-        if count:
-            continue
-        matches = [e for e in entries if allows(e, path, names)]
-        used.update(matches)
-        (allowed if matches else listed).append(f"  {path}:{line} {min(names)}")
-    gaps = sorted(
-        (path, line, name) for (path, line, name), count in copies.items()
-        if not count and functions[path, line][1] and not UNINSTANTIATED.search(name)
-    )
-
-    print("Functions no test ran:", *listed, sep="\n")
-    print("Functions no test ran that admin/coverage.allow allows:", *allowed, sep="\n")
-    print("Copies no test ran of functions that ran:", *(f"  {p}:{l} {n}" for p, l, n in gaps), sep="\n")
+    with open(ALLOW) as allow, open(BASELINE) as base:
+        found = Findings(args, allow, base)
+    print("Functions no test ran:", *(f"  {p}:{l} {n}" for p, l, n in found.listed), sep="\n")
+    print("Functions no test ran that admin/coverage.allow allows:", *(f"  {p}:{l} {n}" for p, l, n in found.allowed), sep="\n")
+    print("Copies no test ran of functions that ran:", *(f"  {p}:{l} {n}" for p, l, n in found.copies), sep="\n")
     if command == "list":
         return
 
-    failed = bool(listed)
-    for entry in entries:
-        if entry not in used:
-            print(f"error: admin/coverage.allow's `{' '.join([entry[0], *entry[1]])}` allows no unrun function")
-            failed = True
-
-    # Per file: uncovered regions, uncovered branch sides, and copies no
-    # test ran. Whole files and directories the allowlist allows stay out.
-    # So do rind's backends' regions and branches, which vary from run to run
-    # with the CPU a hosted runner draws, Intel or AMD, with AVX-512 IFMA or
-    # without, and with which thread wins a race; the functions and copies
-    # each tier runs there are the same from run to run, so they still count.
-    measured = collections.defaultdict(lambda: [0, 0, 0])
-    for (path, *_), count in regions.items():
-        measured[path][0] += not count and not path.startswith("rind/src/low/")
-    for (path, *_), count in branches.items():
-        measured[path][1] += not count and not path.startswith("rind/src/low/")
-    for path, *_ in gaps:
-        measured[path][2] += 1
-    measured = {
-        path: c for path, c in sorted(measured.items())
-        if any(c) and not any(within(path, where) for where, fns in entries if not fns)
-    }
-    header, baseline = [], {}
-    for line in open(BASELINE):
-        if line.startswith("#") or not line.strip():
-            header.append(line)
-        else:
-            *counts, path = line.split()
-            baseline[path] = [int(c) for c in counts]
-    lower = False
-    for path in sorted(measured.keys() | baseline.keys()):
-        now, base = measured.get(path, [0, 0, 0]), baseline.get(path, [0, 0, 0])
-        if any(n > b for n, b in zip(now, base)):
-            print(f"error: {path} has {now[0]} uncovered regions, {now[1]} uncovered branches, and {now[2]} unrun copies, past the baseline's {base[0]}, {base[1]}, and {base[2]}")
-            failed = True
-        elif now != base:
-            lower = True
-    if lower:
+    for entry in found.stale:
+        print(f"error: admin/coverage.allow's `{' '.join([entry[0], *entry[1]])}` allows no unrun function")
+    for path in found.past:
+        now, base = found.counts(path)
+        print(f"error: {path} has {now[0]} uncovered regions, {now[1]} uncovered branches, and {now[2]} unrun copies, past the baseline's {base[0]}, {base[1]}, and {base[2]}")
+    if found.lower:
         print("Some files fell below the baseline: lower it to this run's coverage.baseline artifact.")
     if baseline_out:
         with open(baseline_out, "w") as f:
-            f.writelines(header)
-            f.writelines(f"{r} {b} {c} {path}\n" for path, (r, b, c) in measured.items())
-    if failed:
+            f.writelines(found.header)
+            f.writelines(f"{r} {b} {c} {path}\n" for path, (r, b, c) in found.measured.items())
+    if found.listed or found.stale or found.past:
         sys.exit(1)
 
 

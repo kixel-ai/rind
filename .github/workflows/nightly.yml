@@ -112,6 +112,10 @@ jobs:
   coverage:
     needs: batch
     if: needs.batch.outputs.pending != '[]' && (!inputs.suite || inputs.suite == 'all')
+    permissions:
+      contents: read
+      # Finds the last passing gate when this one fails.
+      actions: read
     uses: ./.github/workflows/coverage.yml
 
   # Only a schedule's verdicts count, and a suite whose tests never ran, such
