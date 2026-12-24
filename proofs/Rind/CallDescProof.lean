@@ -329,6 +329,16 @@ theorem piece {α : Type} [Inhabited α] {f : α → List (BitVec 8)} {k : Nat} 
       List.getElem!_cons_succ]
     exact piece len xs i (by simpa using h)
 
+/-- Memory that holds some bytes holds each range of them. -/
+theorem range_held {bs : List (BitVec 8)} {n o k : Nat} (h : memoryBytes m p n = bs) (fit : o + k ≤ n) :
+    memoryBytes m (p + BitVec.ofNat 64 o) k = (bs.drop o).take k := by
+  rw [← h]
+  apply List.ext_getElem
+  · simp [memoryBytes]; omega
+  · intro j h1 h2
+    simp only [memoryBytes, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop,
+      BitVec.add_assoc, ← BitVec.ofNat_add]
+
 /-- Memory that holds an array's bytes holds each element's. -/
 theorem part_held {β : Type} [Inhabited β] {f : β → List (BitVec 8)} {k n : Nat} {xs : List β}
     (len : ∀ x, (f x).length = k) (h : memoryBytes m p n = xs.flatMap f) {i : Nat} (hi : i < xs.length) :
@@ -338,12 +348,8 @@ theorem part_held {β : Type} [Inhabited β] {f : β → List (BitVec 8)} {k n :
     rwa [List.length_flatMap, List.map_congr_left fun x _ => len x, List.map_const', List.sum_replicate,
       smul_eq_mul, Nat.mul_comm, memoryBytes, List.length_map, List.length_range] at this
   have fit : k * i + k ≤ n := by rw [size, ← Nat.mul_succ]; exact Nat.mul_le_mul_left k hi
-  rw [← piece len xs i hi, ← h]
-  apply List.ext_getElem
-  · simp [memoryBytes]; omega
-  · intro j h1 h2
-    simp only [memoryBytes, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop,
-      BitVec.add_assoc, ← BitVec.ofNat_add]
+  rw [← piece len xs i hi]
+  exact range_held h fit
 
 theorem flatMap_le {β : Type} {w : Nat} (f : β → BitVec w) (xs : List β) :
     xs.flatMap (fun x => (f x).toLEBytes) = le (xs.map f) := by rw [le, List.flatMap_map]

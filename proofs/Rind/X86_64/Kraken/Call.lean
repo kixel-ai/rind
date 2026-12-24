@@ -55,11 +55,16 @@ inductive Place where
 def volatile : List Place := [.rax, .rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11].map .reg
 
 /-- One call of a System V function. Memory has room for its return address
-too, and every buffer ends below the top of the address space. -/
+too, and every buffer ends below the top of the address space.
+
+Aeneas has slices of up to `2^64` bytes. Rust's objects span at most
+`isize::MAX`, so a call that takes a slice assumes it is shorter than `2^63`:
+with none left for the stack, a longer one's call would have no entry state,
+and `Sound` would then conclude anything. -/
 structure CallDesc (α : Type) [abi.Layout α] extends Operands Place α where
   function : clobbers = volatile := by rfl
   rsp : ∀ a ∈ args, a.1 ≠ .reg .rsp := by simp
-  room : stack + 8 + (args.map (·.2.room)).sum < 2 ^ 64
+  room : stack + 8 + (args.map (·.2.room)).sum < 2 ^ 64 := by simp [Arg.room] <;> scalar_tac
 
 def memory (k : MachineData) : Mem := fun x => (k.dmem[x]?.map UInt8.toBitVec).getD 0
 
