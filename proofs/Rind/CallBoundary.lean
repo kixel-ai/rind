@@ -83,12 +83,13 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
   let info ← getConstInfo root
   let rule := statement info
   forallTelescope rule fun args result => do
-    -- Kraken's rule runs on a machine of its own, so its `Possible` names no relation.
-    let kraken := result.isAppOfArity `rind.x86_64.kraken.Sound 3
-    unless kraken || result.isAppOfArity ``rind.abi.Sound 6 do
+    -- Kraken's rules run on a machine of its own, so their `Possible`s name no relation.
+    let kraken := [(`rind.x86_64.kraken.Sound, `rind.x86_64.kraken.Possible),
+      (`rind.x86_64.kraken.Block.Sound, `rind.x86_64.kraken.Block.Possible)].lookup result.getAppFn.constName
+    unless (kraken.isSome && result.getAppNumArgs == 3) || result.isAppOfArity ``rind.abi.Sound 6 do
       if witness.isSome then throwError "{root} is not a calling rule, so it takes no witness"
       -- An axiom about a call in another shape would escape this check.
-      if (seen.contains ``rind.abi.Invocation || seen.contains `rind.x86_64.kraken.Call) &&
+      if [``rind.abi.Invocation, `rind.x86_64.kraken.Call, `rind.x86_64.kraken.Block].any seen.contains &&
           (info.type.isProp || (← rind.witness.isAxiom root)) then
         throwError "{root} assumes something of a call other than `Linked c → Sound c`"
       return
@@ -110,7 +111,7 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
         if e.calls < family.ctors.length then
           throwError "{root} covers {family.ctors.length} calls and is exempt for {e.calls}: prove the new ones possible"
     if exemption.isSome then throwError "{root} has a witness, so remove its exemption"
-    let possible ← if kraken then pure (mkAppN (mkConst `rind.x86_64.kraken.Possible) result.getAppArgs) else do
+    let possible ← if let some possible := kraken then pure (mkAppN (mkConst possible) result.getAppArgs) else do
       let_expr rind.abi.Sound σ ω α code run call := result | unreachable!
       let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[run])
         | throwError "no `rind.abi.Represents` instance for {run}: fix {root} to one run relation \

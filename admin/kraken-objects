@@ -21,10 +21,11 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 RELEASE = ROOT / "proofs/Rind/X86_64/Release"
-# Each module and the function it holds.
+# Each module and the function or inline block it holds.
 ROUTINES = {
     "Sha1Nohw": "rind::low::x86_64::sha1::sha1_block_data_order_nohw",
     "Sha256Nohw": "rind::low::x86_64::sha256::sha256_block_data_order_nohw",
+    "Sha256Shaext": "rind::low::x86_64::sha256::sha256_compress_blocks_shaext",
     "Sha512Nohw": "rind::low::x86_64::sha512::sha512_block_data_order_nohw",
 }
 # Elaboration takes time quadratic in a list's length.
@@ -47,9 +48,9 @@ def need(ok, why):
 
 
 def load(text, path):
-    """The function `path` in what `rind_isa` prints of the release build."""
+    """The function or block `path` in what `rind_isa` prints of the release build."""
     lines = [line.split() for line in text.splitlines()]
-    starts = [i for i, line in enumerate(lines) if line == ["function", path]]
+    starts = [i for i, line in enumerate(lines) if line in (["function", path], ["block", path])]
     need(len(starts) == 1, f"{path}: {len(starts)} functions, not one")
     code, relocs, statics = b"", {}, {}
     for kind, *rest in lines[starts[0] + 1:]:
@@ -74,6 +75,14 @@ def load(text, path):
             raise Refusal(f"{path}: unknown line {kind}")
     need(code, f"{path}: no code")
     need({name for name, _ in relocs.values()} == set(statics), f"{path}: relocations and statics differ")
+    if lines[starts[0]][0] == "block":
+        need(not relocs, f"{path}: a relocation in a block")
+        # Registers bring a block its statics, so the build's listing has its module's apart.
+        for kind, *rest in lines:
+            if kind == "inline" and rest[0].rpartition("::")[0] == path.rpartition("::")[0]:
+                name = rest[0].rpartition("::")[2]
+                need(name not in statics, f"{path}: two of its module's statics are {name}")
+                statics[name] = bytes.fromhex(rest[1])
     return Object(code, relocs, statics)
 
 

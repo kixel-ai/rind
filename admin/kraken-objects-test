@@ -23,8 +23,10 @@ text 00000009 0d0000000075f00f1f4000f3c3
 reloc 3 R_X86_64_PC32 T-0x4
 reloc 10 R_X86_64_PC32 T+0x4
 static T rind::low::x86_64::demo::T 01000000000000000200000000000000
+inline rind::low::x86_64::demo::K 0300000000000000
+inline rind::low::x86_64::other::K 0400000000000000
 block rind::low::x86_64::demo::block
-text 00000000 90
+text 0000 90
 """
 LISTING = """\
 
@@ -71,6 +73,34 @@ def code : List Line := c0
 end rind.x86_64.kraken.Demo
 """)
 
+    def test_block(self):
+        """A block has no return, and its module's statics, which registers bring it."""
+        def block(build):
+            return KO.module("Block", PATH + "::block", KO.load(build, "rind::low::x86_64::demo::block"), "0:\t90 \tnop\n")
+
+        self.assertEqual(block(BUILD).partition("namespace rind.x86_64.kraken.Block\n")[2], """
+/-- The static's little-endian words. -/
+def K : List (BitVec 64) := [
+  0x0000000000000003]
+@[simp] theorem K_length : K.length = 1 := rfl
+
+def c0 : List Line := [
+  ⟨1, 0x90, ⸨dir| nop 1 ⸩⟩]
+
+/-- Each instruction's size, bytes and assembly, and a label at each branch target. -/
+def code : List Line := c0
+
+end rind.x86_64.kraken.Block
+""")
+        for why, build in (
+            ("a relocation in a block", BUILD + "reloc 0 R_X86_64_PC32 T-0x4\nstatic T rind::low::x86_64::demo::T 00\n"),
+            ("relocations and statics differ", BUILD + "reloc 0 R_X86_64_PC32 K-0x4\n"),
+            ("two of its module's statics are K", BUILD + "inline rind::low::x86_64::demo::K 00\n"),
+            ("2 functions", BUILD + "function rind::low::x86_64::demo::block\ntext 00000000 90\n"),
+        ):
+            with self.subTest(why), self.assertRaisesRegex(KO.Refusal, why):
+                block(build)
+
     def test_chunks(self):
         count = 2 * KO.CHUNK + 1
         build = f"function {PATH}\ntext 00000000 {'53' * count}\n"
@@ -114,7 +144,7 @@ end rind.x86_64.kraken.Demo
                      listing=("48 8d 2d 00", "48 8d 2d 01"))
 
     def test_statics(self):
-        self.refused("two statics", build=("block rind", "static T rind::low::x86_64::demo::T 00\nblock rind"))
+        self.refused("two statics", build=("inline rind::low::x86_64::demo", "static T rind::low::x86_64::demo::T 00\ninline rind::low::x86_64::demo"))
         self.refused("static T is rind::low::x86_64::other::T", build=("demo::T ", "other::T "))
         self.refused("whole 64-bit words", build=("0200000000000000\n", "02000000000000\n"))
 

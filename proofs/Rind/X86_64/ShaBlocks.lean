@@ -14,7 +14,9 @@ open Aeneas Aeneas.Std Result rind.spec
 # SHA-1 and SHA-256's block functions on x86_64
 
 SHA-256's routines on the SHA extensions are proven: `Rind.X86_64.Sha256Shaext`
-derives their contracts from generated axioms and proves the finish's padding. So is
+derives the compression's contract from its Lean proof and the finish's from a
+generated axiom, and proves the finish's padding. The compression's call describes a
+slice no longer than Rust allows, so the SHA-256 theorems bound the input's length. So is
 OpenSSL's AVX2 routine, `sha256_block_data_order_avx2`, which rind runs on CPUs
 with AVX2, BMI1, and BMI2 but not the SHA extensions: its HOL Light proof
 `SHA256_AVX2_SUBROUTINE_CORRECT_WORDS`, in
@@ -30,9 +32,9 @@ returns. All SHA-256 paths therefore need only entry and dispatch to
 succeed.
 
 SHA-1's and SHA-256's integer routines are proven through `Rind.X86_64.Sha1Bridge`
-and `Rind.X86_64.Sha256Bridge`, whose calls describe a slice no longer than Rust
-allows, so these theorems bound the input's length. `Sha1Blocks` still assumes its
-other tiers.
+and `Rind.X86_64.Sha256Bridge`, whose calls bound their slices the same way, so the
+SHA-1 theorems bound the input's length too. `Sha1Blocks` still assumes its other
+tiers.
 -/
 
 namespace rind.x86_64
@@ -156,7 +158,7 @@ theorem sha256_compress_blocks_spec (hb : Sha256Blocks) (h : Std.Array U32 8#usi
   unfold low.x86_64.sha256_mux.sha256_compress_blocks
   rw [hp]
   cases p with
-  | Shaext t => exact (by simpa using sha256_compress_blocks_shaext_compresses t h b hl)
+  | Shaext t => exact (by simpa using sha256_compress_blocks_shaext_compresses t h b hl hs)
   | Avx t => exact (by simpa using sha256_avx_compresses t h b hl)
   | Avx2 t => exact (by simpa using sha256_compress_blocks_avx2_compresses t h b hl)
   | Ssse3 t => exact (by simpa using sha256_ssse3_compresses t h b hl)

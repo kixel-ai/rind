@@ -25,8 +25,12 @@ release build: `Rind/X86_64/Sha1Bridge.lean` carries
 `sysv_x86_64_call.sha1`, and `Rind/X86_64/Sha256Bridge.lean` does the same for
 SHA-256 through `sysv_x86_64_call.sha256`. Rust allows no slice of 2^63 bytes,
 and the theorems over either hash's blocks take that bound.
-`Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec`
-and `finish_padded_spec` from the generated SHA-extension axioms and proves that
+`Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec` from
+`Rind/X86_64/Sha256ShaextAsm.lean`'s proof of that routine, which
+`Rind/X86_64/Kraken/Sha2.lean` carries to Kraken and `Sha256ShaextBridge.lean` to
+Rust through `sysv_x86_64_call.sha256shaext`, whose rule runs the release's
+[inline block](../Foundations/Isa/README.md#calls-from-rust). It
+derives `finish_padded_spec` from the finish's generated axiom and proves that
 the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
 `Rind/X86_64/ShaBlocks.lean` derives `sha256_compress_blocks_avx2_spec`
 from the generated axiom for OpenSSL's AVX2 routine.

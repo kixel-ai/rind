@@ -682,8 +682,7 @@ theorem finish_x8_spec (hg : Glue) (hb : Sha256Blocks) (h3 : RunsSha3) (P : List
   have hml : m0.len.val = m0.length := by simp [Slice.len]
   step with sha256_length_spec P s m0.len hn (by rw [hml, hm0']; omega) as ⟨l, bits, hbits, hlv⟩
   simp only [hb.held, bind_ok]
-  apply WP.spec_mono (sha256FinishX8_spec hb hg.sha256_check h3.2.2.1 P s.h messages l ⟨hh, hP⟩ hl heq
-    (by scalar_tac))
+  apply WP.spec_mono (sha256FinishX8_spec hb hg.sha256_check h3.2.2.1 P s.h messages l ⟨hh, hP⟩ hl heq (by scalar_tac))
   intro r hr j hj
   rw [hr j hj, sha256Finished, hlv,
     pad_bv P (messages.val[j]!).val bits hP (by rw [hbits, hml, hm0', ← heq j hj]),

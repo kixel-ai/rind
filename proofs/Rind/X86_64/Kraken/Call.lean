@@ -41,7 +41,11 @@ def allowed : Directive → Bool
   | .label _ => true
   | .instr (.regular _ _ op) => match op with
     | .mov .. | .lea .. | .push .. | .add .. | .sub .. | .cmp .. | .and .. | .xor .. | .shl .. | .shr .. | .ror ..
-    | .rol .. | .bswap .. | .jcc .. | .jmp .. | .ret | .nop .. => true
+    | .rol .. | .bswap .. | .jcc .. | .jmp .. | .ret | .nop .. | .test .. => true
+    | _ => false
+  | .instr (.avx _ _ op) => match op with
+    | .movdqu .. | .movdqa .. | .padd .. | .pshufb .. | .pshufd .. | .palignr .. | .pblendw .. | .sha256rnds2 ..
+    | .sha256msg1 .. | .sha256msg2 .. => true
     | _ => false
   | _ => false
 

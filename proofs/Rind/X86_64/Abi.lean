@@ -70,6 +70,8 @@ axiom sysv_x86_64_call.sha256 {α} [abi.Layout α] {c : kraken.Call α} :
     Sha256Linked c → kraken.Sound c
 axiom sysv_x86_64_call.sha512 {α} [abi.Layout α] {c : kraken.Call α} :
     Sha512Linked c → kraken.Sound c
+axiom sysv_x86_64_call.sha256shaext {α} [abi.Layout α] {c : kraken.Block α} :
+    Sha256ShaextLinked c → c.Sound
 
 axiom sysv_x86_64_call.argon2 {α} {c : abi.Call I α} :
     Argon2Linked c → abi.Sound c
