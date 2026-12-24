@@ -26,6 +26,7 @@ from lean_foundations import (
     lean_path,
     lineages,
     of_environment,
+    quoted_axioms,
     reviewed_modules,
     signature,
     translated,
@@ -104,8 +105,7 @@ def hol_axioms():
 
 def audited_axioms(entries=None, changed=None):
     """Resolve upstream contracts by module and exact allowed name, even in mixed files."""
-    admin = Path(__file__).resolve().parent
-    allowed = load_allowed(admin.parent / "proofs/allowed-axioms.jsonl")
+    allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
     entries = hol_axioms() if entries is None else entries
     if changed is None:
         changed, _ = changed_files((ROOT / "thirdparty/s2n-bignum/RIND.md").read_text())
@@ -118,17 +118,7 @@ def audited_axioms(entries=None, changed=None):
         # changes, or code rind rewrites after the proof.
         if not (entry.get("rind") or entry.get("peephole") or forked(entry, changed)):
             audited.add((("Rind", name[1].capitalize(), "Generated", entry.get("module", "S2nBignum")), name))
-    quotes = subprocess.check_output([sys.executable, admin / "proof-quotes", "list"], text=True)
-    for line in quotes.splitlines():
-        source, file, leaf = line.split()
-        if source not in {"fiat-crypto", "vale", "saw", "nsym"}:
-            raise ValueError(f"unknown quote source {source}")
-        module = ("Rind", *file.removesuffix(".lean").split("/"))
-        # The ledger requires a unique declaration in that file. Refuse
-        # ambiguous short names even across files in the same translation.
-        name, = (n for n in allowed if n[:2] == ("rind", module[1].lower()) and n[-1] == leaf)
-        audited.add((module, name))
-    return audited
+    return audited | quoted_axioms().keys()
 
 
 def source_file(module):
@@ -288,6 +278,13 @@ class Graph:
                 return parent
         return name
 
+    def unsignable(self, name):
+        """Why no signature can cover `name`, judged by its kind and what it names."""
+        owner, _, _, (kind, _) = self.contents[name]
+        uses = {format_name(dep) for _, _, types, bodies in self.declarations[name] for dep in (*types, *bodies)
+                if not any(translated(module) for module, *_ in self.declarations[dep])}
+        return unsignable(format_name(owner), format_name(name), kind, uses)
+
     def record(self, name):
         """What the maintainer signs of a declaration, and its key: the digest
         and size of all it rests on, and its own source."""
@@ -308,20 +305,24 @@ class Graph:
                 return text
 
             signed = sorted(shared([n, self.contents[n][3]]) for n in closure)
-            rust = checksum(rust_binding(name)) if kind == "axiom" and name in hol_axioms() else None
+            source = source_text(self.sources, owner, self.shown[name])
+            # No Lean term holds what an upstream theorem's axiom speaks for: its
+            # Rust, and the theorem, which a quoted axiom's docstring states.
+            quoted = (owner, name) in quoted_axioms()
+            rust = checksum(rust_binding(name)) if quoted or kind == "axiom" and name in hol_axioms() else None
             spans = defaultdict(list)
             for n in closure:
                 module, span, *_ = self.contents[n]
-                if span and format_name(module) not in VENDORED_UPSTREAM and not unsignable(module):
+                if span and format_name(module) not in VENDORED_UPSTREAM and not self.unsignable(n):
                     spans[module].append(span)
             record = {
                 "axiom": kind == "axiom",
                 "lines": sum(source_lines(self.sources, m, at) for m, at in spans.items()),
-                "sha256": checksum([signed, rust]),
-                "source": source_text(self.sources, owner, self.shown[name]),
+                "sha256": checksum([signed, rust, *([source] if quoted else [])]),
+                "source": source,
                 **({"rust": rust} if rust else {}),
             }
-            if refused := sorted({f"{format_name(m)}: {why}" for n in closure if (why := unsignable(m := self.contents[n][0]))}):
+            if refused := sorted({f"{format_name(self.contents[n][0])}: {why}" for n in closure if (why := self.unsignable(n))}):
                 record["refused"] = refused[0]
             elif not record["source"]:
                 record["refused"] = "a declaration with no source to read"
@@ -429,11 +430,14 @@ class Graph:
 
 
 def rust_binding(name):
-    """The Rust a generated HOL Light axiom speaks for: how its manifest binds
-    the theorem, and the file holding the wrapper and its `asm!` block, with
-    every file that one takes assembly or tables from."""
-    entry = hol_axioms()[name]
-    todo, texts = [(ROOT / "rind/src" / "/".join(entry["wrapper"].split("::")[1:-1])).with_suffix(".rs")], {}
+    """The Rust an upstream theorem's axiom speaks for: how HOL Light's manifest
+    binds it, where that generates it, and the file holding the wrapper and its
+    `asm!` block, with every file that one takes assembly or tables from."""
+    if entry := hol_axioms().get(name):
+        start = (ROOT / "rind/src" / "/".join(entry["wrapper"].split("::")[1:-1])).with_suffix(".rs")
+    else:
+        start, = (ROOT / rust for (_, quoted), rust in quoted_axioms().items() if quoted == name)
+    todo, texts = [start], {}
     while todo:
         path = todo.pop()
         shown = path.relative_to(ROOT).as_posix()
@@ -447,9 +451,11 @@ def rust_binding(name):
 def taken_files(path, text):
     """The files a Rust file's `include!`s and foreign `asm!` symbols name."""
     for symbol in re.findall(r"\bsym\s+(\w+(?:::\w+)+)", text):
-        if not (sibling := re.fullmatch(r"super::(\w+)::\w+", symbol)):
+        first, *modules, _ = symbol.split("::")
+        root = {"crate": ROOT / "rind/src", "super": path.parent, "vg": path.parent / "vg"}.get(first)
+        if not (root and modules and (file := root.joinpath(*modules).with_suffix(".rs")).is_file()):
             raise ValueError(f"{path}: cannot tell which file holds {symbol}")
-        yield path.with_name(f"{sibling[1]}.rs")
+        yield file
     for include in re.finditer(r"\binclude(?:_str|_bytes)?!\s*\(\s*", text):
         # A macro names a file by its argument, which the invocations spell out.
         argument = re.compile(r'"([^"]+)"|concat!\(\s*"([^"]*)",\s*stringify!\(\$\w+\),\s*"([^"]*)"\s*\)').match(text, include.end())

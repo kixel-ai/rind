@@ -240,16 +240,16 @@ end
 #guard !armAgrees AArch64.code (e := "aead_key") (room := fun _ => 16)
 /-- The drop of an AEAD key, whose first byte's low bit is clear for AES-GCM. -/
 def aeadDrop : String := "<rind::aead::Inner as core::ops::drop::Drop>::drop"
--- tbz for tbnz, of bit 1, of w9, past the length its target sets, and backwards.
-#guard !armSet "aead_key" [(5, 0x360001c8)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(5, 0x370801c8)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(5, 0x370001c9)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(5, 0x37000208)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(5, 0x3707ffe8)] (fn := aeadDrop)
+-- tbz for tbnz, of bit 1, of w9, to one word past its target, and backwards.
+#guard !armSet "aead_key" [(1, 0x360002a8)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(1, 0x370802a8)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(1, 0x370002a9)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(1, 0x370002c8)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(1, 0x3707ffe8)] (fn := aeadDrop)
 -- b.ne for b.eq, cmp w8, #3, and the tag's next byte.
-#guard !armSet "aead_key" [(8, 0x54000161)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(7, 0x71000d1f)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(6, 0x39478668)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(4, 0x54000241)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(3, 0x71000d1f)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(2, 0x39478408)] (fn := aeadDrop)
 -- The table's wipe and its `__rust_dealloc` each gone, and the two in the other order.
 #guard !armSet "aead_key" [(14, 0x910003fd)] (·.drop 1) (fn := aeadDrop)
 #guard !armSet "aead_key" [(18, 0x910003fd)] (fun rs => rs.take 1 ++ rs.drop 2) (fn := aeadDrop)
@@ -423,20 +423,22 @@ end
 
 #guard ["aead_key", "hpke_sender", "argon2_secret", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
   "boxed_rsa_key_pair", "box_encapsulation_key_xwing", "box_decapsulation_key_xwing"].all fun e => x86Edit e id
--- An AEAD key released where its first byte says it is not AES-GCM's.
-#guard !x86Set "aead_key" (.cmp .rdi 0 0) [.cmp .rdi 0 1] (fn := (X86_64.dropOf "rind::aead::Inner" 0).name)
-#guard !x86Set "aead_key" (.je (.here 4)) [.jne (.here 4)] (fn := (X86_64.dropOf "rind::aead::Inner" 0).name)
+/-- An AEAD key's drop with the instructions `a` replaced by `b`. -/
+def x86Aead (a : X86_64.Op) (b : List X86_64.Op) : Bool := x86Set "aead_key" a b (fn := (X86_64.dropOf "rind::aead::Inner" 0).name)
+-- An AEAD key's table freed where its first byte says it is not AES-GCM's.
+#guard !x86Aead (.cmp .rdi 0 0) [.cmp .rdi 0 1]
 -- The table's tags compared with others and tested backwards, and one arm's wipe, its test for null and its `__rust_dealloc` gone.
-#guard !x86Set "aead_key" (.cmp .rdi 384 5) [.cmp .rdi 384 4] (fn := X86_64.release.name)
-#guard !x86Set "aead_key" (.cmp .rdi 320 0) [.cmp .rdi 321 0] (fn := X86_64.release.name)
-#guard !x86Set "aead_key" (.jne (.here 4)) [.je (.here 4)] (fn := X86_64.release.name)
-#guard !x86Set "aead_key" (.call X86_64.sse2) [] (fn := X86_64.release.name)
-#guard !x86Set "aead_key" (.testq .rbx) [] (fn := X86_64.release.name)
-#guard !x86Set "aead_key" (.jmpGot X86_64.dealloc) [.ret] (fn := X86_64.release.name)
+#guard !x86Aead (.cmp .rdi 448 5) [.cmp .rdi 448 4]
+#guard !x86Aead (.cmp .rdi 384 0) [.cmp .rdi 385 0]
+#guard !x86Aead (.jne (.here 3)) [.je (.here 3)]
+#guard !x86Aead (.je (.here 3)) [.jne (.here 3)]
+#guard !x86Aead (.call X86_64.sse2) []
+#guard !x86Aead (.testq .rbx) []
+#guard !x86Aead (.callGot X86_64.dealloc) []
 -- ML-DSA's polynomials: a count not shifted, the pointer for it, and no test that it is not zero.
 #guard !x86Set "ml_dsa_key_pair_44" (.shl .r14) [] (fn := X86_64.polysFree)
-#guard !x86Set "ml_dsa_key_pair_44" (.mov .r14 .r12) [.mov .r14 .rbx] (fn := X86_64.polysFree)
-#guard !x86Set "ml_dsa_key_pair_44" (.testq .r12) [.testq .rbx] (fn := X86_64.polysFree)
+#guard !x86Set "ml_dsa_key_pair_44" (.mov .r14 .r15) [.mov .r14 .rbx] (fn := X86_64.polysFree)
+#guard !x86Set "ml_dsa_key_pair_44" (.testq .r15) [.testq .rbx] (fn := X86_64.polysFree)
 -- The box of an X-Wing key leaked where its pointer is set, and freed with its key's block still live.
 #guard !x86Set "box_decapsulation_key_xwing" (.je (.here 0)) [.jne (.here 0)]
 #guard !x86Edit "box_decapsulation_key_xwing" (·.filter fun op => !(op matches .call _))
@@ -610,11 +612,13 @@ def x86Key : String := "drop_hpke_private_key"
 #guard !x86Hpke x86Key (x86Ops (.ja (.far 4)) [.jbe (.far 4)])
 #guard !x86Hpke x86Key (x86Ops (.jbe (.here 5)) [.ja (.here 5)])
 #guard !x86Hpke x86Key (x86Ops (.callGot hpkePrivate) [])
--- The first table for the second, an entry for another key's drop, and more stack than `Env.stack` allows.
+-- The first table for the second, and an entry for another key's drop.
 #guard !x86Hpke x86Key (x86Ops (.table 16) [.table 0])
 #guard !x86Hpke x86Key fun f => { f with tables := f.tables.map fun (off, ls) => (off, ls.map fun l => if l = 0 then 1 else l) }
-#guard !x86Hpke x86Key (d := 4) fun f => { f with body := .push .rax :: .push .rax :: f.body.flatMap fun
-  | .pop .rbx => [.pop .rbx, .free, .free] | op => [op] }
+-- Two more quadwords of stack, which keep it aligned, and more than `Env.stack` allows.
+def x86Deeper (n : Nat) : Bool := x86Hpke x86Key (d := 4) fun f => { f with body := .replicate n (.push .rax) ++ f.body.flatMap fun
+  | .pop .rbx => .pop .rbx :: .replicate n .free | op => [op] }
+#guard x86Deeper 2 ∧ !x86Deeper 20
 
 def x86Pair (t : Nat) (f : X86_64.Fun → X86_64.Fun := id) : Bool :=
   x86_64Enums.any fun e => (e.variants.find? fun v => v.lo ≤ t ∧ t ≤ v.hi).any fun v =>

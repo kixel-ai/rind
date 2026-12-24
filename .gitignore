@@ -402,6 +402,7 @@ proofs/Rind/Aarch64/Sha3.lean
 proofs/Rind/Aarch64/P256.lean
 proofs/Rind/Aarch64/P256Agreement.lean
 proofs/Rind/Aarch64/P256AgreementKeyLoad.lean
+proofs/Rind/Aarch64/P256Hacl.lean
 proofs/Rind/Aarch64/EcdsaDispatch.lean
 proofs/Rind/Aarch64/Naf.lean
 proofs/Rind/Aarch64/P256Ecdsa.lean
@@ -535,6 +536,7 @@ proofs/Rind/Armv7/P256Base.lean
 proofs/Rind/Armv7/P256.lean
 proofs/Rind/Armv7/P256Agreement.lean
 proofs/Rind/Armv7/P256AgreementKeyLoad.lean
+proofs/Rind/Armv7/P256Hacl.lean
 proofs/Rind/Armv7/EcdsaDispatch.lean
 proofs/Rind/Armv7/P256Ecdsa.lean
 proofs/Rind/Armv7/P256Signature.lean
