@@ -32,7 +32,7 @@ def result (x y : Argon2Block) (out : Option Argon2Block) :=
 /-- Execution of the byte-checked entry point, including all four row
 pairs, all four column pairs and the scalar rider's save area. -/
 theorem correct {sha x y out s} (h : Layout sha x y out s) :
-    ∃ tr t, Exec I (prog sha) s tr t ∧ (invocation sha x y out).frame s t ∧
+    ∃ tr t, Exec I (prog sha) s tr t ∧ Kept sha s t ∧
       bytes t.vg.mem (s.vg.gpr .x0) (result x y out) := by
   let p := params sha s
   let m := stage sha s
@@ -52,9 +52,9 @@ theorem correct {sha x y out s} (h : Layout sha x y out s) :
     rw [mv]
     exact ⟨cv, hu, complete db, complete df, fun i hi => False.elim (by omega)⟩
   obtain ⟨w, ew, cw, hw, _, _, dw⟩ := four _ (column_body p hp sha m _ _) hv
-  obtain ⟨t, et, mt, sp, fp, cal⟩ := restore h cw hw
+  obtain ⟨t, et, mt, sp, fp, cal, dit⟩ := restore h cw hw
   obtain ⟨tr, e⟩ := (block ea).seq (eu.seq ((block ev).seq (ew.seq (block et))))
-  refine ⟨tr, t, e, ⟨preserved_abi sp cal, fp, ?_⟩, ?_⟩
+  refine ⟨tr, t, e, ⟨preserved_abi sp cal, fp, dit, ?_⟩, ?_⟩
   · intro a ha
     have hs := ha (stack sha s) (by simp [stack])
     rw [mt, hw a (ha _ (by simp [p, params])) (fun e => hs (inside sha s a (.inl e)))

@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Generated.RsaMont
+public import Rind.Aarch64.RsaMontBridge
 public import Rind.Aarch64.S2nRsa
 public import Rind.RsaLemmas
 @[expose] public section
@@ -52,8 +52,8 @@ theorem mul_mont_spec (z x y m : Slice U64) (n0 : U64)
     simp at h
   have hc : Nat.Coprime (2 ^ (64 * z.length)) (wordsNat m.val) :=
     Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
-  refine WP.spec_mono (mul_mont_spec_generated z x y m n0 (hx.trans hm.symm)
-    (hy.trans hm.symm) hm.symm (by omega) (by omega) hn0) ?_
+  refine WP.spec_mono (montCall.mul_mont z x y m n0 hm.symm (hx.trans hm.symm)
+    (hy.trans hm.symm) (by omega) (by omega) hn0) ?_
   intro r h
   refine ⟨h.1, fun hs i hi => ?_⟩
   rw [hm] at h
