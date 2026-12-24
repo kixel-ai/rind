@@ -49,6 +49,7 @@ public import RindIsa.X86_64.GhashSsse3
 public import RindIsa.X86_64.KeccakPermute
 public import RindIsa.X86_64.KeccakLanes
 public import RindIsa.X86_64.Sha1
+public import RindIsa.X86_64.Sha1Ssse3
 public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
@@ -365,6 +366,8 @@ def proven : List Proven :=
      statics := [] },
    { path := "rind::low::x86_64::sha1::sha1_block_data_order_nohw", prog := Sha1.prog, ret := repRet,
      statics := [] },
+   { path := "rind::low::x86_64::sha1::sha1_block_data_order_ssse3", prog := Sha1Ssse3.prog, ret := repRet,
+     statics := [(Sha1Ssse3.tableName, "rind::low::x86_64::sha1::K_XX_XX", Sha1Ssse3.table)] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_nohw", prog := Sha2.prog .scalar256,
      ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_ssse3", prog := Sha2.prog .ssse3,
