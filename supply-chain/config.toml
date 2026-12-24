@@ -56,6 +56,10 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
+[policy.rind-loom]
+criteria = []
+dev-criteria = []
+
 [policy.rind-object-store]
 audit-as-crates-io = false
 criteria = []

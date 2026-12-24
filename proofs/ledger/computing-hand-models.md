@@ -23,7 +23,6 @@ Hand models that compute on data, in modules whose other definitions do not. Eac
 Whole files:
 
 - [`Rind/Portable/Compare.lean`](../Rind/Portable/Compare.lean)
-- [`Rind/ReuseCache.lean`](../Rind/ReuseCache.lean)
 - [`Rind/X86_64/AesGcmModel.lean`](../Rind/X86_64/AesGcmModel.lean)
 - [`Rind/X86_64/HkdfExpand.lean`](../Rind/X86_64/HkdfExpand.lean)
 - [`Rind/X86_64/KemModel.lean`](../Rind/X86_64/KemModel.lean)

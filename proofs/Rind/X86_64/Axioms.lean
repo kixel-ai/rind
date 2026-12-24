@@ -277,11 +277,11 @@ verification use the AVX2 probe in `RunsSha3`. Its result selects the AVX2
 routines or portable Rust in natural order. Key generation rests on SHA-3's
 axioms and those routines' in `Rind.X86_64.MlDsaRoutines`, `Mcdt::enter`
 returning, and `IsSet`; its key pair API also on the entry guard returning,
-on `Rind.ReuseCache`'s hand model of the expansion cache, and the `Params` impl's `keygen` (`IsKeygen`), which the macro
+on `Rind.ReuseCache`'s contract for the expansion cache, and the `Params` impl's `keygen` (`IsKeygen`), which the macro
 `Rind.X86_64.MlDsaApi` quotes writes. The random draw `KeyPair::generate`
 expands is a hypothesis, outside the functional spec. Verification rests
-also on SHA-3's axioms and on `Rind.ReuseCache`'s hand model of the key's
-expansion cache, requires any cached expansion to match the key
+also on SHA-3's axioms and on `Rind.ReuseCache`'s contract for the key's
+expansion cache, requires that cache to keep only the key's expansion
 (`Owned`), which loading the key establishes, and takes as hypotheses, which no axiom states,
 that the entry guard and
 `Mcdt::enter`, which sets the MXCSR mitigation, return, and what the
