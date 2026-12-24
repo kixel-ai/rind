@@ -347,6 +347,9 @@ fi
 if [[ -n $changed && $(uname -sm) != "Linux x86_64" ]] && due kraken; then
     skipped+=("the Kraken encoding and rejection checks (need Linux on x86_64)")
 fi
+if [[ -n $changed && -n ${RIND_WINDOWS_SHELL:-} ]] && due apple; then
+    skipped+=("the Apple build's bytes (admin/apple-bytes needs Linux or macOS)")
+fi
 # cake_lpr, which checks `bv_decide`'s certificates, for the runs that do:
 # Linux has it in the prove and vg shells, so its absence there fails at once;
 # elsewhere the run names the check as not run at its end. Kept apart from
@@ -825,7 +828,8 @@ start_lean_budget() {
 # one at a time, and on Linux a second beside it while `admin/memory-budget
 # --lean-slot` finds both memory-capped and room for all they may still use.
 # `lean.lock` is slot one, the only lock scripts from before slot two take, so
-# old and new checkouts together never run more than two. Skipped in CI so
+# old and new checkouts together never run more than two. Of the runs waiting,
+# only the one that holds `lean-queue.lock` tries slot two. Skipped in CI so
 # same-run jobs on shared runner slices do not stall behind `lean` and hit
 # timeout-minutes.
 #
@@ -849,8 +853,9 @@ hold_lean_host() {
         # `nix develop` sets no cap, and `quest gate` leaves the scope
         # `sh/subshell.sh` capped. Without one, this run waits to run alone.
         cap_gate_scope || true
-        # It locks this shell's descriptors, which keep the lock once it exits.
-        slot=$(python3 "$root/admin/memory-budget" --lean-slot "$first" "$second" "$$" --wait-seconds "$wait_seconds")
+        # It locks this shell's descriptors, which keep the lock once it exits,
+        # and the queue's, which only it has open, so its exit frees that one.
+        slot=$(python3 "$root/admin/memory-budget" --lean-slot "$first" "$second" 3 "$$" --wait-seconds "$wait_seconds" 3>"$locks/lean-queue.lock")
         if [[ $slot == 1 ]]; then
             exec {second}>&-
         else
@@ -3369,6 +3374,13 @@ lean) if due dalek; then artifact_cache; fi ;;
 esac
 if [[ -z $only || $only == bytes ]]; then
     bytes
+fi
+# Before the proofs, which take far longer. `bytes` checks it for a full run.
+if [[ -n $changed && -z ${RIND_WINDOWS_SHELL:-} ]] && due apple; then
+    echo "admin/prove: comparing the Apple build's proven routines with the Linux build's" >&2
+    hold scratch
+    admin/apple-bytes check
+    release scratch
 fi
 if [[ -z $only || $only == hol-light ]]; then
     hol_light
