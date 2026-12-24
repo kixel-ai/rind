@@ -161,12 +161,11 @@ class Call:
     uninitialized buffer the function gives back, `("word", parameter, i)` for 64-bit
     word `i` of a 16-byte block, or `("imm", expression)`. A call on Kraken also gives the
     `("static", words, align)` that each symbol names, or that a register brings an
-    inline block. `fields` gives the
-    description's other fields, whose names differ by target. `result` is the
-    register that a call writing no buffer returns. `run` names the `CallDesc`
-    definition that says how `program` runs. `lengths` bounds slices, by name,
-    where Rust's own bound on each leaves too little room for them all, and
-    `premises` are what the function asserts before the call."""
+    inline block. `fields` gives the description's other fields, whose names differ
+    by target. `result` is the register that a call writing no buffer returns. `run`
+    names the `CallDesc` definition that says how `program` runs. `lengths` bounds
+    slices, by name, where Rust's own bound on each leaves too little room for them
+    all, and `premises` are what the function asserts before the call."""
 
     SCALARS = {"i32": ("I32", 4), "u8": ("U8", 1), "u32": ("U32", 4), "u64": ("U64", 8)}
     # Each constructor and the type of its calls. aarch64's `release` runs the words of the release build,
