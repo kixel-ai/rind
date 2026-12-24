@@ -16,7 +16,7 @@ def Bounded (n : Nat) (bound : Int) (x : Nat → Int) := ∀ k < 256*n, |x k| �
 
 structure Pre (n : Nat) (s : S) : Prop where
   rd : s.vg.rd = [src s n .x1, src s n .x2]
-  wr : s.vg.wr = [out s]
+  wr : out s ∈ s.vg.wr
   sepA : (src s n .x1).Disjoint (out s)
   sepB : (src s n .x2).Disjoint (out s)
   a : Bounded n 8380416 (input s .x1)
@@ -190,8 +190,8 @@ theorem step {s u : S} {n i : Nat} (h : Pre n s) (hn : n ≤ 7) (pos : 0 < n) (h
   obtain ⟨w, ew, fw, aw, bw, red⟩ := reduce_run v
   obtain ⟨fr, mm, c, d, q, r⟩ := f.trans fw
   have wr : InRegions w.vg.wr (w.vg.gpr .x0) 64 := by
-    rw [fr.wr, inv.frame.wr, h.wr, c, inv.c]
-    exact InRegions.sub (n := 1024) ⟨_, List.mem_cons_self, Region.contains_self _ _⟩ _ _ (by omega)
+    rw [fr.wr, inv.frame.wr, c, inv.c]
+    exact InRegions.sub (n := 1024) ⟨_, h.wr, Region.contains_self _ _⟩ _ _ (by omega)
   obtain ⟨y, ey, fy, my, cy, ay, by', dy, qy, ry⟩ := store_run w wr
   obtain ⟨t, et⟩ := ((e.append ew).append ey)
   have ⟨_, _, _, _, qv, rv⟩ := f
@@ -246,7 +246,7 @@ theorem witness (n : Nat) (hn : n ≤ 7) : ∃ s, Pre n s := by
     change (x - 1024).toNat + 1 ≤ 1024*n at hx
     change (x - 0).toNat + 1 ≤ 1024 at hy
     bv_omega
-  refine ⟨s, rfl, rfl, sep, sep, ?_, ?_⟩ <;> intro k _ <;>
+  refine ⟨s, rfl, List.mem_cons_self, sep, sep, ?_, ?_⟩ <;> intro k _ <;>
     simp only [input, coeff, Mem.read, s] <;> decide
 
 /-- The registered widths specialize this proof. Their taint checks

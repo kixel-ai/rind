@@ -20,6 +20,22 @@ open ArmPilot ArmPilot.Routine VG rind.spec
 
 abbrev W := BitVec 32
 
+/-- The 16-byte frame saves x29 and x30. The routine reads the digest, input
+and table before its only stores, the final digest, so each need only be
+separate from the frame. -/
+structure Pre (a : Machine) (table : Addr) : Prop where
+  positive : 0 < (a.x 2).toNat
+  size : 64 * (a.x 2).toNat < 2^64
+  align : a.sp.toNat % 16 = 0
+  stateFrame : sha1.Apart (a.x 0) 20 (a.sp - 16) 16
+  dataFrame : sha1.Apart (a.x 1) (64 * (a.x 2).toNat) (a.sp - 16) 16
+  tableFrame : sha1.Apart table 64 (a.sp - 16) 16
+  table : (elements table 4 16).map (fun q => readLE a.mem q 4) = constants
+
+/-- Only the digest and the callee's stack frame may change. -/
+def writable (a : Machine) (p : Addr) : Bool :=
+  (p - a.x 0).toNat < 20 || (p - (a.sp - 16)).toNat < 16
+
 /-- The only branch is CBNZ at word 110, back to word 9. The four remaining
 words include the return. -/
 def fetches (a : Machine) : List Addr :=

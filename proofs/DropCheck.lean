@@ -1,11 +1,12 @@
-import Rind.Drop.Aarch64Code
-import Rind.Drop.X86_64Code
+import Rind.Drop.Aarch64Tagged
+import Rind.Drop.X86_64Tagged
 import Kraken.X64.Parser
 
-/-! Check that the machine code the release drop theorems are about is the
-release build's, `lean --run DropCheck.lean <llvm tools> <aarch64> <x86_64>`
-from the two files `admin/drop-glue`'s `code` mode wrote. Then check what
-`Fun.encode` says each x86_64 instruction's bytes are: LLVM disassembles them
+/-! Check that the release drop theorems are about the release build,
+`lean --run DropCheck.lean <llvm tools> <aarch64> <x86_64>` from the two files
+`admin/drop-glue`'s `code` mode wrote: that every drop it exports has a proven
+certificate for its size, and that the machine code is the proven one. Then
+check what `Fun.encode` says each x86_64 instruction's bytes are: LLVM disassembles them
 and Kraken's parser reads the text back. Sail decodes AArch64's words itself. -/
 
 open Rind.Drop
@@ -16,21 +17,30 @@ def listing (name : String) (bytes : List Nat) (relocs : List (Nat × String × 
   (name, (List.range ((hex.length + 15) / 16)).map (fun i => "text " ++ String.join ((hex.drop (16 * i)).take 16)) ++
     relocs.map fun (off, kind, addend, sym) => s!"reloc {off} {kind} {addend} {sym}")
 
-def armProven : List (String × List String) := AArch64.code.map fun f =>
+/-- What the certificates say each drop and accessor is of, in no order. -/
+def certified (more : List String) (glues : List Glue) (enums : List Enum) : String × List String :=
+  ("header", (more ++ glues.map (fun g => s!"drop {g.name} {g.size} {g.wipes.str}") ++ enums.flatMap fun e =>
+    s!"drop {e.name} {e.size} whole" :: e.variants.map fun v => s!"variant {e.name} {v.name} {v.size} {v.wipes.str}").mergeSort)
+
+def armProven : List (String × List String) := certified [] aarch64 aarch64Enums :: AArch64.all.flatMap fun f =>
   listing f.name (f.words.flatMap fun w => (List.range 4).map fun i => w / 256 ^ i % 256)
-    (f.relocs.map fun r => (r.off, r.type, r.addend, r.sym))
+    (f.relocs.map fun r => (r.off, r.type, r.addend, r.sym)) ::
+  if f.table.isEmpty then [] else [listing f.data f.table []]
 
 /-- `avx` is the mask of the feature bits the AVX2 wipe needs. -/
-def x86Proven : List (String × List String) := ("header", [s!"avx {X86_64.avxBits.toNat}"]) :: X86_64.code.map fun f =>
-  match f.encode with
-  | some (bytes, rels) => listing f.name bytes (rels.map fun r => (r.off, r.kind, -4, r.sym))
-  | none => (f.name, ["no encoding"])
+def x86Proven : List (String × List String) :=
+  certified [s!"avx {X86_64.avxBits.toNat}"] x86_64 x86_64Enums :: X86_64.all.flatMap fun f =>
+    let relocs := List.map fun r : X86_64.Reloc => (r.off, r.kind, r.addend, r.sym)
+    match f.encode, f.entries with
+    | some (bytes, rels), some entries => listing f.name bytes (relocs rels) ::
+      if entries.isEmpty then [] else [listing (X86_64.data f.name) (.replicate (4 * entries.length) 0) (relocs entries)]
+    | _, _ => [(f.name, ["no encoding"])]
 
-/-- The functions of a file, and as `header` what comes before the first. -/
+/-- The functions of a file, and as `header` what comes before the first, in no order. -/
 def functions (lines : List String) : List (String × List String) :=
   let (last, done) := lines.foldl (init := (("header", []), [])) fun ((name, body), done) line =>
     if line.startsWith "function " then (((line.drop 9).toString, []), (name, body) :: done) else ((name, body ++ [line]), done)
-  (last :: done).reverse
+  (last :: done).reverse.map fun (name, body) => (name, if name = "header" then body.mergeSort else body)
 
 /-- What is wrong with the release build's functions, which must hold each proven one once. -/
 def mismatches (proven release : List (String × List String)) : List String :=
@@ -44,9 +54,22 @@ def mismatches (proven release : List (String × List String)) : List String :=
 def altered (n : Nat) (f : String → String) : List (String × List String) → List (String × List String) :=
   List.map fun (name, body) => (name, body.modify n f)
 
-#guard AArch64.code.length > AArch64.entries.length ∧ X86_64.code.length > X86_64.entries.length
+-- Every certificate is one of `drops`, `drops_hpke` and `drops_enum`.
+#guard aarch64.all fun g => g.name == "hpke_private_key" || AArch64.entries.any (·.glue == g.name)
+#guard x86_64.all fun g => g.name == "hpke_private_key" || X86_64.entries.any (·.glue == g.name)
+#guard [aarch64, x86_64].all fun gs => gs.length = 75 ∧ (gs.map (·.name)).Nodup
+#guard (AArch64.all.map (·.name)).Nodup ∧ (X86_64.all.map (·.name)).Nodup
 #guard mismatches armProven armProven = [] ∧ mismatches x86Proven x86Proven = []
-#guard functions (["avx 768", "function a", "text 00", "function b"]) = [("header", ["avx 768"]), ("a", ["text 00"]), ("b", [])]
+#guard functions (["drop b", "avx 768", "function a", "text 00", "function b"]) = [("header", ["avx 768", "drop b"]), ("a", ["text 00"]), ("b", [])]
+-- A drop of another size, one with no certificate, and one that is not whole.
+#guard mismatches armProven (altered 0 (·.replace "drop aead_key 512" "drop aead_key 520") armProven) ≠ [] ∧
+  mismatches armProven (armProven.map fun (name, body) => (name, if name = "header" then body ++ ["drop other 8 whole"] else body)) ≠ [] ∧
+  mismatches armProven (altered 0 (·.replace "whole" "block") armProven) ≠ []
+-- A jump table's entry.
+#guard (armProven.find? (·.1 = ".rodata.drop_key_pair")).map (·.2) = some ["text 1b1b1b3c385c1f430000090912120000", "text 090912"]
+#guard mismatches armProven (altered 0 (·.replace "1b1b1b3c" "1b1b1b3d") armProven) ≠ []
+#guard mismatches x86Proven (altered 11 (·.replace "PC32 303 drop_key_pair" "PC32 304 drop_key_pair") x86Proven) = [] ∧
+  mismatches x86Proven (altered 8 (·.replace "PC32 303 drop_key_pair" "PC32 304 drop_key_pair") x86Proven) ≠ []
 -- Another byte, another relocation, a missing function, a second one of its name, and an empty file.
 #guard mismatches armProven (altered 0 (·.replace "14" "17") armProven) ≠ []
 #guard mismatches armProven (altered 1 (·.replace "JUMP26 0" "JUMP26 4") armProven) ≠ []
@@ -60,9 +83,9 @@ another size or with another room for its stack. -/
 def armAgrees (code : List AArch64.Fun) (size : Nat → Nat := id) (e : String := "kem_message") (room : Nat → Nat := id) : Bool :=
   (AArch64.entries.find? (·.glue == e)).any fun e => (AArch64.certified e).any fun (_, g) => (code.find? (·.name == e.symbol)).any fun f =>
     (explore (AArch64.step code (AArch64.shape e.glue g.size) (room e.room)) 1000 { fn := f }).any
-      (Glue.found { g with paths := g.paths.map (·.map fun
+      (found (g.paths.map (·.map fun
         | .wipe b o (.const n) => .wipe b o (.const (size n))
-        | other => other) })
+        | other => other)))
 
 /-- Every function that sets the length, rewritten. -/
 def armWith (f : AArch64.Fun → AArch64.Fun) : List AArch64.Fun := AArch64.code.map fun g => if g.words.length = 2 then f g else g
@@ -168,12 +191,15 @@ A value of eight bytes that points to a block of 64, and the code that wipes and
 
 def block : Block := { base := [0], size := .const 64, align := 8 }
 
+/-- A value with those blocks. -/
+def owns (size : Nat) (blocks : List Block := []) : Shape := { size, blocks }
+
 section
 open AArch64
 
 /-- Whether every path of a frame around `body`, with the block's address in
 `x19`, may do what it does and leaves no block. -/
-def armFrees (body : List Item) (sh : Shape := ⟨8, [block]⟩) (null : Bool := true) : Bool :=
+def armFrees (body : List Item) (sh : Shape := owns 8 [block]) (null : Bool := true) : Bool :=
   let f := Fun.of "free" [save2, [ldr 19 0 0], if null then [cbz 19 (body.length + 1)] else [], body, restore2, [ret]]
   (explore (AArch64.step [] sh 32) 100 { fn := f }).isSome
 
@@ -192,21 +218,21 @@ def armFree (n al : Nat) : List Item := join [[mov 0 19], dealloc n al]
 #guard !armFrees (armWipe 65 ++ armFree 64 8)
 #guard !armFrees (armWipe 64 ++ armFree 63 8)
 #guard !armFrees (armWipe 64 ++ armFree 64 16)
-#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with size := .const 65 }]⟩
-#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with align := 16 }]⟩
+#guard !armFrees (armWipe 64 ++ armFree 64 8) (owns 8 [{ block with size := .const 65 }])
+#guard !armFrees (armWipe 64 ++ armFree 64 8) (owns 8 [{ block with align := 16 }])
 -- Freed at a byte past its start, and the value itself freed.
 #guard !armFrees (armWipe 64 ++ join [[0x91000660], dealloc 64 8])
 #guard !armFrees (armWipe 64 ++ join [[mov 0 0], dealloc 64 8])
 -- Without the test of a pointer that may be null, and with one that leaves a block that cannot be.
 #guard !armFrees (armWipe 64 ++ armFree 64 8) (null := false)
-#guard armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with null := false }]⟩ (null := false)
-#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with null := false }]⟩
+#guard armFrees (armWipe 64 ++ armFree 64 8) (owns 8 [{ block with null := false }]) (null := false)
+#guard !armFrees (armWipe 64 ++ armFree 64 8) (owns 8 [{ block with null := false }])
 -- A block no table lists, one of the two that one does, and a public one, which alone needs no wipe.
-#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, []⟩
-#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨16, [block, { block with base := [8] }]⟩
-#guard armFrees (armFree 64 8) ⟨8, [{ block with «public» := true }]⟩
+#guard !armFrees (armWipe 64 ++ armFree 64 8) (owns 8 [])
+#guard !armFrees (armWipe 64 ++ armFree 64 8) (owns 16 [block, { block with base := [8] }])
+#guard armFrees (armFree 64 8) (owns 8 [{ block with «public» := true }])
 -- A block some values lack by their first byte, which the code does not test.
-#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with tags := [{ off := 0, k := 1, is := true }] }]⟩
+#guard !armFrees (armWipe 64 ++ armFree 64 8) (owns 8 [{ block with tags := [{ off := 0, k := 1, is := true }] }])
 end
 
 #guard ["aead_key", "gcm_key", "hpke_sender", "argon2_secret", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
@@ -243,7 +269,7 @@ def polysDrop : String := "<rind::mid::mldsa::Polys>::free"
 
 def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 2000) (e : String := "kem_message") : Bool :=
   (X86_64.entries.find? (·.glue == e)).any fun e => (X86_64.certified e).any fun (_, g) => (code.find? (·.name == e.symbol)).any fun f =>
-    (explore (X86_64.step code (X86_64.shape e.glue g.size)) fuel { loc := .fn f 0 }).any g.found
+    (explore (X86_64.step code (X86_64.shape e.glue g.size)) fuel { loc := .fn f 0 }).any (found g.paths)
 
 /-- Every function's body but the ones that only tail-call, rewritten. -/
 def x86With (f : List X86_64.Op → List X86_64.Op) : List X86_64.Fun :=
@@ -299,7 +325,7 @@ def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op)
 #guard !x86Set "slh_dsa_sha2_128f" (.mov .rdi .rbx) []
 -- `detect_once` called off the ABI's stack alignment, and with more stack than `Env.stack` allows.
 #guard !x86Edit "slh_dsa_sha2_128f" (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
-#guard !x86Edit "slh_dsa_sha2_128f" (·.flatMap fun | .push .rax => .replicate 15 (.push .rax) | .free => .replicate 15 .free | op => [op])
+#guard !x86Edit "slh_dsa_sha2_128f" (·.flatMap fun | .push .rax => .replicate 19 (.push .rax) | .free => .replicate 19 .free | op => [op])
 -- The caller's registers restored in the wrong order, and one not.
 #guard !x86Edit "slh_dsa_sha2_128f" (·.map fun | .pop .rbx => .pop .r14 | .pop .r14 => .pop .rbx | op => op)
 #guard !x86Set "ed25519" (.pop .rbx) [.free]
@@ -350,7 +376,7 @@ def x86First (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
 -- `detect_once` off the ABI's stack alignment two calls deep, and more stack than `Env.stack` allows.
 #guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name) (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
 #guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name)
-  (·.flatMap fun | .push .rax => .replicate 15 (.push .rax) | .free => .replicate 15 .free | op => [op])
+  (·.flatMap fun | .push .rax => .replicate 19 (.push .rax) | .free => .replicate 19 .free | op => [op])
 
 /-! ### x86_64 heap blocks -/
 
@@ -359,9 +385,9 @@ open X86_64
 
 /-- Whether every path of code that puts the block's address in `%rbx` and runs
 `body` may do what it does and leaves no block. -/
-def x86Frees (body : List Op) (sh : Shape := ⟨8, [block]⟩) (null : Bool := true) : Bool :=
-  let f := ⟨"free", [.push .rbx, .get .rbx .rdi 0] ++ (if null then [.testq .rbx, .je (.here 9)] else []) ++ body ++
-    [.label 9, .pop .rbx, .ret]⟩
+def x86Frees (body : List Op) (sh : Shape := owns 8 [block]) (null : Bool := true) : Bool :=
+  let f : Fun := { name := "free", body := [.push .rbx, .get .rbx .rdi 0] ++ (if null then [.testq .rbx, .je (.here 9)] else []) ++ body ++
+    [.label 9, .pop .rbx, .ret] }
   (explore (X86_64.step [zeroBytes] sh) 100 { loc := .fn f 0 }).isSome
 
 def x86Free (n al : Nat) : List Op := layout n al ++ [.mov .rdi .rbx, .callGot dealloc]
@@ -378,21 +404,21 @@ def x86Free (n al : Nat) : List Op := layout n al ++ [.mov .rdi .rbx, .callGot d
 #guard !x86Frees (wipeAt .rbx 65 ++ x86Free 64 8)
 #guard !x86Frees (wipeAt .rbx 64 ++ x86Free 63 8)
 #guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 16)
-#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with size := .const 65 }]⟩
-#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with align := 16 }]⟩
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (owns 8 [{ block with size := .const 65 }])
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (owns 8 [{ block with align := 16 }])
 -- Freed at a byte past its start, and off the ABI's stack alignment.
 #guard !x86Frees (wipeAt .rbx 64 ++ layout 64 8 ++ [.lea .rdi .rbx 1, .callGot dealloc])
 #guard !x86Frees (wipeAt .rbx 64 ++ [.push .rax] ++ x86Free 64 8 ++ [.free])
 -- Without the test of a pointer that may be null, and with one that leaves a block that cannot be.
 #guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (null := false)
-#guard x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with null := false }]⟩ (null := false)
-#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with null := false }]⟩
+#guard x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (owns 8 [{ block with null := false }]) (null := false)
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (owns 8 [{ block with null := false }])
 -- A block no table lists, one of the two that one does, and a public one, which alone needs no wipe.
-#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, []⟩
-#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨16, [block, { block with base := [8] }]⟩
-#guard x86Frees (x86Free 64 8) ⟨8, [{ block with «public» := true }]⟩
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (owns 8 [])
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (owns 16 [block, { block with base := [8] }])
+#guard x86Frees (x86Free 64 8) (owns 8 [{ block with «public» := true }])
 -- A block some values lack by their first byte, which the code does not test.
-#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with tags := [{ off := 0, k := 1, is := true }] }]⟩
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (owns 8 [{ block with tags := [{ off := 0, k := 1, is := true }] }])
 end
 
 #guard ["aead_key", "hpke_sender", "argon2_secret", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
@@ -422,7 +448,7 @@ end
 /-- Whether the Ed25519 accessor's paths find its variant, changed as `f` says, in other code. -/
 def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk) : Bool :=
   aarch64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v => let (e, v) := f e v
-    (explore (AArch64.step [] ⟨e.size, []⟩ 0) 8 { fn := { name := "", words } }).any (v.found e)
+    (explore (AArch64.step [] (owns e.size) 0) 8 { fn := { name := "", words } }).any (v.found e)
 
 #guard armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
 -- cmp w8, #4, and cmp w8, #259, whose low byte is 3.
@@ -451,7 +477,7 @@ def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk
 
 def x86Finds (body : List X86_64.Op) (size : Nat → Nat := id) : Bool :=
   x86_64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v =>
-    (explore (X86_64.step [] ⟨size e.size, []⟩) 10 { loc := .fn ⟨"", body⟩ 0 }).any (v.found e)
+    (explore (X86_64.step [] (owns (size e.size))) 10 { loc := .fn { name := "", body } 0 }).any (v.found e)
 
 #guard x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 -- Another tag, another payload, one not of the value, and a tag past the value.
@@ -471,14 +497,153 @@ def x86Finds (body : List X86_64.Op) (size : Nat → Nat := id) : Bool :=
 #guard !x86Finds [.imm .rbx 0, .zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 #guard !x86Finds [.push .rbx, .zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 
+/-! ### Tags, static tables and jump tables -/
+
+/-- Whether an HPKE private key's paths under two tags are still the
+certificate's, in the code changed by `f` where its name is `fn`, with other
+static tables or less stack. -/
+def armHpke (fn : String := "") (f : AArch64.Fun → AArch64.Fun := id) (d := 1) (e := 4)
+    (tables : List (Base × String) → List (Base × String) := id) (room := 128) : Bool :=
+  let code := AArch64.hpkeCode.map fun g => if g.name = fn then f g else g
+  let sh := AArch64.hpkeKeyShape d e
+  code.head?.any fun g => (explore (AArch64.step code { sh with tables := tables sh.tables } room) 4000 { fn := g }).any (found (hpkePaths aarch64 d e))
+
+/-- The same with the words at some places replaced. -/
+def armWords (words : List (Nat × Nat)) (f : AArch64.Fun) : AArch64.Fun := { f with words := words.foldl (fun ws (i, w) => ws.set i w) f.words }
+
+def armOther (e : String) : String := ((AArch64.entries.find? (·.glue == e)).map (·.symbol)).getD ""
+
+#guard armHpke ∧ armHpke (d := 0) (e := 0) ∧ armHpke (d := 4) (e := 2)
+#guard !armHpke (room := 112)
+-- Another box's `free` in a half's table, the two halves' the other way around, no table, and one 8 bytes on.
+#guard !armHpke (tables := (·.modify 0 fun (b, _) => (b, armOther "box_decapsulation_key_ml_kem768")))
+#guard !armHpke (tables := fun | [(a, f), (b, g)] => [(a, g), (b, f)] | t => t)
+#guard !armHpke (tables := fun _ => [])
+#guard !armHpke (tables := (·.modify 0 fun (b, f) => (b.map (· + 8), f)))
+-- In the `free` of a half: the table's second word, the box 16 bytes on, br x8 and x0, blr x1, ret and ret x1.
+-- The key's own drop calls X-Wing's for every KEM, as LLVM merged them.
+def armFreeFn : String := private' "rind::high::kem::XWing"
+#guard armHpke armFreeFn (armWords [])
+#guard !armHpke armFreeFn (armWords [(1, 0xf9400501)])
+#guard !armHpke armFreeFn (armWords [(0, 0xf8410408)])
+#guard !armHpke armFreeFn (armWords [(2, 0xd61f0100)])
+#guard !armHpke armFreeFn (armWords [(2, 0xd61f0000)])
+#guard !armHpke armFreeFn (armWords [(2, 0xd63f0020)])
+#guard !armHpke armFreeFn (armWords [(2, 0xd65f03c0)])
+#guard !armHpke armFreeFn (armWords [(2, 0xd65f0020)])
+-- In the key's own drop: each tag's next byte and cbnz for cbz, a branch that skips the other tag, each box a byte
+-- or 8 off, and a wipe that is short.
+#guard AArch64.hpkeDrop.words.drop 3 = [0x39400008, 0xaa0003f3, 0x34000068, 0x91002260, 0x94000000, 0x39440268, 0x34000068, 0x91042260,
+  0x94000000, 0xaa1303e0, 0x52803601, 0xf9400bf3, 0xa8c27bfd, 0x14000000]
+#guard [(3, 0x39400408), (5, 0x35000068), (6, 0x91002660), (8, 0x39440668), (9, 0x35000068), (10, 0x91040260), (13, 0x528035e1)].all
+  fun w => !armHpke hpkePrivate (armWords [w])
+#guard !armHpke hpkePrivate (armWords [(5, 0x34000088)]) (d := 0)
+-- In the glue, which finds both tags wiped: the first half a byte on, b.le for b.gt, cbnz for cbz, and no call of the key's own drop.
+def armKey : String := "drop_hpke_private_key"
+#guard (AArch64.hpkeKeyDrop.words.drop 4).take 6 = [0x94000000, 0xaa1303e0, 0x38408408, 0x7100051f, 0x5400012c, 0x340002c8]
+#guard [(6, 0x38409408), (8, 0x5400012d), (9, 0x350002c8)].all fun w => !armHpke armKey (armWords [w])
+#guard !armHpke armKey fun f => { armWords [(4, 0xd503201f)] f with relocs := f.relocs.drop 1 }
+
+/-- Whether a `rind::KeyPair`'s paths under a tag are the certificate's, in changed code. -/
+def armPair (t : Nat) (f : AArch64.Fun → AArch64.Fun := id) (room := 80) : Bool :=
+  aarch64Enums.any fun e => (e.variants.find? fun v => v.lo ≤ t ∧ t ≤ v.hi).any fun v =>
+    let g := f AArch64.keyPairDrop
+    (explore (AArch64.step (g :: AArch64.code) (e.shape AArch64.table v t) room) 1000 { fn := g }).any (found (e.on t))
+
+#guard (List.range 20).all (armPair ·)
+#guard !armPair 7 (room := 64)
+-- Each entry of the table as its neighbour's, where the two differ, one word on, and one short.
+#guard [2, 3, 4, 5, 6, 7, 9, 11, 13, 15, 17].all fun t =>
+  !armPair t fun f => { f with table := f.table.modify t fun k => (f.table[t + 1]?.filter (· ≠ k)).getD 0 }
+#guard (List.range 19).all fun t => !armPair t fun f => { f with table := f.table.modify t (· + 1) }
+#guard !armPair 18 fun f => { f with table := f.table.take 18 }
+-- The switch: cmp w8, #16 and #19, b.ls, and b.hi past the last case.
+#guard (AArch64.keyPairDrop.words.drop 3).take 9 =
+  [0x39400008, 0x7100491f, 0x54000328, 0x90000009, 0x91000129, 0x1000008a, 0x3868692b, 0x8b0b094a, 0xd61f0140]
+#guard !armPair 17 (armWords [(4, 0x7100411f)])
+#guard !armPair 19 (armWords [(4, 0x71004d1f)])
+#guard !armPair 0 (armWords [(5, 0x54000329)])
+#guard !armPair 19 (armWords [(5, 0x54000348)])
+-- adr x10, #20; ldrb w11, [x9, w8, uxtw] and w12; add of lsl #3 and of x9; br x9; and blr x10.
+#guard [(8, 0x100000aa), (9, 0x3868492b), (9, 0x3868692c), (10, 0x8b0b0d4a), (10, 0x8b0b092a), (11, 0xd61f0120), (11, 0xd63f0140)].all
+  fun w => !armPair 0 (armWords [w])
+-- Another function's table, one of it past the first, and one not relocated.
+#guard !armPair 0 fun f => { f with relocs := f.relocs.map fun r => if r.sym = f.data then { r with sym := ".rodata.other" } else r }
+#guard !armPair 0 fun f => { f with relocs := f.relocs.map fun r => if r.sym = f.data then { r with addend := 1 } else r }
+#guard !armPair 0 fun f => { f with relocs := f.relocs.filter (·.sym ≠ f.data) }
+
+def x86Hpke (fn : String := "") (f : X86_64.Fun → X86_64.Fun := id) (d := 1) (e := 4)
+    (tables : List (Base × String) → List (Base × String) := id) : Bool :=
+  let code := X86_64.hpkeCode.map fun g => if g.name = fn then f g else g
+  let sh := X86_64.hpkeKeyShape d e
+  code.head?.any fun g =>
+    (explore (X86_64.step code { sh with tables := tables sh.tables }) 20000 { loc := .fn g 0 }).any (found (hpkePaths x86_64 d e))
+
+/-- The same with every `a` replaced by `b`. -/
+def x86Ops (a : X86_64.Op) (b : List X86_64.Op) (f : X86_64.Fun) : X86_64.Fun :=
+  { f with body := f.body.flatMap fun op => if op = a then b else [op] }
+
+#guard x86Hpke ∧ x86Hpke (d := 0) (e := 0) ∧ x86Hpke (d := 4) (e := 2)
+-- Another box's `free` in a half's table, the two halves' the other way around, no table, and one 8 bytes on.
+#guard !x86Hpke (tables := (·.modify 0 fun (b, _) => (b, "box_decapsulation_key_ml_kem768")))
+#guard !x86Hpke (tables := fun | [(a, f), (b, g)] => [(a, g), (b, f)] | t => t)
+#guard !x86Hpke (tables := fun _ => [])
+#guard !x86Hpke (tables := (·.modify 0 fun (b, f) => (b.map (· + 8), f)))
+-- In the `free` of a half: the box itself and one 16 bytes on, a jump to the table, a call, and no jump.
+def x86FreeFn : String := private' "rind::high::kem::XWing"
+#guard x86Hpke x86FreeFn (x86Ops .ret [])
+#guard !x86Hpke x86FreeFn (x86Ops (.add .rdi 8) [])
+#guard !x86Hpke x86FreeFn (x86Ops (.add .rdi 8) [.add .rdi 16])
+#guard !x86Hpke x86FreeFn (x86Ops (.get .rax .rdi 0) [.get .rax .rdi 8])
+#guard !x86Hpke x86FreeFn (x86Ops (.jmpMem .rax) [.jmpReg .rax])
+#guard !x86Hpke x86FreeFn (x86Ops (.jmpMem .rax) [.jmpMem .rdi])
+#guard !x86Hpke x86FreeFn (x86Ops (.jmpMem .rax) [.ret])
+-- In the key's own drop: each tag's next byte, each box 8 bytes off, a wipe that is short, and an entry of either
+-- table for a half with no box.
+#guard [(.tag 0 .rdi, .tag 1 .rdi), (.tag 256, .tag 257), (.lea .rdi .rbx 8, .lea .rdi .rbx 0), (.lea .rdi .rbx 264, .lea .rdi .rbx 256),
+  (.imm .rsi 432, .imm .rsi 431)].all fun (a, b) => a ∈ X86_64.hpkeDrop.body ∧ !x86Hpke hpkePrivate (x86Ops a [b])
+#guard [(1, 0), (6, 5)].all fun (a, b) => !x86Hpke hpkePrivate fun f =>
+  { f with tables := f.tables.map fun (off, ls) => (off, ls.map fun l => if l = a then b else l) }
+-- In the glue, which finds both tags wiped: no comparison, the branches backwards, and no call of the key's own drop.
+def x86Key : String := "drop_hpke_private_key"
+#guard !x86Hpke x86Key (x86Ops (.cmpq 3) [])
+#guard !x86Hpke x86Key (x86Ops (.ja (.far 4)) [.jbe (.far 4)])
+#guard !x86Hpke x86Key (x86Ops (.jbe (.here 5)) [.ja (.here 5)])
+#guard !x86Hpke x86Key (x86Ops (.callGot hpkePrivate) [])
+-- The first table for the second, an entry for another key's drop, and more stack than `Env.stack` allows.
+#guard !x86Hpke x86Key (x86Ops (.table 16) [.table 0])
+#guard !x86Hpke x86Key fun f => { f with tables := f.tables.map fun (off, ls) => (off, ls.map fun l => if l = 0 then 1 else l) }
+#guard !x86Hpke x86Key (d := 4) fun f => { f with body := .push .rax :: .push .rax :: f.body.flatMap fun
+  | .pop .rbx => [.pop .rbx, .free, .free] | op => [op] }
+
+def x86Pair (t : Nat) (f : X86_64.Fun → X86_64.Fun := id) : Bool :=
+  x86_64Enums.any fun e => (e.variants.find? fun v => v.lo ≤ t ∧ t ≤ v.hi).any fun v =>
+    let g := f X86_64.keyPairDrop
+    (explore (X86_64.step (g :: X86_64.code) (e.shape X86_64.table v t)) 4000 { loc := .fn g 0 }).any (found (e.on t))
+
+#guard (List.range 20).all (x86Pair ·)
+-- Each entry of the table as its neighbour's, where the two differ, and one short.
+#guard [2, 3, 4, 5, 6, 7, 9, 11, 13, 15, 17].all fun t => !x86Pair t fun f =>
+  { f with tables := f.tables.map fun (off, ls) => (off, ls.modify t fun k => (ls[t + 1]?.filter (· ≠ k)).getD 99) }
+#guard !x86Pair 18 fun f => { f with tables := f.tables.map fun (off, ls) => (off, ls.take 18) }
+-- The switch: another range, the branch backwards and gone, a table 4 bytes on, and each other instruction gone.
+#guard !x86Pair 17 (x86Ops (.cmpq 18) [.cmpq 16])
+#guard !x86Pair 19 (x86Ops (.cmpq 18) [.cmpq 19])
+#guard !x86Pair 0 (x86Ops (.ja (.here 8)) [.jbe (.here 8)])
+#guard !x86Pair 19 (x86Ops (.ja (.here 8)) [])
+#guard [.table 0, .entry, .based].all fun op => !x86Pair 0 (x86Ops op [])
+#guard !x86Pair 0 (x86Ops (.table 0) [.table 4])
+#guard !x86Pair 0 fun f => { f with body := f.body.flatMap fun | .based => [.based, .imm .rcx 0] | op => [op] }
+
 /-! ## The x86_64 encoder -/
 
 /-- An instruction with the names LLVM's text gets below: `sym` for the symbol
-a relocation reaches, and `at_<offset>` for a label. -/
+a relocation reaches or whose jump tables it does, and `at_<offset>` for a label. -/
 def named (labels : Nat → Option Nat) : X86_64.Op → X86_64.Op
   | .load _ => .load "sym" | .jmpGot _ => .jmpGot "sym" | .call _ => .call "sym"
   | .callGot _ => .callGot "sym" | .loadGot d _ => .loadGot d "sym"
   | .je t => .je (target t) | .jne t => .jne (target t) | .jmp t => .jmp (target t)
+  | .ja t => .ja (target t) | .jbe t => .jbe (target t)
   | op => op
 where
   target : X86_64.Target → X86_64.Target
@@ -503,11 +668,14 @@ def symbolic (base stop : Nat) (rel : Option X86_64.Reloc) (text : String) : Exc
   match rel with
   | some r =>
     if (text.splitOn "(%rip)").length = 2 ∧ (text.splitOn "0x").length = 1 then
-      .ok (text.replace "(%rip)" (if r.kind = "R_X86_64_GOTPCREL" then "GOT.sym(%rip)" else "sym(%rip)"))
+      -- `after`: how far past its symbol a jump table is.
+      let after := r.addend + 4
+      let name := if r.kind = "R_X86_64_GOTPCREL" then "GOT.sym" else if r.sym.startsWith ".rodata." then ".rodata.sym" else "sym"
+      .ok (text.replace "(%rip)" s!"{name}{if after = 0 then "" else s!"+{after}"}(%rip)")
     else if text.startsWith s!"{mnemonic} {hex stop} <" then .ok s!"{mnemonic} sym"
     else .error s!"{text}: relocated at its end, {hex stop}"
   | none =>
-    if mnemonic ∈ ["je", "jne", "jmp"] then
+    if mnemonic ∈ ["je", "jne", "jmp", "ja", "jbe"] then
       -- A branch within the function: `je 0x1f <...>`.
       match instruction (((text.drop (mnemonic.length + 3)).toString.splitOn " ").headD "" ++ ":") with
       | some (dest, _) => .ok s!"{mnemonic} at_{dest - base}"
@@ -522,15 +690,15 @@ def expected (code : List X86_64.Fun) : Except String (List Nat × List (Nat × 
     let labels := X86_64.offsets f.body
     let base := bytes.length
     for op in f.body do
-      let some (bs, rels) := op.encode (bytes.length - base) f.jump | throw s!"no encoding in {f.name}"
+      let some (bs, rels) := op.encode f.name (bytes.length - base) f.jump | throw s!"no encoding in {f.name}"
       let stop := bytes.length + bs.length
       match op, bs, rels with
       | .label n, [], [] => unless labels n = some (stop - base) do throw s!"label {n} of {f.name} is elsewhere"
       | _, [], _ => throw s!"an instruction of {f.name} has no bytes"
-      | _, _, [] => rows := (base, bytes.length, stop, none, (named labels op).directive "") :: rows
+      | _, _, [] => rows := (base, bytes.length, stop, none, (named labels op).directive "sym") :: rows
       | _, _, [r] =>
         unless r.off + 4 = stop - base ∧ bs.drop (bs.length - 4) = [0, 0, 0, 0] do throw s!"a relocation of {f.name} is not at an instruction's end"
-        rows := (base, bytes.length, stop, some r, (named labels op).directive "") :: rows
+        rows := (base, bytes.length, stop, some r, (named labels op).directive "sym") :: rows
       | _, _, _ => throw s!"two relocations in one instruction of {f.name}"
       bytes := bytes ++ bs
   return (bytes, rows.reverse)
@@ -579,5 +747,5 @@ def main (args : List String) : IO Unit := do
   let wrong := mismatches armProven (← read arm) ++ mismatches x86Proven (← read x86)
   unless wrong = [] do
     throw <| IO.userError ("the release build's drop glue is not the proven one:\n" ++ "\n".intercalate wrong)
-  let n ← readBack tools X86_64.code
-  IO.println s!"the release build holds the {armProven.length} AArch64 and {X86_64.code.length} x86_64 functions of the drop and accessor theorems, and LLVM and Kraken read {n} x86_64 instructions back"
+  let n ← readBack tools X86_64.all
+  IO.println s!"the release build holds the {AArch64.all.length} AArch64 and {X86_64.all.length} x86_64 functions of the drop and accessor theorems and their jump tables, and LLVM and Kraken read {n} x86_64 instructions back"
