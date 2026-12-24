@@ -24,12 +24,12 @@ open low.x86_64.aes_gcm_vaes
 open gcm_init_avx2 (key pw_spec getLsbD_read)
 
 /-- Expected output of either assembly call, indexed by the generated width. -/
-def initialized (h : U128) (w : Width) : VaesKernel :=
+def initialized (h : U128) (w : aes_gcm_vaes.Width) : VaesKernel :=
   ⟨match w with
     | .Avx2 _ => htableOf (avx2Block h.bv)
     | .Avx512 _ => htableOf (avx512Block h.bv), w⟩
 
-theorem vaes_new_eq (h : U128) (w : Width) :
+theorem vaes_new_eq (h : U128) (w : aes_gcm_vaes.Width) :
     VaesKernel.new h w = ok (initialized h w) := by
   have h64 : (64#i32).val ≥ 0 := by decide
   have t64 : (64#i32).toNat = 64 := by decide
@@ -191,7 +191,7 @@ theorem avx512_powers (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm) :
 
 /-- Either initializer's table holds H^8 down to H where the PCLMULQDQ path
 reads them. -/
-theorem low_powers_tableFor (h : U128) (w : Width) :
+theorem low_powers_tableFor (h : U128) (w : aes_gcm_vaes.Width) :
     TableFor (toPoly h.bv) (initialized h w).lowPowers := by
   intro i hi
   rw [VaesKernel.lowPowers, Std.Array.make_val, getElem!_pos _ _ (by simp; omega), List.getElem_ofFn]

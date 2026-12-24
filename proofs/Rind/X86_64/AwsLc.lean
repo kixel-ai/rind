@@ -4,7 +4,7 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.S2nSha512
-public import Rind.X86_64.Sha512Bridge
+import Rind.X86_64.Sha512Bridge
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.HolBindings
 @[expose] public section

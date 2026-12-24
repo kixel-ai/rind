@@ -153,8 +153,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's,
   proven equal to cryptol-specs' for AES-256 alone.
 - That `Rind/X86_64/Simd.lean`'s intrinsics compute what their instructions do beyond the inputs they are tested on.
-  For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
-  PCLMULQDQ result for every immediate against SymCrypt's `clmul64` at
+  For the carry-less product, `Rind/X86_64/Lanes512.lean` proves each lane of
+  VPCLMULQDQ's result, for every immediate, SymCrypt's `clmul64` at
   `c2e575ac`. Only the pure definition is imported. The lane selectors
   agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
   by inspection.
@@ -204,6 +204,11 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   machine loaded with the code represents some entry of each call on Arm's Sail
   model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
   vacuously. So no such rule is vacuous.
+- For x86_64's scalar SHA-512, one rule for how Rust calls rind's release build
+  on Kraken: `Rind/X86_64/Kraken/Call.lean`, over `Rind/CallDesc.lean`.
+  `Rind/X86_64/Release/` holds the code, each instruction beside its bytes.
+  [The calling rule](../Foundations/Isa/README.md#calls-from-rust) says what
+  checks that and what Lean's kernel does not.
 - For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`

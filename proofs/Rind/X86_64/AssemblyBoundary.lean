@@ -23,10 +23,12 @@ import all Rind.X86_64.CompareAsm
 import all Rind.X86_64.CopyRow
 import all Rind.X86_64.GcmInitAvx2
 import all Rind.X86_64.GcmInitAvx512
+import all Rind.X86_64.HashBlocks
 import all Rind.X86_64.KeccakLanesProof
 import all Rind.X86_64.KeccakPermuteCt
 import all Rind.X86_64.KeccakPermuteProof
 import all Rind.X86_64.KeccakWordsProof
+import all Rind.X86_64.KeyPowers
 import all Rind.X86_64.Kraken.Calls
 import all Rind.X86_64.Kraken.Oblivious
 import all Rind.X86_64.MixAddProof
@@ -53,6 +55,9 @@ theorem rind.x86_64.compare_possible {α} {c : rind.abi.Call rind.x86_64.asm.I �
 theorem rind.x86_64.copyRow_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CopyRowLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.ghashclmul_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.GhashClmulLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.keccak_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.KeccakLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
@@ -78,6 +83,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.chacha20poly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.compare using rind.x86_64.compare_possible
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.ghashclmul using rind.x86_64.ghashclmul_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.keccak using rind.x86_64.keccak_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd using rind.x86_64.mixadd_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa using rind.x86_64.mldsa_possible
@@ -119,6 +125,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.chacha20ssse3.chacha20_ctr32_ssse3_4x_correct
 #check_spec_boundary rind.x86_64.gcm_init_avx2.gcm_init_vpclmulqdq_avx2_correct
 #check_spec_boundary rind.x86_64.gcm_init_avx512.gcm_init_vpclmulqdq_avx512_correct
+#check_spec_boundary rind.x86_64.hashBlocks.hash_blocks_correct
 #check_spec_boundary rind.x86_64.keccakLanes.permute4_correct
 #check_spec_boundary rind.x86_64.keccakLanes.permute8_correct
 #check_spec_boundary rind.x86_64.keccakLanes.absorb8_correct
@@ -128,6 +135,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.keccakLanes.deinterleave_correct
 #check_spec_boundary rind.x86_64.keccakPermute.constant_time
 #check_spec_boundary rind.x86_64.keccakPermute.permute_correct
+#check_spec_boundary rind.x86_64.keyPowers.key_powers_correct
 #check_spec_boundary rind.x86_64.montNohw.bn_mul_mont_nohw_correct
 #check_spec_boundary rind.x86_64.mul4x.bn_mul4x_mont_correct
 #check_spec_boundary rind.x86_64.mulx4x.bn_mulx4x_mont_correct
@@ -222,6 +230,22 @@ theorem rind.x86_64.sha2asm.sha512_nohw_timed :
     kraken.Timed kraken.Sha512Nohw.code (Pre .scalar512) (Pub .scalar512) :=
   ⟨_, _, sha512_binds, Rind.X86_64.Ground.sha512_block_data_order_nohw_oblivious⟩
 
+-- GHASH's timing depends on its three pointers and how many blocks it hashes.
+open rind.x86_64.hashBlocks in
+theorem rind.x86_64.hashBlocks.hash_blocks_constant_time : VG.ConstantTime asm.I (fun s => ∃ n, Pre n s) Public
+    (registered_program% "rind::low::x86_64::ghash::hash_blocks") :=
+  fun _ _ _ _ _ _ ⟨n, h₁⟩ ⟨m, h₂⟩ hp => by
+    have same := congrArg BitVec.toNat (h₁.len.symm.trans (hp.2.2.2.trans h₂.len))
+    have small₁ := h₁.small
+    have small₂ := h₂.small
+    simp only [BitVec.toNat_ofNat] at same
+    obtain rfl : n = m := by omega
+    exact (hash_blocks_correct h₁.pos small₁).2.1 _ _ _ _ _ _ h₁ h₂ hp
+
+-- The key's powers' timing depends on the table's pointer alone.
+theorem rind.x86_64.keyPowers.key_powers_constant_time : VG.ConstantTime asm.I Pre Public
+    (registered_program% "rind::low::x86_64::ghash::key_powers") := key_powers_correct.2.1
+
 open rind.x86_64 point keccakLanes in
 run_cmd
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.X86_64.Generated.AssemblyLinked
@@ -232,6 +256,7 @@ run_cmd
       ``digests4_constant_time, ``digests8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time,
       ``mixAdd.p256_constant_time, ``mixAdd.p256_alt_constant_time, ``mixAdd.p384_constant_time,
       ``mixAdd.p384_alt_constant_time, ``sha1.nohw_constant_time, ``sha256x8.compress_constant_time,
+      ``hashBlocks.hash_blocks_constant_time, ``keyPowers.key_powers_constant_time,
       ``compare.ct_compare_16_constant_time, ``sha2asm.sha512_nohw_timed]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.

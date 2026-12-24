@@ -16,7 +16,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Intrinsic models, `Rind/X86_64/Simd.lean` | each computes what its instruction does | `admin/simd-vectors.rs` and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](generated-axioms.md#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | `Rind/HolX25519.lean` transliterates HOL Light's `rfcx25519`, which the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract state. `rind.spec.rfcx25519`, the X25519 spec on every target, runs its ladder, and `rind.spec.hol.rfcx25519_eq` proves the two equal for all numbers | review against the pinned HOL Light files, as the [trust base](trust-base.md#trust-base) lists them, and [the spec tests](spec-tests.md#the-spec-tests) |
-| Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
+| Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes. For code a theorem runs on Kraken, [`admin/kraken-objects`](../Foundations/Isa/README.md#calls-from-rust) also has GNU objdump read them |
 | Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](../verified-garbage/Cosim/aarch64-inventory.txt) checks the forms in use and their operand restrictions. [Lean theorems](aarch64-sail.md#the-aarch64-sail-pilot) establish EL0 Sail refinement for rows marked `sail` under the stated memory, linker and ABI assumptions. Unmarked rows rely on cosimulation. For the listed x86_64 register-only GPR forms, `admin/prove cosim` also cross-checks flags and registers between Lean (VG and rind) and upstream HOL Light's model. See [x86_64 flag definedness](vg.md#x86_64-flag-definedness). |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
@@ -25,7 +25,7 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 
 | Construct | Trusts |
 |---|---|
-| `bv_decide`, `bv_check` | each call adds an axiom that Lean's compiled LRAT checker accepted a SAT solver's certificate. cake_lpr rechecks every certificate against the regenerated CNF ([below](#bv_decide-certificates)), so what stays trusted is the compiled evaluation of the expression, the bit-blaster and the CNF generator, and the axiom's literal claim about Lean's checker |
+| `bv_decide`, `bv_check` | each call adds an axiom that Lean's compiled LRAT checker accepted a SAT solver's certificate. cake_lpr rechecks every certificate against the regenerated CNF ([below](#bv_decide-certificates)), so what stays trusted is Lean's own compiled bit-blaster and CNF generator, and the axiom's literal claim about Lean's checker |
 | `native_decide`, `decide +native` | each would add an axiom that Lean's compiled code evaluated a proposition as the kernel would; `admin/ledger` fails on any |
 | `@[implemented_by]`, `@[extern]` | the compiler runs another definition than the one proofs use, as for the AES S-boxes' tables, which `sboxFast_eq` and `invSboxFast_eq` prove equal |
 
@@ -68,16 +68,25 @@ the certificate and the checker. Before each check it confirms cake_lpr
 rejects an emptied certificate, a certificate against another CNF, and a
 forged axiom pairing one fixture's expression with another's certificate.
 
-That leaves trusted the compiled evaluation of `exprDef`, `certDef`, the
-bit-blaster and CNF generator, which must compute what the kernel's
-definitions do, and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's
-compiler proof, and the C shim, compiler and linker that build it from the
-x86_64 or ARMv8 assembly CakeML emitted. The axiom's literal claim
-that Lean's compiled checker returned `true` stays an assumption about Lean's
-compiler too, which only a proof using the axiom otherwise than through
-`unsat_of_verifyBVExpr_eq_true` would rest on. Outside Linux, where
-`flake.nix` builds no cake_lpr, `admin/prove lean` names the check as not run
-and fails at its end.
+The check runs no code of the module's, which need not match its definitions: a
+metaprogram can attach another definition's code without any attribute, and a
+certificate for that other formula once passed as this one's. It reads the
+certificate off its string literal and compiles the formula's kernel term again
+over Lean's own library alone, which refuses a formula that names anything else.
+The kernel must then find `exprDef` equal to the value that gave, which refuses
+one that depends on the host, as through `System.Platform.numBits`. A fixture of
+each must fail.
+
+That leaves trusted Lean's own compiled bit-blaster and CNF generator, which
+must compute what the kernel's definitions do, its quoting of a value as a term,
+and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's compiler proof, and
+the C shim, compiler and linker that build it from the x86_64 or ARMv8
+assembly CakeML emitted. The axiom's literal claim is that Lean's checker
+returns `true`. Its compiled code runs here again and must, but that code is
+trusted to match the kernel's, which only a proof using the axiom otherwise
+than through `unsat_of_verifyBVExpr_eq_true` would rest on. Outside Linux,
+where `flake.nix` builds no cake_lpr, `admin/prove lean` names the check as
+not run and fails at its end.
 
 When changing an assumption, review its statement and provenance, update
 the ledger and theorem pins, and edit the allowlist in the same PR. Put
@@ -112,7 +121,8 @@ per-routine FFI assumptions whose types reference VG.
 A calling rule, `Linked c → Sound c`, proves `False` if it covers a call with no
 entry state or an exit no Rust result matches. `#check_spec_boundary rule using
 theorem` (`Rind/CallBoundary.lean`) therefore requires a theorem that every call
-it covers is `rind.abi.Possible`, resting only on Lean's axioms and
+it covers is `rind.abi.Possible`, or `rind.x86_64.kraken.Possible`, which also
+asks for a program that holds the code, resting only on Lean's axioms and
 `bv_decide`'s. Each target lists the run relations it knows and the entry states
 they describe, on Arm's Sail model those a machine at the loaded code represents.
 The families still without a theorem are the `exemptions` there, each with its

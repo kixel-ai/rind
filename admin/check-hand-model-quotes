@@ -119,23 +119,21 @@ vg_aes_gcm_items() {
         '    pub(crate) fn open(' 'unsafe fn prepare(' 'unsafe fn seal_call(' 'unsafe fn open_call('
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
+ghash_items() {
+    items rind/src/low/x86_64/ghash.rs 'fn store_vector(' 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' \
+        'pub(crate) fn _mul_tail(' 'const TERNARY_XOR:' 'const BYTESWAP:' 'const GF128_POLY_LO:'
+    items rind/src/low/x86_64/ghash_ssse3_x86_64.rs '    pub(crate) fn ghash('
+}
+check_quote X86_64/GhashModel ghash_items
 aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    pub(super) fn add_tail(' \
-        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn add_by(' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
-        'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn composed<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
         'const BYTESWAP:' 'const BYTESWAP_EPI64:'
-    items rind/src/low/x86_64/ghash.rs 'fn store_vector(' 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' 'pub(crate) fn _mul_tail(' \
-        'const TERNARY_XOR:' 'const GF128_POLY_LO:'
     items rind/src/low/x86_64/aes.rs 'pub(super) fn load_stored(' 'fn broadcast_block(' '    pub(crate) fn round_keys_512(&self)' 'impl RoundKeys512 {'
     items rind/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_4:' \
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
     items rind/src/low/x86_64/aes_gcm_vaes.rs '    pub(crate) fn cipher<const ENC' \
         'unsafe fn update_enc_avx2(' 'unsafe fn update_dec_avx2(' \
         'unsafe fn update_enc_avx512(' 'unsafe fn update_dec_avx512(' 'struct State(' 'fn add_to_counter('
-    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn xi(' '    pub(crate) fn set_xi('
-    items rind/src/low/x86_64/ghash_ssse3_x86_64.rs '    pub(crate) fn ghash('
 }
 check_quote X86_64/VaesInitBinding items rind/src/low/x86_64/aes_gcm_vaes.rs 'unsafe fn init_avx2(' 'unsafe fn init_avx512('
 check_quote X86_64/AesGcmModel aes_gcm_items
@@ -258,7 +256,7 @@ check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
 aead_dispatch_items() {
     items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
         'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
-        'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
+        'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher + Named> Expanded<C> {' \
         'pub struct Nonce(' '    pub fn assume_unique_for_key(' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
         'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
         'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
@@ -309,9 +307,6 @@ check_quote Argon2/Wipe argon2_wipe_items
 check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
 check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
 check_quote Argon2/Block items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
-check_quote ReuseCache items rind/src/low/generic/reuse_cache.rs 'const UNUSED' 'const USED_ONCE' \
-    'const BUILDING' 'const READY' 'pub(crate) struct ReuseCache<T> {' 'impl<T: Default> ReuseCache<T> {' \
-    'impl<T: Copy + Default> ReuseCache<T> {' 'impl<T: Copy + Default> Clone for ReuseCache<T> {'
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
 check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'

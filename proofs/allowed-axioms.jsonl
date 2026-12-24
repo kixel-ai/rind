@@ -378,6 +378,7 @@
 ["rind","x86_64","sysv_x86_64_call","compare"]
 ["rind","x86_64","sysv_x86_64_call","copyrow"]
 ["rind","x86_64","sysv_x86_64_call","ghash"]
+["rind","x86_64","sysv_x86_64_call","ghashclmul"]
 ["rind","x86_64","sysv_x86_64_call","keccak"]
 ["rind","x86_64","sysv_x86_64_call","mixadd"]
 ["rind","x86_64","sysv_x86_64_call","mldsa"]
