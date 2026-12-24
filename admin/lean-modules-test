@@ -190,7 +190,12 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     # Files outside the import graph. Each case changes one of these, and the
     # last ones what no scoped run can check.
+    # The sample a step runs over when no module is affected has importers, one
+    # of which another step reads.
     write(root / "proofs/Rind/Keccak.lean", "module\n")
+    write(root / "proofs/Rind/KeccakUser.lean", "module\nimport Rind.Keccak\n")
+    write(root / "proofs/Rind/KeccakTop.lean", "module\nimport Rind.KeccakUser\n")
+    write(root / "admin/vg-contracts.lean", "import Rind.KeccakUser\n")
     write(root / "proofs/Rind/X86_64/Cpu.lean", "module\nnamespace rind.x86_64\n-- axiom runs : comment\naxiom cpu.runs : True\n")
     write(root / "proofs/Rind/Aarch64/Cpu.lean", "module\nnamespace rind.aarch64\naxiom cpu.runs : True\n")
     write(root / "proofs/Rind/X86_64/CpuUser.lean", "module\nimport Rind.X86_64.Cpu\n")
@@ -313,12 +318,27 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs.json" in found["left"], found
     restore("admin/test-vg-programs.lean")
 
-    # Name what a scoped run cannot check, and an input with no rule of its own.
+    # A changed checker replays the sample alone, or what else the diff affects,
+    # and the run names the replays it leaves.
+    def checker(modules, checks):
+        found = select()
+        assert (found["module"], found["check"], found["policy"]) == (modules, checks, ["admin/kernel-replay.lean"]), found
+        assert "the replay of every other proof by the changed admin/kernel-replay.lean" in found["left"], found
+
+    keccak = ["Rind.Keccak", "Rind.KeccakTop", "Rind.KeccakUser"]
     write(root / "admin/kernel-replay.lean", "-- edit\n")
-    found = select()
-    assert found["module"] == ["Rind.Keccak"] and found["check"] == ["fixtures", "verdicts"], found
-    assert any("by the changed admin/kernel-replay.lean" in line for line in found["left"]), found
+    checker(["Rind.Keccak"], ["fixtures", "verdicts"])
+    write(root / "proofs/Rind/X86_64/Cpu.lean", "module\n-- edit\n")
+    checker(["Rind.X86_64.Cpu", "Rind.X86_64.CpuUser"], ["fixtures", "verdicts"])
+    restore("proofs/Rind/X86_64/Cpu.lean")
+    write(root / "proofs/Rind/Keccak.lean", "module\n-- edit\n")
+    checker(keccak, ["fixtures", "verdicts", "vg"])
     restore("admin/kernel-replay.lean")
+    found = select()
+    assert (found["module"], found["check"], found["policy"]) == (keccak, ["verdicts", "vg"], []), found
+    restore("proofs/Rind/Keccak.lean")
+
+    # Name an input with no rule of its own.
     write(root / "proofs/new-policy.toml", "x = 1\n")
     found = select()
     assert not found["module"] and "what the change to proofs/new-policy.toml affects" in found["left"], found

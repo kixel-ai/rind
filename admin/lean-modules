@@ -127,7 +127,8 @@ RUN_ONLY = {
     "proofs/DropCheck.lean": None,
 }
 # A small module over Mathlib, for a diff that reaches a step but no module:
-# `admin/prove` takes no modules to mean all of them.
+# `admin/prove` takes no modules to mean all of them. It stands alone, without
+# its importers, which no such diff affects.
 SAMPLE = "Rind.Keccak"
 
 
@@ -278,7 +279,6 @@ def affected(base, families):
     if "proofs/ExternalKernelFixture.lean" in changes:
         left.append("proofs/ExternalKernelFixture.lean, which the weekly nanoda workflow runs")
     if "admin/kernel-replay.lean" in changes:
-        seeds.add(SAMPLE)
         left.append("the replay of every other proof by the changed admin/kernel-replay.lean")
     packages = set()
     if "proofs/lake-manifest.json" in changes:
