@@ -132,7 +132,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Valgrind cannot run x86_64's newest extensions
 
 - **Breaks:** valgrind (through 3.28) decodes no AVX-512, SHA, or 256-bit VAES or VPCLMULQDQ instruction and hides them from `cpuid`, so ctgrind never reaches the code that uses them.
-- **Workaround:** `admin/ct-sde` compares Intel SDE traces of those paths for two secrets, through the `ct_sde` tests (`rind/src/low/x86_64/ct_sde.rs`), in `ctgrind.yml`'s `x86_64-sde` job, all but Graviola's AVX-512 ML-KEM sampler, which reads only the public matrix. Unlike ctgrind it sees only addresses, not variable-time instructions.
+- **Workaround:** `admin/ct-sde` compares Intel SDE traces of those paths for two secrets, through the `ct_sde` tests (`rind/src/low/x86_64/ct_sde.rs`), in `ctgrind.yml`'s `x86_64-sde` job. Unlike ctgrind it sees only addresses, not variable-time instructions.
 - **Reported:** [KDE bug 383010](https://bugs.kde.org/show_bug.cgi?id=383010) (AVX-512), [KDE bug 398545](https://bugs.kde.org/show_bug.cgi?id=398545) (SHA), and [KDE bug 499561](https://bugs.kde.org/show_bug.cgi?id=499561) (256-bit `vaesenc`); none found for VPCLMULQDQ.
 - **Goes when:** valgrind decodes them and reports them in `cpuid`, and ctgrind runs on a host that has them; `admin/ct-sde` then duplicates ctgrind.
 
@@ -341,12 +341,20 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### Aeneas cannot translate an auto trait's built-in impl
 
-- **Breaks:** a trait with `UnwindSafe` or `RefUnwindSafe` among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``; `Send`, `Sync`, and `Unpin` translate. ML-KEM's `Params`, `FixedArray`, and `Vector` require both, so the translation cannot reach `MlKem768`'s `Params` impl or `[Poly; 3]`'s `Vector` impl.
-- **Reproduce:** add `--start-from '{impl crate::mid::mlkem::Params for crate::mid::mlkem::MlKem768}'` to `admin/prove`'s x86_64 `MlKem` extraction and run `admin/prove lean Rind.X86_64.MlKem.Funs`. Starting from only `::keygen` fails separately with a missing trait implementation during export.
-- **Workaround:** `admin/prove` starts the ML-KEM family extraction from `mid::mlkem`'s key methods and `high::kem`'s API, which take the `Params` or `Algorithm` instance as an argument. `KemModel.lean` and `XWingModel.lean` model the concrete instances by hand. Charon's `--exclude` and `--remove-unused-clauses` do not remove the clause Aeneas fails on.
+- **Breaks:** a trait with `UnwindSafe` or `RefUnwindSafe` among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``; `Send`, `Sync`, and `Unpin` translate. Charon's `--exclude` and `--remove-unused-clauses` do not remove the clause Aeneas fails on.
+- **Reproduce:** add `UnwindSafe` to the supertraits of `mid::mlkem::Params` and run `admin/prove lean Rind.X86_64.MlKem.Funs`.
+- **Workaround:** ML-KEM's `Params`, `FixedArray`, and `Vector` and the KEM API's `Plain` leave both out. `high::kem`'s public types implement them explicitly for every algorithm, and a constant beside those impls checks that each algorithm's own types have them, so a generic caller still has both on every key, ciphertext, and secret. ML-DSA's and SLH-DSA's `Params` and `mid::util::ByteArray` keep both bounds, so their translations take the `Params` impl as an argument.
 - **Reported:** [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642).
-- **Decided:** 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): wait for the upstream fix, since a translator patched by our own agents would weaken trust in every proof. With that unused patch, which filters both markers alongside `Send` and `Sync`, the x86_64 extraction emits every concrete `Params` and `Algorithm` instance, X-Wing's keys included, once `mid::mlkem` and `mid::xwing`'s `Debug` impls, which take `&dyn Debug`, are opaque.
-- **Goes when:** an upstream Aeneas release handles both markers, rind pins it, and the proofs start from the concrete impls.
+- **Decided:** 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): run no Aeneas patched by our own agents, which would weaken trust in every proof.
+- **Goes when:** an upstream Aeneas release handles both markers and rind pins it. The bounds can then return to the traits.
+
+### Aeneas cannot translate an impl whose methods use the impl
+
+- **Breaks:** a trait impl whose method passes the impl itself to a generic function, as each parameter set's `keygen` calls `DecapKey::<Self>::keygen_mitigated`, is one recursive group of a function and an impl, which Aeneas refuses with `Detected groups of mixed mutually recursive definitions`.
+- **Reproduce:** move `mid::mlkem::Operations`' methods into `Params`, with their bodies into `algorithms!`' `Params` impl, and run `admin/prove lean Rind.X86_64.MlKem.Funs`.
+- **Workaround:** `Params` holds a set's constants and types, and `Operations: Params` the methods, whose `_mitigated` functions need only `Params`.
+- **Reported:** [AeneasVerif/aeneas#1264](https://github.com/AeneasVerif/aeneas/issues/1264).
+- **Goes when:** Aeneas translates such a group.
 
 ### Aeneas emits slice inequality only when reached
 
@@ -390,9 +398,9 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### Aeneas emits duplicate trait-clause fields
 
-- **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, and both of SLH-DSA's, `utilByteArrayInst`. `high::kem::Algorithm`'s `Plain`, `Clone`, and `Debug` bounds on its associated types repeat too. Lean refuses the duplicate fields.
+- **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, and both of SLH-DSA's, `utilByteArrayInst`. `high::kem::Algorithm`'s `Plain` and `Clone` bounds on its associated types repeat too, in the trait and in each impl. Lean refuses the duplicate fields.
 - **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
-- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. It renames `Algorithm`'s bounds the same way, and the translation reads none of them. The translation still names each ML-DSA and SLH-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type (`mid.mldsa.Params.ByteArrayOf` and `mid.slhdsa.Params.ByteArrayOf`), as Rust picks the bound: the translation takes the types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. It renames `Algorithm`'s bounds the same way, in the structure and in each impl, whose fields come in one order, and Lean checks each against its type. The translation still names each ML-DSA and SLH-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type (`mid.mldsa.Params.ByteArrayOf` and `mid.slhdsa.Params.ByteArrayOf`), as Rust picks the bound: the translation takes the types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 

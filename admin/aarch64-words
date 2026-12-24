@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Compare the AArch64 words that Lean's calling rule names with rind's release build.
+
+usage: admin/aarch64-words [--write] LISTING
+       admin/aarch64-words --others
+
+LISTING is what `admin/prove` read from the release objects: each routine's
+words and relocations, and the statics it names. This writes them as the `Code`
+that `Rind.Aarch64.Machine` runs, one Lean file per family, and fails unless
+the committed files are the same and their folder holds nothing else. No
+instruction model takes part. `--others` prints what to list besides the
+programs that `rind-asm` does.
+"""
+from pathlib import Path
+import struct
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+FOLDER = ROOT / "proofs/Rind/Aarch64/Release"
+ARM = "rind::low::aarch64::"
+# Each family's title and routines, by Rust path below `ARM`.
+FAMILIES = {
+    "Sha256": ("SHA-256's block functions and four-way compression",
+               ["sha256::sha256_block_data_order_nohw", "sha256::sha256_block_data_order_hw",
+                "sha256x8::sha256_compress_x4"]),
+    "Aes": ("AES routines over the cryptography instructions",
+            [name for bits in (128, 192, 256) for name in (
+                f"aes::aes{bits}_block_asm", f"aes::aes{bits}_block_dec_asm", f"aes::aes{bits}_invert_asm",
+                f"aes::aes{bits}_expand_asm", f"aes_ctr::aes{bits}_ctr8_asm", f"aes_cbc::aes{bits}_cbc_encrypt_asm",
+                f"aes_cbc::aes{bits}_cbc_decrypt_asm")]),
+    "Sha1": ("SHA-1 block functions", ["sha1::sha1_block_data_order_nohw", "sha1::sha1_block_data_order_hw"]),
+    "PointSelect": ("P-521 comb select", ["bignum_point_select::bignum_aff_point_select_p521_neon"]),
+    "MlDsa": ("ML-DSA multiply-accumulates",
+              [f"mldsa_pointwise_acc_l{rows}::mldsa_pointwise_acc_l{rows}" for rows in (4, 5, 7)]),
+    "MixAdd": ("P-256 and P-384 mixed additions", [f"{curve}_montjmixadd::{curve}_montjmixadd" for curve in ("p256", "p384")]),
+    "Compare": ("16-byte comparison", ["cpu::ct_compare_16"]),
+    "RsaMont": ("Montgomery product", ["mont::bn_mul_mont"]),
+}
+# Routines with no RindIsa program, and the symbol, path and size of each static they name.
+OTHERS = {
+    "sha1::sha1_block_data_order_nohw": [],
+    "sha1::sha1_block_data_order_hw": [("sha1_CONST", "sha1::CONST", 64)],
+}
+PAGE, LOW, CALL = "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC", "R_AARCH64_CALL26"
+
+
+def fail(message):
+    sys.exit(f"admin/aarch64-words: {message}")
+
+
+def listing(path):
+    """Each AArch64 routine's words, relocations by byte offset, statics, and whether it is an inline block."""
+    routines, current = {}, None
+    for line in path.read_text().splitlines():
+        kind, *rest = line.split(" ")
+        if kind in ("function", "block", "part"):
+            current = None
+            if kind != "part" and rest[0].startswith(ARM):
+                name = rest[0].removeprefix(ARM)
+                if name in routines:
+                    fail(f"{name} is listed twice")
+                current = routines[name] = ([], {}, [], kind == "block")
+        elif current is None:
+            continue
+        elif kind == "insn":
+            current[0].append(int(rest[0], 16))
+        elif kind == "text":
+            if int(rest[0], 16) != 4 * len(current[0]):
+                fail(f"{name}: the listing skips a row")
+            current[0].extend(word for word, in struct.iter_unpack("<I", bytes.fromhex(rest[1])))
+        elif kind == "reloc":
+            if int(rest[0]) in current[1]:
+                fail(f"{name}: two relocations at {rest[0]}")
+            current[1][int(rest[0])] = tuple(rest[1:])
+        elif kind == "static":
+            current[2].append((rest[0], bytes.fromhex(rest[2])))
+        else:
+            fail(f"{name}: unexpected {kind}")
+    return routines
+
+
+def pieces(name, words, relocs):
+    """Split the words where the linker fills some in. Refuse anything but a whole address load or a plain BL."""
+    out, run, i = [], [], 0
+    relocs = dict(relocs)
+    while i < len(words):
+        if 4 * i not in relocs:
+            run.append(words[i])
+            i += 1
+            continue
+        if run:
+            out.append(run)
+            run = []
+        kind, target = relocs.pop(4 * i)
+        symbol, _, addend = target.partition("+")
+        if kind == PAGE:
+            d = words[i] & 31
+            if (relocs.pop(4 * i + 4, None) != (LOW, target) or words[i] != 0x90000000 | d
+                    or words[i + 1] != 0x91000000 | d << 5 | d):
+                fail(f"{name}: the load of {target} at {4 * i} is not one ADRP and ADD")
+            out.append(f'.address {d} "{symbol}" {int(addend or "0", 16)}')
+            i += 2
+        elif kind == CALL and not addend and words[i] == 0x94000000:
+            out.append(f'.call "{symbol}"')
+            i += 1
+        else:
+            fail(f"{name}: cannot state {kind} {target} at {4 * i}")
+    if relocs:
+        fail(f"{name}: relocations outside its words: {relocs}")
+    return [*out, run] if run else out
+
+
+def rows(values, digits, width, indent):
+    texts = [f"0x{value:0{digits}x}" for value in values]
+    lines = [", ".join(texts[i:i + width]) for i in range(0, len(texts), width)]
+    return (",\n" + " " * indent).join(lines)
+
+
+def definition(name, routine):
+    words, relocs, statics, inline = routine
+    lean = name.replace("::", ".")
+    parts = [part if isinstance(part, str) else f".words [\n      {rows(part, 8, 9, 6)}]"
+             for part in pieces(name, words, relocs)]
+    text = [f"/-- `{ARM}{name}`, {len(words)} words. -/", f"def {lean} : Code where",
+            "  body := [", ",\n".join("    " + part for part in parts) + "]"]
+    if inline:
+        text.append("  inline := true")
+    if statics:
+        items = [f'{{ symbol := "{symbol}", bytes := [\n      {rows(data, 2, 18, 6)}] }}' for symbol, data in statics]
+        text += ["", f"/-- What `{name.rsplit('::', 1)[1]}` reads of each static its relocations name. -/",
+                 f"def {lean}.statics : List Static := [", ",\n".join("    " + item for item in items) + "]"]
+    return "\n".join(text)
+
+
+def render(family, routines):
+    title, names = FAMILIES[family]
+    for name in names:
+        if name not in routines:
+            fail(f"the listing has no {name}")
+    body = "\n\n".join(definition(name, routines[name]) for name in names)
+    return f"""module
+-- Generated by admin/aarch64-words from rind's release build.
+public import Rind.Aarch64.Aapcs64
+@[expose] public section
+
+/-! The release build's {title}. `admin/prove lean` compares this file with the build's own objects. -/
+
+namespace rind.aarch64.release
+open aapcs64
+
+{body}
+
+end rind.aarch64.release
+"""
+
+
+def strays(folder):
+    """What `folder` holds, at any depth, that no family writes. A link counts, whatever it points to."""
+    return sorted(str(path.relative_to(folder)) for path in folder.rglob("*")
+                  if path.is_symlink() or not path.is_dir()
+                  and path not in {folder / f"{family}.lean" for family in FAMILIES})
+
+
+def main():
+    if sys.argv[1:] == ["--others"]:
+        for name, statics in OTHERS.items():
+            print("function", ARM + name)
+            for symbol, path, size in statics:
+                print("static", symbol, ARM + path, "00" * size)
+        return
+    write, args = "--write" in sys.argv[1:], [arg for arg in sys.argv[1:] if arg != "--write"]
+    if len(args) != 1:
+        sys.exit(__doc__.strip())
+    routines = listing(Path(args[0]))
+    if stray := strays(FOLDER):
+        fail(f"no family writes {', '.join(stray)} in {FOLDER.relative_to(ROOT)}")
+    for family in FAMILIES:
+        path, text = FOLDER / f"{family}.lean", render(family, routines)
+        if write:
+            path.write_text(text)
+        elif not path.exists() or path.read_text() != text:
+            fail(f"{path.relative_to(ROOT)} is not what the release build holds")
+
+
+if __name__ == "__main__":
+    main()

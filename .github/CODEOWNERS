@@ -17,11 +17,15 @@
 # What applies those rules.
 /admin/kernel-replay.lean           @kixelated
 /admin/lean_dependencies.py         @kixelated
+# Which directories hold what Aeneas itself wrote, whose types clear a stand-in.
+/admin/translation-cache.sh         @kixelated
 /admin/lean_axioms.py               @kixelated
 /admin/s2n_fork.py                  @kixelated
 /admin/hol_replays.py               @kixelated
 /admin/lean_source.py               @kixelated
+/admin/aarch64-words                @kixelated
 /admin/proof-quotes                 @kixelated
+/admin/kraken-objects               @kixelated
 /admin/ledger                       @kixelated
 /admin/foundation_sources.py        @kixelated
 /admin/bench-report                 @kixelated

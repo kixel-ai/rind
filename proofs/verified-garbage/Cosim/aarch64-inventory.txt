@@ -267,8 +267,6 @@ vg VG.AArch64.Instr.umov sail
 vg VG.AArch64.Instr.umulh sail
 vg VG.AArch64.VOp.add sail
 vg VG.AArch64.VOp.addv sail
-vg VG.AArch64.VOp.aese sail
-vg VG.AArch64.VOp.aesmc sail
 vg VG.AArch64.VOp.bcax sail
 vg VG.AArch64.VOp.bsel sail
 vg VG.AArch64.VOp.cmeq sail
@@ -289,7 +287,6 @@ vg VG.AArch64.VOp.mul sail
 vg VG.AArch64.VOp.mulH sail
 vg VG.AArch64.VOp.mulHE sail
 vg VG.AArch64.VOp.perm sail
-vg VG.AArch64.VOp.pmull sail
 vg VG.AArch64.VOp.rax1 sail
 vg VG.AArch64.VOp.rev sail
 vg VG.AArch64.VOp.sha1 sail

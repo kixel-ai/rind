@@ -4,18 +4,13 @@
 
 Hand models that compute on data, in modules whose other definitions do not. Each keeps every theorem stated over it, or over a copy `admin/prove` makes of it, at `?`, whatever is signed. `admin/lean_foundations.py` lists whole files of them as `NON_TRIVIAL_HAND_MODELS`:
 
-- [`Rind.Aarch64.Aes.FunsExternal:rind.aarch64.aes.low.aarch64.aes_gcm_vg.VgKey.make`](../Rind/Aarch64/Aes/FunsExternal.lean): a GCM key's round keys and hash key, laid out for the routine
 - [`Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make`](../Rind/X86_64/Aes/FunsExternal.lean): a GCM key's round keys and hash key, laid out for the routine
-- [`Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.load`](../Rind/X86_64/MlKem/AssemblyExternal.lean): a 512-bit vector load
-- [`Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.store_low`](../Rind/X86_64/MlKem/AssemblyExternal.lean): a store of half a coefficient vector
 - [`Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse`](../Rind/X86_64/Rsa/AssemblyExternal.lean): an inverse, zero past its own words
 
 Whole files:
 
 - [`Rind/X86_64/AesGcmModel.lean`](../Rind/X86_64/AesGcmModel.lean)
 - [`Rind/X86_64/GhashModel.lean`](../Rind/X86_64/GhashModel.lean)
-- [`Rind/X86_64/KemModel.lean`](../Rind/X86_64/KemModel.lean)
 - [`Rind/X86_64/Simd.lean`](../Rind/X86_64/Simd.lean)
 - [`Rind/X86_64/VaesInitBinding.lean`](../Rind/X86_64/VaesInitBinding.lean)
 - [`Rind/X86_64/VgAesGcmModel.lean`](../Rind/X86_64/VgAesGcmModel.lean)
-- [`Rind/X86_64/XWingModel.lean`](../Rind/X86_64/XWingModel.lean)

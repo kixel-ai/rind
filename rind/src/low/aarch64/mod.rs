@@ -14,7 +14,6 @@ pub(crate) mod aes_cbc;
 pub(crate) mod aes_ctr;
 pub(crate) mod aes_gcm;
 mod aes_gcm_short;
-pub(crate) mod aes_gcm_vg;
 pub(crate) mod bignum_add;
 pub(crate) mod bignum_add_p256;
 pub(crate) mod bignum_add_p384;
