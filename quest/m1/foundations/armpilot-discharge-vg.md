@@ -79,14 +79,71 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-No aarch64 ABI rule reads `Exec` any more. Update the compiled foundation classifier in
-`admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
-[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
-hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
-[signed foundations](/CONTRIBUTING.md#signed-foundations);
-Sail leakage claims feed the separate constant-time badge/column in
-[replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
-Keep the existing marks until then.
+97 published theorems still name about 40 of our own modules (`ArmPilot.*`,
+`RindIsa.*`, `VerifiedGarbage.TCB.*`), by two routes:
+
+1. The calling rules' statements reach them: a call's code is `function prog`,
+   and its entry and frame are predicates on RindIsa's `State`. The design below
+   removes these.
+2. A `bv_decide` certificate's axiom names the formula it refutes, which
+   `admin/lean_dependencies.py` counts as stated
+   (https://github.com/kixel-ai/rind/pull/2494). Every one of the 97 has some,
+   a median of 29. Restating a rule cannot remove them; whether they should count
+   is a separate, maintainer-approved change.
+
+So SHA-256 goes from 56 blockers to about 41, or to about 12 without the
+formulas. No mark changes.
+
+### Design: a rule over release words
+
+A call's trusted statement names the Rust computation, its `CallDesc`, the
+release build's words as data, and Arm's Sail machine. RindIsa programs, the
+encoder, `RindRelated`, `SailRun` and VG's contracts move to the proofs.
+
+- `ArmPilot/Step.lean` holds `step`, moved out of `ArmPilot/Forward.lean`. It is
+  part of the ISA model, so it stays under a prefix nobody can sign.
+- `Rind/Aarch64/Machine.lean`, trusted, imports only the Sail slice. It holds
+  `Image` (words and symbol addresses), `Running`, `Runs`, `Code`, `Code.Loaded`
+  and `Code.exit`. `Code` is a list of pieces: `words`, an ADRP/ADD `address`
+  pair and a BL `call`, the last two of which the linker fills in. It also lists
+  its callees and says whether it is an inline block, so one relation covers a
+  function, a block and a function that calls others. `Loaded` keeps today's
+  link assumptions: relocated or relaxed address pairs, and direct calls with no
+  veneer.
+- `Rind/Aarch64/Aapcs64.lean`, trusted, keeps `CallDesc` but numbers registers as
+  the machine does, and states entry, frame and result on `Running`. One
+  `CallDesc.call` replaces `sail`, `sailBlock`, `words`, `callsCall` and
+  `vgCall`. The frame keeps every register up to x30 that the call does not list
+  as changed, x18 and x29 included, where RindIsa's `Frame` could not say x18.
+- `Rind.abi.Invocation` takes a state and a trace type instead of a `VG.ISA`. The
+  x86_64 rule passes the same types as before, so what it states does not change.
+- `Rind/Aarch64/Words/*.lean` holds each family's words, relocations and statics,
+  written by `admin/aarch64-words` from the release listing that `admin/prove`'s
+  `rind_isa` already extracts, which also fails if a file differs.
+
+New trusted modules are not added to `admin/lean-reviewed`, so each is a named
+blocker until the maintainer signs it.
+
+Kernel-checked, in `Rind/Aarch64/ModelCall.lean`:
+
+- `CallDesc.model` is today's `CallDesc` over VG's registers, now used only in
+  proofs. From `Sound (d.call rust code)` and `code.object = function prog`, which
+  `decide +kernel` proves per routine, one theorem per kind of code gives back
+  `Sound` of today's `sail`, `sailBlock`, `callsCall` or `vgCall`. The bridge
+  proofs then change by one term each. A description of the machine in RindIsa's
+  state gives the entry, and the run relations also carry x18.
+- One theorem proves every `CallDesc.call` `Possible`, and one carries `SailCT`
+  to the words, which `checkCalls` requires of each call.
+
+SHA-256 goes first, end to end. Then the other families, except the four that
+https://github.com/kixel-ai/rind/pull/2667 moves to `CallDesc`, which follow it.
+
+A `✓` also requires spec grounding from
+[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md),
+sign-off from [signed foundations](/CONTRIBUTING.md#signed-foundations), and
+`ArmPilot.EL0` and `Generated.{Decode,Execute}` proven equal to Sail's own Lean
+output. Sail leakage claims feed the separate constant-time badge in
+[replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md).
 
 ## Related
 
