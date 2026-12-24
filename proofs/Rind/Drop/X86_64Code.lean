@@ -621,7 +621,7 @@ def code : List Fun :=
    dropOf "rind::high::hpke::PrivateKeyBytes" 80,
    dropOf "rind::high::kem::Message" 32,
    dropOf "rind::high::signature::Sec1" 336,
-   dropOf "rind::high::signature::ecdsa::KeyPair" 2864,
+   dropOf "rind::high::signature::ecdsa::KeyPair" 2872,
    dropOf "rind::high::signature::ecdsa::Scalar" 80,
    dropOf "rind::high::signature::ed25519::Seed" 32,
    dropOf "rind::high::signature::ml_dsa::Seed" 32,

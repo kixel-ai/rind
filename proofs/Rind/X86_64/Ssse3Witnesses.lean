@@ -184,9 +184,9 @@ theorem rows_spec (h : cpu) : hypotheses_of% rind.x86_64.ssse3.TableFor.rows := 
   obtain ⟨t, ht⟩ := table h
   exact ⟨_, t, ht, 0, by decide, 0, by decide, trivial⟩
 
-theorem hashes (h : cpu) : hypotheses_of% ssse3_hashes := by
+theorem hashes (h : cpu) : hypotheses_of% rind.x86_64.ssse3.hashes := by
   obtain ⟨t, ht⟩ := table h
-  exact ⟨_, t, rind.x86_64.ssse3.callback ht, trivial⟩
+  exact ⟨_, t, ht, ⟨.Ssse3 t, bytes⟩, blocks, rfl, by simp [Slice.length], trivial⟩
 
 theorem new_spec (h : cpu) : hypotheses_of% vpaes.new_spec := by
   obtain ⟨ss, _⟩ := h

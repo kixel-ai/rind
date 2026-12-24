@@ -56,11 +56,6 @@ macro_rules! imm8 {
 }
 
 #[target_feature(enable = "sse2")]
-fn srai<const I: i32>(a: __m128i) -> __m128i {
-    _mm_srai_epi32::<I>(a)
-}
-
-#[target_feature(enable = "sse2")]
 fn shuffle<const I: i32>(a: __m128i) -> __m128i {
     _mm_shuffle_epi32::<I>(a)
 }
@@ -73,31 +68,6 @@ fn slli<const I: i32>(a: __m128i) -> __m128i {
 #[target_feature(enable = "ssse3")]
 fn alignr<const I: i32>(a: __m128i, b: __m128i) -> __m128i {
     _mm_alignr_epi8::<I>(a, b)
-}
-
-#[target_feature(enable = "sse2")]
-fn shufflelo<const I: i32>(a: __m128i) -> __m128i {
-    _mm_shufflelo_epi16::<I>(a)
-}
-
-#[target_feature(enable = "sse2")]
-fn shufflehi<const I: i32>(a: __m128i) -> __m128i {
-    _mm_shufflehi_epi16::<I>(a)
-}
-
-#[target_feature(enable = "sse2")]
-fn slli16<const I: i32>(a: __m128i) -> __m128i {
-    _mm_slli_epi16::<I>(a)
-}
-
-#[target_feature(enable = "sse2")]
-fn srli16<const I: i32>(a: __m128i) -> __m128i {
-    _mm_srli_epi16::<I>(a)
-}
-
-#[target_feature(enable = "pclmulqdq")]
-fn clmul<const I: i32>(a: __m128i, b: __m128i) -> __m128i {
-    _mm_clmulepi64_si128::<I>(a, b)
 }
 
 /// SplitMix64, from a fixed seed.
@@ -176,7 +146,7 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }
     };
 
-    let binary: [(&str, Binary); 13] = [
+    let binary: [(&str, Binary); 12] = [
         ("sse2._mm_xor_si128", |a, b| unsafe { _mm_xor_si128(a, b) }),
         // SAFETY: SSE2 is part of the x86_64 baseline.
         ("sse2._mm_cmpgt_epi8", |a, b| unsafe {
@@ -184,7 +154,6 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }),
         ("sse2._mm_and_si128", |a, b| unsafe { _mm_and_si128(a, b) }),
         ("sse2._mm_or_si128", |a, b| unsafe { _mm_or_si128(a, b) }),
-        ("sse2._mm_add_epi64", |a, b| unsafe { _mm_add_epi64(a, b) }),
         ("sse2._mm_add_epi32", |a, b| unsafe { _mm_add_epi32(a, b) }),
         ("sse2._mm_unpackhi_epi64", |a, b| unsafe {
             _mm_unpackhi_epi64(a, b)
@@ -226,14 +195,9 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         );
     }
 
-    let unary: [(&str, [Unary; 256]); 7] = [
-        ("_mm_srai_epi32", imm8!(srai)),
+    let unary: [(&str, [Unary; 256]); 2] = [
         ("_mm_shuffle_epi32", imm8!(shuffle)),
         ("_mm_slli_si128", imm8!(slli)),
-        ("_mm_shufflelo_epi16", imm8!(shufflelo)),
-        ("_mm_shufflehi_epi16", imm8!(shufflehi)),
-        ("_mm_slli_epi16", imm8!(slli16)),
-        ("_mm_srli_epi16", imm8!(srli16)),
     ];
     for (name, fs) in unary {
         for (imm, f) in fs.iter().enumerate() {
@@ -243,23 +207,18 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
             }
         }
     }
-    let binary_imm: [(&str, [Binary; 256]); 2] = [
-        ("pclmulqdq._mm_clmulepi64_si128", imm8!(clmul)),
-        ("ssse3._mm_alignr_epi8", imm8!(alignr)),
-    ];
-    for (name, fs) in binary_imm {
-        for (imm, f) in fs.iter().enumerate() {
-            for (a, b) in [(inputs[1], inputs[1]), (rng.u128(), rng.u128())] {
-                let r = unsafe { f(v(a), v(b)) };
-                guard(
-                    format!(
-                        "core.core_arch.x86.{name} ⟨{imm}#32⟩ {} {}",
-                        q(v(a)),
-                        q(v(b))
-                    ),
-                    q(r),
-                );
-            }
+    for (imm, f) in imm8!(alignr).iter().enumerate() {
+        let f: &Binary = f;
+        for (a, b) in [(inputs[1], inputs[1]), (rng.u128(), rng.u128())] {
+            let r = unsafe { f(v(a), v(b)) };
+            guard(
+                format!(
+                    "core.core_arch.x86.ssse3._mm_alignr_epi8 ⟨{imm}#32⟩ {} {}",
+                    q(v(a)),
+                    q(v(b))
+                ),
+                q(r),
+            );
         }
     }
 

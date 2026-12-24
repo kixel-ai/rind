@@ -78,10 +78,11 @@
   AES-GCM setup, partial blocks, by-8 and by-16 kernels,
   and eight-way ML-KEM sampler call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
-  PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
+  by-8 AES-GCM and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
-  cannot translate. Aeneas translates `HwKey::round_keys`, `Clmul::power`,
-  `ghash::byte_reverse` and `Clmul::mul_h`. The round proofs use `readKeys_eq` to expose the
+  cannot translate; `Rind/X86_64/GhashModel.lean`: the same of the AVX-512
+  GHASH loop, below which Aeneas translates `Ghash` and its tables. Aeneas
+  also translates `HwKey::round_keys`. The round proofs use `readKeys_eq` to expose the
   translated slice as a list for all three key sizes.
   Its composed GCM loop groups up to 24 whole 128-byte
   chunks and calls the translated CTR driver, including on the remainder.
@@ -172,7 +173,7 @@
   `hol-light/x86_64/aes_hw_spec.ml`, AES on the AES-NI instructions and CTR32's
   counter blocks, for the x86_64 routines' HOL Light proofs; and
   `Rind/GhashSpec.lean` and
-  `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
+  `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,HashBlocksLayout,HashBlocks,KeyPowers,GhashClmul,HashBlocksBridge,GhashDispatch,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmBytes,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's GHASH and AES-GCM proofs with
   `Rind/Aarch64/{VpaesBinding,VpaesCallsSail,VpaesWitness,VpaesFfi,GhashDispatch}.lean`, and
