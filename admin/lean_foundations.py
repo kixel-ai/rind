@@ -36,6 +36,7 @@ import datetime
 import functools
 import hashlib
 import itertools
+import json
 from pathlib import Path
 import re
 import shutil
@@ -628,6 +629,11 @@ VENDORED_UPSTREAM = {
     "Rind.SymCrypt.Xof": "1441c3d9e1e192530512d793976c3406f1b0950cecec641c0067c947fb36cee2",
 }
 
+# Packages whose definitions count as audited only at the commit the maintainer
+# approved (2026-12-24, https://github.com/kixel-ai/rind/pull/2682#issuecomment-8035697876).
+# Moving Lake's pin needs a new approval.
+PINNED_UPSTREAM = {"Kraken": "2d43729d743c5c28a1f66ccb71de275c95ddcc2e"}
+
 # What no signature can stand in for: these need a proof against an audited
 # source (maintainer, 2026-12-21). Module prefixes, with why. `unsignable` makes
 # the one exception, below.
@@ -791,6 +797,17 @@ def check_vendored(root: Path):
         path = root / "proofs" / f"{module.replace('.', '/')}.lean"
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError(f"{path} is not the vendored file admin/lean_foundations.py reviewed against upstream")
+
+
+@functools.cache
+def pinned_upstream(root: Path = ROOT):
+    """PINNED_UPSTREAM's packages, refusing one that Lake fetches at another commit."""
+    fetched = {p["name"]: p.get("rev") for p in json.loads((root / "proofs/lake-manifest.json").read_text())["packages"]}
+    for name, approved in PINNED_UPSTREAM.items():
+        if fetched.get(name) != approved:
+            raise ValueError(f"proofs/lake-manifest.json pins {name} at {fetched.get(name)}, but the maintainer "
+                             f"approved only {approved} (admin/lean_foundations.py's PINNED_UPSTREAM)")
+    return frozenset(PINNED_UPSTREAM)
 
 
 # The directories under proofs/Rind/ that hold one target's proofs each.

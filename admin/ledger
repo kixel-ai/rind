@@ -60,6 +60,7 @@ from lean_foundations import (
     check_vendored,
     inventory,
     lean_path,
+    pinned_upstream,
     reviewed_modules,
     signature,
     translated,
@@ -702,6 +703,7 @@ def check_signatures():
     try:
         check_reviews()
         check_vendored(ROOT)
+        pinned_upstream()
         check_used(foundations())
         with VERIFIED.open("rb") as f:
             check_awaiting(tomllib.load(f)["verified"])

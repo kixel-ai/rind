@@ -42,6 +42,7 @@ from lean_foundations import (
     copied,
     inventory,
     lineages,
+    pinned_upstream,
     quoted_axioms,
     reviewed_modules,
     unaudited_reason,
@@ -57,6 +58,21 @@ validate_reviewed_sources()
 # A hand model blocks in every target it is copied to, and nowhere else.
 assert unaudited_reason("proofs/Rind/Portable/Compare.lean") and unaudited_reason("proofs/Rind/Mcu/Compare.lean")
 assert unaudited_reason("proofs/Rind/Aarch64/HkdfExpand.lean") and not unaudited_reason("proofs/Rind/Argon2/Compare.lean")
+
+
+# Kraken's definitions count as audited at the approved commit and no other.
+assert lean_dependencies.trusted_declaration(("Kraken", "X64", "Semantics"), "step", "definition", set(), set())
+with tempfile.TemporaryDirectory() as directory:
+    manifest = Path(directory) / "proofs/lake-manifest.json"
+    manifest.parent.mkdir()
+    approved = lean_foundations.PINNED_UPSTREAM["Kraken"]
+    for package in ({"name": "Kraken", "rev": approved}, {"name": "Kraken", "rev": "0" * 40}, {"name": "Kraken"}, {"name": "aeneas"}):
+        manifest.write_text(json.dumps({"packages": [package]}))
+        pinned_upstream.cache_clear()
+        try:
+            assert pinned_upstream(Path(directory)) == {"Kraken"} and package.get("rev") == approved
+        except ValueError as error:
+            assert package.get("rev") != approved and f"approved only {approved}" in str(error)
 
 
 with tempfile.TemporaryDirectory() as directory:
