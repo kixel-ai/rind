@@ -861,11 +861,27 @@ class ReleaseWordTests(unittest.TestCase):
                 return self.script["listing"](Path(file.name))
 
             self.assertEqual(read(text), {"sha1::f": ([0xa9bf7bfd, 0x94000000], {4: (self.CALL, "f")},
-                                                      [("K", b"\1\2")], False)})
+                                                      [("K", name, b"\1\2")], False)})
             for bad in (text + text, text.replace("text 4", "text 8"), text.replace("static", "table"),
                         text.replace("reloc 4", f"reloc 4 {self.CALL} g\nreloc 4")):
                 with self.assertRaises(SystemExit):
                     read(bad)
+
+    def test_callees(self):
+        """A routine's code holds every function it reaches, each once, with their statics."""
+        ret, arm = 0xd65f03c0, "rind::low::aarch64::"
+        call = lambda name: (self.CALL, f"{arm}vg::{name}::{name}")
+        routines = {
+            "vg::f::f": ([0x94000000, 0x94000000, ret], {0: call("g"), 4: call("h")}, [], False),
+            "vg::g::g": ([0x94000000, ret], {0: call("h")}, [], False),
+            "vg::h::h": ([0x90000001, 0x91000021, ret],
+                         {0: (self.PAGE, "K"), 4: (self.LOW, "K")}, [("K", "p", b"\1\2")], False),
+        }
+        self.assertEqual(self.script["callees"]("vg::f::f", routines), ["vg::g::g", "vg::h::h"])
+        text = self.script["definition"]("vg::f::f", routines)
+        for part in ('.call "g",\n    .call "h"', 'callees := [\n    ("g", vg.g),\n    ("h", vg.h)]',
+                     'vg.f.statics : List Static', 'symbol := "K"'):
+            self.assertIn(part, text)
 
     def test_strays(self):
         with tempfile.TemporaryDirectory() as temporary:

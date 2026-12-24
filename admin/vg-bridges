@@ -24,6 +24,23 @@ def signature(text):
     return re.sub(r"\s+", "", text).replace(",)", ")")
 
 
+def declaration(arch, symbol, directory="vg"):
+    """What follows the name of a routine in its Rust declaration."""
+    abi = "sysv64" if arch == "x86_64" else "C"
+    decl = re.search(rf'pub\(crate\) unsafe extern "{abi}" fn {symbol}([^{{]+){{',
+                     (LOW / arch / directory / f"{symbol}.rs").read_text())
+    require(decl, f"no Rust declaration of {symbol}")
+    return signature(decl[1])
+
+
+def returned(arch, symbol):
+    """The type of integer that Rust declares a routine returns. A call's
+    `value` takes it, so it names every bit that AAPCS64 specifies and no other."""
+    result = declaration(arch, symbol).rpartition(")")[2].removeprefix("->")
+    require(result in ("u32", "u64", "usize"), f"{symbol} returns {result or 'nothing'}, which no `value` reads")
+    return result
+
+
 def contracts(lines):
     """Check the printer index and every typed Rust declaration, including VEX."""
     roots = runpy.run_path(str(ROOT / "admin/import-vg"))["ROOTS"]
@@ -40,10 +57,7 @@ def contracts(lines):
         _, _, arch, short = name.split(".")
         if "rust" in row:
             directory = "avx_ifma" if short.startswith("vex") else "vg"
-            file = LOW / arch / directory / f"{symbol}.rs"
-            abi = "sysv64" if arch == "x86_64" else "C"
-            decl = re.search(rf'pub\(crate\) unsafe extern "{abi}" fn {symbol}([^{{]+){{', file.read_text())
-            require(decl and signature(decl[1]) == signature(row["rust"]), f"ABI mismatch for {name}")
+            require(declaration(arch, symbol, directory) == signature(row["rust"]), f"ABI mismatch for {name}")
         result[arch, short] = row
     require(not expected, f"missing sources: {sorted(expected)}")
     return result
@@ -2071,7 +2085,8 @@ axiom rsa_vg_precompute_ffi (self : low.{arch}.rsa_vg.Precompute) (pre : Slice U
 
 
 def rsa_linkage():
-    return """
+    result = returned("aarch64", "vg_rsa_public_precompute")
+    return f"""
 open rind.aarch64.rsa
 
 section
@@ -2081,12 +2096,12 @@ def rsaPrecomputeCall (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (
     (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
     aapcs64.Call (Bool × Slice U64) :=
   CallDesc.callWith (β := Slice U64 × Vector (BitVec 8) (8 * (8 * ((n.length + 7) / 8) + 48)))
-    (low.aarch64.rsa_vg.Precompute.call self pre n) release.vg.vg_rsa_public_precompute {
+    (low.aarch64.rsa_vg.Precompute.call self pre n) release.vg.vg_rsa_public_precompute {{
       args := [(0, .refMut (bytes pre)), (1, .imm (BitVec.ofNat 64 pre.length)), (2, .ref (bytes n)),
         (3, .imm (BitVec.ofNat 64 n.length)), (4, .out (8 * (8 * ((n.length + 7) / 8) + 48))),
         (5, .imm (BitVec.ofNat 64 (8 * ((n.length + 7) / 8) + 48)))]
-      onto := by exact fun _ _ => slice_fixed_onto pre _ (by simp [held, writable, memoryBytes]) }
-    fun out (r : U32) => (decide (r = 1#u32), out.1)
+      onto := by exact fun _ _ => slice_fixed_onto pre _ (by simp [held, writable, memoryBytes]) }}
+    fun out (r : {result.capitalize()}) => (decide (r = 1#{result}), out.1)
 end
 """, ["""  | precompute (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
       (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
