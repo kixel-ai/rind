@@ -12,10 +12,9 @@ namespace ArmPilot.Routine
 open VG Rind.AArch64
 
 /-- From every machine related to `s` at the loaded function, the machine's
-own run returns to the entry link in a machine related to `u`, with x18,
-which RindIsa's states omit, unchanged. The model
-trace stays unused: `SailCT` and `LoadedCode.paired` state leakage over the
-Sail runs. -/
+own run returns to the entry link in a machine related to `u`, and x18, which
+RindIsa's states omit, is unchanged. The model trace stays unused: `SailCT`
+and `LoadedCode.paired` state leakage over the Sail runs. -/
 def SailRun (c : Prog isa) (s : State) (_ : List Leak) (u : State) : Prop :=
   ∀ {im : Image} {a : Machine}, LoadedCode im c a.pc → RindRelated s a → s.vg.syms = im.symbols →
     ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ x.pc = s.vg.gpr .x30 ∧ x.x 18 = a.x 18

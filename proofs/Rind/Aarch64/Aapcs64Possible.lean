@@ -1,6 +1,6 @@
 module
-public import Rind.CallBoundary
 public import Rind.Aarch64.Aapcs64Proof
+public import Rind.Aarch64.CallBoundary
 @[expose] public section
 
 /-!
@@ -14,9 +14,6 @@ stack, and so gives every description an entry state.
 
 open VG ArmPilot ArmPilot.Routine rind.abi
 namespace rind.aarch64
-
-/-- The rule's runs start from a machine whose image holds the code. -/
-instance : Represents Code.Runs := ⟨fun c s => c.Loaded s.image s.cpu.pc⟩
 
 /-! ## Linking -/
 

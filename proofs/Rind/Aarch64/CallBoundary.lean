@@ -1,7 +1,7 @@
 module
 public import Rind.CallBoundary
+public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.SailCallLayout
-public import Rind.Aarch64.SailMachineLayout
 public import Rind.Aarch64.VgCallLayout
 @[expose] public section
 
@@ -10,13 +10,13 @@ words, since `SailRun` and `SailBlock` hold of anything at a state without one. 
 
 open ArmPilot ArmPilot.Routine
 
+instance : rind.abi.Represents rind.aarch64.Code.Runs := ⟨fun c s => c.Loaded s.image s.cpu.pc⟩
+
 instance : rind.abi.Represents SailRun :=
   ⟨fun c s => ∃ im a, LoadedCode im c a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols⟩
 
 instance : rind.abi.Represents SailBlock :=
   ⟨fun c s => ∃ im a, LoadedCode im (inlineObject c) a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols⟩
-
-instance : rind.abi.Represents MachineRun := ⟨fun c s => LoadedCode s.image c s.cpu.pc⟩
 
 instance : rind.abi.Represents CallsRun :=
   ⟨fun c s => LoadedCalls s.image c s.cpu.pc ∧ RindRelated s.state s.cpu ∧ s.state.vg.syms = s.image.symbols⟩

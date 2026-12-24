@@ -33,11 +33,11 @@ theorem Loaded.same (h : Loaded im p) {l t t' v v'}
     (pc : a.pc = location p s l) (pc' : b.pc = location p s' l) :
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated v x ∧ RindRelated v' y ∧
       x.pc = v.vg.gpr .x30 ∧ y.pc = v'.vg.gpr .x30 ∧
-      x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
+      Logged a x data ∧ Logged b y data := by
   induction left generalizing s' t' v' a b with
   | stop =>
     cases right
-    exact ⟨[], [], a, b, .nil _, .nil _, rel, rel', pc, pc', by simp, by simp⟩
+    exact ⟨[], [], a, b, .nil _, .nil _, rel, rel', pc, pc', ⟨by simp, rfl⟩, ⟨by simp, rfl⟩⟩
   | @step l s u v t edge rest dst body next _ ih =>
     cases right with
     | step body' next' tail =>
@@ -55,7 +55,7 @@ theorem Loaded.same (h : Loaded im p) {l t t' v v'}
       obtain ⟨_, _, _, _, end1, end2, rx, ry, px, py, lx, ly⟩ :=
         ih tail restEq rc rc' sb sb' cp cp'
       exact ⟨_, _, _, _, .seq path (.seq jump end1), .seq path' (.seq jump' end2), rx, ry, px, py,
-        by rw [lx, cl, log, List.append_assoc], by rw [ly, cl', log', List.append_assoc]⟩
+        log.trans (cl.trans lx), log'.trans (cl'.trans ly)⟩
 
 open rind.aarch64.bn
 
@@ -108,14 +108,14 @@ theorem square8Trace (loaded : Loaded im a.pc) (pc : b.pc = a.pc)
   have direct : Loaded im.direct a.pc := ⟨loaded.plain, loaded.address⟩
   obtain ⟨_, _, _, _, left, right, _, _, _, _, tx, ty⟩ :=
     direct.same (head tail) (head' tail') rfl rel rel' sym sym' rfl pc
-  exact ⟨_, _, _, _, left.run, right.run, tx, ty⟩
+  exact ⟨_, _, _, _, left.run, right.run, tx.trace, ty.trace⟩
 
 theorem Run.sail {l t u} (run : Run l s t u) (lr : u.vg.gpr .x30 = s.vg.gpr .x30) :
     SailRun l s t u := by
   intro im p a loaded pc rel sym
   have direct : Loaded im.direct p := ⟨loaded.plain, loaded.address⟩
-  obtain ⟨pcs, _, x, _, path, _, rx, _, px, _, _⟩ := direct.same run run rfl rel rel sym sym pc pc
-  exact ⟨pcs, x, path.run, rx, px.trans lr⟩
+  obtain ⟨pcs, _, x, _, path, _, rx, _, px, _, log, _⟩ := direct.same run run rfl rel rel sym sym pc pc
+  exact ⟨pcs, x, path.run, rx, px.trans lr, log.x18⟩
 
 theorem GraphCT.sail {Pre : State → Prop} {Post : State → State → Prop}
     {Pub : State → State → Prop}
@@ -129,6 +129,6 @@ theorem GraphCT.sail {Pre : State → Prop} {Post : State → State → Prop}
   obtain ⟨pcs, data, x, y, left, right, _, _, px, py, tx, ty⟩ :=
     direct.same run run' (ct _ _ _ _ _ _ pre pre' pub run run') rel rel' sym sym' pc (pc'.trans pc)
   exact ⟨pcs, data, x, y, left.run, right.run, px.trans (lr _ _ post), py.trans (lr _ _ post'),
-    tx, ty⟩
+    tx.trace, ty.trace⟩
 
 end ArmPilot.Routine.Mont

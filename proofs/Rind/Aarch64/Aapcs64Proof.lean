@@ -318,6 +318,16 @@ def Described (Pre : S → Prop) (s : Running) : Prop :=
 /-- The machines hold the same values in these registers and in `sp`. -/
 def Public (rs : List (Fin 31)) (a b : Machine) : Prop := (∀ r ∈ rs, a.x r = b.x r) ∧ a.sp = b.sp
 
+theorem Public.gpr {rs : List (Fin 31)} {a b : Machine} {s u : S} (h : Public rs a b) (rel : RindRelated s a)
+    (rel' : RindRelated u b) {r : Reg} (listed : rs.any (·.val == r.index) = true := by decide) :
+    s.vg.gpr r = u.vg.gpr r := by
+  obtain ⟨q, hq, eq⟩ := List.any_eq_true.mp listed
+  rw [← rel.gpr, ← rel'.gpr, ← eq_of_beq eq]
+  exact h.1 q hq
+
+theorem Public.sp {rs : List (Fin 31)} {a b : Machine} {s u : S} (h : Public rs a b) (rel : RindRelated s a)
+    (rel' : RindRelated u b) : s.vg.sp = u.vg.sp := rel.sp.symm.trans (h.2.trans rel'.sp)
+
 variable {Pre : S → Prop} {Pub : S → S → Prop} {PubM : Machine → Machine → Prop}
 
 theorem constant_time (h : SailCT prog Pre Pub) (words : object code.body = ⟨function prog⟩)
