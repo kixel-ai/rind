@@ -24,8 +24,8 @@ Implementation:
 ## Required
 
 - [Add proof feature, compile-time export gates, and foundation enforcement](/quest/m3/proof-feature/feature-and-gates.md) - establishes the `proof` feature, compile-time gates, and foundation checks
-- [Thin the remaining Rust hand models](/quest/m1/foundations/thin-rust-hand-models.md) - the portable backend's AES-GCM, the fallback for baseline CPU tiers (`!avx`, `!crypto`, `portable`), is proven but `?` while it rests on `Rind/Portable/Compare.lean`
-- [Remaining AES mode specs are proven equal to audited ones](/quest/m2/tcb/spec-grounding/aes-modes.md) - the same tiers' AES QUIC header-protection fallback is proven but `?` until its RFC 9001 spec is grounded
+- [Maintainer reviews and hash-pins the post-quarantine wave](/quest/m1/foundations/maintainer-review-tiny-foundations.md) - the portable backend's AES-GCM and AES QUIC header protection, the fallback for baseline CPU tiers (`!avx`, `!crypto`, `portable`), are proven but `?` until `Rind.AesSbox` and RFC 9001's `aesHeaderMask` are reviewed and signed
+- [Thin the remaining Rust hand models](/quest/m1/foundations/thin-rust-hand-models.md) - the same AES-GCM also needs `Rind/Mcu/WordCast.lean` retired, since its mark covers 32-bit targets
 - [ML-DSA's FIPS 204 spec is grounded in a publicly maintained upstream spec](/quest/m3/verified/mldsa-cold-tiers.md) - the ML-DSA fallbacks for `!avx2` and `portable` are proven but `?`, and no backend's ML-DSA can compile under `proof` until a publicly maintained FIPS 204 spec exists
 - [SLH-DSA's spec is proven equal to an audited one](/quest/m2/tcb/spec-grounding/slh-dsa.md) - required for `slh-dsa` to remain in `default = ["proof", "ml-dsa", "slh-dsa"]` under `feature = "proof"`
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - completes aarch64 RSA proofs for `rind-rustls`
