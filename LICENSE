@@ -118,6 +118,8 @@ HACL* <https://github.com/hacl-star/hacl-star>, Vale
   proofs/Rind/Argon2/HaclBlake2.lean HACL*'s specs/Spec.Blake2.fst, and
   proofs/Rind/HaclEd25519.lean HACL*'s specs/Spec.Ed25519.fst,
   proofs/Rind/HaclHpke.lean HACL*'s specs/Spec.Agile.HPKE.fst and .fsti, and
+  part of specs/Spec.Agile.DH.fst,
+  proofs/Rind/HaclCurve25519.lean HACL*'s specs/Spec.Curve25519.fst, and
   proofs/Rind/HaclP256.lean HACL*'s specs/Spec.P256.fst and part of
   specs/Spec.P256.PointOps.fst.
   The same HACL* revision supplies the Vale excerpts in

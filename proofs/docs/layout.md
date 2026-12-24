@@ -108,10 +108,12 @@
   `Rind/Ed25519.lean`: Ed25519's affine group and API policy, and `Rind/HaclEd25519.lean`: HACL* `Spec.Ed25519.fst` at commit `f557259007db9933442dde10aa995c1b00bd3446`;
   `Rind/HaclP256.lean`: HACL*'s `Spec.P256.fst` at the same commit, ECDSA, ECDH and SEC 1 points, and `Rind/X86_64/P256Hacl.lean`: the P-256 theorems' encodings and ECDH, proven equal to it;
   `Rind/AfpSec1.lean`: the Archive of Formal Proofs' SEC 1, for P-384 and P-521, and `Rind/X86_64/NistAfp.lean`: those curves' encodings and ECDH, proven equal to it;
+  `Rind/HaclCurve25519.lean`: HACL*'s `Spec.Curve25519.fst` at the same commit, proven equal to HOL Light's X25519;
   `Rind/HaclHashSpec.lean`: HACL*'s SHA-1, SHA-256 and MD5 padding, blocking and output, and its SHA-1 and MD5 updates, proven equal to `Exec.HashSpec` at the pinned commit; `Rind/Exec/HashSpec.lean`: HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
   9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
-  tests; `Rind/Vale.lean`,
+  tests; `Rind/HaclHpke.lean`: HACL*'s `Spec.Agile.HPKE.fst`, proven equal to it, and
+  `Rind/X86_64/HpkeHacl.lean`: DHKEM on P-256 and X25519, and export-only setup, proven to be HACL*'s; `Rind/Vale.lean`,
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
   and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
   cipher.
