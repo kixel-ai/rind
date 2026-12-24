@@ -171,7 +171,7 @@ def malformed(source, root=ROOT):
 def check(sources, foundations, declared, root=ROOT):
     """Refuse an entry of admin/foundation-sources.toml that is malformed or for
     a declaration that `declared` says is gone, and any of `foundations`, which
-    a ✓ rests on, that has none."""
+    a ✓ rests on or a signature covers, that has none."""
     wrong = []
     for key, (category, listed) in sorted(sources.items()):
         module, _, name = key.partition(":")
@@ -188,7 +188,7 @@ def check(sources, foundations, declared, root=ROOT):
             wrong.append(f"{key} cannot be signed: {why}")
         wrong += [f"{key} lists no source"] if not listed else [
             f"{key}: {source!r} {why}" for source in listed if (why := malformed(source, root))]
-    wrong += [f"{key}, which a ✓ rests on, has no source" for key in sorted(
+    wrong += [f"{key} has no source to sign it against" for key in sorted(
         {name_of(k, r) for k, r in foundations.items()} - sources.keys())]
     if wrong:
         raise ValueError("\n".join(f"admin/foundation-sources.toml: {x}" for x in wrong))

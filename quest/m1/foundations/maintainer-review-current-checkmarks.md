@@ -3,7 +3,7 @@
 **For the maintainer.** Run `just foundations` on `azure-arm` or `azure-x64` and open `.tmp/foundations.md`.
 
 1. Read its blocks in order. Each shows one declaration, what to compare it with, and what it helps finish. Ask only whether its own text says what its source does, since what it rests on comes earlier.
-2. Tell an agent which blocks you accept, by name and targets (block numbers change), with the commit at the top of the list. Say what is wrong with any other. Stop anywhere, but signatures land a whole ✓ entry at a time.
+2. Tell an agent which blocks you accept, by name and targets (block numbers change), with the commit at the top of the list. Say what is wrong with any other. Stop anywhere: signatures can land before the ✓ entry they help finish.
 3. The agent writes your entries and digests in a pull request a bot account opens. **Your approval of it is the signature.** Run `just foundations` again for what is left.
 
 Reading can start now. [kixel-ai/rind#2684](https://github.com/kixel-ai/rind/issues/2684) should land before the agent writes any entry, since it changes many digests but no text you read.
@@ -22,7 +22,7 @@ Decided 2026-12-23 (maintainer): ✅ allow this one file. X25519 reads its keys 
 
 **State** ([PR #2593](https://github.com/kixel-ai/rind/pull/2593)). [Signed foundations](/CONTRIBUTING.md#signed-foundations) holds the rules. The 27 theorems behind the five entries are in `AWAITING_HUMAN_REVIEW` (`admin/lean_foundations.py`), so they keep their `✓` unsigned; any other `✓` is refused until its foundations are signed. One signature covers every target's identical copy.
 
-- A signature counts only once its theorem leaves `AWAITING_HUMAN_REVIEW`, and that theorem then needs all of its signatures, so each PR signs whole entries and removes their theorems from that list. The last one deletes the list with the code that reads it.
+- A signature may precede its ✓ (maintainer, 2026-12-24; rejected: waiting until a whole entry is signed). Once an entry has all of its signatures, the PR that adds the last removes its theorems from `AWAITING_HUMAN_REVIEW`, which then need them. The last such PR deletes the list with the code that reads it.
 - Write an entry only for a declaration the maintainer accepted by name and targets, and only while its text is what the commit they gave shows. Hand back any whose text changed since.
 - `python3 admin/lean_dependencies.py --foundations .tmp/prove/foundations/dependencies` prints the digests, after `just foundations`.
 - Open a bot-authored PR populating `HUMAN_REVIEWED_FOUNDATIONS` with the verified reviewer (`@kixelated`), review date, upstream links/pins, and transitive-closure SHA-256 digests for every non-upstream Lean item in those five closures.
