@@ -8,7 +8,9 @@ masked tail where it beats by-8, or `AVX512_ZEN5_MINIMUM_CIPHER_LEN`'s comment r
 ## Plan
 
 [kixel-ai/rind#1951](https://github.com/kixel-ai/rind/pull/1951) runs the masked tail from 81 bytes on Zen 5 only
-(`zen5` in `GhashTableAvx512`), measured on a Ryzen AI 9 HX 470's Zen 5c cores, where it took 0.57-1.00x by-8's time.
+(`zen5` in `GhashTableAvx512`), measured on a Ryzen AI 9 HX 470's Zen 5c cores, where it took 0.57-0.97x by-8's time.
+[The 65-255 byte sweep](/benchmarks/x86-aes-gcm-short.md#vaes-from-65-through-255-bytes) timed the masked tail on a
+Granite Rapids 6973P-C against the VAES kernels only, whose medians suggest it beats by-8 there too.
 Every other AVX-512 CPU keeps by-8 below `AVX512_MINIMUM_CIPHER_LEN` (256). Repeat that PR's paired sweep on Granite
 Rapids: block boundaries and their neighbours from 63 to 257 bytes, AAD of 0, 13, 16 and 32 bytes, all key sizes and
 both directions, through `aead::Key`, alternating the two thresholds in one process. If it wins there, drop the `zen5`
@@ -21,7 +23,7 @@ constant-time, and differential checks covering the new crossover.
 
 ## Waiting
 
-- Maintainer (PC): run the paired 81-versus-256 sweep from kixel-ai/rind#1951's Validation on a Granite Rapids (or other non-Zen 5 AVX-512) host and post the per-length ratios on this quest's PR, since no such CPU is reachable from an agent host
+- Maintainer (PC): run the paired 81-versus-256 sweep from kixel-ai/rind#1951's Measurements on a Granite Rapids (or other non-Zen 5 AVX-512) host and post the per-length ratios on this quest's PR, since the existing Granite Rapids sweep has no direct ratio against by-8
 
 ## Related
 

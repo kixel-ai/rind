@@ -640,10 +640,12 @@ const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 /// lanes, where by-8 runs 128-bit blocks. On a Ryzen AI 9 HX 470's Zen 5c
 /// cores, through `aead::Key`, with AES-128, -192 and -256, AAD of 0, 13, 16
 /// and 32 bytes, both directions, at every block boundary and its neighbours,
-/// it took 0.57-1.00x by-8's time from 81 to 255 bytes. From 65 to 79 bytes it
-/// won by at most a tenth, and at 80 it took 0.94-1.11x, so by-8 keeps those.
-/// Other AVX-512 CPUs keep by-8 below `AVX512_MINIMUM_CIPHER_LEN` until
-/// measured.
+/// it took 0.57-0.97x by-8's time from 81 to 255 bytes, timed in one process.
+/// From 65 to 79 bytes it took 0.85-0.98x, and at 80 it took 0.91-1.03x, or up
+/// to 1.11x between separate builds, so by-8 keeps those. Other AVX-512 CPUs
+/// keep by-8 below `AVX512_MINIMUM_CIPHER_LEN` until the two are compared
+/// directly there: `benchmarks/x86-aes-gcm-short.md` times the masked tail on
+/// Granite Rapids only against the VAES kernels.
 const AVX512_ZEN5_MINIMUM_CIPHER_LEN: usize = 81;
 
 /// From here the VAES kernel wins on every AVX-512 CPU.

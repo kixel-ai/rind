@@ -1846,7 +1846,8 @@ measured 0.83-1.09x the by-8 path's time on Zen 3 (median 0.95x), and
 0.88x and 0.90x), under an AAD of a partial block, as QUIC's and TLS's are,
 or of whole ones. Short seals there use SSE, which Vale trailed on
 both from 16 bytes up to 176. AVX-512 cores use SSE for every short
-message: Vale's opens measured 0.95-1.44x its time on Zen 5 (median 1.03x),
+message, except that Zen 5 runs the by-16 path's masked tail from 81 bytes,
+which took 0.57-0.97x the SSE path's time on Zen 5c. Vale's opens measured 0.95-1.44x its time on Zen 5 (median 1.03x),
 0.96-1.37x on Granite Rapids (median 1.07x), and 0.70-1.14x on Zen 4 (median
 1.00x), and its seals lost on all three.
 
