@@ -584,8 +584,8 @@ including the proof and test inputs that differ from the shipped code.
   and composes armv7's AES-GCM, `cipher::Aes`, AES-CTR, AES-CBC and AES header protection around its
   crypto-extension AES and GHASH routines and its NEON vpaes, bsaes, and GHASH routines, and armv7's
   `cipher::ChaCha20`, ChaCha20-Poly1305, and XChaCha20-Poly1305 APIs around its ChaCha20 and NEON
-  Poly1305 routines. On armv7 it proves RSA public key loading and PKCS#1 v1.5 and PSS verification
-  through the Rust Montgomery dispatch. Signing remains outside that proof.
+  Poly1305 routines. On armv7 it proves RSA key loading and PKCS#1 v1.5 and PSS verification and
+  signing through the Rust Montgomery dispatch.
 
 ### [aws-lc-verification]
 

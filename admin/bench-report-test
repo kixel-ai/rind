@@ -1369,6 +1369,15 @@ class Verified(unittest.TestCase):
                 with self.subTest(sha3=sha3, row=row):
                     self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
+    def test_armv7_rsa_signing_and_loading_are_assumed(self):
+        table = br.load_verified()
+        h = {"main": "HEAD", "cpu": {"arch": "armv7"}, "os": "Linux"}
+        for row in ["rsa2048-pkcs1-sha256-sign", "rsa2048-pss-sha256-sign", "rsa4096-pkcs1-sha256-sign", "rsa2048-load-pkcs8"]:
+            with self.subTest(row=row):
+                entry = br.proof_for(table, "rind", row, h)
+                self.assertIsNotNone(entry)
+                self.assertEqual(br.status_of(entry), "assumed")
+
     def test_avx2_ed25519_verify_uses_generic_straus_row(self):
         avx2 = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1) | {"avx512ifma": 0, "avxifma": 0}
         table = br.load_verified()

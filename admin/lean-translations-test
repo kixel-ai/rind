@@ -167,6 +167,12 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.Armv7.RsaDispatch") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.Rsa.Funs") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.RsaMont") == ["Armv7", "Armv7.Rsa", "Der"]
+    # armv7's exponentiation is aarch64's without the lines marked its own, and
+    # its loader imports what the armv7 markers name.
+    write(rind / "Aarch64/RsaExp.lean", "module\n-- BEGIN aarch64\npublic import Rind.Aarch64.Nist.Funs\n-- END aarch64\n-- armv7: public import Rind.Armv7.LimbMont\n")
+    assert select("Rind.Armv7.RsaExp") == ["Armv7", "Armv7.Rsa", "Der"]
+    write(rind / "X86_64/RsaPrivKey.lean", "module\n-- armv7: public import Rind.Armv7.WordRecip\n")
+    assert select("Rind.Armv7.RsaPrivKey") == ["Armv7", "Armv7.Rsa", "Der"]
     write(rind / "X86_64/RsaWitnesses.lean", "module\npublic import Rind.X86_64.PanicFree\n")
     write(rind / "Armv7/PanicFree.lean", "module\npublic import Rind.Armv7.P384\n")
     write(rind / "Armv7/Rsa.lean", "module\npublic import Rind.Armv7.RsaDispatch\n")
