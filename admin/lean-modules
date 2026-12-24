@@ -199,13 +199,13 @@ CHECKS = {
 }
 # Lean inputs beyond lean_dependencies.INPUT_PATHSPECS, which the CI key hashes.
 MORE_INPUTS = (
-    "flake.nix", "flake.lock", "admin/lean_kem_params.py", "admin/olean-audit-fixtures", "admin/spec-tests/check-core-models",
+    "flake.nix", "flake.lock", "admin/olean-audit-fixtures", "admin/spec-tests/check-core-models",
     "admin/spec-tests/list-core-models.lean", "admin/drop-manifest", "admin/upstream", "rind-tests/tests/zeroing.rs",
 )
 # Inputs a scoped run needs no selection for: it runs or reads them itself, or
 # `just ci` or a push to main checks them, or the lines `left` always holds cover them.
 COVERED = re.compile(
-    r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean_kem_params\.py|lean-modules|ledger"
+    r"admin/(import-(fiat|hacl|proof-quotes|vg-models)|proof-quotes|lean-modules|ledger"
     r"|check-hand-model-quotes|check-quote\.sh|translation-cache\.sh|tcb-allowlist|hol-axioms.*)"
     r"|proofs/(hol-light|upstream-statements)/.*"
 )
