@@ -3,6 +3,7 @@ public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.CodeObject
 public import Rind.Aarch64.ModelCallProof
 public import Rind.Aarch64.Taint
+public import Rind.CallDescProof
 import Mathlib.Tactic.IntervalCases
 @[expose] public section
 
@@ -10,9 +11,10 @@ import Mathlib.Tactic.IntervalCases
 # From the calling rule to our instruction model
 
 The rule names Arm's machine, the words of the release build and registers by
-number. Proofs about a routine read RindIsa's state. `CallDesc.sail` and
-`CallDesc.sailBlock` give such a proof the rule it needs once the kernel has
-compared the program it is about with the release words.
+number. Proofs about a routine read RindIsa's state. `Sound.sail` and
+`Sound.sailBlock` give such a proof the rule it needs once the kernel has
+compared the program it is about with the release words, and `Sound.words` one
+that reads the machine itself.
 -/
 
 open VG VG.AArch64 Rind.AArch64 ArmPilot ArmPilot.Routine rind.abi
@@ -42,8 +44,8 @@ theorem shared_eq (args : List (R × Arg)) (g : R → BitVec 64) :
   simpa using shared_region id args g
 
 theorem contents_region (m : Mem) (bs : List Buffer) :
-    abi.contents m (bs.map Buffer.region) = contents m bs := by
-  simp [abi.contents, contents, List.flatMap_map, Buffer.region]
+    abi.contents m (bs.map Buffer.region) = held m bs := by
+  simp [abi.contents, held, List.flatMap_map, Buffer.region]
 
 theorem writable_congr {args : List (R × Arg)} {g h : R → BitVec 64} (e : ∀ a ∈ args, g a.1 = h a.1) :
     writable args g = writable args h :=
@@ -76,9 +78,6 @@ theorem CallDesc.Named.index {d : CallDesc α} (h : d.Named) {a} (ha : a ∈ d.a
   have := of_decide_eq_true (List.all_eq_true.mp h _ (List.mem_map_of_mem ha))
   exact regOf_reg _ a.1.isLt this.1 this.2
 
-theorem sum_length (l : List Static) : (l.map (·.bytes.length)).sum ≤ (l.map (·.arg.room)).sum :=
-  List.sum_le_sum fun t _ => by simp [Static.arg, Arg.room]
-
 /-- The same call, as a proof about RindIsa's state reads it. -/
 def CallDesc.model (d : CallDesc α) (named : d.Named := by rfl) : model.CallDesc α where
   args := d.args.map fun a => (taint.regOf a.1, a.2)
@@ -103,15 +102,6 @@ def CallDesc.model (d : CallDesc α) (named : d.Named := by rfl) : model.CallDes
     refine ⟨r, h.trans ?_⟩
     rw [writable_region (fun i : Fin 31 => taint.regOf i), contents_region]
     rfl
-  aligned := d.aligned
-  symbols := by simpa [Function.comp_def] using d.symbols
-  near := by
-    have := sum_length d.statics
-    have := d.near
-    simp only [List.map_map, Function.comp_def]
-    omega
-  room := by simpa [Function.comp_def] using d.room
-
 variable {d : CallDesc α} {named : d.Named}
 
 theorem CallDesc.model_tables : (d.model named).tables = d.statics.map fun t => (t.symbol, .ref t.bytes) := by
@@ -262,10 +252,13 @@ theorem block_exit (words : object code.body = inlineObject prog) {p q : BitVec 
   rw [← eq, pc_eq, object_size (congrArg Object.emitted words |>.trans enc)]
   rfl
 
+/-- The kernel compares a program with the release words. -/
+macro "release_words" : tactic => `(tactic| exact congrArg ArmPilot.Routine.Object.mk (by decide +kernel))
+
 /-- The rule for the release words of `prog`, a function that calls no other. -/
-theorem CallDesc.sail (sound : Sound (d.call rust code link)) (words : object code.body = ⟨function prog⟩)
-    (named : d.Named := by rfl) (fn : code.inline = false := by rfl) {loads} :
-    Sound ((d.model named).sail rust prog loads) := by
+theorem _root_.rind.abi.Sound.sail (sound : Sound (d.call rust code link))
+    (words : object code.body = ⟨function prog⟩ := by release_words) (named : d.Named := by rfl) (fn : code.inline = false := by rfl) :
+    Sound ((d.model named).sail rust prog) := by
   refine fun P h => sound P fun s entry => ?_
   obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
   have loaded := entry.loaded.body.linked.toLoadedCode
@@ -276,10 +269,10 @@ theorem CallDesc.sail (sound : Sound (d.call rust code link)) (words : object co
   rw [Code.exit, fn]
   exact link
 
-/-- As `CallDesc.sail`, for an inline block. -/
-theorem CallDesc.sailBlock (sound : Sound (d.call rust code link)) (words : object code.body = inlineObject prog)
-    (named : d.Named := by rfl) (block : code.inline = true := by rfl) {loads} :
-    Sound ((d.model named).sailBlock rust prog loads) := by
+/-- As `Sound.sail`, for an inline block. -/
+theorem _root_.rind.abi.Sound.sailBlock (sound : Sound (d.call rust code link))
+    (words : object code.body = inlineObject prog := by release_words) (named : d.Named := by rfl) (block : code.inline = true := by rfl) :
+    Sound ((d.model named).sailBlock rust prog) := by
   refine fun P h => sound P fun s entry => ?_
   obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
   have loaded := entry.loaded.body.linked.toLoadedCode
@@ -289,6 +282,32 @@ theorem CallDesc.sailBlock (sound : Sound (d.call rust code link)) (words : obje
   change x.pc = code.exit s.cpu
   rw [Code.exit, block]
   exact block_exit words link
+
+/-- As `Sound.sail`, for a proof that reads the machine itself. -/
+theorem _root_.rind.abi.Sound.words (sound : Sound (d.call rust code link)) {c : Object} (words : object code.body = c)
+    (named : d.Named := by rfl) (fn : code.inline = false := by rfl) (clobbers : d.clobbers = volatile := by rfl)
+    (vectors : d.vectors = volatileV := by rfl) : Sound ((d.model named).words rust c) := by
+  refine fun P h => sound P fun s entry => ?_
+  have loaded := entry.loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨-, u, ⟨-, ⟨pcs, path⟩, link⟩, keeps, out⟩ :=
+    h ⟨s.image.model, s.cpu⟩ ⟨loaded, (entry.model (named := named)).toHeld⟩
+  refine ⟨pcs, ⟨s.image, u.cpu⟩, ⟨.of_model path, ?_⟩, ⟨?_, ?_, ?_, keeps.sp, keeps.dit, fun p hp => ?_⟩, fun r hr => out r ?_⟩
+  · change u.cpu.pc = code.exit s.cpu
+    rw [Code.exit, fn]
+    exact link
+  · intro r hr
+    refine keeps.gpr r ?_ (by omega)
+    rw [clobbers] at hr
+    revert hr
+    decide +revert
+  · exact fun r hr => absurd (by rw [vectors]; exact List.mem_finRange r) hr
+  · exact fun r hr le => keeps.vector r le hr
+  · refine keeps.mem p (decide_eq_false fun ⟨r, hr, has⟩ => ?_)
+    replace hr : r ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ hr
+    obtain ⟨r, mem, rfl⟩ := List.mem_map.mp hr
+    exact hp r mem has
+  · exact Eq.trans hr ((contents_region _ _).symm.trans (congrArg _ (outputs_region (named := named)).symm))
 
 /-! ## Constant time -/
 
@@ -324,5 +343,16 @@ theorem block_constant_time (h : SailBlockCT prog Pre Pub) (words : object code.
   refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log, log'⟩ <;> rw [Code.exit, block]
   · exact block_exit words link
   · exact pc ▸ block_exit words link'
+
+theorem words_constant_time {c : Object} {Pre : ArmPilot.Routine.Running → Prop} (h : MachineCT c Pre PubM)
+    (words : object code.body = c) (fn : code.inline = false := by rfl) :
+    code.ConstantTime (fun s => Pre ⟨s.image.model, s.cpu⟩) PubM := by
+  intro im a b loaded pc pre pre' same
+  have loaded := loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨pcs, data, x, y, run, run', link, link', log⟩ := h loaded pc pre pre' same
+  refine ⟨pcs, data, x, y, ⟨.of_model run, ?_⟩, ⟨.of_model run', ?_⟩, log⟩ <;> rw [Code.exit, fn]
+  · exact link
+  · exact link'
 
 end rind.aarch64.aapcs64

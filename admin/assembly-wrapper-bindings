@@ -309,7 +309,7 @@ class Call:
                          for field, value in self.fields.items())
         doc = "/-- A Rust object spans at most `isize::MAX` bytes. -/\n" if len(self.slices) in (1, 2) else ""
         onto = f"slice_onto {self.output}" if self.output in self.slices else "Fixed.onto"
-        onto = "⟨(), rfl⟩" if self.result else f"{onto} _ (by simp [contents, {'writable' if release else 'refMuts'}, memoryBytes])"
+        onto = "⟨(), rfl⟩" if self.result else f"{onto} _ (by simp [{'held, writable' if release else 'contents, refMuts'}, memoryBytes])"
         code = release_code(self.program) if release else f'(registered_program% "{self.program}")'
         return f"""{doc}{self.fill([f"def {name}", *self.binders(), *self.facts.values(), ":="], "    ")}
   CallDesc.{"call" if release else self.run} ({self.lean} {" ".join(self.params)})

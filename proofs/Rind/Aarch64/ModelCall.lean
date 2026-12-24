@@ -1,24 +1,16 @@
 module
-public import Rind.CallDesc
 public import Rind.Aarch64.AsmLayout
 public import Rind.Aarch64.SailCallLayout
 public import Rind.Aarch64.SailMachineLayout
-public import VerifiedGarbage.TCB.AArch64.Target
+public import Rind.Aarch64.VgCallLayout
 @[expose] public section
 
 /-!
-# How Rust calls aarch64 assembly
+# A Rust call as proofs about RindIsa read it
 
-**Trusted.** A `CallDesc` lists what one Rust call passes, may change and
-returns. This file and `Rind.CallDesc` say what that means for the machine:
-`Entry` holds when the routine starts, Rust relies on `Frame` once it ends, and
-`Operands.Returned` is how Rust reads the result. A call is an AAPCS64 function
-or an inline block, whose operands and clobbers name their registers.
-
-`admin/assembly-wrapper-bindings` writes each description from the Rust.
-`Rind.Aarch64.Aapcs64Proof` proves that every description has an entry state, a
-machine loaded with its code and a result, so no rule over them is vacuous
-(https://github.com/kixel-ai/rind/issues/2552).
+`Rind.Aarch64.Aapcs64` trusts what a call means on Arm's machine. This file
+says the same over RindIsa's state, whose registers a routine's proof names.
+Nothing trusts it: `Rind.Aarch64.Aapcs64Proof` derives it from that rule.
 -/
 
 open Aeneas.Std VG VG.AArch64 ArmPilot.Routine
@@ -32,21 +24,6 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   vectors : List VReg
   /-- The bytes of each Rust `static` that the code's relocations name. -/
   statics : List (String × List (BitVec 8)) := []
-  -- `sp` stays aligned, a symbol has one address, and a linker can put the
-  -- statics in the code's reach with room left for the arguments.
-  aligned : stack % 16 = 0 := by rfl
-  symbols : (statics.map (·.1)).Nodup := by decide +kernel
-  near : stack + (statics.map (·.2.length)).sum ≤ 2 ^ 31 := by decide +kernel
-  room : 2 ^ 31 + (args.map (·.2.room)).sum ≤ 2 ^ 64 := by simp [Arg.room] <;> scalar_tac
-
-/-- The symbols and bytes of the statics `registered_statics%` returns, each a symbol, a Rust path and words. -/
-def staticBytes (listed : List (String × String × List (BitVec 32))) : List (String × List (BitVec 8)) :=
-  listed.map fun t => (t.1, t.2.2.flatMap BitVec.toLEBytes)
-
-/-- The general registers an AAPCS64 function may change. The model has no
-`x18`, so no code changes it, and a function must also keep its link, `x30`. -/
-def volatile : List Reg := [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14,
-  .x15, .x16, .x17]
 
 /-- The vector registers an AAPCS64 function may change. `Frame.low` keeps half of `v8`–`v15`. -/
 def volatileV : List VReg := [.v0, .v1, .v2, .v3, .v4, .v5, .v6, .v7, .v8, .v9, .v10, .v11, .v12, .v13, .v14,
@@ -76,28 +53,16 @@ structure Frame (s u : S) : Prop where
   rest : (u.vg.sp, u.x29, u.vg.dit) = (s.vg.sp, s.x29, s.vg.dit)
   mem : Outside (d.owned s.vg.gpr s.vg.sp) s.vg.mem u.vg.mem
 
-/-- A machine can hold the code: every relocation names one of the call's
-statics, so none is another function's. If no machine could, `SailRun` and
-`SailBlock` would hold of every state. -/
-abbrev Loads (code : Object) (statics : List (String × List (BitVec 8))) : Prop :=
-  code.emitted.any (fun (ws, rs) => ws.length < 2 ^ 28 &&
-    rs.all fun r => r.addend < 2 ^ 28 && statics.any (·.1 == r.sym)) = true
-
 /-- Rust's `rust` calls the function `code` as described, on Arm's Sail model from its loaded words through RET. -/
-def CallDesc.sail (rust : Result α) (code : Prog I) (d : CallDesc α)
-    (_ : Loads code d.statics := by dsimp only; decide +kernel) : SailCall α :=
+def CallDesc.sail (rust : Result α) (code : Prog I) (d : CallDesc α) : SailCall α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
 
 /-- `CallDesc.sail` for an inline block, which has no RET and ends at the word after it. -/
-def CallDesc.sailBlock (rust : Result α) (code : Prog I) (d : CallDesc α)
-    (_ : Loads (inlineObject code) d.statics := by dsimp only; decide +kernel) : SailBlockCall α :=
+def CallDesc.sailBlock (rust : Result α) (code : Prog I) (d : CallDesc α) : SailBlockCall α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
 
-/-- `CallDesc.sail` for a function's loaded words, with no RindIsa program or
-state, so `Preserves` says what an AAPCS64 function keeps. -/
-def CallDesc.words (rust : Result α) (code : Object) (d : CallDesc α)
-    (_ : Loads code d.statics := by dsimp only; decide +kernel)
-    (_ : d.clobbers = volatile ∧ d.vectors = volatileV := by exact ⟨rfl, rfl⟩) : MachineCall α where
+/-- `CallDesc.sail` for a proof about the machine itself, with no RindIsa program or state. -/
+def CallDesc.words (rust : Result α) (code : Object) (d : CallDesc α) : MachineCall α where
   rust := rust
   code := code
   entry s := LoadedCode s.image code s.cpu.pc ∧ Held d (s.cpu.x ·.index) s.cpu.sp s.cpu.mem s.image.symbols

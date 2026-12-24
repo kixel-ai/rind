@@ -45,7 +45,7 @@ def writable : List Buffer := args.filterMap fun
   | _ => none
 end
 
-def contents (m : BitVec 64 → BitVec 8) (buffers : List Buffer) : List (BitVec 8) :=
+def held (m : BitVec 64 → BitVec 8) (buffers : List Buffer) : List (BitVec 8) :=
   buffers.flatMap fun b => memoryBytes m b.base b.len
 
 /-- The registers an AAPCS64 function may change. `Frame` keeps half of v8–v15. -/
@@ -77,7 +77,7 @@ structure CallDesc (α : Type) [Layout α] where
   -- aligned, a symbol has one address, and a linker can put the statics in the
   -- code's reach with room left for the arguments.
   regs : (args.map (·.1)).Nodup := by simp
-  onto : ∀ m (x : Fin 31 → BitVec 64), ∃ r : α, bytes r = contents m (writable args x)
+  onto : ∀ m (x : Fin 31 → BitVec 64), ∃ r : α, bytes r = held m (writable args x)
   aligned : stack % 16 = 0 := by rfl
   symbols : (statics.map (·.symbol)).Nodup := by decide +kernel
   near : stack + (statics.map (·.arg.room)).sum ≤ 2 ^ 31 := by decide +kernel
@@ -120,7 +120,7 @@ structure Frame (a b : Machine) : Prop where
   mem : ∀ p, (∀ w ∈ d.owned a, ¬ w.Has p) → b.mem p = a.mem p
 
 /-- The final contents of the buffers that `a` passed. -/
-def CallDesc.Returned (a b : Machine) (r : α) : Prop := bytes r = contents b.mem (d.outputs a)
+def CallDesc.Returned (a b : Machine) (r : α) : Prop := bytes r = held b.mem (d.outputs a)
 
 /-- A linker can place the code: each callee has one body, which no static
 shares its symbol with, every address loaded is a static's or a callee's, every
@@ -140,7 +140,7 @@ abbrev Call (α : Type) := Invocation Running (List (BitVec 64)) α Code Code.Ru
 
 /-- Rust's `rust` calls `code` as described. -/
 def CallDesc.call (rust : Result α) (code : Code) (d : CallDesc α)
-    (_ : Linkable code d.statics = true := by decide +kernel) : Call α where
+    (_ : Linkable code d.statics = true := by dsimp only; decide +kernel) : Call α where
   rust := rust
   code := code
   entry := Entry d code

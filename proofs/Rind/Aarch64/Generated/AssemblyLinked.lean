@@ -47,7 +47,7 @@ def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(0, .refMut (bytes c) 4), (1, .ref (bytes a) 32), (2, .ref (bytes b) 32)]
     clobbers := [0, 1, 2, 3]
     vectors := [0, 1, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def l5Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 5#usize) :=
   CallDesc.call (low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b)
@@ -55,7 +55,7 @@ def l5Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(0, .refMut (bytes c) 4), (1, .ref (bytes a) 32), (2, .ref (bytes b) 32)]
     clobbers := [0, 1, 2, 3]
     vectors := [0, 1, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def l7Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 7#usize) :=
   CallDesc.call (low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b)
@@ -63,7 +63,7 @@ def l7Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usi
     args := [(0, .refMut (bytes c) 4), (1, .ref (bytes a) 32), (2, .ref (bytes b) 32)]
     clobbers := [0, 1, 2, 3]
     vectors := [0, 1, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def pointSelectCall (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8)
@@ -71,33 +71,33 @@ def pointSelectCall (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8
   CallDesc.call (low.aarch64.bignum_point_select.bignum_aff_point_select_p521 z table index)
     release.bignum_point_select.bignum_aff_point_select_p521_neon {
     args := [(0, .refMut (bytes z)), (1, .ref (bytes table)), (2, .imm (index.bv.setWidth 64))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes128BlockCall (block : Std.Array U8 16#usize) (round_keys : Std.Array (Std.Array U8 16#usize) 11#usize)
     (out : Std.Array U8 16#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes128_block_asm block round_keys out)
     release.aes.aes128_block_asm {
     args := [(0, .ref (bytes block)), (1, .ref (bytes round_keys)), (2, .refMut (bytes out))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes128BlockDecCall (block : Std.Array U8 16#usize)
     (round_keys : Std.Array (Std.Array U8 16#usize) 11#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes128_block_dec_asm block round_keys)
     release.aes.aes128_block_dec_asm {
     args := [(0, .refMut (bytes block)), (1, .ref (bytes round_keys))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes128InvertCall (keys : Std.Array (Std.Array U8 16#usize) 11#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes128_invert_asm keys)
     release.aes.aes128_invert_asm {
     args := [(0, .refMut (bytes keys))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes128ExpandCall (key : Std.Array U8 16#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes128_expand key)
     release.aes.aes128_expand_asm {
     args := [(0, .ref (bytes key)), (1, .out 176)]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes128Ctr8Call (nonce : Std.Array U8 12#usize) (round_keys : Std.Array (Std.Array U8 16#usize) 11#usize)
@@ -106,7 +106,7 @@ def aes128Ctr8Call (nonce : Std.Array U8 12#usize) (round_keys : Std.Array (Std.
     release.aes_ctr.aes128_ctr8_asm {
     args := [(0, .ref (bytes nonce)), (1, .ref (bytes round_keys)), (2, .refMut (bytes chunks)),
       (3, .imm (BitVec.ofNat 64 chunks.length)), (4, .imm (counter.bv.setWidth 64))]
-    onto := fun _ _ => slice_onto chunks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto chunks _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes128CbcEncryptCall (iv : Std.Array U8 16#usize)
@@ -116,7 +116,7 @@ def aes128CbcEncryptCall (iv : Std.Array U8 16#usize)
     release.aes_cbc.aes128_cbc_encrypt_asm {
     args := [(0, .ref (bytes iv)), (1, .ref (bytes round_keys)), (2, .refMut (bytes blocks)),
       (3, .imm (BitVec.ofNat 64 blocks.length))]
-    onto := fun _ _ => slice_onto blocks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto blocks _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes128CbcDecryptCall (iv : Std.Array U8 16#usize)
@@ -126,33 +126,33 @@ def aes128CbcDecryptCall (iv : Std.Array U8 16#usize)
     release.aes_cbc.aes128_cbc_decrypt_asm {
     args := [(0, .ref (bytes iv)), (1, .ref (bytes round_keys)), (2, .refMut (bytes blocks)),
       (3, .imm (BitVec.ofNat 64 blocks.length))]
-    onto := fun _ _ => slice_onto blocks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto blocks _ (by simp [held, writable, memoryBytes]) }
 
 def aes192BlockCall (block : Std.Array U8 16#usize) (round_keys : Std.Array (Std.Array U8 16#usize) 13#usize)
     (out : Std.Array U8 16#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes192_block_asm block round_keys out)
     release.aes.aes192_block_asm {
     args := [(0, .ref (bytes block)), (1, .ref (bytes round_keys)), (2, .refMut (bytes out))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes192BlockDecCall (block : Std.Array U8 16#usize)
     (round_keys : Std.Array (Std.Array U8 16#usize) 13#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes192_block_dec_asm block round_keys)
     release.aes.aes192_block_dec_asm {
     args := [(0, .refMut (bytes block)), (1, .ref (bytes round_keys))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes192InvertCall (keys : Std.Array (Std.Array U8 16#usize) 13#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes192_invert_asm keys)
     release.aes.aes192_invert_asm {
     args := [(0, .refMut (bytes keys))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes192ExpandCall (key : Std.Array U8 24#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes192_expand key)
     release.aes.aes192_expand_asm {
     args := [(0, .ref (bytes key)), (1, .out 208)]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes192Ctr8Call (nonce : Std.Array U8 12#usize) (round_keys : Std.Array (Std.Array U8 16#usize) 13#usize)
@@ -161,7 +161,7 @@ def aes192Ctr8Call (nonce : Std.Array U8 12#usize) (round_keys : Std.Array (Std.
     release.aes_ctr.aes192_ctr8_asm {
     args := [(0, .ref (bytes nonce)), (1, .ref (bytes round_keys)), (2, .refMut (bytes chunks)),
       (3, .imm (BitVec.ofNat 64 chunks.length)), (4, .imm (counter.bv.setWidth 64))]
-    onto := fun _ _ => slice_onto chunks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto chunks _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes192CbcEncryptCall (iv : Std.Array U8 16#usize)
@@ -171,7 +171,7 @@ def aes192CbcEncryptCall (iv : Std.Array U8 16#usize)
     release.aes_cbc.aes192_cbc_encrypt_asm {
     args := [(0, .ref (bytes iv)), (1, .ref (bytes round_keys)), (2, .refMut (bytes blocks)),
       (3, .imm (BitVec.ofNat 64 blocks.length))]
-    onto := fun _ _ => slice_onto blocks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto blocks _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes192CbcDecryptCall (iv : Std.Array U8 16#usize)
@@ -181,33 +181,33 @@ def aes192CbcDecryptCall (iv : Std.Array U8 16#usize)
     release.aes_cbc.aes192_cbc_decrypt_asm {
     args := [(0, .ref (bytes iv)), (1, .ref (bytes round_keys)), (2, .refMut (bytes blocks)),
       (3, .imm (BitVec.ofNat 64 blocks.length))]
-    onto := fun _ _ => slice_onto blocks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto blocks _ (by simp [held, writable, memoryBytes]) }
 
 def aes256BlockCall (block : Std.Array U8 16#usize) (round_keys : Std.Array (Std.Array U8 16#usize) 15#usize)
     (out : Std.Array U8 16#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes256_block_asm block round_keys out)
     release.aes.aes256_block_asm {
     args := [(0, .ref (bytes block)), (1, .ref (bytes round_keys)), (2, .refMut (bytes out))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes256BlockDecCall (block : Std.Array U8 16#usize)
     (round_keys : Std.Array (Std.Array U8 16#usize) 15#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes256_block_dec_asm block round_keys)
     release.aes.aes256_block_dec_asm {
     args := [(0, .refMut (bytes block)), (1, .ref (bytes round_keys))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes256InvertCall (keys : Std.Array (Std.Array U8 16#usize) 15#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes256_invert_asm keys)
     release.aes.aes256_invert_asm {
     args := [(0, .refMut (bytes keys))]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def aes256ExpandCall (key : Std.Array U8 32#usize) :=
   CallDesc.call (aes.low.aarch64.aes.aes256_expand key)
     release.aes.aes256_expand_asm {
     args := [(0, .ref (bytes key)), (1, .out 240)]
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes256Ctr8Call (nonce : Std.Array U8 12#usize) (round_keys : Std.Array (Std.Array U8 16#usize) 15#usize)
@@ -216,7 +216,7 @@ def aes256Ctr8Call (nonce : Std.Array U8 12#usize) (round_keys : Std.Array (Std.
     release.aes_ctr.aes256_ctr8_asm {
     args := [(0, .ref (bytes nonce)), (1, .ref (bytes round_keys)), (2, .refMut (bytes chunks)),
       (3, .imm (BitVec.ofNat 64 chunks.length)), (4, .imm (counter.bv.setWidth 64))]
-    onto := fun _ _ => slice_onto chunks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto chunks _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes256CbcEncryptCall (iv : Std.Array U8 16#usize)
@@ -226,7 +226,7 @@ def aes256CbcEncryptCall (iv : Std.Array U8 16#usize)
     release.aes_cbc.aes256_cbc_encrypt_asm {
     args := [(0, .ref (bytes iv)), (1, .ref (bytes round_keys)), (2, .refMut (bytes blocks)),
       (3, .imm (BitVec.ofNat 64 blocks.length))]
-    onto := fun _ _ => slice_onto blocks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto blocks _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def aes256CbcDecryptCall (iv : Std.Array U8 16#usize)
@@ -236,7 +236,7 @@ def aes256CbcDecryptCall (iv : Std.Array U8 16#usize)
     release.aes_cbc.aes256_cbc_decrypt_asm {
     args := [(0, .ref (bytes iv)), (1, .ref (bytes round_keys)), (2, .refMut (bytes blocks)),
       (3, .imm (BitVec.ofNat 64 blocks.length))]
-    onto := fun _ _ => slice_onto blocks _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => slice_onto blocks _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha256NohwCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
@@ -246,7 +246,7 @@ def sha256NohwCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (hblocks 
       (2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
     stack := 144
     statics := release.sha256.sha256_block_data_order_nohw.statics
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha256HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize) (blocks : Slice U8)
@@ -257,7 +257,7 @@ def sha256HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 
       (2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
     stack := 16
     statics := release.sha256.sha256_block_data_order_hw.statics
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def sha256X4Call (token : low.aarch64.cpu.HaveCryptoExt) (states : Std.Array (Std.Array U32 8#usize) 4#usize)
     (b0 b1 b2 b3 : Slice U8) (hslices : b0.length + b1.length + b2.length + b3.length < 2 ^ 63) :=
@@ -267,7 +267,7 @@ def sha256X4Call (token : low.aarch64.cpu.HaveCryptoExt) (states : Std.Array (St
       (4, .ref (bytes b3)), (5, .imm (BitVec.ofNat 64 (b0.length / 64)))]
     stack := 64
     statics := release.sha256x8.sha256_compress_x4.statics
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
@@ -276,7 +276,7 @@ def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : 
     args := [(0, .refMut (bytes state)), (1, .ref (bytes blocks)),
       (2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
     stack := 96
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def sha1HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 5#usize) (blocks : Slice U8)
@@ -287,7 +287,7 @@ def sha1HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 5#
       (2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
     stack := 16
     statics := release.sha1.sha1_block_data_order_hw.statics
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, writable, memoryBytes]) }
+    onto := fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def mulMontCall := assembly_call% "rind::low::aarch64::mont::bn_mul_mont"
   rind.aarch64.montBinding.call z

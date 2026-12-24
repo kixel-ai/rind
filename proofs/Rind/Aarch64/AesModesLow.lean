@@ -224,19 +224,19 @@ theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.encrypt, low.aarch64.aes.AesKey128.impl.round_keys, bind_ok]
       exact cbc_encrypt_bytes .AES_128 rfl key k.round_keys (by simp [keyList, hrk, Function.comp_def]) iv blocks <|
-        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes128CbcEncrypt iv k.round_keys blocks fit)) fit
+        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes128CbcEncrypt iv k.round_keys blocks fit)).sail fit
           (by shape) (by shape) (by shape) (by shape) (by shape)
     | Aes192 k =>
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.encrypt, low.aarch64.aes.AesKey192.impl.round_keys, bind_ok]
       exact cbc_encrypt_bytes .AES_192 rfl key k.round_keys (by simp [keyList, hrk, Function.comp_def]) iv blocks <|
-        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes192CbcEncrypt iv k.round_keys blocks fit)) fit
+        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes192CbcEncrypt iv k.round_keys blocks fit)).sail fit
           (by shape) (by shape) (by shape) (by shape) (by shape)
     | Aes256 k =>
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.encrypt, low.aarch64.aes.AesKey256.impl.round_keys, bind_ok]
       exact cbc_encrypt_bytes .AES_256 rfl key k.round_keys (by simp [keyList, hrk, Function.comp_def]) iv blocks <|
-        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes256CbcEncrypt iv k.round_keys blocks fit)) fit
+        aesFfi.cbc_spec false rfl (by simp [nr]) (aapcs64_call.aes (.aes256CbcEncrypt iv k.round_keys blocks fit)).sail fit
           (by shape) (by shape) (by shape) (by shape) (by shape)
   · exact vpaes.cbc_encrypt_spec alg key hvk iv blocks hn
 
@@ -256,19 +256,19 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.decrypt]
       exact cbc_decrypt_bytes .AES_128 rfl key (load_dec_keys hrk) iv blocks <|
-        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes128CbcDecrypt iv k blocks fit)) fit
+        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes128CbcDecrypt iv k blocks fit)).sail fit
           (by shape) (by shape) (by shape) (by shape) (by shape)
     | Aes192 k =>
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.decrypt]
       exact cbc_decrypt_bytes .AES_192 rfl key (load_dec_keys hrk) iv blocks <|
-        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes192CbcDecrypt iv k blocks fit)) fit
+        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes192CbcDecrypt iv k blocks fit)).sail fit
           (by shape) (by shape) (by shape) (by shape) (by shape)
     | Aes256 k =>
       obtain ⟨rfl, hrk⟩ := hwk_is
       simp only [low.aarch64.aes_cbc.decrypt]
       exact cbc_decrypt_bytes .AES_256 rfl key (load_dec_keys hrk) iv blocks <|
-        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes256CbcDecrypt iv k blocks fit)) fit
+        aesFfi.cbc_spec true rfl (by simp [nr]) (aapcs64_call.aes (.aes256CbcDecrypt iv k blocks fit)).sail fit
           (by shape) (by shape) (by shape) (by shape) (by shape)
   · exact vpaes.cbc_decrypt_spec alg key hvk iv blocks hn
 
@@ -526,19 +526,19 @@ theorem ctr8_spec (alg : Algorithm) (key : List (BitVec 8)) (hk : low.aarch64.ae
     obtain ⟨rfl, hrk⟩ := h
     simp only [low.aarch64.aes.AesKey128.impl.round_keys, bind_ok]
     exact ctr_chunks .AES_128 rfl key hrk <| aesFfi.ctr8_spec rfl (by simp [nr])
-      (aapcs64_call.aes (.aes128Ctr8 nonce k.round_keys chunks counter fit)) some fit
+      (aapcs64_call.aes (.aes128Ctr8 nonce k.round_keys chunks counter fit)).sail some fit
       (by shape) (by shape) (by shape) (by shape) (by shape) (by shape)
   | Aes192 k =>
     obtain ⟨rfl, hrk⟩ := h
     simp only [low.aarch64.aes.AesKey192.impl.round_keys, bind_ok]
     exact ctr_chunks .AES_192 rfl key hrk <| aesFfi.ctr8_spec rfl (by simp [nr])
-      (aapcs64_call.aes (.aes192Ctr8 nonce k.round_keys chunks counter fit)) some fit
+      (aapcs64_call.aes (.aes192Ctr8 nonce k.round_keys chunks counter fit)).sail some fit
       (by shape) (by shape) (by shape) (by shape) (by shape) (by shape)
   | Aes256 k =>
     obtain ⟨rfl, hrk⟩ := h
     simp only [low.aarch64.aes.AesKey256.impl.round_keys, bind_ok]
     exact ctr_chunks .AES_256 rfl key hrk <| aesFfi.ctr8_spec rfl (by simp [nr])
-      (aapcs64_call.aes (.aes256Ctr8 nonce k.round_keys chunks counter fit)) some fit
+      (aapcs64_call.aes (.aes256Ctr8 nonce k.round_keys chunks counter fit)).sail some fit
       (by shape) (by shape) (by shape) (by shape) (by shape) (by shape)
 
 /-- A counter block built in a vector holding the nonce: the nonce, then the

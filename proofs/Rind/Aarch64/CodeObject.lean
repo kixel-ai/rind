@@ -48,9 +48,9 @@ theorem Image.Runs.of_model {im : Image} {a z : Machine} {pcs : List (BitVec 64)
     exact ⟨rfl, w, b, fetch, ok, ih run⟩
 
 /-- A word before linking, with its relocation's type, symbol and addend. -/
-abbrev Entry := Nat × Option (String × String × Nat)
+abbrev Emitted := Nat × Option (String × String × Nat)
 
-def Piece.entries : Piece → List Entry
+def Piece.entries : Piece → List Emitted
   | .words ws => ws.map fun w => (w.toNat, none)
   | .address d symbol offset =>
     [(0x90000000 ||| d.toNat, some ("R_AARCH64_ADR_PREL_PG_HI21", symbol, offset)),
@@ -58,7 +58,7 @@ def Piece.entries : Piece → List Entry
   | .call symbol => [(0x94000000, some ("R_AARCH64_CALL26", symbol, 0))]
 
 /-- The relocations of `es`, whose first word is word `i`. -/
-def relocs : Nat → List Entry → List Rind.AArch64.Reloc
+def relocs : Nat → List Emitted → List Rind.AArch64.Reloc
   | _, [] => []
   | i, (_, none) :: es => relocs (i + 1) es
   | i, (_, some (type, symbol, addend)) :: es => ⟨4 * i, type, symbol, addend⟩ :: relocs (i + 1) es
@@ -67,10 +67,10 @@ def object (ps : List Piece) : Object :=
   let es := ps.flatMap Piece.entries
   ⟨some (es.map (·.1), relocs 0 es)⟩
 
-theorem relocs_find (es : List Entry) (i k : Nat) :
+theorem relocs_find (es : List Emitted) (i k : Nat) :
     (relocs i es).find? (·.off == 4 * (i + k)) =
       (es[k]?.bind (·.2)).map fun r => ⟨4 * (i + k), r.1, r.2.1, r.2.2⟩ := by
-  have before (es : List Entry) (i j : Nat) (h : j < i) : (relocs i es).find? (·.off == 4 * j) = none := by
+  have before (es : List Emitted) (i j : Nat) (h : j < i) : (relocs i es).find? (·.off == 4 * j) = none := by
     induction es generalizing i with
     | nil => rfl
     | cons e es ih =>
