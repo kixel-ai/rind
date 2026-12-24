@@ -107,6 +107,21 @@
   routine around the call.
   `Rind/X86_64/RsaMont.lean` proves `sqr8x_spec` from `sqr8x_spec_generated`.
 
+- `Rind/X86_64/Sha1Proof.lean`: `sha1.correct`, that
+  `low::x86_64::sha1::sha1_block_data_order_nohw`, aws-lc's integer SHA-1
+  (`RindIsa/X86_64/Sha1.lean`), run from a state its `Pre` holds of (at least
+  one block to read, writes to the state only, both outside the 175 bytes below
+  the stack pointer it owns, the most its 64-byte aligned frame can take, and
+  apart from each other), folds FIPS 180-4's `sha1.compress` over the blocks,
+  changes no other memory outside that frame and no register SysV makes the
+  callee save; that its trace is a function of its pointers, block count and
+  stack pointer (`ConstantTime`); and that some state meets `Pre`. `Sha1Round`
+  proves one round and its message word for every place the unrolled code gives
+  the five working variables, `Sha1Block` the 80 rounds, and `Sha1Loop` the
+  feed-forward and the loop over the blocks. `Kraken/Sha1.lean` binds it to its
+  linked text and, through `Kraken/Returns.lean`, to Kraken's run of its `ret`
+  back to the caller.
+
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
   structured code (`RindIsa/X86_64/PolyHashAd.lean`), which each of rind's

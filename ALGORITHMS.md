@@ -1700,7 +1700,8 @@ verification, as above. OpenSSL 3.5's SLH-DSA took
 SHA-1 uses SHA-NI intrinsics on x86_64 with the SHA extensions, keeping the
 last block's padding in registers. Other x86_64 tiers and both aarch64 tiers
 use aws-lc assembly, which Lean proves on Arm's Sail model for both aarch64
-tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)). SHA-256's
+tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)) and on Kraken for x86_64's
+integer one ([proof](proofs/Rind/X86_64/Kraken/Sha1.lean)). SHA-256's
 aarch64 routine keeps a register copy off each round's
 dependency chain, where LLVM's intrinsic code puts one on it, and x86_64 runs
 LLVM's SHA256 intrinsics frozen into inline assembly, so a proof can be about

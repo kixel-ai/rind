@@ -306,6 +306,14 @@ pub(in crate::low) fn sha1_compress_blocks_nohw(state: &mut [u32; 5], blocks: &[
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_nohw(state, blocks) }
+}
+
+/// # Safety
+///
+/// `blocks` must hold at least one whole block.
+unsafe fn compress_nohw(state: &mut [u32; 5], blocks: &[u8]) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks.
     unsafe {
         asm_call!(unsafe extern "sysv64" sha1_block_data_order_nohw(state, blocks.as_ptr(), blocks.len() / 64))

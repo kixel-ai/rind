@@ -47,6 +47,7 @@ public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.GhashSsse3
 public import RindIsa.X86_64.KeccakPermute
 public import RindIsa.X86_64.KeccakLanes
+public import RindIsa.X86_64.Sha1
 public import RindIsa.X86_64.Sha256x8
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
@@ -360,6 +361,8 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::rsaz::rsaz_1024_norm2red_avx2", prog := RsazNorm2Red.prog, ret := repRet,
      statics := [] },
    { path := "rind::low::x86_64::rsaz::rsaz_1024_red2norm_avx2", prog := RsazRed2Norm.prog, ret := repRet,
+     statics := [] },
+   { path := "rind::low::x86_64::sha1::sha1_block_data_order_nohw", prog := Sha1.prog, ret := repRet,
      statics := [] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_nohw", prog := Sha2.prog .scalar256,
      ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },

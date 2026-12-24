@@ -51,6 +51,23 @@ def checks (N : Needs) (code : VG.Prog isa) : Bool :=
 theorem leaf {code : VG.Prog isa} {s : State} (h : code.calls = []) : code.calls ≠ [] → Clear s :=
   fun n => absurd h n
 
+/-- A linker and a machine for the entry state `s`, whose regions `k` maps. -/
+theorem enters_exists (links : (text code).links N (library code) = true) (plain : N.statics = []) {s : State}
+    {k : MachineData} (same : Matches s.vg k) (mapped : Mapped k.dmem s) (clear : code.calls ≠ [] → Clear s) :
+    ∃ S : Site N (library code) (text code), S.Returns ∧ Enters S code s k := by
+  obtain ⟨S, back, named⟩ := Site.beside s.vg.syms links
+  have none : S.linkage.regions = [] := by
+    change VG.Abi.constRegions S.addr N.statics = []
+    rw [plain]; rfl
+  refine ⟨S, back, same, ⟨fun n hn => (named n hn).symm, ?_, ?_, ?_, ?_, ?_, fun _ => mapped⟩, clear⟩
+  · change ∀ c ∈ N.statics, _
+    rw [plain]; exact fun _ h => nomatch h
+  · rw [none]; exact fun _ h => nomatch h
+  · change VG.Abi.constsHeld s.vg.mem S.addr N.statics
+    rw [plain]; exact fun _ h => nomatch h
+  · rw [none]; exact fun _ h => nomatch h
+  · rw [none]; exact fun _ h => nomatch h
+
 theorem grounded (checked : checks N code = true) (plain : N.statics = [])
     {Pre : State → Prop} {Post : State → State → Prop} (blind : Blind Pre Post) {start : State}
     (starts : Starts Pre start) (clear : code.calls ≠ [] → Clear start)
@@ -58,19 +75,8 @@ theorem grounded (checked : checks N code = true) (plain : N.statics = [])
   obtain ⟨runs, links⟩ := Bool.and_eq_true_iff.mp checked
   refine ⟨runs, blind, proven, ?_, fun S s k h pre => ?_⟩
   · obtain ⟨k, same, mapped⟩ := machine_exists start starts.fits
-    obtain ⟨S, named⟩ := Site.beside start.vg.syms links
-    have none : S.linkage.regions = [] := by
-      change VG.Abi.constRegions S.addr N.statics = []
-      rw [plain]; rfl
-    refine ⟨S, start, k, ⟨same, ?_, clear⟩, starts.pre⟩
-    refine ⟨fun n hn => (named n hn).symm, ?_, ?_, ?_, ?_, ?_, fun _ => mapped⟩
-    · change ∀ c ∈ N.statics, _
-      rw [plain]; exact fun _ h => nomatch h
-    · rw [none]; exact fun _ h => nomatch h
-    · change VG.Abi.constsHeld start.vg.mem S.addr N.statics
-      rw [plain]; exact fun _ h => nomatch h
-    · rw [none]; exact fun _ h => nomatch h
-    · rw [none]; exact fun _ h => nomatch h
+    obtain ⟨S, -, enters⟩ := enters_exists links plain same mapped clear
+    exact ⟨S, start, k, enters, starts.pre⟩
   · obtain ⟨U, run⟩ := Text.correct runs S h.same h.link h.clear fun U => proven _ (blind.pre U pre)
     exact eventually_weaken _ _ _ _ (fun _ ⟨t, post, pc, df, ext, same⟩ =>
       ⟨_, blind.post U post, pc, df, ext, same.fed _⟩) run

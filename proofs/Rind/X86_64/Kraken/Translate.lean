@@ -92,6 +92,7 @@ def legacyRegisters : (i : Instr) → Option { j : _root_.Instr // RindRefines i
   | .dec d => some ⟨_, dec d⟩
   | .dec32 d => some ⟨_, dec32 d⟩
   | .rol d n => some ⟨_, rol d n⟩
+  | .rol32 d n => some ⟨_, rol32 d n⟩
   | .sar d n => some ⟨_, sar d n⟩
   | .shrd32Self d n => some ⟨_, shrd32Self d n⟩
   | .lea32 d m => (scale m.scale).map fun w => ⟨_, lea32 d m w.val w.property⟩
