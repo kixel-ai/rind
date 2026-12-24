@@ -111,6 +111,10 @@ private theorem public_holds (h : Runs) (hvg : VgEncapsChecks .ML_KEM_768) : XWi
   · intro ek E he
     exact (WP.spec_ok _).2 he.1.bytes
 
+private theorem parse_eq (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (bytes : Std.Array U8 1184#usize) :
+    (operations .ML_KEM_768).parse () bytes = mid.mlkem.EncapKey.parse_mitigated (params .ML_KEM_768) bytes :=
+  MlKemApi.operations_parse hmcdt .ML_KEM_768 bytes
+
 -- VG only checks the modulus here. The matrix witness for encapsulation
 -- comes from the exported key, independently of what the parser caches.
 private theorem from_bytes_holds (h : Runs) (h3 : RunsSha3)
@@ -123,7 +127,7 @@ private theorem from_bytes_holds (h : Runs) (h3 : RunsSha3)
   change mid.mlkem.EncapKey.from_bytes (operations .ML_KEM_768) bytes ⦃ _ => _ ⦄
   unfold mid.mlkem.EncapKey.from_bytes
   step with new_public_spec h
-  rw [MlKemApi.operations_parse hmcdt]
+  rw [parse_eq hmcdt]
   apply WP.spec_mono ((MlKemKem.parse_mitigated_fips (simd h3) h3 .ML_KEM_768 h8x hvg _ (params_set .ML_KEM_768) bytes).1 hH)
   intro r hr
   cases r <;> exact hr
@@ -137,7 +141,7 @@ private theorem from_bytes_div (h : Runs) (h3 : RunsSha3)
   change mid.mlkem.EncapKey.from_bytes (operations .ML_KEM_768) bytes ⦃ _ => False ⦄div
   unfold mid.mlkem.EncapKey.from_bytes
   obtain ⟨e, he⟩ := XWing.runs_public h
-  rw [he, bind_ok, MlKemApi.operations_parse hmcdt]
+  rw [he, bind_ok, parse_eq hmcdt]
   exact (MlKemKem.parse_mitigated_fips (simd h3) h3 .ML_KEM_768 h8x hvg _ (params_set .ML_KEM_768) bytes).2 hn hck hH
 
 /-- A received key needs a sampling witness only when it has no decoded matrix. -/
@@ -172,6 +176,11 @@ theorem ciphertext_holds : XWing.CiphertextHolds (fun c C => arr c = C) := by
   run_try
   exact (WP.spec_ok _).2 ⟨_, rfl, toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)⟩
 
+private theorem decaps_eq (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (dk : XWing.MlDecapKey) (ek : XWing.MlEncapKey)
+    (c : XWing.MlCiphertext) : (operations .ML_KEM_768).decaps () dk ek c =
+      mid.mlkem.DecapKey.decaps_mitigated (params .ML_KEM_768) dk ek c :=
+  MlKemApi.operations_decaps hmcdt .ML_KEM_768 dk ek c
+
 theorem decaps_holds (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hkc : VgKeyPairChecks .ML_KEM_768) :
     XWing.DecapsHolds DecapAs (fun c C => arr c = C) := by
@@ -179,7 +188,7 @@ theorem decaps_holds (h : Runs) (h3 : RunsSha3)
   change mid.mlkem.DecapKey.decaps (operations .ML_KEM_768) dk c ⦃ _ => _ ⦄
   unfold mid.mlkem.DecapKey.decaps
   step with new_secret_spec h
-  rw [MlKemApi.operations_decaps hmcdt]
+  rw [decaps_eq hmcdt]
   rw [← hE] at hH
   apply WP.spec_mono ((MlKemDecapKey.decaps_parsed_fips (simd h3) h3 .ML_KEM_768 _ (params_set .ML_KEM_768) dk
     (fun _ => MlKemApi.vg_key_pair_checks .ML_KEM_768 hkc)
