@@ -117,11 +117,11 @@ impl AesDecKey {
     pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
         match self {
             // SAFETY: only a `HaveAesHardware` token builds the round keys.
-            Self::Hw(HwDecKey::Aes128(key)) => unsafe { hw_decrypt_block(&key.round_keys, inout) },
+            Self::Hw(HwDecKey::Aes128(key)) => unsafe { aes128_decrypt(inout, &key.round_keys) },
             // SAFETY: as above.
-            Self::Hw(HwDecKey::Aes192(key)) => unsafe { hw_decrypt_block(&key.round_keys, inout) },
+            Self::Hw(HwDecKey::Aes192(key)) => unsafe { aes192_decrypt(inout, &key.round_keys) },
             // SAFETY: as above.
-            Self::Hw(HwDecKey::Aes256(key)) => unsafe { hw_decrypt_block(&key.round_keys, inout) },
+            Self::Hw(HwDecKey::Aes256(key)) => unsafe { aes256_decrypt(inout, &key.round_keys) },
             Self::Vpaes(key) => key.decrypt_block(inout),
             Self::Nohw(key) => key.decrypt_block(inout),
         }
@@ -319,15 +319,12 @@ pub(crate) struct AesKey128 {
 
 impl AesKey128 {
     pub(crate) fn new(key: &[u8; 16], _: HaveAesHardware) -> Self {
-        let mut expanded = [zero(); (10 + 1)];
-
+        let mut round_keys = [[0; 16]; 10 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
-        unsafe {
-            aes128_expand(key, &mut expanded);
-        }
+        unsafe { aes128_expand(&mut round_keys, key) };
 
         Self {
-            round_keys: expanded.map(store),
+            round_keys,
             unused: [0; 64],
             rounds: 9,
         }
@@ -335,16 +332,19 @@ impl AesKey128 {
 
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+        let mut block = *block;
         // SAFETY: only a `HaveAesHardware` token builds `self`.
-        unsafe { aes128_block_bytes(self, block) }
+        unsafe { aes128_encrypt(&mut block, &self.round_keys) };
+        block
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
     fn inverse(&self) -> Self {
+        let mut round_keys = [[0; 16]; 10 + 1];
+        // SAFETY: only a `HaveAesHardware` token builds `self`.
+        unsafe { aes128_invert(&mut round_keys, &self.round_keys) };
         Self {
-            // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
-                .map(store),
+            round_keys,
             unused: [0; 64],
             rounds: self.rounds,
         }
@@ -365,8 +365,9 @@ pub(crate) struct AesKey192 {
 
 impl AesKey192 {
     pub(crate) fn new(key: &[u8; 24], _: HaveAesHardware) -> Self {
-        // SAFETY: the token proves the CPU has AES-NI.
-        let round_keys = unsafe { aes192_expand(key) }.map(store);
+        let mut round_keys = [[0; 16]; 12 + 1];
+        // SAFETY: the token proves the CPU has AES-NI and SSSE3.
+        unsafe { aes192_expand(&mut round_keys, key) };
         Self {
             round_keys,
             unused: [0; 32],
@@ -376,25 +377,23 @@ impl AesKey192 {
 
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+        let mut block = *block;
         // SAFETY: only a `HaveAesHardware` token builds `self`.
-        unsafe { aes_block_bytes(&self.round_keys, block) }
+        unsafe { aes192_encrypt(&mut block, &self.round_keys) };
+        block
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
     fn inverse(&self) -> Self {
+        let mut round_keys = [[0; 16]; 12 + 1];
+        // SAFETY: only a `HaveAesHardware` token builds `self`.
+        unsafe { aes192_invert(&mut round_keys, &self.round_keys) };
         Self {
-            // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
-                .map(store),
+            round_keys,
             unused: [0; 32],
             rounds: self.rounds,
         }
     }
-}
-
-fn zero() -> __m128i {
-    // SAFETY: every x86_64 CPU has SSE2
-    unsafe { _mm_setzero_si128() }
 }
 
 #[target_feature(enable = "avx512f")]
@@ -423,157 +422,1190 @@ const _: () = assert!(size_of::<AesKey256>() == 256);
 
 impl AesKey256 {
     pub(crate) fn new(key: &[u8; 32], _: HaveAesHardware) -> Self {
-        let mut expanded = [zero(); 14 + 1];
-
+        let mut round_keys = [[0; 16]; 14 + 1];
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
-        unsafe {
-            aes256_expand(key, &mut expanded);
-        }
+        unsafe { aes256_expand(&mut round_keys, key) };
 
         Self {
-            round_keys: expanded.map(store),
+            round_keys,
             rounds: 13,
         }
     }
 
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+        let mut block = *block;
         // SAFETY: only a `HaveAesHardware` token builds `self`.
-        unsafe { aes256_block_bytes(self, block) }
+        unsafe { aes256_encrypt(&mut block, &self.round_keys) };
+        block
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
     fn inverse(&self) -> Self {
+        let mut round_keys = [[0; 16]; 14 + 1];
+        // SAFETY: only a `HaveAesHardware` token builds `self`.
+        unsafe { aes256_invert(&mut round_keys, &self.round_keys) };
         Self {
-            // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
-                .map(store),
+            round_keys,
             rounds: self.rounds,
         }
     }
 }
 
-const RCON: [i32; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
-
-// The expansions fill a local array, indexing their loops, and write `out`
-// once: Aeneas translates neither a loop that writes through a reference nor
-// one over an iterator of the round constants.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates neither a loop writing through a reference nor one over an iterator"
-)]
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "i < 10 = RCON.len(), so i + 1 < 11 = rk.len()"
-)]
-#[target_feature(enable = "aes,ssse3")]
-fn aes128_expand(key: &[u8; 16], out: &mut [__m128i; 11]) {
-    let mut t = load(key);
-    let mut rk = [t; 11];
-    for i in 0..10 {
-        t = _mm_xor_si128(xor_prefix(t), sub_rot_word(t, RCON[i]));
-        rk[i + 1] = t;
-    }
-    *out = rk;
-}
-
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates neither a loop writing through a reference nor one over an iterator"
-)]
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    reason = "i < 7 <= RCON.len(), so 2 * i + 2 <= 14, and 2 * i + 3 is written only for i <= 5, so at most 13, both below 15 = rk.len(); key's halves are 16 bytes"
-)]
-#[target_feature(enable = "aes,ssse3")]
-fn aes256_expand(key: &[u8; 32], out: &mut [__m128i; 15]) {
-    let mut a = load(key[..16].try_into().unwrap());
-    let mut b = load(key[16..].try_into().unwrap());
-    let mut rk = [a; 15];
-    rk[1] = b;
-
-    // Round keys alternate: the first of each pair takes RotWord and the
-    // round constant, as AES-128's do, and the second only SubWord.
-    for i in 0..7 {
-        a = _mm_xor_si128(xor_prefix(a), sub_rot_word(b, RCON[i]));
-        rk[2 * i + 2] = a;
-        if i == 6 {
-            break;
-        }
-        let sub = _mm_aesenclast_si128(_mm_shuffle_epi32(a, 0b11_11_11_11), zero());
-        b = _mm_xor_si128(xor_prefix(b), sub);
-        rk[2 * i + 3] = b;
-    }
-    *out = rk;
-}
-
-/// AES-192's schedule six words at a time: `a` holds each step's first four
-/// words and `b` its last two, in its low half, so every other round key
-/// straddles the two. Each step's first word takes RotWord, SubWord, and the
-/// round constant of the step before's last, as `sub_rot_word` computes
-/// them from a vector's last word.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    reason = "1 <= step <= 8, so step - 1 < RCON.len(); an odd step writes 3 * (step - 1) / 2 + 1 and + 2, at most 11, and an even one 3 * step / 2, at most 12, below 13 = out.len(); key splits into 16 and 8 bytes"
-)]
-#[target_feature(enable = "aes,ssse3")]
-fn aes192_expand(key: &[u8; 24]) -> [__m128i; 13] {
-    let mut a = load(key[..16].try_into().unwrap());
-    let mut b = u128_to_m128i(u128::from(u64::from_le_bytes(
-        key[16..].try_into().unwrap(),
-    )));
-    let rot_word_1 = _mm_setr_epi8(5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4);
-    let mut out = [a; 13];
-    for step in 1..9 {
-        let sub = _mm_aesenclast_si128(
-            _mm_shuffle_epi8(b, rot_word_1),
-            _mm_set1_epi32(RCON[step - 1]),
-        );
-        a = _mm_xor_si128(xor_prefix(a), sub);
-        if step % 2 == 1 {
-            out[3 * (step - 1) / 2 + 1] = _mm_unpacklo_epi64(b, a);
-        } else {
-            out[3 * step / 2] = a;
-        }
-        if step == 8 {
-            break;
-        }
-        let w3 = _mm_shuffle_epi32(a, 0b11_11_11_11);
-        b = _mm_xor_si128(_mm_xor_si128(b, _mm_slli_si128(b, 4)), w3);
-        if step % 2 == 1 {
-            out[3 * (step - 1) / 2 + 2] = _mm_alignr_epi8(b, a, 8);
-        }
-    }
-    out
-}
-
-/// SubWord(RotWord(w3)) XOR `rcon` in every word, where w3 is `t`'s last.
+/// Expands an AES-128 key as FIPS 197 section 5.2 does.
 ///
-/// `aesenclast` on four equal columns is SubBytes alone, since ShiftRows
-/// moves nothing, and then XORs its round key. `aeskeygenassist` computes
-/// this too, but is slow on Intel cores: this form expands an AES-256 key in
-/// under half the time on Skylake, and aws-lc prefers it on CPUs with AVX.
-#[inline]
+/// `aesenclast` on four equal columns is SubBytes alone, since ShiftRows moves
+/// nothing, and then XORs its round key, here the round constant.
+/// `aeskeygenassist` computes this too, but is slow on Intel cores: this form
+/// expands an AES-256 key in under half the time on Skylake, and aws-lc prefers
+/// it on CPUs with AVX.
 #[target_feature(enable = "aes,ssse3")]
-fn sub_rot_word(t: __m128i, rcon: i32) -> __m128i {
-    let rot_word_3 = _mm_setr_epi8(
-        13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15, 12,
-    );
-    _mm_aesenclast_si128(_mm_shuffle_epi8(t, rot_word_3), _mm_set1_epi32(rcon))
+#[inline(never)]
+fn aes128_expand(round_keys: &mut [[u8; 16]; 11], key: &[u8; 16]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 176 bytes of `round_keys`, and reads the 16 of `key`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            // xmm1 picks RotWord of a word in every word, and xmm2 is the round
+            // constant in every word.
+            "movabs rax, 0x0c0f0e0d0c0f0e0d",
+            "movq xmm1, rax",
+            "punpcklqdq xmm1, xmm1",
+            "movabs rax, 0x0000000100000001",
+            "movq xmm2, rax",
+            "punpcklqdq xmm2, xmm2",
+            "movdqu xmm0, [rsi]",
+            "movdqu [rdi], xmm0",
+            // Round key 1
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 16], xmm0",
+            "pslld xmm2, 1",
+            // Round key 2
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 32], xmm0",
+            "pslld xmm2, 1",
+            // Round key 3
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 48], xmm0",
+            "pslld xmm2, 1",
+            // Round key 4
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 64], xmm0",
+            "pslld xmm2, 1",
+            // Round key 5
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 80], xmm0",
+            "pslld xmm2, 1",
+            // Round key 6
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 96], xmm0",
+            "pslld xmm2, 1",
+            // Round key 7
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 112], xmm0",
+            "pslld xmm2, 1",
+            // Round key 8
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 128], xmm0",
+            "movabs rax, 0x0000001b0000001b",
+            "movq xmm2, rax",
+            "punpcklqdq xmm2, xmm2",
+            // Round key 9
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 144], xmm0",
+            "pslld xmm2, 1",
+            // Round key 10
+            "movdqa xmm3, xmm0",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 160], xmm0",
+            in("rdi") round_keys.as_mut_ptr(),
+            in("rsi") key.as_ptr(),
+            out("rax") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
 }
 
-/// Each word of `t` XORed with the words before it: the round key's words
-/// before the SubWord term is added.
-#[inline]
-#[target_feature(enable = "sse2")]
-fn xor_prefix(t: __m128i) -> __m128i {
-    let t = _mm_xor_si128(t, _mm_slli_si128(t, 4));
-    _mm_xor_si128(t, _mm_slli_si128(t, 8))
+/// Expands an AES-192 key as FIPS 197 section 5.2 does.
+///
+/// It makes six words at a time, so every other round key straddles two steps.
+#[target_feature(enable = "aes,ssse3")]
+#[inline(never)]
+fn aes192_expand(round_keys: &mut [[u8; 16]; 13], key: &[u8; 24]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 208 bytes of `round_keys`, and reads the 24 of `key`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            // xmm1 picks RotWord of a word in every word, and xmm2 is the round
+            // constant in every word.
+            "movabs rax, 0x0407060504070605",
+            "movq xmm1, rax",
+            "punpcklqdq xmm1, xmm1",
+            "movabs rax, 0x0000000100000001",
+            "movq xmm2, rax",
+            "punpcklqdq xmm2, xmm2",
+            // xmm0 is a step's first four words, and xmm6 its last two, in its low
+            // half.
+            "movdqu xmm0, [rsi]",
+            "mov rax, [rsi + 16]",
+            "movq xmm6, rax",
+            "movdqu [rdi], xmm0",
+            // Step 1
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqa xmm5, xmm6",
+            "punpcklqdq xmm5, xmm0",
+            "movdqu [rdi + 16], xmm5",
+            "pshufd xmm3, xmm0, 0xff",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqa xmm5, xmm6",
+            "palignr xmm5, xmm0, 8",
+            "movdqu [rdi + 32], xmm5",
+            "pslld xmm2, 1",
+            // Step 2
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 48], xmm0",
+            "pshufd xmm3, xmm0, 0xff",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "pslld xmm2, 1",
+            // Step 3
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqa xmm5, xmm6",
+            "punpcklqdq xmm5, xmm0",
+            "movdqu [rdi + 64], xmm5",
+            "pshufd xmm3, xmm0, 0xff",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqa xmm5, xmm6",
+            "palignr xmm5, xmm0, 8",
+            "movdqu [rdi + 80], xmm5",
+            "pslld xmm2, 1",
+            // Step 4
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 96], xmm0",
+            "pshufd xmm3, xmm0, 0xff",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "pslld xmm2, 1",
+            // Step 5
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqa xmm5, xmm6",
+            "punpcklqdq xmm5, xmm0",
+            "movdqu [rdi + 112], xmm5",
+            "pshufd xmm3, xmm0, 0xff",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqa xmm5, xmm6",
+            "palignr xmm5, xmm0, 8",
+            "movdqu [rdi + 128], xmm5",
+            "pslld xmm2, 1",
+            // Step 6
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 144], xmm0",
+            "pshufd xmm3, xmm0, 0xff",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "pslld xmm2, 1",
+            // Step 7
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqa xmm5, xmm6",
+            "punpcklqdq xmm5, xmm0",
+            "movdqu [rdi + 160], xmm5",
+            "pshufd xmm3, xmm0, 0xff",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqa xmm5, xmm6",
+            "palignr xmm5, xmm0, 8",
+            "movdqu [rdi + 176], xmm5",
+            "pslld xmm2, 1",
+            // Step 8
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 192], xmm0",
+            in("rdi") round_keys.as_mut_ptr(),
+            in("rsi") key.as_ptr(),
+            out("rax") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// Expands an AES-256 key as FIPS 197 section 5.2 does.
+#[target_feature(enable = "aes,ssse3")]
+#[inline(never)]
+fn aes256_expand(round_keys: &mut [[u8; 16]; 15], key: &[u8; 32]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 240 bytes of `round_keys`, and reads the 32 of `key`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            // xmm1 picks RotWord of a word in every word, and xmm2 is the round
+            // constant in every word.
+            "movabs rax, 0x0c0f0e0d0c0f0e0d",
+            "movq xmm1, rax",
+            "punpcklqdq xmm1, xmm1",
+            "movabs rax, 0x0000000100000001",
+            "movq xmm2, rax",
+            "punpcklqdq xmm2, xmm2",
+            "pxor xmm5, xmm5",
+            "movdqu xmm0, [rsi]",
+            "movdqu xmm6, [rsi + 16]",
+            "movdqu [rdi], xmm0",
+            "movdqu [rdi + 16], xmm6",
+            // Round key 2
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 32], xmm0",
+            // Round key 3
+            "pshufd xmm3, xmm0, 0xff",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 8",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqu [rdi + 48], xmm6",
+            "pslld xmm2, 1",
+            // Round key 4
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 64], xmm0",
+            // Round key 5
+            "pshufd xmm3, xmm0, 0xff",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 8",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqu [rdi + 80], xmm6",
+            "pslld xmm2, 1",
+            // Round key 6
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 96], xmm0",
+            // Round key 7
+            "pshufd xmm3, xmm0, 0xff",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 8",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqu [rdi + 112], xmm6",
+            "pslld xmm2, 1",
+            // Round key 8
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 128], xmm0",
+            // Round key 9
+            "pshufd xmm3, xmm0, 0xff",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 8",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqu [rdi + 144], xmm6",
+            "pslld xmm2, 1",
+            // Round key 10
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 160], xmm0",
+            // Round key 11
+            "pshufd xmm3, xmm0, 0xff",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 8",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqu [rdi + 176], xmm6",
+            "pslld xmm2, 1",
+            // Round key 12
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 192], xmm0",
+            // Round key 13
+            "pshufd xmm3, xmm0, 0xff",
+            "aesenclast xmm3, xmm5",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 4",
+            "pxor xmm6, xmm4",
+            "movdqa xmm4, xmm6",
+            "pslldq xmm4, 8",
+            "pxor xmm6, xmm4",
+            "pxor xmm6, xmm3",
+            "movdqu [rdi + 208], xmm6",
+            "pslld xmm2, 1",
+            // Round key 14
+            "movdqa xmm3, xmm6",
+            "pshufb xmm3, xmm1",
+            "aesenclast xmm3, xmm2",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 4",
+            "pxor xmm0, xmm4",
+            "movdqa xmm4, xmm0",
+            "pslldq xmm4, 8",
+            "pxor xmm0, xmm4",
+            "pxor xmm0, xmm3",
+            "movdqu [rdi + 224], xmm0",
+            in("rdi") round_keys.as_mut_ptr(),
+            in("rsi") key.as_ptr(),
+            out("rax") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// The equivalent inverse cipher's AES-128 round keys, from the cipher's.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes128_invert(inverse: &mut [[u8; 16]; 11], round_keys: &[[u8; 16]; 11]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 176 bytes of `inverse`, and reads as many of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rsi + 160]",
+            "movdqu [rdi], xmm0",
+            "movdqu xmm0, [rsi + 144]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 16], xmm0",
+            "movdqu xmm0, [rsi + 128]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 32], xmm0",
+            "movdqu xmm0, [rsi + 112]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 48], xmm0",
+            "movdqu xmm0, [rsi + 96]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 64], xmm0",
+            "movdqu xmm0, [rsi + 80]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 80], xmm0",
+            "movdqu xmm0, [rsi + 64]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 96], xmm0",
+            "movdqu xmm0, [rsi + 48]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 112], xmm0",
+            "movdqu xmm0, [rsi + 32]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 128], xmm0",
+            "movdqu xmm0, [rsi + 16]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 144], xmm0",
+            "movdqu xmm0, [rsi]",
+            "movdqu [rdi + 160], xmm0",
+            in("rdi") inverse.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// The equivalent inverse cipher's AES-192 round keys, from the cipher's.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes192_invert(inverse: &mut [[u8; 16]; 13], round_keys: &[[u8; 16]; 13]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 208 bytes of `inverse`, and reads as many of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rsi + 192]",
+            "movdqu [rdi], xmm0",
+            "movdqu xmm0, [rsi + 176]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 16], xmm0",
+            "movdqu xmm0, [rsi + 160]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 32], xmm0",
+            "movdqu xmm0, [rsi + 144]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 48], xmm0",
+            "movdqu xmm0, [rsi + 128]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 64], xmm0",
+            "movdqu xmm0, [rsi + 112]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 80], xmm0",
+            "movdqu xmm0, [rsi + 96]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 96], xmm0",
+            "movdqu xmm0, [rsi + 80]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 112], xmm0",
+            "movdqu xmm0, [rsi + 64]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 128], xmm0",
+            "movdqu xmm0, [rsi + 48]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 144], xmm0",
+            "movdqu xmm0, [rsi + 32]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 160], xmm0",
+            "movdqu xmm0, [rsi + 16]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 176], xmm0",
+            "movdqu xmm0, [rsi]",
+            "movdqu [rdi + 192], xmm0",
+            in("rdi") inverse.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// The equivalent inverse cipher's AES-256 round keys, from the cipher's.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes256_invert(inverse: &mut [[u8; 16]; 15], round_keys: &[[u8; 16]; 15]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 240 bytes of `inverse`, and reads as many of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rsi + 224]",
+            "movdqu [rdi], xmm0",
+            "movdqu xmm0, [rsi + 208]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 16], xmm0",
+            "movdqu xmm0, [rsi + 192]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 32], xmm0",
+            "movdqu xmm0, [rsi + 176]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 48], xmm0",
+            "movdqu xmm0, [rsi + 160]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 64], xmm0",
+            "movdqu xmm0, [rsi + 144]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 80], xmm0",
+            "movdqu xmm0, [rsi + 128]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 96], xmm0",
+            "movdqu xmm0, [rsi + 112]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 112], xmm0",
+            "movdqu xmm0, [rsi + 96]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 128], xmm0",
+            "movdqu xmm0, [rsi + 80]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 144], xmm0",
+            "movdqu xmm0, [rsi + 64]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 160], xmm0",
+            "movdqu xmm0, [rsi + 48]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 176], xmm0",
+            "movdqu xmm0, [rsi + 32]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 192], xmm0",
+            "movdqu xmm0, [rsi + 16]",
+            "aesimc xmm0, xmm0",
+            "movdqu [rdi + 208], xmm0",
+            "movdqu xmm0, [rsi]",
+            "movdqu [rdi + 224], xmm0",
+            in("rdi") inverse.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// Encrypts one block with AES-128.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes128_encrypt(block: &mut [u8; 16], round_keys: &[[u8; 16]; 11]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 16 bytes of `block`, and reads the 176 of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rdi]",
+            "movdqu xmm1, [rsi]",
+            "pxor xmm0, xmm1",
+            "movdqu xmm1, [rsi + 16]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 32]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 48]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 64]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 80]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 96]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 112]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 128]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 144]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 160]",
+            "aesenclast xmm0, xmm1",
+            "movdqu [rdi], xmm0",
+            in("rdi") block.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// Encrypts one block with AES-192.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes192_encrypt(block: &mut [u8; 16], round_keys: &[[u8; 16]; 13]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 16 bytes of `block`, and reads the 208 of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rdi]",
+            "movdqu xmm1, [rsi]",
+            "pxor xmm0, xmm1",
+            "movdqu xmm1, [rsi + 16]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 32]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 48]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 64]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 80]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 96]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 112]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 128]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 144]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 160]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 176]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 192]",
+            "aesenclast xmm0, xmm1",
+            "movdqu [rdi], xmm0",
+            in("rdi") block.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// Encrypts one block with AES-256.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes256_encrypt(block: &mut [u8; 16], round_keys: &[[u8; 16]; 15]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 16 bytes of `block`, and reads the 240 of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rdi]",
+            "movdqu xmm1, [rsi]",
+            "pxor xmm0, xmm1",
+            "movdqu xmm1, [rsi + 16]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 32]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 48]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 64]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 80]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 96]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 112]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 128]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 144]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 160]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 176]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 192]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 208]",
+            "aesenc xmm0, xmm1",
+            "movdqu xmm1, [rsi + 224]",
+            "aesenclast xmm0, xmm1",
+            "movdqu [rdi], xmm0",
+            in("rdi") block.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// Decrypts one block with AES-128.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes128_decrypt(block: &mut [u8; 16], round_keys: &[[u8; 16]; 11]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 16 bytes of `block`, and reads the 176 of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rdi]",
+            "movdqu xmm1, [rsi]",
+            "pxor xmm0, xmm1",
+            "movdqu xmm1, [rsi + 16]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 32]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 48]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 64]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 80]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 96]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 112]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 128]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 144]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 160]",
+            "aesdeclast xmm0, xmm1",
+            "movdqu [rdi], xmm0",
+            in("rdi") block.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// Decrypts one block with AES-192.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes192_decrypt(block: &mut [u8; 16], round_keys: &[[u8; 16]; 13]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 16 bytes of `block`, and reads the 208 of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rdi]",
+            "movdqu xmm1, [rsi]",
+            "pxor xmm0, xmm1",
+            "movdqu xmm1, [rsi + 16]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 32]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 48]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 64]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 80]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 96]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 112]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 128]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 144]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 160]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 176]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 192]",
+            "aesdeclast xmm0, xmm1",
+            "movdqu [rdi], xmm0",
+            in("rdi") block.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
+}
+
+/// Decrypts one block with AES-256.
+#[target_feature(enable = "aes")]
+#[inline(never)]
+fn aes256_decrypt(block: &mut [u8; 16], round_keys: &[[u8; 16]; 15]) {
+    // SAFETY: the target features are enabled. The block reads and writes only
+    // the 16 bytes of `block`, and reads the 240 of `round_keys`. It leaves some of xmm0 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            "movdqu xmm0, [rdi]",
+            "movdqu xmm1, [rsi]",
+            "pxor xmm0, xmm1",
+            "movdqu xmm1, [rsi + 16]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 32]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 48]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 64]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 80]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 96]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 112]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 128]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 144]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 160]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 176]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 192]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 208]",
+            "aesdec xmm0, xmm1",
+            "movdqu xmm1, [rsi + 224]",
+            "aesdeclast xmm0, xmm1",
+            "movdqu [rdi], xmm0",
+            in("rdi") block.as_mut_ptr(),
+            in("rsi") round_keys.as_ptr(),
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
+    }
 }
 
 /// `block` as a vector, its first byte lowest, as `_mm_loadu_si128` loads it.
@@ -601,98 +1633,6 @@ pub(super) fn store(v: __m128i) -> [u8; 16] {
         )
     };
     (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes()
-}
-
-// Pass the aligned key through the target-feature boundary so LLVM can
-// fold the loads into AESENC for the unrolled 128- and 256-bit schedules.
-#[target_feature(enable = "aes")]
-fn aes128_block_bytes(key: &AesKey128, block: &[u8; 16]) -> [u8; 16] {
-    let round_keys = &key.round_keys;
-    let block = load(block);
-    let block = _mm_xor_si128(block, load_stored(&round_keys[0]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[1]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[2]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[3]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[4]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[5]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[6]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[7]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[8]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[9]));
-    let block = _mm_aesenclast_si128(block, load_stored(&round_keys[10]));
-    store(block)
-}
-
-/// One block under any key size, by its number of round keys.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "N is 13, AES-192's round keys, so N - 1 indexes the last"
-)]
-#[target_feature(enable = "aes")]
-fn aes_block_bytes<const N: usize>(round_keys: &[[u8; 16]; N], block: &[u8; 16]) -> [u8; 16] {
-    let mut block = load(block);
-    block = _mm_xor_si128(block, load_stored(&round_keys[0]));
-    for round_key in &round_keys[1..N - 1] {
-        block = _mm_aesenc_si128(block, load_stored(round_key));
-    }
-    block = _mm_aesenclast_si128(block, load_stored(&round_keys[N - 1]));
-    store(block)
-}
-
-#[target_feature(enable = "aes")]
-fn aes256_block_bytes(key: &AesKey256, block: &[u8; 16]) -> [u8; 16] {
-    let round_keys = &key.round_keys;
-    let block = load(block);
-    let block = _mm_xor_si128(block, load_stored(&round_keys[0]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[1]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[2]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[3]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[4]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[5]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[6]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[7]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[8]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[9]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[10]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[11]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[12]));
-    let block = _mm_aesenc_si128(block, load_stored(&round_keys[13]));
-    let block = _mm_aesenclast_si128(block, load_stored(&round_keys[14]));
-    store(block)
-}
-
-/// The round keys for `aesdec` from those for `aesenc`.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "N is 11, 13, or 15 round keys, and 1 <= i < N - 1, so N - 1 - i < N"
-)]
-#[target_feature(enable = "aes")]
-fn invert_round_keys<const N: usize>(round_keys: &[__m128i; N]) -> [__m128i; N] {
-    let mut out = [zero(); N];
-    out[0] = round_keys[N - 1];
-    for i in 1..N - 1 {
-        out[i] = _mm_aesimc_si128(round_keys[N - 1 - i]);
-    }
-    out[N - 1] = round_keys[0];
-    out
-}
-
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "N is 11, 13, or 15 round keys, so N - 1 indexes the last"
-)]
-#[target_feature(enable = "aes")]
-fn hw_decrypt_block<const N: usize>(round_keys: &[[u8; 16]; N], block_inout: &mut [u8; 16]) {
-    let mut block = load(block_inout);
-    block = _mm_xor_si128(block, load_stored(&round_keys[0]));
-    for round_key in &round_keys[1..N - 1] {
-        block = _mm_aesdec_si128(block, load_stored(round_key));
-    }
-    block = _mm_aesdeclast_si128(block, load_stored(&round_keys[N - 1]));
-    *block_inout = store(block);
 }
 
 #[cfg(test)]
