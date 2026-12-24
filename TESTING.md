@@ -1364,6 +1364,14 @@ allowlist, prints the checked module list and both check results, and writes no
 whole-run Lean summary. It accepts the same verdict-cache options as other
 Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
 
+A replay that is slow on a proof names only the chunk of up to 16 modules it is
+in: `still replaying a declaration of one of #[...]`. To find the declaration,
+run `lake env lean --run ../admin/slow-declaration.lean <module>...` from
+`proofs/` on those modules, separated by spaces. It checks their declarations
+one at a time, all but inductive types, and names each that takes over 5
+seconds while it runs, then the slowest. It is a diagnostic: it gives and
+caches no verdict.
+
 Bare `admin/prove lean`, which main runs [every night](#strict-lean), does all
 of this for every proof, rejects unused allowlist entries, and compares the
 verdicts in `benchmarks/lean-proofs.json`.
