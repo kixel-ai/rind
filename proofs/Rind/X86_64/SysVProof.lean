@@ -61,10 +61,9 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
       obtain ⟨_, -, rfl⟩ := List.mem_map.mp h
       obtain ⟨_, -, e⟩ := List.mem_map.mp h'
       cases e
-  obtain ⟨g, m, placed, first⟩ := place d.laid 0 names (by omega)
+  obtain ⟨g, m, placed⟩ := place d.laid 0 names (by omega)
   -- The stack pointer is where the return address goes, and a repeat holds what its register does.
   let f := g none
-  have start : f.toNat = 0 := by rw [show f = _ from first _ _ _ rfl]; rfl
   let sp := f + BitVec.ofNat 64 d.stack
   let own (r : Reg) : Addr := if r = .rsp then sp else g (some (.inr r))
   let gpr (r : Reg) : Addr := open Classical in if h : ∃ p ∈ d.same, p.1 = r then own h.choose.2 else own r
@@ -90,7 +89,11 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
     rw [refMuts_congr (h := g ∘ some ∘ .inr) arg, ← len]
     rw [CallDesc.laid, refMuts, List.filterMap_cons, List.filterMap_append]
     exact congrArg _ (congrArg₂ (· ++ ·) (refMuts_map (some ∘ Sum.inl) g d.statics) (refMuts_map (some ∘ Sum.inr) g d.args))
-  obtain ⟨holds, apart, shared, bounds⟩ := placed
+  obtain ⟨holds, apart, shared, -, near⟩ := placed
+  have bounds := near _ [] (List.append_nil _).symm
+  have start : f.toNat = 0 := by
+    have := near [_] _ rfl ⟨f, frame.length⟩ (by simp [refs, refMuts, f, frame])
+    simpa [Arg.room, frame] using this
   rw [writes] at apart shared bounds
   rw [reads] at shared bounds
   obtain ⟨apart, others⟩ := List.pairwise_cons.mp apart
@@ -195,7 +198,7 @@ theorem entry_satisfiable : ∃ s, Entry d s := by
     rw [Option.mem_def.mp hl, Option.getD_some] at cap
     have low {t : Region} (h : t ∈ refs d.statics s₀.vg.syms ++ refs d.args gpr ++
         ⟨f, size⟩ :: (refMuts d.statics s₀.vg.syms ++ refMuts d.args gpr)) : t.base.toNat + t.len < l := by
-      have := (bounds t h).2
+      have := bounds t h
       omega
     rcases List.mem_append.mp hr with hr | hr <;> rcases List.mem_append.mp hr with hr | hr
     · exact low (by simp [hr])

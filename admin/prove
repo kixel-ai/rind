@@ -146,7 +146,7 @@ if [[ ${1:-} == key ]]; then
     # goes to stderr.
     exec 3>&1 1>&2
 fi
-# Every family in translation order; a scoped run keeps those
+# Every family; a scoped run keeps those
 # `admin/lean-translations` selects.
 families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
@@ -961,9 +961,16 @@ source admin/translation-cache.sh
 # itself runs every time: it
 # costs little once its target directory is warm, and the key would otherwise
 # have to name every file the crate's build reads.
+#
+# Each translation runs in one domain. Aeneas's default pool of OCaml domains
+# writes the same Lean for some 15 times the CPU, so four at once contend: on
+# a 64-core host all of them took 637 seconds, and 259 in one domain each.
+# Alone, the pool is faster on a third of them, by at most 12 seconds.
+# `dalek_translate`, which runs alone, keeps it.
 aeneas_cached() {
     local aeneas=$1 llbc=$2 dest=$3 key
     shift 3
+    set -- -sequential "$@"
     key=$({
         "$aeneas" -version
         printf '%q\n' "$@"
@@ -4031,6 +4038,13 @@ slhdsa=(
     --start-from crate::low::generic::keccak4x::sha3_keccak8x_shake256
     --include crate::low::ct::public_slice
 )
+# Incremental AES-GCM's steps, over whichever `AesGcm` the target runs.
+gcm_sealer=(
+    --include crate::mid::gcm_sealer
+    --start-from crate::mid::gcm_sealer::State::new
+    --start-from crate::mid::gcm_sealer::State::update
+    --start-from crate::mid::gcm_sealer::State::finish
+)
 # QUIC and AEAD dispatch call both families. Only AES needs cipher::Algorithm.
 aes=(
     --include crate::cipher
@@ -4060,10 +4074,7 @@ aes=(
     --start-from crate::mid::aes_gcm::AesGcm::encrypt_any
     --start-from crate::mid::aes_gcm::AesGcm::decrypt_any
     --start-from crate::mid::aes::Aes::header_protection_mask
-    --include crate::mid::gcm_sealer
-    --start-from crate::mid::gcm_sealer::State::new
-    --start-from crate::mid::gcm_sealer::State::update
-    --start-from crate::mid::gcm_sealer::State::finish
+    "${gcm_sealer[@]}"
 )
 chacha20=(
     --include crate::low::generic::blockwise
@@ -4082,7 +4093,8 @@ chacha20=(
     --start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::encrypt
     --start-from crate::mid::chacha20poly1305::ChaCha20Poly1305::decrypt
 )
-# Only the 64-bit backends prove incremental sealing.
+# Incremental ChaCha20-Poly1305's steps. Only the assembly targets' 64-bit
+# backends prove them, and the others translate them for `Sealer`'s model.
 chacha20_sealer=(
     --start-from crate::mid::chacha20poly1305::State::new
     --start-from crate::mid::chacha20poly1305::State::update
@@ -4166,11 +4178,7 @@ aeneas_lean() {
     # which only the NIST families hold: below that the translation still
     # builds, with the comb and its callers silently noncomputable.
     case $name in *-nist) recdepth=32768 ;; esac
-    # On a 128-thread host the OCaml domain pool spent over 30 minutes on this
-    # family alone. One domain translates it in under three minutes.
-    local -a mode=()
-    if [[ $name == portable-slhdsa ]]; then mode=(-sequential); fi
-    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" "${mode[@]}" -backend lean -split-files -abort-on-error -filter-trait-methods \
+    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
         -no-progress-bar -max-recdepth "$recdepth" -subdir "$subdir" -namespace "$namespace"
 }
 
@@ -4371,15 +4379,18 @@ EOF
 # Runs a translation, its command and arguments, in the background, so
 # Aeneas, which takes most of a translation's time, runs for several targets
 # at once. Charon's builds that share a target directory still take turns, on
-# Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
-# per 4 GiB of the memory budget, so a 16 GB host runs three. The heaviest Aeneas run peaked at 5.5 GiB, and fifteen
-# slots together at 8.2 GiB, since most translations are small. `translated`
-# waits for them all and fails if any did; after a failure is reaped,
-# `translating` starts no more.
+# Cargo's lock, each holding its slot while it waits. At most
+# `RIND_PROVE_TRANSLATIONS` run at once, by default one per GiB of the memory
+# budget past the first, up to 12. A slot runs Charon, then Aeneas: the largest
+# of each, both `portable`'s, peaked at 1.05 and 0.70 GiB, and twelve slots
+# together at 3.7 GiB. Cache-cold on a 64-core host, all 59 took 199 seconds
+# twelve at once, mostly Charon's turns, and 252 when `portable` and `mcu`
+# started near the end. `translated` waits for them all and fails if any did;
+# after a failure is reaped, `translating` starts no more.
 translations_running=()
 translations_failed=()
 declare -A translations_reaped=()
-translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 4 0 4)}
+translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 1 1 12)}
 # Keep workers in the caller's process group so a group kill also reaches
 # every translation. The traps cover signals sent to this script alone.
 cancel_on_exit
@@ -4842,6 +4853,84 @@ if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     exit 1
 fi
 
+# `portable` and `mcu` start first: their Aeneas steps are the longest, and
+# Charon builds both in target directories of their own, so they run beside the
+# other targets' turns on the shared directory instead of after them.
+#
+# The portable backend, which builds only under the cfg CI's portable jobs
+# build with, here on x86_64: the hashes, down to the SHA-1 and SHA-2 block
+# functions in `low::generic`, the Keccak-f, and RSA verification, down to
+# `low::generic`'s word routines and Montgomery products, with the signature
+# API's `Buffer`, which the portable copy of `SignatureBuffer.lean` models.
+# `proofs/Rind/Portable/Compare.lean`
+# models its constant-time compares, which read through raw pointers and
+# `black_box`. The error type and `into_public`, which the other targets reach
+# through their curves, are start points of their own here, as is the SEC1
+# key check, for the slice equality its families' copies drop.
+portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
+portable_target=$prove_target-portable
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
+    --include crate::low::generic::poly1305 \
+    --include crate::low::generic::sha1 \
+    --start-from crate::mid::xwing::combiner \
+    --start-from crate::mid::xwing::Ciphertext::from_slice \
+    --start-from crate::mid::x25519::PrivateKey::from_array \
+    --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked \
+    --start-from crate::mid::x25519::PublicKey::from_array \
+    --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
+    --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
+    --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
+    --start-from crate::high::agreement::PrivateKey \
+    --start-from crate::high::agreement::AlgorithmId \
+    --opaque crate::high::agreement::Algorithm \
+    --opaque crate::high::agreement::Ops \
+    --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
+    --opaque crate::high::agreement::x25519_to_pkcs8 \
+    --opaque 'crate::high::agreement::_::encode_pkcs8' \
+    --opaque 'crate::high::agreement::_::encode_scalar' \
+    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
+    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
+    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P521}' \
+    --opaque crate::mid::p256 \
+    --include crate::mid::p256::SharedSecret \
+    --opaque crate::mid::p384 \
+    --include crate::mid::p384::SharedSecret \
+    --opaque crate::mid::p521 \
+    --include crate::mid::p521::SharedSecret \
+    --include crate::low::portable::curve25519 \
+    --include crate::low::portable::bignum_eq \
+    --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
+    --include crate::low::generic::sha512 \
+    --start-from crate::error::Error --start-from crate::low::ct::into_public \
+    --start-from crate::low::portable::keccak::sha3_keccak4_f1600 \
+    --start-from crate::low::portable::keccak::sha3_keccak_nof4_f1600 \
+    --include crate::low::portable::keccak \
+    "${sha3[@]}" --include crate::low::generic::keccak8 \
+    --start-from crate::high::signature::Buffer::new \
+    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
+    --start-from crate::high::sec1::is_public_key
+
+# The portable backend on 32-bit microcontrollers, `target_os = "espidf"` or
+# `"none"`, whose SHA-384/512 differs from the other targets': it is the
+# rolled loop in `low::generic::sha512_rolled`, which `armv7a-none-eabi`
+# selects itself. Charon cannot build for Xtensa, whose esp toolchain is a
+# fork of Rust, so force the ESP32-S3's 26-bit Poly1305 and translate the
+# 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
+mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg getrandom_backend="custom"'
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --start-from crate::high::asn1::ObjectId \
+    --include crate::low::generic::poly1305_32 \
+    --opaque crate::low::generic::poly1305_32::words::address \
+    --opaque crate::low::generic::poly1305_32::words::words \
+    --include crate::low::portable::sha \
+    --include crate::low::generic::sha1 \
+    --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
+    --include crate::low::generic::sha512::K \
+    --include crate::low::generic::sha512_rolled \
+    --opaque crate::mid::sha3 \
+    --start-from crate::high::signature::Buffer::new \
+    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
+    --start-from crate::error::Error --start-from crate::low::ct::into_public
+
 # The quote-checked composed GCM model calls translated block operations
 # and CTR. AesOps sits below that model and Aes above it.
 x86_aes=(
@@ -4904,7 +4993,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --include crate::low::x86_64::sha256::ended \
     --include crate::low::x86_64::sha1_mux \
     --opaque crate::low::x86_64::sha1_mux::path \
-    --opaque crate::low::x86_64::sha1_mux::sha1_compress_blocks \
+    --include crate::low::x86_64::sha1::sha1_compress_blocks_nohw \
     --include crate::low::x86_64::sha256_mux \
     --opaque crate::low::x86_64::sha256_mux::path \
     --include crate::low::x86_64::sha512::Path \
@@ -5419,6 +5508,7 @@ portable_cipher=(
     --include crate::low::portable::aes_cbc
     --include crate::mid::aes
     --include crate::mid::aes_cbc
+    --include crate::mid::aes_kw
     --start-from crate::mid::aes::Aes::new
     --start-from crate::mid::aes::Aes::encrypt_block
     --start-from crate::mid::aes::Aes::header_protection_mask
@@ -5430,6 +5520,7 @@ portable_cipher=(
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
+    --start-from 'crate::mid::aes_kw::AesKek::_'
     --include crate::low::portable::ghash_nohw
     --include crate::mid::aes_gcm
     --start-from crate::mid::aes_gcm::AesGcm::new
@@ -5438,6 +5529,7 @@ portable_cipher=(
     --start-from crate::mid::aes_gcm::AesGcm::encrypt_any
     --start-from crate::mid::aes_gcm::AesGcm::decrypt_any
     --start-from '{impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}'
+    "${gcm_sealer[@]}"
 )
 translating extract_armv7
 translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
@@ -5494,9 +5586,10 @@ translating extract_family armv7 Armv7 Aes "${portable_aes[@]}" \
     --include 'crate::low::arm::ghashv8_armx::_::new' \
     --include 'crate::low::arm::ghashv8_armx::_::ghash' \
     --start-from crate::mid::aes::Aes::header_protection_mask \
-    --start-from '{impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}'
+    --start-from '{impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}' \
+    "${gcm_sealer[@]}"
 translating extract_family armv7 Armv7 ChaCha20 \
-    "${chacha20[@]}" \
+    "${chacha20[@]}" "${chacha20_sealer[@]}" \
     --include crate::low::arm::chacha20 \
     --include libcrux_hacl_rs::lowstar::endianness::load32_le \
     --include crate::low::arm::chacha_armv4 \
@@ -5508,6 +5601,8 @@ translating extract_family armv7 Armv7 ChaCha20 \
     --include crate::low::arm::poly1305_arm \
     --include crate::low::generic::chacha20poly1305 \
     --include crate::low::arm::poly1305 \
+    --include crate::low::generic::poly1305_32 \
+    --opaque crate::low::generic::poly1305_32::add_s_wide \
     --include crate::low::portable::poly1305 \
     --include crate::low::portable::mac_poly1305 \
     --include libcrux_hacl_rs::lowstar::endianness::load64_le \
@@ -5594,58 +5689,7 @@ translating extract_family armv7 Armv7 Nist "${nist[@]}" \
     --start-from crate::low::generic::limb32::p256 \
     --start-from crate::low::generic::limb32::p384
 
-# The portable backend, which builds only under the cfg CI's portable jobs
-# build with, here on x86_64: the hashes, down to the SHA-1 and SHA-2 block
-# functions in `low::generic`, the Keccak-f, and RSA verification, down to
-# `low::generic`'s word routines and Montgomery products, with the signature
-# API's `Buffer`, which the portable copy of `SignatureBuffer.lean` models.
-# `proofs/Rind/Portable/Compare.lean`
-# models its constant-time compares, which read through raw pointers and
-# `black_box`. The error type and `into_public`, which the other targets reach
-# through their curves, are start points of their own here, as is the SEC1
-# key check, for the slice equality its families' copies drop.
-portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
-portable_target=$prove_target-portable
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
-    --include crate::low::generic::poly1305 \
-    --include crate::low::generic::sha1 \
-    --start-from crate::mid::xwing::combiner \
-    --start-from crate::mid::xwing::Ciphertext::from_slice \
-    --start-from crate::mid::x25519::PrivateKey::from_array \
-    --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked \
-    --start-from crate::mid::x25519::PublicKey::from_array \
-    --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
-    --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
-    --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
-    --start-from crate::high::agreement::PrivateKey \
-    --start-from crate::high::agreement::AlgorithmId \
-    --opaque crate::high::agreement::Algorithm \
-    --opaque crate::high::agreement::Ops \
-    --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
-    --opaque crate::high::agreement::x25519_to_pkcs8 \
-    --opaque 'crate::high::agreement::_::encode_pkcs8' \
-    --opaque 'crate::high::agreement::_::encode_scalar' \
-    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
-    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
-    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P521}' \
-    --opaque crate::mid::p256 \
-    --include crate::mid::p256::SharedSecret \
-    --opaque crate::mid::p384 \
-    --include crate::mid::p384::SharedSecret \
-    --opaque crate::mid::p521 \
-    --include crate::mid::p521::SharedSecret \
-    --include crate::low::portable::curve25519 \
-    --include crate::low::portable::bignum_eq \
-    --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
-    --include crate::low::generic::sha512 \
-    --start-from crate::error::Error --start-from crate::low::ct::into_public \
-    --start-from crate::low::portable::keccak::sha3_keccak4_f1600 \
-    --start-from crate::low::portable::keccak::sha3_keccak_nof4_f1600 \
-    --include crate::low::portable::keccak \
-    "${sha3[@]}" --include crate::low::generic::keccak8 \
-    --start-from crate::high::signature::Buffer::new \
-    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
-    --start-from crate::high::sec1::is_public_key
+# The families of `portable` and `mcu`, which started first.
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlDsa "${generic_mldsa[@]}"
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable SlhDsa "${slhdsa[@]}" \
     --include crate::low::ct::secret_slice
@@ -5662,26 +5706,6 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kdf x86_64 Portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlKem "${generic_mlkem[@]}"
 
-# The portable backend on 32-bit microcontrollers, `target_os = "espidf"` or
-# `"none"`, whose SHA-384/512 differs from the other targets': it is the
-# rolled loop in `low::generic::sha512_rolled`, which `armv7a-none-eabi`
-# selects itself. Charon cannot build for Xtensa, whose esp toolchain is a
-# fork of Rust, so force the ESP32-S3's 26-bit Poly1305 and translate the
-# 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
-mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" --start-from crate::high::asn1::ObjectId \
-    --include crate::low::generic::poly1305_32 \
-    --opaque crate::low::generic::poly1305_32::words::address \
-    --opaque crate::low::generic::poly1305_32::words::words \
-    --include crate::low::portable::sha \
-    --include crate::low::generic::sha1 \
-    --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
-    --include crate::low::generic::sha512::K \
-    --include crate::low::generic::sha512_rolled \
-    --opaque crate::mid::sha3 \
-    --start-from crate::high::signature::Buffer::new \
-    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
-    --start-from crate::error::Error --start-from crate::low::ct::into_public
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Edwards "${portable_ed25519[@]}"
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Aes "${portable_cipher[@]}"
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Symmetric "${symmetric[@]}"
@@ -6088,12 +6112,14 @@ aes_modes_32() {
     fi
     printf '%s\n' "$bounded"
 }
-# The cipher API over those keys is x86_64's, in the `Aes` family's namespace.
+# The cipher and key-wrap APIs over those keys are x86_64's, in the `Aes`
+# family's namespace, but for the key setup `Rind/Portable/AesKey.lean` proves.
 for dir in Portable Mcu; do
-    for file in CipherConstants AesCipher AesModesApi; do
+    for file in CipherConstants AesCipher AesModesApi AesKw KwWitnesses; do
         proof=(cat "proofs/Rind/X86_64/$file.lean")
         [[ $dir$file != McuAesModesApi ]] || proof=(aes_modes_32)
-        "${proof[@]}" | sed "s/^\(namespace\|end\) rind\.x86_64\(\.aes\)\?$/\1 rind.${dir,,}.aes/; /^open rind\.x86_64\.aes$/d
+        "${proof[@]}" | sed "/^-- BEGIN assembly$/,/^-- END assembly$/d
+            s/^\(namespace\|end\) rind\.x86_64\(\.aes\)\?\(\.witness\)\?$/\1 rind.${dir,,}.aes\3/; /^open rind\.x86_64\.aes$/d
             s/low\.x86_64\./low.portable./g
             s/X86_64/$dir/g; s/x86_64/${dir,,}/g" >"proofs/Rind/$dir/$file.lean"
     done
@@ -6280,13 +6306,18 @@ for dir in Portable Mcu; do
         sed "s/Rind\.Armv7\.ChaCha20\./Rind.Armv7./; s/Armv7/$dir/g; s/armv7/${dir,,}/g" \
             "proofs/Rind/Armv7/Symmetric/$file.lean" >"proofs/Rind/$dir/Symmetric/$file.lean"
     done
-    # The two AES-GCM API files are over `AesGcm`'s copy, which proves under
-    # x86_64's names what x86_64's `AesGcmAead` and `AesGcmAny` do.
-    for file in AeadDispatch AeadVec AesQuicDispatch AesQuic AesGcmApi GcmKey; do
-        sed '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.X86_64\.AesGcmAny$/d
+    # The AES-GCM API and sealer files are over `AesGcm`'s copy, which proves
+    # under x86_64's names what x86_64's `AesGcmAead` and `AesGcmAny` do. The
+    # sealer's `assembly` section is about a key those two need beside it.
+    for file in AeadDispatch AeadVec AesQuicDispatch AesQuic AesGcmApi GcmKey GcmState GcmSealer; do
+        sed '/^-- BEGIN assembly$/,/^-- END assembly$/d; /^public import Rind\.X86_64\.AesGcmAny$/d
             s/^public import Rind\.X86_64\.AesGcmAead$/public import Rind.X86_64.AesGcm/' "proofs/Rind/X86_64/$file.lean" |
             portable_symmetric "$dir" >"proofs/Rind/$dir/$file.lean"
     done
+    # As in `AesGcm`'s copy, without armv7's tiers or their 32-bit lengths.
+    sed "/^-- BEGIN armv7\$/,/^-- END armv7\$/d; s/^\( *\)-- portable: /\1/
+        s/length < 2 ^ 32/length < 2 ^ 61/; s/Correct d (2 ^ 32)/Correct d (2 ^ 61)/
+        s/Armv7/$dir/g; s/armv7/${dir,,}/g" proofs/Rind/Armv7/GcmBackend.lean >"proofs/Rind/$dir/GcmBackend.lean"
 done
 for file in GcmPanicFree GcmWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g; s/portable backend/MCUs/' \
@@ -6383,10 +6414,10 @@ done
 # its own `CtEqual.lean`, over its generated axioms. The agreement model
 # uses Curves for agreement over Curve25519 and Nist.
 for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 ChaChaQuic X25519Bytes X25519 X25519Agreement Blockwise DigestAlgorithm Sha3 Sha3Witnesses \
-    Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey ChaChaWitnesses; do
+    Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey GcmState GcmSealer ChaChaWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s|/- armv7: \([^/]*\) -/|\1|g
-        /-- BEGIN incremental GCM/,/-- END incremental GCM/d' \
+        /^-- BEGIN assembly$/,/^-- END assembly$/d' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # armv7's AES-CTR and CBC APIs are x86_64's over `Rind/Armv7/AesModes.lean`,
@@ -6770,6 +6801,7 @@ sed -i 's/^public import Rind\.Armv7\.AesGcmAead$/public import Rind.Armv7.AesGc
     s/^public import Rind\.Armv7\.AeadVec$/public import Rind.Armv7.AeadDispatch/
     /-- BEGIN vec seal/,/-- END vec seal/d' proofs/Rind/Armv7/AesGcmApi.lean
 sed -i '/^public import Rind\.Armv7\.AesGcmAny$/d' proofs/Rind/Armv7/GcmKey.lean
+sed -i 's/^public import Rind\.Armv7\.AesGcmAead$/public import Rind.Armv7.AesGcm/' proofs/Rind/Armv7/GcmState.lean
 if translates Armv7; then
     if grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
         ! grep -qx 'public import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
@@ -7117,7 +7149,6 @@ if [[ -n $changed ]]; then
     printf '%s\n' "${modules[@]}" | LC_ALL=C sort >"$affected"
     repo_closure "$dir" "${modules[@]}"
 fi
-../admin/spec-tests/check-core-models imports "${core_models[@]}"
 echo "admin/prove: building Lean proofs" >&2
 build_proofs
 if due isa; then
@@ -7142,7 +7173,7 @@ if due axioms; then
         ! grep -qF 'ct_compare_16_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'ct_compare_16_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'mutable output nonce has a different type' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
         [[ $(grep -cF 'error: machine observation changed:' "../$out/assembly-axioms/test.log") != 2 ]] ||
         ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||

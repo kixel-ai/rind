@@ -17,8 +17,30 @@ holding the release words, and `Sha1NohwCheck.lean` checks the release
 symbol holds them and runs it.
 -/
 
+/-- The byte ranges `[a, a + n)` and `[b, b + k)` (modulo 2⁶⁴) do not overlap. -/
+def rind.aarch64.sha1.Apart (a : VG.Addr) (n : Nat) (b : VG.Addr) (k : Nat) : Prop :=
+  ∀ x, (x - a).toNat < n → ¬ (x - b).toNat < k
+
 namespace rind.aarch64.sha1Nohw
 open ArmPilot ArmPilot.Routine VG rind.spec
+
+/-- The 96-byte frame saves x29, x30 and x19–x28. The digest is updated
+in place after each block, so it must be separate from the input. -/
+structure Pre (a : Machine) : Prop where
+  positive : 0 < (a.x 2).toNat
+  size : 64 * (a.x 2).toNat < 2^64
+  align : a.sp.toNat % 16 = 0
+  stateFrame : sha1.Apart (a.x 0) 20 (a.sp - 96) 96
+  dataFrame : sha1.Apart (a.x 1) (64 * (a.x 2).toNat) (a.sp - 96) 96
+  dataState : sha1.Apart (a.x 1) (64 * (a.x 2).toNat) (a.x 0) 20
+
+/-- Five native-endian words at the original state pointer. -/
+def digest (a : Machine) (p : Addr) : List (BitVec 32) :=
+  (elements p 4 5).map fun q => readLE a.mem q 4
+
+/-- Only the digest and the callee's stack frame may change. -/
+def writable (a : Machine) (p : Addr) : Bool :=
+  (p - a.x 0).toNat < 20 || (p - (a.sp - 96)).toNat < 96
 
 /-- FIPS 180-4 §6.1.2 from the caller's chaining value, without padding. -/
 def expected (a : Machine) : List (BitVec 32) :=

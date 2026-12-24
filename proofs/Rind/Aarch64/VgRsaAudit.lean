@@ -1,6 +1,8 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Aarch64.RsaLoad
+import Rind.Aarch64.VgCallSail
+import Rind.Aarch64.VgReady
 import all Rind.VgAudit.Artifacts.Rsa.AArch64
 public section
 
@@ -19,18 +21,16 @@ theorem rsaPrecomputePost_eq :
   rfl
 
 theorem rsaPrecomputeRuns : RsaPrecomputeExec := by
-  intro s hp
-  have printed : Cosim.Progs.aarch64Routines.lookup "vg_rsa_public_precompute" =
-      some rsaPrecomputeCode := rfl
-  have code := Option.some.inj (rind.vg.aarch64.vg_rsa_public_precompute.printed.symm.trans printed)
   have contract : rind.vg.aarch64.vg_rsa_public_precompute.contract =
       VG.Spec.Rsa.publicPrecomputeContract VG.AArch64.abi 0 := by
     change rind.vg.aarch64.vg_rsa_public_precompute.artifact.contract = _
     rw [rind.vg.aarch64.vg_rsa_public_precompute.artifact.ofApi]
     rfl
-  rw [rsaPrecomputeInputs_eq, ← contract] at hp
-  rw [rsaPrecomputePost_eq, ← contract, ← code]
-  exact rind.vg.aarch64.vg_rsa_public_precompute.functional s hp
+  unfold RsaPrecomputeExec
+  rw [rsaPrecomputeInputs_eq, rsaPrecomputePost_eq, ← contract]
+  exact ArmPilot.Routine.vgRuns rind.vg.aarch64.vg_rsa_public_precompute
+    (ArmPilot.Routine.Linked.artifactInputs rind.vg.aarch64.vg_rsa_public_precompute.artifact rfl)
+    rfl (by decide) rsa_ready
 
 theorem rsaPrecomputeClosed
     (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)

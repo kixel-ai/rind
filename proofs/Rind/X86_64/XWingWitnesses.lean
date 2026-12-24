@@ -148,17 +148,13 @@ namespace xwingApi
 abbrev KeyProbe := ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = ok o
 abbrev EncapsProbe := ∃ o, low.x86_64.mlkem768_vg.Encaps.check = ok o
 
-private theorem checks (hk : KeyProbe) : MlKemApi.VgKeyPairChecks .ML_KEM_768 := by
-  intro _
-  unfold mid.mlkem.vg_key_pair
-  simp only [(MlKemApi.base_set _).K, bind_ok]
-  exact hk
+private theorem checks (hk : KeyProbe) : MlKemApi.VgKeyPairChecks .ML_KEM_768 := fun _ => hk
 
 private theorem encapsChecks (he : EncapsProbe) : MlKemKem.VgEncapsChecks .ML_KEM_768 := fun _ => he
 -- END x86_64
 
 /- BEGIN aarch64
-theorem vgKeyChecks : hypotheses_of% XWingApi.vgKeyPairChecks := ⟨rfl, trivial⟩
+theorem vgKeyChecks : hypotheses_of% XWingApi.vgKeyPairChecks := trivial
 
 theorem vgChecks (h : RunsSha3) : hypotheses_of% XWingApi.vgEncapsChecks := ⟨h, rfl, trivial⟩
 END aarch64 -/

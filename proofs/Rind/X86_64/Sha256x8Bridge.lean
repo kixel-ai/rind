@@ -16,13 +16,6 @@ abbrev Blocks := Std.Array (Std.Array U8 64#usize) 8#usize
 
 variable {m : Mem} {p : Addr} {n : Nat}
 
-theorem words_held {c : Usize} {a : Std.Array U32 c} (h : memoryBytes m p n = bytes a) :
-    (List.range c.val).map (fun i => m.readW (p + BitVec.ofNat 64 (4 * i)) 32) = a.val.map (·.bv) := by
-  refine List.ext_getElem (by simp) fun i h1 h2 => ?_
-  rw [List.getElem_map, List.getElem_range]
-  exact (BitVec.setWidth_eq _).trans
-    (read_le (k := 4) (by decide) (h.trans (flatMap_le UScalar.bv a.val)) i (by simpa using h2))
-
 theorem states_held {a : States} (h : memoryBytes m p n = bytes a) :
     states m p = a.val.map fun row => row.val.map (·.bv) := by
   refine List.ext_getElem (by simp [states]) fun j h1 h2 => ?_

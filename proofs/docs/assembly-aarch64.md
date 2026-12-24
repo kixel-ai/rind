@@ -129,9 +129,9 @@
 - `Rind/Aarch64/Sha256ScalarAsm.lean` proves the same block result, ABI
   preservation and leakage bound for `sha256_block_data_order_nohw` on
   nonempty inputs whose byte count fits in 64 bits. `Sha256Sail.lean` lifts both,
-  and `Sha256x4Asm.lean`'s four lanes, to Arm's Sail model. The wrapper axioms
-  take slices below 2^63 bytes, or 2^61 for each of the four lanes, so that
-  `Sha256Witness.lean` can lay out every call they admit. The scalar code uses
+  and `Sha256x4Asm.lean`'s four lanes, to Arm's Sail model. The calls under
+  `aapcs64_call.sha256` take slices below 2^63 bytes in total, so that memory
+  has room for every one the rule admits. The scalar code uses
   144 bytes of stack. It writes the state after each block, so the state
   must be separate from the blocks and table. The proof tracks all sixteen
   schedule words through the registers and four spill slots. It checks

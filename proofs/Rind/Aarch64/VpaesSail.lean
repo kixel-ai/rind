@@ -12,35 +12,11 @@ namespace ArmPilot.Routine
 
 variable {im : Image} {p : Addr}
 
-private theorem callWord_field (off : BitVec 26) :
-    (callWord off.toInt).map (BitVec.ofNat 32) = some (0b100101#6 ++ off) := by
-  have eq := off.toInt_eq_toNat_cond
-  have lt := off.isLt
-  have m : (off.toInt % 2^26).toNat = off.toNat := by split at eq <;> omega
-  rw [callWord, ite_eq_left (by split at eq <;> omega), m, Option.map_some]
-  refine congrArg some (BitVec.eq_of_toNat_eq ?_)
-  rw [BitVec.toNat_ofNat, BitVec.toNat_append]
-  exact Nat.mod_eq_of_lt (Nat.or_lt_two_pow (by decide) (by omega))
-
-private theorem field_bytes (off : BitVec 26) :
-    BitVec.ofInt 64 (4 * off.toInt) = (off ++ 0#2).signExtend 64 := by
-  refine congrArg (BitVec.ofInt 64) ?_
-  have lt := off.isLt
-  have nat : (off ++ 0#2).toNat = 4 * off.toNat := by
-    simp [BitVec.toNat_append, Nat.shiftLeft_eq, Nat.mul_comm]
-  rw [BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond, nat]
-  split <;> split <;> omega
-
 /-- A BL's field is `callWord`'s offset, read without a veneer. -/
 theorem LinkedCode.direct {c : Prog Rind.AArch64.isa} (h : LinkedCode im c p) : Loaded im.direct c p where
   plain := h.plain
   address := h.address
-  call i f at' := by
-    obtain ⟨off, fetch, target⟩ := h.call i f at'
-    have lo := off.le_toInt
-    have hi := off.toInt_lt
-    refine ⟨off.toInt, by omega, by omega, fetch.trans (callWord_field off).symm, ?_⟩
-    exact (congrArg (wordPc p i + ·) (field_bytes off)).trans target
+  call _ _ at' := h.branch at'
 
 /-- A function `c` calls, at its symbol. -/
 theorem LoadedCalls.helperOf {c body : Prog Rind.AArch64.isa} {f : String} (h : LoadedCalls im c p)

@@ -24,7 +24,7 @@ benchmarks paired with main's, on any host:
 nix run .#swole -- bench main -- -p rind-bench --bench sha2
 ```
 
-On x86_64 Linux with ADX (Broadwell or later), count a change's instructions against main's under Valgrind, as the weekly bench does ([TESTING.md](TESTING.md#scheduled-workflows) says what it counts):
+On x86_64 Linux, count a change's instructions against main's under SwoleSim, as the weekly bench does ([TESTING.md](TESTING.md#scheduled-workflows) says what it counts):
 ```shell
 sh/subshell.sh bench -- swole sim main -- -p rind-bench --bench sha2
 ```
@@ -148,6 +148,16 @@ audited spec. Unknown sources block a ✓. Each line lists a module prefix
 followed by individual module names. Axioms require separate review, and a ✓ the
 [maintainer's signatures](#signed-foundations) too.
 
+Two more lists there classify what else a reviewed module defines.
+`COMPUTING_HAND_MODELS` holds each hand model that computes on data, which always
+blocks a ✓, and `TRUSTED_API_POLICIES` each choice of which inputs an API accepts,
+with the source and version of every limit. Routine contracts, and wrappers that
+only pick a function, pass arguments, map errors or retry with fresh randomness,
+go in none. Name a definition once, in the committed module that holds it: each
+list covers the copies `admin/prove` makes for other targets, and a full replay
+fails where a copy lacks a listed definition. If the copy renames it, add the rule
+to `COPY_RENAMES`; if it drops its section, record that in `OMITTED_FROM_COPIES`.
+
 Stage any tracked file deletions before refreshing evidence so the Git index
 no longer lists the removed inputs. `just ci` checks the structure, checksum,
 exact pinned theorem root set, and `✓` vs. `assumed` mark consistency of
@@ -170,7 +180,7 @@ certificate checks and compiler audit, the driver writes
 `.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
 from the committed summary. If it wrote a changed file, review it and copy it
 into `benchmarks/` before rendering. Each theorem lists every blocker (a module, or
-`module:name` for a definition of a spec awaiting grounding) and every
+`module:name` for a listed spec or computing hand model) and every
 assumption with the theorems that discharge it.
 `python3 admin/lean_dependencies.py --reach .tmp/prove/kernel-replay/dependencies <theorem>`
 prints the path to each blocker, and `docs/benchmarks.md` ranks them by the rows
@@ -209,8 +219,8 @@ and `admin/bench-report` refuse a ✓ without them.
   declaration's own text or its Rust. A change to its meaning from outside that
   text, such as an `open` above it, waits for main's nightly replay, which fails.
 - **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
-  or more lines than its category allows. Those need a proof against an audited
-  source.
+  hand models that compute on data, or more lines than its category allows. Those
+  need a proof against an audited source.
 
 To add a ✓, set its entry's status to full and run `just prove lean`. Then
 `python3 admin/lean_dependencies.py --foundations .tmp/prove/kernel-replay/dependencies`
@@ -285,7 +295,7 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` runs the full suite every Sunday at 18:00 UTC. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation for inputs main has not passed; a newer push replaces one still waiting, so a failure can come from an earlier push than the one it names. It checks the Lean proofs every night, on manual dispatches, and on a push that lands a release PR; a PR checks those it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
+`nightly.yml` and `weekly.yml` run the suites that [TESTING.md](TESTING.md#scheduled-workflows) lists. Each suite is a workflow of its own, which also runs on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` checks everything every Sunday at 18:00 UTC, and every night whatever main has not passed on the same inputs. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation the same way; a newer push replaces one still waiting, so a failure can come from an earlier push than the one it names. A push checks the Lean proofs only when it lands a release PR; a PR checks those it affects with `just prove lean --changed`. Fix a failed night before other proof work. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
@@ -350,11 +360,11 @@ If a crate published but its attestation failed transiently (an index timeout, a
 If the error says the crates.io checksum differs from the publisher's archive, crates.io holds bytes the release did not package: investigate before attesting anything.
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
-It dispatches every scheduled workflow except `bench`, `nanoda`, `nix-cache` and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
+It dispatches every suite `nightly.yml` and `weekly.yml` call except `bench` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
 An agent merging a release PR, as `/quest-merge` does, runs it first.
 It records the result as the `release-check` status on the head the runs tested, so a release-plz update to the PR needs a new run.
 A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from the `bench-report-refresh` quest's last version in git history and run as [Updating this report](docs/benchmarks.md#updating-this-report) describes, so the report measures what ships.
-`just ci` fails a scheduled workflow that a dispatch would not run whole.
+`just ci` fails a scheduled suite that a dispatch would not run whole.
 Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `prove` run on `main` with the commit's inputs to pass (`sh/release-proved.sh`): that run checked the bytes, the cosimulation, and every Lean and HOL Light proof of the released code that main had not passed on the same inputs, and its `lean` job passed. The release push's `lean` job reuses a scheduled run's verdict when no Lean input changed since then, and otherwise checks strictly for about two hours (four with a cold Lake build). If the matching run passed without `lean`, or the Proofs job timed out first, dispatch `prove` on `main` while its prove inputs are still the release's, then dispatch `Release` with `-f before=<the failed run's BEFORE>`. A rerun keeps the failed run's commit, so it never sees the new `prove` run. A failure there stops the release and alerts. After a flake, rerun that `prove` run's failed jobs, then the failed `Release` run; a real failure needs a fix on main and a new release PR.
 
 Each published `rind-<consumer>` adapter's version begins with the breaking part of the upstream version it adapts (major.minor below 1.0, major from 1.0 on), so rind-rustls 0.23.x adapts rustls 0.23; the rest of the version is the adapter's own.

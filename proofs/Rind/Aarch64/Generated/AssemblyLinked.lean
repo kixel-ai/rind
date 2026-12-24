@@ -8,6 +8,7 @@ public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.MixBinding
 public import Rind.Aarch64.MlDsa.AssemblyExternal
 public import Rind.Aarch64.RsaMontBinding
+public import Rind.Aarch64.Sha1Layout
 public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 @[expose] public section
@@ -280,6 +281,67 @@ def aes256CbcDecryptCall (iv : Std.Array U8 16#usize)
     vectors := volatileV
     onto := fun _ _ => slice_onto blocks _ (by simp [contents, refMuts, memoryBytes]) }
 
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha256NohwCall (state : Std.Array U32 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
+  CallDesc.sail (low.aarch64.sha256.compress_nohw state blocks)
+    (registered_sail_program% "rind::low::aarch64::sha256::sha256_block_data_order_nohw") {
+    args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
+      (.x2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
+    stack := 144
+    clobbers := volatile
+    vectors := volatileV
+    statics := staticBytes (registered_statics% "rind::low::aarch64::sha256::sha256_block_data_order_nohw")
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha256HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize) (blocks : Slice U8)
+    (hblocks : blocks.length < 2 ^ 63) :=
+  CallDesc.sail (low.aarch64.sha256.compress_hw token state blocks)
+    (registered_sail_program% "rind::low::aarch64::sha256::sha256_block_data_order_hw") {
+    args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
+      (.x2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
+    stack := 16
+    clobbers := volatile
+    vectors := volatileV
+    statics := staticBytes (registered_statics% "rind::low::aarch64::sha256::sha256_block_data_order_hw")
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+def sha256X4Call (token : low.aarch64.cpu.HaveCryptoExt) (states : Std.Array (Std.Array U32 8#usize) 4#usize)
+    (b0 b1 b2 b3 : Slice U8) (hslices : b0.length + b1.length + b2.length + b3.length < 2 ^ 63) :=
+  CallDesc.sail (low.aarch64.sha256x8.compress_x4 token states b0 b1 b2 b3)
+    (registered_sail_program% "rind::low::aarch64::sha256x8::sha256_compress_x4") {
+    args := [(.x0, .refMut (bytes states)), (.x1, .ref (bytes b0)), (.x2, .ref (bytes b1)),
+      (.x3, .ref (bytes b2)), (.x4, .ref (bytes b3)), (.x5, .imm (BitVec.ofNat 64 (b0.length / 64)))]
+    stack := 64
+    clobbers := volatile
+    vectors := volatileV
+    statics := staticBytes (registered_statics% "rind::low::aarch64::sha256x8::sha256_compress_x4")
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
+  CallDesc.words (low.aarch64.sha1.compress_nohw state blocks)
+    sha1.nohwObject {
+    args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
+      (.x2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
+    stack := 96
+    clobbers := volatile
+    vectors := volatileV
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha1HwCall (token : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 5#usize) (blocks : Slice U8)
+    (hblocks : blocks.length < 2 ^ 63) :=
+  CallDesc.words (low.aarch64.sha1.compress_hw token state blocks)
+    sha1.hwObject {
+    args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
+      (.x2, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
+    stack := 16
+    clobbers := volatile
+    vectors := volatileV
+    statics := sha1.hwStatics
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
 def mulMontCall := assembly_call% "rind::low::aarch64::mont::bn_mul_mont"
   rind.aarch64.montBinding.call z
   (rind.aarch64.montBinding.binding .x0 .x1 .x2 .x3 .x4 .x5)
@@ -344,6 +406,21 @@ inductive AesLinked : {α : Type} → ArmPilot.Routine.SailCall α → Prop wher
       AesLinked (aes256CbcEncryptCall iv round_keys blocks hblocks)
   | aes256CbcDecrypt (iv round_keys blocks) (hblocks : 16 * blocks.length < 2 ^ 63) :
       AesLinked (aes256CbcDecryptCall iv round_keys blocks hblocks)
+
+inductive Sha256Linked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
+  | sha256Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
+      Sha256Linked (sha256NohwCall state blocks hblocks)
+  | sha256Hw (token state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
+      Sha256Linked (sha256HwCall token state blocks hblocks)
+  | sha256X4 (token states b0 b1 b2 b3) (hslices : b0.length + b1.length + b2.length + b3.length < 2 ^ 63)
+      (hsome : 64 ≤ b0.length) (hsame : ∀ b ∈ [b1, b2, b3], b.length / 64 = b0.length / 64) :
+      Sha256Linked (sha256X4Call token states b0 b1 b2 b3 hslices)
+
+inductive Sha1Linked : {α : Type} → ArmPilot.Routine.MachineCall α → Prop where
+  | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
+      Sha1Linked (sha1NohwCall state blocks hblocks)
+  | sha1Hw (token state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
+      Sha1Linked (sha1HwCall token state blocks hblocks)
 
 inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →

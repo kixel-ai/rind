@@ -122,6 +122,32 @@ theorem rol (d : Gpr) (n : Nat) : RindRefines (.rol d n)
     refine ⟨trivial, rfl, rfl, Related.write (h.rotated ?_) d _⟩
     exact fun _ e => by cases e
 
+theorem rol32 (d : Gpr) (n : Nat) : RindRefines (.rol32 d n)
+    (.regular .W64 .W32 (.rol (.reg (g d .W32)) (.imm8 (.int64 (.ofNat n))))) := by
+  intro s t k h e
+  simp only [exec] at e
+  split at e <;> cases e
+  rename_i bounds
+  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  intro _ p
+  have nz : (n == 0) = false := by simp; omega
+  simp only [Instr.interp, Kraken.Effects.All, Operation.interp, RegOrMem.interp, MachineData.set,
+    ShiftCountExpr.interpMasked, ShiftCountExpr.interp, ConstExpr.interp!, h.read,
+    count32 bounds.2.2, nz, Bool.false_eq_true, ↓reduceIte]
+  by_cases one : n = 1
+  · subst n
+    simp only [BEq.rfl, ↓reduceIte, Kraken.Effects.All]
+    refine ⟨trivial, rfl, rfl, Related.write32 (h.rotated ?_) d _⟩
+    intro b eq
+    obtain rfl := Option.some.inj eq
+    have low : (((s.vg.gpr d).setWidth 32).rotateLeft 1).getLsbD 0 = ((s.vg.gpr d).setWidth 32).msb := by
+      simp [BitVec.msb_eq_getLsbD_last]
+    rw [low]
+  · simp only [beq_eq_false_iff_ne.mpr one, one, Bool.false_eq_true, ↓reduceIte, Kraken.Effects.All]
+    intro of
+    refine ⟨trivial, rfl, rfl, Related.write32 (h.rotated ?_) d _⟩
+    exact fun _ e => by cases e
+
 theorem sar (d : Gpr) (n : Nat) : RindRefines (.sar d n)
     (.regular .W64 .W64 (.sar (.reg (g d)) (.imm8 (.int64 (.ofNat n))))) := by
   intro s t k h e

@@ -122,8 +122,10 @@ serialization. `Derive.lean` proves the geometry from the requested cost
 and relates derive and verify to `tag`, which uses H₀ with the requested
 memory cost, the rounded matrix, the final xor and H′. Both public routines
 use empty secret and associated data. The proofs include wrong lengths and
-refused allocations, with unchanged output on derive failure. Verify calls
-the wipe even when matrix allocation fails after reserving the key.
+refused allocations, with unchanged output on derive failure. Verify refuses
+a stored key shorter than 16 bytes before it reserves one, where derive takes
+RFC 9106's 4 bytes. It calls the wipe even when matrix allocation fails after
+reserving the key.
 `Backend.lean` specializes both contracts to `blockG`. The target proofs
 require a legal cost and room for twice the requested block count in
 the modeled `usize` range. The start and offset of a reference are

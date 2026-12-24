@@ -91,24 +91,25 @@ theorem aes_gcm_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algo
     rw [ite_eq_right (by assumption)]
     exact ⟨⟨tag⟩, rfl, hlen, hout⟩
 
-/-- Sealing through any buffer `InOut`: for the view its `as_mut` gives, the
-call returns what its `extend` makes of the buffer holding the view's
-ciphertext, handed the tag, both Vale's `gcm_encrypt_LE` of the view, or
-refuses AAD of 2^61 bytes or more or a view past 2^36 - 32 bytes, leaving it
-as it is. -/
+/-- Sealing through any buffer `InOut`: AAD of 2^61 bytes or more, or a view
+past 2^36 - 32 bytes, is refused, leaving the view its `as_mut` gives as it
+is. Otherwise the call returns what the buffer's `extend` makes of the view's
+ciphertext, handed the tag, both Vale's `gcm_encrypt_LE` of the view. `Q` is
+what that `extend` does with any bytes as long as the view and any tag. -/
 theorem aes_gcm_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice U8) /- armv7: (haad32 : aad.length < 2 ^ 32) -/
     {InOut : Type} (AsMutInst : core.convert.AsMut InOut (Slice U8))
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
     (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back))
-    (Q : (core.result.Result Unit error.Error) × InOut → Prop)
-    (hlong : 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < view.length → Q (.Err .WrongLength, back view))
-    (hext : ∀ (ct : Slice U8) (tag : Std.Array U8 16#usize),
-      ¬ (2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < view.length) → ct.length = view.length →
-      (bvs ct.val, bvs tag.val) = gcmEncrypt alg key (bvs nonce.bytes.val) (bvs view.val) (bvs aad.val) →
+    (Q : Slice U8 → Std.Array U8 16#usize → InOut → Prop)
+    (hext : ∀ (ct : Slice U8) (tag : Std.Array U8 16#usize), ct.length = view.length →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
-        tag.to_slice ⦃ out => Q (.Ok (), out) ⦄) :
-    k.seal_in_place_append_tag AsMutInst ExtendInst nonce aad in_out ⦃ Q ⦄ := by
+        tag.to_slice ⦃ out => Q ct tag out ⦄) :
+    k.seal_in_place_append_tag AsMutInst ExtendInst nonce aad in_out ⦃ r =>
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < view.length then r = (.Err .WrongLength, back view)
+      else ∃ ct tag, r.1 = .Ok () ∧ ct.length = view.length ∧ Q ct tag r.2 ∧
+        (bvs ct.val, bvs tag.val) =
+          gcmEncrypt alg key (bvs nonce.bytes.val) (bvs view.val) (bvs aad.val) ⦄ := by
   unfold aead.Key.seal_in_place_append_tag
   simp only [hview, bind_ok]
   apply WP.spec_bind (aes_gcm_seal he alg key k hk nonce aad view /- armv7: haad32 -/)
@@ -116,9 +117,12 @@ theorem aes_gcm_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) 
   dsimp only at hr
   split at hr
   · obtain ⟨rfl, rfl⟩ := hr
-    exact (WP.spec_ok _).2 (hlong (by assumption))
+    refine (WP.spec_ok _).2 ?_
+    rw [ite_eq_left (by assumption)]
   · obtain ⟨tag, rfl, hlen, henc⟩ := hr
-    exact WP.spec_bind (hext ct tag.bytes (by assumption) hlen henc) fun out h => (WP.spec_ok _).2 h
+    refine WP.spec_bind (hext ct tag.bytes hlen) fun out h => (WP.spec_ok _).2 ?_
+    rw [ite_eq_right (by assumption)]
+    exact ⟨ct, tag.bytes, rfl, hlen, h, henc⟩
 
 -- BEGIN vec seal
 /-- Sealing a `Vec<u8>` with room for the tag: the vector becomes the
@@ -135,35 +139,17 @@ theorem aes_gcm_seal_append_tag_vec (he : ∃ e, low.entry.Entry.new_secret = ok
           (bvs (r.2.val.take in_out.length), bvs (r.2.val.drop in_out.length)) =
             gcmEncrypt alg key (bvs nonce.bytes.val) (bvs in_out.val) (bvs aad.val) ⦄ := by
   have hl : in_out.slice.length = in_out.length := rfl
-  apply aes_gcm_seal_append_tag he alg key k hk nonce aad /- armv7: haad32 -/ VecAsMut VecExtend in_out in_out.slice
-    (fun s => ⟨s⟩) (vec_as_mut in_out)
-  · intro hlong
-    rw [hl] at hlong
-    dsimp only
-    rw [ite_eq_left hlong]
+  refine WP.spec_mono (aes_gcm_seal_append_tag he alg key k hk nonce aad /- armv7: haad32 -/ VecAsMut VecExtend in_out
+    in_out.slice (fun s => ⟨s⟩) (vec_as_mut in_out) _
+    fun ct tag hlen => vec_extend_tag ct tag in_out.length hlen hroom) fun r hr => ?_
+  rw [hl] at hr
+  split at hr
+  · subst hr
+    rw [ite_eq_left (by assumption)]
     exact ⟨rfl, rfl⟩
-  intro ct tag hshort hlen henc
-  rw [hl] at hshort hlen
-  have hct : ct.val.length = in_out.length := hlen
-  have htag : tag.to_slice.val = tag.val := by simp [Std.Array.to_slice]
-  have htl : tag.val.length = 16 := by simp
-  rw [vec_extend]
-  unfold alloc.vec.Vec.extend_from_slice
-  have hfit : (⟨ct⟩ : alloc.vec.Vec U8).length + tag.to_slice.length ≤ Usize.max := by
-    change ct.val.length + tag.to_slice.val.length ≤ Usize.max
-    rw [htag, htl, hct]; exact hroom
-  rw [dite_eq_left hfit]
-  apply WP.spec_bind (List.clone_spec fun _ _ => rfl)
-  rintro s' ⟨hs', -⟩
-  have hv : ∀ h, (alloc.vec.Vec.from ((⟨ct⟩ : alloc.vec.Vec U8).val ++ s'.val) h).val = ct.val ++ tag.val := by
-    intro h; rw [alloc.vec.Vec.from_val, hs', htag]; rfl
-  refine (WP.spec_ok _).2 ?_
-  dsimp only
-  rw [ite_eq_right hshort]
-  refine ⟨rfl, ?_, ?_⟩
-  · rw [alloc.vec.Vec.length, hv, List.length_append, hct, htl]
-  · rw [hv, List.take_left' hct, List.drop_left' hct]
-    exact henc
+  · obtain ⟨ct, tag, hr, -, ⟨hlen, hct, htag⟩, henc⟩ := hr
+    rw [ite_eq_right (by assumption)]
+    exact ⟨hr, hlen, by rw [hct, htag]; exact henc⟩
 
 -- END vec seal
 /-- Opening against a separate tag: refused as sealing is, the message left as

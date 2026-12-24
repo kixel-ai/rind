@@ -188,7 +188,7 @@ class CallDescTests(unittest.TestCase):
         for old, new in refused:
             with self.subTest(refused=new):
                 self.assertIn(old, source)
-                with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature)|"
+                with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature|statics)|"
                                             "does not return|must return|is `nostack`, but its routine uses the stack"):
                     describe(source.replace(old, new, 1))
         for old, new, line in changed:
@@ -212,6 +212,8 @@ class CallDescTests(unittest.TestCase):
             ("_token: super::cpu::HaveAvx2", "_token: ()"),
             ('extern "sysv64"', 'extern "C"'),
             ("#[unsafe(naked)]", ""),
+            # `Entry` does not say where a static is, so its routine cannot load one.
+            ("core::arch::naked_asm!(", "core::arch::naked_asm!(TABLE = sym TABLE, "),
         ], changed=[
             ("height, z.len() as u64, idx) }", "z.len() as u64, height, idx) }", "(.rcx, .imm height.bv)"),
         ])
@@ -246,7 +248,7 @@ class CallDescTests(unittest.TestCase):
             ("#[repr(C, align(16))]\nstruct Bytes(", "#[repr(C)]\nstruct Bytes("),
         ], changed=[
             ("size_of_val(input)))", "input.len()))", "(.rcx, .imm (BitVec.ofNat 64 input.length))"),
-            ("#[repr(C, align(16))]\nstruct Words(", "#[repr(C, align(8))]\nstruct Words(", 'LOW4_MASK") 8]'),
+            ("#[repr(C, align(16))]\nstruct Words(", "#[repr(C, align(8))]\nstruct Words(", 'LOW4_MASK", 8)]'),
         ])
         check("x86_64/argon2_avx512", "argon2Set", refused=[
             ("use super::super::generic::argon2::Argon2Block;", "use super::super::generic::other::Argon2Block;"),
@@ -282,13 +284,32 @@ class CallDescTests(unittest.TestCase):
             ("    power: u64,\n", "    power: u32,\n"),
             ("#[repr(C, align(64))]\nstruct Row(", "#[repr(C)]\nstruct Row("),
             ("static INC: Inc = Inc(", "static INC: [u32; 8] = ("),
+            # The registry lists each routine's own statics, so only one may read any.
+            ("bn_post4x_internal = sym bn_post4x_internal,", "bn_post4x_internal = sym INC,"),
         ], changed=[
             ("m.len(), i % 32,", "m.len(), i,", "pushed := [i.bv]"),
             ("#[repr(C, align(64))]\nstruct Row(", "#[repr(C, align(8))]\nstruct Row(", "(.rdx, .ref (bytes table) 8)"),
-            ("#[repr(C, align(64))]\nstruct Inc(", "#[repr(C, align(16))]\nstruct Inc(", 'mont_exp::INC") 16]'),
+            ("#[repr(C, align(64))]\nstruct Inc(", "#[repr(C, align(16))]\nstruct Inc(", 'mont_exp::INC", 16)]'),
         ])
         check("x86_64/mont_exp", "powerx5", changed=[
             ("    _token: HaveBmi1Bmi2Adx,\n", "    _token: HaveBmi2Adx,\n", "(token : low.x86_64.cpu.HaveBmi2Adx)"),
+        ])
+
+    def test_sysv_blocks(self):
+        source = (ROOT / "rind/src/low/x86_64/sha1.rs").read_text()
+        head, call = source.split("unsafe fn compress_nohw", 1)
+        self.check("unsafe fn compress_nohw" + call,
+                   lambda text: self.bindings["sha1"](head + text).definition("sha1NohwCall"), refused=[
+            ("state: &mut [u32; 5]", "state: &[u32; 5]"),
+            ("state: &mut [u32; 5]", "state: &mut [u32; 8]"),
+            ("blocks: &[u8]", "blocks: &[u32]"),
+            ("(state, blocks.as_ptr()", "(blocks.as_ptr(), state"),
+            ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len() % 64"),
+            ("_ptr(), blocks.len() / 64", "_ptr(), state.len() / 64"),
+            ("unsafe fn compress_nohw", "fn compress_nohw"),
+        ], changed=[
+            ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len()", "(.rdx, .imm (BitVec.ofNat 64 blocks.length))"),
+            ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len() / 128", "(BitVec.ofNat 64 (blocks.length / 128))"),
         ])
 
     def test_aapcs64_function(self):
@@ -314,10 +335,10 @@ class CallDescTests(unittest.TestCase):
             ("index: u8", "index: u32", "(index : U32)"),
         ])
 
-    def test_aes_macros(self):
-        """The AES routines and their wrappers are functions macros write."""
+    def family(self, describer, names, calls=lambda described: described):
+        """A check of one of the `calls` that `describer` reads from several aarch64 modules."""
         root = ROOT / "rind/src/low/aarch64"
-        sources = {name: (root / f"{name}.rs").read_text() for name in ("aes", "aes_cbc", "aes_ctr")}
+        sources = {name: (root / f"{name}.rs").read_text() for name in names}
 
         def check(module, call, **cases):
             with tempfile.TemporaryDirectory() as tmp:
@@ -328,11 +349,57 @@ class CallDescTests(unittest.TestCase):
 
                 def describe(text):
                     (low / f"{module}.rs").write_text(text)
-                    with patch.dict(self.bindings["aes"].__globals__, ROOT=Path(tmp)):
-                        return self.bindings["aes"]()[call].definition(f"{call}Call")
+                    with patch.dict(self.bindings[describer].__globals__, ROOT=Path(tmp)):
+                        return calls(self.bindings[describer]())[call].definition(f"{call}Call")
 
                 self.check(sources[module], describe, arch="Aarch64", **cases)
 
+        return check
+
+    def test_sha256_functions(self):
+        """Functions that keep a frame, load a static and hash whole blocks."""
+        check = self.family("sha256", ("sha256", "sha256x8"), lambda described: described[0])
+        check("sha256", "sha256Hw", refused=[
+            ("use super::cpu::HaveCryptoExt;", "use super::other::HaveCryptoExt;"),
+            ("(_: HaveCryptoExt, state: &mut [u32; 8]", "(_: Other, state: &mut [u32; 8]"),
+            ("unsafe fn compress_hw(", "fn compress_hw("),
+            ("/// `blocks` must hold at least one whole block.\nunsafe fn compress_hw(", "unsafe fn compress_hw("),
+            ("(_: HaveCryptoExt, state: &mut [u32; 8]", "(_: HaveCryptoExt, state: &mut [u64; 8]"),
+            ("_hw(state, blocks.as_ptr()", "_hw(blocks.as_ptr(), state"),
+            ("_hw(state, blocks.as_ptr(), blocks.len() / 64)", "_hw(state, blocks.as_ptr(), blocks.len() * 64)"),
+            ("_hw(state, blocks.as_ptr(), blocks.len() / 64)", "_hw(state, blocks.as_ptr(), state.len() / 64)"),
+            ("    // token proves the CPU has the SHA-256 instructions.\n",
+             "    // token proves the CPU has the SHA-256 instructions.\n    if blocks.is_empty() { return; }\n"),
+        ], changed=[
+            ("_hw(state, blocks.as_ptr(), blocks.len() / 64)", "_hw(state, blocks.as_ptr(), blocks.len() / 32)",
+             "(blocks.length / 32)"),
+        ])
+        check("sha256x8", "sha256X4", refused=[
+            ("must contain the same positive number of whole blocks", "must contain whole blocks"),
+            ("    b3: &[u8],\n) {", "    b3: &[u32],\n) {"),
+            ("    b3: &[u8],\n) {", "    b3: &mut [u8],\n) {"),
+            ("states: &mut [[u32; 8]; 4],", "states: &mut [[u32; 8]; 5],"),
+        ], changed=[
+            ("            b0.as_ptr(),\n            b1.as_ptr(),", "            b1.as_ptr(),\n            b0.as_ptr(),",
+             "(.x1, .ref (bytes b1))"),
+        ])
+
+    def test_sha1_words(self):
+        """Functions whose proofs read their words, with statics that must match."""
+        check = self.family("sha1_arm", ("sha1",), lambda described: described[0])
+        check("sha1", "sha1Hw", refused=[
+            # Both builds' words must name the static that the description gives.
+            ("hw.linux.s\"), const = sym CONST)", "hw.linux.s\"))"),
+            ("nohw.linux.s\"))", "nohw.linux.s\"), const = sym CONST)"),
+            ('extern "C" sha1_block_data_order_hw(', 'extern "C" sha1_block_data_order_nohw('),
+        ], changed=[
+            ("_hw(state, blocks.as_ptr(), blocks.len() / 64)", "_hw(state, blocks.as_ptr(), blocks.len() / 32)",
+             "(blocks.length / 32)"),
+        ])
+
+    def test_aes_macros(self):
+        """The AES routines and their wrappers are functions macros write."""
+        check = self.family("aes", ("aes", "aes_cbc", "aes_ctr"))
         check("aes", "aes128Block", refused=[
             ("type RoundKey = [u8; 16]", "type RoundKey = [u8; 32]"),
             ("out: &mut [u8; 16],", "out: *mut [u8; 16],"),
@@ -522,7 +589,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             warnings.simplefilter("ignore", ResourceWarning)
             hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
             affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-            sha_calls = bindings["sha"]()
+            sha1_arm_calls, sha256_calls = bindings["sha1_arm"](), bindings["sha256"]()
             sha2_calls = bindings["sha2"]()
             function_calls = bindings["sysv_functions"]()
             compare_blocks = {arch: bindings["compares"](hol, arch) for arch in ("aarch64", "x86_64")}
@@ -534,15 +601,16 @@ class LeanKeyWrapperTests(unittest.TestCase):
             inline_calls = bindings["inline_blocks"](hol)
             copy_row_call = bindings["copy_row"](
                 (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
+            sha1_call = bindings["sha1"]((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
 
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
                 (out / "Aarch64").mkdir(parents=True)
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
-                    out, bindings["rsa_arm"](), sha_calls, sha2_calls, compare_blocks,
+                    out, bindings["rsa_arm"](), sha1_arm_calls, sha256_calls, sha2_calls, compare_blocks,
                     {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
-                    copy_row_call, function_calls, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
+                    copy_row_call, sha1_call, function_calls, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
                     bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     inline_calls,

@@ -232,8 +232,13 @@ public import Rind.X86_64.RsaSign
     write(rind / "Portable/AesKey.lean", "module\npublic import Rind.Portable.AesSchedule\n")
     write(rind / "Portable/AesModesLow.lean", "module\npublic import Rind.Portable.AesKey\n")
     write(rind / "Portable/AesModesWitnesses.lean", "module\npublic import Rind.Portable.AesModesApi\n")
+    # Key wrap's compares are the portable backend's on the MCUs too.
+    write(rind / "X86_64/CtEqual.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
+    write(rind / "Portable/CtEqual.lean", "module\npublic import Rind.Portable.Funs\n")
+    write(rind / "X86_64/AesKw.lean", "module\npublic import Rind.X86_64.AesModesLow\npublic import Rind.X86_64.CtEqual\n")
+    write(rind / "X86_64/KwWitnesses.lean", "module\npublic import Rind.X86_64.AesKw\n")
     for target in ("Portable", "Mcu"):
-        for module in ("AesKey", "AesModesLow", "AesModesApi", "AesModesWitnesses"):
+        for module in ("AesKey", "AesModesLow", "AesModesApi", "AesModesWitnesses", "KwWitnesses"):
             assert select(f"Rind.{target}.{module}") == sorted(["Der", target, f"{target}.Aes"]), (target, module)
     # The portable backend's AES-GCM is armv7's without its assembly tiers,
     # and its AEAD API x86_64's over that, whose ChaCha20 the base holds.

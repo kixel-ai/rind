@@ -30,11 +30,13 @@ stated within that constructor's post, for every key it returns.
   SHA-512, PSS with any salt length and each `verify::legacy` algorithm.
   The verification theorems take a loaded key. On x86_64 and portable,
   the SHA-256 theorems also start at the PKCS#1 and SPKI parsers;
+- x86_64, aarch64, portable and MCU cover AES-KW and KWP unwrapping in
+  `Rind/X86_64/AesKw.lean`, which `admin/prove` copies to the others;
 - x86_64, in `Rind/X86_64/PanicFree.lean` and its imports, also covers
   Ed25519 public keys and verification under them on every CPU tier,
   X25519 agreement, RSA key pairs from PKCS#8 and PKCS#1, AES-GCM, GCM
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
-  XChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
+  XChaCha20-Poly1305 opening; ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation;
   X-Wing ciphertexts, encapsulation keys, and decapsulation, over
   `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation

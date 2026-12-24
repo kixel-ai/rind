@@ -22,13 +22,10 @@ namespace rind.x86_64.sysv
 open abi
 open asm (S I)
 
-/-- A `static` that `registered_static%` finds, which Rust aligns to `align` bytes. -/
-def static (found : String × List (BitVec 64)) (align : ℕ+) : String × Arg :=
-  (found.1, .ref (found.2.flatMap BitVec.toLEBytes) align)
-
-@[simp] theorem static_room (found : String × List (BitVec 64)) (align : ℕ+) :
-    (static found align).2.room = 8 * found.2.length + (align - 1) := by
-  simp [static, Arg.room, List.length_flatMap, BitVec.toLEBytes_length, Nat.mul_comm]
+/-- The symbols and contents of the statics `registered_statics%` returns, each
+a symbol, a Rust path and words, with the alignment of the path's Rust type. -/
+def aligned (listed : List (String × String × List (BitVec 64))) (aligns : List (String × ℕ+)) : List (String × Arg) :=
+  listed.map fun t => (t.1, .ref (t.2.2.flatMap BitVec.toLEBytes) ((aligns.lookup t.2.1).getD 1))
 
 /-- One call of a Rust function. -/
 structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
@@ -51,10 +48,13 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   limit : Option Nat := none
   -- Each register and symbol holds one thing, and memory has room for everything below the limit.
   distinct : (.rsp :: args.map (·.1) ++ same.map (·.1)).Nodup ∧ ∀ r ∈ same, r.2 ∉ same.map (·.1) := by simp
-  symbols : (statics.map (·.1)).Nodup := by decide
+  symbols : (statics.map (·.1)).Nodup := by decide +kernel
   room : stack + (if ret ∨ pushed ≠ [] then 8 + 8 * pushed.length else 0) + (statics.map (·.2.room)).sum +
       (args.map (·.2.room)).sum < min (2 ^ 64 + 1) (limit.getD (2 ^ 64 + 1)) := by
-    simp only [List.map_cons, List.map_nil, static_room] <;> simp [Arg.room] <;> scalar_tac
+    first
+    | simp [Arg.room] <;> scalar_tac
+    | refine lt_of_le_of_lt (Nat.add_le_add_right (Nat.add_le_add_left (show _ ≤ 2 ^ 31 by decide +kernel) _) _) ?_
+      simp [Arg.room] <;> scalar_tac
 
 /-- The registers a System V function may change. -/
 def volatile : List Reg := [.rax, .rcx, .rdx, .rsi, .rdi, .r8, .r9, .r10, .r11]

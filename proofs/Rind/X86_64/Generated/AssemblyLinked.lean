@@ -199,6 +199,19 @@ def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu
     onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
+  CallDesc.call (low.x86_64.sha1.compress_nohw state blocks)
+    (registered_program% "rind::low::x86_64::sha1::sha1_block_data_order_nohw") {
+    args := [(.rdi, .refMut (bytes state)), (.rsi, .ref (bytes blocks)),
+      (.rdx, .imm (BitVec.ofNat 64 (blocks.length / 64)))]
+    stack := 175
+    clobbers := volatile
+    low := true
+    high := true
+    masks := true
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
 def ghashCall (xi : Std.Array U8 16#usize) (table : Std.Array (Std.Array U8 16#usize) 16#usize)
     (input : Slice (Std.Array U8 16#usize)) (hinput : 16 * input.length < 2 ^ 63) :=
   CallDesc.call (aes.low.x86_64.ghash_ssse3_x86_64.ghash_call xi table input)
@@ -209,8 +222,9 @@ def ghashCall (xi : Std.Array U8 16#usize) (table : Std.Array (Std.Array U8 16#u
     low := true
     high := true
     masks := true
-    statics := [static (registered_static% "rind::low::x86_64::ghash_ssse3_x86_64::REVERSE_BYTES") 16, static
-      (registered_static% "rind::low::x86_64::ghash_ssse3_x86_64::LOW4_MASK") 16]
+    statics := aligned (registered_statics% "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3")
+      [("rind::low::x86_64::ghash_ssse3_x86_64::REVERSE_BYTES", 16),
+      ("rind::low::x86_64::ghash_ssse3_x86_64::LOW4_MASK", 16)]
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
 def argon2SetCall (x y : Std.Array U64 128#usize) :=
@@ -326,7 +340,8 @@ def power5Call (z : Slice U64) (table : Slice (Std.Array U64 32#usize)) (m : Sli
     high := true
     masks := true
     pushed := [i.bv % 32]
-    statics := [static (registered_static% "rind::low::x86_64::mont_exp::INC") 64]
+    statics := aligned (registered_statics% "rind::low::x86_64::mont_exp::bn_mul4x_internal")
+      [("rind::low::x86_64::mont_exp::INC", 64)]
     same := [(.rsi, .rdi)]
     ret := true
     limit := some (2 ^ 63)
@@ -345,7 +360,8 @@ def powerx5Call (z : Slice U64) (table : Slice (Std.Array U64 32#usize)) (m : Sl
     high := true
     masks := true
     pushed := [i.bv % 32]
-    statics := [static (registered_static% "rind::low::x86_64::mont_exp::INC") 64]
+    statics := aligned (registered_statics% "rind::low::x86_64::mont_exp::bn_mulx4x_internal")
+      [("rind::low::x86_64::mont_exp::INC", 64)]
     same := [(.rsi, .rdi)]
     ret := true
     limit := some (2 ^ 63)
@@ -435,6 +451,10 @@ inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
   | copyRow (z table height idx token) (hz : 8 * z.length < 2 ^ 63) (htable : 8 * table.length < 2 ^ 63)
       (avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token)) (size : table.length = height.val * z.length) :
       CopyRowLinked (copyRowCall z table height idx token hz htable)
+
+inductive Sha1Linked : {α : Type} → abi.Call asm.I α → Prop where
+  | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
+      Sha1Linked (sha1NohwCall state blocks hblocks)
 
 inductive GhashLinked : {α : Type} → abi.Call asm.I α → Prop where
   | ghash (xi table input) (hinput : 16 * input.length < 2 ^ 63) :

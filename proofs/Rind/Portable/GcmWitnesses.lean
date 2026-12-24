@@ -2,6 +2,7 @@ module
 public import Rind.Portable.AesScheduleWitnesses
 public import Rind.Portable.AesQuic
 public import Rind.Portable.GcmPanicFree
+public import Rind.Portable.GcmSealer
 @[expose] public section
 
 /-!
@@ -64,6 +65,9 @@ theorem gcmDecryptAny (h : Entry) (held : Held) : hypotheses_of% aes_gcm_decrypt
 theorem keyNew (h : RunsAesGcm) : hypotheses_of% aes_gcm_new :=
   ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, trivial⟩
 
+theorem keySealer (h : RunsAesGcm) : hypotheses_of% aes_gcm_sealer :=
+  ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, nonce, data, [data], trivial⟩
+
 theorem keySeal (h : Entry) : hypotheses_of% aes_gcm_seal := by
   obtain ⟨k, hk⟩ := keyReady
   exact ⟨h, .AES_128, key, k, hk, nonce, data, data, trivial⟩
@@ -84,8 +88,8 @@ private theorem extendTag (ct tag : Slice U8) (hlen : ct.length = data.length) (
 theorem keyAppend (h : Entry) : hypotheses_of% aes_gcm_seal_append_tag := by
   obtain ⟨k, hk⟩ := keyReady
   refine ⟨h, .AES_128, key, k, hk, nonce, data, alloc.vec.Vec U8, VecAsMut, VecExtend,
-    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ => True, fun _ => trivial, ?_, trivial⟩
-  intro ct tag _ hlen _
+    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ _ _ => True, ?_, trivial⟩
+  intro ct tag hlen
   exact extendTag ct tag.to_slice hlen (by simp [Slice.length])
 
 theorem keyAppendVec (h : Entry) : hypotheses_of% aes_gcm_seal_append_tag_vec := by

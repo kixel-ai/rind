@@ -176,24 +176,6 @@ elab "registered_program% " path:str : term => do
     | throwError "{path.getString} is not a structured program"
   return program
 
-/-- The symbol and words that the byte-checked x86_64 programs give the `static` at a Rust path. -/
-elab "registered_static% " path:str : term => do
-  let mut found : Option Expr := none
-  for entry in ← elems (mkConst ``Rind.X86_64.proven) do
-    let fields ← app (← withTransparency .default <| whnf entry) ``Rind.X86_64.Proven.mk 5
-    for static in ← elems fields[3]! do
-      let #[_, _, symbol, rest] ← app (← withTransparency .default <| whnf static) ``Prod.mk 4
-        | throwError "expected a static, got {static}"
-      let #[_, _, name, words] ← app (← withTransparency .default <| whnf rest) ``Prod.mk 4
-        | throwError "expected a static, got {static}"
-      if ← same name (mkStrLit path.getString) then
-        let value ← mkAppM ``Prod.mk #[symbol, ← mkListLit (toTypeExpr (BitVec 64)) (← elems words)]
-        if let some other := found then
-          unless ← same other value do throwError "byte-checked programs disagree on {path.getString}"
-        found := some value
-  let some value := found | throwError "no byte-checked program reads a static at {path.getString}"
-  return value
-
 /-- As `registered_program%`, for a function that must run on Arm's Sail model. -/
 elab "registered_sail_program% " path:str : term => do
   let .sail program `ArmPilot.Routine.SailRun _ ← registeredProgram path.getString
@@ -205,6 +187,16 @@ elab "registered_sail_block% " path:str : term => do
   let .sail program `ArmPilot.Routine.SailBlock _ ← registeredProgram path.getString
     | throwError "{path.getString} is not an inline block on Arm's Sail model"
   return program
+
+/-- The statics registered beside that program, which `admin/prove lean` compares with those the built
+function names. Only this entry's reach a calling rule, not the whole registry. -/
+elab "registered_statics% " path:str : term => do
+  for (registry, ctor, arity, statics) in [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, 2),
+      (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 5, 3)] do
+    for entry in ← elems (mkConst registry) do
+      let fields ← app (← withTransparency .default <| whnf entry) ctor arity
+      if ← same fields[0]! (mkStrLit path.getString) then return fields[statics]!
+  throwError "no byte-checked program registered for {path.getString}"
 
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do
   let last :: rest := conditions.reverse | throwError "empty ABI observation"

@@ -1,18 +1,20 @@
 module
 public import Rind.Drop.X86_64Code
+public import Rind.Drop.HeapWitness
 import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section
 
 /-!
 # A program and a machine the x86_64 drop theorems are about
 
-`drops` holds vacuously of a program that holds no release code, or a machine
-no caller leaves. `program` holds every proven function, both wipes, a
-`detect_once` that finds no feature, and a GOT, and `machine` has just called
-into it with a value of up to 16,384 bytes.
+`drops` holds vacuously of a program that holds no release code, an allocator
+that breaks its contract or a machine no caller leaves. `program` holds every
+proven function, both wipes, a `detect_once` that finds no feature, a
+`__rust_dealloc` that only returns, and a GOT. `machine` has just called into it
+with a value that owns every block its drop may free.
 -/
 
-namespace Rind.Drop.X86_64
+namespace Rind.Drop.X86_64.Witness
 open VG
 open Rind.X86_64.Ground (Bytes Backed Extends)
 
@@ -22,13 +24,18 @@ def gots : List String := (code.flatMap fun f => f.body.filterMap Op.symbol).era
 /-- `detect_once` on a CPU with no feature the drops look for. -/
 def detectNone : Program := [.label detect, (Op.imm .rax 0).directive detect, .instr (.regular .W64 .W64 .ret)]
 
+/-- `__rust_dealloc` for an allocator that never reuses a block. Landing pads,
+which no drop reaches, load the address of `panic_in_cleanup`. -/
+def deallocRet : Program :=
+  [.label "_RNvNtC4core9panicking16panic_in_cleanup", .label dealloc, .instr (.regular .W64 .W64 .ret)]
+
 /-- `FEATURES` and the GOT: each one's label and what its quadword holds. -/
 def quads : List (String × ConstExpr) := (features, .int64 0) :: gots.map fun name => (got name, .label name)
 
 /-- The functions, each after its symbol. -/
 def functions : Program := code.flatMap fun f => .label f.name :: f.program
 
-def text : Program := functions ++ (leaf false ++ (leaf true ++ detectNone))
+def text : Program := functions ++ (leaf false ++ (leaf true ++ (detectNone ++ deallocRet)))
 
 def program : Program := text ++ quads.flatMap fun (name, value) => [.label name, .word 8 value]
 
@@ -38,9 +45,9 @@ def program : Program := text ++ quads.flatMap fun (name, value) => [.label name
 def key (label : String) : Nat := label.toByteArray.data.toList.foldl (fun n b => 256 * n + b.toNat) 0
 
 /-- All that is computed of the program, at once for the kernel to share the work. -/
-theorem computed : ((Kraken.Program.labels program).map key).Nodup ∧ quads.length = 37 ∧ program.length < 2000 ∧
+theorem computed : ((Kraken.Program.labels program).map key).Nodup ∧ quads.length = 51 ∧ program.length < 8000 ∧
     program.all (fun | .byteArray _ => false | .word n _ => n == 8 | _ => true) = true ∧
-    gots.all (fun name => code.any fun f => key f.name == key name && f.name == name) = true := by decide +kernel
+    gots.all (fun name => text.any fun | .label l => key l == key name && l == name | _ => false) = true := by decide +kernel
 
 theorem labels_unique : (Kraken.Program.labels program).Nodup :=
   List.Pairwise.of_map key (fun _ _ ne eq => ne (congrArg key eq)) computed.1
@@ -51,9 +58,9 @@ theorem labels_unique : (Kraken.Program.labels program).Nodup :=
   instrSize _ := 8
   instrSize_pos _ := by decide
 
-theorem quads_length : quads.length = 37 := computed.2.1
+theorem quads_length : quads.length = 51 := computed.2.1
 
-theorem program_ok : program.length < 2000 ∧
+theorem program_ok : program.length < 8000 ∧
     program.all (fun | .byteArray _ => false | .word n _ => n == 8 | _ => true) = true :=
   ⟨computed.2.2.1, computed.2.2.2.1⟩
 
@@ -90,7 +97,7 @@ theorem sized {k : Nat} {d : Directive} (h : program[k]? = some d) :
     program.toExecutable.program[k]? = some {directive := d, size := layout.size k} := by
   simp only [Kraken.Layout.apply_getElem?, h, Option.map_some]
 
-theorem before_lt (k : Nat) : program.toExecutable.sizeBefore k < 16000 := by
+theorem before_lt (k : Nat) : program.toExecutable.sizeBefore k < 64000 := by
   have := program_ok.1
   have := sum_le (xs := (program.toExecutable.program.take k).map (·.size)) fun x hx => by
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
@@ -124,35 +131,49 @@ theorem detects {p : Program} [Kraken.WellFormedLayout p] {k : Nat} (env : Env)
   refine run_ret (m := m) (pc := ra) (h 2 _ rfl) called.bytes ?_ ?_ ?_
   · simpa [gpr, get_set] using called.top
   · simpa [gpr, get_set] using called.ra
-  · refine ⟨⟨rfl, ?_, fun r hr => ?_, rfl, fun _ h => h⟩, ?_, m, called.bytes, static, fun _ _ _ => rfl⟩
+  · refine ⟨⟨rfl, ?_, fun r hr => ?_, rfl⟩, fun _ h => h, ?_, m, called.bytes, static, fun _ _ _ => rfl⟩
     · simp [gpr, get_set]
     · have : r ≠ .rsp ∧ r ≠ .rax := by revert hr; cases r <;> decide
       simp [gpr, get_set, this.1, this.2]
     · rw [show BitVec.setWidth 32 _ = (0 : BitVec 32) from by simp [gpr, get_set]]
       exact honest_zero env
 
-theorem holds (env : Env) : Holds program env where
+theorem frees {p : Program} [Kraken.WellFormedLayout p] {k : Nat} {env : Env} (never : env.heap = leaky)
+    (h : ∀ (i : Nat) d, deallocRet[i]? = some d → p[k + i]? = some d) : Frees p env (addr p (k + 1 + 1)) := by
+  intro s ra m L c called _ _ _ _ _ _ _ _ _ _ _ _
+  refine run_ret (m := m) (pc := ra) (h 2 _ rfl) called.bytes called.top called.ra ?_
+  refine ⟨⟨rfl, ?_, fun r hr => ?_, rfl⟩, fun _ h => h, m, called.bytes, never ▸ trivial, fun _ _ _ => rfl⟩
+  · simp [gpr, get_set]
+  · have : r ≠ .rsp := by revert hr; cases r <;> decide
+    simp [gpr, get_set, this]
+
+theorem holds {env : Env} (never : env.heap = leaky) : Holds program env where
   glue f hf := by
     obtain ⟨before, after, eq⟩ := List.append_of_mem hf
     obtain ⟨k, at'⟩ : Within program (.label f.name :: f.program) := by
       have := within (before.flatMap fun f => .label f.name :: f.program) (.label f.name :: f.program)
-        ((after.flatMap fun f => .label f.name :: f.program) ++ (leaf false ++ (leaf true ++ (detectNone ++
-          quads.flatMap fun (name, value) => [.label name, .word 8 value]))))
+        ((after.flatMap fun f => .label f.name :: f.program) ++ (leaf false ++ (leaf true ++ (detectNone ++ (deallocRet ++
+          quads.flatMap fun (name, value) => [.label name, .word 8 value])))))
       simpa only [program, text, functions, eq, List.flatMap_append, List.flatMap_cons, List.append_assoc] using this
     exact ⟨k + 1, label_at (at' 0 _ rfl), fun i d h => by rw [Nat.add_right_comm]; exact at' (i + 1) d h⟩
   wipes avx := by
     cases avx
-    · have := within functions (leaf false) (leaf true ++ (detectNone ++
+    · have := within functions (leaf false) (leaf true ++ (detectNone ++ (deallocRet ++
+        quads.flatMap fun (name, value) => [.label name, .word 8 value])))
+      simpa only [program, text, List.append_assoc] using this
+    · have := within (functions ++ leaf false) (leaf true) (detectNone ++ (deallocRet ++
         quads.flatMap fun (name, value) => [.label name, .word 8 value]))
       simpa only [program, text, List.append_assoc] using this
-    · have := within (functions ++ leaf false) (leaf true) (detectNone ++
-        quads.flatMap fun (name, value) => [.label name, .word 8 value])
-      simpa only [program, text, List.append_assoc] using this
   detect := by
-    have := within (functions ++ (leaf false ++ leaf true)) detectNone
-        (quads.flatMap fun (name, value) => [.label name, .word 8 value])
+    have := within (functions ++ (leaf false ++ leaf true)) detectNone (deallocRet ++
+        quads.flatMap fun (name, value) => [.label name, .word 8 value])
     obtain ⟨k, at'⟩ : Within program detectNone := by simpa only [program, text, List.append_assoc] using this
     exact ⟨_, label_at (at' 0 _ rfl), detects env at'⟩
+  dealloc := by
+    have := within (functions ++ (leaf false ++ (leaf true ++ detectNone))) deallocRet
+        (quads.flatMap fun (name, value) => [.label name, .word 8 value])
+    obtain ⟨k, at'⟩ : Within program deallocRet := by simpa only [program, text, List.append_assoc] using this
+    exact ⟨_, label_at (at' 1 _ rfl), frees never at'⟩
 
 /-! ## `FEATURES` and the GOT -/
 
@@ -163,15 +184,15 @@ attribute [local irreducible] text quads
 def table : Addr := (addr program text.length).toBitVec
 def slotOf (j : Nat) : Addr := table + BitVec.ofNat 64 (8 * j)
 
-theorem addrOf_lt {e : _root_.Executable} {k : Nat} (start : e.startAddr = 0x1000) (small : e.sizeBefore k < 16000) :
-    (e.addrOf k).toBitVec.toNat < 0x5000 := by
+theorem addrOf_lt {e : _root_.Executable} {k : Nat} (start : e.startAddr = 0x1000) (small : e.sizeBefore k < 64000) :
+    (e.addrOf k).toBitVec.toNat < 0x11000 := by
   rw [Kraken.Executable.addrOf, start]
   generalize e.sizeBefore k = n at small
   rw [Int64.toBitVec_add, Int64.toBitVec_ofNat', BitVec.toNat_add, BitVec.toNat_ofNat]
   change (0x1000 + _) % _ < _
   omega
 
-theorem table_lt : table.toNat < 0x5000 := addrOf_lt (e := program.toExecutable) rfl (before_lt _)
+theorem table_lt : table.toNat < 0x11000 := addrOf_lt (e := program.toExecutable) rfl (before_lt _)
 
 theorem quads_flat {j : Nat} {name : String} {value : ConstExpr} : ∀ {xs : List (String × ConstExpr)}, xs[j]? = some (name, value) →
     (xs.flatMap fun (name, value) => [(.label name : Directive), .word 8 value])[2 * j]? = some (.label name) ∧
@@ -225,15 +246,21 @@ def quad (j : Nat) : BitVec 64 :=
 
 /-! ## The machine -/
 
-/-- The loaded quadwords, and zero elsewhere. -/
-def memory : VG.Mem := fun x => (quad ((x - table).toNat / 8)).extractLsb' (8 * ((x - table).toNat % 8)) 8
+/-- A value that owns `blocks`, and the loaded quadwords, which are below it. -/
+def memory (blocks : List Block) : VG.Mem := fun x =>
+  if x.toNat < 0x100000 then (quad ((x - table).toNat / 8)).extractLsb' (8 * ((x - table).toNat % 8)) 8 else owned blocks x
 
-theorem slot_sub {j i : Nat} (h : j < 37) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
+theorem slot_sub {j i : Nat} (h : j < 51) (hi : i < 8) : (slotOf j + BitVec.ofNat 64 i - table).toNat = 8 * j + i := by
   rw [slotOf]
   generalize table = t
   bv_omega
 
-theorem memory_quad {j : Nat} (h : j < 37) : memory.readW (slotOf j) 64 = quad j := by
+theorem slot_low {n : Nat} (h : n < 408) : (table + BitVec.ofNat 64 n).toNat < 0x20000 := by
+  have low := table_lt
+  generalize table = t at low ⊢
+  bv_omega
+
+theorem memory_quad {blocks : List Block} {j : Nat} (h : j < 51) : (memory blocks).readW (slotOf j) 64 = quad j := by
   refine Eq.trans (VG.Mem.readW_congr (m' := VG.Mem.writeW (fun _ => 0) (slotOf j) (quad j)) fun i hi => ?_)
     (VG.Mem.readW_writeW_self64 _ _ _)
   replace hi : i < 8 := hi
@@ -241,11 +268,14 @@ theorem memory_quad {j : Nat} (h : j < 37) : memory.readW (slotOf j) 64 = quad j
   have b : (slotOf j + BitVec.ofNat 64 i - slotOf j).toNat = i := by
     generalize slotOf j = t
     bv_omega
-  simp only [memory, VG.Mem.writeW, VG.Mem.write, a, b]
+  have low : (slotOf j + BitVec.ofNat 64 i).toNat < 0x100000 := by
+    rw [slotOf, BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact Nat.lt_trans (slot_low (by omega)) (by decide)
+  simp only [memory, VG.Mem.writeW, VG.Mem.write, ite_eq_left low, a, b]
   rw [show (8 * j + i) / 8 = j by omega, show (8 * j + i) % 8 = i by omega, ite_eq_left hi]
   rfl
 
-theorem features_zero : memory.readW table 32 = 0 := by
+theorem features_zero {blocks : List Block} : (memory blocks).readW table 32 = 0 := by
   have none : quad 0 = 0 := by
     have : quads[0]? = some (features, .int64 0) := by unfold quads; rfl
     simp only [quad, this]
@@ -255,16 +285,17 @@ theorem features_zero : memory.readW table 32 = 0 := by
   have a : (table + BitVec.ofNat 64 i - table).toNat = i := by
     generalize table = t
     bv_omega
-  simp only [memory, VG.Mem.writeW, VG.Mem.write, a, show i / 8 = 0 by omega, none]
+  have low : (table + BitVec.ofNat 64 i).toNat < 0x100000 := Nat.lt_trans (slot_low (by omega)) (by decide)
+  simp only [memory, VG.Mem.writeW, VG.Mem.write, ite_eq_left low, a, show i / 8 = 0 by omega, none]
   simp
 
 def region (a : Addr) (n : Nat) : List Addr := (List.range n).map fun i => a + BitVec.ofNat 64 i
 
-def load : List Addr → DataMem
+def load (m : VG.Mem) : List Addr → DataMem
   | [] => ∅
-  | x :: xs => (load xs).insert x (.ofBitVec (memory x))
+  | x :: xs => (load m xs).insert x (.ofBitVec (m x))
 
-theorem load_get {a : Addr} {b : UInt8} : ∀ {xs : List Addr}, (load xs)[a]? = some b → b.toBitVec = memory a
+theorem load_get {m : VG.Mem} {a : Addr} {b : UInt8} : ∀ {xs : List Addr}, (load m xs)[a]? = some b → b.toBitVec = m a
   | [], h => by simp [load] at h
   | x :: xs, h => by
     simp only [load, Std.ExtHashMap.getElem?_insert] at h
@@ -274,41 +305,65 @@ theorem load_get {a : Addr} {b : UInt8} : ∀ {xs : List Addr}, (load xs)[a]? = 
       rw [← beq_iff_eq.mp e]
     · exact load_get h
 
-theorem load_mem {a : Addr} : ∀ {xs : List Addr}, a ∈ xs → a ∈ load xs
+theorem load_mem {m : VG.Mem} {a : Addr} : ∀ {xs : List Addr}, a ∈ xs → a ∈ load m xs
   | x :: xs, h => by
     simp only [load, Std.ExtHashMap.mem_insert, beq_iff_eq]
     cases h with
     | head => exact .inl rfl
     | tail _ h => exact .inr (load_mem h)
 
-theorem region_mem {a : Addr} {n i : Nat} (h : i < n) : a + BitVec.ofNat 64 i ∈ region a n :=
-  List.mem_map.mpr ⟨i, List.mem_range.mpr h, rfl⟩
-
-/-- The value and the stack pointer, megabytes from the program and each other. -/
-def value : Addr := 0x100000
+/-- The stack pointer, a megabyte from the program, the value and its blocks. -/
 def top : Addr := 0x200008
 
-/-- `detect_once` may need no stack but its return address, and `FEATURES` is
-the cache it may write. Whether the CPU has AVX2 is left open. -/
-def env (hasAvx2 : Prop) : Env := ⟨hasAvx2, 0, fun x => (x - table).toNat < 4⟩
+/-- `detect_once` and `__rust_dealloc` may need no stack but their return
+address, and `FEATURES` is the cache `detect_once` may write. Whether the CPU
+has AVX2 is left open. -/
+def env (hasAvx2 : Prop) : Env := ⟨hasAvx2, 0, fun x => (x - table).toNat < 4, leaky⟩
 
-def machine : MachineData where
-  regs := (({} : Reg64s).set64 .rsp top).set64 .rdi value
-  dmem := load (region table 296 ++ (region value 16384 ++ region (top - 64) 72))
+def mapped : List Addr := region table 408 ++ (region valueAt 16384 ++ (region (top - 128) 136 ++
+  (region (blockAt 0) 0x10000 ++ (region (blockAt 1) 0x10000 ++ region (blockAt 2) 0x10000))))
 
-theorem machine_rsp : gpr machine .rsp = top := rfl
-theorem machine_rdi : gpr machine .rdi = value := rfl
+def machine (blocks : List Block) : MachineData where
+  regs := (({} : Reg64s).set64 .rsp top).set64 .rdi valueAt
+  dmem := load (memory blocks) mapped
 
-theorem mapped_table {i : Nat} (h : i < 296) : table + BitVec.ofNat 64 i ∈ machine.dmem :=
-  load_mem (List.mem_append_left _ (region_mem h))
-theorem mapped_value {i : Nat} (h : i < 16384) : value + BitVec.ofNat 64 i ∈ machine.dmem :=
-  load_mem (List.mem_append_right _ (List.mem_append_left _ (region_mem h)))
-theorem mapped_stack {i : Nat} (h : i < 72) : top - 64 + BitVec.ofNat 64 i ∈ machine.dmem :=
-  load_mem (List.mem_append_right _ (List.mem_append_right _ (region_mem h)))
+-- Nor does anything below load these.
+attribute [local irreducible] region mapped
+
+variable {blocks : List Block}
+
+theorem size_eq : UInt64.size = 2 ^ 64 := rfl
+theorem rsp : gpr (machine blocks) .rsp = top := rfl
+theorem rdi : gpr (machine blocks) .rdi = valueAt := rfl
+
+theorem region_mem {a : Addr} {n i : Nat} (h : i < n) : a + BitVec.ofNat 64 i ∈ region a n := by
+  unfold region
+  exact List.mem_map.mpr ⟨i, List.mem_range.mpr h, rfl⟩
+
+theorem mapped_table {i : Nat} (h : i < 408) : table + BitVec.ofNat 64 i ∈ (machine blocks).dmem := by
+  refine load_mem ?_
+  unfold mapped
+  exact List.mem_append_left _ (region_mem h)
+theorem mapped_value {i : Nat} (h : i < 16384) : valueAt + BitVec.ofNat 64 i ∈ (machine blocks).dmem := by
+  refine load_mem ?_
+  unfold mapped
+  exact List.mem_append_right _ (List.mem_append_left _ (region_mem h))
+theorem mapped_stack {i : Nat} (h : i < 136) : top - 128 + BitVec.ofNat 64 i ∈ (machine blocks).dmem := by
+  refine load_mem ?_
+  unfold mapped
+  exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_left _ (region_mem h)))
+theorem mapped_block {k i : Nat} (hk : k < 3) (h : i < 0x10000) : blockAt k + BitVec.ofNat 64 i ∈ (machine blocks).dmem := by
+  refine load_mem ?_
+  unfold mapped
+  refine List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _ ?_))
+  obtain rfl | rfl | rfl : k = 0 ∨ k = 1 ∨ k = 2 := by omega
+  · exact List.mem_append_left _ (region_mem h)
+  · exact List.mem_append_right _ (List.mem_append_left _ (region_mem h))
+  · exact List.mem_append_right _ (List.mem_append_right _ (region_mem h))
 
 /-- Each function called through the GOT has an entry that names it. -/
 theorem got_entry {name : String} (mem : name ∈ gots) :
-    ∃ j, j + 1 < 37 ∧ quads[j + 1]? = some (got name, .label name) := by
+    ∃ j, j + 1 < 51 ∧ quads[j + 1]? = some (got name, .label name) := by
   obtain ⟨j, at'⟩ := List.getElem?_of_mem mem
   have at' : quads[j + 1]? = some (got name, .label name) := by
     unfold quads
@@ -317,54 +372,90 @@ theorem got_entry {name : String} (mem : name ∈ gots) :
   exact ⟨j, quads_length ▸ (List.getElem?_eq_some_iff.mp at').1, at'⟩
 
 theorem got_target {name : String} (h : name ∈ gots) : ∃ pc, At program name pc := by
-  obtain ⟨f, hf, eq⟩ := List.any_eq_true.mp (List.all_eq_true.mp computed.2.2.2.2 name h)
-  obtain ⟨k, at'⟩ := (holds ⟨True, 0, fun _ => False⟩).glue f hf
+  have ok := List.all_eq_true.mp computed.2.2.2.2 name h
+  simp only [List.any_eq_true] at ok
+  obtain ⟨d, hd, eq⟩ := ok
+  split at eq
+  case h_2 => cases eq
+  next l =>
   simp only [Bool.and_eq_true, beq_iff_eq] at eq
-  exact ⟨_, eq.2 ▸ at'.symbol⟩
+  have hd : .label l ∈ program := by
+    unfold program
+    exact List.mem_append_left _ hd
+  obtain ⟨k, at'⟩ := List.getElem?_of_mem hd
+  exact ⟨_, eq.2 ▸ label_at at'⟩
 
-theorem backed_top : Backed machine.dmem (top - 64) 72 := ⟨by decide, fun _ => mapped_stack⟩
-
-theorem not_scratch {hasAvx2 : Prop} {x : Addr} (below : ¬ (x - (top - 64)).toNat < 72) (cache : ¬ (x - table).toNat < 4) :
-    ¬ (env hasAvx2).Scratch machine x := by
-  rintro (h | h)
-  · refine below (Nat.lt_of_lt_of_le ?_ (show 64 ≤ 72 by decide))
-    exact h
-  · exact cache h
-
-/-- Each entry's value fits. -/
-theorem fits : entries.all (fun e => (certified e).any (·.2.size ≤ 16384)) = true := by decide +kernel
-
-/-- A drop of up to 16,384 bytes may start here. -/
-theorem ready {hasAvx2 : Prop} {size : Nat} (small : size ≤ 16384) :
-    Ready program (env hasAvx2) code machine (.ofBitVec (memory.readW top 64)) memory size := by
+theorem scratch_low {hasAvx2 : Prop} {x : Addr} (h : (env hasAvx2).Scratch (machine blocks) x) :
+    x.toNat < 0x400000 ∧ ¬ (x - valueAt).toNat < 16384 := by
   have low := table_lt
-  constructor
-  · constructor
-    · exact fun _ _ h => load_get h
-    · refine ⟨by decide, fun i hi => ?_⟩
-      rw [machine_rsp, show top + BitVec.ofNat 64 i = top - 64 + BitVec.ofNat 64 (64 + i) by unfold top; bv_omega]
-      exact mapped_stack (by omega)
-    · rw [machine_rsp, Int64.toBitVec_ofBitVec]
-  · decide
-  · exact backed_top
-  · refine ⟨?_, fun i hi => mapped_value (Nat.lt_of_lt_of_le hi small)⟩
-    exact Nat.le_trans (Nat.add_le_add_left small _) (by decide)
-  · intro i hi
-    rw [machine_rsp, machine_rdi]
-    unfold top value
+  rcases h with h | h
+  · replace h : (x - (top - 128)).toNat < 128 := h
+    unfold top at h
+    unfold valueAt
     bv_omega
-  · intro x hx
-    rw [machine_rdi] at hx
-    unfold value at hx
-    refine not_scratch ?_ ?_
+  · replace h : (x - table).toNat < 4 := h
+    generalize table = t at low h
+    unfold valueAt
+    bv_omega
+
+/-- A drop of a value that owns the blocks of any shape with room for them may start here. -/
+theorem ready {hasAvx2 : Prop} {sh : Shape} (ok : sh.placed = true) :
+    let a := machine sh.blocks
+    let m := memory sh.blocks
+    Ready program (env hasAvx2) code a (.ofBitVec (m.readW top 64)) m sh (fun _ => False) ∧
+      ∀ b ∈ sh.blocks, sh.Has m valueAt b := by
+  have low := table_lt
+  have own := Shape.owned_ready (m' := memory sh.blocks) (scratch := (env hasAvx2).Scratch (machine sh.blocks))
+    (fun x hx => ite_eq_right (Nat.not_lt.mpr hx)) ok rfl fun _ => scratch_low
+  have size := Shape.placed_size ok
+  have other {x : Addr} (lo : x.toNat < 0x400000) (value : ¬ (x - valueAt).toNat < 16384)
+      (out : ¬ (env hasAvx2).Scratch (machine sh.blocks) x) :
+      (env hasAvx2).Other (machine sh.blocks) (memory sh.blocks) sh (fun _ => False) x :=
+    ⟨out, nofun, fun b hb => by
+      unfold Shape.In at hb
+      split at hb
+      · exact value (Nat.lt_of_lt_of_le hb size)
+      · obtain ⟨c, has, _, hx⟩ := hb
+        obtain ⟨_, k, _, is, le⟩ := own.2 c has.mem
+        change (x - Cell.start _).toNat < _ at hx
+        rw [rdi, is] at hx
+        replace hx := Nat.lt_of_lt_of_le hx le
+        unfold blockAt at hx
+        bv_omega⟩
+  refine ⟨⟨⟨fun _ _ h => load_get h, ⟨rsp ▸ by decide, fun i hi => ?_⟩, (Int64.toBitVec_ofBitVec _).symm⟩, rsp ▸ by decide,
+    ⟨(by decide : (top - 128).toNat + 136 ≤ UInt64.size), fun _ => mapped_stack⟩, own.1,
+    ⟨?_, fun i hi => mapped_value (Nat.lt_of_lt_of_le hi size)⟩, ?_, nofun, ?_, ?_, ?_, ?_, ?_⟩,
+    fun b hb => (own.2 b hb).1⟩
+  · change top + BitVec.ofNat 64 i ∈ _
+    rw [show top + BitVec.ofNat 64 i = top - 128 + BitVec.ofNat 64 (128 + i) by unfold top; bv_omega]
+    exact mapped_stack (by omega)
+  · exact Nat.le_trans (Nat.add_le_add_left size _) (by decide : valueAt.toNat + 16384 ≤ UInt64.size)
+  · intro b hb
+    obtain ⟨_, k, hk, is, le⟩ := own.2 b hb.mem
+    change Backed _ (Cell.start (b.cell (memory sh.blocks) valueAt)) (Cell.size (b.cell (memory sh.blocks) valueAt))
+    rw [is]
+    refine ⟨Nat.le_trans (Nat.add_le_add_left le _) ?_, fun i hi => mapped_block hk (Nat.lt_of_lt_of_le hi le)⟩
+    unfold blockAt
+    simp only [BitVec.toNat_ofNat, size_eq]
+    omega
+  · intro i hi
+    change (env hasAvx2).Other _ _ _ _ (top + BitVec.ofNat 64 i)
+    refine other ?_ ?_ ?_
     · unfold top; bv_omega
-    · generalize table = t at low ⊢
-      bv_omega
+    · unfold top valueAt; bv_omega
+    · rintro (h | h)
+      · replace h : (top + BitVec.ofNat 64 i - (top - 128)).toNat < 128 := h
+        unfold top at h
+        bv_omega
+      · replace h : (top + BitVec.ofNat 64 i - table).toNat < 4 := h
+        generalize table = t at low h
+        unfold top at h
+        bv_omega
   · intro x hx
-    have := mapped_table (i := (x - table).toNat) (Nat.lt_of_lt_of_le hx (by decide))
+    have := mapped_table (blocks := sh.blocks) (i := (x - table).toNat) (Nat.lt_of_lt_of_le hx (by decide))
     rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel] at this
   · intro x hx
-    change ¬ (x - (top - 64)).toNat < 72
+    change ¬ (x - (top - 128)).toNat < 136
     replace hx : (x - table).toNat < 4 := hx
     generalize table = t at low hx
     unfold top
@@ -388,27 +479,55 @@ theorem ready {hasAvx2 : Prop} {size : Nat} (small : size ≤ 16384) :
     obtain ⟨j, hj, entry⟩ := got_entry mem
     obtain ⟨q, at', e⟩ := slot_at entry
     obtain ⟨pc, to⟩ := got_target mem
-    refine ⟨q, pc, at', to, ?_, ?_, ?_⟩
+    have at_ (i : Nat) (hi : i < 8) : slotOf (j + 1) + BitVec.ofNat 64 i = table + BitVec.ofNat 64 (8 * (j + 1) + i) := by
+      rw [slotOf, BitVec.add_assoc, ← BitVec.ofNat_add]
+    refine ⟨q, pc, at', to, ?_, fun i hi => ?_, ?_⟩
     · rw [e]
-      refine ⟨?_, fun i hi => ?_⟩
-      · rw [slotOf]
-        generalize table = t at low ⊢
-        change _ ≤ 18446744073709551616
+      refine ⟨?_, fun i hi => at_ i hi ▸ mapped_table (by omega)⟩
+      have := slot_low (n := 8 * (j + 1)) (by omega)
+      rw [slotOf, size_eq]
+      omega
+    · have lo := slot_low (n := 8 * (j + 1) + i) (by omega)
+      rw [e, at_ i hi]
+      refine other (Nat.lt_trans lo (by decide)) ?_ ?_
+      · unfold valueAt
         bv_omega
-      · rw [slotOf, BitVec.add_assoc, ← BitVec.ofNat_add]
-        exact mapped_table (by omega)
-    · intro i hi
-      rw [e]
-      refine ⟨not_scratch ?_ (by rw [slot_sub hj hi]; omega), ?_⟩
-      · rw [slotOf]
-        generalize table = t at low ⊢
-        unfold top
-        bv_omega
-      · rw [slotOf, machine_rdi]
-        generalize table = t at low ⊢
-        unfold value
-        bv_omega
+      · rintro (h | h)
+        · replace h : (table + BitVec.ofNat 64 (8 * (j + 1) + i) - (top - 128)).toNat < 128 := h
+          unfold top at h
+          bv_omega
+        · replace h : (table + BitVec.ofNat 64 (8 * (j + 1) + i) - table).toNat < 4 := h
+          rw [← at_ i hi, slot_sub hj hi] at h
+          omega
     · rw [e, memory_quad hj, quad, entry]
       simp only [show program.toExecutable.labels.label? name = some pc from to, Option.getD_some]
 
-end Rind.Drop.X86_64
+/-- Each entry's blocks can all be there. -/
+theorem fits : entries.all (fun e => Rind.Drop.x86_64.all fun g =>
+    g.name != e.glue || (shape e.glue g.size).placed) = true := by decide +kernel
+
+/-- Each entry drops a value that owns every block the entry may free. -/
+theorem dropped (hasAvx2 : Prop) {e : Entry} (he : e ∈ entries) : ∃ g ∈ Rind.Drop.x86_64, g.name = e.glue ∧
+    let sh := shape e.glue g.size
+    let a := machine sh.blocks
+    let m := memory sh.blocks
+    let ra := .ofBitVec (m.readW top 64)
+    (∀ b ∈ sh.blocks, sh.Has m valueAt b) ∧ ∃ pc, At program e.symbol pc ∧
+      Eventually (step1 program.toExecutable) (Dropped (env hasAvx2) a ra m sh (fun _ => False) g) ⟨a, pc⟩ := by
+  have holds := holds (env := env hasAvx2) rfl
+  obtain ⟨g, hg, name, drop⟩ := drops holds he
+  have ok := List.all_eq_true.mp fits e he
+  simp only [List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at ok
+  have ready := ready (hasAvx2 := hasAvx2) ((ok g hg).resolve_left (· name))
+  have ⟨pc, at'⟩ : ∃ pc, At program e.symbol pc := by
+    obtain ⟨⟨f, _⟩, h, _⟩ := Option.any_eq_true _ _ |>.mp (List.all_eq_true.mp agrees e he)
+    simp only [certified, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
+      Prod.mk.injEq, Option.pure_def] at h
+    obtain ⟨f', hf, _⟩ := h
+    obtain ⟨k, at'⟩ := holds.glue f' (List.mem_of_find?_eq_some hf)
+    have name := List.find?_some hf
+    simp only [beq_iff_eq] at name
+    exact ⟨_, name ▸ at'.symbol⟩
+  exact ⟨g, hg, name, ready.2, pc, at', drop _ _ _ _ _ ready.1 at'⟩
+
+end Rind.Drop.X86_64.Witness

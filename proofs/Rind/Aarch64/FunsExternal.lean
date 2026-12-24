@@ -1,7 +1,6 @@
 module
 public import Aeneas
 public import Rind.Hide
-public import Rind.CoreLittleEndian
 public import Rind.Aarch64.DerLink
 @[expose] public section
 open Aeneas Aeneas.Std Result

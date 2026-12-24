@@ -95,6 +95,11 @@ example (d : CallDesc Unit) (a : Arg) : d.args ≠ [(.rsp, a)] := fun args => by
 example (d : CallDesc Unit) (n : String) (a b : Arg) : d.statics ≠ [(n, a), (n, b)] := fun statics => by
   simpa [statics] using d.symbols
 
+-- A static has only the alignment that Rust states for its path.
+example (n path other : String) (words : List (BitVec 64)) (align : ℕ+) (h : path ≠ other) :
+    aligned [(n, path, words)] [(other, align)] = [(n, .ref (words.flatMap BitVec.toLEBytes))] := by
+  simp [aligned, List.lookup, beq_eq_false_iff_ne.mpr h]
+
 -- A register that repeats an argument is not itself passed one, and repeats no other repeat.
 example (d : CallDesc Unit) (r q : VG.X86_64.Reg) (a : Arg) (args : d.args = [(r, a)]) : d.same ≠ [(r, q)] :=
   fun same => by simpa [args, same] using d.distinct.1

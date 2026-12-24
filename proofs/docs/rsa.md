@@ -138,11 +138,11 @@ key loading, private operation, signing and OAEP proofs for aarch64 from the
 x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
 pyca/verified-garbage's `vg_rsa_public_precompute`. `Rind/Aarch64/VgRsaAudit.lean`
-checks the printed program and contract, then supplies execution evidence to
-`Rind/Aarch64/VgRsa.lean` through the closed `aapcs64_call.vgrsa` rule. Its
-`rsa_signature_from_{pkcs1,spki}_closed` and
+checks the printed program and contract, then supplies its runs on Arm's Sail
+model to `Rind/Aarch64/VgRsa.lean` through the closed `aapcs64_call.vgrsa` rule.
+Its `rsa_signature_from_{pkcs1,spki}_closed` and
 `rsa_key_pair_from_{pkcs1,pkcs8}_closed` are the signature API's DER loaders
-with that evidence supplied, assuming only `Runs` and the entry guard.
+with those runs supplied, assuming only `Runs` and the entry guard.
 The loader computes `-n⁻¹ mod 2⁶⁴` with s2n-bignum's
 `bignum_negmodinv`, whose HOL Light theorem `Rind/Aarch64/S2nRsa.lean`
 restates. `Rind/Aarch64/Rsa.lean` composes them with `mont_products` into
