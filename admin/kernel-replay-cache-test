@@ -164,3 +164,29 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     assert graph(Path("modules").read_text()) == cold
     Path("allowed").write_text('["unpinned"]\n')
     replay(error="unused allowed axioms: [unpinned]", options=("--check-unused",))
+
+    # Two leaves that declare one name replay in separate groups, which share
+    # what the audit found of Trial.A but not of the name, even on hits.
+    Path("modules").write_text("Trial.A\nTrial.One\nTrial.Two\n")
+    shutil.copyfile("modules", "hits")
+    Path("Trial/A.lean").write_text("def payload := 1\n")
+
+    def build_twins(proof):
+        for module, body in ("One", "theorem same : payload = 1 := rfl"), ("Two", proof):
+            Path(f"Trial/{module}.lean").write_text(f"import Trial.A\n{body}\n")
+        subprocess.run(["lake", "build", "Trial.One", "Trial.Two"], check=True)
+
+    build_twins("theorem same : payload = 1 := sorry")
+    replay(error="unpermitted axiom sorryAx")
+    build_twins("theorem other : payload = 1 := rfl\ntheorem same : payload = 1 := other")
+    Path("allowed").write_text("")
+    files = graph(Path("modules").read_text())
+    for n, leaf in enumerate(("One", "Two")):
+        rows = [json.loads(line) for line in files[f"{n}.jsonl"].splitlines()]
+        names = [name for _, name, *_ in rows]
+        assert ["payload"] in names, rows
+        # A lost row would leave a dependency without one.
+        assert all(d in names for row in rows for deps in row[3:] for d in deps), rows
+        (owner, _, _, statement, proof), = (row for row in rows if row[1] == ["same"])
+        assert owner == ["Trial", leaf] and ["payload"] in statement, rows
+        assert (["other"] in proof) == (leaf == "Two"), rows
