@@ -2,8 +2,7 @@ module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Argon2.Backend
 public import Rind.Argon2Neon.Funs
-public import Rind.Aarch64.Argon2Sail
-public import Rind.Aarch64.Abi
+public import Rind.Aarch64.Argon2Bridge
 public import Rind.Aarch64.CtEqual
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -14,18 +13,13 @@ output is modeled here, with a proof for every arm.
 
 ```rust
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
-        let (dst, xor_dst) = match out {
-            Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
-            Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), 1usize),
-        };
-        let x = x.0.as_ptr().cast();
-        let y = y.0.as_ptr().cast();
         // SAFETY: the token proves SHA3 and this backend requires NEON.
-        // Both fills read dst only in Xor mode and write every pair.
         unsafe {
-            match self {
-                Self::Sha3(_) => asm_call!(unsafe extern "C" sha3(dst, x, y, xor_dst)),
-                Self::Neon => asm_call!(unsafe extern "C" neon(dst, x, y, xor_dst)),
+            match (self, out) {
+                (Self::Sha3(_), Argon2Out::Set(out)) => sha3_set(x, y, out),
+                (Self::Sha3(_), Argon2Out::Xor(out)) => sha3_xor(x, y, out),
+                (Self::Neon, Argon2Out::Set(out)) => neon_set(x, y, out),
+                (Self::Neon, Argon2Out::Xor(out)) => neon_xor(x, y, out),
             }
         }
     }
@@ -36,20 +30,27 @@ output is modeled here, with a proof for every arm.
 namespace Rind.Argon2.Aarch64
 open rind.argon2 rind.argon2neon.low.aarch64
 
-open rind.aarch64.argon2 rind.argon2.low.generic.argon2 in
+open rind.argon2.low.generic.argon2 rind.aarch64.low.aarch64 in
+/-- Each arm calls the wrapper of its kernel and of `out`'s mode. -/
+def compress : Bool → Argon2Block → Argon2Block → Option Argon2Block → Result Argon2Block
+  | true, x, y, none => argon2.sha3_set x y
+  | true, x, y, some old => argon2.sha3_xor x y old
+  | false, x, y, none => argon2.neon_set x y
+  | false, x, y, some old => argon2.neon_xor x y old
+
+open rind.aarch64 rind.aarch64.argon2 rind.argon2.low.generic.argon2 in
 theorem compress_spec (sha : Bool) (x y : Argon2Block) (out : Option Argon2Block) :
     compress sha x y out = ok (result x y out) := by
   have run : WP.spec (compress sha x y out) (fun r => r = result x y out) := by
-    refine rind.aarch64.aapcs64_call.argon2 (.argon2 sha x y out) _ ?_
-    intro s hs
-    obtain ⟨tr, t, run, frame, eq⟩ := (sail sha).1 (x, y, out) _ hs
-    exact ⟨tr, t, run, frame, fun _ read => unique read eq⟩
+    cases sha <;> cases out with
+    | none => exact argon2Call.compress (aapcs64_call.argon2 (by constructor)) rfl rfl rfl rfl rfl
+    | some old => exact argon2Call.compress (aapcs64_call.argon2 (by constructor)) rfl rfl rfl rfl rfl
   obtain ⟨r, hr, he⟩ := returned run
   exact hr.trans (congrArg ok he)
 
 def kernel : argon2.Argon2Kernel → low.Argon2Kernel
-  | .Sha3 _ => ⟨rind.aarch64.argon2.compress true, blockG, compress_spec true⟩
-  | .Neon => ⟨rind.aarch64.argon2.compress false, blockG, compress_spec false⟩
+  | .Sha3 _ => ⟨compress true, blockG, compress_spec true⟩
+  | .Neon => ⟨compress false, blockG, compress_spec false⟩
 
 local instance backend : Backend .aarch64 where
   new := do

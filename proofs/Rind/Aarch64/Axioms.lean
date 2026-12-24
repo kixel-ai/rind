@@ -83,9 +83,6 @@ public import Rind.Argon2Neon.Axioms
 public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 import Rind.Aarch64.Generated.CompareBytes
-import Rind.Aarch64.Generated.CompareFixed
-import Rind.Aarch64.Generated.MixAddP256
-import Rind.Aarch64.Generated.MixAddP384
 public import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Aarch64.Generated.S2nCurve25519
 public import Rind.Aarch64.Generated.S2nNist
@@ -195,8 +192,8 @@ instructions. `Rind.VgMlKemSpec` proves that a successful matrix sample
 witnesses termination on every entry, so the fallback needs no termination
 assumption.
 For mixed addition, `Rind.Aarch64.S2nNist` combines the unequal-point
-contracts with `Generated.MixAddP256` and `Generated.MixAddP384`, derived
-from the Lean proofs in `Rind.Aarch64.MixAsm` through `aapcs64_call.mixadd`,
+contracts with `Rind.Aarch64.MixAddBridge`, derived from the Lean proofs in
+`Rind.Aarch64.MixAsm` through `aapcs64_call.mixadd`,
 which reads runs on Arm's Sail model, to cover equal and opposite inputs too.
 P-384's comb table select rests on s2n-bignum's contract for
 `bignum_copy_row_from_table`, and P-521's on `aapcs64_call.pointselect`, which reads
@@ -272,8 +269,8 @@ routine, with a separate execution and trace proof.
 RSA's Montgomery products rest on `Rind.Aarch64.RsaMont`'s Lean proof of the
 joined `bn_mul_mont` dispatch on Arm's Sail model, whose assembly call uses the
 `aapcs64_call.rsamont` ABI rule. `admin/apple-bytes` checks that Apple's build
-holds the same bytes. The proof requires that Linux and macOS user-space
-addresses leave room for the 4x path's `x + 32` and `m + 32` additions. RSA
+holds the same bytes. The 4x path's `x + 32` and `m + 32` need every Rust
+allocation to end below `2^64`, which the call's `limit` says. RSA
 verification in `Rind.Aarch64.Rsa` also rests on the
 generated axiom restating s2n-bignum's HOL Light proof of
 `bignum_negmodinv`, and RSA public key loading on pyca/verified-garbage's
