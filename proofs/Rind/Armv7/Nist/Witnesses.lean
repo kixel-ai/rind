@@ -215,7 +215,8 @@ theorem nafs : hypotheses_of% nist.P521.from_nafs_spec := by
   have hd : ∀ i < 522, Naf.nafDigit 16 ((Array.repeat 522#usize 0#i8).val[i]!).val := by
     intro i hi
     left
-    simp [Array.repeat_val, hi]
+    rw [Array.repeat_val, getElem!_pos _ i (by rw [List.length_replicate]; exact hi), List.getElem_replicate]
+    rfl
   exact ⟨X, X, _, _, t, t, ht, ht, hd, hd, trivial⟩
 
 theorem multiply (h : Runs) : hypotheses_of% rind.armv7.P521.multiply_spec :=
