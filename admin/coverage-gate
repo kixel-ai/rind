@@ -277,9 +277,10 @@ class Findings:
 
 
 def git(*args):
+    # Decoded here, since text mode would turn a lone carriage return into a new line.
     return subprocess.run(
-        ["git", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", *args], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace", check=True,
-    ).stdout
+        ["git", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", *args], cwd=ROOT, capture_output=True, check=True,
+    ).stdout.decode("utf-8", "replace")
 
 
 HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -315,7 +316,8 @@ class History:
         self.range = f"{good}..{bad}"
         self.bad = bad
         self.commits = {}
-        for line in git("log", "--format=%H %s", self.range).splitlines():
+        # Not splitlines(), which also splits a title at U+2028 and the like.
+        for line in filter(None, git("log", "--format=%H %s", self.range).split("\n")):
             sha, _, subject = line.partition(" ")
             pr = re.search(r"\(#(\d+)\)$", subject)
             self.commits[sha] = {"commit": sha, "pr": int(pr[1]) if pr else None, "subject": subject}
@@ -461,6 +463,10 @@ def markdown(report):
     def code(text):
         return "`" + text.replace("|", "\\|") + "`"
 
+    def prose(text):
+        # On one line, with nothing Markdown reads as markup.
+        return re.sub(r"([\\`*_\[\]<>&~|$])", r"\\\1", " ".join(text.split()))
+
     lines = [
         "# Coverage gaps and the PRs that may have caused them", "",
         f"From the last passing gate, {report['good'][:10]}, to {report['bad'][:10]}.", "",
@@ -493,7 +499,7 @@ def markdown(report):
         lines += [f"| {code(g['detail'])} | {names(g['candidates']['mentions'])} |" for g in stale]
     if commits:
         lines += ["", "## Candidates", ""]
-        lines += [f"- {c['commit'][:10]} {c['subject']}" for c in commits.values()]
+        lines += [f"- {c['commit'][:10]} {prose(c['subject'])}" for c in commits.values()]
     return "\n".join(lines) + "\n"
 
 

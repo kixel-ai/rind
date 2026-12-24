@@ -57,7 +57,7 @@ class Real(unittest.TestCase):
         prs = {c["commit"]: c["pr"] for c in report["commits"]}
         subjects = subprocess.check_output(["git", "log", "--format=%s", f"{good}..{BAD}"], cwd=ROOT, text=True)
         for commit in report["commits"]:
-            self.assertIn(commit["subject"], subjects.splitlines())
+            self.assertIn(commit["subject"], subjects.split("\n"))
         self.assertEqual({g["attribution"] for g in report["gaps"]}, {"unattributed"})
         # The candidates of the gaps of a file whose description holds a string.
         def named(path, detail="", why=("touched", "mentions")):
@@ -145,7 +145,7 @@ class Synthetic(unittest.TestCase):
             "branches": [[path, end - 2, 8, end - 2, 9, True, 0], [path, end - 2, 8, end - 2, 9, False, 1]],
         }
         file = self.root.parent / f"{self.root.name}-{name}.json"
-        self.addCleanup(file.unlink)
+        self.addCleanup(file.unlink, missing_ok=True)
         file.write_text(json.dumps(tier))
         return file
 
@@ -160,7 +160,7 @@ class Synthetic(unittest.TestCase):
             return {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
         before = contents()
         env = {**os.environ, "GIT_DIR": str(self.root / ".git"), "GIT_INDEX_FILE": str(self.root / ".git/index")}
-        subprocess.run([sys.executable, __file__, "Synthetic.test_a_passing_check_blames_nothing"], env=env, capture_output=True)
+        subprocess.run([sys.executable, __file__, "Synthetic.test_a_passing_check_blames_nothing"], env=env, capture_output=True, check=True)
         self.assertEqual(contents(), before)
 
     def test_moved_lines_open_no_gap(self):
@@ -196,6 +196,21 @@ class Synthetic(unittest.TestCase):
         _, gaps, text = self.blame(bad, self.tier("now", "a/src/lib.rs", 7, hs=0))
         self.assertEqual(gaps["function", "lost", 7], {"touched": [], "mentions": [], "tests": [3]})
         self.assertIn("ran at the last passing gate", text)
+
+    def test_a_title_stays_one_line(self):
+        for space in "\u2028", "\x85", "\x0b", "\r":
+            with self.subTest(repr(space)):
+                title = f"one{space}two (#2)"
+                self.git("reset", "-q", "--hard", self.good)
+                bad = self.commit(title, {"a/src/lib.rs": SOURCE.replace("h() {}", "h() { }")})
+                report, _, text = self.blame(bad, self.tier("now", "a/src/lib.rs", 7, hs=0))
+                self.assertEqual(report["commits"], [{"commit": bad, "pr": 2, "subject": title}])
+                self.assertTrue(text.endswith(f"\n- {bad[:10]} one two (#2)\n"), text)
+
+    def test_a_title_is_no_markup(self):
+        bad = self.commit("Wipe `Vec<u8>` & [x](y) *now*, a_b | \\c (#2)", {"a/src/lib.rs": SOURCE.replace("h() {}", "h() { }")})
+        text = self.blame(bad, self.tier("now", "a/src/lib.rs", 7, hs=0))[2]
+        self.assertIn(rf"- {bad[:10]} Wipe \`Vec\<u8\>\` \& \[x\](y) \*now\*, a\_b \| \\c (#2)", text)
 
     def test_an_inline_test_module(self):
         module = "\n#[cfg(test)]\nmod tests {\n    fn a() {}\n    fn b() {}\n}\n"
