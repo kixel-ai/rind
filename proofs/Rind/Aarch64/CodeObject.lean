@@ -173,7 +173,8 @@ theorem holds_append {ps qs : List Piece} {p : BitVec 64} : im.Holds (ps ++ qs) 
 /-- A fact about the entries of each piece holds of all of them. A pair of
 entries lies in one piece where the first is an ADRP. -/
 theorem holds_plain {ps : List Piece} {p : BitVec 64} (h : im.Holds ps p) {i w : Nat}
-    (at' : (ps.flatMap Piece.entries)[i]? = some (w, none)) : im.fetch (p + .ofNat 64 (4 * i)) = some (.ofNat 32 w) := by
+    (at' : (ps.flatMap Piece.entries)[i]? = some (w, none)) :
+    im.fetch (p + .ofNat 64 (4 * i)) = some (.ofNat 32 w) := by
   induction ps generalizing p i with
   | nil => simp at at'
   | cons a ps ih =>

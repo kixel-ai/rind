@@ -21,7 +21,7 @@ theorem stateOnly {α} {c : SailCall α} (h : AesGcmLinked c) :
 /--
 error: rind.aarch64.boundary.test.stateOnly shows
   ∀ {α : Type} {c : SailCall α},
-    AesGcmLinked c → (∃ s, c.entry s) ∧ ∀ (s u : Rind.AArch64.isa.State), c.entry s → c.frame s u → ∃ r, c.output s u r
+    AesGcmLinked c → (∃ s, c.entry s) ∧ ∀ (s u : Rind.AArch64.State), c.entry s → c.frame s u → ∃ r, c.output s u r
 not that every call is possible,
   ∀ {α : Type} {c : SailCall α}, AesGcmLinked c → abi.Possible c
 -/

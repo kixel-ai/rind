@@ -264,8 +264,8 @@ theorem entry_satisfiable {code : Code} (link : Linkable code d.statics = true) 
     rw [BitVec.toNat_ofNat]
     omega
   rw [own] at owned shared'
-  refine ⟨⟨im, cpu⟩, ⟨body, fun f hf => ?_⟩, ?_, fun a ha => ?_, fun t ht => ?_, (List.pairwise_map (f := Buffer.region)).mp owned,
-    fun r hr w hw => ?_, stack.ge, fun b hb => ?_⟩
+  refine ⟨⟨im, cpu⟩, ⟨body, fun f hf => ?_⟩, ?_, fun a ha => ?_, fun t ht => ?_,
+    (List.pairwise_map (f := Buffer.region)).mp owned, fun r hr w hw => ?_, stack.ge, fun b hb => ?_⟩
   · rw [← BitVec.ofNat_add, ← Nat.mul_add, Nat.zero_add] at callees
     obtain ⟨j, eq, held⟩ := starts_hold distinct callees f hf
     change im.Holds f.2 (syms f.1)

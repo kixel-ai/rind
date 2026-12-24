@@ -132,7 +132,8 @@ def Linkable (code : Code) (statics : List Static) : Bool :=
   decide names.Nodup && names.all (fun f => statics.all (·.symbol != f)) &&
   decide (({ body } : Code).size < 2 ^ 25) && body.all fun
     | .words _ => true
-    | .address _ symbol offset => decide (offset < 2 ^ 25) && (names.contains symbol || statics.any (·.symbol == symbol))
+    | .address _ symbol offset =>
+      decide (offset < 2 ^ 25) && (names.contains symbol || statics.any (·.symbol == symbol))
     | .call symbol => names.contains symbol
 
 /-- A call whose rule reads the machine's own run. -/

@@ -257,7 +257,8 @@ macro "release_words" : tactic => `(tactic| exact congrArg ArmPilot.Routine.Obje
 
 /-- The rule for the release words of `prog`, a function that calls no other. -/
 theorem _root_.rind.abi.Sound.sail (sound : Sound (d.call rust code link))
-    (words : object code.body = ⟨function prog⟩ := by release_words) (named : d.Named := by rfl) (fn : code.inline = false := by rfl) :
+    (words : object code.body = ⟨function prog⟩ := by release_words) (named : d.Named := by rfl)
+    (fn : code.inline = false := by rfl) :
     Sound ((d.model named).sail rust prog) := by
   refine fun P h => sound P fun s entry => ?_
   obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
@@ -271,7 +272,8 @@ theorem _root_.rind.abi.Sound.sail (sound : Sound (d.call rust code link))
 
 /-- As `Sound.sail`, for an inline block. -/
 theorem _root_.rind.abi.Sound.sailBlock (sound : Sound (d.call rust code link))
-    (words : object code.body = inlineObject prog := by release_words) (named : d.Named := by rfl) (block : code.inline = true := by rfl) :
+    (words : object code.body = inlineObject prog := by release_words) (named : d.Named := by rfl)
+    (block : code.inline = true := by rfl) :
     Sound ((d.model named).sailBlock rust prog) := by
   refine fun P h => sound P fun s entry => ?_
   obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
@@ -292,7 +294,8 @@ theorem _root_.rind.abi.Sound.words (sound : Sound (d.call rust code link)) {c :
   rw [words] at loaded
   obtain ⟨-, u, ⟨-, ⟨pcs, path⟩, link⟩, keeps, out⟩ :=
     h ⟨s.image.model, s.cpu⟩ ⟨loaded, (entry.model (named := named)).toHeld⟩
-  refine ⟨pcs, ⟨s.image, u.cpu⟩, ⟨.of_model path, ?_⟩, ⟨?_, ?_, ?_, keeps.sp, keeps.dit, fun p hp => ?_⟩, fun r hr => out r ?_⟩
+  refine ⟨pcs, ⟨s.image, u.cpu⟩, ⟨.of_model path, ?_⟩, ⟨?_, ?_, ?_, keeps.sp, keeps.dit, fun p hp => ?_⟩,
+    fun r hr => out r ?_⟩
   · change u.cpu.pc = code.exit s.cpu
     rw [Code.exit, fn]
     exact link

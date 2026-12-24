@@ -211,7 +211,7 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 -- The calls' timing depends on the stack pointer, their pointers and any length alone.
 namespace rind.aarch64
 open VG aapcs64
-theorem acc.timing {n p code} (h : ArmPilot.Routine.SailBlockCT p (Pre n) Pub)
+theorem acc.timing {n p} {code : Code} (h : ArmPilot.Routine.SailBlockCT p (Pre n) Pub)
     (words : object code.body = ArmPilot.Routine.inlineObject p) (block : code.inline = true) :
     code.ConstantTime (Described (Pre n)) (Public [0, 1, 2]) :=
   block_constant_time h words (fun rel rel' _ same =>
@@ -248,14 +248,14 @@ theorem sha256Scalar.sail_constant_time : release.sha256.sha256_block_data_order
     (Public [0, 1, 2]) := sha256.timing sha256_block_data_order_nohw_sail.2.1 released rfl
 theorem sha256x4.sail_constant_time : release.sha256x8.sha256_compress_x4.ConstantTime (Described Pre)
     (Public [0, 1, 2, 3, 4, 5]) :=
-  constant_time sha256_compress_x4_sail.2.1 released fun rel rel' syms same =>
+  aapcs64.constant_time sha256_compress_x4_sail.2.1 released fun rel rel' syms same =>
     ⟨same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.gpr rel rel', same.gpr rel rel',
       same.sp rel rel', by rw [syms]⟩
 theorem sha1.nohw_timing : release.sha1.sha1_block_data_order_nohw.ConstantTime (fun s => sha1Nohw.Pre s.cpu)
-    sha1.Public := words_constant_time nohw_constant_time nohw_released
+    sha1.Public := words_constant_time (Pre := fun s => sha1Nohw.Pre s.cpu) nohw_constant_time nohw_released
 theorem sha1.hw_timing : release.sha1.sha1_block_data_order_hw.ConstantTime
     (fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName)) sha1.Public :=
-  words_constant_time hw_constant_time hw_released
+  words_constant_time (Pre := fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName)) hw_constant_time hw_released
 
 -- The AES calls' entries leave the keys, blocks and CTR's counter to differ.
 namespace aesBlock
