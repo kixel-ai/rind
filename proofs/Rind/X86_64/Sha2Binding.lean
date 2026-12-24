@@ -37,7 +37,7 @@ def abi (p : Path) (stateReg inputReg countReg : Reg) (stride : Nat)
   let stateAt (m : Mem) := (List.range 8).map fun i =>
     m.readW (a + BitVec.ofNat 64 (width*i)) (8*p.bytes)
   let blockAt (i : Nat) := if i < n then readBlock s.vg.mem (b + BitVec.ofNat 64 (stride*i)) else []
-  { entry := [b.toNat + stride*n < 2^64, s.vg.wr = [ret, state], s.vg.rd = [input, table],
+  { entry := [b.toNat + stride*n < 2^64, ∃ lent, s.vg.wr = [⟨sp, lent⟩, state], s.vg.rd = [input, table],
       s.lo.toNat + stride + 143 ≤ sp.toNat, sp.toNat + 8 ≤ 2^64, base.toNat % 16 = 0,
       TableAt p s.vg.mem base, state.Disjoint frame, input.Disjoint frame, table.Disjoint frame,
       input.Disjoint state, table.Disjoint state, ret.Disjoint state]

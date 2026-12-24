@@ -74,10 +74,10 @@ theorem encrypt_core_spec : hypotheses_of% Vpaes.encrypt_core_spec :=
   ⟨core false, ready false, trivial⟩
 
 theorem decrypt_core_spec : hypotheses_of% Vpaes.decrypt_core_spec :=
-  ⟨core true, ready true, (live true).finalPtr, trivial⟩
+  ⟨core true, ready true, by decide, trivial⟩
 
 theorem encrypt_core_2x_spec : hypotheses_of% Vpaes.encrypt_core_2x_spec :=
-  ⟨core false, ⟨(live false).schedule, rfl, rfl⟩, trivial⟩
+  ⟨core false, ⟨schedule false, rfl, rfl⟩, trivial⟩
 
 theorem encrypt_spec : hypotheses_of% Vpaes.encrypt_spec := ⟨_, _, block false, trivial⟩
 theorem decrypt_spec : hypotheses_of% Vpaes.decrypt_spec := ⟨_, _, block true, trivial⟩

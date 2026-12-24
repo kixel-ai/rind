@@ -38,8 +38,8 @@ theorem Space.spill (h : Space p lo sp fp) {k : Nat} (hk : SpillOffset k) :
   simp only [Region.Contains, scratch, BitVec.toNat_sub, BitVec.toNat_ofNat]
   omega
 
-theorem writable {b : Addr} {n : Nat}
-    (hb : (scratch sp fp).Contains b n) : (claimed sp fp).Contains b n := by
+theorem writable {b : Addr} {n len : Nat}
+    (hb : (scratch sp fp).Contains b len) : (claimed n sp fp).Contains b len := by
   simp only [Region.Contains, scratch, claimed] at *
   omega
 
