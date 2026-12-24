@@ -851,7 +851,8 @@ sender unchanged. Success appends the tag and advances exactly once. -/
 theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (s : high.hpke.Sender) (key : List Byte) (aad : Slice U8) (buf : alloc.vec.Vec U8)
     (room : buf.length + 16 ≤ Usize.max) {enc dec limit}
-    (hc : Cipher key s.sealing.key buf.length (Seals aad) enc dec limit) [Decidable (limit aad.length)] :
+    (hc : Cipher key s.sealing.key buf.length (fun len => aad.length < 2 ^ 63 ∧ Seals aad len) enc dec limit)
+    [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
       if s.sealing.seq.val < 2^64 - 1 then
         if limit aad.length then r = (.Err .WrongLength, s, buf)
@@ -886,7 +887,7 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       · rw [ite_eq_left (by assumption)]; exact hr
       · rw [ite_eq_right (by assumption)]; exact hr
     | chacha hk hs =>
-      apply WP.spec_mono (chacha20_poly1305_seal key _ hk ⟨n⟩ aad buf.slice hs)
+      apply WP.spec_mono (chacha20_poly1305_seal key _ hk ⟨n⟩ aad buf.slice hs.2 hs.1)
       intro r hr
       split at hr
       · rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.slice.length; omega)]; exact hr
@@ -916,7 +917,7 @@ and sequence exhaustion all preserve the entire context for a retry. -/
 theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (held : low.entry.Entry.assert_held = ok ())
     (s : high.hpke.Recipient) (key : List Byte) (aad buf : Slice U8) {enc dec limit}
-    (hc : Cipher key s.sealing.key (buf.length - 16) (Opens aad) enc dec limit)
+    (hc : Cipher key s.sealing.key (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len) enc dec limit)
     [Decidable (limit aad.length)] :
     high.hpke.Recipient.open_in_place s aad buf ⦃ r =>
       if s.sealing.seq.val < 2^64 - 1 then
@@ -957,7 +958,7 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       · rw [ite_eq_left (by assumption)]; exact hr
       · rw [ite_eq_right (by assumption)]; exact hr
     | chacha hk ho =>
-      apply WP.spec_mono (chacha20_poly1305_open key _ hk ⟨n⟩ aad buf ho)
+      apply WP.spec_mono (chacha20_poly1305_open key _ hk ⟨n⟩ aad buf ho.2 ho.1)
       intro r hr
       split at hr
       · rw [ite_eq_left (by assumption)]; exact hr

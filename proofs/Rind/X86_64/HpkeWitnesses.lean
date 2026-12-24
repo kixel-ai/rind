@@ -71,23 +71,23 @@ theorem labeled_derive_seed_spec (h : RunsSha3) : hypotheses_of% kdf.labeled_der
 
 theorem sender_seal_specOfEmpty (h : RunsHmac512) (hs : EmptySeal) : hypotheses_of% kdf.sender_seal_spec := by
   obtain ⟨s, ex, hr⟩ := ready h
-  exact ⟨h.sha512.1, ⟨s, ex⟩, _, emptyBytes, buf, room, _, _, _, .chacha hr.1 hs, inferInstance, trivial⟩
+  exact ⟨h.sha512.1, ⟨s, ex⟩, _, emptyBytes, buf, room, _, _, _, .chacha hr.1 ⟨by decide, hs⟩, inferInstance, trivial⟩
 
 theorem recipient_open_specOfEmpty (h : RunsHmac512) (hs : EmptyOpen) : hypotheses_of% kdf.recipient_open_spec := by
   obtain ⟨s, ex, hr⟩ := ready h
-  exact ⟨h.sha512.1, h.sha512.2.1, ⟨s, ex⟩, _, emptyBytes, tag, _, _, _, .chacha hr.1 hs, inferInstance, trivial⟩
+  exact ⟨h.sha512.1, h.sha512.2.1, ⟨s, ex⟩, _, emptyBytes, tag, _, _, _, .chacha hr.1 ⟨by decide, hs⟩, inferInstance, trivial⟩
 
 theorem first_sealOfEmpty (h : RunsHmac512) (hs : EmptySeal) : hypotheses_of% setup.first_seal := by
   obtain ⟨s, ex, hr⟩ := ready h
   exact ⟨suite, mlKem, _, emptyBytes, ChaChaKeyHolds, h.sha512.1, ⟨s, ex⟩, hr, emptyBytes, buf, room,
     chacha20poly1305.seal, chacha20poly1305.open, fun _ => 2^38 - 64 < 0,
-    fun _ _ hk => .chacha hk hs, inferInstance, trivial⟩
+    fun _ _ hk => .chacha hk ⟨by decide, hs⟩, inferInstance, trivial⟩
 
 theorem first_openOfEmpty (h : RunsHmac512) (hs : EmptyOpen) : hypotheses_of% setup.first_open := by
   obtain ⟨s, ex, hr⟩ := ready h
   exact ⟨suite, mlKem, _, emptyBytes, ChaChaKeyHolds, h.sha512.1, h.sha512.2.1, ⟨s, ex⟩, hr, emptyBytes, tag,
     chacha20poly1305.seal, chacha20poly1305.open, fun _ => 2^38 - 64 < 0,
-    fun _ _ hk => .chacha hk hs, inferInstance, trivial⟩
+    fun _ _ hk => .chacha hk ⟨by decide, hs⟩, inferInstance, trivial⟩
 
 theorem export_context (h : RunsHmac512) : hypotheses_of% setup.export_context :=
   ⟨suite, mlKem, bv secret.val, emptyBytes, ChaChaKeyHolds, hmac512 h, emptyBytes, secret, by decide, trivial⟩

@@ -444,6 +444,7 @@ ENVIRONMENT = frozenset({
     "low.x86_64.cpu.HaveBmi2Adx.check",
     "low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open",
     "low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal",
+    "low.x86_64.cpu.HaveIfmaForVgPoly1305.check",
     "low.x86_64.cpu.HaveSha256.check",
     "low.x86_64.cpu.HaveSse41.check",
     "low.x86_64.cpu.HaveSsse3.check",
@@ -470,7 +471,11 @@ ENVIRONMENT = frozenset({
 # the target's namespace, and the caller limit each documents. A caller must
 # meet it, so no pinned theorem has to prove it. Never list a claim about code:
 # that needs a proof, and admin/lean_dependencies.py refuses it here anyway.
-INPUT_PRECONDITIONS: dict[str, str] = {}
+INPUT_PRECONDITIONS: dict[str, str] = {
+    "chacha20poly1305.JointInputs":
+        "the AAD, the message, and Poly1305's state of at least 200 bytes are live at once in armv7's 32-bit "
+        "address space, so the two inputs hold at most 2^32 - 200 bytes together, as `jointInputs_iff` proves",
+}
 
 
 class Category(NamedTuple):

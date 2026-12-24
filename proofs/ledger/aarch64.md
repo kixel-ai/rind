@@ -15,7 +15,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcm192Binding`, `AesGcmAead`, `AesGcmShortBinding`, `Argon2`, `ChaCha20Poly1305Binding`, `FunsExternal`, `GhashPmullBinding`, `Sha1Binding`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesBinding`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
-- `Aarch64/ChaCha20`: `TypesExternal`
+- `Aarch64/ChaCha20`: `FunsExternal`, `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/Rsa`: `FunsExternal`

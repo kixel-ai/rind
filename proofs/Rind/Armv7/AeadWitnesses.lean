@@ -79,8 +79,8 @@ private theorem extendTag (ct tag : Slice U8) (hlen : ct.length = data.length) (
 theorem aesGcmAppend (h : HwChecks) : hypotheses_of% aes_gcm_seal_append_tag := by
   obtain ⟨k, hk⟩ := keyReady h
   refine ⟨h.1, .AES_128, key, k, hk, nonce, data, by decide, alloc.vec.Vec U8, VecAsMut, VecExtend,
-    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ => True, fun _ => trivial, ?_, trivial⟩
-  intro ct tag _ hlen _
+    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ _ _ => True, ?_, trivial⟩
+  intro ct tag hlen
   exact extendTag ct tag.to_slice hlen (by simp [Slice.length])
 
 theorem gcmSeal (h : HwChecks) : hypotheses_of% gcm_key_seal := by
