@@ -109,6 +109,7 @@ rind rip.vpaddd cpu
 rind rip.vpand cpu
 rind rip.vpternlogd cpu
 rind rol cpu
+rind rol32 cpu
 rind sar cpu
 rind shift.ror cpu
 rind shift.shl cpu
@@ -252,6 +253,7 @@ rind xop.paddq cpu
 rind xop.palignr cpu
 rind xop.pand cpu
 rind xop.pandn cpu
+rind xop.pclmulqdq cpu
 rind xop.pcmpeqd cpu
 rind xop.pmuludq cpu
 rind xop.por cpu
