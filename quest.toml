@@ -237,7 +237,7 @@ tier = "pr"
 paths = [
   "sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/", ".github/actions/prove/", ".shellcheckrc", "Cargo.toml", "flake.nix",
   # What sh/test_fixture_git.py runs.
-  "admin/git_env.py", "admin/upstream", "admin/bench-report-test", "admin/ledger-test", "admin/lean-*-test", "admin/test-lean-dependencies",
+  "admin/git_env.py", "admin/upstream", "admin/*-test", "admin/test-lean-dependencies",
 ]
 inputs = [".gitignore", "**/.gitignore", "admin/", "flake.lock"]
 run = "sh/dispatch.sh task shell"

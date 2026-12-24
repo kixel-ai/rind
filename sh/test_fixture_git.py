@@ -31,6 +31,7 @@ MAKES = re.compile(rf"""
 # The scripts to run whole, or only the tests given, which make a repository.
 RUN = {
     "admin/bench-report-test": ["Verified.test_summary_binds_sources_generators_and_results"],
+    "admin/coverage-gate-test": ["Synthetic"],
     "admin/lean-modules-test": [],
     "admin/lean-translations-test": [],
     "admin/lean-verdicts-test": ["Merge.test_resolves_a_stopped_merge"],
@@ -43,6 +44,8 @@ RUN = {
 }
 # Tested below on its own.
 OTHER = {"admin/upstream", "sh/release-preview.sh"}
+# Listed ahead of kixel-ai/rind#2664, which adds it.
+PENDING = {"admin/coverage-gate-test"}
 # Needs Lean, so only its text is checked.
 UNRUN = {"admin/test-lean-dependencies"}
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false"]
@@ -99,10 +102,13 @@ class Outer(unittest.TestCase):
     def test_every_script_is_listed(self):
         tracked = git(ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "admin", "sh").splitlines()
         makes = {p for p in tracked if (ROOT / p).is_file() and MAKES.search((ROOT / p).read_text(errors="replace"))}
-        self.assertEqual(makes - {"sh/test_fixture_git.py"}, RUN.keys() | OTHER | UNRUN)
+        absent = {p for p in PENDING if not (ROOT / p).exists()}
+        self.assertEqual(makes - {"sh/test_fixture_git.py"}, (RUN.keys() | OTHER | UNRUN) - absent)
 
     def test_scripts(self):
         for script, tests in RUN.items():
+            if script in PENDING and not (ROOT / script).exists():
+                continue
             with self.subTest(script):
                 shell = script.endswith(".sh")
                 # A lone `git init` writes to the outer repository only when
