@@ -356,6 +356,35 @@ def mixed_scripts():
         last.expect_held("lean")
 
 
+def waiters_queue():
+    """Slot two goes to the waiters in the order they came."""
+    with Host() as host:
+        start(host, "lean")
+        running = start(host, "lean-2")
+        waiters = [wait(host, reason) for reason in ("both slots are taken", "next in line", "next in line")]
+        for waiter in waiters:
+            running.release()
+            waiter.expect_held("lean-2")
+            running = waiter
+
+
+def queue_beside_old_scripts():
+    """A waiter that isn't next yet still keeps its place on slot one, ahead of
+    an old script that came later, which keeps its own."""
+    with Host() as host:
+        first, second = start(host, "lean"), start(host, "lean-2")
+        head, behind = wait(host, "both slots are taken"), wait(host, "next in line")
+        old, last = wait(host, "lean.lock", "old"), wait(host, "next in line")
+        first.release()
+        head.expect_held("lean")
+        head.release()
+        behind.expect_held("lean")
+        behind.release()
+        old.expect_held("lean")
+        second.release()
+        last.expect_held("lean-2")
+
+
 def take_turns(reason, available=200 * GiB, slice_high=None, running={}, waiting={}):
     """Without two caps, or room for both to grow to them, one runs at a time."""
     with Host(available, slice_high) as host:
@@ -472,8 +501,8 @@ if sys.platform == "linux":
     # Together, since each mostly waits for a run to look at its slots again.
     with ThreadPoolExecutor(16) as pool:
         for scenario in [
-            *map(pool.submit, (three_runs, mixed_scripts, counts_growth, admitted_later, slot_one_beside_slot_two, cancelled_waiter,
-                                budget_starts_at_slot, gives_up_waiting, own_status, stopped_proof)),
+            *map(pool.submit, (three_runs, mixed_scripts, waiters_queue, queue_beside_old_scripts, counts_growth, admitted_later,
+                                slot_one_beside_slot_two, cancelled_waiter, budget_starts_at_slot, gives_up_waiting, own_status, stopped_proof)),
             pool.submit(take_turns, "the running proof has no memory cap", running=dict(kind="old", cap=None)),
             pool.submit(take_turns, "this run has no memory cap", waiting=dict(cap=None)),
             pool.submit(take_turns, "the two may use 80 GiB more, and only 79 GiB is free", available=90 * GiB),

@@ -1283,7 +1283,8 @@ once when each has a memory cap and the host has room for both to grow to it
 `quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`), lowering
 each of the gate's own limits that is higher and raising none. An uncapped run,
 or one from a checkout before the second slot, runs alone or beside a run
-already admitted. A waiting run says why it waits.
+already admitted. Waiting runs take the free slots in the order they came. A
+waiting run says why it waits.
 
 On aarch64 macOS, `just prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,
