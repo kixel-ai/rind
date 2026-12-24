@@ -333,6 +333,12 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs.json" in found["left"], found
     restore("admin/test-vg-programs.lean")
 
+    # The diagnostic decides nothing, but a change to it runs its fixture.
+    write(root / "admin/slow-declaration.lean", "-- edit\n")
+    found = select()
+    assert found["check"] == ["fixtures"] and not found["policy"], found
+    (root / "admin/slow-declaration.lean").unlink()
+
     # Name what a scoped run cannot check, and an input with no rule of its own.
     write(root / "admin/kernel-replay.lean", "-- edit\n")
     found = select()

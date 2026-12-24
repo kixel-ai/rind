@@ -17,7 +17,7 @@ TASKS = MANIFEST["tests"]
 # the proofs offline names. Anything else belongs in both.
 PROVE_ONLY = matcher([
     # Tests and fixtures only a full proof run executes.
-    "admin/test-*", "admin/spec-tests/list-core-models.lean",
+    "admin/test-*", "admin/spec-tests/list-core-models.lean", "admin/slow-declaration.lean",
 ])
 TASKS_ONLY = matcher([
     # The offline checks' own tests and tools.

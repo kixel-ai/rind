@@ -79,6 +79,7 @@ on:
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test
+      - admin/slow-declaration.lean
       - admin/lean_source.py
       - admin/lean_axioms.py
       - admin/lean_dependencies.py
