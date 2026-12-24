@@ -214,16 +214,16 @@ end
 #guard !armAgrees AArch64.code (e := "aead_key") (room := fun _ => 16)
 /-- The drop of an AEAD key, whose first byte's low bit is clear for AES-GCM. -/
 def aeadDrop : String := "<rind::aead::Inner as core::ops::drop::Drop>::drop"
--- tbz for tbnz, of bit 1, of w9, to one word past its target, and backwards.
-#guard !armSet "aead_key" [(1, 0x360002a8)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(1, 0x370802a8)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(1, 0x370002a9)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(1, 0x370002c8)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(1, 0x3707ffe8)] (fn := aeadDrop)
+-- tbz for tbnz, of bit 1, of w9, past the length its target sets, and backwards.
+#guard !armSet "aead_key" [(5, 0x360001c8)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(5, 0x370801c8)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(5, 0x370001c9)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(5, 0x37000208)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(5, 0x3707ffe8)] (fn := aeadDrop)
 -- b.ne for b.eq, cmp w8, #3, and the tag's next byte.
-#guard !armSet "aead_key" [(4, 0x54000241)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(3, 0x71000d1f)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(2, 0x39478408)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(8, 0x54000161)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(7, 0x71000d1f)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(6, 0x39478668)] (fn := aeadDrop)
 -- The table's wipe and its `__rust_dealloc` each gone, and the two in the other order.
 #guard !armSet "aead_key" [(14, 0x910003fd)] (·.drop 1) (fn := aeadDrop)
 #guard !armSet "aead_key" [(18, 0x910003fd)] (fun rs => rs.take 1 ++ rs.drop 2) (fn := aeadDrop)
