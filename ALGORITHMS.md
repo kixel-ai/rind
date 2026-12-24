@@ -287,10 +287,10 @@ including the proof and test inputs that differ from the shipped code.
   which computes RFC 8439's keystream one block at a time and XORs it into the buffer. They also
   cover ML-KEM's FIPS 203 construction, from rind's KEM API down to the polynomial routines and
   SHA-3, for all three parameter sets on portable, aarch64 and x86_64, including ML-KEM-1024's
-  AVX-512 eight-way matrix sampler and ML-KEM-768's verified-garbage routines where they run: rind
-  refuses invalid inputs before sampling. Where sampling is needed, it returns FIPS 203's result
-  exactly when `SampleNTT` finishes on every matrix input and diverges without failing or panicking
-  otherwise, including on fallback. They also cover the Graviola-derived Ed25519
+  matrix sampling over AVX-512 eight-way Keccak-f and ML-KEM-768's verified-garbage routines where
+  they run: rind refuses invalid inputs before sampling. Where sampling is needed, it returns FIPS
+  203's result exactly when `SampleNTT` finishes on every matrix input and diverges without failing
+  or panicking otherwise, including on fallback. They also cover the Graviola-derived Ed25519
   (`high/ed25519.rs`), P-384 (`mid/p384.rs`), and ECDSA (`high/ecdsa.rs`) wrappers on the targets
   where the `rind` entry below covers those operations, and its scalar Poly1305
   (`low/generic/poly1305.rs`) against RFC 8439, both for one-shot use on x86_64 without SSE4.1 and
@@ -1392,7 +1392,7 @@ ML-KEM-768, and ML-KEM-1024 against FIPS 203 in Lean, from the API down to
 those routines, on the paths rind's arithmetic runs, and around
 verified-garbage's routines where they run: every operation of
 ML-KEM-512 and ML-KEM-1024 on aarch64 and on x86_64, ML-KEM-1024's
-eight-way AVX-512 matrix sampling included, and every operation of
+matrix sampling over eight-way AVX-512 Keccak-f included, and every operation of
 ML-KEM-768 on aarch64 and on x86_64, where they run
 verified-garbage's routines as below. Ciphertext compression at each width (4, 5, 10, and 11
 bits) runs mlkem-native's AVX2 assembly with AVX2, and its verified NEON
@@ -1464,28 +1464,27 @@ division behind the KyberSlash attacks.
 For sampling, which is a significant factor in ML-KEM performance, we
 have some different options depending on CPU features:
 
-- We have a `SampleNTT()` which does 8-wide Keccak-f permutation followed by
-  rejection sampling using AVX-512 (F, BW, VL, VBMI, VBMI2) on x86-64, for
-  ML-KEM-1024. On AVX-512 (F, VL) CPUs without VBMI/VBMI2, ML-KEM-1024 still
-  squeezes eight SHAKE128 sponges at once before running rejection sampling
-  separately, and otherwise falls back to four at a time. ML-KEM-512's four
-  polynomials never fill a batch of eight.
+- ML-KEM-1024 on x86-64 CPUs with AVX-512 F and VL squeezes eight SHAKE128
+  sponges at once before running s2n-bignum's rejection sampling on each, and
+  otherwise samples four at a time. ML-KEM-512's four polynomials never fill
+  a batch of eight.
   ML-KEM-768's nine could, but rind skips it for ML-KEM-768, including when
   it falls back from verified-garbage's routines, and samples eight four at
-  a time and the ninth alone. Under the SHA-3 entry guard and dispatch
-  hypotheses, Graviola's eight-way sampler returns FIPS 203's matrix when
-  every `SampleNTT` finishes and diverges without failing or panicking otherwise.
+  a time and the ninth alone. Graviola's fused eight-way sampler, which kept
+  candidates with VBMI2's `VPCOMPRESSW`, took 5–6% off ML-KEM-1024's
+  key generation and encapsulation on Zen 5 and 8–10% on Granite Rapids; rind
+  dropped it for the routine s2n-bignum proves.
 - ML-KEM-768 key generation with AVX2 and without AVX-512 VL on x86-64, and
   with SHA3 on aarch64, samples three matrix polynomials per row. Apple
   processes the four lanes in two pairs. The fourth lane produces two noise samples
   while sampling the first row and absorbs five blocks of `H(ek)` while
   sampling the next two rows. The remaining hash blocks finish in keygen.
-- Its 8-wide Keccak-f also runs on its own for two to eight states on x86-64
+- rind's 8-wide Keccak-f also runs for two to eight states on x86-64
   with AVX-512 F and VL: ML-DSA's matrix, secret, and mask expansion, eight
   polynomials at a time, ML-KEM's noise sampling up to eight polynomials at a
   time (including fused `y`, `e_1`, and `e_2` in ML-KEM-768/1024 encryption),
-  ML-KEM-512's matrix sampling four polynomials at a time (and ML-KEM-1024's
-  eight at a time on AVX-512 F and VL without VBMI/VBMI2), and SLH-DSA's SHAKE
+  ML-KEM-512's matrix sampling four polynomials at a time and ML-KEM-1024's
+  eight at a time, and SLH-DSA's SHAKE
   sets' one-block hashes five to eight lanes at a time. On Zen 5 eight
   states took 192 ns, against 291 ns for four on s2n-bignum's AVX2 routine
   and 172 ns for one on its scalar one, so four states run on it too, and

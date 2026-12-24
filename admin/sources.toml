@@ -15,7 +15,7 @@ rind's Lean proofs through Aeneas cover aarch64's scalar ChaCha20 from cifra, wh
 RFC 8439's keystream one block at a time and XORs it into the buffer. They
 also cover ML-KEM's FIPS 203 construction, from rind's KEM API down to the polynomial routines
 and SHA-3, for all three parameter sets on portable, aarch64 and x86_64, including
-ML-KEM-1024's AVX-512 eight-way matrix sampler and ML-KEM-768's verified-garbage routines where
+ML-KEM-1024's matrix sampling over AVX-512 eight-way Keccak-f and ML-KEM-768's verified-garbage routines where
 they run: rind refuses invalid inputs before sampling. Where sampling is needed, it returns
 FIPS 203's result exactly when `SampleNTT` finishes on every matrix input and diverges without
 failing or panicking otherwise, including on fallback. They also cover the Graviola-derived

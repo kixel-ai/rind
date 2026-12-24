@@ -173,9 +173,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   same. `admin/avx512-vectors.rs` does the same for the
   AVX-512, VAES, and VPCLMULQDQ ones, committed as
   `Rind/X86_64/Avx512Vectors.lean`; `admin/prove` reruns it only on a CPU
-  with those features, and fails if the output changed. The eight-way ML-KEM
-  sampler's come last, after a marker line, and also need VBMI and VBMI2;
-  without those, `admin/prove` compares through the marker. The AES models
+  with those features, and fails if the output changed. The AES models
   run the S-box and `MixColumns` as FIPS 197 computes them, bodies Lean
   evaluates while proofs keep the two opaque. All are tested on hardware,
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it

@@ -15,8 +15,7 @@ NTT domain sits in memory in `lay`'s order, and the routines run where `Simd`
 holds, here where `HaveAvx2::check` returns. Where it finds AVX2 the routines
 are s2n-bignum's and mlkem-native's and `lay` is the AVX2 layout; where it
 does not, they are `low::generic`'s Rust, which `MlKemPortable` proves, and
-`lay` is FIPS 203's order. A rank-4 matrix's sampling asks the CPU for
-AVX-512 too (`Probes8x`), a hypothesis aarch64's copies drop.
+`lay` is FIPS 203's order.
 -/
 
 namespace rind.x86_64
@@ -29,12 +28,6 @@ open low.generic.mlkem (MlkemPoly MlkemMulCache)
 /-- What the CPU needs for the routines below: that `HaveAvx2::check`
 returns, finding AVX2 or not. -/
 def Simd : Prop := ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o
-
-/-- The CPU probe for AVX-512 answers, as `sample_ntt` asks it for a rank-4
-matrix: the fused eight-way sampler runs where it finds AVX-512 with
-VBMI/VBMI2, eight-way SHAKE128 squeezing where it has AVX-512 F+VL without
-VBMI/VBMI2, and the four-way sampler on each half otherwise. -/
-def Probes8x (k : ℕ) : Prop := k = 4 → ∃ o, low.x86_64.cpu.HaveAvx512ForMlKem.check = ok o
 
 /-- The CPU probe for pyca/verified-garbage's key generation and
 decapsulation answers, which rind asks for a rank-3 matrix. -/
