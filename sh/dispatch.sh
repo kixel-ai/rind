@@ -118,7 +118,7 @@ module prove-test \
     tools='python3 git flock' check
 module versions tools='cargo jq' check
 module license \
-    tools='cargo cmp find grep jq python3' check fix
+    tools='cargo cmp find git grep jq python3' check fix
 module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
@@ -669,6 +669,7 @@ step() {
         check:license)
             run bash admin/scan-license
             run python3 admin/check-upstream-license
+            run python3 admin/check-upstream-license-test
             ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing)

@@ -4,12 +4,28 @@
 from itertools import islice
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 SPDX = "SPDX-License-Identifier: "
 COMMENT = re.compile(r"^\s*(?://|--|#|@|\*)\s*")
+# A HACL* source at a commit, on github.com or raw.githubusercontent.com.
+HACL_SOURCE = r"/hacl-star/((blob|raw|tree)/)?[0-9a-f]{7,40}/"
+
+
+def hacl_links():
+    """The Lean files under proofs/, but for ignored ones, that link a HACL* source at a commit.
+
+    A transliteration links what it transliterates. A file that only discusses
+    HACL* names the module that transliterates it instead.
+    """
+    command = ["git", "grep", "--untracked", "-lzE", HACL_SOURCE, "--", "proofs/*.lean"]
+    result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    if result.returncode not in (0, 1):  # 1 is no match.
+        sys.exit(f"git grep failed with status {result.returncode}")
+    return [Path(name) for name in result.stdout.split("\0") if name]
 
 
 def main():
@@ -45,6 +61,10 @@ def main():
             name = path.relative_to(ROOT)
             if name not in checked:
                 errors.append(f"{name}: missing from upstream-licenses.toml")
+
+    for name in hacl_links():
+        if name not in checked:
+            errors.append(f"{name}: links a pinned hacl-star source but is missing from upstream-licenses.toml")
 
     for error in errors:
         print(error, file=sys.stderr)

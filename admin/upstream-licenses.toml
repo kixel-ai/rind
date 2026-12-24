@@ -196,7 +196,42 @@ copyright = [
 # proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs,
 # proofs/Rind/Argon2/HaclBlake2.lean transliterates specs/Spec.Blake2.fst, and
 # proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean"]
+# proofs/Rind/HaclP256.lean transliterates specs/Spec.P256.fst and part of specs/Spec.P256.PointOps.fst.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean", "proofs/Rind/HaclP256.lean"]
+
+[[source]]
+# HACL*'s specs/Spec.Hash.MD.fst, Spec.Hash.Definitions.fst, Spec.Agile.Hash.fst,
+# Spec.SHA1.fst, Spec.SHA2.fst, Spec.SHA2.Constants.fst and Spec.MD5.fst, and
+# its Spec.Chacha20.fst, Spec.Poly1305.fst and Spec.Chacha20Poly1305.fst.
+license = "Apache-2.0"
+copyright = [
+  "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
+  "Copyright (c) 2022-2023 HACL* Contributors",
+]
+files = ["proofs/Rind/HaclHashSpec.lean", "proofs/Rind/HaclRfc8439.lean"]
+
+[[source]]
+# HACL*'s specs/Spec.Agile.HMAC.fst and .fsti, specs/Spec.Agile.HKDF.fst,
+# lib/Lib.Sequence.fst and lib/Lib.LoopCombinators.fst, and karamel's
+# krmllib/Spec.Loops.fst, whose LICENSE-APACHE gives the last line.
+license = "Apache-2.0"
+copyright = [
+  "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
+  "Copyright (c) 2022-2023 HACL* Contributors",
+  "Copyright 2015-2016 Jonathan Protzenko and Microsoft Research",
+]
+files = ["proofs/Rind/HaclHmacHkdf.lean"]
+
+[[source]]
+# HACL*'s specs/Spec.RSAPSS.fst and specs/Spec.Hash.Definitions.fst with the
+# lib/ parts they use, and F*'s ulib/FStar.Seq.Base.fst, which gives the last line.
+license = "Apache-2.0"
+copyright = [
+  "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
+  "Copyright (c) 2022-2023 HACL* Contributors",
+  "Copyright 2008-2014 Nikhil Swamy and Microsoft Research",
+]
+files = ["proofs/Rind/Hacl/RsaPss.lean"]
 
 [[source]]
 # cryptol-specs' Block/AES.cry, AESKeyWrap.cry and AESKeyWrapPadded.cry, which
