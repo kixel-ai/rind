@@ -15,22 +15,22 @@ def initial (p : Path) := (prologue p).drop 15
 theorem entry_split (p : Path) : prologue p = pushes ++ reserve p ++ stores p ++ initial p := by
   cases p <;> rfl
 
-def entryEnv (s : S) (fp : Addr) (rest : List Region) :=
-  (fp, s.vg.rd, claimed (s.vg.gpr .rsp) fp :: rest, s.vg.syms, s.lo)
+def entryEnv (s : S) (fp : Addr) (n : Nat) (rest : List Region) :=
+  (fp, s.vg.rd, claimed n (s.vg.gpr .rsp) fp :: rest, s.vg.syms, s.lo)
 
-structure Prepared (p : Path) (s u : S) (fp : Addr) (rest : List Region) : Prop where
-  env : fixed u = entryEnv s fp rest
+structure Prepared (p : Path) (s u : S) (fp : Addr) (n : Nat) (rest : List Region) : Prop where
+  env : fixed u = entryEnv s fp n rest
   di : u.vg.gpr .rdi = s.vg.gpr .rdi
   si : u.vg.gpr .rsi = s.vg.gpr .rsi
   mem : u.vg.mem = setup p s fp
 
 set_option linter.unusedSimpArgs false
 
-variable {p : Path} {s u : S} {rest : List Region}
+variable {p : Path} {s u : S} {n : Nat} {rest : List Region}
 
-theorem stores_run (h : Reserved p s u rest)
+theorem stores_run (h : Reserved p s u n rest)
     (hs : Space p s.lo (s.vg.gpr .rsp) (bottom p (s.vg.gpr .rsp))) :
-    ∃ v, Runs (stores p) u v ∧ Prepared p s v (bottom p (s.vg.gpr .rsp)) rest := by
+    ∃ v, Runs (stores p) u v ∧ Prepared p s v (bottom p (s.vg.gpr .rsp)) n rest := by
   have wr (k : Nat) (hk : k ≤ 24) :
       InRegions u.vg.wr (metadata p (bottom p (s.vg.gpr .rsp)) k) 8 := by
     rw [h.wr]
@@ -95,18 +95,18 @@ theorem initial_run (p : Path) (s : S) (hr : stateRegion (s.vg.gpr .rdi) (8*p.by
       · simp -implicitDefEqProofs only [MaskRegs, RegUpd.xmm_setV, reduceCtorEq, ↓reduceIte,
           true_implies, false_implies, and_self])
 
-structure Entry (p : Path) (s u : S) (fp : Addr) (rest : List Region) : Prop where
-  env : fixed u = entryEnv s fp rest
+structure Entry (p : Path) (s u : S) (fp : Addr) (n : Nat) (rest : List Region) : Prop where
+  env : fixed u = entryEnv s fp n rest
   si : u.vg.gpr .rsi = s.vg.gpr .rsi
   mem : u.vg.mem = setup p s fp
   regs : working (8*p.bytes) u 0 = snapshot (8*p.bytes) u.vg.mem (s.vg.gpr .rdi)
   masks : MaskRegs p u
 
-theorem entry_run (hw : s.vg.wr = ⟨s.vg.gpr .rsp, 8⟩ :: rest)
+theorem entry_run (hw : s.vg.wr = ⟨s.vg.gpr .rsp, n⟩ :: rest)
     (hr : stateRegion (s.vg.gpr .rdi) (8*p.bytes) ∈ rest)
     (hs : Space p s.lo (s.vg.gpr .rsp) (bottom p (s.vg.gpr .rsp)))
-    (hm : ∀ v, Prepared p s v (bottom p (s.vg.gpr .rsp)) rest → entryMasks p v.vg) :
-    ∃ u, Runs (prologue p) s u ∧ Entry p s u (bottom p (s.vg.gpr .rsp)) rest := by
+    (hm : ∀ v, Prepared p s v (bottom p (s.vg.gpr .rsp)) n rest → entryMasks p v.vg) :
+    ∃ u, Runs (prologue p) s u ∧ Entry p s u (bottom p (s.vg.gpr .rsp)) n rest := by
   have := hs.size
   have := hs.low
   obtain ⟨x, ex, hx⟩ := pushes_run hw (by omega)

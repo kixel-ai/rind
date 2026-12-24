@@ -15,7 +15,8 @@ def unaligned (p : Path) (sp : Addr) :=
 def bottom (p : Path) (sp : Addr) := unaligned p sp &&& (-64 : BitVec 32).signExtend 64
 
 def scratch (sp fp : Addr) : Region := ⟨fp, sp.toNat - fp.toNat⟩
-def claimed (sp fp : Addr) : Region := ⟨fp, 8 + (sp.toNat - fp.toNat)⟩
+/-- The `n` bytes the caller lent at its SP, and all below them that the frame claims. -/
+def claimed (n : Nat) (sp fp : Addr) : Region := ⟨fp, n + (sp.toNat - fp.toNat)⟩
 
 /-- From the aligned ring to the old SP, including the 32 bytes of arguments
 and the six pushed registers. -/
@@ -44,31 +45,31 @@ def saved (mem : Mem) (sp : Addr) (g : Reg → Addr) : Mem :=
 
 def pushes := (prologue .scalar256).take 7
 
-structure Pushed (s u : S) (rest : List Region) : Prop where
+structure Pushed (s u : S) (n : Nat) (rest : List Region) : Prop where
   sp : u.vg.gpr .rsp = s.vg.gpr .rsp - 48
   ax : u.vg.gpr .rax = s.vg.gpr .rsp
   di : u.vg.gpr .rdi = s.vg.gpr .rdi
   si : u.vg.gpr .rsi = s.vg.gpr .rsi
   dx : u.vg.gpr .rdx = s.vg.gpr .rdx
   mem : u.vg.mem = saved s.vg.mem (s.vg.gpr .rsp) s.vg.gpr
-  wr : u.vg.wr = ⟨s.vg.gpr .rsp - 48, 56⟩ :: rest
+  wr : u.vg.wr = ⟨s.vg.gpr .rsp - 48, n + 48⟩ :: rest
   rd : u.vg.rd = s.vg.rd
   sym : u.vg.syms = s.vg.syms
   lo : u.lo = s.lo
 
 set_option linter.unusedSimpArgs false
 
-theorem pushes_run {s : S} {rest : List Region} (hw : s.vg.wr = ⟨s.vg.gpr .rsp, 8⟩ :: rest)
+theorem pushes_run {s : S} {n : Nat} {rest : List Region} (hw : s.vg.wr = ⟨s.vg.gpr .rsp, n⟩ :: rest)
     (hl : s.lo.toNat + 48 ≤ (s.vg.gpr .rsp).toNat) :
-    ∃ u, Runs pushes s u ∧ Pushed s u rest := by
+    ∃ u, Runs pushes s u ∧ Pushed s u n rest := by
   apply runs_of_eq
   · rw [execBlock_acc]
     rw [show pushes = [.vg (.mov .rax (.reg .rsp)), .push .rbx, .push .rbp, .push .r12, .push .r13,
       .push .r14, .push .r15] from rfl, execAcc_cons, Rind.X86_64.exec, VG.X86_64.exec]
     simp only [readSrc, Option.map_some, Option.bind_some]
-    rw [execAcc_cons, push_of (rest := rest) (n := 8), execAcc_cons, push_of (rest := rest) (n := 16),
-      execAcc_cons, push_of (rest := rest) (n := 24), execAcc_cons, push_of (rest := rest) (n := 32),
-      execAcc_cons, push_of (rest := rest) (n := 40), execAcc_cons, push_of (rest := rest) (n := 48)]
+    rw [execAcc_cons, push_of (rest := rest) (n := n), execAcc_cons, push_of (rest := rest) (n := n + 8),
+      execAcc_cons, push_of (rest := rest) (n := n + 16), execAcc_cons, push_of (rest := rest) (n := n + 24),
+      execAcc_cons, push_of (rest := rest) (n := n + 32), execAcc_cons, push_of (rest := rest) (n := n + 40)]
     · rfl
     all_goals
       simp -implicitDefEqProofs only [gpr_setMem, wr_setMem, gpr_grow, wr_grow, gpr_setReg,
@@ -82,14 +83,14 @@ def limit (p : Path) (s : S) := s.vg.gpr .rsi + (s.vg.gpr .rdx <<< 4) * BitVec.o
 
 def reserve (p : Path) := ((prologue p).drop 7).take 4
 
-structure Reserved (p : Path) (s u : S) (rest : List Region) : Prop where
+structure Reserved (p : Path) (s u : S) (n : Nat) (rest : List Region) : Prop where
   sp : u.vg.gpr .rsp = bottom p (s.vg.gpr .rsp)
   ax : u.vg.gpr .rax = s.vg.gpr .rsp
   di : u.vg.gpr .rdi = s.vg.gpr .rdi
   si : u.vg.gpr .rsi = s.vg.gpr .rsi
   dx : u.vg.gpr .rdx = limit p s
   mem : u.vg.mem = saved s.vg.mem (s.vg.gpr .rsp) s.vg.gpr
-  wr : u.vg.wr = claimed (s.vg.gpr .rsp) (bottom p (s.vg.gpr .rsp)) :: rest
+  wr : u.vg.wr = claimed n (s.vg.gpr .rsp) (bottom p (s.vg.gpr .rsp)) :: rest
   rd : u.vg.rd = s.vg.rd
   sym : u.vg.syms = s.vg.syms
   lo : u.lo = s.lo
@@ -103,9 +104,9 @@ local macro "reserve_simp" "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
     reduceCtorEq, and_self, or_true, true_or, ↓reduceIte, show (1 ≤ 4 ∧ 4 ≤ 63) from by decide,
     show BitVec.ofInt 64 0 = 0 from rfl, add_zero'])
 
-theorem reserve_run {p : Path} {s u : S} {rest : List Region} (h : Pushed s u rest)
+theorem reserve_run {p : Path} {s u : S} {n : Nat} {rest : List Region} (h : Pushed s u n rest)
     (hs : Space p s.lo (s.vg.gpr .rsp) (bottom p (s.vg.gpr .rsp))) :
-    ∃ v, Runs (reserve p) u v ∧ Reserved p s v rest := by
+    ∃ v, Runs (reserve p) u v ∧ Reserved p s v n rest := by
   have lo := hs.low
   have sz := hs.size
   have le := (round_down (unaligned p (s.vg.gpr .rsp))).1
@@ -116,22 +117,22 @@ theorem reserve_run {p : Path} {s u : S} {rest : List Region} (h : Pushed s u re
     rw [unaligned, ext, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_sub,
       show (48 : Addr).toNat = 48 from rfl]
     omega
-  let n := 56 + ((s.vg.gpr .rsp - 48).toNat - (unaligned p (s.vg.gpr .rsp)).toNat)
+  let m := n + 48 + ((s.vg.gpr .rsp - 48).toNat - (unaligned p (s.vg.gpr .rsp)).toNat)
   apply runs_of_eq
   · rw [execBlock_acc]
     reserve_simp [h.sp]
-    rw [moveSp_down (n := 56) (rest := rest)]
+    rw [moveSp_down (n := n + 48) (rest := rest)]
     · reserve_simp [h.sp]
-      rw [moveSp_down (n := n) (rest := rest)]
+      rw [moveSp_down (n := m) (rest := rest)]
       · rfl
       · reserve_simp [h.sp]; rfl
       · reserve_simp [h.sp, h.lo]; exact ⟨lo, le⟩
     · reserve_simp [h.sp, h.wr]
     · reserve_simp [h.sp, h.lo]; exact ⟨lo.trans le, sub⟩
   · constructor <;> reserve_simp [h.sp, h.ax, h.di, h.si, h.dx, h.mem, h.rd, h.sym, h.lo,
-      limit, bottom, unaligned, claimed, n]
+      limit, bottom, unaligned, claimed, m]
     simp only [List.cons.injEq, Region.mk.injEq, true_and, and_true]
-    change 56 + ((s.vg.gpr .rsp - 48).toNat - (unaligned p (s.vg.gpr .rsp)).toNat) +
+    change n + 48 + ((s.vg.gpr .rsp - 48).toNat - (unaligned p (s.vg.gpr .rsp)).toNat) +
       ((unaligned p (s.vg.gpr .rsp)).toNat - (bottom p (s.vg.gpr .rsp)).toNat) = _
     have e : (s.vg.gpr .rsp - 48).toNat + 48 = (s.vg.gpr .rsp).toNat := by bv_omega
     unfold bottom unaligned at *

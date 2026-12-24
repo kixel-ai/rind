@@ -14,7 +14,8 @@ encoding, whether it encodes the key's scalar times G. x86_64 checks an
 uncompressed encoding without encoding its own: it parses the point and
 compares it with the generator multiplication's Jacobian result,
 `P256Base.jac_base_multiply_spec`, scaled by that result's z, and stores the
-encoding it checked as the key's.
+encoding it checked as the key's, which the key's invariant allows as it
+encodes the scalar times G.
 -/
 
 namespace rind.x86_64
@@ -106,37 +107,23 @@ theorem public_key_is_uncompressed_spec (h : Runs) (k : mid.p256.StaticPrivateKe
     jacobian_matches _ _ _ _ _ (x, y) hX hY hP, ← hpk.2.2]
   simp [hl]
 
-/-- The checked encoding occupies the first 65 bytes of the cached point. -/
-theorem key_check_build_spec (enc : Slice U8) (hl : enc.length = 65) :
+/-- The build of the cached public key from an encoding that matched it: that
+encoding, in the first 65 bytes. -/
+theorem key_check_build_spec (d : Nat) (enc : Slice U8) (hl : enc.length = 65)
+    (henc : p256PublicKey d enc.val) :
     high.ecdsa.SigningKey.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-      P256C enc () ⦃ ep => ep.len.val = 65 ∧ ep.bytes.val.take 65 = enc.val ⦄ := by
+      P256C enc () ⦃ ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
   unfold high.ecdsa.SigningKey.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
     high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default
   step*
   have hel : enc.val.length = 65 := hl
   refine ⟨by simpa [Slice.len_val] using hl, ?_⟩
+  convert henc
   rw [s_post2, s1_post]
   simp [List.setSlice!, Array.repeat, hel, List.take_of_length_le (show enc.val.length ≤ 65 from hel.le)]
 
-/-- Storing a checked encoding preserves the signing key invariant. -/
-theorem key_check_keeps (key : P256SigningKey) (d : Nat)
-    (hs : SigningKeyOf key d) (enc : Slice U8) (hl : enc.length = 65) (h4 : enc.val.head? = some 4#u8)
-    (hq : p256Pow p256G d = some (x962Coords enc.val)) (c' : low.generic.reuse_cache.ReuseCache high.ecdsa.EncodedPoint)
-    (hc' : rind.reuseCache.GetOrBuildNowLeaves
-      (high.ecdsa.SigningKey.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P256C)
-      key.public_key enc c') :
-    SigningKeyOf { key with public_key := c' } d :=
-  ⟨hs.1, hs.2.1, hs.2.2.1, by
-    refine rind.reuseCache.get_or_build_now_leaves_owns _ _ _ _ _ hs.2.2.2 ?_ hc'
-    intro v hv
-    have h := key_check_build_spec enc hl
-    dsimp only [high.ecdsa.SigningKey.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint] at hv
-    rw [hv, WP.spec_ok] at h
-    rw [h.2]
-    exact ⟨h.1, hl, h4, hq⟩⟩
-
-theorem is_public_key_of (h : Runs) (key : P256SigningKey) (enc : Slice U8)
-    (hk0 : 0 < scNat key.private_key.scalar) (hk : scNat key.private_key.scalar < n256) (Post : Bool → Prop)
+theorem is_public_key_of (h : Runs) (key : P256SigningKey) (enc : Slice U8) (d : Nat)
+    (hs : SigningKeyOf key d) (Post : Bool → Prop)
     (hsec1 : (do
       let ep ← high.ecdsa.SigningKey.public_key_uncompressed P256C key
       let s ← high.ecdsa.EncodedPoint.Insts.CoreConvertAsRefSliceU8.as_ref ep
@@ -145,6 +132,7 @@ theorem is_public_key_of (h : Runs) (key : P256SigningKey) (enc : Slice U8)
       (m = true ↔ enc.length = 65 ∧
         p256Pow p256G (scNat key.private_key.scalar) = some (x962Coords enc.val)) → Post m) :
     high.ecdsa.SigningKey.is_public_key P256C key enc ⦃ Post ⦄ := by
+  obtain ⟨hsd, hd0, hd, hown⟩ := hs
   unfold high.ecdsa.SigningKey.is_public_key
   step as ⟨e, he⟩
   split
@@ -160,14 +148,15 @@ theorem is_public_key_of (h : Runs) (key : P256SigningKey) (enc : Slice U8)
   have h4 : enc.val.head? = some 4#u8 := by
     rw [hct, List.head?_cons, ← hi4, hi]; simp [hct]
   simp only [mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.public_key_is_uncompressed]
-  step with public_key_is_uncompressed_spec h key.private_key hk0 hk enc h4 as ⟨m, hm⟩
+  step with public_key_is_uncompressed_spec h key.private_key (hsd ▸ hd0) (hsd ▸ hd) enc h4 as ⟨m, hm⟩
   cases m
   · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
     exact hfast false h4 hm
   · simp only [↓reduceIte]
-    step with rind.reuseCache.get_or_build_now_returns
+    obtain ⟨hl, hq⟩ := hm.mp rfl
+    step with hown.get_or_build_now
       (high.ecdsa.SigningKey.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P256C)
-      key.public_key enc (WP.spec_mono (key_check_build_spec enc (hm.mp rfl).1) fun _ _ => trivial)
+      enc (key_check_build_spec _ enc hl ⟨hl, h4, hq⟩)
     exact hfast true h4 hm
 
 end P256

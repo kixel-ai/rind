@@ -75,7 +75,6 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Portable/Compare.lean",
-        "proofs/Rind/ReuseCache.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/HkdfExpand.lean",
         "proofs/Rind/X86_64/KemModel.lean",

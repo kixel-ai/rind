@@ -1,11 +1,6 @@
 module
 public import Rind.Portable.Types
-public import Rind.ReuseCache
-@[expose] public section
+public import Rind.ReuseCache.Funs
 
-namespace rind.portable
-
-/-- The expansion cache uses the same quoted Rust model on every target. -/
-abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
-
-end rind.portable
+/-! The expansion's `ReuseCache` comes from its own translation, which every
+target shares. -/

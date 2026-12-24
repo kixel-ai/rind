@@ -319,9 +319,9 @@ theorem from_bytes_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public
     (hB : IsBytes P.utilByteArrayPublicKeyInst) (bytes : Slice U8) :
     mid.mldsa.PublicKey.from_bytes P bytes ⦃ r =>
       (bytes.length = n.val → ∃ key, r = .Ok key ∧ key.bytes.val = bytes.val ∧
-        bv key.key.tr.val = pkTr (bv bytes.val) ∧ ∀ b, rind.reuseCache.Owns key.key.expanded b) ∧
+        bv key.key.tr.val = pkTr (bv bytes.val) ∧ Owned P key.key.expanded key.bytes.to_slice) ∧
       (bytes.length ≠ n.val → r = .Err (.KeyRejected .WrongLength)) ⦄ := by
-  obtain ⟨c, hc, hco⟩ := MlDsaVerify.expansion_cache_new
+  obtain ⟨c, hc, hco⟩ := Owned.new
   unfold mid.mldsa.PublicKey.from_bytes
   simp only [utilByteArrayInst_publicKey, hB.zeroed, hB.as_ref, hB.as_mut,
     Array.Insts.CoreConvertAsRefSlice, Array.Insts.CoreConvertAsRefSlice.as_ref,
@@ -348,7 +348,7 @@ theorem from_bytes_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public
     subst s2
     step with tr_spec h hent bytes as ⟨t, ht⟩
     simp only [mid.mldsa.PublicKey.with_tr, mid.mldsa.VerifyingKey.new, hc, bind_ok, WP.spec_ok]
-    refine ⟨fun _ => ⟨_, rfl, ?_, ht, hco⟩, fun h' => absurd hl h'⟩
+    refine ⟨fun _ => ⟨_, rfl, ?_, ht, hco _ _⟩, fun h' => absurd hl h'⟩
     simp [Slice.length] at hl
     simp [hl]
 
@@ -359,7 +359,7 @@ theorem new_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e
     high.signature.ml_dsa.PublicKey.new P bytes ⦃ r =>
       (bytes.length = n.val → ∃ key : mid.mldsa.PublicKey X (Std.Array U8 n) SK Sig,
         r = .Ok key ∧ key.bytes.val = bytes.val ∧ bv key.key.tr.val = pkTr (bv bytes.val) ∧
-        ∀ b, rind.reuseCache.Owns key.key.expanded b) ∧
+        Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) ∧
       (bytes.length ≠ n.val → r = .Err (.KeyRejected .WrongLength)) ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.new
   step with from_bytes_spec h hent _ hB bytes as ⟨r, hr1, hr2⟩

@@ -7,17 +7,6 @@
 mod cpu;
 #[path = "../../../rind/src/low/generic/poly1305_32_words.rs"]
 mod poly1305_32_words;
-#[cfg_attr(
-    test,
-    expect(
-        unexpected_cfgs,
-        reason = "rind's coverage cfg, on the file's own tests"
-    )
-)]
-#[path = "../../../rind/src/low/generic/reuse_cache.rs"]
-mod reuse_cache;
-
-pub(crate) use reuse_cache::ReuseCache;
 
 pub(crate) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     cpu::ct_compare_bytes(a, b)

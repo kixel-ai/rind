@@ -86,8 +86,8 @@ own return, by the condition a callee's meets: the text runs to its end, and the
 program holds a `ret` there (`Whole`). From a machine whose stack holds the
 caller's address where the routine may not write (`Called`), every Kraken run
 reaches that address with `rsp` above it. `Returns` extends `Grounded` with this,
-and `ObliviousCall` is the leakage claim for the whole call. The integer SHA-1
-blocks have both.
+and `ObliviousCall` is the leakage claim for the whole call. The 18 bound
+routines that are functions have both.
 
 `Text.link` is rind's own model of an assembler and a linker, so the encoding
 check tests it. It takes the bytes `admin/prove bytes` compares with rind's
@@ -104,8 +104,10 @@ radix conversions, the four-way Keccak permutation, the transposes that read
 four and eight SHA3 digests, the integer SHA-1 blocks, the scalar SHA-256 and
 SHA-512 blocks, the eight-way SHA-256 block and ten vpaes routines. Those are
 the table preheat, the schedule's transform and mangle, the three round cores,
-and the one-block, CTR and CBC entries, which call the others. Every proof but
-SHA-1's ends where the routine's return starts. That return, `Enters` at each
+and the one-block, CTR and CBC entries, which call the others. Every proof goes
+through the routine's return but those of the six `asm!` blocks, which have
+none: the comparisons, the Keccak permutation, the transposes and the
+eight-way SHA-256 block. `Enters` at each
 caller, the wrapper and the specification each contract states are separate
 obligations. The vpaes specifications also rest on the `bv_decide` certificates
 `admin/check-bv-lrat` rechecks
