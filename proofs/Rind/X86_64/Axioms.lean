@@ -3,6 +3,7 @@ import Rind.HypothesisWitness
 public import Rind.X86_64.ChaCha20Poly1305Audit
 public import Rind.X86_64.ChaCha20Audit
 public import Rind.X86_64.VgHmacAudit
+public import Rind.X86_64.VgAesKeyAudit
 public import Rind.X86_64.P384SignatureAudit
 public import Rind.X86_64.Sha2Audit
 import all Rind.FunsExternal
@@ -152,6 +153,7 @@ public import Rind.X86_64.VgPoly1305Ct
 public import Rind.X86_64.VgChaCha20Poly1305Ct
 public import Rind.X86_64.VgCurve25519Ct
 public import Rind.X86_64.VgHmacCt
+public import Rind.X86_64.VgAesKeyCt
 public import Rind.X86_64.VgP384Ct
 public import Rind.X86_64.VgRsaCt
 public import Rind.X86_64.MlKemCbd
