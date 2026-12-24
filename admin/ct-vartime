@@ -101,18 +101,19 @@
 # branch on none of those. What the others branch on, `[[branches]]` in
 # `admin/ct-vartime.toml` lists for each row, with why it is public, and any
 # difference from that fails. Each row must find the planted branch too. The
-# list is what a person must get right: it names arguments, but only counts
-# the branches on loaded values, so one on a secret that took the place of
-# another would pass. The rows read no function outside KERNELS, no address
-# computed from a secret, and nothing rind's callers compile, and they build
-# a codegen unit for each module, so a default release build inlines
-# differently.
+# list is what a person must get right. It names each argument, and each branch
+# on a loaded value by its source line, so one on a secret cannot take the
+# place of another unless LLVM gives both one line, or gives it none, where
+# llvm-objdump shows the line before it. The rows read no function outside
+# KERNELS, no address computed from a secret, and nothing rind's callers
+# compile, and they build line tables and a codegen unit for each module, so a
+# default release build inlines differently.
 # `admin/ct-vartime-test` checks these proofs on fixtures.
 #
 # Run it as `sh/subshell.sh ct-vartime -- admin/ct-vartime`, whose shell has
 # llvm-objdump and each target's standard library.
 
-import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tomllib, typing
+import bisect, collections, concurrent.futures, functools, json, multiprocessing, os, re, subprocess, sys, tomllib, typing
 
 TARGETS = [
     "x86_64-unknown-linux-gnu",
@@ -167,8 +168,9 @@ BACKENDS = {
     # rustc splits a crate into 16 units, merging modules by their size, so
     # an edit to one module changes what LLVM inlines in others, and with it
     # what `admin/ct-vartime.toml` lists. With a unit for each module, only
-    # an edit to a function or what it inlines does.
-    "kernels": ["-Ccodegen-units=256"],
+    # an edit to a function or what it inlines does. The line tables name the
+    # branches it lists.
+    "kernels": ["-Ccodegen-units=256", "-Cdebuginfo=line-tables-only"],
 }
 
 # Instructions whose latency may depend on their operands: integer division,
@@ -435,9 +437,10 @@ SECRET_BRANCH = "rind::low::vartime_planted::planted_secret_branch"
 PANICS = re.compile(r".*(panic|_fail(ed)?$|handle_alloc_error|capacity_overflow|raw_vec::handle_error)")
 
 # The functions whose conditional branches `check_kernels` reads, by what
-# their names begin with, less NOT_KERNELS': rind's arithmetic, ciphers, and table selects, ML-KEM's re-encryption, comparison, and implicit
-# rejection, AES's key expansion and key wrap's rounds, and the crate behind
-# Ed25519 and X25519.
+# their names begin with, less NOT_KERNELS': rind's arithmetic, ciphers, and
+# table selects, ML-KEM's re-encryption, comparison, and implicit rejection,
+# AES's key expansion and key wrap's rounds, and the crate behind Ed25519 and
+# X25519.
 KERNELS = (
     "rind::low::", "curve25519_dalek::", "rind::mid::mlkem::Coeffs<", "rind::mid::mlkem::DecapKey<",
     "rind::mid::mlkem::Decoded<", "rind::mid::aes_kw::unwrap_blocks", "rind::mid::aes_kw::wrap_blocks",
@@ -482,6 +485,7 @@ MEMBER = re.compile(r"^(.*)\((.+)\):\s+file format")
 SECTION = re.compile(r"^Disassembly of section (.+):$")
 LABEL = re.compile(r"^([0-9a-f]+) <(.+)>:$")
 INSN = re.compile(r"^\s+([0-9a-f]+):\s+(.*)$")
+LINE = re.compile(r"^; (.+):(\d+)$")
 RELOCS = re.compile(r"^RELOCATION RECORDS FOR \[(.+)\]:$")
 RELOC = re.compile(r"^([0-9a-f]+) (\S+)\s+(\S+?)(?:([+-]0x[0-9a-f]+))?$")
 # ELFv2's local entry offset, as in `0x60`, may follow a symbol's size.
@@ -557,7 +561,7 @@ class Objects:
     """The sections of every object file in some archives, with their
     instructions and relocations, keyed by (member, section)."""
 
-    def __init__(self, tool, arch, archives):
+    def __init__(self, tool, arch, archives, lines=False):
         args = [tool, *archives]
         # Archives hold metadata members too, which llvm-objdump warns of.
         quiet = dict(stderr=subprocess.DEVNULL)
@@ -630,10 +634,17 @@ class Objects:
         # triple decodes.
         if arch == "armv5te":
             syntax += ["--triple=armv7-unknown-linux-gnueabihf"]
-        section = None
+        # With `lines`, each instruction's source line, as its path and number.
+        self.lines = {}
+        if lines:
+            syntax += ["--line-numbers"]
+        section = at = None
         for line in run([*args, "-d", "--no-show-raw-insn", *syntax], **quiet).splitlines():
             if m := MEMBER.match(line):
                 member = m[1].rsplit("/", 1)[-1] + "(" + m[2] + ")"
+                at = None
+            elif m := LINE.match(line):
+                at = m[1], int(m[2])
             elif m := SECTION.match(line):
                 section = (member, m[1])
             elif m := LABEL.match(line):
@@ -648,6 +659,8 @@ class Objects:
                     words.pop(0)
                 mnemonic = words[0] if words else ""
                 self.insns[section].append((int(m[1], 16), mnemonic, " ".join(words[1:])))
+                if at:
+                    self.lines[(section, int(m[1], 16))] = at
 
     def name(self, name):
         return self.names.get(name, name)
@@ -929,10 +942,24 @@ def scan(objects, starts, pattern, helpers=None, barrier=None):
     return findings, {f: path(n) for f, n in paths.items()}, set(parent), followed, switched
 
 
+def tally(counts):
+    return ["{} x{}".format(what, n) if n > 1 else what for what, n in sorted(counts.items())]
+
+
 def describe(counts):
-    return ", ".join(
-        "{} x{}".format(what, n) if n > 1 else what for what, n in sorted(counts.items())
-    )
+    return ", ".join(tally(counts))
+
+
+@functools.cache
+def source(path, number):
+    """How `admin/ct-vartime.toml` names a source line: rind's by its file and
+    text, which an edit elsewhere in the file leaves as it was, and a
+    dependency's, which only its update moves, by its file and number."""
+    path = os.path.normpath(path)
+    if m := re.search(r"(?:^|/)rind/src/(.+)", path):
+        with open("rind/src/" + m[1], encoding="utf-8") as f:
+            return "{}: {}".format(m[1], f.read().splitlines()[number - 1].strip())
+    return "{}:{}".format(re.sub(r".*/(library|registry/src/[^/]+)/", "", path), number)
 
 
 ARM_CONDS = ("eq", "ne", "hs", "cs", "lo", "cc", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al")
@@ -2074,33 +2101,35 @@ class Isa(typing.NamedTuple):
     slot: str
     # Whether an instruction branches, or jumps where it cannot be followed.
     branches: typing.Callable
+    # How many of `translate`'s offsets one of the target's spans.
+    step: int
 
 
 THUMB1 = Isa(
     lambda insns, leaves: thumb1_as_riscv(insns), {"r{}".format(n): "a{}".format(n) for n in range(4)}, "[sp, #{}]",
     lambda mnemonic, operands: (
         mnemonic in T1_BRANCH or operands.startswith("pc,") or (mnemonic == "bx" and operands != "lr")
-    ),
+    ), 64,
 )
 RISCV = Isa(
     riscv_framed, {"a{}".format(n): "a{}".format(n) for n in range(8)}, "{}(sp)",
     lambda mnemonic, operands: (
         RV_BRANCH.fullmatch(mnemonic) or mnemonic in {"jr", "c.jr"}
         or (mnemonic == "jalr" and operands.startswith("zero,"))
-    ),
+    ), 1,
 )
 # How to read each `+kernels` row, by the first part of its triple.
 KERNEL_ISA = {"thumbv6m": THUMB1, "riscv32imac": RISCV}
 
 
-def branches_on(insns, isa=THUMB1, leaves=()):
+def branches_on(insns, isa=THUMB1, leaves=(), line=hex):
     """What a function's conditional branches may depend on, as
     `admin/ct-vartime.toml` lists it: each argument, as `r1` or `a1` or, by
-    its offset on the stack at entry, `[sp, #4]` or `4(sp)`, then how many
-    branches depend on what it loads or a call returns. Empty if on none."""
+    its offset on the stack at entry, `[sp, #4]` or `4(sp)`, then each branch
+    on what it loads or a call returns, by the `line` its offset gives."""
     # Nothing to read, unless it jumps through a register, which is unproven.
     if not any(isa.branches(mnemonic, operands) for _, mnemonic, operands in insns):
-        return ""
+        return []
     rv = isa.translate(insns, leaves)
     read = {int(m[1]) // 4 * 4 for _, _, operands in rv if (m := re.search(r"(?<!-)\b(\d+)\(sp\)", operands))}
     arguments = {name: {reg} for name, reg in isa.arguments.items()}
@@ -2111,7 +2140,7 @@ def branches_on(insns, isa=THUMB1, leaves=()):
 
     every = depends(())
     if not every:
-        return ""
+        return []
     loaded = depends(arguments.values())
     if len(every) == len(loaded):
         on = []
@@ -2120,7 +2149,7 @@ def branches_on(insns, isa=THUMB1, leaves=()):
         # Two that only together matter.
         if depends(arguments[name] for name in on) != loaded:
             raise Unproven("branches on arguments the branch proof cannot tell apart")
-    return ", ".join(on + ["{} loaded".format(len(loaded))] * bool(loaded))
+    return on + tally(collections.Counter(line(off) for off in {off // isa.step for off in loaded}))
 
 
 def section_spans(objects, node):
@@ -2388,9 +2417,14 @@ def check_kernels(objects, reached, listed, isa=THUMB1):
     planted = None
     for node in sorted(reached):
         leaves = leaving(objects, node)
+
+        def line(offset, node=node):
+            at = objects.lines.get((node, offset))
+            return source(*at) if at else "no source line"
+
         for _, function, body in section_spans(objects, node):
             if function == SECRET_BRANCH:
-                planted = branches_on(body, isa, leaves)
+                planted = branches_on(body, isa, leaves, line)
             plain = function.lstrip("<&")
             kernel = next((name for name in KERNELS if plain.startswith(name)), None)
             if kernel is None or NOT_KERNELS.match(plain):
@@ -2399,20 +2433,19 @@ def check_kernels(objects, reached, listed, isa=THUMB1):
             entry = listed_entry(listed, function)
             matched.add(entry)
             try:
-                found = branches_on(body, isa, leaves)
+                found = branches_on(body, isa, leaves, line)
             except Unproven as e:
                 lines.append("FAIL {}: {}".format(function, e))
                 failed = True
                 continue
-            if found == (listed[entry] if entry else ""):
+            public = listed[entry] if entry else []
+            if found == public:
                 counts["listed" if entry else "clean"] += 1
-            elif entry:
-                lines.append("FAIL {}: branches on {}, but listed as branching on {}".format(
-                    function, found or "nothing", listed[entry]))
-                failed = True
-            else:
-                lines.append("FAIL {}: branches on {}".format(function, found))
-                failed = True
+                continue
+            lines.append("FAIL {}: does not branch on just what is listed".format(function))
+            lines += ["       branches on " + on for on in found if on not in public]
+            lines += ["       listed, but does not branch on " + on for on in public if on not in found]
+            failed = True
     if not planted:
         lines.append("FAIL {}: planted secret branch was not found".format(SECRET_BRANCH))
         failed = True
@@ -2424,7 +2457,7 @@ def check_kernels(objects, reached, listed, isa=THUMB1):
         lines.append("FAIL {}: listed as branching, but not found".format(function))
         failed = True
     if not failed:
-        lines.append("ok   planted {}: {}".format(SECRET_BRANCH, planted))
+        lines.append("ok   planted {}: {}".format(SECRET_BRANCH, ", ".join(planted)))
         lines.append("ok   {} kernels: {} branch on no argument or loaded value, {} on those listed".format(
             sum(counts[name] for name in KERNELS), counts["clean"], counts["listed"]))
     return lines, failed
@@ -2446,7 +2479,7 @@ def check(tool, target, rind, others, public, branches):
     """Scans one target: its report's lines, and whether it failed."""
     arch = target.split("-")[0]
     arch = ARCH.get(arch, arch)
-    objects = Objects(tool, arch, rind + others)
+    objects = Objects(tool, arch, rind + others, lines=target.endswith("+kernels"))
     if target.endswith("+mul16"):
         return check_mul16(objects, target)
     if target.endswith("+branch"):
@@ -2543,8 +2576,11 @@ def main():
         if not entry.get("why") or not rows or set(rows) - set(branches):
             sys.exit("ct-vartime: bad entry in branches")
         for target, functions in rows.items():
-            if not functions or not all(functions.values()) or set(functions) & set(branches[target]):
+            if not functions or set(functions) & set(branches[target]):
                 sys.exit("ct-vartime: bad entry in branches for {}".format(target))
+            for function, on in functions.items():
+                if not on or not isinstance(on, list) or not all(isinstance(what, str) for what in on):
+                    sys.exit("ct-vartime: bad entry in branches for {}".format(function))
             branches[target].update(functions)
 
     for arch, (refused, allowed) in SAMPLES.items():

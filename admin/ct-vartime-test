@@ -595,10 +595,10 @@ class Mul16(unittest.TestCase):
             0x10: b 0x4
             0x12: pop {r4, pc}
         """
-        assert cv.branches_on(fixture_insns(loop % "r1")) == "r1"
-        assert cv.branches_on(fixture_insns(loop % "r3")) == "r1, r3, [sp, #0]"
-        assert cv.branches_on(fixture_insns(loop % "r4")) == "r1, 1 loaded"
-        assert cv.branches_on(fixture_insns("0x0: ldr r0, [r0]\n0x2: bx lr")) == ""
+        assert cv.branches_on(fixture_insns(loop % "r1")) == ["r1"]
+        assert cv.branches_on(fixture_insns(loop % "r3")) == ["r1", "r3", "[sp, #0]"]
+        assert cv.branches_on(fixture_insns(loop % "r4")) == ["r1", "0xc"]
+        assert cv.branches_on(fixture_insns("0x0: ldr r0, [r0]\n0x2: bx lr")) == []
         # The same of RISC-V, whose ninth argument is the first on the stack.
         riscv = """
             0x00: addi sp, sp, -0x10
@@ -611,17 +611,17 @@ class Mul16(unittest.TestCase):
             0x20: addi sp, sp, 0x10
             0x24: ret
         """
-        for tested, on in (("a1", "a1"), ("a3", "a1, a3, 4(sp)"), ("a4", "a1, 1 loaded")):
+        for tested, on in (("a1", ["a1"]), ("a3", ["a1", "a3", "4(sp)"]), ("a4", ["a1", "0x10"])):
             assert cv.branches_on(fixture_insns(riscv % tested), cv.RISCV) == on, tested
-        assert cv.branches_on(fixture_insns("0x0: lw a0, 0(a0)\n0x4: ret"), cv.RISCV) == ""
-        assert cv.branches_on(fixture_insns("0x0: auipc t1, 0x0\n0x4: jr t1 <f>"), cv.RISCV, {0}) == ""
+        assert cv.branches_on(fixture_insns("0x0: lw a0, 0(a0)\n0x4: ret"), cv.RISCV) == []
+        assert cv.branches_on(fixture_insns("0x0: auipc t1, 0x0\n0x4: jr t1 <f>"), cv.RISCV, {0}) == []
         with self.assertRaisesRegex(cv.Unproven, "^jumps indirectly at `jr a5`$"):
             cv.branches_on(fixture_insns("0x0: jr a5"), cv.RISCV)
         clean = "ldr r1, [r0]\nbx lr"
         kernel = "rind::low::generic::bignum::bignum_ctz"
         planted = "0x0: ldr r2, [r0]\n0x2: lsls r2, r2, #0x1f\n0x4: beq 0x6\n0x6: bx lr"
 
-        def check(body, listed, bodies=None):
+        def check(body, listed, bodies=None, lines=None):
             names = [name + "f" if name.endswith("::") else name for name in cv.KERNELS]
             names = [name + "P>>::decaps_rind" if name.endswith("<") else name for name in names]
             bodies = {**dict.fromkeys(names, clean), cv.SECRET_BRANCH: planted, kernel: body, **(bodies or {})}
@@ -630,22 +630,38 @@ class Mul16(unittest.TestCase):
             nodes = {name: ("a.o", ".text." + name) for name in bodies if bodies[name]}
             o.labels = {node: [(0, name)] for name, node in nodes.items()}
             o.insns = {node: fixture_insns(bodies[name]) for name, node in nodes.items()}
+            o.lines = {(nodes[kernel], at): ("core/src/f.rs", number) for at, number in (lines or {}).items()}
             lines, failed = cv.check_kernels(o, set(nodes.values()), listed)
             return "\n".join(lines), failed
 
         report, failed = check(clean, {})
         assert not failed and "ok   9 kernels: 9 branch on no argument or loaded value, 0 on" in report, report
-        report, failed = check(loop % "r1", {kernel: "r1"})
+        report, failed = check(loop % "r1", {kernel: ["r1"]})
         assert not failed and "8 branch on no argument or loaded value, 1 on" in report, report
         report, failed = check(loop % "r1", {})
-        assert failed and "FAIL {}: branches on r1".format(kernel) in report, report
+        assert failed and "FAIL {}: does not branch on just".format(kernel) in report, report
+        assert "       branches on r1" in report, report
         # A branch on a loaded value, beside those listed.
-        report, failed = check(loop % "r4", {kernel: "r1"})
-        assert failed and "branches on r1, 1 loaded, but listed as branching on r1" in report, report
+        report, failed = check(loop % "r4", {kernel: ["r1"]}, lines={0xc: 7})
+        assert failed and "       branches on core/src/f.rs:7" in report, report
+        listed = {kernel: ["r1", "core/src/f.rs:7"]}
+        report, failed = check(loop % "r4", listed, lines={0xc: 7})
+        assert not failed, report
+        # One that takes the place of a listed one, or whose line is unknown.
+        report, failed = check(loop % "r4", listed, lines={0xc: 8})
+        assert failed and "       branches on core/src/f.rs:8" in report, report
+        assert "       listed, but does not branch on core/src/f.rs:7" in report, report
+        report, failed = check(loop % "r4", listed)
+        assert failed and "       branches on no source line" in report, report
+        # Two branches on one line are not one.
+        twice = loop % "r4" + "\n0x14: ldr r4, [r0]\n0x16: cmp r4, #0x0\n0x18: beq 0x12"
+        twice = twice.replace("0x12: pop {r4, pc}", "0x12: b 0x14") + "\n0x1a: pop {r4, pc}"
+        report, failed = check(twice, listed, lines={0xc: 7, 0x18: 7})
+        assert failed and "       branches on core/src/f.rs:7 x2" in report, report
         # An entry for what no longer branches, or is not there.
-        report, failed = check(clean, {kernel: "r1"})
-        assert failed and "branches on nothing, but listed as branching on r1" in report, report
-        report, failed = check(clean, {"rind::low::gone": "r1"})
+        report, failed = check(clean, {kernel: ["r1"]})
+        assert failed and "       listed, but does not branch on r1" in report, report
+        report, failed = check(clean, {"rind::low::gone": ["r1"]})
         assert failed and "rind::low::gone: listed as branching, but not found" in report, report
         # What the proof cannot read, a group of kernels gone, or no planted
         # branch found.
