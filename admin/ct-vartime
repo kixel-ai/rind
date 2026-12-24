@@ -953,12 +953,16 @@ def describe(counts):
 @functools.cache
 def source(path, number):
     """How `admin/ct-vartime.toml` names a source line: rind's by its file and
-    text, which an edit elsewhere in the file leaves as it was, and a
-    dependency's, which only its update moves, by its file and number."""
+    text, which an edit elsewhere in the file leaves as it was, with which one
+    it is where the file repeats it, and a dependency's, which only its update
+    moves, by its file and number."""
     path = os.path.normpath(path)
     if m := re.search(r"(?:^|/)rind/src/(.+)", path):
         with open("rind/src/" + m[1], encoding="utf-8") as f:
-            return "{}: {}".format(m[1], f.read().splitlines()[number - 1].strip())
+            lines = [line.strip() for line in f]
+        text = lines[number - 1]
+        which = "#{}".format(lines[:number].count(text)) if lines.count(text) > 1 else ""
+        return "{}{}: {}".format(m[1], which, text)
     return "{}:{}".format(re.sub(r".*/(library|registry/src/[^/]+)/", "", path), number)
 
 

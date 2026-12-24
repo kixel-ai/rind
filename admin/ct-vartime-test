@@ -672,6 +672,18 @@ class Mul16(unittest.TestCase):
         report, failed = check(clean, {}, {cv.SECRET_BRANCH: clean})
         assert failed and "planted secret branch was not found" in report, report
 
+    def test_source(self):
+        """No two lines of a file share a name, so a branch cannot take the
+        place of one on another line that reads the same."""
+        path = os.path.join(HERE, "..", "rind", "src", "low", "generic", "p521.rs")
+        with open(path, encoding="utf-8") as f:
+            count = len(f.read().splitlines())
+        names = [cv.source("/x/" + "rind/src/low/generic/p521.rs", number) for number in range(1, count + 1)]
+        assert len(set(names)) == count
+        assert any(name.startswith("low/generic/p521.rs: ") for name in names)
+        assert any(name.startswith("low/generic/p521.rs#2: ") for name in names)
+        assert cv.source("/rustc/0/library/core/src/f.rs", 7) == "core/src/f.rs:7"
+
     def test_listed_entry(self):
         """A name in `admin/ct-vartime.toml` lists itself, and one ending in
         `*` every function its rest begins, the longest such winning."""

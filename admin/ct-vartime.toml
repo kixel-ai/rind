@@ -176,8 +176,9 @@ why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its co
 # though it is public, with why. Each lists the arguments it branches on, as
 # `r1` or `[sp, #4]` on ARMv6-M and `a1` or `4(sp)` on RISC-V, then each branch
 # on a value it loads from memory or a call returns, by its source line, and
-# ` x2` if two are on that line. rind's lines are named by their text, and a
-# dependency's by its number. A function that is not here branches on none, and
+# ` x2` if two are on that line. rind's lines are named by their text, after
+# `#2` for the second line of the file that reads so, and a dependency's by
+# its number. A function that is not here branches on none, and
 # one whose branches differ from what it lists fails.
 # LLVM gives a few of the branches no line, and llvm-objdump names the line
 # before them, such as `decrypt_lanes`'s `let b35 = b4 ^ b27;` for the end of
@@ -317,34 +318,34 @@ why = "Asserts that the modulus it is given is the curve's order, which is publi
     "r1",
     "r3",
     "[sp, #4]",
-    "low/generic/p256.rs: assert_eq!(m, N);",
+    "low/generic/p256.rs#2: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p256::bignum_modadd" = [
     "r1",
     "r3",
     "[sp, #4]",
     "[sp, #12]",
-    "low/generic/p256.rs: assert_eq!(m, N);",
+    "low/generic/p256.rs#3: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p256::bignum_montmul" = [
     "r1",
     "r3",
     "[sp, #4]",
     "[sp, #12]",
-    "low/generic/p256.rs: assert_eq!(m, N);",
+    "low/generic/p256.rs#1: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p384::bignum_demont" = [
     "r1",
     "r3",
     "[sp, #4]",
-    "low/generic/p384.rs: assert_eq!(m, N);",
+    "low/generic/p384.rs#2: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p384::bignum_modadd" = [
     "r1",
     "r3",
     "[sp, #4]",
     "[sp, #12]",
-    "low/generic/p384.rs: assert_eq!(m, N);",
+    "low/generic/p384.rs#3: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p384::bignum_modinv" = [
     "r3",
@@ -356,61 +357,61 @@ why = "Asserts that the modulus it is given is the curve's order, which is publi
     "r3",
     "[sp, #4]",
     "[sp, #12]",
-    "low/generic/p384.rs: assert_eq!(m, N);",
+    "low/generic/p384.rs#1: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p521::bignum_demont" = [
     "r1",
     "r3",
     "[sp, #4]",
-    "low/generic/p521.rs: assert_eq!(m, N);",
+    "low/generic/p521.rs#2: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p521::bignum_modadd" = [
     "r1",
     "r3",
     "[sp, #4]",
     "[sp, #12]",
-    "low/generic/p521.rs: assert_eq!(m, N);",
+    "low/generic/p521.rs#3: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p521::bignum_montmul" = [
     "r1",
     "r3",
     "[sp, #4]",
     "[sp, #12]",
-    "low/generic/p521.rs: assert_eq!(m, N);",
+    "low/generic/p521.rs#1: assert_eq!(m, N);",
 ]
 [branches."riscv32imac-unknown-none-elf+kernels"]
 "rind::low::generic::limb32::p256::bignum_demont" = [
     "a1",
     "a3",
     "a5",
-    "low/generic/p256.rs: assert_eq!(m, N);",
+    "low/generic/p256.rs#2: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p256::bignum_modadd" = [
     "a1",
     "a3",
     "a5",
     "a7",
-    "low/generic/p256.rs: assert_eq!(m, N);",
+    "low/generic/p256.rs#3: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p256::bignum_montmul" = [
     "a1",
     "a3",
     "a5",
     "a7",
-    "low/generic/p256.rs: assert_eq!(m, N);",
+    "low/generic/p256.rs#1: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p384::bignum_demont" = [
     "a1",
     "a3",
     "a5",
-    "low/generic/p384.rs: assert_eq!(m, N);",
+    "low/generic/p384.rs#2: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p384::bignum_modadd" = [
     "a1",
     "a3",
     "a5",
     "a7",
-    "low/generic/p384.rs: assert_eq!(m, N);",
+    "low/generic/p384.rs#3: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p384::bignum_modinv" = [
     "a3",
@@ -422,27 +423,27 @@ why = "Asserts that the modulus it is given is the curve's order, which is publi
     "a3",
     "a5",
     "a7",
-    "low/generic/p384.rs: assert_eq!(m, N);",
+    "low/generic/p384.rs#1: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p521::bignum_demont" = [
     "a1",
     "a3",
     "a5",
-    "low/generic/p521.rs: assert_eq!(m, N);",
+    "low/generic/p521.rs#2: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p521::bignum_modadd" = [
     "a1",
     "a3",
     "a5",
     "a7",
-    "low/generic/p521.rs: assert_eq!(m, N);",
+    "low/generic/p521.rs#3: assert_eq!(m, N);",
 ]
 "rind::low::generic::limb32::p521::bignum_montmul" = [
     "a1",
     "a3",
     "a5",
     "a7",
-    "low/generic/p521.rs: assert_eq!(m, N);",
+    "low/generic/p521.rs#1: assert_eq!(m, N);",
 ]
 
 [[branches]]
@@ -583,13 +584,13 @@ why = "Branches on the key's length, as its number of rounds, and on how many bl
 "<rind::low::portable::aes_nohw::Schedule>::decrypt_lanes::<1>" = [
     "r2",
     "core/src/iter/range.rs:900 x2",
-    "low/generic/aes_nohw.rs: let key = &self.keys[self.rounds];",
+    "low/generic/aes_nohw.rs#2: let key = &self.keys[self.rounds];",
 ]
 "<rind::low::portable::aes_nohw::Schedule>::encrypt_lanes::<1>" = [
     "r2",
     "core/src/iter/range.rs:900 x2",
+    "low/generic/aes_nohw.rs#1: let key = &self.keys[self.rounds];",
     "low/generic/aes_nohw.rs: let key = &self.keys[round];",
-    "low/generic/aes_nohw.rs: let key = &self.keys[self.rounds];",
 ]
 [branches."riscv32imac-unknown-none-elf+kernels"]
 "<rind::low::portable::aes_nohw::NohwKey>::schedule" = [
@@ -599,14 +600,14 @@ why = "Branches on the key's length, as its number of rounds, and on how many bl
 "<rind::low::portable::aes_nohw::Schedule>::decrypt_lanes::<1>" = [
     "a2",
     "core/src/iter/range.rs:900",
+    "low/generic/aes_nohw.rs#2: let key = &self.keys[self.rounds];",
     "low/generic/aes_nohw.rs: let b35 = b4 ^ b27;",
-    "low/generic/aes_nohw.rs: let key = &self.keys[self.rounds];",
 ]
 "<rind::low::portable::aes_nohw::Schedule>::encrypt_lanes::<1>" = [
     "a2",
     "core/src/iter/range.rs:900 x2",
+    "low/generic/aes_nohw.rs#1: let key = &self.keys[self.rounds];",
     "low/generic/aes_nohw.rs: let key = &self.keys[round];",
-    "low/generic/aes_nohw.rs: let key = &self.keys[self.rounds];",
 ]
 
 [[branches]]
@@ -654,11 +655,11 @@ why = "Branches on the lengths of the message and the additional data, on how ma
     "core/src/num/uint_macros.rs:1052 x3",
     "core/src/slice/index.rs:408",
     "core/src/slice/mod.rs:2157 x2",
+    "low/portable/mac_poly1305.rs#3: let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {",
     "low/portable/mac_poly1305.rs: if chunk_len <= 16u32.wrapping_sub(sz) {",
     "low/portable/mac_poly1305.rs: if chunk_len as u64 > 0xffffffffu64.wrapping_sub(total_len) {",
     "low/portable/mac_poly1305.rs: let ite: u32 = if (chunk_len.wrapping_sub(diff) as u64).wrapping_rem(16u32 as u64) x2",
     "low/portable/mac_poly1305.rs: let sz10: u32 = if total_len10.wrapping_rem(16u32 as u64) == 0u64 && total_len10 > 0u64",
-    "low/portable/mac_poly1305.rs: let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {",
     "low/portable/mac_poly1305.rs: let sz: u32 = if total_len.wrapping_rem(16u32 as u64) == 0u64 && total_len > 0u64 {",
     "low/portable/mac_poly1305.rs: } else if sz == 0u32 {",
 ]
@@ -708,11 +709,11 @@ why = "Branches on the lengths of the message and the additional data, on how ma
     "core/src/num/uint_macros.rs:1052 x3",
     "core/src/slice/index.rs:408",
     "core/src/slice/mod.rs:2157 x2",
+    "low/portable/mac_poly1305.rs#3: let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {",
     "low/portable/mac_poly1305.rs: if chunk_len <= 16u32.wrapping_sub(sz) {",
     "low/portable/mac_poly1305.rs: if chunk_len as u64 > 0xffffffffu64.wrapping_sub(total_len) {",
     "low/portable/mac_poly1305.rs: let ite: u32 = if (chunk_len.wrapping_sub(diff) as u64).wrapping_rem(16u32 as u64)",
     "low/portable/mac_poly1305.rs: let sz10: u32 = if total_len10.wrapping_rem(16u32 as u64) == 0u64 && total_len10 > 0u64",
-    "low/portable/mac_poly1305.rs: let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {",
     "low/portable/mac_poly1305.rs: let sz: u32 = if total_len.wrapping_rem(16u32 as u64) == 0u64 && total_len > 0u64 {",
     "low/portable/mac_poly1305.rs: } else if sz == 0u32 {",
 ]
@@ -731,10 +732,10 @@ why = "Verifies a signature, whose every input is public."
     "low/generic/p521.rs: } else if public_is_zero(&start.yd) {",
 ]
 "<rind::low::generic::limb32::p521::PublicSum>::from_nafs" = [
-    "low/generic/p521.rs: match self.0 {",
+    "low/generic/p521.rs#1: match self.0 {",
 ]
 "<rind::low::generic::limb32::p521::PublicSum>::into_words" = [
-    "low/generic/p521.rs: match self.0 {",
+    "low/generic/p521.rs#2: match self.0 {",
 ]
 "curve25519_dalek::backend::serial::scalar_mul::vartime_double_base::mul" = [
     "core/src/cmp.rs:2011 x4",
@@ -765,14 +766,14 @@ why = "Verifies a signature, whose every input is public."
     "low/generic/p521.rs: } else if public_is_zero(&start.yd) {",
 ]
 "<rind::low::generic::limb32::p521::PublicSum>::double" = [
-    "low/generic/p521.rs: match self.0 {",
+    "low/generic/p521.rs#1: match self.0 {",
 ]
 "<rind::low::generic::limb32::p521::PublicSum>::from_nafs" = [
     "a1",
-    "low/generic/p521.rs: match self.0 {",
+    "low/generic/p521.rs#1: match self.0 {",
 ]
 "<rind::low::generic::limb32::p521::PublicSum>::into_words" = [
-    "low/generic/p521.rs: match self.0 {",
+    "low/generic/p521.rs#2: match self.0 {",
 ]
 "<rind::low::generic::limb32::p521::PublicSum>::public_add_slice_digit" = ["a3", "a4"]
 "<rind::low::generic::limb32::p521::PublicSum>::public_add_tooth" = [
