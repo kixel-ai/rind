@@ -576,7 +576,6 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .leaSym d m, a => some (a.set d (names.contains m.name))
   | .neg d, a => some ((a.flags (a.pub d) (a.pub d)).set d (a.pub d))
   | .dec d, a | .dec32 d, a | .inc d, a => some (a.flags a.cf (a.pub d))
-  | .shrd32Self .., a => some (a.flags false false)
   | .cmpByteZero m, a => if memPub a m then some (a.flags false false) else none
   | .shrd d r _, a =>
     let p := a.pub d && a.pub r
@@ -1191,13 +1190,6 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     rw [decIncFlags, decIncFlags, ← Taint.set_self (a := a.flags a.cf (a.pub d)) (r := d) rfl]
     exact hA.flagsReg d (fun hc => hA.cf hc) (fun hp => by rw [hA.gpr hp]; exact ⟨rfl, rfl, rfl⟩)
       (fun hp => by rw [hA.gpr hp])
-  case shrd32Self d n =>
-    simp only [step, Option.some.injEq] at h; subst h
-    simp only [Rind.X86_64.exec, VG.X86_64.State.setReg32] at h₁ h₂
-    obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
-    refine ⟨rfl, ?_⟩
-    rw [← Taint.set_self (a := a.flags false false) (r := d) rfl]
-    exact hA.flagsReg d (by simp) (by simp) fun hp => by rw [hA.gpr hp]
   case cmpByteZero m =>
     simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
     simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
