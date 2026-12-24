@@ -55,6 +55,15 @@ private theorem pk384Holds : p384Key 1 ⟨.P384 p384k, pk384⟩ := by
   rw [show p384Pow p384G 1 = p384G from rfl]
   decide
 
+private theorem pk521Holds : p521Key 1 ⟨.P521 p521k, pk521⟩ := by
+  refine ⟨p521k, rfl, by decide, ?_⟩
+  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+  step as ⟨out, hout⟩
+  rw [hout]
+  refine ⟨by decide, by decide, ?_⟩
+  rw [show p521Pow p521G 1 = p521G from rfl]
+  decide
+
 end rind.x86_64.witness.agreementKeys
 
 namespace rind.x86_64.witness
@@ -70,13 +79,7 @@ theorem p384Public : hypotheses_of% p384_public_key := by
   obtain ⟨k, hk⟩ := p384One
   exact ⟨k, 1, hk, trivial⟩
 
-theorem p521Public : hypotheses_of% p521_public_key := by
-  refine ⟨⟨.P521 p521k, pk521⟩, 1, ⟨p521k, rfl, by decide, ?_⟩, trivial⟩
-  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  step as ⟨out, hout⟩
-  rw [hout]
-  refine ⟨by decide, by decide, ?_⟩
-  rw [show p521Pow p521G 1 = p521G from rfl]
-  decide
+theorem p521Public : hypotheses_of% p521_public_key :=
+  ⟨⟨.P521 p521k, pk521⟩, 1, pk521Holds, trivial⟩
 
 end rind.x86_64.witness
