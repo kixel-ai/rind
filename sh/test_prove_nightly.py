@@ -115,6 +115,18 @@ class Jobs(unittest.TestCase):
         self.assertEqual(ran({**self.push, "needs.keys.result": "failure"}) & hol, hol)
         self.assertEqual(ran({**self.push, "needs.keys.result": "cancelled"}) & hol, set())
 
+    def test_keys_match_their_jobs_runners(self):
+        # `admin/prove key` hashes the dev shell, which differs by architecture.
+        hol = {j for j in JOBS if j.startswith("hol-light-")}
+        fork = {**self.push, "github.repository": "o/r"}
+        branch = context("workflow_dispatch", "refs/heads/x")
+        for ctx, runner in [
+            (self.push, ["self-hosted", "public-async-arm64"]), (self.week, ["self-hosted", "public-async-arm64"]),
+            (branch, "ubuntu-24.04"), (fork, "ubuntu-24.04"),
+        ]:
+            for job in {"keys", "bytes"} | hol:
+                self.assertEqual(evaluate(JOBS[job]["runs-on"], ctx), runner, job)
+
     def test_release_output(self):
         run = next(s for s in JOBS["select"]["steps"] if s.get("id") == "release")["run"]
         for commits, expected in [

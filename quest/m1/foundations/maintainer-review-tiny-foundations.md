@@ -32,5 +32,4 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ split immediate 
 ## Related
 
 - [Maintainer reviews and hash-pins the foundations of today's live ✓ entries](/quest/m1/foundations/maintainer-review-current-checkmarks.md) - signs off today's five live `✓` entries without waiting on quarantine
-- [Classify per-target spec glue and computing hand models under the unified inventory](/quest/m1/foundations/per-target-spec-glue.md) - classifies API policies (`KeyOk`, `PrivKeyOk`) and non-computing wrappers promoted into `HUMAN_REVIEWED_FOUNDATIONS`
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures no legacy ABI axiom constructor is vacuous during migration

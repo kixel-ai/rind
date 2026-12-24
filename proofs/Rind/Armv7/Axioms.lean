@@ -2743,6 +2743,19 @@ NEON's axioms below.
   neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated gcm_init_neon_spec_generated
   gcm_ghash_neon_spec_generated
 
+/-- info: rind.armv7.witness.aesGcmSealer witnesses rind.armv7.aes_gcm_sealer; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
+     low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
+       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
+#guard_msgs in
+#check_witness aes_gcm_sealer using witness.aesGcmSealer
+#bv_axioms aes_gcm_sealer aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated aes_hw_ctr32_spec_generated
+  gcm_init_v8_spec_generated gcm_ghash_v8_spec_generated vpaes_set_encrypt_key_128_generated
+  vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
+  neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated gcm_init_neon_spec_generated
+  gcm_ghash_neon_spec_generated
+
 /-- info: rind.armv7.witness.aesGcmSeal witnesses rind.armv7.aes_gcm_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,

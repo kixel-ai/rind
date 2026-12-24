@@ -1,6 +1,6 @@
 module
 public import Kraken.OmniSemantics
-public import RindIsa.Drop
+public import Rind.Drop.Heap
 @[expose] public section
 
 /-!
@@ -20,64 +20,6 @@ which holds only if every outcome the semantics allows is covered.
 
 namespace Rind.Drop
 
-/-- The `n` bytes below `a`, where a stack grows. -/
-def Below (a : VG.Addr) (n : Nat) (x : VG.Addr) : Prop := (x - (a - BitVec.ofNat 64 n)).toNat < n
-
-/-- What one more wipe leaves. -/
-theorem run_wipe (v : Nat → VG.Mem) (p : VG.Addr) (m : VG.Mem) (es : List Effect) (off n : Nat) :
-    run v p m (es ++ [.wipe [] off (.const n)]) = Rind.Zero.wipe (run v p m es) (p + BitVec.ofNat 64 off) n := by
-  simp only [run, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append,
-    runRev, apply, selfWrite]
-  rfl
-
-/-- Whether the effects of a path wiped the value's byte at `off` or left it as
-it was on entry, or `none` where they do not say. -/
-def wiped (size off : Nat) (es : List Effect) : Option Bool :=
-  if off < size ∧ size < 2 ^ 64 then
-    match lastSelf off es.reverse with
-    | some true => some true
-    | some false => none
-    | none => some false
-  else none
-
-theorem run_wiped {size off : Nat} {es : List Effect} (bounded : ∀ e ∈ es, selfBounded size e = true) {z : Bool}
-    (h : wiped size off es = some z) (v : Nat → VG.Mem) (p : VG.Addr) (m : VG.Mem) :
-    off < size ∧ run v p m es (p + BitVec.ofNat 64 off) = if z then 0 else m (p + BitVec.ofNat 64 off) := by
-  unfold wiped at h
-  split at h <;> try contradiction
-  next fits =>
-  have at' : (p + BitVec.ofNat 64 off - p).toNat = off := by
-    rw [BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_trans fits.1 fits.2)]
-  have bounded : ∀ e ∈ es.reverse, selfBounded size e = true := fun e he => bounded e (List.mem_reverse.mp he)
-  refine ⟨fits.1, ?_⟩
-  split at h <;> cases h
-  · next last => exact zero_of_last fits.2 _ _ bounded (at'.symm ▸ last)
-  · next last => exact same_of_none fits.2 _ _ bounded (at'.symm ▸ last)
-
-/-- Effects within the value leave every other byte. -/
-theorem run_outside {size : Nat} {es : List Effect} (bounded : ∀ e ∈ es, selfBounded size e = true) (small : size < 2 ^ 64)
-    {p x : VG.Addr} (out : ¬ (x - p).toNat < size) (v : Nat → VG.Mem) (m : VG.Mem) : run v p m es x = m x := by
-  have bounded : ∀ e ∈ es.reverse, selfBounded size e = true := fun e he => bounded e (List.mem_reverse.mp he)
-  exact same_of_none small _ _ bounded (none_past _ (Nat.not_lt.mp out) _ bounded)
-
-/-- A byte that a wipe within the value reaches is the value's. -/
-theorem in_value {size off n : Nat} (fits : off + n ≤ size) {x p : VG.Addr}
-    (h : (x - (p + BitVec.ofNat 64 off)).toNat < n) : (x - p).toNat < size := by
-  rw [← BitVec.sub_sub] at h
-  generalize x - p = q at h ⊢
-  have := q.isLt
-  rw [BitVec.toNat_sub, BitVec.toNat_ofNat] at h
-  omega
-
-/-- What a path found of the value's byte at `off` on entry: whether it is `k`. -/
-structure Fact where
-  off : Nat
-  k : BitVec 8
-  is : Bool
-  deriving DecidableEq
-
-def Fact.on (f : Fact) (b : BitVec 8) : Bool := (b == f.k) == f.is
-
 /-- What a path returns: null, the address of the value's byte at `off`, or
 nothing to rely on. -/
 inductive Ret where
@@ -91,10 +33,8 @@ def Ret.Holds (p : VG.Addr) : Ret → BitVec 64 → Prop
   | .null, x => x = 0
   | .field off, x => x = p + BitVec.ofNat 64 off
 
-/-- How a path ends: what it found, the effects it had and what it returns. -/
-structure End where
-  facts : List Fact
-  effects : List Effect
+/-- How a path ends: what it found and did, and what it returns. -/
+structure End extends Trace where
   ret : Ret := .any
   deriving DecidableEq
 
@@ -193,20 +133,49 @@ theorem Sound.explore {σ M : Type} [Same σ] {trans : M → (M → Prop) → Pr
     Eventually trans (fun m' => ∃ e ∈ ends, post e m') m :=
   sound.exploreAll e (.inl (.head _)) r
 
-/-- The effects of each distinct path, as admin/drop-glue lists them. -/
-def paths {σ : Type} [Same σ] (step : σ → Option (Next σ)) (fuel : Nat) (s : σ) : Option (List (List Effect)) :=
-  (explore step fuel s).map fun ends => (ends.map (·.effects)).eraseDups
+/-! ## Certificates -/
 
-/-- A certificate whose paths are the ones found from its entry is what every
-run does to the value: its span ends wiped and nothing else changes. -/
+/-- The paths found do exactly what the certificate's do. -/
+def Glue.found (g : Glue) (ends : List End) : Bool :=
+  ends.all (fun e => g.paths.contains e.effects) && g.paths.all fun es => ends.any (·.effects == es)
+
+/-- The bytes of the value that a certificate's paths leave zero: a key table's
+`free` zeroes its box, and a `Boxed` wrapper's drop leaves its pointer. -/
+def Glue.zeroed (g : Glue) : Nat :=
+  match g.wipes with
+  | .whole => g.size
+  | .block => 0
+  | .box => 8
+
+/-- What a certificate that is `ok` does not say of a box's paths. -/
+def Glue.boxed (g : Glue) : Bool := g.wipes != .box || g.paths.all (Covers g.size 8)
+
+theorem Glue.covers {g : Glue} (ok : g.ok = true) (boxed : g.boxed = true) {es : List Effect} (mem : es ∈ g.paths) :
+    Covers g.size g.zeroed es = true := by
+  simp only [Glue.ok, Bool.and_eq_true, List.all_eq_true] at ok
+  have path := ok.2 es mem
+  simp only [Glue.pathOk, Bool.and_eq_true] at path
+  cases is : g.wipes with
+  | whole =>
+    simp only [is, Glue.span, Bool.and_eq_true] at path
+    simpa only [Glue.zeroed, is] using path.2.1
+  | block =>
+    simp only [is, Glue.span, Bool.and_eq_true] at path
+    simpa only [Glue.zeroed, is] using path.2.1
+  | box =>
+    simp only [Glue.boxed, is, Bool.or_eq_true, List.all_eq_true] at boxed
+    simpa only [Glue.zeroed, is] using boxed.resolve_left (by decide) es mem
+
+/-- Every run from an entry whose paths are the certificate's ends as one of them. -/
 theorem Sound.wipes {σ M : Type} [Same σ] {trans : M → (M → Prop) → Prop} {step : σ → Option (Next σ)}
     {rel : σ → M → Prop} {post : End → M → Prop} (sound : Sound trans step rel post)
-    {n : Nat} {s : σ} {m : M} {g : Glue} (found : paths step n s = some g.paths) (r : rel s m) :
+    {n : Nat} {s : σ} {m : M} {g : Glue} (found : (Drop.explore step n s).any g.found = true) (r : rel s m) :
     Eventually trans (fun m' => ∃ e, e.effects ∈ g.paths ∧ post e m') m := by
-  obtain ⟨all, e, eq⟩ := Option.map_eq_some_iff.mp found
+  obtain ⟨ends, e, ok⟩ := Option.any_eq_true _ _ |>.mp found
+  simp only [Glue.found, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at ok
   refine eventually_weaken _ _ _ _ ?_ (sound.explore e r)
   rintro _ ⟨e, mem, h⟩
-  exact ⟨e, eq ▸ List.mem_eraseDups.mpr (List.mem_map_of_mem mem), h⟩
+  exact ⟨e, ok.1 e mem, h⟩
 
 /-! ## Enums
 

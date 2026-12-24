@@ -17,7 +17,6 @@ public import Rind.X86_64.X25519Agreement
 public import Rind.X86_64.P256Agreement
 public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521Agreement
-public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesGcmApi
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.ChaCha20Poly1305Api
@@ -42,7 +41,8 @@ message hashed in one call `maxInput` (`mid::sha2` refuses past `2^61 - 1`
 bytes by `expect`). A verification reached only through its key's
 constructor is stated within that constructor's post: every key it returns
 verifies any message and signature without panicking. `EcdsaPanicFree.lean`
-states the NIST key loaders, agreements and ECDSA verifiers.
+states the NIST key loaders, agreements and ECDSA verifiers, and `AesKw.lean`
+key unwrap.
 -/
 
 namespace rind.x86_64
@@ -285,16 +285,6 @@ theorem randomized_nonce_key_open_panic_free (k : aead.RandomizedNonceKey)
     PanicFree (k.open_in_place nonce aad in_out) :=
   .of_spec (randomized_nonce_key_open k nonce aad in_out h)
 
-theorem kek_unwrap_panic_free (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ())
-    {alg : Algorithm} {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self)
-    (mode : mid.aes_kw.Mode) (wrapped key : Slice U8) :
-    PanicFree (mid.aes_kw.AesKek.unwrap self wrapped key) ∧
-    PanicFree (mid.aes_kw.AesKek.unwrap_padded self wrapped key) ∧
-    PanicFree (mid.aes_kw.AesKek.unwrap_key self mode wrapped key) :=
-  ⟨.of_spec (kek_unwrap_spec h hheld hk wrapped key),
-    .of_spec (kek_unwrap_padded_spec h hheld hk wrapped key),
-    .of_spec (kek_unwrap_key_spec h hheld hk mode wrapped key)⟩
-
 end
 
 /-! ## ML-KEM keys, ciphertexts, and decapsulation -/
@@ -326,10 +316,7 @@ theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : Runs
     (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.new (high.kem.mlkemSet (params ps)) bytes) := by
   obtain ⟨h1, h2⟩ := new_fips h hs h3 ps h8x hv bytes
-  refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
-  intro hl hacc
-  by_contra hH
-  exact hpf (.of_dspec (h2 hl hacc hH))
+  exact Classical.byContradiction fun hpf => hpf (.of_dspec (h2 fun hH => hpf (.of_spec (h1 hH))))
 
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`. A
 key `DecapsulationKey::new` returns has its public key decoded, so needs

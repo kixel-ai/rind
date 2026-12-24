@@ -67,8 +67,9 @@ rest of this section lists, and both of these for the MCUs. They assume only
 that the entry guards pass: this backend checks no CPU feature. The MCU's
 `aes_cbc_encrypt_vec_spec` takes a padded `Vec` of at most 2^30 bytes, as
 armv7's does. AES QUIC header protection follows from the same key and block
-theorems through the copied `AesQuic.lean`.
-[Key wrap](/quest/m3/verified/aes-portable.md) is not proven there yet.
+theorems through the copied `AesQuic.lean`, and AES key wrap through the
+copied `AesKw.lean`, over `AesSchedule.lean`'s inverse cipher.
+`KwWitnesses.lean` applies each key wrap theorem to a concrete key.
 
 One-shot AES-GCM is proven on both translations, through `aead::Key` and
 `aead::gcm::Key`: sealing with the tag apart or appended, opening in both
@@ -79,8 +80,8 @@ described next, leaving out the lines between its `armv7` markers and taking
 its `portable` ones. What remains is the `Portable` tier over that target's
 own GHASH: the 64-bit word product of `GhashWide.lean` and `GhashNohw.lean`
 from x86_64, or the 32-bit Karatsuba one of `Rind/Armv7/GhashNohw.lean`, each
-under the shared `GhashFold.lean`. `AeadDispatch`, `AesGcmApi` and `GcmKey`
-are x86_64's above it. Nothing here calls assembly, so the lengths need no
+under the shared `GhashFold.lean`. `AeadDispatch`, `AesGcmApi`, `GcmKey`
+and the incremental `GcmSealer` are x86_64's above it. Nothing here calls assembly, so the lengths need no
 2^32 bound and [the spec tests](hand-models.md#run-against-the-compiled-rust) run the
 dispatch models. `Rind/Portable/GcmPanicFree.lean` adds that opening never
 panics, and `Rind/Portable/GcmWitnesses.lean` applies each theorem to a
@@ -112,9 +113,9 @@ return, `aes_gcm_new_spec` keys the crypto extension's `Arm`, NEON's, or
 and `aes_gcm_decrypt_any_spec` state `AesGcm`'s API against Vale's
 `gcm_encrypt_LE` and `gcm_decrypt_LE` under x86_64's names, refusing the
 lengths x86_64's refuse with `WrongLength`, so
-`Rind/Armv7/AesGcmApi.lean` and `Rind/Armv7/GcmKey.lean`, which
-`admin/prove` writes from x86_64's, prove the AEAD API's `Key` and
-`aead::gcm::Key` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
+`Rind/Armv7/{AesGcmApi,GcmKey,GcmSealer}.lean`, which
+`admin/prove` writes from x86_64's, prove the AEAD API's `Key`,
+`aead::gcm::Key` and `Sealer` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
 model. The GHASH routines take their input's length in 32 bits, so armv7's
 theorems take AAD, and an IV that is not 12 bytes, under 2^32 bytes, as
 every slice on a 32-bit target is but Lean's `usize` does not say. The message
@@ -307,7 +308,8 @@ pick either path are opaque in `Rind/X86_64/AesModesCpu.lean`, so the theorems
 cover either choice on the AES-NI path. On the SSE2 path the same API
 proofs use the bitsliced mode proofs above.
 
-AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
+AES key wrap on x86_64, aarch64 and the portable backend at both word sizes,
+from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
 transliteration, whose `#guard`s check RFC 3394's and RFC 5649's vectors.
 `Rind/CryptolAesKwEq.lean` proves its AES-256 KW and KWP, `kwAE256`, `kwAD256`,
@@ -331,9 +333,13 @@ lengths Cryptol's types do, which for KWP are plaintexts and ciphertexts below
   buffer when KWP-AD's integrity check fails;
 - `kek_wrap_key_spec` and `kek_unwrap_key_spec`: the public `wrap_key` and
   `unwrap_key` run KW's for `Mode::Kw` and KWP's for `Mode::Kwp`, as the
-  four above state, and `unwrap_key` returns the unwrapped key.
+  four above state, and `unwrap_key` returns the unwrapped key;
+- `kek_unwrap_panic_free`: no `unwrap_key` call panics.
 
-The unwraps' integrity check rests on the constant-time compares' contracts
-(`Rind/X86_64/CtEqual.lean` and `Rind/Aarch64/CtEqualBindings.lean`).
-On x86_64, KW and KWP also rely on `bv_decide`'s compiled certificate
+The Rust keeps the register A as eight big-endian bytes, so the proofs need no
+model of a native-endian conversion. `AesKek` takes only slices, so the MCU's
+theorems need no `Vec` bound. The unwraps' integrity check rests on the constant-time compares' contracts
+(`Rind/X86_64/CtEqual.lean`, `Rind/Aarch64/CtEqualBindings.lean`, and the hand
+model in `Rind/Portable/Compare.lean`).
+On x86_64 and the portable backend, KW and KWP also rely on `bv_decide`'s compiled certificate
 checker through the bitsliced AES.

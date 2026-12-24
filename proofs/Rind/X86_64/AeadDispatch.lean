@@ -495,10 +495,9 @@ The model departs from the Rust in four ways, and adds no axiom:
   and `split_last_chunk_mut` is `take` and `drop`; so does
   `RandomizedNonceKey`'s.
 
-The x86_64 and aarch64 models cover incremental sealing. `GcmSealer` and
-`ChaCha20Poly1305Sealer` are each a key beside the translated `State`, whose
-steps take the key as an argument. Drops are ignored. The armv7, portable and
-MCU copies keep the Rust quote but omit this model.
+The model covers incremental sealing. `GcmSealer` and `ChaCha20Poly1305Sealer`
+are each a key beside the translated `State`, whose steps take the key as an
+argument. Drops are ignored.
 
 Each `seal_in_place_append_tag` takes `InOut`'s `AsMut<[u8]>` and `Extend<&u8>`
 impls as arguments, Aeneas's structures for those traits, as the translation
@@ -684,7 +683,6 @@ def aead.RandomizedNonceKey.open_in_place (self : aead.RandomizedNonceKey) (nonc
       | .Err e => ok (.Err e, body)
     else fail .panic
 
--- BEGIN incremental GCM
 /-- `Sealer`, whose `GcmSealer` and `ChaCha20Poly1305Sealer` are each a key
 beside the translated `State`. -/
 inductive aead.Sealer where
@@ -724,6 +722,5 @@ def aead.Sealer.finish (self : aead.Sealer) : Result aead.Tag := do
   | .ChaCha20Poly1305 _ st =>
     let (tag, _) ← mid.chacha20poly1305.State.finish st
     ok ⟨tag⟩
--- END incremental GCM
 
 end rind.x86_64.symmetric

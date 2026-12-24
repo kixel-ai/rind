@@ -18,8 +18,8 @@ open rind.witness.mlKem
 private abbrev ps : ParameterSet := .ML_KEM_512
 private abbrev X := Marker ps
 private theorem hP : IsSet ps (base ps) := base_set ps
-private theorem hkc : VgKeyPairChecks ps := fun h => by cases h
-private theorem hvc : VgEncapsChecks ps := fun h => by cases h
+theorem hkc : VgKeyPairChecks .ML_KEM_512 := keyPairProbe_of_ne (by decide)
+theorem hvc : VgEncapsChecks .ML_KEM_512 := encapsProbe_of_ne (by decide)
 -- BEGIN x86_64
 private theorem h8x : Probes8x (k ps) := fun h => by cases h
 -- END x86_64

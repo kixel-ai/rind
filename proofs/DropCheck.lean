@@ -57,12 +57,12 @@ def altered (n : Nat) (f : String → String) : List (String × List String) →
 
 /-- Whether an entry's paths are still its certificate's in other code, at
 another size or with another room for its stack. -/
-def armAgrees (code : List AArch64.Fun) (size : Nat → Nat := id) (e : String := "kem_message")
-    (room : Nat := (AArch64.entries.lookup e).getD 0) : Bool :=
-  (AArch64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
-    paths (AArch64.step code g.size room) 200 { fn := f } == some (g.paths.map (·.map fun
-      | .wipe b o (.const n) => .wipe b o (.const (size n))
-      | other => other))
+def armAgrees (code : List AArch64.Fun) (size : Nat → Nat := id) (e : String := "kem_message") (room : Nat → Nat := id) : Bool :=
+  (AArch64.entries.find? (·.glue == e)).any fun e => (AArch64.certified e).any fun (_, g) => (code.find? (·.name == e.symbol)).any fun f =>
+    (explore (AArch64.step code (AArch64.shape e.glue g.size) (room e.room)) 1000 { fn := f }).any
+      (Glue.found { g with paths := g.paths.map (·.map fun
+        | .wipe b o (.const n) => .wipe b o (.const (size n))
+        | other => other) })
 
 /-- Every function that sets the length, rewritten. -/
 def armWith (f : AArch64.Fun → AArch64.Fun) : List AArch64.Fun := AArch64.code.map fun g => if g.words.length = 2 then f g else g
@@ -85,14 +85,14 @@ def armWith (f : AArch64.Fun → AArch64.Fun) : List AArch64.Fun := AArch64.code
 
 /-- Whether an entry still agrees with its word at `i`, or that of the function `fn`, replaced by `w`. -/
 def armSet (e : String) (words : List (Nat × Nat)) (relocs : List Rind.AArch64.Reloc → List Rind.AArch64.Reloc := id)
-    (fn : String := "drop_" ++ e) : Bool :=
+    (fn : String := ((AArch64.entries.find? (·.glue == e)).map (·.symbol)).getD "") : Bool :=
   armAgrees (e := e) <| AArch64.code.map fun g => if g.name ≠ fn then g else
     { g with words := words.foldl (fun ws (i, w) => ws.set i w) g.words, relocs := relocs g.relocs }
 
 #guard (AArch64.framed ++ AArch64.nested).all fun e => armSet e []
 -- Less stack than the frame, and none.
-#guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := 24)
-#guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := 0)
+#guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := fun _ => 24)
+#guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := fun _ => 0)
 -- stp x29, x30, [sp, #-16]!; stp without writeback, and of w29 and w30; x30 not saved.
 #guard !armSet "slh_dsa_sha2_128f" [(0, 0xa9bf7bfd)]
 #guard !armSet "slh_dsa_sha2_128f" [(0, 0xa93e7bfd)]
@@ -142,8 +142,8 @@ def armSet (e : String) (words : List (Nat × Nat)) (relocs : List Rind.AArch64.
 #guard !armSet "pbkdf2_secret" [(10, 0x91002660)]
 #guard !armSet "quic_header_protection_key" [(13, 0x3944c268)]
 -- The stack of one frame, where a call pushes another.
-#guard !armAgrees AArch64.code (e := "rsa_key_pair") (room := 32)
-#guard !armAgrees AArch64.code (e := "rsa_key_pair") (room := 48)
+#guard !armAgrees AArch64.code (e := "rsa_key_pair") (room := fun _ => 32)
+#guard !armAgrees AArch64.code (e := "rsa_key_pair") (room := fun _ => 48)
 -- add x0, x19, x8, lsl #1; sub; of 32 bits; from x20; and of an x8 one byte further.
 #guard !armSet "rsa_key_pair" [(18, 0x8b080660)]
 #guard !armSet "rsa_key_pair" [(18, 0xcb080260)]
@@ -162,11 +162,88 @@ def rsaDrop : String := "<rind::mid::rsa_priv::RsaPrivateKey as core::ops::drop:
 #guard !armSet "rsa_key_pair" [(22, 0xf9400bf4)] (fn := rsaDrop)
 #guard !armSet "rsa_key_pair" [(23, 0x910083ff)] (fn := rsaDrop)
 
+/-! ### AArch64 heap blocks
+
+A value of eight bytes that points to a block of 64, and the code that wipes and frees it. -/
+
+def block : Block := { base := [0], size := .const 64, align := 8 }
+
+section
+open AArch64
+
+/-- Whether every path of a frame around `body`, with the block's address in
+`x19`, may do what it does and leaves no block. -/
+def armFrees (body : List Item) (sh : Shape := ⟨8, [block]⟩) (null : Bool := true) : Bool :=
+  let f := Fun.of "free" [save2, [ldr 19 0 0], if null then [cbz 19 (body.length + 1)] else [], body, restore2, [ret]]
+  (explore (AArch64.step [] sh 32) 100 { fn := f }).isSome
+
+def armWipe (n : Nat) : List Item := join [[mov 0 19, len n], [.call zeroName]]
+def armFree (n al : Nat) : List Item := join [[mov 0 19], dealloc n al]
+
+#guard armFrees (armWipe 64 ++ armFree 64 8)
+-- Not wiped, wiped short, wiped after, freed twice, not freed, and wiped by its address and not its bytes.
+#guard !armFrees (armFree 64 8)
+#guard !armFrees (armWipe 63 ++ armFree 64 8)
+#guard !armFrees (armFree 64 8 ++ armWipe 64)
+#guard !armFrees (armWipe 64 ++ armFree 64 8 ++ armFree 64 8)
+#guard !armFrees (armWipe 64)
+#guard !armFrees (join [[mov 0 0, len 8], [.call zeroName]] ++ armFree 64 8)
+-- Wiped past its end, and freed with another size and another alignment, by the code and by the block.
+#guard !armFrees (armWipe 65 ++ armFree 64 8)
+#guard !armFrees (armWipe 64 ++ armFree 63 8)
+#guard !armFrees (armWipe 64 ++ armFree 64 16)
+#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with size := .const 65 }]⟩
+#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with align := 16 }]⟩
+-- Freed at a byte past its start, and the value itself freed.
+#guard !armFrees (armWipe 64 ++ join [[0x91000660], dealloc 64 8])
+#guard !armFrees (armWipe 64 ++ join [[mov 0 0], dealloc 64 8])
+-- Without the test of a pointer that may be null, and with one that leaves a block that cannot be.
+#guard !armFrees (armWipe 64 ++ armFree 64 8) (null := false)
+#guard armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with null := false }]⟩ (null := false)
+#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with null := false }]⟩
+-- A block no table lists, one of the two that one does, and a public one, which alone needs no wipe.
+#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, []⟩
+#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨16, [block, { block with base := [8] }]⟩
+#guard armFrees (armFree 64 8) ⟨8, [{ block with «public» := true }]⟩
+-- A block some values lack by their first byte, which the code does not test.
+#guard !armFrees (armWipe 64 ++ armFree 64 8) ⟨8, [{ block with tags := [{ off := 0, k := 1, is := true }] }]⟩
+end
+
+#guard ["aead_key", "gcm_key", "hpke_sender", "argon2_secret", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
+  "boxed_rsa_key_pair", "box_encapsulation_key_xwing", "box_decapsulation_key_xwing"].all fun e => armSet e []
+#guard !armAgrees AArch64.code (e := "aead_key") (room := fun _ => 16)
+/-- The drop of an AEAD key, whose first byte's low bit is clear for AES-GCM. -/
+def aeadDrop : String := "<rind::aead::Inner as core::ops::drop::Drop>::drop"
+-- tbz for tbnz, of bit 1, of w9, to one word past its target, and backwards.
+#guard !armSet "aead_key" [(1, 0x360002a8)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(1, 0x370802a8)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(1, 0x370002a9)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(1, 0x370002c8)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(1, 0x3707ffe8)] (fn := aeadDrop)
+-- b.ne for b.eq, cmp w8, #3, and the tag's next byte.
+#guard !armSet "aead_key" [(4, 0x54000241)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(3, 0x71000d1f)] (fn := aeadDrop)
+#guard !armSet "aead_key" [(2, 0x39478408)] (fn := aeadDrop)
+-- The table's wipe and its `__rust_dealloc` each gone, and the two in the other order.
+#guard !armSet "aead_key" [(14, 0x910003fd)] (·.drop 1) (fn := aeadDrop)
+#guard !armSet "aead_key" [(18, 0x910003fd)] (fun rs => rs.take 1 ++ rs.drop 2) (fn := aeadDrop)
+#guard !armSet "aead_key" [] (fn := aeadDrop) fun rs =>
+  [AArch64.call 56 AArch64.deallocName, AArch64.call 72 AArch64.zeroName] ++ rs.drop 2
+-- ML-DSA's polynomials: a count shifted by 11, the pointer for it, and no test that it is not zero.
+def polysDrop : String := "<rind::mid::mldsa::Polys>::free"
+#guard armSet "ml_dsa_key_pair_44" [] (fn := polysDrop)
+#guard !armSet "ml_dsa_key_pair_44" [(7, 0xd375d2b4)] (fn := polysDrop)
+#guard !armSet "ml_dsa_key_pair_44" [(7, 0xd376d674)] (fn := polysDrop)
+#guard !armSet "ml_dsa_key_pair_44" [(11, 0x910003fd)] (fn := polysDrop)
+-- The box of an X-Wing key leaked where its pointer is set, and freed with its key's block still live.
+#guard !armSet "box_decapsulation_key_xwing" [(5, 0xb5000133)]
+#guard !armSet "box_decapsulation_key_xwing" [(7, 0x910003fd)] (·.drop 1)
+
 /-! ### x86_64 -/
 
-def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 1000) (e : String := "kem_message") : Bool :=
-  (X86_64.certified e).any fun (_, g) => (code.find? (·.name == "drop_" ++ e)).any fun f =>
-    paths (X86_64.step code g.size) fuel { loc := .fn f 0 } == some g.paths
+def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 2000) (e : String := "kem_message") : Bool :=
+  (X86_64.entries.find? (·.glue == e)).any fun e => (X86_64.certified e).any fun (_, g) => (code.find? (·.name == e.symbol)).any fun f =>
+    (explore (X86_64.step code (X86_64.shape e.glue g.size)) fuel { loc := .fn f 0 }).any g.found
 
 /-- Every function's body but the ones that only tail-call, rewritten. -/
 def x86With (f : List X86_64.Op → List X86_64.Op) : List X86_64.Fun :=
@@ -195,11 +272,13 @@ def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (·.map fun op => if 
 #guard !x86Agrees (x86Swap (.jmp (.sym X86_64.avx2)) (.jmp (.sym "rind::other")))
 
 /-- Whether an entry still agrees with its body, or that of the function `fn`, rewritten. -/
-def x86Edit (e : String) (f : List X86_64.Op → List X86_64.Op) (fn : String := "drop_" ++ e) : Bool :=
+def x86Edit (e : String) (f : List X86_64.Op → List X86_64.Op)
+    (fn : String := ((X86_64.entries.find? (·.glue == e)).map (·.symbol)).getD "") : Bool :=
   x86Agrees (e := e) <| X86_64.code.map fun g => if g.name = fn then { g with body := f g.body } else g
 
 /-- The same with the instructions `a` replaced by `b`. -/
-def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op) (fn : String := "drop_" ++ e) : Bool :=
+def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op)
+    (fn : String := ((X86_64.entries.find? (·.glue == e)).map (·.symbol)).getD "") : Bool :=
   x86Edit e (fn := fn) fun body => body.flatMap fun op => if op = a then b else [op]
 
 #guard ["aes_ctr", "ed25519", "slh_dsa_sha2_128f", "pbkdf2_secret", "quic_header_protection_key"].all fun e => x86Edit e id
@@ -220,7 +299,7 @@ def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op) (fn : String := "dr
 #guard !x86Set "slh_dsa_sha2_128f" (.mov .rdi .rbx) []
 -- `detect_once` called off the ABI's stack alignment, and with more stack than `Env.stack` allows.
 #guard !x86Edit "slh_dsa_sha2_128f" (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
-#guard !x86Edit "slh_dsa_sha2_128f" (·.flatMap fun | .push .rax => [.push .rax, .push .rax, .push .rax] | .free => [.free, .free, .free] | op => [op])
+#guard !x86Edit "slh_dsa_sha2_128f" (·.flatMap fun | .push .rax => .replicate 15 (.push .rax) | .free => .replicate 15 .free | op => [op])
 -- The caller's registers restored in the wrong order, and one not.
 #guard !x86Edit "slh_dsa_sha2_128f" (·.map fun | .pop .rbx => .pop .r14 | .pop .r14 => .pop .rbx | op => op)
 #guard !x86Set "ed25519" (.pop .rbx) [.free]
@@ -233,8 +312,8 @@ def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op) (fn : String := "dr
 -- The same in memory, compared with 1, and through a pointer that is not the value's.
 #guard !x86Set "pbkdf2_secret" (.callGot (X86_64.dropOf "rind::high::pbkdf2::Secret" 0).name) []
 #guard !x86Set "pbkdf2_secret" (.je (.here 0)) [.jne (.here 0)]
-#guard !x86Set "pbkdf2_secret" (.cmp .rbx 0) [.cmp .rbx 1]
-#guard !x86Set "pbkdf2_secret" (.cmp .rbx 0) [.cmp .rcx 0]
+#guard !x86Set "pbkdf2_secret" (.cmp .rbx 0 0) [.cmp .rbx 0 1]
+#guard !x86Set "pbkdf2_secret" (.cmp .rbx 0 0) [.cmp .rcx 0 0]
 -- The inner key a byte late and from another register, and a tag read past the value.
 #guard !x86Set "quic_header_protection_key" (.lea .rdi .rbx 16) [.lea .rdi .rbx 17]
 #guard !x86Set "quic_header_protection_key" (.lea .rdi .rbx 16) [.lea .rdi .rcx 16]
@@ -271,7 +350,70 @@ def x86First (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
 -- `detect_once` off the ABI's stack alignment two calls deep, and more stack than `Env.stack` allows.
 #guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name) (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
 #guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name)
-  (·.flatMap fun | .push .rax => [.push .rax, .push .rax, .push .rax] | .free => [.free, .free, .free] | op => [op])
+  (·.flatMap fun | .push .rax => .replicate 15 (.push .rax) | .free => .replicate 15 .free | op => [op])
+
+/-! ### x86_64 heap blocks -/
+
+section
+open X86_64
+
+/-- Whether every path of code that puts the block's address in `%rbx` and runs
+`body` may do what it does and leaves no block. -/
+def x86Frees (body : List Op) (sh : Shape := ⟨8, [block]⟩) (null : Bool := true) : Bool :=
+  let f := ⟨"free", [.push .rbx, .get .rbx .rdi 0] ++ (if null then [.testq .rbx, .je (.here 9)] else []) ++ body ++
+    [.label 9, .pop .rbx, .ret]⟩
+  (explore (X86_64.step [zeroBytes] sh) 100 { loc := .fn f 0 }).isSome
+
+def x86Free (n al : Nat) : List Op := layout n al ++ [.mov .rdi .rbx, .callGot dealloc]
+
+#guard x86Frees (wipeAt .rbx 64 ++ x86Free 64 8)
+-- Not wiped, wiped short, wiped after, freed twice, not freed, and wiped by its address and not its bytes.
+#guard !x86Frees (x86Free 64 8)
+#guard !x86Frees (wipeAt .rbx 63 ++ x86Free 64 8)
+#guard !x86Frees (x86Free 64 8 ++ wipeAt .rbx 64)
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8 ++ x86Free 64 8)
+#guard !x86Frees (wipeAt .rbx 64)
+#guard !x86Frees ([.imm .rsi 8, .callGot zeroName] ++ x86Free 64 8)
+-- Wiped past its end, and freed with another size and another alignment, by the code and by the block.
+#guard !x86Frees (wipeAt .rbx 65 ++ x86Free 64 8)
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 63 8)
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 16)
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with size := .const 65 }]⟩
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with align := 16 }]⟩
+-- Freed at a byte past its start, and off the ABI's stack alignment.
+#guard !x86Frees (wipeAt .rbx 64 ++ layout 64 8 ++ [.lea .rdi .rbx 1, .callGot dealloc])
+#guard !x86Frees (wipeAt .rbx 64 ++ [.push .rax] ++ x86Free 64 8 ++ [.free])
+-- Without the test of a pointer that may be null, and with one that leaves a block that cannot be.
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (null := false)
+#guard x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with null := false }]⟩ (null := false)
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with null := false }]⟩
+-- A block no table lists, one of the two that one does, and a public one, which alone needs no wipe.
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, []⟩
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨16, [block, { block with base := [8] }]⟩
+#guard x86Frees (x86Free 64 8) ⟨8, [{ block with «public» := true }]⟩
+-- A block some values lack by their first byte, which the code does not test.
+#guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) ⟨8, [{ block with tags := [{ off := 0, k := 1, is := true }] }]⟩
+end
+
+#guard ["aead_key", "hpke_sender", "argon2_secret", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
+  "boxed_rsa_key_pair", "box_encapsulation_key_xwing", "box_decapsulation_key_xwing"].all fun e => x86Edit e id
+-- An AEAD key released where its first byte says it is not AES-GCM's.
+#guard !x86Set "aead_key" (.cmp .rdi 0 0) [.cmp .rdi 0 1] (fn := (X86_64.dropOf "rind::aead::Inner" 0).name)
+#guard !x86Set "aead_key" (.je (.here 4)) [.jne (.here 4)] (fn := (X86_64.dropOf "rind::aead::Inner" 0).name)
+-- The table's tags compared with others and tested backwards, and one arm's wipe, its test for null and its `__rust_dealloc` gone.
+#guard !x86Set "aead_key" (.cmp .rdi 384 5) [.cmp .rdi 384 4] (fn := X86_64.release.name)
+#guard !x86Set "aead_key" (.cmp .rdi 320 0) [.cmp .rdi 321 0] (fn := X86_64.release.name)
+#guard !x86Set "aead_key" (.jne (.here 4)) [.je (.here 4)] (fn := X86_64.release.name)
+#guard !x86Set "aead_key" (.call X86_64.sse2) [] (fn := X86_64.release.name)
+#guard !x86Set "aead_key" (.testq .rbx) [] (fn := X86_64.release.name)
+#guard !x86Set "aead_key" (.jmpGot X86_64.dealloc) [.ret] (fn := X86_64.release.name)
+-- ML-DSA's polynomials: a count not shifted, the pointer for it, and no test that it is not zero.
+#guard !x86Set "ml_dsa_key_pair_44" (.shl .r14) [] (fn := X86_64.polysFree)
+#guard !x86Set "ml_dsa_key_pair_44" (.mov .r14 .r12) [.mov .r14 .rbx] (fn := X86_64.polysFree)
+#guard !x86Set "ml_dsa_key_pair_44" (.testq .r12) [.testq .rbx] (fn := X86_64.polysFree)
+-- The box of an X-Wing key leaked where its pointer is set, and freed with its key's block still live.
+#guard !x86Set "box_decapsulation_key_xwing" (.je (.here 0)) [.jne (.here 0)]
+#guard !x86Edit "box_decapsulation_key_xwing" (·.filter fun op => !(op matches .call _))
 
 /-! ### Accessors -/
 
@@ -280,7 +422,7 @@ def x86First (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
 /-- Whether the Ed25519 accessor's paths find its variant, changed as `f` says, in other code. -/
 def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk) : Bool :=
   aarch64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v => let (e, v) := f e v
-    (explore (AArch64.step [] e.size 0) 8 { fn := { name := "", words } }).any (v.found e)
+    (explore (AArch64.step [] ⟨e.size, []⟩ 0) 8 { fn := { name := "", words } }).any (v.found e)
 
 #guard armFinds [0x38408408, 0x71000d1f, 0x9a9f0000, 0xd65f03c0]
 -- cmp w8, #4, and cmp w8, #259, whose low byte is 3.
@@ -309,25 +451,25 @@ def armFinds (words : List Nat) (f : Enum → Variant → Enum × Variant := .mk
 
 def x86Finds (body : List X86_64.Op) (size : Nat → Nat := id) : Bool :=
   x86_64Enums.any fun e => (e.variants.find? (·.name == "ed25519")).any fun v =>
-    (explore (X86_64.step [] (size e.size)) 10 { loc := .fn ⟨"", body⟩ 0 }).any (v.found e)
+    (explore (X86_64.step [] ⟨size e.size, []⟩) 10 { loc := .fn ⟨"", body⟩ 0 }).any (v.found e)
 
-#guard x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
+#guard x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 -- Another tag, another payload, one not of the value, and a tag past the value.
-#guard !x86Finds [.zero, .cmp .rdi 4, .lea .rcx .rdi 8, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 1, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rsi 8, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret] fun _ => 0
+#guard !x86Finds [.zero, .cmp .rdi 0 4, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 1, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rsi 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret] fun _ => 0
 -- No null, flags lost to `xor`, no payload, and each other instruction gone.
-#guard !x86Finds [.cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
-#guard !x86Finds [.cmp .rdi 3, .zero, .lea .rcx .rdi 8, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp .rdi 3, .cmove, .ret]
+#guard !x86Finds [.cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.cmp .rdi 0 3, .zero, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 0 3, .cmove, .ret]
 #guard !x86Finds [.zero, .lea .rcx .rdi 8, .cmove, .ret]
-#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 8, .ret]
-#guard !x86Finds [.zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove]
+#guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .ret]
+#guard !x86Finds [.zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove]
 -- The value's pointer lost, the caller's register changed, and a push left behind.
-#guard !x86Finds [.imm .rdi 0, .zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
-#guard !x86Finds [.imm .rbx 0, .zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
-#guard !x86Finds [.push .rbx, .zero, .cmp .rdi 3, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.imm .rdi 0, .zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.imm .rbx 0, .zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
+#guard !x86Finds [.push .rbx, .zero, .cmp .rdi 0 3, .lea .rcx .rdi 8, .cmove, .ret]
 
 /-! ## The x86_64 encoder -/
 

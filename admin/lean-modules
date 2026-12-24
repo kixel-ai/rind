@@ -16,13 +16,13 @@ from collections import defaultdict
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
+from lean_foundations import copies
 from lean_source import ID_FIRST, ID_REST, strip
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -344,8 +344,7 @@ def affected(base, families):
     # Project every generated template copy into its target namespace. The
     # map is shared with admin/prove, and check-ignore makes this work before
     # any generated file exists in a cold checkout.
-    map_lines = subprocess.check_output([shutil.which("bash") or "bash", str(ROOT / "admin/lean-copies"), "--map"], cwd=ROOT, text=True)
-    mappings = [line.split() for line in map_lines.splitlines() if line and not line.startswith("#")]
+    mappings = copies()
     candidates = []
     candidate_sources = {}
     for pattern, target in mappings:

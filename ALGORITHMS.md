@@ -1999,8 +1999,8 @@ aarch64 CPUs run [verified-garbage]'s ChaCha20 on the whole request
 from 192 bytes with SVE2 or 256 bytes with NEON alone. Shorter requests
 avoid setting up its 768-byte streaming state by running cifra's scalar
 rounds one block at a time. [`proofs/`](proofs/README.md) proves the scalar
-loop through Aeneas and connects VG's checked executions to the Rust
-wrappers. The assembly's instruction models still leave ChaCha20 at ?.
+loop through Aeneas and carries VG's proofs to Arm's Sail model and the Rust
+wrappers. The unaudited lift between the models still leaves ChaCha20 at ?.
 
 On Neoverse V3, switching from Graviola's four-block NEON loop to SVE2
 reduced time for the 256-byte ChaCha20-Poly1305 sealer workload by 31%.

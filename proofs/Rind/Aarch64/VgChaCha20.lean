@@ -17,16 +17,13 @@ proves the API's result against RFC 8439 on both paths.
 The closed ABI rule `aapcs64_call.vgchacha20` assumes each wrapper passes the routine its
 state's 768 bytes, which `Rind.Aarch64.TypesExternal` models as the state,
 and the key's and counter and nonce's words as the little-endian bytes VG
-reads. The specs below take VG's checked executions as `StreamRuns`, which
-`VgStreamAudit` supplies. VG's definitions of the state's key and keystream
+reads. The specs below take VG's contracts on Arm's Sail model as `StreamRuns`,
+which `VgStreamAudit` supplies. VG's definitions of the state's key and keystream
 read only those 768 bytes, wherever they are (`Rind.VgChaCha20`'s
 `keyAt_congr`, `leftAt_congr`, and `restAt_congr`), so the specs state
-them for any memory holding the state. VG's
-theorems rest on its models of the instructions, which `admin/prove vg`
-cosimulates for each instruction of VG's code rind runs, on the CPU or,
-where it lacks SVE2, under qemu-aarch64, but for `b`, static addresses, and
-a lone `ret`, which its check that rind's copies are VG's text covers; and on
-VG's own Lean kernel check, at the commit `admin/import-vg` pins.
+them for any memory holding the state. VG
+proves its contracts over its own models of the instructions, and
+`Rind.Aarch64.VgCallSail` carries them to Arm's.
 -/
 
 namespace rind.aarch64
@@ -81,7 +78,7 @@ theorem vg_chacha20_apply_neon_spec (runs : StreamRuns) (st : VgState) (data : S
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_neon_ffi runs.apply_neon st data
+  apply WP.spec_mono (vg_chacha20_apply_neon_ffi runs.apply_neon st data hb
     (aapcs64_call.vgchacha20 (.chacha20_apply_neon st data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
@@ -107,7 +104,7 @@ theorem vg_chacha20_apply_sve2_spec (runs : StreamRuns) (st : VgState) (t : low.
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_sve2_ffi runs.apply_sve2 st t data
+  apply WP.spec_mono (vg_chacha20_apply_sve2_ffi runs.apply_sve2 st t data hb
     (aapcs64_call.vgchacha20 (.chacha20_apply_sve2 st t data hb)))
   rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩

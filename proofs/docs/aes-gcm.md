@@ -187,16 +187,19 @@ use the same `AesGcmApi` proof above these results. On aarch64,
 passes and the crypto extension check returns. Only the hardware path
 needs the SHA3 check to return and the lazy VG cell to start empty.
 
-`aes_gcm_sealer` in `Rind/X86_64/GcmSealer.lean` and its aarch64 copy
-proves `aead::Key::new` and `aead::Sealer::{new, update, finish}` against
-Vale's one-shot `gcmEncrypt` for AES-128, AES-192 and AES-256 under the
-same `RunsAesGcm` hypotheses. The underlying `sealer_of_key` also accepts
-any expanded key with the matching schedule and GHASH table. The proof covers
+`aes_gcm_sealer` in `Rind/X86_64/GcmSealer.lean` and its aarch64, armv7,
+portable and MCU copies proves `aead::Key::new` and
+`aead::Sealer::{new, update, finish}` against Vale's one-shot `gcmEncrypt` for
+AES-128, AES-192 and AES-256 under each target's `RunsAesGcm` hypotheses. The
+underlying `sealer_of_key` also accepts any expanded key that is `SealerReady`,
+one with the matching schedule and GHASH table. The proof covers
 every partition, including empty pieces and splits inside a block. Wrong key
 lengths and AAD of 2^61 bytes or more are refused. A piece that would take
 the message past 2^36 - 32 bytes leaves the sealer and buffer unchanged,
 and the proof continues through subsequent calls. Only individual slices
-must fit in `usize`.
+must fit in `usize`, so on a 32-bit target the message can still be longer
+than any slice. armv7 also takes AAD under 2^32 bytes, as its
+[one-shot theorems](aes.md) do.
 
 `AeadDispatch` models the public dispatch and `GcmSealer`'s key borrow,
 quoting the Rust. Aeneas translates the rest: `GcmSealer`'s `State` and
@@ -204,13 +207,17 @@ its `new`, `update` and `finish`, which take the key as an argument.
 `GcmStreamProof` tracks the counter, GHASH after padded AAD and complete
 ciphertext blocks, and the pending ciphertext prefix and unused keystream.
 It proves final padding, big-endian bit lengths and masking at counter one.
-`Rind/X86_64/GcmState.lean` and its aarch64 copy prove the translated steps
-keep this invariant for any key whose CTR and GHASH meet `Correct`.
+`Rind/X86_64/GcmState.lean` and its copies prove the translated steps
+keep this invariant for any key whose CTR and GHASH meet `Correct`, whose `cap`
+bounds the input the target's GHASH takes.
 `GcmMethods` and each target's `GcmBackend` prove the translated
 `AesGcm::ctr` and `AesGcm::ghash` meet it from any accumulator. The constructor establishes both
-the GHASH table and the AES schedule, including the round count CTR
-reads. These paths use separate CTR and GHASH proofs on every tier,
+the GHASH table and the AES schedule, including the round count x86_64's and
+aarch64's CTR reads. These paths use separate CTR and GHASH proofs on every tier,
 including VAES CTR on x86_64 and vpaes with NEON GHASH on aarch64.
+`Rind/Armv7/GcmBackend.lean`, which `admin/prove` copies for the portable
+backend and the MCUs, takes both from the one-shot proof's `PartsFor`, so it
+covers armv7's crypto extension, NEON and bitsliced tiers alike.
 
 `aead::gcm::Key`, which takes an IV of any length and tags of any
 `TagLength`, is proven on the same tiers, in `Rind/X86_64/GcmKey.lean`, a

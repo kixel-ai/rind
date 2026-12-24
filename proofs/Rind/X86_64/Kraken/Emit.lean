@@ -79,6 +79,20 @@ def emit (at_ : String) (entry : List String) : VG.Prog isa → Nat → Option T
       if (jcc c o (o + jc + t.size)).map List.length = some jc then
         some (entry.map .label ++ .jcc c exit jc :: t ++ [.label exit])
       else none
+  -- Either straight into `t`, or through `a`, which may skip it.
+  | .ite c t (.seq a (.ite d (.block []) t')), o =>
+    if t = t' then
+      let yes := at_ ++ "y"
+      let exit := at_ ++ "x"
+      [(2, 2), (2, 6), (6, 2), (6, 6)].findSome? fun (jc, jd) =>
+        (emit (at_ ++ "e") [] a (o + jc)).bind fun first =>
+        let p := o + jc + first.size
+        (emit (at_ ++ "t") [yes] t (p + jd)).bind fun shared =>
+          if (jcc c o (p + jd + Rind.X86_64.entry t (p + jd))).map List.length = some jc ∧
+              (jcc d p (p + jd + shared.size)).map List.length = some jd then
+            some (entry.map .label ++ .jcc c yes jc :: first ++ .jcc d exit jd :: shared ++ [.label exit])
+          else none
+    else none
   | .ite c t e, o =>
     let yes := at_ ++ "y"
     let exit := at_ ++ "x"
@@ -90,11 +104,18 @@ def emit (at_ : String) (entry : List String) : VG.Prog isa → Nat → Option T
             (Rind.X86_64.jmp p (p + jm + taken.size)).length = jm then
           some (entry.map .label ++ .jcc c yes jc :: other ++ .jmp exit jm :: taken ++ [.label exit])
         else none
+  | .call name _, _ => some (entry.map .label ++ [.call name 5])
   | _, _ => none
 
 /-- The text of a whole routine, up to its return. A shape `emit` lacks has
 none, and an empty text does not pass `Text.runs`. -/
 def text (code : VG.Prog isa) : Text := (emit "" [] code 0).getD []
+
+/-- The text of each function `code` calls, or its callees do. The labels of
+each start with its name, which keeps them apart in one program. -/
+def library (code : VG.Prog isa) : Library :=
+  code.calls.foldl (init := []) fun lib (name, body) =>
+    if (lib.lookup name).isSome then lib else lib ++ [(name, (emit (name ++ "/") [] body 0).getD [])]
 
 /-- The bytes RindIsa gives a piece at the offset `o`. -/
 def Piece.encode (T : Text) (o : Nat) : Piece → Option (List Nat)
@@ -103,6 +124,8 @@ def Piece.encode (T : Text) (o : Nat) : Piece → Option (List Nat)
   | .jmp to _ => (T.find to).map fun q => Rind.X86_64.jmp o (T.offset q.1)
   | .nop n => some (Rind.X86_64.nop n)
   | .label _ => some []
+  -- `E8 cd`, whose displacement the linker fills.
+  | .call .. => some [0xE8, 0, 0, 0, 0]
 
 /-- The text's bytes before the linker fills its displacements, if each piece
 has the size it claims. -/

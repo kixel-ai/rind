@@ -10,9 +10,12 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 [the ledger](../ledger/reviews.md) lists.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
-  the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.
+  the models in `Rind/Core.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
-  axiom.
+  axiom. Those that [compute on data](../ledger/computing-hand-models.md) keep
+  a theorem at ?.
+- That the [API policies](../ledger/policies.md) accept the inputs they should:
+  each limit there cites its source.
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
   Lean's compiler: each call adds an axiom that the compiled LRAT checker
   accepted a SAT solver's certificate. cake_lpr rechecks each certificate
@@ -180,7 +183,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
-  Linux build emits.
+  Linux build emits. On aarch64 only the contracts of VG's AES-GCM and ML-KEM
+  routines, and constant-time theorems over VG's programs and rind's, read these
+  models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
 - For both targets' ML-DSA products, the x86_64 row copy and multi-way Keccak,
   and aarch64's AES and P-521 select, one rule per target for how Rust enters
   assembly, what it relies on afterwards and how it reads the result:
@@ -192,7 +197,13 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   machine loaded with the code represents some entry of each call on Arm's Sail
   model. Without one, `SailRun` and `SailBlock` would hold vacuously. So no such
   rule is vacuous.
-  The other calls keep the bindings below until they move to it.
+- For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
+  with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
+  routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
+  proves that every call their rules admit has an entry state and a result. They cover a
+  link whose calls between VG's routines use no veneer, which `admin/linked-words`
+  checks of rind's own link.
+  The other calls keep the bindings below until they move to `CallDesc`.
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs
   the byte-checked program with the binding's ABI and argument and result
   layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit

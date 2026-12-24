@@ -18,6 +18,7 @@ import all Rind.Mcu.Poly1305Tag
 import all Rind.Mcu.Poly1305Words
 public import Rind.Mcu.AesModesWitnesses
 public import Rind.Mcu.AesScheduleWitnesses
+public import Rind.Mcu.KwWitnesses
 public import Rind.Mcu.GcmWitnesses
 public import Rind.Mcu.ChaChaWitnesses
 public import Rind.Mcu.HashWitnesses
@@ -49,9 +50,9 @@ Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
 all six signature API theorems for each limb width this target runs.
 The bitsliced AES's keys, both block directions, counter mode, and CBC rest
 on Lean's own and `bv_decide`'s, as do `cipher::Aes`'s keys, block, CTR, and
-CBC APIs above it, AES's QUIC header protection, and one-shot AES-GCM, its
-integer GHASH included, through `aead::Key` and the custom-IV key; `RunsAes`
-and `RunsAesGcm`, their hypotheses, state only their entry checks.
+CBC APIs above it, key wrap, AES's QUIC header protection, and one-shot
+AES-GCM, its integer GHASH included, through `aead::Key` and the custom-IV key;
+`RunsAes` and `RunsAesGcm`, their hypotheses, state only their entry checks.
 A change here is a change to the trust base.
 -/
 
@@ -188,6 +189,69 @@ A change here is a change to the trust base.
 #check_witness aes.aes_cbc_encrypt_vec_spec using aes.witness.cbcEncryptVec
 #bv_axioms aes.aes_cbc_encrypt_vec_spec
 
+/-- info: rind.mcu.aes.witness.kekNew witnesses rind.mcu.aes.kek_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.kek_new_spec using aes.witness.kekNew
+
+/-- info: 'rind.mcu.aes.kek_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms aes.kek_new_spec
+
+/-- info: rind.mcu.aes.witness.kekWrap witnesses rind.mcu.aes.kek_wrap_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.kek_wrap_spec using aes.witness.kekWrap
+#bv_axioms aes.kek_wrap_spec
+
+/-- info: rind.mcu.aes.witness.kekUnwrap witnesses rind.mcu.aes.kek_unwrap_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.kek_unwrap_spec using aes.witness.kekUnwrap
+#bv_axioms aes.kek_unwrap_spec
+
+/-- info: rind.mcu.aes.witness.kekWrapPadded witnesses rind.mcu.aes.kek_wrap_padded_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.kek_wrap_padded_spec using aes.witness.kekWrapPadded
+#bv_axioms aes.kek_wrap_padded_spec
+
+/-- info: rind.mcu.aes.witness.kekUnwrapPadded witnesses rind.mcu.aes.kek_unwrap_padded_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.kek_unwrap_padded_spec using aes.witness.kekUnwrapPadded
+#bv_axioms aes.kek_unwrap_padded_spec
+
+/-- info: rind.mcu.aes.witness.kekWrapKey witnesses rind.mcu.aes.kek_wrap_key_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.kek_wrap_key_spec using aes.witness.kekWrapKey
+#bv_axioms aes.kek_wrap_key_spec
+
+/-- info: rind.mcu.aes.witness.kekUnwrapKey witnesses rind.mcu.aes.kek_unwrap_key_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.kek_unwrap_key_spec using aes.witness.kekUnwrapKey
+#bv_axioms aes.kek_unwrap_key_spec
+
+/-- info: rind.mcu.aes.witness.kekUnwrapKey witnesses rind.mcu.aes.kek_unwrap_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes.kek_unwrap_panic_free using aes.witness.kekUnwrapKey
+#bv_axioms aes.kek_unwrap_panic_free
+
 /-- info: rind.mcu.witness.gcm.gcmNew witnesses rind.mcu.aes.aes_gcm_new_spec; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs (whitespace := lax) in
@@ -225,6 +289,12 @@ A change here is a change to the trust base.
 #guard_msgs (whitespace := lax) in
 #check_witness aes_gcm_new using witness.gcm.keyNew
 #bv_axioms aes_gcm_new
+
+/-- info: rind.mcu.witness.gcm.keySealer witnesses rind.mcu.aes_gcm_sealer; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness aes_gcm_sealer using witness.gcm.keySealer
+#bv_axioms aes_gcm_sealer
 
 /-- info: rind.mcu.witness.gcm.keySeal witnesses rind.mcu.aes_gcm_seal; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/

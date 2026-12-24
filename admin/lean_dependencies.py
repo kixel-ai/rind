@@ -6,7 +6,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -17,12 +16,17 @@ from lean_foundations import (
     ENVIRONMENT,
     HUMAN_REVIEWED_FOUNDATIONS,
     INPUT_PRECONDITIONS,
-    SPECS_AWAITING_GROUNDING,
     TARGETS,
     VENDORED_UPSTREAM,
     any_target,
+    check_declared,
+    check_inventory,
+    computing_hand_model,
     full_theorems,
+    lean_path,
+    lineages,
     of_environment,
+    reviewed_modules,
     signature,
     translated,
     unaudited_reason,
@@ -217,18 +221,21 @@ class Graph:
                         raise ValueError(f"missing dependency {dep}")
 
     def blockers(self, name, stated):
-        """The unaudited modules or specs this declaration itself belongs to."""
+        """The unaudited modules or listed entries this declaration itself belongs to."""
         for owner, kind, _, _ in self.declarations[name]:
             if kind == "theorem" or (kind == "definition" and not stated):
                 continue
-            spec = ungrounded_spec(owner, name) if kind == "definition" else None
-            if spec and self.cleared(name, "tiny-spec"):
-                spec = None
-            if spec or not (
+            listed = ungrounded_spec(owner, name) if kind == "definition" else None
+            if listed and self.cleared(name, "tiny-spec"):
+                listed = None
+            # No signature clears a model that computes on data.
+            if kind == "definition" and (model := computing_hand_model(owner, name)):
+                listed = model
+            if listed or not (
                 trusted_declaration(owner, name, kind, self.reviewed_modules, self.reviewed_axioms)
                 or kind == "axiom" and self.cleared(name, "minimal-abi-axiom")
             ):
-                yield owner, spec or format_name(owner)
+                yield owner, listed or format_name(owner)
 
     def successors(self, name, stated):
         """What a declaration visited one way leads to, and how that is visited."""
@@ -398,15 +405,15 @@ class Graph:
         return {root: [r for r in reasons if reach[self.start(root)] >> bits[r] & 1] for root in roots}, stated_modules
 
     def paths(self, root):
-        """For each unaudited module a root reaches, a shortest path to one of
+        """For each blocker `classify` gives a root, a shortest path to one of
         its declarations, the first in dependency-name order."""
         start = self.start(root)
         queue, came_from, found = deque([start]), {start: None}, {}
         while queue:
             node = queue.popleft()
-            for owner, _ in self.blockers(*node):
-                if format_name(owner) not in found:
-                    found[format_name(owner)] = {"declaration": format_name(owner + node[0]), "path": self.path(came_from, node)}
+            for owner, reason in self.blockers(*node):
+                if reason not in found:
+                    found[reason] = {"declaration": format_name(owner + node[0]), "path": self.path(came_from, node)}
             for dep in sorted(set(self.successors(*node)), key=lambda d: (format_name(d[0]), d[1])):
                 if dep not in came_from:
                     came_from[dep] = node
@@ -478,28 +485,7 @@ def declares(text, source):
 def originals(module, tracked):
     """The committed files that hold a module's text: its own, or else those
     admin/prove copies it from. One it generates from Rust has none."""
-    found, seen, todo = set(), set(), [module]
-    while todo:
-        if (name := todo.pop()) in seen:
-            continue
-        seen.add(name)
-        if (path := f"proofs/{source_file(name.split('.'))}") in tracked:
-            found.add(path)
-            continue
-        # A line for this module alone says more than one for its whole target.
-        todo.extend([source for source, target in copies() if name == target] or [
-            source[:-1] + name[len(target) + 1:] for source, target in copies()
-            if source.endswith(".*") and name.startswith(target + ".")
-        ])
-    return sorted(found)
-
-
-@functools.cache
-def copies():
-    """What admin/lean-copies maps to each copy's module or namespace."""
-    bash = shutil.which("bash") or "bash"
-    lines = subprocess.check_output([bash, str(ROOT / "admin/lean-copies"), "--map"], cwd=ROOT, text=True).splitlines()
-    return [tuple(line.split()) for line in lines if line]
+    return sorted({lean_path(chain[0]) for chain in lineages(module, tracked)})
 
 
 def edited(foundations, root=ROOT, tracked=None):
@@ -665,16 +651,16 @@ def deduplicate(requirements):
 
 
 def reach_dependencies(directory, roots, reviewed_modules, reviewed_axioms):
-    """Report every unaudited module reachable from each theorem root, each
-    with a path that demonstrates it."""
+    """Report every blocker of each theorem root, by the name its evidence
+    gives it, each with a path that demonstrates it."""
     result = {}
     for graph in replay_groups(directory, reviewed_modules, reviewed_axioms):
         for root in sorted(roots):
             if (name := tuple(root.split("."))) in graph.declarations:
-                for module, finding in graph.paths(name).items():
-                    current = result.setdefault(root, {}).get(module)
+                for blocker, finding in graph.paths(name).items():
+                    current = result.setdefault(root, {}).get(blocker)
                     if current is None or (len(finding["path"]), finding["path"]) < (len(current["path"]), current["path"]):
-                        result[root][module] = finding
+                        result[root][blocker] = finding
                 result.setdefault(root, {})
     if missing := roots - result.keys():
         raise ValueError(f"theorems absent from kernel replay: {sorted(missing)}")
@@ -1086,15 +1072,6 @@ def valid_record(r):
     )
 
 
-def reviewed_modules():
-    """The modules admin/lean-reviewed lists."""
-    modules = set()
-    for line in (ROOT / "admin/lean-reviewed").read_text().splitlines():
-        if fields := line.partition("#")[0].split():
-            modules.update(tuple(fields[0].split(".")) + (leaf,) for leaf in fields[1:])
-    return modules
-
-
 def summarize(directory, roots, signing):
     """The evidence for every root, refusing a review nothing needs."""
     modules = reviewed_modules()
@@ -1105,13 +1082,8 @@ def summarize(directory, roots, signing):
         raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
     if stale := sorted(untargeted_unused(declared)):
         raise ValueError(f"admin/lean_foundations.py names definitions the kernel replay never declares: {stale}")
-    specs = {
-        module if names is None else f"{module}:{name}"
-        for module, (_, names) in SPECS_AWAITING_GROUNDING.items()
-        for name in (names or [None])
-    }
-    if stale := sorted(specs - {ungrounded_spec(module, name) for module, name in declared}):
-        raise ValueError(f"admin/lean_foundations.py names specs the kernel replay never declares: {stale}")
+    check_inventory(modules)
+    check_declared(declared)
     pin_originals(evidence)
     return evidence
 
@@ -1219,8 +1191,8 @@ if __name__ == "__main__":
         else:
             for root in sorted(report):
                 print(root)
-                for module, finding in sorted(report[root].items()):
-                    print(f"  {module}: {finding['declaration']}")
+                for blocker, finding in sorted(report[root].items()):
+                    print(f"  {blocker}: {finding['declaration']}")
                     print(f"    path: {' -> '.join(finding['path'])}")
         sys.exit()
     strict_inputs = False

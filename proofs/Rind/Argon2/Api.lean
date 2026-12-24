@@ -1,6 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Argon2.Funs
+public import Rind.Argon2.Spec
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -12,21 +13,20 @@ theorem password_eq (p : Slice U8) : high.argon2.Secret.password (some p) = ok p
     core.option.Option.unwrap_or_default_shared, core.ops.deref.DerefBoxInst,
     alloc.boxed.Box.deref]
 
-/-- RFC 9106 §3.1 bounds the password, salt and tag lengths separately.
-The reference implementation also requires at least eight salt bytes. -/
+/-- RFC 9106 §3.1's lengths, with rind's own floor of eight salt bytes, which
+the reference implementation also requires. -/
 abbrev ValidLengths (password salt : Slice U8) (n : Nat) : Prop :=
-  password.length ≤ U32.max ∧ salt.length ≤ U32.max ∧ n ≤ U32.max ∧
-    8 ≤ salt.length ∧ 4 ≤ n
+  RfcLengths password.length salt.length n ∧ 8 ≤ salt.length
 
 theorem check_lengths_spec (password salt : Slice U8) (n : Usize) :
     high.argon2.Secret.check_lengths (some password) salt n =
       ok (if ValidLengths password salt n.val then .Ok () else .Err .WrongLength) := by
-  have hcast : (UScalar.cast UScalarTy.Usize core.num.U32.MAX).val = U32.max := by
+  have hcast : (UScalar.cast UScalarTy.Usize core.num.U32.MAX).val = 2 ^ 32 - 1 := by
     simp only [UScalar.cast_val_eq, core.num.U32.MAX]
-    rcases System.Platform.numBits_eq with h | h <;> simp [h, U32.rMax, U32.max, U32.numBits]
-  simp only [ValidLengths, high.argon2.Secret.check_lengths, password_eq, bind_ok, lift, ge_iff_le,
-    UScalar.le_equiv, Slice.len_val, hcast]
-  split_ifs <;> simp_all
+    rcases System.Platform.numBits_eq with h | h <;> simp [h, U32.rMax]
+  simp only [ValidLengths, RfcLengths, high.argon2.Secret.check_lengths, password_eq, bind_ok,
+    lift, ge_iff_le, UScalar.le_equiv, Slice.len_val, hcast]
+  split_ifs <;> simp_all <;> omega
 
 variable {target : Target} [Backend target]
 
