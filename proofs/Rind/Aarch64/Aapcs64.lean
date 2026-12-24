@@ -13,7 +13,7 @@ Rust reads the result. A call is an AAPCS64 function or an inline block, whose
 operands and clobbers name their registers by number.
 
 `admin/assembly-wrapper-bindings` writes each description from the Rust.
-`Rind.Aarch64.Aapcs64Proof` proves that every description has an entry state, a
+`Rind.Aarch64.Aapcs64Possible` proves that every description has an entry state, a
 machine loaded with its code and a result, so no rule over them is vacuous
 (https://github.com/kixel-ai/rind/issues/2552).
 -/
