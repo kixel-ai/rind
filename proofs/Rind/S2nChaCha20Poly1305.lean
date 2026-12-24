@@ -141,7 +141,7 @@ theorem chacha20Block_eq (key : List (BitVec 8)) (counter : BitVec 32) (nonce : 
   obtain ⟨hr, hl⟩ := chacha20Rounds_eq _ hs 10
   rw [chacha20Block]
   rw [map2_eq _ _ _ (by rw [hl, hs]), foldr_bytelistOfNum, hr, chacha20State_eq _ _ _ hk hn]
-  rw [chacha20.block, exec.iterate_eq, exec.bytesLE_eq]
+  simp only [chacha20.block, chacha20.init, chacha20.rounds, exec.iterate_eq, exec.bytesLE_eq]
 
 theorem length_block (key : List (BitVec 8)) (counter : BitVec 32) (nonce : List (BitVec 8))
     (hk : key.length = 32) (hn : nonce.length = 12) :
