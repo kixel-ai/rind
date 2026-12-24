@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Check admin/drop-listings on small builds written here.
+
+Usage: admin/drop-listings-test <llvm tools>
+
+It must find every change to a release build's drops, write what it then
+finds unchanged, and refuse code it cannot write. proofs/DropCheck.lean checks
+the listings themselves, and the kernel the certificates.
+"""
+import contextlib
+from importlib import machinery, util
+import io
+from pathlib import Path
+import sys
+import tempfile
+from unittest import mock
+
+path = Path(__file__).resolve().parent / "drop-listings"
+loader = machinery.SourceFileLoader("drop_listings", str(path))
+tool = util.module_from_spec(util.spec_from_loader("drop_listings", loader))
+loader.exec_module(tool)
+
+HEADER = """\
+drop box_a 8 box
+drop hpke_private_key 432 whole
+drop key 32 whole
+drop pair 40 whole
+variant pair a 32 whole
+"""
+ARM = HEADER + """\
+function drop_key
+text 010480d200000014
+reloc 4 R_AARCH64_JUMP26 0 wipe
+function wipe
+text 1f0000b9c0035fd6
+function box_a
+text 1f0000b9c0035fd6
+function drop_hpke_private_key
+text c0035fd6
+function drop_pair
+text c0035fd6
+function variant_pair_a
+text c0035fd6
+"""
+X86 = "avx 768\n" + HEADER + """\
+function drop_key
+text ff2500000000
+reloc 2 R_X86_64_GOTPCREL -4 wipe
+function wipe
+text c70700000000c3
+function box_a
+text c70700000000c3
+function drop_hpke_private_key
+text c3
+function drop_pair
+text 83f8037702eb00c3
+function variant_pair_a
+text c3
+"""
+CERTIFICATES = """\
+def {0} : List Glue :=
+  [⟨"box_a", 8, .box,
+     [[.wipe [] 0 (.const 4)]]⟩,
+   ⟨"hpke_private_key", 432, .whole,
+     [[.wipe [] 0 (.const 432)]]⟩,
+   ⟨"key", 32, .whole,
+     [[.wipe [] 0 (.const 32)]]⟩]
+
+def {0}Enums : List Enum :=
+  [⟨"pair", 40, 0, 1,
+     [⟨"a", 0, 0, 8, 32, .whole⟩],
+     [(0, 255, [.wipe [] 8 (.const 32)])]⟩]
+"""
+
+
+def run(action, build):
+    """What it prints, and why it stopped if it did."""
+    out = io.StringIO()
+    with mock.patch.object(sys, "argv", ["drop-listings", action, sys.argv[1], str(build)]), contextlib.redirect_stdout(out):
+        try:
+            tool.main()
+        except SystemExit as e:
+            return out.getvalue(), str(e.code)
+    return out.getvalue(), None
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    tool.DROP, tool.CERTIFICATES, tool.DOC = root, root / "Drop.lean", root / "table.md"
+    tool.DOC.write_text("")
+    original = "\n" + CERTIFICATES.format("x86_64") + "\n" + CERTIFICATES.format("aarch64") + "\nend\n"
+    tool.CERTIFICATES.write_text(original)
+
+    def build(aarch64=ARM, x86_64=X86):
+        for arch, code in (("aarch64", aarch64), ("x86_64", x86_64)):
+            (root / arch).mkdir(exist_ok=True)
+            (root / arch / "code").write_text(code)
+        return root
+
+    def stale(**code):
+        """What `check` finds in a changed build, which `write` agrees with."""
+        listings = [p.read_text() for p in sorted(root.glob("*Listing.lean"))]
+        out, stopped = run("check", build(**code))
+        assert stopped and f"`{tool.COMMAND}`" in stopped, (out, stopped)
+        assert listings == [p.read_text() for p in sorted(root.glob("*Listing.lean"))], "check wrote a listing"
+        assert run("write", root) == (out, None)
+        return out
+
+    # From nothing, every entry is new; what it wrote, it then finds unchanged.
+    out = stale()
+    assert "Aarch64Listing.lean: the code of box_a, hpke_private_key, key, pair, pair's a accessor changed" in out, out
+    for action in ("check", "write"):
+        assert run(action, root) == ("", None)
+    arm, x86 = ((root / f"{m}Listing.lean").read_text() for m in ("Aarch64", "X86_64"))
+    assert "words := [0xd2800401, 0x14000000],\n     relocs := [tail 4 \"wipe\"] }" in arm, arm
+    assert 'body := [.jmpGot "wipe"] }' in x86, x86
+    assert "body := [.cmpTag 3, .ja (.here 0), .jmp (.here 0), .label 0, .ret] }" in x86, x86
+
+    # A changed function names each entry that reaches it, on its own architecture alone.
+    assert stale(aarch64=ARM.replace("function wipe\ntext 1f0000b9", "function wipe\ntext 1f0400b9")) == \
+        f"{root}/Aarch64Listing.lean: the code of key changed\n"
+    assert stale(x86_64=X86.replace("83f803", "83f804")) == \
+        f"{root}/Aarch64Listing.lean: the code of key changed\n{root}/X86_64Listing.lean: the code of pair changed\n"
+    assert stale() == f"{root}/X86_64Listing.lean: the code of pair changed\n"
+
+    # Sizes, kinds, and drops with no certificate or the other way round, which no listing has.
+    for old, new, name in (("drop key 32", "drop key 40", "key"), ("drop key 32 whole", "drop key 32 block", "key"),
+                           ("variant pair a 32", "variant pair a 24", "pair"),
+                           ("drop pair 40 whole\n", "drop pair 40 whole\nvariant pair b 8 whole\n", "pair")):
+        code = ARM.replace(old, new)
+        if "variant pair b" in new:
+            code += "function variant_pair_b\ntext c0035fd6\n"
+        out = stale(aarch64=code)
+        assert f"{root}/Drop.lean: another size or kind of aarch64's {name}\n" in out, out
+    stale()
+
+    # An x86_64 instruction no `Op` has is named with the entries that reach it and what to extend. `Op`s have no
+    # negative fields either.
+    for old, new, name, start, text in (("83f803", "0fa290", "drop_pair", 0, "cpuid"),
+                                        ("83f803", "488d7bf883f803", "drop_pair", 0, "leaq -0x8(%rbx), %rdi"),
+                                        ("83f803", "4883c3f883f803", "drop_pair", 0, "addq $-0x8, %rbx"),
+                                        ("83f803", "83f8ff", "drop_pair", 0, "cmpl $-0x1, %eax"),
+                                        ("function wipe\ntext c70700000000", "function wipe\ntext c707000000000fa2", "wipe", 6, "cpuid")):
+        assert old in X86
+        for action in ("check", "write"):
+            out, stopped = run(action, build(x86_64=X86.replace(old, new)))
+            assert stopped and "lacks an instruction" in stopped, (out, stopped)
+            entry = {"drop_pair": "pair", "wipe": "key"}[name]
+            assert f"\nx86_64 {entry}: `{text}` (byte {start} of `{name}`)\nAdd it to `Op` in {root}/X86_64Ops.lean" in stopped, stopped
+
+    # An aarch64 one is only words, so `check` names what no drop has had, on top of what is stale.
+    clean = ARM.replace("function wipe\ntext 1f0000b9", "function wipe\ntext 1f0000b9410000ca")
+    build(aarch64=clean)
+    out, stopped = run("check", root)
+    assert f"{root}/Aarch64Listing.lean: the code of key changed\n" in out and "is stale" in stopped, (out, stopped)
+    assert "no proven drop has had: `eor x1, x2, x0` (byte 4 of `wipe`).\nUnless `step`" in stopped, stopped
+    build(aarch64=ARM.replace("1f0000b9c0035fd6", "1f0400b9c0035fd6"))
+    out, stopped = run("check", root)
+    assert "is stale" in stopped and "no proven drop has had" not in stopped, stopped
+
+    # A branch into an instruction, and functions nothing reaches or that are missing.
+    for code, reason in ((X86.replace("7702eb00", "7701eb00"), "drop_pair: a branch into an instruction"),
+                         (X86.replace("83f8037702eb00c3", "83f8"), "drop_pair: ends inside an instruction"),
+                         (X86.replace("83f8037702eb00c3", "83"), "drop_pair: not code that this can read"),
+                         (X86 + "function wipe\ntext c3\n", "two functions named wipe"),
+                         (X86 + "function lost\ntext c3\n", "nothing reaches lost"),
+                         (X86.replace("function drop_key", "function other"), "no code for drop_key")):
+        for action in ("check", "write"):
+            out, stopped = run(action, build(x86_64=code))
+            assert stopped and stopped.startswith(f"admin/drop-listings: x86_64: {reason}"), (reason, out, stopped)
+
+    # A certificate takes its old one's place, on its own architecture alone.
+    glue = '⟨"key", 40, .whole,\n     [[.wipe [] 0 (.const 40)],\n      [.wipe [] 0 (.const 32)]]⟩'
+    enum = '⟨"pair", 48, 0, 1,\n     [⟨"a", 0, 0, 8, 40, .whole⟩],\n     [(0, 255, [.wipe [] 8 (.const 40)])]⟩'
+    (root / "paths").write_text(f"glue aarch64 key\n{glue}\nenum aarch64 pair\n{enum}\n")
+    x86_half, arm_half = original.split("\ndef aarch64 ")
+    out, stopped = run("certify", root)
+    assert stopped is None and out.endswith("rewrote 2 certificates: aarch64 key, aarch64 pair\n"), (out, stopped)
+    want = x86_half + "\ndef aarch64 " + arm_half.replace('⟨"key", 32, .whole,\n     [[.wipe [] 0 (.const 32)]]⟩', glue).replace(
+        '⟨"pair", 40, 0, 1,\n     [⟨"a", 0, 0, 8, 32, .whole⟩],\n     [(0, 255, [.wipe [] 8 (.const 32)])]⟩', enum)
+    assert tool.CERTIFICATES.read_text() == want
+    (root / "paths").write_text("")
+    assert run("certify", root)[0].endswith("every certificate still holds\n")
+
+    # The document's table takes each entry's sizes, x86_64's first, and nothing else in it changes.
+    build(aarch64=ARM.replace("drop key 32", "drop key 48"))
+    table = "| Type | Entry | x86_64 | aarch64 |\n|---|---|---:|---:|\n| `Key` | `key` | {} |\n| `Gone` | `gone` | 1 | 2 |\n"
+    tool.DOC.write_text(table.format("8 | 8"))
+    assert "set the sizes" in run("certify", root)[0] and tool.DOC.read_text() == table.format("32 | 48")
+    assert "set the sizes" not in run("certify", root)[0]
+
+    # One that needs a hand stops it, by name, before it rewrites any other, and with the instruction where its path stops.
+    build(aarch64=clean)
+    for module, text in (("Aarch64", arm), ("X86_64", x86)):
+        (root / f"{module}Listing.lean").write_text(text)
+    for refusal, why in (
+            ("x86_64 key: needs 16 bytes of stack more", "needs 16 bytes of stack more"),
+            ("aarch64 key: stops at 1 of wipe", f"stops at `eor x1, x2, x0` (byte 4 of `wipe`). No proven drop has had `eor`: add it to `step` in {root}/Aarch64.lean"),
+            ("aarch64 key: with its variant a: stops at 2 of wipe", f"with its variant a: stops at `ret` (byte 8 of `wipe`), which `step` in {root}/Aarch64.lean has in other drops. Either"),
+            # Its label is an `Op` too.
+            ("x86_64 pair: stops at 4 of drop_pair", f"stops at `retq` (byte 7 of `drop_pair`), which `step` in {root}/X86_64.lean has in other drops. Either")):
+        (root / "paths").write_text(f"glue x86_64 key\n{glue}\nrefused {refusal}\n")
+        out, stopped = run("certify", root)
+        assert stopped and f"\n{refusal.split(': ')[0]}: {why}" in stopped, (out, stopped)
+        assert tool.CERTIFICATES.read_text() == want and tool.DOC.read_text() == table.format("32 | 48")
+
+print("drop-listings-test: ok", file=sys.stderr)
