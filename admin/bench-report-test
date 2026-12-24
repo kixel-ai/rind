@@ -918,6 +918,12 @@ class Verified(unittest.TestCase):
                 self.load(entry)
         data = br.site_data({}, None, table, [])
         self.assertEqual(data["verified"][0]["foundations"], [HOL_X25519])
+        # Nobody signs a stand-in whose type is Aeneas's own, but an edit voids it too.
+        with signed(), mock.patch.dict(FOUNDATION, stand_in=True):
+            self.assertEqual(br.site_data({}, None, self.load(entry), [])["verified"][0]["foundations"], [])
+            with mock.patch.dict(FOUNDATION, source=FOUNDATION["source"] + " + 1"), \
+                    self.assertRaisesRegex(SystemExit, "changed since the last replay"):
+                self.load(entry)
         self.assertNotIn("awaiting_review", data["verified"][0])
         self.assertEqual(data["foundations"][HOL_X25519], {
             "module": module, "declaration": declaration, "category": "transliterated-spec", "reviewer": "@kixelated",
