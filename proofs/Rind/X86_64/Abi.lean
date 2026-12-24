@@ -91,8 +91,8 @@ axiom sysv_x86_64_call.mldsa {α} {c : abi.Call I α} :
     MlDsaLinked c → abi.Sound c
 axiom sysv_x86_64_call.mont {α} {c : abi.Call I α} :
     MontLinked c → abi.Sound c
-axiom sysv_x86_64_call.sha1 {α} {c : abi.Call I α} :
-    Sha1Linked c → abi.Sound c
+axiom sysv_x86_64_call.sha1 {α} [abi.Layout α] {c : kraken.Call α} :
+    Sha1Linked c → kraken.Sound c
 axiom sysv_x86_64_call.sha256x8 {α} {c : abi.Call I α} :
     Sha256x8Linked c → abi.Sound c
 axiom sysv_x86_64_call.vaescbc {α} {c : abi.Call I α} :

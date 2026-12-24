@@ -18,15 +18,13 @@ a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. On x86_64
 routine. `Sha1Blocks` also states that the SHA extensions', AVX2, AVX and SSSE3
 routines compute FIPS 180-4's block function, and that the SHA extensions'
 routine for the padded last blocks pads as FIPS 180-4 does, as no proof covers
-those yet. The integer routine, which CPUs without SSSE3 run, is proven:
-`Rind/X86_64/Sha1Bridge.lean` carries
-[`Sha1Proof.lean`](assembly-x86_64.md)'s contract to `compress_nohw` through the
-generated call description and `sysv_x86_64_call.sha1`. Rust allows no slice of
-2^63 bytes, and the theorems over SHA-1's blocks take that bound.
-SHA-256's integer routine, which the same CPUs run, is proven on
-[Kraken](../Foundations/Isa/README.md#calls-from-rust) from its bytes in rind's
-release build: `Rind/X86_64/Sha256Bridge.lean`, through
-`sysv_x86_64_call.sha256`. The theorems over its blocks take the same bound.
+those yet. The integer routines, which CPUs without SSSE3 run, are proven on
+[Kraken](../Foundations/Isa/README.md#calls-from-rust) from their bytes in rind's
+release build: `Rind/X86_64/Sha1Bridge.lean` carries
+[`Sha1Proof.lean`](assembly-x86_64.md)'s contract to `compress_nohw` through
+`sysv_x86_64_call.sha1`, and `Rind/X86_64/Sha256Bridge.lean` does the same for
+SHA-256 through `sysv_x86_64_call.sha256`. Rust allows no slice of 2^63 bytes,
+and the theorems over either hash's blocks take that bound.
 `Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec`
 and `finish_padded_spec` from the generated SHA-extension axioms and proves that
 the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
