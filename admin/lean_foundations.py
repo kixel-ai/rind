@@ -40,7 +40,10 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-from typing import NamedTuple
+import sys
+from typing import Callable, NamedTuple
+
+from lean_axioms import load_allowed
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -205,15 +208,15 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.Argon2.TraversalSpec": ("RFC 9106's memory traversal and tag", None),
     # The limits on a private key's sizes are rind's, in `PrivKeyOk` below.
     "Rind.RsaCrt": ("RFC 8017 section 3.2's relations between an RSA private key's numbers", ("rind.spec.rsa.CrtRelations",)),
-    "Rind.X86_64.P256Field": (SEC1_POINTS, ("rind.x86_64.x962Coords",)),
-    "Rind.X86_64.P256": (SEC1_POINTS, ("rind.x86_64.p256PublicKey",)),
-    "Rind.X86_64.P256Decompress": (SEC1_POINTS, ("rind.x86_64.P256Decompress.decompress",)),
-    "Rind.X86_64.P256Ecdsa": (SEC1_POINTS, ("rind.x86_64.P256.x962Outcome",)),
+    # Rind.X86_64.P256Hacl proves P-256's uncompressed and compressed encodings,
+    # public keys, ECDH and SHA-256 digest conversion equal to Rind.HaclP256,
+    # which transliterates HACL*'s specs/Spec.P256.fst at
+    # f557259007db9933442dde10aa995c1b00bd3446. HACL* has no hybrid encoding,
+    # and grounds `digestE`, which every curve shares, on P-256 alone.
     "Rind.X86_64.P256Signature": (
         f"{SEC1_POINTS}, and {ECDSA_HASH}",
-        ("rind.x86_64.x962Compress", "rind.x86_64.x962Hybrid", "rind.x86_64.sha256E", "rind.x86_64.digestE"),
+        ("rind.x86_64.x962Hybrid", "rind.x86_64.digestE"),
     ),
-    "Rind.X86_64.P256Agreement": (ECDH, ("rind.x86_64.p256Agreement",)),
     "Rind.X86_64.P384": (SEC1_POINTS, ("rind.x86_64.p384Coords",)),
     "Rind.X86_64.P384Keygen": (SEC1_POINTS, ("rind.x86_64.p384PublicKey",)),
     "Rind.X86_64.P384Decompress": (SEC1_POINTS, ("rind.x86_64.P384Decompress.decompress",)),
@@ -232,7 +235,6 @@ SPECS_AWAITING_GROUNDING = {
         SEC1_POINTS,
         (
             "rind.x86_64.hybridAgrees",
-            "rind.x86_64.P256.sec1Outcome",
             "rind.x86_64.P384.sec1Outcome",
             "rind.x86_64.P521.sec1Outcome",
             "rind.x86_64.P521.decompress",
@@ -498,22 +500,48 @@ class Category(NamedTuple):
     # Whether an entry must say what upstream text, at which commit or
     # version, it restates.
     upstream: bool
-    # The `module:declaration` keys an axiom's review may name.
-    scope: str | None
+    # Whether an axiom's review may name a `module:declaration` key.
+    scope: Callable[[str], object] | None
     what: str
+
+
+@functools.cache
+def quoted_axioms() -> dict[tuple[tuple, tuple], str]:
+    """The Rust file each axiom, as its (module, name), speaks for where it
+    restates a theorem of fiat-crypto, Vale, SAW or NSym: `admin/proof-quotes`
+    lists it and checks its quote of the upstream text, and
+    proofs/allowed-axioms.jsonl pins its name."""
+    allowed = load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
+    axioms = {}
+    for line in subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "list"], text=True).splitlines():
+        source, file, leaf, rust = line.split()
+        if source not in {"fiat-crypto", "vale", "saw", "nsym"}:
+            raise ValueError(f"unknown quote source {source}")
+        module = ("Rind", *file.removesuffix(".lean").split("/"))
+        # The ledger requires a unique declaration in that file. Refuse
+        # ambiguous short names even across files in the same translation.
+        name, = (n for n in allowed if n[:2] == ("rind", module[1].lower()) and n[-1] == leaf)
+        axioms[module, name] = rust
+    return axioms
 
 
 # Each limit fits the largest closure of its kind, as measured on 2026-12-23,
 # and no more (maintainer, 2026-12-22): 171 lines for aarch64's AES-256-GCM
 # axiom, 125 for an ABI rule over the generic call descriptor, 216 for HACL*'s
-# AES, 95 for CBC, 103 for an X25519 shim and 178 for SHA-3's streaming state.
+# AES, 95 for CBC, 103 for an X25519 shim, 178 for SHA-3's streaming state and
+# 221 for a quote of Vale's AES-GCM.
 # So rind's ML-DSA and SLH-DSA specs, at 353 and 461, need an audited source.
 CATEGORIES = {
     "generated-hol-axiom": Category(
-        True, 200, True, r"Rind\.(X86_64|Aarch64)\.Generated\.\w+:rind\.(x86_64|aarch64)\.\w+",
+        True, 200, True, re.compile(r"Rind\.(X86_64|Aarch64)\.Generated\.\w+:rind\.(x86_64|aarch64)\.\w+").fullmatch,
         "a HOL Light theorem admin/hol-axioms restates"),
+    # Rind restated each by hand, so the signature covers that it says no more
+    # than the quote (maintainer, 2026-12-23). It must link the theorem.
+    "quoted-upstream-axiom": Category(
+        True, 250, True, lambda key: tuple(tuple(part.split(".")) for part in key.split(":")) in quoted_axioms(),
+        "a fiat-crypto, Vale, SAW or NSym theorem rind restates beside a quote admin/proof-quotes checks"),
     "minimal-abi-axiom": Category(
-        True, 150, False, r"Rind\.(X86_64|Aarch64)\.Abi:rind\.(x86_64\.sysv_x86_64_call|aarch64\.aapcs64_call)\.\w+",
+        True, 150, False, re.compile(r"Rind\.(X86_64|Aarch64)\.Abi:rind\.(x86_64\.sysv_x86_64_call|aarch64\.aapcs64_call)\.\w+").fullmatch,
         "one family of Rust calls into proven assembly"),
     "transliterated-spec": Category(False, 250, True, None, "an upstream spec rewritten in Lean"),
     "tiny-spec": Category(False, 100, True, None, "a standard's short definition, read against its text"),
@@ -551,8 +579,8 @@ class Review(NamedTuple):
 # https://github.com/kixel-ai/rind/pull/2593). A ✓ needs an entry here for each
 # declaration of rind's own that its theorems' statements, or the axioms under
 # their proofs, rest on. The digest covers the declaration, all it leads to, and
-# for a generated HOL Light axiom the Rust it binds, so changing any of that
-# voids the entry. Only a pull request @kixelated approves may add one
+# for an upstream theorem's axiom the Rust it speaks for and any quote beside
+# it, so changing any of that voids the entry. Only a pull request @kixelated approves may add one
 # (CONTRIBUTING.md#signed-foundations). Never add, edit or re-hash an entry on
 # an agent's own judgment.
 HUMAN_REVIEWED_FOUNDATIONS: tuple[Review, ...] = ()
@@ -610,7 +638,8 @@ VENDORED_UPSTREAM = {
 }
 
 # What no signature can stand in for: these need a proof against an audited
-# source (maintainer, 2026-12-21). Module prefixes, with why.
+# source (maintainer, 2026-12-21). Module prefixes, with why. `unsignable` makes
+# the one exception, below.
 UNSIGNABLE = (
     ("Rind.Der", "DER specs must be proven equal to an audited one"),
     ("Foundations.Isa", "ISA models must be refined against an audited one"),
@@ -627,9 +656,36 @@ UNSIGNABLE = (
 )
 
 
-def unsignable(module) -> str | None:
-    """Why no signature can cover anything in `module`, or None."""
-    module = ".".join(map(str, module)) if not isinstance(module, str) else module
+# The one part of `Rind.Der` a signature can cover, as a `core-or-shim`, since
+# it states no DER rule (maintainer, 2026-12-23): in this module, two shims, and
+# the `opaque` stand-ins for the encoders, encoded lengths and `Debug` impls that
+# no decoding calls. A stand-in claims nothing only while it names no more than
+# DER_STAND_IN_USES, the data its type takes and returns and the default value
+# Lean gives it, besides Aeneas's translation. So a type that states a rule, a
+# body, an axiom, or a declaration by any other name stays refused.
+DER_EXTERNAL = "Rind.Der.FunsExternal"
+DER_SHIMS = ("rind.der.low.ct.into_public", "rind.der.low.ct.is_zero")
+DER_STAND_IN = re.compile(
+    r"rind\.der\.(core\.option\.Option|high\.asn1\.(pkix\.)?\w+)\.Insts\."
+    r"(CoreFmtDebug\.fmt|RindHighAsn1Type\.(encoded_len|encode_with_tag))")
+DER_STAND_IN_USES = frozenset({
+    *(f"Aeneas.Std.{name}" for name in (
+        "Result", "Result_Inhabited", "Slice", "U8", "Usize", "core.fmt.Debug", "core.fmt.Error", "core.fmt.Formatter",
+        "core.result.Result")),
+    "Bool", "Option", "Prod", "Unit", "Inhabited.default", "Pi.instInhabited",
+})
+
+
+def unsignable(module: str, name: str, kind: str | None = None, uses=()) -> str | None:
+    """Why no signature can cover the declaration `name` of `module`, or None.
+    The kernel replay also gives its `kind` and what it `uses` beyond Aeneas's
+    translation. Without those, only its names are judged."""
+    if module == DER_EXTERNAL:
+        shim, _, proof = name.partition("._proof_")
+        if shim in DER_SHIMS and kind in (("theorem",) if proof else (None, "definition")):
+            return None
+        if DER_STAND_IN.fullmatch(name) and (kind is None or kind == "opaque" and DER_STAND_IN_USES.issuperset(uses)):
+            return None
     return next((why for prefix, why in UNSIGNABLE if module == prefix or module.startswith(prefix + ".")), None)
 
 
@@ -650,10 +706,12 @@ def check_reviews(reviews=None):
 
         if r.category not in CATEGORIES:
             fail(f"has unknown category {r.category!r}")
-        if why := unsignable(r.module):
+        if why := unsignable(r.module, r.declaration):
             fail(f"is not allowed: {why}")
+        if r.module == DER_EXTERNAL and r.category != "core-or-shim":
+            fail("must be a core-or-shim, all that Rind.Der's exception allows")
         # Else a call's signature could clear an axiom no audited proof backs.
-        if (scope := CATEGORIES[r.category].scope) and not re.fullmatch(scope, r.key):
+        if (scope := CATEGORIES[r.category].scope) and not scope(r.key):
             fail(f"cannot be a {r.category}, which is {CATEGORIES[r.category].what}")
         if translated(tuple(r.module.split("."))) or r.module in VENDORED_UPSTREAM:
             fail("is of a translation or vendored file, which needs none")
@@ -670,6 +728,8 @@ def check_reviews(reviews=None):
             fail("gives no justification")
         if CATEGORIES[r.category].upstream and not r.upstream.strip():
             fail(f"names no upstream source, which a {r.category} needs")
+        if r.category == "quoted-upstream-axiom" and not re.search(r"https://github\.com/[\w.-]+/[\w.-]+/blob/[0-9a-f]{40}/\S", r.upstream):
+            fail("does not link the upstream theorem at a full commit")
         at = tuple(r.module.split(".")), tuple(r.declaration.split("."))
         if model := computing_hand_model(*at):
             fail(f"cannot stand in for {model}, a hand model that computes on data")

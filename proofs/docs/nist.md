@@ -110,6 +110,13 @@ the one stated here. `p256_agree` takes a scalar below n, as every key
 `p256_generate`, `p256_from_scalar`, `p256_from_pkcs8`, and `p256_from_sec1`
 make has, since VG's ECDH refuses any other.
 
+The P-256 encodings, public keys, compressed-point decompression, ECDH and
+SHA-256 digest conversion these theorems state are HACL*'s `Spec.P256`, as
+`Rind/HaclP256.lean` transliterates it: `Rind/X86_64/P256Hacl.lean`, which
+`admin/prove` also writes for aarch64 and armv7, proves which inputs each
+accepts and what it gives for them the same. Which error refuses the others is
+rind's own, and so is the hybrid form, which HACL* lacks.
+
 `p256Pow` is HOL Light's `group_pow p256_group`, defined as HOL Light does
 once for the NIST curves in `Rind/Spec.lean`, and `Rind/NistGroup.lean`
 proves it is multiplication in Mathlib's group of points on such a curve. `Rind/P256Multiples.lean` proves G's order n: the kernel

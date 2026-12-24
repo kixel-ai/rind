@@ -124,6 +124,12 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   proves aws-lc's key wrap against, with the Cryptol primitives they use.
 - That `Rind/Hacl/RsaPss.lean` transliterates HACL*'s `specs/Spec.RSAPSS.fst`
   and the library definitions it uses, at the commit it cites.
+- That `Rind/HaclP256.lean` transliterates HACL*'s
+  [`specs/Spec.P256.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.P256.fst)
+  and the constants and byte conversions of `Spec.P256.PointOps.fst`, for ECDSA,
+  ECDH and SEC 1 points on P-256, with Mathlib's group of points for its
+  projective formulas. `Rind/X86_64/P256Hacl.lean` proves the encodings and ECDH
+  the P-256 theorems state equal to it.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
