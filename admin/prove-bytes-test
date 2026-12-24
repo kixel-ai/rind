@@ -1031,7 +1031,7 @@ class ReleaseWordTests(unittest.TestCase):
                               [("K", path, b"\1\2")], False)})
         self.addCleanup(alignment.__globals__.update, rust=real)
         alignment.__globals__["rust"] = sources.__getitem__
-        self.assertIn("], align := 32 }", definition())
+        self.assertIn('{ symbol := "K", bytes := vg.K.flatMap BitVec.toLEBytes, align := 32 }', definition())
         for module, old, new in [
             (home, "#[repr(C, align(32))]\n", ""),
             (home, "C, align(32)", "C"),
@@ -1048,6 +1048,14 @@ class ReleaseWordTests(unittest.TestCase):
         closure = self.script["vg_closure"](["vg::vg_ec_p256_public_key::vg_ec_p256_public_key"])
         [table] = {static for statics in closure.values() for _, static, _ in statics}
         self.assertEqual(alignment(table), 64)
+
+    def test_table(self):
+        """A `vg` table is its little-endian words in order, and a long one is split."""
+        table = self.script["table"]
+        self.assertIn(":= [\n    0x0706050403020100, 0x0f0e0d0c0b0a0908]", table("K", "p", bytes(range(16))))
+        text = table("K", "p", b"".join(i.to_bytes(8, "little") for i in range(2000)))
+        self.assertTrue(text.endswith(":= [\n    vg.K.part0,\n    vg.K.part1,\n    vg.K.part2].flatten"))
+        self.assertEqual([int(word, 16) for word in re.findall(r"0x[0-9a-f]{16}", text)], list(range(2000)))
 
     def test_shared_static(self):
         """A static that several routines read is one definition, aligned as Rust aligns its type."""

@@ -185,18 +185,19 @@ proof, so every state the contract admits runs to its link with the contract's
 postcondition, and states that agree on the public inputs fetch the same
 instructions and access the same addresses.
 [VgRoutines.lean](../Rind/Aarch64/VgRoutines.lean) states this of every
-registered routine, including SHA-512, AES-GCM and ML-KEM. The image must
+registered routine, including SHA-512, AES-GCM and ML-KEM, and restates the leakage over
+the release words of each routine that Rust calls by them. The image must
 supply the words, alignment NOPs, relocated or relaxed address pairs, direct
 CALL26 targets and tables. Dispatch alternatives share one BLR.
 
-[VgCallLayout.lean](../Rind/Aarch64/VgCallLayout.lean) is what the
-`aapcs64_call.vg*` rules other than `vgrsa` trust: how a Rust call, described by
+[VgCallLayout.lean](../Rind/Aarch64/VgCallLayout.lean) is what
+`aapcs64_call.vgpbkdf2` trusts: how a Rust call, described by
 [CallDesc.lean](../Rind/CallDesc.lean), enters a loaded Sail machine, and how
 its result reads back. It names no state of VG's instruction model, which
-only the proofs in [VgCall.lean](../Rind/Aarch64/VgCall.lean) use.
-[VgWitness.lean](../Rind/Aarch64/VgWitness.lean) proves that every call those
-rules admit has such a machine, in the image `SailLink.lean` links of the
-program, its callees and its tables, and a result.
+only the proofs in [VgCall.lean](../Rind/Aarch64/VgCall.lean) use. The other
+`aapcs64_call.vg*` rules are over release words, as below.
+[VgWitness.lean](../Rind/Aarch64/VgWitness.lean) proves that every call any of
+them admits has a machine that enters it, and a result.
 
 VPAES and VG calls that resolve through silent veneers give conditional
 matching executions only. Stronger claims about arbitrary linked runs or
@@ -418,7 +419,12 @@ callees and statics, so every description has an entry state and a result.
 [Aapcs64ResultProof.lean](../Rind/Aarch64/Aapcs64ResultProof.lean) does both for
 `callWith`, and proves that with nothing added it is `call`.
 [VgRelease.lean](../Rind/Aarch64/VgRelease.lean) carries the contract of a function VG
-proved onto its release words.
+proved onto its release words, once the kernel has compared the two with their
+callees' words and tables ([VgReleased.lean](../Rind/Aarch64/VgReleased.lean)). It evaluates
+`Emission.listing` by the equal definition in
+[VgListingKernel.lean](../Rind/Aarch64/VgListingKernel.lean), since the original costs it
+the square of a function's length. Relocations may come in any order, as an
+image's meaning depends only on which one each word has.
 
 [SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
 contracts are not vacuous: `linked` is an image of the given objects, and

@@ -555,8 +555,7 @@ def render():
                     "permitted changes and readback"
                     + (", which `CallDesc` and `X86_64/SysV` state once for every described call" if arch == "X86_64" else
                        ", which `CallDesc`, `Aarch64/Aapcs64`, `Aarch64/Aapcs64Result` and `Aarch64/Machine` state once for every "
-                       "described call, over its words in `Aarch64/Release`, and `Aarch64/VgCallLayout` for the `vg*` "
-                       "families other than `vgrsa`") +
+                       "described call, over its words in `Aarch64/Release`, and `Aarch64/VgCallLayout` for `vgpbkdf2`") +
                     ". Review the manual extern mappings in `Abi` against Rust. "
                     "`admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands "
                     "and program registrations and checks those in `VgLinked` against Rust calls, VG signatures "

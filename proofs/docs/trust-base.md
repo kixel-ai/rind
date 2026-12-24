@@ -203,7 +203,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `Rind/Aarch64/Aapcs64.lean` and, for a returned integer, a dropped buffer or a
   repeated pointer, `Rind/Aarch64/Aapcs64Result.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
-  operands, and `admin/vg-bridges` for `R² mod n`, which takes the returned type
+  operands, and `admin/vg-bridges` for VG's routines, which takes each returned type
   from the Rust declaration. `SysVProof.lean`, `Aapcs64Possible.lean` and
   `Aapcs64ResultProof.lean` prove that every
   description has an entry state and a result, on aarch64 a machine loaded with
@@ -211,11 +211,12 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 - For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
   names in place of a program and an encoder. `admin/prove lean` compares each file
   with the release build through `admin/aarch64-words`.
-- For VG's aarch64 routines other than AES-GCM, ML-KEM and RSA, `Rind/CallDesc.lean`
+- For VG's aarch64 PBKDF2, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
-  routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
-  proves that every call their rules admit has an entry state and a result. They cover a
-  link whose calls between VG's routines use no veneer, which `admin/linked-words`
+  routine and its callees, and how it reads the result. `VgWitness.lean`
+  proves that every call its rule admits has an entry state and a result.
+  Every rule for a routine that calls others covers a
+  link whose calls between them use no veneer, which `admin/linked-words`
   checks of rind's own link.
   The other calls keep the bindings below until they move to `CallDesc`.
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs

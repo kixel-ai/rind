@@ -40,7 +40,7 @@ more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
 contracts VG proves over its own `Exec`.
 
 The AES, `aesgcm`, `aesgcmshort`, `argon2`, `compare`, `ghashneon`, `ghashpmull`, `mixadd`, `mldsa`,
-`pointselect`, `rsamont`, `sha1`, `sha256`, `vgrsa` and `vpaes` rules read no RindIsa program,
+`pointselect`, `rsamont`, `sha1`, `sha256` and `vpaes` rules, and the `vg*` rules other than `vgpbkdf2`, read no RindIsa program,
 encoder or VG state either: a call names the Rust computation, its `CallDesc`, the
 release build's words and `ArmPilot`, our Lean model generated from Sail's Arm
 specification, running them (the design below).
@@ -70,23 +70,27 @@ its symbol with direct BLs.
   there until their instructions, PCs and data accesses are proven. This avoids
   trusting silent linker steps or proving every veneer template up front.
 
-The six `vg*` rules other than `vgrsa`, ChaCha20, ChaCha20-Poly1305, PBKDF2,
-SHA-512, P-256 and P-384, take their calls from `vgCall` in
+Of the seven `vg*` rules, ChaCha20, ChaCha20-Poly1305, SHA-512, P-256, P-384 and RSA's
+take their calls from `CallDesc.callWith` over release words. `VgReleased.lean` has the
+kernel compare those words, their callees' and their tables with VG's programs, and
+`VgRelease.lean` carries VG's contracts onto them. PBKDF2's takes its call from `vgCall` in
 `VgCallLayout.lean`, which reads `CallDesc`'s description of the Rust call off the
-machine. VG's state, contracts and `Exec` left the trusted rules and appear only
-in the proofs (`VgCallSail.lean`). `VgWitness.lean` proves an entry state, in the
-image `SailLink.lean` links of the program, its callees and its tables, and a
+machine. No theorem in `benchmarks/lean-proofs.json` rests on it, and moving it would delete that file. VG's
+state, contracts and `Exec` left the trusted rules and appear only
+in the proofs (`VgCallSail.lean`). `VgWitness.lean` proves an entry state and a
 readback for every call the rules admit. The rules' bounds did not change: slices
 below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-97 published theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
-`VerifiedGarbage.TCB.*`) by three routes:
+102 published theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
+`VerifiedGarbage.TCB.*`). 89 of them name only `ArmPilot`'s machine, which is `EL0`, `Step` and the
+decoder and instructions generated from Sail. The other 13 also name older models: `seals` and
+`opens` by route 1, and 11 by route 3. The routes:
 
 1. The statements of the calling rules not yet over release words reach them. A
    theorem drops them only when every rule it rests on has moved. Left to move:
-   `chacha20poly1305` and the `vg*` rules other than `vgrsa`. `ArmPilot` stays the model under
+   `chacha20poly1305` and `vgpbkdf2`. `ArmPilot` stays the model under
    them, and https://github.com/kixel-ai/rind/issues/2689 is to prove it equal to
    Arm's specification. `compare`, `mldsa` and `mixadd` are to leave it for
    s2n-bignum's HOL Light model instead, which the maintainer
@@ -97,7 +101,8 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
    these; whether they should count is a separate, maintainer-approved change.
 3. AES-GCM's seal and open, and HPKE's above them, rest on three axioms for
    AES-192 without SHA3, `vg_aes_gcm_{prepare,seal_contiguous_prepared,open_prepared}_aes_ffi`,
-   which state VG's memory, signatures and specs. One rule over release words
+   which state VG's memory, signatures and specs. ML-KEM-768's key check and encapsulation, and
+   X-Wing's above them, rest on such axioms too, `vg_mlkem768_*_ffi`. One rule over release words
    replaces them, once an Arm model is chosen
    (https://github.com/kixel-ai/rind/issues/2689).
 
