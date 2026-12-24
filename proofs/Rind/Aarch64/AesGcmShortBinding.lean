@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.GhashNeonLayout
 public import Rind.Aarch64.VpaesBinding
 public import RindIsa.AArch64.AesGcmShort
 @[expose] public section

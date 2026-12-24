@@ -460,6 +460,9 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
             forms[f"{parameter}.as_{'mut_' if mut else ''}ptr()", pointer(mut, held)] = operand
             length = ("imm", f"(BitVec.ofNat 64 {parameter}.length)")
             forms[f"{parameter}.len()as u64", "u64"] = forms[f"{parameter}.len()", "usize"] = length
+            size = Call.SCALARS[elem][1] * (row or 1)
+            forms[f"{parameter}.as_ptr().cast()", "*const u8"] = operand
+            forms[f"size_of_val({parameter})", "usize"] = ("imm", f"(BitVec.ofNat 64 ({size} * {parameter}.length))")
             for value in values:
                 if quotient := re.fullmatch(rf"{parameter}\.len\(\)/(\d+)", value):
                     forms[value, "usize"] = ("imm", f"(BitVec.ofNat 64 ({parameter}.length / {quotient[1]}))")
@@ -885,6 +888,24 @@ def argon2_arm():
     return calls, {}
 
 
+def ghash_arm():
+    """Describe both GHASHes' key setup and folding, which save nothing. NEON's reads its first block unchecked."""
+    neon = ("`input` must be non-empty: the routine loads its first block before it\n/// checks the length.\n"
+            "#[inline(always)]", ["(hsome : 0 < input.length)"])
+    families = {}
+    for family, file, suffix in ("GhashNeon", "ghash_neon_armv8", "neon"), ("GhashPmull", "ghash_pmull", "pmull"):
+        source = (ROOT / f"rind/src/low/aarch64/{file}.rs").read_text()
+        module = rust.parse(source, "aarch64")
+        calls = {}
+        for leaf, name, symbol in ("Init", "init_asm", "init"), ("", "ghash_asm", "ghash"):
+            checks, call = function_call(module, f"rind::low::aarch64::{file}", name, f"gcm_{symbol}_{suffix}",
+                                         unsafe=True, family="aes.")
+            expect(name, checks, [])
+            calls[family[0].lower() + family[1:] + leaf] = call
+        families[family] = calls, {"ghashNeon": allowed(source, "ghash_asm", *neon)} if suffix == "neon" else {}
+    return families
+
+
 def aes():
     """Describe the AES instructions' routines, which macros write: single
     blocks and key inversions, which Rust calls directly, then the wrappers."""
@@ -975,8 +996,9 @@ def emit(folder, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point
     for name, (family, module, call) in inline_calls["aarch64"].items():
         arm.describe(name, family, module, call)
     for family, (calls, premises) in arm_calls.items():
+        module = "Aes.AssemblyExternal" if family.startswith("Ghash") else "FunsExternal"
         for name, call in calls.items():
-            arm.describe(name, family, "Rind.Aarch64.FunsExternal", call, premises.get(name, ()))
+            arm.describe(name, family, f"Rind.Aarch64.{module}", call, premises.get(name, ()))
     (folder / "generate-aarch64-axioms.lean").write_text(
         "\n".join(imports) + "\n\n" + "\n".join(drivers))
     rsa_ns = "rind.x86_64.montBinding"
@@ -1084,7 +1106,8 @@ def main():
     try:
         powers = power_calls((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-        arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm()}
+        arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm(),
+                     **ghash_arm()}
         sha2_calls, rsa_calls = sha2(), rsa()
         compare_blocks = {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}

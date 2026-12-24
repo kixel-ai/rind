@@ -51,6 +51,7 @@ import all Rind.Aarch64.GhashNeon
 import all Rind.Aarch64.GhashNeonCt
 import all Rind.Aarch64.GhashNeonInit
 import all Rind.Aarch64.GhashNeonSail
+import Rind.Aarch64.GhashPmull
 import all Rind.Aarch64.GhashPmullAsm
 import all Rind.Aarch64.GhashPmullSail
 import Rind.Aarch64.MixAddBridge
@@ -97,6 +98,10 @@ theorem rind.aarch64.pointSelect_possible {α} {c : rind.aarch64.aapcs64.Call α
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.aes_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.AesLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.ghashNeon_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.GhashNeonLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.ghashPmull_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.GhashPmullLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.sha256_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Sha256Linked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.Sha1Linked c) :
@@ -119,8 +124,8 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
 #check_spec_boundary rind.aarch64.aapcs64_call.argon2 using rind.aarch64.argon2_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
-#check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
-#check_spec_boundary rind.aarch64.aapcs64_call.ghashpmull
+#check_spec_boundary rind.aarch64.aapcs64_call.ghashneon using rind.aarch64.ghashNeon_possible
+#check_spec_boundary rind.aarch64.aapcs64_call.ghashpmull using rind.aarch64.ghashPmull_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.rsamont using rind.aarch64.rsamont_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.sha1 using rind.aarch64.sha1_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.sha256 using rind.aarch64.sha256_possible
@@ -230,18 +235,30 @@ theorem acc.l5_constant_time : release.mldsa_pointwise_acc_l5.mldsa_pointwise_ac
 theorem acc.l7_constant_time : release.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7.ConstantTime
     (Described (Pre 7)) (Public [0, 1, 2]) := acc.timing l7_sail.2.1 (by release_words) rfl
 
-/-- As `constant_time`, for a proof that names its public registers in a mask. -/
-theorem masked_constant_time {code : Code} {c : Prog asm.I} {β : Type} {m} {Pre : β → asm.S → Prop} {Post}
-    (rs : List (Fin 31)) (h : ArmPilot.Routine.SailContract c (taint.Agree [] ⟨m, false⟩) Pre Post)
+/-- As `constant_time`, for a proof that names its public registers in a mask and its statics by symbol. -/
+theorem masked_constant_time {code : Code} {c : Prog asm.I} {β : Type} {m} {names : List String} {Pre : β → asm.S → Prop} {Post}
+    (rs : List (Fin 31)) (h : ArmPilot.Routine.SailContract c (taint.Agree names ⟨m, false⟩) Pre Post)
     (words : object code.body = ⟨Rind.AArch64.function c⟩ := by release_words)
     (pub : ((List.range 31).map taint.regOf).all (fun r =>
       (⟨m, false⟩ : taint.Taint).pub r → rs.any (·.val == r.index)) = true := by decide)
     (fn : code.inline = false := by rfl) :
     code.ConstantTime (Described fun s => ∃ x, Pre x s) (Public rs) :=
-  constant_time h.constant_time words (fun rel rel' _ same => ⟨fun r hr => same.gpr rel rel' (of_decide_eq_true
-    (List.all_eq_true.mp pub r (by cases r <;> decide)) hr), nofun, same.sp rel rel', by simp⟩) fn
+  constant_time h.constant_time words (fun rel rel' syms same => ⟨fun r hr => same.gpr rel rel' (of_decide_eq_true
+    (List.all_eq_true.mp pub r (by cases r <;> decide)) hr), nofun, same.sp rel rel', by simp [syms]⟩) fn
 theorem pointSelect.sail_constant_time : release.bignum_point_select.bignum_aff_point_select_p521_neon.ConstantTime
     (Described fun s => ∃ _ : Unit, Pre s) (Public [0, 1]) := masked_constant_time _ sail
+
+-- GHASH's key, table, hash and blocks may differ.
+theorem ghashNeon.init_timing : release.ghash_neon_armv8.gcm_init_neon.ConstantTime
+    (Described fun s => ∃ _ : Unit, InitPre s) (aapcs64.Public [0, 1]) := masked_constant_time _ init_sail init_released
+theorem ghashNeon.timing : release.ghash_neon_armv8.gcm_ghash_neon.ConstantTime
+    (Described fun s => ∃ x : BitVec 128 × List (BitVec 128), Pre s x.1 x.2) (aapcs64.Public [0, 1, 2, 3]) :=
+  masked_constant_time _ ghash_sail ghash_released
+theorem ghashPmull.init_timing : release.ghash_pmull.gcm_init_pmull.ConstantTime
+    (Described fun s => ∃ _ : Unit, InitPre s) (Public [0, 1]) := masked_constant_time _ init_sail pmull.init_released
+theorem ghashPmull.timing : release.ghash_pmull.gcm_ghash_pmull.ConstantTime
+    (Described fun s => ∃ x : BitVec 128 × List (BitVec 128), Pre s x.1 x.2) (Public [0, 1, 2, 3]) :=
+  masked_constant_time _ ghash_sail pmull.ghash_released
 
 -- SHA-256's proofs name K256's address public too, which the loaded image fixes.
 theorem sha256.timing {code : Code} {p Pre} (h : ArmPilot.Routine.SailCT p Pre sha256hw.Pub)
@@ -328,7 +345,8 @@ meta def timings : List Lean.Name :=
    ``aesBlock.cbcDec128, ``aesBlock.cbcDec192, ``aesBlock.cbcDec256, ``sha256hw.sail_constant_time,
    ``sha256Scalar.sail_constant_time, ``sha256x4.sail_constant_time, ``sha1.nohw_timing,
    ``sha1.hw_timing, ``argon2.sha3_constant_time, ``argon2.neon_constant_time, ``mix.p256_constant_time,
-   ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time]
+   ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time,
+   ``ghashNeon.init_timing, ``ghashNeon.timing, ``ghashPmull.init_timing, ``ghashPmull.timing]
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked

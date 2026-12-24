@@ -1,5 +1,6 @@
 module
 public import Rind.Abi
+public import Rind.Aarch64.GhashNeonLayout
 public import Rind.Aarch64.VpaesBinding
 public import Rind.Aarch64.AesGcm192Layout
 public import Rind.Aarch64.SailCallLayout

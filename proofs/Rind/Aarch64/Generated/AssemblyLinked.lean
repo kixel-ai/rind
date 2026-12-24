@@ -8,6 +8,8 @@ public import Rind.Aarch64.MlDsa.AssemblyExternal
 public import Rind.Aarch64.Release.Aes
 public import Rind.Aarch64.Release.Argon2
 public import Rind.Aarch64.Release.Compare
+public import Rind.Aarch64.Release.GhashNeon
+public import Rind.Aarch64.Release.GhashPmull
 public import Rind.Aarch64.Release.MixAdd
 public import Rind.Aarch64.Release.MlDsa
 public import Rind.Aarch64.Release.PointSelect
@@ -345,6 +347,37 @@ def neonXorCall (x y out : Std.Array U64 128#usize) :=
     stack := 2128
     onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
+def ghashNeonInitCall (out h : Std.Array U64 2#usize) :=
+  CallDesc.call (aes.low.aarch64.ghash_neon_armv8.init_asm out h)
+    release.ghash_neon_armv8.gcm_init_neon {
+    args := [(0, .refMut (bytes out) 16), (1, .ref (bytes h))]
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def ghashNeonCall (xi : Std.Array U8 16#usize) (table : Std.Array U64 2#usize)
+    (input : Slice (Std.Array U8 16#usize)) (hinput : 16 * input.length < 2 ^ 63) :=
+  CallDesc.call (aes.low.aarch64.ghash_neon_armv8.ghash_asm xi table input)
+    release.ghash_neon_armv8.gcm_ghash_neon {
+    args := [(0, .refMut (bytes xi)), (1, .ref (bytes table) 16), (2, .ref (bytes input)),
+      (3, .imm (BitVec.ofNat 64 (16 * input.length)))]
+    statics := release.ghash_neon_armv8.gcm_ghash_neon.statics
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+def ghashPmullInitCall (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (h : Std.Array U8 16#usize) :=
+  CallDesc.call (aes.low.aarch64.ghash_pmull.init_asm htable h)
+    release.ghash_pmull.gcm_init_pmull {
+    args := [(0, .refMut (bytes htable)), (1, .ref (bytes h))]
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def ghashPmullCall (xi : Std.Array U8 16#usize) (htable : Std.Array (Std.Array U64 2#usize) 12#usize)
+    (input : Slice (Std.Array U8 16#usize)) (hinput : 16 * input.length < 2 ^ 63) :=
+  CallDesc.call (aes.low.aarch64.ghash_pmull.ghash_asm xi htable input)
+    release.ghash_pmull.gcm_ghash_pmull {
+    args := [(0, .refMut (bytes xi)), (1, .ref (bytes htable)), (2, .ref (bytes input)),
+      (3, .imm (BitVec.ofNat 64 input.length))]
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
 inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
     abi.Invocation σ ω α Code run → Prop where
   | chachaSeal (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
@@ -425,5 +458,15 @@ inductive Argon2Linked : {α : Type} → aapcs64.Call α → Prop where
   | sha3Xor (x y out) : Argon2Linked (sha3XorCall x y out)
   | neonSet (x y) : Argon2Linked (neonSetCall x y)
   | neonXor (x y out) : Argon2Linked (neonXorCall x y out)
+
+inductive GhashNeonLinked : {α : Type} → aapcs64.Call α → Prop where
+  | ghashNeonInit (out h) : GhashNeonLinked (ghashNeonInitCall out h)
+  | ghashNeon (xi table input) (hinput : 16 * input.length < 2 ^ 63) (hsome : 0 < input.length) :
+      GhashNeonLinked (ghashNeonCall xi table input hinput)
+
+inductive GhashPmullLinked : {α : Type} → aapcs64.Call α → Prop where
+  | ghashPmullInit (htable h) : GhashPmullLinked (ghashPmullInitCall htable h)
+  | ghashPmull (xi htable input) (hinput : 16 * input.length < 2 ^ 63) :
+      GhashPmullLinked (ghashPmullCall xi htable input hinput)
 
 end rind.aarch64

@@ -282,10 +282,10 @@ restated as a work list:
    the AAD and message bounds and the key, nonce and tag locations.
    For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce
    words read as little-endian bytes, the data bound and the `u32` result.
-   For aarch64 VPAES and NEON GHASH, compare
+   For aarch64 VPAES, compare
    the quoted adapters' arguments with the assembly entry states in
    `VpaesBinding`, including the units of each length, and do the same for
-   PMULL GHASH in `GhashPmullBinding` and short AES-GCM in `AesGcmShortBinding`.
+   short AES-GCM in `AesGcmShortBinding`.
    Compare the four generated `AssemblyLinked` calls and
    `Rind/X86_64/OnePassBinding.lean` with the SysV wrapper. Check its entry,
    frame and output, including the aliasing pointers, zero counter,

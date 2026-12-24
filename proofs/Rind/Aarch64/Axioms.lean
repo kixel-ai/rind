@@ -200,7 +200,7 @@ P-384's comb table select rests on s2n-bignum's contract for
 runs on Arm's Sail model, for the Lean proof of its naked NEON routine in
 `Rind.Aarch64.PointSelectAsm`.
 Both GHASHes' tables and `Ghash::add` rest on `aapcs64_call.ghashpmull` and
-`aapcs64_call.ghashneon`, which read runs on Arm's Sail model. AES-GCM's counter
+`aapcs64_call.ghashneon`, which name the release build's words. AES-GCM's counter
 blocks rest on no axiom, and its `tagged_from` and `tagged` on short messages
 with the crypto extension's key on `aapcs64_call.aesgcmshort`, which reads
 runs of `Rind.Aarch64.AesGcmShortAsm`'s routine on Arm's Sail model. The

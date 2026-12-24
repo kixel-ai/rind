@@ -28,8 +28,8 @@ open rind.aarch64.aes
 /-! ## The table `PmullTable::new` builds -/
 
 open VG rind.s2n rind.aarch64.asm rind.aarch64.ghashPmull
-open rind.aarch64.vpaes (Block frame_abi)
-open rind.aarch64.ghashNeon (pair readBE read_write_self)
+open rind.abi rind.aarch64.aesFfi
+open rind.aarch64.ghashNeon (pair readBE block_pairs input_held folds)
 
 /-- A table for the GHASH key `H`: the twelve entries of s2n-bignum's
 `htable8`, H to H^8 and their middle terms. -/
@@ -53,20 +53,35 @@ theorem table_exists (h : BitVec 128) (tok : low.aarch64.cpu.HaveCryptoExt) : �
   ⟨⟨Std.Array.make 12#usize ((htable8 (ghashTwist h)).map wordsOf) (by simp [htable8, htable4]), none, ⟨none, tok⟩⟩,
     h, rfl, by rw [Std.Array.make_val, List.map_map]; exact List.map_id'' pair_wordsOf _⟩
 
+theorem init_released : object release.ghash_pmull.gcm_init_pmull.body = ⟨Rind.AArch64.function Rind.AArch64.GhashPmull.init⟩ := by
+  release_words
+
+theorem ghash_released : object release.ghash_pmull.gcm_ghash_pmull.body = ⟨Rind.AArch64.function Rind.AArch64.GhashPmull.prog⟩ := by
+  release_words
+
 theorem init_spec (h : Block) :
     low.aarch64.ghash_pmull.init_asm (Std.Array.repeat 12#usize (Std.Array.repeat 2#usize 0#u64)) h
       ⦃ t => t.val.map pair = htable8 (ghashTwist (blockBE h.val)) ⦄ := by
-  refine aapcs64_call.ghashpmull (.init h) _ ?_
-  rintro s ⟨pre, key⟩
-  obtain ⟨t, u, run, post⟩ := init_sail.1 () s pre
-  refine ⟨t, u, run, ⟨frame_abi post.2 (by decide) (by decide), post.2.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
-  · rw [post.1]
-    exact stores_other _ _ _ _ (rind.asm.outside (hx ⟨s.vg.gpr .x0, 192⟩ (by simp)))
+  refine Writes.reads (dst := .x0) (n := 12) (by shape) ((aapcs64_call.ghashpmull (.ghashPmullInit _ h)).sail init_released)
+    (fun _ i => (htable8 (ghashTwist (blockBE h.val)))[i]!) (fun s call => ?_) fun _ _ r _ hr => ?_
+  · have key := Points.held (r := .x1) (bs := bytes h) (by shape) call
+    have load := read_block (i := 0) key.1 (by simp)
+    rw [Nat.mul_zero, BitVec.add_zero, block_one] at load
+    have value : readBE s.vg.mem (s.vg.gpr .x1) = blockBE h.val := congrArg reverseBytesQuad32 load
+    obtain ⟨t, u, run, post⟩ := init_sail.1 () s ⟨⟨_, key.2, by simp [Region.Contains]⟩,
+      Writes.all (dst := .x0) (n := 12) (by shape) call⟩
+    refine ⟨t, u, run, fun i hi => ?_, fun x hx => ?_, post.2.mono (by decide) (by decide)⟩
+    · rw [post.powers i hi, getElem!_pos _ i hi]
+      simp only [value]
+      rfl
+    · rw [post.1]
+      exact ghashPmull.stores_other _ _ _ _ hx
   · apply List.ext_getElem (by simp [htable8, htable4])
     intro i hi hi'
     have hi : i < 12 := hi'
     have := hr i hi
-    rw [post.powers i hi, readBE, key, getElem!_pos r.val i (by simpa using hi)] at this
+    rw [show bytes r = r.val.flatMap bytes from rfl, block_pairs _ (by simpa using hi),
+      getElem!_pos r.val i (by simpa using hi), getElem!_pos _ i hi'] at this
     rw [List.getElem_map]
     exact this
 
@@ -102,20 +117,21 @@ theorem ghash_spec (h : BitVec 128) (t : low.aarch64.ghash.PmullTable)
   · rename_i e
     have : bs.val = [] := List.eq_nil_of_length_eq_zero (by simpa [Slice.length] using e)
     simp [WP.spec_ok, this, nistGhash]
-  · refine aapcs64_call.ghashpmull (.ghash xi t.htable bs hn) _ ?_
-    intro s args
-    have pre : Pre s h (bs.val.map fun b => blockBE b.val) :=
-      { wr := args.wr, table := args.table, input := args.input,
+  · refine folds ((aapcs64_call.ghashpmull (.ghashPmull xi t.htable bs hn)).sail ghash_released) (by shape) (by shape) h _
+      fun s call => ?_
+    have table := Points.held (r := .x1) (bs := bytes t.htable) (by shape) call
+    obtain ⟨t', u, run, mem, frame⟩ := ghash_sail.1 (h, _) s
+      { wr := by simpa using Writes.out (dst := .x0) (n := 1) (by shape) call (i := 0) (by decide)
+        table := ⟨_, table.2, by simp [Region.Contains]⟩
         powers := fun i hi => by
-          rw [args.powers i hi, getElem!_pos t.htable.val i (by simpa using hi)]
-          simp only [← ht, List.getElem_map],
-        count := by simpa [Slice.length] using args.count }
-    obtain ⟨t', u, run, post, f⟩ := ghash_sail.1 (h, _) s pre
-    refine ⟨t', u, run, ⟨frame_abi f (by decide) (by decide), f.x29, fun x hx => ?_⟩, fun r hr => ?_⟩
-    · rw [post]
-      exact rind.asm.write_other _ _ _ _ _ (rind.asm.outside (hx ⟨s.vg.gpr .x0, 16⟩ (by simp)))
-    · rw [blockBE, hr, post, read_write_self, reverseBytesQuad32_involutive, readBE, args.xi]
-      rfl
+          rw [read_block table.1 (by simp; omega), show bytes t.htable = t.htable.val.flatMap bytes from rfl,
+            block_pairs _ (by simpa using hi), getElem!_pos t.htable.val i (by simpa using hi)]
+          simp only [← ht, List.getElem_map]
+        input := input_held (bs := bs) (by shape) call
+        count := by
+          rw [call.args (.x3, .imm (BitVec.ofNat 64 bs.length)) (by simp [aapcs64.CallDesc.model, taint.regOf]),
+            BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), List.length_map] }
+    exact ⟨t', u, run, mem, frame.mono (by decide) (by decide)⟩
 
 /-- The table's words are the ones the kernels' theorems name. -/
 theorem htable8_eq (h : BitVec 128) (t : low.aarch64.ghash.PmullTable) (ht : TableFor (toPoly h) t) :
