@@ -258,7 +258,7 @@ aead_dispatch_items() {
         'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
         'struct Expanded<' 'type Seal<' 'type Open<' 'type SealPieces<' 'type OpenPieces<' 'struct Ops<' \
         'fn single<' 'impl<C: Pieces + Named> Expanded<C> {' \
-        'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
+        'pub struct Nonce(' '    pub fn assume_unique_for_key(' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
         'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' 'impl RandomNonce {' \
         'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' 'impl TryFrom<&[u8]> for RandomNonce {' \
         'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"

@@ -5456,6 +5456,7 @@ hpke=(
     --start-from crate::high::hpke::Exporter::export
     --include crate::aead::Nonce
     --include 'crate::aead::_::from_sequence'
+    --include 'crate::aead::_::as_bytes'
     --opaque crate::high::hpke::Ops
     --opaque crate::high::agreement
 )

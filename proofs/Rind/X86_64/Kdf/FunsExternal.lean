@@ -17,9 +17,6 @@ def high.digest.Digest.Insts.CoreCloneClone.clone (d : high.digest.Digest) :
   ok d
 
 -- BEGIN aead (requires the target's HPKE translation, which needs its AEAD model)
-/-- `Nonce::as_bytes`, quoted in AeadDispatch. -/
-def aead.Nonce.as_bytes (self : aead.Nonce) : Result (Std.Array U8 12#usize) :=
-  ok self
 /-- Wiping a value, which no proof observes: the translation ignores drops.
 HPKE's `Exporter` drops through it, under this translation's own copy of the
 `Zeroable` trait. -/
