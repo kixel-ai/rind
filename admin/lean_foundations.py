@@ -811,7 +811,7 @@ def lineages(module: str, tracked) -> list[tuple[str, ...]]:
 COPY_RENAMES = (
     # The portable backend's Rust keeps its own path in every target.
     (r"Rind\.(Armv7|Mcu)\..+", r"\.low\.(armv7|mcu)\.", ".low.portable."),
-    (r"Rind\.(Portable|Mcu)\.(AesGcm|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
+    (r"Rind\.(Portable|Mcu)\.(AesCipher|AesGcm|AesKw|AesModesApi|GhashNohw)", r"^(rind\.\w+)\.", r"\1.aes."),
     (r"Rind\.(Portable|Mcu)\.GhashFold", r"\.integer\.", ".aes."),
     (r"Rind\.Armv7\.GhashFold", r"\.integer\.", "."),
     (r"Rind\.Armv7\.Nist\.P384\..+", r"^rind\.armv7\.nist\.", "rind.armv7.nist.P384."),
