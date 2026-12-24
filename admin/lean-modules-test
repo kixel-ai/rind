@@ -395,6 +395,16 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
     ]:
         actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
         assert actual.strip() == want, (state, actual)
+    # A run that skips it says so.
+    block = r"""skipped=() modules=(Rind.Keccak) bv_lrat_skipped=certificates
+eval "$(sed -n '/^due() {/,/^}/p; /^if \[\[ -z $bv_lrat \]\]; then$/,/^fi$/p' admin/prove)"; printf '%s\n' "${skipped[@]}" """
+    for state, want in [
+        ("bv_lrat=1 checks=(verdicts)", []),
+        ("bv_lrat='' checks=(verdicts)", ["certificates", "the verdicts in benchmarks/lean-proofs.json, which rest on those certificates"]),
+        ("bv_lrat='' checks=()", ["certificates"]),
+    ]:
+        actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
+        assert actual.split("\n")[:-1] == (want or [""]), (state, actual)
 
     write(root / "proofs/lakefile.toml", 'name = "trial"\n')
     assert "Rind.X86_64.MlKem.Funs" in affected("--changed")
