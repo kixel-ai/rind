@@ -20,6 +20,6 @@ left out of that change so it would not conflict with others editing
   [an audited AArch32 ISA](/quest/m3/verified/hol-light-to-lean-armv7.md) exists.
 - List each target's `GcmSealer` in `admin/lean-reviewed`, as x86_64's and
   aarch64's are.
-- New theorem roots need a full `admin/prove lean`, which rewrites
-  `benchmarks/lean-proofs.json`. [The portable AES quest](/quest/m3/verified/aes-portable.md)
-  registers more roots there, so one run can serve both.
+- `just prove lean --changed` writes `benchmarks/lean-proofs.json` for the new
+  theorem roots. [The portable AES quest](/quest/m3/verified/aes-portable.md)
+  registers more there.

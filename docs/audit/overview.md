@@ -223,8 +223,12 @@ establishes, and what it does not:
   does not run on armv7, and its lifter misses a secret branch whose two
   sides are empty.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
-  Linux target rind builds for divisions and floating point, against an
-  allowlist of public operands. On the x86_64 backend it also fails on a
+  Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
+  floating point, against an allowlist of public operands; on `thumbv6m`
+  it also reads the 64-bit multiply routine, and every conditional branch in
+  the ciphers, hashes, and arithmetic, against a list of those on public
+  values
+  ([TESTING.md](../../TESTING.md#running-the-tools) has each row). On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
   32-bit x86 and the portable backend,
@@ -286,19 +290,18 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
+  cover all 68 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
-  They rest on `admin/drop-glue`'s own model of each instruction, but for
-  [`rind::KeyPair`'s 20 accessors, 66 of the entries and the frees that HPKE's key
-  tables point to](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas), which
-  are proven on Arm's Sail model and on Kraken. Those proofs take
-  `__rust_dealloc`'s contract and a table of the blocks each type may own, read by
-  hand from the Rust. Only `rind::hpke::PrivateKey` and `rind::KeyPair` itself still
-  rest on the Python model.
+  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas)
+  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
+  `detect_once`'s contracts and tables of the blocks each type may own, read by
+  hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
+  and decodes none of it, is trusted.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
-  and under SDE or qemu-aarch64 and matches each drop to a lifted path.
+  and under SDE or qemu-aarch64 and matches each drop to a certified path.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
@@ -384,12 +387,13 @@ Hand-written arithmetic no proof covers, by where it came from:
   [AesGcmShortBinding](../../proofs/Rind/Aarch64/AesGcmShortBinding.lean) binds
   the six one-pass calls under `aapcs64_call.aesgcmshort`; both lengths are in
   bytes, each below 2^61, and the tag returns in x0 and x1.
-  Both aarch64 SHA-1 routines are proven correct and constant-time on Arm's Sail
-  model for the Linux build's words.
-  [Sha1Binding](../../proofs/Rind/Aarch64/Sha1Binding.lean) binds their calls
-  under `aapcs64_call.sha1`, each with a count of 64-byte blocks, at least one.
-  So are the three SHA-256 block functions, whose generated wrapper axioms take
-  a slice below 2^63 bytes, or four below 2^61 for the four-way routine.
+  Both aarch64 SHA-1 routines and the three SHA-256 block functions are proven
+  correct and constant-time on Arm's Sail model for the Linux build's words.
+  Their five calls are generated `AssemblyLinked` entries under
+  `aapcs64_call.sha1` and `aapcs64_call.sha256`, which name each routine's stack
+  frame and table and take slices below 2^63 bytes in total. Each passes a count
+  of 64-byte blocks, at least one, and the four-way routine's slices hold as many
+  each, as their Rust `# Safety` sections require.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`

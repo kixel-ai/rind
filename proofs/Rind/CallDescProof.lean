@@ -346,4 +346,15 @@ theorem read_words {n : Nat} {xs : List U64} (h : memoryBytes m p n = xs.flatMap
   have := read_le (k := 8) (by decide) (h.trans (flatMap_le UScalar.bv xs)) i (by simpa using hi)
   rwa [List.getElem_map] at this
 
+theorem flatMap_u8 (xs : List U8) : xs.flatMap bytes = xs.map (·.bv) :=
+  (List.flatMap_congr fun x _ => by simp [bytes, BitVec.toLEBytes]).trans (List.map_eq_flatMap ..).symm
+
+/-- The 32-bit words a proof reads are the ones whose bytes memory holds. -/
+theorem words_held {n : Nat} {c : Usize} {a : Array U32 c} (h : memoryBytes m p n = bytes a) :
+    (List.range c.val).map (fun i => m.readW (p + BitVec.ofNat 64 (4 * i)) 32) = a.val.map (·.bv) := by
+  refine List.ext_getElem (by simp) fun i h1 h2 => ?_
+  rw [List.getElem_map, List.getElem_range]
+  exact (BitVec.setWidth_eq _).trans
+    (read_le (k := 4) (by decide) (h.trans (flatMap_le UScalar.bv a.val)) i (by simpa using h2))
+
 end rind.abi

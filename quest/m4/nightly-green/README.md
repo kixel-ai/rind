@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every suite that rind's scheduled batches run on `main` passes, so a red suite means a new break, not a known one. Batches are signal, and each red suite alerts on its own through `alert.yml`, which stays rind's alerting; a green batch only refreshes the Promotion PR, and releases gate on their own candidates' release checks ([release-checks](/quest/m4/release-checks/README.md)). There is no quarantine list, so each failure below is fixed or its job deliberately removed. Once [one-nightly](/quest/m0/one-nightly.md) lands, this quest's PR shows seven consecutive days in which every suite run that completed on `main` passed, listing each suite's runs and conclusions. It counts only runs that tested something: the batch step's self-cancelled skips and pending runs a newer tick replaced are listed apart and are neither passes nor failures, while a job cancelled by its time limit counts as a failure. It files a quest for any new red run instead of closing over it.
+Every suite that rind's scheduled batches run on `main` passes, so a red suite means a new break, not a known one. Batches are signal, and each red suite alerts on its own through `alert.yml`, which stays rind's alerting; a green batch only refreshes the Promotion PR, and releases gate on their own candidates' release checks ([release-checks](/quest/m4/release-checks/README.md)). There is no quarantine list, so each failure below is fixed or its job deliberately removed. This quest's PR shows seven consecutive days in which every suite run that completed on `main` passed, listing each suite's runs and conclusions. It counts only runs that tested something: the batch step's self-cancelled skips and pending runs a newer tick replaced are listed apart and are neither passes nor failures, while a job cancelled by its time limit counts as a failure. It files a quest for any new red run instead of closing over it.
 
 Non-goals: making the suites faster beyond what fitting their time limits needs, and changing what any suite checks.
 
@@ -23,10 +23,6 @@ Scheduled runs on `main`, 2026-11-23 to 2026-11-30, and what each failure was (f
 Still red or failing time limits, on causes other work owned:
 
 - `build` (`voprf::tests::largest_batch` 900s timeout on AVX-512-denied debug tiers), `fuzz` (`replay-armv7` OPRF `BigUint` oracle timeout), and `miri` (`voprf::tests::round_trips` on `s390x`): all three paths left `rind` with the niche-protocol removal (kixel-ai/rind#1813).
-
-## Required
-
-- [one-nightly](/quest/m0/one-nightly.md) - unifies the scheduled runs this counts
 
 ## Related
 

@@ -40,33 +40,18 @@ def wrapper(module, name, parameters, body, *, unsafe=False, vis="", result=None
     return [(c["calling_conv"], c["symbol"], tuple(c["args"])) for c in fn["calls"]]
 
 
-def sha_call(arch, bits, suffix, parameters):
-    module = rust.parse((ROOT / f"rind/src/low/{arch}/sha{bits}.rs").read_text(), arch)
+def sha_call(bits, suffix, parameters):
+    module = rust.parse((ROOT / f"rind/src/low/x86_64/sha{bits}.rs").read_text(), "x86_64")
     name = f"compress_{suffix}"
     symbol = f"sha{bits}_block_data_order_{suffix}"
-    abi = "C" if arch == "aarch64" else "sysv64"
     calls = wrapper(module, name, parameters, ["unsafe{asm_call!(0)}"], unsafe=True)
-    expect(name, calls, [(abi, symbol, ("state", "blocks.as_ptr()", f"blocks.len()/{bits // 4}"))])
-    check_callee(module, symbol, abi, f"state:*mut[u{bits // 8};8],data:*const u8,blocks:usize")
+    expect(name, calls, [("sysv64", symbol, ("state", "blocks.as_ptr()", f"blocks.len()/{bits // 4}"))])
+    check_callee(module, symbol, "sysv64", f"state:*mut[u{bits // 8};8],data:*const u8,blocks:usize")
     return calls[0]
 
 
-def sha():
-    module = rust.parse((ROOT / "rind/src/low/aarch64/sha256x8.rs").read_text(), "aarch64")
-    args = ",".join(f"b{i}:&[u8]" for i in range(4))
-    calls = wrapper(module, "compress_x4", "_:HaveCryptoExt,states:&mut[[u32;8];4]," + args,
-                    ["unsafe{asm_call!(0)}"], unsafe=True)
-    symbol = "sha256_compress_x4"
-    pointers = tuple(f"b{i}.as_ptr()" for i in range(4))
-    expect(symbol, calls, [("C", symbol, ("states", *pointers, "b0.len()/64"))])
-    check_callee(module, symbol, "C", "states:*mut[[u32;8];4]," +
-                 ",".join(f"block{i}:*const u8" for i in range(4)) + ",count:usize")
-    return calls + [sha_call("aarch64", 256, suffix, token + "state:&mut[u32;8],blocks:&[u8]")
-            for suffix, token in [("hw", "_:HaveCryptoExt,"), ("nohw", "")]]
-
-
 def sha2():
-    return [(bits, path, sha_call("x86_64", bits, suffix, f"state:&mut[u{bits // 8};8],blocks:&[u8]{token}"))
+    return [(bits, path, sha_call(bits, suffix, f"state:&mut[u{bits // 8};8],blocks:&[u8]{token}"))
             for bits, suffix, path, token in [
                 (256, "nohw", "scalar256", ""),
                 (256, "ssse3", "ssse3", ",_token:super::cpu::HaveSsse3"),
@@ -251,14 +236,16 @@ class Call:
     uninitialized value the function returns, `("word", parameter, i)` for 64-bit
     word `i` of a 16-byte block, or `("imm", expression)`. `fields` gives the
     description's other fields, whose names differ by target. `result` is the
-    register that a call writing no buffer returns."""
+    register that a call writing no buffer returns. `run` names the `CallDesc`
+    definition that says how `program` runs."""
 
     SCALARS = {"i32": ("I32", 4), "u8": ("U8", 1), "u32": ("U32", 4), "u64": ("U64", 8)}
-    # How each constructor looks its program up, and the type of its calls.
+    # How each constructor looks its program up, unless `program` names it, and the type of its calls.
     RUNS = {"call": ("registered_program%", "abi.Call asm.I"),
             "usize": ("registered_program%", "abi.Call asm.I"),
             "sail": ("registered_sail_program%", "ArmPilot.Routine.SailCall"),
-            "sailBlock": ("registered_sail_block%", "ArmPilot.Routine.SailBlockCall")}
+            "sailBlock": ("registered_sail_block%", "ArmPilot.Routine.SailBlockCall"),
+            "words": (None, "ArmPilot.Routine.MachineCall")}
 
     def __init__(self, lean, program, params, operands, fields, *, run="call", result=None):
         self.lean, self.program, self.params = lean, program, params
@@ -269,9 +256,15 @@ class Call:
         outputs = [value[1] for _, value in operands if value[0] in ("mut", "out")]
         expect(lean, len(outputs), 0 if result else 1)
         self.output = None if result else outputs[0]
-        # A Rust object spans at most `isize::MAX` bytes.
-        self.facts = [f"(h{name} : {self.SCALARS[params[name][0]][1] * (params[name][2] or 1)} * {name}.length < 2 ^ 63)"
-                      for name in self.slices]
+        # A Rust object spans at most `isize::MAX` bytes. More than two need a
+        # bound on their total for memory to have room for them all.
+        sizes = {}
+        for name in self.slices:
+            size = self.SCALARS[params[name][0]][1] * (params[name][2] or 1)
+            sizes[f"h{name}"] = f"{size} * {name}.length" if size > 1 else f"{name}.length"
+        if len(sizes) > 2:
+            sizes = {"hslices": " + ".join(sizes.values())}
+        self.facts = {name: f"({name} : {size} < 2 ^ 63)" for name, size in sizes.items()}
 
     def type(self, name):
         elem, count, row = self.params[name]
@@ -316,13 +309,14 @@ class Call:
         args[0] = "    args := [" + args[0]
         fields = "".join(f"\n{self.fill([f'    {field} :=', *value.split()], '      ')}"
                          for field, value in self.fields.items())
-        doc = "/-- A Rust object spans at most `isize::MAX` bytes. -/\n" if self.slices else ""
+        doc = "/-- A Rust object spans at most `isize::MAX` bytes. -/\n" if len(self.slices) in (1, 2) else ""
         onto = f"slice_onto {self.output}" if self.output in self.slices else "Fixed.onto"
         onto = "⟨(), rfl⟩" if self.result else f"{onto} _ (by simp [contents, refMuts, memoryBytes])"
-        program = self.RUNS[self.run][0]
-        return f"""{doc}{self.fill([f"def {name}", *self.binders(), *self.facts, ":="], "    ")}
+        lookup = self.RUNS[self.run][0]
+        code = f'({lookup} "{self.program}")' if lookup else self.program
+        return f"""{doc}{self.fill([f"def {name}", *self.binders(), *self.facts.values(), ":="], "    ")}
   CallDesc.{self.run} ({self.lean} {" ".join(self.params)})
-    ({program} "{self.program}"){f" .{self.result}" if self.result else ""} {{
+    {code}{f" .{self.result}" if self.result else ""} {{
 {self.fill(args, "      ")}{fields}
     onto := fun _ _ => {onto} }}"""
 
@@ -381,13 +375,14 @@ def inline_call(block, stack=0):
                 result=block.output.lower() if returned else None)
 
 
-def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None):
+def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None, words=None):
     """Describe a function whose last statement calls a naked routine, or that
     routine itself, which Rust then calls with its parameters.
 
     Return the statements before that call for the caller to account for.
     `family` is the Lean namespace of a translation with its own, and `aliases`
-    the types whose names the caller has checked."""
+    the types whose names the caller has checked. `words` names a Lean `Object`
+    that a check of its own compares with the symbol, and its statics if any."""
     fn, callee = rust.function(module, name), rust.function(module, symbol)
     x86 = path.startswith("rind::low::x86_64::")
 
@@ -435,6 +430,9 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
                 forms[f"{parameter}.as_{'mut_' if mut else ''}ptr()", pointer + item] = (mode, parameter, 1)
                 length = ("imm", f"(BitVec.ofNat 64 {parameter}.length)")
                 forms[f"{parameter}.len()as u64", "u64"] = forms[f"{parameter}.len()", "usize"] = length
+                for value in values:
+                    if quotient := re.fullmatch(rf"{parameter}\.len\(\)/(\d+)", value):
+                        forms[value, "usize"] = ("imm", f"(BitVec.ofNat 64 ({parameter}.length / {quotient[1]}))")
             else:
                 array = ty.removeprefix("&").removeprefix("mut")
                 forms[parameter, pointer + array] = forms[parameter, ty] = (mode, parameter, 1)
@@ -444,8 +442,12 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
         elif ty in ("u8", "u32"):
             params[parameter] = (ty.upper(), None, None)
             forms[f"u64::from({parameter})", "u64"] = ("imm", f"({parameter}.bv.setWidth 64)")
-        elif x86 and (token := re.fullmatch(r"super::cpu::(Have\w+)", ty)):
-            params[parameter.lstrip("_")] = (f"low.x86_64.cpu.{token[1]}", None, None)
+        elif token := re.fullmatch(r"(super::cpu::)?(Have\w+)", ty):
+            # A zero-sized proof that the CPU has the instructions.
+            arch, parameter = path.split("::")[2], parameter.lstrip("_") or "token"
+            expect(name, (token[1] is not None or rust.imports(module, f"crate::low::{arch}::cpu", token[2])
+                          or rust.imports(module, "super::cpu", token[2]), parameter in params), (True, False))
+            params[parameter] = (f"low.{arch}.cpu.{token[2]}", None, None)
         else:
             raise ValueError(f"{path}: unsupported Rust wrapper binding for {parameter}: {ty}")
     types = [resolve(p["ty"]) for p in callee["params"]]
@@ -454,10 +456,17 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     registers = SYSV64 if x86 else AAPCS64
     expect(symbol, len(values) <= len(registers), True)
     operands = [(reg, forms[value, ty]) for reg, value, ty in zip(registers, values, types)]
+    program, statics = words or (f"{path}::{symbol}", f'staticBytes (registered_statics% "{path}::{symbol}")')
+    # Rust names each `static` whose address the routine loads, in every build of it alike.
+    linked = {"=sym " in statement for statement in callee["body"]}
+    if len(linked) != 1 or x86 and linked != {False} or words and linked != {statics is not None}:
+        raise ValueError(f"{path}: unsupported statics of {symbol}")
+    [linked] = linked
     fields = {**({"stack": str(stack)} if stack else {}), "clobbers": "volatile",
-              **(dict.fromkeys(("low", "high", "masks"), "true") if x86 else {"vectors": "volatileV"})}
+              **(dict.fromkeys(("low", "high", "masks"), "true") if x86 else {"vectors": "volatileV"}),
+              **({"statics": statics} if linked else {})}
     lean = f"{family}{path.removeprefix('rind::').replace('::', '.')}.{name}"
-    return checks, Call(lean, f"{path}::{symbol}", params, operands, fields, run="call" if x86 else "sail")
+    return checks, Call(lean, program, params, operands, fields, run="call" if x86 else "words" if words else "sail")
 
 
 class Linkage:
@@ -480,9 +489,9 @@ class Linkage:
         expect(family, self.runs.setdefault(family, call.run), call.run)
         self.layouts.append(call.definition(name + "Call"))
         names = " ".join(call.params)
-        used = " ".join([names, *(f"h{name}" for name in call.slices)])
+        used = " ".join([names, *call.facts])
         self.families.setdefault(family, []).append(call.fill(
-            [f"  | {name} ({names})", *call.facts, *premises, ":", f"{family}Linked ({name}Call {used})"], "      "))
+            [f"  | {name} ({names})", *call.facts.values(), *premises, ":", f"{family}Linked ({name}Call {used})"], "      "))
 
     def add(self, name, args, path, call, output, binding, *, bounds=""):
         # The binding namespace fixes the import, the closed relation used by the
@@ -823,12 +832,67 @@ def copy_row(source):
     return call
 
 
+def sha1(source):
+    """Describe x86_64's integer SHA-1, whose code pushes five registers, reserves 72 bytes
+    and aligns the stack to 64."""
+    checks, call = function_call(rust.parse(source, "x86_64"), "rind::low::x86_64::sha1", "compress_nohw",
+                                 "sha1_block_data_order_nohw", stack=40 + 72 + 63, unsafe=True)
+    expect("compress_nohw", checks, [])
+    return call
+
+
 def point_select(source):
     """Describe P-521's comb select."""
     name = "bignum_aff_point_select_p521"
     checks, call = function_call(rust.parse(source, "aarch64"), "rind::low::aarch64::bignum_point_select", name, name + "_neon")
     expect(name, checks, ["assert!(table.len()==288);"])
     return call
+
+
+def allowed(source, name, contract, premises):
+    """The premises that hold a rule to the calls that `name`'s `# Safety` section allows. Arm's Sail
+    model reads any address, so a proof on it need not notice one past a buffer."""
+    if f"/// # Safety\n///\n/// {contract}\nunsafe fn {name}(" not in source:
+        raise ValueError(f"unsupported Rust wrapper binding for {name}: its safety contract changed")
+    return premises
+
+
+# What an aarch64 SHA-1 or SHA-256 block function's caller promises.
+ONE_BLOCK = "`blocks` must hold at least one whole block.", ["(hsome : 64 ≤ blocks.length)"]
+
+
+def sha1_arm():
+    """Describe aarch64's SHA-1 routines, whose words `Sha1NohwCheck.lean` and `Sha1HwCheck.lean` compare."""
+    path = "rind::low::aarch64::sha1"
+    source = (ROOT / "rind/src/low/aarch64/sha1.rs").read_text()
+    module = rust.parse(source, "aarch64")
+    calls, premises = {}, {}
+    for suffix, stack, statics in [("nohw", 96, None), ("hw", 16, "sha1.hwStatics")]:
+        checks, calls["sha1" + suffix.capitalize()] = function_call(
+            module, path, f"compress_{suffix}", f"sha1_block_data_order_{suffix}", stack=stack, unsafe=True,
+            words=(f"sha1.{suffix}Object", statics))
+        expect(suffix, checks, [])
+        premises["sha1" + suffix.capitalize()] = allowed(source, f"compress_{suffix}", *ONE_BLOCK)
+    return calls, premises
+
+
+def sha256():
+    """Describe SHA-256's block functions and its four-way compression."""
+    calls, premises = {}, {}
+    four = "The four slices must contain the same positive number of whole blocks.", [
+        "(hsome : 64 ≤ b0.length)", "(hsame : ∀ b ∈ [b1, b2, b3], b.length / 64 = b0.length / 64)"]
+    for file, name, symbol, stack, contract in [
+        ("sha256", "compress_nohw", "sha256_block_data_order_nohw", 144, ONE_BLOCK),
+        ("sha256", "compress_hw", "sha256_block_data_order_hw", 16, ONE_BLOCK),
+        ("sha256x8", "compress_x4", "sha256_compress_x4", 64, four),
+    ]:
+        source = (ROOT / f"rind/src/low/aarch64/{file}.rs").read_text()
+        module = rust.parse(source, "aarch64")
+        checks, call = function_call(module, f"rind::low::aarch64::{file}", name, symbol, stack=stack, unsafe=True)
+        expect(name, checks, [])
+        leaf = "sha256" + name.removeprefix("compress_").capitalize()
+        calls[leaf], premises[leaf] = call, allowed(source, name, *contract)
+    return calls, premises
 
 
 def aes():
@@ -877,7 +941,7 @@ def inline_blocks(hol):
     return calls
 
 
-def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
+def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -901,32 +965,6 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
             link=(arm, "chacha" + direction.capitalize(), "key nonce aad inout", "hl ha", "hl ha", proof),
             bounds=" (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63)",
         ))
-    imports.append("import Rind.Aarch64.Sha256Sail")
-    for _, symbol, args in sha_calls:
-        origins = dict(zip(args, AAPCS64))
-        if symbol == "sha256_compress_x4":
-            module = "Rind.Aarch64.Sha256x4Binding"
-            imports.append(f"import {module}")
-            roles = " ".join("." + origins[arg] for arg in args)
-            drivers.append(declaration(
-                folder, "Aarch64", "Sha256x4", module, f"rind.aarch64.{symbol}_spec_generated",
-                f"rind::low::aarch64::sha256x8::{symbol}", f"rind.aarch64.sha256x4.{symbol}_sail",
-                "rind.aarch64.sha256x4.wrapperCall", "states",
-                f"rind.aarch64.sha256x4.binding {roles} {int(args[-1].split('/')[1])}",
-            ))
-            continue
-        block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
-        state, blocks, count = (origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
-        block_bytes = int(block_count.split("/")[1])
-        stem, ns = ("Sha256Hw", "sha256hw") if symbol.endswith("_hw") else ("Sha256Scalar", "sha256Scalar")
-        module = f"Rind.Aarch64.{stem}Binding"
-        imports.append(f"import {module}")
-        drivers.append(declaration(
-            folder, "Aarch64", stem, module, f"rind.aarch64.{symbol}_spec_generated",
-            f"rind::low::aarch64::sha256::{symbol}", f"rind.aarch64.{ns}.{symbol}_sail",
-            f"rind.aarch64.{ns}.wrapperCall", "state",
-            f"rind.aarch64.{ns}.binding .{state} .{blocks} .{count} {block_bytes}",
-        ))
     compare_import, compare = compare_drivers(folder, "aarch64", compare_blocks["aarch64"], arm)
     imports.append(compare_import)
     drivers.extend(compare)
@@ -943,6 +981,10 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
     arm.describe("pointSelect", "PointSelect", "Rind.Aarch64.FunsExternal", point_select_call, ["(size : table.length = 288)"])
     for name, call in aes_calls.items():
         arm.describe(name, "Aes", "Rind.Aarch64.Aes.AssemblyExternal", call)
+    for family, (calls, premises) in [("Sha256", sha256_calls), ("Sha1", sha1_arm_calls)]:
+        for name, call in calls.items():
+            arm.describe(name, family, "Rind.Aarch64.FunsExternal", call, premises[name])
+    arm.modules.add("Rind.Aarch64.Sha1Layout")
     symbol, roles = arm_mont
     proof = """rintro s ⟨nw, al, st, dst, rx, ry, rm, ri, sep, sx, zx, sy, zy, sm, zm, si, zi, k, a, b, n, w⟩
     obtain ⟨t, u, run, ret, mem, out⟩ := RUN s
@@ -974,6 +1016,7 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
         sysv.describe(name, family, module, call)
     sysv.describe("copyRow", "CopyRow", "Rind.X86_64.FunsExternal", copy_row_call, [
         "(avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token))", "(size : table.length = height.val * z.length)"])
+    sysv.describe("sha1Nohw", "Sha1", "Rind.X86_64.FunsExternal", sha1_call, ["(hsome : 64 ≤ blocks.length)"])
     for bits, path, (_, symbol, args) in sha2_calls:
         origins = dict(zip(args, SYSV64))
         block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -1064,9 +1107,10 @@ def main():
     try:
         powers = power_calls((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
-        sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
+        sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, compare_blocks = sha1_arm(), sha256(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}
         copy_row_call = copy_row((ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
+        sha1_call = sha1((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
         point_select_call = point_select((ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
         aes_calls = aes()
         arm_mix = arm_mix_adds(hol)
@@ -1076,7 +1120,7 @@ def main():
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
         inline_calls = inline_blocks(hol)
         if options.emit is not None:
-            emit(options.emit, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
+            emit(options.emit, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

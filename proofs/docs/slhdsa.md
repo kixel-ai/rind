@@ -10,9 +10,10 @@ every 64-byte input block and its eight chaining words.
   Inputs may alias one another, including the duplicated final lane.
   The proof covers the public trace and the 64-byte frame that saves
   D8–D15. `admin/prove lean` compares the instructions, relocations and
-  shared K256 table with the release build and generates the contract
-  for `compress_x4` from the theorem's lift to Arm's Sail model in
-  `Rind/Aarch64/Sha256Sail.lean`.
+  shared K256 table with the release build. `Rind/Aarch64/Sha256x4.lean`
+  carries the theorem's lift to Arm's Sail model, in
+  `Rind/Aarch64/Sha256Sail.lean`, to `compress_x4` through
+  `aapcs64_call.sha256`.
 - `Rind/X86_64/Sha256x8Proof.lean` proves, over RindIsa's unaudited x86_64
   model, the inline assembly of `sha256x8::compress`, registered in
   `RindIsa.Proven` as `RindIsa/X86_64/Sha256x8.lean`. The block byte-swaps

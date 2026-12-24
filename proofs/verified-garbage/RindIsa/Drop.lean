@@ -2,11 +2,11 @@ module
 public import RindIsa.Zero
 @[expose] public section
 
-/-! The memory effects admin/drop-glue lifts from each release drop glue,
-one list per path, in execution order. A wipe has exactly the memory effect
-proved by the two Zero.correct theorems, or is a store of zero. Each
-architecture has its own certificate, which `rind-asm drops <arch>` prints
-for admin/prove to compare with the lifter's output. -/
+/-! The memory effects of each release drop glue, one list per path, in
+execution order. A wipe has exactly the memory effect proved by the two
+Zero.correct theorems, or is a store of zero. `Rind.Drop` proves each
+architecture's certificate of the release machine code on Sail and Kraken, and
+`rind-asm drops <arch>` prints it for admin/drop-cosim to check runs against. -/
 
 namespace Rind.Drop
 open VG Rind.Zero
@@ -30,13 +30,12 @@ inductive Effect where
   /-- `__rust_dealloc` of the block, `len` bytes. -/
   | free (base : Base) (len : Len)
   /-- `__rust_dealloc` of a block of public bytes, which needs no wipe: one
-  that admin/drop-glue's `PUBLIC_FREES` frees, such as ML-DSA's public
-  expansion. -/
+  that `Rind.Drop.blocks` marks public, such as ML-DSA's public expansion. -/
   | release (base : Base) (len : Len)
   /-- A key table's `free` of the 8-byte box at `off` in the value: one of
-  the certificate's `box` entries, which admin/drop-glue lifts from every
-  `ZeroableBox::free` whose address the release rlib takes, run on the box
-  and its block as they stood on entry. -/
+  the certificate's `box` entries, which are every `ZeroableBox::free` whose
+  address the release rlib takes, run on the box and its block as they stood
+  on entry. -/
   | box (off : Nat)
   deriving DecidableEq
 
@@ -76,7 +75,7 @@ def Len.str : Len → String
   | .const n => toString n
   | .field b o w s => s!"[{Base.str b}{o}/{w}<<{s}]"
 
-/-- The lifter's spelling. -/
+/-- What `rind-asm drops` prints and admin/drop-cosim reads. -/
 def Effect.str : Effect → String
   | .wipe b o l => s!"w{Base.str b}{o}+{l.str}"
   | .clobber b o l => s!"c{Base.str b}{o}+{l.str}"
@@ -365,7 +364,7 @@ theorem run_at (es : List Effect) {off n : Nat} (h : CoversAt size off n es = tr
     · exact same_of_none hs a _ hb' (none_past _ (by omega) _ hb')
 
 /-- One variant: the inclusive range of tag values on which rustc's own
-`match` (an accessor admin/drop-glue lifts from admin/drop-glue.rs) finds it,
+`match` (an accessor admin/drop-glue.rs exports) finds it,
 where its payload starts, its size, and what its drop must wipe: a key's
 whole payload, or a `Boxed` key's block, whose pointer is the payload. -/
 structure Variant where
@@ -378,7 +377,7 @@ structure Variant where
 
 /-- An enum's drop: its size, the offset and width of the tag its variants'
 ranges read, its variants, and each path with the inclusive range of tag
-values the lifter found it taken on. -/
+values on which it is taken. -/
 structure Enum where
   name : String
   size : Nat
@@ -532,8 +531,8 @@ example : (pair [(0, 0, [.wipe [] 4 (.const 4)]),
 example : (pair [(0, 1, [.wipe [] 4 (.const 4), .wipe [8] 0 (.const 32), .free [8] (.const 32)])]).ok = false := by
   decide
 
-/-! Certificates: `admin/drop-glue <arch> ... lean` prints each entry from
-the release object, in the lifter's order. -/
+/-! Certificates of the release object, by name. After a Rust or LLVM change,
+`Rind.Drop`'s `explore` finds the new paths. -/
 
 def x86_64 : List Glue :=
   [⟨"aead_key", 896, .whole,

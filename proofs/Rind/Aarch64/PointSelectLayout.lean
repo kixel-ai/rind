@@ -12,6 +12,6 @@ def out (s : S) : Region := ⟨s.vg.gpr .x0, 144⟩
 
 structure Pre (s : S) : Prop where
   rd : s.vg.rd = [table s]
-  wr : s.vg.wr = [out s]
+  wr : out s ∈ s.vg.wr
 
 end rind.aarch64.pointSelect

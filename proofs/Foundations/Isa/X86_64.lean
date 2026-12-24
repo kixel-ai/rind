@@ -86,6 +86,7 @@ private def scalars : Array Rind.X86_64.Instr := Id.run do
     for n in [1:64] do
       is := is ++ #[.sar d n, .vg (.shld d .r9 n), .vg (.shld .rcx d n)]
       if d != .rsp then is := is.push (.rol d n)
+      if d != .rsp && n < 32 then is := is.push (.rol32 d n)
       if n < 32 then is := is.push (.shrd32Self d n)
     is := is ++ #[.inc d, .dec d, .dec32 d]
     for r in xregs do is := is.push (.vmovqR d r)
@@ -447,6 +448,7 @@ private structure Linked where
   branches : Nat := 0
   operands : Nat := 0
   calls : Nat := 0
+  returns : Nat := 0
 
 /-- Require the linked bytes at `start` to be `T.link L start`, and then the
 routine's return unless it is a block. -/
@@ -483,11 +485,13 @@ private def checkText (lines : Array (Nat × Nat × String)) (path : String) (T 
         if (target L j).isSome then seen := { seen with operands := seen.operands + 1 }
       seen := { seen with rows := seen.rows.push (asm, ast) }
     | _ => throw wrong
-  unless ret.isEmpty do
-    let (address, size, asm) := lines.getD k (0, 0, "")
-    unless address = (T.pc start T.length).toBitVec.toNat ∧ size = ret.length ∧ asm.endsWith "ret" do
-      throw (.userError s!"{path} ends at {address} with {asm}, not its return")
-  return seen
+  if ret.isEmpty then return seen
+  let some mnemonic := [(Rind.X86_64.plainRet, "ret"), (Rind.X86_64.repRet, "repz ret")].lookup ret |
+    throw (.userError s!"{path} ends with {ret}, not a return")
+  let (address, size, asm) := lines.getD k (0, 0, "")
+  unless address = (T.pc start T.length).toBitVec.toNat ∧ size = ret.length ∧ asm = mnemonic do
+    throw (.userError s!"{path} ends at {address} with {asm}, not its return")
+  return { seen with returns := seen.returns + 1 }
 
 /-- Link the bound routines' object bytes with GNU `ld`, which places the
 statics and the routines and writes the displacements, and read the result
@@ -530,7 +534,7 @@ private def checkLinked : IO Unit := IO.FS.withTempDir fun dir => do
       functions := functions + 1
   requireParsed seen.rows
   let count := (routines.map fun b => (text b.code).countP fun | .instr .. => true | _ => false).sum
-  IO.println s!"linked {routines.length} bound routines of {count} instructions, with the {functions} functions their sites hold: {seen.branches} branches, {seen.calls} calls, {seen.operands} RIP-relative operands"
+  IO.println s!"linked {routines.length} bound routines of {count} instructions, with the {functions} functions their sites hold: {seen.branches} branches, {seen.calls} calls, {seen.returns} returns, {seen.operands} RIP-relative operands"
 
 def main : IO Unit := do
   let mut included := #[]

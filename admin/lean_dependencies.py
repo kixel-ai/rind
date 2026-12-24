@@ -595,11 +595,12 @@ def foundations_of(graphs, theorems):
 
 
 def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=None, signing=frozenset(),
-                reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs"):
+                reviews=HUMAN_REVIEWED_FOUNDATIONS, sources=ROOT / "proofs", owners=None):
     """What each pinned theorem rests on: its unaudited `blockers`, and the
     requirements its statement `assumes`, plus the modules whose definitions
     those statements name. Those in `signing` also list the `foundations` the
-    maintainer must sign. `declared` collects every (module, name) replayed."""
+    maintainer must sign. `declared` collects every (module, name) replayed,
+    and `owners` the modules that prove each theorem."""
     wanted = {tuple(n.split(".")): n for n in roots}
     blockers, statements, stated_modules, foundations = {}, {}, set(), {}
     for graph in replay_groups(directory, reviewed_modules, reviewed_axioms, reviews, sources):
@@ -609,6 +610,8 @@ def evidence_of(directory, roots, reviewed_modules, reviewed_axioms, declared=No
         stated_modules |= stated
         for name in here:
             blockers.setdefault(wanted[name], set()).update(found[name])
+            if owners is not None:
+                owners.setdefault(wanted[name], set()).update(format_name(row[0]) for row in graph.declarations[name])
         for name, statement in graph.statements.items():
             if name not in wanted or statements.setdefault(wanted[name], statement) is not statement:
                 raise ValueError(f"the kernel replay read an unpinned or second statement of {format_name(name)}")
@@ -862,10 +865,6 @@ def open_assumptions(theorems, evidence):
     that predicate: Lean checked that its proof meets the condition at every
     use. Nothing else pinned shows that a caller does."""
     closed = set()
-
-    def named(requirements):
-        return [x for r in requirements for x in [r, *named(r.get("parts", []))]]
-
     used = {(r["assumption"], t) for user in theorems for r in named(evidence[user]["assumes"])
             for t in r["by"] if t != user}
 
@@ -1012,16 +1011,10 @@ def input_digest(roots, *, pass_key=False):
     return checksum(inputs)
 
 
-def read_summary(roots, *, check_inputs=True, path=None):
-    """Fail closed on a missing, malformed, or tampered summary in offline reports.
-
-    When `check_inputs` is True, also require the whole-tree `input_digest(roots)`
-    to match (used for report refreshes and `--strict-lean`). PR-tier `just ci`
-    checks pass `check_inputs=False` so ordinary Rust/proof/script PRs validate
-    structure, checksum, root set, and marks without running a full Lean replay.
-    """
-    path = SUMMARY if path is None else path
-    summary = json.loads(path.read_text())
+def load_summary(text, shown):
+    """A summary's input digest and evidence, whichever theorems it covers,
+    refusing one that is malformed or that this script did not write."""
+    summary = json.loads(text)
     evidence = summary.get("theorems") if isinstance(summary, dict) else None
     inputs = summary.get("inputs") if isinstance(summary, dict) else None
     records = summary.get("foundations", {}) if isinstance(summary, dict) else None
@@ -1031,18 +1024,33 @@ def read_summary(roots, *, check_inputs=True, path=None):
         or not re.fullmatch(r"[0-9a-f]{64}", inputs)
         or not isinstance(records, dict)
         or summary.get("checksum") != checksum([inputs, evidence, *([records] if records else [])])
-        or evidence.keys() != roots
         or not all(map(valid_evidence, evidence.values()))
         or not all(map(valid_record, records.values()))
         or {k for e in evidence.values() for k in e.get("foundations", [])} != records.keys()
     ):
-        raise ValueError(f"{path}: invalid Lean evidence, run admin/prove lean")
-    if check_inputs and inputs != input_digest(roots):
-        raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
-    return {
+        raise ValueError(f"{shown}: invalid Lean evidence. Restore main's copy, and `just prove lean --changed` writes the right one")
+    return inputs, {
         name: e | {"foundations": {k: records[k] for k in e["foundations"]}} if "foundations" in e else e
         for name, e in evidence.items()
     }
+
+
+def read_summary(roots, *, check_inputs=True, path=None):
+    """Fail closed on a missing, malformed, or tampered summary in offline reports.
+
+    When `check_inputs` is True, also require the whole-tree `input_digest(roots)`
+    to match (used for report refreshes and `--strict-lean`). PR-tier `just ci`
+    checks pass `check_inputs=False` so ordinary Rust/proof/script PRs validate
+    structure, checksum, root set, and marks without running a full Lean replay.
+    """
+    path = SUMMARY if path is None else path
+    inputs, evidence = load_summary(path.read_text(), path)
+    if evidence.keys() != roots:
+        raise ValueError(f"{path}: invalid Lean evidence: benchmarks/verified.toml pins other theorems, such as "
+                         f"{min(evidence.keys() ^ roots)}. `just prove lean --changed` writes the right file")
+    if check_inputs and inputs != input_digest(roots):
+        raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
+    return evidence
 
 
 def valid_evidence(e):
@@ -1072,11 +1080,11 @@ def valid_record(r):
     )
 
 
-def summarize(directory, roots, signing):
+def summarize(directory, roots, signing, owners=None):
     """The evidence for every root, refusing a review nothing needs."""
     modules = reviewed_modules()
     declared = set()
-    evidence, stated = evidence_of(directory, roots, modules, audited_axioms(), declared, signing)
+    evidence, stated = evidence_of(directory, roots, modules, audited_axioms(), declared, signing, owners=owners)
     # A stale entry would pre-approve whatever module later takes its name.
     if stale := sorted(".".join(m) for m in modules - stated):
         raise ValueError(f"admin/lean-reviewed names modules no pinned theorem's statement rests on: {stale}")
@@ -1134,7 +1142,126 @@ def write_summary(directory, roots, expected, evidence, *, strict_inputs):
         )
 
 
+def named(requirements):
+    """Each requirement, and each of its parts."""
+    return [x for r in requirements for x in [r, *named(r.get("parts", []))]]
+
+
+def changes_to(old, new):
+    """How a theorem's evidence changes, a line for each thing it loses or
+    gains, and whether the maintainer must look at it: at anything but which
+    blockers hold a theorem back that some held back before."""
+    if old is None or new is None:
+        return ["newly pinned" if old is None else "no longer pinned"], True
+
+    def facts(e):
+        lines = {f"blockers {b}" for b in e["blockers"]}
+        for r in named(e["assumes"]):
+            within = f", within {', '.join(r['within'])}" if "within" in r else ""
+            lines.add(f"assumes {r['assumption']}, proven by {', '.join(r['by']) or 'nothing'}{within}")
+        return lines | {f"foundations {k} {r['sha256']}" for k, r in e.get("foundations", {}).items()}
+
+    lost, gained = facts(old) - facts(new), facts(new) - facts(old)
+    fields = [f for f in ("assumes", "foundations") if old.get(f) != new.get(f)]
+    lines = [f"- {x}" for x in sorted(lost)] + [f"+ {x}" for x in sorted(gained)]
+    lines += [f"{f} differ only in structure" for f in fields if not any(x.startswith(f) for x in lost | gained)]
+    return lines, bool(fields) or bool(old["blockers"]) != bool(new["blockers"])
+
+
+def reaches(name, old, new, owners, affected):
+    """Whether a change to the modules `affected` can be why a theorem's
+    evidence differs from the committed. What it rests on, and what it assumes,
+    are up to what its own module imports, and who proves that to the provers'."""
+    if old is None or new is None or owners[name] & affected or old.get("foundations") != new.get("foundations"):
+        return True
+    proofs = [{(r["assumption"], p) for r in named(e["assumes"]) for p in r["by"]} for e in (old, new)]
+    return any(p not in owners or owners[p] & affected for _, p in proofs[0] ^ proofs[1])
+
+
+def moved_marks(entries, old, new):
+    """The entries of benchmarks/verified.toml whose mark the evidence no
+    longer fits: a ✓ that something now blocks, or a ? that nothing does."""
+    def held(e, evidence):
+        return any(evidence[t]["blockers"] for t in e["theorems"]) or bool(open_assumptions(e["theorems"], evidence))
+
+    for i, e in enumerate(entries, 1):
+        if "theorems" in e:
+            status, known = e.get("status", "full"), old.keys() >= set(e["theorems"])
+            if status == "full" and held(e, new):
+                yield f"entry {i} ({', '.join(e['operations'])}): its ✓ does not hold"
+            elif status == "assumed" and not held(e, new) and not (known and not held(e, old)):
+                yield f"entry {i} ({', '.join(e['operations'])}): nothing holds it at ? now"
+
+
+def compare_changed(directory, roots, entries, evidence, owners, affected=None):
+    """Hold a pull request to the committed verdicts, and write the right ones
+    beside the graphs where any differ. Fails only where the change can be why:
+    a change to the modules `affected`, or, given none, to what classifies them,
+    which also answers for a ✓ that the verdicts, right or not, do not bear out."""
+    inputs, committed = load_summary(SUMMARY.read_text(), SUMMARY)
+    differing = {t: (committed.get(t), evidence.get(t)) for t in sorted(committed.keys() | evidence.keys())
+                 if committed.get(t) != evidence.get(t)}
+    marks = list(moved_marks(entries, committed, evidence))
+    for mark in marks:
+        print(f"\nneeds the maintainer: benchmarks/verified.toml {mark}", file=sys.stderr)
+    if not differing:
+        print(f"lean_dependencies: all {len(evidence)} theorem verdicts match {SUMMARY}", file=sys.stderr)
+        return not marks or affected is not None
+    ours = {t for t, (old, new) in differing.items() if affected is None or reaches(t, old, new, owners, affected)}
+    # The digest stays that of the last full run, which alone replays every
+    # proof, so nothing takes this file for one.
+    output = Path(directory).parent / SUMMARY.name
+    output.write_text(summary_text(inputs, evidence))
+
+    alike = defaultdict(list)
+    for theorem, (old, new) in differing.items():
+        lines, review = changes_to(old, new)
+        alike[theorem not in ours, not review, tuple(lines)].append(theorem)
+    for (others, plain, lines), theorems in sorted(alike.items()):
+        note = "stale before this change" if others else "blockers only" if plain else "needs the maintainer"
+        print(f"\n{len(theorems)} theorem(s), {note}:", *(f"  {t}" for t in theorems), *(f"    {x}" for x in lines), sep="\n", file=sys.stderr)
+    print(f"\nlean_dependencies: {len(ours)} of {len(evidence)} theorem verdicts change here, and {len(differing) - len(ours)} were stale "
+          f"before. Review and copy {output} into benchmarks/, then run admin/bench-report render", file=sys.stderr)
+    return not ours
+
+
+def merged(base, ours, theirs):
+    """Two branches' evidence over their merge base's, theorem by theorem, and
+    the theorems both changed, each its own way. Two that share a foundation
+    must agree on it."""
+    evidence, clashes, records = {}, set(), {}
+    for theorem in sorted(base.keys() | ours.keys() | theirs.keys()):
+        b, o, t = (side.get(theorem) for side in (base, ours, theirs))
+        if o != t and b not in (o, t):
+            clashes.add(theorem)
+        elif (e := t if o == b else o) is not None:
+            evidence[theorem] = e
+            clashes.update(theorem for k, r in e.get("foundations", {}).items() if records.setdefault(k, r) != r)
+    return evidence, sorted(clashes)
+
+
+def merge_conflicted():
+    """Resolve the summary's conflict in a stopped `git merge`, digests included."""
+    shown = SUMMARY.relative_to(ROOT).as_posix()
+    # Git keeps the merge base's version of a conflicted file, ours and theirs.
+    versions = [subprocess.run(["git", "show", f":{n}:{shown}"], cwd=ROOT, capture_output=True, text=True) for n in (1, 2, 3)]
+    if any(v.returncode for v in versions):
+        sys.exit(f"{shown} has no conflict for --merge to resolve")
+    (old, base), (mine, ours), (inputs, theirs) = (load_summary(v.stdout, f"stage {n} of {shown}") for n, v in enumerate(versions, 1))
+    evidence, clashes = merged(base, ours, theirs)
+    if clashes:
+        sys.exit("\n".join([f"{shown}: both sides changed these theorems. Take either side's file, and `just prove lean --changed` "
+                            "writes the right one:", *(f"  {t}" for t in clashes)]))
+    SUMMARY.write_text(summary_text(mine if inputs == old else inputs, evidence))
+    print(f"{shown}: merged. Either side can still change what the other's theorems rest on, "
+          "so run `just prove lean --changed` on the merge", file=sys.stderr)
+
+
 if __name__ == "__main__":
+    # Before benchmarks/verified.toml, which the same merge may have left in conflict.
+    if sys.argv[1:] == ["--merge"]:
+        merge_conflicted()
+        sys.exit()
     with (ROOT / "benchmarks/verified.toml").open("rb") as inventory:
         entries = tomllib.load(inventory)["verified"]
     roots = theorem_roots(entries)
@@ -1195,14 +1322,22 @@ if __name__ == "__main__":
                     print(f"  {blocker}: {finding['declaration']}")
                     print(f"    path: {' -> '.join(finding['path'])}")
         sys.exit()
-    strict_inputs = False
-    if argv and argv[0] == "--strict-inputs":
-        strict_inputs = True
-        argv = argv[1:]
-    directory, expected = argv
-    evidence = summarize(Path(directory), roots, signing)
+    if argv == ["--committed"]:
+        # Before a scoped run proves anything, that it can compare at its end.
+        load_summary(SUMMARY.read_text(), SUMMARY)
+        sys.exit()
+    mode = argv.pop(0) if argv and argv[0] in ("--strict-inputs", "--changed") else None
+    strict_inputs = mode == "--strict-inputs"
+    # A scoped run also names the file that lists the modules it affects, unless
+    # what classifies them changed too.
+    directory, expected, *affected = argv
+    owners = {}
+    evidence = summarize(Path(directory), roots, signing, owners)
     if input_digest(roots) != expected:
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
+    if mode == "--changed":
+        modules = set(Path(affected[0]).read_text().split()) if affected else None
+        sys.exit(not compare_changed(directory, roots, entries, evidence, owners, modules))
     # Only a complete run writes this receipt, and only stable inputs can seal it.
     receipt = Path(directory).parent / "receipt"
     if receipt.exists():

@@ -81,27 +81,36 @@ two runs which agree on the public inputs give the same observations. It alone
 rests on the unaudited observer. `routines_grounded` proves both for every
 routine on the list.
 
+[Returns](../../Rind/X86_64/Kraken/Returns.lean) takes a routine on through its
+own return, by the condition a callee's meets: the text runs to its end, and the
+program holds a `ret` there (`Whole`). From a machine whose stack holds the
+caller's address where the routine may not write (`Called`), every Kraken run
+reaches that address with `rsp` above it. `Returns` extends `Grounded` with this,
+and `ObliviousCall` is the leakage claim for the whole call. The integer SHA-1
+blocks have both.
+
 `Text.link` is rind's own model of an assembler and a linker, so the encoding
 check tests it. It takes the bytes `admin/prove bytes` compares with rind's
 objects, links them with GNU `ld`, which places the statics and routines and
 writes the displacements, and compares each address, size, branch and call
 target and operand objdump and Kraken's parser read with `Text.link` at the
 addresses `ld` chose. It does so for each routine and for every callee's text
-its `Site` asks for, up to and including the callee's return.
+its `Site` asks for, up to and including the return.
 
-Kraken has every form of 23 of the 98 x86_64 functions and blocks rind proves
-over RindIsa. All 23 are bound, 4,819 instructions: both constant-time
+Kraken has every form of 24 of the 99 x86_64 functions and blocks rind proves
+over RindIsa. All 24 are bound, 6,015 instructions: both constant-time
 comparisons, both zeroing loops, the scalar Montgomery product, RSAZ's two
 radix conversions, the four-way Keccak permutation, the transposes that read
-four and eight SHA3 digests, the scalar SHA-256 and SHA-512 blocks, the
-eight-way SHA-256 block and ten vpaes routines. Those are the table preheat,
-the schedule's transform and mangle, the three round cores, and the one-block,
-CTR and CBC entries, which call the others. Each proof ends where the routine's return starts.
-The return, `Enters` at each caller, the wrapper and the specification each
-contract states are separate obligations. The vpaes specifications also rest on
-the `bv_decide` certificates `admin/check-bv-lrat` rechecks
+four and eight SHA3 digests, the integer SHA-1 blocks, the scalar SHA-256 and
+SHA-512 blocks, the eight-way SHA-256 block and ten vpaes routines. Those are
+the table preheat, the schedule's transform and mangle, the three round cores,
+and the one-block, CTR and CBC entries, which call the others. Every proof but
+SHA-1's ends where the routine's return starts. That return, `Enters` at each
+caller, the wrapper and the specification each contract states are separate
+obligations. The vpaes specifications also rest on the `bv_decide` certificates
+`admin/check-bv-lrat` rechecks
 ([ledger](../../docs/ledger.md#bv_decide-certificates)), and the other
-thirteen routines on none.
+fourteen routines on none.
 [Sample](../../Rind/X86_64/Kraken/Sample.lean) binds one block through every
 part of the contract and shows broken texts and calls the checker refuses.
 
@@ -206,12 +215,12 @@ Kraken choice. The path records the full address. Binding these steps
 into a text takes the table's contents from `Linkage.Holds`, and
 `Linkage.expose` maps the source's offset to the address.
 
-The corpus run covers 891,992 of 984,713 instructions through 24,341 distinct
-encodings, leaving 92,721 unproved. Of the covered instructions, 1,063 have a
+The corpus run covers 893,188 of 985,910 instructions through 24,589 distinct
+encodings, leaving 92,722 unproved. Of the covered instructions, 1,063 have a
 RIP-relative operand that requires a linked displacement, 386 of them symbol
 LEAs the assembler encodes, and 5,342 are table-image reads. Including the
 operand matrix and RIP-relative forms, objdump and Kraken's AT&T parser check
-174,362 rows.
+175,075 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
 32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed

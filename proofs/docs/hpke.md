@@ -30,8 +30,8 @@ taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
 - `kdf.sender_seal_spec` and `kdf.recipient_open_spec` prove the translated
   context operations against AES-GCM and ChaCha20-Poly1305, including tag
   append on a vector with room and counter advancement only after success.
-  ChaCha20-Poly1305 requires `Seals` or `Opens`, discharged by `seals` and
-  `opens` on aarch64 and by the same theorems on x86_64 under
+  ChaCha20-Poly1305 requires an AAD shorter than 2^63 bytes and `Seals` or
+  `Opens`, discharged by `seals` and `opens` on aarch64 and by the same theorems on x86_64 under
   `RunsSeal` or `RunsOpen` for the selected CPU and message length.
 - `kdf.labeled_derive_seed_spec` proves draft-ietf-hpke-pq's labeled SHAKE256
   derivation through the translated sponge, including the KEM ID and seed length.

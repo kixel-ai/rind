@@ -146,7 +146,8 @@ theorem wrongLength : hypotheses_of% wrong_length_spec :=
   ⟨_, backend, params, bytes, empty, tagBytes, by simp [ValidLengths, RfcLengths, empty], trivial⟩
 
 theorem reserveFailure (ha : reserveSucceeds 0 32 = false) : hypotheses_of% reserve_failure_spec :=
-  ⟨_, backend, params, bytes, bytes, tagBytes, by simp [ValidLengths, RfcLengths, bytes, tagBytes], ha, trivial⟩
+  ⟨_, backend, params, bytes, bytes, tagBytes, by simp [ValidLengths, RfcLengths, bytes, tagBytes],
+    by decide, ha, trivial⟩
 
 private theorem fresh : ∃ ctx, Hashes ctx 32 [] :=
   WP.spec_exists (blake2b_new_spec 32#usize (by decide) (by decide))

@@ -196,9 +196,8 @@ theorem laid_sits {L : Linkage} {prog : Program} [Kraken.WellFormedLayout prog] 
     ∀ (Ts : List Text) (k : Nat) {start : Int64} (_ : (span prog k).lower = start)
       (_ : ∀ n d, (laid L start Ts)[n]? = some d → prog[k + n]? = some d.1 ∧ Kraken.Layout.size (p := prog) (k + n) = d.2)
       (_ : ∀ i T, Ts[i]? = some T → Linkable L T (start + .ofNat (before Ts i))),
-      ∀ i T, Ts[i]? = some T → Sits L T prog (k + index Ts i) ∧
-        (span prog (k + index Ts i)).lower = start + .ofNat (before Ts i) ∧
-        prog[k + index Ts i + T.length]? = some (.instr (.regular .W64 .W64 .ret))
+      ∀ i T, Ts[i]? = some T → Whole L T prog (k + index Ts i) ∧
+        (span prog (k + index Ts i)).lower = start + .ofNat (before Ts i)
   | [], _, _, _, _, _, _, _, h => nomatch h
   | T :: Ts, k, start, at_, here, linkable, i, T', h => by
     have zero : start + Int64.ofNat (before (T :: Ts) 0) = start := by simp [before]
@@ -212,7 +211,7 @@ theorem laid_sits {L : Linkage} {prog : Program} [Kraken.WellFormedLayout prog] 
       size := fun h => (here _ _ (own h)).2
       linkable := by rw [at_, ← zero]; exact linkable 0 T rfl }
     cases i with
-    | zero => cases h; exact ⟨S, by rw [zero]; exact at_, (here _ _ ret).1⟩
+    | zero => cases h; exact ⟨⟨S, (here _ _ ret).1⟩, by rw [zero]; exact at_⟩
     | succ i =>
       have next : (span prog (k + (T.length + 1))).lower = start + .ofNat T.span := by
         have step : prog.toExecutable.program[k + T.length]? =
@@ -326,9 +325,8 @@ def lay.layout (L : Linkage) (start : Int64) {Ts : List Text} (small : (Ts.map T
 theorem lay_sits (small : (Ts.map Text.span).sum < 2 ^ 64) (labels : (Ts.flatMap Text.labels).Nodup)
     (linkable : ∀ i T, Ts[i]? = some T → Linkable L T (start + .ofNat (before Ts i))) :
     letI := lay.layout L start small labels
-    ∀ i T, Ts[i]? = some T → Sits L T (lay L start Ts) (index Ts i) ∧
-      (span (lay L start Ts) (index Ts i)).lower = start + .ofNat (before Ts i) ∧
-      (lay L start Ts)[index Ts i + T.length]? = some (.instr (.regular .W64 .W64 .ret)) := by
+    ∀ i T, Ts[i]? = some T → Whole L T (lay L start Ts) (index Ts i) ∧
+      (span (lay L start Ts) (index Ts i)).lower = start + .ofNat (before Ts i) := by
   letI := lay.layout L start small labels
   have := laid_sits (L := L) (prog := lay L start Ts) Ts 0 (start := start) (Kraken.Executable.addrOf_zero _)
     (fun n d h => by rw [Nat.zero_add]; exact lay.here h) linkable
@@ -336,10 +334,10 @@ theorem lay_sits (small : (Ts.map Text.span).sum < 2 ^ 64) (labels : (Ts.flatMap
 
 end Lay
 
-/-- A linker may put such a routine right where its symbol starts, and its
-functions after it. -/
+/-- A linker may put such a routine right where its symbol starts, its return
+next and its functions after that. -/
 theorem Site.beside {T : Text} {N : Needs} {lib : Library} (syms : String → VG.Addr) (ok : T.links N lib = true) :
-    ∃ S : Site N lib T, ∀ n ∈ N.symbols, S.addr n = syms n := by
+    ∃ S : Site N lib T, S.Returns ∧ ∀ n ∈ N.symbols, S.addr n = syms n := by
   let name := N.symbols.headD ""
   let Ts := T :: lib.map Prod.snd
   simp only [Text.links, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true',
@@ -365,11 +363,12 @@ theorem Site.beside {T : Text} {N : Needs} {lib : Library} (syms : String → VG
     have link := Text.names_linkable (named T (List.mem_of_getElem? h)) (L := L) (o := before Ts i)
       (Nat.le_trans (before_le h) (Nat.le_of_lt small))
     rwa [show L.addr (N.symbols.headD "") = syms name from own] at link
-  refine ⟨⟨lay L start Ts, lay.layout L start fits labels, addr, _, (sits 0 T rfl).1, fun f hf => ?_⟩,
-    fun n hn => kept (.tail _ hn)⟩
+  letI := lay.layout L start fits labels
+  refine ⟨⟨lay L start Ts, lay.layout L start fits labels, addr, _, (sits 0 T rfl).1.toSits, fun f hf => ?_⟩,
+    (sits 0 T rfl).1, fun n hn => kept (.tail _ hn)⟩
   obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem hf
-  obtain ⟨S, at_, ret⟩ := sits (i + 1) lib[i].2 (by simp [Ts, List.getElem?_eq_getElem lt])
-  refine ⟨_, S, ?_, ret⟩
+  obtain ⟨S, at_⟩ := sits (i + 1) lib[i].2 (by simp [Ts, List.getElem?_eq_getElem lt])
+  refine ⟨_, S, ?_⟩
   have found : lib.findIdx? (·.1 == lib[i].1) = some i := by
     rw [List.findIdx?_eq_some_iff_getElem]
     refine ⟨lt, by simp, fun j hj => ?_⟩

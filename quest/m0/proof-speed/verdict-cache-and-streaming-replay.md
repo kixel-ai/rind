@@ -10,6 +10,8 @@ Decided 2026-12-14 (maintainer, `/quest-plan` + `/quest-advice`): ✅ close [#20
 
 Decided 2026-12-17 (maintainer, [kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2198)): a push to `main` no longer checks Lean unless it lands a release PR. The nightly, dispatches and release pushes check it, so per-module Lean verdicts serve release pushes and daily `mode: push` batches, not every push.
 
+Decided 2026-12-23 (maintainer, [kixel-ai/rind#2636](https://github.com/kixel-ai/rind/pull/2636)): ✅ nightly Lean reuses per-module verdicts, and Sunday's `mode: full` rechecks everything (rejected: replaying every module each night).
+
 Updated 2026-12-18 (maintainer, `/quest-plan` after [kixel-ai/rind#2224](https://github.com/kixel-ai/rind/pull/2224)): ✅ [kixel-ai/rind#2224](https://github.com/kixel-ai/rind/pull/2224) moved scheduled Lean to weekly on Sunday (`0 18 * * 0`) and already landed the bounded `Std.Mutex` worker pool (`--workers=<N>`, largest-chunk-first scheduling) and reachable-only `buildChunkEnv` (dropping `trusted` before `env.replay`) in `admin/kernel-replay.lean`. Keep this quest focused on the `main`-only per-module `lean.d` verdict cache (plus lazy `.olean` mapping only if live measurements in [kernel-replay-memory-admission](/quest/m0/proof-speed/kernel-replay-memory-admission.md) show upfront `readModule` mapping still dominates RSS).
 
 - **Remaining streaming check in `admin/kernel-replay.lean`:**
