@@ -10,7 +10,7 @@ and the lemmas Mathlib and Aeneas prove:
 | [Drop glue](release-rust.md#release-drop-glue)'s ELF reader, LLVM's x86_64 disassembler, the linker, loader and ABI, `detect_once`, `__rust_dealloc`, and [hand-read](../Rind/Drop/Blocks.lean) [tables](../Rind/Drop/Tagged.lean) of each value's blocks and valid tags | the release rlib and its entries hold the bytes, relocations, sizes and tables printed, and a program links and loads them as such. `detect_once` finds AVX2 only where the CPU has it, and it and `__rust_dealloc` keep the ABI and write only what is theirs. A value holds the blocks its table lists, apart from each other, the value and the stack, and only the one marked public is not secret | [proofs on Sail and Kraken](release-rust.md#drops-proven-on-audited-isas) of all 68 entries, the 8 `box_*` frees and `rind::KeyPair`'s 20 accessors under these premises, which `{Aarch64,X86_64}Witness.lean` meet. `DropCheck.lean` compares the proven code with what the reader prints. [Cosimulation](release-rust.md#cosimulation) checks every entry's certificate on the CPU and under SDE or qemu-aarch64. `admin/drop-glue-test`, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
-| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512 and AES-256 key wrap, SymCrypt's and HACL*'s RSASSA-PSS, AES/CTR, BLAKE2b, Ed25519, P-256, agile HMAC/HKDF and agile HPKE | each is the spec it names | review against the pinned upstream file. For AES/CTR, check the FIPS 197 and SP 800-38A vectors in `Rind/HaclAes.lean`, for AES-256 key wrap the vectors cryptol-specs states, in `Rind/CryptolAesKw.lean`, and for BLAKE2b the digests `Rind/Argon2/HaclBlake2Test.lean` checks. For the others, use [`admin/spec-tests`](spec-tests.md#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s, its Ed25519 through `Rind/HaclEd25519.lean`'s proof that it equals `Rind.Ed25519`'s, and its HMAC and HKDF through `Rind/HaclHmacHkdf.lean`'s, and its HPKE key schedule through `Rind/HaclHpke.lean`'s |
+| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512 and AES-256 key wrap, SymCrypt's and HACL*'s RSASSA-PSS, AES/CTR, BLAKE2b, Ed25519, P-256, agile HMAC/HKDF and agile HPKE, and the Archive of Formal Proofs' SEC 1 | each is the spec it names | review against the pinned upstream file. For AES/CTR, check the FIPS 197 and SP 800-38A vectors in `Rind/HaclAes.lean`, for AES-256 key wrap the vectors cryptol-specs states, in `Rind/CryptolAesKw.lean`, and for BLAKE2b the digests `Rind/Argon2/HaclBlake2Test.lean` checks. For the others, use [`admin/spec-tests`](spec-tests.md#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s, its Ed25519 through `Rind/HaclEd25519.lean`'s proof that it equals `Rind.Ed25519`'s, and its HMAC and HKDF through `Rind/HaclHmacHkdf.lean`'s, and its HPKE key schedule through `Rind/HaclHpke.lean`'s. For the NIST curves it runs only the curve arithmetic and ECDSA of `Rind/Nist.lean`, not HACL*'s or the Archive of Formal Proofs' point encodings, ECDH and digest conversions |
 | Rind-authored specs: its transcriptions of FIPS 180-4, 186-5, 197's inverse cipher, 204 and 205, SP 800-38A, 38D's truncated tags and 38F, X.690's DER, and RFCs | each is the standard it names | unaudited, so a theorem stated in one earns at most a ? (maintainer, 2026-12-20). The specifications listed in [`admin/lean_foundations.py`](../../admin/lean_foundations.py) additionally await external grounding. `Rind/MlDsaSpec.lean`'s FIPS 204 transcription is not in that list and blocks as an unreviewed module until its proof source is reviewed. [`admin/spec-tests`](spec-tests.md#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` | each computes what its instruction does | `admin/simd-vectors.rs` and `admin/avx512-vectors.rs` run it on hardware |
@@ -25,7 +25,7 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 
 | Construct | Trusts |
 |---|---|
-| `bv_decide`, `bv_check` | each call adds an axiom that Lean's compiled LRAT checker accepted a SAT solver's certificate. cake_lpr rechecks every certificate against the regenerated CNF ([below](#bv_decide-certificates)), so what stays trusted is the compiled evaluation of the expression, the bit-blaster and the CNF generator, and the axiom's literal claim about Lean's checker |
+| `bv_decide`, `bv_check` | each call adds an axiom that Lean's compiled LRAT checker accepted a SAT solver's certificate. cake_lpr rechecks every certificate against the regenerated CNF ([below](#bv_decide-certificates)), so what stays trusted is Lean's own compiled bit-blaster and CNF generator, and the axiom's literal claim about Lean's checker |
 | `native_decide`, `decide +native` | each would add an axiom that Lean's compiled code evaluated a proposition as the kernel would; `admin/ledger` fails on any |
 | `@[implemented_by]`, `@[extern]` | the compiler runs another definition than the one proofs use, as for the AES S-boxes' tables, which `sboxFast_eq` and `invSboxFast_eq` prove equal |
 
@@ -68,16 +68,34 @@ the certificate and the checker. Before each check it confirms cake_lpr
 rejects an emptied certificate, a certificate against another CNF, and a
 forged axiom pairing one fixture's expression with another's certificate.
 
-That leaves trusted the compiled evaluation of `exprDef`, `certDef`, the
-bit-blaster and CNF generator, which must compute what the kernel's
-definitions do, and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's
-compiler proof, and the C shim, compiler and linker that build it from the
-x86_64 or ARMv8 assembly CakeML emitted. The axiom's literal claim
-that Lean's compiled checker returned `true` stays an assumption about Lean's
-compiler too, which only a proof using the axiom otherwise than through
-`unsat_of_verifyBVExpr_eq_true` would rest on. Outside Linux, where
-`flake.nix` builds no cake_lpr, `admin/prove lean` names the check as not run
-and fails at its end.
+The check runs no code of the module's, which need not match its definitions: a
+metaprogram can attach another definition's code without any attribute, and a
+certificate for that other formula once passed as this one's. It reads the
+certificate off its string literal and compiles the formula's kernel term again
+over Lean's own library alone, which refuses a formula that names anything else.
+The kernel must then find `exprDef` equal to the value that gave, which refuses
+one that depends on the host, as through `System.Platform.numBits`. A fixture of
+each must fail.
+
+So a formula that passes is plain data of Lean's own library, whoever wrote its
+module, and `admin/lean_dependencies.py` does not count it as an assumption of
+the theorems whose proofs use the axiom: the kernel checked what each concludes
+from it, so a wrong formula fails the proof instead of weakening the theorem. It
+does not test that itself: this check covers every module the kernel replay
+does, the replay refuses a certificate axiom from any other, such as a fetched
+package's, and `admin/prove lean` gives no verdict without this check. A theorem
+whose statement names the formula still rests on it.
+
+That leaves trusted Lean's own compiled bit-blaster and CNF generator, which
+must compute what the kernel's definitions do, its quoting of a value as a term,
+and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's compiler proof, and
+the C shim, compiler and linker that build it from the x86_64 or ARMv8
+assembly CakeML emitted. The axiom's literal claim is that Lean's checker
+returns `true`. Its compiled code runs here again and must, but that code is
+trusted to match the kernel's, which only a proof using the axiom otherwise
+than through `unsat_of_verifyBVExpr_eq_true` would rest on. Outside Linux,
+where `flake.nix` builds no cake_lpr, `admin/prove lean` names the check as
+not run and fails at its end.
 
 When changing an assumption, review its statement and provenance, update
 the ledger and theorem pins, and edit the allowlist in the same PR. Put

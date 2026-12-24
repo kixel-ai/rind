@@ -74,9 +74,8 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 # COMPUTING_HAND_MODELS lists the ones that share a reviewed module with others.
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
-        "proofs/Rind/Portable/Compare.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
-        "proofs/Rind/X86_64/HkdfExpand.lean",
+        "proofs/Rind/X86_64/GhashModel.lean",
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
@@ -100,28 +99,15 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # quest/m2/tcb/spec-grounding/, or on a GitHub issue while no audited spec covers it
 # (rind#2446 for the AES modes). An API's outcome that also names rind's errors
 # is listed where it says which encodings or keys the standard admits.
-SEC1_POINTS = "SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form)"
-ECDSA_HASH = "FIPS 186-5 section 6.4's conversion of a digest to an integer"
-ECDH = "SP 800-56A section 5.7.1.2's ECDH with a peer's point in SEC 1's encoding"
 SPECS_AWAITING_GROUNDING = {
+    # Rind.HaclRfc8439 proves the rest of the module equal to HACL*'s, and states
+    # each of these over HACL*'s functions. No accepted source defines them.
     "Rind.Exec.ChaCha": (
-        "RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header "
-        "protection, and draft-irtf-cfrg-xchacha",
+        "RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha's HChaCha20 and AEAD",
         (
             "rind.spec.chacha20.hchacha20",
             "rind.spec.chacha20.headerProtectionMask",
-            "rind.spec.chacha20poly1305.xKeyNonce",
-            "rind.spec.chacha20poly1305.xseal",
-            "rind.spec.chacha20poly1305.xopen",
-        ),
-    ),
-    "Rind.Nist": (
-        "FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification)",
-        (
-            "rind.spec.ecdsaP384Sign",
-            "rind.spec.ecdsaP384Verifies",
-            "rind.spec.ecdsaP521Sign",
-            "rind.spec.ecdsaP521Verifies",
+            "rind.spec.chacha20poly1305.xchacha",
         ),
     ),
     "Rind.Exec.HashSpec": ("RFC 8018's PBKDF2", ("rind.spec.pbkdf2",)),
@@ -210,35 +196,12 @@ SPECS_AWAITING_GROUNDING = {
     # Rind.X86_64.P256Hacl proves P-256's uncompressed and compressed encodings,
     # public keys, ECDH and SHA-256 digest conversion equal to Rind.HaclP256,
     # which transliterates HACL*'s specs/Spec.P256.fst at
-    # f557259007db9933442dde10aa995c1b00bd3446. HACL* has no hybrid encoding,
-    # and grounds `digestE`, which every curve shares, on P-256 alone.
-    "Rind.X86_64.P256Signature": (
-        f"{SEC1_POINTS}, and {ECDSA_HASH}",
-        ("rind.x86_64.x962Hybrid", "rind.x86_64.digestE"),
-    ),
-    "Rind.X86_64.P384": (SEC1_POINTS, ("rind.x86_64.p384Coords",)),
-    "Rind.X86_64.P384Keygen": (SEC1_POINTS, ("rind.x86_64.p384PublicKey",)),
-    "Rind.X86_64.P384Decompress": (SEC1_POINTS, ("rind.x86_64.P384Decompress.decompress",)),
-    "Rind.X86_64.P384Ecdsa": (SEC1_POINTS, ("rind.x86_64.P384.x962Outcome",)),
-    "Rind.X86_64.P384Signature": (
-        f"{SEC1_POINTS}, and {ECDSA_HASH}",
-        ("rind.x86_64.x962Compress384", "rind.x86_64.sha384E"),
-    ),
-    "Rind.X86_64.P384Agreement": (ECDH, ("rind.x86_64.p384Agreement",)),
-    "Rind.X86_64.P521": (SEC1_POINTS, ("rind.x86_64.p521Coords",)),
-    "Rind.X86_64.P521Keygen": (SEC1_POINTS, ("rind.x86_64.p521PublicKey",)),
-    "Rind.X86_64.P521Ecdsa": (SEC1_POINTS, ("rind.x86_64.P521.x962Outcome",)),
-    "Rind.X86_64.P521Signature": (ECDSA_HASH, ("rind.x86_64.sha512E",)),
-    "Rind.X86_64.P521Agreement": (ECDH, ("rind.x86_64.p521Agreement",)),
-    "Rind.X86_64.EcdsaPublicKey": (
-        SEC1_POINTS,
-        (
-            "rind.x86_64.hybridAgrees",
-            "rind.x86_64.P384.sec1Outcome",
-            "rind.x86_64.P521.sec1Outcome",
-            "rind.x86_64.P521.decompress",
-        ),
-    ),
+    # f557259007db9933442dde10aa995c1b00bd3446. Rind.X86_64.NistAfp proves
+    # P-384's and P-521's, and their digest conversions, equal to Rind.AfpSec1,
+    # which transliterates the Archive of Formal Proofs' SEC 1 at
+    # 0e7ecfb4006aeae4b694816c1d291a710c4367ab and proves both curves' ECDSA in
+    # Rind.Nist equal to it. Neither has X9.62's hybrid form.
+    "Rind.X86_64.P256Signature": ("X9.62's hybrid point encoding", ("rind.x86_64.x962Hybrid",)),
     "Rind.X86_64.HpkeConstructors": (
         "RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation",
         ("rind.x86_64.constructors.transcript", "rind.x86_64.constructors.seedBytes"),
@@ -247,23 +210,6 @@ SPECS_AWAITING_GROUNDING = {
         "RFC 9180's key schedule with the export-only AEAD identifier",
         ("rind.x86_64.setup.ExportOnly",),
     ),
-    "Rind.X86_64.MlDsaSignFips": (
-        "FIPS 204 Algorithm 7's setup and rejection loop, where every iteration rejects",
-        ("rind.x86_64.MlDsaSignFips.signMuRejects", "rind.x86_64.MlDsaSignFips.signLoopRejects"),
-    ),
-    "Rind.X86_64.MlDsaVerifyFips": (
-        "FIPS 204 Algorithm 8's checks of a signature's hints and norm",
-        ("rind.x86_64.MlDsaVerifyFips.SigShapeOk",),
-    ),
-    "Rind.X86_64.MlKemDecapKey": (
-        "FIPS 203's modulus check (equation 7.1) of a secret vector, and where a decapsulation key holds its encapsulation key",
-        ("rind.x86_64.MlKemDecapKey.Reduced", "rind.x86_64.MlKemDecapKey.dkEk"),
-    ),
-    "Rind.X86_64.MlKemKem": (
-        "FIPS 203's key generation seeds, d and z, as one 64-byte seed holds them",
-        ("rind.x86_64.MlKemKem.seedD", "rind.x86_64.MlKemKem.seedZ"),
-    ),
-    "Rind.X86_64.MlKemKeygen": ("FIPS 203 Algorithm 13's seed expansion, G(d ‖ k)", ("rind.x86_64.MlKemKeygen.kgG",)),
 }
 
 
@@ -367,8 +313,8 @@ TRUSTED_API_POLICIES = {
             ),
         ),
         "FIPS 203 checks a decapsulation key's length and hash alone, so running the modulus checks is the API's choice. "
-        "The check of the secret vector, `Reduced`, and the layout, `dkEk`, are FIPS 203's, listed as specs awaiting "
-        "grounding.",
+        "Both are `Rind.SymCrypt.MlKem`'s `Encaps.KeyCheck`, the secret vector's on the key's first `384 k + 32` bytes, "
+        "of which it reads only the vector.",
     ),
     "Rind.Argon2.Api:Rind.Argon2.ValidLengths": Policy(
         "The shortest salt Argon2id takes",
@@ -877,14 +823,7 @@ COPY_RENAMES = (
 # The listed definitions a copy leaves out with the section that holds them, by
 # the copy, and why each is no loss. Every other one must be there, under the
 # name `copied` gives, or the full replay fails.
-OMITTED_FROM_COPIES = {
-    "Rind.Armv7.P384": {
-        "Rind.X86_64.P384:rind.x86_64.p384Coords": "Rind.Armv7.P384Field is the copy of the half that holds it",
-    },
-    "Rind.Armv7.P521EcdsaBase": {
-        "Rind.X86_64.P521Ecdsa:rind.x86_64.P521.x962Outcome": "Rind.Armv7.P521Ecdsa is the copy of the half that holds it",
-    },
-}
+OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {}
 
 
 def copied(name: str, chain) -> str:

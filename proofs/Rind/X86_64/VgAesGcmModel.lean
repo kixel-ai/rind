@@ -44,7 +44,7 @@ pub(crate) struct LazyVgKey {
 ```
 -/
 def VgCellEmpty (c : low.x86_64.aes_gcm_vg.LazyVgKey) : Prop :=
-  c.cached = none
+  low.x86_64.aes_gcm_vg.LazyVgKey.cached c = none
 
 /-- The cell holds the `VgKey` that `VgKey::new` made for a key with `key`'s
 round keys, as `init` stores it and `get` then returns it:
@@ -84,7 +84,7 @@ round keys, as `init` stores it and `get` then returns it:
 ```
 -/
 def VgCellHolds (c : low.x86_64.aes_gcm_vg.LazyVgKey) (key : low.x86_64.aes.HwKey) : Prop :=
-  ∃ vk, c.cached = some vk ∧ low.x86_64.aes_gcm_vg.VgKey.make key = ok vk
+  ∃ vk, low.x86_64.aes_gcm_vg.LazyVgKey.cached c = some vk ∧ low.x86_64.aes_gcm_vg.VgKey.make key = ok vk
 
 /-- The cell's invariant for the key it belongs to: empty, or holding that
 key's context, so `get` with that key returns that key's context. -/

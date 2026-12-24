@@ -375,7 +375,8 @@ theorem new_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e
 FIPS 204's `ML-DSA.Verify(pk, M, σ, ctx)` (Algorithm 3): it accepts exactly
 when the context has at most 255 bytes, the signature its length, and
 `ML-DSA.Verify_internal` of the formatted message accepts. Whatever the
-bounds, it refuses a signature of the wrong length or one failing `SigShapeOk`. -/
+bounds, it refuses a signature of the wrong length or one failing Algorithm 8's
+`‖z‖∞ < γ₁ - β`. -/
 theorem verify_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) SK Sig)
@@ -386,7 +387,7 @@ theorem verify_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
-        ((sig.length ≠ 4627 ∨ ¬SigShapeOk mlDsa87 (bv sig.val)) ∧ v = false)) :
+        ((sig.length ≠ 4627 ∨ ¬normR (sigDecode mlDsa87 (bv sig.val)).2.1 < mlDsa87.γ₁ - mlDsa87.β) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 4627 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
@@ -395,7 +396,7 @@ theorem verify_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (key.bytes.to_slice.length = 2592 ∧ sig.length = 4627 ∧ v = true) fun mu M' hM' hmu => ?_) fun r hr => ?_
   · rw [htr] at hmu
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
-    have hvv := hv M' hM'
+    have hvv := refused_of_norm (hv M' hM')
     rw [← hs] at hmu hvv
     exact verify_internal_87 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
@@ -414,7 +415,7 @@ theorem verify_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
-        ((sig.length ≠ 3309 ∨ ¬SigShapeOk mlDsa65 (bv sig.val)) ∧ v = false)) :
+        ((sig.length ≠ 3309 ∨ ¬normR (sigDecode mlDsa65 (bv sig.val)).2.1 < mlDsa65.γ₁ - mlDsa65.β) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 3309 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
@@ -423,7 +424,7 @@ theorem verify_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (key.bytes.to_slice.length = 1952 ∧ sig.length = 3309 ∧ v = true) fun mu M' hM' hmu => ?_) fun r hr => ?_
   · rw [htr] at hmu
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
-    have hvv := hv M' hM'
+    have hvv := refused_of_norm (hv M' hM')
     rw [← hs] at hmu hvv
     exact verify_internal_65 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
@@ -442,7 +443,7 @@ theorem verify_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
     (hv : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
-        ((sig.length ≠ 2420 ∨ ¬SigShapeOk mlDsa44 (bv sig.val)) ∧ v = false)) :
+        ((sig.length ≠ 2420 ∨ ¬normR (sigDecode mlDsa44 (bv sig.val)).2.1 < mlDsa44.γ₁ - mlDsa44.β) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       r = if ctx.length ≤ 255 ∧ sig.length = 2420 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.ml_dsa.PublicKey.verify
@@ -451,7 +452,7 @@ theorem verify_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (key.bytes.to_slice.length = 1312 ∧ sig.length = 2420 ∧ v = true) fun mu M' hM' hmu => ?_) fun r hr => ?_
   · rw [htr] at hmu
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
-    have hvv := hv M' hM'
+    have hvv := refused_of_norm (hv M' hM')
     rw [← hs] at hmu hvv
     exact verify_internal_44 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
@@ -466,8 +467,8 @@ theorem verify_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
 whenever `PublicKey::verify` returns, it refused a context over 255 bytes, or
 returns `ML-DSA.Verify_internal`'s verdict on the formatted message within some
 bounds, or refused before sampling a signature of the wrong length or one
-failing `SigShapeOk`, which `ML-DSA.Verify_internal` rejects within every bound
-it finishes in (`VerifyReturns`). -/
+failing `‖z‖∞ < γ₁ - β`, which `ML-DSA.Verify_internal` rejects within every
+bound it finishes in (`VerifyReturns`). -/
 
 /-- `VerifyingKey::verify`, as `verifying_key_verify_spec`, whenever it
 returns: given that `verify_internal`'s result satisfies `R M′` for the
@@ -503,7 +504,7 @@ theorem verifying_key_verify_returns (h : RunsSha3) (hent : ∃ e, low.entry.Ent
 returned, returns, it refused a context over 255 bytes, or, for the formatted
 message `M′`, it returns FIPS 204's `ML-DSA.Verify_internal(pk, M′, σ)`
 (Algorithm 8) within some bounds, or refused before sampling a signature of
-the wrong length or one failing `SigShapeOk`, which `ML-DSA.Verify_internal`
+the wrong length or one failing `‖z‖∞ < γ₁ - β`, which `ML-DSA.Verify_internal`
 rejects within every bound it finishes in (`VerifyReturns`). It never fails
 otherwise; when a sampler never finishes on a signature that passes those
 checks, it runs forever. -/
@@ -517,7 +518,7 @@ theorem verify_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 4627)
-          (SigShapeOk mlDsa87 (bv sig.val)) r) ∧
+          (normR (sigDecode mlDsa87 (bv sig.val)).2.1 < mlDsa87.γ₁ - mlDsa87.β) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
   rw [public_key_verify_eq _ hI.pk]
@@ -527,7 +528,7 @@ theorem verify_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     fun mu M' hM' hmu => WP.dspec_mono (verify_internal_87_returns h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
-  exact VerifyReturns.of_iff (by rw [hl]; simp) hr
+  exact (VerifyReturns.of_iff (by rw [hl]; simp) hr).of_shape
 
 /-- ML-DSA-65's, as `verify_87_returns`. -/
 theorem verify_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
@@ -540,7 +541,7 @@ theorem verify_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 3309)
-          (SigShapeOk mlDsa65 (bv sig.val)) r) ∧
+          (normR (sigDecode mlDsa65 (bv sig.val)).2.1 < mlDsa65.γ₁ - mlDsa65.β) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
   rw [public_key_verify_eq _ hI.pk]
@@ -550,7 +551,7 @@ theorem verify_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     fun mu M' hM' hmu => WP.dspec_mono (verify_internal_65_returns h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
-  exact VerifyReturns.of_iff (by rw [hl]; simp) hr
+  exact (VerifyReturns.of_iff (by rw [hl]; simp) hr).of_shape
 
 /-- ML-DSA-44's, as `verify_87_returns`. -/
 theorem verify_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
@@ -563,7 +564,7 @@ theorem verify_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
       (ctx.length ≤ 255 → ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 2420)
-          (SigShapeOk mlDsa44 (bv sig.val)) r) ∧
+          (normR (sigDecode mlDsa44 (bv sig.val)).2.1 < mlDsa44.γ₁ - mlDsa44.β) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   unfold high.signature.ml_dsa.PublicKey.verify
   rw [public_key_verify_eq _ hI.pk]
@@ -573,7 +574,7 @@ theorem verify_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     fun mu M' hM' hmu => WP.dspec_mono (verify_internal_44_returns h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
-  exact VerifyReturns.of_iff (by rw [hl]; simp) hr
+  exact (VerifyReturns.of_iff (by rw [hl]; simp) hr).of_shape
 
 end MlDsaApi
 

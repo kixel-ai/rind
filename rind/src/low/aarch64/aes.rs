@@ -61,8 +61,7 @@ impl AesKey {
         }
     }
 
-    /// The key's length in bytes, 16, 24, or 32, which no API reads but
-    /// `Debug`.
+    /// The key's length in bytes, 16, 24, or 32.
     pub(crate) fn key_len(&self) -> usize {
         match self {
             Self::Hw(HwKey::Aes128(_)) => 16,

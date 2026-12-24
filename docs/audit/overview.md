@@ -261,9 +261,12 @@ establishes, and what it does not:
   printer uses for the assembly check. Both the Lean and ArmPilot replays check every
   `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
-  regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
-  but its LRAT checker does not
-  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)). A weekly
+  regenerates from a formula the kernel confirms is the axiom's, so Lean's
+  compiled bit-blaster and CNF generator stay trusted but its LRAT checker does
+  not
+  ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)).
+  A formula that passes is plain data, so it is no assumption of the theorems
+  whose proofs use it. A weekly
   workflow has nanoda independently check Rind roots outside the VG registration audits
   and their importers. It has con-leche also check each export that uses only
   standard Lean axioms.
