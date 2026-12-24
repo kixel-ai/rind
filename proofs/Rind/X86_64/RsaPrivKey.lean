@@ -3,6 +3,8 @@ public import Rind.RsaCrt
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaKey
 public import Rind.X86_64.CtEqual
+-- armv7: public import Rind.Armv7.RsaLoadWords
+-- armv7: public import Rind.Armv7.WordRecip
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -27,17 +29,12 @@ its Montgomery constants against `CrtTable`, as `IfmaCrtInv` states.
 its exponent. The CRT then uses the wider width, even for unequal primes.
 -/
 -- END x86_64
--- BEGIN loading
 -- aarch64: /-! RSA private key loading on aarch64. The constructor checks the CRT relations and prepares the Montgomery constants. -/
-
--- END loading
--- armv7: /-! What signing takes from the private key's proofs. armv7's key loading is not proven. -/
 
 namespace rind.x86_64
 
 open rind.x86_64.rsa
 
--- BEGIN loading
 namespace PrivKey
 
 /-! ## The `PosInt` helpers key loading runs -/
@@ -69,7 +66,7 @@ theorem clean_drop {N : Usize} {p : low.posint.PosInt N} (hc : Clean p) (hu : p.
       omega) with h | h
     · omega
     · exact h
-  apply wordsNat_inj
+  apply rind.spec.rsa.wordsNat_inj
   · simp
   · rw [h0, wordsNat_replicate_zero]
 
@@ -307,6 +304,7 @@ borrow, 0 or 1. -/
 theorem posint_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
     low.posint.sub_borrow x y b ⦃ d o => o.val ≤ 1 ∧
       (x.val : Int) - y.val - b.val = d.val - 2 ^ 64 * o.val ⦄ := by
+-- BEGIN 64-bit
   unfold low.posint.sub_borrow
   step with lift_spec as ⟨diff, b1, h1⟩
   step with lift_spec as ⟨diff1, b2, h2⟩
@@ -320,11 +318,14 @@ theorem posint_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
   simp only [UScalar.size, UScalarTy.numBits] at ho1 ho2
   have hword := sub_word x.val y.val b.val diff.val diff1.val b1 b2 (by scalar_tac) (by scalar_tac) hb ho1 ho2
   exact ⟨by cases (b1 || b2) <;> simp, hword⟩
+-- END 64-bit
+-- armv7:   exact bignum_sub_borrow_spec x y b hb
 
 /-- `add_carry`: `x + y + c` as its sum word plus `2^64` times its carry, 0
 or 1. -/
 theorem posint_add_carry_spec (x y c : U64) (hc : c.val ≤ 1) :
     low.posint.add_carry x y c ⦃ s o => o.val ≤ 1 ∧ x.val + y.val + c.val = s.val + 2 ^ 64 * o.val ⦄ := by
+-- BEGIN 64-bit
   unfold low.posint.add_carry
   step with lift_spec as ⟨sum0, c1, h1⟩
   step with lift_spec as ⟨sum1, c2, h2⟩
@@ -338,6 +339,8 @@ theorem posint_add_carry_spec (x y c : U64) (hc : c.val ≤ 1) :
   simp only [UScalar.size, UScalar.max, UScalarTy.numBits] at ho1 ho2
   have hword := add_word x.val y.val c.val sum0.val sum1.val c1 c2 (by scalar_tac) (by scalar_tac) hc ho1 ho2
   exact ⟨by cases (c1 || c2) <;> simp, hword⟩
+-- END 64-bit
+-- armv7:   exact bignum_add_carry_spec x y c hc
 
 /-- `borrow_u128`: 1 if `x < y`, else 0, from the two words' borrows. -/
 theorem posint_borrow_u128_spec (x y : U128) :
@@ -1444,6 +1447,7 @@ theorem word_spec (N : Usize) (w : U64) (hN : 1 ≤ N.val) :
   simp [ha, Array.repeat_val, hj, List.replicate_succ]
 
 theorem montifier_spec {N : Usize} (self : low.posint.PosInt N) (hu : self.used.val ≤ N.val)
+-- armv7:     (hk : self.used.val ≤ 128) (h1 : 1 < wordsNat (lowWords self self.used))
     (hodd : wordsNat (lowWords self self.used) % 2 = 1) :
     low.posint.PosInt.montifier self ⦃ r => r.used = self.used ∧
       wordsNat (lowWords r self.used) = 2 ^ (128 * self.used.val) % wordsNat (lowWords self self.used) ⦄ := by
@@ -1457,9 +1461,14 @@ theorem montifier_spec {N : Usize} (self : low.posint.PosInt N) (hu : self.used.
   obtain ⟨t, back1⟩ := y
   dsimp only at *
   have hs1v : s1.val = lowWords self self.used := by simp [lowWords, hs1]
+-- BEGIN 64-bit
   step with bignum_montifier_spec s s1 t (by rw [hs1l, x_post1]) (by rw [hyl, x_post1])
     as ⟨s3, t3, hs3l, hs3v⟩
   have hv := hs3v (by rw [hs1v]; exact hodd)
+-- END 64-bit
+-- armv7:   step with bignum_montifier_spec s s1 t (by rw [hs1l, x_post1]) (by rw [hs1l]; exact hk)
+-- armv7:     (by rw [hs1v]; exact hodd) (by rw [hs1v]; exact h1) as ⟨s3, t3, hs3l, hs3v⟩
+-- armv7:   have hv := hs3v
   rw [hs1v, x_post1] at hv
   have hlw := (mont_into_post { self with words := Array.repeat N 0#u64 } self back x_post2 hu s3
     (by rw [hs3l, x_post1])).1
@@ -1522,7 +1531,7 @@ theorem exponents_agree_spec (p dp e : low.posint.PosInt 64#usize) (d : low.posi
     as ⟨dpp, hdppu, hdppv⟩
   rw [hp1v'] at hdppv
   have hdppu' : dpp.used.val = p.used.val := by rw [hdppu, hp1u]
-  step with posint_mul_spec 128#usize dpp e (by rw [h64, h128]) (by rw [hdppu', h64]; exact hpu)
+  step with posint_mul_spec 128#usize dpp e (by rw [h64, h128] /- armv7: ; decide -/) (by rw [hdppu', h64]; exact hpu)
     (by rw [h64]; exact heu) as ⟨dpe, hdpeu, hdpev⟩
   step with equals_spec dpp dp (by rw [hdppu', h64]; exact hpu) (by rw [h64]; exact hdpu) as ⟨b, hb⟩
   step with reduce_even_spec dpe p1 (by rw [h64, h128]; omega) (by rw [h128]; scalar_tac) (by rw [hp1u]; exact hpu1)
@@ -1545,21 +1554,24 @@ theorem lowWords_size_lt {N : Usize} (p : low.posint.PosInt N) (k : Nat) (hk : k
   omega
 
 theorem len_bits_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val)
-    (hs : (wordsNat (lowWords p p.used)).size < 2 ^ 64) :
+    (hs : (wordsNat (lowWords p p.used)).size < 2 ^ 64) /- armv7: (hN : N.val ≤ 2 ^ 25 := by simp) -/ :
     low.posint.PosInt.len_bits p ⦃ r => r.val = (wordsNat (lowWords p p.used)).size ⦄ := by
   unfold low.posint.PosInt.len_bits low.posint.PosInt.as_words
   step*
   rw [r_post, s_post]
   simp only [lowWords] at hs
   simp only [lowWords, List.slice, Array.val_to_slice, List.drop_zero]
+-- BEGIN 64-bit
   exact Nat.mod_eq_of_lt hs
+-- END 64-bit
+-- armv7:   rfl
 
 /-- `len_bytes` is RFC 8017's `k` of the value. -/
 theorem len_bytes_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val)
-    (hs : (wordsNat (lowWords p p.used)).size ≤ 8192) :
+    (hs : (wordsNat (lowWords p p.used)).size ≤ 8192) /- armv7: (hN : N.val ≤ 2 ^ 25 := by simp) -/ :
     low.posint.PosInt.len_bytes p ⦃ r => r.val = octetLen (wordsNat (lowWords p p.used)) ⦄ := by
   unfold low.posint.PosInt.len_bytes
-  step with len_bits_spec p hu (by omega) as ⟨b, hb⟩
+  step with len_bits_spec p hu (by omega) /- armv7: hN -/ as ⟨b, hb⟩
   step as ⟨x, x_post⟩
   step as ⟨k, k_post⟩
   rw [k_post, x_post, core.num.Usize.wrapping_add_val_eq, hb, octetLen]
@@ -1905,10 +1917,8 @@ end PrivKey
 
 open PrivKey
 
--- END loading
 /-- The width, in words, a private key works at: its wider prime's. -/
 def keyWords (P Q : Nat) : Nat := max ((P.size + 63) / 64) ((Q.size + 63) / 64)
--- BEGIN loading
 
 /-- The key's width is its primes' wider, at most 64 words for primes of at
 most 4096 bits. -/
@@ -1967,6 +1977,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
 -- BEGIN x86_64
     (hifma : IfmaCheckReturns)
 -- END x86_64
+-- armv7:     (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t)
     (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
     (hpu : p.used.val ≤ 64) (hqu : q.used.val ≤ 64) (hdpu : dp.used.val ≤ 64) (hdqu : dq.used.val ≤ 64)
     (hiu : iqmp.used.val ≤ 64) (hdu : d.used.val ≤ 128) (hnu : n.used.val ≤ 128)
@@ -2127,7 +2138,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, secret_from, secret_deref]
   have hP2 : 2 ≤ P := Nat.lt_size.mp (show 1 < P.size by omega)
   have hQ2 : 2 ≤ Q := Nat.lt_size.mp (show 1 < Q.size by omega)
-  step with word_spec 64#usize e (by rw [h64]; omega) as ⟨e1, he1u, he1w⟩
+  step with PrivKey.word_spec 64#usize e (by rw [h64]; omega) as ⟨e1, he1u, he1w⟩
   have he1v : wordsNat (lowWords e1 e1.used) = e.val := by
     rw [he1u]; exact wordsNat_first e1 e 1 le_rfl he1w
   step with exponents_agree_spec p1 dp1 e1 d (by rw [hp1u]; omega) (by rw [hp1u]; omega)
@@ -2176,8 +2187,8 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   have hP' : MontProducts p3.used.val := by rw [hp3u]; exact hP
 -- END x86_64
 -- aarch64:   have hP' := mont_products p3.used.val
-  step with montifier_spec p3 hk64 (by rw [hp3v]; exact hPo) as ⟨pm, hpmu, hpmv⟩
-  step with montifier_spec q3 hq3k (by rw [hq3u, hq3v]; exact hQo) as ⟨qm, hqmu, hqmv⟩
+  step with montifier_spec p3 hk64 /- armv7: (by rw [hp3u]; omega) (by rw [hp3v]; omega) -/ (by rw [hp3v]; exact hPo) as ⟨pm, hpmu, hpmv⟩
+  step with montifier_spec q3 hq3k /- armv7: (by rw [hq3u', hp3u]; omega) (by rw [hq3u, hq3v]; omega) -/ (by rw [hq3u, hq3v]; exact hQo) as ⟨qm, hqmu, hqmv⟩
   rw [hq3u, hq3v] at hqmv
   step with widen_spec 128#usize iqmp1 (by rw [h64, h128]; omega) (by rw [hi1u, h64]; omega)
     as ⟨iw, hiwu, hiww⟩
@@ -2206,7 +2217,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   step with mont_neg_inverse_spec q3 (by rw [hq3u']; rw [hp3u]; omega) hq3k (by rw [hq3u, hq3v]; exact hQo)
     as ⟨q0, hq0⟩
   rw [hq3u, hq3v] at hq0
-  step with posint_mul_spec 128#usize p3 q3 (by rw [h64, h128]) hk64 hq3k as ⟨pq, hpqu, hpqv⟩
+  step with posint_mul_spec 128#usize p3 q3 (by rw [h64, h128] /- armv7: ; decide -/) hk64 hq3k as ⟨pq, hpqu, hpqv⟩
   rw [hp3v, hq3u, hq3v] at hpqv
   step with widen_spec 128#usize q3 (by rw [h64, h128]; omega) hq3k as ⟨qwide, hqwu, hqww⟩
   have hqwidev : wordsNat (lowWords qwide qwide.used) = Q := by
@@ -2331,7 +2342,6 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
 
 -- END x86_64
 
--- END loading
 /-! ## Reading private components -/
 
 /-- A nonzero byte makes the big-endian value positive. -/

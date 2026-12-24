@@ -6446,6 +6446,8 @@ for dir in Portable Armv7 Mcu; do
         der=(-e '/^ *-- BEGIN lazy DER$/,/^ *-- END lazy DER$/d' -e 's/^\( *\)-- mcu:\( \|$\)/\1/'
             -e 's|/- mcu: \([^/]*\) -/|\1|g' -e 's/Rind\.X86_64\.PanicFree$/Rind.X86_64.RsaPanicFree/')
     fi
+    # Only armv7's private keys read bytes in constant time here.
+    [[ $dir == Armv7 ]] || der+=(-e '/^-- BEGIN secret bytes$/,/^-- END secret bytes$/d')
     for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch "${extra[@]}"; do
         # armv7's key pairs are over its own private operation, below.
         [[ $dir/$file != Armv7/RsaDispatch ]] || continue
@@ -6475,13 +6477,17 @@ done
 rsa7=(-e 's/^\( *\)-- armv7: /\1/; s|/- armv7: \([^/]*\) -/|\1|g' -e 's/(mont_products _)/(mont_products hc (by omega))/g')
 sed -e '/^ *-- BEGIN aarch64$/,/^ *-- END aarch64$/d' "${rsa7[@]}" -e 's/Aarch64/Armv7/g; s/aarch64/armv7/g' \
     proofs/Rind/Aarch64/RsaExp.lean >proofs/Rind/Armv7/RsaExp.lean
-for file in RsaWindow RsaPrivate RsaPadding RsaPrivKey RsaSign RsaDispatch; do
-    sed -e "s/low\.x86_64\.mont_exp\.bits/low.posint.window_bits/g" -e '/-- BEGIN x86_64/,/-- END x86_64/d; /-- BEGIN redc64/,/-- END redc64/d; /-- BEGIN equal lengths/,/-- END equal lengths/d; /^-- BEGIN loading$/,/^-- END loading$/d; /-- BEGIN padding/,/-- END padding/d' \
+for file in RsaWindow RsaPrivate RsaPadding RsaPrivKey RsaSign RsaDispatch RsaLoad; do
+    sed -e "s/low\.x86_64\.mont_exp\.bits/low.posint.window_bits/g" -e '/-- BEGIN x86_64/,/-- END x86_64/d; /-- BEGIN redc64/,/-- END redc64/d; /-- BEGIN 64-bit/,/-- END 64-bit/d; /-- BEGIN equal lengths/,/-- END equal lengths/d; /-- BEGIN padding/,/-- END padding/d' \
         -e '/^-- aarch64:   step with from_montgomery_spec/d' \
         "${rsa7[@]}" -e 's/^\( *\)-- aarch64: /\1/' -e 's/^-- portable: //; s/ (hifma : IfmaCheckReturns)//; s/ hifma / /' \
+        -e 's/mont_products p3\.used\.val$/mont_products hc (k := p3.used.val) (by rw [hp3u]; omega)/' \
         -e 's/^\(public import Rind\.\)X86_64\.SignatureBuffer$/\1Armv7.RsaSignatureBuffer/' -e 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# Loading runs Montgomery products, whose NEON check returns.
+sed -i 's/(hheld : low\.entry\.Entry\.assert_held = ok ())/& (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t)/; s/ h hheld / h hheld hc /' \
+    proofs/Rind/Armv7/RsaLoad.lean
 # The RSA family translates its own Buffer, beside the NIST family's.
 sed 's/X86_64\.Funs/Armv7.Rsa.Funs/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/^\(namespace\|end\) rind\.armv7$/&.rsa/' \
     proofs/Rind/X86_64/SignatureBuffer.lean >proofs/Rind/Armv7/RsaSignatureBuffer.lean

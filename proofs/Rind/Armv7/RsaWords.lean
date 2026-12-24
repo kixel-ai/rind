@@ -134,6 +134,19 @@ private theorem carry_bit (x y c : BitVec 64) (hc : c.toNat ≤ 1) :
     Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not]
   split_ifs <;> first | rfl | omega
 
+/-- The top-bit formula for the carry out of two words' sum. -/
+theorem word_carry_val (x y h : U64)
+    (hh : h.bv = ((x.bv &&& y.bv) ||| ((x.bv ||| y.bv) &&& ~~~(x.bv + y.bv))) >>> (63 : Nat)) :
+    h.val = if 2 ^ 64 ≤ x.val + y.val then 1 else 0 := by
+  have h0 := carry_bit x.bv y.bv 0#64 (by simp)
+  rw [BitVec.add_zero] at h0
+  have h1 := congrArg BitVec.toNat (hh.trans h0)
+  change h.val = _ at h1
+  rw [h1]
+  change (if 2 ^ 64 ≤ x.val + y.val + 0 then 1#64 else 0#64).toNat = _
+  rw [Nat.add_zero]
+  split <;> rfl
+
 /-- The top-bit formula returns the carry out of one word. -/
 @[step]
 theorem bignum_add_carry_spec (x y c : U64) (hc : c.val ≤ 1) :

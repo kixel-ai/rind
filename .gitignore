@@ -653,6 +653,7 @@ proofs/Rind/Armv7/RsaPrivate.lean
 proofs/Rind/Armv7/RsaPadding.lean
 proofs/Rind/Armv7/RsaPrivKey.lean
 proofs/Rind/Armv7/RsaSign.lean
+proofs/Rind/Armv7/RsaLoad.lean
 proofs/Rind/Armv7/RsaSignatureBuffer.lean
 proofs/Rind/Armv7/Limbs.lean
 proofs/Rind/Armv7/LimbMont.lean

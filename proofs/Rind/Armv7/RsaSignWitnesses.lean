@@ -5,7 +5,7 @@ public import Rind.Armv7.Rsa
 public import Rind.Armv7.DigestWitnesses
 @[expose] public section
 
-/-! Keys that meet the hypotheses of armv7's RSA signing theorems: a
+/-! Keys that meet the hypotheses of armv7's RSA signing and loading theorems: a
 2048-bit and a 4096-bit one, x86_64's `RsaWitnesses` fixtures without the
 fields only that target has. -/
 
@@ -119,5 +119,17 @@ theorem sign4096 (h : Runs) (hc : HashChecks) : hypotheses_of% rsa4096_pkcs1_sha
   ⟨h, sha256Blocks hc.1 hc.2.1 hc.2.2.1 hc.2.2.2, _, _, _, _, _, _, _, _, _, pair4096,
     rind.spec.rsa.prime2048P_prime, rind.spec.rsa.prime2048Q_prime,
     by decide +kernel, by decide +kernel, by decide +kernel, empty, by decide, by decide, trivial⟩
+
+/-! ## Loading -/
+
+theorem privateNew (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+    (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) : hypotheses_of% rsa_private_key_new_spec := by
+  refine ⟨h, held, hc, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq, privateKey.iqmp,
+    privateKey.d, limbs 128#usize 32#usize n, 5#u64, by decide, by decide, by decide, by decide, by decide,
+    by decide, by decide, ?_, ?_, ?_, ?_, ?_, trivial⟩ <;> unfold PrivKey.Clean <;> decide +kernel
+
+theorem loadKey (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+    (hc : ∃ t, low.arm.cpu.HaveNeon.check = ok t) : hypotheses_of% rsa_key_pair_from_pkcs1_spec :=
+  ⟨h, held, hc, empty, trivial⟩
 
 end rind.armv7.witness

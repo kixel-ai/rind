@@ -2,6 +2,7 @@ module
 public import Rind.PanicFree
 public import Rind.Armv7.Mont
 public import Rind.Armv7.RsaDispatch
+public import Rind.Armv7.RsaLoad
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.armv7.rsa
 
