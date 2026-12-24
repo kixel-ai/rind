@@ -2380,6 +2380,7 @@ theorems = [
     "rind.x86_64.randomized_nonce_key_open",
     "rind.x86_64.seals_separate",
     "rind.x86_64.opens_separate",
+    "rind.x86_64.RunsCipher.no_ssse3",
 ]
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
@@ -2401,6 +2402,7 @@ theorems = [
     "rind.x86_64.randomized_nonce_key_open",
     "rind.x86_64.seals_separate",
     "rind.x86_64.opens_separate",
+    "rind.x86_64.RunsCipher.linux",
 ]
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
@@ -2953,7 +2955,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 # HaveAvx2 guard passes, so dispatch never selects that routine.
 [[verified]]
 library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
+theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.linux"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
 os = "linux"
@@ -2974,7 +2976,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSeal
 
 [[verified]]
 library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
+theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.avx2"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
 os = "macos"
@@ -2986,7 +2988,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSeal
 
 [[verified]]
 library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
+theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.no_ssse3"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
 os = "macos"
