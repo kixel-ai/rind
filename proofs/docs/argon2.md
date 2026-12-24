@@ -55,7 +55,7 @@ scalar line. SHA3 uses two vector lines with UMLAL and XAR.
 including the row and column loops, stack frame and saved registers.
 `Argon2Ct.lean` checks the branch and address trace for each program
 with public pointers and output mode. The byte checks cover both ELF
-and Mach-O. `Argon2Sail.lean` lifts both programs to Arm's Sail model from
+and Mach-O. `Argon2Sail.lean` lifts both programs to the `ArmPilot` model from
 their loaded words, with the same result, frame and trace claims. Dispatch
 crosses `aapcs64_call.argon2`, which reads those Sail runs, through one Rust
 wrapper for each program and output mode. The ArmPilot

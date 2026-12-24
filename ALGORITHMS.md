@@ -1699,7 +1699,7 @@ verification, as above. OpenSSL 3.5's SLH-DSA took
 ### Symmetric cryptography
 SHA-1 uses SHA-NI intrinsics on x86_64 with the SHA extensions, keeping the
 last block's padding in registers. Other x86_64 tiers and both aarch64 tiers
-use aws-lc assembly, which Lean proves on Arm's Sail model for both aarch64
+use aws-lc assembly, which Lean proves on the `ArmPilot` model for both aarch64
 tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)) and on Kraken for x86_64's
 integer one ([proof](proofs/Rind/X86_64/Kraken/Sha1.lean)). SHA-256's
 aarch64 routine keeps a register copy off each round's
@@ -1909,7 +1909,7 @@ multiplies. The [AES cores](proofs/Rind/Aarch64/VpaesCt.lean),
 independently of secrets. AES-GCM runs AES-CTR and GHASH over each eight
 blocks in turn, as aws-lc composes them. Aeneas translates the Rust
 wrappers, and [the Lean proofs](proofs/Rind/Aarch64/VpaesFfi.lean) bind
-each raw-pointer call to a run of the Linux assembly on Arm's Sail model through
+each raw-pointer call to a run of the Linux assembly on the `ArmPilot` model through
 [an AAPCS64 call axiom per family](proofs/Rind/Aarch64/VpaesBinding.lean).
 `admin/prove` checks the quoted Rust source.
 [The shared AEAD proof](proofs/Rind/X86_64/AesGcmApi.lean) builds on
@@ -1956,7 +1956,7 @@ them.
 `proofs/Rind/Aarch64/AesGcm8x192Kernel.lean` proves both complete kernels
 compute AES-192 CTR and GHASH over their whole blocks in place on rind's
 AArch64 model, `AesGcm8x192Asm.lean` proves them constant-time, and
-`AesGcm8x192Sail.lean` lifts both to Arm's Sail model.
+`AesGcm8x192Sail.lean` lifts both to the `ArmPilot` model.
 The copies in `low/aarch64/aes_gcm/` compare pointers unsigned, have a
 separate tail for each block count and join at one return. This lets
 `admin/prove lean` match both programs to the whole functions, with
@@ -2003,7 +2003,7 @@ aarch64 CPUs run [verified-garbage]'s ChaCha20 on the whole request
 from 192 bytes with SVE2 or 256 bytes with NEON alone. Shorter requests
 avoid setting up its 768-byte streaming state by running cifra's scalar
 rounds one block at a time. [`proofs/`](proofs/README.md) proves the scalar
-loop through Aeneas and carries VG's proofs to Arm's Sail model and the Rust
+loop through Aeneas and carries VG's proofs to the `ArmPilot` model and the Rust
 wrappers. The unaudited lift between the models still leaves ChaCha20 at ?.
 
 On Neoverse V3, switching from Graviola's four-block NEON loop to SVE2

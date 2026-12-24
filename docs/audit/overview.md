@@ -295,8 +295,8 @@ establishes, and what it does not:
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
   cover all 68 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
-  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas)
-  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-from-machine-code)
+  on the `ArmPilot` model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
   frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
   `detect_once`'s contracts and tables of the blocks each type may own, read by
   hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
@@ -375,7 +375,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
   binds each raw-pointer call to its assembly entry state under the
   `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms, which read runs on
-  Arm's Sail model. The vpaes rule, like the seven `aapcs64_call.vg*` rules, covers a
+  the `ArmPilot` model. The vpaes rule, like the seven `aapcs64_call.vg*` rules, covers a
   link whose calls to its helpers use no veneer, which `admin/linked-words` checks of
   rind's own link. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
@@ -391,7 +391,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   the six one-pass calls under `aapcs64_call.aesgcmshort`; both lengths are in
   bytes, each below 2^61, and the tag returns in x0 and x1.
   Both aarch64 SHA-1 routines and the three SHA-256 block functions are proven
-  correct and constant-time on Arm's Sail model for the Linux build's words.
+  correct and constant-time on the `ArmPilot` model for the Linux build's words.
   Their five calls are generated `AssemblyLinked` entries under
   `aapcs64_call.sha1` and `aapcs64_call.sha256`, which name each routine's stack
   frame and table and take slices below 2^63 bytes in total. Each passes a count
@@ -402,7 +402,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
   and the generated `AssemblyLinked` calls against the Rust entry layout
   and returned bytes. The wrapper theorems apply `aapcs64_call.chacha20poly1305` to
-  `seal_sail` and `open_sail`, which lift the proofs to Arm's Sail model,
+  `seal_sail` and `open_sail`, which lift the proofs to the `ArmPilot` model,
   within Rust's object bounds. Its
   copies of aws-lc's x86_64 seal and open have functional and constant-time
   proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`

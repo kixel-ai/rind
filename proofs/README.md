@@ -83,7 +83,7 @@ Each file covers one topic or algorithm family, so that parallel changes to diff
 | 32-bit microcontrollers | [mcu](docs/mcu.md) |
 | Assembly proven in Lean | [assembly](docs/assembly.md), on [x86_64](docs/assembly-x86_64.md) and [AArch64](docs/assembly-aarch64.md) |
 | Assembly proven in HOL Light | [hol-light](docs/hol-light.md), on [x86_64](docs/hol-light-x86_64.md) and [armv7](docs/hol-light-armv7.md) |
-| The AArch64 Sail model | [aarch64-sail](docs/aarch64-sail.md) |
+| Rind's AArch64 model, `ArmPilot` | [aarch64-sail](docs/aarch64-sail.md) |
 | verified-garbage's models and specs | [vg](docs/vg.md) |
 | Release code and drop glue | [release-rust](docs/release-rust.md) |
 

@@ -133,12 +133,12 @@ pointer, and a key keeps its encoding in a `WaitOnce`, which
 loading, a load leaving the cell empty. On aarch64 Linux and macOS,
 `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
 products for `MontArgs`'s inputs from the Lean `bn_mul_mont_sail` dispatch
-proof on Arm's Sail model through `aapcs64_call`. `admin/prove` writes the shared verification,
+proof on the `ArmPilot` model through `aapcs64_call`. `admin/prove` writes the shared verification,
 key loading, private operation, signing and OAEP proofs for aarch64 from the
 x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
 pyca/verified-garbage's `vg_rsa_public_precompute`. `Rind/Aarch64/VgRsaAudit.lean`
-checks the printed program and contract, then supplies its runs on Arm's Sail
+checks the printed program and contract, then supplies its runs on the `ArmPilot`
 model to `Rind/Aarch64/VgRsa.lean` through the closed `aapcs64_call.vgrsa` rule.
 Its `rsa_signature_from_{pkcs1,spki}_closed` and
 `rsa_key_pair_from_{pkcs1,pkcs8}_closed` are the signature API's DER loaders

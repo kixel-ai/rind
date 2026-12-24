@@ -11,7 +11,7 @@ every 64-byte input block and its eight chaining words.
   The proof covers the public trace and the 64-byte frame that saves
   D8–D15. `admin/prove lean` compares the instructions, relocations and
   shared K256 table with the release build. `Rind/Aarch64/Sha256x4.lean`
-  carries the theorem's lift to Arm's Sail model, in
+  carries the theorem's lift to the `ArmPilot` model, in
   `Rind/Aarch64/Sha256Sail.lean`, to `compress_x4` through
   `aapcs64_call.sha256`.
 - `Rind/X86_64/Sha256x8Proof.lean` proves, over RindIsa's unaudited x86_64

@@ -1,7 +1,12 @@
 ### The AArch64 Sail pilot
 
-[ArmPilot](../verified-garbage/ArmPilot/) checks single instructions in the
-EL0 projection of the pinned Arm model. The [scope](../verified-garbage/ArmPilot/Scope.lean)
+[ArmPilot](../verified-garbage/ArmPilot/) is Rind's own model, not Arm's and not
+audited. `admin/import-sail` generates it from the pinned Sail translation of Arm's
+specification, and nothing from rems-project, Sail included, counts as a foundation
+([maintainer, 2026-12-24](https://github.com/kixel-ai/rind/issues/2689)). So a
+theorem that rests on it earns at most a ?.
+
+It checks single instructions in the EL0 projection of that translation. The [scope](../verified-garbage/ArmPilot/Scope.lean)
 defines the same forms and operand restrictions the inventory checks.
 For each ordinary legal instance, the encoder emits a natural number equal to the
 unsigned value of one 32-bit word. Given related states and a successful
@@ -177,7 +182,7 @@ relocates table offsets when constructing the data trace.
 
 [VgListing.lean](../Rind/Aarch64/VgListing.lean) proves that an image holding
 the words and relocations `Emission.listing` gives a function holds the
-structured program VG's proofs are about, for every program Arm's Sail model
+structured program VG's proofs are about, for every program the `ArmPilot` model
 covers. The kernel checks that each program is covered
 ([VgReady.lean](../Rind/Aarch64/VgReady.lean)).
 [VgCallSail.lean](../Rind/Aarch64/VgCallSail.lean) composes this with VG's own

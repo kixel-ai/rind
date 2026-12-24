@@ -201,11 +201,11 @@ blocks it has wiped whole and never touches again. The exceptions:
   variant's tags and payload. On every tag of a variant, every path must wipe
   exactly that payload, or free a `Boxed` one's block.
 
-### Drops proven on audited ISAs
+### Drops proven from machine code
 
 [Rind.Drop](../Rind/Drop/) proves the certificates of all 68 entries, `rind::KeyPair`
 among them, of the 8 `box_*` frees and of `rind::KeyPair`'s 20 accessors, from the
-release machine code, on Arm's Sail model (`sail-arm`) and on Kraken.
+release machine code, on the `ArmPilot` model and on Kraken.
 
 `drops` says that an entry called at its symbol returns to its caller with every
 byte of its value zero, or for a `box_*` the pointer it holds, none of the blocks the

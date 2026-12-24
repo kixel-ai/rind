@@ -14,7 +14,7 @@ shared release pilot (`release-gate`). m1 holds proof-trust
 foundations (minimizing untrusted Lean LOC, publicly maintained upstream
 foundations with named human reviewers, CODEOWNERS hash-pinned sign-off for
 every non-upstream declaration reached by `✓`, local upstream HOL Light replays,
-ArmPilot/Sail and Kraken ISA refinement, generic `CallDesc` ABI descriptors,
+ArmPilot and Kraken ISA refinement, generic `CallDesc` ABI descriptors,
 satisfiability witnesses, and TLS 1.3 assumption discharge), remaining m1
 hot-tier proofs, and bi-weekly upstream security sweeps. m2 holds the remaining
 hot-tier proofs, mechanical axiom generation, deeper TCB hardening (spec

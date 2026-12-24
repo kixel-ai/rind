@@ -33,7 +33,7 @@ prove the three blocks on each target with one induction over the rows
 inside a 16-iteration loop. Each iteration writes 16 coefficients
 and preserves the completed prefix, the memory outside the destination and
 every register outside the Rust clobbers. `Rind/Aarch64/MlDsaAccSail.lean`
-lifts aarch64's three to Arm's Sail model. `Rind/S2nMlDsa.lean` proves the
+lifts aarch64's three to the `ArmPilot` model. `Rind/S2nMlDsa.lean` proves the
 signed bound and Montgomery residue of the high word after reduction.
 
 The AVX2 pointwise product uses ten batches of 24 coefficients and a tail

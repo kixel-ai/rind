@@ -305,12 +305,12 @@ ECDH, and ECDSA verification routines rind runs, one per wrapper in
 x86_64 each bridge is an axiom. On aarch64 each is a theorem from its
 curve's ABI rule (`aapcs64_call.vgp256` or `aapcs64_call.vgp384`) and a
 closed `VgP256Linked` or `VgP384Linked` constructor, given the routine's
-contract over [Arm's Sail model](aarch64-sail.md) (`vg_p256_*_exec`), whose program and comb table
+contract over [the ArmPilot model](aarch64-sail.md) (`vg_p256_*_exec`), whose program and comb table
 `Generated/VgCurvePrograms.lean` specializes from VG's source and whose
 Rind-owned leakage inputs `Rind/VgLeakage.lean` proves are VG's. The
 P-256 and P-384 theorems take the resulting wrapper specs as hypotheses
 (`RunsP256Vg`, `RunsP384Vg`), so they import no VG proof, and
-`Rind/Aarch64/VgCurveAudit.lean` proves them from VG's proofs, carried to Arm's Sail model,
+`Rind/Aarch64/VgCurveAudit.lean` proves them from VG's proofs, carried to the `ArmPilot` model,
 as `Rind/Aarch64/VgSha512Audit.lean` does for SHA-512.
 `Rind/VgNist.lean` proves those specs are rind's for any VG curve that
 `Matches` one of rind's NIST curves: VG's points add and multiply as
@@ -342,9 +342,9 @@ than `2^32 - 1` blocks as VG's does. `Rind/Aarch64/VgPbkdf2.lean` proves
 `low::aarch64::pbkdf2_vg::Pbkdf2::derive` through one generated bridge and
 the closed `aapcs64_call.vgpbkdf2` rule. `Rind/Aarch64/VgPbkdf2Audit.lean`
 matches each hash's printed program, stack and indirect calls against its
-registration, runs it on Arm's Sail model and proves `RunsPbkdf2`, which `Rind/Aarch64/Pbkdf2Vg.lean`
+registration, runs it on the `ArmPilot` model and proves `RunsPbkdf2`, which `Rind/Aarch64/Pbkdf2Vg.lean`
 uses for `pbkdf2::Secret`. `Rind/Aarch64/VgSha512.lean` proves the wrapper for VG's SHA-512 block function
-from `aapcs64_call.vgsha512`. `Rind/Aarch64/VgSha512Audit.lean` supplies the runs on Arm's Sail model
+from `aapcs64_call.vgsha512`. `Rind/Aarch64/VgSha512Audit.lean` supplies the runs on the `ArmPilot` model
 of the SHA-512 instructions, an internal routine
 whose contract, `compressAArch64`, is in VG's proofs, via the generated binding for
 `low::aarch64::sha512::compress_hw`, from which it proves the wrapper
@@ -407,7 +407,7 @@ may reveal are the public matrix seed ρ at the end of the encapsulation key.
 key check and encapsulation, with and without the cached hash.
 
 `Rind/Aarch64/VgChaCha20Poly1305.lean` uses the generated bridges to VG's theorems about the
-aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, on Arm's Sail model, `Fn.sealWhole` and
+aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, on the `ArmPilot` model, `Fn.sealWhole` and
 `Fn.openZero` at each variant (`seal_framed` and `open_framed` with the
 clearing of their stack and registers), through generated theorems and
 `aapcs64_call.vgchacha20poly1305` for `low::aarch64::chacha20poly1305`, over VG's AEAD spec,

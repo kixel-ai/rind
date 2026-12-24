@@ -2,13 +2,13 @@
 
 ## Goal
 
-Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly routines is proven in `ArmPilot` to refine Arm's official ASL specification (`sail-arm`), and each routine's top-level correctness and leakage theorems compose with the Sail refinement theorem so VG's AArch64 ISA model drops out of Rind's proof foundation completely.
+Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly routines refines `ArmPilot`, Rind's own model, and `ArmPilot` is proven against an audited Arm model for those forms. Each routine's top-level correctness and leakage theorems then rest on the audited model, and VG's AArch64 ISA model and ours drop out of Rind's proof foundation completely.
 
 ## Plan
 
 **Done**
 
-Every form in the AArch64 inventory refines Arm's Sail model, and every
+Every form in the AArch64 inventory refines `ArmPilot`, and every
 registered routine lifts from its loaded words to the machine's own
 word-by-word runs through RET, or for an inline block to its end. Git history holds the slices.
 [`proofs/README.md`](/proofs/README.md) describes the lifts:
@@ -86,6 +86,10 @@ hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 Sail leakage claims feed the separate constant-time badge/column in
 [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
 Keep the existing marks until then.
+
+## Waiting
+
+- kixel-ai/rind: [rind#2689](https://github.com/kixel-ai/rind/issues/2689) compares s2n-bignum's Arm model and LNSym as the audited model. Nothing from rems-project, Sail included, counts (maintainer, 2026-12-24), so aarch64 proofs over `ArmPilot` stay `?` until one is chosen and `ArmPilot` is proven against it.
 
 ## Related
 

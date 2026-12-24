@@ -47,7 +47,6 @@ const foundations: Group[] = [
 		name: "Instruction semantics",
 		lead: "Define what each CPU instruction does, so a proof about assembly holds on real hardware.",
 		tools: [
-			{ name: "Arm ASL via Sail", href: "https://github.com/rems-project/sail-arm", role: "Arm’s own machine-readable architecture specification. Rind proves its AArch64 models against it, though not every instruction yet" },
 			{ name: "Kraken", href: "https://github.com/AeneasVerif/kraken", role: "x86-64 instruction semantics in Lean. Rind proves its x86-64 models against them, though not every instruction yet" },
 		],
 	},

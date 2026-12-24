@@ -5,7 +5,7 @@
 - [Rind/X86_64/Kraken/](../Rind/X86_64/Kraken/) holds the refinement proofs,
   including SIMD steps, RIP-relative static loads and the routines bound to
   their linked text.
-- `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
+- `Rind/Drop/`: [release drop glue proven on ArmPilot and Kraken](release-rust.md#drops-proven-from-machine-code):
   `Explore.lean` follows a symbolic machine down every path, `Heap.lean` has the
   allocator and what a path may do to a value's blocks, which `Blocks.lean` lists
   and `Tagged.lean` by the value's tags,
@@ -297,7 +297,7 @@
   finish; `Rind/Aarch64/Sha256Hw.lean` and `Rind/Aarch64/Sha256x4.lean`, the
   wrapper theorems for the AArch64 routines, and
   `Rind/Aarch64/Sha256{Hw,Scalar,x4}Asm.lean`, their Lean proofs, which
-  `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model;
+  `Rind/Aarch64/Sha256Sail.lean` lifts to the `ArmPilot` model;
   `Rind/Aarch64/Sha1Sail.lean`, the same theorems for both AArch64 SHA-1
   routines, over their proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean` and
   their words and table in `Rind/Aarch64/Sha1Layout.lean`;
