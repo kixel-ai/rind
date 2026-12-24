@@ -1070,7 +1070,7 @@ result_inputs() {
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
-                proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
+                proofs/Rind/*/Generated proofs/Rind/Aarch64/Release proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
             helpers+=(hold_lean_host start_lean_budget release_lean_host aeneas_cached prepare_charon_target

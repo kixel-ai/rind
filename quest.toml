@@ -264,6 +264,7 @@ paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", ".github/workf
 inputs = [
   ".gitignore",
   "**/.gitignore",
+  "admin/aarch64-words",
   "admin/assembly-wrapper-bindings",
   "admin/wrapper-abi/",
   "admin/hol-axioms",
