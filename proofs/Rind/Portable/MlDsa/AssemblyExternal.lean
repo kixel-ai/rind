@@ -4,21 +4,10 @@ public import Rind.Portable.MlDsa.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
-/-! Portable ML-DSA has no assembly calls. The family shares the expansion
-cache and DER decoders with the other targets. Only drops use the wipes. -/
+/-! Portable ML-DSA has no assembly calls. The family shares the DER decoders
+with the other targets. Only drops use the wipes. -/
 
-namespace rind.portable
-
-abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
-    (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.new coredefaultDefaultInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
-    (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
-
-namespace mldsa
+namespace rind.portable.mldsa
 
 set_option linter.dupNamespace false in
 opaque low.generic.zeroise.zeroise {T : Type _} (inst : low.generic.zeroise.Zeroable T) :
@@ -48,5 +37,4 @@ def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.Obj
   | .Ok (k, pub) => ok (.Ok (mlDsaOfDer k, pub))
   | .Err e => ok (.Err (errOfDer e))
 
-end mldsa
-end rind.portable
+end rind.portable.mldsa
