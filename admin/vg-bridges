@@ -97,7 +97,7 @@ def pbkdf2Digest : Hash → Nat{sizes}
 
 def pbkdf2Stack : Hash → Nat{stacks}
 
-open abi aapcs64
+open abi model
 
 def pbkdf2Operands (h : Hash) (password salt : Slice U8) (c : U32) (out : Slice U8) (hp : password.length ≤ 128)
     (hs : salt.length < 2 ^ 63) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h) :
@@ -264,7 +264,7 @@ def linked_modules(arch):
                f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{aead}",
                f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
     if arch == "aarch64":
-        modules += ("Rind.Aarch64.VgCallLayout", "Rind.Aarch64.Aapcs64", "Rind.CallLayout",
+        modules += ("Rind.Aarch64.VgCallLayout", "Rind.CallLayout",
                     "VerifiedGarbage.Impl.Sha512.AArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",
                     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.Generated.VgCurvePrograms",
                     "Rind.Aarch64.Rsa.AssemblyExternal", "VerifiedGarbage.Impl.Rsa.AArch64.Fn",
@@ -388,7 +388,7 @@ end rind.aarch64
 
 def curve_linkage(rows, bits):
     """Close each AArch64 call on one curve through its ABI family."""
-    text = "\nsection\nopen abi aapcs64\n"
+    text = "\nsection\nopen abi model\n"
     for c in (c for c in CURVE_CALLS if c["bits"] == bits):
         require(("aarch64", c["sym"]) in rows, f"missing curve contract {c['sym']}")
         n = c["bits"] // 8
@@ -511,7 +511,7 @@ def sha512_compress_code : VG.Prog VG.AArch64.isa :=
   VG.Impl.Sha512.AArch64.Sha3.compress
 
 section
-open abi aapcs64
+open abi model
 def sha512_compress_operands (state : Std.Array U64 8#usize) (blocks : Slice U8) (hb : blocks.length < 2 ^ 63) :
     Operands VG.AArch64.Reg (Std.Array U64 8#usize × Vector (BitVec 8) 640) where
   args := [(.x0, .refMut (bytes state)), (.x1, .ref (bytes blocks)),
@@ -808,7 +808,7 @@ def aead_aarch64(row, sym, method, op, variant, program, binders, rust_args, res
         onto = "slice_onto inout" if opening else "slice_fixed_onto inout"
         linkage += f"""
 section
-open abi aapcs64
+open abi model
 def {op}_operands (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8){tag_arg}
     (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
     Operands VG.AArch64.Reg ({view}) where
@@ -1025,7 +1025,7 @@ def stream_call(row, prefix, method, program, binders, rust_args, result_ty):
     if initial:
         linkage = """
 section
-open abi aapcs64
+open abi model
 def chacha20_init_operands (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
     Operands VG.AArch64.Reg low.aarch64.chacha20.VgState where
   args := [(.x0, .out 768), (.x1, .ref (bytes key)), (.x2, .ref (bytes nonce))]
@@ -2065,7 +2065,7 @@ open rind.aarch64.rsa
 def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
 
 section
-open abi aapcs64
+open abi model
 /-- The scratch is as long as the call says, of the wrapper's 1072 words. -/
 def rsaPrecomputeOperands (pre : Slice U64) (n : Slice U8) (hk : 64 ≤ n.length ∧ n.length ≤ 1024)
     (hp : pre.length = 2 * ((n.length + 7) / 8)) :

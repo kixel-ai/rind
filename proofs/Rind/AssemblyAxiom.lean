@@ -1,6 +1,5 @@
 module
 public import Rind.Abi
-public import Aeneas.Data.BitVec
 public import Aeneas.Std.Slice
 public import RindIsa.Proven
 public import Rind.BvAxioms
@@ -177,43 +176,12 @@ elab "registered_program% " path:str : term => do
     | throwError "{path.getString} is not a structured program"
   return program
 
-/-- As `registered_program%`, for a function that must run on Arm's Sail model. -/
-elab "registered_sail_program% " path:str : term => do
-  let .sail program `ArmPilot.Routine.SailRun _ ← registeredProgram path.getString
-    | throwError "{path.getString} is not a function on Arm's Sail model"
-  return program
-
-/-- As `registered_sail_program%`, for an inline block, which has no RET. -/
-elab "registered_sail_block% " path:str : term => do
-  let .sail program `ArmPilot.Routine.SailBlock _ ← registeredProgram path.getString
-    | throwError "{path.getString} is not an inline block on Arm's Sail model"
-  return program
-
-/-- The bytes of a static's `n` little-endian words. Stating `n` lets a call add up its memory. -/
-def staticBytes (words : List (BitVec 32)) (n : Nat) (_ : words.length = n) : List (BitVec 8) :=
-  words.flatMap BitVec.toLEBytes
-
-@[simp] theorem staticBytes_length {words n h} : (staticBytes words n h).length = 4 * n := by
-  simp [staticBytes, List.length_flatMap, BitVec.toLEBytes_length, ← h, Nat.mul_comm]
-
-/-- The bytes of the x86_64 static at a Rust path, which `admin/prove bytes` checks rind's build holds. -/
-elab "registered_static% " path:str : term => do
-  let mut matching := []
-  for entry in ← elems (mkConst ``Rind.X86_64.inlineStatics) do
-    let fields ← app (← withTransparency .default <| whnf entry) ``Rind.X86_64.InlineStatic.mk 2
-    if ← same fields[0]! (mkStrLit path.getString) then
-      matching := fields[1]! :: matching
-  let [words] := matching | throwError "expected one byte-checked static at {path.getString}"
-  let size := mkNatLit (← elems words).length
-  let sized ← mkDecideProof (← mkEq (← mkAppM ``List.length #[words]) size)
-  return mkAppN (mkConst ``staticBytes) #[words, size, sized]
-
 /-- The statics registered beside that program, which `admin/prove lean` compares with those the built
 function names. Only this entry's reach a calling rule, not the whole registry. -/
 elab "registered_statics% " path:str : term => do
-  for entry in ← elems (mkConst ``Rind.AArch64.proven) do
-    let fields ← app (← withTransparency .default <| whnf entry) ``Rind.AArch64.Proven.mk 3
-    if ← same fields[0]! (mkStrLit path.getString) then return fields[2]!
+  for entry in ← elems (mkConst ``Rind.X86_64.proven) do
+    let fields ← app (← withTransparency .default <| whnf entry) ``Rind.X86_64.Proven.mk 5
+    if ← same fields[0]! (mkStrLit path.getString) then return fields[3]!
   throwError "no byte-checked program registered for {path.getString}"
 
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do
@@ -267,8 +235,10 @@ elab "assembly_call% " path:str call:ident output:binderIdent layout:term:max : 
       let entry ← mkLambdaFVars #[s] (← conjunction inputs)
       let frame ← mkLambdaFVars #[s, u] (← conjunction (← elems frame))
       let output ← mkLambdaFVars #[s, u, r] (← conjunction outputs)
+      let states := mkApp (mkConst ``VG.ISA.State) isa
+      let trace := mkApp (mkConst ``List [0]) (mkConst ``VG.Leak)
       let invocation := mkAppN (mkConst ``rind.abi.Invocation.mk)
-        #[isa, α, ← inferType code, run, mkAppN callee args, code, entry, frame, output]
+        #[states, trace, α, ← inferType code, run, mkAppN callee args, code, entry, frame, output]
       mkLambdaFVars args invocation
 
 private meta def proposition (source call : Name) (outputName : Option Name) (path : String)

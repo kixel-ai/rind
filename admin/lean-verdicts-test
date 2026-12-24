@@ -215,6 +215,7 @@ class Inputs(unittest.TestCase):
         with (d.ROOT / "benchmarks/verified.toml").open("rb") as f:
             entries = d.tomllib.load(f)["verified"]
         d.audited_axioms()
+        d.pinned_upstream()
         d.check_inventory(d.reviewed_modules())
         d.described(entries)
         d.load_summary(d.SUMMARY.read_text(), d.SUMMARY)

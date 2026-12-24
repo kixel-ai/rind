@@ -44,9 +44,9 @@ theorem LoadedCode.paired (h : LoadedCode im c a.pc) (fits : placed c) (ok : sup
 theorem sailRun (fits : placed c) (ok : supportedCode c) (flat : callFree c)
     (run : Exec isa c s t v) (lr : v.vg.gpr .x30 = s.vg.gpr .x30) : SailRun c s t v := by
   intro im a h rel sym
-  obtain ⟨pcs, _, x, _, _, _, path, _, rx, _, rfl, _, px, _⟩ :=
+  obtain ⟨pcs, _, x, _, _, _, path, _, rx, _, rfl, _, px, _, log, _⟩ :=
     h.paired fits ok flat run run lr lr rfl rel rel sym sym (P := (· = v)) (Q := (· = v)) rfl rfl
-  exact ⟨pcs, x, path, rx, px.trans (rel.gpr .x30)⟩
+  exact ⟨pcs, x, path, rx, px.trans (rel.gpr .x30), log.x18⟩
 
 /-- From every entry `Pre` admits, the loaded function's own runs reach
 `Post`. Two such entries related by `Pub` fetch the same PCs and append the
@@ -95,7 +95,7 @@ theorem sailFunction (fits : placed c) (ok : supportedCode c) (flat : callFree c
     obtain ⟨pcs, data, x, y, _, _, path, path', _, _, _, _, px, py, log, log'⟩ :=
       loaded.paired fits ok flat run run' (link _ _ post) (link _ _ post') pc rel rel' sym sym'
         (P := fun _ => True) (Q := fun _ => True) trivial trivial
-    exact ⟨pcs, data, x, y, path, path', px.trans (rel.gpr .x30), py.trans (rel'.gpr .x30), log, log'⟩
+    exact ⟨pcs, data, x, y, path, path', px.trans (rel.gpr .x30), py.trans (rel'.gpr .x30), log.trace, log'.trace⟩
 
 /-- A checked theorem about an inline block's model runs holds of the
 machine's own runs, up to the word after the block. -/
@@ -113,15 +113,15 @@ theorem sailBlock (fits : InlinePlaced c) (ok : supportedCode c) (flat : callFre
     refine ⟨t, v, ?_, post⟩
     intro im a loaded rel sym
     obtain ⟨r, exit, lift⟩ := place loaded
-    obtain ⟨pcs, _, x, _, path, _, rx, _, px, _⟩ := lift.same run run rel rel sym sym rfl rfl
-    exact ⟨pcs, x, path.run, rx, by rw [exit, px]⟩
+    obtain ⟨pcs, _, x, _, path, _, rx, _, px, _, log, _⟩ := lift.same run run rel rel sym sym rfl rfl
+    exact ⟨pcs, x, path.run, rx, by rw [exit, px], log.x18⟩
   · intro im a b s u loaded pc pre pre' pub rel rel' sym sym'
     obtain ⟨_, _, run, _⟩ := correct s pre
     obtain ⟨_, _, run', _⟩ := correct u pre'
     obtain ⟨r, exit, lift⟩ := place loaded
     obtain ⟨pcs, data, x, y, path, path', _, _, px, py, log, log'⟩ :=
       lift.constant ct pre pre' pub run run' rel rel' sym sym' rfl pc
-    exact ⟨pcs, data, x, y, path.run, path'.run, by rw [exit, px], by rw [exit, py], log, log'⟩
+    exact ⟨pcs, data, x, y, path.run, path'.run, by rw [exit, px], by rw [exit, py], log.trace, log'.trace⟩
 
 end Generated
 

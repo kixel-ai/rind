@@ -36,6 +36,7 @@ import datetime
 import functools
 import hashlib
 import itertools
+import json
 from pathlib import Path
 import re
 import shutil
@@ -76,6 +77,7 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Portable/Compare.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
+        "proofs/Rind/X86_64/GhashModel.lean",
         "proofs/Rind/X86_64/HkdfExpand.lean",
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
@@ -255,15 +257,6 @@ SPECS_AWAITING_GROUNDING = {
         "FIPS 204 Algorithm 8's checks of a signature's hints and norm",
         ("rind.x86_64.MlDsaVerifyFips.SigShapeOk",),
     ),
-    "Rind.X86_64.MlKemDecapKey": (
-        "FIPS 203's modulus check (equation 7.1) of a secret vector, and where a decapsulation key holds its encapsulation key",
-        ("rind.x86_64.MlKemDecapKey.Reduced", "rind.x86_64.MlKemDecapKey.dkEk"),
-    ),
-    "Rind.X86_64.MlKemKem": (
-        "FIPS 203's key generation seeds, d and z, as one 64-byte seed holds them",
-        ("rind.x86_64.MlKemKem.seedD", "rind.x86_64.MlKemKem.seedZ"),
-    ),
-    "Rind.X86_64.MlKemKeygen": ("FIPS 203 Algorithm 13's seed expansion, G(d ‖ k)", ("rind.x86_64.MlKemKeygen.kgG",)),
 }
 
 
@@ -367,8 +360,8 @@ TRUSTED_API_POLICIES = {
             ),
         ),
         "FIPS 203 checks a decapsulation key's length and hash alone, so running the modulus checks is the API's choice. "
-        "The check of the secret vector, `Reduced`, and the layout, `dkEk`, are FIPS 203's, listed as specs awaiting "
-        "grounding.",
+        "Both are `Rind.SymCrypt.MlKem`'s `Encaps.KeyCheck`, the secret vector's on the key's first `384 k + 32` bytes, "
+        "of which it reads only the vector.",
     ),
     "Rind.Argon2.Api:Rind.Argon2.ValidLengths": Policy(
         "The shortest salt Argon2id takes",
@@ -636,6 +629,11 @@ VENDORED_UPSTREAM = {
     "Rind.SymCrypt.Xof": "1441c3d9e1e192530512d793976c3406f1b0950cecec641c0067c947fb36cee2",
 }
 
+# Packages whose definitions count as audited only at the commit the maintainer
+# approved (2026-12-24, https://github.com/kixel-ai/rind/pull/2682#issuecomment-8035697876).
+# Moving Lake's pin needs a new approval.
+PINNED_UPSTREAM = {"Kraken": "2d43729d743c5c28a1f66ccb71de275c95ddcc2e"}
+
 # What no signature can stand in for: these need a proof against an audited
 # source (maintainer, 2026-12-21). Module prefixes, with why. `unsignable` makes
 # the one exception, below.
@@ -799,6 +797,17 @@ def check_vendored(root: Path):
         path = root / "proofs" / f"{module.replace('.', '/')}.lean"
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError(f"{path} is not the vendored file admin/lean_foundations.py reviewed against upstream")
+
+
+@functools.cache
+def pinned_upstream(root: Path = ROOT):
+    """PINNED_UPSTREAM's packages, refusing one that Lake fetches at another commit."""
+    fetched = {p["name"]: p.get("rev") for p in json.loads((root / "proofs/lake-manifest.json").read_text())["packages"]}
+    for name, approved in PINNED_UPSTREAM.items():
+        if fetched.get(name) != approved:
+            raise ValueError(f"proofs/lake-manifest.json pins {name} at {fetched.get(name)}, but the maintainer "
+                             f"approved only {approved} (admin/lean_foundations.py's PINNED_UPSTREAM)")
+    return frozenset(PINNED_UPSTREAM)
 
 
 # The directories under proofs/Rind/ that hold one target's proofs each.

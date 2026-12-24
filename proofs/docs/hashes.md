@@ -26,7 +26,8 @@ generated call description and `sysv_x86_64_call.sha1`. Rust allows no slice of
 `Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec` from
 `Rind/X86_64/Sha256ShaextAsm.lean`'s proof of that routine, which
 `Rind/X86_64/Kraken/Sha2.lean` carries to Kraken and `Sha256ShaextBridge.lean` to
-the Rust call through the generated `sysv_x86_64_call.sha256shaext` rule. It
+Rust through `sysv_x86_64_call.sha256shaext`, whose rule runs the release's
+[inline block](../Foundations/Isa/README.md#calls-from-rust). It
 derives `finish_padded_spec` from the finish's generated axiom and proves that
 the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
 `Rind/X86_64/ShaBlocks.lean` derives `sha256_compress_blocks_avx2_spec`
@@ -148,7 +149,8 @@ aarch64:
 
 - `sha512_family_digest`: `digest`'s bytes are the hash of the message;
 - `sha512_family_context`: a `Context` given the message in any chunks, then
-  finished, returns its hash, for messages under 2^64 bytes.
+  finished, returns its hash, for messages under 2^64 bytes. On x86_64 each
+  chunk, and a one-shot message, is under 2^63 bytes, as every Rust slice is.
 
 The hash is cryptol-specs' FIPS 180-4 SHA-512, in `Rind/Sha2.lean`, with its
 block compression `processBlock_Common` transliterated from FIPS 180-4 and
@@ -158,6 +160,9 @@ with AVX but without the feature set below, or OpenSSL's AVX2 routine, on a
 CPU with AVX2, BMI1, BMI2, POPCNT, and SSSE3,
 whose proof is rind's HOL Light proof above. From its generated axiom
 `Rind/X86_64/AwsLc.lean` proves `sha512_block_data_order_avx2_spec`.
+Any other CPU runs aws-lc's scalar routine, whose bytes in rind's release build
+`Rind/X86_64/Sha512Bridge.lean` proves on [Kraken](../Foundations/Isa/README.md#calls-from-rust)
+through `sysv_x86_64_call.sha512`.
 On aarch64 `RunsSha512` requires only that rind's checks pass,
 as both routines there have proofs: aws-lc-verification's of aws-lc's
 scalar routine, which assumes 8-byte-aligned input, so rind copies input

@@ -1,15 +1,15 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.X86_64.Abi
-public import Rind.X86_64.Sha256ShaextAsm
-public import Rind.X86_64.SysVProof
+public import Rind.X86_64.Kraken.Blocks
+public import Rind.X86_64.Kraken.Sha2
 import Rind.X86_64.HolBindings
 @[expose] public section
 
-/-! The generic call rule gives the SHA extensions' compression its entry state
-and turns the vectors it leaves into Rust's words. -/
+/-! The SHA extensions' compression: its proof over Kraken covers what Rust
+passes the block, and the vectors it leaves are Rust's words. -/
 
-open Aeneas Aeneas.Std Result VG VG.X86_64 rind.spec rind.abi rind.x86_64.sysv
+open Aeneas Aeneas.Std Result VG VG.X86_64 rind.spec rind.abi rind.x86_64.kraken Rind.X86_64.Ground
 
 /-- A big-endian word is its bytes, most significant first. -/
 theorem rind.x86_64.shaext.be32_eq (a b c d : BitVec 8) : be32 a b c d = a ++ b ++ c ++ d := by
@@ -25,7 +25,13 @@ namespace rind.x86_64.sha256shaext
 def vectors : List (BitVec (8 * 16)) :=
   (List.range 16).map (quad fun t => s2n.constants[t]!) ++ [Rind.X86_64.Sha256Shaext.swapMask]
 
-theorem static_vectors : registered_static% "rind::low::x86_64::sha256::K" = le vectors := by decide +kernel
+theorem static_vectors : kraken.Sha256Shaext.K.flatMap BitVec.toLEBytes = le vectors := by decide +kernel
+
+/-- The kernel checks that the release's code is the text the proof is about. -/
+theorem compress_binds : bindsBlock {} Rind.X86_64.Sha256Shaext.compress kraken.Sha256Shaext.code = true := by
+  decide +kernel
+
+theorem compress_allowed : kraken.Sha256Shaext.code.all (allowed ·.directive) = true := by decide +kernel
 
 variable {m : Mem} {p : Addr} {n : Nat}
 
@@ -89,6 +95,45 @@ theorem vector_held {s : S} (h : memoryBytes s.vg.mem (s.vg.gpr .rcx) n = le vec
   rw [State.load128, ite_eq_left within, getElem!_pos _ _ (by omega)]
   exact congrArg some ((BitVec.setWidth_eq _).trans (read_le (k := 16) (by decide) h i (by omega)))
 
+/-- Rust's block meets what the proof assumes. -/
+theorem compress_enter {state : Std.Array U32 8#usize} {blocks : Slice U8} {token : low.x86_64.cpu.HaveSha256}
+    (size : blocks.length < 2 ^ 63) {s : S}
+    (e : Started (shaextCompressCall state blocks token size).desc.toCallDesc s) :
+    Pre s ∧ count s = blocks.length / 64 ∧ memoryBytes s.vg.mem (s.vg.gpr .rdi) 32 = bytes state ∧
+      memoryBytes s.vg.mem (s.vg.gpr .rsi) blocks.length = blocks.val.map (·.bv) := by
+  obtain ⟨⟨args, -, -⟩, -, rd, wr, -⟩ := e
+  have len : (bytes blocks).length = blocks.length := by simp
+  have len' : (kraken.Sha256Shaext.K.flatMap BitVec.toLEBytes).length = 272 := by decide +kernel
+  have len'' : (bytes state).length = 32 := by simp
+  simp only [shaextCompressCall, CallDesc.model, List.forall_mem_cons, Arg.At, len, len', len''] at args
+  obtain ⟨⟨st, -⟩, ⟨blk, -⟩, blocks', ⟨tab, align⟩, -⟩ := args
+  simp only [shaextCompressCall, refs, refMuts, List.filterMap_cons, List.filterMap_nil, len, len',
+    len''] at rd wr
+  change s.vg.gpr .rdx = _ at blocks'
+  change (s.vg.gpr .rcx).toNat % 16 = 0 at align
+  have n : count s = blocks.length / 64 := by
+    rw [count, blocks', BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  have vector := @vector_held _ s (tab.trans static_vectors) align (by rw [rd]; exact .tail _ (.head _))
+  refine ⟨⟨⟨_, by rw [wr]; exact .tail _ (.head _), ?_⟩, ⟨_, by rw [wr]; exact .tail _ (.head _), ?_⟩, fun i hi j hj =>
+    ⟨⟨s.vg.gpr .rsi, blocks.length⟩, List.mem_append_left _ (by rw [rd]; exact .head _), ?_⟩,
+    fun d lo hi al => ?_, (vector (i := 16) (by decide)).1, (vector (i := 16) (by decide)).2⟩, n, st, blk.trans (flatMap_u8 _)⟩
+  · change Region.Contains ⟨s.vg.gpr .rdi, 32⟩ _ 16
+    simp [Region.Contains]
+  · change Region.Contains ⟨s.vg.gpr .rdi, 32⟩ _ 16
+    simp [Region.Contains]
+  · rw [n] at hi
+    simp only [Region.Contains, blockAddr]
+    rw [Mem.sub_ofNat_toNat _ (by omega)]
+    omega
+  · obtain ⟨i, rfl⟩ : ∃ i : Nat, d = (16 * i : Nat) := ⟨(d / 16).toNat, by omega⟩
+    have hi : i < 16 := by omega
+    have v : vectors[i]! = quad (fun t => s2n.constants[t]!) i := by
+      rw [getElem!_pos _ _ (by simp [vectors]; omega)]
+      simp [vectors, List.getElem_append_left, hi]
+    have := vector (i := i) (by omega)
+    rw [v] at this
+    simpa only [BitVec.ofInt_natCast, Int.toNat_natCast, Nat.mul_div_cancel_left i (show 0 < 16 by decide)] using this
+
 /-- For whole blocks, including none, the state becomes s2n-bignum's
 `sha256_hash_blocks` of their big-endian words. -/
 theorem compress_spec (state : Std.Array U32 8#usize) (blocks : Slice U8) (token : low.x86_64.cpu.HaveSha256)
@@ -96,52 +141,21 @@ theorem compress_spec (state : Std.Array U32 8#usize) (blocks : Slice U8) (token
     low.x86_64.sha256.sha256_compress_blocks_shaext state blocks token ⦃ r => r.val.map (·.bv) =
       s2n.hashBlocks (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64))
         (state.val.map (·.bv)) (blocks.length / 64) ⦄ := by
-  refine sysv_x86_64_call.sha256shaext (.shaextCompress state blocks token (by omega) whole) _
-    fun s ⟨⟨regs, apart, shared⟩, _, rd, wr⟩ => ?_
-  simp only [List.forall_mem_cons, Arg.At] at regs
-  obtain ⟨⟨st, -⟩, ⟨blk, -⟩, blocksReg, ⟨tab, align⟩, -⟩ := regs
-  simp only [refs, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u32,
-    Rind.AssemblyAxiom.staticBytes_length] at rd wr
-  have flat : bytes blocks = blocks.val.map (·.bv) :=
-    (List.flatMap_congr fun x _ => by simp [bytes, BitVec.toLEBytes]).trans (List.map_eq_flatMap ..).symm
-  have len : (bytes blocks).length = blocks.length := by simp [flat, Slice.length]
-  have n : count s = blocks.length / 64 := by
-    rw [count, blocksReg, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  have vector := @vector_held _ s (tab.trans static_vectors) align (by rw [rd]; simp)
-  have hash : inputHash s = state.val.map (·.bv) := state_held st
-  have pre : Pre s := by
-    refine ⟨⟨_, by rw [wr]; exact .head _, ?_⟩, ⟨_, by rw [wr]; exact .head _, ?_⟩, fun i hi j hj =>
-      ⟨⟨s.vg.gpr .rsi, (bytes blocks).length⟩, List.mem_append_left _ (by rw [rd]; exact .head _), ?_⟩,
-      fun d lo hi al => ?_, (vector (i := 16) (by decide)).1, (vector (i := 16) (by decide)).2⟩
-    · simp [Region.Contains]
-    · simp [Region.Contains]
-    · rw [n] at hi
-      simp only [Region.Contains, blockAddr, len]
-      rw [Mem.sub_ofNat_toNat _ (by omega)]
-      omega
-    · obtain ⟨i, rfl⟩ : ∃ i : Nat, d = (16 * i : Nat) := ⟨(d / 16).toNat, by omega⟩
-      have hi : i < 16 := by omega
-      have v : vectors[i]! = quad (fun t => s2n.constants[t]!) i := by
-        rw [getElem!_pos _ _ (by simp [vectors]; omega)]
-        simp [vectors, List.getElem_append_left, hi]
-      have := vector (i := i) (by omega)
-      rw [v] at this
-      simpa only [BitVec.ofInt_natCast, Int.toNat_natCast, Nat.mul_div_cancel_left i (show 0 < 16 by decide)] using this
-  obtain ⟨t, u, run, p⟩ := sha256_compress_blocks_shaext_correct.1 s pre
-  have rest := p.keep
-  simp only [kept, Prod.mk.injEq] at rest
-  refine ⟨t, u, run, ⟨fun r hr => p.gpr r ?_ ?_, nofun, fun _ => Prod.ext rest.2.2.2.2.1 rest.2.2.2.2.2.1,
-    fun _ => rest.2.1, rest.2.2.2.2.2.2.1, fun a ha => p.mem a ?_⟩, fun r out => ?_⟩
-  · rintro rfl; exact hr (.tail _ (.head _))
-  · rintro rfl; exact hr (.head _)
-  · have := ha ⟨s.vg.gpr .rdi, (bytes state).length⟩ (.tail _ (.head _))
-    rwa [bytes_length] at this
-  change bytes r = memoryBytes _ _ _ ++ [] at out
-  rw [List.append_nil] at out
-  have result := p.result
-  rw [shaStateWords _ (s2n.length_hashBlocks _ _ (by simp [hash]) _), hash, n] at result
-  rw [← state_held out.symm, ← p.gpr .rdi (by decide) (by decide)]
-  refine result.trans (s2n.hashBlocks_congr _ fun i hi => ?_)
-  exact block_held (blk.trans flat) (by rw [len]; omega)
+  refine blockSound (sysv_x86_64_call.sha256shaext (.shaextCompress state blocks token size whole))
+    sha256_compress_blocks_shaext rfl rfl compress_allowed compress_binds
+    (fun s e => (compress_enter size e).1) fun s t e p => ⟨⟨fun r keep => ?_, fun r keep => ?_, fun r _ => ?_⟩, fun r out => ?_⟩
+  · refine p.gpr r ?_ ?_ <;> rintro rfl <;> exact keep (by simp [shaextCompressCall, reg])
+  · exact absurd (by cases r <;> simp [shaextCompressCall, vec]) keep
+  · have rest := p.keep
+    simp only [kept, Prod.mk.injEq] at rest
+    rw [rest.2.2.2.2.1, rest.2.2.2.2.2.1]
+  · obtain ⟨-, n, st, blk⟩ := compress_enter size e
+    change bytes r = memoryBytes _ _ _ ++ [] at out
+    rw [List.append_nil, bytes_length] at out
+    have hash : inputHash s = state.val.map (·.bv) := state_held st
+    have result := p.result
+    rw [shaStateWords _ (s2n.length_hashBlocks _ _ (by simp [hash]) _), hash, n] at result
+    rw [← state_held (p := s.vg.gpr .rdi) out.symm, ← p.gpr .rdi (by decide) (by decide)]
+    exact result.trans (s2n.hashBlocks_congr _ fun i hi => block_held blk (by omega))
 
 end rind.x86_64.sha256shaext

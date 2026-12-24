@@ -54,7 +54,7 @@ any key it returns, on CPUs without AVX-512 IFMA. -/
 theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma)
     (ha : NoAvxIfma) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length + 64 < 2 ^ 64 →
+      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length < 2 ^ 63 →
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
   apply WP.spec_mono (ed25519_public_key_new h hs hi ha key)
   rintro r hr pk rfl msg sig hm
@@ -346,8 +346,8 @@ theorem mlkem_decapsulate_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps 
       -- END x86_64
       D hk c
     by_cases hH : ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)])
-            #v[(j : Byte)]).toList
+        Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+            #v[(i : Byte)]) #v[(j : Byte)]).toList
     · exact .of_spec (hd.1 fun _ _ => hH)
     · exact .of_dspec (hd.2 hn1 hn2 hH)
   · have none_none : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → False :=

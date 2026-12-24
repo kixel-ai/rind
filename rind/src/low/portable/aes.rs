@@ -63,8 +63,7 @@ impl AesKey {
         self.0.cbc_encrypt(iv, blocks);
     }
 
-    /// The key's length in bytes, 16, 24, or 32, which no API reads but
-    /// `Debug`.
+    /// The key's length in bytes, 16, 24, or 32.
     pub(crate) fn key_len(&self) -> usize {
         self.0.key_len()
     }

@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.GhashClmul
+public import Rind.X86_64.GhashDispatch
 public import Rind.X86_64.AesGcm
 public import Rind.GcmSpec
 @[expose] public section
@@ -11,7 +11,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 `Rind.X86_64.AesGcmModel`'s `by8` is Vale's `gctr_encrypt_LE` and
 `ghash_LE`, without their bound of 2^32 bytes: its counter is the block's
 64-bit halves swapped, which `PADDD` steps as `inc32` does, its rounds are
-FIPS 197's, and its GHASH is `Rind.X86_64.GhashClmul`'s.
+FIPS 197's, and its GHASH is the table's, `Rind.X86_64.GhashDispatch`'s.
 -/
 
 local notation "P" => Polynomial (ZMod 2)
@@ -22,35 +22,6 @@ namespace rind.x86_64
 open rind.x86_64.aes
 
 /-! ## Bits of the vector operations -/
-
-theorem getLsbD_ofLanes16 (f : Nat → BitVec 16) (k : Nat) :
-    (ofLanes16 f).getLsbD k = (decide (k < 128) && (f (k / 16)).getLsbD (k % 16)) := by
-  by_cases hk : k < 128
-  · simp only [ofLanes16, BitVec.getLsbD_append]
-    interval_cases k <;> simp
-  · rw [BitVec.getLsbD_of_ge _ _ (by omega)]; simp [hk]
-
-theorem getLsbD_lane16 (a : BitVec 128) (j m : Nat) :
-    (lane16 a j).getLsbD m = (decide (m < 16) && a.getLsbD (16 * j + m)) := by
-  simp [lane16, BitVec.getLsbD_extractLsb']
-
-/-- `byte_reverse` reverses the bytes. -/
-theorem byte_reverse_eq (x : BitVec 128) :
-    low.x86_64.ghash.byte_reverse x = ok (reverseBytesQuad32 x) := by
-  have e1 : (27#i32).bv.toNat = 27 := by decide
-  have e2 : (177#i32).bv.toNat = 177 := by decide
-  have e3 : (8#i32).bv.toNat = 8 := by decide
-  simp only [low.x86_64.ghash.byte_reverse, core.core_arch.x86.sse2._mm_shuffle_epi32,
-    core.core_arch.x86.sse2._mm_shufflelo_epi16, core.core_arch.x86.sse2._mm_shufflehi_epi16,
-    core.core_arch.x86.sse2._mm_slli_epi16, core.core_arch.x86.sse2._mm_srli_epi16,
-    core.core_arch.x86.sse2._mm_or_si128, bind_ok, e1, e2, e3]
-  congr 1
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  rw [getLsbD_reverseBytesQuad32 _ hk]
-  simp only [BitVec.getLsbD_or, getLsbD_ofLanes16, getLsbD_ite,
-    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight, getLsbD_lane16, getLsbD_ofLanes32, getLsbD_lane32,
-    show ¬ (8 % 256 > 15) by decide, ite_false]
-  interval_cases k <;> simp
 
 /-- `PSHUFB` by `BYTESWAP_EPI64` reverses each 64-bit half's bytes. -/
 theorem shuffle_byteswap_epi64 (v : BitVec 128) :
@@ -176,99 +147,31 @@ theorem length_blocksAll : ∀ (chunks : List (List U8)), (∀ c ∈ chunks, c.l
       h c (by simp), length_blocksAll cs (fun c hc => h c (by simp [hc])), List.length_cons]
     omega
 
-/-- `_mul8` of eight vectors' bytes reversed, the first XORed with `current`. -/
-def hashChunk (t : low.x86_64.ghash.Clmul) (current : BitVec 128) (hs : List (BitVec 128)) :
-    BitVec 128 :=
-  reduceAll ((tailInputs current (hs.map reverseBytesQuad32)).zip (powersDesc t 8))
-
-theorem mul8_hash (H : P) (t : low.x86_64.ghash.Clmul) (ht : TableFor H t) (current : BitVec 128)
-    (hs : List (BitVec 128)) (h8 : hs.length = 8) :
-    low.x86_64.ghash._mul8 t (current ^^^ reverseBytesQuad32 hs[0]!) (reverseBytesQuad32 hs[1]!)
-      (reverseBytesQuad32 hs[2]!) (reverseBytesQuad32 hs[3]!) (reverseBytesQuad32 hs[4]!)
-      (reverseBytesQuad32 hs[5]!) (reverseBytesQuad32 hs[6]!) (reverseBytesQuad32 hs[7]!) =
-      ok (hashChunk t current hs) := by
-  rw [mul8_eq t, hashChunk]
-  conv_rhs => rw [eight hs h8]
-  rfl
-
-theorem hashChunks_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.Clmul) (ht : TableFor H t) :
-    ∀ (n : Nat) (hs : List (BitVec 128)) (current : BitVec 128), hs.length = 8 * n →
-      toPoly ((chunksOf 8 hs).foldl (hashChunk t) current) =
-        ghashPoly H (toPoly current) (hs.map (toPoly ∘ reverseBytesQuad32))
-  | 0, hs, current, h => by
-    have : hs = [] := List.eq_nil_of_length_eq_zero (by simpa using h)
-    subst this
-    simp [chunksOf, ghashPoly_nil]
-  | n + 1, hs, current, h => by
-    have h8 : 8 ≤ hs.length := by omega
-    rw [chunksOf_cons (by omega) h8, List.foldl_cons,
-      hashChunks_spec H hH t ht n (hs.drop 8) _ (by simp; omega)]
-    conv_rhs => rw [← List.take_append_drop 8 hs]
-    rw [List.map_append, ghashPoly_append]
-    congr 1
-    have hl : (hs.take 8).length = 8 := by simp; omega
-    have hx := toPoly_reduceAll_powers H hH t ht (tailInputs current ((hs.take 8).map reverseBytesQuad32))
-      (by rw [length_tailInputs, List.length_map, hl])
-    rw [length_tailInputs, List.length_map, hl] at hx
-    rw [hashChunk, hx, sumPow_tailInputs H current _ (fun h => by
-      have := congrArg List.length h; rw [List.length_map, hl] at this; simp at this), List.map_map]
-
 section loop
 variable {f l : BitVec 128} {rks : List (BitVec 128)} {alg : Algorithm} {kw : List (BitVec 32)}
   (henc : ∀ c, low.x86_64.aes_gcm.encrypt c f rks l = ok (aesEncrypt alg kw c))
 include henc
 
-theorem by8_loop_eq (ENC : Bool) (H : P) (t : low.x86_64.ghash.Clmul) (ht : TableFor H t) (icb : Quad32) :
-    ∀ (chunks : List (List U8)), (∀ c ∈ chunks, c.length = 128) → ∀ (i : Nat) (current : BitVec 128),
-      low.x86_64.aes_gcm.by8_loop ENC t f rks l chunks (swap (inc32 icb i)) current =
+theorem by8_loop_eq (icb : Quad32) :
+    ∀ (chunks : List (List U8)), (∀ c ∈ chunks, c.length = 128) → ∀ i : Nat,
+      low.x86_64.aes_gcm.by8_loop f rks l chunks (swap (inc32 icb i)) =
         ok (swap (inc32 icb (i + 8 * chunks.length)),
-          (chunksOf 8 (if ENC then gctrEncryptRecursive icb alg kw (blocksAll chunks) i else blocksAll chunks)).foldl
-            (hashChunk t) current,
           (gctrEncryptRecursive icb alg kw (blocksAll chunks) i).flatMap low.x86_64.aes_gcm.bytes)
-  | [], _, i, current => by simp [low.x86_64.aes_gcm.by8_loop, blocksAll, gctrEncryptRecursive, chunksOf]
-  | c :: cs, hc, i, current => by
-    have hc0 : c.length = 128 := hc c (by simp)
-    have hcs : ∀ c ∈ cs, c.length = 128 := fun c h => hc c (by simp [h])
+  | [], _, i => by simp [low.x86_64.aes_gcm.by8_loop, blocksAll, gctrEncryptRecursive]
+  | c :: cs, hc, i => by
     have hp : ((chunksOf 16 c).map loadBytes).length = 8 := by
-      rw [List.length_map, chunksOf_length, hc0]
-    have hs8 : (if ENC then gctrEncryptRecursive icb alg kw ((chunksOf 16 c).map loadBytes) i
-        else (chunksOf 16 c).map loadBytes).length = 8 := by
-      cases ENC <;> simp only [Bool.false_eq_true, ite_false, ite_true, length_gctr, hp]
-    rw [low.x86_64.aes_gcm.by8_loop]
-    simp only [ctr_blocks_eq henc, bind_ok, uncurry_apply_pair, hp, low.x86_64.aes_gcm.BYTESWAP,
-      shuffle_byteswap, core.core_arch.x86.sse2._mm_xor_si128, mul8_hash H t ht current _ hs8,
-      by8_loop_eq ENC H t ht icb cs hcs (i + 8)]
+      rw [List.length_map, chunksOf_length, hc c (by simp)]
     have hb : blocksAll (c :: cs) = (chunksOf 16 c).map loadBytes ++ blocksAll cs := by
       rw [blocksAll, List.flatMap_cons, ← blocksAll]
-    have hhash : (if ENC then gctrEncryptRecursive icb alg kw (blocksAll (c :: cs)) i else blocksAll (c :: cs)) =
-        (if ENC then gctrEncryptRecursive icb alg kw ((chunksOf 16 c).map loadBytes) i
-          else (chunksOf 16 c).map loadBytes) ++
-        (if ENC then gctrEncryptRecursive icb alg kw (blocksAll cs) (i + 8) else blocksAll cs) := by
-      rw [hb]; cases ENC <;> simp only [Bool.false_eq_true, ite_false, ite_true, gctr_append, hp]
-    rw [hhash, chunksOf_append (by omega) 1 _ _ (by rw [hs8]), chunksOf_self _ (by omega) hs8,
-      List.singleton_append, List.foldl_cons, hb, gctr_append, hp, List.flatMap_append, List.length_cons,
+    rw [low.x86_64.aes_gcm.by8_loop]
+    simp only [ctr_blocks_eq henc, bind_ok, uncurry_apply_pair, hp,
+      by8_loop_eq icb cs (fun c h => hc c (by simp [h])) (i + 8)]
+    rw [hb, gctr_append, hp, List.flatMap_append, List.length_cons,
       show i + 8 + 8 * cs.length = i + 8 * (cs.length + 1) by ring]
 
 end loop
 
 /-! ## Bytes and blocks -/
-
-/-- A GHASH table whose hashing is `Clmul::add` with `t`. -/
-def ClmulOf (g : low.x86_64.ghash.GhashTable) (t : low.x86_64.ghash.Clmul) : Prop :=
-  g = .Clmul ⟨t⟩ ∨ (∃ a, g = .Avx ⟨t⟩ a) ∨ ∃ a b, g = .VaesAvx2 a b ∧ a.lowPowers = t
-
-theorem addBytes_clmul (g : low.x86_64.ghash.Ghash) (t : low.x86_64.ghash.Clmul) (hg : ClmulOf g.table t)
-    (bytes : List U8) :
-    low.x86_64.ghash.Ghash.addBytes g bytes =
-      (do
-        let current ← low.x86_64.ghash.Clmul.add t bytes g.current
-        ok { g with current }) := by
-  obtain ⟨tb, cur⟩ := g
-  simp only at hg
-  rcases hg with rfl | ⟨a, rfl⟩ | ⟨a, b, rfl, rfl⟩
-  · rfl
-  · rfl
-  · simp only [low.x86_64.ghash.Ghash.addBytes]
 
 theorem length_bytes (q : BitVec 128) : (low.x86_64.aes_gcm.bytes q).length = 16 := by
   simp [low.x86_64.aes_gcm.bytes, storeBytes, leQuad32ToBytes]
@@ -300,13 +203,6 @@ theorem chunksRest_flatMap_bytes (qs : List (BitVec 128)) :
     chunksRest 16 (qs.flatMap low.x86_64.aes_gcm.bytes) = [] :=
   List.eq_nil_of_length_eq_zero (by rw [chunksRest_length, length_flatMap_bytes]; omega)
 
-theorem padBlocks_append (a b : List U8) (ha : a.length % 16 = 0) :
-    padBlocks (a ++ b) = padBlocks a ++ padBlocks b := by
-  have hj : a.length = 16 * (a.length / 16) := by omega
-  have hr : chunksRest 16 a = [] := List.eq_nil_of_length_eq_zero (by rw [chunksRest_length]; omega)
-  rw [padBlocks, padBlocks, padBlocks, chunksOf_append (by omega) _ _ _ hj, chunksRest_append (by omega) _ _ _ hj,
-    hr, ite_eq_left rfl, List.append_nil, List.map_append, List.append_assoc]
-
 theorem padBlocks_flatMap_bytes (qs : List (BitVec 128)) :
     padBlocks (qs.flatMap low.x86_64.aes_gcm.bytes) = qs.map reverseBytesQuad32 := by
   rw [padBlocks, chunksOf_flatMap_bytes, chunksRest_flatMap_bytes, ite_eq_left rfl, List.append_nil, List.map_map]
@@ -317,14 +213,6 @@ theorem blocks_split (b : List U8) :
     (chunksOf 16 b).map loadBytes =
       blocksAll (chunksOf 128 b) ++ (chunksOf 16 (chunksRest 128 b)).map loadBytes := by
   rw [(chunks_128 b).1, List.map_append, List.map_flatMap, blocksAll]
-
-theorem padBlocks_head (b : List U8) :
-    (chunksOf 128 b).flatMap padBlocks = (blocksAll (chunksOf 128 b)).map reverseBytesQuad32 := by
-  rw [blocksAll, List.map_flatMap]
-  apply List.flatMap_congr
-  intro c hc
-  rw [padBlocks_128 c (chunksOf_length_mem hc), List.map_map]
-  rfl
 
 /-! ## GCTR on the whole input -/
 
@@ -371,91 +259,46 @@ theorem by8_out (icb : Quad32) (alg : Algorithm) (kw : List (BitVec 32)) (b : Li
 
 /-! ## `by8` -/
 
-/-- A GHASH table whose `Ghash::add` hashes as GHASH with the key `H`. -/
-def GhashOf (H : P) (tb : low.x86_64.ghash.GhashTable) : Prop :=
-  ∀ (c : BitVec 128) (b : List U8), ∃ y, low.x86_64.ghash.Ghash.addBytes ⟨tb, c⟩ b = ok ⟨tb, y⟩ ∧
-    toPoly y = ghashPoly H (toPoly c) ((padBlocks b).map toPoly)
-
-theorem ClmulOf.ghashOf {H : P} (hH : Small H) {tb : low.x86_64.ghash.GhashTable}
-    {t : low.x86_64.ghash.Clmul} (ht : TableFor H t) (hg : ClmulOf tb t) : GhashOf H tb := fun c b => by
-  obtain ⟨y, hy, hyp⟩ := clmul_add_spec H hH t ht b c
-  exact ⟨y, by rw [addBytes_clmul ⟨tb, c⟩ t hg, hy, bind_ok], hyp⟩
-
-/-- `by8`, for any table whose hashing is GHASH with `H`: Vale's GCTR from the
-counter after `j0`, and GHASH over the AAD's and the ciphertext's padded blocks. -/
-theorem by8_spec_of (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (H : P) (hH : Small H) (t : low.x86_64.ghash.Clmul) (ht : TableFor H t)
-    (ghash : low.x86_64.ghash.Ghash) (hgh : GhashOf H ghash.table) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
-    (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) :
-    ∃ g out, low.x86_64.aes_gcm.by8 ENC hk t ghash y0 aad inout = ok (g, out) ∧ g.table = ghash.table ∧
-      out.val.map (·.bv) = gctrEncrypt (inc32 j0 1) (inout.val.map (·.bv)) alg kw ∧
-      toPoly g.current = ghashPoly H (toPoly ghash.current)
-        ((padBlocks aad.val ++ padBlocks (if ENC then out.val else inout.val)).map toPoly) := by
-  choose F hF hFp using fun b c => hgh c b
-  have hadd : ∀ c b, low.x86_64.ghash.Ghash.addBytes { ghash with current := c } b =
-      ok { ghash with current := F b c } := fun c b => hF b c
-  have hadd0 : ∀ b, low.x86_64.ghash.Ghash.addBytes ghash b = ok { ghash with current := F b ghash.current } :=
-    fun b => hadd ghash.current b
+/-- `by8`, for any table: Vale's GCTR from the counter after `j0`, and GHASH
+over the AAD's and the ciphertext's padded blocks. -/
+theorem by8_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (hkey : HwKeyIs alg kw hk) {H : P} (ghash : low.x86_64.ghash.Ghash) (hg : Hashes H ghash.table) (j0 : Quad32)
+    (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
+    (haad : aad.length < 2 ^ 63) (hin : inout.length < 2 ^ 63) :
+    low.x86_64.aes_gcm.by8 ENC hk ghash y0 aad inout ⦃ r => r.1.table = ghash.table ∧
+      bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
+      r.1.poly = ghashPoly H ghash.poly
+        ((padBlocks aad.val ++ padBlocks (if ENC then r.2.val else inout.val)).map toPoly) ⦄ := by
   obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.splitKeys = r := ⟨_, rfl⟩
   have henc : ∀ c, low.x86_64.aes_gcm.encrypt c f rks l = ok (aesEncrypt alg kw c) := by
     intro c; have := encrypt_eq hk alg kw hkey c; rw [hrk] at this; exact this
   have hcn : low.x86_64.aes_gcm.Counter.new y0 = ok (swap (inc32 (inc32 j0 1) 0)) := by
     rw [inc32_zero]; exact counter_new j0 y0 hy
-  have hch : ∀ c ∈ chunksOf 128 inout.val, c.length = 128 := fun c h => chunksOf_length_mem h
-  have hlen_out : ∀ x : BitVec 128,
-      ((gctrEncryptRecursive (inc32 j0 1) alg kw (blocksAll (chunksOf 128 inout.val)) 0).flatMap
-          low.x86_64.aes_gcm.bytes ++
-        ((gctrEncryptRecursive (inc32 j0 1) alg kw
-            ((chunksOf 16 (chunksRest 128 inout.val)).map loadBytes)
-            (0 + 8 * (chunksOf 128 inout.val).length)).flatMap low.x86_64.aes_gcm.bytes ++
-          if (chunksRest 16 (chunksRest 128 inout.val)).isEmpty = true then []
-          else List.take (chunksRest 16 (chunksRest 128 inout.val)).length (low.x86_64.aes_gcm.bytes x))).length =
-        inout.val.length := by
-    intro x
-    have h1 := chunksRest_length 16 (chunksRest 128 inout.val)
-    have h2 := chunksRest_length 128 inout.val
-    have h3 := chunksOf_length 16 (chunksRest 128 inout.val)
-    have h4 := chunksOf_length 128 inout.val
-    have hl : (if (chunksRest 16 (chunksRest 128 inout.val)).isEmpty = true then []
-        else List.take (chunksRest 16 (chunksRest 128 inout.val)).length (low.x86_64.aes_gcm.bytes x)).length =
-        (chunksRest 16 (chunksRest 128 inout.val)).length := by
-      split
-      · rename_i he; simp only [List.isEmpty_iff] at he; rw [he]
-      · rw [List.length_take, length_bytes]; omega
-    rw [List.length_append, List.length_append, hl, length_flatMap_bytes, length_flatMap_bytes, length_gctr,
-      length_gctr, length_blocksAll _ hch, List.length_map]
-    omega
+  have hout := by8_out (inc32 j0 1) alg kw inout.val
+  have hlen := (List.length_map fun x : U8 => x.bv).symm.trans (congrArg List.length hout)
+  rw [length_gctrEncrypt, List.length_map fun x : U8 => x.bv] at hlen
   unfold low.x86_64.aes_gcm.by8
-  cases ENC <;>
-  simp only [hadd0, hadd, bind_ok, uncurry_apply_pair, readKeys_eq, hrk, hcn, by8_loop_eq henc _ H t ht _ _ hch,
-    ctr_blocks_eq henc, ctr_block_eq henc, ite_ok, Bool.false_eq_true, ite_false, ite_true] <;>
-  rw [dite_eq_left (by rw [hlen_out]; exact inout.property)] <;>
-  refine ⟨_, _, rfl, rfl, ?_, ?_⟩
-  · rw [Slice.from_val]; exact by8_out (inc32 j0 1) alg kw inout.val
-  · dsimp only
-    rw [hFp, hashChunks_spec H hH t ht _ _ _ (length_blocksAll _ hch), hFp, List.map_append, ghashPoly_append,
-      padBlocks_split inout.val, List.map_append, ghashPoly_append, padBlocks_head, List.map_map]
-  · rw [Slice.from_val]; exact by8_out (inc32 j0 1) alg kw inout.val
-  · dsimp only
-    rw [Slice.from_val, hFp, hashChunks_spec H hH t ht _ _ _ (by rw [length_gctr, length_blocksAll _ hch]), hFp,
-      padBlocks_append ((gctrEncryptRecursive (inc32 j0 1) alg kw (blocksAll (chunksOf 128 inout.val)) 0).flatMap
-        low.x86_64.aes_gcm.bytes) _ (by rw [length_flatMap_bytes]; omega),
-      padBlocks_append ((gctrEncryptRecursive (inc32 j0 1) alg kw
-        ((chunksOf 16 (chunksRest 128 inout.val)).map loadBytes)
-        (0 + 8 * (chunksOf 128 inout.val).length)).flatMap low.x86_64.aes_gcm.bytes) _
-        (by rw [length_flatMap_bytes]; omega)]
-    simp only [padBlocks_flatMap_bytes, List.map_append, ghashPoly_append, List.map_map]
-
-/-- `by8`: Vale's GCTR from the counter after `j0`, and GHASH over the AAD's
-and the ciphertext's padded blocks. -/
-theorem by8_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (H : P) (hH : Small H) (t : low.x86_64.ghash.Clmul) (ht : TableFor H t)
-    (ghash : low.x86_64.ghash.Ghash) (hg : ClmulOf ghash.table t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
-    (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) :
-    ∃ g out, low.x86_64.aes_gcm.by8 ENC hk t ghash y0 aad inout = ok (g, out) ∧ g.table = ghash.table ∧
-      out.val.map (·.bv) = gctrEncrypt (inc32 j0 1) (inout.val.map (·.bv)) alg kw ∧
-      toPoly g.current = ghashPoly H (toPoly ghash.current)
-        ((padBlocks aad.val ++ padBlocks (if ENC then out.val else inout.val)).map toPoly) :=
-  by8_spec_of ENC hk alg kw hkey H hH t ht ghash (hg.ghashOf hH ht) j0 y0 hy aad inout
+  apply WP.spec_bind (hg.add ghash rfl aad haad)
+  rintro g1 ⟨t1, h1⟩
+  have before : (if ENC then ok g1 else low.x86_64.ghash.Ghash.add g1 inout) ⦃ g2 => g2.table = ghash.table ∧
+      g2.poly = ghashPoly H g1.poly (if ENC then [] else (padBlocks inout.val).map toPoly) ⦄ := by
+    cases ENC
+    · exact hg.add g1 t1 inout hin
+    · exact (WP.spec_ok _).2 ⟨t1, (ghashPoly_nil _ _).symm⟩
+  apply WP.spec_bind before
+  rintro g2 ⟨t2, h2⟩
+  simp only [bind_ok, uncurry_apply_pair, readKeys_eq, hrk, hcn,
+    by8_loop_eq henc _ _ fun c h => chunksOf_length_mem h, ctr_blocks_eq henc, ctr_block_eq henc, ite_ok]
+  rw [dite_eq_left (by rw [hlen]; exact inout.property)]
+  cases ENC
+  · rw [ite_eq_right (by decide), bind_ok]
+    refine (WP.spec_ok _).2 ⟨t2, by rw [Slice.from_val]; exact hout, ?_⟩
+    rw [h2, h1, List.map_append, ghashPoly_append]
+    rfl
+  · apply WP.spec_bind (hg.add g2 t2 _ (by rw [Slice.length, Slice.from_val, hlen]; exact hin))
+    rintro g3 ⟨t3, h3⟩
+    refine (WP.spec_ok _).2 ⟨t3, by rw [Slice.from_val]; exact hout, ?_⟩
+    rw [h3, h2, h1, List.map_append, ghashPoly_append]
+    rfl
 
 end rind.x86_64

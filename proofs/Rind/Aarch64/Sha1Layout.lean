@@ -6,8 +6,9 @@ public import Rind.Aarch64.SailLayout
 /-!
 # Words of aws-lc's SHA-1 routines
 
-The calling rule reads this module, so it holds the release words without
-importing any proof. `Sha1NohwCheck.lean` and `Sha1HwCheck.lean` compare the
+What the proofs name. The calling rule trusts `Release/Sha1.lean` instead, and
+the kernel proves these words equal to those (`nohw_released`, `hw_released` in
+`Sha1Sail.lean`). `Sha1NohwCheck.lean` and `Sha1HwCheck.lean` compare the
 words, relocations and table with the symbols extracted from the AArch64
 release library.
 -/

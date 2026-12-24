@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Hold proofs/Rind/X86_64/Release to the release build's x86_64 code.
+
+Usage: admin/kraken-objects check|write <admin/prove's rind-isa/got>
+
+Kraken, the audited x86_64 model, runs assembly and has no decoder. So each
+module lists a routine's instructions beside their bytes, as GNU objdump reads
+them, and Kraken's parser reads that text when Lean builds the module. No proof
+relates the two columns: that step is objdump's, this script's and the parser's.
+
+`check` writes each module again from the build and compares it. It refuses code
+objdump does not read whole, a relocation other than an operand's reference to
+a static, and a branch out of the routine or into an instruction.
+"""
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from typing import NamedTuple
+
+ROOT = Path(__file__).resolve().parent.parent
+RELEASE = ROOT / "proofs/Rind/X86_64/Release"
+# Each module and the function or inline block it holds.
+ROUTINES = {
+    "Sha256Shaext": "rind::low::x86_64::sha256::sha256_compress_blocks_shaext",
+    "Sha512Nohw": "rind::low::x86_64::sha512::sha512_block_data_order_nohw",
+}
+# Elaboration takes time quadratic in a list's length.
+CHUNK = 64
+
+
+class Refusal(Exception):
+    pass
+
+
+class Object(NamedTuple):
+    code: bytes
+    relocs: dict  # offset -> (static, addend)
+    statics: dict  # static -> bytes
+
+
+def need(ok, why):
+    if not ok:
+        raise Refusal(why)
+
+
+def load(text, path):
+    """The function or block `path` in what `rind_isa` prints of the release build."""
+    lines = [line.split() for line in text.splitlines()]
+    starts = [i for i, line in enumerate(lines) if line in (["function", path], ["block", path])]
+    need(len(starts) == 1, f"{path}: {len(starts)} functions, not one")
+    code, relocs, statics = b"", {}, {}
+    for kind, *rest in lines[starts[0] + 1:]:
+        if kind in ("function", "block", "part", "align", "inline"):
+            break
+        if kind == "text":
+            [at, data] = rest
+            need(int(at, 16) == len(code), f"{path}: text at {at} after {len(code):#x} bytes")
+            code += bytes.fromhex(data)
+        elif kind == "reloc":
+            [at, how, target] = rest
+            name = re.fullmatch(r"(\w+)([-+]0x[0-9a-f]+)?", target)
+            need(how == "R_X86_64_PC32" and name, f"{path}: relocation {how} {target}")
+            need(int(at) not in relocs, f"{path}: two relocations at {at}")
+            relocs[int(at)] = name[1], int(name[2] or "0", 16)
+        elif kind == "static":
+            [name, item, data] = rest
+            need(item == f"{path.rpartition('::')[0]}::{name}", f"{path}: static {name} is {item}")
+            need(name not in statics, f"{path}: two statics {name}")
+            statics[name] = bytes.fromhex(data)
+        else:
+            raise Refusal(f"{path}: unknown line {kind}")
+    need(code, f"{path}: no code")
+    need({name for name, _ in relocs.values()} == set(statics), f"{path}: relocations and statics differ")
+    if lines[starts[0]][0] == "block":
+        need(not relocs, f"{path}: a relocation in a block")
+        # Registers bring a block its statics, so the build's listing has its module's apart.
+        for kind, *rest in lines:
+            if kind == "inline" and rest[0].rpartition("::")[0] == path.rpartition("::")[0]:
+                name = rest[0].rpartition("::")[2]
+                need(name not in statics, f"{path}: two of its module's statics are {name}")
+                statics[name] = bytes.fromhex(rest[1])
+    return Object(code, relocs, statics)
+
+
+def disassemble(code):
+    """GNU objdump's reading of the code. `rind_isa` prints it before linking."""
+    with tempfile.NamedTemporaryFile() as file:
+        file.write(code)
+        file.flush()
+        return subprocess.run(
+            ["objdump", "-D", "-z", "-b", "binary", "-m", "i386:x86-64", "--insn-width=16", file.name],
+            check=True, capture_output=True, text=True,
+        ).stdout
+
+
+def instructions(listing, obj):
+    """Each instruction's bytes and Kraken's spelling of it, after its label if a branch goes there."""
+    rows, at = [], 0
+    for line in listing.splitlines():
+        if not re.match(r"\s*[0-9a-f]+:\t", line):
+            continue
+        fields = line.split("\t")
+        need(len(fields) == 3, f"no instruction in {line!r}")
+        data = bytes.fromhex(fields[1])
+        need(int(fields[0].strip()[:-1], 16) == at, f"{line!r} does not start at {at:#x}")
+        rows.append((at, data, re.sub(r"\s+", " ", fields[2].split("#")[0]).strip()))
+        at += len(data)
+    need(b"".join(data for _, data, _ in rows) == obj.code, "the listing is not the code")
+
+    relocs, targets, out = dict(obj.relocs), set(), []
+    for at, data, text in rows:
+        need("(bad)" not in text, f"no instruction at {at:#x}")
+        if branch := re.fullmatch(r"(j[a-z]+) 0x([0-9a-f]+)", text):
+            targets.add(int(branch[2], 16))
+            text = f"{branch[1]} .L{branch[2]}"
+        elif text in ("ret", "repz ret"):
+            text = "retq"
+        elif re.fullmatch(r"nop|xchg %ax,%ax|(data16 |cs )*nop[wl] (0x0)?\([%a-z,0-9]+\)", text):
+            text = f"nop {len(data)}"
+        else:
+            need(not re.match(r"j|call|loop|xbegin", text), f"{text!r} at {at:#x} leaves the routine")
+        here = [offset for offset in relocs if at <= offset < at + len(data)]
+        need(len(here) == text.count("(%rip)") <= 1, f"{text!r} at {at:#x} has {len(here)} relocations")
+        for offset in here:
+            name, addend = relocs.pop(offset)
+            end = at + len(data)
+            need(offset + 4 <= end and data[offset - at:][:4] == bytes(4) and " 0x0(%rip)" in text.replace(",", " "),
+                 f"{text!r} at {at:#x} already has a displacement")
+            # The field holds the static plus the addend, from the instruction's end.
+            start = addend + end - offset
+            text = text.replace("0x0(%rip)", f"{name}{f'{start:+d}' if start else ''}(%rip)")
+        out.append((at, data, text))
+    need(not relocs, f"relocations outside an instruction: {relocs}")
+    need(targets <= {at for at, _, _ in out}, "a branch goes into an instruction or out of the routine")
+    return [(f".L{at:x}" if at in targets else None, data, text) for at, data, text in out]
+
+
+def words(data):
+    need(len(data) % 8 == 0, "a static is not whole 64-bit words")
+    return [int.from_bytes(data[i:i + 8], "little") for i in range(0, len(data), 8)]
+
+
+def module(name, path, obj, listing):
+    """The Lean module that holds the routine."""
+    lines = []
+    for label, data, text in instructions(listing, obj):
+        if label:
+            lines.append(f"⟨0, 0, ⸨dir| {label}: ⸩⟩")
+        lines.append(f"⟨{len(data)}, 0x{data.hex()}, ⸨dir| {text} ⸩⟩")
+    chunks = [lines[i:i + CHUNK] for i in range(0, len(lines), CHUNK)]
+    out = [f"""module
+-- Generated by admin/kraken-objects from the release build of {path}.
+import Kraken.X64.Parser
+public import Rind.X86_64.Kraken.Call
+@[expose] public section
+
+namespace rind.x86_64.kraken.{name}
+"""]
+    for static, data in obj.statics.items():
+        rows = words(data)
+        body = ",\n  ".join(", ".join(f"0x{w:016x}" for w in rows[i:i + 4]) for i in range(0, len(rows), 4))
+        out.append(f"/-- The static's little-endian words. -/\ndef {static} : List (BitVec 64) := [\n  {body}]\n"
+                   f"@[simp] theorem {static}_length : {static}.length = {len(rows)} := rfl\n")
+    for i, chunk in enumerate(chunks):
+        out.append(f"def c{i} : List Line := [\n  " + ",\n  ".join(chunk) + "]\n")
+    out.append("/-- Each instruction's size, bytes and assembly, and a label at each branch target. -/\n"
+               f"def code : List Line := {' ++ '.join(f'c{i}' for i in range(len(chunks)))}\n")
+    out.append(f"end rind.x86_64.kraken.{name}\n")
+    return "\n".join(out)
+
+
+def main(mode, build):
+    text = Path(build).read_text()
+    wanted = {RELEASE / f"{name}.lean": module(name, path, obj, disassemble(obj.code))
+              for name, path in ROUTINES.items() for obj in [load(text, path)]}
+    if mode == "write":
+        RELEASE.mkdir(exist_ok=True)
+        for path, want in wanted.items():
+            path.write_text(want)
+        return
+    # A folder is an entry too, so nothing hides in one.
+    others = set(RELEASE.glob("*")) ^ set(wanted)
+    need(not others, f"not one module per routine in {RELEASE.relative_to(ROOT)}: {sorted(p.name for p in others)}")
+    for path, want in wanted.items():
+        need(path.read_text() == want, f"{path.relative_to(ROOT)} is not the release build: run `just prove isa`, "
+                                       f"then admin/kraken-objects write {build}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] not in ("check", "write"):
+        sys.exit(__doc__)
+    try:
+        main(*sys.argv[1:])
+    except Refusal as e:
+        sys.exit(f"admin/kraken-objects: {e}")

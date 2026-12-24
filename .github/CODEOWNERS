@@ -22,7 +22,9 @@
 /admin/hol_replays.py               @kixelated
 /admin/lean_source.py               @kixelated
 /admin/proof-quotes                 @kixelated
+/admin/kraken-objects               @kixelated
 /admin/ledger                       @kixelated
+/admin/foundation_sources.py        @kixelated
 /admin/bench-report                 @kixelated
 
 # The marks and their evidence.

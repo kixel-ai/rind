@@ -115,7 +115,7 @@ module ledger \
 module ledger-test \
     tools='python3 git' check
 module prove-test \
-    tools='python3 git flock' check
+    tools='python3 git flock curl' check
 module versions tools='cargo jq' check
 module license \
     tools='cargo cmp find grep jq python3' check fix
@@ -708,6 +708,7 @@ step() {
             run python3 admin/vg-bridges-test
             run python3 admin/memory-budget-test
             run python3 admin/external-kernels-test
+            run python3 admin/kraken-objects-test
             run python3 admin/dalek-test
             run python3 admin/prove-fork-dependents-test
             ;;

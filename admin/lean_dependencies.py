@@ -26,6 +26,7 @@ from lean_foundations import (
     lean_path,
     lineages,
     of_environment,
+    pinned_upstream,
     quoted_axioms,
     reviewed_modules,
     signature,
@@ -143,6 +144,11 @@ def excluded(module):
     return unaudited_reason(f"proofs/{source_file(module)}")
 
 
+def upstream(module):
+    """Whether `module` is one of the libraries Lake pins that need no signature."""
+    return module[0] in UPSTREAM or module[0] in pinned_upstream()
+
+
 def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
     """Whether an axiom, or a definition a statement rests on, is audited."""
     if kind == "axiom":
@@ -152,7 +158,7 @@ def trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms):
         # type, and admin/check-bv-lrat the certificate it names.
         return True
     if kind == "definition":
-        return module[0] in UPSTREAM or (module in reviewed_modules and not excluded(module))
+        return upstream(module) or (module in reviewed_modules and not excluded(module))
     raise ValueError(f"unknown declaration kind {kind}")
 
 
@@ -258,7 +264,7 @@ class Graph:
                     deps.update(types, () if kind == "theorem" else bodies)
                 for dep in deps - found:
                     owners = [owner for owner, *_ in self.declarations[dep]]
-                    if not any(owner[0] in UPSTREAM or translated(owner) for owner in owners):
+                    if not any(upstream(owner) or translated(owner) for owner in owners):
                         found.add(dep)
                         todo.append(dep)
             self.closures[name] = found
@@ -346,7 +352,7 @@ class Graph:
             todo.extend(self.successors(name, stated))
             for owner, kind, _, _ in self.declarations[name]:
                 if (kind == "axiom" and name not in STANDARD) or (kind == "definition" and stated):
-                    if not (owner[0] in UPSTREAM or translated(owner) or format_name(owner) in VENDORED_UPSTREAM):
+                    if not (upstream(owner) or translated(owner) or format_name(owner) in VENDORED_UPSTREAM):
                         if name not in self.contents:
                             raise ValueError(f"the replay describes no {format_name(name)}, which {format_name(root)} rests on")
                         key, record = self.record(self.unit(name))
@@ -985,7 +991,7 @@ INPUT_PATHSPECS = (
     "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
     "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/s2n_fork.py", "admin/proof-quotes",
     "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
-    "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
+    "admin/wrapper-abi", "admin/drop-glue*", "admin/kraken-objects", "admin/linked-words", "admin/aarch64-words", "admin/dalek-closure", "admin/vg-*",
     "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     *(f":(exclude){doc}" for doc in PROOF_DOCS),
 )

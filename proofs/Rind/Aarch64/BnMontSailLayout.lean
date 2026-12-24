@@ -19,12 +19,12 @@ def location (p : Addr) (s : State) : Option Label → Addr
   | none => s.vg.gpr .x30
 
 /-- From every loaded machine related to `s` at `l`, the machine's own run
-returns to the entry link in a machine related to `u`. The model trace
-stays unused: `SailCT` states leakage over the Sail runs themselves. -/
+returns to the entry link in a machine related to `u` with x18 unchanged. The
+model trace stays unused: `SailCT` states leakage over the Sail runs themselves. -/
 def SailRun (l : Option Label) (s : State) (_ : List Leak) (u : State) : Prop :=
   ∀ {im : Image} {p : Addr} {a : Machine}, Loaded im p → a.pc = location p s l →
     RindRelated s a → s.vg.syms = im.symbols →
-    ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ x.pc = s.vg.gpr .x30
+    ∃ pcs x, im.Runs a pcs x ∧ RindRelated u x ∧ x.pc = s.vg.gpr .x30 ∧ x.x 18 = a.x 18
 
 /-- Loaded machines related to entries with equal public parts run to their
 own entry links, fetching the same PCs and appending the same data addresses. -/

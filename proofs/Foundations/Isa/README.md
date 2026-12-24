@@ -97,7 +97,7 @@ target and operand objdump and Kraken's parser read with `Text.link` at the
 addresses `ld` chose. It does so for each routine and for every callee's text
 its `Site` asks for, up to and including the return.
 
-Kraken has every form of 25 of the 100 x86_64 functions and blocks rind proves
+Kraken has every form of 25 of the 102 x86_64 functions and blocks rind proves
 over RindIsa. All 25 are bound, 6,185 instructions: both constant-time
 comparisons, both zeroing loops, the scalar Montgomery product, RSAZ's two
 radix conversions, the four-way Keccak permutation, the transposes that read
@@ -116,6 +116,42 @@ specifications also rest on the `bv_decide` certificates
 fifteen routines on none.
 [Sample](../../Rind/X86_64/Kraken/Sample.lean) binds one block through every
 part of the contract and shows broken texts and calls the checker refuses.
+
+## Calls from Rust
+
+[Call](../../Rind/X86_64/Kraken/Call.lean) is the trusted rule for a Rust
+function that calls a routine. A `Call` names the Rust computation, the routine's
+code in rind's release build and a generated `CallDesc`. `Sound` lets Rust
+conclude what every Kraken run of that code reaches at the return address, in
+any program that holds it, at any address and from any state the `CallDesc`
+allows. It names no RindIsa program, encoder or VG definition, and shares
+[CallBuffers](../../Rind/CallBuffers.lean) with aarch64's rule. Kraken has neither
+MXCSR nor opmask registers, which a call must keep, so the rule takes only
+instructions listed as changing neither.
+
+[Block](../../Rind/X86_64/Kraken/Block.lean) is the same rule for an inline
+`asm!` block. The compiler's code goes on after it, so it has no return address:
+it ends at the first instruction past the block, and keeps every general and
+vector register that its Rust operands do not list.
+
+[Release](../../Rind/X86_64/Release/) holds that code, each instruction beside its
+bytes, and the statics it loads. Kraken runs assembly and has no decoder, so Lean
+does not prove that the bytes are the instructions. `admin/kraken-objects` takes
+the release build's bytes, relocations and statics, has GNU objdump read the
+bytes, and writes the file, whose text Kraken's own parser reads when Lean builds
+it. On Linux x86_64 `admin/prove lean` writes it again and fails on any
+difference. That script, objdump and the parser are trusted for this step.
+
+[Calls](../../Rind/X86_64/Kraken/Calls.lean) is the kernel-checked side.
+`sound` turns a routine's `Returns` into the premise of `Sound`, given
+`binds`, a kernel-evaluated match of the release's code with the routine's linked
+text, and that the call's entry state meets the contract's precondition.
+`possible` proves that every call with a `CallDesc` has a program that holds the
+code, an entry state and a result, without which the rule would prove `False`.
+[Sha512Bridge](../../Rind/X86_64/Sha512Bridge.lean) is the first to use them.
+[Blocks](../../Rind/X86_64/Kraken/Blocks.lean) does the same for a block, from
+`Grounded` alone, for
+[Sha256ShaextBridge](../../Rind/X86_64/Sha256ShaextBridge.lean).
 
 ## Instruction families
 
@@ -218,12 +254,12 @@ Kraken choice. The path records the full address. Binding these steps
 into a text takes the table's contents from `Linkage.Holds`, and
 `Linkage.expose` maps the source's offset to the address.
 
-The corpus run covers 893,358 of 986,080 instructions through 24,657 distinct
-encodings, leaving 92,722 unproved. Of the covered instructions, 1,063 have a
+The corpus run covers 893,359 of 986,130 instructions through 24,610 distinct
+encodings, leaving 92,771 unproved. Of the covered instructions, 1,063 have a
 RIP-relative operand that requires a linked displacement, 386 of them symbol
 LEAs the assembler encodes, and 5,342 are table-image reads. Including the
 operand matrix and RIP-relative forms, objdump and Kraken's AT&T parser check
-175,143 rows.
+175,096 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths,
 32-bit LEA, the MUL and IMUL reads and the twenty-three non-symbol packed

@@ -50,7 +50,8 @@
   blocks. `Mul4xHead` proves the prologue and page walk, `Mul4xLoop` and
   `Mul4xOuter` prove the passes, and `Mul4xTailAsm` and `Mul4xFinal` cover
   subtraction and the constant-time copy.
-  `Rind/X86_64/RsaMont.lean` proves `mul4x_spec` from `mul4x_spec_generated`.
+  `Rind/X86_64/RsaMont.lean` proves `mul4x_spec` from `MontBridge.lean`'s
+  `mul4x_call_spec`.
 
 - `Rind/X86_64/Mulx4xProof.lean`: `bn_mulx4x_mont_correct`, the same of
   `low::x86_64::mont::bn_mulx4x_mont`, aws-lc's 4x Montgomery multiplication
@@ -62,7 +63,8 @@
   `Mulx4xLoop` and `Mulx4xPass` the passes, and `Mulx4xTail` and
   `Mulx4xFinal` the subtraction and the constant-time copy, over
   `Rind/MontSub.lean`'s selection.
-  `Rind/X86_64/RsaMont.lean` proves `mulx4x_spec` from `mulx4x_spec_generated`.
+  `Rind/X86_64/RsaMont.lean` proves `mulx4x_spec` from `MontBridge.lean`'s
+  `mulx4x_call_spec`.
 
 - `Rind/X86_64/Sqrx8xInternal.lean`: `bn_sqrx8x_mont_correct`, the same of
   the Montgomery square of `low::x86_64::mont::bn_sqrx8x_mont`, rind's copy
@@ -85,7 +87,8 @@
   `Sqrx8xMontHead`, `Sqrx8xMontTail`, `Sqrx8xMontFinal`, and
   `Sqrx8xMontProof` the routine around the call, its subtraction, and its
   constant-time copy.
-  `Rind/X86_64/RsaMont.lean` proves `sqrx8x_spec` from `sqrx8x_spec_generated`.
+  `Rind/X86_64/RsaMont.lean` proves `sqrx8x_spec` from `MontBridge.lean`'s
+  `sqrx8x_call_spec`.
 
 - `Rind/X86_64/Sqr8xInternal.lean`: `bn_sqr8x_mont_correct`, the same of
   `low::x86_64::mont::bn_sqr8x_mont`, rind's copy of aws-lc's `bn_sqr8x_mont`
@@ -105,7 +108,8 @@
   cross products, `Sqr8xShift*` their doubling and the squares' sum,
   `Sqr8xRed*` the reduction, and `Sqr8xMontTail` and `Sqr8xMontProof` the
   routine around the call.
-  `Rind/X86_64/RsaMont.lean` proves `sqr8x_spec` from `sqr8x_spec_generated`.
+  `Rind/X86_64/RsaMont.lean` proves `sqr8x_spec` from `MontBridge.lean`'s
+  `sqr8x_call_spec`.
 
 - `Rind/X86_64/Sha1Proof.lean`: `sha1.correct`, that
   `low::x86_64::sha1::sha1_block_data_order_nohw`, aws-lc's integer SHA-1
@@ -144,6 +148,26 @@
   the add of a block from any memory operand built on registers other than
   `r10`, which the add changes (`addAt_ok`), among them.
   No axiom restates it yet: the proofs of seal and open that inline it will.
+
+- `Rind/X86_64/HashBlocks.lean`: `hash_blocks_correct`, that
+  `low::x86_64::ghash::hash_blocks`, rind's PCLMULQDQ GHASH, run from a state
+  its `Pre n` holds of (the state's 16 bytes at `rdi`, writable; eight key
+  powers at `rsi`; and at `rdx` the `n` blocks, one or more, that `rcx`
+  counts, neither overlapping the state), folds the blocks into the state:
+  every group of up to eight is summed under descending powers and reduced
+  once, as a Horner rule over the blocks would (`GhashClmul.lean`). It
+  changes no other memory; its trace is a function of the three pointers and
+  `n` (`ConstantTime`); and some state meets `Pre n`. `HashBlocksLayout.lean`
+  reads the powers and blocks from memory, and `HashBlocksBridge.lean` turns
+  the call into `Clmul::ghash`'s contract.
+
+- `Rind/X86_64/KeyPowers.lean`: `key_powers_correct`, that
+  `low::x86_64::ghash::key_powers`, run from a state its `Pre` holds of (the
+  table's 128 bytes at `rdi`, writable), fills the rows before the last with
+  H^8 down to H^2, for the H in the last. Each power is one product of two
+  before it. It changes no other memory; its trace is a function of `rdi`
+  alone (`ConstantTime`); and some state meets `Pre`. `HashBlocksBridge.lean`
+  turns the call into `ClmulTable::new`'s contract.
 
 - `Rind/X86_64/GcmInitAvx2.lean`: `gcm_init_vpclmulqdq_avx2_correct`, that
   `low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2`, BoringSSL's key
