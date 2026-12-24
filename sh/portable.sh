@@ -13,13 +13,16 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The bench and fuzz crates compare against other libraries, not backends.
-packages=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
+# The bench and fuzz crates compare against other libraries, not backends,
+# so these are rind and its adapters (sh/crates.sh).
+list=$(sh/crates.sh)
+read -ra packages <<<"$list"
 
 # The explicit target keeps these builds apart from the host's, whose flags
 # differ.
 target=x86_64-unknown-linux-gnu
-export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=$(<sh/portable.rustflags)
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS
 cargo clippy -p rind-tests "${packages[@]}" --locked --target "$target" --all-targets -- --deny warnings
 
 # Optimised, as the armv7 run is, but keeping the checks a debug build has.

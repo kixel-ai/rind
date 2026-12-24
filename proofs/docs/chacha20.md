@@ -52,10 +52,13 @@ For incremental sealing, `chacha20_poly1305_sealer` in x86_64's
 from key expansion through any list of updates and finish against RFC 8439.
 A piece that would exceed 2^38 − 64 bytes leaves the state and input unchanged.
 Later pieces can still succeed. `ChaChaCursor` proves how the unused suffix of
-a keystream block joins the next piece. The quoted model in `ChaChaSealerModel`
-uses the translated `apply_keystream` at the corresponding counter for each
-cipher call, including block zero. It models the counter advance between calls
-from the quoted backend code. The proof uses the same `RunsCipher` assumptions
+a keystream block joins the next piece. Aeneas translates the sealer's
+`State::{new,update,finish}`, which take the key by argument. `cipher_last_spec`
+proves over that translation that a piece's last whole blocks and partial block,
+padded with zeros and encrypted in one call, give the same ciphertext and unused
+suffix as encrypting them block by block, and `cipher_spec_of` proves the counter
+advance between calls. `AeadDispatch` quotes only the key borrow around `State`.
+The proof uses the same `RunsCipher` assumptions
 as ChaCha20, including the Linux build for the SSSE3-only dispatch. Reachable
 ChaCha20 routines depend on unaudited VG models and proofs, so the ledger
 marks the composition assumed.
@@ -179,7 +182,7 @@ closed in `Rind/Aarch64/ChaCha20Audit.lean`:
 
 It rests on the theorems `vg_chacha20_init_spec`,
 `vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
-`Rind/Aarch64/VgChaCha20.lean`, which carry VG's checked executions (`StreamRuns`)
+`Rind/Aarch64/VgChaCha20.lean`, which carry VG's contracts on Arm's Sail model (`StreamRuns`)
 through `aapcs64_call.vgchacha20`. VG runs the whole request from 192 bytes with SVE2
 or 256 bytes with NEON alone. For shorter requests,
 `Rind/Aarch64/ChaCha20Scalar.lean` proves through Aeneas that cifra's

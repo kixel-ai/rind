@@ -1,4 +1,5 @@
 module
+public import ArmPilot.Address
 public import ArmPilot.Link
 import Std.Tactic.BVDecide
 
@@ -28,33 +29,6 @@ theorem adrOffset_layout (d : Reg) (name : String) (off o : Nat) :
          ⟨4 * (o+1), "R_AARCH64_ADD_ABS_LO12_NC", name, off⟩]) ∧
     (0x90000000 ||| d.index) < 2^32 ∧ (0x91000000 ||| d.index <<< 5 ||| d.index) < 2^32 :=
   ⟨rfl, (symbol_layout d name o).2.2⟩
-
-def page (p : VG.Addr) := p &&& ~~~4095
-def delta (pc p : VG.Addr) := (p >>> 12) - (pc >>> 12)
-
-/-- The linker inserts the low two and high nineteen bits of the signed
-page delta in ADRP and the unsigned byte offset in ADD. -/
-def adrpWord (d : Reg) (q : BitVec 21) : BitVec 32 :=
-  .ofNat 32 (0x90000000 ||| d.index) |||
-    (q.setWidth 32 <<< 29) ||| ((q.setWidth 32 >>> 2) <<< 5)
-
-def loWord (d : Reg) (v : BitVec 12) : BitVec 32 :=
-  .ofNat 32 (0x91000000 ||| d.index <<< 5 ||| d.index) ||| (v.setWidth 32 <<< 10)
-
-/-- ADR takes the signed byte offset from its own PC in ADRP's fields. -/
-def adrWord (d : Reg) (q : BitVec 21) : BitVec 32 :=
-  .ofNat 32 (0x10000000 ||| d.index) |||
-    ((q.setWidth 32 &&& 3) <<< 29) ||| ((q.setWidth 32 >>> 2) <<< 5)
-
-/-- The two words a linker leaves at `pc` to load `p` into `d`: ADRP with
-the signed page delta from its own PC and ADD with the low twelve bits, or
-NOP and ADR, to which lld relaxes such a pair by default when `p` is within
-ADR's signed 21-bit reach of the second word. -/
-inductive AddressWords (d : Reg) (pc p : VG.Addr) : BitVec 32 → BitVec 32 → Prop
-  | relocated : ((delta pc p).setWidth 21).signExtend 64 = delta pc p →
-      AddressWords d pc p (adrpWord d ((delta pc p).setWidth 21)) (loWord d (p.setWidth 12))
-  | relaxed : ((p - (pc + 4)).setWidth 21).signExtend 64 = p - (pc + 4) →
-      AddressWords d pc p 0xd503201f (adrWord d ((p - (pc + 4)).setWidth 21))
 
 private theorem adrp (d : Reg) (a : Machine) (p : VG.Addr)
     (fits : ((delta a.pc p).setWidth 21).signExtend 64 = delta a.pc p) :
@@ -107,19 +81,6 @@ private theorem low (d : Reg) (a : Machine) (v : BitVec 12) :
     execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, reg_nat, X_read, X_set, normal]
   rw [← plus]
   rfl
-
-/-! These names remain public for the SHA-1 routine proof, while the
-    generalized linker-pair proof below uses the shorter private helpers. -/
-theorem adrp_page (d : Reg) (a : Machine) (p : VG.Addr)
-    (fits : ((delta a.pc p).setWidth 21).signExtend 64 = delta a.pc p) :
-    step execute (adrpWord d ((delta a.pc p).setWidth 21)) a =
-      some { a.writeX d.index (page p) with pc := a.pc + 4 } :=
-  adrp d a p fits
-
-theorem add_low (d : Reg) (a : Machine) (v : BitVec 12) :
-    step execute (loWord d v) a =
-      some { a.writeX d.index (a.x d.index + v.setWidth 64) with pc := a.pc + 4 } :=
-  low d a v
 
 /-- Either pair leaves only `d = p` and the PC eight bytes on, with no
 data access. Only the PC of the middle state is observable. -/

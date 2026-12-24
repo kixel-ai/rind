@@ -222,19 +222,19 @@ theorem hw_key_schedule {alg : Algorithm} {kw : List (BitVec 32)} {hk : low.x86_
   cases hk with
   | Aes128 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_128 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_128 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwRounds] at hr
     refine ⟨⟨by simp [hwRoundKeys, hwRounds, hl, hr, nr], by simp [hwRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwRoundKeys, aesHwEncrypt_eq _ _ hl, hrk]; rfl
   | Aes192 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_192 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_192 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwRounds] at hr
     refine ⟨⟨by simp [hwRoundKeys, hwRounds, hl, hr, nr], by simp [hwRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwRoundKeys, aesHwEncrypt_eq _ _ hl, hrk]; rfl
   | Aes256 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_256 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_256 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwRounds] at hr
     refine ⟨⟨by simp [hwRoundKeys, hwRounds, hl, hr, nr], by simp [hwRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwRoundKeys, aesHwEncrypt_eq _ _ hl, hrk]; rfl
@@ -246,19 +246,19 @@ theorem hw_dec_key_schedule {alg : Algorithm} {kw : List (BitVec 32)} {hk : low.
   cases hk with
   | Aes128 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_128 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_128 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwDecRounds] at hr
     refine ⟨⟨by simp [hwDecRoundKeys, hwDecRounds, hl, hr, nr], by simp [hwDecRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwDecRoundKeys, aesHwDecrypt_eq _ _ hl, hrk]; rfl
   | Aes192 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_192 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_192 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwDecRounds] at hr
     refine ⟨⟨by simp [hwDecRoundKeys, hwDecRounds, hl, hr, nr], by simp [hwDecRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwDecRoundKeys, aesHwDecrypt_eq _ _ hl, hrk]; rfl
   | Aes256 k =>
     obtain ⟨rfl, hrk⟩ := h
-    have hl : k.round_keys.val.length = nr .AES_256 + 1 := k.round_keys.property
+    have hl : (k.round_keys.val.map decodeKeyBlock).length = nr .AES_256 + 1 := by rw [List.length_map]; exact k.round_keys.property
     simp only [hwDecRounds] at hr
     refine ⟨⟨by simp [hwDecRoundKeys, hwDecRounds, hl, hr, nr], by simp [hwDecRounds, hr, nr]⟩, fun b => ?_⟩
     rw [hwDecRoundKeys, aesHwDecrypt_eq _ _ hl, hrk]; rfl
@@ -457,7 +457,7 @@ theorem Ctr32Is.apply {T : Type} {inst : low.generic.ctr.Ctr32 T} {k : T}
   rw [be128_ctrBlock _ hnl, aesBlock, getElem!_bvs _ hj', ← hj j hj',
     getElem!_pos r.val j (by rw [hrl]; exact hj')]
 
-/-- CTR on a compact SSE2 schedule, including a partial final block. -/
+/-- CTR on a bitsliced schedule, including a partial final block. -/
 theorem nohw_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes_nohw.NohwKey)
     (hk : low.x86_64.aes_nohw.KeyIs alg (seqNat8ToSeqNat32LE key) k)
     (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
@@ -466,7 +466,7 @@ theorem nohw_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
   simp only [low.x86_64.aes_ctr.apply]
   apply Ctr32Is.apply (hobj := hobj)
-  exact fun iv bs hn _ => hk.ctr32 iv bs hn
+  exact fun iv bs _ _ => hk.ctr32 iv bs
 
 /-- `aes_ctr::apply` is SP 800-38A's CTR mode under the key, from the counter
 block of the nonce and the big-endian `counter`, counting in its last 32 bits. -/
@@ -552,7 +552,11 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
       have hschedule : vaesCbcSchedule hw =
           Rind.Spec.Cbc.invExpandKey (vaesCbcRounds hw) (VG.Spec.Aes.expandKey key) := by
         rw [hround, rind.vale.vg.invExpandKey_eq alg key hkey]
-        cases hw <;> rcases hwk with ⟨rfl, h⟩ <;> simp [vaesCbcSchedule, ← h, leSeqQuad32ToBytes]
+        have bytes_eq (b : Std.Array U8 16#usize) :
+            rind.spec.bvs b.val = leQuad32ToBytes (decodeKeyBlock b) :=
+          bvs_eq_of_load (a := b) rfl
+        cases hw <;> rcases hwk with ⟨rfl, h⟩ <;>
+          simp [vaesCbcSchedule, ← h, leSeqQuad32ToBytes, List.flatMap_map, bytes_eq]
       apply WP.spec_mono (vaes_cbc_decrypt_spec hw token iv blocks hn key hk' hround hschedule)
       intro r h
       have bytes (s : CbcBlocks) : (cbcBlockBytes s).flatten = s.val.flatMap (fun b => bvs b.val) := rfl

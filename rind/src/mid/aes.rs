@@ -157,7 +157,8 @@ impl Drop for AesCtr {
     }
 }
 
-impl low::Zeroable for AesCtr {}
+// SAFETY: an `AesKey`, which is `Zeroable`, and an integer.
+low::zeroable!(unsafe impl Zeroable for AesCtr);
 
 /// Fails with [`Error::WrongLength`] if `len` bytes need more blocks than
 /// remain from block `counter` before the 32-bit counter wraps.

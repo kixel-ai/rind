@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use alloc::boxed::Box;
-use core::mem::{size_of, size_of_val};
+use core::mem::{ManuallyDrop, MaybeUninit, size_of, size_of_val};
 
 use crate::low::zero_bytes;
 
@@ -15,12 +15,42 @@ pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
 
 /// Writes zeroes over the whole of the `v` value.
 pub(crate) fn zeroise_value<T: Zeroable>(v: &mut T) {
+    // Checks `T`'s `Zeroable` claim against its layout: the compiler refuses
+    // a constant that is not a valid value of its type.
+    const {
+        // SAFETY: `T: Zeroable` makes all-zero bytes a valid `T`.
+        ManuallyDrop::new(unsafe { MaybeUninit::<T>::zeroed().assume_init() })
+    };
     // SAFETY: as above, for the `size_of::<T>()` bytes of `v`.
     unsafe { zero_bytes((v as *mut T).cast(), size_of::<T>()) };
 }
 
-/// Marker trait for types who have valid all-bits-zero values.
-pub(crate) trait Zeroable {}
+/// Marker trait for types whose all-bits-zero value is valid, which a wipe
+/// leaves behind for the type's drop glue.
+///
+/// # Safety
+///
+/// All-zero bytes must be a valid value of the type: no field, such as a
+/// reference, a `Box`, or a `NonZero`, forbids zero, and an enum's variant at
+/// tag zero is itself valid at zero.
+pub(crate) unsafe trait Zeroable {}
+
+/// `unsafe impl Zeroable` for the layers that deny `unsafe_code`: the `unsafe`
+/// in its arguments, under a `SAFETY` comment, is the caller's claim that the
+/// type meets [`Zeroable`]'s contract.
+macro_rules! zeroable {
+    (unsafe impl $(<$($param:ident: $bound:path),+>)? Zeroable for $t:ty) => {
+        #[allow(unsafe_code, reason = "the caller's `unsafe` claims `Zeroable`'s contract")]
+        // SAFETY: the caller claims it.
+        unsafe impl $(<$($param: $bound),+>)? $crate::low::Zeroable for $t {}
+    };
+    (unsafe impl<const $n:ident: usize> Zeroable for $t:ty) => {
+        #[allow(unsafe_code, reason = "the caller's `unsafe` claims `Zeroable`'s contract")]
+        // SAFETY: the caller claims it.
+        unsafe impl<const $n: usize> $crate::low::Zeroable for $t {}
+    };
+}
+pub(crate) use zeroable;
 
 /// A `&'static T` that a wiped value may hold: all-bits-zero is `None`.
 ///
@@ -45,7 +75,9 @@ impl<T> Clone for ZeroableRef<T> {
 
 impl<T> Copy for ZeroableRef<T> {}
 
-impl<T> Zeroable for ZeroableRef<T> {}
+// SAFETY: `Option<&T>` is `None` at all-bits-zero, as the null pointer optimization
+// guarantees.
+unsafe impl<T> Zeroable for ZeroableRef<T> {}
 
 /// A `&'a T` that a wiped value may hold, as [`ZeroableRef`] for a borrow:
 /// all-bits-zero is `None`.
@@ -63,9 +95,9 @@ impl<'a, T> ZeroableBorrow<'a, T> {
     }
 }
 
-// `Option<&T>` is `None` at all-bits-zero, as the null pointer optimization
+// SAFETY: `Option<&T>` is `None` at all-bits-zero, as the null pointer optimization
 // guarantees.
-impl<T> Zeroable for ZeroableBorrow<'_, T> {}
+unsafe impl<T> Zeroable for ZeroableBorrow<'_, T> {}
 
 /// A `Box<T>` that a wiped value may hold: all-bits-zero is `None`.
 ///
@@ -89,28 +121,32 @@ impl<T> ZeroableBox<T> {
     }
 }
 
-// `Option<Box<T>>` is `None` at all-bits-zero, as the null pointer
+// SAFETY: `Option<Box<T>>` is `None` at all-bits-zero, as the null pointer
 // optimization guarantees.
-impl<T> Zeroable for ZeroableBox<T> {}
+unsafe impl<T> Zeroable for ZeroableBox<T> {}
 
-impl Zeroable for u8 {}
-impl Zeroable for i16 {}
-impl Zeroable for u32 {}
-impl Zeroable for u64 {}
-impl Zeroable for u128 {}
-impl Zeroable for usize {}
+// SAFETY: an integer.
+unsafe impl Zeroable for u8 {}
+// SAFETY: an integer.
+unsafe impl Zeroable for i16 {}
+// SAFETY: an integer.
+unsafe impl Zeroable for u32 {}
+// SAFETY: an integer.
+unsafe impl Zeroable for u64 {}
+// SAFETY: an integer.
+unsafe impl Zeroable for u128 {}
+// SAFETY: an integer.
+unsafe impl Zeroable for usize {}
 
 #[cfg(rind_backend = "x86_64")]
-impl Zeroable for core::arch::x86_64::__m128i {}
+// SAFETY: integer lanes.
+unsafe impl Zeroable for core::arch::x86_64::__m128i {}
 #[cfg(rind_backend = "x86_64")]
-impl Zeroable for core::arch::x86_64::__m256i {}
+// SAFETY: integer lanes.
+unsafe impl Zeroable for core::arch::x86_64::__m256i {}
 #[cfg(rind_backend = "x86_64")]
-impl Zeroable for core::arch::x86_64::__m512i {}
-
-#[cfg(rind_backend = "aarch64")]
-impl Zeroable for core::arch::aarch64::uint8x16_t {}
-#[cfg(rind_backend = "aarch64")]
-impl Zeroable for core::arch::aarch64::uint64x2_t {}
+// SAFETY: integer lanes.
+unsafe impl Zeroable for core::arch::x86_64::__m512i {}
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

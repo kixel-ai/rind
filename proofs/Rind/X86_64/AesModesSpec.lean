@@ -46,8 +46,8 @@ def HwSchedule (ks : List Quad32) (r : Nat) : Prop :=
 
 /-- The round keys an AES-NI decryption key holds, as its `AES_KEY` holds them. -/
 def hwDecRoundKeys : low.x86_64.aes.HwDecKey → List Quad32
-  | .Aes128 k => k.round_keys.val
-  | .Aes192 k => k.round_keys.val
-  | .Aes256 k => k.round_keys.val
+  | .Aes128 k => (k.round_keys.val.map decodeKeyBlock)
+  | .Aes192 k => (k.round_keys.val.map decodeKeyBlock)
+  | .Aes256 k => (k.round_keys.val.map decodeKeyBlock)
 
 end rind.x86_64

@@ -93,7 +93,7 @@ pub mod doc {
     pub use super::low::inline_assembly_safety;
 }
 
-/// Key agreement: X25519, X448, and ECDH on P-256, P-384, and P-521.
+/// Key agreement: X25519, and ECDH on P-256, P-384, and P-521.
 ///
 /// A shared secret is not uniformly random, so derive keys from it with a KDF
 /// such as [`hkdf`] rather than using its bytes directly.
@@ -129,7 +129,7 @@ pub mod doc {
 pub mod agreement {
     pub use crate::high::agreement::{
         Algorithm, ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, PublicKey, Scalar, SharedSecret,
-        X448, X25519,
+        X25519,
     };
 }
 
@@ -186,7 +186,7 @@ pub mod kem {
 }
 
 /// Hybrid public key encryption: [RFC 9180]'s base mode and secret export,
-/// over DHKEM with X25519, X448, P-256, P-384, and P-521, and [draft-ietf-hpke-pq]'s
+/// over DHKEM with X25519, P-256, P-384, and P-521, and [draft-ietf-hpke-pq]'s
 /// ML-KEM-512, ML-KEM-768, ML-KEM-1024, and MLKEM768-X25519 (X-Wing).
 ///
 /// A [`hpke::Sender`] encapsulates a fresh secret to a recipient's public
@@ -231,10 +231,10 @@ pub mod kem {
 pub mod hpke {
     pub use crate::high::hpke::{
         AES_128_GCM, AES_256_GCM, Aead, CHACHA20_POLY1305, DHKEM_P256_HKDF_SHA256,
-        DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X448_HKDF_SHA512,
-        DHKEM_X25519_HKDF_SHA256, EncapsulatedKey, Exporter, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512,
-        Kdf, Kem, ML_KEM_512, ML_KEM_768, ML_KEM_1024, MLKEM768_X25519, PrivateKey,
-        PrivateKeyBytes, PublicKey, Recipient, Sender, Suite,
+        DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X25519_HKDF_SHA256, EncapsulatedKey,
+        Exporter, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Kdf, Kem, ML_KEM_512, ML_KEM_768,
+        ML_KEM_1024, MLKEM768_X25519, PrivateKey, PrivateKeyBytes, PublicKey, Recipient, Sender,
+        Suite,
     };
 }
 
@@ -388,26 +388,6 @@ pub mod ecdsa {
 /// [RFC 8032]: https://www.rfc-editor.org/rfc/rfc8032.html
 pub mod ed25519 {
     pub use crate::high::signature::ed25519::{KeyPair, PublicKey, Seed, Signature};
-}
-
-/// Ed448 signatures ([RFC 8032], pure with the empty context).
-///
-/// ```
-/// # fn main() -> Result<(), rind::Error> {
-/// use rind::ed448::{KeyPair, PublicKey};
-///
-/// let key_pair = KeyPair::generate()?;
-/// let signature = key_pair.sign(b"hello");
-///
-/// let public_key = PublicKey::new(key_pair.public_key().as_ref())?;
-/// public_key.verify(b"hello", signature.as_ref())?;
-/// # Ok(())
-/// # }
-/// ```
-///
-/// [RFC 8032]: https://www.rfc-editor.org/rfc/rfc8032.html
-pub mod ed448 {
-    pub use crate::high::signature::ed448::{KeyPair, PublicKey, Seed, Signature};
 }
 
 /// ML-DSA signatures (FIPS 204): ML-DSA-44, ML-DSA-65, and ML-DSA-87, pure,

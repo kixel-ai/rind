@@ -10,12 +10,11 @@ use core::fmt;
 use super::curve::MAX_UNCOMPRESSED_PUBLIC_KEY_LEN;
 use super::sec1;
 use crate::error::Error;
-use crate::low::{self, Zeroable};
+use crate::low::{self, zeroable};
 
 pub(crate) mod any;
 pub(crate) mod ecdsa;
 pub(crate) mod ed25519;
-pub(crate) mod ed448;
 #[cfg(feature = "ml-dsa")]
 pub(crate) mod ml_dsa;
 pub(crate) mod rsa;
@@ -129,8 +128,8 @@ impl<const N: usize> AsRef<[u8]> for Buffer<N> {
     }
 }
 
-// Bytes and a length, both valid at zero.
-impl<const N: usize> Zeroable for Buffer<N> {}
+// SAFETY: bytes and a length, both valid at zero.
+zeroable!(unsafe impl<const N: usize> Zeroable for Buffer<N>);
 
 impl<const N: usize> Default for Buffer<N> {
     fn default() -> Self {
@@ -139,7 +138,7 @@ impl<const N: usize> Default for Buffer<N> {
 }
 
 /// The longest PKCS#8 private key on a curve: a P-521 key with its public
-/// key, longer than X448's, X25519's, Ed448's, and Ed25519's.
+/// key, longer than X25519's and Ed25519's.
 pub(super) const MAX_CURVE_PKCS8_LEN: usize = sec1::MAX_LEN + 32;
 
 /// The longest `SubjectPublicKeyInfo` of a curve's key: an uncompressed
@@ -183,8 +182,8 @@ impl Drop for Pkcs8 {
     }
 }
 
-// `None` once wiped.
-impl Zeroable for Pkcs8 {}
+// SAFETY: `None` once wiped.
+zeroable!(unsafe impl Zeroable for Pkcs8);
 
 /// A public key encoded as a `SubjectPublicKeyInfo` in DER.
 #[derive(Clone)]

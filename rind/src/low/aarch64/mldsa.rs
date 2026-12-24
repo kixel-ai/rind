@@ -98,9 +98,12 @@ macro_rules! rej_eta {
         ///
         /// Which nibbles are rejected is public, as FIPS 204 allows: the
         /// accepted values are independent of it.
+        /// The routine's `Public!` marks declassify that alone, so ctgrind flags
+        /// a branch or address that depends on an accepted value.
         pub(crate) fn $name(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
             if let (0, Ok(buf)) = (offset, <&[u8; $len]>::try_from(buf)) {
-                #[cfg(any(test, feature = "__ctgrind"))]
+                // BINSEC, which cannot see the marks, takes the whole block as public.
+                #[cfg(all(test, not(feature = "__ctgrind")))]
                 let buf = &low::ct::into_public(*buf);
                 // ML-KEM's table: the byte offsets of the set bits' 16-bit lanes.
                 let n = super::$name::$name(&mut r.0, buf, &super::mlkem::MLKEM_REJ_UNIFORM_TABLE) as usize;
@@ -1100,3 +1103,7 @@ const POLYZ_UNPACK_19_INDICES: [u8; 64] = [
     16, 17, 255, 17, 18, 19, 255, 4, 5, 6, 255, 6, 7, 8, 255, 9, 10, 11, 255, 11, 12, 13, 255, 14,
     15, 24, 255, 24, 25, 26, 255, 27, 28, 29, 255, 29, 30, 31, 255,
 ];
+
+#[cfg(all(test, feature = "__ctgrind"))]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod test;

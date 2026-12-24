@@ -42,7 +42,7 @@ the counter and accumulator, and the stack, and a whole number of blocks
 (`len & !15`); `key.key_len()` is the key's length in bytes, from which the
 kernels find the last round key; the round keys are `HwKey`'s, at the start
 of BoringSSL's `AES_KEY` layout `as_aes_key` passes; the table is the
-`Htable` `VaesKernel.new` models, its blocks in order, each read as two
+`Htable` `initialized` models, its blocks in order, each read as two
 little-endian words, of which the kernels read the first twelve; the
 counter and accumulator are `State`'s two blocks, `repr(C)` and in order;
 and the kernels' one push of `r12` lands in the caller's frame below the
@@ -56,7 +56,7 @@ the theorem names, are trusted. -/
 axiom avx2_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (counter xi : BitVec 128) (bulk : List U8) (h16 : bulk.length % 16 = 0) (hbig : bulk.length < 2 ^ 64) :
-    ∃ xi' out, VaesKernel.update ENC (VaesKernel.new h (.Avx2 t)) hk counter xi bulk = ok (counter, xi', out) ∧
+    ∃ xi' out, VaesKernel.update ENC (initialized h (.Avx2 t)) hk counter xi bulk = ok (counter, xi', out) ∧
       out.length = bulk.length ∧
       (∀ k < bulk.length / 16, blockAt out k =
         aesEncrypt alg kw (reverseBytesQuad32 (inc32 (reverseBytesQuad32 counter) k)) ^^^ blockAt bulk k) ∧
@@ -113,17 +113,17 @@ the hash key. -/
 theorem avx2_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8) :
-    VaesBulkSpec ENC (VaesKernel.new h (.Avx2 t)) hk alg kw j0 inout := by
+    VaesBulkSpec ENC (initialized h (.Avx2 t)) hk alg kw j0 inout := by
   intro c _
-  have hn : (inout.val.take ((VaesKernel.new h (.Avx2 t)).bulkLen inout.length)).length =
+  have hn : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length =
       16 * (inout.length / 16) := by
     have hle : 16 * (inout.length / 16) ≤ inout.val.length := by
       change 16 * (inout.length / 16) ≤ inout.length; omega
-    simp only [VaesKernel.bulkLen, VaesKernel.new, List.length_take]
+    simp only [VaesKernel.bulkLen, initialized, List.length_take]
     exact Nat.min_eq_left hle
-  have hbig : (inout.val.take ((VaesKernel.new h (.Avx2 t)).bulkLen inout.length)).length < 2 ^ 64 :=
+  have hbig : (inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length)).length < 2 ^ 64 :=
     length_lt_two_pow _ (le_trans (List.length_take_le' _ _) inout.property)
-  generalize inout.val.take ((VaesKernel.new h (.Avx2 t)).bulkLen inout.length) = bulk at hn hbig ⊢
+  generalize inout.val.take ((initialized h (.Avx2 t)).bulkLen inout.length) = bulk at hn hbig ⊢
   have h16 : bulk.length % 16 = 0 := by rw [hn]; omega
   obtain ⟨xi', out, hu, hl, hblocks, hacc⟩ := avx2_update_spec ENC h t hk alg kw hkey
     (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk h16 hbig
@@ -164,7 +164,7 @@ trusted. -/
 axiom avx512_update_spec (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (counter xi : BitVec 128) (bulk : List U8) (hbig : bulk.length < 2 ^ 64) :
-    ∃ xi' out, VaesKernel.update ENC (VaesKernel.new h (.Avx512 t)) hk counter xi bulk = ok (counter, xi', out) ∧
+    ∃ xi' out, VaesKernel.update ENC (initialized h (.Avx512 t)) hk counter xi bulk = ok (counter, xi', out) ∧
       out.length = bulk.length ∧
       (∀ k < bulk.length, (bvs out)[k]! = (bvs bulk)[k]! ^^^
         byte (aesEncrypt alg kw (reverseBytesQuad32 (inc32 (reverseBytesQuad32 counter) (k / 16)))) (k % 16)) ∧
@@ -177,11 +177,11 @@ the hash key. -/
 theorem avx512_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (hh : toPoly h.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (j0 : Quad32) (inout : Slice U8) :
-    VaesBulkSpec ENC (VaesKernel.new h (.Avx512 t)) hk alg kw j0 inout := by
+    VaesBulkSpec ENC (initialized h (.Avx512 t)) hk alg kw j0 inout := by
   intro c _
-  have hbig : (inout.val.take ((VaesKernel.new h (.Avx512 t)).bulkLen inout.length)).length < 2 ^ 64 :=
+  have hbig : (inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length)).length < 2 ^ 64 :=
     length_lt_two_pow _ (le_trans (List.length_take_le' _ _) inout.property)
-  generalize inout.val.take ((VaesKernel.new h (.Avx512 t)).bulkLen inout.length) = bulk at hbig ⊢
+  generalize inout.val.take ((initialized h (.Avx512 t)).bulkLen inout.length) = bulk at hbig ⊢
   obtain ⟨xi', out, hu, hl, hbytes, hacc⟩ := avx512_update_spec ENC h t hk alg kw hkey
     (reverseBytesQuad32 (inc32 j0 1)) (reverseBytesQuad32 c) bulk hbig
   refine ⟨reverseBytesQuad32 xi', out, ?_, ?_, ?_⟩
@@ -195,7 +195,7 @@ theorem avx512_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAes
 
 /-- A kernel made from the hash key `h` holds its sixteen powers. -/
 theorem avx512Powers_of (t : low.x86_64.ghash.GhashTableAvx512) (h : U128)
-    (token : low.x86_64.cpu.HaveAvx512ForAesGcm) (hv : t.vaes = VaesKernel.new h (.Avx512 token)) :
+    (token : low.x86_64.cpu.HaveAvx512ForAesGcm) (hv : t.vaes = initialized h (.Avx512 token)) :
     Avx512Powers (toPoly h.bv) t := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
   exact ⟨s, hv ▸ hp, hs⟩

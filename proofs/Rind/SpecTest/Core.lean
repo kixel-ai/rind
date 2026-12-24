@@ -324,6 +324,10 @@ def answer (hex : List (BitVec 8) → String)
     let f : core.ops.function.FnOnce U8 Unit U8 :=
       ⟨fun y _ => if y.val == 255 then .fail .panic else .ok y⟩
     encode (renderResult u8n u8n) (core.option.Option.ok_or_else f aBytes.head? y8)
+  | "core.option.Option.unwrap_or_else" =>
+    let f : core.ops.function.FnOnce U8 Unit U8 :=
+      ⟨fun y _ => if y.val == 255 then .fail .panic else .ok y⟩
+    encode u8n (core.option.Option.unwrap_or_else f aBytes.head? y8)
   | "core.option.Option.as_ref" =>
     encode (optional u8n) (core.option.Option.as_ref aBytes.head?)
   | "core.slice.Slice.split_at_checked" =>

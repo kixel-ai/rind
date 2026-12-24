@@ -83,7 +83,8 @@ impl Drop for Ssse3Table {
     }
 }
 
-impl low::generic::zeroise::Zeroable for Ssse3Table {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for Ssse3Table {}
 
 /// aws-lc's `gcm_reduce_1bit`: `v` times x in GHASH's bit-reflected field.
 fn times_x([hi, lo]: [u64; 2]) -> [u64; 2] {

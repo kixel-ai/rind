@@ -306,8 +306,8 @@ impl<P: ParameterSet> fmt::Debug for KeyPair<P> {
     }
 }
 
-// As the mid layer's public key is.
-impl<P: ParameterSet> low::Zeroable for PublicKey<P> {}
+// SAFETY: as the mid layer's public key is.
+low::zeroable!(unsafe impl<P: ParameterSet> Zeroable for PublicKey<P>);
 
 impl<P: ParameterSet> Drop for KeyPair<P> {
     // The private key's own drop wipes its expansion and its value, which a

@@ -42,7 +42,7 @@ fn acvp_x25519() {
     }
 }
 
-const ALGORITHMS: [&Algorithm; 5] = [&X25519, &X448, &ECDH_P256, &ECDH_P384, &ECDH_P521];
+const ALGORITHMS: [&Algorithm; 4] = [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521];
 
 fn public(secret: &SharedSecret) -> Vec<u8> {
     let mut secret = secret.as_ref().to_vec();
@@ -92,4 +92,25 @@ fn round_trips() {
             assert_eq!(loaded_pkcs8.as_ref(), pkcs8.as_ref());
         }
     }
+}
+
+// RFC 8410 nests the scalar's OCTET STRING in PKCS#8's, ending the document:
+// one a byte short, with every length that holds it cut to match, is refused.
+#[test]
+fn montgomery_pkcs8_refuses_a_short_scalar() {
+    let key = PrivateKey::generate(&X25519).unwrap();
+    let mut der = ct::public_bytes(key.to_pkcs8().as_ref()).as_ref().to_vec();
+    der.pop();
+    let scalar = der.len() - 31;
+    for length in [1, scalar - 3, scalar - 1] {
+        der[length] -= 1;
+    }
+    assert_eq!(der[scalar - 4..scalar], [4, 33, 4, 31]);
+    let error = PrivateKey::from_pkcs8(&X25519, &der).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("an encoding of the wrong length"),
+        "{error}"
+    );
 }
