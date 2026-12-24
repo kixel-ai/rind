@@ -281,20 +281,40 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
                           ("low/aarch64/aws_lc/sha1_block_data_order_hw.linux.s", ["Rind.Aarch64.Sha1HwRoutine", "Rind.Aarch64.Sha1NohwRoutine"])):
         write(root / "rind/src" / path, "")
         found = select()
-        assert "isa" in found["check"] and modules in (None, found["module"]), found
+        assert {"apple", "isa"} <= set(found["check"]) and modules in (None, found["module"]), found
         (root / "rind/src" / path).unlink()
+
+    # Code no assembly target compiles reaches neither.
+    write(root / "rind/src/low/arm/power5.s", "")
+    assert not select()["check"], select()
+    (root / "rind/src/low/arm/power5.s").unlink()
+
+    # The Apple bytes run for the diffs that reach them, and stop the run.
+    write(root / "admin/apple-bytes", "#!/bin/sh\necho \"apple-bytes $*\" >&2\nexit 42\n")
+    (root / "admin/apple-bytes").chmod(0o755)
+    block = r"""hold() { :; }; release() { :; }; eval "$(sed -n '/^due() {/,/^}/p; /^if .*due apple; then$/,/^fi/p' admin/prove)" """
+    for state, status, want in (
+        ("changed=main modules=(Rind.Keccak) checks=(apple)", 42, "apple-bytes check"),
+        ("changed=main modules=(Rind.Keccak) checks=(isa)", 0, ""),
+        ("changed=main modules=(Rind.Keccak) checks=(apple) RIND_WINDOWS_SHELL=1 skipped=()", 1, ""),
+        ("changed='' modules=() checks=()", 0, ""),
+    ):
+        # admin/windows-shell, which may run this test, sets the variable.
+        ran = subprocess.run([BASH, "-ec", f"unset RIND_WINDOWS_SHELL\n{state}\n{block}\n[[ ${{#skipped[@]}} == 0 ]]"], cwd=root, capture_output=True, text=True)
+        assert ran.returncode == status and want in ran.stderr and ("apple-bytes" in ran.stderr) == bool(want), (state, ran)
+    (root / "admin/apple-bytes").unlink()
 
     driver = (root / "admin/prove").read_text()
     write(root / "admin/prove", driver + "# edit\n")
     found = select()
-    assert {"isa", "pilot", "dalek", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
+    assert {"apple", "isa", "pilot", "dalek", "fixtures"} <= set(found["check"]) and "vectors" not in found["check"], found
     assert "what the change to admin/prove affects" in found["left"], found
     restore("admin/prove")
 
     # What decides a verdict checks them all, though it affects no module. Where
     # neither changes, main's run has nothing new to judge.
     for path, steps in (("admin/lean-reviewed", ["fixtures", "verdicts"]), ("admin/lean_axioms.py", ["fixtures", "verdicts"]),
-                        ("benchmarks/verified.toml", ["verdicts"]), ("admin/hol-axioms-x86_64.toml", ["verdicts"])):
+                        ("benchmarks/verified.toml", ["apple", "verdicts"]), ("admin/hol-axioms-x86_64.toml", ["verdicts"])):
         kept = (root / path).read_text() if (root / path).exists() else None
         write(root / path, (kept or "") + "# edit\n")
         found = select()

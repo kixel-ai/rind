@@ -117,6 +117,15 @@ SHA-256 digest conversion these theorems state are HACL*'s `Spec.P256`, as
 accepts and what it gives for them the same. Which error refuses the others is
 rind's own, and so is the hybrid form, which HACL* lacks.
 
+HACL* has neither P-384 nor P-521, so theirs, and ECDSA on them, are proven
+equal to the [Archive of Formal Proofs' SEC 1](https://github.com/isabelle-prover/mirror-afp-devel/blob/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys/Crypto_Standards/SEC1v2_0.thy),
+as `Rind/AfpSec1.lean` transliterates it. That file proves both curves'
+ECDSA in `Rind/Nist.lean` equal to it, and `Rind/X86_64/NistAfp.lean`, copied
+the same way, proves the rest as `P256Hacl.lean` does. P-521's digest conversion
+equals SEC 1's for a digest of at most 65 bytes, longer than any hash here gives.
+The hybrid form stays rind's own here too: `x962Hybrid` states it once for
+every curve.
+
 `p256Pow` is HOL Light's `group_pow p256_group`, defined as HOL Light does
 once for the NIST curves in `Rind/Spec.lean`, and `Rind/NistGroup.lean`
 proves it is multiplication in Mathlib's group of points on such a curve. `Rind/P256Multiples.lean` proves G's order n: the kernel

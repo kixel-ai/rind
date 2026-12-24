@@ -35,7 +35,7 @@ def keyBlock (x : List chacha20.Word) : List chacha20.Word :=
 theorem block_eq (key nonce : List (BitVec 8)) (c : chacha20.Word) :
     chacha20.block key c nonce = (keyBlock ([0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] ++
       chacha20.words key ++ [c] ++ chacha20.words nonce)).flatMap BitVec.toLEBytes := by
-  simp only [chacha20.block, keyBlock, exec.iterate_eq, exec.bytesLE_eq]
+  simp only [chacha20.block, chacha20.init, chacha20.rounds, keyBlock, exec.iterate_eq, exec.bytesLE_eq]
 
 theorem bump_length (x : List chacha20.Word) (j : Nat) : (bump x j).length = x.length := by
   simp [bump]
