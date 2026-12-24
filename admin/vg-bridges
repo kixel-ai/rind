@@ -475,12 +475,14 @@ set_option exponentiation.threshold 1024
 theorem p256Vg : RunsP256Vg where
   ecdh h := P256.vg_diffie_hellman_spec h vg_p256_ecdh_runs
   public_key h := P256.vg_public_key_spec h vg_p256_public_key_runs
+  public_pair h := P256.vg_public_spec h vg_p256_public_key_runs
   verify h := P256.vg_verify_spec h vg_p256_verify_runs
 
 theorem runsP256 (h : P256Checks) : RunsP256 := ⟨h, p256Vg⟩
 
 theorem p384Vg : RunsP384Vg where
   public_key h := P384.vg_public_key_spec h vg_p384_public_key_runs
+  public_pair h := P384.vg_public_spec h vg_p384_public_key_runs
   verify h := P384.vg_verify_spec h vg_p384_verify_runs
 
 theorem runsP384 (h : P384Checks) : RunsP384 := ⟨h, p384Vg⟩
