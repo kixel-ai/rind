@@ -74,6 +74,24 @@ jobs:
       - name: Tests on each denied CPU tier
         run: sh/cpu-tiers.sh cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" -p rind -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'
 
+  # Memcheck, for a branch or address that depends on a secret in whole
+  # operations built for `thumbv6m-none-eabi`, which has no conditional move.
+  # The weekly ctgrind workflow checks the hosted targets. This one's memcheck
+  # is ARM's, on qemu-arm, so it needs no runner that executes AArch32.
+  thumbv6m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: ctgrind tests
+        run: nix develop .#ctgrind-thumbv6m --command admin/ctgrind thumbv6m
+
   # ThreadSanitizer: data races between threads, which needs the standard
   # library built with it. Miri checks the portable backend's races; this
   # checks rind's native build, which Miri cannot run, through the tests that

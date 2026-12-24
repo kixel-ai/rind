@@ -252,6 +252,8 @@ Miri and debug builds' overflow checks find Rust's undefined behavior.
   among them those that share keys across threads
   (`unit::high::signature::keys_shared_across_threads`). rind's fork tests, whose
   children start no thread, run.
+- **Memcheck**, on x86_64, checks code built for `thumbv6m-none-eabi` for
+  secret-dependent branches ([Running the tools](#running-the-tools)).
 
 ## Primitives
 
@@ -1209,10 +1211,12 @@ routines loop over an operand's bits.
 Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
 ciphers, hashes, and arithmetic there, taking all they are passed or load as
 secret, and fails on one `admin/ct-vartime.toml` does not list as public.
-That target has no run of ctgrind or the trace checks, so nothing repeats a
-check of the code around those, or of any address computed from a secret
-([docs/platforms.md](docs/platforms.md) says what was
-checked once).
+`sh/subshell.sh ctgrind-thumbv6m -- admin/ctgrind thumbv6m`, a job of the
+nightly `sanitizers` workflow, checks whole operations there, addresses and
+`memcmp` included: `rind-tests/thumbv6m` runs cases of the unit and
+`ct_qemu` tests, built for that target, under ARM's memcheck on qemu-arm.
+Each of its `planted_leak_...` tests fails unless memcheck reports it
+([docs/platforms.md](docs/platforms.md) says what it leaves out).
 Its `+mul16` and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`): where build.rs builds its products from 16-bit
 halves, on ARMv5TE and `thumbv6m`, for a long multiply, a

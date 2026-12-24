@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+#[cfg(target_os = "none")]
+use alloc::vec::Vec;
+
 use rind::{Error, aead, hkdf, hpke::*};
 
 use crate::unit::ct;
@@ -127,8 +130,8 @@ fn panicking_append_spends_nonce() {
     assert_ne!(lost.0, next[..16]);
 }
 
-#[test]
-fn secret_decapsulation() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn secret_decapsulation() {
     // Under `admin/ctgrind`, nothing may branch on or index by the
     // private key, the shared secret, or the keys and nonces derived from
     // it, opening a message included. `from_bytes` marks the key.
@@ -165,8 +168,8 @@ fn secret_decapsulation() {
     }
 }
 
-#[test]
-fn secret_key_derivation() {
+#[cfg_attr(not(target_os = "none"), test)]
+pub(crate) fn secret_key_derivation() {
     // Under `admin/ctgrind`, nothing may branch on or index by `ikm` but
     // whether a NIST curve's candidate is in range, which is public.
     for kem in KEMS {
