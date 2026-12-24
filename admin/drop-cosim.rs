@@ -716,7 +716,7 @@ fn symmetric(r: &mut Runner) {
         // which a clone copies into a block of its own.
         let key = aead::Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
         let nonce = aead::Nonce::assume_unique_for_key([0; 12]);
-        key.seal_in_place_separate_tag(nonce, b"", &mut [0u8; 16384])
+        key.seal_in_place_separate_tag(nonce, &[], &mut [0u8; 16384])
             .unwrap();
         entry::drop_aead_key(r, "long clone", key.clone());
         entry::drop_aead_key(r, "long", key);
@@ -727,7 +727,7 @@ fn symmetric(r: &mut Runner) {
             aead::Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap(),
         ));
         let nonce = aead::Nonce::assume_unique_for_key([0xff; 12]);
-        let mut sealer = aead::Sealer::new(key, nonce, &[0xff; 3]).unwrap();
+        let mut sealer = aead::Sealer::new(key, nonce, &[&[0xff; 3]]).unwrap();
         // Unused keystream and a partial block, with SIMD Poly1305 key powers.
         sealer.update(&mut [0xff; 1045]).unwrap();
         entry::drop_aead_sealer(r, "-", sealer);
@@ -746,7 +746,7 @@ fn symmetric(r: &mut Runner) {
         );
         let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
         let iv = gcm::Iv::assume_unique_for_key(&[0; 12]).unwrap();
-        key.seal_in_place_separate_tag(iv, b"", &mut [0u8; 16384])
+        key.seal_in_place_separate_tag(iv, &[], &mut [0u8; 16384])
             .unwrap();
         entry::drop_gcm_key(r, "long", key);
         let key = &[0xffu8; 32][..len];
