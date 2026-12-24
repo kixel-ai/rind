@@ -39,7 +39,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     type EncapKey: Plain + Clone;
     /// A ciphertext.
     #[doc(hidden)]
-    type Ciphertext: Plain + Clone + fmt::Debug + AsRef<[u8]>;
+    type Ciphertext: Plain + Clone + AsRef<[u8]>;
     /// A shared secret.
     #[doc(hidden)]
     type SharedSecret: Plain + AsRef<[u8; 32]>;
@@ -601,7 +601,7 @@ impl<A: Algorithm> Clone for Ciphertext<A> {
 
 impl<A: Algorithm> fmt::Debug for Ciphertext<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
+        f.debug_tuple("Ciphertext").field(&self.as_ref()).finish()
     }
 }
 

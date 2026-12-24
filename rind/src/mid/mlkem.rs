@@ -1194,12 +1194,6 @@ impl<P: Params> Clone for Ciphertext<P> {
     }
 }
 
-impl<P: Params> fmt::Debug for Ciphertext<P> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("Ciphertext").field(&self.0).finish()
-    }
-}
-
 impl<P: Params> AsRef<[u8]> for Ciphertext<P> {
     fn as_ref(&self) -> &[u8] {
         self.0.as_ref()
