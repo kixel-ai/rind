@@ -616,14 +616,14 @@ fn ct_binsec_chacha20_poly1305_neon() {
     use crate::aead::*;
     checked(|| {
         let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
-        let nonce = || Nonce::assume_unique_for_key(secret::<12>(2));
-        let aad = &secret::<21>(4);
+        let nonce = secret::<12>(2);
+        let aad: &[&[u8]] = &[&secret::<21>(4)];
         let mut msg = secret::<641>(3);
         let tag = key
-            .seal_in_place_separate_tag(nonce(), aad, &mut msg)
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(nonce), aad, &mut msg)
             .unwrap();
         black_box(
-            key.open_in_place_separate_tag(nonce(), aad, tag, &mut msg)
+            key.open_in_place_separate_tag(&nonce, aad, tag, &mut msg)
                 .is_ok(),
         );
     });
