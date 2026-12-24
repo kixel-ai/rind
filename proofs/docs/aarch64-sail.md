@@ -371,17 +371,19 @@ correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. The `aapcs64_call` rules for Argon2's compressors,
-both GHASHes, the one-pass short AES-GCM routines, the eight-way AES-192-GCM
-kernels, the 16-byte comparison, the P-256 and P-384 mixed additions and
+AArch64 routine it binds. The `aapcs64_call` rules for both GHASHes, the
+one-pass short AES-GCM routines, the eight-way AES-192-GCM kernels and
 ChaCha20-Poly1305 read these runs, and the generated `ct_compare_bytes` axiom
 comes from them.
 
 ### Calls over release words
 
-The rules for the AES instructions' blocks, key schedules, CTR and CBC, P-521's
-comb row select, ML-DSA's inner products, SHA-1 and SHA-256 name neither RindIsa
-nor VG. Such a call is `CallDesc.call`, and its trusted statement is:
+The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
+compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
+comb row select, ML-DSA's inner products, RSA's Montgomery product, SHA-1 and
+SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`, or
+`CallDesc.callUsize` for the comparison, which returns a register. Its trusted
+statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
   writes from the Rust;

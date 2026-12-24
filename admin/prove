@@ -2843,7 +2843,7 @@ rind_isa() {
     # The word-by-word theorems exclude veneers: each BL must encode its
     # callee's address in a link of these same objects.
     python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-rlib")" \
-        "$dir/want" "$dir/vg" "$dir/offsets" "$dir/linked"
+        "$dir/release-words" "$dir/vg" "$dir/offsets" "$dir/linked"
 
     # admin/drop-manifest checks that it names every type zeroing.rs checks.
     python3 admin/drop-manifest
