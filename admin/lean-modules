@@ -109,15 +109,24 @@ class Check(NamedTuple):
     drivers: tuple = ()
 
 
+# What rind's release build of the targets with assembly compiles.
+RELEASE = r"rind/(build\.rs|src/(?!low/(arm|portable)/).*\.(rs|s|bin))"
+
 CHECKS = {
     # The release build's bytes and drop glue against the RindIsa programs.
     # Any type's layout can reach the drop glue.
     "isa": Check(
-        r"rind/(build\.rs|src/(?!low/(arm|portable)/).*\.(rs|s|bin))|rind-tests/tests/zeroing\.rs"
+        RELEASE + r"|rind-tests/tests/zeroing\.rs"
         r"|admin/(drop-glue(\.rs|-test)?|drop-manifest|linked-words|test-rust-mask|prove-bytes)|proofs/hol-light/objects\.txt"
         r"|proofs/DropCheck\.lean",
         ("RindIsa.Main", "Cosim.WordsMain"),
         ("proofs/DropCheck.lean",),
+    ),
+    # The release build's bytes for Apple against those for Linux. The full Lean
+    # run leaves it to the workflow's `bytes` job, which runs only on main.
+    "apple": Check(
+        RELEASE + r"|admin/(apple-bytes|prove-bytes)|benchmarks/verified\.toml"
+        r"|proofs/(hol-light/objects\.txt|verified-garbage/RindIsa/Proven\.lean)"
     ),
     "pilot": Check(r"proofs/verified-garbage/(lakefile\.toml|lake-manifest\.json)", ("ArmPilot.Axioms",)),
     # Its quoted Rust comes from the dalek and subtle crates too.

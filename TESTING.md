@@ -1314,7 +1314,9 @@ for the SymCrypt bridge and shared ISA cosimulation.
 changed since the merge base with `origin/main`, including local edits and new
 files, and their transitive importers. It replays those through the kernel,
 audits every axiom they reach, checks their LRAT certificates and compiled
-files, and runs the full run's other steps that the diff reaches. Pass
+files, and runs the full run's other steps that the diff reaches. A diff that
+reaches the release build of rind's assembly also runs `admin/apple-bytes check`
+before the proofs, on any Linux or macOS host. Pass
 `--changed=<base>` to compare with another ref. Rust edits select translation
 families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/lakefile.toml`, select all of them. A line of

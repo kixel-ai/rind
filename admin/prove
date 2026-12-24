@@ -346,6 +346,9 @@ fi
 if [[ -n $changed && $(uname -sm) != "Linux x86_64" ]] && due kraken; then
     skipped+=("the Kraken encoding and rejection checks (need Linux on x86_64)")
 fi
+if [[ -n $changed && -n ${RIND_WINDOWS_SHELL:-} ]] && due apple; then
+    skipped+=("the Apple build's bytes (admin/apple-bytes needs Linux or macOS)")
+fi
 # cake_lpr, which checks `bv_decide`'s certificates, for the runs that do:
 # Linux has it in the prove and vg shells, so its absence there fails at once;
 # elsewhere the run names the check as not run at its end. Kept apart from
@@ -3368,6 +3371,13 @@ lean) if due dalek; then artifact_cache; fi ;;
 esac
 if [[ -z $only || $only == bytes ]]; then
     bytes
+fi
+# Before the proofs, which take far longer. `bytes` checks it for a full run.
+if [[ -n $changed && -z ${RIND_WINDOWS_SHELL:-} ]] && due apple; then
+    echo "admin/prove: comparing the Apple build's proven routines with the Linux build's" >&2
+    hold scratch
+    admin/apple-bytes check
+    release scratch
 fi
 if [[ -z $only || $only == hol-light ]]; then
     hol_light
