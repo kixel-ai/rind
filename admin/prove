@@ -1029,7 +1029,7 @@ result_inputs() {
     local -a helpers=(check_count sample_memory_gib hold files_hash rooted_hash result_key result_hash workflow_job)
     local -a asm=(triple build_asm asm_block rind_symbol rind_index relocations symbol_bounds
         rind_static resolve_calls symbol_aligned stable_name)
-    local -a isa=(rind_isa drop_glue_object build_aarch64_asm routine_layout relocation_data rind_text olean_audit default_libraries
+    local -a isa=(rind_isa rind_listing drop_glue_object build_aarch64_asm routine_layout relocation_data rind_text olean_audit default_libraries
         repo_closure lean_check)
     local -a cache=(artifact_cache cached cached_locked cancel_on_exit cancel_jobs stop_tree)
     local -a paths=(thirdparty/s2n-bignum .github/actions/nix .github/actions/prove admin/memory-budget)
@@ -1058,7 +1058,7 @@ result_inputs() {
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
             admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-cosim admin/drop-manifest
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
-            admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
+            admin/linked-words admin/aarch64-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models admin/vg-unused.toml
@@ -2664,42 +2664,12 @@ build_aarch64_asm() {
     relocation_data "$obj" "$out/sha1-hw.bin.relocs" "$out/sha1-hw.bin.data" aarch64
 }
 
-# Checks that each function rind proves in its own extension of VG's AArch64
-# and x86_64 models, `proofs/verified-garbage/RindIsa/`, is in rind's build
-# the machine code its theorem is about: `rind-asm` prints each function's
-# words and relocations on aarch64, and its bytes on x86_64, from the program
-# the theorem names, and the words each static it reads begins with; this
-# prints the same of rind's release build, from the function's own section,
-# inline assembly blocks from `asm_block` (including every byte, rejecting
-# relocations), and the statics
-# `rind_static` writes, and fails unless the two are the same. Every
-# data relocation must reach a read-only section containing a static
-# the program names, with the specified
-# addend. A call names a function rind defines by its Rust path, which
-# `rind-asm` checks against the program in the call. `admin/linked-words`
-# then checks the AArch64 functions, inline blocks and VG registration
-# closure in an lld link of those objects.
-rind_isa() {
+# Prints rind's build of each function, block and static that the file `$1`
+# lists, as `rind-asm` prints its programs.
+rind_listing() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
-    local func table offset addend glue_failed
+    local func table offset addend
     local -A statics=() targets=() direct=()
-    hold scratch
-    rm -rf "$dir"
-    mkdir -p "$dir"
-    # All of `RindIsa`, so a contract no proven program imports yet builds too.
-    (cd proofs/verified-garbage && lake build -q rind-asm vg-words RindIsa)
-    # A later cold dependency build can clean the standalone VG outputs.
-    (cd proofs/verified-garbage && olean_audit RindIsa.Main Cosim.WordsMain)
-    proofs/verified-garbage/.lake/build/bin/vg-words >"$dir/vg"
-    proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
-    proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
-    # Match every marked block to its HOL object, including the final RET.
-    # The replacement is checked below like any other inline block.
-    python3 admin/prove-bytes peepholes >"$dir/original"
-    proofs/verified-garbage/.lake/build/bin/rind-asm originals | LC_ALL=C sort >"$dir/modeled"
-    diff -u "$dir/original" "$dir/modeled"
-    build_aarch64_asm
-    build_asm x86_64
     # x86_64 ELF relocations can name a section shared by multiple
     # statics. Look up the symbol each instruction expects in that section.
     while read -r kind a b c; do
@@ -2718,7 +2688,7 @@ rind_isa() {
             if [[ $section == .rodata.* ]]; then direct[$func,$sym]=$a; fi
             ;;
         esac
-    done <"$dir/want"
+    done <"$1"
     while read -r kind a b c; do
         case $kind in
         function | block | part)
@@ -2821,8 +2791,50 @@ rind_isa() {
             echo "static $a $b $(od -An -v -tx1 "$dir/static" | tr -d ' \n' | head -c ${#c})"
             ;;
         esac
-    done <"$dir/want" >"$dir/got"
+    done <"$1"
+}
+
+# Checks that each function rind proves in its own extension of VG's AArch64
+# and x86_64 models, `proofs/verified-garbage/RindIsa/`, is in rind's build
+# the machine code its theorem is about: `rind-asm` prints each function's
+# words and relocations on aarch64, and its bytes on x86_64, from the program
+# the theorem names, and the words each static it reads begins with; this
+# prints the same of rind's release build, from the function's own section,
+# inline assembly blocks from `asm_block` (including every byte, rejecting
+# relocations), and the statics
+# `rind_static` writes, and fails unless the two are the same. Every
+# data relocation must reach a read-only section containing a static
+# the program names, with the specified
+# addend. A call names a function rind defines by its Rust path, which
+# `rind-asm` checks against the program in the call. `admin/linked-words`
+# then checks the AArch64 functions, inline blocks and VG registration
+# closure in an lld link of those objects. `admin/aarch64-words` compares the
+# words that the aarch64 calling rule names.
+rind_isa() {
+    local dir=$out/rind-isa arch glue_failed
+    hold scratch
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    # All of `RindIsa`, so a contract no proven program imports yet builds too.
+    (cd proofs/verified-garbage && lake build -q rind-asm vg-words RindIsa)
+    # A later cold dependency build can clean the standalone VG outputs.
+    (cd proofs/verified-garbage && olean_audit RindIsa.Main Cosim.WordsMain)
+    proofs/verified-garbage/.lake/build/bin/vg-words >"$dir/vg"
+    proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
+    proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
+    # Match every marked block to its HOL object, including the final RET.
+    # The replacement is checked below like any other inline block.
+    python3 admin/prove-bytes peepholes >"$dir/original"
+    proofs/verified-garbage/.lake/build/bin/rind-asm originals | LC_ALL=C sort >"$dir/modeled"
+    diff -u "$dir/original" "$dir/modeled"
+    build_aarch64_asm
+    build_asm x86_64
+    rind_listing "$dir/want" >"$dir/got"
     diff -u --label rind-asm --label "rind's build" "$dir/want" "$dir/got"
+    # The calling rule names the release's words, with no instruction model.
+    python3 admin/aarch64-words --others >"$dir/others"
+    rind_listing "$dir/others" | cat "$dir/got" - >"$dir/release-words"
+    python3 admin/aarch64-words "$dir/release-words"
     # The word-by-word theorems exclude veneers: each BL must encode its
     # callee's address in a link of these same objects.
     python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-rlib")" \

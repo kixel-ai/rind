@@ -99,7 +99,7 @@ fn pkcs1_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
 }
 
 /// How long an RSASSA-PSS salt is.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PssSalt {
     /// The hash's length.
     Hash,

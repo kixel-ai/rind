@@ -198,7 +198,7 @@ structure KeyHolds (ps : ParameterSet) (sk : DecapsulationKey ps) (D : 𝔹 (768
     Prop where
   key : DkHolds ps sk.key D
   check : Decaps.KeyCheck ps D = true
-  «public» : EkHas ps sk.public.key (dkEk ps D)
+  «public» : EkHas ps sk.public.key (slice D (384 * k ps) (384 * k ps + 32))
 
 /-! ## The public key -/
 
@@ -239,7 +239,7 @@ theorem split_encapsulation_key_has (h : Runs) (ps : ParameterSet) (hv : VgEncap
     (P : Params ps X) (hP : IsSet ps P) (key : DecapKey ps X) (D : 𝔹 (768 * k ps + 96))
     (hk : DkHolds ps key D) :
     mid.mlkem.DecapKey.split_encapsulation_key P key ⦃ r =>
-      EkHas ps r.1 (dkEk ps D) ∧ DkHolds ps r.2 D ∧
+      EkHas ps r.1 (slice D (384 * k ps) (384 * k ps + 32)) ∧ DkHolds ps r.2 D ∧
         (key.ek_pke.decoded.isSome → r.2.ek_pke.decoded.isSome ∨ r.1.decoded.isSome) ⦄ := by
   obtain ⟨o, hvg⟩ := vg_encaps_checks ps hv P hP
   unfold mid.mlkem.DecapKey.split_encapsulation_key
@@ -259,7 +259,7 @@ theorem split_encapsulation_key_has (h : Runs) (ps : ParameterSet) (hv : VgEncap
 theorem from_parts_spec (h : Runs) (ps : ParameterSet) (hv : VgEncapsChecks ps) (key : DecapKey ps (Marker ps))
     (D : 𝔹 (768 * k ps + 96)) (hk : DkHolds ps key D) (seed : Option (Std.Array U8 64#usize)) :
     high.kem.DecapsulationKey.from_parts (inst ps) key seed ⦃ sk =>
-      DkHolds ps sk.key D ∧ EkHas ps sk.public.key (dkEk ps D) ∧
+      DkHolds ps sk.key D ∧ EkHas ps sk.public.key (slice D (384 * k ps) (384 * k ps + 32)) ∧
         (key.ek_pke.decoded.isSome → sk.key.ek_pke.decoded.isSome ∨ sk.public.key.decoded.isSome) ∧
         sk.seed.held = (if seed.isSome then 1#u64 else 0#u64) ∧ ∀ s, seed = some s → sk.seed.bytes = s ⦄ := by
   unfold high.kem.DecapsulationKey.from_parts
@@ -295,11 +295,14 @@ theorem encapsulation_key_as_ref_spec (ps : ParameterSet) (ek : EncapsulationKey
 theorem keygen_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
     (hkc : VgKeyPairChecks ps) (seed : Std.Array U8 64#usize) :
     ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (seedD seed)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 seed.val seed.property) 0 32)).1 (384 * k ps) 32 ‖
+          #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       mid.mlkem.DecapKey.keygen_internal (params ps) seed ⦃ key =>
-        DkHolds ps key (KeyGen_internal ps (seedD seed) (seedZ seed)).2 ⦄) ∧
+        DkHolds ps key (KeyGen_internal ps (slice (toVec 64 seed.val seed.property) 0 32)
+          (slice (toVec 64 seed.val seed.property) 32 32)).2 ⦄) ∧
     (¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (seedD seed)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 seed.val seed.property) 0 32)).1 (384 * k ps) 32 ‖
+          #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       mid.mlkem.DecapKey.keygen_internal (params ps) seed ⦃ _ => False ⦄div) := by
   constructor
   · intro hH
@@ -307,8 +310,9 @@ theorem keygen_internal_fips (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8
     rw [params_keygen]
     apply WP.spec_mono ((keygen_mitigated_fips hs h3 ps h8x _ (base_set ps) (vg_key_pair_checks ps hkc) seed).1 hH)
     rintro key ⟨hek, hdk, hk⟩
-    obtain ⟨hdkEk, -⟩ := keygen_dkEk ps (seedD seed) (seedZ seed)
-    exact ⟨hdk, by rw [hdkEk, ← hek]; exact hk⟩
+    obtain ⟨hdk_ek, -⟩ := keygen_holds_ek ps (slice (toVec 64 seed.val seed.property) 0 32)
+      (slice (toVec 64 seed.val seed.property) 32 32)
+    exact ⟨hdk, by rw [hdk_ek, ← hek]; exact hk⟩
   · intro hn
     unfold mid.mlkem.DecapKey.keygen_internal
     rw [params_keygen]
@@ -323,16 +327,20 @@ otherwise. -/
 theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps) (seed : Slice U8) :
     ((∀ s : Std.Array U8 64#usize, s.val = seed.val → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (seedD s)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1 (384 * k ps) 32 ‖
+          #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       high.kem.DecapsulationKey.from_seed (inst ps) seed ⦃ r =>
         if seed.length = 64 then ∃ sk, r = .Ok sk ∧ sk.seed.bytes.val = seed.val ∧ sk.seed.held = 1#u64 ∧
-            KeyHolds ps sk (KeyGen_internal ps (seedD sk.seed.bytes) (seedZ sk.seed.bytes)).2 ∧
+            KeyHolds ps sk (KeyGen_internal ps (slice (toVec 64 sk.seed.bytes.val sk.seed.bytes.property) 0 32)
+              (slice (toVec 64 sk.seed.bytes.val sk.seed.bytes.property) 32 32)).2 ∧
             toVec _ sk.public.key.bytes.val (ek_length ps sk.public.key.bytes) =
-              (KeyGen_internal ps (seedD sk.seed.bytes) (seedZ sk.seed.bytes)).1
+              (KeyGen_internal ps (slice (toVec 64 sk.seed.bytes.val sk.seed.bytes.property) 0 32)
+                (slice (toVec 64 sk.seed.bytes.val sk.seed.bytes.property) 32 32)).1
         else r = .Err (.KeyRejected .WrongLength) ⦄) ∧
     (∀ s : Std.Array U8 64#usize, s.val = seed.val →
       ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (seedD s)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1 (384 * k ps) 32 ‖
+          #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       high.kem.DecapsulationKey.from_seed (inst ps) seed ⦃ _ => False ⦄div) := by
   constructor
   · intro hH
@@ -350,11 +358,12 @@ theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet
       refine WP.spec_bind (from_parts_spec h ps hv key _ hkey (some s)) ?_
       rintro sk ⟨hk1, hk2, -, hk3, hk4⟩
       have hb : sk.seed.bytes = s := hk4 s rfl
-      obtain ⟨hdkEk, hc⟩ := keygen_dkEk ps (seedD s) (seedZ s)
+      obtain ⟨hdk_ek, hc⟩ := keygen_holds_ek ps (slice (toVec 64 s.val s.property) 0 32)
+        (slice (toVec 64 s.val s.property) 32 32)
       refine (WP.spec_ok _).2 ⟨sk, rfl, by rw [hb]; exact Std.Array.make_val _ _ _, by simpa using hk3, ?_, ?_⟩
       · rw [hb]
         exact ⟨hk1, hc, hk2⟩
-      · rw [hb, ← hdkEk]
+      · rw [hb, ← hdk_ek]
         exact hk2.bytes
     · rw [alg_SeedInst, array_from_slice]
       simp -proj only [UScalar.ofNatCore_val_eq, hl, ↓reduceDIte, ↓reduceIte, bind_ok]
@@ -370,7 +379,8 @@ theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet
     unfold mid.mlkem.DecapKey.from_seed
     step with new_secret_spec h
     set s' := Std.Array.make 64#usize seed.val hl
-    have hsd : seedD s' = seedD s := toVec_congr _ _ _ _ _ (by simp [sub, s', Std.Array.make_val, hsval])
+    have hsd : slice (toVec 64 s'.val s'.property) 0 32 = slice (toVec 64 s.val s.property) 0 32 := by
+      rw [show toVec 64 s'.val _ = toVec 64 s.val s.property from toVec_congr _ _ _ _ _ (by simp [s', Std.Array.make_val, hsval])]
     step with (keygen_internal_fips hs h3 ps h8x hkc s').2
       (by rw [hsd]; exact hn)
 
@@ -382,16 +392,19 @@ theorem decap_key_generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Par
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
     (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
     ((r = .Ok () → ∀ s : Std.Array U8 64#usize, s.val = out.val → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (seedD s)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1 (384 * k ps) 32 ‖
+          #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       mid.mlkem.DecapKey.generate (params ps) ⦃ res =>
         match (generalizing := false) r with
         | .Ok _ => ∃ key s, res = core.result.Result.Ok (key, s) ∧ s.val = out.val ∧
-            DkHolds ps key (KeyGen_internal ps (seedD s) (seedZ s)).2
+            DkHolds ps key (KeyGen_internal ps (slice (toVec 64 s.val s.property) 0 32)
+              (slice (toVec 64 s.val s.property) 32 32)).2
         | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄) ∧
     (r = .Ok () →
       ∀ s : Std.Array U8 64#usize, s.val = out.val →
       ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (seedD s)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1 (384 * k ps) 32 ‖
+          #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       mid.mlkem.DecapKey.generate (params ps) ⦃ _ => False ⦄div) := by
   constructor
   · intro hH
@@ -424,7 +437,8 @@ theorem decap_key_generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Par
     run_try
     set s' := Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out
     have hval : s'.val = out.val := Std.Array.from_slice_val _ _ hout
-    have hsd : seedD s' = seedD s := toVec_congr _ _ _ _ _ (by simp [sub, hval, hsval])
+    have hsd : slice (toVec 64 s'.val s'.property) 0 32 = slice (toVec 64 s.val s.property) 0 32 := by
+      rw [show toVec 64 s'.val _ = toVec 64 s.val s.property from toVec_congr _ _ _ _ _ (by simp [hval, hsval])]
     step with (keygen_internal_fips hs h3 ps h8x hkc s').2 (by rw [hsd]; exact hn)
 
 /-- `DecapsulationKey::generate`: for the 64 bytes the system random source
@@ -435,18 +449,22 @@ theorem generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
     (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
     ((r = .Ok () → ∀ s : Std.Array U8 64#usize, s.val = out.val → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (seedD s)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1 (384 * k ps) 32 ‖
+          #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       high.kem.DecapsulationKey.generate (inst ps) ⦃ res =>
         match (generalizing := false) r with
         | .Ok _ => ∃ sk, res = core.result.Result.Ok sk ∧ sk.seed.bytes.val = out.val ∧ sk.seed.held = 1#u64 ∧
-            KeyHolds ps sk (KeyGen_internal ps (seedD sk.seed.bytes) (seedZ sk.seed.bytes)).2 ∧
+            KeyHolds ps sk (KeyGen_internal ps (slice (toVec 64 sk.seed.bytes.val sk.seed.bytes.property) 0 32)
+              (slice (toVec 64 sk.seed.bytes.val sk.seed.bytes.property) 32 32)).2 ∧
             toVec _ sk.public.key.bytes.val (ek_length ps sk.public.key.bytes) =
-              (KeyGen_internal ps (seedD sk.seed.bytes) (seedZ sk.seed.bytes)).1
+              (KeyGen_internal ps (slice (toVec 64 sk.seed.bytes.val sk.seed.bytes.property) 0 32)
+                (slice (toVec 64 sk.seed.bytes.val sk.seed.bytes.property) 32 32)).1
         | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄) ∧
     (r = .Ok () →
       ∀ s : Std.Array U8 64#usize, s.val = out.val →
       ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (seedD s)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1 (384 * k ps) 32 ‖
+          #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
       high.kem.DecapsulationKey.generate (inst ps) ⦃ _ => False ⦄div) := by
   constructor
   · intro hH
@@ -459,11 +477,12 @@ theorem generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
       refine WP.spec_bind (from_parts_spec h ps hv key _ hkey (some s)) ?_
       rintro sk ⟨hk1, hk2, -, hk3, hk4⟩
       have hb : sk.seed.bytes = s := hk4 s rfl
-      obtain ⟨hdkEk, hc⟩ := keygen_dkEk ps (seedD s) (seedZ s)
+      obtain ⟨hdk_ek, hc⟩ := keygen_holds_ek ps (slice (toVec 64 s.val s.property) 0 32)
+        (slice (toVec 64 s.val s.property) 32 32)
       refine (WP.spec_ok _).2 ⟨sk, rfl, by rw [hb, hval], by simpa using hk3, ?_, ?_⟩
       · rw [hb]
         exact ⟨hk1, hc, hk2⟩
-      · rw [hb, ← hdkEk]
+      · rw [hb, ← hdk_ek]
         exact hk2.bytes
     · subst hres
       run_try
@@ -502,12 +521,14 @@ theorem decapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterS
     -- END x86_64
     (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D) (c : CtBytes ps) :
     ((sk.key.ek_pke.decoded = none → sk.public.key.decoded = none → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
+        Halts (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
+          #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       high.kem.DecapsulationKey.decapsulate (inst ps) sk c ⦃ ss =>
         Decaps ps D (toVec _ c.val (ct_length ps c)) = some (toVec 32 ss.val ss.property) ⦄) ∧
     (sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
       ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (slice (dkEk ps D) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
+        Halts (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
+          #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       high.kem.DecapsulationKey.decapsulate (inst ps) sk c ⦃ _ => False ⦄div) := by
   have hs := decaps_split_fips hs h3 ps _ (base_set ps) sk.key sk.public.key
     (fun hd he => vg_key_pair_checks ps (hkc hd he)) h8x D hk.check hk.key hk.public c
@@ -547,8 +568,8 @@ theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x
     (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     ((∀ hl : bytes.length = 768 * k ps + 96, Accepted ps (toVec _ bytes.val hl) →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-          Halts (slice (dkEk ps (toVec _ bytes.val hl)) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
-            #v[(j : Byte)]).toList) →
+          Halts (slice (slice (toVec _ bytes.val hl) (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
+            #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       high.kem.DecapsulationKey.new (high.kem.mlkemSet (params ps)) bytes ⦃ r =>
         if hl : bytes.length = 768 * k ps + 96 then
           match r with
@@ -558,8 +579,8 @@ theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x
         else r = .Err (.KeyRejected .WrongLength) ⦄) ∧
     (¬ (∀ hl : bytes.length = 768 * k ps + 96, Accepted ps (toVec _ bytes.val hl) →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-          Halts (slice (dkEk ps (toVec _ bytes.val hl)) (384 * k ps) 32 ‖ #v[(i : Byte)] ‖
-            #v[(j : Byte)]).toList) →
+          Halts (slice (slice (toVec _ bytes.val hl) (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32 ‖
+            #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) →
       high.kem.DecapsulationKey.new (high.kem.mlkemSet (params ps)) bytes ⦃ _ => False ⦄div) := by
   constructor
   · intro hH

@@ -39,21 +39,23 @@ SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
 more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
 contracts VG proves over its own `Exec`.
 
+The AES, `mldsa`, `pointselect`, `sha1` and `sha256` rules read no RindIsa program,
+encoder or VG state either: a call names the Rust computation, its `CallDesc`,
+the release build's words and Arm's Sail machine running them (the design below).
+
 `gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
 that every call `aesgcm` admits has an entry state, a loaded machine in that
-state, which `SailRun` is vacuous without, and a readback. In
-`Aapcs64Proof.lean`, `sail_possible` proves the same of every `CallDesc.sail`
-call, such as SHA-256's, and `words_possible` of every `CallDesc.words` call,
-which SHA-1's are. That needed a bound on the slices, below 2^63 bytes in total: no memory
-holds the 2^64 - 64 bytes the axioms used to allow beside the scalar routine's
-144-byte frame or the four lanes' state.
+state, which `SailRun` is vacuous without, and a readback. `CallDesc.possible` in
+`Aapcs64Possible.lean` proves the same of every call over release words. That
+needed a bound on the slices, below 2^63 bytes in total: no memory holds the
+2^64 - 64 bytes the axioms used to allow beside the scalar SHA-256 routine's
+144-byte frame.
 `SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD
 relocations rind's encoder emits, and gives a machine at each. `linked_alone` serves a call-free function or an
 inline block. `MixWitness.lean` uses it to prove the same of every call `mixadd`
-admits, whose operands have fixed sizes, so it needed no bound. `mldsa` takes
-its calls from `CallDesc.sailBlock` in `Aapcs64.lean`, whose `sailBlock_possible`
-proves it of every description. `plain_placed` places a long straight-line block
-in one pass, where `placedInline` is quadratic in its length.
+admits, whose operands have fixed sizes, so it needed no bound. `plain_placed`
+places a long straight-line block in one pass, where `placedInline` is quadratic
+in its length.
 
 `vpaes` calls helpers, and key setup's leave a return address below the stack
 pointer, so no one exit state fits every image as `SailRun` needs. `CallsRun` in
@@ -79,18 +81,68 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-No aarch64 ABI rule reads `Exec` any more. Update the compiled foundation classifier in
-`admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
-[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
-hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
-[signed foundations](/CONTRIBUTING.md#signed-foundations);
-Sail leakage claims feed the separate constant-time badge/column in
-[replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
-Keep the existing marks until then.
+97 published theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
+`VerifiedGarbage.TCB.*`) by two routes:
+
+1. The statements of the calling rules not yet over release words reach them. A
+   theorem drops them only when every rule it rests on has moved. Left to move:
+   `argon2`, `compare`, `mixadd` and `rsamont`, after
+   https://github.com/kixel-ai/rind/pull/2667 gives them a `CallDesc`; `aesgcm`,
+   `aesgcmshort`, `ghashneon`, `ghashpmull`, `vpaes` and `chacha20poly1305`, which
+   need register results or callees; and the `vg*` rules, whose words, callees and
+   tables `admin/aarch64-words` does not list yet.
+2. A `bv_decide` certificate's axiom names the formula it refutes, which
+   `admin/lean_dependencies.py` counts as stated
+   (https://github.com/kixel-ai/rind/pull/2494). Restating a rule cannot remove
+   these; whether they should count is a separate, maintainer-approved change.
+
+### Design: a rule over release words
+
+A call's trusted statement names the Rust computation, its `CallDesc`, the
+release build's words as data, and Arm's Sail machine. RindIsa programs, the
+encoder, `RindRelated`, `SailRun` and VG's contracts stay in the proofs.
+
+- `ArmPilot/Step.lean` holds `step`. It is part of the ISA model, so it stays
+  under a prefix nobody can sign.
+- `Rind/Aarch64/Machine.lean`, trusted, imports only the Sail slice. It holds
+  `Image` (words and symbol addresses), `Code`, `Code.Loaded` and `Code.Runs`.
+  `Code` is a list of pieces: `words`, an ADRP/ADD `address` pair and a BL
+  `call`, the last two of which the linker fills in. It also lists its callees
+  and says whether it is an inline block, so one relation covers a function, a
+  block and a function that calls others. `Loaded` keeps the link assumptions:
+  relocated or relaxed address pairs, and direct calls with no veneer.
+- `Rind/Aarch64/Aapcs64.lean`, trusted, keeps `CallDesc` but numbers registers as
+  the machine does, and states entry, frame and result on the machine. The frame
+  keeps every register up to x30 that the call does not list as changed, x18 and
+  x29 included, where RindIsa's `Frame` could not say x18.
+- `Rind.abi.Invocation` takes a state and a trace type instead of a `VG.ISA`. The
+  x86_64 rule passes the same types as before, so what it states does not change.
+- `Rind/Aarch64/Release/*.lean` holds each family's words and address pairs, and
+  the generated call names the statics. `admin/aarch64-words` writes them from the
+  release listing that `admin/prove` extracts, which fails if a file differs.
+
+New trusted modules are not added to `admin/lean-reviewed`, so each is a named
+blocker until the maintainer signs it.
+
+Kernel-checked:
+
+- `Sound.sail`, `Sound.sailBlock` and `Sound.words` in `Aapcs64Proof.lean` turn the
+  rule for release words into the contract a routine's proof already meets.
+  `release_words` has the kernel compare the proof's program with the words, so a
+  bridge proof changes by one term.
+- `CallDesc.possible` proves every `CallDesc.call` `Possible`, and `constant_time`
+  carries leakage to the words, which `checkCalls` requires of each call.
+
+A `✓` also requires spec grounding from
+[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md),
+sign-off from [signed foundations](/CONTRIBUTING.md#signed-foundations), and
+`ArmPilot.EL0` and `Generated.{Decode,Execute}` proven equal to Sail's own Lean
+output (https://github.com/kixel-ai/rind/issues/2689). Sail leakage claims feed the separate constant-time badge in
+[replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md).
 
 ## Related
 
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end
-- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `Aapcs64` `CallDesc` over `SailRun`/`SailBlock`/`CallsRun`
+- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - replaces bespoke `*Binding.lean` files with generic `Aapcs64` `CallDesc` over release words
 - [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - ensures every `aapcs64_call` constructor carries entry and output satisfiability witnesses
 - [Enforce replay freshness on the site and add a separate constant-time badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md) - consumes Sail leakage proofs for the separate constant-time column

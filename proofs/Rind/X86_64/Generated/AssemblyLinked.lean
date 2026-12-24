@@ -504,9 +504,8 @@ inductive MontLinked : {α : Type} → abi.Call asm.I α → Prop where
   | powerx5 (z table m n0 i token) (hz : z.length = m.length) (htable : table.length = m.length)
       (hm : m.length < 2 ^ 29) : MontLinked (powerx5Call z table m n0 i token hz htable hm)
 
-inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive RsaMontLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | rsazNorm2red (t r a) :
       RsaMontLinked (rsazNorm2redCall t r a)
   | rsazRed2norm (t r a) :
@@ -520,23 +519,20 @@ inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
   | rsazSqr (f z a c) (hc : 0 < c.val) :
       RsaMontLinked (rsazSqrCall f z a c)
 
-inductive AffineLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive AffineLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | affine (a b) :
       AffineLinked (affineCall a b)
   | affinex (a b t) :
       AffineLinked (affinexCall a b t)
 
-inductive ChaCha20Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | ssse3 (t k c b) (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
       ChaCha20Linked (ssse3Call t k c b)
 
-inductive ChaCha20Poly1305Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | sealAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
       ChaCha20Poly1305Linked (sealAvx2Call t key nonce aad msg)
   | openAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :

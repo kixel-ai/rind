@@ -28,9 +28,13 @@ cached() {
     return "$status"
 }
 
-# `cached` once it holds the key's lock.
+# `cached` once it holds the key's lock. curl retries what it holds transient,
+# such as a 503, after a wait that doubles from one second, or the store's
+# `Retry-After` if longer. An outage that outlasts the retries still fails the
+# run.
 cached_locked() {
     local key=$1 dest=$2 entry object tmp archive code
+    local -a request=(curl "${store_curl[@]}" -sS --retry 5 --retry-max-time 60 -w '%{http_code}')
     shift 2
     entry=$translations/$key.tar.gz
     object=$store/rind/translations/$key.tar.gz
@@ -41,7 +45,7 @@ cached_locked() {
         archive=$entry
     elif [[ -n $store ]]; then
         # The store refuses objects over 1 GiB, so a longer body is not one.
-        code=$(curl "${store_curl[@]}" -sS --max-filesize 1G -o "$tmp" -w '%{http_code}' "$object") || code=
+        code=$("${request[@]}" --max-filesize 1G -o "$tmp" "$object") || code=
         case $code in
         200) archive=$tmp ;;
         404) rm -f "$tmp" || return ;;
@@ -73,8 +77,11 @@ cached_locked() {
         # A file, not a pipe, since the store wants a Content-Length; the
         # header through a file descriptor keeps the token out of `ps`.
         # A 3xx passes `curl -f` without storing anything, so only a 2xx does.
-        code=$(curl "${store_curl[@]}" -sS -o /dev/null -w '%{http_code}' -T "$entry" \
+        # The reply goes to a file because curl truncates its output before a
+        # retry, which fails on /dev/null once a refusal has had a body.
+        code=$("${request[@]}" -o "$tmp" -T "$entry" \
             -H @<(printf 'Authorization: Bearer %s\n' "$store_token") "$object") || code=
+        rm -f "$tmp" || return
         if [[ $code != 2?? ]]; then
             echo "admin/prove: cannot write $object${code:+, HTTP $code}" >&2
             return 1
