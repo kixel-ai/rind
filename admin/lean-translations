@@ -101,9 +101,10 @@ while ((${#stack[@]} > 0)); do
             source=
         fi
     fi
-    # The portable backend's AES-GCM is armv7's without its assembly tiers.
-    if [[ $module =~ ^Rind\.(Portable|Mcu)\.(AesGcm|GcmBackend)$ ]]; then
-        source=proofs/Rind/Armv7/${BASH_REMATCH[2]}.lean
+    # The portable backend's AES-GCM is armv7's without its assembly tiers, and
+    # aarch64's CTR loop is armv7's, each over its own target's keys.
+    if [[ $module =~ ^Rind\.((Portable|Mcu)\.(AesGcm|GcmBackend)|Aarch64\.CtrBlocks)$ ]]; then
+        source=proofs/Rind/Armv7/${module##*.}.lean
         if hand_written "$source"; then
             stack+=("Rind.$target.AesKey")
             for dep in $(imports <(sed '/^-- BEGIN armv7$/,/^-- END armv7$/d' "$source")); do
@@ -168,7 +169,7 @@ while ((${#stack[@]} > 0)); do
         X86_64.Aes.*) echo X86_64.Aes X86_64.AesOps X86_64 Der ;;
         X86_64.ChaCha20.*) echo X86_64.ChaCha20 X86_64 Der ;;
         X86_64.Symmetric.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64 Der ;;
-        Aarch64.Aes.*|Aarch64.CtrBlocks) echo Aarch64.Aes Aarch64 Der ;;
+        Aarch64.Aes.*) echo Aarch64.Aes Aarch64 Der ;;
         Aarch64.ChaCha20.*) echo Aarch64.ChaCha20 Aarch64 Der ;;
         Aarch64.Symmetric.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
         X86_64.Curve25519.*) echo X86_64.Curve25519 X86_64 Der ;;
