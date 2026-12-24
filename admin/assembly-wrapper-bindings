@@ -672,7 +672,7 @@ class Linkage:
     def describe(self, name, family, module, call, premises=()):
         """Link one Rust call through its target's `CallDesc`."""
         rule = "SysV" if self.arch == "X86_64" else "Aapcs64Result" if call.run == "releaseWith" else "Aapcs64"
-        self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.CallLayout", "Rind.AssemblyAxiom", module])
+        self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.CallLayout", module])
         if call.run.startswith("release"):
             self.modules.add(f"Rind.Aarch64.Release.{family}")
         ty = Call.RUNS[call.run][1]
@@ -688,7 +688,6 @@ class Linkage:
         # The binding namespace fixes the import and the closed relation used by the
         # constructor and by its wrapper proof.
         module, family = {
-            "chacha20poly1305binding": ("ChaCha20Poly1305", "ChaCha20Poly1305"),
             "onePass": ("OnePass", "ChaCha20Poly1305"),
             "chacha20ssse3": ("ChaCha20Ssse3", "ChaCha20"),
             "affine": ("Affine", "Affine"),
@@ -696,7 +695,7 @@ class Linkage:
             "rsazBinding": ("Rsaz", "RsaMont"),
             "powerBinding": ("Power5", "RsaMont"),
         }[binding.split()[0].rsplit(".", 2)[-2]]
-        self.modules.add(f"Rind.{self.arch}.{module}Binding")
+        self.modules.update([f"Rind.{self.arch}.{module}Binding", "Rind.AssemblyAxiom"])
         self.layouts.append(f'''def {name}Call := assembly_call% "{path}"
   {call} {output}
   ({binding})''')
@@ -713,8 +712,10 @@ class Linkage:
                       "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", ""])
         for name, (fields, size) in self.records.items():
             short = name.rsplit(".", 1)[1]
+            *held, last = [f"bytes x.{field}" for field in fields]
+            whole = " ++ (".join(held) + f" ++ {last}" + ")" * (len(held) - 1)
             lines.extend([f"/-- `{short}` holds its fields in order. The padding after them says nothing. -/",
-                          f"instance : Layout {name} := ⟨fun x => {' ++ '.join(f'bytes x.{field}' for field in fields)}⟩",
+                          f"instance : Layout {name} := ⟨fun x => {whole}⟩",
                           f"instance : Fixed {name} := .fields (fun x => ({', '.join(f'x.{field}' for field in fields)}))",
                           f"  (fun ⟨{', '.join(fields)}⟩ => ⟨{', '.join(fields)}⟩) (fun _ => rfl) (fun _ => rfl)",
                           f"@[simp] theorem size_{short} : Fixed.size {name} = {size} := rfl", ""])
@@ -739,35 +740,21 @@ def check_data(module):
 
 
 def chacha_arm():
-    """Read the seal and open wrappers and the `Data` block they pass."""
+    """Describe rind's copy of aws-lc's NEON ChaCha20-Poly1305."""
     source = (ROOT / CHACHA_RUST).read_text()
     module = rust.parse(source, "aarch64")
-    counter_at, nonce_at = check_data(module)
-    # The parser omits impl blocks. Check the quoted constructor and tag read.
-    impls = re.findall(r"^impl Data \{\n.*?^\}", source, re.M | re.S)
-    expect("impl Data", len(impls), 1)
-    methods = re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", impls[0]))
-    expect("Data", methods, (
-        "implData{fnnew(key:&[u8;32],nonce:&[u8;12])->Self{Self{key:*key,counter:0,nonce:*nonce,}}"
-        "fntag(&self)->[u8;16]{letmuttag=[0u8;16];tag.copy_from_slice(&self.key[..16]);tag}}"
-    ))
-    # Both routines are naked functions the macro defines with one signature.
-    signature = ('unsafe extern "C" fn$name(out:*mut u8,input:*const u8,len:usize,'
-                 'aad:*const u8,aad_len:usize,data:*mut Data,){')
-    expect("routine!", sum(signature in item for item in module["items"] if item.startswith("macro_rules!routine{")), 1)
-    parsed = []
-    for direction in ("seal", "open"):
-        name = f"{direction}_aws_lc"
-        symbol = f"chacha20_poly1305_{direction}"
-        calls = wrapper(module, name, "key:&[u8;32],nonce:&[u8;12],aad:&[u8],inout:&mut[u8]", [
-            "let mut data=Data::new(key,nonce);", "let ptr=inout.as_mut_ptr();",
-            "unsafe{asm_call!(0)};", "data.tag()",
-        ], result="[u8;16]")
-        expect(name, calls, [("C", symbol, ("ptr", "ptr", "inout.len()", "aad.as_ptr()", "aad.len()", "&mut data"))])
-        expect(symbol, sum(item.startswith(f'routine!({symbol},"{direction}",') for item in module["items"]), 1)
-        regs = rust.function(module, name)["calls"][0]["registers"]
-        parsed.append((direction, symbol, regs, counter_at, nonce_at))
-    return parsed
+    counter = "`data.counter` must be 0.\n#[inline(always)]", ["(hcounter : data.counter.val = 0)"]
+    calls, premises = {}, {}
+    for name in ("seal", "open"):
+        leaf = "chacha" + name.capitalize()
+        checks, call = function_call(
+            module, "rind::low::aarch64::chacha20poly1305", f"{name}_asm", f"chacha20_poly1305_{name}",
+            stack=64, unsafe=True, family="chacha20.", bound={"inout": 62, "aad": 63})
+        expect(name, checks, [])
+        call.doc = "A Rust object spans at most `isize::MAX` bytes, and RFC 8439's messages fewer than `2 ^ 38`."
+        calls[leaf] = call
+        premises[leaf] = allowed(source, f"{name}_asm", *counter)
+    return {"ChaCha20Poly1305": (calls, premises)}
 
 
 def one_pass(source):
@@ -835,12 +822,11 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
     if link:
         table, name, args, hypotheses, evidence, body = link
         family = table.add(name, args, rust_path, call, output_arg, binding, bounds=bounds)
-        rule = "rind.aarch64.aapcs64_call" if arch == "Aarch64" else "rind.x86_64.sysv_x86_64_call"
         params = f"{args} {hypotheses}".strip()
         constructor = f".{name} {args} {evidence}".strip()
         proof = f"""
   := fun {params} => by
-    refine {rule}.{family} ({constructor}) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.{family} ({constructor}) _ ?_
     {body.replace('RUN', source + '.1')}"""
     return f'''#assembly_axiom {output}
   "{module}" "{label}" "{rust_path}"
@@ -1178,34 +1164,12 @@ def inline_blocks(hol, arch):
     return calls
 
 
-def emit(folder, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
+def emit(folder, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, affine_calls, chacha_call, one_pass_calls, inline_calls):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
-    arm_module = "Rind.Aarch64.AssemblyProof"
-    chacha_ns = "rind.aarch64.chacha20poly1305binding"
-    for direction, symbol, regs, counter_at, nonce_at in chacha_arm_calls:
-        result = ("rw [← hout, ← htag, post.ct, hk, hn, had, hm]" if direction == "seal" else
-                  "constructor\n    · rw [← hout, post.out, hk, hn, hm]\n    · rw [← htag, post.tag, hk, hn, had, hm]")
-        proof = f"""rintro s ⟨x1, ctr, sp, rd, wr, frame, buf, consts, an, n, hk, hn, had, hm⟩
-    obtain ⟨t, u, run, post⟩ := RUN s
-      ⟨⟨x1, ctr, sp, rd, wr, frame, buf, consts⟩, n.symm ▸ hl, an.symm ▸ ha⟩
-    refine ⟨t, u, run, ⟨post.mem, post.abi, post.x29⟩, ?_⟩
-    rintro r ⟨hlen, hout, htag⟩
-    refine ⟨hlen, ?_⟩
-    {result}"""
-        stem = "ChaCha20Poly1305" + direction.capitalize()
-        drivers.append(declaration(
-            folder, "Aarch64", stem, arm_module, f"rind.aarch64.{symbol}_spec_generated",
-            f"rind::low::aarch64::chacha20poly1305::{symbol}",
-            f"rind.aarch64.chacha20poly1305asm.{direction}_sail", f"{chacha_ns}.{direction}Call", "inout",
-            f"{chacha_ns}.binding " + " ".join("." + reg for reg in regs) + f" {counter_at} {nonce_at}",
-            link=(arm, "chacha" + direction.capitalize(), "key nonce aad inout", "hl ha", "hl ha", proof),
-            bounds=" (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63)",
-        ))
     compare_import, compare = compare_bytes(folder, "aarch64", compare_blocks["aarch64"])
     imports.append(compare_import)
     drivers.append(compare)
-    imports.append(f"import {arm_module}")
     for rows, call in point_calls["aarch64"].items():
         arm.describe(f"l{rows}", "MlDsa", "Rind.Aarch64.MlDsa.AssemblyExternal", call)
     arm.describe("pointSelect", "PointSelect", "Rind.Aarch64.FunsExternal", point_select_call, ["(size : table.length = 288)"])
@@ -1214,7 +1178,8 @@ def emit(folder, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point
     for name, (family, module, call) in inline_calls["aarch64"].items():
         arm.describe(name, family, module, call)
     for family, (calls, premises) in arm_calls.items():
-        module = "Aes.AssemblyExternal" if family.startswith(("Ghash", "AesGcm", "Vpaes")) else "FunsExternal"
+        module = ("Aes.AssemblyExternal" if family.startswith(("Ghash", "AesGcm", "Vpaes")) else
+                  "ChaCha20.FunsExternal" if family == "ChaCha20Poly1305" else "FunsExternal")
         for name, call in calls.items():
             arm.describe(name, family, f"Rind.Aarch64.{module}", call, premises.get(name, ()))
     (folder / "generate-aarch64-axioms.lean").write_text(
@@ -1326,7 +1291,7 @@ def main():
         powers = power_calls((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         arm_calls = {"Sha256": sha256(), "Sha1": sha1_arm(), "RsaMont": rsa_arm(), "Argon2": argon2_arm(),
-                     **ghash_arm(), **aes_gcm(), **aes_gcm_short(), **vpaes()}
+                     **ghash_arm(), **aes_gcm(), **aes_gcm_short(), **vpaes(), **chacha_arm()}
         sha2_calls, rsa_calls = sha2(), rsa()
         compare_blocks = {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}
@@ -1335,11 +1300,10 @@ def main():
         point_select_call = point_select((ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
         aes_calls = aes()
         chacha_call = chacha(hol)
-        chacha_arm_calls = chacha_arm()
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
         inline_calls = {arch: inline_blocks(hol, arch) for arch in ("aarch64", "x86_64")}
         if options.emit is not None:
-            emit(options.emit, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
+            emit(options.emit, arm_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, affine_calls, chacha_call, one_pass_calls, inline_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

@@ -203,7 +203,7 @@ end A
                     modules = bridges["linked_modules"](arch)
                     root = f"Rind.{target}.Generated.{path.stem}"
                     bridges["check_interface_imports"](root, [*modules, "VgOwned.Impl.ByteCopy.AArch64.Stream"])
-                    for proof in (f"Rind.{target}.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
+                    for proof in ("Rind.X86_64.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
                                   "Rind.VgAudit", "Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64", "VgOwned.Artifacts.Rsa.AArch64",
                                   "VgOwned.Proof.ByteCopy.AArch64.Copy",
                                   "VerifiedGarbage.Proof.ChaCha20Poly1305", "VgOwned.Artifacts.ChaCha20Poly1305"):

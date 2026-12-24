@@ -367,26 +367,21 @@ The AArch64 inventory has 324 instruction-form rows, all marked `sail`.
 [SailCall.lean](../Rind/Aarch64/SailCall.lean) turns a terminating RindIsa run
 of any placed, call-free function into the machine's own Sail run through RET
 (`LoadedCode.paired`). `SailRun` in
-[SailCallLayout.lean](../Rind/Aarch64/SailCallLayout.lean) is the relation an
-ABI rule can read instead of RindIsa's `Exec`. `sailContract` derives a
+[SailCallLayout.lean](../Rind/Aarch64/SailCallLayout.lean) is the relation a
+routine's theorem states instead of RindIsa's `Exec`. `sailContract` derives a
 routine's result over it, and its leakage over paired runs, from the model's
 correctness and constant-time theorems. An inline block has no RET, so
 `SailBlock` ends at the word after it (`blockExit`). `sailFunction` and
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
-AArch64 routine it binds. The `aapcs64_call` rule for ChaCha20-Poly1305 reads
-these runs, and the generated `ct_compare_bytes` axiom comes from them.
+AArch64 routine it binds. The generated `ct_compare_bytes` axiom comes from these
+runs. `#check_spec_boundary` refuses a calling rule over them.
 
 ### Calls over release words
 
-The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
-compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
-comb row select, ML-DSA's inner products, RSA's Montgomery product and
-`R² mod n`, one-pass AES-GCM, the eight-way AES-192-GCM kernels, both GHASHes,
-SHA-1 and SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`,
-`CallDesc.callUsize` for the comparison, which returns a register, or
-`CallDesc.callWith` for both kinds of AES-GCM and `R² mod n`. Its trusted
-statement is:
+Every `aapcs64_call` rule but `vgpbkdf2` names neither RindIsa nor VG. Such a call
+is `CallDesc.call`, `CallDesc.callUsize` for the 16-byte comparison, which returns a
+register, or `CallDesc.callWith`. Its trusted statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
   writes from the Rust;

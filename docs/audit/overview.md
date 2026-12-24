@@ -394,13 +394,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   of 64-byte blocks, at least one, and the four-way routine's slices hold as many
   each, as their Rust `# Safety` sections require.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
-  proven correct and constant-time for the Linux build's bytes, which
-  `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
-  and the generated `AssemblyLinked` calls against the Rust entry layout
-  and returned bytes. The wrapper theorems apply `aapcs64_call.chacha20poly1305` to
-  `seal_sail` and `open_sail`, which lift the proofs to Arm's Sail model,
-  within Rust's object bounds. Its
-  copies of aws-lc's x86_64 seal and open have functional and constant-time
+  proven correct and constant-time for the Linux build's words, which
+  `admin/apple-bytes` checks Apple's build holds too. Its two calls are generated
+  `AssemblyLinked` entries under `aapcs64_call.chacha20poly1305`: a message below
+  2^62 bytes and AAD below 2^63, with the zero block counter that the Rust
+  `# Safety` sections require. The routine writes the tag over the first 16 bytes
+  of the `Data` block. Its copies of aws-lc's x86_64 seal and open have functional and constant-time
   proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`
   with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte
   check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2

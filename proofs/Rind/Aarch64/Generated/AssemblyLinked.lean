@@ -3,13 +3,14 @@ module
 public import Rind.Aarch64.Aapcs64
 public import Rind.Aarch64.Aapcs64Result
 public import Rind.Aarch64.Aes.AssemblyExternal
-public import Rind.Aarch64.ChaCha20Poly1305Binding
+public import Rind.Aarch64.ChaCha20.FunsExternal
 public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.MlDsa.AssemblyExternal
 public import Rind.Aarch64.Release.Aes
 public import Rind.Aarch64.Release.AesGcm
 public import Rind.Aarch64.Release.AesGcmShort
 public import Rind.Aarch64.Release.Argon2
+public import Rind.Aarch64.Release.ChaCha20Poly1305
 public import Rind.Aarch64.Release.Compare
 public import Rind.Aarch64.Release.GhashNeon
 public import Rind.Aarch64.Release.GhashPmull
@@ -20,7 +21,6 @@ public import Rind.Aarch64.Release.RsaMont
 public import Rind.Aarch64.Release.Sha1
 public import Rind.Aarch64.Release.Sha256
 public import Rind.Aarch64.Release.Vpaes
-public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 @[expose] public section
 
@@ -40,13 +40,11 @@ instance : Fixed aes.low.aarch64.vpaes_armv8.VpaesDecKey := .fields (fun x => (x
   (fun ⟨rd_key, rounds⟩ => ⟨rd_key, rounds⟩) (fun _ => rfl) (fun _ => rfl)
 @[simp] theorem size_VpaesDecKey : Fixed.size aes.low.aarch64.vpaes_armv8.VpaesDecKey = 244 := rfl
 
-def chachaSealCall := assembly_call% "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal"
-  rind.aarch64.chacha20poly1305binding.sealCall inout
-  (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
-
-def chachaOpenCall := assembly_call% "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_open"
-  rind.aarch64.chacha20poly1305binding.openCall inout
-  (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
+/-- `Data` holds its fields in order. The padding after them says nothing. -/
+instance : Layout chacha20.low.aarch64.chacha20poly1305.Data := ⟨fun x => bytes x.key ++ (bytes x.counter ++ bytes x.nonce)⟩
+instance : Fixed chacha20.low.aarch64.chacha20poly1305.Data := .fields (fun x => (x.key, x.counter, x.nonce))
+  (fun ⟨key, counter, nonce⟩ => ⟨key, counter, nonce⟩) (fun _ => rfl) (fun _ => rfl)
+@[simp] theorem size_Data : Fixed.size chacha20.low.aarch64.chacha20poly1305.Data = 48 := rfl
 
 def l4Call (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 4#usize) :=
   CallDesc.call (low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b)
@@ -566,12 +564,29 @@ def vpaesCbcDecryptCall (inout : Slice (Std.Array U8 16#usize))
     onto := by exact fun _ _ => slice_fixed_onto inout _ (by simp [held, writable, memoryBytes]) }
     (fun out (_ : Unit) => out) [(1, 0)]
 
-inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
-    abi.Invocation σ ω α Code run → Prop where
-  | chachaSeal (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
-      ChaCha20Poly1305Linked (chachaSealCall key nonce aad inout)
-  | chachaOpen (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
-      ChaCha20Poly1305Linked (chachaOpenCall key nonce aad inout)
+/-- A Rust object spans at most `isize::MAX` bytes, and RFC 8439's messages fewer than `2 ^ 38`. -/
+def chachaSealCall (inout aad : Slice U8) (data : chacha20.low.aarch64.chacha20poly1305.Data)
+    (hinout : inout.length < 2 ^ 62) (haad : aad.length < 2 ^ 63) :=
+  CallDesc.callWith (chacha20.low.aarch64.chacha20poly1305.seal_asm inout aad data)
+    release.chacha20poly1305.chacha20_poly1305_seal {
+    args := [(0, .refMut (bytes inout)), (2, .imm (BitVec.ofNat 64 inout.length)), (3, .ref (bytes aad)),
+      (4, .imm (BitVec.ofNat 64 aad.length)), (5, .refMut (bytes data) 16)]
+    stack := 64
+    statics := release.chacha20poly1305.chacha20_poly1305_seal.statics
+    onto := by exact fun _ _ => slice_fixed_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (_ : Unit) => out) [(1, 0)]
+
+/-- A Rust object spans at most `isize::MAX` bytes, and RFC 8439's messages fewer than `2 ^ 38`. -/
+def chachaOpenCall (inout aad : Slice U8) (data : chacha20.low.aarch64.chacha20poly1305.Data)
+    (hinout : inout.length < 2 ^ 62) (haad : aad.length < 2 ^ 63) :=
+  CallDesc.callWith (chacha20.low.aarch64.chacha20poly1305.open_asm inout aad data)
+    release.chacha20poly1305.chacha20_poly1305_open {
+    args := [(0, .refMut (bytes inout)), (2, .imm (BitVec.ofNat 64 inout.length)), (3, .ref (bytes aad)),
+      (4, .imm (BitVec.ofNat 64 aad.length)), (5, .refMut (bytes data) 16)]
+    stack := 64
+    statics := release.chacha20poly1305.chacha20_poly1305_open.statics
+    onto := by exact fun _ _ => slice_fixed_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (_ : Unit) => out) [(1, 0)]
 
 inductive MlDsaLinked : {α : Type} → aapcs64.Call α → Prop where
   | l4 (c a b) : MlDsaLinked (l4Call c a b)
@@ -698,5 +713,11 @@ inductive VpaesLinked : {α : Type} → aapcs64.Call α → Prop where
       (hrounds : key.rounds.val ∈ [9, 11, 13]) : VpaesLinked (vpaesCbcEncryptCall inout key ivec hinout)
   | vpaesCbcDecrypt (inout key ivec) (hinout : 16 * inout.length < 2 ^ 63)
       (hrounds : key.rounds.val ∈ [9, 11, 13]) : VpaesLinked (vpaesCbcDecryptCall inout key ivec hinout)
+
+inductive ChaCha20Poly1305Linked : {α : Type} → aapcs64.Call α → Prop where
+  | chachaSeal (inout aad data) (hinout : inout.length < 2 ^ 62) (haad : aad.length < 2 ^ 63)
+      (hcounter : data.counter.val = 0) : ChaCha20Poly1305Linked (chachaSealCall inout aad data hinout haad)
+  | chachaOpen (inout aad data) (hinout : inout.length < 2 ^ 62) (haad : aad.length < 2 ^ 63)
+      (hcounter : data.counter.val = 0) : ChaCha20Poly1305Linked (chachaOpenCall inout aad data hinout haad)
 
 end rind.aarch64

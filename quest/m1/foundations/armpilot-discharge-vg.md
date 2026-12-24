@@ -14,7 +14,7 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
 [`proofs/README.md`](/proofs/README.md) describes the lifts:
 
 - `LoadedCode.paired` covers placed, call-free RindIsa functions. `SailRun` is
-  the run relation an ABI rule reads in place of RindIsa's `Exec`, and
+  the run relation a routine's theorem states in place of RindIsa's `Exec`, and
   `SailBlock` the one for an inline block, which ends at the word after it.
 - `Rind/AssemblyAxiom.lean` requires those relations, and their leakage claims,
   of every AArch64 routine it binds.
@@ -39,8 +39,7 @@ SLH-DSA's SHA2 sets rest on. No axiom under AES-GCM's proofs reads `Exec` any
 more. The three VG axioms behind AES-192 without SHA3 name no run: they restate
 contracts VG proves over its own `Exec`.
 
-The AES, `aesgcm`, `aesgcmshort`, `argon2`, `compare`, `ghashneon`, `ghashpmull`, `mixadd`, `mldsa`,
-`pointselect`, `rsamont`, `sha1`, `sha256` and `vpaes` rules, and the `vg*` rules other than `vgpbkdf2`, read no RindIsa program,
+Those rules, and the `vg*` rules other than `vgpbkdf2`, read no RindIsa program,
 encoder or VG state either: a call names the Rust computation, its `CallDesc`, the
 release build's words and `ArmPilot`, our Lean model generated from Sail's Arm
 specification, running them (the design below).
@@ -83,14 +82,14 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-102 published theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
-`VerifiedGarbage.TCB.*`). 89 of them name only `ArmPilot`'s machine, which is `EL0`, `Step` and the
-decoder and instructions generated from Sail. The other 13 also name older models: `seals` and
-`opens` by route 1, and 11 by route 3. The routes:
+102 published aarch64 theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
+`VerifiedGarbage.TCB.*`). 91 of them name only `ArmPilot`'s machine, which is `EL0`, `Step` and the
+decoder and instructions generated from Sail. The other 11 also name older models, by route 3. The
+routes:
 
 1. The statements of the calling rules not yet over release words reach them. A
-   theorem drops them only when every rule it rests on has moved. Left to move:
-   `chacha20poly1305` and `vgpbkdf2`. `ArmPilot` stays the model under
+   theorem drops them only when every rule it rests on has moved. Only `vgpbkdf2` is
+   left, on which no published theorem rests. `ArmPilot` stays the model under
    them, and https://github.com/kixel-ai/rind/issues/2689 is to prove it equal to
    Arm's specification. `compare`, `mldsa` and `mixadd` are to leave it for
    s2n-bignum's HOL Light model instead, which the maintainer

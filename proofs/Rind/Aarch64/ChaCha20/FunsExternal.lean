@@ -30,13 +30,13 @@ opaque low.aarch64.chacha20poly1305.open_neon
   : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
     Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
 
-opaque low.aarch64.chacha20poly1305.seal_aws_lc
-  : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
+opaque low.aarch64.chacha20poly1305.seal_asm
+  : Slice Std.U8 → Slice Std.U8 → low.aarch64.chacha20poly1305.Data →
+    Result ((Slice Std.U8) × low.aarch64.chacha20poly1305.Data)
 
-opaque low.aarch64.chacha20poly1305.open_aws_lc
-  : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
+opaque low.aarch64.chacha20poly1305.open_asm
+  : Slice Std.U8 → Slice Std.U8 → low.aarch64.chacha20poly1305.Data →
+    Result ((Slice Std.U8) × low.aarch64.chacha20poly1305.Data)
 
 /-! `cipher::ChaCha20`'s pyca/verified-garbage routines, behind one wrapper
 each, whose contracts `Rind.Aarch64.VgChaCha20` restates. -/
