@@ -6,8 +6,8 @@ public import Rind.Drop.Tagged
 /-!
 # The AArch64 release drops of an HPKE private key and a `rind::KeyPair`
 
-They branch on the value's tags, call through its static tables and jump
-through their own, so each is proven once for every value of the tags.
+They branch on the value's tags and call through its static tables, so each is
+proven once for every value of the tags.
 -/
 
 namespace Rind.Drop.AArch64
@@ -51,19 +51,21 @@ def hpkeDrop : Fun := .of hpkePrivate
 `ldr x1, [x8]`, `br x1`. -/
 def keyFree (name : String) : Fun := .of name [[0xf8408408, 0xf9400101, 0xd61f0020]]
 
-/-- An SLH-DSA key of `n`-byte halves, one byte past `x0`. -/
-def slhKey (n : Nat) : List Item :=
-  join [[mov 19 0], at' 0 (2 * n + 1), [len n, .call zeroName], at' 19 1, [len (2 * n)], restore, [.tail zeroName]]
+/-- `ldr x8, [x0], #8`, `cmp x8, #k`, and `cbnz x8`, `n` words on. -/
+def variant : Nat := 0xf8408408
+def cmpx (k : Nat) : Nat := 0xf100011f + 0x400 * k
+def cbnzx (n : Nat) : Nat := 0xb5000008 + 0x20 * n
 
-/-- `rind::KeyPair`'s glue: a jump through its table by the tag. -/
-def keyPairDrop : Fun := .of "drop_key_pair"
-  [save.take 3, [tag, cmp 18, when hi 25, .page ".rodata.drop_key_pair", .pageOff ".rodata.drop_key_pair", 0x1000008a, 0x3868692b, 0x8b0b094a, 0xd61f0140],
-   slhKey 32, slhKey 48, slhKey 64, at' 0 8, restore, [.tail "<rind::high::signature::ecdsa::KeyPair as core::ops::drop::Drop>::drop"],
-   mlDsaBlock "65" 2040 4088 8, [ldr 0 0 8], restore, [.tail boxedRsa],
-   [mov 19 0], at' 0 8, [.call "<rind::high::signature::ed25519::KeyPair as core::ops::drop::Drop>::drop"], at' 19 8, restore,
-   [.tail "<rind::mid::ed25519::SigningKey as core::ops::drop::Drop>::drop"],
-   mlDsaBlock "87" 2680 4952 8, mlDsaBlock "44" 1400 2616 8]
-  (table := [27, 27, 27, 60, 56, 92, 31, 67, 0, 0, 9, 9, 18, 18, 0, 0, 9, 9, 18])
+/-- `rind::KeyPair`'s glue: a search for the tag, whose last branch LLVM leaves
+to the last variant. -/
+def keyPairDrop : Fun :=
+  let ecdsa : List Item := join [restore, [.tail "<rind::high::signature::ecdsa::KeyPair as core::ops::drop::Drop>::drop"]]
+  .of "drop_key_pair"
+    [save.take 3, [variant, cmpx 3, when gt 7, cmpx 1, when gt 13, cbnzx 44], ecdsa,
+     [cmpx 5, when gt 12, cmpx 4, when ne 40, ldr 0 0 0], restore, [.tail boxedRsa],
+     [cmpx 2, when ne 58], ecdsa, [cmpx 6, when ne 59], mlDsaBlock "65" 2040 4088 0, ecdsa, mlDsaBlock "44" 1400 2616 0,
+     [mov 19 0, .call "<rind::high::signature::ed25519::KeyPair as core::ops::drop::Drop>::drop", self], restore,
+     [.tail "<rind::mid::ed25519::SigningKey as core::ops::drop::Drop>::drop"], mlDsaBlock "87" 2680 4952 0]
 
 /-- The HPKE key's glue and all it calls or that its static tables point to,
 but for the wipe and `__rust_dealloc`. -/
@@ -108,8 +110,8 @@ theorem hpke_agrees : ∀ d < 5, hpkeAgrees d = true
   | 4, _ => hpke_xwing
 
 /-- And so are those under every tag of every variant of an enum. -/
-theorem enums_agree : aarch64Enums.all (fun e => e.tagWidth == 1 && keyPairDrop.name == "drop_" ++ e.name &&
-    e.variants.all fun v => (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
+theorem enums_agree : aarch64Enums.all (fun e => decide (0 < e.tagWidth) && keyPairDrop.name == "drop_" ++ e.name &&
+    e.variants.all fun v => decide (v.hi < 256) && (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
       (explore (step enumCode (e.shape table v t) 80) 1000 { fn := keyPairDrop }).any (found (e.on t))) = true := by decide +kernel
 
 /-- Called at its symbol in any image that loads `hpkeCode`, on a key whose two
@@ -118,26 +120,28 @@ halves have the tags `d` and `e` and whose static tables point to the certified
 freed, wiped first unless public, and all other memory but its stack unchanged. -/
 theorem drops_hpke {im : Image} {env : Env} (load : Loaded im hpkeCode) (frees : Frees im env) (under : env.room < 2 ^ 32)
     {d e : Nat} (hd : d < 5) (he : e < 5) {a : Machine} {rest : Cell → Prop} (ready : Ready a (hpkeKeyShape d e) env rest 128)
-    (statics : Statics im hpkeCode a (hpkeKeyShape d e) env rest 128) (pc : a.pc = im.symbols "drop_hpke_private_key") :
+    (statics : Statics im a (hpkeKeyShape d e) env rest 128) (pc : a.pc = im.symbols "drop_hpke_private_key") :
     ∃ pcs z, im.Runs a pcs z ∧ Dropped a (hpkeKeyShape d e) env rest 128 (a.x 0) 432 z := by
   have ok := List.all_eq_true.mp (hpke_agrees d hd) e (List.mem_range.mpr he)
   rw [Bool.and_eq_true, List.all_eq_true] at ok
   exact wipes load frees (.head _) (fun es mem => wipesLast_run (by decide) (ok.1 es mem)) ok.2 (by omega) ready statics pc
 
-/-- Called at its symbol in any image that loads `enumCode` and its jump table,
+/-- Called at its symbol in any image that loads `enumCode`,
 on a value that is the variant `v` under the tag `t`, an enum's drop returns to
 its caller with the payload that the variant's accessor returns wiped, or its
 block wiped and freed, and all other memory but its stack unchanged. -/
 theorem drops_enum {im : Image} {env : Env} (load : Loaded im enumCode) (frees : Frees im env) (under : env.room < 2 ^ 32)
     {e : Enum} (he : e ∈ aarch64Enums) {v : Variant} (hv : v ∈ e.variants) {t : Nat} (ht : v.lo ≤ t ∧ t ≤ v.hi)
     {a : Machine} {rest : Cell → Prop} (ready : Ready a (e.shape table v t) env rest 80)
-    (statics : Statics im enumCode a (e.shape table v t) env rest 80) (pc : a.pc = im.symbols ("drop_" ++ e.name)) :
+    (statics : Statics im a (e.shape table v t) env rest 80) (pc : a.pc = im.symbols ("drop_" ++ e.name)) :
     ∃ pcs z, im.Runs a pcs z ∧ Dropped a (e.shape table v t) env rest 80 (v.payload e a.mem (a.x 0)) v.span z := by
   have ok := List.all_eq_true.mp enums_agree e he
-  simp only [Bool.and_eq_true, beq_iff_eq] at ok
-  obtain ⟨⟨width, name⟩, all⟩ := ok
-  have does := List.all_eq_true.mp (List.all_eq_true.mp all v hv) t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ok
+  obtain ⟨⟨wide, name⟩, all⟩ := ok
+  have fits := List.all_eq_true.mp all v hv
+  rw [Bool.and_eq_true, decide_eq_true_eq] at fits
+  have does := List.all_eq_true.mp fits.2 t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
   exact wipes load frees (.head _)
-    (fun _ mem => Enum.covers (List.all_eq_true.mp aarch64_enums_ok e he) width hv ht ready.owns mem) does (by omega) ready statics (name ▸ pc)
+    (fun _ mem => Enum.covers (List.all_eq_true.mp aarch64_enums_ok e he) wide hv fits.1 ht ready.owns mem) does (by omega) ready statics (name ▸ pc)
 
 end Rind.Drop.AArch64

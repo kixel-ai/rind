@@ -61,10 +61,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   and [aws-lc]'s Montgomery multiplication replaces its Karatsuba routines
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
   RSAZ exponentiation. Ed25519 verification's multiplication runs the generic Straus loop over
-  [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avx2` but without `sha`, as on
-  Intel's cores before Ice Lake and AMD's before Zen, SLH-DSA's SHA-2
-  parameter sets hash eight SHA-256 inputs at once with a port of the
-  SPHINCS+ team's AVX2 code. With `avxifma` but without `avx512ifma`, as on
+  [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avxifma` but without `avx512ifma`, as on
   Arrow Lake, X25519 and Ed25519 verification with a public key loaded from
   its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
@@ -312,8 +309,7 @@ this one faster there, so the cores below keep their exposure:
     bits derive from a secret ran rind's ciphers, AEADs, digests, MACs, key
     derivations, key agreements, KEMs, HPKE, and signing, with the keys they
     load or generate, on a few inputs each, watching every branch, jump, and
-    address. It left out nine of SLH-DSA's twelve parameter sets, HKDF with
-    SHA-1, AEAD messages sealed in pieces, and RSA key generation above 2048
+    address. It left out HKDF with SHA-1, AEAD messages sealed in pieces, and RSA key generation above 2048
     bits. Each branch it found to depend on a secret was on a value rind
     declassifies for ctgrind too, such as which candidates ML-DSA rejects, but
     for one: RSA key generation branches, on every target, on the leading zero

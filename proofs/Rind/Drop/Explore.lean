@@ -189,30 +189,44 @@ def Enum.accessor (e : Enum) (v : Variant) : String := "variant_" ++ e.name ++ "
 /-- The enum's tag in memory. -/
 def Enum.tag (e : Enum) (m : VG.Mem) (p : VG.Addr) : Nat := (m.read (p + BitVec.ofNat 64 e.tagOff) e.tagWidth).toNat
 
+/-- The bytes of the tag past its first. -/
+def Enum.high (e : Enum) : List (Nat × VG.Byte) := (List.range (e.tagWidth - 1)).map fun i => (e.tagOff + (i + 1), 0)
+
+/-- The value at `p` has a tag that fits a byte, as those of an enum with no more than 256 variants do. -/
+def Enum.Valid (e : Enum) (m : VG.Mem) (p : VG.Addr) : Prop := ∀ off k, (off, k) ∈ e.high → m (p + BitVec.ofNat 64 off) = k
+
+/-- The enum's value, whichever variant it is. -/
+def Enum.any (e : Enum) : Shape where
+  size := e.size
+  tags := e.high
+
+theorem Enum.Valid.tag {e : Enum} {m : VG.Mem} {p : VG.Addr} (valid : e.Valid m p) (wide : 0 < e.tagWidth) :
+    e.tag m p = (m (p + BitVec.ofNat 64 e.tagOff)).toNat := by
+  refine read_low wide fun i hi => ?_
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact valid _ _ (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩)
+
 /-- What the accessor of the variant `v` must return for the value at `p`. -/
 def Variant.payload (v : Variant) (e : Enum) (m : VG.Mem) (p : VG.Addr) : BitVec 64 :=
   if v.lo ≤ e.tag m p ∧ e.tag m p ≤ v.hi then p + BitVec.ofNat 64 v.off else 0
 
 /-- Every path of the accessor of `v` has no effect, tests nothing but the
-one-byte tag and, on each value of it the path is for, returns the payload if
-that value is the variant's and null if not. -/
+tag's first byte and, on each value of it the path is for, returns the payload
+if that value is the variant's and null if not. -/
 def Variant.found (v : Variant) (e : Enum) (ends : List End) : Bool :=
-  e.tagWidth == 1 && ends.all fun d => d.effects.isEmpty && d.facts.all (·.off == e.tagOff) &&
+  decide (0 < e.tagWidth) && ends.all fun d => d.effects.isEmpty && d.facts.all (·.off == e.tagOff) &&
     (List.range 256).all fun t => !d.facts.all (·.on (.ofNat 8 t)) ||
       d.ret == if v.lo ≤ t ∧ t ≤ v.hi then .field v.off else .null
 
 theorem Variant.found_payload {v : Variant} {e : Enum} {ends : List End} (h : v.found e ends = true)
-    {d : End} (hd : d ∈ ends) {m : VG.Mem} {p : VG.Addr} {x : BitVec 64}
+    {d : End} (hd : d ∈ ends) {m : VG.Mem} {p : VG.Addr} (valid : e.Valid m p) {x : BitVec 64}
     (facts : ∀ f ∈ d.facts, f.on (m (p + BitVec.ofNat 64 f.off)) = true) (ret : d.ret.Holds p x) :
     d.effects = [] ∧ x = v.payload e m p := by
-  simp only [Variant.found, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.isEmpty_iff] at h
-  obtain ⟨width, h⟩ := h
+  simp only [Variant.found, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true, List.isEmpty_iff] at h
+  obtain ⟨wide, h⟩ := h
   obtain ⟨⟨none, tag⟩, all⟩ := h d hd
   refine ⟨none, ?_⟩
-  have byte : ∀ a w, w = 1 → (m.read a w).toNat = (m a).toNat := by
-    rintro a _ rfl
-    simp [VG.Mem.read]
-  have one : e.tag m p = (m (p + BitVec.ofNat 64 e.tagOff)).toNat := byte _ _ width
+  have one := valid.tag wide
   have lt := (m (p + BitVec.ofNat 64 e.tagOff)).isLt
   have is := all _ (List.mem_range.mpr lt)
   rw [Bool.or_eq_true, Bool.not_eq_true', BitVec.ofNat_toNat, BitVec.setWidth_eq, List.all_eq_false] at is

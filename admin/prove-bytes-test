@@ -300,7 +300,7 @@ class CallDescTests(unittest.TestCase):
 
     def test_sha256_functions(self):
         """Functions that keep a frame, load a static and hash whole blocks."""
-        check = self.family("sha256", ("sha256", "sha256x8"), lambda described: described[0])
+        check = self.family("sha256", ("sha256",), lambda described: described[0])
         check("sha256", "sha256Hw", refused=[
             ("use super::cpu::HaveCryptoExt;", "use super::other::HaveCryptoExt;"),
             ("(_: HaveCryptoExt, state: &mut [u32; 8]", "(_: Other, state: &mut [u32; 8]"),
@@ -315,15 +315,6 @@ class CallDescTests(unittest.TestCase):
         ], changed=[
             ("_hw(state, blocks.as_ptr(), blocks.len() / 64)", "_hw(state, blocks.as_ptr(), blocks.len() / 32)",
              "(blocks.length / 32)"),
-        ])
-        check("sha256x8", "sha256X4", refused=[
-            ("must contain the same positive number of whole blocks", "must contain whole blocks"),
-            ("    b3: &[u8],\n) {", "    b3: &[u32],\n) {"),
-            ("    b3: &[u8],\n) {", "    b3: &mut [u8],\n) {"),
-            ("states: &mut [[u32; 8]; 4],", "states: &mut [[u32; 8]; 5],"),
-        ], changed=[
-            ("            b0.as_ptr(),\n            b1.as_ptr(),", "            b1.as_ptr(),\n            b0.as_ptr(),",
-             "(.x1, .ref (bytes b1))"),
         ])
 
     def test_sha1_words(self):
@@ -507,8 +498,8 @@ class CallDescTests(unittest.TestCase):
 
     def test_inline_table(self):
         check = self.table("x86_64")
-        for name in ("keccakPermute", "permute4", "permute8", "absorb8", "digests4", "digests8", "deinterleave"):
-            check("sha3_keccak4x_avx2.rs" if name == "keccakPermute" else "sha3_keccak_lanes.rs", name)
+        for name in ("permute8", "deinterleave"):
+            check("sha3_keccak_lanes.rs", name)
         check("sha3_keccak_lanes.rs", "interleave", refused=[
             # The rule promises nothing about flags, so Rust must not rely on them.
             ("options(nostack)", "options(nostack, preserves_flags)"),
@@ -541,18 +532,6 @@ class CallDescTests(unittest.TestCase):
             ("p1: &[u64; 12]", "p1: &[u64; 11]", "(p1 : Std.Array U64 11#usize)"),
             (jacobian, 'in("rsi") p1.as_ptr(),', ".rax, .rcx, .rdi, .rdx]"),
             ('out("rax") _,', 'out("rax") _,\n' + "".join(f'        out("ymm{i}") _,\n' for i in range(16)), "low := true"),
-        ])
-
-        check("sha256x8.rs", "sha256x8", refused=[
-            ("fn compress(states: &mut [[u32; 8]; 8]", "fn compress(states: &[[u32; 8]; 8]"),
-            ('            out("ymm15") _,\n', ""),
-            ('            out("ymm15") _,\n', '            out("ymm15") _,\n            options(nostack),\n'),
-            ('            out("ymm15") _,\n', '            out("ymm15") _,\n            options(readonly),\n'),
-            ('in("rdx") table.as_ptr()', 'in("rdx") blocks.as_ptr()'),
-        ], changed=[
-            ('in("rsi") blocks.as_ptr(),\n            in("rdx") table.as_ptr()',
-             'in("rdx") blocks.as_ptr(),\n            in("rsi") table.as_ptr()', "(.rdx, .ref (bytes blocks)), (.rsi,"),
-            ('            out("r9") _,\n', "", "clobbers := [.r11, .rax, .rcx]"),
         ])
 
         check("ghash.rs", "hashBlocks", refused=[

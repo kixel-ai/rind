@@ -15,93 +15,56 @@ use crate::{Run, hex, trim, unhex};
 /// A section's name, the group of specs it runs, and its tests.
 pub type Section = (&'static str, &'static str, fn(&mut Run));
 
-/// The sections, each run with its own server, SLH-DSA's first, then the rest,
-/// and the slowest of each group first. The unsampled run's slowest sections
-/// are split, so that none takes more than about 20 minutes and a runner's
-/// four cores stay busy: ML-KEM into parts of each file's cases, ML-DSA the
+/// The sections, each run with its own server, the slowest first. The
+/// unsampled run's slowest sections are split, so that none takes more than
+/// about 20 minutes and a runner's four cores stay busy: ML-KEM into parts of each file's cases, ML-DSA the
 /// same way, SHA-2 by hash, and PBKDF2 by hash.
 pub const SECTIONS: &[Section] = &[
-    ("slhdsa-shake-256f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake256f>(run, "SLH-DSA-SHAKE-256f")
-    }),
-    ("slhdsa-shake-192s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake192s>(run, "SLH-DSA-SHAKE-192s")
-    }),
-    ("slhdsa-shake-256s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake256s>(run, "SLH-DSA-SHAKE-256s")
-    }),
-    ("slhdsa-shake-192f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake192f>(run, "SLH-DSA-SHAKE-192f")
-    }),
-    ("slhdsa-sha2-256f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_256f>(run, "SLH-DSA-SHA2-256f")
-    }),
-    ("slhdsa-shake-128f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake128f>(run, "SLH-DSA-SHAKE-128f")
-    }),
-    ("slhdsa-shake-128s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake128s>(run, "SLH-DSA-SHAKE-128s")
-    }),
-    ("slhdsa-sha2-192s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_192s>(run, "SLH-DSA-SHA2-192s")
-    }),
-    ("slhdsa-sha2-256s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_256s>(run, "SLH-DSA-SHA2-256s")
-    }),
-    ("slhdsa-sha2-192f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_192f>(run, "SLH-DSA-SHA2-192f")
-    }),
-    ("slhdsa-sha2-128s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_128s>(run, "SLH-DSA-SHA2-128s")
-    }),
-    ("slhdsa-sha2-128f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
-    }),
-    ("ed25519", "rest", ed25519),
-    ("hpke", "rest", hpke::run),
+    ("ed25519", "specs", ed25519),
+    ("hpke", "specs", hpke::run),
     ("hpke-pq", "models", hpke::run_pq),
-    ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
-    ("ecdsa", "rest", ecdsa),
-    ("rfc6979", "rest", rfc6979),
-    ("nist", "rest", nist),
-    ("mldsa87.0", "rest", |run| {
+    ("pbkdf2-sha1", "specs", |run| pbkdf2(run, "sha1")),
+    ("ecdsa", "specs", ecdsa),
+    ("rfc6979", "specs", rfc6979),
+    ("nist", "specs", nist),
+    ("mldsa87.0", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 0, 4)
     }),
-    ("mldsa87.1", "rest", |run| {
+    ("mldsa87.1", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 1, 4)
     }),
-    ("mldsa87.2", "rest", |run| {
+    ("mldsa87.2", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 2, 4)
     }),
-    ("mldsa87.3", "rest", |run| {
+    ("mldsa87.3", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
     }),
-    ("aes_modes", "rest", aes_modes),
+    ("aes_modes", "specs", aes_modes),
     ("rsa-model", "models", |run| hand::run(run, "rsa-model")),
     ("der-model", "models", |run| hand::run(run, "der-model")),
     ("mcu", "models", mcu),
-    ("mldsa65.0", "rest", |run| {
+    ("mldsa65.0", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
     }),
-    ("mldsa65.1", "rest", |run| {
+    ("mldsa65.1", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 1, 3)
     }),
-    ("mldsa65.2", "rest", |run| {
+    ("mldsa65.2", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 2, 3)
     }),
-    ("mldsa44.0", "rest", |run| {
+    ("mldsa44.0", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 0, 2)
     }),
-    ("mldsa44.1", "rest", |run| {
+    ("mldsa44.1", "specs", |run| {
         mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 1, 2)
     }),
-    ("gcm", "rest", gcm),
+    ("gcm", "specs", gcm),
     ("gcm-kernels", "models", gcm_stream),
-    ("pbkdf2-sha256", "rest", |run| pbkdf2(run, "sha256")),
-    ("pbkdf2-sha512", "rest", |run| pbkdf2(run, "sha512")),
-    ("pbkdf2-sha384", "rest", |run| pbkdf2(run, "sha384")),
+    ("pbkdf2-sha256", "specs", |run| pbkdf2(run, "sha256")),
+    ("pbkdf2-sha512", "specs", |run| pbkdf2(run, "sha512")),
+    ("pbkdf2-sha384", "specs", |run| pbkdf2(run, "sha384")),
     ("xwing", "models", xwing),
-    ("sha3", "rest", sha3),
+    ("sha3", "specs", sha3),
     ("symcrypt", "models", |run| {
         sha3_vectors(
             run,
@@ -151,18 +114,18 @@ pub const SECTIONS: &[Section] = &[
     ("mlkem1024.7", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 7, 8)
     }),
-    ("rsa", "rest", rsa),
-    ("rsa-oaep", "rest", rsa_oaep),
-    ("sha2-sha256", "rest", |run| sha2(run, "sha256")),
-    ("sha2-sha512", "rest", |run| sha2(run, "sha512")),
-    ("sha2-sha512_256", "rest", |run| sha2(run, "sha512_256")),
-    ("sha2-sha384", "rest", |run| sha2(run, "sha384")),
-    ("md5", "rest", md5),
-    ("aes", "rest", aes),
-    ("chacha", "rest", chacha),
-    ("kdfs", "rest", kdfs),
-    ("x25519", "rest", x25519),
-    ("macs", "rest", macs),
+    ("rsa", "specs", rsa),
+    ("rsa-oaep", "specs", rsa_oaep),
+    ("sha2-sha256", "specs", |run| sha2(run, "sha256")),
+    ("sha2-sha512", "specs", |run| sha2(run, "sha512")),
+    ("sha2-sha512_256", "specs", |run| sha2(run, "sha512_256")),
+    ("sha2-sha384", "specs", |run| sha2(run, "sha384")),
+    ("md5", "specs", md5),
+    ("aes", "specs", aes),
+    ("chacha", "specs", chacha),
+    ("kdfs", "specs", kdfs),
+    ("x25519", "specs", x25519),
+    ("macs", "specs", macs),
     ("hkdf-model", "models", |run| hand::run(run, "hkdf-model")),
     ("pbkdf2-model", "models", |run| {
         hand::run(run, "pbkdf2-model")
@@ -3613,321 +3576,8 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, sign: b
     }
 }
 
-/// The cases of an ACVP SLH-DSA file, `op` its `keyGen`, `sigGen`, or
-/// `sigVer`, for the parameter set `set` and, unless `None`, the signature
-/// interface `internal` or `external`.
-fn slhdsa_acvp(run: &mut Run, op: &str, set: &str, interface: Option<&str>) -> Vec<(Value, Value)> {
-    let name = format!("SLH-DSA-{op}-FIPS205");
-    run.source(&format!("acvp/{name}"));
-    let path = run.path(&format!("../acvp/{name}.json"));
-    let text = read_vector_string(&path);
-    let json: Value = serde_json::from_str(&text).unwrap();
-    let mut out = Vec::new();
-    for group in json["testGroups"].as_array().unwrap() {
-        // `admin/sync-acvp`'s filters are the only place a group is skipped:
-        // a HashSLH-DSA, deterministic, or unknown interface group fails here.
-        if op != "keyGen" {
-            match (js(group, "signatureInterface"), js(group, "preHash")) {
-                ("internal", "none") | ("external", "pure") => {}
-                other => panic!("spec-tests: {name}: unexpected group {other:?}"),
-            }
-        }
-        if op == "sigGen" {
-            assert_eq!(
-                group["deterministic"].as_bool(),
-                Some(false),
-                "spec-tests: {name}: unexpected deterministic group"
-            );
-        }
-        if js(group, "parameterSet") != set
-            || interface.is_some_and(|i| js(group, "signatureInterface") != i)
-        {
-            continue;
-        }
-        let mut g = group.clone();
-        g.as_object_mut().unwrap().remove("tests");
-        for test in group["tests"].as_array().unwrap() {
-            out.push((g.clone(), test.clone()));
-        }
-    }
-    assert!(!out.is_empty(), "spec-tests: no {op} cases for {set}");
-    out
-}
-
-/// A request's context: `-`, which the server reads as none, under the
-/// internal interface, which takes none.
-fn slhdsa_context(interface: &str, t: &Value) -> String {
-    match interface {
-        "internal" => "-".to_owned(),
-        _ => jh(t, "context"),
-    }
-}
-
-/// SLH-DSA's parameter set `set`, FIPS 205's name for `P`: key generation,
-/// signing, and verification on ACVP's vectors, and against rind on random
-/// inputs. The spec hashes 1,000 to 2,000 times a second, so an `f` set's
-/// signature, of 100,000 to 330,000 hashes, takes one to six minutes, an `s`
-/// set's key, about 300,000, three to six minutes, and its signature, over
-/// 2,000,000, more than a run can spend. The twelve sets are one group, a
-/// runner's work in the weekly run. Without `full`, an `f` set runs one
-/// vector of each of key generation and signing, but for the 256-bit sets,
-/// which sign none, and an `s` set none, and every set two of verification
-/// under each interface, one passing and one failing; with it, an `f` set runs
-/// every key generation vector and one signature, the 128-bit sets one under
-/// each interface, and an `s` set one key generation vector, and every set
-/// every verification vector. Each set signs at random only where it signed a
-/// vector, and makes a key at random only where it ran a key generation
-/// vector: one of each, whatever the random count, since one costs as much as
-/// a vector. The `s` sets' signing runs the algorithms the `f` sets' runs,
-/// with their parameters, which their key generation and verification vectors
-/// check.
-fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
-    use rind::slh_dsa::{KeyPair, PublicKey};
-    if run.fuzzing() {
-        return slhdsa_fuzz::<P>(run, set);
-    }
-    let fast = set.ends_with('f');
-    let n = match &set[set.len() - 4..set.len() - 1] {
-        "128" => 16,
-        "192" => 24,
-        _ => 32,
-    };
-    let random = run.random.min(1);
-
-    let keygen = if fast || run.full {
-        let cases = slhdsa_acvp(run, "keyGen", set, None);
-        match fast {
-            true => run.sample_n(cases, 1),
-            false => cases.into_iter().take(1).collect(),
-        }
-    } else {
-        Vec::new()
-    };
-    let ran_keygen = !keygen.is_empty();
-    for (_, t) in keygen {
-        run.check(
-            Vector,
-            &label(&format!("SLH-DSA-keyGen {set}"), &t),
-            &[
-                "slhdsa-keygen",
-                set,
-                &jh(&t, "skSeed"),
-                &jh(&t, "skPrf"),
-                &jh(&t, "pkSeed"),
-            ],
-            &format!("{} {}", jh(&t, "sk"), jh(&t, "pk")),
-        );
-    }
-
-    // Without `full`, the 256-bit sets, whose signatures take the longest,
-    // sign nothing: the 192-bit sets run the same SHA-512 hashes.
-    let sign = fast && (run.full || !set.contains("256"));
-    if sign {
-        for interface in ["external", "internal"] {
-            // The external interface signs through the internal one, which
-            // the 128-bit sets alone also sign under with `full`.
-            if interface == "internal" && !(run.full && set.contains("128")) {
-                continue;
-            }
-            let cases = slhdsa_acvp(run, "sigGen", set, Some(interface));
-            for (_, t) in cases.into_iter().take(1) {
-                let context = slhdsa_context(interface, &t);
-                run.check(
-                    Vector,
-                    &label(&format!("SLH-DSA-sigGen {set} {interface}"), &t),
-                    &[
-                        "slhdsa-sign",
-                        set,
-                        interface,
-                        &jh(&t, "sk"),
-                        &jh(&t, "message"),
-                        &context,
-                        &jh(&t, "additionalRandomness"),
-                    ],
-                    &jh(&t, "signature"),
-                );
-            }
-        }
-    }
-
-    for interface in ["external", "internal"] {
-        let cases = slhdsa_acvp(run, "sigVer", set, Some(interface));
-        // Without `full`, a passing case and a failing one.
-        let cases = if run.full {
-            cases
-        } else {
-            let pass = cases.iter().find(|(_, t)| t["testPassed"] == true).cloned();
-            let fail = cases
-                .iter()
-                .find(|(_, t)| t["testPassed"] == false)
-                .cloned();
-            pass.into_iter().chain(fail).collect()
-        };
-        for (_, t) in cases {
-            let context = slhdsa_context(interface, &t);
-            let want = if t["testPassed"] == true { "1" } else { "0" };
-            run.check(
-                Vector,
-                &format!(
-                    "{} ({})",
-                    label(&format!("SLH-DSA-sigVer {set} {interface}"), &t),
-                    js(&t, "reason")
-                ),
-                &[
-                    "slhdsa-verify",
-                    set,
-                    interface,
-                    &jh(&t, "pk"),
-                    &jh(&t, "message"),
-                    &context,
-                    &jh(&t, "signature"),
-                ],
-                want,
-            );
-        }
-    }
-
-    for _ in 0..random {
-        let key = KeyPair::<P>::generate().unwrap();
-        let pkcs8 = key.to_pkcs8();
-        // RFC 9909's private key, FIPS 205's encoding, ends the PKCS#8 v1.
-        let der = pkcs8.as_ref();
-        let sk = &der[der.len() - 4 * n..];
-        let pk = key.public_key().as_ref();
-        if ran_keygen {
-            run.check(
-                Rind,
-                "random",
-                &[
-                    "slhdsa-keygen",
-                    set,
-                    &hex(&sk[..n]),
-                    &hex(&sk[n..2 * n]),
-                    &hex(&sk[2 * n..3 * n]),
-                ],
-                &format!("{} {}", hex(sk), hex(pk)),
-            );
-        }
-
-        // `message` draws below its bound, so 256 reaches the 255-byte maximum.
-        let context = run.rng.message(256);
-        let message = run.rng.message(256);
-        let signature = key.sign(&context, &message).unwrap();
-        let words = [
-            "slhdsa-verify",
-            set,
-            "external",
-            &hex(pk),
-            &hex(&message),
-            &hex(&context),
-            &hex(signature.as_ref()),
-        ];
-        run.check(Rind, "random", &words, "1");
-        let mut bad = signature.as_ref().to_vec();
-        let at = run.rng.below(bad.len());
-        bad[at] ^= 1 << run.rng.below(8);
-        let words = [
-            "slhdsa-verify",
-            set,
-            "external",
-            &hex(pk),
-            &hex(&message),
-            &hex(&context),
-            &hex(&bad),
-        ];
-        run.check(Rind, "random (changed signature)", &words, "0");
-        // A public key with a byte past `PK.seed || PK.root`, which rind refuses.
-        let extended = [pk, &[0]].concat();
-        assert!(PublicKey::<P>::new(&extended).is_err());
-        let words = [
-            "slhdsa-verify",
-            set,
-            "external",
-            &hex(&extended),
-            &hex(&message),
-            &hex(&context),
-            &hex(signature.as_ref()),
-        ];
-        run.check(Rind, "random (extended key)", &words, "0");
-
-        if sign {
-            let addrnd = run.rng.bytes(n);
-            let words = [
-                "slhdsa-sign",
-                set,
-                "external",
-                &hex(sk),
-                &hex(&message),
-                &hex(&context),
-                &hex(&addrnd),
-            ];
-            let got = run.ask(Rind, &words);
-            let public = PublicKey::<P>::new(pk).unwrap();
-            if public.verify(&context, &message, &unhex(&got)).is_err() {
-                run.fail(format!(
-                    "random: {}\n  spec: {got}\n  rind refuses it",
-                    trim(&words)
-                ));
-            }
-        }
-    }
-}
-
-/// Signing one message in Lean can take minutes. Replay a published signature
-/// or mutate its inputs so corpus replay only pays for verification.
-fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
-    static VECTORS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    let vectors = VECTORS.get_or_init(|| {
-        let path = run.path("../acvp/SLH-DSA-sigVer-FIPS205.json");
-        serde_json::from_slice(&read_vector_bytes(&path)).unwrap()
-    });
-    let group = vectors["testGroups"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|g| {
-            g["parameterSet"] == set
-                && g["signatureInterface"] == "external"
-                && g["preHash"] == "pure"
-        })
-        .unwrap();
-    let tests = group["tests"].as_array().unwrap();
-    let t = &tests[run.rng.below(tests.len())];
-    let mut pk = unhex(js(t, "pk"));
-    let mut ctx = unhex(js(t, "context"));
-    let mut msg = unhex(js(t, "message"));
-    let mut sig = unhex(js(t, "signature"));
-    match run.rng.below(5) {
-        0 => {}
-        1 => ctx = run.rng.message(257),
-        2 => msg = run.rng.message(1024),
-        choice => {
-            let bytes = if choice == 3 { &mut pk } else { &mut sig };
-            let at = run.rng.below(bytes.len());
-            bytes[at] ^= 1 << run.rng.below(8);
-        }
-    }
-    let valid = rind::slh_dsa::PublicKey::<P>::new(&pk)
-        .and_then(|key| key.verify(&ctx, &msg, &sig))
-        .is_ok();
-    run.check(
-        Rind,
-        "ACVP verification",
-        &[
-            "slhdsa-verify",
-            set,
-            "external",
-            &hex(&pk),
-            &hex(&msg),
-            &hex(&ctx),
-            &hex(&sig),
-        ],
-        if valid { "1" } else { "0" },
-    );
-}
-
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 50;
+pub const FUZZ_OPERATIONS: u8 = 49;
 
 /// The first operation of `hand::CASES`, which come last.
 const HAND_OPERATIONS: usize = FUZZ_OPERATIONS as usize - hand::CASES.len();
@@ -4005,24 +3655,18 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         29 => mldsa_random::<ml_dsa::MlDsa44>(run, "44", true),
         30 => mldsa_random::<ml_dsa::MlDsa65>(run, "65", true),
         31 => mldsa_random::<ml_dsa::MlDsa87>(run, "87", true),
-        32 => {
-            let mut sets = SECTIONS.iter().filter(|(_, group, _)| *group == "slhdsa");
-            let index = run.rng.below(sets.clone().count());
-            let (_, _, check) = sets.nth(index).unwrap();
-            check(run);
-        }
-        33 => crate::core_models::random(run),
-        34 => {
+        32 => crate::core_models::random(run),
+        33 => {
             hpke::random(run, false);
             hpke::random(run, true);
         }
-        35 => chacha_parts_random(run),
-        36 => clmul_random(run),
-        37 => shuffle_random(run),
-        38 => gcm_stream_random(run),
-        39 => mcu_random(run),
+        34 => chacha_parts_random(run),
+        35 => clmul_random(run),
+        36 => shuffle_random(run),
+        37 => gcm_stream_random(run),
+        38 => mcu_random(run),
         _ => {
-            const { assert!(HAND_OPERATIONS == 40, "an operation has no case, or two") };
+            const { assert!(HAND_OPERATIONS == 39, "an operation has no case, or two") };
             let (_, _, random) = hand::CASES[usize::from(operation) - HAND_OPERATIONS];
             random(run);
         }
