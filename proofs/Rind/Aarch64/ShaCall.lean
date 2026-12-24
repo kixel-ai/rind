@@ -152,7 +152,7 @@ theorem hashBlocks_held {s : asm.S} {N : Usize} {state : Std.Array U32 N} {block
       rind.spec.s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64)) H
         (blocks.length / 64) := by
   rw [a.count]
-  refine s2n.hashBlocks_congr _ fun i hi => ?_
+  refine rind.spec.s2n.hashBlocks_congr _ fun i hi => ?_
   have len : (bv blocks.val).length = blocks.length := by simp [bv]
   rw [sha256hw.inputBlocks, a.count, ite_eq_left hi, sha256hw.msgs, read_block a.input (by omega)]
 
