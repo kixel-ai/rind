@@ -150,6 +150,8 @@ unsafe def check (ax : Name) (args : Array String) : MetaM Unit := do
 
 def vectors : String := include_str "../rind/src/low/arm/axiom_vectors.txt"
 
+-- One budget covers every call, and the Poly1305 ones take most of it.
+set_option maxHeartbeats 4000000 in
 run_meta do
   let mut checked : NameMap Nat := {}
   for line in vectors.splitOn "\n" do
