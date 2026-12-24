@@ -14,9 +14,4 @@ opaque low.x86_64.aes_cbc.vaes_decrypt
   : low.x86_64.aes.HwDecKey → low.x86_64.cpu.HaveVaesForAesCbc → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
 
-/-- The SysV call, including the byte length passed in RCX. -/
-opaque low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 :
-  Std.Array U8 16#usize → low.x86_64.ghash_ssse3_x86_64.Ssse3Table →
-    Slice (Std.Array U8 16#usize) → BitVec 64 → Result (Std.Array U8 16#usize)
-
 end rind.x86_64.aes

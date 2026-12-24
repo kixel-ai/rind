@@ -25,9 +25,9 @@ def Pub (p : Path) (s s' : S) : Prop :=
   s.vg.gpr .rdx = s'.vg.gpr .rdx ∧ s.vg.gpr .rsp = s'.vg.gpr .rsp ∧
   s.vg.syms p.name = s'.vg.syms p.name
 
-variable {p : Path} {s s' u v : S}
+variable {p : Path} {s s' u v : S} {n : Nat}
 
-theorem finish (h : Pre p s) (e : Started p s u)
+theorem finish (h : Pre p s) (hw : s.vg.wr = [⟨s.vg.gpr .rsp, n⟩, dst p s]) (e : Started p s u n)
     (o : LoopOutput p (finalState p s) u v (s.vg.gpr .rdi))
     {t l : List Leak} (a : execBlock I (prologue p) s = some (u, t)) (b : Exec I (outer p) u l v) :
     ∃ w, Exec I (prog p) s (t ++ (l ++ exitLeaks p (s.vg.gpr .rsp) (fp p s))) w ∧ Post p s w := by
@@ -36,7 +36,7 @@ theorem finish (h : Pre p s) (e : Started p s u)
   have ex : Exec I (prog p) s (t ++ (l ++ exitLeaks p (s.vg.gpr .rsp) (fp p s))) w :=
     .seq (.block a) (.seq b (.block c))
   have fm := f.trans (r.frame.mono (by simp [stack]))
-  refine ⟨w, ex, ⟨?_, ?_, ⟨r.saved, ?_, by rw [control_unchanged ex]⟩, r.wr.trans h.wr.symm, r.rd⟩⟩
+  refine ⟨w, ex, ⟨?_, ?_, ⟨r.saved, ?_, by rw [control_unchanged ex]⟩, r.wr.trans hw.symm, r.rd⟩⟩
   · exact (snapshot_keep (width p) r.frame (by simpa [dst, stack] using h.state)).trans o.state
   · intro x d k
     exact fm x (by simp [d, k])
@@ -57,8 +57,10 @@ theorem paired (h : Pre p s) (h' : Pre p s') (pub : Pub p s s') :
     refine ⟨?_, by simp [args], by simp [args], by simpa using sym⟩
     intro r hr
     cases r <;> first | exact di | exact si | exact dx | exact sp | contradiction
-  obtain ⟨u, ⟨t, a⟩, e⟩ := entry_run h.wr (List.mem_singleton_self _) h.space h.masks
-  obtain ⟨u', ⟨t', a'⟩, e'⟩ := entry_run h'.wr (List.mem_singleton_self _) h'.space h'.masks
+  obtain ⟨n, w⟩ := h.wr
+  obtain ⟨n', w'⟩ := h'.wr
+  obtain ⟨u, ⟨t, a⟩, e⟩ := entry_run w (List.mem_singleton_self _) h.space h.masks
+  obtain ⟨u', ⟨t', a'⟩, e'⟩ := entry_run w' (List.mem_singleton_self _) h'.space h'.masks
   obtain ⟨rfl, agree⟩ := prologue_trace p argsEq a a'
   have ne : blocks p s ≠ [] := by simp [blocks, h.pos]
   have len : (blocks p s).length = (blocks p s').length := by simp [blocks, count, dx]
@@ -67,8 +69,8 @@ theorem paired (h : Pre p s) (h' : Pre p s') (pub : Pub p s s') :
   rw [← di, ← endEq] at d
   obtain ⟨l, v, v', b, b', o, o'⟩ := outer_run (Started.loop e h) d ne len agree
   rw [di] at o'
-  obtain ⟨w, ex, post⟩ := finish h e o a b
-  obtain ⟨w', ex', _⟩ := finish h' e' o' a' b'
+  obtain ⟨w, ex, post⟩ := finish h w e o a b
+  obtain ⟨w', ex', _⟩ := finish h' w' e' o' a' b'
   rw [fp, ← sp] at ex'
   exact ⟨_, w, w', ex, ex', post⟩
 
@@ -88,11 +90,11 @@ theorem tableAt_mem (p : Path) (b : Addr) : TableAt p (tableMem p b) b := by
 def witness (p : Path) : S where
   vg := { gpr := fun r => if r = .rsi then 512 else if r = .rdx then 1 else if r = .rsp then 4096 else 0,
           cf := none, zf := none, sf := none, of := none, mem := tableMem p 1024, syms := fun _ => 1024,
-          rd := [buffer p 512 1, tableRegion p 1024], wr := [⟨4096, 8⟩, stateRegion 0 (8*p.bytes)] }
+          rd := [buffer p 512 1, tableRegion p 1024], wr := [⟨4096, 0⟩, stateRegion 0 (8*p.bytes)] }
   lo := 0
 
 theorem pre_witness (p : Path) : Pre p (witness p) := by
-  refine ⟨by cases p <;> decide, by cases p <;> decide, rfl, rfl, by cases p <;> decide,
+  refine ⟨by cases p <;> decide, by cases p <;> decide, ⟨0, rfl⟩, rfl, by cases p <;> decide,
     by cases p <;> decide, by cases p <;> decide, tableAt_mem _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals
     intro x hx hy

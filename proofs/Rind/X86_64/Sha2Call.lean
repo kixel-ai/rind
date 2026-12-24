@@ -21,7 +21,8 @@ def ret (s : S) : Region := ⟨s.vg.gpr .rsp, 8⟩
 structure Pre (p : Path) (s : S) : Prop where
   pos : count s ≠ 0
   bound : (s.vg.gpr .rsi).toNat + 16*p.bytes*count s < 2^64
-  wr : s.vg.wr = [ret s, dst p s]
+  /-- The caller may lend the slot its return address is in, but need not. -/
+  wr : ∃ n, s.vg.wr = [⟨s.vg.gpr .rsp, n⟩, dst p s]
   rd : s.vg.rd = [src p s, tab p s]
   lo : s.lo.toNat + 16*p.bytes+143 ≤ (s.vg.gpr .rsp).toNat
   top : (s.vg.gpr .rsp).toNat + 8 ≤ 2^64
@@ -41,12 +42,12 @@ def blocks (p : Path) (s : S) := (List.range (count s)).map (inputBlocks p s)
 def initialState (p : Path) (s : S) := snapshot (8*p.bytes) s.vg.mem (s.vg.gpr .rdi)
 def finalState (p : Path) (s : S) := (blocks p s).foldl (compress p) (initialState p s)
 
-variable {p : Path} {s u v : S}
+variable {p : Path} {s u v : S} {n : Nat}
 
 theorem Pre.space (h : Pre p s) : Space p s.lo (s.vg.gpr .rsp) (fp p s) :=
   space_of _ _ _ h.lo h.top
 
-theorem Pre.masks (h : Pre p s) (v : S) (hv : Prepared p s v (fp p s) [dst p s]) :
+theorem Pre.masks (h : Pre p s) (v : S) (hv : Prepared p s v (fp p s) n [dst p s]) :
     entryMasks p v.vg := by
   intro eq
   subst p
@@ -67,12 +68,12 @@ theorem Pre.endPtr (h : Pre p s) :
     BitVec.toNat_ofNat, Nat.shiftLeft_eq, count] at b ⊢
   cases p <;> simp [Path.bytes] at b ⊢ <;> omega
 
-abbrev Started (p : Path) (s u : S) := Entry p s u (fp p s) [dst p s]
+abbrev Started (p : Path) (s u : S) (n : Nat) := Entry p s u (fp p s) n [dst p s]
 
-theorem Started.sp (e : Started p s u) : u.vg.gpr .rsp = fp p s :=
+theorem Started.sp (e : Started p s u n) : u.vg.gpr .rsp = fp p s :=
   congrArg Prod.fst e.env
 
-theorem Started.frame (e : Started p s u) (h : Pre p s)
+theorem Started.frame (e : Started p s u n) (h : Pre p s)
     (f : VG.Frame (changes p (u.vg.gpr .rsp) (s.vg.gpr .rdi)) u.vg.mem v.vg.mem) :
     VG.Frame [dst p s, stack p s] s.vg.mem v.vg.mem ∧ Saved p s (fp p s) v.vg.mem := by
   rw [e.sp, e.mem] at f
@@ -84,7 +85,7 @@ theorem Started.frame (e : Started p s u) (h : Pre p s)
   · exact ⟨_, .inr rfl, h.space.ring⟩
   · exact ⟨_, .inl rfl, fun _ => id⟩
 
-theorem Started.ready (e : Started p s u) (h : Pre p s) (i : Nat) (hi : i < count s)
+theorem Started.ready (e : Started p s u n) (h : Pre p s) (i : Nat) (hi : i < count s)
     (hv : At p u (s.vg.gpr .rdi) i v) :
     Data p (inputBlocks p s i) v ∧ FeedData p v (s.vg.gpr .rdi) (limit p s) := by
   have env := hv.env.trans e.env
@@ -133,7 +134,7 @@ theorem Started.ready (e : Started p s u) (h : Pre p s) (i : Nat) (hi : i < coun
     · rw [sp]; exact saved.addr
     · rw [sp]; exact saved.stop
 
-theorem Started.loop (e : Started p s u) (h : Pre p s) :
+theorem Started.loop (e : Started p s u n) (h : Pre p s) :
     LoopInput p (blocks p s) (initialState p s) u (s.vg.gpr .rdi) (limit p s) := by
   have len : (blocks p s).length = count s := by simp [blocks]
   have same : snapshot (8*p.bytes) u.vg.mem (s.vg.gpr .rdi) = initialState p s := by

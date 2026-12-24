@@ -73,6 +73,14 @@ impl Key {
         Ok(Self((algorithm.expand)(key)))
     }
 
+    /// The algorithm this key was made for.
+    pub fn algorithm(&self) -> &'static Algorithm {
+        match &self.0 {
+            Inner::AesGcm(key) => key.algorithm(),
+            Inner::ChaCha20Poly1305(key) => key.algorithm(),
+        }
+    }
+
     /// Encrypts `in_out` in place and returns the tag.
     ///
     /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if
@@ -165,6 +173,7 @@ struct Ops<C> {
     seal: Seal<C>,
     open: Open<C>,
     start: Start<C>,
+    algorithm: fn(&C) -> &'static Algorithm,
 }
 
 struct StreamOps<C: Streaming> {
@@ -186,7 +195,7 @@ trait Streaming: 'static {
     fn finish(sealer: &mut Self::Sealer<'_>) -> [u8; TAG_LEN];
 }
 
-impl<C: Cipher + Streaming> Expanded<C> {
+impl<C: Cipher + Named + Streaming> Expanded<C> {
     /// Expands `key` into an [`Inner`].
     ///
     /// Not inlined, so each function wraps a value in one layer, and LLVM
@@ -202,6 +211,7 @@ impl<C: Cipher + Streaming> Expanded<C> {
                         seal: C::seal,
                         open: C::open,
                         start: C::start,
+                        algorithm: C::algorithm,
                     }
                 },
             ),
@@ -226,6 +236,12 @@ impl<C: Cipher + Streaming> Expanded<C> {
         tag: &[u8; TAG_LEN],
     ) -> Result<(), Error> {
         (self.ops.get().open)(&self.key, nonce, aad, in_out, tag)
+    }
+
+    /// The algorithm the key was expanded for, read through `ops` so that a
+    /// [`Key`] names no other cipher's static.
+    fn algorithm(&self) -> &'static Algorithm {
+        (self.ops.get().algorithm)(&self.key)
     }
 }
 
@@ -480,14 +496,18 @@ impl<'a, T> ZeroableBorrow<'a, T> {
 
 ```
 
-The model departs from the Rust in four ways, and adds no axiom:
+The model departs from the Rust in five ways, and adds no axiom:
 
 - `Expanded<C>` is its key, and `Expanded`'s `seal` and `open` call `C`'s
-  directly. Each cipher also supplies its streaming constructor through
-  `Ops`. That constructor pairs its sealer with the corresponding update
-  and finish functions in `StreamOps`. The model calls them directly.
-  `admin/prove` checks that the quote covers every mention of both tables
-  in `aead` and every `Algorithm` it builds.
+  directly: `Expanded` and `Ops` are private to `aead`, where only
+  `Expanded::expand` builds one, of `C::seal`, `C::open`, `C::start`, and
+  `C::algorithm`. Each cipher's streaming constructor pairs its sealer with
+  the corresponding update and finish functions in `StreamOps`, which the
+  model calls directly. `admin/prove` checks that the quote covers every
+  mention of both tables in `aead` and every `Algorithm` it builds.
+- `Key::algorithm` and `Expanded::algorithm`, which no theorem here is
+  about, are quoted only because they share their `impl`, and are not
+  modelled, nor is the `Ops` field they read.
 - `ManuallyDrop<C>`, `ZeroableRef<T>` and `ZeroableBorrow<'a, T>` are their
   `T`: drops are not modelled, as everywhere in the translation, and a
   `ZeroableBorrow` is `Some` until its drop.
@@ -536,8 +556,8 @@ def aead.Algorithm.key_len (self : aead.Algorithm) : Usize :=
   | .Aes192Gcm => 24#usize
   | .Aes256Gcm | .ChaCha20Poly1305 => 32#usize
 
-/-- `Expanded::<C>::expand`, whose `ops` are `C::seal`, `C::open` and
-`C::start`. `Sealer.new` models `start`. -/
+/-- `Expanded::<C>::expand`, whose `ops` are `C::seal`, `C::open`, `C::start`,
+and `C::algorithm`. `Sealer.new` models `start`. -/
 def aead.Expanded.expand {C : Type} (CipherInst : aead.Cipher C) (key : Slice U8) : Result aead.Inner := do
   let k ← CipherInst.new key
   CipherInst.inner k

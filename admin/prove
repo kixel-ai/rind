@@ -10,7 +10,8 @@
 # an edit to it rebuilds only the proofs that import it.
 # DER signatures' decoding, the same Rust on
 # every target, is translated once, into `proofs/Rind/Der/`, which each
-# target's links. The aarch64 hand models and its X25519,
+# target's links, and so is the cache keys keep a value in, into
+# `proofs/Rind/ReuseCache/`. The aarch64 hand models and its X25519,
 # SHA-512, ChaCha20, Ed25519, SHA-1, SHA-256, HMAC, digest, HKDF, PBKDF2,
 # and AEAD API proofs are the x86_64 ones with the target renamed, all but each
 # target's own `ShaBlocks.lean` and `HashAxioms.lean`; aarch64 alone also
@@ -148,7 +149,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der ReuseCache Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Armv7.MlDsa Armv7.SlhDsa Portable Portable.Aes Portable.Symmetric Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Aes Mcu.Symmetric Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one. For `--changed`,
 # `admin/lean-modules` also picks the full run's steps to run, the modules those
@@ -4333,7 +4334,7 @@ for file in ('Types', 'Funs'):
                 # back into the base imported by curves and ChaCha20.
                 if name == 'AesOps' and decl_name.startswith((
                         'low.x86_64.aes.', 'low.x86_64.aes_nohw.', 'low.x86_64.aes_ctr.',
-                        'low.x86_64.ghash_nohw.', 'low.generic.ctr.')):
+                        'low.x86_64.ghash.', 'low.x86_64.ghash_nohw.', 'low.generic.ctr.')):
                     sys.exit(f'admin/prove: {source} declares {decl_name}, which belongs in AesOps')
                 known[decl_name] = (source, block)
     kept = []
@@ -4688,6 +4689,28 @@ extract_der() {
     done
 }
 
+# `ReuseCache`, in a translation of its own that every target's families call:
+# the same Rust everywhere, over no type of rind's, so one proof,
+# `proofs/Rind/ReuseCache.lean`, covers them all. Its namespace is `rind`, above
+# every target's. `ReuseCache/{Types,Funs}External.lean` state what the proofs
+# assume of the type and of the methods over its atomics and cell.
+extract_reuse_cache() {
+    translates ReuseCache || return 0
+    local cache=crate::low::generic::reuse_cache method options=()
+    for method in empty full get first_use claim publish; do
+        options+=(--opaque "$cache::_::$method")
+    done
+    for method in new get_or_build get_or_build_now; do
+        options+=(--start-from "$cache::_::$method")
+    done
+    (cd rind && charon cargo --preset=aeneas --opaque crate --include "$cache" \
+        --opaque "$cache::ReuseCache" "${options[@]}" \
+        --start-from "{impl core::clone::Clone for $cache::ReuseCache<_>}" \
+        --dest-file "$PWD/../$out/reusecache.llbc" \
+        -- -p rind --lib --target x86_64-unknown-linux-gnu)
+    to_lean reusecache Rind/ReuseCache rind
+}
+
 # Argon2id and its streaming BLAKE2b share one translation and one set of
 # proofs over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
 # compression kernel and CPU leaves. Each target names its kernel type
@@ -4978,15 +5001,40 @@ x86_aes=(
     --opaque crate::low::x86_64::aes::HwKey::vg_schedule
     --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks
 )
+# GHASH over every x86_64 table, which that model also calls. Its assembly
+# and its 512-bit loops stay opaque.
+x86_ghash=(
+    --include crate::low::x86_64::ghash
+    --opaque crate::low::x86_64::ghash::hash_blocks
+    --opaque crate::low::x86_64::ghash::key_powers
+    --opaque crate::low::x86_64::ghash::store_vector
+    --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new'
+    --opaque 'crate::low::x86_64::ghash::_::by16'
+    --include crate::low::x86_64::ghash_nohw
+    --include crate::low::x86_64::ghash_ssse3_x86_64
+    --opaque 'crate::low::x86_64::ghash_ssse3_x86_64::_::ghash'
+    --include crate::low::x86_64::aes_gcm_vaes
+    --opaque 'crate::low::x86_64::aes_gcm_vaes::_::cipher'
+    --opaque crate::low::x86_64::aes_gcm_vaes::init_avx2
+    --opaque crate::low::x86_64::aes_gcm_vaes::init_avx512
+    --include crate::low::x86_64::aes_gcm_avx
+    --opaque crate::low::x86_64::aes_gcm_avx::counter_block
+    --opaque crate::low::x86_64::aes_gcm_avx::aead
+)
 translating extract_family x86_64 X86_64 AesOps \
     --start-from crate::low::x86_64::vpaes_x86_64::key_bits \
-    --include crate::low::x86_64::ghash::byte_reverse \
-    --start-from crate::low::x86_64::ghash::byte_reverse \
+    "${x86_ghash[@]}" \
+    --start-from crate::low::x86_64::ghash::ClmulTable::new \
+    --start-from crate::low::x86_64::ghash::Ghash::new \
+    --start-from crate::low::x86_64::ghash::Ghash::add \
+    --start-from crate::low::x86_64::ghash::Ghash::add_lengths \
+    --start-from crate::low::x86_64::ghash::Ghash::tag \
+    --start-from crate::low::x86_64::ghash::store_partial \
+    --start-from 'crate::low::x86_64::aes_gcm_vaes::_::powers' \
     --start-from crate::low::x86_64::aes::HwKey::round_keys \
     "${x86_aes[@]}" \
     --include crate::low::generic::ctr \
     --start-from crate::low::x86_64::aes_ctr::apply \
-    --include crate::low::x86_64::ghash_nohw \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::new \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::ghash \
     --start-from '{impl core::clone::Clone for crate::low::x86_64::ghash_nohw::NohwTable}'
@@ -5230,19 +5278,7 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque crate::low::x86_64::aes_cbc::aes_hw_cbc_encrypt \
     --opaque crate::low::x86_64::aes::HwKey::round_keys_512 \
     --opaque crate::low::x86_64::aes::RoundKeys512 \
-    --include crate::low::x86_64::ghash \
-    --opaque crate::low::x86_64::ghash::store_vector \
-    --start-from crate::low::x86_64::ghash::load_partial \
-    --start-from crate::low::x86_64::ghash::store_partial \
-    --include crate::low::x86_64::ghash_ssse3_x86_64 \
-    --opaque 'crate::low::x86_64::ghash_ssse3_x86_64::_::ghash' \
-    --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new' \
-    --opaque 'crate::low::x86_64::ghash::_::add' \
-    --opaque 'crate::low::x86_64::ghash::_::add_by' \
-    --opaque 'crate::low::x86_64::ghash::_::add_tail' \
-    --opaque 'crate::low::x86_64::ghash::_::tag' \
-    --opaque 'crate::low::x86_64::ghash::_::xi' \
-    --opaque 'crate::low::x86_64::ghash::_::set_xi' \
+    "${x86_ghash[@]}" \
     --include crate::low::x86_64::aes_gcm \
     --opaque crate::low::x86_64::aes_gcm::counter_block \
     --opaque crate::low::x86_64::aes_gcm::short \
@@ -5251,17 +5287,9 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque crate::low::x86_64::aes_gcm::_cipher_avx512 \
     --opaque crate::low::x86_64::aes_gcm::Counter \
     --opaque crate::low::x86_64::aes_gcm::Counter512 \
-    --include crate::low::x86_64::aes_gcm_vaes \
-    --start-from 'crate::low::x86_64::aes_gcm_vaes::_::powers' \
-    --opaque 'crate::low::x86_64::aes_gcm_vaes::_::cipher' \
-    --opaque crate::low::x86_64::aes_gcm_vaes::init_avx2 \
-    --opaque crate::low::x86_64::aes_gcm_vaes::init_avx512 \
     --opaque crate::low::x86_64::aes_gcm_vg \
     --start-from 'crate::low::x86_64::aes_gcm_vg::_::seal' \
-    --start-from 'crate::low::x86_64::aes_gcm_vg::_::open' \
-    --include crate::low::x86_64::aes_gcm_avx \
-    --opaque crate::low::x86_64::aes_gcm_avx::counter_block \
-    --opaque crate::low::x86_64::aes_gcm_avx::aead
+    --start-from 'crate::low::x86_64::aes_gcm_vg::_::open'
 translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" "${chacha20_sealer[@]}" \
     --include crate::low::generic::poly1305 \
     --include crate::low::x86_64::poly1305 \
@@ -5398,6 +5426,7 @@ translating extract_family x86_64 X86_64 Curves "${curves[@]}"
 translating extract_family aarch64 Aarch64 Curves "${curves[@]}"
 
 translating extract_der
+translating extract_reuse_cache
 translating extract_argon2
 translating extract x86_64 Argon2Avx2 \
     --start-from crate::low::x86_64::argon2::Argon2Kernel::new \
@@ -6621,6 +6650,7 @@ sed '/^-- BEGIN vg$/,/^-- END vg$/d
 {
     sed '/^theorem twin_double_rep /,$d
         /^\/-- The number a scalar.s limbs hold\./,/^theorem n521_pos /{ /^theorem n521_pos /!d; }
+        /^import all Rind\.ReuseCache/d
         s/X86_64/Armv7/g; s/x86_64/armv7/g
         /^public import Rind\.Armv7\.P521Keygen$/a public import Rind.Armv7.P521Scalar
         s/CURVE_ORDER_val\x27/CURVE_ORDER_val/g
@@ -6629,7 +6659,8 @@ sed '/^-- BEGIN vg$/,/^-- END vg$/d
     printf 'end P521\nend rind.armv7\n'
 } >proofs/Rind/Armv7/P521EcdsaBase.lean
 {
-    printf '%s\n' module 'public import Rind.Armv7.P521Walk' '@[expose] public section' \
+    printf '%s\n' module 'public import Rind.Armv7.P521Walk' 'import all Rind.ReuseCache' \
+        'import all Rind.ReuseCache.TypesExternal' '@[expose] public section' \
         'open Aeneas Aeneas.Std Result rind.spec rind.armv7.nist' \
         'open rind.armv7.Naf (nafVal nafDigit nafVal_drop)' \
         'set_option exponentiation.threshold 600' 'namespace rind.armv7' 'namespace P521' \

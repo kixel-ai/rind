@@ -110,7 +110,7 @@ deallocation, except ML-DSA's public expansion (below).
 | `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>>` | `boxed_ml_dsa_87` | 8 | 8 |
 | `Boxed<rind::rsa::KeyPair>` | `boxed_rsa_key_pair` | 8 | 8 |
 | `cipher::ChaCha20` | `chacha20` | 32 | 32 |
-| `ecdsa::KeyPair` | `ecdsa_key_pair` | 2864 | 2864 |
+| `ecdsa::KeyPair` | `ecdsa_key_pair` | 2872 | 2872 |
 | `ecdsa::Scalar` | `ecdsa_scalar` | 80 | 80 |
 | `ed25519::KeyPair` | `ed25519` | 304 | 304 |
 | `ed25519::Seed` | `ed25519_seed` | 32 | 32 |
@@ -144,7 +144,7 @@ deallocation, except ML-DSA's public expansion (below).
 | `kem::SharedSecret<rind::kem::MlKem512>` | `kem_shared_secret_512` | 32 | 32 |
 | `kem::SharedSecret<rind::kem::MlKem768>` | `kem_shared_secret_768` | 32 | 32 |
 | `kem::SharedSecret<rind::kem::XWing>` | `kem_shared_secret_xwing` | 32 | 32 |
-| `KeyPair` | `key_pair` | 2872 | 2872 |
+| `KeyPair` | `key_pair` | 2880 | 2880 |
 | `ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>` | `ml_dsa_key_pair_44` | 4016 | 4016 |
 | `ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>` | `ml_dsa_key_pair_65` | 6128 | 6128 |
 | `ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>` | `ml_dsa_key_pair_87` | 7632 | 7632 |

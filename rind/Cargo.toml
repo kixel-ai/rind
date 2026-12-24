@@ -104,6 +104,8 @@ unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(rind_portable)",
   # Parser harnesses and inline assembly exclusions in sh/kani.sh.
   "cfg(kani)",
+  # Builds `low::ReuseCache` over loom's atomics in admin/loom.
+  "cfg(rind_loom)",
   # curve25519-dalek's backend overrides, which armv7 refuses.
   'cfg(curve25519_dalek_bits, values("32", "64"))',
   'cfg(curve25519_dalek_backend, values("fiat", "serial", "simd", "avx512"))',

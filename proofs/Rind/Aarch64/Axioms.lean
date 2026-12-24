@@ -250,13 +250,13 @@ the ML-KEM proofs above, including VG on cores with SHA3.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 `IsSet`; its key pair API also on the entry guard returning, on
-`Rind.ReuseCache`'s hand model of the expansion cache, and the
+`Rind.ReuseCache`'s contract for the expansion cache, and the
 `Params` impl's `keygen` (`IsKeygen`), which the macro `Rind.Aarch64.MlDsaApi`
 quotes writes. The random draw `KeyPair::generate` expands is a hypothesis,
 outside the functional spec.
 ML-DSA's verification rests also on SHA-3's axioms and on `Rind.ReuseCache`'s
-hand model of the key's expansion cache, requires any cached expansion
-to match the key (`Owned`), which loading the key establishes, and takes as hypotheses,
+contract for the key's expansion cache, requires that cache to keep only the
+key's expansion (`Owned`), which loading the key establishes, and takes as hypotheses,
 which no axiom states, that the entry guard and
 `Mcdt::enter`, which does nothing on aarch64, return, and, since Aeneas cannot
 translate a parameter set's `Params` impl, what the impl is (`IsSet`,
