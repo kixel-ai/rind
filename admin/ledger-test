@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import git_env
 import lean_foundations
 from lean_dependencies import audited_axioms, edited, hol_axioms, pin_originals, rust_binding, taken_files
 from lean_foundations import (
@@ -21,6 +22,7 @@ from lean_foundations import (
 from lean_source import INTERPOLATED
 from s2n_fork import changed_files
 
+git_env.clear()
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER = runpy.run_path(str(ROOT / "admin/ledger"))
 

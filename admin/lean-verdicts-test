@@ -28,7 +28,10 @@ def note(event, args):
 
 sys.addaudithook(note)
 
+import git_env
 import lean_dependencies as d
+
+git_env.clear()
 
 FULL_RUN, OTHER_RUN = "1" * 64, "2" * 64
 RECORD = {"axiom": False, "lines": 1, "sha256": "0" * 64, "source": "def x := 0"}
@@ -222,7 +225,7 @@ class Inputs(unittest.TestCase):
         loader = importlib.machinery.SourceFileLoader("lean_modules", str(d.ROOT / "admin/lean-modules"))
         lean_modules = importlib.util.module_from_spec(importlib.util.spec_from_loader("lean_modules", loader))
         read = {p.relative_to(d.ROOT).as_posix() for p in (Path(name).resolve() for name in READ)
-                if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test"}
+                if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test", "admin/git_env.py"}
         loader.exec_module(lean_modules)
         self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean-copies", "benchmarks/verified.toml",
                               "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "thirdparty/s2n-bignum/RIND.md"}, read)

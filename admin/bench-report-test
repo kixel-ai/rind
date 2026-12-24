@@ -20,7 +20,10 @@ import tempfile
 import unittest
 from unittest import mock
 
+import git_env
 import lean_foundations
+
+git_env.clear()
 
 # The script has no .py name to cache bytecode under.
 sys.dont_write_bytecode = True
