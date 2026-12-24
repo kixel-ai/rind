@@ -47,14 +47,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ## Compilers and linkers
 
-### lld links BSS-PLT objects into a crashing ppc32 binary
-
-- **Breaks:** nixpkgs' `pkgsCross.ppc32` gcc is built without `--enable-secureplt`, so its objects, its `crtbeginS.o` included, use the BSS PLT. lld supports only the Secure PLT, yet links those objects without error into a binary that crashes. GNU ld detects them and copes.
-- **Reproduce:** `int main(void) { return 0; }` built with that gcc and `-fuse-ld=lld` crashes at exit under qemu-ppc, and runs with GNU ld.
-- **Workaround:** the `powerpc` shell in `flake.nix` passes `-C link-arg=-fuse-ld=bfd`, which gcc obeys over rustc's own `-fuse-ld`, so GNU ld links. Diagnosed in [kixel-ai/rind#580](https://github.com/kixel-ai/rind/pull/580).
-- **Reported:** no; LLVM's AI policy needs the poster's own words, and the maintainer declined to post it (2026-12-09). nixpkgs' gcc only keeps GCC's own default, so that half is a preference, not a bug.
-- **Goes when:** lld refuses or handles BSS-PLT objects and nixpkgs' ppc32 gcc emits the Secure PLT, or Rust links powerpc with the system linker.
-
 ### Build scripts cannot see ARM's `v7` target feature
 
 - **Breaks:** stable Rust leaves the unstable `v7` feature out of `CARGO_CFG_TARGET_FEATURE`, so a build script cannot tell an ARMv7 target from an earlier one by feature.
@@ -111,6 +103,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [rust-lang/cargo#11020](https://github.com/rust-lang/cargo/issues/11020), closed by [#11023](https://github.com/rust-lang/cargo/pull/11023), which skips `$CARGO_HOME/bin` when it is on `PATH`, the mechanism this workaround uses; [#6507](https://github.com/rust-lang/cargo/issues/6507), to search it last, was closed as not planned.
 - **Goes when:** Cargo prefers `PATH`'s subcommands, which it declined in #6507.
 
+### mbx shares proc macros between toolchains with and without rust-src
+
+- **Breaks:** rustc writes a different crate hash for a proc macro when its toolchain has the `rust-src` component, whose sources it reads for the standard library's macros. mbx (2.4.0 through 2.5.1) gives both toolchains one key and, since [jdx/mr-boxington#1157](https://github.com/jdx/mr-boxington/pull/1157), keys a proc macro's dependents by that key instead of the library's bytes. A store both kinds of dev shell write to can then restore a crate beside a proc macro it was not built against, which rustc refuses as `E0463`, "can't find crate".
+- **Reproduce:** `sh/test-mbx-toolchain.sh` without the workaround. In the wild, `sh/subshell.sh ctgrind -- admin/ctgrind adapters` failed on `time`, whose `time_macros` came from the other kind ([kixel-ai/rind#2437](https://github.com/kixel-ai/rind/issues/2437)).
+- **Workaround:** every dev shell's hook in `flake.nix` sets `RUSTUP_TOOLCHAIN`, which mbx keys on and a Nix toolchain ignores, to say whether its toolchain has `rust-src`. rind then shares no Rust compilation with repositories that set no such name.
+- **Reported:** [jdx/mr-boxington#1317](https://github.com/jdx/mr-boxington/issues/1317).
+- **Goes when:** the mbx our hosts and CI run passes `sh/test-mbx-toolchain.sh` without the workaround.
+
 ## Constant-time analysis
 
 ### Valgrind hides ADX from `cpuid`
@@ -132,7 +132,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Valgrind cannot run x86_64's newest extensions
 
 - **Breaks:** valgrind (through 3.28) decodes no AVX-512, SHA, or 256-bit VAES or VPCLMULQDQ instruction and hides them from `cpuid`, so ctgrind never reaches the code that uses them.
-- **Workaround:** `admin/ct-sde` compares Intel SDE traces of those paths for two secrets, through the `ct_sde` tests (`rind/src/low/x86_64/ct_sde.rs`), in `ctgrind.yml`'s `x86_64-sde` job, all but Graviola's AVX-512 ML-KEM sampler, which reads only the public matrix, and verified-garbage's ML-KEM-768 and IFMA P-256 ECDH, whose leakage is their proven contract and whose Rust `admin/ct-binsec` checks with its routines stubbed. Unlike ctgrind it sees only addresses, not variable-time instructions.
+- **Workaround:** `admin/ct-sde` compares Intel SDE traces of those paths for two secrets, through the `ct_sde` tests (`rind/src/low/x86_64/ct_sde.rs`), in `ctgrind.yml`'s `x86_64-sde` job, all but Graviola's AVX-512 ML-KEM sampler, which reads only the public matrix. Unlike ctgrind it sees only addresses, not variable-time instructions.
 - **Reported:** [KDE bug 383010](https://bugs.kde.org/show_bug.cgi?id=383010) (AVX-512), [KDE bug 398545](https://bugs.kde.org/show_bug.cgi?id=398545) (SHA), and [KDE bug 499561](https://bugs.kde.org/show_bug.cgi?id=499561) (256-bit `vaesenc`); none found for VPCLMULQDQ.
 - **Goes when:** valgrind decodes them and reports them in `cpuid`, and ctgrind runs on a host that has them; `admin/ct-sde` then duplicates ctgrind.
 
@@ -198,14 +198,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** the test collects each line and joins them (`rind/src/high/rsa.rs`).
 - **Reported:** no.
 - **Goes when:** memcheck stops flagging it, checked when a test next wants `flat_map` under ctgrind on s390x.
-
-### Memcheck's origin tracking asserts on ppc32
-
-- **Breaks:** with `--track-origins=yes`, memcheck for 32-bit PowerPC stops with `the 'impossible' happened` in `get_otrack_shadow_offset_wrk` (`off=1936,sz=4`), so `admin/ctgrind`'s rerun of a failed test names no origin there. The first run's report stands.
-- **Reproduce:** a planted secret branch, under `admin/ctgrind unit --target powerpc-unknown-linux-gnu --release` in `nix develop .#ctgrind-powerpc`.
-- **Workaround:** none needed: the rerun only explains a failure the first run already reported.
-- **Reported:** no.
-- **Goes when:** memcheck maps that guest state offset on ppc32.
 
 ### Valgrind faults in nixpkgs' armhf dynamic loader
 
@@ -287,6 +279,21 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ## Proofs
 
+### verified-garbage preserves ZF after BTR
+
+- **Breaks:** The pinned `execBtr` follows Intel, but AMD leaves ZF undefined. Rind supports both.
+- **Reproduce:** Replay the original BTR rows from [the contributor PR](https://github.com/kixel-ai/rind/pull/1887) with `admin/prove cosim`. HOL Light reports an undefined ZF.
+- **Workaround:** `admin/import-vg-models` sets ZF to `none` in the vendored model and removes the taint proof's use of the old ZF.
+- **Reported:** No upstream post. Rind owns its vendored model.
+- **Goes when:** The pinned model defines only CF after BTR and its proof checks with that change.
+
+### Lake restores empty artifacts
+
+- **Breaks:** Lake can successfully restore an empty cached `.olean` by hard link. Lean then rejects the import with `invalid header`. Run `admin/test-lean-cache` in the proof shell to reproduce it.
+- **Workaround:** On failure, `admin/lean_cache.py` unlinks empty Lean outputs in the checkout and retries once with a private cache. Shared objects and output records stay untouched.
+- **Reported:** No upstream report from rind. [kixel-ai/rind#2199](https://github.com/kixel-ai/rind/issues/2199) tracks the local failure.
+- **Goes when:** Lake validates restored artifacts and repairs stale checkout links before reporting success.
+
 ### con-leche export order and axioms
 
 - **Breaks:** [con-leche](https://github.com/leanprover/con-leche/tree/442df7edad19516790536bd8b7d495c2ad08b884) declines the private `clean` theorem at `Nat.land` when exported alone. It also declines reviewed pins and real `bv_decide` axioms. [Fixture probes and reproduction](/admin/kernel-bench/README.md).
@@ -303,13 +310,11 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### Aeneas cannot translate several kinds of Rust
 
-- **Streaming Poly1305.** In the ChaCha20 pass, using `array.map(u64::from)` in `mul26` fails in `SymbolicToPureTypes.ml:411` and matching the result of `rem.split_first_chunk::<64>()` fails in `InterpAbs.ml:985`. A mutable first argument to the kernel closure gives `FnOnce` a unit result while its caller expects the updated lanes too. Explicit widening, `as_chunks` on the remainder and passing the lanes by value keep the generic driver translatable. The SIMD intrinsics stay in the quoted model. No upstream report for these three translation failures.
-- **x86_64 AES:** The SSE2 mask transmute and unaligned loads and stores use the quote-checked `Rind/X86_64/AesNohwModel.lean`. Aeneas lacks a library model of `RangeToInclusive` slice indexing, so `decrypt_batch` uses the same exclusive end as the key schedule.
-- **Reproduce the loop failures:** In `admin/prove`'s x86_64 `Aes` pass, remove the `aes_nohw::_::cbc_decrypt_blocks` exclusion and run `admin/prove lean Rind.X86_64.AesNohwCbc`. The mutable chunk loop stops in `InterpBorrows.ml`. Removing the `aes_gcm::composed` exclusion separately generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`. The CBC loops also need [zipped iterators](https://github.com/AeneasVerif/aeneas/issues/1053).
-- **x86_64 workaround:** The indexed CBC loops and a single-stride GCM loop translate but regress at some sizes (see [the measurements](https://github.com/kixel-ai/rind/pull/1911)). `AesNohwCbcModel.lean` and `AesGcmModel.lean` quote the retained loops and call translated AES and CTR. In the indexed decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
+- **Reproduce the loop failure:** In `admin/prove`'s x86_64 `Aes` pass, removing the `aes_gcm::composed` exclusion generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`.
+- **x86_64 workaround:** A single-stride GCM loop translates but regresses at some sizes (see [the measurements](https://github.com/kixel-ai/rind/pull/1911)). `AesGcmModel.lean` quotes the retained loop and calls translated AES and CTR. In an indexed CBC decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
 - **RSA:** In `VerifyingKey::to_pkcs1_der`, `?` on `Result<&mut [u8], Error>` translates to a pair pattern on the single result of `Try::branch`. An explicit match preserves the borrow. In `divide_exact_odd`, the inner subtraction loop hits the same loan join at `InterpMatchCtxs.ml:420` as CBC. `sub_masked` gives it a fresh borrow.
 - **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
-- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In the 32-bit P-256 and P-384 backends, fixed loops avoid zipped borrows. Each curve's product and order reduction share a multiply-add loop so the translator sees the same carry step at every word. In `mid/p384.rs`, `public_precomp_w5` copies each row by index because Aeneas cannot join the loop contexts of `as_chunks_mut::<18>().0.iter_mut().zip(r)`. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
+- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m4/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In the 32-bit P-256 and P-384 backends, fixed loops avoid zipped borrows. Each curve's product and order reduction share a multiply-add loop so the translator sees the same carry step at every word. In `mid/p384.rs`, `public_precomp_w5` copies each row by index because Aeneas cannot join the loop contexts of `as_chunks_mut::<18>().0.iter_mut().zip(r)`. The `State`s behind incremental AES-GCM (`mid/gcm_sealer.rs`) and ChaCha20-Poly1305 (`mid/chacha20poly1305.rs`) take their key by argument at each step, since Aeneas cannot translate the borrow their sealers hold across mutable calls. On armv7, the latter's `poly1305_32::add_s_wide` stays opaque, for its zipped mutable loop, until a proof reads it. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
 - **Reported:** per limitation, in that quest. No upstream report for the `reduce_rest` loan join. Posting to Aeneas requires maintainer approval.
 - **Goes when:** each limitation lifts, model by model.
 
@@ -338,10 +343,10 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** a trait with `UnwindSafe` or `RefUnwindSafe` among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``; `Send`, `Sync`, and `Unpin` translate. ML-KEM's `Params`, `FixedArray`, and `Vector` require both, so the translation cannot reach `MlKem768`'s `Params` impl or `[Poly; 3]`'s `Vector` impl.
 - **Reproduce:** add `--start-from '{impl crate::mid::mlkem::Params for crate::mid::mlkem::MlKem768}'` to `admin/prove`'s x86_64 `MlKem` extraction and run `admin/prove lean Rind.X86_64.MlKem.Funs`. Starting from only `::keygen` fails separately with a missing trait implementation during export.
-- **Workaround:** `admin/prove` starts the ML-KEM family extraction from `DecapKey::keygen_mitigated`, `DecapKey::decaps_mitigated`, `DecapKey::parse_mitigated`, `EncapKey::parse_mitigated`, and `EncapKey::encaps_mitigated` on both assembly targets. These methods take the `Params` instance as an argument.
+- **Workaround:** `admin/prove` starts the ML-KEM family extraction from `mid::mlkem`'s key methods and `high::kem`'s API, which take the `Params` or `Algorithm` instance as an argument. `KemModel.lean` and `XWingModel.lean` model the concrete instances by hand. Charon's `--exclude` and `--remove-unused-clauses` do not remove the clause Aeneas fails on.
 - **Reported:** [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642).
-- **Fork:** [kixel-ai/aeneas](https://github.com/kixel-ai/aeneas/pull/1) filters both markers alongside `Send` and `Sync`. With this patch the x86_64 extraction emits the concrete `MlKem768` instance. Rind still needs pinned release binaries for both Linux targets, Apple Silicon and Windows x86_64.
-- **Goes when:** the pinned translator handles both markers and the proofs start from the concrete impls.
+- **Decided:** 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): wait for the upstream fix, since a translator patched by our own agents would weaken trust in every proof. With that unused patch, which filters both markers alongside `Send` and `Sync`, the x86_64 extraction emits every concrete `Params` and `Algorithm` instance, X-Wing's keys included, once `mid::mlkem` and `mid::xwing`'s `Debug` impls, which take `&dyn Debug`, are opaque.
+- **Goes when:** an upstream Aeneas release handles both markers, rind pins it, and the proofs start from the concrete impls.
 
 ### Aeneas emits slice inequality only when reached
 
@@ -355,7 +360,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** passing a tuple struct's constructor or a method as a function makes Aeneas name the function item's `FnOnce` impl `P.Insts.CoreOpsFunctionFnOnce…` after a type parameter `P`, not after the item. Inside a definition generic over `P`, as `.map(Self)` in `high::signature::ml_dsa::PublicKey::new`, `.map(Self::from_parts)` in its `KeyPair::generate`, `.map(Signature)` in its `KeyPair::sign`, and `.map(Self::from_pair)` in `high::signature::slh_dsa::KeyPair::generate` did, Lean reads the name as field notation on `P` and fails with `Invalid field notation`. Where `admin/prove` leaves the impl opaque, as it did for `.map(Self)` in `low::aarch64::mlkem768_vg::Encaps::check`, a hand model in `FunsExternal.lean` takes that receiver-only name, which `admin/spec-tests/check-core-models` cannot tell from a standard-library model's.
 - **Reproduce:** write `mldsa::PublicKey::from_bytes(bytes).map(Self)` back in `PublicKey::new` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
-- **Workaround:** `PublicKey::new` and `KeyPair::sign` apply the constructor directly, `Ok(Self(…?))`, and ML-DSA's and SLH-DSA's `KeyPair::generate` call `Self::from_parts` and `Self::from_pair` on the value `?` unwraps. `Encaps::check` applies its constructor directly too, `Some(Self(…?))`, and `check-core-models` refuses a hand model named `P.Insts.CoreOpsFunction…`.
+- **Workaround:** `PublicKey::new` and `KeyPair::sign` apply the constructor directly, `Ok(Self(…?))`, and ML-DSA's and SLH-DSA's `KeyPair::generate` call `Self::from_parts` and `Self::from_pair` on the value `?` unwraps. `Encaps::check` and `mid::mlkem::Ciphertext::from_slice` apply their constructors directly too, `Some(Self(…?))`, and `check-core-models` refuses a hand model named `P.Insts.CoreOpsFunction…`.
 - **Reported:** [AeneasVerif/aeneas#1636](https://github.com/AeneasVerif/aeneas/issues/1636).
 - **Goes when:** Aeneas names the impl after the function item.
 
@@ -385,9 +390,9 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### Aeneas emits duplicate trait-clause fields
 
-- **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, and both of SLH-DSA's, `utilByteArrayInst`. Lean refuses the duplicate fields.
+- **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, and both of SLH-DSA's, `utilByteArrayInst`. `high::kem::Algorithm`'s `Plain`, `Clone`, and `Debug` bounds on its associated types repeat too. Lean refuses the duplicate fields.
 - **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
-- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. The translation still names each ML-DSA and SLH-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type (`mid.mldsa.Params.ByteArrayOf` and `mid.slhdsa.Params.ByteArrayOf`), as Rust picks the bound: the translation takes the types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. It renames `Algorithm`'s bounds the same way, and the translation reads none of them. The translation still names each ML-DSA and SLH-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type (`mid.mldsa.Params.ByteArrayOf` and `mid.slhdsa.Params.ByteArrayOf`), as Rust picks the bound: the translation takes the types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 
@@ -542,14 +547,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no.
 - **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks behind a value barrier, and a release carries it. libcrux-hacl-rs 0.0.7 marks both helpers `#[inline(never)]` for this reason, which rests on LLVM's inlining and interprocedural choices rather than hiding the values.
 
-### subtle's comparisons branch on 32-bit PowerPC
-
-- **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.1.0's `LookupTable::select` so branches on the secret window, as docs/platforms.md details, as do its field-element `ct_eq` in `sqrt_ratio_i`, `Scalar::is_canonical`, and its `Scalar == Scalar`, on each byte compared.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-powerpc`, with `admin/ctgrind`'s `powerpc-*` suppressions removed.
-- **Workaround:** none needed for the comparisons: rind's portable Ed25519 runs dalek's `is_canonical` and `sqrt_ratio_i` only on public signatures and keys it verifies or decodes. The table lookup has none, and [docs/platforms.md](docs/platforms.md) states that residual. `admin/ctgrind` suppresses only memcheck's conditional-branch reports with a curve25519-dalek frame on 32-bit PowerPC only (`admin/ctgrind-powerpc.supp`), so `ctgrind.yml`'s `powerpc` rows check rind's own code in the same tests.
-- **Reported:** no.
-- **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there; then `admin/ctgrind-powerpc.supp` goes too.
-
 ### nixpkgs' Lean cannot read Mathlib's cache
 
 - **Breaks:** nixpkgs' Lean 4.35.0 ships `leantar` 0.1.19, which rejects Mathlib v4.35.0's `.ltar` files with `bad .ltar file`. The new module output descriptors, including `.ir` and `.ir.sig`, need `leantar` 0.1.20, which Lean's own 4.35.0 release bundles. [Decoder change](https://github.com/digama0/leangz/commit/74acae909734f0ba8f27fd0a21c91fe2bbcea857).
@@ -587,6 +584,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Ubuntu's AppArmor denies Intel SDE's sandbox
 
 - **Breaks:** the flake's `sde` runs Intel's unmodified binaries in a bubblewrap sandbox, which needs the unprivileged user namespaces Ubuntu's AppArmor denies a program it has no profile for.
-- **Workaround:** each job that runs `sde` (`coverage.yml`, `ctgrind.yml`, `fuzz.yml`, `x86-cpu.yml`) first sets `kernel.apparmor_restrict_unprivileged_userns=0`.
+- **Workaround:** each job that runs `sde` (`coverage.yml`, `ctgrind.yml`, `fuzz.yml`, `x86-cpu.yml`) first sets `kernel.apparmor_restrict_unprivileged_userns=0`, through `.github/actions/userns`.
 - **Reported:** no; Ubuntu restricts unprivileged user namespaces on purpose.
 - **Goes when:** the runner image allows the Nix store's bubblewrap a user namespace.

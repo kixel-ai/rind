@@ -28,11 +28,8 @@ Graviola <https://github.com/ctz/graviola>
   Graviola by ..." header. Its aarch64 ChaCha20 and its Poly1305 began
   as cifra <https://github.com/ctz/cifra>, by the same author under
   CC0-1.0.
-  rind/src/low/portable/sha256_iram.rs is rind's own ESP-IDF Xtensa
-  SHA-256 compression. Its 16-word window follows Graviola's portable
-  SHA-256, and its round constants are generic/sha256_k.rs. Joe
-  Birr-Pixton wrote both for Graviola; the rotates and the block load do
-  not.
+  rind/src/low/generic/sha256_k.rs holds the SHA-256 round constants of
+  its portable SHA-256, which Joe Birr-Pixton wrote.
   Copyright 2024 Joe Birr-Pixton
   License: Apache-2.0 OR ISC OR MIT-0, the same choice as rind's own code.
   Graviola has no NOTICE file.
@@ -49,9 +46,9 @@ Argon2's reference implementation <https://github.com/P-H-C/phc-winner-argon2>
 
 libsodium <https://github.com/jedisct1/libsodium>
 
-  What: rind/src/low/aarch64/argon2.rs, a Rust port of its NEON Argon2
-  fill, blamka-round-neon.h and argon2-fill-block-neon.c, which port the
-  reference implementation's SSSE3 rounds.
+  What: rind/src/low/aarch64/argon2.rs, an AArch64 assembly port of its NEON
+  Argon2 fill, blamka-round-neon.h and argon2-fill-block-neon.c, which
+  port the reference implementation's SSSE3 rounds.
   Copyright (c) 2013-2026 Frank Denis
   License: ISC; argon2-fill-block-neon.c is CC0-1.0, as the reference's
   code is. libsodium has no NOTICE file.
@@ -115,7 +112,12 @@ HACL* <https://github.com/hacl-star/hacl-star>, Vale
   which admin/import-hacl takes from HACL*'s dist/vale at commit
   f557259007db9933442dde10aa995c1b00bd3446. Its gcm*_opt routines port
   OpenSSL's aesni-gcm-x86_64, which OpenSSL releases under Apache-2.0.
-  proofs/Rind/Vale.lean translates the associated spec.
+  proofs/Rind/Vale.lean translates the associated spec, and
+  proofs/Rind/HaclAes.lean HACL*'s specs/Spec.AES.fst, Spec.Agile.Cipher
+  and Spec.Agile.CTR, with the lib/ and Spec.GaloisField parts they use,
+  proofs/Rind/Argon2/HaclBlake2.lean HACL*'s specs/Spec.Blake2.fst, and
+  proofs/Rind/HaclEd25519.lean HACL*'s specs/Spec.Ed25519.fst, and
+  proofs/Rind/HaclHpke.lean HACL*'s specs/Spec.Agile.HPKE.fst and .fsti.
   The same HACL* revision supplies the Vale excerpts in
   proofs/upstream-statements/hacl-star and their copies in the
   docstrings of proofs/Rind/X86_64/ValeAesGcm.lean.
@@ -133,9 +135,9 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
   The Rust ports use the revisions named in their own headers:
   rind/src/low/arm/poly1305_arm.rs,
   rind/src/low/x86_64/ghash_ssse3_x86_64.rs,
-  rind/src/low/x86_64/rsaz.rs and rsaz_avx512.rs, rind/src/low/generic/aes_nohw.rs,
-  rind/src/low/generic/ghash_nohw.rs, rind/src/low/generic/sha256.rs, and
-  rind/src/low/generic/sha512.rs:
+  rind/src/low/x86_64/rsaz.rs, rind/src/low/generic/aes_nohw.rs,
+  rind/src/low/generic/ghash_nohw.rs,
+  rind/src/low/generic/sha256.rs, and rind/src/low/generic/sha512.rs:
 
   - For 32-bit ARM, aesv8-armx.s (AES), ghashv8-armx.s (GHASH),
     vpaes-armv7.s and bsaes-armv7.s (AES on NEON), ghash-armv4.s
@@ -144,7 +146,7 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
     sha512_block_data_order_* routines and the K512 tables of
     sha512-armv8 and sha512-x86_64 (SHA512); for x86_64, the
     sha256_block_data_order_avx, _ssse3, and _nohw routines and the K256
-    table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx,
+    table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx2, _avx,
     _ssse3, and _nohw routines and the K_XX_XX table of sha1-x86_64
     (SHA1), and the
     ChaCha20_ctr32_nohw and _ssse3_4x routines and tables of chacha-x86_64
@@ -158,8 +160,9 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
     ecp_nistz256_* routines and tables of p256-x86_64-asm (P-256); for
     aarch64, the bn_mul_mont routine of armv8-mont (RSA), the vpaes_*
     routines and table of vpaes-armv8 (AES), the gcm_*_neon routines and
-    table of ghash-neon-armv8 (GHASH), and the *_block_data_order_nohw
-    routines and table of sha1-armv8 (SHA1) and sha256-armv8 (SHA256). All
+    table of ghash-neon-armv8 (GHASH), and the *_block_data_order_hw and
+    *_block_data_order_nohw routines and tables of sha1-armv8 (SHA1) and
+    sha256-armv8 (SHA256). All
     are pregenerated from Perl scripts written for OpenSSL by Andy Polyakov,
     or for rsaz-avx2 and p256-x86_64-asm by Shay Gueron and Vlad Krasnov
     of Intel, which Andy Polyakov extended for p256-x86_64-asm;
@@ -216,10 +219,11 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
 
   - For x86_64, the gcm_ghash_ssse3 routine and tables of
     ghash-ssse3-x86_64 (GHASH), which aws-lc takes from BoringSSL;
-    aes_nohw.rs, which ports aws-lc's crypto/fipsmodule/aes/aes_nohw.c
-    (AES), in its SSE2 configuration, to Rust; and, for x86_64 and 32-bit ARM, ghash_nohw.rs, which ports aws-lc's
-    crypto/fipsmodule/modes/gcm_nohw.c (GHASH) to Rust. aws-lc takes both
-    C files from BoringSSL.
+    and, for x86_64, 32-bit ARM, and the portable backend, aes_nohw.rs,
+    whose S-box circuits come from aws-lc's
+    crypto/fipsmodule/aes/aes_nohw.c (AES), and ghash_nohw.rs, which ports
+    aws-lc's crypto/fipsmodule/modes/gcm_nohw.c (GHASH) to Rust. aws-lc
+    takes both C files from BoringSSL.
     Copyright (c) 2019, Google Inc.
     License: ISC.
 
@@ -263,6 +267,16 @@ aws-lc-verification <https://github.com/awslabs/aws-lc-verification>
   License: Apache-2.0. The excerpt directory includes upstream's LICENSE
   and NOTICE files.
 
+Rattle <https://github.com/anthropics/rattle>
+
+  What: the x86 model excerpts under proofs/upstream-statements/rattle,
+  at commit 3237c1496bb7566637d2bacf51c67d8c984d4e56, and their copies in
+  proofs/Rind/X86_64/Rattle.lean, which joins them in one namespace, and
+  in the docstrings of proofs/Rind/X86_64/RattleMatch.lean.
+  Copyright 2026 Anthropic PBC
+  License: Apache-2.0. The excerpt directory includes upstream's LICENSE
+  and NOTICE files.
+
 BoringSSL <https://boringssl.googlesource.com/boringssl>
 
   What: the files under rind/src/low/{x86_64,arm}/boringssl, which
@@ -290,24 +304,14 @@ OpenSSL <https://github.com/openssl/openssl>
   crypto/sha/asm/sha512-x86_64.pl, written by Andy Polyakov;
   for 32-bit ARM, Keccak-f[1600] in integer code and on NEON, generated from
   crypto/sha/asm/keccak1600-armv4.pl, written by Andy Polyakov.
-  Also rind/src/low/p448/openssl.rs, a Rust port of Mike Hamburg's field
-  multiplication and squaring in OpenSSL 3.5.9's
-  crypto/ec/curve448/arch_64/f_impl64.c with extra carries for fiat bounds.
-  Copyright 2014 Cryptography Research, Inc.
-  Copyright 2017-2024 The OpenSSL Project Authors. All Rights Reserved.
   Copyright 2005-2026 The OpenSSL Project Authors. All Rights Reserved.
   Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved.
   License: Apache-2.0. OpenSSL has no NOTICE file.
 
 curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
 
-  What: rind/src/low/x86_64/edwards25519_msm_avx2.rs, a port of
-  curve25519-dalek 5.0.0's AVX2 backend (its field arithmetic, point
-  formulas, and table of the base point's odd multiples), for Ed25519
-  verification on x86_64 CPUs with AVX2 but without ADX, on Zen 3, and on
-  Coffee Lake U0. Builds for armv7 and the portable backend also link
-  curve25519-dalek 5.1 itself, whose license adds the Beneficial AI
-  Foundation's line below.
+  What: the curve25519-dalek 5.1 dependency used by armv7 and the portable
+  backend. Its license adds the Beneficial AI Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
@@ -318,7 +322,7 @@ fiat-crypto <https://github.com/mit-plv/fiat-crypto>
   What: the files under rind/src/low/generic/fiat, which admin/import-fiat
   takes from fiat-crypto's generated Rust at commit
   67316f05d771f7f2db62beede59e9b56406a9efd, its fiat-crypto crate's 0.3.0
-  release: field arithmetic for P-256, P-384, P-521 and Curve448, and
+  release: field arithmetic for P-256, P-384 and P-521, and
   P-256 and P-384 scalar arithmetic, on 64-bit and 32-bit words.
   Copyright (c) 2015-2020 the fiat-crypto authors.
   License: MIT OR Apache-2.0 OR BSD-1-Clause, which the files keep, taken
@@ -348,8 +352,9 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   operation and CRT on x86_64 with AVX-512 IFMA, and the Montgomery
   product they call; RSA's R² mod n for a public modulus on x86_64
   with BMI2 and ADX and on aarch64; ML-KEM-768's encapsulation key check and
-  encapsulation on x86_64 and on aarch64 with the SHA-3 instructions,
-  and its key generation and decapsulation on x86_64 with AVX-512;
+  encapsulation on x86_64 and on Apple's aarch64 cores with the SHA-3
+  instructions, and its key generation and decapsulation on x86_64 with
+  AVX-512;
   PBKDF2 on aarch64 over HMAC-SHA1 and HMAC-SHA256 with the crypto
   extension and over HMAC-SHA384 and HMAC-SHA512 with the SHA-512
   instructions; P-256's public key derivation, ECDH, and ECDSA
@@ -376,10 +381,13 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause.
 
-  What: the Lean ISA models, specifications, implementations, artifact
-  registrations and proofs under proofs/verified-garbage/VerifiedGarbage,
-  including their transitive imports, from the same commit. admin/import-vg-models
-  copies the modules byte for byte. proofs/Rind/MlDsaSpec.lean adapts
+  What: the Lean ISA models, specifications, implementations and proofs
+  under proofs/verified-garbage/VerifiedGarbage from the same commit.
+  admin/import-vg-models applies rind's BTR correction and taint proof,
+  omits SM4-GCM from AES-GCM and changes ML-KEM's vector load lemma.
+  VgOwned under proofs/verified-garbage
+  adapts the registrations and cleanup proofs, including memory lemmas
+  from the FFDH cleanup proof. proofs/Rind/MlDsaSpec.lean adapts
   VerifiedGarbage/Spec/MlDsa.lean to use Rind’s SHAKE functions.
   admin/import-vg-models --tables generates P-256's
   Impl/P256/CombTable7.lean and GTable9.lean byte for byte. The modules
@@ -429,21 +437,33 @@ SymCrypt <https://github.com/microsoft/SymCrypt>
   Copyright (c) Microsoft Corporation. All rights reserved.
   License: MIT.
 
+cryptol-specs <https://github.com/GaloisInc/cryptol-specs>
+
+  What: the Lean specification in proofs/Rind/CryptolAesKw.lean, from
+  Primitive/Symmetric/Cipher/Block's AES.cry, AESKeyWrap.cry and
+  AESKeyWrapPadded.cry at commit
+  fba861b858fc62e6f77e7bc033d81eff6c0af9df, which upstream has since put
+  under its LICENSE.
+  Copyright (c) 2010-2018, Galois Inc.
+  Copyright (c) 2020, Galois Inc.
+  License: BSD-3-Clause.
+
 SPHINCS+ <https://github.com/sphincs/sphincsplus>
 
   What: rind/src/mid/slhdsa.rs, a port of the SPHINCS+ team's FIPS 205
   code on its bas/fips205 branch (sign.c, fors.c, wots.c, merkle.c, and
-  its AVX2 builds' treehashx4 and treehashx8), and
-  rind/src/low/x86_64/sha256x8.rs, a port of its sha2-avx2 sha256avx.c.
+  its AVX2 builds' treehashx4 and treehashx8), and the lane layout of
+  rind/src/low/x86_64/sha256x8.rs's assembly, from its sha2-avx2
+  sha256avx.c.
   License: public domain, or at your option CC0-1.0, 0BSD, or MIT-0. The
-  ports are under rind's own license.
+  port and the assembly are under rind's own license.
 
 XKCP <https://github.com/XKCP/XKCP>
 
   What: rind/src/low/x86_64/sha3_keccak4x_avx2.rs, a port of the Keccak
   team's four-way Keccak-f[1600] for AVX2,
   KeccakP1600times4_PermuteAll_24rounds in KeccakP-1600-times4-SIMD256.c, to
-  Rust intrinsics, again with AVX-512 VL rotations.
+  inline assembly.
   Copyright (c) The Keccak team (Guido Bertoni, Joan Daemen, Michael
   Peeters, Gilles Van Assche, and Ronny Van Keer).
   License: CC0-1.0. The port is under rind's own license.
@@ -727,6 +747,7 @@ SOFTWARE.
 BSD 3-Clause license
 -------------------------------------
 
+Copyright (c) 2013-2019 Galois Inc. All rights reserved.
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
 Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.

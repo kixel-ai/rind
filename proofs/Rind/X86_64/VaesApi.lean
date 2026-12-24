@@ -153,9 +153,9 @@ theorem aes_gcm_seal_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (vale : low.x86_64.aes_gcm_avx.AvxKernel)
     (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
     (ht : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
-      (VaesKernel.new h (.Avx2 token)).lowPowers)
+      (initialized h (.Avx2 token)).lowPowers)
     (nonce : aead.Nonce) (aad inout : Slice U8) :
-    AesGcmSealSpec ⟨.Hw hk, .VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale⟩ alg raw nonce aad inout :=
+    AesGcmSealSpec ⟨.Hw hk, .VaesAvx2 (initialized h (.Avx2 token)) vale⟩ alg raw nonce aad inout :=
   aes_gcm_seal_avx2_of_bulk he hk alg raw hw hlen _ vale ht nonce aad inout
     fun j0 _ => avx2_bulk true h token hk alg _ hw hh j0 inout
 
@@ -170,9 +170,9 @@ theorem aes_gcm_open_separate_tag_avx2 (he : ∃ e, low.entry.Entry.new_secret =
     (hv : alg ≠ .AES_192 → KernelKeys alg hk (seqNat8ToSeqNat32LE raw) vale)
     (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
     (ht : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
-      (VaesKernel.new h (.Avx2 token)).lowPowers)
+      (initialized h (.Avx2 token)).lowPowers)
     (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) :
-    AesGcmOpenSpec ⟨.Hw hk, .VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale⟩ alg raw nonce aad tag inout :=
+    AesGcmOpenSpec ⟨.Hw hk, .VaesAvx2 (initialized h (.Avx2 token)) vale⟩ alg raw nonce aad tag inout :=
   aes_gcm_open_separate_tag_avx2_of_bulk he hheld hk alg raw hw hlen _ vale hv ht nonce aad tag inout
     fun j0 _ => avx2_bulk false h token hk alg _ hw hh j0 inout
 
@@ -182,7 +182,7 @@ theorem aes_gcm_seal_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (t : low.x86_64.ghash.GhashTableAvx512) (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
-    (hv : t.vaes = VaesKernel.new h (.Avx512 token))
+    (hv : t.vaes = initialized h (.Avx512 token))
     (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
     (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad inout : Slice U8) :
@@ -197,7 +197,7 @@ theorem aes_gcm_open_separate_tag_avx512 (he : ∃ e, low.entry.Entry.new_secret
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (t : low.x86_64.ghash.GhashTableAvx512) (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
-    (hv : t.vaes = VaesKernel.new h (.Avx512 token))
+    (hv : t.vaes = initialized h (.Avx512 token))
     (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
     (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.vaes.lowPowers)
     (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) :
@@ -226,9 +226,9 @@ info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext
  Quot.sound,
  avx512_update_spec,
  rind.x86_64.ct_compare_bytes_generated,
- sysv_x86_64_call,
  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi,
- vg_aes_gcm_prepare_vpclmul_avx512_ffi]
+ vg_aes_gcm_prepare_vpclmul_avx512_ffi,
+ sysv_x86_64_call.compare]
 -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag_avx512

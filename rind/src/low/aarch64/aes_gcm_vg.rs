@@ -8,7 +8,6 @@
 //! which is all a core without `EOR3` can run of AES-192.
 
 use alloc::boxed::Box;
-use core::arch::aarch64::uint8x16_t;
 use core::ptr;
 use core::sync::atomic::{AtomicPtr, Ordering};
 
@@ -136,9 +135,9 @@ pub(crate) struct VgKey {
     token: HaveCryptoExt,
 }
 
-// All-zero is the context of no key, which nothing reads, and the token is
+// SAFETY: all-zero is the context of no key, which nothing reads, and the token is
 // zero-sized.
-impl low::Zeroable for VgKey {}
+unsafe impl low::Zeroable for VgKey {}
 
 /// AES-192's rounds, which VG's routines take as their `rounds`.
 const ROUNDS: usize = 12;
@@ -228,16 +227,36 @@ impl VgKey {
 }
 
 /// The two little-endian words of a round key's bytes.
-fn words_of(round_key: uint8x16_t) -> [u64; 2] {
-    // SAFETY: every bit pattern of a `uint8x16_t` is two valid words, and
-    // both are little endian.
-    unsafe { core::mem::transmute(round_key) }
+fn words_of(round_key: [u8; 16]) -> [u64; 2] {
+    // The assembly context stores each round key as two little-endian words.
+    let mut lo = [0; 8];
+    let mut hi = [0; 8];
+    lo.copy_from_slice(&round_key[..8]);
+    hi.copy_from_slice(&round_key[8..]);
+    [u64::from_le_bytes(lo), u64::from_le_bytes(hi)]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::low::aarch64::aes::{AesKey, HwKey};
+
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_gcm_prepared() {
+        use low::ct::into_secret;
+        let token = HaveCryptoExt::for_binsec_aes();
+        low::ct_binsec::checked(|| {
+            let key = AesKey192::new(&into_secret([1; 24]), token);
+            let cell = LazyVgKey::new(token);
+            let vg = cell.get(&key);
+            let nonce = into_secret([2; 12]);
+            let aad = into_secret([3; 13]);
+            let mut msg = into_secret([4; 257]);
+            let tag = vg.seal(&nonce, &aad, &mut msg);
+            vg.open(&nonce, &aad, &mut msg, &tag)
+        });
+    }
 
     /// An empty cell, if the CPU has the crypto extension.
     fn cell() -> Option<LazyVgKey> {

@@ -11,14 +11,14 @@ def covered : Instr → Bool
   | .adc .. | .adcs .. | .sbc .. | .sbcs ..
   | .ldr .. | .str .. | .ldrSp .. | .strSp ..
   | .csel .. | .cselc .. | .csneg .. | .ccmp .. | .tst ..
-  | .mul .. | .madd .. | .umulh .. | .movk .. | .movz .. | .movn .. | .rev .. | .rev32 ..
+  | .mul .. | .madd .. | .umulh .. | .umull .. | .clz .. | .movk .. | .movz .. | .movn .. | .rev .. | .rev32 ..
   | .logic .. | .logicRor .. | .bicRor .. | .ror .. | .extr ..
   | .ldrb .. | .strb .. | .ldrq .. | .strq .. | .umov ..
   | .vop (.add ..) | .vop (.sub ..) | .vop (.mul ..) | .vop (.mla ..) | .vop (.mls ..)
   | .vop (.not ..) | .vop (.ext ..)
   | .vop (.mov ..) | .vop (.logic ..) | .vop (.bsel ..)
   | .vop (.eor3 ..) | .vop (.bcax ..) | .vop (.rax1 ..) | .vop (.xar ..)
-  | .vop (.aese ..) | .vop (.xarS ..)
+  | .vop (.aese ..) | .vop (.aesd ..) | .vop (.xarS ..)
   | .ldp .. | .stp .. | .stpq ..
   | .vop (.sha1 ..) | .vop (.sha1h ..) | .vop (.sha1su0 ..) | .vop (.sha1su1 ..)
   | .vop (.sha256h ..) | .vop (.sha256h2 ..) | .vop (.sha256su0 ..) | .vop (.sha256su1 ..)
@@ -27,8 +27,8 @@ def covered : Instr → Bool
   | .vop (.movi0 ..) | .vop (.dup ..) | .vop (.ins ..) | .vop (.dupS ..) | .vop (.dupE ..) | .vop (.insE ..)
   | .vop (.cmeq ..) | .vop (.cmp ..) | .vop (.umin ..) | .vop (.addv ..) | .vop (.uaddlv ..)
   | .vop (.shift ..) | .vop (.rev ..) | .vop (.perm ..) | .vop (.tbl ..) | .vop (.tblN ..)
-  | .vop (.umlalH ..) | .vop (.sqdmulh ..) | .vop (.mulH ..) | .vop (.mulHE ..)
-  | .vop (.pmull ..) | .vop (.pmull8 ..) | .vop (.aesmc ..) => true
+  | .vop (.umull ..) | .vop (.umlal ..) | .vop (.umlalH ..) | .vop (.sqdmulh ..) | .vop (.mulH ..) | .vop (.mulHE ..)
+  | .vop (.pmull ..) | .vop (.pmull8 ..) | .vop (.aesmc ..) | .vop (.aesimc ..) => true
   | _ => false
 
 /-- VG runs frame instructions through push and pop, never through exec. -/
@@ -74,11 +74,12 @@ instance (i : Instr) : Decidable (Legal i) := by
 /-- RindIsa's own constructors. Embedded VG instructions use covered. -/
 def rindCovered : Rind.AArch64.Instr → Bool
   | .movFp | .ldrFp | .cmpImm .. | .cmpReg .. | .addsImm .. | .subsImm .. | .neg .. | .addLsr ..
-  | .adcZr .. | .eor8 .. | .cselZr .. | .movReg .. | .mvnZr .. | .lsrv ..
+  | .adcZr .. | .eor8 .. | .cselZr .. | .movReg .. | .mvnZr .. | .lsrv .. | .lslv ..
   | .ldrbReg .. | .ldrbPreDec .. | .strbPostInc .. | .ldrD .. | .ldrQPost .. | .strQPost .. | .umovB .. | .ext8 ..
   | .ldpPost .. | .stpZr .. | .stpFrame
   | .ldpD .. | .ldpDPost .. | .stpD .. | .stpDPre ..
   | .ldpQ .. | .ldpQPost .. | .stpQPost ..
+  | .addFromSp .. | .subFromSp .. | .ldrPre .. | .strPost .. | .ldur .. | .stur .. | .stpPost ..
   | .ld1 .. | .st1 .. | .ld1D .. | .st1B8Post .. | .ld2Post .. | .ld4r ..
   | .andImm .. | .moviB .. | .moviZero8 .. | .smulLong .. | .sqrdmulhS ..
   | .bicW .. | .eorLsrW .. | .addLsl .. | .cmpImmW .. | .eorImm .. | .tstBit ..
@@ -88,17 +89,24 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .subSp .. | .addSp .. | .ldpSp .. | .stpSp .. | .savePair .. | .restorePair ..
   | .addsLsl .. | .movMask .. | .movn .. | .csetCs .. | .adcZero .. | .csetmCc .. | .cselZeroLeft ..
   | .adcsZr .. | .sbcsZr .. | .sbcZr .. | .sbcsFlags .. | .cmpZr ..
+  | .tstLow .. | .nop | .saveFp .. | .loadFp .. | .movSp .. | .subToSp .. | .cmpFp ..
+  | .adcsZeroLeft .. | .extrZeroLeft .. | .ldrPost .. | .stpBack .. | .stpZeros ..
   | .stpQ .. | .negW .. | .ldrbSp .. | .ldrSSp .. | .ubfxW .. | .andImmW ..
   | .strQRegShl .. | .ld1S .. | .subhnS ..
   | .csetEq .. | .csetCc .. | .sbcsCmp .. | .sbcsCmpZeroLeft ..
   | .addsZr .. | .addsZeros .. | .subsZeros .. | .mvnReg ..
-  | .ldrRegShl .. | .strRegShl .. | .strReg .. | .ldrReg .. | .movZero .. => true
+  | .ldrRegShl .. | .strRegShl .. | .strReg .. | .ldrReg .. | .movZero ..
+  | .adcZeroLeft .. | .csetmCs .. | .strZeroRegShl ..
+  | .ccmpReg .. | .csetmNe .. | .addsFlags .. | .negs .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop
   -- Elf64_Rela stores a signed 64-bit addend. RindIsa uses nonnegative offsets.
   | .adrOffset _ _ off => off < 2^63
-  | .ldrbPreDec t n | .strbPostInc t n | .ldrWPost t n => t ≠ n
+  | .ldrbPreDec t n | .strbPostInc t n | .ldrWPost t n | .ldrPost t n _ => t ≠ n
+  | .ldrPre t n _ | .strPost t n _ => t ≠ n
+  | .ldur .. | .stur .. => True
+  | .stpPost t u n _ => t ≠ n ∧ u ≠ n
   | .ldpW t u .. | .ldpFrame t u .. | .ldpSp t u .. | .restorePair t u => t ≠ u
   | .ldpWPost t u n => t ≠ u ∧ t ≠ n ∧ u ≠ n
   | .ldpPost t u n off => t ≠ u ∧ t ≠ n ∧ u ≠ n ∧ off % 8 = 0 ∧ off < 512

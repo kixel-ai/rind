@@ -377,8 +377,9 @@ jobs:
                 export OPENSSL_ia32cap='~0x0:~0x5842d0230000'
                 vg_deny avx512f avx512ifma avx512vl avx512bw avx512fp16
                 ;;
-              # IFMA in CPUID leaf 7's EBX, which both libraries' dual RSAZ
-              # and rind's ChaCha20-Poly1305 over VG's IFMA path need.
+              # IFMA in CPUID leaf 7's EBX, which aws-lc's dual RSAZ and rind's
+              # ChaCha20-Poly1305 over VG's IFMA path need. Rind's narrow-key
+              # dual RSAZ path is retired on this branch.
               x86_64-*/no-ifma)
                 export RIND_CPU_DISABLE_avx512ifma=1
                 export OPENSSL_ia32cap='~0x0:~0x200000'
@@ -389,7 +390,7 @@ jobs:
               # CPUID leaf 7's EBX, so both run RSAZ for RSA-2048, and
               # neither the dual AVX-512 RSAZ.
               x86_64-*/generic)
-                export RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
+                RUSTFLAGS=$(<sh/portable.rustflags)
                 export AWS_LC_SYS_NO_ASM=1 AWS_LC_SYS_CMAKE_BUILDER=0
                 config=(--config profile.bench.package.aws-lc-sys.opt-level=2)
                 # verified-garbage has no portable code: its baseline assembly.
@@ -436,9 +437,9 @@ jobs:
           filter="(^|/)($libs)(/|\$)"
           # Time RustCrypto where aws-lc-rs and ring offer no baseline.
           # RUSTCRYPTO_ONLY skips Argon2id and SLH-DSA on portable rows.
-          # Keep the portable rind rows for Ed448, X448 and X-Wing.
+          # Keep the portable rind rows for X-Wing and HPKE.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|ed448|x448|xwing)-[^/]+/rustcrypto$'
+            filter+='|^(argon2id|slhdsa|xwing|hpke)-[^/]+/rustcrypto(/|$)'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})

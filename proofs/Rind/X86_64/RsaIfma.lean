@@ -202,7 +202,7 @@ theorem to_bytes_fixed_spec {N : Usize} (self : low.posint.PosInt N) (out : Slic
   exact to_bytes_fixed_loop_spec self out out.len hN _ rfl (by simp) out
     ⟨rfl, rfl, by simp [beNat, leNat, Nat.mod_one]⟩
 
--- BEGIN x86_64
+-- BEGIN rsa_vg
 /-- Setting word `q` adds its change, at its place. -/
 theorem wordsNat_set (l : List U64) (q : Nat) (v : U64) (hq : q < l.length) :
     wordsNat (l.set q v) + l[q].val * 2 ^ (64 * q) = wordsNat l + v.val * 2 ^ (64 * q) := by
@@ -335,7 +335,7 @@ theorem from_secret_bytes_spec (bytes : Slice U8) (hN : bytes.length ≤ 1024) :
   refine ⟨_, rfl, ?_, hv⟩
   rw [UScalar.ofNatCore_val_eq]
   simp
--- END x86_64
+-- END rsa_vg
 
 /-- The modulus's length in bytes is RFC 8017's `k`. -/
 theorem modulus_len_bytes_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv key) :

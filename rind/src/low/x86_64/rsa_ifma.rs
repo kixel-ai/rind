@@ -49,8 +49,8 @@ pub(crate) struct IfmaCrt {
     q: [u64; MAX_PRIME_WORDS],
 }
 
-// Every field is words or a length, valid at zero.
-impl low::Zeroable for IfmaCrt {}
+// SAFETY: every field is words or a length, valid at zero.
+unsafe impl low::Zeroable for IfmaCrt {}
 
 impl Drop for IfmaCrt {
     fn drop(&mut self) {
@@ -215,8 +215,8 @@ impl IfmaCrt {
     /// The values VG's CRT takes for the key of `n`, `p`, and `q`, little-endian
     /// words, given `n`'s `R^2 mod n` for `R = 2^(64w)` and `n`'s `w` words:
     /// if the CPU runs it, for 2048-, 3072-, and 4096-bit moduli of primes as
-    /// wide as each other, as aws-lc's dual RSAZ requires, where it is the
-    /// fastest. Otherwise, or if `n` is even or not `p q`, a value that
+    /// wide as each other, where it is the fastest. Otherwise, or if `n` is
+    /// even or not `p q`, a value that
     /// [`IfmaCrt::runs`] refuses.
     pub(crate) fn new(n: &[u64], n_montifier: &[u64], p: &[u64], q: &[u64]) -> Self {
         Self::try_new(n, n_montifier, p, q).unwrap_or(Self {
@@ -449,6 +449,77 @@ mod tests {
         }
     }
 
+    // Valgrind and BINSEC cannot run VG's IFMA routines. Their leakage is
+    // VG's proven contracts, which `Rind.X86_64.VgRsaCt` imports; these check
+    // the Rust around them, which force its CPU check, while
+    // `admin/ct-binsec` stubs each routine by its contract (`CONTRACTS`), at
+    // every width.
+
+    /// The CRT of a key of secret `w`-word `p` and `q`, with the values
+    /// `IfmaCrt` keeps for them, and secret `dp`, `dq`, `qinv`, and `x`. Only
+    /// `n` and its Montgomery values are public.
+    fn binsec_crt(form512: bool) {
+        use low::ct::secret_slice;
+
+        low::force_vg_contracts();
+        super::super::cpu::force_rsa_form512(form512);
+        let token = HaveAvx512ForRsa::check().expect("the IFMA check is forced");
+        low::ct_binsec::checked(|| {
+            for w in [16, 24, 32] {
+                // The stubs need no key, as their contracts' leakage does not:
+                // only an odd `n` whose top word is nonzero.
+                let mut ifma = IfmaCrt {
+                    w,
+                    pre: [!0; 6 * MAX_PRIME_WORDS],
+                    p: [!0; MAX_PRIME_WORDS],
+                    q: [!0; MAX_PRIME_WORDS],
+                };
+                secret_slice(&mut ifma.pre[4 * w..]);
+                secret_slice(&mut ifma.p);
+                secret_slice(&mut ifma.q);
+                assert_eq!(ifma.takes_512(token), form512);
+                let mut x = [1; 16 * MAX_PRIME_WORDS];
+                let mut crt = [[1; 8 * MAX_PRIME_WORDS]; 3];
+                secret_slice(&mut x);
+                crt.iter_mut().for_each(|v| secret_slice(v));
+                let [dp, dq, qinv] = crt.each_ref().map(|v| &v[..8 * w]);
+                let mut out = [0; 16 * MAX_PRIME_WORDS];
+                core::hint::black_box(ifma.crt(&mut out[..16 * w], &x[..16 * w], dp, dq, qinv));
+                core::hint::black_box(&out);
+            }
+        });
+    }
+
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_rsa_crt_ifma() {
+        binsec_crt(false);
+    }
+
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_rsa_crt_ifma512() {
+        binsec_crt(true);
+    }
+
+    /// The public operation on a secret `x`.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_rsa_public_ifma() {
+        low::force_vg_contracts();
+        low::ct_binsec::checked(|| {
+            for k in [256, 384, 512] {
+                let ifma = RsaIfma::check(k, 65537).expect("the IFMA check is forced");
+                let pre = [!0; 2 * 512 / 8];
+                let x = low::ct::into_secret([1; 512]);
+                let mut out = [0; 512];
+                let (out, x) = (&mut out[..k], &x[..k]);
+                core::hint::black_box(ifma.public(out, &pre[..k / 4], &[1, 0, 1], x));
+                core::hint::black_box(out);
+            }
+        });
+    }
+
     /// `words` as `bytes` big-endian bytes.
     fn be(words: &[u64], bytes: usize) -> Vec<u8> {
         let mut out = vec![0; bytes];
@@ -485,12 +556,12 @@ mod tests {
     }
 
     /// The form for two 512-bit multipliers without AVX-512 FP16, as desktop
-    /// Zen 5 takes it at 2048 bits: Ice Lake is neither, so this forces
-    /// desktop Zen 5's dispatch.
+    /// Zen 5 takes it at 2048 bits: Ice Lake is neither, so this forces the
+    /// dispatch.
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_crt_ifma512_nofp16_2048() {
-        super::super::cpu::force_rsa_desktop_zen5();
+        super::super::cpu::force_rsa_form512(true);
         trace_crt(16, false, true);
     }
 
@@ -527,7 +598,11 @@ mod tests {
         let ifma = IfmaCrt::new(n.as_words(), n.pub_montifier().as_words(), &p[..w], &q[..w]);
         assert!(ifma.runs(), "AVX-512 IFMA");
         let token = HaveAvx512ForRsa::check().unwrap();
-        assert_eq!(token.fp16(), fp16, "the SDE model takes the other routine");
+        assert_eq!(
+            is_x86_feature_detected!("avx512fp16"),
+            fp16,
+            "the SDE model"
+        );
         assert_eq!(
             ifma.takes_512(token),
             form512,

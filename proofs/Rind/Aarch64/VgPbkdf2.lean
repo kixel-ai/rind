@@ -1,6 +1,7 @@
 module
 public import Rind.Aarch64.HmacApi
 public import Rind.Aarch64.Generated.VgPbkdf2
+public import Rind.Aarch64.Abi
 public import Rind.VgPbkdf2
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -12,100 +13,19 @@ open Aeneas Aeneas.Std Result rind.spec
 by the hash its `Pbkdf2` names: `vg_pbkdf2_hmac_sha1_sha2` and
 `vg_pbkdf2_hmac_sha256_sha2` on the crypto extension, and
 `vg_pbkdf2_hmac_sha384_sha512` and `vg_pbkdf2_hmac_sha512_sha512` on the
-SHA-512 instructions. Each theorem below uses VG's Lean theorem about one,
-`MdHash.pbkdf2_scrubbed` for its variant, about the wrapper with that hash, over VG's spec,
-which `Rind.VgPbkdf2` proves rind's: `vg_derive_spec` states the four as RFC
-8018's PBKDF2 over `Rind.Aarch64.HmacApi`'s `hmacOf`, which is what
-`Rind.Aarch64.Pbkdf2Vg` proves `Secret` derives.
+SHA-512 instructions. Only `VgPbkdf2Audit` imports the registrations. It
+supplies the execution proofs to `vg_derive_spec`, which relates the machine
+result to RFC 8018 through `Rind.VgPbkdf2`.
 
-The bridge assumes the wrapper passes the routine the
-password's, the salt's, and the output's pointers and lengths and the
-iteration count. VG's contract (`VG.Spec.Hmac.Instance.pbkdf2Contract`, at
-[`Spec/Pbkdf2/Generic.lean`](https://github.com/pyca/verified-garbage/blob/c692639e134fb199aac147ef6883c4f064390d62/lean/VerifiedGarbage/Spec/Pbkdf2/Generic.lean))
-takes a positive iteration count, which the wrapper's `NonZeroU32` holds and
-the translation's `U32` forgets, so each axiom takes it back as `hc`; and an
-output of at most `2^32 - 1` digests, which the wrapper asserts and each axiom
-takes as `hl`. It also allows an empty output, which RFC 8018 §5.2 does
-not, as VG's `pbkdf2Hmac` gives the empty key for it; `Key::derive` refuses
-one before any call. The rest of its precondition holds for every call safe
-Rust makes: the output, which the routine writes, is a `&mut` borrow distinct
-from every other argument, so it overlaps neither input; no buffer, the
-password, the salt, or the output, overlaps the stack below the stack
-pointer that VG reserves for the routine's frames, since each is a live Rust
-object the caller holds and AAPCS64 keeps those at or above the caller's
-stack pointer, while the return address is in `x30`, not memory; no slice
-wraps the address space; and a `Pbkdf2` naming a hash exists only once its
-constructor has found the instructions that hash's routine runs. A slice's
-length is its own, which no call changes.
+The ABI rule binds the seven arguments and the output slice to machine
+memory. The caller passes the normalized HMAC key (at most 128 bytes), a
+Rust salt slice shorter than 2^63 bytes and at most 2^32 − 1 digest blocks
+of output. Together they fit alongside the largest frame (3488 bytes).
+The entry layout reserves the stack and separates writes from both inputs.
+The low-level routine accepts an empty output, which `Key::derive` rejects.
 -/
 
 namespace rind.aarch64
-
-@[step]
-theorem vg_pbkdf2_hmac_sha1_sha2_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
-    (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * 20) :
-    low.aarch64.pbkdf2_vg.Pbkdf2.derive .Sha1 password salt c out ⦃ r =>
-      r.length = out.length ∧
-      VG.Spec.Pbkdf2.pbkdf2Hmac VG.Spec.Hmac.sha1S (bv password.val) (bv salt.val) c.val
-        out.length = some (bv r.val) ⦄ := by
-  apply WP.spec_mono (vg_pbkdf2_hmac_sha1_sha2_ffi password salt c out hc hl (by
-    intro p s o m pn sn n _ _ hn
-    exact ⟨hc, hn.symm ▸ hl⟩))
-  rintro r ⟨hr, p, s, o, m, m', pn, sn, n, hp, hs, hn, hpass, hsalt, hout, post⟩
-  refine ⟨hr, ?_⟩
-  unfold VG.Spec.Pbkdf2.pbkdf2Post at post
-  rw [hp, hs, hn, hpass, hsalt, hout] at post
-  exact post
-
-@[step]
-theorem vg_pbkdf2_hmac_sha256_sha2_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
-    (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * 32) :
-    low.aarch64.pbkdf2_vg.Pbkdf2.derive .Sha256 password salt c out ⦃ r =>
-      r.length = out.length ∧
-      VG.Spec.Pbkdf2.pbkdf2Hmac VG.Spec.Hmac.sha256S (bv password.val) (bv salt.val) c.val
-        out.length = some (bv r.val) ⦄ := by
-  apply WP.spec_mono (vg_pbkdf2_hmac_sha256_sha2_ffi password salt c out hc hl (by
-    intro p s o m pn sn n _ _ hn
-    exact ⟨hc, hn.symm ▸ hl⟩))
-  rintro r ⟨hr, p, s, o, m, m', pn, sn, n, hp, hs, hn, hpass, hsalt, hout, post⟩
-  refine ⟨hr, ?_⟩
-  unfold VG.Spec.Pbkdf2.pbkdf2Post at post
-  rw [hp, hs, hn, hpass, hsalt, hout] at post
-  exact post
-
-@[step]
-theorem vg_pbkdf2_hmac_sha384_sha512_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
-    (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * 48) :
-    low.aarch64.pbkdf2_vg.Pbkdf2.derive .Sha384 password salt c out ⦃ r =>
-      r.length = out.length ∧
-      VG.Spec.Pbkdf2.pbkdf2Hmac VG.Spec.Hmac.sha384S (bv password.val) (bv salt.val) c.val
-        out.length = some (bv r.val) ⦄ := by
-  apply WP.spec_mono (vg_pbkdf2_hmac_sha384_sha512_ffi password salt c out hc hl (by
-    intro p s o m pn sn n _ _ hn
-    exact ⟨hc, hn.symm ▸ hl⟩))
-  rintro r ⟨hr, p, s, o, m, m', pn, sn, n, hp, hs, hn, hpass, hsalt, hout, post⟩
-  refine ⟨hr, ?_⟩
-  unfold VG.Spec.Pbkdf2.pbkdf2Post at post
-  rw [hp, hs, hn, hpass, hsalt, hout] at post
-  exact post
-
-@[step]
-theorem vg_pbkdf2_hmac_sha512_sha512_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
-    (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * 64) :
-    low.aarch64.pbkdf2_vg.Pbkdf2.derive .Sha512 password salt c out ⦃ r =>
-      r.length = out.length ∧
-      VG.Spec.Pbkdf2.pbkdf2Hmac VG.Spec.Hmac.sha512S (bv password.val) (bv salt.val) c.val
-        out.length = some (bv r.val) ⦄ := by
-  apply WP.spec_mono (vg_pbkdf2_hmac_sha512_sha512_ffi password salt c out hc hl (by
-    intro p s o m pn sn n _ _ hn
-    exact ⟨hc, hn.symm ▸ hl⟩))
-  rintro r ⟨hr, p, s, o, m, m', pn, sn, n, hp, hs, hn, hpass, hsalt, hout, post⟩
-  refine ⟨hr, ?_⟩
-  unfold VG.Spec.Pbkdf2.pbkdf2Post at post
-  rw [hp, hs, hn, hpass, hsalt, hout] at post
-  exact post
-
-/-! ## Over rind's spec -/
 
 /-- The routine `Pbkdf2::derive` runs for each HMAC algorithm. -/
 def vgHash : high.hmac.Algorithm → low.aarch64.pbkdf2_vg.Hash
@@ -154,30 +74,22 @@ theorem pbkdf2Hmac_eq (a : high.hmac.Algorithm) (P S : List Byte) (c L : Nat)
   rw [VG.Spec.Pbkdf2.pbkdf2Hmac, hprf, vgS_digestBytes, vg.pbkdf2_eq]
   simp only [show ¬ (2 ^ 32 - 1) * tagLen a < L by omega, ite_false]
 
-/-- `Pbkdf2::derive` with `a`'s routine writes RFC 8018's PBKDF2 under HMAC
-with `a`'s hash, and nothing for an empty output, which VG's contract allows
-and RFC 8018 does not. -/
-theorem vg_derive_spec (a : high.hmac.Algorithm) (password salt : Slice U8) (c : U32)
-    (out : Slice U8) (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * tagLen a) :
+/-- The low-level dispatch contract used by both derive and verify. -/
+def RunsPbkdf2 : Prop :=
+  ∀ (a : high.hmac.Algorithm) (password salt : Slice U8) (c : U32) (out : Slice U8),
+    password.length ≤ 128 → salt.length < 2 ^ 63 →
+    0 < c.val → out.length ≤ (2 ^ 32 - 1) * tagLen a →
     low.aarch64.pbkdf2_vg.Pbkdf2.derive (vgHash a) password salt c out ⦃ r =>
       r.length = out.length ∧
-      bv r.val = pbkdf2 (hmacOf a) (tagLen a) (bv password.val) (bv salt.val) c.val out.length ⦄ := by
-  have h : ∀ r : Slice U8,
-      VG.Spec.Pbkdf2.pbkdf2Hmac (vgS a) (bv password.val) (bv salt.val) c.val out.length =
-        some (bv r.val) →
-      bv r.val = pbkdf2 (hmacOf a) (tagLen a) (bv password.val) (bv salt.val) c.val
-        out.length := by
-    intro r hr
-    rw [pbkdf2Hmac_eq a _ _ _ _ hl] at hr
-    exact (Option.some.inj hr).symm
-  cases a
-  · exact WP.spec_mono (vg_pbkdf2_hmac_sha1_sha2_spec password salt c out hc hl)
-      fun r hr => ⟨hr.1, h r hr.2⟩
-  · exact WP.spec_mono (vg_pbkdf2_hmac_sha256_sha2_spec password salt c out hc hl)
-      fun r hr => ⟨hr.1, h r hr.2⟩
-  · exact WP.spec_mono (vg_pbkdf2_hmac_sha384_sha512_spec password salt c out hc hl)
-      fun r hr => ⟨hr.1, h r hr.2⟩
-  · exact WP.spec_mono (vg_pbkdf2_hmac_sha512_sha512_spec password salt c out hc hl)
-      fun r hr => ⟨hr.1, h r hr.2⟩
+      bv r.val = pbkdf2 (hmacOf a) (tagLen a) (bv password.val) (bv salt.val) c.val out.length ⦄
+
+theorem vg_derive_spec (run : ∀ a, Pbkdf2Exec (vgHash a) (vgS a)) : RunsPbkdf2 := by
+  intro a password salt c out hp hs hc hl
+  have hd : pbkdf2Digest (vgHash a) = tagLen a := by cases a <;> rfl
+  apply WP.spec_mono (pbkdf2_ffi _ _ (run a) password salt c out hp hs hc (by rw [hd]; exact hl)
+    (aapcs64_call.vgpbkdf2 (.derive _ _ _ _ _ hp hs hc _)))
+  rintro r ⟨hr, post⟩
+  rw [pbkdf2Hmac_eq a _ _ _ _ hl] at post
+  exact ⟨hr, (Option.some.inj post).symm⟩
 
 end rind.aarch64

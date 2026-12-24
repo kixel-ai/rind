@@ -1,6 +1,7 @@
 module
 public import Rind.Aarch64.VgDispatch
 public import Rind.Aarch64.VgWords
+public import Rind.Aarch64.SailRun
 
 @[expose] public section
 namespace ArmPilot.Routine.Linked
@@ -17,14 +18,11 @@ inductive Words (im : Image) (tables : Tables) : List Instr → Addr → Addr �
   | quad {t n off name ws is p r} : Legal (.ldrqTbl t n off name ws) → tables name ws →
       At im p (.ldrqTbl t n off name ws) → Words im tables is (p+4) r →
       Words im tables (.ldrqTbl t n off name ws :: is) p r
-  | address {d name is p r} :
-      ((delta p (im.symbols name)).setWidth 21).signExtend 64 = delta p (im.symbols name) →
-      im.fetch p = some (adrpWord d ((delta p (im.symbols name)).setWidth 21)) →
-      im.fetch (p + 4) = some (loWord d ((im.symbols name).setWidth 12)) →
+  | address {d name is p r w w'} : AddressWords d p (im.symbols name) w w' →
+      im.fetch p = some w → im.fetch (p + 4) = some w' →
       Words im tables is (p+8) r → Words im tables (.adrSym d name :: is) p r
-  | align {k o is p q r pcs} : Legal (.align k) → p = BitVec.ofNat 64 (4 * o) →
-      Padding im p (padding o k) q pcs → Words im tables is q r →
-      Words im tables (.align k :: is) p r
+  | align {k n is p q r pcs} : Legal (.align k) → Padding im p n q pcs →
+      Words im tables is q r → Words im tables (.align k :: is) p r
 
 theorem Words.block {im tables is p r} (h : Words im tables is p r) : Block im tables is p r := by
   induction h with
@@ -32,8 +30,8 @@ theorem Words.block {im tables is p r} (h : Words im tables is p r) : Block im t
   | word hc hl atPC _ ih => exact .cons (.ordinary atPC hc hl) ih
   | scalar hl present atPC _ ih => exact .cons (.table atPC present (scalar_table _ _ _ _ _ _ hl)) ih
   | quad hl present atPC _ ih => exact .cons (.table atPC present (quad_table _ _ _ _ _ hl)) ih
-  | address fits hi lo _ ih => exact .cons (.symbol _ _ fits hi lo) ih
-  | align hl base pad _ ih => exact .cons (.align hl base pad) ih
+  | address words hi lo _ ih => exact .cons (.symbol _ _ words hi lo) ih
+  | align hl pad _ ih => exact .cons (.align hl pad) ih
 
 /-- An edge can lead into a shared block or leave an out-of-line arm. -/
 structure Edge (im : Image) (p q : Addr) where
@@ -69,10 +67,10 @@ inductive Placed (im : Image) (tables : Tables) : Prog isa → Addr → Addr →
       Placed im tables (.loop c cond) p (q+4)
   | jump {c p q r} : Edge im p q → Placed im tables c q r → Placed im tables c p r
   | exit {c p q r} : Placed im tables c p q → Edge im q r → Placed im tables c p r
-  | call {name c p q r off} : -2^25 ≤ off ∧ off < 2^25 →
+  | call {name c p r off} : -2^25 ≤ off ∧ off < 2^25 →
       im.fetch p = (callWord off).map (BitVec.ofNat 32) →
-      (im.veneerAt (p + BitVec.ofInt 64 (4 * off))).getD (p + BitVec.ofInt 64 (4 * off)) = q →
-      Placed im tables c q r → im.fetch r = some (.ofNat 32 retWord) →
+      p + BitVec.ofInt 64 (4 * off) = im.symbols name →
+      Placed im tables c (im.symbols name) r → im.fetch r = some (.ofNat 32 retWord) →
       Placed im tables (.call name c) p (p+4)
   | save {a b c p q} : At im p (.push a) → Placed im tables c (p+4) q → At im q (.pop b) →
       Placed im tables (.frame (.push a) c (.pop b)) p (q+4)
@@ -85,34 +83,97 @@ inductive Placed (im : Image) (tables : Tables) : Prog isa → Addr → Addr →
       im.fetch r = some (.ofNat 32 retWord) → Placed im tables d p (p+4) →
       Placed im tables (.icall (.blr reg) name c d) p (p+4)
 
-theorem Placed.lifts {im tables c p r} (h : Placed im tables c p r) : Lifts im tables c p r := by
+private def paddingMap {im jm p n q pcs} (fetchEq : ∀ p, im.fetch p = jm.fetch p)
+    (h : Padding im p n q pcs) : Padding jm p n q pcs :=
+  match h with
+  | .nil p => .nil p
+  | .cons fetch rest =>
+    .cons (by rw [← fetchEq]; exact fetch) (paddingMap fetchEq rest)
+
+theorem Padding.direct {im p n q pcs} (h : Padding im p n q pcs) :
+    Padding im.direct p n q pcs :=
+  paddingMap (im := im) (jm := im.direct) (fun _ => rfl) h
+
+private def wordsMap {im jm tables is p r} (symbols : im.symbols = jm.symbols)
+    (fetchEq : ∀ p, im.fetch p = jm.fetch p) (h : Words im tables is p r) :
+    Words jm tables is p r :=
+  match h with
+  | .nil p => .nil p
+  | .word hc hl atPC rest =>
+    let ⟨w, enc, fetch⟩ := atPC
+    .word hc hl ⟨w, enc, by rw [← fetchEq]; exact fetch⟩
+      (wordsMap symbols fetchEq rest)
+  | .scalar hl present atPC rest =>
+    let ⟨w, enc, fetch⟩ := atPC
+    .scalar hl present ⟨w, enc, by rw [← fetchEq]; exact fetch⟩
+      (wordsMap symbols fetchEq rest)
+  | .quad hl present atPC rest =>
+    let ⟨w, enc, fetch⟩ := atPC
+    .quad hl present ⟨w, enc, by rw [← fetchEq]; exact fetch⟩
+      (wordsMap symbols fetchEq rest)
+  | .address words hi lo rest =>
+    .address (by simpa [symbols] using words)
+      (by rw [← fetchEq]; exact hi) (by rw [← fetchEq]; exact lo)
+      (wordsMap symbols fetchEq rest)
+  | .align hl pad rest =>
+    .align hl (paddingMap fetchEq pad) (wordsMap symbols fetchEq rest)
+
+theorem Words.direct {im tables is p r} (h : Words im tables is p r) :
+    Words im.direct tables is p r :=
+  wordsMap (im := im) (jm := im.direct) rfl (fun _ => rfl) h
+
+private theorem At.direct {im p i} (h : At im p i) : At im.direct p i := by
+  obtain ⟨w, enc, fetch⟩ := h
+  exact ⟨w, enc, by simpa [Image.direct] using fetch⟩
+
+theorem Placed.liftsDirect {im tables c p r} (h : Placed im tables c p r) :
+    Lifts im.direct tables c p r := by
   induction h with
-  | block w => exact w.block.lifts
+  | block w => exact (w.direct).block.lifts
   | seq _ _ l r => exact l.seq r
   | branch test _ _ yes no =>
     obtain ⟨_, fetch, take⟩ := test.step
-    exact .branch fetch take (by rw [test.dest]; exact yes) no
+    exact .branch (by simpa [Image.direct] using fetch) take (by rw [test.dest]; exact yes) no
   | loop _ test body =>
     obtain ⟨_, fetch, take⟩ := test.step
-    exact body.loop fetch take test.dest
+    exact body.loop (by simpa [Image.direct] using fetch) take test.dest
   | jump edge _ body =>
     obtain ⟨_, fetch, take⟩ := edge.step
-    exact .jump fetch take (by rw [edge.dest]; exact body)
+    exact .jump (by simpa [Image.direct] using fetch) take (by rw [edge.dest]; exact body)
   | @exit c p q r _ edge body =>
     obtain ⟨_, fetch, take⟩ := edge.step
     obtain ⟨D, hd, go⟩ := body
     refine ⟨Chain D (Fixed [q]), hd.chain (uniqueFixed _), ?_⟩
     intro s a n rel v pc total
     obtain ⟨t,b,xs,l,z,e,path,rb,pz,data,obs,log⟩ := go s a n rel v pc total
-    refine ⟨_,_,_,_,_,e, .seq path (.word (pz ▸ fetch) (take z)),
-      ⟨rb.gpr, rb.sp, rb.nzcv, rb.dit, rb.low, rb.mem⟩, by simp [target,pz,edge.dest], data, ?_, log⟩
+    refine ⟨_,_,_,_,_,e, .seq path (.word (pz ▸ (by simpa [Image.direct] using fetch)) (take z)),
+      ⟨rb.gpr, rb.sp, rb.nzcv, rb.dit, rb.low, rb.mem⟩, by simp [target,pz,edge.dest], data, ?_, ⟨log.trace, log.x18, log.x29⟩⟩
     rw [pz]
     simpa using (Chain.join (E := Fixed [q]) obs (u := []) (k := [q]) (y := []) ⟨rfl,rfl,rfl⟩)
-  | call reach fetch dest _ ret b => exact .call _ _ reach fetch dest b ret
-  | save first _ last b => exact .frame first (push_refines _) b last (pop_refines _)
-  | alloc hn first _ last b => exact .frame first (alloc_refines _ hn) b last (free_refines _ hn)
-  | last first _ ret b => exact .icall _ _ first b ret (.inl rfl)
-  | dispatch first _ ret _ b rest => exact .icall _ _ first b ret (.inr rest)
+  | call reach fetch dest _ ret b =>
+    exact .call _ _ reach (by simpa [Image.direct] using fetch) (by simp [Image.direct, dest]) b ret
+  | save first _ last b =>
+    exact .frame first.direct (push_refines _) b last.direct (pop_refines _)
+  | alloc hn first _ last b =>
+    exact .frame first.direct (alloc_refines _ hn) b last.direct (free_refines _ hn)
+  | last first _ ret b =>
+    exact .icall _ _ first.direct b ret (.inl rfl)
+  | dispatch first _ ret _ b rest =>
+    exact .icall _ _ first.direct b ret (.inr rest)
+
+theorem Lifts.ofDirect {im tables c p r} (h : Lifts im.direct tables c p r) :
+    Lifts im tables c p r := by
+  obtain ⟨D, hd, go⟩ := h
+  refine ⟨D, hd, ?_⟩
+  intro s a n rel valid pc total
+  have valid' : Valid im.direct tables s c.aarch64Depth :=
+    ⟨valid.symbols, valid.aligned, valid.bound, valid.immutable⟩
+  obtain ⟨t, b, xs, pcs, z, run, path, rb, pz, data, obs, log⟩ :=
+    go s a n rel valid' pc total
+  exact ⟨t, b, xs, pcs, z, run, (Image.Runs.sail (SailExec.run path)), rb, pz, data, obs, log⟩
+
+theorem Placed.lifts {im tables c p r} (h : Placed im tables c p r) : Lifts im tables c p r :=
+  h.liftsDirect.ofDirect
 
 -- Two dispatch alternatives share one BLR. The second returns to the
 -- pop, which restores the incoming link even though BLR overwrote x30.
@@ -128,6 +189,21 @@ private def sample : Image where
   ip0 a := a.x 16
   ip1 a := a.x 17
   nzcv a := a.nzcv
+
+private def callSample : Image where
+  symbols name := if name = "first" then 16 else 0
+  fetch pc := match pc.toNat with
+    | 0 => some 0x94000004
+    | 16 => some 0xd65f03c0
+    | _ => none
+  veneerAt _ := some 99
+  ip0 a := a.x 16
+  ip1 a := a.x 17
+  nzcv a := a.nzcv
+
+example : Lifts callSample.direct (fun _ _ => False) (.call "first" (.block [])) 0 4 := by
+  apply Placed.liftsDirect
+  exact .call (name := "first") (off := 4) (by omega) rfl (by rfl) (.block (.nil _)) rfl
 
 example : Lifts sample (fun _ _ => False) (.frame (.push .x30)
     (.icall (.blr .x0) "first" (.block [])

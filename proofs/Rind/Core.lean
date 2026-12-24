@@ -10,7 +10,7 @@ Models of the standard-library items rind's translation and theorems use that
 Aeneas's library lacks, each following the Rust standard library, and opaque
 declarations for the random source and assertion formatting, both outside
 the functional spec.
-`Rind.X86_64.Simd`, `Rind.X86_64.Argon2Simd` and `Rind.Aarch64.Neon` model intrinsics.
+`Rind.X86_64.Simd` models intrinsics.
 -/
 
 /-- `Option::and_then`. -/
@@ -26,6 +26,12 @@ def core.option.Option.ok_or_else {T E F : Type _}
   | none, f => do
     let e ← inst.call_once f ()
     ok (.Err e)
+
+/-- `Option::unwrap_or_else`. -/
+def core.option.Option.unwrap_or_else {T F : Type _}
+    (inst : core.ops.function.FnOnce F Unit T) : Option T → F → Result T
+  | some x, _ => ok x
+  | none, f => inst.call_once f ()
 
 /-- `Result::ok`. -/
 def core.result.Result.ok {T E : Type _} :
@@ -136,6 +142,18 @@ def core.slice.Slice.first_chunk {T : Type _} (N : Std.Usize) (s : Slice T) :
   if h : N.val ≤ s.length then
     Std.Result.ok (some (Array.from (s.val.take N.val) (by simp [Slice.length] at h; simp [h])))
   else Std.Result.ok none
+
+/-- `<[T]>::first_chunk_mut::<N>`: the first `N` elements and a write-back. -/
+def core.slice.Slice.first_chunk_mut {T : Type _} (N : Std.Usize) (s : Slice T) :
+    Result ((Option (Array T N)) × (Option (Array T N) → Slice T)) :=
+  if h : N.val ≤ s.length then
+    Std.Result.ok (some (Array.from (s.val.take N.val) (by simp [Slice.length] at h; simp [h])), fun o =>
+      match o with
+      | none => s
+      | some a => Slice.from (s.val.setSlice! 0 a.val) (by
+          simp only [List.length_setSlice!]
+          exact s.property))
+  else Std.Result.ok (none, fun _ => s)
 
 /-- `<[[T; N]]>::as_flattened_mut`: the arrays' elements in order, which write
 back to them `N` at a time. Rust's length never overflows for an element with
@@ -346,6 +364,10 @@ def core.num.Usize.next_multiple_of (a b : Std.Usize) : Result Std.Usize := do
   else
     let d ← b - r
     a + d
+
+/-- Write-only storage starts with arbitrary contents. The caller must prove
+every word is written before reading the result. -/
+abbrev core.mem.maybe_uninit.MaybeUninit (T : Type _) : Type _ := T
 
 /-- `ManuallyDrop<T>`, which only keeps `T`'s drop from running: the value it
 wraps. -/

@@ -395,11 +395,12 @@ modulo … 64 of the bit offset operand"; larger offsets are not modelled:
 they fault): `CF := Bit(BitBase, BitOffset); Bit(BitBase, BitOffset) := 0;`.
 "The CF flag contains the value of the selected bit before it is cleared.
 The ZF flag is unaffected. The OF, SF, AF, and PF flags are undefined." (AF
-and PF are not modelled.) -/
+and PF are not modelled.) AMD leaves ZF undefined, so like s2n-bignum
+we define only CF across both architectures. -/
 def execBtr (dst : Reg) (n : Nat) (s : State) : Option State :=
   if n < 64 then
     let a := s.gpr dst
-    some ((s.setFlags (some (a.getLsbD n)) none s.zf none).setReg dst
+    some ((s.setFlags (some (a.getLsbD n)) none none none).setReg dst
       (a &&& ~~~((1 : BitVec 64) <<< n)))
   else none
 

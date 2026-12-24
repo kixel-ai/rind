@@ -1,7 +1,7 @@
 module
 public import Rind.Abi
 public import RindIsa.X86_64.AesCbcVaes
-public import Rind.X86_64.Aes.FunsExternal
+public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.BytesLayout
 public import Rind.Leakage
 @[expose] public section
@@ -25,9 +25,9 @@ def vaesCbcRounds : low.x86_64.aes.HwDecKey → Nat
 
 /-- The schedule prefix at the address `HwDecKey::schedule` passes. -/
 def vaesCbcSchedule : low.x86_64.aes.HwDecKey → List VG.Byte
-  | .Aes128 k => k.round_keys.val.flatMap rind.vale.leQuad32ToBytes
-  | .Aes192 k => k.round_keys.val.flatMap rind.vale.leQuad32ToBytes
-  | .Aes256 k => k.round_keys.val.flatMap rind.vale.leQuad32ToBytes
+  | .Aes128 k => k.round_keys.val.flatMap fun b => bvs b.val
+  | .Aes192 k => k.round_keys.val.flatMap fun b => bvs b.val
+  | .Aes256 k => k.round_keys.val.flatMap fun b => bvs b.val
 
 /-- CBC counts blocks, with sixteen consecutive bytes per block. -/
 def cbcMemory (m : VG.Mem) (p : VG.Addr) (n : Nat) :=

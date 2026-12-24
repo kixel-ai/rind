@@ -1,29 +1,19 @@
 module
 public import Rind.Mcu.Blockwise
-public import Rind.Mcu.Sha256Iram
+public import Rind.Mcu.Sha256Compress
+public import Rind.Mcu.Sha1Compress
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
 # SHA-1 and SHA-256's block functions on 32-bit microcontrollers
 
-`Rind.Mcu.Sha256Iram` proves SHA-256's block function as ESP-IDF Xtensa
-selects it, `low/portable/sha256_iram.rs`, so `Sha256Blocks` holds only its
-entry checks. No proof covers SHA-1's, `low::generic::sha1`, so the SHA-1
-theorems take `Sha1Blocks`, its contract, as on the other targets.
-`Rind.Portable.ShaBlocks` states the same names for the portable backend
-elsewhere.
+`admin/prove` copies the portable SHA-1 and SHA-256 compression proofs
+into the MCU namespace. Both translations use the same generic Rust
+functions, so `Sha1Blocks` and `Sha256Blocks` require only the entry checks.
 -/
 
 namespace rind.mcu
-
-/-- What the SHA-1 theorems assume of the code below rind's padding on the
-microcontrollers: the block function computes FIPS 180-4's, and the entry
-checks pass. None reads an input. -/
-structure Sha1Blocks : Prop where
-  entry : ∃ e, low.entry.Entry.new_secret = ok e
-  held : low.entry.Entry.assert_held = ok ()
-  sha1 : Compresses sha1.compress low.generic.sha1.sha1_compress_blocks
 
 /-- What the SHA-256 theorems assume of the code below rind's padding on the
 microcontrollers: the entry checks pass. Neither reads an input. -/
@@ -31,14 +21,17 @@ structure Sha256Blocks : Prop where
   entry : ∃ e, low.entry.Entry.new_secret = ok e
   held : low.entry.Entry.assert_held = ok ()
 
-/-- SHA-256's block function as the backend exports it, which checks the
-length is whole blocks and calls the IRAM body's. -/
+/-- What the SHA-1 theorems assume of the code below rind's padding on the
+microcontrollers: the same entry checks as SHA-256's. -/
+abbrev Sha1Blocks : Prop := Sha256Blocks
+
+/-- SHA-256's block function as the backend exports it, which calls
+`low::generic::sha256`'s. -/
 theorem sha256_compress_blocks_spec (_ : Sha256Blocks) :
     Compresses sha256.compress low.portable.sha.sha256_compress_blocks := by
-  intro h0 bs hl
+  intro h b hl
   unfold low.portable.sha.sha256_compress_blocks
-  step*
-  exact iram_sha256_compress_blocks_spec h0 bs hl
+  exact generic_sha256_compress_blocks_spec h b hl
 
 /-- SHA-256's block function as `Sha256State` calls it. -/
 theorem sha256_block_spec (hb : Sha256Blocks) : Compresses sha256.compress mid.sha2.Sha256State.compress := by
@@ -53,7 +46,7 @@ theorem sha1_block_spec (hb : Sha1Blocks) :
   intro h b hl
   unfold mid.sha1.Sha1State.compress
   rw [hb.held]
-  simpa using hb.sha1 h b hl
+  simpa using generic_sha1_compress_blocks_spec h b hl
 
 /-- What `pad` writes after `rest` is a whole number of blocks with it. -/
 theorem padded_mod (rest : Slice U8) (length : Std.Array U8 8#usize) :
@@ -79,10 +72,11 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
   unfold low.portable.sha.sha1_compress_padded
   step with split_tail_spec (N := 64#usize) (L := 8#usize) message (by decide) (by scalar_tac)
     (by decide) as ⟨bl, re, hs1, hs2, hs3, hs4⟩
-  step with hb.sha1 state bl hs1 as ⟨st1, h1⟩
+  step with generic_sha1_compress_blocks_spec state bl hs1 as ⟨st1, h1⟩
   step with pad_spec (N := 64#usize) (L := 8#usize) re length (by decide) (by scalar_tac)
     (by decide) hs3 as ⟨s, _, hs⟩
-  apply WP.spec_mono (hb.sha1 st1 s (by rw [Slice.length, hs]; exact padded_mod re length))
+  apply WP.spec_mono (generic_sha1_compress_blocks_spec st1 s
+    (by rw [Slice.length, hs]; exact padded_mod re length))
   intro h' hh
   have h2 := absorbed_append (absorbed_append hR hs1 h1)
     (b := s.val) (by rw [hs]; exact padded_mod re length) hh

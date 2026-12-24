@@ -1,5 +1,5 @@
 //! Runs each AVX-512, VAES, and VPCLMULQDQ intrinsic
-//! `Simd.lean` and `Argon2Simd.lean` model on this CPU and prints a Lean file
+//! `Simd.lean` model on this CPU and prints a Lean file
 //! of `#guard`s that each model computes what the instruction did: every
 //! immediate the instruction reads, zero and all-ones lanes, and random
 //! inputs from a fixed seed. Its output is committed as
@@ -21,7 +21,6 @@ use std::mem::transmute;
 
 type Binary = unsafe fn(__m512i, __m512i) -> __m512i;
 type Unary = unsafe fn(__m512i) -> __m512i;
-type Unary256 = unsafe fn(__m256i) -> __m256i;
 type Ternary = unsafe fn(__m512i, __m512i, __m512i) -> __m512i;
 type Ternary128 = unsafe fn(__m128i, __m128i, __m128i) -> __m128i;
 
@@ -65,21 +64,6 @@ macro_rules! imm8 {
 }
 
 #[target_feature(enable = "avx512f")]
-fn permute64<const I: i32>(a: __m512i) -> __m512i {
-    _mm512_permutex_epi64::<I>(a)
-}
-
-#[target_feature(enable = "avx512f")]
-fn shl64<const I: u32>(a: __m512i) -> __m512i {
-    _mm512_slli_epi64::<I>(a)
-}
-
-#[target_feature(enable = "avx512f")]
-fn shr64<const I: u32>(a: __m512i) -> __m512i {
-    _mm512_srli_epi64::<I>(a)
-}
-
-#[target_feature(enable = "avx512f")]
 fn shuffle<const I: i32>(a: __m512i) -> __m512i {
     _mm512_shuffle_epi32::<I>(a)
 }
@@ -97,21 +81,6 @@ fn ternary64<const I: i32>(a: __m512i, b: __m512i, c: __m512i) -> __m512i {
 #[target_feature(enable = "avx512f,avx512vl")]
 fn ternary128<const I: i32>(a: __m128i, b: __m128i, c: __m128i) -> __m128i {
     _mm_ternarylogic_epi32::<I>(a, b, c)
-}
-
-#[target_feature(enable = "avx512f")]
-fn rol64<const I: i32>(a: __m512i) -> __m512i {
-    _mm512_rol_epi64::<I>(a)
-}
-
-#[target_feature(enable = "avx512f,avx512vl")]
-fn rol64x4<const I: i32>(a: __m256i) -> __m256i {
-    _mm256_rol_epi64::<I>(a)
-}
-
-#[target_feature(enable = "avx512f")]
-fn shuffle_i64x2<const I: i32>(a: __m512i, b: __m512i) -> __m512i {
-    _mm512_shuffle_i64x2::<I>(a, b)
 }
 
 #[target_feature(enable = "avx512f,vpclmulqdq")]
@@ -147,11 +116,6 @@ fn v(x: [u128; 4]) -> __m512i {
 fn q(x: __m512i) -> String {
     let [a, b, c, d] = unsafe { transmute::<__m512i, [u128; 4]>(x) };
     format!("0x{d:032x}{c:032x}{b:032x}{a:032x}#512")
-}
-
-fn q256(x: __m256i) -> String {
-    let [a, b] = unsafe { transmute::<__m256i, [u128; 2]>(x) };
-    format!("0x{b:032x}{a:032x}#256")
 }
 
 fn v128(x: u128) -> __m128i {
@@ -190,7 +154,7 @@ fn main() {
         .flat_map(|&a| [(a, [0; 4]), (a, [u128::MAX; 4]), (a, rng.u512())])
         .collect();
     let mut out = String::from(
-        "module\npublic import Rind.X86_64.Argon2Simd\nmeta import Rind.X86_64.Argon2Simd\n@[expose] public section\nopen Aeneas Aeneas.Std Result\n\n",
+        "module\npublic import Rind.X86_64.Simd\nmeta import Rind.X86_64.Simd\n@[expose] public section\nopen Aeneas Aeneas.Std Result\n\n",
     );
     let mut guard = |call: String, result: String| {
         writeln!(out, "#guard reducesTo (R := BitVec _) ( {call} ) {result}").unwrap()
@@ -290,89 +254,6 @@ fn main() {
         }
         let r = unsafe { ternary128[imm](v128(x1), v128(y1), v128(z1)) };
         guard(format!("{F}._mm_ternarylogic_epi32 ⟨{imm}#32⟩ x1 y1 z1"), q128(r));
-    }
-
-    // Argon2id x86_64 compression.
-    let shifts: [(&str, [Unary; 256]); 3] = [
-        ("_mm512_slli_epi64", imm8!(shl64)),
-        ("_mm512_srli_epi64", imm8!(shr64)),
-        ("_mm512_permutex_epi64", imm8!(permute64)),
-    ];
-    for (name, fs) in shifts {
-        for (imm, f) in fs.iter().enumerate() {
-            // SAFETY: the runner checked AVX-512F above.
-            let r = unsafe { f(v(x)) };
-            guard(format!("{F}.{name} ⟨{imm}#32⟩ x"), q(r));
-            // Include zero and all-ones lanes at the word boundaries.
-            if matches!(imm, 0 | 1 | 31 | 32 | 63 | 64 | 255) {
-                let edge = v([0, u128::MAX, u128::MAX, 0]);
-                // SAFETY: the runner checked AVX-512F above.
-                let r = unsafe { f(edge) };
-                guard(format!("{F}.{name} ⟨{imm}#32⟩ {}", q(edge)), q(r));
-            }
-        }
-    }
-    let binary: [(&str, Binary); 4] = [
-        ("_mm512_add_epi64", |a, b| unsafe { _mm512_add_epi64(a, b) }),
-        ("_mm512_mul_epu32", |a, b| unsafe { _mm512_mul_epu32(a, b) }),
-        ("_mm512_or_si512", |a, b| unsafe { _mm512_or_si512(a, b) }),
-        ("_mm512_permutexvar_epi64", |a, b| unsafe {
-            _mm512_permutexvar_epi64(a, b)
-        }),
-    ];
-    for (name, f) in binary {
-        for &(a, b) in &pairs {
-            // SAFETY: the runner checked AVX-512F above.
-            let r = unsafe { f(v(a), v(b)) };
-            guard(format!("{F}.{name} {} {}", q(v(a)), q(v(b))), q(r));
-        }
-    }
-
-    // The eight-way Keccak-f's intrinsics, after the rest so that adding
-    // them left the lines above as they were.
-    let rols: [Unary; 256] = imm8!(rol64);
-    let shuffles: [Binary; 256] = imm8!(shuffle_i64x2);
-    for imm in 0..256 {
-        let r = unsafe { rols[imm](v(x)) };
-        guard(format!("{F}._mm512_rol_epi64 ⟨{imm}#32⟩ x"), q(r));
-        let r = unsafe { shuffles[imm](v(x), v(y)) };
-        guard(format!("{F}._mm512_shuffle_i64x2 ⟨{imm}#32⟩ x y"), q(r));
-    }
-    let binary: [(&str, Binary); 3] = [
-        ("_mm512_xor_si512", |a, b| unsafe { _mm512_xor_si512(a, b) }),
-        ("_mm512_unpacklo_epi64", |a, b| unsafe { _mm512_unpacklo_epi64(a, b) }),
-        ("_mm512_unpackhi_epi64", |a, b| unsafe { _mm512_unpackhi_epi64(a, b) }),
-    ];
-    for (name, f) in binary {
-        for &(a, b) in &pairs {
-            let r = unsafe { f(v(a), v(b)) };
-            guard(format!("{F}.{name} {} {}", q(v(a)), q(v(b))), q(r));
-        }
-    }
-    for &a in &inputs {
-        let r = unsafe {
-            [
-                _mm512_extracti64x4_epi64::<0>(v(a)),
-                _mm512_extracti64x4_epi64::<1>(v(a)),
-            ]
-        };
-        for (imm, r) in r.into_iter().enumerate() {
-            guard(format!("{F}._mm512_extracti64x4_epi64 ⟨{imm}#32⟩ {}", q(v(a))), q256(r));
-        }
-        let e: [i64; 8] = unsafe { transmute(v(a)) };
-        let r = unsafe { _mm512_setr_epi64(e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7]) };
-        let args: Vec<String> = e.iter().map(|x| format!("⟨{}#64⟩", *x as u64)).collect();
-        guard(format!("{F}._mm512_setr_epi64 {}", args.join(" ")), q(r));
-        let r = unsafe { _mm512_set1_epi64(e[0] ^ e[7]) };
-        guard(format!("{F}._mm512_set1_epi64 ⟨{}#64⟩", (e[0] ^ e[7]) as u64), q(r));
-    }
-    // SLH-DSA's four-way Keccak-f's AVX-512 VL rotation, after the rest
-    // likewise, on `x`'s low half.
-    let rols: [Unary256; 256] = imm8!(rol64x4);
-    let x4 = unsafe { _mm512_extracti64x4_epi64::<0>(v(x)) };
-    for imm in 0..256 {
-        let r = unsafe { rols[imm](x4) };
-        guard(format!("{F}._mm256_rol_epi64 ⟨{imm}#32⟩ {}", q256(x4)), q256(r));
     }
 
     // The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2,

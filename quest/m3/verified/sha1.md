@@ -2,17 +2,26 @@
 
 ## Goal
 
-SHA-1, and HMAC, HKDF, and PBKDF2 over it, earn the ✓ on every x86_64 and aarch64 tier and on the portable backend, for the legacy APIs that still take it (RSA verification, OAEP, and HMAC).
+SHA-1, HMAC, and HKDF over it earn the ✓ on every x86_64 and aarch64 tier and on the portable backend, for the legacy APIs that still take it (RSA verification, OAEP, HMAC, and portable HKDF-SHA1). The portable benchmark marks in scope are SHA-1 and HMAC-SHA1. The microcontroller work covers the compression function and its use in padding.
 
 ## Plan
 
-Runs, block function by tier, under padding and HMAC glue that `proofs/` already proves:
+[The maintainer decision](https://github.com/kixel-ai/rind/pull/1853#issuecomment-7680122104) splits the remaining work by tier and leaves PBKDF2-SHA1 to separate work. The x86_64 tiers share the dispatch refactor. The aarch64 tiers can proceed independently.
 
-- x86_64 with SHA-NI, and with AVX2 without it: replaced with `aws-lc` assembly (`sha1_block_data_order_shaext`, `sha1_block_data_order_avx2`) in [parallel-hash-and-mlkem](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md) (maintainer, 2026-12-18: ✅ move `low/{x86_64,aarch64}` SIMD intrinsics to assembly rather than adding SHA-1 models to `Simd.lean`/`Neon.lean`). Route: Lean assembly proofs on the Kraken-grounded x86_64 ISA model against `Rind/HashSpec.lean`'s FIPS 180-4 SHA-1 spec.
+The block functions sit below the padding and HMAC code that `proofs/` already proves.
+
+- x86_64 with SHA-NI still uses intrinsics for compression and register padding. AVX2 without SHA-NI uses `aws-lc` assembly (`sha1_block_data_order_avx2`). Track both in [parallel-hash-and-mlkem](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md) (maintainer, 2026-12-18: ✅ move `low/{x86_64,aarch64}` SIMD intrinsics to assembly rather than adding SHA-1 models to `Simd.lean`/`Neon.lean`). Route: Lean assembly proofs on the Kraken-grounded x86_64 ISA model against `Rind/HashSpec.lean`'s FIPS 180-4 SHA-1 spec.
 - x86_64 without AVX2: aws-lc's `sha1_block_data_order_avx` on Intel, `_ssse3` elsewhere, and `_nohw` without SSSE3. Route (aligned to the 2026-11-18 Lean ruling): Lean assembly proofs on the Kraken-grounded x86_64 ISA model against `Rind/HashSpec.lean`'s FIPS 180-4 SHA-1 spec.
 - aarch64 with the crypto extension: replaced with `aws-lc` assembly (`sha1_block_data_order_hw`) in [parallel-hash-and-mlkem](/quest/m1/foundations/simd-to-asm/parallel-hash-and-mlkem.md). Route: Lean assembly proof on the `ArmPilot`/Sail-grounded aarch64 ISA model against `Rind/HashSpec.lean`.
+  `Rind/Aarch64/Sha1HwRoutine.lean` proves the routine's `Contract` from entry through RET for any image holding the release words with the table's ADRP and ADD resolved, which `Sha1HwCheck.lean` checks against the release symbol, its relocations and `CONST`.
 - aarch64 without it: aws-lc's `sha1_block_data_order_nohw`. Route (aligned to the 2026-11-18 Lean ruling): Lean assembly proof on the `ArmPilot`/Sail-grounded aarch64 ISA model against `Rind/HashSpec.lean`.
-- The portable backend: rind's Rust, `low/generic/sha1.rs`, which armv7 stopped running in [kixel-ai/rind#620](https://github.com/kixel-ai/rind/pull/620). Route: Aeneas, in the portable translation `admin/prove` already runs, against `Rind/HashSpec.lean`'s SHA-1, where `Rind/Portable/ShaBlocks.lean`'s `Sha1Blocks` stands for it today.
-
-Each enters as the `ShaBlocks` hypothesis's SHA-1 half does today, which this retires.
+  `Rind/Aarch64/Sha1NohwRoutine.lean` proves the routine's `Contract` from entry through RET for any image holding the release words, which `Sha1NohwCheck.lean` checks against the release symbol.
+- Both aarch64 contracts are bound to Rust (migrating onto `Aapcs64` `CallDesc` in [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md) Tier 2; new x86_64 SHA-1 bindings also use `SysV` `CallDesc` with `#check_spec_boundary` entry and output satisfiability witnesses per [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md) rather than bespoke `*Binding.lean` files). Aeneas translates `sha1_compress_blocks`, and `Rind/Aarch64/Sha1Sail.lean` proves the dispatch against `Rind/HashSpec.lean` for either CPU check result. Earning `✓` also requires hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off for any reached non-upstream declarations (including `Rind/HashSpec.lean`'s SHA-1 spec or its upstream grounding) and `admin/apple-bytes` coverage on macOS. The portable and x86_64 tiers remain.
+- [The portable and microcontroller proofs](https://github.com/kixel-ai/rind/pull/1853) use `Rind/Portable/Sha1Compress.lean` and its generated MCU copy for `low/generic/sha1.rs`. Both `ShaBlocks.lean` modules use the compression theorem for full blocks and padding. Their `Sha1Blocks` hypotheses now require only the entry checks. The portable marks still need fresh kernel replay before publication.
+- Once x86_64's `Sha1Blocks` needs only the entry and dispatch checks, delete `proofs/Rind/X86_64/Sha2Audit.lean`, which restates the digest, HMAC, and HKDF theorems for SHA-2 to avoid it, and pin the general theorems for x86_64 in `benchmarks/verified.toml` again, with `rind.x86_64.hmacVg` beside them.
 - Upstream: offering this work to awslabs/s2n-bignum belongs to [upstream-reports](/quest/m5/upstream-reports.md), parked in m5; this quest offers nothing upstream, and reports a bug it finds as [CONTRIBUTING.md](/CONTRIBUTING.md#upstream) says (maintainer, 2026-12-04, [kixel-ai/rind#1516](https://github.com/kixel-ai/rind/pull/1516)).
+
+## Related
+
+- [Replace bespoke ABI bindings with one generic calling-convention descriptor per architecture](/quest/m1/foundations/generic-abi-descriptor.md) - supplies `SysV`/`Aapcs64` `CallDesc` for SHA-1 bindings
+- [Prove every *Linked ABI constructor satisfiable and fix copyrow bounds](/quest/m1/foundations/abi-axiom-satisfiability.md) - enforces entry and output satisfiability witnesses

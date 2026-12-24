@@ -1,6 +1,23 @@
 use boring_sys as b;
 
-pub fn schedule(key: &[u8], decrypt: bool) -> b::AES_KEY {
+pub struct Key(b::AES_KEY);
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        // SAFETY: the key schedule is fully owned by this guard.
+        unsafe { b::OPENSSL_cleanse((&raw mut self.0).cast(), std::mem::size_of::<b::AES_KEY>()) }
+    }
+}
+
+impl std::ops::Deref for Key {
+    type Target = b::AES_KEY;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+pub fn schedule(key: &[u8], decrypt: bool) -> Key {
     assert!(matches!(key.len(), 16 | 24 | 32));
     // Shorter keys leave trailing words of the fixed-size schedule unwritten.
     let mut out = std::mem::MaybeUninit::zeroed();
@@ -15,6 +32,6 @@ pub fn schedule(key: &[u8], decrypt: bool) -> b::AES_KEY {
             init(key.as_ptr(), (key.len() * 8) as u32, out.as_mut_ptr()),
             0
         );
-        out.assume_init()
+        Key(out.assume_init())
     }
 }

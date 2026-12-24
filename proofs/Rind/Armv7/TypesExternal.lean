@@ -1,6 +1,5 @@
 module
 public import Aeneas
-public import Curve25519Dalek.Types
 public import Rind.Core
 -- Load DER's discriminant instances first so Lean numbers the generated
 -- instances for identically named armv7 types instead of colliding at import.
@@ -10,21 +9,17 @@ public import Rind.Armv7.DigestAlgorithm
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The rind types the armv7 translation leaves opaque. `Rind.Armv7.Dispatch`,
-`Rind.Armv7.QuicDispatch`, and `Rind.Armv7.AeadDispatch` model the last five. -/
-
 namespace rind.armv7
 
 /-- The entry guard every operation holds, which changes no value. -/
 opaque low.entry.Entry : Type
 
+/-- The data-independent timing guard, which ML-DSA enters and which does
+nothing on armv7. The API theorems assume entry returns. -/
+opaque low.mcdt.Mcdt : Type
+
 /-- A hash context's own functions, called directly by `DigestDispatch`. -/
 @[reducible] def high.digest.Ops (_C : Type) : Type := Unit
-
-/-! The CPU feature tokens, and the keys and GHASH tables of the assembly they
-gate that the translation leaves opaque: the AES keys are
-translated, as `AES_KEY`'s fields. `Rind.Armv7.GhashV8` restates the proofs of
-the crypto extension's table, and `Rind.Armv7.GhashNeon` those of NEON's. -/
 
 /-- The token that the CPU has the crypto extension. -/
 opaque low.arm.cpu.HaveCryptoExt : Type
@@ -32,47 +27,17 @@ opaque low.arm.cpu.HaveCryptoExt : Type
 /-- The token that the CPU has NEON. -/
 opaque low.arm.cpu.HaveNeon : Type
 
-/-- The crypto extension's GHASH table. -/
-opaque low.arm.ghashv8_armx.GhashTable : Type
-
-/-- NEON's GHASH table. -/
-opaque low.arm.ghash_armv4.NeonTable : Type
-
-/-- The serial backend with precomputed tables, the configuration checked
-against the crates.io release by `admin/prove dalek`. -/
-abbrev curve25519_dalek.edwards.EdwardsPoint := Curve25519Dalek.edwards.EdwardsPoint.«32bit-tables»
-
 /-- A `&'static T` that a wiped value may hold, as `Rind.Armv7.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
 /-- `&'static high::agreement::Algorithm`, as `Rind.Armv7.Dispatch` models it:
-which of the five statics, since `high::agreement` builds no other. -/
+which of the four statics, since `high::agreement` builds no other. -/
 inductive high.agreement.Algorithm where
   | X25519
-  | X448
   | ECDH_P256
   | ECDH_P384
   | ECDH_P521
 deriving DecidableEq
-
-/-- The X448 ladder lies outside the translated agreement proofs. -/
-opaque mid.x448.PrivateKey : Type
-opaque high.agreement.X448Curve : Type
-
-/-- A curve's key agreement functions, as `Rind.Armv7.Dispatch` models them:
-nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve
-marker `K`'s own `Agree` functions, which the model calls directly. -/
-@[reducible] def high.agreement.Ops (_Key : Type) : Type := Unit
-
-/-- An expanded AEAD key with its cipher's functions, as `Rind.Armv7.AeadDispatch`
-models it: the key, since `Expanded::expand` builds every one with `C`'s own
-`seal` and `open`, which the model calls directly. -/
-@[reducible] def aead.Expanded (C : Type) : Type := C
-
-/-- A header-protection key with its cipher's mask, as `Rind.Armv7.QuicDispatch` models it:
-the key, since `Masker::new` builds every one with `C`'s own `mask`, which the
-model calls directly. -/
-@[reducible] def aead.quic.Masker (C : Type) : Type := C
 
 end rind.armv7

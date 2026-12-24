@@ -1,33 +1,22 @@
 module
+public import Rind.Sha3
+public import Rind.SpecTest.XWing
 public import Rind.SpecTest.Framing
-public import Rind.Mcu.Sha256IramModel
-public import Rind.Mcu.Poly1305Model
-public import Rind.Argon2.ScalarModel
-public import Rind.Argon2Avx2.DriverModel
-public import Rind.Argon2Avx512.DriverModel
-public import Rind.Argon2Ssse3.DriverModel
-public import Rind.Argon2Neon.DriverModel
+public import Rind.ExecWitness
+public import Rind.Mcu.WordCast
+public import Rind.Argon2.Block
+public import Rind.Argon2Avx2.Block
+public import Rind.Argon2Avx512.Block
+public import Rind.Argon2Ssse3.Block
+public import RindIsa.AArch64.Argon2
 public import Rind.X86_64.Aes.Funs
-public import Rind.X86_64.GatherModel
-public import Rind.Aarch64.PointSelectModel
+public import Rind.X86_64.DerLink
 public import Rind.X86_64.Simd
-public import Rind.X86_64.Sha256x8Model
-public import Rind.Aarch64.Neon
-public import Rind.Aarch64.ChaCha20NeonModel
-public import Rind.Aarch64.Sha256x4Model
-public import Rind.GcmStreamModel
 @[expose] public section
 
 open Aeneas Aeneas.Std rind.spec
 
 namespace rind.spec.server
-
-/-- Only the core oracle compares panics. Every other model must return a value. -/
-def modelOutput {T : Type} (render : T → String) (r : Std.Result T) : Except String String :=
-  match r.match with
-  | .ok v => .ok (render v)
-  | .vis (.fail e) _ => .error s!"model failure {repr e}"
-  | .div => .error "model diverged"
 
 /-- Decode two full registers and return the intrinsic's result in memory order. -/
 def binaryVector (n : Nat)
@@ -37,37 +26,10 @@ def binaryVector (n : Nat)
   let y := (BitVec.fromLEBytes (← bytesN n b)).setWidth (8*n)
   modelOutput (fun z => hex z.toLEBytes) (op x y)
 
-def wordsLE (n : Usize) (bytes : List Byte) : Std.Array U32 n :=
-  Std.Array.from (List.ofFn fun i : Fin n.val =>
-    (⟨(BitVec.fromLEBytes ((bytes.drop (4*i.val)).take 4)).setWidth 32⟩ : U32)) (by simp)
-
-open rind.mcu.low.portable.sha.iram in
-/-- Read all four groups of constants and message blocks. Reverse the window
-reads to observe each slot separately after the writes. -/
-def iram (data : Slice U8) : Std.Result String := do
-  let k ← RoundConstants.first (wordsLE 64#usize (ofU8 data.val))
-  let b ← Blocks.new data
-  let w ← Window.new
-  let slots : List Usize := (List.range 16).map fun i => ⟨BitVec.ofNat _ i⟩
-  let (_, _, _, out) ← (List.range 4).foldlM (fun (k, b, w, out) _ => do
-    let block ← Blocks.block b
-    let w ← slots.foldlM (fun w i => do
-      let word ← RoundConstants.get i k
-      Window.set w i word) w
-    let words ← slots.reverse.mapM (Window.get w)
-    let k ← RoundConstants.next k
-    let b ← Blocks.next b
-    Std.Result.ok (k, b, w, out ++ ofU8 block.val ++ words.flatMap fun x => x.bv.toLEBytes))
-    (k, b, w, [])
-  Std.Result.ok (hex out)
-
-/-- Check the word cast for aligned input. The address predicate is opaque. -/
+/-- Check the word cast, which reads the whole words of any input. -/
 def polyWords (data : Slice U8) : Std.Result String := do
-  let cast := rind.mcu.low.generic.poly1305_32.words.cast
-  let aligned ← cast true data
-  let render := fun (x : Option (Slice U32)) => x.elim "none" fun words =>
-    hex (words.val.flatMap fun w => w.bv.toBEBytes)
-  Std.Result.ok (render aligned)
+  let words ← rind.mcu.low.generic.poly1305_32.words.words data
+  Std.Result.ok (hex (words.val.flatMap fun w => w.bv.toBEBytes))
 
 /-- Decode the table once for all implementations of a row selection. -/
 def tableWords (arg : Arg) : Except String (Slice U64) := do
@@ -77,11 +39,107 @@ def tableWords (arg : Arg) : Except String (Slice U64) := do
 
 def tableHex (words : List U64) := hex (words.flatMap fun w => w.bv.toLEBytes)
 
+namespace ArgonAvx2
+open VG rind.x86_64.asm rind.x86_64.argon2avx2asm Rind.X86_64.Argon2Avx2
+open rind.argon2.low.generic.argon2 Rind.Argon2.Avx2
+
+def fill (m : VG.Mem) (a : Addr) (b : Argon2Block) :=
+  (List.finRange 32).foldl (fun mem i => mem.writeW (ptr a i.val) (load b i)) m
+
+/-- Separate aligned input, output, static and stack regions. -/
+def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
+  let m := fill (fill (fun _ => 0) 1024 x) 2048 y
+  let m := old.elim m (fill m 3072)
+  let s : S := { lo := 8192, vg := {
+    gpr := fun
+      | .rsi => 1024 | .rdx => 2048 | .rdi => 3072 | .rsp => 12296
+      | .rcx => if old.isSome then 1 else 0
+      | _ => 0
+    cf := none, sf := none, zf := none, of := none
+    mem := (m.writeW 4096 mask24).writeW 4128 mask16
+    syms := fun n => if n = rot24Name then 4096 else if n = rot16Name then 4128 else 0
+    rd := [⟨1024,2048⟩, ⟨4096,64⟩], wr := [⟨12296,8⟩, ⟨3072,1024⟩] }}
+  -- Five enclosing sequences, four loop iterations and three levels in the body.
+  match rind.witness.finish I 12 prog s with
+  | some t => Std.Result.ok (store (blockAt t.vg.mem 3072))
+  | none => Std.Result.fail .panic
+
+end ArgonAvx2
+
+namespace ArgonAvx512
+open VG rind.x86_64.asm rind.x86_64.argon2avx512asm Rind.X86_64.Argon2Avx512
+open rind.argon2.low.generic.argon2 Rind.Argon2.Avx512
+
+def fill (m : VG.Mem) (a : Addr) (b : Argon2Block) :=
+  (List.finRange 16).foldl (fun mem i => mem.writeW (ptr a i.val) (load b i)) m
+
+/-- Separate input, output and stack regions. -/
+def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
+  let m := fill (fill (fun _ => 0) 1024 x) 2048 y
+  let s : S := { lo := 8192, vg := {
+    gpr := fun
+      | .rsi => 1024 | .rdx => 2048 | .rdi => 3072 | .rsp => 12296
+      | .rcx => if old.isSome then 1 else 0
+      | _ => 0
+    cf := none, sf := none, zf := none, of := none
+    mem := old.elim m (fill m 3072)
+    rd := [⟨1024,2048⟩], wr := [⟨12296,8⟩, ⟨3072,1024⟩] }}
+  -- Five enclosing sequences, two loop iterations and three levels in the body.
+  match rind.witness.finish I 10 prog s with
+  | some t => Std.Result.ok (store (blockAt t.vg.mem 3072))
+  | none => Std.Result.fail .panic
+
+end ArgonAvx512
+
+namespace ArgonSsse3
+open Rind.X86_64.Argon2Avx2 (rot24Name rot16Name)
+open VG rind.x86_64.asm rind.x86_64.argon2ssse3asm Rind.X86_64.Argon2Ssse3
+open rind.argon2.low.generic.argon2 Rind.Argon2.Ssse3
+
+def fill (m : VG.Mem) (a : Addr) (b : Argon2Block) :=
+  (List.finRange 64).foldl (fun mem i => mem.writeW (ptr a i.val) (load b i)) m
+
+/-- Separate aligned input, output, static and stack regions. -/
+def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
+  let m := fill (fill (fun _ => 0) 1024 x) 2048 y
+  let m := old.elim m (fill m 3072)
+  let s : S := { lo := 8192, vg := {
+    gpr := fun
+      | .rsi => 1024 | .rdx => 2048 | .rdi => 3072 | .rsp => 12296
+      | .rcx => if old.isSome then 1 else 0
+      | _ => 0
+    cf := none, sf := none, zf := none, of := none
+    mem := (m.writeW 4096 mask24).writeW 4128 mask16
+    syms := fun n => if n = rot24Name then 4096 else if n = rot16Name then 4128 else 0
+    rd := [⟨1024,2048⟩, ⟨4096,64⟩], wr := [⟨12296,8⟩, ⟨3072,1024⟩] }}
+  -- Five enclosing sequences, eight loop iterations and three levels in the body.
+  match rind.witness.finish I 16 prog s with
+  | some t => Std.Result.ok (store (blockAt t.vg.mem 3072))
+  | none => Std.Result.fail .panic
+
+end ArgonSsse3
+
+open rind.argon2.low.generic.argon2 in
+/-- Run the entire AArch64 compression program with separate block and stack regions. -/
+def argonArm (sha : Bool) (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
+  let m := ArgonSsse3.fill (ArgonSsse3.fill (fun _ => 0) 1024 x) 2048 y
+  let s : Rind.AArch64.State := { x29 := 0, vg := {
+    gpr := fun
+      | .x0 => 3072 | .x1 => 1024 | .x2 => 2048
+      | .x3 => if old.isSome then 1 else 0
+      | _ => 0
+    sp := 8192
+    mem := old.elim m (ArgonSsse3.fill m 3072)
+    rd := [⟨1024,2048⟩], wr := [⟨3072,1024⟩, ⟨8192 - 2128,2128⟩] }}
+  match rind.witness.finish Rind.AArch64.isa 12 (Rind.AArch64.Argon2.prog sha) s with
+  | some t => Std.Result.ok (Rind.Argon2.Ssse3.store (rind.x86_64.argon2ssse3asm.blockAt t.vg.mem 3072))
+  | none => Std.Result.fail .panic
+
 open rind.argon2.low.generic.argon2 Rind.Argon2 in
 /-- Run every Argon2 compression driver with the same destination mode. -/
 def argonBlock (x y : Argon2Block) (old : Option Argon2Block) : Std.Result String := do
-  let results ← [scalarCompress, Avx2.compress, Avx512.compress, Ssse3.compress, Neon.compress .neon,
-    Neon.compress .sha3].mapM fun f => f x y old
+  let results ← [Rind.Argon2.portableCompress, ArgonAvx2.compress, ArgonAvx512.compress, ArgonSsse3.compress,
+    argonArm false, argonArm true].mapM fun f => f x y old
   Std.Result.ok (String.intercalate " " (results.map fun b => tableHex b.val))
 
 def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2Block := do
@@ -89,80 +147,19 @@ def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2
   if h : words.val.length = 128 then return Std.Array.from words.val h
   else throw "invalid Argon2 block"
 
-open rind.x86_64.low.x86_64.bignum_point_select in
-/-- Compare each selector independently with Rust's one-based row lookup. -/
-def pointRow (n : Usize) (table : Slice U64) (i : U8) : Std.Result String := do
-  let z := Std.Array.repeat n 0#u64
-  let s ← select_sse2 n (n.val / 2) z table i
-  let a ← select_avx2Body n (n.val / 4) z table i
-  let x := tableHex s.val ++ " " ++ tableHex a.val
-  if n.val = 8 then Std.Result.ok x else do
-    let v ← rind.aarch64.low.aarch64.bignum_point_select.select n (n.val / 2) z table i
-    Std.Result.ok (x ++ " " ++ tableHex v.val)
-
-open rind.x86_64.aes.low.x86_64.aes_nohw in
-/-- Run both SSE2 chaining loops independently on whole blocks supplied by Rust. -/
-def nohwCbc (key : Slice U8) (iv : Std.Array U8 16#usize)
-    (plain cipher : Slice (Std.Array U8 16#usize)) : Std.Result String := do
-  let k ← NohwKey.new key
-  let c ← NohwKey.cbc_encrypt k iv plain
-  let m ← NohwKey.cbc_decrypt k iv cipher
-  Std.Result.ok (hex (ofU8 (c.val.flatMap (·.val))) ++ " " ++ hex (ofU8 (m.val.flatMap (·.val))))
-
-def cbcBlocks (arg : Arg) : Except String (Slice (Std.Array U8 16#usize)) := do
-  let data ← bytes arg
-  if data.length % 16 ≠ 0 then throw "partial CBC block"
-  coreModel.asSlice ((vale.chunksUpTo 16 data).map fun b => coreModel.array 16#usize (toU8 b))
-
-open rind.x86_64.low.x86_64.aes_nohw.word in
-/-- Return both registers before the store so reversed loads and stores cannot cancel. -/
-def aesLayout (block mask : List Byte) : Std.Result String := do
-  let input := coreModel.array 16#usize (toU8 block)
-  let key ← splat (wordsLE 4#usize mask)
-  let data ← compact_block input
-  let out ← uncompact_block input (Std.Array.from [key] (by simp))
-  Std.Result.ok (hex data.val[0]!.toLEBytes ++ " " ++ hex key.toLEBytes ++ " " ++ hex (ofU8 out.val))
-
-open rind.aarch64.chacha20.low.aarch64.chacha20 in
-def chachaLayout (dst : Slice U8) (mask : List Byte) : Std.Result String := do
-  let key ← u32_slice_to_uint32x4_t (wordsLE 4#usize mask)
-  let idx ← ROTATE_LEFT_8
-  let rotated ← core.core_arch.aarch64.neon.generated.vqtbl1q_u8 key idx
-  let out ← core_x4.xor key dst
-  Std.Result.ok (hex rotated.toLEBytes ++ " " ++ hex (ofU8 out.val))
-
-/-- Each lane holds a separate chaining value and one unpadded message block. -/
-def sha256x4 (states blocks : List Byte) : Std.Result String := do
-  let regs := fun (offset : Nat) => Std.Array.from (n := 4#usize) (List.ofFn fun j : Fin 4 =>
-    (BitVec.fromLEBytes ((states.drop (32*j.val + offset)).take 16)).setWidth 128) (by simp)
-  let data := List.ofFn fun j : Fin 4 =>
-    (coreModel.array 64#usize (toU8 ((blocks.drop (64*j.val)).take 64))).to_slice
-  let (lo, hi) ← rind.aarch64.low.aarch64.sha256x8.block (regs 0) (regs 16)
-    (Std.Array.from data (by simp [data]))
-  Std.Result.ok (hex ((lo.val.zip hi.val).flatMap fun (a,b) => a.toLEBytes ++ b.toLEBytes))
-
-/-- Run the AVX2 transpose, compression and inverse transpose on distinct lanes. -/
-def sha256x8 (states blocks : List Byte) : Std.Result String := do
-  let rows := List.ofFn fun j : Fin 8 => wordsLE 8#usize (states.drop (32*j.val))
-  let data := List.ofFn fun j : Fin 8 =>
-    coreModel.array 64#usize (toU8 ((blocks.drop (64*j.val)).take 64))
-  let out ← rind.x86_64.low.x86_64.sha256x8.compress
-    (Std.Array.from rows (by simp [rows])) (Std.Array.from data (by simp [data]))
-  Std.Result.ok (hex (out.val.flatMap fun row => row.val.flatMap fun word => word.bv.toLEBytes))
-
 open rind.x86_64.aes.low.x86_64 rind.x86_64.low.x86_64.aes Aeneas.Std.Result in
 /-- Expand the keys with translated code without fabricating a CPU feature token. -/
 def hwKey (key : List U8) : Std.Result HwKey := do
   match key.length with
   | 16 =>
     let ks ← aes.aes128_expand (coreModel.array 16#usize key) (Std.Array.repeat 11#usize 0)
-    ok (.Aes128 ⟨ks, Std.Array.repeat 4#usize 0, 9#u32⟩)
+    ok (.Aes128 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), Std.Array.repeat 64#usize 0#u8, 9#u32⟩)
   | 24 =>
     let ks ← aes.aes192_expand (coreModel.array 24#usize key)
-    ok (.Aes192 ⟨ks, Std.Array.repeat 2#usize 0, 11#u32⟩)
+    ok (.Aes192 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), Std.Array.repeat 32#usize 0#u8, 11#u32⟩)
   | 32 =>
     let ks ← aes.aes256_expand (coreModel.array 32#usize key) (Std.Array.repeat 15#usize 0)
-    ok (.Aes256 ⟨ks, 13#u32⟩)
+    ok (.Aes256 ⟨Std.Array.make _ (ks.val.map simd.storeBytes) (by simp), 13#u32⟩)
   | _ => fail .panic
 
 open rind.x86_64.aes.low.x86_64 rind.vale rind.simd Aeneas.Std.Result in
@@ -180,75 +177,117 @@ def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher :
     ok (String.intercalate " " [hex (ofU8 c.val), hex (ofU8 tag.val), hex (ofU8 m.val), hex (ofU8 check.val)])
   ok (String.intercalate " " results)
 
-open rind.vale rind.simd Aeneas.Std.Result rind.x86_64.aes.low.x86_64 in
-/-- Run the cursor with translated CTR and GHASH, including the PCLMUL tail. -/
-def streamSeal (key : Slice U8) (iv : Std.Array U8 12#usize) (aad first second : List Byte) :
-    Std.Result String := do
-  let sw ← aes_nohw.NohwKey.new key
-  let h ← aes_nohw.NohwKey.encrypt_block sw (Std.Array.repeat 16#usize 0#u8)
-  let powers ← ghash.ClmulTable.impl.powers ⟨reverseBytesQuad32 (loadBytes h.val)⟩
-  let ctx : rind.x86_64.aes.mid.aes_gcm.AesGcm := ⟨.Nohw sw, .Clmul ⟨powers⟩⟩
-  let k := rind.gcm.methods (ctx.ctr iv) ctx.ghash
-  let s ← rind.gcm.start k (toU8 aad)
-  let (cursor, a) ← rind.gcm.piece k s.cursor 0 (toU8 first)
-  let (cursor, b) ← rind.gcm.piece k cursor (first.length % 16) (toU8 second)
-  let tag ← rind.gcm.finish k { s with cursor, len := first.length + second.length }
-  ok (hex (ofU8 (a ++ b)) ++ " " ++ hex (ofU8 tag))
+/-! ## ML-KEM -/
 
-def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
+open Spec.MLKEM in
+def paramOf : String → Except String ParameterSet
+  | "512" => pure .ML_KEM_512
+  | "768" => pure .ML_KEM_768
+  | "1024" => pure .ML_KEM_1024
+  | s => throw s!"no ML-KEM-{s}"
+
+def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
+  if h : b.length = n then pure ⟨b.toArray, by simpa using h⟩
+  else throw s!"{b.length} bytes, not {n}"
+
+
+/-! ## DER -/
+
+section
+open rind.x86_64 Aeneas.Std.Result
+
+deriving instance Repr for high.asn1.Error
+deriving instance Repr for error.KeyFormatError
+deriving instance Repr for error.Error
+
+/-- A private key, and whether the container held a public key and which. -/
+def pairHex (secret : Slice U8) : Option (Slice U8) → String
+  | none => s!"{hexOf secret} 0 -"
+  | some pub => s!"{hexOf secret} 1 {hexOf pub}"
+
+/-- The key a container holds, before its loader checks it. -/
+def derKey (container curve : String) (der : Slice U8) : Except String String := do
+  let ec := match curve with
+    | "p256" => high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "p384" => high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "p521" => high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
+    | "ed25519" => high.asn1.oid.id_ed25519
+    | "x25519" => high.asn1.oid.id_X25519
+    | _ => fail .panic
+  let sec1 : core.result.Result high.sec1.Decoded error.Error → String :=
+    outcome fun d => pairHex d.private_key d.public_key
+  modelOutput id do
+    let oid ← ec
+    match container, curve.startsWith "p" with
+    | "spki", _ =>
+      let r ← high.spki.decode der (.from [oid] (by simp; scalar_tac)) none
+      ok (outcome hexOf r)
+    | "sec1", _ =>
+      let r ← high.sec1.decode der oid
+      ok (sec1 r)
+    | "pkcs8", true =>
+      let r ← high.sec1.decode_pkcs8 der oid
+      ok (sec1 r)
+    | "pkcs8", false =>
+      let r ← high.pkcs8.decode_curve der oid
+      ok (outcome (fun (secret, pub) => pairHex secret pub) r)
+    | _, _ => fail .panic
+
+end
+
+def modelAnswer (args : List Arg) (binary : Bool) : Except String String := do
   match args with
-  | [.text "sha256x8", states, blocks] =>
-    modelOutput id (sha256x8 (← bytesN 256 states) (← bytesN 512 blocks))
-  | [.text "sha256x4", states, blocks] =>
-    modelOutput id (sha256x4 (← bytesN 128 states) (← bytesN 256 blocks))
-  | [.text "chacha-layout", block, mask] =>
-    modelOutput id (chachaLayout (← coreModel.asSlice (toU8 (← bytesN 16 block))) (← bytesN 16 mask))
-  | [.text "iram", data] =>
-    modelOutput id (iram (← coreModel.asSlice (toU8 (← bytesN 256 data))))
   | [.text "poly-words", data] =>
     modelOutput id (polyWords (← coreModel.asSlice (toU8 (← bytes data))))
   | [.text "argon-block", x, y, old] =>
     let dest ← if (← bytes old).isEmpty then pure none else some <$> argonInput old
     modelOutput id (argonBlock (← argonInput x) (← argonInput y) dest)
-  | [.text "point-row", width, index, data] =>
-    let n ← nat width
-    let i ← nat index
-    unless [8, 12, 18].contains n && i < 256 do throw "invalid point row"
-    modelOutput id (pointRow ⟨BitVec.ofNat _ n⟩ (← tableWords data) ⟨BitVec.ofNat 8 i⟩)
-  | [.text "rsa-row", index, data] =>
-    let i ← nat index
-    let powers ← tableWords data
-    if i ≥ 32 ∨ powers.val.length % 128 ≠ 0 then throw "invalid RSA row"
-    let z ← coreModel.asSlice (List.replicate (powers.val.length / 32) 0#u64)
-    modelOutput (fun r => tableHex r.val)
-      (rind.x86_64.low.x86_64.mont_exp.gather_avx2Body z powers ⟨BitVec.ofNat 64 i⟩)
-  | [.text "nohw-cbc", key, iv, m, c] =>
-    modelOutput id (nohwCbc (← coreModel.asSlice (toU8 (← bytes key)))
-      (coreModel.array 16#usize (toU8 (← bytesN 16 iv))) (← cbcBlocks m) (← cbcBlocks c))
-  | [.text "aes-layout", block, mask] =>
-    modelOutput id (aesLayout (← bytesN 16 block) (← bytesN 16 mask))
   | [.text "pshufb", a, b] => binaryVector 16 core.core_arch.x86.ssse3._mm_shuffle_epi8 a b
-  | [.text "vpshufb256", a, b] => binaryVector 32 core.core_arch.x86.avx2._mm256_shuffle_epi8 a b
   | [.text "vpshufb512", a, b] => binaryVector 64 core.core_arch.x86.avx512bw._mm512_shuffle_epi8 a b
-  | [.text "tbl", a, b] => binaryVector 16 core.core_arch.aarch64.neon.generated.vqtbl1q_u8 a b
   | [.text "pclmulqdq", imm, a, b] =>
     let i ← nat imm
     unless i < 256 do throw "expected an 8-bit immediate"
     binaryVector 16 (core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128 ⟨BitVec.ofNat 32 i⟩) a b
-  | [.text "pmull", a, b] =>
-    let x := (BitVec.fromLEBytes (← bytesN 8 a)).setWidth 64
-    let y := (BitVec.fromLEBytes (← bytesN 8 b)).setWidth 64
-    modelOutput (fun z : Std.U128 => hex z.bv.toLEBytes)
-      (core.core_arch.aarch64.neon.generated.vmull_p64 ⟨x⟩ ⟨y⟩)
+  | [.text "der-model", container, curve, der] =>
+    derKey container.asText curve.asText (← slice der)
   | [.text "gcm-kernels", key, iv, aad, m, c] =>
     let slice := fun arg => do coreModel.asSlice (toU8 (← bytes arg))
     modelOutput id (gcmKernels (← slice key) (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))
       (← slice aad) (← slice m) (← slice c))
-  | [.text "gcm-stream", key, iv, aad, a, b] =>
-    let k ← coreModel.asSlice (toU8 (← bytes key))
-    modelOutput id (streamSeal k (coreModel.array 12#usize (toU8 (← bytesN 12 iv)))
-      (← bytes aad) (← bytes a) (← bytes b))
+  | [.text "sha3_256-symcrypt", m] => return hex (Spec.SHA3.sha3_256 (toB (← bytes m))).toList
+  | [.text "shake128-symcrypt", m, n] => return hex (Spec.SHA3.shake128 (toB (← bytes m)) (← outputLength binary n)).toList
+  | [.text "mlkem-keygen", set, d, z] =>
+    let p ← paramOf set.asText
+    let (ek, dk) := Spec.MLKEM.KeyGen_internalC p (← vec 32 (← bytes d)) (← vec 32 (← bytes z))
+    return s!"{hex ek.toList} {hex dk.toList}"
+  | [.text "mlkem-encaps", set, ek, m] =>
+    let p ← paramOf set.asText
+    let ek ← vec _ (← bytes ek)
+    let m ← vec 32 (← bytes m)
+    if Spec.MLKEM.Encaps.KeyCheck p ek then
+      let (K, c) := Spec.MLKEM.Encaps_internalC p ek m
+      return s!"{hex K.toList} {hex c.toList}"
+    else return "badkey"
+  | [.text "mlkem-decaps", set, dk, c] =>
+    let p ← paramOf set.asText
+    let dk ← vec _ (← bytes dk)
+    match Spec.MLKEM.DecapsC p dk (← vec _ (← bytes c)) with
+    | some K => return hex K.toList
+    | none => return "badkey"
+  -- X-Wing over RFC 7748's ladder, as `x25519` runs it.
+  | [.text "xwing-keygen", sk] =>
+    return hex (xwing.publicKeyC (rfcx25519 · 9) (← vec 32 (← bytes sk))).toList
+  | [.text "xwing-encaps", pk, eseed] =>
+    match xwing.encapsulateDerandC rfcx25519 (rfcx25519 · 9) (← vec 1216 (← bytes pk)) (← vec 64 (← bytes eseed)) with
+    | some (ss, ct) => return s!"{hex ss.toList} {hex ct.toList}"
+    | none => return "badkey"
+  | [.text "xwing-decaps", sk, ct] =>
+    return hex (xwing.decapsulateC rfcx25519 (rfcx25519 · 9) (← vec 1120 (← bytes ct)) (← vec 32 (← bytes sk))).toList
+  | [op, a, b, x, y] =>
+    rind.spec.coreModel.answer hex op.asText (toU8 (← bytes a)) (toU8 (← bytes b))
+      (← nat x) (← nat y)
   | _ => throw s!"no request {args.map Arg.asText}"
+
 
 end rind.spec.server
 

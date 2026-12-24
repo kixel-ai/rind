@@ -44,7 +44,7 @@ macro_rules! rows {
 
         /// The output buffer, after checking verified-garbage derives the
         /// key rind does.
-        fn vg_out() -> [u8; $len] {
+        fn vg_out() -> Dit<[u8; $len]> {
             let mut expected = out();
             rind::pbkdf2::Secret::new(&$rind, b"password")
                 .derive(ITERATIONS, b"salt", &mut expected)
@@ -52,7 +52,7 @@ macro_rules! rows {
             let mut got = out();
             verified_garbage(&mut got);
             assert_eq!(got, expected);
-            got
+            Dit::hold(got)
         }
 
         #[bench(setup = vg_out)]

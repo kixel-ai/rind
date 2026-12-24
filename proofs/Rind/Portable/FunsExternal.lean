@@ -16,12 +16,6 @@ what each theorem takes as a hypothesis.
 
 namespace rind.portable
 
-/-! SHA-1's block function, whose contract `Rind.Portable.ShaBlocks` states as
-a hypothesis. -/
-
-opaque low.generic.sha1.sha1_compress_blocks
-  : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
-
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block, or `core::hint::black_box` where rind has none, that
 hides its operand from the compiler and returns it unchanged, so the identity
@@ -34,25 +28,21 @@ ML-KEM reduction's sign mask runs: the identity. -/
 def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
   ok x
 
-/-! The entry guard, which reads no input. -/
+/-! The entry guard, which reads no input. The values here only let
+`Rind.SpecTest.PortableCheck` run the models; no proof can see an `opaque`'s. -/
 
-opaque low.entry.Entry.new_secret : Result low.entry.Entry
+opaque low.entry.Entry.new_secret : Result low.entry.Entry := ok {}
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
-opaque low.entry.Entry.assert_held : Result Unit
+opaque low.entry.Entry.assert_held : Result Unit := ok ()
 
-opaque low.entry.Entry.new_public : Result low.entry.Entry
+/-- Whether a secret entry guard is held, which a debug build asserts. -/
+opaque low.entry.Entry.assert_secret_held : Result Unit := ok ()
 
-/-! AES, which no proof covers on this backend. -/
+opaque low.entry.Entry.new_public : Result low.entry.Entry := ok {}
 
-opaque mid.aes.Aes.new
-  : cipher.Algorithm → Slice Std.U8 → Result (core.result.Result mid.aes.Aes error.Error)
-
-opaque mid.aes.Aes.encrypt_block
-  : mid.aes.Aes → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque mid.aes.Aes.header_protection_mask
-  : mid.aes.Aes → Array Std.U8 16#usize → Result (Array Std.U8 5#usize)
+/-- The ML-DSA entry guard takes no input. -/
+opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
 
 /-- `low::generic::hide::hide`, the barrier MD5's steps run, which
 `Rind.Hide` models. -/

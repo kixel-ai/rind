@@ -2,11 +2,9 @@ module
 
 public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.LeafCT
 public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.MediumStart
-import VerifiedGarbage.Proof.AesCcm.BytesAt
-import VerifiedGarbage.Proof.Cmac.Stream
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.Offset
-import VerifiedGarbage.Proof.AesGcm.ScratchGather
 
 /-! Permissions, padded inputs, and memory agreement for the bounded CTR-call leaf. -/
 
@@ -60,7 +58,7 @@ theorem zeroAad_layoutAt {s : State} {m : Mem} {len : Nat} (hn : len ≤ 224) (h
     bytesAt (writeBytes m (base s + BitVec.ofNat 64 ((Medium.authO+224-16*((len+15)/16)))) (aadBytes s)) (ghBase s) 256 =
       zeros (16*(14-((len+15)/16))) ++ aadBytes s ++ zeros (16-AL s) ++ zeros (16*((len+15)/16)) ++ zeros 16 := by
   have bound : ((len+15)/16) ≤ 14 := by omega
-  have al : (aadBytes s).length = AL s := Proof.AesCcm.length_bytesAt _ _ _
+  have al : (aadBytes s).length = AL s := Proof.Framework.BytesAt.length_bytesAt _ _ _
   rw [aadInputAt hn,← Offset.add_add,show 224-16*((len+15)/16) = 16*(14-((len+15)/16)) by omega]
   simpa only [al] using paddedAad (G := ghBase s) (k := 14) (b := ((len+15)/16))
     (aadBytes s) bound (by rw [al]; exact hal) (by decide) hz
@@ -91,7 +89,7 @@ theorem fillAad (early : Bool) {s z : State} {len : Nat} (hn : len ≤ 224) (hal
     WP isa (Medium.aadWith early) z fun t =>
       Header s t len ∧ bytesAt t.mem (ghBase s) 256 = aadLayout s len ∧
         Frame [⟨base s+BitVec.ofNat 64 (Medium.authO+224-16*((len+15)/16)),AL s⟩] z.mem t.mem := by
-  have al : (aadBytes s).length = AL s := Proof.AesCcm.length_bytesAt _ _ _
+  have al : (aadBytes s).length = AL s := Proof.Framework.BytesAt.length_bytesAt _ _ _
   have b6 : ((len+15)/16) ≤ 14 := by omega
   have asub : (⟨base s + BitVec.ofNat 64 (Medium.authO+224-16*((len+15)/16)), AL s⟩ : Region).Sub (scratch s) :=
     Offset.sub_base _ (by change 480+224-16*((len+15)/16)+AL s ≤ 752; omega)
@@ -121,7 +119,7 @@ theorem authFilledFor {s : State} {m m' : Mem} {n : Nat} {D : Addr}
     bytesAt m' (ghBase s) 240 = zeros (16*(14-((n+15)/16))) ++ aadBytes s ++ zeros (16-AL s) ++ ct ++
       zeros (padLen (n)) := by
   let pre := zeros (16*(14-((n+15)/16))) ++ aadBytes s ++ zeros (16-AL s)
-  have ha := Proof.AesCcm.length_bytesAt s.mem (Ad s) (AL s)
+  have ha := Proof.Framework.BytesAt.length_bytesAt s.mem (Ad s) (AL s)
   change (aadBytes s).length = AL s at ha
   have hc : ((n+15)/16) ≤ 14 := by omega
   have hp : pre.length = 240-16*((n+15)/16) := by simp [pre,zeros,ha]; omega
@@ -136,7 +134,7 @@ theorem authFilledFor {s : State} {m m' : Mem} {n : Nat} {D : Addr}
   · simpa only [pos,hlen] using f
   · exact apart.sub_left (Offset.sub_base _ (by decide))
   · simp [hp,hlen,zeros]; omega
-  · rw [Proof.AesCcm.bytesAt_prefix _ _ (show 240 ≤ 256 by decide),b]
+  · rw [Proof.Framework.BytesAt.bytesAt_prefix _ _ (show 240 ≤ 256 by decide),b]
     have eq : aadLayout s n = (pre ++ zeros ct.length ++ zeros (padLen (n))) ++ zeros 16 := by
       change (pre ++ zeros (16*((n+15)/16))) ++ zeros 16 = _
       rw [List.append_assoc pre (zeros ct.length),show zeros ct.length ++ zeros (padLen (n)) = zeros (16*((n+15)/16)) by

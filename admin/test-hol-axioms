@@ -13,18 +13,30 @@ statement stronger than its generated axiom does not follow from it.
 """
 
 import copy
+import gc
 import importlib.machinery
 import importlib.util
 import json
+import multiprocessing
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
+
+# A worker's own memory peaks near 446 MiB, past the statements it shares.
+WORKER_BYTES = 512 << 20
+# More save little: 87 generator runs took 21 s with 8, 18 s with 12 and 19 s
+# with 16.
+MAX_WORKERS = 8
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 loader = importlib.machinery.SourceFileLoader("hol_axioms", os.path.join(ROOT, "admin", "hol-axioms"))
@@ -156,9 +168,17 @@ def read_twice(key, pred):
     return mutate
 
 
+def outside(stmts, routine):
+    """`routine`'s instructions outside its core theorem, copied for one case
+    to change: the cases share the records they do not."""
+    key = ("outside", routine)
+    stmts[key] = copy.deepcopy(stmts[key])
+    return stmts[key]
+
+
 def moved_split(stmts):
     """Instructions outside the core theorem split a byte after its entry."""
-    stmts[("outside", "bignum_montmul_p256")]["start"] += 1
+    outside(stmts, "bignum_montmul_p256")["start"] += 1
 
 
 def one_length(stmts):
@@ -217,7 +237,7 @@ def drops_result(stmts):
     stmts[key] = replace(th, ret, rip)
 
 
-def wrapper_fails(body, ret, want):
+def wrapper_fails(body, ret, want, *, inline=False):
     """Whether a wrapper of `body`, returning `ret`, fails to parse with
     `want`, from a stand-in module under a temporary root."""
     text = ("// Transliterated from s2n-bignum's x86/generic/bignum_eq.S.\n#[inline(never)]\n"
@@ -229,7 +249,7 @@ def wrapper_fails(body, ret, want):
             f.write(text)
         ha.ROOT = tmp
         try:
-            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake")
+            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake", inline=inline)
         except ha.Untranslatable as e:
             if want in str(e):
                 return False
@@ -244,7 +264,7 @@ def wrapper_fails(body, ret, want):
 def code_after_ret(stmts):
     """Instructions after `bignum_montmul_p256`'s `ret`, whose block holds
     no local subroutine to reach them."""
-    out = stmts[("outside", "bignum_montmul_p256")]
+    out = outside(stmts, "bignum_montmul_p256")
     off, n, _ = out["epilogues"][-1][-1]
     out["epilogues"][-1].append([off + n, *out["epilogues"][-1][0][1:]])
 
@@ -252,13 +272,13 @@ def code_after_ret(stmts):
 def moved_exit(stmts):
     """`bignum_add`'s instructions outside its core theorem split a byte
     after one of its three exits."""
-    stmts[("outside", "bignum_add")]["stops"][1] += 1
+    outside(stmts, "bignum_add")["stops"][1] += 1
 
 
 def exit_without_ret(stmts):
     """`bignum_add`'s first exit's instructions up to the code's end without
     its `ret`, as an exit that falls through into the code after it would be."""
-    out = stmts[("outside", "bignum_add")]
+    out = outside(stmts, "bignum_add")
     out["epilogues"][0] = [i for i in out["epilogues"][0] if ha.strip_comb(ha.term(i[2]))[0][1] != "RET"]
 
 
@@ -353,9 +373,8 @@ def twice_own_length(key):
     return mutate
 
 
-def bytes_at_length():
-    """`bignum_mux_unchecked`'s `x_if_p` as a slice of bytes, which its read
-    of `k` words, `z`'s length, does not cover all of."""
+def byte_slice_at_by_value_count():
+    """A byte slice read at a by-value word count, which spans too few bytes."""
     init = ha.Wrapper.__init__
 
     def patched(self, *args):
@@ -621,31 +640,66 @@ def armv7_commented_symbols(stmts, base):
                               "no proof checks that sha1_block_data_order_hw is at 4640")
 
 
+@contextmanager
+def armv7_source(rel, old, new):
+    """`ha.ROOT` a checkout whose `rind/src/low/arm/<rel>` has its one `old`
+    replaced by `new`."""
+    root = ha.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in os.listdir(root):
+            if n != "rind":
+                os.symlink(os.path.join(root, n), os.path.join(tmp, n))
+        arm = os.path.join("rind", "src", "low", "arm")
+        shutil.copytree(os.path.join(root, arm), os.path.join(tmp, arm))
+        path = os.path.join(tmp, arm, rel)
+        with open(path) as f:
+            text = f.read()
+        if text.count(old) != 1:
+            raise ValueError(f"{rel} holds {text.count(old)} copies of the edited text")
+        with open(path, "w") as f:
+            f.write(text.replace(old, new))
+        ha.ROOT = tmp
+        try:
+            yield
+        finally:
+            ha.ROOT = root
+
+
 def armv7_wrapper_edited(rel, old, new, name, want):
     """A failure check of ARMv7's axiom `name` whose wrapper in
     `rind/src/low/arm/<rel>` has `old` replaced by `new`."""
     def check(stmts, base):
-        root = ha.ROOT
-        with tempfile.TemporaryDirectory() as tmp:
-            for n in os.listdir(root):
-                if n != "rind":
-                    os.symlink(os.path.join(root, n), os.path.join(tmp, n))
-            arm = os.path.join("rind", "src", "low", "arm")
-            shutil.copytree(os.path.join(root, arm), os.path.join(tmp, arm))
-            path = os.path.join(tmp, arm, rel)
-            with open(path) as f:
-                text = f.read()
-            if text.count(old) != 1:
-                print(f"admin/test-hol-axioms: {rel} holds {text.count(old)} copies of the edited text", file=sys.stderr)
-                return True
-            with open(path, "w") as f:
-                f.write(text.replace(old, new))
-            ha.ROOT = tmp
-            try:
-                return expect_failure(f"an ARMv7 wrapper edited in {rel}", stmts, dict(base, axiom=[entry(base, name)]), want)
-            finally:
-                ha.ROOT = root
+        with armv7_source(rel, old, new):
+            return expect_failure(f"an ARMv7 wrapper edited in {rel}", stmts, dict(base, axiom=[entry(base, name)]), want)
     return check
+
+
+CHACHA_STATE = "ChaCha20_ctr32_nohw(\n            ptr, ptr, buffer.len(), {}, {},"
+CHACHA_CALL = CHACHA_STATE.format("state[4..12].as_ptr()", "state[12..].as_ptr()")
+
+
+def armv7_subslices(key, counter, reads):
+    """A check that ChaCha20's axiom reads the words the wrapper's pointers
+    `key` and `counter` start at: an offset counted twice, or not at all,
+    reads others."""
+    def check(stmts, base):
+        name = "chacha_nohw_spec_generated"
+        with armv7_source("chacha_armv4.rs", CHACHA_CALL, CHACHA_STATE.format(key, counter)):
+            files = ha.generate(stmts, dict(base, axiom=[entry(base, name)]))
+        want = ("(rind.spec.s2n.chacha20Encrypt (rind.spec.vg.wordBytes ((state.val.drop {}).take 8)) (state.val[{}]!).bv "
+                "(rind.spec.vg.wordBytes ((state.val.drop {}).take 3)) (buffer.val.map (·.bv)))").format(*reads)
+        if not any(want in text for text in files.values()):
+            print(f"admin/test-hol-axioms: {name} at {key} and {counter} does not read words {reads}", file=sys.stderr)
+            return True
+        return False
+    return check
+
+
+ARMV7_SUBSLICES = [
+    armv7_subslices("state[4..12].as_ptr()", "state[12..].as_ptr()", (4, 12, 13)),
+    armv7_subslices("state[3..11].as_ptr()", "state[11..].as_ptr()", (3, 11, 12)),
+    armv7_subslices("state.as_ptr()", "state[8..12].as_ptr()", (0, 8, 9)),
+]
 
 
 ARMV7_WRAPPERS = [
@@ -662,6 +716,29 @@ ARMV7_WRAPPERS = [
                          "neon_cbc_decrypt_bsaes_spec_generated", "mutability"),
     armv7_wrapper_edited("vpaes_armv7.rs", "chain,\n                0,", "chain,\n                1,",
                          "neon_cbc_decrypt_bsaes_spec_generated", "not 0"),
+    # A dropped return word the theorem does not fix.
+    armv7_wrapper_edited("mont.rs", "num: usize,\n    );\n}", "num: usize,\n    ) -> i32;\n}",
+                         "mul_neon_spec_generated", "does not fix"),
+    # A literal limb count, which neither the frame bound nor the spans name.
+    armv7_wrapper_edited("mont.rs", "&n0, num))\n    }\n}", "&n0, 8))\n    }\n}",
+                         "mul_neon_spec_generated", "no by-value integer"),
+    # A by-value u64 limb count, which AAPCS places at sp + 8, not the
+    # theorem's sp + 4.
+    armv7_wrapper_edited("mont.rs", "num: usize,\n    ) -> i32;", "num: u64,\n    ) -> i32;",
+                         "mul_nohw_spec_generated", "wider than one 32-bit argument slot"),
+    armv7_wrapper_edited("mont.rs", "num: usize,\n    );\n}", "num: u64,\n    );\n}",
+                         "mul_neon_spec_generated", "wider than one 32-bit argument slot"),
+    # A `let` inside an unsafe block shadows only to the block's end.
+    armv7_wrapper_edited("mont.rs", "    unsafe {\n        asm_call!(unsafe extern \"C\" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(),",
+                         "    let w = z;\n    unsafe {\n        let w = y;\n    };\n"
+                         "    unsafe {\n        asm_call!(unsafe extern \"C\" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), w.as_ptr(),",
+                         "mul_nohw_spec_generated", "not as `w`'s borrow allows"),
+    # A key pointer good for seven words, though the state holds more, and a
+    # range past the state's end.
+    armv7_wrapper_edited("chacha_armv4.rs", CHACHA_CALL, CHACHA_STATE.format("state[4..11].as_ptr()", "state[12..].as_ptr()"),
+                         "chacha_nohw_spec_generated", "exceeds state's checked extent"),
+    armv7_wrapper_edited("chacha_armv4.rs", CHACHA_CALL, CHACHA_STATE.format("state[4..12].as_ptr()", "state[12..17].as_ptr()"),
+                         "chacha_nohw_spec_generated", "outside the array"),
 ]
 
 
@@ -721,6 +798,20 @@ CASES = [
         "an ARMv7 routine reaching below the stack its caller leaves it",
         lambda s, m: armv7_widened("X25519_NEON_SUBROUTINE_CORRECT",
                                    lambda t: ha.app(t, "word_sub", 2) is not None, 832, 836)(s),
+        "stack access exceeds the callee's frame",
+    ),
+    (
+        "an ARMv7 integer Montgomery frame beyond its `4 * num + 52` bytes",
+        lambda s, m: armv7_widened("BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aarch32_nowrap", 2)) is not None
+                                   and ha.app(a[0], "word_sub", 2) is not None, 52, 56)(s),
+        "stack access exceeds the callee's frame",
+    ),
+    (
+        "an ARMv7 NEON Montgomery frame beyond its `16 * num + 288` bytes",
+        lambda s, m: armv7_widened("BN_MUL8X_MONT_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aarch32_nowrap", 2)) is not None
+                                   and ha.app(a[0], "word_sub", 2) is not None, 288, 292)(s),
         "stack access exceeds the callee's frame",
     ),
     (
@@ -911,16 +1002,6 @@ CASES = [
         "may not hold of every run",
     ),
     (
-        "a Montgomery theorem needing more than the 32 bytes of address headroom",
-        arm_change("BN_MUL_MONT_SUBROUTINE_CORRECT", 32, 64),
-        "unexpected Montgomery address bounds",
-    ),
-    (
-        "a Montgomery theorem omitting the wrapper's lower bound",
-        arm_change("BN_MUL_MONT_SUBROUTINE_CORRECT", 2, 1),
-        "the Montgomery wrapper and stack require",
-    ),
-    (
         "a d5 compressor loading another table",
         arm_change("MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT", "mlkem_compress_d5_table", "other_table"),
         "does not read its checked d5 table",
@@ -1072,6 +1153,57 @@ LENGTH_HYPOTHESES = {
         "blocks.length ≠ 0 →",
         "blocks.length < 2 ^ 32 →",
     ],
+    ("Armv7", "chacha_nohw_spec_generated"): [
+        "buffer.length < 2 ^ 32 →",
+        "0 < buffer.length →",
+    ],
+    ("Armv7", "chacha_neon_spec_generated"): [
+        "buffer.length < 2 ^ 32 →",
+        "192 ≤ buffer.length →",
+    ],
+    ("Armv7", "gcm_ghash_neon_spec_generated"): [
+        "16 * input.length < 2 ^ 32 →",
+        "0 < input.length →",
+        "blocks.length = input.length →",
+        "(∀ i < input.length, ((rind.simd.loadBytes input.val[i]!.val) = (blocks[i]!))) →",
+    ],
+    ("Armv7", "gcm_ghash_v8_spec_generated"): [
+        "16 * input.length < 2 ^ 32 →",
+        "0 < input.length →",
+        "blocks.length = input.length →",
+        "(∀ i < input.length, ((rind.simd.loadBytes input.val[i]!.val) = (blocks[i]!))) →",
+    ],
+    ("Armv7", "aes_hw_ctr32_spec_generated"): [
+        "16 * inout.length < 2 ^ 32 →",
+        "(ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →",
+        "self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →",
+        "(∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →",
+    ],
+    ("Armv7", "aes_hw_cbc_encrypt_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+        "(ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →",
+        "self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →",
+        "(∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →",
+    ],
+    ("Armv7", "aes_hw_cbc_decrypt_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+        "(ks.length = 11) ∨ ((ks.length = 13) ∨ (ks.length = 15)) →",
+        "self.rounds.bv = (BitVec.ofNat 32 (ks.length - 1)) →",
+        "(∀ j < ks.length, ((BitVec.ofNat 128 (rind.spec.words32Nat ((self.rd_key.val.drop (4 * (j))).take 4))) = (ks[j]!))) →",
+    ],
+    ("Armv7", "neon_ctr32_vpaes_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+    ],
+    ("Armv7", "neon_ctr32_bsaes_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+        "8 ≤ blocks.length →",
+    ],
+    ("Armv7", "neon_cbc_decrypt_bsaes_spec_generated"): [
+        "16 * blocks.length < 2 ^ 32 →",
+        "ks.length = (n + 2) →",
+        "8 ≤ blocks.length →",
+        "((blocks.length % 8) = 0) ∨ (((blocks.length % 8) = 6) ∨ ((blocks.length % 8) = 7)) →",
+    ],
 }
 
 # Wrappers whose result the generator must not read: through an expression
@@ -1150,10 +1282,10 @@ def renamed(j):
 def definitions_agree(path):
     """Programs that print one definition differently fail `statements`,
     unless the two differ only in names a benign redefinition may change."""
-    lines = open(path).readlines()
-    records = [json.loads(line) for line in lines]
     # A non-numeral definition with a binder, such as `edwards25519_exprojective`'s.
-    d = next((r for r in records if r["kind"] == "definition" and '"L"' in json.dumps(r["concl"])), None)
+    with open(path) as f:
+        records = (json.loads(line) for line in f if '"definition"' in line and '"L"' in line)
+        d = next((r for r in records if r["kind"] == "definition" and '"L"' in json.dumps(r["concl"])), None)
     if d is None:
         print("admin/test-hol-axioms: no program printed a definition with a binder", file=sys.stderr)
         return True
@@ -1161,8 +1293,8 @@ def definitions_agree(path):
     negated = ["A", ["C", "~", ["T", "fun", [["T", "bool", []], ["T", "bool", []]]]], d["concl"]]
     for what, concl, want in (("a different", negated, "conflicting statements"), ("a renamed", renamed(d["concl"]), None)):
         with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
-            f.writelines(lines)
-            f.write(json.dumps(dict(d, concl=concl)) + "\n")
+            for record in (d, dict(d, concl=concl)):
+                f.write(json.dumps(record) + "\n")
             f.flush()
             try:
                 ha.statements(f.name)
@@ -1175,50 +1307,97 @@ def definitions_agree(path):
     return failed
 
 
-def main():
-    if len(sys.argv) != 2:
-        sys.exit(__doc__.split("\n\n")[1])
-    register_effects()
-    stmts = ha.statements(sys.argv[1])
-    failed = definitions_agree(sys.argv[1])
-    base = ha.manifest()
-    for what, mutate, want in CASES:
-        # Parsed terms are immutable. Only the instructions outside a
-        # core theorem are mutated in place.
-        s = {k: copy.deepcopy(v) if k[0] == "outside" else v for k, v in stmts.items()}
-        m = copy.deepcopy(base)
-        mutate(s, m)
-        failed |= expect_failure(what, s, m, want)
-    failed |= arm_exits_at_helper(stmts.copy(), base)
-    failed |= arm_constant_span(stmts.copy())
-    # The subroutine can keep a separation premise that the core cannot
-    # assume. These aligned inputs can overlap only at a common word.
+def case(stmts, base, what, mutate, want):
+    # Parsed terms are immutable, and `outside` copies the only records a
+    # case changes in place.
+    s, m = stmts.copy(), copy.deepcopy(base)
+    mutate(s, m)
+    return expect_failure(what, s, m, want)
+
+
+def with_wrapper(patch_init, what, stmts, m, want):
+    """`expect_failure` while `patch_init`, which returns the original
+    `Wrapper.__init__`, has replaced it."""
+    init = patch_init()
+    try:
+        return expect_failure(what, stmts, m, want)
+    finally:
+        ha.Wrapper.__init__ = init
+
+
+def keeps_nonoverlap(stmts, base):
+    """The subroutine can keep a separation premise that the core cannot
+    assume. These aligned inputs can overlap only at a common word."""
     s = stmts.copy()
     two_refs(s, "CURVE25519_X25519_SUBROUTINE_CORRECT")
     single = dict(base, axiom=[entry(base, "curve25519_x25519_spec_generated")])
     contract = ha.generate(s, single)["X86_64/Generated/S2nCurve25519.lean"]
     if "(scalar.val.map (·.bv)).all (fun x => !(point.val.map (·.bv)).contains x) = true →" not in contract:
         print("admin/test-hol-axioms: dropped nonoverlap between scalar and point", file=sys.stderr)
-        failed = True
+        return True
+    return False
+
+
+def generator_checks(stmts, base):
+    """The checks that run the generator, each independent of the others and
+    returning whether it failed."""
+    checks = [partial(case, stmts, base, *c) for c in CASES]
+    # The memory result survives only if the wrapper actually discards the borrow.
+    path = "rind::low::aarch64::bignum_optsub::bignum_optsub_unchecked"
+    single = dict(base, axiom=[e for e in base["axiom"] if e["wrapper"] == path])
+    checks.append(partial(with_wrapper, partial(frees_register, path, "X0"), "an undeclared optsub borrow", stmts, single, "C_RETURN names a word"))
+    checks += [
+        partial(arm_exits_at_helper, stmts.copy(), base),
+        partial(arm_constant_span, stmts.copy()),
+        partial(keeps_nonoverlap, stmts, base),
+    ]
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
         ("rind::low::aarch64::bignum_add_p256::bignum_add_p256", "X3"),
     ):
-        init = frees_register(path, reg)
-        try:
-            failed |= expect_failure(f"a block omitting its {reg} clobber", stmts, base, f"may change {reg}")
-        finally:
-            ha.Wrapper.__init__ = init
-    init = bytes_at_length()
-    try:
-        failed |= expect_failure("a read of a byte slice at a word slice's length", stmts, base, "cannot read")
-    finally:
-        ha.Wrapper.__init__ = init
+        checks.append(partial(with_wrapper, partial(frees_register, path, reg), f"a block omitting its {reg} clobber", stmts, base, f"may change {reg}"))
+    checks.append(partial(with_wrapper, byte_slice_at_by_value_count, "a byte slice read at a by-value word count", stmts, base, "cannot read"))
+    checks += [partial(check, stmts, base) for check in [*ARMV7_WRAPPERS, *ARMV7_SUBSLICES, armv7_commented_symbols]]
+    return checks
+
+
+def run_check(i):
+    return CHECKS[i]()
+
+
+def run_checks(checks):
+    """Whether any of `checks` failed, run in forked workers that share the
+    parsed statements, as many as the CPUs and live memory fit."""
+    global CHECKS
+    CHECKS = checks
+    live = int(subprocess.check_output([sys.executable, os.path.join(ROOT, "admin", "memory-budget"), "--live"]))
+    workers = max(1, min(os.process_cpu_count(), live // WORKER_BYTES, MAX_WORKERS))
+    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("fork")) as pool:
+        # A list, so every check runs after one fails.
+        return any(list(pool.map(run_check, range(len(checks)))))
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__.split("\n\n")[1])
+    # Terms are tuples without cycles, so collections only slow the parse, and
+    # in a worker would copy the statements it shares.
+    gc.disable()
+    register_effects()
+    stmts = ha.statements(sys.argv[1])
+    failed = definitions_agree(sys.argv[1])
+    base = ha.manifest()
+    # Before the workers fork, so they inherit the wrappers it parses.
+    files = ha.generate(stmts, base)
+    failed |= run_checks(generator_checks(stmts, base))
     for body, ret, want in WRAPPERS:
         failed |= wrapper_fails(body, ret, want)
-    for check in ARMV7_WRAPPERS:
-        failed |= check(stmts, base)
-    failed |= armv7_commented_symbols(stmts, base)
+    # The SHA-256 digest must contain both register outputs, in order.
+    for halves in ("b, a", "a, a"):
+        body = ('let (a, b): (__m128i, __m128i);\n'
+                'unsafe { core::arch::asm!("nop", out("xmm2") a, out("xmm1") b); }\n'
+                f'unsafe {{ core::mem::transmute::<[__m128i; 2], [u8; 32]>([{halves}]) }}')
+        failed |= wrapper_fails(body, "[u8; 32]", "distinct register outputs in order", inline=True)
     for decl in ("fn", "pub(crate) unsafe fn"):
         failed |= unchecked_fails(decl, "no `unsafe fn fake_unchecked(...)`")
     # A struct's array passes as its field `.0`, and a bare array never does.
@@ -1272,7 +1451,6 @@ def main():
             failed = True
     # An edit to an axiom in a committed generated file fails the comparison
     # `check` makes, which reads the files back through `committed()`.
-    files = ha.generate(stmts, base)
     for (arch, name), want in LENGTH_HYPOTHESES.items():
         prefix = os.path.join(arch, "Generated") + os.sep
         matches = [t for rel, t in files.items() if rel.startswith(prefix) and f"axiom {name} " in t]

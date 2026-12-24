@@ -3,7 +3,6 @@ module
 public import VerifiedGarbage.Spec.Aes.Contract
 public import VerifiedGarbage.Spec.Cbc.Contract
 import VerifiedGarbage.Proof.Framework.Offset
-import VerifiedGarbage.Proof.AesCbc.Wipe
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.Omega
 
@@ -11,8 +10,7 @@ import VerifiedGarbage.Proof.Framework.Omega
 # AES: the locality lemmas of its residue proofs
 
 On every target: the bytes and blocks a postcondition reads agree between
-two memories that agree on the buffer they lie in
-(`Proof/Aes/X86_64/ModesScrub.lean`, `Proof/Aes/RISCV64/Scrub.lean`).
+two memories that agree on the buffer they lie in.
 -/
 
 @[expose] public section
@@ -49,8 +47,11 @@ theorem bytesAt_of0 (h : ∀ a, Region.Contains ⟨p, L⟩ a 1 → m₁ a = m₂
   simpa using this
 
 theorem blocksAt_of0 (h : ∀ a, Region.Contains ⟨p, L⟩ a 1 → m₁ a = m₂ a) {n : Nat} (hn : n * 16 ≤ L) :
-    Spec.Cbc.blocksAt m₂ p n = Spec.Cbc.blocksAt m₁ p n :=
-  Proof.AesCbc.Wipe.blocksAt_congr fun i hi => agree_le h hn i (by omega_using [hi])
+    Spec.Cbc.blocksAt m₂ p n = Spec.Cbc.blocksAt m₁ p n := by
+  simp only [Spec.Cbc.blocksAt]
+  refine List.map_congr_left fun i hi => bytesAt_of h ?_
+  have := List.mem_range.mp hi
+  omega_using [this, hn]
 
 end
 

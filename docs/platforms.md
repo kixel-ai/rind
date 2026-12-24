@@ -5,9 +5,9 @@ a portable Rust backend for every other architecture. CI tests Linux (glibc
 and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`,
 Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but the `x86` ones under qemu, and
-Linux on `armv7`, big-endian `s390x`, `riscv64gc`, and big-endian 32-bit
-`powerpc` under qemu. CI builds for iOS devices and the `x86_64` iOS simulator without running
-them. Builds for `x86_64` macOS are untested.
+Linux on `armv7`, big-endian `s390x`, and `riscv64gc` under qemu. CI builds for
+iOS devices and the `x86_64` iOS simulator without running them. Builds for
+`x86_64` macOS are untested.
 
 - The `aarch64` assembly backend requires NEON, which every aarch64 target
   with `std` enables at compile time; a build without it uses the portable
@@ -51,18 +51,17 @@ them. Builds for `x86_64` macOS are untested.
   as on the first Core 2s and Atoms and AMD's Bobcat, ChaCha20 and Poly1305
   run in separate passes.
   Without `ssse3` either, as on Intel's CPUs before Core 2, AMD's before
-  Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES and GHASH run
-  Rust ports of [aws-lc]'s constant-time SSE2 and integer C, SHA1 and SHA256
-  its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
+  Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES runs rind's
+  constant-time bitsliced Rust, GHASH a Rust port of [aws-lc]'s integer C, SHA1
+  and SHA256 its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
   Without `adx`, as on Haswell, AMD's cores before Zen, and virtual CPUs
   that hide it, [s2n-bignum]'s `_alt` routines replace those that use it,
   P-384's `d·G`, for key generation and ECDSA signing, runs
   [verified-garbage]'s baseline routine and its ECDSA verification rind's own,
   and [aws-lc]'s Montgomery multiplication replaces its Karatsuba routines
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
-  RSAZ exponentiation. Ed25519 verification's multiplication runs a port
-  of [curve25519-dalek]'s AVX2 backend with `avx2` on CPUs without `adx`,
-  on Zen 3, and on Coffee Lake U0. With `avx2` but without `sha`, as on
+  RSAZ exponentiation. Ed25519 verification's multiplication runs the generic Straus loop over
+  [s2n-bignum]'s proven point routines on every x86_64 CPU without AVX-512 IFMA. With `avx2` but without `sha`, as on
   Intel's cores before Ice Lake and AMD's before Zen, SLH-DSA's SHA-2
   parameter sets hash eight SHA-256 inputs at once with a port of the
   SPHINCS+ team's AVX2 code. With `avxifma` but without `avx512ifma`, as on
@@ -71,13 +70,11 @@ them. Builds for `x86_64` macOS are untested.
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
-  With `avx512dq` and `avx512vl` as well, Ed448 uses four-lane IFMA
-  arithmetic for base-point multiplication and verification.
-  RSA-2048 and 4096 signing and
-  the public operation of 2048-, 3072-, and 4096-bit moduli with
-  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
-  and aws-lc's dual AVX-512 RSAZ for the 2945- to 3008-bit and 3969- to
-  4032-bit keys VG's CRT does not take. For RSA-2048 CRT, Zen 5 model
+  RSA signing and the public operation with e = 65537 run
+  [verified-garbage]'s routines at 2048, 3072 and 4096 bits.
+  Signing falls back to the 24-word power routines for 2945- to 3008-bit
+  keys and 32-word Karatsuba for 3969- to 4032-bit keys.
+  For RSA-2048 CRT, Zen 5 model
   44h uses the kernel for two 512-bit multipliers. It was 21% slower on
   both core types of [mobile model 24h](../quest/m5/speed/zen5-mobile-512.md),
   so the exception is limited to 44h. On AMD's Zen 5,
@@ -132,12 +129,14 @@ them. Builds for `x86_64` macOS are untested.
   runs the portable backend even when built for a newer core. CI tests it on
   32-bit `x86` (`i686`, on Windows and Android), and under qemu on big-endian
   `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
-  scalar crypto extensions), on big-endian 32-bit `powerpc` Linux, on
-  `arm-linux-androideabi`, which Rust builds for ARMv5TE, and on `x86_64`,
-  where `--cfg rind_portable` forces it. ctgrind checks the release builds for
-  `i686`, `s390x`, `riscv64gc`, 32-bit `powerpc`, and hard-float ARMv6, and
-  `admin/ct-qemu` traces the release build for `loongarch64`, which valgrind
-  has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
+  scalar crypto extensions), on `arm-linux-androideabi`, which Rust builds for
+  ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
+  checks the release builds for `i686`, `s390x`, `riscv64gc`, and hard-float
+  ARMv6, and `admin/ct-qemu` traces the release build for `loongarch64`, which
+  valgrind has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
+  32-bit and 64-bit PowerPC are built and scanned for variable-time
+  instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
+  there.
   The nightly check also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and
@@ -277,21 +276,19 @@ On 32-bit `powerpc`, rind's Curve25519 also branches on secrets whatever the
 core, in compiled code that is not rind's: LLVM compiles curve25519-dalek
 5.1.0's table lookup (`LookupTable::select`, `window.rs`), through subtle
 2.6.1's `u16::ct_eq`, to a compare and branch on the secret window, since the
-target has no conditional move (UPSTREAM.md, "subtle's comparisons branch
-on 32-bit PowerPC"). That lookup runs in every Edwards multiplication,
+target has no conditional move. That lookup runs in every Edwards multiplication,
 fixed-base and variable-base: Ed25519 key derivation and signing and X25519
 public-key derivation.
 Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
 runs it, also branch in X25519's ladder, on each scalar bit's test against
-`Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace
-builds it (`Cargo.toml`).
-rind's own portable code compiles without a secret branch on `powerpc`,
-`riscv64gc`, and `s390x`, as ctgrind checked under qemu in release
-and debug builds, and `ctgrind.yml`'s `portable-targets` job checks it weekly on
-`powerpc`, `riscv64gc`, and `s390x` in release builds, with 32-bit
-`powerpc`'s conditional branches under curve25519-dalek suppressed
-(`admin/ctgrind-powerpc.supp`), including any new branches there,
-though only from Rust 1.95 on PowerPC, whose inline assembly
+`Option`'s niche, which `opt-level = 3` folds away. Your workspace must set
+that itself: see [Debug builds](#debug-builds).
+rind's own portable code compiles without a secret branch on `riscv64gc` and
+`s390x`, as ctgrind checked under qemu in release and debug builds, and
+`ctgrind.yml`'s `portable-targets` job checks it weekly on both in release
+builds. ctgrind found none in rind's own code on 32-bit `powerpc` either, but
+rind no longer runs it there, so a newer rind or compiler may add one. That
+check held only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
 which LLVM honors only as a hint.
 
@@ -315,10 +312,9 @@ Intel guarantees the timing of the instructions it lists as data-independent
   vector integer multiplies, such as `vpmuludq` and `vpmullw`, may take a cycle
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
-  with AVX2 or AVX-512, AVX2 Poly1305 (`aead::Sealer`), verified-garbage's
-  AVX2 P-384 public key derivation and ECDSA verification, and the
-  curve25519-dalek AVX2 routines for Ed25519
-  verification and edwards25519's constant-time multiplication,
+  with AVX2 or AVX-512, verified-garbage's AVX2 and AVX-512 IFMA Poly1305
+  updates (`aead::Sealer`), its AVX2 P-384 public key derivation and ECDSA
+  verification,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
   restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`
@@ -332,6 +328,38 @@ Intel guarantees the timing of the instructions it lists as data-independent
 
 [docs/compatibility.md](compatibility.md) lists the features of each Intel CPU
 family since 2004, and of some AMD cores.
+
+## Debug builds
+
+Debug builds of three dependencies branch on secrets:
+
+- curve25519-dalek and subtle, which X25519 and Ed25519 run on `armv7` and the
+  portable backend;
+- base64ct, which adapters such as rind-rcgen and rind-object-store decode PEM
+  private keys with, on every target.
+
+Cargo reads profiles only from the workspace being built, so rind's own
+overrides do not reach yours. If a debug build handles real keys, add these to
+your workspace's root `Cargo.toml`, leaving out any Cargo warns that your
+build does not use:
+
+```toml
+[profile.dev.package.curve25519-dalek]
+debug-assertions = false
+overflow-checks = false
+opt-level = 3
+
+[profile.dev.package.subtle]
+debug-assertions = false
+
+[profile.dev.package.base64ct]
+overflow-checks = false
+```
+
+A custom profile that lowers `opt-level` or turns on either check needs the
+same. The default release profile needs none of them. They do not fix 32-bit
+`powerpc`, where curve25519-dalek branches on secrets in every build, as
+described above.
 
 [s2n-bignum]: https://github.com/awslabs/s2n-bignum
 [getrandom]: https://docs.rs/getrandom

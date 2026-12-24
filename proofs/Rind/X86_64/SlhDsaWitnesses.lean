@@ -55,12 +55,12 @@ private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 -- BEGIN x86_64
 abbrev Checks := Sha256Checks ∧ ∃ t, low.x86_64.cpu.HaveSha256.check = ok t
 private theorem blocks (h : Checks) : Sha256Blocks := sha256Blocks h.1
-private theorem glue (h : Checks) : Glue := ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, h.2⟩
+private theorem glue (h : Checks) : Glue := ⟨h.2⟩
 -- END x86_64
 /- BEGIN aarch64
 abbrev Checks := Sha256Checks
 private theorem blocks (h : Checks) : Sha256Blocks := sha256Blocks h
-private theorem glue (_h : Checks) : Glue := ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩
+private theorem glue (_h : Checks) : Glue := ⟨⟩
 END aarch64 -/
 
 private theorem fill {n : Usize} (hf : getrandom.Returns n) :
@@ -76,7 +76,7 @@ theorem verify (h : Checks) (h5 : RunsSha512) (h3 : RunsSha3) (he : ∃ e, low.e
     hypotheses_of% SlhDsaApi.api_verify_spec :=
   ⟨blocks h, h5, h3, he, Unit, _, _, alg, sha2_128s, member, constants, glue h, pk,
     Array.repeat 32#usize 0#u8, empty, empty, empty,
-    by simp [empty, Slice.length, maxInput, U64.max_eq], trivial⟩
+    by simp [empty, Slice.length, maxInput, U64.max_eq], /- armv7: by decide, -/ trivial⟩
 
 theorem load (h : Checks) (h5 : RunsSha512) (h3 : RunsSha3) :
     hypotheses_of% SlhDsaSign.from_secret_key_spec :=
@@ -105,7 +105,7 @@ theorem sign (h : Checks) (h5 : RunsSha512) (h3 : RunsSha3) (hf : getrandom.Retu
   obtain ⟨r, out, hl, hr⟩ := fill hf
   exact ⟨blocks h, h5, h3, (blocks h).entry, Unit, _, _, alg, sha2_128s, member, constants, glue h, sk, rfl,
     ⟨⟨Array.repeat 64#usize 0#u8⟩, Array.repeat 32#usize 0#u8⟩, empty, empty,
-    by simp [empty, Slice.length, maxInput, U64.max_eq],
+    by simp [empty, Slice.length, maxInput, U64.max_eq], /- armv7: by decide, -/
     r, out, hl, hr, trivial⟩
 
 end rind.x86_64.witness.slh

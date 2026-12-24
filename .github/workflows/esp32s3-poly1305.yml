@@ -1,0 +1,36 @@
+name: ESP32-S3 Poly1305
+
+# Scans rind's 26-bit Poly1305 on the ESP32-S3, for both targets, for
+# variable-time instructions, routines, and branches on secrets
+# (`admin/esp32s3-poly1305`). The toolchain is the one the board image uses
+# (esp rustc 1.97.0.0), which flake.nix pins in its `esp32s3` dev shell. A
+# change to the Poly1305 or its scan runs the scan in the merge queue too, as
+# quest.toml's `esp32s3-poly1305`.
+# Weekly, at its own hour: see TESTING.md, "Scheduled workflows".
+on:
+  schedule:
+    - cron: "23 12 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: esp32s3-poly1305-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  poly1305:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      # The esp toolchain is pinned by hash in flake.nix, the same shell
+      # quest.toml's `esp32s3-poly1305` runs the scan in.
+      - name: Check Poly1305
+        run: nix develop .#esp32s3 --command admin/esp32s3-poly1305

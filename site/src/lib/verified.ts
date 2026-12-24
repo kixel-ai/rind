@@ -1,8 +1,7 @@
 // The coverage page's data: which operations run Rind's proven code on which
-// of the benchmark hosts. `admin/bench-report render` matches
-// benchmarks/verified.toml's proofs to the hosts and writes the result into
-// benchmarks/report.json, beside the benchmarks page's data, so the rule is
-// written once, in Python, and the page only draws it.
+// of the benchmark hosts. `admin/bench-report render --site` matches
+// benchmarks/verified.toml's proofs to the hosts, beside the benchmarks page's
+// data, so the rule is written once, in Python, and the page only draws it.
 import type { Host as ReportHost, VerifiedCell as Cell, Status } from "./benchmarks";
 import { proofId, proofNumber, report } from "./benchmarks";
 import { link } from "./markdown";
@@ -31,13 +30,22 @@ export interface Proof {
 
 export const { rule, marks } = report;
 export const statusLabels = { full: "Proven", assumed: "Unaudited", partial: "Partial", unproven: "No proof" } as const;
+// What each status means, in a few words.
+export const statusNotes = {
+	full: "audited foundations only",
+	assumed: "some unaudited models or axioms",
+	partial: "part of the operation",
+	unproven: "tested, not yet proven",
+} as const;
 
 const measured: ReportHost[] = report.hosts;
 export const hosts: Host[] = measured.map((h) => ({ name: h.name, cpu: h.cpu, arch: h.arch, os: h.os_kind }));
 
-export const sections: { title: string; rows: { label: string; cells: Cell[] }[] }[] = report.sections.map((s) => ({
+// `primitive` rows are the ones the published share counts, which
+// `admin/bench-report` decides.
+export const sections: { title: string; rows: { label: string; primitive: boolean; cells: Cell[] }[] }[] = report.sections.map((s) => ({
 	title: s.name,
-	rows: s.operations.map((op) => ({ label: op.label, cells: measured.map((h) => h.grid[op.id].rind) })),
+	rows: s.operations.map((op) => ({ label: op.label, primitive: op.primitive, cells: measured.map((h) => h.grid[op.id].rind) })),
 }));
 
 // Link directly to Rind’s proof files, named by file. The inventory records
@@ -106,11 +114,14 @@ export function show(cell: Cell, host: Host): Shown {
 
 const shown = sections.flatMap((s) => s.rows.flatMap((r) => r.cells.map((c, i) => show(c, hosts[i]))));
 
-// Overall proof progress across every timed operation × CPU cell.
+// Overall proof progress across every timed primitive × CPU cell. rustls's
+// rows time another project's code around the primitives, and those without a
+// DIT guard repeat rows already counted.
+const primitives = sections.flatMap((s) => s.rows.flatMap((r) => (r.primitive ? r.cells.map((c, i) => show(c, hosts[i])) : [])));
 export const progress = (() => {
 	const counts = { full: 0, assumed: 0, partial: 0, unproven: 0 };
 	let total = 0;
-	for (const cell of shown) {
+	for (const cell of primitives) {
 		if (cell.kind === "untimed" || cell.kind === "refused") continue;
 		total++;
 		if (cell.kind === "full") counts.full++;
@@ -123,6 +134,7 @@ export const progress = (() => {
 		kind,
 		glyph: kind === "unproven" ? "" : marks[kind].glyph,
 		label: statusLabels[kind],
+		note: statusNotes[kind],
 		count: counts[kind],
 		percentage: percentage(counts[kind]),
 	}));
@@ -161,7 +173,7 @@ export const hostHeading = (h: Host) => `${h.name}: ${h.cpu}, ${osName[h.os]}`;
 // The page's prose, which its HTML and its Markdown twin both say.
 export const title = "Coverage";
 export const intro = [
-	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. Read [Rind’s foundations](/foundations).`,
+	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. See [what Rind’s proofs rest on](/rigor#foundations).`,
 	rule,
 	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
 ];

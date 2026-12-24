@@ -1,10 +1,12 @@
 module
+public import Rind.RsaCrt
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaKey
 public import Rind.X86_64.CtEqual
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
+-- BEGIN x86_64
 /-!
 # RSA private key loading on x86_64
 
@@ -24,6 +26,8 @@ its Montgomery constants against `CrtTable`, as `IfmaCrtInv` states.
 `RsaPrivateKey::new` accepts exactly `PrivKeyOk`. Each prime sets its own width for checking
 its exponent. The CRT then uses the wider width, even for unequal primes.
 -/
+-- END x86_64
+-- aarch64: /-! RSA private key loading on aarch64. The constructor checks the CRT relations and prepares the Montgomery constants. -/
 
 namespace rind.x86_64
 
@@ -1571,6 +1575,7 @@ theorem contains_usize (lo hi x : Usize) :
   by_cases h1 : lo.val ≤ x.val <;>
     simp [core.ops.range.RangeInclusive.contains, core.cmp.impls.PartialOrdUsize.le, liftFun2, h1]
 
+-- BEGIN x86_64
 /-! ## `IfmaCrt::new`: pyca/verified-garbage's CRT values -/
 
 /-- `from_words` holds `words`, at most `N` of them, as a clean value of
@@ -1843,6 +1848,7 @@ theorem ifma_crt_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
   rw [hcw]
   exact ⟨⟨t, ho⟩, hw, rfl, hnl', hpre, hp, hq', hvg⟩
 
+-- END x86_64
 /-! ## The rest of `RsaPrivateKey::new` -/
 
 theorem secret_from {N : Usize} (pi : low.posint.PosInt N) :
@@ -1906,14 +1912,6 @@ theorem keyWords_bounds (P Q pw qw : Nat) (hpw : pw = (P.size + 64 - 1) / 64) (h
   unfold keyWords
   refine ⟨?_, ?_, ?_, fun h => ⟨?_, ?_⟩, fun h => ⟨?_, ?_⟩⟩ <;> omega
 
-/-- RFC 8017's relations between a private key's components, which
-`RsaPrivateKey::new` checks: `n = p·q`; `dP` is `d mod (p - 1)` and inverts
-`e` modulo `p - 1`, and `dQ` the same for `q`; and `qInv` is below `p` and
-inverts `q` modulo `p`. -/
-def CrtRelations (N P Q D DP DQ QINV E : Nat) : Prop :=
-  N = P * Q ∧ DP = D % (P - 1) ∧ DP * E % (P - 1) = 1 ∧ DQ = D % (Q - 1) ∧ DQ * E % (Q - 1) = 1 ∧
-    QINV < P ∧ QINV * Q % P = 1
-
 /-- Exactly the numbers RSA private key loading accepts. The lower bound on
 `p` is in whole bytes (128), and `q` need only exceed one. Neither primality
 nor equal widths are checked. -/
@@ -1959,12 +1957,17 @@ def PrivKeyLoaded (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (
 /-- `RsaPrivateKey::new` returns a key holding its inputs exactly when
 they meet `PrivKeyOk`, and otherwise returns an error. -/
 theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hifma : IfmaCheckReturns)
+-- END x86_64
     (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
     (hpu : p.used.val ≤ 64) (hqu : q.used.val ≤ 64) (hdpu : dp.used.val ≤ 64) (hdqu : dq.used.val ≤ 64)
     (hiu : iqmp.used.val ≤ 64) (hdu : d.used.val ≤ 128) (hnu : n.used.val ≤ 128)
     (hpc : Clean p) (hqc : Clean q) (hdpc : Clean dp) (hdqc : Clean dq) (hic : Clean iqmp)
+-- BEGIN x86_64
     (hP : MontProducts (keyWords (wordsNat (lowWords p p.used)) (wordsNat (lowWords q q.used)))) :
+-- END x86_64
+-- aarch64:     :
     mid.rsa_priv.RsaPrivateKey.new p q d dp dq iqmp n e ⦃ r => match r with
       | .Ok key => PrivKeyLoaded p q dp dq iqmp d n e key
       | .Err _ => ¬ PrivKeyOk (wordsNat (lowWords n n.used)) (wordsNat (lowWords p p.used))
@@ -2162,7 +2165,10 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   have hk64 : p3.used.val ≤ (64#usize : Usize).val := by rw [hp3u, h64]; exact hK64
   have hq3u' : q3.used.val = p3.used.val := by rw [hq3u]
   have hq3k : q3.used.val ≤ (64#usize : Usize).val := by rw [hq3u']; exact hk64
+-- BEGIN x86_64
   have hP' : MontProducts p3.used.val := by rw [hp3u]; exact hP
+-- END x86_64
+-- aarch64:   have hP' := mont_products p3.used.val
   step with montifier_spec p3 hk64 (by rw [hp3v]; exact hPo) as ⟨pm, hpmu, hpmv⟩
   step with montifier_spec q3 hq3k (by rw [hq3u, hq3v]; exact hQo) as ⟨qm, hqmu, hqmv⟩
   rw [hq3u, hq3v] at hqmv
@@ -2270,6 +2276,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     have := Nat.size_le.mpr (wordsNat_lt' (lowWords d d.used))
     rw [lowWords_length _ (by rw [h128]; exact hdu)] at this
     omega
+-- BEGIN x86_64
   have hvnk : val.wU.val ≤ 128 := hpub.2.1
   step with n_words_spec val hvnk as ⟨s, hsv⟩
   step with montifier_words_spec val hvnk as ⟨s1, hs1v⟩
@@ -2291,22 +2298,131 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     (by rw [hsv]; exact hpub.2.2.1)
     (by rw [hsl, hsv]; exact hpub.2.2.2.2.2.2.2.2.2.1)
     (by rw [hsv, hs2v, hs3v, hp3v, hq3v, hvn]; exact hn) hqpl hml as ⟨ic, hic⟩
+-- END x86_64
+-- aarch64:   simp only [WP.spec_ok]
   dsimp only [PrivKeyLoaded, PrivKeyInv]
   refine ⟨⟨hpub, hq3u, hk64, by rw [hp3u]; omega, by rw [hp3v]; exact hPo, by rw [hq3v]; exact hQo,
     by rw [hp3v]; omega, by rw [hq3v]; omega, by rw [hvn, hp3v, hq3v]; exact hn.symm, hp0,
     by rw [hq3v]; exact hq0, by rw [hpmv, hp3v], by rw [hq3v]; exact hqmv, by rw [hdp1u]; omega, by rw [hdq1u]; omega,
-    by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v], ?_⟩,
+-- BEGIN x86_64
+    by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v],
+    ⟨by rw [hdp1u, hp3u]; omega, clean_lowWords hdp1c (by rw [hdp1u, h64]; omega) (by rw [hdp1u, hp3u]; omega)⟩,
+    ⟨by rw [hdq1u, hp3u]; omega, clean_lowWords hdq1c (by rw [hdq1u, h64]; omega) (by rw [hdq1u, hp3u]; omega)⟩, ?_⟩,
+-- END x86_64
+-- aarch64:     by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v]⟩,
     hvn, hve, hp3u, hp3v, hq3v, rfl, hDP1, hDQ1, hIQK,
     ⟨hpublic, hmin, hPo, hQo, hPs1, hq2', hPs2, hQs2, hds,
       hn.symm, h9a.symm, by rw [← h9a]; exact h9b, h10a.symm, by rw [← h10a]; exact h10b, hlt, hinv⟩⟩
+-- BEGIN x86_64
   -- pyca/verified-garbage's CRT values, where `IfmaCrt::new` set them up.
   dsimp only [IfmaCrtInv]
   rcases hic with hw0 | ⟨hck, hw3, hwp, hnw, hpre, hpp, hqq, hvg⟩
   · exact Or.inl ⟨hw0.1, by rw [hs2l, hsl] at hw0; exact hw0.2⟩
   rw [hsv, hs2v, hs3v] at hvg
   refine Or.inr ⟨UScalar.eq_of_val_eq (by rw [hwp, hs2l]), hck, hw3, by rw [← hsl, hnw], by rw [hpre, hsv],
-    by rw [hpp, hs2v], by rw [hqq, hs3v], ?_, ?_, hvg⟩
-  · exact clean_lowWords hdp1c (by rw [hdp1u, h64]; omega) (by rw [hdp1u, hp3u]; omega)
-  · exact clean_lowWords hdq1c (by rw [hdq1u, h64]; omega) (by rw [hdq1u, hp3u]; omega)
+    by rw [hpp, hs2v], by rw [hqq, hs3v], hvg⟩
+
+-- END x86_64
+
+/-! ## Reading private components -/
+
+/-- A nonzero byte makes the big-endian value positive. -/
+theorem beNat_pos (l : List U8) (h : ∃ x ∈ l, x ≠ 0#u8) : 0 < beNat l := by
+  induction l with
+  | nil => simp at h
+  | cons a t ih =>
+    rw [show a :: t = [a] ++ t from rfl, beNat_append]
+    by_cases ha : a = 0#u8
+    · have : ∃ x ∈ t, x ≠ 0#u8 := by
+        obtain ⟨x, hx, hx0⟩ := h
+        simp at hx; rcases hx with rfl | hx
+        · exact absurd ha hx0
+        · exact ⟨x, hx, hx0⟩
+      have := ih this; positivity
+    · have : 0 < a.val := by
+        rcases Nat.eq_zero_or_pos a.val with h0 | h0
+        · exact absurd (by simpa [UScalar.eq_equiv] using h0) ha
+        · exact h0
+      have : beNat [a] = a.val := by simp [beNat, leNat]
+      have : 0 < 256 ^ t.length := by positivity
+      nlinarith
+
+/-- `from_secret_bytes`'s check of the bytes beyond its width: whether those
+read so far are all zero. -/
+theorem from_secret_bytes_loop0_spec (bytes : Slice U8) (iter : core.ops.range.Range Usize)
+    (hend : iter.end.val ≤ bytes.length) (hstart : iter.start.val ≤ iter.end.val) (high : U8)
+    (hhigh : high.val = 0 ↔ ∀ x ∈ bytes.val.take iter.start.val, x = 0#u8) :
+    low.posint.PosInt.from_secret_bytes_loop0 iter bytes high ⦃ a =>
+      a.val = 0 ↔ ∀ x ∈ bytes.val.take iter.end.val, x = 0#u8 ⦄ := by
+  unfold low.posint.PosInt.from_secret_bytes_loop0
+  apply loop.spec_decr_nat (fun x => x.1.end.val - x.1.start.val)
+    (fun x : core.ops.range.Range Usize × U8 => x.1.end = iter.end ∧ x.1.start.val ≤ x.1.end.val ∧
+      (x.2.val = 0 ↔ ∀ y ∈ bytes.val.take x.1.start.val, y = 0#u8))
+  · rintro ⟨it, a⟩ ⟨he, hs, ha⟩
+    simp only at he hs ha
+    have h2 : it.end.val = iter.end.val := by rw [he]
+    have hbL : bytes.length = bytes.val.length := rfl
+    unfold low.posint.PosInt.from_secret_bytes_loop0.body
+    step as ⟨o, iter1, ho, hend1⟩
+    cases o with
+    | none =>
+      have : it.start.val = iter.end.val := by
+        split at ho
+        · simp at ho
+        · omega
+      simp only [WP.spec_ok]
+      rw [ha, this]
+    | some i =>
+      have hlt : it.start.val < it.end.val := by
+        by_contra hc; simp [hc] at ho
+      simp only [hlt, ↓reduceIte, Option.some.injEq] at ho
+      obtain ⟨rfl, hst⟩ := ho
+      have h3 : iter1.end.val = it.end.val := by rw [hend1]
+      step as ⟨b, hb⟩
+      step as ⟨a1, ha1⟩
+      refine ⟨by rw [hend1, he], by omega, ?_, by omega⟩
+      rw [ha1, UScalar.val_or, Nat.or_eq_zero_iff, ha, hst, List.take_add_one,
+        List.getElem?_eq_getElem (by omega)]
+      simp only [Option.toList_some, List.mem_append, List.mem_singleton]
+      constructor
+      · rintro ⟨h1, h2⟩ y (hy | rfl)
+        · exact h1 y hy
+        · rw [← hb]; simpa [UScalar.eq_equiv] using h2
+      · intro h
+        refine ⟨fun y hy => h y (Or.inl hy), ?_⟩
+        have := h _ (Or.inr rfl)
+        rw [← hb] at this
+        simpa [UScalar.eq_equiv] using this
+  · exact ⟨rfl, hstart, hhigh⟩
+
+/-- A private key's modulus. -/
+abbrev keyN (key : mid.rsa_priv.RsaPrivateKey) : Nat := wordsNat (lowWords key.public.nInt key.public.nInt.used)
+
+/-! ## The signing key's public key and width -/
+
+/-- A private key's public key is a copy of its own. -/
+theorem priv_public_key_spec (key : mid.rsa_priv.RsaPrivateKey) :
+    mid.rsa_priv.RsaPrivateKey.public_key key ⦃ vk => vk = key.public ⦄ := by
+  unfold mid.rsa_priv.RsaPrivateKey.public_key mid.rsa_pub.RsaPublicKey.Insts.CoreCloneClone.clone
+  step*
+  subst a_post
+  simp [core.clone.impls.CloneUsize.clone, core.clone.impls.CloneU64.clone, lift, WP.spec_ok]
+
+/-- A signing key's public key is its own. -/
+theorem signing_public_key_spec (hrun : Runs) (key : high.rsa.SigningKey) :
+    high.rsa.SigningKey.public_key key ⦃ vk => vk = key.public ⦄ := by
+  unfold high.rsa.SigningKey.public_key
+  step with new_public_spec hrun
+  step with priv_public_key_spec key as ⟨vk, hvk⟩
+  exact hvk
+
+/-- A signing key's modulus's length in bytes. -/
+theorem signing_modulus_len_bytes_spec (hrun : Runs) (key : high.rsa.SigningKey) (hinv : PubKeyInv key.public) :
+    high.rsa.SigningKey.modulus_len_bytes key ⦃ k => k.val = octetLen (keyN key) ⦄ := by
+  unfold high.rsa.SigningKey.modulus_len_bytes
+  step with new_public_spec hrun
+  step with priv_public_key_spec key as ⟨vk, hvk⟩
+  subst hvk
+  exact modulus_len_bytes_spec key.public hinv
 
 end rind.x86_64

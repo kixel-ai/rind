@@ -33,7 +33,7 @@ changed=$(sh/changed.sh "$base")
 # The crates that reach crates.io, which each sit in a directory of their name:
 # `publish = false` gives the others an empty `publish` list.
 metadata=$(cargo metadata --format-version 1 --no-deps --locked)
-published=$(jq -r '.packages[] | select(.publish == null) | .name' <<<"$metadata")
+published=$(jq -r '.packages[] | select(.publish == null or .publish == ["crates-io"]) | .name' <<<"$metadata")
 adapters=$(sh/adapter-versions.sh --list)
 
 subjects=$(git log --format=%s "$base..HEAD"; printf '%s\n' "${PR_TITLE:-}")

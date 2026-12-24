@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
-for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm curve25519-dalek; do
+for name in aws-lc aws-lc-verification boringssl openssl hacl-star rattle verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm curve25519-dalek; do
     admin/upstream "$name"
 done
 
@@ -44,7 +44,8 @@ quotes=$(mktemp -d .tmp/proof-quotes.XXXXXX)
 trap 'rm -rf "$quotes"' EXIT
 admin/import-proof-quotes --output-dir "$quotes" hacl-star "$upstream/hacl-star"
 admin/import-proof-quotes --output-dir "$quotes" aws-lc-verification "$upstream/aws-lc-verification"
-for name in hacl-star aws-lc-verification; do
+admin/import-proof-quotes --output-dir "$quotes" rattle "$upstream/rattle"
+for name in hacl-star aws-lc-verification rattle; do
     rm -rf "proofs/upstream-statements/$name"
     mv "$quotes/$name" proofs/upstream-statements/
 done
@@ -58,6 +59,13 @@ admin/import-aws-lc "$upstream/aws-lc"
 # AVX2 and SSE4.1, and their Lean programs, from the text the importer just
 # wrote.
 admin/chacha20poly1305-x86/generate
+# Keep the per-limb proofs in sync with the registered ISA program.
+rsaz=(proofs/Rind/X86_64/RsazMul{Lanes,Limb0,Limb1,Limb2,Limb3,Round,Tail}.lean)
+rm -f "${rsaz[@]}"
+admin/gen-rsaz-mul/generate
+sqr=(proofs/Rind/X86_64/RsazSqr{Grande,Body,Entry,Pass0,Pass1,Pass2,Pass3,Steps,RedHead,RedBody,RedTail,RedVal,RedBounds}.lean)
+rm -f "${sqr[@]}"
+admin/gen-rsaz-sqr/generate
 admin/import-boringssl "$upstream/boringssl"
 # rind's structured copies of BoringSSL's x86_64 AVX2 and AVX-512 AES-GCM update
 # kernels and their Lean programs, from the text the importer just wrote.
@@ -79,9 +87,10 @@ admin/p256-precomp
 admin/p384-precomp
 admin/p521-precomp
 
-generated=(rind/src proofs/verified-garbage/RindIsa/X86_64/MulP521.lean
+generated=(rind/src "${rsaz[@]}" "${sqr[@]}" proofs/verified-garbage/RindIsa/X86_64/MulP521.lean
     proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean
     proofs/upstream-statements/hacl-star proofs/upstream-statements/aws-lc-verification
+    proofs/upstream-statements/rattle proofs/Rind/X86_64/Rattle.lean
     proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx512.lean
     proofs/verified-garbage/AvxIfma/Plan.lean)
 if [[ -n "$(git status --porcelain -- "${generated[@]}")" ]]; then

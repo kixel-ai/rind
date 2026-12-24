@@ -171,8 +171,9 @@ theorem sha512_after (st : mid.sha2.Sha512State) (B m : List U8)
   rw [hh, hn, ← rind.spec.compress_append _ _ _ (by omega), ← rind.spec.pad_append _ _ (by omega)]
   rfl
 
-theorem map_mk_bv (l : List U8) : (bv l).map (fun b => (⟨b⟩ : U8)) = l := by
-  simp [bv, List.map_map, Function.comp_def]
+theorem bv_sha512 (p : List U8) :
+    bv (rind.spec.sha512 p) = rind.spec.slhdsa.sha512 (bv p) :=
+  rind.spec.sha512_bv p
 
 /-- `out[..n]` after `sha2_one`'s SHA-256 tail: the first `n` bytes of
 SHA-256 of `B || buffer[..total]`, where `B` is what `st` has absorbed. -/
@@ -194,7 +195,8 @@ private theorem sha256_tail (hb : Sha256Blocks) (st : mid.sha2.Sha256State) (B :
         (rind.spec.sha256.hash (bv (B ++ buffer.val.slice 0 total.val))).take n.val ⦄ := by
   step as ⟨s5, back2, hs5, hsl5, hback2⟩
   step as ⟨s6, hs6, hsl6⟩
-  step with sha256_finish_with_spec hb B st s6 hs (by rw [hB, hsl6]; scalar_tac) as ⟨a1, ha1⟩
+  step with sha256_finish_with_spec hb B st s6 hs /- armv7: (by rw [hsl6]; show total.val < _; omega) -/
+    (by rw [hB, hsl6]; scalar_tac) as ⟨a1, ha1⟩
   step as ⟨s7, hs7, hsl7⟩
   step with core.slice.Slice.copy_from_slice.step_spec _ s5 s7 (by rw [hsl5, hsl7]) as ⟨s8, hs8⟩
   subst s8
@@ -207,7 +209,7 @@ private theorem sha256_tail (hb : Sha256Blocks) (st : mid.sha2.Sha256State) (B :
 private theorem sha512_tail (h512 : RunsSha512) (st : mid.sha2.Sha512State) (B : List U8)
     (hs : Sha512Absorbed rind.spec.sha512Iv B st) (hB : B.length = 128) (n total CAP : Usize)
     (hn : n.val ≤ 32) (buffer : Std.Array U8 CAP) (htot : total.val ≤ CAP.val)
-    (out : Std.Array U8 32#usize) :
+    /- armv7: (hcap : CAP.val ≤ 2166) -/ (out : Std.Array U8 32#usize) :
     (do
       let (s5, index_mut_back2) ← core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice U8)) out { «end» := n }
@@ -221,16 +223,14 @@ private theorem sha512_tail (h512 : RunsSha512) (st : mid.sha2.Sha512State) (B :
       nodeBytes n.val out' = (sha512 (bv (B ++ buffer.val.slice 0 total.val))).take n.val ⦄ := by
   step as ⟨s5, back2, hs5, hsl5, hback2⟩
   step as ⟨s6, hs6, hsl6⟩
-  step with finish_with_spec h512 st s6 as ⟨a1, ha1⟩
+  step with finish_with_spec h512 st s6 /- armv7: (by rw [hsl6]; show total.val < _; omega) -/ as ⟨a1, ha1⟩
   step as ⟨s7, hs7, hsl7⟩
   step with core.slice.Slice.copy_from_slice.step_spec _ s5 s7 (by rw [hsl5, hsl7]) as ⟨s8, hs8⟩
   subst s8
   have ha1l : n.val ≤ a1.val.length := by rw [a1.property]; simp; omega
   have hv := nodeBytes_copy n.val hn out (back2 s7) a1.val ha1l
     (by rw [hback2, hs7, Array.val_to_slice])
-  rw [hv, ha1, sha512_after _ _ _ hs hB, hs6,
-    Array.val_to_slice, rind.spec.slhdsa.sha512, map_mk_bv]
-  rfl
+  rw [hv, ha1, sha512_after _ _ _ hs hB, hs6, Array.val_to_slice, bv_sha512]
 
 /-- One input's `F`, `H`, or `T_l` under SHA-2, from the hasher's states. -/
 theorem sha2_one_spec (hb : Sha256Blocks) (h512 : RunsSha512) {X PK SK : Type}
@@ -273,7 +273,7 @@ theorem sha2_one_spec (hb : Sha256Blocks) (h512 : RunsSha512) {X PK SK : Type}
     · rename_i hlt
       have hlt' : P.n < input.length := by rw [← hn, ← hil]; scalar_tac
       apply WP.spec_mono (sha512_tail h512 hasher.sha512 _ (hk.sha512 hfam h24')
-        (by simp [seedBlock]; omega) n total CAP hn32' (back1 input) htot out)
+        (by simp [seedBlock]; omega) n total CAP hn32' (back1 input) htot /- armv7: hCAP -/ out)
       intro out' h'
       rw [← hn, h', hn, hbuf, Th_long P _ _ _ (by omega)]
       simp only [T, hfam, hc, bv, List.map_append] at hmsg ⊢
@@ -451,13 +451,14 @@ theorem new_spec (hb : Sha256Blocks) (h512 : RunsSha512) {X PK SK : Type}
       simp only [List.slice, List.drop_zero, Nat.sub_zero]
       exact take_pad pk_seed.val P.n 128 64 hpk (by norm_num) (by omega)
     step with sha256_update_blocks_spec hb [] ss s13 hss (by rw [hsl13'])
+      /- armv7: (by rw [hsl13']; decide) -/
       (by rw [List.length_nil, hsl13']; scalar_tac) as ⟨ss2, hss2⟩
     split
     · rename_i h24
       step as ⟨s14, hs14⟩
       step with sha512_update_blocks_spec h512 rind.spec.sha512Iv [] ss1 s14
         ⟨by rw [hss1h]; simp, by simp [hss1n]⟩
-        (by simp [hs14]) (by simp [hs14]) as ⟨ss3, hss3⟩
+        (by simp [hs14]) (by simp [hs14]) /- armv7: (by simp [hs14]) -/ as ⟨ss3, hss3⟩
       rw [hback, hback2]
       refine ⟨hpk'.1, hsk'.1, ⟨fun _ => by simpa [h64] using hss2, fun _ _ => ?_⟩⟩
       have : s14.val = seedBlock P.n 128

@@ -51,13 +51,13 @@ def MontResult (x y m r : List U64) : Prop :=
   r.length = m.length ∧ wordsNat r < wordsNat m ∧
     wordsNat r * 2 ^ (64 * m.length) % wordsNat m = wordsNat x * wordsNat y % wordsNat m
 
-/-- What a Montgomery product takes: `x` and `y` below the odd `m`, all as
+/-- What a Montgomery product takes: `x` below the odd `m`, `y` any value as
 wide, of at least two words and fewer than `2^29`, which every routine
 takes and RSA's key sizes keep, and `n0`, which is `-m⁻¹ mod 2^64`. -/
 def MontArgs (x y m : List U64) (n0 : U64) : Prop :=
   x.length = m.length ∧ y.length = m.length ∧ 2 ≤ m.length ∧ m.length < 2 ^ 29 ∧
     wordsNat m % 2 = 1 ∧ (wordsNat m * n0.val + 1) % 2 ^ 64 = 0 ∧
-    wordsNat x < wordsNat m ∧ wordsNat y < wordsNat m
+    wordsNat x < wordsNat m
 
 /-- rind's Montgomery multiplication and squaring at width `k` return their
 results. -/
@@ -67,7 +67,8 @@ def MontProducts (k : Nat) : Prop :=
   (∀ z x m : Slice U64, ∀ n0 : U64, m.length = k → z.length = k → MontArgs x.val x.val m.val n0 →
     low.x86_64.mont.mont_sqr z x m n0 ⦃ r => MontResult x.val x.val m.val r.val ⦄)
 
-private theorem lowWordInverse {n w : Nat} (h : (n * w + 1) % 2 ^ 64 = 0) :
+/-- The inverse relation also holds for the one word read by the assembly. -/
+theorem lowWordInverse {n w : Nat} (h : (n * w + 1) % 2 ^ 64 = 0) :
     ((n % 2 ^ 64) * w + 1) % 2 ^ 64 = 0 := by
   rw [← h]
   exact (Nat.mod_modEq n (2 ^ 64)).mul_right w |>.add_right 1
@@ -76,7 +77,7 @@ private theorem lowWordInverse {n w : Nat} (h : (n * w + 1) % 2 ^ 64 = 0) :
 theorem nohw_spec (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
     (hargs : MontArgs x.val y.val m.val n0) :
     low.x86_64.mont.nohw z x y m n0 ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
-  obtain ⟨hx, hy, hk2, hbig, -, hn0, hxm, -⟩ := hargs
+  obtain ⟨hx, hy, hk2, hbig, -, hn0, hxm⟩ := hargs
   simpa [low.x86_64.mont.nohw, MontResult, hz, hx, hy, hk2, Slice.length] using
     nohw_spec_generated z x y m n0 hz hx hy hk2 (lt_trans hbig (by norm_num)) (lowWordInverse hn0) hxm
 
@@ -142,7 +143,7 @@ theorem mul4x_result (z x y m : Slice U64) (n0 : U64) (adx : Option low.x86_64.c
     (hlinux : adx.isSome → LinuxBuild) (hz : z.length = m.length) (h8 : 8 ≤ m.length) (h4 : m.length % 4 = 0)
     (hargs : MontArgs x.val y.val m.val n0) :
     low.x86_64.mont.mul4x z x y m n0 adx ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
-  obtain ⟨hx, hy, -, hbig, -, hn0, hxm, -⟩ := hargs
+  obtain ⟨hx, hy, -, hbig, -, hn0, hxm⟩ := hargs
   cases adx with
   | none => exact mul4x_spec z x y m n0 hz hx hy h8 h4 (lt_trans hbig (by norm_num)) hn0 hxm
   | some t => exact mulx4x_spec z x y m n0 t (hlinux rfl) hz hx hy h8 h4 hbig hn0 hxm
@@ -208,7 +209,7 @@ theorem sqr8x_result (z x m : Slice U64) (n0 : U64) (adx : Option low.x86_64.cpu
     (hz : z.length = m.length) (h8 : 8 ≤ m.length) (h8m : m.length % 8 = 0)
     (hargs : MontArgs x.val x.val m.val n0) :
     low.x86_64.mont.sqr8x z x m n0 adx ⦃ r => MontResult x.val x.val m.val r.val ⦄ := by
-  obtain ⟨hx, -, -, hbig, -, hn0, hxm, -⟩ := id hargs
+  obtain ⟨hx, -, -, hbig, -, hn0, hxm⟩ := id hargs
   cases adx with
   | none => exact sqr8x_spec z x m n0 hz hx h8 h8m hbig hn0 hxm
   | some t => exact sqrx8x_spec z x m n0 t hz hx h8 h8m hbig hn0 hxm
@@ -220,8 +221,7 @@ theorem redc_8n_spec (z product m : Slice U64) (n0 : U64) (x y : List U64)
     (hp : product.length = 2 * m.length) (h8 : m.length % 8 = 0)
     (hprod : wordsNat product.val = wordsNat x * wordsNat y) :
     low.x86_64.mont.redc_8n z product m n0 ⦃ r => MontResult x y m.val r.1.val ⦄ := by
-  obtain ⟨hx, hy, hk2, -, hodd, hn0, hxm, hym⟩ := hargs
-  have hmR : wordsNat m.val < 2 ^ (64 * m.length) := wordsNat_lt' m.val
+  obtain ⟨hx, hy, hk2, -, hodd, hn0, hxm⟩ := hargs
   unfold low.x86_64.mont.redc_8n
   step with bignum_emontredc_8n_spec product m n0 hp h8 as ⟨c, p1, hl1, heq⟩
   have heq := heq hn0
@@ -229,6 +229,7 @@ theorem redc_8n_spec (z product m : Slice U64) (n0 : U64) (x y : List U64)
   set R := 2 ^ (64 * k)
   set q := wordsNat (p1.val.take k)
   set h := wordsNat (p1.val.drop k)
+  have hmR : wordsNat m.val < R := wordsNat_lt' m.val
   have hqR : q < R := by
     have := wordsNat_lt' (p1.val.take k)
     simp only [List.length_take] at this
@@ -239,9 +240,13 @@ theorem redc_8n_spec (z product m : Slice U64) (n0 : U64) (x y : List U64)
     simp only [List.length_drop] at this
     calc h < 2 ^ (64 * (p1.val.length - k)) := this
       _ ≤ R := Nat.pow_le_pow_right (by norm_num) (by simp [Slice.length] at hl1 hp ⊢; omega)
-  have hxy : wordsNat x * wordsNat y < wordsNat m.val * wordsNat m.val :=
-    Nat.mul_lt_mul'' hxm hym
-  have hT : R * c.val + h < 2 * wordsNat m.val := redc_lt hmR hqR (by rw [hprod]; exact hxy) heq
+  have hyR : wordsNat y < R := by
+    have := wordsNat_lt' y
+    rw [hy] at this
+    exact this
+  have hxy : wordsNat x * wordsNat y < wordsNat m.val * R :=
+    Nat.mul_lt_mul'' hxm hyR
+  have hT : R * c.val + h < 2 * wordsNat m.val := redc_lt hqR (by rw [hprod]; exact hxy) heq
   have hmod : (R * c.val + h) * R % wordsNat m.val = wordsNat x * wordsNat y % wordsNat m.val := by
     rw [redc_mod heq, hprod]
   step*

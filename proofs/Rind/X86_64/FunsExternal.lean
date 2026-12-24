@@ -2,18 +2,17 @@ module
 public import Aeneas
 public import VerifiedGarbage.TCB.Mem
 public import Rind.Hide
-public import Rind.CoreLittleEndian
+public import Rind.Spec
 public import Rind.X86_64.DerLink
+public import Rind.X86_64.KeccakLanesExternal
 public import Rind.X86_64.MlKem.TypesExternal
-public import Rind.X86_64.PointSelectModel
+public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the x86_64 translation leaves opaque, beside those
-`Rind.X86_64.PointSelectModel` model, and the
-eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
+The rind functions the x86_64 translation leaves opaque. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 and `Rind.X86_64.VgChaCha20` state for s2n-bignum's, aws-lc's, Vale's, and
@@ -23,6 +22,11 @@ takes as a hypothesis.
 -/
 
 namespace rind.x86_64
+
+/-- Private SysV kernel and its slice length check. The linked call
+requires a successful AVX2 check and the exact table dimensions. -/
+opaque low.x86_64.bignum_copy_row_from_table_avx2.copy_row
+    (z table : Slice Std.U64) (height idx : Std.U64) (token : low.x86_64.cpu.HaveAvx2) : Result (Slice Std.U64)
 
 /-- Whether rind's modeled build targets `x86_64-unknown-linux-gnu`, whose
 assembly objects `admin/prove` checks. This is a build fact. -/
@@ -138,35 +142,38 @@ opaque low.x86_64.sha512.compress_avx
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
-/-- The two function pointers in the quoted HMAC dispatcher share the CPU check. -/
-opaque low.x86_64.hmac_vg.available : Bool
+/-! HMAC-SHA-384's and HMAC-SHA-512's key setup. The two raw calls are opaque,
+and `Rind.X86_64.VgHmac` quotes them. The CPU check returns one of two options,
+which no proof tells apart. `admin/prove` fails unless this quote is still that
+Rust:
 
-abbrev HmacPads := Array Std.U64 8#usize × Array Std.U64 8#usize
+```rust
+impl HaveFp16ForVgHmac {
+    pub(crate) fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
+        has(AVX | AVX2 | BMI1 | BMI2 | AVX512F | AVX512VL | AVX512FP16).then_some(Self(()))
+    }
+}
 
-/-- Both output buffers in the memory after the assembly call. -/
-structure HmacStates where
-  inner : VG.Addr
-  outer : VG.Addr
-  mem : VG.Mem
+```
+-/
 
-opaque low.x86_64.hmac_vg.init384 : Slice Std.U8 → Result HmacStates
-opaque low.x86_64.hmac_vg.init512 : Slice Std.U8 → Result HmacStates
+/-- VG's streaming state in 64-byte rows: the hash value, then a buffer. -/
+abbrev HmacState := Array (Array Std.U64 8#usize) 3#usize
 
-/-- hash_value reads the first eight little-endian words of the 192-byte state. -/
-def low.x86_64.hmac_vg.hashValue (m : VG.Mem) (p : VG.Addr) : Array Std.U64 8#usize :=
-  Std.Array.from (List.ofFn fun j : Fin 8 => (⟨m.readW (p + BitVec.ofNat 64 (8 * j.val)) 64⟩ : Std.U64))
-    (by simp)
+opaque low.x86_64.hmac_vg.init384 : low.x86_64.cpu.HaveFp16ForVgHmac → HmacState → HmacState →
+  Slice Std.U8 → Result (HmacState × HmacState)
+opaque low.x86_64.hmac_vg.init512 : low.x86_64.cpu.HaveFp16ForVgHmac → HmacState → HmacState →
+  Slice Std.U8 → Result (HmacState × HmacState)
 
-def low.x86_64.hmac_vg.run (init : Slice Std.U8 → Result HmacStates) (key : Slice Std.U8) :
-    Result (Option HmacPads) :=
-  if low.x86_64.hmac_vg.available then do
-    let states ← init key
-    ok (some (low.x86_64.hmac_vg.hashValue states.mem states.inner,
-      low.x86_64.hmac_vg.hashValue states.mem states.outer))
-  else ok none
+opaque hmacVgCpu : Option low.x86_64.cpu.HaveFp16ForVgHmac
 
-def low.x86_64.hmac_vg.sha384 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init384
-def low.x86_64.hmac_vg.sha512 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init512
+/-- The check gives a token exactly when the features are available. -/
+def low.x86_64.cpu.HaveFp16ForVgHmac.check : Result (Option low.x86_64.cpu.HaveFp16ForVgHmac) :=
+  ok hmacVgCpu
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
 assembly `Rind.X86_64.CompareAsm` proves in Lean. -/
@@ -181,29 +188,6 @@ opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.
   T → Result T
 
 opaque low.x86_64.cpu.HaveAvx512Vl.check : Result (Option low.x86_64.cpu.HaveAvx512Vl)
-
-/-! The eight-way AVX-512 Keccak-f's store of one vector to a state's lanes,
-which goes through a raw pointer, modelled by hand. `admin/prove` fails unless
-this quote is still that Rust:
-
-```rust
-fn set_row(s: &mut [u64; 25], i: usize, v: __m512i) {
-    // SAFETY: the eight lanes are 64 bytes, exactly the width of one `__m512i`.
-    unsafe { _mm512_storeu_si512(s[i..i + 8].as_mut_ptr().cast(), v) }
-}
-
-```
-
-The slice `s[i..i + 8]` panics unless `i + 8 ≤ 25`, and an unaligned store
-writes `v`'s 64-bit elements to it in order, element 0 first. -/
-
-/-- `set_row`: lanes `i` to `i + 7` of `s` replaced by `v`'s elements. -/
-def low.x86_64.sha3_keccak8_f1600.set_row (s : Array Std.U64 25#usize) (i : Std.Usize)
-    (v : core.core_arch.x86.__m512i) : Result (Array Std.U64 25#usize) :=
-  if h : i.val + 8 ≤ 25 then
-    ok (Array.make 25#usize (s.val.take i.val ++ (List.range 8).map (fun k => ⟨rind.simd.lane64x8 v k⟩) ++
-      s.val.drop (i.val + 8)) (by simp; omega))
-  else fail .panic
 
 /-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
 
@@ -259,8 +243,7 @@ opaque low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt
     Result (Array Std.U64 4#usize)
 
 /-! s2n-bignum's Edwards point routines, which Ed25519 verification's
-multi-scalar multiplication runs, and that multiplication's AVX2 port, which
-`Rind.X86_64.Ed25519Avx2Msm` proves. -/
+multi-scalar multiplication runs. -/
 
 opaque low.x86_64.edwards25519_epadd.edwards25519_epadd
   :
@@ -368,32 +351,8 @@ opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cp
 
 opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
 
-/-! The table selects, over `Rind.X86_64.PointSelectModel`'s model of
-`select_avx2` and `select_sse2`, which quotes them. -/
-
-/-- `bignum_aff_point_select_p256`. -/
-def low.x86_64.bignum_point_select.bignum_aff_point_select_p256 (z : Array Std.U64 8#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 8#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 8#usize 2 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 8#usize 4 z table index
-
-/-- `bignum_aff_point_select_p384`. -/
-def low.x86_64.bignum_point_select.bignum_aff_point_select_p384 (z : Array Std.U64 12#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 12#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 12#usize 3 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 12#usize 6 z table index
-
-/-- `bignum_aff_point_select_p521`. -/
-def low.x86_64.bignum_point_select.bignum_aff_point_select_p521 (z : Array Std.U64 18#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 18#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 18#usize 4 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 18#usize 9 z table index
+opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
 
@@ -807,35 +766,5 @@ opaque low.x86_64.p521_jmixadd.p521_jmixadd :
 
 opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
-
-/-! Ed25519's AVX2 multiplication's reinterpretations of eight 32-bit lanes as
-a vector and back, `core::mem::transmute`s Aeneas cannot translate. `admin/prove`
-fails unless this quote is still that Rust:
-
-```rust
-const fn v(x: [u32; 8]) -> __m256i {
-    // SAFETY: both are 32 bytes, and every bit pattern is a valid __m256i
-    unsafe { core::mem::transmute(x) }
-}
-
-fn lanes(x: __m256i) -> [u32; 8] {
-    // SAFETY: both are 32 bytes, and every bit pattern is a valid [u32; 8]
-    unsafe { core::mem::transmute(x) }
-}
-
-```
-
-x86_64 is little-endian, so the array's first element is the vector's lowest
-lane. -/
-
-/-- `v`: the vector whose 32-bit lanes these are. -/
-def low.x86_64.edwards25519_msm_avx2.v (x : Array Std.U32 8#usize) :
-    Result core.core_arch.x86.__m256i :=
-  ok (rind.simd.ofLanes32x8 fun i => (x.val[i]!).bv)
-
-/-- `lanes`: the vector's 32-bit lanes. -/
-def low.x86_64.edwards25519_msm_avx2.lanes (x : core.core_arch.x86.__m256i) :
-    Result (Array Std.U32 8#usize) :=
-  ok (Array.make 8#usize ((List.range 8).map fun i => ⟨rind.simd.lane32x8 x i⟩) (by simp))
 
 end rind.x86_64

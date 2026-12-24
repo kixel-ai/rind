@@ -376,7 +376,7 @@ FIPS 204's `ML-DSA.Verify(pk, M, σ, ctx)` (Algorithm 3): it accepts exactly
 when the context has at most 255 bytes, the signature its length, and
 `ML-DSA.Verify_internal` of the formatted message accepts. Whatever the
 bounds, it refuses a signature of the wrong length or one failing `SigShapeOk`. -/
-theorem verify_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) SK Sig)
     (hP : Is87 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -397,14 +397,14 @@ theorem verify_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_87 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
+    exact verify_internal_87 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 2592 := by simp
     simp only [hl, true_and]
 
 /-- ML-DSA-65's, as `verify_87`. -/
-theorem verify_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) SK Sig)
     (hP : Is65 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -425,14 +425,14 @@ theorem verify_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_65 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
+    exact verify_internal_65 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 1952 := by simp
     simp only [hl, true_and]
 
 /-- ML-DSA-44's, as `verify_87`. -/
-theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) SK Sig)
     (hP : Is44 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -453,7 +453,7 @@ theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_44 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
+    exact verify_internal_44 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hown
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 1312 := by simp
@@ -507,7 +507,7 @@ the wrong length or one failing `SigShapeOk`, which `ML-DSA.Verify_internal`
 rejects within every bound it finishes in (`VerifyReturns`). It never fails
 otherwise; when a sampler never finishes on a signature that passes those
 checks, it runs forever. -/
-theorem verify_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) SK Sig)
     (hP : Is87 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -524,13 +524,13 @@ theorem verify_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
   have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
   have hl : key.bytes.to_slice.length = 2592 := by simp
   refine verifying_key_verify_returns h hent _ hI.verify key.key key.bytes.to_slice ctx msg sig _
-    fun mu M' hM' hmu => WP.dspec_mono (verify_internal_87_returns havx h hmcdt P.midmldsaParamsInst hP
+    fun mu M' hM' hmu => WP.dspec_mono (verify_internal_87_returns h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
   exact VerifyReturns.of_iff (by rw [hl]; simp) hr
 
 /-- ML-DSA-65's, as `verify_87_returns`. -/
-theorem verify_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) SK Sig)
     (hP : Is65 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -547,13 +547,13 @@ theorem verify_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
   have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
   have hl : key.bytes.to_slice.length = 1952 := by simp
   refine verifying_key_verify_returns h hent _ hI.verify key.key key.bytes.to_slice ctx msg sig _
-    fun mu M' hM' hmu => WP.dspec_mono (verify_internal_65_returns havx h hmcdt P.midmldsaParamsInst hP
+    fun mu M' hM' hmu => WP.dspec_mono (verify_internal_65_returns h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
   exact VerifyReturns.of_iff (by rw [hl]; simp) hr
 
 /-- ML-DSA-44's, as `verify_87_returns`. -/
-theorem verify_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) SK Sig)
     (hP : Is44 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -570,7 +570,7 @@ theorem verify_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
   have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
   have hl : key.bytes.to_slice.length = 1312 := by simp
   refine verifying_key_verify_returns h hent _ hI.verify key.key key.bytes.to_slice ctx msg sig _
-    fun mu M' hM' hmu => WP.dspec_mono (verify_internal_44_returns havx h hmcdt P.midmldsaParamsInst hP
+    fun mu M' hM' hmu => WP.dspec_mono (verify_internal_44_returns h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' mu (by rw [hs, ← htr]; exact hmu) sig) fun r hr => ?_
   rw [hs] at hr
   exact VerifyReturns.of_iff (by rw [hl]; simp) hr

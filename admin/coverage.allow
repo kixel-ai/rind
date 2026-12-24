@@ -37,3 +37,8 @@ rind-str0m/src/srtp.rs Cm::apply Gcm::seal
 # rind-rustls's `OtherError` builder for a rustls without `std`, which no test
 # builds: the workspace's dependencies turn rustls's `std` on.
 rind-rustls/src/hpke.rs build
+
+# HPKE's key operation tables are built only during constant evaluation. Not
+# `coverage(off)`, as such functions elsewhere: `proofs/` quotes this one and
+# admin/drop-glue matches its source, both without the attribute.
+rind/src/high/hpke.rs KeyOps::new

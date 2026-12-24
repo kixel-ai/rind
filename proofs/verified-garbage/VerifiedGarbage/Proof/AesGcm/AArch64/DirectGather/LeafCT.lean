@@ -2,14 +2,11 @@ module
 
 public import VerifiedGarbage.Proof.AesGcm.AArch64.Contract
 
-import VerifiedGarbage.Proof.AesGcm.AArch64.Gather.LoopCT
 public import VerifiedGarbage.Proof.AesGcm.AArch64.Gather.Fn
 public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.FragmentLoop
-import VerifiedGarbage.Proof.AesGcm.ScratchGather
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
 public import VerifiedGarbage.Proof.AesGcm.AArch64.Gather.Verified
-public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.Guard
 public import VerifiedGarbage.Proof.Framework.AArch64.ScrubProved
 import VerifiedGarbage.Proof.AesGcm.AArch64.Callee
 import VerifiedGarbage.Proof.Framework.AArch64.VecPreserved
@@ -20,9 +17,8 @@ public import VerifiedGarbage.Proof.AesGcm.AArch64.RelBase
 import VerifiedGarbage.Proof.Framework.TacticTemplate
 public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.Setup
 import VerifiedGarbage.Proof.AesGcm.AArch64.Loops
-import VerifiedGarbage.Proof.AesCcm.BytesAt
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.Gcm.Stream
-import VerifiedGarbage.Proof.Cmac.Stream
 public import VerifiedGarbage.Impl.AesGcm.AArch64.DirectGather
 public import VerifiedGarbage.Proof.Gcm.AArch64.Stitch.Steps
 public import VerifiedGarbage.Proof.Aes.AArch64.Aese.Rounds
@@ -37,7 +33,6 @@ import VerifiedGarbage.Proof.Cmac.Frame
 import VerifiedGarbage.Proof.Cmac.Spec
 public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.FinishSpec
 import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.FinishCT
-import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.FragmentCT
 import VerifiedGarbage.Proof.AesGcm.AArch64.Stitch.ShortCT
 import VerifiedGarbage.Proof.Framework.RelCTAssoc
 meta import VerifiedGarbage.Proof.AesGcm.AArch64.RelBase
@@ -54,28 +49,6 @@ open VG.Impl.AesGcm.AArch64.DirectGather
 /-- The largest bounded record body uses 752 stack bytes. Input slices may
 be disjoint, or a single descriptor may name the destination itself. -/
 abbrev boundedStack (s : State) : Region := ⟨s.sp - 752,752⟩
-
-structure BoundedLay (s : State) (extraReads : List Region := []) : Prop where
-  rd : s.rd = [kR .plain s,nR s,aR s,dsR s] ++ lsR s ++ (argR s :: extraReads)
-  wr : s.wr = [dR s,tgR s]
-  kd : (kR .plain s).Disjoint (dR s)
-  dsDst : (dsR s).Disjoint (dR s)
-  dt : (dR s).Disjoint (tgR s)
-  da : (dR s).Disjoint (argR s)
-  bk : (boundedStack s).Disjoint (kR .plain s)
-  bn : (boundedStack s).Disjoint (nR s)
-  ba : (boundedStack s).Disjoint (aR s)
-  bds : (boundedStack s).Disjoint (dsR s)
-  bl : ∀ r ∈ lsR s, (boundedStack s).Disjoint r
-  barg : (boundedStack s).Disjoint (argR s)
-  bd : (boundedStack s).Disjoint (dR s)
-  bt : (boundedStack s).Disjoint (tgR s)
-  w₁ : 752 ≤ s.sp.toNat
-  hR : (s.gpr .x1).toNat = 10 ∨ (s.gpr .x1).toNat = 12 ∨ (s.gpr .x1).toNat = 14
-  hgl : gl s (Cnt s) = L s
-  ods : (Src s).toNat + Cnt s*16 ≤ 2^64
-  source : (∀ r ∈ lsR s, r.Disjoint (dR s)) ∨
-    (Cnt s = 1 ∧ sb s.mem (Src s) 0 = Dst s)
 
 theorem stackArg_contains (s : State) (i : Nat) (hi : i < 3) :
     (argR s).Contains (stackArgAddr s i) 8 := by
@@ -113,19 +86,6 @@ theorem LocalMem.read {size : Fin 753} {s t : State} (h : LocalMem size s t) :
   rw [h.rd,h.wr]
   exact Covers.append (Covers.refl _) (Covers.of_mem fun _ hr => List.mem_cons_of_mem _ hr)
 
-theorem LocalMem.arg {size : Fin 753} {s t : State} (h : LocalMem size s t) {extra : List Region} (l : BoundedLay s extra) (i : Nat) (hi : i < 3) :
-    t.mem.readW (base size s + BitVec.ofNat 64 (size.val+8*i)) 64 = stackArg s i := by
-  rw [scratchArg]
-  change t.mem.read _ 8 = s.mem.read _ 8
-  apply h.frame.read (r := argR s)
-  · exact stackArg_contains s i hi
-  · intro q hq
-    simp only [List.mem_singleton] at hq
-    subst q
-    apply Region.Disjoint.sub_right _ (scratch_sub size s)
-    exact l.barg.symm
-  · decide
-
 theorem LocalMem.scratchWr {size : Fin 753} {s t : State} (h : LocalMem size s t) : Covers [scratch size s] t.wr :=
   Covers.of_mem fun r hr => by rw [h.wr]; exact List.mem_cons.mpr (.inl (List.mem_singleton.mp hr))
 
@@ -139,17 +99,6 @@ abbrev scratch_sub := Compact.scratch_sub size
 abbrev scratchArg := Compact.scratchArg size
 abbrev blocks (s : State) := (L s+15)/16
 abbrev textOff (s : State) := authO+112-16*blocks s
-
-theorem descriptors_lt {s : State} {extra : List Region} (l : BoundedLay s extra) : 16 * Cnt s < 2^64 := by
-  have bound := l.ods
-  apply Nat.lt_of_not_ge
-  intro h
-  have eq : Cnt s * 16 = 2^64 := by omega
-  apply l.bds (s.sp-752) (by simp [Region.Contains])
-  change (((s.sp-752) - Src s).toNat + 1 ≤ Cnt s * 16)
-  rw [eq]
-  have := ((s.sp-752) - Src s).isLt
-  omega
 
 structure Cursors (s t : State) : Prop where
   d : t.gpr .x2 = Dst s
@@ -170,13 +119,6 @@ open VG VG.AArch64 VG.Impl.AesGcm.AArch64.DirectGather VG.Proof.AesGcm.AArch64.G
 open VG.AArch64.Scrub VG.Impl.Scrub.AArch64
 
 abbrev recordWithin (limit : Nat) (s : State) := NL s = 12 ∧ AL s ≤ 16 ∧ L s ≤ limit
-
-def layoutRecordContract (pre : State → Prop) (limit : Nat) : Contract isa where
-  pre s := pre s ∧ recordWithin limit s
-  post := gatherPost
-  pub := gatherPub
-
-abbrev boundedRecordContract := layoutRecordContract (gatherPre .plain)
 
 private def shortSat : State :=
   { gatherSat with
@@ -228,7 +170,7 @@ theorem paddedAad {m : Mem} {G : Addr} {k b : Nat} (aad : List Byte)
     (hz : bytesAt m G (16*(k+2)) = zeros (16*(k+2))) :
     bytesAt (writeBytes m (G + BitVec.ofNat 64 (16*(k-b))) aad) G (16*(k+2)) =
       zeros (16*(k-b)) ++ aad ++ zeros (16-aad.length) ++ zeros (16*b) ++ zeros 16 := by
-  rw [Proof.AesCcm.bytesAt_writeBytes_at _ _ _ (by omega) hs, hz]
+  rw [Proof.Framework.BytesAt.bytesAt_writeBytes_at _ _ _ (by omega) hs, hz]
   simp only [zeros,List.take_replicate,List.drop_replicate,List.replicate_append_replicate,List.append_assoc]
   rw [Nat.min_eq_left (by omega)]
   congr 2
@@ -267,7 +209,7 @@ theorem fillShort {s a : State} {len : Nat} (hn : len ≤ 96) (hal : AL s ≤ 16
   have z0 : bytesAt z.mem (ghBase s) 128 = zeros 128 := by
     rw [zm]; exact bytesAt_writeBytes_self _ _ (List.replicate 128 0) (by simp)
   have z4 := (congrFun zg .x4).trans a4
-  have al : (aadBytes s).length = AL s := Proof.AesCcm.length_bytesAt _ _ _
+  have al : (aadBytes s).length = AL s := Proof.Framework.BytesAt.length_bytesAt _ _ _
   have b6 : ((len+15)/16) ≤ 6 := by omega
   have asub : (⟨base s + BitVec.ofNat 64 ((authO+96-16*((len+15)/16))), AL s⟩ : Region).Sub (scratch s) :=
     Offset.sub_base _ (by change 224+96-16*((len+15)/16)+AL s ≤ 368; omega)
@@ -318,16 +260,16 @@ theorem fillSlot {m m' : Mem} {G : Addr} {dst : Region} {width : Nat} (small : w
       · apply hd.sub_left; simpa using (Offset.sub_base G (d := 0) (n := pre.length) (k := width) (by omega))
       · obtain rfl := List.mem_singleton.mp hr
         exact Offset.base_disjoint _ (Nat.le_refl _) (by omega)) (by omega),
-      Proof.AesCcm.bytesAt_prefix _ _ (show pre.length ≤ width by omega),before,List.append_assoc,List.take_left]
+      Proof.Framework.BytesAt.bytesAt_prefix _ _ (show pre.length ≤ width by omega),before,List.append_assoc,List.take_left]
   have right : bytesAt m' (G+BitVec.ofNat 64 (pre.length+ct.length)) post.length = post := by
     rw [bytesAt_frame f (by
       intro r hr; rcases List.mem_cons.mp hr with rfl|hr
       · exact hd.sub_left (Offset.sub_base _ (Nat.le_of_eq hs))
       · obtain rfl := List.mem_singleton.mp hr
         exact Offset.disjoint _ (.inr (Nat.le_refl _)) (by omega) (by omega)) (by omega),
-      Proof.Cmac.Stream.bytesAt_offset _ _ (Nat.le_of_eq hs),before]
+      Proof.Framework.BytesAt.bytesAt_offset _ _ (Nat.le_of_eq hs),before]
     rw [show pre.length+ct.length = (pre ++ zeros ct.length).length by simp [zeros], List.drop_left,List.take_length]
-  rw [← hs,Proof.Cmac.Stream.bytesAt_append,Proof.Cmac.Stream.bytesAt_append,left,filled,right]
+  rw [← hs,Proof.Framework.BytesAt.bytesAt_append,Proof.Framework.BytesAt.bytesAt_append,left,filled,right]
 
 abbrev shortBlocks (len : Nat) := (len+15)/16
 abbrev textOffset (len : Nat) := Impl.AesGcm.AArch64.DirectGather.authO + 112 - 16 * shortBlocks len
@@ -342,7 +284,7 @@ theorem authFilledFor {s : State} {m m' : Mem} {len : Nat} {dst : Region} (apart
     bytesAt m' (ghBase s) 112 = zeros (16*(6-(shortBlocks len))) ++ aadBytes s ++ zeros (16-AL s) ++ ct ++
       zeros (padLen len) := by
   let pre := zeros (16*(6-(shortBlocks len))) ++ aadBytes s ++ zeros (16-AL s)
-  have ha := Proof.AesCcm.length_bytesAt s.mem (Ad s) (AL s)
+  have ha := Proof.Framework.BytesAt.length_bytesAt s.mem (Ad s) (AL s)
   change (aadBytes s).length = AL s at ha
   have hc : shortBlocks len ≤ 6 := by unfold shortBlocks; omega
   have hp : pre.length = 112-16*(shortBlocks len) := by simp [pre,zeros,ha]; omega
@@ -357,7 +299,7 @@ theorem authFilledFor {s : State} {m m' : Mem} {len : Nat} {dst : Region} (apart
   · simpa only [pos,hlen] using f
   · exact apart.sub_left (Offset.sub_base _ (by decide))
   · simp [hp,hlen,zeros]; omega
-  · rw [Proof.AesCcm.bytesAt_prefix _ _ (show 112 ≤ 128 by decide),b]
+  · rw [Proof.Framework.BytesAt.bytesAt_prefix _ _ (show 112 ≤ 128 by decide),b]
     have eq : (aadLayoutFor s len) = (pre ++ zeros ct.length ++ zeros (padLen len)) ++ zeros 16 := by
       change (pre ++ zeros (16*(shortBlocks len))) ++ zeros 16 = _
       rw [List.append_assoc pre (zeros ct.length),show zeros ct.length ++ zeros (padLen len) = zeros (16*(shortBlocks len)) by
@@ -841,26 +783,3 @@ end VG.Proof.AesGcm.AArch64.DirectGather
 /-! The public lengths select the AES round count, the AAD layout, and each
 descriptor's loop bounds. The two traces also share the tag output address. -/
 public section
-namespace VG.Proof.AesGcm.AArch64.DirectGather
-
-open VG VG.AArch64 VG.Impl.AesGcm.AArch64.DirectGather VG.Proof.AesGcm.AArch64.Gather
-open VG.Proof.AesGcm.AArch64 (Eq2 TT rel_seq rel_taint ct_of)
-
-theorem descriptorBytes_agree {a b u v : State} {extra : List Region} (la : BoundedLay a extra)
-    (pub : gatherPub a b) (ds : u.gpr .x6 = Src a) (n : u.gpr .x7 = a.gpr .x7)
-    (left : ∀ {x}, (dsR a).Contains x 1 → u.mem x = a.mem x)
-    (right : ∀ {x}, (dsR b).Contains x 1 → v.mem x = b.mem x) :
-    ∀ i < 16*Fragment.num u, u.mem (Fragment.off (Fragment.ds u) i) =
-      v.mem (Fragment.off (Fragment.ds u) i) := by
-  obtain ⟨_,_,_,_,_,_,q6,q7,_,_,_,_,_,descs⟩ := pub
-  intro i hi
-  have lim := descriptors_lt la
-  have hi' : i < Cnt a * 16 := by simpa only [Fragment.num,n,Cnt,Nat.mul_comm] using hi
-  have A : (dsR a).Contains (Src a + BitVec.ofNat 64 i) 1 := Offset.contains_base (Src a) (by omega : i+1 ≤ Cnt a*16) (by omega)
-  have B : (dsR b).Contains (Src a + BitVec.ofNat 64 i) 1 := by
-    change (dsR a).Contains (Src a + BitVec.ofNat 64 i) 1 at A
-    simpa only [dsR,Src,Cnt,← q7,← q6] using A
-  simp only [Fragment.off,Fragment.ds,ds]
-  exact (left A).trans ((descs i hi').trans (right B).symm)
-
-end VG.Proof.AesGcm.AArch64.DirectGather

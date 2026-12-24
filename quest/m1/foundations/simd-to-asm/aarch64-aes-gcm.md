@@ -1,20 +1,28 @@
-# [L] Replace aarch64 Rust AES, CBC, CTR, AES-GCM, and GHASH intrinsics with assembly
+# [M] Regain the AES-CBC decryption and key unwrapping speed the aarch64 assembly cost on Apple M5
 
 ## Goal
 
-`rind/src/low/aarch64/{aes,aes_cbc,aes_ctr,aes_gcm,ghash}.rs` and the `uint8x16_t` key wrappers in `aes128_gcm_*.rs`, `aes256_gcm_*.rs`, and `aes_gcm_vg.rs` use no `core::arch` SIMD intrinsics or `uint8x16_t` struct fields: every SIMD AES/GHASH kernel runs assembly checked by `admin/prove bytes` with Lean functional and leakage proofs on the `ArmPilot`/Sail-grounded AArch64 ISA layer, Aeneas translates the Rust wrappers cleanly over aligned `[u8; 16]` / `[u64; 2]` arrays, and `proofs/Rind/Aarch64/AesGcmModel.lean` is deleted from `admin/lean_foundations.py` within `AGENTS.md`'s 3% speed budget.
+On Apple M5, AES-CBC decryption and 16-byte AES-KW unwrapping run within `AGENTS.md`'s 3% of the intrinsics they replaced ([before the second slice](https://github.com/kixel-ai/rind/commit/c43754715)), without a published row slowing more than 3% on Neoverse, and their Lean and Sail proofs cover the new code.
 
 ## Plan
 
-Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream assembly (`s2n-bignum`, `aws-lc`) within the 3% speed budget, write minimal new `global_asm!` / `.s` routines only for gaps, and land in parallel with `armpilot-discharge-vg` (rejected: keeping Rust intrinsics with SymCrypt axioms; Lean-generator-only emission; gating on ISA grounding first).
+No aarch64 AES, GHASH or AES-GCM code uses intrinsics any more, and `AesGcmModel.lean` and `Neon.lean` are gone. What is left is the 3% on speed the original goal also asked for.
 
-- Replace `uint8x16_t` round-key and GHASH-table fields across `aes.rs`, `aes_cbc.rs`, `aes_ctr.rs`, `aes_gcm.rs`, `ghash.rs`, `aes{128,256}_gcm_{enc,dec}*.rs`, and `aes_gcm_vg.rs` with aligned `[u8; 16]` / `[u64; 2]` arrays so Aeneas translates the key/dispatch wrappers without `Neon.lean` types.
-- Reuse audited `s2n-bignum` (`aes128_gcm_*`, `aes256_gcm_*`) and `aws-lc` (`ghash_neon_armv8`, `aes_gcm/{enc,dec}192`) assembly wherever it meets the 3% speed budget, and replace the remaining crypto-extension AES key schedule, CBC, CTR, PMULL GHASH (`one_block`, `eight_blocks`, `short`, `Aggregate`), and NEON fallback wrappers with minimal `global_asm!` routines (Linux + Apple symbol conventions).
-- Prove functional correctness (against Vale's FIPS 197 and `Rind.GhashSpec`) and leakage contracts for every newly added routine in Lean using instruction forms covered by `ArmPilot` Sail refinement, and verify with `admin/prove bytes`, `admin/prove lean`, `admin/ctgrind`, `admin/ct-qemu`, and `admin/ct-vartime`.
-- Delete `proofs/Rind/Aarch64/AesGcmModel.lean` and remove it from `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
-- Run paired `swole` benchmarks on Apple silicon and Neoverse across AES-GCM, AES-CTR, AES-CBC, and QUIC header protection to confirm no >3% regression.
+Decided 2026-12-22 (maintainer, https://github.com/kixel-ai/rind/pull/2539#issuecomment-7967969546): ✅ keep this quest for one thing only, winning back the Apple M5 speed that earlier slices lost in AES-CBC decryption and 16-byte key unwrapping, with proven code (rejected: accept the slowdown and delete the quest).
 
-## Related
+The slices were measured on Neoverse V3 as they landed. Measuring them on `mini` (M5 Pro) afterwards, [slice 7](https://github.com/kixel-ai/rind/pull/2406) against c43754715, found rows over the budget:
 
-- [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds the AArch64 Lean ISA semantics for `✓`
-- [Unroll aarch64 AES-GCM short() four blocks at a time](/quest/m5/speed/aarch64-aes-gcm-short-4x.md) - coordinates the short-message aarch64 AES-GCM hot path
+| Row | Change on M5 Pro |
+|---|---|
+| `aes{128,192,256}-cbc-decrypt` at 1200 B and 1350 B | +8.0% to +9.3% |
+| `aes{128,192,256}-cbc-decrypt` at 16 KB | +5.4% to +6.8% |
+| `aes{128,192,256}-cbc-decrypt` at 32 B | +9.2%, +5.8%, +13.7% |
+| `aes128-cbc-key` decrypt | +5.3% |
+| `aes{128,256}-kw-unwrap` at 16 B | +8.4%, +24.2% |
+| `aes192-cbc-encrypt` at 32 B | +3.5% (interval from +0.8%) |
+
+The maintainer accepted one Apple row on 2026-12-21, AES-256-CTR at 32 B (+3.54% to +4.78%), so it is not part of this. Every other CBC, key wrap, key setup and QUIC header protection row was within +1.7%, and wrapping and header protection got 9% to 27% faster.
+
+- Slice 7 alone accounts for CBC decryption: +5.3% to +14.4% against its parent. Unwrapping slowed in the [second](https://github.com/kixel-ai/rind/pull/2279), [third](https://github.com/kixel-ai/rind/pull/2315) and [sixth](https://github.com/kixel-ai/rind/pull/2365) slices.
+- Try instruction placement first. The M5 fuses AESE with AESMC, and PMULL with an EOR of its product, only at an even instruction of an aligned routine, which cost the short AES-GCM opens up to 20% until `aes_gcm_short.rs` aligned its routines and added a NOP. AESD with AESIMC may follow the same rule; that is untested.
+- Update `proofs/verified-garbage/RindIsa/AArch64/`'s programs with the Rust, then `AesCbc.lean`, `AesBlock.lean` and `AesSail.lean`.

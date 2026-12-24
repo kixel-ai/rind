@@ -1,21 +1,26 @@
 module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Aes.Types
-public import Rind.Aarch64.AesGcmModel
+public import Rind.Aarch64.Aes.AssemblyExternal
+public import Rind.Aes
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 namespace rind.aarch64.aes
 
-/-! AES-CBC's chained `AESE`, in inline assembly so that its destination is
-the chaining register: modelled by hand as `vaeseq_u8` of its operands, the
-`AESE` it runs, which `Rind.Aarch64.Neon` models and `admin/neon-vectors.rs`
-tests. -/
+/-- Lean's slices have no addresses, so `KernelBuffersLow` leaves the answer
+open.
 
-def low.aarch64.aes_cbc.aese_chained (y b : core.core_arch.arm_shared.neon.uint8x16_t) :
-    Result core.core_arch.arm_shared.neon.uint8x16_t :=
-  core.core_arch.arm_shared.neon.generated.vaeseq_u8 y b
+```rust
+fn in_low_half(blocks: &[[u8; 16]]) -> bool {
+    blocks.as_ptr().addr() < (1 << 63) - size_of_val(blocks)
+}
+
+```
+-/
+def low.aarch64.aes_gcm.in_low_half (blocks : Slice (Std.Array U8 16#usize)) : Result Bool :=
+  ok (low.aarch64.aes_gcm.KernelBuffersLow blocks)
 
 /-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
 `Rind.Aarch64.VgAesGcm`'s axioms give their results. -/
@@ -45,13 +50,14 @@ opaque low.aarch64.aes_gcm_vg.LazyVgKey.wipe
 
 opaque low.aarch64.aes_gcm_vg.prepare : List (BitVec 8) → Result low.aarch64.aes_gcm_vg.VgKey
 
-/- The context passed to prepare. aes_block_eq identifies the translated
+/- The context passed to prepare. aes192_block_eq identifies the translated
 encrypt_block with evalCipher on these thirteen round keys. -/
 open rind.vale rind.simd in
 def low.aarch64.aes_gcm_vg.VgKey.make (k : low.aarch64.aes.AesKey192) : Result low.aarch64.aes_gcm_vg.VgKey :=
-  let h := storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val) k.round_keys.val)
+  let round_keys := k.round_keys.val.map (fun rk => loadBytes rk.val)
+  let h := storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val) round_keys)
   low.aarch64.aes_gcm_vg.prepare
-    (leSeqQuad32ToBytes k.round_keys.val ++ List.replicate 32 0 ++ h.val.map (·.bv))
+    ((round_keys.map (fun rk => (storeBytes rk).val.map (·.bv))).flatten ++ List.replicate 32 (0#8) ++ h.val.map (·.bv))
 
 /-- A miss makes a context. A racing initializer uses the same key. -/
 def low.aarch64.aes_gcm_vg.LazyVgKey.get (c : low.aarch64.aes_gcm_vg.LazyVgKey) (k : low.aarch64.aes.AesKey192) :

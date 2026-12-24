@@ -1,12 +1,15 @@
 #!/bin/sh
 #
 # This script analyses the structure of rind to ensure there are no references
-# from rind::low to rind::mid, or rind::mid to rind::high.
+# from rind::low to rind::mid, or rind::mid to rind::high, and no `target_arch`
+# outside rind::low.
 set -e
 
 # cargo-modules reads only signatures and `use` items, so also grep the source
 # for a path into a higher layer. A file's `#[cfg(test)] mod x {` is skipped up
-# to the column-0 `}` that rustfmt closes it with; any other match is an error.
+# to the column-0 `}` that rustfmt closes it with, and so is the file that a
+# `#[cfg(test)] mod x;` names, which a first pass over the same files collects;
+# any other match is an error.
 # The one exception is the table admin/import-vg's `SHARED` names: generated
 # code of `low` that reads `mid`'s P-256 generator table, which Lean proves
 # where it is, in place of a second copy of the same bytes.
@@ -14,7 +17,30 @@ set -e
   cd "$(dirname "$0")/.."
   files=$(find rind/src/low rind/src/mid -name '*.rs' | sort)
   awk '
-    FNR == 1 { pending = 0; intest = 0 }
+    # The file that `mod name;` in `file` loads, `path` being its #[path] if any.
+    function module(file, name, path,    dir) {
+      dir = file
+      sub(/[^\/]*$/, "", dir)
+      if (path != "") return dir path
+      if (file !~ /\/mod\.rs$/) { dir = file; sub(/\.rs$/, "/", dir) }
+      return dir name ".rs"
+    }
+    FNR == 1 { pending = 0; intest = 0; path = "" }
+    pass == 1 {
+      if ($0 == "#[cfg(test)]") pending = 1
+      else if (/^#\[path = "[^"]*"\]$/) { split($0, quoted, "\""); path = quoted[2] }
+      else if (!/^#\[/) {
+        if (pending && /^(pub(\([^)]*\))? )?mod [A-Za-z0-9_]+;$/) {
+          name = $NF
+          sub(/;$/, "", name)
+          tests[module(FILENAME, name, path)] = 1
+        }
+        pending = 0
+        path = ""
+      }
+      next
+    }
+    FILENAME in tests { next }
     intest { if ($0 !~ /^[}]/) next; intest = 0 }
     pending && /^(pub(\([^)]*\))? )?mod [A-Za-z0-9_]+ [{]$/ { pending = 0; intest = 1; next }
     /^#\[cfg\(test\)\]$/ { pending = 1 }
@@ -23,6 +49,26 @@ set -e
       $0 == "        VG_P256_COMB = sym crate::mid::p256::precomp::CURVE_GENERATOR_PRECOMP," { next }
     /(crate|super)::high/ || FILENAME ~ /\/src\/low\// && /(crate|super)::mid/ {
       printf "ERROR: %s:%d names a higher layer: %s\n", FILENAME, FNR, $0 > "/dev/stderr"
+      errors++
+    }
+    END {
+      printf "%d errors\n", errors > "/dev/stderr"
+      exit(errors > 0)
+    }
+  ' pass=1 $files pass=2 $files
+)
+
+# Outside low, code gates on build.rs's `rind_backend`, never on `target_arch`,
+# which a forced portable build does not change. The one exception is lib.rs's
+# crate attribute, since `feature` takes effect only at the crate root.
+(
+  cd "$(dirname "$0")/.."
+  files=$(find rind/src -path rind/src/low -prune -o -name '*.rs' -print | sort)
+  awk '
+    FILENAME == "rind/src/lib.rs" &&
+      $0 == "#![cfg_attr(target_arch = \"xtensa\", feature(asm_experimental_arch))]" { next }
+    /target_arch/ {
+      printf "ERROR: %s:%d names target_arch outside low: %s\n", FILENAME, FNR, $0 > "/dev/stderr"
       errors++
     }
     END {

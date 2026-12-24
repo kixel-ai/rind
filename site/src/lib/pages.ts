@@ -1,13 +1,14 @@
 // Every page the site has. Each gets a Markdown twin at its path with `.md`, a
 // line in llms.txt, and a sitemap entry; scripts/check.ts fails a built page
 // that is missing from here.
-import { foundations } from "./foundations";
 import { rigor } from "./rigor";
 import { fromPages } from "./from";
 import { benchmarks } from "./benchmarks";
+import * as how from "./how";
 import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
 import { origin } from "./repo";
+import { constantTimeMarkdown, sideChannels } from "./side-channels";
 import * as verified from "./verified";
 
 export { origin } from "./repo";
@@ -38,11 +39,13 @@ export const home: Page = {
 			landing.disclosure,
 			`## ${landing.proofTitle}`,
 			blocks(landing.proofText),
-			`Progress across ${verified.progress.hosts} benchmark CPUs ([coverage](/verified)):\n\n${verified.progress.rows.map((row) => `- **${row.count}/${verified.progress.total} (${row.percentage})** ${row.glyph ? `${row.glyph} ` : ""}${row.label}`).join("\n")}`,
-			"[Coverage](/verified) · [Foundations](/foundations)",
+			`Progress across ${verified.progress.hosts} benchmark CPUs ([coverage](/verified)):\n\n${verified.progress.rows.map((row) => `- **${row.count}/${verified.progress.total} (${row.percentage})** ${row.glyph ? `${row.glyph} ` : ""}${row.label}: ${row.note}`).join("\n")}`,
+			"[Coverage](/verified) · [Rigor](/rigor)",
+			...how.markdown(),
 			"## Benchmarks",
-			blocks(landing.comparison),
+			blocks([...landing.comparison, ...landing.why]),
 			`[All benchmarks](/benchmarks) · ${link("Methodology", landing.ref("method"))} · ${link("Implementations by CPU", landing.ref("algorithms"))}`,
+			...constantTimeMarkdown(),
 			`## ${landing.useTitle}`,
 			"Update the `[dependencies]` section of your `Cargo.toml`.",
 			...landing.adapters.flatMap(({ name, cargo, note, code }) => [
@@ -67,7 +70,7 @@ export const verifiedPage: Page = {
 	markdown: verified.markdown,
 };
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, foundations, rigor, ...fromPages];
+export const pages: Page[] = [home, benchmarks, verifiedPage, rigor, sideChannels, ...fromPages];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.

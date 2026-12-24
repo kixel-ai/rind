@@ -6,17 +6,19 @@ edition = "2024"
 rust-version = "1.95"
 publish = false
 
+[package.metadata.rind]
+role = "internal"
+
 [dependencies]
 rind = { path = "../rind" }
 
 [dev-dependencies]
 rind-bench-common = { path = "../rind-bench-common" }
 aes-gcm = "0.11"
-argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 aws-lc-rs = { version = "1.19", features = ["non-fips"], default-features = false }
 chacha20poly1305 = "0.11"
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
-ed448-goldilocks = { workspace = true }
 fips205 = "0.5"
 getrandom = { version = "0.4", features = ["sys_rng"] }
 hkdf = "0.13"
@@ -63,6 +65,7 @@ swole = { workspace = true }
 # restrictions through `VG_CPU_FEATURES`.
 verified-garbage = { git = "https://github.com/pyca/verified-garbage", rev = "c692639e134fb199aac147ef6883c4f064390d62", features = ["cpu-features-env"] }
 x-wing = { version = "0.1.1", features = ["getrandom"] }
+zeroize = "1.9"
 x25519-dalek = { version = "3", features = ["getrandom"] }
 
 # Graviola supports only these.
@@ -84,10 +87,6 @@ __bench_openssl = []
 
 [[bench]]
 name = "argon2"
-harness = false
-
-[[bench]]
-name = "x448"
 harness = false
 
 [[bench]]
@@ -172,10 +171,6 @@ harness = false
 
 [[bench]]
 name = "ed25519"
-harness = false
-
-[[bench]]
-name = "ed448"
 harness = false
 
 [[bench]]

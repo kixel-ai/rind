@@ -20,6 +20,12 @@ seed hash proved in `Hash.lean`. `admin/prove` checks the
 memory, guard, barrier and dispatch quotes against the source.
 
 ```rust
+fn write_word(out: &mut MaybeUninit<Argon2Block>, i: usize, word: u64) {
+    assert!(i < 128);
+    // SAFETY: the block is 128 words, any of which may be written.
+    unsafe { out.as_mut_ptr().cast::<u64>().add(i).write(word) };
+}
+
 impl Argon2Kernel {
     /// G(`x`, `y`).
     pub(crate) fn g(self, x: &Argon2Block, y: &Argon2Block) -> Argon2Block {
@@ -205,8 +211,15 @@ namespace rind.argon2
 
 open low.generic.argon2
 
-/-- The allocator's decision is opaque even for lengths that fit. -/
-opaque reserveSucceeds : Nat → Nat → Bool
+/-- The scalar kernel can only write the uninitialized destination. An array
+update checks the same bound as the Rust helper. `Block` proves the result
+independent of every initial word. -/
+def low.generic.argon2.write_word (out : Argon2Block) (i : Usize) (word : U64) :
+    Result Argon2Block := Array.update out i word
+
+/-- The allocator's decision is opaque even for lengths that fit. Its value,
+which no proof can see, lets `Rind.SpecTest.PortableCheck` run the model. -/
+opaque reserveSucceeds : Nat → Nat → Bool := fun _ _ => true
 
 /-- In release builds the debug-only entry checks are absent. CPU guards
 and the value barrier have no output effect in the functional model. -/
@@ -253,8 +266,9 @@ def low.generic.zeroise.zeroise (_ : low.generic.zeroise.Zeroable U8)
   massert (s.length < 2 ^ 63)
   ok (Slice.from (wipe b.width s.length) (by rw [wipe_eq, List.length_replicate]; exact s.property))
 
-/-- Whether the allocator grants every reservation `Argon2Memory::new` asks for. -/
-opaque low.argon2Allocates : Usize → Usize → Bool
+/-- Whether the allocator grants every reservation `Argon2Memory::new` asks for.
+`PortableCheck` runs its value too. -/
+opaque low.argon2Allocates : Usize → Usize → Bool := fun _ _ => true
 
 /-- The contents of blocks never set, which nothing reads. -/
 opaque low.argon2Unset : Nat → Nat → Argon2Block

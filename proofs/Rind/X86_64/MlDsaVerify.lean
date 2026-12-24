@@ -243,7 +243,7 @@ def T1Source (pk : Slice U8) (kept : Option (Slice Coeffs)) (K : ℕ) (t1Hat : L
       ∀ j < 256, |((s.val[i]!).val[j]!).val| ≤ 75423752
 
 /-- Row `i` of `t̂₁`, from either source. -/
-theorem t1_row_spec (havx : MlDsaRoutines.HasAvx2) (pk : Slice U8) (kept : Option (Slice Coeffs)) (K : ℕ) (t1Hat : List Poly)
+theorem t1_row_spec (hcpu : MlDsaRoutines.Simd) (pk : Slice U8) (kept : Option (Slice Coeffs)) (K : ℕ) (t1Hat : List Poly)
     (ht1 : T1Source pk kept K t1Hat) (hK : K ≤ 8) (i i2 : Usize) (hi : i.val < K)
     (hi2 : i2.val = i.val + 1) :
     (match kept with
@@ -266,7 +266,7 @@ theorem t1_row_spec (havx : MlDsaRoutines.HasAvx2) (pk : Slice U8) (kept : Optio
       rw [s2_post, List.slice, i5_post, i7_post, i4_post, i6_post, hi2,
         show 32 + (i.val + 1) * 320 - (32 + i.val * 320) = 320 by omega,
         show 32 + i.val * 320 = 32 + 320 * i.val by omega]
-    apply WP.spec_mono (t1_hat_spec havx s2 (by rw [s2_post1, i7_post, i6_post, hi2, i5_post, i4_post]; omega))
+    apply WP.spec_mono (t1_hat_spec hcpu s2 (by rw [s2_post1, i7_post, i6_post, hi2, i5_post, i4_post]; omega))
     rintro r ⟨hr1, hr2⟩
     exact ⟨by rw [hr1, ht i.val hi, hs, t1Row], hr2⟩
   | some kept =>
@@ -276,7 +276,7 @@ theorem t1_row_spec (havx : MlDsaRoutines.HasAvx2) (pk : Slice U8) (kept : Optio
     exact ht i.val hi
 
 /-- `verify_expanded`'s loop writes each row of `w'₁`, packed. -/
-theorem rows_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem rows_spec (hcpu : MlDsaRoutines.Simd) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L OM W1P : Usize) (G2 : I32) (γ B : ℕ)
     (hO : P.OMEGA = ok OM) (hW1P : P.W1_PACKED = ok W1P) (hG : P.GAMMA2 = ok G2) (hγ : (γ : ℤ) = G2.val)
     (hγv : (γ = 95232 ∧ W1P.val = 192 ∧ B = 43) ∨ (γ = 261888 ∧ W1P.val = 128 ∧ B = 15))
@@ -329,7 +329,7 @@ theorem rows_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.m
       intro m hm
       rw [hs1, Std.Array.val_to_slice, List.getElem!_slice _ _ _ _ ⟨by simp; omega, by omega⟩, Nat.zero_add]
     have hq : q = 8380417 := rfl
-    step with pointwiseAcc_spec havx w1' s s1 (by rw [hsL, hs1l]) (by rw [hsL]; exact hL)
+    step with pointwiseAcc_spec hcpu w1' s s1 (by rw [hsL, hs1l]) (by rw [hsL]; exact hL)
       (fun m hm j hj => by
         rw [hsL] at hm
         obtain ⟨p, hp, rfl⟩ := layout_surj j hj
@@ -341,16 +341,16 @@ theorem rows_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.m
         rw [hs1Z m hm]
         exact (hz m hm).2 j hj)
       as ⟨a2, ha2⟩
-    step with t1_row_spec havx pk kept K.val t1Hat ht1 hK it.start i2 hi hi2 as ⟨t1, ht1e, ht1b⟩
-    step with mldsa_pointwise_spec havx ct1' t1 a1 ht1b ha1b as ⟨a3, ha3, ha3b⟩
+    step with t1_row_spec hcpu pk kept K.val t1Hat ht1 hK it.start i2 hi hi2 as ⟨t1, ht1e, ht1b⟩
+    step with mldsa_pointwise_spec hcpu ct1' t1 a1 ht1b ha1b as ⟨a3, ha3, ha3b⟩
     step with sub_spec a2 a3 (fun j hj => (ha2 j hj).2) ha3b as ⟨w11, hw11⟩
-    step with mldsa_reduce_spec havx w11 (fun j hj => by
+    step with mldsa_reduce_spec hcpu w11 (fun j hj => by
         have h1 := abs_le.mp (ha2 j hj).2
         have h2 := abs_le.mp (ha3b j hj)
         rw [hw11 j hj, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
         exact abs_le.mpr ⟨by omega, by omega⟩) as ⟨a4, ha4⟩
-    step with mldsa_intt_spec havx a4 (fun j hj => le_trans (ha4 j hj).2 (by norm_num)) as ⟨a5, ha5, ha5b⟩
-    step with mldsa_caddq_spec havx a5 (fun j hj => lt_of_le_of_lt (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
+    step with mldsa_intt_spec hcpu a4 (fun j hj => le_trans (ha4 j hj).2 (by norm_num)) as ⟨a5, ha5, ha5b⟩
+    step with mldsa_caddq_spec hcpu a5 (fun j hj => lt_of_le_of_lt (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
     have hc : CountsOk (bv hints.val) OM.val it.start.val := (hh.1 it.start.val hi).1
     step with unpack_hints_spec P OM hO hints K.val hhl it.start hi hc as ⟨mp, hmp⟩
     have h6n : ∀ j < 256, 0 ≤ (a6.val[j]!).val ∧ (a6.val[j]!).val < 8380417 := fun j hj => by
@@ -361,7 +361,7 @@ theorem rows_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.m
       have e := i32_nonneg _ h0.1
       unfold unsigned
       omega
-    step with use_hint_spec havx P G2 hG γ hγ (hγv.elim (fun h => Or.inl h.1) (fun h => Or.inr h.1)) a6 mp hcan
+    step with use_hint_spec hcpu P G2 hG γ hγ (hγv.elim (fun h => Or.inl h.1) (fun h => Or.inr h.1)) a6 mp hcan
       (fun j => (hintVec (bv hints.val) OM.val it.start.val)[j.val]!) hmp as ⟨w12, hw12⟩
     have hrowEq := row_eq s s1 t1 a1 a2 a3 w11 a4 a5 a6 (Ahat[it.start.val]!) zHat cHat (t1Hat[it.start.val]!)
       (by rw [hAl _ hi, hsL]) (by rw [hzl, hsL])
@@ -468,7 +468,7 @@ theorem bytes_inj (l l' : List U8) : bv l = bv l' ↔ l = l' := by
 
 /-- `verify_expanded`: whether `c̃` is SHAKE256 of `μ ‖ w1Encode(w'₁)`, for
 `c` sampled from `c̃` within any bound `SampleInBall` finishes in. -/
-theorem verify_expanded_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem verify_expanded_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 : I32) (γ B : ℕ)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
     (hO : P.OMEGA = ok OM) (hW1P : P.W1_PACKED = ok W1P) (hG : P.GAMMA2 = ok G2) (hT : P.TAU = ok TAU)
@@ -501,10 +501,10 @@ theorem verify_expanded_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK
   have hhl : hints.length = OM.val + K.val := by rw [hints_post1, i3_post, i1_post]; omega
   step with sample_in_ball_spec h P TAU hT hTv s bound c (by rw [hsv]; exact hc) as ⟨cr, hcr⟩
   have hcb := sampleInBall_bound _ _ _ c hc
-  step with mldsa_ntt_spec havx cr (fun k hk => by rw [hcr k hk]; exact le_trans (hcb k hk) (by norm_num))
+  step with mldsa_ntt_spec h.mldsa cr (fun k hk => by rw [hcr k hk]; exact le_trans (hcb k hk) (by norm_num))
     as ⟨a1, ha1, ha1b⟩
   rw [toPoly_toRq cr c hcr] at ha1
-  step with rows_spec havx P K L OM W1P G2 γ B hO hW1P hG hγ hγv hLv hKv hKW pk a ha Ahat hAl hA kept t1Hat ht1
+  step with rows_spec h.mldsa P K L OM W1P G2 γ B hO hW1P hG hγ hγv hLv hKv hKW pk a ha Ahat hAl hA kept t1Hat ht1
     z zHat hzl hz a1 (ntt (toRq c)) ha1 ha1b hints hhl (by rw [hhv]; exact hh) _ _ _ as ⟨w1p, hw1p⟩
   rw [hhv] at hw1p
   step with sponge_new_spec 136#usize (by decide) 31#u8 as ⟨sp, hsp⟩
@@ -532,7 +532,11 @@ theorem verify_expanded_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK
     rw [h7, hs5, List.drop_zero, Nat.zero_add, hs4l, List.nil_append, hs2v, hw1p, Std.Array.val_to_slice]
     rfl
   rw [← h6, ← hm]
-  step with ct_equal_spec h.2.1 s6 s7 as ⟨b, hb⟩
+  -- armv7: have hs6l : s6.length < 2 ^ 32 := by
+  -- armv7:   show s6.val.length < _
+  -- armv7:   rw [h6, List.length_take]
+  -- armv7:   omega
+  step with ct_equal_spec h.2.1 s6 s7 /- armv7: hs6l -/ as ⟨b, hb⟩
   subst hb
   simp only [bytes_inj]
   by_cases hc : s6.val = s7.val <;> simp [hc]
@@ -540,7 +544,7 @@ theorem verify_expanded_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK
 /-! ## `verify_internal` -/
 
 /-- `expand_public`'s loop writes each `t̂₁[i]` after `Â`. -/
-theorem expand_public_loop_spec (havx : MlDsaRoutines.HasAvx2) (K : Usize) (hKv : K.val ≤ 8) (pk : Slice U8)
+theorem expand_public_loop_spec (hcpu : MlDsaRoutines.Simd) (K : Usize) (hKv : K.val ≤ 8) (pk : Slice U8)
     (hpk : 32 + 320 * K.val ≤ pk.length) (kl : Usize) (hkl : kl.val ≤ 64) (e : Slice Coeffs)
     (he : e.length = kl.val + K.val) :
     mid.mldsa.expand_public_loop { start := 0#usize, «end» := K } pk kl e ⦃ r =>
@@ -565,7 +569,7 @@ theorem expand_public_loop_spec (havx : MlDsaRoutines.HasAvx2) (K : Usize) (hKv 
       rw [s_post, List.slice, i2_post, i5_post, i1_post, i4_post, i3_post,
         show 32 + (it.start.val + 1) * 320 - (32 + it.start.val * 320) = 320 by omega,
         show 32 + it.start.val * 320 = 32 + 320 * it.start.val by omega]
-    step with t1_hat_spec havx s (by rw [s_post1, i5_post, i4_post, i3_post, i2_post, i1_post]; omega)
+    step with t1_hat_spec hcpu s (by rw [s_post1, i5_post, i4_post, i3_post, i2_post, i1_post]; omega)
       as ⟨mp, hmp, hmpb⟩
     step as ⟨i6, hi6⟩
     have hgl' : g.val.length = kl.val + K.val := by rw [show g.val.length = g.length from rfl, hgl, he]
@@ -591,7 +595,7 @@ theorem expand_public_loop_spec (havx : MlDsaRoutines.HasAvx2) (K : Usize) (hKv 
     exact ⟨hgl, hpre, hrows⟩
 
 /-- `expand_public`: `Â`, then each `t̂₁[i]` after it. -/
-theorem expand_public_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem expand_public_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L : Usize) (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
     (pk : Slice U8) (hpk : 32 + 320 * K.val ≤ pk.length)
     (p : Params) (b : Bounds) (hpk' : p.k = K.val) (hpl : p.ℓ = L.val) (Ahat : List (List Poly))
@@ -617,11 +621,11 @@ theorem expand_public_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK S
   have hrho : bv ((Array.repeat 32#usize 0#u8).from_slice s2).val = bv (pk.val.take 32) := by
     rw [Std.Array.from_slice_val _ _ (by rw [hs2]; exact hs1l), hs2, hs1, List.slice, List.drop_zero,
       Nat.sub_zero]
-  step with expand_a_spec havx h P K L hK hL hKv hLv _ s3 (by rw [hs3l, i2_post]) p b hpk' hpl Ahat
+  step with expand_a_spec h P K L hK hL hKv hLv _ s3 (by rw [hs3l, i2_post]) p b hpk' hpl Ahat
     (by rw [hrho]; exact hA) as ⟨s4, hs4l, hs4⟩
   have hbl : (back s4).length = K.val * L.val + K.val := by
     rw [show (back s4).length = (back s4).val.length from rfl, hback, List.length_setSlice!, ← hvl]
-  apply WP.spec_mono (expand_public_loop_spec havx K hKv pk hpk i2 (by omega) (back s4) (by rw [hbl, i2_post]))
+  apply WP.spec_mono (expand_public_loop_spec h.mldsa K hKv pk hpk i2 (by omega) (back s4) (by rw [hbl, i2_post]))
   rintro r ⟨hrl, hpre, hrows⟩
   rw [i2_post] at hpre hrows
   refine ⟨by rw [hrl, hbl], fun i hi m hm j hj => ?_, hrows⟩
@@ -728,7 +732,7 @@ theorem verdict_if {a b c d E : Prop} [Decidable E] (r : core.result.Result Unit
   exact ⟨fun h => by simp [h.2.2.2.2], fun h => by simp [show ¬E from fun e => h ⟨ha, hb, hc, hd, e⟩]⟩
 
 /-- `verify_internal`'s expansion of `Â` when it keeps none. -/
-theorem fresh_spec (havx : MlDsaRoutines.HasAvx2) {β : Type} (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem fresh_spec {β : Type} (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L : Usize) (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
     (pk : Slice U8) (hpk : 32 ≤ pk.length)
     (p : Params) (b : Bounds) (hpk' : p.k = K.val) (hpl : p.ℓ = L.val) (Ahat : List (List Poly))
@@ -755,7 +759,7 @@ theorem fresh_spec (havx : MlDsaRoutines.HasAvx2) {β : Type} (h : RunsSha3) {X 
   have hrho : bv ((Array.repeat 32#usize 0#u8).from_slice s5).val = bv (pk.val.take 32) := by
     rw [Std.Array.from_slice_val _ _ (by rw [hs5]; exact hs4l), hs5, hs4, List.slice, List.drop_zero,
       Nat.sub_zero]
-  step with expand_a_spec havx h P K L hK hL hKv hLv _ v.slice (by rw [← hi10, ← hvl]; rfl) p b hpk' hpl Ahat
+  step with expand_a_spec h P K L hK hL hKv hLv _ v.slice (by rw [← hi10, ← hvl]; rfl) p b hpk' hpl Ahat
     (by rw [hrho]; exact hA) as ⟨s7, hs7l, hs7⟩
   have hdv : (alloc.vec.Vec.deref ({ slice := s7 } : alloc.vec.Vec Coeffs)).val = s7.val := by
     simp [alloc.vec.Vec.deref, alloc.vec.Vec.val]
@@ -771,7 +775,7 @@ theorem fresh_spec (havx : MlDsaRoutines.HasAvx2) {β : Type} (h : RunsSha3) {X 
 then `c̃` against the hash of `μ ‖ w1Encode(w'₁)`, for `Â` and `c` sampled
 within any bounds that finish. `Mcdt::enter`, Intel's MXCSR mitigation where the
 target has it and nothing otherwise (`mcdt_none.rs`), is opaque in the translation. -/
-theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32) (γ Bw : ℕ)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
@@ -829,7 +833,7 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
   rw [len_bne, not_not] at hne2
   have hsigl : sig.length = CT.val + L.val * ZP.val + OM.val + K.val := by omega
   step as ⟨s, zback, hsz, hsl, hzback⟩
-  step with unpack_signature_z_spec havx P L ZP CT G B bits hL hZ hCT hG hB hbits hbv hZP hGv hBv sig
+  step with unpack_signature_z_spec h.mldsa P L ZP CT G B bits hL hZ hCT hG hB hbits hbv hZP hGv hBv sig
     (by omega) s hsl as ⟨bz, s1, hbz, hz1⟩
   split
   swap
@@ -866,7 +870,7 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
   have hcl : mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
       P pk () ⦃ fun m => ∀ e, m = some e → ExpOk e ⦄ := by
     unfold mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
-    step with expand_public_spec havx h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p b hpk hpl Ahat hA
+    step with expand_public_spec h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p b hpk hpl Ahat hA
       as ⟨e, he1, he2, he3⟩
     intro e' he'
     cases he'
@@ -918,10 +922,10 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
             simpleBitPack (w1Row γ (hintVec (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val i)
               (wApprox (Ahat[i]!) (zHatOf sig.val CT.val ZP.val bits.val L.val) (ntt (toRq c))
                 (t1Hat[i]!))) Bw) CT.val) r ⦄ := by
-    refine fresh_spec havx h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p b hpk hpl Ahat hA i10 hi10
+    refine fresh_spec h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p b hpk hpl Ahat hA i10 hi10
       (fun a => mid.mldsa.verify_expanded P pk a none mu sig (zback s1)) _ ?_
     intro a ha hAa
-    apply WP.spec_mono (verify_expanded_spec havx h P K L ZP CT OM W1P TAU G2 γ Bw hK hL hZ hCT hO hW1P hG2 hT
+    apply WP.spec_mono (verify_expanded_spec h P K L ZP CT OM W1P TAU G2 γ Bw hK hL hZ hCT hO hW1P hG2 hT
       hγ hγv hLv hKv hKW hCTv hTv pk a (by omega) Ahat hAl hAa none t1Hat ⟨by omega, ht1get⟩ mu sig hsigl hh
       b.ball c hc (zback s1) _ hzl hz)
     intro r hr
@@ -951,7 +955,7 @@ theorem verify_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcd
         rw [hs4, List.getElem!_drop, hi10]
       rw [e, ht1get i hi]
       exact hkT i hi
-    apply WP.spec_mono (verify_expanded_spec havx h P K L ZP CT OM W1P TAU G2 γ Bw hK hL hZ hCT hO hW1P hG2 hT
+    apply WP.spec_mono (verify_expanded_spec h P K L ZP CT OM W1P TAU G2 γ Bw hK hL hZ hCT hO hW1P hG2 hT
       hγ hγv hLv hKv hKW hCTv hTv pk s3 (by rw [hs3l, hi10]) Ahat hAl hs3A (some s4) t1Hat ht1 mu sig hsigl
       hh b.ball c hc (zback s1) _ hzl hz)
     intro r hr
@@ -965,7 +969,7 @@ samplers, some bounds make them finish and it returns their verdict. -/
 
 /-- `verify_expanded`, whenever it returns: `verify_expanded_spec`'s verdict,
 for the `c` that `SampleInBall` returns within some bound. -/
-theorem verify_expanded_dspec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type}
+theorem verify_expanded_dspec (h : RunsSha3) {X PK SK Sig : Type}
     (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 : I32) (γ B : ℕ)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
@@ -992,7 +996,7 @@ theorem verify_expanded_dspec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X P
         then .Ok () else .Err .BadSignature ⦄div := by
   rcases Classical.em (∃ bound c, sampleInBall TAU.val bound (bv (sig.val.take CT.val)) = some c) with hex | hex
   · obtain ⟨bound, c, hc⟩ := hex
-    exact WP.dspec_mono (WP.spec_dspec _ _ _ (verify_expanded_spec havx h P K L ZP CT OM W1P TAU G2 γ B hK hL hZ
+    exact WP.dspec_mono (WP.spec_dspec _ _ _ (verify_expanded_spec h P K L ZP CT OM W1P TAU G2 γ B hK hL hZ
       hCT hO hW1P hG hT hγ hγv hLv hKv hKW hCTv hTv pk a ha Ahat hAl hA kept t1Hat ht1 mu sig hsig hh bound c hc
       z zHat hzl hz)) fun r hr => ⟨bound, c, hc, hr⟩
   unfold mid.mldsa.verify_expanded
@@ -1018,7 +1022,7 @@ theorem expandA_of_dspec (p : Params) (K L : Usize) (hpk : p.k = K.val) (hpl : p
 
 /-- `expand_public`, whenever it returns: `expand_public_spec`'s expansion, of
 the `Â` that `ExpandA` returns within some bounds. -/
-theorem expand_public_dspec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type}
+theorem expand_public_dspec (h : RunsSha3) {X PK SK Sig : Type}
     (P : mid.mldsa.Params X PK SK Sig)
     (K L : Usize) (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
     (pk : Slice U8) (hpk : 32 + 320 * K.val ≤ pk.length) (p : Params) (hpk' : p.k = K.val) (hpl : p.ℓ = L.val) :
@@ -1031,7 +1035,7 @@ theorem expand_public_dspec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK 
   rcases Classical.em (∃ (b : Bounds) (Ahat : List (List Poly)), expandA p b (bv (pk.val.take 32)) = some Ahat)
     with hex | hex
   · obtain ⟨b, Ahat, hA⟩ := hex
-    exact WP.dspec_mono (WP.spec_dspec _ _ _ (expand_public_spec havx h P K L hK hL hKv hLv pk hpk p b hpk' hpl
+    exact WP.dspec_mono (WP.spec_dspec _ _ _ (expand_public_spec h P K L hK hL hKv hLv pk hpk p b hpk' hpl
       Ahat hA)) fun s hs => ⟨b, Ahat, hA, hs⟩
   unfold mid.mldsa.expand_public mid.mldsa.public_expansion_len
   simp only [hK, hL, bind_ok]
@@ -1049,14 +1053,14 @@ theorem expand_public_dspec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK 
   have hrho : bv ((Array.repeat 32#usize 0#u8).from_slice s2).val = bv (pk.val.take 32) := by
     rw [Std.Array.from_slice_val _ _ (by rw [hs2]; exact hs1l), hs2, hs1, List.slice, List.drop_zero,
       Nat.sub_zero]
-  refine WP.dspec_bind (expand_a_dspec havx h P K L hK hL hKv hLv _ s3 (by rw [hs3l, i2_post])) fun s4 hs4 => ?_
+  refine WP.dspec_bind (expand_a_dspec h P K L hK hL hKv hLv _ s3 (by rw [hs3l, i2_post])) fun s4 hs4 => ?_
   obtain ⟨-, Bn, hB⟩ := hs4
   rw [hrho] at hB
   exact absurd (expandA_of_dspec p K L hpk' hpl hLv.1 _ Bn hB) hex
 
 /-- `verify_internal`'s expansion of `Â` when it keeps none, whenever it
 returns: of the `Â` that `ExpandA` returns within some bounds. -/
-theorem fresh_dspec (havx : MlDsaRoutines.HasAvx2) {β : Type} (h : RunsSha3) {X PK SK Sig : Type}
+theorem fresh_dspec {β : Type} (h : RunsSha3) {X PK SK Sig : Type}
     (P : mid.mldsa.Params X PK SK Sig)
     (K L : Usize) (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
     (pk : Slice U8) (hpk : 32 ≤ pk.length)
@@ -1088,7 +1092,7 @@ theorem fresh_dspec (havx : MlDsaRoutines.HasAvx2) {β : Type} (h : RunsSha3) {X
   rcases Classical.em (∃ (b : Bounds) (Ahat : List (List Poly)), expandA p b (bv (pk.val.take 32)) = some Ahat)
     with hex | hex
   · obtain ⟨b, Ahat, hA⟩ := hex
-    step with expand_a_spec havx h P K L hK hL hKv hLv _ v.slice (by rw [← hi10, ← hvl]; rfl) p b hpk' hpl Ahat
+    step with expand_a_spec h P K L hK hL hKv hLv _ v.slice (by rw [← hi10, ← hvl]; rfl) p b hpk' hpl Ahat
       (by rw [hrho]; exact hA) as ⟨s7, hs7l, hs7⟩
     have hdv : (alloc.vec.Vec.deref ({ slice := s7 } : alloc.vec.Vec Coeffs)).val = s7.val := by
       simp [alloc.vec.Vec.deref, alloc.vec.Vec.val]
@@ -1099,7 +1103,7 @@ theorem fresh_dspec (havx : MlDsaRoutines.HasAvx2) {β : Type} (h : RunsSha3) {X
       rfl
     · rw [hdv]
       exact hs7
-  refine WP.dspec_bind (expand_a_dspec havx h P K L hK hL hKv hLv _ v.slice (by rw [← hi10, ← hvl]; rfl))
+  refine WP.dspec_bind (expand_a_dspec h P K L hK hL hKv hLv _ v.slice (by rw [← hi10, ← hvl]; rfl))
     fun s7 hs7 => ?_
   obtain ⟨-, Bn, hB⟩ := hs7
   rw [hrho] at hB
@@ -1115,7 +1119,7 @@ def Checks (pk sig : Slice U8) (K L ZP CT OM bits : ℕ) (N : ℤ) : Prop :=
 before sampling (`Checks`), and otherwise returns `verify_internal_spec`'s
 verdict for the `Â` and `c` that `ExpandA` and `SampleInBall` return within
 some bounds. It assumes no bounds. -/
-theorem verify_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+theorem verify_internal_returns (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32) (γ Bw : ℕ)
@@ -1168,7 +1172,7 @@ theorem verify_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
   rw [len_bne, not_not] at hne2
   have hsigl : sig.length = CT.val + L.val * ZP.val + OM.val + K.val := by omega
   step as ⟨s, zback, hsz, hsl, hzback⟩
-  step with unpack_signature_z_spec havx P L ZP CT G B bits hL hZ hCT hG hB hbits hbv hZP hGv hBv sig
+  step with unpack_signature_z_spec h.mldsa P L ZP CT G B bits hL hZ hCT hG hB hbits hbv hZP hGv hBv sig
     (by omega) s hsl as ⟨bz, s1, hbz, hz1⟩
   split
   swap
@@ -1202,7 +1206,7 @@ theorem verify_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
   have hcl : mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
       P pk () ⦃ fun m => ∀ e, m = some e → ExpOk e ⦄div := by
     unfold mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
-    step with expand_public_dspec havx h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p hpk hpl
+    step with expand_public_dspec h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p hpk hpl
       as ⟨e, b, Ahat, hA, he1, he2, he3⟩
     refine (WP.dspec_ok _).mpr fun e' he' => ?_
     cases he'
@@ -1252,9 +1256,9 @@ theorem verify_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     obtain ⟨-, hAl⟩ := expandA_shape p b _ Ahat hA
     rw [hpk, hpl] at hAl
     exact hAl
-  have hfresh := fresh_dspec havx h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p hpk hpl i10 hi10
+  have hfresh := fresh_dspec h P K L hK hL hKv ⟨by omega, by omega⟩ pk (by omega) p hpk hpl i10 hi10
     (fun a => mid.mldsa.verify_expanded P pk a none mu sig (zback s1)) _ fun b Ahat a hA ha hAa =>
-      WP.dspec_mono (verify_expanded_dspec havx h P K L ZP CT OM W1P TAU G2 γ Bw hK hL hZ hCT hO hW1P hG2 hT
+      WP.dspec_mono (verify_expanded_dspec h P K L ZP CT OM W1P TAU G2 γ Bw hK hL hZ hCT hO hW1P hG2 hT
         hγ hγv hLv hKv hKW hCTv hTv pk a (by omega) Ahat (hshape b Ahat hA) hAa none t1Hat ⟨by omega, ht1get⟩
         mu sig hsigl hh (zback s1) _ hzl hz) fun r ⟨bound, c, hc, hr⟩ => fin b Ahat hA bound c r hc hr
   rcases ho with rfl | ⟨m, rfl, hm⟩
@@ -1282,7 +1286,7 @@ theorem verify_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
         rw [hs4, List.getElem!_drop, hi10]
       rw [e, ht1get i hi]
       exact hkT i hi
-    exact WP.dspec_mono (verify_expanded_dspec havx h P K L ZP CT OM W1P TAU G2 γ Bw hK hL hZ hCT hO hW1P hG2 hT
+    exact WP.dspec_mono (verify_expanded_dspec h P K L ZP CT OM W1P TAU G2 γ Bw hK hL hZ hCT hO hW1P hG2 hT
       hγ hγv hLv hKv hKW hCTv hTv pk s3 (by rw [hs3l, hi10]) Ahat (hshape b Ahat hA) hs3A (some s4) t1Hat ht1 mu
       sig hsigl hh (zback s1) _ hzl hz) fun r ⟨bound, c, hc, hr⟩ => fin b Ahat hA bound c r hc hr
 

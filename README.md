@@ -20,21 +20,18 @@
 
 ## What does Lean prove?
 
-Lean proofs cover selected routines and CPU/operating-system paths. Where a routine is covered, we use formal verification to prove that it is correct and safe for every possible input.
+Rind proves its cryptography in [Lean][lean], from the Rust API down to the assembly it ships. A proof holds for every possible input, not just the ones a test tries. The work isn’t finished: [coverage][coverage] varies by operation and CPU.
 
-Each covered assembly routine is modeled instruction by instruction in [Lean][lean], and the models are tested against real CPUs and emulators.
-[Charon][charon] and [Aeneas][aeneas] translate the Rust wrappers into Lean.
-For example, some of our x86-64 proofs for AES-GCM cover these properties. This example is currently **unaudited** (`?`) because some paths rely on an unaudited foundation.
+[Aeneas][aeneas] translates the Rust API into Lean, and a model of each CPU instruction says what the assembly does. Rind checks its models against audited semantics, [Arm’s own specification][sail] for AArch64 and [Kraken][kraken] for x86-64, but not every instruction is covered yet. Some assembly arrives already proven, such as [s2n-bignum][s2n]’s.
+
+Like recent LLM-discovered math proofs, LLM slop marked ✓ is as trustworthy as the audited [foundations][trust] it rests on, which are publicly maintained with named human reviewers. Where no such foundation exists, such as an instruction no audited model covers, Rind writes its own model, tests it against real CPUs and emulators, and marks the proof unaudited (?).
 
 - **[Correctness][theorem]** For every valid input, the result matches the specification.
+- **[Constant time][ct-proof]** In assembly with a constant-time proof, branches and memory addresses never depend on secret data. Compiled Rust is mostly tested instead. Argon2id is the exception: its standard requires secret-dependent addresses.
+- **[Memory safety][bounds-proof]** Assembly reads and writes only its own buffers, and restores the registers its caller relies on.
+- **[No panics][panic-proof]** Rust entry points with a panic proof never panic on any input within the proof’s stated limits. Lints and tests guard the rest.
 - **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
-- **[Constant time][ct-proof]** Branches and memory addresses never depend on secret data.
-- **[Memory safety][bounds-proof]** All reads and writes stay within the allowed memory regions.
-- **[Zeroing][wipe-proof]** On return, the routine’s scratch space and temporary registers hold no secret-derived data.
-
-A **proven** result rests only on [trusted foundations][trust], such as [s2n-bignum][s2n], [mlkem-native][mlkem-native], and [HACL* and Vale][hacl]. Some trusted proofs are checked in HOL Light rather than Lean.
-
-An **unaudited** result still has a machine-checked proof, but includes an unaudited foundation such as an LLM-generated model or axiom. We still use traditional testing, including fuzzing, as an extra layer of defense. See [Rigor][rigor].
+- **[Zeroing][wipe-proof]** Dropping a key wipes all of it. Copies on the stack and in registers generally remain.
 
 [Browse proofs by operation and CPU][coverage] · [Check the foundations][trust] · [Run the proofs][proofs]
 
@@ -42,8 +39,6 @@ An **unaudited** result still has a machine-checked proof, but includes an unaud
 
 <!-- comparison: `admin/bench-report render` writes this table -->
 Across TLS 1.3 primitives, Rind is **1.35× faster than aws-lc-rs** and **2.10× faster than OpenSSL**.
-
-This is possible because formal proofs let LLMs hyper-optimize for specific architectures, CPU features and input sizes. For example, AES-GCM runs different code for a 32-byte record than for a 16 KB one, and on a Ryzen 9 than on an Intel Core Ultra.
 
 Each row compares time to Rind on matching inputs. Lower is better.
 
@@ -61,12 +56,26 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | RSA-PSS | 1.00× ◐ | 1.29× | 1.66× | 1.58× | 1.90× | 5.11× | 23.81× ✓ |
 | ML-DSA keygen & sign | 1.00× ? | 1.59× | 6.78× | - | - | 8.79× | 2.32× |
 | SHA-256 | 1.00× ? | 1.24× | 1.78× | 1.16× | 1.10× | 1.08× | 5.69× ✓ |
-| HPKE for ECH | 1.00× | 1.65× | - | - | - | 2.56× | 6.81× |
+| HPKE for ECH | 1.00× | - | - | - | - | 2.56× | 6.81× |
 | QUIC headers | 1.00× ? | 1.42× | - | 1.54× | - | - | - |
 | X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
 
 ✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
+
+aws-lc-rs has no public HPKE API.
+
+Primitive benchmarks call the public C APIs of OpenSSL (`openssl-sys`) and BoringSSL (`boring-sys`) directly. They use the public Rust APIs of aws-lc-rs, ring, RustCrypto, graviola and libcrux. OpenSSL’s rustls handshakes and records use the `rustls-openssl` Rust provider.
 <!-- end comparison -->
+
+This is possible because formal proofs let LLMs hyper-optimize for specific architectures, CPU features and input sizes.
+
+For example, AES-GCM on x86-64 matches ring and BoringSSL except when:
+
+- Records are ≤ 64 bytes: ~3× faster seals and ~1.8× faster opens.
+- The CPU has AVX-512: ~1.7× faster.
+- Records are ≥ 9 KB on Zen 5: ~7% faster.
+
+These niche optimizations are only feasible with LLMs to write them and proofs to check them.
 
 **[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]
 
@@ -77,8 +86,8 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | Authenticated encryption | AES-128/192/256-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 |
 | Ciphers and key wrapping | AES block, AES-CTR, AES-CBC, AES-KW, AES-KWP, ChaCha20, QUIC header protection |
 | Public-key encryption | HPKE, RSA-OAEP |
-| Key agreement | X25519, X448, ECDH on P-256, P-384 and P-521 |
-| Signatures | Ed25519, Ed448, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
+| Key agreement | X25519, ECDH on P-256, P-384 and P-521 |
+| Signatures | Ed25519, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
 | Post-quantum signatures | ML-DSA-44/65/87, SLH-DSA (all 12 parameter sets) |
 | Key encapsulation | ML-KEM-512/768/1024, X-Wing |
 | Hybrid TLS groups in rustls | X25519MLKEM768, secp256r1MLKEM768 |
@@ -180,7 +189,7 @@ specifies.
 
 Rind wipes keys, keyed state and private-key-derived heap scratch on drop.
 This limits how long secrets stay in freed memory. Messages, digest contexts
-and stack copies generally remain untouched.
+and copies on the stack or in registers generally remain untouched.
 
 ### Data-independent timing
 
@@ -191,6 +200,11 @@ thread.
 ```rust
 let _dit = rind::cpu::Dit::hold();
 ```
+
+### Debug builds
+
+Some dependencies branch on secrets in debug builds. Before using real keys
+in one, add [these profile overrides][debug-builds] to your workspace.
 
 ## Supplying randomness
 
@@ -216,18 +230,17 @@ code retains its original licenses, listed in [LICENSE].
 
 [lean]: https://lean-lang.org/
 [s2n]: https://github.com/awslabs/s2n-bignum
-[mlkem-native]: https://github.com/pq-code-package/mlkem-native
-[hacl]: https://github.com/hacl-star/hacl-star
-[charon]: https://github.com/AeneasVerif/charon
+[sail]: https://github.com/rems-project/sail-arm
+[kraken]: https://github.com/AeneasVerif/kraken
 [aeneas]: https://github.com/AeneasVerif/aeneas
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
 [ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
 [bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
-[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
+[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/docs/release-rust.md
+[panic-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/PanicFree.lean
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
-[trust]: https://rind.kixel.me/foundations
-[rigor]: https://rind.kixel.me/rigor
+[trust]: https://rind.kixel.me/rigor#foundations
 [switch]: https://rind.kixel.me/from
 [Graviola]: https://github.com/ctz/graviola
 [docs]: https://docs.rs/rind/
@@ -242,5 +255,6 @@ code retains its original licenses, listed in [LICENSE].
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md
 [sources]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md#sources
 [platforms]: https://github.com/kixel-ai/rind/blob/main/docs/platforms.md
+[debug-builds]: https://github.com/kixel-ai/rind/blob/main/docs/platforms.md#debug-builds
 [audit]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md
 [stability]: https://github.com/kixel-ai/rind/blob/main/docs/stability.md

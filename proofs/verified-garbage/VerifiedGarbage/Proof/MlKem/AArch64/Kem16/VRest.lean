@@ -18,7 +18,7 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.Coeff16
 public import VerifiedGarbage.Impl.MlKem.AArch64.Codec12W
 public import VerifiedGarbage.Proof.MlKem.AArch64.Codec16.DecBase
 public import VerifiedGarbage.Proof.MlKem.AArch64.Codec16.DecLoop
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.Sha3.AArch64.Sums
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 public import VerifiedGarbage.Impl.MlKem.AArch64.Widen16
@@ -185,7 +185,7 @@ open VG VG.AArch64 VG.Proof.MlKem VG.Proof.MlKem.AArch64 VG.Spec.MlKem
 open VG.Proof.MlKem.AArch64.Codec16
 open VG.Impl.MlKem.AArch64.Codec12W (decBodyW decW)
 open VG.Impl.MlKem.AArch64.Codec16 (maskVec)
-open VG.Proof.Rc4.AArch64
+open VG.Proof.AArch64.Vec
 
 /-- The registers `decW` writes. -/
 abbrev decClob : List Reg := [.x0, .x1, .x9, .x10, .x11]

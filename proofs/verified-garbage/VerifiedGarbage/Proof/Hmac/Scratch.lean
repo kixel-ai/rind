@@ -1,9 +1,8 @@
 module
 
 public import VerifiedGarbage.Spec.Hmac.Generic
-import VerifiedGarbage.Proof.Md5.Stream
 import VerifiedGarbage.Proof.Sha1.Stream
-import VerifiedGarbage.Proof.Sha256.Scratch
+import VerifiedGarbage.Spec.Sha256.Contract
 import VerifiedGarbage.Proof.Sha512.Stream
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
@@ -38,10 +37,8 @@ def ReprLocal (S : StreamingHash) : Prop :=
     (∀ i < S.stateBytes, m₂ (p + BitVec.ofNat 64 i) = m₁ (p + BitVec.ofNat 64 i)) →
     S.Repr m₁ p msg → S.Repr m₂ p msg
 
-theorem md5_local : ReprLocal md5S := fun h hr => Md5.Stream.repr_congr h hr
 theorem sha1_local : ReprLocal sha1S := fun h hr => Sha1.Stream.repr_congr h hr
 theorem sha256_local : ReprLocal sha256S := fun h hr => Sha256.Stream.repr_congr h hr
-theorem sha224_local : ReprLocal sha224S := fun h hr => Sha256.reprFrom_congr h hr
 theorem sha384_local : ReprLocal sha384S := fun h hr => Sha512.Stream.repr_congr h hr
 theorem sha512_local : ReprLocal sha512S := fun h hr => Sha512.Stream.repr_congr h hr
 theorem sha512_224_local : ReprLocal sha512_224S := fun h hr => Sha512.Stream.repr_congr h hr

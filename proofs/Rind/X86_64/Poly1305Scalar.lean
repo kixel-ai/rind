@@ -9,16 +9,13 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # `low::generic::poly1305` on x86_64
 
-Graviola's scalar Poly1305, which the separate ChaCha20 and Poly1305 passes
-run on x86_64 CPUs without SSE4.1, computes RFC 8439's tag. The accumulator is
+Graviola's scalar Poly1305 computes RFC 8439's tag. The accumulator is
 three 64-bit limbs below `5 · 2^128` between blocks, which each block's
 `add` and `mul` keep, a step of `padBlocks` modulo `p`
 (`Rind.Poly1305Limbs`'s `reduce_block`); `Streaming` splits the bytes added
 so far into the whole blocks hashed and the ones the buffer holds, as
-`Rind.Mcu.Poly1305Stream` does for the 26-bit Poly1305. `mac_spec` is the
-six updates and `finish` of `ChaCha20Poly1305Separate`'s glue, whose message
-fills whole blocks, so `finish` runs with its buffer empty and never pads a
-short block.
+`Rind.Mcu.Poly1305Stream` does for the 26-bit Poly1305. The separate-pass AEAD glue
+finishes on a block boundary. `Poly1305Finish` handles arbitrary tails.
 -/
 
 namespace rind.x86_64.poly_scalar
@@ -548,8 +545,7 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
   have hb3 : bvs a3.val = i6.bv.toLEBytes := by rw [a3_post]; simp [bvs, List.map_map, Function.comp_def]
   have hb4 : bvs a4.val = i7.bv.toLEBytes := by rw [a4_post]; simp [bvs, List.map_map, Function.comp_def]
   have hnum (x : U64) : leNum x.bv.toLEBytes = x.val := by
-    show Nat.ofDigits 256 (x.bv.toLEBytes.map BitVec.toNat) = _
-    rw [rind.spec.ofDigits_toLEBytes, UScalar.bv_toNat]
+    rw [rind.spec.poly1305.leNum_toLEBytes, UScalar.bv_toNat]
   rw [show bvs ([] : List U8) = [] from rfl, List.append_nil,
     rind.spec.poly1305.mac_whole key pre hpl, ← hrk, ← hsk, ← hmod]
   apply rind.spec.poly1305.leNum_inj
@@ -558,8 +554,7 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
   have hl8 (x : U64) : x.bv.toLEBytes.length = 8 := by simp
   rw [ht, bvs, List.map_append, ← bvs, ← bvs, hb3, hb4,
     rind.spec.poly1305.leNum_append, hnum, hnum, hl8,
-    show ∀ v : BitVec 128, leNum v.toLEBytes = v.toNat from fun v => rind.spec.ofDigits_toLEBytes v,
-    BitVec.toNat_ofNat]
+    rind.spec.poly1305.leNum_toLEBytes, BitVec.toNat_ofNat]
   have hal : (↑a : List U64).length = 3 := a.property
   have hsl : (↑p.s : List U64).length = 2 := p.s.property
   have e6 : i6 = h0 := by rw [i6_post, a2_post, a1_post]; simp [Std.Array.set_val_eq]

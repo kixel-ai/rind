@@ -5,7 +5,7 @@ import RindIsa.Rust
 /-!
 # Cosimulating rind's extension of VG's x86_64 model
 
-Each distinct instruction and branch of the x86_64 functions and inline
+Each distinct instruction and branch of the x86_64 functions, parts of functions and inline
 blocks in `RindIsa/Proven.lean` and `RindIsa/Rust.lean`, as its machine code
 (`Instr.encode`), run in the model from random and directed states and on the CPU from
 the same ones, as `Cosim/X86_64.lean` runs VG's: VG's own instructions
@@ -42,7 +42,7 @@ def symTarget : Nat := windowBase + 256
 
 /-- Only these bytes of a contiguous store need a fresh snapshot. -/
 private def storeSpan : Rind.X86_64.Instr → Option (MemOp × Nat)
-  | .notMem m | .vstoreQ _ m _ => some (m, 8)
+  | .storeImm m _ | .orMem m _ | .notMem m | .vstoreQ _ m _ => some (m, 8)
   | .movdqaStore m _ | .vmovdqaStore .l128 m _ => some (m, 16)
   | .vmovdqaStore .l256 m _ => some (m, 32)
   | .vmovdStore m _ => some (m, 4)
@@ -63,12 +63,23 @@ private theorem storeSpan_preserves {i : Rind.X86_64.Instr} {s t : Rind.X86_64.S
     all_goals cases hr
     all_goals rename_i hstore
     all_goals split at hstore <;> cases hstore
-    all_goals simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+    all_goals simp only [arithFlags, State.setFlags, Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
 
 /-- The index of an EVEX register in `Img.zmm`. -/
 private def vIdx : VReg → Nat
   | .lo r => r.idx
   | .hi r => 16 + r.idx
+
+private def equalLanes (img : Img) (a b : VReg) : Gen Img := do
+  -- Independent sources almost never share a quadword. Copy a random
+  -- subset of `a`'s four into `b`, so cases set and clear each mask bit.
+  let same ← below 16
+  let x := img.zmm[vIdx a]!
+  let y := img.zmm[vIdx b]!
+  let z := (List.range 4).foldl (init := y) fun v j =>
+    let q := BitVec.ofNat 512 (2 ^ 64 - 1) <<< (64 * j)
+    if same.testBit j then v &&& ~~~q ||| x &&& q else v
+  return { img with zmm := img.zmm.set! (vIdx b) z }
 
 /-- One of rind's own instructions. The stack's claimed region runs from
 `rsp` to the window's end, and `lo` is 0. Bit 4 compares opmasks. -/
@@ -80,26 +91,20 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   | .pop _ => img := img.setReg .rsp (← stackPointer offset 8 false)
   | .aluRsp .add _ => img := img.setReg .rsp (windowBase + 8 * (← below 4))
   | .movRsp r => img := img.setReg r (windowBase + windowLen - 8 * (← below 4))
+  | .storeImm m _ | .orMem m _
   | .movdMem _ m | .sub8Mem _ m | .mulMem m | .notMem m | .vload _ _ m | .vstoreQ _ m _
   | .vpbroadcastdLoad _ m | .vpermqLoad _ m _
   | .cmpByteZero m | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
   | .vmovdStore m _ | .vpextrw m _ _
   | .pextrb m _ _ | .vmovdqu8Store m _ | .prefetcht0 m | .zbinLoad _ _ _ m | .vmovdqu8Load _ m
-  | .vmovdqu8LoadZ _ _ m | .vmovdqu8StoreK m _ _ =>
+  | .vmovdqu8LoadZ _ _ m | .vmovdqu8StoreK m _ _ | .vmovdquLoadD32 _ m =>
     img ← placeMem img m offset
   | .movdqaLoad _ m | .movdqaStore m _ | .xload _ _ (.op m) | .vmovdqaLoad .l128 _ (.op m)
   | .vmovdqaStore .l128 m _ => img ← placeMem img m offset 16
   | .vmovdqaLoad .l256 _ (.op m) | .vmovdqaStore .l256 m _ => img ← placeMem img m offset 32
   | .vpcmpqEq _ a b =>
-    -- Independent sources almost never share a quadword. Copy a random
-    -- subset of `a`'s four into `b`, so cases set and clear each mask bit.
-    let same ← below 16
-    let x := img.zmm[vIdx a]!
-    let y := img.zmm[vIdx b]!
-    let z := (List.range 4).foldl (init := y) fun v j =>
-      let q := BitVec.ofNat 512 (2 ^ 64 - 1) <<< (64 * j)
-      if same.testBit j then v &&& ~~~q ||| x &&& q else v
-    img := { img with zmm := img.zmm.set! (vIdx b) z }
+    img ← equalLanes img a b
+  | .vpcmpeqq _ a b => img ← equalLanes img (.lo a) (.lo b)
   | _ => pure ()
   let g := img.state
   let g := match i.sym with
@@ -116,16 +121,16 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 /-- The machine code of `i` at `insnAddr`: a RIP-relative operand of aws-lc's
 code with its displacement, its last four bytes, the distance from its end
 to `symTarget`; `rip` with its `disp32` past the jump and padding, then any immediate after it,
-then `jmp` (`EB cb`) over the static's words, so it reads them. -/
+then `jmp rel32` over the static's words, so it reads them. -/
 def code (i : Rind.X86_64.Instr) : Option ByteArray :=
   (i.encode 0).map fun bs =>
     let bs : List Nat := match i, i.sym with
       | .rip op _ ws, _ =>
         let tbl := ws.flatMap fun (w : BitVec 64) => Enc.le 8 w.toNat
         -- Align the inline constant for MOVDQA and VMOVDQA64 of a `ymm`.
-        let pad := Rind.X86_64.padLen 32 (insnAddr + bs.length + 2)
-        bs.take (bs.length - 4 - op.tail) ++ [2 + pad, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
-          [0xEB, pad + tbl.length] ++ List.replicate pad 0 ++ tbl
+        let pad := Rind.X86_64.padLen 32 (insnAddr + bs.length + 5)
+        bs.take (bs.length - 4 - op.tail) ++ [5 + pad, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
+          [0xE9] ++ Enc.le 4 (pad + tbl.length) ++ List.replicate pad 0 ++ tbl
       | _, some _ => bs.take (bs.length - 4) ++ Enc.le 4 (((symTarget : Int) - (insnAddr + bs.length)) % 2 ^ 32).toNat
       | _, none => bs
     ⟨(bs.map (·.toUInt8)).toArray⟩
@@ -148,7 +153,7 @@ def branchOf (c : Rind.X86_64.Cond) : Gen (Option (Img × Bool)) := do
 def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
     Gen (Option (Img × Img × Nat)) := do
   match i with
-  | .vg j =>
+  | .vg j | .ps j =>
     let some (img, o, mask) ← insnCase j img offset | return none
     return some (img, { o with k := img.k }, mask ||| 16)
   | _ => extCase i img offset
@@ -156,7 +161,8 @@ def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 /-- The RindIsa functions and blocks used by both cosimulation and the Kraken check. -/
 def programs : List (VG.Prog Rind.X86_64.isa) :=
   Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
-    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces ++
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.provenParts.map (·.2.2) ++
+    Rind.X86_64.ChaCha20Ssse3.pieces ++
     [Rind.Rust.x86Copy, Rind.Rust.x86Message]
 
 /-- Emit each block separately so only one instruction's cases need

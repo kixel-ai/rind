@@ -1,6 +1,7 @@
 module
 public import RindIsa.Proven
 public import RindIsa.Rust
+public import RindIsa.Hex
 @[expose] public section
 
 /-!
@@ -24,14 +25,6 @@ assembly block as `block <Rust path>` followed by its `text` lines. It fails if 
 static the function does not list with its words, or if a call is of other
 than a function it proves, by the same program.
 -/
-
-def hex (n w : Nat) : String :=
-  let ds := Nat.toDigits 16 (w % 2 ^ (4 * n))
-  String.ofList (List.replicate (n - ds.length) '0' ++ ds)
-
-/-- The little-endian bytes of `ws`, `n` bytes each, in hex. -/
-def leHex {w : Nat} (n : Nat) (ws : List (BitVec w)) : String :=
-  String.join (ws.map fun x => String.join ((List.range n).map fun i => hex 2 (x.toNat >>> (8 * i))))
 
 /-- Print a function or inline block in 16-byte rows. -/
 def printText (bytes : List Nat) : IO Unit := do
@@ -119,6 +112,11 @@ def x86_64 : IO UInt32 := do
       | IO.eprintln s!"rind-asm: the block in {path} does not encode without relocations"; return 1
     IO.println s!"block {path}"
     printText bs
+  for (path, offset, prog) in Rind.X86_64.provenParts do
+    let some (bs, []) := Rind.X86_64.layout prog offset
+      | IO.eprintln s!"rind-asm: the part at {path}+{offset} does not encode without relocations"; return 1
+    IO.println s!"part {path} {offset} {bs.length}"
+    printText bs
   return 0
 
 /-- Original functions for the marked inline blocks, including the RET
@@ -152,10 +150,20 @@ def main : List String → IO UInt32
   | ["aarch64"] => aarch64
   | ["x86_64"] => x86_64
   | ["rust"] => rust
-  | ["drops"] => do
-    for g in Rind.Drop.cases do
-      let calls := g.calls.map fun (i, n) => s!"{i}+{n}"
-      IO.println s!"{g.name} {g.size} {String.intercalate " " calls}"
+  | ["drops", arch] => do
+    let some (cases, enums) := (if arch == "x86_64" then some (Rind.Drop.x86_64, Rind.Drop.x86_64Enums)
+        else if arch == "aarch64" then some (Rind.Drop.aarch64, Rind.Drop.aarch64Enums) else none)
+      | IO.eprintln s!"rind-asm: no drop certificate for {arch}"; return 2
+    for g in cases do
+      IO.println s!"{g.name} {g.size} {g.wipes.str}"
+      for es in g.paths do
+        IO.println (" " ++ " ".intercalate (es.map Rind.Drop.Effect.str))
+    for e in enums do
+      IO.println s!"{e.name} {e.size} enum {e.tagOff}/{e.tagWidth}"
+      for v in e.variants do
+        IO.println s!" variant {v.name} {v.lo}-{v.hi} {v.off}+{v.size} {v.wipes.str}"
+      for (lo, hi, es) in e.paths do
+        IO.println (s!" {lo}-{hi} " ++ " ".intercalate (es.map Rind.Drop.Effect.str))
     return 0
   | ["originals"] => originals
-  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | rust | drops | originals"; return 2
+  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | rust | drops <arch> | originals"; return 2

@@ -12,34 +12,6 @@ open rind.x86_64.aes
 
 /-! ## Vectors as bytes and `u128`s -/
 
-theorem load_eq (b : Std.Array Std.U8 16#usize) : low.x86_64.aes.load b = ok (loadBytes b.val) := by
-  simp only [low.x86_64.aes.load, lift, core.num.U128.from_le_bytes, bind_ok, u128_to_m128i_eq, loadBytes,
-    leBytesToQuad32]
-  congr 1
-  apply BitVec.eq_of_getLsbD_eq; intro i hi
-  simp [hi]
-
-theorem store_eq (v : BitVec 128) : low.x86_64.aes.store v = ok (storeBytes v) := by
-  have h64 : (64#i32).val ≥ 0 := by decide
-  have t64 : (64#i32).toNat = 64 := by decide
-  simp only [low.x86_64.aes.store, core.core_arch.x86_64.sse2._mm_cvtsi128_si64,
-    core.core_arch.x86.sse2._mm_unpackhi_epi64, lift, IScalar.hcast, core.convert.num.FromU128U64.from,
-    HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, h64, ite_true, t64, UScalar.shiftLeft, bind_ok,
-    UScalarTy.numBits, show 64 < 128 by decide]
-  have e : ((((lane64 (lane64 v 1 ++ lane64 v 1) 0).signExtend 64).setWidth 128).shiftLeft 64 |||
-      ((lane64 v 0).signExtend 64).setWidth 128 : BitVec 128) = v := by
-    apply BitVec.eq_of_getLsbD_eq; intro i hi
-    simp only [lane64, BitVec.getLsbD_or, BitVec.getLsbD_setWidth, BitVec.getLsbD_signExtend,
-      BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, BitVec.shiftLeft_eq, BitVec.getLsbD_shiftLeft]
-    by_cases h : i < 64
-    · simp [h, hi]
-    · simp [h, hi, show i - 64 < 64 by omega, show 64 + (i - 64) = i by omega, show i - 64 < 128 by omega]
-  have hbv : ∀ x : BitVec 64, U64.bv (UScalar.mk x) = x := fun _ => rfl
-  have hor : ∀ x y : BitVec 128, (@UScalar.mk .U128 x ||| @UScalar.mk .U128 y) = @UScalar.mk .U128 (x ||| y) :=
-    fun _ _ => rfl
-  simp only [hbv, hor, e]
-  simp only [core.num.U128.to_le_bytes, storeBytes, toLEBytes_eq]
-
 theorem xor_prefix_eq (t : BitVec 128) : low.x86_64.aes.xor_prefix t = ok (xorPrefix t) := by
   have e4 : (4#i32).bv.toNat % 256 = 4 := by decide
   have e8 : (8#i32).bv.toNat % 256 = 8 := by decide
@@ -437,37 +409,70 @@ theorem aesenclast_eq (s k : BitVec 128) :
   simp only [core.core_arch.x86.aes._mm_aesenclast_si128, subBytes_shiftRows]
 
 
-theorem aes_block_loop_eq (s : Slice core.core_arch.x86.__m128i) (n : Nat) :
+private theorem map_pure {T U F : Type} {N : Usize} (inst : core.ops.function.FnMut F T U)
+    (a : Std.Array T N) (f : F) (g : T → U) (h : ∀ x, inst.call_mut f x = ok (g x, f)) :
+    core.array.Array.map inst a f = ok (Std.Array.make N (a.val.map g) (by simp)) := by
+  have fold (xs : List T) (acc : List U) :
+      xs.foldlM (fun (ys, c) x => do
+        let (y, c) ← inst.call_mut c x
+        ok (ys ++ [y], c)) (acc, f) = ok (acc ++ xs.map g, f) := by
+    induction xs generalizing acc with
+    | nil => simp; rfl
+    | cons x xs ih => simp [h, ih]
+  unfold core.array.Array.map
+  rw [fold, bind_ok]
+  simp
+  rfl
+
+private theorem map_store {N : Usize} (a : Std.Array core.core_arch.x86.__m128i N) :
+    core.array.Array.map P.Insts.CoreOpsFunctionFnMutTuple__m128iArrayU816 a low.x86_64.aes.store =
+      ok (Std.Array.make N (a.val.map storeBytes) (by simp)) := by
+  apply map_pure
+  intro x
+  simp [P.Insts.CoreOpsFunctionFnMutTuple__m128iArrayU816.call_mut, store_eq]
+
+private theorem map_load {N : Usize} (a : Std.Array (Std.Array U8 16#usize) N) :
+    core.array.Array.map
+      low.x86_64.aes.AesKey128.inverse.closure.Insts.CoreOpsFunctionFnMutTupleArrayU816__m128i
+      a () = ok (Std.Array.make N (a.val.map decodeKeyBlock) (by simp)) := by
+  apply map_pure
+  intro x
+  simp [low.x86_64.aes.AesKey128.inverse.closure.Insts.CoreOpsFunctionFnMutTupleArrayU816__m128i.call_mut,
+    load_eq]
+  rfl
+
+theorem aes_block_loop_eq (s : Slice (Std.Array U8 16#usize)) (n : Nat) :
     ∀ i block, s.val.length - i = n →
-      low.x86_64.aes.aes_block_loop ⟨s, i⟩ block = ok ((s.val.drop i).foldl evalRound block) := by
+      low.x86_64.aes.aes_block_bytes_loop ⟨s, i⟩ block = ok (((s.val.drop i).map decodeKeyBlock).foldl evalRound block) := by
   induction n with
   | zero =>
     intro i block hn
-    unfold low.x86_64.aes.aes_block_loop
+    unfold low.x86_64.aes.aes_block_bytes_loop
     rw [loop_done (z := block)]
     · simp [List.drop_eq_nil_of_le (show s.val.length ≤ i by omega)]
-    · simp only [low.x86_64.aes.aes_block_loop.body, core.slice.iter.IteratorSliceIter.next]
+    · simp only [low.x86_64.aes.aes_block_bytes_loop.body, core.slice.iter.IteratorSliceIter.next]
       rw [dite_eq_right (by simp [Slice.len]; omega)]
       simp
   | succ n ih =>
     intro i block hn
     have hi : i < s.val.length := by omega
-    unfold low.x86_64.aes.aes_block_loop
-    rw [loop_cont (y := (⟨s, i + 1⟩, evalRound block s.val[i]))]
-    · rw [List.drop_eq_getElem_cons hi, List.foldl_cons]
+    unfold low.x86_64.aes.aes_block_bytes_loop
+    rw [loop_cont (y := (⟨s, i + 1⟩, evalRound block (decodeKeyBlock s.val[i])))]
+    · rw [List.drop_eq_getElem_cons hi, List.map_cons, List.foldl_cons]
       exact ih (i + 1) _ (by omega)
-    · simp only [low.x86_64.aes.aes_block_loop.body, core.slice.iter.IteratorSliceIter.next]
+    · simp only [low.x86_64.aes.aes_block_bytes_loop.body, core.slice.iter.IteratorSliceIter.next]
       rw [dite_eq_left (by simp [Slice.len]; omega)]
-      simp [aesenc_eq]
+      simp [low.x86_64.aes.load_stored, aesenc_eq]
       rfl
 
-/-- `aes_block` encrypts with its `nr alg + 1` round keys as Vale's `eval_cipher` does. -/
+set_option maxHeartbeats 600000 in
+/-- `aes_block_bytes` encrypts with its `nr alg + 1` round keys as Vale's `eval_cipher` does. -/
 theorem aes_block_eq {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1)
-    (rk : Std.Array core.core_arch.x86.__m128i N) (b : Std.Array Std.U8 16#usize) :
-    low.x86_64.aes.aes_block rk b = ok (storeBytes (evalCipher alg (loadBytes b.val) rk.val)) := by
+    (rk : Std.Array (Std.Array U8 16#usize) N) (b : Std.Array Std.U8 16#usize) :
+    low.x86_64.aes.aes_block_bytes rk b = ok (storeBytes (evalCipher alg (loadBytes b.val) (rk.val.map decodeKeyBlock))) := by
   have hnr : 1 ≤ nr alg := by cases alg <;> decide
   have hl : rk.val.length = nr alg + 1 := by rw [rk.property, hN]
-  unfold low.x86_64.aes.aes_block
+  unfold low.x86_64.aes.aes_block_bytes
   obtain ⟨i, hsub, hiv⟩ : ∃ i : Usize, N - 1#usize = ok i ∧ i.val = nr alg := by
     refine ⟨⟨BitVec.ofNat _ (N.val - 1)⟩, ?_, ?_⟩
     · show UScalar.sub _ _ = _
@@ -476,32 +481,37 @@ theorem aes_block_eq {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1)
     · have h1 : N.val - 1 < 2 ^ UScalarTy.Usize.numBits := by have := N.hBounds; omega
       show (BitVec.ofNat _ (N.val - 1)).toNat = nr alg
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1]; omega
-  simp [load_eq, core.core_arch.x86.sse2._mm_xor_si128, Std.Array.index_usize, hl, hsub, hiv,
+  simp [load_eq, low.x86_64.aes.load_stored, core.core_arch.x86.sse2._mm_xor_si128, Std.Array.index_usize, hl, hsub, hiv,
     core.array.Array.index, SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,
     core.ops.index.IndexSlice, core.slice.index.SliceIndexRangeUsizeSlice.index]
   rw [ite_eq_left hnr, bind_ok, aes_block_loop_eq _ _ 0 _ rfl, bind_ok, aesenclast_eq, bind_ok, store_eq]
   congr 1
-  simp only [evalCipher, evalRounds_foldl _ _ (show nr alg - 1 + 1 ≤ rk.val.length by omega), Slice.from_val,
-    List.drop_zero, getElem!_pos rk.val (nr alg) (by omega), getElem!_pos rk.val 0 (by omega), List.slice]
+  simp only [evalCipher, evalRounds_foldl _ _ (show nr alg - 1 + 1 ≤ (rk.val.map decodeKeyBlock).length by simp; omega), Slice.from_val,
+    List.drop_zero, List.slice, List.map_take, List.map_drop]
+  simp [hl]
 
-/-- `aes128_block` encrypts with the round keys `rk` as Vale's `eval_cipher` does. -/
-theorem aes128_block_spec (rk : Std.Array core.core_arch.x86.__m128i 11#usize) (b : Std.Array Std.U8 16#usize) :
-    low.x86_64.aes.aes128_block rk b = ok (storeBytes (evalCipher .AES_128 (loadBytes b.val) rk.val)) := by
+/-- The AES-128 schedule encrypts one block as Vale's `eval_cipher` does. -/
+theorem aes128_block_spec (key : low.x86_64.aes.AesKey128) (b : Std.Array Std.U8 16#usize) :
+    low.x86_64.aes.aes128_block_bytes key b =
+      ok (storeBytes (evalCipher .AES_128 (loadBytes b.val) (key.round_keys.val.map decodeKeyBlock))) := by
+  rcases key with ⟨rk, _, _⟩
   obtain ⟨l, hl, rfl⟩ : ∃ l h, rk = Std.Array.make _ l h := ⟨rk.val, rk.property, Std.Array.ext _ _ (by simp [Std.Array.make_val])⟩
-  unfold low.x86_64.aes.aes128_block
+  unfold low.x86_64.aes.aes128_block_bytes
   match l, hl with
   | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10], _ =>
-    simp [Std.Array.make_val, load_eq, store_eq, Std.Array.index_usize, aesenc_eq, aesenclast_eq,
+    simp [Std.Array.make_val, load_eq, low.x86_64.aes.load_stored, store_eq, Std.Array.index_usize, aesenc_eq, aesenclast_eq,
       core.core_arch.x86.sse2._mm_xor_si128, evalCipher, evalRounds, nr]
 
-/-- `aes256_block` encrypts with the round keys `rk` as Vale's `eval_cipher` does. -/
-theorem aes256_block_spec (rk : Std.Array core.core_arch.x86.__m128i 15#usize) (b : Std.Array Std.U8 16#usize) :
-    low.x86_64.aes.aes256_block rk b = ok (storeBytes (evalCipher .AES_256 (loadBytes b.val) rk.val)) := by
+/-- The AES-256 schedule encrypts one block as Vale's `eval_cipher` does. -/
+theorem aes256_block_spec (key : low.x86_64.aes.AesKey256) (b : Std.Array Std.U8 16#usize) :
+    low.x86_64.aes.aes256_block_bytes key b =
+      ok (storeBytes (evalCipher .AES_256 (loadBytes b.val) (key.round_keys.val.map decodeKeyBlock))) := by
+  rcases key with ⟨rk, _⟩
   obtain ⟨l, hl, rfl⟩ : ∃ l h, rk = Std.Array.make _ l h := ⟨rk.val, rk.property, Std.Array.ext _ _ (by simp [Std.Array.make_val])⟩
-  unfold low.x86_64.aes.aes256_block
+  unfold low.x86_64.aes.aes256_block_bytes
   match l, hl with
   | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14], _ =>
-    simp [Std.Array.make_val, load_eq, store_eq, Std.Array.index_usize, aesenc_eq, aesenclast_eq,
+    simp [Std.Array.make_val, load_eq, low.x86_64.aes.load_stored, store_eq, Std.Array.index_usize, aesenc_eq, aesenclast_eq,
       core.core_arch.x86.sse2._mm_xor_si128, evalCipher, evalRounds, nr]
 
 theorem load_zero : loadBytes (Std.Array.repeat 16#usize 0#u8).val = mkfour 0 0 0 0 := by
@@ -520,7 +530,7 @@ theorem from_be_bytes_store (q : BitVec 128) :
   apply BitVec.eq_of_getLsbD_eq; intro k hk
   have e : (storeBytes q).val.map U8.bv = leQuad32ToBytes q := by
     simp [storeBytes, Std.Array.from_val, Function.comp_def]
-  simp only [core.num.U128.from_be_bytes, reverseBytesQuad32, leBytesToQuad32, BitVec.fromBEBytes]
+  simp only [core.num.U128.from_be_bytes, reverseBytesQuad32, leBytesToQuad32, rind.exec.packLE_eq, BitVec.fromBEBytes]
   rw [BitVec.getLsbD_setWidth, decide_eq_true hk, Bool.true_and, BitVec.getLsbD_cast, BitVec.getLsbD_cast, e]
 
 
@@ -530,9 +540,9 @@ theorem aesdec_eq (s k : BitVec 128) :
     core.core_arch.x86.aes._mm_aesdec_si128 s k = ok (eqInvRound s k) := by
   simp only [core.core_arch.x86.aes._mm_aesdec_si128, eqInvRound, invSubBytes_invShiftRows]
 
-theorem hw_decrypt_block_loop_eq (s : Slice core.core_arch.x86.__m128i) (n : Nat) :
+theorem hw_decrypt_block_loop_eq (s : Slice (Std.Array U8 16#usize)) (n : Nat) :
     ∀ i block, s.val.length - i = n →
-      low.x86_64.aes.hw_decrypt_block_loop ⟨s, i⟩ block = ok ((s.val.drop i).foldl eqInvRound block) := by
+      low.x86_64.aes.hw_decrypt_block_loop ⟨s, i⟩ block = ok (((s.val.drop i).map decodeKeyBlock).foldl eqInvRound block) := by
   induction n with
   | zero =>
     intro i block hn
@@ -546,19 +556,19 @@ theorem hw_decrypt_block_loop_eq (s : Slice core.core_arch.x86.__m128i) (n : Nat
     intro i block hn
     have hi : i < s.val.length := by omega
     unfold low.x86_64.aes.hw_decrypt_block_loop
-    rw [loop_cont (y := (⟨s, i + 1⟩, eqInvRound block s.val[i]))]
-    · rw [List.drop_eq_getElem_cons hi, List.foldl_cons]
+    rw [loop_cont (y := (⟨s, i + 1⟩, eqInvRound block (decodeKeyBlock s.val[i])))]
+    · rw [List.drop_eq_getElem_cons hi, List.map_cons, List.foldl_cons]
       exact ih (i + 1) _ (by omega)
     · simp only [low.x86_64.aes.hw_decrypt_block_loop.body, core.slice.iter.IteratorSliceIter.next]
       rw [dite_eq_left (by simp [Slice.len]; omega)]
-      simp [aesdec_eq]
+      simp [low.x86_64.aes.load_stored, aesdec_eq]
       rfl
 
 /-- `hw_decrypt_block` runs FIPS 197's equivalent inverse cipher under its
 round keys reversed, the order `KeyExpansionEIC` expands them in. -/
 theorem hw_decrypt_block_eq {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1)
-    (rk : Std.Array core.core_arch.x86.__m128i N) (b : Std.Array Std.U8 16#usize) :
-    low.x86_64.aes.hw_decrypt_block rk b = ok (storeBytes (eqInvCipher alg (loadBytes b.val) rk.val.reverse)) := by
+    (rk : Std.Array (Std.Array U8 16#usize) N) (b : Std.Array Std.U8 16#usize) :
+    low.x86_64.aes.hw_decrypt_block rk b = ok (storeBytes (eqInvCipher alg (loadBytes b.val) (rk.val.map decodeKeyBlock).reverse)) := by
   have hnr : 1 ≤ nr alg := by cases alg <;> decide
   have hl : rk.val.length = nr alg + 1 := by rw [rk.property, hN]
   obtain ⟨i, hsub, hiv⟩ : ∃ i : Usize, N - 1#usize = ok i ∧ i.val = nr alg := by
@@ -570,16 +580,16 @@ theorem hw_decrypt_block_eq {N : Usize} (alg : Algorithm) (hN : N.val = nr alg +
       show (BitVec.ofNat _ (N.val - 1)).toNat = nr alg
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1]; omega
   unfold low.x86_64.aes.hw_decrypt_block
-  simp [load_eq, core.core_arch.x86.sse2._mm_xor_si128, Std.Array.index_usize, hl, hsub, hiv,
+  simp [load_eq, low.x86_64.aes.load_stored, core.core_arch.x86.sse2._mm_xor_si128, Std.Array.index_usize, hl, hsub, hiv,
     core.array.Array.index, SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,
     core.ops.index.IndexSlice, core.slice.index.SliceIndexRangeUsizeSlice.index]
   rw [ite_eq_left hnr, bind_ok, hw_decrypt_block_loop_eq _ _ 0 _ rfl, bind_ok,
     core.core_arch.x86.aes._mm_aesdeclast_si128, bind_ok, store_eq]
   congr 1
-  have hrl : rk.val.reverse.length = nr alg + 1 := by simp [hl]
-  simp only [eqInvCipher, eqInvRounds_foldl _ _ _ (show nr alg - 1 + 1 ≤ rk.val.reverse.length by omega),
-    show nr alg - 1 + 1 = nr alg by omega, ← reverse_slice rk.val.reverse hrl, List.reverse_reverse,
-    Slice.from_val, List.drop_zero, List.slice, invSubBytes_invShiftRows]
+  have hrl : (rk.val.map decodeKeyBlock).reverse.length = nr alg + 1 := by simp [hl]
+  simp only [eqInvCipher, eqInvRounds_foldl _ _ _ (show nr alg - 1 + 1 ≤ (rk.val.map decodeKeyBlock).reverse.length by omega),
+    show nr alg - 1 + 1 = nr alg by omega, ← reverse_slice (rk.val.map decodeKeyBlock).reverse hrl, List.reverse_reverse,
+    Slice.from_val, List.drop_zero, List.slice, List.map_take, List.map_drop, invSubBytes_invShiftRows]
   simp [hl]
 
 theorem invert_round_keys_loop_spec {N : Usize} (n : Nat) (i : Usize) (hi : i.val = n)
@@ -693,43 +703,23 @@ theorem expand_key_32_eq (key : Slice U8) (hk : key.length = 32) :
   unfold mid.aes.expand_key
   simp (config := { decide := true }) [hl]
 
-/-- `expand_dec_copy` passes `AesDecKey::new` its key unchanged. -/
-theorem expand_dec_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
-    mid.aes.expand_dec_copy n key = low.x86_64.aes.AesDecKey.new key := by
-  have h1 : n.val ≤ (Std.Array.repeat 32#usize 0#u8).to_slice.length := by simpa using hn
-  simp only [mid.aes.expand_dec_copy, core.array.Array.index_mut, core.ops.index.IndexMutSlice,
-    core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeToUsizeSlice,
-    core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, h1, ite_true, bind_ok,
-    core.slice.Slice.copy_from_slice, low.ct.secret_slice]
-  simp
-  split
-  · simp only [bind_ok]
-  · rename_i hne
-    exact absurd (by apply UScalar.eq_of_val_eq; simpa [List.slice, hn] using hk.symm) hne
-
 /-- `mid::aes::expand_dec_key` passes `AesDecKey::new` its key unchanged. -/
 theorem expand_dec_key_eq (key : Slice U8) (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) :
     mid.aes.expand_dec_key key = low.x86_64.aes.AesDecKey.new key := by
-  rcases hk with hk | hk | hk
-  · have hv : key.len.val = 16 := by rw [Slice.len_val]; exact hk
-    have hl : key.len = 16#usize := by scalar_tac
-    rw [show mid.aes.expand_dec_key key = mid.aes.expand_dec_copy 16#usize key by
-      unfold mid.aes.expand_dec_key; simp (config := { decide := true }) [hl]]
-    exact expand_dec_copy_eq _ key (by simp) (by simpa using hk)
-  · have hv : key.len.val = 24 := by rw [Slice.len_val]; exact hk
-    have hl : key.len = 24#usize := by scalar_tac
-    rw [show mid.aes.expand_dec_key key = mid.aes.expand_dec_copy 24#usize key by
-      unfold mid.aes.expand_dec_key; simp (config := { decide := true }) [hl]]
-    exact expand_dec_copy_eq _ key (by simp) (by simpa using hk)
-  · have hv : key.len.val = 32 := by rw [Slice.len_val]; exact hk
-    have hl : key.len = 32#usize := by scalar_tac
-    rw [show mid.aes.expand_dec_key key = mid.aes.expand_dec_copy 32#usize key by
-      unfold mid.aes.expand_dec_key; simp (config := { decide := true }) [hl]]
-    exact expand_dec_copy_eq _ key (by simp) (by simpa using hk)
+  rcases hk with hk | hk | hk <;>
+    simp (config := { decide := true }) [mid.aes.expand_dec_key, mid.aes.copy_dec_key,
+      core.array.Array.index_mut, core.ops.index.IndexMutSlice, core.slice.index.Slice.index_mut,
+      core.slice.index.SliceIndexRangeToUsizeSlice, core.slice.index.SliceIndexRangeToUsizeSlice.index_mut,
+      core.slice.Slice.copy_from_slice, low.ct.secret_slice, hk]
+  all_goals
+    split
+    · simp only [bind_ok]
+    · rename_i hne
+      exact absurd (by apply UScalar.eq_of_val_eq; simp [hk]) hne
 
 theorem expand_key128_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 16) :
     mid.aes.expand_key key ⦃ k => ∃ k128, k = .Hw (.Aes128 k128) ∧
-      k128.round_keys.val = keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
+      (k128.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
       k128.rounds = 9#u32 ⦄ := by
   obtain ⟨-, ⟨hw, hhw⟩, ⟨ss, hss⟩⟩ := h
   rw [expand_key_16_eq key hk]
@@ -738,17 +728,17 @@ theorem expand_key128_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
   have hl : copy_key1.len.val = 16 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 16#usize := by scalar_tac
   simp only [low.ct.secret_slice, hhw, hss, bind_ok, core.array.TryFromSharedArraySlice.try_from,
-    hl', ↓reduceDIte, core.result.Result.unwrap, low.x86_64.aes.zero,
-    core.core_arch.x86.sse2._mm_setzero_si128]
+    hl', ↓reduceDIte, core.result.Result.unwrap,
+    low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
   apply WP.spec_bind (aes128_expand_spec _ _)
   intro rk hrk
-  rw [WP.spec_ok]
+  rw [map_store, bind_ok, WP.spec_ok]
   refine ⟨_, rfl, ?_, rfl⟩
-  rw [hrk, Std.Array.from_val, copy_key1_post]
+  rw [Std.Array.make_val, decode_stored, hrk, Std.Array.from_val, copy_key1_post]
 
 theorem expand_key256_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 32) :
     mid.aes.expand_key key ⦃ k => ∃ k256, k = .Hw (.Aes256 k256) ∧
-      k256.round_keys.val = keyToRoundKeys .AES_256 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
+      (k256.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_256 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
       k256.rounds = 13#u32 ⦄ := by
   obtain ⟨-, ⟨hw, hhw⟩, ⟨ss, hss⟩⟩ := h
   rw [expand_key_32_eq key hk]
@@ -757,17 +747,17 @@ theorem expand_key256_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
   have hl : copy_key1.len.val = 32 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 32#usize := by scalar_tac
   simp only [low.ct.secret_slice, hhw, hss, bind_ok, core.array.TryFromSharedArraySlice.try_from,
-    hl', ↓reduceDIte, core.result.Result.unwrap, low.x86_64.aes.zero,
-    core.core_arch.x86.sse2._mm_setzero_si128]
+    hl', ↓reduceDIte, core.result.Result.unwrap,
+    low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
   apply WP.spec_bind (aes256_expand_spec _ _)
   intro rk hrk
-  rw [WP.spec_ok]
+  rw [map_store, bind_ok, WP.spec_ok]
   refine ⟨_, rfl, ?_, rfl⟩
-  rw [hrk, Std.Array.from_val, copy_key1_post]
+  rw [Std.Array.make_val, decode_stored, hrk, Std.Array.from_val, copy_key1_post]
 
 theorem expand_key192_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 24) :
     mid.aes.expand_key key ⦃ k => ∃ k192, k = .Hw (.Aes192 k192) ∧
-      k192.round_keys.val = keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
+      (k192.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
       k192.rounds = 11#u32 ⦄ := by
   obtain ⟨-, ⟨hw, hhw⟩, ⟨ss, hss⟩⟩ := h
   rw [expand_key_24_eq key hk]
@@ -776,25 +766,24 @@ theorem expand_key192_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
   have hl : copy_key1.len.val = 24 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 24#usize := by scalar_tac
   simp only [low.ct.secret_slice, hhw, hss, bind_ok, core.array.TryFromSharedArraySlice.try_from,
-    hl', ↓reduceDIte, core.result.Result.unwrap, low.x86_64.aes.zero,
-    core.core_arch.x86.sse2._mm_setzero_si128]
+    hl', ↓reduceDIte, core.result.Result.unwrap]
   apply WP.spec_bind (aes192_expand_spec _)
   intro rk hrk
-  rw [WP.spec_ok]
+  rw [map_store, bind_ok, WP.spec_ok]
   refine ⟨_, rfl, ?_, rfl⟩
-  rw [hrk, Std.Array.from_val, copy_key1_post]
+  rw [Std.Array.make_val, decode_stored, hrk, Std.Array.from_val, copy_key1_post]
 
 /-- The first bytes of the AES-NI key are the round keys, in forward order. -/
 def hwRoundKeys : low.x86_64.aes.HwKey → List Quad32
-  | .Aes128 k => k.round_keys.val
-  | .Aes192 k => k.round_keys.val
-  | .Aes256 k => k.round_keys.val
+  | .Aes128 k => (k.round_keys.val.map decodeKeyBlock)
+  | .Aes192 k => (k.round_keys.val.map decodeKeyBlock)
+  | .Aes256 k => (k.round_keys.val.map decodeKeyBlock)
 
 /-- The AES-NI key holds Vale's round keys of the AES key `kw` for `alg`. -/
 def HwKeyIs (alg : Algorithm) (kw : List (BitVec 32)) : low.x86_64.aes.HwKey → Prop
-  | .Aes128 k => alg = .AES_128 ∧ k.round_keys.val = keyToRoundKeys .AES_128 kw
-  | .Aes192 k => alg = .AES_192 ∧ k.round_keys.val = keyToRoundKeys .AES_192 kw
-  | .Aes256 k => alg = .AES_256 ∧ k.round_keys.val = keyToRoundKeys .AES_256 kw
+  | .Aes128 k => alg = .AES_128 ∧ (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_128 kw
+  | .Aes192 k => alg = .AES_192 ∧ (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_192 kw
+  | .Aes256 k => alg = .AES_256 ∧ (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_256 kw
 
 theorem hw_encrypt_block (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (h : HwKeyIs alg kw hk) (b : Std.Array U8 16#usize) :
@@ -817,9 +806,9 @@ theorem hw_encrypt_block (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : Lis
 /-- The AES-NI decryption key holds `KeyExpansionEIC`'s round keys for the AES
 key `kw` and `alg`, in reverse. -/
 def HwDecKeyIs (alg : Algorithm) (kw : List (BitVec 32)) : low.x86_64.aes.HwDecKey → Prop
-  | .Aes128 k => alg = .AES_128 ∧ k.round_keys.val.reverse = eqInvRoundKeys alg (keyToRoundKeys alg kw)
-  | .Aes192 k => alg = .AES_192 ∧ k.round_keys.val.reverse = eqInvRoundKeys alg (keyToRoundKeys alg kw)
-  | .Aes256 k => alg = .AES_256 ∧ k.round_keys.val.reverse = eqInvRoundKeys alg (keyToRoundKeys alg kw)
+  | .Aes128 k => alg = .AES_128 ∧ (k.round_keys.val.map decodeKeyBlock).reverse = eqInvRoundKeys alg (keyToRoundKeys alg kw)
+  | .Aes192 k => alg = .AES_192 ∧ (k.round_keys.val.map decodeKeyBlock).reverse = eqInvRoundKeys alg (keyToRoundKeys alg kw)
+  | .Aes256 k => alg = .AES_256 ∧ (k.round_keys.val.map decodeKeyBlock).reverse = eqInvRoundKeys alg (keyToRoundKeys alg kw)
 
 /-- `AesDecKey::decrypt_block` replaces the block with FIPS 197's decryption of it. -/
 theorem hw_decrypt_block_spec (hk : low.x86_64.aes.HwDecKey) (alg : Algorithm) (kw : List (BitVec 32))
@@ -957,23 +946,26 @@ theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
       core.result.Result.unwrap, low.x86_64.aes.AesKey128.new, low.x86_64.aes.AesKey128.inverse,
       low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
     step*
+    rw [map_store, bind_ok]
+    erw [map_load, bind_ok]
     apply WP.spec_bind (invert_round_keys_spec .AES_128 rfl _)
     intro out hout
-    rw [WP.spec_ok]
+    rw [map_store, bind_ok, WP.spec_ok]
     refine ⟨hb, .inr (.inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩)⟩
-    rw [hout, x_post, Std.Array.from_val]
+    rw [Std.Array.make_val, decode_stored, hout, Std.Array.make_val, Std.Array.make_val, decode_stored, x_post, Std.Array.from_val]
   · have hl' : key.len = 24#usize := by simp [nk] at hl; scalar_tac
     have hv : key.len.val = 24 := by simp [nk] at hl; exact hl
     simp only [hhw, hss, bind_ok, hl', show ((24#usize : Usize) : Nat) = 24 from rfl,
       core.array.TryFromSharedArraySlice.try_from, ↓reduceDIte,
-      core.result.Result.unwrap, low.x86_64.aes.AesKey192.new, low.x86_64.aes.AesKey192.inverse,
-      low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
+      core.result.Result.unwrap, low.x86_64.aes.AesKey192.new, low.x86_64.aes.AesKey192.inverse]
     step*
+    rw [map_store, bind_ok]
+    erw [map_load, bind_ok]
     apply WP.spec_bind (invert_round_keys_spec .AES_192 rfl _)
     intro out hout
-    rw [WP.spec_ok]
+    rw [map_store, bind_ok, WP.spec_ok]
     refine ⟨hb, .inr (.inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩)⟩
-    rw [hout, x_post, Std.Array.from_val]
+    rw [Std.Array.make_val, decode_stored, hout, Std.Array.make_val, Std.Array.make_val, decode_stored, x_post, Std.Array.from_val]
   · have hl' : key.len = 32#usize := by simp [nk] at hl; scalar_tac
     have hv : key.len.val = 32 := by simp [nk] at hl; exact hl
     simp only [hhw, hss, bind_ok, hl', show ((32#usize : Usize) : Nat) = 32 from rfl,
@@ -981,11 +973,13 @@ theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
       core.result.Result.unwrap, low.x86_64.aes.AesKey256.new, low.x86_64.aes.AesKey256.inverse,
       low.x86_64.aes.zero, core.core_arch.x86.sse2._mm_setzero_si128]
     step*
+    rw [map_store, bind_ok]
+    erw [map_load, bind_ok]
     apply WP.spec_bind (invert_round_keys_spec .AES_256 rfl _)
     intro out hout
-    rw [WP.spec_ok]
+    rw [map_store, bind_ok, WP.spec_ok]
     refine ⟨hb, .inr (.inr ⟨_, rfl, ⟨rfl, ?_⟩, rfl⟩)⟩
-    rw [hout, x_post, Std.Array.from_val]
+    rw [Std.Array.make_val, decode_stored, hout, Std.Array.make_val, Std.Array.make_val, decode_stored, x_post, Std.Array.from_val]
 
 private theorem result_eq {α : Type} {m : Result α} {x : α} (h : m ⦃ r => r = x ⦄) : m = ok x := by
   cases m with

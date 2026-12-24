@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.ChaCha20Avx2
+public import Rind.X86_64.VgChaCha20
 public import Rind.X86_64.ChaCha20Generic
 public import Rind.X86_64.LinuxBuild
 import Rind.X86_64.Generated.ChaCha20Ssse3
@@ -12,14 +12,11 @@ open Aeneas Aeneas.Std Result rind.spec
 
 `ChaCha20::cipher` picks a routine by the CPU and the buffer's
 length: where `new` picked a VG routine (the CPU-feature checks found AVX2 or
-AVX-512 VL), pyca/verified-garbage's (VG's) from 256 bytes, with rind's
-six-block kernel for a partial fifth or sixth block on AVX2 alone and its
-two-block kernel over a remainder of 65 to 255 bytes after the last whole
-512-byte group, and the kernel alone from 65 bytes; where it picked none but
-found SSSE3, aws-lc's `ChaCha20_ctr32_ssse3_4x` from 129 bytes; and HACL*'s
-rounds, in rind's loop, otherwise. `Rind.X86_64.VgChaCha20` proves VG's path
-from VG's checked executions (`StreamRuns`) through the shared ABI rule, `Rind.X86_64.ChaCha20Avx2` the kernel,
-`Rind.X86_64.ChaCha20Generic` HACL*'s loop, and this file `cipher` and the
+AVX-512 VL), pyca/verified-garbage's (VG's) path handles buffers from 65 bytes;
+where it picked none but found SSSE3, aws-lc's `ChaCha20_ctr32_ssse3_4x` from
+129 bytes; and HACL*'s rounds, in rind's loop, otherwise.
+`Rind.X86_64.VgChaCha20` proves VG's path
+from VG's checked executions (`StreamRuns`) through the shared ABI rule, `Rind.X86_64.ChaCha20Generic` HACL*'s loop, and this file `cipher` and the
 API's `apply_keystream`, at every length.
 
 `ChaCha20Ssse3Proof.lean` proves the Linux routine computes RFC 8439
@@ -63,48 +60,18 @@ theorem chacha20_ctr32_ssse3_4x_spec (t : low.x86_64.cpu.HaveSsse3) (key : Std.A
   exact WP.spec_mono (chacha20_ctr32_ssse3_4x_generated t key counter_nonce buffer hlinux hobj hn
     (length_lt_word buffer)) fun _ h => h.2
 
-/-- `cipher` XORs RFC 8439's keystream into the buffer, for as many blocks as
-remain before the block counter wraps, on whichever routine it picks: VG's
-and the kernel where `new` picked a VG routine, aws-lc's SSSE3 routine where
-it did not and found SSSE3 (which takes `LinuxBuild`: the proof is of the
-Linux object), and HACL*'s rounds otherwise. -/
-theorem cipher_all_spec (runs : StreamRuns) (hu : ∃ s, VgState.uninit = ok s)
-    (c : low.x86_64.chacha20.ChaCha20) (hlinux : c.vg = none → c.ssse3.isSome → LinuxBuild)
-    (buffer : Slice U8)
-    (hl : c.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
-    low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ _ r =>
+/-- `cipher` runs VG's routine where `new` picked one, aws-lc's SSSE3 routine
+where it did not and found SSSE3, and HACL*'s rounds otherwise or below their
+lengths. If the first two encrypt, so does it, and it moves the block counter,
+wrapping, past every block. -/
+theorem cipher_spec_of (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
+    (hvg : ∀ v, 65 ≤ buffer.length → low.x86_64.chacha20.cipher_vg v c.key c.counter_nonce buffer ⦃ r =>
       bvs r.val = chacha20.encrypt (wordBytes c.key.val) c.counter_nonce.val[0]!.bv
-        (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
-  by_cases hv : c.vg.isSome ∧ 256 ≤ buffer.length
-  · exact cipher_spec runs avx2.six hu avx2.kernel c hv.1 buffer hv.2 hl
-  unfold low.x86_64.chacha20.ChaCha20.cipher
-  refine WP.spec_bind (Pₘ := fun b1 : Slice U8 => bvs b1.val = chacha20.encrypt (wordBytes c.key.val)
-    c.counter_nonce.val[0]!.bv (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val)) ?_ ?_
-  rotate_left
-  · intro b1 hb1
-    simp only [core.num.Usize.div_ceil, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
-      bind_ok]
-    step*
-  rcases hvg : c.vg with _ | v
-  · rcases hss : c.ssse3 with _ | t
-    · exact generic.cipher_spec _ _ _
-    · simp only
-      split
-      · exact chacha20_ctr32_ssse3_4x_spec t _ _ _ (hlinux hvg (by simp [hss])) (by scalar_tac) (by omega)
-      · exact generic.cipher_spec _ _ _
-  · simp only
-    have h256 : ¬ 256 ≤ buffer.length := fun h => hv ⟨by simp [hvg], h⟩
-    split
-    · exfalso; scalar_tac
-    split
-    · exact avx2.kernel _ _ _ hl
-    · exact generic.cipher_spec _ _ _
-
-/-- Below the 65-byte kernel threshold, every arm runs HACL*'s rounds.
-The block counter is the wrapping add `cipher_all_spec` drops. The 32-byte
-Poly1305 key advances counter 0 to 1. -/
-theorem cipher_short_spec (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
-    (hshort : buffer.length < 65) :
+        (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val) ⦄)
+    (hssse3 : ∀ t, c.vg = none → c.ssse3 = some t → 129 ≤ buffer.length →
+      low.x86_64.chacha20.cipher_ssse3_4x t c.key c.counter_nonce buffer ⦃ r =>
+        bvs r.val = chacha20.encrypt (wordBytes c.key.val) c.counter_nonce.val[0]!.bv
+        (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val) ⦄) :
     low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ c' r =>
       bvs r.val = chacha20.encrypt (wordBytes c.key.val) c.counter_nonce.val[0]!.bv
         (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val) ∧
@@ -127,30 +94,65 @@ theorem cipher_short_spec (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
       bind_ok]
     step*
     refine ⟨hb1, ?_⟩
-    have hi : i = c.counter_nonce.val[0]! := by
-      rw [i_post]; exact (getElem!_pos _ _ _).symm
-    have hdiv : ((b1.len.val + 64 - 1) / 64) = (buffer.length + 63) / 64 := by
-      have hlenv : b1.len.val = b1.length := by simp [Slice.length]
-      omega
-    rw [counter_nonce_post, hi]
+    rw [a_post]
     apply congrArg (fun x => c.counter_nonce.set 0#usize x)
-    simp only [hdiv, core.num.U32.wrapping_add, UScalar.wrapping_add, UScalar.cast_bv_eq]
+    simp only [core.num.U32.wrapping_add, UScalar.wrapping_add, UScalar.cast_bv_eq]
     apply UScalar.eq_of_val_eq
     simp only [UScalar.val, BitVec.toNat_add, BitVec.toNat_setWidth, UScalar.ofNatCore,
       BitVec.toNat_ofFin, BitVec.toNat_ofNat, UScalarTy.U32_numBits_eq]
-  rcases hvg : c.vg with _ | v
-  · rcases hss : c.ssse3 with _ | t
+    rw [i1_post]
+    have hcn : c.counter_nonce.val.length = 4 := c.counter_nonce.property
+    have h0 : c.counter_nonce.val[0]! = c.counter_nonce.val[0] :=
+      getElem!_pos _ _ (by simp [hcn])
+    have hdiv : ((b1.len.val + 64 - 1) / 64) = (buffer.length + 63) / 64 := by
+      have hlenv : b1.len.val = b1.length := by simp [Slice.length]
+      rw [hlenv, hlen1]
+      rfl
+    have hdiv' : ((b1.len.bv.toNat + 64 - 1) / 64) = (buffer.length + 63) / 64 := by
+      simpa [UScalar.bv_toNat] using hdiv
+    rw [h0, hdiv']
+  rcases hv : c.vg with _ | v
+  · rcases hs : c.ssse3 with _ | t
     · exact generic.cipher_spec _ _ _
     · simp only
       split
-      · exfalso; scalar_tac
+      · exact hssse3 t hv hs (by scalar_tac)
       · exact generic.cipher_spec _ _ _
   · simp only
     split
-    · exfalso; scalar_tac
-    split
-    · exfalso; scalar_tac
+    · exact hvg v (by scalar_tac)
     · exact generic.cipher_spec _ _ _
+
+/-- `cipher` XORs RFC 8439's keystream into the buffer, for as many blocks as
+remain before the block counter wraps, on whichever routine it picks, and moves
+the counter past them. The SSSE3 routine takes `LinuxBuild`: the proof is of the
+Linux object. -/
+theorem cipher_all_spec (runs : StreamRuns) (hu : ∃ s, VgState.uninit = ok s)
+    (c : low.x86_64.chacha20.ChaCha20) (hlinux : c.vg = none → c.ssse3.isSome → LinuxBuild)
+    (buffer : Slice U8)
+    (hl : c.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
+    low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ c' r =>
+      bvs r.val = chacha20.encrypt (wordBytes c.key.val) c.counter_nonce.val[0]!.bv
+        (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val) ∧
+      c'.key = c.key ∧ c'.vg = c.vg ∧ c'.ssse3 = c.ssse3 ∧
+      c'.counter_nonce = c.counter_nonce.set 0#usize
+        ⟨c.counter_nonce.val[0]!.bv + BitVec.ofNat 32 ((buffer.length + 63) / 64)⟩ ⦄ :=
+  cipher_spec_of c buffer
+    (fun v _ => WP.spec_mono (cipher_vg_spec runs hu v c.key c.counter_nonce buffer hl) fun _ h => h.2)
+    (fun t hv hs _ => chacha20_ctr32_ssse3_4x_spec t _ _ _ (hlinux hv (by simp [hs])) (by omega)
+      (by omega))
+
+/-- Below the 65-byte accelerated-path threshold, every arm runs HACL*'s rounds.
+The 32-byte Poly1305 key advances counter 0 to 1. -/
+theorem cipher_short_spec (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
+    (hshort : buffer.length < 65) :
+    low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ c' r =>
+      bvs r.val = chacha20.encrypt (wordBytes c.key.val) c.counter_nonce.val[0]!.bv
+        (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val) ∧
+      c'.key = c.key ∧ c'.vg = c.vg ∧ c'.ssse3 = c.ssse3 ∧
+      c'.counter_nonce = c.counter_nonce.set 0#usize
+        ⟨c.counter_nonce.val[0]!.bv + BitVec.ofNat 32 ((buffer.length + 63) / 64)⟩ ⦄ :=
+  cipher_spec_of c buffer (fun _ _ => by omega) (fun _ _ _ _ => by omega)
 
 /-! ## The API, `mid::chacha20` -/
 
@@ -194,16 +196,7 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
         have hnl : nonce.val.length = 12 := nonce.property
         simp [List.setSlice!, a_post, hT, bvs, Function.comp_def]
         rw [List.take_of_length_le (by rw [hT]), List.take_of_length_le (by simp [hnl])]
-      have hcn0 : cc.counter_nonce.val[0]!.bv = counter.bv := by
-        rw [← wordLE_wordBytes _ (by simp), hB]
-        conv_rhs => rw [← vg.wordLE_toLEBytes counter.bv]
-        simp only [VG.Spec.ChaCha20.wordLE, List.getD_eq_getElem?_getD, Nat.mul_zero, Nat.zero_add]
-        rw [List.getElem?_append_left (by simp [BitVec.toLEBytes_length]),
-          List.getElem?_append_left (by simp [BitVec.toLEBytes_length]),
-          List.getElem?_append_left (by simp [BitVec.toLEBytes_length]),
-          List.getElem?_append_left (by simp [BitVec.toLEBytes_length])]
-      have hcnd : wordBytes (cc.counter_nonce.val.drop 1) = bvs nonce.val := by
-        rw [← wordBytes_drop_one, hB, List.drop_left' hT]
+      obtain ⟨hcn0, hcnd⟩ := vg.counter_nonce_words _ _ _ (by simp) hB
       have hcv : cc.counter_nonce.val[0]!.val = counter.val := by
         have := congrArg BitVec.toNat hcn0
         simpa only [UScalar.bv_toNat] using this
@@ -215,7 +208,7 @@ theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.ne
         have := cc_post2.mpr h
         simp [hv] at this
       step with cipher_all_spec runs hu cc (fun hv hs' => hlinux (hvg hv) (hsc hs')) inout
-        (by rw [hcv]; exact hc) as ⟨c', inout1, h1⟩
+        (by rw [hcv]; exact hc) as ⟨c', inout1, h1, _⟩
       step*
     · subst r_post
       simp_all

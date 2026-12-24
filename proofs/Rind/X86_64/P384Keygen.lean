@@ -36,6 +36,7 @@ namespace rind.x86_64
 /-! ## What the theorems state -/
 
 -- BEGIN vg
+-- BEGIN x86_64
 /-- pyca/verified-garbage's P-384 checks return, whatever they find: they read
 no input. Where `MulBase::check` passes, key generation and ECDSA signing take
 VG's `d·G`, and where `Verify::check` does, verification takes VG's, whose
@@ -43,6 +44,36 @@ contracts `Rind.X86_64.VgP384` states; otherwise rind's own run. The theorems
 cover both. -/
 def RunsP384 : Prop :=
   (∃ t, low.x86_64.p384_vg.MulBase.check = ok t) ∧ ∃ t, low.x86_64.p384_vg.Verify.check = ok t
+-- END x86_64
+/- BEGIN aarch64
+/-- pyca/verified-garbage's P-384 checks return, whatever they find: they read
+no input. -/
+def P384Checks : Prop :=
+  (∃ t, low.x86_64.p384_vg.MulBase.check = ok t) ∧ ∃ t, low.x86_64.p384_vg.Verify.check = ok t
+
+/-- rind's calls into VG's P-384 routines compute rind's spec, as
+`vg_public_key_spec` and `vg_verify_spec` state. `Rind.Aarch64.VgCurveAudit`
+proves this from VG's proofs, carried to Arm's Sail model. -/
+structure RunsP384Vg : Prop where
+  public_key (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+      (hk : wordsNat k.scalar.val < n384) (x y : Nat)
+      (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
+    mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
+      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄
+  verify (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p384.VerifyingKey)
+      (Q : nist.Point) (hQ : p384OnCurve Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
+      (r s e : mid.p384.Scalar) :
+    mid.p384.VerifyingKey.vg_ecdsa_verify key vg r s e ⦃ res =>
+      (ecdsaP384Verifies Q (wordsNat e.val) (wordsNat r.val) (wordsNat s.val) ∧
+          res = core.result.Result.Ok ()) ∨
+        (¬ ecdsaP384Verifies Q (wordsNat e.val) (wordsNat r.val) (wordsNat s.val) ∧
+          res = core.result.Result.Err error.Error.BadSignature) ⦄
+
+/-- Where `MulBase::check` passes, key generation and ECDSA signing take
+VG's `d·G`, and where `Verify::check` does, verification takes VG's;
+otherwise rind's own run. The theorems cover both. -/
+def RunsP384 : Prop := P384Checks ∧ RunsP384Vg
+END aarch64 -/
 
 -- END vg
 /-- `b` is X9.62's uncompressed encoding of `d` times the generator. -/
@@ -953,7 +984,13 @@ theorem as_bytes_uncompressed_spec (h : Runs) (pt : mid.p384.AffineMontPoint) (h
 -- BEGIN vg
 /-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
 scalar below n, which rind checks is on the curve. -/
+-- BEGIN x86_64
 theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+-- END x86_64
+/- BEGIN aarch64
+theorem vg_public_key_spec (h : Runs) (run : vg_p384_public_key_exec) (vg : low.x86_64.p384_vg.MulBase)
+    (k : mid.p384.PrivateKey)
+END aarch64 -/
     (hk : wordsNat k.scalar.val < n384) (x y : Nat)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
     mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
@@ -968,7 +1005,10 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid
   obtain ⟨rfl, rfl⟩ := hpow
   unfold mid.p384.PrivateKey.vg_public_key mid.p384.Scalar.as_bytes low.ct.into_public
   step with u64x6_to_be_spec k.scalar as ⟨a, ha⟩
+-- BEGIN x86_64
   step with vg_p384_public_key_spec vg a as ⟨o, ho⟩
+-- END x86_64
+  -- aarch64: step with vg_p384_public_key_spec run vg a as ⟨o, ho⟩
   simp only [vgBytes, vgNist.ofBytes_bv, ha, hpk] at ho
   obtain ⟨out, rfl, hout⟩ := ho
   obtain ⟨h4, hx, hy⟩ := vgNist.encode_affine vgP384.curve_matches x' y' out.val hout
@@ -991,11 +1031,15 @@ theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.P
   unfold mid.p384.PrivateKey.public_key_uncompressed
   step
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
+-- BEGIN x86_64
   · exact vg_public_key_spec h vg k hk x y hq hc
+-- END x86_64
+  -- aarch64: · exact hv.public_key h vg k hk x y hq hc
   simp only
 -- END vg
   -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]

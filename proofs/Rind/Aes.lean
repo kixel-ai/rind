@@ -1,9 +1,9 @@
 module
+public import Rind.Exec.Aes
 public import Rind.ValeBytes
 public import Rind.Lanes
 public import Rind.AesInverse
-meta import Rind.Vale
-meta import Rind.AesInverse
+meta import Rind.Exec.Aes
 @[expose] public section
 open Aeneas Aeneas.Std rind.simd
 
@@ -19,16 +19,6 @@ expansions compute them. Nothing here is a target's: `Rind.X86_64.AesKey` and
 -/
 
 namespace rind.vale
-
-/-- FIPS 197's cipher of the 16 bytes `block` under the key bytes `key`, as
-Vale's `aes_encrypt_LE` reads both, little-endian. -/
-def aesBlock (alg : Algorithm) (key block : List (BitVec 8)) : List (BitVec 8) :=
-  leQuad32ToBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 block))
-
-/-- RFC 9001's AES header-protection mask: the first five bytes of the sample's
-AES cipher under the header-protection key. -/
-def aesHeaderMask (alg : Algorithm) (key sample : List (BitVec 8)) : List (BitVec 8) :=
-  (aesBlock alg key sample).take 5
 
 -- RFC 9001's appendix A.2: the client's Initial header-protection mask. Lean
 -- evaluates the S-box and `MixColumns` that proofs keep opaque, so these check
@@ -47,11 +37,6 @@ def aesHeaderMask (alg : Algorithm) (key sample : List (BitVec 8)) : List (BitVe
 #guard aesBlock .AES_192 ((List.range 24).map fun i => BitVec.ofNat 8 i)
   ((List.range 16).map fun i => BitVec.ofNat 8 (17 * i)) ==
   [0xdd, 0xa9, 0x7c, 0xa4, 0x86, 0x4c, 0xdf, 0xe0, 0x6e, 0xaf, 0x70, 0xa0, 0xec, 0x0d, 0x71, 0x91]
-
-/-- FIPS 197's decryption of the 16 bytes `block` under the key bytes `key`,
-both read little-endian as `aesBlock` reads them. -/
-def aesBlockDecrypt (alg : Algorithm) (key block : List (BitVec 8)) : List (BitVec 8) :=
-  leQuad32ToBytes (aesDecrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 block))
 
 -- FIPS 197's appendix C: each key size's ciphertext of `00112233...ff`
 -- decrypts to it.
@@ -116,7 +101,6 @@ def nextKey (t : BitVec 128) (T : BitVec 32) : BitVec 128 :=
 
 /-- `xor_prefix`'s value: each word XORed with those below it. -/
 def xorPrefix (t : BitVec 128) : BitVec 128 := t ^^^ t <<< 32 ^^^ (t ^^^ t <<< 32) <<< 64
-
 
 /-! ## Vale's key schedule, word by word -/
 
@@ -199,7 +183,6 @@ theorem lane32_mkfour (w0 w1 w2 w3 : BitVec 32) :
     rw [wbyte_lane32 _ _ hb, byte_mkfour _ _ _ _ (by omega)] <;> simp <;>
     interval_cases b <;> simp
 
-
 theorem roundKey128_succ (key : List (BitVec 32)) (r : Nat) :
     roundKey .AES_128 key (r + 1) = nextKey (roundKey .AES_128 key r)
       (subWord (rotWord (keyWord .AES_128 key (4 * r + 3))) ^^^ aesRcon r) := by
@@ -235,12 +218,11 @@ theorem eq_range_map {α : Type} [Inhabited α] (l : List α) (f : Nat → α) {
   rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem h1] at this
   simpa using this
 
-
 /-! ## Key bytes as words -/
 
 theorem wbyte_seqNat8ToSeqNat32LE (l : List (BitVec 8)) {i b : Nat} (hi : i < l.length / 4) (hb : b < 4) :
     wbyte (seqNat8ToSeqNat32LE l)[i]! b = l[4 * i + b]! := by
-  rw [seqNat8ToSeqNat32LE, getElem!_range_map _ hi]
+  rw [seqNat8ToSeqNat32LE, exec.packLE_eq, getElem!_range_map _ hi]
   apply BitVec.eq_of_getLsbD_eq; intro j hj
   simp only [wbyte, BitVec.getLsbD_extractLsb', hj, decide_true, Bool.true_and, BitVec.getLsbD_setWidth,
     show 8 * b + j < 32 by omega]
@@ -267,7 +249,6 @@ theorem load_eq_mkfour (l : List (BitVec 8)) (hl : l.length = 16) :
 
 theorem seqNat8ToSeqNat32LE_length (l : List (BitVec 8)) :
     (seqNat8ToSeqNat32LE l).length = l.length / 4 := by simp [seqNat8ToSeqNat32LE]
-
 
 theorem load_words (l l' : List (BitVec 8)) (q : Nat) (hl : 16 * q + 16 ≤ l.length)
     (hl' : ∀ i < 16, l'[i]! = l[16 * q + i]!) :
@@ -592,9 +573,9 @@ theorem reverse_slice (l : List Quad32) {n : Nat} (hl : l.length = n + 1) :
   congr 1
   omega
 
-/-- Both targets' `invert_round_keys`' output from the round keys `w`:
-`KeyExpansionEIC`'s round keys reversed, round key `r` being its round key
-`n - r`. -/
+/-- Round key `r` written by x86_64's `invert_round_keys` and AArch64's
+`invert` program. Both store `KeyExpansionEIC` in reverse order, so this is
+its round key `n - r`. -/
 def invKey (w : List (BitVec 128)) (n r : Nat) : BitVec 128 :=
   if r = 0 then w[n]! else if r = n then w[0]! else invMixColumns w[n - r]!
 

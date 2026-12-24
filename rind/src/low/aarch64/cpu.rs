@@ -133,6 +133,16 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 pub(crate) struct HaveCryptoExt(());
 
 impl HaveCryptoExt {
+    /// BINSEC denies the extension but runs AES-192 key setup natively under gdb.
+    #[cfg(test)]
+    #[cfg_attr(coverage_nightly, coverage(off))]
+    pub(super) fn for_binsec_aes() -> Self {
+        assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
+        assert!(std::arch::is_aarch64_feature_detected!("aes"));
+        assert!(std::arch::is_aarch64_feature_detected!("sha2"));
+        Self(())
+    }
+
     /// Detects the extension once, then answers from the cached result.
     pub(crate) fn check() -> Option<Self> {
         has(CRYPTO_EXT).then_some(Self(()))
@@ -146,10 +156,10 @@ impl HaveCryptoExt {
 pub(crate) struct HaveSha3(());
 
 impl HaveSha3 {
-    /// Only for VG encapsulation calls stubbed by `admin/ct-binsec`.
+    /// Only for VG encapsulation and compression calls stubbed by `admin/ct-binsec`.
     #[cfg(test)]
     #[cfg_attr(coverage_nightly, coverage(off))]
-    pub(super) fn for_binsec_mlkem() -> Self {
+    pub(super) fn for_binsec() -> Self {
         assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
         Self(())
     }
@@ -158,7 +168,8 @@ impl HaveSha3 {
         has(SHA3).then_some(Self(()))
     }
 
-    /// The token where Keccak-f and Argon2 run on the SHA3 instructions: only
+    /// The token where Keccak-f, Argon2, and VG's ML-KEM-768 encapsulation
+    /// run on the SHA3 instructions: only
     /// on Apple targets, whose cores run them on every SIMD unit. Other cores,
     /// such as Neoverse N2, run them on fewer, so scalar Keccak-f measured
     /// twice as fast there, and Argon2's plain NEON fill 1.10x and 1.19x its
@@ -194,19 +205,15 @@ impl HaveSve2 {
 
 #[cfg(test)]
 std::thread_local! {
-    /// Whether [`HaveSve2::check`] passes on this thread whatever the CPU
-    /// has: for `admin/ct-binsec`, which stubs the VG
-    /// routines it picks by their contracts (its `CONTRACTS`), natively too,
-    /// so that BINSEC checks the Rust around them with SVE2 denied. Set only
-    /// by [`force_vg_contracts`].
+    /// Whether [`force_vg_contracts`] enabled VG's SVE2 dispatch on this thread.
     static FORCE_VG_CONTRACTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
-/// Makes [`HaveSve2::check`] pass on this thread from now on, in a test
-/// `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC` and stubs VG's SVE2
-/// ChaCha20-Poly1305 seal and open, so neither runs on a CPU without SVE2.
-/// The forcing test must reach no other SVE2 routine, such as VG's ChaCha20,
-/// which it does not stub.
+/// Makes [`HaveSve2::check`] pass on this thread.
+///
+/// `admin/ct-binsec` stubs only the routines listed for this test in
+/// `CONTRACTS`. The test must reach no other forced routine, even during
+/// setup, because gdb runs the rest of the code on the host CPU.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_vg_contracts() {
@@ -397,18 +404,6 @@ fn test_toggle(id: &str, detected: bool) -> bool {
     detected && !crate::low::cpu_denied(id)
 }
 
-/// Read-only prefetch hint.
-pub(in crate::low) fn prefetch_ro<T>(ptr: *const T) {
-    // SAFETY: inline assembly
-    unsafe {
-        core::arch::asm!(
-            "prfm pldl1strm, [{ptr}]",
-            ptr = in(reg) ptr,
-            options(readonly, nostack)
-        );
-    }
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -423,7 +418,6 @@ mod tests {
         // SAFETY: `bytes` is 100 writable bytes.
         unsafe { call!(unsafe zero_bytes, bytes.as_mut_ptr(), 100) };
         assert_eq!(bytes, [0; 100]);
-        call!(prefetch_ro::<u8>, bytes.as_ptr());
         if std::arch::is_aarch64_feature_detected!("dit") {
             // SAFETY: the CPU has DIT, which this leaves as it found it.
             unsafe {

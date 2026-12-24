@@ -2,7 +2,6 @@ module
 
 public import VerifiedGarbage.Spec.Sha256
 public import VerifiedGarbage.Spec.Sha1
-public import VerifiedGarbage.Spec.Md5
 public import VerifiedGarbage.Spec.Sha512
 
 /-!
@@ -59,10 +58,6 @@ def sha224 : HashFunction := ⟨64, Sha256.sha224⟩
 
 /-- SHA-1 (block size 64 bytes, FIPS 180-4 §1). -/
 def sha1 : HashFunction := ⟨64, Sha1.hash⟩
-
-/-- MD5 (block size 64 bytes: RFC 1321 §3.4 processes the message in 16-word
-blocks; RFC 2104 §2 uses `B = 64` for it). -/
-def md5 : HashFunction := ⟨64, Md5.hash⟩
 
 /-- SHA-384 (block size 128 bytes, FIPS 180-4 §1). -/
 def sha384 : HashFunction := ⟨128, Sha512.sha384⟩

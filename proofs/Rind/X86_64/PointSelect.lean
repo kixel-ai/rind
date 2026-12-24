@@ -1,377 +1,256 @@
 module
-public import Rind.X86_64.FunsExternal
+public import Rind.X86_64.CopyRowSpec
+public import Rind.X86_64.Nist.Funs
+public import Rind.X86_64.S2nRsa
+public import Rind.RsaLemmas
 public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result
+open rind.select rind.spec
 set_option linter.dupNamespace false
-set_option linter.unusedSimpArgs false
 
 /-!
 # x86_64's point select, proven
 
-`select_avx2_spec` and `select_sse2_spec` prove that
-`Rind.X86_64.PointSelectModel`'s model of `select_avx2::<N, V>` and
-`select_sse2::<N, V>` returns row `index` of a table of `N`-word rows, counting
-from 1, or zeros for an index of 0 or past the last row, for every `N` their
-`const` assertions admit and every table of fewer than 2^32 rows, whose 32-bit
-counters do not wrap. So `bignum_aff_point_select_p256`, `_p384`, and `_p521`
-select the same row whichever path `HaveAvx2::check` picks, under
-`RunsSelect`, that the check returns.
+Aeneas translates `select`, the wrapper of the three point selects. It
+derives a mask that is all ones exactly for an index from 1 to the table's
+height, which `ct::opaque` hides from LLVM, copies row `index - 1` (row 0 for
+any other index), and masks the copy. P-256's and P-384's 8- and 12-word rows are copied by s2n-bignum's
+`bignum_copy_row_from_table`, whose contract `Rind.X86_64.S2nRsa` states,
+and P-521's 18-word rows by the AVX2 row copy, proven in
+`Rind.X86_64.CopyRowSpec`, where `HaveAvx2::check` finds AVX2, and by
+s2n-bignum's elsewhere. Each returns row `index` of its table, counting from
+1, or zeros. The CPU check must return.
 -/
 
 namespace rind.x86_64
 
-open rind.simd rind.select rind.vale
-
-/-- The selects' dispatch runs: `HaveAvx2::check` returns. -/
+/-- The CPU check `select` makes for 18-word rows returns. -/
 def RunsSelect : Prop := ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
 
-/-! ## Lanes -/
-
-theorem lane32x8_ofLanes32x8 (f : Nat → BitVec 32) {i : Nat} (hi : i < 8) :
-    lane32x8 (ofLanes32x8 f) i = f i := by
-  have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
-  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [lane32x8, ofLanes32x8] <;>
-    (repeat (rw [BitVec.extractLsb'_append_eq_of_le (by omega)])) <;>
-    first | exact BitVec.extractLsb'_append_eq_right | exact BitVec.extractLsb'_eq_self
-
-theorem ofLanes32x8_congr {f g : Nat → BitVec 32} (h : ∀ i < 8, f i = g i) :
-    ofLanes32x8 f = ofLanes32x8 g := by
-  simp only [ofLanes32x8, h 0 (by omega), h 1 (by omega), h 2 (by omega), h 3 (by omega),
-    h 4 (by omega), h 5 (by omega), h 6 (by omega), h 7 (by omega)]
-
-theorem ofLanes32x8_allOnes : ofLanes32x8 (fun _ => BitVec.allOnes 32) = BitVec.allOnes 256 := by
-  decide
-
-theorem ofLanes32x8_zero : ofLanes32x8 (fun _ => 0#32) = 0#256 := by
-  decide
-
-/-- `_mm256_cmpeq_epi32` of two broadcasts. -/
-theorem cmpeq256_bcast (a b : BitVec 32) :
-    ofLanes32x8 (fun i => if lane32x8 (ofLanes32x8 fun _ => a) i = lane32x8 (ofLanes32x8 fun _ => b) i
-      then BitVec.allOnes 32 else 0) = if a = b then BitVec.allOnes 256 else 0 := by
-  rw [ofLanes32x8_congr (g := fun _ => if a = b then BitVec.allOnes 32 else 0)
-    (fun i hi => by rw [lane32x8_ofLanes32x8 _ hi, lane32x8_ofLanes32x8 _ hi])]
-  split
-  · exact ofLanes32x8_allOnes
-  · exact ofLanes32x8_zero
-
-/-- `_mm256_add_epi32` of two broadcasts. -/
-theorem add256_bcast (a b : BitVec 32) :
-    ofLanes32x8 (fun i => lane32x8 (ofLanes32x8 fun _ => a) i + lane32x8 (ofLanes32x8 fun _ => b) i) =
-      ofLanes32x8 fun _ => a + b :=
-  ofLanes32x8_congr fun i hi => by rw [lane32x8_ofLanes32x8 _ hi, lane32x8_ofLanes32x8 _ hi]
-
-theorem setWidth_allOnes : (BitVec.allOnes 256).setWidth 128 = BitVec.allOnes 128 := by decide
-
-theorem setWidth_zero256 : (0 : BitVec 256).setWidth 128 = 0 := by decide
-
-theorem setWidth_mask (c : Prop) [Decidable c] :
-    (if c then BitVec.allOnes 256 else 0#256).setWidth 128 = if c then BitVec.allOnes 128 else 0 := by
-  split <;> decide
-
-theorem mm256_cmpeq_bcast (a b : BitVec 32) :
-    core.core_arch.x86.avx2._mm256_cmpeq_epi32 (ofLanes32x8 fun _ => a) (ofLanes32x8 fun _ => b) =
-      ok (if a = b then BitVec.allOnes 256 else 0) := by
-  unfold core.core_arch.x86.avx2._mm256_cmpeq_epi32; rw [cmpeq256_bcast]
-
-theorem mm_cmpeq_bcast (a b : BitVec 32) :
-    core.core_arch.x86.sse2._mm_cmpeq_epi32 (ofLanes32 fun _ => a) (ofLanes32 fun _ => b) =
-      ok (if a = b then BitVec.allOnes 128 else 0) := by
-  unfold core.core_arch.x86.sse2._mm_cmpeq_epi32; rw [cmpeq128_bcast]
-
-theorem mm256_add_bcast (a b : BitVec 32) :
-    core.core_arch.x86.avx2._mm256_add_epi32 (ofLanes32x8 fun _ => a) (ofLanes32x8 fun _ => b) =
-      ok (ofLanes32x8 fun _ => a + b) := by
-  unfold core.core_arch.x86.avx2._mm256_add_epi32; rw [add256_bcast]
-
-theorem mm_add_bcast (a b : BitVec 32) :
-    core.core_arch.x86.sse2._mm_add_epi32 (ofLanes32 fun _ => a) (ofLanes32 fun _ => b) =
-      ok (ofLanes32 fun _ => a + b) := by
-  unfold core.core_arch.x86.sse2._mm_add_epi32; rw [add128_bcast]
-
-/-! ## Loads and stores -/
-
-theorem store256_load256 (row : List U64) (k : Nat) :
-    store256 (load256 row k) = [row.getD k 0#u64, row.getD (k + 1) 0#u64, row.getD (k + 2) 0#u64,
-      row.getD (k + 3) 0#u64] := by
-  simp only [store256, load256, List.range_succ, List.range_zero, List.nil_append,
-    List.map_cons, List.map_nil, List.cons_append]
-  refine List.cons_eq_cons.mpr ⟨?_, List.cons_eq_cons.mpr ⟨?_, List.cons_eq_cons.mpr ⟨?_,
-    List.cons_eq_cons.mpr ⟨?_, rfl⟩⟩⟩⟩
-  · rw [Nat.mul_zero, BitVec.extractLsb'_append_eq_right]
-  · rw [BitVec.extractLsb'_append_eq_of_le (by omega), show 64 * 1 - 64 = 0 by rfl,
-      BitVec.extractLsb'_append_eq_right]
-  · rw [BitVec.extractLsb'_append_eq_of_le (by omega), BitVec.extractLsb'_append_eq_of_le (by omega),
-      show 64 * 2 - 64 - 64 = 0 by rfl, BitVec.extractLsb'_append_eq_right]
-  · rw [BitVec.extractLsb'_append_eq_of_le (by omega), BitVec.extractLsb'_append_eq_of_le (by omega),
-      BitVec.extractLsb'_append_eq_of_le (by omega), show 64 * 3 - 64 - 64 - 64 = 0 by rfl,
-      BitVec.extractLsb'_eq_self]
-
-theorem store256_zero : store256 (0 : BitVec 256) = List.replicate 4 0#u64 := by decide
-
-theorem flatMap_store256 (row : List U64) : ∀ (V : Nat), 4 * V ≤ row.length →
-    (List.range V).flatMap (fun i => store256 (load256 row (4 * i))) = row.take (4 * V)
-  | 0, _ => by simp
-  | V + 1, h => by
-    rw [List.range_succ, List.flatMap_append, flatMap_store256 row V (by omega), List.flatMap_singleton,
-      store256_load256, show 4 * (V + 1) = 4 * V + 1 + 1 + 1 + 1 by omega,
-      take_add_getD _ _ (by omega), take_add_getD _ _ (by omega), take_add_getD _ _ (by omega),
-      take_add_getD _ _ (by omega)]
-    simp
-
-/-! ## The loops -/
-
 section
-variable (N : Nat) (table : List U64) (index : U8)
+open rind.x86_64.nist
 
-/-- `_select_avx2`'s state after `k` rows. -/
-def avx2After (V k : Nat) : Avx2State :=
-  (ofLanes32x8 fun _ => 1#32 + BitVec.ofNat 32 k,
-    (List.range V).map fun i => if picked index k then load256 (row N table (index.val - 1)) (4 * i) else 0,
-    if N > 4 * V ∧ picked index k then load128 (row N table (index.val - 1)) (4 * V) else 0)
+/-- `bignum_copy_row_from_table_unchecked_spec` through the NIST
+translation's copy of the wrapper, whose assertions its hypotheses pass. -/
+private theorem copy_row_from_table_spec (z table : Slice U64) (height width idx : U64)
+    (hz : z.length = width.val) (ht : table.length = height.val * width.val)
+    (hw : 8 * width.val < 2 ^ 64) (hidx : idx.val < height.val) :
+    low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table z table height width idx ⦃ r =>
+      r.length = z.length ∧
+        wordsNat r.val = wordsNat ((table.val.drop (idx.val * width.val)).take width.val) ⦄ := by
+  unfold low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table
+  step*
+  have hb : (Slice.len table).val < 2 ^ 64 := by
+    have := (Slice.len table).hBounds
+    rcases System.Platform.numBits_eq with h | h <;> simp only [UScalarTy.numBits, h] at this <;> omega
+  have hi3 : i3.val = table.length := by
+    rw [i3_post, UScalar.cast_val_eq, UScalarTy.U64_numBits_eq, Nat.mod_eq_of_lt hb, Slice.len_val]
+  rw [Slice.len_val] at hb
+  have ho : o = some i3 := by
+    rcases o with _ | o <;> simp only at o_post
+    · have := U64.max_eq
+      omega
+    · obtain ⟨-, ho, -⟩ := o_post
+      congr 1
+      apply UScalar.eq_of_val_eq
+      omega
+  subst ho
+  simp only [core.option.Option.Insts.CoreCmpPartialEqOption.eq, liftFun2, bind_ok, massert]
+  simp only [core.cmp.impls.PartialEqU64.eq, decide_true, ↓reduceIte, bind_ok]
+  exact bignum_copy_row_from_table_unchecked_spec z table height width idx hz ht hw hidx
 
-/-- `select_sse2`'s state after `k` rows. -/
-def sse2After (V k : Nat) : core.core_arch.x86.__m128i × List core.core_arch.x86.__m128i :=
-  (ofLanes32 fun _ => 1#32 + BitVec.ofNat 32 k,
-    (List.range V).map fun i => if picked index k then load128 (row N table (index.val - 1)) (2 * i) else 0)
+/-- The wrapper's branchless mask, all ones exactly for an index from 1 to
+the height `h`, and the row it copies, `index - 1` there and 0 elsewhere. -/
+private def MaskOK (h : BitVec 64) (b : BitVec 8) : Prop :=
+  let i := b.setWidth 64
+  let m := (0 - ((i ||| -i) >>> 63)) &&& (0 - (1 ^^^ ((h - i) >>> 63)))
+  m = (if 1 ≤ b.toNat ∧ b.toNat ≤ h.toNat then BitVec.allOnes 64 else 0) ∧
+    ((b - 1).setWidth 64 &&& m).toNat = if 1 ≤ b.toNat ∧ b.toNat ≤ h.toNat then b.toNat - 1 else 0
 
-theorem avx2_row_step (V k : Nat) (hk : k + 1 < 2 ^ 32) :
-    low.x86_64.bignum_point_select.select_avx2_row N V
-      (ofLanes32x8 fun _ => index.bv.setWidth 32) (ofLanes32x8 fun _ => 1#32)
-      (avx2After N table index V k) (row N table k) = ok (avx2After N table index V (k + 1)) := by
-  simp only [low.x86_64.bignum_point_select.select_avx2_row, avx2After,
-    mm256_cmpeq_bcast, mm256_add_bcast,
-    core.core_arch.x86.avx2._mm256_and_si256, core.core_arch.x86.avx2._mm256_xor_si256,
-    core.core_arch.x86.avx._mm256_castsi256_si128, core.core_arch.x86.sse2._mm_and_si128,
-    core.core_arch.x86.sse2._mm_xor_si128, bind_ok, mapM_ok,
-    and_mask, counter_eq k index hk, counter_succ]
-  by_cases hk' : k + 1 = index.val
-  · obtain ⟨h1, h2, h3⟩ := picked_at index hk'
-    by_cases hN : N > 4 * V <;>
-    · simp only [hk', h1, h2, h3, hN, ite_true, ite_false, true_and, false_and, and_true, and_false,
-        bind_ok, bind_tc_ok, setWidth_allOnes, BitVec.and_allOnes, BitVec.zero_xor]
-      refine congrArg ok (Prod.ext rfl (Prod.ext ?_ ?_))
-      · apply List.map_congr_left
-        intro i hi
-        rw [getD_map_range _ _ (List.mem_range.mp hi)]
-        simp [h1, h2]
-      · simp [h1, h2, hN]
-  · have h1 := picked_succ index hk'
-    by_cases hN : N > 4 * V <;>
-    · simp only [hk', h1, hN, ite_true, ite_false, true_and, false_and, and_true, and_false, bind_ok,
-        bind_tc_ok, setWidth_zero256, BitVec.and_zero, BitVec.xor_zero]
-      refine congrArg ok (Prod.ext rfl (Prod.ext ?_ ?_))
-      · apply List.map_congr_left
-        intro i hi
-        rw [getD_map_range _ _ (List.mem_range.mp hi)]
-        simp
-      · simp [h1, hN, setWidth_zero256]
+-- Every index a `u8` holds, at both table heights.
+set_option maxHeartbeats 4000000 in
+private theorem masks (h : U64) (hh : h = 16#u64 ∨ h = 64#u64) (b : BitVec 8) : MaskOK h.bv b := by
+  have all : ∀ j : Fin 256, MaskOK 16#64 (BitVec.ofFin j) ∧ MaskOK 64#64 (BitVec.ofFin j) := by
+    unfold MaskOK
+    decide +kernel
+  rcases hh with rfl | rfl
+  · exact (all b.toFin).1
+  · exact (all b.toFin).2
 
-theorem sse2_row_step (V k : Nat) (hk : k + 1 < 2 ^ 32) :
-    low.x86_64.bignum_point_select.select_sse2_row V
-      (ofLanes32 fun _ => index.bv.setWidth 32) (ofLanes32 fun _ => 1#32)
-      (sse2After N table index V k) (row N table k) = ok (sse2After N table index V (k + 1)) := by
-  simp only [low.x86_64.bignum_point_select.select_sse2_row, sse2After,
-    mm_cmpeq_bcast, mm_add_bcast,
-    core.core_arch.x86.sse2._mm_and_si128, core.core_arch.x86.sse2._mm_xor_si128, bind_ok, mapM_ok, and_mask, counter_eq k index hk, counter_succ]
-  by_cases hk' : k + 1 = index.val
-  · obtain ⟨h1, h2, h3⟩ := picked_at index hk'
-    simp only [hk', h1, h3, ite_true, BitVec.and_allOnes, bind_tc_ok]
-    refine congrArg ok (Prod.ext rfl ?_)
-    apply List.map_congr_left
-    intro i hi
-    rw [getD_map_range _ _ (List.mem_range.mp hi)]
-    simp [h1, h2]
-  · have h1 := picked_succ index hk'
-    simp only [hk', h1, ite_false, BitVec.and_zero, BitVec.xor_zero, bind_tc_ok]
-    refine congrArg ok (Prod.ext rfl ?_)
-    apply List.map_congr_left
-    intro i hi
-    rw [getD_map_range _ _ (List.mem_range.mp hi)]
-    simp
+/-- Row `index` of `table` in a fresh array, by the s2n-bignum copy. -/
+private theorem s2n_row (N : Std.Usize) (z : Std.Array U64 N) (table : Slice U64) (height idx : U64)
+    (size : table.length = height.val * N.val) (hw : 8 * N.val < 2 ^ 64) (hidx : idx.val < height.val) :
+    (do
+      let s1 ← low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table (Array.to_slice z)
+        table height (UScalar.cast .U64 N) idx
+      ok (Array.from_slice z s1)) ⦃ r => r.val = (table.val.drop (idx.val * N.val)).take N.val ⦄ := by
+  have hn : (UScalar.cast .U64 N : U64).val = N.val := by
+    have h := N.hBounds
+    rw [UScalar.cast_val_eq, UScalarTy.U64_numBits_eq]
+    apply Nat.mod_eq_of_lt
+    rcases System.Platform.numBits_eq with hbits | hbits <;>
+      simp only [UScalarTy.numBits, hbits] at h ⊢ <;> omega
+  apply WP.spec_bind (copy_row_from_table_spec _ table height _ idx (by simp [hn]) (by rw [hn, size])
+    (by rw [hn]; exact hw) hidx)
+  rintro r ⟨hr, hv⟩
+  have hr' : r.val.length = N.val := by simpa using hr
+  rw [WP.spec_ok, Array.from_slice_val z r hr']
+  have enough := Nat.mul_le_mul_right N.val hidx
+  rw [Nat.succ_mul] at enough
+  change table.val.length = _ at size
+  refine rind.spec.rsa.wordsNat_inj _ _ ?_ (by rwa [hn] at hv)
+  rw [hr', List.length_take, List.length_drop, size]; omega
 
-theorem avx2_loop (V : Nat) : ∀ k, k < 2 ^ 32 →
-    (List.range k).foldlM (fun st r => low.x86_64.bignum_point_select.select_avx2_row N V
-      (ofLanes32x8 fun _ => index.bv.setWidth 32) (ofLanes32x8 fun _ => 1#32) st (row N table r))
-      (avx2After N table index V 0) = ok (avx2After N table index V k)
-  | 0, _ => rfl
-  | k + 1, hk => by
-    simp only [List.range_succ, List.foldlM_append, avx2_loop V k (by omega), bind_tc_ok,
-      List.foldlM_cons, avx2_row_step N table index V k hk, List.foldlM_nil, pure_tc_eq]
+/-- Row `index` of `table` in a fresh array, by the AVX2 copy. -/
+private theorem avx2_row (N : Std.Usize) (z : Std.Array U64 N) (table : Slice U64) (height idx : U64)
+    (token : low.x86_64.cpu.HaveAvx2) (avx : low.x86_64.cpu.HaveAvx2.check = ok (some token))
+    (size : table.length = height.val * N.val) (hw : 8 * N.val < 2 ^ 63)
+    (small : 8 * table.length < 2 ^ 63) (hidx : idx.val < height.val) :
+    (do
+      let s1 ← low.x86_64.bignum_copy_row_from_table_avx2.copy_row (Array.to_slice z) table height idx token
+      ok (Array.from_slice z s1)) ⦃ r => r.val = (table.val.drop (idx.val * N.val)).take N.val ⦄ := by
+  have len : (Array.to_slice z).length = N.val := by simp
+  apply WP.spec_bind (copy_row_spec _ table height idx token avx (by rw [len, size]) (by rw [len]; exact hw)
+    small)
+  rintro r ⟨hr, hv⟩
+  rw [WP.spec_ok, Array.from_slice_val z r (by simpa using hr), hv, ite_eq_left hidx, len]
 
-theorem sse2_loop (V : Nat) : ∀ k, k < 2 ^ 32 →
-    (List.range k).foldlM (fun st r => low.x86_64.bignum_point_select.select_sse2_row V
-      (ofLanes32 fun _ => index.bv.setWidth 32) (ofLanes32 fun _ => 1#32) st (row N table r))
-      (sse2After N table index V 0) = ok (sse2After N table index V k)
-  | 0, _ => rfl
-  | k + 1, hk => by
-    simp only [List.range_succ, List.foldlM_append, sse2_loop V k (by omega), bind_tc_ok,
-      List.foldlM_cons, sse2_row_step N table index V k hk, List.foldlM_nil, pure_tc_eq]
+/-- The loop that masks the copied row. -/
+private theorem mask_spec (N : Std.Usize) (z : Std.Array U64 N) (mask : U64) :
+    (do
+      let (iter, into_iter_back) ← MutAArray.Insts.CoreIterTraitsCollectIntoIteratorMutATIterMut.into_iter z
+      let back ← low.x86_64.bignum_point_select.select_loop iter (fun im => im) mask
+      ok (into_iter_back back)) ⦃ r => r.val = z.val.map (· &&& mask) ⦄ := by
+  unfold low.x86_64.bignum_point_select.select_loop
+  simp only [MutAArray.Insts.CoreIterTraitsCollectIntoIteratorMutATIterMut.into_iter, bind_ok]
+  apply WP.spec_bind (core.slice.iter.IterMut.loop_updateBody.spec (fun x => ok (x &&& mask))
+    (fun _ x y => y = x &&& mask) (low.x86_64.bignum_point_select.select_loop.body mask)
+    ⟨Array.to_slice z, 0⟩ rfl (fun j _ => by simp))
+  intro res ⟨hlen, hres⟩
+  have hts : (Array.to_slice z).val = z.val := by simp
+  have hzl : z.val.length = N.val := z.property
+  have hr : res.slice.val.length = N.val := by
+    change res.slice.val.length = (Array.to_slice z).val.length at hlen
+    rw [hlen, hts, hzl]
+  rw [WP.spec_ok, Array.from_slice_val z res.slice hr]
+  apply List.ext_getElem
+  · simp [hr, hzl]
+  intro w h1 h2
+  have e := hres w (by change w < (Array.to_slice z).val.length; rw [hts, hzl]; omega)
+  change res.slice.val[w]! = (Array.to_slice z).val[w]! &&& mask at e
+  rw [hts, getElem!_pos res.slice.val w h1, getElem!_pos z.val w (by omega)] at e
+  rw [e, List.getElem_map]
 
-theorem chunksOf_eq_row : chunksOf N table = (List.range (table.length / N)).map (row N table) := rfl
-
-theorem avx2After_zero (V : Nat) :
-    avx2After N table index V 0 = ((ofLanes32x8 fun _ => 1#32), List.replicate V 0, 0) := by
-  have hp : ¬picked index 0 := by unfold picked; omega
-  have h1 : 1#32 + BitVec.ofNat 32 0 = 1#32 := by decide
-  simp only [avx2After, hp, h1, ite_false, and_false, List.map_const', List.length_range]
-
-theorem sse2After_zero (V : Nat) :
-    sse2After N table index V 0 = ((ofLanes32 fun _ => 1#32), List.replicate V 0) := by
-  have hp : ¬picked index 0 := by unfold picked; omega
-  have h1 : 1#32 + BitVec.ofNat 32 0 = 1#32 := by decide
-  simp only [sse2After, hp, h1, ite_false, List.map_const', List.length_range]
-
-end
-
-/-! ## The selects -/
-
-/-- `select_avx2`'s stores, once the accumulators and tail hold a row's
-words, write that row. -/
-theorem avx2_out (row : List U64) (N V : Nat) (hN : N = 4 * V ∨ N = 4 * V + 2)
-    (hlen : row.length = N) (tail : core.core_arch.x86.__m128i)
-    (htail : N > 4 * V → tail = load128 row (4 * V)) :
-    ((List.range V).map fun i => load256 row (4 * i)).flatMap store256 ++
-      (if N > 4 * V then store128 tail else []) = row := by
-  rw [List.flatMap_map, flatMap_store256 row V (by omega)]
-  rcases hN with h | h
-  · rw [ite_eq_right (by omega), List.append_nil, List.take_of_length_le (by omega)]
-  · rw [ite_eq_left (by omega), htail (by omega), store128_load128, ← List.singleton_append, ← List.append_assoc,
-      ← take_add_getD _ _ (by omega), ← List.append_nil [row.getD (4 * V + 1) 0#u64],
-      List.singleton_append, ← take_add_getD _ _ (by omega), List.take_of_length_le (by omega)]
-
-/-- `select_avx2`'s stores of zeroed accumulators and tail write zeros. -/
-theorem avx2_out_zero (N V : Nat) (hN : N = 4 * V ∨ N = 4 * V + 2) :
-    ((List.range V).map fun _ => (0 : core.core_arch.x86.__m256i)).flatMap store256 ++
-      (if N > 4 * V then store128 0 else []) = List.replicate N 0#u64 := by
-  rw [List.flatMap_map, store256_zero, flatMap_replicate]
-  rcases hN with h | h
-  · rw [ite_eq_right (by omega), List.append_nil, h, Nat.mul_comm]
-  · rw [ite_eq_left (by omega), store128_zero, ← List.replicate_add, h, Nat.mul_comm]
-
-theorem i32_mk_bv (x : BitVec 32) : (⟨x⟩ : Std.I32).bv = x := rfl
-
-theorem one_i32_bv : (1#i32 : Std.I32).bv = 1#32 := rfl
-
-theorem select_avx2_spec (N : Std.Usize) (V : Nat) (h0 : 0 < N.val)
-    (hN : N.val = 4 * V ∨ N.val = 4 * V + 2)
-    (z : Std.Array U64 N) (table : Slice U64) (index : U8) (token : low.x86_64.cpu.HaveAvx2)
-    (hrows : table.length / N.val < 2 ^ 32) :
-    low.x86_64.bignum_point_select.select_avx2 N V z table index token ⦃ r =>
+private theorem select_spec (cpu : RunsSelect) (N : Std.Usize) (z : Std.Array U64 N)
+    (table : Slice U64) (height : U64) (index : U8) (hh : height = 16#u64 ∨ height = 64#u64)
+    (pos : 0 < N.val) (size : table.length = height.val * N.val) (small : 8 * table.length < 2 ^ 63) :
+    low.x86_64.bignum_point_select.select z table height index ⦃ r =>
       r.val = tableRow N.val table.val index.val ⦄ := by
-  unfold low.x86_64.bignum_point_select.select_avx2 low.x86_64.bignum_point_select.select_avx2Body
-  rw [ite_eq_left ⟨h0, hN⟩]
-  have hrows' : table.val.length / N.val < 2 ^ 32 := hrows
-  have hloop := avx2_loop N.val table.val index V _ hrows'
-  rw [avx2After_zero] at hloop
-  simp only [core.core_arch.x86.avx._mm256_setzero_si256, core.core_arch.x86.sse2._mm_setzero_si128,
-    core.core_arch.x86.avx._mm256_set1_epi32, bind_ok, bind_tc_ok, chunksOf_eq_row, List.foldlM_map,
-    i32_mk_bv, one_i32_bv]
-  rw [hloop]
-  simp only [bind_ok, bind_tc_ok, avx2After]
-  rw [tableRow_eq]
-  by_cases hp : picked index (table.val.length / N.val)
-  · have hlen := row_length N.val table.val (r := index.val - 1) (by unfold picked at hp; omega)
-    simp only [hp, ite_true, and_true]
-    simp only [avx2_out _ _ _ hN hlen _ (fun h => ite_eq_left h)]
-    rw [dite_eq_left hlen, WP.spec_ok, Array.from_val]
-  · simp only [hp, ite_false, and_false, avx2_out_zero N.val V hN]
-    rw [dite_eq_left (List.length_replicate ..), WP.spec_ok, Array.from_val]
-
-theorem select_sse2_spec (N : Std.Usize) (V : Nat) (h0 : 0 < N.val) (hN : N.val = 2 * V)
-    (z : Std.Array U64 N) (table : Slice U64) (index : U8)
-    (hrows : table.length / N.val < 2 ^ 32) :
-    low.x86_64.bignum_point_select.select_sse2 N V z table index ⦃ r =>
-      r.val = tableRow N.val table.val index.val ⦄ := by
-  unfold low.x86_64.bignum_point_select.select_sse2
-  rw [ite_eq_left ⟨h0, hN⟩]
-  have hrows' : table.val.length / N.val < 2 ^ 32 := hrows
-  have hloop := sse2_loop N.val table.val index V _ hrows'
-  rw [sse2After_zero] at hloop
-  simp only [core.core_arch.x86.sse2._mm_setzero_si128, core.core_arch.x86.sse2._mm_set1_epi32,
-    bind_ok, bind_tc_ok, chunksOf_eq_row, List.foldlM_map, i32_mk_bv, one_i32_bv]
-  rw [hloop]
-  simp only [bind_ok, bind_tc_ok, sse2After]
-  rw [tableRow_eq]
-  by_cases hp : picked index (table.val.length / N.val)
-  · have hlen := row_length N.val table.val (r := index.val - 1) (by unfold picked at hp; omega)
-    simp only [hp, ite_true]
-    have hlen2 : (row N.val table.val (index.val - 1)).length = 2 * V := by rw [hlen, hN]
-    simp only [out128 _ V hlen2]
-    rw [dite_eq_left hlen, WP.spec_ok, Array.from_val]
-  · simp only [hp, ite_false, out128_zero V, ← hN]
-    rw [dite_eq_left (List.length_replicate ..), WP.spec_ok, Array.from_val]
-
-/-! ## The dispatch -/
+  have nz : 0 < height.val := by rcases hh with rfl | rfl <;> decide
+  have bound := Nat.mul_le_mul_right N.val nz
+  rw [Nat.one_mul] at bound
+  have hw : 8 * N.val < 2 ^ 63 := by rw [size] at small; omega
+  obtain ⟨hm, hs⟩ := masks height hh index.bv
+  unfold low.x86_64.bignum_point_select.select
+  simp only [lift, bind_ok, core.num.U64.wrapping_neg, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque,
+    low.ct.opaque_u64, Array.to_slice_mut]
+  step as ⟨i2, _, hi2⟩
+  step as ⟨i4, _, hi4⟩
+  generalize hmask : core.num.U64.wrapping_sub 0#u64 i2 &&&
+    core.num.U64.wrapping_sub 0#u64 (1#u64 ^^^ i4) = mask
+  have hmv : mask.bv = if 1 ≤ index.val ∧ index.val ≤ height.val then BitVec.allOnes 64 else 0 := by
+    rw [← hmask]
+    simp only [UScalar.bv_and, UScalar.bv_xor, UScalar.bv_or, core.num.U64.wrapping_sub_bv_eq, hi2, hi4,
+      core.convert.num.FromU64U8.from]
+    exact hm
+  generalize hsafe : core.convert.num.FromU64U8.from (core.num.U8.wrapping_sub index 1#u8) &&& mask = safe
+  have hsv : safe.val = if 1 ≤ index.val ∧ index.val ≤ height.val then index.val - 1 else 0 := by
+    rw [← hsafe]
+    change _ = if 1 ≤ index.bv.toNat ∧ index.bv.toNat ≤ height.bv.toNat then index.bv.toNat - 1 else 0
+    rw [← hs, UScalar.val, UScalar.bv_and, hmv]
+    change (_ &&& if 1 ≤ index.bv.toNat ∧ index.bv.toNat ≤ height.bv.toNat then BitVec.allOnes 64 else 0).toNat = _
+    rw [← hm]
+    rfl
+  have hidx : safe.val < height.val := by rw [hsv]; split <;> omega
+  -- The masked row is the table's row `index`, or zeros.
+  have finish : ∀ z1 : Std.Array U64 N, z1.val = (table.val.drop (safe.val * N.val)).take N.val →
+      z1.val.map (· &&& mask) = tableRow N.val table.val index.val := by
+    intro z1 hz1
+    change table.val.length = _ at size
+    rw [hz1, tableRow, size, Nat.mul_div_cancel _ pos]
+    by_cases valid : 1 ≤ index.val ∧ index.val ≤ height.val
+    · have hx : ∀ x : U64, (x &&& mask) = x := fun x => UScalar.eq_of_val_eq (congrArg BitVec.toNat
+        (by rw [UScalar.bv_and, hmv, ite_eq_left valid]; exact BitVec.and_allOnes))
+      simp only [hx, List.map_id', ite_eq_left valid, hsv, Nat.mul_comm (index.val - 1) N.val]
+    · have hx : ∀ x : U64, (x &&& mask) = 0#u64 := fun x => UScalar.eq_of_val_eq (congrArg BitVec.toNat
+        (by rw [UScalar.bv_and, hmv, ite_eq_right valid]; exact BitVec.and_zero))
+      simp only [hx, List.map_const', ite_eq_right valid, hsv, Nat.zero_mul, List.drop_zero, List.length_take,
+        size, Nat.min_eq_left bound]
+  have rest : ∀ z1 : Std.Array U64 N, z1.val = (table.val.drop (safe.val * N.val)).take N.val →
+      (do
+        let (iter, into_iter_back) ← MutAArray.Insts.CoreIterTraitsCollectIntoIteratorMutATIterMut.into_iter z1
+        let back ← low.x86_64.bignum_point_select.select_loop iter (fun im => im) mask
+        ok (into_iter_back back)) ⦃ r => r.val = tableRow N.val table.val index.val ⦄ :=
+    fun z1 hz1 => WP.spec_mono (mask_spec N z1 mask) fun r hr => hr.trans (finish z1 hz1)
+  obtain ⟨t, check⟩ := cpu
+  split
+  · exact WP.spec_bind (s2n_row N z table height safe size (by omega) hidx) rest
+  · rw [check, bind_ok]
+    cases t with
+    | none => exact WP.spec_bind (s2n_row N z table height safe size (by omega) hidx) rest
+    | some token => exact WP.spec_bind (avx2_row N z table height safe token check size hw small hidx) rest
 
 /-- `bignum_aff_point_select_p256` returns row `index` of P-256's table of
 8-word affine points, or zeros. -/
 @[step]
-theorem bignum_aff_point_select_p256_spec (hc : RunsSelect) (z : Std.Array U64 8#usize)
-    (table : Slice U64) (index : U8) (hrows : table.length / 8 < 2 ^ 32) :
+theorem bignum_aff_point_select_p256_spec (cpu : RunsSelect) (z : Std.Array U64 8#usize)
+    (table : Slice U64) (index : U8) (hrows : table.length = 512) :
     low.x86_64.bignum_point_select.bignum_aff_point_select_p256 z table index ⦃ r =>
       r.val = tableRow 8 table.val index.val ⦄ := by
-  obtain ⟨t, ht⟩ := hc
-  unfold low.x86_64.bignum_point_select.bignum_aff_point_select_p256
-  simp only [ht, bind_ok, bind_tc_ok]
-  cases t with
-  | some token => exact select_avx2_spec 8#usize 2 (by decide) (Or.inl rfl) z table index token hrows
-  | none => exact select_sse2_spec 8#usize 4 (by decide) rfl z table index hrows
+  exact select_spec cpu 8#usize z table 64#u64 index (by decide) (by decide) hrows
+    (by rw [hrows]; decide)
 
 /-- `bignum_aff_point_select_p384` returns row `index` of P-384's table of
 12-word affine points, or zeros. -/
 @[step]
-theorem bignum_aff_point_select_p384_spec (hc : RunsSelect) (z : Std.Array U64 12#usize)
-    (table : Slice U64) (index : U8) (hrows : table.length / 12 < 2 ^ 32) :
+theorem bignum_aff_point_select_p384_spec (cpu : RunsSelect) (z : Std.Array U64 12#usize)
+    (table : Slice U64) (index : U8) (hrows : table.length = 192) :
     low.x86_64.bignum_point_select.bignum_aff_point_select_p384 z table index ⦃ r =>
       r.val = tableRow 12 table.val index.val ⦄ := by
-  obtain ⟨t, ht⟩ := hc
-  unfold low.x86_64.bignum_point_select.bignum_aff_point_select_p384
-  simp only [ht, bind_ok, bind_tc_ok]
-  cases t with
-  | some token => exact select_avx2_spec 12#usize 3 (by decide) (Or.inl rfl) z table index token hrows
-  | none => exact select_sse2_spec 12#usize 6 (by decide) rfl z table index hrows
+  exact select_spec cpu 12#usize z table 16#u64 index (by decide) (by decide) hrows
+    (by rw [hrows]; decide)
 
 /-- `bignum_aff_point_select_p521` returns row `index` of P-521's table of
 18-word affine points, or zeros. -/
 @[step]
-theorem bignum_aff_point_select_p521_spec (hc : RunsSelect) (z : Std.Array U64 18#usize)
-    (table : Slice U64) (index : U8) (hrows : table.length / 18 < 2 ^ 32) :
+theorem bignum_aff_point_select_p521_spec (cpu : RunsSelect) (z : Std.Array U64 18#usize)
+    (table : Slice U64) (index : U8) (hrows : table.length = 288) :
     low.x86_64.bignum_point_select.bignum_aff_point_select_p521 z table index ⦃ r =>
       r.val = tableRow 18 table.val index.val ⦄ := by
-  obtain ⟨t, ht⟩ := hc
-  unfold low.x86_64.bignum_point_select.bignum_aff_point_select_p521
-  simp only [ht, bind_ok, bind_tc_ok]
-  cases t with
-  | some token => exact select_avx2_spec 18#usize 4 (by decide) (Or.inr rfl) z table index token hrows
-  | none => exact select_sse2_spec 18#usize 9 (by decide) rfl z table index hrows
+  exact select_spec cpu 18#usize z table 16#u64 index (by decide) (by decide) hrows
+    (by rw [hrows]; decide)
 
-/-- `bignum_aff_point_select_p384` on a 16-row table, in the form P-384's
-key generation takes it. -/
-theorem bignum_aff_point_select_p384_rows16 (hc : RunsSelect) :
+/-- `bignum_aff_point_select_p384` on P-384's 16-row table. -/
+theorem bignum_aff_point_select_p384_rows16 (cpu : RunsSelect) :
     ∀ (z : Std.Array U64 12#usize) (table : Slice U64) (index : U8), table.length = 192 →
       low.x86_64.bignum_point_select.bignum_aff_point_select_p384 z table index ⦃ r =>
         r.val = if 1 ≤ index.val ∧ index.val ≤ 16 then (table.val.drop (12 * (index.val - 1))).take 12
           else List.replicate 12 0#u64 ⦄ := by
   intro z table index h
-  have h' : table.val.length = 192 := h
-  have := bignum_aff_point_select_p384_spec hc z table index (by rw [h]; decide)
-  simp only [tableRow, h'] at this
-  exact this
+  have := bignum_aff_point_select_p384_spec cpu z table index h
+  simpa [tableRow, h] using this
 
-/-- `bignum_aff_point_select_p521` on a 16-row table, in the form P-521's
-key generation takes it. -/
-theorem bignum_aff_point_select_p521_rows16 (hc : RunsSelect) :
+/-- `bignum_aff_point_select_p521` on P-521's 16-row table. -/
+theorem bignum_aff_point_select_p521_rows16 (cpu : RunsSelect) :
     ∀ (z : Std.Array U64 18#usize) (table : Slice U64) (index : U8), table.length = 288 →
       low.x86_64.bignum_point_select.bignum_aff_point_select_p521 z table index ⦃ r =>
         r.val = if 1 ≤ index.val ∧ index.val ≤ 16 then (table.val.drop (18 * (index.val - 1))).take 18
           else List.replicate 18 0#u64 ⦄ := by
   intro z table index h
-  have h' : table.val.length = 288 := h
-  have := bignum_aff_point_select_p521_spec hc z table index (by rw [h]; decide)
-  simp only [tableRow, h'] at this
-  exact this
+  have := bignum_aff_point_select_p521_spec cpu z table index h
+  simpa [tableRow, h] using this
+
+end
 
 end rind.x86_64

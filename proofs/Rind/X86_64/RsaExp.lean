@@ -1,6 +1,8 @@
 module
+public import Rind.X86_64.Generated.Power5
+public import Rind.X86_64.Generated.Powerx5
 public import Rind.X86_64.RsaGather
-public import Rind.X86_64.RsaPublic
+public import Rind.X86_64.RsaWindow
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -9,166 +11,217 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 `low::x86_64::mont_exp` raises `x` to `e` in the Montgomery domain by a
 5-bit fixed window over a table of the 32 powers of `x`, gathering each
-window's entry by reading every row. With BMI2 and ADX at 16 and 32 words,
-the width balanced RSA-2048 and RSA-4096 primes take, it squares and multiplies by
-rind's Montgomery products, which `MontProducts` states, and gathers by
-`Rind.X86_64.RsaGather`'s proven gather; `mont_exp_by_spec` proves that path.
-At every other width that is a multiple of eight, and at 16 and 32 without
-BMI2 and ADX, aws-lc's `bn_powerx5` with them or `bn_power5` without runs
-instead, which no proof covers. The widths that are not a multiple of eight
-run the same loop as the proven path, which no proof here takes up.
+window's entry by reading every row. `mont_exp_by_spec` covers every CPU
+tier from two words below 2^29, with the power5 bound of 2^27 on multiples
+of eight. Each row has a four-word aligned stride. Only its first `k` words
+enter a product. With BMI2 and ADX at 16 and 32 words, and at all widths
+indivisible by eight, the loop uses `MontProducts` and the proven gather.
+Otherwise the translated `power5_table` interleaves the powers for
+`bn_power5` or `bn_powerx5`. These keep only a congruence until the final
+product by Montgomery one reduces the result.
 -/
 
 namespace rind.x86_64
 
 open rind.x86_64.rsa
 
-/-! ## `bits`, a window of the exponent -/
+/-! ## The interleaved power table -/
 
-/-- `W / 2^(64q)` is word `q` plus `2^64` times the words above it. -/
-theorem wordsNat_div_word (l : List U64) (q : Nat) (hq : q < l.length) :
-    wordsNat l / 2 ^ (64 * q) = l[q].val + 2 ^ 64 * wordsNat (l.drop (q + 1)) := by
-  have h := wordsNat_take_drop l q
-  have hlt := wordsNat_lt' (l.take q)
-  have hlen : (l.take q).length = q := by simp only [List.length_take]; omega
-  rw [hlen] at h hlt
-  rw [List.drop_eq_getElem_cons hq, wordsNat_cons] at h
-  rw [h, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hlt, zero_add]
+/-- The Rust dispatcher checks the width and both lengths, then uses the
+accelerated routine exactly when both feature checks return tokens. The
+generated System V bindings include the masked seventh argument on the stack. -/
+@[step]
+theorem power5_spec (hcpu : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t)
+    (z : Slice U64) (table : Slice low.x86_64.mont_exp.Row) (m : Slice U64) (n0 i : U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hz : z.length = m.length) (ht : table.length = m.length)
+    (h8 : 8 ≤ m.length) (h0 : m.length % 8 = 0) (hbig : m.length < 2 ^ 27)
+    (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) :
+    low.x86_64.mont_exp.power5 z table m n0 i adx ⦃ r => r.length = m.length ∧
+      wordsNat r.val * (2 ^ (64 * m.length)) ^ 32 % wordsNat m.val =
+        wordsNat z.val ^ 32 * wordsNat (column table.val (i.val % 32)) % wordsNat m.val ⦄ := by
+  obtain ⟨t, htkn⟩ := hcpu
+  have hd : core.num.Usize.is_multiple_of m.len 8#usize = ok true := by
+    simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
+    simpa [Slice.len_val] using h0
+  have hi : i.val % 32 < 32 := Nat.mod_lt _ (by decide)
+  have base := power5_spec_generated z table m n0 i hz ht h8 h0 hbig (lowWordInverse hn0) hi
+  have accel := fun token => powerx5_spec_generated z table m n0 i token hz ht h8 h0
+    (lt_trans hbig (by norm_num)) (lowWordInverse hn0) hi
+  have hz' : z.len = m.len := by scalar_tac
+  have ht' : table.len = m.len := by scalar_tac
+  have hk : m.len ≥ 8#usize := by scalar_tac
+  unfold low.x86_64.mont_exp.power5
+  simp only [hd, htkn, bind_ok, massert, hk, hz', ht', ↓reduceIte]
+  step as ⟨bound, hb, _⟩
+  · rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
+  have hb' : bound.val = 2 ^ 27 := by
+    rw [hb]
+    rw [Nat.one_shiftLeft, Nat.mod_eq_of_lt]
+    cases System.Platform.numBits_eq <;> norm_num [Usize.size, Usize.numBits, *]
+  have lt : m.len < bound := by scalar_tac
+  simp only [lt, ↓reduceIte, bind_ok]
+  cases adx with
+  | none => simpa only [hz] using base
+  | some _ =>
+    cases t with
+    | none => simpa only [hz] using base
+    | some token => simpa only [hz] using accel token
 
-/-- A window of `w ≤ 64` bits from bit `s` of a word `a` and the value `T`
-above it. -/
-theorem bits_window_eq (a T s w : Nat) (hs : s ≤ 64) (hw : w ≤ 64) :
-    (a + 2 ^ 64 * T) / 2 ^ s % 2 ^ w = (a / 2 ^ s + 2 ^ (64 - s) * (T % 2 ^ s)) % 2 ^ w := by
-  have h64 : (2 : Nat) ^ 64 = 2 ^ s * 2 ^ (64 - s) := by rw [← pow_add]; congr 1; omega
-  have h64w : (2 : Nat) ^ 64 = 2 ^ w * 2 ^ (64 - w) := by rw [← pow_add]; congr 1; omega
-  have hT := Nat.mod_add_div T (2 ^ s)
-  calc (a + 2 ^ 64 * T) / 2 ^ s % 2 ^ w
-      = (a / 2 ^ s + 2 ^ (64 - s) * T) % 2 ^ w := by
-        rw [h64, mul_assoc, Nat.add_mul_div_left _ _ (by positivity)]
-    _ = (a / 2 ^ s + 2 ^ (64 - s) * (T % 2 ^ s) + 2 ^ w * (2 ^ (64 - w) * (T / 2 ^ s))) % 2 ^ w := by
-        congr 1
-        conv_lhs => rw [← hT]
-        rw [mul_add, ← mul_assoc, mul_comm (2 ^ (64 - s)) (2 ^ s), ← h64, h64w]
-        ring
-    _ = _ := Nat.add_mul_mod_self_left _ _ _
+/-- The active words of a power, excluding alignment padding. -/
+def rowOfStride (l : List U64) (w k j : Nat) : List U64 := (l.drop (j * w)).take k
 
-theorem bits_spec (e : Slice U64) (lsb width : Usize) (hw1 : 1 ≤ width.val) (hw : width.val ≤ 5)
-    (hin : lsb.val + width.val ≤ 64 * e.length) :
-    low.x86_64.mont_exp.bits e lsb width ⦃ r =>
-      r.val = wordsNat e.val / 2 ^ lsb.val % 2 ^ width.val ⦄ := by
-  unfold low.x86_64.mont_exp.bits
-  step*
-  have hq : word.val < e.val.length := by simp only [Slice.length] at hin; omega
-  have hW : wordsNat e.val / 2 ^ lsb.val = (wordsNat e.val / 2 ^ (64 * word.val)) / 2 ^ shift.val := by
-    rw [Nat.div_div_eq_div_mul, ← pow_add]; congr 2; omega
-  rw [hW, wordsNat_div_word _ _ hq, bits_window_eq _ _ _ _ (by omega) (by omega)]
-  have hs64 : shift.val < 64 := by omega
-  have ha : i.val < 2 ^ 64 := by scalar_tac
-  have hbits : bits.val = i.val / 2 ^ shift.val := by rw [bits_post, Nat.shiftRight_eq_div_pow]
-  -- The mask `(1 << width) - 1` keeps the window's `width` bits.
-  have hsz : U64.size = 2 ^ 64 := by simp [U64.size, U64.numBits]
-  have h32 : 2 ^ width.val < 2 ^ 64 :=
-    lt_of_le_of_lt (Nat.pow_le_pow_right (by norm_num) hw) (by norm_num)
-  have hmask : ∀ x : U64, (do
-      let m ← 1#u64 <<< width
-      let m1 ← m - 1#u64
-      ok (x &&& m1)) ⦃ r => r.val = x.val % 2 ^ width.val ⦄ := by
-    intro x
-    step as ⟨m, hm1, _⟩
-    have hm : m.val = 2 ^ width.val := by
-      rw [hm1, Nat.one_shiftLeft, hsz, Nat.mod_eq_of_lt h32]
-    step as ⟨m1, hm1v, _⟩
-    · rw [hm]; exact Nat.one_le_two_pow
-    · rw [UScalar.val_and, hm1v, hm, Nat.and_two_pow_sub_one_eq_mod]
-  have hT : ∀ q (hq : q < e.val.length), wordsNat (e.val.drop q) % 2 ^ shift.val =
-      (e.val[q]'hq).val % 2 ^ shift.val := by
-    intro q hq
-    rw [List.drop_eq_getElem_cons hq, wordsNat_cons]
-    have h64 : (2 : Nat) ^ 64 = 2 ^ shift.val * 2 ^ (64 - shift.val) := by
-      rw [← pow_add]; congr 1; omega
-    rw [h64, mul_assoc, Nat.add_mul_mod_self_left]
-  split
-  · rename_i hgt
-    have hgt' : 64 < shift.val + width.val := by rw [← i1_post]; scalar_tac
-    have hq1 : word.val + 1 < e.val.length := by simp only [Slice.length] at hin; omega
-    step as ⟨j, hj⟩
-    step as ⟨b, hb⟩
-    step as ⟨t, ht, _⟩
-    step as ⟨y, hy, _⟩
-    apply WP.spec_mono (hmask (bits ||| y))
-    intro r hr
-    rw [hr, UScalar.val_or, hbits, hy, ht, hb, Nat.shiftLeft_eq, i_post, hsz]
-    have hjw : j.val = word.val + 1 := hj
-    simp only [hjw]
-    have h64 : (2 : Nat) ^ 64 = 2 ^ (64 - shift.val) * 2 ^ shift.val := by
-      rw [← pow_add]; congr 1; omega
-    rw [h64, mul_comm _ (2 ^ (64 - shift.val)), Nat.mul_mod_mul_left, hT _ hq1]
-    have ha' : (e.val[word.val]'hq).val / 2 ^ shift.val < 2 ^ (64 - shift.val) := by
-      rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add,
-        show 64 - shift.val + shift.val = 64 by omega]
-      scalar_tac
-    rw [Nat.lor_comm, mul_comm (2 ^ (64 - shift.val)), ← Nat.shiftLeft_eq,
-      ← Nat.shiftLeft_add_eq_or_of_lt ha', Nat.shiftLeft_eq, Nat.add_comm, mul_comm]
-  · rename_i hle
-    have hle' : shift.val + width.val ≤ 64 := by rw [← i1_post]; scalar_tac
-    simp only [bind_ok]
-    apply WP.spec_mono (hmask bits)
-    intro r hr
-    rw [hr, hbits]
-    have h : (2 : Nat) ^ (64 - shift.val) = 2 ^ width.val * 2 ^ (64 - shift.val - width.val) := by
-      rw [← pow_add]; congr 1; omega
-    rw [h, mul_assoc, Nat.add_mul_mod_self_left, i_post]
+private theorem prefix_row (l : List U64) (w k j n : Nat) (h : j * w + k ≤ n) :
+    rowOfStride (l.take n) w k j = rowOfStride l w k j := by
+  simp only [rowOfStride, List.drop_take, List.take_take, Nat.min_eq_left (show k ≤ n - j * w by omega)]
 
-/-! ## The table of powers -/
+private theorem extend_stride {M R C i w k : Nat} {pw rest s : List U64}
+    (hw : k ≤ w) (hrows : ∀ j < i, MontPow M R C j (rowOfStride pw w k j))
+    (hp : i * w ≤ pw.length) (hr : k ≤ rest.length)
+    (hs : s.length = k) (hpow : MontPow M R C i s) :
+    ∀ j < i + 1, MontPow M R C j (rowOfStride (pw.take (i * w) ++ rest.setSlice! 0 s) w k j) := by
+  intro j hj
+  have hl : (pw.take (i * w)).length = i * w := by rw [List.length_take, Nat.min_eq_left hp]
+  by_cases hji : j < i
+  · have h : j * w + k ≤ i * w := by
+      have := Nat.mul_le_mul_right w hji
+      rw [Nat.succ_mul] at this
+      omega
+    have he : rowOfStride (pw.take (i * w) ++ rest.setSlice! 0 s) w k j =
+        rowOfStride (pw.take (i * w)) w k j := by
+      simp only [rowOfStride, List.drop_append, List.take_append, List.length_drop, hl,
+        Nat.sub_eq_zero_of_le (show k ≤ i * w - j * w by omega), List.take_zero, List.append_nil]
+    rw [he, prefix_row _ _ _ _ _ h]
+    exact hrows j hji
+  · have : j = i := by omega
+    subst j
+    rw [rowOfStride, List.drop_append, hl, List.drop_eq_nil_of_le (by omega), List.nil_append,
+      Nat.sub_self, List.drop_zero, ← hs, take_setSlice_zero _ _ (by omega)]
+    exact hpow
 
-/-- Row `j` of `mont_exp`'s table of rows of `k` words. -/
-def rowOf (l : List U64) (k j : Nat) : List U64 := (l.drop (j * k)).take k
+section transpose
+open low.x86_64.mont_exp
 
-/-- `a` stands for `C^t` in the Montgomery domain modulo `M` with `R`: it is
-below `M`, and `C^t·R` modulo `M`. -/
-def MontPow (M R C t : Nat) (a : List U64) : Prop :=
-  wordsNat a < M ∧ wordsNat a ≡ C ^ t * R [MOD M]
+/-- The first `i` powers and the first `j` words of the next power have been copied. -/
+private def Copied (pw : List U64) (w i j : Nat) (t : List Row) : Prop :=
+  ∀ p q, (p < i ∨ p = i ∧ q < j) → ∀ h : q < t.length,
+    t[q].val.getD p 0#u64 = pw.getD (p * w + q) 0#u64
 
-theorem rowOf_append_left (a b : List U64) (k j : Nat) (h : j * k + k ≤ a.length) :
-    rowOf (a ++ b) k j = rowOf a k j := by
-  simp only [rowOf, List.drop_append, List.take_append]
-  rw [List.length_drop, show k - (a.length - j * k) = 0 by omega, List.take_zero, List.append_nil]
+private theorem copy_power (powers : Slice U64) (w k i : Usize) (table : alloc.vec.Vec Row)
+    (hw : k.val ≤ w.val) (hp : powers.length = 32 * w.val) (hi : i.val < 32)
+    (ht : table.length = k.val) (hc : Copied powers.val w.val i.val 0 table.val) :
+    power5_table_loop0_loop0 { start := 0#usize, «end» := k } powers w table i ⦃ t =>
+      t.length = k.val ∧ Copied powers.val w.val (i.val + 1) 0 t.val ⦄ := by
+  unfold power5_table_loop0_loop0
+  apply loop.spec_decr_nat (fun st => k.val - st.1.start.val)
+    (fun st => st.1.start.val ≤ k.val ∧ st.1.end = k ∧ st.2.length = k.val ∧
+      Copied powers.val w.val i.val st.1.start.val st.2.val)
+  · rintro ⟨it,t⟩ ⟨hj,he,hl,hcopy⟩
+    dsimp only at *
+    unfold power5_table_loop0_loop0.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o,it',ho,hs,hen⟩
+      subst o
+      simp only
+      have hb : i.val * w.val + it.start.val < powers.length := by
+        have : (i.val + 1) * w.val ≤ 32 * w.val := Nat.mul_le_mul_right _ hi
+        rw [Nat.succ_mul] at this
+        rw [he] at hlt
+        omega
+      have hmax : powers.length ≤ Usize.max := powers.property
+      rw [he] at hlt
+      step as ⟨off,hoff⟩
+      step as ⟨idx,hidx⟩
+      step as ⟨word,hword⟩
+      step as ⟨row,back,hrow,hback⟩
+      step as ⟨a,ha⟩
+      subst back row a
+      refine ⟨by omega, hen.trans he, by rw [alloc.vec.Vec.set_length, hl], ?_, by omega⟩
+      intro p q hpq hq
+      simp only [alloc.vec.Vec.set_val_eq, List.length_set] at hq ⊢
+      by_cases hqj : q = it.start.val
+      · subst q
+        rw [List.getElem_set_self, Array.set_val_eq]
+        by_cases hpi : p = i.val
+        · subst p
+          rw [List.getD_eq_getElem?_getD, List.getElem?_set_self (by simp; exact hi),
+            List.getD_eq_getElem?_getD, ← hoff, ← hidx, List.getElem?_eq_getElem (by
+              change idx.val < powers.length; omega)]
+          exact hword
+        · rw [List.getD_eq_getElem?_getD, List.getElem?_set_ne (by omega),
+            ← List.getD_eq_getElem?_getD]
+          exact hcopy p _ (by omega) _
+      · rw [List.getElem_set_ne (by omega)]
+        exact hcopy p _ (by omega) _
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o,it',ho,_⟩
+      subst o
+      simp only [WP.spec_ok]
+      refine ⟨hl, fun p q hpq hq => hcopy p q ?_ hq⟩
+      change q < t.length at hq
+      rw [he] at hlt
+      omega
+  · exact ⟨by simp, rfl, ht, hc⟩
 
-theorem rowOf_take (l : List U64) (k j n : Nat) (h : j * k + k ≤ n) :
-    rowOf (l.take n) k j = rowOf l k j := by
-  simp only [rowOf, List.drop_take, List.take_take]
-  rw [Nat.min_eq_left (by omega)]
+/-- Each interleaved column is exactly the active prefix of one padded row. -/
+theorem power5_table_spec (powers : Slice U64) (w k : Usize)
+    (hw : k.val ≤ w.val) (hp : powers.length = 32 * w.val) :
+    power5_table powers w k ⦃ t => t.length = k.val ∧
+      ∀ p < 32, column t.val p = rowOfStride powers.val w.val k.val p ⦄ := by
+  unfold power5_table
+  step with alloc.vec.from_elem_global_spec Row.Insts.CoreCloneClone _ k rfl as ⟨table,_,ht⟩
+  unfold power5_table_loop0
+  apply loop.spec_decr_nat (fun st => 32 - st.1.start.val)
+    (fun st => st.1.start.val ≤ 32 ∧ st.1.end.val = 32 ∧ st.2.length = k.val ∧
+      Copied powers.val w.val st.1.start.val 0 st.2.val)
+  · rintro ⟨it,t⟩ ⟨hi,he,hl,hcopy⟩
+    dsimp only at *
+    unfold power5_table_loop0.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o,it',ho,hs,hen⟩
+      subst o
+      simp only
+      step with copy_power powers w k it.start t hw hp (by omega) hl hcopy as ⟨t',hl',hc'⟩
+      exact ⟨by omega, by rw [hen, he], hl', by rw [hs]; exact hc', by omega⟩
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o,it',ho,_⟩
+      subst o
+      simp only [WP.spec_ok]
+      refine ⟨hl, fun p h32 => ?_⟩
+      have hb : (p + 1) * w.val ≤ 32 * w.val := Nat.mul_le_mul_right _ h32
+      rw [Nat.succ_mul] at hb
+      have htl : t.val.length = k.val := hl
+      have hpl : powers.val.length = 32 * w.val := hp
+      apply List.ext_getElem
+      · simp only [column, List.length_map, rowOfStride, List.length_take, List.length_drop]; omega
+      · intro q hq hq'
+        simp only [column, List.length_map] at hq
+        simp only [column, List.getElem_map, rowOfStride, List.getElem_take, List.getElem_drop]
+        rw [hcopy p q (by omega) hq, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem (by omega)]
+        rfl
+  · exact ⟨by simp, rfl, ht, fun p q h => by simp at h⟩
 
-theorem rowOf_at (a b : List U64) (k i : Nat) (ha : a.length = i * k) :
-    rowOf (a ++ b) k i = b.take k := by
-  rw [rowOf, List.drop_append, ha, List.drop_eq_nil_of_le (show a.length ≤ i * k by omega), List.nil_append,
-    Nat.sub_self, List.drop_zero]
-
-theorem rowOf_length (l : List U64) (k j : Nat) (h : j * k + k ≤ l.length) :
-    (rowOf l k j).length = k := by
-  simp only [rowOf, List.length_take, List.length_drop]; omega
+end transpose
 
 section table
 variable (x m : Slice U64) (n0 : U64) (C : Nat)
 
 theorem mont_exp_by_loop0_spec (k w : Usize) (hP : MontProducts m.length) (hk : k.val = m.length)
-    (hw : w.val = k.val) (hk2 : 2 ≤ k.val) (hk29 : k.val < 2 ^ 29) (hodd : wordsNat m.val % 2 = 1)
+    (hw : k.val ≤ w.val) (hk2 : 2 ≤ k.val) (hk29 : k.val < 2 ^ 29) (hodd : wordsNat m.val % 2 = 1)
     (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) (hxl : x.length = k.val)
     (hx : MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C 1 x.val)
     (iter : core.ops.range.Range Usize) (powers : Slice U64)
-    (hpl : powers.length = 32 * k.val) (hs : 2 ≤ iter.start.val) (hse : iter.start.val ≤ 32)
+    (hpl : powers.length = 32 * w.val) (hs : 2 ≤ iter.start.val) (hse : iter.start.val ≤ 32)
     (he : iter.end.val = 32)
     (hrows : ∀ j < iter.start.val,
-      MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOf powers.val k.val j)) :
+      MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOfStride powers.val w.val k.val j)) :
     low.x86_64.mont_exp.mont_exp_by_loop0 iter x m n0 k w powers ⦃ r =>
-      r.length = 32 * k.val ∧
-        ∀ j < 32, MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOf r.val k.val j) ⦄ := by
+      r.length = 32 * w.val ∧
+        ∀ j < 32, MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOfStride r.val w.val k.val j) ⦄ := by
   unfold low.x86_64.mont_exp.mont_exp_by_loop0
   apply loop.spec_decr_nat (fun st => 32 - st.1.start.val)
     (fun st => 2 ≤ st.1.start.val ∧ st.1.start.val ≤ 32 ∧ st.1.end.val = 32 ∧
-      st.2.length = 32 * k.val ∧
+      st.2.length = 32 * w.val ∧
       ∀ j < st.1.start.val,
-        MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOf st.2.val k.val j))
+        MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOfStride st.2.val w.val k.val j))
   · rintro ⟨it, pw⟩ ⟨hs, hse, he, hpl, hrows⟩
     simp only at hs hse he hpl hrows ⊢
     unfold low.x86_64.mont_exp.mont_exp_by_loop0.body
@@ -181,71 +234,57 @@ theorem mont_exp_by_loop0_spec (k w : Usize) (hP : MontProducts m.length) (hk : 
       set R := 2 ^ (64 * k.val)
       have hR : Nat.Coprime R M := coprime_two_pow_odd hodd _
       have hkm : m.val.length = k.val := hk.symm
-      have hpl' : pw.val.length = 32 * k.val := hpl
-      have hiw : i.val * w.val ≤ 32 * k.val := by rw [hw]; exact Nat.mul_le_mul_right _ (by omega)
-      have hmax : 32 * k.val ≤ Usize.max := by rw [← hpl]; exact pw.property
+      have hpl' : pw.val.length = 32 * w.val := hpl
+      have hiw : i.val * w.val ≤ 32 * w.val := Nat.mul_le_mul_right _ (by omega)
+      have hmax : 32 * w.val ≤ Usize.max := by rw [← hpl]; exact pw.property
       step as ⟨i1, hi1⟩
       step as ⟨dn, rs, back, hd1, hd2, hd3, hd4, hback⟩
       step as ⟨i2, hi2⟩
-      have hik : i1.val = i.val * k.val := by rw [hi1, hw]
+      have hik : i1.val = i.val * w.val := hi1
       have hrest : k.val ≤ rs.length := by
         rw [hd2]; simp only [Slice.length] at hpl ⊢
-        have : (i.val + 1) * k.val ≤ 32 * k.val := Nat.mul_le_mul_right _ (by omega)
+        have : (i.val + 1) * w.val ≤ 32 * w.val := Nat.mul_le_mul_right _ (by omega)
         rw [Nat.succ_mul] at this; omega
       -- The new row `i`, of `k` words, and the rows below it, as they were.
       have hnew : ∀ s3 : Slice U64, s3.length = k.val → ∀ sback : Slice U64 → Slice U64,
           (∀ s', (sback s').val = rs.val.setSlice! 0 s'.val) →
           MontPow M R C i.val s3.val →
-          (back (dn, sback s3)).length = 32 * k.val ∧
-            ∀ j < it'.start.val, MontPow M R C j (rowOf (back (dn, sback s3)).val k.val j) := by
+          (back (dn, sback s3)).length = 32 * w.val ∧
+            ∀ j < it'.start.val, MontPow M R C j (rowOfStride (back (dn, sback s3)).val w.val k.val j) := by
         intro s3 hs3 sback hsback hpow
         have hsl : (sback s3).length = pw.length - i1.val := by
           simp only [Slice.length, hsback, List.length_setSlice!]; exact hd2
         obtain ⟨hbv, hbl⟩ := hback dn (sback s3) hd1 hsl
         refine ⟨by rw [hbl, hpl], fun j hj => ?_⟩
-        rw [hbv]
-        by_cases hji : j < i.val
-        · rw [rowOf_append_left _ _ _ _ (by
-            rw [hd3, List.length_take, hik, hpl']
-            have : (j + 1) * k.val ≤ i.val * k.val := Nat.mul_le_mul_right _ (by omega)
-            rw [Nat.succ_mul] at this; omega)]
-          rw [hd3, hik, rowOf_take _ _ _ _ (by
-            have : (j + 1) * k.val ≤ i.val * k.val := Nat.mul_le_mul_right _ (by omega)
-            rw [Nat.succ_mul] at this; omega)]
-          exact hrows j hji
-        · have hj : j = i.val := by omega
-          subst hj
-          have hs3' : s3.val.length = k.val := hs3
-          rw [rowOf_at _ _ _ _ (by rw [hd3, List.length_take, hik, hpl']; omega), hsback,
-            ← hs3', take_setSlice_zero _ _ (by rw [hs3']; exact hrest)]
-          exact hpow
+        rw [hbv, hd3, hik, hsback]
+        exact extend_stride hw hrows (by omega) hrest hs3 hpow j (by omega)
       split
       · -- An even power squares its half.
         rename_i h0
         have hev : i.val % 2 = 0 := by rw [← hi2]; exact h0
         step as ⟨sz, sback, hsz1, hsz2, hsback⟩
         step as ⟨i3, hi3⟩
-        have hhalf : i3.val * k.val + k.val ≤ i.val * k.val := by
+        have hhalf : i3.val * w.val + k.val ≤ i.val * w.val := by
           rw [hi3]
-          have : (i.val / 2 + 1) * k.val ≤ i.val * k.val := Nat.mul_le_mul_right _ (by omega)
+          have : (i.val / 2 + 1) * w.val ≤ i.val * w.val := Nat.mul_le_mul_right _ (by omega)
           rw [Nat.succ_mul] at this; omega
-        have hi3w : i3.val * w.val ≤ 32 * k.val := by rw [hw]; omega
+        have hi3w : i3.val * w.val ≤ 32 * w.val := by omega
         step as ⟨i4, hi4⟩
-        have hi4d : i4.val ≤ dn.length := by rw [hi4, hw, hd1, hik]; omega
+        have hi4d : i4.val ≤ dn.length := by rw [hi4, hd1, hik]; omega
         step as ⟨s1, hs1v, hs1l⟩
-        have hks1 : k.val ≤ s1.length := by rw [hs1l, hd1, hi4, hik, hw]; omega
+        have hks1 : k.val ≤ s1.length := by rw [hs1l, hd1, hi4, hik]; omega
         step as ⟨s2, hs2v, hs2l⟩
-        have hs2 : s2.val = rowOf pw.val k.val (i.val / 2) := by
+        have hs2 : s2.val = rowOfStride pw.val w.val k.val (i.val / 2) := by
           have e1 : s1.val = dn.val.drop i4.val := hs1v
-          rw [hs2v, List.slice_zero_j, e1, hd3, show i4.val = i.val / 2 * k.val by rw [hi4, hw, hi3]]
-          have h2 : (i.val / 2 + 1) * k.val ≤ i.val * k.val := Nat.mul_le_mul_right _ (by omega)
+          rw [hs2v, List.slice_zero_j, e1, hd3, show i4.val = i.val / 2 * w.val by rw [hi4, hi3]]
+          have h2 : (i.val / 2 + 1) * w.val ≤ i.val * w.val := Nat.mul_le_mul_right _ (by omega)
           rw [Nat.succ_mul] at h2
-          exact rowOf_take pw.val k.val (i.val / 2) i1.val (by rw [hik]; omega)
+          exact prefix_row pw.val w.val k.val (i.val / 2) i1.val (by rw [hik]; omega)
         have hhp := hrows (i.val / 2) (by omega)
         rw [← hs2] at hhp
         have hs2l' : s2.val.length = m.val.length := by rw [hkm]; exact hs2l
         have hargs : MontArgs s2.val s2.val m.val n0 :=
-          ⟨hs2l', hs2l', by omega, by omega, hodd, hn0, hhp.1, hhp.1⟩
+          ⟨hs2l', hs2l', by omega, by omega, hodd, hn0, hhp.1⟩
         step with hP.2 sz s2 m n0 rfl (by rw [hsz2, hk]) hargs as ⟨s3, hs3⟩
         obtain ⟨hs3l, hs3N, hs3v⟩ := hs3
         rw [hkm] at hs3v hs3l
@@ -260,27 +299,27 @@ theorem mont_exp_by_loop0_spec (k w : Usize) (hP : MontProducts m.length) (hk : 
         have hodd' : i.val % 2 = 1 := by omega
         step as ⟨sz, sback, hsz1, hsz2, hsback⟩
         step as ⟨i3, hi3⟩
-        have hi3w : i3.val * w.val ≤ 32 * k.val := by
-          rw [hw, hi3]; exact Nat.mul_le_mul_right _ (by omega)
+        have hi3w : i3.val * w.val ≤ 32 * w.val := by
+          rw [hi3]; exact Nat.mul_le_mul_right _ (by omega)
         step as ⟨i4, hi4⟩
-        have hprev : i4.val + k.val ≤ i.val * k.val := by
-          rw [hi4, hw, hi3]
-          have : (i.val - 1 + 1) * k.val ≤ i.val * k.val := Nat.mul_le_mul_right _ (by omega)
+        have hprev : i4.val + k.val ≤ i.val * w.val := by
+          rw [hi4, hi3]
+          have : (i.val - 1 + 1) * w.val ≤ i.val * w.val := Nat.mul_le_mul_right _ (by omega)
           rw [Nat.succ_mul] at this; omega
         have hi4d : i4.val ≤ dn.length := by rw [hd1, hik]; omega
         step as ⟨s1, hs1v, hs1l⟩
         have hks1 : k.val ≤ s1.length := by rw [hs1l, hd1, hik]; omega
         step as ⟨s2, hs2v, hs2l⟩
-        have hs2 : s2.val = rowOf pw.val k.val (i.val - 1) := by
+        have hs2 : s2.val = rowOfStride pw.val w.val k.val (i.val - 1) := by
           have e1 : s1.val = dn.val.drop i4.val := hs1v
-          rw [hs2v, List.slice_zero_j, e1, hd3, show i4.val = (i.val - 1) * k.val by rw [hi4, hw, hi3]]
-          exact rowOf_take pw.val k.val (i.val - 1) i1.val (by rw [hik, hi4, hw, hi3] at *; omega)
+          rw [hs2v, List.slice_zero_j, e1, hd3, show i4.val = (i.val - 1) * w.val by rw [hi4, hi3]]
+          exact prefix_row pw.val w.val k.val (i.val - 1) i1.val (by rw [hik]; rw [hi4, hi3] at hprev; exact hprev)
         have hhp := hrows (i.val - 1) (by omega)
         rw [← hs2] at hhp
         have hs2l' : s2.val.length = m.val.length := by rw [hkm]; exact hs2l
         have hxl' : x.val.length = m.val.length := by rw [hkm]; exact hxl
         have hargs : MontArgs s2.val x.val m.val n0 :=
-          ⟨hs2l', hxl', by omega, by omega, hodd, hn0, hhp.1, hx.1⟩
+          ⟨hs2l', hxl', by omega, by omega, hodd, hn0, hhp.1⟩
         step with hP.1 sz s2 x m n0 rfl (by rw [hsz2, hk]) hargs as ⟨s3, hs3⟩
         obtain ⟨hs3l, hs3N, hs3v⟩ := hs3
         rw [hkm] at hs3v hs3l
@@ -297,11 +336,21 @@ theorem mont_exp_by_loop0_spec (k w : Usize) (hP : MontProducts m.length) (hk : 
 
 end table
 
-/-- Multiplying `C^a` by `C^b` in the Montgomery domain gives `C^(a+b)`. -/
-theorem mont_exp_add {N R A B P C a b : Nat} (hR : Nat.Coprime R N) (hA : A ≡ C ^ a * R [MOD N])
-    (hB : B ≡ C ^ b * R [MOD N]) (hP : P * R ≡ A * B [MOD N]) : P ≡ C ^ (a + b) * R [MOD N] := by
-  apply mont_cancel hR
-  refine hP.trans ((hA.mul hB).trans (by unfold Nat.ModEq; congr 1; ring))
+/-- Only the fused path needs the assembly rule. Keeping it as a premise lets
+Karatsuba-only callers avoid any dependency on the power5 binding. -/
+def Power5Runs (adx : Option low.x86_64.cpu.HaveBmi2Adx) (k : Nat) : Prop :=
+  k % 8 = 0 → (adx = none ∨ k ≠ 16 ∧ k ≠ 32) →
+  ∀ (z : Slice U64) (table : Slice low.x86_64.mont_exp.Row) (m : Slice U64) (n0 i : U64),
+    m.length = k → z.length = m.length → table.length = m.length →
+    8 ≤ m.length → m.length % 8 = 0 → m.length < 2 ^ 27 →
+    (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0 →
+    low.x86_64.mont_exp.power5 z table m n0 i adx ⦃ r => r.length = m.length ∧
+      wordsNat r.val * (2 ^ (64 * m.length)) ^ 32 % wordsNat m.val =
+        wordsNat z.val ^ 32 * wordsNat (column table.val (i.val % 32)) % wordsNat m.val ⦄
+
+theorem power5_runs {adx : Option low.x86_64.cpu.HaveBmi2Adx} {k : Nat}
+    (hbmi1 : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t) : Power5Runs adx k :=
+  fun _ _ z table m n0 i _ => power5_spec hbmi1 z table m n0 i adx
 
 section window
 variable (e m : Slice U64) (n0 : U64) (C : Nat)
@@ -331,7 +380,7 @@ theorem mont_exp_by_loop2_loop0_spec (hP : MontProducts m.length) (hk2 : 2 ≤ m
       subst ho'
       simp only
       have hzl : z.val.length = m.val.length := hz
-      have hargs : MontArgs z.val z.val m.val n0 := ⟨hzl, hzl, hk2, hk29, hodd, hn0, hpow.1, hpow.1⟩
+      have hargs : MontArgs z.val z.val m.val n0 := ⟨hzl, hzl, hk2, hk29, hodd, hn0, hpow.1⟩
       step with hP.2 sp z m n0 rfl hsp hargs as ⟨s3, hs3⟩
       obtain ⟨hs3l, hs3N, hs3v⟩ := hs3
       step as ⟨z1, hz1⟩
@@ -351,20 +400,20 @@ theorem mont_exp_by_loop2_loop0_spec (hP : MontProducts m.length) (hk2 : 2 ≤ m
 squares five times and multiplies by its window's power, gathered from the
 table, until `lsb` reaches zero, leaving `C^e`. -/
 theorem mont_exp_by_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (hP : MontProducts m.length) (k : Usize) (hk : k.val = m.length) (hk2 : 2 ≤ k.val)
-    (hk4 : k.val % 4 = 0) (hkb : k.val < 2 ^ 29)
+    (hP : MontProducts m.length) (k w : Usize) (hk : k.val = m.length) (hk2 : 2 ≤ k.val)
+    (hw : k.val ≤ w.val) (hw4 : w.val < k.val + 4) (hkb : k.val < 2 ^ 29)
     (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
-    (powers : Slice U64) (hpl : powers.length = 32 * k.val)
-    (hrows : ∀ j < 32, MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOf powers.val k.val j))
+    (powers : Slice U64) (hpl : powers.length = 32 * w.val)
+    (hrows : ∀ j < 32, MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C j (rowOfStride powers.val w.val k.val j))
     (z spare term : Slice U64) (lsb : Usize) (hz : z.length = k.val) (hsp : spare.length = k.val)
-    (ht : term.length = k.val) (hlsb : lsb.val % 5 = 0) (hle : lsb.val ≤ 64 * e.length)
+    (ht : term.length = w.val) (hlsb : lsb.val % 5 = 0) (hle : lsb.val ≤ 64 * e.length)
     (hpow : MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C (wordsNat e.val / 2 ^ lsb.val) z.val) :
     low.x86_64.mont_exp.mont_exp_by_loop2 z e m n0 k powers spare term lsb ⦃ r =>
       r.1.length = k.val ∧
         MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C (wordsNat e.val) r.1.val ⦄ := by
   unfold low.x86_64.mont_exp.mont_exp_by_loop2
   apply loop.spec_decr_nat (fun st => st.2.2.2.val)
-    (fun st => st.1.length = k.val ∧ st.2.1.length = k.val ∧ st.2.2.1.length = k.val ∧
+    (fun st => st.1.length = k.val ∧ st.2.1.length = k.val ∧ st.2.2.1.length = w.val ∧
       st.2.2.2.val % 5 = 0 ∧ st.2.2.2.val ≤ 64 * e.length ∧
       MontPow (wordsNat m.val) (2 ^ (64 * k.val)) C (wordsNat e.val / 2 ^ st.2.2.2.val) st.1.val)
   · rintro ⟨z, sp, tm, lsb⟩ ⟨hz, hsp, ht, hlsb, hle, hpow⟩
@@ -386,22 +435,22 @@ theorem mont_exp_by_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok
       have h5v : (5#usize : Usize).val = 5 := rfl
       step with bits_spec e lsb1 5#usize (by simp) (by simp) (by rw [h5v]; omega) as ⟨b, hb⟩
       have hb32 : b.val < 32 := by rw [hb]; exact Nat.mod_lt _ (by norm_num)
-      step with gather_spec havx tm powers b (by rw [ht]; exact hk4) (by rw [ht]; exact hpl) hb32
-        (by rw [ht]; omega) as ⟨tm1, htm1⟩
-      have htm1l : tm1.val.length = k.val := by
+      step with rind.x86_64.rsa.gather_spec havx tm powers b (by rw [ht]; exact hpl) hb32
+        (by rw [hpl]; omega) as ⟨tm1, htm1⟩
+      have htm1l : tm1.val.length = w.val := by
         rw [htm1, List.length_take, List.length_drop, ht]
-        have : b.val * k.val ≤ 31 * k.val := Nat.mul_le_mul_right _ (by omega)
-        have hpl' : powers.val.length = 32 * k.val := hpl
+        have : b.val * w.val ≤ 31 * w.val := Nat.mul_le_mul_right _ (by omega)
+        have hpl' : powers.val.length = 32 * w.val := hpl
         omega
       step as ⟨s, hsv, hsl⟩
-      have hs : s.val = rowOf powers.val k.val b.val := by
-        rw [hsv, List.slice_zero_j, htm1, ht, List.take_take, Nat.min_self]; rfl
+      have hs : s.val = rowOfStride powers.val w.val k.val b.val := by
+        rw [hsv, List.slice_zero_j, htm1, ht, List.take_take, Nat.min_eq_left hw]; rfl
       have hrow := hrows b.val hb32
       rw [← hs] at hrow
       have hz1l : z1.val.length = m.val.length := by rw [hkm]; simp only [Slice.length] at hz1; omega
       have hsl' : s.val.length = m.val.length := by rw [hkm]; exact hsl
       have hargs : MontArgs z1.val s.val m.val n0 :=
-        ⟨hz1l, hsl', by omega, by omega, hodd, hn0, hpow1.1, hrow.1⟩
+        ⟨hz1l, hsl', by omega, by omega, hodd, hn0, hpow1.1⟩
       step with hP.1 sp1 z1 s m n0 rfl hsp1 hargs as ⟨s3, hs3⟩
       obtain ⟨hs3l, hs3N, hs3v⟩ := hs3
       step as ⟨z2, hz2⟩
@@ -424,48 +473,97 @@ theorem mont_exp_by_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok
       exact ⟨hz, hpow⟩
   · exact ⟨hz, hsp, ht, hlsb, hle, hpow⟩
 
+/-- One fused window cancels the 32 Montgomery factors contributed by the accumulator. -/
+private theorem power_window {M R C a b z y r : Nat} (hR : Nat.Coprime R M)
+    (hz : z ≡ C ^ a * R [MOD M]) (hy : y ≡ C ^ b * R [MOD M])
+    (hr : r * R ^ 32 ≡ z ^ 32 * y [MOD M]) :
+    r ≡ C ^ (a * 32 + b) * R [MOD M] := by
+  apply mont_cancel (hR.pow_left 32)
+  refine hr.trans (((hz.pow 32).mul hy).trans ?_)
+  rw [mul_pow, pow_add, pow_mul]
+  unfold Nat.ModEq; congr 1; ring
+
+/-- The fused windows preserve the residue, even if the result is not reduced. -/
+theorem mont_exp_by_loop1_spec (adx : Option low.x86_64.cpu.HaveBmi2Adx)
+    (hrun : Power5Runs adx m.length) (huse : adx = none ∨ m.length ≠ 16 ∧ m.length ≠ 32)
+    (h8 : 8 ≤ m.length) (h0 : m.length % 8 = 0) (hbig : m.length < 2 ^ 27)
+    (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
+    (table : alloc.vec.Vec low.x86_64.mont_exp.Row) (ht : table.length = m.length)
+    (hcol : ∀ j < 32, MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C j (column table.val j))
+    (z : Slice U64) (lsb : Usize) (hz : z.length = m.length)
+    (hlsb : lsb.val % 5 = 0) (hle : lsb.val ≤ 64 * e.length)
+    (hpow : wordsNat z.val ≡ C ^ (wordsNat e.val / 2 ^ lsb.val) * 2 ^ (64 * m.length) [MOD wordsNat m.val]) :
+    low.x86_64.mont_exp.mont_exp_by_loop1 z e m n0 adx lsb table ⦃ r =>
+      r.length = m.length ∧ wordsNat r.val ≡ C ^ wordsNat e.val * 2 ^ (64 * m.length) [MOD wordsNat m.val] ⦄ := by
+  unfold low.x86_64.mont_exp.mont_exp_by_loop1
+  apply loop.spec_decr_nat (fun st => st.2.val)
+    (fun st => st.1.length = m.length ∧ st.2.val % 5 = 0 ∧ st.2.val ≤ 64 * e.length ∧
+      wordsNat st.1.val ≡ C ^ (wordsNat e.val / 2 ^ st.2.val) * 2 ^ (64 * m.length) [MOD wordsNat m.val])
+  · rintro ⟨acc,pos⟩ ⟨ha,h5,hbound,hinv⟩
+    dsimp only at *
+    unfold low.x86_64.mont_exp.mont_exp_by_loop1.body
+    split
+    · rename_i hpos
+      have : 0 < pos.val := by simpa using hpos
+      step as ⟨next,hn⟩
+      step with bits_spec e next 5#usize (by simp) (by simp) (by change next.val + 5 ≤ 64 * e.length; omega) as ⟨b,hb⟩
+      have hb32 : b.val < 32 := by rw [hb]; exact Nat.mod_lt _ (by norm_num)
+      have htl : table.deref.length = m.length := by
+        simp only [alloc.vec.Vec.deref, Slice.length, Slice.from_val]
+        exact ht
+      step with hrun h0 huse acc table.deref m n0 b rfl ha htl h8 h0 hbig hn0 as ⟨r,hr,hval⟩
+      rw [Nat.mod_eq_of_lt hb32, alloc.vec.Vec.deref, Slice.from_val] at hval
+      have hexp : wordsNat e.val / 2 ^ next.val = wordsNat e.val / 2 ^ pos.val * 32 + b.val := by
+        rw [hb, show pos.val = next.val + 5 by omega, pow_add, ← Nat.div_div_eq_div_mul,
+          show (2 : Nat) ^ 5 = 32 by rfl]
+        have := Nat.div_add_mod (wordsNat e.val / 2 ^ next.val) 32
+        omega
+      refine ⟨hr, by omega, by omega, ?_, by omega⟩
+      rw [hexp]
+      exact power_window (coprime_two_pow_odd hodd _) hinv (hcol _ hb32).2 hval
+    · rename_i h0
+      have hp : pos.val = 0 := by simp at h0; omega
+      simp only [WP.spec_ok]
+      rw [hp, pow_zero, Nat.div_one] at hinv
+      exact ⟨ha, hinv⟩
+  · exact ⟨hz,hlsb,hle,hpow⟩
+
 end window
 
-theorem next_multiple_of_4_self (k : Usize) (h : k.val % 4 = 0) :
-    core.num.Usize.next_multiple_of k 4#usize ⦃ r => r = k ⦄ := by
+theorem next_multiple_of_4_spec (k : Usize) (h : k.val + 3 ≤ Usize.max) :
+    core.num.Usize.next_multiple_of k 4#usize ⦃ w =>
+      k.val ≤ w.val ∧ w.val < k.val + 4 ∧ w.val % 4 = 0 ⦄ := by
   unfold core.num.Usize.next_multiple_of
   step as ⟨r, hr⟩
   split
-  · simp only [WP.spec_ok]
   · rename_i h0
-    exact absurd (UScalar.eq_of_val_eq (by rw [hr]; simpa using h)) h0
+    have : r.val = 0 := by rw [h0]; rfl
+    simp only [WP.spec_ok]; omega
+  · rename_i h0
+    have : r.val ≠ 0 := fun h' => h0 (UScalar.eq_of_val_eq (by rw [h']; rfl))
+    step as ⟨d,hd⟩
+    step as ⟨w,hw⟩
+    omega
 
-/-- Setting a slice at or past `n` keeps the first `n` items. -/
-theorem take_setSlice_le {α : Type} (l s : List α) (i n : Nat) (h : n ≤ i) (hi : i ≤ l.length) :
-    (l.setSlice! i s).take n = l.take n := by
-  simp only [List.setSlice!, List.append_assoc, List.take_append, List.length_take,
-    Nat.min_eq_left hi, Nat.sub_eq_zero_of_le h, List.take_take, Nat.min_eq_left h, Nat.zero_min,
-    List.take_zero, Nat.zero_sub, List.append_nil]
+/-- The scratch allocation fits even when rounded up by three words.
+Aeneas also models 32-bit usize, so make this x86_64 bound explicit. -/
+def ExpWidth (k : Nat) : Prop :=
+  2 ≤ k ∧ k < 2 ^ 29 ∧ (k % 8 = 0 → k < 2 ^ 27) ∧ 34 * (k + 3) ≤ Usize.max
 
-/-- Setting `s` at `i` puts `s` at `i`. -/
-theorem rowOf_setSlice {α : Type} (l s : List α) (i : Nat) (h : i + s.length ≤ l.length) :
-    ((l.setSlice! i s).drop i).take s.length = s := by
-  simp only [List.setSlice!, List.append_assoc, List.drop_append, List.length_take,
-    Nat.min_eq_left (show i ≤ l.length by omega), List.drop_eq_nil_of_le (show (l.take i).length ≤ i by simp),
-    List.nil_append, Nat.sub_self, List.drop_zero, Nat.min_eq_left (show s.length ≤ l.length - i by omega),
-    List.take_length, List.take_append, Nat.sub_self, List.take_zero, List.append_nil]
-
-/-- With BMI2 and ADX at 16 and 32 words, `mont_exp_by` leaves in `z` what
-stands for `C^e` in the Montgomery domain, where `x` stands for `C` and `one`
-for `C^0`. -/
+set_option maxHeartbeats 1200000 in
+/-- Fixed-window exponentiation for any supported width and CPU tier. -/
 theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (z x one e m : Slice U64) (n0 : U64) (C : Nat) (t : low.x86_64.cpu.HaveBmi2Adx)
-    (hP : MontProducts m.length) (hk : m.length = 16 ∨ m.length = 32)
+    (z x one e m : Slice U64) (n0 : U64) (C : Nat) (adx : Option low.x86_64.cpu.HaveBmi2Adx)
+    (hP : MontProducts m.length) (hk : ExpWidth m.length) (hpower : Power5Runs adx m.length)
     (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hz : z.length = m.length) (hxl : x.length = m.length) (hol : one.length = m.length)
     (hel : 64 * e.length ≤ Usize.max)
     (hx : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C 1 x.val)
     (hone : MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C 0 one.val) :
-    low.x86_64.mont_exp.mont_exp_by z x one e m n0 (some t) ⦃ r =>
+    low.x86_64.mont_exp.mont_exp_by z x one e m n0 adx ⦃ r =>
       r.length = m.length ∧
         MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.val ⦄ := by
-  have hkk : 16 ≤ m.length ∧ m.length ≤ 32 ∧ m.length % 8 = 0 := by
-    rcases hk with h | h <;> rw [h] <;> decide
+  obtain ⟨hk2,hk29,hk27,hmax⟩ := hk
   have hkv : (Slice.len m).val = m.length := by simp
   have hkm : m.val.length = m.length := rfl
   unfold low.x86_64.mont_exp.mont_exp_by
@@ -490,8 +588,7 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     simp only at ho
     obtain ⟨hi41, htop, -⟩ := ho
     have hel' : e.len.val = e.length := by simp
-    step with next_multiple_of_4_self m.len (by rw [hkv]; omega) as ⟨w, hw⟩
-    subst hw
+    step with next_multiple_of_4_spec m.len (by rw [hkv]; omega) as ⟨w, hw, hw4, _⟩
     step as ⟨i5, hi5⟩
     step as ⟨i6, hi6⟩
     step as ⟨i7, hi7⟩
@@ -501,8 +598,8 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     have hsv : heap.slice.val = List.replicate i7.val 0#u64 := hheap
     step as ⟨powers, scratch, back1, hp1, hp2, hp3, hp4, hback1⟩
     have hk' : m.len.val = m.length := hkv
-    have hscl : scratch.length = 2 * m.length := by rw [hp2, hsl]; omega
-    have hpl : powers.length = 32 * m.length := by rw [hp1, hi5, hkv]
+    have hscl : scratch.length = m.length + w.val := by rw [hp2, hsl]; omega
+    have hpl : powers.length = 32 * w.val := by rw [hp1, hi5]
     step with core.slice.Slice.split_at_mut.spec scratch m.len (by rw [hscl]; omega)
       as ⟨spare, term, back2, hs1, hs2, hs3, hs4, hback2⟩
     step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := m.len } powers
@@ -511,37 +608,37 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
       (by rw [hs1l, hol]; simp) as ⟨s2, hs2'⟩
     subst s2
     step as ⟨i8, hi8⟩
-    have hp1l : (ib1 one).length = 32 * m.length := by
+    have hp1l : (ib1 one).length = 32 * w.val := by
       simp only [Slice.length, hib1, List.length_setSlice!]; exact hpl
     step with core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
-      { start := m.len, «end» := i8 } (ib1 one) (by simp only [UScalar.le_equiv]; omega)
+      { start := w, «end» := i8 } (ib1 one) (by simp only [UScalar.le_equiv]; omega)
       (by simp only; omega) as ⟨s3, ib2, hs3v, hs3l, hib2⟩
     step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU64 s3 x
       (by rw [hs3l, hxl]; omega) as ⟨s4, hs4'⟩
     subst s4
     have hone' : one.val.length = m.length := hol
     have hrows : ∀ j < (2#usize : Usize).val, MontPow (wordsNat m.val) (2 ^ (64 * m.len.val)) C j
-        (rowOf (ib2 x).val m.len.val j) := by
+        (rowOfStride (ib2 x).val w.val m.len.val j) := by
       intro j hj
       have hj2 : j = 0 ∨ j = 1 := by simp at hj; omega
-      have hil : (ib1 one).val.length = 32 * m.length := hp1l
+      have hil : (ib1 one).val.length = 32 * w.val := hp1l
       rw [hib2, Slice.setSlice!_val, hk']
       rcases hj2 with rfl | rfl
-      · simp only [rowOf, Nat.zero_mul, List.drop_zero]
+      · simp only [rowOfStride, Nat.zero_mul, List.drop_zero]
         have hpw : one.val.length ≤ powers.val.length := by
-          have : powers.val.length = 32 * m.length := hpl
+          have : powers.val.length = 32 * w.val := hpl
           omega
-        rw [take_setSlice_le _ _ _ _ le_rfl (by omega), hib1, ← hone', take_setSlice_zero _ _ hpw, hone']
+        rw [take_setSlice_le _ _ _ _ (by omega) (by omega), hib1, ← hone', take_setSlice_zero _ _ hpw, hone']
         exact hone
       · have hx' : x.val.length = m.length := hxl
-        simp only [rowOf, Nat.one_mul]
+        simp only [rowOfStride, Nat.one_mul]
         rw [← hx', rowOf_setSlice _ _ _ (by omega), hx']
         exact hx
     have hxk : x.length = m.len.val := by rw [hk', hxl]
     have hxp : MontPow (wordsNat m.val) (2 ^ (64 * m.len.val)) C 1 x.val := by rw [hk']; exact hx
-    have hpl2 : (ib2 x).length = 32 * m.len.val := by
-      simp only [Slice.length, hib2, Slice.setSlice!_val, List.length_setSlice!, hk']; exact hp1l
-    step with mont_exp_by_loop0_spec x m n0 C m.len m.len hP hk' rfl (by omega) (by omega) hodd hn0 hxk hxp
+    have hpl2 : (ib2 x).length = 32 * w.val := by
+      simp only [Slice.length, hib2, Slice.setSlice!_val, List.length_setSlice!]; exact hp1l
+    step with mont_exp_by_loop0_spec x m n0 C m.len w hP hk' hw (by omega) (by omega) hodd hn0 hxk hxp
       { start := 2#usize, «end» := 32#usize } (ib2 x) hpl2 (by simp) (by simp) (by simp) hrows
       as ⟨powers3, hp3l, hrows3⟩
     step as ⟨i9, hi9⟩
@@ -565,47 +662,91 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
       calc _ < 2 ^ i11.val := Nat.mod_lt _ (by positivity)
         _ ≤ 2 ^ 5 := Nat.pow_le_pow_right (by norm_num) (by omega)
         _ = 32 := by norm_num
-    have htl : term.length = m.len.val := by rw [hs2, hscl, hk']; omega
-    step with gather_spec havx term powers3 i12 (by rw [htl, hk']; omega) (by rw [htl]; exact hp3l)
-      hi12b (by rw [htl, hk']; omega) as ⟨term1, ht1⟩
-    have ht1r : term1.val = rowOf powers3.val m.len.val i12.val := by rw [ht1, htl]; rfl
-    have ht1l : term1.length = m.len.val := by
-      have := rowOf_length powers3.val m.len.val i12.val (by
-        have : powers3.val.length = 32 * m.len.val := hp3l
-        have : i12.val * m.len.val ≤ 31 * m.len.val := Nat.mul_le_mul_right _ (by omega)
-        omega)
-      rw [← ht1r] at this; exact this
+    have htl : term.length = w.val := by rw [hs2, hscl, hk']; omega
+    step with rind.x86_64.rsa.gather_spec havx term powers3 i12 (by rw [htl]; exact hp3l)
+      hi12b (by rw [hp3l]; omega) as ⟨term1, ht1⟩
+    have ht1l : term1.length = w.val := by
+      have hpl' : powers3.val.length = 32 * w.val := hp3l
+      have hb : i12.val * w.val ≤ 31 * w.val := Nat.mul_le_mul_right _ (by omega)
+      rw [Slice.length, ht1, htl, List.length_take, List.length_drop]; omega
     step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := m.len } term1
       (by simp only; omega) as ⟨s5, hs5v, hs5l⟩
-    have hs5 : s5.val = rowOf powers3.val m.len.val i12.val := by
-      rw [hs5v, List.slice_zero_j, ← ht1r]
-      exact List.take_of_length_le (by simp only [Slice.length] at ht1l; omega)
+    have hs5 : s5.val = rowOfStride powers3.val w.val m.len.val i12.val := by
+      rw [hs5v, List.slice_zero_j, ht1, htl, List.take_take, Nat.min_eq_left hw]; rfl
     step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU64 z s5
       (by rw [hs5l, hz, hk']) as ⟨z1, hz1⟩
     subst z1
     step as ⟨b, hb⟩
-    have hbt : b = true := by rw [hb]; simp [hk', hkk.2.2]
-    simp only [hbt, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
     have hsl5 : s5.length = m.len.val := hs5l
     have hspl : spare.length = m.len.val := by rw [hs1]
     have hlsb5 : lsb.val % 5 = 0 := by omega
     have hlsbe : lsb.val ≤ 64 * e.length := by omega
     have hpow : MontPow (wordsNat m.val) (2 ^ (64 * m.len.val)) C (wordsNat e.val / 2 ^ lsb.val) s5.val := by
       rw [hs5, ← hi12v]; exact hrows3 _ hi12b
-    have hloop := mont_exp_by_loop2_spec e m n0 C havx hP m.len hk' (by omega) (by omega) (by omega) hodd hn0
+    have hloop := mont_exp_by_loop2_spec e m n0 C havx hP m.len w hk' (by omega) hw hw4 (by omega) hodd hn0
       powers3 hp3l hrows3 s5 spare term1 lsb hsl5 hspl ht1l hlsb5 hlsbe hpow
-    rcases hk with h | h <;>
-    · have h' : m.len.val = _ := hk'.trans h
-      simp only [h', bind_ok, ↓reduceIte]
-      step with hloop as ⟨z2, spare1, term2, hz2l, hz2⟩
-      simp only [low.generic.zeroise.zeroise, bind_ok, WP.spec_ok]
+    have separate : (do
+        let (r, _, _) ← low.x86_64.mont_exp.mont_exp_by_loop2 s5 e m n0 m.len powers3 spare term1 lsb
+        ok r) ⦃ r => r.length = m.length ∧
+          MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.val ⦄ := by
+      step with hloop as ⟨z2, _, _, hz2l, hz2⟩
       rw [hk'] at hz2l hz2
       exact ⟨hz2l, hz2⟩
+    -- Aeneas duplicates the loops at the short-circuit branches.
+    have hdup : low.x86_64.mont_exp.mont_exp_by_loop4 = low.x86_64.mont_exp.mont_exp_by_loop2 := rfl
+    have hdup' : low.x86_64.mont_exp.mont_exp_by_loop3 = low.x86_64.mont_exp.mont_exp_by_loop1 := rfl
+    simp only [hdup, hdup', low.generic.zeroise.zeroise, bind_ok]
+    split
+    · rename_i h8
+      have h0 : m.length % 8 = 0 := by simpa [hb, hk'] using h8
+      have fused (huse : adx = none ∨ m.length ≠ 16 ∧ m.length ≠ 32) :
+          (do
+            let table ← low.x86_64.mont_exp.power5_table powers3 w m.len
+            let z2 ← low.x86_64.mont_exp.mont_exp_by_loop1 s5 e m n0 adx lsb table
+            let spare1 ← low.x86_64.mont.mont_mul spare one z2 m n0
+            let i13 ← low.x86_64.bignum_cmp_lt.bignum_cmp_lt spare1 m
+            let ge ← 1#u64 - i13
+            let z3 ← low.x86_64.bignum_optsub.bignum_optsub z2 spare1 m ge
+            ok z3) ⦃ r => r.length = m.length ∧
+              MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.val ⦄ := by
+        step with power5_table_spec powers3 w m.len hw hp3l as ⟨table,ht,hcol⟩
+        have hcols : ∀ j < 32, MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C j (column table.val j) := by
+          intro j hj
+          rw [hcol j hj, ← hk']
+          exact hrows3 j hj
+        rw [hk'] at hpow ht hsl5 hspl
+        step with mont_exp_by_loop1_spec e m n0 C adx hpower huse (by omega) h0 (hk27 h0)
+          hodd hn0 table ht hcols s5 lsb hsl5 hlsb5 hlsbe hpow.2 as ⟨z2,hz2,hres⟩
+        have args : MontArgs one.val z2.val m.val n0 := ⟨hol, hz2, hk2, hk29, hodd, hn0, hone.1⟩
+        step with hP.1 spare one z2 m n0 rfl hspl args as ⟨prod,hprod⟩
+        obtain ⟨hlen,hlt,hmod⟩ := hprod
+        step with bignum_cmp_lt_spec prod m as ⟨lt,hlt'⟩
+        rw [ite_eq_left hlt] at hlt'
+        step as ⟨ge,hge⟩
+        step with bignum_optsub_spec z2 prod m ge (hlen.trans hz2.symm) hz2.symm as ⟨out,ho,hval⟩
+        rw [ite_eq_left (show ge.val = 0 by omega)] at hval
+        refine ⟨ho.trans hz2, ?_⟩
+        rw [hkm] at hmod
+        unfold MontPow
+        rw [hval]
+        exact ⟨hlt, mont_exp_add (coprime_two_pow_odd hodd _) hone.2 hres hmod |>.trans
+          (by rw [zero_add])⟩
+      split
+      · exact fused (Or.inl (by simpa using ‹adx.isNone = true›))
+      · split
+        · simp only [bind_ok, ↓reduceIte]
+          exact separate
+        · simp only [bind_ok, ↓reduceIte]
+          exact separate
+        · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+          rename_i h16 h32
+          exact fused (Or.inr (by rw [← hk']; exact ⟨h16,h32⟩))
+    · exact separate
 
 theorem mont_exp_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (z x one e m : Slice U64) (n0 : U64) (C : Nat) (t : low.x86_64.cpu.HaveBmi2Adx)
-    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
-    (hP : MontProducts m.length) (hk : m.length = 16 ∨ m.length = 32)
+    (z x one e m : Slice U64) (n0 : U64) (C : Nat) (adx : Option low.x86_64.cpu.HaveBmi2Adx)
+    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
+    (hP : MontProducts m.length) (hk : ExpWidth m.length) (hpower : Power5Runs adx m.length)
     (hodd : wordsNat m.val % 2 = 1) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hz : z.length = m.length) (hxl : x.length = m.length) (hol : one.length = m.length)
     (hel : 64 * e.length ≤ Usize.max)
@@ -616,15 +757,16 @@ theorem mont_exp_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
         MontPow (wordsNat m.val) (2 ^ (64 * m.length)) C (wordsNat e.val) r.val ⦄ := by
   unfold low.x86_64.mont_exp.mont_exp
   simp only [hadx, bind_ok]
-  exact mont_exp_by_spec havx z x one e m n0 C t hP hk hodd hn0 hz hxl hol hel hx hone
+  exact mont_exp_by_spec havx z x one e m n0 C adx hP hk hpower hodd hn0 hz hxl hol hel hx hone
 
-/-- `PosInt::mont_exp` at 16 and 32 words with BMI2 and ADX: what stands for
+/-- `PosInt::mont_exp` at any supported width returns a representative of
 `C^e` in the Montgomery domain, where `self` stands for `C` and `one_mont` for
 `C^0`, at `n`'s width. -/
 theorem posint_mont_exp_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (self one_mont e n : low.posint.PosInt N) (n0 : U64) (C : Nat)
-    (hP : MontProducts n.used.val) (hk : n.used.val = 16 ∨ n.used.val = 32) (hN : n.used.val ≤ N.val)
+    (hP : MontProducts n.used.val) (hk : ExpWidth n.used.val)
+    (hpower : Power5Runs adx n.used.val) (hN : n.used.val ≤ N.val)
     (he : e.used.val ≤ N.val) (hel : 64 * e.used.val ≤ Usize.max)
     (hodd : wordsNat (lowWords n n.used) % 2 = 1)
     (hn0 : (wordsNat (lowWords n n.used) * n0.val + 1) % 2 ^ 64 = 0)
@@ -652,8 +794,8 @@ theorem posint_mont_exp_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.
   rw [← hs1] at hx
   rw [← hs2] at hone
   rw [← hk4] at hx hone ⊢
-  rw [← hk4] at hP hk
-  step with mont_exp_spec havx s s1 s2 s3 s4 n0 C t hadx hP hk hodd hn0 (by rw [x_post1, hk4])
+  rw [← hk4] at hP hk hpower
+  step with mont_exp_spec havx s s1 s2 s3 s4 n0 C adx hadx hP hk hpower hodd hn0 (by rw [x_post1, hk4])
     (by rw [hs1l, hk4]) (by rw [hs2l, hk4]) (by rw [hs3l]; exact hel) hx hone as ⟨s5, hs5l, hs5⟩
   obtain ⟨h1, -⟩ := mont_into_post ({ n with words := Array.repeat N 0#u64 } : low.posint.PosInt N) n back
     x_post2 hN s5 (by rw [hs5l, hk4])

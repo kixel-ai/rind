@@ -9,11 +9,6 @@ words, rounded down to a 16-byte boundary. Addresses wrap as in VG. -/
 open VG VG.AArch64 rind.aarch64.asm rind.mont
 namespace rind.aarch64.bn
 
-def bytes (i : Nat) : W := BitVec.ofNat 64 (8*i)
-def ptr (a : Addr) (i : Nat) := a + bytes i
-def words (m : Mem) (a : Addr) (i : Nat) : W := m.read (ptr a i) 8
-def arr (a : Addr) (k : Nat) : Region := ⟨a, 8*k⟩
-
 theorem ptr_zero (a : Addr) : ptr a 0 = a := by simp [ptr, bytes]
 theorem ptr_succ (a : Addr) (i : Nat) : ptr a (i+1) = ptr a i + 8 := by
   rw [ptr, ptr, bytes, bytes, Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]; rfl
@@ -31,18 +26,6 @@ theorem readable {rs : List Region} {a : Addr} {n : Nat} (h : InRegions rs a n) 
   obtain ⟨r, h, hr⟩ := h
   exact ⟨r, List.mem_append_right xs h, hr⟩
 
-structure Args where
-  z : Addr
-  x : Addr
-  y : Addr
-  m : Addr
-  inv : Addr
-  sp : Addr
-  k : Nat
-
-def args (s : S) : Args :=
-  ⟨s.vg.gpr .x0, s.vg.gpr .x1, s.vg.gpr .x2, s.vg.gpr .x3, s.vg.gpr .x4, s.vg.sp, (s.vg.gpr .x5).toNat⟩
-
 namespace Args
 variable (p : Args)
 def fp := p.sp - 64
@@ -52,10 +35,6 @@ def tmp := arr p.tp p.k
 def dst := arr p.z p.k
 def input (a : Addr) (len : Nat) :=
   p.frame.Disjoint ⟨a,len⟩ ∧ p.dst.Disjoint ⟨a,len⟩
-def a (s : S) := words s.vg.mem p.x
-def b (s : S) := words s.vg.mem p.y
-def n (s : S) := words s.vg.mem p.m
-def w (s : S) : W := s.vg.mem.read p.inv 8
 def pass (s : S) (i : Nat) (t : Digits) : Pass := ⟨p.a s, p.n s, t, p.b s i, p.w s⟩
 end Args
 
@@ -227,7 +206,7 @@ in-place pass. The initial pass and subtraction have no unread suffix. -/
 def Prefix (m : Mem) (a : Addr) (f : Digits) (j : Nat) := ∀ i < j, words m a i = f i
 def Suffix (m : Mem) (a : Addr) (f : Digits) (j k : Nat) := ∀ i, j ≤ i → i < k → words m a i = f i
 
-theorem other_slot (m : Mem) (a : Addr) (v : W) (hi : i < 2^59) (hj : j < 2^59) (hne : i ≠ j) :
+theorem other_slot (m : Mem) (a : Addr) (v : W) (hi : i < 2^60) (hj : j < 2^60) (hne : i ≠ j) :
     words (m.write (ptr a j) 8 v) a i = words m a i := by
   apply read_congr
   intro c hc

@@ -1,5 +1,4 @@
 module
-public import Rind.X86_64.VaesKeyModel
 public import Rind.X86_64.GhashAvx512
 public import Rind.X86_64.GcmInitAvx512
 @[expose] public section
@@ -12,7 +11,7 @@ open Aeneas Aeneas.Std Result VG VG.X86_64 rind.simd rind.vale
 The key argument consists of two native words, high first. `key` in the
 assembly proofs decodes that order. The AVX2 initializer writes twelve
 blocks and leaves the other four at their initial zero. The AVX-512
-initializer writes all sixteen. The Rust model's view of these blocks
+initializer writes all sixteen. The translated Rust view of these blocks
 supplies the descending powers, and the PCLMULQDQ path borrows H^8..H^1
 from the same table in the same descending order: the first eight blocks on
 AVX2, the last eight on AVX-512.
@@ -23,6 +22,50 @@ open rind.x86_64.aes
 
 open low.x86_64.aes_gcm_vaes
 open gcm_init_avx2 (key pw_spec getLsbD_read)
+
+/-- Expected output of either assembly call, indexed by the generated width. -/
+def initialized (h : U128) (w : Width) : VaesKernel :=
+  ⟨match w with
+    | .Avx2 _ => htableOf (avx2Block h.bv)
+    | .Avx512 _ => htableOf (avx512Block h.bv), w⟩
+
+theorem vaes_new_eq (h : U128) (w : Width) :
+    VaesKernel.new h w = ok (initialized h w) := by
+  have h64 : (64#i32).val ≥ 0 := by decide
+  have t64 : (64#i32).toNat = 64 := by decide
+  have words : initKey (Std.Array.make 2#usize
+      [UScalar.cast .U64 (UScalar.mk (h.bv.ushiftRight 64) : U128), UScalar.cast .U64 h]) = h.bv := by
+    change ((h.bv >>> 64).setWidth 64 ++ h.bv.setWidth 64) = h.bv
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_append, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+    by_cases hlt : i < 64
+    · simp [hlt, hi]
+    · simp [hlt, hi, show i - 64 < 64 by omega, show 64 + (i - 64) = i by omega]
+  cases w <;>
+    simp only [VaesKernel.new, HShiftRight.hShiftRight, UScalar.shiftRight_IScalar, h64,
+      ite_true, t64, UScalar.shiftRight, lift, UScalarTy.numBits, show 64 < 128 by decide, bind_ok,
+      init_avx2, init_avx512, words, initialized]
+  congr 2
+  apply Std.Array.ext
+  simp only [htableOf, Std.Array.make_val]
+  apply congrArg List.ofFn
+  funext i
+  split
+  · rfl
+  · rename_i hi
+    rw [avx2Block, ite_eq_right (by omega), ite_eq_right hi]
+    have zero : storeBytes 0 = Std.Array.repeat 16#usize 0#u8 := by
+      apply Std.Array.ext
+      rfl
+    rw [zero]
+    change (Std.Array.repeat 16#usize (Std.Array.repeat 16#usize 0#u8)).val[i.val] = _
+    simp only [Std.Array.repeat_val, List.getElem_replicate]
+
+theorem table_block (blocks : Fin 16 → BitVec 128) (i : Fin 16) :
+    decodeKeyBlock (htableOf blocks).val[i] = blocks i := by
+  change decodeKeyBlock (htableOf blocks).val[i.val] = blocks i
+  simp only [htableOf, Std.Array.make_val, List.getElem_ofFn, decode_store]
 
 private theorem read_halves (m : Mem) (a : Addr) :
     m.readW a 128 = m.readW (a + 8) 64 ++ m.readW a 64 := by
@@ -46,7 +89,7 @@ theorem key_of_words (s : Rind.X86_64.State) (h : BitVec 128)
   rw [key, read_halves, hh, hl, swap, lo_append, hi_append]
   exact (BitVec.eq_extractLsb'_append_extractLsb' h 64 (by decide)).symm
 
-/-- The AVX2 initializer produces every block of the Rust model's table. -/
+/-- The AVX2 initializer produces every block of the translated table. -/
 theorem avx2_init_refines (s : Rind.X86_64.State) (h : U128)
     (t : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
     (pre : gcm_init_avx2.Pre s) (hk : key s = h.bv)
@@ -54,7 +97,7 @@ theorem avx2_init_refines (s : Rind.X86_64.State) (h : U128)
       s.vg.mem.readW (s.vg.gpr .rdi + BitVec.ofNat 64 (16 * i.val)) 128 = 0) :
     ∃ trace out, Exec Rind.X86_64.isa Rind.X86_64.GcmInitAvx2.prog s trace out ∧
       ∀ i : Fin 16, out.vg.mem.readW (s.vg.gpr .rdi + BitVec.ofNat 64 (16 * i.val)) 128 =
-        (VaesKernel.new h (.Avx2 t)).htable i := by
+        decodeKeyBlock (initialized h (.Avx2 t)).htable.val[i] := by
   obtain ⟨trace, out, e, post⟩ := gcm_init_avx2.gcm_init_vpclmulqdq_avx2_correct.1 s pre
   refine ⟨trace, out, e, ?_⟩
   have hp (i : Nat) (hi : i < 8) :
@@ -63,7 +106,7 @@ theorem avx2_init_refines (s : Rind.X86_64.State) (h : U128)
     apply toPoly_inj
     rw [post.pow _ hi, hk, pw_spec _ _ (by omega)]
   intro i
-  change _ = avx2Block h.bv i
+  simp only [initialized, table_block]
   by_cases hi : i.val < 8
   · rw [avx2Block, ite_eq_left hi, hp _ hi]
   by_cases hj : i.val < 12
@@ -91,49 +134,76 @@ theorem avx2_init_refines (s : Rind.X86_64.State) (h : U128)
     unfold Mem.readW
     rw [hm]
 
-/-- The AVX-512 initializer produces every block of the Rust model's table. -/
+/-- The AVX-512 initializer produces every block of the translated table. -/
 theorem avx512_init_refines (s : Rind.X86_64.State) (h : U128)
     (t : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (pre : gcm_init_avx512.Pre s) (hk : key s = h.bv) :
     ∃ trace out, Exec Rind.X86_64.isa Rind.X86_64.GcmInitAvx512.prog s trace out ∧
       ∀ i : Fin 16, out.vg.mem.readW (s.vg.gpr .rdi + BitVec.ofNat 64 (16 * i.val)) 128 =
-        (VaesKernel.new h (.Avx512 t)).htable i := by
+        decodeKeyBlock (initialized h (.Avx512 t)).htable.val[i] := by
   obtain ⟨trace, out, e, post⟩ := gcm_init_avx512.gcm_init_vpclmulqdq_avx512_correct.1 s pre
   refine ⟨trace, out, e, ?_⟩
   intro i
+  simp only [initialized, table_block]
   apply toPoly_inj
   change _ = toPoly (gcm_init_avx512.pz h.bv (16 - i.val))
   rw [post.pow _ i.isLt, hk, gcm_init_avx512.pz_spec _ _ (by have := i.isLt; omega)]
 
 local notation "P" => Polynomial (ZMod 2)
 
+/-- The modeled AVX-512 lanes decode exactly the translated byte-array view. -/
+theorem decoded_powers_eq (v : VaesKernel) :
+    v.decodedPowers = (do
+      let a ← v.powers
+      ok (Std.Array.make 16#usize (a.val.map decodeKeyBlock) (by simp))) := by
+  rw [VaesKernel.powers, bind_ok]
+  simp [VaesKernel.decodedPowers, decodeKeyBlock, loadBytes, Std.Array.make_val, List.flatMap]
+  apply Std.Array.ext
+  simp only [Std.Array.make_val]
+  have h (l : List (Std.Array U8 16#usize)) :
+      (List.map (fun a : Std.Array U8 16#usize =>
+        List.map (fun b : List U8 => leBytesToQuad32 (List.map (fun x => x.bv) b)) [↑a]) l).flatten =
+        List.map decodeKeyBlock l := by
+    induction l with
+    | nil => simp [List.flatten]
+    | cons a l ih =>
+      simp only [List.map, List.flatten, List.cons_append]
+      have ih' :
+          (List.map (fun a : Std.Array U8 16#usize =>
+            [leBytesToQuad32 (List.map (fun x : U8 => x.bv) (↑a : List U8))]) l).flatten =
+            List.map decodeKeyBlock l := by
+        simpa [decodeKeyBlock] using ih
+      rw [ih']
+      simp [decodeKeyBlock]
+  exact h v.htable.val
+
 /-- The AVX-512 table, as `VaesKernel::powers` views it, holds H^16 down
 to H. -/
 theorem avx512_powers (h : U128) (t : low.x86_64.cpu.HaveAvx512ForAesGcm) :
-    ∃ s, VaesKernel.powers (VaesKernel.new h (.Avx512 t)) = ok s ∧ s.val.length = 16 ∧ ∀ i < 16,
+    ∃ s, VaesKernel.decodedPowers (initialized h (.Avx512 t)) = ok s ∧ s.val.length = 16 ∧ ∀ i < 16,
       toPoly s.val[i]! = shiftKey1 128 gf128ModulusLowTerms (gPower (toPoly h.bv) (16 - i)) := by
-  refine ⟨_, rfl, by simp [VaesKernel.new], ?_⟩
+  rw [decoded_powers_eq, VaesKernel.powers, bind_ok]
+  refine ⟨_, rfl, by simp [Std.Array.make_val], ?_⟩
   intro i hi
-  change toPoly ((List.ofFn (avx512Block h.bv))[i]!) = _
-  rw [getElem!_pos _ i (by simpa using hi), List.getElem_ofFn]
+  simp only [initialized, htableOf, Std.Array.make_val]
+  rw [getElem!_pos _ i (by simp; omega), List.getElem_map, List.getElem_ofFn, decode_store]
   exact gcm_init_avx512.pz_spec _ _ (by omega)
 
 /-- Either initializer's table holds H^8 down to H where the PCLMULQDQ path
 reads them. -/
 theorem low_powers_tableFor (h : U128) (w : Width) :
-    TableFor (toPoly h.bv) (VaesKernel.new h w).lowPowers := by
+    TableFor (toPoly h.bv) (initialized h w).lowPowers := by
   intro i hi
+  rw [VaesKernel.lowPowers, Std.Array.make_val, getElem!_pos _ _ (by simp; omega), List.getElem_ofFn]
   cases w with
   | Avx2 t =>
-    change toPoly ((List.ofFn fun j : Fin 8 => avx2Block h.bv ⟨j.val, by omega⟩)[7 - i]!) = _
-    rw [getElem!_pos _ (7 - i) (by simp; omega), List.getElem_ofFn, avx2Block,
-      ite_eq_left (show 7 - i < 8 by omega)]
+    simp only [initialized, table_block]
+    rw [avx2Block, ite_eq_left (show 7 - i < 8 by omega)]
     show toPoly (gcm_init_avx2.pw h.bv (8 - (7 - i))) = _
     rw [show 8 - (7 - i) = i + 1 by omega]
     exact pw_spec h.bv (i + 1) (by omega)
   | Avx512 t =>
-    change toPoly ((List.ofFn fun j : Fin 8 => avx512Block h.bv ⟨8 + j.val, by omega⟩)[7 - i]!) = _
-    rw [getElem!_pos _ (7 - i) (by simp; omega), List.getElem_ofFn, avx512Block]
+    simp only [initialized, table_block, avx512Block]
     rw [show 16 - (8 + (7 - i)) = i + 1 by omega]
     exact gcm_init_avx512.pz_spec _ _ (by omega)
 
@@ -148,11 +218,11 @@ theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm
       core.bool.Bool.then_some zen5 cell) = ok vg) :
     ∃ t, low.x86_64.ghash.GhashTableAvx512.new h token = ok t ∧
       Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.vaes.lowPowers ∧
-      t.zen5 = zen5 ∧ t.vg = vg ∧ t.vaes = VaesKernel.new h (.Avx512 token) := by
+      t.zen5 = zen5 ∧ t.vg = vg ∧ t.vaes = initialized h (.Avx512 token) := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
-  refine ⟨{ vaes := VaesKernel.new h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩,
+  refine ⟨{ vaes := initialized h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩,
     low_powers_tableFor h (.Avx512 token), rfl, rfl, rfl⟩
-  simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, bind_ok, hzen]
+  simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, vaes_new_eq, bind_ok, hzen]
   rw [← Std.bind_assoc] at hvg
   rw [← Std.bind_assoc, ← Std.bind_assoc, hvg, bind_ok]
 
@@ -164,16 +234,16 @@ theorem avx2_new_tables (h : U128) (hw : low.x86_64.cpu.HaveAesHardware)
     (h512 : low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok none)
     (h2 : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token))
     (hm : low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok movbe) :
-    ∃ v, low.x86_64.ghash.GhashTable.new h = ok (.VaesAvx2 (VaesKernel.new h (.Avx2 token)) v) ∧
-      TableFor (toPoly h.bv) (VaesKernel.new h (.Avx2 token)).lowPowers ∧ hkeysReqsPub v.hkeys.val h.bv := by
+    ∃ v, low.x86_64.ghash.GhashTable.new h = ok (.VaesAvx2 (initialized h (.Avx2 token)) v) ∧
+      TableFor (toPoly h.bv) (initialized h (.Avx2 token)).lowPowers ∧ hkeysReqsPub (v.hkeys.val.map decodeKeyBlock) h.bv := by
   have htable := low_powers_tableFor h (.Avx2 token)
   have he := tableFor_eq h.bv _ htable
   let v : low.x86_64.aes_gcm_avx.AvxKernel :=
-    { hkeys := Std.Array.make 8#usize (valeHkeys h.bv (ghashPowers h.bv)) (by simp [valeHkeys]), token := movbe }
-  have hv : low.x86_64.aes_gcm_avx.AvxKernel.new (VaesKernel.new h (.Avx2 token)).lowPowers h movbe = ok v := by
+    { hkeys := Std.Array.make 8#usize ((valeHkeys h.bv (ghashPowers h.bv)).map storeBytes) (by simp [valeHkeys]), token := movbe }
+  have hv : low.x86_64.aes_gcm_avx.AvxKernel.new (initialized h (.Avx2 token)).lowPowers h movbe = ok v := by
     rw [he, kernel_new_clmulPowers]
-  refine ⟨v, ?_, htable, valeHkeys_spec h.bv⟩
-  simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, h2, VaesKernel.avx2, VaesKernel.low_powers, hm,
+  refine ⟨v, ?_, htable, by simpa only [v, Std.Array.make_val, decode_stored] using valeHkeys_spec h.bv⟩
+  simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, h2, VaesKernel.avx2, vaes_new_eq, low_powers_eq, hm,
     bind_ok, hv]
 
 end rind.x86_64

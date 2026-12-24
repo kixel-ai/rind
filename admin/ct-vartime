@@ -125,7 +125,8 @@ ARCH = {
     "x86_64": "x86", "i686": "x86", "armv7": "arm", "powerpc64": "powerpc",
     "powerpc64le": "powerpc", "riscv64gc": "riscv64",
 }
-PORTABLE = '--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../sh/portable.rustflags")) as f:
+    PORTABLE = f.read().strip()
 # The flags of each backend a target's `+` suffix names.
 POLY1305_32 = "--cfg rind_poly1305_32"
 BACKENDS = {
@@ -448,7 +449,7 @@ def build(targets):
     for flags, group in groups.items():
         backend = group[0].partition("+")[2]
         dirname = (backend or "native") + ("-none" if "-none" in group[0] else "")
-        cmd = ["cargo", "build", "-p", "rind", "--lib", "--release"]
+        cmd = ["cargo", "build", "-p", "rind", "--lib", "--release", "--locked"]
         cmd += ["--target-dir", "target/ct-vartime/" + dirname]
         cmd += ["--message-format=json-render-diagnostics"]
         triples = [t.partition("+")[0] for t in group]

@@ -1,4 +1,5 @@
 import Cosim.AArch64
+import ArmPilot.Symbol
 import RindIsa.Proven
 import RindIsa.Rust
 
@@ -11,8 +12,9 @@ blocks in `RindIsa/Proven.lean` and `RindIsa/Rust.lean`, as its machine code
 run in the model from
 random states and on the CPU from the same ones, as `Cosim/AArch64.lean`
 runs VG's: VG's own instructions through its cases, the others through
-`extCase`, which also compares `x29`. The `adrp` and `add` pairs, which the
-linker fills, and `align`'s NOPs, which `layout` places, are checked by
+`extCase`, which also compares `x29`. An address load runs as each pair of
+words a linker may leave for it (`ArmPilot.AddressWords`), against a target
+in that pair's reach. `align`'s NOPs, which `layout` places, are checked by
 the layout check. VG's cosimulation runs a representative NOP for alignment.
 -/
 
@@ -119,7 +121,7 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
     | .strQRegShl _ n m =>
       let a := windowBase + (← below (windowLen - 15))
       img := img.setReg n (((a : Int) - 16 * (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
-    | .ldrRegShl _ n m | .strRegShl _ n m =>
+    | .ldrRegShl _ n m | .strRegShl _ n m | .strZeroRegShl n m =>
       let a := windowBase + (← below (windowLen - 7))
       img := img.setReg n (((a : Int) - 8 * (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
     | .ldpQ _ _ n off =>
@@ -133,6 +135,41 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
       let out := ofState img s'.vg
       return some (img, { out with gpr := out.gpr.set! 29 s'.x29 })
   return none
+
+/-- The register and addend of an address load, whose words the linker
+completes. -/
+def addressLoad : Rind.AArch64.Instr → Option (VG.AArch64.Reg × Nat)
+  | .adrOffset d _ off => some (d, off)
+  | .vg (.adrSym d _) => some (d, 0)
+  | _ => none
+
+/-- `i` linked at `insnAddr` as ADRP and ADD, reaching a random target
+within 4 GiB, and as the NOP and ADR lld relaxes a near pair to, within
+1 MiB of the ADR, with the model's symbol at the target less the addend.
+Each case draws its own targets, so is a block of its own. -/
+def addressBlocks (i : Rind.AArch64.Instr) (d : VG.AArch64.Reg) (off n : Nat) :
+    Gen (Except String (List Block)) := do
+  let pc : Addr := BitVec.ofNat 64 insnAddr
+  let mut out := #[]
+  for _ in [0:n] do
+    let far := pc + BitVec.ofInt 64 ((← below (2^33) : Nat) - 2^32 : Int)
+    let near := pc + 4 + BitVec.ofInt 64 ((← below (2^21) : Nat) - 2^20 : Int)
+    let page := ArmPilot.delta pc far
+    let back := near - (pc + 4)
+    unless (page.setWidth 21).signExtend 64 == page && (back.setWidth 21).signExtend 64 == back do
+      return .error s!"{reprStr i}: a target is out of reach"
+    for (form, target, w, w') in [
+        ("ADRP; ADD", far, ArmPilot.adrpWord d (page.setWidth 21), ArmPilot.loWord d (far.setWidth 12)),
+        ("NOP; ADR", near, 0xd503201f, ArmPilot.adrWord d (back.setWidth 21))] do
+      let img ← randomImg
+      let s : Rind.AArch64.State :=
+        ⟨{ img.state with syms := fun _ => target - BitVec.ofNat 64 off }, img.gpr[29]!⟩
+      let some s' := Rind.AArch64.exec i s | return .error s!"{reprStr i}: the model faults"
+      let o := ofState img s'.vg
+      let case := caseBytes img { o with gpr := o.gpr.set! 29 s'.x29 } false
+      let code := word w.toNat ++ word w'.toNat
+      out := out.push { text := s!"{reprStr i} as {form}", kind := .insn, code, cases := #[case] }
+  return .ok out.toList
 
 /-- A case of a branch on `c`, as `branchCase` makes VG's. -/
 def condCase : Rind.AArch64.Cond → Gen (Option (Img × Bool))
@@ -149,8 +186,11 @@ def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
   let (is, cs) := inputs
   let mut out := []
   for i in is do
-    if let .adrOffset .. := i then continue
-    if let .vg (.adrSym ..) := i then continue
+    if let some (d, off) := addressLoad i then
+      match ← addressBlocks i d off n with
+      | .error msg => return .error msg
+      | .ok bs => out := out ++ bs.map (·, [])
+      continue
     if let .vg (.align _) := i then continue
     let text := reprStr i
     let some bytes := code i | return .error s!"{text}: does not encode"

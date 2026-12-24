@@ -45,7 +45,14 @@ CHUNK = 1 << 16
 
 def qemu(target):
     """qemu-user for `target`'s `max` CPU, without address randomization."""
-    return ["setarch", platform.machine(), "-R", QEMU[target], "-cpu", "max"]
+    cmd = ["setarch", platform.machine(), "-R", QEMU[target], "-cpu", "max"]
+    # A 64-bit guest maps among qemu's own host mappings, such as its
+    # threads' malloc arenas, whose order varies from run to run and moves
+    # the guest's. Reserving the guest's space first keeps them apart, as
+    # qemu does unasked for a 32-bit guest.
+    if not target.startswith("armv7"):
+        cmd += ["-R", "0x10000000000"]
+    return cmd
 
 
 def build(target):
@@ -164,7 +171,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             diff, records = compare(target, exe, name, tmp, plugin)
         planted = is_planted(name)
-        if records == 0:
+        if records == 0 and (not diff or "(end)" in diff[1:]):
             print("FAIL {}: traced nothing".format(name))
             failed = True
         elif diff and not planted:

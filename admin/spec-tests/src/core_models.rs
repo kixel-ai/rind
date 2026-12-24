@@ -91,6 +91,16 @@ fn first_chunk<const N: usize>(i: &Case) -> String {
     opt(i.a.first_chunk::<N>(), |chunk| hex(chunk))
 }
 
+fn first_chunk_mut<const N: usize>(i: &Case) -> String {
+    let mut a = i.a.clone();
+    let chunk = a.first_chunk_mut::<N>();
+    let before = opt(chunk.as_deref(), |c| hex(c));
+    if let Some(c) = chunk {
+        mutate(c);
+    }
+    pair(before, hex(&a))
+}
+
 fn last_chunk<const N: usize>(i: &Case) -> String {
     opt(i.a.last_chunk::<N>(), |chunk| hex(chunk))
 }
@@ -317,6 +327,16 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.first_chunk", |i| {
         width(i, [first_chunk::<0>, first_chunk::<1>, first_chunk::<2>])
     }),
+    ("core.slice.Slice.first_chunk_mut", |i| {
+        width(
+            i,
+            [
+                first_chunk_mut::<0>,
+                first_chunk_mut::<1>,
+                first_chunk_mut::<2>,
+            ],
+        )
+    }),
     ("core.slice.SliceArray.as_flattened_mut", |i| {
         flatten(i, true)
     }),
@@ -402,11 +422,6 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.last_chunk", |i| {
         width(i, [last_chunk::<0>, last_chunk::<1>, last_chunk::<2>])
     }),
-    ("core.num.U64.to_ne_bytes", |i| hex(&i.x.to_ne_bytes())),
-    ("core.num.U64.from_ne_bytes", |i| {
-        number(u64::from_ne_bytes(i.array()))
-    }),
-    ("core.num.U64.to_be", |i| number(i.x.to_be())),
     ("core.num.Usize.next_multiple_of", |i| {
         number((i.x as usize).next_multiple_of(i.y as usize))
     }),
@@ -525,6 +540,13 @@ const MODELS: &[Model] = &[
             Err(x) => pair("0".into(), number(x)),
         }
     }),
+    ("core.option.Option.unwrap_or_else", |i| {
+        number(i.a.first().copied().unwrap_or_else(|| {
+            let y = i.y as u8;
+            assert_ne!(y, u8::MAX);
+            y
+        }))
+    }),
     ("core.option.Option.as_ref", |i| {
         opt(i.a.first().copied().as_ref(), number)
     }),
@@ -603,7 +625,9 @@ pub fn install_panic_hook() {
     }));
 }
 
-fn catch<T>(oracle: impl FnOnce() -> T + std::panic::UnwindSafe) -> std::thread::Result<T> {
+pub(crate) fn catch<T>(
+    oracle: impl FnOnce() -> T + std::panic::UnwindSafe,
+) -> std::thread::Result<T> {
     IN_ORACLE.set(true);
     let result = std::panic::catch_unwind(oracle);
     IN_ORACLE.set(false);
@@ -611,11 +635,6 @@ fn catch<T>(oracle: impl FnOnce() -> T + std::panic::UnwindSafe) -> std::thread:
 }
 
 pub fn run(run: &mut Run) {
-    assert_eq!(
-        u64::from_ne_bytes(1_u64.to_le_bytes()),
-        1,
-        "core models require a little-endian Rust oracle"
-    );
     // The check is in the release-built oracle itself, so overriding Cargo's
     // package profile cannot quietly replace panics with wrapping.
     assert!(

@@ -153,7 +153,11 @@ theorem getTreeIndex_adrs (l t ty kp c i : Nat) :
 /-! ## Output lengths -/
 
 theorem length_sha512 (M : List Byte) : (sha512 M).length = 64 := by
-  simp only [sha512, List.length_map, rind.spec.sha512]
+  have h := rind.spec.sha512_bv (M.map (fun b => ⟨b⟩))
+  have idM : ((M.map (fun b => (⟨b⟩ : Aeneas.Std.U8))).map (·.bv)) = M := by
+    simp [List.map_map, Function.comp_def]
+  rw [idM] at h
+  rw [sha512, ← h, List.length_map, rind.spec.sha512]
   exact rind.spec.sha512Words_length _ (by decide) _
 
 theorem length_T (P : Params) (hn : P.n ≤ 32) (pkSeed ADRS M : List Byte) :

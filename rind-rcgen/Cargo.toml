@@ -14,6 +14,9 @@ readme = "README.md"
 [package.metadata.docs.rs]
 all-features = true
 
+[package.metadata.rind]
+role = "adapter"
+
 # The provider admin/adapter-api diffs this crate's API against.
 [package.metadata.rind.api]
 crate = "rcgen"

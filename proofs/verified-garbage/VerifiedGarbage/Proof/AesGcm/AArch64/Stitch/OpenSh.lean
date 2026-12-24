@@ -6,13 +6,12 @@ import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
-import VerifiedGarbage.Proof.AesCcm.BytesAt
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.AesGcm.AArch64.Callee
 import VerifiedGarbage.Proof.AesGcm.AArch64.Fast.Mul
 import VerifiedGarbage.Proof.AesGcm.AArch64.Fn
 import VerifiedGarbage.Proof.Cmac.Spec
 import VerifiedGarbage.Proof.AesGcm.AArch64.Fast.Seal
-import VerifiedGarbage.Proof.AesGcm.AArch64.Fast.Entry
 import VerifiedGarbage.Proof.AesGcm.AArch64.Fast.Open
 import VerifiedGarbage.Proof.AesGcm.AArch64.Stitch.ShortSeal
 public import VerifiedGarbage.Proof.AesGcm.AArch64.Open
@@ -266,7 +265,7 @@ theorem openShortA_ok {Wn : Nat} (gh : Gh8Ok) {tb : List Instr} {to : Bool} {Ctx
       simp only [List.mem_singleton] at hr; subst hr; exact ⟨_, List.mem_singleton_self _, hs⟩
   obtain sB : ∀ {e k : Nat}, 768 ≤ e → e + k ≤ 1024 → Region.Sub ⟨W + BitVec.ofNat 64 e, k⟩ BR :=
     fun h₁ h₂ => Offset.sub W h₁ (by omega_arith)
-  have lb := Proof.AesCcm.length_bytesAt
+  have lb := Proof.Framework.BytesAt.length_bytesAt
   obtain F₄₁₁ : Frame [BR] s₄.mem s₁₁.mem := by
     obtain a₁ : Frame [BR] s₄.mem s₆.mem := by
       rw [m₆]
@@ -448,7 +447,7 @@ theorem openShortA_ok {Wn : Nat} (gh : Gh8Ok) {tb : List Instr} {to : Bool} {Ctx
     have h := hP
     rw [Offset.add_add, show 768 + 16 * (7 - c) = 880 - 16 * c by omega_arith] at h
     rw [← B₁₁ (e := 880 - 16 * c) (k := n) (by omega_arith) (by omega_arith)]; exact h
-  rw [← Proof.AesCcm.bytesAt_prefix _ _ (show n ≤ 16 * c from hcn), hC₈, hA₉,
+  rw [← Proof.Framework.BytesAt.bytesAt_prefix _ _ (show n ≤ 16 * c from hcn), hC₈, hA₉,
     show 16 * c - n = Spec.Gcm.padLen (bytesAt s₀.mem D n).length by rw [lb]; simp only [Spec.Gcm.padLen]; omega_arith,
     show Proof.Gcm.lensBlock al n = Proof.Gcm.lensBlock (bytesAt s₀.mem A al).length (bytesAt s₀.mem D n).length by
       rw [lb, lb]] at L2
@@ -467,7 +466,7 @@ theorem openShortA_ok {Wn : Nat} (gh : Gh8Ok) {tb : List Instr} {to : Bool} {Ctx
   obtain hTc : bytesAt s₁₅.mem (W + BitVec.ofNat 64 112) tl =
       (Spec.Gcm.fullTag (ctxCiph s₀.mem Ctx R) (ctxH s₀.mem Ctx) (bytesAt s₀.mem Np 12) (bytesAt s₀.mem A al)
         (bytesAt s₀.mem D n)).take tl := by
-    rw [Proof.AesCcm.bytesAt_prefix _ _ htl, bt, tag₁₅, hE, hg, Proof.Gcm.fullTag_eq, hJ0]
+    rw [Proof.Framework.BytesAt.bytesAt_prefix _ _ htl, bt, tag₁₅, hE, hg, Proof.Gcm.fullTag_eq, hJ0]
   obtain hTr : bytesAt s₁₅.mem W tl = bytesAt s₀.mem Tg tl := by
     obtain dT : ∀ {e j : Nat}, 16 ≤ e → e + j ≤ Wn → (⟨W, tl⟩ : Region).Disjoint ⟨W + BitVec.ofNat 64 e, j⟩ :=
       fun h₁ h₂ => Offset.base_disjoint W (by omega_arith) (by omega_arith)
@@ -546,7 +545,7 @@ theorem openShortB_ok {Wn : Nat} {to : Bool} {Ctx W SP Np A D O Tg : Addr} {R al
     WP isa (openShortB to) u (OpenPostG Wn Ctx W SP Np A O Tg R 12 al n tl (bytesAt s₀.mem D n)
       (fun m => bytesAt m O n = cond to (List.replicate n 0) (bytesAt s₀.mem D n)) s₀) := by
   obtain hnlt : n < 2 ^ 64 := (dataOk_of o.dat).lt
-  have lb := Proof.AesCcm.length_bytesAt
+  have lb := Proof.Framework.BytesAt.length_bytesAt
   obtain selfB : ∀ (m : Mem) (q : Addr) (xs : List Byte) {k : Nat}, xs.length = k → k < 2 ^ 64 →
       bytesAt (writeBytes m q xs) q k = xs := fun m q xs _ hk hk' => by
     subst hk; exact bytesAt_writeBytes_self m q xs hk'

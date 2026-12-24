@@ -1,0 +1,17 @@
+# Build the executable specs against the toolchain alone, sharing the exact
+# sources with the proof workspace but neither its manifest nor its artifacts.
+name = "spec"
+defaultTargets = ["Rind"]
+enableArtifactCache = true
+restoreAllArtifacts = true
+
+[[lean_lib]]
+name = "Rind"
+srcDir = ".."
+globs = ["Rind.Exec.+", "Rind.MlDsaSpec"]
+leanOptions = { maxRecDepth = 1024 }
+
+[[lean_exe]]
+name = "spec-server"
+srcDir = ".."
+root = "Rind.SpecTest.Server"

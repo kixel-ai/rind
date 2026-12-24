@@ -148,9 +148,10 @@ impl<T: InRegister> Ret for T {
     }
 }
 
-/// Two words, which the System V ABI returns in `rax` and `rdx`: only for
-/// `extern "sysv64"` routines, since Win64 returns them in `xmm0`.
-#[cfg(target_arch = "x86_64")]
+/// Two words, which the System V ABI returns in `rax` and `rdx`, and the
+/// AAPCS64 in `x0` and `x1`: on x86_64 only for `extern "sysv64"` routines,
+/// since Win64 returns them in `xmm0`.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 impl Ret for u128 {
     fn returned(words: Words, call: impl FnOnce(&Words) -> Self) -> Self {
         call(&words)
@@ -330,26 +331,6 @@ pub(crate) use {call, hole};
 #[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[repr(C, align(64))]
 pub(crate) struct Aligned<T>(pub(crate) T);
-
-/// A value of all zero bits, for a harness call's vector arguments.
-#[cfg(all(test, target_arch = "aarch64"))]
-pub(crate) fn zeroed<T: Plain>() -> T {
-    // SAFETY: all zero bits is a valid `T`, as `Plain` promises.
-    unsafe { core::mem::zeroed() }
-}
-
-/// # Safety
-///
-/// All zero bits must be a valid value of the type.
-#[cfg(all(test, target_arch = "aarch64"))]
-pub(crate) unsafe trait Plain {}
-
-// SAFETY: vector registers hold any bits.
-#[cfg(all(test, target_arch = "aarch64"))]
-unsafe impl Plain for core::arch::aarch64::uint8x16_t {}
-// SAFETY: vector registers hold any bits.
-#[cfg(all(test, target_arch = "aarch64"))]
-unsafe impl Plain for core::arch::aarch64::uint64x2_t {}
 
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -776,15 +757,15 @@ mod arch {
     /// rule is for rind's assembly, which no compiler checks.
     const COMPILED: &[&str] = &["c_words", "rust_words", "c_stack_words"];
 
-    /// What a routine leaves in `x0`.
-    pub(super) type Returned = Word;
+    /// What a routine leaves in `x0`, low, and `x1`, high.
+    pub(super) type Returned = u128;
 
     /// `x0`, the register a routine returns a word in.
     pub(super) fn return_register(r: Returned) -> Word {
-        r
+        r as Word
     }
 
-    pub(super) type Trampoline = unsafe extern "C" fn(Word, *const Word, Word) -> Word;
+    pub(super) type Trampoline = unsafe extern "C" fn(Word, *const Word, Word) -> Returned;
 
     pub(super) fn trampoline(_: Convention) -> Trampoline {
         c
@@ -822,7 +803,7 @@ mod arch {
     // records the registers and stack pointer, restores the stack pointer
     // from `STATE`, and returns what the routine did.
     #[unsafe(naked)]
-    unsafe extern "C" fn c(f: Word, args: *const Word, len: Word) -> Word {
+    unsafe extern "C" fn c(f: Word, args: *const Word, len: Word) -> Returned {
         core::arch::naked_asm!(
             "cmp x2, #20",
             "b.hi 9f",

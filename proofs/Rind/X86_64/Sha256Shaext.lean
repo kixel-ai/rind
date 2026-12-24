@@ -22,7 +22,7 @@ The theorems' hypotheses hold for every call the functions allow: `K`'s type ali
 16 bytes; the state is an allocation of its own, apart from the code; a slice's fewer than
 2^64 bytes hold fewer than 2^58 blocks; and `finish_padded`'s safety contract bounds the lane
 count by 4 and has the message hold the lanes the block reads. The generator checks the registers each
-function passes and the stores of xmm2 and xmm1 into the digest.
+function passes and that the digest contains the bytes of xmm2 followed by those of xmm1.
 
 The padding around the finish's block is plain Rust, which `admin/prove` translates and this
 file proves: `padded_spec` gives the lanes `padded` and `ended` build, `shaextPadded_bytes`
@@ -38,7 +38,7 @@ namespace rind.x86_64.shaext
 /-- A big-endian word is its bytes, most significant first. -/
 theorem be32_eq (a b c d : Byte) : be32 a b c d = a ++ b ++ c ++ d := by
   ext i hi
-  rw [be32, BitVec.fromBEBytes, BitVec.getElem_cast, BitVec.fromLEBytes_getElem]
+  rw [be32, rind.exec.packBE_eq, BitVec.fromBEBytes, BitVec.getElem_cast, BitVec.fromLEBytes_getElem]
   interval_cases i <;> simp only [Byte.testBit, BitVec.testBit_toNat, Nat.reduceDiv, Nat.reduceMod,
     List.getElem_cons_zero, List.getElem_cons_succ, List.reverse_cons, List.reverse_nil, List.nil_append,
     List.cons_append] <;> bv_decide

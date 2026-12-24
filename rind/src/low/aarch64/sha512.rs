@@ -5,9 +5,9 @@
 //! scalar `sha512-armv8` routine, imported by `admin/import-aws-lc`,
 //! otherwise.
 //!
-//! VG proves its routine in Lean, over its own model of the instructions,
-//! which `admin/prove vg` cosimulates, against its contract
-//! `compressAArch64`. aws-lc-verification's NSym proof covers the scalar
+//! VG proves its routine in Lean against its contract `compressAArch64`, and
+//! `proofs/Rind/Aarch64/VgCallSail.lean` carries the proof to Arm's Sail model
+//! of the instructions. aws-lc-verification's NSym proof covers the scalar
 //! Linux routine with eight-byte-aligned state and input, which
 //! `compress_nohw` passes it, copying input that is not aligned a block at a
 //! time. `admin/prove-bytes` checks rind's Linux bytes.
@@ -22,6 +22,14 @@ pub(crate) fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
     // The scalar routine runs its loop at least once, so zero blocks would
     // read past `blocks`.
     if blocks.is_empty() {
+        return;
+    }
+    // VG's block-count contract is bounded to the signed half of u64. Keep
+    // oversized hostile slices on the scalar path, whose contract has no such
+    // bound.
+    if blocks.len() > usize::MAX / 2 {
+        // SAFETY: `blocks` is a whole number of blocks and non-empty.
+        unsafe { compress_nohw(state, blocks) }
         return;
     }
     match HaveSha3::check() {
@@ -188,6 +196,20 @@ unsafe extern "C" fn sha512_block_data_order_nohw(
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_sha512_vg() {
+        use crate::low::ct::into_secret;
+        let token = HaveSha3::for_binsec();
+        crate::low::ct_binsec::checked(|| {
+            let mut state = into_secret([1; 8]);
+            let blocks = into_secret([2; 256]);
+            // SAFETY: two whole blocks, with the SHA-512 routine stubbed by BINSEC.
+            unsafe { compress_hw(token, &mut state, &blocks) };
+            state
+        });
+    }
 
     // The scalar routine's proof assumes 8-byte-aligned input, so input at
     // every other offset is staged on the stack; all agree with the portable

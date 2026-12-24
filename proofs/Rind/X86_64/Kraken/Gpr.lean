@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Kraken.State
+public import Rind.X86_64.Kraken.Alu
 
 public section
 namespace Rind.X86_64.Ground
@@ -73,6 +74,31 @@ theorem notReg (d : Gpr) : RindRefines (.notReg d)
   simp only [Instr.interp, Kraken.Effects.All, Operation.interp, RegOrMem.interp,
     MachineData.set, h.read64, true_and]
   exact ⟨rfl, rfl, h.write d _⟩
+
+theorem negFlags (a : BitVec 64) :
+    (a != 0) = decide (a ≠ 0) ∧
+    VG.X86_64.subOverflow 0 a (0 - a) = ((0 - a).signed != -a.signed) := by
+  have fs := subFlags (w := 64) (by right; rfl) 0 a false
+  simp [Bool.toNat] at fs
+  constructor
+  · apply Bool.eq_iff_iff.mpr
+    simp
+  · have fso := fs.2.symm
+    change VG.X86_64.subOverflow 0 a (-a) = ((-a).signed != (0 : Int) - a.signed) at fso
+    simpa using fso
+
+theorem neg (d : Gpr) : RindRefines (.neg d)
+    (.regular .W64 .W64 (.neg (.reg (g d)))) := by
+  intro s t k h e
+  simp only [exec] at e
+  obtain rfl := Option.some.inj e
+  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, Operation.interp, RegOrMem.interp,
+    MachineData.set, h.read64, true_and]
+  have flags := negFlags (s.vg.gpr d)
+  rw [flags.1, flags.2]
+  exact ⟨rfl, rfl, ((h.flags _ _ _) _).write d _⟩
 
 theorem xchg (a b : Gpr) : RindRefines (.xchg a b)
     (.regular .W64 .W64 (.xchg (.reg (g b)) (g a))) := by

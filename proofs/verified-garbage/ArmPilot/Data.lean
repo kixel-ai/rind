@@ -122,6 +122,22 @@ theorem high_refines (d n m : Reg) : Refines execute (.umulh d n m) := by
     ← h.gpr]
   rfl
 
+/-- UMULL is UMADDL with the zero register as its addend. -/
+theorem umull_refines (d n m : Reg) : Refines execute (.umull d n m) := by
+  apply (umull_word d n m).refines rfl
+  intro s a t h _ ok
+  simp only [exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, h.write .x d ((s.read .w n).setWidth 64 * (s.read .w m).setWidth 64)⟩
+  have wide (x y : BitVec 32) :
+      BitVec.ofNat 64 ((0 : BitVec 64).toNat + x.toNat * y.toNat) = x.setWidth 64 * y.setWidth 64 := by
+    simp [BitVec.ofNat_mul, BitVec.ofNat_toNat]
+  rw [← wide]
+  simp only [execute, run, decode_umaddl_aarch64_instrs_integer_arithmetic_mul_widening_32_64,
+    execute_aarch64_instrs_integer_arithmetic_mul_widening_32_64, reg_nat, X_read, X_set, normal,
+    State.read, ← h.gpr]
+  rfl
+
 theorem reverse_refines (d n : Reg) : Refines execute (.rev32 d n) ∧ Refines execute (.rev d n) := by
   obtain ⟨w, x, _⟩ := arithmetic_words d n n d
   refine ⟨w.refines rfl ?_, x.refines rfl ?_⟩
@@ -211,6 +227,22 @@ theorem tstBit_refines (n : Reg) (bit : Fin 64) : RindRefines execute (.tstBit n
   simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate,
     execute_aarch64_instrs_integer_logical_immediate, reg_nat, DecodeBitMasks, X_read, X_set, normal,
     v, ← h.gpr, ← mask bit]
+  rfl
+
+theorem tstLow_refines (n : Reg) (k : Fin 63) : RindRefines execute (.tstLow n k) := by
+  apply (mont_imms n n n k 0 0).1.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  let v := s.vg.gpr n &&& Rind.AArch64.bitMask (k.val + 1) 0
+  refine ⟨_, ?_, liftResult h (set_flags h.toRelated _ _ (test_flags s.vg v))⟩
+  have hs : (BitVec.ofNat 6 k.val).toNat = k.val := Nat.mod_eq_of_lt (by omega)
+  have ne : (k.val == 63) = false := by simp; omega
+  simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate,
+    execute_aarch64_instrs_integer_logical_immediate, reg_nat, DecodeBitMasks, X_read, X_set, normal,
+    hs, show ((1 : BitVec 1) == 1#1) = true by decide, ↓reduceIte,
+    Nat.mod_eq_of_lt (show k.val < 64 by omega), show 64 - 1 = 63 by decide, ne,
+    v, Rind.AArch64.bitMask, ← rotate, ← h.gpr]
   rfl
 
 theorem reg_logic (op : LogicOp) (sz : Size) (d n m : Reg) : Refines execute (.logic op sz d n m) := by
@@ -305,7 +337,7 @@ theorem rind_logic (d n m : Reg) : RindRefines execute (.lsrv d n m) ∧
     simp only [Rind.AArch64.exec, Option.some.injEq] at ok
     subst t
     refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
-  · simp only [execute, run, decode_lsrv_aarch64_instrs_integer_shift_variable,
+  · simp only [execute, run, decode_lslv_aarch64_instrs_integer_shift_variable,
       execute_aarch64_instrs_integer_shift_variable, ShiftReg, reg_nat, X_read, X_set, normal, ← h.gpr]
     rfl
   · rw [← BitVec.zero_or (x := s.vg.gpr m), ← BitVec.shiftLeft_zero (s.vg.gpr m)]

@@ -273,7 +273,7 @@ open Impl.Weierstrass.Mont in
 brainpoolP384r1's and brainpoolP512r1's `p` and `n`, whose inline products are
 long. A product of four words is short enough inline that calls do not pay. -/
 def fns : List Modulus :=
-  [p384p, p521p, p384n, p521n, brainpoolp512r1p, brainpoolp512r1n, brainpoolp384r1p, brainpoolp384r1n]
+  [p384p, p521p, p384n, p521n,]
 
 /-- The function computing the products of the modulus `M` (its name and its
 modulus), if any: one of `fns` of `M.n` words and `M.minv`, if `M`'s
@@ -289,8 +289,7 @@ open Impl.Weierstrass.Mont in
 that takes its operands through registers (`mulRegsCall`), since it costs little more
 than the product. -/
 def regsFns : List Modulus :=
-  [p192p, p192n, p224p, p224n, p256p, p256n, secp256k1p, secp256k1n, brainpoolp224r1p, brainpoolp224r1n,
-    brainpoolp256r1p, brainpoolp256r1n]
+  [p256p, p256n]
 
 /-- The name of the function for products modulo `m` of `n` words, if any. -/
 def regsName (n m : Nat) : Option String :=

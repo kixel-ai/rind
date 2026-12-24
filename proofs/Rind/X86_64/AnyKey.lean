@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.PanicFree
 public import Rind.X86_64.Ed25519Keys
-public import Rind.X86_64.Ed448Keys
 public import Rind.X86_64.SlhDsaKeys
 @[expose] public section
 
@@ -61,8 +60,6 @@ macro_rules! key_pair {
             EcdsaP521(ecdsa::KeyPair),
             /// An Ed25519 key.
             Ed25519(ed25519::KeyPair),
-            /// An Ed448 key.
-            Ed448(ed448::KeyPair),
             /// An RSA key.
             Rsa(Boxed<rsa::KeyPair>),
             $(
@@ -99,7 +96,6 @@ macro_rules! key_pair {
                     Self::EcdsaP384(key) => ("EcdsaP384", key),
                     Self::EcdsaP521(key) => ("EcdsaP521", key),
                     Self::Ed25519(key) => ("Ed25519", key),
-                    Self::Ed448(key) => ("Ed448", key),
                     Self::Rsa(key) => ("Rsa", key),
                     $(
                         #[cfg(feature = $feature)]
@@ -175,9 +171,6 @@ impl KeyPair {
         if *id == oid::id_ed25519 {
             return ed25519::KeyPair::from_pkcs8(der).map(Self::Ed25519);
         }
-        if *id == oid::id_ed448 {
-            return ed448::KeyPair::from_pkcs8(der).map(Self::Ed448);
-        }
         if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
             return Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?)));
         }
@@ -190,9 +183,6 @@ impl KeyPair {
         }
         if *id == oid::id_X25519 {
             return Err(KeyFormatError::X25519CannotSign.into());
-        }
-        if *id == oid::id_X448 {
-            return Err(KeyFormatError::X448CannotSign.into());
         }
         Err(KeyFormatError::UnknownPkcs8Algorithm.into())
     }
@@ -274,13 +264,13 @@ def Row.load (der : Slice U8) : Row → Result Unit
   | .ml87 p .. => erase (high.signature.ml_dsa.KeyPair.from_pkcs8 p der)
   | .slh p .. => erase (high.signature.slh_dsa.KeyPair.from_pkcs8 p der)
 
-private theorem row_safe (h : Runs) (havx : MlDsaRoutines.HasAvx2) (h3 : RunsSha3)
+private theorem row_safe (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hb : Sha256Blocks) (h5 : RunsSha512)
     (hg : SlhDsaGlue.Glue) (der : Slice U8) (row : Row) : PanicFree (row.load der) := by
   cases row with
-  | ml44 p ho hp pk hi hl => exact erase_safe (mldsa44_from_pkcs8_panic_free havx h3 hmcdt h.1 p ho hp pk hi hl der)
-  | ml65 p ho hp pk hi hl => exact erase_safe (mldsa65_from_pkcs8_panic_free havx h3 hmcdt h.1 p ho hp pk hi hl der)
-  | ml87 p ho hp pk hi hl => exact erase_safe (mldsa87_from_pkcs8_panic_free havx h3 hmcdt h.1 p ho hp pk hi hl der)
+  | ml44 p ho hp pk hi hl => exact erase_safe (mldsa44_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
+  | ml65 p ho hp pk hi hl => exact erase_safe (mldsa65_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
+  | ml87 p ho hp pk hi hl => exact erase_safe (mldsa87_from_pkcs8_panic_free h3 hmcdt h.1 p ho hp pk hi hl der)
   | slh p P hp hc pk np sk ns a ho =>
     exact erase_safe (SlhDsaSign.pkcs8_panic_free hb h5 h3 h.1 p P hp hc hg pk np sk ns ⟨a, ho⟩ der)
 
@@ -311,7 +301,6 @@ def dispatch (table : List Row) (der : Slice U8) (a : rind.der.high.asn1.pkix.Al
   let id := a.algorithm
   if id = rind.der.ecPublicKeyOid then ec a.parameters der
   else if id = rind.der.ed25519Oid then erase (high.signature.ed25519.KeyPair.from_pkcs8 der)
-  else if id = rind.der.ed448Oid then erase (curve448.high.signature.ed448.KeyPair.from_pkcs8 der)
   else if id ∈ [rind.der.rsaEncryptionOid, rind.der.rsaesOaepOid, rind.der.eaRsaOid] then
     erase (high.signature.rsa.KeyPair.from_pkcs8 der)
   else match table.find? (fun row => decide (row.oid = id)) with
@@ -326,9 +315,9 @@ def from_pkcs8 (table : List Row) (der : Slice U8) : Result Unit := do
   | .Ok key => dispatch table der key.privateKeyAlgorithm
 
 theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (held : Held)
-    (hi : ∃ o, CurveIfma o) (hd : curve448.Points.IfmaDispatchValid) (hr : IfmaCheckReturns)
+    (hi : ∃ o, CurveIfma o) (hr : IfmaCheckReturns)
     (hl : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
-    (havx : MlDsaRoutines.HasAvx2) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hb : Sha256Blocks) (h5 : RunsSha512) (hg : SlhDsaGlue.Glue)
     (table : List Row) (der : Slice U8) : PanicFree (from_pkcs8 table der) := by
   obtain ⟨_, he⟩ := h.1
@@ -356,11 +345,9 @@ theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (he
       · exact erase_safe (ed25519_pkcs8_panic_free h h5 ht der)
       · exact erase_safe (ed25519_pkcs8_ifma_panic_free h ht der)
     split
-    · exact erase_safe (curve448.ed448_pkcs8_panic_free hd der)
-    split
     · exact erase_safe (rsa_key_pair_from_pkcs8_panic_free h held hr hl der)
     split
-    · exact row_safe h havx h3 hmcdt hb h5 hg der _
+    · exact row_safe h h3 hmcdt hb h5 hg der _
     · intro e; simp
   · intro e; simp
 

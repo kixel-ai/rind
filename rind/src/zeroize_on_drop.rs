@@ -4,7 +4,8 @@
 //!
 //! `tests/zeroing.rs` checks each of these, and with the `zeroize` feature
 //! requires the trait of every type it checks, so a key type it gains must
-//! gain its line here too.
+//! gain its line here too, and an inventory entry in
+//! `admin/drop-glue.rs`, which `admin/drop-manifest` checks against this list.
 
 use zeroize::ZeroizeOnDrop;
 
@@ -36,8 +37,6 @@ wipes!(
     crate::ecdsa::Scalar,
     crate::ed25519::KeyPair,
     crate::ed25519::Seed,
-    crate::ed448::KeyPair,
-    crate::ed448::Seed,
     crate::encoding::Pkcs8,
     crate::encoding::Sec1,
     crate::hkdf::Prk,
