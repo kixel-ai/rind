@@ -171,7 +171,9 @@ def main(mode, build):
         for path, want in wanted.items():
             path.write_text(want)
         return
-    need(set(RELEASE.glob("*")) == set(wanted), f"{RELEASE.relative_to(ROOT)} holds other files than its routines")
+    # A folder is an entry too, so nothing hides in one.
+    others = set(RELEASE.glob("*")) ^ set(wanted)
+    need(not others, f"not one module per routine in {RELEASE.relative_to(ROOT)}: {sorted(p.name for p in others)}")
     for path, want in wanted.items():
         need(path.read_text() == want, f"{path.relative_to(ROOT)} is not the release build: run `just prove isa`, "
                                        f"then admin/kraken-objects write {build}")

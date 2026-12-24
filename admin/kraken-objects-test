@@ -4,8 +4,10 @@
 The listing is written here too, so this needs no x86 objdump."""
 import importlib.machinery
 import importlib.util
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 LOADER = importlib.machinery.SourceFileLoader("kraken_objects", str(Path(__file__).resolve().parent / "kraken-objects"))
 KO = importlib.util.module_from_spec(importlib.util.spec_from_loader(LOADER.name, LOADER))
@@ -121,6 +123,31 @@ end rind.x86_64.kraken.Demo
         self.refused("a branch goes", listing=("jne    0x0", "jne    0x16"))
         for text in ("call   0x0", "jmp    *%rax", "loop   0x0", "jne,pn 0x0"):
             self.refused("leaves the routine", listing=("jne    0x0", text))
+
+    def test_only_the_modules_it_writes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            build, release = root / "got", root / "Release"
+            build.write_text(BUILD)
+            with patch.multiple(KO, ROOT=root, RELEASE=release, ROUTINES={"Demo": PATH}, disassemble=lambda _: LISTING):
+                KO.main("write", build)
+                KO.main("check", build)
+                for stray in ("Other.lean", ".Other.lean", "Demo/Other.lean", "Deep/Er/Other.lean"):
+                    path = release / stray
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(module())
+                    with self.subTest(stray), self.assertRaisesRegex(KO.Refusal, "not one module per routine"):
+                        KO.main("check", build)
+                    path.unlink()
+                    for parent in path.parents[:len(Path(stray).parts) - 1]:
+                        parent.rmdir()
+                demo = release / "Demo.lean"
+                demo.write_text(demo.read_text().replace("0xf3c3", "0xf3c2"))
+                with self.assertRaisesRegex(KO.Refusal, "Demo.lean is not the release build"):
+                    KO.main("check", build)
+                demo.unlink()
+                with self.assertRaisesRegex(KO.Refusal, "not one module per routine"):
+                    KO.main("check", build)
 
 
 if __name__ == "__main__":
