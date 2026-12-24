@@ -48,30 +48,24 @@ def hpkeDrop : Fun where
 /-- A `Key`'s `free`, which goes to the one in its table. -/
 def keyFree (name : String) : Fun := ⟨name, [.get .rax .rdi 0, .add .rdi 8, .jmpMem .rax], []⟩
 
-/-- An SLH-DSA key of `n`-byte halves, one byte past `%rdi`: its secret half's wipe, and the operands of its whole. -/
-def slhKey (n : Nat) : List Op :=
-  [.lea .rbx .rdi 1, .add .rdi (2 * n + 1), .loadGot .r14 zeroName, .imm .rsi (.ofNat 32 n), .callReg .r14, .imm .rsi (.ofNat 32 (2 * n))]
-
 /-- An ML-DSA key pair in a block, but for the block, whose size it leaves in `%rsi`. -/
 def mlDsaKey (set : String) (pub priv out : Nat) : List Op :=
-  [.get .rbx .rdi 8, .mov .rdi .rbx] ++ mlDsaDrop set pub priv out ++ [.callGot dealloc, .label out, .imm .rsi (.ofNat 32 (pub + priv))]
+  [.get .rbx .rdi 0, .mov .rdi .rbx] ++ mlDsaDrop set pub priv out ++ [.callGot dealloc, .label out, .imm .rsi (.ofNat 32 (pub + priv))]
 
 /-- `rind::KeyPair`'s glue: a jump through its table by the tag. -/
 def keyPairDrop : Fun where
   name := "drop_key_pair"
   body :=
     let pops := pops [.rbx, .r14, .r15] (pad := false)
-    [.push .r15, .push .r14, .push .rbx, .tag 0 .rdi, .cmpq 18, .ja (.here 8)] ++ switch 0 ++
-    .label 6 :: slhKey 32 ++ [.jmp (.here 9)] ++ .label 7 :: slhKey 48 ++ [.jmp (.here 9)] ++ .label 8 :: slhKey 64 ++
-    [.label 9, .mov .rdi .rbx, .mov .rax .r14] ++ pops ++ [.jmpReg .rax,
-     .label 0, .add .rdi 8] ++ pops ++ [.jmpGot (dropOf "rind::high::signature::ecdsa::KeyPair" 0).name] ++
-    .label 4 :: mlDsaKey "65" 2040 4088 11 ++ [.jmp (.far 10),
-     .label 2, .get .rbx .rdi 8, .mov .rdi .rbx, .callGot (dropOf "rind::high::signature::rsa::KeyPair" 0).name, .mov .rdi .rbx,
+    [.push .r15, .push .r14, .push .rbx, .get .rax .rdi 0, .add .rdi 8] ++ switch 0 ++
+    .label 0 :: pops ++ [.jmpGot (dropOf "rind::high::signature::ecdsa::KeyPair" 0).name,
+     .label 2, .get .rbx .rdi 0, .mov .rdi .rbx, .callGot (dropOf "rind::high::signature::rsa::KeyPair" 0).name, .mov .rdi .rbx,
      .call rsaGlue.name, .imm .rsi 12528, .jmp (.far 10),
-     .label 1, .add .rdi 8, .mov .rbx .rdi, .callGot (dropOf "rind::high::signature::ed25519::KeyPair" 0).name, .mov .rdi .rbx] ++ pops ++
-    [.jmpGot (dropOf "rind::mid::ed25519::SigningKey" 0).name] ++ .label 5 :: mlDsaKey "87" 2680 4952 12 ++ [.jmp (.here 10)] ++
-    .label 3 :: mlDsaKey "44" 1400 2616 13 ++ [.label 10, .imm .rdx 8, .mov .rdi .rbx] ++ pops ++ [.jmpGot dealloc]
-  tables := [(0, [0, 0, 0, 1, 2, 3, 4, 5, 6, 6, 7, 7, 8, 8, 6, 6, 7, 7, 8])]
+     .label 1, .mov .rbx .rdi, .callGot (dropOf "rind::high::signature::ed25519::KeyPair" 0).name, .mov .rdi .rbx] ++ pops ++
+    [.jmpGot (dropOf "rind::mid::ed25519::SigningKey" 0).name] ++ .label 5 :: mlDsaKey "87" 2680 4952 12 ++ [.jmp (.far 10)] ++
+    .label 3 :: mlDsaKey "44" 1400 2616 13 ++ [.jmp (.here 10)] ++
+    .label 4 :: mlDsaKey "65" 2040 4088 11 ++ [.label 10, .imm .rdx 8, .mov .rdi .rbx] ++ pops ++ [.jmpGot dealloc]
+  tables := [(0, [0, 0, 0, 1, 2, 3, 4, 5])]
 
 /-- The HPKE key's glue and all it calls or that its static tables point to,
 but for the wipes, `detect_once` and `__rust_dealloc`. -/
@@ -113,8 +107,8 @@ theorem hpke_agrees : ∀ d < 5, hpkeAgrees d = true
   | 4, _ => hpke_xwing
 
 /-- And so are those under every tag of every variant of an enum. -/
-theorem enums_agree : x86_64Enums.all (fun e => e.tagWidth == 1 && keyPairDrop.name == "drop_" ++ e.name &&
-    e.variants.all fun v => (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
+theorem enums_agree : x86_64Enums.all (fun e => decide (0 < e.tagWidth) && keyPairDrop.name == "drop_" ++ e.name &&
+    e.variants.all fun v => decide (v.hi < 256) && (List.range' v.lo (v.hi + 1 - v.lo)).all fun t =>
       (explore (step enumCode (e.shape table v t)) 4000 { loc := .fn keyPairDrop 0 }).any (found (e.on t))) = true := by decide +kernel
 
 /-- Called at its symbol in any program that holds `hpkeCode`, on a key whose
@@ -141,10 +135,12 @@ theorem drops_enum {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image 
     (at' : At p ("drop_" ++ e.name) pc) :
     Eventually (step1 p.toExecutable) (Dropped env a ra m (e.shape table v t) rest (v.payload e m (gpr a .rdi)) v.span) ⟨a, pc⟩ := by
   have ok := List.all_eq_true.mp enums_agree e he
-  simp only [Bool.and_eq_true, beq_iff_eq] at ok
-  obtain ⟨⟨width, name⟩, all⟩ := ok
-  have does := List.all_eq_true.mp (List.all_eq_true.mp all v hv) t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ok
+  obtain ⟨⟨wide, name⟩, all⟩ := ok
+  have fits := List.all_eq_true.mp all v hv
+  rw [Bool.and_eq_true, decide_eq_true_eq] at fits
+  have does := List.all_eq_true.mp fits.2 t (List.mem_range'_1.mpr ⟨ht.1, by omega⟩)
   exact X86_64.wipes image.loaded (.head _)
-    (fun _ mem => Enum.covers (List.all_eq_true.mp x86_64_enums_ok e he) width hv ht ready.owns mem) does ready statics (name ▸ at')
+    (fun _ mem => Enum.covers (List.all_eq_true.mp x86_64_enums_ok e he) wide hv fits.1 ht ready.owns mem) does ready statics (name ▸ at')
 
 end Rind.Drop.X86_64

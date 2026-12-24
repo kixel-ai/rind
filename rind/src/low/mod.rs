@@ -92,9 +92,6 @@ mod generic {
     pub(super) mod ct_copy;
     pub(super) mod ct_equal;
     pub(super) mod ctr;
-    // SLH-DSA's one-block SHAKE256 hashes, four or eight at once.
-    #[cfg(feature = "slh-dsa")]
-    pub(super) mod keccak4x;
     // Ed25519 verification's and public sums' multi-scalar multiplication
     // over s2n-bignum's point routines. x86_64 dispatches verification's;
     // aarch64 runs this one.
@@ -227,11 +224,6 @@ mod generic {
         all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
     ))]
     pub(super) mod sha256_k;
-    // SLH-DSA's SHA-256 lanes one at a time, which x86_64 runs with the SHA
-    // extensions or without AVX2, and aarch64 without the SHA-256
-    // instructions or for a group of one or two lanes.
-    #[cfg(feature = "slh-dsa")]
-    pub(super) mod sha256x8;
     // Eight Keccak-f states four at a time, which every backend but x86_64
     // with AVX-512 runs.
     pub(crate) mod keccak8;
@@ -342,10 +334,6 @@ pub(crate) use generic::ct_equal::{ct_equal, ct_equal_word};
 #[cfg(test)]
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use generic::ghash::gcm_model;
-#[cfg(feature = "slh-dsa")]
-pub(crate) use generic::keccak4x::{
-    sha3_keccak4x_shake256, sha3_keccak8x_available, sha3_keccak8x_shake256,
-};
 pub(crate) use generic::md5::md5_compress_blocks;
 pub(crate) use generic::naf::public_naf;
 #[cfg(target_has_atomic = "32")]
@@ -606,8 +594,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::adx_mux::p521_jscalarmul;
         pub(crate) use x86_64::sha1_mux::{sha1_compress_blocks, sha1_compress_padded};
         pub(crate) use x86_64::sha256_mux::{sha256_compress_blocks, sha256_finish};
-        #[cfg(feature = "slh-dsa")]
-        pub(crate) use x86_64::sha256x8::sha256_finish_x8;
         pub(crate) use x86_64::sha512::sha512_compress_blocks;
         pub(crate) use x86_64::sha3_keccak_f1600::sha3_keccak_f1600;
         pub(crate) use x86_64::sha3_keccak4_f1600_shim::sha3_keccak4_f1600;
@@ -723,8 +709,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::p521_jscalarmul::p521_jscalarmul;
         pub(crate) use aarch64::sha1::{sha1_compress_blocks, sha1_compress_padded};
         pub(crate) use aarch64::sha256::{sha256_compress_blocks, sha256_finish};
-        #[cfg(feature = "slh-dsa")]
-        pub(crate) use aarch64::sha256x8::sha256_finish_x8;
         pub(crate) use aarch64::sha3_keccak_f1600_mux::sha3_keccak_f1600;
         pub(crate) use aarch64::sha3_keccak4_f1600_mux::sha3_keccak4_f1600;
         pub(crate) use aarch64::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600;
@@ -766,8 +750,6 @@ cfg_if::cfg_if! {
         pub(crate) use generic::pbkdf2_vg;
         pub(crate) use generic::hmac_vg;
         pub(crate) use generic::rsa_vg;
-        #[cfg(feature = "slh-dsa")]
-        pub(crate) use generic::sha256x8::sha256_finish_x8;
     } else if #[cfg(rind_backend = "portable")] {
         pub(in crate::low) use portable::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
         pub(crate) use portable::aes::{AesDecKey, AesKey};
@@ -790,8 +772,6 @@ cfg_if::cfg_if! {
         pub(crate) use generic::pbkdf2_vg;
         pub(crate) use generic::hmac_vg;
         pub(crate) use generic::rsa_vg;
-        #[cfg(feature = "slh-dsa")]
-        pub(crate) use generic::sha256x8::sha256_finish_x8;
     } else {
         compile_error!("build.rs sets rind_backend");
     }

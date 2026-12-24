@@ -28,7 +28,7 @@
   [curve25519-dalek's proofs](curve25519-dalek.md#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
   writes and git ignores, and `Rind/<Arch>/<Family>/{Types,Funs}.lean`, the
-  families it translates on their own (`Kdf`, `MlKem`, `MlDsa`, `SlhDsa`,
+  families it translates on their own (`Kdf`, `MlKem`, `MlDsa`,
   `Rsa`, `Aes`, `ChaCha20`, `Symmetric` above both cipher families,
   `Curve25519`, `Nist`, and `Curves` above both curve families), so an
   edit to one rebuilds only the proofs importing it. On x86_64 `AesOps`
@@ -225,11 +225,6 @@
   on each target, and `Rind/Portable/Keccak.lean`: the portable backend's
   Keccak-f; `Rind/X86_64/Sha3.lean`: the SHA-3 and
   SHAKE proofs, which `admin/prove` writes for aarch64, armv7, and the portable backend.
-- `Rind/SlhDsa.lean`: FIPS 205's SLH-DSA, transliterated over the SHA-2,
-  SHAKE256, HMAC, and MGF1 specs above, which `admin/spec-tests` runs on
-  ACVP's vectors and against rind, and which the `SlhDsa*.lean` proofs state
-  rind's against; `Rind/SlhDsaTree.lean`, `Rind/SlhDsaChainOrder.lean`, and
-  `Rind/SlhDsaWots.lean`: their target-independent lemmas.
 - `Rind/SymCrypt/{NatBit,Round,Xof,MlKem,MlKemPolynomials,MlKemNtt}.lean`:
   SymCrypt's Lean FIPS 203 spec and its NTT lemmas, vendored;
   `Rind/MlKem.lean`: FIPS 203's NTT and inverse NTT in closed form;
@@ -274,9 +269,8 @@
   `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
-  finish; `Rind/Aarch64/Sha256Hw.lean` and `Rind/Aarch64/Sha256x4.lean`, the
-  wrapper theorems for the AArch64 routines, and
-  `Rind/Aarch64/Sha256{Hw,Scalar,x4}Asm.lean`, their Lean proofs, which
+  finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for the AArch64
+  routines, and `Rind/Aarch64/Sha256{Hw,Scalar}Asm.lean`, their Lean proofs, which
   `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model;
   `Rind/Aarch64/Sha1Sail.lean`, the same theorems for both AArch64 SHA-1
   routines, over their proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean` and

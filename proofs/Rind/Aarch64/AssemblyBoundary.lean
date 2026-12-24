@@ -192,7 +192,6 @@ theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_sail
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_sail
-#check_spec_boundary rind.aarch64.sha256x4.sha256_compress_x4_sail
 #check_spec_boundary rind.aarch64.sha1Nohw.contract
 #check_spec_boundary rind.aarch64.sha1Hw.contract
 #check_spec_boundary rind.aarch64.sha1.nohw_constant_time
@@ -248,12 +247,6 @@ theorem sha256hw.sail_constant_time : ArmPilot.Routine.SailCT
 theorem sha256Scalar.sail_constant_time : ArmPilot.Routine.SailCT
     (registered_sail_program% "rind::low::aarch64::sha256::sha256_block_data_order_nohw") Pre
     (pointers [.x0, .x1, .x2]) := sha256.pointers sha256_block_data_order_nohw_sail.2.1
-theorem sha256x4.sail_constant_time : ArmPilot.Routine.SailCT
-    (registered_sail_program% "rind::low::aarch64::sha256x8::sha256_compress_x4") Pre
-    (pointers [.x0, .x1, .x2, .x3, .x4, .x5]) :=
-  fun loaded pc hs ht ⟨regs, sp⟩ rel rel' syms syms' => sha256_compress_x4_sail.2.1 loaded pc hs ht
-    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), sp,
-      by rw [syms, syms']⟩ rel rel' syms syms'
 
 -- The AES calls' entries leave the keys, blocks and CTR's counter to differ.
 namespace aesBlock
@@ -316,7 +309,7 @@ meta def timings : List Lean.Name :=
    ``aesBlock.invert256, ``aesBlock.expand128, ``aesBlock.expand192, ``aesBlock.expand256, ``aesBlock.ctr128,
    ``aesBlock.ctr192, ``aesBlock.ctr256, ``aesBlock.cbcEnc128, ``aesBlock.cbcEnc192, ``aesBlock.cbcEnc256,
    ``aesBlock.cbcDec128, ``aesBlock.cbcDec192, ``aesBlock.cbcDec256, ``sha256hw.sail_constant_time,
-   ``sha256Scalar.sail_constant_time, ``sha256x4.sail_constant_time, ``sha1.nohw_constant_time,
+   ``sha256Scalar.sail_constant_time, ``sha1.nohw_constant_time,
    ``sha1.hw_constant_time, ``mix.p256_constant_time,
    ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time]
 

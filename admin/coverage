@@ -106,12 +106,12 @@ case $tier in
                 wide=(hmac mid::mlkem:: mid::sha3:: sha3_keccak rfc9106_vector
                     "${chacha[@]}" "${curves[@]}" "${rsa[@]}")
 
-                # AVX2 SHA-1 and SHA-256, including SLH-DSA's eight lanes.
+                # AVX2 SHA-1 and SHA-256.
                 env RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 \
-                    "${core[@]}" "${sha[@]}" sha2_128f ecdsa_generated_public_key
+                    "${core[@]}" "${sha[@]}" ecdsa_generated_public_key
                 # AVX AES-GCM, AES-NI CTR/CBC and the non-AVX-512 kernels.
                 env RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 \
-                    "${core[@]}" "${aes[@]}" "${wide[@]}" shake_128f half_size_check_matches
+                    "${core[@]}" "${aes[@]}" "${wide[@]}" half_size_check_matches
                 # Alternate curve and bignum routines, including RSAZ on AVX2.
                 # Signing from different call sites exercises both layouts
                 # of RSAZ's scratch when its modulus would cross a page.

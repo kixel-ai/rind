@@ -640,7 +640,7 @@ class Render(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=name):
                 br.bench_id(name)
         self.assertEqual(br.operation_of("p256-ecdh/p256-rustcrypto"), ("p256-ecdh/{lib}", "p256-rustcrypto"))
-        for row in ["x25519-ecdh/rind/extra", "slhdsa-sha2-128s-sign/fips205"]:
+        for row in ["x25519-ecdh/rind/extra", "mldsa44-sign/fips204"]:
             self.assertIsNone(br.operation_of(row), row)
 
     def test_benchmark_packages_select_their_own_targets(self):

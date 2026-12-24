@@ -339,7 +339,7 @@ def affected(base, families):
             candidates = {f for f in families if not backend or f.split(".")[0] in backend}
             # These algorithms have their own Charon roots on every target
             # that translates them. Shared helpers must keep the wider scope.
-            if match := re.search(r"/(mlkem|mldsa|slhdsa)(?:[./_])", path):
+            if match := re.search(r"/(mlkem|mldsa)(?:[./_])", path):
                 candidates = {f for f in candidates if f.lower().endswith("." + match[1])}
             selected.update(candidates)
     generated = {f"Rind.{f}.{suffix}" for f in selected for suffix in ("Types", "Funs")}

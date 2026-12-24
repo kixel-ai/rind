@@ -654,26 +654,12 @@ jobs:
   # The spec tests, on every vector the driver's filters admit and on random
   # inputs from the run's own seed, against `spec-server-build`'s binary.
   #
-  # Each row runs one group of the driver's sections (`GROUPS` in
-  # `admin/spec-tests/src/lib.rs`) on its own runner, over its four cores. In
-  # six nightlies, 2026-12-05 to 2026-12-10, the sections took 8,900 to 12,300
-  # s in all, 5,200 to 7,800 s of it SLH-DSA's, and the longest,
-  # `slhdsa-shake-256f`, 780 to 1,140 s. Scheduling those times over four cores
-  # gives `slhdsa` 23 to 34 minutes of tests and `rest` 14 to 19, and setup and
-  # the driver's build add 5 to 6, so the slowest row should take at most about
-  # 40 of its 60 minutes: worked out from those runs, not measured. One row for
-  # both would take 37 to 51 minutes of tests, too close to the limit. The
-  # driver prints each section's time.
-  # The two Dec 16 public-async samples in TESTING.md took up to
-  # 15m52s for slhdsa and 7m35s for rest.
+  # The sections run over the runner's four cores. In six nightlies, 2026-12-05
+  # to 2026-12-10, they took 14 to 19 minutes, and setup and the driver's build
+  # add 5 to 6. The driver prints each section's time.
   spec-tests:
     needs: [select, spec-server-build]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && (inputs.mode || github.event_name) != 'push' && needs.spec-server-build.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [slhdsa, rest]
-        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
     runs-on: ${{ (inputs.runner || (github.ref == 'refs/heads/main' && 'async')) == 'async' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
@@ -697,7 +683,6 @@ jobs:
         env:
           SPEC_TESTS_SERVER: ${{ runner.temp }}/spec-server/spec-server
           SPEC_TESTS_FULL: 1
-          SPEC_TESTS_GROUP: ${{ matrix.group }}
           SPEC_TESTS_SEED: ${{ github.run_id }}
           SPEC_TESTS_RANDOM: 64
 

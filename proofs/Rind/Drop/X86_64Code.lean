@@ -72,6 +72,10 @@ def Op.encode (f : String) (at' : Nat) (jump : Nat → Nat → Option Int) : Op 
   | .loadGot d name => linked [0x48 + 4 * (num d / 8), 0x8b, 0x05 + 8 * (num d % 8)] "R_X86_64_GOTPCREL" name
   | .zero => some ([0x31, 0xc0], [])
   | .cmp r off k => do return (low r ++ [0x80] ++ (← mem 7 r off) ++ [k.toNat], [])
+  | .cmpd r off k wide =>
+    if k.toNat < 128 then do
+      return ((if wide then [0x48 + num r / 8] else low r) ++ [0x83] ++ (← mem 7 r off) ++ [k.toNat], [])
+    else none
   | .tag off r => if num r < 8 then do return ([0x0f, 0xb6] ++ (← mem 0 r off), []) else none
   | .cmpTag k => if k.toNat < 128 then some ([0x83, 0xf8, k.toNat], []) else none
   | .cmpq k => if k < 128 then some ([0x48, 0x83, 0xf8, k], []) else none
@@ -166,14 +170,6 @@ def twice (entry outer inner : String) : Fun where
   name := "drop_" ++ entry
   body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf outer 0).name, .mov .rdi .rbx, .pop .rbx, .jmpGot (dropOf inner 0).name]
 
-/-- An SLH-DSA `f` key's glue: a wipe of the `n` bytes at `2 * n`, and one of
-the `2 * n` before them. -/
-def slh (set : String) (n : Nat) : Fun where
-  name := "drop_slh_dsa_" ++ set
-  body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .add .rdi (2 * n), .loadGot .r14 zeroName,
-    .imm .rsi (.ofNat 32 n), .callReg .r14, .imm .rsi (.ofNat 32 (2 * n)), .mov .rdi .rbx, .mov .rax .r14,
-    .free, .pop .rbx, .pop .r14, .jmpReg .rax]
-
 /-- The end of an AES key's glue: it drops the implementation that the byte at
 `off` says the key is. The drops before it wiped that byte to the one with none. -/
 def fallback (vpaes : String) (off : Nat := 0) : List Op :=
@@ -225,10 +221,11 @@ def rsaPrivate : Fun where
     ([0, 1, 2, 3, 4].flatMap fun k => [.label (4 * k), .call detect, .jmp (back k)])
 
 /-- The accessor of a `rind::KeyPair` variant: the address of the payload at
-`off` where the first byte is `k`, or null. -/
-def accessor (variant : String) (k : BitVec 8) (off : Nat) : Fun where
+`off` where the tag is `k`, or null. LLVM compares the whole tag with 0, and
+its low word with any other. -/
+def accessor (variant : String) (k : BitVec 8) (off : Nat := 8) : Fun where
   name := "variant_key_pair_" ++ variant
-  body := [.zero, .cmp .rdi 0 k, .lea .rcx .rdi off, .cmove, .ret]
+  body := [.zero, .cmpd .rdi 0 k (k = 0), .lea .rcx .rdi off, .cmove, .ret]
 
 /-! ## Drops that free -/
 
@@ -526,8 +523,6 @@ that HPKE's key tables point to, of an 8-byte box of a key. -/
 def entries : List Entry :=
   (["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
     "pbkdf2_secret", "quic_header_protection_key", "rsa_decrypting_key", "rsa_key_pair",
-    "slh_dsa_sha2_128f", "slh_dsa_sha2_192f", "slh_dsa_sha2_256f",
-    "slh_dsa_shake128f", "slh_dsa_shake192f", "slh_dsa_shake256f",
     "aead_randomized_nonce_key", "aead_sealer", "aes_kek", "agreement_scalar", "chacha20",
     "ecdsa_key_pair", "ecdsa_scalar", "ed25519_seed", "hkdf_prk", "hkdf_salt", "hmac",
     "hmac_context", "hpke_private_key_bytes", "kem_decapsulation_key_bytes_512",
@@ -577,12 +572,6 @@ def code : List Fun :=
    rsa "key_pair" "rind::high::signature::rsa::KeyPair",
    rsaGlue,
    rsaPrivate,
-   slh "sha2_128f" 32,
-   slh "sha2_192f" 48,
-   slh "sha2_256f" 64,
-   slh "shake128f" 32,
-   slh "shake192f" 48,
-   slh "shake256f" 64,
    viaDrop "drop_aead_randomized_nonce_key" "rind::mid::xchacha20poly1305::XChaCha20Poly1305",
    viaDrop "drop_aead_sealer" "rind::aead::Sealer",
    viaDrop "drop_aes_kek" "rind::mid::aes_kw::AesKek",
@@ -718,26 +707,14 @@ def code : List Fun :=
        .mov .rdi .rbx, .call rsaGlue.name] ++ layout 12528 8 ++ [.mov .rdi .rbx, .pop .rbx, .jmpGot dealloc] }] ++
   [kem512.encaps "512" 848, kem512.decaps "512" 1720 848, kem768.encaps "768" 1232, kem768.decaps "768" 2488 1232,
    kem1024.encaps "1024" 1616, kem1024.decaps "1024" 3256 1616] ++ xwingKeys ++ boxCode ++
-  [accessor "ecdsa_p256" 0 8,
-   accessor "ecdsa_p384" 1 8,
-   accessor "ecdsa_p521" 2 8,
-   accessor "ed25519" 3 8,
-   accessor "rsa" 4 8,
-   accessor "ml_dsa_44" 5 8,
-   accessor "ml_dsa_65" 6 8,
-   accessor "ml_dsa_87" 7 8,
-   accessor "slh_dsa_sha2_128s" 8 1,
-   accessor "slh_dsa_sha2_128f" 9 1,
-   accessor "slh_dsa_sha2_192s" 10 1,
-   accessor "slh_dsa_sha2_192f" 11 1,
-   accessor "slh_dsa_sha2_256s" 12 1,
-   accessor "slh_dsa_sha2_256f" 13 1,
-   accessor "slh_dsa_shake128s" 14 1,
-   accessor "slh_dsa_shake128f" 15 1,
-   accessor "slh_dsa_shake192s" 16 1,
-   accessor "slh_dsa_shake192f" 17 1,
-   accessor "slh_dsa_shake256s" 18 1,
-   accessor "slh_dsa_shake256f" 19 1]
+  [accessor "ecdsa_p256" 0,
+   accessor "ecdsa_p384" 1,
+   accessor "ecdsa_p521" 2,
+   accessor "ed25519" 3,
+   accessor "rsa" 4,
+   accessor "ml_dsa_44" 5,
+   accessor "ml_dsa_65" 6,
+   accessor "ml_dsa_87" 7]
 
 /-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
 def certified (e : Entry) : Option (Fun × Glue) := do
@@ -750,7 +727,7 @@ theorem agrees : entries.all (fun e => (certified e).any fun (f, g) =>
 /-- Every variant of every enum certified has an accessor whose paths find it. -/
 theorem variants_agree : x86_64Enums.all (fun e => e.variants.all fun v =>
     (code.find? (·.name == e.accessor v)).any fun f =>
-      (explore (step code { size := e.size }) 8 { loc := .fn f 0 }).any (v.found e)) = true := by decide +kernel
+      (explore (step code e.any) 8 { loc := .fn f 0 }).any (v.found e)) = true := by decide +kernel
 
 /-- No function of `code` has a jump table. -/
 theorem code_plain : ∀ f ∈ code, f.tables = [] := by decide +kernel
@@ -799,11 +776,11 @@ theorem drops {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Hol
 
 /-- Called at its symbol in any program that holds the release code, the
 accessor of a variant returns the address of the variant's payload if the
-value is of that variant, or null if not, and every byte outside its scratch
-stays as it was. -/
+value, whose tag fits a byte, is of that variant, or null if not, and every
+byte outside its scratch stays as it was. -/
 theorem finds {p : Program} [Kraken.WellFormedLayout p] {env : Env} (image : Holds p env code) {e : Enum}
     (he : e ∈ x86_64Enums) {v : Variant} (hv : v ∈ e.variants) {a : MachineData} {ra : Int64} {m : VG.Mem} {pc : Int64}
-    {rest : Cell → Prop} (ready : Ready p env code a ra m { size := e.size } rest) (at' : At p (e.accessor v) pc) :
+    {rest : Cell → Prop} (ready : Ready p env code a ra m e.any rest) (at' : At p (e.accessor v) pc) :
     Eventually (step1 p.toExecutable) (fun z => Back a ra z ∧ gpr z.data .rax = v.payload e m (gpr a .rdi) ∧
       ∀ x u, a.dmem[x]? = some u → ¬ env.Scratch a x → env.heap.Spares rest x → z.data.dmem[x]? = some u) ⟨a, pc⟩ := by
   obtain ⟨f, hf, found⟩ := Option.any_eq_true _ _ |>.mp

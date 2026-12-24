@@ -67,7 +67,6 @@ Each file covers one topic or algorithm family, so that parallel changes to diff
 | ML-KEM | [mlkem](docs/mlkem.md) |
 | X-Wing | [xwing](docs/xwing.md) |
 | ML-DSA | [mldsa](docs/mldsa.md) |
-| SLH-DSA | [slhdsa](docs/slhdsa.md) |
 | HPKE | [hpke](docs/hpke.md) |
 | AES, header protection, CTR, CBC and key wrap | [aes](docs/aes.md) |
 | AES-GCM | [aes-gcm](docs/aes-gcm.md) |

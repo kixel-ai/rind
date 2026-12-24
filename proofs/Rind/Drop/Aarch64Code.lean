@@ -34,14 +34,6 @@ def twice (entry outer inner : String) : Fun where
   words := save ++ [0x94000000, self] ++ restore ++ [0x14000000]
   relocs := [call 16 outer, tail 32 inner]
 
-/-- An SLH-DSA `f` key's glue: a wipe of the `n` bytes at `2 * n`, and one of
-the `2 * n` before them. -/
-def slh (set : String) (n : Nat) : Fun where
-  name := "drop_slh_dsa_" ++ set
-  words := save ++ [0x91000000 + 0x800 * n, 0x52800001 + 0x20 * n, 0x94000000, self, 0x52800001 + 0x40 * n] ++
-    restore ++ [0x14000000]
-  relocs := [call 24 zeroName, tail 44 zeroName]
-
 /-- An AES key's glue: it calls `outer`, then drops the fallback `soft`, 16
 bytes in, if the first byte says the key is one: `ldrb w8, [x19]`,
 `cbz w8, 1f`, `add x0, x19, #16`. The drops before it wiped that byte to zero. -/
@@ -82,14 +74,11 @@ def rsaDrop (ty : String) : Fun where
 
 /-! ## Drops that free -/
 
-/-- A word, a branch to a symbol, or an instruction of the pair that puts a
-symbol's address in `x9`: `adrp x9` and `add x9, x9`. -/
+/-- A word, or a branch to a symbol. -/
 inductive Item where
   | word (w : Nat)
   | call (sym : String)
   | tail (sym : String)
-  | page (sym : String)
-  | pageOff (sym : String)
 
 instance : Coe Nat Item := ⟨.word⟩
 instance (n : Nat) : OfNat Item n := ⟨.word n⟩
@@ -97,21 +86,16 @@ instance : Coe (List Nat) (List Item) := ⟨List.map .word⟩
 
 def join (pieces : List (List Item)) : List Item := pieces.flatten
 
-def Fun.of (name : String) (pieces : List (List Item)) (table : List Nat := []) : Fun where
+def Fun.of (name : String) (pieces : List (List Item)) : Fun where
   name := name
-  table := table
   words := (join pieces).map fun
     | .word w => w
     | .call _ => 0x94000000
     | .tail _ => 0x14000000
-    | .page _ => 0x90000009
-    | .pageOff _ => 0x91000129
   relocs := (join pieces).zipIdx.filterMap fun
     | (.word _, _) => none
     | (.call s, i) => some (call (4 * i) s)
     | (.tail s, i) => some (tail (4 * i) s)
-    | (.page s, i) => some ⟨4 * i, "R_AARCH64_ADR_PREL_PG_HI21", s, 0⟩
-    | (.pageOff s, i) => some ⟨4 * i, "R_AARCH64_ADD_ABS_LO12_NC", s, 0⟩
 
 /-- `mov x<d>, x<m>`, `ldr x<t>, [x<n>, #off]`, `str xzr, [x<n>, #off]`, the
 same of `wzr`, and `cbz x<t>`, `n` words on. -/
@@ -230,11 +214,11 @@ def boxDecaps (set ty : String) (size : Nat) : Fun := .of ("box_decapsulation_ke
     self, len size, align 8], restore, [.tail deallocName], restore, [ret]]
 
 /-- The accessor of a `rind::KeyPair` variant, the address of the payload at
-`off` where the first byte is `k`, or null: `ldrb w8, [x0], #off`,
-`cmp w8, #k`, `csel x0, x0, xzr, eq`, `ret`. -/
-def accessor (variant : String) (k off : Nat) : Fun where
+`off` where the first quadword is `k`, or null: `ldr x8, [x0], #off`,
+`cmp x8, #k`, `csel x0, x0, xzr, eq`, `ret`. -/
+def accessor (variant : String) (k : Nat) (off : Nat := 8) : Fun where
   name := "variant_key_pair_" ++ variant
-  words := [0x38400408 + 0x1000 * off, 0x7100011f + 0x400 * k, 0x9a9f0000, 0xd65f03c0]
+  words := [0xf8400408 + 0x1000 * off, 0xf100011f + 0x400 * k, 0x9a9f0000, 0xd65f03c0]
 
 /-- A certificate, the symbol it is of, and the bytes of stack its code uses. -/
 structure Entry where
@@ -256,9 +240,7 @@ def leaves : List String :=
 /-- Entries that keep a frame to wipe more than once. -/
 def framed : List String :=
   ["aes", "aes_cbc_decrypting_key", "aes_cbc_encrypting_key", "aes_ctr", "ed25519", "hpke_exporter",
-   "pbkdf2_secret", "quic_header_protection_key",
-   "slh_dsa_sha2_128f", "slh_dsa_sha2_192f", "slh_dsa_sha2_256f",
-   "slh_dsa_shake128f", "slh_dsa_shake192f", "slh_dsa_shake256f"]
+   "pbkdf2_secret", "quic_header_protection_key"]
 
 /-- Entries that keep a frame and call a function that keeps its own. -/
 def nested : List String := ["rsa_decrypting_key", "rsa_key_pair"]
@@ -352,12 +334,6 @@ def code : List Fun :=
        tail 72 "<rind::low::aarch64::vpaes_armv8::VpaesKey as core::ops::drop::Drop>::drop"] },
    rsa "decrypting_key" "<rind::high::oaep::DecryptingKey as core::ops::drop::Drop>::drop",
    rsa "key_pair" "<rind::high::signature::rsa::KeyPair as core::ops::drop::Drop>::drop",
-   slh "sha2_128f" 32,
-   slh "sha2_192f" 48,
-   slh "sha2_256f" 64,
-   slh "shake128f" 32,
-   slh "shake192f" 48,
-   slh "shake256f" 64,
    { name := "drop_aead_randomized_nonce_key",
      words := [0x14000000], relocs := [tail 0 "<rind::mid::xchacha20poly1305::XChaCha20Poly1305 as core::ops::drop::Drop>::drop"] },
    { name := "drop_aead_sealer",
@@ -532,26 +508,14 @@ def code : List Fun :=
    .of freeDecoded
      [save.take 3, [ldr 19 0 2464, strz 0 2464, cbz 19 13], wipeAt 19 0 1536, wipeAt 19 1536 4608, [self, len 6144, align 32], restore,
       [.tail deallocName], restore, [ret]]] ++ boxCode ++
-  [accessor "ecdsa_p256" 0 8,
-   accessor "ecdsa_p384" 1 8,
-   accessor "ecdsa_p521" 2 8,
-   accessor "ed25519" 3 8,
-   accessor "rsa" 4 8,
-   accessor "ml_dsa_44" 5 8,
-   accessor "ml_dsa_65" 6 8,
-   accessor "ml_dsa_87" 7 8,
-   accessor "slh_dsa_sha2_128s" 8 1,
-   accessor "slh_dsa_sha2_128f" 9 1,
-   accessor "slh_dsa_sha2_192s" 10 1,
-   accessor "slh_dsa_sha2_192f" 11 1,
-   accessor "slh_dsa_sha2_256s" 12 1,
-   accessor "slh_dsa_sha2_256f" 13 1,
-   accessor "slh_dsa_shake128s" 14 1,
-   accessor "slh_dsa_shake128f" 15 1,
-   accessor "slh_dsa_shake192s" 16 1,
-   accessor "slh_dsa_shake192f" 17 1,
-   accessor "slh_dsa_shake256s" 18 1,
-   accessor "slh_dsa_shake256f" 19 1]
+  [accessor "ecdsa_p256" 0,
+   accessor "ecdsa_p384" 1,
+   accessor "ecdsa_p521" 2,
+   accessor "ed25519" 3,
+   accessor "rsa" 4,
+   accessor "ml_dsa_44" 5,
+   accessor "ml_dsa_65" 6,
+   accessor "ml_dsa_87" 7]
 
 /-- An entry's function and its certificate in `RindIsa/Drop.lean`. -/
 def certified (e : Entry) : Option (Fun × Glue) := do
@@ -566,10 +530,7 @@ theorem agrees : entries.all (fun e => (certified e).any fun (f, g) => g.boxed &
 /-- Every variant of every enum certified has an accessor whose paths find it. -/
 theorem variants_agree : aarch64Enums.all (fun e => e.size < 2 ^ 64 && e.variants.all fun v =>
     (code.find? (·.name == e.accessor v)).any fun f =>
-      (explore (step code { size := e.size } 0) 8 { fn := f }).any (v.found e)) = true := by decide +kernel
-
-/-- No function of `code` has a jump table. -/
-theorem code_plain : ∀ f ∈ code, f.table = [] := by decide +kernel
+      (explore (step code e.any 0) 8 { fn := f }).any (v.found e)) = true := by decide +kernel
 
 /-- Called at its symbol in any image that loads `code` and whose
 `__rust_dealloc` keeps its contract, each entry returns to its caller with
@@ -591,19 +552,19 @@ theorem drops {im : Image} {env : Env} (load : Loaded im code) (frees : Frees im
   refine ⟨g', List.mem_of_find?_eq_some hg, entry, fun a rest ready pc => ?_⟩
   exact wipes load frees (List.mem_of_find?_eq_some hf)
     (fun _ mem => Glue.covers (List.all_eq_true.mp aarch64_ok g' (List.mem_of_find?_eq_some hg)) ok.1.1 mem ..)
-    ok.2 (by omega) ready (.none rfl code_plain) (name ▸ pc)
+    ok.2 (by omega) ready (.none rfl) (name ▸ pc)
 
 /-- Called at its symbol in any image that loads `code`, the accessor of a
-variant returns the address of the variant's payload if the value is of that
-variant, or null if not, and all memory unchanged. -/
+variant returns the address of the variant's payload if the value, whose tag
+fits a byte, is of that variant, or null if not, and all memory unchanged. -/
 theorem finds {im : Image} (load : Loaded im code) {e : Enum} (he : e ∈ aarch64Enums) {v : Variant}
-    (hv : v ∈ e.variants) {a : Machine} (pc : a.pc = im.symbols (e.accessor v)) :
+    (hv : v ∈ e.variants) {a : Machine} (valid : e.Valid a.mem (a.x 0)) (pc : a.pc = im.symbols (e.accessor v)) :
     ∃ pcs z, im.Runs a pcs z ∧ Returned a z ∧ z.mem = a.mem ∧ z.x 0 = v.payload e a.mem (a.x 0) := by
   have ok := List.all_eq_true.mp variants_agree e he
   rw [Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨f, hf, found⟩ := Option.any_eq_true _ _ |>.mp (List.all_eq_true.mp ok.2 v hv)
   have name := List.find?_some hf
   simp only [beq_iff_eq] at name
-  exact finds_at load code_plain (List.mem_of_find?_eq_some hf) ok.1 found (name ▸ pc)
+  exact finds_at load (List.mem_of_find?_eq_some hf) ok.1 valid found (name ▸ pc)
 
 end Rind.Drop.AArch64

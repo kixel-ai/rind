@@ -431,38 +431,6 @@ pub mod ml_dsa {
     pub use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
 }
 
-/// Pure SLH-DSA signatures (FIPS 205) with a context string of up to 255
-/// bytes, for all twelve parameter sets. X.509 signs with the empty context
-/// (RFC 9909).
-///
-/// The parameter set is a type, so a key of one set fails to compile where
-/// another's is expected. A signature, up to 49,856 bytes, lives on the
-/// heap.
-///
-/// The `slh-dsa` Cargo feature, on by default, builds this module.
-///
-/// ```
-/// # fn main() -> Result<(), rind::Error> {
-/// use rind::slh_dsa::{KeyPair, PublicKey, SlhDsaSha2_128f};
-///
-/// let key_pair = KeyPair::<SlhDsaSha2_128f>::generate()?;
-/// let signature = key_pair.sign(b"example", b"hello")?;
-///
-/// let public_key = PublicKey::<SlhDsaSha2_128f>::new(key_pair.public_key().as_ref())?;
-/// public_key.verify(b"example", b"hello", signature.as_ref())?;
-/// # Ok(())
-/// # }
-/// ```
-#[cfg(feature = "slh-dsa")]
-pub mod slh_dsa {
-    pub use crate::high::signature::slh_dsa::{KeyPair, ParameterSet, PublicKey, Signature};
-    pub use crate::mid::slhdsa::{
-        SlhDsaSha2_128f, SlhDsaSha2_128s, SlhDsaSha2_192f, SlhDsaSha2_192s, SlhDsaSha2_256f,
-        SlhDsaSha2_256s, SlhDsaShake128f, SlhDsaShake128s, SlhDsaShake192f, SlhDsaShake192s,
-        SlhDsaShake256f, SlhDsaShake256s,
-    };
-}
-
 /// Cryptographic hash functions.
 ///
 /// ```
