@@ -250,8 +250,9 @@ establishes, and what it does not:
   of the Rust wrappers by primitive.
 - **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
   the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
-  hardware, and times nothing else: rind runs no dudect, whose noise on
+  hardware, and times nothing else: rind schedules no dudect, whose noise on
   shared runners outweighed what the constant-time checks above leave.
+  `admin/timing dudect` runs it by hand, on dedicated cores.
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled

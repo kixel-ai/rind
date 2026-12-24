@@ -10,3 +10,7 @@ role = "internal"
 
 [dependencies]
 rind = { path = "../rind" }
+
+[lints.rust]
+# The portable backend, which `admin/timing dudect` names in its output.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rind_portable)"] }
