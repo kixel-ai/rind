@@ -78,14 +78,17 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-No aarch64 ABI rule reads `Exec` any more. Update the compiled foundation classifier in
-`admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
+1. Prove `ArmPilot` against the audited Arm model that [rind#2689](https://github.com/kixel-ai/rind/issues/2689)
+   settles on, for every form in the inventory.
+2. Only then update the compiled foundation classifier in
+   `admin/lean_dependencies.py`.
+
+No aarch64 ABI rule reads `Exec` any more. The existing marks stay until both are done (earning `✓` also requires spec grounding from
 [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
 hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 [signed foundations](/CONTRIBUTING.md#signed-foundations);
 Sail leakage claims feed the separate constant-time badge/column in
 [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
-Keep the existing marks until then.
 
 ## Waiting
 
