@@ -1,8 +1,7 @@
 module
 public import Rind.Aarch64.S2nBignum
 import Rind.Aarch64.Generated.S2nNist
-import Rind.Aarch64.Generated.MixAddP256
-import Rind.Aarch64.Generated.MixAddP384
+import Rind.Aarch64.MixAddBridge
 import Rind.NistMixAdd
 public import Rind.Nist
 public import Rind.P256Table
@@ -210,14 +209,14 @@ theorem p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U
         (P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ∧
         (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ := by
   have run (q) := WP.spec_and (p256_montjmixadd_unequal_spec_generated p3 p1 q)
-    (p256_montjmixadd_same_x_spec_generated p3 p1 q)
+    (mix.p256_z p3 p1 q)
   refine WP.spec_mono (run p2) fun r h P Q hp hq =>
     ⟨fun hne => h.1 P Q ⟨hp, hq, hne⟩, fun he => ?_⟩
   obtain ⟨q, R, hx, hy, hR, ne, sum⟩ := nist.different_y (n := 4) rfl (by decide)
     (by unfold p256RInv; decide) p256RInv_spec.1 p2 hq.2.2 he
   obtain ⟨u, hu, seen⟩ := WP.spec_exists (run q)
   have hr := hu P R ⟨hp, ⟨by change wordsNat (q.val.take 4) < p256; rw [hx]; exact hq.1, hy, hR⟩, ne⟩
-  change q.val.take ((8#usize).val / 2) = p2.val.take _ at hx
+  change q.val.take 4 = p2.val.take 4 at hx
   rw [hx] at seen
   have z : (tripleNat r.val).2.2 = (tripleNat u.val).2.2 := same_words (h.2.unique seen)
   rw [z]
@@ -322,14 +321,14 @@ theorem p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U
         (P1 ≠ P2 → p384Represents (p384Add P1 P2) (tripleNat6 r.val)) ∧
         (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ := by
   have run (q) := WP.spec_and (p384_montjmixadd_unequal_spec_generated p3 p1 q)
-    (p384_montjmixadd_same_x_spec_generated p3 p1 q)
+    (mix.p384_z p3 p1 q)
   refine WP.spec_mono (run p2) fun r h P Q hp hq =>
     ⟨fun hne => h.1 P Q ⟨hp, hq, hne⟩, fun he => ?_⟩
   obtain ⟨q, R, hx, hy, hR, ne, sum⟩ := nist.different_y (n := 6) rfl (by decide)
     (by unfold p384RInv; decide) p384RInv_spec.1 p2 hq.2.2 he
   obtain ⟨u, hu, seen⟩ := WP.spec_exists (run q)
   have hr := hu P R ⟨hp, ⟨by change wordsNat (q.val.take 6) < p384; rw [hx]; exact hq.1, hy, hR⟩, ne⟩
-  change q.val.take ((12#usize).val / 2) = p2.val.take _ at hx
+  change q.val.take 6 = p2.val.take 6 at hx
   rw [hx] at seen
   have z : (tripleNat6 r.val).2.2 = (tripleNat6 u.val).2.2 := same_words (h.2.unique seen)
   rw [z]

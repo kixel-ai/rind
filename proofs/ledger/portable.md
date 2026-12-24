@@ -4,4 +4,4 @@
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Portable`: `Compare`
+- `Portable`: `FunsExternal`

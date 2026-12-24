@@ -1,7 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Aarch64.Argon2Rows
-public import Rind.Aarch64.Argon2Binding
+public import Rind.Aarch64.Argon2Layout
 @[expose] public section
 
 open VG VG.AArch64 Rind.AArch64.Argon2 rind.aarch64.asm

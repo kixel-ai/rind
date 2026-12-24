@@ -34,6 +34,7 @@ from lean_dependencies import (
 from lean_foundations import (
     CATEGORIES,
     INPUT_PRECONDITIONS,
+    SPECS_AWAITING_GROUNDING,
     TRUSTED_API_POLICIES,
     Review,
     check_inventory,
@@ -55,8 +56,8 @@ validate_reviewed_sources()
 
 
 # A hand model blocks in every target it is copied to, and nowhere else.
-assert unaudited_reason("proofs/Rind/Portable/Compare.lean") and unaudited_reason("proofs/Rind/Mcu/Compare.lean")
-assert unaudited_reason("proofs/Rind/Aarch64/HkdfExpand.lean") and not unaudited_reason("proofs/Rind/Argon2/Compare.lean")
+assert unaudited_reason("proofs/Rind/X86_64/KemModel.lean") and unaudited_reason("proofs/Rind/Portable/KemModel.lean")
+assert unaudited_reason("proofs/Rind/Aarch64/KemModel.lean") and not unaudited_reason("proofs/Rind/Argon2/KemModel.lean")
 
 
 with tempfile.TemporaryDirectory() as directory:
@@ -558,7 +559,7 @@ def lists(**changes):
 
 # One entry blocks its own module and each copy admin/prove makes of it, under
 # the copy's names, and leaves the module's other definitions alone.
-points, key = "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid", "Rind.X86_64.EcdsaPublicKey:rind.x86_64.hybridAgrees"
+points, key = "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid", "Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.transcript"
 for target in ("X86_64", "Aarch64", "Armv7"):
     ours = target.lower()
     assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"]) == [points], target
@@ -568,11 +569,15 @@ for target in ("X86_64", "Aarch64", "Armv7"):
     assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid.match_1"]) == [points], target
     assert stated([f"Rind.{target}.P256Signature:_private.Rind.{target}.P256Signature.0.rind.{ours}.x962Hybrid"]) == [points], target
     assert stated(
-        [f"Rind.{target}.EcdsaPublicKey:rind.{ours}.hybridAgrees", f"rind.{ours}.x962Hybrid"],
+        [f"Rind.{target}.HpkeConstructors:rind.{ours}.constructors.transcript", f"rind.{ours}.x962Hybrid"],
         [f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"],
     ) == [key, points], target
-# A copy may take another file's name, be made of a copy, or both.
-assert stated(["Rind.Armv7.P384Field:rind.armv7.p384Coords"]) == ["Rind.X86_64.P384:rind.x86_64.p384Coords"]
+# A copy may take another file's name, be made of a copy, or both. Two copies
+# split this source, and only one holds the definition the entry names.
+half = {"SPECS_AWAITING_GROUNDING": SPECS_AWAITING_GROUNDING | {"Rind.X86_64.P384": ("a standard", ("rind.x86_64.p384Coords",))}}
+omitted = {"Rind.Armv7.P384": {"Rind.X86_64.P384:rind.x86_64.p384Coords": "Rind.Armv7.P384Field holds it"}}
+with lists(**half):
+    assert stated(["Rind.Armv7.P384Field:rind.armv7.p384Coords"]) == ["Rind.X86_64.P384:rind.x86_64.p384Coords"]
 with lists(copies=lambda: (
     ("Rind.X86_64.*", "Rind.Portable"), ("Rind.X86_64.*", "Rind.Mcu"),
     ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature"), ("Rind.Mcu.P256Signature", "Rind.Armv7.Points"),
@@ -588,7 +593,7 @@ for name, chain, expected in [
     ("rind.x86_64.integer.state", ("Rind.X86_64.GhashFold", "Rind.Armv7.GhashFold"), "rind.armv7.state"),
     ("rind.x86_64.integer.state", ("Rind.X86_64.GhashFold", "Rind.Portable.GhashFold"), "rind.portable.aes.state"),
     ("rind.x86_64.low.x86_64.aes_nohw.KeyIs", ("Rind.X86_64.AesNohwKey", "Rind.Armv7.AesNohwKey"), "rind.armv7.low.portable.aes_nohw.KeyIs"),
-    ("rind.portable.low.portable.cpu.ct_compare_16", ("Rind.Portable.Compare", "Rind.Mcu.Compare"), "rind.mcu.low.portable.cpu.ct_compare_16"),
+    ("rind.x86_64.low.x86_64.aes_nohw.KeyIs", ("Rind.X86_64.AesNohwKey", "Rind.Mcu.AesNohwKey"), "rind.mcu.low.portable.aes_nohw.KeyIs"),
     ("rind.armv7.P256.n256RInv", ("Rind.Armv7.P256Scalar", "Rind.Armv7.P521Scalar"), "rind.armv7.P521.n521RInv"),
     ("rind.armv7.nist.Holds256", ("Rind.Armv7.Nist.Jacobian", "Rind.Armv7.Nist.P384.Jacobian"), "rind.armv7.nist.P384.Holds384"),
 ]:
@@ -610,21 +615,23 @@ def without(key):
     return [d for d in complete if d != key]
 
 
-signature_copy = [f"Rind.Aarch64.P256Signature:rind.aarch64.{name}" for name in ("x962Hybrid", "digestE")]
-complete = [key if ":" in key else f"{key}:rind.any" for _, key in inventory()]
-complete += [*signature_copy, "Rind.Armv7.P384Field:rind.armv7.p384Coords", "Rind.Armv7.P384:rind.armv7.P384.other"]
+signature_copy = "Rind.Aarch64.P256Signature:rind.aarch64.x962Hybrid"
+complete = [*(key if ":" in key else f"{key}:rind.any" for _, key in inventory()), signature_copy]
 summarized(complete)
 # A rename that no rule describes.
-refused(lambda: summarized([*without(signature_copy[0]), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Hybrid"]),
+refused(lambda: summarized([*without(signature_copy), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Hybrid"]),
         "Rind.Aarch64.P256Signature does not declare rind.aarch64.x962Hybrid, for Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid")
-refused(lambda: summarized([*without("Rind.Armv7.P384Field:rind.armv7.p384Coords"), "Rind.Armv7.P384Field:rind.armv7.coords"]),
-        "Rind.Armv7.P384Field does not declare rind.armv7.p384Coords")
-# A section recorded as left out that is not.
-refused(lambda: summarized([*complete, "Rind.Armv7.P384:rind.armv7.p384Coords"]), "Rind.Armv7.P384 declares rind.armv7.p384Coords")
-with lists(OMITTED_FROM_COPIES={}):
-    refused(lambda: summarized(complete), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
+whole = ["Rind.X86_64.P384:rind.x86_64.p384Coords", "Rind.Armv7.P384:rind.armv7.P384.other"]
+with lists(**half, OMITTED_FROM_COPIES=omitted):
+    summarized([*complete, *whole, "Rind.Armv7.P384Field:rind.armv7.p384Coords"])
+    refused(lambda: summarized([*complete, *whole, "Rind.Armv7.P384Field:rind.armv7.coords"]),
+            "Rind.Armv7.P384Field does not declare rind.armv7.p384Coords")
+    # A section recorded as left out that is not.
+    refused(lambda: summarized([*complete, *whole, "Rind.Armv7.P384:rind.armv7.p384Coords"]), "Rind.Armv7.P384 declares rind.armv7.p384Coords")
+with lists(**half):
+    refused(lambda: summarized([*complete, *whole]), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
-for key in ("Rind.X86_64.P384Decompress:rind.x86_64.P384Decompress.decompress", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
+for key in ("Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies

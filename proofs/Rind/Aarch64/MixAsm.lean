@@ -98,7 +98,7 @@ def Pub (s t : S) : Prop :=
 def witness (c : Curve) : S :=
   let a : Args := ⟨0, 0, 0, 4096 - BitVec.ofNat 64 (size c)⟩
   { vg := { gpr := fun _ => 0, sp := 4096, mem := fun _ => 0,
-            rd := [region c a .jac, region c a .aff], wr := [region c a .out, region c a .tmp] }
+            rd := [region c a .jac, region c a .aff], wr := [region c a .tmp, region c a .out] }
     x29 := 0 }
 
 theorem correct (c : Curve) :
