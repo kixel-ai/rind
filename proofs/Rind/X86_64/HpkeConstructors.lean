@@ -194,7 +194,8 @@ open scoped Spec.Notations
 variable {sender : high.hpke.Encap} {recipient : high.hpke.Decap}
 
 /-- The draw's status and the public key's sampler determine the outcome. -/
-theorem mlkem_encap_result (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem mlkem_encap_result (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (ps : ParameterSet) (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps)
     (ek : MlKemApi.EncapsulationKey ps) (handle : PublicHandle (inst ps) ek sender)
     (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek.key E)
@@ -231,7 +232,8 @@ theorem mlkem_encap_result (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : Ru
     apply (pq_encap_result (kem := kem) handle).2.2
     exact (encapsulate_fips h hs h3 hmcdt ps h8x hv ek E he (.Err e) out hout hf).1 (by simp)
 
-theorem mlkem_encap (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem mlkem_encap (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (ps : ParameterSet) (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps)
     (ek : MlKemApi.EncapsulationKey ps) (handle : PublicHandle (inst ps) ek sender)
     (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek.key E)
@@ -245,7 +247,8 @@ theorem mlkem_encap (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
       SharedSecretOf kem (Encaps_internal ps E (toVec 32 out.val hout)).1.toList sh ⦄ :=
   (mlkem_encap_result kem h hs h3 hmcdt ps h8x hv ek handle E he (.Ok ()) out hout hf).1 rfl halts
 
-theorem mlkem_encap_div (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem mlkem_encap_div (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (ps : ParameterSet) (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps)
     (ek : MlKemApi.EncapsulationKey ps) (handle : PublicHandle (inst ps) ek sender)
     (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek.key E)
@@ -862,7 +865,8 @@ private theorem derive_pq_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (h
   · exact WP.dspec_bind (hd seed (hlen.trans ho) hv) (fun _ hf => hf.elim)
   exact fun _ hf => hf.elim
 
-theorem derive_mlkem_result (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem derive_mlkem_result (h : Runs) (hs : Simd) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet) (h8x : Probes8x (k ps))
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     (sk : MlKemApi.DecapsulationKey ps → high.hpke.Decap)
     (pk : MlKemApi.EncapsulationKey ps → high.hpke.Encap)
@@ -908,7 +912,8 @@ theorem derive_mlkem_result (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ 
     apply (from_seed_fips h hs h3 hmcdt ps h8x hkc hv seed).2 s _ hn
     rw [← ofBv_bv s.val, ← hv', ofBv_bv]
 
-theorem derive_mlkem (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem derive_mlkem (h : Runs) (hs : Simd) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet) (h8x : Probes8x (k ps))
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     (sk : MlKemApi.DecapsulationKey ps → high.hpke.Decap)
     (pk : MlKemApi.EncapsulationKey ps → high.hpke.Encap)
@@ -924,7 +929,8 @@ theorem derive_mlkem (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.
           (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 32 32)).2 ⦄ :=
   (derive_mlkem_result (b := b) h hs h3 hmcdt ps h8x hkc hv sk pk ht hl).1 halts
 
-theorem derive_mlkem_div (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet) (h8x : Probes8x (k ps))
+theorem derive_mlkem_div (h : Runs) (hs : Simd) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (ps : ParameterSet) (h8x : Probes8x (k ps))
     (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     (sk : MlKemApi.DecapsulationKey ps → high.hpke.Decap)
     (pk : MlKemApi.EncapsulationKey ps → high.hpke.Encap)

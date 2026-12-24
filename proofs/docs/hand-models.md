@@ -132,6 +132,5 @@ Nothing runs these, for the reason given:
   `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
   the tested `decode_curve` does.
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
-  replace them first**: `KemModel`, which could run since nothing under
-  Portable's reaches assembly; and `XWingModel`. Assembly replaces the SIMD
-  ones: `AesGcmModel` and the ML-KEM sampler's loads and stores.
+  replace them first**: assembly replaces the SIMD ones, `AesGcmModel` and the
+  ML-KEM sampler's loads and stores.

@@ -25,8 +25,6 @@ Whole files:
 - [`Rind/Portable/Compare.lean`](../Rind/Portable/Compare.lean)
 - [`Rind/X86_64/AesGcmModel.lean`](../Rind/X86_64/AesGcmModel.lean)
 - [`Rind/X86_64/HkdfExpand.lean`](../Rind/X86_64/HkdfExpand.lean)
-- [`Rind/X86_64/KemModel.lean`](../Rind/X86_64/KemModel.lean)
 - [`Rind/X86_64/Simd.lean`](../Rind/X86_64/Simd.lean)
 - [`Rind/X86_64/VaesInitBinding.lean`](../Rind/X86_64/VaesInitBinding.lean)
 - [`Rind/X86_64/VgAesGcmModel.lean`](../Rind/X86_64/VgAesGcmModel.lean)
-- [`Rind/X86_64/XWingModel.lean`](../Rind/X86_64/XWingModel.lean)

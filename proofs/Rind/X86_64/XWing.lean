@@ -75,7 +75,7 @@ abbrev MlCiphertext := mid.mlkem.Ciphertext mid.mlkem.MlKem768 (Std.Array low.ge
   (Std.Array (Std.Array U8 384#usize) 3#usize)
 
 /-- `impl Algorithm for XWing`. -/
-abbrev inst :=
+noncomputable abbrev inst :=
   high.kem.XWing.Insts.RindHighKemAlgorithmDecapKeyEncapKeyCiphertextSharedSecretArrayU832
 
 /-- `DecapsulationKey<XWing>`. -/

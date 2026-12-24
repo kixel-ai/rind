@@ -217,7 +217,8 @@ theorem xwing_keys_panic_free (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcd
     by_contra hn
     exact hp (.of_dspec (load_pq_div h.1 ht (diverge hl hn)))
 
-theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hc : CurveIfmaLadder o)
+theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hc : CurveIfmaLadder o)
     (hkc : VgKeyPairChecks .ML_KEM_768) (sk : XWing.DecapsulationKey)
     (pub : high.hpke.PublicKey) (seed : Std.Array U8 32#usize)
     (hk : KeyAs DecapAs EkAs (cpuX25519Base o) sk seed) :

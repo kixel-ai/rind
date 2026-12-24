@@ -155,7 +155,9 @@ theorem xwingFromSeed (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt) (hc : ∃ o, Cu
   -- BEGIN x86_64
   have hkc := xwingApi.checks hk
   -- END x86_64
-  -- aarch64: have hkc := XWingApi.vgKeyPairChecks
+  /- BEGIN aarch64
+  have hkc := XWingApi.vgKeyPairChecks
+  END aarch64 -/
   exact ⟨o, h, h3, ho, XWingApi.DecapAs, zero,
     XWingApi.expanded_keygen_holds h3 hm hkc _ xwingApi.seedHalts, trivial⟩
 
@@ -188,7 +190,9 @@ theorem xwingParseKey (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt)
   -- BEGIN x86_64
   have hvg := xwingApi.encapsChecks he
   -- END x86_64
-  -- aarch64: have hvg := XWingApi.vgEncapsChecks h3
+  /- BEGIN aarch64
+  have hvg := XWingApi.vgEncapsChecks h3
+  END aarch64 -/
   refine ⟨h, MlKemKem.EkHas .ML_KEM_768, bytes.to_slice, fun _ b hb =>
     XWingApi.from_bytes_holds h h3 hm hvg b fun _ _ i hi j hj => ?_, trivial⟩
   have hz : arr b = Vector.replicate _ 0 := by
