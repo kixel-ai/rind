@@ -185,6 +185,14 @@ theorem Entry.model {code : Code} (h : Entry d code s) : model.Entry (d.model na
     obtain ⟨r, mr, rfl⟩ := List.mem_map.mp hr
     obtain ⟨w, mw, rfl⟩ := List.mem_map.mp hw
     exact h.inputs r mr w mw
+  whole r hr := by
+    have mem : r ∈ (d.inputs s ++ d.outputs s.cpu).map Buffer.region := by
+      rw [List.map_append]
+      rcases List.mem_append.mp hr with hr | hr
+      · exact List.mem_append_left _ (inputs_region (named := named) ▸ List.mem_append_left _ hr)
+      · exact List.mem_append_right _ (outputs_region (named := named) ▸ hr)
+    obtain ⟨b, held, rfl⟩ := List.mem_map.mp mem
+    exact h.whole b held
   rd := rfl
   wr := rfl
 
@@ -254,6 +262,12 @@ theorem block_exit (words : object code.body = inlineObject prog) {p q : BitVec 
 /-- The kernel compares a program with the release words. -/
 macro "release_words" : tactic => `(tactic| exact congrArg ArmPilot.Routine.Object.mk (by decide +kernel))
 
+/-- `release_words` for a straight-line block that is too long to lay out word by word. -/
+theorem plain_words {ps : List Piece} {is : List Rind.AArch64.Instr}
+    (h : (object ps).emitted = (is.mapM plainWord).map fun ws => (ws, [])) : object ps = inlineObject (.block is) := by
+  obtain ⟨ws, words, eq⟩ := Option.map_eq_some_iff.mp h.symm
+  exact congrArg Object.mk ((plain_layout words).trans (congrArg some eq)).symm
+
 /-- The rule for the release words of `prog`, a function that calls no other. -/
 theorem _root_.rind.abi.Sound.sail (sound : Sound (d.call rust code link))
     (words : object code.body = ⟨function prog⟩ := by release_words) (named : d.Named := by rfl)
@@ -269,20 +283,37 @@ theorem _root_.rind.abi.Sound.sail (sound : Sound (d.call rust code link))
   rw [Code.exit, fn]
   exact link
 
-/-- As `Sound.sail`, for an inline block. -/
-theorem _root_.rind.abi.Sound.sailBlock (sound : Sound (d.call rust code link))
-    (words : object code.body = inlineObject prog := by release_words) (named : d.Named := by rfl)
-    (block : code.inline = true := by rfl) :
-    Sound ((d.model named).sailBlock rust prog) := by
+/-- An inline block's rule, however Rust reads its result. -/
+theorem sound_block {β : Type} {rust : Aeneas.Std.Result β} {out : Running → Running → β → Prop}
+    {out' : S → S → β → Prop} (sound : Sound (⟨rust, code, Entry d code, fun s u => Frame d s.cpu u.cpu, out⟩ : Call β))
+    (words : object code.body = inlineObject prog) (named : d.Named) (block : code.inline = true)
+    (returned : ∀ {s u x r}, RindRelated u x.cpu → out s x r → out' (describe d named s) u r) :
+    Sound (⟨rust, prog, model.Entry (d.model named), model.Frame (d.model named), out'⟩ : SailBlockCall β) := by
   refine fun P h => sound P fun s entry => ?_
   obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
   have loaded := entry.loaded.body.linked.toLoadedCode
   rw [words] at loaded
   obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.image.model) loaded describe_related rfl
-  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned_model rel hr)⟩
+  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned rel hr)⟩
   change x.pc = code.exit s.cpu
   rw [Code.exit, block]
   exact block_exit words link
+
+/-- As `Sound.sail`, for an inline block. -/
+theorem _root_.rind.abi.Sound.sailBlock (sound : Sound (d.call rust code link))
+    (words : object code.body = inlineObject prog := by release_words) (named : d.Named := by rfl)
+    (block : code.inline = true := by rfl) : Sound ((d.model named).sailBlock rust prog) :=
+  sound_block sound words named block fun rel out => returned_model rel out
+
+/-- As `Sound.sailBlock`, for a block that returns `reg`. -/
+theorem _root_.rind.abi.Sound.sailBlockUsize {d : CallDesc Unit} {rust : Aeneas.Std.Result Aeneas.Std.Usize}
+    {link : Linkable code d.statics = true} {reg : Fin 31} (sound : Sound (d.callUsize rust code reg link))
+    (words : object code.body = inlineObject prog := by release_words) (named : d.Named := by rfl)
+    (block : code.inline = true := by rfl) (index : (taint.regOf reg).index = reg := by rfl) :
+    Sound ((d.model named).sailBlockUsize rust prog (taint.regOf reg)) :=
+  sound_block sound words named block fun rel out => by
+    rw [← rel.gpr, index]
+    exact out
 
 /-- As `Sound.sail`, for a proof that reads the machine itself. -/
 theorem _root_.rind.abi.Sound.words (sound : Sound (d.call rust code link)) {c : Object} (words : object code.body = c)

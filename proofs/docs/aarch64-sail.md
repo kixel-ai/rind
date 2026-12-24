@@ -411,9 +411,9 @@ contracts are not vacuous: `linked` is an image of the given objects, and
 relocation types rind's encoder emits, for BL, ADRP and ADD. A symbol that names
 no object is a table, at address 1024 unless a witness places it. `linked_code`
 proves that each object meets the loading contract there.
-[MixWitness.lean](../Rind/Aarch64/MixWitness.lean) uses it to prove that every
-call `aapcs64_call.mixadd` admits has an entry state a loaded machine represents,
-and that every exit state reads back as a Rust result.
+[Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) proves that every
+`CallDesc` has an entry state in which a machine holds its code, its statics
+within ADRP's reach, and that every exit state reads back as a Rust result.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the
@@ -490,7 +490,9 @@ that agree on the pointers, block count and stack. The contracts leave the
 scratch registers open, so `RindRelated`'s states cannot name a result, and
 the proofs read the Sail machine itself through `MachineCall` in
 [SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean), to which
-`Sound.words` carries `aapcs64_call.sha1`. Aeneas translates the dispatcher
+`Sound.words` carries `aapcs64_call.sha1`. It carries RSA's
+`aapcs64_call.rsamont` the same way, since `bn_mul_mont`'s proof runs over a
+graph of its words, which `BnMontSailLayout.lean` gives. Aeneas translates the dispatcher
 `sha1_compress_blocks`, which `compress_blocks_spec` proves computes FIPS
 180-4's block function for either CPU check result.
 

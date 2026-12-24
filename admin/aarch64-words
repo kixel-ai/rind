@@ -31,6 +31,10 @@ FAMILIES = {
     "PointSelect": ("P-521 comb select", ["bignum_point_select::bignum_aff_point_select_p521_neon"]),
     "MlDsa": ("ML-DSA multiply-accumulates",
               [f"mldsa_pointwise_acc_l{rows}::mldsa_pointwise_acc_l{rows}" for rows in (4, 5, 7)]),
+    "MixAdd": ("P-256 and P-384 mixed additions", [f"{curve}_montjmixadd::{curve}_montjmixadd" for curve in ("p256", "p384")]),
+    "Compare": ("16-byte comparison", ["cpu::ct_compare_16"]),
+    "RsaMont": ("Montgomery product", ["mont::bn_mul_mont"]),
+    "Argon2": ("Argon2 compressors", ["argon2::sha3", "argon2::neon"]),
 }
 # Routines with no RindIsa program, and the symbol, path and size of each static they name.
 OTHERS = {

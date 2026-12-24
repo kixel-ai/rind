@@ -121,7 +121,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
             inout("x1") (a >> 64) as u64 => _,
             in("x2") b as u64,
             in("x3") (b >> 64) as u64,
-            options(pure, nomem, nostack, preserves_flags),
+            options(pure, nomem, nostack),
         );
     }
     diff as usize

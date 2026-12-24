@@ -39,6 +39,7 @@ structure Held (gpr : Reg → Addr) (sp : Addr) (m : Mem) (syms : String → Add
   align : sp.toNat % 16 = 0
   statics : ∀ t ∈ d.tables, t.2.At m (syms t.1)
   constant : ∀ r ∈ refs d.tables syms, ∀ w ∈ d.owned gpr sp, r.Disjoint w
+  whole : ∀ r ∈ refs d.args gpr ++ refMuts d.args gpr, r.base.toNat + r.len < 2 ^ 64
 
 /-- `rd` and `wr` let the code access exactly its buffers, its statics and its stack. -/
 structure Entry (s : S) : Prop extends Held d s.vg.gpr s.vg.sp s.vg.mem s.vg.syms where
@@ -60,6 +61,11 @@ def CallDesc.sail (rust : Result α) (code : Prog I) (d : CallDesc α) : SailCal
 /-- `CallDesc.sail` for an inline block, which has no RET and ends at the word after it. -/
 def CallDesc.sailBlock (rust : Result α) (code : Prog I) (d : CallDesc α) : SailBlockCall α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
+
+/-- `CallDesc.sailBlock` for a block that returns `reg` alone, as a `usize` that Rust compares with zero. -/
+def CallDesc.sailBlockUsize (rust : Result Usize) (code : Prog I) (reg : Reg) (d : CallDesc Unit) :
+    SailBlockCall Usize :=
+  ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
 
 /-- `CallDesc.sail` for a proof about the machine itself, with no RindIsa program or state. -/
 def CallDesc.words (rust : Result α) (code : Object) (d : CallDesc α) : MachineCall α where

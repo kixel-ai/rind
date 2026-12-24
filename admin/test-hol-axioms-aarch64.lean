@@ -35,6 +35,11 @@ example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 8 := fun h => by simpa 
 example {α} [Layout α] (d : CallDesc α) (a b : List (BitVec 8)) : d.statics ≠ [⟨"K", a, 1⟩, ⟨"K", b, 1⟩] := fun h => by
   simpa [h] using d.symbols
 
+-- The stack and buffers must fit below the end of memory, which no Rust object reaches.
+example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 2 ^ 64 - 2 ^ 31 := fun h => by
+  have := d.room
+  omega
+
 def table : Static := { symbol := "TABLE", bytes := [] }
 
 -- The linker must resolve every address, to a static the description names or a callee.
