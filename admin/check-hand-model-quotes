@@ -215,7 +215,6 @@ aarch64_vpaes_items() {
 check_quote Aarch64/VpaesBinding aarch64_vpaes_items
 check_quote Aarch64/AesGcmShortBinding items rind/src/low/aarch64/aes_gcm_short.rs \
     '        pub(super) unsafe fn $name('
-check_quote Aarch64/AesGcm192Binding items rind/src/low/aarch64/aes_gcm.rs '        unsafe fn $name('
 check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
     '    fn new(key: &AesKey192' 'fn words_of(' \
     '    pub(crate) fn get(' '    fn init(' 'const ROUNDS:' '    pub(crate) fn seal(' '    pub(crate) fn open('

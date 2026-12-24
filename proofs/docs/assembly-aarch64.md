@@ -374,8 +374,8 @@
   `n`, the rest of memory unchanged, and the registers AAPCS64 makes the
   callee keep, with `x29`, as they were. Each also states the program's
   constant time and a state `KernelPre` holds of (`witness_pre`).
-  `AesGcm8x192Sail.lean` lifts both to Arm's Sail model, whose runs
-  `aapcs64_call.aesgcm` reads, and `Rind/Aarch64/AesGcm192.lean` proves the
-  wrapper contracts from them. `AesGcm8x192Witness.lean` proves that every call
-  the rule admits has an entry state, a loaded machine in that state, and a
-  readback.
+  `AesGcm8x192Sail.lean` lifts both to our Lean model generated from Sail's Arm
+  specification, and `Rind/Aarch64/AesGcm192.lean` proves the wrapper contracts
+  from them through `aapcs64_call.aesgcm`, a
+  [rule over release words](aarch64-sail.md#calls-over-release-words) that passes
+  the blocks' address in both `x0` and `x2`.

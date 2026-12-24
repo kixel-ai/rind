@@ -268,20 +268,31 @@ theorem plain_words {ps : List Piece} {is : List Rind.AArch64.Instr}
   obtain ⟨ws, words, eq⟩ := Option.map_eq_some_iff.mp h.symm
   exact congrArg Object.mk ((plain_layout words).trans (congrArg some eq)).symm
 
+/-- A function's rule, whatever else its call says of the entry and however Rust reads its result. -/
+theorem sound_function {β : Type} {rust : Aeneas.Std.Result β} {entry : Running → Prop} {entry' : S → Prop}
+    {out : Running → Running → β → Prop} {out' : S → S → β → Prop}
+    (sound : Sound (⟨rust, code, entry, fun s u => Frame d s.cpu u.cpu, out⟩ : Call β))
+    (words : object code.body = ⟨function prog⟩) (named : d.Named) (fn : code.inline = false)
+    (enter : ∀ {s}, entry s → Entry d code s ∧ entry' (describe d named s))
+    (returned : ∀ {s u x r}, RindRelated u x.cpu → out s x r → out' (describe d named s) u r) :
+    Sound (⟨rust, prog, entry', model.Frame (d.model named), out'⟩ : SailCall β) := by
+  refine fun P h => sound P fun s start => ?_
+  obtain ⟨entry, start⟩ := enter start
+  obtain ⟨t, u, run, frame, out⟩ := h _ start
+  have loaded := entry.loaded.body.linked.toLoadedCode
+  rw [words] at loaded
+  obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.image.model) loaded describe_related rfl
+  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned rel hr)⟩
+  change x.pc = code.exit s.cpu
+  rw [Code.exit, fn]
+  exact link
+
 /-- The rule for the release words of `prog`, a function that calls no other. -/
 theorem _root_.rind.abi.Sound.sail (sound : Sound (d.call rust code link))
     (words : object code.body = ⟨function prog⟩ := by release_words) (named : d.Named := by rfl)
     (fn : code.inline = false := by rfl) :
-    Sound ((d.model named).sail rust prog) := by
-  refine fun P h => sound P fun s entry => ?_
-  obtain ⟨t, u, run, frame, out⟩ := h _ (entry.model (named := named))
-  have loaded := entry.loaded.body.linked.toLoadedCode
-  rw [words] at loaded
-  obtain ⟨pcs, x, path, rel, link, x18⟩ := run (im := s.image.model) loaded describe_related rfl
-  refine ⟨pcs, ⟨s.image, x⟩, ⟨.of_model path, ?_⟩, .of_model frame rel x18, fun r hr => out r (returned_model rel hr)⟩
-  change x.pc = code.exit s.cpu
-  rw [Code.exit, fn]
-  exact link
+    Sound ((d.model named).sail rust prog) :=
+  sound_function sound words named fn (fun entry => ⟨entry, entry.model⟩) fun rel out => returned_model rel out
 
 /-- An inline block's rule, however Rust reads its result. -/
 theorem sound_block {β : Type} {rust : Aeneas.Std.Result β} {out : Running → Running → β → Prop}

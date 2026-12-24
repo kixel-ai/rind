@@ -73,6 +73,31 @@ theorem callWith_call {rust : Aeneas.Std.Result β} {ok : Copied d [] = true} :
     Sound (d.callWith rust code (fun b (_ : Unit) => b) [] link ok) ↔ Sound (d.call rust code link) := by
   simp [Sound, CallDesc.callWith, CallDesc.call]
 
+/-- `CallDesc.callWith` as a proof about RindIsa's state reads it. -/
+def _root_.rind.aarch64.model.CallDesc.sailWith (rust : Aeneas.Std.Result α) (code : Prog I) (d : model.CallDesc β)
+    (value : β → ρ → α) (copies : List (Reg × Reg)) : SailCall α where
+  rust := rust
+  code := code
+  entry s := model.Entry d s ∧ ∀ c ∈ copies, s.vg.gpr c.1 = s.vg.gpr c.2
+  frame := model.Frame d
+  output s u r := ∃ b, d.Returned s.vg.gpr u.vg.mem b ∧ r = value b (Returns.read (u.vg.gpr .x1 ++ u.vg.gpr .x0))
+
+/-- As `Sound.sail`, for code that returns more than its buffers. -/
+theorem _root_.rind.abi.Sound.sailWith {prog : Prog I} (sound : Sound (d.callWith rust code value copies link ok))
+    (words : object code.body = ⟨function prog⟩ := by release_words) (named : d.Named := by rfl)
+    (fn : code.inline = false := by rfl)
+    (indices : ∀ c ∈ copies, (taint.regOf c.1).index = c.1.val ∧ (taint.regOf c.2).index = c.2.val := by decide) :
+    Sound ((d.model named).sailWith rust prog value (copies.map fun c => (taint.regOf c.1, taint.regOf c.2))) := by
+  refine sound_function sound words named fn (fun ⟨entry, same⟩ => ⟨entry, entry.model, fun c hc => ?_⟩) ?_
+  · obtain ⟨c, mem, rfl⟩ := List.mem_map.mp hc
+    change _ = _
+    simp only [describe, (indices c mem).1, (indices c mem).2]
+    exact same c mem
+  · rintro s u x r rel ⟨b, back, rfl⟩
+    refine ⟨b, returned_model rel back, ?_⟩
+    rw [← rel.gpr, ← rel.gpr]
+    rfl
+
 /-- A `u32` that code returns is the low half of x0. -/
 theorem returned_u32 {x1 x0 : BitVec 64} {v : Aeneas.Std.U32} :
     (Returns.read (x1 ++ x0) : Aeneas.Std.U32) = v ↔ x0.setWidth 32 = v.bv := by

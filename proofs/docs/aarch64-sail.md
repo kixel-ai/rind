@@ -190,7 +190,7 @@ supply the words, alignment NOPs, relocated or relaxed address pairs, direct
 CALL26 targets and tables. Dispatch alternatives share one BLR.
 
 [VgCallLayout.lean](../Rind/Aarch64/VgCallLayout.lean) is what the
-`aapcs64_call.vg*` rules trust: how a Rust call, described by
+`aapcs64_call.vg*` rules other than `vgrsa` trust: how a Rust call, described by
 [CallDesc.lean](../Rind/CallDesc.lean), enters a loaded Sail machine, and how
 its result reads back. It names no state of VG's instruction model, which
 only the proofs in [VgCall.lean](../Rind/Aarch64/VgCall.lean) use.
@@ -372,26 +372,32 @@ correctness and constant-time theorems. An inline block has no RET, so
 `sailBlock` restate a model theorem over those relations with its leakage claim
 (`SailCT`, `SailBlockCT`), the form `Rind/AssemblyAxiom.lean` requires of every
 AArch64 routine it binds. The `aapcs64_call` rules for the
-one-pass short AES-GCM routines, the eight-way AES-192-GCM kernels and
-ChaCha20-Poly1305 read these runs, and the generated `ct_compare_bytes` axiom
+one-pass short AES-GCM routines and ChaCha20-Poly1305 read these runs, and the generated `ct_compare_bytes` axiom
 comes from them.
 
 ### Calls over release words
 
 The rules for the AES instructions' blocks, key schedules, CTR and CBC, Argon2's
 compressors, the 16-byte comparison, the P-256 and P-384 mixed additions, P-521's
-comb row select, ML-DSA's inner products, RSA's Montgomery product, both GHASHes,
-SHA-1 and SHA-256 name neither RindIsa nor VG. Such a call is `CallDesc.call`, or
-`CallDesc.callUsize` for the comparison, which returns a register. Its trusted
-statement is:
+comb row select, ML-DSA's inner products, RSA's Montgomery product and
+`R² mod n`, the eight-way AES-192-GCM kernels, both GHASHes, SHA-1 and SHA-256
+name neither RindIsa nor VG. Such a call is `CallDesc.call`, `CallDesc.callUsize`
+for the comparison, which returns a register, or `CallDesc.callWith` for the
+AES-192-GCM kernels and `R² mod n`. Its trusted statement is:
 
 - the Rust computation and its `CallDesc`, which `admin/assembly-wrapper-bindings`
   writes from the Rust;
 - the release build's words, as data, in `Rind/Aarch64/Release/`;
 - [Machine.lean](../Rind/Aarch64/Machine.lean), what a linker makes of those words
-  and what running them on Arm's machine is;
+  and what running them is on our Lean model, generated from Sail's Arm
+  specification;
 - [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean), what holds at entry, what the code
-  must keep and how Rust reads the result.
+  must keep and how Rust reads the result;
+- for `callWith`, [Aapcs64Result.lean](../Rind/Aarch64/Aapcs64Result.lean), which
+  adds an integer the code returns, a buffer that Rust drops, as `R² mod n`'s
+  scratch, and a pointer that Rust passes twice, as the kernels' blocks. The
+  integer has the width that the routine's Rust declaration gives it, so no rule
+  can read the bits AAPCS64 leaves unspecified.
 
 `admin/aarch64-words` writes the words from the listing that `admin/prove` extracts
 from the release objects, and `admin/prove lean` fails if a file differs from the
@@ -406,6 +412,10 @@ compare the proof's program with the release words (`release_words`), and
 states omit.
 [Aapcs64Possible.lean](../Rind/Aarch64/Aapcs64Possible.lean) links any code with its
 callees and statics, so every description has an entry state and a result.
+[Aapcs64ResultProof.lean](../Rind/Aarch64/Aapcs64ResultProof.lean) does both for
+`callWith`, and proves that with nothing added it is `call`.
+[VgRelease.lean](../Rind/Aarch64/VgRelease.lean) carries the contract of a function VG
+proved onto its release words.
 
 [SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
 contracts are not vacuous: `linked` is an image of the given objects, and

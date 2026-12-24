@@ -39,6 +39,7 @@ FAMILIES = {
     "Argon2": ("Argon2 compressors", ["argon2::sha3", "argon2::neon"]),
     "GhashNeon": ("NEON GHASH", ["ghash_neon_armv8::gcm_init_neon", "ghash_neon_armv8::gcm_ghash_neon"]),
     "GhashPmull": ("PMULL GHASH", ["ghash_pmull::gcm_init_pmull", "ghash_pmull::gcm_ghash_pmull"]),
+    "AesGcm": ("eight-way AES-192-GCM kernels", [f"aes_gcm::aesv8_gcm_8x_{direction}_192" for direction in ("enc", "dec")]),
     "VgRsa": ("RSA `R² mod n`", ["vg::vg_rsa_public_precompute::vg_rsa_public_precompute"]),
 }
 # Routines with no RindIsa program, and the symbol, path and size of each static they name.

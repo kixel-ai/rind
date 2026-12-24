@@ -92,7 +92,8 @@ structure KernelPre (s : S) (n : Nat) (nonce : BitVec 96) (c : Nat) (k : Nat →
 /-- What the routine ensures: each block XORed with its keystream block,
 the tag the GHASH of the ciphertext from `tag`, the counter block advanced
 by `n`; memory but the blocks, the tag, the counter block, and the frame
-unchanged; and the registers AAPCS64 makes the callee save, with `x29`. -/
+unchanged; and the registers AAPCS64 makes the callee save, with `x29`, and
+DIT. -/
 structure KernelPost (enc : Bool) (s s' : S) (n : Nat) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128)
     (H tag : BitVec 128) : Prop where
   out : ∀ i < n, s'.vg.mem.read (s.vg.gpr .x0 + BitVec.ofNat 64 (16 * i)) 16 =
@@ -104,6 +105,7 @@ structure KernelPost (enc : Bool) (s s' : S) (n : Nat) (nonce : BitVec 96) (c : 
     ¬ (frameR s).Contains a 1 → s'.vg.mem a = s.vg.mem a
   abi : VG.AArch64.abiPreserved s.vg s'.vg
   x29 : s'.x29 = s.x29
+  dit : s'.vg.dit = s.vg.dit
 
 theorem encProg_eq : AesGcm8x192.encProg = kernelProg true := rfl
 theorem decProg_eq : AesGcm8x192.decProg = kernelProg false := rfl
@@ -290,7 +292,7 @@ theorem kernel_ok (enc : Bool) {s : S} {n : Nat} {nonce : BitVec 96} {c : Nat} {
     show InRegions (s3.vg.rd ++ s3.vg.wr) _ 64
     rw [rd3, wr3]
     exact inRegions_append ⟨frameR s, by simp [h.wr], by simp [frameR, Region.Contains]⟩
-  obtain ⟨s6, t6, e6, mem6, rest6, sp6, -, gp6, -, x296⟩ := leave_ok s5 hsp5 hfr5
+  obtain ⟨s6, t6, e6, mem6, rest6, sp6, -, gp6, o6, x296⟩ := leave_ok s5 hsp5 hfr5
   have hz : I.eval (.vg (.zero .x .x1)) s = some false := by
     show VG.AArch64.eval (.zero .x .x1) s.vg = some false
     simp only [VG.AArch64.eval, read_x, h.bits, Option.some.injEq, beq_eq_false_iff_ne, ne_eq]
@@ -327,7 +329,7 @@ theorem kernel_ok (enc : Bool) {s : S} {n : Nat} {nonce : BitVec 96} {c : Nat} {
       read_storeBlocks_far _ _ _ _ (by omega) _ _ fun b hb' => by
         rw [p1, add_ofNat]; have := d.frameBuf (8 * j + b) (by omega); omega, mem1, me]
     exact stack_read _ _ _ _ hj
-  refine ⟨fun i hi => ?_, ?_, ?_, fun a hab hax hai haf => ?_, ⟨fun r hr => ?_, ?_, fun r hr => ?_⟩, ?_⟩
+  refine ⟨fun i hi => ?_, ?_, ?_, fun a hab hax hai haf => ?_, ⟨fun r hr => ?_, ?_, fun r hr => ?_⟩, ?_, ?_⟩
   · rw [mem6, mem5]
     show (((storeBlocks s3.vg.mem (s3.vg.gpr .x2) _ m).write (s3.vg.gpr .x16) 16 _).write (s3.vg.gpr .x3) 16 _).read _ 16 = _
     rw [read_write_far _ _ _ _ _ _ fun q hq => by rw [x33, add_ofNat]; exact d.bufXi _ (by omega),
@@ -377,6 +379,7 @@ theorem kernel_ok (enc : Bool) {s : S} {n : Nat} {nonce : BitVec 96} {c : Nat} {
         ⟨4, by omega, rfl⟩, ⟨5, by omega, rfl⟩, ⟨6, by omega, rfl⟩, ⟨7, by omega, rfl⟩]
     rw [rest6 j hj, frm j hj, low64]
   · rw [x296, fr5.x29, fr3.x29, F.frame.x29, fr1.x29, x29e]
+  · exact congrArg (·.1) (o6.trans (fr5.others.trans (fr3.others.trans (F.frame.others.trans (fr1.others.trans oe)))))
 
 /-! ## The precondition holds of some state -/
 

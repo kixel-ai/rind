@@ -22,15 +22,16 @@ import all ArmPilot.TransferWords
 import all ArmPilot.Vector
 import all ArmPilot.VectorWords
 import Rind.Aarch64.Aapcs64Possible
+import Rind.Aarch64.Aapcs64ResultProof
 import Rind.Aarch64.CallBoundary
 import all Rind.Aarch64.Abi
 import all Rind.Aarch64.AesBlock
 import all Rind.Aarch64.AesCbc
 import all Rind.Aarch64.AesCtr8
+import Rind.Aarch64.AesGcm192
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
 import all Rind.Aarch64.AesGcm8x192Sail
-import all Rind.Aarch64.AesGcm8x192Witness
 import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.AesSail
 import all Rind.Aarch64.Argon2Sail
@@ -78,8 +79,6 @@ import all Rind.Aarch64.VpaesWitness
 
 -- Each calling rule names the theorem that its calls are possible, or has a
 -- line in `Rind.CallBoundary`'s `exemptions`.
-theorem rind.aarch64.gcm8x192.possible {α} {c : ArmPilot.Routine.SailCall α} (h : rind.aarch64.AesGcmLinked c) :
-    rind.abi.Possible c := ⟨linked_entry h, fun s u _ _ => linked_output h s u⟩
 theorem rind.aarch64.vpaes.possible {α} {c : ArmPilot.Routine.CallsCall α} (h : rind.aarch64.VpaesLinked c) :
     rind.abi.Possible c := by
   refine ⟨(linked_entry h).imp fun s entry => ⟨entry, ?_⟩, fun s u _ _ => linked_output h s u⟩
@@ -98,6 +97,8 @@ theorem rind.aarch64.pointSelect_possible {α} {c : rind.aarch64.aapcs64.Call α
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.aes_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.AesLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
+theorem rind.aarch64.aesGcm_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.AesGcmLinked c) :
+    rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible_with
 theorem rind.aarch64.ghashNeon_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.GhashNeonLinked c) :
     rind.abi.Possible c := by cases h <;> exact rind.aarch64.aapcs64.CallDesc.possible _
 theorem rind.aarch64.ghashPmull_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : rind.aarch64.GhashPmullLinked c) :
@@ -120,7 +121,7 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp256 using rind.aarch64.VgP256Linked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vgp384 using rind.aarch64.VgP384Linked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
-#check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.gcm8x192.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.aesGcm_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
 #check_spec_boundary rind.aarch64.aapcs64_call.argon2 using rind.aarch64.argon2_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
@@ -156,8 +157,6 @@ theorem rind.aarch64.sha1_possible {α} {c : rind.aarch64.aapcs64.Call α} (h : 
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct
 #check_spec_boundary rind.aarch64.gcm8x192.dec_correct
 #check_spec_boundary rind.aarch64.gcm8x192.sail
-#check_spec_boundary rind.aarch64.gcm8x192.linked_entry
-#check_spec_boundary rind.aarch64.gcm8x192.linked_output
 #check_spec_boundary rind.aarch64.gcmShort.correct
 #check_spec_boundary rind.aarch64.gcmShort.constant_time
 #check_spec_boundary rind.aarch64.gcmShort.sail
@@ -309,6 +308,13 @@ timed cbcDec128 release.aes_cbc.aes128_cbc_decrypt_asm (CbcEntry 10) [0, 1, 2, 3
 timed cbcDec192 release.aes_cbc.aes192_cbc_decrypt_asm (CbcEntry 12) [0, 1, 2, 3] (cbc_sail true (by simp))
 timed cbcDec256 release.aes_cbc.aes256_cbc_decrypt_asm (CbcEntry 14) [0, 1, 2, 3] (cbc_sail true (by simp))
 end aesBlock
+-- The blocks, keys, table, counter and tag may differ, but not how many blocks there are.
+theorem gcm8x192.enc_timing : release.aes_gcm.aesv8_gcm_8x_enc_192.ConstantTime
+    (Described fun s => ∃ x : Input, KernelPre s x.n x.nonce x.c x.k x.H x.tag) (Public [0, 1, 2, 3, 4, 5, 6]) :=
+  masked_constant_time _ (sail true) enc_released
+theorem gcm8x192.dec_timing : release.aes_gcm.aesv8_gcm_8x_dec_192.ConstantTime
+    (Described fun s => ∃ x : Input, KernelPre s x.n x.nonce x.c x.k x.H x.tag) (Public [0, 1, 2, 3, 4, 5, 6]) :=
+  masked_constant_time _ (sail false) dec_released
 open rind.argon2.low.generic.argon2 in
 abbrev argon2.Blocks := Argon2Block × Argon2Block × Option Argon2Block
 theorem argon2.sha3_constant_time : release.argon2.sha3.ConstantTime
@@ -346,11 +352,12 @@ meta def timings : List Lean.Name :=
    ``sha256Scalar.sail_constant_time, ``sha256x4.sail_constant_time, ``sha1.nohw_timing,
    ``sha1.hw_timing, ``argon2.sha3_constant_time, ``argon2.neon_constant_time, ``mix.p256_constant_time,
    ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time,
-   ``ghashNeon.init_timing, ``ghashNeon.timing, ``ghashPmull.init_timing, ``ghashPmull.timing]
+   ``ghashNeon.init_timing, ``ghashNeon.timing, ``ghashPmull.init_timing, ``ghashPmull.timing,
+   ``gcm8x192.enc_timing, ``gcm8x192.dec_timing]
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked
-    [(``aapcs64.CallDesc.call, ``Code.ConstantTime, 0), (``aapcs64.CallDesc.callUsize, ``Code.ConstantTime, 0)] claims
+    ([``aapcs64.CallDesc.call, ``aapcs64.CallDesc.callUsize, ``aapcs64.CallDesc.callWith].map (·, ``Code.ConstantTime, 0)) claims
 
 run_cmd checkCalls timings
 
@@ -373,5 +380,5 @@ end rind.aarch64
 open rind.aarch64 in
 run_cmd do
   let deps ← Lean.Elab.Command.liftCoreM <| rind.checkSpecBoundary ``aapcs64_call.mldsa {}
-  for other in [``compare16Call, ``chacha20_init_call, ``gcm8x192.invocation] do
+  for other in [``compare16Call, ``chacha20_init_call, ``gcm192EncCall] do
     if deps.contains other then throwError "ML-DSA depends on unrelated binding {other}"

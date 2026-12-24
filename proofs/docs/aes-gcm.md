@@ -152,7 +152,8 @@ bit 63, as Android's heap tags do, runs the four-way kernels, so the proofs
 cover either branch. With an AES-192 key, `stitched` runs rind's copies of
 aws-lc's eight-way kernels on cores with SHA3, whose tables have
 `eight_way`, and `Rind/Aarch64/AesGcm192.lean` applies `aapcs64_call.aesgcm` to
-their runs on Arm's Sail model, which `Rind/Aarch64/AesGcm8x192Sail.lean`
+their release words' runs on our Lean model generated from Sail's Arm
+specification, which `Rind/Aarch64/AesGcm8x192Sail.lean`
 lifts from `Rind/Aarch64/AesGcm8x192Kernel.lean`'s `kernel_ok`, obtaining the
 wrapper contracts in the same vocabulary, AES-192 stated as s2n-bignum states the others
 (`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs

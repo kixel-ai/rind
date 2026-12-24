@@ -375,6 +375,29 @@ class CallDescTests(unittest.TestCase):
              "fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {\n            if blocks.is_empty() { return; }"),
         ])
 
+    def test_pointer_passed_twice(self):
+        """A copy is written exactly where the call passes one buffer's pointer again."""
+        check = self.family("aes_gcm", ("aes_gcm",), lambda described: described["AesGcm"][0])
+        call = "$asm(inout, len * 128, inout, tag, ivec, keys, htable)"
+        check("aes_gcm", "gcm192Enc", refused=[
+            # A buffer to write needs a pointer that may write, and every buffer a register.
+            (call, "$asm(inout, len * 128, tag, tag, ivec, keys, htable)"),
+            (call, "$asm(inout, len * 128, inout, tag, tag, keys, htable)"),
+            (call, "$asm(inout, len * 128, inout.add(1), tag, ivec, keys, htable)"),
+            (call, "$asm(inout, len, inout, tag, ivec, keys, htable, inout)"),
+            ("(blocks.as_mut_ptr(), blocks.len())", "(tag.as_mut_ptr(), blocks.len())"),
+            ("output: *mut [u8; 16],", "output: *mut [u8; 32],"),
+            # Rust drops what the kernel returns.
+            (call + ");", call + ")"),
+            (") -> usize {", ") -> bool {"),
+            ("            blocks: &mut [[u8; 16]],", "            blocks: &[[u8; 16]],"),
+            # The bits in fewer than 2^57 blocks fit a register, but not in twice as many bits.
+            (call, "$asm(inout, len * 256, inout, tag, ivec, keys, htable)"),
+        ], changed=[
+            (call, "$asm(inout, len * 64, inout, tag, ivec, keys, htable)", "(1, .imm (BitVec.ofNat 64 (blocks.length * 64)))"),
+            (call, "$asm(inout, len * 128, inout, ivec, tag, keys, htable)", "(3, .refMut (bytes ivec))"),
+        ])
+
     def test_inline_block(self):
         self.inline("x86_64", "mldsa_pointwise", "l1Call", refused=[
             # A description lets the code change zmm0-15 all together, and so zmm16-31.
