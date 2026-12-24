@@ -1964,7 +1964,7 @@ def signed_foundations(theorems, evidence, where):
         if name in AWAITING_HUMAN_REVIEW:
             continue
         if "foundations" not in evidence[name]:
-            fail(f"{where}: no replay has listed what {name} rests on; run admin/prove lean")
+            fail(f"{where}: no replay has listed what {name} rests on; run `just prove lean --changed`")
         found |= evidence[name]["foundations"]
     if missing := unsigned(found) | edited(found):
         fail(
