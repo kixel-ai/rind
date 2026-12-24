@@ -1,14 +1,16 @@
 import Rind.Armv7.Generated.Aes
 import Rind.Armv7.Generated.ChaCha20
+import Rind.Armv7.Generated.Poly1305
 open Lean Meta Aeneas Aeneas.Std
 open rind.armv7.aes (low.arm.ghash_armv4.NeonTable.mk low.arm.ghashv8_armx.GhashTable.mk)
+open rind.armv7.chacha20 (low.arm.poly1305_arm.Fe1305x2)
 
 /-! `admin/prove lean` checks this file: the axioms generated from HOL Light's
-ChaCha20 and GHASH theorems hold of the calls in `axiom_vectors.txt`, which the
+ChaCha20, GHASH, and Poly1305 theorems hold of the calls in `axiom_vectors.txt`, which the
 tests beside the Rust wrappers run the assembly on. It evaluates each axiom's
 own statement, taken from the environment: at a call's inputs every premise
 must be true, and so must the postcondition at the call's result, but not at
-that result with a bit flipped. An axiom that reads an input at the wrong
+that result with a bit flipped, in any word the theorem states of Poly1305's. An axiom that reads an input at the wrong
 offset or in the wrong order fails here. -/
 
 namespace rind.armv7.axiomVectors
@@ -54,10 +56,32 @@ def key (s : String) : BitVec 128 := ((pair s).val[0]!).bv ++ ((pair s).val[1]!)
 /-- The blocks' values, which the axiom takes equal to its loads of them. -/
 def loads (s : String) : List (BitVec 128) := (blockSlice s).val.map fun b => rind.simd.loadBytes b.val
 
+/-- The two-lane element whose twelve words `s` holds. -/
+def element (s : String) : low.arm.poly1305_arm.Fe1305x2 := ⟨array _ ((nums 4 s).map fun n => ⟨BitVec.ofNat _ n⟩)⟩
+def elements (s : String) : Std.Array low.arm.poly1305_arm.Fe1305x2 2#usize := array _ ((pieces 96 s).map element)
+def size (s : String) : Usize := ⟨BitVec.ofNat _ (nums 4 s).head!⟩
+
+/-- `neon2_blocks`' result: the element after, then the bytes left. -/
+def blocksResult (s : String) : Usize × low.arm.poly1305_arm.Fe1305x2 :=
+  let (e, left) := (String.ofList (s.toList.take 96), String.ofList (s.toList.drop 96))
+  (size left, element e)
+
 /-- `s` with its lowest-addressed bit flipped, which every field's axiom reads. -/
 def flipped (s : String) : String :=
   let d := digit (s.toList[1]!) ^^^ 1
   String.ofList (s.toList.set 1 (Nat.digitChar d))
+
+/-- `s` with the lowest bit of its 32-bit word `i` flipped. -/
+def flippedWord (s : String) (i : Nat) : String :=
+  String.ofList (s.toList.take (8 * i)) ++ flipped (String.ofList (s.toList.drop (8 * i)))
+
+/-- The wrong results the axiom `ax` must refuse, given the right one. -/
+def wrong (ax : Name) (ret : String) : List String :=
+  match ax with
+  | ``poly1305_square_spec_generated | ``poly1305_addmulmod_spec_generated => (List.range 10).map (flippedWord ret)
+  -- The live words and the bytes left, past the two words the routine leaves alone.
+  | ``poly1305_blocks_spec_generated => (List.range 10 ++ [12]).map (flippedWord ret)
+  | _ => [flipped ret]
 
 /-- Evaluates the closed decidable proposition `p`. -/
 unsafe def holds (p : Expr) : MetaM Bool := do
@@ -89,6 +113,15 @@ unsafe def check (ax : Name) (args : Array String) : MetaM Unit := do
       let table := if ax == ``gcm_ghash_v8_spec_generated then v8 else neon
       pure (fun t => [hex ``bytes16 (field 2), table (field 1) t, hex ``blockSlice (field 3),
         hex ``key (field 0), hex ``loads (field 3)], fun s _ => hex ``bytes16 s)
+    -- The element `square` overwrites starts as something else.
+    | ``poly1305_square_spec_generated, 2 =>
+      pure (fun _ => [hex ``element (flipped (field 1)), hex ``element (field 0)], fun s _ => hex ``element s)
+    | ``poly1305_addmulmod_spec_generated, 4 =>
+      pure (fun _ => [hex ``element (field 0), hex ``element (field 1), hex ``element (field 2)],
+        fun s _ => hex ``element s)
+    | ``poly1305_blocks_spec_generated, 5 =>
+      pure (fun _ => [hex ``element (field 0), hex ``elements (field 1), hex ``byteSlice (field 2),
+        hex ``size (field 3)], fun s _ => hex ``blocksResult s)
     | _, n => throwError "{ax} takes {n} fields"
   let rec go (type : Expr) (values : List Expr) (token : Expr) : MetaM Unit := do
     match type with
@@ -109,7 +142,8 @@ unsafe def check (ax : Name) (args : Array String) : MetaM Unit := do
       unless type.getAppFn.isConstOf ``Aeneas.Std.WP.spec do throwError "{ax} concludes {type}"
       let ret := args.back!
       unless ← holds (post.beta #[result ret token]) do throwError "{ax}: false at {args}"
-      if ← holds (post.beta #[result (flipped ret) token]) then throwError "{ax}: true at a wrong result"
+      for bad in wrong ax ret do
+        if ← holds (post.beta #[result bad token]) then throwError "{ax}: true at the wrong result {bad}"
   let v8 := ax == ``gcm_init_v8_spec_generated || ax == ``gcm_ghash_v8_spec_generated
   let token := mkConst (if v8 then ``low.arm.cpu.HaveCryptoExt else ``low.arm.cpu.HaveNeon)
   withLocalDeclD `token token fun t => do go (← getConstInfo ax).type (values t) t
@@ -126,7 +160,8 @@ run_meta do
     checked := checked.insert ax ((checked.find? ax).getD 0 + 1)
   -- No axiom goes without a call.
   for ax in [``chacha_nohw_spec_generated, ``chacha_neon_spec_generated, ``gcm_init_neon_spec_generated,
-      ``gcm_ghash_neon_spec_generated, ``gcm_init_v8_spec_generated, ``gcm_ghash_v8_spec_generated] do
+      ``gcm_ghash_neon_spec_generated, ``gcm_init_v8_spec_generated, ``gcm_ghash_v8_spec_generated,
+      ``poly1305_square_spec_generated, ``poly1305_addmulmod_spec_generated, ``poly1305_blocks_spec_generated] do
     unless checked.contains ax do throwError "no call of {ax}"
   logInfo m!"{checked.toList}"
 

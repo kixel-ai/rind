@@ -4046,6 +4046,9 @@ def rind_theorems(arch):
         if not re.fullmatch(rf"{arch}/[A-Za-z0-9_]+\.ml", proof):
             raise Untranslatable(f"{entry['name']}: invalid rind proof path {proof}")
         proofs.setdefault(proof, set()).update(entry[k] for k in ("theorem", "core") if k in entry)
+        # The definitions the translator unfolds, each the theorem that
+        # `new_definition` returns under the constant's name.
+        proofs[proof].update(entry.get("unfold", []))
     return proofs
 
 

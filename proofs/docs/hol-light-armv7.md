@@ -68,9 +68,12 @@
   unconsumed suffix and both accumulators' outstanding powers of the key.
   The proof covers the empty message, partial blocks, and updates spanning
   multiple one-MiB assembly calls, the translated one-MiB cap and
-  consumed-byte subtraction in `blocks` included. `Rind/Armv7/Axioms.lean`
-  checks its dependencies on the squaring, in-place add-multiply and
-  `neon2_blocks` contracts, which state only the assembly calls.
+  consumed-byte subtraction in `blocks` included.
+  `admin/hol-axioms-armv7` generates an axiom from each `_CORRECT` theorem
+  about the wrappers `square`, `addmulmod` and `neon2_blocks`, and
+  `Rind/Armv7/Poly1305Asm.lean` proves their contracts modulo the prime from
+  them. `Rind/Armv7/Axioms.lean` checks that `mac_spec` depends on those three
+  axioms, which state only the assembly calls.
 - `armv7/sha1_armv4.ml` proves that each of aws-lc's three routines,
   `sha1_block_data_order_hw`, `_neon`, and `_nohw`, stores the FIPS 180-4
   compression of one or more blocks from an arbitrary chaining state.

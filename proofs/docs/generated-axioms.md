@@ -58,14 +58,28 @@ pointer's offset plus the read's, and must stay in the range the wrapper
 borrowed; `admin/test-hol-axioms` moves both ranges and checks that the words
 the axiom names move with them.
 
-`rind/src/low/arm/axiom_vectors.txt` holds calls of the ChaCha20 and GHASH
-wrappers with nonzero keys, counters, nonces, and accumulators, and the
+Poly1305's wrappers pass elements of two interleaved lanes, each of five
+26-bit digits in 32-bit words. An entry's `unfold` lists the definitions that
+state this, `poly1305_memory` and `poly1305_pair32`, which HOL Light prints
+beside the theorem, so the axiom's words come from the definitions rather than
+from a rule here. `Rind/Armv7/Poly1305Hol.lean` transliterates the digits'
+arithmetic, and proves in Lean that it computes in the field, with digits below
+`2 ^ 27`, which HOL Light's `POLY1305_ADDMUL26` and `POLY1305_RUN_FIELD` prove
+too. `square` and `addmulmod` call one routine, whose theorem keeps no two of
+its four pointers apart. `square` passes its input as both factors and
+`addmulmod` writes over its first input; `aliases` in the manifest lists each,
+the translator checks them against the Rust, and a premise that kept the two
+apart would fail the run. `neon2_blocks` takes a length of its own, so its
+axiom requires that the slice holds that many bytes, fewer than `2 ^ 32`.
+
+`rind/src/low/arm/axiom_vectors.txt` holds calls of the ChaCha20, GHASH, and
+Poly1305 wrappers with nonzero keys, counters, nonces, and accumulators, and the
 results an independent implementation gives. The tests beside the wrappers
 run the assembly on them, as `just armv7` does.
 `admin/test-hol-axioms-armv7.lean`, which `admin/prove lean` checks, takes
 each axiom's own statement at the same calls and evaluates it: every premise
 and the postcondition must be true, and the postcondition false of a result
-with one bit flipped.
+with one bit flipped, for Poly1305 in each word it states.
 
 The x86_64 and AArch64 rules rely on the following.
 
