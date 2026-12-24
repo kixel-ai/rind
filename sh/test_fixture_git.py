@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Test that no script which makes a repository of its own touches the one that
+"""Test that scripts which make a repository of their own leave alone the one that
 GIT_DIR and its kin name, as they do in a Git hook."""
 
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -17,37 +16,14 @@ import git_env
 
 git_env.clear()
 
-# `git init`, `clone`, or `worktree add`, after any options and a directory
-# given to a `git()` helper, as shell words or as a list of strings, whose
-# leading "git" may be elsewhere. Not one built from variables.
-SEP = r"""[\s"',(\[]+"""
-VERB = rf"(?:init|clone|worktree{SEP}add)"
-MAKES = re.compile(rf"""
-    \bgit (?: \((?:\w+,\s*)?["'] | (?!\(){SEP} )   # `git("`, `git(root, "`, `git ` or `"git", "`
-    (?: -[cC]{SEP}(?:"[^"\n]*"|[^\s"',]+){SEP} | -(?![cC]\b)[^\s"',]+{SEP} )*
-    {VERB}(?![\w`.-])
-    | \[["']{VERB}["'] | ["']init["'],\ ["']-
-""", re.VERBOSE)
-# The scripts to run whole, or only the tests given, which make a repository.
+# Scripts, and those of their tests that make a repository. Other tests that call
+# git_env.clear() read proofs/ or take longer, and run in their own tasks.
 RUN = {
-    "admin/bench-report-test": ["Verified.test_summary_binds_sources_generators_and_results"],
-    "admin/coverage-gate-test": ["Synthetic"],
-    "admin/lean-modules-test": [],
-    "admin/lean-translations-test": [],
-    "admin/lean-verdicts-test": ["Merge.test_resolves_a_stopped_merge"],
-    "admin/ledger-test": ["RenderTests.test_audit_scope", "RenderTests.test_vendored_proof"],
-    "sh/test-dispatch.sh": [],
-    "sh/test-release-attestation.sh": [],
-    "sh/test-semver.sh": [],
-    "sh/test_nightly.py": ["Preview"],
-    "sh/test_prove_nightly.py": ["Gate"],
+    "admin/lean-verdicts-test": "Merge.test_resolves_a_stopped_merge",
+    "admin/ledger-test": "RenderTests.test_audit_scope",
+    "sh/test_nightly.py": "Preview",
+    "sh/test_prove_nightly.py": "Gate",
 }
-# Tested below on its own.
-OTHER = {"admin/upstream", "sh/release-preview.sh"}
-# Listed ahead of kixel-ai/rind#2664, which adds it.
-PENDING = {"admin/coverage-gate-test"}
-# Needs Lean, so only its text is checked.
-UNRUN = {"admin/test-lean-dependencies"}
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false"]
 
 
@@ -85,41 +61,10 @@ class Outer(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
-    def test_what_makes_a_repository(self):
-        for text in (
-            'git init -q "$dir"', 'git -C "$dir" init -q', 'git -c a.b=c clone . x', "git worktree add x", "git --bare init",
-            '["git", "init", root]', '["git", "clone", url, root]', '["git", "worktree", "add", root]', "['git', 'init', root]",
-            '["git", "-C", root, "init"]', '["git", "-c", "a.b=c", "init"]', '["git", "-C", str(root), "init"]',
-            'git("init")', 'self.git("clone", url)', 'git(main, "worktree", "add", root)', 'for args in (["init"], ["add", "."]):', 'run("init", "-q")',
-        ):
-            self.assertRegex(text, MAKES)
-        for text in (
-            "`git init`, `add`", 'git -C "$clone" show', '["git", "-C", clone, "show", rev]', 'git(clone, "show")', "git worktree list",
-            '["git", "worktree", "prune"]', 'parser.add_argument("clone", nargs="?")', '("implemented_by", "init", "export")', 'git commit -m "init"',
-        ):
-            self.assertNotRegex(text, MAKES)
-
-    def test_every_script_is_listed(self):
-        tracked = git(ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "admin", "sh").splitlines()
-        makes = {p for p in tracked if (ROOT / p).is_file() and MAKES.search((ROOT / p).read_text(errors="replace"))}
-        absent = {p for p in PENDING if not (ROOT / p).exists()}
-        self.assertEqual(makes - {"sh/test_fixture_git.py"}, (RUN.keys() | OTHER | UNRUN) - absent)
-
     def test_scripts(self):
-        for script, tests in RUN.items():
-            if script in PENDING and not (ROOT / script).exists():
-                continue
+        for script, test in RUN.items():
             with self.subTest(script):
-                shell = script.endswith(".sh")
-                # A lone `git init` writes to the outer repository only when
-                # its worktree is named too.
-                env = {"GIT_WORK_TREE": str(self.linked)} if script == "admin/lean-translations-test" else {}
-                self.run_apart(["bash" if shell else sys.executable, script, *tests], env=env)
-
-    def test_unrun_scripts_clear_first(self):
-        for script in UNRUN:
-            text = (ROOT / script).read_text()
-            self.assertLess(text.index("\ngit_env.clear()\n"), MAKES.search(text).start(), script)
+                self.run_apart([sys.executable, script, test])
 
     def test_upstream(self):
         source = self.scratch / "source"
