@@ -35,7 +35,7 @@ if [[ $mode == --clean ]]; then
         rm -f -- "$path"
     done
 
-    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512,Sha256x8Ops}/{Funs,Types}.lean; do
+    for path in proofs/Rind/{Argon2,Argon2Avx2,Argon2Neon,Argon2Ssse3,Argon2Avx512,Sha256x8Ops}/{Funs,Types}.lean; do
         [[ -f $path && ! -L $path ]] || continue
         git check-ignore --quiet -- "$path" || continue
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
@@ -52,7 +52,6 @@ Rind.X86_64.* Rind.Aarch64
 Rind.X86_64.* Rind.Armv7
 Rind.X86_64.* Rind.Mcu
 Rind.X86_64.* Rind.Portable
-Rind.X86_64.* Rind.Argon2
 Rind.Portable.Bignum Rind.Armv7.Bignum
 Rind.Portable.Bignum Rind.Mcu.Bignum
 Rind.Armv7.Nist.Wide Rind.Armv7.Nist.P384.Wide

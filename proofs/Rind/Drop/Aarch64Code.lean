@@ -141,8 +141,8 @@ def restore3 : List Nat := [0xa9424ff4, 0xf9400bf5, 0xa8c37bfd]
 /-- Frees the `size` bytes at `x0`, at `al`. -/
 def dealloc (size al : Nat) : List Item := [len size, align al, .call deallocName]
 
-/-- The drop of an Argon2 secret or a PKCS#8 document: what its own drop left,
-which is nothing, is freed again. -/
+/-- The drop of a PKCS#8 document: what its own drop left, which is nothing, is
+freed again. -/
 def boxedBytes (entry ty : String) : Fun := .of ("drop_" ++ entry)
   [save, [.call ("<" ++ ty ++ " as core::ops::drop::Drop>::drop"), ldr 0 19 0, cbz 0 7, ldr 1 19 8, cbz 1 5, align 1],
    restore, [.tail deallocName], restore, [ret]]
@@ -266,7 +266,7 @@ def nested : List String := ["rsa_decrypting_key", "rsa_key_pair"]
 /-- Entries that free heap blocks, and the stack each uses. -/
 def freeing : List (String × Nat) :=
   [("aead_key", 32), ("gcm_key", 32), ("hpke_recipient", 64), ("hpke_sender", 64),
-   ("argon2_secret", 80), ("pkcs8", 80),
+   ("pkcs8", 80),
    ("ml_dsa_key_pair_44", 80), ("ml_dsa_key_pair_65", 80), ("ml_dsa_key_pair_87", 80),
    ("boxed_ml_dsa_44", 80), ("boxed_ml_dsa_65", 80), ("boxed_ml_dsa_87", 80), ("boxed_rsa_key_pair", 64),
    ("kem_encapsulation_key_512", 32), ("kem_encapsulation_key_768", 32), ("kem_encapsulation_key_1024", 32),
@@ -492,9 +492,7 @@ def code : List Fun :=
    cipher "rind::aead::gcm::Key" 528,
    cipher "rind::high::hpke::Recipient" 720,
    cipher "rind::high::hpke::Sender" 720,
-   boxedBytes "argon2_secret" "rind::high::argon2::Secret",
    boxedBytes "pkcs8" "rind::high::signature::Pkcs8",
-   bytesDrop "rind::high::argon2::Secret",
    bytesDrop "rind::high::signature::Pkcs8",
    freeExpansion "44" 1376,
    freeExpansion "65" 2016,

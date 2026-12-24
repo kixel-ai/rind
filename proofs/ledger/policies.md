@@ -4,14 +4,6 @@
 
 Which inputs Rind's APIs accept, where Rind chooses and no standard says, with the source of each limit. Each covers the copies `admin/prove` makes of it for other targets. A policy grounds nothing: a definition it uses that awaits grounding still keeps a theorem at `?`, and a ✓ also needs the policy [signed](reviews.md).
 
-## `Rind.Argon2.Api:Rind.Argon2.ValidLengths`
-
-The shortest salt Argon2id takes, in [`Rind.Argon2.Api`](../Rind/Argon2/Api.lean). RFC 9106 only recommends a salt's length, so refusing a short one is the API's choice. Its own limits, `RfcLengths`, are listed as specs awaiting grounding with `Rind.Argon2.Spec`.
-
-| Limit | Source | Read at |
-|---|---|---|
-| A salt has at least eight bytes | rind, `check_lengths` in rind/src/high/argon2.rs, as the `argon2` crate's `MIN_SALT_LEN` has it | argon2 0.6.0 |
-
 ## `Rind.X86_64.MlKemDecapKey:rind.x86_64.MlKemDecapKey.Accepted`
 
 The encoded ML-KEM decapsulation keys that load, in [`Rind.X86_64.MlKemDecapKey`](../Rind/X86_64/MlKemDecapKey.lean). FIPS 203 checks a decapsulation key's length and hash alone, so running the modulus checks is the API's choice. Both are `Rind.SymCrypt.MlKem`'s `Encaps.KeyCheck`, the secret vector's on the key's first `384 k + 32` bytes, of which it reads only the vector.

@@ -109,8 +109,6 @@ axiom aapcs64_call.aesgcm {α} {c : ArmPilot.Routine.SailCall α} :
     AesGcmLinked c → abi.Sound c
 axiom aapcs64_call.aesgcmshort {α} {c : ArmPilot.Routine.SailCall α} :
     AesGcmShortLinked c → abi.Sound c
-axiom aapcs64_call.argon2 {α} {c : ArmPilot.Routine.SailCall α} :
-    Argon2Linked c → abi.Sound c
 axiom aapcs64_call.ghashneon {α} {c : ArmPilot.Routine.SailCall α} :
     GhashNeonLinked c → abi.Sound c
 axiom aapcs64_call.ghashpmull {α} {c : ArmPilot.Routine.SailCall α} :

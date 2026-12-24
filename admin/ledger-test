@@ -239,7 +239,7 @@ class RenderTests(unittest.TestCase):
         for name, source in {
             "thirdparty/s2n-bignum/RIND.md": "",
             "rind/build.rs": "fn main() {}\n",
-            "rind/src/high/argon2.rs": "// Phase 2\n",
+            "rind/src/high/pbkdf2.rs": "// Phase 2\n",
             "proofs/Test.lean": "/- sorry -/\naxiom exampleFact : True\n",
             LEDGER["X86_OBSERVER"]: "def observe := true\n",
             "proofs/Rind/Exec/HashSpec.lean": "def hash := true\n",
@@ -261,7 +261,7 @@ class RenderTests(unittest.TestCase):
         self.assertRegex(files, r"Lean: proofs[^\n]+Rind/Exec/Sha2Test\.lean")
         self.assertRegex(files, r"Lean: proofs[^\n]+Kraken/Compare\.lean")
         files = subprocess.check_output([*command, "files", "2"], text=True)
-        self.assertRegex(files, r"^2\t[^\t]+\t1\thand\trind/src/high/argon2\.rs\n$")
+        self.assertRegex(files, r"^2\t[^\t]+\t1\thand\trind/src/high/pbkdf2\.rs\n$")
 
     def test_vendored_proof(self):
         # Exercise Git discovery too: dropping the dependency from the scan
@@ -938,7 +938,7 @@ make! {
 
         # Armv7's is a copy `admin/prove` makes, so no committed file names it.
         self.assertEqual(modules("rind.armv7.md5_digest_api_spec", "rind.x86_64.md5_digest_api_spec"), ["Rind.Armv7.Md5", "Rind.X86_64.Md5"])
-        self.assertEqual(modules("Rind.Argon2.X86_64.derive_spec", "rind.x86_64.sha2.hkdf_fill"), ["Rind.X86_64.Argon2", "Rind.X86_64.Sha2Audit"])
+        self.assertEqual(modules("rind.x86_64.sha2.hkdf_fill"), ["Rind.X86_64.Sha2Audit"])
         # X86_64.AesCipher proves its twin, but is never copied to Armv7.
         self.assertEqual(modules("rind.armv7.aes_new"), ["Rind.Armv7.AesModes"])
         with self.assertRaisesRegex(ValueError, "nor a copy of one, proves rind.armv7.gone$"):

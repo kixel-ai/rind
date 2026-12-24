@@ -133,22 +133,22 @@ case $tier in
                     timeout 2h cargo test --locked -p rind -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m \
                     --lib --test it --test crosschecks_symmetric -- "${aes[@]}" "${chacha[@]}" \
                     prefers_chacha20_without_aes_hardware rtc::dtls
-                # Bitsliced AES, integer GHASH and SHA, scalar ChaCha and Argon2.
+                # Bitsliced AES, integer GHASH and SHA, and scalar ChaCha.
                 # The AES differential tests cover the same block routines
                 # as the long ECB, CBC and key-wrap ACVP vectors.
                 env RIND_CPU_DISABLE_ssse3=1 \
-                    "${core[@]}" "${aes[@]}" "${sha[@]}" "${chacha[@]}" rfc9106_vector \
+                    "${core[@]}" "${aes[@]}" "${sha[@]}" "${chacha[@]}" \
                     --skip mid::aes::tests::acvp_ecb --skip mid::aes_cbc::tests::acvp --skip mid::aes_kw::tests::acvp
 
                 # Diamond Rapids supplies AVX-512, IFMA and FP16 even on
                 # hosts without them, whose own run skips the tests comparing
-                # RSA's IFMA and Argon2's AVX-512 code with the portable code.
+                # RSA's IFMA code with the portable code.
                 # Deny AVX-512 for 256-bit VAES and the AVX-IFMA X25519 and
                 # Ed25519 paths.
                 dmr=(env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -dmr --")
                 "${dmr[@]}" "${core[@]}" "${aes[@]}" "${wide[@]}" \
                     public_op_bytes_checks_its_operands shake_128f \
-                    ::ifma_matches_rind argon2_avx512
+                    ::ifma_matches_rind
                 "${dmr[@]}" RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_avx512bw=1 \
                     "${core[@]}" "${aes[@]}" acvp_x25519 avx_ifma_matches_rind test_ed25519_verify ecdsa_generated_public_key
                 # Skylake-X has AVX-512 without VBMI2, so ML-KEM-1024 samples

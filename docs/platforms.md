@@ -321,7 +321,7 @@ this one faster there, so the cores below keep their exposure:
 
   Nothing repeats the second, so a change to code only it reached may add
   such a branch unseen: RSA's integers (`PosInt`), CRT, and padding checks,
-  ML-DSA's signing loop, ML-KEM's noise sampling, Argon2id, and the rest of
+  ML-DSA's signing loop, ML-KEM's noise sampling, and the rest of
   `rind::mid` and `rind::high`. Neither covers another compiler, `opt-level`,
   or LTO setting, nor 32-bit RISC-V, which has no conditional move either and
   is checked only in the 26-bit Poly1305

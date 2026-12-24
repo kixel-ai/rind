@@ -9,12 +9,6 @@ import all Rind.X86_64.AesGcmAvx512Asm
 import all Rind.X86_64.AesGcmAvx512Update
 import all Rind.X86_64.AffineProof
 import all Rind.X86_64.AffineTrace
-import all Rind.X86_64.Argon2Avx2Asm
-import all Rind.X86_64.Argon2Ssse3Asm
-import all Rind.X86_64.Argon2Avx512Asm
-import all Rind.X86_64.Argon2Avx2Correct
-import all Rind.X86_64.Argon2Ssse3Correct
-import all Rind.X86_64.Argon2Avx512Correct
 import all Rind.X86_64.ChaCha20Poly1305Asm
 import all Rind.X86_64.ChaCha20Poly1305Correct
 import all Rind.X86_64.ChaCha20Ssse3
@@ -87,7 +81,6 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20poly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgpoly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vghmac
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow using rind.x86_64.copyRow_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vaescbc
@@ -102,12 +95,6 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.affine.affine_correct
 #check_spec_boundary rind.x86_64.affine.affinex_correct
 #check_spec_boundary rind.x86_64.affine.constant_time
-#check_spec_boundary rind.x86_64.argon2avx2asm.constant_time
-#check_spec_boundary rind.x86_64.argon2ssse3asm.constant_time
-#check_spec_boundary rind.x86_64.argon2avx512asm.constant_time
-#check_spec_boundary rind.x86_64.argon2avx2asm.correct
-#check_spec_boundary rind.x86_64.argon2ssse3asm.correct
-#check_spec_boundary rind.x86_64.argon2avx512asm.correct
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.seal_avx2_constant_time
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.open_avx2_constant_time
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.seal_sse_constant_time

@@ -33,7 +33,6 @@ import all Rind.Aarch64.AesGcm8x192Sail
 import all Rind.Aarch64.AesGcm8x192Witness
 import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.AesSail
-import all Rind.Aarch64.Argon2Sail
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
 import all Rind.Aarch64.BignumModAddCt
@@ -88,9 +87,6 @@ theorem rind.aarch64.compare_possible {α} {c : ArmPilot.Routine.SailBlockCall �
 theorem rind.aarch64.rsamont_possible {α} {c : ArmPilot.Routine.MachineCall α} :
     rind.aarch64.RsaMontLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.aarch64.aapcs64.words_possible _).imp_right fun h s u _ _ => h s u
-theorem rind.aarch64.argon2_possible {α} {c : ArmPilot.Routine.SailCall α} :
-    rind.aarch64.Argon2Linked c → rind.abi.Possible c := by
-  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
 theorem rind.aarch64.mldsa_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
     rind.aarch64.MlDsaLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sailBlock_possible _).imp_right fun h s u _ _ => h s u
@@ -122,7 +118,6 @@ theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.gcm8x192.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
-#check_spec_boundary rind.aarch64.aapcs64_call.argon2 using rind.aarch64.argon2_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashpmull
@@ -193,7 +188,6 @@ theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
 #check_spec_boundary rind.aarch64.pointSelect.sail
 #check_spec_boundary rind.aarch64.mix.p256_sail
 #check_spec_boundary rind.aarch64.mix.p384_sail
-#check_spec_boundary rind.aarch64.argon2.sail
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_sail
@@ -295,14 +289,6 @@ timed cbcDec128 (cbcDec 10) (CbcEntry 10) [.x0, .x1, .x2, .x3] (cbc_sail true (b
 timed cbcDec192 (cbcDec 12) (CbcEntry 12) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
 timed cbcDec256 (cbcDec 14) (CbcEntry 14) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
 end aesBlock
-open rind.argon2.low.generic.argon2 in
-abbrev argon2.Blocks := Argon2Block × Argon2Block × Option Argon2Block
-theorem argon2.sha3_constant_time : ArmPilot.Routine.SailCT
-    (registered_sail_program% "rind::low::aarch64::argon2::sha3") (fun s => ∃ b : Blocks, Layout true b.1 b.2.1 b.2.2 s)
-    (pointers [.x0, .x1, .x2, .x3]) := aesBlock.timing _ [.x0, .x1, .x2, .x3] (argon2.sail true)
-theorem argon2.neon_constant_time : ArmPilot.Routine.SailCT
-    (registered_sail_program% "rind::low::aarch64::argon2::neon") (fun s => ∃ b : Blocks, Layout false b.1 b.2.1 b.2.2 s)
-    (pointers [.x0, .x1, .x2, .x3]) := aesBlock.timing _ [.x0, .x1, .x2, .x3] (argon2.sail false)
 
 -- The limbs, the compared bytes and the product's words may differ.
 theorem mix.pointers {p Pre} (h : ArmPilot.Routine.SailBlockCT p Pre Pub) :
@@ -331,7 +317,7 @@ meta def timings : List Lean.Name :=
    ``aesBlock.ctr192, ``aesBlock.ctr256, ``aesBlock.cbcEnc128, ``aesBlock.cbcEnc192, ``aesBlock.cbcEnc256,
    ``aesBlock.cbcDec128, ``aesBlock.cbcDec192, ``aesBlock.cbcDec256, ``sha256hw.sail_constant_time,
    ``sha256Scalar.sail_constant_time, ``sha256x4.sail_constant_time, ``sha1.nohw_constant_time,
-   ``sha1.hw_constant_time, ``argon2.sha3_constant_time, ``argon2.neon_constant_time, ``mix.p256_constant_time,
+   ``sha1.hw_constant_time, ``mix.p256_constant_time,
    ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time]
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=

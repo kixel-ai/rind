@@ -264,7 +264,7 @@ def armFree (n al : Nat) : List Item := join [[mov 0 19], dealloc n al]
 #guard !armFrees (armWipe 64 ++ armFree 64 8) (owns 8 [{ block with tags := [{ off := 0, k := 1, is := true }] }])
 end
 
-#guard ["aead_key", "gcm_key", "hpke_sender", "argon2_secret", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
+#guard ["aead_key", "gcm_key", "hpke_sender", "pkcs8", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
   "boxed_rsa_key_pair", "box_encapsulation_key_xwing", "box_decapsulation_key_xwing"].all fun e => armAgrees AArch64.code (e := e)
 #guard !armAgrees AArch64.code (e := "aead_key") (room := fun _ => 16)
 /-- The drop of an AEAD key, whose first byte's low bit is clear for AES-GCM. -/
@@ -459,7 +459,7 @@ def x86Free (n al : Nat) : List Op := layout n al ++ [.mov .rdi .rbx, .callGot d
 #guard !x86Frees (wipeAt .rbx 64 ++ x86Free 64 8) (owns 8 [{ block with tags := [{ off := 0, k := 1, is := true }] }])
 end
 
-#guard ["aead_key", "hpke_sender", "argon2_secret", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
+#guard ["aead_key", "hpke_sender", "pkcs8", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
   "boxed_rsa_key_pair", "box_encapsulation_key_xwing", "box_decapsulation_key_xwing"].all fun e => x86Edit e id
 /-- An AEAD key's drop with the instructions `a` replaced by `b`. -/
 def x86Aead (a : X86_64.Op) (b : List X86_64.Op) : Bool := x86Set "aead_key" a b (fn := (X86_64.dropOf "rind::aead::Inner" 0).name)

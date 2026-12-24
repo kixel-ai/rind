@@ -505,24 +505,6 @@ class CallDescTests(unittest.TestCase):
             (call, call.replace("x.as_ptr(), y.as_ptr()", "y.as_ptr(), x.as_ptr()"), "(.x1, .ref (bytes y)), (.x2, .ref (bytes x))"),
         ])
 
-    def test_argon2_functions(self):
-        """Wrappers that a macro writes for each kernel and output mode, over a newtype another module declares."""
-        check = self.family("argon2_arm", ("argon2", "../generic/argon2"), lambda described: described[0])
-        out = "out: &mut MaybeUninit<Argon2Block>"
-        for name in ("sha3Set", "sha3Xor", "neonXor"):
-            check("argon2", name)
-        check("argon2", "neonSet", refused=[
-            (out, "out: &mut Argon2Block"),
-            (out, "out: &MaybeUninit<Argon2Block>"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(x, out.as_mut_ptr(), y, 0)"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), x, y)"),
-            ("unsafe fn $set(", "fn $set("),
-            ("use crate::low::generic::argon2::", "use crate::low::generic::other::"),
-        ], changed=[
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), x, y, 1)", "(.x3, .imm 1)"),
-            ("$name(out.as_mut_ptr(), x, y, 0)", "$name(out.as_mut_ptr(), y, x, 0)", "(.x1, .ref (bytes y) 64)"),
-        ])
-
     def test_inline_table(self):
         check = self.table("x86_64")
         for name in ("keccakPermute", "permute4", "permute8", "absorb8", "digests4", "digests8", "deinterleave"):
@@ -636,7 +618,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
             affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
             arm_calls = {"Sha256": bindings["sha256"](), "Sha1": bindings["sha1_arm"](),
-                         "RsaMont": bindings["rsa_arm"](), "Argon2": bindings["argon2_arm"]()}
+                         "RsaMont": bindings["rsa_arm"]()}
             sha2_calls = bindings["sha2"]()
             rsa_calls = bindings["rsa"]()
             powers = bindings["power_calls"]((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())

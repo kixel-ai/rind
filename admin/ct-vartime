@@ -442,11 +442,11 @@ KERNELS = (
     "rind::mid::mlkem::Decoded<", "rind::mid::aes_kw::unwrap_blocks", "rind::mid::aes_kw::wrap_blocks",
     "rind::mid::aes::expand_",
 )
-# Those it does not: RSA's integers, buffers, wiping, and Argon2's memory load
-# the lengths they loop over from the structures that hold them, which the
+# Those it does not: RSA's integers, buffers, and wiping load the
+# lengths they loop over from the structures that hold them, which the
 # proof takes for secrets, as the rest of ML-KEM's keys do; and what is planted.
 NOT_KERNELS = re.compile(
-    r"rind::low::(posint|generic::(argon2|blockwise|zeroise)|vartime_planted)::"
+    r"rind::low::(posint|generic::(blockwise|zeroise)|vartime_planted)::"
     r"|rind::mid::mlkem::De\w+<(?!.*>::(decaps_rind|kpke_encrypt|reduced)$)"
 )
 

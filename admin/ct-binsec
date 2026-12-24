@@ -375,7 +375,7 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # ML-DSA-87 key generation. Only `ctgrind.yml`'s `opt-level = "z"` build
 # needs the rest: LLVM there loads ChaCha20's state with
 # `vbroadcastf128`, halves it with `vextractf128`, stores a lane of it with
-# `vextractps`, and permutes Argon2's rows with `vpermpd` from memory.
+# `vextractps`, and permutes rows with `vpermpd` from memory.
 # See UPSTREAM.md, "BINSEC cannot decode instructions `admin/ct-binsec` stubs".
 GP = {"e" + r[1:]: r for r in ["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"]}
 GP.update(("r{}d".format(n), "r{}".format(n)) for n in range(8, 16))

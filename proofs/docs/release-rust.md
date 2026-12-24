@@ -104,7 +104,6 @@ deallocation, except ML-DSA's public expansion (below).
 | `cipher::AesCtr` | `aes_ctr` | 304 | 288 |
 | `key_wrap::AesKek` | `aes_kek` | 40 | 40 |
 | `agreement::Scalar` | `agreement_scalar` | 80 | 80 |
-| `argon2::Secret` | `argon2_secret` | 16 | 16 |
 | `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>` | `boxed_ml_dsa_44` | 8 | 8 |
 | `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>` | `boxed_ml_dsa_65` | 8 | 8 |
 | `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>>` | `boxed_ml_dsa_87` | 8 | 8 |
