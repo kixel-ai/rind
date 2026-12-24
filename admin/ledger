@@ -499,7 +499,7 @@ def render():
     quoted = subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "list"], text=True)
     by_source = {key: [] for key in QUOTED}
     for line in quoted.splitlines():
-        source, file, name = line.split()
+        source, file, name, _ = line.split()
         if source not in by_source:
             sys.exit(f"error: the ledger has no group for quoted axioms from `{source}`")
         if not named(file, name):
