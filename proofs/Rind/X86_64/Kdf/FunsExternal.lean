@@ -1,13 +1,12 @@
 module
-public import Rind.X86_64.HkdfExpand
+public import Rind.X86_64.Kdf.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The functions the x86_64 HKDF and PBKDF2 translation leaves opaque, beside
-the HMAC API's, which `Rind.X86_64.HmacDispatch` models, and HKDF-Expand's
-loop, which `Rind.X86_64.HkdfExpand` does: each as the Rust standard library
-or rind defines it. -/
+the HMAC API's, which `Rind.X86_64.HmacDispatch` models: each as the Rust
+standard library or rind defines it. -/
 
 namespace rind.x86_64.kdf
 

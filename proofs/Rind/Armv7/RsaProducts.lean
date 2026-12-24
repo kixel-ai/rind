@@ -116,7 +116,7 @@ private theorem word_digit (l : List U64) (q : Nat) :
     (if q < l.length then l[q]!.val else 0) = wordsNat l / 2 ^ (64 * q) % 2 ^ 64 := by
   split
   · rename_i h
-    rw [wordsNat_div_word l q h, Nat.add_mul_mod_self_left, 
+    rw [wordsNat_div_word l q h, Nat.add_mul_mod_self_left,
       Nat.mod_eq_of_lt (show (l[q]).val < 2 ^ 64 from (l[q]).hBounds), getElem!_pos l q h]
   · rename_i h
     rw [Nat.div_eq_of_lt, Nat.zero_mod]

@@ -805,7 +805,8 @@ unsafe def audit (mods : Std.HashMap Name Replayed)
     todo := todo.pop
     let n := ci.name
     if let .axiomInfo ax := ci then
-      if n == ``sorryAx || !(isStandard n || isBvAxiom ax || allowed.contains n) then
+      -- admin/check-bv-lrat checks only the replayed modules' certificates.
+      if n == ``sorryAx || !(isStandard n || (isBvAxiom ax && mods.contains owner) || allowed.contains n) then
         throw <| IO.userError s!"kernel-replay: unpermitted axiom {n}"
       unused := unused.erase n
     if let some out := graph then
@@ -846,7 +847,7 @@ unsafe def audit (mods : Std.HashMap Name Replayed)
       if walked.contains (n, stated) then continue
       walked := walked.insert (n, stated)
       for (owner, ci, types, bodies) in uses.getD n #[] do
-        let axiomatic := ci matches .axiomInfo _
+        let axiomatic := if let .axiomInfo ax := ci then !isBvAxiom ax else false
         for d in types do walk := walk.push (d, stated || axiomatic)
         for d in bodies do walk := walk.push (d, stated && !(ci matches .thmInfo _))
         unless (stated || axiomatic) && !written.contains n do continue
