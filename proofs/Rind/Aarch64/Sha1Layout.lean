@@ -1,26 +1,18 @@
 module
+public import Aeneas.Data.BitVec
 public import Rind.Aarch64.SailLayout
 @[expose] public section
 
 /-!
-# Words and entry layouts of aws-lc's SHA-1 routines
+# Words of aws-lc's SHA-1 routines
 
-The ABI binding reads this module, so it holds the release words and each
-routine's precondition without importing any proof. `Sha1NohwCheck.lean` and
-`Sha1HwCheck.lean` compare the words with the symbols extracted from the
-AArch64 release library.
+The calling rule reads this module, so it holds the release words without
+importing any proof. `Sha1NohwCheck.lean` and `Sha1HwCheck.lean` compare the
+words, relocations and table with the symbols extracted from the AArch64
+release library.
 -/
 
-namespace rind.aarch64
-
-/-- The byte ranges `[a, a + n)` and `[b, b + k)` (modulo 2⁶⁴) do not overlap. -/
-def sha1.Apart (a : VG.Addr) (n : Nat) (b : VG.Addr) (k : Nat) : Prop :=
-  ∀ x, (x - a).toNat < n → ¬ (x - b).toNat < k
-
-end rind.aarch64
-
 namespace rind.aarch64.sha1Nohw
-open ArmPilot VG
 
 /-- The 1018 words of `sha1_block_data_order_nohw`, in address order. -/
 def words : List (BitVec 32) := [
@@ -154,28 +146,9 @@ def words : List (BitVec 32) := [
   0xf84607fd, 0xd65f03c0
 ]
 
-/-- The 96-byte frame saves x29, x30 and x19–x28. The digest is updated
-in place after each block, so it must be separate from the input. -/
-structure Pre (a : Machine) : Prop where
-  positive : 0 < (a.x 2).toNat
-  size : 64 * (a.x 2).toNat < 2^64
-  align : a.sp.toNat % 16 = 0
-  stateFrame : sha1.Apart (a.x 0) 20 (a.sp - 96) 96
-  dataFrame : sha1.Apart (a.x 1) (64 * (a.x 2).toNat) (a.sp - 96) 96
-  dataState : sha1.Apart (a.x 1) (64 * (a.x 2).toNat) (a.x 0) 20
-
-/-- Five native-endian words at the original state pointer. -/
-def digest (a : Machine) (p : Addr) : List (BitVec 32) :=
-  (elements p 4 5).map fun q => readLE a.mem q 4
-
-/-- Only the digest and the callee's stack frame may change. -/
-def writable (a : Machine) (p : Addr) : Bool :=
-  (p - a.x 0).toNat < 20 || (p - (a.sp - 96)).toNat < 96
-
 end rind.aarch64.sha1Nohw
 
 namespace rind.aarch64.sha1Hw
-open ArmPilot VG
 
 /-- The 115 words of `sha1_block_data_order_hw`, in address order. -/
 def words : List (BitVec 32) := [
@@ -205,20 +178,18 @@ def constants : List (BitVec 32) :=
   [0x5a827999, 0x5a827999, 0x5a827999, 0x5a827999, 0x6ed9eba1, 0x6ed9eba1, 0x6ed9eba1, 0x6ed9eba1,
    0x8f1bbcdc, 0x8f1bbcdc, 0x8f1bbcdc, 0x8f1bbcdc, 0xca62c1d6, 0xca62c1d6, 0xca62c1d6, 0xca62c1d6]
 
-/-- The 16-byte frame saves x29 and x30. The routine reads the digest, input
-and table before its only stores, the final digest, so each need only be
-separate from the frame. -/
-structure Pre (a : Machine) (table : Addr) : Prop where
-  positive : 0 < (a.x 2).toNat
-  size : 64 * (a.x 2).toNat < 2^64
-  align : a.sp.toNat % 16 = 0
-  stateFrame : sha1.Apart (a.x 0) 20 (a.sp - 16) 16
-  dataFrame : sha1.Apart (a.x 1) (64 * (a.x 2).toNat) (a.sp - 16) 16
-  tableFrame : sha1.Apart table 64 (a.sp - 16) 16
-  table : (elements table 4 16).map (fun q => readLE a.mem q 4) = constants
-
-/-- Only the digest and the callee's stack frame may change. -/
-def writable (a : Machine) (p : Addr) : Bool :=
-  (p - a.x 0).toNat < 20 || (p - (a.sp - 16)).toNat < 16
-
 end rind.aarch64.sha1Hw
+
+namespace rind.aarch64.sha1
+open ArmPilot.Routine
+
+/-- The symbol the hardware routine's ADRP and ADD load. -/
+def tableName : String := "sha1_CONST"
+
+def nohwObject : Object := ⟨some (sha1Nohw.words.map (·.toNat), [])⟩
+def hwObject : Object := ⟨some (sha1Hw.words.map (·.toNat), sha1Hw.relocs tableName)⟩
+
+/-- `CONST`, the only static the hardware routine names. -/
+def hwStatics : List (String × List (BitVec 8)) := [(tableName, sha1Hw.constants.flatMap BitVec.toLEBytes)]
+
+end rind.aarch64.sha1

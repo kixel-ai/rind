@@ -179,7 +179,7 @@ tier = "pr"
 paths = ["admin/ct-sde", "admin/ct-sde-test"]
 run = "sh/dispatch.sh task ct-sde"
 
-# Check the drop-glue manifest and lifter without building release objects.
+# Check the drop-glue manifest and ELF reader without building release objects.
 [tests.drops]
 tier = "pr"
 paths = ["admin/drop-cosim", "admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "rind/src/**/*.rs", "rind-low/src/low/x86_64/cpuid.rs", "rind-tests/tests/zeroing.rs"]
@@ -320,13 +320,15 @@ paths = [
   "admin/lean-kem-params-test",
   "admin/translation-cache.sh", "admin/translation-cache-test",
   "admin/vg-bytes",
-  "admin/lean-modules", "admin/lean-modules-test", "admin/lean-copies", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
+  "admin/lean-modules", "admin/lean-modules-test", "admin/lean-verdicts-test", "admin/lean-reviewed", "admin/lean-copies", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
   "admin/external-kernels", "admin/external-kernels-test",
   "admin/dalek-closure", "admin/dalek-test", "admin/import-dalek",
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
+# admin/lean-verdicts-test reads all that decides a verdict.
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.license]
