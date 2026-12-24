@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Measures how much of the published code its tests run on one tier: the
-# rind crate and its adapters under `cargo test`. It leaves out rind-bench,
+# rind crate and its adapters under their own tests. It leaves out rind-bench,
 # rind-cpuid, rind-timing, and the fuzzer.
 # Runs in the `coverage` dev shell.
 #
@@ -78,9 +78,10 @@ cargo llvm-cov show-env --sh "${OPTIONS[@]}" "${cross[@]}" > "$out/env.sh"
 source "$out/env.sh"
 cargo llvm-cov clean --workspace
 
-# Each run is `cargo test`, not nextest, whose process per test would write a
-# profile per test: thousands per run, from show-env's `%p` pattern. Bound each
-# invocation separately, including each emulated run.
+# The portable tier runs a process per test, under nextest. The others run
+# `cargo test`, whose threads contend for one process's counters, until each
+# is measured under nextest too. Bound each invocation separately, including
+# each emulated run.
 tests=(--workspace --exclude rind-bench --exclude rind-bench-boring --exclude rind-bench-common --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
 # Both backend runs cover the published crates and the integration tests.
 list=$(sh/crates.sh)
@@ -165,7 +166,16 @@ case $tier in
         esac
         ;;
     portable)
-        env SLOW_TESTS=1 timeout 2h cargo test --locked "${cargo_args[@]}" "${packages[@]}"
+        # Without show-env's `%p`, the processes of each test binary merge
+        # their profiles into a pool of files, rather than write one each.
+        if [[ $LLVM_PROFILE_FILE != *%p-%*m.profraw ]]; then
+            echo "error: cargo-llvm-cov no longer names profiles by process, then pool: $LLVM_PROFILE_FILE" >&2
+            exit 1
+        fi
+        export LLVM_PROFILE_FILE=${LLVM_PROFILE_FILE//%p-/}
+        env SLOW_TESTS=1 NEXTEST_PROFILE=coverage timeout 2h cargo nextest run --locked "${cargo_args[@]}" "${packages[@]}"
+        # nextest runs no doc tests; this bounds theirs (.config/nextest.toml).
+        timeout 5m cargo test --doc --locked "${cargo_args[@]}" "${packages[@]}"
         ;;
     armv7)
         # shellcheck source=sh/armv7-tiers.sh

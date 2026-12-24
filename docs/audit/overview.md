@@ -333,7 +333,7 @@ establishes, and what it does not:
   failing on an out-of-bounds or freed access or a data race in Rust code.
 - **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
   macOS, the portable backend, and armv7) fails on a published function no
-  test runs on any tier, under `cargo test`,
+  test runs on any tier,
   unless `admin/coverage.allow` says why, and on a file whose uncovered
   regions, branches, or monomorphization gaps rise past
   `admin/coverage.baseline`, which leaves out the regions and branches of

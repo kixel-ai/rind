@@ -995,6 +995,7 @@
                   ];
                 })
                 pkgs.cargo-llvm-cov
+                pkgs.cargo-nextest
                 # aws-lc-rs builds C.
                 pkgs.cmake
                 pkgs.pkg-config

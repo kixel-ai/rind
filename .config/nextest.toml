@@ -24,6 +24,11 @@ slow-timeout = { period = "120s", terminate-after = 60 }
 [profile.emulated]
 slow-timeout = { period = "120s", terminate-after = 10 }
 
+# admin/coverage's portable tier, whose own `timeout` is the hang bound:
+# instrumented, a million ML-KEM cases outlast the default profile's.
+[profile.coverage]
+slow-timeout = "120s"
+
 # valgrind, through admin/ctgrind. The slowest measured besides RSA-8192,
 # before rind dropped the VOPRF: its largest batch in the portable backend's
 # 64-bit debug build, 1362 s.

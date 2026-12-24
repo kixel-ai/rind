@@ -1126,8 +1126,10 @@ Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`.
 
 `sh/subshell.sh coverage -- admin/coverage [TIER]` measures how much of
 the published code its own tests run on one tier: the `rind` crate and its
-adapters under `cargo test`, leaving out the tools
-(rind-bench, rind-cpuid, rind-timing, and the fuzzer). The native tier runs
+adapters, leaving out the tools
+(rind-bench, rind-cpuid, rind-timing, and the fuzzer). The portable tier runs
+under nextest, since threads of one process contend for its coverage counters,
+and the others under `cargo test`. The native tier runs
 the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
 it reruns only the affected primitive tests under each CPU mask and Intel
 SDE, plus the TLS and DTLS suite preference and peer handshake tests without
