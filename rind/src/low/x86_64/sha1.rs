@@ -339,6 +339,10 @@ routine!(sha1_block_data_order_avx2, "sha1_block_data_order_avx2");
 routine!(sha1_block_data_order_avx, "sha1_block_data_order_avx");
 routine!(sha1_block_data_order_ssse3, "sha1_block_data_order_ssse3");
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha1_nohw")
+)]
 unsafe extern "sysv64" fn sha1_block_data_order_nohw(
     state: *mut [u32; 5],
     data: *const u8,
