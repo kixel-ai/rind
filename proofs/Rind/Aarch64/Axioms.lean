@@ -477,8 +477,8 @@ private theorem discharge_oaepLoadComponents (h : Runs) (held : low.entry.Entry.
 #bv_axioms rsa_oaep_sha256_encrypt_spec bignum_cmp_lt_spec_generated
   bignum_negmodinv_unchecked_spec_generated aapcs64_call.rsamont aapcs64_call.sha256
 
-/-- info: rind.aarch64.witness.oaepSha256Decrypt2048 witnesses rind.aarch64.rsa2048_oaep_sha256_decrypt_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.aarch64.witness.oaepSha256Decrypt2048 witnesses rind.aarch64.rsa2048_oaep_sha256_decrypt_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
