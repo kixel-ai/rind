@@ -91,7 +91,7 @@ public theorem empty_ok (T : Type) : ∃ c, steps.empty T = ok c :=
 theorem Owns.empty {T : Type} {c : steps.Cell T} (h : steps.empty T = ok c) (P : T → Prop) : Owns c P := by
   obtain ⟨c', h', hc⟩ := contract.empty_spec T
   have e : (ok c' : Result (steps.Cell T)) = ok c := h'.symm.trans h
-  exact (ok.injEq _ _).mp e ▸ hc P
+  exact Eq.mp ok.injEq e ▸ hc P
 
 theorem full_spec {T : Type} (P : T → Prop) (v : T) (hv : P v) : steps.full v ⦃ c => Owns c P ⦄ :=
   contract.full_spec P v hv
