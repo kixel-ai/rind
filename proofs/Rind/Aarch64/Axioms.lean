@@ -552,8 +552,8 @@ private theorem discharge_witness_hpkeSchedule (h : Sha512Checks) :
     hypotheses_of% kdf.schedule_spec := witness.hpkeSchedule (runsSha512 h)
 
 private theorem discharge_witness_hpke_sender_result (h : Runs) (h3 : RunsSha3)
-    (h5 : Sha512Checks) (hf : getrandom.Returns 32#usize) :
-    hypotheses_of% setup.sender_result := witness.hpke.sender_result h h3 (runsSha512 h5) hf
+    (hm : witness.kem.Mcdt) (h5 : Sha512Checks) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% setup.sender_result := witness.hpke.sender_result h h3 hm (runsSha512 h5) hf
 
 private theorem discharge_witness_hpke_recipient_result (h : Runs) (h5 : Sha512Checks) :
     hypotheses_of% setup.recipient_result := witness.hpke.recipient_result h (runsSha512 h5)
