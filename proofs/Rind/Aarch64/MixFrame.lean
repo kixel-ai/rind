@@ -152,7 +152,7 @@ theorem enter (h : Pre c s) :
   · cases c
     · rfl
     · have hr : (⟨s.vg.sp - 352, 352⟩ : Region) ∈ s.vg.wr := by
-        rw [h.wr]; exact List.mem_cons_of_mem _ (List.mem_singleton_self _)
+        rw [h.wr]; exact List.mem_cons_self ..
       apply push h.aligned .x19 .x20 0 (by decide) (by simp [savedAt]) hr
       refine push h.aligned .x21 .x22 1 (by decide) ?_ ?_ ?_
       · rfl
@@ -190,7 +190,7 @@ theorem leave (h : Pre c s) (f : Frame (start c s) u [] (temps c))
       exitEvents, Option.map_some, List.map_nil, List.nil_append]
   · change u.vg.sp = s.vg.sp - 352 at sp
     have hr : (⟨s.vg.sp - 352, 352⟩ : Region) ∈ u.vg.wr := by
-      rw [((ready h).frame f).wr]; exact List.mem_cons_of_mem _ (List.mem_singleton_self _)
+      rw [((ready h).frame f).wr]; exact List.mem_cons_self ..
     obtain ⟨h1,h2,h3,h4⟩ := saved_values h hm
     have e : u.vg.sp + BitVec.ofNat 64 (288 : Fin 4096).val = savedAt s.vg.sp 4 := by
       rw [sp]; unfold savedAt; bv_omega
