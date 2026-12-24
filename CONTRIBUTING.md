@@ -148,6 +148,16 @@ audited spec. Unknown sources block a ✓. Each line lists a module prefix
 followed by individual module names. Axioms require separate review, and a ✓ the
 [maintainer's signatures](#signed-foundations) too.
 
+Two more lists there classify what else a reviewed module defines.
+`COMPUTING_HAND_MODELS` holds each hand model that computes on data, which always
+blocks a ✓, and `TRUSTED_API_POLICIES` each choice of which inputs an API accepts,
+with the source and version of every limit. Routine contracts, and wrappers that
+only pick a function, pass arguments, map errors or retry with fresh randomness,
+go in none. Name a definition once, in the committed module that holds it: each
+list covers the copies `admin/prove` makes for other targets, and a full replay
+fails where a copy lacks a listed definition. If the copy renames it, add the rule
+to `COPY_RENAMES`; if it drops its section, record that in `OMITTED_FROM_COPIES`.
+
 Stage any tracked file deletions before refreshing evidence so the Git index
 no longer lists the removed inputs. `just ci` checks the structure, checksum,
 exact pinned theorem root set, and `✓` vs. `assumed` mark consistency of
@@ -170,7 +180,7 @@ certificate checks and compiler audit, the driver writes
 `.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
 from the committed summary. If it wrote a changed file, review it and copy it
 into `benchmarks/` before rendering. Each theorem lists every blocker (a module, or
-`module:name` for a definition of a spec awaiting grounding) and every
+`module:name` for a listed spec or computing hand model) and every
 assumption with the theorems that discharge it.
 `python3 admin/lean_dependencies.py --reach .tmp/prove/kernel-replay/dependencies <theorem>`
 prints the path to each blocker, and `docs/benchmarks.md` ranks them by the rows
@@ -209,8 +219,8 @@ and `admin/bench-report` refuse a ✓ without them.
   declaration's own text or its Rust. A change to its meaning from outside that
   text, such as an `open` above it, waits for main's nightly replay, which fails.
 - **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
-  or more lines than its category allows. Those need a proof against an audited
-  source.
+  hand models that compute on data, or more lines than its category allows. Those
+  need a proof against an audited source.
 
 To add a ✓, set its entry's status to full and run `just prove lean`. Then
 `python3 admin/lean_dependencies.py --foundations .tmp/prove/kernel-replay/dependencies`

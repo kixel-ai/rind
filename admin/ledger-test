@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import lean_foundations
 from lean_dependencies import audited_axioms, edited, hol_axioms, pin_originals, rust_binding, taken_files
 from lean_foundations import (
     AWAITING_HUMAN_REVIEW, CATEGORIES, Review, check_awaiting, check_reviews, check_used, check_vendored, signature,
@@ -208,6 +209,19 @@ class StripTests(unittest.TestCase):
                 self.compare(src)
 
 
+def without(tool, function, answer):
+    """Fake what `subprocess.<function>` gives for one of admin/'s tools. Any
+    other command still runs, since lean_foundations keeps what it answers."""
+    run = getattr(subprocess, function)
+    return patch(f"subprocess.{function}",
+                 lambda command, *args, **options: answer
+                 if any(str(part).endswith(f"admin/{tool}") for part in command) else run(command, *args, **options))
+
+
+def no_quotes():
+    return without("proof-quotes", "check_output", "")
+
+
 class RenderTests(unittest.TestCase):
     def test_audit_scope(self):
         # The scope report counts Lean declarations with the ledger's scanner.
@@ -257,7 +271,7 @@ class RenderTests(unittest.TestCase):
         render = LEDGER["render"]
         self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], ABI={}, DALEK={}, tcb_allowlist=lambda: [],
                                      QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(patch("subprocess.check_output", return_value=""))
+        self.enterContext(no_quotes())
         for source, error in [("axiom extra : True", "axioms in a file no group"),
                               ("theorem extra : True := by sorry", "sorry in")]:
             with self.subTest(source=source):
@@ -273,7 +287,7 @@ class RenderTests(unittest.TestCase):
         files = [("proofs/Rind/Unexpected.lean", text)]
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
                                     DALEK={}, QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(patch("subprocess.check_output", return_value=""))
+        self.enterContext(no_quotes())
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
 
@@ -284,7 +298,7 @@ class RenderTests(unittest.TestCase):
         groups = [g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")]
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=groups, tcb_allowlist=lambda: [],
                                      DALEK={}, QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(patch("subprocess.check_output", return_value=""))
+        self.enterContext(no_quotes())
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
             render()
 
@@ -308,7 +322,7 @@ class RenderTests(unittest.TestCase):
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=[], tcb_allowlist=lambda: [],
                                      ABI={"Aarch64/Abi.lean": "aapcs64_call"}, load_allowed=lambda _: allowed,
                                      DALEK={}, QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(patch("subprocess.check_output", return_value=""))
+        self.enterContext(no_quotes())
         pages = render()
         self.assertIn("Aarch64/Abi::aapcs64_call.mldsa", pages["aarch64.md"])
         self.assertNotIn("aapcs64_call", pages["x86_64.md"])
@@ -326,7 +340,7 @@ class RenderTests(unittest.TestCase):
         files.append((files[0][0], "axiom extra : True"))
         self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
                                     QUOTED={}, hand_models=lambda: {}))
-        self.enterContext(patch("subprocess.check_output", return_value=""))
+        self.enterContext(no_quotes())
         with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*curve25519-dalek"):
             render()
 
@@ -339,7 +353,7 @@ class RenderTests(unittest.TestCase):
         main = LEDGER["main"]
         pages = {"x86_64.md": "x86_64\n", "shared.md": "shared\n"}
         self.enterContext(patch.dict(main.__globals__, DOCS=docs, LEDGER=ledger, AUDIT=audit, render=lambda: pages))
-        self.enterContext(patch("subprocess.run"))  # admin/prove quotes has its own suite.
+        self.enterContext(without("prove", "run", None))  # admin/prove quotes has its own suite.
 
         def run(action):
             with patch.object(sys, "argv", ["ledger", action]):
@@ -373,6 +387,49 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "hand-model\\(s\\) that do not exist"):
             check(models={"proofs/Rind/RetiredModel.lean"})
 
+    def test_listed_definitions_exist_in_their_sources(self):
+        check = LEDGER["check_listed_definitions"]
+        check()
+        # Each list's sources alone, with none of the copies admin/prove makes.
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        tracked = lean_foundations.committed()
+        for _, key in lean_foundations.inventory():
+            path = lean_foundations.lean_path(key.partition(":")[0])
+            self.assertIn(path, tracked)
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / path, root / path)
+        check(root)
+        key = "Rind.X86_64.P256Field:rind.x86_64.x962Coords"
+        path = root / lean_foundations.lean_path(key.partition(":")[0])
+        text = path.read_text()
+        path.write_text(text.replace("x962Coords", "sec1Coords"))
+        with self.assertRaisesRegex(SystemExit, f"their sources lack: {re.escape(key)}$"):
+            check(root)
+        path.unlink()
+        with self.assertRaisesRegex(SystemExit, re.escape(key)):
+            check(root)
+        for name, module, entry in [
+            ("SPECS_AWAITING_GROUNDING", "Rind.X86_64.RsaKey", ("a standard", ("rind.x86_64.Retired",))),
+            ("TRUSTED_API_POLICIES", "Rind.X86_64.RsaKey:rind.x86_64.Retired", next(iter(lean_foundations.TRUSTED_API_POLICIES.values()))),
+            ("COMPUTING_HAND_MODELS", "Rind.X86_64.RsaKey:rind.x86_64.Retired", "a sum"),
+        ]:
+            with self.subTest(list=name), patch.dict(getattr(lean_foundations, name), {module: entry}), \
+                    self.assertRaisesRegex(SystemExit, "their sources lack: Rind.X86_64.RsaKey:rind.x86_64.Retired$"):
+                check()
+
+    def test_check_runs_the_listed_definition_checks(self):
+        key, policy = next(iter(lean_foundations.TRUSTED_API_POLICIES.items()))
+        with patch.dict(lean_foundations.TRUSTED_API_POLICIES, {key: policy._replace(rationale="")}), \
+                patch("sys.argv", ["ledger", "check"]), self.assertRaisesRegex(SystemExit, re.escape(key) + " lacks"):
+            LEDGER["main"]()
+
+    def test_page_shows_each_policy_clause(self):
+        page = "\n".join(LEDGER["policies_page"]())
+        for key, policy in lean_foundations.TRUSTED_API_POLICIES.items():
+            for text in (key, policy.rationale, *(text for clause in policy.clauses for text in clause)):
+                with self.subTest(key=key, text=text):
+                    self.assertIn(text, page)
+
     def test_rejects_unproven_steps(self):
         render = LEDGER["render"]
         for step, error in [
@@ -403,7 +460,7 @@ class SignatureTests(unittest.TestCase):
         "transliterated-spec": ("Rind.HolX25519", "rind.spec.hol.ladder"),
         "tiny-spec": ("Rind.Exec.Aes", "rind.vale.aesHeaderMask"),
         "core-or-shim": ("Rind.Core", "rind.core.min"),
-        "api-policy": ("Rind.X86_64.MlKem", "rind.x86_64.KeyOk"),
+        "api-policy": ("Rind.X86_64.RsaKey", "rind.x86_64.KeyOk"),
         "routine-contract": ("Rind.X86_64.Sha3", "rind.x86_64.Sha3Hashed"),
     }
 

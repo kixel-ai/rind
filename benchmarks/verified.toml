@@ -43,7 +43,16 @@
 # specs, as do transliterations of s2n-bignum's, mlkem-native's, Vale's and
 # aws-lc-verification's specs, but not Rind's own transcriptions of RFCs and
 # FIPS publications, which admin/lean_foundations.py lists until each is
-# grounded. `admin/bench-report` refuses a full rind entry if any pinned Lean
+# grounded. A hand model of Rust that computes on data, such as an XOR, a wipe,
+# a memory, a vector store or a cipher loop, always holds an entry at ?, and
+# COMPUTING_HAND_MODELS there lists those that share a module with others. A
+# routine contract, or a wrapper that never touches the data (one that only
+# picks a function, passes arguments, maps errors, or retries with fresh
+# randomness), is not one: under a ✓ it needs a signature, as a
+# `routine-contract` or `core-or-shim`, and TRUSTED_API_POLICIES' limits on what
+# an API accepts need one as an `api-policy` (maintainer, 2026-12-22,
+# https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276).
+# `admin/bench-report` refuses a full rind entry if any pinned Lean
 # theorem uses an unaudited axiom, states its claim over an unaudited
 # definition, or assumes what no theorem pinned beside it proves (maintainer,
 # 2026-12-21, https://github.com/kixel-ai/rind/pull/2494). `admin/prove lean`
