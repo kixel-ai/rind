@@ -94,10 +94,7 @@ def export(report, output):
     records = []
     for function in json.load(open(report))["data"][0]["functions"]:
         files = [f.removeprefix(prefix) for f in function["filenames"]]
-        # pyo3's `__pymethod_` trampolines are left out: the release wheel
-        # counts them as unrun even when the method each calls, measured on
-        # its own, ran.
-        if any(map(published, files)) and "__pymethod_" not in function["name"]:
+        if any(map(published, files)):
             records.append((files, function))
     functions = []
     regions = collections.Counter()

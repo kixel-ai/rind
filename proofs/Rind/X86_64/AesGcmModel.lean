@@ -1,20 +1,23 @@
 module
 public import Aeneas
-public import Rind.X86_64.Symmetric.Types
+public import Rind.X86_64.Aes.AssemblyExternal
+public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.Simd
-public import Rind.X86_64.VaesKeyModel
+public import Rind.X86_64.VaesInitBinding
 public import Rind.GhashSpec
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-# rind's PCLMULQDQ and AVX-512 GHASH and its by-8 and by-16 AES-GCM, modelled by hand
+# rind's PCLMULQDQ and AVX-512 GHASH and its by-8, by-16 and composed AES-GCM
 
 These load and store through raw pointers, `transmute` constants, split
 slices with `as_chunks`, and zip iterators, which Aeneas cannot translate, so
 the translation leaves them opaque and this file models them over
-`Rind.X86_64.Simd`'s intrinsics. `admin/prove` fails unless these quotes are
+`Rind.X86_64.Simd`'s intrinsics. The composed path's mutable chunk
+iterator uses translated CTR and the same GHASH as the other paths.
+`admin/prove` fails unless these quotes are
 still that Rust, so a change to it is a change to this model:
 
 ```rust
@@ -52,12 +55,6 @@ macro_rules! reduce {
     }};
 }
 
-    fn power(self, i: usize) -> (__m128i, __m128i) {
-        let h = self.0[i];
-        // SAFETY: every x86_64 CPU has SSE2
-        (h, unsafe { xor_halves(h) })
-    }
-
     fn add(self, bytes: &[u8], mut current: __m128i) -> __m128i {
         let (eight_blocks, remainder) = bytes.as_chunks::<128>();
 
@@ -80,13 +77,6 @@ macro_rules! reduce {
         }
 
         self.add_tail(remainder, current)
-    }
-
-    fn mul_h(self, x: __m128i) -> __m128i {
-        let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
-        let (h, hx) = self.power(7);
-        mul!(lo, mi, hi, x, h, hx);
-        reduce!(lo, mi, hi)
     }
 
     pub(super) fn add_tail(self, bytes: &[u8], current: __m128i) -> __m128i {
@@ -129,9 +119,21 @@ macro_rules! reduce {
                 return self.add_by(bytes, |xi, blocks| table.ghash(xi, blocks));
             }
         };
-        // SAFETY: only a `HaveAesHardware` token builds a `Clmul`, which
+        // SAFETY: both tables require a CPU token, which
         // proves PCLMULQDQ and SSSE3.
         self.current = unsafe { clmul.add(bytes, self.current) };
+    }
+
+    fn add_by(&mut self, bytes: &[u8], ghash: impl Fn(&mut [u8; 16], &[[u8; 16]])) {
+        let mut xi = self.xi();
+        let (blocks, tail) = bytes.as_chunks::<16>();
+        ghash(&mut xi, blocks);
+        if !tail.is_empty() {
+            let mut last = [0u8; 16];
+            last[..tail.len()].copy_from_slice(tail);
+            ghash(&mut xi, &[last]);
+        }
+        self.set_xi(&xi);
     }
 
     pub(crate) fn tag(self, mask: &[u8; 16]) -> [u8; 16] {
@@ -165,41 +167,12 @@ pub(crate) fn _mul8(
     reduce!(lo, mi, hi)
 }
 
-fn byte_reverse(x: __m128i) -> __m128i {
-    // SAFETY: every x86_64 CPU has SSE2
-    unsafe {
-        let x = _mm_shuffle_epi32(x, 0b00_01_10_11);
-        let x = _mm_shufflehi_epi16(_mm_shufflelo_epi16(x, 0b10_11_00_01), 0b10_11_00_01);
-        _mm_or_si128(_mm_slli_epi16(x, 8), _mm_srli_epi16(x, 8))
-    }
-}
-
 fn load_be(block: &[u8; 16]) -> __m128i {
     // SAFETY: `block` is 16 readable bytes
     _mm_shuffle_epi8(unsafe { _mm_loadu_si128(block.as_ptr().cast()) }, BYTESWAP)
 }
 
 const BYTESWAP: __m128i = unsafe { mem::transmute(0x00010203_04050607_08090a0b_0c0d0e0fu128) };
-
-    pub(crate) fn round_keys(&self) -> (__m128i, &[__m128i], __m128i) {
-        match self {
-            Self::Aes128(a128) => (
-                a128.round_keys[0],
-                &a128.round_keys[1..10],
-                a128.round_keys[10],
-            ),
-            Self::Aes192(a192) => (
-                a192.round_keys[0],
-                &a192.round_keys[1..12],
-                a192.round_keys[12],
-            ),
-            Self::Aes256(a256) => (
-                a256.round_keys[0],
-                &a256.round_keys[1..14],
-                a256.round_keys[14],
-            ),
-        }
-    }
 
 fn counter_block(nonce: &[u8; 12]) -> [u8; 16] {
     let lo = u64::from_le_bytes(nonce[..8].try_into().unwrap());
@@ -220,16 +193,19 @@ fn short<const ENC: bool>(
     msg: &mut [u8],
 ) -> [u8; 16] {
     let (first, rounds, last) = key.round_keys();
+    let first = load_stored(&first);
     let mut counter = Counter::new(y0);
     // SAFETY: y0 holds one complete counter block.
     let mut mask = _mm_xor_si128(unsafe { _mm_loadu_si128(y0.as_ptr().cast()) }, first);
     let mut stream: [__m128i; 4] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
     for rk in rounds {
-        mask = _mm_aesenc_si128(mask, *rk);
+        let rk = load_stored(rk);
+        mask = _mm_aesenc_si128(mask, rk);
         for block in &mut stream {
-            *block = _mm_aesenc_si128(*block, *rk);
+            *block = _mm_aesenc_si128(*block, rk);
         }
     }
+    let last = load_stored(&last);
     let mask = _mm_aesenclast_si128(mask, last);
 
     let mut auth = [[0u8; 16]; 8];
@@ -243,39 +219,75 @@ fn short<const ENC: bool>(
             unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ghash::load_partial(chunk)) };
         }
     }
-    for ((chunk, dst), k) in msg.chunks_mut(16).zip(&mut auth[a..n]).zip(stream) {
-        let k = _mm_aesenclast_si128(k, last);
-        let ct = if chunk.len() == 16 {
-            // SAFETY: chunk holds one readable and writable block.
-            unsafe {
-                let p = _mm_loadu_si128(chunk.as_ptr().cast());
-                let c = _mm_xor_si128(p, k);
-                _mm_storeu_si128(chunk.as_mut_ptr().cast(), c);
-                if ENC { c } else { p }
-            }
+    let (blocks, tail) = msg.as_chunks_mut::<16>();
+    for (i, block) in blocks.iter_mut().enumerate() {
+        let k = _mm_aesenclast_si128(stream[i], last);
+        let p = load_stored(block);
+        let c = _mm_xor_si128(p, k);
+        // SAFETY: both destinations hold one writable block.
+        unsafe {
+            _mm_storeu_si128(block.as_mut_ptr().cast(), c);
+            _mm_storeu_si128(auth[a + i].as_mut_ptr().cast(), if ENC { c } else { p });
+        }
+    }
+    if !tail.is_empty() {
+        let k = _mm_aesenclast_si128(stream[blocks.len()], last);
+        let p = ghash::load_partial(tail);
+        let c = _mm_xor_si128(p, k);
+        ghash::store_partial(tail, c);
+        let ct = if ENC {
+            // Keep only ciphertext, excluding the unused keystream.
+            let keep = _mm_cmpgt_epi8(
+                _mm_set1_epi8(tail.len() as i8),
+                _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+            );
+            _mm_and_si128(c, keep)
         } else {
-            let p = ghash::load_partial(chunk);
-            let c = _mm_xor_si128(p, k);
-            ghash::store_partial(chunk, c);
-            if ENC {
-                // Keep only ciphertext, excluding the unused keystream.
-                let keep = _mm_cmpgt_epi8(
-                    _mm_set1_epi8(chunk.len() as i8),
-                    _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
-                );
-                _mm_and_si128(c, keep)
-            } else {
-                p
-            }
+            p
         };
-        // SAFETY: dst holds a full writable block.
-        unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ct) };
+        // SAFETY: the authentication buffer holds a full padded block.
+        unsafe { _mm_storeu_si128(auth[a + blocks.len()].as_mut_ptr().cast(), ct) };
     }
     auth[n] = (((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8)).to_be_bytes();
     let hash = table.add_tail(auth[..=n].as_flattened(), _mm_setzero_si128());
     let tag = _mm_xor_si128(mask, _mm_shuffle_epi8(hash, BYTESWAP));
     // SAFETY: all bit patterns of the two 16-byte types are valid.
     unsafe { mem::transmute(tag) }
+}
+
+fn composed<const ENC: bool>(
+    key: &AesKey,
+    ghash: &mut Ghash<'_>,
+    initial_counter: &[u8; 16],
+    aad: &[u8],
+    cipher_inout: &mut [u8],
+) {
+    ghash.add(aad);
+
+    let (nonce, ctr) = initial_counter.split_at(12);
+    let nonce = nonce.try_into().unwrap();
+    // The first counter block encrypts the tag.
+    let mut ctr = u32::from_be_bytes(ctr.try_into().unwrap()).wrapping_add(1);
+
+    let (chunks, remainder) = cipher_inout.as_chunks_mut::<128>();
+    for group in chunks.chunks_mut(24) {
+        if !ENC {
+            ghash.add(group.as_flattened());
+        }
+        aes_ctr::apply(key, nonce, ctr, group.as_flattened_mut());
+        if ENC {
+            ghash.add(group.as_flattened());
+        }
+        ctr = ctr.wrapping_add(8 * group.len() as u32);
+    }
+
+    if !ENC {
+        ghash.add(remainder);
+    }
+    aes_ctr::apply(key, nonce, ctr, remainder);
+    if ENC {
+        ghash.add(remainder);
+    }
 }
 
 fn by8<const ENC: bool>(
@@ -289,6 +301,8 @@ fn by8<const ENC: bool>(
     ghash.add(aad);
 
     let (rk_first, rks, rk_last) = key.round_keys();
+    let rk_first = load_stored(&rk_first);
+    let rk_last = load_stored(&rk_last);
 
     let mut counter = Counter::new(initial_counter);
     let (by8_iter, remainder) = cipher_inout.as_chunks_mut::<128>();
@@ -316,14 +330,15 @@ fn by8<const ENC: bool>(
         let mut c8 = _mm_xor_si128(c8, rk_first);
 
         for rk in rks {
-            c1 = _mm_aesenc_si128(c1, *rk);
-            c2 = _mm_aesenc_si128(c2, *rk);
-            c3 = _mm_aesenc_si128(c3, *rk);
-            c4 = _mm_aesenc_si128(c4, *rk);
-            c5 = _mm_aesenc_si128(c5, *rk);
-            c6 = _mm_aesenc_si128(c6, *rk);
-            c7 = _mm_aesenc_si128(c7, *rk);
-            c8 = _mm_aesenc_si128(c8, *rk);
+            let rk = load_stored(rk);
+            c1 = _mm_aesenc_si128(c1, rk);
+            c2 = _mm_aesenc_si128(c2, rk);
+            c3 = _mm_aesenc_si128(c3, rk);
+            c4 = _mm_aesenc_si128(c4, rk);
+            c5 = _mm_aesenc_si128(c5, rk);
+            c6 = _mm_aesenc_si128(c6, rk);
+            c7 = _mm_aesenc_si128(c7, rk);
+            c8 = _mm_aesenc_si128(c8, rk);
         }
 
         let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -403,7 +418,7 @@ fn by8<const ENC: bool>(
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
             for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+                c1 = _mm_aesenc_si128(c1, load_stored(rk));
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -422,7 +437,7 @@ fn by8<const ENC: bool>(
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
             for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+                c1 = _mm_aesenc_si128(c1, load_stored(rk));
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -464,6 +479,13 @@ const BYTESWAP: __m128i = unsafe { mem::transmute(0x00010203_04050607_08090a0b_0
 
 const BYTESWAP_EPI64: __m128i =
     unsafe { mem::transmute(0x08090a0b_0c0d0e0f_00010203_04050607u128) };
+
+fn store_vector(block: __m128i) -> [u8; 16] {
+    let mut out = [0; 16];
+    // SAFETY: SSE2 is baseline and the array contains 16 writable bytes.
+    unsafe { _mm_storeu_si128(out.as_mut_ptr().cast(), block) };
+    out
+}
 
 impl GhashTableAvx512 {
     pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
@@ -640,28 +662,39 @@ const TERNARY_XOR: i32 = 0x96;
 const GF128_POLY_LO: __m128i =
     unsafe { mem::transmute([0xc2000000_00000000_00000000_00000000u128]) };
 
+pub(super) fn load_stored(block: &[u8; 16]) -> __m128i {
+    // SAFETY: SSE2 is baseline and the array contains all 16 readable bytes.
+    unsafe { _mm_loadu_si128(block.as_ptr().cast()) }
+}
+
+fn broadcast_block(block: &[u8; 16]) -> __m512i {
+    // SAFETY: the caller's feature token enables AVX-512 and `block` is a
+    // complete round key.
+    unsafe { _mm512_broadcast_i32x4(_mm_loadu_si128(block.as_ptr().cast())) }
+}
+
     pub(crate) fn round_keys_512(&self) -> RoundKeys512 {
         match self {
             Self::Aes128(AesKey128 {
                 round_keys: [a, b, c, d, e, f, g, h, i, j, k],
                 ..
             }) => RoundKeys512::Aes128([
-                _mm512_broadcast_i32x4(*a),
-                _mm512_broadcast_i32x4(*b),
-                _mm512_broadcast_i32x4(*c),
-                _mm512_broadcast_i32x4(*d),
-                _mm512_broadcast_i32x4(*e),
-                _mm512_broadcast_i32x4(*f),
-                _mm512_broadcast_i32x4(*g),
-                _mm512_broadcast_i32x4(*h),
-                _mm512_broadcast_i32x4(*i),
-                _mm512_broadcast_i32x4(*j),
-                _mm512_broadcast_i32x4(*k),
+                broadcast_block(a),
+                broadcast_block(b),
+                broadcast_block(c),
+                broadcast_block(d),
+                broadcast_block(e),
+                broadcast_block(f),
+                broadcast_block(g),
+                broadcast_block(h),
+                broadcast_block(i),
+                broadcast_block(j),
+                broadcast_block(k),
             ]),
             Self::Aes192(a192) => {
                 let mut rks = [_mm512_setzero_si512(); 13];
                 for (out, rk) in rks.iter_mut().zip(&a192.round_keys) {
-                    *out = _mm512_broadcast_i32x4(*rk);
+                    *out = broadcast_block(rk);
                 }
                 RoundKeys512::Aes192(rks)
             }
@@ -669,21 +702,21 @@ const GF128_POLY_LO: __m128i =
                 round_keys: [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o],
                 ..
             }) => RoundKeys512::Aes256([
-                _mm512_broadcast_i32x4(*a),
-                _mm512_broadcast_i32x4(*b),
-                _mm512_broadcast_i32x4(*c),
-                _mm512_broadcast_i32x4(*d),
-                _mm512_broadcast_i32x4(*e),
-                _mm512_broadcast_i32x4(*f),
-                _mm512_broadcast_i32x4(*g),
-                _mm512_broadcast_i32x4(*h),
-                _mm512_broadcast_i32x4(*i),
-                _mm512_broadcast_i32x4(*j),
-                _mm512_broadcast_i32x4(*k),
-                _mm512_broadcast_i32x4(*l),
-                _mm512_broadcast_i32x4(*m),
-                _mm512_broadcast_i32x4(*n),
-                _mm512_broadcast_i32x4(*o),
+                broadcast_block(a),
+                broadcast_block(b),
+                broadcast_block(c),
+                broadcast_block(d),
+                broadcast_block(e),
+                broadcast_block(f),
+                broadcast_block(g),
+                broadcast_block(h),
+                broadcast_block(i),
+                broadcast_block(j),
+                broadcast_block(k),
+                broadcast_block(l),
+                broadcast_block(m),
+                broadcast_block(n),
+                broadcast_block(o),
             ]),
         }
     }
@@ -899,12 +932,6 @@ const BYTESWAP_512_EPI64: __m512i = unsafe {
         let mut state = State([add_to_counter(y0, 1), ghash.xi()]);
 
         if !bulk.is_empty() {
-            let (inout, len, aes_key, htable) = (
-                bulk.as_mut_ptr(),
-                bulk.len(),
-                key.as_aes_key(),
-                &self.htable,
-            );
             // SAFETY: `inout` is `len` readable and writable bytes, which the
             // kernels support in place, `aes_key` is an `AES_KEY` of a
             // `key.key_len()`-byte key, whose last round key the kernels find
@@ -912,25 +939,13 @@ const BYTESWAP_512_EPI64: __m512i = unsafe {
             // features. `len` is a multiple of 16 for the AVX2 kernels.
             unsafe {
                 match (self.width, ENC) {
-                    (Width::Avx2(_), true) => {
-                        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx2(
-                            inout, key.key_len(), len, aes_key, &mut state, htable,
-                        ))
-                    }
-                    (Width::Avx2(_), false) => {
-                        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx2(
-                            inout, key.key_len(), len, aes_key, &mut state, htable,
-                        ))
-                    }
+                    (Width::Avx2(_), true) => update_enc_avx2(bulk, key, &mut state, &self.htable),
+                    (Width::Avx2(_), false) => update_dec_avx2(bulk, key, &mut state, &self.htable),
                     (Width::Avx512(_), true) => {
-                        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx512(
-                            inout, key.key_len(), len, aes_key, &mut state, htable,
-                        ))
+                        update_enc_avx512(bulk, key, &mut state, &self.htable)
                     }
                     (Width::Avx512(_), false) => {
-                        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx512(
-                            inout, key.key_len(), len, aes_key, &mut state, htable,
-                        ))
+                        update_dec_avx512(bulk, key, &mut state, &self.htable)
                     }
                 }
             }
@@ -955,6 +970,46 @@ const BYTESWAP_512_EPI64: __m512i = unsafe {
             }
         }
     }
+
+unsafe fn update_enc_avx2(inout: &mut [u8], key: &HwKey, state: &mut State, htable: &Htable) {
+    // SAFETY: The caller guarantees the update kernel's CPU features
+    // and block count. The slice permits in-place updates.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx2(
+            inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
+    }
+}
+
+unsafe fn update_dec_avx2(inout: &mut [u8], key: &HwKey, state: &mut State, htable: &Htable) {
+    // SAFETY: The caller guarantees the update kernel's CPU features
+    // and block count. The slice permits in-place updates.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx2(
+            inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
+    }
+}
+
+unsafe fn update_enc_avx512(inout: &mut [u8], key: &HwKey, state: &mut State, htable: &Htable) {
+    // SAFETY: The caller guarantees the update kernel's CPU features
+    // and block count. The slice permits in-place updates.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx512(
+            inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
+    }
+}
+
+unsafe fn update_dec_avx512(inout: &mut [u8], key: &HwKey, state: &mut State, htable: &Htable) {
+    // SAFETY: The caller guarantees the update kernel's CPU features
+    // and block count. The slice permits in-place updates.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx512(
+            inout.as_mut_ptr(), key.key_len(), inout.len(), key.as_aes_key(), state, htable,
+        ))
+    }
+}
 
 struct State([[u8; 16]; 2]);
 
@@ -989,6 +1044,19 @@ fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
         self.current = byte_reverse(unsafe { _mm_loadu_si128(xi.as_ptr().cast()) });
     }
 
+    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
+        // aws-lc's loop runs at least once.
+        if input.is_empty() {
+            return;
+        }
+        // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
+        // of 16, and `self` an aligned table. The routine needs only SSSE3,
+        // and only a `HaveSsse3` token builds `self`.
+        unsafe {
+            asm_call!(unsafe extern "sysv64" gcm_ghash_ssse3(xi, self, input.as_ptr().cast(), size_of_val(input)))
+        }
+    }
+
 ```
 
 The model departs from the Rust in these ways, and adds no axiom:
@@ -1020,29 +1088,39 @@ The model departs from the Rust in these ways, and adds no axiom:
   under it writes the first bytes of the vector's, and
   `_mm512_maskz_loadu_epi64` under a mask of `h`'s quadwords loads `h`'s
   blocks into the low lanes and zeros above them. A `&[__m512i; 4]` cast from
-  16 `__m128i` holds them four to a vector, the first in lane 0.
+  16 byte arrays holds four blocks per vector, the first in lane 0.
 - `_mm512_undefined()`, whose every lane `Counter512::new` overwrites, is
   `_mm512_setzero_si512()`, and `_mm512_broadcast_i32x4(BYTESWAP)` is computed
   once, before `GhashTableAvx512::add`'s loop, as it is.
 - `round_keys_512` and `RoundKeys512::split` are `round_keys`' first, middle,
   and last keys, each broadcast to every lane, which is what they compute.
-- `VaesKernel::powers` and `low_powers` use the table in
-  `Rind.X86_64.VaesKeyModel`.
-- `Clmul::power` is the power and its halves XORed, `swap h ^^^ h`, which is
-  what `xor_halves`'s `_mm_shuffle_epi32(h, 0b01_00_11_10)` and
-  `_mm_xor_si128` compute. `_mul8`'s loop over its eight inputs is unrolled.
-- The SSSE3 and integer tables' `add_by`, which no theorem here is about, stays
-  opaque.
+- The two assembly initializers take high-first words. `VaesKey` relates
+  their outputs to the translated constructor, including the four blocks
+  AVX2 leaves untouched. `low_powers_eq` and `decoded_powers_eq`
+  relate the generated table accessors to the views below.
+- `Clmul::power` is translated. `power_eq` justifies the pure lookup
+  used in the loops. `_mul8`'s loop over its eight inputs is unrolled.
+- `add_by` calls the table on whole blocks, then on a zero-padded last
+  block only when needed. SSSE3 passes the byte count in a 64-bit register
+  only for nonempty input.
 - In `VaesKernel::cipher`, the four `asm_call!`s are one opaque `update`, which
   takes and returns the counter and accumulator as memory-order values and
-  `State` as a tuple; `add_to_counter`'s SSE body is `addToCounter` (reverse
+  `State` as a tuple; `add_to_counter` is `addToCounter` (reverse
   the bytes, `inc32`, reverse back); and `key.encrypt_block` is
   `aes_gcm.encrypt` over `round_keys`.
 -/
 
-namespace rind.x86_64.symmetric
+namespace rind.x86_64.aes
 
 open rind.vale rind.simd
+
+/-- One complete, possibly unaligned round key. -/
+def low.x86_64.aes.load_stored (block : Std.Array U8 16#usize) : Result core.core_arch.x86.__m128i :=
+  ok (decodeKeyBlock block)
+
+/-- The full-width store before the Vale call. -/
+def low.x86_64.ghash.store_vector (block : core.core_arch.x86.__m128i) : Result (Std.Array U8 16#usize) :=
+  ok (storeBytes block)
 
 /-- `ghash::BYTESWAP`. -/
 def low.x86_64.ghash.BYTESWAP : Result core.core_arch.x86.__m128i :=
@@ -1056,16 +1134,6 @@ def low.x86_64.ghash.load_be (block : List U8) : Result core.core_arch.x86.__m12
 /-- `ghash::load_partial`: fewer than 16 bytes, zero-padded to a block. -/
 def low.x86_64.ghash.loadPadded (bytes : List U8) : core.core_arch.x86.__m128i :=
   loadBytes (bytes ++ List.replicate (16 - bytes.length) 0#u8)
-
-/-- `byte_reverse`. -/
-def low.x86_64.ghash.byte_reverse (x : core.core_arch.x86.__m128i) :
-    Result core.core_arch.x86.__m128i := do
-  let x ← core.core_arch.x86.sse2._mm_shuffle_epi32 27#i32 x
-  let lo ← core.core_arch.x86.sse2._mm_shufflelo_epi16 177#i32 x
-  let x ← core.core_arch.x86.sse2._mm_shufflehi_epi16 177#i32 lo
-  let l ← core.core_arch.x86.sse2._mm_slli_epi16 8#i32 x
-  let r ← core.core_arch.x86.sse2._mm_srli_epi16 8#i32 x
-  core.core_arch.x86.sse2._mm_or_si128 l r
 
 /-- `mul!`: the Karatsuba terms of `x` times `h` XORed into `lo`, `mi`, and
 `hi`, given `hx`, `h`'s halves XORed. -/
@@ -1100,15 +1168,16 @@ def low.x86_64.ghash.reduce (lo mi hi : core.core_arch.x86.__m128i) :
   core.core_arch.x86.sse2._mm_xor_si128 hi mi
 
 /-- `Clmul::power`: H^(8-i), and its halves XORed. -/
-def low.x86_64.ghash.Clmul.power (self : low.x86_64.ghash.Clmul) (i : Nat) :
+def low.x86_64.ghash.Clmul.powerPairAt (self : low.x86_64.ghash.Clmul) (i : Nat) :
     core.core_arch.x86.__m128i × core.core_arch.x86.__m128i :=
-  (self.val[i]!, swap self.val[i]! ^^^ self.val[i]!)
+  let h := loadBytes self.val[i]!.val
+  (h, swap h ^^^ h)
 
 /-- `_mul8`. -/
 def low.x86_64.ghash._mul8 (table : low.x86_64.ghash.Clmul)
     (x1 x2 x3 x4 x5 x6 x7 x8 : core.core_arch.x86.__m128i) : Result core.core_arch.x86.__m128i := do
   let z ← core.core_arch.x86.sse2._mm_setzero_si128
-  let p := table.power
+  let p := table.powerPairAt
   let (lo, mi, hi) ← low.x86_64.ghash.mul z z z x1 (p 0).1 (p 0).2
   let (lo, mi, hi) ← low.x86_64.ghash.mul lo mi hi x2 (p 1).1 (p 1).2
   let (lo, mi, hi) ← low.x86_64.ghash.mul lo mi hi x3 (p 2).1 (p 2).2
@@ -1117,14 +1186,6 @@ def low.x86_64.ghash._mul8 (table : low.x86_64.ghash.Clmul)
   let (lo, mi, hi) ← low.x86_64.ghash.mul lo mi hi x6 (p 5).1 (p 5).2
   let (lo, mi, hi) ← low.x86_64.ghash.mul lo mi hi x7 (p 6).1 (p 6).2
   let (lo, mi, hi) ← low.x86_64.ghash.mul lo mi hi x8 (p 7).1 (p 7).2
-  low.x86_64.ghash.reduce lo mi hi
-
-/-- `Clmul::mul_h`. -/
-def low.x86_64.ghash.Clmul.mul_h (self : low.x86_64.ghash.Clmul)
-    (x : core.core_arch.x86.__m128i) : Result core.core_arch.x86.__m128i := do
-  let z ← core.core_arch.x86.sse2._mm_setzero_si128
-  let p := self.power 7
-  let (lo, mi, hi) ← low.x86_64.ghash.mul z z z x p.1 p.2
   low.x86_64.ghash.reduce lo mi hi
 
 /-- `add_tail`'s loop over the whole blocks, each zipped with the next power:
@@ -1150,7 +1211,7 @@ def low.x86_64.ghash.Clmul.add_tail (self : low.x86_64.ghash.Clmul) (bytes : Lis
   if bytes.isEmpty then ok current else
   let n := (bytes.length + 15) / 16
   if n > 8 then fail .panic else
-  let powers := (List.range' (8 - n) n).map self.power
+  let powers := (List.range' (8 - n) n).map self.powerPairAt
   let z ← core.core_arch.x86.sse2._mm_setzero_si128
   let (x, lo, mi, hi, powers) ←
     low.x86_64.ghash.Clmul.add_tail_loop (chunksOf 16 bytes) powers current z z z
@@ -1197,10 +1258,9 @@ def loadBytes512 (bytes : List U8) : BitVec 512 :=
 def bytes512 (v : BitVec 512) : List U8 :=
   (List.range 4).flatMap fun j => (storeBytes (lane128 v j)).val
 
-/-- `GhashTableAvx512::powers`: H^16 down to H, four to a vector. -/
 def low.x86_64.ghash.GhashTableAvx512.powers (self : low.x86_64.ghash.GhashTableAvx512) :
     Result (List core.core_arch.x86.__m512i) := do
-  let p ← low.x86_64.aes_gcm_vaes.VaesKernel.powers self.vaes
+  let p ← low.x86_64.aes_gcm_vaes.VaesKernel.decodedPowers self.vaes
   ok ((List.range 4).map fun i => ofLanes128 fun j => p.val[4 * i + j]!)
 
 /-- `ghash::TERNARY_XOR`. -/
@@ -1298,7 +1358,7 @@ def low.x86_64.ghash._mul_tail (table : low.x86_64.ghash.GhashTableAvx512)
   if len > 256 then fail .panic else
   let n := (len + 15) / 16
   if n = 0 then ok current else
-  let powers ← low.x86_64.aes_gcm_vaes.VaesKernel.powers table.vaes
+  let powers ← low.x86_64.aes_gcm_vaes.VaesKernel.decodedPowers table.vaes
   let z ← core.core_arch.x86.avx512f._mm512_setzero_si512
   let (lo, mi, hi) ← low.x86_64.ghash.mul_tail_loop powers.val n current 0 (x.take ((n + 3) / 4)) (z, z, z)
   let gfpoly ← core.core_arch.x86.avx512f._mm512_broadcast_i32x4 low.x86_64.ghash.polyLo
@@ -1340,11 +1400,43 @@ def low.x86_64.ghash.GhashTableAvx512.add (self : low.x86_64.ghash.GhashTableAvx
   let s ← low.x86_64.ghash.BYTESWAP
   let mask ← core.core_arch.x86.avx512f._mm512_broadcast_i32x4 s
   let current ← low.x86_64.ghash.GhashTableAvx512.add_loop self mask (chunksOf 256 bytes) current
-  let clmul ← low.x86_64.aes_gcm_vaes.VaesKernel.low_powers self.vaes
+  let clmul := self.vaes.lowPowers
   low.x86_64.ghash.Clmul.add clmul (chunksRest 256 bytes) current
 
-/-- `Ghash::add_by` for the SSSE3 and integer tables. -/
-opaque low.x86_64.ghash.Ghash.add_by : low.x86_64.ghash.Ghash → List U8 → Result low.x86_64.ghash.Ghash
+/-- A table's whole-block GHASH callback, with the state in GCM byte order. -/
+abbrev BlockHash := Std.Array U8 16#usize → Slice (Std.Array U8 16#usize) → Result (Std.Array U8 16#usize)
+
+/-- The assembly loop would read a block even at length zero. -/
+def low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash
+    (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table) : BlockHash := fun xi blocks =>
+  if blocks.val = [] then ok xi
+  else low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks (BitVec.ofNat 64 (16 * blocks.length))
+
+/-- `Ghash::xi` stores the reversed accumulator in GCM byte order. -/
+def low.x86_64.ghash.Ghash.xi (self : low.x86_64.ghash.Ghash) :
+    Result (Std.Array U8 16#usize) := do
+  let x ← low.x86_64.ghash.byte_reverse self.current
+  ok (storeBytes x)
+
+/-- `Ghash::set_xi` resumes from a block in GCM byte order. -/
+def low.x86_64.ghash.Ghash.set_xi (self : low.x86_64.ghash.Ghash) (xi : Std.Array U8 16#usize) :
+    Result low.x86_64.ghash.Ghash := do
+  let current ← low.x86_64.ghash.byte_reverse (loadBytes xi.val)
+  ok { self with current }
+
+/-- `Ghash::add_by`, including `xi` and `set_xi`'s byte reversals. -/
+def low.x86_64.ghash.Ghash.add_by (self : low.x86_64.ghash.Ghash) (bytes : List U8)
+    (ghash : BlockHash) : Result low.x86_64.ghash.Ghash := do
+  if h : bytes.length ≤ Usize.max then
+    let x ← low.x86_64.ghash.byte_reverse self.current
+    let (blocks, tail) ← core.slice.Slice.as_chunks 16#usize (Slice.from bytes h)
+    let xi ← ghash (storeBytes x) blocks
+    let xi ← if tail.val = [] then ok xi else do
+      let last := storeBytes (low.x86_64.ghash.loadPadded tail.val)
+      ghash xi (Slice.from [last] (by simp; scalar_tac))
+    let current ← low.x86_64.ghash.byte_reverse (loadBytes xi.val)
+    ok { self with current }
+  else fail .panic
 
 /-- `Ghash::add`, of the bytes as a list. -/
 def low.x86_64.ghash.Ghash.addBytes (self : low.x86_64.ghash.Ghash) (bytes : List U8) :
@@ -1357,10 +1449,11 @@ def low.x86_64.ghash.Ghash.addBytes (self : low.x86_64.ghash.Ghash) (bytes : Lis
     let current ← low.x86_64.ghash.Clmul.add table.powers bytes self.current
     ok { self with current }
   | .VaesAvx2 vaes _ => do
-    let clmul ← low.x86_64.aes_gcm_vaes.VaesKernel.low_powers vaes
+    let clmul := vaes.lowPowers
     let current ← low.x86_64.ghash.Clmul.add clmul bytes self.current
     ok { self with current }
-  | .Ssse3 _ | .Nohw _ => low.x86_64.ghash.Ghash.add_by self bytes
+  | .Ssse3 table => self.add_by bytes table.ghash
+  | .Nohw table => self.add_by bytes table.ghash
 
 /-- `Ghash::add`. -/
 def low.x86_64.ghash.Ghash.add (self : low.x86_64.ghash.Ghash) (bytes : Slice U8) :
@@ -1374,12 +1467,49 @@ def low.x86_64.ghash.Ghash.tag (self : low.x86_64.ghash.Ghash) (mask : Std.Array
   let t ← core.core_arch.x86.sse2._mm_xor_si128 r (loadBytes mask.val)
   ok (storeBytes t)
 
-/-- `HwKey::round_keys`. -/
-def low.x86_64.aes.HwKey.round_keys : low.x86_64.aes.HwKey →
-    core.core_arch.x86.__m128i × List core.core_arch.x86.__m128i × core.core_arch.x86.__m128i
-  | .Aes128 k => (k.round_keys.val[0]!, (k.round_keys.val.drop 1).take 9, k.round_keys.val[10]!)
-  | .Aes192 k => (k.round_keys.val[0]!, (k.round_keys.val.drop 1).take 11, k.round_keys.val[12]!)
-  | .Aes256 k => (k.round_keys.val[0]!, (k.round_keys.val.drop 1).take 13, k.round_keys.val[14]!)
+/-- Forget only the slice bound in the translated round-key split. -/
+def readKeys (key : low.x86_64.aes.HwKey) : Result (Quad32 × List Quad32 × Quad32) := do
+  let (first, middle, last) ← key.round_keys
+  ok (decodeKeyBlock first, middle.val.map decodeKeyBlock, decodeKeyBlock last)
+
+/-- The list view used by the AES round proofs. -/
+def _root_.rind.x86_64.low.x86_64.aes.HwKey.splitKeys (key : low.x86_64.aes.HwKey) :
+    Quad32 × List Quad32 × Quad32 :=
+  let ks := vgSchedule key
+  let n := vgCtrRounds key
+  (ks[0]!, (ks.drop 1).take (n - 1), ks[n]!)
+
+theorem readKeys_eq (key : low.x86_64.aes.HwKey) : readKeys key = ok key.splitKeys := by
+  have idx {α : Type} [Inhabited α] {n : Usize} (a : Std.Array α n) (i : Usize) (hi : i.val < n.val) :
+      a.index_usize i = ok a.val[i.val]! := by
+    have h := Array.index_usize_spec a i (by simpa using hi)
+    rw [getElem!_pos a.val i.val (by simpa using hi)]
+    revert h; cases a.index_usize i <;> simp_all
+  cases key with
+  | Aes128 a =>
+    have h0 := idx a.round_keys 0#usize (by decide)
+    have h10 := idx a.round_keys 10#usize (by decide)
+    simp [readKeys, low.x86_64.aes.HwKey.round_keys, low.x86_64.aes.HwKey.splitKeys,
+      vgSchedule, vgCtrRounds, h0, h10, core.array.Array.index,
+      core.ops.index.IndexSlice, core.slice.index.Slice.index,
+      core.slice.index.SliceIndexRangeUsizeSlice, core.slice.index.SliceIndexRangeUsizeSlice.index,
+      Slice.length, Array.val_to_slice, List.slice]
+  | Aes192 a =>
+    have h0 := idx a.round_keys 0#usize (by decide)
+    have h12 := idx a.round_keys 12#usize (by decide)
+    simp [readKeys, low.x86_64.aes.HwKey.round_keys, low.x86_64.aes.HwKey.splitKeys,
+      vgSchedule, vgCtrRounds, h0, h12, core.array.Array.index,
+      core.ops.index.IndexSlice, core.slice.index.Slice.index,
+      core.slice.index.SliceIndexRangeUsizeSlice, core.slice.index.SliceIndexRangeUsizeSlice.index,
+      Slice.length, Array.val_to_slice, List.slice]
+  | Aes256 a =>
+    have h0 := idx a.round_keys 0#usize (by decide)
+    have h14 := idx a.round_keys 14#usize (by decide)
+    simp [readKeys, low.x86_64.aes.HwKey.round_keys, low.x86_64.aes.HwKey.splitKeys,
+      vgSchedule, vgCtrRounds, h0, h14, core.array.Array.index,
+      core.ops.index.IndexSlice, core.slice.index.Slice.index,
+      core.slice.index.SliceIndexRangeUsizeSlice, core.slice.index.SliceIndexRangeUsizeSlice.index,
+      Slice.length, Array.val_to_slice, List.slice]
 
 /-- `counter_block`. -/
 def low.x86_64.aes_gcm.counter_block (nonce : Std.Array U8 12#usize) :
@@ -1470,7 +1600,7 @@ def low.x86_64.aes_gcm.keep (c : BitVec 128) (n : Nat) : Result (BitVec 128) := 
 copied to the authentication buffer. -/
 def low.x86_64.aes_gcm.shortCtr (ENC : Bool) (key : low.x86_64.aes.HwKey)
     (y0 : Std.Array U8 16#usize) (msg : List U8) : Result (List U8 × List (BitVec 128)) := do
-  let (f, rks, l) := low.x86_64.aes.HwKey.round_keys key
+  let (f, rks, l) ← readKeys key
   let counter ← low.x86_64.aes_gcm.Counter.new y0
   let (cs, counter) ← low.x86_64.aes_gcm.ctr_blocks f rks l ((chunksOf 16 msg).map loadBytes) counter
   let tail := chunksRest 16 msg
@@ -1485,7 +1615,7 @@ def low.x86_64.aes_gcm.shortCtr (ENC : Bool) (key : low.x86_64.aes.HwKey)
 def low.x86_64.aes_gcm.short (ENC : Bool) (key : low.x86_64.aes.HwKey)
     (table : low.x86_64.ghash.Clmul) (y0 : Std.Array U8 16#usize) (aad msg : Slice U8) :
     Result (Std.Array U8 16#usize × Slice U8) := do
-  let (f, rks, l) := low.x86_64.aes.HwKey.round_keys key
+  let (f, rks, l) ← readKeys key
   let mask ← low.x86_64.aes_gcm.encrypt (loadBytes y0.val) f rks l
   let (out, ct) ← low.x86_64.aes_gcm.shortCtr ENC key y0 msg.val
   let lengths := (BitVec.ofNat 128 (8 * aad.length) <<< 64) ||| BitVec.ofNat 128 (8 * msg.length)
@@ -1523,13 +1653,52 @@ def low.x86_64.aes_gcm.by8_loop (ENC : Bool) (table : low.x86_64.ghash.Clmul)
       low.x86_64.aes_gcm.by8_loop ENC table rk_first rks rk_last chunks counter current
     ok (counter, current, cs.flatMap low.x86_64.aes_gcm.bytes ++ out)
 
+/-- Each group and the final remainder hash the ciphertext. The leaf
+is the translated CTR dispatch, including its partial-block handling. -/
+def low.x86_64.aes_gcm.composed_run (ENC : Bool) (key : low.x86_64.aes.AesKey)
+    (nonce : Std.Array U8 12#usize) (ctr : U32) (ghash : low.x86_64.ghash.Ghash)
+    (bytes : List U8) : Result (low.x86_64.ghash.Ghash × List U8) := do
+  if h : bytes.length ≤ Usize.max then
+    let ghash ← if ENC then ok ghash else ghash.addBytes bytes
+    let out ← low.x86_64.aes_ctr.apply key nonce ctr (Slice.from bytes h)
+    let ghash ← if ENC then ghash.add out else ok ghash
+    ok (ghash, out.val)
+  else fail .panic
+
+/-- The iterator groups up to 24 whole 128-byte chunks. Its last
+group can be shorter. Each chunk consumes eight counter values. -/
+def low.x86_64.aes_gcm.composed_groups (ENC : Bool) (key : low.x86_64.aes.AesKey)
+    (nonce : Std.Array U8 12#usize) (rest : List U8) :
+    List (List (List U8)) → U32 → low.x86_64.ghash.Ghash → Result (low.x86_64.ghash.Ghash × List U8)
+  | [], ctr, ghash => low.x86_64.aes_gcm.composed_run ENC key nonce ctr ghash rest
+  | group :: groups, ctr, ghash => do
+    let (ghash, out) ← low.x86_64.aes_gcm.composed_run ENC key nonce ctr ghash group.flatten
+    let step : U32 ← 8#u32 * (@UScalar.mk .U32 (BitVec.ofNat 32 group.length))
+    let ctr := core.num.U32.wrapping_add ctr step
+    let (ghash, tail) ← low.x86_64.aes_gcm.composed_groups ENC key nonce rest groups ctr ghash
+    ok (ghash, out ++ tail)
+
+/-- `composed` reserves the initial counter for the tag, and hashes AAD
+separately from the groups and the final sub-128-byte remainder. -/
+def low.x86_64.aes_gcm.composed (ENC : Bool) (key : low.x86_64.aes.AesKey)
+    (ghash : low.x86_64.ghash.Ghash) (initial_counter : Std.Array U8 16#usize)
+    (aad cipher_inout : Slice U8) : Result (low.x86_64.ghash.Ghash × Slice U8) := do
+  let ghash ← ghash.add aad
+  let nonce : Std.Array U8 12#usize := Std.Array.from (initial_counter.val.take 12) (by simp)
+  let word : Std.Array U8 4#usize := Std.Array.from (initial_counter.val.drop 12) (by simp)
+  let ctr := core.num.U32.wrapping_add (core.num.U32.from_be_bytes word) 1#u32
+  let groups := chunksUpTo 24 (chunksOf 128 cipher_inout.val)
+  let rest := chunksRest 128 cipher_inout.val
+  let (ghash, out) ← low.x86_64.aes_gcm.composed_groups ENC key nonce rest groups ctr ghash
+  if h : out.length ≤ Usize.max then ok (ghash, Slice.from out h) else fail .panic
+
 /-- `by8`. -/
 def low.x86_64.aes_gcm.by8 (ENC : Bool) (key : low.x86_64.aes.HwKey)
     (table : low.x86_64.ghash.Clmul) (ghash : low.x86_64.ghash.Ghash)
     (initial_counter : Std.Array U8 16#usize) (aad cipher_inout : Slice U8) :
     Result (low.x86_64.ghash.Ghash × Slice U8) := do
   let ghash ← low.x86_64.ghash.Ghash.addBytes ghash aad.val
-  let (rk_first, rks, rk_last) := low.x86_64.aes.HwKey.round_keys key
+  let (rk_first, rks, rk_last) ← readKeys key
   let counter ← low.x86_64.aes_gcm.Counter.new initial_counter
   let (counter, current, head) ← low.x86_64.aes_gcm.by8_loop ENC table rk_first rks rk_last
     (chunksOf 128 cipher_inout.val) counter ghash.current
@@ -1549,9 +1718,9 @@ def low.x86_64.aes_gcm.by8 (ENC : Bool) (key : low.x86_64.aes.HwKey)
 
 /-- `HwKey::round_keys_512` split by `RoundKeys512::split`: `round_keys`' keys,
 each broadcast to every lane. -/
-def low.x86_64.aes.HwKey.round_keys_512 (key : low.x86_64.aes.HwKey) :
+def _root_.rind.x86_64.low.x86_64.aes.HwKey.round_keys_512 (key : low.x86_64.aes.HwKey) :
     Result (core.core_arch.x86.__m512i × List core.core_arch.x86.__m512i × core.core_arch.x86.__m512i) := do
-  let (f, rks, l) := low.x86_64.aes.HwKey.round_keys key
+  let (f, rks, l) ← readKeys key
   let f ← core.core_arch.x86.avx512f._mm512_broadcast_i32x4 f
   let rks ← rks.mapM core.core_arch.x86.avx512f._mm512_broadcast_i32x4
   let l ← core.core_arch.x86.avx512f._mm512_broadcast_i32x4 l
@@ -1702,7 +1871,7 @@ def low.x86_64.aes_gcm_vaes.addToCounter (block : BitVec 128) (n : Nat) : BitVec
 /-- The AES-CTR continuation for the bytes left by the AVX2 update. -/
 def low.x86_64.aes_gcm_vaes.VaesKernel.tail (key : low.x86_64.aes.HwKey) (counter : BitVec 128)
     (restBytes : List U8) : Result (List U8) := do
-  let (first, rounds, last) := key.round_keys
+  let (first, rounds, last) ← readKeys key
   let mask ← low.x86_64.aes_gcm.encrypt counter first rounds last
   ok (restBytes.zipWith (fun b k => ⟨b.bv ^^^ k.bv⟩) (low.x86_64.aes_gcm.bytes mask))
 
@@ -1736,11 +1905,4 @@ def low.x86_64.aes_gcm_vaes.VaesKernel.cipher
   let (final, out) ← finished
   if h : out.length ≤ Usize.max then ok (final, Slice.from out h) else fail .panic
 
-/-! The other AES-GCM kernel, which no theorem here is about. -/
-
-opaque low.x86_64.aes_gcm.composed
-  (ENC : Bool) :
-  low.x86_64.aes.AesKey → low.x86_64.ghash.Ghash → Std.Array U8 16#usize → Slice U8 → Slice U8 →
-    Result (low.x86_64.ghash.Ghash × Slice U8)
-
-end rind.x86_64.symmetric
+end rind.x86_64.aes

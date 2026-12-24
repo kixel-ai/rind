@@ -58,11 +58,11 @@ impl<H: Hash> HmacDrbg<H> {
 }
 
 /// HMAC_DRBG's `Key` and `V` without its reseed counter, since RFC 6979
-/// section 3.2's generator draws without limit. ECVRF's P-256 nonce runs it
-/// directly; ECDSA signing runs it through [`Rfc6979`].
+/// section 3.2's generator draws without limit. ECDSA signing runs it
+/// through [`Rfc6979`].
 ///
 /// Its update takes the provided data in three pieces rather than a slice of
-/// them, which Aeneas cannot translate a loop over, so Lean proves the nonce.
+/// them, which Aeneas cannot translate a loop over.
 pub(crate) struct State<H: Hash> {
     k: Digest,
     v: Digest,
@@ -123,9 +123,9 @@ impl<H: Hash> State<H> {
     }
 
     /// SP 800-90A section 10.1.2.5's generate, steps 2 to 6.
+    #[cfg(test)]
     #[expect(
         clippy::arithmetic_side_effects,
-        clippy::indexing_slicing,
         reason = "filled < out.len(), and each block takes at most hashlen = v.len() bytes of out"
     )]
     pub(crate) fn generate(&mut self, out: &mut [u8], additional_input: &[u8]) {
@@ -406,5 +406,25 @@ mod tests {
         let mut t2 = [0u8; 32];
         ctx.fill(&mut t2).unwrap();
         assert_eq!(&t2, b"\xC7\x0C\x78\x60\x8A\x3B\x5B\xE9\x28\x9B\xE9\x0E\xF6\xE8\x1A\x9E\x2C\x15\x16\xD5\x75\x1D\x2F\x75\xF5\x00\x33\xE4\x5F\x73\xBD\xEB");
+    }
+
+    // The generators keyed by VG's AVX-512 routine, which valgrind and BINSEC
+    // cannot run, as `high::hmac`'s `ct_binsec_hmac_key_vg` describes.
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_hmac_drbg_key_vg() {
+        use crate::low::ct::into_secret;
+
+        crate::low::force_vg_contracts();
+        crate::low::ct_binsec::checked(|| {
+            let (entropy, reseed) = (into_secret([0x5a; 32]), into_secret([0x3c; 32]));
+            core::hint::black_box((
+                draw::<Sha384>(&entropy, &reseed),
+                draw::<Sha512>(&entropy, &reseed),
+                nonces::<Sha384>(&entropy),
+                nonces::<Sha512>(&entropy),
+            ));
+        });
     }
 }

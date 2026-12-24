@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use super::{Buffer, Pkcs8, Spki};
+use super::{Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1::{self, Type, pkix};
 use crate::high::{pkcs8, spki};
@@ -55,7 +55,9 @@ pub struct Algorithm {
 /// It keeps its encoding's expansion on the heap from its second
 /// verification on, so a key used once never holds it: 20 KiB for
 /// ML-DSA-44, 36 KiB for ML-DSA-65, and 64 KiB for ML-DSA-87. A clone keeps
-/// its own.
+/// its own. On a target without compare-and-swap, such as
+/// `thumbv6m-none-eabi`, it keeps none and expands for each verification
+/// (docs/platforms.md).
 pub struct PublicKey<P: ParameterSet>(mldsa::PublicKey<P>);
 
 impl<P: ParameterSet> PublicKey<P> {
@@ -76,9 +78,9 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming its
     /// parameter set.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| {
+        Spki::encode::<MAX_SPKI_LEN>(|output| {
             spki::encode(self.as_ref(), P::ALGORITHM.oid, None, output)
-        }))
+        })
     }
 
     /// Verifies `signature` over `message` and `context`: pure ML-DSA (FIPS
@@ -125,7 +127,11 @@ impl<P: ParameterSet> fmt::Debug for PublicKey<P> {
 
 /// The longest ML-DSA private key, ML-DSA-87's expanded form in its
 /// `OCTET STRING`.
-pub(super) const MAX_PRIVATE_KEY_LEN: usize = mldsa::secret_key_len::<MlDsa87>() + 4;
+const MAX_PRIVATE_KEY_LEN: usize = mldsa::secret_key_len::<MlDsa87>() + 4;
+
+/// The longest `SubjectPublicKeyInfo`: ML-DSA-87's public key after its
+/// algorithm identifier.
+const MAX_SPKI_LEN: usize = mldsa::public_key_len::<MlDsa87>() + 32;
 
 /// An ML-DSA private key and its public key, of parameter set `P`.
 ///
@@ -239,19 +245,19 @@ impl<P: ParameterSet> KeyPair<P> {
         };
         let mut private_key_buf = [0u8; MAX_PRIVATE_KEY_LEN];
         let len = private_key
-            .encode(&mut asn1::Encoder::new(&mut private_key_buf))
+            .encode(&mut private_key_buf, 0)
             .expect("sized for the largest key");
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into private_key_buf"
         )]
         let private_key = &private_key_buf[..len];
-        Pkcs8(Buffer::encode(|output| {
+        Pkcs8::encode::<{ MAX_PRIVATE_KEY_LEN + 64 }>(|output| {
             let bytes = pkcs8::Key::construct(private_key, None, P::ALGORITHM.oid.clone(), None)
                 .encode(output)?;
             low::ct::public_slice(bytes);
             Ok(bytes)
-        }))
+        })
     }
 
     /// Returns the public key, which verifies what this key pair signs.
@@ -302,8 +308,8 @@ impl<P: ParameterSet> fmt::Debug for KeyPair<P> {
     }
 }
 
-// As the mid layer's public key is.
-impl<P: ParameterSet> low::Zeroable for PublicKey<P> {}
+// SAFETY: as the mid layer's public key is.
+low::zeroable!(unsafe impl<P: ParameterSet> Zeroable for PublicKey<P>);
 
 impl<P: ParameterSet> Drop for KeyPair<P> {
     // The private key's own drop wipes its expansion and its value, which a

@@ -99,6 +99,32 @@ theorem digit_abs (k w : Nat) : |digit k w| ≤ 16 := by
   have : window k w < 64 := by unfold window; split_ifs <;> omega
   split_ifs <;> simp only [abs_le] <;> constructor <;> omega
 
+/-- The signed value of the windows from w upwards, including the
+borrow from the next lower window. -/
+def prefixK (k w : Nat) : Nat := k / 32 ^ w + borrow k w
+
+theorem prefix_step (k w : Nat) :
+    (prefixK k w : Int) = 32 * prefixK k (w + 1) + digit k w := by
+  unfold prefixK
+  rw [digit_eq, pow_succ, ← Nat.div_div_eq_div_mul]
+  omega
+
+/-- In the variable-base loop, equality mod n between the accumulator
+and the addend forces a zero digit. Their difference is too small to
+reach 2n. For the difference to be n the digit would have to be
+negative, but n mod 32 exceeds its magnitude. -/
+theorem prefix_ne (k w : Nat) (hk : k < n384) (hd : digit k w ≠ 0) :
+    ¬ (32 : Int) * prefixK k (w + 1) ≡ digit k w [ZMOD n384] := by
+  intro h
+  obtain ⟨m, hm⟩ := Int.ModEq.dvd h.symm
+  have hb := abs_le.mp (digit_abs k w)
+  have he := prefix_step k w
+  have hp : prefixK k w ≤ k + 1 := Nat.add_le_add (Nat.div_le_self _ _) (borrow_le k w)
+  unfold n384 at hk hm
+  push_cast at hm
+  have h1 : m = 0 ∨ m = 1 := by omega
+  rcases h1 with rfl | rfl <;> omega
+
 /-- The top window of a scalar below 2^384 is never negative. -/
 theorem digit_76 (k : Nat) (hk : k < 2 ^ 384) : 0 ≤ digit k 76 := by
   have : window k 76 < 32 := by

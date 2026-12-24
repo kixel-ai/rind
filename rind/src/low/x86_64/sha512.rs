@@ -6,7 +6,8 @@
 //!
 //! aws-lc-verification's SAW proof covers aws-lc's AVX routine, as aws-lc
 //! builds it, and rind's HOL Light proof in `proofs/hol-light/` covers
-//! OpenSSL's AVX2 routine, as rind builds it; nothing verifies the scalar one.
+//! OpenSSL's AVX2 routine as rind builds it. Lean checks the scalar routine
+//! and its address and branch traces in `proofs/Rind/X86_64/Sha2Proof.lean`.
 //!
 //! CPUs with the SHA512 instructions, from Arrow Lake and Lunar Lake on, run
 //! the AVX2 routine too. Intel's data-independent-timing list omits
@@ -153,6 +154,10 @@ unsafe extern "sysv64" fn sha512_block_data_order_avx(
 }
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha512_n")
+)]
 unsafe extern "sysv64" fn sha512_block_data_order_nohw(
     state: *mut [u64; 8],
     data: *const u8,
@@ -166,6 +171,7 @@ unsafe extern "sysv64" fn sha512_block_data_order_nohw(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("aws_lc/sha512_block_data_order_nohw.apple.s"),
         K512 = sym K512,
         options(att_syntax),

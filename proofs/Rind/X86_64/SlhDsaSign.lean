@@ -8,9 +8,8 @@ import Rind.Bytes
 parameter set of table 2: `ht_sign` is algorithm 12, `sign_internal` and
 `KeyPair::sign_internal` are algorithm 19, `top_root`, `KeyPair::from_seeds`,
 `public_key`, and `from_secret_key` are algorithm 18, and the API's
-`KeyPair::sign` and `KeyPair::generate` are `slh_sign` (algorithm 22) with the
-empty context and `slh_keygen` (algorithm 21), of the bytes the system random
-source draws. -/
+`KeyPair::sign` and `KeyPair::generate` are `slh_sign` (algorithm 22) and
+`slh_keygen` (algorithm 21), of the bytes the system random source draws. -/
 
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
@@ -237,12 +236,13 @@ theorem forsSign_take (P : Params) (ha : 0 < P.a) (md skSeed pkSeed ADRS : List 
 
 /-- `sign_internal`: FIPS 205's `slh_sign_internal(prefix || M, SK, addrnd)`
 (algorithm 19), for any parameter set of table 2, given that the multilane
-glue is its models (`Glue`). -/
+glue's CPU checks return (`Glue`). -/
 theorem sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params) (hP : P ∈ all)
     (hc : Consts inst P) (hg : Glue) (sk pre message addrnd signature : Slice U8)
     (hsk : sk.length = 4 * P.n) (haddrnd : addrnd.length = P.n)
-    (hsig : signature.length = P.sigLen) (hmsg : pre.length + message.length ≤ maxInput - 256) :
+    (hsig : signature.length = P.sigLen) (hmsg : pre.length + message.length ≤ maxInput - 256)
+    /- armv7: (h32 : pre.length < 2 ^ 32 ∧ message.length < 2 ^ 32) -/ :
     mid.slhdsa.sign_internal inst sk pre message addrnd signature ⦃ r =>
       r.length = signature.length ∧
       bv r.val = signInternal P (bv pre.val ++ bv message.val) (bv sk.val) (bv addrnd.val) ⦄ := by
@@ -277,7 +277,7 @@ theorem sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha
   have hHs := hashes_of_keyed hg hb h512 h3 inst P hM.n n hN hn hS hasher hkey
   rw [hhps, hhss] at hHs
   step with prf_msg_spec hb h512 h3 inst P hM.n n hN hn hS sk_prf addrnd pre message
-    (by rw [hspl, hn]) haddrnd hmsg as ⟨R, hR⟩
+    (by rw [hspl, hn]) haddrnd hmsg /- armv7: h32 -/ as ⟨R, hR⟩
   simp only [low.ct.into_public, bind_ok]
   step as ⟨s, hs⟩
   step with core.slice.Slice.split_at.spec s n (by simp [Slice.length, hs]; omega)
@@ -291,7 +291,7 @@ theorem sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha
     simp [nodeBytes, bv, List.map_take]
   step with hash_message_spec hb h512 h3 inst P hM n k a hz hp hN hn hK hk hA ha hHz hhz hHP hhp hS
     r1 pk_seed pk_root pre message (by rw [hr1l, hn]) (by rw [hpsl, hn])
-    (by rw [hprl, hpkl, hs1l, hsk, hn]; omega) (by omega) as ⟨md, tree, idx_leaf, hmd, htree, hleaf⟩
+    (by rw [hprl, hpkl, hs1l, hsk, hn]; omega) (by omega) /- armv7: h32 -/ as ⟨md, tree, idx_leaf, hmd, htree, hleaf⟩
   step with SlhDsaAddress.new_spec as ⟨fa, hfa⟩
   have hfa' : bytes fa = adrs 0 0 3 0 0 0 := by
     rw [hfa, adrs0_eq, setTypeAndClear_adrs]
@@ -385,7 +385,8 @@ theorem key_pair_sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 
     (has : inst.utilByteArraySecretKeyInst.coreconvertAsRefSelfSliceU8Inst =
       Array.Insts.CoreConvertAsRefSlice U8 m) (hm : m.val = 4 * P.n)
     (self : mid.slhdsa.KeyPair X PK (Std.Array U8 m)) (pre message addrnd : Slice U8)
-    (haddrnd : addrnd.length = P.n) (hmsg : pre.length + message.length ≤ maxInput - 256) :
+    (haddrnd : addrnd.length = P.n) (hmsg : pre.length + message.length ≤ maxInput - 256)
+    /- armv7: (h32 : pre.length < 2 ^ 32 ∧ message.length < 2 ^ 32) -/ :
     mid.slhdsa.KeyPair.sign_internal inst self pre message addrnd ⦃ r =>
       r.length = P.sigLen ∧
       bv r.val = signInternal P (bv pre.val ++ bv message.val) (bv self.secret_key.val) (bv addrnd.val) ⦄ := by
@@ -402,7 +403,7 @@ theorem key_pair_sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 
   have hskl : self.secret_key.val.length = 4 * P.n := by rw [← hm]; simp
   step with sign_internal_spec hb h512 h3 inst P hP hc hg
     (Slice.from self.secret_key.val (by scalar_tac)) pre message addrnd v.deref
-    (by simp only [Slice.length, Slice.from_val, hskl]) haddrnd hdl hmsg as ⟨sig, hsigl, hsig⟩
+    (by simp only [Slice.length, Slice.from_val, hskl]) haddrnd hdl hmsg /- armv7: h32 -/ as ⟨sig, hsigl, hsig⟩
   simp only [low.ct.public_slice, WP.spec_ok]
   exact ⟨by rw [hsigl, hdl], by simpa only [Slice.from_val] using hsig⟩
 
@@ -662,6 +663,7 @@ theorem key_pair_sign_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha
       Array.Insts.CoreConvertAsRefSlice U8 m) (hm : m.val = 4 * P.n)
     (self : mid.slhdsa.KeyPair X PK (Std.Array U8 m)) (pre message : Slice U8)
     (hmsg : pre.length + message.length ≤ maxInput - 256)
+    /- armv7: (h32 : pre.length < 2 ^ 32 ∧ message.length < 2 ^ 32) -/
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = P.n)
     (hfill : ∀ s : Slice U8, s.val = List.replicate P.n 0#u8 → getrandom.fill s = ok (r, out)) :
     mid.slhdsa.KeyPair.sign inst self pre message ⦃ res =>
@@ -684,7 +686,7 @@ theorem key_pair_sign_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha
   · simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       low.ct.secret_slice, uncurry_apply_pair]
     refine WP.spec_bind (key_pair_sign_internal_spec hb h512 h3 ⟨e, he⟩ inst P hP hc hg has hm self pre
-      message out hout hmsg) fun s hs => ?_
+      message out hout hmsg /- armv7: h32 -/) fun s hs => ?_
     simp only [WP.spec_ok]
     exact ⟨s, rfl, hs⟩
   · simp [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
@@ -692,37 +694,49 @@ theorem key_pair_sign_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
 
 /-- `KeyPair::sign` (the API's): FIPS 205's hedged `slh_sign(M, ctx, SK)`
-(algorithm 22) with the empty context, `addrnd` the `n` bytes the system
-random source draws, and `RngFailed` for a failed draw. -/
+(algorithm 22), with `addrnd` the `n` bytes the system random source draws.
+Contexts over 255 bytes give `WrongLength`, and failed draws give `RngFailed`. -/
 theorem api_sign_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     {X PK : Type} {m : Usize} (inst : high.signature.slh_dsa.ParameterSet X PK (Std.Array U8 m))
     (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
     (hsk : IsBytes inst.midslhdsaParamsInst.utilByteArraySecretKeyInst) (hm : m.val = 4 * P.n)
-    (self : high.signature.slh_dsa.KeyPair X PK (Std.Array U8 m)) (message : Slice U8)
-    (hmsg : message.length ≤ maxInput - 258)
+    (self : high.signature.slh_dsa.KeyPair X PK (Std.Array U8 m)) (ctx message : Slice U8)
+    (hmsg : ctx.length ≤ 255 → 2 + ctx.length + message.length ≤ maxInput - 256)
+    /- armv7: (h32 : message.length < 2 ^ 32) -/
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = P.n)
     (hfill : ∀ s : Slice U8, s.val = List.replicate P.n 0#u8 → getrandom.fill s = ok (r, out)) :
-    high.signature.slh_dsa.KeyPair.sign inst self message ⦃ res =>
+    high.signature.slh_dsa.KeyPair.sign inst self ctx message ⦃ res =>
+      if ctx.length > 255 then res = .Err .WrongLength else
       match (generalizing := false) r with
-      | .Ok _ => ∃ sig, res = .Ok sig ∧ rind.spec.slhdsa.sign P (bv message.val) []
+      | .Ok _ => ∃ sig, res = .Ok sig ∧ rind.spec.slhdsa.sign P (bv message.val) (bv ctx.val)
         (bv self.pair.secret_key.val) (bv out.val) = some (bv sig.1.val)
       | .Err _ => res = .Err .RngFailed ⦄ := by
   unfold high.signature.slh_dsa.KeyPair.sign
-  simp only [lift, bind_ok]
-  have := maxInput_ge
-  refine WP.spec_bind (key_pair_sign_spec hb h512 h3 hent inst.midslhdsaParamsInst P hP hc hg hsk.as_ref
-    hm self.pair _ message (by rw [prefix_length]; omega) r out hout hfill) fun res hres => ?_
-  rcases r with _ | err
-  · obtain ⟨sig, rfl, _, hsig⟩ := hres
-    refine WP.spec_mono (core.result.Result.map.spec_Ok _ sig () (post := fun _ y => y = (sig, ()))
-      ((WP.spec_ok _).mpr rfl))
-      fun y hy => ?_
-    obtain ⟨_, rfl, rfl⟩ := hy
-    refine ⟨(sig, ()), rfl, ?_⟩
-    simp [rind.spec.slhdsa.sign, pureMessage_nil, hsig, Std.Array.val_to_slice]
-  · subst hres
-    simp [core.result.Result.map]
+  step with pure_prefix_spec ctx as ⟨o, ho⟩
+  by_cases hctx : ctx.length ≤ 255
+  · simp only [hctx, ↓reduceIte] at ho
+    obtain ⟨p, e, rfl, he, hp⟩ := ho
+    simp only [Nat.not_lt.mpr hctx, ↓reduceIte]
+    step with prefix_slice_spec ctx p e hctx he hp as ⟨pre, hpre, hbytes⟩
+    refine WP.spec_bind (key_pair_sign_spec hb h512 h3 hent inst.midslhdsaParamsInst P hP hc hg
+      hsk.as_ref hm self.pair pre message (by rw [hpre]; exact hmsg hctx)
+      /- armv7: ⟨by omega, h32⟩ -/ r out hout hfill)
+      fun res hres => ?_
+    rcases r with _ | err
+    · obtain ⟨sig, rfl, _, hsig⟩ := hres
+      refine WP.spec_mono (core.result.Result.map.spec_Ok _ sig () (post := fun _ y => y = (sig, ()))
+        ((WP.spec_ok _).mpr rfl))
+        fun y hy => ?_
+      obtain ⟨_, rfl, rfl⟩ := hy
+      refine ⟨(sig, ()), rfl, ?_⟩
+      have hlen : (bv ctx.val).length = ctx.length := length_bv _
+      simp [rind.spec.slhdsa.sign, hlen, Nat.not_lt.mpr hctx, hsig, hbytes, pureMessage_append]
+    · subst hres
+      simp [core.result.Result.map]
+  · simp only [hctx, ↓reduceIte] at ho
+    subst o
+    simp [Nat.lt_of_not_ge hctx]
 
 /-- `KeyPair::generate` (the mid layer's): algorithm 18's private key from
 the `3 n` bytes the system random source draws, `SK.seed`, `SK.prf`, and

@@ -15,18 +15,17 @@
 //! branches and memory addresses whatever the key, nonce, and data, but for
 //! whether open authenticated, which its contract lets it reveal. Those
 //! proofs are over its models of the instructions, which `admin/prove vg`
-//! cosimulates. `proofs/Rind/X86_64/VgChaCha20Poly1305.lean` takes those
-//! theorems as axioms about `seal_ifma` and `open_ifma`, and
-//! `proofs/Rind/X86_64/ChaCha20Poly1305.lean` proves `seal` and `open`, and
-//! the AEAD API above them, from them where VG's routines run.
+//! cosimulates. `proofs/Rind/X86_64/ChaCha20Poly1305Audit.lean` supplies
+//! the registered executions to the `seal_ifma` and `open_ifma` proofs
+//! through `sysv_x86_64_call.vgchacha20poly1305`.
 //! `proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean` proves on rind's extension
 //! of VG's model that the four copies take the same branches and addresses
-//! whatever the key, nonce, and data, but not yet that they compute RFC
-//! 8439's seal and open. Their correctness rests on aws-lc's use and testing
-//! in BoringSSL and aws-lc, and on keeping aws-lc's instructions but for the
-//! deliberate changes ALGORITHMS.md lists, which `paths_match` checks
-//! against separate ChaCha20 and Poly1305 passes at every length to 1472
-//! bytes. The AAD hash each inlines is rind's restructured copy of aws-lc's
+//! whatever the key, nonce, and data. `ChaCha20Poly1305Correct.lean` proves
+//! all four compute RFC 8439's in-place output and tag. `one_pass_abi` in
+//! `ChaCha20Poly1305.lean` applies `sysv_x86_64_call.chacha20poly1305`
+//! to the routine selected by the wrapper. `paths_match` compares each path
+//! with separate ChaCha20 and Poly1305 passes at every length to 1472 bytes.
+//! The AAD hash each inlines is rind's restructured copy of aws-lc's
 //! `poly_hash_ad_internal`, which `proofs/Rind/X86_64/PolyHashAdProof.lean`
 //! proves on that model hashes the AAD as RFC 8439 does, in constant time.
 //! rind tests every path against RFC 8439, Wycheproof, aws-lc-rs, and
@@ -334,7 +333,8 @@ mod tests {
     // messages through VG's wider loops, and opening under a tag one bit off,
     // which VG's routine answers by zeroing the message. Valgrind hides
     // AVX-512, so ctgrind checks only the AVX2 and SSE4.1 routines, and
-    // `ct_sde_chacha20poly1305` VG's.
+    // `ct_sde_chacha20poly1305` VG's, and `ct_binsec_chacha20poly1305_ifma`
+    // the wrapper around them.
     #[test]
     fn paths_match() {
         let mut key = core::array::from_fn(|i| i as u8);
@@ -441,5 +441,29 @@ mod tests {
                 &wrong
             )));
         }
+    }
+
+    // Valgrind and BINSEC cannot run VG's routines. Their leakage is VG's
+    // proven contracts, which `Rind.X86_64.VgChaCha20Poly1305Ct` imports;
+    // this checks the Rust around them, from the dispatch, which it forces,
+    // while `admin/ct-binsec` stubs each by its contract (`CONTRACTS`), under
+    // a secret key, nonce, AAD, message, and tag, at every message length up
+    // to a bound. The AAD's length stays fixed: the Rust only passes it
+    // through, and a symbolic one would multiply the paths.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_chacha20poly1305_ifma() {
+        use crate::low::ct_binsec::{checked, length};
+
+        crate::low::force_vg_contracts();
+        checked(|| {
+            let key = ct::into_secret([1; 32]);
+            let nonce = ct::into_secret([2; 12]);
+            let aad = ct::into_secret([4; 21]);
+            let mut msg = ct::into_secret([3; 75]);
+            let msg = &mut msg[..length(75)];
+            let tag = seal(&key, &nonce, &aad, msg);
+            core::hint::black_box(open(&key, &nonce, &aad, msg, &tag))
+        });
     }
 }

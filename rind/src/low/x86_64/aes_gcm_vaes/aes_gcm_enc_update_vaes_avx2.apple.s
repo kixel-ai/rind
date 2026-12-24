@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # rind's structured copy of BoringSSL's `aes_gcm_enc_update_vaes_avx2`, from
-# gen/bcm/aes-gcm-avx2-x86_64-linux.S at BoringSSL a003590712db258f80de823b660ee788589c98cf:
+# gen/bcm/aes-gcm-avx2-x86_64-linux.S at BoringSSL a6b31b98e6b8b0760021cfbfc6a4518965346ee8:
 # BoringSSL's instructions, in the structure of `encUpdate` in
 # `proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean`, whose bytes
 # `admin/prove lean` checks rind's Linux build against. Each comment names the

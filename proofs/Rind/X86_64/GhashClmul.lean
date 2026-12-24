@@ -7,7 +7,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 /-!
 # rind's PCLMULQDQ GHASH
 
-`Rind.X86_64.AesGcmModel`'s `Clmul::add`, `_mul8`, and `mul_h` hash
+`Rind.X86_64.AesGcmModel`'s `Clmul::add`, `_mul8`, and the translated `mul_h` hash
 blocks as Vale's `ghash_LE` does, for a table of the key's powers: each sums
 the Karatsuba products of several blocks with descending powers and reduces
 once, which `Rind.Gf128`'s `reduce_sum` and `mul_data` prove is Horner's rule
@@ -21,14 +21,14 @@ local notation "P" => Polynomial (ZMod 2)
 set_option maxRecDepth 20000
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## The PCLMULQDQ steps -/
 
 /-- Powers of the GHASH key `H`, H^8 down to H, each shifted as Vale's
 `shift_key_1` does. -/
 def TableFor (H : P) (t : low.x86_64.ghash.Clmul) : Prop :=
-  ∀ i < 8, toPoly t.val[7 - i]! = shiftKey1 128 gf128ModulusLowTerms (gPower H (i + 1))
+  ∀ i < 8, toPoly (decodeKeyBlock t.val[7 - i]!) = shiftKey1 128 gf128ModulusLowTerms (gPower H (i + 1))
 
 theorem mul_model_eq (lo mi hi x h : BitVec 128) :
     low.x86_64.ghash.mul lo mi hi x h (swap h ^^^ h) =
@@ -38,8 +38,8 @@ theorem mul_model_eq (lo mi hi x h : BitVec 128) :
   have f0 : (I32.bv 17#i32).getLsbD 0 = true := by decide
   have f4 : (I32.bv 17#i32).getLsbD 4 = true := by decide
   simp only [low.x86_64.ghash.mul, core.core_arch.x86.sse2._mm_shuffle_epi32,
-    core.core_arch.x86.sse2._mm_xor_si128, core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128,
-    swap_lanes, bind_ok, e0, e4, f0, f4, Bool.false_eq_true, ite_false, ite_true, lane64_0, lane64_1,
+    core.core_arch.x86.sse2._mm_xor_si128, pclmul_eq, symcrypt_clmul,
+    swap_lanes, bind_ok, e0, e4, f0, f4, Bool.false_eq_true, ite_false, ite_true,
     karaTerms]
 
 /-- The model's `reduce!` constant is the translation's `u128_to_m128i(GF128_POLY_HI)`. -/
@@ -53,8 +53,8 @@ theorem reduce_model_eq (lo mi hi : BitVec 128) :
   have e4 : (I32.bv 0#i32).getLsbD 4 = false := by decide
   simp only [low.x86_64.ghash.reduce, low.x86_64.ghash.polyHi,
     core.core_arch.x86.sse2._mm_shuffle_epi32, core.core_arch.x86.sse2._mm_xor_si128,
-    core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128, swap_lanes, bind_ok, e0, e4,
-    Bool.false_eq_true, ite_false, lane64_0, poly_hi_lo, reduceModel]
+    pclmul_eq, symcrypt_clmul, swap_lanes, bind_ok, e0, e4,
+    Bool.false_eq_true, ite_false, poly_hi_lo, reduceModel]
 
 /-! ## Loads -/
 
@@ -72,10 +72,10 @@ theorem load_be_eq (b : List U8) : low.x86_64.ghash.load_be b = ok (blockBE b) :
 
 /-- The powers H^n down to H, as the table holds them. -/
 def powersDesc (t : low.x86_64.ghash.Clmul) (n : Nat) : List (BitVec 128) :=
-  (List.range n).reverse.map fun i => t.val[7 - i]!
+  (List.range n).reverse.map fun i => (decodeKeyBlock t.val[7 - i]!)
 
 theorem powersDesc_succ (t : low.x86_64.ghash.Clmul) (n : Nat) :
-    powersDesc t (n + 1) = t.val[7 - n]! :: powersDesc t n := by
+    powersDesc t (n + 1) = (decodeKeyBlock t.val[7 - n]!) :: powersDesc t n := by
   simp [powersDesc, List.range_succ]
 
 /-- Data times the table's powers, H^n for the first of `n` down to H for
@@ -98,31 +98,41 @@ theorem toPoly_reduceAll_powers (H : P) (hH : Small H) (t : low.x86_64.ghash.Clm
 /-! ## `_mul8` and `mul_h` -/
 
 theorem powersDesc_eight (t : low.x86_64.ghash.Clmul) :
-    powersDesc t 8 = [t.val[0]!, t.val[1]!, t.val[2]!, t.val[3]!,
-      t.val[4]!, t.val[5]!, t.val[6]!, t.val[7]!] := rfl
+    powersDesc t 8 = [(decodeKeyBlock t.val[0]!), (decodeKeyBlock t.val[1]!), (decodeKeyBlock t.val[2]!), (decodeKeyBlock t.val[3]!),
+      (decodeKeyBlock t.val[4]!), (decodeKeyBlock t.val[5]!), (decodeKeyBlock t.val[6]!), (decodeKeyBlock t.val[7]!)] := rfl
 
 theorem mul8_eq (t : low.x86_64.ghash.Clmul) (x1 x2 x3 x4 x5 x6 x7 x8 : BitVec 128) :
     low.x86_64.ghash._mul8 t x1 x2 x3 x4 x5 x6 x7 x8 =
       ok (reduceAll ([x1, x2, x3, x4, x5, x6, x7, x8].zip (powersDesc t 8))) := by
-  simp only [low.x86_64.ghash._mul8, low.x86_64.ghash.Clmul.power,
+  simp only [low.x86_64.ghash._mul8, low.x86_64.ghash.Clmul.powerPairAt,
     core.core_arch.x86.sse2._mm_setzero_si128, bind_ok,
     mul_model_eq, reduce_model_eq, powersDesc_eight, reduceAll, accum, List.zip_cons_cons,
     List.zip_nil_left]
   rfl
 
+/-- The translated lookup agrees with both modeled loops for every valid slot. -/
+theorem power_eq (t : low.x86_64.ghash.Clmul) (i : Usize) (hi : i.val < 8) :
+    t.power i = ok (t.powerPairAt i.val) := by
+  have idx : t.index_usize i = ok t.val[i.val]! := by
+    have h := Array.index_usize_spec t i (by simpa using hi)
+    rw [getElem!_pos t.val i.val (by simpa using hi)]
+    revert h; cases t.index_usize i <;> simp_all
+  have load (b : Std.Array U8 16#usize) :
+      low.x86_64.ghash.u128_to_m128i (core.num.U128.from_le_bytes b) = ok (loadBytes b.val) :=
+    by simpa only [low.x86_64.aes.load, lift, bind_ok] using load_eq b
+  simp only [low.x86_64.ghash.Clmul.power, idx, lift, load, bind_ok, low.x86_64.ghash.xor_halves,
+    core.core_arch.x86.sse2._mm_shuffle_epi32, core.core_arch.x86.sse2._mm_xor_si128,
+    swap_lanes, low.x86_64.ghash.Clmul.powerPairAt]
+
 theorem mul_h_eq (H : P) (hH : Small H) (t : low.x86_64.ghash.Clmul) (ht : TableFor H t)
     (x : BitVec 128) :
     ∃ y, low.x86_64.ghash.Clmul.mul_h t x = ok y ∧ toPoly y = gf128MulRev (toPoly x) H := by
-  refine ⟨reduceAll ([x].zip (powersDesc t 1)), ?_, ?_⟩
-  · simp only [low.x86_64.ghash.Clmul.mul_h, low.x86_64.ghash.Clmul.power,
-      core.core_arch.x86.sse2._mm_setzero_si128, bind_ok, mul_model_eq, reduce_model_eq, reduceAll, accum, powersDesc,
-      List.range_one, List.reverse_singleton, List.map_cons, List.map_nil, List.zip_cons_cons,
-      List.zip_nil_left]
-    rfl
-  · have h1 := toPoly_reduceAll_powers H hH t ht [x] (by simp)
-    rw [List.length_singleton] at h1
-    rw [h1, List.map_cons, List.map_nil, sumPow_cons,
-      sumPow_nil, List.length_nil, gPower_one, add_zero]
+  refine ⟨mulModel x (decodeKeyBlock t.val[7]!), ?_, mul_data _ _ H hH (by simpa [gPower_one] using ht 0 (by decide))⟩
+  rw [← mul_eq, low.x86_64.ghash.Clmul.mul_h, power_eq t _ (by decide)]
+  simp only [low.x86_64.ghash._mul, low.x86_64.ghash.Clmul.powerPairAt,
+    low.x86_64.ghash.xor_halves, core.core_arch.x86.sse2._mm_shuffle_epi32,
+    core.core_arch.x86.sse2._mm_xor_si128, swap_lanes, bind_ok, show (7#usize).val = 7 from rfl]
+  rfl
 
 /-! ## `add_tail` -/
 
@@ -148,22 +158,23 @@ theorem add_tail_loop_eq (x lo mi hi : BitVec 128) :
 
 /-- `power`'s pair for H^(i+1): the power, and its halves XORed. -/
 def powerPair (t : low.x86_64.ghash.Clmul) (i : Nat) : BitVec 128 × BitVec 128 :=
-  (t.val[7 - i]!, swap t.val[7 - i]! ^^^ t.val[7 - i]!)
+  ((decodeKeyBlock t.val[7 - i]!), swap (decodeKeyBlock t.val[7 - i]!) ^^^ (decodeKeyBlock t.val[7 - i]!))
 
 /-- The table's last `n` powers, each beside its halves XORed, from H^n down. -/
 theorem range'_power (t : low.x86_64.ghash.Clmul) (n : Nat) (hn : n ≤ 8) :
-    (List.range' (8 - n) n).map t.power = (List.range n).reverse.map (powerPair t) := by
+    (List.range' (8 - n) n).map t.powerPairAt = (List.range n).reverse.map (powerPair t) := by
   apply List.ext_getElem (by simp)
   intro i h1 h2
   simp only [List.length_map, List.length_range'] at h1
   simp only [List.getElem_map, List.getElem_range', List.getElem_reverse, List.getElem_range,
-    List.length_range, low.x86_64.ghash.Clmul.power, powerPair]
+    List.length_range, low.x86_64.ghash.Clmul.powerPairAt, powerPair]
   have e : 7 - (n - 1 - i) = 8 - n + 1 * i := by omega
   rw [e]
+  rfl
 
 theorem powersDesc_split (t : low.x86_64.ghash.Clmul) (m : Nat) :
     powersDesc t (m + 1) =
-      ((List.range m).map Nat.succ).reverse.map (fun i => t.val[7 - i]!) ++ [t.val[7 - 0]!] :=
+      ((List.range m).map Nat.succ).reverse.map (fun i => (decodeKeyBlock t.val[7 - i]!)) ++ [(decodeKeyBlock t.val[7 - 0]!)] :=
   range_succ_reverse _ m
 
 theorem add_tail_eq (t : low.x86_64.ghash.Clmul) (bytes : List U8)
@@ -202,7 +213,7 @@ theorem add_tail_eq (t : low.x86_64.ghash.Clmul) (bytes : List U8)
     simp only [mul_model_eq, uncurry_apply_pair, bind_ok, reduce_model_eq]
     have hrest : chunksRest 16 bytes ≠ [] := fun h => h0 (by rw [← hr, h]; rfl)
     have hA : (List.map blockBE (chunksOf 16 bytes)).length =
-        (((List.range (chunksOf 16 bytes).length).map Nat.succ).reverse.map (fun i => t.val[7 - i]!)).length := by
+        (((List.range (chunksOf 16 bytes).length).map Nat.succ).reverse.map (fun i => (decodeKeyBlock t.val[7 - i]!))).length := by
       simp
     simp only [padBlocks, hrest, ite_false, powersDesc_split, reduceAll]
     simp only [accum_tail _ _ _ _ _ hA, List.map_eq_nil_iff]
@@ -272,7 +283,9 @@ theorem tableFor_clmulPowers (h : BitVec 128) : TableFor (toPoly h) (clmulPowers
   intro i hi
   have e : (ghashPowers h).reverse[7 - i]! = (ghashPowers h)[i]! := by
     interval_cases i <;> simp [ghashPowers]
-  rw [clmulPowers, Std.Array.make_val, e]
+  have hi' : 7 - i < (ghashPowers h).reverse.length := by simp [ghashPowers]; omega
+  rw [clmulPowers, Std.Array.make_val, getElem!_pos _ _ (by simpa using hi'), List.getElem_map,
+    decode_store, ← getElem!_pos (ghashPowers h).reverse (7 - i) hi', e]
   exact ghashPowers_spec h i hi
 
 /-- The one table of `h`'s powers is `clmulPowers h`. -/
@@ -284,6 +297,7 @@ theorem tableFor_eq (h : BitVec 128) (t : low.x86_64.ghash.Clmul) (ht : TableFor
   intro i hi hj
   have hi8 : i < 8 := by simpa using hi
   rw [← getElem!_pos _ i hi, ← getElem!_pos _ i hj]
+  apply Function.LeftInverse.injective (f := decodeKeyBlock) store_decode
   apply toPoly_inj
   have e : 7 - (7 - i) = i := by omega
   have h1 := ht (7 - i) (by omega)
@@ -294,6 +308,20 @@ theorem tableFor_eq (h : BitVec 128) (t : low.x86_64.ghash.Clmul) (ht : TableFor
 theorem clmul_new_spec (h : Std.U128) (hw : low.x86_64.cpu.HaveAesHardware) :
     ∃ t, low.x86_64.ghash.ClmulTable.new h hw = ok t ∧ TableFor (toPoly h.bv) t.powers :=
   ⟨_, clmul_new_eq h hw, tableFor_clmulPowers h.bv⟩
+
+/-- The generated split borrows the first half on AVX2 and the last on AVX-512. -/
+theorem low_powers_eq (v : low.x86_64.aes_gcm_vaes.VaesKernel) :
+    v.low_powers = ok v.lowPowers := by
+  rcases v with ⟨t, w⟩
+  obtain ⟨l, hl, rfl⟩ : ∃ l h, t = Std.Array.make _ l h :=
+    ⟨t.val, t.property, Std.Array.ext _ _ (by simp [Std.Array.make_val])⟩
+  match l, hl with
+  | [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p], _ =>
+    cases w <;> simp [low.x86_64.aes_gcm_vaes.VaesKernel.low_powers,
+      low.x86_64.aes_gcm_vaes.VaesKernel.halves, low.x86_64.aes_gcm_vaes.VaesKernel.lowPowers,
+      low.x86_64.ghash.Clmul.new,
+      core.slice.Slice.as_chunks, Std.Array.index_usize, Slice.index_usize,
+      lift, Std.Array.make_val, Slice.length, List.ofFn_succ] <;> rfl
 
 end rind.x86_64
 

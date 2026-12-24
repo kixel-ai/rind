@@ -1,7 +1,9 @@
 module
+public import Rind.Aarch64.AsmLayout
 public import Rind.Asm
 public import RindIsa.AArch64
-public import Mathlib.Tactic
+public import Mathlib.Tactic.IntervalCases
+public import Mathlib.Tactic.Ring
 public import Std.Tactic.BVDecide
 @[expose] public section
 
@@ -26,8 +28,6 @@ open Lean Elab Tactic in
 failure rather than an error logged against an admitted goal. -/
 elab "no_recover " t:tactic : tactic => withoutRecover (evalTactic t)
 
-abbrev S := Rind.AArch64.State
-abbrev I := Rind.AArch64.isa
 abbrev Ins := Rind.AArch64.Instr
 
 /-! ## Blocks, one instruction at a time -/
@@ -74,11 +74,6 @@ theorem ex_of_eq {α : Type} {o : Option (α × List Leak)} {x : α} {t t' : Lis
   ⟨x, ht ▸ h, hp⟩
 
 /-! ## Folded state updates -/
-
-/-- What VG's part of the state keeps that no instruction of these
-routines changes but through a frame: the stack pointer, DIT, the regions,
-and what the model does not know. -/
-def others (g : VG.AArch64.State) := (g.dit, g.rd, g.wr, g.unknowns, g.syms)
 
 /-- The state with memory `m`. -/
 def setMem (g : VG.AArch64.State) (m : Mem) : VG.AArch64.State := { g with mem := m }

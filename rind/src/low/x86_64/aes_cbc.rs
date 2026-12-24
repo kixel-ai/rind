@@ -33,7 +33,27 @@ pub(crate) fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
 
 /// Encrypts whole blocks in place in CBC mode with aws-lc's AES-NI routine.
 fn hw_encrypt(key: &HwKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-    hw_cbc(key.as_aes_key(), iv, blocks, true)
+    // SAFETY: the key is an encryption schedule and the slice holds whole blocks.
+    unsafe { hw_encrypt_unchecked(key, iv, blocks) }
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "blocks is in memory, so its 16 * len bytes fit in usize"
+)]
+unsafe fn hw_encrypt_unchecked(key: &HwKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    let io = blocks.as_mut_ptr().cast::<u8>();
+    // SAFETY: the routine permits exact aliasing, including zero blocks.
+    // The key proves AES-NI and SSSE3. The updated IV is discarded.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_hw_cbc_encrypt(
+            io, io,
+            16 * blocks.len(),
+            key.as_aes_key(),
+            &mut { *iv },
+            1,
+        ))
+    }
 }
 
 /// The fewest blocks the VAES routine takes: its 256-bit loop takes sixteen
@@ -43,7 +63,27 @@ const VAES_MIN_BLOCKS: usize = 16;
 
 /// Decrypts whole blocks in place in CBC mode with aws-lc's AES-NI routine.
 fn hw_decrypt(key: &HwDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-    hw_cbc(key.as_aes_key(), iv, blocks, false)
+    // SAFETY: the key is a decryption schedule and the slice holds whole blocks.
+    unsafe { hw_decrypt_unchecked(key, iv, blocks) }
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "blocks is in memory, so its 16 * len bytes fit in usize"
+)]
+unsafe fn hw_decrypt_unchecked(key: &HwDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    let io = blocks.as_mut_ptr().cast::<u8>();
+    // SAFETY: the routine permits exact aliasing, including zero blocks.
+    // The key proves AES-NI and SSSE3. The updated IV is discarded.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" aes_hw_cbc_encrypt(
+            io, io,
+            16 * blocks.len(),
+            key.as_aes_key(),
+            &mut { *iv },
+            0,
+        ))
+    }
 }
 
 /// Decrypts whole blocks in place in CBC mode with rind's VAES routine, on
@@ -88,35 +128,6 @@ unsafe extern "sysv64" fn aes_cbc_decrypt_vaes(
     scratch: *mut [u64; 272],
 ) {
     core::arch::naked_asm!(include_str!("aes_cbc_vaes.s"));
-}
-
-/// CBC with aws-lc's AES-NI routine: serial encryption, and decryption eight
-/// blocks at a time.
-///
-/// `key` is an `AES_KEY` from a `HwKey` to encrypt, or a `HwDecKey` to
-/// decrypt.
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "blocks is in memory, so its 16 * len bytes fit in usize"
-)]
-fn hw_cbc(key: *const u8, iv: &[u8; 16], blocks: &mut [[u8; 16]], encrypt: bool) {
-    // The routine leaves the next IV here; CBC callers here start afresh.
-    let mut ivec = *iv;
-    let io = blocks.as_mut_ptr().cast::<u8>();
-    // SAFETY: `blocks` is `16 * blocks.len()` readable and writable bytes,
-    // which aws-lc allows to alias, and `key` the `AES_KEY` for the
-    // direction. Only a `HaveAesHardware` token builds it, proving the AES-NI
-    // and SSSE3 the routine uses. It returns at once for zero bytes.
-    unsafe {
-        asm_call!(unsafe extern "sysv64" aes_hw_cbc_encrypt(
-            io,
-            io,
-            16 * blocks.len(),
-            key,
-            &mut ivec,
-            i32::from(encrypt),
-        ))
-    }
 }
 
 // It takes the System V ABI on every OS, since its text is aws-lc's ELF and

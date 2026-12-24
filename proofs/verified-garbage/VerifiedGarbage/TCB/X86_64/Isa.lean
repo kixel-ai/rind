@@ -42,11 +42,15 @@ Modelling choices:
   `imul` (`IMUL`, whose opcodes it lists include `0xaf`, the two-operand
   form, and `0x69`, the three-operand form with a 32-bit immediate), `shld`
   (`SHLD`, opcode `0xa4`, by an immediate), `btr` (`BTR`, opcode `0xba`, by
-  an immediate), and SSE2's `pcmpeqd` and its VEX forms `vpcmpeqd` (`PCMPEQD`,
-  `VPCMPEQD`). `cmovcc` is not a branch: whether the condition holds
+  an immediate), SSE2's `pcmpeqd` and its VEX forms `vpcmpeqd` (`PCMPEQD`,
+  `VPCMPEQD`), and `vmovshdup` (`VMOVSHDUP`). `cmovcc` is not a branch: whether the condition holds
   changes the destination, not which instructions run or for how long, so
   the model's leakage of it is only its memory source's address (`addrs`),
   which it reads whether or not the condition holds.
+  `popcnt` and `vpcompressw` may only take public data: Intel's guidance
+  lists neither `POPCNT` nor `VPCOMPRESSW`, so the model's leakage of them
+  is all their operands, not only addresses (`addrs`), and code that gives
+  them secret data is not `ConstantTime`, which every function proves.
 * Assumed, not proven: the model's instructions take a time independent of
   their data operands on every processor that runs this code. Intel's
   guidance, the only vendor statement the model cites, is narrower. It
@@ -77,8 +81,9 @@ Modelling choices:
   RIP-relative operand, resolved by the linker) puts in a register. No
   instruction changes `syms`: a static's address is fixed for the run of
   the program.
-* A table of constants an instruction carries (`aluTbl`, `movdquTbl` and `vmovdquTbl`,
-  its name and its words) is the `static` of that name the emitter writes from it
+* A table of constants an instruction carries (`aluTbl`, `movdquTbl`,
+  `vmovdquTbl` and `vmovdqu32Tbl`, its name and its words) is the `static` of
+  that name the emitter writes from it
   (`TCB/Rust.lean`), so that for the whole run of the program it is mapped
   readable at `State.syms name` and holds exactly those words, 8 bytes each,
   little-endian, and does not wrap around the address space; and no memory
@@ -125,7 +130,8 @@ Modelling choices:
   `push` is the sequence of a frame's pushes; and `vpcmpltuw`, a VPCMPUW
   into `k1` that the model treats as one instruction together with the
   `kmovd r32, k1` after it that moves its result to a general-purpose
-  register. No modelled instruction reads `k1` otherwise, and only these
+  register, and `vpcompressw`, which it treats as one with the `kmovd k1,
+  r32` before it. No modelled instruction reads `k1` otherwise, and only these
   write it. The value they leave in `k1` is
   never read, and the opmask registers are caller-saved (System V AMD64
   psABI §3.2.1, Figure 3.4: `%k0`–`%k7`, "No" under "callee-saved"), so the
@@ -141,13 +147,15 @@ Modelling choices:
   bytes) of the register it moves to `k1` (`addrs`).
   No SSE, AVX or AVX-512 instruction has a memory operand except the
   unaligned `movdqu`/`vmovdqu`/`vmovdqu32` loads and stores,
-  `vbroadcasti128`/`vbroadcasti32x4`, the `vmovdqu64` loads and stores
+  `vbroadcasti128`/`vbroadcasti32x4`, the quadword sources of `vmovqLoad` and
+  `vpbroadcastqLoad` (`m64`), the `vmovdqu64` loads and stores
   (`evLoad`, `evStore`), the quadword source of `evBroadcastLoad` (`m64`),
   the 256-bit source of `e5InsertLoad` and destination of `e5ExtractStore`
-  (`m256`), the quadword source of the
+  (`m256`), the 512-bit `vmovdqu64` loads and stores (`e5Load`, `e5Store`),
+  the 256-bit source of `e5Broadcast` (`m256`), the quadword source of the
   embedded-broadcast forms `zbcst` (`m64bcst`), the doubleword source of
   `vpbroadcastdZ` (`m32`) and of the embedded-broadcast forms `zbcstd`
-  (`m32bcst`), the second source of
+  (`m32bcst`), the source of `vmovshdupLoad` (`m512`), the second source of
   `vbinLoad` (`xmm3/m128` or `ymm3/m256`), the 256-bit second
   source of `vpmadd52Load` and `evMadd52Load` (`m256`), and the masked
   moves `kLoad`, `kStore`, `kLoad8` and `kStore8` (`m512`), which (like
@@ -168,7 +176,7 @@ Modelling choices:
 * MXCSR-configuration-dependent timing (MCDT): on some Intel processors,
   the multiplies of the model but `mul` and `mulx` (`pmuludq`, `vpmuludq`,
   `pmullw`, `vpmullw`, `pmulhw`, `vpmulhw`, `pmaddwd`, `vpmaddwd`,
-  `pmulhrsw`, `vpmulhrsw`,
+  `pmulhrsw`, `vpmulhrsw`, `pmuldq`, `vpmuldq`,
   `vpmadd52luq` and `vpmadd52huq`), although on Intel's DOIT
   list, may take up to a cycle longer to retire for specific data values
   unless MXCSR holds `0x1FBF` (Intel, "MXCSR Configuration Dependent Timing", and
@@ -322,6 +330,10 @@ inductive Instr
   | vmovdquTbl (dst : XReg) (m : MemOp) (name : String) (words : List (BitVec 64))
   /-- `vbroadcasti128 ymm, XMMWORD PTR [src]` (`VEX.256.66.0F38.W0 5A /r`) -/
   | vbroadcasti128 (dst : XReg) (src : MemOp)
+  /-- `vmovq xmm, QWORD PTR [src]` (`VEX.128.F3.0F.WIG 7E /r`) -/
+  | vmovqLoad (dst : XReg) (src : MemOp)
+  /-- `vpbroadcastq ymm, QWORD PTR [src]` (`VEX.256.66.0F38.W0 59 /r`) -/
+  | vpbroadcastqLoad (dst : XReg) (src : MemOp)
   /-- `op xmm1, xmm2, XMMWORD PTR [src2]` or `op ymm1, ymm2, YMMWORD PTR
   [src2]`: the form of `VOp.vbin op` whose second source is the 16 or 32
   bytes at `src2` (`xmm3/m128`, `ymm3/m256`, the same opcode as the register
@@ -335,8 +347,16 @@ inductive Instr
   | zop (op : ZOp)
   /-- `vmovdqu32 zmm, ZMMWORD PTR [src]` (`EVEX.512.F3.0F.W0 6F /r`) -/
   | vmovdqu32Load (dst : XReg) (src : MemOp)
+  /-- `vmovdqu32 zmm, ZMMWORD PTR [m]` (`EVEX.512.F3.0F.W0 6F /r`), whose base
+  register holds the address of the `static` `name`, whose words are
+  `words`: the emitter writes that static from this instruction
+  (`TCB/Rust.lean`), as for `aluTbl`. -/
+  | vmovdqu32Tbl (dst : XReg) (m : MemOp) (name : String) (words : List (BitVec 64))
   /-- `vmovdqu32 ZMMWORD PTR [dst], zmm` (`EVEX.512.F3.0F.W0 7F /r`) -/
   | vmovdqu32Store (dst : MemOp) (src : XReg)
+  /-- `vmovshdup zmm, ZMMWORD PTR [src]` (`EVEX.512.F3.0F.W0 16 /r`): the odd
+  doublewords at `src`, each also in the even doubleword below it. -/
+  | vmovshdupLoad (dst : XReg) (src : MemOp)
   /-- `vbroadcasti32x4 zmm, XMMWORD PTR [src]` (`EVEX.512.66.0F38.W0 5A /r`) -/
   | vbroadcasti32x4 (dst : XReg) (src : MemOp)
   /-- The same EVEX.512 broadcast, with its destination in `zmm16`–`zmm31`.
@@ -389,6 +409,15 @@ inductive Instr
   3B /r ib`), AVX512F: the low (`imm8[0] = 0`) or high 256 bits of `src`
   to the 32 bytes at `dst`. -/
   | e5ExtractStore (dst : MemOp) (src : VReg) (imm : BitVec 8)
+  /-- `vmovdqu64 zmm1, ZMMWORD PTR [src]` (`EVEX.512.F3.0F.W1 6F /r`), of any
+  of `zmm0`–`zmm31` -/
+  | e5Load (dst : VReg) (src : MemOp)
+  /-- `vmovdqu64 ZMMWORD PTR [dst], zmm1` (`EVEX.512.F3.0F.W1 7F /r`), of any
+  of `zmm0`–`zmm31` -/
+  | e5Store (dst : MemOp) (src : VReg)
+  /-- `vbroadcasti64x4 zmm1, YMMWORD PTR [src]` (`EVEX.512.66.0F38.W1 5B /r`):
+  the 32 bytes at `src` in both halves of `dst` -/
+  | e5Broadcast (dst : VReg) (src : MemOp)
   /-- `kmovw k1, r32` (`VEX.L0.0F.W0 92 /r`), then `vmovdqu64 zmm1 {k1}{z},
   ZMMWORD PTR [src]` (`EVEX.512.F3.0F.W1 6F /r`), with zeroing-masking: the
   quadwords of the 64 bytes at `src` that bits 7:0 of `mask` enable, the
@@ -415,6 +444,12 @@ inductive Instr
   `zmm2`, unsigned, for `j` from 0 to 31, and its bits 63:32 are zero
   (see `cmpltuMask`). -/
   | vpcmpltuw (dst : Reg) (src1 src2 : XReg)
+  /-- `kmovd k1, r32` (`VEX.L0.F2.0F.W0 92 /r`), then `vpcompressw zmm1
+  {k1}{z}, zmm2` (`EVEX.512.66.0F38.W1 63 /r`), with zeroing-masking: the
+  words of `src` that bits 31:0 of `mask` select, in order, at the bottom of
+  `dst`, zeros above them (see `compressWord`). It leaks both operands
+  (`addrs`), so code that gives it secret data is not `ConstantTime`. -/
+  | vpcompressw (dst : XReg) (mask : Reg) (src : XReg)
   /-- `vpcmpuq k1, ymm1, ymm2, imm8` (`EVEX.256.66.0F3A.W1 1E /r ib`),
   then `kmovw r32, k1` and `kxorw k1, k1, k1`. The low four bits of
   the destination give the results of unsigned quadword comparisons, with
@@ -446,6 +481,10 @@ inductive Instr
   /-- `btr r64, imm8` (`REX.W 0F BA /6 ib`) with a register operand: CF :=
   bit `n` of `dst`, which is then cleared. -/
   | btr (dst : Reg) (n : Nat)
+  /-- `popcnt r64, r64` (`F3 REX.W 0F B8 /r`) with a register source: the
+  number of bits of `src` that are 1. It leaks `src` (`addrs`), so code that
+  gives it secret data is not `ConstantTime`. -/
+  | popcnt (dst src : Reg)
   /-- `mulx hi, lo, src` (`VEX.LZ.F2.0F38.W1 F6 /r`, BMI2): the unsigned
   product `hi:lo := RDX * src`, without affecting the flags. `src` is a
   register or memory. -/
@@ -491,7 +530,8 @@ inductive Instr
 "Micro-Architecture Levels"), named as Rust's target features. SDM Vol. 2,
 the "CPUID Feature Flag" column of each instruction's opcode table: SSSE3
 for PSHUFB, PALIGNR and PMULHRSW (`66 0F 38 00 /r`, `66 0F 3A 0F /r ib`,
-`66 0F 38 0B /r`), SSE4_1 for PBLENDW (`66 0F 3A 0E /r ib`), SHA for
+`66 0F 38 0B /r`), SSE4_1 for PBLENDW (`66 0F 3A 0E /r ib`), PMULDQ
+(`66 0F 38 28 /r`) and PMINUD (`66 0F 38 3B /r`), SHA for
 SHA256RNDS2, SHA256MSG1 and SHA256MSG2 (`NP 0F 38 CB /r`, `NP 0F 38 CC /r`,
 `NP 0F 38 CD /r`) and for SHA1RNDS4, SHA1NEXTE, SHA1MSG1 and SHA1MSG2
 (`NP 0F 3A CC /r ib`, `NP 0F 38 C8 /r`, `NP 0F 38 C9 /r`, `NP 0F 38 CA /r`); AES for AESENC, AESENCLAST, AESDEC, AESDECLAST, AESIMC
@@ -503,11 +543,13 @@ PAND, PANDN, PADDQ, PMULUDQ, PSLLQ, PSRLQ, PSLLDQ, PSRLDQ and PCMPEQD
 (`66 0F 63 /r`); AVX for the
 VEX.128 forms of the lane-wise instructions (e.g. `VEX.128.66.0F.WIG FE /r`
 VPADDD, `VEX.128.66.0F.WIG 76 /r` VPCMPEQD, `VEX.128.66.0F.WIG 63 /r`
-VPACKSSWB) and of VPBLENDW
+VPACKSSWB, `VEX.128.66.0F38.WIG 28 /r` VPMULDQ, `VEX.128.66.0F38.WIG 3B /r`
+VPMINUD) and of VPBLENDW
 (`VEX.128.66.0F3A.WIG 0E /r ib`), for VMOVDQA, VMOVDQU (both
 lengths), VMOVQ and VZEROUPPER; AVX2 for their VEX.256 forms (e.g.
 `VEX.256.66.0F.WIG FE /r` VPADDD, `VEX.256.66.0F.WIG 76 /r` VPCMPEQD,
-`VEX.256.66.0F.WIG 63 /r` VPACKSSWB,
+`VEX.256.66.0F.WIG 63 /r` VPACKSSWB, `VEX.256.66.0F38.WIG 28 /r` VPMULDQ,
+`VEX.256.66.0F38.WIG 3B /r` VPMINUD,
 `VEX.256.66.0F3A.WIG 0E /r ib` VPBLENDW) and for VPBLENDD, VPSLLVD/Q, VPSRLVD/Q, VPBROADCASTD/Q, VPERMQ, VPERM2I128,
 VINSERTI128, VEXTRACTI128 and VBROADCASTI128 at any length; AVX for VPMOVMSKB reg, xmm1
 (`VEX.128.66.0F.WIG D7 /r`) and AVX2 for VPMOVMSKB reg, ymm1
@@ -531,7 +573,10 @@ ib`), VPADDQ (`EVEX.512.66.0F.W1 D4 /r`), VPMULUDQ (`EVEX.512.66.0F.W1 F4
 (`EVEX.512.66.0F.W1 73 /6 ib`, `EVEX.512.66.0F.W1 73 /2 ib`), VPBROADCASTQ
 (`EVEX.512.66.0F38.W1 59 /r`), VMOVDQA64 (`EVEX.512.66.0F.W1 6F /r`),
 VPTERNLOGD (`EVEX.512.66.0F3A.W0 25 /r ib`), VPRORQ (`EVEX.512.66.0F.W1 72 /0
-ib`), VPERMQ (`EVEX.512.66.0F3A.W1 00 /r ib`), VMOVDQU32 (`EVEX.512.F3.0F.W0 6F /r`, `EVEX.512.F3.0F.W0 7F /r`) and
+ib`), VPERMQ (`EVEX.512.66.0F3A.W1 00 /r ib`), VPSRAQ (`EVEX.512.66.0F.W1 72 /4
+ib`), VMOVDQU32 (`EVEX.512.F3.0F.W0 6F /r`, `EVEX.512.F3.0F.W0 7F /r`),
+VMOVDQU64 (`EVEX.512.F3.0F.W1 6F /r`, `EVEX.512.F3.0F.W1 7F /r`),
+VBROADCASTI64X4 (`EVEX.512.66.0F38.W1 5B /r`) and
 VBROADCASTI32X4 (`EVEX.512.66.0F38.W0 5A /r`), and for those of VPMULUDQ,
 VPANDQ and VPORQ with an `m64bcst` source (`EVEX.512.66.0F.W1 F4 /r`,
 `EVEX.512.66.0F.W1 DB /r`, `EVEX.512.66.0F.W1 EB /r`). SHA512 for VSHA512RNDS2,
@@ -574,21 +619,27 @@ and VAESDEC/VAESDECLAST (`EVEX.512.66.0F38.WIG DC/DD/DE/DF /r`) require
 VAES and AVX512F; EVEX.512
 VPCLMULQDQ (`EVEX.512.66.0F3A.WIG 44 /r ib`) requires VPCLMULQDQ and
 AVX512F. EVEX.512 VPSHUFB (`EVEX.512.66.0F38.WIG 00 /r`), VPSLLDQ and
-VPSRLDQ (`EVEX.512.66.0F.WIG 73 /7 ib`, `/3 ib`) require AVX512BW.
+VPSRLDQ (`EVEX.512.66.0F.WIG 73 /7 ib`, `/3 ib`) require AVX512BW, and
+EVEX.256 VPSHUFB (`EVEX.256.66.0F38.WIG 00 /r`) AVX512VL and AVX512BW.
 
 Word additions: SDM Vol. 2, the opcode tables' "CPUID Feature Flag": the
 EVEX.512 VPERMW (`EVEX.512.66.0F38.W1 8D /r`) and VPSRLVW
-(`EVEX.512.66.0F38.W1 10 /r`) require AVX512BW, and so do VPCMPUW
+(`EVEX.512.66.0F38.W1 10 /r`) require AVX512BW, and so do VPADDW, VPSUBW,
+VPMULLW, VPMULHW and VPMADDWD (`EVEX.512.66.0F.WIG FD /r`, `F9 /r`, `D5 /r`,
+`E5 /r`, `F5 /r`), and VPCMPUW
 (`EVEX.512.66.0F3A.W1 3E /r ib`) and KMOVD r32, k1 (`VEX.L0.F2.0F.W0 93
 /r`), and so `vpcmpltuw`, which lists AVX512F too (see the masked moves
 above); the EVEX.512 VEXTRACTI32X4 (`EVEX.512.66.0F3A.W0 39 /r ib`)
-requires AVX512F.
+requires AVX512F. The EVEX.512 VPCOMPRESSW (`EVEX.512.66.0F38.W1 63 /r`)
+requires AVX512_VBMI2, and KMOVD k1, r32 (`VEX.L0.F2.0F.W0 92 /r`) AVX512BW,
+and so `vpcompressw` both, and AVX512F as above. POPCNT (`F3 REX.W 0F B8 /r`)
+raises #UD "If CPUID.01H:ECX.POPCNT [Bit 23] = 0".
 AVX and AVX512F requirements also ensure the vector state is enabled,
 following the model's existing feature convention. -/
 def Instr.requires : Instr → List String
   | .zop (.zbinH .vaesenc ..) | .zop (.zbinH .vaesenclast ..) => ["vaes", "avx512f"]
   | .xop (.bin .pshufb ..) | .xop (.palignr ..) | .xop (.bin .pmulhrsw ..) => ["ssse3"]
-  | .xop (.pblendw ..) => ["sse4.1"]
+  | .xop (.pblendw ..) | .xop (.bin .pmuldq ..) | .xop (.bin .pminud ..) => ["sse4.1"]
   | .xop (.bin .sha256msg1 ..) | .xop (.bin .sha256msg2 ..) | .xop (.sha256rnds2 ..) => ["sha"]
   | .xop (.bin .sha1msg1 ..) | .xop (.bin .sha1msg2 ..) | .xop (.bin .sha1nexte ..)
   | .xop (.sha1rnds4 ..) => ["sha"]
@@ -609,11 +660,11 @@ def Instr.requires : Instr → List String
   | .vop (.vpshufd .l256 ..) | .vop (.vpalignr .l256 ..) | .vop (.vpblendw .l256 ..) => ["avx2"]
   | .vop (.vbin _ .l128 ..) | .vbinLoad _ .l128 .. | .vop (.vshift _ .l128 ..)
   | .vop (.vpshufd .l128 ..)
-  | .vop (.vpalignr .l128 ..) | .vop (.vpblendw .l128 ..) | .vop (.vmovdqa ..) | .vop (.vmovq ..) | .vop .vzeroupper
+  | .vop (.vpalignr .l128 ..) | .vop (.vpblendw .l128 ..) | .vop (.vmovdqa ..) | .vop (.vmovq ..) | .vop .vzeroupper | .vmovqLoad ..
   | .vmovdquLoad .. | .vmovdquStore .. | .vmovdquTbl .. => ["avx"]
   | .vop (.vpblendd ..) | .vop (.vvar ..) | .vop (.vpbroadcastd ..) | .vop (.vpbroadcastq ..)
   | .vop (.vpermq ..) | .vop (.vpermd ..) | .vop (.vperm2i128 ..) | .vop (.vinserti128 ..) | .vop (.vextracti128 ..)
-  | .vbroadcasti128 .. | .vpmovmskb .l256 .. => ["avx2"]
+  | .vbroadcasti128 .. | .vpbroadcastqLoad .. | .vpmovmskb .l256 .. => ["avx2"]
   | .vpmovmskb .l128 .. => ["avx"]
   | .rorx32 .. | .rorx .. | .mulx .. | .shiftx .. => ["bmi2"]
   | .adcx .. | .adox .. => ["adx"]
@@ -622,24 +673,31 @@ def Instr.requires : Instr → List String
   | .zop (.zbin .vaesdec ..) | .zop (.zbin .vaesdeclast ..) => ["vaes", "avx512f"]
   | .zop (.vpclmulqdq ..) => ["vpclmulqdq", "avx512f"]
   | .zop (.vpmadd52 ..) => ["avx512ifma", "avx512f"]
+  | .zop (.zbin .vpaddw ..) | .zop (.zbin .vpsubw ..) | .zop (.zbin .vpmullw ..) | .zop (.zbin .vpmulhw ..)
+  | .zop (.zbin .vpmaddwd ..)
   | .zop (.zbin .vpshufb ..) | .zop (.vpslldq ..) | .zop (.vpsrldq ..) | .zop (.vpermw ..) | .zop (.vpsrlvw ..) =>
     ["avx512bw"]
-  | .zop _ | .vmovdqu32Load .. | .vmovdqu32Store .. | .vbroadcasti32x4 .. | .vbroadcasti32x4H .. | .zbcst ..
+  | .zop _ | .vmovdqu32Load .. | .vmovdqu32Store .. | .vmovdqu32Tbl .. | .vbroadcasti32x4 .. | .vbroadcasti32x4H ..
+  | .zbcst .. | .vmovshdupLoad ..
   | .vpbroadcastdZ .. | .zbcstd .. =>
     ["avx512f"]
   | .kLoad .. | .kStore .. => ["avx512f"]
   | .kLoad8 .. | .kStore8 .. => ["avx512f", "avx512bw"]
   | .vpcmpltuw .. => ["avx512f", "avx512bw"]
+  | .vpcompressw .. => ["avx512f", "avx512bw", "avx512vbmi2"]
+  | .popcnt .. => ["popcnt"]
   | .evCmpUq .. | .evMaskAddQ .. => ["avx512f", "avx512vl"]
   | .vop (.vsha512rnds2 ..) | .vop (.vsha512msg1 ..) | .vop (.vsha512msg2 ..) => ["sha512"]
   | .vop (.vpmadd52luq ..) | .vop (.vpmadd52huq ..) | .vpmadd52Load .. =>
     ["avx512ifma", "avx512vl"]
   | .vop (.vprold ..) | .vop (.vpternlogd ..) | .vop (.vprorq ..) => ["avx512f", "avx512vl"]
   | .eop (.vpmadd52 ..) | .evMadd52Load .. => ["avx512ifma", "avx512vl"]
+  | .eop (.bin .vpshufb ..) => ["avx512bw", "avx512vl"]
   | .eop (.vmovq ..) | .eop (.vmovqx ..) => ["avx512f"]
   | .eop _ | .evLoad .. | .evStore .. | .evBroadcastLoad .. => ["avx512f", "avx512vl"]
   | .e5op (.vpmadd52 ..) => ["avx512ifma", "avx512f"]
-  | .e5op _ | .e5InsertLoad .. | .e5ExtractStore .. => ["avx512f"]
+  | .e5op (.bin .vpshufb ..) => ["avx512bw", "avx512f"]
+  | .e5op _ | .e5InsertLoad .. | .e5ExtractStore .. | .e5Load .. | .e5Store .. | .e5Broadcast .. => ["avx512f"]
   | _ => []
 
 /-- The mask `vpcmpltuw` moves to `dst`: bit `j`, for `j` from 0 to 31,
@@ -648,6 +706,11 @@ unsigned integers (see `exec`). -/
 def cmpltuMask (s : State) (a b : XReg) : BitVec 32 :=
   BitVec.ofNat 32 ((List.range 32).foldl
     (fun acc j => if (s.zword a j).toNat < (s.zword b j).toNat then acc + 2 ^ j else acc) 0)
+
+/-- Word `i` of `vpcompressw`'s result: the `i`th of the words of `zmm r`
+whose bit of `k` is 1, or 0 if there are no more (see `exec`). -/
+def compressWord (s : State) (k : BitVec 64) (r : XReg) (i : Nat) : BitVec 16 :=
+  (((List.range 32).filter fun j => k.getLsbD j).map (s.zword r)).getD i 0
 
 /-- SDM Vol. 2, VPCMPUQ predicates EQ (0) and NLE (6). KMOVW transfers
 the mask to a 32-bit register, and KXORW clears the temporary mask. -/
@@ -778,6 +841,13 @@ def exec : Instr → State → Option State
   -- SDM Vol. 2, "VBROADCAST": `DEST[127:0] := SRC[127:0]; DEST[255:128] :=
   -- SRC[127:0]`; no alignment is required.
   | .vbroadcasti128 d m, s => (s.load128 (s.ea m)).map fun v => s.setV .l256 d v v
+  -- SDM Vol. 2, "MOVQ—Move Quadword" (VMOVQ, VEX.128.F3.0F 7E, from memory):
+  -- `DEST[63:0] := SRC[63:0]; DEST[127:64] := 0; DEST[MAXVL-1:128] := 0`.
+  | .vmovqLoad d m, s => (s.load64 (s.ea m)).map fun q => s.setV .l128 d ((0 : BitVec 64) ++ q) 0
+  -- SDM Vol. 2, "VPBROADCAST—Load Integer and Broadcast", "VPBROADCASTQ
+  -- (VEX.256 Encoded Version)", from memory: `temp := SRC[63:0]`, which each of
+  -- the four quadwords of the destination is, and `DEST[MAXVL-1:256] := 0`.
+  | .vpbroadcastqLoad d m, s => (s.load64 (s.ea m)).map fun q => s.setV .l256 d (q ++ q) (q ++ q)
   -- SDM Vol. 2, each instruction of `VBinOp` (VEX.128 and VEX.256 encoded,
   -- `SRC2` a memory operand): as the register form (`VOp.exec`'s `vbin`),
   -- with `SRC2` the 16 or 32 bytes at the address, in little-endian byte
@@ -800,6 +870,22 @@ def exec : Instr → State → Option State
     s.setZ d (v.extractLsb' 0 128) (v.extractLsb' 128 128) (v.extractLsb' 256 128)
       (v.extractLsb' 384 128)
   | .vmovdqu32Store m r, s => s.store512 (s.ea m) (s.zmm r)
+  -- `vmovdqu32Tbl`: as `vmovdqu32Load d m`, its source the 64 bytes at `m`,
+  -- eight words of the static `name` from word `off / 8`, as for `vmovdquTbl`.
+  | .vmovdqu32Tbl d m name ws, s =>
+    let off := (s.ea m - s.gpr m.base).toNat
+    let w := fun j => ws.getD (off / 8 + j) 0
+    if s.gpr m.base = s.syms name ∧ off % 8 = 0 ∧ off / 8 + 8 ≤ ws.length then
+      some (s.setZ d (w 1 ++ w 0) (w 3 ++ w 2) (w 5 ++ w 4) (w 7 ++ w 6))
+    else none
+  -- SDM Vol. 2, "MOVSHDUP—Replicate Single Precision Floating-Point Values"
+  -- (VMOVSHDUP, EVEX encoded, `VL = 512`, without a write mask): `DEST[31:0]
+  -- := SRC[63:32]; DEST[63:32] := SRC[63:32]; DEST[95:64] := SRC[127:96];
+  -- DEST[127:96] := SRC[127:96]`, and the same in each other 128-bit lane,
+  -- which is `shufDwords`' order 3, 3, 1, 1; no alignment is required.
+  | .vmovshdupLoad d m, s => (s.load512 (s.ea m)).map fun v =>
+    let f (i : Nat) := shufDwords (v.extractLsb' (128 * i) 128) 0xF5
+    s.setZ d (f 0) (f 1) (f 2) (f 3)
   -- SDM Vol. 2, "VBROADCAST" (EVEX.512 encoded VBROADCASTI32X4, without a
   -- write mask): each 128-bit lane of `DEST` is `SRC[127:0]`; no alignment
   -- is required.
@@ -865,6 +951,20 @@ def exec : Instr → State → Option State
   -- little-endian byte order; no alignment is required.
   | .e5ExtractStore m r n, s =>
     s.store256 (s.ea m) (if n.getLsbD 0 then s.vz r 3 ++ s.vz r 2 else s.vz r 1 ++ s.vz r 0)
+  -- SDM Vol. 2, "MOVDQU,VMOVDQU8/16/32/64" (EVEX.512 encoded VMOVDQU64,
+  -- without a write mask): `DEST[511:0] := SRC[511:0]`, and for a store the
+  -- 64 bytes of the source, in little-endian byte order (bits 127:0 the
+  -- lowest lane); no alignment is required.
+  | .e5Load d m, s => (s.load512 (s.ea m)).map fun v =>
+    s.setVz d (v.extractLsb' 0 128) (v.extractLsb' 128 128) (v.extractLsb' 256 128)
+      (v.extractLsb' 384 128)
+  | .e5Store m r, s => s.store512 (s.ea m) (s.vz r 3 ++ s.vz r 2 ++ s.vz r 1 ++ s.vz r 0)
+  -- SDM Vol. 2, "VPBROADCAST—Load Integer and Broadcast", VBROADCASTI64X4
+  -- (EVEX.512 encoded version) with `(KL, VL) = (8, 512)`, without a write
+  -- mask: `n := (j modulo 4) * 64; DEST[i+63:i] := SRC[n+63:n]` for each
+  -- quadword `j`, so both halves are the 256 bits at `SRC`.
+  | .e5Broadcast d m, s => (s.load256 (s.ea m)).map fun v =>
+    s.setVz d (v.extractLsb' 0 128) (v.extractLsb' 128 128) (v.extractLsb' 0 128) (v.extractLsb' 128 128)
   -- SDM Vol. 2, "KMOVW—Move From and to Mask Registers" (`KMOVW k1, r32`):
   -- `DEST := ZeroExtension(SRC[15:0])`, so `k1[j]` is bit `j` of `mask`;
   -- "Flags Affected: None". Then "MOVDQU,VMOVDQU8/16/32/64", VMOVDQU64
@@ -903,6 +1003,15 @@ def exec : Instr → State → Option State
   -- k1`): `DEST[31:0] := ZeroExtend(SRC[31:0])`, a 32-bit destination
   -- zero-extended to 64 bits (SDM Vol. 1 §3.4.1.1); "Flags Affected: None".
   | .vpcmpltuw d a b, s => some (s.setReg32 d (cmpltuMask s a b))
+  -- SDM Vol. 2, "KMOVW/KMOVB/KMOVQ/KMOVD" (`KMOVD k1, r32`): `DEST :=
+  -- SRC[31:0]`, so `k1[j]` is bit `j` of `mask`; "Flags Affected: None". Then
+  -- "VPCOMPRESSB/VCOMPRESSW", VPCOMPRESSW (reg-reg form) with `(KL, VL) =
+  -- (32, 512)` and zeroing-masking: `k := 0; FOR j := 0 TO KL-1: IF k1[j] OR
+  -- *no writemask*: DEST.word[k] := SRC.word[j]; k := k + 1`, then
+  -- `DEST[VL-1:k*16] := 0`; the flags are not affected.
+  | .vpcompressw d k r, s =>
+    let f (i : Nat) := ofWords fun n => compressWord s (s.gpr k) r (8 * i + n)
+    some (s.setZ d (f 0) (f 1) (f 2) (f 3))
   | .evCmpUq gt d a b, s => some (s.setReg32 d (cmpUqMask gt (s.vy a) (s.vy b)))
   | .evMaskAddQ k d a b, s => some (s.setVy d (maskAddQ (s.gpr k) (s.vy d) (s.vy a) (s.vy b)))
   -- SDM Vol. 2, "STMXCSR": `m32 := MXCSR`. "LDMXCSR": `MXCSR := m32`, with
@@ -921,6 +1030,7 @@ def exec : Instr → State → Option State
   | .imul3 d r v, s => some (execImul3 d r v s)
   | .shld d r n, s => execShld d r n s
   | .btr d n, s => execBtr d n s
+  | .popcnt d r, s => some (execPopcnt d r s)
   | .mulx hi lo src, s => execMulx hi lo src s
   | .adcx d src, s => execAdcx d src s
   | .adox d src, s => execAdox d src s
@@ -956,6 +1066,7 @@ def addrs : Instr → State → List Addr
   -- data (see the module docs).
   | .aluTbl _ _ m .., s => [s.ea m - s.gpr m.base]
   | .vmovdquTbl _ m .., s => [s.ea m - s.gpr m.base]
+  | .vmovdqu32Tbl _ m .., s => [s.ea m - s.gpr m.base]
   | .movdquTbl _ m .., s => [s.ea m - s.gpr m.base]
   | .movdquLoad _ m, s => [s.ea m]
   | .movdquStore m _, s => [s.ea m]
@@ -965,10 +1076,13 @@ def addrs : Instr → State → List Addr
   | .vmovdquLoad _ _ m, s => [s.ea m]
   | .vmovdquStore _ m _, s => [s.ea m]
   | .vbroadcasti128 _ m, s => [s.ea m]
+  | .vmovqLoad _ m, s => [s.ea m]
+  | .vpbroadcastqLoad _ m, s => [s.ea m]
   | .vbinLoad _ _ _ _ m, s => [s.ea m]
   | .vpmovmskb .., _ => []
   | .zop _, _ => []
   | .vmovdqu32Load _ m, s => [s.ea m]
+  | .vmovshdupLoad _ m, s => [s.ea m]
   | .vmovdqu32Store m _, s => [s.ea m]
   | .vbroadcasti32x4 _ m, s => [s.ea m]
   | .vbroadcasti32x4H _ m, s => [s.ea m]
@@ -984,11 +1098,17 @@ def addrs : Instr → State → List Addr
   | .evBroadcastLoad _ m, s => [s.ea m]
   | .e5InsertLoad _ _ m _, s => [s.ea m]
   | .e5ExtractStore m _ _, s => [s.ea m]
+  | .e5Load _ m, s => [s.ea m]
+  | .e5Store m _, s => [s.ea m]
+  | .e5Broadcast _ m, s => [s.ea m]
   -- Not only an address: the second observation is the mask (see the
   -- opmask registers above), as a number, so that every run of an
   -- instruction makes the same number of observations.
   | .kLoad k _ m, s | .kStore m k _, s => [s.ea m, (s.gpr k).setWidth 8 |>.setWidth 64]
   | .kLoad8 k _ m, s | .kStore8 m k _, s => [s.ea m, s.gpr k]
+  -- All the operands, none of them an address (see `popcnt` above).
+  | .vpcompressw _ k r, s => s.gpr k :: (List.range 8).map fun i => (s.zmm r).extractLsb' (64 * i) 64
+  | .popcnt _ r, s => [s.gpr r]
   | .vpcmpltuw .., _ | .evCmpUq .., _ | .evMaskAddQ .., _ => []
   | .stmxcsr m, s => [s.ea m]
   | .ldmxcsr m, s => [s.ea m]
@@ -1138,13 +1258,15 @@ def Instr.dst : Instr → Option Reg
   | .rorx32 d .. | .andn32 d .. | .rorx d .. | .andn d .. | .movzx8 d _ | .movzx16 d _ | .bswap d | .shift _ d _
   | .shiftCl _ d | .shiftx _ d .. | .movImm64 d _ | .leaSym d _ | .aluTbl _ d .. | .adcx d _ | .adox d _
   | .cmov _ d _ | .pop d _ | .vpmovmskb _ d _ | .movqR d _ | .imul d _
-  | .imul3 d .. | .shld d .. | .btr d _ | .vpcmpltuw d .. | .evCmpUq _ d .. => some d
+  | .imul3 d .. | .shld d .. | .btr d _ | .popcnt d _ | .vpcmpltuw d .. | .evCmpUq _ d .. => some d
   | .store .. | .store32 .. | .store8 .. | .store16 .. | .movdquLoad .. | .movdquStore .. | .movdquTbl .. | .xop _
   | .vop _ | .vmovdquLoad .. | .vmovdquStore .. | .vmovdquTbl .. | .vbroadcasti128 .. | .vbinLoad .. | .zop _
-  | .vmovdqu32Load .. | .vmovdqu32Store .. | .vbroadcasti32x4 .. | .vbroadcasti32x4H .. | .zbcst .. | .vpmadd52Load ..
+  | .vmovdqu32Load .. | .vmovdqu32Store .. | .vmovdqu32Tbl .. | .vbroadcasti32x4 .. | .vbroadcasti32x4H .. | .zbcst ..
+  | .vpmadd52Load .. | .vmovshdupLoad ..
+  | .vmovqLoad .. | .vpbroadcastqLoad ..
   | .vpbroadcastdZ .. | .zbcstd .. | .eop _ | .evLoad .. | .evStore .. | .evMadd52Load .. | .kLoad .. | .kStore .. | .kLoad8 .. | .kStore8 ..
-  | .e5op _ | .evBroadcastLoad .. | .e5InsertLoad .. | .e5ExtractStore .. | .evMaskAddQ ..
-  | .stmxcsr _ | .ldmxcsr _ | .lfence | .mul _ | .mulx .. | .push _ | .alloc _ | .free _ | .callr _ | .callm _ => none
+  | .e5op _ | .evBroadcastLoad .. | .e5InsertLoad .. | .e5ExtractStore .. | .e5Load .. | .e5Store .. | .e5Broadcast .. | .evMaskAddQ ..
+  | .vpcompressw .. | .stmxcsr _ | .ldmxcsr _ | .lfence | .mul _ | .mulx .. | .push _ | .alloc _ | .free _ | .callr _ | .callm _ => none
 
 /-- The address an indirect call instruction calls: SDM Vol. 2, "CALL—Call
 Procedure", `FF /2`, "CALL r/m64": "Call near, absolute indirect, address

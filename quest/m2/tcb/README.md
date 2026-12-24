@@ -1,9 +1,9 @@
-# Deeper TCB hardening and binary-level proofs
+# Deeper TCB hardening, Rust panic freedom, and spec grounding
 
 ## Goal
 
-Shrink rind's proof trusted computing base past hot-tier functional correctness: ground RindIsa's AArch64 semantics against Arm ASL via `sail-lean`, harden `RindIsa/X86_64` via adversarial edge-case cosimulation and HOL Light cross-checking, lift compiled ELF binaries to prove drop zeroization and post-LLVM constant-time / translation validation, complete remaining VG leakage contracts, and machine-check hostile-input panic-freedom across public parsers and translated clippy panic-expects.
+Finish machine-checking hostile-input Rust panic-freedom across public parsers and translated clippy panic-expects (backing Rind's `✓` functional-correctness + Rust panic-freedom guarantee) and prove Rind-authored specs equal to publicly maintained upstream specs with named human reviewers ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)), continuing from [m1/foundations](/quest/m1/foundations/README.md).
 
 ## Plan
 
-Split out of [verified](/quest/m2/verified/README.md) on 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ keep deeper TCB hardening in its own sibling epic (originally `m4/tcb`, moved to `m2/tcb` on 2026-12-11) so [correctness-announcement](/quest/m2/correctness-announcement.md) gates on hot-tier proof completeness and vendored VG proofs rather than multi-`[XL]` TCB research (rejected: keeping all TCB epics inside `verified/`).
+Split out of [verified](/quest/m2/verified/README.md) on 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ keep deeper TCB hardening in its own sibling epic (originally `m4/tcb`, moved to `m2/tcb` on 2026-12-11) so [correctness-announcement](/quest/m2/correctness-announcement.md) gates on hot-tier proof completeness and public hostile-input panic-freedom ([parsers-and-entries](/quest/m2/tcb/panic-freedom/parsers-and-entries.md)) rather than multi-`[XL]` TCB research or external upstream waits (rejected: keeping all TCB epics inside `verified/`). Drop-glue binary verification was retargeted off unaudited `RindIsa` onto audited Sail/Kraken and moved to `m4` on 2026-12-22, and is [done](/proofs/docs/release-rust.md#drops-proven-on-audited-isas).

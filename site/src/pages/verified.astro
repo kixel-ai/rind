@@ -31,31 +31,23 @@ import * as v from "../lib/verified";
 		<section>
 			<p>{v.summaryLead}</p>
 			<div class="scroll">
-				<table>
+				<table class="summary">
 					<thead>
 						<tr>
-							<th scope="col">Library</th>
-							{
-								v.hosts.map((h) => (
-									<th scope="col">
-										{cpuName(h.cpu)}
-										<span class="cpu">{v.osName[h.os]}</span>
-									</th>
-								))
-							}
+							<th scope="col">CPU</th>
+							{v.summaryColumns.map(([, label]) => <th scope="col">{label}</th>)}
 						</tr>
 					</thead>
 					<tbody>
 						{
-							v.libraries.map((lib) => (
+							v.hosts.map((h, i) => (
 								<tr>
 									<th scope="row">
-										<a href={`#${lib.id}`}>{lib.name}</a>
+										{cpuName(h.cpu)}
+										<span class="cpu">{v.osName[h.os]}</span>
 									</th>
-									{v.hosts.map((_, i) => (
-										<td class:list={["count", { none: v.countText(lib.id, i) === "0" }]}>
-											{v.countText(lib.id, i)}
-										</td>
+									{v.summaryColumns.map(([kind]) => (
+										<td class:list={["count", { none: v.counts(i)[kind] === 0 }]}>{v.counts(i)[kind]}</td>
 									))}
 								</tr>
 							))
@@ -65,72 +57,64 @@ import * as v from "../lib/verified";
 			</div>
 		</section>
 
-		{
-			v.libraries.map((lib, n) => (
-				<section id={lib.id}>
-					<details open={n === 0}>
-						<summary>
-							<h2>{lib.name}</h2>
-						</summary>
-						<div class="scroll">
-							<table class="grid">
-								<thead>
-									<tr>
-										<th scope="col">Operation</th>
-										{v.hosts.map((h) => (
-											<th scope="col" title={v.hostHeading(h)}>
-												{cpuName(h.cpu)}
-												<span class="cpu">{v.osName[h.os]}</span>
-											</th>
-										))}
-									</tr>
-								</thead>
-								{v.sections.map((s) => (
-									<tbody>
-										<tr>
-											<th scope="rowgroup" colspan={v.hosts.length + 1} class="section">
-												{s.title}
-											</th>
-										</tr>
-										{s.rows.map((r) => (
-											<tr>
-												<th scope="row">{r.label}</th>
-												{r.cells[lib.id].map((c, i) => {
-													const shown = v.show(c, v.hosts[i], lib.id);
-													return (
-														<td class={shown.kind} title={shown.title}>
-															{shown.proof === undefined ? (
-																shown.text
-															) : (
-																<a href={`#${v.proofId(shown.proof)}`} aria-label={shown.label}>
-																	{shown.text}
-																</a>
-															)}
-														</td>
-													);
-												})}
-											</tr>
-										))}
-									</tbody>
-								))}
-							</table>
-						</div>
-					</details>
-				</section>
-			))
-		}
+		<section id="operations">
+			<h2>Operations</h2>
+			<div class="scroll">
+				<table class="grid">
+					<thead>
+						<tr>
+							<th scope="col">Operation</th>
+							{v.hosts.map((h) => (
+								<th scope="col" title={v.hostHeading(h)}>
+									{cpuName(h.cpu)}
+									<span class="cpu">{v.osName[h.os]}</span>
+								</th>
+							))}
+						</tr>
+					</thead>
+					{v.sections.map((s) => (
+						<tbody>
+							<tr>
+								<th scope="rowgroup" colspan={v.hosts.length + 1} class="section">
+									{s.title}
+								</th>
+							</tr>
+							{s.rows.map((r) => (
+								<tr>
+									<th scope="row">{r.label}</th>
+									{r.cells.map((c, i) => {
+										const shown = v.show(c, v.hosts[i]);
+										return (
+											<td class={shown.kind} title={shown.title}>
+												{shown.proof === undefined ? (
+													shown.text
+												) : (
+													<a href={`#${v.proofId(shown.proof)}`} aria-label={shown.label}>
+														{shown.text}
+													</a>
+												)}
+											</td>
+										);
+									})}
+								</tr>
+							))}
+						</tbody>
+					))}
+				</table>
+			</div>
+		</section>
 
 		<section>
 			<h2>Proofs</h2>
 			<Fragment set:html={html(lex(v.proofsLead))} />
 			<ol class="proofs">
 				{
-					v.proofs.map((p, i) => (
-						<li id={v.proofId(i)}>
+					v.proofs.map((p) => (
+						<li id={v.proofId(p.index)}>
 							<span role="img" aria-label={v.marks[p.status].meaning} title={v.marks[p.status].meaning}>
 								{v.marks[p.status].glyph}
 							</span>{" "}
-							<strong>{p.library}</strong>, {p.operations.map((o, j) => (
+							{p.operations.map((o, j) => (
 								<>
 									{j > 0 && ", "}
 									<code>{o}</code>
@@ -234,11 +218,7 @@ import * as v from "../lib/verified";
 	summary {
 		cursor: pointer;
 	}
-	section summary {
-		margin-bottom: 1rem;
-	}
-	summary h2 {
-		display: inline;
+	h2 {
 		font-size: 1.35rem;
 	}
 	.proofs li {

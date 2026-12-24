@@ -119,7 +119,7 @@ pub(crate) fn mlkem_tomont(a: &mut crate::low::generic::mlkem::MlkemPoly) {
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

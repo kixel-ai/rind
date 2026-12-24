@@ -1,0 +1,135 @@
+---
+import Base from "../layouts/Base.astro";
+import { cell } from "../lib/markdown";
+import { assumed, assumedTitle, certification, certificationTitle, intro, parts, rigor, sources } from "../lib/rigor";
+---
+
+<Base page={rigor} title={`rind · ${rigor.title}`}>
+	<main>
+		<header>
+			<h1>{rigor.title}</h1>
+			{intro.map((line) => <p set:html={cell(line)} />)}
+		</header>
+		{parts.map((part) => (
+			<div class="part" id={part.id}>
+				<h2>{part.name}</h2>
+				<p class="lead" set:html={cell(part.lead)} />
+				{part.groups.map(({ name, lead, tools }) => (
+					<section>
+						<div>
+							<h3>{name}</h3>
+							<p>{lead}</p>
+						</div>
+						<ul>
+							{tools.map((t) => (
+								<li>
+									<a href={t.href}>{t.name}</a>
+									<span>{t.role}</span>
+								</li>
+							))}
+						</ul>
+					</section>
+				))}
+				{part.id === "foundations" && (
+					<section>
+						<div><h3>{assumedTitle}</h3></div>
+						<ul class="assumed">
+							{assumed.map((a) => <li set:html={cell(a)} />)}
+						</ul>
+					</section>
+				)}
+			</div>
+		))}
+		<aside>
+			<h2>{certificationTitle}</h2>
+			<p set:html={cell(certification)} />
+		</aside>
+		<footer set:html={cell(sources)} />
+	</main>
+</Base>
+
+<style>
+	main {
+		width: min(var(--page), 64rem);
+		margin: auto;
+		padding-block: clamp(2rem, 5vw, 4.5rem);
+	}
+	header { margin-bottom: 2.75rem; }
+	h1 {
+		margin: 0 0 1rem;
+		font-size: clamp(2.5rem, 5vw, 4.5rem);
+		letter-spacing: -0.07em;
+		line-height: 1.05;
+	}
+	p {
+		margin: 0;
+		color: var(--muted);
+	}
+	header :global(strong) { color: var(--fg); }
+	header p + p { margin-top: 0.8rem; }
+	header p {
+		max-width: 63ch;
+		font-size: clamp(1.15rem, 2vw, 1.4rem);
+		letter-spacing: -0.025em;
+	}
+	section {
+		border-top: 1px solid var(--border);
+		display: grid;
+		grid-template-columns: 1fr 2.2fr;
+		gap: 1.5rem;
+		padding-block: 1.75rem;
+	}
+	.part { margin-top: 3rem; }
+	.part h2 {
+		margin: 0;
+		font-size: clamp(1.8rem, 3vw, 2.4rem);
+		letter-spacing: -0.05em;
+	}
+	.part .lead { margin: 0.4rem 0 1.25rem; font-size: 1.05rem; max-width: 63ch; }
+	.part .lead :global(strong) { color: var(--fg); }
+	h3 {
+		margin: 0 0 0.4rem;
+		font-size: 1.2rem;
+		letter-spacing: -0.03em;
+	}
+	aside h2 { margin: 0 0 0.6rem; font-size: 1.35rem; letter-spacing: -0.035em; }
+	aside p + p { margin-top: 0.75rem; }
+	aside :global(strong) { color: var(--fg); }
+	section p { font-size: 0.95rem; }
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.7rem;
+	}
+	li {
+		display: grid;
+		grid-template-columns: 11rem 1fr;
+		gap: 1rem;
+		align-items: baseline;
+	}
+	li a {
+		font-weight: 600;
+		text-decoration: none;
+	}
+	li a:hover { text-decoration: underline; }
+	li a::after { content: " ↗"; color: var(--muted); }
+	li span { color: var(--muted); }
+	.assumed li { display: block; color: var(--muted); line-height: 1.5; }
+	.assumed li::after { content: none; }
+	.assumed :global(strong) { color: var(--fg); font-weight: 600; }
+	aside {
+		margin-top: 1.5rem;
+		padding: clamp(1.2rem, 3vw, 2rem);
+		border-radius: 1rem;
+		background: var(--surface);
+	}
+	aside h2 { color: var(--accent); }
+	aside p { font-size: 1.05rem; }
+	footer { margin-top: 1.5rem; font-weight: 550; }
+	@media (max-width: 48rem) {
+		section, li { grid-template-columns: 1fr; gap: 0.5rem; }
+		li { gap: 0.1rem; }
+	}
+</style>

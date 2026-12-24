@@ -1,6 +1,10 @@
 //! The tests: each spec on its published vectors, then on random inputs
 //! against rind.
 
+mod argon;
+mod hand;
+mod hpke;
+
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
@@ -55,6 +59,8 @@ pub const SECTIONS: &[Section] = &[
         slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
     }),
     ("ed25519", "rest", ed25519),
+    ("hpke", "rest", hpke::run),
+    ("hpke-pq", "models", hpke::run_pq),
     ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
     ("ecdsa", "rest", ecdsa),
     ("rfc6979", "rest", rfc6979),
@@ -72,6 +78,13 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
     }),
     ("aes_modes", "rest", aes_modes),
+    ("argon-block", "models", argon::run),
+    ("rsa-model", "models", |run| hand::run(run, "rsa-model")),
+    ("der-model", "models", |run| hand::run(run, "der-model")),
+    ("argon2-model", "models", |run| {
+        hand::run(run, "argon2-model")
+    }),
+    ("mcu", "models", mcu),
     ("mldsa65.0", "rest", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
     }),
@@ -88,54 +101,63 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 1, 2)
     }),
     ("gcm", "rest", gcm),
+    ("gcm-kernels", "models", gcm_stream),
     ("pbkdf2-sha256", "rest", |run| pbkdf2(run, "sha256")),
     ("pbkdf2-sha512", "rest", |run| pbkdf2(run, "sha512")),
     ("pbkdf2-sha384", "rest", |run| pbkdf2(run, "sha384")),
-    ("xwing", "rest", xwing),
+    ("xwing", "models", xwing),
     ("sha3", "rest", sha3),
-    ("mlkem768.0", "rest", |run| {
+    ("symcrypt", "models", |run| {
+        sha3_vectors(
+            run,
+            &[("SHA3_256", "sha3_256-symcrypt")],
+            &[("SHAKE128", "shake128-symcrypt")],
+        );
+    }),
+    ("mlkem768.0", "models", |run| {
         mlkem::<rind::kem::MlKem768>(run, "768", 0, 4)
     }),
-    ("mlkem768.1", "rest", |run| {
+    ("mlkem768.1", "models", |run| {
         mlkem::<rind::kem::MlKem768>(run, "768", 1, 4)
     }),
-    ("mlkem768.2", "rest", |run| {
+    ("mlkem768.2", "models", |run| {
         mlkem::<rind::kem::MlKem768>(run, "768", 2, 4)
     }),
-    ("mlkem768.3", "rest", |run| {
+    ("mlkem768.3", "models", |run| {
         mlkem::<rind::kem::MlKem768>(run, "768", 3, 4)
     }),
-    ("mlkem512.0", "rest", |run| {
+    ("mlkem512.0", "models", |run| {
         mlkem::<rind::kem::MlKem512>(run, "512", 0, 2)
     }),
-    ("mlkem512.1", "rest", |run| {
+    ("mlkem512.1", "models", |run| {
         mlkem::<rind::kem::MlKem512>(run, "512", 1, 2)
     }),
-    ("mlkem1024.0", "rest", |run| {
+    ("mlkem1024.0", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 0, 8)
     }),
-    ("mlkem1024.1", "rest", |run| {
+    ("mlkem1024.1", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 1, 8)
     }),
-    ("mlkem1024.2", "rest", |run| {
+    ("mlkem1024.2", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 2, 8)
     }),
-    ("mlkem1024.3", "rest", |run| {
+    ("mlkem1024.3", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 3, 8)
     }),
-    ("mlkem1024.4", "rest", |run| {
+    ("mlkem1024.4", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 4, 8)
     }),
-    ("mlkem1024.5", "rest", |run| {
+    ("mlkem1024.5", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 5, 8)
     }),
-    ("mlkem1024.6", "rest", |run| {
+    ("mlkem1024.6", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 6, 8)
     }),
-    ("mlkem1024.7", "rest", |run| {
+    ("mlkem1024.7", "models", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 7, 8)
     }),
     ("rsa", "rest", rsa),
+    ("rsa-oaep", "rest", rsa_oaep),
     ("sha2-sha256", "rest", |run| sha2(run, "sha256")),
     ("sha2-sha512", "rest", |run| sha2(run, "sha512")),
     ("sha2-sha512_256", "rest", |run| sha2(run, "sha512_256")),
@@ -146,8 +168,30 @@ pub const SECTIONS: &[Section] = &[
     ("kdfs", "rest", kdfs),
     ("x25519", "rest", x25519),
     ("macs", "rest", macs),
-    ("core", "rest", crate::core_models::run),
-    ("xmd", "rest", xmd),
+    ("hkdf-model", "models", |run| hand::run(run, "hkdf-model")),
+    ("pbkdf2-model", "models", |run| {
+        hand::run(run, "pbkdf2-model")
+    }),
+    ("digest-model", "models", |run| {
+        hand::run(run, "digest-model")
+    }),
+    ("hmac-model", "models", |run| hand::run(run, "hmac-model")),
+    ("aead-model", "models", |run| hand::run(run, "aead-model")),
+    ("gcm-model", "models", |run| hand::run(run, "gcm-model")),
+    ("xchacha-model", "models", |run| {
+        hand::run(run, "xchacha-model")
+    }),
+    ("reuse-cache", "models", |run| hand::run(run, "reuse-cache")),
+    ("hp-model", "models", |run| hand::run(run, "hp-model")),
+    ("ct-compare-bytes", "models", |run| {
+        hand::run(run, "ct-compare-bytes")
+    }),
+    ("ct-compare-16", "models", |run| {
+        hand::run(run, "ct-compare-16")
+    }),
+    ("shuffle", "models", shuffle),
+    ("clmul", "models", clmul),
+    ("core", "models", crate::core_models::run),
 ];
 
 /// The lowercase hex of a hex or quoted string, as the server reads it.
@@ -221,13 +265,40 @@ impl Record {
     }
 }
 
+/// Reads a vector file at `path`, decompressing `<path>.zst` when present.
+pub(super) fn read_vector_bytes(path: &std::path::Path) -> Vec<u8> {
+    use std::io::Read;
+
+    let mut zst = path.as_os_str().to_os_string();
+    zst.push(".zst");
+    let zst = std::path::PathBuf::from(zst);
+    if zst.exists() {
+        let file = std::fs::File::open(&zst)
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        let mut decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        let mut out = Vec::new();
+        decoder
+            .read_to_end(&mut out)
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        out
+    } else {
+        std::fs::read(path).unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()))
+    }
+}
+
+/// Reads a UTF-8 vector file at `path`, decompressing `<path>.zst` when present.
+pub(super) fn read_vector_string(path: &std::path::Path) -> String {
+    String::from_utf8(read_vector_bytes(path))
+        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()))
+}
+
 /// The records of a FileTest (`Key = value` or `KEY: value`) or CAVP
 /// response file, sampled.
 fn records(run: &mut Run, rel: &str) -> Vec<Record> {
     run.source(rel);
     let path = run.path(rel);
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let mut out = Vec::new();
     let mut section = BTreeMap::new();
     let mut headers: Vec<String> = Vec::new();
@@ -293,8 +364,7 @@ fn records(run: &mut Run, rel: &str) -> Vec<Record> {
 fn wycheproof(run: &mut Run, name: &str) -> Vec<(Value, Value)> {
     run.source(&format!("wycheproof/{name}"));
     let path = run.path(&format!("wycheproof/testvectors_v1/{name}.json"));
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -356,72 +426,6 @@ fn verdict(run: &mut Run, label: &str, words: &[&str], want: &str, refused: &[&s
     }
 }
 
-// ## Hash-to-curve message expansion
-
-fn xmd(run: &mut Run) {
-    for (name, hash) in [
-        ("expand_message_xmd_SHA256_38", "sha256"),
-        ("expand_message_xmd_SHA256_256", "sha256"),
-        ("expand_message_xmd_SHA512_38", "sha512"),
-    ] {
-        let name = format!("rfc9380/{name}.json");
-        run.source(&name);
-        let file: Value =
-            serde_json::from_str(&std::fs::read_to_string(run.path(&name)).unwrap()).unwrap();
-        let dst = hex(js(&file, "DST").as_bytes());
-        for t in file["tests"].as_array().unwrap() {
-            let msg = js(t, "msg").as_bytes();
-            let (first, last) = msg.split_at(msg.len() / 2);
-            let want = js(t, "uniform_bytes");
-            run.check(
-                Vector,
-                &name,
-                &[
-                    "xmd",
-                    hash,
-                    &dst,
-                    &(want.len() / 2).to_string(),
-                    &hex(first),
-                    "-",
-                    &hex(last),
-                ],
-                want,
-            );
-        }
-    }
-
-    let name = "rfc9380/P384_XMD_SHA-384_SSWU_RO_.json";
-    run.source(name);
-    let file: Value =
-        serde_json::from_str(&std::fs::read_to_string(run.path(name)).unwrap()).unwrap();
-    let dst = hex(js(&file, "dst").as_bytes());
-    for t in file["vectors"].as_array().unwrap() {
-        let msg = hex(js(t, "msg").as_bytes());
-        let u = t["u"].as_array().unwrap();
-        let coordinate = |i: usize| u[i].as_str().unwrap().strip_prefix("0x").unwrap();
-        let want = format!("{:0>96} {:0>96}", coordinate(0), coordinate(1));
-        run.check(Vector, name, &["xmd-p384-field", &dst, &msg], &want);
-    }
-
-    run.source("RFC 9380 XMD length limits");
-    for (hash, digest_len) in [("sha256", 32), ("sha384", 48), ("sha512", 64)] {
-        run.check(Vector, "zero output", &["xmd", hash, "61", "0", "-"], "-");
-        run.check(Vector, "empty DST", &["xmd", hash, "-", "0", "-"], "none");
-        run.check(
-            Vector,
-            "256 blocks",
-            &["xmd", hash, "61", &(255 * digest_len + 1).to_string(), "-"],
-            "none",
-        );
-        run.check(
-            Vector,
-            "two-byte length overflow",
-            &["xmd", hash, "61", "65536", "-"],
-            "none",
-        );
-    }
-}
-
 // ## Digests
 
 const SHA2: &[(&str, &str, &rind::digest::Algorithm)] = &[
@@ -442,7 +446,7 @@ const SHA3: &[(&str, &str, &rind::digest::Algorithm)] = &[
 /// sharing, so a block costs some 25 ms, and `S2nSha256` proves it equal to
 /// FIPS 180-4's spec, which runs on every message: this runs it on two
 /// blocks, beside the random messages of that length it always runs on.
-/// SHA-512's runs through `Rind/SpecTest/S2nSha512.lean`'s twin, which
+/// SHA-512's runs through `Rind/Exec/S2nSha512Test.lean`'s twin, which
 /// shares its schedule, on every message.
 fn s2n_runs(op: &str, len: usize) -> bool {
     op != "sha256" || len < 120
@@ -517,8 +521,8 @@ fn md5(run: &mut Run) {
     random_digests(run, &[("md5", &rind::digest::legacy::MD5)]);
 }
 
-fn sha3(run: &mut Run) {
-    for (file, op, _) in SHA3 {
+fn sha3_vectors(run: &mut Run, hashes: &[(&str, &str)], xofs: &[(&str, &str)]) {
+    for &(file, op) in hashes {
         for kind in ["ShortMsg", "LongMsg"] {
             let rel = format!("cavp/sha3/{file}{kind}.rsp");
             for rec in records(run, &rel) {
@@ -529,13 +533,10 @@ fn sha3(run: &mut Run) {
                 let m = hex(&rec.bytes("Msg")[..len / 8]);
                 let md = rec.h("MD");
                 run.check(Vector, &rel, &[op, &m], &md);
-                if *op == "sha3_256" {
-                    run.check(Vector, &rel, &["sha3_256-symcrypt", &m], &md);
-                }
             }
         }
     }
-    for (file, op) in [("SHAKE128", "shake128"), ("SHAKE256", "shake256")] {
+    for &(file, op) in xofs {
         for kind in ["ShortMsg", "LongMsg", "VariableOut"] {
             let rel = format!("cavp/sha3/{file}{kind}.rsp");
             for rec in records(run, &rel) {
@@ -553,12 +554,18 @@ fn sha3(run: &mut Run) {
                 let n = (out / 8).to_string();
                 let want = rec.h("Output");
                 run.check(Vector, &rel, &[op, &m, &n], &want);
-                if op == "shake128" {
-                    run.check(Vector, &rel, &["shake128-symcrypt", &m, &n], &want);
-                }
             }
         }
     }
+}
+
+fn sha3(run: &mut Run) {
+    let hashes: Vec<_> = SHA3.iter().map(|&(file, op, _)| (file, op)).collect();
+    sha3_vectors(
+        run,
+        &hashes,
+        &[("SHAKE128", "shake128"), ("SHAKE256", "shake256")],
+    );
     let algs: Vec<(&str, &rind::digest::Algorithm)> =
         SHA3.iter().map(|(_, op, alg)| (*op, *alg)).collect();
     random_digests(run, &algs);
@@ -669,14 +676,7 @@ fn macs(run: &mut Run) {
             &rec.h("Output"),
         );
     }
-    for op in HASHES {
-        for _ in 0..run.random {
-            let k = run.rng.message(200);
-            let m = run.rng.message(1000);
-            let want = hex(rind::hmac::sign(&rind::hmac::Key::new(hmac_alg(op), &k), &m).as_ref());
-            run.check(Rind, "random", &["hmac", op, &hex(&k), &hex(&m)], &want);
-        }
-    }
+    macs_random(run);
 
     // Poly1305, alone only in vectors: rind runs it inside ChaCha20-Poly1305.
     let rel = "aws-lc/crypto/poly1305/poly1305_tests.txt";
@@ -684,6 +684,17 @@ fn macs(run: &mut Run) {
         let (k, m, mac) = (rec.h("Key"), rec.h("Input"), rec.h("MAC"));
         run.check(Vector, rel, &["poly1305", &k, &m], &mac);
         run.check(Vector, rel, &["poly1305-s2n", &k, &m], &mac);
+    }
+}
+
+fn macs_random(run: &mut Run) {
+    for op in HASHES {
+        for _ in 0..run.random {
+            let k = run.rng.message(200);
+            let m = run.rng.message(1000);
+            let want = hex(rind::hmac::sign(&rind::hmac::Key::new(hmac_alg(op), &k), &m).as_ref());
+            run.check(Rind, "random", &["hmac", op, &hex(&k), &hex(&m)], &want);
+        }
     }
 }
 
@@ -714,29 +725,33 @@ fn kdfs(run: &mut Run) {
                 },
             );
         }
-        let alg = match *op {
-            "sha1" => &rind::hkdf::legacy::HKDF_SHA1,
-            "sha256" => &rind::hkdf::HKDF_SHA256,
-            "sha384" => &rind::hkdf::HKDF_SHA384,
-            _ => &rind::hkdf::HKDF_SHA512,
-        };
-        for _ in 0..run.random {
-            let ikm = run.rng.message(100);
-            let salt = run.rng.message(100);
-            let info = run.rng.message(100);
-            let mut okm = vec![0; 1 + run.rng.below(300)];
-            rind::hkdf::Salt::new(alg, &salt)
-                .extract(&ikm)
-                .and_then(|prk| prk.fill(&[&info], &mut okm))
-                .unwrap();
-            let len = okm.len().to_string();
-            run.check(
-                Rind,
-                "random",
-                &["hkdf", op, &hex(&ikm), &hex(&salt), &hex(&info), &len],
-                &hex(&okm),
-            );
-        }
+        hkdf_random(run, op);
+    }
+}
+
+fn hkdf_random(run: &mut Run, op: &str) {
+    let alg = match op {
+        "sha1" => &rind::hkdf::legacy::HKDF_SHA1,
+        "sha256" => &rind::hkdf::HKDF_SHA256,
+        "sha384" => &rind::hkdf::HKDF_SHA384,
+        _ => &rind::hkdf::HKDF_SHA512,
+    };
+    for _ in 0..run.random {
+        let ikm = run.rng.message(100);
+        let salt = run.rng.message(100);
+        let info = run.rng.message(100);
+        let mut okm = vec![0; 1 + run.rng.below(300)];
+        rind::hkdf::Salt::new(alg, &salt)
+            .extract(&ikm)
+            .fill(&[&info], &mut okm)
+            .unwrap();
+        let len = okm.len().to_string();
+        run.check(
+            Rind,
+            "random",
+            &["hkdf", op, &hex(&ikm), &hex(&salt), &hex(&info), &len],
+            &hex(&okm),
+        );
     }
 }
 
@@ -766,6 +781,10 @@ fn pbkdf2(run: &mut Run, op: &str) {
             &jh(&t, "dk"),
         );
     }
+    pbkdf2_random(run, op);
+}
+
+fn pbkdf2_random(run: &mut Run, op: &str) {
     let alg = match op {
         "sha1" => &rind::pbkdf2::legacy::PBKDF2_HMAC_SHA1,
         "sha256" => &rind::pbkdf2::PBKDF2_HMAC_SHA256,
@@ -962,6 +981,24 @@ fn chacha(run: &mut Run) {
         }
     }
 
+    chacha_random(run);
+
+    // QUIC header protection: RFC 9001 A.5, and rind.
+    run.source("RFC 9001 A.5");
+    run.check(
+        Vector,
+        "RFC 9001 A.5",
+        &[
+            "hp-chacha20",
+            "25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4",
+            "5e5cd55c41f69080575d7999c25a5bfb",
+        ],
+        "aefefe7d03",
+    );
+    hp_chacha_random(run);
+}
+
+fn chacha_random(run: &mut Run) {
     for _ in 0..run.random {
         let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
         let n: [u8; 12] = run.rng.bytes(12).try_into().unwrap();
@@ -1009,26 +1046,55 @@ fn chacha(run: &mut Run) {
         let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
         let a = run.rng.message(100);
         let m = run.rng.message(1000);
-        let mut c = m.clone();
-        let n = rind::aead::RandomizedNonceKey::new(&k)
-            .seal_in_place_append_tag(&a, &mut c)
-            .unwrap();
+        let (n, mut c) = xchacha_seal(run, &k, &a, &m);
         let t = c.split_off(c.len() - 16);
-        aead_random(run, "xchacha20poly1305", &k, n.as_ref(), &a, &m, &c, &t);
+        aead_random(run, "xchacha20poly1305", &k, &n, &a, &m, &c, &t);
     }
+}
 
-    // QUIC header protection: RFC 9001 A.5, and rind.
-    run.source("RFC 9001 A.5");
-    run.check(
-        Vector,
-        "RFC 9001 A.5",
-        &[
-            "hp-chacha20",
-            "25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4",
-            "5e5cd55c41f69080575d7999c25a5bfb",
-        ],
-        "aefefe7d03",
-    );
+/// An XChaCha20-Poly1305 seal of `msg`: its nonce, and its ciphertext with
+/// the tag appended. rind picks the nonce from the system source, so the
+/// fuzzer, whose inputs must reproduce from their bytes, takes it from its
+/// input, has the spec seal, and checks rind opens the result to `msg`,
+/// which only rind's own seal under that nonce does.
+fn xchacha_seal(run: &mut Run, k: &[u8; 32], aad: &[u8], msg: &[u8]) -> ([u8; 24], Vec<u8>) {
+    use rind::aead::{RandomNonce, RandomizedNonceKey};
+    let key = RandomizedNonceKey::new(k);
+    if !run.fuzzing() {
+        let mut c = msg.to_vec();
+        let n = key.seal_in_place_append_tag(aad, &mut c).unwrap();
+        return (n.as_ref().try_into().unwrap(), c);
+    }
+    let n: [u8; 24] = run.rng.bytes(24).try_into().unwrap();
+    let field = |w: &str| if w == "-" { Vec::new() } else { unhex(w) };
+    let words = [
+        "xchacha20poly1305-seal",
+        &hex(k),
+        &hex(&n),
+        &hex(aad),
+        &hex(msg),
+    ];
+    let got = run.ask(Rind, &words);
+    let c = got
+        .split_once(' ')
+        .map(|(c, t)| [field(c), field(t)].concat())
+        .unwrap_or_default();
+    let mut opened = c.clone();
+    let ok = key
+        .open_in_place(RandomNonce::from(n), aad, &mut opened)
+        .is_ok_and(|m| *m == *msg);
+    if !ok || c.len() < 16 {
+        run.fail(format!(
+            "random: {}
+  spec: {got}
+  rind does not open it",
+            trim(&words)
+        ));
+    }
+    (n, c)
+}
+
+fn hp_chacha_random(run: &mut Run) {
     for _ in 0..run.random {
         let k = run.rng.bytes(32);
         let s: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
@@ -1074,6 +1140,24 @@ fn aes(run: &mut Run) {
         run.check(Vector, rel, &["aes-encrypt", &k, &p], &c);
         run.check(Vector, rel, &["aes-decrypt", &k, &c], &p);
     }
+    aes_random(run);
+
+    // QUIC header protection: RFC 9001 A.2, and rind.
+    run.source("RFC 9001 A.2");
+    run.check(
+        Vector,
+        "RFC 9001 A.2",
+        &[
+            "hp-aes",
+            "9f50449e04a0e810283a1e9933adedd2",
+            "d1b1c98dd7689fb8ec11d242b123dc9b",
+        ],
+        "437b9aec36",
+    );
+    hp_aes_random(run);
+}
+
+fn aes_random(run: &mut Run) {
     for _ in 0..run.random {
         let k = run.rng.aes_key();
         let p: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
@@ -1100,19 +1184,9 @@ fn aes(run: &mut Run) {
             &hex(&d),
         );
     }
+}
 
-    // QUIC header protection: RFC 9001 A.2, and rind.
-    run.source("RFC 9001 A.2");
-    run.check(
-        Vector,
-        "RFC 9001 A.2",
-        &[
-            "hp-aes",
-            "9f50449e04a0e810283a1e9933adedd2",
-            "d1b1c98dd7689fb8ec11d242b123dc9b",
-        ],
-        "437b9aec36",
-    );
+fn hp_aes_random(run: &mut Run) {
     for _ in 0..run.random {
         let (alg, len) = if run.rng.below(2) == 0 {
             (&rind::aead::quic::AES_128, 16)
@@ -1230,6 +1304,101 @@ fn gcm(run: &mut Run) {
         }
     }
 
+    gcm_random(run);
+}
+
+fn gcm_stream(run: &mut Run) {
+    for (first, second) in [
+        (0, 0),
+        (1, 0),
+        (1, 14),
+        (15, 1),
+        (16, 1),
+        (17, 31),
+        (63, 1),
+        (64, 1),
+        (127, 1),
+        (128, 1),
+        (0, 192 * 16 + 17),
+    ] {
+        gcm_stream_case(
+            run,
+            Vector,
+            StreamInput {
+                key: &[0; 16],
+                iv: [0; 12],
+                aad: &[1; 17],
+                a: &vec![2; first],
+                b: &vec![3; second],
+            },
+        );
+    }
+    for _ in 0..run.random {
+        gcm_stream_random(run);
+    }
+}
+
+fn gcm_stream_random(run: &mut Run) {
+    let key = run.rng.aes_key();
+    let iv = run.rng.bytes(12).try_into().unwrap();
+    let aad = run.rng.message(100);
+    let a = run.rng.message(256);
+    let b = run.rng.message(256);
+    gcm_stream_case(
+        run,
+        Rind,
+        StreamInput {
+            key: &key,
+            iv,
+            aad: &aad,
+            a: &a,
+            b: &b,
+        },
+    );
+}
+
+struct StreamInput<'a> {
+    key: &'a [u8],
+    iv: [u8; 12],
+    aad: &'a [u8],
+    a: &'a [u8],
+    b: &'a [u8],
+}
+
+fn gcm_stream_case(
+    run: &mut Run,
+    from: crate::From,
+    StreamInput { key, iv, aad, a, b }: StreamInput<'_>,
+) {
+    use rind::aead;
+    let algorithm = match key.len() {
+        16 => &aead::AES_128_GCM,
+        24 => &aead::AES_192_GCM,
+        32 => &aead::AES_256_GCM,
+        _ => unreachable!(),
+    };
+    let expanded = aead::Key::new(algorithm, key).unwrap();
+    let mut sealer =
+        aead::Sealer::new(&expanded, aead::Nonce::assume_unique_for_key(iv), aad).unwrap();
+    let mut ciphertext = [a, b].concat();
+    let (first, second) = ciphertext.split_at_mut(a.len());
+    sealer.update(first).unwrap();
+    sealer.update(second).unwrap();
+    let tag = hex(sealer.finish().as_ref());
+    let c = hex(&ciphertext);
+    let m = hex(&[a, b].concat());
+    // The AES-NI and composed paths each seal and open what Rust's sealer
+    // made of the two pieces.
+    let pair = format!("{c} {tag} {m} {tag}");
+    run.check(
+        from,
+        "gcm-kernels",
+        &["gcm-kernels", &hex(key), &hex(&iv), &hex(aad), &m, &c],
+        &format!("{pair} {pair}"),
+    );
+}
+
+fn gcm_random(run: &mut Run) {
     for _ in 0..run.random {
         let k = run.rng.aes_key();
         // A 12-byte IV half the time, which takes the AEAD's fast path.
@@ -1303,6 +1472,73 @@ fn aes_modes(run: &mut Run) {
             }
         }
     }
+    ctr_random(run);
+
+    // CBC with PKCS#7 padding.
+    let file = "aes_cbc_pkcs5_test";
+    for (_, t) in wycheproof(run, file) {
+        let (k, iv, m, c) = (jh(&t, "key"), jh(&t, "iv"), jh(&t, "msg"), jh(&t, "ct"));
+        let ct = unhex(js(&t, "ct"));
+        if unhex(js(&t, "iv")).len() != 16 || !ct.len().is_multiple_of(16) {
+            continue;
+        }
+        if valid(&t) {
+            run.check(
+                Vector,
+                &label(file, &t),
+                &["aes-cbc-encrypt", &k, &iv, &m],
+                &c,
+            );
+            run.check(
+                Vector,
+                &label(file, &t),
+                &["aes-cbc-decrypt", &k, &iv, &c],
+                &m,
+            );
+        } else {
+            run.check(
+                Vector,
+                &label(file, &t),
+                &["aes-cbc-decrypt", &k, &iv, &c],
+                "none",
+            );
+        }
+    }
+    cbc_random(run);
+
+    // Key wrap, with and without padding.
+    for (file, op, mode) in [
+        ("aes_wrap_test", "aes-kw", rind::key_wrap::Mode::Kw),
+        ("aes_kwp_test", "aes-kwp", rind::key_wrap::Mode::Kwp),
+    ] {
+        let (wrap, unwrap) = (format!("{op}-wrap"), format!("{op}-unwrap"));
+        // The lengths each spec takes, as `AesKek`'s theorems in
+        // `Rind.X86_64.AesKw` refuse the others before it runs, and the
+        // server answers `none` outside: KW wraps whole semiblocks, two or
+        // more, and unwraps three or more; KWP wraps any length from a byte
+        // and unwraps two semiblocks or more.
+        let wraps = match mode {
+            rind::key_wrap::Mode::Kw => 16,
+            _ => 1,
+        };
+        for (_, t) in wycheproof(run, file) {
+            let (k, m, c) = (jh(&t, "key"), jh(&t, "msg"), jh(&t, "ct"));
+            let ml = unhex(js(&t, "msg")).len();
+            let wrappable =
+                ml >= wraps && (mode == rind::key_wrap::Mode::Kwp || ml.is_multiple_of(8));
+            if !wrappable {
+                run.check(Vector, &label(file, &t), &[&wrap, &k, &m], "none");
+            } else if valid(&t) {
+                run.check(Vector, &label(file, &t), &[&wrap, &k, &m], &c);
+            }
+            let want = if valid(&t) { m } else { "none".to_owned() };
+            run.check(Vector, &label(file, &t), &[&unwrap, &k, &c], &want);
+        }
+        wrap_random(run, &wrap, &unwrap, mode);
+    }
+}
+
+fn ctr_random(run: &mut Run) {
     for _ in 0..run.random {
         // Drawn again past the counter's 2^bits blocks, which rind refuses
         // and the server answers `none`.
@@ -1370,37 +1606,45 @@ fn aes_modes(run: &mut Run) {
             &want,
         );
     }
+}
 
-    // CBC with PKCS#7 padding.
-    let file = "aes_cbc_pkcs5_test";
-    for (_, t) in wycheproof(run, file) {
-        let (k, iv, m, c) = (jh(&t, "key"), jh(&t, "iv"), jh(&t, "msg"), jh(&t, "ct"));
-        let ct = unhex(js(&t, "ct"));
-        if unhex(js(&t, "iv")).len() != 16 || !ct.len().is_multiple_of(16) {
-            continue;
-        }
-        if valid(&t) {
-            run.check(
-                Vector,
-                &label(file, &t),
-                &["aes-cbc-encrypt", &k, &iv, &m],
-                &c,
-            );
-            run.check(
-                Vector,
-                &label(file, &t),
-                &["aes-cbc-decrypt", &k, &iv, &c],
-                &m,
-            );
-        } else {
-            run.check(
-                Vector,
-                &label(file, &t),
-                &["aes-cbc-decrypt", &k, &iv, &c],
-                "none",
-            );
-        }
+fn mcu(run: &mut Run) {
+    let ramp = std::array::from_fn(|i| i as u8);
+    for len in [0, 1, 3, 4, 5, 63, 64, 255, 256] {
+        mcu_case(run, Vector, &ramp, len);
     }
+    for _ in 0..run.random {
+        mcu_random(run);
+    }
+}
+
+fn mcu_random(run: &mut Run) {
+    let data = run.rng.bytes(256).try_into().unwrap();
+    let len = run.rng.below(257);
+    mcu_case(run, Rind, &data, len);
+}
+
+fn mcu_case(run: &mut Run, from: crate::From, data: &[u8; 256], len: usize) {
+    // rind casts only whole words that start on one; the model also takes a
+    // tail, which holds none.
+    let mut buffer = [0; 259];
+    let start = buffer.as_ptr().align_offset(4);
+    let aligned = &mut buffer[start..][..len & !3];
+    aligned.copy_from_slice(&data[..len & !3]);
+    let words: Vec<_> = crate::low::poly1305_words(aligned)
+        .unwrap()
+        .iter()
+        .flat_map(|word| word.to_be_bytes())
+        .collect();
+    run.check(
+        from,
+        "poly-words",
+        &["poly-words", &hex(&data[..len])],
+        &hex(&words),
+    );
+}
+
+fn cbc_random(run: &mut Run) {
     for _ in 0..run.random {
         let k = run.rng.aes_key();
         let iv: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
@@ -1447,77 +1691,50 @@ fn aes_modes(run: &mut Run) {
             );
         }
     }
+}
 
-    // Key wrap, with and without padding.
-    for (file, op, mode) in [
-        ("aes_wrap_test", "aes-kw", rind::key_wrap::Mode::Kw),
-        ("aes_kwp_test", "aes-kwp", rind::key_wrap::Mode::Kwp),
-    ] {
-        let (wrap, unwrap) = (format!("{op}-wrap"), format!("{op}-unwrap"));
-        // The lengths each spec takes, as `AesKek`'s theorems in
-        // `Rind.X86_64.AesKw` refuse the others before it runs, and the
-        // server answers `none` outside: KW wraps whole semiblocks, two or
-        // more, and unwraps three or more; KWP wraps any length from a byte
-        // and unwraps two semiblocks or more.
-        let wraps = match mode {
-            rind::key_wrap::Mode::Kw => 16,
-            _ => 1,
+fn wrap_random(run: &mut Run, wrap: &str, unwrap: &str, mode: rind::key_wrap::Mode) {
+    for _ in 0..run.random {
+        let k = run.rng.aes_key();
+        let m = match mode {
+            rind::key_wrap::Mode::Kw => {
+                let n = 8 * (2 + run.rng.below(30));
+                run.rng.bytes(n)
+            }
+            _ => {
+                let n = 1 + run.rng.below(240);
+                run.rng.bytes(n)
+            }
         };
-        for (_, t) in wycheproof(run, file) {
-            let (k, m, c) = (jh(&t, "key"), jh(&t, "msg"), jh(&t, "ct"));
-            let ml = unhex(js(&t, "msg")).len();
-            let wrappable =
-                ml >= wraps && (mode == rind::key_wrap::Mode::Kwp || ml.is_multiple_of(8));
-            if !wrappable {
-                run.check(Vector, &label(file, &t), &[&wrap, &k, &m], "none");
-            } else if valid(&t) {
-                run.check(Vector, &label(file, &t), &[&wrap, &k, &m], &c);
-            }
-            let want = if valid(&t) { m } else { "none".to_owned() };
-            run.check(Vector, &label(file, &t), &[&unwrap, &k, &c], &want);
-        }
-        for _ in 0..run.random {
-            let k = run.rng.aes_key();
-            let m = match mode {
-                rind::key_wrap::Mode::Kw => {
-                    let n = 8 * (2 + run.rng.below(30));
-                    run.rng.bytes(n)
-                }
-                _ => {
-                    let n = 1 + run.rng.below(240);
-                    run.rng.bytes(n)
-                }
+        let kek = rind::key_wrap::AesKek::new(cipher_alg(k.len()), &k).unwrap();
+        let mut c = vec![0; m.len().div_ceil(8) * 8 + 8];
+        kek.wrap_key(mode, &m, &mut c).unwrap();
+        run.check(Rind, "random", &[wrap, &hex(&k), &hex(&m)], &hex(&c));
+        let mut bad = c.clone();
+        let at = run.rng.below(bad.len());
+        bad[at] ^= 1;
+        // A partial semiblock, and one semiblock too few.
+        let mut long = c.clone();
+        long.push(run.rng.u64() as u8);
+        let short = c[..c.len().min(match mode {
+            rind::key_wrap::Mode::Kw => 16,
+            _ => 8,
+        })]
+            .to_vec();
+        for (i, c) in [c, bad, long, short].into_iter().enumerate() {
+            let mut out = vec![0; c.len().saturating_sub(8)];
+            let want = match kek.unwrap_key(mode, &c, &mut out) {
+                Ok(m) => hex(m),
+                Err(_) => "none".to_owned(),
             };
-            let kek = rind::key_wrap::AesKek::new(cipher_alg(k.len()), &k).unwrap();
-            let mut c = vec![0; m.len().div_ceil(8) * 8 + 8];
-            kek.wrap_key(mode, &m, &mut c).unwrap();
-            run.check(Rind, "random", &[&wrap, &hex(&k), &hex(&m)], &hex(&c));
-            let mut bad = c.clone();
-            let at = run.rng.below(bad.len());
-            bad[at] ^= 1;
-            // A partial semiblock, and one semiblock too few.
-            let mut long = c.clone();
-            long.push(run.rng.u64() as u8);
-            let short = c[..c.len().min(match mode {
-                rind::key_wrap::Mode::Kw => 16,
-                _ => 8,
-            })]
-                .to_vec();
-            for (i, c) in [c, bad, long, short].into_iter().enumerate() {
-                let mut out = vec![0; c.len().saturating_sub(8)];
-                let want = match kek.unwrap_key(mode, &c, &mut out) {
-                    Ok(m) => hex(m),
-                    Err(_) => "none".to_owned(),
-                };
-                // The untouched ciphertext unwraps to the key, so both
-                // refusing it fails.
-                if i == 0 && want != hex(&m) {
-                    run.fail(format!(
-                        "random: rind's {unwrap} unwraps its own wrap to {want}"
-                    ));
-                }
-                run.check(Rind, "random", &[&unwrap, &hex(&k), &hex(&c)], &want);
+            // The untouched ciphertext unwraps to the key, so both
+            // refusing it fails.
+            if i == 0 && want != hex(&m) {
+                run.fail(format!(
+                    "random: rind's {unwrap} unwraps its own wrap to {want}"
+                ));
             }
+            run.check(Rind, "random", &[unwrap, &hex(&k), &hex(&c)], &want);
         }
     }
 }
@@ -1754,6 +1971,10 @@ fn nist(run: &mut Run) {
         }
     }
 
+    nist_random(run);
+}
+
+fn nist_random(run: &mut Run) {
     for c in CURVES {
         for _ in 0..run.random {
             let ours = nist_key(run, c);
@@ -1850,6 +2071,10 @@ fn ecdsa(run: &mut Run) {
         );
     }
 
+    ecdsa_random(run);
+}
+
+fn ecdsa_random(run: &mut Run) {
     for c in CURVES {
         for _ in 0..run.random {
             let scalar = nist_key(run, c);
@@ -1868,16 +2093,21 @@ fn ecdsa(run: &mut Run) {
                 &format!("{qx} {qy}"),
             );
             let m = run.rng.message(200);
-            // rind's signature verifies under the spec.
-            let sig = key.sign(&m).unwrap();
-            let sig = sig.as_ref();
-            let (r0, s0) = (hex(&sig[..c.len]), hex(&sig[c.len..]));
-            run.check(
-                Rind,
-                "random",
-                &["ecdsa-verify", c.name, &qx, &qy, &hex(&m), &r0, &s0],
-                "1",
-            );
+            // rind's signature verifies under the spec. rind signs with a
+            // fresh nonce from the system source, so the fuzzer, whose
+            // inputs must reproduce from their bytes, checks the spec's
+            // signature below in its place.
+            let rind_sig = (!run.fuzzing()).then(|| key.sign(&m).unwrap());
+            if let Some(sig) = &rind_sig {
+                let sig = sig.as_ref();
+                let (r0, s0) = (hex(&sig[..c.len]), hex(&sig[c.len..]));
+                run.check(
+                    Rind,
+                    "random",
+                    &["ecdsa-verify", c.name, &qx, &qy, &hex(&m), &r0, &s0],
+                    "1",
+                );
+            }
             // The spec's signature, from a random nonce from 1 to n - 1,
             // verifies under rind. Only an r or s of 0, with negligible odds,
             // would let the spec answer `none`.
@@ -1893,6 +2123,23 @@ fn ecdsa(run: &mut Run) {
                     "random: ecdsa-sign {} {d} {k} {e}\n  spec: {got}\n  rind refuses it",
                     c.name
                 ));
+            }
+            let sig = match &rind_sig {
+                Some(sig) => sig.as_ref().to_vec(),
+                None => match pair(&got, c.len) {
+                    Some((r1, s1)) => [unhex(r1), unhex(s1)].concat(),
+                    None => continue,
+                },
+            };
+            let sig = sig.as_slice();
+            let (r0, s0) = (hex(&sig[..c.len]), hex(&sig[c.len..]));
+            if rind_sig.is_none() {
+                run.check(
+                    Rind,
+                    "random",
+                    &["ecdsa-verify", c.name, &qx, &qy, &hex(&m), &r0, &s0],
+                    "1",
+                );
             }
             // A changed message verifies under neither.
             let mut bad = m.clone();
@@ -2005,8 +2252,7 @@ fn rfc6979(run: &mut Run) {
     for (rel, want) in [("rfc6979/rfc6979.txt", 24), ("cctv/RFC6979/README.md", 1)] {
         run.source(rel);
         let path = run.path(rel);
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+        let text = read_vector_string(&path);
         let cases: Vec<_> = rfc6979_cases(&text)
             .into_iter()
             .filter(|(_, _, h, _, _)| h != "sha224")
@@ -2022,6 +2268,10 @@ fn rfc6979(run: &mut Run) {
         }
     }
 
+    rfc6979_random(run);
+}
+
+fn rfc6979_random(run: &mut Run) {
     // Every curve under every hash rind signs with, so that a candidate
     // takes one to three PRF blocks.
     for c in CURVES {
@@ -2050,8 +2300,7 @@ fn x25519_acvp(run: &mut Run, base: &str) {
     ] {
         run.source(&format!("acvp/{file}"));
         let path = run.path(&format!("../acvp/{file}.json"));
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+        let text = read_vector_string(&path);
         let json: Value = serde_json::from_str(&text).unwrap();
         for group in json["testGroups"].as_array().unwrap() {
             assert_eq!(js(group, "curve"), "Curve25519");
@@ -2152,42 +2401,62 @@ fn x25519(run: &mut Run) {
     }
     x25519_acvp(run, &base_hex);
     x25519_edges(run, &base);
-    let file = "x25519_test";
-    for (_, t) in wycheproof(run, file) {
-        if unhex(js(&t, "public")).len() != 32 || unhex(js(&t, "private")).len() != 32 {
+    montgomery_vectors::<32>(run, "x25519");
+    x25519_random(run);
+}
+
+fn montgomery_vectors<const N: usize>(run: &mut Run, name: &str) {
+    let file = format!("{name}_test");
+    for (_, t) in wycheproof(run, &file) {
+        if unhex(js(&t, "public")).len() != N || unhex(js(&t, "private")).len() != N {
             continue;
         }
         run.check(
             Vector,
-            &label(file, &t),
-            &["x25519", &jh(&t, "private"), &jh(&t, "public")],
+            &label(&file, &t),
+            &[name, &jh(&t, "private"), &jh(&t, "public")],
             &jh(&t, "shared"),
         );
     }
+}
+
+fn x25519_random(run: &mut Run) {
+    montgomery_random::<32>(run, "x25519", &rind::agreement::X25519, 9);
+}
+
+fn montgomery_random<const N: usize>(
+    run: &mut Run,
+    name: &str,
+    algorithm: &'static rind::agreement::Algorithm,
+    generator: u8,
+) {
+    let mut base = [0; N];
+    base[0] = generator;
+    let base_hex = hex(&base);
     for _ in 0..run.random {
-        let k = run.rng.bytes(32);
-        let u = run.rng.bytes(32);
-        let key = rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &k).unwrap();
+        let k = run.rng.bytes(N);
+        let u = run.rng.bytes(N);
+        let key = rind::agreement::PrivateKey::from_scalar(algorithm, &k).unwrap();
         run.check(
             Rind,
             "random",
-            &["x25519", &hex(&k), &base_hex],
+            &[name, &hex(&k), &base_hex],
             &hex(key.public_key().as_ref()),
         );
         // rind refuses exactly a peer of small order, whose shared secret
         // the spec computes as zero, and never returns that secret.
         let want = match key.agree(&u) {
-            Ok(shared) if shared.as_ref() == [0; 32] => {
+            Ok(shared) if shared.as_ref() == [0; N] => {
                 run.fail(format!(
-                    "random: rind's x25519 returns zero for {}",
+                    "random: rind's {name} returns zero for {}",
                     hex(&u)
                 ));
                 continue;
             }
             Ok(shared) => hex(shared.as_ref()),
-            Err(_) => hex(&[0; 32]),
+            Err(_) => hex(&[0; N]),
         };
-        run.check(Rind, "random", &["x25519", &hex(&k), &hex(&u)], &want);
+        run.check(Rind, "random", &[name, &hex(&k), &hex(&u)], &want);
     }
 }
 
@@ -2218,8 +2487,7 @@ fn ed25519(run: &mut Run) {
     // which `edSmallOrderY` lists.
     let rel = "cctv/ed25519/ed25519vectors.json";
     run.source(rel);
-    let json: Value =
-        serde_json::from_str(&std::fs::read_to_string(run.path(rel)).unwrap()).unwrap();
+    let json: Value = serde_json::from_str(&read_vector_string(&run.path(rel))).unwrap();
     let cases = run.sample(json.as_array().unwrap().clone());
     for t in cases {
         let (key, sig) = (unhex(js(&t, "key")), unhex(js(&t, "sig")));
@@ -2243,6 +2511,10 @@ fn ed25519(run: &mut Run) {
         }
     }
 
+    ed25519_random(run);
+}
+
+fn ed25519_random(run: &mut Run) {
     for _ in 0..run.random {
         let seed = run.rng.bytes(32);
         let m = run.rng.message(500);
@@ -2320,7 +2592,10 @@ fn rsa_private(pkcs8: &[u8]) -> [Vec<u8>; 4] {
     }
     assert_eq!(rest[0], 0x04);
     let (len, tail) = der_len(&rest[1..]);
-    let key = &tail[..len];
+    rsa_pkcs1(&tail[..len])
+}
+
+fn rsa_pkcs1(key: &[u8]) -> [Vec<u8>; 4] {
     // RSAPrivateKey: version, n, e, d, p, q, and the CRT values.
     assert_eq!(key[0], 0x30);
     let (_, mut rest) = der_len(&key[1..]);
@@ -2333,12 +2608,6 @@ fn rsa_private(pkcs8: &[u8]) -> [Vec<u8>; 4] {
     }
     let [_, n, _, d, p, q] = <[Vec<u8>; 6]>::try_from(ints).unwrap();
     [n, d, p, q]
-}
-
-/// A number's hex as RFC 9474's vectors write it, `0x` first, as the server
-/// reads it.
-fn num(s: &str) -> String {
-    h(s.strip_prefix("0x").unwrap_or(s))
 }
 
 fn rsa(run: &mut Run) {
@@ -2414,30 +2683,41 @@ fn rsa(run: &mut Run) {
         }
     }
 
-    // RFC 9474's vectors sign with RSASSA-PSS, SHA-384, and a salt of 48
-    // octets or none, from the key's primes.
-    run.source("rfc9474/test-vectors.json");
-    let file = run.path("rfc9474/test-vectors.json");
-    let vectors: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-    for v in vectors.as_array().unwrap() {
+    // NIST's SigGenPSS vectors include the salt, so the spec can reproduce
+    // salted signatures that rind's randomized signing API cannot.
+    let rel = "../../rind-ring/tests/ring/rsa_pss_sign_tests.txt";
+    for (i, case) in records(run, rel).iter().enumerate() {
+        let [n, d, p, q] = rsa_pkcs1(&case.bytes("Key")).map(|x| hex(&x));
+        let op = hash_name(case.s("Digest")).unwrap();
         run.check(
             Vector,
-            &format!("rfc9474 {}", js(v, "name")),
+            &format!("{rel} case {i}"),
             &[
                 "rsa-pss-sign",
-                "sha384",
-                &num(js(v, "n")),
-                &num(js(v, "d")),
-                &num(js(v, "p")),
-                &num(js(v, "q")),
-                &h(js(v, "input_msg")),
-                &h(js(v, "salt")),
+                op,
+                &n,
+                &d,
+                &p,
+                &q,
+                &case.h("Msg"),
+                &case.h("Salt"),
             ],
-            &h(js(v, "sig")),
+            &case.h("Sig"),
         );
     }
 
-    use rind::rsa::{PssSaltLength, SigningAlgorithm, sign, verify};
+    if run.random != 0 {
+        // Key generation is slow: two keys serve every case.
+        let keys = [
+            rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa2048).unwrap(),
+            rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa3072).unwrap(),
+        ];
+        rsa_random(run, &keys);
+    }
+}
+
+fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
+    use rind::rsa::{PssSaltLength, SigningAlgorithm, VerificationAlgorithm, sign, verify};
     let schemes: [(
         &str,
         &str,
@@ -2470,34 +2750,29 @@ fn rsa(run: &mut Run) {
         ("pss", "sha384", &sign::PSS_SHA384, &verify::PSS_SHA384, 48),
         ("pss", "sha512", &sign::PSS_SHA512, &verify::PSS_SHA512, 64),
     ];
-    if run.random == 0 {
-        return;
-    }
-    // Key generation is slow: two keys serve every case.
-    let keys = [
-        rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa2048).unwrap(),
-        rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa3072).unwrap(),
-    ];
     let private = keys
         .each_ref()
         .map(|key| rsa_private(key.to_pkcs8().as_ref()).map(|x| hex(&x)));
     for (scheme, op, sign, verify, hlen) in schemes {
         for i in 0..run.random {
+            // The fuzzer, which runs one case, picks its key from its input.
+            let i = if run.fuzzing() { run.rng.below(2) } else { i };
             let key = &keys[i % 2];
             let (n, e) = rsa_components(key.public_key().as_ref());
             let (n, e) = (hex(&n), hex(&e));
             let m = run.rng.message(300);
-            let sig = key.sign(sign, &m).unwrap();
             // The spec signs as rind does: PKCS#1 v1.5 deterministically, and
             // PSS with the salt rind drew, which only an empty one fixes.
             let [_, d, p, q] = &private[i % 2];
-            if scheme == "pkcs1" {
+            let sig = if scheme == "pkcs1" {
+                let sig = key.sign(sign, &m).unwrap();
                 run.check(
                     Rind,
                     "random",
                     &["rsa-pkcs1-sign", op, &n, d, p, q, &hex(&m)],
                     &hex(sig.as_ref()),
                 );
+                sig
             } else {
                 let unsalted = match op {
                     "sha256" => SigningAlgorithm::pss_sha256(PssSaltLength::Custom(0)),
@@ -2511,7 +2786,26 @@ fn rsa(run: &mut Run) {
                     &["rsa-pss-sign", op, &n, d, p, q, &hex(&m), "-"],
                     &hex(unsalted.as_ref()),
                 );
-            }
+                // rind's salt comes from the system source: the fuzzer checks
+                // the unsalted signature, which its input alone fixes.
+                if run.fuzzing() {
+                    unsalted
+                } else {
+                    key.sign(sign, &m).unwrap()
+                }
+            };
+            // In fuzz mode, the unsalted signature verifies with an empty salt.
+            let unsalted_verify;
+            let (verify, hlen) = if run.fuzzing() && scheme == "pss" {
+                unsalted_verify = match op {
+                    "sha256" => VerificationAlgorithm::pss_sha256(PssSaltLength::Custom(0)),
+                    "sha384" => VerificationAlgorithm::pss_sha384(PssSaltLength::Custom(0)),
+                    _ => VerificationAlgorithm::pss_sha512(PssSaltLength::Custom(0)),
+                };
+                (&unsalted_verify, 0)
+            } else {
+                (verify, hlen)
+            };
             let mut bad = sig.as_ref().to_vec();
             let at = run.rng.below(bad.len());
             bad[at] ^= 1 << run.rng.below(8);
@@ -2546,6 +2840,157 @@ fn rsa(run: &mut Run) {
     }
 }
 
+/// RSA-OAEP: Wycheproof's decryption vectors whose MGF1 hashes with the
+/// label's hash, as the spec's does, and a seeded encryption, then
+/// rind's ciphertexts decrypted by the spec, the spec's, from a seed of its
+/// own, decrypted by rind, and tampered ones refused by both.
+fn rsa_oaep(run: &mut Run) {
+    let mut files: Vec<String> = [
+        "sha1_mgf1sha1",
+        "sha256_mgf1sha256",
+        "sha384_mgf1sha384",
+        "sha512_mgf1sha512",
+    ]
+    .iter()
+    .map(|h| format!("rsa_oaep_2048_{h}_test"))
+    .collect();
+    for bits in [3072, 4096] {
+        for sha in [256, 512] {
+            files.push(format!("rsa_oaep_{bits}_sha{sha}_mgf1sha{sha}_test"));
+        }
+    }
+    files.push("rsa_oaep_misc_test".to_owned());
+    for file in files {
+        for (g, t) in wycheproof(run, &file) {
+            let Some(op) = hash_name(js(&g, "sha")) else {
+                continue;
+            };
+            if g["mgf"] != "MGF1" || hash_name(js(&g, "mgfSha")) != Some(op) {
+                continue;
+            }
+            let [n, d, p, q] = rsa_private(&unhex(&jh(&g, "privateKeyPkcs8"))).map(|x| hex(&x));
+            let words: [&str; 8] = [
+                "rsa-oaep-decrypt",
+                op,
+                &n,
+                &d,
+                &p,
+                &q,
+                &jh(&t, "ct"),
+                &jh(&t, "label"),
+            ];
+            let msg = jh(&t, "msg");
+            let label = label(&file, &t);
+            // Recover this labeled case's seed once from the published ciphertext
+            // by RSADP and RFC 8017 §7.1.2 steps 3b–3d.
+            if file == "rsa_oaep_2048_sha256_mgf1sha256_test" && t["tcId"] == 8 {
+                run.check(
+                    Vector,
+                    &label,
+                    &[
+                        "rsa-oaep-encrypt",
+                        op,
+                        &n,
+                        &jh(&g["privateKey"], "publicExponent"),
+                        &msg,
+                        &jh(&t, "label"),
+                        "4bfcf300b8341a2173d3046372a943e2c4046945f48502d6a6730eab40c8fc82",
+                    ],
+                    &jh(&t, "ct"),
+                );
+            }
+            match js(&t, "result") {
+                "valid" => run.check(Vector, &label, &words, &msg),
+                "invalid" => run.check(Vector, &label, &words, "none"),
+                // A ciphertext that is a small integer: the message or a
+                // refusal.
+                "acceptable" => {
+                    let got = run.ask(Vector, &words);
+                    if got != msg && got != "none" {
+                        run.fail(format!(
+                            "{label}: {}\n  spec: {got}\n  want: {msg} or none",
+                            trim(&words)
+                        ));
+                    }
+                }
+                r => panic!("spec-tests: {file}: no OAEP result {r:?}"),
+            }
+        }
+    }
+
+    use rind::rsa::{DecryptingKey, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512, OaepAlgorithm};
+    let algorithms: [(&str, &OaepAlgorithm, usize); 3] = [
+        ("sha256", &OAEP_SHA256, 32),
+        ("sha384", &OAEP_SHA384, 48),
+        ("sha512", &OAEP_SHA512, 64),
+    ];
+    if run.random == 0 {
+        return;
+    }
+    // Key generation is slow: two keys serve every case.
+    let keys = [
+        rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa2048).unwrap(),
+        rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa3072).unwrap(),
+    ];
+    let pkcs8 = keys.each_ref().map(|key| key.to_pkcs8());
+    for i in 0..run.random {
+        let (op, algorithm, hlen) = algorithms[i % 3];
+        let der = pkcs8[i % 2].as_ref();
+        let key = DecryptingKey::from_pkcs8(algorithm, der).unwrap();
+        let public = key.public_key();
+        let (n, e) = rsa_components(public.as_ref());
+        let (n, e) = (hex(&n), hex(&e));
+        let [_, d, p, q] = rsa_private(der).map(|x| hex(&x));
+        let len = run.rng.below(public.max_message_len() + 1);
+        let m = run.rng.bytes(len);
+        let label = run.rng.message(40);
+        let (hm, hl) = (hex(&m), hex(&label));
+
+        // rind's ciphertext, which the spec decrypts to the message.
+        let c = public.encrypt(&m, &label).unwrap();
+        run.check(
+            Rind,
+            "random",
+            &[
+                "rsa-oaep-decrypt",
+                op,
+                &n,
+                &d,
+                &p,
+                &q,
+                &hex(c.as_ref()),
+                &hl,
+            ],
+            &hm,
+        );
+
+        // The spec's, from its own seed, which rind decrypts to the message.
+        let seed = hex(&run.rng.bytes(hlen));
+        let got = run.ask(Rind, &["rsa-oaep-encrypt", op, &n, &e, &hm, &hl, &seed]);
+        let decrypted = key.decrypt(&unhex(&got), &label).map(|pt| hex(pt.as_ref()));
+        if decrypted.as_deref() != Ok(hm.as_str()) {
+            run.fail(format!(
+                "random: rind decrypts the spec's {op} ciphertext {got} of {hm} to {decrypted:?}"
+            ));
+        }
+
+        // A tampered ciphertext, which both refuse, unless it decrypts.
+        let mut bad = c.as_ref().to_vec();
+        let at = run.rng.below(bad.len());
+        bad[at] ^= 1 << run.rng.below(8);
+        let want = match key.decrypt(&bad, &label) {
+            Ok(pt) => hex(pt.as_ref()),
+            Err(_) => "none".to_owned(),
+        };
+        run.check(
+            Rind,
+            "random",
+            &["rsa-oaep-decrypt", op, &n, &d, &p, &q, &hex(&bad), &hl],
+            &want,
+        );
+    }
+}
+
 // ## ML-KEM
 
 /// ML-KEM, one parameter set. SymCrypt's spec, even through
@@ -2554,7 +2999,7 @@ fn rsa(run: &mut Run) {
 /// sample of `MLKEM_SAMPLE`, and the random tests a quarter of the others'
 /// cases. With `full`, each of `parts` sections runs the cases of each
 /// file, and the random tests, whose index is its `part` modulo `parts`.
-fn mlkem<A: rind::kem::Algorithm>(run: &mut Run, set: &str, part: usize, parts: usize) {
+fn mlkem<A: rind::kem::MlKem>(run: &mut Run, set: &str, part: usize, parts: usize) {
     let k = set.parse::<usize>().unwrap() / 256;
     let file = format!("mlkem_{set}_keygen_seed_test");
     let cases = wycheproof(run, &file);
@@ -2683,9 +3128,16 @@ fn expected_c(set: &str) -> usize {
 /// rind has no seeded key generation or encapsulation, so each direction
 /// pairs one side's: the spec encapsulates to rind's key, which decapsulates
 /// it, and rind encapsulates to the spec's key, which the spec decapsulates.
-fn mlkem_random<A: rind::kem::Algorithm>(run: &mut Run, set: &str) {
+fn mlkem_random<A: rind::kem::MlKem>(run: &mut Run, set: &str) {
     use shake::{ExtendableOutput, Update};
-    let dk = rind::kem::DecapsulationKey::<A>::generate().unwrap();
+    // The fuzzer seeds the key and the encapsulation's message from its
+    // input, where rind's own generation draws from the system source, so a
+    // crash reproduces from the saved input.
+    let dk = if run.fuzzing() {
+        rind::kem::DecapsulationKey::<A>::from_seed(&run.rng.bytes(64)).unwrap()
+    } else {
+        rind::kem::DecapsulationKey::<A>::generate().unwrap()
+    };
     let ek = hex(dk.public_key().as_ref());
     let m = hex(&run.rng.bytes(32));
     let got = run.ask(Rind, &["mlkem-encaps", set, &ek, &m]);
@@ -2707,10 +3159,13 @@ fn mlkem_random<A: rind::kem::Algorithm>(run: &mut Run, set: &str) {
     let (d, z) = (hex(&run.rng.bytes(32)), hex(&run.rng.bytes(32)));
     let got = run.ask(Rind, &["mlkem-keygen", set, &d, &z]);
     let (ek, dk) = got.split_once(' ').unwrap();
-    let (c, k) = rind::kem::EncapsulationKey::<A>::new(&unhex(ek))
-        .unwrap()
-        .encapsulate()
-        .unwrap();
+    let encaps_key = rind::kem::EncapsulationKey::<A>::new(&unhex(ek)).unwrap();
+    let (c, k) = if run.fuzzing() {
+        let mut m: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
+        rind::kem::Message::from_random_bytes(&mut m).encapsulate(&encaps_key)
+    } else {
+        encaps_key.encapsulate().unwrap()
+    };
     run.check(
         Rind,
         "random",
@@ -2746,7 +3201,7 @@ fn mlkem_random<A: rind::kem::Algorithm>(run: &mut Run, set: &str) {
 fn xwing(run: &mut Run) {
     let rel = "xwing/spec/test-vectors.json";
     run.source(rel);
-    let text = std::fs::read_to_string(run.path(rel)).unwrap();
+    let text = read_vector_string(&run.path(rel));
     let vectors: Vec<Value> = serde_json::from_str(&text).unwrap();
     for (i, t) in vectors.iter().enumerate() {
         let label = format!("{rel} #{i}");
@@ -2754,7 +3209,7 @@ fn xwing(run: &mut Run) {
     }
     let rel = "hpke-pq/test-vectors.json";
     run.source(rel);
-    let text = std::fs::read_to_string(run.path(rel)).unwrap();
+    let text = read_vector_string(&run.path(rel));
     for (i, t) in serde_json::Deserializer::from_str(&text)
         .into_iter::<Value>()
         .enumerate()
@@ -2824,7 +3279,16 @@ fn xwing_random(run: &mut Run) {
         None => run.fail(format!("random: xwing-encaps {pk} {eseed}\n  spec: {got}")),
     }
 
-    let (ct, ss) = key.public_key().encapsulate().unwrap();
+    // X-Wing offers no encapsulation from a given seed: the fuzzer takes
+    // the spec's ciphertext above, which rind decapsulated, so its inputs
+    // reproduce from their bytes.
+    let (ct, ss) = if run.fuzzing() {
+        let ct = Ciphertext::<XWing>::new(&unhex(got.split_once(' ').unwrap().1)).unwrap();
+        let ss = key.decapsulate(&ct);
+        (ct, ss)
+    } else {
+        key.public_key().encapsulate().unwrap()
+    };
     run.check(
         Rind,
         "random",
@@ -2866,7 +3330,7 @@ fn xwing_random(run: &mut Run) {
 
 // ## ML-DSA
 
-/// The most cases an ML-DSA vector file runs without `full`: VG's FIPS 204
+/// The most cases an ML-DSA vector file runs without `full`: rind's FIPS 204
 /// spec signs and verifies in a fraction of a second, but its sponge
 /// permutes in Lean.
 const MLDSA_SAMPLE: usize = 40;
@@ -2877,8 +3341,7 @@ fn mldsa_acvp(run: &mut Run, kind: &str, set: &str) -> Vec<(Value, Value)> {
     let rel = format!("../acvp/ML-DSA-{kind}-FIPS204.json");
     run.source(&format!("acvp/ML-DSA-{kind}-FIPS204"));
     let path = run.path(&rel);
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -2937,7 +3400,7 @@ fn mldsa_lens(set: &str) -> (usize, usize, usize) {
     }
 }
 
-/// ML-DSA, one parameter set, on VG's FIPS 204 spec: key generation,
+/// ML-DSA, one parameter set, on rind's FIPS 204 spec: key generation,
 /// signing, and verification on ACVP's vectors and Wycheproof's, then key
 /// generation from random seeds against rind's, and verification of rind's
 /// signatures of random messages and contexts, as signed and with a bit
@@ -3073,50 +3536,92 @@ fn mldsa<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, part: usize, p
         run.random.div_ceil(4)
     };
     for _ in 0..random.div_ceil(parts) {
-        let seed = run.rng.bytes(32);
-        let key = rind::ml_dsa::KeyPair::<P>::from_seed(&seed).unwrap();
-        let pk = hex(key.public_key().as_ref());
-        let got = run.ask(Rind, &["mldsa-keygen", set, &hex(&seed)]);
-        let spec_pk = got.split_once(' ').map_or(got.as_str(), |(pk, _)| pk);
-        if spec_pk != pk {
+        mldsa_random::<P>(run, set, false);
+    }
+}
+
+fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, sign: bool) {
+    let seed = run.rng.bytes(32);
+    let key = rind::ml_dsa::KeyPair::<P>::from_seed(&seed).unwrap();
+    let pk = hex(key.public_key().as_ref());
+    let got = run.ask(Rind, &["mldsa-keygen", set, &hex(&seed)]);
+    let spec_pk = got.split_once(' ').map_or(got.as_str(), |(pk, _)| pk);
+    if spec_pk != pk {
+        run.fail(format!(
+            "random: mldsa-keygen {set} {}\n  spec: {spec_pk}\n  rind: {pk}",
+            hex(&seed)
+        ));
+    }
+    let ctx = run.rng.message(256);
+    let msg = run.rng.message(1000);
+    let mut spec_sig = None;
+    if sign {
+        let (_, sk) = got.split_once(' ').expect("missing expanded ML-DSA key");
+        let randomness = hex(&run.rng.bytes(32));
+        let (ctx_hex, msg_hex) = (hex(&ctx), hex(&msg));
+        let words = [
+            "mldsa-sign",
+            set,
+            sk,
+            &randomness,
+            "external",
+            &ctx_hex,
+            &msg_hex,
+        ];
+        let signature = run.ask(Rind, &words);
+        let hex_reply = !signature.is_empty() && signature.bytes().all(|b| b.is_ascii_hexdigit());
+        if hex_reply
+            && key
+                .public_key()
+                .verify(&ctx, &msg, &unhex(&signature))
+                .is_ok()
+        {
+            spec_sig = Some(unhex(&signature));
+        } else {
             run.fail(format!(
-                "random: mldsa-keygen {set} {}\n  spec: {spec_pk}\n  rind: {pk}",
-                hex(&seed)
+                "random: {}
+  spec: {signature}
+  rind refuses the spec's ML-DSA-{set} signature",
+                trim(&words)
             ));
         }
-        let ctx = run.rng.message(256);
-        let msg = run.rng.message(1000);
-        let sig = key.sign(&ctx, &msg).unwrap();
-        let mut bad = sig.as_ref().to_vec();
-        let at = run.rng.below(bad.len());
-        bad[at] ^= 1 << run.rng.below(8);
-        // The spec must accept rind's signature, and match rind's verdict on
-        // the copy with a bit flipped.
-        if key.public_key().verify(&ctx, &msg, sig.as_ref()).is_err() {
-            run.fail(format!(
-                "random: rind refused its own ML-DSA-{set} signature"
-            ));
-        }
-        let bad_want = match key.public_key().verify(&ctx, &msg, &bad) {
-            Ok(()) => "1",
-            Err(_) => "0",
-        };
-        for (s, want) in [(sig.as_ref(), "1"), (&bad[..], bad_want)] {
-            run.check(
-                Rind,
-                "random",
-                &[
-                    "mldsa-verify",
-                    set,
-                    &pk,
-                    &hex(s),
-                    "external",
-                    &hex(&ctx),
-                    &hex(&msg),
-                ],
-                want,
-            );
-        }
+    }
+    // rind signs hedged, from the system source: the fuzzer checks the
+    // spec's signature, which rind verified above, so a crash reproduces
+    // from the saved input.
+    let (sig, whose): (Vec<u8>, &str) = match spec_sig {
+        Some(sig) if run.fuzzing() => (sig, "the spec's"),
+        _ => (key.sign(&ctx, &msg).unwrap().as_ref().to_vec(), "its own"),
+    };
+    let mut bad = sig.as_slice().to_vec();
+    let at = run.rng.below(bad.len());
+    bad[at] ^= 1 << run.rng.below(8);
+    // The spec must accept rind's signature, and match rind's verdict on
+    // the copy with a bit flipped.
+    if key.public_key().verify(&ctx, &msg, sig.as_slice()).is_err() {
+        run.fail(format!(
+            "random: rind refused {whose} ML-DSA-{set} signature"
+        ));
+    }
+    let bad_want = match key.public_key().verify(&ctx, &msg, &bad) {
+        Ok(()) => "1",
+        Err(_) => "0",
+    };
+    for (s, want) in [(sig.as_slice(), "1"), (&bad[..], bad_want)] {
+        run.check(
+            Rind,
+            "random",
+            &[
+                "mldsa-verify",
+                set,
+                &pk,
+                &hex(s),
+                "external",
+                &hex(&ctx),
+                &hex(&msg),
+            ],
+            want,
+        );
     }
 }
 
@@ -3127,8 +3632,7 @@ fn slhdsa_acvp(run: &mut Run, op: &str, set: &str, interface: Option<&str>) -> V
     let name = format!("SLH-DSA-{op}-FIPS205");
     run.source(&format!("acvp/{name}"));
     let path = run.path(&format!("../acvp/{name}.json"));
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -3177,7 +3681,7 @@ fn slhdsa_context(interface: &str, t: &Value) -> String {
 /// signature, of 100,000 to 330,000 hashes, takes one to six minutes, an `s`
 /// set's key, about 300,000, three to six minutes, and its signature, over
 /// 2,000,000, more than a run can spend. The twelve sets are one group, a
-/// runner's work in the nightly run. Without `full`, an `f` set runs one
+/// runner's work in the weekly run. Without `full`, an `f` set runs one
 /// vector of each of key generation and signing, but for the 256-bit sets,
 /// which sign none, and an `s` set none, and every set two of verification
 /// under each interface, one passing and one failing; with it, an `f` set runs
@@ -3191,6 +3695,9 @@ fn slhdsa_context(interface: &str, t: &Value) -> String {
 /// check.
 fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
     use rind::slh_dsa::{KeyPair, PublicKey};
+    if run.fuzzing() {
+        return slhdsa_fuzz::<P>(run, set);
+    }
     let fast = set.ends_with('f');
     let n = match &set[set.len() - 4..set.len() - 1] {
         "128" => 16,
@@ -3314,16 +3821,17 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             );
         }
 
-        // rind signs pure SLH-DSA with the empty context.
+        // `message` draws below its bound, so 256 reaches the 255-byte maximum.
+        let context = run.rng.message(256);
         let message = run.rng.message(256);
-        let signature = key.sign(&message).unwrap();
+        let signature = key.sign(&context, &message).unwrap();
         let words = [
             "slhdsa-verify",
             set,
             "external",
             &hex(pk),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(signature.as_ref()),
         ];
         run.check(Rind, "random", &words, "1");
@@ -3336,7 +3844,7 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             "external",
             &hex(pk),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(&bad),
         ];
         run.check(Rind, "random (changed signature)", &words, "0");
@@ -3349,7 +3857,7 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             "external",
             &hex(&extended),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(signature.as_ref()),
         ];
         run.check(Rind, "random (extended key)", &words, "0");
@@ -3362,17 +3870,342 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
                 "external",
                 &hex(sk),
                 &hex(&message),
-                "-",
+                &hex(&context),
                 &hex(&addrnd),
             ];
             let got = run.ask(Rind, &words);
             let public = PublicKey::<P>::new(pk).unwrap();
-            if public.verify(&message, &unhex(&got)).is_err() {
+            if public.verify(&context, &message, &unhex(&got)).is_err() {
                 run.fail(format!(
                     "random: {}\n  spec: {got}\n  rind refuses it",
                     trim(&words)
                 ));
             }
         }
+    }
+}
+
+/// Signing one message in Lean can take minutes. Replay a published signature
+/// or mutate its inputs so corpus replay only pays for verification.
+fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
+    static VECTORS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    let vectors = VECTORS.get_or_init(|| {
+        let path = run.path("../acvp/SLH-DSA-sigVer-FIPS205.json");
+        serde_json::from_slice(&read_vector_bytes(&path)).unwrap()
+    });
+    let group = vectors["testGroups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| {
+            g["parameterSet"] == set
+                && g["signatureInterface"] == "external"
+                && g["preHash"] == "pure"
+        })
+        .unwrap();
+    let tests = group["tests"].as_array().unwrap();
+    let t = &tests[run.rng.below(tests.len())];
+    let mut pk = unhex(js(t, "pk"));
+    let mut ctx = unhex(js(t, "context"));
+    let mut msg = unhex(js(t, "message"));
+    let mut sig = unhex(js(t, "signature"));
+    match run.rng.below(5) {
+        0 => {}
+        1 => ctx = run.rng.message(257),
+        2 => msg = run.rng.message(1024),
+        choice => {
+            let bytes = if choice == 3 { &mut pk } else { &mut sig };
+            let at = run.rng.below(bytes.len());
+            bytes[at] ^= 1 << run.rng.below(8);
+        }
+    }
+    let valid = rind::slh_dsa::PublicKey::<P>::new(&pk)
+        .and_then(|key| key.verify(&ctx, &msg, &sig))
+        .is_ok();
+    run.check(
+        Rind,
+        "ACVP verification",
+        &[
+            "slhdsa-verify",
+            set,
+            "external",
+            &hex(&pk),
+            &hex(&msg),
+            &hex(&ctx),
+            &hex(&sig),
+        ],
+        if valid { "1" } else { "0" },
+    );
+}
+
+/// The operations `fuzz_case` selects among, by its first byte modulo this.
+pub const FUZZ_OPERATIONS: u8 = 55;
+
+/// The first operation of `hand::CASES`, which come last.
+const HAND_OPERATIONS: usize = FUZZ_OPERATIONS as usize - hand::CASES.len();
+
+/// Keeps the vector driver's comparisons and the fuzzer on the same paths.
+pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
+    use rind::{digest, kem, key_wrap::Mode, ml_dsa};
+    let operation = selector % FUZZ_OPERATIONS;
+    match operation {
+        0..=3 => {
+            let (_, op, alg) = SHA2[usize::from(operation)];
+            random_digests(run, &[(op, alg)]);
+        }
+        4 => random_digests(
+            run,
+            &[
+                ("sha1", &digest::legacy::SHA1),
+                ("md5", &digest::legacy::MD5),
+            ],
+        ),
+        5 => {
+            let algs: Vec<_> = SHA3.iter().map(|&(_, op, alg)| (op, alg)).collect();
+            random_digests(run, &algs);
+            // The SymCrypt sponge, which the vector driver runs on vectors
+            // only (`NO_RANDOM`), on the same message as SHA3-256.
+            let (_, _, alg) = SHA3.iter().find(|(_, op, _)| *op == "sha3_256").unwrap();
+            let m = run.rng.message(1000);
+            let want = hex(digest::digest(alg, &m).as_ref());
+            run.check(Rind, "random", &["sha3_256-symcrypt", &hex(&m)], &want);
+        }
+        6 => shake_random(run),
+        7 => macs_random(run),
+        8 => {
+            for op in HASHES {
+                hkdf_random(run, op);
+            }
+        }
+        9 => {
+            let op = HASHES[run.rng.below(HASHES.len())];
+            pbkdf2_random(run, op);
+        }
+        10 => chacha_random(run),
+        11 => hp_chacha_random(run),
+        12 => aes_random(run),
+        13 => hp_aes_random(run),
+        14 => gcm_random(run),
+        15 => ctr_random(run),
+        16 => cbc_random(run),
+        17 => wrap_random(run, "aes-kw-wrap", "aes-kw-unwrap", Mode::Kw),
+        18 => wrap_random(run, "aes-kwp-wrap", "aes-kwp-unwrap", Mode::Kwp),
+        19 => nist_random(run),
+        20 => ecdsa_random(run),
+        21 => rfc6979_random(run),
+        22 => x25519_random(run),
+        23 => {
+            ed25519_random(run);
+            ed25519_small_random(run);
+        }
+        24 => {
+            // Published test keys keep a fuzz iteration independent of RSA key generation.
+            static KEYS: std::sync::LazyLock<[rind::rsa::KeyPair; 2]> =
+                std::sync::LazyLock::new(|| {
+                    [
+                        include_bytes!("../../../rind/src/high/rsa/rsa2048.pkcs8.der").as_slice(),
+                        include_bytes!("../../../rind/src/high/rsa/rsa3072.pkcs8.der").as_slice(),
+                    ]
+                    .map(|der| rind::rsa::KeyPair::from_pkcs8(der).unwrap())
+                });
+            rsa_random(run, &KEYS);
+        }
+        25 => mlkem_random::<kem::MlKem512>(run, "512"),
+        26 => mlkem_random::<kem::MlKem768>(run, "768"),
+        27 => mlkem_random::<kem::MlKem1024>(run, "1024"),
+        28 => xwing_random(run),
+        29 => mldsa_random::<ml_dsa::MlDsa44>(run, "44", true),
+        30 => mldsa_random::<ml_dsa::MlDsa65>(run, "65", true),
+        31 => mldsa_random::<ml_dsa::MlDsa87>(run, "87", true),
+        32 => {
+            let mut sets = SECTIONS.iter().filter(|(_, group, _)| *group == "slhdsa");
+            let index = run.rng.below(sets.clone().count());
+            let (_, _, check) = sets.nth(index).unwrap();
+            check(run);
+        }
+        33 => crate::core_models::random(run),
+        34 => {
+            hpke::random(run, false);
+            hpke::random(run, true);
+        }
+        35 => chacha_parts_random(run),
+        36 => clmul_random(run),
+        37 => shuffle_random(run),
+        38 => gcm_stream_random(run),
+        39 => argon::random(run),
+        40 => mcu_random(run),
+        _ => {
+            const { assert!(HAND_OPERATIONS == 41, "an operation has no case, or two") };
+            let (_, _, random) = hand::CASES[usize::from(operation) - HAND_OPERATIONS];
+            random(run);
+        }
+    }
+}
+
+/// Cross every selector with every byte position, including the lane boundaries.
+fn shuffle(run: &mut Run) {
+    let table = std::array::from_fn(|i| i as u8 + 1);
+    for offset in 0..=u8::MAX {
+        let indices = std::array::from_fn(|i| offset.wrapping_add(i as u8));
+        shuffle_case(run, Vector, table, indices);
+    }
+    for _ in 0..run.random {
+        shuffle_random(run);
+    }
+}
+
+fn shuffle_random(run: &mut Run) {
+    let mut block = || run.rng.bytes(64).try_into().unwrap();
+    let table = block();
+    let indices = block();
+    shuffle_case(run, Rind, table, indices);
+}
+
+fn shuffle_case(run: &mut Run, from: crate::From, table: [u8; 64], indices: [u8; 64]) {
+    // PSHUFB ignores bits 4–6 and selects within each 128-bit lane.
+    let mut shuffled = [0; 64];
+    for (i, &index) in indices.iter().enumerate() {
+        if index < 128 {
+            shuffled[i] = table[(i & !15) + usize::from(index & 15)];
+        }
+    }
+    for (op, n) in [("pshufb", 16), ("vpshufb512", 64)] {
+        run.check(
+            from,
+            "shuffle",
+            &[op, &hex(&table[..n]), &hex(&indices[..n])],
+            &hex(&shuffled[..n]),
+        );
+    }
+}
+
+/// Exercise the same polynomial product through both intrinsic interfaces.
+fn clmul(run: &mut Run) {
+    for imm in 0..=u8::MAX {
+        clmul_case(run, Vector, imm, [1, 1 << 63], [3, u64::MAX]);
+    }
+    clmul_case(run, Vector, 0, [0; 2], [u64::MAX; 2]);
+    for _ in 0..run.random {
+        clmul_random(run);
+    }
+}
+
+fn clmul_random(run: &mut Run) {
+    let imm = run.rng.u64() as u8;
+    let a = [run.rng.u64(), run.rng.u64()];
+    let b = [run.rng.u64(), run.rng.u64()];
+    clmul_case(run, Rind, imm, a, b);
+}
+
+fn clmul_case(run: &mut Run, from: crate::From, imm: u8, a: [u64; 2], b: [u64; 2]) {
+    let x = a[usize::from(imm & 1)];
+    let y = b[usize::from((imm >> 4) & 1)];
+    // Sum the monomials of x times y in GF(2)[t].
+    let mut bits = x;
+    let mut product = 0u128;
+    while bits != 0 {
+        product ^= u128::from(y) << bits.trailing_zeros();
+        bits &= bits - 1;
+    }
+    let want = hex(&product.to_le_bytes());
+    let lanes = |v: [u64; 2]| hex(v.map(u64::to_le_bytes).as_flattened());
+    run.check(
+        from,
+        "clmul",
+        &["pclmulqdq", &imm.to_string(), &lanes(a), &lanes(b)],
+        &want,
+    );
+}
+
+fn shake_random(run: &mut Run) {
+    use shake::{ExtendableOutput, Update};
+    let msg = run.rng.message(400);
+    let len = run.rng.below(300);
+    let mut out = vec![0; len];
+    let mut h = shake::Shake128::default();
+    h.update(&msg);
+    h.finalize_xof_into(&mut out);
+    for op in ["shake128", "shake128-symcrypt"] {
+        run.check(
+            Rind,
+            "random",
+            &[op, &hex(&msg), &len.to_string()],
+            &hex(&out),
+        );
+    }
+    let mut h = shake::Shake256::default();
+    h.update(&msg);
+    h.finalize_xof_into(&mut out);
+    run.check(
+        Rind,
+        "random",
+        &["shake256", &hex(&msg), &len.to_string()],
+        &hex(&out),
+    );
+}
+
+fn ed25519_small_random(run: &mut Run) {
+    run.check(Rind, "small order", &["ed25519-small-order"], "1");
+    let mut key = run.rng.bytes(32);
+    if run.rng.below(2) == 0 {
+        // Hit the small-order encoding of the identity with either sign bit.
+        key.fill(0);
+        key[0] = 1;
+        key[31] = (run.rng.u64() as u8) & 0x80;
+    }
+    let small = matches!(
+        rind::ed25519::PublicKey::new(&key),
+        Err(rind::Error::KeyRejected(ref e)) if e.to_string() == "a small-order point"
+    );
+    run.check(
+        Rind,
+        "random",
+        &["ed25519-small-key", &hex(&key)],
+        if small { "1" } else { "0" },
+    );
+}
+
+fn chacha_parts_random(run: &mut Run) {
+    use rind::aead::{CHACHA20_POLY1305, Key, Nonce};
+
+    let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
+    let aad = run.rng.message(400);
+    let msg = run.rng.message(400);
+    let (nonce, ciphertext) = xchacha_seal(run, &k, &aad, &msg);
+
+    // XChaCha's nonce prefix derives the subkey. Sealing with that subkey
+    // and the nonce suffix must reproduce rind's XChaCha ciphertext and tag.
+    let nonce = nonce.as_slice();
+    let subkey = run.ask(Rind, &["hchacha20", &hex(&k), &hex(&nonce[..16])]);
+    let mut short_nonce = [0; 12];
+    short_nonce[4..].copy_from_slice(&nonce[16..]);
+    let mut body = msg;
+    let tag = Key::new(&CHACHA20_POLY1305, &unhex(&subkey))
+        .unwrap()
+        .seal_in_place_separate_tag(Nonce::assume_unique_for_key(short_nonce), &aad, &mut body)
+        .unwrap();
+    assert_eq!([body.as_slice(), tag.as_ref()].concat(), ciphertext);
+
+    // RFC 8439 puts the Poly1305 key at counter zero and authenticates
+    // the padded AAD followed by the two lengths when the plaintext is empty.
+    let mut one_time_key = [0; 32];
+    rind::cipher::ChaCha20::new(&k)
+        .apply_keystream(&short_nonce, 0, &mut one_time_key)
+        .unwrap();
+    let tag = Key::new(&CHACHA20_POLY1305, &k)
+        .unwrap()
+        .seal_in_place_separate_tag(Nonce::assume_unique_for_key(short_nonce), &aad, &mut [])
+        .unwrap();
+    let mut transcript = aad.clone();
+    transcript.resize(aad.len().next_multiple_of(16), 0);
+    transcript.extend_from_slice(&(aad.len() as u64).to_le_bytes());
+    transcript.extend_from_slice(&0u64.to_le_bytes());
+    for op in ["poly1305", "poly1305-s2n"] {
+        run.check(
+            Rind,
+            "random",
+            &[op, &hex(&one_time_key), &hex(&transcript)],
+            &hex(tag.as_ref()),
+        );
     }
 }

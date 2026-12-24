@@ -7,7 +7,7 @@ public import Rind.Bytes
 open Aeneas Aeneas.Std Result rind.vale
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 theorem take12_nonce (nonce : List U8) (h : nonce.length = 12) :
     (bvs ((List.replicate 16 0#u8).setSlice! 0 nonce)).take 12 = bvs nonce := by
@@ -26,12 +26,12 @@ theorem take_blocks_partial (l : List U8) (n : Nat) (hn : n ≤ l.length) :
 
 theorem messageBytes_of (b : low.x86_64.aes_gcm_avx.Buffers) (l : List U8) (n : Nat)
     (h1 : b.blocks.val = l.take n)
-    (h2 : leQuad32ToBytes b.partial = bvs (l.drop n) ++ List.replicate (16 - (l.length - n)) 0#8)
+    (h2 : bvs b.partial.val = bvs (l.drop n) ++ List.replicate (16 - (l.length - n)) 0#8)
     (hn : n ≤ l.length) : messageBytes b l.length = bvs l := by
   rw [messageBytes, h1, h2]; exact take_blocks_partial l n hn
 
 theorem authBytes_of (b : low.x86_64.aes_gcm_avx.Buffers) (hw : b.aad_whole.val = b.aad.length / 16 * 16)
-    (h2 : leQuad32ToBytes b.aad_partial =
+    (h2 : bvs b.aad_partial.val =
       bvs (b.aad.val.drop b.aad_whole.val) ++ List.replicate (16 - (b.aad.length - b.aad_whole.val)) 0#8) :
     authBytes b = bvs b.aad.val := by
   rw [authBytes, h2]
@@ -51,10 +51,10 @@ def KernelKeys (alg : Algorithm) (key : low.x86_64.aes.HwKey) (kw : List (BitVec
     (kernel : low.x86_64.aes_gcm_avx.AvxKernel) : Prop :=
   kw.length = nk alg ∧
   (match key with
-    | .Aes128 k => alg = .AES_128 ∧ k.round_keys.val = keyToRoundKeys .AES_128 kw
+    | .Aes128 k => alg = .AES_128 ∧ (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_128 kw
     | .Aes192 _ => False
-    | .Aes256 k => alg = .AES_256 ∧ k.round_keys.val = keyToRoundKeys .AES_256 kw) ∧
-  hkeysReqsPub kernel.hkeys.val (reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)))
+    | .Aes256 k => alg = .AES_256 ∧ (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_256 kw) ∧
+  hkeysReqsPub (kernel.hkeys.val.map decodeKeyBlock) (reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)))
 
 -- The ciphertext and tag in place, or the plaintext in place and the tag's
 -- check, are AES-GCM's.
@@ -138,8 +138,8 @@ theorem cipher_encrypt_spec (alg : Algorithm) (key : low.x86_64.aes.HwKey) (kw :
       r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
         gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   obtain ⟨hkw, hkey, hh⟩ := hk
-  have h2 : kernel.hkeys.val[2]! = reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)) := hh.2.2.2.1
-  have hcb : hkeysReqsPub kernel.hkeys.val (reverseBytesQuad32 (reverseBytesQuad32 kernel.hkeys.val[2]!)) := by
+  have h2 : (kernel.hkeys.val.map decodeKeyBlock)[2]! = reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)) := hh.2.2.2.1
+  have hcb : hkeysReqsPub (kernel.hkeys.val.map decodeKeyBlock) (reverseBytesQuad32 (reverseBytesQuad32 (kernel.hkeys.val.map decodeKeyBlock)[2]!)) := by
     rw [reverseBytesQuad32_involutive]; exact h2 ▸ hh
   cases key with
   | Aes128 k =>
@@ -160,8 +160,8 @@ theorem cipher_decrypt_spec (alg : Algorithm) (key : low.x86_64.aes.HwKey) (kw :
         (bvs tag.val)
       r.2.1.length = inout.length ∧ bvs r.2.1.val = out.1 ∧ (r.1.val = 0 ↔ out.2 = true) ⦄ := by
   obtain ⟨hkw, hkey, hh⟩ := hk
-  have h2 : kernel.hkeys.val[2]! = reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)) := hh.2.2.2.1
-  have hcb : hkeysReqsPub kernel.hkeys.val (reverseBytesQuad32 (reverseBytesQuad32 kernel.hkeys.val[2]!)) := by
+  have h2 : (kernel.hkeys.val.map decodeKeyBlock)[2]! = reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)) := hh.2.2.2.1
+  have hcb : hkeysReqsPub (kernel.hkeys.val.map decodeKeyBlock) (reverseBytesQuad32 (reverseBytesQuad32 (kernel.hkeys.val.map decodeKeyBlock)[2]!)) := by
     rw [reverseBytesQuad32_involutive]; exact h2 ▸ hh
   cases key with
   | Aes128 k =>

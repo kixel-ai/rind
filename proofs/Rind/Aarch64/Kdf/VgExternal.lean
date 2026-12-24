@@ -4,16 +4,25 @@ public import Rind.Aarch64.Kdf.Types
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! What the aarch64 HKDF and PBKDF2 translation alone leaves opaque, since
-only it translates `mid::pbkdf2_vg`: the wipe of `Key::verify`'s derived key,
-over this translation's own `Zeroable`. `admin/prove` imports it into
+/-! The aarch64 KDF translation models the wipe of `Key::verify`'s derived
+key, a slice of bytes. `admin/prove` imports this module into
 `Rind.Aarch64.Kdf.FunsExternal`. -/
 
 namespace rind.aarch64.kdf
 
-/-- `low::zeroise`, which writes zeros through a raw pointer. A theorem that
-runs it takes that it returns as a hypothesis. -/
-opaque low.generic.zeroise.zeroise {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
-    Slice T → Result (Slice T)
+/-- `low::zeroise` replaces each byte with zero.
+
+```rust
+pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
+    // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
+    // makes all-zero bytes a valid `T`.
+    unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };
+}
+
+```
+-/
+def low.generic.zeroise.zeroise (_inst : low.generic.zeroise.Zeroable Std.U8)
+    (s : Slice Std.U8) : Result (Slice Std.U8) :=
+  ok (Slice.from (List.replicate s.length 0#u8) (by simpa using s.property))
 
 end rind.aarch64.kdf

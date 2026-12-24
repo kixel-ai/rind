@@ -10,7 +10,7 @@ curves. The same top bit as in `ct::is_zero` is negated to a whole mask. -/
 namespace rind.armv7.nist
 open low.generic.limb32
 
-private theorem mask_spec (p : U64) :
+theorem mask_spec (p : U64) :
     p384.mask_nonzero p ⦃ m => m = if p.val ≠ 0 then ~~~ 0#u64 else 0#u64 ⦄ := by
   simp only [p384.mask_nonzero, core.num.U64.wrapping_neg, low.ct.opaque,
     U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, lift, bind_ok]

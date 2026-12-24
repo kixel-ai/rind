@@ -654,8 +654,11 @@ fn wycheproof_ecdh_matches_aws_lc() {
         ("ecdh_secp521r1_test.json", &curves[2]),
         ("ecdh_secp521r1_ecpoint_test.json", &curves[2]),
     ] {
-        let json = std::fs::read_to_string(format!("{dir}{file}")).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let path = format!("{dir}{file}.zst");
+        let f = std::fs::File::open(&path).unwrap();
+        let decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(f)).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
         let mut count = 0;
         for test in json["testGroups"]
             .as_array()

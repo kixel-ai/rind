@@ -56,7 +56,7 @@ def entry : List Instr :=
 def fail : Prog isa :=
   .seq (.block [.mov .rsi (.mem (hdr sOut)), .mov .rcx (.mem (hdr sK)), .alu .add .rcx (.imm 7),
       .shift .shr .rcx 3, .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx),
-      .alu .add .rcx (.reg .rcx), .mov32 .rax (.imm 0)])
+      .alu .add .rcx (.reg .rcx), .alu32 .xor .rax (.reg .rax)])
     (.seq (.loop (.block [.store8 (at0 .rsi) .rax, .alu .add .rsi (.imm 1), .alu .sub .rcx (.imm 1)]) .ne)
       (.block exit))
 
@@ -115,7 +115,7 @@ def loadWith (cmp : Prog isa) : List (Prog isa) := [
   copyWords,
   .block (eightW ++ ([.alu .add .rsi (.reg .rax), .mov .rbx (.mem (hdr (sArr aR2)))] : List Instr)),
   copyWords,
-  .block [.mov .r10 (.mem (hdr (sArr aN))), .mov32 .rbp (.imm 0)],
+  .block [.mov .r10 (.mem (hdr (sArr aN))), .alu32 .xor .rbp (.reg .rbp)],
   cmp,
   .block [.mov .rax (.mem (at0 .r10)), .alu .and .rax (.imm 1), .alu .and .rax (.reg .rbp),
     .mov .rdx (.mem (ix .r10 .r12 (-8))), .alu .cmp .rdx (.imm 1), .alu .sbb .rdx (.reg .rdx),
@@ -152,7 +152,7 @@ def byteHeadEven : List Instr :=
 /-- The exponentiation by `e` with bit 0 of its last byte cleared, over the
 bytes of `e` and their bits, most significant first. -/
 def expLoop : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0), .store (hdr sI) .rax, .store (hdr sStarted) .rax])
+  .seq (.block [.alu32 .xor .rax (.reg .rax), .store (hdr sI) .rax, .store (hdr sStarted) .rax])
     (.loop (.seq (.block byteHeadEven) (.seq (.loop (expBit mul) .ne) (.block byteNext))) .ne)
 
 end Precomputed

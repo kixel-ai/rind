@@ -139,13 +139,16 @@ macro_rules! rej_eta {
         ///
         /// Which nibbles are rejected is public, as FIPS 204 allows: the
         /// accepted values are independent of it.
+        /// The routine's `Public!` marks declassify that alone, so ctgrind flags
+        /// a branch or address that depends on an accepted value.
         #[expect(
             clippy::indexing_slicing,
             reason = "the routine writes at most 256 = r.len() coefficients and returns how many"
         )]
         pub(crate) fn $name(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
             if let (Some(_), 0, Ok(buf)) = (HaveAvx2::check(), offset, <&[u8; $len]>::try_from(buf)) {
-                #[cfg(any(test, feature = "__ctgrind"))]
+                // BINSEC, which cannot see the marks, takes the whole block as public.
+                #[cfg(all(test, not(feature = "__ctgrind")))]
                 let buf = &low::ct::into_public(*buf);
                 let n = super::$name::$name(r, buf, &MLDSA_REJ_UNIFORM_TABLE) as usize;
                 low::ct::secret_slice(&mut r.0[..n]);
@@ -196,8 +199,12 @@ pub(crate) struct Coeffs<const N: usize>(pub(super) [i32; N]);
 /// `q^-1 mod 2^32` and `q` in eight lanes each, as s2n-bignum's
 /// `mldsa_pointwise_x86` orders them: its accumulating siblings take
 /// [`QDATA`]'s opposite order. A static, so its bytes have a symbol, which
-/// `proofs/hol-light/x86_64/mldsa_pointwise.ml` checks.
+/// `admin/prove lean` checks against the registered words.
 static POINTWISE_QDATA: Coeffs<16> = Coeffs([
     58728449, 58728449, 58728449, 58728449, 58728449, 58728449, 58728449, 58728449, 8380417,
     8380417, 8380417, 8380417, 8380417, 8380417, 8380417, 8380417,
 ]);
+
+#[cfg(all(test, feature = "__ctgrind"))]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod test;

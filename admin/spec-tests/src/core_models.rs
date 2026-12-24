@@ -91,6 +91,16 @@ fn first_chunk<const N: usize>(i: &Case) -> String {
     opt(i.a.first_chunk::<N>(), |chunk| hex(chunk))
 }
 
+fn first_chunk_mut<const N: usize>(i: &Case) -> String {
+    let mut a = i.a.clone();
+    let chunk = a.first_chunk_mut::<N>();
+    let before = opt(chunk.as_deref(), |c| hex(c));
+    if let Some(c) = chunk {
+        mutate(c);
+    }
+    pair(before, hex(&a))
+}
+
 fn last_chunk<const N: usize>(i: &Case) -> String {
     opt(i.a.last_chunk::<N>(), |chunk| hex(chunk))
 }
@@ -210,6 +220,11 @@ fn step(state: &mut u8, x: u8) -> u8 {
     out
 }
 
+fn chain(i: &Case) -> String {
+    let mut it = i.a.iter().chain(&i.b);
+    drain(|| it.next(), number, i.a.len() + i.b.len() + 2)
+}
+
 fn find_map(i: &Case) -> String {
     let mut state = i.y as u8;
     let mut it = i.a.iter();
@@ -248,6 +263,13 @@ const MODELS: &[Model] = &[
         )
     }),
     ("core.result.Result.ok", |i| opt(i.result().ok(), number)),
+    ("core.result.Result.is_err", |i| flag(i.result().is_err())),
+    ("alloc.vec.Vec.try_reserve_exact", |i| {
+        let mut v = i.a.clone();
+        // Either a small allocation or guaranteed capacity overflow.
+        let n = if i.x & 1 == 1 { usize::MAX } else { i.b.len() };
+        pair(flag(v.try_reserve_exact(n).is_ok()), hex(&v))
+    }),
     ("core.result.Result.map", |i| {
         match i.result().map(|x| x + i.y as u8) {
             Ok(x) => pair("1".into(), number(x)),
@@ -264,6 +286,10 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.split_last", |i| {
         opt(i.a.split_last(), split)
     }),
+    ("core.option.Option.as_deref", |i| {
+        let value = (i.x & 1 == 1).then(|| i.a.clone());
+        opt(value.as_deref(), hex)
+    }),
     ("core.option.Option.as_deref_mut", |i| {
         let mut value = (i.x & 1 == 1).then(|| i.a.clone());
         let before = opt(value.as_deref_mut(), |view| {
@@ -272,6 +298,13 @@ const MODELS: &[Model] = &[
             before
         });
         pair(before, opt(value.as_deref(), hex))
+    }),
+    ("Shared0Slice.Insts.CoreDefaultDefault.default", |_| {
+        hex(<&[u8]>::default())
+    }),
+    ("core.option.Option.unwrap_or_default_shared", |i| {
+        let value = (i.x & 1 == 1).then_some(i.a.as_slice());
+        hex(value.unwrap_or_default())
     }),
     ("Mut0Slice.Insts.CoreDefaultDefault.default", |_| {
         hex(<&mut [u8]>::default())
@@ -293,6 +326,16 @@ const MODELS: &[Model] = &[
     ),
     ("core.slice.Slice.first_chunk", |i| {
         width(i, [first_chunk::<0>, first_chunk::<1>, first_chunk::<2>])
+    }),
+    ("core.slice.Slice.first_chunk_mut", |i| {
+        width(
+            i,
+            [
+                first_chunk_mut::<0>,
+                first_chunk_mut::<1>,
+                first_chunk_mut::<2>,
+            ],
+        )
     }),
     ("core.slice.SliceArray.as_flattened_mut", |i| {
         flatten(i, true)
@@ -329,6 +372,9 @@ const MODELS: &[Model] = &[
         number((i.x as u32).wrapping_neg())
     }),
     ("core.num.U64.wrapping_neg", |i| number(i.x.wrapping_neg())),
+    ("core.num.Usize.wrapping_neg", |i| {
+        number((i.x as usize).wrapping_neg())
+    }),
     ("core.num.I8.unsigned_abs", |i| {
         number((i.x as i8).unsigned_abs())
     }),
@@ -376,11 +422,6 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.last_chunk", |i| {
         width(i, [last_chunk::<0>, last_chunk::<1>, last_chunk::<2>])
     }),
-    ("core.num.U64.to_ne_bytes", |i| hex(&i.x.to_ne_bytes())),
-    ("core.num.U64.from_ne_bytes", |i| {
-        number(u64::from_ne_bytes(i.array()))
-    }),
-    ("core.num.U64.to_be", |i| number(i.x.to_be())),
     ("core.num.Usize.next_multiple_of", |i| {
         number((i.x as usize).next_multiple_of(i.y as usize))
     }),
@@ -401,6 +442,9 @@ const MODELS: &[Model] = &[
             pair(number(before), number(ManuallyDrop::into_inner(value)))
         },
     ),
+    ("BoxSlice.Insts.CoreConvertFromShared0Slice.from", |i| {
+        hex(&Box::<[u8]>::from(i.a.as_slice()))
+    }),
     ("core.slice.Slice.last", |i| opt(i.a.last(), number)),
     ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
         number(<&u64>::shr(&i.x, i.y as usize))
@@ -496,6 +540,13 @@ const MODELS: &[Model] = &[
             Err(x) => pair("0".into(), number(x)),
         }
     }),
+    ("core.option.Option.unwrap_or_else", |i| {
+        number(i.a.first().copied().unwrap_or_else(|| {
+            let y = i.y as u8;
+            assert_ne!(y, u8::MAX);
+            y
+        }))
+    }),
     ("core.option.Option.as_ref", |i| {
         opt(i.a.first().copied().as_ref(), number)
     }),
@@ -517,6 +568,11 @@ const MODELS: &[Model] = &[
             let mut it = i.array::<4>().into_iter();
             drain(|| it.next(), number, 6)
         },
+    ),
+    ("core.iter.traits.iterator.Iterator.chain.default", chain),
+    (
+        "core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next",
+        chain,
     ),
     (
         "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter",
@@ -569,7 +625,9 @@ pub fn install_panic_hook() {
     }));
 }
 
-fn catch<T>(oracle: impl FnOnce() -> T + std::panic::UnwindSafe) -> std::thread::Result<T> {
+pub(crate) fn catch<T>(
+    oracle: impl FnOnce() -> T + std::panic::UnwindSafe,
+) -> std::thread::Result<T> {
     IN_ORACLE.set(true);
     let result = std::panic::catch_unwind(oracle);
     IN_ORACLE.set(false);
@@ -577,11 +635,6 @@ fn catch<T>(oracle: impl FnOnce() -> T + std::panic::UnwindSafe) -> std::thread:
 }
 
 pub fn run(run: &mut Run) {
-    assert_eq!(
-        u64::from_ne_bytes(1_u64.to_le_bytes()),
-        1,
-        "core models require a little-endian Rust oracle"
-    );
     // The check is in the release-built oracle itself, so overriding Cargo's
     // package profile cannot quietly replace panics with wrapping.
     assert!(
@@ -640,6 +693,10 @@ pub fn run(run: &mut Run) {
             );
         }
     }
+    random(run);
+}
+
+pub(crate) fn random(run: &mut Run) {
     for _ in 0..run.random {
         let x = run.rng.u64();
         let y = run.rng.u64();

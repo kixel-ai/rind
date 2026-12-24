@@ -8609,7 +8609,7 @@ static curve25519_x25519base_byte_alt_constant: [u64; 6072] = [
     0x7761455e7b1c669c,
 ];
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

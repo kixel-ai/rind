@@ -136,7 +136,7 @@ impl Context {
     }
 
     /// Returns the tag of the message.
-    pub fn sign(mut self) -> Tag {
+    pub fn sign(self) -> Tag {
         Tag(digest::Digest::new(
             self.algorithm.digest,
             self.inner.sign().as_ref(),

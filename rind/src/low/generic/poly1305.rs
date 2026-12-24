@@ -3,30 +3,25 @@
 // Originally from cifra, but later adopting the 64x64
 // multiplication layout from aws-lc.
 
-/// Poly1305 over any length, for a message sealed in pieces: this one has no
-/// cap.
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) use Poly1305 as Unbounded;
-
 use super::blockwise::Blockwise;
 use crate::low::ct;
 
 pub(crate) struct Poly1305 {
     /// Current accumulator, 131 bits split into limbs of 64, 64, and 3 bits
-    h: [u64; 3],
+    pub(super) h: [u64; 3],
 
     /// First half of key: block multiplier
-    r: [u64; 2],
+    pub(super) r: [u64; 2],
 
     /// Second half of key: added to result
     s: [u64; 2],
 
     /// Unprocessed input
-    bw: Blockwise<16>,
+    pub(super) bw: Blockwise<16>,
 }
 
-// All zeroes is a valid state: integers and an empty buffer.
-impl crate::low::Zeroable for Poly1305 {}
+// SAFETY: all zeroes is a valid state: integers and an empty buffer.
+unsafe impl crate::low::Zeroable for Poly1305 {}
 
 impl Poly1305 {
     pub(crate) fn new(key: &[u8; 32]) -> Self {
@@ -60,6 +55,27 @@ impl Poly1305 {
         self.bw.add_trailing(remainder);
     }
 
+    /// As `add_bytes`, but hashes the whole blocks that follow the buffered
+    /// bytes with `blocks`, which takes the accumulator reduced below
+    /// 2^130 - 5, the clamped `r`, and the blocks, and returns the
+    /// accumulator after them, below 5 * 2^128.
+    #[cfg(rind_backend = "x86_64")]
+    pub(crate) fn add_bytes_by<F>(&mut self, bytes: &[u8], blocks: F)
+    where
+        F: FnOnce([u64; 3], [u64; 2], &[[u8; 16]]) -> [u64; 3],
+    {
+        let bytes = self.bw.add_leading(bytes);
+
+        if let Some(block) = self.bw.take() {
+            self.process_whole_block(&block);
+        }
+
+        let (full_blocks, remainder) = bytes.as_chunks::<16>();
+        self.h = blocks(canonical(self.h), self.r, full_blocks);
+
+        self.bw.add_trailing(remainder);
+    }
+
     pub(crate) fn finish(mut self) -> [u8; 16] {
         if let Some(block) = self.bw.clone().peek_remaining() {
             self.process_last_block(block);
@@ -78,7 +94,7 @@ impl Poly1305 {
         r
     }
 
-    fn process_whole_block(&mut self, inp: &[u8; 16]) {
+    pub(super) fn process_whole_block(&mut self, inp: &[u8; 16]) {
         let block = [read64(&inp[0..8]), read64(&inp[8..16]), 0x01];
         self.process_block(&block);
     }
@@ -102,24 +118,25 @@ impl Poly1305 {
     }
 }
 
-fn read64(bytes: &[u8]) -> u64 {
+pub(super) fn read64(bytes: &[u8]) -> u64 {
     u64::from_le_bytes(bytes.try_into().expect("callers pass 8-byte ranges"))
 }
 
 fn add(h: &mut [u64; 3], x: &[u64; 3]) {
-    // Add h += x, with carry. The generated code is a little less efficient
-    // than hand-written assembly, but this is portable.
-    // FIXME: try u64::carrying_add once the MSRV >= 1.91
-    let carry: bool;
-    (h[0], carry) = h[0].overflowing_add(x[0]);
-    let (carry1, carry2): (bool, bool);
-    (h[1], carry1) = h[1].overflowing_add(carry as u64);
-    (h[1], carry2) = h[1].overflowing_add(x[1]);
-    h[2] = h[2].wrapping_add((carry1 | carry2) as u64);
-    h[2] = h[2].wrapping_add(x[2]);
+    let (lo, carry) = h[0].overflowing_add(x[0]);
+    let (mid, carry) = adc(h[1], x[1], carry);
+    *h = [lo, mid, h[2].wrapping_add(x[2]).wrapping_add(carry as u64)];
 }
 
-fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
+// u64::carrying_add on Rust 1.90. If x + y overflows, the wrapped
+// sum is at most u64::MAX - 1, so adding the carry cannot overflow too.
+fn adc(x: u64, y: u64, carry: bool) -> (u64, bool) {
+    let (sum, a) = x.overflowing_add(y);
+    let (sum, b) = sum.overflowing_add(carry as u64);
+    (sum, a | b)
+}
+
+pub(super) fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
     fn mul64(a: u64, b: u64) -> (u64, u64) {
         #[expect(
             clippy::arithmetic_side_effects,
@@ -163,7 +180,7 @@ fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
     //     d3   d2
     //     d4
     // ----------------------
-    //     s5   e4   e3
+    //     e5   e4   e3
     let (d0, d1) = mul64(r[1], h[0]);
     let (d2, d3) = mul64(r[1], h[1]);
     let d4 = r[1].wrapping_mul(h[2]);
@@ -177,22 +194,19 @@ fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
     //     f3   f2   f1   f0
     let f0 = e0;
     let (f1, carry) = e1.overflowing_add(e3);
-    let (f2, carry1) = e2.overflowing_add(carry as u64);
-    let (f2, carry2) = f2.overflowing_add(e4);
-    let f3 = e5.wrapping_add((carry1 | carry2) as u64);
+    let (f2, carry) = adc(e2, e4, carry);
+    let f3 = e5.wrapping_add(carry as u64);
     debug_assert!(ct::into_public(f3) < 1u64 << 63);
 
-    // Partially reduce the result so it fits within 131 bits
-    let (carry1, carry2): (bool, bool);
-    (h[0], carry1) = f0.overflowing_add(f2 & !0x03);
-    (h[0], carry2) = h[0].overflowing_add((f3 << 62) | (f2 >> 2));
-    let carry3: bool;
-    (h[1], carry3) = f1.overflowing_add(
-        f3.wrapping_add(f3 >> 2)
-            .wrapping_add(carry1 as u64)
-            .wrapping_add(carry2 as u64),
-    );
-    h[2] = (f2 & 0x03).wrapping_add(carry3 as u64);
+    // Fold q = product >> 130 back into the low 130 bits as 5q.
+    // Add 4q, then q, propagating each carry through all three limbs.
+    // Poly1305Scalar.lean proves the result stays below 5 * 2^128.
+    let (lo, carry) = f0.overflowing_add(f2 & !3);
+    let (mid, carry) = adc(f1, f3.wrapping_add(f3 >> 2), carry);
+    let hi = (f2 & 3).wrapping_add(carry as u64);
+    let (lo, carry) = lo.overflowing_add((f3 << 62) | (f2 >> 2));
+    let (mid, carry) = mid.overflowing_add(carry as u64);
+    *h = [lo, mid, hi.wrapping_add(carry as u64)];
 }
 
 fn full_reduce(h: &mut [u64; 3]) {
@@ -207,6 +221,23 @@ fn full_reduce(h: &mut [u64; 3]) {
     h[0] = (h[0] & negative_mask) | (g0 & positive_mask);
     h[1] = (h[1] & negative_mask) | (g1 & positive_mask);
     // `finish` reads only the low 128 bits, so `h[2]` is left as it is.
+}
+
+/// `h` modulo 2^130 - 5 in all three limbs, for `h < 2 * (2^130 - 5)`:
+/// `full_reduce`, but also keeping the top limb of `h - p`.
+#[cfg(rind_backend = "x86_64")]
+fn canonical(h: [u64; 3]) -> [u64; 3] {
+    let (g0, borrow) = sub_borrow(h[0], 0u64.wrapping_sub(5), 0);
+    let (g1, borrow) = sub_borrow(h[1], u64::MAX, borrow);
+    let (g2, negative) = sub_borrow(h[2], 3, borrow);
+
+    let positive_mask = ct::opaque(negative.wrapping_sub(1));
+    let negative_mask = !positive_mask;
+    [
+        (h[0] & negative_mask) | (g0 & positive_mask),
+        (h[1] & negative_mask) | (g1 & positive_mask),
+        (h[2] & negative_mask) | (g2 & positive_mask),
+    ]
 }
 
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, from the top

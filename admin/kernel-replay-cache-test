@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Check replay markers with a real Lake import graph and compiled parts."""
+from contextlib import chdir
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+import runpy
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+admin = Path(__file__).resolve().parent
+with tempfile.TemporaryDirectory() as directory, chdir(directory):
+    shutil.copyfile(admin.parent / "proofs/lean-toolchain", "lean-toolchain")
+    Path("lakefile.toml").write_text('name = "trial"\n[[lean_lib]]\nname = "Trial"\n')
+    Path("Trial").mkdir()
+    Path("Trial/Dep.lean").write_text("module\npublic def value := 1\n")
+    Path("Trial.lean").write_text("module\npublic import Trial.Dep\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    Path("modules").write_text("Trial.Dep\nTrial\n")
+    closure = json.loads(subprocess.check_output(
+        ["lake", "query", "--json", "+Trial:transImports"], text=True))
+    assert "Trial.Dep" in closure, closure
+
+    def keys(mode="replay"):
+        if Path("new").exists():
+            shutil.rmtree("new")
+        subprocess.run(["lake", "env", "python3", admin / "kernel-replay-cache.py",
+                        "cache", "new", "modules", "hits", mode], check=True)
+        return Path("hits").read_text()
+
+    def publish():
+        subprocess.run(["python3", admin / "kernel-replay-cache.py", "--publish", "cache", "new"], check=True)
+
+    assert not keys()
+    publish()
+    assert keys() == Path("modules").read_text()
+    assert not keys("total")
+    Path("allowed").touch()
+    for module in ("Trial", "Trial/Dep"):
+        for suffix in (".olean", ".olean.server", ".olean.private"):
+            part = Path(".lake/build/lib/lean") / (module + suffix)
+            original = part.read_bytes()
+            part.write_bytes(original + b"changed")
+            assert keys() == ("Trial.Dep\n" if module == "Trial" else ""), part
+            part.write_bytes(original)
+
+    def replay(modules="modules", error=None, options=()):
+        result = subprocess.run(
+            ["lake", "env", "lean", "--run", admin / "kernel-replay.lean",
+             "--skip-replay=hits", "--allowed-axioms=allowed", *options, f"@{modules}"],
+            text=True, stderr=subprocess.PIPE,
+        )
+        if error is None:
+            assert result.returncode == 0, result.stderr
+        else:
+            assert result.returncode != 0 and error in result.stderr, result.stderr
+        return result.stderr
+
+    # A root without its local transitive import is rejected instead of
+    # silently trusting the imported .olean.
+    Path("partial").write_text("Trial\n")
+    replay("partial", "Trial.Dep, from this build")
+
+    # A warm sibling cannot hide an unchecked declaration. A synthetic hit
+    # for the invalid module itself proves that the skip list takes effect.
+    shutil.copyfile(admin.parent / "proofs/KernelReplayFixture.lean", "Trial.lean")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    assert keys() == "Trial.Dep\n"
+    replay(error="the kernel rejects a declaration")
+    shutil.copyfile("modules", "hits")
+    replay()
+    # The allowlist changes independently of the compiled modules.
+    Path("Trial.lean").write_text("axiom unpinned : True\n")
+    subprocess.run(["lake", "build", "Trial"], check=True)
+    assert keys() == "Trial.Dep\n"
+    Path("allowed").write_text('["unpinned"]\n')
+    replay()
+    publish()
+    Path("allowed").write_text("")
+    assert keys() == Path("modules").read_text()
+    replay(error="unpermitted axiom unpinned")
+
+    # A reader holding the old inode must see its complete old verdict, even
+    # while two checkouts replace the same name with different fingerprints.
+    publish_keys = runpy.run_path(str(admin / "kernel-replay-cache.py"))["publish"]
+    marker = Path("cache/Trial.replay.key")
+    before = marker.read_bytes()
+    os.link(marker, "reader")
+    values = [c * 64 + b"\n" for c in (b"a", b"b")]
+    with ThreadPoolExecutor() as pool:
+        jobs = []
+        for i, value in enumerate(values):
+            other = Path(f"other{i}")
+            other.mkdir()
+            (other / marker.name).write_bytes(value)
+            jobs.append(pool.submit(publish_keys, marker.parent, other))
+        for job in jobs:
+            job.result()
+    assert marker.read_bytes() in values
+    assert Path("reader").read_bytes() == before
+    assert sorted(p.name for p in marker.parent.iterdir()) == ["Trial.Dep.replay.key", marker.name]
+
+    # B's inductive needs A even when B is a hit between two misses in one chunk.
+    Path("modules").write_text("Trial.A\nTrial.B\nTrial.C\nTrial.D\n")
+    Path("Trial/B.lean").write_text("import Trial.A\ninductive Boxed where\n  | mk : Payload → Boxed\n")
+    unchecked = (admin.parent / "proofs/KernelReplayFixture.lean").read_text()
+
+    def build_chain(a="", c="", d=""):
+        Path("Trial/A.lean").write_text(a + "\ndef Payload := Nat\n")
+        Path("Trial/C.lean").write_text("import Trial.B\n" + c + "\ndef boxed := Boxed.mk\n")
+        Path("Trial/D.lean").write_text(d + "\ndef unrelated := 1\n")
+        subprocess.run(["lake", "build", "Trial.C", "Trial.D"], check=True)
+
+    build_chain()
+    Path("hits").write_text("")
+    replay()
+    shutil.copyfile("modules", "hits")
+    replay()
+    Path("hits").write_text("Trial.B\nTrial.D\n")
+    log = replay()
+    assert "cache hits promoted to replay for uncached local imports: 1" in log, log
+    build_chain(a=unchecked)
+    replay(error="the kernel rejects a declaration")
+    build_chain(c=unchecked)
+    replay(error="the kernel rejects a declaration")
+    # C must follow B back into replay even if both are hits.
+    Path("hits").write_text("Trial.B\nTrial.C\nTrial.D\n")
+    replay(error="the kernel rejects a declaration")
+    Path("hits").write_text("Trial.B\nTrial.D\n")
+    # A synthetic hit on D skips its kernel check, but never its axiom audit.
+    build_chain(d=unchecked)
+    replay()
+    build_chain(d="axiom unpermitted : True\n")
+    replay(error="unpermitted axiom unpermitted")
+
+    # Two changes that each passed alone can break each other. One to A must
+    # miss C too, which reaches it only through B and whose own file is the same.
+    build_chain()
+    keys()
+    publish()
+    assert keys() == Path("modules").read_text()
+    compiled = [Path(f".lake/build/lib/lean/Trial/{name}.olean") for name in "BC"]
+    before = [path.read_bytes() for path in compiled]
+    build_chain(a="def added := 1\n")
+    assert [path.read_bytes() for path in compiled] == before
+    assert keys() == "Trial.D\n"
+
+    # Hits leave out no declaration from the graph that the comparison with
+    # benchmarks/lean-proofs.json reads, nor from the search for unused axioms.
+    build_chain(c="theorem proved : Payload = Nat := rfl\n")
+    Path("roots").write_text("proved\n")
+
+    def graph(hits):
+        Path("hits").write_text(hits)
+        shutil.rmtree("graph", ignore_errors=True)
+        Path("graph").mkdir()
+        replay(options=("--check-unused", "--dependencies=graph", "--roots=roots", "--describe=roots"))
+        return {path.name: path.read_text() for path in Path("graph").iterdir()}
+
+    cold = graph("")
+    assert {json.loads(row)[1][0] for row in cold["0.jsonl"].splitlines()} >= {"Payload", "Boxed", "proved", "unrelated"}
+    assert graph(Path("modules").read_text()) == cold
+    Path("allowed").write_text('["unpinned"]\n')
+    replay(error="unused allowed axioms: [unpinned]", options=("--check-unused",))

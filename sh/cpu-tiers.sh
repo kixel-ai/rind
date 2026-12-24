@@ -52,8 +52,8 @@ case "${host%%-*}" in
             # the first Core 2s lack it, ChaCha20 and Poly1305 in separate
             # passes
             "RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 RIND_TEST_X86_AES_HARDWARE=0 RIND_TEST_X86_SSE41=0"
-            # aws-lc's integer SHA-1 and SHA-256, its SSE2 AES and integer
-            # GHASH, and HACL*'s ChaCha20 at every length, for CPUs without
+            # aws-lc's integer SHA-1, SHA-256 and GHASH, rind's bitsliced
+            # AES, and HACL*'s ChaCha20 at every length, for CPUs without
             # SSSE3, such as QEMU's default `qemu64` model; every faster path
             # needs SSSE3 too
             "RIND_CPU_DISABLE_ssse3=1 RIND_TEST_X86_SSSE3=0 RIND_TEST_X86_SSE41=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0"
@@ -84,7 +84,7 @@ if [[ $1 == --build-tests ]]; then
     cctv_dir=$(mktemp -d)
     trap 'rm -f -- "$cctv_dir"/*; rmdir -- "$cctv_dir"' EXIT
     release_tests=(env RIND_TEST_MLKEM_CCTV_DIR="$cctv_dir" SLOW_TESTS=1
-        RUSTFLAGS='--cfg rind_cpu_disable' cargo nextest run --release -p rind --lib
+        RUSTFLAGS='--cfg rind_cpu_disable' cargo nextest run --release -p rind -p rind-tests --lib --test it
         --success-output=immediate cctv_accumulated detects_the_expected_cpu)
     "${release_tests[@]}"
 fi
@@ -96,11 +96,11 @@ for tier in "${tiers[@]}"; do
     if [[ $1 == --build-tests ]]; then
         # Keep the core tests on every mask. Only the TLS and DTLS adapters
         # choose their cipher suite order themselves based on the CPU.
-        tests='package(=rind)'
+        tests='package(=rind) | package(=rind-tests)'
         if [[ $tier == *RIND_CPU_DISABLE_aes=1* ]]; then
             tests+=' | package(=rind-rustls) | package(=rind-dimpl) | package(=rind-str0m)'
         fi
-        env "${mask[@]}" cargo nextest run --workspace -E "$tests"
+        env "${mask[@]}" cargo nextest run --cargo-profile test-fast --workspace -E "$tests"
         env "${mask[@]}" "${release_tests[@]}"
     else
         env "${mask[@]}" "$@"

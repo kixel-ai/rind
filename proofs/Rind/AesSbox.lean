@@ -15,6 +15,12 @@ reach.
 
 namespace rind.vale
 
+/-- The byte a batch's words hold at bit `p`: word `j` holds its bit `j`. -/
+def bsByte {width : Nat} (w0 w1 w2 w3 w4 w5 w6 w7 : BitVec width) (p : Nat) : BitVec 8 :=
+  BitVec.ofBool (w7.getLsbD p) ++ BitVec.ofBool (w6.getLsbD p) ++ BitVec.ofBool (w5.getLsbD p) ++
+    BitVec.ofBool (w4.getLsbD p) ++ BitVec.ofBool (w3.getLsbD p) ++ BitVec.ofBool (w2.getLsbD p) ++
+    BitVec.ofBool (w1.getLsbD p) ++ BitVec.ofBool (w0.getLsbD p)
+
 /-- FIPS 197's Figure 7. -/
 def sboxTree (c : BitVec 8) : BitVec 8 :=
   bif c.getLsbD 7

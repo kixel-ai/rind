@@ -6,28 +6,43 @@ open Aeneas Aeneas.Std Result
 /-!
 # Random sources on x86_64
 
-`Draws` states that a `RandomSource` returns without panicking and fails only
-with `RngFailed`; `system_draws` proves it for `SystemRandom` given `Fills`.
+`DrawsAt` records one buffer length and a state invariant preserved on each
+draw. A failed draw returns `RngFailed`.
 -/
 
 namespace rind.x86_64
 
-/-- A random source whose draws return without panicking, and fail only with
-`RngFailed`. -/
-def Draws {T : Type} (inst : mid.rng.RandomSource T) : Prop :=
-  ∀ rng s, inst.fill rng s ⦃ r => ∀ e, r.1 = .Err e → e = .RngFailed ⦄
+/-- The translated system source has unit state. Repeated calls on the
+same input in this model return the same result. -/
+theorem system_random_draw (s : Slice U8) (hf : ∃ r, getrandom.fill s = ok r) :
+    ∃ d, (∀ rng, mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill rng s = ok d) ∧
+      ∀ e, d.1 = .Err e → e = .RngFailed := by
+  obtain ⟨⟨r, out⟩, hf⟩ := hf
+  unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  rcases r with _ | e
+  · exact ⟨(.Ok (), (), out), fun _ => by simp [hf, core.result.Result.map_err], by simp⟩
+  · exact ⟨(.Err .RngFailed, (), out), fun _ => by
+      simp [hf, core.result.Result.map_err,
+        mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once],
+      by simp⟩
 
-/-- The system random source, `getrandom::fill`, returns without panicking;
-what it draws the functional spec leaves out. -/
-def Fills : Prop := ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r
+/-- A scalar draw from a fresh buffer preserves the generator invariant,
+including across rejection and the next nonce attempt. -/
+def DrawsAt {T : Type} (inst : mid.rng.RandomSource T) (n : Usize) (Inv : T → Prop) : Prop :=
+  ∀ rng, Inv rng → inst.fill rng (Array.repeat n 0#u8).to_slice ⦃ r =>
+    (∀ e, r.1 = .Err e → e = .RngFailed) ∧ Inv r.2.1 ⦄
 
-/-- The system source's draws: `getrandom::fill`'s failure is `RngFailed`. -/
-theorem system_draws (hfill : Fills) : Draws mid.rng.SystemRandom.Insts.RindMidRngRandomSource := by
-  intro rng s
-  obtain ⟨⟨fr, fs⟩, hf⟩ := hfill s
-  simp only [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill, hf, bind_ok]
-  rcases fr with _ | e <;>
-    simp [core.result.Result.map_err,
-      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+theorem system_scalar_draw {n : Usize} (hf : getrandom.Returns n) :
+    ∃ d, (∀ rng, mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill rng
+      (Array.repeat n 0#u8).to_slice = ok d) ∧ ∀ e, d.1 = .Err e → e = .RngFailed := by
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  exact system_random_draw _ ⟨(r, out), hr⟩
+
+theorem system_draws_at {n : Usize} (hf : getrandom.Returns n) :
+    DrawsAt mid.rng.SystemRandom.Insts.RindMidRngRandomSource n (fun _ => True) := by
+  obtain ⟨d, hd, herr⟩ := system_scalar_draw hf
+  intro rng _
+  simp only [hd, WP.spec_ok]
+  exact ⟨herr, trivial⟩
 
 end rind.x86_64

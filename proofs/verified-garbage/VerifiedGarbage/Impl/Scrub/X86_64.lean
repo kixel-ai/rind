@@ -21,6 +21,7 @@ where its Rust caller cannot clear it (`X86_64.NoResidue`):
 * the stack below the stack pointer, within its `cs.sum` bytes (the stack
   `c`'s frames and calls use), in nested frames of the sizes `cs` (each
   less than a page, as `alloc` requires): the granules (16 bytes of `xmm0`,
+  or 32 of `ymm0` for two, in a loop where there are many in a row (`chunk`),
   or the 8 bytes of `r11` at the bottom of a frame whose size is not a
   multiple of 16) at the offsets `ks` from the bottom, each frame from its
   top down. The granules are those an analysis of `c` finds may hold
@@ -142,11 +143,65 @@ bottom, if `b` is not a multiple of 16), those whose offset is in `ks`. -/
 def chunkStores (w : Bool) (ks : List Nat) (off b : Nat) : List Instr :=
   stores16 w ks off (b % 16) (b / 16) ++ store8s ks off b
 
+/-- Zero 16 bytes (32, if `w`) at `rsp + rcx + d`. -/
+def zeroAt (w : Bool) (d : Int) : Instr :=
+  if w then .vmovdquStore .l256 { base := .rsp, index := some .rcx, disp := d } .xmm0
+  else .movdquStore { base := .rsp, index := some .rcx, disp := d } .xmm0
+
+/-- The bytes a store of a loop zeroes. -/
+def loopW (w : Bool) : Nat := if w then 32 else 16
+
+/-- One iteration of `zeroLoop`: four stores, from the top down, and `rcx`
+less the bytes they zero. -/
+def loopBody (w : Bool) (base : Nat) : List Instr :=
+  [zeroAt w ((base : Int) - 1 * loopW w), zeroAt w ((base : Int) - 2 * loopW w),
+    zeroAt w ((base : Int) - 3 * loopW w), zeroAt w ((base : Int) - 4 * loopW w),
+    if w then .alu32 .add .rcx (.imm 0xFFFFFF80) else .alu32 .sub .rcx (.imm 64)]
+
+/-- Zero the `n * (4 * loopW w)` bytes at `rsp + base`, from the top down, in
+`n` iterations, which `rcx` counts (0 after). -/
+def zeroLoop (w : Bool) (base n : Nat) : Prog isa :=
+  .seq (.block [.mov32 .rcx (.imm (BitVec.ofNat 32 (n * (4 * loopW w))))]) (.loop (.block (loopBody w base)) .ne)
+
+/-- How many of the `k` granules at offset `o` from the bottom of the wiped
+stack, from the top down, are in `ks`, up to the first that is not. -/
+def runLen (ks : List Nat) (o : Nat) : Nat → Nat
+  | 0 => 0
+  | k + 1 => if ks.contains (o + 16 * k) then runLen ks o k + 1 else 0
+
+/-- The granules of one iteration of a loop. -/
+def loopG (w : Bool) : Nat := if w then 8 else 4
+
+/-- The fewest granules in a row (1024 bytes) that a loop zeroes: fewer take
+little more code as stores, and no branch. -/
+def loopMin : Nat := 64
+
+/-- `stores16`, but runs of at least `loopMin` granules are zeroed by
+`zeroLoop`, all but the last few. `f` bounds the pieces. -/
+def zeroRuns (w : Bool) (ks : List Nat) (off base : Nat) : Nat → Nat → Prog isa
+  | 0, k => .block (stores16 w ks off base k)
+  | f + 1, k =>
+    let r := runLen ks (off + base) k
+    if k = 0 then .block []
+    else if loopMin ≤ r then
+      let j := k - r / loopG w * loopG w
+      .seq (zeroLoop w (base + 16 * j) (r / loopG w)) (zeroRuns w ks off base f j)
+    else
+      let j := k - max 1 r
+      .seq (.block (stores16 w ks off (base + 16 * j) (k - j))) (zeroRuns w ks off base f j)
+
+/-- `chunkStores`, with loops for the long runs of granules if `lp`, which
+leave `rcx` zero. -/
+def chunk (lp w : Bool) (ks : List Nat) (off b : Nat) : Prog isa :=
+  if lp && loopMin ≤ b / 16 then
+    .seq (zeroRuns w ks off (b % 16) (b / 16) (b / 16)) (.block (store8s ks off b))
+  else .block (chunkStores w ks off b)
+
 /-- Zero the granules `ks` of the stack below `rsp`, in nested frames of the
-sizes `cs`. -/
-def wipe (w : Bool) (ks : List Nat) : List Nat → Prog isa
+sizes `cs`, with loops (`chunk`) if `lp`. -/
+def wipe (lp w : Bool) (ks : List Nat) : List Nat → Prog isa
   | [] => .block []
-  | b :: bs => .frame (.alloc b) (.seq (.block (chunkStores w ks bs.sum b)) (wipe w ks bs)) (.free b)
+  | b :: bs => .frame (.alloc b) (.seq (chunk lp w ks bs.sum b) (wipe lp w ks bs)) (.free b)
 
 /-- Chunks of at most 4080 bytes (`fuel` of them at most) summing to `n`. -/
 def chunksAux : Nat → Nat → List Nat
@@ -159,14 +214,15 @@ def chunks (n : Nat) : List Nat := chunksAux (n / 4080 + 1) n
 /-- The clearing: the SSE registers `xs`, at the level `evex` `zmm16`–`zmm31`
 too, and the general-purpose registers
 `ps` (`xmm0` and `r11`, which the wipe stores, if it stores any), at the
-level `f` `evex` (by default `v`) MXCSR's status flags, the stack,
+level `f` `evex` (by default `v`) MXCSR's status flags, the stack, with loops
+if `lp` (by default if `gs` has `rcx`, in which they count),
 then the result's upper bits and the general-purpose registers `gs`. Code
 that leaves the same MXCSR in two runs along the same path needs no `mxFix`
 (`f` below `evex`), even if it writes `zmm16`–`zmm31`. -/
 def scrubTail (v : VecLevel) (retBits : Nat) (xs : List XReg) (ps gs : List Reg) (ks cs : List Nat)
-    (f : VecLevel := v) : Prog isa :=
+    (f : VecLevel := v) (lp : Bool := gs.contains .rcx) : Prog isa :=
   .seq (.block (xs.map (zeroX v) ++ clearHigh v ++ ps.map zeroR))
-    (.seq (mxFix f) (.seq (wipe v.wide ks cs) (.block (retFix retBits ++ gs.map zeroR))))
+    (.seq (mxFix f) (.seq (wipe lp v.wide ks cs) (.block (retFix retBits ++ gs.map zeroR))))
 
 /-- `c`, then the clearing. -/
 def scrubWith (v : VecLevel) (retBits : Nat) (xs : List XReg) (ps gs : List Reg) (ks cs : List Nat) (c : Prog isa)
@@ -180,11 +236,11 @@ held on entry (`Proof/Framework/X86_64/Scrub.lean`). -/
 
 /-- Whether an instruction may write a vector register (as `KeepReg.writesVec`). -/
 def writesVec : Instr → Bool
-  | .movdquLoad .. | .movdquTbl .. | .xop _ | .vop _ | .vmovdquLoad .. | .vmovdquTbl .. | .vbroadcasti128 .. | .vbinLoad ..
+  | .movdquLoad .. | .movdquTbl .. | .xop _ | .vop _ | .vmovdquLoad .. | .vmovdquTbl .. | .vmovdqu32Tbl .. | .vbroadcasti128 .. | .vmovqLoad .. | .vpbroadcastqLoad .. | .vbinLoad ..
   | .zop _
-  | .vmovdqu32Load .. | .vbroadcasti32x4 .. | .vbroadcasti32x4H .. | .zbcst .. | .vpbroadcastdZ .. | .zbcstd .. | .vpmadd52Load ..
+  | .vmovdqu32Load .. | .vbroadcasti32x4 .. | .vbroadcasti32x4H .. | .zbcst .. | .vpbroadcastdZ .. | .vmovshdupLoad .. | .zbcstd .. | .vpmadd52Load ..
   | .eop _ | .evLoad .. | .evMadd52Load .. | .kLoad .. | .kLoad8 ..
-  | .e5op _ | .evMaskAddQ .. | .evBroadcastLoad .. | .e5InsertLoad .. => true
+  | .e5op _ | .evMaskAddQ .. | .evBroadcastLoad .. | .e5InsertLoad .. | .e5Load .. | .e5Broadcast .. | .vpcompressw .. => true
   | _ => false
 
 /-- `r11`, if the wipe stores it. -/

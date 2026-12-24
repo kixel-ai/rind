@@ -229,15 +229,16 @@ theorem split_tail_spec {N L : Usize} (message : Slice U8) (hN : 0 < N.val)
 /-- What a hash does after `split_tail`: compresses the whole blocks, if any,
 then the rest with its padding. -/
 theorem compress_tail_spec {S : Type} {N L : Usize} (F : S → Slice U8 → Result S)
-    (R : List U8 → S → Prop) (bound : Nat)
+    (R : List U8 → S → Prop) (bound slice : Nat)
     (hC : ∀ p s (b : Slice U8), R p s → b.length % N.val = 0 → p.length + b.length ≤ bound →
-      F s b ⦃ s' => R (p ++ b.val) s' ⦄)
+      b.length ≤ slice → F s b ⦃ s' => R (p ++ b.val) s' ⦄)
     (p : List U8) (message blocks rest : Slice U8) (length : Std.Array U8 L) (state : S)
     (hR : R p state) (hN : 0 < N.val) (hN2 : 2 * N.val ≤ Usize.max) (hL : L.val + 1 ≤ N.val)
     (hsplit : blocks.length % N.val = 0 ∧ blocks.val ++ rest.val = message.val ∧
       rest.length + 1 + L.val ≤ 2 * N.val ∧
       padZeros N L rest.length = padZeros N L message.length)
-    (hb : p.length + message.length + 1 + L.val + padZeros N L message.length ≤ bound) :
+    (hb : p.length + message.length + 1 + L.val + padZeros N L message.length ≤ bound)
+    (hNs : 3 * N.val ≤ slice) (hms : message.length ≤ slice) :
     (do
       let b ← core.slice.Slice.is_empty blocks
       let state1 ← if b then ok state else F state blocks
@@ -257,12 +258,12 @@ theorem compress_tail_spec {S : Type} {N L : Usize} (F : S → Slice U8 → Resu
       have : blocks.val = [] := by
         rw [b_post] at hb0; exact List.eq_nil_of_length_eq_zero hb0
       simp only [this, List.append_nil, WP.spec_ok, hR]
-    · exact hC _ _ _ hR hbl (by omega)
+    · exact hC _ _ _ hR hbl (by omega) (by omega)
   · intro s1 hs1R
     step with pad_spec rest length hN hN2 hL hrl as ⟨s, _, hs⟩
     have hsl : s.length = rest.length + 1 + L.val + padZeros N.val L.val rest.length := by
       simp only [Slice.length] at *; rw [hs]; simp; omega
-    apply WP.spec_mono (hC _ _ _ hs1R ?_ ?_)
+    apply WP.spec_mono (hC _ _ _ hs1R ?_ ?_ ?_)
     · intro s' h
       rw [hs, hpz] at h
       simp only [List.append_assoc] at h ⊢
@@ -272,6 +273,9 @@ theorem compress_tail_spec {S : Type} {N L : Usize} (F : S → Slice U8 → Resu
     · have h3 := hsl
       simp only [List.length_append, Slice.length] at *
       omega
+    · have := padZeros_lt N.val L.val rest.length (by omega)
+      rw [hsl]
+      omega
 
 /-- `bw` holds the input `p` that `s` has not absorbed, by `R`, up to a block. -/
 def Buffered {N : Usize} {S : Type} (R : List U8 → S → Prop) (p : List U8)
@@ -279,18 +283,20 @@ def Buffered {N : Usize} {S : Type} (R : List U8 → S → Prop) (p : List U8)
   bw.used.val ≤ N.val ∧ ∃ q, R q s ∧ q ++ bw.buffer.val.take bw.used.val = p
 
 theorem complete_blocks_spec {S : Type} {N : Usize}
-    (inst : low.generic.blockwise.UpdateBlocks S) (R : List U8 → S → Prop) (bound : Nat)
+    (inst : low.generic.blockwise.UpdateBlocks S) (R : List U8 → S → Prop) (bound slice : Nat)
     (hC : ∀ p s (b : Slice U8), R p s → b.length % N.val = 0 → p.length + b.length ≤ bound →
-      inst.update_blocks s b ⦃ s' => R (p ++ b.val) s' ⦄)
+      b.length ≤ slice → inst.update_blocks s b ⦃ s' => R (p ++ b.val) s' ⦄)
     (p : List U8) (bw : low.generic.blockwise.Blockwise N) (bytes : Slice U8) (state : S)
     (hB : Buffered R p bw state) (hN : 0 < N.val)
-    (hlong : N.val - bw.used.val < bytes.length) (hb : p.length + bytes.length ≤ bound) :
+    (hlong : N.val - bw.used.val < bytes.length) (hb : p.length + bytes.length ≤ bound)
+    (hNs : N.val ≤ slice) (hbs : bytes.length ≤ slice) :
     low.generic.blockwise.Blockwise.complete_blocks inst bw bytes state ⦃ bw' s' =>
       Buffered R (p ++ bytes.val) bw' s' ⦄ := by
   obtain ⟨hu, q, hq, hqp⟩ := hB
   unfold low.generic.blockwise.Blockwise.complete_blocks
   apply WP.spec_bind (Pₘ := fun (r : Std.Array U8 N × Slice U8 × S) =>
-    ∃ q', R q' r.2.2 ∧ q' ++ r.2.1.val = p ++ bytes.val ∧ 0 < r.2.1.length)
+    ∃ q', R q' r.2.2 ∧ q' ++ r.2.1.val = p ++ bytes.val ∧ 0 < r.2.1.length ∧
+      r.2.1.length ≤ bytes.length)
   · split
     · rename_i hpos
       have hbl : bw.buffer.val.length = N.val := by simp
@@ -310,20 +316,23 @@ theorem complete_blocks_spec {S : Type} {N : Usize}
       · have hp : p.length = q.length + bw.used.val := by rw [← hqp]; simp; omega
         simp only [Slice.length] at hb hlong ⊢
         rw [hs2]; omega
-      · refine ⟨q ++ s2.val, state2_post, ?_, ?_⟩
+      · refine ⟨q ++ s2.val, state2_post, ?_, ?_, ?_⟩
         · rw [h2, head_post3, head_post2, ← hqp]
           simp only [List.append_assoc]
           rw [List.take_append_drop]
         · have := head_post1
           simp only [Slice.length] at this hlong ⊢
           omega
+        · have := head_post1
+          simp only [Slice.length] at this hlong ⊢
+          omega
     · rename_i hpos
       have h0 : bw.used.val = 0 := by scalar_tac
       simp only [WP.spec_ok]
-      refine ⟨q, hq, ?_, by omega⟩
+      refine ⟨q, hq, ?_, by omega, le_refl _⟩
       rw [← hqp, h0]; simp
-  · rintro ⟨a, bytes1, state1⟩ ⟨q', hq', hqb, hpos⟩
-    simp only at hq' hqb hpos
+  · rintro ⟨a, bytes1, state1⟩ ⟨q', hq', hqb, hpos, hle⟩
+    simp only at hq' hqb hpos hle
     have hl1 : bytes1.len.val = bytes1.length := by simp [Slice.len, Slice.length]
     have hdm := Nat.div_mul_le_self (bytes1.length - 1) N.val
     have hmod := Nat.mod_add_div' (bytes1.length - 1) N.val
@@ -339,6 +348,10 @@ theorem complete_blocks_spec {S : Type} {N : Usize}
         simp only [this, List.append_nil, WP.spec_ok, hq']
       · apply hC _ _ _ hq'
         · rw [whole_post, i3_post]; exact Nat.mul_mod_left _ _
+        · have := whole_post
+          rw [this, i3_post, i2_post, i1_post, hl1]
+          simp only [Slice.length] at *
+          omega
         · have := whole_post
           rw [this, i3_post, i2_post, i1_post, hl1]
           simp only [Slice.length] at *
@@ -483,11 +496,12 @@ theorem copy_lanes_spec (N : Usize) (dst src : Slice U8) (hl : dst.length = src.
     exact hp4
 
 theorem update_spec {S : Type} {N : Usize}
-    (inst : low.generic.blockwise.UpdateBlocks S) (R : List U8 → S → Prop) (bound : Nat)
+    (inst : low.generic.blockwise.UpdateBlocks S) (R : List U8 → S → Prop) (bound slice : Nat)
     (hC : ∀ p s (b : Slice U8), R p s → b.length % N.val = 0 → p.length + b.length ≤ bound →
-      inst.update_blocks s b ⦃ s' => R (p ++ b.val) s' ⦄)
+      b.length ≤ slice → inst.update_blocks s b ⦃ s' => R (p ++ b.val) s' ⦄)
     (p : List U8) (bw : low.generic.blockwise.Blockwise N) (bytes : Slice U8) (state : S)
-    (hB : Buffered R p bw state) (hN : 0 < N.val) (hb : p.length + bytes.length ≤ bound) :
+    (hB : Buffered R p bw state) (hN : 0 < N.val) (hb : p.length + bytes.length ≤ bound)
+    (hNs : N.val ≤ slice) (hbs : bytes.length ≤ slice) :
     low.generic.blockwise.Blockwise.update inst bw bytes state ⦃ bw' s' =>
       Buffered R (p ++ bytes.val) bw' s' ⦄ := by
   have hB' := hB
@@ -497,8 +511,8 @@ theorem update_spec {S : Type} {N : Usize}
   unfold low.generic.blockwise.Blockwise.update
   step*
   case h2 =>
-    exact complete_blocks_spec inst R bound hC p bw bytes state hB hN
-      (by simp only [UScalar.le_equiv] at *; omega) hb
+    exact complete_blocks_spec inst R bound slice hC p bw bytes state hB hN
+      (by simp only [UScalar.le_equiv] at *; omega) hb hNs hbs
   · step with copy_lanes_spec N s bytes (by simp only [Slice.length] at *; scalar_tac)
       (by simp only [Slice.length] at *; scalar_tac) as ⟨s1, hs1⟩
     refine ⟨by scalar_tac, q, hq, ?_⟩
@@ -552,6 +566,7 @@ function, does. -/
 def Compresses {n : Usize} (compress : List (BitVec 32) → List Byte → List (BitVec 32))
     (f : Std.Array U32 n → Slice U8 → Result (Std.Array U32 n)) : Prop :=
   ∀ h (b : Slice U8), b.length % 64 = 0 →
+    -- armv7: b.length < 2 ^ 32 →
     f h b ⦃ h' => words h'.val = (rind.spec.blocks 64 (bv b.val)).foldl compress (words h.val) ⦄
 
 /-- Hash value `h` has absorbed `p`, whole blocks from `h0` by `compress`. -/

@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Write the 32-bit-limb copy of a portable Montgomery proof.
+
+Usage: admin/limb32-proof <source> <dest>
+
+`low::generic::mont` is one Rust file compiled twice, over 64-bit limbs in
+`limb64` and 32-bit ones in `limb32`, and Aeneas translates both to the same
+Lean but for the widths. `proofs/Rind/Portable/{Mont,RsaMont}.lean` prove the
+64-bit copy, and `admin/prove` writes the MCU's proofs of the 32-bit copy from
+them with this script: each limb `U64` becomes `U32` and each double limb
+`U128` a `U64`, the radix `2^64` becomes `2^32`, and so its exponents `64`
+and `128` become `32` and `64` (and a top bit's shift `63` becomes `31`).
+
+A source marks what the rest of its line does not carry over:
+
+- `-- limb32: <line>` replaces the next line with `<line>`, as written;
+- `-- limb32+ <line>` inserts `<line>`, as written;
+- `-- BEGIN limb64` through `-- END limb64` hold lines only the 64-bit proof
+  takes;
+- `-- BEGIN block` through `-- END block` hold `mul_add2`'s block, `BLOCK`
+  limbs, four at 64 bits and eight at 32, so a `4` there becomes `8`, and
+  its bits, `64 * 4`, stay `256`.
+
+Each marker is a comment, so the 64-bit proof reads none of them. It fails
+if a marker is left open, or a line still names a 64-bit limb routine.
+"""
+
+import re
+import sys
+
+TYPES = {"U128": "U64", "u128": "u64", "U64": "U32", "u64": "u32"}
+# A type may end a name, as in `CopyU64` or `opaque_u64`.
+TYPES_RE = re.compile(r"(U128|u128|U64|u64)(?![0-9])")
+BITS = {"128": "64", "64": "32", "63": "31"}
+BITS_RE = re.compile(r"(?<![\w.])(128|64|63)(?!\w)")
+# 64-bit names, each followed by its 32-bit one: the copy's namespace and
+# imports, the routines it proves, and the lemmas over `List U64` it uses,
+# which `Rind.Mcu.Limbs` states over `List U32`.
+NAMES = [
+    (r"\bRind\.Portable\.Bignum\b", "Rind.Mcu.Limbs"),
+    (r"\bRind\.Portable\.", "Rind.Mcu."),
+    (r"\brind\.portable\b", "rind.mcu"),
+    (r"\blimb64\b", "limb32"),
+    (r"\bwordsNat", "words32Nat"),
+    (r"\bsub_chain_step\b", "sub_chain_step32"),
+    (r"\bfrom_u128_", "from_wide_"),
+]
+
+
+def convert(line, block):
+    for pattern, repl in NAMES:
+        line = re.sub(pattern, repl, line)
+    line = TYPES_RE.sub(lambda m: TYPES[m[1]], line)
+    line = BITS_RE.sub(lambda m: BITS[m[1]], line)
+    if block:
+        # `2 ^ 256`, a block's radix, is `2^(64 * 4)` and `2^(32 * 8)`.
+        line = re.sub(r"(?<![\w.])4(?!\w)", "8", line)
+    return line
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__.strip().splitlines()[2])
+    src, dest = sys.argv[1:]
+    out, block, skip, replace = [], False, False, None
+    with open(src) as f:
+        lines = f.read().splitlines()
+    for n, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if stripped == "-- BEGIN limb64":
+            if skip:
+                sys.exit(f"{src}:{n}: nested -- BEGIN limb64")
+            skip = True
+        elif stripped == "-- END limb64":
+            if not skip:
+                sys.exit(f"{src}:{n}: -- END limb64 without BEGIN")
+            skip = False
+        elif stripped == "-- BEGIN block":
+            block = True
+        elif stripped == "-- END block":
+            block = False
+        elif skip:
+            continue
+        elif stripped.startswith("-- limb32: "):
+            if replace is not None:
+                sys.exit(f"{src}:{n}: two -- limb32: lines in a row")
+            replace = line[: len(line) - len(line.lstrip())] + stripped[len("-- limb32: "):]
+        elif stripped.startswith("-- limb32+ "):
+            out.append(line[: len(line) - len(line.lstrip())] + stripped[len("-- limb32+ "):])
+        elif replace is not None:
+            out.append(replace)
+            replace = None
+        else:
+            out.append(convert(line, block))
+    if skip or block or replace is not None:
+        sys.exit(f"{src}: a marker is left open at its end")
+    for n, line in enumerate(out, 1):
+        if "limb64" in line:
+            sys.exit(f"{dest}:{n}: still names limb64")
+    with open(dest, "w") as f:
+        f.write("\n".join(out) + "\n")
+
+
+main()

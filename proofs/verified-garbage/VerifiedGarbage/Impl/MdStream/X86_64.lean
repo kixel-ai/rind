@@ -146,8 +146,8 @@ def fill : Prog isa :=
   (.seq (.ite .b (.block [.mov .rax (.reg .r12)]) (.block []))
   (.seq (.block [.alu .sub .r12 (.reg .rax)])
   (.seq (copy P)
-  (.seq (.block [.mov32 .r14 (.imm 0), .alu .cmp .r13 (.imm (BitVec.ofNat 32 P.B))])
-    (.ite .e (.block [.mov .rsi (.reg .rbx), .alu .add .rsi (.imm (BitVec.ofNat 32 P.N)), .mov32 .r13 (.imm 0),
+  (.seq (.block [.alu32 .xor .r14 (.reg .r14), .alu .cmp .r13 (.imm (BitVec.ofNat 32 P.B))])
+    (.ite .e (.block [.mov .rsi (.reg .rbx), .alu .add .rsi (.imm (BitVec.ofNat 32 P.N)), .alu32 .xor .r13 (.reg .r13),
         .mov32 .r14 (.imm 1)]) (.block []))))))
 
 /-- The first half of an iteration: the next block, if any, is ready at `rsi`
@@ -226,7 +226,7 @@ def bytePad : Prog isa :=
   .seq (.block (clamp P 1 ++ [.store8 (bufByte P) .r9, .alu .add .r13 (.imm 1),
     .mov32 .rax (.imm (BitVec.ofNat 32 P.B)), .alu .test .r14 (.reg .r14)]))
   (.seq (.ite .e (.block [.mov32 .rax (.imm (BitVec.ofNat 32 (P.B - P.L)))]) (.block []))
-  (.seq (.block [.mov32 .r9 (.imm 0), .alu .sub .rax (.reg .r13)])
+  (.seq (.block [.alu32 .xor .r9 (.reg .r9), .alu .sub .rax (.reg .r13)])
   (.seq (zero P)
   (.seq (.block [.alu .test .r14 (.reg .r14)])
     (.ite .e (.block P.len) (.block []))))))
@@ -240,7 +240,7 @@ def finalizePad : Prog isa :=
 def finalizeBody (name : String) (code : Prog isa) : Prog isa :=
   .seq (finalizePad P)
   (.seq (compressAt name code)
-    (.block [.mov32 .r13 (.imm 0), .mov32 .r9 (.imm 0), .alu .sub .r14 (.imm 1)]))
+    (.block [.alu32 .xor .r13 (.reg .r13), .alu32 .xor .r9 (.reg .r9), .alu .sub .r14 (.imm 1)]))
 
 /-- Save registers, set the `0x80` byte to append and choose the number of blocks. -/
 def finalizeStart : Prog isa :=
@@ -248,7 +248,7 @@ def finalizeStart : Prog isa :=
       .mov .r12 (.reg .rsi), .mov .r13 (.reg .rsi), .alu .and .r13 (.imm (BitVec.ofNat 32 (P.B - 1))),
       .mov32 .r9 (.imm 0x80),
       -- Two blocks if the `0x80` byte leaves fewer than `L` bytes for the length.
-      .mov32 .r14 (.imm 0), .alu .cmp .r13 (.imm (BitVec.ofNat 32 (P.B - P.L)))]))
+      .alu32 .xor .r14 (.reg .r14), .alu .cmp .r13 (.imm (BitVec.ofNat 32 (P.B - P.L)))]))
     (.ite .ae (.block [.mov32 .r14 (.imm 1)]) (.block []))
 
 def finalize (name : String) (code : Prog isa) : Prog isa :=

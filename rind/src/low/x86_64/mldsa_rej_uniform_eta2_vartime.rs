@@ -97,6 +97,7 @@ pub(crate) fn mldsa_rej_uniform_eta2_vartime(
         Q!("    vpsubb          " "ymm1, ymm0, ymm5"),
         Q!("    vpsubb          " "ymm0, ymm4, ymm0"),
         Q!("    vpmovmskb       " "r8d, ymm1"),
+        Public!("r8"),
         Q!("    vextracti128    " "xmm8, ymm0, 0x0"),
         Q!("    movzx           " "r10d, r8b"),
         Q!("    vmovq           " "xmm9, [rdx + 8 * r10]"),
@@ -166,6 +167,7 @@ pub(crate) fn mldsa_rej_uniform_eta2_vartime(
         Q!("    mov             " "r10d, r11d"),
         Q!("    and             " "r10d, 0xf"),
         Q!("    cmp             " "r10d, 0xf"),
+        Public!(carry),
         Q!("    jae             " Label!("Lmldsa_rej_uniform_eta2_x86_high_nibble", 5, After)),
         Q!("    mov             " "r11d, r10d"),
         Q!("    imul            " "r11d, r11d, 0xcd"),
@@ -184,6 +186,7 @@ pub(crate) fn mldsa_rej_uniform_eta2_vartime(
         Q!("    shr             " "r11d, 0x4"),
         Q!("    and             " "r11d, 0xf"),
         Q!("    cmp             " "r11d, 0xf"),
+        Public!(carry),
         Q!("    jae             " Label!("Lmldsa_rej_uniform_eta2_x86_scalar", 3, Before)),
         Q!("    mov             " "r10d, r11d"),
         Q!("    imul            " "r10d, r10d, 0xcd"),
@@ -230,7 +233,7 @@ pub(crate) fn mldsa_rej_uniform_eta2_vartime(
     ret
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

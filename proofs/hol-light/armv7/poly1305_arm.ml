@@ -714,11 +714,11 @@ let poly1305_test count entry taken fall dest =
      (\\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\\
           read PC s = word(pc+%d) /\\ read R2 s = inp /\\ read R3 s = word n /\\ read events s = e)
      (\\s. read PC s = word(pc+(if %d<n then %d else %d)) /\\ %s
-           read events s = CONS (EventJump (word(pc+%d),word(pc+(if %d<n then %d else %d)))) e)
+           read events s = CONS (EventJump (word(pc+%d),word(pc+(if %d<n then %d else %d)),~(%d<n))) e)
      (MAYCHANGE [PC%s] ,, MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])"
      entry count dest taken
      (if sets_r1 then Printf.sprintf "(%d<n ==> read R1 s = word_add inp (word 32)) /\\" count else "")
-     (entry+4) count fall taken (if sets_r1 then ";R1" else "")),
+     (entry+4) count fall taken count (if sets_r1 then ";R1" else "")),
    REWRITE_TAC[SOME_FLAGS; fst POLY1305_ARM_EXEC] THEN REPEAT STRIP_TAC THEN
    ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC POLY1305_ARM_EXEC [1] THEN
    let threshold = mk_small_numeral count in
@@ -732,7 +732,7 @@ let poly1305_test count entry taken fall dest =
    ASM_CASES_TAC (mk_binary "<" (threshold,`n:num`)) THENL
     [AARCH32_STEPS_TAC POLY1305_ARM_EXEC (if sets_r1 then [2;3] else [2]);
      AARCH32_STEPS_TAC POLY1305_ARM_EXEC [2]] THEN
-   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN TRY (CONV_TAC WORD_RULE));;
+   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[GSYM NOT_LT] THEN TRY (CONV_TAC WORD_RULE));;
 
 let POLY1305_TEST64 = poly1305_test 64 0xd4 0x2fc 0xdc 0xe0;;
 let POLY1305_TEST32 = poly1305_test 32 0x2fc 0x41c 0x304 0x304;;
@@ -754,8 +754,8 @@ let POLY1305_BLOCKS_TAIL_SAFE = prove
     ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN RULE_ASSUM_TAC(REWRITE_RULE[aarch32_nowrap]) THEN
                     REWRITE_TAC[aarch32_nowrap] THEN ASM_ARITH_TAC; ALL_TAC] THEN
     DISCH_THEN(X_CHOOSE_THEN `body:aarch32_uarch_event list` (LABEL_TAC "body")) THEN
-    EXISTS_TAC `APPEND body [EventJump(word(pc+0x300),word(pc+0x304))]:aarch32_uarch_event list`;
-    EXISTS_TAC `[EventJump(word(pc+0x300),word(pc+0x41c))]:aarch32_uarch_event list`] THEN
+    EXISTS_TAC `APPEND body [EventJump(word(pc+0x300),word(pc+0x304),F)]:aarch32_uarch_event list`;
+    EXISTS_TAC `[EventJump(word(pc+0x300),word(pc+0x41c),T)]:aarch32_uarch_event list`] THEN
   GEN_TAC THEN REWRITE_TAC[SOME_FLAGS; fst POLY1305_ARM_EXEC] THEN ENSURES_INIT_TAC "s0" THEN
   MP_TAC(SPECL [`pc:num`;`inp:int32`;`n:num`;`e:aarch32_uarch_event list`] POLY1305_TEST32) THEN
   ASM_REWRITE_TAC[SOME_FLAGS; fst POLY1305_ARM_EXEC] THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s1" THENL
@@ -833,11 +833,11 @@ let POLY1305_BLOCKS_GROUPS_SAFE = prove
         MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
   REPEAT GEN_TAC THEN DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN
   ASM_CASES_TAC `k=0` THENL
-   [EXISTS_TAC `[EventJump(word(pc+0xd8),word(pc+0x2fc))]:aarch32_uarch_event list`;
+   [EXISTS_TAC `[EventJump(word(pc+0xd8),word(pc+0x2fc),T)]:aarch32_uarch_event list`;
     MP_TAC(SPECL [`k:num`;`pc:num`;`stk:int32`;`inp:int32`;`t:num`] POLY1305_BLOCKS64_LOOP_SAFE) THEN
     ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
     DISCH_THEN(X_CHOOSE_THEN `looptrace:aarch32_uarch_event list` (LABEL_TAC "loop")) THEN
-    EXISTS_TAC `APPEND looptrace [EventJump(word(pc+0xd8),word(pc+0xdc))]:aarch32_uarch_event list`] THEN
+    EXISTS_TAC `APPEND looptrace [EventJump(word(pc+0xd8),word(pc+0xdc),F)]:aarch32_uarch_event list`] THEN
   SUBGOAL_THEN `(64 < 64*k+t) <=> ~(k=0)` ASSUME_TAC THENL
    [ASM_ARITH_TAC; ALL_TAC; ASM_ARITH_TAC; ALL_TAC] THEN
   GEN_TAC THEN REWRITE_TAC[SOME_FLAGS; fst POLY1305_ARM_EXEC] THEN ENSURES_INIT_TAC "s0" THEN

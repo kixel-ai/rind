@@ -9,7 +9,7 @@ use rind::ecdsa::{KeyPair as EcdsaKeyPair, SigningAlgorithm as EcdsaSigningAlgor
 use rind::ed25519::KeyPair as Ed25519KeyPair;
 use rind::ml_dsa::{KeyPair as MlDsaKeyPair, ParameterSet};
 use rind::rsa::{KeyPair as RsaKeyPair, SigningAlgorithm as RsaSigningAlgorithm};
-use rind::{ecdsa, rsa};
+use rind::{Boxed, ecdsa, rsa};
 use rustls::SignatureScheme;
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, SubjectPublicKeyInfoDer};
 use rustls::sign::{self, SigningKey};
@@ -103,7 +103,10 @@ fn unsupported(der: &PrivateKeyDer<'_>, reason: &str) -> rustls::Error {
 }
 
 /// Wraps an ML-DSA key with its parameter set's one scheme.
-fn ml_dsa<P: ParameterSet>(key: MlDsaKeyPair<P>, scheme: SignatureScheme) -> Arc<dyn SigningKey> {
+fn ml_dsa<P: ParameterSet>(
+    key: Boxed<MlDsaKeyPair<P>>,
+    scheme: SignatureScheme,
+) -> Arc<dyn SigningKey> {
     Arc::new(MlDsa {
         key: Arc::new(key),
         scheme,
@@ -150,7 +153,7 @@ const RSA_SCHEMES: [(SignatureScheme, &RsaSigningAlgorithm); 6] = [
 /// rustls's providers make this `pub` for their test suite, outside their
 /// stable API, so this one does too.
 #[doc(hidden)]
-pub struct RsaSigningKey(Arc<RsaKeyPair>);
+pub struct RsaSigningKey(Arc<Boxed<RsaKeyPair>>);
 
 impl RsaSigningKey {
     /// Makes a new `RsaSigningKey` from a DER encoding, in either PKCS#1 or
@@ -162,14 +165,14 @@ impl RsaSigningKey {
             _ => return Err(unsupported(der, "not an RSA key encoding")),
         };
         match key {
-            Ok(key) => Self::checked(der, key),
+            Ok(key) => Self::checked(der, Boxed::new(key)),
             Err(err) => Err(unsupported(der, &format!("as RSA: {err}"))),
         }
     }
 
     // rind loads a 2047-bit modulus, which aws-lc, whose provider this
     // mirrors, refuses.
-    fn checked(der: &PrivateKeyDer<'_>, key: RsaKeyPair) -> Result<Self, rustls::Error> {
+    fn checked(der: &PrivateKeyDer<'_>, key: Boxed<RsaKeyPair>) -> Result<Self, rustls::Error> {
         if key.public_key().modulus_bits() < 2048 {
             return Err(unsupported(der, "as RSA: TooSmall"));
         }
@@ -210,7 +213,7 @@ impl fmt::Debug for RsaSigningKey {
 }
 
 struct RsaSigner {
-    key: Arc<RsaKeyPair>,
+    key: Arc<Boxed<RsaKeyPair>>,
     scheme: SignatureScheme,
     padding: &'static RsaSigningAlgorithm,
 }
@@ -341,7 +344,7 @@ impl fmt::Debug for Ed25519 {
 
 /// An ML-DSA key, which signs only with its parameter set's scheme.
 struct MlDsa<P: ParameterSet> {
-    key: Arc<MlDsaKeyPair<P>>,
+    key: Arc<Boxed<MlDsaKeyPair<P>>>,
     scheme: SignatureScheme,
 }
 
@@ -542,9 +545,9 @@ mod tests {
 
     #[test]
     fn test_rsa_signing_key() {
-        let signing_key = Arc::new(
+        let signing_key = Arc::new(Boxed::new(
             RsaKeyPair::from_pkcs1(include_bytes!("../../rind/src/high/rsa/rsa2048.der")).unwrap(),
-        );
+        ));
         let rsa = RsaSigningKey(signing_key.clone());
         println!("{:?}", rsa);
         assert_eq!(rsa.algorithm(), rustls::SignatureAlgorithm::RSA);

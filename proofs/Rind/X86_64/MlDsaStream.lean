@@ -11,7 +11,7 @@ state. The list of updates has no length bound, even in bytes. Only each
 individual slice has to fit in a usize.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.x86_64.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaStream
 
@@ -67,16 +67,15 @@ theorem representative {T : Type} (h : RunsSha3) (mk : mid.mldsa.MuHasher → T)
     (tr : Std.Array U8 64#usize) (ctx : Slice U8) (chunks : List (Slice U8)) (hc : ctx.length ≤ 255) :
     ∃ a t μ M', mid.mldsa.MuHasher.new tr ctx = ok (.Ok a) ∧
       chunks.foldlM update (mk a) = ok (mk t) ∧ mid.mldsa.MuHasher.finish t = ok μ ∧
-      formatMessage (bv ctx.val) (message chunks) = some M' ∧ bv μ.val = messageRep (bv tr.val) M' := by
+      formatPure (bv ctx.val) (message chunks) = some M' ∧ bv μ.val = messageRep (bv tr.val) M' := by
   obtain ⟨r, hr, hyes, -⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
   obtain ⟨a, rfl, ha⟩ := hyes hc
   obtain ⟨_, he, t, rfl, ht⟩ := eq_ok_of_spec (updates h mk update hu chunks a _ ha)
   obtain ⟨μ, hf, hμ⟩ := eq_ok_of_spec (finish_spec h t _ ht)
   refine ⟨a, t, μ, integerToBytes 0 1 ++ integerToBytes ctx.length 1 ++ bv ctx.val ++ message chunks,
     hr, he, hf, ?_, ?_⟩
-  · rw [formatMessage, ite_eq_right (by rw [MlDsaApi.bv_length]; exact Nat.not_lt.mpr hc),
-      MlDsaApi.bv_length]
-  · rw [hμ, messageRep, H, vgSha3.shake256_eq_vg]
+  · simp [formatPure, MlDsaApi.bv_length, hc, integerToBytes, List.range_succ]
+  · rw [hμ, messageRep, H]
     simp only [List.append_assoc]
 
 variable (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
@@ -102,16 +101,31 @@ def verify (sig : Slice U8) : Result (core.result.Result Unit error.Error) := do
     let t' ← chunks.foldlM (Verifier.update P) t
     Verifier.verify P t' sig
 
+private theorem hasher_wrong_length (h : RunsSha3) (hc : 255 < ctx.length) (tr : Std.Array U8 64#usize) :
+    mid.mldsa.MuHasher.new tr ctx = ok (.Err .WrongLength) := by
+  obtain ⟨r, hr, -, hno⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
+  exact hr.trans (congrArg ok (hno hc))
+
+/-- The verifier refuses an overlong context, whatever the key. -/
+theorem verifier_wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
+    PublicKey.verifier P key ctx = ok (.Err .WrongLength) := by
+  simp [PublicKey.verifier, mid.mldsa.PublicKey.hasher, hasher_wrong_length ctx h hc,
+    core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 /-- Both constructors refuse overlong contexts, before taking any updates. -/
 theorem wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
     KeyPair.signer P kp ctx = ok (.Err .WrongLength) ∧
     PublicKey.verifier P key ctx = ok (.Err .WrongLength) := by
-  have he (tr : Std.Array U8 64#usize) : mid.mldsa.MuHasher.new tr ctx = ok (.Err .WrongLength) := by
-    obtain ⟨r, hr, -, hno⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
-    exact hr.trans (congrArg ok (hno hc))
-  simp [KeyPair.signer, PublicKey.verifier, mid.mldsa.PublicKey.hasher, he,
+  refine ⟨?_, verifier_wrong_length P key ctx h hc⟩
+  simp [KeyPair.signer, mid.mldsa.PublicKey.hasher, hasher_wrong_length ctx h hc,
     core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- So the stream refuses it before taking any chunk or the signature. -/
+theorem verify_wrong_length (sig : Slice U8) (h : RunsSha3) (hc : 255 < ctx.length) :
+    verify P key ctx chunks sig = ok (.Err .WrongLength) := by
+  simp [verify, verifier_wrong_length P key ctx h hc]
 
 private theorem propagate {α : Type} (x : Result (core.result.Result α error.Error))
     (k : core.result.Result α error.Error → Result (core.result.Result α error.Error))
@@ -123,7 +137,7 @@ draw, failures and possible divergence. -/
 theorem sign_mu (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     {p : Params} {b : Bounds} {seed : Option (List Byte)} {pk sk : List Byte}
     (hk : Valid kp p b seed pk sk) (hc : ctx.length ≤ 255) :
-    ∃ M', ∃ μ : Std.Array U8 64#usize, formatMessage (bv ctx.val) (message chunks) = some M' ∧
+    ∃ M', ∃ μ : Std.Array U8 64#usize, formatPure (bv ctx.val) (message chunks) = some M' ∧
       bv μ.val = messageRep (skTr sk) M' ∧
       sign P kp ctx chunks = mid.mldsa.KeyPair.sign_mu P.midmldsaParamsInst kp.pair μ := by
   obtain ⟨e, he⟩ := hent
@@ -141,7 +155,7 @@ Algorithm 8, including early refusals for malformed signatures. -/
 theorem verify_mu (sig : Slice U8) (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     (hI : IsImpl P.midmldsaParamsInst) (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hc : ctx.length ≤ 255) :
-    ∃ M', ∃ μ : Std.Array U8 64#usize, formatMessage (bv ctx.val) (message chunks) = some M' ∧
+    ∃ M', ∃ μ : Std.Array U8 64#usize, formatPure (bv ctx.val) (message chunks) = some M' ∧
       bv μ.val = messageRep (pkTr (bv key.bytes.val)) M' ∧
       verify P key ctx chunks sig =
         mid.mldsa.verify_internal P.midmldsaParamsInst key.bytes.to_slice key.key.expanded μ sig := by
@@ -158,7 +172,7 @@ theorem verify_mu (sig : Slice U8) (h : RunsSha3) (hent : ∃ e, low.entry.Entry
 /-- Uniqueness of the 64-byte representative. -/
 private theorem mu_eq (h : RunsSha3) (tr : Std.Array U8 64#usize) (msg : Slice U8)
     (M' : List Byte) (μ : Std.Array U8 64#usize)
-    (hm : formatMessage (bv ctx.val) (bv msg.val) = some M')
+    (hm : formatPure (bv ctx.val) (bv msg.val) = some M')
     (hμ : bv μ.val = messageRep (bv tr.val) M') : mid.mldsa.mu tr ctx msg = ok (.Ok μ) := by
   obtain ⟨r, hr, hyes, -⟩ := eq_ok_of_spec (mu_spec h tr ctx msg)
   obtain ⟨μ', rfl, hμ'⟩ := hyes M' hm

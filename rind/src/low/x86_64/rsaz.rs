@@ -14,11 +14,12 @@
 //! `bn_sqr8x_mont`. With them, s2n-bignum's Karatsuba routines are faster,
 //! as aws-lc's `mulx` ones are there.
 //!
-//! It is not formally verified: its correctness rests on its use in OpenSSL
-//! and aws-lc, and on rind's tests of it against the 4-bit window,
-//! Wycheproof, and aws-lc-rs. Each product is below `2m` given inputs below
-//! `2m`, since `4m` is below RSAZ's `R`, so it holds for any odd modulus
-//! below 2^1024, where aws-lc also asks for the top bit set.
+//! Lean proves the assembly for both products, scatter, gather and both
+//! conversions in `proofs/Rind/X86_64/Rsaz*Proof.lean`. `RsazExp.lean`
+//! proves their composition. Rind tests this path against the
+//! 4-bit window, Wycheproof and aws-lc-rs. Each product is below `2m` given
+//! inputs below `2m`, since `4m` is below RSAZ's `R` for any odd modulus
+//! below 2^1024. aws-lc also asks for the top bit set.
 
 use super::cpu::{HaveAvx2, HaveBmi2Adx};
 use crate::low;
@@ -72,12 +73,26 @@ type Red = [u64; 40];
 struct Table([u64; 32 * 18]);
 
 /// The exponentiation's working, laid out as aws-lc's `storage`: `mod_exp`
-/// places the modulus by where `red` falls against a page.
+/// uses the first slot for the modulus when it fits on one page.
 #[repr(C, align(64))]
 struct Storage {
-    red: [Red; 3],
+    r0: Red,
+    r1: Red,
+    r2: Red,
     rr: Red,
     table: Table,
+}
+
+// Aeneas can translate the exponentiation when this target-specific address
+// test stays behind one inlined helper. The check only chooses disjoint
+// scratch slots and never depends on secret values.
+#[inline(always)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "the masked address plus 320 is at most 4415"
+)]
+fn storage_crosses_page(storage: &Storage) -> bool {
+    (&raw const *storage as usize & 4095) + 320 > 4095
 }
 
 /// 1 and 2^80 in RSAZ's form: limb 2 is `2^58`, times `2^22`.
@@ -97,9 +112,7 @@ const fn limb(i: usize, v: u64) -> Red {
 
 #[expect(
     clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "an address masked to 12 bits plus 320 fits in usize; 3 <= i < 32 and j < 64; window's bit <= 1019 \
-              makes w < 16 = e.len(); and bignum_cmp_lt returns 0 or 1"
+    reason = "i <= 31, j doubles only below 32, bit decreases by 5 to 4, and bignum_cmp_lt returns 0 or 1"
 )]
 fn mod_exp(
     token: HaveAvx2,
@@ -111,13 +124,17 @@ fn mod_exp(
     n0: u64,
 ) {
     let mut storage = Storage {
-        red: [[0; 40]; 3],
+        r0: [0; 40],
+        r1: [0; 40],
+        r2: [0; 40],
         rr: [0; 40],
         table: Table([0; 32 * 18]),
     };
-    let crosses_page = (&raw const storage as usize & 4095) + 320 > 4095;
+    let crosses_page = storage_crosses_page(&storage);
     let Storage {
-        red: [r0, r1, r2],
+        r0,
+        r1,
+        r2,
         rr: r2_red,
         table,
     } = &mut storage;
@@ -151,13 +168,16 @@ fn mod_exp(
     // table[2^i] = table[2^(i-1)]^2.
     rsaz.sqr(result, base, 1);
     scatter(token, table, result, 2);
-    for i in [4, 8, 16] {
+    let mut j = 4;
+    while j < 32 {
         rsaz.sqr_by(result, 1);
-        scatter(token, table, result, i);
+        scatter(token, table, result, j);
+        j *= 2;
     }
     // Each odd entry is the even one before times the base, and then each
     // entry at twice it is its square.
-    for i in (3..32).step_by(2) {
+    let mut i = 3;
+    while i < 32 {
         gather(token, result, table, i - 1);
         rsaz.mul_by(result, base);
         scatter(token, table, result, i);
@@ -167,24 +187,21 @@ fn mod_exp(
             scatter(token, table, result, j);
             j *= 2;
         }
+        i += 2;
     }
 
-    // The exponent's bits from `bit`, through `bit + 4`, at public `bit`.
-    let window = |bit: usize| {
-        let (w, s) = (bit / 64, bit % 64);
-        let pair = u128::from(e[w]) | e.get(w + 1).map_or(0, |&above| u128::from(above) << 64);
-        (pair >> s) as u32 & 31
-    };
-
     // The top 5 bits, then each 5 below, then the last 4: 1024 bits.
-    gather(token, result, table, window(1019));
-    for bit in (4..=1014).rev().step_by(5) {
+    use super::mont_exp::bits;
+    let mut bit = 1019;
+    gather(token, result, table, bits(e, bit, 5) as u32);
+    while bit > 4 {
+        bit -= 5;
         rsaz.sqr_by(result, 5);
-        gather(token, base, table, window(bit));
+        gather(token, base, table, bits(e, bit, 5) as u32);
         rsaz.mul_by(result, base);
     }
     rsaz.sqr_by(result, 4);
-    gather(token, base, table, window(0) & 15);
+    gather(token, base, table, bits(e, 0, 4) as u32);
     rsaz.mul_by(result, base);
 
     // Out of Montgomery form, which leaves it at most `m`.
@@ -299,10 +316,12 @@ static SCATTER_PERMD: ScatterPermd = ScatterPermd(include!("aws_lc/rsaz-avx2.sca
 
 // The routines take the System V ABI on every OS, since their text is
 // aws-lc's ELF and Mach-O flavors, which read their arguments from its
-// registers.
+// registers. Give routines with aligned loops their own Mach-O section so
+// they keep the ELF entry alignment, which can exceed the loop alignment.
 
 macro_rules! rsaz_routine {
-    ($name:ident ($($arg:ident: $ty:ty),*) $(, $table:ident = $sym:ident)*) => {
+    ($(@apple($section:literal, $align:literal))? $name:ident ($($arg:ident: $ty:ty),*) $(, $table:ident = $sym:ident)*) => {
+        $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))])?
         #[unsafe(naked)]
         unsafe extern "sysv64" fn $name($($arg: $ty),*) {
             #[cfg(not(target_vendor = "apple"))]
@@ -313,6 +332,7 @@ macro_rules! rsaz_routine {
             );
             #[cfg(target_vendor = "apple")]
             core::arch::naked_asm!(
+                $($align,)?
                 include_str!(concat!("aws_lc/", stringify!($name), ".apple.s")),
                 $($table = sym $sym,)*
                 options(att_syntax)
@@ -321,11 +341,11 @@ macro_rules! rsaz_routine {
     };
 }
 
-rsaz_routine!(rsaz_1024_sqr_avx2(r: *mut u64, a: *const u64, m: *const u64, n0: u64, count: i32), and_mask = AND_MASK);
-rsaz_routine!(rsaz_1024_mul_avx2(r: *mut u64, a: *const u64, b: *const u64, m: *const u64, n0: u64), and_mask = AND_MASK);
+rsaz_routine!(@apple("__TEXT,__text_sqr_z", ".p2align 6") rsaz_1024_sqr_avx2(r: *mut u64, a: *const u64, m: *const u64, n0: u64, count: i32), and_mask = AND_MASK);
+rsaz_routine!(@apple("__TEXT,__text_mul_z", ".p2align 6") rsaz_1024_mul_avx2(r: *mut u64, a: *const u64, b: *const u64, m: *const u64, n0: u64), and_mask = AND_MASK);
 rsaz_routine!(rsaz_1024_norm2red_avx2(red: *mut u64, norm: *const u64));
 rsaz_routine!(rsaz_1024_red2norm_avx2(norm: *mut u64, red: *const u64));
-rsaz_routine!(rsaz_1024_scatter5_avx2(table: *mut u64, val: *const u64, i: u32), scatter_permd = SCATTER_PERMD);
+rsaz_routine!(@apple("__TEXT,__text_scatter5", ".p2align 5") rsaz_1024_scatter5_avx2(table: *mut u64, val: *const u64, i: u32), scatter_permd = SCATTER_PERMD);
 rsaz_routine!(rsaz_1024_gather5_avx2(val: *mut u64, table: *const u64, i: u32), scatter_permd = SCATTER_PERMD);
 
 #[cfg(test)]

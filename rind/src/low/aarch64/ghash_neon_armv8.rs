@@ -5,12 +5,11 @@
 //!
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`. It builds the
 //! 128-bit product from NEON's 8-bit polynomial multiplies, so its timing is
-//! independent of the key and data. `Rind/Aarch64/GhashNeonCt.lean` proves
-//! the branch and address trace of the emitted GHASH loop depends only on
-//! public arguments and machine addresses. Functional correctness rests
-//! on its use and testing in OpenSSL, BoringSSL, and aws-lc,
-//! and on rind's tests of it against PMULL, the portable model, Wycheproof,
-//! and aws-lc-rs.
+//! independent of the key and data. `Rind/Aarch64/GhashNeonInit.lean` and
+//! `GhashNeon.lean` prove that the emitted routines build the twisted key
+//! and compute SP 800-38D's GHASH. `GhashNeonCt.lean` proves that their
+//! branch and address traces depend only on public arguments and machine
+//! addresses.
 
 use crate::low;
 
@@ -28,7 +27,7 @@ impl NeonTable {
         let mut r = Self([0; 2]);
         // SAFETY: `r` is one `u128` of `Htable` and `h` two words. The
         // routine needs only NEON, which rind requires.
-        unsafe { asm_call!(unsafe extern "C" gcm_init_neon(&mut r, &h)) };
+        unsafe { init_asm(&mut r, &h) };
         r
     }
 
@@ -41,9 +40,7 @@ impl NeonTable {
         }
         // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
         // of 16, and `self` a twisted key.
-        unsafe {
-            asm_call!(unsafe extern "C" gcm_ghash_neon(xi, self, input.as_ptr().cast(), size_of_val(input)))
-        }
+        unsafe { ghash_asm(xi, self, input) }
     }
 }
 
@@ -53,7 +50,8 @@ impl Drop for NeonTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for NeonTable {}
+// SAFETY: integers only.
+unsafe impl low::generic::zeroise::Zeroable for NeonTable {}
 
 /// The masks the multiply splits its partial products with.
 #[repr(C, align(16))]
@@ -86,4 +84,22 @@ unsafe extern "C" fn gcm_ghash_neon(
         include_str!("aws_lc/gcm_ghash_neon.apple.s"),
         masks = sym MASKS,
     );
+}
+
+#[inline(always)]
+unsafe fn init_asm(out: &mut NeonTable, h: &[u64; 2]) {
+    // SAFETY: `out` and `h` have the layouts required by the imported routine.
+    unsafe { asm_call!(unsafe extern "C" gcm_init_neon(out, h)) }
+}
+
+/// # Safety
+///
+/// `input` must be non-empty: the routine loads its first block before it
+/// checks the length.
+#[inline(always)]
+unsafe fn ghash_asm(xi: &mut [u8; 16], table: &NeonTable, input: &[[u8; 16]]) {
+    // SAFETY: `input` is a non-empty whole-block slice and the routine permits in-place xi.
+    unsafe {
+        asm_call!(unsafe extern "C" gcm_ghash_neon(xi, table, input.as_ptr().cast(), size_of_val(input)))
+    }
 }

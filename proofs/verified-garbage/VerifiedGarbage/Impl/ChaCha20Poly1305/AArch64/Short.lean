@@ -60,9 +60,15 @@ def check (sve : Bool) : List Instr :=
 /-- The ChaCha20 state for counter 0, at `x21`. -/
 def initState0 : List Instr := (List.range 16).flatMap (stWAt 0)
 
+/-- `16 n` bytes from `p + b` set to `v`, by pairs where `stp` reaches. -/
+def fillAt (v : VReg) (p : Reg) (b n : Nat) : List Instr :=
+  let k := min (n / 2) ((1008 - b) / 32 + 1)
+  (List.range k).map (fun i => .stpq v v p (b + 32 * i)) ++
+    (List.range (n - 2 * k)).map fun i => .strq v p (b + 32 * k + 16 * i)
+
 /-- The kernel's output zeroed: `ctx[64, 384)`. -/
 def zero : List Instr :=
-  [.vop (.logic .eor .v0 .v0 .v0)] ++ (List.range 20).map fun i => .strq .v0 .x21 (64 + 16 * i)
+  [.vop (.logic .eor .v0 .v0 .v0)] ++ fillAt .v0 .x21 64 20
 
 /-- `x19`, `x20` and `x26` saved, and the kernel's arguments: the state
 (`x0`), the output (`x1`) and the buffer (`x3`, also in `x20`). -/

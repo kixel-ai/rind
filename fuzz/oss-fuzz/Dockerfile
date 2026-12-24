@@ -9,8 +9,8 @@ ENV RUSTUP_TOOLCHAIN=nightly-2026-01-20
 RUN rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component rust-src \
     && rustup default $RUSTUP_TOOLCHAIN \
     && cargo install cargo-fuzz --locked && rm -rf /rust/registry
-# jq, zip, and xxd for the seed corpora; aws-lc-sys, the differential oracle, builds C.
-RUN apt-get update && apt-get install -y --no-install-recommends jq zip cmake xxd
+# jq, zip, xxd, and zstd for the seed corpora; aws-lc-sys, the differential oracle, builds C.
+RUN apt-get update && apt-get install -y --no-install-recommends jq zip cmake xxd zstd
 RUN git clone --depth 1 https://github.com/kixel-ai/rind
 WORKDIR $SRC/rind
 COPY build.sh $SRC/

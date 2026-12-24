@@ -2,6 +2,7 @@ module
 public import Rind.Spec
 public import Proofs.Curve25519.X25519
 public import ForHumans.Specs.Representation.Array
+import Rind.X25519Ladder
 import all ForHumans.Specs.Representation.Array -- Reduce Array.asNat in asNat_eq_leNat.
 import all ForHumans.Specs.Constants -- Reduce curve25519.p when computing ZMod.val 9.
 @[expose] public section
@@ -10,8 +11,8 @@ open Aeneas Aeneas.Std
 /-!
 # Beneficial AI Foundation's curve25519-dalek specs, as rind's proofs read them
 
-What each target's restatement of Beneficial AI Foundation's (BAIF's)
-curve25519-dalek theorems and the proofs over it share: RFC 7748's X25519 as
+The bridge from Beneficial AI Foundation's (BAIF's) curve25519-dalek
+theorems to rind's agreement proofs uses RFC 7748's X25519 as
 BAIF's spec, `curve25519.X25519`, states it, read as a function of numbers the
 way `Rind.Spec`'s `rfcx25519` is, `dalekX25519`. Its byte encodings are BAIF's
 own, `curve25519.decodeLittleEndian` and `curve25519.encodeLittleEndian`, which
@@ -34,6 +35,7 @@ theorem dalekX25519_eq_rfcx25519 (k u : Nat) : dalekX25519 k u = rfcx25519 k u :
   simp only [curve25519.decodeScalar25519, curve25519.decodeUCoordinate_eq,
     curve25519.decodeLittleEndian_encodeLittleEndian, show (256 : Nat) ^ 32 = 2 ^ 256 from rfl,
     curve25519.clamp_mod_two_pow, curve25519.decodeU_mod_two_pow]
+  rw [rfcx25519_eq_ladder]
   rfl
 
 /-- BAIF's reading of a byte array is `leNat`'s. -/

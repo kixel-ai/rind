@@ -16,7 +16,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | A `&'static` algorithm, or an `hmac::Algorithm` or `hkdf::Algorithm` by value | always `&'static` |
 | A `&dyn SecureRandom` argument | none: rind draws through getrandom, from the system's random source by default (see [rand](#rand)) |
 | A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
-| An allocated `Document`, `Vec`, or `Box` output | an owned value of fixed capacity, such as `encoding::Pkcs8` |
+| An allocated `Document`, `Vec`, or `Box` output | an owned value of its own type, such as `encoding::Pkcs8` |
 | `error::Unspecified`, `error::KeyRejected` | `rind::Error`, by kind of call (see [error](#error)) |
 | One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
 | aws-lc-rs wipes keys and keyed state on drop; ring doesn't | rind wipes them too, always, and its `zeroize` feature marks each such type `zeroize::ZeroizeOnDrop` |
@@ -26,7 +26,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | aws-lc-rs | rind |
 |---|---|
 | `digest(alg, data)`, `Context::{new, update}`, `Digest`'s bytes | the same |
-| `Context::finish(self)` | `Context::finish(&mut self)`, which leaves the context fresh to hash another message; bind the context `mut` |
+| `Context::finish(self)` | the same. Use `finish_reset(&mut self)` to start another message with the same algorithm |
 | `SHA256`, `SHA384`, `SHA512`, `SHA512_256` | the same |
 | `SHA1_FOR_LEGACY_USE_ONLY` | `legacy::SHA1` |
 | MD5 (in neither) | `legacy::MD5`, for hashing only: no HMAC, key derivation, or signature takes it |
@@ -45,7 +45,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | `Key::generate(alg, rng)` | `rand::fill` a `tag_len()`-byte key, then `Key::new` |
 | `Key::algorithm()` | the same, as `&'static` |
 | `Context::{with_key, update}`, `sign`, `Tag` | the same |
-| `Context::sign(self)` | `Context::sign(&mut self)`, which leaves the context keyed to sign another message; bind the context `mut` |
+| `Context::sign(self)` | the same. Use `sign_reset(&mut self)` to start another message with the same key |
 | `verify(key, data, tag)` | the same, failing with `Error::BadSignature` |
 | `HMAC_SHA256`, `HMAC_SHA384`, `HMAC_SHA512` | the same |
 | `HMAC_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HMAC_SHA1` |
@@ -57,15 +57,15 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 
 | aws-lc-rs | rind |
 |---|---|
-| `Salt::new(HKDF_SHA256, salt)`, `extract(secret)` | `Salt::new(&HKDF_SHA256, salt)`, `extract(secret)?`, which never fails |
+| `Salt::new(HKDF_SHA256, salt)`, `extract(secret)` | `Salt::new(&HKDF_SHA256, salt)`, `extract(secret)` |
 | `Salt::none(alg)` | `Salt::new(&alg, &[])`, which extracts the same key as RFC 5869's absent salt |
 | `HKDF_SHA256`, `HKDF_SHA384`, `HKDF_SHA512` | the same |
 | `HKDF_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HKDF_SHA1` |
 | `Prk::new_less_safe(HKDF_SHA256, prk)` | `Prk::new(&HKDF_SHA256, prk)` |
-| `prk.expand(info, alg)?`, for a key | the same, which never fails |
+| `prk.expand(info, alg)?`, for a key | `prk.expand(info, alg)` returns the key directly |
 | `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs |
 | your own `KeyType` | none: it is sealed, for an `aead`, `aead::quic`, `hmac`, or `hkdf` algorithm |
-| `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `aead::Key::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` with `&HKDF_SHA256` |
+| `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `prk.expand(info, alg)` with the corresponding AEAD, QUIC, HMAC, or HKDF algorithm reference |
 | `Salt::from(okm)` | none |
 | `Salt::algorithm()`, `Okm::len()`, `Algorithm::hmac_algorithm()` | none |
 
@@ -81,6 +81,20 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 A `Secret` keys HMAC once, so deriving or verifying with several salts
 reuses it. `verify` refuses a stored value shorter than the HMAC output with
 `Error::WrongLength`, where ring and aws-lc-rs compare any prefix.
+
+## argon2
+
+In rind 0.7, replace `Params::new(memory_kib, passes, lanes)` with
+`Params::new(Config { memory_kib, passes, lanes })`. The constructor still validates
+the costs. With the same inputs and output length, derivation produces
+the same bytes.
+
+`Secret::derive` still accepts outputs of 4 bytes or more. `Secret::verify`
+returns `Error::WrongLength` for stored hashes shorter than 16 bytes.
+For stored hashes of 4 to 15 bytes, rehash the password after a successful
+login with the previous version or require a password reset. Use a fresh
+salt and store at least 16 bytes. Padding an existing hash cannot extend
+it because Argon2id uses the output length during derivation.
 
 ## aead
 
@@ -114,7 +128,7 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 
 | aws-lc-rs | rind |
 |---|---|
-| `HeaderProtectionKey::new(&alg, key)`, `HeaderProtectionKey::from(okm)` | the same |
+| `HeaderProtectionKey::new(&alg, key)`, `HeaderProtectionKey::from(okm)` | `HeaderProtectionKey::new(&alg, key)`, `prk.expand(info, &alg)` |
 | `new_mask(sample)?` | `mask(&sample)`, which takes a `[u8; SAMPLE_LEN]` and cannot fail |
 | `Sample`, `Algorithm::sample_len()` | `[u8; SAMPLE_LEN]`, `SAMPLE_LEN` |
 | `Algorithm::key_len()`, `AES_128`, `AES_256`, `CHACHA20` | the same |
@@ -149,7 +163,7 @@ protocols with their own integrity protection need. ring has none.
 | `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(&alg, point)?`, which decompresses a compressed or hybrid point, then `key.agree(peer.as_ref())`; `agree` alone takes an uncompressed point |
 | `ParsedPublicKey` of a `SubjectPublicKeyInfo` | `PublicKey::from_spki(&alg, der)?`, which also takes WebCrypto's `id-ecDH` |
 | `ParsedPublicKeyFormat` | none |
-| `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, X25519's 32 bytes, or X448's 56 bytes |
+| `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, or X25519's 32 bytes |
 | `X25519`, `ECDH_P256`, `ECDH_P384`, `ECDH_P521` | the same |
 | `PrivateKey::from_private_key(alg, bytes)` | `PrivateKey::from_scalar(&alg, bytes)` |
 | `PrivateKey::from_private_key_der(alg, der)` | `from_pkcs8(&alg, der)` or `from_sec1(&alg, der)`, whichever the caller holds |
@@ -166,10 +180,6 @@ bytes after it and curve parameters written out, and takes WebCrypto's
 `id-ecDH`, which aws-lc-rs refuses.
 X25519 keys load from and encode to PKCS#8 (RFC 8410), which aws-lc-rs's
 agreement keys refuse.
-For X448, which aws-lc-rs lacks, pass `&agreement::X448` to the same
-constructors. Scalars and peer keys are 56 bytes. PKCS#8 and SPKI use
-RFC 8410's id-X448 with absent parameters. For HPKE use
-`&hpke::DHKEM_X448_HKDF_SHA512` (KEM ID `0x0021`).
 
 ## kem
 
@@ -205,15 +215,17 @@ another, and a program links only the algorithms it names. A protocol that
 picks the algorithm at run time, as TLS and JWS do, holds an enum of the
 modules' public keys, as [rind-rustls](../../rind-rustls/src/verify.rs) does.
 A PKCS#8 private key of unknown type loads in one call, `rind::KeyPair::from_pkcs8`,
-an enum over the modules' key pairs.
+an enum over the modules' key pairs, which holds the large RSA and ML-DSA ones
+in a `rind::Boxed`: keep the `Boxed` and sign through it, since it wipes its
+key pair before freeing the heap block, which moving the key pair out would not.
 
 | aws-lc-rs | rind |
 |---|---|
 | `UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, bytes).verify(m, s)` | `ecdsa::PublicKey::new(&ecdsa::verify::P256_SHA256_ASN1, bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&ED25519, bytes).verify(m, s)` | `ed25519::PublicKey::new(bytes)?.verify(m, s)` |
-| `UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, der).verify(m, s)` | `rsa::PublicKey::new(der)?.verify(&rsa::verify::PKCS1_SHA256, m, s)` |
+| `UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, der).verify(m, s)` | `rsa::PublicKey::from_pkcs1(der)?.verify(&rsa::verify::PKCS1_SHA256, m, s)` |
 | `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(&[], m, s)` |
-| `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | the module's `PublicKey::new`, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
+| `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | `PublicKey::new` for raw keys, `rsa::PublicKey::from_pkcs1` for PKCS#1, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
 | `VerificationAlgorithm` trait, `&'static dyn VerificationAlgorithm` | none: each module's own algorithm type, or none for Ed25519 and ML-DSA |
 | `ParsedPublicKey::as_der()` | `PublicKey::to_spki()` |
 | `ParsedPublicKey::algorithm()`, `KeyPair::algorithm()` | none |
@@ -221,7 +233,7 @@ an enum over the modules' key pairs.
 | `Ed25519PublicKey`, `EcdsaPublicKey`, `RsaSubjectPublicKey` | `ed25519::PublicKey`, `ecdsa::PublicKey`, `rsa::PublicKey` |
 | `generate_pkcs8(rng)`, `generate_pkcs8(alg, rng)`, `generate_pkcs8v1` | `generate(..)?.to_pkcs8()` |
 | Each key type's `from_pkcs8` in turn, as rustls's `any_supported_type` does | `rind::KeyPair::from_pkcs8(der)?`, which reads the algorithm identifier once and refuses a key that cannot sign, naming it; an ECDSA key signs with its curve's hash and ASN.1 signatures |
-| `to_pkcs8()`, `to_pkcs8v1()`, `public_key().as_der()`, each an allocated `Document` | `to_pkcs8()`, `to_pkcs8v1()` (Ed25519), `public_key().to_spki()`, each of fixed capacity; `Pkcs8` is wiped on drop |
+| `to_pkcs8()`, `to_pkcs8v1()`, `public_key().as_der()`, each an allocated `Document` | `to_pkcs8()`, `to_pkcs8v1()` (Ed25519), `public_key().to_spki()`, each allocated to its length; `Pkcs8` is wiped on drop |
 | `Signature`, one type for every algorithm | each module's `Signature`, which holds only its algorithm's length |
 
 Every private key loader refuses bytes after the encoded key, which
@@ -237,8 +249,8 @@ for ECDSA and RSA, and version 2 only with its public key for Ed25519.
 | `EcdsaKeyPair`, `EcdsaSigningAlgorithm`, `EcdsaVerificationAlgorithm` | `ecdsa::KeyPair`, `ecdsa::SigningAlgorithm`, `ecdsa::VerificationAlgorithm` |
 | `ECDSA_P256_SHA256_ASN1_SIGNING` and the other `_SIGNING` | `ecdsa::sign::P256_SHA256_ASN1` and so on |
 | `ECDSA_P256_SHA256_ASN1` and the other verification constants | `ecdsa::verify::P256_SHA256_ASN1` and so on, which `ecdsa::PublicKey::new` takes |
-| `UnparsedPublicKey::verify_digest`, `ParsedPublicKey::verify_digest_sig`, `EcdsaKeyPair::sign_digest` | `ecdsa::PublicKey::verify_digest`, `ecdsa::KeyPair::sign_digest`, with SHA-256, SHA-384, or SHA-512; the digest's hash replaces the algorithm's, where aws-lc-rs refuses a mismatch |
-| ECDSA signing, or `_FIXED`, with another SHA-2 hash than the curve's own | `sign_digest(&digest::digest(&SHA384, m))` and `verify_digest`, with the curve's own constant for the encoding |
+| `UnparsedPublicKey::verify_digest`, `ParsedPublicKey::verify_digest_sig`, `EcdsaKeyPair::sign_digest` | `ecdsa::PublicKey::verify_digest`, `ecdsa::KeyPair::sign_digest`, which return `Error::Unsupported` if the digest's hash differs from the key's |
+| ECDSA signing, or `_FIXED`, with another SHA-2 hash than the curve's own | Load the key with the matching static descriptor, such as `ecdsa::sign::P256_SHA384_FIXED` or `ecdsa::verify::P256_SHA384_FIXED` |
 | ECDSA with SHA-1, SHA-224, or SHA-3, or on secp256k1 (`P256K1`) | none; open an issue if needed |
 | `EcdsaKeyPair::from_pkcs8(alg, der)`, ring's `(alg, der, rng)` | `ecdsa::KeyPair::from_pkcs8(&alg, der)` |
 | `EcdsaKeyPair::from_private_key_and_public_key`, ring's with an `rng` | `from_scalar_and_public_key(&alg, scalar, public_key)`, with no random source |
@@ -309,6 +321,11 @@ Neither ring nor aws-lc-rs has SLH-DSA (FIPS 205). rind's is shaped as
 and `Signature<P>`. Keys load from and export as RFC 9909's PKCS#8 and
 `SubjectPublicKeyInfo`, and `PublicKey::new` takes FIPS 205's raw encoding.
 
+From rind 0.7, `KeyPair::sign` and `PublicKey::verify` take FIPS 205's
+context string first, up to 255 bytes. Pass `&[]` for the empty
+context the old API and X.509 use. A longer context is `Error::WrongLength`
+to sign and `Error::BadSignature` to verify.
+
 ## rsa
 
 rind signs, verifies, and encrypts with RSA-OAEP in `rsa`. ring has no RSA
@@ -318,7 +335,7 @@ encryption.
 |---|---|
 | `RsaKeyPair`, `RsaEncoding`, `RsaSignatureEncoding` | `rsa::KeyPair`, `rsa::SigningAlgorithm` |
 | `RsaParameters` | `rsa::VerificationAlgorithm`, which `rsa::PublicKey::verify` takes |
-| `rsa::PublicKey::from_der`, which takes PKCS#1 or a `SubjectPublicKeyInfo` | `rsa::PublicKey::new(der)` for PKCS#1, `rsa::PublicKey::from_spki(der)` for a `SubjectPublicKeyInfo` |
+| `rsa::PublicKey::from_der`, which takes PKCS#1 or a `SubjectPublicKeyInfo` | `rsa::PublicKey::from_pkcs1(der)` for PKCS#1, `rsa::PublicKey::from_spki(der)` for a `SubjectPublicKeyInfo` |
 | `RsaPublicKeyComponents::verify(alg, m, s)`, `to_parsed_public_key(alg)` | `rsa::PublicKey::from_components(&rsa::PublicKeyComponents { n, e })?.verify(&alg, m, s)` |
 | `RSA_PKCS1_SHA256`, `RSA_PSS_SHA256`, and their SHA-384 and SHA-512 | `rsa::sign::PKCS1_SHA256`, `rsa::sign::PSS_SHA256`, and so on |
 | `RSA_PKCS1_2048_8192_SHA256`, `RSA_PSS_2048_8192_SHA256`, and their SHA-384 and SHA-512 | `rsa::verify::PKCS1_SHA256`, `rsa::verify::PSS_SHA256`, and so on |
@@ -343,7 +360,7 @@ encryption.
 | `PublicEncryptingKey`, then `OaepPublicEncryptingKey::new(key)` | `EncryptingKey`, which encrypts OAEP itself |
 | `PrivateDecryptingKey::from_pkcs8(der)`, `generate(size)`, `as_der()` | `DecryptingKey::from_pkcs8(alg, der)`, `from_pkcs1(alg, der)`, `generate(alg, size)`, `to_pkcs8()`, each key bound to one algorithm |
 | `PrivateDecryptingKey::public_key()` | `public_key()`, a borrowed `EncryptingKey` bound to the same algorithm; `to_spki()` for its `SubjectPublicKeyInfo` |
-| `PublicEncryptingKey::from_der(spki)` | `EncryptingKey::from_spki(alg, der)`, `EncryptingKey::new(alg, der)` for a PKCS#1 `RSAPublicKey`, or `EncryptingKey::from_components(alg, &PublicKeyComponents { n, e })` |
+| `PublicEncryptingKey::from_der(spki)` | `EncryptingKey::from_spki(alg, der)`, `EncryptingKey::from_pkcs1(alg, der)` for a PKCS#1 `RSAPublicKey`, or `EncryptingKey::from_components(alg, &PublicKeyComponents { n, e })` |
 | `PublicEncryptingKey::as_der()` | `EncryptingKey::to_spki()` |
 | `OAEP_SHA256_MGF1SHA256`, `OAEP_SHA384_MGF1SHA384`, `OAEP_SHA512_MGF1SHA512` | `OAEP_SHA256`, `OAEP_SHA384`, `OAEP_SHA512` |
 | `OAEP_SHA1_MGF1SHA1` | `legacy::OAEP_SHA1` |
@@ -444,8 +461,8 @@ AES-KWP, which each call names.
 
 ## Adapter crates
 
-Each `rind-*` crate stands in for a crate's crypto backend, such as its
-aws-lc-rs, ring, or RustCrypto one, and offers that backend's signatures.
+Each `rind-*` crate stands in for a crate's crypto backend, such as ring or
+aws-lc-rs, and offers that backend's signatures.
 
 Each builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser,
 where aws-lc-rs does not build and ring needs a C compiler targeting wasm.

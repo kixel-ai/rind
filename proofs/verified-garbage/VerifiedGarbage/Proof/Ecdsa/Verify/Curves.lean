@@ -1,0 +1,40 @@
+module
+
+public import VerifiedGarbage.Spec.Ecdsa.P256
+public import VerifiedGarbage.Spec.Ecdsa.P384
+import VerifiedGarbage.Proof.Framework.Omega
+
+/-!
+# ECDSA verification of the hash function's output: the curves
+
+Untrusted: everything here is checked by Lean. For each curve, `8 len` is
+the number of bits of `n`, as
+`hashToInt_fixedDigest` needs: the verification of each target writes the
+`len` bytes of the hash it takes (`fixedDigest`) for these.
+-/
+
+@[expose] public section
+
+namespace VG.Proof.Ecdsa.Verify
+
+theorem p256_len : 8 * Spec.Ecdsa.P256.inst.curve.len =
+    Spec.Ecdsa.nBits Spec.Ecdsa.P256.inst.curve + if false then 7 else 0 := by
+  have h₁ : 255 ≤ Spec.Ecdsa.P256.inst.curve.n.log2 := (Nat.le_log2 (by decide +kernel)).mpr (by decide +kernel)
+  have h₂ : Spec.Ecdsa.P256.inst.curve.n.log2 < 256 := (Nat.log2_lt (by decide +kernel)).mpr (by decide +kernel)
+  have hn : Spec.Ecdsa.nBits Spec.Ecdsa.P256.inst.curve = Spec.Ecdsa.P256.inst.curve.n.log2 + 1 := rfl
+  rw [hn]
+  show 8 * 32 = _
+  rw [ite_eq_right Bool.false_ne_true]
+  omega_using [h₁, h₂]
+
+theorem p384_len : 8 * Spec.Ecdsa.P384.inst.curve.len =
+    Spec.Ecdsa.nBits Spec.Ecdsa.P384.inst.curve + if false then 7 else 0 := by
+  have h₁ : 383 ≤ Spec.Ecdsa.P384.inst.curve.n.log2 := (Nat.le_log2 (by decide +kernel)).mpr (by decide +kernel)
+  have h₂ : Spec.Ecdsa.P384.inst.curve.n.log2 < 384 := (Nat.log2_lt (by decide +kernel)).mpr (by decide +kernel)
+  have hn : Spec.Ecdsa.nBits Spec.Ecdsa.P384.inst.curve = Spec.Ecdsa.P384.inst.curve.n.log2 + 1 := rfl
+  rw [hn]
+  show 8 * 48 = _
+  rw [ite_eq_right Bool.false_ne_true]
+  omega_using [h₁, h₂]
+
+end VG.Proof.Ecdsa.Verify

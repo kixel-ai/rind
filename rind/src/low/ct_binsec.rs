@@ -24,12 +24,14 @@ pub(crate) fn checked<T>(f: impl Fn() -> T) -> T {
 /// Marks the `len` bytes at `value` secret: BINSEC replaces the call with a
 /// write of fresh secret bytes, which the caller rereads, since it passed
 /// them mutably.
+#[cfg(not(feature = "__ctgrind"))]
 #[inline]
 pub(crate) fn classify(value: *mut u8, len: usize) {
     rind_ct_binsec_secret(value, len);
 }
 
 /// Marks the `len` bytes at `value` public, by a write of fresh public bytes.
+#[cfg(not(feature = "__ctgrind"))]
 #[inline]
 pub(crate) fn declassify(value: *mut u8, len: usize) {
     rind_ct_binsec_public(value, len);

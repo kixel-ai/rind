@@ -188,7 +188,7 @@ def combStep (sel : List Instr) (pt : Point64.Ops) : Prog isa :=
   .block [.alu .add .rbx (.imm 1), .alu .cmp .rbx (.imm 52)]
 
 /-- `rcx` = the mask of bit 255 of the scalar (byte 1023), through `rax`. -/
-def combTopMask : List Instr := [.movzx8 .rax (sc 1023), .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rax)]
+def combTopMask : List Instr := [.movzx8 .rax (sc 1023), .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rax)]
 
 /-- Coordinate `i` of the comb's start into slot `i`: both candidates' into slots `i` and
 `i + 1`, exchanged under the mask of bit 255 (`swapFieldX`). -/
@@ -209,7 +209,7 @@ selected by `sel`, the doublings and additions `pt`'s: calls of `vg_ed25519_r64_
 proofs read. -/
 def combMultiply (fld : Arith) (sel : List Instr := combSelect) (pt : Point64.Ops := Point64.calls fld) :
     Prog isa :=
-  .seq (.block (combStartSel fld ++ [.mov32 .rbx (.imm 0)]))
+  .seq (.block (combStartSel fld ++ [.alu32 .xor .rbx (.reg .rbx)]))
     (.loop (combStep sel pt) .ne)
 
 end VG.Impl.Ed25519.X86_64

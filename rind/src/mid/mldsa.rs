@@ -330,6 +330,11 @@ impl<P: Params> PublicKey<P> {
 
     /// Frees the expansion its verifications kept, so that wiping its value
     /// forgets none.
+    ///
+    /// The expansion is public, so it is freed unwiped, as the drop proof's
+    /// table of blocks (proofs/Rind/Drop/Blocks.lean) says. It is a call of
+    /// its own, which that proof names.
+    #[inline(never)]
     pub(crate) fn free_expansion(&mut self) {
         self.key.expanded = low::ReuseCache::new();
     }
@@ -348,8 +353,8 @@ impl<P: Params> AsRef<[u8]> for PublicKey<P> {
     }
 }
 
-// Bytes, and a kept expansion that all-zero bytes leave unbuilt.
-impl<P: Params> low::Zeroable for PublicKey<P> {}
+// SAFETY: bytes, and a kept expansion that all-zero bytes leave unbuilt.
+low::zeroable!(unsafe impl<P: Params> Zeroable for PublicKey<P>);
 
 impl<P: Params> KeyPair<P> {
     /// Generates a key pair from the system random source, and its public
@@ -494,7 +499,9 @@ impl<P: Params> Drop for KeyPair<P> {
     }
 }
 
-impl<P: Params> low::Zeroable for KeyPair<P> {}
+// SAFETY: every `Params`' `SecretKey` is a byte array, and all-zero leaves the
+// seed and the expansion `None`.
+low::zeroable!(unsafe impl<P: Params> Zeroable for KeyPair<P>);
 
 /// `tr`, the hash of public key `pk` that `mu` binds in.
 pub(crate) fn tr(pk: &[u8]) -> [u8; TR_LEN] {
@@ -570,7 +577,8 @@ pub(crate) fn mu_internal(tr: &[u8; TR_LEN], message: &[u8]) -> [u8; MU_LEN] {
 
 /// A public key's hash `tr`, and its expansion, `A`, then `t1 * 2^d`, in
 /// the NTT domain, which its second verification keeps for later ones, so a
-/// key used once never holds it. The key's encoding is its owner's, passed
+/// key used once never holds it; a target without compare-and-swap keeps
+/// none. The key's encoding is its owner's, passed
 /// to each verification.
 #[doc(hidden)]
 pub struct VerifyingKey {
@@ -912,15 +920,20 @@ fn attempt<P: Params>(
     h.absorb(mu);
     h.absorb(&w1_packed[..k * P::W1_PACKED]);
     Shake256::new(&h).read(&mut c_tilde[..P::CTILDE_LEN]);
+    // Public even if this attempt is rejected, as in mldsa-native and aws-lc:
+    // with H a random oracle and `w1` of high min-entropy, it reveals nothing
+    // about the key (Dilithium's round 3 specification, section 5.5).
     low::ct::public_slice(&mut c_tilde);
     let mut c = sample_in_ball::<P>(&c_tilde[..P::CTILDE_LEN]);
     low::mldsa_ntt(&mut c);
 
     // z = y + c * s1, checked first, as FIPS 204 and mldsa-native order
-    // it: the zero-knowledge argument (Kiltz, Lyubashevsky, and Schaffner
-    // 2017, Lemma 4.3) lets the later checks reveal their results once z
-    // is accepted, but no proof covers revealing them for an attempt
-    // whose z is rejected.
+    // it: an accepted z is uniform whatever c and the key are (Kiltz,
+    // Lyubashevsky, and Schaffner 2017, Lemma 4.3), so the later checks,
+    // functions of z, c, and t, may reveal their results, but no proof covers
+    // revealing them for an attempt whose z is rejected. Which of z's
+    // polynomials is rejected is public: each coefficient's chance of it does
+    // not depend on the key (round 3, section 5.5).
     let mut tmp = Poly::ZERO;
     let mut accepted = true;
     for i in 0..l {
@@ -969,6 +982,12 @@ fn attempt<P: Params>(
         return false;
     }
 
+    // Public before the hints' count is checked, as in mldsa-native and
+    // aws-lc, since it can only reject an attempt whose z is accepted. By
+    // Lemmas 4.2 and 4.3 `w1` is now the high bits of A * z - c * t, and `w0`
+    // is A * z - c * t + c * t0 less those: functions of z, c, and t. The proof
+    // gives the adversary `t0`, which FIPS 204 section 6.1 does not hold
+    // secret.
     low::ct::public_slice(w0);
     low::ct::public_slice(w1);
     if !pack_hints::<P>(signature, w0, w1) {
@@ -1993,6 +2012,7 @@ mod tests {
             // keeps its own, both failing; the kept one then verifies.
             assert_eq!(verify(b"", b"message"), Err(Error::BadSignature));
             assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
+            #[cfg(target_has_atomic = "32")]
             assert!(verifying.expanded.get_or_build(|| unreachable!()).is_some());
             verify(b"context", b"message").unwrap();
             assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
@@ -2040,5 +2060,75 @@ mod tests {
         if !cfg!(miri) {
             check::<MlDsa87>();
         }
+    }
+
+    // The portable backend's ML-DSA on loongarch64, which valgrind has no
+    // port for, for `admin/ct-qemu`. Signing rejects attempts by their
+    // secret-dependent norms, which FIPS 204 lets it reveal, so the runs'
+    // traces part at the first verdict they differ on: this traces the
+    // constant-time steps instead. Recomputing a public key from a private
+    // key fixed but for its secret vectors, which the other run takes from
+    // another key, so the key checks out in one run and not the other: its
+    // `rho`, and so the public matrix the key expands, stays fixed. Then an
+    // attempt's arithmetic on its secret mask, up to the norm check, which
+    // runs but whose verdict is left unread.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_mldsa() {
+        use crate::low::ct_qemu;
+
+        fn check<P: Params>() {
+            let (key, _) = KeyPair::<P>::from_seed(&[0x5a; SEED_LEN]);
+            let mut sk = key.secret_key().clone();
+            // Built in both runs, so each lays out the heap alike.
+            let seed = ct_qemu::seed().to_le_bytes();
+            let (other, _) = KeyPair::<P>::from_seed(&core::array::from_fn(|i| seed[i % 8]));
+            if !ct_qemu::extreme() {
+                sk.as_mut()[SK_S..].copy_from_slice(&other.secret_key().as_ref()[SK_S..]);
+            }
+            let rho_prime: [u8; 64] = ct_qemu::bytes();
+            let c = sample_in_ball::<P>(&[7; 64][..P::CTILDE_LEN]);
+
+            let mut pk = P::PublicKey::zeroed();
+            let mut expanded = Polys::new(secret_expansion_len::<P>());
+            ct_qemu::traced(|| {
+                public_key_from_secret::<P>(sk.as_ref(), pk.as_mut(), expanded.polys_mut())
+            });
+
+            let (k, l) = (P::K, P::L);
+            let expanded = expanded.polys();
+            let mut scratch = [Poly::ZERO; 2 * MAX_L + 1];
+            let mut packed = [0u8; 640];
+            let norm = ct_qemu::traced(|| {
+                let (y, rest) = scratch.split_at_mut(MAX_L);
+                let (y_hat, tmp) = rest.split_at_mut(MAX_L);
+                let tmp = &mut tmp[0];
+                expand_mask::<P>(&rho_prime, 0, y);
+                let mut norm = 0;
+                for i in 0..l {
+                    y_hat[i] = y[i];
+                    low::mldsa_ntt(&mut y_hat[i]);
+                    low::mldsa_pointwise(tmp, &c, &expanded[k * l + i]);
+                    low::mldsa_intt(tmp);
+                    add(tmp, &y[i]);
+                    low::mldsa_reduce(tmp);
+                    norm |= low::mldsa_chknorm(tmp, const { P::GAMMA1 - P::BETA } as u64);
+                    pack_z::<P>(&mut packed[..P::Z_PACKED], tmp);
+                }
+                let (mut w1, mut w0) = (Poly::ZERO, Poly::ZERO);
+                low::mldsa_pointwise_acc(&mut w0, &expanded[..l], &y_hat[..l]);
+                low::mldsa_intt(&mut w0);
+                low::mldsa_caddq(&mut w0);
+                decompose::<P>(&mut w1, &mut w0);
+                pack_w1::<P>(&mut packed[..P::W1_PACKED], &w1);
+                norm
+            });
+            core::hint::black_box((norm, packed));
+        }
+
+        check::<MlDsa44>();
+        check::<MlDsa65>();
+        check::<MlDsa87>();
     }
 }

@@ -15,6 +15,11 @@ private theorem sbox_eq : ∀ b : BitVec 8, sbox b = aesSbox b := by decide +ker
 private theorem shift_rows (x : BitVec 128) : AESShiftRows x = aesShiftRows x := by
   simp only [AESShiftRows, aesShiftRows, ofVBytes, vbyte, BitVec.append_assoc]
 
+private theorem inv_sbox_eq : ∀ b : BitVec 8, invSbox b = aesInvSbox b := by decide +kernel
+
+private theorem inv_shift_rows (x : BitVec 128) : AESInvShiftRows x = aesInvShiftRows x := by
+  simp only [AESInvShiftRows, aesInvShiftRows, ofVBytes, vbyte, BitVec.append_assoc]
+
 set_option maxRecDepth 4096 in
 private theorem sub_bytes (x : BitVec 128) :
     lanes (fun i => sbox (x.extractLsb' (i * 8) 8)) 15 = aesMapBytes aesSbox x := by
@@ -23,10 +28,19 @@ private theorem sub_bytes (x : BitVec 128) :
   simp [lanes, aesMapBytes, ofVBytes, vbyte, Nat.mul_comm]
   bv_decide
 
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 4096 in
+private theorem inv_sub_bytes (x : BitVec 128) :
+    lanes (fun i => invSbox (x.extractLsb' (i * 8) 8)) 15 = aesMapBytes aesInvSbox x := by
+  rw [funext inv_sbox_eq]
+  generalize aesInvSbox = f
+  simp [lanes, aesMapBytes, ofVBytes, vbyte, Nat.mul_comm]
+  bv_decide
+
 theorem aese_refines (d n : VReg) :
     Refines execute (.vop (.aese d n)) := by
-  apply (aese_word d n).refines
-  intro s a t h ok
+  apply (aese_word d n).refines rfl
+  intro s a t h _ ok
   simp only [exec, VOp.eval, Option.map_some, Option.some.injEq] at ok
   subst t
   let x := AESShiftRows ((a.z d.index).setWidth 128 ^^^ (a.z n.index).setWidth 128)
@@ -39,6 +53,25 @@ theorem aese_refines (d n : VReg) :
       unfold z x
       rw [sub_bytes, shift_rows, h.low, h.low, BitVec.setWidth_setWidth_of_le _ (by decide),
         BitVec.setWidth_eq]
+    rw [hz] at hv
+    exact hv
+
+theorem aesd_refines (d n : VReg) :
+    Refines execute (.vop (.aesd d n)) := by
+  apply (aesd_word d n).refines rfl
+  intro s a t h _ ok
+  simp only [exec, VOp.eval, Option.map_some, Option.some.injEq] at ok
+  subst t
+  let x := AESInvShiftRows ((a.z d.index).setWidth 128 ^^^ (a.z n.index).setWidth 128)
+  let z := (lanes (fun i => invSbox (x.extractLsb' (i * 8) 8)) 15).setWidth 2048
+  refine ⟨a.writeZ d.index z, ?_, ?_⟩
+  · simp only [execute, run, decode_aesd_advsimd_aarch64_instrs_vector_crypto_aes_round, vec_nat]
+    rfl
+  · have hv := h.setV d z
+    have hz : z.setWidth 128 = aesMapBytes aesInvSbox (aesInvShiftRows (s.v d ^^^ s.v n)) := by
+      unfold z x
+      rw [inv_sub_bytes, inv_shift_rows, h.low, h.low,
+        BitVec.setWidth_setWidth_of_le _ (by decide), BitVec.setWidth_eq]
     rw [hz] at hv
     exact hv
 
@@ -65,7 +98,7 @@ private theorem low_lanes (f : Nat → BitVec 32) (n : Nat) (hn : 3 ≤ n) :
       bv_decide
     rw [lanes, BitVec.setWidth_cast, BitVec.setWidth_append, dite_eq_left (by omega), ih (by omega)]
 
-private theorem rotate (x : BitVec 32) (r : Nat) : ROR x r = x.rotateRight r := by
+theorem rotate {w} (x : BitVec w) (r : Nat) : ROR x r = x.rotateRight r := by
   by_cases h : r = 0
   · simp [ROR, h, BitVec.rotateRight_def]
   · simp only [ROR, beq_iff_eq, ite_eq_right h, BitVec.rotateRight_def]
@@ -90,8 +123,8 @@ private theorem low_result {s a} (h : Related s a) (d m : VReg) (rot : Nat) :
 
 theorem xar_refines (d m : VReg) (rot : Nat) (hl : 1 ≤ rot ∧ rot ≤ 32) :
     Refines execute (.vop (.xarS d m rot)) := by
-  apply (xar_word d m rot hl).refines
-  intro s a t h ok
+  apply (xar_word d m rot hl).refines rfl
+  intro s a t h _ ok
   simp only [exec, VOp.eval, ite_eq_left hl, Option.map_some, Option.some.injEq] at ok
   subst t
   refine ⟨a.writeZ d.index (resultZ a d m rot), ?_, ?_⟩

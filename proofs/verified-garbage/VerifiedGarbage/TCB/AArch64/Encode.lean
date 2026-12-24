@@ -150,7 +150,7 @@ def VOp.encode : VOp → Option Nat
   | .addv a d n => if a == .d2 then none else some (v2 (0x4E31B800 ||| vsize a * 2 ^ 22) d n)
   | .uaddlv a d n => if a == .d2 then none else some (v2 (0x6E303800 ||| vsize a * 2 ^ 22) d n)
   -- "SHL", "SLI": `immh:immb = esize + shift`, `shift < esize`; "USHR",
-  -- "SRI", "SSHR": `immh:immb = 2 * esize - shift`, `1 ≤ shift ≤ esize`.
+  -- "SRI", "SSHR", "USRA": `immh:immb = 2 * esize - shift`, `1 ≤ shift ≤ esize`.
   | .shift op a d n sh =>
     let e := a.esize
     let left := fun (base : Nat) => if sh < e then some (v2 (base ||| (e + sh) * 2 ^ 16) d n) else none
@@ -162,6 +162,7 @@ def VOp.encode : VOp → Option Nat
     | .ushr => right 0x6F000400
     | .sri => right 0x6F004400
     | .sshr => right 0x4F000400
+    | .usra => right 0x6F001400
   -- "EXT": `0 Q 101110 00 0 Rm 0 imm4 0 Rn Rd`, `imm < 16`.
   | .ext d n m imm => if imm < 16 then some (v3 (0x6E000000 ||| imm * 2 ^ 11) d n m) else none
   -- "REV32", "REV64".
@@ -352,9 +353,12 @@ def Instr.encode : Instr → Option (List Nat)
   | .rbit sz d n => some [0x5AC00000 ||| sf sz ||| n.index * 2 ^ 5 ||| d.index]
   | .rev32 d n => some [0x5AC00800 ||| n.index * 2 ^ 5 ||| d.index]
   | .rev d n => some [0xDAC00C00 ||| n.index * 2 ^ 5 ||| d.index]
-  -- "MOVZ", "MOVK": `sf opc 100101 hw imm16 Rd`, `16 * hw < size`.
+  -- "MOVZ", "MOVN", "MOVK": `sf opc 100101 hw imm16 Rd`, `16 * hw < size`.
   | .movz sz d imm hw =>
     if 16 * hw < sz.bits then some [0x52800000 ||| sf sz ||| hw * 2 ^ 21 ||| imm.toNat * 2 ^ 5 ||| d.index]
+    else none
+  | .movn sz d imm hw =>
+    if 16 * hw < sz.bits then some [0x12800000 ||| sf sz ||| hw * 2 ^ 21 ||| imm.toNat * 2 ^ 5 ||| d.index]
     else none
   | .movk sz d imm hw =>
     if 16 * hw < sz.bits then some [0x72800000 ||| sf sz ||| hw * 2 ^ 21 ||| imm.toNat * 2 ^ 5 ||| d.index]
@@ -394,6 +398,16 @@ def Instr.encode : Instr → Option (List Nat)
   -- As `ldr`: "LDR (immediate)", unsigned offset.
   | .ldrTbl sz t n off .. => ldst (if sz == .x then 0xF9400000 else 0xB9400000) sz.bytes t.index n.index off
   | .strq t n off => ldst 0x3D800000 16 t.index n.index off
+  -- "LDP (SIMD&FP)", "STP (SIMD&FP)", 128-bit, signed offset: `10 101 1 010 L
+  -- imm7 Rt2 Rn Rt`, `imm7 = off / 16`, `off` a multiple of 16 at most 1008.
+  | .ldpq t1 t2 n off =>
+    if off % 16 = 0 ∧ off ≤ 1008 then
+      some [0xAD400000 ||| (off / 16) * 2 ^ 15 ||| t2.index * 2 ^ 10 ||| n.index * 2 ^ 5 ||| t1.index]
+    else none
+  | .stpq t1 t2 n off =>
+    if off % 16 = 0 ∧ off ≤ 1008 then
+      some [0xAD000000 ||| (off / 16) * 2 ^ 15 ||| t2.index * 2 ^ 10 ||| n.index * 2 ^ 5 ||| t1.index]
+    else none
   -- "UMOV": `0 Q 0 01110000 imm5 0 0111 1 Rn Rd`, `.s` (`Q = 0`) or `.d`
   -- (`Q = 1`).
   | .umov .w d n i => (imm5 .s4 i).map fun i => [0x0E003C00 ||| i * 2 ^ 16 ||| n.index * 2 ^ 5 ||| d.index]

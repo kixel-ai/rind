@@ -684,7 +684,7 @@ let BSAES_CBC_BRANCH_CORRECT = prove
        (\s. aligned_bytes_loaded s (word pc) bsaes_ctr32_mc /\
             read PC s = word (pc + 0xf20) /\ read R2 s = word r /\ read events s = e)
        (\s. read PC s = word (pc + 0xf28) /\ read R2 s = word (r - 8) /\
-            read events s = CONS (EventJump (word (pc + 0xf24),word (pc + 0xf28))) e)
+            read events s = CONS (EventJump (word (pc + 0xf24),word (pc + 0xf28),F)) e)
        (MAYCHANGE [PC; R2] ,, MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
   REWRITE_TAC[fst BSAES_CTR32_EXEC; SOME_FLAGS] THEN REPEAT STRIP_TAC THEN
   ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC BSAES_CTR32_EXEC [1] THEN

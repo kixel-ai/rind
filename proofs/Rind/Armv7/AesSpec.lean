@@ -19,7 +19,7 @@ CBC's chaining in `aes_hw_cbc_encrypt.ml`, FIPS 197's cipher
 (`common/fips197_192.ml`) that the NEON theorems state, their equivalent inverse keys
 (`vpaes_set_decrypt_key.ml`), their key forms `vpaes_schedule`,
 `vpaes_dec_schedule` and `bsaes_schedule`, and the chaining value in
-`bsaes_cbc_encrypt.ml`. `Rind.Armv7.Generated.HolLight`'s
+`bsaes_cbc_encrypt.ml`. `Rind.Armv7.Generated.Aes`'s
 axioms name them through `admin/hol-axioms-armv7.toml`'s vocabulary, and
 `Rind.Armv7.AesHw` and `Rind.Armv7.AesNeon` prove them Vale's.
 -/
@@ -27,7 +27,7 @@ axioms name them through `admin/hol-axioms-armv7.toml`'s vocabulary, and
 namespace rind.armv7
 
 /-! ## The instructions, from s2n-bignum's `common/aes.ml` and
-`arm/proofs/utils/aes.ml` at rind's pin (ff331f43) -/
+`arm/proofs/utils/aes.ml` at rind's pin (aa59eba4) -/
 
 /-- `aes_shift_rows`. -/
 def aesShiftRows (op : BitVec 128) : BitVec 128 :=

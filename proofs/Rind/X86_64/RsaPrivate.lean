@@ -1,22 +1,28 @@
 module
 public import Rind.X86_64.RsaExp
 public import Rind.X86_64.RsaIfma
+-- BEGIN x86_64
+public import Rind.X86_64.RsazPosInt
+-- END x86_64
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
+-- BEGIN x86_64
 /-!
 # RSA's private operation on x86_64
 
 `RsaPrivateKey::private_op` is RFC 8017's RSASP1 in its CRT form: two
 exponentiations modulo the primes, by `PosInt::mod_exp_pair`, recombined by
 Garner's formula, then checked by the public operation. This proves it for a
-key meeting `PrivKeyInv`, on a CPU with BMI2 and ADX, on both of the CRT's
-paths: pyca/verified-garbage's AVX-512 IFMA CRT, where the key set it up,
-through the axiom `ifma_crt_spec`; and otherwise rind's, with primes of 16 or
-32 words, where `mont_exp` runs rind's Montgomery products and aws-lc's dual
-RSAZ does not run. `RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
+key meeting `PrivKeyInv`. BMI2 and ADX use the IFMA CRT when configured
+and the Montgomery path otherwise. AVX2 without BMI2 and ADX uses RSAZ
+for 16-word factors. Both fixed-width paths read zero-extended exponents.
+Every other factor width admitted by `PrivKeyInv` uses the Montgomery
+dispatcher, including the 24-word fused windows and partially filled rows. `RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
 `RsaPrivateKey::new` establishes `PrivKeyInv`.
 -/
+-- END x86_64
+-- aarch64: /-! RSA private-key arithmetic and the invariant established by loading on aarch64. -/
 
 namespace rind.x86_64
 
@@ -76,6 +82,7 @@ theorem to_montgomery_spec {N : Usize} (self montifier n : low.posint.PosInt N)
   unfold Nat.ModEq
   rw [h2, hmont, Nat.mul_mod_mod, hRR, pow_one, mul_assoc]
 
+-- BEGIN x86_64
 /-- `from_montgomery` takes what stands for `C^t` in the Montgomery domain out
 of it: `C^t mod n`. -/
 theorem from_montgomery_spec {N : Usize} (self n : low.posint.PosInt N)
@@ -99,20 +106,18 @@ theorem from_montgomery_spec {N : Usize} (self n : low.posint.PosInt N)
   rw [← Nat.mod_eq_of_lt hr.2.1]
   exact hc
 
-/-- With BMI2 and ADX, aws-lc's RSAZ does not run. -/
-theorem rsaz_none_spec {N : Usize} (t : low.x86_64.cpu.HaveBmi2Adx)
-    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (e n : low.posint.PosInt N) :
-    low.posint.PosInt.rsaz e n ⦃ r => r = none ⦄ := by
-  unfold low.posint.PosInt.rsaz low.x86_64.rsaz.Rsaz.check
-  simp [hadx, core.option.Option.is_some, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
-
-/-- `mod_exp` at 16 and 32 words with BMI2 and ADX: `self^e mod n`, for `self`
-below `n`, given `n`'s montifier, `R² mod n`, and `n0`, `-n⁻¹ mod 2^64`. -/
-theorem mod_exp_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+/-- Modular exponentiation after the RSAZ check selects the Montgomery path. -/
+theorem mod_exp_mont_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
+-- END x86_64
+-- aarch64: /-- Modular exponentiation for 16- and 32-word RSA factors. -/
+-- aarch64: theorem mod_exp_spec {N : Usize}
     (self e n montifier : low.posint.PosInt N) (n0 : U64)
-    (hP : MontProducts n.used.val) (hk : n.used.val = 16 ∨ n.used.val = 32) (hN : n.used.val ≤ N.val)
+-- BEGIN x86_64
+    (hsel : low.posint.PosInt.rsaz e n = ok none) (hpower : Power5Runs adx n.used.val)
+    (hP : MontProducts n.used.val) (hk : 2 ≤ n.used.val ∧ n.used.val ≤ 64) (hN : n.used.val ≤ N.val)
+-- END x86_64
+-- aarch64:     (hP : MontProducts n.used.val) (hk : n.used.val = 16 ∨ n.used.val = 32) (hN : n.used.val ≤ N.val)
     (he : e.used.val ≤ N.val) (hel : 64 * e.used.val ≤ Usize.max)
     (hodd : wordsNat (lowWords n n.used) % 2 = 1) (hM1 : 1 < wordsNat (lowWords n n.used))
     (hn0 : (wordsNat (lowWords n n.used) * n0.val + 1) % 2 ^ 64 = 0)
@@ -126,9 +131,9 @@ theorem mod_exp_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = 
   have hR : Nat.Coprime (2 ^ (64 * n.used.val)) (wordsNat (lowWords n n.used)) :=
     coprime_two_pow_odd hodd _
   unfold low.posint.PosInt.mod_exp
-  step with rsaz_none_spec t hadx e n as ⟨o, ho⟩
-  subst ho
-  simp only
+-- BEGIN x86_64
+  simp only [hsel, bind_ok]
+-- END x86_64
   step with fixed_one_spec n (by omega) hN as ⟨one, hou, hov⟩
   step with posint_mont_mul_spec one montifier n n0 hP hN
     (mont_args_of one montifier n n0 hN hk2 (by omega) hodd hn0 (by rw [hov]; exact hM1)
@@ -144,44 +149,26 @@ theorem mod_exp_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = 
     unfold Nat.ModEq
     rw [h2, hRR, pow_zero, one_mul]
   step with to_montgomery_spec self montifier n hP hk2 (by omega) hN hodd hx hmont as ⟨sm, hsmu, hsm⟩
-  step with posint_mont_exp_spec havx t hadx sm om e n n0 (wordsNat (lowWords self n.used)) hP hk hN he hel
+-- BEGIN x86_64
+  have hw : ExpWidth n.used.val := ⟨hk2, by omega, by omega, by scalar_tac⟩
+  step with posint_mont_exp_spec havx adx hadx sm om e n n0 (wordsNat (lowWords self n.used)) hP hw hpower hN he hel
     hodd hn0 hsm homp as ⟨pe, hpeu, hpe⟩
   step with from_montgomery_spec pe n hP hk2 (by omega) hN hodd hM1 _ _ hpe as ⟨r, hru, hr⟩
+-- END x86_64
+-- aarch64:   step with posint_mont_exp_spec (mont_gather _) sm om e n n0 (wordsNat (lowWords self n.used)) hP hk2
+-- aarch64:     (by omega) (by scalar_tac) hN he hel hodd hn0 hsm homu homp as ⟨pe, hpeu, hpe⟩
+-- aarch64:   step with from_montgomery_spec pe n hpeu hN hodd hM1 _ _ hpe as ⟨r, hru, hr⟩
   exact ⟨hru, hr⟩
 
-/-- aws-lc's dual RSAZ, which no proof covers, does not run at `k` words: it
-takes only 24 and 32, and the CPU check for it returns, or the CPU lacks it. -/
-def NoRsazPair (k : Nat) : Prop :=
-  (k ≠ 24 ∧ k ≠ 32 ∧ IfmaCheckReturns) ∨ low.x86_64.cpu.HaveAvx512ForRsa.check = ok none
-
-theorem rsaz_pair_none_spec {N : Usize} (x y : low.posint.ModExp N) (h : NoRsazPair x.n.used.val) :
-    low.posint.PosInt.rsaz_pair x y ⦃ r => r = none ⦄ := by
-  unfold low.posint.PosInt.rsaz_pair
-  split
-  · simp
-  split
-  · simp
-  split
-  · simp
-  unfold low.x86_64.rsaz_avx512.RsazAvx512.check
-  rcases h with ⟨h24, h32, o, ho⟩ | h
-  · rw [ho]
-    cases o with
-    | none =>
-      simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
-    | some tok =>
-      simp only [bind_ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-      simp [core.bool.Bool.then_some]
-  · simp [h, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
-
-/-- What `mod_exp` takes, as `x` holds it: a modulus of 16 or 32 words, odd and
+/-- What `mod_exp` takes, as `x` holds it: a CRT modulus, odd and
 above one, whose Montgomery products return their results, its montifier,
 `R² mod n`, and `n0`, `-n⁻¹ mod 2^64`, an exponent no wider than `N`, and a
 base below the modulus. -/
 def ModExpArgs {N : Usize} (x : low.posint.ModExp N) : Prop :=
-  MontProducts x.n.used.val ∧ (x.n.used.val = 16 ∨ x.n.used.val = 32) ∧ x.n.used.val ≤ N.val ∧
+-- BEGIN x86_64
+  MontProducts x.n.used.val ∧ (2 ≤ x.n.used.val ∧ x.n.used.val ≤ 64) ∧ x.n.used.val ≤ N.val ∧
+-- END x86_64
+-- aarch64:   MontProducts x.n.used.val ∧ (x.n.used.val = 16 ∨ x.n.used.val = 32) ∧ x.n.used.val ≤ N.val ∧
     x.e.used.val ≤ N.val ∧ 64 * x.e.used.val ≤ Usize.max ∧
     wordsNat (lowWords x.n x.n.used) % 2 = 1 ∧ 1 < wordsNat (lowWords x.n x.n.used) ∧
     (wordsNat (lowWords x.n x.n.used) * x.n_0.val + 1) % 2 ^ 64 = 0 ∧
@@ -194,24 +181,110 @@ def ModExpResult {N : Usize} (x : low.posint.ModExp N) (r : low.posint.PosInt N)
   r.used = x.n.used ∧ wordsNat (lowWords r x.n.used) =
     wordsNat (lowWords x.base x.n.used) ^ wordsNat (lowWords x.e x.e.used) % wordsNat (lowWords x.n x.n.used)
 
-/-- `mod_exp_pair` at 16 and 32 words with BMI2 and ADX, where the dual RSAZ
-does not run: each base to its exponent, modulo its modulus. -/
+-- aarch64: /-- The two CRT exponentiations use the same Montgomery algorithm. -/
+-- aarch64: theorem mod_exp_pair_spec {N : Usize}
+-- aarch64:     (x y : low.posint.ModExp N) (hx : ModExpArgs x) (hy : ModExpArgs y) :
+-- aarch64:     low.posint.PosInt.mod_exp_pair x y ⦃ r => ModExpResult x r.1 ∧ ModExpResult y r.2 ⦄ := by
+-- aarch64:   unfold low.posint.PosInt.mod_exp_pair
+-- aarch64:   obtain ⟨hP, hk, hN, he, hel, hodd, hM1, hn0, hmont, hb⟩ := hx
+-- aarch64:   step with mod_exp_spec x.base x.e x.n x.n_montifier x.n_0 hP hk hN he hel hodd hM1 hn0
+-- aarch64:     hmont hb as ⟨r1, h1u, h1v⟩
+-- aarch64:   obtain ⟨hP', hk', hN', he', hel', hodd', hM1', hn0', hmont', hb'⟩ := hy
+-- aarch64:   step with mod_exp_spec y.base y.e y.n y.n_montifier y.n_0 hP' hk' hN' he' hel' hodd' hM1'
+-- aarch64:     hn0' hmont' hb' as ⟨r2, h2u, h2v⟩
+-- aarch64:   exact ⟨⟨h1u, h1v⟩, ⟨h2u, h2v⟩⟩
+
+-- BEGIN x86_64
+/-- Reading the exponent at the CRT factor width preserves its value. -/
+def ExponentFits {N : Usize} (e : low.posint.PosInt N) (k : Nat) : Prop :=
+  e.used.val ≤ k ∧ wordsNat (lowWords e k) = wordsNat (lowWords e e.used)
+
+set_option exponentiation.threshold 2100 in
+theorem rsaz_dispatch_spec {N : Usize} (t : low.x86_64.cpu.HaveAvx2)
+    (havx : low.x86_64.cpu.HaveAvx2.check = ok (some t))
+    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok none)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (x : low.posint.ModExp N) (hx : ModExpArgs x) (hk : x.n.used.val = 16)
+    (he : ExponentFits x.e 16) :
+    low.posint.PosInt.mod_exp x.base x.e x.n x.n_montifier x.n_0 ⦃ r => ModExpResult x r ⦄ := by
+  obtain ⟨-, -, hN, -, -, odd, -, inv, rr, lt⟩ := hx
+  rw [hk] at hN odd inv rr lt
+  have sel : low.posint.PosInt.rsaz x.e x.n = ok (some t) := by
+    have hn : x.n.used = 16#usize := UScalar.eq_of_val_eq hk
+    have hle : ¬ x.e.used > 16#usize := by have := he.1; scalar_tac
+    simp [low.posint.PosInt.rsaz, low.x86_64.rsaz.Rsaz.check, hadx, havx, hn, hle,
+      core.option.Option.is_some, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
+  simp only [low.posint.PosInt.mod_exp, sel, bind_ok]
+  step with mod_exp_rsaz_spec t hmcdt x.base x.e x.n x.n_montifier x.n_0 hN odd inv rr lt
+    as ⟨o,r,ho,hu,hr⟩
+  subst o
+  simp only [WP.spec_ok, ModExpResult, hk, hu, hr, he.2, and_self]
+
+/-- The two optional assembly paths, required only when the CPU and width select them. -/
+def CrtProducts (adx : Option low.x86_64.cpu.HaveBmi2Adx) (k : Nat) : Prop :=
+  MontProducts k ∧ Power5Runs adx k ∧
+    (adx = none → k = 16 → ∀ t, low.x86_64.cpu.HaveAvx2.check = ok (some t) →
+      ∀ {N : Usize} (x : low.posint.ModExp N), ModExpArgs x → x.n.used.val = 16 →
+        ExponentFits x.e 16 →
+        low.posint.PosInt.mod_exp x.base x.e x.n x.n_montifier x.n_0 ⦃ r => ModExpResult x r ⦄)
+
+/-- All CPU tiers, with the extra state guard only for RSAZ. -/
+theorem crt_products {k : Nat} (adx : Option low.x86_64.cpu.HaveBmi2Adx)
+    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx) (hlinux : adx.isSome → LinuxBuild)
+    (hbmi1 : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t)
+    (hmcdt : adx = none → k = 16 → ∃ g, low.mcdt.Mcdt.enter = ok g) : CrtProducts adx k :=
+  ⟨mont_products adx hadx hlinux, power5_runs hbmi1, fun h hk t ha =>
+    rsaz_dispatch_spec t ha (by rw [hadx,h]) (hmcdt h hk)⟩
+
+/-- The two Karatsuba widths need neither RSAZ nor a fused window. -/
+theorem karatsuba_crt {k : Nat} (t : low.x86_64.cpu.HaveBmi2Adx)
+    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (hk : k = 16 ∨ k = 32) :
+    CrtProducts (some t) k :=
+  ⟨karatsuba_products (some t) hadx rfl hk, fun _ h => by simp at h; omega, by simp⟩
+
+/-- RSAZ handles 16-word CRT factors on AVX2 without ADX. All other
+combinations use the Montgomery window loop. -/
+theorem mod_exp_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
+    (x : low.posint.ModExp N) (hx : ModExpArgs x) (hf : ExponentFits x.e x.n.used.val)
+    (hc : CrtProducts adx x.n.used.val) :
+    low.posint.PosInt.mod_exp x.base x.e x.n x.n_montifier x.n_0 ⦃ r => ModExpResult x r ⦄ := by
+  by_cases hs : adx = none ∧ x.n.used.val = 16 ∧ ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)
+  · obtain ⟨hn,hk,t,ht⟩ := hs
+    rw [hk] at hf
+    exact hc.2.2 hn hk t ht x hx hk hf
+  have sel : low.posint.PosInt.rsaz x.e x.n = ok none := by
+    obtain ⟨avx,ha⟩ := havx
+    cases adx <;> cases avx <;>
+      simp [low.posint.PosInt.rsaz, low.x86_64.rsaz.Rsaz.check, hadx, ha,
+        core.option.Option.is_some, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
+    rename_i t
+    exact fun hk => (hs ⟨rfl,hk,t,ha⟩).elim
+  obtain ⟨hp,hk,hN,he,hel,odd,hm,inv,rr,lt⟩ := hx
+  exact mod_exp_mont_spec havx adx hadx x.base x.e x.n x.n_montifier x.n_0 sel hc.2.1
+    hp hk hN he hel odd hm inv rr lt
+
+/-- Both factor exponentiations follow the dispatcher independently. -/
 theorem mod_exp_pair_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
     (x y : low.posint.ModExp N) (hx : ModExpArgs x) (hy : ModExpArgs y)
-    (hpair : NoRsazPair x.n.used.val) :
+    (fx : ExponentFits x.e x.n.used.val) (fy : ExponentFits y.e y.n.used.val)
+    (hc : CrtProducts adx x.n.used.val) (heq : y.n.used = x.n.used) :
     low.posint.PosInt.mod_exp_pair x y ⦃ r => ModExpResult x r.1 ∧ ModExpResult y r.2 ⦄ := by
   unfold low.posint.PosInt.mod_exp_pair
-  step with rsaz_pair_none_spec x y hpair as ⟨o, ho⟩
-  subst ho
-  simp only
-  obtain ⟨hP, hk, hN, he, hel, hodd, hM1, hn0, hmont, hb⟩ := hx
-  step with mod_exp_spec havx t hadx x.base x.e x.n x.n_montifier x.n_0 hP hk hN he hel hodd hM1 hn0
-    hmont hb as ⟨r1, h1u, h1v⟩
-  obtain ⟨hP', hk', hN', he', hel', hodd', hM1', hn0', hmont', hb'⟩ := hy
-  step with mod_exp_spec havx t hadx y.base y.e y.n y.n_montifier y.n_0 hP' hk' hN' he' hel' hodd' hM1'
-    hn0' hmont' hb' as ⟨r2, h2u, h2v⟩
-  exact ⟨⟨h1u, h1v⟩, ⟨h2u, h2v⟩⟩
+  step with mod_exp_spec havx adx hadx x hx fx hc as ⟨r,hr⟩
+  step with mod_exp_spec havx adx hadx y hy fy (by rw [heq]; exact hc) as ⟨s,hs⟩
+  exact ⟨hr,hs⟩
+
+/-- The only part of CRT recombination that depends on the exponentiation backend. -/
+def CrtPair (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
+  ∀ a b,
+    let x := low.posint.ModExp.mk a key.dp key.p key.p_montifier key.p0
+    let y := low.posint.ModExp.mk b key.dq key.q key.q_montifier key.q0
+    ModExpArgs x → ModExpArgs y →
+      low.posint.PosInt.mod_exp_pair x y ⦃ r => ModExpResult x r.1 ∧ ModExpResult y r.2 ⦄
+-- END x86_64
 
 /-- `mont_redc` at `n`'s width `k`: `self·R⁻¹ mod n`, for `self` below `R·n`,
 where `R = 2^(64k)`. -/
@@ -384,13 +457,27 @@ theorem garner_h {P s1 s2 qInv d h : Nat} (hP : 0 < P)
     rw [h1]; exact (hd'.mul_right _).symm
   rw [h2, Int.toNat_natCast]
 
+-- BEGIN x86_64
+/-- IFMA stores the modulus followed by the Montgomery constants R² modulo
+the modulus and each factor, in little-endian 64-bit words. -/
+def CrtTable (N P Q w : Nat) (table : List U64) : Prop :=
+  ∃ n nm pm qm : List U64, table = n ++ nm ++ pm ++ qm ∧ wordsNat n = N ∧
+    n.length = 2 * w ∧ nm.length = 2 * w ∧ pm.length = w ∧ qm.length = w ∧
+    N % 2 = 1 ∧ 2 ^ (64 * (2 * w - 1)) ≤ N ∧ P * Q = N ∧
+    P < 2 ^ (64 * w) ∧ Q < 2 ^ (64 * w) ∧
+    wordsNat nm = 2 ^ (128 * (2 * w)) % N ∧
+    wordsNat pm = 2 ^ (128 * w) % P ∧ wordsNat qm = 2 ^ (128 * w) % Q
+
 /-- pyca/verified-garbage's CRT values for `key`, which `IfmaCrt::new` sets:
-none, `w = 0`, or, on a CPU whose AVX-512 check passes, the primes' width `w`,
+none, `w = 0` (which for 32-word primes and a 64-word modulus means the
+CPU lacks IFMA), or, on a CPU whose AVX-512 check passes, the primes' width `w`,
 16, 24, or 32 words and half the modulus's; the modulus's and the primes'
-words; `dP` and `dQ`, which VG's CRT reads at that width, fitting it; and
-`VG.Spec.Rsa.privatePrecompute`'s words for the modulus and the primes. -/
+words; and
+the Montgomery table for the modulus and the primes. -/
 def IfmaCrtInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
-  key.ifma.w = 0#usize ∨
+  (key.ifma.w = 0#usize ∧
+    (key.p.used.val = 32 → key.public.nInt.used.val = 64 →
+      low.x86_64.cpu.HaveAvx512ForRsa.check = ok none)) ∨
     (key.ifma.w = key.p.used ∧ (∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t)) ∧
       (key.ifma.w.val = 16 ∨ key.ifma.w.val = 24 ∨ key.ifma.w.val = 32) ∧
       key.public.nInt.used.val = 2 * key.ifma.w.val ∧
@@ -398,22 +485,19 @@ def IfmaCrtInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
         wordsNat (lowWords key.public.nInt key.public.nInt.used) ∧
       wordsNat (key.ifma.p.val.take key.ifma.w.val) = wordsNat (lowWords key.p key.p.used) ∧
       wordsNat (key.ifma.q.val.take key.ifma.w.val) = wordsNat (lowWords key.q key.p.used) ∧
-      wordsNat (lowWords key.dp key.p.used) = wordsNat (lowWords key.dp key.dp.used) ∧
-      wordsNat (lowWords key.dq key.p.used) = wordsNat (lowWords key.dq key.dq.used) ∧
-      VG.Spec.Rsa.privatePrecompute
-          (VG.Spec.Rsa.i2osp (wordsNat (lowWords key.public.nInt key.public.nInt.used))
-            (octetLen (wordsNat (lowWords key.public.nInt key.public.nInt.used))))
-          (VG.Spec.Rsa.i2osp (wordsNat (lowWords key.p key.p.used)) (8 * key.ifma.w.val))
-          (VG.Spec.Rsa.i2osp (wordsNat (lowWords key.q key.p.used)) (8 * key.ifma.w.val)) =
-        some ((key.ifma.pre.val.take (6 * key.ifma.w.val)).map (·.bv)))
+      CrtTable (wordsNat (lowWords key.public.nInt key.public.nInt.used))
+        (wordsNat (lowWords key.p key.p.used)) (wordsNat (lowWords key.q key.p.used))
+        key.ifma.w.val (key.ifma.pre.val.take (6 * key.ifma.w.val)))
 
 /-- What `RsaPrivateKey::new` establishes about a key, as its private
 operation needs: its public key meets `PubKeyInv` with the modulus `n = p·q`;
 the factors `p` and `q`, which it does not require to be prime, are odd, above
 one, and as wide, `k` words; their montifiers are `R² mod p` and `R² mod q`,
 for `R = 2^(64k)`; `p0` and `q0` are `-p⁻¹` and `-q⁻¹ mod 2^64`; `dp` and `dq`
-fit their arrays; `iqmp` is below `p`; `iqmp_mont` is `iqmp·R mod p`; and
+fit the common width with zero extension; `iqmp` is below `p`; `iqmp_mont` is `iqmp·R mod p`; and
 pyca/verified-garbage's CRT values meet `IfmaCrtInv`. -/
+-- END x86_64
+-- aarch64: /-- Public key, factor widths, Montgomery constants and CRT coefficient established by loading. -/
 def PrivKeyInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
   PubKeyInv key.public ∧ key.q.used = key.p.used ∧ key.p.used.val ≤ 64 ∧ 2 ≤ key.p.used.val ∧
     wordsNat (lowWords key.p key.p.used) % 2 = 1 ∧ wordsNat (lowWords key.q key.p.used) % 2 = 1 ∧
@@ -430,8 +514,11 @@ def PrivKeyInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
     wordsNat (lowWords key.iqmp key.p.used) < wordsNat (lowWords key.p key.p.used) ∧
     wordsNat (lowWords key.iqmp_mont key.p.used) =
       wordsNat (lowWords key.iqmp key.p.used) * 2 ^ (64 * key.p.used.val) %
+-- BEGIN x86_64
         wordsNat (lowWords key.p key.p.used) ∧
-    IfmaCrtInv key
+    ExponentFits key.dp key.p.used ∧ ExponentFits key.dq key.p.used ∧ IfmaCrtInv key
+-- END x86_64
+-- aarch64:         wordsNat (lowWords key.p key.p.used)
 
 /-- RFC 8017's RSASP1, second form, of `c` with `key`'s components. -/
 def keyRsasp1 (key : mid.rsa_priv.RsaPrivateKey) (c : Nat) : Nat :=
@@ -439,20 +526,27 @@ def keyRsasp1 (key : mid.rsa_priv.RsaPrivateKey) (c : Nat) : Nat :=
     (wordsNat (lowWords key.dp key.dp.used)) (wordsNat (lowWords key.dq key.dq.used))
     (wordsNat (lowWords key.iqmp key.p.used)) c
 
-/-- The CRT, by rind's exponentiations at 16 and 32 words with BMI2 and ADX,
-where the dual RSAZ does not run: RSASP1 of `c`, below `n`, at `n`'s width,
-zero above. -/
-theorem crt_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+-- BEGIN x86_64
+/-- CRT recombination given both factor exponentiations. -/
+theorem crt_spec
+-- END x86_64
+-- aarch64: /-- CRT recombination for 16- and 32-word factors, with the high words cleared. -/
+-- aarch64: theorem crt_spec
     (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key) (hP : MontProducts key.p.used.val)
-    (hk : key.p.used.val = 16 ∨ key.p.used.val = 32) (hpair : NoRsazPair key.p.used.val)
+-- aarch64:     (hk : key.p.used.val = 16 ∨ key.p.used.val = 32)
+-- BEGIN x86_64
+    (pair : CrtPair key)
+-- END x86_64
     (c : RsaInt) (hcu : c.used.val ≤ 128)
     (hc : wordsNat (lowWords c c.used) < wordsNat (lowWords key.public.nInt key.public.nInt.used)) :
     mid.rsa_priv.RsaPrivateKey.crt key c ⦃ m => m.used = key.public.nInt.used ∧
       wordsNat (lowWords m m.used) = keyRsasp1 key (wordsNat (lowWords c c.used)) ∧
       wordsNat (lowWords m m.used) < wordsNat (lowWords key.public.nInt key.public.nInt.used) ∧
       wordsNat (m.words.val.drop m.used.val) = 0 ⦄ := by
+-- BEGIN x86_64
   obtain ⟨hpub, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim, -⟩ := hinv
+-- END x86_64
+-- aarch64:   obtain ⟨hpub, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim⟩ := hinv
   obtain ⟨hnk2, hnk, -⟩ := hpub
   have hk64' : key.p.used.val ≤ (64#usize : Usize).val := hk64
   have h128 : (128#usize : Usize).val = 128 := rfl
@@ -480,7 +574,11 @@ theorem crt_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     hpm hcP as ⟨cmp, hcmpu, hcmp⟩
   have hqk' : key.q.used.val = key.p.used.val := by rw [hqk]
   have hPq : MontProducts key.q.used.val := by rw [hqk']; exact hP
-  have hkq : key.q.used.val = 16 ∨ key.q.used.val = 32 := by rw [hqk']; exact hk
+-- BEGIN x86_64
+  have hk : 2 ≤ key.p.used.val ∧ key.p.used.val ≤ 64 := ⟨hk2,hk64⟩
+  have hkq : 2 ≤ key.q.used.val ∧ key.q.used.val ≤ 64 := by rw [hqk']; exact hk
+-- END x86_64
+-- aarch64:   have hkq : key.q.used.val = 16 ∨ key.q.used.val = 32 := by rw [hqk']; exact hk
   rw [← hqk] at hqo hq1 hqm hQ0 hQR hcQ hq0
   step with posint_reduce_spec c key.q key.q_montifier (by decide) hPq (by omega) (by omega) (by omega) hcu hc61
     hqo hq1 hqm hcQ as ⟨cmq, hcmqu, hcmq⟩
@@ -492,7 +590,10 @@ theorem crt_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
   have hya : ModExpArgs (low.posint.ModExp.mk cmq key.dq key.q key.q_montifier key.q0) :=
     ⟨hPq, hkq, by rw [hqk']; exact hk64', hdq, hdq', hqo, hq1, hq0, hqm, by
       show wordsNat (lowWords cmq key.q.used) < _; rw [hcmq]; exact Nat.mod_lt _ hQ0⟩
-  step with mod_exp_pair_spec havx t hadx _ _ hxa hya hpair as ⟨m_1, m_2, hm1, hm2⟩
+-- BEGIN x86_64
+  step with pair cmp cmq hxa hya as ⟨m_1, m_2, hm1, hm2⟩
+-- END x86_64
+-- aarch64:   step with mod_exp_pair_spec _ _ hxa hya as ⟨m_1, m_2, hm1, hm2⟩
   obtain ⟨hm1u, hm1⟩ := hm1
   obtain ⟨hm2u, hm2⟩ := hm2
   simp only at hm1u hm1 hm2u hm2
@@ -591,6 +692,7 @@ theorem crt_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     · omega
     · exact h0
 
+-- BEGIN x86_64
 /-! ## pyca/verified-garbage's CRT -/
 
 /-- VG's `modulusValid` holds for the modulus of a key meeting `PubKeyInv`,
@@ -602,11 +704,42 @@ theorem vg_modulus_valid (N : Nat) (hodd : N % 2 = 1) (hs1 : 1017 ≤ N.size) (h
   rw [show (256 : Nat) = 2 ^ 8 by rfl, ← pow_mul]
   exact Nat.lt_size.mp (by unfold octetLen; omega)
 
+-- END x86_64
 /-- A number is below `256` to the power of its length in octets. -/
 theorem lt_256_octetLen (N : Nat) : N < 256 ^ octetLen N :=
   calc N < 2 ^ N.size := Nat.lt_size_self N
     _ ≤ 2 ^ (8 * octetLen N) := Nat.pow_le_pow_right (by norm_num) (by unfold octetLen; omega)
     _ = 256 ^ octetLen N := by rw [pow_mul]; norm_num
+
+-- BEGIN x86_64
+/-- The arithmetic table supplies the exact words the assembly contract reads. -/
+theorem CrtTable.toVg {N P Q w : Nat} {table : List U64} (h : CrtTable N P Q w table)
+    (hw : 16 ≤ w) (hw32 : w ≤ 32) :
+    VG.Spec.Rsa.privatePrecompute (VG.Spec.Rsa.i2osp N (octetLen N))
+        (VG.Spec.Rsa.i2osp P (8 * w)) (VG.Spec.Rsa.i2osp Q (8 * w)) =
+      some (table.map (·.bv)) := by
+  obtain ⟨n, nm, pm, qm, rfl, hN, hn, hnm, hpm, hqm, hodd, htop, hpq, hP, hQ, hnmv, hpmv, hqmv⟩ := h
+  have hNw : N < 2 ^ (64 * (2 * w)) := by have := wordsNat_lt' n; rwa [hn, hN] at this
+  have hsz1 := Nat.size_le.mpr hNw
+  have hsz2 : 64 * (2 * w - 1) < N.size := Nat.lt_size.mpr htop
+  have hk : (octetLen N + 7) / 8 = 2 * w := by unfold octetLen; omega
+  have h256 : ∀ x, x < 2 ^ (64 * w) → x < 256 ^ (8 * w) := fun x hx => by
+    rwa [show (256 : Nat) = 2 ^ 8 by rfl, ← pow_mul, show 8 * (8 * w) = 64 * w by ring]
+  have hpw : VG.Spec.Rsa.primeWords (8 * w) = w := by
+    unfold VG.Spec.Rsa.primeWords VG.Spec.Rsa.modulusWords; omega
+  unfold VG.Spec.Rsa.privatePrecompute VG.Spec.Rsa.publicPrecompute VG.Spec.Rsa.primeR2
+  simp only [vg_os2ip_i2osp _ _ (lt_256_octetLen N), vg_os2ip_i2osp _ _ (h256 P hP),
+    vg_os2ip_i2osp _ _ (h256 Q hQ), vg_i2osp_length, hpq, vg_modulus_valid N hodd (by omega) (by omega),
+    ↓reduceIte, Option.map_some, hpw, VG.Spec.Rsa.modulusWords, hk, List.map_append, Option.some.injEq]
+  have e1 := vg_toWords_wordsNat n
+  have e2 := vg_toWords_wordsNat nm
+  have e3 := vg_toWords_wordsNat pm
+  have e4 := vg_toWords_wordsNat qm
+  rw [hN, hn] at e1
+  rw [hnmv, hnm] at e2
+  rw [hpmv, hpm] at e3
+  rw [hqmv, hqm] at e4
+  rw [e1, e2, e3, e4]
 
 /-- VG's RSADP and RSASP1 by the CRT, of octets that encode a key's
 components and an input below its modulus, is RFC 8017's `rsasp1Crt`. -/
@@ -622,6 +755,7 @@ theorem vg_private_crt (N k P Q DP DQ QINV C w : Nat) (hmv : VG.Spec.Rsa.modulus
     vg_os2ip_i2osp _ _ hP, vg_os2ip_i2osp _ _ hQ, vg_os2ip_map_bv, hx, hdp, hdq, hqinv, vg_i2osp_length,
     hmv, hc, hqi, and_self, ↓reduceIte, Option.map_some, vg_powMod]
 
+-- END x86_64
 /-- RSASP1 by the CRT is below `p·q`. -/
 theorem rsasp1Crt_lt (P Q DP DQ QINV C : Nat) (hP : 0 < P) (hQ : 0 < Q) :
     rsasp1Crt P Q DP DQ QINV C < P * Q := by
@@ -636,6 +770,7 @@ theorem rsasp1Crt_lt (P Q DP DQ QINV C : Nat) (hP : 0 < P) (hQ : 0 < Q) :
   have h2 : C ^ DQ % Q + 1 ≤ Q := Nat.mod_lt _ hQ
   nlinarith
 
+-- BEGIN x86_64
 /-- The CRT by pyca/verified-garbage's IFMA routine, where `IfmaCrt::new` set
 it up: RSASP1 of `c`, below `n` and zero above its width, at `n`'s width. -/
 theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key) (hw : key.ifma.w ≠ 0#usize)
@@ -645,9 +780,9 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
       | .Ok m => m.used = key.public.nInt.used ∧ wordsNat m.words.val = keyRsasp1 key (wordsNat (lowWords c c.used))
       | .Err _ => False ⦄ := by
   have hpub := hinv.1
-  obtain ⟨-, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim, hifma⟩ := hinv
-  rcases hifma with hw0 | ⟨hwp, ⟨t, ht⟩, hw3, hnw, hpre, hpw, hqw, hdpw, hdqw, hvg⟩
-  · exact absurd hw0 hw
+  obtain ⟨-, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim, ⟨-, hdpw⟩, ⟨-, hdqw⟩, hifma⟩ := hinv
+  rcases hifma with hw0 | ⟨hwp, ⟨t, ht⟩, hw3, hnw, hpre, hpw, hqw, hvg⟩
+  · exact absurd hw0.1 hw
   have hpub' := hpub
   obtain ⟨hnk2, hnk, hodd, -, -, -, -, hs1, hs2, htop, -⟩ := hpub'
   unfold mid.rsa_priv.RsaPrivateKey.crt_ifma mid.rsa_priv.RsaPrivateKey.modulus_len_bytes
@@ -723,7 +858,7 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
     rw [hpre, hs9l, hkv]; rfl
   step with ifma_crt_spec key.ifma s9 s10 s11 s12 s13 t ht hw' hk' hout (by rw [hs10l, hs9l])
     (by rw [hs9l, hwv]; omega) (by rw [hs11l, hpl, hwv]) (by rw [hs12l, hpl, hwv]) (by rw [hs13l, hpl, hwv])
-    (by rw [hpre, hpw, hqw, hs9l, hkv]; exact hvg) as ⟨b, s14, hW⟩
+    (by rw [hpre, hpw, hqw, hs9l, hkv]; exact hvg.toVg (by omega) (by omega)) as ⟨b, s14, hW⟩
   have hPw : wordsNat (lowWords key.p key.p.used) < 256 ^ (8 * key.ifma.w.val) := by
     rw [h256, hwv]; have := wordsNat_lt' (lowWords key.p key.p.used); rwa [lowWords_length _ (by omega)] at this
   have hQw : wordsNat (lowWords key.q key.p.used) < 256 ^ (8 * key.ifma.w.val) := by
@@ -748,6 +883,7 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
   rw [UScalar.eq_equiv, hmu, hs15l, hkv, octetLen]
   omega
 
+-- END x86_64
 theorem equals_spec {N : Usize} (x y : low.posint.PosInt N) (hx : x.used.val ≤ N.val) (hy : y.used.val ≤ N.val) :
     low.posint.PosInt.equals x y ⦃ r =>
       r.val = if wordsNat (lowWords x x.used) = wordsNat (lowWords y y.used) then 1 else 0 ⦄ := by
@@ -828,22 +964,24 @@ theorem fault_check_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv k
     rw [hmv] at hr
     omega
 
-/-- RSASP1 by the CRT, checked, on x86_64: by pyca/verified-garbage's IFMA
-CRT where `IfmaCrt::new` set it up, and otherwise, `hcrt`, by rind's for
-primes of 16 and 32 words with BMI2 and ADX where the dual RSAZ does not run.
+/-- Checked RSASP1 by the CRT at the supported factor widths.
 `private_op` refuses with `WrongLength` a `c` not below `n`, and otherwise
 returns RSASP1 of `c`, `s` with `s^e mod n = c`, or refuses with `Fault` where
 `s^e mod n ≠ c`. A valid key rules that out and a fault does not: two primes,
 dP and dQ inverting e modulo p - 1 and q - 1, and qInv inverting q modulo p.
 `PrivKeyInv` states none of those relations. `new` checks all but primality,
 so a key it accepts with composite factors can still refuse some `c`. -/
-theorem private_op_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
-    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+-- BEGIN x86_64
+theorem private_op_of_pair
     (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (pair : key.ifma.w = 0#usize → CrtPair key)
     (hPn : MontProducts key.public.nInt.used.val)
-    (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32) ∧ NoRsazPair key.p.used.val)
+    (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val)
     (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+-- END x86_64
+-- aarch64: theorem private_op_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+-- aarch64:     (hk : key.p.used.val = 16 ∨ key.p.used.val = 32)
+-- aarch64:     (c : RsaInt) (hcu : c.used.val ≤ 128) :
     mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ := by
   obtain ⟨hnk2, hnk, -⟩ := hinv.1
   unfold mid.rsa_priv.RsaPrivateKey.private_op
@@ -863,11 +1001,13 @@ theorem private_op_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
       by_contra hc
       have : b = 0#u64 := UScalar.eq_of_val_eq (by rw [hb, ite_eq_right hc]; rfl)
       revert hlt; rw [this]; decide
+-- aarch64:     step with crt_spec key hinv (mont_products _) hk c hcu hlt as ⟨m, hmu, hmv, _, hmz⟩
+-- aarch64:     exact fault_check_spec key hinv (mont_products _) c hcu hlt m hmu hmv hmz
+-- BEGIN x86_64
     unfold low.x86_64.rsa_ifma.IfmaCrt.runs
     by_cases hw : key.ifma.w = 0#usize
     · simp only [hw, bne_self_eq_false, bind_ok, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨hP, hk, hpair⟩ := hcrt hw
-      step with crt_spec havx t hadx key hinv hP hk hpair c hcu hlt as ⟨m, hmu, hmv, _, hmz⟩
+      step with crt_spec key hinv (hcrt hw) (pair hw) c hcu hlt as ⟨m, hmu, hmv, _, hmz⟩
       exact fault_check_spec key hinv hPn hifma c hcu hlt m hmu hmv hmz
     · simp only [bind_ok]
       rw [ite_eq_left (by simpa [bne_iff_ne] using hw)]
@@ -897,17 +1037,97 @@ theorem private_op_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
         · exact h0
       exact fault_check_spec key hinv hPn hifma c hcu hlt m hmu (hml.trans hmv) hmz
 
+/-- Checked CRT with the products for the selected CPU tier. -/
+theorem private_op_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok adx)
+    (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hPn : MontProducts key.public.nInt.used.val)
+    (hcrt : key.ifma.w = 0#usize → CrtProducts adx key.p.used.val)
+    (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+    mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ := by
+  refine private_op_of_pair hifma key hinv ?_ hPn (fun hw => (hcrt hw).1) c hcu hcz
+  obtain ⟨-, hq, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, dp, dq, -⟩ := hinv
+  intro hw a b x y hx hy
+  exact mod_exp_pair_spec havx adx hadx x y hx hy dp
+    (by change ExponentFits key.dq key.q.used; rw [hq]; exact dq) (hcrt hw) hq
+
+/-- RSA-2048 on AVX2 without BMI2 and ADX, through both RSAZ exponentiations. -/
+theorem private_op_rsaz_spec (t : low.x86_64.cpu.HaveAvx2)
+    (havx : low.x86_64.cpu.HaveAvx2.check = ok (some t))
+    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok none)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 16) (c : RsaInt) (hcu : c.used.val ≤ 128)
+    (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+    mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ := by
+  refine private_op_of_pair hifma key hinv ?_ (mont_products none hadx (by simp))
+    (fun _ => mont_products none hadx (by simp)) c hcu hcz
+  obtain ⟨-, hq, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, dp, dq, -⟩ := hinv
+  rw [hk] at dp dq
+  intro _ a b x y hx hy
+  unfold low.posint.PosInt.mod_exp_pair
+  step with rsaz_dispatch_spec t havx hadx hmcdt x hx hk dp as ⟨r,hr⟩
+  step with rsaz_dispatch_spec t havx hadx hmcdt y hy (by change key.q.used.val = 16; rw [hq,hk]) dq
+    as ⟨s,hs⟩
+  exact ⟨hr,hs⟩
+
 /-- `private_op_spec` for RSA-2048, primes of 16 words and a modulus of 32,
-with BMI2 and ADX, by either CRT: the Montgomery products at both widths are
-s2n-bignum's, and the dual RSAZ never takes 16 words. -/
+with BMI2 and ADX, by the proven Montgomery CRT. -/
 theorem private_op_rsa2048_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
     (hk : key.p.used.val = 16) (hn : key.public.nInt.used.val = 32)
     (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
     mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
-  private_op_spec havx t hadx hifma key hinv (karatsuba_products (some t) hadx rfl (Or.inr hn))
-    (fun _ => ⟨karatsuba_products (some t) hadx rfl (Or.inl hk), Or.inl hk,
-      Or.inl ⟨by omega, by omega, hifma⟩⟩) c hcu hcz
+  private_op_spec havx (some t) hadx hifma key hinv (karatsuba_products (some t) hadx rfl (Or.inr hn))
+    (fun _ => karatsuba_crt t hadx (Or.inl hk)) c hcu hcz
 
+/-- RSA-3072 with BMI2 and ADX uses fused windows for each 24-word factor. -/
+theorem private_op_rsa3072_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (hl : LinuxBuild)
+    (hbmi1 : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t)
+    (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 24) (_hn : key.public.nInt.used.val = 48)
+    (_hplain : key.ifma.w = 0#usize)
+    (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+    mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
+  private_op_spec havx (some t) hadx hifma key hinv (mont_products (some t) hadx (fun _ => hl))
+    (fun _ => crt_products (some t) hadx (fun _ => hl) hbmi1 (by omega)) c hcu hcz
+
+/-- Without BMI2 and ADX, both 24-word exponentiations use bn_power5. -/
+theorem private_op_fallback_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok none)
+    (hbmi1 : ∃ t, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = ok t)
+    (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 24) (_hn : key.public.nInt.used.val = 48)
+    (_hplain : key.ifma.w = 0#usize)
+    (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+    mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
+  private_op_spec havx none hadx hifma key hinv (mont_products none hadx (by simp))
+    (fun _ => crt_products none hadx (by simp) hbmi1 (by omega)) c hcu hcz
+
+/-- A 17-word factor occupies the active prefix of a 20-word row. -/
+theorem private_op_padded_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok none)
+    (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 17) (_hn : key.public.nInt.used.val = 34)
+    (_hplain : key.ifma.w = 0#usize)
+    (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+    mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
+  private_op_spec havx none hadx hifma key hinv (mont_products none hadx (by simp))
+    (fun _ => ⟨mont_products none hadx (by simp), fun h => by omega, by omega⟩) c hcu hcz
+
+/-- RSA-4096 with 32-word primes on BMI2 and ADX. The 64-word fault check
+uses the Linux Montgomery proofs. -/
+theorem private_op_rsa4096_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (hlinux : LinuxBuild) (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 32) (hn : key.public.nInt.used.val = 64)
+    (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+    mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
+  private_op_spec havx (some t) hadx hifma key hinv (mont_products (some t) hadx (fun _ => hlinux))
+    (fun _ => karatsuba_crt t hadx (Or.inr hk)) c hcu hcz
+
+-- END x86_64
 end rind.x86_64

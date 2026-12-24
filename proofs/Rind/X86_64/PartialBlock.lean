@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Ghash
 public import Rind.X86_64.ValeAesGcm
 public import Rind.ValeBytes
 @[expose] public section
@@ -14,7 +15,7 @@ first bit by bit and then as the bytes Vale's routines read and write.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- Bit `k` of the bytes `l`, least significant first, and zero past them. -/
 def bit (l : List U8) (k : Nat) : Bool := (l[k / 8]!).bv.getLsbD (k % 8)
@@ -380,3 +381,24 @@ theorem store_partial_spec (out : Slice U8) (block : core.core_arch.x86.__m128i)
   rw [BitVec.getLsbD_extractLsb', ← hb i hi j hj]
   simp [hj, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (show i < out'.val.length by
     simp only [Slice.length] at hlen hi; omega)]
+
+/-- The byte-array path pads the tail with zeroes before passing it to Vale. -/
+@[step]
+theorem load_partial_bytes_spec (bytes : Slice U8) (hn : bytes.length < 16) :
+    low.x86_64.ghash.load_partial_bytes bytes ⦃ v =>
+      bvs v.val = bvs bytes.val ++ List.replicate (16 - bytes.length) 0#8 ⦄ := by
+  unfold low.x86_64.ghash.load_partial_bytes
+  apply WP.spec_bind (load_partial_spec bytes hn)
+  intro v hv
+  rw [low.x86_64.ghash.store_vector, WP.spec_ok, ← hv]
+  simp [storeBytes, Std.Array.from_val, Function.comp_def, bvs]
+
+/-- The byte-array path copies exactly the requested prefix back. -/
+@[step]
+theorem store_partial_bytes_spec (out : Slice U8) (block : Std.Array U8 16#usize) (hn : out.length < 16) :
+    low.x86_64.ghash.store_partial_bytes out block ⦃ out' =>
+      out'.length = out.length ∧ bvs out'.val = (bvs block.val).take out.length ⦄ := by
+  unfold low.x86_64.ghash.store_partial_bytes
+  rw [load_eq, bind_ok]
+  simpa only [loadBytes, leQuad32ToBytes_leBytesToQuad32' (block.val.map U8.bv) (by simp)]
+    using store_partial_spec out (loadBytes block.val) hn

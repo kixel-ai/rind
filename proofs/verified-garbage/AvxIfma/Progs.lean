@@ -1,5 +1,7 @@
-import Cosim.ProgsX86_64
-import AvxIfma.Plan
+module
+public import Cosim.ProgsX86_64
+public import AvxIfma.Plan
+@[expose] public section
 
 /-!
 # The code rind runs for X25519 and Ed25519 verification with AVX-IFMA
@@ -47,5 +49,9 @@ def exchange : Prog isa :=
 
 /-- `vg_ed25519_verify_avx2_ifma` as rind runs it: VG's. -/
 def verify : Prog isa := Cosim.ProgsX86_64.verifyAvx2Ifma
+
+def vexRoutines : List (String × Prog VG.X86_64.isa) :=
+  [("vg_x25519_exchange_ifma", AvxIfma.exchange),
+   ("vg_ed25519_verify_avx2_ifma", AvxIfma.verify)]
 
 end AvxIfma

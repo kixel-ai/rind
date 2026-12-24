@@ -2,21 +2,20 @@
 
 //! AES-192-GCM on cores with the crypto extension but without the SHA-3
 //! instructions, with pyca/verified-garbage's
-//! `vg_aes_gcm_{seal,open}_with_powers_aes`, imported by `admin/import-vg`,
+//! `vg_aes_gcm_{seal_contiguous,open}_prepared_aes`, imported by `admin/import-vg`,
 //! for the messages the one-pass short path does not take: they are faster
 //! there than the unstitched AES-CTR and PMULL GHASH `aes_gcm` composes,
 //! which is all a core without `EOR3` can run of AES-192.
 
 use alloc::boxed::Box;
-use core::arch::aarch64::uint8x16_t;
 use core::ptr;
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 use super::aes::AesKey192;
 use super::cpu::HaveCryptoExt;
-use super::vg::vg_aes_gcm_open_with_powers_aes::vg_aes_gcm_open_with_powers_aes;
-use super::vg::vg_aes_gcm_seal_with_powers_aes::vg_aes_gcm_seal_with_powers_aes;
-use super::vg::vg_aes_gcm_store_powers_aes::vg_aes_gcm_store_powers_aes;
+use super::vg::vg_aes_gcm_open_prepared_aes::vg_aes_gcm_open_prepared_aes;
+use super::vg::vg_aes_gcm_prepare_aes::vg_aes_gcm_prepare_aes;
+use super::vg::vg_aes_gcm_seal_contiguous_prepared_aes::vg_aes_gcm_seal_contiguous_prepared_aes;
 use crate::low;
 
 /// VG's key context for one AES-192 key, made on the first message long
@@ -126,22 +125,19 @@ unsafe fn free(ctx: *mut VgKey) {
     low::zeroise_value(&mut *ctx);
 }
 
-/// VG's key context for one AES-192 key, `vg_aes_gcm_init`'s
-/// (`VG.Spec.Gcm.KeyRepr`) with the eight powers of H `vg_aes_gcm_store_powers`
-/// writes after it (`VG.Spec.Gcm.Powers8Repr`), as `vg_aes_gcm_*_with_powers`
-/// read them. Aligned to a cache line, as VG's own key is, so no read of the
-/// powers splits one.
+/// VG's narrow prepared context, holding the key schedule and H in the
+/// first 256 bytes, eight powers of H and their count. The cache-line
+/// alignment keeps a read of a power within one line.
 #[derive(Clone)]
 #[repr(C, align(64))]
 pub(crate) struct VgKey {
-    ctx: [u64; 32],
-    powers: [u64; 16],
+    ctx: [u64; 49],
     token: HaveCryptoExt,
 }
 
-// All-zero is the context of no key, which nothing reads, and the token is
+// SAFETY: all-zero is the context of no key, which nothing reads, and the token is
 // zero-sized.
-impl low::Zeroable for VgKey {}
+unsafe impl low::Zeroable for VgKey {}
 
 /// AES-192's rounds, which VG's routines take as their `rounds`.
 const ROUNDS: usize = 12;
@@ -153,19 +149,17 @@ impl VgKey {
         // FIPS 197 key schedule, which rind's round keys are, from byte 0,
         // and the hash subkey H, the zero block's encryption, at bytes 240 to
         // 255. Round keys 0 to 12 are bytes 0 to 207.
-        let mut ctx = [0u64; 32];
+        let mut ctx = [0u64; 49];
         for (words, rk) in ctx.as_chunks_mut::<2>().0.iter_mut().zip(key.round_keys()) {
             *words = words_of(*rk);
         }
         let h = u128::from_le_bytes(key.encrypt_block(&[0; 16]));
         ctx[30] = h as u64;
         ctx[31] = (h >> 64) as u64;
-        let mut powers = [0u64; 16];
-        // SAFETY: `ctx` is 256 readable bytes, a key context of
-        // `vg_aes_gcm_init`, and `powers` 128 writable bytes, which overlap
-        // nothing on the stack; the token proves the CPU has AES.
-        unsafe { asm_call!(unsafe extern "C" vg_aes_gcm_store_powers_aes(&ctx, &mut powers)) };
-        Self { ctx, powers, token }
+        // SAFETY: `ctx` is 392 writable bytes with the key schedule and H
+        // in its first 256 bytes. The token proves the CPU has AES.
+        unsafe { asm_call!(unsafe extern "C" vg_aes_gcm_prepare_aes(&mut ctx)) };
+        Self { ctx, token }
     }
 
     /// Encrypts `inout` in place under `nonce`, and returns its tag over
@@ -174,14 +168,13 @@ impl VgKey {
     pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         let (data, len) = (inout.as_mut_ptr(), inout.len());
-        // SAFETY: `self.ctx` is a key context for `ROUNDS` rounds and
-        // `self.powers` its powers (`new`). Each pointer is to a distinct
-        // Rust object of the length the routine reads or writes, none of
-        // which overlaps the stack below the stack pointer or wraps the
-        // address space, as no object does. `self.token` proves the CPU has
-        // AES.
+        // SAFETY: `new` prepared `self.ctx` for ROUNDS rounds. Source and
+        // destination are identical. The writable regions are disjoint from
+        // each other and the inputs. All regions are valid Rust objects of
+        // the given lengths, disjoint from the callee's stack. The token
+        // proves the CPU has AES.
         unsafe {
-            asm_call!(unsafe extern "C" vg_aes_gcm_seal_with_powers_aes(
+            asm_call!(unsafe extern "C" vg_aes_gcm_seal_contiguous_prepared_aes(
                 &self.ctx,
                 ROUNDS,
                 nonce.as_ptr(),
@@ -189,9 +182,9 @@ impl VgKey {
                 aad.as_ptr(),
                 aad.len(),
                 data,
+                data,
                 len,
                 &mut tag,
-                &self.powers,
             ))
         };
         tag
@@ -216,7 +209,7 @@ impl VgKey {
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: as in `seal`, with `tag` 16 readable bytes.
         let valid = unsafe {
-            asm_call!(unsafe extern "C" vg_aes_gcm_open_with_powers_aes(
+            asm_call!(unsafe extern "C" vg_aes_gcm_open_prepared_aes(
                 &self.ctx,
                 ROUNDS,
                 nonce.as_ptr(),
@@ -227,7 +220,6 @@ impl VgKey {
                 len,
                 tag.as_ptr(),
                 tag.len(),
-                &self.powers,
             ))
         };
         valid == 1
@@ -235,16 +227,36 @@ impl VgKey {
 }
 
 /// The two little-endian words of a round key's bytes.
-fn words_of(round_key: uint8x16_t) -> [u64; 2] {
-    // SAFETY: every bit pattern of a `uint8x16_t` is two valid words, and
-    // both are little endian.
-    unsafe { core::mem::transmute(round_key) }
+fn words_of(round_key: [u8; 16]) -> [u64; 2] {
+    // The assembly context stores each round key as two little-endian words.
+    let mut lo = [0; 8];
+    let mut hi = [0; 8];
+    lo.copy_from_slice(&round_key[..8]);
+    hi.copy_from_slice(&round_key[8..]);
+    [u64::from_le_bytes(lo), u64::from_le_bytes(hi)]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::low::aarch64::aes::{AesKey, HwKey};
+
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_gcm_prepared() {
+        use low::ct::into_secret;
+        let token = HaveCryptoExt::for_binsec_aes();
+        low::ct_binsec::checked(|| {
+            let key = AesKey192::new(&into_secret([1; 24]), token);
+            let cell = LazyVgKey::new(token);
+            let vg = cell.get(&key);
+            let nonce = into_secret([2; 12]);
+            let aad = into_secret([3; 13]);
+            let mut msg = into_secret([4; 257]);
+            let tag = vg.seal(&nonce, &aad, &mut msg);
+            vg.open(&nonce, &aad, &mut msg, &tag)
+        });
+    }
 
     /// An empty cell, if the CPU has the crypto extension.
     fn cell() -> Option<LazyVgKey> {
@@ -283,6 +295,6 @@ mod tests {
         assert_ne!(copy.cast_const(), made as *const VgKey);
         // SAFETY: a non-null pointer is a leaked `Box` the clone owns.
         let copy = unsafe { &*copy };
-        assert_eq!((copy.ctx, copy.powers), (made.ctx, made.powers));
+        assert_eq!(copy.ctx, made.ctx);
     }
 }

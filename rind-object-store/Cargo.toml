@@ -10,6 +10,9 @@ categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
 
+[package.metadata.rind]
+role = "adapter"
+
 [dependencies]
 # object_store exposes its CryptoProvider only with a cloud backend enabled;
 # gcp-base is the one that adds no dependencies beyond the shared cloud-base.

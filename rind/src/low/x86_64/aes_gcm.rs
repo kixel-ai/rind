@@ -6,7 +6,7 @@
 use core::arch::x86_64::*;
 use core::mem;
 
-use super::aes::{AesKey, HwKey};
+use super::aes::{AesKey, HwKey, load_stored};
 use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vg::VgKey;
@@ -65,16 +65,13 @@ fn vale<'a, const ENC: bool>(
     {
         return None;
     }
-    let (avx_from, vaes_avx2_below) = if ENC {
-        (AVX_VALE_SEAL_FROM, VAES_AVX2_VALE_SEAL_BELOW)
-    } else {
-        (0, VAES_AVX2_VALE_OPEN_BELOW)
-    };
     match (key, table) {
-        (AesKey::Hw(hw_key), GhashTable::Avx(_, kernel)) if len >= avx_from => {
+        (AesKey::Hw(hw_key), GhashTable::Avx(_, kernel)) if !ENC || len >= AVX_VALE_SEAL_FROM => {
             Some((hw_key, kernel))
         }
-        (AesKey::Hw(hw_key), GhashTable::VaesAvx2(.., kernel)) if len < vaes_avx2_below => {
+        (AesKey::Hw(hw_key), GhashTable::VaesAvx2(.., kernel))
+            if !ENC && len < VAES_AVX2_MINIMUM_CIPHER_LEN =>
+        {
             Some((hw_key, kernel))
         }
         _ => None,
@@ -163,16 +160,19 @@ fn short<const ENC: bool>(
     msg: &mut [u8],
 ) -> [u8; 16] {
     let (first, rounds, last) = key.round_keys();
+    let first = load_stored(&first);
     let mut counter = Counter::new(y0);
     // SAFETY: y0 holds one complete counter block.
     let mut mask = _mm_xor_si128(unsafe { _mm_loadu_si128(y0.as_ptr().cast()) }, first);
     let mut stream: [__m128i; 4] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
     for rk in rounds {
-        mask = _mm_aesenc_si128(mask, *rk);
+        let rk = load_stored(rk);
+        mask = _mm_aesenc_si128(mask, rk);
         for block in &mut stream {
-            *block = _mm_aesenc_si128(*block, *rk);
+            *block = _mm_aesenc_si128(*block, rk);
         }
     }
+    let last = load_stored(&last);
     let mask = _mm_aesenclast_si128(mask, last);
 
     let mut auth = [[0u8; 16]; 8];
@@ -186,33 +186,34 @@ fn short<const ENC: bool>(
             unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ghash::load_partial(chunk)) };
         }
     }
-    for ((chunk, dst), k) in msg.chunks_mut(16).zip(&mut auth[a..n]).zip(stream) {
-        let k = _mm_aesenclast_si128(k, last);
-        let ct = if chunk.len() == 16 {
-            // SAFETY: chunk holds one readable and writable block.
-            unsafe {
-                let p = _mm_loadu_si128(chunk.as_ptr().cast());
-                let c = _mm_xor_si128(p, k);
-                _mm_storeu_si128(chunk.as_mut_ptr().cast(), c);
-                if ENC { c } else { p }
-            }
+    let (blocks, tail) = msg.as_chunks_mut::<16>();
+    for (i, block) in blocks.iter_mut().enumerate() {
+        let k = _mm_aesenclast_si128(stream[i], last);
+        let p = load_stored(block);
+        let c = _mm_xor_si128(p, k);
+        // SAFETY: both destinations hold one writable block.
+        unsafe {
+            _mm_storeu_si128(block.as_mut_ptr().cast(), c);
+            _mm_storeu_si128(auth[a + i].as_mut_ptr().cast(), if ENC { c } else { p });
+        }
+    }
+    if !tail.is_empty() {
+        let k = _mm_aesenclast_si128(stream[blocks.len()], last);
+        let p = ghash::load_partial(tail);
+        let c = _mm_xor_si128(p, k);
+        ghash::store_partial(tail, c);
+        let ct = if ENC {
+            // Keep only ciphertext, excluding the unused keystream.
+            let keep = _mm_cmpgt_epi8(
+                _mm_set1_epi8(tail.len() as i8),
+                _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+            );
+            _mm_and_si128(c, keep)
         } else {
-            let p = ghash::load_partial(chunk);
-            let c = _mm_xor_si128(p, k);
-            ghash::store_partial(chunk, c);
-            if ENC {
-                // Keep only ciphertext, excluding the unused keystream.
-                let keep = _mm_cmpgt_epi8(
-                    _mm_set1_epi8(chunk.len() as i8),
-                    _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
-                );
-                _mm_and_si128(c, keep)
-            } else {
-                p
-            }
+            p
         };
-        // SAFETY: dst holds a full writable block.
-        unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), ct) };
+        // SAFETY: the authentication buffer holds a full padded block.
+        unsafe { _mm_storeu_si128(auth[a + blocks.len()].as_mut_ptr().cast(), ct) };
     }
     auth[n] = (((aad.len() as u128 * 8) << 64) | (msg.len() as u128 * 8)).to_be_bytes();
     let hash = table.add_tail(auth[..=n].as_flattened(), _mm_setzero_si128());
@@ -344,6 +345,8 @@ fn by8<const ENC: bool>(
     ghash.add(aad);
 
     let (rk_first, rks, rk_last) = key.round_keys();
+    let rk_first = load_stored(&rk_first);
+    let rk_last = load_stored(&rk_last);
 
     let mut counter = Counter::new(initial_counter);
     let (by8_iter, remainder) = cipher_inout.as_chunks_mut::<128>();
@@ -371,14 +374,15 @@ fn by8<const ENC: bool>(
         let mut c8 = _mm_xor_si128(c8, rk_first);
 
         for rk in rks {
-            c1 = _mm_aesenc_si128(c1, *rk);
-            c2 = _mm_aesenc_si128(c2, *rk);
-            c3 = _mm_aesenc_si128(c3, *rk);
-            c4 = _mm_aesenc_si128(c4, *rk);
-            c5 = _mm_aesenc_si128(c5, *rk);
-            c6 = _mm_aesenc_si128(c6, *rk);
-            c7 = _mm_aesenc_si128(c7, *rk);
-            c8 = _mm_aesenc_si128(c8, *rk);
+            let rk = load_stored(rk);
+            c1 = _mm_aesenc_si128(c1, rk);
+            c2 = _mm_aesenc_si128(c2, rk);
+            c3 = _mm_aesenc_si128(c3, rk);
+            c4 = _mm_aesenc_si128(c4, rk);
+            c5 = _mm_aesenc_si128(c5, rk);
+            c6 = _mm_aesenc_si128(c6, rk);
+            c7 = _mm_aesenc_si128(c7, rk);
+            c8 = _mm_aesenc_si128(c8, rk);
         }
 
         let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -458,7 +462,7 @@ fn by8<const ENC: bool>(
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
             for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+                c1 = _mm_aesenc_si128(c1, load_stored(rk));
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -477,7 +481,7 @@ fn by8<const ENC: bool>(
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
             for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+                c1 = _mm_aesenc_si128(c1, load_stored(rk));
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -682,18 +686,8 @@ const VG_FROM: usize = 9216;
 /// BoringSSL's VAES AVX2 kernel on E-cores and 1.37 to 1.74× on P-cores at
 /// 1350 B, 16 KB, and in rustls bulk transfers. Keep BoringSSL on both core
 /// types to retain the P-core speedup with feature-based dispatch.
-const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 16 * 16;
-
-/// The message length from which Vale's AES-GCM seals on the AVX tier, which
-/// opens with it at every length. On Coffee Lake (an i7-8700 and two
-/// i7-8700Bs), under AADs of 5 to 32 bytes, its seals measured 0.94-1.19x
-/// the by-8 path's time from 1 to 128 bytes (medians 1.04-1.06x), 0.93-0.98x
-/// at 0, and 0.75-1.08x from 129 to 512 bytes (medians 0.90-0.91x), and its
-/// opens 0.72-1.02x at every length.
-const AVX_VALE_SEAL_FROM: usize = 129;
-
-/// The message lengths below which Vale's AES-GCM runs on the VAES-AVX2
-/// tier, to decrypt and to encrypt. Below 256 bytes its opens measured
+///
+/// Below this cutoff only opens use Vale. They measured
 /// 0.83-1.09x the by-8 path's time on Zen 3 (median 0.95x), and 0.74-1.06x
 /// on Arrow Lake's P-cores and 0.70-1.08x on its E-cores (medians 0.88x and
 /// 0.90x), under an AAD of a partial block, as QUIC's and TLS's are, or of
@@ -704,8 +698,15 @@ const AVX_VALE_SEAL_FROM: usize = 129;
 /// 0.95-1.44x the by-8 path's time on Zen 5 (median 1.03x), 0.96-1.37x on
 /// Granite Rapids (median 1.07x), and 0.70-1.14x on Zen 4 (median 1.00x),
 /// and its seals lost on all three.
-const VAES_AVX2_VALE_OPEN_BELOW: usize = 256;
-const VAES_AVX2_VALE_SEAL_BELOW: usize = 0;
+const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 256;
+
+/// The message length from which Vale's AES-GCM seals on the AVX tier, which
+/// opens with it at every length. On Coffee Lake (an i7-8700 and two
+/// i7-8700Bs), under AADs of 5 to 32 bytes, its seals measured 0.94-1.19x
+/// the by-8 path's time from 1 to 128 bytes (medians 1.04-1.06x), 0.93-0.98x
+/// at 0, and 0.75-1.08x from 129 to 512 bytes (medians 0.90-0.91x), and its
+/// opens 0.72-1.02x at every length.
+const AVX_VALE_SEAL_FROM: usize = 129;
 
 /// This stores the current four counter values, in big endian.
 #[derive(Debug)]

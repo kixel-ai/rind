@@ -847,16 +847,15 @@ let chacha_armv4_mc = define_assert_word_list "chacha_armv4_mc"
 
 let CHACHA_EXEC = AARCH32_MK_EXEC_RULE chacha_armv4_mc;;
 
-(* admin/prove writes ChaCha20_ctr32_neon's offset from the constants in
-   rind's build to armv7/chacha_armv4.offset, and this fails unless it is
-   0x400, the entry in CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT. *)
+(* admin/prove writes both routines' offsets from the constants in rind's
+   build to armv7/chacha_armv4.symbols, and this fails unless they are the
+   entries in the two SUBROUTINE_CORRECT theorems. *)
 let () =
-  let offset =
-    int_of_string (String.trim (Bytes.to_string
-                                 (load_file "armv7/chacha_armv4.offset"))) in
-  if offset <> 0x400 then
-    failwith ("chacha_armv4: ChaCha20_ctr32_neon is at " ^
-              string_of_int offset ^ ", not 0x400");;
+  let symbols =
+    String.trim (Bytes.to_string (load_file "armv7/chacha_armv4.symbols")) in
+  let expected = "ChaCha20_ctr32_neon 1024\nChaCha20_ctr32_nohw 32" in
+  if symbols <> expected then
+    failwith ("chacha_armv4: unexpected entry points\n" ^ symbols);;
 
 (* ------------------------------------------------------------------------- *)
 (* The double-round and byte-loop traces of both routines.                   *)
@@ -922,7 +921,7 @@ let CHACHA_REWRITE_ZF_TAC ths =
 (* Nine taken back edges, then the fall-through on the tenth double round. *)
 let chacha_rounds_events = new_definition
  `chacha_rounds_events count (head:int32) branch exit stk =
-    ENUMERATEL count (\i. CONS (EventJump (branch,if i + 1 < 10 then head else exit))
+    ENUMERATEL count (\i. CONS (EventJump (branch,(if i + 1 < 10 then head else exit),(i + 1 < 10)))
                                 (chacha_round_events stk))`;;
 
 let CHACHA_ROUNDS_INBOUNDS = prove
@@ -983,7 +982,7 @@ let CHACHA_NEON_ROUNDS_SAFE = chacha_rounds_safe 0x4d0 0x834 CHACHA_NEON_ROUND_S
 let chacha_tail_events = new_definition
  `chacha_tail_events count r (head:int32) branch exit a stk =
     ENUMERATEL count
-     (\i. [EventJump (branch,if i + 1 < r then head else exit);
+     (\i. [EventJump (branch,(if i + 1 < r then head else exit),(i + 1 < r));
            EventStore (word_add a (word i),1);
            EventLoad (word_add a (word i),1);
            EventLoad (word_add stk (word i),1)])`;;

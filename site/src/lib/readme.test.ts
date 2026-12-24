@@ -24,33 +24,38 @@ test("a release whose README matches main's is quoted whatever its relative link
 	expect(ref).toBe("rind-x-v0.17.3");
 });
 
-test("a release main has moved past says how to build against main", () => {
+test("a release main has moved past says how to build against the site snapshot and links current main", () => {
 	const { readme: got, note } = choose("rind-x", main(readme(`rind-x = "0.17"`, "\nNew.\n")), {
 		version: "0.17.3",
 		readme: readme(`rind-x = "0.17"`),
 	});
 	expect(got.body.map((t) => t.raw).join("")).not.toContain("New.");
-	expect(note).toContain("`main` has changed it since");
+	expect(note).toContain("Its README had changed on `main` when this site was built.");
+	expect(note).toContain("[its README at that commit](https://example.com/r/blob/c0ffee/rind-x/README.md)");
 	expect(note).toContain('rind-x = { git = "https://example.com/r", rev = "c0ffee" }');
 	expect(note).toContain("run `cargo update -p rind-x`");
+	expect(note).toContain("For newer commits, see [current `main`](https://example.com/r/tree/main/rind-x).");
 });
 
-test("a release that predates the structure gives main's README from git", () => {
+test("a release that predates the structure gives the build-time main snapshot from git", () => {
 	const old = `${head}Intro.\n\n\`\`\`toml\n[dependencies]\nrind-x = "0.17"\n\`\`\`\n`;
 	const { readme: got, note } = choose("rind-x", main(readme(`rind-x = "0.17"`)), { version: "0.17.3", readme: old });
 	expect(got.body.some((t) => t.type === "heading")).toBe(true);
-	expect(note).toStartWith("This page describes rind-x as `main` has it, ahead of [rind-x 0.17.3]");
+	expect(note).toStartWith("This page describes rind-x from the `main` snapshot when this site was built, ahead of [rind-x 0.17.3]");
 	// Only the entry line, to go under the reader's own table: a second header would repeat it.
 	expect(note).toContain("under the `[patch.crates-io]` table");
-	expect(note).toContain("```toml\nrind-x = {");
+	expect(note).toContain('rind-x = { git = "https://example.com/r", rev = "c0ffee" }');
+	expect(note).toContain("For newer commits, see [current `main`](https://example.com/r/tree/main/rind-x).");
 	expect(note).not.toContain("```toml\n[patch.crates-io]");
 });
 
-test("an unreleased crate is called unreleased", () => {
+test("an unreleased crate is called unreleased and describes the build-time snapshot", () => {
 	const { note, ref } = choose("rind-x", main(readme(`rind-x = "0.6"`), "0.6.0"), null);
-	expect(note).toStartWith("rind-x is unreleased");
+	expect(note).toStartWith("rind-x is unreleased: this page describes it from the `main` snapshot when this site was built.");
 	expect(ref).toBe("c0ffee");
+	expect(note).toContain('rind-x = { git = "https://example.com/r", rev = "c0ffee" }');
 	expect(note).toContain("run `cargo update -p rind-x`");
+	expect(note).toContain("For newer commits, see [current `main`](https://example.com/r/tree/main/rind-x).");
 });
 
 test("a requirement the quoted version does not meet fails the build", () => {
@@ -64,7 +69,7 @@ test("a requirement the quoted version does not meet fails the build", () => {
 test("a release whose README holds raw HTML is not quoted", () => {
 	const hostile = readme(`rind-x = "0.17"`, "\n<form/action=//attacker.invalid/x>\n\nA <code>b</code>.\n");
 	const { note } = choose("rind-x", main(readme(`rind-x = "0.17"`)), { version: "0.17.3", readme: hostile });
-	expect(note).toStartWith("This page describes rind-x as `main` has it");
+	expect(note).toStartWith("This page describes rind-x from the `main` snapshot when this site was built");
 	expect(() => choose("rind-x", main(hostile), null)).toThrow("its body holds raw HTML");
 });
 
@@ -86,7 +91,7 @@ test("a release whose README is malformed falls back to main and says so", () =>
 
 test("a release with no README at all is a release that predates the structure", () => {
 	const { note } = choose("rind-x", main(readme(`rind-x = "0.17"`)), { version: "0.17.3", readme: "" });
-	expect(note).toStartWith("This page describes rind-x as `main` has it, ahead of [rind-x 0.17.3]");
+	expect(note).toStartWith("This page describes rind-x from the `main` snapshot when this site was built, ahead of [rind-x 0.17.3]");
 });
 
 test("main's README must carry the structure", () => {

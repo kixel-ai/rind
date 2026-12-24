@@ -4,7 +4,7 @@
 //! It records the blocks freed while the call runs, as rind-aws-lc-rs's
 //! `tests/zeroing.rs` does, and looks in them for the key's bytes.
 
-#[path = "../../rind/tests/freed/mod.rs"]
+#[path = "../../rind-tests/tests/freed/mod.rs"]
 mod freed;
 
 #[global_allocator]

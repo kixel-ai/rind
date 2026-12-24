@@ -1,15 +1,12 @@
 module
-public import Rind.X86_64.SlhDsa.AssemblyExternal
+public import Rind.X86_64.SlhDsaGlue
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The functions the x86_64 SLH-DSA translation leaves opaque, which it
-reaches as the target's translation, `Rind.X86_64.FunsExternal`, and
-`Rind.X86_64.SlhDsa.AssemblyExternal` define them, in the namespace above its
-own: SHA-2, SHA-3, random sources, constant-time compare and wipes, and the
-multi-lane hash glue. Here is the `ByteArray` trait-clause selector that
-disambiguates SLH-DSA's `Params` bounds. -/
+/-! The translated SLH-DSA reads its SHAKE256 kernels and the eight-way
+SHA-256 compression through `SlhDsaGlue`'s imports. The `ByteArray` bounds on
+`Params` are selected by the array type. -/
 
 namespace rind.x86_64.slhdsa
 

@@ -18,12 +18,12 @@ local notation "P" => Polynomial (ZMod 2)
 set_option maxRecDepth 20000
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- The 512-bit GHASH's powers for the key `H`: H^16 down to H, each shifted
 as Vale's `shift_key_1` does. -/
 def Avx512Powers (H : P) (t : low.x86_64.ghash.GhashTableAvx512) : Prop :=
-  ∃ s, low.x86_64.aes_gcm_vaes.VaesKernel.powers t.vaes = ok s ∧ s.val.length = 16 ∧
+  ∃ s, low.x86_64.aes_gcm_vaes.VaesKernel.decodedPowers t.vaes = ok s ∧ s.val.length = 16 ∧
     ∀ i < 16, toPoly s.val[i]! = shiftKey1 128 gf128ModulusLowTerms (gPower H (16 - i))
 
 /-! ## Folding a lane -/
@@ -226,7 +226,7 @@ theorem avx512_add_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableA
   obtain ⟨z, hz, hzp⟩ := clmul_add_spec H hH t.vaes.lowPowers htc (chunksRest 256 bytes) y
   refine ⟨z, ?_, ?_⟩
   · rw [low.x86_64.ghash.GhashTableAvx512.add, low.x86_64.ghash.BYTESWAP, bind_ok, broadcast512_eq, bind_ok, hy,
-      bind_ok, low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok, hz]
+      bind_ok, hz]
   · rw [hzp, hyp, padBlocks_split256 bytes, List.map_append, ghashPoly_append]
 
 /-! ## `_mul_tail` -/

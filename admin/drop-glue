@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""Print the release drop glue as its ELF holds it, for Lean to check, using admin/prove's rlib index.
+
+usage: admin/drop-glue <arch> <llvm tools> <rlib index> <drop glue object> code|rust
+
+Nothing here decodes an instruction. `code` prints what proofs/DropCheck.lean
+compares with what rind.drop's theorems are about:
+
+  avx <mask>                          the feature bits the AVX2 wipe needs, on x86_64
+  drop <name> <size> <whole|block>    each `drop_*` entry admin/drop-glue.rs declares with
+                                      glue!, which the object must export exactly, the size of
+                                      its type and what of it the drop must wipe: a `Boxed`
+                                      wrapper's block, or the whole value
+  drop box_<type> 8 box               each `ZeroableBox::free` in a static key table (see boxes)
+  variant <enum> <name> <size> <whole|block>    each variant! accessor's payload
+
+Then every function they reach by relocation, each read from the one unit that
+defines it, and every jump table those address:
+
+  function <name>
+  text <bytes>
+  reloc <offset> <kind> <addend> <what it reaches>
+
+A function's jump tables, LLVM's `.rodata` section for it, are named
+`.rodata.<function>`. `rust` prints Rind.Rust's inputs.
+"""
+from functools import cache
+from pathlib import Path
+import json
+import re
+import struct
+import subprocess
+import sys
+
+
+class Refusal(Exception):
+    def __init__(self, context):
+        super().__init__(context)
+        self.context = context
+
+
+def require(ok, context):
+    if not ok:
+        raise Refusal(context)
+
+
+@cache
+def tables(obj):
+    return subprocess.check_output([tools / "llvm-objdump", "-hrt", obj], text=True)
+
+
+@cache
+def symbols(obj):
+    """Each symbol obj defines, by name: (section, offset, size, binding) for every definition.
+
+    A name can be defined more than once in one object, as a local, and an
+    alias is a second name for code in the first one's section."""
+    table = tables(obj).partition("SYMBOL TABLE:\n")[2].split("\n\n")[0]
+    out = {}
+    for line in table.splitlines():
+        m = re.fullmatch(r"([0-9a-f]+) (.{7}) (\S+)\s+([0-9a-f]+) (?:\.(?:hidden|protected|internal) )?(.+)", line)
+        # Skip undefined, absolute and common symbols, and section and file symbols.
+        if m and m[3].startswith(".") and m[2][5] != "d" and m[2][6] != "f":
+            out.setdefault(m[5], []).append((m[3], int(m[1], 16), int(m[4], 16), "l" if m[2][0] == "l" else "g"))
+    return out
+
+
+def section_of(obj, symbol, data=False):
+    """The section that holds all of symbol, which must be its only definition in obj, at offset zero."""
+    defs = symbols(obj).get(symbol, [])
+    require(len(defs) == 1, f"{len(defs)} definitions of {symbol} in {obj}")
+    section, at, size, _ = defs[0]
+    require(at == 0 and section.startswith(".rodata." if data else ".text."),
+            f"{symbol} at {section}+{at:#x} in {obj}")
+    return section
+
+
+@cache
+def section_bytes(obj, section):
+    raw = glue.parent / "section.bin"
+    subprocess.run([tools / "llvm-objcopy", "--dump-section", f"{section}={raw}", obj, glue.parent / "copy.o"], check=True)
+    return raw.read_bytes()
+
+
+@cache
+def section_relocs(obj):
+    """Every relocation of every section of obj, by section name: ((offset, kind, target), ...)."""
+    out = {}
+    dump = tables(obj)
+    for section in re.findall(r"^RELOCATION RECORDS FOR \[(.+)\]:$", dump, re.M):
+        header = f"RELOCATION RECORDS FOR [{section}]:\n"
+        require(dump.count(header) == 1, f"relocation sections for {section}")
+        lines = dump.split(header)[1].split("\n\n")[0].splitlines()[1:]
+        out[section] = tuple((int(o, 16), k, t) for o, k, t in (line.split() for line in lines))
+    return out
+
+
+def read(obj, symbol, data=False):
+    """The bytes and relocations of all of symbol, which is a section of its own."""
+    section = section_of(obj, symbol, data)
+    body = section_bytes(obj, section)
+    require(symbols(obj)[symbol][0][2] == len(body), f"bounds of {symbol} in section {section} of {obj}")
+    return body, section_relocs(obj).get(section, ())
+
+
+def split_addend(target):
+    """A relocation's symbol and its signed addend, from llvm-objdump's `symbol+0x10` text."""
+    m = re.fullmatch(r"(.*?)(?:([-+])0x([0-9a-f]+))?", target)
+    return m[1], 0 if not m[2] else int(m[3], 16) * (-1 if m[2] == "-" else 1)
+
+
+def low_crate(root):
+    """Match the CPU symbols to the crate that owns the feature definitions."""
+    sources = [(name, root / name / "src/low/x86_64/cpuid.rs") for name in ("rind", "rind-low")]
+    owners = [(name.replace("-", "_"), path) for name, path in sources if path.is_file()]
+    require(len(owners) == 1, f"expected one x86_64 cpuid.rs under {root}")
+    return owners[0]
+
+
+def avx_mask(path):
+    text = path.read_text()
+    bits = 0
+    for name in ("AVX", "AVX2"):
+        shifts = re.findall(rf"^pub(?:\(crate\))? const {name}: u32 = 1 << (\d+);$", text, re.M)
+        require(len(shifts) == 1, f"expected one {name} in {path}")
+        shift = int(shifts[0])
+        require(shift < 32 and not bits & (1 << shift), f"invalid {name} bit in {path}")
+        bits |= 1 << shift
+    return bits
+
+
+def avx2_bits():
+    return avx_mask(low_crate(Path(__file__).resolve().parent.parent)[1])
+
+def resolve(obj, target):
+    """The object and symbol a relocation names.
+
+    A section symbol, or a symbol obj defines as a local, is obj's own: a
+    relocation binds to the entry in its own object's symbol table. Any other
+    symbol is undefined or global there, so it is the one unit of the release
+    rlib that defines it globally, and a relocation is read from that unit."""
+    here = symbols(obj)
+    if target.startswith(".text."):
+        at = sorted(n for n, ds in here.items() if any(s == target and o == 0 for s, o, _, _ in ds))
+        want = target[len(".text."):]
+        sym = want if want in at else at[0] if len(at) == 1 else None
+        require(sym is not None, f"function at the start of {target} in {obj}: {at}")
+        return obj, sym
+    if any(b == "l" for _, _, _, b in here.get(target, [])):
+        return obj, target
+    units = sorted({o for o, _ in by_symbol.get(target, [])})
+    found = [o for o in units if any(b == "g" for _, _, _, b in symbols(o).get(target, []))]
+    require(len(found) == 1, f"{target} from {Path(obj).name}: defined in {len(found)} units of the {arch} rlib")
+    return found[0], target
+
+
+ZEROABLE_FREE = re.compile(r"<rind::low::generic::zeroise::ZeroableBox<(.+)>>::free")
+# The sections a static table of function pointers lives in, and a pointer's relocation there.
+TABLE_SECTIONS = (".rodata", ".data.rel.ro")
+POINTER = {"x86_64": "R_X86_64_64", "aarch64": "R_AARCH64_ABS64"}
+
+
+def boxes():
+    """Every `ZeroableBox::free` whose address the release rlib takes, as {name: (object, symbol)}.
+
+    A static's relocation is the only way to take it, so these include every
+    key table's `free`: rind::hpke's `Key<T, F>` holds a `&'static KeyOps<T, F>`,
+    whose first word is that pointer (see key_ops). Each must be the whole first
+    word of a table's own section, where rind.drop's theorems read it."""
+    key_ops((Path(__file__).resolve().parent.parent / "rind/src/high/hpke.rs").read_text())
+    found = {}
+    for unit in sorted({o for refs in by_symbol.values() for o, _ in refs}):
+        for section, relocs in section_relocs(unit).items():
+            if not section.startswith(TABLE_SECTIONS):
+                continue
+            for off, kind, target in relocs:
+                name, addend = split_addend(target)
+                if not any(ZEROABLE_FREE.fullmatch(path) for _, path in by_symbol.get(name.removeprefix(".text."), [])):
+                    continue
+                require((off, kind, addend) == (0, POINTER[arch], 0),
+                        f"ZeroableBox::free reference {kind} {target} at {off} in {section} of {Path(unit).name}")
+                obj, sym = resolve(unit, name)
+                ty = ZEROABLE_FREE.fullmatch(demangled[(obj, sym)])[1]
+                short = re.sub(r"\W+", "_", re.sub(r"\b\w+::", "", ty)).strip("_")
+                box = "box_" + re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", short).lower()
+                require(found.get(box, (obj, sym)) == (obj, sym), f"two boxes named {box}")
+                found[box] = obj, sym
+    require(found, "no ZeroableBox::free in a static table")
+    return found
+
+
+def key_ops(source):
+    """Require that only KeyOps::new builds a key table, setting `free` to ZeroableBox::free."""
+    source = re.sub(r"//[^\n]*", "", source)
+    new = ("#[repr(C)]\nstruct KeyOps<T, F> {\n    free: fn(&mut low::ZeroableBox<T>),\n    functions: F,\n}\n\n"
+           "impl<T, F> KeyOps<T, F> {\n    const fn new(functions: F) -> Self {\n        Self {\n"
+           "            free: low::ZeroableBox::free,\n            functions,\n        }\n    }\n}\n")
+    require(source.count(new) == 1 and len(re.findall(r"\bfree\s*:", source)) == 2
+            and not re.search(r"\bKeyOps\s*\{", source.replace(new, "")),
+            "rind/src/high/hpke.rs builds a KeyOps other than through KeyOps::new")
+
+
+def message_refs(obj, sym):
+    """Resolve by ELF index. Local names need not be unique, even within one object."""
+    elf, = json.loads(subprocess.check_output([
+        tools / "llvm-readobj", "--elf-output-style=JSON", "--sections", "--symbols",
+        "--relocations", "--expand-relocs", obj]))
+    section = section_of(obj, sym)
+    with open(obj, "rb") as source:
+        source.seek(mask_offset(elf, section))
+        mask = source.read(16)
+    # mask_offset validated the relocation targets by index. Use the
+    # section as the stable identity of the selected local constant.
+    for ref in message_relocations(elf, section):
+        r = ref["Relocation"]
+        symbol = elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]
+        name = symbol["Name"]["Name"] if not symbol["Section"]["Value"] else symbol["Section"]["Name"]
+        print("reloc", r["Offset"], r["Type"]["Name"], name, r["Addend"] - 2**64)
+    print("static .rodata.cst16", mask.hex())
+
+
+def message_relocations(elf, section):
+    sections = [item["Section"] for item in elf["Sections"]]
+    table, = [s for s in sections if s["Type"]["Name"] == "SHT_SYMTAB"]
+    text, = [s for s in sections if s["Name"]["Name"] == section]
+    relocations = {r["SectionIndex"]: r["Relocs"] for r in elf["Relocations"]}
+    refs, = [s for s in sections if s["Index"] in relocations and s["Info"] == text["Index"]]
+    require(refs["Link"] == table["Index"] and refs["Type"]["Name"] == "SHT_RELA",
+            "message symbol table")
+    return relocations[refs["Index"]]
+
+
+def mask_offset(elf, section):
+    relocations = {r["SectionIndex"] for r in elf["Relocations"]}
+    sections = [item["Section"] for item in elf["Sections"]]
+    targets = []
+    for item in message_relocations(elf, section):
+        r = item["Relocation"]
+        require(r["Addend"] == 2**64 - 4, "message addend")
+        targets.append((r["Offset"], r["Type"]["Name"], elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]))
+    require([(off, kind) for off, kind, _ in targets] == [(4, "R_X86_64_PC32")],
+            "message relocations")
+    (_, _, load), = targets
+    pool = sections[load["Section"]["Value"]]
+    offset = load["Value"]
+    require(load["Binding"]["Name"] == "Local" and pool["Name"]["Name"] == ".rodata.cst16"
+            and pool["Type"]["Name"] == "SHT_PROGBITS" and pool["AddressAlignment"] >= 16
+            and {flag["Name"] for flag in pool["Flags"]["Flags"]} == {"SHF_ALLOC", "SHF_MERGE"}
+            and pool["EntrySize"] == 16 and offset % 16 == 0 and offset + 16 <= pool["Size"]
+            and not any(s["Index"] in relocations and s["Info"] == pool["Index"] for s in sections),
+            "message constant pool")
+    return pool["Offset"] + offset
+
+
+def rust(index):
+    """Print both sections. The message's only relocation loads its mask; it calls nothing."""
+    entries = [line.split("\t") for line in Path(index).read_text().splitlines()]
+    crate, _ = low_crate(Path(__file__).resolve().parent.parent)
+    for path in (f"{crate}::low::generic::ct_copy::ct_copy::<32>",
+                 f"<rind::mid::mlkem::Coeffs<{crate}::low::generic::mlkem::MlkemPoly, "
+                 "rind::mid::mlkem::Normal>>::from_message_bits"):
+        matches = [(obj, sym) for obj, sym, name in entries if name == path]
+        require(len(matches) == 1, f"definitions of {path}: {matches}")
+        obj, sym = matches[0]
+        code, relocs = read(obj, sym)
+        print(code.hex())
+        if arch == "x86_64" and path.endswith("::from_message_bits"):
+            message_refs(obj, sym)
+        else:
+            require(not relocs, f"relocations in {path}: {relocs}")
+
+
+def plain(name):
+    """A symbol's or its section's name without what a version bump or an edit elsewhere changes.
+
+    That is the suffix LLVM gives a local another unit reaches and, as admin/prove's
+    stable_name has it, each crate's hash, so the Lean result key it feeds stays."""
+    name = re.sub(r"\.llvm\.\d+$| \(\.0\.llvm\.\d+\)$", "", name)
+    return re.sub(r"Cs[0-9A-Za-z]*_(?=[0-9u])", "C", name) if re.search(r"(^|\.)_R", name) else name
+
+
+def code(entries, boxes):
+    """Print every function `entries` and `boxes` reach by relocation, as the ELF holds it.
+
+    proofs/DropCheck.lean requires the code rind.drop's Lean modules prove to be
+    among these, once each. A relocation is its offset, its kind, its addend and
+    the name of what it reaches, or the raw symbol where the rlib does not
+    define it once."""
+    pending = [(name, glue, sym, False) for name, sym in sorted(entries.items())]
+    pending += [(name, *found, False) for name, found in sorted(boxes.items())]
+    seen = {(obj, sym) for _, obj, sym, _ in pending}
+    tables = set()
+    for name, obj, sym, table in pending:
+        body, relocs = (section_bytes(obj, sym), section_relocs(obj).get(sym, ())) if table else read(obj, sym)
+        print(f"function {name}")
+        for at in range(0, len(body), 16):
+            print(f"text {body[at:at + 16].hex()}")
+        for off, kind, target in relocs:
+            target, addend = split_addend(target)
+            data = target.removeprefix(".rodata.")
+            try:
+                found = resolve(obj, ".text." + data if data != target else target)
+            except Refusal:
+                print(f"reloc {off} {kind} {addend} {plain(target)}")
+                continue
+            path = plain(demangled.get(found, found[1]))
+            if data != target:
+                path = f".rodata.{path}"
+                if (obj, target) not in tables:
+                    tables.add((obj, target))
+                    pending.append((path, obj, target, True))
+            elif found not in seen and symbols(found[0])[found[1]][0][0].startswith(".text."):
+                seen.add(found)
+                pending.append((path, *found, False))
+            print(f"reloc {off} {kind} {addend} {path}")
+
+
+def strip_type(ty):
+    """A Rust type without its `rind::` prefixes or spaces."""
+    return re.sub(r"\brind::", "", re.sub(r"\s+", "", ty))
+
+
+def check_entries(source, entries):
+    manifest = set(re.findall(r"^glue!\((drop_\w+),", source, re.M))
+    require(manifest and entries == manifest,
+            f"entries, missing {sorted(manifest - entries)}, extra {sorted(entries - manifest)}")
+
+def wipes(ty):
+    """What the drop of a value of type `ty` must wipe: a `Boxed` one holds a pointer to a block, which its drop frees."""
+    return "block" if ty.startswith("Boxed<") else "whole"
+
+
+def size_of(symbol):
+    """A size the object exports, as admin/drop-glue.rs took it from rustc."""
+    body, relocs = read(glue, symbol, data=True)
+    require(not relocs, f"relocated size {symbol}")
+    return struct.unpack("<Q", body)[0]
+
+
+def main():
+    global arch, tools, glue, by_symbol, demangled
+    _, arch, bin_dir, index_path, entry, mode = sys.argv
+    tools, glue = Path(bin_dir), Path(entry)
+    if mode == "rust":
+        sys.exit(rust(index_path))
+    require(mode == "code", f"mode {mode}")
+    index = [tuple(line.split("\t")) for line in Path(index_path).read_text().splitlines()]
+    # The release rlib's units that mention each symbol, and its demangled
+    # name there. resolve picks the one that defines it globally.
+    by_symbol, demangled = {}, {}
+    for obj, sym, path in index:
+        by_symbol.setdefault(sym, []).append((obj, path))
+        demangled.setdefault((obj, sym), path)
+    # Each exported entry by its own symbol, with the section it is in: LLVM
+    # may merge identical glue into an alias in another entry's section.
+    entries = {}
+    for at, section, sym in re.findall(r"^([0-9a-f]+)\s+g\s+F (\S+)\s+[0-9a-f]+ (drop_\w+)$", tables(glue), re.M):
+        require(int(at, 16) == 0 and section.startswith(".text.drop_") and sym not in entries,
+                f"entry {sym} at {at} in {section}")
+        entries[sym] = section.removeprefix(".text.")
+    source = (Path(__file__).resolve().parent / "drop-glue.rs").read_text()
+    check_entries(source, set(entries))
+    if arch == "x86_64":
+        print(f"avx {avx2_bits()}")
+    for fn, size, ty in sorted(re.findall(r"^glue!\((drop_\w+),\s*(SIZE_\w+),\s*(.+)\);$", source, re.M)):
+        require(fn in entries and size == "SIZE_" + fn.removeprefix("drop_").upper(), f"glue line {fn}")
+        print("drop", fn.removeprefix("drop_"), size_of(size), wipes(strip_type(ty)))
+    frees = boxes()
+    for name in sorted(frees):
+        print("drop", name, "8 box")
+    # Each enum's variants, from their accessors: drop_<enum> names them.
+    for entry, fn, size, ty in re.findall(r"^variant!\((drop_\w+),\s*(variant_\w+),\s*(SIZE_\w+),\s*[\w:]+,\s*(.+)\);$",
+                                          source, re.M):
+        enum = entry.removeprefix("drop_")
+        require(entry in entries and fn.startswith(f"variant_{enum}_") and size == "SIZE_" + fn.upper(), f"variant line {fn}")
+        print("variant", enum, fn.removeprefix(f"variant_{enum}_"), size_of(size), wipes(strip_type(ty)))
+        entries[fn] = fn
+    code(entries, frees)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Refusal as e:
+        sys.exit(f"admin/drop-glue: unexpected {e.context}")

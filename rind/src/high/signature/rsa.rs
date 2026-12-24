@@ -12,7 +12,7 @@ use core::fmt;
 use super::{Buffer, HashId, Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::rsa::{self, PssSalt};
-use crate::low::{self, Zeroable};
+use crate::low::{self, zeroable};
 use crate::mid::rsa_key_size::RsaKeySize;
 use crate::mid::rsa_pub::MAX_PUBLIC_MODULUS_BYTES;
 
@@ -352,14 +352,14 @@ type Pkcs1Der = low::WaitOnce<Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>>;
 #[cfg(not(rind_lazy_der))]
 type Pkcs1Der = Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>;
 
-// Words, bytes, lengths, and the encoding's state, all valid at zero: a wiped
+// SAFETY: words, bytes, lengths, and the encoding's state, all valid at zero: a wiped
 // encoding is one not yet made.
-impl Zeroable for PublicKey {}
+zeroable!(unsafe impl Zeroable for PublicKey);
 
 impl PublicKey {
     /// Parses a PKCS#1 `RSAPublicKey`, refusing a malformed key before any
     /// signature arrives.
-    pub fn new(der: &[u8]) -> Result<Self, Error> {
+    pub fn from_pkcs1(der: &[u8]) -> Result<Self, Error> {
         Self::from_key(rsa::VerifyingKey::from_pkcs1_der(der)?)
     }
 
@@ -405,7 +405,7 @@ impl PublicKey {
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming
     /// `rsaEncryption`.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| self.key.to_spki_der(output)))
+        Spki::encode::<{ rsa::MAX_SPKI_LEN }>(|output| self.key.to_spki_der(output))
     }
 
     /// The modulus's length in bytes, which is also its signatures' length,
@@ -543,7 +543,7 @@ impl KeyPair {
 
     /// Encodes the private key as PKCS#8.
     pub fn to_pkcs8(&self) -> Pkcs8 {
-        Pkcs8(Buffer::encode(|output| self.key.to_pkcs8_der(output)))
+        Pkcs8::encode::<{ rsa::MAX_PKCS8_LEN }>(|output| self.key.to_pkcs8_der(output))
     }
 }
 
@@ -652,7 +652,7 @@ mod tests {
     /// holds only where build.rs sets `rind_lazy_der`, as it must for the
     /// x86_64 Linux build `admin/prove` translates.
     #[test]
-    #[cfg(all(target_arch = "x86_64", target_os = "linux", target_env = "gnu"))]
+    #[cfg(all(rind_backend = "x86_64", target_os = "linux", target_env = "gnu"))]
     fn proven_build_encodes_lazily() {
         const { assert!(cfg!(rind_lazy_der)) };
     }

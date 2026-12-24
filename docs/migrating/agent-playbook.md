@@ -145,7 +145,7 @@ For each way the survey found:
   `#[cfg(feature = "<its feature>")] extern crate rind_ring as ring;` at its
   crate root. rind-ring keeps ring's signatures, such as
   `digest::Context::finish(self)`, so leave the code as it is: docs/migrating/guide.md's
-  tables map to rind's own API, where `finish` takes `&mut self`.
+  tables map to rind's own API.
 - **aws-lc-rs's API.** Rename the dependency the same way, with no code
   changes: `aws-lc-rs = { package = "rind-aws-lc-rs", version = "1" }`, or in
   a library with a rind feature `#[cfg(feature = "<its feature>")] extern crate rind_aws_lc_rs as

@@ -35,7 +35,7 @@ fix $BASE="":
 armv7:
     sh/subshell.sh armv7 -- sh/armv7.sh
 
-# Build, lint, and test SHELL's target, such as s390x or powerpc, under qemu
+# Build, lint, and test SHELL's target, such as s390x or riscv64, under qemu
 # unless the host runs it natively (Linux only).
 qemu SHELL:
     sh/subshell.sh "{{SHELL}}" -- sh/qemu.sh
@@ -56,6 +56,11 @@ wasm:
 # Test the portable backend under Miri for TARGET, such as s390x-unknown-linux-gnu or i686-unknown-linux-gnu (Linux only).
 miri TARGET="x86_64-unknown-linux-gnu":
     sh/subshell.sh miri -- sh/miri.sh {{TARGET}}
+
+# Check proofs, such as `just prove lean Rind.X86_64.AesGcm`, waiting for a Lean slot before the run's time budget starts (outside `quest gate`, which it runs itself).
+[no-exit-message]
+prove *ARGS:
+    sh/prove.sh {{ARGS}}
 
 # Dispatch every scheduled workflow on the release PR (default: the open one), wait, and record the result on its head.
 release-check *ARGS:

@@ -1,5 +1,7 @@
-import VerifiedGarbage.TCB.X86_64.Target
-import VerifiedGarbage.Spec.X25519.Contract
+module
+public import VerifiedGarbage.TCB.X86_64.Target
+public import VerifiedGarbage.Spec.X25519.Contract
+@[expose] public section
 
 /-!
 # The X25519 exchange's contract, at two stack sizes

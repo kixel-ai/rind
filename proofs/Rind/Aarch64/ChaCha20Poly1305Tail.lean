@@ -1,4 +1,5 @@
 module
+public import Rind.ChaCha20Poly1305Mem
 public import Rind.Aarch64.ChaCha20Poly1305Finish
 @[expose] public section
 
@@ -21,23 +22,14 @@ block and `finish` follow in `Rind.Aarch64.ChaCha20Poly1305Partial`.
 
 namespace rind.aarch64.chacha20poly1305asm
 
-/-! ## Bytes -/
+export rind.chacha20poly1305mem (toLEBytes_length' getElem_toLEBytes' toLEBytes_byte leNum_take_mod
+  inRegions_rw MemOut memOut_write Agree bytesAt_agree)
 
-theorem toLEBytes_length' {n : Nat} (v : BitVec (8 * n)) : v.toLEBytes.length = n := by
-  rw [BitVec.toLEBytes_length]; omega
+/-! ## Bytes -/
 
 /-- `n` bytes of memory, as a value's little-endian bytes. -/
 theorem read_toLEBytes (m : Mem) (a : Addr) (n : Nat) : (m.read a n).toLEBytes = bytesAt m a n :=
   bytes_ext (by rw [toLEBytes_length', bytesAt_length]) (by rw [leNum_toLEBytes, read_toNat])
-
-/-- Byte `i` of a value's little-endian bytes. -/
-theorem getElem_toLEBytes' {n : Nat} (v : BitVec (8 * n)) (i : Nat) (hi : i < v.toLEBytes.length) :
-    v.toLEBytes[i] = v.extractLsb' (8 * i) 8 := by
-  have hl := toLEBytes_length' v
-  apply BitVec.eq_of_getElem_eq
-  intro k hk
-  rw [BitVec.getElem_toLEBytes_eq_getElem _ _ _ hi hk (by omega), BitVec.getElem_extractLsb',
-    BitVec.getLsbD_eq_getElem (by omega)]
 
 theorem toLEBytes_xor {w : Nat} (x y : BitVec w) :
     (x ^^^ y).toLEBytes = List.zipWith (· ^^^ ·) x.toLEBytes y.toLEBytes := by
@@ -57,42 +49,8 @@ theorem toLEBytes_xor {w : Nat} (x y : BitVec w) :
 
 /-! ## Memory -/
 
-theorem inRegions_rw {rd wr : List Region} {a : Addr} {n : Nat} (h : InRegions wr a n) :
-    InRegions (rd ++ wr) a n := by
-  obtain ⟨r, hr, hc⟩ := h
-  exact ⟨r, List.mem_append_right _ hr, hc⟩
-
-theorem toNat_sub_add (x b : Addr) (L : Nat) (hL : L < 2 ^ 64) :
-    (x - (b + BitVec.ofNat 64 L)).toNat =
-      if L ≤ (x - b).toNat then (x - b).toNat - L else (x - b).toNat + 2 ^ 64 - L := by
-  split <;> bv_omega
-
 theorem add16 (b : Addr) (j : Nat) : b + BitVec.ofNat 64 j + 16 = b + BitVec.ofNat 64 (j + 16) := by
   bv_omega
-
-/-- `M` holds `out` from `buf` on, and what `Mb` held elsewhere. -/
-def MemOut (M Mb : Mem) (buf : Addr) (out : List (BitVec 8)) : Prop :=
-  ∀ x, M x = out[(x - buf).toNat]?.getD (Mb x)
-
-/-- A store just past `out` extends it. -/
-theorem memOut_write {M Mb : Mem} {buf : Addr} {out : List (BitVec 8)} (h : MemOut M Mb buf out) (L n : Nat)
-    (hL : out.length = L) (v : BitVec (8 * n)) (hl : L + n < 2 ^ 64) :
-    MemOut (M.write (buf + BitVec.ofNat 64 L) n v) Mb buf (out ++ v.toLEBytes) := by
-  intro x
-  have hx := (x - buf).isLt
-  have e := toNat_sub_add x buf L (by omega)
-  have hv := toLEBytes_length' v
-  simp only [Mem.write]
-  by_cases h1 : (x - buf).toNat < L
-  · have c : ¬ (x - (buf + BitVec.ofNat 64 L)).toNat < n := by rw [e, ite_eq_right (by omega)]; omega
-    rw [ite_eq_right c, h x, List.getElem?_append_left (by omega)]
-  · have e' : (x - (buf + BitVec.ofNat 64 L)).toNat = (x - buf).toNat - L := by
-      rw [e, ite_eq_left (by omega)]
-    by_cases h2 : (x - buf).toNat < L + n
-    · rw [ite_eq_left (by omega), e', List.getElem?_append_right (by omega),
-        List.getElem?_eq_getElem (by rw [hv]; omega), Option.getD_some, getElem_toLEBytes', hL]
-    · rw [ite_eq_right (by omega), h x, List.getElem?_eq_none (by omega),
-        List.getElem?_eq_none (by simp only [List.length_append, hv]; omega)]
 
 /-- Memory from `off` on, which the output has not reached, is as it was. -/
 theorem memOut_read {M Mb : Mem} {buf : Addr} {out : List (BitVec 8)} (h : MemOut M Mb buf out) (off n : Nat)

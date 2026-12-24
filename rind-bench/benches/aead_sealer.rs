@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::hint::black_box;
+
 use common::{AAD, Buf, Dit, NONCE, Size};
 
 /// The message every row seals.
@@ -45,14 +47,14 @@ macro_rules! sealer {
             }
 
             #[bench(args = PIECES, setup = rind_seal)]
-            fn rind(s: &mut Dit<Seal>) -> rind::aead::Tag {
+            fn rind(s: &mut Dit<Seal>) {
                 let s = &mut **s;
-                let nonce = rind::aead::Nonce::assume_unique_for_key(NONCE);
+                let nonce = rind::aead::Nonce::assume_unique_for_key(*black_box(&NONCE));
                 let mut sealer = rind::aead::Sealer::new(&s.key, nonce, AAD).unwrap();
                 for piece in s.buf.chunks_mut(s.piece) {
                     sealer.update(piece).unwrap();
                 }
-                sealer.finish()
+                black_box(sealer.finish());
             }
         }
     };

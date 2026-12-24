@@ -51,7 +51,7 @@ def split (sve : Bool) : List Instr := [.addImm .x .x9 .x5 (511 - threshold sve)
 
 /-- `ctx[768, 1280)` zeroed, through `v0`. -/
 def zero : List Instr :=
-  .vop (.logic .eor .v0 .v0 .v0) :: (List.range 32).map fun i => .strq .v0 .x21 (768 + 16 * i)
+  .vop (.logic .eor .v0 .v0 .v0) :: Short.fillAt .v0 .x21 768 32
 
 /-- The stream's arguments: the counter set to 1, the state, `ctx[768, 1280)`,
 512 bytes, and the working space. -/

@@ -1,5 +1,5 @@
 module
-public import Rind.Armv7.Nist.Montgomery
+public import Rind.Armv7.Nist.Limbs
 import Mathlib.Tactic.LinearCombination
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -18,8 +18,8 @@ def value : List I64 → ℤ
   | [] => 0
   | a :: l => a.val + B * value l
 
-def bounded (a : Cols) (n : ℤ) : Prop :=
-  ∀ k < 16, -(n * B) ≤ a.val[k]!.val ∧ a.val[k]!.val ≤ n * B
+def bounded {w : Usize} (a : Std.Array I64 w) (n : ℤ) : Prop :=
+  ∀ k < w.val, -(n * B) ≤ a.val[k]!.val ∧ a.val[k]!.val ≤ n * B
 
 @[step]
 theorem widen (x : U32) :
@@ -32,7 +32,7 @@ theorem widen (x : U32) :
 theorem low (x : I64) : ((IScalar.hcast .U32 x).val : ℤ) = x.val % B := by
   rw [IScalar.hcast_val_eq, Int.toNat_of_nonneg (Int.emod_nonneg _ (by decide))]; rfl
 
-private theorem of_words (l : List I64) (w : List U32)
+theorem of_words (l : List I64) (w : List U32)
     (h : l.map (·.val) = w.map (fun x => (x.val : ℤ))) : value l = limbsNat w := by
   induction l generalizing w with
   | nil => cases w <;> simp_all [value, limbsNat]
@@ -95,12 +95,14 @@ private theorem value_set (l : List I64) (k : Nat) (v : I64) (hk : k < l.length)
       simp only [List.set_cons_succ, List.getElem_cons_succ, value, ih k (by simpa using hk), pow_succ]
       ring
 
-/-- One signed update, restricted to the still-live suffix. -/
-theorem update (a r : Cols) (i j : Nat) (k : Usize) (x v : I64) (d n : ℤ)
-    (hk : k.val = i + j) (hk' : k.val < 16) (hx : x = a.val[k.val]!)
-    (hr : r = a.set k v) (ha : bounded a n) (hn : n ≤ 40)
-    (hd : -B ≤ d ∧ d ≤ B) (hv : v.val = Int.bmod (x.val + d) (2 ^ 64)) :
-    bounded r (n + 1) ∧ value (r.val.drop i) = value (a.val.drop i) + B ^ j * d := by
+/-- One signed update in the live suffix. Charge one radix per addend.
+P-384 adds both the carry and m at offset one. Its twelve steps charge
+five radices each on top of an initial one. -/
+theorem update {w : Usize} (a r : Std.Array I64 w) (i j : Nat) (k : Usize) (x v : I64) (d n cost : ℤ)
+    (hk : k.val = i + j) (hk' : k.val < w.val) (hx : x = a.val[k.val]!)
+    (hr : r = a.set k v) (ha : bounded a n) (hn : n + cost ≤ 61)
+    (hd : -(cost * B) ≤ d ∧ d ≤ cost * B) (hv : v.val = Int.bmod (x.val + d) (2 ^ 64)) :
+    bounded r (n + cost) ∧ value (r.val.drop i) = value (a.val.drop i) + B ^ j * d := by
   have hx' := ha k.val hk'
   rw [← hx] at hx'
   have he : v.val = x.val + d := by
@@ -113,7 +115,7 @@ theorem update (a r : Cols) (i j : Nat) (k : Usize) (x v : I64) (d n : ℤ)
     have hb := ha l hl
     split
     · rw [he]; unfold B at hx' hd ⊢; omega
-    · rw [← getElem!_pos]; unfold B at hb ⊢; omega
+    · rw [← getElem!_pos]; unfold B at hb hd ⊢; omega
   · rw [Std.Array.set_val_eq, hk, List.drop_set, ite_eq_right (by omega), Nat.add_sub_cancel_left,
       value_set _ _ _ (by simp; omega), List.getElem_drop, he, hx, hk, ← getElem!_pos]
     ring

@@ -210,7 +210,8 @@ theorem run (s : S) (h : Bounds s) : ∃ u, Exec I bytes s (trace s) u ∧ Inv s
   | succ m =>
     obtain ⟨u, e, inv⟩ := loop_ok (Inv s) (· < count s) (fun j => decide (j + 1 < count s))
       (reads s) 1 (iteration s h) m 0 (tested s) (init s)
-      (by simp [hn]) (by simp [hn]) (by simp [hn])
+      (by simpa only [hn, one_mul, zero_add] using fun (i : Nat) (hi : i ≤ m) => Nat.lt_succ_of_le hi)
+      (by simp [hn]) (by simp [hn])
     refine ⟨u, Exec.seq (test_run s) (.iteF ?_ e), by simpa using inv⟩
     change some (tested s).vg.zf = _
     simp [test_zf, hn]

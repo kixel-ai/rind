@@ -12,6 +12,13 @@ pub(crate) fn seed() -> u64 {
     u64::from_str_radix(&seed, 16).unwrap()
 }
 
+/// Whether this run takes the extreme secrets, as `low::ct_qemu::extreme`
+/// does: a trace comparison misses a branch both runs steer the same way, so
+/// a test picks by this secrets that steer it apart.
+pub(crate) fn extreme() -> bool {
+    seed() & 1 == 1
+}
+
 /// Runs `f` between the SSC marks that start and stop SDE's trace.
 pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
     mark::<0x5243_0001>();
@@ -44,6 +51,7 @@ mod tests {
     use super::*;
 
     // Outside a ct_sde test, SDE is not watching for the mark.
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         crate::low::abi::call!(mark::<0>);

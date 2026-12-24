@@ -1,5 +1,6 @@
 module
 public import Rind.Armv7.Nist.Columns
+public import Rind.Armv7.Nist.Montgomery
 import Mathlib.Tactic.LinearCombination
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -73,25 +74,25 @@ private theorem eliminate (t : Nat) (a : Cols) (ha : bounded a 1) (ht : value a.
       have hm' : 0 ≤ m.val ∧ m.val < B := by rw [hm]; unfold B; omega
       have hm'' : -B ≤ m.val ∧ m.val ≤ B := by unfold B at hm' ⊢; omega
       have hsb : -B ≤ s.val ∧ s.val ≤ B := by
-        have := hu.1 it.start.val (by omega)
+        have := hu.1 it.start.val (by simp; omega)
         rw [← getElem!_pos] at hx
         rw [← hx] at this
         unfold B at this ⊢
         omega
-      obtain ⟨b1, v1⟩ := update u u1 (it.start.val + 1) 0 k1 x1 _ s.val _
-        (by omega) (by omega) (by rw [hx1, ← getElem!_pos]) hu1 hu.1 (by omega) hsb
+      obtain ⟨b1, v1⟩ := update u u1 (it.start.val + 1) 0 k1 x1 _ s.val _ 1
+        (by omega) (by simp; omega) (by rw [hx1, ← getElem!_pos]) hu1 hu.1 (by omega) (by simpa using hsb)
         (core.num.I64.wrapping_add_val_eq _ _)
-      obtain ⟨b3, v3⟩ := update u1 u3 (it.start.val + 1) 2 k3 x3 _ m.val _
-        (by omega) (by omega) (by rw [hx3, ← getElem!_pos]) hu3 b1 (by omega) hm''
+      obtain ⟨b3, v3⟩ := update u1 u3 (it.start.val + 1) 2 k3 x3 _ m.val _ 1
+        (by omega) (by simp; omega) (by rw [hx3, ← getElem!_pos]) hu3 b1 (by omega) (by simpa using hm'')
         (core.num.I64.wrapping_add_val_eq _ _)
-      obtain ⟨b6, v6⟩ := update u3 u6 (it.start.val + 1) 5 k6 x6 _ m.val _
-        (by omega) (by omega) (by rw [hx6, ← getElem!_pos]) hu6 b3 (by omega) hm''
+      obtain ⟨b6, v6⟩ := update u3 u6 (it.start.val + 1) 5 k6 x6 _ m.val _ 1
+        (by omega) (by simp; omega) (by rw [hx6, ← getElem!_pos]) hu6 b3 (by omega) (by simpa using hm'')
         (core.num.I64.wrapping_add_val_eq _ _)
-      obtain ⟨b7, v7⟩ := update u6 u7 (it.start.val + 1) 6 k7 x7 _ (-m.val) _
-        (by omega) (by omega) (by rw [hx7, ← getElem!_pos]) hu7 b6 (by omega) (by omega)
+      obtain ⟨b7, v7⟩ := update u6 u7 (it.start.val + 1) 6 k7 x7 _ (-m.val) _ 1
+        (by omega) (by simp; omega) (by rw [hx7, ← getElem!_pos]) hu7 b6 (by omega) (by simp; omega)
         (by rw [core.num.I64.wrapping_sub_val_eq, sub_eq_add_neg])
-      obtain ⟨b8, v8⟩ := update u7 u8 (it.start.val + 1) 7 k8 x8 _ m.val _
-        (by omega) (by omega) (by rw [hx8, ← getElem!_pos]) hu8 b7 (by omega) hm''
+      obtain ⟨b8, v8⟩ := update u7 u8 (it.start.val + 1) 7 k8 x8 _ m.val _ 1
+        (by omega) (by simp; omega) (by rw [hx8, ← getElem!_pos]) hu8 b7 (by omega) (by simpa using hm'')
         (core.num.I64.wrapping_add_val_eq _ _)
       rw [hst]
       apply advance t _ u u8 hi hu b8 m.val s.val hm'
@@ -124,7 +125,7 @@ private theorem normalize (a : Cols) (ha : bounded a 41) :
       simp only [lift, bind_ok]
       step as ⟨r', hr⟩
       step as ⟨c', hc, _⟩
-      have hb := ha k.val (by omega)
+      have hb := ha k.val (by simp; omega)
       rw [← getElem!_pos] at hy
       rw [← hy] at hb
       have heq : (core.num.I64.wrapping_add y c).val = y.val + c.val := by

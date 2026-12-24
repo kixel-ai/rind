@@ -79,14 +79,24 @@ def kgRow : Prog isa :=
 
 end KpkeKgRows
 
+/-- The code of `vg_mlkem*_kpke_keygen_ntt` and `vg_mlkem*_kpke_keygen_row` of the parameter set `L`. -/
+def KMul.kgNtt (L : Kem) : KMul → Prog isa
+  | .avx2 => KpkeKgRows.kgNtt L .avx2
+  | .avx512 => Z.kgNtt L.k
+
+@[inherit_doc KMul.kgNtt]
+def KMul.kgRow (L : Kem) : KMul → Prog isa
+  | .avx2 => KpkeKgRows.kgRow L .avx2
+  | .avx512 => Z.kgRow L.k
+
 /-- `vg_mlkem*_kpke_keygen_ntt(dk, s, e, se, scratch)`. -/
-def Kem.kgNttAt (L : Kem) (dk s e se z : Ptr) : Prog isa :=
+def Kem.kgNttAt (L : Kem) (M : KMul) (dk s e se z : Ptr) : Prog isa :=
   .seq (.block (lea .rdi dk ++ lea .rsi s ++ lea .rdx e ++ lea .rcx se ++ lea .r8 z))
-    (.call (L.p.fn "kpke_keygen_ntt") (KpkeKgRows.kgNtt L .avx2))
+    (.call (L.p.fn "kpke_keygen_ntt" ++ M.encS) (M.kgNtt L))
 
 /-- `vg_mlkem*_kpke_keygen_row(ek, a, s, e, scratch)`. -/
-def Kem.kgRowAt (L : Kem) (ek a s e z : Ptr) : Prog isa :=
+def Kem.kgRowAt (L : Kem) (M : KMul) (ek a s e z : Ptr) : Prog isa :=
   .seq (.block (lea .rdi ek ++ lea .rsi a ++ lea .rdx s ++ lea .rcx e ++ lea .r8 z))
-    (.call (L.p.fn "kpke_keygen_row") (KpkeKgRows.kgRow L .avx2))
+    (.call (L.p.fn "kpke_keygen_row" ++ M.encS) (M.kgRow L))
 
 end VG.Impl.MlKem.X86_64

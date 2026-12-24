@@ -23,4 +23,15 @@ def tcombWords (n R p : Nat) (tbl : List (List (Nat × Nat))) : List (BitVec 64)
   tbl.flatMap fun t => t.flatMap fun (x, y) =>
     (List.range n).map (wordOf (x * R % p)) ++ (List.range n).map (wordOf (y * R % p))
 
+/-- Elements `0, 2, 4, …` of `l`: of a row of `[m]G` for `m = 1, 2, …`, the odd
+multiples. -/
+def evens {α : Type} : List α → List α
+  | a :: _ :: l => a :: evens l
+  | l => l
+
+/-- The table of the odd multiples in the first row of `tbl`, which digits that
+are odd index (a verifier's generator table). -/
+def oddRows (tbl : List (List (Nat × Nat))) : List (List (Nat × Nat)) :=
+  [evens (tbl.headD [])]
+
 end VG.Impl.Weierstrass

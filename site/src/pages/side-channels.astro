@@ -1,0 +1,109 @@
+---
+import ConstantTime from "../components/ConstantTime.astro";
+import Base from "../layouts/Base.astro";
+import { cell } from "../lib/markdown";
+import * as page from "../lib/side-channels";
+---
+
+<Base page={page.sideChannels} title={`rind · ${page.title}`}>
+	<main>
+		<header>
+			<h1>{page.title}</h1>
+			<p>{page.intro}</p>
+		</header>
+		<ConstantTime />
+
+		<section>
+			<h2>{page.howTitle}</h2>
+			<ol>
+				{page.how.map((step) => (
+					<li>
+						<h3>{step.name}</h3>
+						<p>{step.text}</p>
+					</li>
+				))}
+			</ol>
+			<p class="source" set:html={cell(page.source)} />
+		</section>
+
+		<section>
+			<h2>{page.coverageTitle}</h2>
+			<ul class="coverage">
+				{page.coverage.map((c) => (
+					<li class:list={{ uncovered: c.cover === "Not covered" }}>
+						<strong>{c.leak}</strong>
+						<span class="cover">{c.cover}</span>
+						<span class="text" set:html={cell(c.text)} />
+					</li>
+				))}
+			</ul>
+		</section>
+
+		<section>
+			<h2>{page.limitsTitle}</h2>
+			<ul class="limits">
+				{page.limits.map((l) => <li set:html={cell(l)} />)}
+			</ul>
+		</section>
+		<footer set:html={cell(page.sources)} />
+	</main>
+</Base>
+
+<style>
+	main {
+		width: min(var(--page), 64rem);
+		margin: auto;
+		padding-block: clamp(2rem, 5vw, 4.5rem);
+	}
+	h1 {
+		margin: 0 0 1rem;
+		font-size: clamp(2.5rem, 5vw, 4.5rem);
+		letter-spacing: -0.07em;
+		line-height: 1.05;
+	}
+	p { margin: 0; color: var(--muted); }
+	header p {
+		max-width: 63ch;
+		font-size: clamp(1.15rem, 2vw, 1.4rem);
+		letter-spacing: -0.025em;
+	}
+	header { margin-bottom: 2rem; }
+	section { margin-top: 3.5rem; }
+	h2 { margin: 0 0 1.4rem; font-size: clamp(1.8rem, 3vw, 2.4rem); letter-spacing: -0.05em; }
+	h3 { margin: 0; font-size: 1.15rem; letter-spacing: -0.03em; }
+	ol, ul { list-style: none; margin: 0; padding: 0; }
+
+	ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem 2.2rem; counter-reset: step; }
+	ol li { padding-top: 1rem; border-top: 2px solid var(--accent); counter-increment: step; }
+	ol h3::before { content: counter(step) "  "; color: var(--accent); }
+	ol p { margin-top: 0.4rem; }
+	.source { margin-top: 1.8rem; font-size: 0.92rem; }
+
+	.coverage li {
+		display: grid;
+		grid-template-columns: 15rem 11.5rem 1fr;
+		gap: 1.2rem;
+		align-items: baseline;
+		padding-block: 1.1rem;
+		border-top: 1px solid var(--border);
+	}
+	.coverage strong { font-weight: 600; line-height: 1.4; }
+	.cover {
+		justify-self: start;
+		padding: 0.12rem 0.65rem;
+		border-radius: 1rem;
+		background: color-mix(in srgb, var(--accent) 20%, var(--bg));
+		font-size: 0.85rem;
+		font-weight: 560;
+	}
+	.uncovered .cover { background: none; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
+	.text, .limits li { color: var(--muted); }
+	.limits { display: grid; gap: 1rem; max-width: 75ch; }
+	.limits :global(strong) { color: var(--fg); font-weight: 600; }
+	footer { margin-top: 2.5rem; font-weight: 550; }
+
+	@media (max-width: 52rem) {
+		ol { grid-template-columns: minmax(0, 1fr); }
+		.coverage li { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+	}
+</style>

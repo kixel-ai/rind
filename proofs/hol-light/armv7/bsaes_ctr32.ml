@@ -2488,7 +2488,7 @@ let bsaes_ctr32_tail_events = new_definition
       let addr = word_add buf (word (16 * i)) in
       let branch = EL i [0x12e4;0x12f4;0x1308;0x1318;0x132c;0x133c] in
       APPEND (if i < 6 then
-               [EventJump (word (pc + branch),word (pc + if i + 1 = r then 0x134c else branch + 4))]
+               [EventJump (word (pc + branch),word (pc + if i + 1 = r then 0x134c else branch + 4),(i + 1 = r))]
               else [])
              [EventStore (addr,16); EventLoad (addr,16)])`;;
 
@@ -3030,7 +3030,8 @@ let BSAES_CTR32_BATCH_BRANCH_CORRECT = prove
              (8 <= r ==> (read ZF s <=> r = 8)) /\
              read events s =
                CONS (EventJump (word (pc + 0x1264),
-                     word (pc + if r < 8 then 0x12d0 else 0x1268))) e)
+                     word (pc + if r < 8 then 0x12d0 else 0x1268),
+                     (r < 8))) e)
         (MAYCHANGE [PC; R2] ,, MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
   REWRITE_TAC[fst BSAES_CTR32_EXEC; SOME_FLAGS] THEN REPEAT STRIP_TAC THEN
   ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC BSAES_CTR32_EXEC [1] THEN

@@ -945,7 +945,7 @@ impl PublicEncryptingKey {
 
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::EncryptingKey, Unspecified> {
         algorithm.slot(&self.0.keys).get_or_try_init(|| {
-            ::rind::rsa::EncryptingKey::new(algorithm.rind(), &self.0.der)
+            ::rind::rsa::EncryptingKey::from_pkcs1(algorithm.rind(), &self.0.der)
                 .map(Box::new)
                 .map_err(unspecified)
         })

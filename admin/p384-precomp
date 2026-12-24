@@ -2,7 +2,7 @@
 #
 # Writes rind/src/mid/p384/precomp.rs, the P-384 generator table, from
 # Python's integers rather than rind's arithmetic, which the
-# `p384::tests::base_point_precomp_comb` test then checks it against.
+# `p384::test::base_point_precomp_comb` test then checks it against.
 #
 # Table j holds i * 2^(20 * j) * G for i in 1..=16, as affine points with
 # Montgomery coordinates, each 6 little-endian 64-bit words.

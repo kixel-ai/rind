@@ -309,7 +309,7 @@ macro "epi_disch" : tactic => `(tactic| no_recover first
 
 set_option maxHeartbeats 4000000 in
 theorem epilogue_ok (s : S) (k n : Nat) (tp sp0 v15 v14 v13 v12 vbp vbx : Addr) (rest : List Region)
-    (hk : k < 2 ^ 32) (htp : tp.toNat + 8 * (k + 3) + 48 ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64)
+    (hk : k < 2 ^ 32) (htp : tp.toNat + 8 * (k + 2) + 48 ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64)
     (hrsp : s.vg.gpr .rsp = tp) (hr9 : s.vg.gpr .r9 = BitVec.ofNat 64 k)
     (hwr : s.vg.wr = ⟨tp, n⟩ :: rest) (hn : n = sp0.toNat + 8 - tp.toNat)
     (hS : s.vg.mem.readW (wa tp (k + 1)) 64 = sp0) (h15 : s.vg.mem.readW (sp0 - 48#64) 64 = v15)

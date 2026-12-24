@@ -1,5 +1,6 @@
 module
 public import Rind.Armv7.Nist.Lookup
+public import Rind.Armv7.Nist.Ranges
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -74,14 +75,6 @@ theorem multiples_spec (hp : Represents p P) (hP : p256OnCurve P) (ho : P256Orde
     rw [show k = 0 by omega, zero_add, Nat.cast_one, p256Laws.zpow_one P hP]
     exact hp
 
-def prefixK (k w : Nat) : Nat := k / 32 ^ w + borrow k w
-
-private theorem prefix_step (k w : Nat) :
-    (prefixK k w : Int) = 32 * prefixK k (w + 1) + digit k w := by
-  unfold prefixK
-  rw [digit_eq, pow_succ, ← Nat.div_div_eq_div_mul]
-  omega
-
 /-- Reduce the exceptional case of Jacobian addition to the zero prefix.
 Even allowing both signs, the difference is too small to wrap mod n. -/
 private theorem unequal (hP : p256OnCurve P) (ho : P256OrderOf P) (k w : Nat) (hk : k ≤ n256 / 2)
@@ -94,20 +87,6 @@ private theorem unequal (hP : p256OnCurve P) (ho : P256OrderOf P) (k w : Nat) (h
   · rw [show digit k w = 0 by omega]
     exact p256Laws.pow_zero P
   · exact (p256Laws.zpow_ne P hP ho _ _ hz (by unfold n256 at hk ⊢; omega) h).elim
-
-private theorem next_i32_spec (r : core.ops.range.Range I32) :
-    core.iter.range.IteratorRange.next core.iter.range.StepI32 r ⦃ (o : Option I32) (r' : core.ops.range.Range I32) =>
-      (if r.start.val < r.end.val then o = some r.start ∧ r'.start.val = r.start.val + 1
-       else o = none ∧ r'.start = r.start) ∧ r'.end = r.end ⦄ := by
-  unfold core.iter.range.IteratorRange.next
-  simp only [core.iter.range.StepI32, core.iter.range.IScalarStep]
-  simp [liftFun2, liftFun1, core.cmp.impls.PartialOrdI32.lt, core.clone.impls.CloneI32.clone,
-    core.iter.range.IScalarStep.forward_checked]
-  by_cases h : r.start.val < r.end.val
-  · have hm : r.start.val < I32.max := by scalar_tac
-    simp only [h, hm, ↓reduceIte, ↓reduceDIte, bind_ok, WP.spec_ok]
-    simp [IScalar.ofInt_val_eq]
-  · simp only [h, ↓reduceIte, WP.spec_ok]; simp
 
 private theorem times32 {n : Int} (hP : p256OnCurve P) (hp : Represents p (p256ZPow P n)) :
     p256.p256_montjscalarmul_loop2_loop0 ⟨0#i32, 5#i32⟩ p

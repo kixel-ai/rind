@@ -3,6 +3,7 @@ public import Rind.Armv7.Poly1305Asm
 public import Rind.ArrayFromFn
 public import Rind.Armv7.Poly1305Bytes
 @[expose] public section
+open rind.armv7.chacha20
 
 open Aeneas Aeneas.Std Result
 

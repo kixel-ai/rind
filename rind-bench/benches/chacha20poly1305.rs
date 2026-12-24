@@ -1,19 +1,24 @@
 mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_aead;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
+
+use std::hint::black_box;
 
 use common::{AEAD_ROWS, Aead, Buf, Dit, NONCE, Open, restore, restore_dit};
 
 const KEY: [u8; 32] = [0; 32];
 
 fn test_ring_chacha(key: &ring::aead::LessSafeKey, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
-    let _tag = key
-        .seal_in_place_separate_tag(
+    let _ = black_box(
+        key.seal_in_place_separate_tag(
             ring::aead::Nonce::assume_unique_for_key(*nonce),
             ring::aead::Aad::from(aad),
             buf,
         )
-        .unwrap();
+        .unwrap(),
+    );
 }
 
 fn test_aws_chacha(
@@ -22,9 +27,10 @@ fn test_aws_chacha(
     aad: &[u8],
     buf: &mut [u8],
 ) {
-    let _tag = key
-        .seal_in_place_separate_tag(nonce.into(), aws_lc_rs::aead::Aad::from(aad), buf)
-        .unwrap();
+    let _ = black_box(
+        key.seal_in_place_separate_tag(nonce.into(), aws_lc_rs::aead::Aad::from(aad), buf)
+            .unwrap(),
+    );
 }
 
 fn test_rc_chacha(
@@ -34,15 +40,17 @@ fn test_rc_chacha(
     buf: &mut [u8],
 ) {
     use ::chacha20poly1305::AeadInOut;
-    let _tag = key
-        .encrypt_inout_detached(nonce.into(), aad, buf.into())
-        .unwrap();
+    let _ = black_box(
+        key.encrypt_inout_detached(nonce.into(), aad, buf.into())
+            .unwrap(),
+    );
 }
 
 fn test_rind_chacha(key: &rind::aead::Key, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
-    let _tag = key
-        .seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(*nonce), aad, buf)
-        .unwrap();
+    let _ = black_box(
+        key.seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(*nonce), aad, buf)
+            .unwrap(),
+    );
 }
 
 /// A key and the buffer it seals in place each call: the same buffer, so a
@@ -64,6 +72,19 @@ impl<K> Seal<K> {
 }
 
 mod chacha20poly1305 {
+    mod rind {
+        #[swole::bench(setup = crate::common::dit)]
+        fn key(_: &crate::common::Dit<()>) {
+            std::hint::black_box(
+                ::rind::aead::Key::new(
+                    &::rind::aead::CHACHA20_POLY1305,
+                    std::hint::black_box(&super::KEY),
+                )
+                .unwrap(),
+            );
+        }
+    }
+
     use swole::bench;
 
     use super::*;
@@ -75,7 +96,7 @@ mod chacha20poly1305 {
 
     #[bench(args = AEAD_ROWS, setup = ring_seal)]
     fn ring(s: &mut Seal<ring::aead::LessSafeKey>) {
-        test_ring_chacha(&s.key, &NONCE, s.aad, &mut s.buf);
+        test_ring_chacha(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
     fn aws_seal(row: Aead) -> Seal<aws_lc_rs::aead::LessSafeKey> {
@@ -86,7 +107,7 @@ mod chacha20poly1305 {
 
     #[bench(args = AEAD_ROWS, setup = aws_seal)]
     fn aws_lc_rs(s: &mut Seal<aws_lc_rs::aead::LessSafeKey>) {
-        test_aws_chacha(&s.key, &NONCE, s.aad, &mut s.buf);
+        test_aws_chacha(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
     fn rustcrypto_seal(row: Aead) -> Seal<::chacha20poly1305::ChaCha20Poly1305> {
@@ -97,31 +118,31 @@ mod chacha20poly1305 {
 
     #[bench(args = AEAD_ROWS, setup = rustcrypto_seal)]
     fn rustcrypto(s: &mut Seal<::chacha20poly1305::ChaCha20Poly1305>) {
-        test_rc_chacha(&s.key, &NONCE, s.aad, &mut s.buf);
+        test_rc_chacha(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
-    fn rind_seal(row: Aead) -> Dit<Seal<rind::aead::Key>> {
-        let key = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &KEY).unwrap();
+    fn rind_seal(row: Aead) -> Dit<Seal<::rind::aead::Key>> {
+        let key = ::rind::aead::Key::new(&::rind::aead::CHACHA20_POLY1305, &KEY).unwrap();
         Dit::hold(Seal::new(key, row))
     }
 
     #[bench(args = AEAD_ROWS, setup = rind_seal)]
-    fn rind(s: &mut Dit<Seal<rind::aead::Key>>) {
+    fn rind(s: &mut Dit<Seal<::rind::aead::Key>>) {
         let s = &mut **s;
-        test_rind_chacha(&s.key, &NONCE, s.aad, &mut s.buf);
+        test_rind_chacha(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
     type Vg = verified_garbage::aead::chacha20poly1305::ChaCha20Poly1305;
 
     /// verified-garbage's key, after checking its ciphertext and tag match
     /// rind's.
-    fn vg_seal(row: Aead) -> Seal<Vg> {
+    fn vg_seal(row: Aead) -> Dit<Seal<Vg>> {
         let key = Vg::new(&KEY);
         let mut expect = row.size.zeros();
-        let tag = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &KEY)
+        let tag = ::rind::aead::Key::new(&::rind::aead::CHACHA20_POLY1305, &KEY)
             .unwrap()
             .seal_in_place_separate_tag(
-                rind::aead::Nonce::assume_unique_for_key(NONCE),
+                ::rind::aead::Nonce::assume_unique_for_key(NONCE),
                 row.aad,
                 &mut expect,
             )
@@ -132,12 +153,16 @@ mod chacha20poly1305 {
             tag.as_ref()
         );
         assert_eq!(ct, expect);
-        Seal::new(key, row)
+        Dit::hold(Seal::new(key, row))
     }
 
     #[bench(args = AEAD_ROWS, setup = vg_seal)]
-    fn verified_garbage(s: &mut Seal<Vg>) -> [u8; 16] {
-        s.key.encrypt_in_place(&NONCE, s.aad, &mut s.buf).unwrap()
+    fn verified_garbage(s: &mut Seal<Vg>) {
+        black_box(
+            s.key
+                .encrypt_in_place(black_box(&NONCE), s.aad, &mut s.buf)
+                .unwrap(),
+        );
     }
 
     #[cfg(graviola)]
@@ -149,7 +174,8 @@ mod chacha20poly1305 {
     #[bench(args = AEAD_ROWS, setup = graviola_seal)]
     fn graviola(s: &mut Seal<(graviola::aead::ChaCha20Poly1305, [u8; 16])>) {
         let (key, tag) = &mut s.key;
-        key.encrypt(&NONCE, s.aad, &mut s.buf, tag);
+        key.encrypt(black_box(&NONCE), s.aad, &mut s.buf, tag);
+        black_box(*tag);
     }
 
     /// libcrux seals out of place, into a ciphertext buffer of its own, with
@@ -161,19 +187,23 @@ mod chacha20poly1305 {
     #[bench(args = AEAD_ROWS, setup = libcrux_seal)]
     fn libcrux(s: &mut Seal<(Buf, [u8; 16])>) {
         let (ct, tag) = &mut s.key;
-        libcrux_chacha20poly1305::encrypt_detached(&KEY, &s.buf, ct, tag, s.aad, &NONCE).unwrap();
+        libcrux_chacha20poly1305::encrypt_detached(&KEY, &s.buf, ct, tag, s.aad, black_box(&NONCE))
+            .unwrap();
+        black_box(*tag);
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_seal(row: Aead) -> Seal<ossl_aead::Sealer> {
-        let cipher = openssl::cipher::Cipher::chacha20_poly1305();
-        Seal::new(ossl_aead::Sealer::new(cipher, &KEY), row)
+        Seal::new(
+            ossl_aead::checked(&::rind::aead::CHACHA20_POLY1305, &KEY, row).0,
+            row,
+        )
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(args = AEAD_ROWS, setup = openssl_seal)]
-    fn openssl(s: &mut Seal<ossl_aead::Sealer>) -> [u8; 16] {
-        s.key.seal(&NONCE, s.aad, &mut s.buf)
+    fn openssl(s: &mut Seal<ossl_aead::Sealer>) {
+        black_box(s.key.seal(black_box(&NONCE), s.aad, &mut s.buf));
     }
 }
 
@@ -196,7 +226,7 @@ mod chacha20poly1305_open {
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();
         key.open_in_place_separate_tag(
-            ring::aead::Nonce::assume_unique_for_key(NONCE),
+            ring::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
             ring::aead::Aad::from(aad),
             *tag,
             pt,
@@ -218,7 +248,7 @@ mod chacha20poly1305_open {
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();
         key.open_in_place_separate_tag(
-            aws_lc_rs::aead::Nonce::assume_unique_for_key(NONCE),
+            aws_lc_rs::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
             aws_lc_rs::aead::Aad::from(aad),
             tag,
             pt,
@@ -244,7 +274,7 @@ mod chacha20poly1305_open {
         use ::chacha20poly1305::AeadInOut;
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();
-        key.decrypt_inout_detached(&NONCE.into(), aad, pt.into(), tag)
+        key.decrypt_inout_detached(&(*black_box(&NONCE)).into(), aad, pt.into(), tag)
             .unwrap();
     }
 
@@ -265,7 +295,7 @@ mod chacha20poly1305_open {
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();
         key.open_in_place_separate_tag(
-            rind::aead::Nonce::assume_unique_for_key(NONCE),
+            rind::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
             aad,
             *tag,
             pt,
@@ -276,7 +306,7 @@ mod chacha20poly1305_open {
     type Vg = verified_garbage::aead::chacha20poly1305::ChaCha20Poly1305;
 
     /// verified-garbage's key, after checking it opens what rind sealed.
-    fn vg_open(row: Aead) -> Open<(Vg, [u8; 16])> {
+    fn vg_open(row: Aead) -> Dit<Open<(Vg, [u8; 16])>> {
         let mut open = Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
             (Vg::new(&KEY), tag)
         });
@@ -284,14 +314,15 @@ mod chacha20poly1305_open {
         let ((key, tag), _, pt) = open.parts();
         key.decrypt_in_place(&NONCE, row.aad, pt, tag).unwrap();
         assert!(pt.iter().all(|&x| x == 0));
-        open
+        Dit::hold(open)
     }
 
-    #[bench(args = AEAD_ROWS, setup = vg_open, before = restore)]
+    #[bench(args = AEAD_ROWS, setup = vg_open, before = restore_dit)]
     fn verified_garbage(open: &mut Open<(Vg, [u8; 16])>) {
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();
-        key.decrypt_in_place(&NONCE, aad, pt, tag).unwrap();
+        key.decrypt_in_place(black_box(&NONCE), aad, pt, tag)
+            .unwrap();
     }
 
     #[cfg(graviola)]
@@ -306,7 +337,7 @@ mod chacha20poly1305_open {
     fn graviola(open: &mut Open<(graviola::aead::ChaCha20Poly1305, [u8; 16])>) {
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();
-        key.decrypt(&NONCE, aad, pt, tag).unwrap();
+        key.decrypt(black_box(&NONCE), aad, pt, tag).unwrap();
     }
 
     fn libcrux_open(row: Aead) -> Open<[u8; 16]> {
@@ -319,14 +350,17 @@ mod chacha20poly1305_open {
     fn libcrux(open: &mut Open<[u8; 16]>) {
         let aad = open.aad;
         let (tag, ct, pt) = open.parts();
-        libcrux_chacha20poly1305::decrypt_detached(&KEY, pt, ct, tag, aad, &NONCE).unwrap();
+        libcrux_chacha20poly1305::decrypt_detached(&KEY, pt, ct, tag, aad, black_box(&NONCE))
+            .unwrap();
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_open(row: Aead) -> Open<(ossl_aead::Opener, [u8; 16])> {
         Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
-            let cipher = openssl::cipher::Cipher::chacha20_poly1305();
-            (ossl_aead::Opener::new(cipher, &KEY), tag)
+            (
+                ossl_aead::checked(&::rind::aead::CHACHA20_POLY1305, &KEY, row).1,
+                tag,
+            )
         })
     }
 
@@ -335,7 +369,7 @@ mod chacha20poly1305_open {
     fn openssl(open: &mut Open<(ossl_aead::Opener, [u8; 16])>) {
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();
-        key.open(&NONCE, aad, tag, pt);
+        key.open(black_box(&NONCE), aad, tag, pt);
     }
 }
 
@@ -355,7 +389,7 @@ mod dit_per_call {
 
         #[bench(args = common::DIT_PER_CALL_AEAD_ROWS, setup = seal)]
         fn rind(s: &mut Seal<rind::aead::Key>) {
-            test_rind_chacha(&s.key, &NONCE, s.aad, &mut s.buf);
+            test_rind_chacha(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
     }
 }

@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""Check admin/drop-glue's reading of an ELF, the drop manifest and the cosimulation's checker.
+
+Each reads objects, sources or runs written here, and refuses every broken
+variant of them. proofs/DropCheck.lean has the controls on the code itself.
+"""
+import contextlib
+from importlib import machinery, util
+import io
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+from unittest import mock
+
+path = Path(__file__).resolve().parent / "drop-glue"
+loader = machinery.SourceFileLoader("drop_glue", str(path))
+glue = util.module_from_spec(util.spec_from_loader("drop_glue", loader))
+loader.exec_module(glue)
+CACHED = glue.tables, glue.symbols, glue.section_bytes, glue.section_relocs
+
+
+def refused(context, f, *args):
+    """f(*args) stops with a context that starts so."""
+    try:
+        got = f(*args)
+    except glue.Refusal as e:
+        assert e.context.startswith(context), (e.context, context)
+    else:
+        raise AssertionError(f"{got} accepted, not {context}")
+
+
+@contextlib.contextmanager
+def fake(**values):
+    """The reader's globals, replaced, with nothing cached from before or after."""
+    with mock.patch.multiple(glue, create=True, **values):
+        for f in CACHED:
+            f.cache_clear()
+        yield
+    for f in CACHED:
+        f.cache_clear()
+
+
+def objdump(sections, symbols, relocs):
+    """What llvm-objdump -hrt prints of an object with sections (name, size), symbols
+    (value, flags, section, size, name) and each section's relocations (offset, kind, target)."""
+    out = "\nSections:\nIdx Name Size VMA Type\n"
+    out += "".join(f"  {n} {name} {size:08x} 0000000000000000 TEXT\n" for n, (name, size) in enumerate(sections, 1))
+    out += "\nSYMBOL TABLE:\n" + "".join(f"{at:016x} {flags:7} {section}\t{size:016x} {name}\n"
+                                         for at, flags, section, size, name in symbols)
+    for name, rs in relocs.items():
+        out += f"\nRELOCATION RECORDS FOR [{name}]:\nOFFSET           TYPE                     VALUE\n"
+        out += "".join(f"{off:016x} {kind} {target}\n" for off, kind, target in rs)
+    return out + "\n"
+
+
+def check_avx():
+    """Reading a feature mask must identify both bits in exactly one crate."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for crate, visibility in (("rind", "pub(crate)"), ("rind-low", "pub")):
+            source = root / crate / "src/low/x86_64/cpuid.rs"
+            source.parent.mkdir(parents=True)
+            avx = f"{visibility} const AVX: u32 = 1 << 3;\n"
+            avx2 = f"{visibility} const AVX2: u32 = 1 << 17;\n"
+            source.write_text(avx + avx2)
+            assert glue.low_crate(root) == (crate.replace("-", "_"), source)
+            assert glue.avx_mask(source) == (1 << 3) | (1 << 17)
+            for bad, context in ((avx, "expected one AVX2"), (avx + avx + avx2, "expected one AVX "),
+                                 (avx + avx2.replace("17", "3"), "invalid AVX2 bit"),
+                                 (avx + avx2.replace("17", "32"), "invalid AVX2 bit")):
+                source.write_text(bad)
+                refused(context, glue.avx_mask, source)
+            source.unlink()
+        for crate in ("rind", "rind-low"):
+            (root / crate / "src/low/x86_64/cpuid.rs").touch()
+        refused("expected one x86_64 cpuid.rs", glue.low_crate, root)
+
+
+def check_read():
+    """A symbol is a section of its own, read whole with its relocations."""
+    good = {
+        "sections": [(".text.f", 8)],
+        "symbols": [(0, "g     F", ".text.f", 8, "f"), (0, "l    d ", ".text.f", 0, ".text.f"),
+                    (0, "      ", "*UND*", 0, "__rust_dealloc"), (0, "l    df", "*ABS*", 0, "f.rs")],
+        "relocs": {".text.f": [(4, "R_AARCH64_JUMP26", "__rust_dealloc"), (0, "R_AARCH64_CALL26", "f-0x10")]}}
+
+    def read(**changed):
+        with fake(tables=lambda obj: objdump(**{**good, **changed}), section_bytes=lambda obj, section: b"\x01" * 8):
+            return glue.read("o", "f")
+
+    assert read() == (b"\x01" * 8, ((4, "R_AARCH64_JUMP26", "__rust_dealloc"), (0, "R_AARCH64_CALL26", "f-0x10")))
+    assert read(relocs={}) == (b"\x01" * 8, ())
+    for symbols, context in (
+            ([], "0 definitions of f"),
+            ([(0, "g     F", ".text.f", 8, "f"), (0, "l     F", ".text.f", 8, "f")], "2 definitions of f"),
+            ([(4, "g     F", ".text.f", 4, "f")], "f at .text.f+0x4"),
+            ([(0, "g     F", ".init.f", 8, "f")], "f at .init.f+0x0"),
+            ([(0, "g     F", ".text.f", 4, "f")], "bounds of f in section .text.f"),
+            ([(0, "g     F", ".text.f", 12, "f")], "bounds of f in section .text.f")):
+        refused(context, lambda: read(symbols=symbols))
+    # Data is read only where data is asked for.
+    with fake(tables=lambda obj: objdump([(".rodata.N", 8)], [(0, "g     O", ".rodata.N", 8, "N")], {}),
+              section_bytes=lambda obj, section: struct.pack("<Q", 432), glue="o"):
+        refused("N at .rodata.N+0x0", glue.read, "o", "N")
+        assert glue.size_of("N") == 432
+    with fake(read=lambda *_, **__: (bytes(8), ((0, "R_X86_64_64", "f"),)), glue="o"):
+        refused("relocated size N", glue.size_of, "N")
+    assert [glue.split_addend(t) for t in ("f", "f+0x10", "f-0x4", ".rodata..L-x+0x1")] == \
+        [("f", 0), ("f", 16), ("f", -4), (".rodata..L-x", 1)]
+
+
+def check_resolve():
+    """A relocation reaches its own object's local, or the one unit that defines the global."""
+    symbols = {"u1": {"L": [(".text.L", 0, 8, "l")], "G": [(".text.G", 0, 8, "g")]}, "u2": {"L": [(".text.L", 0, 8, "l")]},
+               "u3": {"G": [(".text.G", 0, 8, "g")]}}
+    index = {"L": [("u1", "a"), ("u2", "b")], "G": [("u1", "c"), ("u2", "c")]}
+    with fake(symbols=symbols.get, by_symbol=index, arch="aarch64"):
+        assert glue.resolve("u1", "L") == ("u1", "L") and glue.resolve("u2", "L") == ("u2", "L")
+        assert glue.resolve("u2", "G") == ("u1", "G") and glue.resolve("u2", ".text.L") == ("u2", "L")
+        refused("L from u3: defined in 0 units", glue.resolve, "u3", "L")
+        refused("function at the start of .text.L", glue.resolve, "u3", ".text.L")
+        index["G"].append(("u3", "c"))
+        refused("G from u2: defined in 2 units", glue.resolve, "u2", "G")
+
+
+def check_boxes():
+    """The boxes are the ZeroableBox::free functions that static tables start with, each named for its type."""
+    free = "<rind::low::generic::zeroise::ZeroableBox<{}>>::free"
+    a = free.format("rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem512>")
+    b = free.format("rind::high::kem::EncapsulationKey<rind::high::kem::XWing>")
+    symbols = {"u1": {"ZBA": [(".text.ZBA", 0, 8, "g")]}, "u2": {"ZBB": [(".text.ZBB", 0, 8, "l")]}}
+    want = {"box_decapsulation_key_ml_kem512": ("u1", "ZBA"), "box_encapsulation_key_xwing": ("u2", "ZBB")}
+    # Another word of the table, a call and a section that holds no static are none.
+    first = {"u1": {".data.rel.ro..Ltab": ((0, "R_X86_64_64", "ZBA"), (8, "R_X86_64_64", "OTHER")),
+                    ".text.f": ((0, "R_X86_64_PLT32", "ZBB-0x4"),)}}
+
+    def boxes(table, arch="x86_64", index=None):
+        with fake(section_relocs={**first, "u2": {".rodata..Lt2": table}}.get, symbols=symbols.get, arch=arch,
+                  by_symbol=index or {"ZBA": [("u1", a)], "ZBB": [("u2", b)], "OTHER": [("u1", "other")]},
+                  demangled={("u1", "ZBA"): a, ("u2", "ZBB"): b}):
+            return glue.boxes()
+
+    assert boxes(((0, "R_X86_64_64", "ZBB"),)) == want
+    # By its section, as a local.
+    assert boxes(((0, "R_X86_64_64", ".text.ZBB"),)) == want
+    # Past the function's start, past the table's, of 32 bits, relative, and another architecture's.
+    for off, kind, target, arch in ((0, "R_X86_64_64", "ZBB+0x8", "x86_64"), (8, "R_X86_64_64", "ZBB", "x86_64"),
+                                    (0, "R_X86_64_32", "ZBB", "x86_64"), (0, "R_X86_64_PC32", "ZBB", "x86_64"),
+                                    (0, "R_X86_64_64", "ZBB", "aarch64")):
+        refused("ZeroableBox::free reference", boxes, ((off, kind, target),), arch)
+    refused("no ZeroableBox::free in a static table", boxes, (), "x86_64", {"ZBA": [("u1", "other")]})
+    with fake(demangled={}):
+        b = b.replace("EncapsulationKey<rind::high::kem::XWing>", "DecapsulationKey<rind::high::kem::MlKem512>")
+        refused("two boxes named box_decapsulation_key_ml_kem512", boxes, ((0, "R_X86_64_64", "ZBB"),))
+
+    # A table's `free` is set only by KeyOps::new, to ZeroableBox::free.
+    hpke = (path.parent.parent / "rind/src/high/hpke.rs").read_text()
+    glue.key_ops(hpke)
+    for broken in (hpke.replace("free: low::ZeroableBox::free,", "free: other_free,"),
+                   hpke.replace("#[repr(C)]\nstruct KeyOps", "struct KeyOps"),
+                   hpke.replace("    free: fn(&mut low::ZeroableBox<T>),\n    functions: F,\n",
+                                "    functions: F,\n    free: fn(&mut low::ZeroableBox<T>),\n"),
+                   hpke + "\nconst X: KeyOps<(), ()> = KeyOps { free: f, functions: () };\n",
+                   hpke + "\nfn f(x: S) { let _ = S { free: g }; }\n"):
+        assert broken != hpke
+        refused("rind/src/high/hpke.rs builds a KeyOps other than through KeyOps::new", glue.key_ops, broken)
+
+
+def check_manifest():
+    """Exercise the coverage check on isolated copies of its inputs."""
+    source = "glue!(drop_one, SIZE_ONE, One);\nglue!(drop_two, SIZE_TWO, Two);\n"
+    glue.check_entries(source, {"drop_one", "drop_two"})
+    for wrong in ({"drop_one"}, {"drop_one", "drop_two", "drop_three"}):
+        refused("entries, ", glue.check_entries, source, wrong)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        listing = root / "rind/src/zeroize_on_drop.rs"
+        manifest = root / "admin/drop-glue.rs"
+        checker = root / "admin/drop-manifest"
+        for target in (listing, manifest, checker, root / "rind/src/high/signature/any.rs",
+                       root / "rind-tests/tests/zeroing.rs"):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((path.parent.parent / target.relative_to(root)).read_bytes())
+
+        def reject(file, contents, reason):
+            original = file.read_text() if file.exists() else None
+            file.write_text(contents)
+            result = subprocess.run([sys.executable, checker], capture_output=True, text=True)
+            assert result.returncode == 1 and reason in result.stderr, (reason, result)
+            if original is None:
+                file.unlink()
+            else:
+                file.write_text(original)
+
+        subprocess.run([sys.executable, checker], check=True)
+        source = listing.read_text()
+        reject(listing, source + "\nimpl ZeroizeOnDrop for\n    crate::ExtraKey {}\n",
+               "ExtraKey has no glue entry")
+        reject(listing, source + "\nwipes!(crate::ExtraKey);\n", "must invoke wipes! exactly once")
+        reject(listing.with_name("other.rs"), "use zeroize::ZeroizeOnDrop;\n", "names ZeroizeOnDrop outside")
+        variants = root / "rind/src/high/signature/any.rs"
+        reject(variants, variants.read_text().replace("Rsa(Boxed<rsa::KeyPair>),",
+                                                     "Rsa( Boxed<extra::KeyPair> ),"),
+               "Boxed<extra::KeyPair> has no glue entry")
+        reject(variants, variants.read_text().replace("ml_dsa::<MlDsa44>", "ml_dsa::< ExtraSet >"),
+               "Boxed<ml_dsa::KeyPair<ml_dsa::ExtraSet>> has no glue entry")
+        zeroing = root / "rind-tests/tests/zeroing.rs"
+        reject(zeroing, zeroing.read_text().replace("check::<MlDsa44>();", "check::< ExtraSet >();"),
+               "ml_dsa::KeyPair<ExtraSet> has no glue entry")
+        reject(manifest, manifest.read_text() + "glue!(drop_hmac, SIZE_HMAC, rind::hmac::Key);\n",
+               "duplicate entry drop_hmac")
+        text = manifest.read_text()
+        reject(manifest, "".join(line for line in text.splitlines(keepends=True)
+                                 if "variant_key_pair_ed25519," not in line),
+               "rind::KeyPair::Ed25519 (ed25519::KeyPair) has no variant line")
+        ed25519 = next(line for line in text.splitlines(keepends=True) if "variant_key_pair_ed25519," in line)
+        reject(manifest, text.replace(ed25519, ed25519.replace("rind::ed25519::KeyPair", "rind::ecdsa::KeyPair")),
+               "variant line for rind::KeyPair::Ed25519 names no variant of that type")
+        reject(manifest, text + ed25519, "duplicate variant line for Ed25519")
+        reject(manifest, text + ed25519.replace("drop_key_pair", "drop_other"),
+               "does not name drop_key_pair")
+        reject(variants, variants.read_text().replace("Ed25519(ed25519::KeyPair),", "Ed25519(ed25519::KeyPair),\n    Extra(ed25519::KeyPair),"),
+               "rind::KeyPair::Extra (ed25519::KeyPair) has no variant line")
+        lines = manifest.read_text().splitlines(keepends=True)
+        reject(manifest, "".join(line for line in lines if "!(drop_boxed_rsa_key_pair," not in line),
+               "Boxed<rsa::KeyPair> has no glue entry")
+
+
+def check_code():
+    """Print what the entries and a box reach in fake objects, and show every change to them."""
+    text = {"glue.o": {"drop_key": ("g", b"\x01" * 20, [(16, "JUMP", "KEY")]), "drop_alias": ("g", b"\x02" * 4, [(0, "CALL", "KEY-0x4")])},
+            "a.o": {"KEY": ("g", b"\x03" * 4, [(0, "CALL", "LOCAL"), (0, "PAGE", "FEATURES"), (0, "JUMP", "_RNvCs1njKG4L9aB3_7___rustc14___rust_dealloc"),
+                                                  (0, "PC32", ".rodata.KEY+0x10"), (0, "PC32", ".rodata.KEY"),
+                                                  (0, "PC32", ".rodata._RNvCsgwjzhsyMRdZ_4rind4drop+0x10")]),
+                    "LOCAL": ("l", b"\x04" * 4, [(0, "CALL", "KEY")]), "UNUSED": ("g", b"\x05" * 4, [])},
+            "b.o": {"LOCAL": ("l", b"\x06" * 4, [])}}
+    # KEY's jump tables, by their section.
+    table = {("a.o", ".rodata.KEY"): (b"\x00" * 8, ((0, "PC32", ".text.KEY+0x20"), (4, "PC32", ".text.KEY+0x34")))}
+    paths = {("a.o", "KEY"): "<rind::Key as core::ops::drop::Drop>::drop (.0.llvm.17)", ("a.o", "LOCAL"): "rind::wipe",
+             ("a.o", "FEATURES"): "rind::FEATURES", ("a.o", "UNUSED"): "rind::unused", ("b.o", "LOCAL"): "rind::other"}
+    symbols = lambda obj: {
+        **{sym: [(f".text.{sym}", 0, len(body), bind)] for sym, (bind, body, _) in text[obj].items()},
+        **({"FEATURES": [(".bss.FEATURES", 0, 4, "g")]} if obj == "a.o" else {})}
+
+    def printed():
+        out = io.StringIO()
+        with fake(glue="glue.o", demangled=paths, symbols=symbols, read=lambda obj, sym: text[obj][sym][1:], arch="aarch64",
+                  by_symbol={sym: [(o, p) for (o, s), p in paths.items() if s == sym] for _, sym in paths},
+                  section_bytes=lambda obj, section: table[obj, section][0],
+                  section_relocs=lambda obj: {s: relocs for (o, s), (_, relocs) in table.items() if o == obj}), \
+                contextlib.redirect_stdout(out):
+            glue.code({"drop_key": "drop_key", "drop_alias": "drop_alias"}, {"box_key": ("b.o", "LOCAL")})
+        return out.getvalue().splitlines()
+
+    drop = "<rind::Key as core::ops::drop::Drop>::drop"
+    want = ["function drop_alias", "text 02020202", f"reloc 0 CALL -4 {drop}",
+            "function drop_key", "text " + "01" * 16, "text 01010101", f"reloc 16 JUMP 0 {drop}",
+            "function box_key", "text 06060606", f"function {drop}", "text 03030303", "reloc 0 CALL 0 rind::wipe",
+            "reloc 0 PAGE 0 rind::FEATURES", "reloc 0 JUMP 0 _RNvC7___rustc14___rust_dealloc",
+            f"reloc 0 PC32 16 .rodata.{drop}", f"reloc 0 PC32 0 .rodata.{drop}", "reloc 0 PC32 16 .rodata._RNvC4rind4drop",
+            "function rind::wipe", "text 04040404", f"reloc 0 CALL 0 {drop}",
+            f"function .rodata.{drop}", "text 0000000000000000", f"reloc 0 PC32 32 {drop}", f"reloc 4 PC32 52 {drop}"]
+    assert printed() == want, printed()
+    # Another byte, length, relocation offset, kind, addend or symbol each prints differently.
+    bind, body, relocs = text["a.o"]["LOCAL"]
+    for changed in ((b"\x04\x04\x04\x05", relocs), (body + b"\x00", relocs), (body, []), (body, [(1, "CALL", "KEY")]),
+                    (body, [(0, "JUMP", "KEY")]), (body, [(0, "CALL", "KEY+0x4")]), (body, [(0, "CALL", "UNUSED")])):
+        text["a.o"]["LOCAL"] = (bind, *changed)
+        assert printed() != want, changed
+    text["a.o"]["LOCAL"] = bind, body, relocs
+    # And so do a jump table's bytes and entries.
+    (key, (body, relocs)), = table.items()
+    for changed in ((b"\x00" * 7 + b"\x01", relocs), (body + bytes(4), relocs), (body, relocs[:1]),
+                    (body, (relocs[0], (4, "PC32", ".text.KEY+0x38")))):
+        table[key] = changed
+        assert printed() != want, changed
+    table[key] = body, relocs
+    # Neither a crate's hash nor LLVM's suffix does.
+    bind, body, relocs = text["a.o"]["KEY"]
+    text["a.o"]["KEY"] = bind, body, [*relocs[:2], (0, "JUMP", "_RNvCsgxBkk5gSRhY_7___rustc14___rust_dealloc.llvm.9"), *relocs[3:5],
+                                      (0, "PC32", ".rodata._RNvCs69KKACWg7bl_4rind4drop+0x10")]
+    assert printed() == want, printed()
+    # A global that two units define names neither.
+    text["b.o"]["KEY"] = "g", b"\x07" * 4, []
+    paths["b.o", "KEY"] = "rind::again"
+    assert printed() == ["function drop_alias", "text 02020202", "reloc 0 CALL -4 KEY",
+                         "function drop_key", "text " + "01" * 16, "text 01010101", "reloc 16 JUMP 0 KEY", "function box_key", "text 06060606"]
+
+
+def check_header():
+    """The entries, boxes and accessors that admin/drop-glue.rs declares are printed, and passed on to `code`."""
+    source = (path.parent / "drop-glue.rs").read_text()
+    drops = sorted(glue.re.findall(r"^glue!\((drop_\w+),", source, glue.re.M))
+    reached = []
+
+    def header(arch, exports, mode="code"):
+        rows = [(0, "g     F", f".text.{sym}", 8, sym) if isinstance(sym, str) else sym for sym in exports]
+        out = io.StringIO()
+        with tempfile.NamedTemporaryFile("w") as index, \
+                fake(tables=lambda obj: objdump([], rows, {}), size_of=lambda symbol: len(symbol), avx2_bits=lambda: 768,
+                     boxes=lambda: {"box_b": ("o", "b"), "box_a": ("o", "a")}, code=lambda *args: reached.append(args),
+                     by_symbol={}, demangled={}, arch=None, tools=None, glue=None), \
+                mock.patch.object(sys, "argv", ["", arch, "tools", index.name, "glue.o", mode]), contextlib.redirect_stdout(out):
+            glue.main()
+        return out.getvalue().splitlines()
+
+    lines = header("aarch64", drops)
+    assert header("x86_64", drops) == ["avx 768", *lines]
+    assert [line.split()[1] for line in lines[:len(drops)]] == [sym.removeprefix("drop_") for sym in drops]
+    assert f"drop hpke_private_key {len('SIZE_HPKE_PRIVATE_KEY')} whole" in lines
+    assert [line for line in lines if line.split()[0] == "drop" and line.endswith("block")] == [
+        f"drop boxed_{k} {len('SIZE_BOXED_' + k)} block" for k in ("ml_dsa_44", "ml_dsa_65", "ml_dsa_87", "rsa_key_pair")]
+    assert lines[len(drops):len(drops) + 2] == ["drop box_a 8 box", "drop box_b 8 box"]
+    variants = [line.split() for line in lines[len(drops) + 2:]]
+    assert len(variants) == 20 and all(v[:2] == ["variant", "key_pair"] for v in variants)
+    assert {v[2]: v[4] for v in variants if v[4] != "whole"} == dict.fromkeys(("rsa", "ml_dsa_44", "ml_dsa_65", "ml_dsa_87"), "block")
+    entries, boxes = reached[0]
+    assert set(entries) == {*drops, *(f"variant_key_pair_{v[2]}" for v in variants)} and set(boxes) == {"box_a", "box_b"}
+    refused("entries, missing ['drop_aead_key']", header, "aarch64", drops[1:])
+    refused("entries, missing [], extra ['drop_other']", header, "aarch64", [*drops, "drop_other"])
+    refused("entry drop_aead_key at 0000000000000004", header, "aarch64", [(4, "g     F", ".text.drop_aead_key", 8, "drop_aead_key")])
+    refused("entry drop_aead_key at", header, "aarch64", [(0, "g     F", ".text.f", 8, "drop_aead_key")])
+    # The interpreter's modes are gone.
+    for mode in ("lean", ""):
+        refused(f"mode {mode}", header, "aarch64", drops, mode)
+
+
+def check_cosim():
+    """Run admin/drop-cosim on runs that match their certificate, and on broken ones."""
+    checker = path.parent / "drop-cosim"
+    cert = ("key 16 whole\n w.8.0+8 f.8.8 w.0+16\n w.0+16\n"
+            "pub 16 whole\n r.8.8 w.0+16\n"
+            "held 16 whole\n k.8 w.0+16\n"
+            "box_t 8 box\n w.0+8 w.0.0+4 f.0.4\n w.0+8\n")
+
+    def value(ptr):
+        return "aa" * 8 + ptr.to_bytes(8, "little").hex()
+
+    def run(entry, ptr, block, after, frees, allocs=0):
+        lines = [f"case {entry} -", f"value 1000 {value(ptr)}"]
+        lines += [f"block {a:x} {d}" for a, d in block]
+        lines.append(f"after {after}")
+        lines += [f"free {a:x} {n:x} {d}" for a, n, d in frees]
+        return "\n".join(lines + [f"allocs {allocs}", "end"]) + "\n"
+
+    good = {
+        "key": run("key", 0x2000, [(0x2000, "11" * 8)], "00" * 16, [(0x2000, 8, "00" * 8)]),
+        "pub": run("pub", 0x2000, [(0x2000, "11" * 8)], "00" * 16, [(0x2000, 8, "11" * 8)]),
+        "held": run("held", 0x3000, [(0x3000, "22" * 4)], "00" * 16, [(0x3000, 4, "00" * 4)]),
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        (tmp / "cert").write_text(cert)
+
+        def cosim(runs):
+            (tmp / "runs").write_text("".join(runs))
+            return subprocess.run([sys.executable, checker, tmp / "cert", tmp / "runs"], capture_output=True, text=True)
+
+        result = cosim(good.values())
+        assert result.returncode == 0 and "3 runs of 4 entries" in result.stdout, result
+        # A null box frees nothing, as the box's second path does.
+        result = cosim([*good.values(), run("held", 0, [], "00" * 16, [])])
+        assert result.returncode == 0, result
+        for entry, broken, reason in (
+                ("key", run("key", 0x2000, [(0x2000, "11" * 8)], "00" * 15 + "01", [(0x2000, 8, "00" * 8)]),
+                 "value byte 15 is 0x01, not 0x00"),
+                ("key", run("key", 0x2000, [(0x2000, "11" * 8)], "00" * 16, [(0x2000, 8, "00" * 7 + "11")]),
+                 "block 0x2000 as freed byte 7 is 0x11, not 0x00"),
+                ("key", run("key", 0x2000, [(0x2000, "11" * 9)], "00" * 16, [(0x2000, 9, "00" * 9)]),
+                 "freed 0x2000 of 9 bytes, not 0x2000 of 8"),
+                ("key", run("key", 0x2000, [(0x2000, "11" * 8)], "00" * 16, [(0x2000, 8, "00" * 8)], allocs=1),
+                 "1 allocations"),
+                ("pub", run("pub", 0x2000, [(0x2000, "11" * 8)], "00" * 16, [(0x2000, 8, "10" + "11" * 7)]),
+                 "block 0x2000 as freed byte 0 is 0x10, not 0x11"),
+                ("held", run("held", 0x3000, [(0x3000, "22" * 4)], "00" * 16, [(0x3000, 4, "00" * 3 + "22")]),
+                 "block 0x3000 as freed byte 3 is 0x22, not 0x00"),
+                ("held", run("held", 0x3000, [(0x3000, "22" * 5)], "00" * 16, [(0x3000, 5, "00" * 5)]),
+                 "held (-) matches no certified path"),
+        ):
+            result = cosim([r for e, r in good.items() if e != entry] + [broken])
+            assert result.returncode == 1 and reason in result.stderr, (reason, result)
+        # Every entry must run.
+        result = cosim([good["key"], good["held"]])
+        assert result.returncode == 1 and "no run of pub" in result.stderr, result
+
+
+check_avx()
+check_read()
+check_resolve()
+check_boxes()
+check_code()
+check_header()
+check_cosim()
+check_manifest()
+print("drop-glue-test: ok", file=sys.stderr)

@@ -28,7 +28,7 @@ import sys
 
 UNITS = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
 SAMPLE_SECONDS = 5
-SLOT = "ci-slot-kx-public.service"
+SLOTS = {"1": "ci-slot-kx-public.service", "2": "ci-slot-kx-public-2.service"}
 TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -48,6 +48,10 @@ def utc(text: str) -> dt.datetime:
 def main(path: str) -> None:
     for line in open(path):
         job, runner, started, completed = line.rstrip("\n").split("\t")[:4]
+        _, group, number = runner.rpartition("-kixel-ai-public-")
+        if not group or number not in SLOTS:
+            raise ValueError(f"unknown public runner {runner!r}")
+        slot = SLOTS[number]
         start, end = utc(started), utc(completed)
         window = [
             (start - dt.timedelta(seconds=10)).strftime(TIME),
@@ -61,19 +65,23 @@ def main(path: str) -> None:
         ).stdout
         # Each job gets its own Worker; keep only the first one seen in the
         # window, so a next job starting within the 30 s tail is not counted.
-        worker, total, samples, slots = None, 0.0, 0, set()
+        worker, total, samples = None, 0.0, 0
         for row in csv.reader(io.StringIO(out)):
-            if len(row) < 5 or row[2] != "Runner.Worker" or SLOT not in row[3]:
+            if len(row) < 5 or row[2] != "Runner.Worker" or slot not in row[3].split("/"):
                 continue
             if not start.timestamp() < int(row[0]) <= end.timestamp() + 30:
                 continue
-            worker = worker or row[1]
+            if worker is None:
+                if int(row[0]) > end.timestamp():
+                    break
+                worker = row[1]
             if row[1] != worker:
                 continue
             total += rate(row[4]) * SAMPLE_SECONDS
             samples += 1
-            slots.add(row[3].split("/payload")[0].rsplit("/", 1)[-1])
-        print(job, runner, started, completed, int(total), samples, ",".join(sorted(slots)), flush=True)
+        if not samples:
+            raise ValueError(f"no Runner.Worker samples for {job} on {runner}")
+        print(job, runner, started, completed, int(total), samples, slot, flush=True)
 
 
 if __name__ == "__main__":

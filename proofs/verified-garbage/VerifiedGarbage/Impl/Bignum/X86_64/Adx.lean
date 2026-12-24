@@ -78,7 +78,7 @@ def rowHead : List Instr :=
   [.mov .rdx (.mem { base := .rax, index := some .r8 }), .store xSlot .rdx,
     .mulx .rsi .rax (.mem (at0 .r9)), .alu .add .rax (.mem (at0 .r8)), .mov .rdx (.reg .rax),
     .mulx .rsi .rdx (.mem (hdr sMinv)), .store uSlot .rdx,
-    .mov32 .rcx (.imm 0), .mov32 .rbp (.imm 0), .mov32 .r14 (.imm 0)]
+    .alu32 .xor .rcx (.reg .rcx), .alu32 .xor .rbp (.reg .rbp), .alu32 .xor .r14 (.reg .r14)]
 
 /-- The carries into the window's words `w` and `w + 1`, and the window up a
 word. -/
@@ -101,8 +101,8 @@ def setup (b : Nat) : List Instr :=
     .alu .add .r8 (.imm 16), .mov .rbx (.mem (hdr sW))]
 
 def zeroWin : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0), .mov .rcx (.reg .rbx), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.imm 2),
-      .mov32 .r14 (.imm 0)])
+  .seq (.block [.alu32 .xor .rax (.reg .rax), .mov .rcx (.reg .rbx), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.imm 2),
+      .alu32 .xor .r14 (.reg .r14)])
     (.loop (.block [.store (ix .r8 .r14) .rax, .alu .add .r14 (.imm 1), .alu .cmp .r14 (.reg .rcx)]) .ne)
 
 /-- The result (`T < 2m`, at `aTmp`) less `m` into `aAcc`, and the one below

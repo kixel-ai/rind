@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.AesGcm192Layout
 public import Rind.Aarch64.AesGcm8x192TailEnd
 public import Rind.Aarch64.AesGcm8x192Full
 public import Rind.Aarch64.AesGcm8x192Prologue
@@ -31,19 +32,6 @@ the last block (`tailEnd_ok`) and the frame's exit (`leave_ok`).
 -/
 
 /-! ## Regions -/
-
-/-- The `n` blocks, in place at `x0`. -/
-def bufR (s : S) (n : Nat) : Region := ⟨s.vg.gpr .x0, 16 * n⟩
-/-- The tag at `x3`. -/
-def xiR (s : S) : Region := ⟨s.vg.gpr .x3, 16⟩
-/-- The counter block at `x4`. -/
-def ivecR (s : S) : Region := ⟨s.vg.gpr .x4, 16⟩
-/-- The 13 round keys at `x5`. -/
-def keysR (s : S) : Region := ⟨s.vg.gpr .x5, 208⟩
-/-- The 12-entry table at `x6`. -/
-def tableR (s : S) : Region := ⟨s.vg.gpr .x6, 192⟩
-/-- The 80 bytes below the stack pointer the routine saves `d8` to `d15` and the constant to. -/
-def frameR (s : S) : Region := ⟨s.vg.sp - 80#64, 80⟩
 
 /-- Byte `k` of `r₂` is past all of `r₁`. -/
 theorem apart {r₁ r₂ : Region} (h : r₁.Disjoint r₂) (k : Nat) (hk : k < r₂.len)
@@ -116,14 +104,6 @@ structure KernelPost (enc : Bool) (s s' : S) (n : Nat) (nonce : BitVec 96) (c : 
     ¬ (frameR s).Contains a 1 → s'.vg.mem a = s.vg.mem a
   abi : VG.AArch64.abiPreserved s.vg s'.vg
   x29 : s'.x29 = s.x29
-
-/-- Both programs, by direction. -/
-def kernelProg (enc : Bool) : Prog I :=
-  .ite (.vg (.zero .x .x1)) (.block [.vg (.movz .w .x0 0 0)])
-    (.seq (.block AesGcm8x192.enter) <| .seq (.block (if enc then AesGcm8x192.encPrologue else AesGcm8x192.decPrologue)) <|
-      .seq (fullProg enc) <| .seq (.block (if enc then AesGcm8x192.encTail else AesGcm8x192.decTail)) <|
-      .seq (if enc then AesGcm8x192.encChain else AesGcm8x192.decChain) <|
-      .seq (.block (if enc then AesGcm8x192.encLast else AesGcm8x192.decLast)) (.block AesGcm8x192.leave))
 
 theorem encProg_eq : AesGcm8x192.encProg = kernelProg true := rfl
 theorem decProg_eq : AesGcm8x192.decProg = kernelProg false := rfl
@@ -465,7 +445,6 @@ theorem dec_correct :
       ConstantTime Rind.AArch64.isa (fun _ => True) (rind.aarch64.taint.Agree [] start) AesGcm8x192.decProg ∧
       ∃ s n nonce c k H tag, KernelPre s n nonce c k H tag :=
   ⟨fun _ _ _ _ _ _ _ h => decProg_eq ▸ kernel_ok false h, dec_constant_time, _, _, _, _, _, _, _, witness_pre⟩
-
 
 /-- info: 'rind.aarch64.gcm8x192.enc_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -371,6 +371,8 @@ mod arch {
             "avx512vl",
             "avx512bw",
             "avx512ifma",
+            "avx512vbmi2",
+            "popcnt",
             "avxifma",
             "sha512"
         )
@@ -829,7 +831,7 @@ fn main() {
         return;
     }
     map(CODE, 0x10000, PROT_RWX);
-    map(DATA, DATA_LEN, PROT_RW);
+    map(DATA, 2 * DATA_LEN, PROT_RW);
     let t = arch::tramp();
     // A case runs on the model's stack pointer, inside the data, where the
     // kernel cannot write a signal frame, so `fault` runs on a stack of its
@@ -964,6 +966,13 @@ fn run_stream(
             page[TARGET - INSN..TARGET - INSN + target.len()].copy_from_slice(target);
             arch::sync(INSN, 0x1000);
         }
+        // X86_64.callCase uses a full page for large stack displacements.
+        let extra = if cfg!(target_arch = "x86_64") && kind == CALL_KIND {
+            DATA_LEN
+        } else {
+            0
+        };
+        let state_len = state_len + extra;
         let mut shown = 0;
         for c in 0..n {
             let start = read_vec(&mut r, state_len);
@@ -971,7 +980,7 @@ fn run_stream(
             let marker = read_u8(&mut r);
             let mask = read_u8(&mut r);
             // SAFETY: the data page is this program's, mapped above.
-            let data = unsafe { std::slice::from_raw_parts_mut(DATA as *mut u8, DATA_LEN) };
+            let data = unsafe { std::slice::from_raw_parts_mut(DATA as *mut u8, DATA_LEN + extra) };
             data.copy_from_slice(&start[arch::REGS_LEN..]);
             let (got, got_marker) = arch::run(t, &start[..arch::REGS_LEN]);
             let mut d = arch::diff(t, &got, &want[..arch::REGS_LEN], mask);

@@ -131,11 +131,11 @@ theorem p256_montjmixadd_spec (z x : PointWords) (y : AffineWords) {P Q : P256Po
     rw [hr]
     apply hs.z.zero_iff.mpr
     by_cases hz : a.z = 0
-    · simp [XYZ.point, hz, p256Neg, rind.spec.nist.neg] at h
+    · simp [rind.spec.nist.Jacobian.point, hz, p256Neg, rind.spec.nist.neg] at h
     have he : a.x / a.z ^ 2 = u := by
-      simp only [XYZ.point, ite_eq_right hz, p256Neg, rind.spec.nist.neg, Option.some.injEq,
+      simp only [rind.spec.nist.Jacobian.point, ite_eq_right hz, p256Neg, rind.spec.nist.neg, Option.some.injEq,
         Prod.mk.injEq, (ZMod.val_injective p256).eq_iff] at h
       exact h.elim And.left And.left
-    simp [XYZ.mix, hz, sum, (div_eq_iff (pow_ne_zero 2 hz)).mp he, mul_comm u]
+    simp [rind.spec.nist.Jacobian.mix, hz, sum, (div_eq_iff (pow_ne_zero 2 hz)).mp he, mul_comm u]
 
 end rind.armv7.nist

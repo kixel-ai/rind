@@ -123,7 +123,7 @@ pub(crate) fn mldsa_poly_use_hint_32(
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

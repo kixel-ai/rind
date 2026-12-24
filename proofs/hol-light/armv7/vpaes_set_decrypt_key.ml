@@ -128,10 +128,10 @@ let VPAES_SCHEDULE_MANGLE_DECRYPT_CORRECT = prove
             read R8 s = word_and (word_add shift (word 48)) (word 0xffffffbf) /\
             read (memory :> bytes128 dst) s = vpaes_dec_key j x /\
             read events s = APPEND
-              [EventJump (word (pc + 0x9ac),ret); EventStore (dst,16); EventLoad (shift,16);
+              [EventJump (word (pc + 0x9ac),ret,T); EventStore (dst,16); EventLoad (shift,16);
                EventLoad (word (pc + 0x5e0),32); EventLoad (word (pc + 0x5c0),32);
                EventLoad (word (pc + 0x5a0),32); EventLoad (word (pc + 0x580),32);
-               EventJump (word (pc + 0x8c0),word (pc + 0x900)); EventLoad (word pc,16)] e)
+               EventJump (word (pc + 0x8c0),word (pc + 0x900),T); EventLoad (word pc,16)] e)
        (MAYCHANGE [PC; R2; R8; R11] ,, MAYCHANGE [Q1; Q2; Q3; Q4; Q5; Q13; Q14; Q15] ,,
         MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes128 dst] ,, MAYCHANGE [events])`,
   REWRITE_TAC[fst VPAES_CTR32_EXEC; SOME_FLAGS; APPEND] THEN REPEAT STRIP_TAC THEN
@@ -178,9 +178,9 @@ let VPAES_SCHEDULE_LAST_DECRYPT_CORRECT = prove
             read (memory :> bytes128 dst) s = vpaes_dmap x /\
             read events s = APPEND
               [EventStore (dst,16);
-               EventJump (word (pc + 0x8a0),word (pc + 0x7a0)); EventLoad (word (pc + 0x630),32);
-               EventJump (word (pc + 0x79c),word (pc + 0x880));
-               EventJump (word (pc + 0x778),word (pc + 0x794))] e)
+               EventJump (word (pc + 0x8a0),word (pc + 0x7a0),T); EventLoad (word (pc + 0x630),32);
+               EventJump (word (pc + 0x79c),word (pc + 0x880),T);
+               EventJump (word (pc + 0x778),word (pc + 0x794),T)] e)
        (MAYCHANGE [PC; LR; R2; R11] ,, MAYCHANGE [Q0; Q1; Q2; Q14; Q15] ,,
         MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes128 dst] ,, MAYCHANGE [events])`,
   REWRITE_TAC[fst VPAES_CTR32_EXEC; SOME_FLAGS; APPEND] THEN REPEAT STRIP_TAC THEN
@@ -220,11 +220,11 @@ let VPAES_SCHEDULE_FIRST_DECRYPT_CORRECT = prove
             read (memory :> bytes128 dst) s = vpaes_tbl x (vpaes_sr j) /\
             read events s = APPEND
               [EventStore (dst,16); EventLoad (word (pc + (128 + offset)),16);
-               EventJump (word (pc + 0x698),word (pc + 0x6a4));
-               EventJump (word (pc + 0x8a0),word (pc + 0x688)); EventLoad (word (pc + 0xe0),32);
-               EventJump (word (pc + 0x684),word (pc + 0x880)); EventLoad (src,16);
-               EventJump (word (pc + 0x668),word (pc + 0x678)); EventLoad (word (pc + 0x600),16);
-               EventLoad (word (pc + 0xc0),32); EventJump (word (pc + 0x674),word (pc + 0x650))] e)
+               EventJump (word (pc + 0x698),word (pc + 0x6a4),T);
+               EventJump (word (pc + 0x8a0),word (pc + 0x688),T); EventLoad (word (pc + 0xe0),32);
+               EventJump (word (pc + 0x684),word (pc + 0x880),T); EventLoad (src,16);
+               EventJump (word (pc + 0x668),word (pc + 0x678),T); EventLoad (word (pc + 0x600),16);
+               EventLoad (word (pc + 0xc0),32); EventJump (word (pc + 0x674),word (pc + 0x650),T)] e)
        (MAYCHANGE [PC; LR; R0; R8; R10; R11] ,,
         MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q7; Q8; Q9; Q10; Q11; Q12; Q14; Q15] ,,
         MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes128 dst] ,, MAYCHANGE [events])`,

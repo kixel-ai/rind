@@ -8530,7 +8530,7 @@ static edwards25519_scalarmulbase_alt_constant: [u64; 6072] = [
     0x0fef911191df895f,
 ];
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

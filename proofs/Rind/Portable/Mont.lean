@@ -1,7 +1,5 @@
 module
-public import Rind.Portable.Rsa.Funs
-public import Rind.ArrayFromFn
-public import Rind.RsaLemmas
+public import Rind.Portable.Bignum
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.portable.rsa
 
@@ -17,9 +15,8 @@ namespace rind.portable
 /-! ## Limbs -/
 
 theorem mul_add_limb_bound (a b c d : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) (hc : c < 2 ^ 64)
-    (hd : d < 2 ^ 64) : a * b + c + d < 2 ^ 128 := by
-  have : a * b ≤ (2 ^ 64 - 1) * (2 ^ 64 - 1) := Nat.mul_le_mul (by omega) (by omega)
-  omega
+    (hd : d < 2 ^ 64) : a * b + c + d < 2 ^ 128 :=
+  radix.mul_add_limb_bound ha hb hc hd
 
 theorem from_u128_val (x : U64) : (core.convert.num.FromU128U64.from x).val = x.val := by
   simp only [core.convert.num.FromU128U64.from, UScalar.val, BitVec.toNat_setWidth]
@@ -54,19 +51,6 @@ theorem u64_lt (x : U64) : x.val < 2 ^ 64 := x.hBounds
 
 theorem u64_le (x : U64) : x.val ≤ 2 ^ 64 - 1 := Nat.le_pred_of_lt x.hBounds
 
-theorem u64_size : U64.size = 2 ^ 64 := by
-  simp [U64.size, U64.numBits]
-
-theorem lift_eq {α : Type} (x : α) : lift x = ok x := rfl
-
-/-! ## Lists of limbs -/
-
-theorem wordsNat_take_succ' (l : List U64) (i : Nat) (hi : i < l.length) :
-    wordsNat (l.take (i + 1)) = wordsNat (l.take i) + 2 ^ (64 * i) * l[i]!.val := by
-  rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, wordsNat_append, wordsNat_cons,
-    wordsNat_nil, List.length_take, getElem!_pos l i hi, Nat.min_eq_left hi.le]
-  ring
-
 theorem take_set_succ' {α : Type} (l : List α) (i : Nat) (v : α) (hi : i < l.length) :
     (l.set i v).take (i + 1) = l.take i ++ [v] := by
   rw [List.take_add_one, List.getElem?_set_self (by simpa using hi), Option.toList_some,
@@ -94,11 +78,8 @@ lands at limb `i`, and the high half carries. -/
 theorem mac_step {X X0 Y c t i xi yi u : Nat} (hinv : X + 2 ^ (64 * i) * c = X0 + u * Y)
     (ht : t = u * yi + xi + c) :
     X + 2 ^ (64 * i) * (t % 2 ^ 64) + 2 ^ (64 * (i + 1)) * (t / 2 ^ 64) =
-      X0 + 2 ^ (64 * i) * xi + u * (Y + 2 ^ (64 * i) * yi) := by
-  have h := Nat.mod_add_div t (2 ^ 64)
-  rw [show 64 * (i + 1) = 64 * i + 64 by ring, pow_add]
-  zify at *
-  linear_combination (2 ^ (64 * i) : Int) * h + hinv + (2 ^ (64 * i) : Int) * ht
+      X0 + 2 ^ (64 * i) * xi + u * (Y + 2 ^ (64 * i) * yi) :=
+  radix.mac_step hinv ht
 
 /-! ## `mul_add` -/
 
@@ -193,19 +174,7 @@ theorem mul_add_spec (x y : Slice U64) (u : U64) (hy : y.length = x.length) :
   rw [hy1v] at this
   exact this
 
-/-! ## Subtraction with borrow -/
-
-/-- One limb of a subtraction with borrow, as two `overflowing_sub`s. -/
-theorem sub_step (xi yi bw diff0 diff1 : Nat) (b1 b2 : Bool) (hxi : xi < 2 ^ 64) (hyi : yi < 2 ^ 64)
-    (hbw : bw ≤ 1)
-    (h1 : if xi < yi then diff0 + yi = xi + 2 ^ 64 ∧ b1 = true else diff0 = xi - yi ∧ b1 = false)
-    (h2 : if diff0 < bw then diff1 + bw = diff0 + 2 ^ 64 ∧ b2 = true else diff1 = diff0 - bw ∧ b2 = false) :
-    (xi : Int) - yi - bw = diff1 - 2 ^ 64 * (b1 || b2).toNat := by
-  split_ifs at h1 h2 <;> obtain ⟨h1, rfl⟩ := h1 <;> obtain ⟨h2, rfl⟩ := h2 <;> simp <;> omega
-
-theorem from_bool_val (b : Bool) : (core.convert.num.FromU64Bool.from b).val = b.toNat := by
-  cases b <;> rfl
-
+-- BEGIN limb64
 @[step]
 theorem mont_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
     low.generic.limb64.mont.sub_borrow x y b ⦃ r =>
@@ -218,28 +187,7 @@ theorem mont_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
     (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
   rw [← from_bool_val] at hstep
   exact ⟨by rw [from_bool_val]; cases (b1 || b2) <;> simp, hstep⟩
-
-@[step]
-theorem bignum_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
-    low.generic.bignum.sub_borrow x y b ⦃ r =>
-      r.2.val ≤ 1 ∧ (x.val : Int) - y.val - b.val = r.1.val - 2 ^ 64 * r.2.val ⦄ := by
-  unfold low.generic.bignum.sub_borrow
-  step as ⟨diff, b1, hd1⟩
-  step as ⟨diff1, b2, hd2⟩
-  simp only [lift, bind_ok, WP.spec_ok]
-  have hstep := sub_step x.val y.val b.val diff.val diff1.val b1 b2 x.hBounds y.hBounds hb
-    (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
-  rw [← from_bool_val] at hstep
-  exact ⟨by rw [from_bool_val]; cases (b1 || b2) <;> simp, hstep⟩
-
-/-- The chain's invariant after `i` limbs: the difference of the prefixes is
-the limbs written so far, less the borrow out of them. -/
-theorem sub_chain_step {X Y D : Int} {bw b : Nat} {xi yi d : Int} (i : Nat)
-    (hinv : D - 2 ^ (64 * i) * (bw : Int) = X - Y)
-    (hstep : xi - yi - bw = d - 2 ^ 64 * (b : Int)) :
-    D + 2 ^ (64 * i) * d - 2 ^ (64 * (i + 1)) * (b : Int) = (X + 2 ^ (64 * i) * xi) - (Y + 2 ^ (64 * i) * yi) := by
-  rw [show 64 * (i + 1) = 64 * i + 64 by ring, pow_add]
-  linear_combination hinv - (2 ^ (64 * i) : Int) * hstep
+-- END limb64
 
 theorem cmp_lt_limbs_loop_spec (x y : Slice U64) (hy : y.length = x.length)
     (iter : core.ops.range.Range Usize) (borrow : U64)
@@ -412,16 +360,6 @@ theorem sub_limbs_masked_spec (x y : Slice U64) (keep : U64) (hk : IsMask keep) 
   rw [hy1v] at this
   exact this
 
-/-- A masked subtraction whose difference is not negative leaves it, and no
-borrow. -/
-theorem masked_sub_exact {r X S n : Nat} {b : Nat} (hb : b ≤ 1) (hr : r < 2 ^ n) (hS : S ≤ X)
-    (h : (r : Int) - 2 ^ n * b = X - S) : r = X - S := by
-  rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl
-  · push_cast at h; omega
-  · exfalso
-    have : (2 : Int) ^ n = ((2 ^ n : Nat) : Int) := by push_cast; rfl
-    push_cast at h; omega
-
 /-! ## `add_shift`, CIOS's reduction step -/
 
 /-- One limb of `add_shift`: the low half of `s = u·m_j + t_j + c` lands a
@@ -429,14 +367,8 @@ limb down, at `j - 1`, and the high half carries. -/
 theorem shift_step {W T M c s j tj mj u L : Nat} (hj : 1 ≤ j)
     (hinv : 2 ^ 64 * W + 2 ^ (64 * j) * c + L = T + u * M) (hs : s = u * mj + tj + c) :
     2 ^ 64 * (W + 2 ^ (64 * (j - 1)) * (s % 2 ^ 64)) + 2 ^ (64 * (j + 1)) * (s / 2 ^ 64) + L =
-      T + 2 ^ (64 * j) * tj + u * (M + 2 ^ (64 * j) * mj) := by
-  obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, by omega⟩
-  have h := Nat.mod_add_div s (2 ^ 64)
-  simp only [Nat.add_sub_cancel] at *
-  rw [show 64 * (k + 1 + 1) = 64 * k + 64 + 64 by ring, show 64 * (k + 1) = 64 * k + 64 by ring,
-    pow_add, pow_add] at *
-  zify at *
-  linear_combination hinv + (2 ^ (64 * k) * 2 ^ 64 : Int) * h + (2 ^ (64 * k) * 2 ^ 64 : Int) * hs
+      T + 2 ^ (64 * j) * tj + u * (M + 2 ^ (64 * j) * mj) :=
+  radix.shift_step hj hinv hs
 
 theorem add_shift_loop_spec (t0 m : Slice U64) (u : U64) (low0 : Nat) (hm : m.length ≤ t0.length)
     (iter : core.ops.range.Range Usize) (t : Slice U64) (carry : U64)
@@ -555,6 +487,7 @@ theorem add_shift_spec (t m : Slice U64) (u : U64) (hk1 : 1 ≤ m.length) (hm : 
   exact ht2
 
 /-! ## `mul_add2` -/
+-- BEGIN block
 
 /-- `mul_add2`'s block of limbs. -/
 abbrev Block := Std.Array U64 4#usize
@@ -647,12 +580,8 @@ theorem mac2_step {X X0 Y C c0 c1 s0 s1 j xj yj u v P : Nat}
     (hinv : X + 2 ^ (64 * j) * (c0 + c1 + v * P) = X0 + (u + 2 ^ 64 * v) * Y + C)
     (hs0 : s0 = u * yj + xj + c0) (hs1 : s1 = v * P + s0 % 2 ^ 64 + c1) :
     X + 2 ^ (64 * j) * (s1 % 2 ^ 64) + 2 ^ (64 * (j + 1)) * (s0 / 2 ^ 64 + s1 / 2 ^ 64 + v * yj) =
-      X0 + 2 ^ (64 * j) * xj + (u + 2 ^ 64 * v) * (Y + 2 ^ (64 * j) * yj) + C := by
-  have h0 := Nat.mod_add_div s0 (2 ^ 64)
-  have h1 := Nat.mod_add_div s1 (2 ^ 64)
-  rw [show 64 * (j + 1) = 64 * j + 64 by ring, pow_add]
-  zify at *
-  linear_combination hinv + (2 ^ (64 * j) : Int) * (h1 + h0 + hs1 + hs0)
+      X0 + 2 ^ (64 * j) * xj + (u + 2 ^ 64 * v) * (Y + 2 ^ (64 * j) * yj) + C :=
+  radix.mac2_step hinv hs0 hs1
 
 theorem mul_add2_block_loop_spec (u v prev : U64) (y x0 : Std.Array U64 4#usize) (pu pv : Std.Array U128 4#usize)
     (hpu : ∀ k < 4, pu.val[k]!.val = u.val * y.val[k]!.val)
@@ -997,6 +926,7 @@ theorem mul_add2_spec (x y : Slice U64) (u v : U64) (c : U128) (hc : c.val < 2 ^
   rw [show 64 * x.length = 64 * (4 * (x.length / 4)) + 64 * (x.length - 4 * (x.length / 4)) by clear * -; omega, pow_add]
   zify at hxs1 hxr1 ⊢
   linear_combination hxs1 + (2 ^ (64 * (4 * (x.length / 4))) : Int) * hxr1
+-- END block
 
 /-! ## `redc` -/
 
@@ -1066,35 +996,15 @@ theorem wordsNat_mod_limbs2 (l : List U64) (h : 2 ≤ l.length) :
 /-- A multiple `u = a·n0 mod 2^64` of `m0`, for `n0 = -m0⁻¹`, clears `a`'s
 low limb. -/
 theorem clear_limb {a n0 m0 : Nat} (hn : (m0 * n0 + 1) % 2 ^ 64 = 0) :
-    (a + (a * n0 % 2 ^ 64) * m0) % 2 ^ 64 = 0 := by
-  have h : a + (a * n0 % 2 ^ 64) * m0 ≡ a * (m0 * n0 + 1) [MOD 2 ^ 64] := by
-    have := ((Nat.mod_modEq (a * n0) (2 ^ 64)).mul_right m0).add_left a
-    rw [show a * (m0 * n0 + 1) = a + a * n0 * m0 by ring]; exact this
-  unfold Nat.ModEq at h
-  rw [h, Nat.mul_mod, hn]; simp
+    (a + (a * n0 % 2 ^ 64) * m0) % 2 ^ 64 = 0 :=
+  radix.clear_limb hn
 
 /-- `redc`'s two steps a pass clear two limbs: `u` the low one, and `v` the
 next, as the first step's sum leaves it. -/
 theorem clear_two {a0 a1 m0 m1 n0 u v : Nat} (hn : (m0 * n0 + 1) % 2 ^ 64 = 0) (hu : u = a0 * n0 % 2 ^ 64)
     (hv : v = ((u * m1 + a1 + (u * m0 + a0) / 2 ^ 64) % 2 ^ 64) * n0 % 2 ^ 64) :
-    (a0 + 2 ^ 64 * a1 + (u + 2 ^ 64 * v) * (m0 + 2 ^ 64 * m1)) % 2 ^ 128 = 0 := by
-  have hc0 : (u * m0 + a0) % 2 ^ 64 = 0 := by
-    have := clear_limb (a := a0) hn; rw [← hu] at this; rw [← this]; ring_nf
-  have hc := Nat.mod_add_div (u * m0 + a0) (2 ^ 64)
-  rw [hc0, zero_add] at hc
-  set c := (u * m0 + a0) / 2 ^ 64
-  set nx := u * m1 + a1 + c
-  have he0 : (nx + v * m0) % 2 ^ 64 = 0 := by
-    have := clear_limb (a := nx) hn
-    rw [hv, Nat.mod_mul_mod]; rw [← this]
-  have he := Nat.mod_add_div (nx + v * m0) (2 ^ 64)
-  rw [he0, zero_add] at he
-  set e := (nx + v * m0) / 2 ^ 64
-  have : a0 + 2 ^ 64 * a1 + (u + 2 ^ 64 * v) * (m0 + 2 ^ 64 * m1) = 2 ^ 128 * (e + v * m1) := by
-    simp only [nx] at he
-    zify at hc he ⊢
-    linear_combination -hc - (2 ^ 64 : Int) * he
-  rw [this, Nat.mul_mod_right]
+    (a0 + 2 ^ 64 * a1 + (u + 2 ^ 64 * v) * (m0 + 2 ^ 64 * m1)) % 2 ^ 128 = 0 :=
+  radix.clear_two hn hu hv
 
 /-- `redc`'s state after clearing `i` limbs of `t`, from `T`: those limbs
 are zero, and `t`, with `top` above limb `i + k`, is `T` plus a multiple of
@@ -1361,30 +1271,6 @@ theorem or_not_val (t c : U64) (ht : t.val ≤ 1) (hc : c.val ≤ 1) :
   rw [UScalar.val_or, UScalar.val_xor, show (1#u64).val = 1 by simp]
   rcases (show t.val = 0 ∨ t.val = 1 by omega) with h1 | h1 <;>
     rcases (show c.val = 0 ∨ c.val = 1 by omega) with h2 | h2 <;> simp [h1, h2]
-
-/-- A Montgomery product's last step: `V = R + 2^(64k) T` below `2m` less
-`m` where `T` is set or `R` is not below `m` gives `V mod m`. -/
-theorem cond_sub {R T M Bk r1 b bel : Nat} (hRlt : R < Bk) (hMk : M < Bk) (hr1 : r1 < Bk) (hT : T ≤ 1)
-    (hX : R + Bk * T < 2 * M) (hb : b ≤ 1) (hbel : bel = if R < M then 1 else 0)
-    (h : (r1 : Int) - Bk * b = R - (if T = 0 ∧ bel = 1 then 0 else M)) : r1 = (R + Bk * T) % M := by
-  have hM0 : 0 < M := by omega
-  rcases (show T = 0 ∨ T = 1 by omega) with ht | ht
-  · subst ht
-    simp only [mul_zero, add_zero] at hX ⊢
-    by_cases hRM : R < M
-    · have hb1 : bel = 1 := by rw [hbel]; simp [hRM]
-      simp only [hb1, and_self, ↓reduceIte, Nat.cast_zero, sub_zero] at h
-      rw [Nat.mod_eq_of_lt hRM]
-      rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl <;> push_cast at h <;> omega
-    · have hb0 : bel = 0 := by rw [hbel]; simp [hRM]
-      simp only [hb0, zero_ne_one, and_false, ↓reduceIte] at h
-      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-      rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl <;> push_cast at h <;> omega
-  · subst ht
-    simp only [one_ne_zero, false_and, ↓reduceIte] at h
-    simp only [mul_one] at hX ⊢
-    rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-    rcases (show b = 0 ∨ b = 1 by omega) with rfl | rfl <;> push_cast at h <;> omega
 
 /-- `redc`: for `t` below `2^(64p)·m`, `p` limbs beyond the odd `m`'s `k`,
 the `k` limbs from `p` are `t·2^(-64p)` modulo `m`, the inverse taken modulo `m`. -/
@@ -2082,23 +1968,6 @@ theorem mulNeed_mono (b : Nat) : ∀ a ≤ b, mulNeed a ≤ mulNeed b := by
 theorem karatsuba_mul_eq : low.generic.limb64.mont.KARATSUBA_MUL = 32#usize := by
   unfold low.generic.limb64.mont.KARATSUBA_MUL; rfl
 
-/-- `x0 y1 + x1 y0 = x0 y0 + x1 y1 + (x0 - x1)(y1 - y0)`, the last by its
-magnitude and sign. -/
-theorem karatsuba_mid (x0 x1 y0 y1 : Nat) :
-    ((x0 * y1 + x1 * y0 : Nat) : Int) = (x0 * y0 : Nat) + (x1 * y1 : Nat) +
-      (if ((if x0 < x1 then 1 else 0) ^^^ (if y1 < y0 then 1 else 0) : Nat) = 0 then
-        (((if x0 < x1 then x1 - x0 else x0 - x1) * (if y1 < y0 then y0 - y1 else y1 - y0) : Nat) : Int)
-      else -(((if x0 < x1 then x1 - x0 else x0 - x1) * (if y1 < y0 then y0 - y1 else y1 - y0) : Nat) : Int)) := by
-  by_cases h1 : x0 < x1 <;> by_cases h2 : y1 < y0
-  · simp only [h1, h2, ↓reduceIte, show (1 : Nat) ^^^ 1 = 0 by rfl]
-    push_cast [Nat.cast_sub h1.le, Nat.cast_sub h2.le]; ring
-  · simp only [h1, h2, ↓reduceIte, show (1 : Nat) ^^^ 0 = 1 by rfl, one_ne_zero]
-    push_cast [Nat.cast_sub h1.le, Nat.cast_sub (not_lt.mp h2)]; ring
-  · simp only [h1, h2, ↓reduceIte, show (0 : Nat) ^^^ 1 = 1 by rfl, one_ne_zero]
-    push_cast [Nat.cast_sub (not_lt.mp h1), Nat.cast_sub h2.le]; ring
-  · simp only [h1, h2, ↓reduceIte, show (0 : Nat) ^^^ 0 = 0 by rfl]
-    push_cast [Nat.cast_sub (not_lt.mp h1), Nat.cast_sub (not_lt.mp h2)]; ring
-
 theorem setSlice_zero_full {α : Type} (s w : List α) (h : w.length = s.length) : s.setSlice! 0 w = w := by
   rw [setSlice_eq s w 0 (by omega)]; simp [h]
 
@@ -2613,6 +2482,7 @@ theorem sq_eq_diag_off (x : List U64) :
 
 /-- The scratch `sqr_limbs` takes at `n` limbs: a Karatsuba split at
 `h = ceil(n / 2)` takes `3h` and its halves' scratch. -/
+-- limb32: def sqrNeed (n : Nat) : Nat := if n < 64 then 0 else 3 * ((n + 1) / 2) + sqrNeed ((n + 1) / 2)
 def sqrNeed (n : Nat) : Nat := if n < 64 then 0 else 3 * ((n + 1) / 2) + sqrNeed ((n + 1) / 2)
 termination_by n
 decreasing_by omega
@@ -2628,6 +2498,7 @@ theorem sqrNeed_mono (b : Nat) : ∀ a ≤ b, sqrNeed a ≤ sqrNeed b := by
     · omega
     · have := ih ((b + 1) / 2) (by omega) ((a + 1) / 2) (by omega); omega
 
+-- limb32: theorem karatsuba_sqr_eq : low.generic.limb32.mont.KARATSUBA_SQR = 64#usize := by
 theorem karatsuba_sqr_eq : low.generic.limb64.mont.KARATSUBA_SQR = 64#usize := by
   unfold low.generic.limb64.mont.KARATSUBA_SQR; rfl
 
@@ -2650,6 +2521,7 @@ theorem sqr_limbs_spec (n : Nat) : ∀ (z x scratch : Slice U64), x.length = n �
   rw [karatsuba_sqr_eq]
   split
   · rename_i hn
+    -- limb32: have hn' : n < 64 := by rw [← hlen]; simpa using hn
     have hn' : n < 64 := by rw [← hlen]; simpa using hn
     clear ih
     have hiv : i.val = 2 * n := by rw [hi, hlen]
@@ -2690,11 +2562,13 @@ theorem sqr_limbs_spec (n : Nat) : ∀ (z x scratch : Slice U64), x.length = n �
     refine ⟨by simp only [Slice.length]; rw [hb, hz5L], ?_⟩
     rw [hb]; omega
   · rename_i hn
+    -- limb32: have hn' : 64 ≤ n := by rw [← hlen]; simpa using hn
     have hn' : 64 ≤ n := by rw [← hlen]; simpa using hn
     have hdc : core.num.Usize.div_ceil (Slice.len x) 2#usize ⦃ r => r.val = (n + 1) / 2 ⦄ := by
       simp [core.num.Usize.div_ceil, WP.spec_ok, hlen]
     step with hdc as ⟨h, hh⟩
     have hneed : sqrNeed n = 3 * h.val + sqrNeed h.val := by
+      -- limb32: rw [sqrNeed.eq_1, hh]; simp [show ¬ n < 64 by omega]
       rw [sqrNeed.eq_1, hh]; simp [show ¬ n < 64 by omega]
     have hsmall : h.val < n := by rw [hh]; omega
     have hcap : 4 * h.val ≤ Usize.max := by omega
@@ -2767,8 +2641,8 @@ theorem getElem!_set_self' {α : Type} [Inhabited α] (l : List α) (i : Nat) (v
 theorem cios_carries (tn c c2 : Nat) (htn : tn < 2 ^ 64) (hc : c < 2 ^ 64) (hc2 : c2 < 2 ^ 64) :
     tn + c < 2 ^ 128 ∧ (tn + c) % 2 ^ 64 + c2 < 2 ^ 128 ∧ (tn + c) / 2 ^ 64 < 2 ^ 64 ∧
       ((tn + c) % 2 ^ 64 + c2) / 2 ^ 64 < 2 ^ 64 ∧
-      (tn + c) / 2 ^ 64 % 2 ^ 64 + ((tn + c) % 2 ^ 64 + c2) / 2 ^ 64 % 2 ^ 64 < 2 ^ 64 := by
-  omega
+      (tn + c) / 2 ^ 64 % 2 ^ 64 + ((tn + c) % 2 ^ 64 + c2) / 2 ^ 64 % 2 ^ 64 < 2 ^ 64 :=
+  radix.cios_carries (by norm_num) htn hc hc2
 
 theorem cios_take (t : List U64) (k : Nat) (hk : 1 ≤ k) (hL : t.length = k + 2) (a b : U64) :
     wordsNat (((t.set (k - 1) a).set k b).take (k + 1)) =
@@ -2781,34 +2655,22 @@ theorem cios_take (t : List U64) (k : Nat) (hk : 1 ≤ k) (hL : t.length = k + 2
   ring
 
 theorem cios_bound {V V' X Y M u : Nat} (hV : V < 2 * M) (hx : X < 2 ^ 64) (hu : u < 2 ^ 64) (hY : Y < M)
-    (h : 2 ^ 64 * V' = V + X * Y + u * M) : V' < 2 * M := by
-  have h1 : X * Y ≤ (2 ^ 64 - 1) * M := Nat.mul_le_mul (by omega) hY.le
-  have h2 : u * M ≤ (2 ^ 64 - 1) * M := Nat.mul_le_mul (by omega) le_rfl
-  omega
+    (h : 2 ^ 64 * V' = V + X * Y + u * M) : V' < 2 * M :=
+  radix.cios_bound hV hx hu hY h
 
 theorem cios_inv {i V V' Xi xi Y Q u M : Nat} (hQ : Q < 2 ^ (64 * i)) (hu : u < 2 ^ 64)
     (hVQ : 2 ^ (64 * i) * V = Xi * Y + Q * M) (h : 2 ^ 64 * V' = V + xi * Y + u * M) :
     Q + 2 ^ (64 * i) * u < 2 ^ (64 * (i + 1)) ∧
-      2 ^ (64 * (i + 1)) * V' = (Xi + 2 ^ (64 * i) * xi) * Y + (Q + 2 ^ (64 * i) * u) * M := by
-  rw [show 64 * (i + 1) = 64 * i + 64 by ring, pow_add]
-  constructor
-  · have : 2 ^ (64 * i) * u ≤ 2 ^ (64 * i) * (2 ^ 64 - 1) := Nat.mul_le_mul_left _ (by omega)
-    have h3 : 2 ^ (64 * i) * (2 ^ 64 - 1) + 2 ^ (64 * i) = 2 ^ (64 * i) * 2 ^ 64 := by
-      rw [← Nat.mul_succ]; congr 1
-    omega
-  · rw [mul_assoc, h]; zify at hVQ ⊢; linear_combination hVQ
+      2 ^ (64 * (i + 1)) * V' = (Xi + 2 ^ (64 * i) * xi) * Y + (Q + 2 ^ (64 * i) * u) * M :=
+  radix.cios_inv hQ hu hVQ h
 
-theorem pow_pred64 (k : Nat) (hk : 1 ≤ k) : (2 : Nat) ^ (64 * k) = 2 ^ (64 * (k - 1)) * 2 ^ 64 := by
-  rw [← pow_add]; congr 1; omega
+theorem pow_pred64 (k : Nat) (hk : 1 ≤ k) : (2 : Nat) ^ (64 * k) = 2 ^ (64 * (k - 1)) * 2 ^ 64 :=
+  radix.pow_pred hk
 
 /-- The limb `add_shift` drops is zero for `u = t[0] n0`. -/
 theorem low_zero (a n0 m0 : Nat) (h : (m0 * n0 + 1) % 2 ^ 64 = 0) :
-    (a * n0 % 2 ^ 64 * m0 + a) % 2 ^ 64 = 0 := by
-  have h1 : (a * n0 % 2 ^ 64 * m0 + a) % 2 ^ 64 = (a * (m0 * n0 + 1)) % 2 ^ 64 := by
-    rw [show a * (m0 * n0 + 1) = a * n0 * m0 + a by ring]
-    conv_lhs => rw [Nat.add_mod, Nat.mul_mod, Nat.mod_mod]
-    conv_rhs => rw [Nat.add_mod, Nat.mul_mod]
-  rw [h1, Nat.mul_mod, h, mul_zero, Nat.zero_mod]
+    (a * n0 % 2 ^ 64 * m0 + a) % 2 ^ 64 = 0 :=
+  radix.low_zero a n0 m0 h
 
 /-- CIOS's state after `i` steps: `t`'s low `k + 1` limbs hold `V < 2m` with
 `2^(64i) V = x[..i] y + Q m`. -/
@@ -3025,9 +2887,11 @@ theorem mont_mul_limbs_spec (t x y m : Slice U64) (n0 : U64) (hk1 : 1 ≤ m.leng
 
 theorem mulNeed_small (k : Nat) (hk : k < 32) : mulNeed k = 0 := by rw [mulNeed.eq_1]; simp [hk]
 
+-- limb32: theorem sqrNeed_small (k : Nat) (hk : k < 64) : sqrNeed k = 0 := by rw [sqrNeed.eq_1]; simp [hk]
 theorem sqrNeed_small (k : Nat) (hk : k < 64) : sqrNeed k = 0 := by rw [sqrNeed.eq_1]; simp [hk]
 
 /-- `MAX_LIMBS`'s Karatsuba scratch fits `SCRATCH`. -/
+-- BEGIN limb64
 theorem mulNeed_le (k : Nat) (hk : k ≤ 128) : mulNeed k ≤ 576 := by
   have h : mulNeed 128 = 448 := by
     rw [mulNeed.eq_1]; norm_num; rw [mulNeed.eq_1]; norm_num; rw [mulNeed.eq_1]; norm_num
@@ -3041,9 +2905,24 @@ theorem sqrNeed_le (k : Nat) (hk : k ≤ 128) : sqrNeed k ≤ 576 := by
     rw [sqrNeed_small 32 (by norm_num)]
   have := sqrNeed_mono 128 k hk
   omega
+-- END limb64
+-- limb32+ theorem mulNeed_le (k : Nat) (hk : k ≤ 256) : mulNeed k ≤ 1088 := by
+-- limb32+   have h : mulNeed 256 = 960 := by
+-- limb32+     rw [mulNeed.eq_1]; norm_num; rw [mulNeed.eq_1]; norm_num; rw [mulNeed.eq_1]; norm_num
+-- limb32+     rw [mulNeed.eq_1]; norm_num; rw [mulNeed_small 16 (by norm_num)]
+-- limb32+   have := mulNeed_mono 256 k hk
+-- limb32+   omega
+-- limb32+
+-- limb32+ theorem sqrNeed_le (k : Nat) (hk : k ≤ 256) : sqrNeed k ≤ 1088 := by
+-- limb32+   have h : sqrNeed 256 = 672 := by
+-- limb32+     rw [sqrNeed.eq_1]; norm_num; rw [sqrNeed.eq_1]; norm_num; rw [sqrNeed.eq_1]; norm_num
+-- limb32+     rw [sqrNeed_small 32 (by norm_num)]
+-- limb32+   have := sqrNeed_mono 256 k hk
+-- limb32+   omega
 
 /-! ## `join` and the reductions' entries -/
 
+-- BEGIN limb64
 /-- `join`: `z := x[..z.len]`, for `x` at least as long. -/
 theorem join_spec (x z : Slice U64) (h : z.length ≤ x.length) :
     low.generic.limb64.join x z ⦃ r => r.val = x.val.take z.length ⦄ := by
@@ -3059,7 +2938,9 @@ theorem join_spec (x z : Slice U64) (h : z.length ≤ x.length) :
   rw [setSlice_zero_full _ _ (by simp [List.slice]; omega)]
   simp [List.slice]
 
+-- END limb64
 /-- `mont_sqr_limbs`: `x^2·2^(-64k) mod m` in `t`'s top `k` limbs. -/
+-- limb32: theorem mont_sqr_limbs_spec (t x m : Slice U32) (n0 : U32) (hk1 : 1 ≤ m.length) (hk : m.length ≤ 256)
 theorem mont_sqr_limbs_spec (t x m : Slice U64) (n0 : U64) (hk1 : 1 ≤ m.length) (hk : m.length ≤ 128)
     (hx : x.length = m.length) (ht : t.length = 2 * m.length) (hX : wordsNat x.val < wordsNat m.val)
     (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) :
@@ -3085,6 +2966,7 @@ theorem mont_sqr_limbs_spec (t x m : Slice U64) (n0 : U64) (hk1 : 1 ≤ m.length
         let (t2, _) ← low.generic.limb64.mont.sqr_limbs t x s
         ok t2
       else do
+        -- limb32: let a := Array.repeat 1088#usize 0#u32
         let a := Array.repeat 576#usize 0#u64
         let (s, _) ← lift (Array.to_slice_mut a)
         let (t2, _) ← low.generic.limb64.mont.sqr_limbs t x s
@@ -3092,11 +2974,13 @@ theorem mont_sqr_limbs_spec (t x m : Slice U64) (n0 : U64) (hk1 : 1 ≤ m.length
     rw [karatsuba_sqr_eq]
     split
     · rename_i hn
+      -- limb32: have hn' : x.length < 64 := by simpa using hn
       have hn' : x.length < 64 := by simpa using hn
       step as ⟨s, back, hs, _⟩
       exact hsq s (by rw [sqrNeed_small _ hn']; omega)
     · step as ⟨s, back, hs, _⟩
       exact hsq s (by
+        -- limb32: have : s.length = 1088 := by
         have : s.length = 576 := by
           simp only [Slice.length]; rw [hs, Array.repeat_val, List.length_replicate]; rfl
         rw [this]; exact sqrNeed_le _ (by omega))

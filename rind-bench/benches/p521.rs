@@ -1,6 +1,8 @@
 mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_ec;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 use std::hint::black_box;
 
 use common::{Dit, dit};
@@ -50,10 +52,7 @@ fn rind_signed() -> Dit<(Vec<u8>, Vec<u8>)> {
 
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_curve() -> ossl_ec::Curve {
-    ossl_ec::Curve::new(
-        openssl::nid::Nid::SECP521R1,
-        openssl::hash::MessageDigest::sha512(),
-    )
+    ossl_ec::Curve::new(c"secp521r1", c"SHA512")
 }
 
 fn aws_rng() -> aws_lc_rs::rand::SystemRandom {
@@ -74,9 +73,16 @@ fn aws_signing_key() -> aws_lc_rs::signature::EcdsaKeyPair {
     .unwrap()
 }
 
+// Build the reuse cache outside the measured call, including in single-call
+// instruction counts. Give both providers the same warmup.
 fn aws_verify_key() -> aws_lc_rs::signature::ParsedPublicKey {
     use aws_lc_rs::signature;
-    signature::ParsedPublicKey::new(&signature::ECDSA_P521_SHA512_FIXED, public_key()).unwrap()
+    let key =
+        signature::ParsedPublicKey::new(&signature::ECDSA_P521_SHA512_FIXED, public_key()).unwrap();
+    let sig = signature();
+    key.verify_sig(MESSAGE, &sig).unwrap();
+    key.verify_sig(MESSAGE, &sig).unwrap();
+    key
 }
 
 fn rind_ecdsa_key() -> rind::ecdsa::KeyPair {
@@ -85,18 +91,22 @@ fn rind_ecdsa_key() -> rind::ecdsa::KeyPair {
 
 fn rind_verify_key() -> rind::ecdsa::PublicKey {
     use rind::ecdsa::{PublicKey, verify};
-    PublicKey::new(&verify::P521_SHA512_FIXED, &public_key()).unwrap()
+    let key = PublicKey::new(&verify::P521_SHA512_FIXED, &public_key()).unwrap();
+    let sig = signature();
+    key.verify(MESSAGE, &sig).unwrap();
+    key.verify(MESSAGE, &sig).unwrap();
+    key
 }
 
 /// A verified-garbage signing key, after rind verifies its signature.
-fn vg_signing_key() -> verified_garbage::ec::PrivateKey<verified_garbage::ec::P521> {
+fn vg_signing_key() -> Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>> {
     use rind::ecdsa::{PublicKey, verify};
     use verified_garbage::hashes::sha512::Sha512;
     let (signing_key, public_key) = vg_generate();
     let rind_key = PublicKey::new(&verify::P521_SHA512_FIXED, public_key.as_bytes()).unwrap();
     let signature = signing_key.sign::<Sha512>(MESSAGE).unwrap();
     rind_key.verify(MESSAGE, &signature).unwrap();
-    signing_key
+    Dit::hold(signing_key)
 }
 
 /// verified-garbage's public key and the signature, as it takes them.
@@ -164,9 +174,9 @@ mod p521_ecdh {
 
     /// The peer's key as verified-garbage takes it, after checking its key
     /// agreement against rind's.
-    fn vg_peer() -> [u8; 133] {
+    fn vg_peer() -> Dit<[u8; 133]> {
         vg_agrees_with_rind();
-        public_key()[..].try_into().unwrap()
+        Dit::hold(public_key()[..].try_into().unwrap())
     }
 
     #[bench(setup = vg_peer)]
@@ -183,10 +193,10 @@ mod p521_ecdh {
     fn rustcrypto(public_key: &[u8]) {
         use p521::PublicKey;
         use p521::ecdh::EphemeralSecret;
-        use p521::elliptic_curve::Generate;
+        use p521::elliptic_curve::{Generate, sec1::ToSec1Point};
 
         let our_private_key = EphemeralSecret::generate();
-        black_box(our_private_key.public_key());
+        black_box(our_private_key.public_key().to_sec1_point(false));
 
         let peer = PublicKey::from_sec1_bytes(public_key).unwrap();
         black_box(our_private_key.diffie_hellman(&peer));
@@ -194,13 +204,15 @@ mod p521_ecdh {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>) {
-        (openssl_curve(), public_key())
+        let mut curve = openssl_curve();
+        curve.verify_ecdh_against_rind::<133, 66>(&rind::agreement::ECDH_P521);
+        (curve, public_key())
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(setup = openssl_input)]
     fn openssl((curve, public_key): &mut (ossl_ec::Curve, Vec<u8>)) {
-        curve.ecdh(public_key)
+        curve.ecdh::<133, 66>(public_key)
     }
 }
 
@@ -217,6 +229,14 @@ mod p521_keygen {
         black_box(our_private_key.compute_public_key().unwrap());
     }
 
+    #[bench]
+    fn rustcrypto() {
+        use p521::ecdh::EphemeralSecret;
+        use p521::elliptic_curve::{Generate, sec1::ToSec1Point};
+        let our_private_key = EphemeralSecret::generate();
+        black_box(our_private_key.public_key().to_sec1_point(false));
+    }
+
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
         use rind::agreement::*;
@@ -224,8 +244,8 @@ mod p521_keygen {
         black_box(our_private_key.public_key());
     }
 
-    #[bench(setup = vg_agrees_with_rind)]
-    fn verified_garbage(_: &()) {
+    #[bench(setup = vg_checked)]
+    fn verified_garbage(_: &Dit<()>) {
         black_box(vg_generate());
     }
 }
@@ -338,11 +358,11 @@ mod p521_ecdsa_verify_der {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>, Vec<u8>) {
-        (
-            openssl_curve(),
-            public_key(),
-            ossl_ec::Curve::der(&signature()),
-        )
+        let mut curve = openssl_curve();
+        let pub_key = public_key();
+        let sig = ossl_ec::Curve::der(&signature());
+        curve.verify_checked(&pub_key, MESSAGE, &sig);
+        (curve, pub_key, sig)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -499,18 +519,17 @@ mod p521_ecdsa_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> (ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>) {
-        let curve = openssl_curve();
-        let signing_key = curve.generate();
-        (curve, signing_key)
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let mut curve = openssl_curve();
+        curve.signer::<133, 144>(&rind::ecdsa::verify::P521_SHA512_ASN1, MESSAGE)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(
-        (curve, signing_key): &(ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>),
-    ) {
-        black_box(curve.sign(signing_key, MESSAGE));
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) {
+        let mut sig = [0u8; 144];
+        let len = signer.sign_into(MESSAGE, &mut sig);
+        black_box(&sig[..len]);
     }
 }
 
@@ -549,7 +568,7 @@ mod p521_ecdsa_sign_digest {
     }
 
     fn vg_input() -> (
-        verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>,
+        Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>>,
         [u8; 64],
     ) {
         (vg_signing_key(), vg_digest())
@@ -559,7 +578,7 @@ mod p521_ecdsa_sign_digest {
     #[bench(setup = vg_input)]
     fn verified_garbage(
         (signing_key, digest): &(
-            verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>,
+            Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>>,
             [u8; 64],
         ),
     ) {
@@ -606,15 +625,15 @@ mod p521_ecdh_stored {
         black_box(key.agree(public_key).unwrap());
     }
 
-    fn vg_key() -> (
+    fn vg_key() -> Dit<(
         verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>,
         [u8; 133],
-    ) {
+    )> {
         vg_agrees_with_rind();
-        (
+        Dit::hold((
             verified_garbage::ec::PrivateKey::from_bytes(&SCALAR),
             public_key()[..].try_into().unwrap(),
-        )
+        ))
     }
 
     #[bench(setup = vg_key)]
@@ -629,6 +648,11 @@ mod p521_ecdh_stored {
         let peer = PublicKey::from_bytes(peer_bytes);
         black_box(key.exchange(&peer).unwrap());
     }
+}
+
+fn vg_checked() -> Dit<()> {
+    vg_agrees_with_rind();
+    dit()
 }
 
 // Checks verified-garbage's public key and exchange against rind's, from a

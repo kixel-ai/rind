@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 //
-// The qemu plugin `admin/ct-qemu` traces with, in qemu-arm or qemu-aarch64.
-// Between the marks `rind/src/low/arm/ct_qemu.rs` executes, it writes to
-// `out` the address of every instruction and memory access each thread
+// The qemu plugin `admin/ct-qemu` traces with, in qemu-arm, qemu-aarch64,
+// or qemu-loongarch64. Between the marks `rind/src/low/ct_qemu.rs`
+// executes, it writes to `out` the address of every instruction and memory access each thread
 // makes, as 12-byte records of a kind (`I`, `R`, or `W`), a size in bytes,
 // two zero bytes, and a little-endian 64-bit address. Values are left out,
 // so two runs with different secrets trace the same unless an address
@@ -19,6 +19,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 #define ARM_MARK_STOP 0xe320f053u
 #define A64_MARK_START 0xd5032a5fu
 #define A64_MARK_STOP 0xd5032a7fu
+// `andi $zero, $zero, 82` and `andi $zero, $zero, 83`, which discard their
+// result, so execute as no-ops, on LoongArch.
+#define LA64_MARK_START 0x03414800u
+#define LA64_MARK_STOP 0x03414c00u
 
 static uint32_t mark_start, mark_stop;
 static FILE *out;
@@ -93,6 +97,9 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     } else if (strcmp(info->target_name, "aarch64") == 0) {
         mark_start = A64_MARK_START;
         mark_stop = A64_MARK_STOP;
+    } else if (strcmp(info->target_name, "loongarch64") == 0) {
+        mark_start = LA64_MARK_START;
+        mark_stop = LA64_MARK_STOP;
     } else {
         fprintf(stderr, "ct-qemu-plugin: no marks for %s\n", info->target_name);
         return -1;

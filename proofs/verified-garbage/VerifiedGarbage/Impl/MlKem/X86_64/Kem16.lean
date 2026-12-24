@@ -49,8 +49,11 @@ abbrev aP (e : Nat) : Ptr := sc (K.oA + 512 * e)
 abbrev prfO (N : Nat) : Ptr := sc (K.oPR + 128 * N)
 abbrev rP (N : Nat) : Ptr := sc (K.oR + 512 * N)
 
-/-- The `k²` entries of `Â`, with the samplers `p` (an implementation's `Callee4.s16`). -/
-def mat (p : String × Prog isa) : Prog isa := samples16 p K.L.k K.oA (sc K.oW)
+/-- The `k²` entries of `Â`, with the samplers `p` (an implementation's `Callee4.s16`),
+or, if there are 16 and `s8`, eight at a time. -/
+def mat (s8 : Bool) (p : String × Prog isa) (c : Bool := false) : Prog isa :=
+  if K.L.k = 4 ∧ s8 = true then .seq (oct16 4 0 K.oA K.oW c) (oct16 4 8 (K.oA + 4096) K.oW c)
+  else samples16 p K.L.k K.oA (sc K.oW)
 
 /-- `SamplePolyCBD₂(PRF₂(σ, N))` to polynomial `N`. -/
 def cbdN (A : Arith) (N : Nat) : Prog isa := cbd2_16At A (prfO K N) (rP K N)
@@ -59,24 +62,24 @@ def cbdN (A : Arith) (N : Nat) : Prog isa := cbd2_16At A (prfO K N) (rP K N)
 def noise (c : Callee4) (n : Nat) : Prog isa :=
   .seq (c.prfs 0 n K.oPR (K.oW / 32)) (seqR (cbdN K c.arith) 0 n)
 
-/-- `ŝ`, `t̂` encoded to the keys, and the keys' last pieces. -/
-def kgTail : Prog isa :=
-  .seq (K.L.kpkeKgAt (.r12, 0) (.r13, 0) (sc K.oA) (sc K.oR) (sc K.oZ)) (KeyGen.fin K.L)
+/-- `ŝ`, `t̂` encoded to the keys, and the keys' last pieces, hashing with the permutation `kc`. -/
+def kgTail (M : KMul) (kc : VG.Impl.Sha3.X86_64.Stream.Callee) : Prog isa :=
+  .seq (K.L.kpkeKgAt M (.r12, 0) (.r13, 0) (sc K.oA) (sc K.oR) (sc K.oZ)) (KeyGen.fin K.L kc)
 
 /-- Key generation after `Â`, if every `SampleNTT` succeeded. -/
-def kgRest (c : Callee4) : Prog isa := .seq (noise K c (2 * K.L.k)) (kgTail K)
+def kgRest (c : Callee4) : Prog isa := .seq (noise K c (2 * K.L.k)) (kgTail K c.mul c.keccak)
 
 /-- `ρ` to `SB`, from the key at `E`, and `Â`. -/
-def encMat (p : String × Prog isa) (E : Ptr) : Prog isa :=
-  .seq (copy (sc oSB) (E.1, E.2 + 384 * K.L.k) 32) (mat K p)
+def encMat (s8 : Bool) (p : String × Prog isa) (E : Ptr) (c : Bool := false) : Prog isa :=
+  .seq (copy (sc oSB) (E.1, E.2 + 384 * K.L.k) 32) (mat K s8 p c)
 
 /-- K-PKE.Encrypt after `Â`, of the key at `E` and the message at `M`, to `Cp`. -/
 def encRest (c : Callee4) (E Cp : Ptr) : Prog isa :=
-  .seq (noise K c (2 * K.L.k + 1)) (K.L.kpkeEncAt Cp (sc K.oA) E (sc K.oR) (sc oM) (sc K.oZ))
+  .seq (noise K c (2 * K.L.k + 1)) (K.L.kpkeEncAt c.mul Cp (sc K.oA) E (sc K.oR) (sc oM) (sc K.oZ))
 
 /-- K-PKE.Encrypt of the key at `E` and the message at `M`, with the randomness at `G + 32`, to `Cp`. -/
 def encrypt (c : Callee4) (p : String × Prog isa) (E Cp : Ptr) : Prog isa :=
-  .seq (encMat K p E) (ifOk (encRest K c E Cp))
+  .seq (encMat K c.s8 p E c.cmp) (ifOk (encRest K c E Cp))
 
 end Top16
 
@@ -84,14 +87,14 @@ open KeyGen Top16 in
 /-- The key generation of the parameter set of `K`, with 16-bit polynomials,
 with the samplers `p` and the rest of the implementation `c`. -/
 def kemKeyGen16 (K : Kem16) (c : Callee4) (p : String × Prog isa) : Prog isa :=
-  .seq (.block pro) (.seq (gRho K.L) (.seq (mat K p) (.seq (ifOk (kgRest K c)) (.block topEpi))))
+  .seq (.block pro) (.seq (gRho K.L c.keccak) (.seq (mat K c.s8 p c.cmp) (.seq (ifOk (kgRest K c)) (.block topEpi))))
 
 open EncapsH in
 /-- The encapsulation of the parameter set of `K` with `H(ek)` given, with
 16-bit polynomials, with the samplers `p` and the rest of the implementation
 `c`: the ciphertext straight to `ct`. -/
 def kemEncapsH16 (K : Kem16) (c : Callee4) (p : String × Prog isa) : Prog isa :=
-  .seq (.block pro) (.seq hCopy (.seq hashes (.seq (Top16.encrypt K c p (.r14, 0) (.r13, 0))
+  .seq (.block pro) (.seq hCopy (.seq (hashes c.keccak) (.seq (Top16.encrypt K c p (.r14, 0) (.r13, 0))
     (.seq (copy (.r12, 0) (sc oG) 32) (.block topEpi)))))
 
 /-! ## The top-level functions of each implementation

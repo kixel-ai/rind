@@ -11,7 +11,7 @@ namespace rind.spec
 /-- `p256_tabulates P 6 tab len tabulation`, for the table rind passes: entry
 `j` of row `i`, counting entries from 1, represents `P` times 2⁶ⁱ·j. Its length
 condition, (256 / 6 + 1) · 2⁵ · 64 ≤ len, is the type's 43 rows of 256 words,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmulbase_alt.ml#L3063 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_scalarmulbase_alt.ml#L3063 -/
 def p256Tabulates (P : P256Point) (table : Std.Array (Std.Array U64 256#usize) 43#usize) : Prop :=
   ∀ i < 43, ∀ j, 1 ≤ j → j ≤ 32 →
     p256Represents2 (p256Pow P (2 ^ (6 * i) * j)) (pairNat ((table.val[i]!).val.drop (8 * (j - 1))))

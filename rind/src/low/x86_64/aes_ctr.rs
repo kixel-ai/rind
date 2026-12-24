@@ -55,6 +55,11 @@ impl Ctr32 for NohwKey {
 /// The counter blocks are `ivec`, then `ivec` with its last four bytes, a
 /// big-endian counter, incremented with 32-bit wrapping.
 fn hw_ctr32(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+    // SAFETY: the typed key and block slice give the required layout and features.
+    unsafe { hw_ctr32_unchecked(key, ivec, inout) }
+}
+
+unsafe fn hw_ctr32_unchecked(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
     let io = inout.as_mut_ptr().cast::<u8>();
     // SAFETY: `inout` is `inout.len()` readable and writable blocks, which
     // aws-lc allows to alias, and `key` an `AES_KEY`. Only a `HaveAesHardware`
@@ -62,8 +67,7 @@ fn hw_ctr32(key: &HwKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
     // returns at once for zero blocks.
     unsafe {
         asm_call!(unsafe extern "sysv64" aes_hw_ctr32_encrypt_blocks(
-            io,
-            io,
+            io, io,
             inout.len(),
             key.as_aes_key(),
             ivec,
@@ -242,5 +246,36 @@ mod tests {
             let mut blocks: Vec<[u8; 16]> = bytes(16 * 27).as_chunks().0.to_vec();
             ct_sde::traced(|| vg_ctr32(key, token, &ivec, &mut blocks));
         }
+    }
+
+    // Valgrind and BINSEC cannot run VG's VAES routine. Its leakage is VG's
+    // proven contract, which `Rind.X86_64.VgAesCtrCt` imports; this checks the
+    // Rust around it, which `admin/ct-binsec` stubs by that contract
+    // (`CONTRACTS`), for each key size, on a secret key, nonce, and data, from
+    // a public counter that wraps partway, so that it splits into two runs.
+    // The key schedule's AES-NI instructions are stubbed by fresh secrets.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_ctr_vaes() {
+        use super::super::aes::{AesKey128, AesKey192, AesKey256};
+        use crate::low::ct::into_secret;
+        use crate::low::ct_binsec::{checked, length};
+
+        let t = crate::low::force_vg_contracts();
+        checked(|| {
+            // One for every key, since the paths of each would multiply.
+            let len = length(9);
+            for key in [
+                HwKey::Aes128(AesKey128::new(&into_secret([1; 16]), t.aes)),
+                HwKey::Aes192(AesKey192::new(&into_secret([1; 24]), t.aes)),
+                HwKey::Aes256(AesKey256::new(&into_secret([1; 32]), t.aes)),
+            ] {
+                let mut ivec = into_secret([2; 16]);
+                ivec[12..].copy_from_slice(&(u32::MAX - 4).to_be_bytes());
+                let mut blocks = into_secret([[3; 16]; 9]);
+                vg_ctr32(&key, t.aes_ctr, &ivec, &mut blocks[..len]);
+                core::hint::black_box(&blocks);
+            }
+        });
     }
 }

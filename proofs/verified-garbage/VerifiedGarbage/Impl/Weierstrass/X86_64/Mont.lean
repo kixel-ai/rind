@@ -125,11 +125,11 @@ def sqrTerms (c : Nat) : List (MemOp × Src × Bool) :=
 and cleared. -/
 def colR (ts : Nat → List (MemOp × Src × Bool)) (c : Nat) : List Instr :=
   (ts c).flatMap (fun t => termR2 c t.1 t.2.1 t.2.2) ++
-    [.store (sc (fnTmp + 8 * (c % 9))) (pAcc c 0), .mov32 (pAcc c 0) (.imm 0)]
+    [.store (sc (fnTmp + 8 * (c % 9))) (pAcc c 0), .alu32 .xor (pAcc c 0) (.reg (pAcc c 0))]
 
 /-- The accumulator cleared, then the eighteen columns. -/
 def colsR (ts : Nat → List (MemOp × Src × Bool)) : List Instr :=
-  [.mov32 .r9 (.imm 0), .mov32 .r10 (.imm 0), .mov32 .r11 (.imm 0)] ++ (List.range 18).flatMap (colR ts)
+  [.alu32 .xor .r9 (.reg .r9), .alu32 .xor .r10 (.reg .r10), .alu32 .xor .r11 (.reg .r11)] ++ (List.range 18).flatMap (colR ts)
 
 /-- The result `S`, in the temporary area, plus one into `xWin 9`: what
 `xCanon` takes. -/
@@ -178,44 +178,6 @@ def fnMod6 (adx : Bool) : Mod where
   minv := BitVec.ofNat 64 0x100000001
   adx := adx
   sparse := true
-
-/-- The memory operand with `f` applied to its memory operand, if any. -/
-def _root_.VG.X86_64.Src.mapMem (f : MemOp → MemOp) : Src → Src
-  | .mem m => .mem (f m)
-  | s => s
-
-/-- The instruction with `f` applied to its memory operand (those of the
-integer instructions). -/
-def _root_.VG.X86_64.Instr.mapMem (f : MemOp → MemOp) : Instr → Instr
-  | .mov d s => .mov d (s.mapMem f)
-  | .mov32 d s => .mov32 d (s.mapMem f)
-  | .store m r => .store (f m) r
-  | .store32 m r => .store32 (f m) r
-  | .store8 m r => .store8 (f m) r
-  | .alu op d s => .alu op d (s.mapMem f)
-  | .alu32 op d s => .alu32 op d (s.mapMem f)
-  | .movzx8 d m => .movzx8 d (f m)
-  | .mulx hi lo s => .mulx hi lo (s.mapMem f)
-  | .adcx d s => .adcx d (s.mapMem f)
-  | .adox d s => .adox d (s.mapMem f)
-  | .cmov c d s => .cmov c d (s.mapMem f)
-  | i => i
-
-/-- The markers: where the inline code the function runs has `[a]`, `[b]`
-and `[o]`. -/
-def mA : Nat := 1048576
-def mB : Nat := 2097152
-def mO : Nat := 4194304
-
-/-- An operand `[rdi + d]` with `d` within 4096 bytes past a marker `V`
-of `ps`, through that marker's register instead: `[r + d - V]`. -/
-def relocTo (ps : List (Nat × Reg)) (m : MemOp) : MemOp :=
-  match m.index, ps.find? (fun p => decide ((p.1 : Int) ≤ m.disp ∧ m.disp < p.1 + 4096)) with
-  | none, some p => if m.base = .rdi then { m with base := p.2, disp := m.disp - p.1 } else m
-  | _, _ => m
-
-/-- Code with its operands at the markers `ps` relocated. -/
-def reloc (ps : List (Nat × Reg)) (is : List Instr) : List Instr := is.map (Instr.mapMem (relocTo ps))
 
 /-- The low words and the top word of the product's accumulator. -/
 def low6 : List Reg := (List.range 6).map (win 6 6)
@@ -267,7 +229,7 @@ def fnModN : Mod where
 /-- `n`'s words into `[fnMoN]`, through `rax` (`setConst`). -/
 def storeN : List Instr :=
   (List.range 9).flatMap fun j =>
-    [.movImm64 .rax (BitVec.ofNat 64 (n521 >>> (64 * j))), .store (sc (fnMoN + 8 * j)) .rax]
+    constLoad n521 j ++ ([.store (sc (fnMoN + 8 * j)) .rax] : List Instr)
 
 /-- Where the function keeps word `j` of the bytes it stores `n` over. -/
 def keepX (j : Nat) : XReg :=
@@ -326,7 +288,7 @@ def fnModN6 (adx : Bool) : Mod where
 /-- `n`'s words into `[fnMoN6]`, through `rax` (`setConst`). -/
 def storeN6 : List Instr :=
   (List.range 6).flatMap fun j =>
-    [.movImm64 .rax (BitVec.ofNat 64 (n384 >>> (64 * j))), .store (sc (fnMoN6 + 8 * j)) .rax]
+    constLoad n384 j ++ ([.store (sc (fnMoN6 + 8 * j)) .rax] : List Instr)
 
 /-- Where the function keeps word `j` of the bytes it stores `n` over. -/
 def keepX6 (j : Nat) : XReg :=
@@ -352,52 +314,12 @@ def mulN6 (adx : Bool) : List Instr :=
 def mulFnN6 (adx : Bool) : Prog isa :=
   .seq (.block zext) (.seq (.block setup) (.seq (.block (mulN6 adx)) (.block restores)))
 
-/-! ## Eight-word general moduli
-
-The wide inline product, with operands passed by offset. The modulus is
-saved in caller-saved vector registers while the product uses it.
--/
-namespace Wide8
-
-def tmp : Nat := 4032
-def mo : Nat := 3968
-
-def modulus (order : Bool) : Nat :=
-  if order then Impl.Weierstrass.Mont.brainpoolp512r1n.m
-  else Impl.Weierstrass.Mont.brainpoolp512r1p.m
-
-def mod (order : Bool) : Mod where
-  n := 8
-  mo := mo
-  tmp := tmp
-  minv := BitVec.ofNat 64 (if order then 12486603934235586599 else 9483228555485245381)
-
-/-- Save the modulus workspace before installing the constant. -/
-def save : List Instr :=
-  (List.range 8).flatMap fun j => [.mov .rax (.mem (sc (mo + 8 * j))), .xop (.movq (keepX j) .rax)]
-
-def store (order : Bool) : List Instr :=
-  (List.range 8).flatMap fun j =>
-    [.movImm64 .rax (BitVec.ofNat 64 (modulus order >>> (64 * j))), .store (sc (mo + 8 * j)) .rax]
-
-def restore : List Instr :=
-  (List.range 8).flatMap fun j => [.movqR .rax (keepX j), .store (sc (mo + 8 * j)) .rax]
-
-def body (order : Bool) : List Instr :=
-  [.mov .r12 (.reg .rcx), .alu .add .rsi (.reg .rdi)] ++ save ++ store order ++
-    reloc [(mA, .rbx), (mB, .r12), (mO, .rsi)] (mulF (mod order) mO mA mB) ++ restore
-
-def fn (order : Bool) : Prog isa :=
-  .seq (.block zext) (.seq (.block setup) (.seq (.block (body order)) (.block restores)))
-
-end Wide8
-
 /-- The function the products modulo `M` call, and its code: P-521's `p`, with
 the temporary area the functions' (`fnTmp`), or P-384's (`fnTmp6`) unless its
 products are written out (`Mod.inl`), with or without BMI2 and ADX; P-521's
 `n` (`Mod.fnN`), with the temporary area `fnTmp`; P-384's `n` (`Mod.fnN`),
-with the temporary area `fnTmp6`, with or without BMI2 and ADX; BrainpoolP512r1's
-field prime or group order, identified by `fnMod`, with `Wide8.tmp`; none otherwise. -/
+with the temporary area `fnTmp6`, with or without BMI2 and ADX; none
+otherwise. -/
 def callOf (M : Mod) : Option (String × Prog isa) :=
   if M.n = 9 ∧ M.red = .friendly p521Ws ∧ M.tmp = fnTmp then
     some (if M.adx then ("vg_p521_mul_mod_p" ++ "_adx", mulFnX)
@@ -410,21 +332,16 @@ def callOf (M : Mod) : Option (String × Prog isa) :=
   else if M.n = 6 ∧ M.fnN ∧ M.tmp = fnTmp6 then
     some (if M.adx then ("vg_p384_mul_mod_n" ++ "_adx", mulFnN6 true)
       else ("vg_p384_mul_mod_n", mulFnN6 false))
-  else if M.n = 8 ∧ M.tmp = Wide8.tmp then
-    if M.fnMod = some (Wide8.modulus false) then
-      some ("vg_brainpoolp512r1_mul_mod_p", Wide8.fn false)
-    else if M.fnMod = some (Wide8.modulus true) then
-      some ("vg_brainpoolp512r1_mul_mod_n", Wide8.fn true)
-    else none
   else none
 
-/-- Whether a product's offsets suit the functions of `n` words: below their
-own working space for nine or eight words; for six, apart from their temporary area
+/-- Whether a product's offsets suit the functions of `n` words: for
+nine, apart from their own working space (which ends at byte 4096),
+and within an immediate's reach; for six, apart from their temporary area
 and the modulus `n` that `vg_p384_mul_mod_n` stores below it (`fnMoN6`), and
 within an immediate's reach. -/
 def lowArgs (n o a b : Nat) : Bool :=
-  if n = 9 then o + 72 ≤ 3520 && a + 72 ≤ 3520 && b + 72 ≤ 3520
-  else if n = 8 then o + 64 ≤ 3584 && a + 64 ≤ 3584 && b + 64 ≤ 3584
+  if n = 9 then (o + 72 ≤ 3520 || 4096 ≤ o && o < 2 ^ 31) && (a + 72 ≤ 3520 || 4096 ≤ a && a < 2 ^ 31) &&
+    (b + 72 ≤ 3520 || 4096 ≤ b && b < 2 ^ 31)
   else (o + 96 ≤ fnTmp6 || 4096 ≤ o && o < 2 ^ 31) && (a + 96 ≤ fnTmp6 || 4096 ≤ a && a < 2 ^ 31) &&
     (b + 96 ≤ fnTmp6 || 4096 ≤ b && b < 2 ^ 31)
 

@@ -22,9 +22,8 @@ scratch = r8) -> eax`, for a curve whose field elements and scalars are `n`
    (those of six words use every register from `r8` to `r15`); `k`, `d` and
    the hash are read big-endian into slots,
    and the constants (the moduli, `a`, `3b`, `G` and Montgomery's ones in
-   Montgomery form, `R² mod n`, and the exponents `p - 2` and `n - 2`) are
-   stored as immediates;
-2. the bits of `k`, `p - 2` and `n - 2` are expanded into tables;
+   Montgomery form and `R² mod n`) are stored as immediates;
+2. the bits of `k` are expanded into a table;
 3. `R = [k]G` by the fixed-base comb from the curve's tables in a `static`
    (`Impl/Weierstrass/X86_64/TComb.lean`, its additions those for `a = -3`,
    with `b R mod p` in `EM`), for a curve that has them, else
@@ -32,10 +31,9 @@ scratch = r8) -> eax`, for a curve whose field elements and scalars are `n`
    `x = X Z^(p-2)` (Montgomery's form left by a multiplication by 1) and
    `r = x mod n` (a conditional subtraction, as `x < p < 2n`);
 4. `s = k^(n-2) (e + r d) mod n`, in Montgomery form modulo `n`, then left;
-   the powers `Z^(p-2)` and `k^(n-2)` are inverses by divsteps
-   (`Impl/Weierstrass/X86_64/Inv.lean`) for a curve of up to nine words
-   (`k^(n-2)` if `fastN`), their working area past the tables of bits, else
-   powers from the tables of the exponents' bits (`pPow`, `nPow`);
+   the powers `Z^(p-2)` and `k^(n-2)` (`pPow`, `nPow`) are inverses by divsteps
+   (`Impl/Weierstrass/X86_64/Inv.lean`), their working area past the tables of
+   bits;
 5. the flag: `d` and `k` in `[1, n-1]`, `r ≠ 0` and `s ≠ 0`, as a mask, which
    selects `r ‖ s` or zeros for `out` (big-endian), and is returned as 0 or 1.
 
@@ -108,9 +106,9 @@ def FLAG := 44
 /-- The number of slots. -/
 def nslots := 45
 
-/-- The table of the bits of `k` (`j = 0`), `p - 2` (1) and `n - 2` (2): `64 n`
-bytes each, and a word of zeros past them that the comb's last digit may
-read. -/
+/-- Three tables of bits: that of `k` (`j = 0`), and two that functions use as
+working space. `64 n` bytes each, and a word of zeros past them that the
+comb's last digit may read. -/
 def bitsAt (n j : Nat) : Nat := slot n nslots + (64 * n + 8) * j
 
 /-- The window method's slots, past the tables of bits (over the inversion's
@@ -148,8 +146,6 @@ structure Cfg where
   /-- Use the variable-base window formulas for `a = -3`; otherwise use
   the general complete-addition ladder. -/
   windows : Bool := true
-  /-- Whether `k^(n-2)` is by divsteps (the proofs need `n` prime), else by the power. -/
-  fastN : Bool := false
   /-- Whether to multiply modulo `p` and `n` with BMI2 and ADX (`Mod.adx`). -/
   adx : Bool := false
   /-- Whether the comb selects its entries 32 bytes at a time, with AVX2
@@ -182,11 +178,14 @@ structure Cfg where
   and `k^(n-2)` (`invFn`), which every function calls (`pPow`, `nPow`);
   else they run them inline. -/
   inverse : Option Impl.Weierstrass.Inverse.Curve := none
-  /-- With `inverse`, for four words: whether the inversions are calls of the
-  functions that every such curve shares, `vg_inv4_mod_p` and `vg_inv4_mod_n`
-  (`InvCfg.seed`), which read their modulus's constants where the call stores
-  them (`invConsts`), rather than of the curve's own. -/
-  inv4 : Bool := false
+  /-- With `inverse`, for four, six or nine words: whether the inversions are calls of
+  the one function that every such curve of as many words shares, `vg_inv4`
+  (`invSharedName`; `InvCfg.seed`), which reads its modulus, input and constants
+  where the call stores them (`invArgs`, `invConsts`), rather than of the curve's own. -/
+  invShared : Bool := false
+  /-- The curve whose functions the products (`Mod.fn`) and the inversions modulo
+  `p` and `n`, for what they share (`InvCfg.invParts`), call, if any. -/
+  fns : Option String := none
   /-- The curve whose function `vg_<curve>_check_point`
   (`Proof/Weierstrass/CheckPointContract.lean`) checks the public point and selects
   the point ECDH and verification multiply (`Ecdh.X86_64.Cfg.check`); else
@@ -198,6 +197,11 @@ structure Cfg where
   the window method (`Impl.Ecdh.X86_64.Cfg.maskK`); a `d` it changes is out
   of range, and its result is discarded. -/
   nbits : Nat := 8 * C.len
+  /-- The bits of the scalar that the comb reads: all of its words', but for a
+  curve whose `n` has fewer bits than its words (P-521), as many as `n` has.
+  The comb then computes `[k mod 2^combBits]G`; a `k` that changes is out of
+  range, and the result discarded. -/
+  combBits : Nat := 64 * n
   /-- For a curve with `vg_<curve>_mul` (`mul`), whether its ladder's
   additions are calls of `vg_<curve>_add_complete` (`addCompleteFn`), the
   complete addition its comb and windows call, and its callers run it inline
@@ -208,7 +212,7 @@ structure Cfg where
   which the curve's ECDH functions with the same layout share. -/
   ecdhTable : Bool := false
   /-- Whether the parts of joint verification (`Verify.X86_64.Cfg.jointVerifyWith`) that
-  call nothing and are the same for every way of computing the points are calls of
+  are the same for every way of computing the points are calls of
   functions, `vg_ecdsa_<curve>_verify_<part>` (with `fnSuffix`, `Verify.X86_64.Cfg.shareV`),
   which the curve's verification functions with the same configuration share. -/
   verifyShared : Bool := false
@@ -217,11 +221,13 @@ structure Cfg where
   function, `vg_<curve>_affine_x` (`affineX`, named after `inverse`'s curve),
   which they share: for a curve whose products are inline (`affineOn`). -/
   affine : Bool := false
-
-/-- The bits of `e < 2^k`: the least `j ≤ k` with `e < 2^j`. -/
-def bitLen (e : Nat) : Nat → Nat
-  | 0 => 0
-  | k + 1 => if e < 2 ^ k then bitLen e k else k + 1
+  /-- The function of the products modulo `p` of code that runs once after
+  ECDH's odd windows (`coldB`) and the comb's loop (`TCombCfg.cold`), if any: in general arithmetic, so that the code
+  with BMI2 and ADX calls it too. -/
+  coldFn : Option String := none
+  /-- The function of the products modulo `p` that decompression runs once
+  (`coldFB`), if any, in general arithmetic as `coldFn`. -/
+  decFn : Option String := none
 
 namespace Cfg
 
@@ -240,9 +246,8 @@ def mont (x : Nat) : Nat := x * c.R % c.C.p
 /-- Slot `i`; for nine words (P-521) and six (P-384), whose products modulo
 `p` are calls of a function (`Mont.callOf`), the temporary area (`TMP`) is in
 that function's own working space, which a call changes: for nine words in
-slot `55`'s place (`Mont.fnTmp`), over the table of the bits of `p - 2`
-(`bitsAt 1`), which only the power `pow` reads, for more than nine words; for
-six in slot `83`'s (`Mont.fnTmp6`), between the window method's table of bits
+slot `55`'s place (`Mont.fnTmp`), over the second table of bits (`bitsAt 1`);
+for six in slot `83`'s (`Mont.fnTmp6`), between the window method's table of bits
 and its table of points. Slot `55` or `83` (which nothing uses) is in its
 place, so that distinct slots stay apart. -/
 def sl (i : Nat) : Nat :=
@@ -251,30 +256,22 @@ def sl (i : Nat) : Nat :=
 
 def MP' : Mod :=
   { n := c.n, mo := c.sl MP, tmp := c.sl TMP, minv := BitVec.ofNat 64 (minv c.C.p), red := Red.ofModulus c.n c.C.p,
-    adx := c.adx, sparse := sparseOk c.n c.C.p }
+    adx := c.adx, sparse := sparseOk c.n c.C.p, fn := c.fns.map (s!"vg_{·}_mul_p") }
 /-- `MP'` for the inversion by divsteps: for nine words (P-521) its last
 product is without BMI2 and ADX, the one place their code differs, so that
 both configurations call one function (`pSuffix`). -/
 def MPI : Mod := { c.MP' with adx := c.adx && c.n != 9 }
 /-- `MP'`, but written out in the loops that run the most products (`hot`). -/
 def MH : Mod := { c.MP' with inl := c.hot }
+/-- The order: for four words, whose products are calls of a function
+(`opProgN`), without BMI2 and ADX, so that both configurations call it. -/
 def MN' : Mod :=
-  { n := c.n, mo := c.sl MN, tmp := c.sl TMP, minv := BitVec.ofNat 64 (minv c.C.n), adx := c.adx,
-    fnN := fnNOk c.n c.C.n }
+  { n := c.n, mo := c.sl MN, tmp := c.sl TMP, minv := BitVec.ofNat 64 (minv c.C.n), adx := c.adx && c.n != 4,
+    fnN := fnNOk c.n c.C.n, fn := c.fns.map (s!"vg_{·}_mul_n") }
 
 
-/-- Shared products use the high temporary slot after the order inversion has
-consumed its exponent table: for eight words, slot 62 overlaps that table.
-Scalar multiplication and inversion retain their original scratch layout. -/
-def sharedMod (M : Mod) (m : Nat) : Mod :=
-  { M with tmp := if c.n = 8 then c.sl 62 else M.tmp, fnMod := some m }
-
-def MPS : Mod := c.sharedMod c.MP' c.C.p
-def MNS : Mod := c.sharedMod c.MN' c.C.n
-
-/-- Field products after inversion: share eight-word multiplication. -/
-def mulPS (o a b : Nat) : Prog isa :=
-  if c.n = 8 then opProg c.MPS (.mul o a b) else .block (Mont.X86_64.mul c.MPS o a b)
+/-- Field products after inversion, inline but for the functions of `mulPtr`. -/
+def mulPS (o a b : Nat) : Prog isa := opProgI c.MP' (.mul o a b)
 
 def pt (x y z : Nat) : Pt := ⟨c.sl x, c.sl y, c.sl z⟩
 
@@ -290,14 +287,16 @@ def ladderCfg : LadderCfg where
   bits := bitsAt c.n 0
   nbits := 64 * c.n
 
-/-- The comb's digits: `combJ` of `w` bits cover the scalar's `64 n`. -/
-def combJ (w : Nat) : Nat := (64 * c.n + w - 1) / w
+/-- The comb's digits: `combJ` of `w` bits cover the scalar's `combBits`. -/
+def combJ (w : Nat) : Nat := (c.combBits + w - 1) / w
 
 /-- The comb for `[k]G`, into `R`, from the table of the bits of `k` and the
 curve's tables of constants, the `static` `d.tsym` (`Artifact.consts`), with
 `b R mod p` in `EM` (free until `scalar`). Its addition for `a = -3` does
 not read `a`, whose slot is `EM`'s too, so that the comb reads only `p`,
-zero and what it writes itself (`vg_<curve>_mul_base`). -/
+zero and what it writes itself (`vg_<curve>_mul_base`). In that function,
+for six words or more without AVX2, its selections are calls of
+`vg_<curve>_comb_select` (`TCombCfg.selFn`), so that their code is there once. -/
 def combCfg (d : CombData) : TCombCfg where
   M := c.MH
   S := { c.rcbSlots with a := c.sl EM, b3 := c.sl EM }
@@ -307,7 +306,7 @@ def combCfg (d : CombData) : TCombCfg where
   neg := c.sl PT
   zero := c.sl ZERO
   bits := bitsAt c.n 0
-  kbytes := 64 * c.n
+  kbytes := c.combBits
   tsym := d.tsym
   w := d.w
   J := c.combJ d.w
@@ -315,6 +314,8 @@ def combCfg (d : CombData) : TCombCfg where
   one := c.mont 1
   avx2 := c.avx2
   pipe := d.pipe && c.avx2
+  coldFn := c.coldFn
+  selFn := if c.avx2 || c.n < 6 then none else c.mulBase.map fun C => s!"vg_{C.curve}_comb_select"
 
 /-- The comb's tables, in memory (`Artifact.consts`). -/
 def combWords (d : CombData) : List (BitVec 64) := tcombWords c.n c.R c.C.p d.tbl
@@ -345,27 +346,27 @@ def gMulK : Prog isa :=
       else c.gMul
   | none => c.gMul
 
-def powP : PowCfg := ⟨c.MP', c.sl ACC, c.sl PT, c.sl RZ, c.sl ONEP, bitsAt c.n 1, 64 * c.n⟩
-/-- The power mod `n` from the top bit of `n - 2` (its `bitLen` bits), not of its
-`64 n` bits' table. -/
-def powN : PowCfg := ⟨c.MN', c.sl ACC, c.sl PT, c.sl KM, c.sl ONEN, bitsAt c.n 2, bitLen (c.C.n - 2) (64 * c.n)⟩
-
 /-- The inversions by divsteps, their working area past the tables of bits. -/
 def invP : InvCfg := .ofMod c.MPI (c.sl ACC) (c.sl RZ) (bitsAt c.n 3) c.C.p
 def invN : InvCfg := .ofMod c.MN' (c.sl ACC) (c.sl KM) (bitsAt c.n 3) c.C.n
 
-/-- The inversions that four-word curves share (`inv4`): their constants, the
-seed and `-m⁻¹ mod 2⁶⁴`, in `PT`'s and `TMP`'s slots, which they do not
+/-- The inversion that curves of as many words share (`invShared`), for `p` and
+for `n`: the modulus in `DX`'s slot, the input in `DY`'s, and its constants,
+the seed and `-m⁻¹ mod 2⁶⁴`, in `PT`'s and `TMP`'s slots, which it does not
 otherwise use. -/
-def invPS : InvCfg := .ofModS c.MP' (c.sl ACC) (c.sl RZ) (bitsAt c.n 3) c.C.p (c.sl PT) (c.sl TMP)
-def invNS : InvCfg := .ofModS c.MN' (c.sl ACC) (c.sl KM) (bitsAt c.n 3) c.C.n (c.sl PT) (c.sl TMP)
+def invCfgS (M : Mod) (m : Nat) : InvCfg :=
+  .ofModS { M with mo := c.sl DX } (c.sl ACC) (c.sl DY) (bitsAt c.n 3) m (c.sl PT) (c.sl TMP)
+
+/-- A shared inversion's modulus and input, from `M`'s and slot `base`. -/
+def invArgs (M : Mod) (base : Nat) : List Instr :=
+  copy c.n (c.sl DX) M.mo ++ copy c.n (c.sl DY) (c.sl base)
 
 /-- The stores of a shared inversion's constants: `-m⁻¹ mod 2⁶⁴` of `M` in
 `TMP`'s slot and the `n` words of `seed` in `PT`'s, through `rax`. -/
 def invConsts (M : Mod) (seed : Nat) : List Instr :=
-  [.movImm64 .rax M.minv, .store (sc (c.sl TMP)) .rax] ++
+  [wordLoad M.minv.toNat, .store (sc (c.sl TMP)) .rax] ++
   (List.range c.n).flatMap fun i =>
-    [.movImm64 .rax (BitVec.ofNat 64 (seed >>> (64 * i))), .store (sc (c.sl PT + 8 * i)) .rax]
+    [wordLoad (BitVec.ofNat 64 (seed >>> (64 * i))).toNat, .store (sc (c.sl PT + 8 * i)) .rax]
 
 /-- The window method's digits, for scalars below `2^nbits` (ECDH's `d`
 reduced by `maskK`, or verification's `v < n`): `⌈(nbits + 2) / 4⌉`, enough
@@ -394,15 +395,37 @@ def winCfg (px py bm : Nat) : WinCfg where
   J := c.winJ
   one := c.mont 1
 
+/-- The suffix of the functions' names: `_adx` with BMI2 and ADX. -/
+def fnSuffix : String := if c.adx then "_adx" else ""
+
+/-- The name of the function that `WinCfg.window`'s additions call (the curve named
+by `checkPoint`). -/
+def winAddFn : String :=
+  (match c.checkPoint with
+    | some C => s!"vg_{C.curve}_win_add"
+    | none => "vg_win_add") ++ c.fnSuffix
+
+/-- The name of the function that `WinCfg.window`'s doublings call, as
+`winAddFn`: the joint verifier's (`PointOps.dblCall`). -/
+def winDblFn : String :=
+  (match c.checkPoint with
+    | some C => s!"vg_{C.curve}_jac_double_core"
+    | none => "vg_jac_double_core") ++ c.fnSuffix
+
 /-- `k + offset J` and its bits, from the slot at `k`. -/
 def winPrep (k : Nat) : Prog isa :=
   .seq (.block (WinCfg.addConst c.n k c.winK (WinCfg.offset c.winJ)))
     (bits c.winK c.winBits (8 * (c.n + 1)))
 
-/-- `Z^(p-2)` and `k^(n-2)` into `ACC`, inline: by divsteps for up to nine
-words (`k^(n-2)` only if `fastN`), else by the powers. -/
-def pPowI : Prog isa := if c.n ≤ 9 then InvCfg.inv c.invP else pow c.powP
-def nPowI : Prog isa := if c.fastN ∧ c.n ≤ 9 then InvCfg.inv c.invN else pow c.powN
+/-- The inversion by divsteps of `P`, in parts with `fns`. -/
+def invOf (P : InvCfg) : Prog isa :=
+  match c.fns with
+  | some curve => InvCfg.invParts P curve
+  | none => InvCfg.inv P
+
+/-- `Z^(p-2)` and `k^(n-2)` into `ACC`, inline: by divsteps. -/
+def pPowI : Prog isa := c.invOf c.invP
+def nPowI : Prog isa := c.invOf c.invN
 
 /-- The callee-saved registers, and where they are saved. -/
 def saved : List (Reg × Nat) := [(.rbx, 0), (.rbp, 8), (.r12, 16), (.r13, 24), (.r14, 32), (.r15, 40)]
@@ -435,9 +458,6 @@ def invFnX (body : Prog isa) : Prog isa :=
 `xmm` registers for fewer than six words (`invFnX`). -/
 def invFn (body : Prog isa) : Prog isa := if c.n < 6 then invFnX body else c.invFnS body
 
-/-- The suffix of the functions' names: `_adx` with BMI2 and ADX. -/
-def fnSuffix : String := if c.adx then "_adx" else ""
-
 /-- The suffix of `vg_<curve>_inv_mod_n`'s name: `fnSuffix`, but none for nine
 words, whose products modulo `n` use neither BMI2 nor ADX (`Mont.X86_64.mul`),
 so that both configurations call the one function. -/
@@ -448,20 +468,27 @@ words, whose inversion multiplies without BMI2 and ADX (`MPI`), so that both
 configurations call the one function. -/
 def pSuffix : String := if c.n = 9 then "" else c.fnSuffix
 
+/-- The name of the inversion that curves of as many words share (`invShared`). -/
+def invSharedName : String :=
+  if c.n = 4 then "vg_inv4" else if c.n = 6 then "vg_inv6" else "vg_inv9"
+
+/-- `[ACC] = [base]^(m-2)` modulo `M`'s modulus `m`, by a call of the shared inversion. -/
+def invCallS (M : Mod) (m base : Nat) : Prog isa :=
+  .seq (.block (c.invArgs M base ++ c.invConsts M ((c.invCfgS M m).seedOf m)))
+    (.call c.invSharedName (invFnX (InvCfg.inv (c.invCfgS M m))))
+
 /-- `Z^(p-2)` and `k^(n-2)` into `ACC`: calls of `vg_<curve>_inv_mod_p` and
 `_n` (`invFn`), else inline (`pPowI`, `nPowI`). -/
 def pPow : Prog isa :=
   match c.inverse with
   | some C =>
-    if c.inv4 then
-      .seq (.block (c.invConsts c.MP' (c.invPS.seedOf c.C.p))) (.call "vg_inv4_mod_p" (c.invFn (InvCfg.inv c.invPS)))
+    if c.invShared then c.invCallS c.MP' c.C.p RZ
     else .call (s!"vg_{C.curve}_inv_mod_p" ++ c.pSuffix) (c.invFn c.pPowI)
   | none => c.pPowI
 def nPow : Prog isa :=
   match c.inverse with
   | some C =>
-    if c.inv4 then
-      .seq (.block (c.invConsts c.MN' (c.invNS.seedOf c.C.n))) (.call "vg_inv4_mod_n" (c.invFn (InvCfg.inv c.invNS)))
+    if c.invShared then c.invCallS c.MN' c.C.n KM
     else .call (s!"vg_{C.curve}_inv_mod_n" ++ c.nSuffix) (c.invFn c.nPowI)
   | none => c.nPowI
 
@@ -469,7 +496,7 @@ def nPow : Prog isa :=
 def consts : List (Nat × Nat) :=
   [(MP, c.C.p), (MN, c.C.n), (ZERO, 0), (ONE, 1), (ONEP, c.mont 1), (AP, c.mont c.C.a),
     (B3P, c.mont (3 * c.C.b)), (GX, c.mont c.C.gx), (GY, c.mont c.C.gy), (R2N, c.R * c.R % c.C.n),
-    (ONEN, c.R % c.C.n), (EXPP, c.C.p - 2), (EXPN, c.C.n - 2), (RX, 0), (RY, c.mont 1), (RZ, 0)]
+    (ONEN, c.R % c.C.n), (RX, 0), (RY, c.mont 1), (RZ, 0)]
 
 /-- Slot `hs`, if any, shifted right by `sh`. -/
 def shiftCode (hs : Option Nat) : List Instr :=
@@ -495,10 +522,27 @@ def setupWith (hs : Option Nat) : List Instr :=
 /-- The signature's setup: the hash, `e`, in slot `E`. -/
 def setup : List Instr := c.setupWith (some E)
 
+/-- The name of the function of a part, `vg_<curve>_<part>`, that the curve's
+functions share whatever their products modulo `p` and `n` (the curve named by
+`checkPoint`). -/
+def partName (part : String) : String :=
+  match c.checkPoint with
+  | some C => s!"vg_{C.curve}_{part}"
+  | none => s!"vg_ec_{part}"
+
+/-- The function of `setupWith hs`: one for each slot it shifts, where it shifts. -/
+def setupName (hs : Option Nat) : String :=
+  c.partName (if c.sh = 0 then "setup" else match hs with
+    | none => "setup"
+    | some i => if i = E then "setup_e" else "setup_d")
+
+/-- `setupWith hs`, as a call of its function. -/
+def setupC (hs : Option Nat) : Prog isa := .call (c.setupName hs) (.block (c.setupWith hs))
+
 /-- The mask `rdx` of `[a] ≠ 0` (all ones if it is not zero). -/
 def nonzero (a : Nat) : List Instr :=
   ([.mov .rdx (.mem (sc a))] : List Instr) ++ ((List.range (c.n - 1)).map fun j => .alu .or .rdx (.mem (sc (a + 8 * (j + 1))))) ++
-  ([.mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rdx), .alu .sbb .rdx (.reg .rdx)] : List Instr)
+  ([.alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rdx), .alu .sbb .rdx (.reg .rdx)] : List Instr)
 
 /-- The mask `rax` of `[a] < n` (all ones if it is), through `rdx`. -/
 def ltN (a : Nat) : List Instr :=
@@ -517,11 +561,15 @@ def checkRange (a : Nat) : List Instr :=
 /-- `[a] ≠ 0`: the flag `&=` its mask. -/
 def checkNonzero (a : Nat) : List Instr := c.nonzero a ++ c.andFlag
 
-/-- A product modulo `p` of the signature's and the public key's finish: a call of
+/-- A product modulo `p` of the signature's finish: a call of
 `vg_<curve>_mul_mod_p` where `opProg` makes one, but inline for P-521, whose
-signature and public key measured slower with the calls. -/
+signature measured slower with the calls. -/
 def mulPF (o a b : Nat) : Prog isa :=
   if c.n = 9 then .block (Mont.X86_64.mul c.MP' o a b) else opProg c.MP' (.mul o a b)
+
+/-- A product modulo `p` of the public key's finish: a call of `vg_<curve>_mul_mod_p`
+where `opProg` makes one, for P-521 too, whose public key runs its four products once. -/
+def mulPK (o a b : Nat) : Prog isa := opProg c.MP' (.mul o a b)
 
 /-- Whether `affineX` is a call: `affine`, for a curve with `inverse` (whose
 name the function takes) and products inline (`Mont.callOf`), so that the
@@ -542,13 +590,13 @@ def middle : Prog isa :=
   if c.affineOn then
     progs [c.affineX,
       .block (Mont.X86_64.add c.MN' (c.sl RR) (c.sl X) (c.sl ZERO)),
-      opProg c.MN' (.mul (c.sl KM) (c.sl K) (c.sl R2N)),
+      opProgN c.MN' (.mul (c.sl KM) (c.sl K) (c.sl R2N)),
       .block (c.checkRange (c.sl D) ++ c.checkRange (c.sl K) ++ c.checkNonzero (c.sl RR))]
   else
   progs [c.mulPF (c.sl XM) (c.sl RX) (c.sl ACC),
     c.mulPF (c.sl X) (c.sl XM) (c.sl ONE),
     .block (Mont.X86_64.add c.MN' (c.sl RR) (c.sl X) (c.sl ZERO)),
-    opProg c.MN' (.mul (c.sl KM) (c.sl K) (c.sl R2N)),
+    opProgN c.MN' (.mul (c.sl KM) (c.sl K) (c.sl R2N)),
     .block (c.checkRange (c.sl D) ++ c.checkRange (c.sl K) ++ c.checkNonzero (c.sl RR))]
 
 /-- `r ‖ s` (or zeros) to `out`, the flag's low bit to `rax`, and the
@@ -561,13 +609,13 @@ def finish : List Instr :=
 
 /-- `s = k⁻¹ (e + r d) mod n`, with `k⁻¹ R` in `ACC`, and its check. -/
 def scalar : Prog isa :=
-  progs [opProg c.MNS (.mul (c.sl RM) (c.sl RR) (c.sl R2N)),
-    opProg c.MNS (.mul (c.sl DM) (c.sl D) (c.sl R2N)),
-    opProg c.MNS (.mul (c.sl EM) (c.sl E) (c.sl R2N)),
-    opProg c.MNS (.mul (c.sl TT) (c.sl RM) (c.sl DM)),
+  progs [opProgN c.MN' (.mul (c.sl RM) (c.sl RR) (c.sl R2N)),
+    opProgN c.MN' (.mul (c.sl DM) (c.sl D) (c.sl R2N)),
+    opProgN c.MN' (.mul (c.sl EM) (c.sl E) (c.sl R2N)),
+    opProgN c.MN' (.mul (c.sl TT) (c.sl RM) (c.sl DM)),
     .block (Mont.X86_64.add c.MN' (c.sl TT) (c.sl TT) (c.sl EM)),
-    opProg c.MNS (.mul (c.sl SM) (c.sl ACC) (c.sl TT)),
-    opProg c.MNS (.mul (c.sl SS) (c.sl SM) (c.sl ONE)),
+    opProgN c.MN' (.mul (c.sl SM) (c.sl ACC) (c.sl TT)),
+    opProgN c.MN' (.mul (c.sl SS) (c.sl SM) (c.sl ONE)),
     .block (c.checkNonzero (c.sl SS) ++ c.finish)]
 
 /-- `vg_<curve>_mul_base`'s body: the table of `k`'s bits, then `[k]G` into
@@ -619,7 +667,7 @@ def addCompleteFn : String :=
   | none => "vg_add_complete"
 
 /-- The complete addition's code: `D = R + T`, `3 b R mod p` at `PT`. -/
-def addComplete : Prog isa := fprogB c.MP' (rcb { c.rcbSlots with b3 := c.sl PT } (c.pt RX RY RZ) (c.pt TX TY TZ) (c.pt DX DY DZ))
+def addComplete : Prog isa := fprogB (addMod c.MP') (rcb { c.rcbSlots with b3 := c.sl PT } (c.pt RX RY RZ) (c.pt TX TY TZ) (c.pt DX DY DZ))
 
 /-- The ladder of `mulAdd`: `mulLadder`, but `3 b R mod p` at `PT` (where
 `addComplete` reads it) and so `G`'s `y` at `EM`. -/
@@ -678,16 +726,17 @@ def gMulKC : Prog isa :=
       (c.mulRun C)
   | none, none => c.gMulK
 
-/-- `vg_ecdsa_<curve>_sign`. -/
-def sign : Prog isa :=
-  .seq (.block c.setup) <|
+/-- `vg_ecdsa_<curve>_sign`, with `[k]G` by `P`. -/
+def signBy (P : Prog isa) : Prog isa :=
+  .seq (c.setupC (some E)) <|
   .seq c.kBits <|
-  .seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n)) <|
-  .seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) <|
-  .seq c.gMulKC <|
+  .seq P <|
   .seq c.pPow <|
   .seq c.middle <|
   .seq c.nPow c.scalar
+
+/-- `vg_ecdsa_<curve>_sign`. -/
+def sign : Prog isa := c.signBy c.gMulKC
 
 end Cfg
 

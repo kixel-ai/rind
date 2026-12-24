@@ -1,11 +1,22 @@
 name = "verified-garbage"
 defaultTargets = ["vg-cosim"]
 
-# pyca/verified-garbage's ISA models, which `admin/import-vg-models` vendors
-# byte for byte. They import only Lean core.
+# The standalone executables need only the core models. The registrations
+# and their proofs build through Rind.VgAudit.* in the parent workspace,
+# which supplies VG's Mathlib and Batteries.
 [[lean_lib]]
 name = "VerifiedGarbage"
 globs = ["VerifiedGarbage.+"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
+# Unlike VG's build we interpret its tactics. PubNaf.entry_ok needs
+# 515k heartbeats here. This elaboration budget leaves the proof unchanged.
+weakLeanArgs = ["-DmaxHeartbeats=800000"]
+
+# Registrations and proof excerpts maintained here, outside the imported tree.
+[[lean_lib]]
+name = "VgOwned"
+globs = ["VgOwned.+"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
 
 # rind's extension of VG's AArch64 model and the programs rind proves in
 # it, with `rind-asm`, which prints their machine code for `admin/prove lean`
@@ -38,8 +49,12 @@ root = "Cosim.Main"
 name = "rind-asm"
 root = "RindIsa.Main"
 
-# Prints the text of the `Prog`s rind's leakage axioms are about, which
-# `admin/vg-bytes` checks against VG's assembly.
+# Print every program bound by Rind.VgAudit for admin/vg-bytes.
 [[lean_exe]]
 name = "vg-print"
 root = "Cosim.PrintMain"
+
+# The release listing imports the generated VG tables independently of rind-asm.
+[[lean_exe]]
+name = "vg-words"
+root = "Cosim.WordsMain"

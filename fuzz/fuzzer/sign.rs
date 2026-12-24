@@ -155,13 +155,13 @@ const ECDSA: [EcdsaCase; 20] = {
         ),
         ecdsa!(
             P256,
-            P256_SHA256_ASN1,
+            P256_SHA384_ASN1,
             Some(&SHA384),
             ECDSA_P256_SHA384_ASN1
         ),
         ecdsa!(
             P256,
-            P256_SHA256_ASN1,
+            P256_SHA512_ASN1,
             Some(&SHA512),
             ECDSA_P256_SHA512_ASN1
         ),
@@ -173,7 +173,7 @@ const ECDSA: [EcdsaCase; 20] = {
         ),
         ecdsa!(
             P384,
-            P384_SHA384_ASN1,
+            P384_SHA256_ASN1,
             Some(&SHA256),
             ECDSA_P384_SHA256_ASN1
         ),
@@ -185,7 +185,7 @@ const ECDSA: [EcdsaCase; 20] = {
         ),
         ecdsa!(
             P384,
-            P384_SHA384_ASN1,
+            P384_SHA512_ASN1,
             Some(&SHA512),
             ECDSA_P384_SHA512_ASN1
         ),
@@ -197,13 +197,13 @@ const ECDSA: [EcdsaCase; 20] = {
         ),
         ecdsa!(
             P521,
-            P521_SHA512_ASN1,
+            P521_SHA256_ASN1,
             Some(&SHA256),
             ECDSA_P521_SHA256_ASN1
         ),
         ecdsa!(
             P521,
-            P521_SHA512_ASN1,
+            P521_SHA384_ASN1,
             Some(&SHA384),
             ECDSA_P521_SHA384_ASN1
         ),
@@ -215,13 +215,13 @@ const ECDSA: [EcdsaCase; 20] = {
         ),
         ecdsa!(
             P521,
-            P521_SHA512_FIXED,
+            P521_SHA256_FIXED,
             Some(&SHA256),
             ECDSA_P521_SHA256_FIXED
         ),
         ecdsa!(
             P521,
-            P521_SHA512_FIXED,
+            P521_SHA384_FIXED,
             Some(&SHA384),
             ECDSA_P521_SHA384_FIXED
         ),

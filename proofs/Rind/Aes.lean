@@ -1,9 +1,9 @@
 module
+public import Rind.Exec.Aes
 public import Rind.ValeBytes
 public import Rind.Lanes
 public import Rind.AesInverse
-meta import Rind.Vale
-meta import Rind.AesInverse
+meta import Rind.Exec.Aes
 @[expose] public section
 open Aeneas Aeneas.Std rind.simd
 
@@ -19,16 +19,6 @@ expansions compute them. Nothing here is a target's: `Rind.X86_64.AesKey` and
 -/
 
 namespace rind.vale
-
-/-- FIPS 197's cipher of the 16 bytes `block` under the key bytes `key`, as
-Vale's `aes_encrypt_LE` reads both, little-endian. -/
-def aesBlock (alg : Algorithm) (key block : List (BitVec 8)) : List (BitVec 8) :=
-  leQuad32ToBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 block))
-
-/-- RFC 9001's AES header-protection mask: the first five bytes of the sample's
-AES cipher under the header-protection key. -/
-def aesHeaderMask (alg : Algorithm) (key sample : List (BitVec 8)) : List (BitVec 8) :=
-  (aesBlock alg key sample).take 5
 
 -- RFC 9001's appendix A.2: the client's Initial header-protection mask. Lean
 -- evaluates the S-box and `MixColumns` that proofs keep opaque, so these check
@@ -47,11 +37,6 @@ def aesHeaderMask (alg : Algorithm) (key sample : List (BitVec 8)) : List (BitVe
 #guard aesBlock .AES_192 ((List.range 24).map fun i => BitVec.ofNat 8 i)
   ((List.range 16).map fun i => BitVec.ofNat 8 (17 * i)) ==
   [0xdd, 0xa9, 0x7c, 0xa4, 0x86, 0x4c, 0xdf, 0xe0, 0x6e, 0xaf, 0x70, 0xa0, 0xec, 0x0d, 0x71, 0x91]
-
-/-- FIPS 197's decryption of the 16 bytes `block` under the key bytes `key`,
-both read little-endian as `aesBlock` reads them. -/
-def aesBlockDecrypt (alg : Algorithm) (key block : List (BitVec 8)) : List (BitVec 8) :=
-  leQuad32ToBytes (aesDecrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 block))
 
 -- FIPS 197's appendix C: each key size's ciphertext of `00112233...ff`
 -- decrypts to it.
@@ -116,7 +101,6 @@ def nextKey (t : BitVec 128) (T : BitVec 32) : BitVec 128 :=
 
 /-- `xor_prefix`'s value: each word XORed with those below it. -/
 def xorPrefix (t : BitVec 128) : BitVec 128 := t ^^^ t <<< 32 ^^^ (t ^^^ t <<< 32) <<< 64
-
 
 /-! ## Vale's key schedule, word by word -/
 
@@ -199,7 +183,6 @@ theorem lane32_mkfour (w0 w1 w2 w3 : BitVec 32) :
     rw [wbyte_lane32 _ _ hb, byte_mkfour _ _ _ _ (by omega)] <;> simp <;>
     interval_cases b <;> simp
 
-
 theorem roundKey128_succ (key : List (BitVec 32)) (r : Nat) :
     roundKey .AES_128 key (r + 1) = nextKey (roundKey .AES_128 key r)
       (subWord (rotWord (keyWord .AES_128 key (4 * r + 3))) ^^^ aesRcon r) := by
@@ -235,12 +218,11 @@ theorem eq_range_map {α : Type} [Inhabited α] (l : List α) (f : Nat → α) {
   rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem h1] at this
   simpa using this
 
-
 /-! ## Key bytes as words -/
 
 theorem wbyte_seqNat8ToSeqNat32LE (l : List (BitVec 8)) {i b : Nat} (hi : i < l.length / 4) (hb : b < 4) :
     wbyte (seqNat8ToSeqNat32LE l)[i]! b = l[4 * i + b]! := by
-  rw [seqNat8ToSeqNat32LE, getElem!_range_map _ hi]
+  rw [seqNat8ToSeqNat32LE, exec.packLE_eq, getElem!_range_map _ hi]
   apply BitVec.eq_of_getLsbD_eq; intro j hj
   simp only [wbyte, BitVec.getLsbD_extractLsb', hj, decide_true, Bool.true_and, BitVec.getLsbD_setWidth,
     show 8 * b + j < 32 by omega]
@@ -267,7 +249,6 @@ theorem load_eq_mkfour (l : List (BitVec 8)) (hl : l.length = 16) :
 
 theorem seqNat8ToSeqNat32LE_length (l : List (BitVec 8)) :
     (seqNat8ToSeqNat32LE l).length = l.length / 4 := by simp [seqNat8ToSeqNat32LE]
-
 
 theorem load_words (l l' : List (BitVec 8)) (q : Nat) (hl : 16 * q + 16 ≤ l.length)
     (hl' : ∀ i < 16, l'[i]! = l[16 * q + i]!) :
@@ -532,6 +513,55 @@ theorem eqInvRounds_foldl (dw : List Quad32) (s : Quad32) (n : Nat) (h : n + 1 �
       (by simp; omega), List.reverse_append, List.getElem?_eq_getElem (show n + 1 < dw.length by omega)]
     simp [eqInvRound, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (show n + 1 < dw.length by omega)]
 
+private theorem gfMul_xor (a b c : BitVec 8) : gfMul (a ^^^ b) c = gfMul a c ^^^ gfMul b c := by
+  simp only [gfMul, show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] by decide,
+    List.foldl_cons, List.foldl_nil, xtime]
+  bv_decide
+
+/-- Moving a key addition through InvMixColumns transforms the key as in
+FIPS 197's KeyExpansionEIC. -/
+theorem invMixColumns_xor (x y : Quad32) :
+    invMixColumns (x ^^^ y) = invMixColumns x ^^^ invMixColumns y := by
+  apply eq_of_byte_eq
+  intro i hi
+  simp only [invMixColumns_eq, fips197InvMixColumns, byte_ofBytes _ hi, byte_xor, gfMul_xor]
+  ac_rfl
+
+/-- The bitsliced decryption loop uses the encryption keys in reverse. It
+starts after the first InvShiftRows and InvSubBytes, so the next key
+addition precedes InvMixColumns. -/
+def invRound (x k : Quad32) : Quad32 :=
+  invSubBytes (invShiftRows (invMixColumns (x ^^^ k)))
+
+theorem invRounds_foldl (alg : Algorithm) (w : List Quad32) (x : Quad32) (n : Nat)
+    (hw : w.length = nr alg + 1) (hn : n < nr alg) :
+    ((w.take (n + 1)).drop 1).reverse.foldl invRound (invSubBytes (invShiftRows x)) =
+      invSubBytes (invShiftRows (eqInvRounds (eqInvRoundKeys alg w) x n)) := by
+  induction n generalizing x with
+  | zero => simp [eqInvRounds]
+  | succ n ih =>
+    rw [List.take_add_one (i := n + 1), List.drop_append_of_le_length (by simp; omega),
+      List.reverse_append, List.getElem?_eq_getElem (show n + 1 < w.length by omega), eqInvRounds]
+    have key : (eqInvRoundKeys alg w)[n + 1]! = invMixColumns w[n + 1]! := by
+      rw [eqInvRoundKeys, getElem!_range_map _ (by omega), ite_eq_right (by omega)]
+    rw [key, ← invSubBytes_invShiftRows x, ← invMixColumns_xor, ← ih _ (by omega),
+      getElem!_pos w (n + 1) (by omega)]
+    rfl
+
+/-- Decrypt using only the forward schedule, as the bitsliced cipher does. -/
+theorem eqInvCipher_forward_keys (alg : Algorithm) (w : List Quad32) (x : Quad32)
+    (hw : w.length = nr alg + 1) :
+    eqInvCipher alg x (eqInvRoundKeys alg w) =
+      ((w.take (nr alg)).drop 1).reverse.foldl invRound (invSubBytes (invShiftRows (x ^^^ w[nr alg]!))) ^^^ w[0]! := by
+  have hn : 0 < nr alg := by cases alg <;> decide
+  have last : (eqInvRoundKeys alg w)[nr alg]! = w[nr alg]! := by
+    rw [eqInvRoundKeys, getElem!_range_map _ (by omega), ite_eq_left (Or.inr rfl)]
+  have first : (eqInvRoundKeys alg w)[0]! = w[0]! := by
+    rw [eqInvRoundKeys, getElem!_range_map _ (by omega), ite_eq_left (Or.inl rfl)]
+  have loop := invRounds_foldl alg w (x ^^^ w[nr alg]!) (nr alg - 1) hw (by omega)
+  rw [Nat.sub_add_cancel hn, invSubBytes_invShiftRows (eqInvRounds _ _ _)] at loop
+  rw [eqInvCipher, last, first, loop]
+
 /-- The round keys reversed, less the first and last: those `EqInvCipher`'s
 rounds take, in the order they take them. -/
 theorem reverse_slice (l : List Quad32) {n : Nat} (hl : l.length = n + 1) :
@@ -543,9 +573,9 @@ theorem reverse_slice (l : List Quad32) {n : Nat} (hl : l.length = n + 1) :
   congr 1
   omega
 
-/-- Both targets' `invert_round_keys`' output from the round keys `w`:
-`KeyExpansionEIC`'s round keys reversed, round key `r` being its round key
-`n - r`. -/
+/-- Round key `r` written by x86_64's `invert_round_keys` and AArch64's
+`invert` program. Both store `KeyExpansionEIC` in reverse order, so this is
+its round key `n - r`. -/
 def invKey (w : List (BitVec 128)) (n r : Nat) : BitVec 128 :=
   if r = 0 then w[n]! else if r = n then w[0]! else invMixColumns w[n - r]!
 

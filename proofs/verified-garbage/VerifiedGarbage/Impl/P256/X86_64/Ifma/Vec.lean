@@ -142,19 +142,47 @@ def ssa : Ops B Nat where
 /-- The operations of a block, in order. -/
 def B.ops {α : Type} (b : B α) : List Op := (b.run ⟨0, []⟩).2.ops.reverse
 
+/-! ## Instructions
+
+On `ymm` registers, or (`z`) on `zmm` registers, whose halves each have the
+values of a block. -/
+
+section
+variable (z : Bool)
+
+def ebin (o : EBinOp) (d a b : VReg) : Instr := match z with | false => .eop (.bin o d a b) | true => .e5op (.bin o d a b)
+def eshift (o : ZShiftOp) (d a : VReg) (n : BitVec 8) : Instr := match z with | false => .eop (.shift o d a n) | true => .e5op (.shift o d a n)
+def esra (d a : VReg) (n : BitVec 8) : Instr := match z with | false => .eop (.vpsraq d a n) | true => .e5op (.vpsraq d a n)
+def eperm (d a : VReg) (o : BitVec 8) : Instr := match z with | false => .eop (.vpermq d a o) | true => .e5op (.vpermq d a o)
+def emadd (h : Bool) (d a b : VReg) : Instr := match z with | false => .eop (.vpmadd52 h d a b) | true => .e5op (.vpmadd52 h d a b)
+/-- `d`, with the bits of `a` where `m` has ones. -/
+def eblend (d a m : VReg) : Instr := match z with | false => .eop (.vpternlogq d a m 0xD8) | true => .e5op (.vpternlogq d a m 0xD8)
+def emov (d a : VReg) : Instr := match z with | false => .eop (.vmovdqa64 d a) | true => .e5op (.vmovdqa64 d a)
+def eload (d : VReg) (m : MemOp) : Instr := match z with | false => .evLoad d m | true => .e5Load d m
+def estore (m : MemOp) (r : VReg) : Instr := match z with | false => .evStore m r | true => .e5Store m r
+/-- The 32 bytes at `m`, in each half. -/
+def econst (d : VReg) (m : MemOp) : Instr := match z with | false => .evLoad d m | true => .e5Broadcast d m
+
+end
+
 /-! ## Registers -/
 
 /-- Where the code's constants are (`cb`, and `pool`: constant `i` at
 `32 i`), and where in the working space it keeps values that have no
-register (`sbase`, a multiple of 32: slot `i` at `rdi + sbase + 32 i`). -/
+register (`sbase`, a multiple of 32: slot `i` at `rdi + sbase + 32 i`). With
+`z` the code is on `zmm` registers, and a slot is 64 bytes. With `sh`, the
+order of `vpshufb` that shifts quadwords left by 48 bits and then right by 16
+is at `sh` from `cb`. -/
 structure Cfg where
   cb : Reg
   pool : List K4
   sbase : Nat
+  z : Bool := false
+  sh : Option Nat := none
 
 def Cfg.kmem (c : Cfg) (k : K4) : MemOp := at_ c.cb (32 * c.pool.idxOf k)
 
-def Cfg.smem (c : Cfg) (i : Nat) : MemOp := at_ .rdi (c.sbase + 32 * i)
+def Cfg.smem (c : Cfg) (i : Nat) : MemOp := at_ .rdi (c.sbase + (if c.z then 64 else 32) * i)
 
 /-- The allocation as it goes: the register of each value that has one, with
 the place of its next use; the slot of each value that was stored; the free
@@ -200,7 +228,7 @@ def AS.spill (c : Cfg) (a : AS) (v : Nat) : AS × Nat :=
   let a := a.drop v
   if (find a.slot v).isNone then
     ({ a with slot := (v, a.nslots) :: a.slot, nslots := a.nslots + 1,
-              out := .evStore (c.smem a.nslots) (vreg r) :: a.out }, r)
+              out := estore c.z (c.smem a.nslots) (vreg r) :: a.out }, r)
   else (a, r)
 
 /-- A register: the highest free one, else that of the value (not in `keep`)
@@ -228,7 +256,7 @@ def AS.ensure (c : Cfg) (a : AS) (v idx : Nat) (keep : List Nat) : AS :=
   | some _ => a
   | none =>
     let (a, r) := a.getReg c keep
-    { a with reg := (v, r, idx) :: a.reg, out := .evLoad (vreg r) (c.smem ((find a.slot v).getD 0)) :: a.out }
+    { a with reg := (v, r, idx) :: a.reg, out := eload c.z (vreg r) (c.smem ((find a.slot v).getD 0)) :: a.out }
 
 /-- The register of `v`, which has one. -/
 def AS.r (a : AS) (v : Nat) : VReg := vreg ((a.regOf v).getD 0)
@@ -236,7 +264,7 @@ def AS.r (a : AS) (v : Nat) : VReg := vreg ((a.regOf v).getD 0)
 /-- A constant in a register of its own: the one the value `v` is wanted in, if it is free. -/
 def AS.const (c : Cfg) (a : AS) (k : K4) (keep : List Nat) (v : Nat := atEnd) : AS × Nat :=
   let (a, r) := a.getRegFor c v keep
-  (a.emit (.evLoad (vreg r) (c.kmem k)), r)
+  (a.emit (econst c.z (vreg r) (c.kmem k)), r)
 
 /-- Free the registers of the values `vs`. -/
 def AS.release (a : AS) (vs : List Nat) : AS :=
@@ -253,7 +281,7 @@ def AS.over (c : Cfg) (a : AS) (acc : Nat) (keep dying rest : List Nat) (v : Nat
     (a.drop acc, r, dying.erase acc)
   else
     let (a, r) := a.getRegFor c v keep
-    (a.emit (.eop (.vmovdqa64 (vreg r) (a.r acc))), r, dying)
+    (a.emit (emov c.z (vreg r) (a.r acc)), r, dying)
 
 /-- One operation, numbered `idx`, with the next uses `ann` of its value and
 of the values it takes: these into registers, then its instructions. -/
@@ -277,68 +305,74 @@ def AS.step (c : Cfg) (a : AS) (op : Op) (idx : Nat) (ann : Option Nat × List (
     bind (a'.emit (mk (vreg r))) r
   match op with
   | .reg _ => a
-  | .ld b d => plain fun r => .evLoad r (at_ b d)
-  | .const k => plain fun r => .evLoad r (c.kmem k)
-  | .zero => plain fun r => .eop (.bin .vpxorq r r r)
+  | .ld b d => plain fun r => eload c.z r (at_ b d)
+  | .const k => plain fun r => econst c.z r (c.kmem k)
+  | .zero => plain fun r => ebin c.z .vpxorq r r r
   | .slr x n k =>
+    match (if n = 48 ∧ k = 16 then c.sh else none) with
+    | some o =>
+      let (a, t) := a.getRegFor c idx srcs
+      let a := (a.emit (econst c.z (vreg t) (at_ c.cb o))).emit (ebin c.z .vpshufb (vreg t) (a.r x) (vreg t))
+      bind (a.release dying) t
+    | none =>
     let a' := a.release dying
     let (a', r) := a'.getRegFor c idx []
-    let a' := a'.emit (.eop (.shift .vpsllq (vreg r) (a.r x) (BitVec.ofNat 8 n)))
-    bind (a'.emit (.eop (.shift .vpsrlq (vreg r) (vreg r) (BitVec.ofNat 8 k)))) r
+    let a' := a'.emit (eshift c.z .vpsllq (vreg r) (a.r x) (BitVec.ofNat 8 n))
+    bind (a'.emit (eshift c.z .vpsrlq (vreg r) (vreg r) (BitVec.ofNat 8 k))) r
   | .sel m x y =>
     let (a, r, dying) := a.over c x srcs dying [y, m] idx
-    let a := a.emit (.eop (.vpternlogq (vreg r) (a.r y) (a.r m) 0xD8))
+    let a := a.emit (eblend c.z (vreg r) (a.r y) (a.r m))
     bind (a.release dying) r
-  | .add x y => plain fun r => .eop (.bin .vpaddq r (a.r x) (a.r y))
-  | .sub x y => plain fun r => .eop (.bin .vpsubq r (a.r x) (a.r y))
-  | .sll x n => plain fun r => .eop (.shift .vpsllq r (a.r x) (BitVec.ofNat 8 n))
-  | .srl x n => plain fun r => .eop (.shift .vpsrlq r (a.r x) (BitVec.ofNat 8 n))
-  | .sra x n => plain fun r => .eop (.vpsraq r (a.r x) (BitVec.ofNat 8 n))
-  | .perm x o => plain fun r => .eop (.vpermq r (a.r x) (BitVec.ofNat 8 o))
+  | .add x y => plain fun r => ebin c.z .vpaddq r (a.r x) (a.r y)
+  | .sub x y => plain fun r => ebin c.z .vpsubq r (a.r x) (a.r y)
+  | .sll x n => plain fun r => eshift c.z .vpsllq r (a.r x) (BitVec.ofNat 8 n)
+  | .srl x n => plain fun r => eshift c.z .vpsrlq r (a.r x) (BitVec.ofNat 8 n)
+  | .sra x n => plain fun r => esra c.z r (a.r x) (BitVec.ofNat 8 n)
+  | .perm x o => plain fun r => eperm c.z r (a.r x) (BitVec.ofNat 8 o)
   | .addc x k =>
     let (a, t) := a.const c k srcs idx
-    let a := a.emit (.eop (.bin .vpaddq (vreg t) (a.r x) (vreg t)))
+    let a := a.emit (ebin c.z .vpaddq (vreg t) (a.r x) (vreg t))
     bind (a.release dying) t
   | .andc x k =>
     let (a, t) := a.const c k srcs idx
-    let a := a.emit (.eop (.bin .vpandq (vreg t) (a.r x) (vreg t)))
+    let a := a.emit (ebin c.z .vpandq (vreg t) (a.r x) (vreg t))
     bind (a.release dying) t
   | .blend x y m =>
     let (a, t) := a.const c (K4.lanes m) srcs
     let (a, r, dying) := a.over c x srcs dying [y] idx
-    let a := a.emit (.eop (.vpternlogq (vreg r) (a.r y) (vreg t) 0xD8))
+    let a := a.emit (eblend c.z (vreg r) (a.r y) (vreg t))
     bind ({ a with free := t :: a.free }.release dying) r
   | .madd h acc x y =>
     let (a, r, dying) := match acc with
       | some z => a.over c z srcs dying [x, y] idx
       | none =>
         let (a, r) := a.getRegFor c idx srcs
-        (a.emit (.eop (.bin .vpxorq (vreg r) (vreg r) (vreg r))), r, dying)
-    let a := a.emit (.eop (.vpmadd52 h (vreg r) (a.r x) (a.r y)))
+        (a.emit (ebin c.z .vpxorq (vreg r) (vreg r) (vreg r)), r, dying)
+    let a := a.emit (emadd c.z h (vreg r) (a.r x) (a.r y))
     bind (a.release dying) r
   | .maddc h acc x k =>
     let (a, r, dying) := match acc with
       | some z => a.over c z srcs dying [x] idx
       | none =>
         let (a, r) := a.getRegFor c idx srcs
-        (a.emit (.eop (.bin .vpxorq (vreg r) (vreg r) (vreg r))), r, dying)
+        (a.emit (ebin c.z .vpxorq (vreg r) (vreg r) (vreg r)), r, dying)
     let a := a.emit (.evMadd52Load h (vreg r) (a.r x) (c.kmem k))
     bind (a.release dying) r
 
 /-- The moves `ms` (register to register, all at once), `fuel` of them at
 most: one whose destination no other reads, else the first's source into
 `tmp`. -/
-def pmove (tmp : Nat) : Nat → List (Nat × Nat) → List Instr
+def pmove (z : Bool) (tmp : Nat) : Nat → List (Nat × Nat) → List Instr
   | 0, _ => []
   | fuel + 1, ms =>
     match ms.find? fun e => !(ms.any fun e' => e'.2 == e.1) with
-    | some e => .eop (.vmovdqa64 (vreg e.1) (vreg e.2)) :: pmove tmp fuel (ms.filter fun e' => !(e'.1 == e.1))
+    | some e => emov z (vreg e.1) (vreg e.2) :: pmove z tmp fuel (ms.filter fun e' => !(e'.1 == e.1))
     | none =>
       match ms with
       | [] => []
       | e :: _ =>
-        .eop (.vmovdqa64 (vreg tmp) (vreg e.2)) ::
-          pmove tmp fuel (ms.map fun e' => if e'.2 == e.2 then (e'.1, tmp) else e')
+        emov z (vreg tmp) (vreg e.2) ::
+          pmove z tmp fuel (ms.map fun e' => if e'.2 == e.2 then (e'.1, tmp) else e')
 
 /-- Where a value is: in a register, or in a slot of the working space. -/
 inductive Loc
@@ -400,7 +434,7 @@ def allocCuts (c : Cfg) (ops : List Op) (cuts : List (Nat × List Nat)) (outs : 
     if r == o.2 then none else some (o.2, r)
   let used := outs.map (·.2) ++ outs.map fun o => (a.regOf o.1).getD 0
   let tmp := ((List.range 32).reverse.find? fun r => !used.contains r).getD 31
-  (((a.out.reverse ++ pmove tmp (2 * ms.length + 1) ms) :: ps).reverse, ls.reverse)
+  (((a.out.reverse ++ pmove c.z tmp (2 * ms.length + 1) ms) :: ps).reverse, ls.reverse)
 
 /-- The code of a block in one piece. -/
 def alloc (c : Cfg) (ops : List Op) (outs : List (Nat × Nat)) : List Instr :=

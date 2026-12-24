@@ -5,7 +5,7 @@ public import Rind.X86_64.AesGcmAvx512Passes
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init_avx512
 open Rind.X86_64.AesGcmAvx512
 open rind.vale rind.simd
-open rind.x86_64.aesgcmavx2asm (roundAddr round_at inRegions_sub inRegions_wr lag shiftRows_subBytes)
+open rind.x86_64.aesgcmavx2asm (roundAddr round_at inRegions_wr lag shiftRows_subBytes)
 
 /-!
 # The AVX-512 kernels' bulk phase
@@ -18,7 +18,7 @@ bytes remain.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## Loads of the round keys and powers -/
 

@@ -203,26 +203,9 @@ impl<C: Cipher> Expanded<C> {
 
 pub struct Nonce([u8; NONCE_LEN]);
 
-impl Nonce {
-    /// Wraps `nonce`, which the caller promises is never reused with the same key.
     pub fn assume_unique_for_key(nonce: [u8; NONCE_LEN]) -> Self {
         Self(nonce)
     }
-
-    /// The nonce for sequence number `seq`: `iv` with `seq`, big-endian,
-    /// XORed into its last eight bytes, as TLS 1.3 (RFC 8446 section 5.3),
-    /// QUIC (RFC 9001 section 5.3), and HPKE (RFC 9180 section 5.2) build it.
-    ///
-    /// The caller promises that `seq` is used once under `iv` and the key:
-    /// the counter never repeats, wraps, or starts over while the key lives.
-    pub fn from_sequence(iv: &[u8; NONCE_LEN], seq: u64) -> Self {
-        let mut nonce = *iv;
-        for (n, s) in nonce[NONCE_LEN - 8..].iter_mut().zip(seq.to_be_bytes()) {
-            *n ^= s;
-        }
-        Self(nonce)
-    }
-}
 
 pub struct Tag([u8; TAG_LEN]);
 
@@ -292,6 +275,127 @@ impl From<[u8; 24]> for RandomNonce {
     }
 }
 
+pub struct Sealer<'a>(SealerState<'a>);
+
+enum SealerState<'a> {
+    AesGcm(GcmSealer<'a>),
+    ChaCha20Poly1305(ChaCha20Poly1305Sealer<'a>),
+}
+
+impl<'a> Sealer<'a> {
+    /// Starts sealing a message under `key` and `nonce`, authenticating `aad`.
+    ///
+    /// Fails with [`Error::WrongLength`] if `aad` is past AES-GCM's limit of
+    /// 2^61 - 1 bytes.
+    pub fn new(key: &'a Key, nonce: Nonce, aad: &[u8]) -> Result<Self, Error> {
+        Ok(Self(match &key.0 {
+            Inner::AesGcm(expanded) => {
+                SealerState::AesGcm(GcmSealer::new(&expanded.key, &nonce.0, aad)?)
+            }
+            Inner::ChaCha20Poly1305(expanded) => SealerState::ChaCha20Poly1305(
+                ChaCha20Poly1305Sealer::new(&expanded.key, &nonce.0, aad),
+            ),
+        }))
+    }
+
+    /// Encrypts the message's next piece in place, of any length.
+    ///
+    /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if the
+    /// message would pass the algorithm's limit: 2^36 - 32 bytes for AES-GCM,
+    /// and 2^38 - 64 bytes for ChaCha20-Poly1305.
+    pub fn update(&mut self, in_out: &mut [u8]) -> Result<(), Error> {
+        match &mut self.0 {
+            SealerState::AesGcm(sealer) => sealer.update(in_out),
+            SealerState::ChaCha20Poly1305(sealer) => sealer.update(in_out),
+        }
+    }
+
+    /// Returns the message's tag.
+    pub fn finish(mut self) -> Tag {
+        Tag(match &mut self.0 {
+            SealerState::AesGcm(sealer) => sealer.finish(),
+            SealerState::ChaCha20Poly1305(sealer) => sealer.finish(),
+        })
+    }
+}
+
+pub(crate) struct GcmSealer<'a> {
+    key: ZeroableBorrow<'a, AesGcm>,
+    state: State,
+}
+
+impl<'a> GcmSealer<'a> {
+    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
+    ///
+    /// Fails with [`Error::WrongLength`] if `aad` is 2^61 bytes or longer.
+    pub(crate) fn new(key: &'a AesGcm, nonce: &[u8; 12], aad: &[u8]) -> Result<Self, Error> {
+        let state = State::new(key, nonce, aad)?;
+        Ok(Self {
+            key: ZeroableBorrow::new(key),
+            state,
+        })
+    }
+
+    /// Encrypts the next piece of the message in place.
+    ///
+    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if the
+    /// message would pass 2^36 - 32 bytes.
+    pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
+        self.state.update(self.key.get(), inout)
+    }
+
+    /// The key's length in bytes, which names its algorithm.
+    pub(crate) fn key_len(&self) -> usize {
+        self.key.get().key_len()
+    }
+
+    /// Hashes the last partial block, padded, and the lengths, and returns
+    /// the tag.
+    pub(crate) fn finish(&mut self) -> [u8; 16] {
+        self.state.finish(self.key.get())
+    }
+}
+
+pub(crate) struct ChaCha20Poly1305Sealer<'a> {
+    key: ZeroableBorrow<'a, ChaCha20Poly1305>,
+    state: State,
+}
+
+impl<'a> ChaCha20Poly1305Sealer<'a> {
+    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
+    pub(crate) fn new(key: &'a ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
+        Self {
+            key: ZeroableBorrow::new(key),
+            state: State::new(key, nonce, aad),
+        }
+    }
+
+    /// Encrypts the next piece of the message in place.
+    ///
+    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if the
+    /// message would pass 2^38 - 64 bytes.
+    pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
+        self.state.update(self.key.get(), inout)
+    }
+
+    /// Pads the message, hashes the lengths, and returns the tag.
+    pub(crate) fn finish(&mut self) -> [u8; 16] {
+        self.state.finish()
+    }
+}
+
+pub(crate) struct ZeroableBorrow<'a, T>(Option<&'a T>);
+
+impl<'a, T> ZeroableBorrow<'a, T> {
+    pub(crate) fn new(value: &'a T) -> Self {
+        Self(Some(value))
+    }
+
+    pub(crate) fn get(&self) -> &'a T {
+        self.0.expect("wiped only on drop")
+    }
+}
+
 ```
 
 The model departs from the Rust in four ways, and adds no axiom:
@@ -301,12 +405,17 @@ The model departs from the Rust in four ways, and adds no axiom:
   `Expanded::expand` builds one, of `C::seal` and `C::open`. `admin/prove`
   checks that the quote holds every mention of `Ops` there, and every
   `Algorithm` it builds.
-- `ManuallyDrop<C>` and `ZeroableRef<T>` are their `T`: drops are not
-  modelled, as everywhere in the translation.
+- `ManuallyDrop<C>`, `ZeroableRef<T>` and `ZeroableBorrow<'a, T>` are their
+  `T`: drops are not modelled, as everywhere in the translation, and a
+  `ZeroableBorrow` is `Some` until its drop.
 - `?` is a `match`, since each error it passes on is already an `Error`.
 - `open_in_place` returns the bytes before the tag, which it opens in place,
   and `split_last_chunk_mut` is `take` and `drop`; so does
   `RandomizedNonceKey`'s.
+
+The model covers incremental sealing. `GcmSealer` and `ChaCha20Poly1305Sealer`
+are each a key beside the translated `State`, whose steps take the key as an
+argument. Drops are ignored.
 
 Each `seal_in_place_append_tag` takes `InOut`'s `AsMut<[u8]>` and `Extend<&u8>`
 impls as arguments, Aeneas's structures for those traits, as the translation
@@ -319,6 +428,7 @@ Aeneas reads it as, and the tag through the slice iterator that `&[u8]`'s
 -/
 
 namespace rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.chacha20
 
 /-- `Nonce`. -/
 structure aead.Nonce where
@@ -490,5 +600,45 @@ def aead.RandomizedNonceKey.open_in_place (self : aead.RandomizedNonceKey) (nonc
       | .Ok () => ok (.Ok body, body)
       | .Err e => ok (.Err e, body)
     else fail .panic
+
+/-- `Sealer`, whose `GcmSealer` and `ChaCha20Poly1305Sealer` are each a key
+beside the translated `State`. -/
+inductive aead.Sealer where
+  | AesGcm (key : mid.aes_gcm.AesGcm) (state : mid.gcm_sealer.State)
+  | ChaCha20Poly1305 (key : mid.chacha20poly1305.ChaCha20Poly1305) (state : mid.chacha20poly1305.State)
+
+/-- `Sealer::new` and each cipher's sealer's `new`, which keeps the key beside the state. -/
+def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice U8) :
+    Result (core.result.Result aead.Sealer error.Error) := do
+  match key with
+  | .AesGcm g =>
+    let r ← mid.gcm_sealer.State.new g nonce.bytes aad
+    match r with
+    | .Err e => ok (.Err e)
+    | .Ok st => ok (.Ok (.AesGcm g st))
+  | .ChaCha20Poly1305 g =>
+    let st ← mid.chacha20poly1305.State.new g nonce.bytes aad
+    ok (.Ok (.ChaCha20Poly1305 g st))
+
+/-- `Sealer::update`, returning both mutable arguments, including on refusal. -/
+def aead.Sealer.update (self : aead.Sealer) (input : Slice U8) :
+    Result (core.result.Result Unit error.Error × aead.Sealer × Slice U8) := do
+  match self with
+  | .AesGcm g st =>
+    let (r, st, buf) ← mid.gcm_sealer.State.update st g input
+    ok (r, .AesGcm g st, buf)
+  | .ChaCha20Poly1305 g st =>
+    let (r, st, buf) ← mid.chacha20poly1305.State.update st g input
+    ok (r, .ChaCha20Poly1305 g st, buf)
+
+/-- `Sealer::finish` consumes the state. Only the tag escapes. -/
+def aead.Sealer.finish (self : aead.Sealer) : Result aead.Tag := do
+  match self with
+  | .AesGcm g st =>
+    let (tag, _) ← mid.gcm_sealer.State.finish st g
+    ok ⟨tag⟩
+  | .ChaCha20Poly1305 _ st =>
+    let (tag, _) ← mid.chacha20poly1305.State.finish st
+    ok ⟨tag⟩
 
 end rind.x86_64.symmetric

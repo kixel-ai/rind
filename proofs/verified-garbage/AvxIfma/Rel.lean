@@ -1,5 +1,7 @@
-import AvxIfma.Scalar
-import AvxIfma.Vec
+module
+public import AvxIfma.Scalar
+public import AvxIfma.Vec
+@[expose] public section
 
 /-!
 # The relation the checker's state stands for

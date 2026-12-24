@@ -10,7 +10,7 @@ public import RindIsa.X86_64
 
 rind's naked functions `low::x86_64::aes_gcm_vaes::aes_gcm_enc_update_vaes_avx512`
 and `aes_gcm_dec_update_vaes_avx512`, its structured copies of BoringSSL's
-(`crypto/fipsmodule/aes/asm/aes-gcm-avx512-x86_64.pl` at a003590712db258f80de823b660ee788589c98cf), in rind's
+(`crypto/fipsmodule/aes/asm/aes-gcm-avx512-x86_64.pl` at a6b31b98e6b8b0760021cfbfc6a4518965346ee8), in rind's
 model of x86_64: `(inout = rdi, key_len = rsi, len = rdx, key = rcx, state
 = r8, Htable = r9)`, `inout` the `len` bytes they encrypt or decrypt in
 place, `key` BoringSSL's `AES_KEY` of `key_len` bytes' key (16, 24, or 32),

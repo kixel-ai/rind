@@ -15,10 +15,10 @@ routines shared across families. Family-specific contracts live in
 
 namespace rind.aarch64
 
-/-- `BIGNUM_EQ_CORRECT`, rind's own proof of the wrapper's `asm!` block, as
-rind's build emits it, which ends where the block does, and whose 1 or 0 the
-wrapper returns as `true` or `false`, in `proofs/hol-light/aarch64/bignum_eq.ml`
-at rind's commit. -/
+/-- Upstream s2n-bignum's `BIGNUM_EQ_CORRECT` stops before the final RET,
+at the end of the wrapper's inline block. The wrapper returns the result as a
+Boolean.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_eq.ml#L49 -/
 @[step]
 theorem bignum_eq_spec (x y : Slice U64) :
     low.aarch64.bignum_eq.bignum_eq x y ⦃ b => b = decide (wordsNat x.val = wordsNat y.val) ⦄ :=
@@ -26,7 +26,7 @@ theorem bignum_eq_spec (x y : Slice U64) :
     by_cases equal : wordsNat x.val = wordsNat y.val <;> simpa [equal] using h
 
 /-- `BIGNUM_LT_SUBROUTINE_CORRECT`, for the slices' lengths as `m` and `n`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_lt.ml#L346 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_lt.ml#L346 -/
 @[step]
 theorem bignum_cmp_lt_spec (x y : Slice U64) :
     low.aarch64.bignum_cmp_lt.bignum_cmp_lt x y ⦃ r =>
@@ -34,7 +34,7 @@ theorem bignum_cmp_lt_spec (x y : Slice U64) :
   bignum_cmp_lt_spec_generated x y
 
 /-- `BIGNUM_MUX_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mux.ml#L104 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_mux.ml#L104 -/
 @[step]
 theorem bignum_mux_unchecked_spec (p : U64) (z x y : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) :
@@ -60,7 +60,7 @@ assumes the inputs have it, and its `&mut` result keeps it, as Rust's do.
 
 /-- `BIGNUM_MODADD_SUBROUTINE_CORRECT`, whose precondition that each input is
 below `m` the theorem's callers establish,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modadd.ml#L319 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_modadd.ml#L319 -/
 @[step]
 theorem bignum_modadd_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length)
@@ -92,7 +92,7 @@ theorem bignum_modadd_short (z x y m : Slice U64) (hx : x.length < z.length) :
   simp [massert, h]
 
 /-- `BIGNUM_MONTMUL_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montmul.ml#L844 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_montmul.ml#L844 -/
 @[step]
 theorem bignum_montmul_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length) :
@@ -123,7 +123,7 @@ theorem bignum_montmul_spec (z x y m : Slice U64) (hx : x.length = z.length)
   step*
 
 /-- `BIGNUM_DEMONT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_demont.ml#L672 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_demont.ml#L672 -/
 @[step]
 theorem bignum_demont_unchecked_spec (z x m : Slice U64) (hx : x.length = z.length)
     (hm : m.length = z.length) :
@@ -154,7 +154,7 @@ theorem bignum_demont_spec (z x m : Slice U64) (hx : x.length = z.length)
 
 /-- `BIGNUM_MODINV_SUBROUTINE_CORRECT`, with its temporary buffer `w` of at
 least 3k words,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modinv.ml#L4890 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_modinv.ml#L4890 -/
 @[step]
 theorem bignum_modinv_unchecked_spec (z a b w : Slice U64) (ha : a.length = z.length)
     (hb : b.length = z.length) (hw : 3 * z.length ≤ w.length)
@@ -187,7 +187,7 @@ theorem bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
 
 /-- `BIGNUM_MODSUB_SUBROUTINE_CORRECT`, whose `rem` is Euclidean, as Lean's
 `Int` `%` is,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modsub.ml#L261 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_modsub.ml#L261 -/
 @[step]
 theorem bignum_modsub_unchecked_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use core::arch::asm;
-use core::arch::x86_64::{__m128i, _mm_storeu_si128};
+use core::arch::x86_64::__m128i;
 
 // The SHA extensions' routines are `asm!` blocks with fixed registers, so
 // that the bytes rind runs are those a HOL Light proof is about, and their
@@ -197,29 +197,25 @@ unsafe fn finish_padded(
             options(att_syntax, nostack, readonly),
         );
     }
-    let mut digest = [0u8; 32];
-    // SAFETY: `digest` is 32 bytes and writable
-    unsafe {
-        _mm_storeu_si128(digest[0..].as_mut_ptr().cast(), abcd);
-        _mm_storeu_si128(digest[16..].as_mut_ptr().cast(), efgh);
-    }
-    digest
+    // SAFETY: The two 16-byte registers already hold the digest in byte
+    // order. Arrays have no inter-element padding and all byte values are valid.
+    unsafe { core::mem::transmute::<[__m128i; 2], [u8; 32]>([abcd, efgh]) }
 }
 
 /// The last block of a message, padded: whole lanes of the message's bytes,
 /// read from where they are, then the lane where the message ends, then
 /// zeros, closed by the length.
-struct Padded {
+pub(super) struct Padded {
     /// The message's whole 16-byte lanes in the block, or 4 when there are
     /// three and the length takes a block after this one.
-    lanes: usize,
+    pub(super) lanes: usize,
     /// The lane after them, as two little-endian words: the message's last
     /// bytes, the 0x80 that ends it, and, when it is the block's last lane
     /// and the length fits, the length.
-    end: [u64; 2],
+    pub(super) end: [u64; 2],
     /// The length, as the last lane's top word when that is not `end`, and
     /// in the block after this one.
-    length: u64,
+    pub(super) length: u64,
 }
 
 /// The last block of a message whose bytes past its whole blocks are
@@ -240,7 +236,7 @@ struct Padded {
     reason = "16 * (len / 16) <= len, part holds at least 8 bytes where it is split, and tail is in memory, so len + 9 fits"
 )]
 #[inline(always)]
-fn padded(tail: &[u8], length: [u8; 8]) -> Padded {
+pub(super) fn padded(tail: &[u8], length: [u8; 8]) -> Padded {
     let lanes = tail.len() / 16;
     let part = &tail[16 * lanes..];
     // A length check, not `split_first_chunk`, whose match Aeneas cannot
@@ -498,6 +494,15 @@ pub(in crate::low) fn sha256_compress_blocks_avx2(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: the slice holds at least one whole block.
+    unsafe { sha256_compress_blocks_avx2_unchecked(state, blocks, _token) }
+}
+
+unsafe fn sha256_compress_blocks_avx2_unchecked(
+    state: &mut [u32; 8],
+    blocks: &[u8],
+    _token: super::cpu::HaveAvx2,
+) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves AVX2, BMI1, and BMI2.
     unsafe {
@@ -519,6 +524,14 @@ pub(in crate::low) fn sha256_compress_blocks_avx(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_avx(state, blocks, _token) }
+}
+
+/// # Safety
+///
+/// `blocks` must be nonempty and its length a multiple of 64.
+unsafe fn compress_avx(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveAvx) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves AVX.
     unsafe {
@@ -538,6 +551,14 @@ pub(in crate::low) fn sha256_compress_blocks_ssse3(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_ssse3(state, blocks, _token) }
+}
+
+/// # Safety
+///
+/// `blocks` must be nonempty and its length a multiple of 64.
+unsafe fn compress_ssse3(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveSsse3) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves SSSE3.
     unsafe {
@@ -553,6 +574,14 @@ pub(in crate::low) fn sha256_compress_blocks_nohw(state: &mut [u32; 8], blocks: 
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_nohw(state, blocks) }
+}
+
+/// # Safety
+///
+/// `blocks` must be nonempty and its length a multiple of 64.
+unsafe fn compress_nohw(state: &mut [u32; 8], blocks: &[u8]) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks.
     unsafe {
         asm_call!(unsafe extern "sysv64" sha256_block_data_order_nohw(state, blocks.as_ptr(), blocks.len() / 64))
@@ -596,6 +625,10 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx2(
 }
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha256_a")
+)]
 unsafe extern "sysv64" fn sha256_block_data_order_avx(
     state: *mut [u32; 8],
     data: *const u8,
@@ -609,6 +642,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("aws_lc/sha256_block_data_order_avx.apple.s"),
         K256 = sym K256,
         options(att_syntax),
@@ -616,6 +650,10 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx(
 }
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha256_s")
+)]
 unsafe extern "sysv64" fn sha256_block_data_order_ssse3(
     state: *mut [u32; 8],
     data: *const u8,
@@ -629,6 +667,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_ssse3(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("aws_lc/sha256_block_data_order_ssse3.apple.s"),
         K256 = sym K256,
         options(att_syntax),
@@ -636,6 +675,10 @@ unsafe extern "sysv64" fn sha256_block_data_order_ssse3(
 }
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha256_n")
+)]
 unsafe extern "sysv64" fn sha256_block_data_order_nohw(
     state: *mut [u32; 8],
     data: *const u8,
@@ -649,6 +692,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_nohw(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("aws_lc/sha256_block_data_order_nohw.apple.s"),
         K256 = sym K256,
         options(att_syntax),
@@ -740,6 +784,7 @@ mod tests {
     // The blocks declare every register they write; this checks they write
     // no other the ABI preserves, on input that takes both blocks' loops and
     // the finish's length block.
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         let Some(token) = HaveSha256::check() else {

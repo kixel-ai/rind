@@ -54,14 +54,6 @@ theorem select_words_spec (f : U8) (x y : Limbs) (hf : f.val ≤ 1) :
       r = if f.val = 0 then x else y ⦄ :=
   fiat_p256_selectznz_spec (Array.repeat 8#usize 0#u32) f x y hf
 
-private theorem nonzero_bit (x : BitVec 32) :
-    (x ||| -x) >>> (31 : Nat) = if x = 0#32 then 0#32 else 1#32 := by
-  rw [top_bit, BitVec.msb_or]
-  simp only [BitVec.msb_eq_decide, BitVec.toNat_neg, Bool.or_eq_true, decide_eq_true_eq,
-    BitVec.toNat_eq, BitVec.toNat_ofNat]
-  have := x.isLt
-  split_ifs <;> first | rfl | omega
-
 /-- The flag is one bit even though fiat-crypto returns an arbitrary nonzero word. -/
 @[step]
 theorem nonzero_spec (x : Limbs) (hx : eval256 x < p256) :

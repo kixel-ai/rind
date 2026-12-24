@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.AesGcm192Layout
 public import Rind.Aarch64.AesGcm8x192Delayed
 public import Rind.Aarch64.AesGcm8x192PrepretailEnc
 public import Rind.Aarch64.AesGcm8x192PrepretailDec
@@ -19,13 +20,6 @@ which hashes the last group and computes the tail's streams. Either way it
 leaves `Full`: the groups stored in place, their hash folded into `v19`, and
 the streams of the counter past them.
 -/
-
-/-- The branch over the full groups. -/
-def fullProg (enc : Bool) : Prog I :=
-  .ite (.flags .hs) (.block [])
-    (.seq (.block (if enc then AesGcm8x192.encFirst else AesGcm8x192.decFirst))
-      (.seq (.ite (.flags .hs) (.block []) (if enc then AesGcm8x192.encMainLoop else AesGcm8x192.decMainLoop))
-        (.block (if enc then AesGcm8x192.encPrepretail else AesGcm8x192.decPrepretail))))
 
 /-- What the `G` full groups leave from `s1`. -/
 structure Full (enc : Bool) (s1 s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128)

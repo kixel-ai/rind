@@ -40,9 +40,9 @@ variable (L : Kem)
 
 def pro : List Instr := topPro .rcx [(.rbp, .rdi), (.r12, .rsi), (.r13, .rdx)]
 
-/-- `G(d ‖ k)`, and `ρ` to `SB`. -/
-def gRho : Prog isa :=
-  .seq (.block (setB (sc oNB) L.k)) (.seq (hashAt [((.rbp, 0), 32), (sc oNB, 1)] 72 6 (sc oG) 64)
+/-- `G(d ‖ k)`, with the permutation `K`, and `ρ` to `SB`. -/
+def gRho (K : VG.Impl.Sha3.X86_64.Stream.Callee) : Prog isa :=
+  .seq (.block (setB (sc oNB) L.k)) (.seq (hashAtWith K [((.rbp, 0), 32), (sc oNB, 1)] 72 6 (sc oG) 64)
     (copy (sc oSB) (sc oG) 32))
 
 /-- `s[N]` or `e[N - k]`, from `PRF₂(σ, N)`. -/
@@ -54,23 +54,23 @@ def encT (A : Arith) (i : Nat) : Prog isa := enc12At A (pS (L.pU + i)) (.r12, 38
 /-- `ŝ[j]`, encoded to `dk`. -/
 def encS (A : Arith) (j : Nat) : Prog isa := enc12At A (pS j) (.r13, 384 * j)
 
-/-- `ρ` to `ek`, `ek` to `dk`, `H(ek)` and `z` to `dk`. -/
-def fin : Prog isa :=
+/-- `ρ` to `ek`, `ek` to `dk`, `H(ek)` (with the permutation `K`) and `z` to `dk`. -/
+def fin (K : VG.Impl.Sha3.X86_64.Stream.Callee) : Prog isa :=
   .seq (copy (.r12, 384 * L.k) (sc oG) 32) (.seq (copy (.r13, 384 * L.k) (.r12, 0) L.ekLen)
-    (.seq (hashAt [((.r12, 0), L.ekLen)] 136 6 (.r13, 384 * L.k + L.ekLen) 32)
+    (.seq (hashAtWith K [((.r12, 0), L.ekLen)] 136 6 (.r13, 384 * L.k + L.ekLen) 32)
       (copy (.r13, 384 * L.k + L.ekLen + 32) (.rbp, 32) 32)))
 
 def rest (c : Callee4) : Prog isa :=
   .seq (c.prfs 0 (2 * L.k) L.oPR L.lPW) (.seq (seqR (se L c.arith) 0 (2 * L.k))
     (.seq (L.kgMulAt c.arith (pS L.pU) (pS 0) (pS L.pA) (pS L.k) (pS L.pZ))
-      (.seq (seqR (encT L c.arith) 0 L.k) (.seq (seqR (encS c.arith) 0 L.k) (fin L)))))
+      (.seq (seqR (encT L c.arith) 0 L.k) (.seq (seqR (encS c.arith) 0 L.k) (fin L c.keccak)))))
 
 end KeyGen
 
 open KeyGen in
 /-- The key generation of the parameter set `L`. -/
 def kemKeyGen (L : Kem) (c : Callee4) : Prog isa :=
-  .seq (.block pro) (.seq (gRho L) (.seq (L.samples c) (.seq (ifOk (rest L c)) (.block topEpi))))
+  .seq (.block pro) (.seq (gRho L c.keccak) (.seq (L.samples c) (.seq (ifOk (rest L c)) (.block topEpi))))
 
 
 end VG.Impl.MlKem.X86_64

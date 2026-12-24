@@ -19,7 +19,7 @@ theorem origin_spec : Represents origin none := by
   have h : Encoded (Array.repeat 8#usize 0#u32) (0 : F) := by
     have he : eval256 (Array.repeat 8#usize 0#u32) = 0 := by rfl
     exact ⟨by rw [he]; exact p256_prime.pos, by rw [he, Nat.cast_zero, mul_zero]⟩
-  exact ⟨⟨0,0,0⟩, ⟨h,h,h⟩, by simp [XYZ.point]⟩
+  exact ⟨⟨0,0,0⟩, ⟨h,h,h⟩, by simp [rind.spec.nist.Jacobian.point]⟩
 
 variable {p q : Triple} {P Q : P256Point}
 
@@ -44,8 +44,8 @@ theorem Holds.neg {y : Limbs} {a : XYZ} (ha : Holds p a)
     · exact hy
     · simpa only [↓reduceIte, show ¬ (1 : Nat) = 2 by decide, ← getElem!_pos] using ha.z
   · by_cases hz : a.z = 0
-    · simp [XYZ.point, hz, p256Neg, rind.spec.nist.neg]
-    simp only [XYZ.point, ite_eq_right hz, p256Neg, rind.spec.nist.neg, neg_div, Option.some.injEq,
+    · simp [rind.spec.nist.Jacobian.point, hz, p256Neg, rind.spec.nist.neg]
+    simp only [rind.spec.nist.Jacobian.point, ite_eq_right hz, p256Neg, rind.spec.nist.neg, neg_div, Option.some.injEq,
       Prod.mk.injEq, true_and]
     rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ p256_prime.pos), rind.spec.nist.natCast_neg_mod,
       ZMod.natCast_zmod_val]

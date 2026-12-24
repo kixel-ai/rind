@@ -19,7 +19,7 @@ quote() {
     echo '```'
 }
 check() {
-    check_quote Model items source.rs 'const A:' 'fn f('
+    check_quote Model items source.rs 'const A:' 'fn storage_crosses_page('
 }
 reject() {
     if check 2>error || ! grep -Fq "$1" error; then
@@ -30,7 +30,7 @@ reject() {
 }
 
 constant='const A: u8 = 1;'
-function_body='fn f() -> u8 {
+function_body='fn storage_crosses_page() -> u8 {
     A
 }'
 printf '%s\n\n' "$constant" "$function_body" >source.rs
@@ -42,7 +42,18 @@ reject 'quote differs'
 echo 'no quote' >"$model"
 reject 'quote differs'
 
+# A quote with the item separator omitted is stale even when every item line matches.
+printf '```rust\n%s\n%s\n```\n' "$constant" "$function_body" >"$model"
+reject 'quote differs'
+
 # The remaining quote matches even though a requested item disappeared.
 printf '%s\n\n' "$constant" >source.rs
 quote >"$model"
-reject 'missing Rust item: fn f('
+reject 'missing Rust item: fn storage_crosses_page('
+
+# An item whose first line ends with `{}` is that line alone.
+printf '%s\n\n' 'impl Marker for u8 {}' "$function_body" >source.rs
+[[ $(items source.rs 'impl Marker') == 'impl Marker for u8 {}' ]] || {
+    echo "expected an empty impl to end on its own line" >&2
+    exit 1
+}

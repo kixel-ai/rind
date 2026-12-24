@@ -18,7 +18,7 @@ Each routine reads its inputs at the lengths its Rust wrapper asserts, so a
 theorem assumes them, and its `&mut` result keeps its length, as Rust's do. -/
 
 /-- `BIGNUM_KMUL_16_32_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_kmul_16_32.ml#L1805 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_kmul_16_32.ml#L1805 -/
 @[step]
 theorem bignum_kmul_16_32_unchecked_spec (z x y : Slice U64) (t : Std.Array U64 32#usize)
     (hz : z.length = 32) (hx : x.length = 16) (hy : y.length = 16) :
@@ -36,7 +36,7 @@ theorem bignum_kmul_16_32_spec (z x y : Slice U64) (t : Std.Array U64 32#usize)
   step*
 
 /-- `BIGNUM_KMUL_32_64_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_kmul_32_64.ml#L3145 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_kmul_32_64.ml#L3145 -/
 @[step]
 theorem bignum_kmul_32_64_unchecked_spec (z x y : Slice U64) (t : Std.Array U64 96#usize)
     (hz : z.length = 64) (hx : x.length = 32) (hy : y.length = 32) :
@@ -54,7 +54,7 @@ theorem bignum_kmul_32_64_spec (z x y : Slice U64) (t : Std.Array U64 96#usize)
   step*
 
 /-- `BIGNUM_KSQR_16_32_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_ksqr_16_32.ml#L1203 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_ksqr_16_32.ml#L1203 -/
 @[step]
 theorem bignum_ksqr_16_32_unchecked_spec (z x : Slice U64) (t : Std.Array U64 24#usize)
     (hz : z.length = 32) (hx : x.length = 16) :
@@ -72,7 +72,7 @@ theorem bignum_ksqr_16_32_spec (z x : Slice U64) (t : Std.Array U64 24#usize)
   step*
 
 /-- `BIGNUM_KSQR_32_64_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_ksqr_32_64.ml#L2065 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_ksqr_32_64.ml#L2065 -/
 @[step]
 theorem bignum_ksqr_32_64_unchecked_spec (z x : Slice U64) (t : Std.Array U64 72#usize)
     (hz : z.length = 64) (hx : x.length = 32) :
@@ -92,7 +92,7 @@ theorem bignum_ksqr_32_64_spec (z x : Slice U64) (t : Std.Array U64 72#usize)
 /-- `BIGNUM_EMONTREDC_8N_SUBROUTINE_CORRECT`, for `m`'s length as `k`, which
 returns the carry and leaves the quotient in `z`'s low half and the reduced
 value in its high half,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_emontredc_8n.ml#L1937 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_emontredc_8n.ml#L1937 -/
 @[step]
 theorem bignum_emontredc_8n_unchecked_spec (z m : Slice U64) (w : U64) (hz : z.length = 2 * m.length)
     (h8 : m.length % 8 = 0) :
@@ -127,7 +127,7 @@ theorem bignum_emontredc_8n_spec (z m : Slice U64) (w : U64) (hz : z.length = 2 
   step*
 
 /-- `BIGNUM_OPTSUB_SUBROUTINE_CORRECT`, whose borrow the wrapper drops,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_optsub.ml#L209 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_optsub.ml#L209 -/
 @[step]
 theorem bignum_optsub_unchecked_spec (z x y : Slice U64) (p : U64) (hx : x.length = z.length)
     (hy : y.length = z.length) :
@@ -189,7 +189,7 @@ theorem word_recip_spec (a : U64) (ha : 2 ^ 63 ≤ a.val) :
       exact_mod_cast this
 
 /-- `BIGNUM_NEGMODINV_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_negmodinv.ml#L673 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_negmodinv.ml#L673 -/
 @[step]
 theorem bignum_negmodinv_unchecked_spec (z x : Slice U64) (hx : x.length = z.length) :
     low.x86_64.bignum_negmodinv.bignum_negmodinv_unchecked z x ⦃ r =>
@@ -210,7 +210,7 @@ theorem bignum_negmodinv_spec (z x : Slice U64) (hx : x.length = z.length) :
 
 /-- `BIGNUM_MONTIFIER_SUBROUTINE_CORRECT`, for `z`'s length as `k`, with the
 temporary buffer `t` of at least `k` words, which the wrapper asserts,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montifier.ml#L3115 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_montifier.ml#L3115 -/
 @[step]
 theorem bignum_montifier_unchecked_spec (z m t : Slice U64) (hm : m.length = z.length) (ht : z.length ≤ t.length) :
     low.x86_64.bignum_montifier.bignum_montifier_unchecked z m t ⦃ r =>
@@ -235,7 +235,7 @@ theorem bignum_montifier_spec (z m t : Slice U64) (hm : m.length = z.length) (ht
 `r`, whose `inverse_mod n (2^(64p))` is any `i` with `2^(64p)·i ≡ 1 (mod n)`,
 and whose bound on `r` holds for any slice of `u64`, of under `2^60`
 elements, which the theorem's caller establishes,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montredc.ml#L1092 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_montredc.ml#L1092 -/
 @[step]
 theorem bignum_montredc_unchecked_spec (z x m : Slice U64) (p : U64) (hm : m.length = z.length)
     (hp : p.val < 2 ^ 61) (hr : x.length < 2 ^ 61) :
@@ -267,7 +267,7 @@ theorem bignum_montredc_spec (z x m : Slice U64) (p : U64) (hm : m.length = z.le
 
 /-- `BIGNUM_MUL_SUBROUTINE_CORRECT`, for the slices' lengths as `p`, `m`, and
 `n`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul.ml#L477 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mul.ml#L477 -/
 @[step]
 theorem bignum_mul_unchecked_spec (z x y : Slice U64) (_hz : x.length + y.length ≤ z.length) :
     low.x86_64.bignum_mul.bignum_mul_unchecked z x y ⦃ r =>
@@ -305,7 +305,7 @@ theorem bignum_digitsize_spec (x : Slice U64) :
 /-- `BIGNUM_COPY_ROW_FROM_TABLE_SUBROUTINE_CORRECT`, whose bound on `width`
 holds for `z`, a slice of `u64` as long, which the theorem's caller
 establishes,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_copy_row_from_table.ml#L692 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_copy_row_from_table.ml#L692 -/
 @[step]
 theorem bignum_copy_row_from_table_unchecked_spec (z table : Slice U64) (height width idx : U64)
     (hz : z.length = width.val) (ht : table.length = height.val * width.val)

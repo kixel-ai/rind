@@ -3,7 +3,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 module
-public import Rind.X86_64.Symmetric.Funs
+public import Rind.X86_64.CipherBytes
+public import Rind.X86_64.Aes.Funs
 public import Rind.Vale
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale
@@ -34,10 +35,7 @@ the wrappers passing the pointers and counts the procedures name, are trusted.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
-
-/-- A byte array's bytes. -/
-abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
+open rind.x86_64.aes
 
 /-- Vale's `Compute_iv_stdcall`, with a 12-byte nonce and no whole blocks.
 The counter block it writes is the `quad32` in the postcondition.
@@ -159,11 +157,11 @@ procedure Compute_iv_stdcall(
 -/
 @[step]
 axiom counter_block_spec (nonce : Std.Array U8 12#usize) (iv : Std.Array U8 16#usize)
-    (hkeys : Std.Array core.core_arch.x86.__m128i 8#usize) (t : low.x86_64.cpu.HaveAvxMovbeForAesGcm)
-    (hh : hkeysReqsPub hkeys.val (reverseBytesQuad32 (reverseBytesQuad32 hkeys.val[2]!))) :
+    (hkeys : low.x86_64.ghash.Clmul) (t : low.x86_64.cpu.HaveAvxMovbeForAesGcm)
+    (hh : hkeysReqsPub (hkeys.val.map decodeKeyBlock) (reverseBytesQuad32 (reverseBytesQuad32 (hkeys.val.map decodeKeyBlock)[2]!))) :
     low.x86_64.aes_gcm_avx.counter_block nonce iv hkeys t ⦃ j0 =>
       leBytesToQuad32 (bvs j0.val) =
-        computeIvBE (reverseBytesQuad32 hkeys.val[2]!) ((bvs iv.val).take 12) ⦄
+        computeIvBE (reverseBytesQuad32 (hkeys.val.map decodeKeyBlock)[2]!) ((bvs iv.val).take 12) ⦄
 
 /-- What Vale's AEAD procedures require of the buffers rind passes, for an
 algorithm with `nk` key words: the AAD's whole blocks, the message's whole
@@ -181,12 +179,12 @@ structure AeadBuffers (b : low.x86_64.aes_gcm_avx.Buffers) (minSix : Nat) : Prop
 
 /-- The AAD Vale hashes: the whole blocks, then the partial block, cut to the AAD's length. -/
 def authBytes (b : low.x86_64.aes_gcm_avx.Buffers) : List (BitVec 8) :=
-  (bvs (b.aad.val.take b.aad_whole.val) ++ leQuad32ToBytes b.aad_partial).take b.aad.length
+  (bvs (b.aad.val.take b.aad_whole.val) ++ bvs b.aad_partial.val).take b.aad.length
 
 /-- The message Vale reads, or the one it writes: the whole blocks, then the
 partial block, cut to the message's length. -/
 def messageBytes (b : low.x86_64.aes_gcm_avx.Buffers) (len : Nat) : List (BitVec 8) :=
-  (bvs b.blocks.val ++ leQuad32ToBytes b.partial).take len
+  (bvs b.blocks.val ++ bvs b.partial.val).take len
 
 /-- Vale's `Gcm_blocks_stdcall` for `AES_128`.
 The postcondition gives the ciphertext and tag.
@@ -427,9 +425,9 @@ procedure Gcm_blocks_stdcall(
 -/
 @[step]
 axiom gcm128_encrypt_opt_spec (k : low.x86_64.aes.AesKey128) (kw : List (BitVec 32))
-    (hkw : kw.length = nk .AES_128) (hrk : k.round_keys.val = keyToRoundKeys .AES_128 kw)
-    (hkeys : Std.Array core.core_arch.x86.__m128i 8#usize)
-    (hh : hkeysReqsPub hkeys.val (reverseBytesQuad32 (aesEncrypt .AES_128 kw (mkfour 0 0 0 0))))
+    (hkw : kw.length = nk .AES_128) (hrk : (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_128 kw)
+    (hkeys : low.x86_64.ghash.Clmul)
+    (hh : hkeysReqsPub (hkeys.val.map decodeKeyBlock) (reverseBytesQuad32 (aesEncrypt .AES_128 kw (mkfour 0 0 0 0))))
     (iv : List (BitVec 8)) (hiv : 1 ≤ iv.length ∧ 8 * iv.length < 2 ^ 64)
     (b : low.x86_64.aes_gcm_avx.Buffers) (hb : AeadBuffers b 18)
     (hj0 : leBytesToQuad32 (bvs b.iv.val) = computeIvBE (aesEncrypt .AES_128 kw (mkfour 0 0 0 0)) iv)
@@ -678,9 +676,9 @@ procedure Gcm_blocks_stdcall(
 -/
 @[step]
 axiom gcm256_encrypt_opt_spec (k : low.x86_64.aes.AesKey256) (kw : List (BitVec 32))
-    (hkw : kw.length = nk .AES_256) (hrk : k.round_keys.val = keyToRoundKeys .AES_256 kw)
-    (hkeys : Std.Array core.core_arch.x86.__m128i 8#usize)
-    (hh : hkeysReqsPub hkeys.val (reverseBytesQuad32 (aesEncrypt .AES_256 kw (mkfour 0 0 0 0))))
+    (hkw : kw.length = nk .AES_256) (hrk : (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_256 kw)
+    (hkeys : low.x86_64.ghash.Clmul)
+    (hh : hkeysReqsPub (hkeys.val.map decodeKeyBlock) (reverseBytesQuad32 (aesEncrypt .AES_256 kw (mkfour 0 0 0 0))))
     (iv : List (BitVec 8)) (hiv : 1 ≤ iv.length ∧ 8 * iv.length < 2 ^ 64)
     (b : low.x86_64.aes_gcm_avx.Buffers) (hb : AeadBuffers b 18)
     (hj0 : leBytesToQuad32 (bvs b.iv.val) = computeIvBE (aesEncrypt .AES_256 kw (mkfour 0 0 0 0)) iv)
@@ -928,9 +926,9 @@ procedure Gcm_blocks_decrypt_stdcall(
 -/
 @[step]
 axiom gcm128_decrypt_opt_spec (k : low.x86_64.aes.AesKey128) (kw : List (BitVec 32))
-    (hkw : kw.length = nk .AES_128) (hrk : k.round_keys.val = keyToRoundKeys .AES_128 kw)
-    (hkeys : Std.Array core.core_arch.x86.__m128i 8#usize)
-    (hh : hkeysReqsPub hkeys.val (reverseBytesQuad32 (aesEncrypt .AES_128 kw (mkfour 0 0 0 0))))
+    (hkw : kw.length = nk .AES_128) (hrk : (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_128 kw)
+    (hkeys : low.x86_64.ghash.Clmul)
+    (hh : hkeysReqsPub (hkeys.val.map decodeKeyBlock) (reverseBytesQuad32 (aesEncrypt .AES_128 kw (mkfour 0 0 0 0))))
     (iv : List (BitVec 8)) (hiv : 1 ≤ iv.length ∧ 8 * iv.length < 2 ^ 64)
     (b : low.x86_64.aes_gcm_avx.Buffers) (hb : AeadBuffers b 6)
     (hj0 : leBytesToQuad32 (bvs b.iv.val) = computeIvBE (aesEncrypt .AES_128 kw (mkfour 0 0 0 0)) iv)
@@ -1179,9 +1177,9 @@ procedure Gcm_blocks_decrypt_stdcall(
 -/
 @[step]
 axiom gcm256_decrypt_opt_spec (k : low.x86_64.aes.AesKey256) (kw : List (BitVec 32))
-    (hkw : kw.length = nk .AES_256) (hrk : k.round_keys.val = keyToRoundKeys .AES_256 kw)
-    (hkeys : Std.Array core.core_arch.x86.__m128i 8#usize)
-    (hh : hkeysReqsPub hkeys.val (reverseBytesQuad32 (aesEncrypt .AES_256 kw (mkfour 0 0 0 0))))
+    (hkw : kw.length = nk .AES_256) (hrk : (k.round_keys.val.map decodeKeyBlock) = keyToRoundKeys .AES_256 kw)
+    (hkeys : low.x86_64.ghash.Clmul)
+    (hh : hkeysReqsPub (hkeys.val.map decodeKeyBlock) (reverseBytesQuad32 (aesEncrypt .AES_256 kw (mkfour 0 0 0 0))))
     (iv : List (BitVec 8)) (hiv : 1 ≤ iv.length ∧ 8 * iv.length < 2 ^ 64)
     (b : low.x86_64.aes_gcm_avx.Buffers) (hb : AeadBuffers b 6)
     (hj0 : leBytesToQuad32 (bvs b.iv.val) = computeIvBE (aesEncrypt .AES_256 kw (mkfour 0 0 0 0)) iv)

@@ -62,27 +62,18 @@ opaque low.x86_64.cpu.HaveSsse3 : Type
 translate: `Rind.ReuseCache`'s quoted model. -/
 abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
 
-/-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
-functional spec leaves out. -/
-opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
-
 /-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
 /-- `&'static high::agreement::Algorithm`, as `Rind.X86_64.Dispatch` models it:
-which of the five statics, since `high::agreement` builds no other. -/
+which of the four statics, since `high::agreement` builds no other. -/
 inductive high.agreement.Algorithm where
   | X25519
-  | X448
   | ECDH_P256
   | ECDH_P384
   | ECDH_P521
 deriving DecidableEq
-
-/-- The X448 ladder lies outside the translated agreement proofs. -/
-opaque mid.x448.PrivateKey : Type
-opaque high.agreement.X448Curve : Type
 
 /-- A curve's key agreement functions, as `Rind.X86_64.Dispatch` models them:
 nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve
@@ -97,5 +88,9 @@ nothing, since `Hashing::start` builds the only one, of `C`'s own
 /-- The token proving the CPU has AVX-512 F and VL, with what `HaveAvx2`
 proves. -/
 opaque low.x86_64.cpu.HaveAvx512Vl : Type
+
+/-- The token proving the CPU runs pyca/verified-garbage's HMAC-SHA-384 and
+HMAC-SHA-512 key setup. -/
+opaque low.x86_64.cpu.HaveFp16ForVgHmac : Type
 
 end rind.x86_64

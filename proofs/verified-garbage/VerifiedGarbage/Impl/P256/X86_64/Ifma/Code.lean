@@ -84,7 +84,7 @@ def poolLit : List K4 := [
 #guard poolLit = pool
 
 /-- The constants at `r10`, and the values without a register from `5056` of the working space. -/
-def cfg : Cfg := ⟨.r10, poolLit, 5056⟩
+def cfg : Cfg := ⟨.r10, poolLit, 5056, false, none⟩
 
 /-- The pieces of the doubling. -/
 def dblPieces : List (List Instr) := [

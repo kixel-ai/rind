@@ -1,17 +1,22 @@
 name: sanitizers
 
-# Nightly only, never on pull requests: a sanitizer finds what no gating check
-# does, but too slowly to gate a merge. Dispatch it to check a change first.
+# Nightly only, called by nightly.yml, never on pull requests: a sanitizer finds
+# what no gating check does, but too slowly to gate a merge. Dispatch it to
+# check a change first.
 on:
-  schedule:
-    - cron: "0 18 * * *"
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to test; empty tests the run's own.
+        type: string
+        default: ""
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: sanitizers-${{ github.ref }}
+  group: sanitizers-${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -27,6 +32,7 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm]
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     env:
       # Rust's own ASan runtime, not the system's: Ubuntu 24.04's takes no
       # lock across fork, so a forked test child can deadlock in its
@@ -45,6 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Install nightly toolchain
@@ -52,9 +59,7 @@ jobs:
         with:
           toolchain: nightly
 
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
-        with:
-          tool: cargo-nextest@0.9.149
+      - uses: ./.github/actions/nextest
 
       # The explicit target keeps the -Zsanitizer setting out of build
       # scripts and proc macros. It also keeps build scripts' library
@@ -67,7 +72,7 @@ jobs:
       # The fallback paths each slower CPU runs, the Rust ones among them
       # instrumented.
       - name: Tests on each denied CPU tier
-        run: sh/cpu-tiers.sh cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" -p rind --lib
+        run: sh/cpu-tiers.sh cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" -p rind -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'
 
   # ThreadSanitizer: data races between threads, which needs the standard
   # library built with it. Miri checks the portable backend's races; this
@@ -76,12 +81,14 @@ jobs:
   # start no thread.
   tsan:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       RUSTFLAGS: -Zsanitizer=thread
       CARGO_UNSTABLE_BUILD_STD: std panic_abort
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Install nightly toolchain
@@ -90,9 +97,7 @@ jobs:
           toolchain: nightly
           components: rust-src
 
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
-        with:
-          tool: cargo-nextest@0.9.149
+      - uses: ./.github/actions/nextest
 
       - name: Tests
-        run: cargo nextest run --release --target="$(rustc --print host-tuple)" -p rind --lib
+        run: cargo nextest run --release --target="$(rustc --print host-tuple)" -p rind -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'

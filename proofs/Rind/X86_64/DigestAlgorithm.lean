@@ -23,7 +23,7 @@ pub struct Algorithm {
     // The only paths to the hash's code, so a binary links only the hashes
     // whose algorithms it names.
     hash: fn(&[u8]) -> Digest,
-    start: fn(&mut State, &[u8]),
+    start: fn(&[u8]) -> Active,
 }
 
 impl Algorithm {
@@ -135,12 +135,6 @@ impl Digest {
     /// Constant-time equality, `other` may not be truncated.
     pub(crate) fn ct_equal(&self, other: &[u8]) -> bool {
         ct::into_public(ct_equal(self.as_ref(), other))
-    }
-
-    /// Whether a signature takes this digest: SHA-256, SHA-384, or SHA-512,
-    /// as signatures over a message take.
-    pub(crate) fn signs(&self) -> bool {
-        matches!(self.algorithm.id, Id::Sha256 | Id::Sha384 | Id::Sha512)
     }
 }
 

@@ -1,20 +1,13 @@
 module
 public import Aeneas
 public import Rind.Hide
-public import Rind.CoreLittleEndian
-public import Rind.Xmd.Model
-public import Rind.SumPasses
 public import Rind.Aarch64.DerLink
-public import Rind.Aarch64.Neon
-public import Rind.Aarch64.PointSelectModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the aarch64 translation leaves opaque, beside those
-`Rind.Aarch64.PointSelectModel`, `Rind.Aarch64.AesGcmModel`,
-`Rind.Aarch64.ChaCha20NeonModel`, and `Rind.Aarch64.Sha256x4Model` model.
+The rind functions the aarch64 translation leaves opaque.
 No proof assumes anything about them beyond the axioms
 `Rind.Aarch64.Axioms` lists for each theorem and what each theorem takes
 as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
@@ -22,6 +15,36 @@ as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
 -/
 
 namespace rind.aarch64
+
+/-- s2n-bignum's `bignum_copy_row_from_table`, transliterated to inline
+assembly, which `Rind.Aarch64.Generated.S2nRsa` states. RSA's gather and
+P-384's comb lookup both call it. -/
+opaque low.aarch64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
+
+/-- P-521's comb row select, which calls a naked NEON routine.
+`Rind.Aarch64.Aapcs64` describes the call. -/
+opaque low.aarch64.bignum_point_select.bignum_aff_point_select_p521
+    (z : Std.Array Std.U64 18#usize) (table : Slice Std.U64) (index : Std.U8) :
+    Result (Std.Array Std.U64 18#usize)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p521.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p384.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p256.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block that hands the compiler back its operand unseen, so the
@@ -33,41 +56,6 @@ def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
 identity. -/
 def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
   ok x
-
-/-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
-three digest implementations write into a 64-byte buffer and return its prefix. -/
-def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
-  blockSize := B.val
-  digestSize := L.val
-  new := inst.new
-  update := fun c b =>
-    let bytes := b.map (@UScalar.mk UScalarTy.U8)
-    if h : bytes.length ≤ Usize.max then inst.update c (Slice.from bytes h) else fail .panic
-  finish := fun c => do
-    let buf ← inst.finish_into c (Array.repeat 64#usize 0#u8)
-    ok ((buf.val.take L.val).map (·.bv))
-
-def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xmd C)
-    (msg : Slice (Slice U8)) (dst out : Slice U8) :
-    Result ((core.result.Result Unit error.Error) × Slice U8) := do
-  let b ← inst.BLOCK
-  let l ← inst.OUTPUT
-  let result ← rind.xmd.expandMessageXmd (xmdTraitOps inst b l)
-    (msg.val.map (fun part => part.val.map (·.bv))) (dst.val.map (·.bv)) (out.val.map (·.bv))
-  match result with
-  | .wrongLength _ => ok (.Err .WrongLength, out)
-  | .written bytes =>
-    let dst := bytes.map (@UScalar.mk UScalarTy.U8)
-    if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
-
-
-/-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
-caller's iterator and the translated `SumPass` instance. -/
-def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
-    (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
-  rind.publicSum.Ops.sumPasses
-    { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
-      few := SumPassInst.few, pass := SumPassInst.pass } terms
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -249,18 +237,6 @@ opaque low.aarch64.bignum_madd_n25519.bignum_madd_n25519
   Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
 
-opaque low.aarch64.bignum_add_p25519.bignum_add_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.aarch64.bignum_sub_p25519.bignum_sub_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.aarch64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
-
 opaque low.aarch64.bignum_mod_n25519.bignum_mod_n25519
   : Array Std.U64 4#usize → Slice Std.U64 → Result (Array Std.U64 4#usize)
 
@@ -295,9 +271,9 @@ opaque low.aarch64.edwards25519_pdouble.edwards25519_pdouble
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
 
-/-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
-31P, the signing key's of its encoded public key, and ML-DSA's verifying
-key's of its expansion: `Rind.ReuseCache`'s quoted model. -/
+/-! `Rind.ReuseCache` models the four slices of an ECDSA verification
+key, the encoded public key of a signing key and the expansion of an
+ML-DSA verification key. The model quotes the Rust source. -/
 
 abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
     (coredefaultDefaultInst : core.default.Default T) :=
@@ -363,16 +339,25 @@ opaque low.aarch64.cpu.HaveSha3.Insts.CoreCloneClone.clone
 
 opaque low.aarch64.cpu.HaveCryptoExt.check : Result (Option low.aarch64.cpu.HaveCryptoExt)
 
-/-! SHA-1's block function, whose contract `Rind.Aarch64.ShaBlocks` states as a
-hypothesis. It picks between aws-lc's routines by the CPU through raw
-pointers, which Aeneas cannot translate. -/
+/-! aws-lc's SHA-1 routines, behind their Rust wrappers. `Rind.Aarch64.Sha1Sail`
+proves both contracts on Arm's Sail model through `aapcs64_call.sha1`. -/
 
-opaque low.aarch64.sha1.sha1_compress_blocks
+opaque low.aarch64.sha1.compress_hw
+  :
+  low.aarch64.cpu.HaveCryptoExt → Array Std.U32 5#usize → Slice Std.U8 → Result
+    (Array Std.U32 5#usize)
+
+opaque low.aarch64.sha1.compress_nohw
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
 /-! aws-lc's SHA-256 routines, behind their Rust wrappers. `Rind.Aarch64.Sha256Hw`
-proves the first's contract from the axiom `Rind.Aarch64.Generated.Sha256Hw`,
-which `admin/prove lean` generates from rind's Lean proof of the routine. -/
+proves both contracts from the wrapper axioms that `admin/prove lean`
+generates from rind's assembly proofs. -/
+
+opaque low.aarch64.sha256x8.compress_x4 :
+  low.aarch64.cpu.HaveCryptoExt → Array (Array Std.U32 8#usize) 4#usize →
+    Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+    Result (Array (Array Std.U32 8#usize) 4#usize)
 
 opaque low.aarch64.sha256.compress_hw
   :
@@ -383,7 +368,7 @@ opaque low.aarch64.sha256.compress_nohw
   : Array Std.U32 8#usize → Slice Std.U8 → Result (Array Std.U32 8#usize)
 
 /-! aws-lc's `bn_mul_mont`, behind its Rust wrapper, whose contract
-`Rind.Aarch64.RsaMont` states as rind's HOL Light proof's theorem. -/
+`Rind.Aarch64.RsaMont` derives from the Lean dispatch proof. -/
 
 opaque low.aarch64.mont.mul_mont
   :

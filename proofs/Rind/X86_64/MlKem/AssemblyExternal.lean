@@ -73,10 +73,7 @@ opaque low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime_unchecked
   : low.generic.mlkem.MlkemPoly → Slice Std.U8 → Array I8 4096#usize →
     Result (Std.U64 × low.generic.mlkem.MlkemPoly)
 
-/-- The check for what the eight-way ML-KEM sampler needs. -/
-opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
-
-/-! The eight-way ML-KEM sampler's load and stores, which go through raw
+/-! The eight-way ML-KEM sampler's load and store, which go through raw
 pointers, modelled by hand. `admin/prove` fails unless this quote is still
 that Rust:
 
@@ -84,13 +81,6 @@ that Rust:
 fn load(bytes: &[u8; 64]) -> __m512i {
     // SAFETY: `bytes` is 64 bytes, exactly the width of one `__m512i`.
     unsafe { _mm512_loadu_si512(bytes.as_ptr().cast()) }
-}
-
-fn store(v: __m512i) -> [u64; 8] {
-    let mut r = [0u64; 8];
-    // SAFETY: `r` is 8 * 8 = 64 bytes, exactly the width of one `__m512i`.
-    unsafe { _mm512_storeu_si512(r.as_mut_ptr().cast(), v) };
-    r
 }
 
 fn store_low(out: &mut [i16], v: __m512i) {
@@ -105,20 +95,14 @@ fn store_low(out: &mut [i16], v: __m512i) {
 
 ```
 
-An unaligned load reads 64 bytes into a vector, byte 0 lowest, and an
-unaligned store writes a vector's elements in order, element 0 first; the
-masked one writes the elements whose bits of its mask are set: the first
-`out.len()`, up to 32. -/
+An unaligned load reads 64 bytes into a vector, byte 0 lowest, and the masked
+store writes a vector's elements in order, element 0 first, whose bits of its
+mask are set: the first `out.len()`, up to 32. -/
 
 /-- `load`: the vector of `bytes`, byte 0 lowest. -/
 def low.x86_64.mlkem_sample_poly_ntt_8x.load (bytes : Array Std.U8 64#usize) :
     Result core.core_arch.x86.__m512i :=
   ok (rind.simd.ofBytes64 fun i => (bytes.val[i]!).bv)
-
-/-- `store`: `v`'s eight 64-bit elements. -/
-def low.x86_64.mlkem_sample_poly_ntt_8x.store (v : core.core_arch.x86.__m512i) :
-    Result (Array Std.U64 8#usize) :=
-  ok (Array.make 8#usize ((List.range 8).map fun k => ⟨rind.simd.lane64x8 v k⟩) (by simp))
 
 /-- `store_low`: `out`'s first 32 elements replaced by `v`'s 16-bit elements. -/
 def low.x86_64.mlkem_sample_poly_ntt_8x.store_low (out : Slice Std.I16)
@@ -127,12 +111,7 @@ def low.x86_64.mlkem_sample_poly_ntt_8x.store_low (out : Slice Std.I16)
     rw [List.length_mapIdx]; exact out.property))
 
 /-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
-whose contracts `Rind.X86_64.VgMlKem` states, and the checks for the CPU
-features they need. -/
-
-opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
-
-opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
+whose contracts `Rind.X86_64.VgMlKem` states. -/
 
 opaque low.x86_64.mlkem768_vg.Encaps.check_ek
   : low.x86_64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Result Bool
@@ -173,5 +152,23 @@ def low.mlkem_keygen_interleaves : Result Bool := do
     let b ← low.x86_64.cpu.HaveAvx512Vl.check
     ok b.isNone
   else ok false
+
+/-- Whether x86_64 runs the eight-way AVX-512 Keccak-f permutation, a check
+of the CPU that reads no input, modelled by hand, since the translation
+leaves `crate::low` opaque. `admin/prove` fails unless this quote is still
+that Rust:
+
+```rust
+pub(crate) fn mlkem_sample_8x_keccak() -> bool {
+    use x86_64::cpu::HaveAvx512Vl;
+
+    HaveAvx512Vl::check().is_some()
+}
+
+```
+-/
+def low.mlkem_sample_8x_keccak : Result Bool := do
+  let a ← low.x86_64.cpu.HaveAvx512Vl.check
+  ok a.isSome
 
 end rind.x86_64

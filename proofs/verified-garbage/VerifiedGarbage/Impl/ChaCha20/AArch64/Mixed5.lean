@@ -50,9 +50,12 @@ def roundOps : List Neon4.Op := Neon4.quarters Neon4.cols ++ Neon4.quarters Neon
 
 def parallelRound (sve : Bool := false) : Prog isa := scheduled sve roundOps
 
-def rounds (sve : Bool := false) : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (rounds sve n) (parallelRound sve)
+/-- The ten double rounds, counted in `x1`, which is then set back to the
+destination (`x26`). -/
+def rounds (sve : Bool := false) : Prog isa :=
+  .seq (.block [.movz .x .x1 10 0])
+    (.seq (.loop (.seq (parallelRound sve) (.block [.subImm .x .x1 .x1 1])) (.nonzero .x .x1))
+      (.block [.addImm .x .x1 .x26 0]))
 
 def restoreArgs : List Instr :=
   [.addImm .x .x1 .x26 0, .addImm .x .x2 .x19 0, .addImm .x .x3 .x20 0]
@@ -77,7 +80,7 @@ def last : Prog isa := .seq (.block [.addImm .x .x1 .x1 256])
 
 /-- One chunk of five blocks; its vector rounds use SVE2 if `sve`. -/
 def chunk (sve : Bool := false) : Prog isa :=
-  .seq prepare (.seq (rounds sve 10) (.seq spill (.seq finish last)))
+  .seq prepare (.seq (rounds sve) (.seq spill (.seq finish last)))
 
 def next : List Instr := counter 5 ++
   ([.addImm .x .x1 .x1 320, .subImm .x .x2 .x2 320] : List Instr) ++ check

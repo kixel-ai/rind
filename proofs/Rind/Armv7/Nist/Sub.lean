@@ -16,14 +16,6 @@ theorem eval256_lt (x : Limbs) : eval256 x < 2 ^ 256 := by
       exact d.hBounds)
   simpa [eval256] using h
 
-theorem extend_set (x : List U32) (i : Nat) (v : U32) (h : i < x.length) :
-    limbPrefix (x.set i v) (i + 1) = limbPrefix x i + (2 ^ 32) ^ i * v.val := by
-  unfold limbPrefix
-  rw [List.take_add_one, List.getElem?_set_self (by simpa using h), Option.toList_some,
-    List.take_set_of_le (by omega)]
-  rw [List.map_append, Nat.ofDigits_append, List.length_map, List.length_take, Nat.min_eq_left h.le]
-  simp
-
 private theorem sub_loop_spec (x y : Limbs) :
     p256.sub_loop { start := 0#usize, «end» := 8#usize } x y
       (Array.repeat 8#usize 0#u32) 0#u32 ⦃ r =>
@@ -79,14 +71,6 @@ theorem sub_spec (x y : Limbs) :
     WP.spec_ok, UScalar.cast_val_eq, UScalarTy.numBits]
   omega
 
-theorem opaque_u8 (b : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque b = ok b := by
-  simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  have h : b.val < 2 ^ 8 := b.hBounds
-  simp only [UScalar.cast_val_eq, UScalarTy.numBits]
-  omega
-
 /-- A single subtraction suffices below twice the modulus. The input may
 occupy one extra bit. That bit cancels a borrow from the low eight words. -/
 private theorem finish (x m d : Limbs) (b : U8) (t : Nat)
@@ -112,16 +96,6 @@ theorem reduce_spec (x m : Limbs) (h : eval256 x < 2 * eval256 m) :
   step with select_words_spec b d x hb as ⟨r, hr⟩
   rw [hr]
   simpa using finish x m d b 0 (by simpa using h) hb hd
-
-private theorem final_flag (b : U8) (t : U32) (hb : b.val ≤ 1) (ht : t.val ≤ 1) :
-    (b &&& ~~~(UScalar.cast .U8 t)).val = if b.val = 0 ∨ t.val = 1 then 0 else 1 := by
-  have eb : b = 0#u8 ∨ b = 1#u8 := by
-    rcases (show b.val = 0 ∨ b.val = 1 by omega) with h | h <;>
-      first | left; exact UScalar.eq_of_val_eq h | right; exact UScalar.eq_of_val_eq h
-  have et : t = 0#u32 ∨ t = 1#u32 := by
-    rcases (show t.val = 0 ∨ t.val = 1 by omega) with h | h <;>
-      first | left; exact UScalar.eq_of_val_eq h | right; exact UScalar.eq_of_val_eq h
-  rcases eb with rfl | rfl <;> rcases et with rfl | rfl <;> decide
 
 @[step]
 theorem subtract_if_above_spec (x : Limbs) (t : U32) (m : Limbs)

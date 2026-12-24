@@ -9,19 +9,10 @@ the public P-256 proofs. No curve membership assumption is needed. -/
 
 namespace rind.armv7.nist.XYZ
 
-def point (p : XYZ) : P256Point :=
-  if p.z = 0 then none else some ((p.x / p.z ^ 2).val, (p.y / p.z ^ 3).val)
+open rind.spec.nist.Jacobian (point scale finite sum_point)
 
 theorem point_eq (p : XYZ) : p256OfJacobian p.x.val p.y.val p.z.val = p.point := by
   simp only [p256OfJacobian, point, ZMod.val_eq_zero, ZMod.natCast_zmod_val, div_eq_mul_inv]
-
-private theorem finite (x y z : F) (hz : z ≠ 0) :
-    point ⟨x * z ^ 2, y * z ^ 3, z⟩ = some (x.val, y.val) := by
-  simp [point, hz]
-
-private theorem scale (p : XYZ) (hz : p.z ≠ 0) :
-    ∃ x y, p = ⟨x * p.z ^ 2, y * p.z ^ 3, p.z⟩ :=
-  ⟨p.x / p.z ^ 2, p.y / p.z ^ 3, by simp [hz]⟩
 
 private theorem twice (x y z : F) (hz : z ≠ 0) :
     point (double ⟨x * z ^ 2, y * z ^ 3, z⟩) =
@@ -41,31 +32,9 @@ theorem double_point (p : XYZ) : p.double.point = p256Add p.point p.point := by
   rw [h, finite x y _ hz]
   exact twice _ _ _ hz
 
-/-- Both additions first move to a common denominator z. Equal X with
-unequal Y gives the point at infinity, so no inverse of zero is required. -/
-private theorem sum_point (x y u v z : F) (hz : z ≠ 0)
-    (hne : some (x.val, y.val) ≠ (some (u.val, v.val) : P256Point)) :
-    (sum (x * z ^ 2) (u * z ^ 2) (y * z ^ 3) (v * z ^ 3) z).point =
-      p256Add (some (x.val, y.val)) (some (u.val, v.val)) := by
-  rw [p256Add, rind.spec.nist.add_val]
-  by_cases hx : x = u
-  · subst u
-    have hy : y ≠ v := by intro he; exact hne (by rw [he])
-    simp [sum, point, rind.spec.nist.addF, hy]
-  have h : u - x ≠ 0 := sub_ne_zero.mpr (Ne.symm hx)
-  have h' : (u - x) * z ^ 2 * z ≠ 0 := by exact mul_ne_zero (mul_ne_zero h (pow_ne_zero _ hz)) hz
-  simp only [sum, point, rind.spec.nist.addF, hx, ← sub_mul, ite_eq_right h', ↓reduceIte]
-  congr 3 <;> field_simp <;> ring
-
-theorem mix_point (p : XYZ) (u v : F) (hne : p.point ≠ some (u.val, v.val)) :
-    (p.mix u v).point = p256Add p.point (some (u.val, v.val)) := by
-  by_cases hz : p.z = 0
-  · simp [point, mix, hz, p256Add, rind.spec.nist.add]
-  obtain ⟨x, y, h⟩ := scale p hz
-  rw [h, finite x y _ hz] at hne ⊢
-  simp only [mix, ite_eq_right hz]
-  rw [mul_comm (p.z ^ 2) u, show p.z ^ 2 * (p.z * v) = v * p.z ^ 3 by ring]
-  exact sum_point _ _ _ _ _ hz hne
+theorem mix_point (a : XYZ) (u v : F) (hne : a.point ≠ some (u.val, v.val)) :
+    (a.mix u v).point = p256Add a.point (some (u.val, v.val)) :=
+  rind.spec.nist.Jacobian.mix_point a u v hne
 
 theorem add_point (p q : XYZ) (hne : p.point = q.point → q.point = none) :
     (p.add q).point = p256Add p.point q.point := by

@@ -167,6 +167,21 @@ theorem chunksRest_length {α : Type} (k : Nat) (l : List α) : (chunksRest k l)
   have := Nat.div_add_mod l.length k
   omega
 
+theorem flatten_chunksOf_rest {α : Type} (k : Nat) (hk : 0 < k) (l : List α) :
+    (chunksOf k l).flatten ++ chunksRest k l = l := by
+  induction h : l.length using Nat.strong_induction_on generalizing l with
+  | _ n ih =>
+    by_cases hl : l.length < k
+    · simp [chunksOf_of_lt hl, chunksRest_of_lt hl]
+    · rw [chunksOf_cons hk (by omega), chunksRest_cons hk (by omega), List.flatten_cons, List.append_assoc,
+        ih (l.drop k).length (by simp; omega) (l.drop k) rfl, List.take_append_drop]
+
+theorem flatten_chunksUpTo {α : Type} (k : Nat) (hk : 0 < k) (l : List α) :
+    (chunksUpTo k l).flatten = l := by
+  rw [chunksUpTo, List.flatten_append]
+  have h := flatten_chunksOf_rest k hk l
+  split <;> simp_all
+
 theorem chunksOf_length_mem {α : Type} {k : Nat} {l c : List α} (h : c ∈ chunksOf k l) :
     c.length = k := by
   simp only [chunksOf, List.mem_map, List.mem_range] at h
@@ -443,7 +458,7 @@ theorem leBytesToSeqQuad32_eq (b : List (BitVec 8)) :
     have hword : ∀ k, k < b.length / 4 → ∀ m, m < 4 →
         wbyte (seqNat8ToSeqNat32LE b)[k]! m = b[4 * k + m]! := by
       intro k hk m hm
-      rw [seqNat8ToSeqNat32LE, getElem!_range_map _ hk, wbyte, byte_word _ hm, getElem!_take_drop _ _ _ _ hm]
+      rw [seqNat8ToSeqNat32LE, exec.packLE_eq, getElem!_range_map _ hk, wbyte, byte_word _ hm, getElem!_take_drop _ _ _ _ hm]
     have hk : ∀ j, j < 4 → n * 4 + j < b.length / 4 := fun j hj => by
       have : n * 16 + 16 ≤ b.length := by
         have := Nat.mul_le_of_le_div 16 (n + 1) b.length (by omega); linarith

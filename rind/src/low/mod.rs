@@ -1,9 +1,9 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-/// Calls an `extern` assembly routine, through `abi`'s trampoline in tests,
+/// Calls an `extern` assembly routine, through `abi`'s trampoline in ABI checks,
 /// which checks it preserves what its ABI says it must.
-#[cfg(test)]
+#[cfg(all(rind_abi_check, rind_std))]
 #[cfg(any(
     rind_backend = "x86_64",
     rind_backend = "aarch64",
@@ -16,7 +16,7 @@ macro_rules! asm_call {
 }
 
 #[cfg(all(
-    not(test),
+    not(all(rind_abi_check, rind_std)),
     any(
         rind_backend = "x86_64",
         rind_backend = "aarch64",
@@ -33,7 +33,7 @@ macro_rules! asm_call {
 /// sixteen and the eight working variables rotated one place from the round
 /// before, so they rename instead of moving. The portable SHA-256 and
 /// SHA-512 bodies use it.
-#[cfg(any(test, all(rind_backend = "portable", not(rind_sha256_iram))))]
+#[cfg(any(test, rind_backend = "portable"))]
 macro_rules! sixteen {
     ($round:ident, $a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident) => {
         $round!(0, $a, $b, $c, $d, $e, $f, $g, $h);
@@ -63,6 +63,14 @@ pub(crate) mod ct;
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_binsec;
+#[cfg(test)]
+#[cfg(any(
+    rind_backend = "arm",
+    rind_backend = "aarch64",
+    rind_backend = "portable"
+))]
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub(crate) mod ct_qemu;
 
 #[cfg(rind_vartime_planted)]
 mod vartime_planted;
@@ -169,10 +177,10 @@ mod generic {
         test
     ))]
     pub(crate) mod mul16;
-    // x86_64's and aarch64's separate-pass Poly1305, which sealing in
-    // pieces runs (aarch64 seals whole messages in aws-lc's one-pass
-    // ChaCha20-Poly1305, whose tests check it against this), and the 64-bit
-    // portable backend's. Every backend's tests check `poly1305_32`.
+    // x86_64's separate-pass Poly1305 (for CPUs without SSE4.1 or AVX2),
+    // the 64-bit backends' streaming Poly1305, and the 64-bit portable
+    // backend's.
+    // Every backend's tests check `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
         rind_backend = "aarch64",
@@ -195,32 +203,28 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305_32;
+    // `ReuseCache` keeps a value by compare-and-swap on a 32-bit word, and
+    // where the target has none, keeps nothing.
+    #[cfg(target_has_atomic = "32")]
     pub(super) mod reuse_cache;
+    #[cfg(any(not(target_has_atomic = "32"), test))]
+    pub(super) mod reuse_none;
     // One SplitMix64, for the tests that need a reproducible stream.
     #[cfg(test)]
     pub(crate) mod splitmix;
     #[cfg(rind_lazy_der)]
     pub(super) mod wait_once;
-    // The portable backend's SHA-1 and SHA-256 (but ESP-IDF Xtensa's
-    // SHA-256, in `portable::sha`), and both in armv7 and x86_64 tests to
-    // check the assembly against.
-    #[cfg(any(
-        rind_backend = "portable",
-        all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
-    ))]
+    // The portable SHA compressors also serve as assembly test oracles.
+    #[cfg(any(rind_backend = "portable", test))]
     pub(super) mod sha1;
     #[cfg(any(
-        all(rind_backend = "portable", not(rind_sha256_iram)),
+        rind_backend = "portable",
         all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
     ))]
     pub(super) mod sha256;
-    // FIPS 180-4 §4.2.2, one copy. The ESP-IDF Xtensa compressor and the
-    // portable one above both read it, as do aarch64's interleaved SLH-DSA
-    // lanes. Other aarch64 builds compile no reader, so the table stays out
-    // there: clippy denies an unused static.
+    // Only builds with the generic compressor need the FIPS 180-4 §4.2.2 table.
     #[cfg(any(
         rind_backend = "portable",
-        all(feature = "slh-dsa", rind_backend = "aarch64"),
         all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
     ))]
     pub(super) mod sha256_k;
@@ -248,6 +252,9 @@ mod generic {
         test
     ))]
     pub(super) mod sha512_rolled;
+    // pyca/verified-garbage's constant tables shared by x86_64 and aarch64.
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    pub(crate) mod vg;
     pub(super) mod zeroise;
 }
 
@@ -316,17 +323,16 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
 }
 
 // Intel's MXCSR mitigation, where the instructions it covers exist: on x86
-// and x86_64 targets with SSE2, outside Miri, which runs no assembly.
+// and x86_64 targets with SSE2, outside Miri and Kani, which run no assembly.
 #[cfg_attr(
     not(all(
         any(target_arch = "x86_64", target_arch = "x86"),
         target_feature = "sse2",
-        not(miri)
+        not(any(miri, kani))
     )),
     path = "mcdt_none.rs"
 )]
 mod mcdt;
-pub(crate) mod p448;
 mod posint;
 
 pub(crate) use entry::Entry;
@@ -337,8 +343,6 @@ pub(crate) use generic::blockwise::{Blockwise, UpdateBlocks, pad, sha256_digest,
 pub(crate) use generic::chacha20::{chacha20_block, hchacha20};
 pub(crate) use generic::ct_copy::{ct_copy, ct_select_i16};
 pub(crate) use generic::ct_equal::{ct_equal, ct_equal_word};
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) use generic::edwards25519_msm::edwards25519_sum;
 #[cfg(test)]
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use generic::ghash::gcm_model;
@@ -348,13 +352,14 @@ pub(crate) use generic::keccak4x::{
 };
 pub(crate) use generic::md5::md5_compress_blocks;
 pub(crate) use generic::naf::public_naf;
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) use generic::poly1305;
+#[cfg(target_has_atomic = "32")]
 pub(crate) use generic::reuse_cache::ReuseCache;
+#[cfg(not(target_has_atomic = "32"))]
+pub(crate) use generic::reuse_none::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
 pub(crate) use generic::zeroise::{
-    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroise, zeroise_value,
+    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroable, zeroise, zeroise_value,
 };
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
@@ -367,12 +372,11 @@ pub(crate) use posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 mod tests;
 
 #[cfg(test)]
-#[cfg(any(
-    rind_backend = "x86_64",
-    rind_backend = "aarch64",
-    rind_backend = "arm"
-))]
+#[cfg(not(rind_backend = "portable"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
+mod abi_inventory;
+
+#[cfg(all(rind_abi_check, rind_std, not(rind_backend = "portable")))]
 pub(crate) mod abi;
 
 // A bounds test, not a constant-time one: valgrind does not fault guard
@@ -421,9 +425,9 @@ pub(crate) use generic::{
         p384_montjmixadd,
     },
     limbs::p521::{
-        Naf as P521Naf, bignum_add_p521, bignum_aff_point_select_p521, bignum_inv_p521,
+        PublicSum as P521PublicSum, bignum_add_p521, bignum_aff_point_select_p521, bignum_inv_p521,
         bignum_mod_n521, bignum_mul_p521, bignum_neg_p521, bignum_sqr_p521, p521_jadd,
-        p521_jdouble, p521_jmixadd, p521_jscalarmul, p521_public_twin_multiply,
+        p521_jdouble, p521_jmixadd, p521_jscalarmul,
     },
     limbs::safegcd::bignum_coprime,
     mlkem::{
@@ -452,12 +456,28 @@ mod arm;
 #[cfg(rind_backend = "x86_64")]
 mod x86_64;
 
-/// The four-way AVX2 sampler can share a lane with keygen's noise or public-key hash.
+/// The four-way Keccak sampler can share a lane with keygen's noise or public-key hash.
 #[cfg(rind_backend = "x86_64")]
 pub(crate) fn mlkem_keygen_interleaves() -> bool {
     use x86_64::cpu::{HaveAvx2, HaveAvx512Vl};
 
     HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
+}
+
+/// Both Apple's two SHA3 pairs and the scalar/SHA3-NEON hybrid can fill the fourth lane.
+#[cfg(rind_backend = "aarch64")]
+pub(crate) fn mlkem_keygen_interleaves() -> bool {
+    use aarch64::cpu::HaveSha3;
+
+    HaveSha3::check().is_some()
+}
+
+/// Whether x86_64 runs the eight-way AVX-512 Keccak-f permutation.
+#[cfg(rind_backend = "x86_64")]
+pub(crate) fn mlkem_sample_8x_keccak() -> bool {
+    use x86_64::cpu::HaveAvx512Vl;
+
+    HaveAvx512Vl::check().is_some()
 }
 
 cfg_if::cfg_if! {
@@ -466,6 +486,7 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::argon2::Argon2Kernel;
         pub(crate) use x86_64::chacha20;
         pub(crate) use x86_64::chacha20poly1305;
+        pub(crate) use x86_64::poly1305;
         pub(crate) use x86_64::aes::{AesDecKey, AesKey};
         pub(crate) use x86_64::aes_cbc;
         pub(crate) use x86_64::aes_ctr;
@@ -477,7 +498,6 @@ cfg_if::cfg_if! {
         #[cfg(all(test, feature = "ml-dsa"))]
         pub(crate) use x86_64::cpu::HaveAvx512Vl;
         pub(crate) use x86_64::bignum_add::bignum_add;
-        pub(crate) use x86_64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use x86_64::bignum_add_p256::bignum_add_p256;
         pub(crate) use x86_64::bignum_add_p384::bignum_add_p384;
         pub(crate) use x86_64::bignum_add_p521::bignum_add_p521;
@@ -496,7 +516,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::bignum_digitsize::bignum_digitsize;
         pub(crate) use x86_64::bignum_eq::bignum_eq;
         pub(crate) use x86_64::bignum_inv_p256::bignum_inv_p256;
-        pub(crate) use x86_64::adx_mux::bignum_invsqrt_p25519;
         pub(crate) use x86_64::bignum_inv_p384::bignum_inv_p384;
         pub(crate) use x86_64::bignum_inv_p521::bignum_inv_p521;
         pub(crate) use x86_64::adx_mux::bignum_madd_n25519;
@@ -525,9 +544,7 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::bignum_negmodinv::bignum_negmodinv;
         pub(crate) use x86_64::bignum_optsub::bignum_optsub;
         pub(crate) use x86_64::word_recip::word_recip;
-        pub(crate) use x86_64::adx_mux::bignum_sqr_p25519;
         pub(crate) use x86_64::adx_mux::bignum_sqr_p521;
-        pub(crate) use x86_64::bignum_sub_p25519::bignum_sub_p25519;
         pub(crate) use x86_64::adx_mux::bignum_tomont_p256;
         pub(crate) use x86_64::adx_mux::bignum_tomont_p384;
         pub(crate) use x86_64::adx_mux::curve25519_x25519;
@@ -540,9 +557,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::adx_mux::edwards25519_pdouble;
         pub(crate) use x86_64::adx_mux::edwards25519_scalarmulbase;
         pub(crate) use x86_64::adx_mux::edwards25519_msm;
-        pub(crate) use x86_64::adx_mux::edwards25519_mul_avx2;
-        #[cfg(test)]
-        pub(crate) use x86_64::adx_mux::edwards25519_mul_avx2_any;
         pub(crate) use x86_64::ghash;
         #[cfg(feature = "ml-dsa")]
         pub(crate) use x86_64::mldsa::{
@@ -579,7 +593,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::mont::{mont_mul, mont_sqr};
         pub(crate) use x86_64::mont_exp::mont_exp;
         pub(crate) use x86_64::rsaz::Rsaz;
-        pub(crate) use x86_64::rsaz_avx512::{Operands, RsazAvx512};
         pub(crate) use x86_64::rsa_ifma::{IfmaCrt, RsaIfma};
         pub(crate) use x86_64::mlkem_sample_poly_ntt_8x::mlkem_sample_poly_ntt_8x;
 
@@ -614,12 +627,9 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::aes_ctr;
         pub(crate) use aarch64::cpu::HaveCryptoExt;
         #[cfg(test)]
-        pub(crate) use aarch64::ct_qemu;
-        #[cfg(test)]
         pub(crate) use aarch64::cpu::force_vg_contracts;
         pub(crate) use aarch64::aes_gcm;
         pub(crate) use aarch64::bignum_add::bignum_add;
-        pub(crate) use aarch64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use aarch64::bignum_add_p256::bignum_add_p256;
         pub(crate) use aarch64::bignum_add_p384::bignum_add_p384;
         pub(crate) use aarch64::bignum_add_p521::bignum_add_p521;
@@ -637,7 +647,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::bignum_inv_p256::bignum_inv_p256;
         pub(crate) use aarch64::bignum_inv_p384::bignum_inv_p384;
         pub(crate) use aarch64::bignum_inv_p521::bignum_inv_p521;
-        pub(crate) use aarch64::bignum_invsqrt_p25519::bignum_invsqrt_p25519;
         pub(crate) use aarch64::bignum_madd_n25519::bignum_madd_n25519;
         pub(crate) use aarch64::bignum_mod_n25519::bignum_mod_n25519;
         pub(crate) use aarch64::bignum_mod_n256::bignum_mod_n256;
@@ -664,9 +673,7 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::bignum_negmodinv::bignum_negmodinv;
         pub(crate) use aarch64::bignum_optsub::bignum_optsub;
         pub(crate) use aarch64::word_recip::word_recip;
-        pub(crate) use aarch64::bignum_sqr_p25519::bignum_sqr_p25519;
         pub(crate) use aarch64::bignum_sqr_p521::bignum_sqr_p521;
-        pub(crate) use aarch64::bignum_sub_p25519::bignum_sub_p25519;
         pub(crate) use aarch64::bignum_tomont_p256::bignum_tomont_p256;
         pub(crate) use aarch64::bignum_tomont_p384::bignum_tomont_p384;
         pub(crate) use aarch64::curve25519_x25519::curve25519_x25519;
@@ -732,6 +739,7 @@ cfg_if::cfg_if! {
 
         pub(crate) use aarch64::chacha20;
         pub(crate) use aarch64::chacha20poly1305;
+        pub(crate) use aarch64::poly1305;
         pub(crate) use aarch64::mlkem::{mlkem_compress_d4, mlkem_compress_d5, mlkem_compress_d10, mlkem_compress_d11};
         pub(crate) use generic::mlkem::{mlkem_frombytes, mlkem_unpack};
     } else if #[cfg(rind_backend = "arm")] {
@@ -741,8 +749,6 @@ cfg_if::cfg_if! {
         pub(crate) use arm::aes_ctr;
         pub(crate) use arm::aesv8_armx::AesHwKey;
         pub(crate) use arm::cpu::{HaveCryptoExt, HaveNeon};
-        #[cfg(test)]
-        pub(crate) use arm::ct_qemu;
         pub(crate) use arm::ghash_armv4::NeonTable;
         pub(crate) use arm::ghashv8_armx::GhashTable;
         pub(crate) use arm::vpaes_armv7::NeonKey;

@@ -7,6 +7,7 @@ public import Rind.Armv7.Poly1305Mac
 public import Rind.Armv7.ChaCha20Poly1305Api
 public import Rind.Slice
 @[expose] public section
+open rind.armv7.chacha20 rind.armv7.symmetric
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -329,7 +330,7 @@ theorem tail_spec (pk : List U8) (aad ct : Slice U8) (X : List U8) (p : low.arm.
         r.1.val.map (·.bv) = poly1305.mac (pk.map (·.bv))
           (chacha20poly1305.macData (aad.val.map (·.bv)) (X.map (·.bv))) ⦄ := by
   have hl := hfit
-  simp only [chacha20poly1305.macData, chacha20poly1305.pad16, List.length_append, List.length_replicate,
+  simp only [chacha20poly1305.macData, rind.exec.bytesLE_eq, chacha20poly1305.pad16, List.length_append, List.length_replicate,
     BitVec.toLEBytes_length, List.length_map] at hl
   have hal : aad.len.val = aad.val.length := Slice.len_val aad
   have hcl : ct.len.val = ct.val.length := Slice.len_val ct
@@ -345,7 +346,7 @@ theorem tail_spec (pk : List U8) (aad ct : Slice U8) (X : List U8) (p : low.arm.
   step with poly_finish_spec p6 pk _ hp6
   rw [show (fun x : U8 => x.bv) = U8.bv from rfl, a2_post]
   congr 1
-  simp only [List.map_append, List.map_replicate, chacha20poly1305.macData, chacha20poly1305.pad16,
+  simp only [List.map_append, List.map_replicate, chacha20poly1305.macData, rind.exec.bytesLE_eq, chacha20poly1305.pad16,
     List.length_map, List.append_assoc]
   rw [show U8.bv = (fun x : U8 => x.bv) from rfl, le_bytes_len, le_bytes_len, hal, hcl, ← hX']
   simp [Slice.length]

@@ -29,11 +29,6 @@ namespace VG.Impl.AesGcm.AArch64.SealGather
 
 open VG.AArch64
 
-/-- The frame's stack argument `tag` and our return address, and `dst` in
-`x11`. -/
-def entry : List Instr :=
-  [.addSp .x16 0, .str .x .x30 .x16 8, .ldrSp .x17 32, .str .x .x17 .x16 0, .ldrSp .x11 16]
-
 /-- Copies the `x14` (at least 1) blocks at `x12` to `x11`, through `v0`. -/
 def copyBlocks : Prog isa :=
   .loop (.block [.ldrq .v0 .x12 0, .strq .v0 .x11 0, .addImm .x .x12 .x12 16,
@@ -62,18 +57,5 @@ def gatherLoop : Prog isa :=
 
 /-- Copies the `x7` slices that the descriptors at `x6` list to `x11`. -/
 def gather : Prog isa := .ite (.zero .x .x7) (.block []) gatherLoop
-
-/-- `dst` and `len` as the call's `data` and `len`. -/
-def callArgs : List Instr := [.ldrSp .x6 16, .ldrSp .x7 24]
-
-/-- `vg_aes_gcm_seal_gather`, calling `f`, an implementation of `vg_aes_gcm_seal`. -/
-def sealGather (f : Fn) : Prog isa :=
-  .frame (.alloc 16)
-    (.seq (.block entry)
-    (.seq gather
-    (.seq (.block callArgs)
-    (.seq (.call f.name f.code)
-      (.block [.ldrSp .x30 8])))))
-    (.free 16)
 
 end VG.Impl.AesGcm.AArch64.SealGather

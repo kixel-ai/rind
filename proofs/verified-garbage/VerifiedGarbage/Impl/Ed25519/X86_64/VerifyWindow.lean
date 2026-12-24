@@ -78,7 +78,7 @@ def aTableStore (fld : Arith) : List Instr :=
 def aTableInit (fld : Arith) (pt : Point64.Ops) : Prog isa :=
   .seq (.block (tableStart 7424 ++ pointFromTable)) <| .seq (pt.dbl true) <|
     .block (fieldCode fld cacheOps ++ tableStart 3216 ++ cachedToTable ++ tableStart 7424 ++
-      pointFromTable ++ ([.mov32 .rbx (.imm 0)] : List Instr) ++ aTableStore fld ++ [.mov32 .rbx (.imm 2)])
+      pointFromTable ++ ([.alu32 .xor .rbx (.reg .rbx)] : List Instr) ++ aTableStore fld ++ [.mov32 .rbx (.imm 2)])
 
 /-- Slots 0–3 plus `[2]A` (by `vg_ed25519_r64_add_cached_ext`), to entries `rbx` and `rbx + 1`. -/
 def aTableBody (fld : Arith) (pt : Point64.Ops) : Prog isa :=
@@ -108,7 +108,7 @@ and `2m + 1` are `[2m + 1]` and `-[2m + 1]` of the point. Position `p`'s digit o
 
 /-- The digits' array, 1056 bytes from byte 2048, zeroed (`rax` = 0). -/
 def zeroDigits : List Instr :=
-  ([.mov32 .rax (.imm 0)] : List Instr) ++ (List.range 132).map fun j => .store (sc (2048 + 8 * j)) .rax
+  ([.alu32 .xor .rax (.reg .rax)] : List Instr) ++ (List.range 132).map fun j => .store (sc (2048 + 8 * j)) .rax
 
 /-- `k`'s 64 bytes to byte 3104 of the scratch, followed by eight zero bytes; `S`'s 32 to byte
 3176, followed by eight zero bytes. -/
@@ -118,7 +118,7 @@ def copyScalars : List Instr :=
     [.mov .rsi (.mem (sc 7944))] ++
     ((List.range 4).flatMap fun j =>
       [.mov .rax (.mem (at_ .rsi (32 + 8 * j))), .store (sc (3176 + 8 * j)) .rax]) ++
-    [.mov32 .rax (.imm 0), .store (sc 3168) .rax, .store (sc 3208) .rax]
+    [.alu32 .xor .rax (.reg .rax), .store (sc 3168) .rax, .store (sc 3208) .rax]
 
 /-- `rbx` = the scalar copied at byte `src` from bit `rsi` on (at least 57 bits): the word at its
 byte `rsi / 8`, shifted right by `rsi % 8` with conditional moves. -/
@@ -138,7 +138,7 @@ for `k`, 1 for `S`), and `rsi` moved `w` bits on. -/
 def recodeWindow (w dst : Nat) : Prog isa :=
   .seq (.block [.alu .and .rbx (.imm (BitVec.ofNat 32 (2 ^ w - 1))), .alu .add .rbx (.reg .r8),
       .alu .cmp .rbx (.imm (BitVec.ofNat 32 (2 ^ (w - 1))))])
-    (.seq (.ite .b (.block [.mov32 .r8 (.imm 0)])
+    (.seq (.ite .b (.block [.alu32 .xor .r8 (.reg .r8)])
       (.block [.mov32 .rax (.imm (BitVec.ofNat 32 (2 ^ w + 1))), .alu .sub .rax (.reg .rbx),
         .mov .rbx (.reg .rax), .mov32 .r8 (.imm 1)]))
     (.block [.mov .rax (.reg .rsi), .alu .add .rax (.reg .rax),
@@ -160,7 +160,7 @@ def recodeEnd (dst : Nat) : Prog isa :=
 /-- The recoding of the scalar copied at byte `src`, while `rsi` is below the bound that `bound`
 compares it with (CF set while it is). -/
 def recode (src w dst : Nat) (bound : List Instr) : Prog isa :=
-  .seq (.block [.mov32 .rsi (.imm 0), .mov32 .r8 (.imm 0)])
+  .seq (.block [.alu32 .xor .rsi (.reg .rsi), .alu32 .xor .r8 (.reg .r8)])
     (.seq (.loop (.seq (recodeStep src w dst) (.block bound)) .b) (recodeEnd dst))
 
 /-- `k`'s bound: the bits of the `c` bytes left by `skipZero` (the counter). -/

@@ -1823,6 +1823,25 @@ theorem ml_dsa_parse_spec (p : high.asn1.Parser) :
         have e48 : b ≠ 48#u8 := by rintro rfl; simp_all +decide
         simp_all [Reads, readMlDsa]
 
+/-- RFC 8410's inner OCTET STRING is a second, complete DER document. -/
+theorem decode_curve_spec (der : Slice U8) (oid : high.asn1.ObjectId) :
+    high.pkcs8.decode_curve der oid ⦃ _ => True ⦄ := by
+  unfold high.pkcs8.decode_curve
+  step as ⟨s, _⟩
+  step with pkcs8_decode_spec der s none as ⟨r, _⟩
+  rcases r with k | e
+  · obtain ⟨kv, ka, kk, ⟨attrs, u⟩, ⟨pub, u'⟩⟩ := k
+    cases u
+    cases u'
+    cases pub <;>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.pkcs8.Key.into_parts,
+        high.asn1.BitString.as_octets, high.asn1.OctetString.as_octets, uncurry_apply_pair]
+    all_goals
+      step with decode_key_reads high.asn1.OctetString.Insts.RindHighAsn1Type (readTlv 4#u8)
+        (·.octets.val) kk.octets rfl (octets_default_spec _) as ⟨r2, _⟩
+      rcases r2 <;> simp
+  · simp
+
 theorem ml_dsa_decode_pkcs8_spec (der : Slice U8) (oid : high.asn1.ObjectId) :
     high.signature.ml_dsa.decode_pkcs8 der oid ⦃ r => match r with
       | .Ok (k, pub) => decodeMlDsa oid der.val = some (mlDsaV k, pub.map (·.val))

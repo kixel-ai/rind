@@ -714,8 +714,11 @@ fn wycheproof_public_keys_match_aws_lc() {
         ("x25519_test.json", NamedGroup::X25519),
         ("x25519_asn_test.json", NamedGroup::X25519),
     ] {
-        let json = std::fs::read_to_string(format!("{dir}{file}")).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let path = format!("{dir}{file}.zst");
+        let f = std::fs::File::open(&path).unwrap();
+        let decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(f)).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
         for test in json["testGroups"]
             .as_array()
             .unwrap()
@@ -1045,17 +1048,12 @@ fn signing_keys_match_aws_lc() {
 
 #[test]
 fn p384_sha256_verification_reaches_the_verifier() {
-    // DTLS 1.2 may verify P-384 with SHA-256. A bad signature still takes that
-    // arm: deleting it reports the pair as unsupported instead of a bad signature.
-    // Eight zero bytes are refused by every verifier, so a valid signature is
-    // what shows the arm picked P-384 with SHA-256. aws-lc-rs publishes that
-    // pair only as a verifier. Sign its digest with the P-384 key: `sign_digest`
-    // uses the digest's hash and keeps the key's ASN.1 encoding.
+    // A valid signature distinguishes the DTLS 1.2 P-384/SHA-256 path
+    // from a verifier that rejects every signature.
     let (cert, key) = certificate(&rcgen::PKCS_ECDSA_P384_SHA384);
     let signing =
-        rind::ecdsa::KeyPair::from_pkcs8(&rind::ecdsa::sign::P384_SHA384_ASN1, &key).unwrap();
-    let digest = rind::digest::digest(&rind::digest::SHA256, b"data");
-    let signature = signing.sign_digest(&digest).unwrap();
+        rind::ecdsa::KeyPair::from_pkcs8(&rind::ecdsa::sign::P384_SHA256_ASN1, &key).unwrap();
+    let signature = signing.sign(b"data").unwrap();
     rind()
         .signature_verification
         .verify_signature(

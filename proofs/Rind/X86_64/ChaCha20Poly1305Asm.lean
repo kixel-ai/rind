@@ -25,8 +25,8 @@ address (`Pub`): whatever the key, nonce, message, AAD, and, for open, the
 ciphertext. `check` (`Rind/X86_64/Taint.lean`) shows it in a computation the
 kernel checks.
 
-That the routines compute RFC 8439's seal and open is not yet proven: the
-quest `quest/m1/chacha20-poly1305-x86/aead.md` owns that.
+`Rind.X86_64.ChaCha20Poly1305Correct` combines these trace theorems with
+functional correctness and the shared entry witness.
 -/
 
 namespace rind.x86_64.chacha20poly1305asm

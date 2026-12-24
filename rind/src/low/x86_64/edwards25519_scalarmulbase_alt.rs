@@ -2424,7 +2424,7 @@ pub(crate) fn edwards25519_scalarmulbase_alt(res: &mut [u64; 8], scalar: &[u64; 
 // The precomputed data (all read-only).
 // ****************************************************************************
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

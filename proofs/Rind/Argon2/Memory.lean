@@ -29,10 +29,6 @@ def initialized (segment pass slice group stop lane index other : Nat) : Nat :=
   else if other < stop then slice * segment + index
   else max 2 (slice * segment)
 
-/-- The preceding column, with the lane wrap used in later passes. -/
-def previousColumn (segment column : Nat) : Nat :=
-  if column = 0 then 4 * segment - 1 else column - 1
-
 theorem cyclicColumn_eq {laneLength column : Nat} (h : column < 2 * laneLength) :
     column % laneLength = if laneLength ≤ column then column - laneLength else column := by
   split

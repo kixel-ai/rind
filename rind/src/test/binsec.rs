@@ -66,6 +66,25 @@ fn ct_binsec_chacha20_poly1305() {
     });
 }
 
+// On x86_64 each update hands its whole blocks to verified-garbage's AVX2
+// Poly1305 (BINSEC denies IFMA); on aarch64 the scalar code takes them. The
+// second's last byte stays buffered until finish pads the ciphertext.
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_chacha20_poly1305_sealer() {
+    use crate::aead::*;
+
+    checked(|| {
+        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
+        let nonce = Nonce::assume_unique_for_key([2; 12]);
+        let mut sealer = Sealer::new(&key, nonce, &[4; 21]).unwrap();
+        sealer.update(&mut secret::<1024>(3)).unwrap();
+        sealer.update(&mut secret::<1089>(5)).unwrap();
+        black_box(sealer.finish());
+    });
+}
+
 // The Rust around pyca/verified-garbage's SVE2 seal and open, each stubbed
 // by its contract (`proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean`), at
 // every message length up to its bound. The AAD's length stays fixed: the
@@ -228,9 +247,7 @@ fn ct_binsec_hkdf() {
     use crate::hkdf::*;
 
     checked(|| {
-        let prk = Salt::new(&HKDF_SHA256, &[1; 32])
-            .extract(&secret::<32>(2))
-            .unwrap();
+        let prk = Salt::new(&HKDF_SHA256, &[1; 32]).extract(&secret::<32>(2));
         let mut okm = [0; 80];
         prk.fill(&[b"info"], &mut okm).unwrap();
         Prk::new(&HKDF_SHA256, &secret::<32>(3))
@@ -267,7 +284,12 @@ fn ct_binsec_argon2() {
     // halves of the first pass, and a second pass, run in a short search.
     // The data-dependent references are declassified, as Argon2id's
     // exception to the constant-time rule allows.
-    let params = Params::new(8, 2, 1).unwrap();
+    let params = Params::new(Config {
+        memory_kib: 8,
+        passes: 2,
+        lanes: 1,
+    })
+    .unwrap();
     checked(|| {
         let password = Secret::new(&secret::<20>(1));
         let mut out = [0; 32];
@@ -584,100 +606,54 @@ fn ct_binsec_hpke() {
     });
 }
 
-// RFC 9497's OPRF on ristretto255: the client holding a secret input and
-// blind, and the server its key, evaluating blindly and directly.
+// Both NEON operations dispatch to VG at 641 bytes with SVE2 denied.
+#[cfg(rind_backend = "aarch64")]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_oprf() {
-    use crate::oprf::*;
-
+fn ct_binsec_chacha20_poly1305_neon() {
+    use crate::aead::*;
     checked(|| {
-        let server = ServerKey::from_scalar(&RISTRETTO255_SHA512, &secret::<32>(1)).unwrap();
-        let (blind, blinded) = Blind::new(&RISTRETTO255_SHA512, &secret::<20>(2)).unwrap();
-        let evaluated = server.blind_evaluate(blinded.as_ref()).unwrap();
-        black_box(blind.finalize(evaluated.as_ref()).is_ok());
-        black_box(server.evaluate(&secret::<20>(2)).is_ok());
+        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
+        let nonce = || Nonce::assume_unique_for_key(secret::<12>(2));
+        let aad = &secret::<21>(4);
+        let mut msg = secret::<641>(3);
+        let tag = key
+            .seal_in_place_separate_tag(nonce(), aad, &mut msg)
+            .unwrap();
+        black_box(
+            key.open_in_place_separate_tag(nonce(), aad, tag, &mut msg)
+                .is_ok(),
+        );
     });
 }
 
-// The VOPRF on P-384, Privacy Pass's, whose server also proves its
-// evaluation with a secret nonce.
+// The baseline AArch64 and ADX x86-64 wrappers take the same inputs.
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_voprf() {
-    use crate::oprf::*;
-
-    let (_, blinded) = voprf::Blind::new(&P384_SHA384, &[2; 20]).unwrap();
+fn ct_binsec_vg_ec() {
+    use crate::low::{p256_vg, p384_vg};
+    let p256 = p256_vg::P256::check().unwrap();
+    let p384 = p384_vg::MulBase::check().unwrap();
+    let verify = p384_vg::Verify::check().unwrap();
     checked(|| {
-        let server = voprf::ServerKey::from_scalar(&P384_SHA384, &secret::<48>(1)).unwrap();
-        black_box(server.blind_evaluate(blinded.as_ref()).is_ok());
+        let d = secret::<32>(1);
+        black_box(p256.public_key(&d));
+        black_box(p256.ecdh(&d, &[2; 65]));
+        black_box(p256.verify(&[2; 65], &[3; 32], &[4; 64]));
+        black_box(p384.public_key(&secret::<48>(1)));
+        black_box(verify.ecdsa_verify(&[2; 97], &[3; 48], &[4; 96]));
     });
 }
 
-// The VOPRF client's blinding, on its own, as the server's proof is above.
-// Only on the portable backend: x86_64's and aarch64's field arithmetic is
-// s2n-bignum's, whose `bignum_tomont_p384` of the hashed input BINSEC cannot
-// finish in a scheduled run's time (UPSTREAM.md, "BINSEC stalls on
-// s2n-bignum's P-384 arithmetic of a hashed value"). The hash to the curve
-// around it is the same code on every backend.
-#[cfg(rind_backend = "portable")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_voprf_client() {
-    use crate::oprf::*;
-
+fn ct_binsec_vg_rsa_precompute() {
+    let vg = crate::low::rsa_vg::Precompute::check(2048).unwrap();
     checked(|| {
-        black_box(voprf::Blind::new(&P384_SHA384, &secret::<20>(2)).is_ok());
-    });
-}
-
-// Both sides of a SPAKE2+ handshake (RFC 9383), from the password's
-// scalars to the confirmed keys.
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_spake2plus() {
-    use crate::spake2plus::*;
-
-    let session = Session {
-        context: b"app",
-        id_prover: b"client",
-        id_verifier: b"server",
-    };
-    checked(|| {
-        let (w0, w1) = (secret::<40>(0x11), secret::<40>(0x22));
-        let prover = ProverSecrets::new(&w0, &w1).unwrap();
-        let verifier = VerifierRecord::from_w1(&w0, &w1).unwrap();
-        let (share_p, prover) = prover.start(&RFC9383, &session).unwrap();
-        let (share_v, confirm_v, verifier) = verifier.start(&RFC9383, &session, &share_p).unwrap();
-        let (confirm_p, prover_key) = prover.finish(&share_v, &confirm_v).unwrap();
-        black_box(prover_key);
-        black_box(verifier.finish(&confirm_p).is_ok());
-    });
-}
-
-// One FROST signer's rounds (RFC 9591) on Ed25519 and P-256: loading its
-// share, committing to nonces, and signing.
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_frost() {
-    use crate::frost::*;
-
-    let dealt = [&ED25519_SHA512, &P256_SHA256].map(|suite| {
-        let (shares, commitment) = deal(suite, 2, 2).unwrap();
-        let (_, theirs) = SigningNonces::commit(&shares[1]).unwrap();
-        let share = shares[0].to_scalar().as_ref().to_vec();
-        (*shares[0].identifier(), share, commitment, theirs)
-    });
-    checked(|| {
-        for (identifier, share, commitment, theirs) in &dealt {
-            let mut scalar = secret::<32>(0);
-            scalar.copy_from_slice(share);
-            let share = SigningShare::from_scalar(identifier, &scalar, commitment).unwrap();
-            let (nonces, ours) = SigningNonces::commit(&share).unwrap();
-            let package =
-                SigningPackage::new(commitment.public_key(), &[ours, theirs.clone()], b"hello")
-                    .unwrap();
-            black_box(nonces.sign(&share, &package).is_ok());
-        }
+        let mut pre = [0; 64];
+        black_box(vg.precompute(&mut pre, &[0xff; 256]));
+        pre
     });
 }

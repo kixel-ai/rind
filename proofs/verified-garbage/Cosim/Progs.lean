@@ -1,16 +1,16 @@
 module
-public import VerifiedGarbage.Impl.AesGcm.AArch64.Fn
+public import VerifiedGarbage.Impl.AesGcm.AArch64.Prepare
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
 public import VerifiedGarbage.Impl.Gcm.AArch64.Fn
 public import VerifiedGarbage.TCB.AArch64.Target
 @[expose] public section
 
 /-!
-# The code of VG's routines that rind states leakage axioms about
+# The code of VG's routines that rind proves leakage bounds for
 
 Each is the `Prog` pyca/verified-garbage's (VG's) registration builds the
 function from, written as its `Artifacts/<Routine>/<Arch>.lean` writes it, so
-that `proofs/Rind/<Arch>/Vg<Routine>Ct.lean`'s axioms are about it, and
+that `proofs/Rind/<Arch>/Vg<Routine>Ct.lean` proves its leakage bound, and
 `vg-print` prints it, for `admin/vg-bytes` to check against VG's assembly
 text and rind's machine code.
 -/
@@ -32,17 +32,17 @@ def aesGcmCalls : AesGcm.AArch64.Calls :=
 def ghashWithPowers : AesGcm.AArch64.Fn :=
   ⟨"vg_ghash_with_powers_aes", Gcm.AArch64.Pmull.ghashW⟩
 
-/-- `Artifacts/AesGcm/AArch64.lean`'s `withPowersArtifacts` seal at the `aes`
+/-- `Artifacts/AesGcm/AArch64.lean`'s `contiguousArtifact` seal at the `aes`
 variant, as emitted with its cleanup. -/
-def aesGcmSealWithPowers : Prog AArch64.isa :=
-  AesGcm.AArch64.Fn.sealWithPowers aesGcmCalls ghashWithPowers
+def aesGcmSealPrepared : Prog AArch64.isa :=
+  AesGcm.AArch64.Prepare.sealContiguousPrepared aesGcmCalls ghashWithPowers
 
 /-- The same artifacts' open, at the same variant. -/
-def aesGcmOpenWithPowers : Prog AArch64.isa :=
-  AesGcm.AArch64.Fn.openWithPowers aesGcmCalls ghashWithPowers
+def aesGcmOpenPrepared : Prog AArch64.isa :=
+  AesGcm.AArch64.Prepare.openPrepared aesGcmCalls ghashWithPowers
 
-/-- The same file's `vg_aes_gcm_store_powers_aes`: `Impl.Gcm.AArch64.Fn.keyPowers`. -/
-def aesGcmStorePowers : Prog AArch64.isa := Gcm.AArch64.Fn.keyPowers
+/-- Prepare the narrow context with eight powers and their count. -/
+def aesGcmPrepare : Prog AArch64.isa := AesGcm.AArch64.Prepare.prepareAes
 
 /-- `Artifacts/ChaCha20Poly1305/AArch64.lean`'s `seal` as emitted with its
 cleanup, `Impl.ChaCha20Poly1305.AArch64.Fn.sealWhole`, at the SVE2 variant

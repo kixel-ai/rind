@@ -17,8 +17,8 @@ pub(crate) struct RsaPublicKey {
     n0: u64,
 }
 
-// Every field is words, a length, or an integer, all valid at zero.
-impl low::Zeroable for RsaPublicKey {}
+// SAFETY: every field is words, a length, or an integer, all valid at zero.
+low::zeroable!(unsafe impl Zeroable for RsaPublicKey);
 
 impl RsaPublicKey {
     /// The key of the big-endian modulus `n`, which may have leading zero
@@ -263,6 +263,7 @@ impl RsaPublicKey {
     }
 
     /// a * b mod n, for `a` and `b` below `n`. Constant time in both.
+    #[cfg(all(test, rind_backend = "x86_64"))]
     pub(crate) fn mul(&self, a: &RsaPosInt, b: &RsaPosInt) -> RsaPosInt {
         let n = self.modulus();
         // a * b * R^-1, then * R^2 * R^-1.

@@ -34,13 +34,13 @@ theorem length_sbl (L : List U64) : (sbl L).length = 8 * L.length := by
   induction L with
   | nil => rfl
   | cons a L ih =>
-    simp only [sbl, stateBytes, List.map_cons, List.flatMap_cons, List.length_append,
+    simp only [sbl, stateBytes, rind.exec.bytesLE_eq, List.map_cons, List.flatMap_cons, List.length_append,
       BitVec.toLEBytes_length, List.length_cons] at ih ⊢
     rw [ih]; ring
 
 theorem sbl_testBit (L : List U64) (j t : Nat) (ht : t < 8) :
     (sbl L)[j]!.toNat.testBit t = (L[j / 8]!).bv[8 * (j % 8) + t]! := by
-  rw [sbl, stateBytes, testBit_flatMap_toLEBytes _ _ _ ht]
+  rw [sbl, stateBytes, rind.exec.bytesLE_eq, testBit_flatMap_toLEBytes _ _ _ ht]
   by_cases h : j / 8 < L.length
   · rw [getElem!_pos (L.map (·.bv)) (j / 8) (by simpa using h), getElem!_pos L _ h, List.getElem_map]
   · rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_none (by simp; omega),
@@ -399,7 +399,7 @@ theorem sbl_take (L : List U64) (k : Nat) : sbl (L.take k) = (sbl L).take (8 * k
     | zero => simp [stateBytes]
     | succ k =>
       have := ih k
-      simp only [stateBytes, List.take_succ_cons, List.map_cons, List.flatMap_cons] at this ⊢
+      simp only [stateBytes, rind.exec.bytesLE_eq, List.take_succ_cons, List.map_cons, List.flatMap_cons] at this ⊢
       rw [this, List.take_append, length_toLEBytes64,
         List.take_of_length_le (l := x.bv.toLEBytes) (by rw [length_toLEBytes64]; omega),
         show 8 * (k + 1) - 8 = 8 * k by omega]
@@ -413,7 +413,7 @@ theorem sbl_drop (L : List U64) (k : Nat) : sbl (L.drop k) = (sbl L).drop (8 * k
     | zero => simp [stateBytes]
     | succ k =>
       have := ih k
-      simp only [stateBytes, List.drop_succ_cons, List.map_cons, List.flatMap_cons] at this ⊢
+      simp only [stateBytes, rind.exec.bytesLE_eq, List.drop_succ_cons, List.map_cons, List.flatMap_cons] at this ⊢
       rw [this, List.drop_append, length_toLEBytes64,
         List.drop_of_length_le (l := x.bv.toLEBytes) (by rw [length_toLEBytes64]; omega),
         List.nil_append, show 8 * (k + 1) - 8 = 8 * k by omega]
@@ -509,7 +509,7 @@ theorem store_bytes_spec (s : Std.Array U64 25#usize) (output : Slice U8) (h : o
       have := hlanes1 i (by have : lanes1.val.length = lanes1.length := rfl; omega)
       rwa [getElem!_pos _ i h1, getElem!_pos _ i h2] at this
     rw [← sbl_take, ← hwv, bv, List.map_flatMap, List.flatMap_def]
-    simp only [stateBytes, List.flatMap_def, List.map_map]
+    simp only [stateBytes, rind.exec.bytesLE_eq, List.flatMap_def, List.map_map]
     simp only [bv] at hm
     rw [hm]; rfl
   have hLl : (bv (lanes1.val.flatMap (·.val))).length = 8 * lanes.length := by
@@ -567,7 +567,7 @@ theorem store_bytes_spec (s : Std.Array U64 25#usize) (output : Slice U8) (h : o
     · rw [hb', bv, List.map_append, ← bv, ← bv, hL, hbs1,
         show output.length = 8 * lanes.length + tail.length by omega, List.take_add,
         ← sbl_drop, List.drop_eq_getElem_cons (by omega), hxs, getElem!_pos s.val _ (by omega)]
-      simp only [stateBytes, List.map_cons, List.flatMap_cons]
+      simp only [stateBytes, rind.exec.bytesLE_eq, List.map_cons, List.flatMap_cons]
       rw [List.take_append_of_le_length (by rw [length_toLEBytes64]; omega)]
 
 /-! ## Keccak-f on the state's bytes -/
@@ -576,7 +576,7 @@ theorem length_stateBytes (L : List (BitVec 64)) : (stateBytes L).length = 8 * L
   induction L with
   | nil => rfl
   | cons a L ih =>
-    simp only [stateBytes, List.flatMap_cons, List.length_append, BitVec.toLEBytes_length,
+    simp only [stateBytes, rind.exec.bytesLE_eq, List.flatMap_cons, List.length_append, BitVec.toLEBytes_length,
       List.length_cons] at ih ⊢
     rw [ih]; ring
 
@@ -584,13 +584,13 @@ theorem stateLanes_stateBytes (L : List (BitVec 64)) (hL : L.length = 25) :
     stateLanes (stateBytes L) = L := by
   apply List.ext_getElem (by simp [stateLanes, hL])
   intro i h1 h2
-  simp only [stateLanes, List.getElem_map]
+  simp only [stateLanes, rind.exec.packLE_eq, List.getElem_map]
   rw [BitVec.eq_iff]
   intro p hp
   rw [BitVec.getElem!_setWidth _ _ _ hp, BitVec.fromLEBytes_getElem!, List.getElem!_eq_getElem?_getD,
     List.getElem?_take, ite_eq_left (by omega), List.getElem?_drop, ← List.getElem!_eq_getElem?_getD]
   have := testBit_flatMap_toLEBytes L (8 * i + p / 8) (p % 8) (by omega)
-  rw [← stateBytes] at this
+  rw [← rind.exec.bytesLE_eq, ← stateBytes] at this
   simp only [Byte.testBit, List.getElem_range]
   rw [this, show (8 * i + p / 8) / 8 = i by omega, show 8 * ((8 * i + p / 8) % 8) + p % 8 = p by omega,
     getElem!_pos L i (by omega)]
@@ -711,7 +711,7 @@ theorem squeeze_spec (h : RunsSha3) {R : Usize} (hR : 0 < R.val ∧ R.val ≤ 20
   rw [bv, List.length_map] at hk
   have hk' : k < output.length := by rw [← h1]; exact hk
   rw [h2 k hk', squeeze, getElem!_pos _ k (by simp; omega), List.getElem_map, List.getElem_range,
-    iterate_keccakF_succ]
+    rind.exec.iterate_eq, iterate_keccakF_succ]
 
 /-- Squeezing on: the output past `c` whole blocks is the output of the state
 `c` Keccak-fs on. -/
@@ -721,7 +721,7 @@ theorem squeeze_append (R c n : Nat) (hR : 0 < R) (T : List Byte) :
   intro k hk
   simp only [squeeze, List.length_map, List.length_range] at hk
   rw [getElem!_append_if]
-  simp only [squeeze, List.length_map, List.length_range]
+  simp only [squeeze, rind.exec.iterate_eq, List.length_map, List.length_range]
   by_cases hkc : k < R * c
   · rw [ite_eq_left hkc, getElem!_pos _ k (by simp; omega), getElem!_pos _ k (by simp; omega)]
     simp
@@ -1133,9 +1133,9 @@ def Sha3StateHashed (s : high.digest.State) (algorithm : high.digest.Algorithm) 
   | .Fresh, .SHA3_256 => m = []
   | .Fresh, .SHA3_384 => m = []
   | .Fresh, .SHA3_512 => m = []
-  | .Sha3_256 hs, .SHA3_256 => Sha3Hashed hs.context m
-  | .Sha3_384 hs, .SHA3_384 => Sha3Hashed hs.context m
-  | .Sha3_512 hs, .SHA3_512 => Sha3Hashed hs.context m
+  | .Started (.Sha3_256 hs), .SHA3_256 => Sha3Hashed hs.context m
+  | .Started (.Sha3_384 hs), .SHA3_384 => Sha3Hashed hs.context m
+  | .Started (.Sha3_512 hs), .SHA3_512 => Sha3Hashed hs.context m
   | _, _ => False
 
 /-- A digest context of `algorithm`, a SHA-3, that has hashed `m`. -/
@@ -1159,13 +1159,12 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
-  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+  rcases s with _ | ⟨hs | hs | hs | hs | hs | hs | hs | hs | hs⟩ <;> cases a <;>
     simp only [Sha3StateHashed] at hc
   · subst hc
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_256Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_256Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_256Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_256Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 136#usize 32#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1175,7 +1174,6 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_384Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_384Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_384Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_384Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 104#usize 48#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1185,7 +1183,6 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_512Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_512Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_512Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_512Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 72#usize 64#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1201,46 +1198,32 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     step with sha3ctx_update_spec h (by decide) _ _ hc data as ⟨c', hc'⟩
     simpa [Sha3ContextHashed, Sha3StateHashed] using hc'
 
-/-- `Context::finish` returns the digest of what the context has hashed, and
-leaves the context as `Context::new` makes it. -/
+/-- `Context::finish` returns the digest of what the context has hashed. -/
 theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     (algorithm : high.digest.Algorithm) (f : List Byte → List Byte)
     (hf : sha3Family algorithm = some f) (m : List U8) (hc : Sha3ContextHashed c algorithm m) :
     (do
-      let (d, c) ← high.digest.Context.finish c
-      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
-      ok (b, c)) ⦃ r => bv r.1.val = f (bv m) ∧ Sha3ContextHashed r.2 algorithm [] ⦄ := by
+      let d ← high.digest.Context.finish c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b => bv b.val = f (bv m) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+  rcases s with _ | ⟨hs | hs | hs | hs | hs | hs | hs | hs | hs⟩ <;> cases a <;>
     simp only [Sha3StateHashed] at hc
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_256
-      (P := fun r => r.2 = { algorithm := .SHA3_256, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
-      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_384
-      (P := fun r => r.2 = { algorithm := .SHA3_384, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
-      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_512
-      (P := fun r => r.2 = { algorithm := .SHA3_512, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
-      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   all_goals
     unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
     step with sha3_new_secret_spec h as ⟨e⟩
@@ -1251,8 +1234,8 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     step as ⟨sl, hsl⟩
     have hl : sl.length = 32 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_256 sl 32#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
+    apply WP.spec_mono hdg
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
   · simp only [high.digest.Sha3_384Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_384, bind_ok]
@@ -1260,8 +1243,8 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     step as ⟨sl, hsl⟩
     have hl : sl.length = 48 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_384 sl 48#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
+    apply WP.spec_mono hdg
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
   · simp only [high.digest.Sha3_512Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_512, bind_ok]
@@ -1269,8 +1252,8 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     step as ⟨sl, hsl⟩
     have hl : sl.length = 64 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_512 sl 64#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
+    apply WP.spec_mono hdg
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
 
@@ -1293,19 +1276,48 @@ theorem sha3_context_updates (h : RunsSha3) (algorithm : high.digest.Algorithm)
 
 /-- SHA-3 through a context: `Context::new`, an `update` with each of `chunks`
 in turn, and `finish` return FIPS 202's hash of their concatenation, for a
-message of any length, and leave the context fresh. -/
+message of any length. -/
 theorem sha3_family_context (h : RunsSha3) (algorithm : high.digest.Algorithm)
     (f : List Byte → List Byte) (hf : sha3Family algorithm = some f) (chunks : List (Slice U8)) :
     (do
       let c ← high.digest.Context.new algorithm
       let c ← chunks.foldlM high.digest.Context.update c
-      let (d, c) ← high.digest.Context.finish c
-      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
-      ok (b, c)) ⦃ r =>
-      bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [] ⦄ := by
+      let d ← high.digest.Context.finish c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b =>
+      bv b.val = f (bv (chunks.flatMap (·.val))) ⦄ := by
   step with sha3_context_new algorithm f hf as ⟨c, hc⟩
   step with sha3_context_updates h algorithm chunks c [] hc as ⟨c', hc'⟩
   simpa using sha3_context_finish h c' algorithm f hf _ hc'
+
+/-- SHA-3 through a context finished in place: `Context::new`, an `update`
+with each of `chunks` in turn, and `finish_reset` return FIPS 202's hash of
+their concatenation, and a context of the same algorithm that has hashed
+nothing, which `sha3_context_update` and `sha3_context_finish` take on from. -/
+theorem sha3_family_finish_reset (h : RunsSha3) (algorithm : high.digest.Algorithm)
+    (f : List Byte → List Byte) (hf : sha3Family algorithm = some f) (chunks : List (Slice U8)) :
+    (do
+      let c ← high.digest.Context.new algorithm
+      let c ← chunks.foldlM high.digest.Context.update c
+      let r ← high.digest.Context.finish_reset c
+      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1
+      ok (b, r.2)) ⦃ r =>
+      bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [] ⦄ := by
+  step with sha3_context_new algorithm f hf as ⟨c, hc⟩
+  step with sha3_context_updates h algorithm chunks c [] hc as ⟨c', hc'⟩
+  have hfin := sha3_context_finish h c' algorithm f hf _ hc'
+  have heq : high.digest.Context.finish_reset c' =
+      (do
+        let d ← high.digest.Context.finish c'
+        ok (d, { c' with state := .Fresh })) := by
+    simp [high.digest.Context.finish_reset, high.digest.Context.finish]
+  rw [heq]
+  obtain ⟨ha, _⟩ := hc'
+  have key := WP.spec_bind (k := fun b => ok (b, { c' with state := .Fresh }))
+    (Pₖ := fun r => bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [])
+    hfin fun b hb => (WP.spec_ok _).mpr ⟨by simpa using hb, ha, by
+      cases algorithm <;> simp only [sha3Family, reduceCtorEq] at hf <;> simp [Sha3StateHashed]⟩
+  simp only [Std.bind_assoc, bind_ok, bind_tc_ok] at key ⊢
+  exact key
 
 /-- The digest API's SHA-3 algorithms hash as FIPS 202 does, in SymCrypt's spec. -/
 theorem sha3Family_fips202 :
@@ -1528,7 +1540,7 @@ theorem squeeze_block (R n : Nat) (T : List Byte) (hn : n ≤ R) (hT : n ≤ T.l
   intro k hk
   replace hk : k < n := by first | omega | simpa [squeeze] using hk
   rw [getElem!_pos _ k (by rw [length_squeeze]; omega), getElem!_pos _ k (by simp; omega)]
-  simp only [squeeze, List.getElem_map, List.getElem_range, List.getElem_take]
+  simp only [squeeze, rind.exec.iterate_eq, List.getElem_map, List.getElem_range, List.getElem_take]
   rw [Nat.div_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega), Function.iterate_zero_apply,
     getElem!_pos T k (by omega)]
 

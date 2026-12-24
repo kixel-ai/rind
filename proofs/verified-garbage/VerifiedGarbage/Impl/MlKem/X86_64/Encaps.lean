@@ -29,23 +29,31 @@ def pro : List Instr := topPro .r8 [(.rbp, .rsi), (.r12, .rdx), (.r13, .rcx), (.
 
 variable (L : Kem)
 
-/-- `H(ek)` to `H`, with the sponge functions. -/
-def hashEk : Prog isa := hashAt [((.r14, 0), L.ekLen)] 136 6 (sc oH) 32
+/-- `H(ek)` to `H`, with the sponge functions of the permutation `K`. -/
+def hashEk (K : VG.Impl.Sha3.X86_64.Stream.Callee) : Prog isa := hashAtWith K [((.r14, 0), L.ekLen)] 136 6 (sc oH) 32
 
 /-- The number of fragments: `|pad(ek)| / 408`. -/
 def nb : Nat := (L.ekLen / 136 + 1) / 3
 
-/-- The fragment `b` on the four seeds at `scratch` and the polynomials from
-`a`, with the working space `scr`, and `r15 ← r15 ∧ result`. -/
-def sampleHAt (b : Prog isa) (a scr : Ptr) (callName : Option String := none) : Prog isa :=
-  .seq (.block (lea .rdi (sc 0) ++ lea .rsi a ++ lea .rdx scr)) (.seq (match callName with | none => b | some n => .call n b) (.block [.alu32 .and .r15 (.reg .rax)]))
+/-- A call of the sampler `b` (named `n`) on the four seeds at `scratch` and the polynomials
+from `a`, with the working space `scr`, and `r15 ← r15 ∧ result`. -/
+def sampleHAt (n : String) (b : Prog isa) (a scr : Ptr) : Prog isa :=
+  .seq (.block (lea .rdi (sc 0) ++ lea .rsi a ++ lea .rdx scr)) (.seq (.call n b) (.block [.alu32 .and .r15 (.reg .rax)]))
+
+/-- A call of `p` (`Sample4.sampleP` or `Sample4.sampleG`, named `n`) on the four seeds at `scratch` and
+the polynomials from `a`, with the working space `scr`, for the outputs of `PRF₂` from
+`N₀`, and `r15 ← r15 ∧ result`. -/
+def samplePAt (n : String) (p : Prog isa) (N₀ : Nat) (a scr : Ptr) : Prog isa :=
+  .seq (.block ((lea .rdi (sc 0) ++ lea .rsi a ++ lea .rdx scr) ++
+    ([.mov32 .r9 (.imm (BitVec.ofNat 32 (0x1f00 + N₀)))] : List Instr)))
+    (.seq (.call n p) (.block [.alu32 .and .r15 (.reg .rax)]))
 
 end Encaps
 
 open Encaps in
 /-- The encapsulation of the parameter set `L`. -/
 def kemEncaps (L : Kem) (c : Callee4) : Prog isa :=
-  .seq (.block pro) (.seq (hashEk L) (.seq EncapsH.hashes (.seq (encrypt L c (.r14, 0))
+  .seq (.block pro) (.seq (hashEk L c.keccak) (.seq (EncapsH.hashes c.keccak) (.seq (encrypt L c (.r14, 0))
     (.seq (EncapsH.out L) (.block topEpi)))))
 
 end VG.Impl.MlKem.X86_64

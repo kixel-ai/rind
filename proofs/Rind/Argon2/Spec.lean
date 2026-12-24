@@ -8,6 +8,11 @@ namespace Rind.Argon2
 abbrev wordBase : Nat := 2 ^ 32
 abbrev reciprocalBase : Nat := 2 ^ 64
 
+/-- RFC 9106 §3.1's lengths in bytes: a password and a salt of at most 2^32-1,
+and a tag from 4 to 2^32-1. -/
+abbrev RfcLengths (password salt tag : Nat) : Prop :=
+  password ≤ 2 ^ 32 - 1 ∧ salt ≤ 2 ^ 32 - 1 ∧ 4 ≤ tag ∧ tag ≤ 2 ^ 32 - 1
+
 /-- RFC 9106 §3.1 rounds the memory down to a multiple of four blocks per lane. -/
 def segmentLength (memory lanes : Nat) : Nat := memory / (4 * lanes)
 
@@ -74,6 +79,10 @@ theorem directRemainder (lanes word : Nat) (hlanes : 0 < lanes)
 /-- Number of seed blocks skipped by the first segment of the first pass. -/
 def firstIndex (pass slice : Nat) : Nat := if pass = 0 ∧ slice = 0 then 2 else 0
 
+/-- The preceding column, with the lane wrap used in later passes. -/
+def previousColumn (segment column : Nat) : Nat :=
+  if column = 0 then 4 * segment - 1 else column - 1
+
 /-- The oldest finished segment starts immediately after this slice on a repeated pass. -/
 def referenceStart (segment pass slice : Nat) : Nat :=
   if pass = 0 then 0 else ((slice + 1) % 4) * segment
@@ -93,6 +102,16 @@ def referenceArea (segment pass slice index : Nat) (sameLane : Bool) : List Nat 
 /-- Position zz within W, using the two truncated products specified in RFC 9106. -/
 def referenceOrdinal (count j1 : Nat) : Nat :=
   count - 1 - count * (j1 * j1 / wordBase) / wordBase
+
+/-- The RFC forces the current lane in the first slice. Otherwise use J2 mod p. -/
+def referenceLane (lanes pass slice lane word : Nat) : Nat :=
+  if pass = 0 ∧ slice = 0 then lane else (word / wordBase) % lanes
+
+/-- The RFC's lane and rank in W for the low and high halves of one address word. -/
+def referenceRank (lanes segment pass slice lane index word : Nat) : Nat :=
+  referenceOrdinal
+    (referenceCount segment pass slice index (decide (referenceLane lanes pass slice lane word = lane)))
+    (word % wordBase)
 
 theorem referenceCount_bounds {segment pass slice index : Nat} {sameLane : Bool}
     (hsegment : 2 ≤ segment) (hslice : slice < 4)

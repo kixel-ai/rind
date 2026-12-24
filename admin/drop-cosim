@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Check what the release drop glue did against the paths of its certificate.
+
+usage: admin/drop-cosim <certificate> <runs>...
+
+The certificate is what `rind-asm drops <arch>` prints, and each runs file is
+admin/drop-cosim.rs's output from running the release object's entries on the
+CPU or under an emulator. rind.drop proves those paths from the object's bytes
+on an ISA model, and this checks the same against hardware, with neither.
+
+Each run must match at least one certified path of its entry, and of its tag's
+range for an enum. A path matches when, reading every base and length from
+the memory before the drop, its effects in order explain the run exactly:
+the blocks freed, in order and with their sizes; each byte it wipes is zero,
+in a freed block when it is freed and otherwise after the drop; each byte it
+neither wipes nor clobbers is unchanged; and nothing else is allocated. A
+release (`r`) frees a block it need not wipe. A key table's free (`k`) of the
+box at an offset runs as some path of some `box` entry, rebased onto it.
+Every entry, every variant, and every box an entry runs must match a run.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+
+def fail(message):
+    print(f"admin/drop-cosim: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+# A base is the entry value `.`, or a pointer read at an offset of a base.
+BASE = r"\.(?:\d+\.)*"
+FIELD = rf"\[({BASE})(\d+)/(\d+)<<(\d+)\]"
+LENGTH = rf"(\d+|{FIELD})"
+WIPE = re.compile(rf"([wc])({BASE})(\d+)\+{LENGTH}$")
+FREE = re.compile(rf"([fr])({BASE}){LENGTH}$")
+BOX = re.compile(r"k\.(\d+)$")
+
+
+def effect(text):
+    """An effect as (kind, base, offset or None, length), each length an int or (base, offset, width, shift).
+
+    A key table's free is ("k", ".", offset, None)."""
+    m = BOX.fullmatch(text)
+    if m:
+        return "k", ".", int(m[1]), None
+    m = WIPE.fullmatch(text)
+    if m:
+        kind, base, off, n = m[1], m[2], int(m[3]), m[4]
+        rest = m.groups()[4:]
+    else:
+        m = FREE.fullmatch(text)
+        if not m:
+            fail(f"certificate effect {text}")
+        kind, base, off, n = m[1], m[2], None, m[3]
+        rest = m.groups()[3:]
+    length = int(n) if n.isdigit() else (rest[0], int(rest[1]), int(rest[2]), int(rest[3]))
+    return kind, base, off, length
+
+
+def certificate(path):
+    """Each entry's paths, as {name: (size, enum, paths)}; enum is (tag offset, width, variants) or None.
+
+    A glue entry's path is a list of effects; an enum's is ((low, high), effects)."""
+    entries, current = {}, None
+    for line in Path(path).read_text().splitlines():
+        if not line.startswith(" "):
+            name, size, kind, *rest = line.split()
+            enum = None
+            if kind == "enum":
+                off, width = map(int, rest[0].split("/"))
+                enum = (off, width, {})
+            elif kind not in ("whole", "block", "box") or rest:
+                fail(f"certificate line {line!r}")
+            current = entries[name] = (int(size), enum, [])
+        elif line.startswith(" variant "):
+            _, v, span, *_ = line.split()
+            lo, hi = map(int, span.split("-"))
+            current[1][2][v] = (lo, hi)
+        elif current[1]:
+            span, *effects = line.split()
+            lo, hi = map(int, span.split("-"))
+            current[2].append(((lo, hi), [effect(e) for e in effects]))
+        else:
+            current[2].append([effect(e) for e in line.split()])
+    return entries
+
+
+def runs(path):
+    """Each run as a dict of its lines' fields, in order."""
+    out, run = [], None
+    for line in Path(path).read_text().splitlines():
+        word, _, rest = line.partition(" ")
+        if word == "case":
+            entry, label = rest.split(" ", 1)
+            run = {"entry": entry, "label": label, "blocks": {}, "frees": [], "live": {}}
+        elif word == "value":
+            at, data = rest.split()
+            run["at"], run["before"] = int(at, 16), bytes.fromhex(data)
+        elif word == "block":
+            at, data = rest.split()
+            run["blocks"][int(at, 16)] = bytes.fromhex(data)
+        elif word == "after":
+            run["after"] = bytes.fromhex(rest)
+        elif word == "free":
+            at, n, data = rest.split()
+            run["frees"].append((int(at, 16), int(n, 16), bytes.fromhex(data)))
+        elif word == "live":
+            at, data = rest.split()
+            run["live"][int(at, 16)] = bytes.fromhex(data)
+        elif word == "allocs":
+            run["allocs"] = int(rest)
+        elif word == "end":
+            out.append(run)
+            run = None
+        else:
+            fail(f"run line {line[:80]!r}")
+    if run is not None:
+        fail(f"{path} ends inside the run of {run['entry']}")
+    return out
+
+
+class Mismatch(Exception):
+    pass
+
+
+def rebase(effect, off):
+    """A box entry's effect as it applies to the box at offset off of the value."""
+    def base(b):
+        parts = b.strip(".").split(".") if b != "." else []
+        return "." + "".join(f"{o}." for o in [str(int(parts[0]) + off)] + parts[1:]) if parts else "."
+
+    def length(n):
+        return n if isinstance(n, int) else (base(n[0]), n[1], n[2], n[3])
+
+    kind, b, at, n = effect
+    if b == ".":
+        return kind, b, at + off, length(n)
+    return kind, base(b), at, length(n)
+
+
+def expand(run, effects, boxes):
+    """Each (effects, boxes run) the path's key table frees can run as, each as a path of a box.
+
+    Only box paths that free a block of the size the run freed at the box's
+    pointer, or none where it freed none there, can match, so only those are tried."""
+    out = [([], [])]
+    for e in effects:
+        if e[0] != "k":
+            out = [(es + [e], used) for es, used in out]
+            continue
+        at = int.from_bytes(run["before"][e[2]:e[2] + 8], "little")
+        sizes = {n for a, n, _ in run["frees"] if a == at and at}
+        fits = [(name, k, path) for name, paths in boxes for k, path in enumerate(paths)
+                if {n for kind, b, _, n in path if kind == "f" and b == ".0."} == sizes]
+        out = [(es + [rebase(x, e[2]) for x in path], used + [(name, k)])
+               for es, used in out for name, k, path in fits]
+    return out
+
+
+def check(run, effects):
+    """Raise Mismatch unless the effects explain the run."""
+    regions = {run["at"]: run["before"], **run["blocks"]}
+
+    def region(at, n):
+        for start, data in regions.items():
+            if start <= at and at + n <= start + len(data):
+                return start
+        raise Mismatch(f"{n} bytes at {at:#x} outside the value and the blocks it reaches")
+
+    def read(at, n):
+        start = region(at, n)
+        return int.from_bytes(regions[start][at - start:at + n - start], "little")
+
+    def base(text):
+        at = run["at"]
+        for off in text.strip(".").split("."):
+            if off:
+                at = read(at + int(off), 8)
+        return at
+
+    def length(n):
+        if isinstance(n, int):
+            return n
+        b, off, width, shift = n
+        return read(base(b) + off, width) << shift
+
+    # Each byte the drop may leave: its value before, zero once wiped, or None once clobbered.
+    model = {start: list(data) for start, data in regions.items()}
+    frees = list(run["frees"])
+    for kind, b, off, n in effects:
+        at, n = base(b), length(n)
+        if kind in "wc":
+            at += off
+            if n == 0:
+                continue
+            start = region(at, n)
+            if start in model and model[start] is None:
+                raise Mismatch(f"write to freed block {start:#x}")
+            for k in range(at - start, at - start + n):
+                model[start][k] = 0 if kind == "w" else None
+        else:
+            if not frees:
+                raise Mismatch(f"no free of {at:#x}")
+            freed, size, data = frees.pop(0)
+            if (freed, size) != (at, n) or at not in model or model[at] is None:
+                raise Mismatch(f"freed {freed:#x} of {size} bytes, not {at:#x} of {n}")
+            compare(model[at], data, f"block {at:#x} as freed")
+            model[at] = None
+    if frees:
+        raise Mismatch(f"{len(frees)} more frees, first {frees[0][0]:#x}")
+    if run["allocs"]:
+        raise Mismatch(f"{run['allocs']} allocations")
+    compare(model[run["at"]], run["after"], "value")
+    for start, data in run["blocks"].items():
+        if model[start] is not None:
+            if start not in run["live"]:
+                raise Mismatch(f"block {start:#x} gone")
+            compare(model[start], run["live"][start], f"block {start:#x}")
+
+
+def compare(want, got, what):
+    for k, (w, g) in enumerate(zip(want, got, strict=True)):
+        if w is not None and w != g:
+            raise Mismatch(f"{what} byte {k} is {g:#04x}, not {w:#04x}")
+
+
+def main():
+    if len(sys.argv) < 3:
+        fail(__doc__.splitlines()[2])
+    entries = certificate(sys.argv[1])
+    boxes = [(name, paths) for name, (_, _, paths) in entries.items() if name.startswith("box_")]
+    seen = {name: set() for name in entries}
+    variants = {name: set() for name, (_, enum, _) in entries.items() if enum}
+    count = 0
+    for runs_path in sys.argv[2:]:
+        for run in runs(runs_path):
+            name = run["entry"]
+            if name not in entries:
+                fail(f"run of {name}, which the certificate has no entry for")
+            size, enum, paths = entries[name]
+            if len(run["before"]) != size:
+                fail(f"{name} ({run['label']}) is {len(run['before'])} bytes, not {size}")
+            candidates = list(enumerate(paths))
+            if enum:
+                off, width, spans = enum
+                tag = int.from_bytes(run["before"][off:off + width], "little")
+                candidates = [(k, es) for k, ((lo, hi), es) in candidates if lo <= tag <= hi]
+                variants[name] |= {v for v, (lo, hi) in spans.items() if lo <= tag <= hi}
+            reasons, matched = [], []
+            for k, effects in candidates:
+                for expanded, used in expand(run, effects, boxes):
+                    try:
+                        check(run, expanded)
+                    except Mismatch as e:
+                        reasons.append(f"path {k}: {e}")
+                        continue
+                    matched.append(k)
+                    for box, j in used:
+                        seen[box].add(j)
+                    break
+            if not matched:
+                fail(f"{runs_path}: {name} ({run['label']}) matches no certified path:\n  " + "\n  ".join(reasons))
+            seen[name] |= set(matched)
+            count += 1
+    missing = sorted(name for name, s in seen.items() if not s)
+    missing += sorted(f"{name} variant {v}" for name, vs in variants.items() for v in entries[name][1][2]
+                      if v not in vs)
+    if missing:
+        fail(f"no run of {', '.join(missing)}")
+    paths = sum(len(p) for _, _, p in entries.values())
+    print(f"admin/drop-cosim: {count} runs of {len(entries)} entries match certified paths; "
+          f"{sum(map(len, seen.values()))} of {paths} paths ran")
+
+
+if __name__ == "__main__":
+    main()

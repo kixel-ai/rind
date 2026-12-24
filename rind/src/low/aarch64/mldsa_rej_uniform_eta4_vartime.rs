@@ -121,6 +121,7 @@ pub(crate) fn mldsa_rej_uniform_eta4_vartime(
         Q!("    ushll           " "v17.8h, v29.8b, #0x0"),
         Q!("    cmhi            " "v4.8h, v30.8h, v16.8h"),
         Q!("    cmhi            " "v5.8h, v30.8h, v17.8h"),
+        Public!("q4", "q5"),
         Q!("    and             " "v4.16b, v4.16b, v31.16b"),
         Q!("    and             " "v5.16b, v5.16b, v31.16b"),
         Q!("    uaddlv          " "s20, v4.8h"),
@@ -205,7 +206,7 @@ pub(crate) fn mldsa_rej_uniform_eta4_vartime(
     ret
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

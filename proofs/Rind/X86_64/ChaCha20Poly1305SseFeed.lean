@@ -37,6 +37,21 @@ private theorem wr_setXmm (g : VG.X86_64.State) (r : XReg) (val : BitVec 128) :
 private theorem mem_setXmm (g : VG.X86_64.State) (r : XReg) (val : BitVec 128) :
     (g.setXmm r val).mem = g.mem := rfl
 
+private theorem syms_setReg (g : VG.X86_64.State) (r : Reg) (val : BitVec 64) :
+    (g.setReg r val).syms = g.syms := rfl
+
+private theorem mx_setXmm (g : VG.X86_64.State) (d : XReg) (v : BitVec 128) :
+    (g.setXmm d v).mxcsr = g.mxcsr := rfl
+
+private theorem mx_setReg (g : VG.X86_64.State) (d : Reg) (v : BitVec 64) :
+    (g.setReg d v).mxcsr = g.mxcsr := rfl
+
+private theorem mx_setMem (g : VG.X86_64.State) (m : Mem) :
+    (setMem g m).mxcsr = g.mxcsr := rfl
+
+private theorem syms_setMem (g : VG.X86_64.State) (m : Mem) :
+    (setMem g m).syms = g.syms := rfl
+
 private theorem store128_eq (g : VG.X86_64.State) (a : Addr) (val : BitVec 128) :
     g.store128 a val = if InRegions g.wr a 16 then some (setMem g (g.mem.writeW a val)) else none := rfl
 
@@ -77,7 +92,8 @@ theorem sse_short_feed (isSeal : Bool) (s : S) (st : List chacha20.Word) (h : st
       (if isSeal then .xmm9 else .xmm10) (if isSeal then .xmm13 else .xmm14) (keyBlock (bump st 2)) ∧
     out.vg.mem = (s.vg.mem.writeW (s.vg.gpr .rbp) (row (keyBlock st) 0 &&& clampW)).writeW
       (s.vg.gpr .rbp + 16) (row (keyBlock st) 1) ∧
-    out.vg.gpr = s.vg.gpr ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr := by
+    out.vg.gpr = s.vg.gpr ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.syms = s.vg.syms ∧ out.lo = s.lo ∧ out.vg.mxcsr = s.vg.mxcsr := by
   obtain ⟨hs, ho, hc, ha, hw0, hw16, ha0, ha16, hk0, hk1, hctr⟩ := hp
   have haS := ha 0 (by decide)
   have haO := ha 112 (by decide)
@@ -107,12 +123,13 @@ theorem sse_short_feed (isSeal : Bool) (s : S) (st : List chacha20.Word) (h : st
         feedKey 2 0 (by decide), feedKey 2 1 (by decide), feedKey 2 2 (by decide), feedCounter]
       apply congrArg some
       rfl
-    · refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ?gpr, ?_, ?_⟩
+    · refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ?gpr, ?_, ?_, ?_, ?_, ?_⟩
       case gpr =>
         funext r
         by_cases hr : r = .r8 <;>
           simp only [gpr_setReg, gpr_setXmm, gpr_setMem, hr, ↓reduceIte]
       all_goals simp only [xmm_setReg, xmm_setMem, xmm_setXmm, mem_setReg, mem_setMem, rd_setReg,
+        mx_setXmm, mx_setReg, mx_setMem, syms_setReg, syms_setXmm, syms_setMem,
         wr_setReg, rd_setMem, wr_setMem, rd_setXmm, wr_setXmm, reduceCtorEq, ↓reduceIte])
 
 private theorem regs_upTo128RoundsOut_iter (j : Nat) (g : VG.X86_64.State) :
@@ -165,7 +182,8 @@ theorem sse_short_rounds_feed (isSeal : Bool) (s : S) (st : List chacha20.Word) 
         (if isSeal then .xmm9 else .xmm10) (if isSeal then .xmm13 else .xmm14) (keyBlock (bump st 2)) ∧
       out.vg.mem = (s.vg.mem.writeW (s.vg.gpr .rbp) (row (keyBlock st) 0 &&& clampW)).writeW
         (s.vg.gpr .rbp + 16) (row (keyBlock st) 1) ∧
-      (∀ r ≠ .r10, out.vg.gpr r = s.vg.gpr r) ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr := by
+      (∀ r ≠ .r10, out.vg.gpr r = s.vg.gpr r) ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.syms = s.vg.syms ∧ out.lo = s.lo ∧ out.vg.mxcsr = s.vg.mxcsr := by
   let t := { s with vg := upTo128RoundsOut^[10] s.vg }
   have hx : Exec I (.loop (.block (if isSeal then SealSse.upTo128Rounds else OpenSse.upTo128Rounds)) (.vg .ne)) s
       (loopTrace (fun _ => rounds3Trace s.vg) 1 0 9) t := by
@@ -184,14 +202,16 @@ theorem sse_short_rounds_feed (isSeal : Bool) (s : S) (st : List chacha20.Word) 
     · obtain ⟨a, b, c⟩ := rows_upTo128RoundsOut_iter s.vg _ _ st (hlen 1) (hlen 2) h h1 h2 h0 10
       exact ⟨c, a, b⟩
   obtain ⟨a, b, c⟩ := hrows
-  obtain ⟨out, hy, hA, hB, hmem, hgpr, hrd, hwr⟩ := sse_short_feed isSeal t st h (hp.rounds 10) a b c
+  obtain ⟨out, hy, hA, hB, hmem, hgpr, hrd, hwr, syms, lo, mx⟩ := sse_short_feed isSeal t st h (hp.rounds 10) a b c
   have f (r : Reg) (hr : r ≠ .r10) := frame_iter novec_upTo128RoundsOut 10 s.vg r hr
   have hbp := f .rbp (by decide)
-  refine ⟨out, _, .seq hx (.block hy), hA, hB, ?_, ?_, ?_, ?_⟩
+  refine ⟨out, _, .seq hx (.block hy), hA, hB, ?_, ?_, ?_, ?_, syms.trans hbp.2.2, lo, ?_⟩
   · exact hmem.trans (by rw [hbp.1, hbp.2.1])
   · intro r hr; exact (congrFun hgpr r).trans (f r hr).1
   · exact hrd.trans (regs_upTo128RoundsOut_iter 10 s.vg).1
   · exact hwr.trans (regs_upTo128RoundsOut_iter 10 s.vg).2
+  · exact mx.trans (iter_eq_of (f := upTo128RoundsOut) State.mxcsr
+      (fun g => by have h := congrArg State.mxcsr (novec_upTo128RoundsOut g); exact h) 10 s.vg)
 
 private theorem counter_start (st : List chacha20.Word) (h : st.length = 16) :
     XBinOp.eval .paddd (row st 3) (ofDwords 1 0 0 0) = row (bump st 1) 3 := by
@@ -199,9 +219,6 @@ private theorem counter_start (st : List chacha20.Word) (h : st.length = 16) :
     show (13 : Nat) ≠ 12 by decide, show (14 : Nat) ≠ 12 by decide, show (15 : Nat) ≠ 12 by decide,
     ↓reduceIte, show ∀ x : BitVec 32, x + 0 = x from BitVec.add_zero]
   rfl
-
-private theorem syms_setReg (g : VG.X86_64.State) (r : Reg) (val : BitVec 64) :
-    (g.setReg r val).syms = g.syms := rfl
 
 private theorem ea_data (g : VG.X86_64.State) (d : Int) :
     g.ea (m .r9 d) = g.gpr .r9 + BitVec.ofInt 64 d := rfl
@@ -228,7 +245,8 @@ theorem sse_short_setup (isSeal : Bool) (s : S) (st : List chacha20.Word) (h : s
       (if isSeal then .xmm9 else .xmm10) (if isSeal then .xmm13 else .xmm14) (bump st 2) ∧
     out.vg.gpr .r10 = 10 ∧ out.vg.xmm .xmm7 = row st 1 ∧ out.vg.xmm .xmm11 = row st 2 ∧
     out.vg.xmm .xmm15 = row (bump st 1) 3 ∧ out.vg.mem = s.vg.mem ∧ out.vg.syms = s.vg.syms ∧
-    out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ (∀ r ≠ .r10, out.vg.gpr r = s.vg.gpr r) := by
+    out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ (∀ r ≠ .r10, out.vg.gpr r = s.vg.gpr r) ∧
+    out.lo = s.lo ∧ out.vg.mxcsr = s.vg.mxcsr := by
   cases isSeal <;> (
     simp only [Bool.false_eq_true, ↓reduceIte, Rows]
     refine ⟨?_, ?_, ?_⟩
@@ -240,15 +258,15 @@ theorem sse_short_setup (isSeal : Bool) (s : S) (st : List chacha20.Word) (h : s
         counter_start st h, counter_add_one st h]
       apply congrArg some
       rfl
-    · refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?regs⟩
+    · refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?regs, ?_, ?_⟩
       case regs =>
         intro r hr
         simp only [gpr_setReg, gpr_setXmm, hr, ↓reduceIte]
       all_goals
         simp only [gpr_setReg, xmm_setReg, xmm_setXmm, mem_setReg, mem_setXmm, rd_setReg,
-          wr_setReg, rd_setXmm, wr_setXmm, syms_setReg, syms_setXmm, reduceCtorEq, ↓reduceIte,
+          wr_setReg, rd_setXmm, wr_setXmm, mx_setXmm, mx_setReg, syms_setReg, syms_setXmm, reduceCtorEq, ↓reduceIte,
           row_bump_key st h 1 0 (by decide), row_bump_key st h 1 1 (by decide), row_bump_key st h 1 2 (by decide),
           row_bump_key st h 2 0 (by decide), row_bump_key st h 2 1 (by decide), row_bump_key st h 2 2 (by decide)]
-      all_goals decide)
+      decide)
 
 end rind.x86_64.chacha20poly1305asm

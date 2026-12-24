@@ -194,7 +194,7 @@ theorem words_length (p : List Byte) (hp : 64 ≤ p.length) : (words (p.take 64)
   simp [words]; omega
 
 theorem pad_eq (m : List Byte) : VG.Spec.Sha256.pad m = pad m := by
-  simp only [VG.Spec.Sha256.pad, pad, toBEBytes_64]
+  simp only [VG.Spec.Sha256.pad, pad, rind.exec.bytesBE_eq, toBEBytes_64]
   congr 3
   omega
 
@@ -244,7 +244,7 @@ theorem sha256_compress (H : VG.Spec.Sha256.HashValue) (p : List Byte) (hp : 64 
 
 theorem sha256_eq (m : List Byte) : VG.Spec.Sha256.hash m = sha256.hash m := by
   have hw : VG.Spec.Sha256.wordBytes = BitVec.toBEBytes := funext fun x => (toBEBytes_32 x).symm
-  rw [VG.Spec.Sha256.hash, VG.Spec.Sha256.finalHash, pad_eq, sha256.hash, hw]
+  rw [VG.Spec.Sha256.hash, VG.Spec.Sha256.finalHash, pad_eq, sha256.hash, rind.exec.bytesBE_eq, hw]
   congr 1
   exact compressList_blocks 64 (by omega) (fun H b => VG.Spec.Sha256.compress H (VG.Spec.Sha256.parseBlock b)) sha256.compress
     Vector.toList (fun H p hp => sha256_compress H p hp) (pad m) VG.Spec.Sha256.H0
@@ -253,7 +253,7 @@ theorem sha256_eq (m : List Byte) : VG.Spec.Sha256.hash m = sha256.hash m := by
 /-! ## SHA-1 -/
 
 theorem sha1_pad_eq (m : List Byte) : VG.Spec.Sha1.pad m = pad m := by
-  simp only [VG.Spec.Sha1.pad, pad, toBEBytes_64]
+  simp only [VG.Spec.Sha1.pad, pad, rind.exec.bytesBE_eq, toBEBytes_64]
   congr 3
   omega
 
@@ -297,7 +297,7 @@ theorem sha1_compress (H : VG.Spec.Sha1.HashValue) (p : List Byte) (hp : 64 ≤ 
 
 theorem sha1_eq (m : List Byte) : VG.Spec.Sha1.hash m = sha1.hash m := by
   have hw : VG.Spec.Sha1.wordBytes = BitVec.toBEBytes := funext fun x => (toBEBytes_32 x).symm
-  rw [VG.Spec.Sha1.hash, sha1_pad_eq, sha1.hash, hw]
+  rw [VG.Spec.Sha1.hash, sha1_pad_eq, sha1.hash, rind.exec.bytesBE_eq, hw]
   congr 1
   exact compressList_blocks 64 (by omega) (fun H b => VG.Spec.Sha1.compress H (VG.Spec.Sha1.parseBlock b))
     sha1.compress Vector.toList (fun H p hp => sha1_compress H p hp) (pad m) VG.Spec.Sha1.H0
@@ -492,6 +492,6 @@ theorem pbkdf2_eq (prf : List Byte → List Byte → List Byte) (hLen : Nat) (P 
   unfold VG.Spec.Pbkdf2.pbkdf2
   split
   · rfl
-  · simp only [pbkdf2, VG.Spec.Pbkdf2.F, int_eq, iterate_eq]
+  · simp only [pbkdf2, rind.exec.bytesBE_eq, VG.Spec.Pbkdf2.F, int_eq, iterate_eq]
 
 end rind.spec.vg

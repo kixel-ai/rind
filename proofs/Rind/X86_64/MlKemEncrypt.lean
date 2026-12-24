@@ -17,7 +17,7 @@ namespace rind.x86_64
 namespace MlKemEncrypt
 
 open MlKemCoding MlKemLayout MlKemPoly MlKemPke
-open MlKemCbd (cbd cbd2 get2 sample_poly_cbd_spec try_from_mut_spec unwrap_mut_spec toVec_toList)
+open MlKemCbd (cbd cbd2 get3 sample_poly_cbd_spec try_from_mut_spec unwrap_mut_spec toVec_toList)
 open low.generic.mlkem (MlkemMulCache)
 
 /-! ## The matrix-vector product -/
@@ -408,52 +408,103 @@ theorem kpke_encrypt_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Ty
   have hη := Η.val_le (η₁ ps)
   generalize Std.Array.repeat (kU ps) (Std.Array.repeat 256#usize 0#i16) = z
   apply spec_bind_ok
-  -- `y`'s noise, polynomials `0` to `k - 1`.
-  step as ⟨s, back, hsv, hsl, hback⟩
-  step as ⟨s1, back1, hs1v, hback1⟩
-  have hs1l : s1.length = 0 := by simp [Slice.length, hs1v, Std.Array.empty]
-  refine WP.spec_bind (sample_poly_cbd_spec h (eta1U ps) (η₁ ps) (η₁ ps).val (eta1U_val ps) rfl r 0#u8 s s1
-    (by rw [hsl, hs1l, hkU, h0]; omega)) ?_
-  rintro ⟨s2, s2'⟩ ⟨hl2, -, hq2⟩
-  -- `e_1` and `e_2`'s, polynomials `k` to `2k`.
-  step as ⟨i2, hi2⟩
-  have hi2v : i2.val = k ps := by
-    rw [hi2, UScalar.cast_val_eq, hkU]
-    exact Nat.mod_eq_of_lt (by simp; omega)
-  step as ⟨s3, back3, hs3v, hs3l, hback3⟩
-  step as ⟨s4, back4, hs4v, hback4⟩
-  have hs4l : s4.length = 1 := by simp [Slice.length, hs4v]
-  refine WP.spec_bind (sample_poly_cbd_spec h 2#usize η₂ 2 rfl rfl r i2 s3 s4
-    (by rw [hs3l, hs4l, hi2v, hkU]; omega)) ?_
-  rintro ⟨s5, s6⟩ ⟨hl5, hl6, hq5⟩
-  have hy : VHolds (-3) 3 (k ps) (back s2).val (cbd (η₁ ps) r) := by
-    intro j hj
-    rw [hback s2 (by rw [hl2, hsl])]
-    have := hq2 j (by rw [hsl, hs1l, hkU]; omega)
-    unfold get2 at this
-    rw [ite_eq_left (by rw [hl2, hsl, hkU]; exact hj), h0, Nat.zero_add] at this
-    exact Holds.mono this (by omega) (by omega)
-  have he1 : VHolds (-2) 2 (k ps) (back3 s5).val (fun j => cbd2 r (k ps + j)) := by
-    intro j hj
-    rw [hback3 s5 (by rw [hl5, hs3l])]
-    have := hq5 j (by rw [hs3l, hs4l, hkU]; omega)
-    unfold get2 at this
-    rw [ite_eq_left (by rw [hl5, hs3l, hkU]; exact hj), hi2v] at this
-    exact this
-  have he2 : Holds (-2) 2 256 ((back4 s6).val[0]!).val (cbd2 r (k ps + k ps)) := by
-    have hl6' : s6.val.length = (1#usize).val := by
-      show s6.length = _
-      rw [hl6, hs4l]
-      rfl
-    rw [hback4, Std.Array.from_slice_val _ _ hl6']
-    have := hq5 (k ps) (by rw [hs3l, hs4l, hkU]; omega)
-    unfold get2 at this
-    rw [ite_eq_right (by rw [hl5, hs3l, hkU]; omega), hl5, hs3l, hi2v, hkU, Nat.sub_self] at this
-    exact this
+  apply spec_bind_ok
+  -- `y`, `e_1`, and `e_2`'s noise, polynomials `0` to `2k`.
+  refine WP.spec_bind (Pₘ := fun (x : Vec ps × core.marker.PhantomData mid.mlkem.Normal ×
+      Vec ps × core.marker.PhantomData mid.mlkem.Normal × Std.Array Poly 1#usize) =>
+      VHolds (-3) 3 (k ps) x.1.val (cbd (η₁ ps) r) ∧
+      VHolds (-2) 2 (k ps) x.2.2.1.val (fun j => cbd2 r (k ps + j)) ∧
+      Holds (-2) 2 256 (x.2.2.2.2.val[0]!).val (cbd2 r (k ps + k ps))) ?_ ?_
+  · split
+    · rename_i heq
+      have hη2 : η₁ ps = η₂ := Subtype.ext (by rw [← eta1U_val ps, heq]; rfl)
+      step as ⟨s, back, hsv, hsl, hback⟩
+      step as ⟨s1, back1, hs1v, hs1l, hback1⟩
+      step as ⟨s2, back2, hs2v, hback2⟩
+      have hs2l : s2.length = 1 := by simp [Slice.length, hs2v]
+      refine WP.spec_bind (sample_poly_cbd_spec h 2#usize η₂ 2 rfl rfl r 0#u8 s s1 s2
+        (by rw [hsl, hs1l, hs2l, hkU, h0]; omega)) ?_
+      rintro ⟨s3, s4, s5⟩ ⟨hl3, hl4, hl5, hq⟩
+      apply (WP.spec_ok _).2
+      refine ⟨?_, ?_, ?_⟩
+      · intro j hj
+        rw [hback s3 (by rw [hl3, hsl]), hη2]
+        have := hq j (by rw [hsl, hs1l, hs2l, hkU]; omega)
+        unfold get3 at this
+        rw [ite_eq_left (by rw [hl3, hsl, hkU]; exact hj), h0, Nat.zero_add] at this
+        exact Holds.mono this (by omega) (by omega)
+      · intro j hj
+        rw [hback1 s4 (by rw [hl4, hs1l])]
+        have := hq (k ps + j) (by rw [hsl, hs1l, hs2l, hkU]; omega)
+        unfold get3 at this
+        rw [ite_eq_right (by rw [hl3, hsl, hkU]; omega),
+          ite_eq_left (by rw [hl3, hl4, hsl, hs1l, hkU]; omega),
+          hl3, hsl, hkU, h0, Nat.zero_add, Nat.add_sub_cancel_left] at this
+        exact this
+      · have hl5' : s5.val.length = (1#usize).val := by
+          show s5.length = _
+          rw [hl5, hs2l]; rfl
+        rw [hback2, Std.Array.from_slice_val _ _ hl5']
+        have := hq (k ps + k ps) (by rw [hsl, hs1l, hs2l, hkU]; omega)
+        unfold get3 at this
+        rw [ite_eq_right (by rw [hl3, hsl, hkU]; omega),
+          ite_eq_right (by rw [hl3, hl4, hsl, hs1l, hkU]; omega),
+          hl3, hl4, hsl, hs1l, hkU, h0, Nat.zero_add, Nat.add_sub_cancel_left, Nat.sub_self] at this
+        exact this
+    · rename_i hne
+      step as ⟨s, back, hsv, hsl, hback⟩
+      step as ⟨s1, back1, hs1v, hback1⟩
+      step as ⟨s2, back2, hs2v, hback2⟩
+      have hs1l : s1.length = 0 := by simp [Slice.length, hs1v, Std.Array.empty]
+      have hs2l : s2.length = 0 := by simp [Slice.length, hs2v, Std.Array.empty]
+      refine WP.spec_bind (sample_poly_cbd_spec h (eta1U ps) (η₁ ps) (η₁ ps).val (eta1U_val ps) rfl r 0#u8 s s1 s2
+        (by rw [hsl, hs1l, hs2l, hkU, h0]; omega)) ?_
+      rintro ⟨s3, s4, s4'⟩ ⟨hl3, hl4, -, hq2⟩
+      step as ⟨i2, hi2⟩
+      have hi2v : i2.val = k ps := by
+        rw [hi2, UScalar.cast_val_eq, hkU]
+        exact Nat.mod_eq_of_lt (by simp; omega)
+      step as ⟨s5, back5, hs5v, hs5l, hback5⟩
+      step as ⟨s6, back6, hs6v, hback6⟩
+      have hs6l : s6.length = 1 := by simp [Slice.length, hs6v]
+      step as ⟨s7, back7, hs7v, hback7⟩
+      have hs7l : s7.length = 0 := by
+        show s7.val.length = 0
+        rw [hs7v, hback1, Std.Array.from_slice_val _ _ (by show s4.length = 0; rw [hl4, hs1l])]
+        exact hl4.trans hs1l
+      refine WP.spec_bind (sample_poly_cbd_spec h 2#usize η₂ 2 rfl rfl r i2 s5 s6 s7
+        (by rw [hs5l, hs6l, hs7l, hi2v, hkU]; omega)) ?_
+      rintro ⟨s8, s9, s10⟩ ⟨hl8, hl9, -, hq5⟩
+      apply (WP.spec_ok _).2
+      refine ⟨?_, ?_, ?_⟩
+      · intro j hj
+        rw [hback s3 (by rw [hl3, hsl])]
+        have := hq2 j (by rw [hsl, hs1l, hs2l, hkU]; omega)
+        unfold get3 at this
+        rw [ite_eq_left (by rw [hl3, hsl, hkU]; exact hj), h0, Nat.zero_add] at this
+        exact Holds.mono this (by omega) (by omega)
+      · intro j hj
+        rw [hback5 s8 (by rw [hl8, hs5l])]
+        have := hq5 j (by rw [hs5l, hs6l, hs7l, hkU]; omega)
+        unfold get3 at this
+        rw [ite_eq_left (by rw [hl8, hs5l, hkU]; exact hj), hi2v] at this
+        exact this
+      · have hl9' : s9.val.length = (1#usize).val := by
+          show s9.length = _
+          rw [hl9, hs6l]; rfl
+        rw [hback6, Std.Array.from_slice_val _ _ hl9']
+        have := hq5 (k ps) (by rw [hs5l, hs6l, hs7l, hkU]; omega)
+        unfold get3 at this
+        rw [ite_eq_right (by rw [hl8, hs5l, hkU]; omega),
+          ite_eq_left (by rw [hl8, hl9, hs5l, hs6l, hkU]; omega),
+          hl8, hs5l, hi2v, hkU, Nat.sub_self] at this
+        exact this
+  rintro ⟨y_vec, pdy, e1_vec, pde1, e2_arr⟩ ⟨hy, he1, he2⟩
+  dsimp only at hy he1 he2
   -- `ŷ` and its mulcache.
-  refine WP.spec_bind (ntt_spec hv _ hP.vec (back s2) (cbd (η₁ ps) r)
+  refine WP.spec_bind (ntt_spec hv _ hP.vec y_vec (cbd (η₁ ps) r)
     (fun j hj => Holds.mono (hy j (by rw [← hkU]; exact hj)) (by norm_num) (by norm_num))) ?_
-  rintro ⟨yh, pdy⟩ hyh
+  rintro ⟨yh, pdy'⟩ hyh
   refine WP.spec_bind (mul_cache_spec hv P.VectorInst hP.vec hP.cache yh _ (fun j hj => (hyh j hj).ncongr)) ?_
   rintro ⟨yc, pdc⟩ hyc
   -- `u`.
@@ -462,7 +513,7 @@ theorem kpke_encrypt_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Ty
     (fun j hj => (hyh j (by rw [hkU]; exact hj)).ncongr) (fun j hj => hyc j (by rw [hkU]; exact hj))) ?_
   rintro ⟨cu, pdcu⟩ hcu
   dsimp only at hcu
-  refine WP.spec_bind (vadd_spec _ hP.vec cu (back3 s5) (fun j hj p hp => by
+  refine WP.spec_bind (vadd_spec _ hP.vec cu e1_vec (fun j hj p hp => by
     obtain ⟨a1, a2, -⟩ := hcu j (by rw [← hkU]; exact hj) p hp
     obtain ⟨b1, b2, -⟩ := he1 j (by rw [← hkU]; exact hj) p hp
     constructor <;> omega)) ?_
@@ -487,7 +538,7 @@ theorem kpke_encrypt_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Ty
   dsimp only at hcv
   rw [hkU] at hcv
   step as ⟨a1, ha1⟩
-  have ha1' : a1 = (back4 s6).val[0]! := by rw [ha1, getElem!_pos]
+  have ha1' : a1 = e2_arr.val[0]! := by rw [ha1, getElem!_pos]
   rw [← ha1'] at he2
   refine WP.spec_bind (add1_spec cv a1 (fun p hp => by
     obtain ⟨x1, x2, -⟩ := hcv p hp

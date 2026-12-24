@@ -6,8 +6,8 @@ public import Rind.X86_64.AesGcmAvx2Update
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init_avx512
 open Rind.X86_64.AesGcmAvx512
 open rind.vale rind.simd
-open rind.x86_64.aesgcmavx2asm (roundAddr inRegions_sub inRegions_wr Apart off_disjoint inRegions_push
-  inRegions_push_rd frame_lose lastAddr roundAddr_zero ctrOf InBuf readW_writeW_apart)
+open rind.x86_64.aesgcmavx2asm (roundAddr inRegions_wr Apart off_disjoint inRegions_push inRegions_push_rd frame_lose
+  lastAddr roundAddr_zero ctrOf InBuf)
 
 /-!
 # The AVX-512 update kernels
@@ -22,7 +22,7 @@ value.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## Joining the bulk phase and the remainder -/
 

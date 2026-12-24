@@ -1,15 +1,16 @@
-// The benchmarks page's data: `admin/bench-report render` writes
-// benchmarks/report.json, which decides what counts as the fastest, a proof,
-// or a gap, so the page only lays it out.
+// The benchmarks page's data: `admin/bench-report render --site` prints the
+// report, which decides what counts as the fastest, a proof, or a gap, so the
+// page only lays it out.
+import { execFileSync } from "node:child_process";
 import { lex, link, section } from "./markdown";
 import type { Page } from "./pages";
-import { read, repoUrl } from "./repo";
+import { read, repoUrl, root } from "./repo";
 
 // A proof's index in `verified`; the same for a proof limited to an OS other
 // than the host's; or why there is none.
 export type VerifiedCell = number | { other_os: number } | "unproven" | "untimed" | "refused";
 
-// A proof's mark: ✓ whole code proven, ? proven under an assumption, ◐ part proven.
+// A proof's mark: ✓ whole code proven, ? proven on unaudited foundations, ◐ part proven.
 export type Status = "full" | "assumed" | "partial";
 
 // A time as the report writes it, its speed bin, and its time over the fastest's.
@@ -48,22 +49,63 @@ export interface Host extends Times {
 	build?: Build | { reason: string };
 }
 
-export interface Build {
-	date: string;
-	rustc: string;
-	cc: string;
-	jobs: string;
-	builds: {
-		name: string;
-		library: string;
-		seconds: number;
-		low: number;
-		high: number;
-		cpu_seconds: number;
-		stripped_mb: number;
-		tools: string[];
-		crates: number;
-	}[];
+interface BuildRow {
+	name: string;
+	library: string;
+	stripped_mb: number;
+	tools: string[];
+	crates: number;
+}
+
+interface TimedBuildRow extends BuildRow {
+	seconds: number;
+	low: number;
+	high: number;
+	cpu_seconds: number;
+}
+
+// A shared host times no builds, since other work would set their times.
+export type Build = { date: string; commit: string; target: string; rustc: string; cc: string } & (
+	| { mode: "dedicated"; jobs: string; builds: TimedBuildRow[] }
+	| { mode: "shared"; builds: BuildRow[] }
+);
+
+// A host's build cost as a table, which the page and its Markdown twin both show.
+export function buildTable(build: Build): { head: string[]; rows: { library: string; cells: string[] }[] } {
+	const row = (b: BuildRow, times: string[]) => ({
+		library: b.library,
+		cells: [b.name, ...times, b.stripped_mb.toFixed(2), b.tools.join(", ") || "none", `${b.crates}`],
+	});
+	const tail = ["Stripped MB", "Tools needed", "Crates"];
+	return build.mode === "dedicated"
+		? {
+				head: ["Build", "Wall s (range)", "CPU s", ...tail],
+				rows: build.builds.map((b) =>
+					row(b, [`${b.seconds.toFixed(1)} (${b.low.toFixed(1)} to ${b.high.toFixed(1)})`, `${b.cpu_seconds}`]),
+				),
+			}
+		: { head: ["Build", ...tail], rows: build.builds.map((b) => row(b, [])) };
+}
+
+// The toolchain a host built with, and whether it timed the builds.
+export const buildHow = (build: Build) =>
+	build.mode === "dedicated"
+		? `with ${build.rustc}, ${build.cc}, and ${build.jobs} jobs`
+		: `with ${build.rustc} and ${build.cc}, on a shared host, so untimed`;
+
+// A host's build cost section in the Markdown twin.
+export function buildMarkdown(h: Host): string {
+	const build = h.build;
+	const heading = `#### Build cost on \`${h.name}\``;
+	if (build === undefined) return `${heading}\n\nNot measured.`;
+	if ("reason" in build) return `${heading}\n\nNot measured: ${build.reason}`;
+	const t = buildTable(build);
+	const commit = link(build.commit.slice(0, 8), commitUrl(build.commit));
+	return [
+		heading,
+		`Measured ${build.date} at ${commit} for \`${build.target}\`, ${buildHow(build)}.`,
+		table(t.head, t.rows.map((r) => r.cells)),
+	].join("\n\n");
 }
 
 export interface Tier extends Times {
@@ -89,6 +131,23 @@ export interface Gap {
 	reason: string | null;
 }
 
+// What the maintainer signed, and its Lean verbatim.
+export interface Foundation {
+	module: string;
+	declaration: string;
+	category: string;
+	reviewer: string;
+	date: string;
+	// Of the declaration and all it rests on.
+	sha256: string;
+	justification: string;
+	// What it restates, at which commit or version.
+	upstream?: string;
+	// How much hand-written Lean it rests on, itself included.
+	lines: number;
+	source: string;
+}
+
 export interface Report {
 	schema: 1;
 	slower: number;
@@ -101,7 +160,7 @@ export interface Report {
 	standing: [number, number];
 	libraries: { id: string; name: string }[];
 	// Each family is one expandable row in the comparison.
-	sections: { name: string; operations: { id: string; label: string; family: string }[] }[];
+	sections: { name: string; operations: { id: string; label: string; family: string; primitive: boolean }[] }[];
 	hosts: Host[];
 	unmeasured: string[];
 	tiers: {
@@ -115,6 +174,8 @@ export interface Report {
 		groups: { name: string; benchmarks: string[] }[];
 	} | null;
 	gaps: Gap[];
+	// The maintainer's review of each declaration of rind's own that a ✓ rests on, by the key `verified` lists.
+	foundations: Record<string, Foundation>;
 	verified: {
 		library: string;
 		operations: string[];
@@ -125,12 +186,23 @@ export interface Report {
 		note?: string;
 		proof: string;
 		link: string;
+		// The keys in `foundations` of what a ✓ rests on.
+		foundations?: string[];
+		// Whether a ✓ predates the maintainer's signatures and still awaits them.
+		awaiting_review?: boolean;
 	}[];
 }
 
-export const report = JSON.parse(read("benchmarks/report.json")) as Report;
-if (report.schema !== 1) throw new Error(`benchmarks/report.json has schema ${report.schema}; the page reads 1`);
-if (report.tiers === null) throw new Error("benchmarks/report.json has no CPU tiers");
+// Rendered here rather than committed, where any two branches that change it would conflict.
+export const report = JSON.parse(
+	execFileSync("python3", ["admin/bench-report", "render", "--site"], {
+		cwd: root,
+		encoding: "utf8",
+		maxBuffer: Number.POSITIVE_INFINITY,
+	}),
+) as Report;
+if (report.schema !== 1) throw new Error(`the benchmark report has schema ${report.schema}; the page reads 1`);
+if (report.tiers === null) throw new Error("the benchmark report has no CPU tiers");
 export const tiers = report.tiers;
 
 const names = new Map(report.libraries.map((l) => [l.id, l.name]));
@@ -192,8 +264,24 @@ export const ratio = (r: number) => `${r.toFixed(2)}×`;
 // A proof's mark, by its index in `verified`.
 export const proofMark = (proof: number) => report.marks[report.verified[proof].status];
 
-// The anchor of a proof on the verified page.
-export const proofId = (index: number) => `proof-${index + 1}`;
+// The coverage page lists only Rind's proofs, numbered in `verified`'s order.
+const rindNumbers = new Map(
+	report.verified.flatMap((v, i) => (v.library === "rind" ? [i] : [])).map((index, n) => [index, n + 1]),
+);
+
+// A Rind proof's number on the coverage page, by its index in `verified`.
+export function proofNumber(index: number): number {
+	const n = rindNumbers.get(index);
+	if (n === undefined) throw new Error(`proof ${index} is not Rind's`);
+	return n;
+}
+
+// The anchor of a Rind proof on the coverage page, by its index in `verified`.
+export const proofId = (index: number) => `proof-${proofNumber(index)}`;
+
+// Where a proof's mark links: Rind's to the coverage page, another library's to its upstream proof.
+export const proofHref = (index: number) =>
+	rindNumbers.has(index) ? `/verified#${proofId(index)}` : report.verified[index].link;
 
 // What each library's cell in a row says beyond its time: whether it counts
 // as the fastest, its proof, and rind's gap.
@@ -219,7 +307,7 @@ const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries
 const benchmarksMd = lex(read("docs/benchmarks.md"));
 const tierIntro = section(benchmarksMd, "CPU tiers").find((t) => t.type === "paragraph");
 if (!tierIntro) throw new Error("docs/benchmarks.md's CPU tiers section has no paragraph");
-export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out a tier that denies a feature, since it can't be denied one.`;
+export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out tiers that deny a CPU feature. BoringSSL runs only on native x86_64 and aarch64.`;
 
 export const reportUrl = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
@@ -237,7 +325,7 @@ function cellText(t: Times & { proofs?: Host["proofs"] }, r: string, lib: string
 	const m = marks(t, r, lib);
 	const parts = [m.fastest ? `**${cell[0]}**` : cell[0]];
 	if (!m.fastest && t.fastest[r]) parts.push(`(${ratio(cell[2])})`);
-	if (m.proof !== undefined) parts.push(link(proofMark(m.proof).glyph, `/verified#${proofId(m.proof)}`));
+	if (m.proof !== undefined) parts.push(link(proofMark(m.proof).glyph, proofHref(m.proof)));
 	if (m.gap !== undefined) parts.push(`gap ${m.gap + 1}`);
 	return parts.join(" ");
 }
@@ -267,43 +355,22 @@ export const title = "Benchmarks";
 export const lead = `Compare native implementations on ${report.hosts.length} benchmark machines and ${tiers.columns.length} CPU configurations on GitHub runners. Libraries tested with rustls come first, ordered by TLS coverage and then speed. Pick a CPU for individual times. Bold marks the fastest result.`;
 
 function markdown(): string {
-	const hosts = report.hosts.flatMap((h) => {
-		const build = h.build;
-		return [
-			`### \`${h.name}\`: ${h.cpu}`,
-			`Measured ${hostMeasured(h)}, on ${h.os} with ${h.rustc}.`,
-			...(h.note ? [h.note] : []),
-			...(untimed(h).length ? [`Not timed on \`${h.name}\`: ${untimed(h).join(", ")}.`] : []),
-			...(h.scaling ? [h.scaling] : []),
-			...Object.entries(h.refused).map(
-				([lib, features]) =>
-					`${libraryName(lib)} isn't timed on \`${h.name}\`: it requires ${features.join(", ")}, which this CPU lacks.`,
-			),
-			timesTable(
-				h,
-				report.sections.flatMap((s) => s.operations),
-			),
-			`#### Build cost on \`${h.name}\``,
-			build === undefined
-				? "Not measured."
-				: "reason" in build
-					? `Not measured: ${build.reason}`
-					: [
-							`Measured ${build.date} with ${build.rustc}, ${build.cc}, and ${build.jobs} jobs.`,
-							table(
-								["Build", "Wall s (range)", "CPU s", "Stripped MB", "Tools needed", "Crates"],
-								build.builds.map((b) => [
-									b.name,
-									`${b.seconds.toFixed(1)} (${b.low.toFixed(1)} to ${b.high.toFixed(1)})`,
-									`${b.cpu_seconds}`,
-									b.stripped_mb.toFixed(2),
-									b.tools.join(", ") || "none",
-									`${b.crates}`,
-								]),
-							),
-						].join("\n\n"),
-		];
-	});
+	const hosts = report.hosts.flatMap((h) => [
+		`### \`${h.name}\`: ${h.cpu}`,
+		`Measured ${hostMeasured(h)}, on ${h.os} with ${h.rustc}.`,
+		...(h.note ? [h.note] : []),
+		...(untimed(h).length ? [`Not timed on \`${h.name}\`: ${untimed(h).join(", ")}.`] : []),
+		...(h.scaling ? [h.scaling] : []),
+		...Object.entries(h.refused).map(
+			([lib, features]) =>
+				`${libraryName(lib)} isn't timed on \`${h.name}\`: it requires ${features.join(", ")}, which this CPU lacks.`,
+		),
+		timesTable(
+			h,
+			report.sections.flatMap((s) => s.operations),
+		),
+		buildMarkdown(h),
+	]);
 	const tierTables = tiers.columns.flatMap((t) => [
 		`### ${t.name}`,
 		`On ${t.cpu}.`,
@@ -315,7 +382,7 @@ function markdown(): string {
 	return `${[
 		`# ${title}`,
 		lead,
-		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, ? one whose proof rests on an assumption, ◐ one a proof covers only part of, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [docs/benchmarks.md](${reportUrl}).`,
+		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, ? one whose proof rests on unaudited, LLM-generated models or axioms or another stated assumption, ◐ one a proof covers only part of, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [docs/benchmarks.md](${reportUrl}).`,
 		"## Hosts",
 		table(
 			["Host", "CPU", "OS", "Measured"],
@@ -334,7 +401,7 @@ function markdown(): string {
 			report.gaps.map((g, i) => [`${i + 1}`, gapOperations(g), gapPlaces(g), gapRatio(g), decision(g)]),
 		),
 		"## Verified code",
-		"[Browse the proofs and assumptions by CPU](/verified).",
+		"[Browse proofs by CPU](/verified) or [see what Rind’s proofs rest on](/rigor#foundations).",
 	].join("\n\n")}\n`;
 }
 

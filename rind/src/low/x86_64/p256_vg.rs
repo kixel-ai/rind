@@ -162,7 +162,7 @@ mod tests {
     fn generator_table_is_vgs() {
         let rind = &crate::mid::p256::precomp::CURVE_GENERATOR_PRECOMP;
         let words = rind.0.iter().flatten().flat_map(|word| word.to_le_bytes());
-        let vg = &vg::vg_p256_comb_table::VG_P256_COMB;
+        let vg = &crate::low::generic::vg::vg_p256_comb_table::VG_P256_COMB;
         assert!(words.eq(vg.0));
         assert_eq!(align_of_val(rind), align_of_val(vg));
         assert_eq!(size_of_val(rind), size_of_val(vg));
@@ -208,15 +208,42 @@ mod tests {
         assert_eq!(vg.public_key(&n), None);
     }
 
-    // VG's AVX-512 IFMA ECDH runs no instruction valgrind or BINSEC can. Its
-    // leakage is VG's proven contract, which `Rind.X86_64.VgP256Ct` imports;
+    // VG's AVX-512 IFMA ECDH, which valgrind cannot run, for `admin/ct-sde`:
+    // a public peer, and private keys from the seed, then 1 in one run and
+    // n - 1 in the other, whose windows are nearly all zero or nearly all
+    // ones, so the sum is the identity until the last window or never.
+    // Verification takes no secret.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_p256_ifma_ecdh() {
+        use crate::low::x86_64::adx_mux::tests::Rng;
+        use crate::low::x86_64::ct_sde;
+
+        let ifma = HaveIfmaForVgP256::check().expect("AVX-512 IFMA");
+        let mut rng = Rng(ct_sde::seed());
+        let mut seeded: [u8; 32] = core::array::from_fn(|_| rng.next() as u8);
+        // Below n, whose top bit is set.
+        seeded[0] &= 0x7f;
+        let mut extreme = [0u8; 32];
+        extreme[31] = 1;
+        if ct_sde::extreme() {
+            extreme = *b"\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff\xff\xff\
+\xbc\xe6\xfa\xad\xa7\x17\x9e\x84\xf3\xb9\xca\xc2\xfc\x63\x25\x50";
+        }
+        for d in [&seeded, &extreme] {
+            assert!(ct_sde::traced(|| ecdh(Width::Ifma(ifma), d, &G)).is_some());
+        }
+    }
+
+    // Valgrind and BINSEC cannot run VG's AVX-512 IFMA ECDH and verification.
+    // Their leakage is VG's proven contracts, which `Rind.X86_64.VgP256Ct` imports;
     // this checks the Rust around it, from rind's agreement API, as it runs
     // where the CPU has IFMA: the test forces its CPU check, and
-    // `admin/ct-binsec` stubs the routine by its contract (`CONTRACTS`), so
-    // that its shared secret is fresh secrets and a secret byte of the peer's
+    // `admin/ct-binsec` stubs each routine by its contract (`CONTRACTS`), so
+    // that the shared secret is fresh secrets and a secret byte of the peer's
     // key it is given fails. The region loads a private key, whose public key
-    // VG's ADX routine derives, and agrees with G. Verification takes no
-    // secret.
+    // VG's ADX routine derives, and agrees with G, then verifies: every input
+    // of verification is public, so a secret one fails.
     #[test]
     #[ignore = "admin/ct-binsec runs it under BINSEC"]
     fn ct_binsec_p256_ifma_ecdh() {
@@ -231,7 +258,8 @@ mod tests {
         crate::low::ct_binsec::checked(|| {
             let scalar = ct::into_secret([1u8; 32]);
             let key = PrivateKey::from_scalar(&ECDH_P256, &scalar).unwrap();
-            core::hint::black_box(key.agree(&G).is_ok())
+            core::hint::black_box(key.agree(&G).is_ok());
+            core::hint::black_box(vg.verify(&G, &[2; 32], &[3; 64]))
         });
     }
 }

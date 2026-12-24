@@ -1100,7 +1100,7 @@ unsafe fn bignum_ksqr_32_64_unchecked(z: &mut [u64], x: &[u64], t: &mut [u64; 72
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

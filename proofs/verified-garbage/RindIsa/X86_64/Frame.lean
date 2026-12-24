@@ -268,6 +268,9 @@ private theorem vgStep (h : Clear p (g.rd ++ g.wr)) (i : VG.X86_64.Instr) :
     simp only [VG.X86_64.exec, vy, vz]
     exact store (w := 256) h _ _
   case vmovdqu32Store => exact store (w := 512) h _ _
+  case e5Store =>
+    simp only [VG.X86_64.exec, vz]
+    exact store (w := 512) h _ _
   case kStore => exact (maskedStores h _ _ _).1
   case kStore8 => exact (maskedStores h _ _ _).2
   all_goals
@@ -471,10 +474,30 @@ private theorem instruction (h : Outside p s) (hl : lo.toNat ≤ s.lo.toNat) (i 
   case pop => exact pop h hl _
   case aluRsp => exact alu h hl _ _
   case notMem => exact complement h _
-  case vg | vpxordX | vpxordY | vshufi64x2 | vmovdqu8Store | movPad | mulxD32 =>
+  case storeImm => exact liftVG h (store (w := 64) h.clear _ _)
+  case orMem m r =>
+    simp only [exec, view]
+    by_cases ha : InRegions s.vg.wr (s.vg.ea m) 8
+    · have e := h.clear.wr.read s.vg.mem (s.vg.ea m) 64 ha
+      change (put p s.vg).mem.readW ((put p s.vg).ea m) 64 = _ at e
+      rw [e]
+      intro t ht
+      obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp ht
+      obtain ⟨hr, hy⟩ := store (w := 64) h.clear (s.vg.ea m)
+        (s.vg.mem.readW (s.vg.ea m) 64 ||| s.vg.gpr r) hg
+      exact ⟨still h rfl hr, by rw [show (put p s.vg).store64 ((put p s.vg).ea m)
+        (s.vg.mem.readW (s.vg.ea m) 64 ||| (put p s.vg).gpr r) = some (put p g) from hy]; rfl⟩
+    · intro t ht
+      simp [VG.X86_64.State.store64, ha] at ht
+  case vmovdquLoadD32 | vg | ps | vpxordX | vpxordY | vshufi64x2 | vmovdqu8Store | pad | vmovqR | mulxD32 =>
     simp only [exec, view]
     exact liftVG h (vgStep h.clear _)
-  case lea | leaSym =>
+  case sub8Mem =>
+    simp only [exec, view, loads h.clear]
+    split
+    · intro _ e; cases e
+    · exact Step.map fun _ => ⟨still h rfl ⟨rfl, rfl⟩, rfl⟩
+  case movzx8Reg | lea | lea32 | leaSym =>
     simp only [exec, view, addr]
     split
     · intro _ e; cases e
@@ -501,18 +524,22 @@ private theorem instruction (h : Outside p s) (hl : lo.toNat ≤ s.lo.toNat) (i 
     | exact Step.pure (still h rfl ⟨rfl, rfl⟩) rfl
     | exact Step.pure (still h rfl (destZ p s.vg _ _ _ _ _).1)
         (congrArg (fun g => { runAt p lo s with vg := g }) (destZ p s.vg _ _ _ _ _).2)
+    | exact Step.pure (still h rfl (destY p s.vg _ _).1)
+        (congrArg (fun g => { runAt p lo s with vg := g }) (destY p s.vg _ _).2)
     | apply Step.map
       intro v
       first
       | exact ⟨still h rfl ⟨rfl, rfl⟩, rfl⟩
       | exact ⟨still h rfl (destZ p s.vg _ _ _ _ _).1,
           congrArg (fun g => { runAt p lo s with vg := g }) (destZ p s.vg _ _ _ _ _).2⟩
+      | exact ⟨still h rfl (destY p s.vg _ _).1,
+          congrArg (fun g => { runAt p lo s with vg := g }) (destY p s.vg _ _).2⟩
       | split <;> exact ⟨still h rfl ⟨rfl, rfl⟩, rfl⟩
 
 private theorem addresses (p : Patch) (lo : Addr) (s : State) (i : Instr) :
     addrs i (runAt p lo s) = addrs i s := by
   cases i <;> try rfl
-  case vg i =>
+  case vg i | ps i | pad _ i =>
     cases i <;> first | rfl | (rename_i r; cases r <;> rfl)
   all_goals simp only [addrs, view, addr]
 

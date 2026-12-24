@@ -2,15 +2,15 @@ module
 public import Rind.X86_64.P256Field
 public import Rind.X86_64.VgP256
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
-# P-256 ECDH through rind's agreement API
+# P-256 ECDH
 
-`p256_agree` states what the agreement API returns for `ECDH_P256` in terms
-of `p256Pow`, through the dispatch model in `Rind.X86_64.Dispatch`. The
-shared parsing and field proofs are in `P256Field`. The 64-bit backends
-multiply plain coordinates with s2n-bignum or use verified-garbage.
+`diffie_hellman_spec` states P-256's shared secret in terms of `p256Pow`.
+The shared parsing and field proofs are in `P256Field`, and the agreement
+API's `p256_agree` over this is `Rind.X86_64.P256Agreement`'s. The 64-bit
+backends multiply plain coordinates with s2n-bignum or use verified-garbage.
 ARMv7 uses the Jacobian multiplier proved in `Rind.Armv7.P256Multiply`.
 -/
 
@@ -19,6 +19,7 @@ namespace rind.x86_64
 /-! ## What the theorems state -/
 
 -- BEGIN vg
+-- BEGIN x86_64
 /-- pyca/verified-garbage's P-256 checks return, reading no input: `check`,
 for ECDH and verification, and `check_public_key`, for the public key's
 derivation. Where one passes, P-256 runs VG's routine, whose contract
@@ -26,6 +27,43 @@ derivation. Where one passes, P-256 runs VG's routine, whose contract
 both. -/
 def RunsP256 : Prop :=
   (∃ t, low.x86_64.p256_vg.P256.check = ok t) ∧ ∃ t, low.x86_64.p256_vg.P256.check_public_key = ok t
+-- END x86_64
+/- BEGIN aarch64
+/-- pyca/verified-garbage's P-256 checks return, reading no input: `check`,
+for ECDH and verification, and `check_public_key`, for the public key's
+derivation. -/
+def P256Checks : Prop :=
+  (∃ t, low.x86_64.p256_vg.P256.check = ok t) ∧ ∃ t, low.x86_64.p256_vg.P256.check_public_key = ok t
+
+/-- rind's calls into VG's P-256 routines compute rind's spec, as
+`vg_diffie_hellman_spec`, `vg_public_key_spec` and `vg_verify_spec` state.
+`Rind.Aarch64.VgCurveAudit` proves this from VG's proofs, carried to Arm's Sail model. -/
+structure RunsP256Vg : Prop where
+  ecdh (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey) (peer : mid.p256.PublicKey)
+      (P : P256Point) (hk : wordsNat k.scalar.val < n256) (hP : p256OnCurve P)
+      (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
+    mid.p256.PrivateKey.vg_diffie_hellman k vg peer ⦃ r =>
+      match p256Pow P (wordsNat k.scalar.val) with
+      | some (x, _) => ∃ s, r = .Ok s ∧ beNat s.val = x
+      | none => r = .Err .Fault ⦄
+  public_key (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+      (hk : wordsNat k.scalar.val < n256) (x y : Nat)
+      (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
+    mid.p256.PrivateKey.vg_public_key k vg ⦃ b =>
+      b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄
+  verify (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p256.AffineMontPoint)
+      (Q : P256Point) (hQ : p256OnCurve Q) (hpt : p256Represents2 Q (pairNat point.xy.val))
+      (r s e : mid.p256.Scalar) :
+    mid.p256.vg_verify vg point r s e ⦃ res =>
+      (ecdsaP256Verifies Q (wordsNat e.val) (wordsNat r.val) (wordsNat s.val) ∧
+          res = core.result.Result.Ok ()) ∨
+        (¬ ecdsaP256Verifies Q (wordsNat e.val) (wordsNat r.val) (wordsNat s.val) ∧
+          res = core.result.Result.Err error.Error.BadSignature) ⦄
+
+/-- Where a check passes, P-256 runs VG's routine, and otherwise rind's own;
+the theorems cover both. -/
+def RunsP256 : Prop := P256Checks ∧ RunsP256Vg
+END aarch64 -/
 
 -- END vg
 namespace P256
@@ -78,7 +116,13 @@ theorem multiply_spec (_h : Runs) (pt : mid.p256.AffineMontPoint) (k : mid.p256.
 
 /-- `PrivateKey::vg_diffie_hellman`: pyca/verified-garbage's ECDH of a scalar
 below n with a point on the curve. -/
+-- BEGIN x86_64
 theorem vg_diffie_hellman_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+-- END x86_64
+/- BEGIN aarch64
+theorem vg_diffie_hellman_spec (h : Runs) (run : vg_p256_ecdh_exec) (vg : low.x86_64.p256_vg.P256)
+    (k : mid.p256.PrivateKey)
+END aarch64 -/
     (peer : mid.p256.PublicKey) (P : P256Point) (hk : wordsNat k.scalar.val < n256)
     (hP : p256OnCurve P) (hrep : p256Represents2 P (pairNat peer.point.xy.val)) :
     mid.p256.PrivateKey.vg_diffie_hellman k vg peer ⦃ r =>
@@ -91,7 +135,10 @@ theorem vg_diffie_hellman_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mi
   step with as_bytes_uncompressed_spec h peer.point hx hy as ⟨b, hb4, hbc⟩
   have hcb : some (vgNist.coords vgP256.C b.val) = P := by
     rw [← hPe]; exact congrArg some hbc
+-- BEGIN x86_64
   step with vg_p256_ecdh_spec vg a b as ⟨o, ho⟩
+-- END x86_64
+  -- aarch64: step with vg_p256_ecdh_spec run vg a b as ⟨o, ho⟩
   simp only [vgBytes, vgNist.ofBytes_bv, ha] at ho
   rw [vgP256.exchange_eq _ hk b.val b.property hb4 (hcb ▸ hP), hcb] at ho
   rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> rw [hq] at ho <;> simp only at ho
@@ -117,11 +164,15 @@ theorem diffie_hellman_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey
   unfold mid.p256.PrivateKey.diffie_hellman low.ct.into_public
   step
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
+-- BEGIN x86_64
   · apply WP.spec_mono (vg_diffie_hellman_spec h vg k peer P _hk hP hrep)
+-- END x86_64
+  -- aarch64: · apply WP.spec_mono (hv.ecdh h vg k peer P _hk hP hrep)
     intro r hr
     rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> simp only [hq] at hr ⊢
     · exact hr
@@ -190,64 +241,6 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
-theorem agree_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
-    (peer : Slice U8) :
-    high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      p256Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
-  unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree p256Agreement
-  step with public_from_x962_spec h peer as ⟨r, hr⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  rcases hb : peer.val.head? with _ | b0
-  · simp only [hb] at hr
-    subst hr
-    simp
-  · simp only [hb] at hr ⊢
-    by_cases h4 : b0 = 4#u8 <;> simp only [h4, ↓reduceIte] at hr ⊢
-    · by_cases hl : peer.length = 65 <;> simp only [hl, ↓reduceIte] at hr ⊢
-      · by_cases hon : p256OnCurve (some (x962Coords peer.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
-        · obtain ⟨pk, rfl, hpk⟩ := hr
-          simp only
-          step with diffie_hellman_spec h hvg k pk _ hk hon hpk as ⟨r1, hr1⟩
-          rcases hq : p256Pow (some (x962Coords peer.val)) (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;>
-            simp only [hq] at hr1 ⊢
-          · subst hr1; simp
-          · by_cases hc : p256OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
-            · obtain ⟨s, rfl, hs⟩ := hr1
-              simp [hs]
-            · subst hr1; simp
-        · subst hr; simp
-      · subst hr; simp
-    · subst hr; simp
-
 end P256
-
-open P256
-
-/-! ## The agreement API, `high::agreement`, through the modelled dispatch -/
-
-/-- A P-256 agreement with the peer's encoded public key: `p256Agreement` of
-this key's scalar, which `hd` holds below n, as `drawKeygen_ok` proves of a
-generated key and `from_bytes_spec` of one loaded from big-endian bytes of
-any length, as a PKCS#8 or SEC 1 load is (`p256_from_pkcs8`,
-`p256_from_sec1`). Its fault case never happens for a scalar in [1, n) if
-every finite point has order n, which `rind.spec.p256_order` proves for every
-finite on-curve point, though this theorem does not yet use it to rule the
-fault out. -/
-theorem p256_agree (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
-    (hd : wordsNat k.key.scalar.val < n256) (peer : Slice U8) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
-      p256Agreement (wordsNat k.key.scalar.val) peer.val r ⦄ := by
-  unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
-  rw [hk]
-  step with agree_spec h hvg k.key hd peer as ⟨r, hr⟩
-  rcases r with s | e <;> simpa using hr
-
-/-- The shared secret's bytes are the ones `p256_agree` states. -/
-theorem p256_shared_secret (s : mid.p256.SharedSecret) :
-    high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref (.P256 s) ⦃ b =>
-      b.val = s.val ⦄ := by
-  simp [high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref, Array.val_to_slice]
 
 end rind.x86_64

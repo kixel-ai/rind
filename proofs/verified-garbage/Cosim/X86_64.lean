@@ -44,22 +44,28 @@ def vBinOps : List VBinOp :=
     .vpunpckldq, .vpunpckhdq, .vpunpcklqdq, .vpunpckhqdq,
     .vpaddw, .vpsubw, .vpsubd, .vpmullw, .vpmulhw, .vpackssdw, .vpunpcklwd, .vpunpckhwd,
     .vpmaddwd, .vpmulhrsw, .vpcmpgtw, .vpacksswb, .vpsubq,
-    .vaesenc, .vaesenclast, .vaesdec, .vaesdeclast, .vpcmpeqd]
+    .vaesenc, .vaesenclast, .vaesdec, .vaesdeclast, .vpcmpeqd, .vpmuldq, .vpminud]
 def vVarOps : List VVarOp := [.vpsllvd, .vpsrlvd, .vpsllvq, .vpsrlvq]
 def zBinOps : List ZBinOp :=
   [.vpaddd, .vpxord, .vpunpckldq, .vpunpckhdq, .vpunpcklqdq, .vpunpckhqdq,
     .vpaddq, .vpmuludq, .vpandq, .vporq, .vpandnq,
-    .vaesenc, .vaesenclast, .vaesdec, .vaesdeclast, .vpshufb, .vpsubq]
+    .vaesenc, .vaesenclast, .vaesdec, .vaesdeclast, .vpshufb, .vpsubq, .vpmuldq, .vpsubd, .vpminud,
+    .vpaddw, .vpsubw, .vpmullw, .vpmulhw, .vpmaddwd]
 def zShiftOps : List ZShiftOp := [.vpsllq, .vpsrlq]
 def zKeyOps : List ZKeyOp := [.vpxord, .vaesenc, .vaesenclast, .vpaddd]
 def zBcstOps : List ZBcstOp := [.vpmuludq, .vpandq, .vporq]
-def eBinOps : List EBinOp := [.vpaddq, .vpsubq, .vpxorq, .vpandq, .vporq]
+def eBinOps : List EBinOp := [.vpaddq, .vpsubq, .vpxorq, .vpandq, .vporq, .vpshufb]
 def lens : List VLen := [.l128, .l256]
 def bools : List Bool := [false, true]
 
-def _root_.VG.X86_64.Reg.idx (r : Reg) : Nat := regs.idxOf r
-def _root_.VG.X86_64.XReg.idx (r : XReg) : Nat := xregs.idxOf r
-def _root_.VG.X86_64.HReg.idx (r : HReg) : Nat := hregs.idxOf r
+def _root_.VG.X86_64.Reg.idx (r : Reg) : Nat := r.ctorIdx
+def _root_.VG.X86_64.XReg.idx (r : XReg) : Nat := r.ctorIdx
+def _root_.VG.X86_64.HReg.idx (r : HReg) : Nat := r.ctorIdx
+
+-- The runner and the image arrays use this register order.
+example (r : Reg) : r.idx = regs.idxOf r := by cases r <;> decide
+example (r : XReg) : r.idx = xregs.idxOf r := by cases r <;> decide
+example (r : HReg) : r.idx = hregs.idxOf r := by cases r <;> decide
 
 /-! ## Parsing -/
 
@@ -175,6 +181,9 @@ def single (line : String) : List Instr := Id.run do
     c := c ++ (do let mo ← mem "BYTE" d; let r ← r8 s; [.store8 mo r])
     c := c ++ (do let mo ← mem "WORD" d; let r ← r16 s; [.store16 mo r])
     c := c ++ (do let d ← r64 d; let v ← int64 s; [.movImm64 d v])
+    c := c ++ (do let d ← r64 d; let r ← r64 s; [.popcnt d r])
+    c := c ++ (do let d ← x d; let mo ← mem "QWORD" s; [.vmovqLoad d mo])
+    c := c ++ (do let d ← y d; let mo ← mem "QWORD" s; [.vpbroadcastqLoad d mo])
     c := c ++ (do let d ← x d; let mo ← mem "XMMWORD" s; [.movdquLoad d mo, .movdquTbl d mo tbl []])
     c := c ++ (do let mo ← mem "XMMWORD" d; let r ← x s; [.movdquStore mo r])
     c := c ++ (do let d ← r64 d; let r ← x s; [.movqR d r])
@@ -188,11 +197,15 @@ def single (line : String) : List Instr := Id.run do
                   else [])
     c := c ++ (do let d ← y d; let mo ← mem "XMMWORD" s; [.vbroadcasti128 d mo])
     c := c ++ (do let d ← r32 d; let (r, l) ← vlen s; [.vpmovmskb l d r])
-    c := c ++ (do let d ← z d; let mo ← mem "ZMMWORD" s; [.vmovdqu32Load d mo])
+    c := c ++ (do let d ← z d; let mo ← mem "ZMMWORD" s; [.vmovdqu32Load d mo, .vmovshdupLoad d mo])
     c := c ++ (do let mo ← mem "ZMMWORD" d; let r ← z s; [.vmovdqu32Store mo r])
     c := c ++ (do let d ← hz d; let mo ← mem "XMMWORD" s; [.vbroadcasti32x4H d mo])
     c := c ++ (do let d ← z d; let mo ← mem "XMMWORD" s; [.vbroadcasti32x4 d mo])
     c := c ++ (do let d ← z d; let mo ← mem "DWORD" s; [.vpbroadcastdZ d mo])
+    c := c ++ (do let d ← vz d; let mo ← mem "ZMMWORD" s; [.e5Load d mo])
+    c := c ++ (do let mo ← mem "ZMMWORD" d; let r ← vz s; [.e5Store mo r])
+    c := c ++ (do let d ← vz d; let mo ← mem "YMMWORD" s; [.e5Broadcast d mo])
+    c := c ++ (do let d ← vz d; let r ← vz s; [.e5op (.vmovdqa64 d r)])
     c := c ++ (do let d ← vy d; let mo ← mem "YMMWORD" s; [.evLoad d mo])
     c := c ++ (do let mo ← mem "YMMWORD" d; let r ← vy s; [.evStore mo r])
     c := c ++ (do let d ← vy d; let mo ← mem "QWORD" s; [.evBroadcastLoad d mo])
@@ -252,7 +265,7 @@ def single (line : String) : List Instr := Id.run do
     c := c ++ (do let d ← z d; let a ← z s; let b ← z t
                   (named zBinOps ZBinOp.name m).map (fun op => .zop (.zbin op d a b)) ++
                   [.zop (.vpmadd52 false d a b), .zop (.vpmadd52 true d a b), .zop (.vpermw d a b),
-                    .zop (.vpsrlvw d a b)])
+                    .zop (.vpsrlvw d a b), .zop (.vpermqv d a b), .zop (.vpermt2d d a b), .zop (.vprolvq d a b)])
     c := c ++ (do let d ← z d; let a ← z s; let b ← hz t
                   (named zKeyOps ZKeyOp.name m).map (fun op => .zop (.zbinH op d a b)))
     c := c ++ (do let d ← z d; let r ← z s; let n ← imm8 t
@@ -280,7 +293,7 @@ def single (line : String) : List Instr := Id.run do
                   [.e5op (.vpmadd52 false d a b), .e5op (.vpmadd52 true d a b)])
     c := c ++ (do let d ← vz d; let r ← vz s; let n ← imm8 t
                   (named zShiftOps ZShiftOp.name m).map (fun op => .e5op (.shift op d r n)) ++
-                  [.e5op (.vpermq d r n)])
+                  [.e5op (.vpermq d r n), .e5op (.vprorq d r n), .e5op (.vpsraq d r n)])
     c := c ++ (do let mo ← mem "YMMWORD" d; let r ← vz s; let n ← imm8 t; [.e5ExtractStore mo r n])
   | [d, s, t, u] =>
     c := c ++ (do let (d, l) ← vlen d; let (a, la) ← vlen s; let (b, lb) ← vlen t; let n ← imm8 u
@@ -293,6 +306,7 @@ def single (line : String) : List Instr := Id.run do
                   [.zop (.vpclmulqdq d a b n), .zop (.vshufi32x4 d a b n), .zop (.vpternlogd d a b n)])
     c := c ++ (do let d ← vy d; let a ← vy s; let b ← vy t; let n ← imm8 u
                   [.eop (.valignq d a b n), .eop (.vpternlogq d a b n)])
+    c := c ++ (do let d ← vz d; let a ← vz s; let b ← vz t; let n ← imm8 u; [.e5op (.vpternlogq d a b n)])
     c := c ++ (do let d ← vz d; let a ← vz s; let b ← vy t; let n ← imm8 u; [.e5op (.vinserti64x4 d a b n)])
     c := c ++ (do let d ← vz d; let a ← vz s; let mo ← mem "YMMWORD" t; let n ← imm8 u; [.e5InsertLoad d a mo n])
   | _ => pure ()
@@ -321,6 +335,8 @@ def candidates (lines : List String) : List Instr :=
           let mo := if a.endsWith " {k1}" then (a.dropEnd " {k1}".length).toString else a
           (do let k ← kr; let d ← named xregs XReg.zname dst; let mo ← mem "ZMMWORD" b
               [.kLoad k d mo, .kLoad8 k d mo]) ++
+          (do let k ← kr; let d ← named xregs XReg.zname dst; let r ← named xregs XReg.zname b
+              [.vpcompressw d k r]) ++
           (do let k ← kr; let mo ← mem "ZMMWORD" mo; let r ← named xregs XReg.zname b
               [.kStore mo k r, .kStore8 mo k r])
         | none => []
@@ -381,14 +397,24 @@ structure Img where
 
 def stateLen : Nat := 16 * 8 + 4 + 4 + 32 * 64 + 8 * 8 + dataLen
 
-def Img.encode (i : Img) : ByteArray := Id.run do
+/-- Directed cases reuse the same wide vectors across instructions. Cache
+their little-endian bytes, checking each model result against the cached
+value so even an unexpected register change reaches the runner. -/
+private abbrev VectorBytes := Array (BitVec 512 × ByteArray)
+
+def Img.encode (i : Img) (cached : VectorBytes := #[]) : ByteArray := Id.run do
   let mut b := ByteArray.emptyWithCapacity stateLen
   for v in i.gpr do
     b := pushBV b v
   let fl := (if i.cf then 1 else 0) + (if i.zf then 2 else 0) + (if i.sf then 4 else 0) + (if i.of then 8 else 0)
   b := pushLE b fl 4
   b := pushBV b i.mxcsr
-  for v in i.zmm do
+  for h : j in [0:i.zmm.size] do
+    let v := i.zmm[j]
+    if let some (orig, bytes) := cached[j]? then
+      if v == orig then
+        b := b ++ bytes
+        continue
     b := pushBV b v
   for v in i.k do
     b := pushBV b v
@@ -409,13 +435,13 @@ def Img.state (i : Img) (ret : Nat := 0) : State :=
     mxcsr := i.mxcsr
     mem := fun a =>
       let o := (a - BitVec.ofNat 64 dataBase).toNat
-      if o < dataLen then BitVec.ofNat 8 (data.get! o).toNat else 0
+      if o < data.size then BitVec.ofNat 8 (data.get! o).toNat else 0
     rd := []
-    wr := [window]
+    wr := [⟨window.base, windowLen + (data.size - dataLen)⟩]
     unknowns := fun n => if n = 0 then BitVec.ofNat 64 ret else 0
     syms := fun _ => 0 }
 
-private def snapshot (mem : Mem) : ByteArray := Id.run do
+private def snapshot (dataLen : Nat) (mem : Mem) : ByteArray := Id.run do
   let mut d := ByteArray.emptyWithCapacity dataLen
   for o in [0:dataLen] do
     d := d.push (mem (BitVec.ofNat 64 (dataBase + o))).toNat.toUInt8
@@ -440,8 +466,8 @@ def ofState (img : Img) (before s : State) (span : Option (MemOp × Nat) := none
       return d
     -- Most other instructions keep the same memory function. A new
     -- function gets a full comparison even for an unexpected write.
-    let after := Thunk.mk fun _ => snapshot s.mem
-    let same := withPtrEq before.mem s.mem (fun _ => snapshot before.mem == after.get)
+    let after := Thunk.mk fun _ => snapshot img.data.size s.mem
+    let same := withPtrEq before.mem s.mem (fun _ => snapshot img.data.size before.mem == after.get)
       (by intro h; simp [after, Thunk.get, h])
     return if same then img.data else after.get
   ({ gpr := regs.toArray.map s.gpr
@@ -595,6 +621,8 @@ def run (i : Instr) (s : State) : Option State :=
 
 /-- The address and width of VG's common contiguous stores. -/
 private def storeSpan : Instr → Option (MemOp × Nat)
+  -- With zero unknowns, releasing a frame preserves every byte.
+  | .pop .. | .free _ => some (⟨.rsp, none, 1, 0⟩, 0)
   | .store m _ => some (m, 8)
   | .store32 m _ => some (m, 4)
   | .store16 m _ => some (m, 2)
@@ -610,10 +638,12 @@ private theorem storeSpan_preserves {i : Instr} {s t : State} {m : MemOp} {n : N
   unfold storeSpan at hs
   split at hs <;> cases hs
   all_goals
-    simp only [run, exec, State.store64, State.store32, State.store16, State.store8,
+    simp only [run, pop, exec, State.store64, State.store32, State.store16, State.store8,
       State.store128, State.store256, State.store512] at hr
     split at hr <;> cases hr
-    simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+    first
+    | solve | simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+    | simp [lose, BitVec.extractLsb']
 
 /-- A push writes below the starting stack pointer, a pop reads above it. -/
 def stackPointer (offset : Option Nat) (width : Nat) (push : Bool) : Gen Nat := do
@@ -657,7 +687,10 @@ def branchCase (c : Cond) : Gen (Option (Img × Bool)) := do
 `ret` returns; `i`, an indirect call, reads the target from a register
 (`callr`) or from memory (`callm`). -/
 def callCase (code : ByteArray) (i : Option Instr) : Gen (Option (Img × Img)) := do
+  -- Indirect calls can read [rsp+2200]. Give calls a full page,
+  -- keeping the 512-byte guards without doubling every directed case.
   let mut img ← randomImg
+  img := { img with data := img.data ++ (← bytes dataLen) }
   match i with
   | some (.callr r) => img := img.setReg r targetAddr
   | some (.callm m) =>
@@ -665,7 +698,9 @@ def callCase (code : ByteArray) (i : Option Instr) : Gen (Option (Img × Img)) :
     -- window with room for the return address the call pushes.
     if m.base != .rsp || m.index.isSome then
       img ← placeMem img m
-    img := img.poke (img.state.ea m).toNat targetAddr 8
+    let addr := (img.state.ea m).toNat
+    if addr < dataBase || addr + 8 > dataBase + img.data.size then return none
+    img := img.poke addr targetAddr 8
   | _ => pure ()
   let s := img.state (insnAddr + code.size)
   if let some i := i then
@@ -684,8 +719,13 @@ def jcc (c : Cond) : ByteArray :=
 /-- `call rel32` (`E8`, SDM Vol. 2 "CALL"). -/
 def callRel : ByteArray := ByteArray.mk #[0xE8] ++ rel32 (insnAddr + 5)
 
-def caseBytes (start out : Img) (marker : Bool) (mask : Nat) : ByteArray :=
-  (start.encode ++ out.encode).push (if marker then 1 else 0) |>.push mask.toUInt8
+private def directedVectors : Array VectorBytes :=
+  -- Only the vector pattern cycles every three rows. A cache miss
+  -- always encodes the actual value, even if that pattern changes.
+  (directed.extract 0 3).map fun (img, _) => img.zmm.map fun v => (v, pushBV .empty v)
+
+def caseBytes (start out : Img) (marker : Bool) (mask : Nat) (cached : VectorBytes := #[]) : ByteArray :=
+  (start.encode cached ++ out.encode cached).push (if marker then 1 else 0) |>.push mask.toUInt8
 
 /-- Keep all n random successes, retrying only those. Each directed image
 gets one attempt with its own fixed seed for table words and other setup.
@@ -704,7 +744,7 @@ def insnCases (n : Nat) (attempt : Img → Option Nat → Gen (Option (Img × Im
   for h : j in [0:directed.size] do
     let (img, offset) := directed[j]
     if let some (start, out, mask) := (attempt img offset).run' j.toUInt64 then
-      cases := cases.push (caseBytes start out false mask)
+      cases := cases.push (caseBytes start out false mask directedVectors[j % 3]!)
   return some cases
 
 /-- `vpmadd52luq` or `vpmadd52huq` on ymm registers, of which VEX encodes
@@ -759,7 +799,14 @@ def blocks (kind : String) (lines : List String) (code : ByteArray) (n : Nat) :
         if (tblOffsets m).isEmpty then continue
       let some cases ← insnCases n (insnCase i)
         | return .error s!"{text}: the model faults in every state tried ({repr i})"
-      out := out ++ [({ text, kind := .insn, code, cases }, if vex then ["avxifma"] else i.requires)]
+      -- VEX and EVEX broadcasts print identically. Check both models,
+      -- routing even the AVX2 model to an EVEX-capable CPU for EVEX bytes.
+      let req := if vex then ["avxifma"] else
+        match i with
+        | .vpbroadcastqLoad .. | .evBroadcastLoad .. =>
+          if code[0]? == some 0x62 then ["avx512f", "avx512vl"] else ["avx2"]
+        | _ => i.requires
+      out := out ++ [({ text, kind := .insn, code, cases }, req)]
     if out.isEmpty then return .error s!"{text}: the model faults in every state tried"
     return .ok out
   | _, _ => return .error s!"{text}: unknown kind {kind}"

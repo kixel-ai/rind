@@ -38,7 +38,7 @@ theorem paddd_keystream (st : List chacha20.Word) (h : st.length = 16) (n i k : 
   rfl
 
 /-- Read `n` memory bytes in the same order as a packed vector's lanes. -/
-private theorem read_bytes (mem : Mem) (a : Addr) (n : Nat) :
+theorem read_bytes (mem : Mem) (a : Addr) (n : Nat) :
     (mem.read a n).toLEBytes = bytesAt mem a n :=
   leNum_inj (by rw [BitVec.toLEBytes_length, bytesAt_length]; omega)
     (by rw [leNum_toLEBytes, read_toNat])
@@ -129,7 +129,26 @@ theorem xorAvx256_store (s : S) (r ks : XReg) (src dst : MemOp)
   simp [Rind.X86_64.addrs, VG.X86_64.addrs, ea_setV, wr_setV, hw, hxor]
   rfl
 
-set_option maxHeartbeats 1000000 in
+namespace Buffer
+
+/-- Scalar and memory permissions carried across the XOR-only paths. -/
+structure Keeps (s t : S) : Prop where
+  regs : ∀ r ∉ [Reg.rsi, .rdi, .rbx], t.vg.gpr r = s.vg.gpr r
+  rd : t.vg.rd = s.vg.rd
+  wr : t.vg.wr = s.vg.wr
+  syms : t.vg.syms = s.vg.syms
+  lo : t.lo = s.lo
+  k : t.k = s.k
+  mxcsr : t.vg.mxcsr = s.vg.mxcsr
+
+theorem Keeps.refl (s : S) : Keeps s s := ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem Keeps.trans {s t u : S} (f : Keeps s t) (g : Keeps t u) : Keeps s u :=
+  ⟨fun r h => (g.regs r h).trans (f.regs r h), g.rd.trans f.rd, g.wr.trans f.wr,
+    g.syms.trans f.syms, g.lo.trans f.lo, g.k.trans f.k, g.mxcsr.trans f.mxcsr⟩
+
+end Buffer
+
 /-- One iteration of the AVX2 open tail writes the next 32 bytes, advances
 both pointers, and shifts the remaining lanes down for the next iteration. -/
 theorem openAvx2_tail128_xor (s : S)
@@ -146,7 +165,8 @@ theorem openAvx2_tail128_xor (s : S)
       out.vg.ymm .xmm8 = s.vg.ymm .xmm12 ∧
       out.vg.mem = s.vg.mem.writeW (s.vg.gpr .rdi) (s.vg.ymm .xmm0 ^^^ s.vg.mem.readW (s.vg.gpr .rsi) 256) ∧
       bytesAt out.vg.mem (s.vg.gpr .rdi) 32 =
-        List.zipWith (· ^^^ ·) (bytesAt s.vg.mem (s.vg.gpr .rsi) 32) (s.vg.ymm .xmm0).toLEBytes := by
+        List.zipWith (· ^^^ ·) (bytesAt s.vg.mem (s.vg.gpr .rsi) 32) (s.vg.ymm .xmm0).toLEBytes ∧
+      Buffer.Keeps s out := by
   let len := s.vg.gpr .rbx
   let a : S := {s with vg := (arithFlags s.vg (len - 32) (decide (len < 32))
     (subOverflow len 32 (len - 32))).setReg .rbx (len - 32)}
@@ -166,12 +186,17 @@ theorem openAvx2_tail128_xor (s : S)
         .vg (.vmovdquStore .l256 (m .rdi 0) .xmm0)] ++
       [.lea .rsi (m .rsi 32), .lea .rdi (m .rdi 32),
         v (.vmovdqa .l256 .xmm0 .xmm4), v (.vmovdqa .l256 .xmm4 .xmm8), v (.vmovdqa .l256 .xmm8 .xmm12)] := rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   pick_goal 2
   · rw [hsplit, execBlock_append, execBlock_append, ha]
     simp only [Option.bind_some, hx.1, Option.map_some, List.nil_append]
     rfl
   all_goals try exact rfl
   · exact xor_store_bytes _ _ _ 32 (by decide) _
+  · refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    intro r h
+    simp only [List.mem_cons, not_or] at h
+    change (if r = .rdi then _ else if r = .rsi then _ else if r = .rbx then _ else s.vg.gpr r) = _
+    simp [h.1, h.2.1, h.2.2.1]
 
 end rind.x86_64.chacha20poly1305asm

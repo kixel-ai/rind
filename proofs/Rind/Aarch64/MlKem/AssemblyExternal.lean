@@ -99,4 +99,22 @@ opaque low.aarch64.mlkem768_vg.Encaps.encaps
     Std.U8 32#usize) → Array Std.U8 32#usize → Result (Option ((Array
     Std.U8 32#usize) × (Array Std.U8 1088#usize)))
 
+/-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
+its noise and public-key hash, a check of the CPU that reads no input,
+modelled by hand, since the translation leaves `crate::low` opaque.
+`admin/prove` fails unless this quote is still that Rust:
+
+```rust
+pub(crate) fn mlkem_keygen_interleaves() -> bool {
+    use aarch64::cpu::HaveSha3;
+
+    HaveSha3::check().is_some()
+}
+
+```
+-/
+def low.mlkem_keygen_interleaves : Result Bool := do
+  let a ← low.aarch64.cpu.HaveSha3.check
+  ok a.isSome
+
 end rind.aarch64

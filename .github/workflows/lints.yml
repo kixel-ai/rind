@@ -4,17 +4,22 @@ name: quality lints
 # over every combination of Cargo features, with the flake's pinned tools so a
 # new stable release can't fail them. `just ci`
 # already runs x86_64 clippy and both rustfmt checks on every merge, and
-# `admin/structure` and the MSRV check nightly (`just ci --all`).
+# `admin/structure` and the MSRV check nightly, when nightly.yml calls both this
+# and check.yml.
 on:
-  schedule:
-    - cron: "0 18 * * *"
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to test; empty tests the run's own.
+        type: string
+        default: ""
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: lints-${{ github.ref }}
+  group: lints-${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -23,9 +28,11 @@ env:
 jobs:
   clippy-aarch64:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix
@@ -36,10 +43,14 @@ jobs:
   # Every combination of each published crate's Cargo features, linted
   # (`just powerset`).
   powerset:
+    # Hosted even on main: it queued for up to 92 minutes on public-async.
     runs-on: ubuntu-latest
+    # Twice the slowest of its last 19 hosted runs (6.9 minutes), rounded up.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/nix

@@ -30,9 +30,7 @@ impl Ed25519VerifyingKey {
             subjectPublicKey: asn1::BitString::new(&pub_key_buffer[..]),
         };
 
-        let len = spki
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
+        let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into output, so len <= output.len()"
@@ -160,15 +158,12 @@ impl Ed25519SigningKey {
     pub(crate) fn from_pkcs8_der(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
 
-        let p8 = pkcs8::Key::decode(bytes, &[&asn1::oid::id_ed25519], None)?;
+        let (seed, public) = pkcs8::decode_curve(bytes, &asn1::oid::id_ed25519)?;
+        let key = Self::from_bytes(seed)?;
 
-        let key = asn1::OctetString::from_bytes(p8.private_key())
-            .map_err(|e| Error::from(KeyFormatError::Asn1(e)))
-            .and_then(|pk| Self::from_bytes(pk.as_octets()))?;
-
-        if let Some(alleged_pub_key) = p8.public_key() {
+        if let Some(alleged_pub_key) = public {
             let actual_pub_key = key.public_key().as_bytes();
-            if alleged_pub_key != actual_pub_key {
+            if alleged_pub_key != actual_pub_key.as_slice() {
                 return Err(KeyFormatError::MismatchedPkcs8PublicKey.into());
             }
         }
@@ -191,7 +186,7 @@ impl Ed25519SigningKey {
 
         let mut private_key_buf = [0u8; 34];
         let private_key_len = asn1::OctetString::new(self.0.as_seed_bytes())
-            .encode(&mut asn1::Encoder::new(&mut private_key_buf))
+            .encode(&mut private_key_buf, 0)
             .map_err(|_| Error::WrongLength)?;
         assert_eq!(private_key_len, private_key_buf.len());
 

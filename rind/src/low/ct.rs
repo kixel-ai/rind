@@ -146,7 +146,7 @@ cfg_if::cfg_if! {
     // rebuild it. `black_box` is only a best-effort hint, and works through
     // memory.
     if #[cfg(all(
-        not(miri),
+        not(any(miri, kani)),
         any(
             target_arch = "x86",
             target_arch = "x86_64",
@@ -191,7 +191,7 @@ cfg_if::cfg_if! {
         }
     } else {
         // WebAssembly's inline assembly is unstable, as PowerPC's is before
-        // Rust 1.95 (build.rs), and Miri runs none.
+        // Rust 1.95 (build.rs), and neither Miri nor Kani runs any.
         #[inline(always)]
         fn opaque_u32(v: u32) -> u32 {
             core::hint::black_box(v)
@@ -232,12 +232,14 @@ impl Opaque for usize {
     }
 }
 
-// All backends use fiat-crypto for p448.
+// fiat-crypto's arithmetic, which only armv7 and the portable backend run.
+#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
 pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
 // These aliases for integer methods count every arithmetic operation
 // twice in generated field code, including billions under armv7 emulation.
 // The callers measure the field operations that actually use them.
+#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod wrapping {
     /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for

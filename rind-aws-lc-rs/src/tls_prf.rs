@@ -68,8 +68,7 @@ impl Secret {
         for part in seed {
             context.update(part);
         }
-        // Each sign resets the context to its keyed state for the next HMAC.
-        let mut a = context.sign();
+        let mut a = context.sign_reset();
 
         let mut chunks = output.bytes.chunks_mut(self.algorithm.0.tag_len());
         while let Some(chunk) = chunks.next() {
@@ -77,7 +76,7 @@ impl Secret {
             for part in seed {
                 context.update(part);
             }
-            let tag = context.sign();
+            let tag = context.sign_reset();
             let prefix = tag
                 .as_ref()
                 .get(..chunk.len())
@@ -85,7 +84,7 @@ impl Secret {
             chunk.copy_from_slice(prefix);
             if chunks.len() != 0 {
                 context.update(a.as_ref());
-                a = context.sign();
+                a = context.sign_reset();
             }
         }
 

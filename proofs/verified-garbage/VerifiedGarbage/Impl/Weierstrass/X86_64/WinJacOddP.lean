@@ -114,7 +114,7 @@ def stepOP (dbl : Pt → Prog isa) : Prog isa :=
 `T`. -/
 def lastO (dbl : Pt → Prog isa) : Prog isa :=
   .seq (.block [.alu .sub .rbx (.imm 1)]) <|
-  .seq (K.dbls dbl) (ForwardField.programB K.M K.addOpsO)
+  .seq (K.dbls dbl) (coldB K.coldFn K.M K.addOpsO)
 
 /-- `rbx = J - 1`, `R = P`, and digit `J - 2`'s entry in `T`. -/
 def firstOP : List Instr :=
@@ -123,7 +123,7 @@ def firstOP : List Instr :=
 /-- `windowO`, its selections woven into the additions. -/
 def windowOP (dbl : Pt → Prog isa) : Prog isa :=
   .seq K.buildOC <| .seq (.block K.firstOP) <| .seq (.loop (K.stepOP dbl) .ne) <| .seq (K.lastO dbl) <|
-  .seq (.block K.tc.outFix) (ForwardField.programB K.M K.tc.outOps)
+  .seq (.block K.tc.outFix) (coldB K.coldFn K.M K.tc.outOps)
 
 /-- Whether the woven selection applies: four words, at least three digits,
 and an addition whose operations, forwarded or not, are of scalar code. -/

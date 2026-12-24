@@ -35,9 +35,10 @@ def dbluOps (K : WinCfg) : List FOp := CoZ.dblu.map (CoZ.rename (dbluσ K))
 def zadduOps (K : WinCfg) : List FOp := CoZ.zaddu.map (CoZ.rename (coZσ K))
 
 /-- `R = R + 2P` by ZADDU, `E = 2P` at the new `Z`, stored in entry `rbx`
-(from zero); then `rbx + 1`, compared with 8. -/
-def tableCoZStep (K : WinCfg) : Prog isa :=
-  .seq (fprogB K.M (zadduOps K)) <|
+(from zero); then `rbx + 1`, compared with 8. Its products are written out
+if `inl` (`Mod.inl`). -/
+def tableCoZStep (K : WinCfg) (inl : Bool) : Prog isa :=
+  .seq (fprogB { K.M with inl := inl } (zadduOps K)) <|
     .block (tableStore K ++ [.alu .add .rbx (.imm 1), .alu .cmp .rbx (.imm 8)])
 
 /-- `2P` after ZADDU: `E`'s `x` and `y` at `R`'s `Z`. -/
@@ -46,10 +47,11 @@ def coZD (K : WinCfg) : Pt := ⟨K.E.x, K.E.y, K.R.z⟩
 /-- `2P` into the ninth entry. -/
 def coZTwice (K : WinCfg) : List Instr := copyPt K.M.n (twice K) (coZD K)
 
-/-- The table by co-Z arithmetic (`Naf.table`'s result). -/
-def tableCoZ (K : WinCfg) : Prog isa :=
+/-- The table by co-Z arithmetic (`Naf.table`'s result), its products
+written out if `inl` (`Mod.inl`). -/
+def tableCoZ (K : WinCfg) (inl : Bool) : Prog isa :=
   .seq (.block (copyPt K.M.n (K.tblPt 1) K.P ++ [.mov32 .rbx (.imm 1)])) <|
-  .seq (fprogB K.M (dbluOps K)) <|
-  .seq (.loop (tableCoZStep K) .b) (.block (coZTwice K))
+  .seq (fprogB { K.M with inl := inl } (dbluOps K)) <|
+  .seq (.loop (tableCoZStep K inl) .b) (.block (coZTwice K))
 
 end VG.Impl.Weierstrass.X86_64.Naf

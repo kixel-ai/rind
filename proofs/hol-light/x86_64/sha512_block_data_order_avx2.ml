@@ -2969,3 +2969,10 @@ let SHA512_AVX2_SUBROUTINE_CORRECT = prove
   X86_STEPS_TAC SHA512_AVX2_EXEC (32--41) THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
   SHA512_SUB_FRAME_TAC);;
+
+needs "x86_64/wordlist.ml";;
+
+(* Bind the state as one array, preserving the eight projections of the result. *)
+let SHA512_AVX2_SUBROUTINE_CORRECT_WORDS =
+  RIND_WORDLIST_RULE `wordlist_from_memory(a,8) (s:x86state):int64 list`
+    SHA512_AVX2_SUBROUTINE_CORRECT;;

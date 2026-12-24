@@ -6,7 +6,7 @@
 //! dropped, and checks none still holds it. Inline values are boxed so they
 //! live on the heap too.
 
-#[path = "../../rind/tests/freed/mod.rs"]
+#[path = "../../rind-tests/tests/freed/mod.rs"]
 mod freed;
 
 use rind_aws_lc_rs::encoding::{

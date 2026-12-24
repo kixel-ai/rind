@@ -87,7 +87,7 @@ theorem exec_withMx {i : Instr} (hi : touchesMxcsr i = false) (s : State) (m : B
       Option.map_some, Option.map_none, Option.map_map, Function.comp_def] <;> rfl
   case evLoad d _ | evMadd52Load _ d _ _ | evBroadcastLoad d _ =>
     simp only [reduceExec, Option.map_map, Function.comp_def, setVy_withMx, vy_withMx]; rfl
-  case e5InsertLoad d _ _ _ =>
+  case e5InsertLoad d _ _ _ | e5Load d _ | e5Broadcast d _ =>
     simp only [reduceExec, Option.map_map, Function.comp_def, setVz_withMx]; rfl
   case cmov _ _ src =>
     cases src <;> simp only [reduceExec, execCmov, Option.map_bind, Option.map_map, Function.comp_def,
