@@ -114,8 +114,9 @@ theorem VgCellFor.clone {c : low.x86_64.aes_gcm_vg.LazyVgKey} {key : low.x86_64.
   · obtain ⟨b, hb⟩ := rind.lazyBox.empty_ok low.x86_64.aes_gcm_vg.VgKey
     simp only [hb, bind_ok, WP.spec_ok]
     exact rind.lazyBox.Owns.empty hb _
-  · simp only [low.x86_64.aes_gcm_vg.VgKey.Insts.CoreCloneClone.clone, bind_ok, Std.bind_assoc]
-    apply WP.spec_bind (rind.lazyBox.full_spec _ _ (hr vk rfl))
+  · simp only [low.x86_64.aes_gcm_vg.VgKey.Insts.CoreCloneClone.clone, bind_ok]
+    apply WP.spec_bind (rind.lazyBox.full_spec
+      (fun vk => VgCtxOf key vk ∧ PreparedRepr (vgCtxMem vk.ctx) 0) vk (hr vk rfl))
     intro b hb
     rw [WP.spec_ok]
     exact hb
@@ -144,6 +145,41 @@ private theorem mem_block (ctx : Std.Array U64 129#usize) (a : BitVec 64) :
 private def Holds (ctx : Std.Array U64 129#usize) (l : List Quad32) : Prop :=
   ∀ j < 64, ctxBlock ctx j = l[j]?.getD 0
 
+/-- Setting a block's two words sets that block and no other. -/
+private theorem ctxBlock_set (ctx : Std.Array U64 129#usize) (i1 i4 : Usize) (lo up : U64) (i : Nat)
+    (hi : i < 64) (h1 : i1.val = 2 * i) (h4 : i4.val = 2 * i + 1) (j : Nat) :
+    ctxBlock ((ctx.set i1 lo).set i4 up) j = if j = i then (up.bv ++ lo.bv : Quad32) else ctxBlock ctx j := by
+  have hl : ctx.val.length = 129 := by simp
+  have e (k : Nat) : ((ctx.val.set (2 * i) lo).set (2 * i + 1) up)[k]! =
+      if 2 * i + 1 = k then up else if 2 * i = k then lo else ctx.val[k]! := by
+    rw [rind.vale.getElem!_set (ctx.val.set (2 * i) lo) k up (by rw [List.length_set]; omega),
+      rind.vale.getElem!_set ctx.val k lo (by omega)]
+  simp only [ctxBlock, Std.Array.set_val_eq, h1, h4]
+  rw [e (2 * j + 1), e (2 * j)]
+  by_cases h : j = i
+  · rw [ite_eq_left (show 2 * i + 1 = 2 * j + 1 by omega), ite_eq_right (show ¬ 2 * i + 1 = 2 * j by omega),
+      ite_eq_left (show 2 * i = 2 * j by omega), ite_eq_left h]
+  · rw [ite_eq_right (show ¬ 2 * i + 1 = 2 * j + 1 by omega), ite_eq_right (show ¬ 2 * i = 2 * j + 1 by omega),
+      ite_eq_right (show ¬ 2 * i + 1 = 2 * j by omega), ite_eq_right (show ¬ 2 * i = 2 * j by omega),
+      ite_eq_right h]
+
+/-- A block is its high word above its low one. -/
+private theorem block_halves (b : BitVec 128) : ((b >>> 64).setWidth 64 ++ b.setWidth 64) = b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  first | rw [BitVec.getLsbD_append] | erw [BitVec.getLsbD_append]
+  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+  by_cases hlt : i < 64
+  · simp [hlt, hi]
+  · simp [hlt, hi, show i - 64 < 64 by omega, show 64 + (i - 64) = i by omega]
+
+/-- The two words `set_block` stores are the block's. -/
+private theorem block_words (x y : U128) (hy : y.bv = x.bv >>> 64) :
+    ((UScalar.cast .U64 y).bv ++ (UScalar.cast .U64 x).bv : Quad32) = x.bv := by
+  change (y.bv.setWidth 64 ++ x.bv.setWidth 64 : Quad32) = x.bv
+  rw [hy]
+  exact block_halves x.bv
+
 private theorem set_block_spec (ctx : Std.Array U64 129#usize) (i : Usize) (b : Std.Array U8 16#usize)
     (hi : i.val < 64) :
     low.x86_64.aes_gcm_vg.set_block ctx i b ⦃ r =>
@@ -151,19 +187,12 @@ private theorem set_block_spec (ctx : Std.Array U64 129#usize) (i : Usize) (b : 
   have hb : (core.num.U128.from_le_bytes b).bv = decodeKeyBlock b := from_le_bytes_bv b
   unfold low.x86_64.aes_gcm_vg.set_block
   step*
-  intro j hj
-  have hlen : ctx.val.length = 129 := by simp
-  split_ifs with h
-  · subst h
-    rw [← hb]
-    apply BitVec.eq_of_getLsbD_eq
-    intro k hk
-    simp only [ctxBlock]
-    erw [BitVec.getLsbD_append]
-    simp_all [getElem!_set]
-    split_ifs <;> simp_all <;> omega
-  · simp_all [ctxBlock, getElem!_set]
-    constructor <;> split_ifs <;> first | rfl | omega
+  have hblock : block1.bv = decodeKeyBlock b :=
+    block1_post.trans (Eq.trans (by first | rfl | simp [core.num.U128.from_le_bytes]) hb)
+  have hw : (i5.bv ++ i2.bv : Quad32) = decodeKeyBlock b := by
+    rw [i5_post, i2_post]
+    exact (block_words block1 i3 i3_post1).trans hblock
+  rw [r_post, ctx1_post, ctxBlock_set ctx i1 i4 i2 i5 i.val hi (by omega) (by omega) j, hw]
 
 private theorem Holds.push {ctx r : Std.Array U64 129#usize} {l : List Quad32} {x : Quad32} (h : Holds ctx l)
     (hr : ∀ j < 64, ctxBlock r j = if j = l.length then x else ctxBlock ctx j) : Holds r (l ++ [x]) := by
@@ -195,23 +224,28 @@ private theorem new_loop_spec (middle : Slice (Std.Array U8 16#usize)) (first : 
       Holds x.2 (first :: (middle.val.take x.1.start.val).map decodeKeyBlock))
   · rintro ⟨it, ctx⟩ ⟨hs, he, h⟩
     simp only at hs he h ⊢
+    have hv : middle.val.length = middle.length := rfl
     unfold low.x86_64.aes_gcm_vg.VgKey.new_loop.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho', hst, hen⟩
       subst ho'
-      have hl : it.start.val < middle.val.length := by simpa using he ▸ hlt
+      have hl : it.start.val < middle.val.length := by omega
       step as ⟨i1, hi1⟩
       step as ⟨a, ha⟩
       apply WP.spec_bind (set_block_spec ctx i1 a (by omega))
       intro r hr
       rw [WP.spec_ok]
-      refine ⟨⟨by omega, by rw [hen]; exact he, ?_⟩, by simp only; omega⟩
-      have ha' : a = middle.val[it.start.val] := by simpa using ha
-      rw [hst, List.take_succ_eq_append_getElem hl, List.map_append, ← List.cons_append, List.map_singleton, ← ha']
-      apply h.push
-      intro j hj
-      rw [hr j hj, hi1]
-      simp [min_eq_left hs]
+      have next : Holds r (first :: (middle.val.take it'.start.val).map decodeKeyBlock) := by
+        have ha' : a = middle.val[it.start.val] := by first | exact ha | simpa using ha
+        have hlen : (first :: (middle.val.take it.start.val).map decodeKeyBlock).length = i1.val := by
+          rw [List.length_cons, List.length_map, List.length_take, hi1]
+          omega
+        rw [hst, List.take_succ_eq_append_getElem hl, List.map_append, ← List.cons_append, List.map_singleton, ← ha']
+        apply h.push
+        intro j hj
+        rw [hr j hj, hlen]
+      exact ⟨show it'.start.val ≤ middle.length by omega, show it'.end.val = middle.length by rw [hen]; exact he,
+        next, show middle.length - it'.start.val < middle.length - it.start.val by omega⟩
     · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho', hit⟩
       subst ho'
       rw [WP.spec_ok]
@@ -222,7 +256,9 @@ private theorem byte_zero (i : Nat) : byte 0 i = 0 := by simp [byte]
 
 private theorem schedule_byte : ∀ (l : List Quad32) (a : Nat),
     (leSeqQuad32ToBytes l)[a]! = byte (l[a / 16]?.getD 0) (a % 16)
-  | [], a => by simp [leSeqQuad32ToBytes, byte_zero]
+  | [], a => by
+    simp [leSeqQuad32ToBytes]
+    exact (show (default : BitVec 8) = 0 by decide).trans (byte_zero (a % 16)).symm
   | q :: l, a => by
     have hq : (leQuad32ToBytes q).length = 16 := by simp [leQuad32ToBytes]
     rw [leSeqQuad32ToBytes, List.flatMap_cons, ← leSeqQuad32ToBytes, List.getElem!_eq_getElem?_getD]
@@ -234,7 +270,7 @@ private theorem schedule_byte : ∀ (l : List Quad32) (a : Nat),
         show a / 16 = (a - 16) / 16 + 1 by omega, show a % 16 = (a - 16) % 16 by omega, List.getElem?_cons_succ]
 
 /-- The key schedule in the first blocks and H in block 15 are the initial context. -/
-private theorem initial_context {ctx : Std.Array U64 129#usize} {l : List Quad32} {h : Quad32} (hl : l.length ≤ 15)
+private theorem initial_context {ctx : Std.Array U64 129#usize} {l : List Quad32} {h : Quad32}
     (hc : ∀ j < 64, ctxBlock ctx j = if j = 15 then h else l[j]?.getD 0) :
     VG.Spec.Aes.bytesAt (vgCtxMem ctx) 0 256 = VG.Spec.Aes.bytesAt (vgInitialContext l h) 0 256 := by
   apply List.map_congr_left
@@ -247,6 +283,18 @@ private theorem initial_context {ctx : Std.Array U64 129#usize} {l : List Quad32
       show a % 16 = a - 240 by omega]
   · rw [ite_eq_right (show ¬ a / 16 = 15 by omega), ite_eq_right (show ¬ (240 ≤ a ∧ a < 256) by omega), schedule_byte]
 
+/-- A bind that returns ran its first step to a value. -/
+private theorem ok_of_bind {α β : Type} {m : Result α} {k : α → Result β} {y : β} (h : Std.bind m k = ok y) :
+    ∃ x, m = ok x ∧ k x = ok y := by
+  cases m with
+  | ret x => exact ⟨x, rfl, by simpa using h⟩
+  | vis e k' =>
+    have : WP.spec (Std.bind (vis e k') k) (fun _ => True) := by rw [h]; simp [WP.spec_ok]
+    rw [bind_vis, WP.spec_vis] at this; exact this.elim
+  | div =>
+    have : WP.spec (Std.bind div k) (fun _ => True) := by rw [h]; simp [WP.spec_ok]
+    rw [bind_div, WP.spec_div] at this; exact this.elim
+
 /-- `HwKey::round_keys`' round keys are the ones the AES round proofs view. -/
 private theorem round_keys_split (key : low.x86_64.aes.HwKey) :
     ∃ first middle last, key.round_keys = ok (first, middle, last) ∧ middle.length ≤ 13 ∧
@@ -255,13 +303,14 @@ private theorem round_keys_split (key : low.x86_64.aes.HwKey) :
   have hn : key.splitKeys.2.1.length ≤ 13 := by
     cases key <;> simp [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
   unfold readKeys at h
-  rcases hk : key.round_keys with ⟨first, middle, last⟩ | _ | _
-  · rw [hk, bind_ok] at h
-    have h : _ = key.splitKeys := ok.inj h
-    refine ⟨first, middle, last, rfl, ?_, h.symm⟩
-    rw [← h] at hn
-    simpa [Slice.length] using hn
-  all_goals rw [hk] at h; simp at h
+  obtain ⟨⟨first, middle, last⟩, hk, h⟩ := ok_of_bind h
+  have h : (decodeKeyBlock first, middle.val.map decodeKeyBlock, decodeKeyBlock last) = key.splitKeys :=
+    Result.ok_injective h
+  refine ⟨first, middle, last, hk, ?_, h.symm⟩
+  rw [← h] at hn
+  have hn : (middle.val.map decodeKeyBlock).length ≤ 13 := hn
+  rw [List.length_map] at hn
+  exact hn
 
 /-- `HwKey::encrypt_block` runs the rounds the model's `encrypt` does. -/
 private theorem encrypt_zero_block (key : low.x86_64.aes.HwKey) :
@@ -313,26 +362,42 @@ theorem vg_key_new_spec (key : low.x86_64.aes.HwKey) (token : low.x86_64.cpu.Hav
   step as ⟨rounds, hrounds⟩
   apply WP.spec_bind (set_block_spec _ 0#usize first (by decide))
   intro c0 h0
-  apply WP.spec_bind (new_loop_spec middle (decodeKeyBlock first) hm _ c0 (by simp) (by simp)
-    (Holds.push Holds.zero h0))
+  have hv : middle.val.length = middle.length := rfl
+  have hr : rounds.val = middle.length + 1 := by omega
+  have h0' : Holds c0 (decodeKeyBlock first :: (middle.val.take (0#usize : Usize).val).map decodeKeyBlock) := by
+    have h := Holds.push Holds.zero h0
+    first | exact h | simpa using h
+  have hloop := new_loop_spec middle (decodeKeyBlock first) hm { start := 0#usize, «end» := Slice.len middle } c0
+    (by simp) hlen h0'
+  apply WP.spec_bind hloop
   intro c1 h1
   apply WP.spec_bind (set_block_spec c1 rounds last (by omega))
   intro c2 h2
-  have h2 := h1.push (r := c2) (x := decodeKeyBlock last) (by
+  have hl : (decodeKeyBlock first :: middle.val.map decodeKeyBlock).length = rounds.val := by
+    rw [List.length_cons, List.length_map]
+    omega
+  have h2' := h1.push (r := c2) (x := decodeKeyBlock last) (by
     intro j hj
-    rw [h2 j hj]
-    simp [hrounds, hlen, Slice.length])
+    rw [h2 j hj, hl])
   simp only [hblock, bind_ok]
   apply WP.spec_bind (set_block_spec c2 15#usize (storeBytes h) (by decide))
   intro c3 h3
   apply WP.spec_bind (vg_aes_gcm_prepare_vpclmul_avx512_ffi c3)
   intro ctx post
   rw [WP.spec_ok]
-  refine ⟨⟨by simp [hsplit, hrounds, hlen, Slice.length], h, henc, post.1.trans ?_⟩, post.2.1⟩
-  rw [hsplit]
-  refine initial_context (by simp only [List.length_append, List.length_cons, List.length_map]; simp only [Slice.length] at hm; simp; omega) fun j hj => ?_
-  rw [h3 j hj, decode_store, h2 j hj]
-  rfl
+  have hcount : rounds.val = key.splitKeys.2.1.length + 1 := by
+    rw [hsplit]
+    show rounds.val = (middle.val.map decodeKeyBlock).length + 1
+    rw [List.length_map]
+    exact hr
+  have hinit : VG.Spec.Aes.bytesAt (vgCtxMem c3) 0 256 = VG.Spec.Aes.bytesAt
+      (vgInitialContext (key.splitKeys.1 :: key.splitKeys.2.1 ++ [key.splitKeys.2.2]) h) 0 256 := by
+    rw [hsplit]
+    refine initial_context fun j hj => ?_
+    have e := h3 j hj
+    rw [decode_store, h2' j hj] at e
+    exact e
+  exact ⟨⟨hcount, h, henc, post.1.trans hinit⟩, post.2.1⟩
 
 theorem vg_aes_gcm_prepare_vpclmul_avx512_spec (c : low.x86_64.aes_gcm_vg.LazyVgKey)
     (key : low.x86_64.aes.HwKey) (hc : VgCellFor c key) :
@@ -377,8 +442,7 @@ theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_spec
     exact ⟨hk.1, hround, hs.trans hk.2.2.1, hh.trans hk.2.2.2⟩
   have h := post key hkey
   rw [show (12 : BitVec 64).toNat = 12 from rfl, hi, ha, hd, ho, ht] at h
-  rw [WP.spec_ok]
-  exact ⟨hl, h.symm⟩
+  exact (WP.spec_ok (tg, out)).2 ⟨hl, h.symm⟩
 
 theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
@@ -406,15 +470,15 @@ theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
     exact ⟨hk.1, hround, hs.trans hk.2.2.1, hh.trans hk.2.2.2⟩
   have h := post key hkey
   rw [show (12 : BitVec 64).toNat = 12 from rfl, hi, ha, hd, ho, show (16 : BitVec 64).toNat = 16 from rfl, ht] at h
-  rw [WP.spec_ok]
-  refine ⟨hl, ?_⟩
-  have hvalid (w : BitVec 32) (e : v = w) : decide (valid = 1#u32) = decide (w = 1) := by
-    rw [← e, ← hv, decide_eq_decide]
-    exact ⟨fun h => h ▸ rfl, fun h => congrArg UScalar.mk h⟩
+  have hvalid : valid = 1#u32 ↔ v = 1 := by
+    rw [← hv]
+    first | exact UScalar.eq_equiv_bv_eq valid 1#u32 | simp [UScalar.eq_equiv_bv_eq]
+  refine (WP.spec_ok (decide (valid = 1#u32), out)).2 ⟨hl, ?_⟩
   unfold bvs
   split at h <;> rename_i heq <;> rw [heq]
-  · exact ⟨hvalid _ h.1, h.2⟩
-  · refine ⟨hvalid _ h.1, Slice.ext _ _ ?_⟩
+  · exact ⟨decide_eq_true (hvalid.2 h.1), h.2⟩
+  · have hne : ¬ valid = 1#u32 := fun e => absurd (h.1.symm.trans (hvalid.1 e)) (by decide)
+    refine ⟨decide_eq_false hne, Slice.ext _ _ ?_⟩
     have inj : Function.Injective (fun x : U8 => x.bv) := by
       intro x y e
       cases x; cases y; simpa using e
