@@ -71,10 +71,10 @@ theorem aes_gcm_new_vaes_spec (h : RunsVaesAesGcm) (alg : Algorithm) (key : Slic
   have hbv : hash.bv = reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)) := hdef ▸ from_be_bytes_store _
   have hpoly : toPoly hash.bv = polyLE (aesEncrypt alg kw (mkfour 0 0 0 0)) := by rw [hbv]; rfl
   rcases htier with ⟨token, zen5, vg, h512, hzen, hvg⟩ | ⟨h512, token, h2⟩
-  · obtain ⟨t, hnew, -, htc, -, hempty, hv⟩ := avx512_new_tables hash token zen5 vg hzen hvg
+  · obtain ⟨t, hnew, -, htc, -, hcell, hv⟩ := avx512_new_tables hash token zen5 vg hzen hvg
     simp only [low.x86_64.ghash.GhashTable.new, hhw, h512, hnew, bind_ok, WP.spec_ok]
     exact ⟨hwk, hash, rfl, hwk_is, hkl, hpoly,
-      .inr ⟨t, token, rfl, hv, hpoly ▸ htc, fun c hc => .inl (hempty c hc)⟩⟩
+      .inr ⟨t, token, rfl, hv, hpoly ▸ htc, fun c hc => VgCellFor.with (hcell c hc) hwk⟩⟩
   · obtain ⟨v, hnew, ht, hv⟩ := avx2_new_tables hash hw token hhw h512 h2
     rw [hnew, bind_ok, WP.spec_ok]
     refine ⟨hwk, hash, rfl, hwk_is, hkl, hpoly, .inl ⟨token, v, rfl, hpoly ▸ ht, fun h192 => ?_⟩⟩

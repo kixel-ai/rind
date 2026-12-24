@@ -1,6 +1,6 @@
 //! What rind's files take from `core`, over loom.
 
-pub(crate) use loom::sync::atomic::{AtomicU32, Ordering};
+pub(crate) use loom::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 
 /// `core`'s `UnsafeCell`, whose pointer tells loom of each access.
 pub(crate) struct UnsafeCell<T>(loom::cell::UnsafeCell<T>);

@@ -112,6 +112,12 @@ it. `admin/lean-modules` refuses any other module that opens the contract, and
 `Rind/ReuseCacheTest.lean` checks that a theorem cannot name another
 invariant.
 
+`LazyBox`, the atomic pointer that keeps x86_64's verified-garbage AES-GCM
+context, has the same kind of contract over its five methods, in
+`Rind/LazyBox.lean`. It too is unsigned, checked by `rind-loom`, and private to
+the one module that names its invariant, `Rind/X86_64/VgAesGcm.lean`, as
+`Rind/LazyBoxTest.lean` checks.
+
 Nothing runs these, for the reason given:
 
 - **They call assembly, which Lean only declares**: the agreement `Dispatch`,

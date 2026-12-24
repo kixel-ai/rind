@@ -103,6 +103,10 @@ mod generic {
     pub(crate) mod edwards25519_msm;
     #[cfg(test)]
     pub(crate) mod ghash;
+    // The heap cache of pyca/verified-garbage's AES-GCM key context, whose
+    // aarch64 cell is its own.
+    #[cfg(any(rind_backend = "x86_64", test))]
+    pub(crate) mod lazy_box;
     // The register barrier MD5's steps and the 26-bit Poly1305 pass values
     // through.
     pub(super) mod hide;

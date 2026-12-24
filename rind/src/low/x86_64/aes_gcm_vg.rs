@@ -5,16 +5,13 @@
 //! `admin/import-vg`, for the CPUs and lengths where they are faster than
 //! rind's copies of BoringSSL's 512-bit kernels.
 
-use alloc::boxed::Box;
-use core::ptr;
-use core::sync::atomic::{AtomicPtr, Ordering};
-
 use super::aes::HwKey;
 use super::cpu::HaveAvx512ForVgAesGcm;
 use super::vg::vg_aes_gcm_open_prepared_vaes_vpclmul_avx512::vg_aes_gcm_open_prepared_vaes_vpclmul_avx512;
 use super::vg::vg_aes_gcm_prepare_vpclmul_avx512::vg_aes_gcm_prepare_vpclmul_avx512;
 use super::vg::vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512::vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512;
 use crate::low;
+use crate::low::generic::lazy_box::LazyBox;
 
 /// VG's key context for one AES key, made on the first message long enough
 /// to run VG's code: preparing it costs more than the rest of the key's
@@ -28,7 +25,7 @@ use crate::low;
 /// not in the key, because 1 KB more to move and wipe took every key's setup
 /// and drop from about 80 ns to 105 ns on Zen 5.
 pub(crate) struct LazyVgKey {
-    ctx: AtomicPtr<VgKey>,
+    ctx: LazyBox<VgKey>,
     token: HaveAvx512ForVgAesGcm,
 }
 
@@ -36,7 +33,7 @@ impl LazyVgKey {
     /// An empty cell, on any CPU VG's AES-GCM runs on.
     pub(crate) fn with(token: HaveAvx512ForVgAesGcm) -> Self {
         Self {
-            ctx: AtomicPtr::new(ptr::null_mut()),
+            ctx: LazyBox::empty(),
             token,
         }
     }
@@ -44,46 +41,23 @@ impl LazyVgKey {
     /// The context for `key`, the key this cell was made for, making it if
     /// no call has.
     pub(crate) fn get(&self, key: &HwKey) -> &VgKey {
-        let ctx = self.ctx.load(Ordering::Acquire);
-        if !ctx.is_null() {
-            // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
-            // freed only by `wipe`, which takes `&mut self`.
-            return unsafe { &*ctx };
+        match self.ctx.get() {
+            Some(ctx) => ctx,
+            None => self.init(key),
         }
-        self.init(key)
     }
 
+    /// Two threads may race to make the context: the first one published
+    /// wins, and the other wipes and frees its own.
     #[cold]
     #[inline(never)]
     fn init(&self, key: &HwKey) -> &VgKey {
-        let new = Box::into_raw(Box::new(VgKey::new(key, self.token)));
-        // Two threads may race to make it: the first one stored wins, and
-        // the other wipes and frees its own.
-        match self
-            .ctx
-            .compare_exchange(ptr::null_mut(), new, Ordering::AcqRel, Ordering::Acquire)
-        {
-            // SAFETY: `new` is now this cell's, as above.
-            Ok(_) => unsafe { &*new },
-            Err(won) => {
-                // SAFETY: `new` came from `Box::into_raw` and was never
-                // shared; `won` is this cell's, as above.
-                unsafe {
-                    free(new);
-                    &*won
-                }
-            }
-        }
+        self.ctx.publish(VgKey::new(key, self.token))
     }
 
     /// Wipes and frees the context, if any, leaving the cell empty.
     pub(crate) fn wipe(&mut self) {
-        let ctx = core::mem::replace(self.ctx.get_mut(), ptr::null_mut());
-        if !ctx.is_null() {
-            // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
-            // and `&mut self` means no reference to it is live.
-            unsafe { free(ctx) };
-        }
+        self.ctx.clear();
     }
 }
 
@@ -91,42 +65,20 @@ impl LazyVgKey {
 /// a bitwise copy would share the block, which each cell's drop frees.
 impl Clone for LazyVgKey {
     fn clone(&self) -> Self {
-        let ctx = self.ctx.load(Ordering::Acquire);
-        let ctx = if ctx.is_null() {
-            ptr::null_mut()
-        } else {
-            // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
-            // freed only by `wipe`, which takes `&mut self`.
-            Box::into_raw(Box::new(unsafe { &*ctx }.clone()))
+        let ctx = match self.ctx.get() {
+            Some(ctx) => LazyBox::full(ctx.clone()),
+            None => LazyBox::empty(),
         };
         Self {
-            ctx: AtomicPtr::new(ctx),
+            ctx,
             token: self.token,
         }
     }
 }
 
-impl Drop for LazyVgKey {
-    fn drop(&mut self) {
-        self.wipe();
-    }
-}
-
-/// Wipes and frees `ctx`.
-///
-/// # Safety
-///
-/// `ctx` came from `Box::into_raw`, and nothing else refers to it.
-unsafe fn free(ctx: *mut VgKey) {
-    // SAFETY: as the caller promises.
-    let mut ctx = unsafe { Box::from_raw(ctx) };
-    low::zeroise_value(&mut *ctx);
-}
-
 /// VG's prepared key context for one AES key: its key schedule, H, and 48
 /// powers of H (`VG.Spec.Gcm.PreparedRepr`). Aligned to a cache line, as
 /// VG's own key is, so no read of the powers splits one.
-#[derive(Clone)]
 #[repr(C, align(64))]
 pub(crate) struct VgKey {
     ctx: [u64; 129],
@@ -138,8 +90,35 @@ pub(crate) struct VgKey {
 // zero-sized.
 unsafe impl low::Zeroable for VgKey {}
 
+impl Drop for VgKey {
+    fn drop(&mut self) {
+        low::zeroise_value(self);
+    }
+}
+
+// Written out, since Aeneas would leave a derived one's token clone opaque.
+impl Clone for VgKey {
+    fn clone(&self) -> Self {
+        Self {
+            ctx: self.ctx,
+            rounds: self.rounds,
+            _token: self._token,
+        }
+    }
+}
+
 impl VgKey {
     /// The context for `key`.
+    // Aeneas translates no loop over zipped iterators.
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "Aeneas translates the loop only over a range"
+    )]
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "i < middle.len(), at most 13"
+    )]
     fn new(key: &HwKey, token: HaveAvx512ForVgAesGcm) -> Self {
         // VG's key context of `vg_aes_gcm_init` (`VG.Spec.Gcm.KeyRepr`): the
         // FIPS 197 key schedule, which rind's AES-NI round keys are, from
@@ -147,20 +126,13 @@ impl VgKey {
         // bytes 240 to 255.
         let mut ctx = [0u64; 129];
         let (first, middle, last) = key.round_keys();
-        #[expect(
-            clippy::arithmetic_side_effects,
-            reason = "an AES key has at most 13 middle round keys"
-        )]
         let rounds = middle.len() + 1;
-        // At most 15 round keys, in the first 30 of the context's words.
-        let round_keys = core::iter::once(&first).chain(middle).chain([&last]);
-        for (words, rk) in ctx.as_chunks_mut::<2>().0.iter_mut().zip(round_keys) {
-            let rk = u128::from_le_bytes(*rk);
-            *words = [rk as u64, (rk >> 64) as u64];
+        set_block(&mut ctx, 0, &first);
+        for i in 0..middle.len() {
+            set_block(&mut ctx, i + 1, &middle[i]);
         }
-        let h = u128::from_le_bytes(key.encrypt_block(&[0; 16]));
-        ctx[30] = h as u64;
-        ctx[31] = (h >> 64) as u64;
+        set_block(&mut ctx, rounds, &last);
+        set_block(&mut ctx, 15, &key.encrypt_block(&[0; 16]));
         // SAFETY: `ctx` is 1032 readable and writable bytes, a key context
         // of `vg_aes_gcm_init` in its first 256, and overlaps nothing on the
         // stack; the token proves the CPU has SSSE3, PCLMULQDQ, AVX, AVX2,
@@ -207,6 +179,19 @@ impl VgKey {
         let valid = unsafe { open_call(&self.ctx, self.rounds, nonce, aad, inout, tag) };
         valid == 1
     }
+}
+
+/// Writes `block` over the context's bytes `16 * i` to `16 * i + 15`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "callers pass i <= 15, so 2 * i + 1 < 129"
+)]
+#[inline(always)]
+fn set_block(ctx: &mut [u64; 129], i: usize, block: &[u8; 16]) {
+    let block = u128::from_le_bytes(*block);
+    ctx[2 * i] = block as u64;
+    ctx[2 * i + 1] = (block >> 64) as u64;
 }
 
 #[inline(always)]
@@ -283,13 +268,12 @@ mod tests {
             unreachable!("AVX-512 CPUs have AES-NI");
         };
         let cell = LazyVgKey::with(token.vg_anywhere());
-        assert!(cell.clone().ctx.load(Ordering::Acquire).is_null());
+        assert!(cell.clone().ctx.get().is_none());
         let made = cell.get(key);
         let clone = cell.clone();
-        let copy = clone.ctx.load(Ordering::Acquire);
-        assert_ne!(copy.cast_const(), made as *const VgKey);
-        // SAFETY: a non-null pointer is a leaked `Box` the clone owns.
-        assert_eq!(unsafe { &*copy }.ctx, made.ctx);
+        let copy = clone.ctx.get().unwrap();
+        assert_ne!(copy as *const VgKey, made as *const VgKey);
+        assert_eq!(copy.ctx, made.ctx);
         assert_eq!(clone.get(key).rounds, made.rounds);
     }
 
@@ -307,7 +291,7 @@ mod tests {
         let mut cell = LazyVgKey::with(token.vg_anywhere());
         let _ = cell.get(key);
         cell.wipe();
-        assert!(cell.ctx.get_mut().is_null());
+        assert!(cell.ctx.get().is_none());
     }
 
     // Valgrind and BINSEC cannot run VG's routines. Their leakage is VG's

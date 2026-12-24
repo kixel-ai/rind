@@ -452,11 +452,14 @@ eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
     write(root / "proofs/Rind/X86_64/P256Ecdsa.lean",
           "module\npublic import Rind.ReuseCache\nimport all Rind.ReuseCache\nimport all Rind.ReuseCache.TypesExternal\n")
     write(root / "proofs/Rind/X86_64/KeyLoad.lean", "module\npublic import Rind.ReuseCache\n")
+    write(root / "proofs/Rind/X86_64/VgAesGcm.lean", "module\npublic import Rind.LazyBox\nimport all Rind.LazyBox\n")
     check = [sys.executable, "admin/lean-modules"]
     allowed = subprocess.run(check, cwd=root, capture_output=True, text=True)
     assert allowed.returncode == 0 and not allowed.stderr, allowed
     opened = {
+        "proofs/Rind/Aarch64/VgAesGcm.lean": "Rind.LazyBox",
         "proofs/Rind/Armv7/P521Ecdsa.lean": "Rind.Armv7.MlDsaVerify",
+        "proofs/Rind/X86_64/AesGcmVaes.lean": "Rind.X86_64.VgAesGcm",
         "proofs/Rind/X86_64/KeyLoad.lean": "Rind.ReuseCache.TypesExternal",
         "proofs/Rind/X86_64/P256Signature.lean": "Rind.X86_64.P256Ecdsa",
     }

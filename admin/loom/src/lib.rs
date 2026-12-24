@@ -1,20 +1,26 @@
-//! Checks `low::ReuseCache`, compiled from rind's own file, with [loom]: each
-//! test runs once for every order its threads' steps can take and every value
-//! the C11 memory model lets a load return, and fails on a data race.
+//! Checks `low::ReuseCache` and `LazyBox`, compiled from rind's own files, with
+//! [loom]: each test runs once for every order its threads' steps can take and
+//! every value the C11 memory model lets a load return, and fails on a data race.
 //!
 //! The proofs take from here what they assume of the cache's six opaque steps
-//! (`proofs/Rind/ReuseCache/TypesExternal.lean`): a value a use finds is one a use published.
+//! (`proofs/Rind/ReuseCache/TypesExternal.lean`) and the box's five
+//! (`proofs/Rind/LazyBox.lean`): a value a use finds is one a use published.
 //!
 //! [loom]: https://docs.rs/loom
 
 #![cfg(test)]
 
+extern crate alloc;
+
+#[path = "../../../rind/src/low/generic/lazy_box.rs"]
+mod lazy_box;
 #[path = "../../../rind/src/low/generic/reuse_cache.rs"]
 mod reuse_cache;
 mod sync;
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use lazy_box::LazyBox;
 use loom::sync::Arc;
 use loom::thread;
 use reuse_cache::ReuseCache;
@@ -171,5 +177,68 @@ fn three_threads() {
         shared.get_or_build_now(3);
         let [a, b] = threads.map(|thread| thread.join().unwrap());
         one_value([a, b, shared.get_or_build(4)]);
+    });
+}
+
+/// A value whose reads loom checks against its write, and whose leak it reports.
+#[derive(Clone)]
+struct Tracked(Arc<loom::cell::UnsafeCell<u32>>);
+
+impl Tracked {
+    fn new(id: u32) -> Self {
+        let value = Arc::new(loom::cell::UnsafeCell::new(0));
+        // SAFETY: nothing else holds `value` yet.
+        value.with_mut(|value| unsafe { *value = id });
+        Self(value)
+    }
+
+    fn id(&self) -> u32 {
+        // SAFETY: only `new` writes it, which loom checks.
+        self.0.with(|value| unsafe { *value })
+    }
+}
+
+// SAFETY: `new` writes the value before any other thread has it.
+unsafe impl Send for Tracked {}
+// SAFETY: as above.
+unsafe impl Sync for Tracked {}
+
+/// The use `LazyVgKey::get` makes of a box: borrow the value, or make `id`.
+fn get_or_publish(lazy: &LazyBox<Tracked>, id: u32) -> u32 {
+    match lazy.get() {
+        Some(value) => value.id(),
+        None => lazy.publish(Tracked::new(id)).id(),
+    }
+}
+
+/// Racing uses of a box all borrow one use's whole value, which a clone made
+/// meanwhile holds or lacks, and every value made is dropped once.
+#[test]
+fn lazy_box_races() {
+    loom::model(|| {
+        let lazy = Arc::new(LazyBox::empty());
+        let threads = [1, 2].map(|id| {
+            let lazy = lazy.clone();
+            thread::spawn(move || get_or_publish(&lazy, id))
+        });
+        let cloned = lazy.get().cloned().map(LazyBox::full);
+        let [a, b] = threads.map(|thread| thread.join().unwrap());
+        assert!(a == b && (a == 1 || a == 2));
+        assert_eq!(get_or_publish(&lazy, 3), a);
+        if let Some(clone) = cloned {
+            assert_eq!(get_or_publish(&clone, 4), a);
+        }
+    });
+}
+
+/// A cleared box is empty, and takes a new value.
+#[test]
+fn lazy_box_clears() {
+    loom::model(|| {
+        let mut lazy = LazyBox::empty();
+        assert_eq!(get_or_publish(&lazy, 1), 1);
+        lazy.clear();
+        assert!(lazy.get().is_none());
+        assert_eq!(get_or_publish(&lazy, 2), 2);
     });
 }

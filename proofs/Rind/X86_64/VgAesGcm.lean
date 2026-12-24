@@ -3,7 +3,9 @@ public import Rind.X86_64.Generated.VgAesGcm
 public import Rind.X86_64.AesGcmAvx512
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.VaesKey
-public import Rind.X86_64.VgAesGcmModel
+public import Rind.LazyBox
+import all Rind.LazyBox
+public import Rind.Loop
 public import Rind.VgGcm
 public import VerifiedGarbage.Spec.Gcm.Prepared
 @[expose] public section
@@ -17,68 +19,370 @@ open rind.x86_64.aes
 /-!
 # verified-garbage's prepared AES-GCM on x86_64
 
-The generated bridges use the functional postconditions of the three imported
-routines at the Rust call boundary. `VgKey::new` builds the initial context
-from its AES-NI key (`VgCtxOf`) and calls prepare, and `seal` and `open` pass
-the prepared context and its round count to VG's. The cache proof shows
-what `LazyVgKey::get` returns on a cell `VgCellFor` its key
-which `VaesReady` carries from `AesGcm::new`.
-The open contract permits disclosure of the authentication result and leaves
-ciphertext intact on failure.
+On Zen 5, `GhashTableAvx512::new` gives each key a `LazyVgKey`, a cell that
+the key's first long message fills with the context `VgKey::new` makes and
+later messages reuse. Aeneas translates all of it but the box that holds the
+context (`Rind.LazyBox`) and the three assembly calls, whose contracts the
+generated bridges state. This module alone opens the box's contract, and
+defines the one invariant of a cell's box, `VgCellFor`: it keeps only
+contexts of the key it is beside. `Rind.X86_64.AesGcmVaes` carries it from
+`AesGcm::new`, where `LazyVgKey::with` makes the table's cell.
+
+`VgKey::new` builds the initial context from its AES-NI key (`VgCtxOf`) and
+calls prepare, and `seal` and `open` pass the prepared context and its round
+count to VG's. The open contract permits disclosure of the authentication
+result and leaves ciphertext intact on failure.
+
+The three calls:
+
+```rust
+unsafe fn prepare(ctx: &mut [u64; 129]) {
+    // SAFETY: The caller supplies a valid key context and CPU features.
+    // The references bound all buffers passed to assembly.
+    unsafe { asm_call!(unsafe extern "sysv64" vg_aes_gcm_prepare_vpclmul_avx512(ctx)) }
+}
+
+unsafe fn seal_call(
+    ctx: &[u64; 129],
+    rounds: usize,
+    nonce: &[u8; 12],
+    aad: &[u8],
+    data: &mut [u8],
+    tag: &mut [u8; 16],
+) {
+    // SAFETY: The caller supplies a valid key context and CPU features.
+    // The references bound all buffers passed to assembly.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512(ctx, rounds, nonce.as_ptr(), nonce.len(), aad.as_ptr(), aad.len(), data.as_mut_ptr(), data.as_mut_ptr(), data.len(), tag))
+    }
+}
+
+unsafe fn open_call(
+    ctx: &[u64; 129],
+    rounds: usize,
+    nonce: &[u8; 12],
+    aad: &[u8],
+    data: &mut [u8],
+    tag: &[u8; 16],
+) -> u32 {
+    // SAFETY: The caller supplies a valid key context and CPU features.
+    // The references bound all buffers passed to assembly.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" vg_aes_gcm_open_prepared_vaes_vpclmul_avx512(ctx, rounds, nonce.as_ptr(), nonce.len(), aad.as_ptr(), aad.len(), data.as_mut_ptr(), data.len(), tag.as_ptr(), tag.len()))
+    }
+}
+
+```
 -/
+
+/-- The context bytes before VG computes the powers. x86 stores each round
+key and the hash subkey least significant byte first. -/
+def vgInitialContext (roundKeys : List Quad32) (hashKey : Quad32) : VG.Mem :=
+  fun a =>
+    if 240 ≤ a.toNat ∧ a.toNat < 256 then byte hashKey (a.toNat - 240)
+    else (leSeqQuad32ToBytes roundKeys)[a.toNat]!
+
+/-- The `VgKey` is one for `key`: it has its round count, and its context's
+first 256 bytes are the round keys from byte 0, zeros, and the zero block's
+encryption at bytes 240 to 255. -/
+def VgCtxOf (key : low.x86_64.aes.HwKey) (vk : low.x86_64.aes_gcm_vg.VgKey) : Prop :=
+  vk.rounds.val = key.splitKeys.2.1.length + 1 ∧
+  ∃ h, low.x86_64.aes_gcm.encrypt 0 key.splitKeys.1 key.splitKeys.2.1 key.splitKeys.2.2 = ok h ∧
+    VG.Spec.Aes.bytesAt (vgCtxMem vk.ctx) 0 256 = VG.Spec.Aes.bytesAt
+      (vgInitialContext (key.splitKeys.1 :: key.splitKeys.2.1 ++ [key.splitKeys.2.2]) h) 0 256
+
+/-- The cell's invariant for the key it belongs to: every context its box
+keeps is that key's, with the powers its count says it has. Other modules
+cannot see what it is (`Rind.LazyBox`). -/
+@[no_expose] def VgCellFor (c : low.x86_64.aes_gcm_vg.LazyVgKey) (key : low.x86_64.aes.HwKey) : Prop :=
+  rind.lazyBox.Owns c.ctx fun vk => VgCtxOf key vk ∧ PreparedRepr (vgCtxMem vk.ctx) 0
+
+/-- `LazyVgKey::with` makes a cell any key can have. -/
+theorem VgCellFor.with {token : low.x86_64.cpu.HaveAvx512ForVgAesGcm} {c : low.x86_64.aes_gcm_vg.LazyVgKey}
+    (h : low.x86_64.aes_gcm_vg.LazyVgKey.with token = ok c) (key : low.x86_64.aes.HwKey) : VgCellFor c key := by
+  obtain ⟨b, hb⟩ := rind.lazyBox.empty_ok low.x86_64.aes_gcm_vg.VgKey
+  simp only [low.x86_64.aes_gcm_vg.LazyVgKey.with, hb, bind_ok, ok.injEq] at h
+  subst h
+  exact rind.lazyBox.Owns.empty hb _
+
+/-- A clone of a key's cell is one of the same key. -/
+theorem VgCellFor.clone {c : low.x86_64.aes_gcm_vg.LazyVgKey} {key : low.x86_64.aes.HwKey} (hc : VgCellFor c key) :
+    low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone c ⦃ c' => VgCellFor c' key ⦄ := by
+  unfold low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
+  apply WP.spec_bind (rind.lazyBox.Owns.get hc)
+  rintro (_ | vk) hr
+  · obtain ⟨b, hb⟩ := rind.lazyBox.empty_ok low.x86_64.aes_gcm_vg.VgKey
+    simp only [hb, bind_ok, WP.spec_ok]
+    exact rind.lazyBox.Owns.empty hb _
+  · simp only [low.x86_64.aes_gcm_vg.VgKey.Insts.CoreCloneClone.clone, bind_ok, Std.bind_assoc]
+    apply WP.spec_bind (rind.lazyBox.full_spec _ _ (hr vk rfl))
+    intro b hb
+    rw [WP.spec_ok]
+    exact hb
+
+/-! ## `VgKey::new` -/
+
+/-- Bytes `16 * j` to `16 * j + 15` of the context. -/
+private def ctxBlock (ctx : Std.Array U64 129#usize) (j : Nat) : Quad32 :=
+  (ctx.val[2 * j + 1]!).bv ++ (ctx.val[2 * j]!).bv
+
+private theorem mem_block (ctx : Std.Array U64 129#usize) (a : BitVec 64) :
+    vgCtxMem ctx a = byte (ctxBlock ctx (a.toNat / 16)) (a.toNat % 16) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro k hk
+  rw [getLsbD_byte _ _ hk, vgCtxMem, BitVec.getLsbD_extractLsb', decide_eq_true hk, Bool.true_and, ctxBlock]
+  erw [BitVec.getLsbD_append]
+  by_cases h : a.toNat % 16 < 8
+  · rw [show a.toNat / 8 = 2 * (a.toNat / 16) by omega, show a.toNat % 8 = a.toNat % 16 by omega]
+    simp only [show 8 * (a.toNat % 16) + k < 64 by omega, ite_true]
+  · rw [show a.toNat / 8 = 2 * (a.toNat / 16) + 1 by omega]
+    simp only [show ¬ 8 * (a.toNat % 16) + k < 64 by omega, ite_false]
+    congr 1
+    omega
+
+/-- The context's 64 whole blocks are `l`, then zeros. -/
+private def Holds (ctx : Std.Array U64 129#usize) (l : List Quad32) : Prop :=
+  ∀ j < 64, ctxBlock ctx j = l[j]?.getD 0
+
+private theorem set_block_spec (ctx : Std.Array U64 129#usize) (i : Usize) (b : Std.Array U8 16#usize)
+    (hi : i.val < 64) :
+    low.x86_64.aes_gcm_vg.set_block ctx i b ⦃ r =>
+      ∀ j < 64, ctxBlock r j = if j = i.val then decodeKeyBlock b else ctxBlock ctx j ⦄ := by
+  have hb : (core.num.U128.from_le_bytes b).bv = decodeKeyBlock b := from_le_bytes_bv b
+  unfold low.x86_64.aes_gcm_vg.set_block
+  step*
+  intro j hj
+  have hlen : ctx.val.length = 129 := by simp
+  split_ifs with h
+  · subst h
+    rw [← hb]
+    apply BitVec.eq_of_getLsbD_eq
+    intro k hk
+    simp only [ctxBlock]
+    erw [BitVec.getLsbD_append]
+    simp_all [getElem!_set]
+    split_ifs <;> simp_all <;> omega
+  · simp_all [ctxBlock, getElem!_set]
+    constructor <;> split_ifs <;> first | rfl | omega
+
+private theorem Holds.push {ctx r : Std.Array U64 129#usize} {l : List Quad32} {x : Quad32} (h : Holds ctx l)
+    (hr : ∀ j < 64, ctxBlock r j = if j = l.length then x else ctxBlock ctx j) : Holds r (l ++ [x]) := by
+  intro j hj
+  rw [hr j hj]
+  split_ifs with e
+  · subst e; simp
+  · rw [h j hj]
+    rcases Nat.lt_or_gt_of_ne e with e | e
+    · rw [List.getElem?_append_left e]
+    · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
+
+private theorem Holds.zero : Holds (Std.Array.repeat 129#usize 0#u64) [] := by
+  intro j hj
+  simp only [ctxBlock, Std.Array.repeat_val, List.getElem?_nil, Option.getD_none]
+  rw [getElem!_pos _ _ (by simp; omega), getElem!_pos _ _ (by simp; omega), List.getElem_replicate,
+    List.getElem_replicate]
+  decide
+
+private theorem new_loop_spec (middle : Slice (Std.Array U8 16#usize)) (first : Quad32)
+    (hm : middle.length ≤ 13) (iter : core.ops.range.Range Usize) (ctx : Std.Array U64 129#usize)
+    (hs : iter.start.val ≤ middle.length) (he : iter.end.val = middle.length)
+    (h : Holds ctx (first :: (middle.val.take iter.start.val).map decodeKeyBlock)) :
+    low.x86_64.aes_gcm_vg.VgKey.new_loop iter ctx middle ⦃ r =>
+      Holds r (first :: middle.val.map decodeKeyBlock) ⦄ := by
+  unfold low.x86_64.aes_gcm_vg.VgKey.new_loop
+  apply loop.spec_decr_nat (fun x => middle.length - x.1.start.val)
+    (fun x => x.1.start.val ≤ middle.length ∧ x.1.end.val = middle.length ∧
+      Holds x.2 (first :: (middle.val.take x.1.start.val).map decodeKeyBlock))
+  · rintro ⟨it, ctx⟩ ⟨hs, he, h⟩
+    simp only at hs he h ⊢
+    unfold low.x86_64.aes_gcm_vg.VgKey.new_loop.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho', hst, hen⟩
+      subst ho'
+      have hl : it.start.val < middle.val.length := by simpa using he ▸ hlt
+      step as ⟨i1, hi1⟩
+      step as ⟨a, ha⟩
+      apply WP.spec_bind (set_block_spec ctx i1 a (by omega))
+      intro r hr
+      rw [WP.spec_ok]
+      refine ⟨⟨by omega, by rw [hen]; exact he, ?_⟩, by simp only; omega⟩
+      have ha' : a = middle.val[it.start.val] := by simpa using ha
+      rw [hst, List.take_succ_eq_append_getElem hl, List.map_append, ← List.cons_append, List.map_singleton, ← ha']
+      apply h.push
+      intro j hj
+      rw [hr j hj, hi1]
+      simp [min_eq_left hs]
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho', hit⟩
+      subst ho'
+      rw [WP.spec_ok]
+      rwa [List.take_of_length_le (by simp only [Slice.length] at he ⊢; omega)] at h
+  · exact ⟨hs, he, h⟩
+
+private theorem byte_zero (i : Nat) : byte 0 i = 0 := by simp [byte]
+
+private theorem schedule_byte : ∀ (l : List Quad32) (a : Nat),
+    (leSeqQuad32ToBytes l)[a]! = byte (l[a / 16]?.getD 0) (a % 16)
+  | [], a => by simp [leSeqQuad32ToBytes, byte_zero]
+  | q :: l, a => by
+    have hq : (leQuad32ToBytes q).length = 16 := by simp [leQuad32ToBytes]
+    rw [leSeqQuad32ToBytes, List.flatMap_cons, ← leSeqQuad32ToBytes, List.getElem!_eq_getElem?_getD]
+    by_cases h : a < 16
+    · rw [List.getElem?_append_left (by omega), ← List.getElem!_eq_getElem?_getD, leQuad32ToBytes_getElem! q h,
+        show a / 16 = 0 by omega, show a % 16 = a by omega]
+      rfl
+    · rw [List.getElem?_append_right (by omega), hq, ← List.getElem!_eq_getElem?_getD, schedule_byte l (a - 16),
+        show a / 16 = (a - 16) / 16 + 1 by omega, show a % 16 = (a - 16) % 16 by omega, List.getElem?_cons_succ]
+
+/-- The key schedule in the first blocks and H in block 15 are the initial context. -/
+private theorem initial_context {ctx : Std.Array U64 129#usize} {l : List Quad32} {h : Quad32} (hl : l.length ≤ 15)
+    (hc : ∀ j < 64, ctxBlock ctx j = if j = 15 then h else l[j]?.getD 0) :
+    VG.Spec.Aes.bytesAt (vgCtxMem ctx) 0 256 = VG.Spec.Aes.bytesAt (vgInitialContext l h) 0 256 := by
+  apply List.map_congr_left
+  intro a ha
+  have ha : a < 256 := List.mem_range.1 ha
+  have e : ((0 : BitVec 64) + BitVec.ofNat 64 a).toNat = a := by simp; omega
+  rw [mem_block, vgInitialContext, e, hc _ (by omega)]
+  by_cases h15 : 240 ≤ a
+  · rw [ite_eq_left (show a / 16 = 15 by omega), ite_eq_left (show 240 ≤ a ∧ a < 256 from ⟨h15, ha⟩),
+      show a % 16 = a - 240 by omega]
+  · rw [ite_eq_right (show ¬ a / 16 = 15 by omega), ite_eq_right (show ¬ (240 ≤ a ∧ a < 256) by omega), schedule_byte]
+
+/-- `HwKey::round_keys`' round keys are the ones the AES round proofs view. -/
+private theorem round_keys_split (key : low.x86_64.aes.HwKey) :
+    ∃ first middle last, key.round_keys = ok (first, middle, last) ∧ middle.length ≤ 13 ∧
+      key.splitKeys = (decodeKeyBlock first, middle.val.map decodeKeyBlock, decodeKeyBlock last) := by
+  have h := readKeys_eq key
+  have hn : key.splitKeys.2.1.length ≤ 13 := by
+    cases key <;> simp [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
+  unfold readKeys at h
+  rcases hk : key.round_keys with ⟨first, middle, last⟩ | _ | _
+  · rw [hk, bind_ok] at h
+    have h : _ = key.splitKeys := ok.inj h
+    refine ⟨first, middle, last, rfl, ?_, h.symm⟩
+    rw [← h] at hn
+    simpa [Slice.length] using hn
+  all_goals rw [hk] at h; simp at h
+
+/-- `HwKey::encrypt_block` runs the rounds the model's `encrypt` does. -/
+private theorem encrypt_zero_block (key : low.x86_64.aes.HwKey) :
+    ∃ h, low.x86_64.aes_gcm.encrypt 0 key.splitKeys.1 key.splitKeys.2.1 key.splitKeys.2.2 = ok h ∧
+      low.x86_64.aes.HwKey.encrypt_block key (Std.Array.repeat 16#usize 0#u8) = ok (storeBytes h) := by
+  have hz : loadBytes (Std.Array.repeat 16#usize 0#u8).val = 0 := by rw [load_zero]; decide
+  cases key with
+  | Aes128 k =>
+    refine ⟨evalCipher .AES_128 0 (k.round_keys.val.map decodeKeyBlock), ?_, by
+      simp only [low.x86_64.aes.HwKey.encrypt_block, low.x86_64.aes.AesKey128.encrypt_block, aes128_block_spec, hz]⟩
+    have hl := k.round_keys.property
+    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
+    generalize k.round_keys.val = l at hl ⊢
+    match l, hl with
+    | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10], _ =>
+      simp [low.x86_64.aes_gcm.encrypt, aesenc_eq, aesenclast_eq, List.foldlM,
+        core.core_arch.x86.sse2._mm_xor_si128, evalCipher, evalRounds, nr]
+  | Aes192 k =>
+    refine ⟨evalCipher .AES_192 0 (k.round_keys.val.map decodeKeyBlock), ?_, by
+      simp only [low.x86_64.aes.HwKey.encrypt_block, low.x86_64.aes.AesKey192.encrypt_block,
+        aes_block_eq (N := 13#usize) .AES_192 rfl, hz]⟩
+    have hl := k.round_keys.property
+    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
+    generalize k.round_keys.val = l at hl ⊢
+    match l, hl with
+    | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12], _ =>
+      simp [low.x86_64.aes_gcm.encrypt, aesenc_eq, aesenclast_eq, List.foldlM,
+        core.core_arch.x86.sse2._mm_xor_si128, evalCipher, evalRounds, nr]
+  | Aes256 k =>
+    refine ⟨evalCipher .AES_256 0 (k.round_keys.val.map decodeKeyBlock), ?_, by
+      simp only [low.x86_64.aes.HwKey.encrypt_block, low.x86_64.aes.AesKey256.encrypt_block, aes256_block_spec, hz]⟩
+    have hl := k.round_keys.property
+    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
+    generalize k.round_keys.val = l at hl ⊢
+    match l, hl with
+    | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14], _ =>
+      simp [low.x86_64.aes_gcm.encrypt, aesenc_eq, aesenclast_eq, List.foldlM,
+        core.core_arch.x86.sse2._mm_xor_si128, evalCipher, evalRounds, nr]
+
+/-- `VgKey::new` makes its key's context. -/
+theorem vg_key_new_spec (key : low.x86_64.aes.HwKey) (token : low.x86_64.cpu.HaveAvx512ForVgAesGcm) :
+    low.x86_64.aes_gcm_vg.VgKey.new key token ⦃ vk =>
+      VgCtxOf key vk ∧ PreparedRepr (vgCtxMem vk.ctx) 0 ⦄ := by
+  obtain ⟨first, middle, last, hkeys, hm, hsplit⟩ := round_keys_split key
+  obtain ⟨h, henc, hblock⟩ := encrypt_zero_block key
+  have hlen : (Slice.len middle).val = middle.length := Slice.len_val middle
+  unfold low.x86_64.aes_gcm_vg.VgKey.new
+  simp only [hkeys, bind_ok]
+  step as ⟨rounds, hrounds⟩
+  apply WP.spec_bind (set_block_spec _ 0#usize first (by decide))
+  intro c0 h0
+  apply WP.spec_bind (new_loop_spec middle (decodeKeyBlock first) hm _ c0 (by simp) (by simp)
+    (Holds.push Holds.zero h0))
+  intro c1 h1
+  apply WP.spec_bind (set_block_spec c1 rounds last (by omega))
+  intro c2 h2
+  have h2 := h1.push (r := c2) (x := decodeKeyBlock last) (by
+    intro j hj
+    rw [h2 j hj]
+    simp [hrounds, hlen, Slice.length])
+  simp only [hblock, bind_ok]
+  apply WP.spec_bind (set_block_spec c2 15#usize (storeBytes h) (by decide))
+  intro c3 h3
+  apply WP.spec_bind (vg_aes_gcm_prepare_vpclmul_avx512_ffi c3)
+  intro ctx post
+  rw [WP.spec_ok]
+  refine ⟨⟨by simp [hsplit, hrounds, hlen, Slice.length], h, henc, post.1.trans ?_⟩, post.2.1⟩
+  rw [hsplit]
+  refine initial_context (by simp only [List.length_append, List.length_cons, List.length_map]; simp only [Slice.length] at hm; simp; omega) fun j hj => ?_
+  rw [h3 j hj, decode_store, h2 j hj]
+  rfl
 
 theorem vg_aes_gcm_prepare_vpclmul_avx512_spec (c : low.x86_64.aes_gcm_vg.LazyVgKey)
     (key : low.x86_64.aes.HwKey) (hc : VgCellFor c key) :
-    low.x86_64.aes_gcm_vg.LazyVgKey.get c key ⦃ vk => VgCtxOf key vk ∧ PreparedRepr vk.ctx 0 ⦄ := by
-  have get : low.x86_64.aes_gcm_vg.LazyVgKey.get c key = low.x86_64.aes_gcm_vg.VgKey.make key := by
-    unfold low.x86_64.aes_gcm_vg.LazyVgKey.get
-    rcases hc with hempty | ⟨vk, hit, made⟩
-    · unfold VgCellEmpty at hempty
-      rw [hempty]
-    · rw [hit, made]
-  rw [get]
-  obtain ⟨h, hh⟩ : ∃ h, low.x86_64.aes_gcm.encrypt 0 key.splitKeys.1 key.splitKeys.2.1 key.splitKeys.2.2 = ok h := by
-    simp only [low.x86_64.aes_gcm.encrypt, core.core_arch.x86.sse2._mm_xor_si128,
-      bind_ok, foldlM_aesenc, core.core_arch.x86.aes._mm_aesenclast_si128]
-    exact ⟨_, rfl⟩
-  simp only [low.x86_64.aes_gcm_vg.VgKey.make, readKeys_eq, hh, bind_ok]
-  apply WP.spec_bind (vg_aes_gcm_prepare_vpclmul_avx512_ffi _)
-  intro ctx post
-  rw [WP.spec_ok]
-  exact ⟨⟨rfl, h, hh, post.1⟩, post.2.1⟩
+    low.x86_64.aes_gcm_vg.LazyVgKey.get c key ⦃ vk => VgCtxOf key vk ∧ PreparedRepr (vgCtxMem vk.ctx) 0 ⦄ := by
+  unfold low.x86_64.aes_gcm_vg.LazyVgKey.get
+  apply WP.spec_bind (rind.lazyBox.Owns.get hc)
+  rintro (_ | vk) hr
+  · simp only [low.x86_64.aes_gcm_vg.LazyVgKey.init]
+    apply WP.spec_bind (vg_key_new_spec key c.token)
+    exact fun vk hvk => rind.lazyBox.Owns.publish hc hvk
+  · rw [WP.spec_ok]
+    exact hr vk rfl
+
+/-! ## `VgKey::seal` and `VgKey::open` -/
 
 private theorem rounds_fit {vk : low.x86_64.aes_gcm_vg.VgKey} {key : List (BitVec 8)}
-    (hk : KeyRounds vk.ctx 0 vk.rounds key) : vk.rounds < 2 ^ 64 := by
+    (hk : KeyRounds (vgCtxMem vk.ctx) 0 vk.rounds.val key) : vk.rounds.val < 2 ^ 64 := by
   rw [hk.2.1]
   rcases hk.1 with h | h | h <;> rw [h] <;> decide
 
 theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
-    (hk : KeyRounds vk.ctx 0 vk.rounds key) (hp : PreparedRepr vk.ctx 0)
+    (hk : KeyRounds (vgCtxMem vk.ctx) 0 vk.rounds.val key) (hp : PreparedRepr (vgCtxMem vk.ctx) 0)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.x86_64.aes_gcm_vg.VgKey.seal vk nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
         VG.Spec.Gcm.aesGcmEncrypt key 16 (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
-  apply WP.spec_mono (vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vk nonce aad inout (rounds_fit hk) (by
+  unfold low.x86_64.aes_gcm_vg.VgKey.seal
+  apply WP.spec_bind (vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vk.ctx vk.rounds nonce aad inout
+    (Std.Array.repeat 16#usize 0#u8) (rounds_fit hk) (by
     intro rounds iv a an d n t he
     refine ⟨?_, hp⟩
     change rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14
     rw [he]
     rw [hk.2.1]
     rcases hk.1 with h | h | h <;> rw [h] <;> decide))
-  rintro r ⟨hl, iv, a, d, t, m, m', rounds, an, n, he, _, _, hs, hh, hi, ha, hd, ho, ht, post⟩
+  rintro ⟨out, tg⟩ ⟨hl, iv, a, d, t, m, m', rounds, an, n, he, _, _, hs, hh, hi, ha, hd, ho, ht, post⟩
   have hround := he.trans hk.2.1
   have hkey : VG.Spec.Gcm.KeyRounds m 0 rounds.toNat key := by
     rw [hround] at hs
     exact ⟨hk.1, hround, hs.trans hk.2.2.1, hh.trans hk.2.2.2⟩
   have h := post key hkey
   rw [show (12 : BitVec 64).toNat = 12 from rfl, hi, ha, hd, ho, ht] at h
+  rw [WP.spec_ok]
   exact ⟨hl, h.symm⟩
 
 theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
-    (hk : KeyRounds vk.ctx 0 vk.rounds key) (hp : PreparedRepr vk.ctx 0)
+    (hk : KeyRounds (vgCtxMem vk.ctx) 0 vk.rounds.val key) (hp : PreparedRepr (vgCtxMem vk.ctx) 0)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize) :
     low.x86_64.aes_gcm_vg.VgKey.open vk nonce aad inout tag ⦃ r =>
       r.2.length = inout.length ∧
@@ -86,25 +390,31 @@ theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
           (bvs nonce.val) (bvs inout.val) (bvs aad.val) (bvs tag.val) with
       | some pt => r.1 = true ∧ bvs r.2.val = pt
       | none => r.1 = false ∧ r.2 = inout ⦄ := by
-  apply WP.spec_mono (vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vk nonce aad inout tag (rounds_fit hk) (by
+  unfold low.x86_64.aes_gcm_vg.VgKey.open
+  apply WP.spec_bind (vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vk.ctx vk.rounds nonce aad inout tag
+    (rounds_fit hk) (by
     intro rounds iv a an d n t he
     refine ⟨?_, hp⟩
     change rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14
     rw [he]
     rw [hk.2.1]
     rcases hk.1 with h | h | h <;> rw [h] <;> decide))
-  rintro r ⟨hl, iv, a, d, t, m, m', rounds, an, n, v, he, _, _, hs, hh, hi, ha, hd, ho, ht, hv, post⟩
+  rintro ⟨valid, out⟩ ⟨hl, iv, a, d, t, m, m', rounds, an, n, v, he, _, _, hs, hh, hi, ha, hd, ho, ht, hv, post⟩
   have hround := he.trans hk.2.1
   have hkey : VG.Spec.Gcm.KeyRounds m 0 rounds.toNat key := by
     rw [hround] at hs
     exact ⟨hk.1, hround, hs.trans hk.2.2.1, hh.trans hk.2.2.2⟩
   have h := post key hkey
   rw [show (12 : BitVec 64).toNat = 12 from rfl, hi, ha, hd, ho, show (16 : BitVec 64).toNat = 16 from rfl, ht] at h
+  rw [WP.spec_ok]
   refine ⟨hl, ?_⟩
+  have hvalid (w : BitVec 32) (e : v = w) : decide (valid = 1#u32) = decide (w = 1) := by
+    rw [← e, ← hv, decide_eq_decide]
+    exact ⟨fun h => h ▸ rfl, fun h => congrArg UScalar.mk h⟩
   unfold bvs
-  split at h <;> rename_i heq <;> rw [heq, hv, h.1]
-  · exact ⟨rfl, h.2⟩
-  · refine ⟨rfl, Slice.ext _ _ ?_⟩
+  split at h <;> rename_i heq <;> rw [heq]
+  · exact ⟨hvalid _ h.1, h.2⟩
+  · refine ⟨hvalid _ h.1, Slice.ext _ _ ?_⟩
     have inj : Function.Injective (fun x : U8 => x.bv) := by
       intro x y e
       cases x; cases y; simpa using e
@@ -133,8 +443,8 @@ theorem vg_get_context (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
     (key : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (hk : HwKeyIs alg kw key) (hc : VgCellFor cell key) :
     low.x86_64.aes_gcm_vg.LazyVgKey.get cell key ⦃ vk =>
-      vk.rounds = nr alg ∧ PreparedRepr vk.ctx 0 ∧
-      VG.Spec.Aes.bytesAt vk.ctx 0 256 =
+      vk.rounds.val = nr alg ∧ PreparedRepr (vgCtxMem vk.ctx) 0 ∧
+      VG.Spec.Aes.bytesAt (vgCtxMem vk.ctx) 0 256 =
         VG.Spec.Aes.bytesAt (vgInitialContext (keyToRoundKeys alg kw) (aesEncrypt alg kw 0)) 0 256 ⦄ := by
   have hkeys : key.splitKeys.1 :: key.splitKeys.2.1 ++ [key.splitKeys.2.2] =
       keyToRoundKeys alg kw ∧ key.splitKeys.2.1.length + 1 = nr alg := by
@@ -203,7 +513,7 @@ theorem vg_get_key_rounds (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) key) (hlen : raw.length = 4 * nk alg)
     (hc : VgCellFor cell key) :
     low.x86_64.aes_gcm_vg.LazyVgKey.get cell key ⦃ vk =>
-      KeyRounds vk.ctx 0 vk.rounds raw ∧ PreparedRepr vk.ctx 0 ⦄ := by
+      KeyRounds (vgCtxMem vk.ctx) 0 vk.rounds.val raw ∧ PreparedRepr (vgCtxMem vk.ctx) 0 ⦄ := by
   let kw := seqNat8ToSeqNat32LE raw
   let ks := keyToRoundKeys alg kw
   let hash := aesEncrypt alg kw 0
@@ -219,7 +529,7 @@ theorem vg_get_key_rounds (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
     rw [vg.gcm_aes_eq alg raw hlen, reverseBytesQuad32_involutive, vg.rev_zero]
   apply WP.spec_mono (vg_get_context cell key alg kw hw hc)
   rintro vk ⟨hrv, hprep, hctx⟩
-  change VG.Spec.Aes.bytesAt vk.ctx 0 256 = VG.Spec.Aes.bytesAt (vgInitialContext ks hash) 0 256 at hctx
+  change VG.Spec.Aes.bytesAt (vgCtxMem vk.ctx) 0 256 = VG.Spec.Aes.bytesAt (vgInitialContext ks hash) 0 256 at hctx
   refine ⟨⟨hl, hrv.trans hr.symm, ?_, ?_⟩, hprep⟩
   · rw [hr, ← hks, ← take_context _ _ (by omega), hctx, take_context _ _ (by omega), initial_schedule _ _ hsize]
     exact (vg.expandKey_eq alg raw hlen).symm

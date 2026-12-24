@@ -79,7 +79,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
-        "proofs/Rind/X86_64/VgAesGcmModel.lean",
         "proofs/Rind/X86_64/XWingModel.lean",
     }
 )
@@ -354,7 +353,6 @@ COMPUTING_HAND_MODELS = {
     "Rind.Argon2.Wipe:rind.argon2.wipe": "the assembly's wipe loop",
     "Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.load": "a 512-bit vector load",
     "Rind.X86_64.MlKem.AssemblyExternal:rind.x86_64.low.x86_64.mlkem_sample_poly_ntt_8x.store_low": "a store of half a coefficient vector",
-    "Rind.X86_64.Aes.FunsExternal:rind.x86_64.aes.low.x86_64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
     "Rind.Aarch64.Aes.FunsExternal:rind.aarch64.aes.low.aarch64.aes_gcm_vg.VgKey.make": "a GCM key's round keys and hash key, laid out for the routine",
     "Rind.X86_64.Rsa.AssemblyExternal:rind.x86_64.low.posint.PosInt.mod_inverse": "an inverse, zero past its own words",
 }

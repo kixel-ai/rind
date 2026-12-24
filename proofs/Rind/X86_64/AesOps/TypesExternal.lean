@@ -1,4 +1,5 @@
 module
+public import Rind.LazyBox
 public import Rind.X86_64.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -36,27 +37,5 @@ opaque low.x86_64.cpu.HaveAvx512ForAesGcm : Type
 
 /-- The AVX-512 feature token for pyca/verified-garbage's AES-GCM. -/
 opaque low.x86_64.cpu.HaveAvx512ForVgAesGcm : Type
-
-/-- pyca/verified-garbage's AES-GCM key context. -/
-structure low.x86_64.aes_gcm_vg.VgKey where
-  ctx : BitVec 64 → BitVec 8
-  rounds : Nat
-
-/-- The cell for pyca/verified-garbage's AES-GCM key context, which a key on
-Zen 5 makes on its first long message. A null pointer is `none`. The model
-cannot see `get` fill the cell through `&self`.
-`admin/prove` fails unless this quote is still the type:
-
-```rust
-pub(crate) struct LazyVgKey {
-    ctx: AtomicPtr<VgKey>,
-    token: HaveAvx512ForVgAesGcm,
-}
-
-```
--/
-structure low.x86_64.aes_gcm_vg.LazyVgKey where
-  ctx : Option low.x86_64.aes_gcm_vg.VgKey
-  token : low.x86_64.cpu.HaveAvx512ForVgAesGcm
 
 end rind.x86_64

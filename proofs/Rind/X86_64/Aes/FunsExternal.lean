@@ -35,56 +35,18 @@ opaque low.x86_64.aes_cbc.hw_decrypt
   : low.x86_64.aes.HwDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
-/-- A fresh cell has the caller's feature token and no context.
-`admin/prove` fails unless this quote is still its body:
+/-! pyca/verified-garbage's three AES-GCM calls, whose contracts
+`Generated/VgAesGcm.lean` states. Aeneas translates their callers. -/
 
-```rust
-    pub(crate) fn with(token: HaveAvx512ForVgAesGcm) -> Self {
-        Self {
-            ctx: AtomicPtr::new(ptr::null_mut()),
-            token,
-        }
-    }
+opaque low.x86_64.aes_gcm_vg.prepare : Std.Array U64 129#usize → Result (Std.Array U64 129#usize)
 
-```
--/
-def low.x86_64.aes_gcm_vg.LazyVgKey.with (token : low.x86_64.cpu.HaveAvx512ForVgAesGcm) :
-    Result low.x86_64.aes_gcm_vg.LazyVgKey := ok ⟨none, token⟩
+opaque low.x86_64.aes_gcm_vg.seal_call
+  : Std.Array U64 129#usize → Usize → Std.Array U8 12#usize → Slice U8 → Slice U8 →
+    Std.Array U8 16#usize → Result ((Slice U8) × (Std.Array U8 16#usize))
 
-/-- A copy of the cell, holding its own copy of VG's context if one was made. -/
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
-  : low.x86_64.aes_gcm_vg.LazyVgKey → Result low.x86_64.aes_gcm_vg.LazyVgKey
-
-/-- Wiping and freeing VG's AES-GCM context, which no proof observes. -/
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.wipe
-  : low.x86_64.aes_gcm_vg.LazyVgKey → Result low.x86_64.aes_gcm_vg.LazyVgKey
-
-opaque low.x86_64.aes_gcm_vg.prepare : (BitVec 64 → BitVec 8) → Result (BitVec 64 → BitVec 8)
-
-/-- The round keys and the encryption of zero in the quoted VgKey::new. -/
-def low.x86_64.aes_gcm_vg.VgKey.make (key : low.x86_64.aes.HwKey) : Result low.x86_64.aes_gcm_vg.VgKey := do
-  let keys ← readKeys key
-  let h ← low.x86_64.aes_gcm.encrypt 0 keys.1 keys.2.1 keys.2.2
-  let bytes := rind.vale.leSeqQuad32ToBytes (keys.1 :: keys.2.1 ++ [keys.2.2])
-  let ctx ← low.x86_64.aes_gcm_vg.prepare fun a =>
-    if 240 ≤ a.toNat ∧ a.toNat < 256 then rind.vale.byte h (a.toNat - 240)
-    else bytes[a.toNat]!
-  ok ⟨ctx, keys.2.1.length + 1⟩
-
-/-- A miss makes a context. A racing initializer uses the same key. -/
-def low.x86_64.aes_gcm_vg.LazyVgKey.get (c : low.x86_64.aes_gcm_vg.LazyVgKey) (k : low.x86_64.aes.HwKey) :
-    Result low.x86_64.aes_gcm_vg.VgKey :=
-  match c.ctx with
-  | none => low.x86_64.aes_gcm_vg.VgKey.make k
-  | some vk => ok vk
-
-opaque low.x86_64.aes_gcm_vg.VgKey.seal
-  : low.x86_64.aes_gcm_vg.VgKey → Std.Array U8 12#usize → Slice U8 → Slice U8 →
-    Result ((Std.Array U8 16#usize) × (Slice U8))
-
-opaque low.x86_64.aes_gcm_vg.VgKey.open
-  : low.x86_64.aes_gcm_vg.VgKey → Std.Array U8 12#usize → Slice U8 → Slice U8 →
-    Std.Array U8 16#usize → Result (Bool × (Slice U8))
+opaque low.x86_64.aes_gcm_vg.open_call
+  : Std.Array U64 129#usize → Usize → Std.Array U8 12#usize → Slice U8 → Slice U8 →
+    Std.Array U8 16#usize → Result (U32 × (Slice U8))
 
 opaque low.x86_64.cpu.HaveAesHardware.check : Result (Option low.x86_64.cpu.HaveAesHardware)
 

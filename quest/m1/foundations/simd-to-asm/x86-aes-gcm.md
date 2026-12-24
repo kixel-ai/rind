@@ -2,7 +2,7 @@
 
 ## Goal
 
-`rind/src/low/x86_64/{aes,aes_gcm,ghash}.rs` and the wrappers in `rind/src/low/x86_64/aes_gcm_{avx,vaes,vg}.rs` use no `core::arch` SIMD intrinsics: every SIMD kernel runs assembly checked by `admin/prove bytes` and `admin/apple-bytes` with Lean functional and leakage proofs, Aeneas translates the Rust key/dispatch wrappers cleanly over aligned `[u8; 16]` / `[u64; 2]` arrays, and `proofs/Rind/X86_64/{AesGcmModel,GhashModel,VaesInitBinding,VgAesGcmModel}.lean` are retired from `admin/lean_foundations.py` (with zero remaining `Simd.lean` or `AesGcmModel` imports) within `AGENTS.md`'s 20% threshold.
+`rind/src/low/x86_64/{aes,aes_gcm,ghash}.rs` and the wrappers in `rind/src/low/x86_64/aes_gcm_{avx,vaes,vg}.rs` use no `core::arch` SIMD intrinsics: every SIMD kernel runs assembly checked by `admin/prove bytes` and `admin/apple-bytes` with Lean functional and leakage proofs, Aeneas translates the Rust key/dispatch wrappers cleanly over aligned `[u8; 16]` / `[u64; 2]` arrays, and `proofs/Rind/X86_64/{AesGcmModel,GhashModel,VaesInitBinding}.lean` are retired from `admin/lean_foundations.py` (with zero remaining `Simd.lean` or `AesGcmModel` imports) within `AGENTS.md`'s 20% threshold.
 
 ## Plan
 
@@ -14,8 +14,7 @@ Decided 2026-12-23 (maintainer, [PR #2601](https://github.com/kixel-ai/rind/pull
 
 - Audit each x86_64 SIMD AES/GHASH tier against upstream assembly (`Vale` AVX/MOVBE, `aws-lc` AES-NI/VAES/vpaes/GHASH, in-tree VG routines): adopt audited upstream routines wherever they stay within the speed budget, and write minimal `global_asm!` routines (SysV + Win64 ABI via `admin/parse-asm` / `rind-asm`) for the remaining AES-NI key expansion, single-block/CTR/by-8/short GCM, AVX-512 by-16 GCM, and PCLMULQDQ GHASH gaps.
 - Prove functional correctness (against Vale's FIPS 197 and `Rind.GhashSpec`) and leakage contracts for every newly added routine in Lean on the shared x86_64 ISA layer (binding cleanly into `Kraken` grounding as it lands), and wire `admin/prove bytes`, `admin/apple-bytes`, `admin/ctgrind`, `admin/ct-sde`, and `admin/ct-vartime`.
-- Isolate the atomic cache in `LazyVgKey` so Aeneas translates the rest of `aes_gcm_vg.rs`.
-- Delete `proofs/Rind/X86_64/{AesGcmModel,GhashModel,VaesInitBinding,VgAesGcmModel}.lean` and remove them from `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
+- Delete `proofs/Rind/X86_64/{AesGcmModel,GhashModel,VaesInitBinding}.lean` and remove them from `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
 - Run paired `swole` benchmarks across AES-GCM, AES-CTR, AES-CBC, and QUIC header protection on all x86_64 tiers to confirm that no row [docs/benchmarks.md](/docs/benchmarks.md) publishes regresses by 20% or more.
 
 ### Progress
@@ -60,10 +59,15 @@ rather than adding more bespoke `*Binding.lean` files. Drop `Rind/Lanes.lean`'s
 `lane16` and `ofLanes16`, which nothing uses since slice 3 deleted the last
 16-bit intrinsic models, with the next change that rebuilds that module's
 importers. `AesGcmModel.lean` also models `composed`, the loop that takes turns
-between CTR and GHASH on the SSSE3 and bitsliced tiers. Isolate the atomic
-cache in `LazyVgKey` (coordinating with
-[discharge-tls13-assumptions/aead](/quest/m1/foundations/discharge-tls13-assumptions/aead.md))
-to retire `VgAesGcmModel.lean`.
+between CTR and GHASH on the SSSE3 and bitsliced tiers.
+
+`LazyVgKey` keeps its context in a `LazyBox`, the one atomic pointer, so Aeneas
+translates the rest of `aes_gcm_vg.rs`, and `VgAesGcm.lean` proves the
+translated `VgKey::new`, `get`, `seal` and `open` instead of
+`VgAesGcmModel.lean`, which is gone. `Rind/LazyBox.lean` states a contract for
+the box's five methods, as `ReuseCache`'s does, which no human has signed.
+`prepare`, `seal_call` and `open_call` stay generated `_ffi` axioms: `CallDesc`
+cannot yet express the stack arguments of the last two.
 
 ## Related
 

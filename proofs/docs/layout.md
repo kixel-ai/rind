@@ -49,6 +49,8 @@
   the contract its proofs, `Rind/ReuseCache.lean`, take for its atomics and
   cell. Both are private to the modules that define a key's cache invariant,
   as `Rind/ReuseCacheTest.lean` checks.
+- `Rind/LazyBox.lean`: the contract the proofs take for the atomic pointer of
+  x86_64's cell for verified-garbage's AES-GCM context.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
   allocator and standard library in `{Types,Funs}External.lean`, and the

@@ -209,22 +209,25 @@ theorem low_powers_tableFor (h : U128) (w : Width) :
 
 /-- The AVX-512 constructor's one table supplies all sixteen powers, and its
 last eight are the PCLMULQDQ powers rind's fallback paths read. Its
-verified-garbage cell, if it has one, is empty. -/
+verified-garbage cell, if it has one, is one `LazyVgKey::with` made. -/
 theorem avx512_new_tables (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
     (zen5 : Bool) (vg : low.x86_64.cpu.HaveAvx512ForVgAesGcm)
     (hzen : low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5)
     (hvg : low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere token = ok vg) :
     ∃ t, low.x86_64.ghash.GhashTableAvx512.new h token = ok t ∧
       Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.vaes.lowPowers ∧
-      t.zen5 = zen5 ∧ (∀ c, t.vg = some c → c.ctx = none) ∧ t.vaes = initialized h (.Avx512 token) := by
+      t.zen5 = zen5 ∧ (∀ c, t.vg = some c → low.x86_64.aes_gcm_vg.LazyVgKey.with vg = ok c) ∧ t.vaes = initialized h (.Avx512 token) := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
-  refine ⟨{ vaes := initialized h (.Avx512 token), vg := if zen5 then some ⟨none, vg⟩ else none, zen5, token },
+  obtain ⟨cell, hcell⟩ : ∃ cell, low.x86_64.aes_gcm_vg.LazyVgKey.with vg = ok cell := by
+    obtain ⟨c, hc⟩ := rind.lazyBox.empty_ok low.x86_64.aes_gcm_vg.VgKey
+    exact ⟨⟨c, vg⟩, by simp only [low.x86_64.aes_gcm_vg.LazyVgKey.with, hc, bind_ok]⟩
+  refine ⟨{ vaes := initialized h (.Avx512 token), vg := if zen5 then some cell else none, zen5, token },
     ?_, ⟨s, hp, hs⟩, low_powers_tableFor h (.Avx512 token), rfl, ?_, rfl⟩
   · simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, vaes_new_eq, bind_ok, hzen, hvg,
-      low.x86_64.aes_gcm_vg.LazyVgKey.with, core.bool.Bool.then_some]
+      hcell, core.bool.Bool.then_some]
   · intro c hc
     cases zen5 <;> simp at hc
-    exact hc ▸ rfl
+    exact hc ▸ hcell
 
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout
 Vale requires for short opens. -/

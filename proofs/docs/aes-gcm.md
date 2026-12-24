@@ -291,13 +291,13 @@ wrapper contract, including the short open branch where `vale_avx2_select`
 selects Vale.
 `Rind/X86_64/VgAesGcm.lean` composes the prepared verified-garbage
 contracts on the Zen 5 VG branch of `encrypt` and `decrypt`
-(`aes_gcm_encrypt_vg`, `aes_gcm_decrypt_vg`). The quote-checked `LazyVgKey`
-model in `Rind/X86_64/AesOps/TypesExternal.lean` represents a null context by
-`none`, as aarch64's does, and `Aes/FunsExternal.lean`'s `LazyVgKey::with`
-constructs that empty cell. The cache model proves what `LazyVgKey::get`
-returns only on a cell `VgCellFor` its key, empty or holding that key's context
-(`Rind/X86_64/VgAesGcmModel.lean`, which quotes the Rust); `VaesReady` carries
-that invariant from `AesGcm::new`. The
+(`aes_gcm_encrypt_vg`, `aes_gcm_decrypt_vg`). Aeneas translates all of
+`aes_gcm_vg.rs` but its three assembly calls, which that file quotes. The cell
+that keeps the context is a `LazyBox`, whose one atomic pointer has no model:
+`Rind/LazyBox.lean` states what the proofs assume of its five methods, which
+[no human has signed](hand-models.md). `LazyVgKey::get` returns its
+key's context on a cell `VgCellFor` that key, whose box keeps only such
+contexts; `VaesReady` carries that invariant from `AesGcm::new`. The
 context `VgKey::new` makes satisfies VG's key contract (`vg_get_key_rounds`),
 and VG's AES and GCM specs agree with Vale's (`Rind/VgGcm.lean`'s
 `vg.gcm_aes_eq`, `vg.encryptWith_eq`, `vg.decryptWith_eq`).

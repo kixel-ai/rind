@@ -5037,6 +5037,8 @@ x86_ghash=(
     --include crate::low::x86_64::aes_gcm_avx
     --opaque crate::low::x86_64::aes_gcm_avx::counter_block
     --opaque crate::low::x86_64::aes_gcm_avx::aead
+    --include crate::low::x86_64::aes_gcm_vg::LazyVgKey
+    --include crate::low::x86_64::aes_gcm_vg::VgKey
 )
 translating extract_family x86_64 X86_64 AesOps \
     --start-from crate::low::x86_64::vpaes_x86_64::key_bits \
@@ -5304,7 +5306,10 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque crate::low::x86_64::aes_gcm::_cipher_avx512 \
     --opaque crate::low::x86_64::aes_gcm::Counter \
     --opaque crate::low::x86_64::aes_gcm::Counter512 \
-    --opaque crate::low::x86_64::aes_gcm_vg \
+    --include crate::low::x86_64::aes_gcm_vg \
+    --opaque crate::low::x86_64::aes_gcm_vg::prepare \
+    --opaque crate::low::x86_64::aes_gcm_vg::seal_call \
+    --opaque crate::low::x86_64::aes_gcm_vg::open_call \
     --start-from 'crate::low::x86_64::aes_gcm_vg::_::seal' \
     --start-from 'crate::low::x86_64::aes_gcm_vg::_::open'
 translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" "${chacha20_sealer[@]}" \

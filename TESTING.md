@@ -199,7 +199,7 @@ backend's tests under [Miri], forced on x86_64, again as
 big-endian `s390x-unknown-linux-gnu`, and as `i686-unknown-linux-gnu`, whose
 32-bit limbs and pointers no other Miri run takes. Miri fails a test on undefined behavior,
 such as a key type's wipe leaving an invalid value for the drop that follows,
-a misaligned or out-of-bounds pointer, or a data race in `ReuseCache` or `WaitOnce`, in rind
+a misaligned or out-of-bounds pointer, or a data race in `ReuseCache`, `LazyBox` or `WaitOnce`, in rind
 or in the libcrux, fiat-crypto, and curve25519-dalek code it calls; a
 byte-order assumption fails the test's own assertions on s390x. Miri runs no
 assembly, so the other backends are out. It runs weekly, not on pull
@@ -233,11 +233,11 @@ Their values are target independent, so the host records them for every
 target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
 Miri runs one thread schedule per test. `cargo test -p rind-loom`
-(`admin/loom`), in `just ci`, compiles `ReuseCache` from rind's own file over
+(`admin/loom`), in `just ci`, compiles `ReuseCache` and `LazyBox` from rind's own files over
 [loom](https://docs.rs/loom)'s atomics and runs two threads through every order
 of their steps that the C11 memory model allows, and three within a bound on
-preemptions. The Lean proofs of ECDSA and ML-DSA assume of its atomics only what
-those tests check.
+preemptions. The Lean proofs of ECDSA, ML-DSA and AES-GCM assume of their atomics
+only what those tests check.
 
 ## Sanitizers
 
