@@ -262,6 +262,7 @@ theorem agreement_err (hs : ∀ P, nist.OnCurve p c P → ∃ X : (nist.curve p 
     have hon : nist.OnCurve p c (some (x, y)) := hq ▸ pow_onCurve hs hP k
     simp [hon]
 
+omit [Fact (3 < p)] in
 theorem accepts_onCurve (hl : wordLength 8 p = l) {b : List U8} {P : ℕ × ℕ} (h : Accepts p c b P) :
     nist.OnCurve p c (some P) := by
   obtain ⟨⟨-, -, hc⟩, rfl⟩ := (accepts_iff hl _ _).mp h
@@ -360,18 +361,18 @@ theorem agreement_loads (hl : wordLength 8 p = l) (hl0 : 0 < l) (hp4 : p % 4 = 3
       ((∃ e, r = .Err e) ↔ ¬ ∃ z, SharedLoads p c k peer z) := by
   have hz (z : ℕ) : SharedLoads p c k peer z ↔ ecdhPrim p (p - 3) k (some P) = some z := by
     constructor
-    · rintro ⟨Q, hQ, h⟩
+    · rintro ⟨Q, hQ, hz⟩
       obtain rfl := loads_unique hl hl0 hp4 hr hQ hP
-      exact h
+      exact hz
     · exact fun h => ⟨P, hP, h⟩
   simp only [hz]
   rcases r with secret | e
   · have h1 := (agreement_ok hs mk val k hon secret).mp h
-    refine ⟨fun _ h => by cases h; exact h1, ?_⟩
+    refine ⟨fun _ h => (by cases h; exact h1), ?_⟩
     obtain ⟨s, -, h⟩ := h1
     simp [h]
   · have h1 := (agreement_err hs mk val k hon).mp ⟨e, h⟩
-    exact ⟨fun _ h => by cases h, fun _ => h1, fun _ => ⟨e, rfl⟩⟩
+    exact ⟨fun _ h => (by cases h), fun _ => h1, fun _ => ⟨e, rfl⟩⟩
 
 end Curve
 
