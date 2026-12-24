@@ -7,8 +7,9 @@ open Aeneas Aeneas.Std Result
 # The AEAD API's dispatch, modelled by hand
 
 `Key` reaches each cipher's `Cipher` impl through function pointers, which
-Aeneas cannot translate: `Algorithm`'s `expand`, and `Expanded`'s `Ops`. The
-translation starts below them, at the `Cipher` impls, and this file models
+Aeneas cannot translate: `Algorithm`'s `expand`, `Expanded`'s `Ops`, and the
+`StreamOps` that `Ops`' `start` gives a `Sealer`. The translation starts below
+them, at the `Cipher` impls and each sealer's `State`, and this file models
 the Rust above them. `admin/prove` fails unless these quotes are still that
 Rust, so a change to it is a change to this model:
 
@@ -535,7 +536,8 @@ def aead.Algorithm.key_len (self : aead.Algorithm) : Usize :=
   | .Aes192Gcm => 24#usize
   | .Aes256Gcm | .ChaCha20Poly1305 => 32#usize
 
-/-- `Expanded::<C>::expand`, whose `ops` are `C::seal` and `C::open`. -/
+/-- `Expanded::<C>::expand`, whose `ops` are `C::seal`, `C::open` and
+`C::start`. `Sealer.new` models `start`. -/
 def aead.Expanded.expand {C : Type} (CipherInst : aead.Cipher C) (key : Slice U8) : Result aead.Inner := do
   let k ← CipherInst.new key
   CipherInst.inner k

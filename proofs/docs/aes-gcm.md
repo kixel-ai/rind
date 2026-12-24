@@ -85,8 +85,8 @@ states `encrypt`, `decrypt`, and `tagged_from` there from
 `Rind/X86_64/VaesUpdate.lean`'s bulk contracts, so `AesGcmAny` covers every
 tier too.
 `Rind/X86_64/AeadDispatch.lean` models the AEAD API's function pointers
-(`Algorithm`'s `expand` and `Expanded`'s `Ops`), and `seal_in_place_append_tag`,
-which is generic over its buffer.
+(`Algorithm`'s `expand`, `Expanded`'s `Ops` and each `Sealer`'s `StreamOps`),
+and `seal_in_place_append_tag`, which is generic over its buffer.
 
 On aarch64, AES-GCM is proven from the AEAD API down for either result
 of the crypto extension check, for the AAD below 2^61 bytes and the message lengths the
