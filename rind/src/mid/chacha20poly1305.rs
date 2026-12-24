@@ -177,9 +177,14 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
         nonce: &[u8; 12],
         aad: &[&[u8]],
     ) -> Result<Self, Error> {
+        let state = match aad {
+            [] => State::new(key, nonce, &[]),
+            [piece] => State::new(key, nonce, piece),
+            _ => State::new_pieces(key, nonce, aad)?,
+        };
         Ok(Self {
             key: ZeroableBorrow::new(key),
-            state: State::new(key, nonce, aad)?,
+            state,
         })
     }
 
@@ -218,7 +223,27 @@ struct State {
 }
 
 impl State {
-    fn new(key: &ChaCha20Poly1305, nonce: &[u8; 12], aad: &[&[u8]]) -> Result<Self, Error> {
+    fn new(key: &ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
+        let aad_len = aad.len() as u64;
+        let _entry = Entry::new_secret();
+        // Block 0's first half keys Poly1305.
+        let mut poly_key = [0u8; 32];
+        chacha20(key, nonce, 0).cipher(&mut poly_key);
+        let mut poly = Poly1305::new(&poly_key);
+        poly.add_bytes(aad);
+        add_padding(&mut poly, aad_len);
+
+        Self {
+            nonce: *nonce,
+            counter: 1,
+            poly,
+            block: [0; 64],
+            aad_len,
+            len: 0,
+        }
+    }
+
+    fn new_pieces(key: &ChaCha20Poly1305, nonce: &[u8; 12], aad: &[&[u8]]) -> Result<Self, Error> {
         let aad_len = joined_len(aad)?;
         let _entry = Entry::new_secret();
         // Block 0's first half keys Poly1305.

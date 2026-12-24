@@ -102,7 +102,6 @@ theorem chacha20_poly1305_seal_append_tag (key : List (BitVec 8)) (k : aead.Key)
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
     (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back)) (h : Seals aad view.length)
     (had : aad.length < 2 ^ 63)
-    (had : aad.length < 2 ^ 63)
     (Q : (core.result.Result Unit error.Error) × InOut → Prop)
     (hlong : 2 ^ 38 - 64 < view.length → Q (.Err .WrongLength, back view))
     (hext : ∀ (ct : Slice U8) (tag : Std.Array U8 16#usize), view.length ≤ 2 ^ 38 - 64 →

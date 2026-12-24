@@ -476,10 +476,10 @@ theorem state_new_spec (streams : StreamRuns) (polys : poly_simd.RunsPoly) (runs
   have hn : (bvs nonce.val).length = 12 := by rw [bvs, List.length_map]; exact nonce.property
   obtain ⟨e, he⟩ := runs.1
   unfold mid.chacha20poly1305.State.new
-  simp only [he, bind_ok]
+  simp only [he, lift, bind_ok]
   apply WP.spec_bind (chacha20_spec runs g nonce 0#u32)
   intro cc hcc
-  simp only [lift, Std.Array.to_slice_mut, bind_ok]
+  simp only [Std.Array.to_slice_mut]
   have hz : (Std.Array.repeat 32#usize 0#u8).to_slice.length = 32 := by simp [Std.Array.to_slice, Slice.length]
   apply WP.spec_bind (hcc.cipher streams runs _ (by rw [hz]; decide))
   rintro ⟨_, s1⟩ ⟨h1, h1l, -⟩
@@ -687,26 +687,32 @@ theorem state_finish_spec (polys : poly_simd.RunsPoly) (he : ∃ e, low.entry.En
     simp [Std.Array.to_slice, spec.bvs, core.num.U64.to_le_bytes, Function.comp_def]
   obtain ⟨e, he⟩ := he
   unfold mid.chacha20poly1305.State.finish
-  simp only [he, bind_ok, lift]
-  apply WP.spec_bind (add_padding_spec polys hs.poly _)
-  intro p1 h1
-  apply WP.spec_bind (Unbounded.update_spec polys h1 _)
-  intro p2 h2
-  apply WP.spec_bind (Unbounded.update_spec polys h2 _)
-  intro p3 h3
-  apply WP.spec_bind (Unbounded.new_spec _)
-  intro p4 _
-  simp only [core.mem.replace]
-  apply WP.spec_bind (Unbounded.finish_spec h3)
-  intro tag ht
-  simp only [Std.Array.to_slice_mut, low.ct.public_slice, bind_ok]
+  simp only [he, bind_ok]
+  apply WP.spec_bind (show mid.chacha20poly1305.State.tag st ⦃ r =>
+      bvs r.1.val = poly1305.mac (chacha20poly1305.otk k n) (chacha20poly1305.macData aad ct) ⦄ from by
+    unfold mid.chacha20poly1305.State.tag
+    simp only [lift, bind_ok]
+    apply WP.spec_bind (add_padding_spec polys hs.poly _)
+    intro p1 h1
+    apply WP.spec_bind (Unbounded.update_spec polys h1 _)
+    intro p2 h2
+    apply WP.spec_bind (Unbounded.update_spec polys h2 _)
+    intro p3 h3
+    apply WP.spec_bind (Unbounded.new_spec _)
+    intro p4 _
+    simp only [core.mem.replace]
+    apply WP.spec_bind (Unbounded.finish_spec h3)
+    intro tag ht
+    refine (WP.spec_ok _).2 ?_
+    dsimp only
+    rw [show bvs tag.val = _ from ht, le, le, hs.len, hs.aad_len]
+    simp only [chacha20poly1305.macData, rind.exec.bytesLE_eq, chacha20poly1305.pad16, hl])
+  rintro ⟨tag, st1⟩ htag
+  simp only [Std.Array.to_slice_mut, low.ct.public_slice, lift, bind_ok]
   refine (WP.spec_ok _).2 ?_
   dsimp only
   rw [Std.Array.from_slice_val _ _ (by simp [Std.Array.to_slice])]
-  simp only [Std.Array.to_slice, Slice.from_val]
-  rw [show bvs tag.val = _ from ht, le, le, hs.len, hs.aad_len]
-  simp only [chacha20poly1305.seal, output hs.valid, chacha20poly1305.macData, rind.exec.bytesLE_eq,
-    chacha20poly1305.pad16, hl]
+  simp only [Std.Array.to_slice, Slice.from_val, chacha20poly1305.seal, output hs.valid, htag]
 
 /-! ## The API -/
 
