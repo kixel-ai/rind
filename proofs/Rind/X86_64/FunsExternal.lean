@@ -2,7 +2,6 @@ module
 public import Aeneas
 public import VerifiedGarbage.TCB.Mem
 public import Rind.Hide
-public import Rind.CoreLittleEndian
 public import Rind.Spec
 public import Rind.X86_64.DerLink
 public import Rind.X86_64.KeccakLanesExternal

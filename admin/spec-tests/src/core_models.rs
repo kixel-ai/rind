@@ -422,11 +422,6 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.last_chunk", |i| {
         width(i, [last_chunk::<0>, last_chunk::<1>, last_chunk::<2>])
     }),
-    ("core.num.U64.to_ne_bytes", |i| hex(&i.x.to_ne_bytes())),
-    ("core.num.U64.from_ne_bytes", |i| {
-        number(u64::from_ne_bytes(i.array()))
-    }),
-    ("core.num.U64.to_be", |i| number(i.x.to_be())),
     ("core.num.Usize.next_multiple_of", |i| {
         number((i.x as usize).next_multiple_of(i.y as usize))
     }),
@@ -640,11 +635,6 @@ pub(crate) fn catch<T>(
 }
 
 pub fn run(run: &mut Run) {
-    assert_eq!(
-        u64::from_ne_bytes(1_u64.to_le_bytes()),
-        1,
-        "core models require a little-endian Rust oracle"
-    );
     // The check is in the release-built oracle itself, so overriding Cargo's
     // package profile cannot quietly replace panics with wrapping.
     assert!(

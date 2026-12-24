@@ -308,24 +308,24 @@ theorem Places.constantTime {prog : Program} [Kraken.WellFormedLayout prog] {L :
   exact ⟨m.map event, (d.path link₁ x).observed (fun _ => id) h₁ [], (d.path link₂ y).observed (fun _ => id) h₂ []⟩
 
 /-- The observer cannot tell apart two runs of a checked text whose source
-proof calls them equal, at any site. -/
-theorem Text.constantTime {N : Needs} {T : Text} {code : VG.Prog isa}
-    (runs : T.runs N code = true) (S : Site N T)
+proof calls them equal whatever the unknowns, at any site. -/
+theorem Text.constantTime {N : Needs} {lib : Library} {T : Text} {code : VG.Prog isa}
+    (runs : T.runs N lib code = true) (S : Site N lib T)
     {pre : State → Prop} {pub : State → State → Prop} (ct : VG.ConstantTime isa pre pub code)
-    (noCL : code.all quiet = true) (free : code.calls = [])
-    {s₁ s₂ t₁ t₂ l r k₁ k₂} (p₁ : pre s₁) (p₂ : pre s₂) (eq : pub s₁ s₂)
-    (x : VG.Exec isa code s₁ l t₁) (y : VG.Exec isa code s₂ r t₂)
+    (noCL : code.all quiet = true) {s₁ s₂ k₁ k₂} (eq : ∀ U V, pub (fed s₁ U) (fed s₂ V))
+    (x : ∀ U, ∃ l t, VG.Exec isa code (fed s₁ U) l t ∧ pre (fed s₁ U))
+    (y : ∀ U, ∃ l t, VG.Exec isa code (fed s₂ U) l t ∧ pre (fed s₂ U))
     (h₁ : Matches s₁.vg k₁) (h₂ : Matches s₂.vg k₂)
     (link₁ : S.linkage.Holds (MachineData.dmem k₁) s₁) (link₂ : S.linkage.Holds (MachineData.dmem k₂) s₂)
-    (calm₁ : Calm code s₁) (calm₂ : Calm code s₂) :
-    ∃ trace, Observes S.program S.start S.stop k₁ t₁ trace ∧
+    (clear₁ : code.calls ≠ [] → Clear s₁) (clear₂ : code.calls ≠ [] → Clear s₂) :
+    ∃ trace t₁ t₂, Observes S.program S.start S.stop k₁ t₁ trace ∧
       Observes S.program S.start S.stop k₂ t₂ trace := by
   obtain ⟨d⟩ := T.places runs S
-  obtain ⟨_, x, _⟩ := Exec.retrace (f := addrs) (f' := leaks) (fun _ h s => (leaks_quiet h s).symm) x
-  obtain ⟨_, y, _⟩ := Exec.retrace (f := addrs) (f' := leaks) (fun _ h s => (leaks_quiet h s).symm) y
-  obtain ⟨_, x⟩ := d.follow free calm₁ x
-  obtain ⟨_, y⟩ := d.follow free calm₂ y
-  exact d.constantTime (ConstantTime.observed noCL ct) p₁ p₂ eq x y h₁ h₂ link₁ link₂
+  obtain ⟨U, _, _, t₁, x, p₁⟩ := d.follows clear₁ x
+  obtain ⟨V, _, _, t₂, y, p₂⟩ := d.follows clear₂ y
+  obtain ⟨trace, both⟩ := d.constantTime (ConstantTime.observed noCL ct) p₁ p₂ (eq U V) x y (h₁.fed U) (h₂.fed V)
+    (link₁.fed U) (link₂.fed V)
+  exact ⟨trace, t₁, t₂, both⟩
 
 /-- info: 'Rind.X86_64.Ground.Text.constantTime' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -6,7 +6,7 @@ The separate `Portable.SlhDsa` translation covers all twelve FIPS 205
 parameter sets over this backend's SHA-256, SHA-512 and Keccak-f proofs.
 SLH-DSA's coverage is limited to 64-bit portable builds. The MCU translation
 includes neither. The separate `Portable.Aes` translation covers the
-backend's AES keys, the block, CTR and CBC APIs, GHASH and
+backend's AES keys, the block, CTR, CBC and key wrap APIs, GHASH and
 `mid::aes_gcm`, and `Portable.Symmetric` above it the AEAD and QUIC
 header-protection APIs.
 
@@ -94,9 +94,8 @@ some code with other targets.
   backend's translation. `Rind/Portable/AesModesApi.lean` proves
   [the AES block, CTR and CBC APIs](aes.md#aes-block-header-protection-ctr-cbc-and-key-wrap)
   above them. `AesQuic`, `AesGcmApi` and `GcmKey` prove AES header
-  protection and one-shot AES-GCM, and `GcmSealer`
-  [incremental AES-GCM](aes-gcm.md).
-  [Key wrap](/quest/m3/verified/aes-portable.md) still needs a proof.
+  protection and one-shot AES-GCM, `GcmSealer`
+  [incremental AES-GCM](aes-gcm.md), and `AesKw` AES key wrap.
 - P-256, P-384 and P-521 still need proofs for the 64-bit portable
   implementation. [The armv7 proofs](../Rind/Armv7/Nist/) cover the 32-bit
   limbs. For P-521, `low/generic/limb64.rs` uses the same point and

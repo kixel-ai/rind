@@ -1265,9 +1265,10 @@ more. None of these is a proof failure.
 One user's local Lean runs take turns across checkouts. On Linux two run at
 once when each has a memory cap and the host has room for both to grow to it
 (`admin/memory-budget --lean-slot`). `sh/subshell.sh prove` and, inside
-`quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`). An
-uncapped run, or one from a checkout before the second slot, runs alone or
-beside a run already admitted. A waiting run says why it waits.
+`quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`), lowering
+each of the gate's own limits that is higher and raising none. An uncapped run,
+or one from a checkout before the second slot, runs alone or beside a run
+already admitted. A waiting run says why it waits.
 
 On aarch64 macOS, `just prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,

@@ -31,8 +31,7 @@ Kraken outcome must match the result. Undefined flags can vary independently.
 [Path](../../Rind/X86_64/Kraken/Path.lean) uses Kraken's instruction spans,
 labels and step relation. [Stack](../../Rind/X86_64/Kraken/Stack.lean)
 instantiates the model's unknowns with the public return address and with
-zero masks for bytes the machine leaves alone on release. These choices,
-frame bounds and mappings are premises to establish at each call.
+zero masks for bytes the machine leaves alone on release.
 
 [Linkage](../../Rind/X86_64/Kraken/Linkage.lean) is one contract on a
 routine's entry state: the address of each symbol it names, the words of each
@@ -40,29 +39,43 @@ static it reads (as VG's own `Abi.withConsts` states them), and, if it moves
 RSP, a mapping of the stack it may claim. [Keeps](../../Rind/X86_64/Kraken/Keeps.lean)
 proves that every step, call and return changes no symbol or readable region
 and writes only the writable regions and that stack, so `Linkage.Holds` at
-entry holds at every later state. A release of stack leaves what the machine
-has there where VG draws an unknown, so `Calm` asks that the code release none
-or that those unknowns be zero, which a theorem for every unknown allows.
+entry holds at every later state.
+
+VG draws a call's return address and the bytes a release of stack loses from
+one stream of unknown words. A proof holds for every stream, and the machine
+has its own words: the address after the call, and what is already there.
+[Unknowns](../../Rind/X86_64/Kraken/Unknowns.lean) shows that a routine which
+runs whatever the stream has a run on the machine's (`Places.follows`), however
+its calls nest. A routine that calls needs its stack `Clear`: the lowest
+address it may claim is at least 8 and no higher than the stack it holds, so
+no push wraps. The drop proofs use `Places.follow` instead, for code that makes no call and a stream
+that is zero wherever it releases stack (`Calm`).
 
 ## Linked routines
 
 A `Text` in [Link](../../Rind/X86_64/Kraken/Link.lean) is a routine's machine
 code as pieces: its instructions, and the branches, fixed jumps and padding
-its layout adds. A `Site` is a start address and an address for each name,
-with every RIP-relative operand within a 32-bit displacement and every
-aligned static aligned. `Text.link` is the Kraken program there, with the
-displacements a linker writes. `Text.runs` follows the source through the
-text. The kernel evaluates it once, which gives the source its
+its layout adds. `Text.link` is its Kraken directives at one address, with the
+displacements a linker writes. A `Site` is any Kraken program and layout that
+holds the routine's text and, wherever the linker put them, the text and return
+of each function it calls at the address its name links to. Every RIP-relative
+operand must be within a 32-bit displacement and every aligned static aligned.
+The rest of the program can be anything.
+
+`Text.runs` follows the source through the text, and through a callee's own
+text at each call, which must run the body the source gives that call. The
+kernel evaluates it once, which gives the source its
 [Places](../../Rind/X86_64/Kraken/Places.lean) at every site, and
-`Text.correct` then carries the source's proof to the linked program there. Nothing rests on
+`Text.correct` then carries the source's proof to the program there. Nothing rests on
 [Emit](../../Rind/X86_64/Kraken/Emit.lean), which writes the texts.
 
 [Routines](../../Rind/X86_64/Kraken/Routines.lean) lists the bound routines.
 [Grounded](../../Rind/X86_64/Kraken/Grounded.lean) is the functional claim about
 each: from any machine in an entry state the routine's proof covers
 (`Enters`), every Kraken run reaches the end of the text in a state its
-postcondition describes. `possible` exhibits a site, a state and a machine
-that meet those premises.
+postcondition describes. `blind` says the contract mentions no unknown, since
+the machine picks them. `possible` exhibits a site, with its callees, a state
+and a machine that meet those premises.
 [Oblivious](../../Rind/X86_64/Kraken/Oblivious.lean) is the leakage claim, that
 two runs which agree on the public inputs give the same observations. It alone
 rests on the unaudited observer. `routines_grounded` proves both for every
@@ -70,19 +83,27 @@ routine on the list.
 
 `Text.link` is rind's own model of an assembler and a linker, so the encoding
 check tests it. It takes the bytes `admin/prove bytes` compares with rind's
-objects, links them with GNU `ld`, which places the statics and writes the
-displacements, and compares each address, size, branch target and operand
-objdump and Kraken's parser read with `Text.link` at the addresses `ld` chose.
+objects, links them with GNU `ld`, which places the statics and routines and
+writes the displacements, and compares each address, size, branch and call
+target and operand objdump and Kraken's parser read with `Text.link` at the
+addresses `ld` chose. It does so for each routine and for every callee's text
+its `Site` asks for, up to and including the callee's return.
 
 Kraken has every form of 23 of the 98 x86_64 functions and blocks rind proves
-over RindIsa. Eleven are bound, 4,379 instructions: both constant-time
+over RindIsa. All 23 are bound, 4,819 instructions: both constant-time
 comparisons, both zeroing loops, the scalar Montgomery product, RSAZ's two
-radix conversions, the four-way Keccak permutation, the scalar SHA-256 and
-SHA-512 blocks and the eight-way SHA-256 block. Each proof ends where the routine's return starts.
+radix conversions, the four-way Keccak permutation, the transposes that read
+four and eight SHA3 digests, the scalar SHA-256 and SHA-512 blocks, the
+eight-way SHA-256 block and ten vpaes routines. Those are the table preheat,
+the schedule's transform and mangle, the three round cores, and the one-block,
+CTR and CBC entries, which call the others. Each proof ends where the routine's return starts.
 The return, `Enters` at each caller, the wrapper and the specification each
-contract states are separate obligations.
+contract states are separate obligations. The vpaes specifications also rest on
+the `bv_decide` certificates `admin/check-bv-lrat` rechecks
+([ledger](../../docs/ledger.md#bv_decide-certificates)), and the other
+thirteen routines on none.
 [Sample](../../Rind/X86_64/Kraken/Sample.lean) binds one block through every
-part of the contract and shows broken texts the checker refuses.
+part of the contract and shows broken texts and calls the checker refuses.
 
 ## Instruction families
 
@@ -239,8 +260,7 @@ over `observed`, RindIsa with that count added to its trace
 constant-time proof there, and `ConstantTime.observed` carries an existing
 proof over only for code with no such shift. `Places.call` returns to the
 call site's successor, so equal source traces give equal targets without a
-premise in any binding. `Text.runs` does not follow calls yet, so no bound
-routine makes one.
+premise in any binding.
 A functional claim still needs the complete routine, specification, emitted
 bytes and wrapper obligations grounded independently.
 

@@ -25,6 +25,10 @@ def reach (s : State) : List Region :=
   | [] => []
   | r :: rs => ⟨s.lo, r.base.toNat - s.lo.toNat⟩ :: r :: rs
 
+/-- The stack has room for a return address below any `rsp` it allows, so no
+push wraps around the address space. -/
+def Clear (s : State) : Prop := 8 ≤ s.lo.toNat ∧ ∀ r ∈ s.vg.wr.head?, s.lo.toNat ≤ r.base.toNat
+
 structure Keeps (s t : State) : Prop where
   syms : t.vg.syms = s.vg.syms
   rd : t.vg.rd = s.vg.rd
@@ -35,8 +39,9 @@ structure Keeps (s t : State) : Prop where
     ∀ r ∈ Ground.reach t, r.base.toNat + r.len ≤ 2 ^ 64
   /-- Steps draw unknowns but make none. -/
   zeros : (∀ n, s.vg.unknowns n = 0) → ∀ n, t.vg.unknowns n = 0
+  clear : Clear s → Clear t
 
-theorem Keeps.refl (s : State) : Keeps s s := ⟨rfl, rfl, fun _ => id, .refl _ _, id, id⟩
+theorem Keeps.refl (s : State) : Keeps s s := ⟨rfl, rfl, fun _ => id, .refl _ _, id, id, id⟩
 
 theorem Keeps.trans {s t u : State} (a : Keeps s t) (b : Keeps t u) : Keeps s u where
   syms := b.syms.trans a.syms
@@ -47,6 +52,7 @@ theorem Keeps.trans {s t u : State} (a : Keeps s t) (b : Keeps t u) : Keeps s u 
     hx r' hr' c').trans (a.mem x hx)
   fits h := b.fits (a.fits h)
   zeros h := b.zeros (a.zeros h)
+  clear h := b.clear (a.clear h)
 
 theorem wr_reach {s : State} {r : Region} (h : r ∈ s.vg.wr) : r ∈ reach s := by
   unfold reach
@@ -65,7 +71,7 @@ structure Wrote (g g' : Cpu) : Prop where
 theorem Wrote.keeps {s t : State} (h : Wrote s.vg t.vg) (lo : t.lo = s.lo) : Keeps s t := by
   have eq : Ground.reach t = Ground.reach s := by unfold Ground.reach; rw [h.wr, lo]
   exact ⟨h.syms, h.rd, fun x => by rw [eq]; exact id, h.mem.mono fun _ => wr_reach,
-    by rw [eq]; exact id, by rw [h.unknowns]; exact id⟩
+    by rw [eq]; exact id, by rw [h.unknowns]; exact id, by unfold Clear; rw [h.wr, lo]; exact id⟩
 
 /-- Nothing but registers and flags changes. -/
 theorem Wrote.still {g g' : Cpu}
@@ -124,7 +130,7 @@ theorem moveSp_keeps {s t : State} {v : VG.Addr} (e : moveSp s v = some t) : Kee
   split at e
   · rename_i bounds
     cases e
-    refine ⟨rfl, rfl, ?_, .refl _ _, ?_, id⟩
+    refine ⟨rfl, rfl, ?_, .refl _ _, ?_, id, fun h => ⟨h.1, fun r hr => ?_⟩⟩
     simp only [reach, wr, List.tail_cons, List.mem_cons, exists_eq_or_imp, Region.Contains]
     rintro x (h | h | h)
     · left; omega
@@ -134,9 +140,10 @@ theorem moveSp_keeps {s t : State} {v : VG.Addr} (e : moveSp s v = some t) : Kee
     · exact .inr (.inr h)
     · simp only [reach, wr, List.tail_cons, List.mem_cons, forall_eq_or_imp]
       exact fun ⟨_, b, c⟩ => ⟨by omega, by omega, c⟩
+    · cases hr; exact bounds.1
   · split at e <;> cases e
     rename_i bounds
-    refine ⟨rfl, rfl, ?_, ?_, ?_, fun h n => h _⟩
+    refine ⟨rfl, rfl, ?_, ?_, ?_, fun h n => h _, fun h => ⟨h.1, fun r hr => ?_⟩⟩
     · simp only [reach, wr, List.tail_cons, List.mem_cons, exists_eq_or_imp, Region.Contains]
       rintro x (h | h | h)
       · by_cases c : (x - s.lo).toNat + 1 ≤ (s.vg.gpr .rsp).toNat - s.lo.toNat
@@ -153,6 +160,9 @@ theorem moveSp_keeps {s t : State} {v : VG.Addr} (e : moveSp s v = some t) : Kee
       omega
     · simp only [reach, wr, List.tail_cons, List.mem_cons, forall_eq_or_imp]
       exact fun ⟨_, b, c⟩ => ⟨by omega, by omega, c⟩
+    · have low := h.2 _ (by rw [wr]; rfl)
+      cases hr
+      exact Nat.le_trans low (Nat.le_of_lt bounds.1)
 
 theorem exec_keeps {i : Instr} {s t : State} (e : exec i s = some t) : Keeps s t := by
   unfold exec at e
@@ -214,7 +224,7 @@ theorem call_keeps {s t : State} (e : call s = some t) : Keeps s t := by
   simp only [call, Option.bind_eq_some_iff, Option.map_eq_some_iff] at e
   obtain ⟨u, move, g, store, rfl⟩ := e
   have k := (moveSp_keeps move).trans (Wrote.keeps (t := { u with vg := g }) (Wrote.store64 store) rfl)
-  exact ⟨k.syms, k.rd, k.reach, k.mem, k.fits, fun h n => k.zeros h (n + 1)⟩
+  exact ⟨k.syms, k.rd, k.reach, k.mem, k.fits, fun h n => k.zeros h (n + 1), k.clear⟩
 
 theorem ret_keeps {entry s t : State} (e : ret entry s = some t) : Keeps s t := by
   unfold ret at e

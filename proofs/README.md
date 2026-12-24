@@ -101,6 +101,9 @@ Each file covers one topic or algorithm family, so that parallel changes to diff
 
 - axioms and hand models for [x86_64](ledger/x86_64.md), [AArch64](ledger/aarch64.md), [armv7](ledger/armv7.md), [the portable backend](ledger/portable.md), [microcontrollers](ledger/mcu.md), and [code they share](ledger/shared.md);
 - [specs awaiting external grounding](ledger/specs.md);
+- [API policies](ledger/policies.md), with the source of each limit;
+- [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
+- [what the maintainer signed](ledger/reviews.md);
 - [overrides of compiled code](ledger/compiled-code.md).
 
 ## Files

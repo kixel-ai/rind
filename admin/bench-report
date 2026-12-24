@@ -3693,7 +3693,8 @@ def report(hosts, tiers, verified, gaps):
         "",
         "Every unaudited foundation Rind's proofs rest on, by the benchmarked primitives it holds back on any of "
         "an architecture's hosts. A ✓ needs its row's whole list gone. A `module:name` is a specification no proof "
-        "shows equal to an audited one, `unproven` an assumption no pinned theorem proves, and the rest are modules "
+        "shows equal to an audited one or a hand model that computes on data, `unproven` an assumption no pinned "
+        "theorem proves, and the rest are modules "
         "whose definitions a theorem's statement rests on, or whose axioms its proof uses. rustls's rows and those "
         "without a DIT guard are left out. `admin/lean_dependencies.py --reach` prints the path to each.",
         "",

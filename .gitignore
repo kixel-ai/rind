@@ -281,6 +281,8 @@ proofs/Rind/Portable/AesNohwCbc.lean
 proofs/Rind/Portable/CipherConstants.lean
 proofs/Rind/Portable/AesCipher.lean
 proofs/Rind/Portable/AesModesApi.lean
+proofs/Rind/Portable/AesKw.lean
+proofs/Rind/Portable/KwWitnesses.lean
 proofs/Rind/Portable/GhashWide.lean
 proofs/Rind/Portable/GhashNohw.lean
 proofs/Rind/Portable/GhashFold.lean
@@ -342,6 +344,8 @@ proofs/Rind/Mcu/AesCipher.lean
 proofs/Rind/Mcu/AesModesLow.lean
 proofs/Rind/Mcu/AesModesApi.lean
 proofs/Rind/Mcu/AesModesWitnesses.lean
+proofs/Rind/Mcu/AesKw.lean
+proofs/Rind/Mcu/KwWitnesses.lean
 proofs/Rind/Mcu/GhashNohw.lean
 proofs/Rind/Mcu/GhashFold.lean
 proofs/Rind/Mcu/AesGcm.lean

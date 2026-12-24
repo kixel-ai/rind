@@ -116,7 +116,7 @@ theorem derive_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
     by_cases ha : Allocates params
     · simp only [ite_eq_left ha]
       exact argon2id_spec hp hfit ha hk password salt (Std.Array.empty U8).to_slice
-        (Std.Array.empty U8).to_slice out (by have := h.2.2.2.2; omega)
+        (Std.Array.empty U8).to_slice out (by have := h.1.2.2.1; omega)
     · simp only [ite_eq_right ha]
       rw [allocation_failure_spec _ _ _ _ _ _ _ (layout_spec hp).1 (Bool.eq_false_iff.mpr ha)]
       simp
@@ -146,7 +146,8 @@ theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
   case neg =>
     have hf := Bool.eq_false_iff.mpr hr
     rw [reserve_failure_spec _ _ _ _ h hf]
-    simp [h, hf]
+    simp only [ite_eq_right (not_not.mpr h)]
+    simp [hf]
   have hlen : (alloc.vec.Vec.new U8).val.length = 0 := by rfl
   simp only [high.argon2.Secret.verify, low.entry.Entry.new_secret, bind_ok, check_lengths_spec,
     Slice.len_val, ite_eq_left h, ite_eq_right (not_not.mpr h), core.result.Result.Insts.CoreOpsTry.branch,
@@ -159,7 +160,7 @@ theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
     simp [hb]
   have hbound : buf.slice.length < 2 ^ 63 := by
     rw [hl]
-    exact lt_of_le_of_lt h.2.2.1 (by simp [U32.max, U32.numBits])
+    exact lt_of_le_of_lt h.1.2.2.2 (by decide)
   by_cases ha : Allocates params
   case neg =>
     rw [allocation_failure_spec _ _ _ _ _ _ _ (layout_spec hp).1 (Bool.eq_false_iff.mpr ha)]
@@ -170,7 +171,7 @@ theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
   unfold Allocates at ha
   simp only [ha, Bool.true_eq_false, ite_false]
   step with argon2id_spec hp hfit ha hk password salt (Std.Array.empty U8).to_slice
-    (Std.Array.empty U8).to_slice buf.slice (by have := h.2.2.2.2; omega) as ⟨status, key, hs, hkey, ht⟩
+    (Std.Array.empty U8).to_slice buf.slice (by have := h.1.2.2.1; omega) as ⟨status, key, hs, hkey, ht⟩
   rw [hl] at ht
   subst status
   simp only [low.ct.into_public, bind_ok]
