@@ -59,9 +59,9 @@ private theorem keyHoldsOf (key : DecapKey ps X) {e : 𝔹 (384 * k ps + 32)}
   have hf := enc_flat_length ps key.dk_pke
   have hekl := ek_length ps key.ek_pke.bytes
   have hhl : key.ek_pke.h_ek.val.length = 32 := key.ek_pke.h_ek.property
-  have hE : dkEk ps d = e := by
+  have hE : slice d (384 * k ps) (384 * k ps + 32) = e := by
     rw [← he.bytes]
-    unfold dkEk d dkBytes
+    unfold d dkBytes
     rw [slice_toVec]
     apply toVec_congr
     simp [sub, hf, hekl]
@@ -71,7 +71,7 @@ private theorem keyHoldsOf (key : DecapKey ps X) {e : 𝔹 (384 * k ps + 32)}
     rw [slice_toVec]
     apply toVec_congr
     simp [sub, List.drop_append, hf, hekl, hhl]
-  have hk : EkHas ps key.ek_pke (dkEk ps d) := hE.symm ▸ he
+  have hk : EkHas ps key.ek_pke (slice d (384 * k ps) (384 * k ps + 32)) := hE.symm ▸ he
   exact ⟨⟨rfl, hk⟩, (decapsKeyCheck_iff ps d).2 (by rw [hH, hE]), hk⟩
 
 private theorem keyHolds : KeyHolds ps sk D := keyHoldsOf dk has rfl
@@ -80,10 +80,10 @@ private theorem keyHolds : KeyHolds ps sk D := keyHoldsOf dk has rfl
 zero, so all four matrix entries finish rejection sampling. -/
 theorem key512 : ∃ key : high.kem.Impl.DecapsulationKey (alg .ML_KEM_512),
     ∃ d, KeyHolds .ML_KEM_512 key d ∧ ∀ i : ℕ, i < 2 → ∀ j : ℕ, j < 2 →
-      Halts (Vector.append (Vector.append (slice (dkEk .ML_KEM_512 d) 768 32)
+      Halts (Vector.append (Vector.append (slice (slice d 768 800) 768 32)
         #v[(i : Byte)]) #v[(j : Byte)]).toList := by
   refine ⟨sk, D, keyHolds, ?_⟩
-  have he : dkEk ps D = E := keyHolds.public.bytes.symm
+  have he : slice D (384 * k ps) (384 * k ps + 32) = E := keyHolds.public.bytes.symm
   rw [he, show E = Vector.replicate _ 0 from zeros _ _ _, sliceZeros]
   intro i hi j hj
   exact zeroHalts i (by omega) j (by omega)
