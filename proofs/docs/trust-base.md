@@ -10,7 +10,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 [the ledger](../ledger/reviews.md) lists.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
-  the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.
+  the models in `Rind/Core.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
   axiom. Those that [compute on data](../ledger/computing-hand-models.md) keep
   a theorem at ?.

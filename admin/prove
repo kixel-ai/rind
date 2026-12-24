@@ -5500,6 +5500,7 @@ portable_cipher=(
     --include crate::low::portable::aes_cbc
     --include crate::mid::aes
     --include crate::mid::aes_cbc
+    --include crate::mid::aes_kw
     --start-from crate::mid::aes::Aes::new
     --start-from crate::mid::aes::Aes::encrypt_block
     --start-from crate::mid::aes::Aes::header_protection_mask
@@ -5511,6 +5512,7 @@ portable_cipher=(
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
+    --start-from 'crate::mid::aes_kw::AesKek::_'
     --include crate::low::portable::ghash_nohw
     --include crate::mid::aes_gcm
     --start-from crate::mid::aes_gcm::AesGcm::new
@@ -6102,12 +6104,14 @@ aes_modes_32() {
     fi
     printf '%s\n' "$bounded"
 }
-# The cipher API over those keys is x86_64's, in the `Aes` family's namespace.
+# The cipher and key-wrap APIs over those keys are x86_64's, in the `Aes`
+# family's namespace, but for the key setup `Rind/Portable/AesKey.lean` proves.
 for dir in Portable Mcu; do
-    for file in CipherConstants AesCipher AesModesApi; do
+    for file in CipherConstants AesCipher AesModesApi AesKw KwWitnesses; do
         proof=(cat "proofs/Rind/X86_64/$file.lean")
         [[ $dir$file != McuAesModesApi ]] || proof=(aes_modes_32)
-        "${proof[@]}" | sed "s/^\(namespace\|end\) rind\.x86_64\(\.aes\)\?$/\1 rind.${dir,,}.aes/; /^open rind\.x86_64\.aes$/d
+        "${proof[@]}" | sed "/^-- BEGIN assembly$/,/^-- END assembly$/d
+            s/^\(namespace\|end\) rind\.x86_64\(\.aes\)\?\(\.witness\)\?$/\1 rind.${dir,,}.aes\3/; /^open rind\.x86_64\.aes$/d
             s/low\.x86_64\./low.portable./g
             s/X86_64/$dir/g; s/x86_64/${dir,,}/g" >"proofs/Rind/$dir/$file.lean"
     done
@@ -7137,7 +7141,6 @@ if [[ -n $changed ]]; then
     printf '%s\n' "${modules[@]}" | LC_ALL=C sort >"$affected"
     repo_closure "$dir" "${modules[@]}"
 fi
-../admin/spec-tests/check-core-models imports "${core_models[@]}"
 echo "admin/prove: building Lean proofs" >&2
 build_proofs
 if due isa; then

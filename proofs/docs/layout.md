@@ -36,9 +36,9 @@
   `VpaesModel` and the raw VAES-CBC and SSSE3 GHASH calls from
   `Aes.AssemblyExternal`. Importing the loop models here would make
   curve and ChaCha20 proofs rebuild on AES function edits.
-- `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and
-  `Rind/CoreLittleEndian.lean`: what the translation leaves opaque and the
-  models of standard-library items Aeneas's library lacks.
+- `Rind/<Arch>/{Types,Funs}External.lean` and `Rind/Core.lean`: what the
+  translation leaves opaque and the models of standard-library items Aeneas's
+  library lacks.
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
@@ -306,7 +306,8 @@
   header-protection, SHA-3 and SHAKE, and RSA verification ones to
   `Rind/Portable/`. It copies the bitsliced AES's to `Rind/{Portable,Armv7,Mcu}/`,
   and `Rind/Portable/AesSchedule{,Witnesses}.lean`, its key types' proofs, to the last two.
-  `Rind/{Portable,Mcu}/` also take `CipherConstants`, `AesCipher` and `AesModesApi`,
+  `Rind/{Portable,Mcu}/` also take `CipherConstants`, `AesCipher`, `AesModesApi`,
+  `AesKw` and `KwWitnesses`,
   and `Rind/Mcu/` the portable `AesKey`, `AesModesLow` and `AesModesWitnesses` they rest on.
   For AES-GCM and AES header protection both take armv7's `AesGcm` and `GcmBackend` and
   x86_64's `GhashFold`, `AeadDispatch`, `AeadVec`, `AesGcmApi`, `GcmKey`, `GcmState`,
