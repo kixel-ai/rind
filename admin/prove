@@ -7162,16 +7162,16 @@ if due axioms; then
     if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
         ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'ct_compare_16_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'ct_compare_16_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'ct_compare_bytes_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'seal_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'expected ArmPilot.Routine.SailCT, got' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'mutable output nonce has a different type' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
         [[ $(grep -cF 'error: machine observation changed:' "../$out/assembly-axioms/test.log") != 2 ]] ||
         ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'does not witness its functional precondition' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'constant-time claim uses a different machine execution or precondition' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'constant-time claim uses a different public relation than the binding' "../$out/assembly-axioms/test.log"; then
+        [[ $(grep -cF 'constant-time claim uses a different public relation than the binding' "../$out/assembly-axioms/test.log") != 2 ]]; then
         cat "../$out/assembly-axioms/test.log" >&2
         echo "admin/prove: generator did not reject all unsupported assembly proofs" >&2
         exit 1
