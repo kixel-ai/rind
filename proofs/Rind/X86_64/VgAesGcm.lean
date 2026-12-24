@@ -477,7 +477,9 @@ theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
   unfold bvs
   split at h <;> rename_i heq <;> rw [heq]
   · exact ⟨decide_eq_true (hvalid.2 h.1), h.2⟩
-  · have hne : ¬ valid = 1#u32 := fun e => absurd (h.1.symm.trans (hvalid.1 e)) (by decide)
+  · have hne : ¬ valid = 1#u32 := fun e => by
+      have h0 : v = (0 : BitVec 32) := h.1
+      exact absurd (h0.symm.trans (hvalid.1 e)) (by decide)
     refine ⟨decide_eq_false hne, Slice.ext _ _ ?_⟩
     have inj : Function.Injective (fun x : U8 => x.bv) := by
       intro x y e
