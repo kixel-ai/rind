@@ -142,7 +142,9 @@ difference. That script, objdump and the parser are trusted for this step.
 text, and that the call's entry state meets the contract's precondition.
 `possible` proves that every call with a `CallDesc` has a program that holds the
 code, an entry state and a result, without which the rule would prove `False`.
-[Sha512Bridge](../../Rind/X86_64/Sha512Bridge.lean) is the first to use them.
+[Sha512Bridge](../../Rind/X86_64/Sha512Bridge.lean) and
+[Sha256Bridge](../../Rind/X86_64/Sha256Bridge.lean) use them for the scalar SHA-2
+blocks.
 
 ## Instruction families
 

@@ -43,6 +43,7 @@ import all Rind.X86_64.Sha1Proof
 import all Rind.X86_64.Sha256x8Ct
 import all Rind.X86_64.Sha256x8Proof
 import all Rind.X86_64.Sha2Proof
+import all Rind.X86_64.Sha256Bridge
 import all Rind.X86_64.Sha512Bridge
 import all Rind.X86_64.Sqr8xInternal
 import all Rind.X86_64.Sqrx8xInternal
@@ -82,6 +83,10 @@ theorem rind.x86_64.mont_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} 
 theorem rind.x86_64.sha1_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.Sha1Linked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.sha256_possible {α} [rind.abi.Layout α] {c : rind.x86_64.kraken.Call α} :
+    rind.x86_64.Sha256Linked c → rind.x86_64.kraken.Possible c := by
+  have ok : Rind.X86_64.Ground.links "K256" rind.x86_64.kraken.Sha256Nohw.code = true := by decide +kernel
+  rintro ⟨⟩; exact Rind.X86_64.Ground.possible "K256" (by simp [rind.x86_64.sha256NohwCall]) ok
 theorem rind.x86_64.sha512_possible {α} [rind.abi.Layout α] {c : rind.x86_64.kraken.Call α} :
     rind.x86_64.Sha512Linked c → rind.x86_64.kraken.Possible c := by
   have ok : Rind.X86_64.Ground.links "K512" rind.x86_64.kraken.Sha512Nohw.code = true := by decide +kernel
@@ -102,6 +107,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mont using rind.x86_64.mont_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.rsamont
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha1 using rind.x86_64.sha1_possible
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256 using rind.x86_64.sha256_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8 using rind.x86_64.sha256x8_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha512 using rind.x86_64.sha512_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
@@ -270,6 +276,9 @@ theorem rind.x86_64.compare.ct_compare_16_constant_time : VG.ConstantTime asm.I 
 def rind.x86_64.kraken.Timed (code : List kraken.Line) (Pre : Rind.X86_64.State → Prop)
     (Pub : Rind.X86_64.State → Rind.X86_64.State → Prop) : Prop :=
   ∃ N prog, Rind.X86_64.Ground.binds N prog code = true ∧ Rind.X86_64.Ground.ObliviousCall N prog Pre Pub
+theorem rind.x86_64.sha2asm.sha256_nohw_timed :
+    kraken.Timed kraken.Sha256Nohw.code (Pre .scalar256) (Pub .scalar256) :=
+  ⟨_, _, sha256_binds, Rind.X86_64.Ground.sha256_block_data_order_nohw_oblivious⟩
 theorem rind.x86_64.sha2asm.sha512_nohw_timed :
     kraken.Timed kraken.Sha512Nohw.code (Pre .scalar512) (Pub .scalar512) :=
   ⟨_, _, sha512_binds, Rind.X86_64.Ground.sha512_block_data_order_nohw_oblivious⟩
@@ -304,7 +313,7 @@ run_cmd
       ``compare.ct_compare_16_constant_time, ``ssse3.ghash_constant_time, ``argon2avx512asm.compress_constant_time,
       ``montCall.nohw_constant_time, ``montCall.mul4x_constant_time, ``montCall.mulx4x_constant_time,
       ``montCall.sqr8x_constant_time, ``montCall.sqrx8x_constant_time, ``montCall.power5_constant_time,
-      ``montCall.powerx5_constant_time, ``sha2asm.sha512_nohw_timed]
+      ``montCall.powerx5_constant_time, ``sha2asm.sha256_nohw_timed, ``sha2asm.sha512_nohw_timed]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each other kind of family.

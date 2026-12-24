@@ -51,7 +51,6 @@ def sha_call(bits, suffix, parameters):
 def sha2():
     return [(bits, path, sha_call(bits, suffix, f"state:&mut[u{bits // 8};8],blocks:&[u8]{token}"))
             for bits, suffix, path, token in [
-                (256, "nohw", "scalar256", ""),
                 (256, "ssse3", "ssse3", ",_token:super::cpu::HaveSsse3"),
                 (256, "avx", "avx", ",_token:super::cpu::HaveAvx"),
             ]]
@@ -910,14 +909,19 @@ def sha1(source):
     return call
 
 
-def sha512(source):
-    """Describe x86_64's integer SHA-512, whose code pushes six registers, reserves 160 bytes
-    and aligns the stack to 64."""
-    checks, call = function_call(rust.parse(source, "x86_64"), "rind::low::x86_64::sha512", "compress_nohw",
-                                 "sha512_block_data_order_nohw", stack=48 + 160 + 63, unsafe=True, release="Sha512Nohw")
+def scalar_sha(bits, source):
+    """Describe x86_64's integer block function for SHA-256 or SHA-512, whose code pushes six registers,
+    reserves room for the schedule and four more words, and aligns the stack to 64."""
+    reserved, contract, premises = {
+        256: (96, "`blocks` must be nonempty and its length a multiple of 64.",
+              ["(hsome : 64 ≤ blocks.length)", "(hwhole : blocks.length % 64 = 0)"]),
+        512: (160, "`blocks` must hold at least one whole block.", ["(hsome : 128 ≤ blocks.length)"]),
+    }[bits]
+    checks, call = function_call(rust.parse(source, "x86_64"), f"rind::low::x86_64::sha{bits}", "compress_nohw",
+                                 f"sha{bits}_block_data_order_nohw", stack=48 + reserved + 63, unsafe=True,
+                                 release=f"Sha{bits}Nohw")
     expect("compress_nohw", checks, [])
-    return call, allowed(source, "compress_nohw", "`blocks` must hold at least one whole block.",
-                         ["(hsome : 128 ≤ blocks.length)"])
+    return call, allowed(source, "compress_nohw", contract, premises)
 
 
 def point_select(source):
@@ -1021,7 +1025,7 @@ def inline_blocks(hol):
     return calls
 
 
-def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, compare_blocks, point_calls, copy_row_call, sha1_call, sha512_call, function_calls, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
+def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, compare_blocks, point_calls, copy_row_call, sha1_call, scalar_sha_calls, function_calls, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -1097,7 +1101,8 @@ def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, compare_blo
     sysv.describe("copyRow", "CopyRow", "Rind.X86_64.FunsExternal", copy_row_call, [
         "(avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token))", "(size : table.length = height.val * z.length)"])
     sysv.describe("sha1Nohw", "Sha1", "Rind.X86_64.FunsExternal", sha1_call, ["(hsome : 64 ≤ blocks.length)"])
-    sysv.describe("sha512Nohw", "Sha512", "Rind.X86_64.FunsExternal", *sha512_call)
+    for bits, call in scalar_sha_calls.items():
+        sysv.describe(f"sha{bits}Nohw", f"Sha{bits}", "Rind.X86_64.FunsExternal", *call)
     sysv.modules.add("Rind.X86_64.LinuxBuild")
     for name, (family, module, call, premises) in function_calls.items():
         sysv.describe(name, family, module, call, premises)
@@ -1148,7 +1153,7 @@ def main():
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}
         copy_row_call = copy_row((ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
         sha1_call = sha1((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
-        sha512_call = sha512((ROOT / "rind/src/low/x86_64/sha512.rs").read_text())
+        scalar_sha_calls = {bits: scalar_sha(bits, (ROOT / f"rind/src/low/x86_64/sha{bits}.rs").read_text()) for bits in (256, 512)}
         function_calls = sysv_functions()
         point_select_call = point_select((ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
         aes_calls = aes()
@@ -1159,7 +1164,7 @@ def main():
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
         inline_calls = inline_blocks(hol)
         if options.emit is not None:
-            emit(options.emit, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, compare_blocks, point_calls, copy_row_call, sha1_call, sha512_call, function_calls, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
+            emit(options.emit, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, compare_blocks, point_calls, copy_row_call, sha1_call, scalar_sha_calls, function_calls, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

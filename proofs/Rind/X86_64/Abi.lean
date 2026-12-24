@@ -66,6 +66,8 @@ axiom sysv_x86_64_call.vghmac {α} {c : abi.Call VG.X86_64.isa α} :
     VgHmacLinked c → abi.Sound c
 
 /- Kraken, the audited model, runs these calls' release code. -/
+axiom sysv_x86_64_call.sha256 {α} [abi.Layout α] {c : kraken.Call α} :
+    Sha256Linked c → kraken.Sound c
 axiom sysv_x86_64_call.sha512 {α} [abi.Layout α] {c : kraken.Call α} :
     Sha512Linked c → kraken.Sound c
 
