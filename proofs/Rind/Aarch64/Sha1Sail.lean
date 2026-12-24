@@ -4,6 +4,7 @@ public import Rind.Aarch64.Blockwise
 public import Rind.Aarch64.RindPlacement
 public import Rind.Aarch64.SailRun
 public import Rind.Aarch64.Sha1HwRoutine
+public import Rind.Aarch64.ShaCall
 public import Rind.S2nSha256
 @[expose] public section
 
@@ -14,10 +15,11 @@ public import Rind.S2nSha256
 routines on Arm's Sail model. Here the loaded words supply their placement,
 `aapcs64_call.sha1` carries both results to the Rust wrappers, and the
 translated dispatch computes FIPS 180-4's block function for either CPU check
-result. `hw_paired` and `nohw_paired` state each routine's leakage.
+result. `hw_constant_time` and `nohw_constant_time` state each routine's
+leakage.
 -/
 
-open Aeneas Aeneas.Std Result VG ArmPilot ArmPilot.Routine rind.spec
+open Aeneas Aeneas.Std Result VG ArmPilot ArmPilot.Routine rind.spec rind.abi rind.aarch64.aapcs64
 
 namespace rind.aarch64.sha1
 open rind.aarch64.sha1Nohw (digest expected)
@@ -54,27 +56,70 @@ theorem hw_placed {im : Image} {p : Addr} (h : LoadedCode im hwObject p) :
   have : ¬ 8 = 4 * i ∧ ¬ 12 = 4 * i := by omega
   simp [sha1Hw.relocs, this]
 
-/-! ## The input's blocks -/
+/-! ## The arguments -/
 
-theorem expected_eq {state : Std.Array U32 5#usize} {bs : Slice U8} {a : Machine} (h : Arguments state bs a)
-    (hm : bs.length % 64 = 0) :
+/-- The call rule's arguments, on the Sail machine. -/
+abbrev Args (state : Std.Array U32 5#usize) (bs : Slice U8) (a : Machine) (stack : Nat) : Prop :=
+  shaCall.Args (a.x ·.index) a.sp a.mem state bs stack
+
+theorem digest_eq (a : Machine) (p : Addr) :
+    digest a p = (List.range 5).map fun i => Mem.read a.mem (p + BitVec.ofNat 64 (4 * i)) 4 := by
+  simp only [digest, elements, List.map_map, Function.comp_def, sha1Nohw.readLE_read]
+
+theorem expected_eq {state : Std.Array U32 5#usize} {bs : Slice U8} {a : Machine} {stack : Nat}
+    (h : Args state bs a stack) (hm : bs.length % 64 = 0) :
     expected a = (blocks 64 (bv bs.val)).foldl spec.sha1.compress (words state.val) := by
   have len : (bv bs.val).length = bs.length := by simp [bv]
-  have count : 64 * (bs.length / 64) = bs.length := by omega
-  rw [expected, h.state, h.count, s2n.blocks_eq, len, List.foldl_map, elements, List.foldl_map]
+  have count : (a.x 2).toNat = bs.length / 64 := h.count
+  have input : memoryBytes a.mem (a.x 1) (bv bs.val).length = bv bs.val := h.input
+  have start : (List.range 5).map (fun i => Mem.read a.mem (a.x 0 + BitVec.ofNat 64 (4 * i)) 4) = words state.val := h.state
+  rw [expected, digest_eq, start, count, s2n.blocks_eq, len, List.foldl_map, elements,
+    List.foldl_map]
   refine List.foldl_ext _ _ _ fun H i hi => ?_
   have lt := List.mem_range.mp hi
   congr 1
-  rw [bv, ← h.input]
+  rw [← input, len]
   apply List.ext_getElem?
   intro j
   by_cases hj : j < 64
-  · simp only [elements, List.map_map, List.getElem?_map, List.getElem?_take, List.getElem?_drop, hj, ite_true,
-      List.getElem?_range hj, List.getElem?_range (show 64 * i + j < bs.length by omega), Option.map_some,
+  · simp only [memoryBytes, elements, List.map_map, List.getElem?_map, List.getElem?_take, List.getElem?_drop, hj,
+      ite_true, List.getElem?_range hj, List.getElem?_range (show 64 * i + j < bs.length by omega), Option.map_some,
       Function.comp_apply, Nat.one_mul, BitVec.ofNat_add, BitVec.add_assoc]
   · rw [List.getElem?_eq_none (by simp [elements]; omega), List.getElem?_eq_none (by simp; omega)]
 
+theorem nohw_pre {state : Std.Array U32 5#usize} {bs : Slice U8} {a : Machine} (h : Args state bs a 96)
+    (hn : 0 < bs.length) (hm : bs.length % 64 = 0) (hs : bs.length < 2 ^ 63) : sha1Nohw.Pre a := by
+  have count : (a.x 2).toNat = bs.length / 64 := h.count
+  exact ⟨by omega, by omega, h.align, h.stateFrame, h.dataFrame, h.dataState⟩
+
+theorem hw_pre {state : Std.Array U32 5#usize} {bs : Slice U8} {a : Machine} {table : Addr}
+    (h : Args state bs a 16) (hn : 0 < bs.length) (hm : bs.length % 64 = 0) (hs : bs.length < 2 ^ 63)
+    (words : ∀ j < 16, Mem.read a.mem (table + BitVec.ofNat 64 (4 * j)) 4 = sha1Hw.constants[j]!)
+    (apart : Region.Disjoint ⟨table, 64⟩ ⟨a.sp - 16, 16⟩) : sha1Hw.Pre a table := by
+  have count : (a.x 2).toNat = bs.length / 64 := h.count
+  refine ⟨by omega, by omega, h.align, h.stateFrame, h.dataFrame, apart, ?_⟩
+  apply List.ext_getElem (by simp [elements]; rfl)
+  intro j h1 h2
+  have hj : j < 16 := h2
+  simp only [elements, List.getElem_map, List.getElem_range, sha1Nohw.readLE_read, words j hj]
+  exact getElem!_pos sha1Hw.constants j h2
+
 /-! ## The Rust wrappers -/
+
+/-- A digest right on Arm's model is the result's, and the routine writes only what the call owns. -/
+theorem exit {state : Std.Array U32 5#usize} {bs : Slice U8} {d : CallDesc (Std.Array U32 5#usize)}
+    (shape : shaCall.Shape d state bs) {a b : Machine} (args : Args state bs a d.stack) (hm : bs.length % 64 = 0)
+    (keeps : Preserves (fun x => (x - a.x 0).toNat < 20 || (x - (a.sp - BitVec.ofNat 64 d.stack)).toNat < d.stack) a b)
+    (hash : digest b (a.x 0) = expected a) :
+    Preserves (fun x => InRegions (d.owned (a.x ·.index) a.sp) x 1) a b ∧ ∀ r, d.Returned (a.x ·.index) b.mem r →
+      words r.val = (blocks 64 (bv bs.val)).foldl spec.sha1.compress (words state.val) := by
+  refine ⟨{ keeps with mem := fun x out => keeps.mem x ?_ }, fun r out => ?_⟩
+  · rw [decide_eq_false_iff_not, shaCall.owned shape] at out
+    refine Bool.eq_false_iff.mpr fun h => out ?_
+    rcases Bool.or_eq_true_iff.mp h with h | h
+    · exact ⟨_, .tail _ (.head _), of_decide_eq_true h⟩
+    · exact ⟨_, .head _, of_decide_eq_true h⟩
+  · exact (shaCall.returned shape out).symm.trans ((digest_eq b _).symm.trans (hash.trans (expected_eq args hm)))
 
 theorem nohw_preserves {a b : Machine} (h : sha1Nohw.Post a b) : Preserves (sha1Nohw.writable a) a b :=
   ⟨h.frame, h.stack, h.saved, fun _ _ _ => by rw [h.vectors], h.dit⟩
@@ -87,21 +132,24 @@ theorem nohw_spec (state : Std.Array U32 5#usize) (bs : Slice U8) (hm : bs.lengt
     (hs : bs.length < 2 ^ 63) :
     low.aarch64.sha1.compress_nohw state bs ⦃ r =>
       words r.val = (blocks 64 (bv bs.val)).foldl spec.sha1.compress (words state.val) ⦄ := by
-  refine aapcs64_call.sha1 (.nohw state bs hm hn hs) _ ?_
-  rintro s ⟨loaded, args, pre⟩
-  obtain ⟨b, run, post⟩ := sha1Nohw.contract (nohw_placed loaded) s.cpu rfl pre
-  refine ⟨[], ⟨s.image, b⟩, ⟨loaded, ⟨_, run.run⟩, post.ret⟩, nohw_preserves post, fun r hr => ?_⟩
-  exact hr.symm.trans (post.hash.trans (expected_eq args hm))
+  refine aapcs64_call.sha1 (.sha1Nohw state bs hs (by omega)) _ ?_
+  rintro s ⟨loaded, held⟩
+  have args := shaCall.Args.of (h := held) rfl hm hs
+  obtain ⟨b, run, post⟩ := sha1Nohw.contract (nohw_placed loaded) s.cpu rfl (nohw_pre args hn hm hs)
+  exact ⟨[], ⟨s.image, b⟩, ⟨loaded, ⟨_, run.run⟩, post.ret⟩, exit rfl args hm (nohw_preserves post) post.hash⟩
 
 theorem hw_spec (c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 5#usize) (bs : Slice U8)
     (hm : bs.length % 64 = 0) (hn : 0 < bs.length) (hs : bs.length < 2 ^ 63) :
     low.aarch64.sha1.compress_hw c state bs ⦃ r =>
       words r.val = (blocks 64 (bv bs.val)).foldl spec.sha1.compress (words state.val) ⦄ := by
-  refine aapcs64_call.sha1 (.hw c state bs hm hn hs) _ ?_
-  rintro s ⟨loaded, args, pre⟩
-  obtain ⟨b, run, post⟩ := sha1Hw.contract (hw_placed loaded) s.cpu rfl pre
-  refine ⟨[], ⟨s.image, b⟩, ⟨loaded, ⟨_, run.run⟩, post.ret⟩, hw_preserves post, fun r hr => ?_⟩
-  exact hr.symm.trans (post.hash.trans (expected_eq args hm))
+  refine aapcs64_call.sha1 (.sha1Hw c state bs hs (by omega)) _ ?_
+  rintro s ⟨loaded, held⟩
+  have args := shaCall.Args.of (h := held) rfl hm hs
+  obtain ⟨-, constants, apart⟩ := shaCall.table_held (sym := tableName) (ws := sha1Hw.constants) rfl held
+  rw [shaCall.owned (state := state) (blocks := bs) rfl] at apart
+  obtain ⟨b, run, post⟩ :=
+    sha1Hw.contract (hw_placed loaded) s.cpu rfl (hw_pre args hn hm hs constants (apart _ (.head _)))
+  exact ⟨[], ⟨s.image, b⟩, ⟨loaded, ⟨_, run.run⟩, post.ret⟩, exit rfl args hm (hw_preserves post) post.hash⟩
 
 /-- Either CPU check result selects a proven routine. Empty input leaves the
 state unchanged before the check. -/
@@ -126,35 +174,30 @@ theorem compress_blocks_spec (hc : ∃ c, low.aarch64.cpu.HaveCryptoExt.check = 
 
 /-- The public arguments of a call. -/
 structure Public (a b : Machine) : Prop where
-  pc : b.pc = a.pc
   state : b.x 0 = a.x 0
   input : b.x 1 = a.x 1
   count : b.x 2 = a.x 2
   sp : b.sp = a.sp
 
 /-- Calls that agree on the pointers and block count fetch the same PCs and
-append the same data addresses, each storing its own digest. -/
-theorem nohw_paired {im : Image} {a b : Machine} (loaded : LoadedCode im nohwObject a.pc) (pub : Public a b)
-    (pre : sha1Nohw.Pre a) (pre' : sha1Nohw.Pre b) :
-    ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧ sha1Nohw.Post a x ∧ sha1Nohw.Post b y ∧
-      x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
+append the same data addresses, whatever digest and input they hold. -/
+theorem nohw_constant_time : MachineCT nohwObject (fun s => sha1Nohw.Pre s.cpu) Public := by
+  intro im a b loaded pc pre pre' pub
   obtain ⟨x, run, post⟩ := sha1Nohw.contract (nohw_placed loaded) a rfl pre
-  obtain ⟨y, run', post'⟩ := sha1Nohw.contract (nohw_placed loaded) b pub.pc pre'
-  have pcs : sha1Nohw.fetches b = sha1Nohw.fetches a := by simp only [sha1Nohw.fetches, pub.pc, pub.count]
+  obtain ⟨y, run', post'⟩ := sha1Nohw.contract (nohw_placed loaded) b pc pre'
+  have pcs : sha1Nohw.fetches b = sha1Nohw.fetches a := by simp only [sha1Nohw.fetches, pc, pub.count]
   have data : sha1Nohw.addresses b = sha1Nohw.addresses a := by
     simp only [sha1Nohw.addresses, pub.state, pub.input, pub.count, pub.sp]
-  exact ⟨_, _, x, y, run.run, pcs ▸ run'.run, post, post', post.trace, data ▸ post'.trace⟩
+  exact ⟨_, _, x, y, run.run, pcs ▸ run'.run, post.ret, post'.ret, post.trace, data ▸ post'.trace⟩
 
-/-- `nohw_paired` for the crypto-extension routine, whose table is public too. -/
-theorem hw_paired {im : Image} {a b : Machine} (loaded : LoadedCode im hwObject a.pc) (pub : Public a b)
-    (pre : sha1Hw.Pre a (im.symbols tableName)) (pre' : sha1Hw.Pre b (im.symbols tableName)) :
-    ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧ sha1Hw.Post a (im.symbols tableName) x ∧
-      sha1Hw.Post b (im.symbols tableName) y ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
+/-- `nohw_constant_time` for the crypto-extension routine, whose table is public too. -/
+theorem hw_constant_time : MachineCT hwObject (fun s => sha1Hw.Pre s.cpu (s.image.symbols tableName)) Public := by
+  intro im a b loaded pc pre pre' pub
   obtain ⟨x, run, post⟩ := sha1Hw.contract (hw_placed loaded) a rfl pre
-  obtain ⟨y, run', post'⟩ := sha1Hw.contract (hw_placed loaded) b pub.pc pre'
-  have pcs : sha1Hw.fetches b = sha1Hw.fetches a := by simp only [sha1Hw.fetches, pub.pc, pub.count]
+  obtain ⟨y, run', post'⟩ := sha1Hw.contract (hw_placed loaded) b pc pre'
+  have pcs : sha1Hw.fetches b = sha1Hw.fetches a := by simp only [sha1Hw.fetches, pc, pub.count]
   have data : sha1Hw.addresses b (im.symbols tableName) = sha1Hw.addresses a (im.symbols tableName) := by
     simp only [sha1Hw.addresses, pub.state, pub.input, pub.count, pub.sp]
-  exact ⟨_, _, x, y, run.run, pcs ▸ run'.run, post, post', post.trace, data ▸ post'.trace⟩
+  exact ⟨_, _, x, y, run.run, pcs ▸ run'.run, post.ret, post'.ret, post.trace, data ▸ post'.trace⟩
 
 end rind.aarch64.sha1

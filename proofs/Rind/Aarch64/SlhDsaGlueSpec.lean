@@ -1,7 +1,7 @@
 module
 public import Rind.Aarch64.SlhDsa.Funs
 -- BEGIN aarch64
-public import Rind.Aarch64.Generated.Sha256x4
+public import Rind.Aarch64.Sha256x4
 -- END aarch64
 import Rind.Bytes
 @[expose] public section
@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.aarch64.slhdsa
 
 /-! Aeneas translates SLH-DSA's eight-way SHA-256 finish: the serial loop,
 and on CPUs with the SHA-256 instructions four lanes at a time, down to the
-four-lane compression whose contract `Generated.Sha256x4` states. -/
+four-lane compression whose contract `Sha256x4` states. -/
 
 namespace rind.aarch64.SlhDsaGlue
 
@@ -163,23 +163,21 @@ theorem compress_pass_spec (c : low.aarch64.cpu.HaveCryptoExt) (P : Nat → List
       have : Slice.len (b.val[0]!) = 0#usize := UScalar.eq_of_val_eq (by rw [hlen 0 (by omega), e]; rfl)
       rw [this] at ne
       simp at ne
-    apply WP.spec_mono (sha256_compress_x4_spec_generated c states (b.val[0]!) (b.val[1]!)
-      (b.val[2]!) (b.val[3]!) (by rwa [hl 0 (by decide)])
-      (by rw [hl 0 (by decide),hl 1 (by decide)]) (by rw [hl 0 (by decide),hl 2 (by decide)])
-      (by rw [hl 0 (by decide),hl 3 (by decide)]) (by rwa [hl 0 (by decide)])
-      (by rw [hl 0 (by decide)]; omega))
+    apply WP.spec_mono (sha256x4.sha256_compress_x4_spec c states (b.val[0]!) (b.val[1]!) (b.val[2]!) (b.val[3]!)
+      (by rwa [hl 0 (by decide)]) (by rw [hl 0 (by decide), hl 1 (by decide)])
+      (by rw [hl 0 (by decide), hl 2 (by decide)]) (by rw [hl 0 (by decide), hl 3 (by decide)])
+      (by rwa [hl 0 (by decide)]) (by rwa [hl 0 (by decide)]))
     intro r hr j hj
     apply absorbed_append (hR j hj) (show (b.val[j]!).val.length % 64 = 0 by
       change (b.val[j]!).length % 64 = 0; rwa [hl j hj])
-    have eq : [b.val[0]!,b.val[1]!,b.val[2]!,b.val[3]!].get ⟨j,hj⟩ = b.val[j]! := by
+    have eq : [b.val[0]!, b.val[1]!, b.val[2]!, b.val[3]!].get ⟨j, hj⟩ = b.val[j]! := by
       interval_cases j <;> rfl
-    have lane := congrFun hr (⟨j,hj⟩ : Fin 4)
-    simp only [sha256x4.hashes,eq,hl 0 (by decide)] at lane
-    refine lane.trans ((s2n.hashBlocks_congr (m := fun i =>
-      rind.spec.words (((bv (b.val[j]!).val).drop (64 * i)).take 64)) _ ?_).trans ?_)
-    · intro i hi; simp [hi,bv]
-    · have len : (b.val[j]!).val.length = n := hl j hj
-      simpa only [bv, List.length_map, len, words] using s2n.hashBlocks_eq (words (states.val[j]!).val) (by simp [words]) (bv (b.val[j]!).val)
+    have lane := hr ⟨j, hj⟩
+    rw [eq, hl 0 (by decide)] at lane
+    refine lane.trans ?_
+    have len : (b.val[j]!).val.length = n := hl j hj
+    simpa only [bv, List.length_map, len, words] using
+      s2n.hashBlocks_eq (words (states.val[j]!).val) (by simp [words]) (bv (b.val[j]!).val)
   · rename_i e
     simp only [WP.spec_ok]
     intro j hj

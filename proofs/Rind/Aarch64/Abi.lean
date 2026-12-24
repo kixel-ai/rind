@@ -7,7 +7,6 @@ public import Rind.Aarch64.AesGcmShortBinding
 public import Rind.Aarch64.Argon2Binding
 public import Rind.Aarch64.VpaesBinding
 public import Rind.Aarch64.GhashPmullBinding
-public import Rind.Aarch64.Sha1Binding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -80,14 +79,6 @@ inductive GhashPmullLinked : {α : Type} → ArmPilot.Routine.SailCall α → Pr
   | ghash (xi t) (bs : Slice vpaes.Block) (hn : 16 * bs.length < 2 ^ 63) :
       GhashPmullLinked (ghashPmull.ghashCall xi t bs)
 
-/-- The Rust dispatch passes whole blocks, at least one, and Rust bounds them
-as for `VpaesLinked`. The linker resolves `CONST` at both relocations. -/
-inductive Sha1Linked : {α : Type} → ArmPilot.Routine.MachineCall α → Prop where
-  | hw (c state blocks) (hm : blocks.length % 64 = 0) (hn : 0 < blocks.length)
-      (hs : blocks.length < 2 ^ 63) : Sha1Linked (sha1.hwCall c state blocks)
-  | nohw (state blocks) (hm : blocks.length % 64 = 0) (hn : 0 < blocks.length)
-      (hs : blocks.length < 2 ^ 63) : Sha1Linked (sha1.nohwCall state blocks)
-
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
@@ -133,6 +124,8 @@ axiom aapcs64_call.pointselect {α} {c : ArmPilot.Routine.SailCall α} :
     PointSelectLinked c → abi.Sound c
 axiom aapcs64_call.sha1 {α} {c : ArmPilot.Routine.MachineCall α} :
     Sha1Linked c → abi.Sound c
+axiom aapcs64_call.sha256 {α} {c : ArmPilot.Routine.SailCall α} :
+    Sha256Linked c → abi.Sound c
 axiom aapcs64_call.vpaes {α} {c : ArmPilot.Routine.CallsCall α} :
     VpaesLinked c → abi.Sound c
 

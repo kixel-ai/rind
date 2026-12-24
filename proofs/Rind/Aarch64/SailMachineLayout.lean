@@ -50,6 +50,13 @@ entry layout supplies the loaded words. The model trace stays unused, as in
 def MachineRun (c : Object) (s : Running) (_ : List Leak) (u : Running) : Prop :=
   LoadedCode s.image c s.cpu.pc ∧ (∃ pcs, s.image.Runs s.cpu pcs u.cpu) ∧ u.cpu.pc = s.cpu.x 30
 
+/-- As `SailCT`, for words whose proof reads the machine: `Pre` also reads the
+image, and only the public parts agree. -/
+def MachineCT (c : Object) (Pre : Running → Prop) (Pub : Machine → Machine → Prop) : Prop :=
+  ∀ {im : Image} {a b : Machine}, LoadedCode im c a.pc → b.pc = a.pc → Pre ⟨im, a⟩ → Pre ⟨im, b⟩ → Pub a b →
+    ∃ pcs data x y, im.Runs a pcs x ∧ im.Runs b pcs y ∧ x.pc = a.x 30 ∧ y.pc = b.x 30 ∧
+      x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
+
 /-- A call whose ABI rule observes the machine's own Sail run. -/
 abbrev MachineCall (α : Type) := rind.abi.Invocation sail α Object MachineRun
 
