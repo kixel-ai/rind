@@ -315,7 +315,7 @@ def affected(base, families):
     reverse = defaultdict(set)
     # Generated definitions bridge their hand-written external models to
     # proofs. Keep these edges even before the first extraction.
-    for family in [*families, "X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf"]:
+    for family in [*families, "X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf", "Armv7.Kdf"]:
         prefix = f"Rind.{family}."
         reverse[prefix + "TypesExternal"].add(prefix + "Types")
         reverse[prefix + "Types"].add(prefix + "Funs")
