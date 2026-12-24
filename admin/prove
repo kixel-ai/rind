@@ -3567,8 +3567,6 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # The SHA-3 sponge, which x86_64, aarch64, armv7, and the portable backend
 # translate; the MCU pass leaves it opaque.
 sha3=(
-    --start-from crate::mid::sha3::by_fours
-    --start-from crate::mid::sha3::fits_batch
     --start-from crate::mid::sha3::shake256_batch
     --start-from 'crate::mid::sha3::SqueezingSponge4xShake128::_'
     --start-from crate::mid::sha3::SqueezingSponge::new
