@@ -1050,7 +1050,7 @@ result_inputs() {
         helpers+=(release jobs_fitting "${asm[@]}" "${isa[@]}" "${cache[@]}")
         paths+=(admin/upstream admin/hol-axioms* admin/s2n_fork.py admin/prove-bytes admin/apple-bytes admin/import-mlkem-native
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
-            admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-manifest
+            admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-cosim admin/drop-manifest
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
             admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
@@ -1849,11 +1849,12 @@ vg() {
     admin/import-vg-models --check "$upstream"
     admin/vg-binding "$upstream"
     admin/test-vg-binding "$upstream"
-    # `lake build` alone builds only the default target (vg-cosim). `AvxIfma`
+    # `lake build` alone builds only the default target (vg-cosim). `rind-asm`
+    # prints the drop certificates that admin/drop-cosim checks. `AvxIfma`
     # holds the proofs that rind's AVX-IFMA re-encoding of VG's X25519 meets
     # VG's contract from VG's theorem, which `AvxIfma.Axioms` pins to Lean's
     # standard axioms.
-    (cd proofs/verified-garbage && lake build vg-cosim vg-print AvxIfma)
+    (cd proofs/verified-garbage && lake build vg-cosim vg-print rind-asm AvxIfma)
     (cd proofs/verified-garbage && olean_audit AvxIfma:modules Cosim.Main Cosim.PrintMain)
     if [[ $arch == x86_64 ]]; then
         # A changed fixture fails the run after the CPU cosimulation, rather
@@ -1883,11 +1884,11 @@ vg() {
     build_asm "$arch"
     rind_index "$arch" >/dev/null
     admin/vg-bytes "$upstream" "$arch" "$dir" "${progs[@]}" --smoke --rind "$out/asm/$arch-units"/*.rcgu.o
-    # The drop interpreter's cosimulation: run the drop glue admin/drop-glue
-    # lifts on real values, on the CPU and under the emulator, and match each
-    # drop's memory effects to a path it lifted from the same object.
+    # The drop certificates' cosimulation: run the release drop glue on real
+    # values, on the CPU and under the emulator, and match each drop's memory
+    # effects to a path of its certificate.
     drop_glue_object "$arch" "$dir/drop-glue.o"
-    python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/drop-glue.o" >"$dir/drops.txt"
+    proofs/verified-garbage/.lake/build/bin/rind-asm drops "$arch" >"$dir/drops.txt"
     rustc --edition 2024 -O --target "$(triple "$arch")" --extern "rind=$(<"$out/asm/$arch-rlib")" \
         -L "dependency=$out/asm/$(triple "$arch")/release/deps" -C "link-arg=$dir/drop-glue.o" \
         admin/drop-cosim.rs -o "$dir/drop-runner"
@@ -2249,10 +2250,10 @@ kraken_bytes() {
     fi
 }
 
-# Checks, from `proofs/`, that the code `Rind.Drop` proves is in the release
-# build as `rind_isa` printed it.
+# Checks, from `proofs/`, that the release build `rind_isa` printed holds the
+# code and jump tables `Rind.Drop` proves, for every entry of the certificates.
 drop_code() {
-    lake_build +Rind.Drop.Aarch64Code +Rind.Drop.X86_64Code +Kraken.X64.Parser
+    lake_build +Rind.Drop.Aarch64Tagged +Rind.Drop.X86_64Tagged +Kraken.X64.Parser
     lean_check --run DropCheck.lean "$tools" "../$out/rind-isa/"{aarch64,x86_64}.code
 }
 
@@ -2812,17 +2813,11 @@ rind_isa() {
     # admin/drop-manifest checks that it names every type zeroing.rs checks.
     python3 admin/drop-manifest
     python3 admin/drop-glue-test
-    # Lift both architectures before failing, so one run reports every
-    # instruction the lifter does not model and every certificate mismatch.
+    # Read both architectures before failing, so one run reports every mismatch.
+    # `drop_code` compares the code with what `Rind.Drop` proves.
     glue_failed=
     for arch in aarch64 x86_64; do
-        proofs/verified-garbage/.lake/build/bin/rind-asm drops "$arch" >"$dir/$arch.want"
         drop_glue_object "$arch" "$dir/$arch-glue.o"
-        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch-glue.o" >"$dir/$arch.drops" || {
-            glue_failed=1
-            continue
-        }
-        diff -u "$dir/$arch.want" "$dir/$arch.drops" || glue_failed=1
         python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch-glue.o" rust >"$dir/$arch.rust" ||
             glue_failed=1
         python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch-glue.o" code >"$dir/$arch.code" ||
@@ -2837,7 +2832,7 @@ rind_isa() {
 }
 
 # Compiles admin/drop-glue.rs for `arch` against rind's release build into
-# `dest`: the object admin/drop-glue lifts and admin/drop-cosim.rs runs. The
+# `dest`: the object admin/drop-glue reads and admin/drop-cosim.rs runs. The
 # proof is about this instantiation, with no unwinding or LTO.
 drop_glue_object() {
     local arch=$1 dest=$2
@@ -7099,7 +7094,7 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models admin/vg-unused.toml \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64,-armv7}.lean \
-        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.{drops,code} "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
+        admin/import-dalek admin/dalek-closure admin/proof-quotes "${proof_files[@]}" "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.code "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
     # fingerprint. Reuse only the last complete replay in this checkout.
     # The CI pass includes offline freshness, even on a normalized cache hit.

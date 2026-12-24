@@ -123,7 +123,7 @@ module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
 module ct-sde tools='python3' check
-# Check the drop-glue manifest against zeroing.rs and run the lifter's self-test.
+# Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.
 module drops tools='python3' check
 module compat tools='python3' check fix
 module bench \
