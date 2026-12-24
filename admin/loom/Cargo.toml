@@ -1,0 +1,13 @@
+[package]
+name = "rind-loom"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.rind]
+role = "internal"
+
+# Compiles rind's lock-free code from rind's own files over loom's atomics, and
+# checks it under every interleaving and reordering of a few threads.
+[dev-dependencies]
+loom = "0.7"

@@ -73,6 +73,37 @@ def imports(source):
             yield token[0]
 
 
+# `ReuseCache`'s contract holds for any invariant, and a key's cache needs one,
+# so it and the theorems over it are private. These modules may open them: each
+# defines the invariant of a key type's cache (Rind.ReuseCache.TypesExternal
+# has the table). None may open these, which would show the contract through them.
+CACHE = ("Rind.ReuseCache", "Rind.ReuseCache.TypesExternal")
+CACHE_INVARIANTS = {
+    f"Rind.X86_64.{name}"
+    for name in ("MlDsaVerify", "P256Ecdsa", "P384Ecdsa", "P384Signature", "P521Ecdsa", "P521Signature")
+}
+TARGET = re.compile(r"^Rind\.(?:Aarch64|Armv7|Portable|Mcu)\.")
+
+
+def opened(source):
+    """The modules an import header opens with `import all`."""
+    pos, last = 0, None
+    while token := HEADER.match(source, skip_trivia(source, pos)):
+        if last == "all" and token[0][0].isupper():
+            yield token[0]
+        pos, last = token.end(), token[0]
+
+
+def opens_cache(name, source):
+    """The modules `name` opens that it may not."""
+    for other in opened(source):
+        shared = TARGET.sub("Rind.X86_64.", other)
+        if shared in CACHE_INVARIANTS or (
+            other in CACHE and name not in CACHE and TARGET.sub("Rind.X86_64.", name) not in CACHE_INVARIANTS
+        ):
+            yield other
+
+
 def paths(*args):
     data = subprocess.check_output(["git", *args], cwd=ROOT)
     return {os.fsdecode(name) for name in data.split(b"\0") if name}
@@ -471,7 +502,13 @@ if __name__ == "__main__":
     failed = False
     for tree in PROOF_TREES:
         for path in sorted((ROOT / tree).rglob("*.lean")):
-            if path.is_file() and not starts_with_module(path.read_text(encoding="utf-8")):
-                print(f"{path.relative_to(ROOT).as_posix()}: expected a leading `module` header", file=sys.stderr)
+            if not path.is_file():
+                continue
+            name, source = path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8")
+            if not starts_with_module(source):
+                print(f"{name}: expected a leading `module` header", file=sys.stderr)
+                failed = True
+            for other in opens_cache(module(name), source):
+                print(f"{name}: may not `import all {other}`, which only a key's cache invariant needs", file=sys.stderr)
                 failed = True
     sys.exit(failed)

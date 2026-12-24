@@ -232,6 +232,13 @@ it would draw, against rind's answers alone (`rind/src/test/replay.rs`).
 Their values are target independent, so the host records them for every
 target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
+Miri runs one thread schedule per test. `cargo test -p rind-loom`
+(`admin/loom`), in `just ci`, compiles `ReuseCache` from rind's own file over
+[loom](https://docs.rs/loom)'s atomics and runs two threads through every order
+of their steps that the C11 memory model allows, and three within a bound on
+preemptions. The Lean proofs of ECDSA and ML-DSA assume of its atomics only what
+those tests check.
+
 ## Sanitizers
 
 The nightly `sanitizers` workflow runs the native backends' tests under
