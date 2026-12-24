@@ -123,7 +123,8 @@ function that calls a routine. A `Call` names the Rust computation, the routine'
 code in rind's release build and a generated `CallDesc`. `Sound` lets Rust
 conclude what every Kraken run of that code reaches at the return address, in
 any program that holds it, at any address and from any state the `CallDesc`
-allows. It names no RindIsa program, VG semantics or encoder. Kraken has neither
+allows. It names no RindIsa program, encoder or VG definition, and shares
+[CallBuffers](../../Rind/CallBuffers.lean) with aarch64's rule. Kraken has neither
 MXCSR nor opmask registers, which a call must keep, so the rule takes only
 instructions listed as changing neither.
 

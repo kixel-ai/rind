@@ -104,6 +104,7 @@ on:
       - admin/drop-cosim
       - admin/drop-cosim.rs
       - admin/kraken-objects
+      - admin/aarch64-words
       - admin/linked-words
       - admin/test-rust-mask
       - admin/olean-audit.lean

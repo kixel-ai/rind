@@ -48,7 +48,7 @@ import all Rind.X86_64.VaesApi
 
 -- Each calling rule names the theorem that its calls are possible, or has a
 -- line in `Rind.CallBoundary`'s `exemptions`.
-instance : rind.abi.Represents _ (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
+instance : rind.abi.Represents (VG.Exec rind.x86_64.asm.I) := ⟨fun _ _ => True⟩
 theorem rind.x86_64.compare_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.CompareLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.usize_possible).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u

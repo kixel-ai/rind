@@ -176,26 +176,6 @@ elab "registered_program% " path:str : term => do
     | throwError "{path.getString} is not a structured program"
   return program
 
-/-- As `registered_program%`, for a function that must run on Arm's Sail model. -/
-elab "registered_sail_program% " path:str : term => do
-  let .sail program `ArmPilot.Routine.SailRun _ ← registeredProgram path.getString
-    | throwError "{path.getString} is not a function on Arm's Sail model"
-  return program
-
-/-- As `registered_sail_program%`, for an inline block, which has no RET. -/
-elab "registered_sail_block% " path:str : term => do
-  let .sail program `ArmPilot.Routine.SailBlock _ ← registeredProgram path.getString
-    | throwError "{path.getString} is not an inline block on Arm's Sail model"
-  return program
-
-/-- The statics registered beside that program, which `admin/prove lean` compares with those the built
-function names. Only this entry's reach a calling rule, not the whole registry. -/
-elab "registered_statics% " path:str : term => do
-  for entry in ← elems (mkConst ``Rind.AArch64.proven) do
-    let fields ← app (← withTransparency .default <| whnf entry) ``Rind.AArch64.Proven.mk 3
-    if ← same fields[0]! (mkStrLit path.getString) then return fields[2]!
-  throwError "no byte-checked program registered for {path.getString}"
-
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do
   let last :: rest := conditions.reverse | throwError "empty ABI observation"
   rest.foldlM (fun q p => mkAppM ``And #[p, q]) last
@@ -247,8 +227,10 @@ elab "assembly_call% " path:str call:ident output:binderIdent layout:term:max : 
       let entry ← mkLambdaFVars #[s] (← conjunction inputs)
       let frame ← mkLambdaFVars #[s, u] (← conjunction (← elems frame))
       let output ← mkLambdaFVars #[s, u, r] (← conjunction outputs)
+      let states := mkApp (mkConst ``VG.ISA.State) isa
+      let trace := mkApp (mkConst ``List [0]) (mkConst ``VG.Leak)
       let invocation := mkAppN (mkConst ``rind.abi.Invocation.mk)
-        #[isa, α, ← inferType code, run, mkAppN callee args, code, entry, frame, output]
+        #[states, trace, α, ← inferType code, run, mkAppN callee args, code, entry, frame, output]
       mkLambdaFVars args invocation
 
 private meta def proposition (source call : Name) (outputName : Option Name) (path : String)

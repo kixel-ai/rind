@@ -25,6 +25,9 @@
 # - an entry of admin/lean_foundations.py's lists of specs awaiting grounding,
 #   API policies and computing hand models that is malformed, overlaps another,
 #   or names a definition its committed source lacks;
+# - an entry of admin/foundation-sources.toml, what the maintainer compares each
+#   foundation with, that is malformed, for a declaration that is gone, or whose
+#   source names nothing, and a foundation of a ✓ that has none there;
 # - a malformed or forbidden signature in admin/lean_foundations.py, one that
 #   covers nothing benchmarks/lean-proofs.json says a ✓ rests on, as when
 #   anything under it changed, or an unsigned theorem behind no ✓;
@@ -43,7 +46,9 @@
 
 import bisect, collections, functools, json, os, pathlib, re, shutil, subprocess, sys, tomllib
 
+import foundation_sources
 from lean_axioms import load_allowed
+from lean_dependencies import audited_axioms
 from lean_foundations import (
     AWAITING_HUMAN_REVIEW,
     CATEGORIES,
@@ -51,15 +56,20 @@ from lean_foundations import (
     HUMAN_REVIEWED_FOUNDATIONS,
     NON_TRIVIAL_HAND_MODELS,
     SPECS_AWAITING_GROUNDING,
+    TARGETS,
     TRUSTED_API_POLICIES,
     X86_OBSERVER,
+    any_target,
     check_awaiting,
     check_inventory,
     check_reviews,
     check_used,
     check_vendored,
+    committed,
+    copied,
     inventory,
     lean_path,
+    lineages,
     pinned_upstream,
     reviewed_modules,
     signature,
@@ -716,6 +726,39 @@ def link(path):
     return "../" + path.removeprefix("proofs/")
 
 
+@functools.cache
+def declared_in(text):
+    text = strip(text, elab=True)
+    scopes = namespaces(text)
+    return tuple(full_name(scopes, d.start(), unescape(d[2])) for d in ANY_DECL.finditer(text))
+
+
+def declarations(path):
+    """What a committed Lean file declares, nothing where it is gone."""
+    return declared_in(path.read_text()) if path.is_file() else ()
+
+
+def check_foundation_sources(sources=None):
+    """Fail if admin/foundation-sources.toml is wrong, or silent on what a ✓ rests on."""
+    @functools.cache
+    def names(module):
+        modules = [module.replace(".*.", f".{t}.", 1) for t in TARGETS] if ".*." in module else [module]
+        return {any_target(copied(name, chain)) for m in modules for chain in lineages(m, committed())
+                for name in declarations(ROOT / lean_path(chain[0]))}
+
+    generated = audited_axioms()
+
+    def declared(module, name):
+        # The file with a `match` holds what Lean names after its declaration.
+        return ((tuple(module.split(".")), tuple(name.split("."))) in generated
+                or any_target(re.sub(r"\.match_\d+$", "", name)) in names(module))
+
+    try:
+        foundation_sources.check(foundation_sources.load() if sources is None else sources, foundations(), declared)
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+
+
 def check_listed_definitions(root=ROOT):
     """Fail if admin/lean_foundations.py's lists are malformed, or name a module
     or a definition that its committed source lacks. A copy need not exist: a
@@ -725,19 +768,10 @@ def check_listed_definitions(root=ROOT):
     except ValueError as e:
         sys.exit(f"error: {e}")
 
-    @functools.cache
-    def declared(module):
-        path = root / lean_path(module)
-        if not path.is_file():
-            return None
-        text = strip(path.read_text(), elab=True)
-        scopes = namespaces(text)
-        return [full_name(scopes, d.start(), unescape(d[2])) for d in ANY_DECL.finditer(text)]
-
     missing = []
     for _, key in inventory():
         module, _, name = key.partition(":")
-        if not any(within(n, name) for n in declared(module) or ()):
+        if not any(within(n, name) for n in declarations(root / lean_path(module))):
             missing.append(key)
     if missing:
         sys.exit(f"error: admin/lean_foundations.py lists definitions their sources lack: {', '.join(sorted(missing))}")
@@ -759,6 +793,7 @@ def main():
         case ["check"]:
             check_non_trivial_hand_models()
             check_listed_definitions()
+            check_foundation_sources()
             check_signatures()
             if not (ROOT / X86_OBSERVER).is_file():
                 sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")

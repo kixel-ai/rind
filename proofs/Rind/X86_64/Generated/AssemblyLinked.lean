@@ -238,8 +238,7 @@ def sha512NohwCall (state : Std.Array U64 8#usize) (blocks : Slice U8) (hblocks 
       (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 128))),
       (.symbol "K512", .ref (kraken.Sha512Nohw.K512.flatMap BitVec.toLEBytes) 64)]
     stack := 271
-    clobbers := kraken.volatile
-    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 def nohwCall := assembly_call% "rind::low::x86_64::mont::bn_mul_mont_nohw"
   rind.x86_64.montBinding.nohwCall z
@@ -367,9 +366,8 @@ inductive Sha512Linked : {α : Type} → [Layout α] → kraken.Call α → Prop
   | sha512Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 128 ≤ blocks.length) :
       Sha512Linked (sha512NohwCall state blocks hblocks)
 
-inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive RsaMontLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | nohw (z x y m n0)
       (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length)
       (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 32) :
@@ -411,23 +409,20 @@ inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
   | rsazSqr (f z a c) (hc : 0 < c.val) :
       RsaMontLinked (rsazSqrCall f z a c)
 
-inductive AffineLinked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive AffineLinked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | affine (a b) :
       AffineLinked (affineCall a b)
   | affinex (a b t) :
       AffineLinked (affinexCall a b t)
 
-inductive ChaCha20Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | ssse3 (t k c b) (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
       ChaCha20Linked (ssse3Call t k c b)
 
-inductive ChaCha20Poly1305Linked : {isa : ISA} → {α Code : Type} →
-    {run : Code → isa.State → List Leak → isa.State → Prop} →
-    abi.Invocation isa α Code run → Prop where
+inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
+    abi.Invocation σ ω α Code run → Prop where
   | sealAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
       ChaCha20Poly1305Linked (sealAvx2Call t key nonce aad msg)
   | openAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :

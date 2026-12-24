@@ -11,26 +11,30 @@ only what `reach` allowed at its start, as `rind.x86_64.kraken.step` asks.
 
 @[expose] public section
 namespace Rind.X86_64.Ground
+open rind.abi (Buffer)
 open rind.x86_64.kraken (Writes step)
 
-variable {own : List VG.Region}
+variable {own : List Buffer}
 
-/-- Each byte of `rs` is one of `own`. -/
-def Inside (rs own : List VG.Region) : Prop := ∀ x, (∃ r ∈ rs, r.Contains x 1) → ∃ r ∈ own, r.Contains x 1
+/-- Each byte of `a` is one of `b`. -/
+def Inside (a b : List VG.Region) : Prop := ∀ x, (∃ r ∈ a, r.Contains x 1) → ∃ r ∈ b, r.Contains x 1
 
-theorem Inside.trans {a b c : List VG.Region} (x : Inside a b) (y : Inside b c) : Inside a c :=
+/-- Each byte of `a` is one of the calling rule's buffers. -/
+def Lent (a : List VG.Region) (own : List Buffer) : Prop := ∀ x, (∃ r ∈ a, r.Contains x 1) → ∃ b ∈ own, b.Has x
+
+theorem Inside.lent {a b : List VG.Region} (x : Inside a b) (y : Lent b own) : Lent a own :=
   fun p h => y p (x p h)
 
 theorem Inside.wr (s : State) : Inside s.vg.wr (reach s) := fun _ ⟨r, hr, c⟩ => ⟨r, wr_reach hr, c⟩
 
-theorem Accesses.writes {rs post l e} (h : Accesses rs post l e) (sub : Inside rs own) : Writes own e := by
+theorem Accesses.writes {rs post l e} (h : Accesses rs post l e) (sub : Lent rs own) : Writes own e := by
   induction h with
   | done => trivial
   | flag _ ih => exact ih
   | read _ _ ih => exact ih
   | write _ within _ ih => exact ⟨fun x lo hi => sub x (within x lo hi), ih⟩
 
-theorem Transfers.writes {rs p e l post} (h : Transfers rs p e l post) (sub : Inside rs own) : Writes own e := by
+theorem Transfers.writes {rs p e l post} (h : Transfers rs p e l post) (sub : Lent rs own) : Writes own e := by
   obtain ⟨_, rfl, h⟩ := h
   exact h.writes sub
 
@@ -83,7 +87,7 @@ variable [Kraken.Labels] {base : DataMem} {p : Std.Rco Int64} {j : _root_.Instr}
   {tr : List VG.Leak} {pc : Int64} {k : MachineData}
 
 theorem Witness.writes {i} (w : Witness i j) (h : Matches s.vg k) (e : exec i s = some t) (p : Std.Rco Int64)
-    (sub : Inside s.vg.wr own) : Writes own (run j k p) := by
+    (sub : Lent s.vg.wr own) : Writes own (run j k p) := by
   cases w with
   | register eq => exact registers_writes k p eq
   | memory form hs =>
@@ -96,10 +100,10 @@ theorem Witness.writes {i} (w : Witness i j) (h : Matches s.vg k) (e : exec i s 
     exact access.writes sub
 
 theorem Edge.writes (edge : Edge base p j s tr t pc) (keeps : Keeps s t) (d : Extends base k.dmem)
-    (h : Matches s.vg k) (sub : Inside (reach s) own) : Writes own (run j k p) := by
-  have after : Inside t.vg.wr own := (Inside.wr t).trans (.trans keeps.reach sub)
+    (h : Matches s.vg k) (sub : Lent (reach s) own) : Writes own (run j k p) := by
+  have after : Lent t.vg.wr own := (Inside.wr t).lent (Inside.lent keeps.reach sub)
   cases edge with
-  | straight w e => exact w.writes h e p ((Inside.wr s).trans sub)
+  | straight w e => exact w.writes h e p ((Inside.wr s).lent sub)
   | access _ step | update _ step => exact (step k d h).writes after
   | returns step => exact (step k d h).writes fun _ ⟨_, hr, _⟩ => nomatch hr
   | moves op =>
@@ -143,7 +147,7 @@ theorem Path.keeps {prog : Program} [Kraken.WellFormedLayout prog] {start}
 
 /-- Every step of a path writes only what its start may. -/
 theorem Path.guarded {prog : Program} [Kraken.WellFormedLayout prog] {start} (path : Path base prog start s tr pc t)
-    (d : Extends base k.dmem) (h : Matches s.vg k) (sub : Inside (reach s) own) :
+    (d : Extends base k.dmem) (h : Matches s.vg k) (sub : Lent (reach s) own) :
     Eventually (step prog.toExecutable own) (Result k t pc) ⟨k, start⟩ := by
   induction path generalizing k with
   | nil => exact .done _ ⟨rfl, rfl, fun _ => id, h⟩
@@ -153,7 +157,7 @@ theorem Path.guarded {prog : Program} [Kraken.WellFormedLayout prog] {start} (pa
   | seq first _ left right =>
     refine eventually_trans _ _ _ _ (left d h sub) ?_
     rintro ⟨mid, _⟩ ⟨rfl, df, ext, rel⟩
-    refine eventually_weaken _ _ _ _ ?_ (right (fun x hx => ext x (d x hx)) rel (.trans first.keeps.reach sub))
+    refine eventually_weaken _ _ _ _ ?_ (right (fun x hx => ext x (d x hx)) rel (Inside.lent first.keeps.reach sub))
     rintro out ⟨endPC, df', ext', rel'⟩
     exact ⟨endPC, df'.trans df, fun x hx => ext' x (ext x hx), rel'⟩
 

@@ -197,18 +197,21 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   AES instructions, SHA-1 and SHA-256, one rule per target for how Rust enters
   assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
-  `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
+  `Rind/X86_64/SysV.lean`, or `Rind/Aarch64/Machine.lean` and
+  `Rind/Aarch64/Aapcs64.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
-  operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
-  description has an entry state and a result, and `Aapcs64Proof.lean` that a
-  machine loaded with the code represents some entry of each call on Arm's Sail
-  model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
-  vacuously. So no such rule is vacuous.
+  operands. `SysVProof.lean` and `Aapcs64Possible.lean` prove that every
+  description has an entry state and a result, on aarch64 a machine loaded with
+  the code, so no such rule is vacuous.
 - For x86_64's scalar SHA-512, one rule for how Rust calls rind's release build
-  on Kraken: `Rind/X86_64/Kraken/Call.lean`, over `Rind/CallDesc.lean`.
+  on Kraken: `Rind/X86_64/Kraken/Call.lean`, over `Rind/CallDesc.lean`'s
+  arguments and `Rind/CallBuffers.lean`, which both release-build rules share.
   `Rind/X86_64/Release/` holds the code, each instruction beside its bytes.
   [The calling rule](../Foundations/Isa/README.md#calls-from-rust) says what
   checks that and what Lean's kernel does not.
+- For those aarch64 calls, the words in `Rind/Aarch64/Release/`, which the rule
+  names in place of a program and an encoder. `admin/prove lean` compares each file
+  with the release build through `admin/aarch64-words`.
 - For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`

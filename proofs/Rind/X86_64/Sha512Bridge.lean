@@ -84,9 +84,9 @@ theorem sha512_enter {state : Std.Array U64 8#usize} {blocks : Slice U8} (size :
   have len : (bytes blocks).length = blocks.length := by simp
   have len' : (kraken.Sha512Nohw.K512.flatMap BitVec.toLEBytes).length = 1312 := by decide +kernel
   have len'' : (bytes state).length = 64 := by simp
-  simp only [sha512NohwCall, List.forall_mem_cons, Arg.At, len, len', len''] at args
+  simp only [sha512NohwCall, CallDesc.model, List.forall_mem_cons, Arg.At, len, len', len''] at args
   obtain ⟨⟨st, -⟩, ⟨blk, -⟩, blocks', ⟨tab, align⟩, -⟩ := args
-  simp only [sha512NohwCall, Operands.owned, refs, refMuts, List.filterMap_cons, List.filterMap_nil, len, len', len'',
+  simp only [sha512NohwCall, CallDesc.model, Operands.owned, refs, refMuts, List.filterMap_cons, List.filterMap_nil, len, len', len'',
     List.pairwise_cons, List.forall_mem_cons, List.cons_append, List.nil_append] at rd wr apart shared ret fits
   have n : count s = blocks.length / 128 := by
     change (place s (.reg .rdx)).toNat = _
@@ -118,10 +118,7 @@ theorem compress_nohw_spec (state : Std.Array U64 8#usize) (blocks : Slice U8) (
           (state.val.map (·.bv)) ⦄ := by
   refine Rind.X86_64.Ground.sound (sysv_x86_64_call.sha512 (.sha512Nohw state blocks size some))
     Rind.X86_64.Ground.sha512_block_data_order_nohw rfl rfl sha512_allowed sha512_binds
-    (fun s e => (sha512_enter size whole some e).1) fun s t e p => ⟨fun r saved => ?_, fun r out => ?_⟩
-  · refine p.abi.1 r ?_
-    change .reg (reg r) ∉ kraken.volatile at saved
-    cases r <;> first | decide | exact absurd (by decide) saved
+    (fun s e => (sha512_enter size whole some e).1) fun s t e p => ⟨p.abi.1, fun r out => ?_⟩
   · obtain ⟨-, n, st, blk⟩ := sha512_enter size whole some e
     change bytes r = memoryBytes _ _ _ ++ [] at out
     rw [List.append_nil] at out

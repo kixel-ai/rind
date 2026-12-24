@@ -240,13 +240,10 @@ class Call:
     definition that says how `program` runs."""
 
     SCALARS = {"i32": ("I32", 4), "u8": ("U8", 1), "u32": ("U32", 4), "u64": ("U64", 8)}
-    # How each constructor looks its program up, unless `program` names it, and the type of its calls.
-    RUNS = {"call": ("registered_program%", "abi.Call asm.I"),
-            "usize": ("registered_program%", "abi.Call asm.I"),
-            "sail": ("registered_sail_program%", "ArmPilot.Routine.SailCall"),
-            "sailBlock": ("registered_sail_block%", "ArmPilot.Routine.SailBlockCall"),
-            "words": (None, "ArmPilot.Routine.MachineCall"),
-            "kraken": (None, "kraken.Call")}
+    # Each constructor and the type of its calls. aarch64's `release` runs the words of the release build,
+    # and x86_64's `kraken` its instructions.
+    RUNS = {"call": "abi.Call asm.I", "usize": "abi.Call asm.I", "release": "aapcs64.Call",
+            "sailBlock": "ArmPilot.Routine.SailBlockCall", "kraken": "kraken.Call"}
 
     def __init__(self, lean, program, params, operands, fields, *, run="call", result=None):
         self.lean, self.program, self.params = lean, program, params
@@ -307,10 +304,12 @@ class Call:
 
     def definition(self, name):
         """The call, with a proof that any bytes it writes are a result."""
-        kraken = self.run == "kraken"
+        release, kraken = self.run == "release", self.run == "kraken"
 
         def place(at, value):
-            return f'.symbol "{at}"' if value[0] == "static" else f".reg .{at}" if kraken else f".{at}"
+            if kraken:
+                return f'.symbol "{at}"' if value[0] == "static" else f".reg .{at}"
+            return at[1:] if release else f".{at}"
 
         args = [f"({place(at, value)}, {self.argument(value)})" for at, value in self.operands]
         args = [*(arg + "," for arg in args[:-1]), args[-1] + "]"]
@@ -319,14 +318,21 @@ class Call:
                          for field, value in self.fields.items())
         doc = "/-- A Rust object spans at most `isize::MAX` bytes. -/\n" if len(self.slices) in (1, 2) else ""
         onto = f"slice_onto {self.output}" if self.output in self.slices else "Fixed.onto"
-        onto = "⟨(), rfl⟩" if self.result else f"{onto} _ (by simp [contents, refMuts, memoryBytes])"
-        lookup = self.RUNS[self.run][0]
-        code = f'({lookup} "{self.program}")' if lookup else self.program
+        # A tactic block's proof becomes a lemma of its own, so the rule names only its statement.
+        buffers = release or kraken
+        by = "by exact " if buffers else ""
+        onto = "⟨(), rfl⟩" if self.result else f"{onto} _ (by simp [{'held, writable' if buffers else 'contents, refMuts'}, memoryBytes])"
+        code = release_code(self.program) if release else self.program if kraken else f'(registered_program% "{self.program}")'
         return f"""{doc}{self.fill([f"def {name}", *self.binders(), *self.facts.values(), ":="], "    ")}
-  {"kraken.Call.mk" if kraken else f"CallDesc.{self.run}"} ({self.lean} {" ".join(self.params)})
+  {"kraken.Call.mk" if kraken else f"CallDesc.{'call' if release else self.run}"} ({self.lean} {" ".join(self.params)})
     {code}{f" .{self.result}" if self.result else ""} {{
 {self.fill(args, "      ")}{fields}
-    onto := fun _ _ => {onto} }}"""
+    onto := {by}fun _ _ => {onto} }}"""
+
+
+def release_code(path):
+    """The Lean name that `admin/aarch64-words` gives a routine's release words."""
+    return "release." + path.removeprefix("rind::low::aarch64::").replace("::", ".")
 
 
 def registers(names):
@@ -361,8 +367,8 @@ def inline_call(block, stack=0):
         general = {f"X{i}" for i in range(31) if i not in (18, 19, 29)}
         vectors = {reg for reg in block.written - general if re.fullmatch(r"Q\d+", reg)}
         expect(block.path, block.written - general - vectors, set())
-        run, fields = "sailBlock", {"clobbers": registers(block.written & general),
-                                    "vectors": registers("V" + reg[1:] for reg in vectors)}
+        run, fields = "release", {field: str(sorted(int(reg[1:]) for reg in names))
+                                  for field, names in (("clobbers", block.written & general), ("vectors", vectors))}
     inputs = {expr: reg.lower() for reg, expr in block.inputs.items()}
     expect(block.path, len(inputs), len(block.inputs))
     params, operands = {}, []
@@ -387,16 +393,15 @@ def inline_call(block, stack=0):
                 result=block.output.lower() if returned else None)
 
 
-def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None, words=None, release=None):
+def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None, release=None):
     """Describe a function whose last statement calls a naked routine, or that
     routine itself, which Rust then calls with its parameters.
 
     Return the statements before that call for the caller to account for.
     `family` is the Lean namespace of a translation with its own, and `aliases`
-    the types whose names the caller has checked. `words` names a Lean `Object`
-    that a check of its own compares with the symbol, and its statics if any.
-    `release` names the module of `admin/kraken-objects` that holds the symbol's
-    release build and the alignment of each static in it."""
+    the types whose names the caller has checked. `release` names the module of
+    `admin/kraken-objects` that holds an x86_64 symbol's release build and the
+    alignment of each static in it."""
     fn, callee = rust.function(module, name), rust.function(module, symbol)
     x86 = path.startswith("rind::low::x86_64::")
 
@@ -470,24 +475,24 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
     registers = SYSV64 if x86 else AAPCS64
     expect(symbol, len(values) <= len(registers), True)
     operands = [(reg, forms[value, ty]) for reg, value, ty in zip(registers, values, types)]
-    program, statics = words or (f"{path}::{symbol}", f'staticBytes (registered_statics% "{path}::{symbol}")')
+    program = f"{path}::{symbol}"
     # Rust names each `static` whose address the routine loads, in every build of it alike.
     linked = {"=sym " in statement for statement in callee["body"]}
-    if len(linked) != 1 or x86 and not release and linked != {False} or words and linked != {statics is not None}:
+    if len(linked) != 1 or x86 and not release and linked != {False}:
         raise ValueError(f"{path}: unsupported statics of {symbol}")
     [linked] = linked
-    fields = {**({"stack": str(stack)} if stack else {}), "clobbers": "volatile",
-              **(dict.fromkeys(("low", "high", "masks"), "true") if x86 else {"vectors": "volatileV"}),
-              **({"statics": statics} if linked else {})}
+    # `aapcs64.CallDesc` lets a function change what AAPCS64 does.
+    fields = {**({"stack": str(stack)} if stack else {}),
+              **({"clobbers": "volatile", **dict.fromkeys(("low", "high", "masks"), "true")} if x86 else {}),
+              **({"statics": release_code(program) + ".statics"} if linked else {})}
     lean = f"{family}{path.removeprefix('rind::').replace('::', '.')}.{name}"
     if release:
         held, aligns = release
         for statement in callee["body"]:
             expect(symbol, re.findall(r"(\w+)=sym ([\w:]+)", statement), [(name, name) for name in aligns])
         operands += [(static, ("static", f"kraken.{held}.{static}", align)) for static, align in aligns.items()]
-        fields = {**({"stack": str(stack)} if stack else {}), "clobbers": "kraken.volatile"}
-        return checks, Call(lean, f"kraken.{held}.code", params, operands, fields, run="kraken")
-    return checks, Call(lean, program, params, operands, fields, run="call" if x86 else "words" if words else "sail")
+        return checks, Call(lean, f"kraken.{held}.code", params, operands, {"stack": str(stack)} if stack else {}, run="kraken")
+    return checks, Call(lean, program, params, operands, fields, run="call" if x86 else "release")
 
 
 class Linkage:
@@ -509,6 +514,8 @@ class Linkage:
         self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.CallLayout", "Rind.AssemblyAxiom", module])
         if call.run == "kraken":
             self.modules.add(f"Rind.{self.arch}.Release.{call.program.split('.')[1]}")
+        if call.run == "release":
+            self.modules.add(f"Rind.Aarch64.Release.{family}")
         expect(family, self.runs.setdefault(family, call.run), call.run)
         self.layouts.append(call.definition(name + "Call"))
         names = " ".join(call.params)
@@ -551,10 +558,11 @@ class Linkage:
                       "open abi sysv" if self.arch == "X86_64" else "open abi aapcs64", "",
                       "\n\n".join(self.layouts)])
         for family, entries in self.families.items():
-            call = Call.RUNS[self.runs.get(family, "call")][1]
-            index = ["{isa : ISA} → {α Code : Type} →", "    {run : Code → isa.State → List Leak → isa.State → Prop} →",
-                     "    abi.Invocation isa α Code run → Prop where"] if family in self.general else [
-                         f"{{α : Type}} → {'[Layout α] → ' if self.runs.get(family) == 'kraken' else ''}{call} α → Prop where"]
+            call = Call.RUNS[self.runs.get(family, "call")]
+            layout = "[Layout α] → " if self.runs.get(family) == "kraken" else ""
+            index = ["{σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →",
+                     "    abi.Invocation σ ω α Code run → Prop where"] if family in self.general else [
+                         f"{{α : Type}} → {layout}{call} α → Prop where"]
             lines.extend(["", f"inductive {family}Linked : {index[0]}", *index[1:], *entries])
         lines.extend(["", f"end rind.{ns}", ""])
         (folder / self.arch / "AssemblyLinked.lean").write_text("\n".join(lines))
@@ -899,15 +907,14 @@ ONE_BLOCK = "`blocks` must hold at least one whole block.", ["(hsome : 64 ≤ bl
 
 
 def sha1_arm():
-    """Describe aarch64's SHA-1 routines, whose words `Sha1NohwCheck.lean` and `Sha1HwCheck.lean` compare."""
+    """Describe aarch64's SHA-1 routines."""
     path = "rind::low::aarch64::sha1"
     source = (ROOT / "rind/src/low/aarch64/sha1.rs").read_text()
     module = rust.parse(source, "aarch64")
     calls, premises = {}, {}
-    for suffix, stack, statics in [("nohw", 96, None), ("hw", 16, "sha1.hwStatics")]:
+    for suffix, stack in [("nohw", 96), ("hw", 16)]:
         checks, calls["sha1" + suffix.capitalize()] = function_call(
-            module, path, f"compress_{suffix}", f"sha1_block_data_order_{suffix}", stack=stack, unsafe=True,
-            words=(f"sha1.{suffix}Object", statics))
+            module, path, f"compress_{suffix}", f"sha1_block_data_order_{suffix}", stack=stack, unsafe=True)
         expect(suffix, checks, [])
         premises["sha1" + suffix.capitalize()] = allowed(source, f"compress_{suffix}", *ONE_BLOCK)
     return calls, premises
@@ -1023,7 +1030,6 @@ def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, 
     for family, (calls, premises) in [("Sha256", sha256_calls), ("Sha1", sha1_arm_calls)]:
         for name, call in calls.items():
             arm.describe(name, family, "Rind.Aarch64.FunsExternal", call, premises[name])
-    arm.modules.add("Rind.Aarch64.Sha1Layout")
     symbol, roles = arm_mont
     proof = """rintro s ⟨nw, al, st, dst, rx, ry, rm, ri, sep, sx, zx, sy, zy, sm, zm, si, zi, k, a, b, n, w⟩
     obtain ⟨t, u, run, ret, mem, out⟩ := RUN s

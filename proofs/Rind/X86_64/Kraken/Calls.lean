@@ -1,7 +1,8 @@
 module
-public import Rind.CallDescProof
+public import Rind.CallBuffersProof
 public import Rind.X86_64.Kraken.Guard
 public import Rind.X86_64.Kraken.Returns
+public import VerifiedGarbage.TCB.X86_64.Target
 
 /-!
 # From a routine's contract to what Rust may conclude
@@ -90,14 +91,49 @@ def place (s : State) : Place → VG.Addr
 
 variable {α : Type} [rind.abi.Layout α]
 
+/-- The call over the model's regions. -/
+def _root_.rind.x86_64.kraken.CallDesc.model (d : CallDesc α) : Operands Place α where
+  args := d.args
+  stack := d.stack
+  clobbers := volatile.map .reg
+  regs := d.regs
+  fits := by have := d.room; omega
+  onto m g := (d.onto m g).imp fun _ h => h.trans ((contents_region _ _).symm.trans (by rw [writable_eq]))
+
+section Regions
+variable [Kraken.Labels] {d : CallDesc α} {k : MachineData} {ra : Int64}
+
+theorem own_region : (d.own k).map Buffer.region = d.model.owned (Place.at k) (k.regs.get64 .rsp) :=
+  congrArg _ (writable_eq _ _).symm
+
+theorem inputs_region : (d.inputs k).map Buffer.region = ⟨k.regs.get64 .rsp, 8⟩ :: refs d.args (Place.at k) :=
+  congrArg _ (shared_eq _ _).symm
+
+theorem _root_.rind.x86_64.kraken.Entry.apart (e : Entry d k ra) :
+    ∀ r ∈ ⟨k.regs.get64 .rsp, 8⟩ :: refs d.args (Place.at k), ∀ w ∈ d.model.owned (Place.at k) (k.regs.get64 .rsp), r.Disjoint w := by
+  rw [← inputs_region (d := d), ← own_region (d := d)]
+  exact List.forall_mem_map.mpr fun r hr => List.forall_mem_map.mpr fun w hw => e.inputs r hr w hw
+
+theorem _root_.rind.x86_64.kraken.Entry.passed (e : Entry d k ra) :
+    d.model.Passed (Place.at k) (k.regs.get64 .rsp) (kraken.memory k) :=
+  ⟨e.args, own_region (d := d) ▸ List.pairwise_map.mpr e.own, fun r hr => e.apart r (.tail _ hr)⟩
+
+theorem _root_.rind.x86_64.kraken.Entry.regions (e : Entry d k ra) :
+    ∀ r ∈ ⟨k.regs.get64 .rsp, 8⟩ :: refs d.args (Place.at k) ++ d.model.owned (Place.at k) (k.regs.get64 .rsp),
+      r.base.toNat + r.len < 2 ^ 64 ∧ ∀ x, r.Contains x 1 → x ∈ k.dmem := by
+  rw [← inputs_region (d := d), ← own_region (d := d), ← List.map_append]
+  exact List.forall_mem_map.mpr e.mapped
+
+end Regions
+
 /-- `s` is an entry of the call: `rd` and `wr` hold exactly its buffers, and
 the stack pointer may move `d.stack` bytes down. -/
-structure Entered (d : CallDesc α) (s : State) : Prop extends d.Passed (place s) (s.vg.gpr .rsp) s.vg.mem where
+structure Entered (d : CallDesc α) (s : State) : Prop extends d.model.Passed (place s) (s.vg.gpr .rsp) s.vg.mem where
   lo : s.lo.toNat + d.stack = (s.vg.gpr .rsp).toNat
   rd : s.vg.rd = refs d.args (place s)
   wr : s.vg.wr = ⟨s.vg.gpr .rsp, 0⟩ :: refMuts d.args (place s)
-  apart : ∀ r ∈ d.owned (place s) (s.vg.gpr .rsp), VG.Region.Disjoint ⟨s.vg.gpr .rsp, 8⟩ r
-  fits : ∀ r ∈ ⟨s.vg.gpr .rsp, 8⟩ :: refs d.args (place s) ++ d.owned (place s) (s.vg.gpr .rsp),
+  apart : ∀ r ∈ d.model.owned (place s) (s.vg.gpr .rsp), VG.Region.Disjoint ⟨s.vg.gpr .rsp, 8⟩ r
+  fits : ∀ r ∈ ⟨s.vg.gpr .rsp, 8⟩ :: refs d.args (place s) ++ d.model.owned (place s) (s.vg.gpr .rsp),
     r.base.toNat + r.len < 2 ^ 64
 
 private theorem down {sp : VG.Addr} {n : Nat} (small : n < 2 ^ 64) (fits : (sp - BitVec.ofNat 64 n).toNat + n < 2 ^ 64) :
@@ -141,25 +177,26 @@ theorem Entered.of (e : letI := prog.toExecutable.labels; Entry d k ra) : Entere
   let _ := prog.toExecutable.labels
   have same := place_source d prog k
   have sp : (source d prog k).vg.gpr .rsp = k.regs.get64 .rsp := rfl
-  have fits := fun r hr => (e.mapped r hr).1
-  refine ⟨same ▸ e.toPassed, ?_, same ▸ rfl, same ▸ rfl, same ▸ e.apart, same ▸ fits⟩
+  have fits := fun r hr => (e.regions r hr).1
+  refine ⟨same ▸ e.passed, ?_, same ▸ rfl, same ▸ rfl, same ▸ e.apart _ (.head _), same ▸ fits⟩
   · have low := fits ⟨k.regs.get64 .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ (List.mem_append_right _ (.head _))
-    exact down d.fits.1 low
+    exact down d.model.fits.1 low
 
 /-- Every byte the call may write is its own. -/
-theorem Entered.inside {s : State} (e : Entered d s) : Inside (reach s) (d.owned (place s) (s.vg.gpr .rsp)) := by
+theorem Entered.inside {s : State} (e : Entered d s) : Inside (reach s) (d.model.owned (place s) (s.vg.gpr .rsp)) := by
   rintro x ⟨r, hr, c⟩
   have lo := e.lo
   simp only [reach, e.wr, List.mem_cons] at hr
   rcases hr with rfl | rfl | hr
   · refine ⟨_, .head _, ?_⟩
     have : s.lo = s.vg.gpr .rsp - BitVec.ofNat 64 d.stack := by
-      have := d.fits.1
+      have := d.model.fits.1
       apply BitVec.eq_of_toNat_eq
       rw [BitVec.toNat_sub, BitVec.toNat_ofNat]
       omega
-    simp only [VG.Region.Contains] at c ⊢
+    change (x - (s.vg.gpr .rsp - BitVec.ofNat 64 d.stack)).toNat + 1 ≤ d.stack
     rw [← this]
+    simp only [VG.Region.Contains] at c
     omega
   · simp [VG.Region.Contains] at c
   · exact ⟨r, .tail _ hr, c⟩
@@ -172,9 +209,9 @@ theorem Entered.mapped (e : letI := prog.toExecutable.labels; Entry d k ra) : Ma
   constructor
   · intro r hr x c
     rcases List.mem_append.mp hr with hr | hr
-    · exact (e.mapped r (List.mem_append_left _ (.tail _ hr))).2 x c
+    · exact (e.regions r (List.mem_append_left _ (.tail _ hr))).2 x c
     · obtain ⟨w, hw, c⟩ := start.inside x ⟨r, hr, c⟩
-      exact (e.mapped w (List.mem_append_right _ (by rw [same] at hw; exact hw))).2 x c
+      exact (e.regions w (List.mem_append_right _ (by rw [same] at hw; exact hw))).2 x c
   · intro r hr
     simp only [reach, start.rd, start.wr, List.mem_append, List.mem_cons] at hr
     rcases hr with hr | rfl | rfl | hr
@@ -198,7 +235,7 @@ theorem Entered.related (e : letI := prog.toExecutable.labels; Entry d k ra) : M
 theorem Entered.called (e : letI := prog.toExecutable.labels; Entry d k ra) : Called (source d prog k) k ra := by
   let _ := prog.toExecutable.labels
   have start := Entered.of e
-  obtain ⟨fit, slot⟩ := e.mapped _ (List.mem_append_left _ (.head _))
+  obtain ⟨fit, slot⟩ := e.regions _ (List.mem_append_left _ (.head _))
   refine ⟨?_, ⟨Nat.le_of_lt fit, fun i hi => slot _ (byte_mem hi)⟩, fun r hr x c c' => ?_⟩
   · have read := (read_bytes (kraken.memory k) (k.regs.get64 .rsp) 8).trans e.ret
     refine (BitVec.setWidth_eq _).trans (List.head_eq_of_cons_eq (t₁ := []) (le_inj (k := 8) (ys := [ra.toBitVec]) (by decide) ?_))
@@ -211,7 +248,7 @@ end Source
 
 /-! ## The calling rule -/
 
-theorem Returned.same {d : CallDesc α} {g : Place → VG.Addr} {m m' : VG.Mem} {r : α} (h : d.Returned g m r)
+theorem Returned.same {d : Operands Place α} {g : Place → VG.Addr} {m m' : VG.Mem} {r : α} (h : d.Returned g m r)
     (eq : ∀ w ∈ refMuts d.args g, ∀ x, w.Contains x 1 → m' x = m x) : d.Returned g m' r := by
   refine h.trans (List.flatMap_congr fun w hw => ?_)
   exact (memoryBytes_congr (eq w hw)).symm
@@ -223,8 +260,8 @@ theorem sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post : St
     (allow : c.code.all (allowed ·.directive) = true) (bound : binds N code c.code = true) {Q : α → Prop}
     (enter : ∀ s, Entered c.desc s → Pre s)
     (leave : ∀ s t, Entered c.desc s → Post s t →
-      (∀ r, .reg (reg r) ∉ c.desc.clobbers → t.vg.gpr r = s.vg.gpr r) ∧
-        ∀ r, c.desc.Returned (place s) t.vg.mem r → Q r) : WP.spec c.rust Q := by
+      (∀ r ∈ VG.X86_64.calleeSaved, t.vg.gpr r = s.vg.gpr r) ∧
+        ∀ r, c.desc.model.Returned (place s) t.vg.mem r → Q r) : WP.spec c.rust Q := by
   refine called Q ⟨allow, fun prog _ n held k ra entry => ?_⟩
   let _ := prog.toExecutable.labels
   simp only [binds, Bool.and_eq_true] at bound
@@ -235,7 +272,6 @@ theorem sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post : St
   have here : place s = Place.at k := place_source _ _ _
   have rel : Matches s.vg k := Entered.related entry
   have start : Entered c.desc s := .of entry
-  have own : c.desc.own k = c.desc.owned (place s) (s.vg.gpr .rsp) := by rw [here]; rfl
   have none : S.linkage.regions = [] := by
     change VG.Abi.constRegions S.linkage.addr N.statics = []
     rw [plain]; rfl
@@ -253,7 +289,11 @@ theorem sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post : St
   obtain ⟨places⟩ := Text.places runs S
   obtain ⟨U, _, _, t, _, post, path⟩ := back.path routine.toGrounded routine.balanced whole enters (enter s start) places
   have post := routine.blind.post U post
-  have sub : Inside (reach (fed s U)) (c.desc.own k) := own ▸ start.inside
+  have sub : Lent (reach (fed s U)) (c.desc.own k) := fun x h => by
+    obtain ⟨w, hw, has⟩ := start.inside x h
+    replace hw : w ∈ (c.desc.own k).map Buffer.region := by rw [own_region]; exact here ▸ hw
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hw
+    exact ⟨b, hb, has⟩
   refine eventually_weaken _ _ _ _ ?_ (path.guarded (fun _ => id) (rel.fed U) sub)
   rintro ⟨out, _⟩ ⟨rfl, df, ext, rel'⟩
   obtain ⟨saved, result⟩ := leave s _ start post
@@ -266,7 +306,7 @@ theorem sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post : St
   refine ⟨⟨rfl, ?_, fun r sp keep => ?_, fun x hx away => ?_, df.trans entry.df⟩, fun r returned => result r ?_⟩
   · exact regs .rsp
   · have ne : gprOf r ≠ .rsp := fun h => sp (by rw [← reg_gprOf r, h]; rfl)
-    have := saved (gprOf r) (by rwa [reg_gprOf])
+    have := saved (gprOf r) (by cases r <;> simp_all [volatile, gprOf, VG.X86_64.calleeSaved])
     rw [← reg_gprOf r, regs]
     exact (ite_eq_right ne).trans this
   · have after := Std.ExtHashMap.getElem?_eq_some_getElem (ext x hx)
@@ -279,8 +319,10 @@ theorem sound {N : Needs} {code : VG.Prog isa} {Pre : State → Prop} {Post : St
       obtain ⟨w, hw, c⟩ := sub x ⟨r, hr, c⟩
       exact away w hw c
   · rw [here]
+    have returned : c.desc.model.Returned (Place.at k) (kraken.memory out) r :=
+      returned.trans ((contents_region _ _).symm.trans (congrArg _ (writable_eq _ _).symm))
     exact Returned.same returned fun w hw x c =>
-      (held x ((entry.mapped w (List.mem_append_right _ (.tail _ hw))).2 x c)).symm
+      (held x ((entry.regions w (List.mem_append_right _ (.tail _ hw))).2 x c)).symm
 
 /-! ## Every such call can happen -/
 
@@ -290,7 +332,7 @@ def _root_.rind.x86_64.kraken.Possible (c : Call α) : Prop :=
   (∃ (prog : Program) (_ : Kraken.WellFormedLayout prog) (n : Nat) (k : MachineData) (ra : Int64),
     Holds c.code prog n ∧ letI := prog.toExecutable.labels; Entry c.desc k ra) ∧
   ∀ [Kraken.Labels] (k : MachineData) (ra : Int64) (out : MachineState), Entry c.desc k ra → Frame c.desc k ra out →
-    ∃ r, c.desc.Returned (Place.at k) (kraken.memory out.data) r
+    ∃ r, c.desc.Returned k out.data r
 
 /-- Whether code links after the one symbol its call names, if any. -/
 def links (sym : String) (ls : List Line) : Bool :=
@@ -309,13 +351,14 @@ private theorem image_everywhere (m : VG.Mem) : ∃ d : DataMem, (∀ x, x ∈ d
 
 theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ l, a.1 = .symbol l → l = sym)
     (ok : links sym c.code = true) : Possible c := by
-  refine ⟨?_, fun k ra out _ _ => c.desc.returned_satisfiable _ _⟩
+  refine ⟨?_, fun _ _ _ _ _ => c.desc.onto _ _⟩
   simp only [links, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
   obtain ⟨⟨fits, small⟩, unique⟩ := ok
   let d := c.desc
   have room := d.room
   -- Memory for the call with its return address as more stack, from address 0 up.
-  let more : Operands Place α := { d.toOperands with stack := d.stack + 8, fits := ⟨by omega, by omega⟩ }
+  let more : Operands Place α := { args := d.args, stack := d.stack + 8, clobbers := [], regs := d.regs
+                                   onto := d.model.onto, fits := ⟨by omega, by omega⟩ }
   obtain ⟨g, m, passed, whole, near⟩ := more.passed_within
   let start : Int64 := .ofBitVec (g (.symbol sym))
   let _ := lay.layout start fits small unique
@@ -357,8 +400,8 @@ theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ 
   have stack : k.regs.get64 .rsp = sp := (machine_related cpu dmem).gpr .rsp
   have rs : refs d.args (Place.at k) = refs d.args g := refs_congr at_
   have ws : refMuts d.args (Place.at k) = refMuts d.args g := refMuts_congr at_
-  have own : d.own k = ⟨0#64, d.stack⟩ :: refMuts d.args g := by
-    change (⟨k.regs.get64 .rsp - _, _⟩ :: refMuts d.args (Place.at k)) = _
+  have own : d.model.owned (Place.at k) (k.regs.get64 .rsp) = ⟨0#64, d.stack⟩ :: refMuts d.args g := by
+    change (⟨k.regs.get64 .rsp - BitVec.ofNat 64 d.stack, d.stack⟩ :: refMuts d.args (Place.at k)) = _
     rw [stack, ws, BitVec.sub_self]
   -- The stack and the return address are what `more` takes for its stack.
   let low : VG.Region := ⟨0#64, d.stack + 8⟩
@@ -378,33 +421,32 @@ theorem possible {c : Call α} (sym : String) (one : ∀ a ∈ c.desc.args, ∀ 
     have := near d.args [] (List.append_nil _).symm r h
     change _ ≤ d.stack + 8 + _ at this
     omega
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, rfl⟩
+  refine ⟨?_, ?_, (List.pairwise_map (f := Buffer.region) (R := VG.Region.Disjoint)).mp ?_, ?_, ?_, rfl⟩
   · intro a ha
     rw [reads, at_ a ha]
     exact passed.args a ha
-  · change (d.own k).Pairwise _
-    rw [own]
+  · rw [reads, stack, Int64.toBitVec_ofBitVec, read_bytes]
+  · rw [own_region, own]
     exact List.pairwise_cons.mpr ⟨fun w hw x h => lowMuts w hw x (inStack x h), (List.pairwise_cons.mp passed.owned).2⟩
-  · change ∀ r ∈ _, ∀ w ∈ d.own k, _
-    rw [own, rs]
+  · suffices h : ∀ r ∈ (d.inputs k).map Buffer.region, ∀ w ∈ (d.own k).map Buffer.region, r.Disjoint w from
+      fun r hr w hw => h _ (List.mem_map_of_mem hr) _ (List.mem_map_of_mem hw)
+    rw [inputs_region, own_region, own, stack, rs]
     intro r hr w hw
-    rcases List.mem_cons.mp hw with rfl | hw
+    rcases List.mem_cons.mp hr with rfl | hr <;> rcases List.mem_cons.mp hw with rfl | hw
+    · exact fun x h => (inRet x h).2
+    · exact fun x h => lowMuts w hw x (inRet x h).1
     · exact fun x h h' => lowRefs r hr x h (inStack x h')
     · exact passed.shared r hr w (.tail _ hw)
-  · rw [reads, stack, Int64.toBitVec_ofBitVec, read_bytes]
-  · rw [own, stack]
-    intro r hr x h
-    rcases List.mem_cons.mp hr with rfl | hr
-    · exact (inRet x h).2
-    · exact lowMuts r hr x (inRet x h).1
-  · rw [own, stack, rs]
-    refine fun r hr => ⟨?_, fun x _ => all x⟩
+  · suffices h : ∀ r ∈ (d.inputs k ++ d.own k).map Buffer.region, r.base.toNat + r.len < 2 ^ 64 from
+      fun b hb => ⟨h _ (List.mem_map_of_mem hb), fun x _ => all x⟩
+    rw [List.map_append, inputs_region, own_region, own, stack, rs]
+    intro r hr
     simp only [List.mem_append, List.mem_cons] at hr
     rcases hr with (rfl | hr) | rfl | hr
     · change sp.toNat + 8 < 2 ^ 64
       omega
     · exact ends r (List.mem_append_left _ hr)
-    · exact Nat.lt_of_le_of_lt (Nat.zero_add _).le d.fits.1
+    · exact Nat.lt_of_le_of_lt (Nat.zero_add _).le d.model.fits.1
     · exact ends r (List.mem_append_right _ hr)
 
 /-- info: 'Rind.X86_64.Ground.possible' depends on axioms: [propext, Classical.choice, Quot.sound] -/

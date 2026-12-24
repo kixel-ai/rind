@@ -102,7 +102,7 @@ theorem limbs_length (m : Mem) (a : Addr) (i n : Nat) : (limbs m a i n).length =
 theorem program_fits (c : Curve) : fits [("", inlineObject (program c))] :=
   plain_fits (by cases c <;> decide +kernel)
 
-variable {α : Type} {c : abi.Invocation isa α (Prog isa) SailBlock}
+variable {α : Type} {c : ArmPilot.Routine.SailBlockCall α}
 
 /-- `aapcs64_call.mixadd` covers no call without an entry state that a machine
 at the loaded block represents. -/

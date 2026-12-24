@@ -342,7 +342,7 @@ class CallDescTests(unittest.TestCase):
             ("states: &mut [[u32; 8]; 4],", "states: &mut [[u32; 8]; 5],"),
         ], changed=[
             ("            b0.as_ptr(),\n            b1.as_ptr(),", "            b1.as_ptr(),\n            b0.as_ptr(),",
-             "(.x1, .ref (bytes b1))"),
+             "(1, .ref (bytes b1))"),
         ])
 
     def test_sha1_words(self):
@@ -369,7 +369,7 @@ class CallDescTests(unittest.TestCase):
         ], changed=[
             ("(aes128_block_asm, 11)", "(aes128_block_asm, 12)", "(round_keys : Std.Array (Std.Array U8 16#usize) 12#usize)"),
             ("block: &[u8; 16],\n            round_keys: &[RoundKey; $keys],",
-             "round_keys: &[RoundKey; $keys],\n            block: &[u8; 16],", "(.x0, .ref (bytes round_keys))"),
+             "round_keys: &[RoundKey; $keys],\n            block: &[u8; 16],", "(0, .ref (bytes round_keys))"),
         ])
         # The caller promises nothing about a buffer it never wrote, and the
         # function must return just that buffer.
@@ -414,9 +414,9 @@ class CallDescTests(unittest.TestCase):
             ('        out("x3") _,\n', '        out("x3") _,\n        out("x18") _,\n'),
             ('inout("x1") a.as_ptr() => _,', 'inout("x1") b.as_ptr() => _,'),
         ], changed=[
-            ('        out("x3") _,\n', "", "clobbers := [.x0, .x1, .x2]"),
-            ('inout("x2") b.as_ptr() => _,', 'in("x2") b.as_ptr(),', "clobbers := [.x0, .x1, .x3]"),
-            ('        out("v16") _,\n', '        out("v8") _,\n', "vectors := [.v0, .v1, .v8, .v17,"),
+            ('        out("x3") _,\n', "", "clobbers := [0, 1, 2]\n"),
+            ('inout("x2") b.as_ptr() => _,', 'in("x2") b.as_ptr(),', "clobbers := [0, 1, 3]\n"),
+            ('        out("v16") _,\n', '        out("v8") _,\n', "vectors := [0, 1, 8, 17,"),
         ], table=("../generic/mldsa_poly.rs", "align(32)", "align(64)", "(bytes a) 64)"))
 
     def inline(self, arch, name, call, *, refused, changed, table):
@@ -736,6 +736,54 @@ def smoke(out):
         result = subprocess.run([sys.executable, CHECK, "check", copy], capture_output=True, text=True)
         if result.returncode != 1 or "compute_iv_stdcall: instruction 0:" not in result.stderr:
             sys.exit(f"admin/prove-bytes-test: expected a rejection of the flipped byte, got {result.returncode}: {result.stderr}")
+
+
+class ReleaseWordTests(unittest.TestCase):
+    """The aarch64 calling rule's words are the listing's, split only where the linker fills some in."""
+
+    WORDS = [0xa9bf7bfd, 0x90000001, 0x91000021, 0x94000000, 0xd65f03c0]
+    PAGE, LOW, CALL = "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC", "R_AARCH64_CALL26"
+    RELOCS = {4: (PAGE, "K+0x10"), 8: (LOW, "K+0x10"), 12: (CALL, "f")}
+
+    def setUp(self):
+        self.script = runpy.run_path(str(ROOT / "admin/aarch64-words"))
+
+    def test_pieces(self):
+        pieces = self.script["pieces"]
+        self.assertEqual(pieces("f", self.WORDS, self.RELOCS),
+                         [[0xa9bf7bfd], '.address 1 "K" 16', '.call "f"', [0xd65f03c0]])
+        for words, relocs in [
+            ({}, {8: None}),
+            ({}, {8: (self.LOW, "K")}),
+            ({}, {4: None}),
+            ({1: 0xb0000001}, {}),
+            ({2: 0x91000422}, {}),
+            ({}, {12: (self.CALL, "f+0x4")}),
+            ({}, {12: ("R_AARCH64_JUMP26", "f")}),
+            ({}, {20: (self.CALL, "f")}),
+        ]:
+            with self.subTest(words=words, relocs=relocs):
+                changed = {at: reloc for at, reloc in {**self.RELOCS, **relocs}.items() if reloc}
+                with self.assertRaises(SystemExit):
+                    pieces("f", [words.get(i, word) for i, word in enumerate(self.WORDS)], changed)
+
+    def test_listing(self):
+        name = "rind::low::aarch64::sha1::f"
+        text = f"function {name}\ninsn a9bf7bfd\nreloc 4 {self.CALL} f\ntext 4 00000094\nstatic K {name} 0102\n"
+        with tempfile.NamedTemporaryFile("w") as file:
+            def read(text):
+                file.seek(0)
+                file.truncate()
+                file.write(text)
+                file.flush()
+                return self.script["listing"](Path(file.name))
+
+            self.assertEqual(read(text), {"sha1::f": ([0xa9bf7bfd, 0x94000000], {4: (self.CALL, "f")},
+                                                      [("K", b"\1\2")], False)})
+            for bad in (text + text, text.replace("text 4", "text 8"), text.replace("static", "table"),
+                        text.replace("reloc 4", f"reloc 4 {self.CALL} g\nreloc 4")):
+                with self.assertRaises(SystemExit):
+                    read(bad)
 
 
 if __name__ == "__main__":
