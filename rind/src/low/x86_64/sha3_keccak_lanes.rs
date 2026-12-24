@@ -624,7 +624,7 @@ pub(in crate::low) fn deinterleave(out: &mut [[u64; 25]; 8], a: &[[u64; 8]; 25])
 #[cfg(all(test, rind_abi_check, rind_std))]
 #[test]
 fn abi() {
-    use super::cpu::{HaveAvx2, HaveAvx512Vl};
+    use super::cpu::HaveAvx512Vl;
     let mut lanes = [[0; 8]; 25];
     if HaveAvx512Vl::check().is_some() {
         // SAFETY: AVX-512 F and VL were checked above.
