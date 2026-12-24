@@ -260,14 +260,17 @@ each draw after the first. Signing uses only `Drbg`'s
 an inner `RngFailed` error and makes no distribution claim. The system source need only return on the
 zeroed buffer the code supplies, 16 bytes for the hedge and 32, 48 or 66
 for key generation. The inner result may be an error. `Held` assumes that
-the entry guard holds. `Rind/ReuseCache.lean` models the lock-free
-caches. A ready verifying key cache holds four slices of Q (`Caches` in
-`VKey`), and a ready signing key cache holds a 65-byte uncompressed encoding
-of the scalar times G (`SigningKeyOf`). Loaders establish these invariants
-and `vk_clone_spec` preserves the verifying key's. On x86_64,
-`Rind/X86_64/P256KeyCheck.lean` proves that storing a checked encoding
-preserves `SigningKeyOf` (`key_check_keeps`). Only the length and the bytes
-in use matter.
+the entry guard holds. Each key keeps a value in a lock-free `ReuseCache`,
+whose methods `Rind/ReuseCache.lean` proves from
+`Rind/ReuseCache/TypesExternal.lean`'s contract for its atomics and cell. A
+verifying key's keeps only the four slices of its point (`Caches` in `VKey`),
+and a signing key's only a 65-byte uncompressed encoding of its scalar times G
+(`KeepsPublicKey` in `SigningKeyOf`). Each is its key type's one invariant,
+which only the module defining it can see through. Loaders establish them,
+`vk_clone_spec` preserves the verifying key's, and each theorem that may
+store a value proves that it satisfies them, as
+`Rind/X86_64/P256KeyCheck.lean` does of a checked encoding on x86_64
+(`is_public_key_of`). Only the length and the bytes in use matter.
 
 P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P384Agreement.lean`, which `admin/prove` also
@@ -355,8 +358,8 @@ at infinity and using `public_add_affine`, which `Rind/X86_64/P521Msm.lean`
 proves for any points. The theorems assume the same system and
 entry checks as P-256, `Drbg` for signing, and the cache invariants for public key encodings
 and the four slices.
-Loading and cloning preserve the latter through the quote-checked
-`Rind/ReuseCache.lean` model.
+Loading and cloning preserve the latter, as `Rind/ReuseCache.lean` proves of
+the translated cache.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Agreement.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:

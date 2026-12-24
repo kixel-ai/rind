@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Kraken.Grounded
+public import Rind.X86_64.Kraken.Returns
 public import Rind.X86_64.Sha256x8Proof
 public import Rind.X86_64.Sha2Proof
 
@@ -24,16 +24,18 @@ theorem sha256x8_compress :
     ⟨sha256x8_initial, by decide +kernel⟩ (leaf rfl) sha256x8.compress_correct.1
 
 theorem sha256_block_data_order_nohw :
-    Grounded { symbols := ["K256"], stack := true } (Sha2.prog .scalar256)
+    Returns { symbols := ["K256"], stack := true } (Sha2.prog .scalar256)
       (sha2asm.Pre .scalar256) (sha2asm.Post .scalar256) :=
-  grounded (by decide +kernel) rfl ⟨fun _ h => { h with }, fun _ h => { h with }⟩ (start := sha2asm.witness .scalar256)
-    ⟨sha2asm.pre_witness _, by decide +kernel⟩ (leaf rfl) sha2asm.sha256_block_data_order_nohw_correct.1
+  returns (by decide +kernel) rfl ⟨fun _ h => { h with }, fun _ h => { h with }⟩ (start := sha2asm.witness .scalar256)
+    ⟨sha2asm.pre_witness _, by decide +kernel⟩ (leaf rfl) (by decide +kernel)
+    sha2asm.sha256_block_data_order_nohw_correct.1 (.inr fun p => p.abi.1 _ (by decide))
 
 theorem sha512_block_data_order_nohw :
-    Grounded { symbols := ["K512"], stack := true } (Sha2.prog .scalar512)
+    Returns { symbols := ["K512"], stack := true } (Sha2.prog .scalar512)
       (sha2asm.Pre .scalar512) (sha2asm.Post .scalar512) :=
-  grounded (by decide +kernel) rfl ⟨fun _ h => { h with }, fun _ h => { h with }⟩ (start := sha2asm.witness .scalar512)
-    ⟨sha2asm.pre_witness _, by decide +kernel⟩ (leaf rfl) sha2asm.sha512_block_data_order_nohw_correct.1
+  returns (by decide +kernel) rfl ⟨fun _ h => { h with }, fun _ h => { h with }⟩ (start := sha2asm.witness .scalar512)
+    ⟨sha2asm.pre_witness _, by decide +kernel⟩ (leaf rfl) (by decide +kernel)
+    sha2asm.sha512_block_data_order_nohw_correct.1 (.inr fun p => p.abi.1 _ (by decide))
 
 /-- info: 'Rind.X86_64.Ground.sha256x8_compress' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -82,7 +82,11 @@ def abiBinding (z m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64)
 
 def nohwBinding (call : Slice U64 → Slice U64 → Slice U64 → Operands)
     (z x y m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64) : Binding :=
-  abiBinding z m n0 s s' r (call x y m) (8 * num s + 1088) 64 false
+  let operands := call x y m
+  let binding := abiBinding z m n0 s s' r operands (8 * num s + 1088) 64 false
+  -- This contract holds however much of the return slot the caller lends.
+  let writes := ∃ lent rest, s.vg.wr = ⟨s.vg.gpr .rsp, lent⟩ :: rest ∧ ⟨s.vg.gpr operands.output, 8 * num s⟩ ∈ rest
+  { binding with entry := writes :: binding.entry.tail }
 
 def mul4xBinding (call : Slice U64 → Slice U64 → Slice U64 → Operands)
     (z x y m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64) : Binding :=
