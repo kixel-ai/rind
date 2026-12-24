@@ -133,14 +133,14 @@ macro_rules
       List.map_nil, List.map_cons, List.append_nil, List.nil_append, List.cons_append])
 
 set_option maxHeartbeats 4000000 in
-theorem prologueA_ok (s : S) (k scratchBytes : Nat) (sp0 : Addr) (rest : List Region)
+theorem prologueA_ok (s : S) (k scratchBytes : Nat) {lent : Nat} (sp0 : Addr) (rest : List Region)
     (hk : k < 2 ^ 32) (hlo : s.lo.toNat + 48 ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64)
     (hrsp : s.vg.gpr .rsp = sp0) (hr9 : s.vg.gpr .r9 = BitVec.ofNat 64 k)
-    (hwr : s.vg.wr = ⟨sp0, 8⟩ :: rest) :
+    (hwr : s.vg.wr = ⟨sp0, lent⟩ :: rest) :
     ∃ s', execBlock I (prologueA scratchBytes) s = some (s', prologueATrace sp0) ∧
       s'.vg.gpr .rsp = sp0 - BitVec.ofNat 64 48 ∧ s'.vg.gpr .rax = sp0 ∧ s'.vg.gpr .r9 = BitVec.ofNat 64 k ∧
       s'.vg.gpr .r10 = scratchOf sp0 k scratchBytes ∧ s'.vg.gpr .r11 = pagesOf sp0 (scratchOf sp0 k scratchBytes) ∧
-      s'.vg.wr = ⟨sp0 - BitVec.ofNat 64 48, 56⟩ :: rest ∧
+      s'.vg.wr = ⟨sp0 - BitVec.ofNat 64 48, lent + 48⟩ :: rest ∧
       s'.vg.mem = (((((s.vg.mem.writeW (sp0 - BitVec.ofNat 64 8) (s.vg.gpr .rbx)).writeW (sp0 - BitVec.ofNat 64 16)
         (s.vg.gpr .rbp)).writeW (sp0 - BitVec.ofNat 64 24) (s.vg.gpr .r12)).writeW (sp0 - BitVec.ofNat 64 32)
         (s.vg.gpr .r13)).writeW (sp0 - BitVec.ofNat 64 40) (s.vg.gpr .r14)).writeW (sp0 - BitVec.ofNat 64 48)

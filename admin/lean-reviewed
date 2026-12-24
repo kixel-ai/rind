@@ -54,7 +54,7 @@ Rind.Armv7.Aes Funs FunsExternal Types
 Rind.Armv7.ChaCha20 Funs FunsExternal Types
 Rind.Armv7.Curve25519 Funs FunsExternal Types TypesExternal
 Rind.Armv7.Curves Funs FunsExternal Types TypesExternal
-Rind.Armv7.Nist Fiat Funs FunsExternal Types TypesExternal
+Rind.Armv7.Nist Fiat Funs FunsExternal Types
 Rind.Armv7.Nist.P384 Fiat
 Rind.Armv7.Nist.P521 Fiat Radix
 Rind.Armv7.Rsa Funs FunsExternal Types
@@ -79,10 +79,11 @@ Rind.Portable Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types Ty
 Rind.Portable XWingApi
 Rind.Portable.Aes Funs Types
 Rind.Portable.Kdf Funs Types
-Rind.Portable.MlDsa AssemblyExternal Funs FunsExternal Types TypesExternal
+Rind.Portable.MlDsa Funs FunsExternal Types
 Rind.Portable.MlKem Funs FunsExternal Types
 Rind.Portable.SlhDsa Funs FunsExternal Kernels Types
 Rind.Portable.Symmetric Funs Types TypesExternal
+Rind.ReuseCache Funs FunsExternal
 Rind.SymCrypt Defs MlKem NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesGcm AesGcmAead AesGcmApi AesGcmClmul AesGcmComposed AesGcmGlue AesGcmVaes AesKey
 Rind.X86_64 AesModesCpu AesModesSpec AesNohw AesNohwCtr AesNohwKey AesNohwLanes
