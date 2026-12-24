@@ -302,10 +302,9 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::aes_gcm::test::ct_sde_aes256_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vaes_avx2`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`,
-  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
-  cover preparation, seal and open. BINSEC checks both wrappers in
-  `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared` and
-  `low::aarch64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
+  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt](proofs/Rind/X86_64/VgAesGcmCt.lean)
+  covers x86_64's preparation, seal and open. BINSEC checks their wrapper in
+  `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
   and `low::aarch64::aes_gcm::ct_qemu_aes_gcm`.
   HOL Light checks the branch and memory-access traces of armv7's crypto-extension [key
   setup](proofs/hol-light/armv7/aes_hw_set_key.ml),

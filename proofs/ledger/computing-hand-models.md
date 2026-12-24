@@ -4,7 +4,6 @@
 
 Hand models that compute on data, in modules whose other definitions do not. Each keeps every theorem stated over it, or over a copy `admin/prove` makes of it, at `?`, whatever is signed. `admin/lean_foundations.py` lists whole files of them as `NON_TRIVIAL_HAND_MODELS`:
 
-- [`Rind.Aarch64.Aes.FunsExternal:rind.aarch64.aes.low.aarch64.aes_gcm_vg.VgKey.make`](../Rind/Aarch64/Aes/FunsExternal.lean): a GCM key's round keys and hash key, laid out for the routine
 - [`Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor`](../Rind/Argon2/FunsExternal.lean): the XOR of a block into its destination
 - [`Rind.Argon2.FunsExternal:rind.argon2.low.generic.argon2.Argon2Memory.block`](../Rind/Argon2/FunsExternal.lean): a block's load from the memory
 - [`Rind.Argon2.FunsExternal:rind.argon2.low.generic.argon2.Argon2Memory.compress`](../Rind/Argon2/FunsExternal.lean): the memory's compression step, in place

@@ -1353,7 +1353,7 @@ class Verified(unittest.TestCase):
                     self.assertIsNotNone(entry)
                     self.assertEqual(br.status_of(entry), "assumed")
 
-        # The Linux proof also covers VG's AES-192 path on crypto cores without SHA3.
+        # The Linux proof also covers AES-192 on crypto cores without SHA3.
         h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": 0}}}
         for row in ["aes192-gcm/16KB", "aes192-gcm-open/16KB"]:
             entry = br.proof_for(table, "rind", row, h)

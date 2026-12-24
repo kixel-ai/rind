@@ -760,13 +760,11 @@ including the proof and test inputs that differ from the shipped code.
   key derivation, ECDH, and ECDSA verification on x86_64 with BMI2 and ADX, ECDH and verification
   also for AVX-512 IFMA, and on aarch64, and its P-384 `d·G` on x86_64 and aarch64 and ECDSA
   verification on x86_64 with AVX2, BMI2 and ADX and on aarch64, and its x86_64 AES-GCM seal and
-  open with AVX-512, VAES, and VPCLMULQDQ, which rind runs on Zen 5 for long messages, its x86_64
-  AES-CTR with AVX2 and VAES, which rind runs from four blocks, and its aarch64 AES-GCM seal and
-  open with the crypto extension, with the routine that writes their key's powers, which rind runs
-  for AES-192 keys past the short path on cores without the SHA-3 instructions, with the Keccak,
-  hash, arithmetic, and point routines and tables they call, as Rust naked functions, byte for byte
-  but for `.base64` directives written out as `.byte`, which rind's minimum Rust cannot assemble. At
-  the same commit, `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
+  open with AVX-512, VAES, and VPCLMULQDQ, which rind runs on Zen 5 for long messages, and its
+  x86_64 AES-CTR with AVX2 and VAES, which rind runs from four blocks, with the Keccak, hash,
+  arithmetic, and point routines and tables they call, as Rust naked functions, byte for byte but
+  for `.base64` directives written out as `.byte`, which rind's minimum Rust cannot assemble. At the
+  same commit, `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
   implementations and proofs needed by the registrations under `proofs/verified-garbage/`. rind
   maintains the individual registrations in [`VgOwned/`](proofs/verified-garbage/VgOwned/),
   including selected cleanup proofs. The importer applies the [BTR
@@ -820,20 +818,13 @@ including the proof and test inputs that differ from the shipped code.
   setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be the one
   `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and proves rind's
   key setup, derivation, and verification around them, whose hash of a secret past a block runs
-  rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its aarch64 AES-GCM over VG's own SP
-  800-38D spec, which it proves is the Vale-based one rind's proofs use for AES-192, proves from a
-  hand model of `VgKey::new` that rind's key context holds the key schedule and hash subkey VG's
-  contract names, and proves rind's AES-GCM API around them for AES-192 keys on cores without SHA-3,
-  which so earns a ? there; it derives their constant-time theorems from VG's checked registrations.
-  No theorem about rind's wrapper uses those results yet, so the wrapper's timing rests on
-  `admin/ctgrind`, which suppresses every secret-dependent branch report inside VG's open, and on
-  BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of its x86_64 AES-CTR, which earns a ?, and
-  proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one rind's
-  Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract over the
-  equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove lean`
-  checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux and
-  macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is Vale's,
-  and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
+  rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its x86_64 AES-CTR, which earns a ?,
+  and proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one
+  rind's Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract
+  over the equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove
+  lean` checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux
+  and macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is
+  Vale's, and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 
@@ -1943,16 +1934,18 @@ AES-192 takes each of these paths with 12 rounds, but for three sources with
 no AES-192: Vale's AES-GCM, so x86_64 runs the by-8 code where Vale would
 run; s2n-bignum's aarch64 AES-GCM kernels, so aarch64 runs rind's
 structured copy of aws-lc's by-8 `aesv8_gcm_8x_enc_192` and
-`aesv8_gcm_8x_dec_192` past `short`'s lengths on a core with SHA3, which aws-lc runs on Apple and Neoverse V cores, and without
-it [verified-garbage]'s `vg_aes_gcm_{seal_contiguous,open}_prepared_aes` past
-`short`'s lengths, with the key context and powers it reads made on a key's
-first such message. They measured 0.82-0.86x of the AES-CTR and then GHASH
-rind ran there before at 16 KB, 0.86-0.89x at 1200 bytes, and 0.89-0.92x
-at 512 bytes, and 0.96x sealing at 256, on a Neoverse N2 with
-SHA3 denied, and 0.85-0.95x aws-lc-rs's AES-192-GCM from 1200 bytes. The check
-for them costs every key size 1 to 4 ns on messages up to 128 bytes,
-measuring 1.01-1.10x of before there; AES-128 and AES-256 keys never run
-them.
+`aesv8_gcm_8x_dec_192` past `short`'s lengths on a core with SHA3, which aws-lc
+runs on Apple and Neoverse V cores, and without it AES-CTR and then GHASH.
+There [verified-garbage]'s AES-192-GCM measured 0.92-0.95x of that from 1200
+bytes on a Neoverse V3 with SHA3 denied, but 1.06-1.16x sealing 256 and 512
+bytes, and its proof rests on an ungrounded model. Dropping it also made 32-byte
+AES-128 and AES-256 seals 5.6-6.7% faster on that V3 with SHA3. The maintainer
+approved leaving it out
+([#2490](https://github.com/kixel-ai/rind/pull/2490#issuecomment-8000633558)):
+on that V3, AES-CTR and GHASH take 0.87-0.92x of aws-lc-rs's time at those
+sizes. An older Neoverse N2 run with SHA3 denied favored [verified-garbage]'s
+more: it took 0.82-0.89x of their time from 1200 bytes and 0.85-0.95x of
+aws-lc-rs's, so they may trail aws-lc-rs there. N2 has not been measured since.
 `proofs/Rind/Aarch64/AesGcm8x192Kernel.lean` proves both complete kernels
 compute AES-192 CTR and GHASH over their whole blocks in place on rind's
 AArch64 model, `AesGcm8x192Asm.lean` proves them constant-time, and

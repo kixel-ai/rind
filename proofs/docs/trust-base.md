@@ -195,7 +195,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
-  Linux build emits. On aarch64 only the contracts of VG's AES-GCM and ML-KEM
+  Linux build emits. On aarch64 only the contracts of VG's ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
 - For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
@@ -211,7 +211,7 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   machine loaded with the code represents some entry of each call on Arm's Sail
   model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
   vacuously. So no such rule is vacuous.
-- For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
+- For VG's aarch64 routines other than ML-KEM's, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
   proves that every call their rules admit has an entry state and a result. They cover a

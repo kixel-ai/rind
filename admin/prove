@@ -4182,7 +4182,6 @@ aes=(
     --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
     --start-from 'crate::mid::aes_kw::AesKek::_'
     --start-from '{impl core::clone::Clone for crate::mid::aes_gcm::AesGcm}'
-    --start-from crate::mid::aes_gcm::AesGcm::release
     --start-from crate::mid::aes_gcm::AesGcm::new
     --start-from crate::mid::aes_gcm::AesGcm::ctr
     --start-from crate::mid::aes_gcm::AesGcm::ghash
@@ -5369,6 +5368,7 @@ translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@
     --opaque crate::high::rsa::private_components \
     --opaque crate::high::rsa::pkcs8_private_components
 translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
+    --start-from crate::mid::aes_gcm::AesGcm::release \
     "${x86_aes[@]}" \
     --start-from crate::low::x86_64::aes::AesDecKey::new \
     --start-from crate::low::x86_64::aes::AesDecKey::decrypt_block \

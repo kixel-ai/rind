@@ -211,7 +211,7 @@ release machine code, on Arm's Sail model (`sail-arm`) and on Kraken.
 byte of its value zero, or for a `box_*` the pointer it holds, none of the blocks the
 value owned still live, the callee-saved registers and stack pointer kept, and
 all other memory unchanged but the allocator's own, the stack below the caller's
-(up to 128 bytes on aarch64, none of it for 29 entries) and, on x86_64, the cache
+(up to 128 bytes on aarch64, none of it for 31 entries) and, on x86_64, the cache
 `detect_once` writes. It holds on Sail in any image that links the
 functions, and on Kraken in any program and layout that holds them, even where
 LLVM merged two into one. The four `boxed_*` entries leave the pointer they take
@@ -256,7 +256,8 @@ payload's offset are the certificate's.
   wipes, which would make 4¹⁶ paths.
   The AES, QUIC and PBKDF2 glue reads its enum's tag after a wipe has reached it, so the tag is
   zero and the path takes that branch alone. An AEAD key's is read as it was on
-  entry, so the path forks and each side records what it found of that byte.
+  entry on x86_64, so the path forks and each side records what it found of that
+  byte. On aarch64 no AEAD key owns a block, so its drop reads no tag.
   HPKE's and `rind::KeyPair`'s glue is explored once per value of the tags, which
   picks the entry of a jump table and the function a static table holds.
   `variants_agree` explores every variant's accessor on all 256
