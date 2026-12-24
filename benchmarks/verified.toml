@@ -169,8 +169,10 @@
 # the portable arithmetic, below. On the portable backend, ML-DSA over that
 # arithmetic, SHA-256 and the SHA-512 family, with HMAC and HKDF over them,
 # whose Rust `proofs/` proves against FIPS 180-4, block functions included,
-# SHA-3, Ed25519 over both dalek limb widths, ChaCha20 header protection, and
-# ML-KEM key generation, encapsulation and
+# SHA-3, Ed25519 over both dalek limb widths, ChaCha20 header protection,
+# AES-GCM, AES-CTR, AES-CBC, AES header protection and AES key wrap over the
+# bitsliced AES and integer GHASH, on 64-bit and 32-bit targets, with no
+# constant-time proof of either, and ML-KEM key generation, encapsulation and
 # decapsulation over the portable polynomial routines and sponge. CPUs with the
 # SHA512 instructions run the proven AVX2 routine when they have its whole
 # feature set, below. Ed25519 verification on x86_64 CPUs with AVX2 and
@@ -2660,6 +2662,98 @@ arch = "portable"
 status = "assumed"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaQuic.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes_gcm_new",
+    "rind.portable.aes_gcm_seal",
+    "rind.portable.aes_gcm_open",
+    "rind.portable.aes_gcm_open_separate_tag",
+    "rind.portable.aes_gcm_seal_append_tag",
+    "rind.mcu.aes_gcm_new",
+    "rind.mcu.aes_gcm_seal",
+    "rind.mcu.aes_gcm_open",
+    "rind.mcu.aes_gcm_open_separate_tag",
+    "rind.mcu.aes_gcm_seal_append_tag",
+]
+operations = [
+    "aes128-gcm/*", "aes192-gcm/*", "aes256-gcm/*",
+    "aes128-gcm-open/*", "aes192-gcm-open/*", "aes256-gcm-open/*",
+]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's AES-GCM key setup, seal, and open, for AES-128, AES-192, and AES-256 and every AAD and message length it takes, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, over the Rust itself: rind's bitsliced AES in 32-bit words, on 64-bit targets and 32-bit microcontrollers, and its Rust port of aws-lc's integer GHASH, whose 32-bit Karatsuba multiply the microcontrollers run. No proof covers constant time, only dynamic checks, admin/ctgrind, and admin/ct-vartime's scan of the release build"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes.aes_new",
+    "rind.portable.aes.aes_encrypt_block",
+    "rind.portable.aes.aes_ctr_new_spec",
+    "rind.portable.aes.aes_ctr_apply_keystream_spec",
+    "rind.portable.aes_header_new",
+    "rind.portable.aes_header_mask",
+    "rind.mcu.aes.aes_new",
+    "rind.mcu.aes.aes_encrypt_block",
+    "rind.mcu.aes.aes_ctr_new_spec",
+    "rind.mcu.aes.aes_ctr_apply_keystream_spec",
+    "rind.mcu.aes_header_new",
+    "rind.mcu.aes_header_mask",
+]
+operations = ["aes128-ctr/*", "aes192-ctr/*", "aes256-ctr/*", "quic-header-protection/aes128", "quic-header-protection/aes256"]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its cipher API's AES key setup, block encryption, and CTR mode at every counter width it takes, for AES-128, AES-192, and AES-256, and of its header-protection API's AES-128 and AES-256, against Vale's FIPS 197 spec and rind's own transcriptions of SP 800-38A's CTR mode and RFC 9001, which no proof yet shows equal to audited specs but CTR's at a 128-bit counter, for AES-128 and AES-256 under 2^32 bytes, over the Rust itself: rind's bitsliced AES in 32-bit words, on 64-bit targets and 32-bit microcontrollers. No proof covers constant time, only dynamic checks, admin/ctgrind, and admin/ct-vartime's scan of the release build"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean"
+
+# The timed calls pad, so the padded theorems are listed with the whole-block ones.
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes.aes_cbc_encrypting_key_new_spec",
+    "rind.portable.aes.aes_cbc_decrypting_key_new_spec",
+    "rind.portable.aes.aes_cbc_encrypt_blocks_spec",
+    "rind.portable.aes.aes_cbc_decrypt_blocks_spec",
+    "rind.portable.aes.aes_cbc_encrypt_vec_spec",
+    "rind.portable.aes.aes_cbc_decrypting_key_decrypt_spec",
+    "rind.mcu.aes.aes_cbc_encrypting_key_new_spec",
+    "rind.mcu.aes.aes_cbc_decrypting_key_new_spec",
+    "rind.mcu.aes.aes_cbc_encrypt_blocks_spec",
+    "rind.mcu.aes.aes_cbc_decrypt_blocks_spec",
+    "rind.mcu.aes.aes_cbc_encrypt_vec_spec",
+    "rind.mcu.aes.aes_cbc_decrypting_key_decrypt_spec",
+]
+operations = [
+    "aes128-cbc-key/*", "aes192-cbc-key/*", "aes256-cbc-key/*",
+    "aes128-cbc-encrypt/*", "aes192-cbc-encrypt/*", "aes256-cbc-encrypt/*",
+    "aes128-cbc-decrypt/*", "aes192-cbc-decrypt/*", "aes256-cbc-decrypt/*",
+]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas, of its cipher API's AES-128, AES-192, and AES-256 CBC key setup, encryption, and decryption, over whole blocks and with PKCS#7 padding, padded plaintexts up to half the address space on 64-bit targets and 2^30 bytes on 32-bit microcontrollers, against Vale's FIPS 197 spec and rind's own transcriptions of SP 800-38A's CBC mode and RFC 5652's padding, which no proof yet shows equal to audited specs, over the Rust itself: rind's bitsliced AES in 32-bit words, on 64-bit targets and 32-bit microcontrollers. No proof covers constant time, only dynamic checks, admin/ctgrind, and admin/ct-vartime's scan of the release build"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesModesApi.lean"
+
+# Each timed call keys a KEK, then wraps or unwraps under one mode.
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.portable.aes.kek_new_spec",
+    "rind.portable.aes.kek_wrap_key_spec",
+    "rind.portable.aes.kek_unwrap_key_spec",
+    "rind.mcu.aes.kek_new_spec",
+    "rind.mcu.aes.kek_wrap_key_spec",
+    "rind.mcu.aes.kek_unwrap_key_spec",
+]
+operations = [
+    "aes128-kw-wrap/*", "aes128-kw-unwrap/*", "aes128-kwp-wrap/*", "aes128-kwp-unwrap/*",
+    "aes256-kw-wrap/*", "aes256-kw-unwrap/*", "aes256-kwp-wrap/*", "aes256-kwp-unwrap/*",
+]
+arch = "portable"
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas, of its key-wrap API's KEK setup, wrap, and unwrap, in SP 800-38F's KW and KWP modes, for AES-128, AES-192, and AES-256 KEKs, against Vale's FIPS 197 spec and rind's own transcription of SP 800-38F, which a proof shows equal to an audited spec only for AES-256, its KWP ciphertexts under 2^32 bytes, over the Rust itself: rind's bitsliced AES in 32-bit words, on 64-bit targets and 32-bit microcontrollers. No proof covers constant time, only dynamic checks, admin/ctgrind, and admin/ct-vartime's scan of the release build"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesKw.lean"
 
 [[verified]]
 library = "rind"
