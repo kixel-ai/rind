@@ -271,13 +271,15 @@ theorem mlkem_decap_result (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps)) :
     ((sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-          Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList) →
+          Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+          #v[(i : Byte)]) #v[(j : Byte)]).toList) →
       high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ r => ∃ sh ss,
         r = .Ok sh ∧ Decaps ps D (toVec _ b.val hl) = some ss ∧ SharedSecretOf pub.kem ss.toList sh ⦄) ∧
     (sk.key.ek_pke.decoded = none →
       sk.public.key.decoded = none →
       ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList) →
+        Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+          #v[(i : Byte)]) #v[(j : Byte)]).toList) →
       high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ _ => False ⦄div) := by
   constructor
   · intro halts
@@ -316,7 +318,8 @@ theorem mlkem_decap (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps))
     (halts : sk.key.ek_pke.decoded = none → sk.public.key.decoded = none →
       ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList) :
+        Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+          #v[(i : Byte)]) #v[(j : Byte)]).toList) :
     high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ r => ∃ sh ss,
       r = .Ok sh ∧ Decaps ps D (toVec _ b.val hl) = some ss ∧ SharedSecretOf pub.kem ss.toList sh ⦄ :=
   (mlkem_decap_result (b := b) h hs h3 ps h8x hkc sk handle pub D hk hl).1 halts
@@ -328,7 +331,8 @@ theorem mlkem_decap_div (h : Runs) (hs : Simd) (h3 : RunsSha3)
     (hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps))
     (hd : sk.key.ek_pke.decoded = none) (hp : sk.public.key.decoded = none)
     (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList)) :
+      Halts (Vector.append (Vector.append (slice (slice D (384 * k ps) (384 * k ps + 32)) (384 * k ps) 32)
+          #v[(i : Byte)]) #v[(j : Byte)]).toList)) :
     high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ _ => False ⦄div :=
   (mlkem_decap_result (b := b) h hs h3 ps h8x hkc sk handle pub D hk hl).2 hd hp hn
 
@@ -837,9 +841,6 @@ theorem parse_pq_div (ht : table kem.id.val = pq A sk pk)
     high.hpke.PublicKey.new kem b ⦃ _ => False ⦄div :=
   (parse_pq_result (b := b) ht).2 hd
 
-open MlKemKeygen (kgG)
-open MlKemKem (seedD seedZ)
-
 def seedBytes (kem : high.hpke.Kem) (b : Slice U8) (n : Nat) :=
   shake256 (deriveSeedInput kem.id.val (bv b.val) n) n
 
@@ -870,20 +871,25 @@ theorem derive_mlkem_result (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Paramet
     (ht : table kem.id.val = pq (alg ps) sk pk) (hl : kem.private_len.val = 64) :
     ((∀ s : Std.Array U8 64#usize, bv s.val = seedBytes kem b 64 →
         ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList) →
+        Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1
+          (384 * k ps) 32) #v[(j : Byte)]) #v[(i : Byte)]).toList) →
       high.hpke.PrivateKey.derive kem b ⦃ r => ∃ key : high.kem.Impl.DecapsulationKey (alg ps),
         r = .Ok ⟨sk key, ⟨kem, pk key.public⟩⟩ ∧ bv key.seed.bytes.val = seedBytes kem b 64 ∧
-        key.seed.held = 1#u64 ∧ KeyHolds ps key (KeyGen_internal ps (seedD key.seed.bytes) (seedZ key.seed.bytes)).2 ⦄) ∧
+        key.seed.held = 1#u64 ∧
+        KeyHolds ps key (KeyGen_internal ps (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 0 32)
+          (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 32 32)).2 ⦄) ∧
     (∀ (s : Std.Array U8 64#usize),
       bv s.val = seedBytes kem b 64 →
       ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList) →
+        Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1
+          (384 * k ps) 32) #v[(j : Byte)]) #v[(i : Byte)]).toList) →
       high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div) := by
   constructor
   · intro halts
     let P := fun (seed : Slice U8) (x : core.result.Result (high.kem.Impl.DecapsulationKey (alg ps)) error.Error) =>
       ∃ key, x = .Ok key ∧ key.seed.bytes.val = seed.val ∧ key.seed.held = 1#u64 ∧
-        KeyHolds ps key (KeyGen_internal ps (seedD key.seed.bytes) (seedZ key.seed.bytes)).2
+        KeyHolds ps key (KeyGen_internal ps (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 0 32)
+          (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 32 32)).2
     apply WP.spec_mono (derive_pq (b := b) h.1 h3 _ sk pk ht (by omega) P ?_)
     · rintro _ ⟨seed, hn, hv, _, ⟨key, rfl, he, hh, hk⟩, rfl⟩
       rw [hn, hl] at hv
@@ -911,10 +917,13 @@ theorem derive_mlkem (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) 
     (ht : table kem.id.val = pq (alg ps) sk pk) (hl : kem.private_len.val = 64)
     (halts : ∀ s : Std.Array U8 64#usize, bv s.val = seedBytes kem b 64 →
       ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList) :
+      Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1
+          (384 * k ps) 32) #v[(j : Byte)]) #v[(i : Byte)]).toList) :
     high.hpke.PrivateKey.derive kem b ⦃ r => ∃ key : high.kem.Impl.DecapsulationKey (alg ps),
       r = .Ok ⟨sk key, ⟨kem, pk key.public⟩⟩ ∧ bv key.seed.bytes.val = seedBytes kem b 64 ∧
-      key.seed.held = 1#u64 ∧ KeyHolds ps key (KeyGen_internal ps (seedD key.seed.bytes) (seedZ key.seed.bytes)).2 ⦄ :=
+      key.seed.held = 1#u64 ∧
+      KeyHolds ps key (KeyGen_internal ps (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 0 32)
+          (slice (toVec 64 key.seed.bytes.val key.seed.bytes.property) 32 32)).2 ⦄ :=
   (derive_mlkem_result (b := b) h hs h3 ps h8x hkc hv sk pk ht hl).1 halts
 
 theorem derive_mlkem_div (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
@@ -924,7 +933,8 @@ theorem derive_mlkem_div (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterS
     (ht : table kem.id.val = pq (alg ps) sk pk) (hl : kem.private_len.val = 64)
     (s : Std.Array U8 64#usize) (he : bv s.val = seedBytes kem b 64)
     (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-      Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList)) :
+      Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen ps (slice (toVec 64 s.val s.property) 0 32)).1
+          (384 * k ps) 32) #v[(j : Byte)]) #v[(i : Byte)]).toList)) :
     high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div :=
   (derive_mlkem_result (b := b) h hs h3 ps h8x hkc hv sk pk ht hl).2 s he hn
 

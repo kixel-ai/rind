@@ -39,7 +39,7 @@ def By8Ready (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) 
 /-- The selected software key and matching table hash with AES of the zero block. -/
 def ComposedReady (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) : Prop :=
   composed.Backend alg kw g.key g.gh ∧
-    GhashOnSlices (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) g.gh
+    Hashes (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) g.gh
 
 /-- An AES-GCM key for the AES key `kw` and `alg`, on any tier. -/
 def GcmReady (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) : Prop :=
@@ -98,8 +98,7 @@ theorem aes_gcm_new_sse2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (hs : A
   apply WP.spec_bind (integer.table_new_spec _)
   intro t ht
   rw [blockBE_to_be, from_be_bytes_store] at ht
-  exact (WP.spec_ok _).2 ⟨.sse2 hkey, (nohw_hashes _ t
-    (fun xi blocks _ _ => integer.ghash_spec _ (small_toPoly _) t ht xi blocks)).1⟩
+  exact (WP.spec_ok _).2 ⟨.sse2 hkey, nohw_hashes (small_toPoly _) ht⟩
 
 /-- With SSSE3, both constructors use the same CPU check. The assembly
 encrypts zero before the translated Rust transposes the GHASH table. -/
@@ -119,7 +118,7 @@ theorem aes_gcm_new_ssse3 (he : ∃ e, low.entry.Entry.new_secret = ok e) (hs : 
   rintro _ rfl
   simp only [load_zero, lift, bind_ok, low.x86_64.ghash.GhashTable.new, hs.1, hss, Std.bind_assoc]
   apply WP.spec_bind (ssse3.new_hashes _ ss)
-  rintro t ⟨ht, _⟩
+  rintro t ht
   rw [blockBE_to_be, from_be_bytes_store] at ht
   exact (WP.spec_ok _).2 ⟨.ssse3 hkey, ht⟩
 

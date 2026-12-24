@@ -1386,14 +1386,14 @@ fn gcm_stream_case(
     let tag = hex(sealer.finish().as_ref());
     let c = hex(&ciphertext);
     let m = hex(&[a, b].concat());
-    // The AES-NI and composed paths each seal and open what Rust's sealer
-    // made of the two pieces.
+    // The two AES-NI paths and the composed one each seal and open what
+    // Rust's sealer made of the two pieces.
     let pair = format!("{c} {tag} {m} {tag}");
     run.check(
         from,
         "gcm-kernels",
         &["gcm-kernels", &hex(key), &hex(&iv), &hex(aad), &m, &c],
-        &format!("{pair} {pair}"),
+        &[&*pair; 3].join(" "),
     );
 }
 
@@ -4081,12 +4081,19 @@ fn shuffle_case(run: &mut Run, from: crate::From, table: [u8; 64], indices: [u8;
     }
 }
 
-/// Exercise the same polynomial product through both intrinsic interfaces.
+/// The polynomial product of the 64-bit words `imm` selects from each lane.
 fn clmul(run: &mut Run) {
     for imm in 0..=u8::MAX {
-        clmul_case(run, Vector, imm, [1, 1 << 63], [3, u64::MAX]);
+        let a = [1, 1 << 63, 2, 5, 1 << 62, 7, 11, u64::MAX];
+        clmul_case(
+            run,
+            Vector,
+            imm,
+            a,
+            [3, u64::MAX, 1, 9, 13, 1 << 63, 17, 19],
+        );
     }
-    clmul_case(run, Vector, 0, [0; 2], [u64::MAX; 2]);
+    clmul_case(run, Vector, 0, [0; 8], [u64::MAX; 8]);
     for _ in 0..run.random {
         clmul_random(run);
     }
@@ -4094,27 +4101,29 @@ fn clmul(run: &mut Run) {
 
 fn clmul_random(run: &mut Run) {
     let imm = run.rng.u64() as u8;
-    let a = [run.rng.u64(), run.rng.u64()];
-    let b = [run.rng.u64(), run.rng.u64()];
+    let a = core::array::from_fn(|_| run.rng.u64());
+    let b = core::array::from_fn(|_| run.rng.u64());
     clmul_case(run, Rind, imm, a, b);
 }
 
-fn clmul_case(run: &mut Run, from: crate::From, imm: u8, a: [u64; 2], b: [u64; 2]) {
-    let x = a[usize::from(imm & 1)];
-    let y = b[usize::from((imm >> 4) & 1)];
-    // Sum the monomials of x times y in GF(2)[t].
-    let mut bits = x;
-    let mut product = 0u128;
-    while bits != 0 {
-        product ^= u128::from(y) << bits.trailing_zeros();
-        bits &= bits - 1;
-    }
-    let want = hex(&product.to_le_bytes());
-    let lanes = |v: [u64; 2]| hex(v.map(u64::to_le_bytes).as_flattened());
+fn clmul_case(run: &mut Run, from: crate::From, imm: u8, a: [u64; 8], b: [u64; 8]) {
+    let products: [_; 4] = core::array::from_fn(|lane| {
+        // Sum the monomials of x times y in GF(2)[t].
+        let mut x = a[2 * lane + usize::from(imm & 1)];
+        let y = b[2 * lane + usize::from((imm >> 4) & 1)];
+        let mut product = 0u128;
+        while x != 0 {
+            product ^= u128::from(y) << x.trailing_zeros();
+            x &= x - 1;
+        }
+        product.to_le_bytes()
+    });
+    let want = hex(products.as_flattened());
+    let lanes = |v: [u64; 8]| hex(v.map(u64::to_le_bytes).as_flattened());
     run.check(
         from,
         "clmul",
-        &["pclmulqdq", &imm.to_string(), &lanes(a), &lanes(b)],
+        &["vpclmulqdq", &imm.to_string(), &lanes(a), &lanes(b)],
         &want,
     );
 }

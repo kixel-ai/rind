@@ -434,7 +434,7 @@ def code : List Fun :=
    { name := "<rind::high::signature::Sec1 as core::ops::drop::Drop>::drop",
      words := [0x52802a01, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::signature::ecdsa::KeyPair as core::ops::drop::Drop>::drop",
-     words := [0x52816601, 0x14000000], relocs := [tail 4 zeroName] },
+     words := [0x52816701, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::signature::ecdsa::Scalar as core::ops::drop::Drop>::drop",
      words := [0x52800a01, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::signature::ed25519::Seed as core::ops::drop::Drop>::drop",

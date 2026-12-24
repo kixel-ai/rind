@@ -336,14 +336,6 @@ theorem decaps_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Typ
 
 /-! ## The entry points -/
 
-/-- The seed's `d`, its first 32 bytes. -/
-abbrev seedD (seed : Std.Array U8 64#usize) : 𝔹 32 :=
-  toVec 32 (sub seed.val 0 32) (sub_length _ _ _ (by have : seed.val.length = 64 := seed.property; omega))
-
-/-- The seed's `z`, its last 32 bytes. -/
-abbrev seedZ (seed : Std.Array U8 64#usize) : 𝔹 32 :=
-  toVec 32 (sub seed.val 32 32) (sub_length _ _ _ (by have : seed.val.length = 64 := seed.property; omega))
-
 theorem keygen_internal_snd (ps : ParameterSet) (d z : 𝔹 32) :
     (KeyGen_internal ps d z).2.toList =
       (K_PKE.KeyGen ps d).2.toList ++ (K_PKE.KeyGen ps d).1.toList ++

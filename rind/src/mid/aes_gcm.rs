@@ -49,21 +49,9 @@ impl AesGcm {
     /// Folds `blocks` into the GHASH state `xi`, in GCM's byte order.
     pub(crate) fn ghash(&self, xi: &mut [u8; 16], blocks: &[[u8; 16]]) {
         let mut ghash = Ghash::new(&self.gh);
-        #[cfg(rind_backend = "x86_64")]
-        ghash.set_xi(xi);
-        #[cfg(rind_backend = "aarch64")]
-        {
-            ghash.current = *xi;
-        }
+        ghash.current = *xi;
         ghash.add(blocks.as_flattened());
-        #[cfg(rind_backend = "x86_64")]
-        {
-            *xi = ghash.xi();
-        }
-        #[cfg(rind_backend = "aarch64")]
-        {
-            *xi = ghash.current;
-        }
+        *xi = ghash.current;
     }
 
     /// Encrypts the given message.
