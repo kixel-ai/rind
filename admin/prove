@@ -7337,6 +7337,8 @@ elif [[ -n $bv_lrat && -n $changed ]] && due verdicts; then
     else
         summary_failed=1
     fi
+elif due verdicts; then
+    skipped+=("the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)")
 fi
 release lake
 release_lean_host
@@ -7346,10 +7348,7 @@ if [[ -z $only ]]; then
     spec_tests spec-server
     spec_tests model-check
 fi
-if [[ -z $bv_lrat ]]; then
-    skipped+=("$bv_lrat_skipped")
-    ! due verdicts || skipped+=("the verdicts in benchmarks/lean-proofs.json, which rest on those certificates")
-fi
+[[ -n $bv_lrat ]] || skipped+=("$bv_lrat_skipped")
 if [[ ${#skipped[@]} -gt 0 ]]; then
     printf 'admin/prove: not run on this host: %s\n' "${skipped[@]}" >&2
     exit 1

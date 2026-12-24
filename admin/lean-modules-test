@@ -382,29 +382,22 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         actual = subprocess.check_output([BASH, "-c", f"{hosts}{state}\n{block}"], cwd=root, text=True)
         assert int(actual) == want, (state, actual)
 
-    # No run judges the theorems without cake_lpr's check of their certificates.
-    block = r"""python3() { echo "$2"; }; files_hash() { :; }; skipped=() modules=(Rind.Keccak) policy=() out=verdicts
+    # No run judges the theorems without cake_lpr's check of their certificates,
+    # nor a full one that skipped another check, and one that does not says so.
+    block = r"""python3() { echo "$2"; }; files_hash() { :; }; skipped=($vectors) modules=(${changed:+Rind.Keccak}) policy=() out=verdicts
 mkdir -p verdicts/kernel-replay
-eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
+eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)"; echo "${skipped[@]}" """
+    unjudged = "the verdicts in benchmarks/lean-proofs.json (they need every other check listed here)"
     for state, want in [
         ("bv_lrat=1 changed='' checks=()", "verdicts/kernel-replay/dependencies"),
-        ("bv_lrat='' changed='' checks=()", ""),
+        ("bv_lrat='' changed='' checks=()", unjudged),
+        ("bv_lrat=1 changed='' checks=() vectors=vectors", f"vectors {unjudged}"),
         ("bv_lrat=1 changed=main checks=(verdicts)", "--changed"),
-        ("bv_lrat='' changed=main checks=(verdicts)", ""),
+        ("bv_lrat='' changed=main checks=(verdicts)", unjudged),
         ("bv_lrat=1 changed=main checks=()", ""),
     ]:
         actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
         assert actual.strip() == want, (state, actual)
-    # A run that skips it says so.
-    block = r"""skipped=() modules=(Rind.Keccak) bv_lrat_skipped=certificates
-eval "$(sed -n '/^due() {/,/^}/p; /^if \[\[ -z $bv_lrat \]\]; then$/,/^fi$/p' admin/prove)"; printf '%s\n' "${skipped[@]}" """
-    for state, want in [
-        ("bv_lrat=1 checks=(verdicts)", []),
-        ("bv_lrat='' checks=(verdicts)", ["certificates", "the verdicts in benchmarks/lean-proofs.json, which rest on those certificates"]),
-        ("bv_lrat='' checks=()", ["certificates"]),
-    ]:
-        actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
-        assert actual.split("\n")[:-1] == (want or [""]), (state, actual)
 
     write(root / "proofs/lakefile.toml", 'name = "trial"\n')
     assert "Rind.X86_64.MlKem.Funs" in affected("--changed")
