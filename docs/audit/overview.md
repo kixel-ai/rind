@@ -289,10 +289,12 @@ establishes, and what it does not:
   cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
   They rest on `admin/drop-glue`'s own model of each instruction, but for
-  [`rind::KeyPair`'s 20 accessors and 45 of the
-  entries](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas),
-  those of Ed25519, RSA, SLH-DSA `f`, HPKE exporter and AES keys among them, which
-  are proven on Arm's Sail model and on Kraken.
+  [`rind::KeyPair`'s 20 accessors, 66 of the entries and the frees that HPKE's key
+  tables point to](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas), which
+  are proven on Arm's Sail model and on Kraken. Those proofs take
+  `__rust_dealloc`'s contract and a table of the blocks each type may own, read by
+  hand from the Rust. Only `rind::hpke::PrivateKey` and `rind::KeyPair` itself still
+  rest on the Python model.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU

@@ -1490,7 +1490,7 @@ def check_manifest():
 
 
 def check_code():
-    """Print what the entries reach in fake objects, and show every change to them."""
+    """Print what the entries and a box reach in fake objects, and show every change to them."""
     text = {"glue.o": {"drop_key": ("g", b"\x01" * 20, [(16, "JUMP", "KEY")]), "drop_alias": ("g", b"\x02" * 4, [(0, "CALL", "KEY-0x4")])},
             "a.o": {"KEY": ("g", b"\x03" * 4, [(0, "CALL", "LOCAL"), (0, "PAGE", "FEATURES"), (0, "JUMP", "_RNvCs1njKG4L9aB3_7___rustc14___rust_dealloc"),
                                                   (0, "PC32", ".rodata._RNvCsgwjzhsyMRdZ_4rind4drop+0x10")]),
@@ -1512,12 +1512,12 @@ def check_code():
         glue.arch = arch
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            glue.code({"drop_key": "drop_key", "drop_alias": "drop_alias"})
+            glue.code({"drop_key": "drop_key", "drop_alias": "drop_alias"}, {"box_key": ("b.o", "LOCAL")})
         return out.getvalue().splitlines()
 
     want = ["function drop_alias", "text 02020202", "reloc 0 CALL -4 <rind::Key as core::ops::drop::Drop>::drop",
             "function drop_key", "text " + "01" * 16, "text 01010101", "reloc 16 JUMP 0 <rind::Key as core::ops::drop::Drop>::drop",
-            "function <rind::Key as core::ops::drop::Drop>::drop", "text 03030303", "reloc 0 CALL 0 rind::wipe",
+            "function box_key", "text 06060606", "function <rind::Key as core::ops::drop::Drop>::drop", "text 03030303", "reloc 0 CALL 0 rind::wipe",
             "reloc 0 PAGE 0 rind::FEATURES", "reloc 0 JUMP 0 _RNvC7___rustc14___rust_dealloc",
             "reloc 0 PC32 16 .rodata._RNvC4rind4drop",
             "function rind::wipe", "text 04040404", "reloc 0 CALL 0 <rind::Key as core::ops::drop::Drop>::drop"]
@@ -1539,7 +1539,7 @@ def check_code():
     text["b.o"]["KEY"] = "g", b"\x07" * 4, []
     glue.by_symbol["KEY"].append(("b.o", "rind::again"))
     assert printed("aarch64") == ["function drop_alias", "text 02020202", "reloc 0 CALL -4 KEY",
-                                  "function drop_key", "text " + "01" * 16, "text 01010101", "reloc 16 JUMP 0 KEY"]
+                                  "function drop_key", "text " + "01" * 16, "text 01010101", "reloc 16 JUMP 0 KEY", "function box_key", "text 06060606"]
     for name, value in saved.items():
         setattr(glue, name, value)
 

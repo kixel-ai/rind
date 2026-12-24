@@ -2092,8 +2092,8 @@ def plain(name):
     return re.sub(r"Cs[0-9A-Za-z]*_(?=[0-9u])", "C", name) if re.search(r"(^|\.)_R", name) else name
 
 
-def code(entries):
-    """Print every function `entries` reach by relocation, as the ELF holds it.
+def code(entries, boxes):
+    """Print every function `entries` and `boxes` reach by relocation, as the ELF holds it.
 
     proofs/DropCheck.lean requires the code rind.drop's Lean modules prove to be
     among these, once each. Nothing here decodes an instruction: a relocation is
@@ -2103,6 +2103,7 @@ def code(entries):
     if arch == "x86_64":
         print(f"avx {avx2_bits()}")
     pending = [(name, glue, sym) for name, sym in sorted(entries.items())]
+    pending += [(name, *found) for name, found in sorted(boxes.items())]
     seen = {(obj, sym) for _, obj, sym in pending}
     for name, obj, sym in pending:
         body, relocs = read(obj, sym)
@@ -2174,7 +2175,7 @@ def main():
                 and size == "SIZE_" + fn.upper(), f"variant line {fn}")
         variants.setdefault(entry, []).append((fn, size, strip_type(ty)))
     if mode == ["code"]:
-        sys.exit(code({**entries, **{fn: fn for lines in variants.values() for fn, _, _ in lines}}))
+        sys.exit(code({**entries, **{fn: fn for lines in variants.values() for fn, _, _ in lines}}, boxes()))
     # Lift every entry before printing any, so one run reports every path
     # that stopped, and none of them is certified.
     lifted, enums = {}, {}
