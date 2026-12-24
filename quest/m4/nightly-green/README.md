@@ -1,14 +1,14 @@
-# rind's scheduled CI on main passes on every run
+# [S] rind's scheduled CI on main passes on every run
 
 ## Goal
 
-Every suite that rind's scheduled batches run on `main` passes, so a red suite means a new break, not a known one. Batches are signal, and each red suite alerts on its own through `alert.yml`, which stays rind's alerting; releases gate on their own candidates' release checks ([release-checks](/quest/m4/release-checks/README.md)), not on batches. There is no quarantine list, so each failure below is fixed or its job deliberately removed. Once every child and requirement lands, this epic's own PR shows seven consecutive days in which every suite run that completed on `main` passed, listing each workflow's (or, once [one-nightly](/quest/m4/nightly-green/one-nightly.md) lands, each suite's) runs and conclusions. It counts only runs that tested something: the batch step's self-cancelled skips and pending runs a newer tick replaced are listed apart and are neither passes nor failures, while a job cancelled by its time limit counts as a failure. It files a quest for any new red run instead of closing over it.
+Every suite that rind's scheduled batches run on `main` passes, so a red suite means a new break, not a known one. Batches are signal, and each red suite alerts on its own through `alert.yml`, which stays rind's alerting; a green batch only refreshes the Promotion PR, and releases gate on their own candidates' release checks ([release-checks](/quest/m4/release-checks/README.md)). There is no quarantine list, so each failure below is fixed or its job deliberately removed. This quest's PR shows seven consecutive days in which every suite run that completed on `main` passed, listing each suite's runs and conclusions. It counts only runs that tested something: the batch step's self-cancelled skips and pending runs a newer tick replaced are listed apart and are neither passes nor failures, while a job cancelled by its time limit counts as a failure. It files a quest for any new red run instead of closing over it.
 
 Non-goals: making the suites faster beyond what fitting their time limits needs, and changing what any suite checks.
 
 ## Plan
 
-Planned 2026-11-30 (`/quest-plan`, unattended), from the maintainer's cross-repo CI planning session in kixel-ai/dotfiles the same day, and reworked 2026-12-01 to the maintainer's release model ([kixel-ai/quest#1154](https://github.com/kixel-ai/quest/pull/1154)): ✅ suites run on `main` in 6-hour batches scoped to what changed, as signal and per-suite alerts; ✅ each release candidate runs its own release checks, which is how a red suite now blocks a release.
+Planned 2026-11-30 (`/quest-plan`, unattended), from the maintainer's cross-repo CI planning session in kixel-ai/dotfiles the same day, and reworked 2026-12-01 to the maintainer's release model ([kixel-ai/quest#1154](https://github.com/kixel-ai/quest/pull/1154)): ✅ suites run on `main` in 6-hour batches scoped to what changed (amended 2026-12-23: daily, every suite), as signal and per-suite alerts; ✅ each release candidate runs its own release checks, which is how a red suite now blocks a release.
 
 Scheduled runs on `main`, 2026-11-23 to 2026-11-30, and what each failure was (failing jobs from `gh api .../actions/runs/<id>/jobs`, errors from `gh run view --job <id> --log-failed`):
 
@@ -20,10 +20,9 @@ Scheduled runs on `main`, 2026-11-23 to 2026-11-30, and what each failure was (f
 - `prove` on 2026-11-25: fixed. A `spec-tests` row hit its 90-minute limit before the five-way split; the rows now take 27 to 41 minutes.
 - `prove` pushes on 2026-11-30: fixed, but noted here because the nightly runs the same jobs. `lean` failed on Aeneas's translation of the derived `Clone` from [kixel-ai/rind#1227](https://github.com/kixel-ai/rind/pull/1227) ([run 46332910918](https://github.com/kixel-ai/rind/actions/runs/46332910918)), fixed by [kixel-ai/rind#1256](https://github.com/kixel-ai/rind/pull/1256). `keys` failed in `admin/apple-bytes` on an `X86_64_RELOC_SIGNED_1` relocation from 03:25 to 15:37 ([run 46452526891](https://github.com/kixel-ai/rind/actions/runs/46452526891)), fixed by [kixel-ai/rind#1277](https://github.com/kixel-ai/rind/pull/1277).
 
-Still red or failing time limits, on causes this epic's children and requirements own:
+Still red or failing time limits, on causes other work owned:
 
 - `build` (`voprf::tests::largest_batch` 900s timeout on AVX-512-denied debug tiers), `fuzz` (`replay-armv7` OPRF `BigUint` oracle timeout), and `miri` (`voprf::tests::round_trips` on `s390x`): all three paths left `rind` with the niche-protocol removal (kixel-ai/rind#1813).
-- Unifying scheduled runs under `one-nightly.md`.
 
 ## Related
 

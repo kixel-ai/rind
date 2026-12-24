@@ -210,7 +210,7 @@ instance : Backend .x86_64 where
 
 /-- Argon2id into `out`, then checked against `tag`. -/
 def argon2 (memory passes lanes : U32) (password salt out tag : Slice U8) : Result String := do
-  let params ← high.argon2.Params.new memory passes lanes
+  let params ← high.argon2.Params.new { memory_kib := memory, passes, lanes }
   match params with
   | .Err e => ok s!"0 {errorWord e}"
   | .Ok params =>

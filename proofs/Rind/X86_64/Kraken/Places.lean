@@ -177,11 +177,11 @@ inductive Places : VG.Prog observed → Int64 → Int64 → Type
       (taken : Places x yes b) (other : Places y no b) : Places (.ite c x y) a b
   | loop {c x a head m b} (enter : Glide prog a head) (flip : Bool) (body : Places x head m)
       (test : Test prog c flip m head b) : Places (.loop x c) a b
-  | call {name x a b} {n e : Nat} {off : Int64}
+  | call {name x a ra b} {n e : Nat} {off : Int64} (enter : Glide prog a (span prog n).lower)
       (site : prog[n]? = some (.instr (.regular .W64 .W64 (.call (.rel (.int64 off))))))
       (leave : prog[e]? = some (.instr (.regular .W64 .W64 .ret))) (moves : L.stack = true)
-      (start : a = (span prog n).lower) (next : b = (span prog n).upper)
-      (body : Places x (b + off) (span prog e).lower) : Places (.call name x) a b
+      (next : ra = (span prog n).upper) (body : Places x (ra + off) (span prog e).lower)
+      (exit : Glide prog ra b) : Places (.call name x) a b
 
 end Text
 
@@ -194,7 +194,7 @@ def Places.run : {code : VG.Prog observed} → {a b : Int64} → Places L prog c
   | _, _, _, .seq x y => Then x.run y.run
   | .ite c _ _, _, _, .ite flip _ x y => Either c flip x.run y.run
   | .loop _ c, _, _, .loop _ flip x _ => Laps c flip x.run
-  | _, _, b, .call _ _ _ _ _ x => Calls b x.run
+  | _, _, _, .call (ra := ra) _ _ _ _ _ x _ => Calls ra x.run
 
 theorem Steps.source {items : List Instr} (r : Steps L items s l m t) :
     VG.execBlock observed items s = some (t, l) := by
@@ -219,7 +219,7 @@ theorem Places.source (d : Places L prog code a b) (r : d.run s l m t) :
     induction r with
     | exit x e => exact .loopExit (ih x) e
     | again x e _ rest => exact .loopNext (ih x) e rest
-  | call _ _ _ _ _ _ ih => obtain ⟨enter, body, leave⟩ := r; exact .call enter (ih body) leave
+  | call _ _ _ _ _ _ _ ih => obtain ⟨enter, body, leave⟩ := r; exact .call enter (ih body) leave
 
 /-- The contract still holds wherever a piece of the routine ends. -/
 theorem Places.holds (d : Places L prog code a b) (r : d.run s l m t) (h : L.Holds base s) :
@@ -247,16 +247,17 @@ theorem Places.path (d : Places L prog code a b) (h : L.Holds base s) (r : d.run
         refine .seq (ih h p) ?_
         simpa using Path.seq (test base _ true e) (rest (body.holds p h))
     exact .seq (enter base s) laps
-  | @call _ _ _ _ n e off site leave moves start next body ih =>
+  | @call _ _ _ _ _ n e off start site leave moves next body after ih =>
     letI := prog.toExecutable.labels
-    subst start next
+    subst next
     obtain ⟨enter, r, back, pushed, down, keep, up⟩ := r
     have entry := (h.mapped moves).keeps (call_keeps enter)
     have exit := entry.keeps (Exec.keeps (body.source r))
     obtain ⟨push, saved⟩ := Edge.enter (p := span prog n) off enter pushed down entry.regions
     have holds := h.keeps (call_keeps enter)
-    exact .seq (.seq (.one site push) (ih holds r)) (.one leave
+    have run := Path.seq (.seq (.one site push) (ih holds r)) (.one leave
       (.leave saved back keep up (exit.keeps (ret_keeps back)).regions (exit.top back up)))
+    simpa only [List.nil_append, List.append_nil] using Path.seq (start base _) (.seq run (after base _))
 
 /-! Two executions of the same code at the same place whose source traces
 agree look the same to the observer, return targets included. -/
@@ -360,7 +361,7 @@ theorem Places.agree (d : Places L prog code a b) : Agree d.run := by
   | seq _ _ x y => exact Then.agree x y
   | ite _ _ _ _ x y => exact Either.agree x y
   | loop _ _ _ _ x => exact Laps.agree x
-  | call _ _ _ _ _ _ x => exact Calls.agree x
+  | call _ _ _ _ _ _ _ x => exact Calls.agree x
 
 /-- Every release this code makes from `s` is `Kept`: it makes none, or no
 unknown it draws there is other than zero. -/

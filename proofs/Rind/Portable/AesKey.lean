@@ -17,6 +17,9 @@ open rind.portable.low.portable.aes_nohw
 /-- A byte array's bytes. -/
 abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
 
+theorem bvs_inj (x y : List U8) : bvs x = bvs y ↔ x = y :=
+  (List.map_injective_iff.mpr fun a b h => by cases a; cases b; simp_all).eq_iff
+
 /-- The key holds FIPS 197's round keys of `key`. -/
 def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) : Prop :=
   ScheduleIs alg (seqNat8ToSeqNat32LE key) k
@@ -72,11 +75,16 @@ theorem expand_dec_key_eq (key : Slice U8) (hk : key.length = 16 ∨ key.length 
     · rename_i hne
       exact absurd (by apply UScalar.eq_of_val_eq; simp [hk]) hne
 
+/-- `AesKey::new` of a key of `alg`'s length holds its round keys. -/
+theorem enc_key_new_mode_spec (_h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+    low.portable.aes.AesKey.new key ⦃ k => AesIs alg (bvs key.val) k ⦄ :=
+  aes_key_new_spec alg key (keyLen hk)
+
 /-- `expand_key` of a key of `alg`'s length holds its round keys. -/
-theorem expand_key_mode_spec (_h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
     mid.aes.expand_key key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
   rw [expand_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
-  exact aes_key_new_spec alg key (keyLen hk)
+  exact enc_key_new_mode_spec h alg key hk
 
 /-- `AesDecKey::new` of a key of `alg`'s length holds its round keys. -/
 theorem dec_key_new_mode_spec (_h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
@@ -95,5 +103,12 @@ theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) 
     low.portable.aes.AesKey.encrypt_block k b =
       ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) :=
   result_eq (aes_key_encrypt_block_spec hk b)
+
+/-- Decryption under the key is FIPS 197's inverse cipher. -/
+theorem aes_decrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.portable.aes.AesDecKey)
+    (hk : AesDecIs alg key k) (b : Std.Array U8 16#usize) :
+    low.portable.aes.AesDecKey.decrypt_block k b =
+      ok (storeBytes (aesDecrypt alg (seqNat8ToSeqNat32LE key) (loadBytes b.val))) :=
+  result_eq (aes_dec_key_decrypt_block_spec hk b)
 
 end rind.portable.aes

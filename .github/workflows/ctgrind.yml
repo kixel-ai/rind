@@ -1,10 +1,9 @@
 name: ctgrind
 
-# Weekly, at its own hour: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
 on:
-  schedule:
-    - cron: "23 7 * * 6"
-  # A dispatch runs every job the schedule runs, unless `jobs` names some,
+  workflow_call:
+  # A dispatch runs every job the weekly run does, unless `jobs` names some,
   # such as `-f jobs='x86_64-sde:aes256_gcm armv7:no-neon'`: see
   # sh/select-jobs.sh.
   workflow_dispatch:
@@ -28,7 +27,7 @@ permissions:
 # side by side instead of cancelling.
 concurrency:
   group: >-
-    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}',
+    ctgrind-${{ github.workflow }}-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}',
     contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',

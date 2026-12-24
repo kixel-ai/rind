@@ -76,14 +76,7 @@ def exemptions : List Exemption := [
   ⟨`rind.aarch64.aapcs64_call.ghashneon, 2, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.ghashpmull, 2, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.rsamont, 1, descriptor⟩,
-  ⟨`rind.aarch64.aapcs64_call.sha1, 2, descriptor⟩,
-  ⟨`rind.aarch64.aapcs64_call.vgchacha20, 3, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.vgchacha20poly1305, 4, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.vgp256, 3, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.vgp384, 2, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.vgpbkdf2, 1, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.vgrsa, 1, generated⟩,
-  ⟨`rind.aarch64.aapcs64_call.vgsha512, 1, generated⟩]
+  ⟨`rind.aarch64.aapcs64_call.sha1, 2, descriptor⟩]
 
 /-- Refuse a calling rule unless `witness` shows every call it covers possible,
 or `exempt` lists it. What the witness must prove is the rule itself with

@@ -1,6 +1,5 @@
 module
 public import Rind.Core
-public import Rind.CoreLittleEndian
 @[expose] public section
 
 /-! The core-model requests instantiate generic models with bytes and
@@ -240,11 +239,6 @@ def answer (hex : List (BitVec 8) → String)
       (core.slice.raw.from_mut (byte x))
   | "core.slice.Slice.last_chunk" =>
     encode (optional (fun c => bytes c.val)) (core.slice.Slice.last_chunk width a)
-  | "core.num.U64.to_ne_bytes" =>
-    encode (fun arr => bytes arr.val) (core.num.U64.to_ne_bytes x64)
-  | "core.num.U64.from_ne_bytes" =>
-    encode (fun u => number u.val) (core.num.U64.from_ne_bytes (array 8#usize bBytes))
-  | "core.num.U64.to_be" => encode (fun u => number u.val) (core.num.U64.to_be x64)
   | "core.num.Usize.next_multiple_of" =>
     encode (fun u => number u.val) (core.num.Usize.next_multiple_of sx sy)
   | "core.mem.manually_drop.ManuallyDrop.new" =>

@@ -269,6 +269,8 @@ inputs = [
   "admin/hol-axioms-armv7",
   "admin/check-quote.sh", "admin/check-hand-model-quotes",
   "benchmarks/lean-proofs.json", "benchmarks/verified.toml",
+  "admin/lean-copies",
+  "admin/lean-reviewed",
   "admin/lean_axioms.py",
   "admin/lean_foundations.py",
   "admin/lean_source.py",
@@ -294,7 +296,7 @@ run = "sh/dispatch.sh task ledger"
 tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/x86-inventory", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
+  "admin/ledger", "admin/ledger-test", "admin/x86-inventory", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
   "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test",

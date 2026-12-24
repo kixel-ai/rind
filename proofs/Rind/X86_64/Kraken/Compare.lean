@@ -10,17 +10,22 @@ source ends each pass with. -/
 namespace Rind.X86_64.Ground
 open rind.x86_64
 
+private theorem kept {s t : State} {rs U} (h : compare.CompareFrame (fed s U) t rs) :
+    compare.CompareFrame s (fed t s.vg.unknowns) rs :=
+  { h with others := congrArg (fun (a, b, c, d, e, f, _, g) => (a, b, c, d, e, f, s.vg.unknowns, g)) h.others }
+
 theorem ct_compare_16 :
     Grounded {} Compare.fixed compare.FixedPre compare.FixedPost :=
-  grounded (by decide +kernel) rfl rfl (start := compare.witness) ⟨⟨⟩, fun _ => rfl, by decide +kernel⟩
+  grounded (by decide +kernel) rfl ⟨fun _ h => { h with }, fun _ h => { h with frame := kept h.frame }⟩
+    (start := compare.witness) ⟨⟨⟩, by decide +kernel⟩ (leaf rfl)
     compare.ct_compare_16_correct.1
 
 theorem ct_compare_bytes : Grounded {} Compare.bytes compare.Pre compare.Post :=
-  grounded (by decide +kernel) rfl rfl (start := compare.witness)
-    ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ => rfl, by decide +kernel⟩ compare.ct_compare_bytes_correct.1
+  grounded (by decide +kernel) rfl ⟨fun _ h => { h with }, fun _ h => { h with frame := kept h.frame }⟩
+    (start := compare.witness) ⟨⟨⟨rfl, rfl⟩, rfl⟩, by decide +kernel⟩ (leaf rfl) compare.ct_compare_bytes_correct.1
 
 /-- RAX is zero exactly when the machine's two pairs of registers were equal. -/
-theorem ct_compare_16_rax (S : Site {} (text Compare.fixed)) {s : State} {k : MachineData}
+theorem ct_compare_16_rax (S : Site {} (library Compare.fixed) (text Compare.fixed)) {s : State} {k : MachineData}
     (h : Enters S Compare.fixed s k) :
     Eventually (step1 S.program.toExecutable)
       (fun out => out.pc = S.stop ∧ (out.data.regs.get64 .rax = 0 ↔
@@ -37,7 +42,7 @@ theorem ct_compare_16_rax (S : Site {} (text Compare.fixed)) {s : State} {k : Ma
   exact post.equal
 
 /-- AL is zero exactly when the two buffers were equal. -/
-theorem ct_compare_bytes_rax (S : Site {} (text Compare.bytes)) {s : State} {k : MachineData}
+theorem ct_compare_bytes_rax (S : Site {} (library Compare.bytes) (text Compare.bytes)) {s : State} {k : MachineData}
     (h : Enters S Compare.bytes s k) (pre : compare.Pre s) :
     Eventually (step1 S.program.toExecutable)
       (fun out => out.pc = S.stop ∧ ((out.data.regs.get64 .rax).toNat % 256 = 0 ↔

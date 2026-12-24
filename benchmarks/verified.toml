@@ -43,7 +43,16 @@
 # specs, as do transliterations of s2n-bignum's, mlkem-native's, Vale's and
 # aws-lc-verification's specs, but not Rind's own transcriptions of RFCs and
 # FIPS publications, which admin/lean_foundations.py lists until each is
-# grounded. `admin/bench-report` refuses a full rind entry if any pinned Lean
+# grounded. A hand model of Rust that computes on data, such as an XOR, a wipe,
+# a memory, a vector store or a cipher loop, always holds an entry at ?, and
+# COMPUTING_HAND_MODELS there lists those that share a module with others. A
+# routine contract, or a wrapper that never touches the data (one that only
+# picks a function, passes arguments, maps errors, or retries with fresh
+# randomness), is not one: under a ✓ it needs a signature, as a
+# `routine-contract` or `core-or-shim`, and TRUSTED_API_POLICIES' limits on what
+# an API accepts need one as an `api-policy` (maintainer, 2026-12-22,
+# https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276).
+# `admin/bench-report` refuses a full rind entry if any pinned Lean
 # theorem uses an unaudited axiom, states its claim over an unaudited
 # definition, or assumes what no theorem pinned beside it proves (maintainer,
 # 2026-12-21, https://github.com/kixel-ai/rind/pull/2494). `admin/prove lean`
@@ -572,7 +581,7 @@ operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hk
 arch = "aarch64"
 cpu = ["sha3"]
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, composed with VG's Lean proof of it, of the code VG prints at c692639e, which rind imports, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's FIPS 180-4 spec, which rind proves its own"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, composed with VG's Lean proof of it, of the code VG prints at c692639e, which rind imports, on Arm's Sail model through rind's unaudited lift, against VG's FIPS 180-4 spec, which rind proves its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
 
 # Dispatch retains the scalar routine for oversized inputs even on Apple, and
@@ -689,7 +698,7 @@ operations = ["ed25519-sign", "ed25519-verify"]
 arch = "aarch64"
 cpu = ["sha3"]
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines and its SHA-512 down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, bignum_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and VG's Lean proof of that SHA-512 routine, of the code VG prints at c692639e, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's FIPS 180-4 spec, which rind proves its own"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines and its SHA-512 down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, bignum_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and VG's Lean proof of that SHA-512 routine, of the code VG prints at c692639e, on Arm's Sail model through rind's unaudited lift, against VG's FIPS 180-4 spec, which rind proves its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
 
 [[verified]]
@@ -770,7 +779,7 @@ theorems = [
 operations = ["p256-ecdh"]
 arch = "aarch64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of key generation's draws through a dyn RandomSource, which Aeneas cannot translate, of its agreement API's P-256 key generation, public key, and agreement, for a key whose scalar is below n, as its generation and its loading from a 32-byte scalar, PKCS#8, or SEC 1, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, are proven to give, down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_scalarmul_alt, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with rind's generator table proven to hold the multiples of G that s2n-bignum's proof assumes, and where it runs pyca/verified-garbage's vg_ec_p256_public_key and vg_ecdh_p256, as it does on every aarch64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 specs are HOL Light's"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of key generation's draws through a dyn RandomSource, which Aeneas cannot translate, of its agreement API's P-256 key generation, public key, and agreement, for a key whose scalar is below n, as its generation and its loading from a 32-byte scalar, PKCS#8, or SEC 1, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, are proven to give, down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_scalarmul_alt, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with rind's generator table proven to hold the multiples of G that s2n-bignum's proof assumes, and where it runs pyca/verified-garbage's vg_ec_p256_public_key and vg_ecdh_p256, as it does on every aarch64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, on Arm's Sail model through rind's unaudited lift, and rind's Lean proof that its SEC 1 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean"
 
 [[verified]]
@@ -789,7 +798,7 @@ theorems = [
 operations = ["p256-ecdsa-load-pkcs8", "p256-ecdsa-load-sec1", "p256-ecdsa-sign", "p256-ecdsa-verify", "p256-ecdsa-verify-der"]
 arch = "aarch64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the nonces' draws through a dyn RandomSource, and of the keys' caches, quote-checked against their source, which Aeneas cannot translate, of its signature API's P-256 ECDSA with SHA-256 and fixed-length signatures, key generation and loading, from PKCS#8 and SEC 1 too, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, signing, and verification, and verification of DER signatures, whose decoding rind's Lean proof shows accepts exactly DER's encoding of two integers, down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_montjadd_alt, p256_montjdouble_alt, p256_montjmixadd_alt, bignum_inv_p256, bignum_neg_p256, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, bignum_modadd, bignum_montmul, bignum_demont, bignum_modinv, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proof of p256_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, on Arm's Sail model through rind's unaudited lift, with the four-slice multiplication on reused keys and its signed generator lookups, the group laws its twin multiplications rely on proven from Mathlib's, the generator's order n proven, and HOL Light's P256_GROUP_ELEMENT_ORDER, that every finite point has order n, proven by counting the curve's points, and proving a signature right when signing returns, as its nonce loop has no bound, and where it runs pyca/verified-garbage's vg_ec_p256_public_key, vg_ecdh_p256, and, until a key's multiples are ready, vg_ecdsa_p256_verify, as it does on every aarch64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 and FIPS 186-5 specs are HOL Light's"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the nonces' draws through a dyn RandomSource, and of the keys' caches, quote-checked against their source, which Aeneas cannot translate, of its signature API's P-256 ECDSA with SHA-256 and fixed-length signatures, key generation and loading, from PKCS#8 and SEC 1 too, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, signing, and verification, and verification of DER signatures, whose decoding rind's Lean proof shows accepts exactly DER's encoding of two integers, down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_montjadd_alt, p256_montjdouble_alt, p256_montjmixadd_alt, bignum_inv_p256, bignum_neg_p256, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, bignum_modadd, bignum_montmul, bignum_demont, bignum_modinv, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proof of p256_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, on Arm's Sail model through rind's unaudited lift, with the four-slice multiplication on reused keys and its signed generator lookups, the group laws its twin multiplications rely on proven from Mathlib's, the generator's order n proven, and HOL Light's P256_GROUP_ELEMENT_ORDER, that every finite point has order n, proven by counting the curve's points, and proving a signature right when signing returns, as its nonce loop has no bound, and where it runs pyca/verified-garbage's vg_ec_p256_public_key, vg_ecdh_p256, and, until a key's multiples are ready, vg_ecdsa_p256_verify, as it does on every aarch64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, on Arm's Sail model through rind's unaudited lift, and rind's Lean proof that its SEC 1 and FIPS 186-5 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean"
 
 [[verified]]
@@ -914,7 +923,7 @@ theorems = [
 operations = ["p384-ecdh"]
 arch = "aarch64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of key generation's draws through a dyn RandomSource, which Aeneas cannot translate, of its agreement API's P-384 key generation, loading from a 48-byte scalar, PKCS#8, or SEC 1, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, public key, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_add_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proof of p384_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, on Arm's Sail model through rind's unaudited lift, with the generator's order n proven by Pratt certificates, and pyca/verified-garbage's vg_ec_p384_public_key, which key generation runs on every aarch64 CPU, composed with pyca/verified-garbage's Lean proof of that routine, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 specs are HOL Light's"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of key generation's draws through a dyn RandomSource, which Aeneas cannot translate, of its agreement API's P-384 key generation, loading from a 48-byte scalar, PKCS#8, or SEC 1, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, public key, and agreement down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_add_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proof of p384_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, on Arm's Sail model through rind's unaudited lift, with the generator's order n proven by Pratt certificates, and pyca/verified-garbage's vg_ec_p384_public_key, which key generation runs on every aarch64 CPU, composed with pyca/verified-garbage's Lean proof of that routine, on Arm's Sail model through rind's unaudited lift, and rind's Lean proof that its SEC 1 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean"
 
 [[verified]]
@@ -935,7 +944,7 @@ theorems = [
 operations = ["p384-ecdsa-load-pkcs8", "p384-ecdsa-load-sec1", "p384-ecdsa-sign", "p384-ecdsa-verify", "p384-ecdsa-verify-der"]
 arch = "aarch64"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the nonces' draws through a dyn RandomSource, and of the keys' caches, quote-checked against their source, which Aeneas cannot translate, of its signature API's P-384 ECDSA with SHA-384 and fixed-length signatures, key generation and loading, from PKCS#8 and SEC 1 too, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, signing, and verification, and verification of DER signatures, whose decoding rind's Lean proof shows accepts exactly DER's encoding of two integers, down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjadd_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_add_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, bignum_modadd, bignum_montmul, bignum_demont, bignum_modinv, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proof of p384_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, on Arm's Sail model through rind's unaudited lift, with the group laws its twin multiplication relies on proven from Mathlib's, the generator's order n proven by Pratt certificates, every finite point's order n proven, and proving a signature right when signing returns, as its nonce loop has no bound, and pyca/verified-garbage's vg_ec_p384_public_key, which key generation and each signature's k·G run on every aarch64 CPU, and vg_ecdsa_p384_verify, which verification runs until a key's multiples are ready, composed with pyca/verified-garbage's Lean proofs of those routines, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 and FIPS 186-5 specs are HOL Light's"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the nonces' draws through a dyn RandomSource, and of the keys' caches, quote-checked against their source, which Aeneas cannot translate, of its signature API's P-384 ECDSA with SHA-384 and fixed-length signatures, key generation and loading, from PKCS#8 and SEC 1 too, whose DER decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, PKCS#8's attributes, which rind skips as aws-lc does, aside, signing, and verification, and verification of DER signatures, whose decoding rind's Lean proof shows accepts exactly DER's encoding of two integers, down to s2n-bignum's routines, its own comb for k·G and its tables included, composed with s2n-bignum's HOL Light proofs of p384_montjadd_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_add_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_mux, bignum_modadd, bignum_montmul, bignum_demont, bignum_modinv, bignum_copy_row_from_table, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's Lean proof of p384_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, on Arm's Sail model through rind's unaudited lift, with the group laws its twin multiplication relies on proven from Mathlib's, the generator's order n proven by Pratt certificates, every finite point's order n proven, and proving a signature right when signing returns, as its nonce loop has no bound, and pyca/verified-garbage's vg_ec_p384_public_key, which key generation and each signature's k·G run on every aarch64 CPU, and vg_ecdsa_p384_verify, which verification runs until a key's multiples are ready, composed with pyca/verified-garbage's Lean proofs of those routines, on Arm's Sail model through rind's unaudited lift, and rind's Lean proof that its SEC 1 and FIPS 186-5 specs are HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean"
 
 [[verified]]
@@ -2286,7 +2295,7 @@ operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "aarch64"
 cpu = ["sve2"]
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_sve2 and vg_chacha20_poly1305_open_sve2, which rind runs at every length on CPUs with SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_sve2 and vg_chacha20_poly1305_open_sve2, which rind runs at every length on CPUs with SVE2, composed with pyca/verified-garbage's Lean proofs of those routines, of its own machine code, which rind vendors, on Arm's Sail model through rind's unaudited lift, and rind's Lean proof that that project's RFC 8439 spec is its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
 
 [[verified]]
@@ -2307,7 +2316,7 @@ operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "aarch64"
 cpu = ["!sve2"]
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the one pass rind runs on CPUs without SVE2: pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon at the lengths they outrun aws-lc's, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, and rind's Lean proof that that project's RFC 8439 spec is its own, and at the rest rind's structured copy of aws-lc's chacha20_poly1305_seal and chacha20_poly1305_open, composed with rind's Lean proofs of that copy against RFC 8439, of the machine code rind's Linux build emits and its Apple build is checked to hold, on Arm's Sail model through its own unaudited lift, and with rind's Lean proofs of its constant-time tag compare"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the one pass rind runs on CPUs without SVE2: pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon at the lengths they outrun aws-lc's, composed with pyca/verified-garbage's Lean proofs of those routines, of its own machine code, which rind vendors, on Arm's Sail model through rind's unaudited lift, and rind's Lean proof that that project's RFC 8439 spec is its own, and at the rest rind's structured copy of aws-lc's chacha20_poly1305_seal and chacha20_poly1305_open, composed with rind's Lean proofs of that copy against RFC 8439, of the machine code rind's Linux build emits and its Apple build is checked to hold, on Arm's Sail model through its own unaudited lift, and with rind's Lean proofs of its constant-time tag compare"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
 
 # The 1350-byte and 16 KiB report rows run VG on every IFMA family.
@@ -2371,6 +2380,7 @@ theorems = [
     "rind.x86_64.randomized_nonce_key_open",
     "rind.x86_64.seals_separate",
     "rind.x86_64.opens_separate",
+    "rind.x86_64.RunsCipher.no_ssse3",
 ]
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
@@ -2392,6 +2402,7 @@ theorems = [
     "rind.x86_64.randomized_nonce_key_open",
     "rind.x86_64.seals_separate",
     "rind.x86_64.opens_separate",
+    "rind.x86_64.RunsCipher.linux",
 ]
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
@@ -2944,7 +2955,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatc
 # HaveAvx2 guard passes, so dispatch never selects that routine.
 [[verified]]
 library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
+theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.linux"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
 os = "linux"
@@ -2965,7 +2976,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSeal
 
 [[verified]]
 library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
+theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.avx2"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
 os = "macos"
@@ -2977,7 +2988,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSeal
 
 [[verified]]
 library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
+theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.no_ssse3"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
 os = "macos"
@@ -2999,7 +3010,7 @@ arch = "aarch64"
 cpu = ["aes", "pmull", "sha2"]
 since = { added = "proofs/Rind/Aarch64/Rsa.lean" }
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, for the key its PKCS#1 public key loading proof returns, DER decoding, key checks, R^2 mod n, and -n^-1 mod 2^64 included, down to aws-lc's bn_mul_mont, s2n-bignum's and pyca/verified-garbage's routines and its SHA-256 routines, composed with rind's Lean proof of the aws-lc bn_mul_mont dispatch and its generic, 4x and sqr8x paths on Arm's Sail model through aapcs64_call, s2n-bignum's HOL Light proofs of bignum_negmodinv and bignum_cmp_lt of s2n-bignum's own object code, which rind transliterates, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute against its model of its own machine code, which rind vendors, and rind's Lean proofs of its byte comparison and of aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, on Arm's Sail model through its own unaudited lift, against FIPS 180-4"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, for the key its PKCS#1 public key loading proof returns, DER decoding, key checks, R^2 mod n, and -n^-1 mod 2^64 included, down to aws-lc's bn_mul_mont, s2n-bignum's and pyca/verified-garbage's routines and its SHA-256 routines, composed with rind's Lean proof of the aws-lc bn_mul_mont dispatch and its generic, 4x and sqr8x paths on Arm's Sail model through aapcs64_call, s2n-bignum's HOL Light proofs of bignum_negmodinv and bignum_cmp_lt of s2n-bignum's own object code, which rind transliterates, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute, of its own machine code, which rind vendors, on Arm's Sail model through rind's unaudited lift, and rind's Lean proofs of its byte comparison and of aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, on Arm's Sail model through its own unaudited lift, against FIPS 180-4"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 
 [[verified]]
@@ -3014,7 +3025,7 @@ arch = "aarch64"
 os = "linux"
 since = { added = "proofs/Rind/Aarch64/Rsa.lean" }
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, for the key its PKCS#1 public key loading proof returns, DER decoding, key checks, R^2 mod n, and -n^-1 mod 2^64 included, down to aws-lc's bn_mul_mont, s2n-bignum's and pyca/verified-garbage's routines and its SHA-256 routines, composed with rind's Lean proof of the aws-lc bn_mul_mont dispatch and its generic, 4x and sqr8x paths on Arm's Sail model through aapcs64_call, s2n-bignum's HOL Light proofs of bignum_negmodinv and bignum_cmp_lt of s2n-bignum's own object code, which rind transliterates, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute against its model of its own machine code, which rind vendors, and rind's Lean proofs of its byte comparison and of aws-lc's sha256_block_data_order_hw or sha256_block_data_order_nohw, selected by the crypto extension check, on Arm's Sail model through its own unaudited lift, against FIPS 180-4"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, for the key its PKCS#1 public key loading proof returns, DER decoding, key checks, R^2 mod n, and -n^-1 mod 2^64 included, down to aws-lc's bn_mul_mont, s2n-bignum's and pyca/verified-garbage's routines and its SHA-256 routines, composed with rind's Lean proof of the aws-lc bn_mul_mont dispatch and its generic, 4x and sqr8x paths on Arm's Sail model through aapcs64_call, s2n-bignum's HOL Light proofs of bignum_negmodinv and bignum_cmp_lt of s2n-bignum's own object code, which rind transliterates, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute, of its own machine code, which rind vendors, on Arm's Sail model through rind's unaudited lift, and rind's Lean proofs of its byte comparison and of aws-lc's sha256_block_data_order_hw or sha256_block_data_order_nohw, selected by the crypto extension check, on Arm's Sail model through its own unaudited lift, against FIPS 180-4"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 
 [[verified]]
@@ -3026,7 +3037,7 @@ operations = ["rsa2048-load-spki"]
 arch = "aarch64"
 since = { added = "proofs/Rind/Aarch64/Rsa.lean" }
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the signature API's public key, which Aeneas cannot translate, of its signature API's RSA public key loading from SubjectPublicKeyInfo DER, whose decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, refusing what does not decode, refusing a key it holds only when its modulus is not odd and of 1017 to 8192 bits or its exponent is not odd, from 3 to below 2^33, and at most eight bytes, and otherwise loading that key, R^2 mod n by pyca/verified-garbage's routine, and -n^-1 mod 2^64 included, composed with s2n-bignum's HOL Light proof of bignum_negmodinv, of s2n-bignum's own object code, which rind transliterates, and pyca/verified-garbage's Lean proof of vg_rsa_public_precompute against its model of its own machine code, which rind vendors"
+proof = "rind's Lean proof, through Aeneas and a hand model of the signature API's public key, which Aeneas cannot translate, of its signature API's RSA public key loading from SubjectPublicKeyInfo DER, whose decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, refusing what does not decode, refusing a key it holds only when its modulus is not odd and of 1017 to 8192 bits or its exponent is not odd, from 3 to below 2^33, and at most eight bytes, and otherwise loading that key, R^2 mod n by pyca/verified-garbage's routine, and -n^-1 mod 2^64 included, composed with s2n-bignum's HOL Light proof of bignum_negmodinv, of s2n-bignum's own object code, which rind transliterates, and pyca/verified-garbage's Lean proof of vg_rsa_public_precompute, of its own machine code, which rind vendors, on Arm's Sail model through rind's unaudited lift"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/VgRsaAudit.lean"
 
 [[verified]]
@@ -3040,7 +3051,7 @@ arch = "aarch64"
 cpu = ["aes", "pmull", "sha2"]
 since = "d74c1239680c062ae041992c12d8cf9bc9579aed"
 status = "assumed"
-proof = "Lean proves PKCS#1 key loading separately from RFC 8017 PKCS#1 v1.5 SHA-256 signing. Signing covers RSA-2048 keys whose factors are 1024-bit primes, as loading does not check, and the CRT, proven equal to m^d mod n, fixed-window exponentiation, table gathering and the fault check. The proofs use rind's Lean proof of aws-lc's bn_mul_mont on Arm's Sail model, VG's vg_rsa_public_precompute and s2n-bignum's bignum_bitsize, bignum_cmp_lt, bignum_eq, bignum_montifier, bignum_montredc, bignum_mul, bignum_negmodinv, bignum_optsub and word_recip, plus bignum_add, bignum_demont, bignum_digitsize, bignum_modsub, bignum_copy_row_from_table, bignum_copy_row_from_table_16, bignum_copy_row_from_table_32, bignum_copy_row_from_table_8n and aws-lc's sha256_block_data_order_hw."
+proof = "Lean proves PKCS#1 key loading separately from RFC 8017 PKCS#1 v1.5 SHA-256 signing. Signing covers RSA-2048 keys whose factors are 1024-bit primes, as loading does not check, and the CRT, proven equal to m^d mod n, fixed-window exponentiation, table gathering and the fault check. The proofs use rind's Lean proof of aws-lc's bn_mul_mont on Arm's Sail model, VG's vg_rsa_public_precompute on that model through rind's unaudited lift, and s2n-bignum's bignum_bitsize, bignum_cmp_lt, bignum_eq, bignum_montifier, bignum_montredc, bignum_mul, bignum_negmodinv, bignum_optsub and word_recip, plus bignum_add, bignum_demont, bignum_digitsize, bignum_modsub, bignum_copy_row_from_table, bignum_copy_row_from_table_16, bignum_copy_row_from_table_32, bignum_copy_row_from_table_8n and aws-lc's sha256_block_data_order_hw."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 
 [[verified]]
@@ -3054,7 +3065,7 @@ arch = "aarch64"
 cpu = ["aes", "pmull", "sha2"]
 since = "d74c1239680c062ae041992c12d8cf9bc9579aed"
 status = "assumed"
-proof = "Lean proves PKCS#1 key loading separately from PSS SHA-256 signing against HACL*'s Spec.RSAPSS. PSS uses a 32-byte salt and excludes the random draw. Signing covers RSA-2048 keys whose factors are 1024-bit primes, as loading does not check, and the CRT, proven equal to m^d mod n, fixed-window exponentiation, table gathering and the fault check. The proofs use rind's Lean proof of aws-lc's bn_mul_mont on Arm's Sail model, VG's vg_rsa_public_precompute and s2n-bignum's bignum_bitsize, bignum_cmp_lt, bignum_eq, bignum_montifier, bignum_montredc, bignum_mul, bignum_negmodinv, bignum_optsub and word_recip, plus bignum_add, bignum_demont, bignum_digitsize, bignum_modsub, bignum_copy_row_from_table, bignum_copy_row_from_table_16, bignum_copy_row_from_table_32, bignum_copy_row_from_table_8n and aws-lc's sha256_block_data_order_hw."
+proof = "Lean proves PKCS#1 key loading separately from PSS SHA-256 signing against HACL*'s Spec.RSAPSS. PSS uses a 32-byte salt and excludes the random draw. Signing covers RSA-2048 keys whose factors are 1024-bit primes, as loading does not check, and the CRT, proven equal to m^d mod n, fixed-window exponentiation, table gathering and the fault check. The proofs use rind's Lean proof of aws-lc's bn_mul_mont on Arm's Sail model, VG's vg_rsa_public_precompute on that model through rind's unaudited lift, and s2n-bignum's bignum_bitsize, bignum_cmp_lt, bignum_eq, bignum_montifier, bignum_montredc, bignum_mul, bignum_negmodinv, bignum_optsub and word_recip, plus bignum_add, bignum_demont, bignum_digitsize, bignum_modsub, bignum_copy_row_from_table, bignum_copy_row_from_table_16, bignum_copy_row_from_table_32, bignum_copy_row_from_table_8n and aws-lc's sha256_block_data_order_hw."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 
 [[verified]]
@@ -3066,7 +3077,7 @@ operations = ["rsa2048-load-pkcs8"]
 arch = "aarch64"
 since = "d74c1239680c062ae041992c12d8cf9bc9579aed"
 status = "assumed"
-proof = "Lean proves PKCS#8 key loading, including DER decoding, consistency checks, CRT and Montgomery precomputation and public-key projection. It uses rind's Lean proof of aws-lc's bn_mul_mont on Arm's Sail model, VG's vg_rsa_public_precompute and s2n-bignum's bignum_bitsize, bignum_cmp_lt, bignum_eq, bignum_montifier, bignum_montredc, bignum_mul, bignum_negmodinv, bignum_optsub and word_recip."
+proof = "Lean proves PKCS#8 key loading, including DER decoding, consistency checks, CRT and Montgomery precomputation and public-key projection. It uses rind's Lean proof of aws-lc's bn_mul_mont on Arm's Sail model, VG's vg_rsa_public_precompute on that model through rind's unaudited lift, and s2n-bignum's bignum_bitsize, bignum_cmp_lt, bignum_eq, bignum_montifier, bignum_montredc, bignum_mul, bignum_negmodinv, bignum_optsub and word_recip."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/VgRsaAudit.lean"
 
 # The portable backend's RSA runs on 64-bit limbs where a 128-bit product is

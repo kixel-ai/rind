@@ -50,7 +50,7 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 | `prove` keyed checks | ubuntu-24.04 | `hol-light-aarch64` 80 / 109, `hol-light-x86_64` 60 / 110, `lean` 39 / 63, `cosim` 38 / 43, `hol-light-armv7` 20 / 33 | `cosim` runs s2n-bignum's simulator | Quest's task cache, so a candidate reruns only a check whose inputs changed since a batch passed it |
 | `coverage`, `spec-tests`, `vg`, `neon` | ubuntu-24.04, -arm | `measure (native)` 136 / 153, `spec-tests` rows 27 to 34 | no | signal |
 
-The historical two-hour critical path, `i686-windows`, took 46 minutes with `test-fast`. Both `qemu (powerpc)`, since retired, and `android (arm-linux-androideabi)` ran longer on that dispatch. After the moves above, the long poles are the Windows and native Linux builds' tier loops, which sharding by tier (`sh/cpu-tiers.sh`'s tiers) and by profile splits across slots, and any `prove` check whose inputs a `main -> stable` promotion or backport changed (bump-only `release-plz` PRs on `stable` take [release-gate](/quest/m4/release-checks/release-gate.md)'s fast path instead of rerunning `release-checks.yml`).
+The historical two-hour critical path, `i686-windows`, took 46 minutes with `test-fast`. Both `qemu (powerpc)`, since retired, and `android (arm-linux-androideabi)` ran longer on that dispatch. After the moves above, the long poles are the Windows and native Linux builds' tier loops, which sharding by tier (`sh/cpu-tiers.sh`'s tiers) and by profile splits across slots, and any `prove` check whose inputs a `main -> stable` promotion or backport changed (the scheduled publish's bump commits never rerun `release-checks.yml`, per [release-gate](/quest/m0/release-gate.md)).
 
 - Every leg in the release checks takes a runner-class input (`runs-on`), so the same reusable suite runs on our classes from `release-checks.yml` and on GitHub-hosted runners from the scheduled batches, which public async work stays on (kixel-ai/dotfiles' runner-class epic).
 - Caching: build through `mbx` everywhere, as the merge queue does, with the remote cache the self-hosted classes share. Record each suite's task-cache key inputs in `quest.toml` so a candidate skips a leg whose inputs a batch already passed. A key covers more than files: the target, the test configuration (profile, features, `RIND_CPU_DISABLE_*` tier), and the runner capabilities the leg exercises, such as native versus emulated execution and the CPU features `admin/prove`'s `cosim` key already records (SHA extensions, AVX-512). So a hosted qemu pass never stands in for a native Pi leg, and an AVX-512 runner's pass never stands in for one without it. Pull Nix closures from the binary cache instead of building dev shells per job.
@@ -64,7 +64,7 @@ The historical two-hour critical path, `i686-windows`, took 46 minutes with `tes
 
 ## Required
 
-- [release-gate](/quest/m4/release-checks/release-gate.md) - creates `release-checks.yml`, whose legs this places and caches
+- [release-gate](/quest/m0/release-gate.md) - creates `release-checks.yml`, whose legs this places and caches
 
 ## Related
 

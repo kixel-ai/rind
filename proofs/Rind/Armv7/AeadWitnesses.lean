@@ -2,6 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.PanicFree
 public import Rind.Armv7.AesQuicDispatch
+public import Rind.Armv7.GcmSealer
 @[expose] public section
 open rind.armv7.symmetric rind.armv7.aes rind.armv7.chacha20
 
@@ -52,6 +53,9 @@ theorem aesGcmDecryptAny (h : HwChecks) (held : Held) : hypotheses_of% aes_gcm_d
 theorem aesGcmNew (h : RunsAesGcm) : hypotheses_of% aes_gcm_new :=
   ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, trivial⟩
 
+theorem aesGcmSealer (h : RunsAesGcm) : hypotheses_of% aes_gcm_sealer :=
+  ⟨h, .AES_128, aead.AES_128_GCM, .inl ⟨rfl, rfl⟩, data, nonce, data, by decide, [data], trivial⟩
+
 theorem gcmNew (h : RunsAesGcm) : hypotheses_of% gcm_key_new :=
   ⟨h, cipher.AES_128, .AES_128, .inl ⟨rfl, rfl⟩, .Full, data, trivial⟩
 
@@ -75,8 +79,8 @@ private theorem extendTag (ct tag : Slice U8) (hlen : ct.length = data.length) (
 theorem aesGcmAppend (h : HwChecks) : hypotheses_of% aes_gcm_seal_append_tag := by
   obtain ⟨k, hk⟩ := keyReady h
   refine ⟨h.1, .AES_128, key, k, hk, nonce, data, by decide, alloc.vec.Vec U8, VecAsMut, VecExtend,
-    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ => True, fun _ => trivial, ?_, trivial⟩
-  intro ct tag _ hlen _
+    buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ _ _ => True, ?_, trivial⟩
+  intro ct tag hlen
   exact extendTag ct tag.to_slice hlen (by simp [Slice.length])
 
 theorem gcmSeal (h : HwChecks) : hypotheses_of% gcm_key_seal := by

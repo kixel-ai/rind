@@ -19,7 +19,7 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
 - `Rind/AssemblyAxiom.lean` requires those relations, and their leakage claims,
   of every AArch64 routine it binds.
 - The `Direct` theorems and `block_direct` cover the VPAES callers, and
-  `VgPlacement`'s `_emitted` theorems all 26 VG registrations.
+  `VgRoutines`' `OnSail` theorems every VG registration.
 - `Bignum.Contract` covers the eight inline bignum blocks, whose arithmetic
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
@@ -67,27 +67,25 @@ BLs. `callsCall` builds such a call from a RindIsa entry, frame and output.
   there until their instructions, PCs and data accesses are proven. This avoids
   trusting silent linker steps or proving every veneer template up front.
 
+The seven `vg*` rules, ChaCha20, ChaCha20-Poly1305, PBKDF2, SHA-512, RSA's
+precomputation, P-256 and P-384, take their calls from `vgCall` in
+`VgCallLayout.lean`, which reads `CallDesc`'s description of the Rust call off the
+machine. VG's state, contracts and `Exec` left the trusted rules and appear only
+in the proofs (`VgCallSail.lean`). `VgWitness.lean` proves an entry state, in the
+image `SailLink.lean` links of the program, its callees and its tables, and a
+readback for every call the rules admit. The rules' bounds did not change: slices
+below 2^63 bytes already leave room for the stack and the tables beside them.
+
 **Remains**
 
-1. Move the `vg*` rules in `Rind/Aarch64/Abi.lean`, the last that read `Exec`,
-   onto Sail runs, a family per PR (preserving `#check_spec_boundary` entry and
-   output satisfiability witnesses per [abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md)
-   and coordinating with `Aapcs64` `CallDesc` in
-   [generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)).
-   They need `CallsRun`'s shape over VG's state, from the `_emitted` theorems.
-   Their callers' `#print axioms` pins then become `#bv_axioms`. The lift also
-   brings `bv_decide` certificates into any witness that reaches the rule.
-   Where the checked theorem does not reach it, prefer a witness that avoids it,
-   as HPKE's `recipient_result` does, or else name the certificates with
-   `#check_witness ... with [...]`, as `ssse3.TableFor.rows` does.
-2. Once no rule reads `Exec`, update the compiled foundation classifier in
-   `admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
-   [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
-   hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
-   [signed foundations](/CONTRIBUTING.md#signed-foundations);
-   Sail leakage claims feed the separate constant-time badge/column in
-   [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
-   Keep the existing marks until then.
+No aarch64 ABI rule reads `Exec` any more. Update the compiled foundation classifier in
+`admin/lean_dependencies.py` (earning `✓` also requires spec grounding from
+[vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
+hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
+[signed foundations](/CONTRIBUTING.md#signed-foundations);
+Sail leakage claims feed the separate constant-time badge/column in
+[replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
+Keep the existing marks until then.
 
 ## Related
 

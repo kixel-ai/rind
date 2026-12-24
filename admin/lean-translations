@@ -83,9 +83,9 @@ while ((${#stack[@]} > 0)); do
     portable_lattice=
     [[ $target != Armv7 || ! ${module#Rind.Armv7.} =~ ^(Entry|KemModel|MlKem.*|MlDsa.*)$ ]] || portable_lattice=1
     # So are its and the MCUs' keys over the bitsliced AES, and the MCUs'
-    # low-level modes under x86_64's cipher API.
+    # compares and low-level modes under x86_64's cipher API.
     if [[ -n $portable_lattice || $module =~ ^Rind\.(Armv7|Mcu)\.AesSchedule ||
-        $module =~ ^Rind\.Mcu\.(Aes(Key|ModesLow|ModesWitnesses)|Gcm(PanicFree|Witnesses))$ ]]; then
+        $module =~ ^Rind\.Mcu\.(Aes(Key|ModesLow|ModesWitnesses)|Gcm(PanicFree|Witnesses)|CtEqual)$ ]]; then
         portable="proofs/Rind/Portable/${module#Rind.*.}"
         portable="${portable//./\/}.lean"
         if hand_written "$portable"; then
@@ -96,8 +96,8 @@ while ((${#stack[@]} > 0)); do
         fi
     fi
     # The portable backend's AES-GCM is armv7's without its assembly tiers.
-    if [[ $module =~ ^Rind\.(Portable|Mcu)\.AesGcm$ ]]; then
-        source=proofs/Rind/Armv7/AesGcm.lean
+    if [[ $module =~ ^Rind\.(Portable|Mcu)\.(AesGcm|GcmBackend)$ ]]; then
+        source=proofs/Rind/Armv7/${BASH_REMATCH[2]}.lean
         if hand_written "$source"; then
             stack+=("Rind.$target.AesKey")
             for dep in $(imports <(sed '/^-- BEGIN armv7$/,/^-- END armv7$/d' "$source")); do

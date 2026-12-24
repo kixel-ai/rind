@@ -1,4 +1,26 @@
 module
+-- `#check_spec_boundary` reads the Sail lift's `bv_decide` certificates in these modules.
+import all ArmPilot.Bignum
+import all ArmPilot.Carry
+import all ArmPilot.Copy
+import all ArmPilot.CopyWords
+import all ArmPilot.Data
+import all ArmPilot.DataWords
+import all ArmPilot.Encode
+import all ArmPilot.Frame
+import all ArmPilot.ImmediateWords
+import all ArmPilot.Lanes
+import all ArmPilot.Link
+import all ArmPilot.Mix
+import all ArmPilot.PairWords
+import all ArmPilot.Permute
+import all ArmPilot.Sha
+import all ArmPilot.Shift
+import all ArmPilot.Simd
+import all ArmPilot.Tables
+import all ArmPilot.TransferWords
+import all ArmPilot.Vector
+import all ArmPilot.VectorWords
 import Rind.Aarch64.Aapcs64Proof
 import Rind.Aarch64.CallBoundary
 import all Rind.Aarch64.Abi
@@ -42,6 +64,7 @@ import all Rind.Aarch64.Sha1NohwRoutine
 import all Rind.Aarch64.Sha1HwRoutine
 import all Rind.Aarch64.Sha1Sail
 import all Rind.Aarch64.Sha1Witness
+import all Rind.Aarch64.VgWitness
 import all Rind.Aarch64.VpaesBlock
 import all Rind.Aarch64.VpaesCt
 import all Rind.Aarch64.VpaesModes
@@ -75,13 +98,13 @@ theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
 #check_spec_boundary rind.aarch64.aapcs64_call.compare
 #check_spec_boundary rind.aarch64.aapcs64_call.mixadd using rind.aarch64.mix.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible
-#check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20
-#check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305
-#check_spec_boundary rind.aarch64.aapcs64_call.vgrsa
-#check_spec_boundary rind.aarch64.aapcs64_call.vgsha512
-#check_spec_boundary rind.aarch64.aapcs64_call.vgpbkdf2
-#check_spec_boundary rind.aarch64.aapcs64_call.vgp256
-#check_spec_boundary rind.aarch64.aapcs64_call.vgp384
+#check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20 using rind.aarch64.VgChaCha20Linked.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305 using rind.aarch64.VgChaCha20Poly1305Linked.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.vgrsa using rind.aarch64.VgRsaLinked.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.vgsha512 using rind.aarch64.VgSha512Linked.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.vgpbkdf2 using rind.aarch64.VgPbkdf2Linked.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.vgp256 using rind.aarch64.VgP256Linked.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.vgp384 using rind.aarch64.VgP384Linked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.gcm8x192.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort

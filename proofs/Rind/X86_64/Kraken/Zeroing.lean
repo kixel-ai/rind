@@ -31,8 +31,8 @@ end Zeroing
 
 theorem zero_bytes (avx : Bool) :
     Grounded {} (Rind.X86_64.Zero.prog avx) Zeroing.Pre Zeroing.Post :=
-  grounded (by cases avx <;> decide +kernel) (by cases avx <;> rfl) rfl (start := Zeroing.start)
-    ⟨rfl, fun _ => rfl, by decide +kernel⟩ (Zeroing.proven avx)
+  grounded (by cases avx <;> decide +kernel) rfl ⟨fun _ h => h, fun _ h => h⟩
+    (start := Zeroing.start) ⟨rfl, by decide +kernel⟩ (leaf (by cases avx <;> rfl)) (Zeroing.proven avx)
 
 /-- info: 'Rind.X86_64.Ground.zero_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

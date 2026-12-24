@@ -79,7 +79,7 @@ private theorem test_at {c : Rind.X86_64.Cond} {code : CondCode} {l : String} {k
 private theorem block_at {items : List Rind.X86_64.Instr} {k : Nat}
     (covered : items.all (fun i => (translate i).isSome) = true)
     (h : ∀ (i : Nat) d, (items.map ast)[i]? = some d → p[k + i]? = some d) :
-    Block { addr := fun _ => 0 } p (addr p k) items (addr p (k + items.length)) := by
+    Ground.Block { addr := fun _ => 0 } p (addr p k) items (addr p (k + items.length)) := by
   induction items generalizing k with
   | nil => intro _ _ _ _ _ _ r; cases r; exact .nil
   | cons i items ih =>
@@ -87,7 +87,7 @@ private theorem block_at {items : List Rind.X86_64.Instr} {k : Nat}
     simp only [List.all_cons, Bool.and_eq_true] at covered
     obtain ⟨j, tr⟩ := Option.isSome_iff_exists.mp covered.1
     have here : p[k]? = some (.instr j.val) := h 0 _ (by simp [ast, tr])
-    have rest : Block { addr := fun _ => 0 } p (addr p (k + 1)) items (addr p (k + 1 + items.length)) :=
+    have rest : Ground.Block { addr := fun _ => 0 } p (addr p (k + 1)) items (addr p (k + 1 + items.length)) :=
       ih covered.2 fun i d hd => by
         rw [show k + 1 + i = k + (i + 1) by omega]
         exact h (i + 1) d (by simpa using hd)
@@ -106,13 +106,13 @@ private def phase_at {n : Nat} {store : VG.X86_64.Instr} {again done : String} {
   have loop := addr_label (h 2 _ rfl)
   have fin := addr_label (h 8 _ rfl)
   have cmp (j : Nat) (hj : p[j]? = some (ast (.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n)))))) :
-      Block { addr := fun _ => 0 } p (addr p j) [.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n)))] (addr p (j + 1)) :=
+      Ground.Block { addr := fun _ => 0 } p (addr p j) [.vg (.alu .cmp .rsi (.imm (BitVec.ofNat 32 n)))] (addr p (j + 1)) :=
     block_at (by simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at covered ⊢; exact covered.1)
       fun i d hd => by
         cases i with
         | zero => simp only [List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at hd; exact hd ▸ hj
         | succ i => simp at hd
-  have step : Block { addr := fun _ => 0 } p (addr p (k + 3)) [.vg store,
+  have step : Ground.Block { addr := fun _ => 0 } p (addr p (k + 3)) [.vg store,
       .vg (.alu .add .rdi (.imm (BitVec.ofNat 32 n))), .vg (.alu .sub .rsi (.imm (BitVec.ofNat 32 n)))]
       (addr p (k + 6)) :=
     block_at (k := k + 3) (by simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at covered ⊢; exact covered.2)
@@ -289,7 +289,7 @@ theorem leaf_wipes {avx : Bool} (held : ∃ k : Nat, ∀ (i : Nat) d, (leaf avx)
   · rw [sp, ← called.ra]
     refine Mem.readW_congr fun i hi => ?_
     simp only [Rind.Zero.wipe, apart i hi, ↓reduceIte]
-  · refine ⟨⟨rfl, ?_, fun r hr => ?_, df, ext⟩, bytes⟩
+  · refine ⟨⟨rfl, ?_, fun r hr => ?_, df⟩, ext, bytes⟩
     · simp only [gpr, gpr_set, ↓reduceIte]
       rw [show z.regs.get64 .rsp = _ from sp]
     · simp only [saved, List.mem_cons, List.not_mem_nil, or_false] at hr

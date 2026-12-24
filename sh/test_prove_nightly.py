@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Test which of prove.yml's jobs each event runs, where they may trust a
-cached verdict, which runs may cancel another's jobs, and that no nightly run
-opens sh/release-proved.sh's gate."""
+"""Test which of prove.yml's jobs each mode and event runs, where they may trust
+a cached verdict, which runs may cancel another's jobs, and that only a run with
+Lean opens sh/release-proved.sh's gate."""
 
 import json
 import os
@@ -13,7 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/prove.yml"
-NIGHTLY, WEEKLY = {"schedule": "23 8 * * *"}, {"schedule": "0 18 * * 0"}
 
 
 def parsed(path):
@@ -41,6 +40,7 @@ def evaluate(expression, context):
         "fromJSON": json.loads,
         "contains": lambda items, item: item in items,
         "startsWith": str.startswith,
+        "hashFiles": lambda path: context.get(f"hashFiles {path}", ""),
     }
     text = "".join(
         python.get(t) or (repr(t[1:-1]) if t[0] == "'" else t if t in functions else f"get({t!r})") for t in tokens
@@ -50,13 +50,14 @@ def evaluate(expression, context):
     return eval(text, {"get": lambda name: context.get(name, ""), **functions})
 
 
-def context(event, ref="refs/heads/main", jobs="", release=False, schedule=""):
+def context(event, ref="refs/heads/main", jobs="", release=False, mode="", runner=""):
     selected = jobs.split()
     return {
-        "github.event_name": event, "github.event.schedule": schedule, "github.ref": ref,
-        "github.repository": "kixel-ai/rind", "github.run_id": 1, "inputs.jobs": jobs,
+        "github.event_name": event, "github.ref": ref, "github.ref_type": "branch",
+        "github.repository": "kixel-ai/rind", "github.run_id": 1,
+        "inputs.jobs": jobs, "inputs.mode": mode, "inputs.runner": runner,
         "needs.select.outputs.jobs": json.dumps(selected) if selected else "",
-        "needs.select.outputs.release": str(release).lower() if event == "push" else "",
+        "needs.select.outputs.release": str(release).lower() if event == "push" and not mode else "",
         "needs.spec-server-build.result": "success",
     }
 
@@ -76,26 +77,35 @@ def step(steps, name):
 
 
 class Jobs(unittest.TestCase):
-    night = context("schedule", **NIGHTLY)
-    week = context("schedule", **WEEKLY)
+    # nightly.yml's and weekly.yml's calls, whose event is their own.
+    night = context("schedule", mode="push")
+    week = context("schedule", mode="full")
+    # A call for a release candidate, on a branch.
+    strict = context("push", "refs/heads/candidate", mode="strict")
     dispatch = context("workflow_dispatch")
     push = context("push")
     release = context("push", release=True)
+    every = (night, week, strict, dispatch, push, release)
 
-    def test_schedules(self):
-        self.assertEqual([s["cron"] for s in PROVE["on"]["schedule"]], [WEEKLY["schedule"], NIGHTLY["schedule"]])
-        # A mistyped copy would run the whole suite each night.
-        text = (ROOT / WORKFLOW).read_text()
-        self.assertEqual(set(re.findall(r"github\.event\.schedule [!=]= '([^']*)'", text)), {NIGHTLY["schedule"]})
+    def test_triggers(self):
+        self.assertEqual(PROVE["on"].keys(), {"workflow_call", "workflow_dispatch", "push"})
+        self.assertTrue(PROVE["on"]["workflow_call"]["inputs"]["mode"]["required"])
 
     def test_jobs(self):
         everything = JOBS.keys() - {"select"}
-        self.assertEqual(ran(self.night), {"lean"})
-        self.assertEqual(ran(self.week), everything)
-        self.assertEqual(ran(self.dispatch), everything)
-        self.assertNotIn("lean", ran(self.push))
-        self.assertEqual(ran(self.release) - ran(self.push), {"lean"})
+        cached = {j for j in JOBS if j.startswith("hol-light-")} | {"bytes", "keys", "cosim"}
+        self.assertEqual(ran(self.night), cached | {"lean"})
+        for ctx in (self.week, self.strict, self.dispatch):
+            self.assertEqual(ran(ctx), everything)
+        self.assertEqual(ran(self.push), cached | {"select"})
+        self.assertEqual(ran(self.release), cached | {"select", "lean"})
         self.assertEqual(ran(context("workflow_dispatch", "refs/heads/x", "lean cosim")), {"select", "lean", "cosim"})
+
+    def test_every_job_checks_out_the_callers_commit(self):
+        for job, spec in JOBS.items():
+            for s in spec["steps"]:
+                if job != "select" and s.get("uses", "").startswith("actions/checkout@"):
+                    self.assertEqual(s["with"]["ref"], "${{ inputs.ref }}", job)
 
     def test_only_ordinary_pushes_replace_each_other(self):
         later = {**self.push, "github.run_id": 2}
@@ -103,7 +113,7 @@ class Jobs(unittest.TestCase):
         self.assertEqual(groups(self.push).keys(), ran(self.push) - {"select"})
         self.assertEqual(len(set(groups(self.push).values())), len(groups(self.push)))
         unknown = {**self.push, "needs.select.outputs.release": ""}
-        others = (self.night, self.week, self.dispatch, self.release, unknown)
+        others = (self.night, self.week, self.strict, self.dispatch, self.release, unknown)
         for ctx in others:
             for other in (*others, self.push):
                 self.assertFalse(set(groups(ctx).values()) & set(groups({**other, "github.run_id": 2}).values()))
@@ -114,6 +124,20 @@ class Jobs(unittest.TestCase):
         hol = {j for j in JOBS if j.startswith("hol-light-")}
         self.assertEqual(ran({**self.push, "needs.keys.result": "failure"}) & hol, hol)
         self.assertEqual(ran({**self.push, "needs.keys.result": "cancelled"}) & hol, set())
+
+    def test_keys_match_their_jobs_runners(self):
+        # `admin/prove key` hashes the dev shell, which differs by architecture.
+        hol = {j for j in JOBS if j.startswith("hol-light-")}
+        fork = {**self.push, "github.repository": "o/r"}
+        branch = context("workflow_dispatch", "refs/heads/x")
+        for ctx, runner in [
+            (self.push, ["self-hosted", "public-async-arm64"]), (self.week, ["self-hosted", "public-async-arm64"]),
+            (branch, "ubuntu-24.04"), (fork, "ubuntu-24.04"), (self.strict, "ubuntu-24.04"),
+            ({**self.strict, "inputs.runner": "async"}, ["self-hosted", "public-async-arm64"]),
+            ({**self.week, "inputs.runner": "hosted"}, "ubuntu-24.04"),
+        ]:
+            for job in {"keys", "bytes"} | hol:
+                self.assertEqual(evaluate(JOBS[job]["runs-on"], ctx), runner, job)
 
     def test_release_output(self):
         run = next(s for s in JOBS["select"]["steps"] if s.get("id") == "release")["run"]
@@ -132,27 +156,59 @@ class Jobs(unittest.TestCase):
                 output = (root / "output").read_text() if (root / "output").exists() else ""
                 self.assertEqual((result.returncode == 0, output), (expected is not None, expected or ""), result.stderr)
 
-    def test_name(self):
-        name = JOBS["lean"]["name"]
-        self.assertEqual(evaluate(name, self.night), "lean (nightly)")
-        for ctx in (self.week, self.dispatch, self.release):
-            self.assertEqual(evaluate(name, ctx), "lean")
-
     def test_cached_verdicts(self):
-        key = step(JOBS["lean"]["steps"], "Key")["if"]
+        lookups = {
+            "lean": step(JOBS["lean"]["steps"], "Key"), "cosim": step(JOBS["cosim"]["steps"], "Key"),
+            "hol-light": step(JOBS["keys"]["steps"], "Keys"), "bytes": step(JOBS["bytes"]["steps"], "Restore bytes result"),
+        }
+        restore = {
+            check: next(s for s in JOBS[job]["steps"] if s.get("uses") == "./.github/actions/prove")["with"]["restore"]
+            for check, job in {"lean": "lean", "hol-light x86_64": "hol-light-x86_64"}.items()
+        }
+        statements = step(JOBS["bytes"]["steps"], "Restore the HOL Light statements")
+        branch = context("workflow_dispatch", "refs/heads/x")
         for ctx, looks_up, restores in [
-            (self.night, True, False), (self.release, True, True),
-            (self.week, False, False), (self.dispatch, False, False),
+            (self.night, True, True), (self.push, True, True), (self.release, True, True), (self.strict, True, False),
+            (self.week, False, False), (self.dispatch, False, False), (branch, False, False),
         ]:
-            inputs = {**ctx, "inputs.check": "lean", "inputs.key": "lean-key" if evaluate(key, ctx) else ""}
-            self.assertEqual(bool(evaluate(step(ACTION, "Look up")["if"], inputs)), looks_up, ctx)
-            inputs |= {"steps.cache.outcome": "success" if looks_up else "skipped"}
-            self.assertEqual(bool(evaluate(step(ACTION, "Prefix")["if"], inputs)), restores, ctx)
-            # A verdict for exactly this key is the only thing that skips the check.
-            self.assertTrue(evaluate(step(ACTION, "Check")["if"], inputs))
-            self.assertFalse(evaluate(step(ACTION, "Check")["if"], {**inputs, "steps.cache.outputs.cache-hit": "true"}))
+            for check, lookup in lookups.items():
+                self.assertEqual(bool(evaluate(lookup["if"], {**ctx, "steps.key.outputs.key": "k"})), looks_up, (check, ctx))
+            # A branch's dispatch may reuse main's statements, whose keys pin their inputs.
+            self.assertEqual(bool(evaluate(statements["if"], ctx)), restores or ctx is branch, ctx)
+            for check, expression in restore.items():
+                inputs = {**ctx, "inputs.check": check, "inputs.key": "key" if looks_up else "",
+                          "inputs.restore": str(bool(evaluate(expression, ctx))).lower()}
+                self.assertEqual(bool(evaluate(step(ACTION, "Look up")["if"], inputs)), looks_up, ctx)
+                inputs |= {"steps.cache.outcome": "success" if looks_up else "skipped"}
+                self.assertEqual(bool(evaluate(step(ACTION, "Prefix")["if"], inputs)), restores, (check, ctx))
+                # A verdict for exactly this key is the only thing that skips the check.
+                self.assertTrue(evaluate(step(ACTION, "Check")["if"], inputs))
+                self.assertFalse(evaluate(step(ACTION, "Check")["if"], {**inputs, "steps.cache.outputs.cache-hit": "true"}))
         lookup = step(ACTION, "Look up")["with"]
         self.assertEqual((lookup["key"], lookup.get("restore-keys")), ("${{ inputs.key }}", None))
+
+    def test_main_uploads_every_lean_summary(self):
+        steps = JOBS["lean"]["steps"]
+        names = [s.get("name") or s.get("uses", "").split("@")[0] for s in steps]
+        clear, check, upload = map(names.index, (
+            "Clear the previous Lean summary", "./.github/actions/prove", "actions/upload-artifact"))
+        self.assertTrue(clear < check < upload)
+        condition, inputs = steps[upload]["if"], steps[upload]["with"]
+        # Without a status function, a replay that found a different verdict would skip it.
+        self.assertIn("!cancelled()", condition)
+        self.assertEqual(inputs["name"], "lean-proofs")
+        written = f"hashFiles {inputs['path']}"
+        for ctx in self.every:
+            main = ctx["github.ref"] == "refs/heads/main"
+            self.assertEqual(bool(evaluate(condition, {**ctx, written: "a"})), main)
+            self.assertFalse(evaluate(condition, ctx))
+
+    def test_only_main_saves(self):
+        save = step(JOBS["bytes"]["steps"], "Save bytes result")["if"]
+        for ctx in self.every:
+            main = ctx["github.ref"] == "refs/heads/main"
+            self.assertEqual(bool(evaluate(save, {**ctx, "steps.key.outputs.key": "k"})), main)
+            self.assertEqual(bool(evaluate(step(ACTION, "Passed")["if"], ctx)), main)
 
 
 # A commit's pull requests, for `select`'s step: `plz` landed a release PR, and
@@ -170,7 +226,7 @@ filter=${*: -1}
 case $2 in
 */pulls) echo '[{"head":{"ref":"release-plz-1"}}]' ;;
 */runs/*) echo "$FAKE_JOBS" ;;
-*/runs?*) echo '{"workflow_runs":[{"id":1,"event":"schedule","status":"completed","conclusion":"success","html_url":"run"}]}' ;;
+*/workflows/prove.yml/runs?*) echo '{"workflow_runs":[{"id":1,"event":"push","status":"completed","conclusion":"success","html_url":"run"}]}' ;;
 esac | jq -r "$filter"
 """
 
@@ -193,10 +249,9 @@ class Gate(unittest.TestCase):
             self.assertIn("passed" if result.returncode == 0 else "did not pass with lean", result.stderr)
             return result.returncode == 0
 
-    def test_only_a_run_of_everything_counts(self):
-        self.assertFalse(self.passes(evaluate(JOBS["lean"]["name"], Jobs.night)))
+    def test_only_a_run_with_lean_counts(self):
         self.assertFalse(self.passes("bytes", "cosim"))
-        self.assertTrue(self.passes("bytes", evaluate(JOBS["lean"]["name"], Jobs.release)))
+        self.assertTrue(self.passes("bytes", "lean"))
 
 
 if __name__ == "__main__":

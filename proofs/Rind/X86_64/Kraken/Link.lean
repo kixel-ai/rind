@@ -1,17 +1,20 @@
 module
-public import Rind.X86_64.Kraken.Places
+public import Rind.X86_64.Kraken.Unknowns
 
 /-!
 # Binding a routine to the text the linker places
 
 A `Text` is a routine's machine code as pieces: its own instructions, and the
-branches, fixed jumps and padding its layout adds. `Site.program` is that
-text at one start address, with each RIP-relative displacement the one the
-linker writes for the addresses it chose. Nothing about a site is checked
-but what a linker must ensure: each operand is within a 32-bit displacement,
-and each static is aligned.
+branches, fixed jumps and padding its layout adds. `Text.link` is that text
+at one start address, with each displacement the one the linker writes for
+the addresses it chose.
 
-`Text.walk` follows the source through the text. It is one pass over closed
+A `Site` is any program that holds the routine's text and, wherever the
+linker put them, the text and return of each function it calls. Nothing about
+it is checked but what a linker must ensure: each operand is within a 32-bit
+displacement, each static is aligned, and each call goes to its function.
+
+`walk` follows the source through the texts. It is one pass over closed
 data, which the kernel evaluates, and `walk_sound` turns it into `Places` at
 every site.
 -/
@@ -26,10 +29,11 @@ inductive Piece
   | jmp (to : String) (size : Nat)
   | nop (size : Nat)
   | label (name : String)
+  | call (name : String) (size : Nat)
   deriving Repr
 
 def Piece.size : Piece → Nat
-  | .instr _ n | .jcc _ _ n | .jmp _ n | .nop n => max 1 n
+  | .instr _ n | .jcc _ _ n | .jmp _ n | .nop n | .call _ n => max 1 n
   | .label _ => 0
 
 def Piece.is (name : String) : Piece → Bool
@@ -41,12 +45,8 @@ abbrev Text := List Piece
 /-- The bytes before the piece `n`. -/
 def Text.offset (T : Text) (n : Nat) : Nat := ((T.take n).map Piece.size).sum
 
-def Text.labels (T : Text) : List String := T.filterMap fun
-  | .label n => some n
-  | _ => none
-
-/-- The text fits in the address space and no label repeats. -/
-def Text.sound (T : Text) : Bool := decide (T.offset T.length < 2 ^ 64) && decide T.labels.Nodup
+/-- The functions a routine calls, by the names its calls give them. -/
+abbrev Library := List (String × Text)
 
 variable (L : Linkage)
 
@@ -199,22 +199,44 @@ def Piece.directive (start : Int64) (n : Nat) : Piece → Directive
       (T.pc start (((T.find to).map Prod.fst).getD 0) - T.pc start (n + 1))))))
   | .nop size => .instr (.regular .W64 .W64 (.nop size))
   | .label name => .label name
+  | .call name _ => .instr (.regular .W64 .W64 (.call (.rel (.int64
+      (.ofBitVec (L.addr name) - T.pc start (n + 1))))))
 
-/-- The Kraken program that the text linked at `start` is. -/
+/-- The Kraken directives that the text linked at `start` is. -/
 def Text.link (start : Int64) : Program := T.mapIdx fun n p => p.directive L T start n
 
-/-- Where the linker put a text and the names it uses. Every RIP-relative
+/-- What the linker ensures of a text it starts at `start`: every RIP-relative
 operand is within a 32-bit displacement, and every static loaded aligned is
 aligned. -/
-structure Site (N : Needs) (T : Text) where
-  start : Int64
+structure Linkable (start : Int64) : Prop where
+  near : ∀ {n i size}, T[n]? = some (.instr i size) → ∀ a, target L i = some a →
+    -2 ^ 31 ≤ (a - (T.pc start (n + 1)).toBitVec).toInt ∧ (a - (T.pc start (n + 1)).toBitVec).toInt < 2 ^ 31
+  aligned : ∀ {i size}, .instr i size ∈ T → ∀ a, target L i = some a → a.toNat % alignment i = 0
+
+/-- The linked program holds the text from its directive `k` on. -/
+structure Sits (prog : Program) [Kraken.WellFormedLayout prog] (k : Nat) : Prop where
+  here : ∀ {n p}, T[n]? = some p → prog[k + n]? = some (p.directive L T (span prog k).lower n)
+  size : ∀ {n p}, T[n]? = some p → Kraken.Layout.size (p := prog) (k + n) = p.size
+  linkable : Linkable L T (span prog k).lower
+
+/-- The linked program holds a text from its directive `k` on, and a return
+after it. -/
+structure Whole (prog : Program) [Kraken.WellFormedLayout prog] (k : Nat) : Prop extends Sits L T prog k where
+  ret : prog[k + T.length]? = some (.instr (.regular .W64 .W64 .ret))
+
+/-- The linked program holds a whole function at the address of its name. -/
+def Function (prog : Program) [Kraken.WellFormedLayout prog] (f : String × Text) : Prop :=
+  ∃ k, Whole L f.2 prog k ∧ (span prog k).lower.toBitVec = L.addr f.1
+
+/-- Where the linker put a text, the functions it calls and the names it uses,
+in a program that may hold anything else. -/
+structure Site (N : Needs) (lib : Library) (T : Text) where
+  program : Program
+  layout : Kraken.WellFormedLayout program
   addr : String → VG.Addr
-  sound : T.sound = true
-  near : ∀ n i size, T[n]? = some (.instr i size) → ∀ a, target { N with addr } i = some a →
-    -2 ^ 31 ≤ (a - (T.pc start (n + 1)).toBitVec).toInt ∧
-      (a - (T.pc start (n + 1)).toBitVec).toInt < 2 ^ 31
-  aligned : ∀ i size, .instr i size ∈ T → ∀ a, target { N with addr } i = some a →
-    a.toNat % alignment i = 0
+  index : Nat
+  sits : Sits { N with addr } T program index
+  library : ∀ f ∈ lib, Function { N with addr } program f
 
 variable {N : Needs} {T}
 
@@ -226,138 +248,88 @@ theorem disp32 {x : BitVec 64} (lo : -2 ^ 31 ≤ x.toInt) (hi : x.toInt < 2 ^ 31
   rw [Int.bmod_def] at this ⊢
   split at this <;> split <;> omega
 
-namespace Site
-variable (S : Site N T)
+namespace Sits
+variable {L : Linkage} {prog : Program} [Kraken.WellFormedLayout prog] {k : Nat} (S : Sits L T prog k)
 
-abbrev linkage : Linkage := { N with addr := S.addr }
-abbrev program : Program := T.link S.linkage S.start
-abbrev pc (n : Nat) : Int64 := T.pc S.start n
+/-- The address of the piece `n`. -/
+abbrev pc (_ : Sits L T prog k) (n : Nat) : Int64 := T.pc (span prog k).lower n
 
-theorem getElem? (n : Nat) : S.program[n]? = T[n]?.map fun p => p.directive S.linkage T S.start n :=
-  List.getElem?_mapIdx
+include S
 
-/-- A label takes no bytes and every other piece at least one. -/
-@[instance_reducible] def layout : Kraken.Layout S.program where
-  start := S.start
-  instrSize n := max 1 (((T[n]?).map Piece.size).getD 1)
-  instrSize_pos _ := by omega
+theorem lower {n : Nat} (h : n ≤ T.length) : (span prog (k + n)).lower = S.pc n := by
+  induction n with
+  | zero => simp [Text.pc, Text.offset]
+  | succ n ih =>
+    have here : T[n]? = some T[n] := List.getElem?_eq_getElem h
+    have ih := ih (Nat.le_of_succ_le h)
+    have next : prog.toExecutable.program[k + n]? =
+        some ⟨T[n].directive L T (span prog k).lower n, Kraken.Layout.size (p := prog) (k + n)⟩ := by
+      simp only [Kraken.Layout.apply, List.getElem?_mapIdx, S.here here, Option.map_some]
+    simp only [span] at ih ⊢
+    rw [← Nat.add_assoc, Kraken.Executable.addrOf_succ _ next, ih, S.size here]
+    simp only [Text.pc, Text.offset, List.take_add_one, here, Option.toList_some, List.map_append,
+      List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+    rw [Int64.ofNat_add, Int64.add_assoc]
 
-theorem size_eq (n : Nat) : S.layout.size n = ((T[n]?).map Piece.size).getD 0 := by
-  have placed : S.layout.instrSize n = max 1 (((T[n]?).map Piece.size).getD 1) := rfl
-  simp only [Kraken.Layout.size, S.getElem?]
-  cases h : T[n]? with
-  | none => rfl
-  | some p =>
-    rw [h] at placed
-    have datum (size : Nat) : (Array.replicate (max 1 size) (0xCC : UInt8)).size = max 1 size :=
-      Array.size_replicate
-    have fixed (size : Nat) (hp : p.size = max 1 size) : S.layout.instrSize n = max 1 size := by
-      rw [placed, Option.map_some, Option.getD_some, hp]
-      exact Nat.max_eq_right (Nat.le_max_left 1 size)
-    cases p <;> simp only [Option.map_some, Option.getD_some, Piece.directive]
-    case instr i size =>
-      cases form (T.disp S.linkage S.start n i) i
-      · exact datum size
-      · exact fixed size rfl
-    case jcc c to size =>
-      cases cc c
-      · exact datum size
-      · exact fixed size rfl
-    case label => rfl
-    all_goals exact fixed _ rfl
+theorem first : S.pc 0 = (span prog k).lower := by simp [pc, Text.pc, Text.offset]
 
-theorem sizes (n : Nat) :
-    ((S.layout.apply S.program).program.take n).map (·.size) = (T.take n).map Piece.size := by
-  apply List.ext_getElem?
-  intro i
-  simp only [Kraken.Layout.apply, List.getElem?_map, List.getElem?_take, List.getElem?_mapIdx]
-  split
-  · rw [S.getElem?, Option.map_map, Option.map_map]
-    simp only [Function.comp_def, S.size_eq]
-    cases T[i]? <;> rfl
-  · rfl
+theorem at_ {n : Nat} {p : Piece} (h : T[n]? = some p) :
+    (span prog (k + n)).lower = S.pc n ∧
+      (span prog (k + n)).upper = S.pc (n + 1) :=
+  have ⟨lt, _⟩ := List.getElem?_eq_some_iff.mp h
+  ⟨S.lower (Nat.le_of_lt lt), S.lower (n := n + 1) lt⟩
 
-theorem before (n : Nat) : (S.layout.apply S.program).sizeBefore n = T.offset n := by
-  rw [Kraken.Executable.sizeBefore, S.sizes]; rfl
+omit S in
+private theorem findLabel {prog : Program} (unique : (Kraken.Program.labels prog).Nodup) {n : Nat} {to : String}
+    (h : prog[n]? = some (.label to)) : prog.findIdx? (·.isLabel to) = some n := by
+  induction prog generalizing n with
+  | nil => cases h
+  | cons d prog ih =>
+    rw [List.findIdx?_cons]
+    cases n with
+    | zero => cases h; rw [ite_eq_left (by simp)]
+    | succ n =>
+      have mem : to ∈ Kraken.Program.labels prog :=
+        List.mem_filterMap.mpr ⟨_, List.mem_of_getElem? h, rfl⟩
+      have ⟨other, unique⟩ : ¬ d.isLabel to = true ∧ (Kraken.Program.labels prog).Nodup := by
+        cases d with
+        | label l =>
+          have both := List.nodup_cons.mp (show (l :: Kraken.Program.labels prog).Nodup from unique)
+          exact ⟨fun h => both.1 (by cases Kraken.Directive.isLabel_iff.mp h; exact mem), both.2⟩
+        | _ => exact ⟨by simp, unique⟩
+      rw [ite_eq_right other, ih unique h]; rfl
 
-theorem labels_eq : Kraken.Program.labels S.program = T.labels := by
-  have key (T' : Text) (n : Nat) :
-      Kraken.Program.labels (T'.mapIdx fun i p => p.directive S.linkage T S.start (i + n)) = Text.labels T' := by
-    induction T' generalizing n with
-    | nil => rfl
-    | cons p T' ih =>
-      have ih := ih (n + 1)
-      simp only [Kraken.Program.labels, Text.labels, List.mapIdx_cons, List.filterMap_cons,
-        Nat.zero_add, Nat.add_assoc, Nat.add_comm 1 n] at ih ⊢
-      rw [ih]
-      cases p <;> simp only [Piece.directive]
-      case instr i _ => cases form (T.disp S.linkage S.start n i) i <;> rfl
-      case jcc c _ _ => cases cc c <;> rfl
-  exact key T 0
-
-instance : Kraken.WellFormedLayout S.program where
-  toLayout := S.layout
-  no_overflow := by
-    have sound := S.sound
-    simp only [Text.sound, Bool.and_eq_true, decide_eq_true_eq] at sound
-    rw [← Kraken.Program.map_size_toExecutable_eq (l := S.layout)]
-    have all := S.sizes S.program.length
-    have len : S.program.length = T.length := List.length_mapIdx
-    rw [List.take_of_length_le (by simp [Kraken.Layout.apply])] at all
-    change (((S.layout.apply S.program).program.map (·.size)).sum < 2 ^ 64)
-    rw [all, len]
-    exact sound.1
-  unique_labels := by
-    have sound := S.sound
-    simp only [Text.sound, Bool.and_eq_true, decide_eq_true_eq] at sound
-    rw [S.labels_eq]; exact sound.2
-
-theorem lower (n : Nat) : (span S.program n).lower = S.pc n := by
-  simp only [span, Kraken.Executable.addrOf]
-  rw [show S.program.toExecutable = S.layout.apply S.program from rfl, S.before]; rfl
-
-theorem upper (n : Nat) : (span S.program n).upper = S.pc (n + 1) := S.lower (n + 1)
-
-theorem label {to : String} {k : Nat} (h : T.findIdx? (·.is to) = some k) :
-    S.program.toExecutable.labels.label? to = some (S.pc k) := by
-  rw [Kraken.label?_eq_some_addrOf (p := S.program) (k := k), ← S.lower]; · rfl
-  rw [← h]
-  have key (T' : Text) (n : Nat) :
-      (T'.mapIdx fun i p => p.directive S.linkage T S.start (i + n)).findIdx? (·.isLabel to) =
-        T'.findIdx? (·.is to) := by
-    induction T' generalizing n with
-    | nil => rfl
-    | cons p T' ih =>
-      have ih := ih (n + 1)
-      simp only [List.mapIdx_cons, List.findIdx?_cons, Nat.zero_add, Nat.add_assoc,
-        Nat.add_comm 1 n] at ih ⊢
-      rw [ih]
-      have same : (p.directive S.linkage T S.start n).isLabel to = p.is to := by
-        cases p <;> simp only [Piece.directive]
-        case instr i _ => cases form (T.disp S.linkage S.start n i) i <;> rfl
-        case jcc c _ _ => cases cc c <;> rfl
-        all_goals rfl
-      rw [same]
-  exact key T 0
+theorem label {to : String} {n : Nat} (h : T.findIdx? (·.is to) = some n) :
+    prog.toExecutable.labels.label? to = some (S.pc n) := by
+  obtain ⟨lt, is, _⟩ := List.findIdx?_eq_some_iff_getElem.mp h
+  have here : T[n]? = some (.label to) := by
+    rw [List.getElem?_eq_getElem lt]
+    unfold Piece.is at is
+    split at is
+    · rename_i eq; rw [eq, eq_of_beq is]
+    · cases is
+  rw [Kraken.label?_eq_some_addrOf (findLabel Kraken.WellFormedLayout.unique_labels (S.here here)), ← (S.at_ here).1]
+  rfl
 
 theorem step {n size : Nat} {i : Instr} {base : DataMem} {s t : State}
-    (here : T[n]? = some (.instr i size)) (ok : placeable N i = true) (h : S.linkage.Holds base s)
+    (here : T[n]? = some (.instr i size)) (ok : placeable L.toNeeds i = true) (h : L.Holds base s)
     (e : exec i s = some t) (kept : isa.writesSp i = true → Kept s t) :
-    Path base S.program (S.pc n) s (S.linkage.expose i (leaks i s)) (S.pc (n + 1)) t := by
-  letI := S.program.toExecutable.labels
-  obtain ⟨j, hj, placed⟩ := form_placed (L := S.linkage) ok (T.disp S.linkage S.start n i)
-  have atPC : S.program[n]? = some (.instr j) := by
-    rw [S.getElem?, here]
-    simp only [Option.map_some, Piece.directive, hj]
-  have reaches : Reaches S.linkage (span S.program n) (T.disp S.linkage S.start n i) i := by
-    refine ⟨fun a ha => ?_, S.aligned i size (List.mem_of_getElem? here)⟩
-    obtain ⟨lo, hi⟩ := S.near n i size here a ha
-    simp only [Linked, S.upper, Text.disp, ha]
+    Path base prog (S.pc n) s (L.expose i (leaks i s))
+      (S.pc (n + 1)) t := by
+  letI := prog.toExecutable.labels
+  obtain ⟨j, hj, placed⟩ := form_placed ok (T.disp L (span prog k).lower n i)
+  have atPC := S.here here
+  simp only [Piece.directive, hj] at atPC
+  obtain ⟨lower, upper⟩ := S.at_ here
+  have reaches : Reaches L (span prog (k + n)) (T.disp L (span prog k).lower n i) i := by
+    refine ⟨fun a ha => ?_, S.linkable.aligned (List.mem_of_getElem? here)⟩
+    obtain ⟨lo, hi⟩ := S.linkable.near here a ha
+    simp only [Linked, upper, Text.disp, ha]
     rw [disp32 lo hi, BitVec.add_comm, BitVec.sub_add_cancel]
-  rw [← S.lower, ← S.upper]
+  rw [← lower, ← upper]
   exact .one atPC ((placed _ reaches).edge h e kept)
 
-end Site
+end Sits
 
 /-! ## The checker -/
 
@@ -408,16 +380,26 @@ def walkBlock (N : Needs) (T : Text) : List Instr → Cursor → Option Cursor
       | (n, .instr i' _ :: r) => if i' = i ∧ placeable N i = true then walkBlock N T is (n + 1, r) else none
       | _ => none
 
+/-- Whether a walk stops at the end of its text, where the return goes. -/
+def ends (T : Text) (q : Option Cursor) : Bool := q.any (·.1 == T.length)
+
 /-- Follow the source through the text from a cursor to the first piece after
-it. Arms must meet and a loop must come back to its start. -/
-def walk (N : Needs) (T : Text) : VG.Prog observed → Cursor → Option Cursor
-  | .block is, p => walkBlock N T is p
-  | .seq x y, p => (walk N T x p).bind (walk N T y)
-  | .ite c x y, p => (branch T c p).bind fun q => (walk N T x q.2.1).bind fun a =>
-    (walk N T y q.2.2).bind fun b => if a.1 = b.1 then some a else none
-  | .loop x c, p => (walk N T x (glide T fuel p)).bind fun m => (branch T c m).bind fun q =>
+it. Arms must meet, a loop must come back to its start, and a call must go to
+a function whose own text runs the body the source gives it. -/
+def walk (N : Needs) (lib : Library) : VG.Prog observed → Text → Cursor → Option Cursor
+  | .block is, T, p => walkBlock N T is p
+  | .seq x y, T, p => (walk N lib x T p).bind (walk N lib y T)
+  | .ite c x y, T, p => (branch T c p).bind fun q => (walk N lib x T q.2.1).bind fun a =>
+    (walk N lib y T q.2.2).bind fun b => if a.1 = b.1 then some a else none
+  | .loop x c, T, p => (walk N lib x T (glide T fuel p)).bind fun m => (branch T c m).bind fun q =>
     if (glide T fuel q.2.1).1 = (glide T fuel p).1 then some (glide T fuel q.2.2) else none
-  | _, _ => none
+  | .call name x, T, p => match glide T fuel p with
+    | (n, .call name' _ :: r) =>
+      if name' = name ∧ N.stack = true then (lib.lookup name).bind fun F =>
+        if ends F (walk N lib x F (0, F)) then some (glide T fuel (n + 1, r)) else none
+      else none
+    | _ => none
+  | _, _, _ => none
 
 theorem negate_eval {c c' : Cond} (h : negate c = some c') {s : Cpu} {b : Bool}
     (e : eval c s = some b) : eval c' s = some (!b) := by
@@ -437,7 +419,7 @@ theorem negate_eval {c c' : Cond} (h : negate c = some c') {s : Cpu} {b : Bool}
       | (obtain ⟨z, hz, rfl⟩ := hxy; simp only [eval, hx, hy, hz]; cases x <;> cases y <;> cases z <;> rfl)
 
 section Sound
-variable (S : Site N T)
+variable {L : Linkage} {prog : Program} [Kraken.WellFormedLayout prog] {k : Nat}
 
 /-- A cursor's rest is the text from its index. -/
 def Cursor.on (T : Text) (p : Cursor) : Prop := p.2 = T.drop p.1
@@ -455,16 +437,19 @@ theorem Text.find_on {to : String} {q : Cursor} (h : T.find to = some q) :
   obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.mp h
   exact ⟨rfl, hk⟩
 
-theorem Glide.refl {a : Int64} : Glide S.program a a := fun _ _ => .nil
+theorem Glide.refl {a : Int64} : Glide prog a a := fun _ _ => .nil
 
-theorem Glide.trans {a b c : Int64} (x : Glide S.program a b) (y : Glide S.program b c) :
-    Glide S.program a c := fun base s => .seq (x base s) (y base s)
+theorem Glide.trans {a b c : Int64} (x : Glide prog a b) (y : Glide prog b c) : Glide prog a c :=
+  fun base s => .seq (x base s) (y base s)
+
+variable (S : Sits L T prog k)
+include S
 
 theorem glide_sound (f : Nat) : ∀ p, Cursor.on T p →
-    Cursor.on T (glide T f p) ∧ Glide S.program (S.pc p.1) (S.pc (glide T f p).1) := by
-  letI := S.program.toExecutable.labels
+    Cursor.on T (glide T f p) ∧ Glide prog (S.pc p.1) (S.pc (glide T f p).1) := by
+  letI := prog.toExecutable.labels
   induction f with
-  | zero => exact fun p h => ⟨h, .refl S⟩
+  | zero => exact fun p h => ⟨h, .refl⟩
   | succ f ih =>
     rintro ⟨n, ps⟩ h
     unfold glide
@@ -474,40 +459,39 @@ theorem glide_sound (f : Nat) : ∀ p, Cursor.on T p →
       obtain ⟨on, path⟩ := ih _ rest
       refine ⟨on, ?_⟩
       have same : S.pc (n + 1) = S.pc n := by
-        simp only [Site.pc, Text.pc, Text.offset, List.take_add_one, here, Option.toList_some,
+        simp only [Text.pc, Text.offset, List.take_add_one, here, Option.toList_some,
           List.map_append, List.sum_append, List.map_cons, List.map_nil, Piece.size,
           List.sum_cons, List.sum_nil, Nat.add_zero]
       exact same ▸ path
     · rename_i size _ eq; cases eq
       obtain ⟨here, rest⟩ := h.head
       obtain ⟨on, path⟩ := ih _ rest
-      refine ⟨on, .trans S (fun base s => ?_) path⟩
-      have atPC : S.program[n]? = some (.instr (.regular .W64 .W64 (.nop size))) := by
-        rw [S.getElem?, here]; rfl
+      refine ⟨on, .trans (fun base s => ?_) path⟩
+      obtain ⟨lower, upper⟩ := S.at_ here
       dsimp only
-      rw [← S.lower, ← S.upper]
-      exact .one atPC (.nop s size)
+      rw [← lower, ← upper]
+      exact .one (S.here here) (.nop s size)
     · rename_i to size _ eq; cases eq
       split
       · rename_i q found
         obtain ⟨here, _⟩ := h.head
-        obtain ⟨on, k⟩ := Text.find_on found
+        obtain ⟨on, _⟩ := Text.find_on found
         obtain ⟨on, path⟩ := ih _ on
-        refine ⟨on, .trans S (fun base s => ?_) path⟩
-        have atPC := S.getElem? n
-        rw [here] at atPC
-        simp only [Option.map_some, Piece.directive, found, Option.getD_some] at atPC
+        refine ⟨on, .trans (fun base s => ?_) path⟩
+        have atPC := S.here here
+        simp only [Piece.directive, found, Option.map_some, Option.getD_some] at atPC
         have jump := Path.one (base := base) atPC (.jump s _)
-        rw [S.lower, S.upper] at jump
-        rwa [show S.pc (n + 1) + (T.pc S.start q.1 - T.pc S.start (n + 1)) = S.pc q.1 by
+        obtain ⟨lower, upper⟩ := S.at_ here
+        rw [lower, upper] at jump
+        rwa [show S.pc (n + 1) + (S.pc q.1 - S.pc (n + 1)) = S.pc q.1 by
           rw [Int64.add_comm]; exact Int64.sub_add_cancel _ _] at jump
-      · exact ⟨h, .refl S⟩
-    · exact ⟨h, .refl S⟩
+      · exact ⟨h, .refl⟩
+    · exact ⟨h, .refl⟩
 
 theorem branch_sound {c : Cond} {p : Cursor} (h : Cursor.on T p) {flip yes no}
     (ok : branch T c p = some (flip, yes, no)) :
-    Cursor.on T yes ∧ Cursor.on T no ∧ Test S.program c flip (S.pc p.1) (S.pc yes.1) (S.pc no.1) := by
-  letI := S.program.toExecutable.labels
+    Cursor.on T yes ∧ Cursor.on T no ∧ Test prog c flip (S.pc p.1) (S.pc yes.1) (S.pc no.1) := by
+  letI := prog.toExecutable.labels
   obtain ⟨on, path⟩ := glide_sound S fuel p h
   unfold branch at ok
   split at ok <;> try contradiction
@@ -519,12 +503,13 @@ theorem branch_sound {c : Cond} {p : Cursor} (h : Cursor.on T p) {flip yes no}
   obtain ⟨code, hc⟩ := Option.isSome_iff_exists.mp coded
   obtain ⟨q, found, ok⟩ := Option.bind_eq_some_iff.mp ok
   obtain ⟨onq, k⟩ := Text.find_on found
-  have atPC : S.program[n]? = some (.instr (.regular .W64 .W64 (.jcc code to))) := by
-    rw [S.getElem?, here]; simp only [Option.map_some, Piece.directive, hc]
+  have atPC := S.here here
+  simp only [Piece.directive, hc] at atPC
   have go (base : DataMem) (s : State) (bit : Bool) (e : eval c' s.vg = some bit) :
-      Path base S.program (S.pc p.1) s [.branch bit] (if bit then S.pc q.1 else S.pc (n + 1)) s := by
+      Path base prog (S.pc p.1) s [.branch bit] (if bit then S.pc q.1 else S.pc (n + 1)) s := by
     have one := Path.one (base := base) atPC (.branch hc (S.label k) e)
-    rw [S.lower, S.upper] at one
+    obtain ⟨lower, upper⟩ := S.at_ here
+    rw [lower, upper] at one
     exact .seq (path base s) one
   split at ok
   · rename_i same
@@ -537,8 +522,7 @@ theorem branch_sound {c : Cond} {p : Cursor} (h : Cursor.on T p) {flip yes no}
   cases bit <;> simpa using this
 
 theorem walkBlock_sound : ∀ (is : List Instr) (p : Cursor), Cursor.on T p → ∀ {q},
-    walkBlock N T is p = some q →
-    Cursor.on T q ∧ Block S.linkage S.program (S.pc p.1) is (S.pc q.1) := by
+    walkBlock L.toNeeds T is p = some q → Cursor.on T q ∧ Block L prog (S.pc p.1) is (S.pc q.1) := by
   intro is
   induction is with
   | nil =>
@@ -572,42 +556,66 @@ theorem walkBlock_sound : ∀ (is : List Instr) (p : Cursor), Cursor.on T p → 
       have both := Path.seq (path _ _) (.seq (S.step here can holds e kept) (runs (holds.exec e) tail))
       exact both
 
-/-- What the checker follows is the routine's place at every site. -/
-theorem walk_sound : ∀ (code : VG.Prog observed) (p : Cursor), Cursor.on T p → ∀ {q},
-    walk N T code p = some q →
-    Cursor.on T q ∧ Nonempty (Places S.linkage S.program code (S.pc p.1) (S.pc q.1)) := by
+omit S in
+theorem lookup_mem {lib : Library} {name : String} {F : Text} (h : lib.lookup name = some F) : (name, F) ∈ lib := by
+  induction lib with
+  | nil => cases h
+  | cons f lib ih =>
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i same; cases h; rw [eq_of_beq same]; exact .head _
+    · exact .tail _ (ih h)
+
+omit S in
+/-- A walk that `ends` leaves the source its place from the start of the text to the end. -/
+theorem ends_places {code : VG.Prog observed} {F : Text} {j : Nat} (G : Sits L F prog j) {q : Option Cursor}
+    (ok : ends F q = true) (placed : ∀ {p}, q = some p → Nonempty (Places L prog code (G.pc 0) (G.pc p.1))) :
+    Nonempty (Places L prog code (span prog j).lower (span prog (j + F.length)).lower) := by
+  cases q with
+  | none => cases ok
+  | some p =>
+    have placed := placed rfl
+    rwa [beq_iff_eq.mp ok, ← G.lower (Nat.le_refl _), G.first] at placed
+
+omit S in
+/-- What the checker follows is the routine's place wherever the program holds
+its text and its library. -/
+theorem walk_sound {lib : Library} (library : ∀ f ∈ lib, Function L prog f) :
+    ∀ (code : VG.Prog observed) {T k} (S : Sits L T prog k) (p : Cursor), Cursor.on T p → ∀ {q},
+    walk L.toNeeds lib code T p = some q → Cursor.on T q ∧
+      Nonempty (Places L prog code (S.pc p.1) (S.pc q.1)) := by
   intro code
   induction code with
   | block is =>
-    intro p h q ok
+    intro T k S p h q ok
     obtain ⟨on, runs⟩ := walkBlock_sound S is p h ok
     exact ⟨on, ⟨.block runs⟩⟩
   | seq x y ihx ihy =>
-    intro p h q ok
+    intro T k S p h q ok
     obtain ⟨m, okx, oky⟩ := Option.bind_eq_some_iff.mp ok
-    obtain ⟨on, ⟨dx⟩⟩ := ihx p h okx
-    obtain ⟨on, ⟨dy⟩⟩ := ihy m on oky
+    obtain ⟨on, ⟨dx⟩⟩ := ihx S p h okx
+    obtain ⟨on, ⟨dy⟩⟩ := ihy S m on oky
     exact ⟨on, ⟨.seq dx dy⟩⟩
   | ite c x y ihx ihy =>
-    intro p h q ok
+    intro T k S p h q ok
     obtain ⟨⟨flip, yes, no⟩, okc, ok⟩ := Option.bind_eq_some_iff.mp ok
     obtain ⟨a, oka, ok⟩ := Option.bind_eq_some_iff.mp ok
     obtain ⟨b, okb, ok⟩ := Option.bind_eq_some_iff.mp ok
     split at ok <;> cases ok
     rename_i meet
     obtain ⟨onyes, onno, test⟩ := branch_sound S h okc
-    obtain ⟨on, ⟨dx⟩⟩ := ihx yes onyes oka
-    obtain ⟨_, ⟨dy⟩⟩ := ihy no onno okb
+    obtain ⟨on, ⟨dx⟩⟩ := ihx S yes onyes oka
+    obtain ⟨_, ⟨dy⟩⟩ := ihy S no onno okb
     exact ⟨on, ⟨.ite flip test dx (meet ▸ dy)⟩⟩
   | loop x c ih =>
-    intro p h q ok
+    intro T k S p h q ok
     obtain ⟨m, okx, ok⟩ := Option.bind_eq_some_iff.mp ok
     obtain ⟨⟨flip, yes, no⟩, okc, ok⟩ := Option.bind_eq_some_iff.mp ok
     split at ok <;> try contradiction
     rename_i back
     cases ok
     obtain ⟨on, enter⟩ := glide_sound S fuel p h
-    obtain ⟨onm, ⟨d⟩⟩ := ih _ on okx
+    obtain ⟨onm, ⟨d⟩⟩ := ih S _ on okx
     obtain ⟨onyes, onno, test⟩ := branch_sound S onm okc
     obtain ⟨_, again⟩ := glide_sound S fuel yes onyes
     obtain ⟨on, leave⟩ := glide_sound S fuel no onno
@@ -617,40 +625,69 @@ theorem walk_sound : ∀ (code : VG.Prog observed) (p : Cursor), Cursor.on T p �
     cases bit
     · simpa using Path.seq t (leave base s)
     · simpa using Path.seq t (again base s)
-  | _ => intro _ _ _ ok; cases ok
+  | call name x ih =>
+    intro T k S p h q ok
+    unfold walk at ok
+    split at ok <;> try contradiction
+    rename_i n name' size r eq
+    split at ok <;> try contradiction
+    rename_i both
+    obtain ⟨rfl, stack⟩ := both
+    obtain ⟨F, found, ok⟩ := Option.bind_eq_some_iff.mp ok
+    split at ok <;> try contradiction
+    rename_i ends
+    cases ok
+    obtain ⟨on, enter⟩ := glide_sound S fuel p h
+    rw [eq] at on enter
+    obtain ⟨here, rest⟩ := on.head
+    obtain ⟨on, exit⟩ := glide_sound S fuel _ rest
+    obtain ⟨j, G, addr⟩ := library _ (lookup_mem found)
+    obtain ⟨d⟩ := ends_places G.toSits ends fun runs => (ih G.toSits (0, F) rfl runs).2
+    obtain ⟨lower, upper⟩ := S.at_ here
+    refine ⟨on, ⟨.call (lower ▸ enter) (S.here here) G.ret stack upper.symm ?_ exit⟩⟩
+    rwa [← addr, Int64.ofBitVec_toBitVec, Int64.add_comm, Int64.sub_add_cancel]
+  | _ => intro _ _ _ _ _ _ ok; cases ok
 
 end Sound
 
 /-- Whether the text runs `code` and ends with it. -/
-def Text.runs (T : Text) (N : Needs) (code : VG.Prog observed) : Bool :=
-  T.sound && (walk N T code (0, T)).any fun p => p.1 == T.length
+def Text.runs (T : Text) (N : Needs) (lib : Library) (code : VG.Prog observed) : Bool :=
+  ends T (walk N lib code T (0, T))
+
+namespace Site
+variable {lib : Library} (S : Site N lib T)
+
+instance : Kraken.WellFormedLayout S.program := S.layout
+
+abbrev linkage : Linkage := { N with addr := S.addr }
+
+/-- Where the text starts. -/
+abbrev start : Int64 := (span S.program S.index).lower
 
 /-- Where the text ends, and the routine's return goes. -/
-abbrev Site.stop (S : Site N T) : Int64 := S.pc T.length
+abbrev stop : Int64 := (span S.program (S.index + T.length)).lower
 
-theorem Text.places {code} (runs : T.runs N code = true) (S : Site N T) :
-    Nonempty (Places S.linkage S.program code S.start S.stop) := by
-  obtain ⟨_, runs⟩ := Bool.and_eq_true_iff.mp runs
-  cases ok : walk N T code (0, T) with
-  | none => rw [ok] at runs; cases runs
-  | some q =>
-    rw [ok] at runs
-    have start : S.pc 0 = S.start := by simp [Site.pc, Text.pc, Text.offset]
-    have placed := (walk_sound S code (0, T) rfl ok).2
-    rw [beq_iff_eq.mp runs, start] at placed
-    exact placed
+/-- The routine's own return is there, as each of its functions' is. -/
+abbrev Returns : Prop := Whole S.linkage T S.program S.index
 
-/-- Kraken runs a checked text at every site from every state the source's
-proof starts from, and ends where that proof says. -/
-theorem Text.correct {code : VG.Prog isa} (runs : T.runs N code = true) (S : Site N T)
-    {s t : State} {l : List VG.Leak} {k : MachineData} (h : Matches s.vg k)
-    (link : S.linkage.Holds k.dmem s) (free : code.calls = []) (calm : Calm code s)
-    (e : VG.Exec isa code s l t) :
-    Eventually (step1 S.program.toExecutable) (Result k t S.stop) ⟨k, S.start⟩ := by
+end Site
+
+theorem Text.places {lib : Library} {code} (runs : T.runs N lib code = true) (S : Site N lib T) :
+    Nonempty (Places S.linkage S.program code S.start S.stop) :=
+  ends_places S.sits runs fun ok => (walk_sound (L := S.linkage) S.library code S.sits (0, T) rfl ok).2
+
+/-- Kraken runs a checked text at every site from every state in which the
+source runs whatever the unknowns, and ends as one of its runs does. -/
+theorem Text.correct {lib : Library} {code : VG.Prog isa} (runs : T.runs N lib code = true) (S : Site N lib T)
+    {s : State} {k : MachineData} {Post : State → State → Prop} (h : Matches s.vg k)
+    (link : S.linkage.Holds k.dmem s) (clear : code.calls ≠ [] → Clear s)
+    (proven : ∀ U, ∃ l t, VG.Exec isa code (fed s U) l t ∧ Post (fed s U) t) :
+    ∃ U, Eventually (step1 S.program.toExecutable)
+      (fun out => ∃ t, Post (fed s U) t ∧ Result k t S.stop out) ⟨k, S.start⟩ := by
   obtain ⟨d⟩ := T.places runs S
-  obtain ⟨_, e, _⟩ := Exec.retrace (f := addrs) (f' := leaks) (fun _ h s => (leaks_quiet h s).symm) e
-  obtain ⟨_, r⟩ := d.follow free calm e
-  exact (d.path link r).functional (fun _ => id) h
+  obtain ⟨U, _, _, t, run, post⟩ := d.follows clear proven
+  exact ⟨U, eventually_weaken _ _ _ _ (fun _ r => ⟨t, post, r⟩)
+    ((d.path (link.fed U) run).functional (fun _ => id) (h.fed U))⟩
 
 /-- info: 'Rind.X86_64.Ground.Text.correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

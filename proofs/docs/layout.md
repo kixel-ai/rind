@@ -6,12 +6,13 @@
   including SIMD steps, RIP-relative static loads and the routines bound to
   their linked text.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
-  `Explore.lean` follows a symbolic machine down every path, `Aarch64.lean`
-  and `X86_64.lean` are its two machines (`X86_64Ops.lean` steps Kraken's
-  instructions, `X86_64Zero.lean` proves both wipes on Kraken),
-  `{Aarch64,X86_64}Code.lean` hold the release code and each entry's theorem, and
-  `{Aarch64,X86_64}Witness.lean` meet their premises. `DropCheck.lean` compares the
-  code with the release ELF.
+  `Explore.lean` follows a symbolic machine down every path, `Heap.lean` has the
+  allocator and what a path may do to a value's blocks, which `Blocks.lean` lists,
+  `Aarch64.lean` and `X86_64.lean` are the two machines (`{Aarch64,X86_64}Ops.lean`
+  step Sail's and Kraken's instructions, `X86_64Zero.lean` proves both wipes on
+  Kraken), `{Aarch64,X86_64}Code.lean` hold the release code and each entry's
+  theorem, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
+  `DropCheck.lean` compares the code with the release ELF.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
@@ -35,9 +36,9 @@
   `VpaesModel` and the raw VAES-CBC and SSSE3 GHASH calls from
   `Aes.AssemblyExternal`. Importing the loop models here would make
   curve and ChaCha20 proofs rebuild on AES function edits.
-- `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and
-  `Rind/CoreLittleEndian.lean`: what the translation leaves opaque and the
-  models of standard-library items Aeneas's library lacks.
+- `Rind/<Arch>/{Types,Funs}External.lean` and `Rind/Core.lean`: what the
+  translation leaves opaque and the models of standard-library items Aeneas's
+  library lacks.
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
@@ -82,7 +83,8 @@
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
   `Rind/CallDesc.lean`, the trusted account of what Rust passes to assembly,
   with `Rind/X86_64/SysV.lean` and `Rind/Aarch64/Aapcs64.lean`, the trusted rules
-  each target adds; `Rind/CallLayout.lean`, the size facts a description needs;
+  each target adds, and `Rind/Aarch64/VgCallLayout.lean`, the trusted rule for VG's
+  aarch64 routines; `Rind/CallLayout.lean`, the size facts a description needs;
   `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
   `Rind/Aarch64/Aapcs64Proof.lean`, which prove that every call they describe can
   happen, the last with `Rind/Aarch64/SailWitness.lean`'s loaded machine;
@@ -174,8 +176,8 @@
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
   GCM-AD, and AES key schedules, likewise; `Rind/X86_64/GcmKey.lean`, the hand model
   of `aead::gcm::Key` and its proofs. `Rind/{GcmCounter,GcmStreamProof,GcmMethods}.lean`,
-  both targets' `GcmBackend.lean` and `Rind/X86_64/{GcmState,GcmSealer}.lean` cover incremental
-  AES-GCM. `Rind/X86_64/AesGcmApi.lean`, the shared
+  `Rind/{X86_64,Aarch64,Armv7}/GcmBackend.lean` and `Rind/X86_64/{GcmState,GcmSealer}.lean`
+  cover incremental AES-GCM. `Rind/X86_64/AesGcmApi.lean`, the shared
   AES-GCM API proofs; `Rind/X86_64/AeadVec.lean`, the AEAD
   API's `Vec` buffers; `Rind/X86_64/{ChaCha20Poly1305Core,ChaCha20Poly1305Api}.lean`, the
   ChaCha20-Poly1305 and XChaCha20-Poly1305 proof down to the one pass, both
@@ -279,7 +281,7 @@
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on all three targets:
   X-Wing's construction and public KEM wrappers, given ML-KEM-768's
   contracts. `Rind/X86_64/XWingApi.lean` instantiates them on all three targets.
-  `Rind/Aarch64/XWingDispatch.lean` proves the SHA3 dispatch.
+  `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for both
@@ -291,7 +293,9 @@
   the same theorems for both AArch64 SHA-1 routines, over their
   proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean`, their calls in
   `Rind/Aarch64/Sha1Binding.lean` and their words and preconditions in
-  `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha256Shaext.lean`, the theorems for
+  `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha1Bridge.lean`, the theorem for
+  x86_64's integer SHA-1 routine, over its proof in `Rind/X86_64/Sha1Proof.lean`;
+  `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
   padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
   spec, with its equivalence proof in `Rind/S2nSha256.lean`;
@@ -304,11 +308,12 @@
   header-protection, SHA-3 and SHAKE, and RSA verification ones to
   `Rind/Portable/`. It copies the bitsliced AES's to `Rind/{Portable,Armv7,Mcu}/`,
   and `Rind/Portable/AesSchedule{,Witnesses}.lean`, its key types' proofs, to the last two.
-  `Rind/{Portable,Mcu}/` also take `CipherConstants`, `AesCipher` and `AesModesApi`,
+  `Rind/{Portable,Mcu}/` also take `CipherConstants`, `AesCipher`, `AesModesApi`,
+  `AesKw` and `KwWitnesses`,
   and `Rind/Mcu/` the portable `AesKey`, `AesModesLow` and `AesModesWitnesses` they rest on.
-  For AES-GCM and AES header protection both take armv7's `AesGcm` and
-  x86_64's `GhashFold`, `AeadDispatch`, `AeadVec`, `AesGcmApi`, `GcmKey`,
-  `AesQuicDispatch` and `AesQuic`; `Rind/Mcu/` also takes the portable
+  For AES-GCM and AES header protection both take armv7's `AesGcm` and `GcmBackend` and
+  x86_64's `GhashFold`, `AeadDispatch`, `AeadVec`, `AesGcmApi`, `GcmKey`, `GcmState`,
+  `GcmSealer`, `AesQuicDispatch` and `AesQuic`; `Rind/Mcu/` also takes the portable
   `GcmPanicFree` and `GcmWitnesses`.
 - `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own

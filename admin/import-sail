@@ -172,6 +172,7 @@ PILOT = {
     "cbnz": "decode_cbnz_aarch64_instrs_branch_conditional_compare",
     "cbz": "decode_cbz_aarch64_instrs_branch_conditional_compare",
     "tbz": "decode_tbz_aarch64_instrs_branch_conditional_test",
+    "tbnz": "decode_tbnz_aarch64_instrs_branch_conditional_test",
     "ldr": "decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned",
     "str": "decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned",
     "ldrPost": "decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
@@ -1537,7 +1538,7 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
                 run = run.replace(f"({arg} : Bool)", f"(_{arg} : Bool)")
         if key in ("cbz", "cbnz"):
             run = run.replace("(IsZero operand1)", "(operand1 == 0)")
-        if key == "tbz":
+        if key in ("tbz", "tbnz"):
             run = re.sub(r"  assert .*\n", "  if bit_pos < datasize then pure () else reject\n", run)
             run = run.replace("(BitVec.join1 [(BitVec.access operand bit_pos)])", "(operand.extractLsb' bit_pos 1)")
         if key in ("ldrReg", "strReg", "ldrbReg", "ldr", "str", "ldrPost", "strPre", "ldrb", "strb", "ldrbPre", "ldrbPost",

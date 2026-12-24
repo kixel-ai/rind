@@ -223,8 +223,12 @@ establishes, and what it does not:
   does not run on armv7, and its lifter misses a secret branch whose two
   sides are empty.
 - **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
-  Linux target rind builds for divisions and floating point, against an
-  allowlist of public operands. On the x86_64 backend it also fails on a
+  Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
+  floating point, against an allowlist of public operands; on `thumbv6m`
+  it also reads the 64-bit multiply routine, and every conditional branch in
+  the ciphers, hashes, and arithmetic, against a list of those on public
+  values
+  ([TESTING.md](../../TESTING.md#running-the-tools) has each row). On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
   32-bit x86 and the portable backend,
@@ -289,10 +293,12 @@ establishes, and what it does not:
   cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
   They rest on `admin/drop-glue`'s own model of each instruction, but for
-  [`rind::KeyPair`'s 20 accessors and 45 of the
-  entries](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas),
-  those of Ed25519, RSA, SLH-DSA `f`, HPKE exporter and AES keys among them, which
-  are proven on Arm's Sail model and on Kraken.
+  [`rind::KeyPair`'s 20 accessors, 66 of the entries and the frees that HPKE's key
+  tables point to](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas), which
+  are proven on Arm's Sail model and on Kraken. Those proofs take
+  `__rust_dealloc`'s contract and a table of the blocks each type may own, read by
+  hand from the Rust. Only `rind::hpke::PrivateKey` and `rind::KeyPair` itself still
+  rest on the Python model.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
@@ -367,8 +373,9 @@ Hand-written arithmetic no proof covers, by where it came from:
   NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
   binds each raw-pointer call to its assembly entry state under the
   `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms, which read runs on
-  Arm's Sail model. The vpaes rule covers a link whose calls to its helpers use
-  no veneer, which `admin/linked-words` checks of rind's own link. CTR takes a
+  Arm's Sail model. The vpaes rule, like the seven `aapcs64_call.vg*` rules, covers a
+  link whose calls to its helpers use no veneer, which `admin/linked-words` checks of
+  rind's own link. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
   object bound of 2^63 bytes. With the crypto extension, AES's blocks, key
   schedules, CTR and CBC, GHASH, and AES-GCM of short messages are rind's own

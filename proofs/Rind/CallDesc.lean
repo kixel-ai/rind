@@ -29,25 +29,32 @@ instance {ty} : Layout (IScalar ty) := ⟨(·.bv.toLEBytes)⟩
 instance {α n} [Layout α] : Layout (Aeneas.Std.Array α n) := ⟨(·.val.flatMap bytes)⟩
 instance {α} [Layout α] : Layout (Slice α) := ⟨(·.val.flatMap bytes)⟩
 instance : Layout Unit := ⟨fun _ => []⟩
+/-- Two buffers, in the order the arguments list them. -/
+instance {α β} [Layout α] [Layout β] : Layout (α × β) := ⟨fun x => bytes x.1 ++ bytes x.2⟩
+/-- A buffer whose final contents Rust never reads. -/
+instance {n} : Layout (Vector (BitVec 8) n) := ⟨(·.toList)⟩
 
 /-- What a register holds: an integer, or a pointer to bytes that are shared
 and constant (`ref`), the call's alone (`refMut`) or also uninitialized
-(`out`), at a multiple of `align`. -/
+(`out`), at a multiple of `align`. An `imm32` leaves the rest of its register
+unspecified, as both conventions do. -/
 inductive Arg where
   | imm (value : BitVec 64)
   | ref (bytes : List (BitVec 8)) (align : ℕ+ := 1)
   | refMut (bytes : List (BitVec 8)) (align : ℕ+ := 1)
   | out (size : Nat) (align : ℕ+ := 1)
+  | imm32 (value : BitVec 32)
 
 /-- Register value `p` and memory `m` hold the argument. -/
 def Arg.At (m : Mem) (p : BitVec 64) : Arg → Prop
   | imm value => p = value
   | ref bytes align | refMut bytes align => memoryBytes m p bytes.length = bytes ∧ p.toNat % align = 0
   | out _ align => p.toNat % align = 0
+  | imm32 value => p.setWidth 32 = value
 
 /-- The most memory the argument needs, with the padding that aligns it. -/
 def Arg.room : Arg → Nat
-  | imm _ => 0
+  | imm _ | imm32 _ => 0
   | ref bytes align | refMut bytes align => bytes.length + (align - 1)
   | out size align => size + (align - 1)
 
