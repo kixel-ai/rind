@@ -332,7 +332,7 @@ theorem step {n size : Nat} {i : Instr} {base : DataMem} {s t : State}
     rw [hm]
     exact offsetTo_linked _ _ _
   rw [← lower, ← upper]
-  exact .one atPC ((placed _ reaches).edge h e kept)
+  exact .one atPC ((placed _ reaches).edge h e kept) (exec_keeps e)
 
 end Sits
 
@@ -482,7 +482,7 @@ theorem glide_sound (f : Nat) : ∀ p, Cursor.on T p →
       obtain ⟨lower, upper⟩ := S.at_ here
       dsimp only
       rw [← lower, ← upper]
-      exact .one (S.here here) (.nop s size)
+      exact .one (S.here here) (.nop s size) (.refl s)
     · rename_i to size _ eq; cases eq
       split
       · rename_i q found
@@ -490,7 +490,7 @@ theorem glide_sound (f : Nat) : ∀ p, Cursor.on T p →
         obtain ⟨on, k⟩ := Text.find_on found
         obtain ⟨on, path⟩ := ih _ on
         refine ⟨on, .trans (fun base s => ?_) path⟩
-        have jump := Path.one (base := base) (S.here here) (.jump s _)
+        have jump := Path.one (base := base) (S.here here) (.jump s _) (.refl s)
         rwa [goes, addresses, Kraken.Labels.label!_of_label? (S.label k), Int64.ofBitVec_toBitVec, (S.at_ here).1] at jump
       · exact ⟨h, .refl⟩
     · exact ⟨h, .refl⟩
@@ -514,7 +514,7 @@ theorem branch_sound {c : Cond} {p : Cursor} (h : Cursor.on T p) {flip yes no}
   simp only [Piece.directive, Piece.code, hc] at atPC
   have go (base : DataMem) (s : State) (bit : Bool) (e : eval c' s.vg = some bit) :
       Path base prog (S.pc p.1) s [.branch bit] (if bit then S.pc q.1 else S.pc (n + 1)) s := by
-    have one := Path.one (base := base) atPC (.branch hc (S.label k) e)
+    have one := Path.one (base := base) atPC (.branch hc (S.label k) e) (.refl s)
     obtain ⟨lower, upper⟩ := S.at_ here
     rw [lower, upper] at one
     exact .seq (path base s) one

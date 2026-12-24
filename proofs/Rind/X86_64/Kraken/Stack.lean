@@ -36,7 +36,7 @@ theorem Edge.enter (off : ConstExpr) (e : call s = some t)
       simp only [run, Instr.interp, Operation.interp, RelRegOrMem.interp,
         Int64.ofBitVec_toBitVec, sp, MachineData.store, Width.bytesv, Width.bytes]
       erw [h.bytes.load b]
-      apply transfer (.inr rfl) b.bound
+      apply transfer (.inr ⟨rfl, .of wr⟩) b.bound
       have reg' := h.write .rsp (s.vg.gpr .rsp - 8)
       refine ⟨rfl, rfl, Extends.store _ _ _ _, { reg' with }, ?_,
         regs.mono (Extends.store _ _ _ _)⟩
@@ -157,7 +157,7 @@ theorem push (r : Gpr) : Shifts (.push r) (.regular .W64 .W64 (.push (.reg (g r)
   simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
     sp, h.read64, MachineData.store, Width.bytesv, Width.bytes]
   erw [h.bytes.load b]
-  apply transfer (.inr rfl) b.bound
+  apply transfer (.inr ⟨rfl, .of wr⟩) b.bound
   exact ⟨rfl, rfl, Extends.store _ _ _ _, { m.toRelated with }, m.bytes.store _ (n := 8) (by decide) _,
     regs.mono (Extends.store _ _ _ _)⟩
 

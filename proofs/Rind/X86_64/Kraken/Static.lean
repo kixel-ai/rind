@@ -48,11 +48,11 @@ def vmovdquRip.ast (l : VG.X86_64.VLen) (d : Xmm) (disp : ConstExpr) : _root_.In
 
 
 theorem movdqaRip [Kraken.Labels] {p : Std.Rco Int64} {disp : ConstExpr} {a : VG.Addr}
-    {d : Xmm} {name ws} {s t : State} {k : MachineData} (h : Matches s.vg k)
+    {d : Xmm} {name ws} {s t : State} {k : MachineData} {rs : List VG.Region} (h : Matches s.vg k)
     (e : exec (.rip (.movdqa d) name ws) s = some t) (link : Linked p disp a)
     (static : ∀ v, static128 ws = some v → Static128 k.dmem a v) :
     t.lo = s.lo ∧ t.k = s.k ∧
-      Transfer p (run (movdqaRip.ast d disp) k p) a (Result k t p.upper) := by
+      Transfer rs p (run (movdqaRip.ast d disp) k p) a (Result k t p.upper) := by
   simp only [exec, Option.map_eq_some_iff] at e
   obtain ⟨v, hv, rfl⟩ := e
   obtain ⟨bound, aligned, load⟩ := static v hv
@@ -69,13 +69,13 @@ theorem movdqaRip [Kraken.Labels] {p : Std.Rco Int64} {disp : ConstExpr} {a : VG
 
 set_option exponentiation.threshold 512 in
 theorem vmovdquRip [Kraken.Labels] {p : Std.Rco Int64} {disp : ConstExpr} {a : VG.Addr}
-    {l : VG.X86_64.VLen} {d : Xmm} {name ws} {s t : State} {k : MachineData}
+    {l : VG.X86_64.VLen} {d : Xmm} {name ws} {s t : State} {k : MachineData} {rs : List VG.Region}
     (h : Matches s.vg k) (e : exec (.rip (.vmovdqu l d) name ws) s = some t)
     (link : Linked p disp a)
     (static128Image : ∀ v, static128 ws = some v → StaticImage k.dmem a 128 v)
     (static256Image : ∀ v, static256 ws = some v → StaticImage k.dmem a 256 v) :
     t.lo = s.lo ∧ t.k = s.k ∧
-      Transfer p (run (vmovdquRip.ast l d disp) k p) a (Result k t p.upper) := by
+      Transfer rs p (run (vmovdquRip.ast l d disp) k p) a (Result k t p.upper) := by
   cases l with
   | l128 =>
     simp only [exec, Option.map_eq_some_iff] at e
@@ -111,11 +111,11 @@ theorem vmovdquRip [Kraken.Labels] {p : Std.Rco Int64} {disp : ConstExpr} {a : V
     simpa [readBits] using rel
 
 theorem vmovdqa64Rip [Kraken.Labels] {p : Std.Rco Int64} {disp : ConstExpr} {a : VG.Addr}
-    {d : VReg} {name ws} {s t : State} {k : MachineData} (h : Matches s.vg k)
+    {d : VReg} {name ws} {s t : State} {k : MachineData} {rs : List VG.Region} (h : Matches s.vg k)
     (e : exec (.rip (.vmovdqa64 d) name ws) s = some t) (link : Linked p disp a)
     (static : ∀ v, static256 ws = some v → Static256 k.dmem a v) :
     t.lo = s.lo ∧ t.k = s.k ∧
-      Transfer p (run (vmovdqa64Rip.ast d disp) k p) a
+      Transfer rs p (run (vmovdqa64Rip.ast d disp) k p) a
         (Result k t p.upper) := by
   simp only [exec, Option.map_eq_some_iff] at e
   obtain ⟨v, hv, rfl⟩ := e

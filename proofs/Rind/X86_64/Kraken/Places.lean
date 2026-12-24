@@ -256,8 +256,8 @@ theorem Places.path (d : Places L prog code a b) (h : L.Holds base s) (r : d.run
     have exit := entry.keeps (Exec.keeps (body.source r))
     obtain ⟨push, saved⟩ := Edge.enter (p := span prog n) off enter pushed down entry.regions
     have holds := h.keeps (call_keeps enter)
-    have run := Path.seq (.seq (.one site push) (ih holds r)) (.one leave
-      (.leave saved back keep up (exit.keeps (ret_keeps back)).regions (exit.top back up)))
+    have run := Path.seq (.seq (.one site push (call_keeps enter)) (ih holds r)) (.one leave
+      (.leave saved back keep up (exit.keeps (ret_keeps back)).regions (exit.top back up)) (ret_keeps back))
     simpa only [List.nil_append, List.append_nil] using Path.seq (start base _) (.seq run (after base _))
 
 /-! Two executions of the same code at the same place whose source traces

@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Kraken.Observed
+public import Rind.X86_64.Kraken.Keeps
 public import Rind.X86_64.Kraken.Translate
 public import Kraken.X64.OmniSemantics
 
@@ -63,11 +64,11 @@ inductive Edge (base : DataMem) [Kraken.Labels] (p : Std.Rco Int64) :
   | nop (s : State) (size : Nat) : Edge base p (.regular .W64 .W64 (.nop size)) s [] s p.upper
   | access {j} {s : State} {a t pc} (op : AccessOp j)
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
-        Transfer p (run j k p) a (Result k t pc)) :
+        Transfer t.vg.wr p (run j k p) a (Result k t pc)) :
       Edge base p j s [.addr a] t pc
   | update {j} {s : State} {a t pc} (op : UpdateOp j)
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
-        Transfers p (run j k p) [a, a] (Result k t pc)) :
+        Transfers t.vg.wr p (run j k p) [a, a] (Result k t pc)) :
       Edge base p j s [.addr a, .addr a] t pc
   | moves {j} {s t : State} (op : SpOp j)
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
@@ -75,7 +76,7 @@ inductive Edge (base : DataMem) [Kraken.Labels] (p : Std.Rco Int64) :
       Edge base p j s [] t p.upper
   | returns {s : State} {a t pc}
       (step : ∀ k : MachineData, Extends base k.dmem → Matches s.vg k →
-        Transfer p (run (.regular .W64 .W64 .ret) k p) a (Result k t pc)) :
+        Transfer [] p (run (.regular .W64 .W64 .ret) k p) a (Result k t pc)) :
       Edge base p (.regular .W64 .W64 .ret) s [.addr a, .addr pc.toBitVec] t pc
 
 variable {base : DataMem} {p : Std.Rco Int64} {j : _root_.Instr}
@@ -116,7 +117,7 @@ inductive Path (base : DataMem) (prog : Program) [Kraken.WellFormedLayout prog] 
   | nil {pc : Int64} {s : State} : Path base prog pc s [] pc s
   | one {n : Nat} {j : _root_.Instr} {s : State} {tr : List VG.Leak} {t : State} {pc : Int64} (atPC : prog[n]? = some (.instr j))
       (edge : letI := prog.toExecutable.labels
-              Edge base (span prog n) j s tr t pc) :
+              Edge base (span prog n) j s tr t pc) (keeps : Keeps s t) :
       Path base prog (span prog n).lower s tr pc t
   | seq {start mid stop : Int64} {s u t : State} {l r : List VG.Leak}
       (a : Path base prog start s l mid u) (b : Path base prog mid u r stop t) :
@@ -128,7 +129,7 @@ theorem Path.functional {prog : Program} [Kraken.WellFormedLayout prog] {start}
     Eventually (step1 prog.toExecutable) (Result k t pc) ⟨k, start⟩ := by
   induction path generalizing k with
   | nil => exact .done _ ⟨rfl, rfl, fun _ => id, h⟩
-  | one atPC edge =>
+  | one atPC edge _ =>
     letI := prog.toExecutable.labels
     exact eventually_of_interp atPC (edge.step d h)
   | seq _ _ left right =>
