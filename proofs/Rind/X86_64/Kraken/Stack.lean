@@ -10,12 +10,12 @@ variable [Kraken.Labels] {p : Std.Rco Int64} {base : DataMem} {s t : State}
 
 /-- A near call stores the address just past its own bytes. Instantiate
 the model's unknown with exactly that public address. -/
-theorem Edge.enter (off : Int64) (e : call s = some t)
+theorem Edge.enter (off : ConstExpr) (e : call s = some t)
     (ra : s.vg.unknowns 0 = p.upper.toBitVec)
     (down : (s.vg.gpr .rsp - 8).toNat ≤ (s.vg.gpr .rsp).toNat)
     (mapped : Regions t.vg base) :
-    Edge base p (.regular .W64 .W64 (.call (.rel (.int64 off)))) s
-      [.addr (s.vg.gpr .rsp - 8)] t (p.upper + off) ∧
+    Edge base p (.regular .W64 .W64 (.call (.rel off))) s
+      [.addr (s.vg.gpr .rsp - 8)] t (p.upper + off.interp! p) ∧
     t.vg.mem.readW (t.vg.gpr .rsp) 64 = p.upper.toBitVec := by
   simp only [call, Option.bind_eq_some_iff, Option.map_eq_some_iff] at e
   obtain ⟨u, move, v, store, rfl⟩ := e
@@ -33,7 +33,7 @@ theorem Edge.enter (off : Int64) (e : call s = some t)
       have b := regs.write wr
       change Backed k.dmem (s.vg.gpr .rsp - 8) 8 at b
       have sp : k.regs.get64 .rsp = s.vg.gpr .rsp := h.gpr .rsp
-      simp only [run, Instr.interp, Operation.interp, RelRegOrMem.interp, ConstExpr.interp!,
+      simp only [run, Instr.interp, Operation.interp, RelRegOrMem.interp,
         Int64.ofBitVec_toBitVec, sp, MachineData.store, Width.bytesv, Width.bytes]
       erw [h.bytes.load b]
       apply transfer (.inr rfl) b.bound
