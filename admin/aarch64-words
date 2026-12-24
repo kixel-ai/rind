@@ -12,6 +12,7 @@ instruction model takes part. `--others` prints what to list besides the
 programs that `rind-asm` does.
 """
 from pathlib import Path
+import re
 import struct
 import sys
 
@@ -38,17 +39,39 @@ FAMILIES = {
     "Argon2": ("Argon2 compressors", ["argon2::sha3", "argon2::neon"]),
     "GhashNeon": ("NEON GHASH", ["ghash_neon_armv8::gcm_init_neon", "ghash_neon_armv8::gcm_ghash_neon"]),
     "GhashPmull": ("PMULL GHASH", ["ghash_pmull::gcm_init_pmull", "ghash_pmull::gcm_ghash_pmull"]),
+    "VgRsa": ("RSA `R² mod n`", ["vg::vg_rsa_public_precompute::vg_rsa_public_precompute"]),
 }
 # Routines with no RindIsa program, and the symbol, path and size of each static they name.
 OTHERS = {
     "sha1::sha1_block_data_order_nohw": [],
     "sha1::sha1_block_data_order_hw": [("sha1_CONST", "sha1::CONST", 64)],
 }
+VG = re.compile(r"vg::(\w+)::\1")
 PAGE, LOW, CALL = "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC", "R_AARCH64_CALL26"
 
 
 def fail(message):
     sys.exit(f"admin/aarch64-words: {message}")
+
+
+def vg_closure(names):
+    """Each routine under `vg` that `names` run, and the tables it loads, from the operands of its Rust."""
+    out, todo = {}, [name for name in names if VG.fullmatch(name)]
+    while todo:
+        name = todo.pop(0)
+        if name in out:
+            continue
+        out[name] = tables = []
+        text = (ROOT / "rind/src/low/aarch64" / f"{name.rsplit('::', 1)[0].replace('::', '/')}.rs").read_text()
+        for path, symbol in re.findall(r"\bsym ([\w:]+)::(\w+)", text):
+            path = path.replace("super::", ARM + "vg::").replace("crate::", "rind::")
+            if not symbol.isupper():
+                todo.append(f"{path}::{symbol}".removeprefix(ARM))
+                continue
+            source = (ROOT / "rind/src" / f"{path.removeprefix('rind::').replace('::', '/')}.rs").read_text()
+            [size] = re.findall(rf"static {symbol}: Table<(\d+)>", source)
+            tables.append((symbol, f"{path}::{symbol}", int(size)))
+    return out
 
 
 def listing(path):
@@ -76,10 +99,33 @@ def listing(path):
                 fail(f"{name}: two relocations at {rest[0]}")
             current[1][int(rest[0])] = tuple(rest[1:])
         elif kind == "static":
-            current[2].append((rest[0], bytes.fromhex(rest[2])))
+            current[2].append((rest[0], rest[1], bytes.fromhex(rest[2])))
         else:
             fail(f"{name}: unexpected {kind}")
     return routines
+
+
+def label(symbol):
+    """What the rule calls a symbol: a routine under `vg` by its own name, as every table is."""
+    short = VG.fullmatch(symbol.removeprefix(ARM))
+    return short[1] if short else symbol
+
+
+def lean_name(name):
+    short = VG.fullmatch(name)
+    return f"vg.{short[1]}" if short else name.replace("::", ".")
+
+
+def callees(name, routines):
+    """Every routine that `name` calls or takes the address of, directly or through another."""
+    out, todo = [], [name]
+    while todo:
+        for kind, target in routines[todo.pop(0)][1].values():
+            target = target.removeprefix(ARM)
+            if target in routines and target not in out:
+                out.append(target)
+                todo.append(target)
+    return out
 
 
 def pieces(name, words, relocs):
@@ -101,10 +147,10 @@ def pieces(name, words, relocs):
             if (relocs.pop(4 * i + 4, None) != (LOW, target) or words[i] != 0x90000000 | d
                     or words[i + 1] != 0x91000000 | d << 5 | d):
                 fail(f"{name}: the load of {target} at {4 * i} is not one ADRP and ADD")
-            out.append(f'.address {d} "{symbol}" {int(addend or "0", 16)}')
+            out.append(f'.address {d} "{label(symbol)}" {int(addend or "0", 16)}')
             i += 2
         elif kind == CALL and not addend and words[i] == 0x94000000:
-            out.append(f'.call "{symbol}"')
+            out.append(f'.call "{label(symbol)}"')
             i += 1
         else:
             fail(f"{name}: cannot state {kind} {target} at {4 * i}")
@@ -119,17 +165,27 @@ def rows(values, digits, width, indent):
     return (",\n" + " " * indent).join(lines)
 
 
-def definition(name, routine):
-    words, relocs, statics, inline = routine
-    lean = name.replace("::", ".")
-    parts = [part if isinstance(part, str) else f".words [\n      {rows(part, 8, 9, 6)}]"
-             for part in pieces(name, words, relocs)]
+def body(name, routine):
+    words, relocs, _, _ = routine
+    return ",\n".join("    " + (part if isinstance(part, str) else f".words [\n      {rows(part, 8, 9, 6)}]")
+                      for part in pieces(name, words, relocs)) + "]"
+
+
+def definition(name, routines):
+    words, _, _, inline = routines[name]
+    lean, called = lean_name(name), callees(name, routines)
     text = [f"/-- `{ARM}{name}`, {len(words)} words. -/", f"def {lean} : Code where",
-            "  body := [", ",\n".join("    " + part for part in parts) + "]"]
+            "  body := [", body(name, routines[name])]
+    if called:
+        items = [f'("{label(ARM + callee)}", {lean_name(callee)})' for callee in called]
+        text.append("  callees := [\n    " + ",\n    ".join(items) + "]")
     if inline:
         text.append("  inline := true")
+    statics = {static[0]: static for each in [name, *called] for static in routines[each][2]}
     if statics:
-        items = [f'{{ symbol := "{symbol}", bytes := [\n      {rows(data, 2, 18, 6)}] }}' for symbol, data in statics]
+        items = [f'{{ symbol := "{symbol}", bytes := [\n      {rows(data, 2, 18, 6)}]{align} }}'
+                 for symbol, path, data in statics.values()
+                 for align in [", align := 64" if symbol.startswith("VG_") else ""]]
         text += ["", f"/-- What `{name.rsplit('::', 1)[1]}` reads of each static its relocations name. -/",
                  f"def {lean}.statics : List Static := [", ",\n".join("    " + item for item in items) + "]"]
     return "\n".join(text)
@@ -140,7 +196,13 @@ def render(family, routines):
     for name in names:
         if name not in routines:
             fail(f"the listing has no {name}")
-    body = "\n\n".join(definition(name, routines[name]) for name in names)
+    called = list(dict.fromkeys(callee for name in names for callee in callees(name, routines)))
+    if both := set(called) & set(names):
+        fail(f"{family}: {both} call and are called")
+    parts = [f"/-- `{ARM}{name}`, {len(routines[name][0])} words. -/\ndef {lean_name(name)} : List Piece := [\n"
+             + body(name, routines[name]) for name in called]
+    parts += [definition(name, routines) for name in names]
+    text = "\n\n".join(parts)
     return f"""module
 -- Generated by admin/aarch64-words from rind's release build.
 public import Rind.Aarch64.Aapcs64
@@ -151,7 +213,7 @@ public import Rind.Aarch64.Aapcs64
 namespace rind.aarch64.release
 open aapcs64
 
-{body}
+{text}
 
 end rind.aarch64.release
 """
@@ -166,7 +228,7 @@ def strays(folder):
 
 def main():
     if sys.argv[1:] == ["--others"]:
-        for name, statics in OTHERS.items():
+        for name, statics in {**OTHERS, **vg_closure(name for _, names in FAMILIES.values() for name in names)}.items():
             print("function", ARM + name)
             for symbol, path, size in statics:
                 print("static", symbol, ARM + path, "00" * size)

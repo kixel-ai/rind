@@ -1,6 +1,7 @@
 module
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.VgLinks
+public import Rind.Aarch64.Aapcs64ResultProof
 public import Rind.Aarch64.VgReady
 @[expose] public section
 
@@ -26,11 +27,9 @@ theorem VgSha512Linked.possible (h : VgSha512Linked c) : rind.abi.Possible c := 
     exact vgCall_possible sha512_ready sha512_links.1 sha512_links.2 rfl (by simp [sha512_compress_operands])
       (by simp [sha512_compress_operands, Arg.room]; scalar_tac)
 
-theorem VgRsaLinked.possible (h : VgRsaLinked c) : rind.abi.Possible c := by
-  cases h with
-  | precompute =>
-    exact vgCall_possible rsa_ready rsa_links.1 rsa_links.2 rfl (by simp [rsaPrecomputeOperands])
-      (by simp [rsaPrecomputeOperands, Arg.room]; scalar_tac)
+theorem VgRsaLinked.possible {c : aapcs64.Call α} (h : VgRsaLinked c) : rind.abi.Possible c := by
+  cases h
+  exact aapcs64.CallDesc.possible_with
 
 theorem VgP384Linked.possible (h : VgP384Linked c) : rind.abi.Possible c := by
   cases h with

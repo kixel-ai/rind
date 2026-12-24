@@ -12,7 +12,8 @@ public import VerifiedGarbage.Impl.Sha512.AArch64.Sha3
 public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.Generated.VgCurvePrograms
 public import Rind.Aarch64.Rsa.AssemblyExternal
-public import VerifiedGarbage.Impl.Rsa.AArch64.Fn
+public import Rind.Aarch64.Aapcs64Result
+public import Rind.Aarch64.Release.VgRsa
 public import Rind.Program
 public import VerifiedGarbage.TCB.Registration
 public import Cosim.ProgsAArch64
@@ -127,25 +128,19 @@ def chacha20_apply_sve2_call (st : low.aarch64.chacha20.VgState) (t : low.aarch6
 
 open rind.aarch64.rsa
 
-def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
-
 section
-open abi model
+open abi aapcs64
 /-- The scratch is as long as the call says, of the wrapper's 1072 words. -/
-def rsaPrecomputeOperands (pre : Slice U64) (n : Slice U8) (hk : 64 ≤ n.length ∧ n.length ≤ 1024)
-    (hp : pre.length = 2 * ((n.length + 7) / 8)) :
-    Operands VG.AArch64.Reg (Slice U64 × Vector (BitVec 8) (8 * (8 * ((n.length + 7) / 8) + 48))) where
-  args := [(.x0, .refMut (bytes pre)), (.x1, .imm (BitVec.ofNat 64 pre.length)), (.x2, .ref (bytes n)),
-    (.x3, .imm (BitVec.ofNat 64 n.length)), (.x4, .out (8 * (8 * ((n.length + 7) / 8) + 48))),
-    (.x5, .imm (BitVec.ofNat 64 (8 * ((n.length + 7) / 8) + 48)))]
-  clobbers := volatile
-  onto _ _ := slice_fixed_onto pre _ (by simp [contents_length, refMuts])
-
 def rsaPrecomputeCall (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
     (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
-    VgCall (Bool × Slice U64) :=
-  vgCall (low.aarch64.rsa_vg.Precompute.call self pre n) rsaPrecomputeCode (rsaPrecomputeOperands pre n hk hp)
-    fun out x0 => (decide (x0.setWidth 32 = 1#32), out.1)
+    aapcs64.Call (Bool × Slice U64) :=
+  CallDesc.callWith (β := Slice U64 × Vector (BitVec 8) (8 * (8 * ((n.length + 7) / 8) + 48)))
+    (low.aarch64.rsa_vg.Precompute.call self pre n) release.vg.vg_rsa_public_precompute {
+      args := [(0, .refMut (bytes pre)), (1, .imm (BitVec.ofNat 64 pre.length)), (2, .ref (bytes n)),
+        (3, .imm (BitVec.ofNat 64 n.length)), (4, .out (8 * (8 * ((n.length + 7) / 8) + 48))),
+        (5, .imm (BitVec.ofNat 64 (8 * ((n.length + 7) / 8) + 48)))]
+      onto := by exact fun _ _ => slice_fixed_onto pre _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => (decide (r = 1#u32), out.1)
 end
 
 section
@@ -316,7 +311,7 @@ inductive VgChaCha20Linked : {α : Type} → VgCall α → Prop where
       (hd : data.length < 2 ^ 63) :
       VgChaCha20Linked (chacha20_apply_sve2_call st t data hd)
 
-inductive VgRsaLinked : {α : Type} → VgCall α → Prop where
+inductive VgRsaLinked : {α : Type} → aapcs64.Call α → Prop where
   | precompute (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
       (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
       VgRsaLinked (rsaPrecomputeCall self pre n hk hp)

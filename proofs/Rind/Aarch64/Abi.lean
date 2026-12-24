@@ -77,7 +77,7 @@ axiom aapcs64_call.vgchacha20 {α} {c : ArmPilot.Routine.VgCall α} :
     VgChaCha20Linked c → abi.Sound c
 axiom aapcs64_call.vgchacha20poly1305 {α} {c : ArmPilot.Routine.VgCall α} :
     VgChaCha20Poly1305Linked c → abi.Sound c
-axiom aapcs64_call.vgrsa {α} {c : ArmPilot.Routine.VgCall α} :
+axiom aapcs64_call.vgrsa {α} {c : aapcs64.Call α} :
     VgRsaLinked c → abi.Sound c
 axiom aapcs64_call.vgsha512 {α} {c : ArmPilot.Routine.VgCall α} :
     VgSha512Linked c → abi.Sound c

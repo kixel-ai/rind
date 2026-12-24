@@ -22,26 +22,30 @@ theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
       match rsaPrecompute (n.val.map (·.bv)) with
       | some ws => r.1 = true ∧ r.2.val.map (·.bv) = ws
       | none => r.1 = false ∧ r.2.val.map (·.bv) = List.replicate pre.length 0 ⦄ := by
-  let d := rsaPrecomputeOperands pre n hk hp
-  have lens (a) (h : Entered [] d a) : (a.gpr .x1).toNat = pre.length ∧ (a.gpr .x3).toNat = n.length ∧
-      (a.gpr .x5).toNat = 8 * ((n.length + 7) / 8) + 48 := by
-    rw [h.value (r := .x1) (.tail _ (.head _)), h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _)))),
-      h.value (r := .x5) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))]
-    simp only [BitVec.toNat_ofNat]
-    omega
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
-  · obtain ⟨h1, h3, h5⟩ := lens a h
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run rsa_released nofun rfl fun a h _ => ?_) ?_
+  · have h1 := h.value (r := .x1) (.tail _ (.head _))
+    have h3 := h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _))))
+    have h5 := h.value (r := .x5) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
     refine h.plain (sig := rsaPrecomputeSig) ⟨by decide, rfl, ?_, ?_⟩
-    · change [(_, true), (_, false), (_, true)] = buffers (rsaPrecomputeOperands pre n hk hp).args a.gpr
-      simp [buffers, rsaPrecomputeOperands, h1, h3, h5, VG.Elem.size, Nat.mul_comm]
+    · change [((⟨a.gpr .x0, _⟩ : VG.Region), true), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true)] =
+        [((⟨a.gpr .x0, _⟩ : VG.Region), true), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true)]
+      simp [h1, h3, h5, VG.Elem.size]
+      simp only [Slice.length] at hk hp
+      omega
     · have raw (x : BitVec 64) : x.setWidth 64 = x := BitVec.setWidth_eq x
       change (64 ≤ ((a.gpr .x3).setWidth 64).toNat ∧ ((a.gpr .x3).setWidth 64).toNat ≤ 1024) ∧
         ((a.gpr .x1).setWidth 64).toNat = 2 * ((((a.gpr .x3).setWidth 64).toNat + 7) / 8) ∧
         8 * ((((a.gpr .x3).setWidth 64).toNat + 7) / 8) + 48 ≤ ((a.gpr .x5).setWidth 64).toNat
-      rw [raw, raw, raw]
+      rw [raw, raw, raw, h1, h3, h5]
+      simp only [BitVec.toNat_ofNat]
       omega
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
-    obtain ⟨h1, h3, _⟩ := lens a h
+    have h1 : (a.gpr .x1).toNat = pre.length := by
+      rw [h.value (r := .x1) (.tail _ (.head _)), BitVec.toNat_ofNat]
+      omega
+    have h3 : (a.gpr .x3).toNat = n.length := by
+      rw [h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _)))), BitVec.toNat_ofNat]
+      omega
     have input : memoryBytes a.mem (a.gpr .x2) n.length = n.val.map (·.bv) := by
       simpa [bytes_slice] using h.ref (r := .x2) (.tail _ (.tail _ (.head _)))
     have final := (abi.contents_pair ret (.inr (by simp))).1
@@ -55,7 +59,7 @@ theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
     rw [h1, h3, input, words] at post
     refine ⟨len, ?_⟩
     split at post <;> rename_i h <;> rw [h] <;> simp only
-    · exact ⟨decide_eq_true post.1, post.2⟩
-    · exact ⟨decide_eq_false (post.1 ▸ by decide), post.2⟩
+    · exact ⟨decide_eq_true (aapcs64.returned_u32.mpr post.1), post.2⟩
+    · exact ⟨decide_eq_false (aapcs64.returned_u32.not.mpr (post.1 ▸ by decide)), post.2⟩
 
 end rind.aarch64

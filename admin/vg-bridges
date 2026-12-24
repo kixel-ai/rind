@@ -267,7 +267,8 @@ def linked_modules(arch):
         modules += ("Rind.Aarch64.VgCallLayout", "Rind.CallLayout",
                     "VerifiedGarbage.Impl.Sha512.AArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",
                     "Rind.Aarch64.FunsExternal", "Rind.Aarch64.Generated.VgCurvePrograms",
-                    "Rind.Aarch64.Rsa.AssemblyExternal", "VerifiedGarbage.Impl.Rsa.AArch64.Fn",
+                    "Rind.Aarch64.Rsa.AssemblyExternal", "Rind.Aarch64.Aapcs64Result",
+                    *(f"Rind.Aarch64.Release.{family}" for family in sorted(RELEASED)),
                     "Rind.Program", "VerifiedGarbage.TCB.Registration", "Cosim.ProgsAArch64")
     else:
         modules += ("VerifiedGarbage.Impl.Poly1305.X86_64.Fn", "Rind.CallDesc", "Rind.Exec.Sha2", "Rind.Program", "Rind.X86_64.FunsExternal",
@@ -710,12 +711,16 @@ theorem {runs[0].lower() + runs[1:]} : {runs} where
     return text + f"\nend rind.{arch}\n"
 
 
+# The aarch64 families whose calls run the release build's words.
+RELEASED = {"VgRsa"}
+
+
 def linked(arch, families):
     imports = "\n".join(f"public import {module}" for module in linked_modules(arch))
     definitions = "".join(layout for _, layout, _ in families)
     tables = []
     for family, _, constructors in families:
-        call = "VgCall" if arch == "aarch64" else "abi.Call VG.X86_64.isa"
+        call = ("aapcs64.Call" if family in RELEASED else "VgCall") if arch == "aarch64" else "abi.Call VG.X86_64.isa"
         tables.append(f"inductive {family}Linked : {{α : Type}} → {call} α → Prop where")
         tables.extend(constructors)
         tables.append("")
@@ -732,9 +737,16 @@ open rind.{arch}.chacha20
 """ + "\n".join(tables) + f"\nend rind.{arch}\n"
 
 
+# How a proof reads the aarch64 calling rule, whichever routine it calls.
+RULE_PROOFS = {f"Rind.Aarch64.{name}" for name in ("Asm", "ModelCallProof", "Aapcs64Proof", "Aapcs64ResultProof")}
+
+
 def check_interface_imports(root, imports):
     """Keep the closed tables independent of execution proofs and audit roots."""
     for name in imports:
+        # A bridge reads its call through the rule. An ABI table states the rule.
+        if not root.endswith(".Abi") and name in RULE_PROOFS:
+            continue
         require(not re.fullmatch(r"Rind\.(?:Aarch64|X86_64)\..*(?:Proof|Correct|Asm|Bridge|Audit)", name),
                 f"proof import via {root}: {name}")
         # `VgOwned.Impl` holds programs, as `VerifiedGarbage.Impl` does; its
@@ -2062,25 +2074,19 @@ def rsa_linkage():
     return """
 open rind.aarch64.rsa
 
-def rsaPrecomputeCode := VG.Impl.Rsa.AArch64.Fn.publicPrecompute
-
 section
-open abi model
+open abi aapcs64
 /-- The scratch is as long as the call says, of the wrapper's 1072 words. -/
-def rsaPrecomputeOperands (pre : Slice U64) (n : Slice U8) (hk : 64 ≤ n.length ∧ n.length ≤ 1024)
-    (hp : pre.length = 2 * ((n.length + 7) / 8)) :
-    Operands VG.AArch64.Reg (Slice U64 × Vector (BitVec 8) (8 * (8 * ((n.length + 7) / 8) + 48))) where
-  args := [(.x0, .refMut (bytes pre)), (.x1, .imm (BitVec.ofNat 64 pre.length)), (.x2, .ref (bytes n)),
-    (.x3, .imm (BitVec.ofNat 64 n.length)), (.x4, .out (8 * (8 * ((n.length + 7) / 8) + 48))),
-    (.x5, .imm (BitVec.ofNat 64 (8 * ((n.length + 7) / 8) + 48)))]
-  clobbers := volatile
-  onto _ _ := slice_fixed_onto pre _ (by simp [contents_length, refMuts])
-
 def rsaPrecomputeCall (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
     (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
-    VgCall (Bool × Slice U64) :=
-  vgCall (low.aarch64.rsa_vg.Precompute.call self pre n) rsaPrecomputeCode (rsaPrecomputeOperands pre n hk hp)
-    fun out x0 => (decide (x0.setWidth 32 = 1#32), out.1)
+    aapcs64.Call (Bool × Slice U64) :=
+  CallDesc.callWith (β := Slice U64 × Vector (BitVec 8) (8 * (8 * ((n.length + 7) / 8) + 48)))
+    (low.aarch64.rsa_vg.Precompute.call self pre n) release.vg.vg_rsa_public_precompute {
+      args := [(0, .refMut (bytes pre)), (1, .imm (BitVec.ofNat 64 pre.length)), (2, .ref (bytes n)),
+        (3, .imm (BitVec.ofNat 64 n.length)), (4, .out (8 * (8 * ((n.length + 7) / 8) + 48))),
+        (5, .imm (BitVec.ofNat 64 (8 * ((n.length + 7) / 8) + 48)))]
+      onto := by exact fun _ _ => slice_fixed_onto pre _ (by simp [held, writable, memoryBytes]) }
+    fun out (r : U32) => (decide (r = 1#u32), out.1)
 end
 """, ["""  | precompute (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
       (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
@@ -2114,26 +2120,30 @@ theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
       match rsaPrecompute (n.val.map (·.bv)) with
       | some ws => r.1 = true ∧ r.2.val.map (·.bv) = ws
       | none => r.1 = false ∧ r.2.val.map (·.bv) = List.replicate pre.length 0 ⦄ := by
-  let d := rsaPrecomputeOperands pre n hk hp
-  have lens (a) (h : Entered [] d a) : (a.gpr .x1).toNat = pre.length ∧ (a.gpr .x3).toNat = n.length ∧
-      (a.gpr .x5).toNat = 8 * ((n.length + 7) / 8) + 48 := by
-    rw [h.value (r := .x1) (.tail _ (.head _)), h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _)))),
-      h.value (r := .x5) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))]
-    simp only [BitVec.toNat_ofNat]
-    omega
-  refine WP.spec_mono (VgRuns.spec (d := d) run call fun a h => ?_) ?_
-  · obtain ⟨h1, h3, h5⟩ := lens a h
+  refine WP.spec_mono (aapcs64.Released.spec (statics := []) call run rsa_released nofun rfl fun a h _ => ?_) ?_
+  · have h1 := h.value (r := .x1) (.tail _ (.head _))
+    have h3 := h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _))))
+    have h5 := h.value (r := .x5) (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))
     refine h.plain (sig := rsaPrecomputeSig) ⟨by decide, rfl, ?_, ?_⟩
-    · change [(_, true), (_, false), (_, true)] = buffers (rsaPrecomputeOperands pre n hk hp).args a.gpr
-      simp [buffers, rsaPrecomputeOperands, h1, h3, h5, VG.Elem.size, Nat.mul_comm]
+    · change [((⟨a.gpr .x0, _⟩ : VG.Region), true), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true)] =
+        [((⟨a.gpr .x0, _⟩ : VG.Region), true), (⟨a.gpr .x2, _⟩, false), (⟨a.gpr .x4, _⟩, true)]
+      simp [h1, h3, h5, VG.Elem.size]
+      simp only [Slice.length] at hk hp
+      omega
     · have raw (x : BitVec 64) : x.setWidth 64 = x := BitVec.setWidth_eq x
       change (64 ≤ ((a.gpr .x3).setWidth 64).toNat ∧ ((a.gpr .x3).setWidth 64).toNat ≤ 1024) ∧
         ((a.gpr .x1).setWidth 64).toNat = 2 * ((((a.gpr .x3).setWidth 64).toNat + 7) / 8) ∧
         8 * ((((a.gpr .x3).setWidth 64).toNat + 7) / 8) + 48 ≤ ((a.gpr .x5).setWidth 64).toNat
-      rw [raw, raw, raw]
+      rw [raw, raw, raw, h1, h3, h5]
+      simp only [BitVec.toNat_ofNat]
       omega
   · rintro r ⟨a, b, out, h, post, ret, rfl⟩
-    obtain ⟨h1, h3, _⟩ := lens a h
+    have h1 : (a.gpr .x1).toNat = pre.length := by
+      rw [h.value (r := .x1) (.tail _ (.head _)), BitVec.toNat_ofNat]
+      omega
+    have h3 : (a.gpr .x3).toNat = n.length := by
+      rw [h.value (r := .x3) (.tail _ (.tail _ (.tail _ (.head _)))), BitVec.toNat_ofNat]
+      omega
     have input : memoryBytes a.mem (a.gpr .x2) n.length = n.val.map (·.bv) := by
       simpa [bytes_slice] using h.ref (r := .x2) (.tail _ (.tail _ (.head _)))
     have final := (abi.contents_pair ret (.inr (by simp))).1
@@ -2147,8 +2157,8 @@ theorem rsa_vg_precompute_ffi (run : RsaPrecomputeExec)
     rw [h1, h3, input, words] at post
     refine ⟨len, ?_⟩
     split at post <;> rename_i h <;> rw [h] <;> simp only
-    · exact ⟨decide_eq_true post.1, post.2⟩
-    · exact ⟨decide_eq_false (post.1 ▸ by decide), post.2⟩
+    · exact ⟨decide_eq_true (aapcs64.returned_u32.mpr post.1), post.2⟩
+    · exact ⟨decide_eq_false (aapcs64.returned_u32.not.mpr (post.1 ▸ by decide)), post.2⟩
 
 end rind.aarch64
 """
