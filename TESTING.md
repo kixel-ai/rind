@@ -1142,8 +1142,9 @@ unrun function and gap as `path:line`, each tier's log carries llvm-cov's
 table, and its `coverage.baseline` artifact holds the run's counts, to
 commit when tests cover more. When the gate fails on main, its `blame` job
 uploads a `coverage-blame` artifact, Markdown and JSON, from
-`admin/coverage-gate blame`: each gap the last passing gate did not have, and
-the PRs merged since that changed the code, its callers, or its tests. Those
+`admin/coverage-gate blame`: each gap the last passing gate did not have, or
+allowed, and the PRs merged since that changed the code, its callers, or its
+tests, or that stopped allowing it by an edit to either file. Those
 are leads from history, so every gap stays *unattributed* until
 `admin/coverage`, run on one host at a candidate and at its parent, shows that
 the candidate opened it. When the last passing run's tier files have expired,

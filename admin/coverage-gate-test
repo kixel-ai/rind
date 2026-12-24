@@ -135,7 +135,7 @@ class Synthetic(unittest.TestCase):
         self.git("commit", "-qm", subject)
         return self.git("rev-parse", "HEAD")
 
-    def tier(self, name, path, h, f=1, hs=1, end=None, extra=()):
+    def tier(self, name, path="a/src/lib.rs", h=7, f=1, hs=1, end=None, extra=()):
         """A tier file where `f`, whose first line is F, ran without its `if`
         ever taken, and `h`, whose first line is H, ran HS times."""
         end = end or f + 3
@@ -150,7 +150,7 @@ class Synthetic(unittest.TestCase):
         return file
 
     def blame(self, bad, now, before=True):
-        report, text = blame(self.good, bad, [now], self.tier("before", "a/src/lib.rs", 7) if before else None)
+        report, text = blame(self.good, bad, [now], self.tier("before") if before is True else before)
         prs = {c["commit"]: c["pr"] for c in report["commits"]}
         gaps = {(g["kind"], g["status"], g["line"]): {k: [prs[c] for c in v] for k, v in g["candidates"].items()} for g in report["gaps"]}
         return report, gaps, text
@@ -168,10 +168,10 @@ class Synthetic(unittest.TestCase):
         # an old gap; the new function is the only new one.
         self.commit("comments (#2)", {"a/src/lib.rs": "//! A.\n" + SOURCE.replace("    if x {", "    // Why.\n    if x {").replace("h() {}", "h() {}\n\npub fn new() {}")})
         self.git("mv", "a/src/lib.rs", "a/src/b.rs")
-        bad = self.commit("move (#3)", {})
+        bad = self.commit("move (#3)", {"admin/coverage.baseline": "1 1 0 a/src/b.rs\n"})
         now = self.tier("now", "a/src/b.rs", 9, 2, end=6, extra=[(11, "a::new")])
         report, gaps, _ = self.blame(bad, now)
-        self.assertEqual(report["known"], {"a/src/b.rs": 2})
+        self.assertEqual(report["known"], {})
         self.assertEqual(list(gaps), [("function", "new", 11)])
         self.assertEqual(gaps["function", "new", 11]["touched"], [2])
 
@@ -194,7 +194,7 @@ class Synthetic(unittest.TestCase):
         self.git("rm", "-q", "a/tests/t.rs")
         bad = self.commit("drop a test (#3)", {"a/src/lib.rs": SOURCE.replace("// End.\n", "")})
         _, gaps, text = self.blame(bad, self.tier("now", "a/src/lib.rs", 7, hs=0))
-        self.assertEqual(gaps["function", "lost", 7], {"touched": [], "mentions": [], "tests": [3]})
+        self.assertEqual(gaps["function", "lost", 7], {"touched": [], "mentions": [], "tests": [3], "limits": []})
         self.assertIn("ran at the last passing gate", text)
 
     def test_a_title_stays_one_line(self):
@@ -212,6 +212,63 @@ class Synthetic(unittest.TestCase):
         text = self.blame(bad, self.tier("now", "a/src/lib.rs", 7, hs=0))[2]
         self.assertIn(rf"- {bad[:10]} Wipe \`Vec\<u8\>\` \& \[x\](y) \*now\*, a\_b \| \\c (#2)", text)
 
+    def test_a_rename_the_baseline_does_not_follow(self):
+        # The lines move too, so this also needs the gaps found at their old place.
+        self.commit("comments (#2)", {"a/src/lib.rs": "//! A.\n" + SOURCE.replace("    if x {", "    // Why.\n    if x {")})
+        self.git("mv", "a/src/lib.rs", "a/src/b.rs")
+        bad = self.commit("move (#3)", {})
+        _, gaps, _ = self.blame(bad, self.tier("now", "a/src/b.rs", 9, 2, end=6))
+        limits = {"touched": [], "mentions": [], "tests": [], "limits": [3]}
+        self.assertEqual(gaps, {("region", "allowed", 4): limits, ("branch", "allowed", 4): limits})
+
+    def test_a_removed_allow_entry(self):
+        self.good = self.commit("allow (#2)", {"admin/coverage.allow": "a/src/lib.rs h other # Why.\n", "admin/coverage.baseline": "2 1 0 a/src/lib.rs\n"})
+        self.commit("edit the reason (#3)", {"admin/coverage.allow": "a/src/lib.rs h # Because.\n"})
+        self.commit("remove it (#4)", {"admin/coverage.allow": ""})
+        bad = self.commit("next (#5)", {"a/src/lib.rs": SOURCE + "// h\n"})
+        before, now = self.tier("before", hs=0), self.tier("now", hs=0)
+        report, gaps, text = self.blame(bad, now, before)
+        self.assertEqual(gaps, {("function", "allowed", 7): {"touched": [], "mentions": [], "tests": [], "limits": [4]}})
+        self.assertEqual(report["known"], {})
+        self.assertIn("| line 7: function `a::h` | already uncovered, but allowed then | none | none | #4 |", text)
+        self.assertIn(" remove it (#4)\n", text)
+        # Without the earlier tiers, the commit is still named.
+        self.assertEqual(self.blame(bad, now, None)[1]["function", "unknown", 7]["limits"], [4])
+
+    def test_a_removed_entry_for_a_whole_file(self):
+        self.good = self.commit("allow (#2)", {"admin/coverage.allow": "a/src/\n", "admin/coverage.baseline": ""})
+        bad = self.commit("remove it (#3)", {"admin/coverage.allow": ""})
+        _, gaps, _ = self.blame(bad, self.tier("now"))
+        self.assertEqual({key: c["limits"] for key, c in gaps.items()}, {("region", "allowed", 2): [3], ("branch", "allowed", 2): [3]})
+
+    def test_a_lowered_baseline(self):
+        self.commit("raise it (#2)", {"admin/coverage.baseline": "2 1 0 a/src/lib.rs\n"})
+        bad = self.commit("lower it (#3)", {"admin/coverage.baseline": "0 1 0 a/src/lib.rs\n"})
+        report, gaps, text = self.blame(bad, self.tier("now"))
+        self.assertEqual(gaps, {("region", "allowed", 2): {"touched": [], "mentions": [], "tests": [], "limits": [3]}})
+        self.assertEqual(report["gaps"][0]["function"], "a::f")
+        # Its branches still fit.
+        self.assertEqual(report["known"], {"a/src/lib.rs": 1})
+        self.assertIn("in `a::f` | already uncovered, but allowed then | none | none | #3 |", text)
+
+    def test_a_baseline_lowered_to_what_was_left(self):
+        # The old gaps fit, so only the new one is to blame.
+        self.good = self.commit("raise it (#2)", {"admin/coverage.baseline": "5 1 0 a/src/lib.rs\n"})
+        bad = self.commit("lower it (#3)", {"admin/coverage.baseline": "1 1 0 a/src/lib.rs\n"})
+        now = self.tier("now")
+        data = json.loads(now.read_text())
+        data["regions"][2][-1] = 0
+        now.write_text(json.dumps(data))
+        report, gaps, _ = self.blame(bad, now)
+        self.assertEqual(list(gaps), [("region", "lost", 7)])
+        self.assertEqual(report["known"], {"a/src/lib.rs": 2})
+
+    def test_an_added_entry_that_allows_nothing(self):
+        bad = self.commit("allow (#2)", {"admin/coverage.allow": "a/src/lib.rs h\n"})
+        _, gaps, text = self.blame(bad, self.tier("now"))
+        self.assertEqual(gaps["stale-allow", "new", None]["limits"], [2])
+        self.assertIn("| `a/src/lib.rs h` | none | #2 |", text)
+
     def test_an_inline_test_module(self):
         module = "\n#[cfg(test)]\nmod tests {\n    fn a() {}\n    fn b() {}\n}\n"
         self.good = self.commit("tests (#2)", {"a/src/lib.rs": SOURCE + module})
@@ -223,7 +280,7 @@ class Synthetic(unittest.TestCase):
     def test_no_commits_leave_a_gap_without_candidates(self):
         report, gaps, _ = self.blame(self.good, self.tier("now", "a/src/lib.rs", 7, hs=0))
         self.assertEqual(report["commits"], [])
-        self.assertEqual(gaps["function", "lost", 7], {"touched": [], "mentions": [], "tests": []})
+        self.assertEqual(gaps["function", "lost", 7], {"touched": [], "mentions": [], "tests": [], "limits": []})
 
     def test_a_passing_check_blames_nothing(self):
         report, _, text = self.blame(self.good, self.tier("now", "a/src/lib.rs", 7), before=False)
