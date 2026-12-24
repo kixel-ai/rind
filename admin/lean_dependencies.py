@@ -47,11 +47,10 @@ UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta
 
 # Declaration keywords whose meaning a statement can rest on, which is all a
 # review is for: the kernel checks theorems, and an axiom has its own review.
-# `bv_decide` defines the formula its axiom states.
 # Comments and literals are masked before this runs.
 REVIEWED_DECLARATION = re.compile(
     r"(?<![A-Za-z0-9_'.!?])"
-    r"(?:def|abbrev|opaque|instance|structure|inductive|class|bv_decide)"
+    r"(?:def|abbrev|opaque|instance|structure|inductive|class)"
     r"(?![A-Za-z0-9_'.!?])"
 )
 
@@ -169,7 +168,9 @@ class Graph:
     - proven: something only a checked proof uses. Definitions and lemmas
       here are free, but the axioms they reach are not, and each such axiom's
       statement is stated, a trusted one's too, since a contract over an
-      unaudited model promises nothing.
+      unaudited model promises nothing. Only a `bv_decide` axiom's is not:
+      admin/check-bv-lrat refuses a formula that is not plain data of Lean's
+      own library, which leaves nothing to take at its word.
 
     A stated theorem contributes its statement, and its proof as proven. One
     name can have several declarations, since Lean lets modules prove one
@@ -230,7 +231,7 @@ class Graph:
     def successors(self, name, stated):
         """What a declaration visited one way leads to, and how that is visited."""
         for _, kind, types, bodies in self.declarations[name]:
-            statement = stated or kind in ("axiom", "bv_decide")
+            statement = stated or kind == "axiom"
             for dep in types:
                 yield dep, statement
             for dep in bodies:
@@ -341,8 +342,6 @@ class Graph:
             if node in seen:
                 continue
             seen.add(node)
-            if any(kind == "bv_decide" for _, kind, _, _ in self.declarations[name]):
-                continue
             todo.extend(self.successors(name, stated))
             for owner, kind, _, _ in self.declarations[name]:
                 if (kind == "axiom" and name not in STANDARD) or (kind == "definition" and stated):

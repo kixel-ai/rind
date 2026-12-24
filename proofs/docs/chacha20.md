@@ -6,9 +6,9 @@ backend, from `HeaderProtectionKey` to HACL*'s rounds, in
 
 - `chacha20_new`: a key that is not 32 bytes is refused, and otherwise the
   key holds its bytes;
-- `chacha20_mask`: the mask is RFC 9001's, the first five bytes of RFC 8439's
-  keystream block for the key, with the sample's first four bytes as the
-  little-endian block counter and the rest as the nonce.
+- `chacha20_mask`: the mask is RFC 9001's, RFC 8439's ChaCha20 of five zero
+  bytes under the key, with the sample's first four bytes as the little-endian
+  block counter and the rest as the nonce.
 
 HACL*'s rounds are Rust, so they are translated and proven with the rest, and
 no axiom stands in for HACL*'s proof of them. `chacha20_mask` assumes only
@@ -34,7 +34,10 @@ aarch64:
 - `randomized_nonce_key_new`, `randomized_nonce_key_seal_append_tag_vec`,
   and `randomized_nonce_key_open`: the same for draft-irtf-cfrg-xchacha-03's
   XChaCha20-Poly1305, under the nonce the system's random source fills, whose
-  failure the seal returns as `RngFailed`.
+  failure the seal returns as `RngFailed`. `xchacha` states it as the AEAD above
+  under HChaCha20's subkey, and `xseal_eq` and `xopen_eq` in
+  `Rind/HaclRfc8439.lean` prove that HACL*'s AEAD under that subkey seals the
+  same bytes and accepts and refuses the same ciphertexts.
 
 HChaCha20, which derives XChaCha20's subkey, runs HACL*'s rounds, which
 `hchacha20_spec` proves. The [32-bit portable proof](mcu.md#32-bit-microcontrollers)

@@ -11,7 +11,7 @@
   The `BnMont*` modules share the word arithmetic in `Rind/Word64.lean`,
   the pass recurrence in `Rind/MontPass.lean` and the final subtraction in
   `Rind/MontSub.lean` with x86_64.
-- [Rind/Aarch64/BnMulMontJoin.lean](../Rind/Aarch64/BnMulMontJoin.lean) proves `bn_mul_mont_correct` by joining the generic, 4x and sqr8x paths, and `bn_mul_mont_sail` lifts it to Arm's Sail model through `BnMontSail`'s `SailRun` and `SailCT`. The wrapper applies `aapcs64_call.rsamont` to the Sail theorem, so the call boundary trusts Sail's semantics, the `RindRelated` entry and exit correspondence and the loaded words `admin/linked-words` checks, not RindIsa's. Its entry conditions are in [RsaMontBinding.lean](../Rind/Aarch64/RsaMontBinding.lean). The binding retains trusted Linux and macOS user-space address bounds for the 4x path's `x + 32` and `m + 32`: the [maintainer approved](https://github.com/kixel-ai/rind/pull/934#issuecomment-7405171090) Linux's, and on arm64 macOS [XNU sets the maximum user address](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/mach/arm/vm_param.h#L129-L139) to `0x00007ffffe000000`, leaving room even with a tagged top byte.
+- [Rind/Aarch64/BnMulMontJoin.lean](../Rind/Aarch64/BnMulMontJoin.lean) proves `bn_mul_mont_correct` by joining the generic, 4x and sqr8x paths, and `bn_mul_mont_sail` lifts it to the runs of a machine loaded with its words, on Arm's Sail model. [RsaMontBridge.lean](../Rind/Aarch64/RsaMontBridge.lean) applies `aapcs64_call.rsamont` to that theorem, so the call boundary trusts Sail's semantics and the loaded words `admin/linked-words` checks, and names no RindIsa state. The 4x path computes `x + 32` and `m + 32`, which must not wrap. The description's `limit` says that every buffer ends below `2^64`, as [Rust guarantees of any allocation](https://doc.rust-lang.org/std/ptr/index.html#allocation).
 - [Rind/Aarch64/BnMul4xMont.lean](../Rind/Aarch64/BnMul4xMont.lean) proves
   `bn_mul4x_mont_correct` for the same program when `k < 2^58` is a nonzero
   multiple of four, except a multiple of eight with `x = y`, which squares.
@@ -49,15 +49,15 @@
 
 - `Rind/Aarch64/CompareAsm.lean` proves both fixed-register comparison
   blocks in `low::aarch64::cpu`. The 16-byte comparison reads only registers,
-  preserves flags, and changes only x0 and x1. The byte loop reads the
+  keeps the flags, and changes only x0 and x1. The byte loop reads the
   shorter prefix of each slice, including when they overlap or are empty.
   Its addresses and branches depend only on the pointers and length, even
   for an arbitrary initial accumulator. Starting from zero, the accumulator
   stays below 256. Both blocks return zero exactly for equal inputs over
-  the compared length. `CompareBinding.lean` binds the register pairs.
-  `CompareBridge.lean` binds the byte reads to the Rust arguments and the
-  low byte to the `u8` result. `CompareSail.lean` lifts both to Arm's Sail
-  model up to the word after each block, which the generated bindings read.
+  the compared length. `CompareSail.lean` lifts both to Arm's Sail model up
+  to the word after each block. A generated description calls the 16-byte one,
+  and `CompareBridge.lean` binds the loop's byte reads to the Rust arguments and
+  its low byte to the `u8` result.
 
 - `Rind/Aarch64/BignumEqCt.lean` proves `VG.ConstantTime` for s2n-bignum's
   `bignum_eq` inline block, `RindIsa/AArch64/BignumEq.lean`, through its
@@ -102,8 +102,7 @@
   and memory dependencies through every instruction. With the Jacobian
   input and affine x fixed, the output z is independent of affine y.
   `MixSail.lean` lifts both blocks to Arm's Sail model, up to the word after each.
-  `MixBinding.lean` binds this fact to the arrays in the Rust wrappers, and
-  `MixWitness.lean` lays out every call the binding admits.
+  `MixAddBridge.lean` carries this fact to the arrays in the Rust wrappers.
   `Rind/NistMixAdd.lean` and `Rind/Aarch64/S2nNist.lean` use s2n-bignum's
   unequal-point theorem, which accepts any reduced coordinates. For equal
   or opposite inputs, change the affine y to a different decoded value at

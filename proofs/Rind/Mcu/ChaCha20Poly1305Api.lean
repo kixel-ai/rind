@@ -162,7 +162,8 @@ private theorem randomized_nonce_key_seal_separate_tag (he : ∃ e, low.entry.En
     (hok : ∀ (n : aead.RandomNonce) (ct : Slice U8) (tag : aead.Tag), rr = .Ok () →
       n.bytes.val = nonce.val → ct.length = in_out.length →
       (bvs ct.val, bvs tag.bytes.val) =
-        chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val) →
+        chacha20poly1305.xchacha chacha20poly1305.seal
+          (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val) →
       Q (.Ok (n, tag), ct)) :
     k.seal_in_place_separate_tag (aead.one aad) in_out ⦃ Q ⦄ := by
   unfold aead.RandomizedNonceKey.seal_in_place_separate_tag mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
@@ -205,7 +206,8 @@ theorem randomized_nonce_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_se
     (hext : ∀ (n : aead.RandomNonce) (ct : Slice U8) (tag : Std.Array U8 16#usize), rr = .Ok () →
       n.bytes.val = nonce.val → ct.length = view.length →
       (bvs ct.val, bvs tag.val) =
-        chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs view.val) →
+        chacha20poly1305.xchacha chacha20poly1305.seal
+          (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs view.val) →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
         tag.to_slice ⦃ out => Q (.Ok n, out) ⦄) :
     k.seal_in_place_append_tag AsMutInst ExtendInst (aead.one aad) in_out ⦃ Q ⦄ := by
@@ -274,7 +276,8 @@ theorem randomized_nonce_key_seal_append_tag_vec (he : ∃ e, low.entry.Entry.ne
       (rr = .Ok () →
         ∃ n : aead.RandomNonce, r.1 = .Ok n ∧ n.bytes.val = nonce.val ∧ r.2.length = in_out.length + 16 ∧
           (bvs (r.2.val.take in_out.length), bvs (r.2.val.drop in_out.length)) =
-            chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)) ∧
+            chacha20poly1305.xchacha chacha20poly1305.seal
+              (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)) ∧
       (rr ≠ .Ok () → r.1 = .Err .RngFailed ∧ r.2 = in_out) ⦄ := by
   have hl : in_out.slice.length = in_out.length := rfl
   have hmax : in_out.length + 16 ≤ Usize.max := by
@@ -300,7 +303,8 @@ private theorem randomized_nonce_key_open_separate_tag (he : ∃ e, low.entry.En
     (nonce : aead.RandomNonce) (aad : Slice U8) (tag : aead.Tag) (in_out : Slice U8)
     (hfit : in_out.length < 2^32) :
     k.open_in_place_separate_tag nonce.bytes (aead.one aad) tag in_out ⦃ r =>
-      let out := chacha20poly1305.xopen (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val) (bvs in_out.val)
+      let out := chacha20poly1305.xchacha chacha20poly1305.open
+        (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val) (bvs in_out.val)
         (bvs tag.bytes.val)
       if out.2 then r.1 = .Ok r.2 ∧ bvs r.2.val = out.1
       else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate in_out.length 0#u8 ⦄ := by
@@ -327,7 +331,8 @@ theorem randomized_nonce_key_open (he : ∃ e, low.entry.Entry.new_secret = ok e
     (nonce : aead.RandomNonce) (aad in_out : Slice U8) (hfit : in_out.length < 2^32) :
     k.open_in_place nonce.bytes (aead.one aad) in_out ⦃ r =>
       if in_out.length < 16 then r.1 = .Err .DecryptFailed else
-        let out := chacha20poly1305.xopen (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val)
+        let out := chacha20poly1305.xchacha chacha20poly1305.open
+          (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val)
           (bvs (in_out.val.take (in_out.length - 16))) (bvs (in_out.val.drop (in_out.length - 16)))
         if out.2 then r.1 = .Ok r.2 ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate (in_out.length - 16) 0#u8 ⦄ := by

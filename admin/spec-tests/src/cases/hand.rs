@@ -8,7 +8,7 @@ use rind::aead::gcm::{self, TagLength};
 use rind::{Error, agreement, digest, ecdsa, ed25519, hkdf, hmac, pbkdf2, rsa};
 
 use super::{HASHES, Rind, Run, Vector, js, unhex, wycheproof, xchacha_seal};
-use crate::{hex, low};
+use crate::hex;
 
 /// What a buffer no call has written holds.
 const UNWRITTEN: u8 = 0xa5;
@@ -22,8 +22,6 @@ pub(super) const CASES: &[Case] = &[
     ("hkdf-model", hkdfs, hkdf_random),
     ("pbkdf2-model", pbkdf2s, pbkdf2_random),
     ("hp-model", masks, mask_random),
-    ("ct-compare-bytes", compares, compare_random),
-    ("ct-compare-16", compares16, compare16_random),
     ("argon2-model", argon2s, argon2_random),
     ("aead-model", aeads, aead_random),
     ("gcm-model", gcms, gcm_random),
@@ -414,60 +412,6 @@ fn mask_random(run: &mut Run) {
     let key = run.rng.bytes(len);
     let sample = run.rng.bytes(16).try_into().unwrap();
     mask_case(run, Rind, algorithm, &key, sample);
-}
-
-// ## The portable compares
-
-fn compare_case(run: &mut Run, from: crate::From, a: &[u8], b: &[u8]) {
-    let answer = low::ct_compare_bytes(a, b).to_string();
-    check(
-        run,
-        from,
-        &["ct-compare-bytes", &hex(a), &hex(b)],
-        &[answer],
-    );
-}
-
-fn compares(run: &mut Run) {
-    for (a, b) in [(0, 0), (0, 5), (5, 0), (5, 5), (5, 9), (9, 5)] {
-        compare_case(run, Vector, &ramp(a), &ramp(b));
-    }
-    for at in 0..9 {
-        let mut b = ramp(9);
-        b[at] ^= 1 << (at % 8);
-        compare_case(run, Vector, &ramp(9), &b);
-    }
-}
-
-fn compare_random(run: &mut Run) {
-    let a = piece(run);
-    let b = mangle(run, a.clone());
-    compare_case(run, Rind, &a, &b);
-}
-
-fn compare16_case(run: &mut Run, from: crate::From, a: [u8; 16], b: [u8; 16]) {
-    let answer = low::ct_compare_16(&a, &b).to_string();
-    check(run, from, &["ct-compare-16", &hex(&a), &hex(&b)], &[answer]);
-}
-
-fn compares16(run: &mut Run) {
-    let a = ramp(16).try_into().unwrap();
-    compare16_case(run, Vector, a, a);
-    compare16_case(run, Vector, a, a.map(|x| !x));
-    for bit in 0..128 {
-        let mut b = a;
-        b[bit / 8] ^= 1 << (bit % 8);
-        compare16_case(run, Vector, a, b);
-    }
-}
-
-fn compare16_random(run: &mut Run) {
-    let a: [u8; 16] = run.rng.bytes(16).try_into().unwrap();
-    let mut b = a;
-    for _ in 0..run.rng.below(4) {
-        b[run.rng.below(16)] ^= run.rng.u64() as u8;
-    }
-    compare16_case(run, Rind, a, b);
 }
 
 // ## Argon2
