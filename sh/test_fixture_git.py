@@ -17,7 +17,17 @@ import git_env
 
 git_env.clear()
 
-MAKES = re.compile(r'\bgit (?:init|clone) |"init", "-')
+# `git init`, `clone`, or `worktree add`, after any options and a directory
+# given to a `git()` helper, as shell words or as a list of strings, whose
+# leading "git" may be elsewhere. Not one built from variables.
+SEP = r"""[\s"',(\[]+"""
+VERB = rf"(?:init|clone|worktree{SEP}add)"
+MAKES = re.compile(rf"""
+    \bgit (?: \((?:\w+,\s*)?["'] | (?!\(){SEP} )   # `git("`, `git(root, "`, `git ` or `"git", "`
+    (?: -[cC]{SEP}(?:"[^"\n]*"|[^\s"',]+){SEP} | -(?![cC]\b)[^\s"',]+{SEP} )*
+    {VERB}(?![\w`.-])
+    | \[["']{VERB}["'] | ["']init["'],\ ["']-
+""", re.VERBOSE)
 # The scripts to run whole, or only the tests given, which make a repository.
 RUN = {
     "admin/bench-report-test": ["Verified.test_summary_binds_sources_generators_and_results"],
@@ -71,6 +81,20 @@ class Outer(unittest.TestCase):
         self.assertEqual(changed, [], "it wrote to the outer repository")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
+
+    def test_what_makes_a_repository(self):
+        for text in (
+            'git init -q "$dir"', 'git -C "$dir" init -q', 'git -c a.b=c clone . x', "git worktree add x", "git --bare init",
+            '["git", "init", root]', '["git", "clone", url, root]', '["git", "worktree", "add", root]', "['git', 'init', root]",
+            '["git", "-C", root, "init"]', '["git", "-c", "a.b=c", "init"]', '["git", "-C", str(root), "init"]',
+            'git("init")', 'self.git("clone", url)', 'git(main, "worktree", "add", root)', 'for args in (["init"], ["add", "."]):', 'run("init", "-q")',
+        ):
+            self.assertRegex(text, MAKES)
+        for text in (
+            "`git init`, `add`", 'git -C "$clone" show', '["git", "-C", clone, "show", rev]', 'git(clone, "show")', "git worktree list",
+            '["git", "worktree", "prune"]', 'parser.add_argument("clone", nargs="?")', '("implemented_by", "init", "export")', 'git commit -m "init"',
+        ):
+            self.assertNotRegex(text, MAKES)
 
     def test_every_script_is_listed(self):
         tracked = git(ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "admin", "sh").splitlines()
