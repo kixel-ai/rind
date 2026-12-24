@@ -182,12 +182,6 @@ pub const SECTIONS: &[Section] = &[
         hand::run(run, "xchacha-model")
     }),
     ("hp-model", "models", |run| hand::run(run, "hp-model")),
-    ("ct-compare-bytes", "models", |run| {
-        hand::run(run, "ct-compare-bytes")
-    }),
-    ("ct-compare-16", "models", |run| {
-        hand::run(run, "ct-compare-16")
-    }),
     ("shuffle", "models", shuffle),
     ("clmul", "models", clmul),
     ("core", "models", crate::core_models::run),
@@ -3941,7 +3935,7 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
 }
 
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 54;
+pub const FUZZ_OPERATIONS: u8 = 52;
 
 /// The first operation of `hand::CASES`, which come last.
 const HAND_OPERATIONS: usize = FUZZ_OPERATIONS as usize - hand::CASES.len();

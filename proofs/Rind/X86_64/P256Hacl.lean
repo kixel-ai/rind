@@ -16,7 +16,7 @@ types fix: `x962Coords_eq`, `x962Outcome_ok`, `p256PublicKey_iff`,
 `shared_iff` and `sha256E_eq`. An outcome is HACL*'s in which inputs it accepts and what it
 gives for them. Which error refuses the rest is rind's own choice.
 
-HACL* has no hybrid encoding, so `sec1Outcome_ok` leaves `hybridAgrees` as it
+HACL* has no hybrid encoding, so `sec1Outcome_ok` leaves `x962Hybrid` as it
 is. `admin/prove` writes the other targets' proofs from this file by renaming
 the target.
 -/
@@ -272,12 +272,12 @@ theorem decompress_finite {b : List U8} {X} (h : P256Decompress.decompress b = s
 /-! ## Every encoding -/
 
 /-- The point HACL* loads from `b`, after `pk_uncompressed_to_raw` or
-`pk_compressed_to_raw`. A hybrid key, which HACL* has not, loads as the
-uncompressed one with its coordinates if `hybridAgrees`. -/
+`pk_compressed_to_raw`. A hybrid key, which HACL* has not, is
+`x962Hybrid` of itself, and loads as the uncompressed one with its coordinates. -/
 def Loads (b : List U8) (P : AffPoint) : Prop :=
   b.length = 65 ∧ (pkUncompressedToRaw (bytes b)).bind affPointLoad = some P ∨
   b.length = 33 ∧ (pkCompressedToRaw (bytes b)).bind affPointLoad = some P ∨
-  hybridAgrees b ∧ b.length = 65 ∧
+  (1 < b.length ∧ x962Hybrid b = b) ∧ b.length = 65 ∧
     (pkUncompressedToRaw (bytes (4#u8 :: b.tail))).bind affPointLoad = some P
 
 theorem loads_uncompressed (b : List U8) (P : AffPoint) :
@@ -326,7 +326,7 @@ theorem loads_cons (t : U8) (rest : List U8) (P : AffPoint) :
     Loads (t :: rest) P ↔
       (t = 4#u8 ∧ Accepts (t :: rest) ∧ x962Coords (t :: rest) = P) ∨
       ((t = 2#u8 ∨ t = 3#u8) ∧ ∃ X, P256Decompress.decompress (t :: rest) = some X ∧ nist.fromM X = some P) ∨
-      ((t = 6#u8 ∨ t = 7#u8) ∧ hybridAgrees (t :: rest) ∧ Accepts (4#u8 :: rest) ∧
+      ((t = 6#u8 ∨ t = 7#u8) ∧ (1 < (t :: rest).length ∧ x962Hybrid (t :: rest) = t :: rest) ∧ Accepts (4#u8 :: rest) ∧
         x962Coords (4#u8 :: rest) = P) := by
   constructor
   · rintro (h | h | ⟨hh, hl, h⟩)
@@ -335,7 +335,7 @@ theorem loads_cons (t : U8) (rest : List U8) (P : AffPoint) :
     · obtain ⟨X, hX, hP⟩ := (loads_compressed _ P).mp h
       exact .inr (.inl ⟨decompress_tag hX, X, hX, hP⟩)
     · obtain ⟨hl, h4, hc, hP⟩ := (loads_uncompressed (4#u8 :: rest) P).mp ⟨hl, h⟩
-      exact .inr (.inr ⟨hh.1, hh, (accepts_iff _).mpr ⟨hl, h4, hc⟩, hP⟩)
+      exact .inr (.inr ⟨((eq_x962Hybrid_iff _ _).mp hh).1, hh, (accepts_iff _).mpr ⟨hl, h4, hc⟩, hP⟩)
   · rintro (⟨-, ha, hP⟩ | ⟨-, h⟩ | ⟨-, hh, ha, hP⟩)
     · obtain ⟨hl, h4, hc⟩ := (accepts_iff _).mp ha
       exact .inl ((loads_uncompressed _ P).mpr ⟨hl, h4, hc, hP⟩)
@@ -353,7 +353,7 @@ theorem x962Outcome_coords_ok {α : Type} (b : List U8) (good : nist.Point → �
 theorem sec1Outcome_ok {α : Type} (b : List U8) (good : nist.Point → α → Prop) (a : α) :
     P256.sec1Outcome b good (.Ok a) ↔ ∃ P, Loads b P ∧ good (some P) a := by
   rcases b with _ | ⟨t, rest⟩
-  · simp [P256.sec1Outcome, Loads, hybridAgrees]
+  · simp [P256.sec1Outcome, Loads]
   simp only [P256.sec1Outcome, loads_cons]
   have h42 : ¬ (4#u8 = 2#u8 ∨ 4#u8 = 3#u8) := by decide
   have h46 : ¬ (4#u8 = 6#u8 ∨ 4#u8 = 7#u8) := by decide
@@ -370,16 +370,16 @@ theorem sec1Outcome_ok {α : Type} (b : List U8) (good : nist.Point → α → P
       obtain ⟨P, hP⟩ := decompress_finite hd
       simp [hP]
   by_cases h6 : t = 6#u8 ∨ t = 7#u8
-  · by_cases hh : hybridAgrees (t :: rest)
+  · by_cases hh : 1 < (t :: rest).length ∧ x962Hybrid (t :: rest) = t :: rest
     · simp only [h4, h2, h6, hh, ↓reduceIte, false_and, false_or, true_and]
       exact x962Outcome_coords_ok _ good a
-    · simp [h4, h2, h6, hh]
+    · simp only [h4, h2, h6, hh, ↓reduceIte, false_and, and_false, or_false]; simp
   · simp [h4, h2, h6]
 
 theorem sec1Outcome_err {α : Type} (b : List U8) (good : nist.Point → α → Prop) :
     (∃ e, P256.sec1Outcome b good (.Err e)) ↔ ¬ ∃ P, Loads b P := by
   rcases b with _ | ⟨t, rest⟩
-  · simp [P256.sec1Outcome, Loads, hybridAgrees]
+  · simp [P256.sec1Outcome, Loads]
   simp only [P256.sec1Outcome, loads_cons]
   have h42 : ¬ (4#u8 = 2#u8 ∨ 4#u8 = 3#u8) := by decide
   have h46 : ¬ (4#u8 = 6#u8 ∨ 4#u8 = 7#u8) := by decide
@@ -396,10 +396,10 @@ theorem sec1Outcome_err {α : Type} (b : List U8) (good : nist.Point → α → 
       obtain ⟨P, hP⟩ := decompress_finite hd
       simp [hP]
   by_cases h6 : t = 6#u8 ∨ t = 7#u8
-  · by_cases hh : hybridAgrees (t :: rest)
+  · by_cases hh : 1 < (t :: rest).length ∧ x962Hybrid (t :: rest) = t :: rest
     · simp only [h4, h2, h6, hh, ↓reduceIte, false_and, false_or, true_and, exists_and_left, exists_eq', and_true]
       exact x962Outcome_err _ _
-    · simp [h4, h2, h6, hh]
+    · simp only [h4, h2, h6, hh, ↓reduceIte, false_and, and_false, or_false]; simp
   · simp [h4, h2, h6]
 
 /-! ## ECDH -/

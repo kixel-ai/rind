@@ -8,9 +8,9 @@ cap rather than to the host. `admin/prove` sizes its Lean phases by it.
 across host available RAM (`MemAvailable` when present) and every finite
 capping Linux cgroup v2 ancestor (`int(limit * 7 / 8) - non_reclaimable`).
 
-`--lean-slot <first> <second> <owner>` takes one of `admin/prove`'s two Lean
-slots for process `<owner>` and prints which, as `lean_slot` describes. It exits
-75 after waiting `--wait-seconds`.
+`--lean-slot <first> <second> <queue> <owner>` takes one of `admin/prove`'s two
+Lean slots for process `<owner>` and prints which, as `lean_slot` describes. It
+exits 75 after waiting `--wait-seconds`.
 
 `--lean-budget <minutes> <owner>`, a child of `admin/prove` process `<owner>`,
 stops that run once it has proved for so long, as `lean_budget` describes.
@@ -152,20 +152,24 @@ def lock_holder_caps(root, lock):
     return caps
 
 
+NO_CAP = "this run has no memory cap; start it with `just prove`"
+SHARED_CAP = "both proofs share one memory cap"
+
+
 def refusal(root, lock):
     """Why this process may not run a Lean job beside the one holding `lock`, or
     None if it may. A running job's memory may still grow, so both count at their
     caps. The 1/8 margin `--live` leaves also covers what they swap to zram."""
     mine = job_cap(root)
     if mine is None:
-        return "this run has no memory cap; start it with `just prove`"
+        return NO_CAP
     theirs = lock_holder_caps(root, lock)
     if not theirs:
         return "the process holding the other slot is not visible"
     if None in theirs:
         return "the running proof has no memory cap"
     if mine in theirs:
-        return "both proofs share one memory cap"
+        return SHARED_CAP
     growth = sum(max(0, limit - cgroup_non_reclaimable(cgroup)) for cgroup, limit in {mine, *theirs})
     room = host_available_ram(root) * 7 // 8
     for cgroup, limit in cgroup_ancestors(root):
@@ -176,14 +180,20 @@ def refusal(root, lock):
     return None
 
 
-def lean_slot(root, first, second, owner, wait_seconds):
+def lean_slot(root, first, second, queue, owner, wait_seconds):
     """Lock descriptor `first` or `second`, which process `owner` shares, and
     return 1 or 2.
 
     Whoever holds one slot checks the other's holder after taking its own, so of
     any two jobs the later always counts the earlier. Only slot one is kept while
-    waiting to be admitted, so two waiters never wait on each other. The blocking
-    wait on slot one keeps this run's place among scripts that know only it.
+    waiting to be admitted, so two waiters never wait on each other.
+
+    Only the run next in line tries slot two: the one that holds `queue`, a lock
+    this process alone has open, so its exit passes the turn on. `flock` serves
+    waiters in order. Every waiter also blocks on slot one from the start, which
+    keeps its place among scripts that know only that lock. One that has no memory
+    cap, or shares the running proof's, cannot use slot two, so it waits for slot
+    one alone and leaves the queue to those behind it.
 
     A wait that ends without a slot says so, since its log otherwise looks like
     a failed proof's."""
@@ -212,16 +222,21 @@ def lean_slot(root, first, second, owner, wait_seconds):
     on_stop(lambda number: give_up("stopped from outside", 128 + number))
     acquired, notify = os.pipe()
     owner_exit = os.pidfd_open(owner)
-    wake = [owner_exit]
-    has_first = try_lock(first)
+    wake = [owner_exit, acquired]
+    held = set()
 
-    def wait_first():
-        fcntl.flock(first, fcntl.LOCK_EX)
+    def wait_lock(fd):
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        held.add(fd)
         os.write(notify, b"1")
 
-    if not has_first:
-        wake.append(acquired)
-        threading.Thread(target=wait_first, daemon=True).start()
+    # Why this run waits for slot one alone, if it does.
+    alone = NO_CAP if job_cap(root) is None else None
+    for fd in (first,) if alone else (queue, first):
+        if try_lock(fd):
+            held.add(fd)
+        else:
+            threading.Thread(target=wait_lock, args=(fd,), daemon=True).start()
     shown = set()
 
     def take(slot):
@@ -230,7 +245,10 @@ def lean_slot(root, first, second, owner, wait_seconds):
         return slot
 
     while True:
-        if try_lock(second):
+        has_first = first in held
+        if not has_first and queue not in held:
+            reason = alone or "an earlier run is next in line"
+        elif try_lock(second):
             if has_first:
                 fcntl.flock(second, fcntl.LOCK_UN)
                 return take(1)
@@ -238,6 +256,10 @@ def lean_slot(root, first, second, owner, wait_seconds):
             if reason is None:
                 return take(2)
             fcntl.flock(second, fcntl.LOCK_UN)
+            if reason == SHARED_CAP:
+                alone = reason
+                held.remove(queue)
+                fcntl.flock(queue, fcntl.LOCK_UN)
         elif has_first:
             reason = refused(second)
             if reason is None:
@@ -257,8 +279,7 @@ def lean_slot(root, first, second, owner, wait_seconds):
         if owner_exit in ready:
             give_up("stopped from outside", 1)
         if acquired in ready:
-            wake.remove(acquired)
-            has_first = True
+            os.read(acquired, 1)
 
 
 def report(message):
@@ -319,7 +340,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("/"))
     parser.add_argument("--live", action="store_true")
-    parser.add_argument("--lean-slot", type=int, nargs=3, metavar=("FIRST", "SECOND", "OWNER"))
+    parser.add_argument("--lean-slot", type=int, nargs=4, metavar=("FIRST", "SECOND", "QUEUE", "OWNER"))
     parser.add_argument("--wait-seconds", type=float, default=float("inf"))
     parser.add_argument("--lean-budget", type=int, nargs=2, metavar=("MINUTES", "OWNER"))
     args = parser.parse_args()

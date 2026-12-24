@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.HpkeSetup
 public import Rind.X86_64.EcdsaPanicFree
+public import Rind.X86_64.NistAfp
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curves rind.x86_64.setup
 open rind.x86_64.curve25519 rind.x86_64.nist
@@ -80,6 +81,35 @@ theorem p384_new_agree (h : Runs) (key : high.agreement.PrivateKey)
     obtain ⟨Q, hQ⟩ := P384.sec1Outcome_ok hr
     exact ⟨Q, hQ, p384_agree h key k hk peer Q hQ.1⟩
 
+/-- `PublicKey::new` on a peer's bytes, then `agree`, is the AFP's ECDH on
+P-384: a secret is `ECDHprim`'s for the point the bytes hold, uncompressed,
+compressed or hybrid, and either step refuses exactly the bytes that have none.
+`NistAfp.p384_shared_iff_loads` says which of these secrets
+`octets_to_point_nocomp` alone gives. -/
+theorem p384_new_agree_afp (h : Runs) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
+    (bytes : Slice U8) :
+    (do
+      let peer ← high.agreement.PublicKey.new high.agreement.ECDH_P384 bytes
+      match peer with
+      | .Ok peer => high.agreement.PrivateKey.agree key peer
+      | .Err e => ok (.Err e)) ⦃ r =>
+      (∀ secret, r = .Ok secret → ∃ s, secret = .P384 s ∧
+        NistAfp.SharedLoads afp.P384_p afp.P384_b (wordsNat k.key.scalar.val) bytes.val (beNat s.val)) ∧
+      ((∃ e, r = .Err e) ↔
+        ¬ ∃ z, NistAfp.SharedLoads afp.P384_p afp.P384_b (wordsNat k.key.scalar.val) bytes.val z) ⦄ := by
+  apply WP.spec_bind (p384_public_key_new h bytes)
+  rintro (peer | e) hr
+  · obtain ⟨P, hP, hpeer⟩ := (NistAfp.p384_sec1Outcome_ok _ _ _).mp hr
+    have hon : p384OnCurve (some P) := by
+      obtain ⟨_, _, hon, _⟩ := hpeer.1
+      exact hon
+    exact WP.spec_mono (p384_agree h key k hk peer (some P) hpeer.1) fun _ hs =>
+      NistAfp.p384Agreement_loads _ hP hon hs
+  · have hn := (NistAfp.p384_sec1Outcome_err _ _).mp ⟨e, hr⟩
+    simp only [WP.spec_ok]
+    exact ⟨fun _ h => (by cases h), fun _ ⟨_, P, hP, _⟩ => hn ⟨P, hP⟩, fun _ => ⟨e, rfl⟩⟩
+
 /-- As `p384_new_agree`, for a key `PublicKey::from_spki` returns. -/
 theorem p384_from_spki_agree (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
@@ -102,6 +132,35 @@ theorem p521_new_agree (h : Runs) (key : high.agreement.PrivateKey)
     subst hpeer
     obtain ⟨Q, hQ⟩ := P521.sec1Outcome_ok hr
     exact ⟨Q, hQ, p521_agree h key k hk peer Q hQ.1⟩
+
+/-- `PublicKey::new` on a peer's bytes, then `agree`, is the AFP's ECDH on
+P-521: a secret is `ECDHprim`'s for the point the bytes hold, uncompressed,
+compressed or hybrid, and either step refuses exactly the bytes that have none.
+`NistAfp.p521_shared_iff_loads` says which of these secrets
+`octets_to_point_nocomp` alone gives. -/
+theorem p521_new_agree_afp (h : Runs) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
+    (bytes : Slice U8) :
+    (do
+      let peer ← high.agreement.PublicKey.new high.agreement.ECDH_P521 bytes
+      match peer with
+      | .Ok peer => high.agreement.PrivateKey.agree key peer
+      | .Err e => ok (.Err e)) ⦃ r =>
+      (∀ secret, r = .Ok secret → ∃ s, secret = .P521 s ∧
+        NistAfp.SharedLoads afp.P521_p afp.P521_b (wordsNat k.key.scalar.val) bytes.val (beNat s.val)) ∧
+      ((∃ e, r = .Err e) ↔
+        ¬ ∃ z, NistAfp.SharedLoads afp.P521_p afp.P521_b (wordsNat k.key.scalar.val) bytes.val z) ⦄ := by
+  apply WP.spec_bind (p521_public_key_new h bytes)
+  rintro (peer | e) hr
+  · obtain ⟨P, hP, hpeer⟩ := (NistAfp.p521_sec1Outcome_ok _ _ _).mp hr
+    have hon : p521OnCurve (some P) := by
+      obtain ⟨_, _, hon, _⟩ := hpeer.1
+      exact hon
+    exact WP.spec_mono (p521_agree h key k hk peer (some P) hpeer.1) fun _ hs =>
+      NistAfp.p521Agreement_loads _ hP hon hs
+  · have hn := (NistAfp.p521_sec1Outcome_err _ _).mp ⟨e, hr⟩
+    simp only [WP.spec_ok]
+    exact ⟨fun _ h => (by cases h), fun _ ⟨_, P, hP, _⟩ => hn ⟨P, hP⟩, fun _ => ⟨e, rfl⟩⟩
 
 /-- As `p521_new_agree`, for a key `PublicKey::from_spki` returns. -/
 theorem p521_from_spki_agree (h : Runs) (key : high.agreement.PrivateKey)

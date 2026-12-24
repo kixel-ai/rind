@@ -77,7 +77,7 @@ theorem inside {c : Curve} {a : Args} {l : Loc} {b : Addr} (hl : fits c l)
 
 structure Bounds (c : Curve) (a : Args) (s : S) : Prop where
   rd : s.vg.rd = [region c a .jac, region c a .aff]
-  wr : s.vg.wr = [region c a .out, region c a .tmp]
+  wr : s.vg.wr = [region c a .tmp, region c a .out]
   sep : ∀ k, k ≠ .tmp → (region c a k).Disjoint (region c a .tmp)
 
 structure Pre (c : Curve) (s : S) extends Bounds c (args c s) s where

@@ -39,6 +39,17 @@ files = [
 # and the assembly offer Apache-2.0 and ISC.
 
 [[source]]
+# proofs/Rind/AfpSec1.lean transliterates parts of the Archive of Formal Proofs'
+# Crypto_Standards and Elliptic_Curves_Group_Law.
+license = "BSD-3-Clause"
+copyright = [
+  "Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson",
+  "Copyright (c) 2004, contributing authors",
+  "(here A Whitley and Stefan Berghofer)",
+]
+files = ["proofs/Rind/AfpSec1.lean"]
+
+[[source]]
 # arm/aws_lc/vpaes-armv7.s.
 license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
