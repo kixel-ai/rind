@@ -46,11 +46,10 @@ portable backend's in their place:
   function's theorem in the form the SHA-512 proof takes it.
 - `Rind/Portable/ShaBlocks.lean`: `Sha256Blocks` and `Sha1Blocks`, the entry
   checks alone.
-- `Rind/Portable/Compare.lean` and `Rind/Portable/CtEqual.lean`: the
-  constant-time compares behind ML-KEM implicit rejection, `hmac::verify`,
-  and `pbkdf2::Secret::verify`,
-  Rust here, read through raw pointers and `black_box`, so modelled by hand
-  and proven in Lean. On x86_64 and AArch64 the contracts come from Lean
+- `Rind/Portable/CtEqual.lean`: the constant-time compares behind ML-KEM
+  implicit rejection, `hmac::verify`, and `pbkdf2::Secret::verify`, Rust here,
+  proven over their translation. `low::ct::opaque`, which hides the difference
+  from the compiler, is the identity. On x86_64 and AArch64 the contracts come from Lean
   proofs of the emitted assembly.
 - `Rind/Portable/Mont.lean`: `low::generic::mont`'s routines on 64-bit
   limbs, each against `Nat` arithmetic: CIOS's interleaved loop, the

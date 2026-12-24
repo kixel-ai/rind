@@ -46,7 +46,7 @@ beside `model-check`: every target's translation names some instances alike, so
 no two of x86_64's, Portable's and MCU's link into one. All use
 `Rind.SpecTest.Framing` for line and binary requests.
 
-The sections named `-model`, `ct-compare-bytes` and `ct-compare-16` run rind's hand-modelled Rust.
+The sections named `-model` run rind's hand-modelled Rust.
 [Hand models](hand-models.md#run-against-the-compiled-rust) lists what each
 covers, and what none does.
 

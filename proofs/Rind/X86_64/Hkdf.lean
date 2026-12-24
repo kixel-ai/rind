@@ -10,8 +10,7 @@ open Aeneas Aeneas.Std Result rind.spec
 
 `Salt::extract` is RFC 5869's HKDF-Extract and `Prk::fill` its HKDF-Expand,
 over HMAC with any of `high::hmac`'s hashes, down to `Rind.X86_64.HmacApi`.
-`Salt`, `Prk`, and `KeyType` are translated in the second Aeneas pass, and
-`Prk::expand_into`'s loop is modelled in `Rind.X86_64.HkdfExpand`.
+`Salt`, `Prk`, and `KeyType` are translated in the second Aeneas pass.
 `admin/prove` writes the aarch64 proof from this file by renaming the target,
 and armv7's by also bounding each slice by 2^32 bytes.
 -/
@@ -149,132 +148,189 @@ end
 /-- `info`'s parts, joined. -/
 def infoBytes (info : Slice (Slice U8)) : List U8 := info.val.flatMap (·.val)
 
-theorem stream_updates_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
-    (parts : List (Slice U8)) (p : List U8) (s : high.hmac.Streaming)
-    (hs : StreamOf a key p s)
-    (hm : hmacBlock a + p.length + (parts.flatMap (·.val)).length ≤ maxInput) /- armv7: (h32 : ∀ b ∈ parts, b.length < 2 ^ 32) -/ :
-    parts.foldlM high.hmac.Streaming.update s ⦃ s' =>
-      StreamOf a key (p ++ parts.flatMap (·.val)) s' ⦄ := by
-  induction parts generalizing p s with
-  | nil =>
-    simp only [List.foldlM_nil, List.flatMap_nil, List.append_nil]
-    exact (WP.spec_ok s).mpr hs
-  | cons x parts ih =>
-    simp only [List.foldlM_cons, List.flatMap_cons, List.length_append] at hm ⊢
-    apply WP.spec_bind (stream_update_spec a hr key p s hs x (by simp only [Slice.length]; omega) /- armv7: (h32 x (by simp)) -/)
+/-- `update_parts` gives the state each part from `i` on. -/
+theorem update_parts_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
+    (parts : Slice (Slice U8)) /- armv7: (h32 : ∀ b ∈ parts.val, b.length < 2 ^ 32) -/ (d : Nat) :
+    ∀ (s : high.hmac.Streaming) (p : List U8) (i : Usize),
+      parts.length - i.val = d → StreamOf a key p s →
+      hmacBlock a + p.length + ((parts.val.drop i.val).flatMap (·.val)).length ≤ maxInput →
+      high.hkdf.update_parts s parts i ⦃ s' =>
+        StreamOf a key (p ++ (parts.val.drop i.val).flatMap (·.val)) s' ⦄ := by
+  induction d with
+  | zero =>
+    intro s p i hd hs _
+    unfold high.hkdf.update_parts
+    have hge : ¬ i < Slice.len parts := by
+      simp only [UScalar.lt_equiv, Slice.len_val]; omega
+    simp only [hge, ↓reduceIte, WP.spec_ok]
+    rw [List.drop_of_length_le (by simp only [Slice.length] at hd; omega)]
+    simpa using hs
+  | succ d ih =>
+    intro s p i hd hs hm
+    have hlt : i.val < parts.length := by omega
+    have hlt' : i < Slice.len parts := by
+      simp only [UScalar.lt_equiv, Slice.len_val]; omega
+    unfold high.hkdf.update_parts
+    simp only [hlt', ↓reduceIte]
+    step as ⟨x, hx⟩
+    have hdrop : parts.val.drop i.val = x :: parts.val.drop (i.val + 1) := by
+      rw [List.drop_eq_getElem_cons (by simpa only [Slice.length] using hlt), hx]
+    rw [hdrop, List.flatMap_cons] at hm ⊢
+    simp only [List.length_append] at hm
+    apply WP.spec_bind (stream_update_spec a hr key p s hs x (by
+      simp only [Slice.length]; omega) /- armv7: (h32 x (by rw [hx]; exact List.getElem_mem _)) -/)
     intro s' hs'
-    have := ih (p ++ x.val) s' hs' (by simp only [List.length_append]; omega) /- armv7: (fun b hb => h32 b (by simp [hb])) -/
-    simpa using this
+    step as ⟨i2, hi2⟩
+    apply WP.spec_mono (ih s' _ i2 (by omega) hs' (by
+      rw [hi2, List.length_append]; omega))
+    intro s'' h
+    rwa [hi2, List.append_assoc] at h
 
-theorem counterSlice_val (c : Nat) : (counterSlice c).val = [⟨BitVec.ofNat 8 c⟩] := by
-  simp [counterSlice]
+section
+variable (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte) (info : Slice (Slice U8))
+  (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput)
+  /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/
 
-theorem expand_into_loop_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
-    (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
-    (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) /- armv7: (hinfo32 : ∀ b ∈ info.val, b.length < 2 ^ 32) -/ :
-    ∀ (m c : Nat) (block : Option high.digest.Digest) (out : Slice U8),
-      out.length - (c - 1) * tagLen a = m → 1 ≤ c →
-      (match block with
-        | none => c = 1
-        | some t => outLen t.algorithm = tagLen a ∧
-            digestBytes t = hkdfT (hmacOf a) prk (bv (infoBytes info)) (c - 1)) →
-      out.length ≤ 255 * tagLen a →
-      (bv out.val).take ((c - 1) * tagLen a) =
-        (blocksOut (hkdfT (hmacOf a) prk (bv (infoBytes info))) (c - 1)).take out.length →
-      high.hkdf.Prk.expand_into_loop k info (tagLen a) block c ((c - 1) * tagLen a) out ⦃ r =>
-        r.length = out.length ∧
-          bv r.val = (blocksOut (hkdfT (hmacOf a) prk (bv (infoBytes info)))
+/-- `t` holds HKDF-Expand's block `i`. -/
+def BlockIs (i : Nat) (t : high.digest.Digest) : Prop :=
+  outLen t.algorithm = tagLen a ∧
+    digestBytes t = hkdfT (hmacOf a) prk (bv (infoBytes info)) i
+
+include hr hinfo /- armv7: hinfo32 -/ in
+/-- `finish_block` gives block `i + 1` from a state that holds block `i`. -/
+theorem finish_block_spec (ctx : high.hmac.Streaming) (p : List U8) (i : Nat) (c : U8)
+    (hc : c.val = i + 1) (hctx : StreamOf a prk p ctx) (hpl : p.length ≤ tagLen a)
+    (hp : bv p = hkdfT (hmacOf a) prk (bv (infoBytes info)) i) :
+    high.hkdf.finish_block ctx info c ⦃ r => BlockIs a prk info (i + 1) r.1 ⦄ := by
+  have hparts : (info.val.drop (0#usize).val).flatMap (·.val) = infoBytes info := by
+    simp [infoBytes]
+  have hs : (Array.to_slice (Array.make 1#usize [c])).val = [c] := rfl
+  unfold high.hkdf.finish_block
+  apply WP.spec_bind (update_parts_spec a hr prk info /- armv7: hinfo32 -/ _ ctx p 0#usize rfl hctx (by
+    rw [hparts]; omega))
+  intro ctx1 hctx1
+  rw [hparts] at hctx1
+  simp only [lift, bind_ok]
+  apply WP.spec_bind (stream_update_spec a hr prk _ ctx1 hctx1 _ (by
+    simp only [Slice.length, hs, List.length_append, List.length_singleton]; omega)
+    /- armv7: (by simp only [Slice.length, hs, List.length_singleton]; omega) -/)
+  intro ctx2 hctx2
+  rw [hs] at hctx2
+  apply WP.spec_bind (stream_finish_spec a hr prk _ ctx2 hctx2 (by
+    simp only [List.length_append, List.length_singleton]; omega))
+  rintro t ⟨hl, hb⟩
+  simp only [WP.spec_ok]
+  refine ⟨hl, ?_⟩
+  have hcb : bv [c] = [BitVec.ofNat 8 (i + 1)] := by
+    show [c.bv] = _
+    congr 1
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ofNat, ← hc]
+    exact (Nat.mod_eq_of_lt c.bv.isLt).symm
+  rw [hb, hkdfT, ← hp, bv_append, bv_append, hcb]
+
+include hr hinfo /- armv7: hinfo32 -/ in
+/-- `Prk::next_block` replaces block `i` with block `i + 1`. -/
+theorem next_block_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (t : high.digest.Digest)
+    (i : Nat) (ht : BlockIs a prk info i t) (c : U8) (hc : c.val = i + 1) :
+    high.hkdf.Prk.next_block k info t c ⦃ t' => BlockIs a prk info (i + 1) t' ⦄ := by
+  obtain ⟨htl, htb⟩ := ht
+  unfold high.hkdf.Prk.next_block
+  apply WP.spec_bind (key_start_spec a hr prk k hk)
+  intro ctx hctx
+  step with digest_as_ref_spec t as ⟨s, hsl, hsb⟩
+  have hsl' : s.length = tagLen a := by rw [hsl, htl]
+  apply WP.spec_bind (stream_update_spec a hr prk [] ctx hctx s (by
+    simp only [List.length_nil]; omega) /- armv7: (by have := outLen_le t.algorithm; omega) -/)
+  intro ctx1 hctx1
+  rw [List.nil_append] at hctx1
+  apply WP.spec_bind (finish_block_spec a hr prk info hinfo /- armv7: hinfo32 -/ ctx1 s.val i c hc hctx1
+    (by simp only [Slice.length] at hsl'; omega) (by rw [hsb, htb]))
+  rintro ⟨t', _⟩ h
+  exact (WP.spec_ok _).mpr h
+
+include hr hinfo /- armv7: hinfo32 -/ in
+/-- `Prk::write_blocks` fills `out` from `offset` on, given that it holds the
+blocks before `counter` and `block` is that one. -/
+theorem write_blocks_spec (k : high.hmac.Key) (hk : KeyOf a prk k) (m : Nat) :
+    ∀ (i : Nat) (c : U8) (offset : Usize) (t : high.digest.Digest) (out : Slice U8),
+      out.length - offset.val = m → c.val = i + 1 → offset.val = i * tagLen a →
+      offset.val ≤ out.length → out.length ≤ 255 * tagLen a → BlockIs a prk info (i + 1) t →
+      (bv out.val).take (i * tagLen a) =
+        (blocksOut (hkdfT (hmacOf a) prk (bv (infoBytes info))) i).take out.length →
+      high.hkdf.Prk.write_blocks k info out offset t c ⦃ r =>
+        r.1.length = out.length ∧
+          bv r.1.val = (blocksOut (hkdfT (hmacOf a) prk (bv (infoBytes info)))
             ((out.length + tagLen a - 1) / tagLen a)).take out.length ⦄ := by
-  intro m
+  have hn := tagLen_pos a
+  have hTlen : ∀ i, (hkdfT (hmacOf a) prk (bv (infoBytes info)) (i + 1)).length = tagLen a :=
+    fun i => hmacOf_length a prk _ hr
   induction m using Nat.strong_induction_on with
   | _ m ih =>
-  intro c block out hm hc hb hL hpre
-  have hn := tagLen_pos a
-  have hlen : ∀ x, (hmacOf a prk x).length = tagLen a := fun x => hmacOf_length a prk x hr
-  have hTlen : ∀ i, (hkdfT (hmacOf a) prk (bv (infoBytes info)) (i + 1)).length = tagLen a :=
-    fun i => hlen _
-  rw [high.hkdf.Prk.expand_into_loop]
+  intro i c offset t out hm hc hoff hle hL ht hpre
+  obtain ⟨htl, htb⟩ := id ht
+  unfold high.hkdf.Prk.write_blocks
+  step with digest_as_ref_spec t as ⟨tag, htagl, htagb⟩
+  have htag : tag.val.length = tagLen a := by
+    simpa only [Slice.length, htl] using htagl
+  have hT1 : bv tag.val = hkdfT (hmacOf a) prk (bv (infoBytes info)) (i + 1) := by rw [htagb, htb]
+  step as ⟨i2, hi2⟩
+  simp only [lift, bind_ok]
+  have hlen : (core.cmp.impls.OrdUsize.min (Slice.len tag) i2).val =
+      min (tagLen a) (out.length - i * tagLen a) := by
+    rw [core.cmp.impls.OrdUsize.min_val, Slice.len_val, hi2, Slice.len_val, hoff]
+    simp only [Slice.length, htag]
+  step as ⟨next, hnext⟩
+  step as ⟨s, back, hsv, hsl, hback⟩
+  step as ⟨s1, hs1v, hs1l⟩
+  step as ⟨s2, hs2⟩
+  · rw [hsl, hs1l]; omega
+  have hs1 : s1.val = tag.val.take (min (tagLen a) (out.length - i * tagLen a)) := by
+    rw [hs1v, List.slice, List.drop_zero, Nat.sub_zero, hlen]
+  have houtl : (back s2).length = out.length := by rw [hback, Slice.setSlice!_length]
+  have hpre' : i * tagLen a < out.length →
+      (bv (back s2).val).take ((i + 1) * tagLen a) =
+        (blocksOut (hkdfT (hmacOf a) prk (bv (infoBytes info))) (i + 1)).take out.length := by
+    intro h
+    rw [hback, Slice.setSlice!_val, hs2, hs1, hoff]
+    exact prefix_step _ _ hTlen out.val tag.val i h htag hT1 hpre
+  have hmul : (i + 1) * tagLen a = i * tagLen a + tagLen a := by ring
   split
-  · rename_i hcond
-    obtain ⟨hoff, hc255, -⟩ := hcond
-    obtain ⟨c', rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
-    simp only [Nat.add_sub_cancel] at hb hpre hoff hm ⊢
-    apply WP.spec_bind (key_start_spec a hr prk k hk)
-    intro ctx hctx
-    apply WP.spec_bind (Pₘ := fun ctx => ∃ p : List U8,
-      bv p = hkdfT (hmacOf a) prk (bv (infoBytes info)) c' ∧ p.length ≤ tagLen a ∧
-        StreamOf a prk p ctx)
-    · cases block with
-      | none =>
-        simp only at hb
-        obtain rfl : c' = 0 := by omega
-        simp only [WP.spec_ok]
-        exact ⟨[], rfl, by simp, hctx⟩
-      | some t =>
-        obtain ⟨htl, htb⟩ := hb
-        simp only
-        step with digest_as_ref_spec t as ⟨s, hsl, hsb⟩
-        apply WP.spec_mono (stream_update_spec a hr prk [] ctx hctx s (by
-          have := tagLen_le a
-          simp only [List.length_nil, Slice.length] at hsl ⊢; omega) /- armv7: (by have := outLen_le t.algorithm; omega) -/)
-        intro ctx' hctx'
-        refine ⟨s.val, by rw [hsb, htb], ?_, by simpa using hctx'⟩
-        simp only [Slice.length] at hsl; omega
-    · rintro ctx1 ⟨p, hpb, hpl, hctx1⟩
-      apply WP.spec_bind (stream_updates_spec a hr prk info.val p ctx1 hctx1 (by
-        show hmacBlock a + p.length + (infoBytes info).length ≤ maxInput
-        omega) /- armv7: hinfo32 -/)
-      intro ctx2 hctx2
-      apply WP.spec_bind (stream_update_spec a hr prk _ ctx2 hctx2 (counterSlice (c' + 1)) (by
-        show hmacBlock a + (p ++ infoBytes info).length + (counterSlice (c' + 1)).val.length ≤ maxInput
-        simp only [List.length_append, counterSlice_val, List.length_singleton]
-        omega) /- armv7: (by simp [Slice.length, counterSlice_val]) -/)
-      intro ctx3 hctx3
-      apply WP.spec_bind (stream_finish_spec a hr prk _ ctx3 hctx3 (by
-        show hmacBlock a + (p ++ infoBytes info ++ (counterSlice (c' + 1)).val).length ≤ maxInput
-        simp only [List.length_append, counterSlice_val, List.length_singleton]
-        omega))
-      rintro tag ⟨htl, htb⟩
-      step with digest_as_ref_spec tag as ⟨s, hsl, hsb⟩
-      have hT : bv s.val = hkdfT (hmacOf a) prk (bv (infoBytes info)) (c' + 1) := by
-        rw [hsb, htb, hkdfT, ← hpb]
-        simp only [bv_append, counterSlice_val]
-        rfl
-      have hsl' : s.val.length = tagLen a := by
-        have : s.length = tagLen a := by rw [hsl, htl]
-        simpa only [Slice.length] using this
-      split
-      · rename_i hle
-        rw [show c' * tagLen a + tagLen a = (c' + 1 + 1 - 1) * tagLen a by
-          simp only [Nat.add_sub_cancel]; ring]
-        have hlen' := Slice.setSlice!_length out (c' * tagLen a)
-          (s.val.take (min (tagLen a) (out.length - c' * tagLen a)))
-        apply WP.spec_mono (ih _ (by rw [hlen', Nat.add_sub_cancel, Nat.add_mul, one_mul]; omega)
-          (c' + 1 + 1) (some tag)
-          (out.setSlice! (c' * tagLen a) (s.val.take (min (tagLen a) (out.length - c' * tagLen a))))
-          rfl (by omega) ⟨htl, by rw [Nat.add_sub_cancel, ← hT, hsb]⟩ (by rw [hlen']; exact hL) ?_)
-        · rintro r ⟨hrl, hrv⟩
-          rw [hlen'] at hrl hrv
-          exact ⟨hrl, hrv⟩
-        · rw [hlen', Nat.add_sub_cancel, Slice.setSlice!_val]
-          exact prefix_step _ _ hTlen out.val s.val c' hoff hsl' hT hpre
-      · rename_i hgt
-        exfalso
-        apply hgt
-        simp only [Slice.length] at hsl' ⊢
-        omega
-  · rename_i hcond
-    simp only [WP.spec_ok]
-    refine ⟨by simp, ?_⟩
-    have hdone : out.length ≤ (c - 1) * tagLen a := by
+  · rename_i hlt
+    simp only [UScalar.lt_equiv, Slice.len_val, houtl] at hlt
+    have hi : i + 2 ≤ 255 := by
       by_contra h
-      apply hcond
-      refine ⟨by omega, ?_, hn⟩
-      by_contra h'
-      have : 255 * tagLen a ≤ (c - 1) * tagLen a := Nat.mul_le_mul_right _ (by omega)
+      have : 255 * tagLen a ≤ (i + 1) * tagLen a := Nat.mul_le_mul_right _ (by omega)
       omega
-    exact prefix_done _ _ hTlen hn (bv out.val) (c - 1) (by rw [bv_length]; exact hdone)
-      (by rw [bv_length]; exact hpre) |>.trans (by rw [bv_length])
+    step as ⟨c1, hc1⟩
+    apply WP.spec_bind (next_block_spec a hr prk info hinfo /- armv7: hinfo32 -/ k hk t (i + 1) ht c1 (by omega))
+    intro t' ht'
+    have := ih (out.length - next.val) (by omega) (i + 1) c1 next t' (back s2)
+      (by rw [houtl]) (by omega) (by omega) (by rw [houtl]; omega) (by rw [houtl]; exact hL) ht'
+      (by rw [houtl]; exact hpre' (by omega))
+    rwa [houtl] at this
+  · rename_i hge
+    simp only [UScalar.lt_equiv, Slice.len_val, houtl] at hge
+    simp only [WP.spec_ok]
+    refine ⟨houtl, ?_⟩
+    have hbl : (bv (back s2).val).length = out.length := by rw [bv_length]; exact houtl
+    by_cases h0 : i * tagLen a < out.length
+    · have := prefix_done _ _ hTlen hn (bv (back s2).val) (i + 1) (by rw [hbl]; omega)
+        (by rw [hbl]; exact hpre' h0)
+      rwa [hbl] at this
+    · -- Nothing is left to write, as when `out` is empty.
+      have hb : back s2 = out := by
+        have h1 : s2.val = [] := by
+          rw [hs2, hs1, show out.length - i * tagLen a = 0 by omega, Nat.min_zero, List.take_zero]
+        apply Slice.eq_iff _ _ |>.mpr
+        rw [hback, Slice.setSlice!_val, h1]
+        simp [List.setSlice!]
+      have := prefix_done _ _ hTlen hn (bv out.val) i (by rw [bv_length]; exact Nat.not_lt.mp h0)
+        (by rw [bv_length]; exact hpre)
+      rw [hb]
+      rwa [bv_length] at this
+
+end
 
 /-- `Prk::expand_into` fills `out` with HKDF-Expand's output. -/
 theorem expand_into_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List Byte)
@@ -283,18 +339,17 @@ theorem expand_into_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List
     (hL : out.length ≤ 255 * tagLen a) :
     high.hkdf.Prk.expand_into k info out ⦃ r => r.length = out.length ∧
       bv r.val = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) out.length ⦄ := by
-  obtain ⟨n, hn, hnv⟩ := tagLen_eq a
-  have hloop := expand_into_loop_spec a hr prk k hk info hinfo /- armv7: hinfo32 -/ _ 1 none out rfl le_rfl rfl hL
-    (by simp [blocksOut])
-  obtain ⟨⟨e, he⟩, -⟩ := hr
-  simp only [Nat.sub_self, Nat.zero_mul] at hloop
+  obtain ⟨⟨e, he⟩, -⟩ := id hr
   unfold high.hkdf.Prk.expand_into
-  have h0 : ¬ (tagLen a = 0) := by have := tagLen_pos a; omega
-  rw [he, bind_ok, key_algorithm_eq hk, bind_ok, hn, bind_ok, hnv]
-  simp only [h0, ↓reduceIte]
-  apply WP.spec_mono hloop
-  rintro r ⟨h1, h2⟩
-  exact ⟨h1, by rw [h2, hkdfExpand_eq]⟩
+  rw [he, bind_ok]
+  apply WP.spec_bind (key_start_spec a hr prk k hk)
+  intro ctx hctx
+  apply WP.spec_bind (finish_block_spec a hr prk info hinfo /- armv7: hinfo32 -/ ctx [] 0 1#u8 rfl hctx (by simp) rfl)
+  rintro ⟨t, _⟩ ht
+  apply WP.spec_bind (write_blocks_spec a hr prk info hinfo /- armv7: hinfo32 -/ k hk _ 0 1#u8 0#usize t out rfl rfl
+    (by simp) (by simp) hL ht (by simp [blocksOut]))
+  rintro ⟨r, _⟩ ⟨h1, h2⟩
+  exact (WP.spec_ok _).mpr ⟨h1, by rw [h2, hkdfExpand_eq]⟩
 
 /-- `Prk::fill` fills `out` with HKDF-Expand's output when it is at most 255
 blocks, and refuses it otherwise, leaving it as it was. -/

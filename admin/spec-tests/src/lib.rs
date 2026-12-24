@@ -81,8 +81,6 @@ const PORTABLE_MODELS: &[&str] = &[
     "hkdf-model",
     "pbkdf2-model",
     "hp-model",
-    "ct-compare-bytes",
-    "ct-compare-16",
     "argon2-model",
 ];
 

@@ -92,6 +92,11 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 
 - Replaced `ReuseCache`'s computing hand model with a contract, which still blocks its theorems until the maintainer signs it. Its atomics and `UnsafeCell` sit in six always-inlined methods, and Aeneas translates the rest of it once for every target. `Rind/ReuseCache/TypesExternal.lean` states what the proofs assume of those six, as an opaque value Lean checks to exist, not as axioms: a value a use finds is one a use published. Each ECDSA and ML-DSA theorem now proves that whatever it publishes satisfies its key's invariant. The contract cannot say that a cache's uses must share one invariant, so it is private: one module per key type names the invariant, `admin/lean-modules` refuses any other that opens the contract, and `Rind/ReuseCacheTest.lean` checks that a theorem cannot name another. `admin/loom` checks the contract of the Rust file itself under the C11 memory model, over every interleaving of two threads, which the retired single-threaded `reuse-cache` test could not.
 
+### Progress in [the eighteenth slice](https://github.com/kixel-ai/rind/pull/2659)
+
+- Retired `Portable/Compare` and its MCU copy. The compares read through slices and hide the difference with `low::ct::opaque`, whose existing identity shims are all that Aeneas leaves opaque. `u128::from_le_bytes` makes the 16-byte compare's proof exact on big-endian targets too.
+- Retired `X86_64/HkdfExpand` and its AArch64 and portable copies. Aeneas translates no loop with a slice of borrows in scope, so HKDF-Expand recurses instead, once per block and once per `info` part, and both calls compile to loops. Nothing is left to model.
+
 ### Remains
 
 - Waits on [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642): pin the first upstream Aeneas release that fixes it. `KemModel` and `XWingModel` stay until then. A trial with both markers filtered translated the three concrete `Params` impls, `Algorithm for P`, and every X-Wing key method, with only the `Debug` impls kept out (`--opaque 'crate::mid::xwing::_::fmt' --opaque 'crate::mid::mlkem::_::fmt'`, which stop at `&dyn Debug`). Once pinned, start the extraction from those impls, delete `KemModel` and `XWingModel`, and drop their quotes and ledger entries.
