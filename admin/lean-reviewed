@@ -35,6 +35,7 @@ Rind.Aarch64.Rsa Funs Types
 Rind.Aarch64.Setup Funs FunsExternal Types TypesExternal
 Rind.Aarch64.SlhDsa Funs FunsExternal Kernels Types
 Rind.Aarch64.Symmetric Funs Types TypesExternal
+Rind.Aarch64.XWing Funs Types
 Rind.Argon2 Api Backend BlakeSpec Block BlockSpec Derive Funs FunsExternal HashSpec MixingSpec Spec TraversalSpec Types
 Rind.Argon2 TypesExternal Wipe
 Rind.Argon2Avx2 Funs FunsExternal Mixing Rounds Types TypesExternal
@@ -79,6 +80,7 @@ Rind.Portable.MlDsa Funs FunsExternal Types
 Rind.Portable.MlKem Funs FunsExternal Types
 Rind.Portable.SlhDsa Funs FunsExternal Kernels Types
 Rind.Portable.Symmetric Funs Types TypesExternal
+Rind.Portable.XWing Funs Types
 Rind.ReuseCache Funs FunsExternal
 Rind.SymCrypt Defs MlKem NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesGcm AesGcmAead AesGcmApi AesGcmClmul AesGcmComposed AesGcmGlue AesGcmVaes AesKey
@@ -110,3 +112,4 @@ Rind.X86_64.Rsa AssemblyExternal Funs Types TypesExternal
 Rind.X86_64.Setup Funs FunsExternal Types TypesExternal
 Rind.X86_64.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types
 Rind.X86_64.Symmetric Funs Types TypesExternal
+Rind.X86_64.XWing Funs Types
