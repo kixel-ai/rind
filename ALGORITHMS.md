@@ -50,9 +50,9 @@ verified-garbage's routines re-encoded for it ?.
 | AES block, AES-CTR | Graviola + aws-lc ✓ (GNU/Linux and macOS) + verified-garbage ? (AES-CTR from four blocks) | Graviola + aws-lc ✓ (GNU/Linux and macOS) |  | aws-lc | aws-lc + rind |
 | AES-KW, AES-KWP | Graviola + rind |  |  | aws-lc + rind |  |
 | AES-CBC | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind ? (GNU/Linux and macOS) | Graviola + aws-lc ✓ (GNU/Linux and macOS) + rind |  | aws-lc + rind |  |
-| ChaCha20 | verified-garbage ? + Graviola ✓ + HACL* ✓ | aws-lc ✓ (x86_64-unknown-linux-gnu only) + HACL* ✓ |  |  | HACL* ✓ |
+| ChaCha20 | verified-garbage ? + Graviola ✓ + HACL* ✓ | aws-lc ✓ (GNU/Linux and macOS) + HACL* ✓ |  |  | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |  |
-| ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ? + HACL* ✓ + aws-lc ✓ (short messages, GNU/Linux and macOS) | aws-lc ✓ (GNU/Linux and macOS) |  | HACL* ✓ + aws-lc ✓ (x86_64-unknown-linux-gnu only) + Graviola ✓ | HACL* ✓ + Graviola ✓ |
+| ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ? + HACL* ✓ + aws-lc ✓ (short messages, GNU/Linux and macOS) | aws-lc ✓ (GNU/Linux and macOS) |  | HACL* ✓ + aws-lc ✓ (GNU/Linux and macOS) + Graviola ✓ | HACL* ✓ + Graviola ✓ |
 | MD5 | rind ? |  |  |  |  |
 | SHA-1 | rind | aws-lc |  |  |  |
 | SHA-256 | Graviola ⚡ + rind ⚡ | aws-lc ✓ |  |  |  |

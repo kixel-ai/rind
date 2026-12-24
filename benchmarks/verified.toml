@@ -2367,8 +2367,8 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 
 # x86_64 CPUs without SSE4.1 run ChaCha20 and Graviola's scalar Poly1305 in
 # separate passes. With SSSE3, ChaCha20 runs aws-lc's ChaCha20_ctr32_ssse3_4x
-# above 128 bytes, whose Lean proof is of the Linux build's object, so
-# that half is Linux only.
+# above 128 bytes, whose Lean proof is of the Linux build's object, which
+# admin/apple-bytes checks Apple's build matches.
 [[verified]]
 library = "rind"
 theorems = [
@@ -2382,7 +2382,6 @@ theorems = [
     "rind.x86_64.randomized_nonce_key_open",
     "rind.x86_64.seals_separate",
     "rind.x86_64.opens_separate",
-    "rind.x86_64.RunsCipher.no_ssse3",
 ]
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
@@ -2404,14 +2403,12 @@ theorems = [
     "rind.x86_64.randomized_nonce_key_open",
     "rind.x86_64.seals_separate",
     "rind.x86_64.opens_separate",
-    "rind.x86_64.RunsCipher.linux",
 ]
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
 cpu = ["!sse4.1", "ssse3"]
-os = "linux"
 status = "assumed"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the separate ChaCha20 and Poly1305 passes rind runs on CPUs without SSE4.1: Graviola's scalar Poly1305, whose Rust the proof covers, and for ChaCha20 HACL*'s rounds up to 128 bytes, whose Rust the proof also covers, and aws-lc's ChaCha20_ctr32_ssse3_4x above, with rind's Lean proof of the x86_64-unknown-linux-gnu object's in-place encryption and secret-independent branch and address trace on the extended VG model, whose instructions rind cosimulates against the CPU"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the separate ChaCha20 and Poly1305 passes rind runs on CPUs without SSE4.1: Graviola's scalar Poly1305, whose Rust the proof covers, and for ChaCha20 HACL*'s rounds up to 128 bytes, whose Rust the proof also covers, and aws-lc's ChaCha20_ctr32_ssse3_4x above, with rind's Lean proof of the x86_64-unknown-linux-gnu object's in-place encryption and secret-independent branch and address trace on the extended VG model, whose instructions rind cosimulates against the CPU. rind checks that Apple's copy holds that object's bytes"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean"
 
 [[verified]]
@@ -2471,32 +2468,6 @@ since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
 status = "assumed"
 proof = "Lean proves Argon2id derive and verify against RFC 9106 with empty secret and associated data for every cost Params::new accepts, including wrong lengths and refused allocations. The proof covers streaming BLAKE2b, H0, H', memory traversal, final xor and G for both Set and Xor. The NEON and SHA3 programs are checked against ELF and Mach-O and proved on Arm's Sail model through the AAPCS64 call boundary, including the compression routines' memory accesses and branch traces. The 64-bit Rust proof uses Aeneas, quote-checked models of the memory wrapper, dispatch and scratch wipe, and the generated comparison contracts. It does not model physical allocation or Rust destructors."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Argon2.lean"
-
-# Where rind's code below proven glue has no proof, the glue earns a ◐ on
-# every CPU, and the entries above that cover the rest of the code a ✓ where
-# they hold.
-[[verified]]
-library = "rind"
-theorems = [
-    "rind.x86_64.chacha20_poly1305_new",
-    "rind.x86_64.chacha20_poly1305_seal",
-    "rind.x86_64.chacha20_poly1305_open",
-    "rind.x86_64.chacha20_poly1305_seal_append_tag",
-    "rind.x86_64.chacha20_poly1305_open_separate_tag",
-    "rind.x86_64.randomized_nonce_key_new",
-    "rind.x86_64.randomized_nonce_key_seal_append_tag_vec",
-    "rind.x86_64.randomized_nonce_key_open",
-    "rind.x86_64.seals_separate",
-    "rind.x86_64.opens_separate",
-]
-operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
-arch = "x86_64"
-cpu = ["!sse4.1", "ssse3"]
-os = "macos"
-status = "partial"
-note = "the separate ChaCha20 pass above 128 bytes uses an SSSE3 routine whose proof covers only the Linux object"
-proof = "rind's Lean proof of the separate ChaCha20 and Poly1305 passes covers the AEAD API, HChaCha20, scalar Poly1305 and ChaCha20 through 128 bytes. For longer messages the SSSE3 proof covers the Linux object only."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean"
 
 # aws-lc-rs: a ✓ for SHA-512 on Intel x86_64 alone. On aarch64, NSym's proof
 # of sha512_block_data_order_hw asserts the digest in registers at its loop's
@@ -2953,15 +2924,11 @@ status = "assumed"
 proof = "rind's Lean proof of RFC 8017 RSASSA-PKCS1-v1_5 SHA-256 signing for RSA-4096 keys whose factors are 2048-bit primes, as loading does not check, including the benchmark's PKCS#8 loader, the CRT, proven equal to m^d mod n, fixed-window exponentiation, table gather and fault check. Aeneas translates the Rust below the hand-modelled API dispatch. The proof combines s2n-bignum's HOL Light proofs for its transliterated routines with rind's proofs of the 64-word Montgomery products. For rind's vendored AVX-512 IFMA path, it checks precomputation and assumes the CRT routine meets its specification."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
 
-# The x86_64 ChaCha20 proof needs the Linux object only when dispatch
-# selects SSSE3. On macOS exclude hosts with SSSE3 unless the full
-# HaveAvx2 guard passes, so dispatch never selects that routine.
 [[verified]]
 library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.linux"]
+theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
-os = "linux"
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps, which call the translated ChaCha20 and Poly1305 paths, whose updates of 512 bytes or more run vendored, scrubbing AVX2 and AVX-512 IFMA routines with unaudited Lean proofs over their own x86_64 model."
@@ -2975,30 +2942,6 @@ arch = "aarch64"
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps, which call the translated ChaCha20 and generic 64-bit Poly1305 paths."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
-
-[[verified]]
-library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.avx2"]
-operations = ["chacha20poly1305-sealer/*"]
-arch = "x86_64"
-os = "macos"
-cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
-since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "assumed"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps, which call the translated ChaCha20 and Poly1305 paths, whose updates of 512 bytes or more run vendored, scrubbing AVX2 and AVX-512 IFMA routines with unaudited Lean proofs over their own x86_64 model."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
-
-[[verified]]
-library = "rind"
-theorems = ["rind.x86_64.chacha20_poly1305_sealer", "rind.x86_64.RunsCipher.no_ssse3"]
-operations = ["chacha20poly1305-sealer/*"]
-arch = "x86_64"
-os = "macos"
-cpu = ["!ssse3"]
-since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "assumed"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. Only the dispatch and key borrow are quoted: Aeneas translates the sealer's steps, which call the translated ChaCha20 and Poly1305 paths. Only scalar Poly1305 runs here."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]
