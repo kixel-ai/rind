@@ -211,14 +211,6 @@ SPECS_AWAITING_GROUNDING = {
         "RFC 9180's key schedule with the export-only AEAD identifier",
         ("rind.x86_64.setup.ExportOnly",),
     ),
-    "Rind.X86_64.MlDsaSignFips": (
-        "FIPS 204 Algorithm 7's setup and rejection loop, where every iteration rejects",
-        ("rind.x86_64.MlDsaSignFips.signMuRejects", "rind.x86_64.MlDsaSignFips.signLoopRejects"),
-    ),
-    "Rind.X86_64.MlDsaVerifyFips": (
-        "FIPS 204 Algorithm 8's checks of a signature's hints and norm",
-        ("rind.x86_64.MlDsaVerifyFips.SigShapeOk",),
-    ),
 }
 
 

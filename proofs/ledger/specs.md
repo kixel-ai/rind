@@ -26,7 +26,5 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.RsaCrt`](../Rind/RsaCrt.lean), RFC 8017 section 3.2's relations between an RSA private key's numbers: `rind.spec.rsa.CrtRelations`
 - [`Rind.X86_64.HpkeConstructors`](../Rind/X86_64/HpkeConstructors.lean), RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation: `rind.x86_64.constructors.transcript`, `rind.x86_64.constructors.seedBytes`
 - [`Rind.X86_64.HpkeSetup`](../Rind/X86_64/HpkeSetup.lean), RFC 9180's key schedule with the export-only AEAD identifier: `rind.x86_64.setup.ExportOnly`
-- [`Rind.X86_64.MlDsaSignFips`](../Rind/X86_64/MlDsaSignFips.lean), FIPS 204 Algorithm 7's setup and rejection loop, where every iteration rejects: `rind.x86_64.MlDsaSignFips.signMuRejects`, `rind.x86_64.MlDsaSignFips.signLoopRejects`
-- [`Rind.X86_64.MlDsaVerifyFips`](../Rind/X86_64/MlDsaVerifyFips.lean), FIPS 204 Algorithm 8's checks of a signature's hints and norm: `rind.x86_64.MlDsaVerifyFips.SigShapeOk`
 - [`Rind.X86_64.P256Signature`](../Rind/X86_64/P256Signature.lean), X9.62's hybrid point encoding: `rind.x86_64.x962Hybrid`
 - [`Rind.XWing`](../Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`

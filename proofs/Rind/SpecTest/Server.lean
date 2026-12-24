@@ -402,7 +402,7 @@ def answer (args : List Arg) (binary : Bool) : Except String String := do
     let p ← mldsaOf set.asText
     let sk ← bytesN p.skLen sk
     match ← mldsaMu (rind.spec.mldsa.skTr sk) msg with
-    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd))
+    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd)).join
     | none => return "none"
   | (.text "mldsa-verify") :: set :: pk :: sig :: msg =>
     let p ← mldsaOf set.asText
