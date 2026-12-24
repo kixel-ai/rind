@@ -243,10 +243,9 @@ it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
 The assembly leakage theorems in the `Vg*Ct` modules cover every VG routine
 rind runs and follow directly from VG's checked proofs. No theorem about
 rind's wrappers uses them.
-X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
-model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
-contracts, hypotheses no axiom states. `XWingApi` discharges them with
-the ML-KEM proofs above, including VG on cores with SHA3.
+X-Wing's construction rests on X25519's and SHA-3's axioms; it takes
+ML-KEM-768's operations as contracts, hypotheses no axiom states. `XWingApi`
+discharges them with the ML-KEM proofs above, including VG on cores with SHA3.
 ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
 routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 `IsSet`; its key pair API also on the entry guard returning, on
@@ -6638,22 +6637,6 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms XWing.combiner_spec
 
-/-- info: rind.aarch64.witness.xwingExpand witnesses rind.aarch64.XWing.expand_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness XWing.expand_spec using witness.xwingExpand
-
-/-- info: 'rind.aarch64.XWing.expand_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha3_keccak_f1600_alt_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
-#guard_msgs in
-#print axioms XWing.expand_spec
-
 /-- info: rind.aarch64.witness.xwingGenerate witnesses rind.aarch64.XWing.xwing_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -6723,9 +6706,9 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms XWing.xwing_parse_encapsulation_key
 
-theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
+theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt)
     (hc : NoCurveIfma) (hf : getrandom.Returns 64#usize) : hypotheses_of% XWing.xwing_encapsulate :=
-  xwingEncapsulateOf (o := none) h h3 hc hc hf
+  xwingEncapsulateOf (o := none) h h3 hm hc hc XWingApi.vgKeyPairChecks (XWingApi.vgEncapsChecks h3) hf
 
 /-- info: rind.aarch64.witness.xwingEncapsulate witnesses rind.aarch64.XWing.xwing_encapsulate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

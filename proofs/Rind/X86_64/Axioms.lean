@@ -267,10 +267,9 @@ use `Rind.X86_64.CopyRow` through `sysv_x86_64_call.copyrow` on AVX2 and
 s2n-bignum's scalar row copy elsewhere. P-256's generator multiplication also rests
 on `p256_point_add_affine_spec` in `Rind.X86_64.S2nNist`, which dispatches
 between the two Lean-proved mixed additions in `Rind.X86_64.AffineProof`.
-X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
-model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
-contracts, hypotheses no axiom states. `XWingApi` discharges them with
-the ML-KEM proofs above, including both VG selectors and the fallback.
+X-Wing's construction rests on X25519's and SHA-3's axioms; it takes
+ML-KEM-768's operations as contracts, hypotheses no axiom states. `XWingApi`
+discharges them with the ML-KEM proofs above, including both VG selectors and the fallback.
 ML-DSA's key generation, signing, expanded private key loading, and
 verification use the AVX2 probe in `RunsSha3`. Its result selects the AVX2
 routines or portable Rust in natural order. Key generation rests on SHA-3's
@@ -12011,21 +12010,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms XWing.combiner_spec
 
-/-- info: rind.x86_64.witness.xwingExpand witnesses rind.x86_64.XWing.expand_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness XWing.expand_spec using witness.xwingExpand
-
-/-- info: 'rind.x86_64.XWing.expand_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha3_keccak_f1600_spec_generated] -/
-#guard_msgs in
-#print axioms XWing.expand_spec
-
 /-- info: rind.x86_64.witness.xwingGenerate witnesses rind.x86_64.XWing.xwing_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -12105,10 +12089,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms XWing.xwing_parse_encapsulation_key
 
-theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
-    (hc : NoCurveIfma) (ha : NoAvxIfma) (hf : getrandom.Returns 64#usize) :
-    hypotheses_of% XWing.xwing_encapsulate :=
-  xwingEncapsulateOf (o := none) h h3 hc ⟨hc, fun _ => ⟨none, ha⟩⟩ hf
+theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3) (hm : kem.Mcdt)
+    (hc : NoCurveIfma) (ha : NoAvxIfma) (hk : xwingApi.KeyProbe) (he : xwingApi.EncapsProbe)
+    (hf : getrandom.Returns 64#usize) : hypotheses_of% XWing.xwing_encapsulate :=
+  xwingEncapsulateOf (o := none) h h3 hm hc ⟨hc, fun _ => ⟨none, ha⟩⟩ (xwingApi.checks hk)
+    (xwingApi.encapsChecks he) hf
 
 /-- info: rind.x86_64.witness.xwingEncapsulate witnesses rind.x86_64.XWing.xwing_encapsulate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

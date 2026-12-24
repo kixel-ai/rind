@@ -80,7 +80,7 @@ private theorem keygen_div (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter =
     mid.mlkem.DecapKey.keygen_internal XWing.operations seed ⦃ _ => False ⦄div :=
   (MlKemApi.keygen_internal_fips (simd h3) h3 hmcdt .ML_KEM_768 h8x hkc seed).2 hH
 
-private theorem expanded_keygen_holds (h3 : RunsSha3)
+theorem expanded_keygen_holds (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hkc : VgKeyPairChecks .ML_KEM_768) (sk : 𝔹 32)
     (hH : KeygenHalts (slice (expanded sk) 0 32)) (seed : Std.Array U8 64#usize)
     (hs : arr seed = slice (expanded sk) 0 64) : XWing.KeygenHolds DecapAs seed := by
@@ -100,7 +100,7 @@ private theorem expanded_keygen_div (h3 : RunsSha3)
   apply vec_eq
   simp [XWing.slice_toList, List.take_take]
 
-private theorem public_holds (h : Runs) (hvg : VgEncapsChecks .ML_KEM_768) : XWing.PublicHolds DecapAs EkAs := by
+theorem public_holds (h : Runs) (hvg : VgEncapsChecks .ML_KEM_768) : XWing.PublicHolds DecapAs EkAs := by
   constructor
   · intro dk E D ⟨hd, hE, _, hH⟩
     rw [← hE] at hH ⊢
@@ -117,7 +117,7 @@ private theorem parse_eq (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (bytes : St
 
 -- VG only checks the modulus here. The matrix witness for encapsulation
 -- comes from the exported key, independently of what the parser caches.
-private theorem from_bytes_holds (h : Runs) (h3 : RunsSha3)
+theorem from_bytes_holds (h : Runs) (h3 : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hvg : VgEncapsChecks .ML_KEM_768)
     (bytes : Std.Array U8 1184#usize)
     (hH : mid.mlkem.vg_encaps (params .ML_KEM_768) = ok none →

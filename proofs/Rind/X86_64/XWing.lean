@@ -711,27 +711,25 @@ theorem decaps_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfmaLadder o)
 What `high::kem`'s generic keys call for X-Wing, in the draft's terms. -/
 
 /-- `XWing::generate`: a fresh seed, which the key keeps, and its
-`expandDecapsulationKey`. -/
+`expandDecapsulationKey`; it diverges where ML-KEM-768's key generation
+does. -/
 theorem xwing_generate (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
     (DkHolds : MlDecapKey → 𝔹 1184 → 𝔹 2400 → Prop)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
-    (hkg : ∀ u, r = .Ok u → ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (toVec 32 out.val (fillLength hfill))) 0 64 →
-      KeygenHolds DkHolds s) :
-    inst.generate () ⦃ res =>
-      match (generalizing := false) r with
-      | .Ok _ => ∃ key seed, res = .Ok (key, seed) ∧ seed.val = out.val ∧
-          Expands (cpuX25519Base o) DkHolds key (arr seed)
-      | .Err _ => res = .Err .RngFailed ⦄ :=
-  generate_spec h h3 hi DkHolds r out hfill hkg
-
-theorem xwing_generate_div (h : Runs) (h3 : RunsSha3)
-    (u : Unit) (out : Slice U8) (hout : out.length = 32)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (.Ok u, out))
-    (hdiv : ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (toVec 32 out.val hout)) 0 64 →
-      mid.mlkem.DecapKey.keygen_internal operations s ⦃ _ => False ⦄div) :
-    inst.generate () ⦃ _ => False ⦄div :=
-  generate_div h h3 u out hout hfill hdiv
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
+    ((∀ u, r = .Ok u → ∀ s : Std.Array U8 64#usize,
+        arr s = slice (expanded (toVec 32 out.val (fillLength hfill))) 0 64 → KeygenHolds DkHolds s) →
+      inst.generate () ⦃ res =>
+        match (generalizing := false) r with
+        | .Ok _ => ∃ key seed, res = .Ok (key, seed) ∧ seed.val = out.val ∧
+            Expands (cpuX25519Base o) DkHolds key (arr seed)
+        | .Err _ => res = .Err .RngFailed ⦄) ∧
+    (∀ u, r = .Ok u → (∀ s : Std.Array U8 64#usize,
+        arr s = slice (expanded (toVec 32 out.val (fillLength hfill))) 0 64 →
+          mid.mlkem.DecapKey.keygen_internal operations s ⦃ _ => False ⦄div) →
+      inst.generate () ⦃ _ => False ⦄div) :=
+  ⟨generate_spec h h3 hi DkHolds r out hfill,
+    fun u hu hdiv => by subst hu; exact generate_div h h3 u out (fillLength hfill) hfill hdiv⟩
 
 /-- `XWing::from_seed`: the draft's `expandDecapsulationKey`. -/
 theorem xwing_from_seed (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
@@ -860,7 +858,7 @@ theorem generate_api (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
           KeyAs DkHolds EkHolds (cpuX25519Base o) key seed
       | .Err _ => res = .Err .RngFailed ⦄ := by
   unfold high.kem.DecapsulationKey.generate
-  step with xwing_generate h h3 hi DkHolds r out hfill hkg as ⟨res, hres⟩
+  step with (xwing_generate h h3 hi DkHolds r out hfill).1 hkg as ⟨res, hres⟩
   rcases r with _ | err
   · obtain ⟨key, seed, rfl, hbytes, hkey⟩ := hres
     run_try
@@ -877,7 +875,8 @@ theorem generate_api_div (h : Runs) (h3 : RunsSha3)
       mid.mlkem.DecapKey.keygen_internal operations s ⦃ _ => False ⦄div) :
     high.kem.DecapsulationKey.generate inst ⦃ _ => False ⦄div := by
   unfold high.kem.DecapsulationKey.generate
-  exact WP.dspec_bind (xwing_generate_div h h3 u out hout hfill hdiv) (fun _ h => h.elim)
+  exact WP.dspec_bind (show inst.generate () ⦃ _ => False ⦄div from generate_div h h3 u out hout hfill hdiv)
+    fun _ h => h.elim
 
 /-- `DecapsulationKey::from_seed` accepts every 32-byte seed and holds its
 expansion and cached public key. -/
