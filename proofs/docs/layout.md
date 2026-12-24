@@ -5,7 +5,8 @@
 - [Rind/X86_64/Kraken/](../Rind/X86_64/Kraken/) holds the refinement proofs,
   including SIMD steps, RIP-relative static loads and the routines bound to
   their linked text. `Call.lean` is the trusted rule for how Rust calls code on
-  Kraken, and `Calls.lean` proves a call from its routine's contract.
+  Kraken and `Block.lean` for how it runs an inline block, and `Calls.lean` and
+  `Blocks.lean` prove each from its routine's contract.
 - `Rind/X86_64/Release/` holds rind's release build of the routines those calls
   run, which `admin/kraken-objects` writes and `admin/prove lean` compares.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
@@ -314,7 +315,8 @@
   over its proof in `Rind/X86_64/Sha1Proof.lean`;
   `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
-  padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
+  padding, over the compression's Lean proof in
+  `Rind/X86_64/Sha256ShaextAsm.lean` and `Rind/X86_64/Sha256ShaextBridge.lean`; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
   spec, with its equivalence proof in `Rind/S2nSha256.lean`;
   `Rind/HolSha1.lean`, the same of rind's HOL Light SHA-1 spec,
   `sha1_spec.ml`, which armv7's SHA-1 proofs state;
