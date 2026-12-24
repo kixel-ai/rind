@@ -32,12 +32,19 @@ structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   vectors : List VReg
   /-- The bytes of each Rust `static` that the code's relocations name. -/
   statics : List (String × List (BitVec 8)) := []
-  -- `sp` stays aligned, a symbol has one address, and a linker can put the
-  -- statics in the code's reach with room left for the arguments.
-  aligned : stack % 16 = 0 := by rfl
+  /-- An address that all of its buffers end below, if it counts on one. No
+  Rust allocation reaches `2 ^ 64`. -/
+  limit : Option Nat := none
+  -- `sp` stays aligned, a symbol has one address, a linker can put the statics
+  -- in the code's reach with room left for the arguments, and all of it fits
+  -- below the limit.
+  aligned : stack % 16 = 0 := by omega
   symbols : (statics.map (·.1)).Nodup := by decide +kernel
-  near : stack + (statics.map (·.2.length)).sum ≤ 2 ^ 31 := by decide +kernel
+  near : statics = [] ∨ stack + (statics.map (·.2.length)).sum ≤ 2 ^ 31 := by
+    first | exact .inl rfl | exact .inr (by decide +kernel)
   room : 2 ^ 31 + (args.map (·.2.room)).sum ≤ 2 ^ 64 := by simp [Arg.room] <;> scalar_tac
+  below : ∀ l ∈ limit, stack + (statics.map (·.2.length)).sum + (args.map (·.2.room)).sum < l := by
+    simp [Arg.room] <;> scalar_tac
 
 /-- The symbols and bytes of the statics `registered_statics%` returns, each a symbol, a Rust path and words. -/
 def staticBytes (listed : List (String × String × List (BitVec 32))) : List (String × List (BitVec 8)) :=
@@ -62,6 +69,7 @@ structure Held (gpr : Reg → Addr) (sp : Addr) (m : Mem) (syms : String → Add
   align : sp.toNat % 16 = 0
   statics : ∀ t ∈ d.tables, t.2.At m (syms t.1)
   constant : ∀ r ∈ refs d.tables syms, ∀ w ∈ d.owned gpr sp, r.Disjoint w
+  limit : ∀ l ∈ d.limit, ∀ r ∈ refs d.args gpr ++ refMuts d.args gpr, r.base.toNat + r.len < l
 
 /-- `rd` and `wr` let the code access exactly its buffers, its statics and its stack. -/
 structure Entry (s : S) : Prop extends Held d s.vg.gpr s.vg.sp s.vg.mem s.vg.syms where
@@ -92,6 +100,13 @@ def CallDesc.sail (rust : Result α) (code : Prog I) (d : CallDesc α)
 def CallDesc.sailBlock (rust : Result α) (code : Prog I) (d : CallDesc α)
     (_ : Loads (inlineObject code) d.statics := by dsimp only; decide +kernel) : SailBlockCall α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
+
+/-- `CallDesc.sailBlock` for a block that returns `reg` alone, as a `usize`.
+Every use asks whether the result is zero, and a 32-bit `usize` could not equal
+every register. -/
+def CallDesc.sailBlockUsize (rust : Result Usize) (code : Prog I) (reg : Reg) (d : CallDesc Unit)
+    (_ : Loads (inlineObject code) d.statics := by dsimp only; decide +kernel) : SailBlockCall Usize :=
+  ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
 
 /-- `CallDesc.sail` for a function's loaded words, with no RindIsa program or
 state, so `Preserves` says what an AAPCS64 function keeps. -/

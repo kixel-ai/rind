@@ -187,7 +187,7 @@ theorem state_loop1_spec (nonce : Std.Array U8 16#usize) (iter : core.ops.range.
       simpa [h4] using hF
   · exact ⟨hs, he, hF⟩
 
-/-- ChaCha20's constant, as `chacha20.block` spells it. -/
+/-- ChaCha20's constant, as `chacha20.init` spells it. -/
 theorem SIGMA_bv : low.generic.chacha20.SIGMA.val.map (·.bv) =
     [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] := by
   simp [low.generic.chacha20.SIGMA]
@@ -281,7 +281,7 @@ theorem chacha20_block_spec (key : Std.Array U8 32#usize) (counter_nonce : Std.A
   unfold low.generic.chacha20.chacha20_block
   step*
   rw [out_post, a_post, words_counter_nonce (counter_nonce.val.map (·.bv)) (by simp)]
-  simp only [chacha20.block, rind.exec.iterate_eq, rind.exec.bytesLE_eq, List.append_assoc]
+  simp only [chacha20.block, chacha20.init, chacha20.rounds, rind.exec.iterate_eq, rind.exec.bytesLE_eq, List.append_assoc]
 
 /-! ## Header protection, `mid::chacha20` and `aead::quic` -/
 
@@ -306,7 +306,7 @@ theorem header_protection_mask_spec (h : RunsChaCha20) (k : mid.chacha20.ChaCha2
   simp only [Array.to_slice_mut, lift, bind_ok]
   step*
   have hb : block.val.length = 64 := block.property
-  rw [chacha20.headerProtectionMask, ← block_post]
+  rw [chacha20.headerProtectionMask_eq, ← block_post]
   apply List.ext_getElem (by simp [Std.Array.make, hb])
   intro j hj _
   have hj5 : j < 5 := by simpa [Std.Array.make] using hj
