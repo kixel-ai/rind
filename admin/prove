@@ -4888,6 +4888,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --start-from crate::high::agreement::AlgorithmId \
     --opaque crate::high::agreement::Algorithm \
     --opaque crate::high::agreement::Ops \
+    --start-from crate::high::agreement::x25519_public_key \
     --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
     --opaque crate::high::agreement::x25519_to_pkcs8 \
     --opaque 'crate::high::agreement::_::encode_pkcs8' \
