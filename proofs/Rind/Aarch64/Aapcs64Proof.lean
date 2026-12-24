@@ -63,7 +63,6 @@ def gprs : List Reg := [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, 
 def vecOf (i : Nat) : VReg := model.volatileV.getD i .v0
 
 theorem vecOf_index (i : Nat) (h : i < 32) : (vecOf i).index = i := by interval_cases i <;> rfl
-theorem index_vecOf (r : VReg) : vecOf r.index = r := by cases r <;> rfl
 theorem regOf_reg (i : Nat) (h : i < 31) (h18 : i ≠ 18) (h29 : i ≠ 29) : (taint.regOf i).index = i := by
   interval_cases i <;> first | rfl | contradiction
 
