@@ -40,7 +40,9 @@ theorem compress_spec (c : States) (b : Blocks) (k : Std.Array U32 520#usize) (h
     low.x86_64.sha256x8.compress c b k ⦃ r => r.val.map (fun row => row.val.map (·.bv)) = (List.range 8).map fun j =>
       rind.spec.sha256.compress (c.val.map fun row => row.val.map (·.bv))[j]!
         (b.val.map fun row => row.val.map (·.bv))[j]! ⦄ := by
-  refine sysv_x86_64_call.sha256x8 (.sha256x8 c b k) _ fun s ⟨⟨regs, apart, shared⟩, room, rd, wr⟩ => ?_
+  refine sysv_x86_64_call.sha256x8 (.sha256x8 c b k) _ fun s e => ?_
+  obtain ⟨rd, wr⟩ := e.plain ⟨rfl, rfl, rfl⟩
+  obtain ⟨⟨regs, apart, shared⟩, room, -⟩ := e
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨⟨st, -⟩, ⟨blk, -⟩, ⟨tab, -⟩, -⟩ := regs
   simp only [Operands.owned, refs, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u8,

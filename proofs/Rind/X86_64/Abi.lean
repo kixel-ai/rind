@@ -3,10 +3,8 @@ public import Rind.BytesLayout
 public import Rind.X86_64.Generated.VgLinked
 public import Rind.X86_64.Generated.AssemblyLinked
 public import Rind.X86_64.VpaesBinding
-public import Rind.X86_64.GhashSsse3Binding
 public import Rind.X86_64.AesCbcVaesBinding
 public import Rind.X86_64.Argon2Avx2Binding
-public import Rind.X86_64.Argon2Avx512Binding
 public import Rind.X86_64.Argon2Ssse3Binding
 @[expose] public section
 
@@ -20,7 +18,6 @@ separate: an axiom depends on every constructor of its input relation. -/
 inductive Argon2Linked : {α : Type} → abi.Call I α → Prop where
   | argon2 (x y out) : Argon2Linked (argon2avx2asm.invocation x y out)
   | argon2Ssse3 (x y out) : Argon2Linked (argon2ssse3asm.invocation x y out)
-  | argon2Avx512 (x y out) : Argon2Linked (argon2avx512asm.invocation x y out)
 
 open vpaes Rind.X86_64.Vpaes
 open rind.x86_64.low.x86_64.vpaes_x86_64
@@ -42,11 +39,6 @@ inductive VpaesLinked : {α : Type} → abi.Call I α → Prop where
       (bytes : Usize) (len : bytes.val = 16 * blocks.length) (hn : bytes.val < 2 ^ 63) :
       VpaesLinked (modeCall (cbc_asm blocks bytes key iv (if dec then 0#i32 else 1#i32)) Prod.fst
         Rind.X86_64.Vpaes.cbcEncrypt a kw iv blocks (some dec))
-
-inductive GhashLinked : {α : Type} → abi.Call I α → Prop where
-  | ghash (xi t) (bs : Slice (Std.Array U8 16#usize)) (len : BitVec 64)
-      (hne : 0 < bs.length) (hlen : len.toNat = 16 * bs.length) (hobj : len.toNat < 2 ^ 63) :
-      GhashLinked (ssse3.invocation xi t bs len)
 
 inductive VaesCbcLinked : {α : Type} → abi.Call I α → Prop where
   | vaesCbc (k token iv) (blocks : CbcBlocks) (hn : 16 * blocks.length ≤ Usize.max / 2) :
@@ -79,6 +71,8 @@ axiom sysv_x86_64_call.sha512 {α} [abi.Layout α] {c : kraken.Call α} :
 
 axiom sysv_x86_64_call.argon2 {α} {c : abi.Call I α} :
     Argon2Linked c → abi.Sound c
+axiom sysv_x86_64_call.argon2avx512 {α} {c : abi.Call I α} :
+    Argon2Avx512Linked c → abi.Sound c
 axiom sysv_x86_64_call.compare {α} {c : abi.Call I α} :
     CompareLinked c → abi.Sound c
 axiom sysv_x86_64_call.copyrow {α} {c : abi.Call I α} :
@@ -93,6 +87,8 @@ axiom sysv_x86_64_call.mixadd {α} {c : abi.Call I α} :
     MixAddLinked c → abi.Sound c
 axiom sysv_x86_64_call.mldsa {α} {c : abi.Call I α} :
     MlDsaLinked c → abi.Sound c
+axiom sysv_x86_64_call.mont {α} {c : abi.Call I α} :
+    MontLinked c → abi.Sound c
 axiom sysv_x86_64_call.sha1 {α} {c : abi.Call I α} :
     Sha1Linked c → abi.Sound c
 axiom sysv_x86_64_call.sha256x8 {α} {c : abi.Call I α} :

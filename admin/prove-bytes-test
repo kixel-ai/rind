@@ -45,24 +45,6 @@ class AffineBindingTests(unittest.TestCase):
                     affine(changed)
 
 
-class PowerBindingTests(unittest.TestCase):
-    def test_table_and_stack_argument(self):
-        parse = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["power_calls"]
-        source = (ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text()
-        self.assertEqual([roles for _, _, roles in parse(source)], ["⟨.rdi, .rsi, .rdx, .rcx, .r8, .r9, 8⟩"] * 2)
-        for old, new in [
-            ("(i % 32) as i32", "i as i32"),
-            ("z, z, table.as_ptr()", "z, m.as_ptr(), table.as_ptr()"),
-            ("_: HaveBmi1Bmi2Adx", "_: HaveBmi2Adx"),
-            ("align(64)", "align(8)"),
-            ("static INC: Inc", "static INC: [u32; 8]"),
-        ]:
-            with self.subTest(change=old):
-                self.assertIn(old, source)
-                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
-                    parse(source.replace(old, new, 1))
-
-
 class OnePassTests(unittest.TestCase):
     def test_sysv_dispatch_and_tag(self):
         check = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["one_pass"]
@@ -236,6 +218,83 @@ class CallDescTests(unittest.TestCase):
             ("height, z.len() as u64, idx) }", "z.len() as u64, height, idx) }", "(.rcx, .imm height.bv)"),
         ])
 
+    def test_sysv_functions(self):
+        """Calls that pass slices, statics, the address of a local, or an argument on the stack."""
+        root = ROOT / "rind/src/low"
+        sources = {name: (root / f"{name}.rs").read_text() for name in (
+            "generic/argon2", "x86_64/argon2_avx512", "x86_64/ghash_ssse3_x86_64", "x86_64/mont", "x86_64/mont_exp")}
+
+        def check(module, call, **cases):
+            with tempfile.TemporaryDirectory() as tmp:
+                low = Path(tmp) / "rind/src/low"
+                for name, source in sources.items():
+                    (low / name).parent.mkdir(parents=True, exist_ok=True)
+                    (low / f"{name}.rs").write_text(source)
+
+                def describe(text):
+                    (low / f"{module}.rs").write_text(text)
+                    with patch.dict(self.bindings["sysv_functions"].__globals__, ROOT=Path(tmp)):
+                        return self.bindings["sysv_functions"]()[call][2].definition(f"{call}Call")
+
+                self.check(sources[module], describe, **cases)
+
+        check("x86_64/ghash_ssse3_x86_64", "ghash", refused=[
+            ("unsafe fn ghash_call(xi: &mut [u8; 16]", "unsafe fn ghash_call(xi: &[u8; 16]"),
+            ("unsafe fn ghash_call(", "fn ghash_call("),
+            ("(xi, table, input", "(xi, xi, input"),
+            ("(xi, table, input.as_ptr()", "(xi, table, xi"),
+            # A static's alignment is its type's, which only a newtype states.
+            ("static REVERSE_BYTES: Bytes = Bytes(", "static REVERSE_BYTES: [u8; 16] = ("),
+            ("#[repr(C, align(16))]\nstruct Bytes(", "#[repr(C)]\nstruct Bytes("),
+        ], changed=[
+            ("size_of_val(input)))", "input.len()))", "(.rcx, .imm (BitVec.ofNat 64 input.length))"),
+            ("#[repr(C, align(16))]\nstruct Words(", "#[repr(C, align(8))]\nstruct Words(", 'LOW4_MASK", 8)]'),
+        ])
+        check("x86_64/argon2_avx512", "argon2Set", refused=[
+            ("use super::super::generic::argon2::Argon2Block;", "use super::super::generic::other::Argon2Block;"),
+            ("out: &mut MaybeUninit<Argon2Block>", "out: &mut Argon2Block"),
+            ("out: &mut MaybeUninit<Argon2Block>", "out: &MaybeUninit<Argon2Block>"),
+            ("(out.as_mut_ptr(), x, y, 0)", "(x, x, y, 0)"),
+            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), x, y)"),
+        ], changed=[
+            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), y, x, 0)", "(.rsi, .ref (bytes y) 64)"),
+            ("(out.as_mut_ptr(), x, y, 0)", "(out.as_mut_ptr(), x, y, 1)", "(.rcx, .imm 1)"),
+        ])
+        check("x86_64/argon2_avx512", "argon2Xor", refused=[
+            ("y: &Argon2Block, out: &mut Argon2Block)", "y: &Argon2Block, out: &Argon2Block)"),
+        ])
+        check("generic/argon2", "argon2Xor", changed=[("align(64)", "align(16)", "(.rdi, .refMut (bytes out) 16)")])
+        check("x86_64/mont", "nohw", refused=[
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), n0, m.len(),"),
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), m.as_ptr(), m.len(),"),
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, m.len() - 1,"),
+            ("z.as_mut_ptr(), x.as_ptr(), y.as_ptr()", "z.as_mut_ptr(), z.as_ptr(), y.as_ptr()"),
+            # Rust must drop the status, which the description does not give.
+            ("m: &[u64], n0: u64) {\n    // SAFETY: the caller checked", "m: &[u64], n0: u64) -> i32 {\n    // SAFETY: the caller checked"),
+        ], changed=[
+            ("x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0", "y.as_ptr(), x.as_ptr(), m.as_ptr(), &n0", "(.rsi, .ref (bytes y))"),
+            ("m.as_ptr(), &n0, m.len(),", "m.as_ptr(), &n0, x.len(),", "(.r9, .imm (BitVec.ofNat 64 x.length))"),
+        ])
+        check("x86_64/mont", "mulx4x", refused=[("    _token: HaveBmi2Adx,\n", "    _token: (),\n")])
+        check("x86_64/mont", "sqr8x", changed=[("x.as_ptr(), 0, m.as_ptr()", "x.as_ptr(), 1, m.as_ptr()", "(.rdx, .imm 1)")])
+        check("x86_64/mont_exp", "power5", refused=[
+            ("    let z = z.as_mut_ptr();\n", ""),
+            ("z, z, table.as_ptr()", "z, m.as_ptr(), table.as_ptr()"),
+            ("m.len(), i % 32,", "m.len(),"),
+            ("    power: u64,\n", "    power: u32,\n"),
+            ("#[repr(C, align(64))]\nstruct Row(", "#[repr(C)]\nstruct Row("),
+            ("static INC: Inc = Inc(", "static INC: [u32; 8] = ("),
+            # The registry lists each routine's own statics, so only one may read any.
+            ("bn_post4x_internal = sym bn_post4x_internal,", "bn_post4x_internal = sym INC,"),
+        ], changed=[
+            ("m.len(), i % 32,", "m.len(), i,", "pushed := [i.bv]"),
+            ("#[repr(C, align(64))]\nstruct Row(", "#[repr(C, align(8))]\nstruct Row(", "(.rdx, .ref (bytes table) 8)"),
+            ("#[repr(C, align(64))]\nstruct Inc(", "#[repr(C, align(16))]\nstruct Inc(", 'mont_exp::INC", 16)]'),
+        ])
+        check("x86_64/mont_exp", "powerx5", changed=[
+            ("    _token: HaveBmi1Bmi2Adx,\n", "    _token: HaveBmi2Adx,\n", "(token : low.x86_64.cpu.HaveBmi2Adx)"),
+        ])
+
     def test_sysv_blocks(self):
         source = (ROOT / "rind/src/low/x86_64/sha1.rs").read_text()
         head, call = source.split("unsafe fn compress_nohw", 1)
@@ -264,13 +323,11 @@ class CallDescTests(unittest.TestCase):
             ("_ptr(), blocks.len() / 128", "_ptr(), blocks.len() % 128"),
             ("must hold at least one whole block", "may be empty"),
             ("unsafe fn compress_nohw", "fn compress_nohw"),
-            # The release's statics are `K512`'s 164 words, aligned to 64 bytes.
-            ("align(64)", "align(16)"),
-            ("[u64; 164]", "[u64; 160]"),
             ("static K512: Table", "static K512: [u64; 164]"),
             ('order_nohw.linux.s"),\n        K512 = sym K512', 'order_nohw.linux.s"),\n        K512 = sym OTHER'),
         ], changed=[
             ("_ptr(), blocks.len() / 128", "_ptr(), blocks.len()", "(.reg .rdx, .imm (BitVec.ofNat 64 blocks.length))"),
+            ("align(64)", "align(16)", "(.symbol \"K512\", .ref (kraken.Sha512Nohw.K512.flatMap BitVec.toLEBytes) 16)"),
         ])
 
     def test_aapcs64_function(self):
@@ -577,8 +634,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
             sha1_arm_calls, sha256_calls = bindings["sha1_arm"](), bindings["sha256"]()
             sha2_calls = bindings["sha2"]()
-            rsa_calls = bindings["rsa"]()
-            powers = bindings["power_calls"]((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
+            function_calls = bindings["sysv_functions"]()
             compare_blocks = {arch: bindings["compares"](hol, arch) for arch in ("aarch64", "x86_64")}
             arm_points = bindings["pointwise"](hol, "aarch64")
             point_select_call = bindings["point_select"](
@@ -596,10 +652,9 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "Aarch64").mkdir(parents=True)
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
-                    out, bindings["rsa_arm"](), sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, powers,
-                    compare_blocks,
+                    out, bindings["rsa_arm"](), sha1_arm_calls, sha256_calls, sha2_calls, compare_blocks,
                     {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
-                    copy_row_call, sha1_call, sha512_call, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
+                    copy_row_call, sha1_call, sha512_call, function_calls, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
                     bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     inline_calls,

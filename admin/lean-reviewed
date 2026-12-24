@@ -99,6 +99,7 @@ Rind.X86_64 SlhDsaGlueSpec SlhDsaSign Types TypesExternal VaesKey VaesPowers Vae
 Rind.X86_64 VpaesRound X25519Agreement XWing XWingApi
 Rind.X86_64.Aes Funs FunsExternal Types TypesExternal
 Rind.X86_64.AesOps Funs FunsExternal KeyBits Types TypesExternal
+Rind.X86_64.Argon2 AssemblyExternal
 Rind.X86_64.ChaCha20 Funs FunsExternal Types TypesExternal
 Rind.X86_64.Curve25519 Funs Types
 Rind.X86_64.Curves Funs FunsExternal Types
