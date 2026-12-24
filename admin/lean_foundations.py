@@ -99,9 +99,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # quest/m2/tcb/spec-grounding/, or on a GitHub issue while no audited spec covers it
 # (rind#2446 for the AES modes). An API's outcome that also names rind's errors
 # is listed where it says which encodings or keys the standard admits.
-SEC1_POINTS = "SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form)"
-ECDSA_HASH = "FIPS 186-5 section 6.4's conversion of a digest to an integer"
-ECDH = "SP 800-56A section 5.7.1.2's ECDH with a peer's point in SEC 1's encoding"
 SPECS_AWAITING_GROUNDING = {
     "Rind.Exec.ChaCha": (
         "RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header "
@@ -112,15 +109,6 @@ SPECS_AWAITING_GROUNDING = {
             "rind.spec.chacha20poly1305.xKeyNonce",
             "rind.spec.chacha20poly1305.xseal",
             "rind.spec.chacha20poly1305.xopen",
-        ),
-    ),
-    "Rind.Nist": (
-        "FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification)",
-        (
-            "rind.spec.ecdsaP384Sign",
-            "rind.spec.ecdsaP384Verifies",
-            "rind.spec.ecdsaP521Sign",
-            "rind.spec.ecdsaP521Verifies",
         ),
     ),
     "Rind.Exec.HashSpec": ("RFC 8018's PBKDF2", ("rind.spec.pbkdf2",)),
@@ -210,38 +198,11 @@ SPECS_AWAITING_GROUNDING = {
     # public keys, ECDH and SHA-256 digest conversion equal to Rind.HaclP256,
     # which transliterates HACL*'s specs/Spec.P256.fst at
     # f557259007db9933442dde10aa995c1b00bd3446. Rind.X86_64.NistAfp proves
-    # P-384's SHA-384 digest conversion equal to Rind.CryptolEcdsa, which
-    # transliterates what aws-lc-verification 797302470c17 proves aws-lc's against.
-    # No accepted source has X9.62's hybrid form.
-    #
-    # The other entries for P-384 and P-521 from here to `EcdsaPublicKey`, with
-    # `digestE` and the ECDSA of Rind.Nist above, are proven equal to the Archive
-    # of Formal Proofs' SEC 1 at 0e7ecfb4006aeae4b694816c1d291a710c4367ab, by
-    # Rind.AfpSec1 and Rind.X86_64.NistAfp. They stay listed until that source
-    # joins the accepted foundations in proofs/docs/trust-base.md.
-    "Rind.X86_64.P256Signature": (
-        f"{SEC1_POINTS}, and {ECDSA_HASH}",
-        ("rind.x86_64.x962Hybrid", "rind.x86_64.digestE"),
-    ),
-    "Rind.X86_64.P384": (SEC1_POINTS, ("rind.x86_64.p384Coords",)),
-    "Rind.X86_64.P384Keygen": (SEC1_POINTS, ("rind.x86_64.p384PublicKey",)),
-    "Rind.X86_64.P384Decompress": (SEC1_POINTS, ("rind.x86_64.P384Decompress.decompress",)),
-    "Rind.X86_64.P384Ecdsa": (SEC1_POINTS, ("rind.x86_64.P384.x962Outcome",)),
-    "Rind.X86_64.P384Signature": (SEC1_POINTS, ("rind.x86_64.x962Compress384",)),
-    "Rind.X86_64.P384Agreement": (ECDH, ("rind.x86_64.p384Agreement",)),
-    "Rind.X86_64.P521": (SEC1_POINTS, ("rind.x86_64.p521Coords",)),
-    "Rind.X86_64.P521Keygen": (SEC1_POINTS, ("rind.x86_64.p521PublicKey",)),
-    "Rind.X86_64.P521Ecdsa": (SEC1_POINTS, ("rind.x86_64.P521.x962Outcome",)),
-    "Rind.X86_64.P521Signature": (ECDSA_HASH, ("rind.x86_64.sha512E",)),
-    "Rind.X86_64.P521Agreement": (ECDH, ("rind.x86_64.p521Agreement",)),
-    "Rind.X86_64.EcdsaPublicKey": (
-        SEC1_POINTS,
-        (
-            "rind.x86_64.P384.sec1Outcome",
-            "rind.x86_64.P521.sec1Outcome",
-            "rind.x86_64.P521.decompress",
-        ),
-    ),
+    # P-384's and P-521's, and their digest conversions, equal to Rind.AfpSec1,
+    # which transliterates the Archive of Formal Proofs' SEC 1 at
+    # 0e7ecfb4006aeae4b694816c1d291a710c4367ab and proves both curves' ECDSA in
+    # Rind.Nist equal to it. Neither has X9.62's hybrid form.
+    "Rind.X86_64.P256Signature": ("X9.62's hybrid point encoding", ("rind.x86_64.x962Hybrid",)),
     "Rind.X86_64.HpkeConstructors": (
         "RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation",
         ("rind.x86_64.constructors.transcript", "rind.x86_64.constructors.seedBytes"),
@@ -871,14 +832,7 @@ COPY_RENAMES = (
 # The listed definitions a copy leaves out with the section that holds them, by
 # the copy, and why each is no loss. Every other one must be there, under the
 # name `copied` gives, or the full replay fails.
-OMITTED_FROM_COPIES = {
-    "Rind.Armv7.P384": {
-        "Rind.X86_64.P384:rind.x86_64.p384Coords": "Rind.Armv7.P384Field is the copy of the half that holds it",
-    },
-    "Rind.Armv7.P521EcdsaBase": {
-        "Rind.X86_64.P521Ecdsa:rind.x86_64.P521.x962Outcome": "Rind.Armv7.P521Ecdsa is the copy of the half that holds it",
-    },
-}
+OMITTED_FROM_COPIES: dict[str, dict[str, str]] = {}
 
 
 def copied(name: str, chain) -> str:

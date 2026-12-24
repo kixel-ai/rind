@@ -264,8 +264,7 @@ aws-lc-verification <https://github.com/awslabs/aws-lc-verification>
   proofs/upstream-statements/aws-lc-verification, at commit
   797302470c1703cbb1a3a6fa98daffef0bfd3d80, and their copies in the
   docstrings of proofs/Rind/X86_64/AwsLc.lean and
-  proofs/Rind/Aarch64/AwsLc.lean, and proofs/Rind/CryptolEcdsa.lean, a Lean
-  transliteration of part of its SAW/spec/ECDSA/ECDSA.cry.
+  proofs/Rind/Aarch64/AwsLc.lean.
   Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
   License: Apache-2.0. The excerpt directory includes upstream's LICENSE
   and NOTICE files.
@@ -454,8 +453,7 @@ cryptol-specs <https://github.com/GaloisInc/cryptol-specs>
 
   What: the Lean specification in proofs/Rind/CryptolAesKw.lean, from
   Primitive/Symmetric/Cipher/Block's AES.cry, AESKeyWrap.cry and
-  AESKeyWrapPadded.cry, and part of proofs/Rind/CryptolEcdsa.lean, from
-  Common/EC/EC_P384.cry, at commit
+  AESKeyWrapPadded.cry at commit
   fba861b858fc62e6f77e7bc033d81eff6c0af9df, which upstream has since put
   under its LICENSE.
   Copyright (c) 2010-2018, Galois Inc.

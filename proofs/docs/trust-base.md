@@ -135,10 +135,6 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   [`SEC1v2_0.thy`](https://github.com/isabelle-prover/mirror-afp-devel/blob/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys/Crypto_Standards/SEC1v2_0.thy),
   with the number, curve and root definitions they use, for P-384 and P-521.
   `Rind/X86_64/NistAfp.lean` proves what those curves' theorems state equal to it.
-  No ✓ can rest on it until the archive joins the [accepted foundations](#upstream-foundations).
-- That `Rind/CryptolEcdsa.lean` transliterates how aws-lc-verification
-  [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/spec/ECDSA)
-  turns a SHA-384 digest into P-384 ECDSA's integer.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
@@ -287,6 +283,7 @@ sail-arm and SymCrypt.
 | fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd), `admin/import-fiat` | 1 of 20 approved; 9 of 20 merged by another maintainer (`JasonGross`, `andres-erbsen`) |
 | aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80), `admin/import-proof-quotes` | 20 of 20 approved (`andrewhop`, `justsmth`, `torben-hansen`) |
 | SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be), each file's header, and its digest in `admin/lean_foundations.py` | Microsoft reviews it internally: its commits name a merged pull request GitHub does not have |
+| Archive of Formal Proofs, only `Crypto_Standards` and `Elliptic_Curves_Group_Law` | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys), `proofs/Rind/AfpSec1.lean`'s header | Its [named editors](https://www.isa-afp.org/about/) referee submissions but publish no review record; accepted by the maintainer at this commit only, 2026-12-24 |
 
 [nanoda](https://github.com/kixel-ai/nanoda) and
 [con-leche](https://github.com/leanprover/con-leche) recheck the Lean proofs on

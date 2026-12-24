@@ -219,16 +219,6 @@ copyright = ["Copyright (c) 2010-2018, Galois Inc.", "Copyright (c) 2020, Galois
 files = ["proofs/Rind/CryptolAesKw.lean"]
 
 [[source]]
-# aws-lc-verification's SAW/spec/ECDSA/ECDSA.cry, and cryptol-specs'
-# Common/EC/EC_P384.cry, which that same commit carries under BSD-3-Clause.
-license = "Apache-2.0 AND BSD-3-Clause"
-copyright = [
-  "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
-  "Copyright (c) 2020, Galois Inc.",
-]
-files = ["proofs/Rind/CryptolEcdsa.lean"]
-
-[[source]]
 # The SAW and NSym SHA-512 excerpts the docstrings quote from
 # aws-lc-verification, whose NOTICE gives this line.
 license = "Apache-2.0"

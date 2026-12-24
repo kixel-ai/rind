@@ -121,10 +121,7 @@ HACL* has neither P-384 nor P-521, so theirs, and ECDSA on them, are proven
 equal to the [Archive of Formal Proofs' SEC 1](https://github.com/isabelle-prover/mirror-afp-devel/blob/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys/Crypto_Standards/SEC1v2_0.thy),
 as `Rind/AfpSec1.lean` transliterates it. That file proves both curves'
 ECDSA in `Rind/Nist.lean` equal to it, and `Rind/X86_64/NistAfp.lean`, copied
-the same way, proves the rest as `P256Hacl.lean` does. Those specs still
-block a ✓ until that archive joins the [accepted foundations](trust-base.md#upstream-foundations). P-384's SHA-384 digest conversion does not: `NistAfp.lean` proves it
-is the one aws-lc-verification proves aws-lc's ECDSA against, which
-`Rind/CryptolEcdsa.lean` transliterates. P-521's digest conversion
+the same way, proves the rest as `P256Hacl.lean` does. P-521's digest conversion
 equals SEC 1's for a digest of at most 65 bytes, longer than any hash here gives.
 The hybrid form stays rind's own here too: `x962Hybrid` states it once for
 every curve.

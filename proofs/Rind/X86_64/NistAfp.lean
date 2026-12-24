@@ -1,6 +1,5 @@
 module
 public import Rind.AfpSec1
-public import Rind.CryptolEcdsa
 public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P384Signature
@@ -15,8 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 `Rind.AfpSec1` transliterates the Archive of Formal Proofs' SEC 1. Each theorem
 here says one of the specs rind's P-384 and P-521 theorems state is that one.
 An outcome is the AFP's in which inputs it accepts and what it gives for them.
-Which error refuses the rest is rind's own choice. The exception is `sha384E`,
-which is aws-lc-verification's, as `Rind.CryptolEcdsa` transliterates it.
+Which error refuses the rest is rind's own choice.
 
 The AFP has no hybrid encoding, so `sec1Outcome_ok` leaves `x962Hybrid` as it
 is. `admin/prove` writes the other targets' proofs from this file by renaming
@@ -411,27 +409,12 @@ theorem p384_digestE_eq (H : List Byte → List Byte) (msg : List U8) :
   rw [p384_eq.2.1]
   exact digestE_eq H msg (.inl n384_bits.symm)
 
-/-- A word Cryptol joins from bytes is the integer they encode big-endian. -/
-theorem toNat_join {n : ℕ} (l : List U8) (h : 8 * l.length ≤ n) : (cryptol.join n (bv l)).toNat = beNat l := by
-  have hf : (bv l).foldl (fun a x => 2 ^ 8 * a + x.toNat) 0 = beNat l := by
-    clear h
-    induction l using List.reverseRecOn with
-    | nil => rfl
-    | append_singleton xs x ih =>
-      rw [beNat_append, bv, List.map_append, List.foldl_append, ← bv, ih]
-      simp [beNat, leNat, Nat.mul_comm]
-  have hlt : beNat l < 2 ^ n := (beNat_lt l).trans_le (by
-    rw [show 256 = 2 ^ 8 from rfl, ← Nat.pow_mul]
-    exact Nat.pow_le_pow_right (by decide) h)
-  rw [cryptol.join, BitVec.toNat_ofNat, hf, Nat.mod_eq_of_lt hlt]
-
-/-- `sha384E` is not the AFP's but aws-lc-verification's: the `z` its ECDSA
-makes of SHA-384's digest, mod `n`, which `cryptol.ecdsa.signS_mod` and
-`verifyU1_mod` show is all of `z` that signing and verifying use. -/
-theorem sha384E_eq (msg : List U8) : sha384E msg = cryptol.ecdsa.z (bv (sha384 msg)) % cryptol.ecdsa.n := by
+/-- `sha384E` is `ECDSA_compute_e` with SHA-384, mod `n`. -/
+theorem sha384E_eq (msg : List U8) :
+    sha384E msg = ecdsaComputeE P384_n (hashOf sha384) (octets msg) % P384_n := by
   have hl : (sha384 msg).length ≤ 48 := List.length_take_le _ _
-  have hn : cryptol.ecdsa.n = n384 := by simp only [cryptol.ecdsa.n, n384]
-  rw [sha384E, cryptol.ecdsa.z, cryptol.ecdsa.scalarFromBV, toNat_join _ (by omega), hn]
+  rw [p384_eq.2.1, ecdsaComputeE_eq (hashOf_octets _ msg) (k := 48) (.inl n384_bits.symm),
+    List.take_of_length_le hl, sha384E]
 
 /-! ## P-521 -/
 
