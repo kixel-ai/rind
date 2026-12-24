@@ -189,6 +189,7 @@ Today each `sysv_x86_64_call` axiom, and each contract generated from a `*Bindin
 - The SHA extensions' SHA-256 compression, `sha256_compress_blocks_shaext`, is bound to its linked text with a `Grounded` and an `Oblivious` proof, the seventh bound `asm!` block. That binds all 25 routines whose every form Kraken has, 6,185 instructions, of the 102 functions and blocks in `proven` and `provenBlocks`.
 - `Rind.X86_64.Kraken.Block` is the rule for an inline block: slice 28's entry without the return address, and an exit at the first instruction past the block that keeps every general and vector register the block does not list. Its instructions add `test` and ten SSE integer and SHA ones to `allowed`. `blockSound` turns a `Grounded` into its premise and `blockPossible` shows every block possible.
 - `sysv_x86_64_call.sha256shaext` states the compression this way and retired its HOL Light axiom. `Release/Sha256Shaext.lean` holds its code and its round constants, which Rust passes in a register, so the call describes them as an ordinary borrow.
+- The routine adds 170 instructions, all of forms Kraken already had, for 893,529 of 986,300 instructions through 24,678 encodings. The encoding check compares 175,164 parser rows.
 
 **Remains**
 
