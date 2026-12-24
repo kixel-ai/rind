@@ -208,9 +208,10 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   operands. `SysVProof.lean` and `Aapcs64Possible.lean` prove that every
   description has an entry state and a result, on aarch64 a machine loaded with
   the code, so no such rule is vacuous.
-- For x86_64's scalar SHA-512, one rule for how Rust calls rind's release build
-  on Kraken: `Rind/X86_64/Kraken/Call.lean`, over `Rind/CallDesc.lean`'s
-  arguments and `Rind/CallBuffers.lean`, which both release-build rules share.
+- For x86_64's scalar SHA-1, SHA-256 and SHA-512, one rule for how Rust calls
+  rind's release build on Kraken: `Rind/X86_64/Kraken/Call.lean`, over
+  `Rind/CallDesc.lean`'s arguments and `Rind/CallBuffers.lean`, which both
+  release-build rules share.
   `Rind/X86_64/Kraken/Block.lean` is that rule for an inline block, the SHA
   extensions' SHA-256 compression.
   `Rind/X86_64/Release/` holds the code, each instruction beside its bytes.
