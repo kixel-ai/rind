@@ -122,7 +122,7 @@ impl ChaCha20Poly1305 {
         let mut sealer = ChaCha20Poly1305Sealer::new(self, nonce, aad)?;
         sealer.state.poly.add_bytes(cipher_inout);
         sealer.state.len = cipher_inout.len() as u64;
-        let valid = ct_equal(&sealer.tag(), tag);
+        let valid = ct_equal(&sealer.state.tag(), tag);
 
         if low::ct::into_public(valid) {
             chacha20(self, nonce, 1).cipher(cipher_inout);
@@ -199,11 +199,6 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
     /// Pads the message, hashes the lengths, and returns the tag.
     pub(crate) fn finish(&mut self) -> [u8; 16] {
         self.state.finish()
-    }
-
-    /// [`Self::finish`]'s tag, secret until it is known to be the message's.
-    fn tag(&mut self) -> [u8; 16] {
-        self.state.tag()
     }
 }
 
