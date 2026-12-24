@@ -209,8 +209,16 @@ SPECS_AWAITING_GROUNDING = {
     # Rind.X86_64.P256Hacl proves P-256's uncompressed and compressed encodings,
     # public keys, ECDH and SHA-256 digest conversion equal to Rind.HaclP256,
     # which transliterates HACL*'s specs/Spec.P256.fst at
-    # f557259007db9933442dde10aa995c1b00bd3446. HACL* has no hybrid encoding,
-    # and grounds `digestE`, which every curve shares, on P-256 alone.
+    # f557259007db9933442dde10aa995c1b00bd3446. Rind.X86_64.NistAfp proves
+    # P-384's SHA-384 digest conversion equal to Rind.CryptolEcdsa, which
+    # transliterates what aws-lc-verification 797302470c17 proves aws-lc's against.
+    # No accepted source has X9.62's hybrid form.
+    #
+    # The other entries for P-384 and P-521 from here to `EcdsaPublicKey`, with
+    # `digestE` and the ECDSA of Rind.Nist above, are proven equal to the Archive
+    # of Formal Proofs' SEC 1 at 0e7ecfb4006aeae4b694816c1d291a710c4367ab, by
+    # Rind.AfpSec1 and Rind.X86_64.NistAfp. They stay listed until that source
+    # joins the accepted foundations in proofs/docs/trust-base.md.
     "Rind.X86_64.P256Signature": (
         f"{SEC1_POINTS}, and {ECDSA_HASH}",
         ("rind.x86_64.x962Hybrid", "rind.x86_64.digestE"),
@@ -219,10 +227,7 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.X86_64.P384Keygen": (SEC1_POINTS, ("rind.x86_64.p384PublicKey",)),
     "Rind.X86_64.P384Decompress": (SEC1_POINTS, ("rind.x86_64.P384Decompress.decompress",)),
     "Rind.X86_64.P384Ecdsa": (SEC1_POINTS, ("rind.x86_64.P384.x962Outcome",)),
-    "Rind.X86_64.P384Signature": (
-        f"{SEC1_POINTS}, and {ECDSA_HASH}",
-        ("rind.x86_64.x962Compress384", "rind.x86_64.sha384E"),
-    ),
+    "Rind.X86_64.P384Signature": (SEC1_POINTS, ("rind.x86_64.x962Compress384",)),
     "Rind.X86_64.P384Agreement": (ECDH, ("rind.x86_64.p384Agreement",)),
     "Rind.X86_64.P521": (SEC1_POINTS, ("rind.x86_64.p521Coords",)),
     "Rind.X86_64.P521Keygen": (SEC1_POINTS, ("rind.x86_64.p521PublicKey",)),
@@ -232,7 +237,6 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.X86_64.EcdsaPublicKey": (
         SEC1_POINTS,
         (
-            "rind.x86_64.hybridAgrees",
             "rind.x86_64.P384.sec1Outcome",
             "rind.x86_64.P521.sec1Outcome",
             "rind.x86_64.P521.decompress",

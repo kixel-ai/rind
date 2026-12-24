@@ -264,7 +264,8 @@ aws-lc-verification <https://github.com/awslabs/aws-lc-verification>
   proofs/upstream-statements/aws-lc-verification, at commit
   797302470c1703cbb1a3a6fa98daffef0bfd3d80, and their copies in the
   docstrings of proofs/Rind/X86_64/AwsLc.lean and
-  proofs/Rind/Aarch64/AwsLc.lean.
+  proofs/Rind/Aarch64/AwsLc.lean, and proofs/Rind/CryptolEcdsa.lean, a Lean
+  transliteration of part of its SAW/spec/ECDSA/ECDSA.cry.
   Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
   License: Apache-2.0. The excerpt directory includes upstream's LICENSE
   and NOTICE files.
@@ -329,6 +330,16 @@ fiat-crypto <https://github.com/mit-plv/fiat-crypto>
   Copyright (c) 2015-2020 the fiat-crypto authors.
   License: MIT OR Apache-2.0 OR BSD-1-Clause, which the files keep, taken
   under Apache-2.0. fiat-crypto has no NOTICE file.
+
+Archive of Formal Proofs <https://www.isa-afp.org>
+
+  What: proofs/Rind/AfpSec1.lean, a Lean transliteration of parts of its
+  Crypto_Standards entry, by A Whitley, and Elliptic_Curves_Group_Law, by
+  Stefan Berghofer, at commit 0e7ecfb4006aeae4b694816c1d291a710c4367ab of
+  <https://github.com/isabelle-prover/mirror-afp-devel>.
+  Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson
+  Copyright (c) 2004, contributing authors
+  License: BSD-3-Clause.
 
 ref-impl-simulation <https://github.com/Beneficial-AI-Foundation/ref-impl-simulation>
 
@@ -443,7 +454,8 @@ cryptol-specs <https://github.com/GaloisInc/cryptol-specs>
 
   What: the Lean specification in proofs/Rind/CryptolAesKw.lean, from
   Primitive/Symmetric/Cipher/Block's AES.cry, AESKeyWrap.cry and
-  AESKeyWrapPadded.cry at commit
+  AESKeyWrapPadded.cry, and part of proofs/Rind/CryptolEcdsa.lean, from
+  Common/EC/EC_P384.cry, at commit
   fba861b858fc62e6f77e7bc033d81eff6c0af9df, which upstream has since put
   under its LICENSE.
   Copyright (c) 2010-2018, Galois Inc.
@@ -749,6 +761,8 @@ SOFTWARE.
 BSD 3-Clause license
 -------------------------------------
 
+Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson. All rights reserved.
+Copyright (c) 2004, contributing authors of the Archive of Formal Proofs. All rights reserved.
 Copyright (c) 2013-2019 Galois Inc. All rights reserved.
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.

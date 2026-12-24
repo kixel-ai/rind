@@ -130,6 +130,15 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   ECDH and SEC 1 points on P-256, with Mathlib's group of points for its
   projective formulas. `Rind/X86_64/P256Hacl.lean` proves the encodings and ECDH
   the P-256 theorems state equal to it.
+- That `Rind/AfpSec1.lean` transliterates the point encodings, key pairs, ECDH
+  and ECDSA of the Archive of Formal Proofs'
+  [`SEC1v2_0.thy`](https://github.com/isabelle-prover/mirror-afp-devel/blob/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys/Crypto_Standards/SEC1v2_0.thy),
+  with the number, curve and root definitions they use, for P-384 and P-521.
+  `Rind/X86_64/NistAfp.lean` proves what those curves' theorems state equal to it.
+  No ✓ can rest on it until the archive joins the [accepted foundations](#upstream-foundations).
+- That `Rind/CryptolEcdsa.lean` transliterates how aws-lc-verification
+  [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/spec/ECDSA)
+  turns a SHA-384 digest into P-384 ECDSA's integer.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),

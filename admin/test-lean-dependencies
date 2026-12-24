@@ -558,7 +558,7 @@ def lists(**changes):
 
 # One entry blocks its own module and each copy admin/prove makes of it, under
 # the copy's names, and leaves the module's other definitions alone.
-points, key = "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid", "Rind.X86_64.EcdsaPublicKey:rind.x86_64.hybridAgrees"
+points, key = "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid", "Rind.X86_64.EcdsaPublicKey:rind.x86_64.P384.sec1Outcome"
 for target in ("X86_64", "Aarch64", "Armv7"):
     ours = target.lower()
     assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"]) == [points], target
@@ -568,7 +568,7 @@ for target in ("X86_64", "Aarch64", "Armv7"):
     assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid.match_1"]) == [points], target
     assert stated([f"Rind.{target}.P256Signature:_private.Rind.{target}.P256Signature.0.rind.{ours}.x962Hybrid"]) == [points], target
     assert stated(
-        [f"Rind.{target}.EcdsaPublicKey:rind.{ours}.hybridAgrees", f"rind.{ours}.x962Hybrid"],
+        [f"Rind.{target}.EcdsaPublicKey:rind.{ours}.P384.sec1Outcome", f"rind.{ours}.x962Hybrid"],
         [f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"],
     ) == [key, points], target
 # A copy may take another file's name, be made of a copy, or both.

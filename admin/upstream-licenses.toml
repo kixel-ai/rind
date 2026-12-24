@@ -39,6 +39,17 @@ files = [
 # and the assembly offer Apache-2.0 and ISC.
 
 [[source]]
+# proofs/Rind/AfpSec1.lean transliterates parts of the Archive of Formal Proofs'
+# Crypto_Standards and Elliptic_Curves_Group_Law.
+license = "BSD-3-Clause"
+copyright = [
+  "Copyright (c) 2004, Gerwin Klein, Tobias Nipkow, Lawrence C. Paulson",
+  "Copyright (c) 2004, contributing authors",
+  "(here A Whitley and Stefan Berghofer)",
+]
+files = ["proofs/Rind/AfpSec1.lean"]
+
+[[source]]
 # arm/aws_lc/vpaes-armv7.s.
 license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
@@ -206,6 +217,16 @@ files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/
 license = "BSD-3-Clause"
 copyright = ["Copyright (c) 2010-2018, Galois Inc.", "Copyright (c) 2020, Galois Inc."]
 files = ["proofs/Rind/CryptolAesKw.lean"]
+
+[[source]]
+# aws-lc-verification's SAW/spec/ECDSA/ECDSA.cry, and cryptol-specs'
+# Common/EC/EC_P384.cry, which that same commit carries under BSD-3-Clause.
+license = "Apache-2.0 AND BSD-3-Clause"
+copyright = [
+  "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
+  "Copyright (c) 2020, Galois Inc.",
+]
+files = ["proofs/Rind/CryptolEcdsa.lean"]
 
 [[source]]
 # The SAW and NSym SHA-512 excerpts the docstrings quote from
