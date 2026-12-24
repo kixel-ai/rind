@@ -42,9 +42,9 @@ for _hash in ["sha2", "shake"]:
     for _bits in [128, 192, 256]:
         SKIP += ["--skip", f"slh_dsa_{_hash}_{_bits}s::sign_verify"]
 
-# The dispatch paths `rind/src/low/x86_64/cpu.rs` and `rind/src/low/mcdt.rs`
-# pick from cpuid. Each model's run asserts which it takes through
-# `RIND_TEST_X86_<PATH>`, 1 for those it lists and 0 for the rest.
+# The dispatch paths `rind/src/low/x86_64/cpu.rs`, its `sha256_mux.rs` and
+# `rind/src/low/mcdt.rs` pick from cpuid. Each model's run asserts which it
+# takes through `RIND_TEST_X86_<PATH>`, 1 for those it lists and 0 for the rest.
 PATHS = [
     "SSSE3",
     "SSE41",
@@ -53,6 +53,7 @@ PATHS = [
     "AVX2",
     "BMI2_ADX",
     "SHA",
+    "SHA256_NOHW",
     "VAES_AES_GCM",
     "AVX_MOVBE_AES_GCM",
     "AVX512_AES_GCM",
@@ -76,28 +77,29 @@ MODELS = [
     # rind's bitsliced AES, aws-lc's integer GHASH, SHA-1, and SHA-256, HACL*'s ChaCha20
     # rounds, the portable ML-KEM arithmetic, s2n-bignum's `_alt` routines,
     # and aws-lc's Montgomery multiplication.
-    ("Prescott", "p4p", ["MCDT"]),
+    ("Prescott", "p4p", ["SHA256_NOHW", "MCDT"]),
     # Merom, the first Core 2, adds SSSE3 but not SSE4.1 or AES-NI, so it runs
-    # aws-lc's vpaes and SSSE3 GHASH, ChaCha20, SHA-1, and SHA-256, beside
+    # aws-lc's vpaes and SSSE3 GHASH, ChaCha20, and SHA-1, beside
     # Prescott's other paths. Saltwell selects the same paths.
-    ("Merom", "mrm", ["SSSE3", "MCDT"]),
+    ("Merom", "mrm", ["SSSE3", "SHA256_NOHW", "MCDT"]),
     # Nehalem adds SSE4.1, so ChaCha20-Poly1305 runs in one pass, but still
     # lacks AES-NI, so it otherwise runs Merom's paths. Penryn selects the
     # same paths.
-    ("Nehalem", "nhm", ["SSSE3", "SSE41", "MCDT"]),
+    ("Nehalem", "nhm", ["SSSE3", "SSE41", "SHA256_NOHW", "MCDT"]),
     # Westmere adds AES-NI and PCLMULQDQ without AVX, so rind's AES-GCM and
     # GHASH intrinsics run without VEX encoding. Silvermont selects the same
     # paths.
-    ("Westmere", "wsm", ["SSSE3", "SSE41", "AES_HARDWARE", "MCDT"]),
+    ("Westmere", "wsm", ["SSSE3", "SSE41", "AES_HARDWARE", "SHA256_NOHW", "MCDT"]),
     # Goldmont, an Atom, runs Westmere's paths, but SHA-1 and SHA-256 on its
     # SHA extensions. Goldmont Plus, Tremont, and Snow Ridge select the same
     # paths.
     ("Goldmont", "glm", ["SSSE3", "SSE41", "AES_HARDWARE", "SHA", "MCDT"]),
     # Sandy Bridge lacks AVX2, MOVBE, BMI2, and ADX, so rind's AES-GCM
-    # intrinsics, aws-lc's AVX SHA and SSSE3 ChaCha20 routines, the portable
+    # intrinsics, aws-lc's AVX SHA-1 and SHA-512, integer SHA-256 and SSSE3
+    # ChaCha20 routines, the portable
     # ML-KEM arithmetic, s2n-bignum's `_alt` routines, and aws-lc's Montgomery
     # multiplication run. Ivy Bridge selects the same paths.
-    ("Sandy Bridge", "snb", ["SSSE3", "SSE41", "AES_HARDWARE", "AVX", "MCDT"]),
+    ("Sandy Bridge", "snb", ["SSSE3", "SSE41", "AES_HARDWARE", "AVX", "SHA256_NOHW", "MCDT"]),
     # Haswell lacks ADX and VAES, so s2n-bignum's `_alt` routines, aws-lc's
     # Montgomery multiplication, its RSAZ exponentiation for RSA-2048, and its
     # AVX AES-GCM run, beside the AVX2 kernels.

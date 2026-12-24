@@ -665,7 +665,6 @@ class LeanKeyWrapperTests(unittest.TestCase):
             hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
             affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
             sha1_arm_calls, sha256_calls = bindings["sha1_arm"](), bindings["sha256"]()
-            sha2_calls = bindings["sha2"]()
             function_calls = bindings["sysv_functions"]()
             compare_blocks = {arch: bindings["compares"](hol, arch) for arch in ("aarch64", "x86_64")}
             arm_points = bindings["pointwise"](hol, "aarch64")
@@ -684,7 +683,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "Aarch64").mkdir(parents=True)
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
-                    out, bindings["rsa_arm"](), sha1_arm_calls, sha256_calls, sha2_calls, compare_blocks,
+                    out, bindings["rsa_arm"](), sha1_arm_calls, sha256_calls, compare_blocks,
                     {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
                     copy_row_call, scalar_sha_calls, function_calls, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
                     bindings["chacha_arm"](),

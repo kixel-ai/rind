@@ -5,8 +5,7 @@ public import Rind.X86_64.Sha2Window
 /-!
 # The scalar SHA-2 round on the x86_64 machine
 
-The two schedules and both initial loads meet the same round in each
-width. It starts with W in r12, e in r13, a in r14 and b xor c in a
+The schedule and the initial loads meet the same round in each width. It starts with W in r12, e in r13, a in r14 and b xor c in a
 scratch register. The previous h and d become the next a (less Σ₀) and
 e. The next round uses the other scratch register for b xor c.
 -/
@@ -14,6 +13,16 @@ e. The next round uses the other scratch register for b xor c.
 namespace rind.x86_64.sha2asm
 
 open VG VG.X86_64 Rind.X86_64.Sha2 rind.x86_64.asm
+
+theorem runs_cons {i : Ins} {l : List Ins} {s u : S} :
+    Runs (i :: l) s u ↔ ∃ w, Rind.X86_64.exec i s = some w ∧ Runs l w u := by
+  unfold Runs
+  simp only [execBlock]
+  cases Rind.X86_64.exec i s with
+  | none => simp
+  | some w => cases execBlock I l w <;> simp
+
+theorem runs_nil {s u : S} : Runs [] s u ↔ s = u := by simp [Runs, execBlock]
 
 /-- The low word of a register. -/
 def word (n : Nat) (s : S) (d : Reg) := (s.vg.gpr d).setWidth n
@@ -30,6 +39,9 @@ def ready (n : Nat) (s : S) (i : Nat) : Prop :=
 def pending (n : Nat) (s : S) (i : Nat) :=
   [word n s (r i 7) + word n s .r14, word n s (r i 0), word n s (r i 1), word n s (r i 2),
    word n s (r i 3), word n s (r i 4), word n s (r i 5), word n s (r i 6)]
+
+/-- The part of the block's environment that survives every round. -/
+def context (s : S) := (s.vg.gpr .rsp, s.vg.gpr .rsi, s.vg.rd, s.vg.wr, s.vg.syms, s.lo)
 
 def slot (s : S) (bytes i : Nat) := s.vg.gpr .rsp + BitVec.ofInt 64 ↑(bytes*i)
 
@@ -56,7 +68,7 @@ macro_rules
         | (clear * - $i; revert $i; decide +kernel)
         | (simp only [rd_setReg, rd_arithFlags, rd_setFlags, rd_setMem, wr_setReg, wr_arithFlags,
             wr_setFlags, wr_setMem]; assumption)) only
-        [scalarCore, vectorRound, expand, Path.bytes, mov, alu, shift, store, m, execAcc_cons, execAcc_nil,
+        [scalarCore, expand, Path.bytes, mov, alu, shift, store, m, execAcc_cons, execAcc_nil,
          Rind.X86_64.exec, Rind.X86_64.addrs, VG.X86_64.exec, VG.X86_64.addrs, execAlu, execAlu32,
          readSrc, readSrc32, srcAddrs, execShift, execShift32, State.ea, State.setReg32, load32_of,
          store32_of, load64_of, store64_of, Option.map_some, Option.bind_some, low_extend,
@@ -121,35 +133,6 @@ theorem core512 (s : S) (i : Fin 16) (t : Nat) (W : List (BitVec 64))
   simp only [word, slot, BitVec.setWidth_eq] at he ha hx hw hc hs
   simp only [word, BitVec.setWidth_eq, big, choose, majority] at hr
   sha_core i [slot, next_regs i, he, ha, hx, hw, hc, ← hr, big, choose, majority]
-
-/-- While consuming the stack's W + K, the current a is in r14. -/
-def vectorWorking (s : S) (i : Nat) :=
-  [word 32 s .r14, word 32 s (r i 1), word 32 s (r i 2), word 32 s (r i 3),
-   word 32 s (r i 4), word 32 s (r i 5), word 32 s (r i 6), word 32 s (r i 7)]
-
-/-- Both rotate encodings implement the same round. The final sixteen
-rounds run these instructions alone. -/
-theorem coreVector (p : Path) (hp : p = .avx ∨ p = .ssse3) (s : S) (i : Fin 16) (t : Nat)
-    (W : List (BitVec 32)) (ht : t < 64) (he : word 32 s .r13 = word 32 s (r i 4))
-    (hx : word 32 s (tmp i) = word 32 s (r i 1) ^^^ word 32 s (r i 2))
-    (hs : InRegions (s.vg.rd ++ s.vg.wr) (slot s 4 i) 4)
-    (hw : s.vg.mem.readW (slot s 4 i) 32 = W[t]! + k256 t) :
-    ∃ u, execBlock I (vectorRound p i) s = some (u, [.addr (slot s 4 i)]) ∧
-      vectorWorking u (i.val+1) = sha256_rounds.sha256Round W (vectorWorking s i) t ∧
-      word 32 u .r13 = word 32 u (r (i.val+1) 4) ∧
-      word 32 u (tmp (i.val+1)) = word 32 u (r (i.val+1) 1) ^^^ word 32 u (r (i.val+1) 2) ∧
-      u.vg.mem = s.vg.mem ∧ u.vg.gpr .rsp = s.vg.gpr .rsp ∧ u.vg.gpr .rsi = s.vg.gpr .rsi ∧
-      u.vg.gpr .rbp = s.vg.gpr .rbp ∧ u.vg.rd = s.vg.rd ∧ u.vg.wr = s.vg.wr ∧
-      u.vg.syms = s.vg.syms ∧ u.lo = s.lo ∧ u.vg.xmm = s.vg.xmm := by
-  have hr := vector_round (word 32 s .r14) (word 32 s (r i 1)) (word 32 s (r i 2))
-    (word 32 s (r i 3)) (word 32 s (r i 4)) (word 32 s (r i 5)) (word 32 s (r i 6)) (word 32 s (r i 7)) W t ht
-  simp only [word, slot] at he hx hw hs
-  simp only [word, big, choose, majority] at hr
-  -- The vector paths XOR b into the masked result, the scalar paths
-  -- XOR the masked result into b.
-  rw [BitVec.xor_comm ((s.vg.gpr (r i 1)).setWidth 32) (_ &&& _)] at hr
-  have hn := next_regs i
-  rcases hp with rfl | rfl <;> sha_core i [vectorWorking, hn, he, hx, hw, ← hr]
 
 /-- At the next iteration the delayed Σ₀ is still in r14. -/
 def entering (n : Nat) (s : S) (i : Nat) :=

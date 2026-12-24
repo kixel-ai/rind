@@ -199,6 +199,12 @@ Today each `sysv_x86_64_call` axiom, and each contract generated from a `*Bindin
 - 30 published x86_64 theorems no longer reach `Generated.Sha256Nohw`, and the 16 of them that also hash with SHA-1 no longer reach `RindIsa.X86_64.Sha1`. SHA-256's still reach `RindIsa.X86_64.Sha2`, through the AVX and SSSE3 routines the same dispatch may pick. Kraken covers neither routine whole.
 - No published theorem gains a hypothesis. Only the block-level lemmas and SLH-DSA's helpers take the bound of 2^63 bytes, which their callers' own limits imply.
 
+**Slice 31**
+
+- aws-lc's SSSE3 and AVX SHA-256 routines are deleted, by the maintainer's choice of 2026-12-24, rather than carried to Kraken, which lacks some of their instructions. x86_64 CPUs without AVX2 or the SHA extensions run `sha256_block_data_order_nohw`; [docs/platforms.md](/docs/platforms.md) gives the cost.
+- Their two generated axioms are gone, and the 30 published theorems that hash with SHA-256 lose six unaudited modules each and gain none: `RindIsa.X86_64.Sha2`, `Rind.X86_64.Sha2{Block,Group,Scalar}` and both generated statements. `sha256_hash`, `hmac_sha256_sign` and the three `sha2.digest` theorems now reach no RindIsa program or VG definition.
+- Eight of the HMAC and HKDF theorems still do, only through `sysv_x86_64_call.vghmac`, HMAC-SHA384's and HMAC-SHA512's key setup with AVX-512 FP16.
+
 **Remains**
 
 - No routine in `proven` or `provenBlocks` is covered and unbound. Of the rest, one missing instruction each blocks seven: ENDBR64 the four P-256 and P-384 mixed additions (`p256_montjmixadd`, `p384_montjmixadd` and their `_alt`s) and `sha3_keccak_f1600`, 10,974 instructions together, MOVHLPS `vpaes_schedule_192_smear` and VPERMD `rsaz_1024_scatter5_avx2`. PSLLDQ blocks `vpaes_schedule_low_round` and `vpaes_schedule_round`, and the legacy MOVQ `bn_post4x_internal` and `bn_mul4x_mont`. Kraken's `main` has none of these as of 2026-12-23, so ground them against upstream `s2n-bignum`'s `x86.ml` where it has them, ENDBR64 first, or move the pin once Kraken does. Each new routine with a shift by CL needs a constant-time proof over `observed`. Of VG's own 44 routines Kraken covers `vg_chacha20_init` and `vg_mlkem768_check_ek`, whose proofs run over VG's model and first need carrying to RindIsa.

@@ -2,8 +2,6 @@ module
 public import Rind.X86_64.Blockwise
 public import Rind.X86_64.Sha256Shaext
 import Rind.X86_64.Generated.S2nBignum
-import Rind.X86_64.Generated.Sha256Avx
-import Rind.X86_64.Generated.Sha256Ssse3
 import Rind.X86_64.HolBindings
 import Rind.X86_64.Sha1Bridge
 import Rind.X86_64.Sha256Bridge
@@ -26,15 +24,11 @@ rind's naked function, as rind's Linux build emits it, computes s2n-bignum's
 the source of the generated axiom for `sha256_compress_blocks_avx2`
 around it, which this model translates for `x86_64-unknown-linux-gnu`. `admin/apple-bytes`
 checks that Apple's copy holds the same code and reads the same constants.
-The generated contracts for aws-lc's AVX and SSSE3 routines
-come from `Sha2Proof`. Aeneas translates their length checks and empty
-returns. All SHA-256 paths therefore need only entry and dispatch to
-succeed.
 
 SHA-1's and SHA-256's integer routines are proven through `Rind.X86_64.Sha1Bridge`
 and `Rind.X86_64.Sha256Bridge`, whose calls bound their slices the same way, so the
-SHA-1 theorems bound the input's length too. `Sha1Blocks` still assumes its other
-tiers.
+SHA-1 theorems bound the input's length too. All SHA-256 paths therefore need only
+entry and dispatch to succeed, while `Sha1Blocks` still assumes its other tiers.
 -/
 
 namespace rind.x86_64
@@ -94,46 +88,6 @@ theorem sha256_compress_blocks_avx2_compresses (t : low.x86_64.cpu.HaveAvx2) :
   rw [hr]
   simpa [bv] using s2n.hashBlocks_eq (words h.val) (by simp [words]) (bv b.val)
 
-private theorem sha256_fold (H : List (BitVec 32)) (b : Slice U8) :
-    ((List.range (b.length / 64)).map fun i => if i < b.length / 64 then
-      rind.spec.words (bv ((b.val.drop (64*i)).take 64)) else []).foldl (sha2asm.compress .scalar256) H =
-    (blocks 64 (bv b.val)).foldl sha256.compress H := by
-  rw [s2n.blocks_eq, bv_length, show b.val.length = b.length by rfl]
-  have eq : ((List.range (b.length / 64)).map fun i => if i < b.length / 64 then
-      rind.spec.words (bv ((b.val.drop (64*i)).take 64)) else []) =
-      ((List.range (b.length / 64)).map fun i =>
-        rind.spec.words (((bv b.val).drop (64*i)).take 64)) := by
-    apply List.map_congr_left
-    intro i hi
-    rw [ite_eq_left (List.mem_range.mp hi)]
-    simp [bv]
-  erw [eq, List.foldl_map, List.foldl_map]
-  rfl
-
-theorem sha256_avx_compresses (t : low.x86_64.cpu.HaveAvx) :
-    Compresses sha256.compress fun h b => low.x86_64.sha256.sha256_compress_blocks_avx h b t := by
-  intro h input hl
-  unfold low.x86_64.sha256.sha256_compress_blocks_avx
-  step*
-  · simp_all [bv, blocks_nil]
-  · have hn : input.length ≠ 0 := by rwa [ne_eq, ← b1_post]
-    have pos : input.length / 64 ≠ 0 := by omega
-    apply WP.spec_mono (sha256_block_data_order_avx_spec_generated h input t hl pos)
-    intro r hr
-    exact hr.trans (sha256_fold (words h.val) input)
-
-theorem sha256_ssse3_compresses (t : low.x86_64.cpu.HaveSsse3) :
-    Compresses sha256.compress fun h input => low.x86_64.sha256.sha256_compress_blocks_ssse3 h input t := by
-  intro h input hl
-  unfold low.x86_64.sha256.sha256_compress_blocks_ssse3
-  step*
-  · simp_all [bv, blocks_nil]
-  · have hn : input.length ≠ 0 := by rwa [ne_eq, ← b1_post]
-    have pos : input.length / 64 ≠ 0 := by omega
-    apply WP.spec_mono (sha256_block_data_order_ssse3_spec_generated h input t hl pos)
-    intro r hr
-    exact hr.trans (sha256_fold (words h.val) input)
-
 theorem sha256_nohw_compresses (h : Std.Array U32 8#usize) (input : Slice U8) (hl : input.length % 64 = 0)
     (hs : input.length < 2 ^ 63) :
     low.x86_64.sha256.sha256_compress_blocks_nohw h input ⦃ h' =>
@@ -159,9 +113,7 @@ theorem sha256_compress_blocks_spec (hb : Sha256Blocks) (h : Std.Array U32 8#usi
   rw [hp]
   cases p with
   | Shaext t => exact (by simpa using sha256_compress_blocks_shaext_compresses t h b hl hs)
-  | Avx t => exact (by simpa using sha256_avx_compresses t h b hl)
   | Avx2 t => exact (by simpa using sha256_compress_blocks_avx2_compresses t h b hl)
-  | Ssse3 t => exact (by simpa using sha256_ssse3_compresses t h b hl)
   | Nohw => exact (by simpa using sha256_nohw_compresses h b hl hs)
 
 /-- SHA-256's block function as `Sha256State` calls it. -/
@@ -332,9 +284,7 @@ theorem sha256_finish_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array 
       (by simp)
     rw [hr]
     simpa [Slice.length] using this
-  | Avx t => simp only [bind_ok]; exact sha256_finish_padded_spec hb P state message length hR hm
   | Avx2 t => simp only [bind_ok]; exact sha256_finish_padded_spec hb P state message length hR hm
-  | Ssse3 t => simp only [bind_ok]; exact sha256_finish_padded_spec hb P state message length hR hm
   | Nohw => simp only [bind_ok]; exact sha256_finish_padded_spec hb P state message length hR hm
 
 end rind.x86_64
