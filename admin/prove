@@ -3527,23 +3527,19 @@ RIND_PROVE_QUOTE=1 source admin/check-hand-model-quotes
 # for the HMAC model all share.
 # ML-KEM is translated, in a family of its own on each target (`mlkem`
 # below), from `high::kem`'s API, generic over the algorithm, and
-# `mid::mlkem`'s keys, generic over the parameter set, down to
+# `mid::mlkem`'s keys, generic over the parameter set, with each set's
+# `Operations` impl and `P: Params`'s `Algorithm`, down to
 # its polynomial wrappers in `low`, over the SHA-3 sponge, which the target's
 # translation keeps. The assembly routines are opaque. The x86_64 pass
 # translates the portable reduction and Montgomery conversion routines, and
 # the `low::ct::opaque` barrier on the reduction's sign mask down to the
-# target's `opaque_u32`. The
-# translation takes a set's `Params` impl as a
-# parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
-# built-in impl"; `KemModel.lean` models the impls, `P: Params`'s `Algorithm`
-# among them. Both assembly targets translate from key generation, x86_64's AVX2
+# target's `opaque_u32`. Both assembly targets translate from key generation, x86_64's AVX2
 # schedule included. x86_64's eight-way matrix sampler, which only
 # ML-KEM-1024 runs, leaves its raw-pointer loads and stores opaque.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
-# X-Wing's combiner, ciphertext split, and the X25519 key wrappers it calls are
-# translated; its key and Algorithm methods are generic over `MlKem768: Params`
-# and `XWing: Algorithm`, which Aeneas cannot translate, so `XWingModel.lean`
-# models them.
+# X-Wing's keys and `XWing: Algorithm` are translated in a family of their own
+# (`xwing` below), over ML-KEM's; its combiner, ciphertext split, and the X25519
+# key wrappers it calls are in the target's own translation.
 # The SHA-3 sponge, which x86_64, aarch64, armv7, and the portable backend
 # translate; the MCU pass leaves it opaque.
 sha3=(
@@ -5474,7 +5470,7 @@ translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}" "${hpke[@]}"
 translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --include crate::mid::pbkdf2_vg \
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
-# Only the concrete handle methods cross into KemModel. Keep the Rust enum
+# Only the concrete handle methods cross into the KEM families. Keep the Rust enum
 # matches, parsing, DHKEM transcript, serialization and setup in the translation.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
 setup=(

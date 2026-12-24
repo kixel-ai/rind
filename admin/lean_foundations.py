@@ -78,11 +78,9 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/ReuseCache.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/HkdfExpand.lean",
-        "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",
         "proofs/Rind/X86_64/VgAesGcmModel.lean",
-        "proofs/Rind/X86_64/XWingModel.lean",
     }
 )
 
