@@ -27,12 +27,17 @@ its Montgomery constants against `CrtTable`, as `IfmaCrtInv` states.
 its exponent. The CRT then uses the wider width, even for unequal primes.
 -/
 -- END x86_64
+-- BEGIN loading
 -- aarch64: /-! RSA private key loading on aarch64. The constructor checks the CRT relations and prepares the Montgomery constants. -/
+
+-- END loading
+-- armv7: /-! What signing takes from the private key's proofs. armv7's key loading is not proven. -/
 
 namespace rind.x86_64
 
 open rind.x86_64.rsa
 
+-- BEGIN loading
 namespace PrivKey
 
 /-! ## The `PosInt` helpers key loading runs -/
@@ -1900,8 +1905,10 @@ end PrivKey
 
 open PrivKey
 
+-- END loading
 /-- The width, in words, a private key works at: its wider prime's. -/
 def keyWords (P Q : Nat) : Nat := max ((P.size + 63) / 64) ((Q.size + 63) / 64)
+-- BEGIN loading
 
 /-- The key's width is its primes' wider, at most 64 words for primes of at
 most 4096 bits. -/
@@ -2324,6 +2331,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
 
 -- END x86_64
 
+-- END loading
 /-! ## Reading private components -/
 
 /-- A nonzero byte makes the big-endian value positive. -/
