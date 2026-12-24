@@ -205,15 +205,15 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.Argon2.TraversalSpec": ("RFC 9106's memory traversal and tag", None),
     # The limits on a private key's sizes are rind's, in `PrivKeyOk` below.
     "Rind.RsaCrt": ("RFC 8017 section 3.2's relations between an RSA private key's numbers", ("rind.spec.rsa.CrtRelations",)),
-    "Rind.X86_64.P256Field": (SEC1_POINTS, ("rind.x86_64.x962Coords",)),
-    "Rind.X86_64.P256": (SEC1_POINTS, ("rind.x86_64.p256PublicKey",)),
-    "Rind.X86_64.P256Decompress": (SEC1_POINTS, ("rind.x86_64.P256Decompress.decompress",)),
-    "Rind.X86_64.P256Ecdsa": (SEC1_POINTS, ("rind.x86_64.P256.x962Outcome",)),
+    # Rind.X86_64.P256Hacl proves P-256's uncompressed and compressed encodings,
+    # public keys, ECDH and SHA-256 digest conversion equal to Rind.HaclP256,
+    # which transliterates HACL*'s specs/Spec.P256.fst at
+    # f557259007db9933442dde10aa995c1b00bd3446. HACL* has no hybrid encoding,
+    # and grounds `digestE`, which every curve shares, on P-256 alone.
     "Rind.X86_64.P256Signature": (
         f"{SEC1_POINTS}, and {ECDSA_HASH}",
-        ("rind.x86_64.x962Compress", "rind.x86_64.x962Hybrid", "rind.x86_64.sha256E", "rind.x86_64.digestE"),
+        ("rind.x86_64.x962Hybrid", "rind.x86_64.digestE"),
     ),
-    "Rind.X86_64.P256Agreement": (ECDH, ("rind.x86_64.p256Agreement",)),
     "Rind.X86_64.P384": (SEC1_POINTS, ("rind.x86_64.p384Coords",)),
     "Rind.X86_64.P384Keygen": (SEC1_POINTS, ("rind.x86_64.p384PublicKey",)),
     "Rind.X86_64.P384Decompress": (SEC1_POINTS, ("rind.x86_64.P384Decompress.decompress",)),
@@ -232,7 +232,6 @@ SPECS_AWAITING_GROUNDING = {
         SEC1_POINTS,
         (
             "rind.x86_64.hybridAgrees",
-            "rind.x86_64.P256.sec1Outcome",
             "rind.x86_64.P384.sec1Outcome",
             "rind.x86_64.P521.sec1Outcome",
             "rind.x86_64.P521.decompress",

@@ -399,10 +399,10 @@ class RenderTests(unittest.TestCase):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / path, root / path)
         check(root)
-        key = "Rind.X86_64.P256Field:rind.x86_64.x962Coords"
+        key = "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid"
         path = root / lean_foundations.lean_path(key.partition(":")[0])
         text = path.read_text()
-        path.write_text(text.replace("x962Coords", "sec1Coords"))
+        path.write_text(text.replace("x962Hybrid", "sec1Hybrid"))
         with self.assertRaisesRegex(SystemExit, f"their sources lack: {re.escape(key)}$"):
             check(root)
         path.unlink()
