@@ -74,10 +74,8 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 # COMPUTING_HAND_MODELS lists the ones that share a reviewed module with others.
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
-        "proofs/Rind/Portable/Compare.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/GhashModel.lean",
-        "proofs/Rind/X86_64/HkdfExpand.lean",
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesInitBinding.lean",

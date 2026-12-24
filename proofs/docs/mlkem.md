@@ -261,7 +261,7 @@ for each parameter set on all four targets, where rind's arithmetic runs:
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
 compare's contracts (derived from generated axioms in `Rind/X86_64/CtEqual.lean`,
 `Rind/Aarch64/CtEqualBindings.lean`, and `Rind/Armv7/CtEqual.lean`, and
-`Rind/Portable/CtEqual.lean`'s proof over hand models) and
+`Rind/Portable/CtEqual.lean`'s proof over translated Rust) and
 `ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
 for a key that holds its decoded form, as every key rind's arithmetic makes

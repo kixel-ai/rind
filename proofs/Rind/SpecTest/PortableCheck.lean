@@ -4,7 +4,6 @@ public import Rind.Portable.HmacDispatch
 public import Rind.Portable.DigestDispatch
 public import Rind.Portable.AesQuicDispatch
 public import Rind.Portable.Kdf.Funs
-public import Rind.Portable.Compare
 public import Rind.Argon2.Block
 @[expose] public section
 
@@ -185,12 +184,6 @@ def answer (args : List Arg) (_ : Bool) : Except String String := do
   | [.text "hp-model", algorithm, key, sample] =>
     let some algorithm := quicAlgorithms[← nat algorithm]? | throw "no such algorithm"
     modelOutput id (quicMask algorithm (← slice key) (← arrayN 16#usize sample))
-  | [.text "ct-compare-bytes", a, b] =>
-    modelOutput (toString ·.val)
-      (rind.portable.low.portable.cpu.ct_compare_bytes (← slice a) (← slice b))
-  | [.text "ct-compare-16", a, b] =>
-    modelOutput (toString ·.val)
-      (rind.portable.low.portable.cpu.ct_compare_16 (← arrayN 16#usize a) (← arrayN 16#usize b))
   | [.text "argon2-model", memory, passes, lanes, password, salt, len, tag] =>
     modelOutput id (argon2 (← u32 memory) (← u32 passes) (← u32 lanes) (← slice password)
       (← slice salt) (← buffer len) (← slice tag))
