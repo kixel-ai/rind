@@ -6,7 +6,7 @@ public import Rind.Aarch64.BnMontSailLayout
 public import Rind.Aarch64.ChaCha20Poly1305Binding
 public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.MlDsa.AssemblyExternal
-public import Rind.Aarch64.SailLink
+public import Rind.Aarch64.PlainWords
 public import Rind.Aarch64.Sha1Layout
 public import Rind.AssemblyAxiom
 public import Rind.CallLayout

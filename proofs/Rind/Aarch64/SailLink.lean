@@ -144,16 +144,6 @@ theorem plain_fits {is : List Instr} (ok : (is.mapM plainWord).any (·.length �
   | none => simp [h] at ok
   | some ws => simpa [fits, inlineObject, plain_layout h, h] using ok
 
-/-- A block of plain instructions has no relocation for a call's statics to
-name. Reading its words this way takes the kernel less recursion than `layout`. -/
-theorem plain_loads {is : List Instr} {statics : List (String × List (BitVec 8))}
-    (ok : (is.mapM plainWord).any (·.length < 2 ^ 28)) :
-    (inlineObject (.block is)).emitted.any (fun (ws, rs) => ws.length < 2 ^ 28 &&
-      rs.all fun r => r.addend < 2 ^ 28 && statics.any (·.1 == r.sym)) = true := by
-  cases h : is.mapM plainWord with
-  | none => simp [h] at ok
-  | some ws => simpa [inlineObject, plain_layout h, h] using ok
-
 /-- Ordered ranges that do not wrap are apart, either way round. -/
 theorem ordered {r₁ r₂ : Region} (h : r₁.base.toNat + r₁.len ≤ r₂.base.toNat)
     (h' : r₂.base.toNat + r₂.len ≤ 2 ^ 64) : r₁.Disjoint r₂ ∧ r₂.Disjoint r₁ :=

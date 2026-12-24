@@ -514,7 +514,7 @@ class Linkage:
         rule = "SysV" if self.arch == "X86_64" else "Aapcs64"
         self.modules.update([f"Rind.{self.arch}.{rule}", "Rind.CallLayout", "Rind.AssemblyAxiom", module])
         if call.plain:
-            self.modules.add("Rind.Aarch64.SailLink")
+            self.modules.add("Rind.Aarch64.PlainWords")
         expect(family, self.runs.setdefault(family, call.run), call.run)
         self.layouts.append(call.definition(name + "Call"))
         names = " ".join(call.params)
