@@ -23,7 +23,6 @@ public import VerifiedGarbage.Impl.Gcm.X86_64.StitchZ
 public import VerifiedGarbage.Impl.Gcm.X86_64.StitchZHTo
 public import VerifiedGarbage.Impl.Gcm.X86_64.Vpclmul
 public import VerifiedGarbage.Impl.MdStream.X86_64.OneShot
-public import VerifiedGarbage.Impl.Pbkdf2.Md.X86_64.Fn
 public import VerifiedGarbage.Impl.Poly1305.X86_64.Fn
 public import VerifiedGarbage.Impl.Rsa.X86_64.CrtIfma
 public import VerifiedGarbage.Impl.Rsa.X86_64.Fn
@@ -64,25 +63,6 @@ def sealPrepared : Prog X86_64.isa :=
     ⟨"vg_aes_ctr32_to_vaes", Aes.X86_64.Vaes.ctr32To⟩ (some leaf)
 
 end GcmCalls
-
-open Sha512.X86_64.Stream in
-def hmacInit (hash : String) (d : Nat) (iv : Spec.Sha512.HashValue) : Prog X86_64.isa :=
-  let p := { params with so := Callee.avx2.so }
-  Pbkdf2.Md.X86_64.Fn.hmacInit .avx 128 {
-    P := p
-    D := d
-    W := Pbkdf2.Md.X86_64.Hash.wOf p
-    compN := Callee.avx2.name
-    compC := Callee.avx2.code
-    initN := "vg_" ++ hash ++ "_init_core"
-    initC := init iv
-    updN := "vg_sha512_update_scratch_avx2"
-    finN := "vg_sha512_finalize_scratch_avx2"
-    hmacInitN := "vg_hmac_" ++ hash ++ "_init_scratch_avx512"
-    hmacInitAnyN := "vg_hmac_" ++ hash ++ "_init_any_scratch_avx512"
-    hmacFinN := "vg_hmac_" ++ hash ++ "_finalize_scratch_avx2"
-    iterN := "vg_pbkdf2_hmac_" ++ hash ++ "_iterate_avx2"
-    compBoth := Pbkdf2.Md.X86_64.compPair params.N "vg_sha512_compress2_avx512" Sha512.X86_64.Avx512.compress2 }
 
 open Ed25519.X86_64 Sha512.X86_64.Stream in
 def keyPair : Prog X86_64.isa :=
@@ -125,8 +105,6 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_ed25519_sign_expanded_avx2_ifma", Ed25519.X86_64.SignCached.Fn.signExpanded .avx
     Ed25519.X86_64.scalarBase_ifma "_ifma" .avx2 "_avx2"),
    ("vg_ed25519_verify_avx2_ifma", verifyAvx2Ifma),
-   ("vg_hmac_sha384_init_avx512", hmacInit "sha384" 48 Spec.Sha512.H0_384),
-   ("vg_hmac_sha512_init_avx512", hmacInit "sha512" 64 Spec.Sha512.H0_512),
    ("vg_mlkem768_check_ek", MlKem.X86_64.Fn.checkEk),
    ("vg_mlkem768_check_ek_avx2", MlKem.X86_64.Fn.checkEkAvx2),
    ("vg_mlkem768_keygen_avx512", keygenAvx512),

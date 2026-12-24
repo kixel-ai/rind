@@ -10,22 +10,22 @@ private abbrev emptyInfo : Slice (Slice U8) := (Array.repeat 0#usize emptyBytes)
 
 private theorem inputBound : 193 ≤ maxInput := by unfold maxInput; scalar_tac
 
-theorem prk (h : RunsHmac512) : hypotheses_of% kdf.prk_fill_spec := by
+theorem prk (h : RunsSha512) : hypotheses_of% kdf.prk_fill_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, hmac512 h, [], k, hk, emptyInfo, inputBound, emptyBytes, trivial⟩
 
-theorem expandHmac (h : RunsHmac512) : hypotheses_of% kdf.expand_hmac_spec := by
+theorem expandHmac (h : RunsSha512) : hypotheses_of% kdf.expand_hmac_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, hmac512 h, [], k, hk, emptyInfo, inputBound, trivial⟩
 
-theorem expand (h : RunsHmac512) : hypotheses_of% kdf.hkdf_fill :=
+theorem expand (h : RunsSha512) : hypotheses_of% kdf.hkdf_fill :=
   ⟨.HMAC_SHA512, hmac512 h, emptyBytes, emptyBytes, emptyInfo, emptyBytes,
     by decide, Nat.le_trans (by decide : 128 ≤ 193) inputBound, inputBound, by decide, trivial⟩
 
-theorem newPrk (h : RunsHmac512) : hypotheses_of% kdf.prk_new_fill :=
+theorem newPrk (h : RunsSha512) : hypotheses_of% kdf.prk_new_fill :=
   ⟨.HMAC_SHA512, hmac512 h, emptyBytes, emptyInfo, emptyBytes, by decide, inputBound, by decide, trivial⟩
 
-theorem derive (h : RunsHmac512) : hypotheses_of% kdf.derive_spec := by
+theorem derive (h : RunsSha512) : hypotheses_of% kdf.derive_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, hmac512 h, [], k, hk, ⟨1#u32⟩, emptyBytes, emptyBytes,
     Nat.le_trans (by decide : 132 ≤ 193) inputBound, trivial⟩

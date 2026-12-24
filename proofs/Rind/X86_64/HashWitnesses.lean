@@ -20,36 +20,36 @@ theorem digestContext (h : RunsSha512) : hypotheses_of% sha512_family_context :=
   ⟨h, .SHA512, _, rfl, [], by decide, /- bound -/ by simp, /- end -/ trivial⟩
 
 /-- HMAC-SHA-512's hypotheses. -/
-theorem hmac512 (h : RunsHmac512) : RunsHmac .HMAC_SHA512 := ⟨h.sha512.1, h⟩
+theorem hmac512 (h : RunsSha512) : RunsHmac .HMAC_SHA512 := ⟨h.1, h⟩
 
-theorem newKey (h : RunsHmac512) : hypotheses_of% key_new_spec :=
+theorem newKey (h : RunsSha512) : hypotheses_of% key_new_spec :=
   ⟨.HMAC_SHA512, hmac512 h, emptyBytes, by decide, trivial⟩
 
-theorem key (h : RunsHmac512) : ∃ k, KeyOf .HMAC_SHA512 [] k := by
-  obtain ⟨k, hk⟩ := WP.spec_exists (hmac_key_new_spec (sha512_hashSpec h.sha512) emptyBytes (by decide))
+theorem key (h : RunsSha512) : ∃ k, KeyOf .HMAC_SHA512 [] k := by
+  obtain ⟨k, hk⟩ := WP.spec_exists (hmac_key_new_spec (sha512_hashSpec h) emptyBytes (by decide))
   exact ⟨.Sha512 k, rfl, hk⟩
 
-theorem sign (h : RunsHmac512) : hypotheses_of% sign_spec := by
+theorem sign (h : RunsSha512) : hypotheses_of% sign_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, hmac512 h, [], k, hk, emptyBytes, blockBound, trivial⟩
 
-theorem verify (h : RunsHmac512) : hypotheses_of% verify_spec := by
+theorem verify (h : RunsSha512) : hypotheses_of% verify_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, hmac512 h, [], k, hk, emptyBytes, emptyBytes, blockBound, trivial⟩
 
-theorem withKey (h : RunsHmac512) : hypotheses_of% context_with_key_spec := by
+theorem withKey (h : RunsSha512) : hypotheses_of% context_with_key_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, hmac512 h, [], k, hk, trivial⟩
 
-private theorem stream (h : RunsHmac512) : ∃ s, StreamOf .HMAC_SHA512 [] [] s := by
+private theorem stream (h : RunsSha512) : ∃ s, StreamOf .HMAC_SHA512 [] [] s := by
   obtain ⟨k, hk⟩ := key h
   exact WP.spec_exists (context_with_key_spec _ (hmac512 h) [] k hk)
 
-theorem update (h : RunsHmac512) : hypotheses_of% context_update_spec' := by
+theorem update (h : RunsSha512) : hypotheses_of% context_update_spec' := by
   obtain ⟨s, hs⟩ := stream h
   exact ⟨.HMAC_SHA512, hmac512 h, [], [], s, hs, emptyBytes, blockBound, trivial⟩
 
-theorem finish (h : RunsHmac512) : hypotheses_of% context_sign_spec := by
+theorem finish (h : RunsSha512) : hypotheses_of% context_sign_spec := by
   obtain ⟨s, hs⟩ := stream h
   exact ⟨.HMAC_SHA512, hmac512 h, [], [], s, hs, blockBound, trivial⟩
 

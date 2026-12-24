@@ -14,9 +14,11 @@ Slice 7 measured every AArch64 row on two cores, dropped the two ML-KEM-768 enca
 
 Slice 8 cut the modules only unused declarations kept, and those declarations. The implementation PR is https://github.com/kixel-ai/rind/pull/2583.
 
+x86_64's HMAC-SHA384 and HMAC-SHA512 key setup with AVX-512 FP16 is deleted, by the maintainer's choice of 2026-12-24: `benchmarks/gaps.toml` gives its cost.
+
 Remaining work. The first two need x86_64 hosts:
 
-- Measure x86_64 without AVX-512, HMAC on AVX-512 FP16 and ML-KEM encapsulation with a prehashed key, and drop what misses 3%.
+- Measure x86_64 without AVX-512 and ML-KEM encapsulation with a prehashed key, and drop what misses 3%.
 - Profile the Zen 5 AES-GCM seal variance before changing that path.
 - Cut the declarations no kept proof mentions from the modules that stay: up to 8,557 of them, 86,810 lines in 1,079 modules. `admin/vg-unused.toml` can name them, but five times the names it holds now may cost more to read than owning those files in `VgOwned/`.
 - Record cold and warm `admin/prove lean` times for the final tree.

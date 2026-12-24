@@ -65,7 +65,6 @@ def exemptions : List Exemption := [
   ⟨`rind.x86_64.sysv_x86_64_call.vpaes, 6, descriptor⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20, 3, generated⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgchacha20poly1305, 2, generated⟩,
-  ⟨`rind.x86_64.sysv_x86_64_call.vghmac, 2, generated⟩,
   ⟨`rind.x86_64.sysv_x86_64_call.vgpoly1305, 2, generated⟩,
   ⟨`rind.aarch64.aapcs64_call.aesgcmshort, 1, descriptor⟩,
   ⟨`rind.aarch64.aapcs64_call.argon2, 1, descriptor⟩,

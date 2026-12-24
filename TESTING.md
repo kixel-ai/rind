@@ -116,7 +116,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 
 | Backend | Tier | Vectors and differential tests | Fuzz targets | Constant time |
 |---|---|---|---|---|
-| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, HMAC-SHA384 and -SHA512 key setup, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
+| x86_64 | AVX-512 (Ice Lake and later, Zen 4 and 5) | SDE: Cannon Lake (RSA only), Ice Lake server (without FP16), Granite Rapids, Diamond Rapids, Nova Lake | SDE: Diamond Rapids; the runner's tier, when it has AVX-512 | `admin/ct-sde`: AES-GCM, RSA, ChaCha20, Poly1305, Keccak, ML-DSA, X25519, Ed25519, Argon2, and verified-garbage's ML-KEM-768 and P-256 ECDH. Graviola's AVX-512 sampler reads only the public matrix |
 | x86_64 | AVX-IFMA without AVX-512 (Sierra Forest, Arrow Lake, Lunar Lake) | SDE: Arrow Lake, Sierra Forest; denied | SDE: Diamond Rapids, AVX-512 denied | `admin/ct-sde`: X25519; `admin/ctgrind` never takes it, as valgrind reports `cpuid` leaf 7 subleaf 1 as zero, hiding AVX-IFMA; `admin/ct-binsec`: denied |
 | x86_64 | VAES without AVX-512 (Alder Lake, Arrow Lake, Zen 3) | SDE: Alder Lake, Arrow Lake, Sierra Forest; the runner, when Zen 3 | SDE: Diamond Rapids, denied; the runner's tier, when Zen 3; denied, when it has AVX-512 | `admin/ct-sde`: AES-GCM, AES-CTR, AES-CBC |
 | x86_64 | SHA extensions (Goldmont, Cannon Lake and later, Zen) | SDE: Goldmont and later | SDE: Diamond Rapids; the runner's tier | `admin/ct-sde`: HMAC |
@@ -548,14 +548,10 @@ secret names a zeroing test, or says why it has none.
   HMAC_SHA512}`, `hmac::legacy::HMAC_SHA1`
 - **Vectors** `hmac_sha*_test`, `cavp/hmac`, `aws_lc::hmac`, ACVP: `unit::high::hmac::acvp`
 - **Fuzz target** `fuzz::legacy`, `fuzz::sha2`
-- **Differential test** `crosschecks_symmetric::hmac_matches`, and, on x86_64 with AVX-512 FP16,
-  where only the x86-cpu workflow's SDE models give a test one,
-  `high::hmac::key_setup_routine_matches_compression` for pyca/verified-garbage's key setup
-  against rind's compressions
+- **Differential test** `crosschecks_symmetric::hmac_matches`
 - **Independent oracle** RustCrypto's `hmac`
 - **Constant time** ctgrind: `high::hmac::secret_key_and_message`; SDE:
-  `high::hmac::ct_sde_hmac`, `high::hmac::ct_sde_key_fp16`. [VgHmacCt](proofs/Rind/X86_64/VgHmacCt.lean) covers key setup for SHA-384 and
-  SHA-512 with `high::hmac::ct_binsec_hmac_key_vg`. qemu: `high::hmac::ct_qemu_hmac` on armv7,
+  `high::hmac::ct_sde_hmac`. qemu: `high::hmac::ct_qemu_hmac` on armv7,
   `high::hmac::ct_qemu_hmac_sha512_vg` on aarch64.
   BINSEC: `test::binsec::ct_binsec_hmac`; qemu on loongarch64: `test::qemu::ct_qemu_hmac`
 - **Zeroing** `zeroing::hmac`
@@ -850,8 +846,7 @@ secret names a zeroing test, or says why it has none.
   `unit::high::signature::ecdsa_pins_the_digest_hash`, `high::hmac_drbg::rfc6979_secret_key`,
   and P-384's verified-garbage k·G, each x86_64 variant: `low::x86_64::p384_vg::variants_agree`,
   `low::aarch64::p384_vg::derives`. For VG, see the VgP256Ct and VgP384Ct proofs
-  and BINSEC regions under ECDH. [VgHmacCt](proofs/Rind/X86_64/VgHmacCt.lean) also covers key setup in
-  `high::hmac_drbg::ct_binsec_hmac_drbg_key_vg`; SDE: `high::hmac_drbg::ct_sde_hmac_drbg_key_fp16`; proof:
+  and BINSEC regions under ECDH; proof:
   s2n-bignum's _SAFE theorems, but not for P-256's scalar multiplications on aarch64, for the
   routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one;
   BINSEC, in both encodings: `test::binsec::ct_binsec_ecdsa_p256`,

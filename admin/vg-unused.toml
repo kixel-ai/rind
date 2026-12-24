@@ -556,7 +556,6 @@ finalize512_224_scrubbed digest512_224_scrubbed"""
 updFn finFn stream fin384Fn dig384Fn stream384 fin512_256Fn dig512_256Fn stream512_256 fin512_224Fn
 dig512_224Fn stream512_224 updFnS finFnS fin384FnS dig384FnS fin512_256FnS dig512_256FnS
 fin512_224FnS dig512_224FnS"""
-"Proof.Pbkdf2.Md.X86_64.ScrubStream" = "FinImpl FinImpl.plain FinImpl.scrubbed FinImpl.spSafeFn"
 "Proof.Pbkdf2.Md.X86_64.Variant" = """
 Compress StreamFnS StreamFnS.scrubbed StreamFnS.spSafeFn StreamFns StreamFns2"""
 "Proof.Poly1305.AArch64.Radix64.Finalize" = "finalize_verified"

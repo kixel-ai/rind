@@ -1,5 +1,4 @@
 module
-public import Rind.X86_64.VgHmacAudit
 public import Rind.X86_64.KdfWitnesses
 public section
 
@@ -10,10 +9,10 @@ open Aeneas Aeneas.Std Result rind.spec
 
 `DigestApi`, `HmacApi` and `Hkdf` prove their theorems for every algorithm at
 once, so on x86_64 they assume SHA-1's block functions (`Sha1Blocks`), which
-nothing proves yet. These are the same theorems for SHA-2 alone, with VG's key
-setup supplied by `hmacVg`. They assume only that the entry checks pass and that
-each CPU dispatch picks a path. Once x86_64 proves `Sha1Blocks`, pin the general
-theorems again, with `hmacVg` beside them, and delete this module.
+nothing proves yet. These are the same theorems for SHA-2 alone. They assume
+only that the entry checks pass and that each CPU dispatch picks a path. Once
+x86_64 proves `Sha1Blocks`, pin the general theorems again and delete this
+module.
 -/
 
 namespace rind.x86_64.sha2
@@ -49,7 +48,7 @@ include ha h256 h512
 theorem runsHmac : RunsHmac a := by
   rcases ha with rfl | rfl | rfl
   · exact ⟨h256.entry, h256⟩
-  all_goals exact ⟨h256.entry, runsHmac512 h512⟩
+  all_goals exact ⟨h256.entry, h512⟩
 
 theorem key_new_spec (key : Slice U8) (hk : key.length ≤ maxInput) :
     high.hmac.Key.new a key ⦃ k => KeyOf a (bv key.val) k ⦄ :=
@@ -139,23 +138,23 @@ theorem digestFinish : hypotheses_of% sha2.digest_ctx_finish_spec :=
 include h512
 
 private theorem stream : ∃ s, StreamOf .HMAC_SHA512 [] [] s := by
-  obtain ⟨k, hk⟩ := key (runsHmac512 h512)
+  obtain ⟨k, hk⟩ := key h512
   exact WP.spec_exists (sha2.context_with_key_spec (.inr (.inr rfl)) (sha256Blocks h256) h512 [] k hk)
 
 theorem newKey : hypotheses_of% sha2.key_new_spec :=
   ⟨.HMAC_SHA512, .inr (.inr rfl), sha256Blocks h256, h512, emptyBytes, by decide, trivial⟩
 
 theorem sign : hypotheses_of% sha2.sign_spec := by
-  obtain ⟨k, hk⟩ := key (runsHmac512 h512)
+  obtain ⟨k, hk⟩ := key h512
   exact ⟨.HMAC_SHA512, .inr (.inr rfl), sha256Blocks h256, h512, [], k, hk, emptyBytes, blockBound, trivial⟩
 
 theorem verify : hypotheses_of% sha2.verify_spec := by
-  obtain ⟨k, hk⟩ := key (runsHmac512 h512)
+  obtain ⟨k, hk⟩ := key h512
   exact ⟨.HMAC_SHA512, .inr (.inr rfl), sha256Blocks h256, h512, [], k, hk, emptyBytes, emptyBytes, blockBound,
     trivial⟩
 
 theorem withKey : hypotheses_of% sha2.context_with_key_spec := by
-  obtain ⟨k, hk⟩ := key (runsHmac512 h512)
+  obtain ⟨k, hk⟩ := key h512
   exact ⟨.HMAC_SHA512, .inr (.inr rfl), sha256Blocks h256, h512, [], k, hk, trivial⟩
 
 theorem update : hypotheses_of% sha2.context_update_spec := by
@@ -169,7 +168,7 @@ theorem finish : hypotheses_of% sha2.context_sign_spec := by
 theorem extract : hypotheses_of% sha2.salt_extract_spec := sign h256 h512
 
 theorem fill : hypotheses_of% sha2.prk_fill_spec := by
-  obtain ⟨k, hk⟩ := key (runsHmac512 h512)
+  obtain ⟨k, hk⟩ := key h512
   exact ⟨.HMAC_SHA512, .inr (.inr rfl), sha256Blocks h256, h512, [], k, hk, emptyInfo, inputBound, emptyBytes, trivial⟩
 
 theorem hkdf : hypotheses_of% sha2.hkdf_fill :=

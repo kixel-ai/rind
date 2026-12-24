@@ -390,10 +390,7 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 rind proves for equal or opposite points in Lean on both architectures.
 The theorems assume the same system and entry checks as P-256,
 and correct cached slices and public key encodings. `drbg_sha384` proves
-the nonces' `Drbg`. On x86_64 it takes `RunsHmac512`, since VG keys
-SHA-384's HMAC there on CPUs with AVX-512 FP16, and
-`Rind/X86_64/P384SignatureAudit.lean`'s `p384_ecdsa_sign_closed` supplies
-VG's checked run.
+the nonces' `Drbg`.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and

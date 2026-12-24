@@ -21,7 +21,7 @@ Rind.Aarch64 MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemTables P256 P256Agr
 Rind.Aarch64 P256Dispatch P256Ecdsa P256Field P256Signature P384 P384Agreement P384Decompress P384Dispatch P384Ecdsa
 Rind.Aarch64 P384Keygen P384Signature P521 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Signature
 Rind.Aarch64 QuicDispatch Rejection Rng RsaDispatch RsaKey RsaPss RsaPublic S2nBignum S2nCurve25519 Sha Sha3 Sha512
-Rind.Aarch64 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac
+Rind.Aarch64 Sha512Context ShaBlocks SignatureBuffer SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal
 Rind.Aarch64 X25519Agreement XWing XWingApi
 Rind.Aarch64.Aes Funs FunsExternal Types TypesExternal
 Rind.Aarch64.ChaCha20 Funs FunsExternal Types TypesExternal
@@ -64,14 +64,14 @@ Rind.Exec Aes AesInverse ChaCha Clmul Ed25519 Fips512 Gf128 HashSpec HpkeSpec Ke
 Rind.Exec S2nChaCha20Poly1305 S2nSha256 S2nSha512 Sha2 Sha3 SlhDsa Vale
 Rind.Hacl RsaPss
 Rind.Mcu Blockwise ChaCha20 DigestAlgorithm DigestApi DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch
-Rind.Mcu Md5 QuicDispatch RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks Types TypesExternal VgHmac
+Rind.Mcu Md5 QuicDispatch RsaPublic Sha Sha512 Sha512Context Sha512Entry ShaBlocks Types TypesExternal
 Rind.Mcu.Aes Funs Types
 Rind.Mcu.Symmetric Funs Types TypesExternal
 Rind.Portable Blockwise ChaCha20 DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch Entry Funs FunsExternal Hkdf
 Rind.Portable Hmac HmacApi HmacDispatch KeccakDispatch Md5 MlDsaApi MlDsaKeyPair MlDsaKeygen MlDsaNatural MlDsaRoutines
 Rind.Portable MlDsaSignApi MlDsaSignFips MlDsaVerify MlDsaVerifyFips MlKemApi MlKemCoding MlKemDecapKey MlKemEncrypt
 Rind.Portable MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly QuicDispatch RsaPublic Sha Sha3 Sha512 Sha512Context
-Rind.Portable Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal VgHmac X25519Agreement
+Rind.Portable Sha512Entry ShaBlocks SlhDsaApi SlhDsaGlueSpec SlhDsaSign Types TypesExternal X25519Agreement
 Rind.Portable XWing XWingApi
 Rind.Portable.Aes Funs Types
 Rind.Portable.Kdf Funs Types

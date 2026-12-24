@@ -206,10 +206,6 @@ PRECOMPUTE = ([1, LEN, 3, LEN, 5, LEN], [(0, "vg1 * 8")], [(2, 0, LEN)])
 PBKDF2 = ([1, LEN, 3, LEN, LEN, 6, LEN], [(5, LEN)], [])
 # Limit replacements to their wrapper regions. General API checks need
 # real results, e.g. agreement validates the point produced by ADX setup.
-HMAC = {
-    "vg_hmac_sha384_init_avx512": ([PTR, PTR, 3, LEN], [(0, 192), (1, 192)], []),
-    "vg_hmac_sha512_init_avx512": ([PTR, PTR, 3, LEN], [(0, 192), (1, 192)], []),
-}
 MLKEM_AVX512 = {
     "vg_mlkem768_encaps_avx512": ENCAPS,
     "vg_mlkem768_encaps_h_avx512": ENCAPS_H,
@@ -271,8 +267,6 @@ CONTRACTS = {
             "vg_ed25519_sign_expanded_avx2_ifma": ([PTR, PTR, PTR, 4, LEN, PTR], [(0, 64)], []),
             "vg_ed25519_verify_avx2_ifma": ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 32), (1, 0, LEN), (3, 0, 64)]),
         },
-        "ct_binsec_hmac_key_vg": HMAC,
-        "ct_binsec_hmac_drbg_key_vg": HMAC,
         "ct_binsec_vg_rsa_precompute": {"vg_rsa_public_precompute_adx": PRECOMPUTE},
         "ct_binsec_rsa_public_ifma": {
             "vg_rsa_public_precomputed_checked_ifma": (

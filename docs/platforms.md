@@ -84,9 +84,7 @@ iOS devices and the `x86_64` iOS simulator without running them. Builds for
   both core types of [mobile model 24h](../quest/m5/speed/zen5-mobile-512.md),
   so the exception is limited to 44h. On AMD's Zen 5,
   AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
-  assembly, which is slower on Intel's cores and for shorter messages. With
-  `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs
-  [verified-garbage]'s routine, as on Intel's cores since Sapphire Rapids.
+  assembly, which is slower on Intel's cores and for shorter messages.
   Intel's cores from Skylake-SP to Tiger Lake lower their clock while
   512-bit registers are in use. rind still runs a 512-bit kernel there
   wherever the core has the features it needs, without having measured

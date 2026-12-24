@@ -3634,7 +3634,6 @@ hashes=(
     --include crate::low::generic::blockwise
     --include crate::low::generic::ct_equal
     --include crate::low::generic::naf
-    --include crate::low::generic::hmac_vg
 )
 # Ed25519 from `high::signature::ed25519`'s key pair and public key, which
 # call no function pointer, which every target with a proof of its curve
@@ -4567,7 +4566,6 @@ extract_armv7() {
         --opaque crate::low::ct::opaque_u64 \
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
-        --include crate::low::generic::hmac_vg \
         --include crate::low::generic::md5 \
         --include crate::low::arm::sha_armv4::sha1_compress_blocks \
         --include crate::low::arm::sha_armv4::sha1_compress_padded \
@@ -5079,9 +5077,6 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --opaque crate::low::x86_64::sha256_mux::path \
     --include crate::low::x86_64::sha512::Path \
     --opaque crate::low::x86_64::sha512::path \
-    --include crate::low::x86_64::hmac_vg \
-    --opaque crate::low::x86_64::hmac_vg::init384 \
-    --opaque crate::low::x86_64::hmac_vg::init512 \
     --include crate::low::x86_64::sha3_keccak4_f1600_shim \
     --include crate::low::x86_64::sha3_keccak_nof4_f1600 \
     --include crate::low::x86_64::sha3_keccak8_f1600 \
@@ -5840,54 +5835,6 @@ mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/{Ml
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
 # Each target's `P384KeyCheck` and `P521KeyCheck` reads its own translation of
 # the key check.
-# HMAC-SHA-384's and HMAC-SHA-512's key setup runs pyca/verified-garbage's
-# routines only on x86_64 (`Rind/X86_64/VgHmac.lean`), so every other target
-# gets no joint pad states from `low::generic::hmac_vg` and proves
-# `key_sha{384,512}_spec` from `HmacKey::new`'s.
-vg_hmac_none() {
-    local dir=$1
-    sed -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
-        proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
-    cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
-module
-public import Rind.$dir.Hmac
-public import Rind.$dir.Sha512
-@[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
-
-/-!
-# HMAC-SHA-384's and HMAC-SHA-512's key setup on ${dir,,}
-
-No routine of pyca/verified-garbage's runs here, so \`HmacKey::with_key\`
-uses \`HmacKey::new\`. \`admin/prove\` writes this file.
--/
-
-namespace rind.${dir,,}
-
-/-- What HMAC-SHA-384 and HMAC-SHA-512 need, here only SHA-512's dispatch. -/
-abbrev RunsHmac512 : Prop := RunsSha512
-
-theorem RunsHmac512.sha512 (h : RunsHmac512) : RunsSha512 := h
-
-theorem key_sha384_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
-    high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
-      HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
-  have hn : high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states key = ok none := by
-    simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
-      mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.sha512.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha384_hashSpec hc.sha512) key hk hn
-
-theorem key_sha512_spec (hc : RunsHmac512) (key : Slice U8) (hk : key.length ≤ maxInput) :
-    high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
-      HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
-  have hn : high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states key = ok none := by
-    simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
-      mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.sha512.held, core.option.Option.map]
-  exact hmac_key_fallback_spec (sha512_hashSpec hc.sha512) key hk hn
-
-end rind.${dir,,}
-LEAN
-}
 # The portable and MCU targets share the DER bridge up to SEC 1.
 for dir in Portable Mcu; do
     sed -e '/^\/-- A `sec1::decode`/,$d' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
@@ -5897,7 +5844,7 @@ done
 for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 X25519Agreement P384 P384Table \
     P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic SignatureBuffer Ed25519 HalfSize \
-    Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
+    Blockwise Sha Md5 Hmac HmacDispatch HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaDispatch Naf P256Signature \
     P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
@@ -6002,7 +5949,6 @@ sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; 
     sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean |
         sed 's/x86_64/argon2/g; /^\/-- `ct_equal_word` returns/i variable {target : Target} [Backend target] [cmp : Comparisons target]\ninclude cmp'
 } >proofs/Rind/Argon2/CtEqual.lean
-vg_hmac_none Aarch64
 # aarch64 calls P-521's field routines directly, in place of x86_64's BMI2/ADX
 # dispatch.
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
@@ -6134,13 +6080,12 @@ portable_symmetric() {
 # x86_64 ones with the target renamed, over its own block functions' contracts
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
 # `CtEqual.lean`.
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha Md5 Hmac \
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha Md5 Hmac HmacDispatch \
     HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3 \
     HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses; do
     sed 's/Rind\.X86_64\.AwsLc/Rind.Portable.Sha512Entry/' "proofs/Rind/X86_64/$file.lean" |
         portable_symmetric Portable >"proofs/Rind/Portable/$file.lean"
 done
-vg_hmac_none Portable
 # The bitsliced AES is one Rust file everywhere, in four lanes on a target
 # whose every CPU has 128-bit vectors, as x86_64's do, and in one on the
 # 32-bit Arm targets. Only x86_64's keys rebuild the schedule for each call.
@@ -6264,7 +6209,7 @@ sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.le
 # proofs and compares' models are the portable backend's with the namespace
 # renamed, over `Rind/Mcu/`'s own rolled SHA-512 proof: the Rust paths are
 # the same.
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha1Compress Sha256Compress Sha Md5 Hmac HmacDispatch VgHmac \
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha1Compress Sha256Compress Sha Md5 Hmac HmacDispatch \
     HmacApi DigestApi Compare CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done

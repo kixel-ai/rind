@@ -203,7 +203,7 @@ Today each `sysv_x86_64_call` axiom, and each contract generated from a `*Bindin
 
 - aws-lc's SSSE3 and AVX SHA-256 routines are deleted, by the maintainer's choice of 2026-12-24, rather than carried to Kraken, which lacks some of their instructions. x86_64 CPUs without AVX2 or the SHA extensions run `sha256_block_data_order_nohw`; [docs/platforms.md](/docs/platforms.md) gives the cost.
 - Their two generated axioms are gone, and the 30 published theorems that hash with SHA-256 lose six unaudited modules each and gain none: `RindIsa.X86_64.Sha2`, `Rind.X86_64.Sha2{Block,Group,Scalar}` and both generated statements. `sha256_hash`, `hmac_sha256_sign` and the three `sha2.digest` theorems now reach no RindIsa program or VG definition.
-- Eight of the HMAC and HKDF theorems still do, only through `sysv_x86_64_call.vghmac`, HMAC-SHA384's and HMAC-SHA512's key setup with AVX-512 FP16.
+- Eight of the HMAC and HKDF theorems still did, only through `sysv_x86_64_call.vghmac`, HMAC-SHA384's and HMAC-SHA512's key setup with AVX-512 FP16. The maintainer chose to delete that routine too, on the same day, at 22% on short messages, so no x86_64 HMAC, HKDF or PBKDF2 theorem reaches a RindIsa program or a VG definition for SHA-384 or SHA-512 now.
 
 **Remains**
 

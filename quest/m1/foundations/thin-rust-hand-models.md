@@ -86,7 +86,7 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 
 ### Progress in [the sixteenth slice](https://github.com/kixel-ai/rind/pull/2585)
 
-- Retired `hashValue`, its `VG.Mem` word reader and the hand-written `run`, `sha384` and `sha512` around it. VG's streaming state is now typed as three rows of eight words, so the hash value is the first row and Aeneas translates all of `low::x86_64::hmac_vg` but its two raw calls. The existing `sysv_x86_64_call.vghmac` rule reads each state's 192 bytes through the generic `Layout` instead of handing the proof the whole memory. The four callers compile to the same instructions, with the zero-fill stores in another order.
+- Retired `hashValue`, its `VG.Mem` word reader and the hand-written `run`, `sha384` and `sha512` around it. VG's streaming state is now typed as three rows of eight words, so the hash value is the first row and Aeneas translates all of `low::x86_64::hmac_vg` but its two raw calls. The existing `sysv_x86_64_call.vghmac` rule reads each state's 192 bytes through the generic `Layout` instead of handing the proof the whole memory. The four callers compile to the same instructions, with the zero-fill stores in another order. That module and its rule were later deleted with the routine they call.
 
 ### Progress in [the seventeenth slice](https://github.com/kixel-ai/rind/pull/2652)
 

@@ -292,7 +292,7 @@ impl<H: HmacHash> Clone for Keying<H> {
 impl<H: HmacHash> Keying<H> {
     fn with_key(key: &[u8]) -> Keyed {
         H::keyed(Self {
-            key: HmacKey::with_key(key),
+            key: HmacKey::new(key),
             ops: ZeroableRef::new(
                 const {
                     &KeyOps {
@@ -483,17 +483,17 @@ def high.hmac.sliceAsRef : core.convert.AsRef (Slice Std.U8) (Slice Std.U8) :=
 def high.hmac.Algorithm.key :
     high.hmac.Algorithm → Slice Std.U8 → Result high.hmac.Keyed
   | .HMAC_SHA1, key => do
-    let key ← high.hmac.HmacKey.with_key Sha1Hash key
+    let key ← high.hmac.HmacKey.new Sha1Hash key
     ok (.Sha1 key)
   | .HMAC_SHA256, key => do
-    let key ← high.hmac.HmacKey.with_key Sha256Hash key
+    let key ← high.hmac.HmacKey.new Sha256Hash key
     ok (.Sha256 key)
 -- BEGIN other hashes
   | .HMAC_SHA384, key => do
-    let key ← high.hmac.HmacKey.with_key Sha384Hash key
+    let key ← high.hmac.HmacKey.new Sha384Hash key
     ok (.Sha384 key)
   | .HMAC_SHA512, key => do
-    let key ← high.hmac.HmacKey.with_key Sha512Hash key
+    let key ← high.hmac.HmacKey.new Sha512Hash key
     ok (.Sha512 key)
 -- END other hashes
 

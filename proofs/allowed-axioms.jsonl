@@ -389,7 +389,6 @@
 ["rind","x86_64","sysv_x86_64_call","vaescbc"]
 ["rind","x86_64","sysv_x86_64_call","vgchacha20"]
 ["rind","x86_64","sysv_x86_64_call","vgchacha20poly1305"]
-["rind","x86_64","sysv_x86_64_call","vghmac"]
 ["rind","x86_64","sysv_x86_64_call","vgpoly1305"]
 ["rind","x86_64","sysv_x86_64_call","vpaes"]
 ["rind","x86_64","vg_aes_ctr_vaes_ffi"]

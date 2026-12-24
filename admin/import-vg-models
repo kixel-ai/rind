@@ -321,8 +321,6 @@ REGISTRATIONS = {
     "ecdsa_p256": "EcdsaP256",
     "ecdsa_p384": "EcdsaP384",
     "ed25519": "Ed25519",
-    "hmac_sha384": "HmacSha384",
-    "hmac_sha512": "HmacSha512",
     "mlkem768": "MlKem",
     "pbkdf2_hmac_sha1": "Pbkdf2Sha1",
     "pbkdf2_hmac_sha256": "Pbkdf2Sha256",

@@ -530,10 +530,7 @@ input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
 theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 16#usize)
--- BEGIN vg
-    (hmac : RunsHmac512)
--- END vg
-  -- armv7: (hmac : RunsSha512)
+    (hsha : RunsSha512)
     (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf384 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -544,16 +541,12 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
       ∀ err, r = .Err err → err = .RngFailed ⦄div := by
   obtain ⟨⟨signing, hkey, hs⟩, -⟩ := hkp
   obtain ⟨hsd, -, hd, -⟩ := hs
--- BEGIN vg
-  have hsha := hmac.sha512
--- END vg
-  -- armv7: have hsha := hmac
   obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
   rw [← he]
   unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
   rw [hkey]
   simp only [lift, bind_ok, Array.to_slice_mut]
-  apply WP.dspec_bind (ecdsa_sign_spec h hvg hfill Sha384Sig (drbg_sha384 hmac) signing (by rw [hsd]; exact hd) msg _ dg dd
+  apply WP.dspec_bind (ecdsa_sign_spec h hvg hfill Sha384Sig (drbg_sha384 hsha) signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg')
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
   rw [hsd] at hok

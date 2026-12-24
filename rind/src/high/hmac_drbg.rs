@@ -112,14 +112,14 @@ impl<H: Hash> State<H> {
     /// `K = HMAC (K, V || separator || a || b || c)`, then `V = HMAC (K, V)`:
     /// alone, with no data, the update of no provided data.
     fn round(&mut self, separator: u8, a: &[u8], b: &[u8], c: &[u8]) {
-        let mut ctx = HmacKey::<H>::with_key(self.k.as_ref()).start();
+        let mut ctx = HmacKey::<H>::new(self.k.as_ref()).start();
         ctx.update(self.v.as_ref());
         ctx.update([separator]);
         ctx.update(a);
         ctx.update(b);
         ctx.update(c);
         self.k = ctx.finish();
-        self.v = HmacKey::<H>::with_key(self.k.as_ref()).sign(self.v.as_ref());
+        self.v = HmacKey::<H>::new(self.k.as_ref()).sign(self.v.as_ref());
     }
 
     /// SP 800-90A section 10.1.2.5's generate, steps 2 to 6.
@@ -141,7 +141,7 @@ impl<H: Hash> State<H> {
         let mut filled = 0;
         while filled < out.len() {
             // V = HMAC (Key, V).
-            self.v = HmacKey::<H>::with_key(self.k.as_ref()).sign(self.v.as_ref());
+            self.v = HmacKey::<H>::new(self.k.as_ref()).sign(self.v.as_ref());
             let left = out.len() - filled;
             let take = if left < hashlen { left } else { hashlen };
             out[filled..filled + take].copy_from_slice(&self.v.as_ref()[..take]);
@@ -189,7 +189,7 @@ impl<H: Hash> RandomSource for Rfc6979<H> {
             // The last draw's update with no provided data.
             state.round(0, &[], &[], &[]);
         }
-        let key = HmacKey::<H>::with_key(state.k.as_ref());
+        let key = HmacKey::<H>::new(state.k.as_ref());
 
         // Steps 3 to 5, as in [`State::generate`].
         let hashlen = state.v.as_ref().len();
@@ -333,28 +333,6 @@ mod tests {
         assert_eq!(crate::low::ct::into_public(nonces::<Sha384>(&key)), wanted);
     }
 
-    #[cfg(rind_backend = "x86_64")]
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_hmac_drbg_key_fp16() {
-        use crate::low::ct_sde;
-
-        assert!(Sha384::hmac_states(b"key").is_some(), "AVX-512 FP16");
-        assert!(Sha512::hmac_states(b"key").is_some(), "AVX-512 FP16");
-        let seed = ct_sde::seed().to_le_bytes();
-        let entropy = [seed; 4];
-        let reseed = [seed.map(|byte| !byte); 4];
-        let (entropy, reseed) = (entropy.as_flattened(), reseed.as_flattened());
-        ct_sde::traced(|| {
-            (
-                draw::<Sha384>(entropy, reseed),
-                draw::<Sha512>(entropy, reseed),
-                nonces::<Sha384>(entropy),
-                nonces::<Sha512>(entropy),
-            )
-        });
-    }
-
     #[test]
     fn zeroise_wipes_the_state() {
         let mut drbg = HmacDrbg::<Sha256>::new(&[1; 32], &[2; 16], b"");
@@ -406,25 +384,5 @@ mod tests {
         let mut t2 = [0u8; 32];
         ctx.fill(&mut t2).unwrap();
         assert_eq!(&t2, b"\xC7\x0C\x78\x60\x8A\x3B\x5B\xE9\x28\x9B\xE9\x0E\xF6\xE8\x1A\x9E\x2C\x15\x16\xD5\x75\x1D\x2F\x75\xF5\x00\x33\xE4\x5F\x73\xBD\xEB");
-    }
-
-    // The generators keyed by VG's AVX-512 routine, which valgrind and BINSEC
-    // cannot run, as `high::hmac`'s `ct_binsec_hmac_key_vg` describes.
-    #[cfg(rind_backend = "x86_64")]
-    #[test]
-    #[ignore = "admin/ct-binsec runs it under BINSEC"]
-    fn ct_binsec_hmac_drbg_key_vg() {
-        use crate::low::ct::into_secret;
-
-        crate::low::force_vg_contracts();
-        crate::low::ct_binsec::checked(|| {
-            let (entropy, reseed) = (into_secret([0x5a; 32]), into_secret([0x3c; 32]));
-            core::hint::black_box((
-                draw::<Sha384>(&entropy, &reseed),
-                draw::<Sha512>(&entropy, &reseed),
-                nonces::<Sha384>(&entropy),
-                nonces::<Sha512>(&entropy),
-            ));
-        });
     }
 }

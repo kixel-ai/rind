@@ -123,7 +123,6 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20poly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgpoly1305
-#check_spec_boundary rind.x86_64.sysv_x86_64_call.vghmac
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2avx512 using rind.x86_64.argon2avx512_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow using rind.x86_64.copyRow_possible
@@ -185,14 +184,6 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.aes_gcm_seal_avx2
 #check_spec_boundary rind.x86_64.aes_gcm_seal_avx512
 #check_spec_boundary rind.x86_64.aes_gcm_open_separate_tag_avx512
-
--- Any memory the HMAC routines leave holds two states.
-theorem rind.x86_64.hmac_returns {α} {c : rind.abi.Call VG.X86_64.isa α} :
-    rind.x86_64.VgHmacLinked c → ∀ s u, ∃ r, c.output s u r := by
-  have state (m p) : ∃ r : rind.x86_64.HmacState, rind.memoryBytes m p 192 = rind.abi.bytes r :=
-    (rind.abi.Fixed.onto _ (by simp [rind.memoryBytes])).imp fun _ => Eq.symm
-  rintro ⟨⟩ s u <;>
-    exact ⟨(_, _), (state u.mem (s.gpr .rdi)).choose_spec, (state u.mem (s.gpr .rsi)).choose_spec⟩
 
 -- The ML-DSA products' timing depends on their four pointers alone.
 namespace rind.x86_64.point

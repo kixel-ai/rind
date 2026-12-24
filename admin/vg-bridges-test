@@ -41,7 +41,7 @@ class TestInterfaceImports(unittest.TestCase):
 
     def test_only_bridges_read_the_framework(self):
         lemmas = "VerifiedGarbage.Proof.Framework.Mem"
-        for root in ("Rind.Aarch64.Generated.VgRsa", "Rind.X86_64.Generated.VgHmac"):
+        for root in ("Rind.Aarch64.Generated.VgRsa", "Rind.X86_64.Generated.VgPoly1305"):
             BRIDGES["check_interface_imports"](root, [lemmas])
             with self.assertRaisesRegex(SystemExit, f"proof import via {root}"):
                 BRIDGES["check_interface_imports"](root, [lemmas, "VerifiedGarbage.Proof.Rsa.AArch64"])

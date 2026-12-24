@@ -6,7 +6,7 @@ Remove VG's AES-192-GCM routines (`rind/src/low/aarch64/aes_gcm_vg.rs`), which r
 
 Maintainer: keep this code for now, and decide again after https://github.com/kixel-ai/rind/pull/2539 lands (https://github.com/kixel-ai/rind/pull/2490#issuecomment-7960895626).
 
-Non-goals: dropping `vg_hmac_sha{384,512}_init_avx512` (which beats non-VG on Granite Rapids; left to [prune-vg-proofs](/quest/m0/proof-speed/prune-vg-proofs.md)'s remaining AVX-512 FP16 measurement), splitting `p384_generate` out of `p384-ecdh` (since `p384-ecdh` benchmarks `PrivateKey::generate + public_key + agree` and runs VG's `vg_ec_p384_public_key`), or grounding remaining VG ISA models.
+Non-goals: splitting `p384_generate` out of `p384-ecdh` (since `p384-ecdh` benchmarks `PrivateKey::generate + public_key + agree` and runs VG's `vg_ec_p384_public_key`), or grounding remaining VG ISA models.
 
 ## Plan
 
@@ -24,4 +24,4 @@ Non-goals: dropping `vg_hmac_sha{384,512}_init_avx512` (which beats non-VG on Gr
 
 ## Related
 
-- [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - broader VG routine audit and module pruning (including AVX-512 FP16 HMAC measurement)
+- [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - broader VG routine audit and module pruning

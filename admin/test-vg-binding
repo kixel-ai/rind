@@ -238,25 +238,6 @@ end A
                     with self.assertRaisesRegex(SystemExit, "unexpected precondition|wrong contract"):
                         render(rows | {key: row | {field: "changed"}}, arch)
 
-    def test_hmac_contracts(self):
-        bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
-        rows = {}
-        for bits in (384, 512):
-            sym, sig = f"vg_hmac_sha{bits}_init_avx512", f"VG.Spec.Hmac.initSig VG.Spec.Hmac.sha{bits}S"
-            rows["x86_64", sym] = dict(source=f"rind.vg.x86_64.{sym}", sig=sig,
-                pre=f"VG.Curry.const (fun _x => True) (({sig}).words 64)",
-                post=f"VG.Spec.Hmac.initPost VG.Spec.Hmac.sha{bits}S 64")
-
-        def render(rows):
-            bridges["hmac_linkage"](rows)
-            bridges["hmac"](rows)
-
-        render(rows)
-        for key, row in rows.items():
-            for field in ("sig", "pre", "post"):
-                with self.assertRaisesRegex(SystemExit, "unexpected precondition|wrong HMAC contract"):
-                    render(rows | {key: row | {field: "changed"}})
-
     def test_pbkdf2_dispatch(self):
         bridges = runpy.run_path(str(ROOT / "admin/vg-bridges"))
         render = bridges["pbkdf2_linkage"]
@@ -280,13 +261,12 @@ end A
 
     def test_pointer_swap(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
-        rust = (ROOT / "rind/src/low/x86_64/hmac_vg.rs").read_text()
-        calls = {"vg_hmac_sha384_init_avx512", "vg_hmac_sha512_init_avx512"}
-        check("VgHmac", "x86_64", rust, calls)
+        rust = (ROOT / "rind/src/low/x86_64/aes_ctr.rs").read_text()
+        check("VgAesCtr", "x86_64", rust, set())
+        swapped = rust.replace("run.as_mut_ptr()", "scratch.as_mut_ptr()", 1)
+        self.assertNotEqual(rust, swapped)
         with self.assertRaisesRegex(SystemExit, "changed binding"):
-            check("VgHmac", "x86_64", rust.replace("from_mut(inner)", "from_mut(outer)", 1), calls)
-        with self.assertRaisesRegex(SystemExit, "changed binding"):
-            check("VgHmac", "x86_64", rust.replace("vg_hmac_sha512_init_avx512(\n", "vg_hmac_sha384_init_avx512(\n"), calls)
+            check("VgAesCtr", "x86_64", swapped, set())
 
     def test_rsa_precompute_layout(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]

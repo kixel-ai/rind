@@ -93,10 +93,6 @@ TRACED = {
             ],
             ["vg_rsa_private_crt_precomputed_ifma512"],
         ),
-        **dict.fromkeys(
-            ["high::hmac::tests::ct_sde_key_fp16", "high::hmac_drbg::tests::ct_sde_hmac_drbg_key_fp16"],
-            ["vg_hmac_sha384_init_avx512", "vg_hmac_sha512_init_avx512"],
-        ),
     },
     "aarch64": {
         "low::aarch64::chacha20::test::ct_qemu_chacha20": ["vg_chacha20_apply_sve2"],

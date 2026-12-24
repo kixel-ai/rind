@@ -87,7 +87,12 @@ reason = "[kixel-ai/rind#1166](https://github.com/kixel-ai/rind/pull/1166) compa
 [[gap]]
 operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 on = ["desktop"]
-reason = "pyca/verified-garbage uses the SHA-512 instructions for SHA-512 and the SHA-384/512 HMACs that its HKDF rows use. On both types of Arrow Lake core, rind runs OpenSSL's AVX2 SHA-384/512 routine because Intel's data-independent-timing list omits `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2` (docs/platforms.md). The HMAC key setup from [kixel-ai/rind#1261](https://github.com/kixel-ai/rind/pull/1261) needs AVX-512 VL and FP16, which Arrow Lake lacks."
+reason = "pyca/verified-garbage uses the SHA-512 instructions for SHA-512 and the SHA-384/512 HMACs that its HKDF rows use. On both types of Arrow Lake core, rind runs OpenSSL's AVX2 SHA-384/512 routine because Intel's data-independent-timing list omits `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2` (docs/platforms.md)."
+
+[[gap]]
+operations = ["hmac-sha384/64B", "hmac-sha512/64B"]
+on = ["azure-x64"]
+reason = "Accepted by the maintainer on 2026-12-24, to delete rind's copy of the VG key setup that earns the lead, and with it the only use of VG's own CPU model in rind's x86_64 HMAC and HKDF proofs. With AVX-512 FP16, VG hashes both of a fresh key's pads in one two-block pass, where rind runs OpenSSL's AVX2 routine once for each. That took rind from 545 to 664 ns on `hmac-sha384/64B` and from 580 to 693 ns on `hmac-sha512/64B`, 1.19× and 1.25× VG's time there. At 1350 B rind takes 1.05 to 1.06× VG's time, and at 64 B 0.84 to 0.90× aws-lc-rs's."
 
 [[gap]]
 operations = ["dit-per-call/*"]

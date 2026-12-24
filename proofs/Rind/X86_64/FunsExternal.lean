@@ -142,39 +142,6 @@ opaque low.x86_64.sha512.compress_avx
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
-/-! HMAC-SHA-384's and HMAC-SHA-512's key setup. The two raw calls are opaque,
-and `Rind.X86_64.VgHmac` quotes them. The CPU check returns one of two options,
-which no proof tells apart. `admin/prove` fails unless this quote is still that
-Rust:
-
-```rust
-impl HaveFp16ForVgHmac {
-    pub(crate) fn check() -> Option<Self> {
-        #[cfg(test)]
-        if FORCE_VG_CONTRACTS.get() {
-            return Some(Self(()));
-        }
-        has(AVX | AVX2 | BMI1 | BMI2 | AVX512F | AVX512VL | AVX512FP16).then_some(Self(()))
-    }
-}
-
-```
--/
-
-/-- VG's streaming state in 64-byte rows: the hash value, then a buffer. -/
-abbrev HmacState := Array (Array Std.U64 8#usize) 3#usize
-
-opaque low.x86_64.hmac_vg.init384 : low.x86_64.cpu.HaveFp16ForVgHmac → HmacState → HmacState →
-  Slice Std.U8 → Result (HmacState × HmacState)
-opaque low.x86_64.hmac_vg.init512 : low.x86_64.cpu.HaveFp16ForVgHmac → HmacState → HmacState →
-  Slice Std.U8 → Result (HmacState × HmacState)
-
-opaque hmacVgCpu : Option low.x86_64.cpu.HaveFp16ForVgHmac
-
-/-- The check gives a token exactly when the features are available. -/
-def low.x86_64.cpu.HaveFp16ForVgHmac.check : Result (Option low.x86_64.cpu.HaveFp16ForVgHmac) :=
-  ok hmacVgCpu
-
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
 assembly `Rind.X86_64.CompareAsm` proves in Lean. -/
 

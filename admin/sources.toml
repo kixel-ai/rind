@@ -566,8 +566,7 @@ ADX and on aarch64, its ML-KEM-768 encapsulation key check and encapsulation on 
 Apple's aarch64 cores with the SHA-3 instructions, and key generation and decapsulation on x86_64 with
 AVX-512, its aarch64 PBKDF2 over HMAC-SHA1 and HMAC-SHA256 with the crypto extension and over
 HMAC-SHA384 and HMAC-SHA512 with the SHA-512 instructions, its aarch64 SHA-384/512 block
-function for the SHA-512 instructions, its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup for
-AVX-512 with AVX-512 FP16, and its P-256 public key derivation, ECDH, and ECDSA verification on
+function for the SHA-512 instructions, and its P-256 public key derivation, ECDH, and ECDSA verification on
 x86_64 with BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and on aarch64, and its
 P-384 `d·G` on x86_64 and aarch64 and ECDSA verification on x86_64 with AVX2, BMI2 and ADX and on
 aarch64, and its x86_64 AES-GCM seal and open with AVX-512, VAES, and VPCLMULQDQ, which rind
@@ -632,9 +631,7 @@ and proves rind's P-256 ECDH and ECDSA around them, which earns a ?, and those o
 routines and proves rind's P-384 key generation and ECDSA around them, which earns a ?. It
 uses that of its aarch64 SHA-384/512 block function, which is internal to VG, so its contract
 is in its proofs, and proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519 over it,
-around it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA512 key
-setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be
-the one `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and
+around it, which earns a ?. It uses those of its aarch64 PBKDF2, which earns a ?, and
 proves rind's key setup, derivation, and verification around them, whose hash of a secret past
 a block runs rind's SHA-1, SHA-256, and SHA-512 proofs. It uses those of its
 aarch64 AES-GCM over VG's own SP 800-38D spec, which it proves is the Vale-based one rind's
