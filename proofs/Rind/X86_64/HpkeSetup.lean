@@ -522,14 +522,14 @@ theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
 
 /-- The model keeps a live key of the precise KEM inside each handle.
 The Rust wrapper match supplies the link to the translated HPKE code. -/
-inductive PublicHandle : {S Dk Ek Ct Ss Seed : Type} (A : high.kem.Algorithm S Dk Ek Ct Ss Seed) →
+inductive PublicHandle : {S Dk Ek Ct Ss Seed : Type} → (A : high.kem.Algorithm S Dk Ek Ct Ss Seed) →
     high.kem.EncapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Encap → Prop where
   | ml512 k : PublicHandle (MlKemApi.inst .ML_KEM_512) k (.MlKem512 k)
   | ml768 k : PublicHandle (MlKemApi.inst .ML_KEM_768) k (.MlKem768 k)
   | ml1024 k : PublicHandle (MlKemApi.inst .ML_KEM_1024) k (.MlKem1024 k)
   | xwing k : PublicHandle XWing.inst k (.XWing k)
 
-inductive PrivateHandle : {S Dk Ek Ct Ss Seed : Type} (A : high.kem.Algorithm S Dk Ek Ct Ss Seed) →
+inductive PrivateHandle : {S Dk Ek Ct Ss Seed : Type} → (A : high.kem.Algorithm S Dk Ek Ct Ss Seed) →
     high.kem.DecapsulationKey S Dk Ek Ct Ss Seed → high.hpke.Decap → Prop where
   | ml512 k : PrivateHandle (MlKemApi.inst .ML_KEM_512) k (.MlKem512 k)
   | ml768 k : PrivateHandle (MlKemApi.inst .ML_KEM_768) k (.MlKem768 k)
@@ -720,8 +720,8 @@ theorem xwing_seed (h : Runs) (held : low.entry.Entry.assert_secret_held = ok ()
   apply pq_seed h.1 (.xwing key) pub key.seed.bytes.to_slice (by simp)
   unfold high.kem.DecapsulationKey.to_seed
   rw [ite_eq_right kept]
-  have copied : XWing.inst.midmlkemFixedArraySelf_SeedU8Inst.corecloneCloneInst.clone key.seed.bytes =
-      ok key.seed.bytes := mid.mlkem.array_clone _ _ _ (fun _ => rfl) _
+  have copied : core.array.CloneArray.clone core.clone.CloneU8 key.seed.bytes = ok key.seed.bytes :=
+    mid.mlkem.array_clone _ core.marker.CopyU8 core.fmt.DebugU8 (fun _ => rfl) _
   step with new_secret_spec h
   simp only [held, copied, bind_ok]
   exact (WP.spec_ok _).mpr ⟨key.seed.bytes, rfl, (WP.spec_ok _).mpr rfl⟩

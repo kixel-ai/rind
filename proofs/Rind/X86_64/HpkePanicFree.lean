@@ -161,31 +161,31 @@ open scoped Spec.Notations
 
 variable {recipient : high.hpke.Decap}
 
-theorem mlkem_keys_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
+theorem mlkem_keys_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
     {sk : MlKemApi.DecapsulationKey ps → high.hpke.Decap}
     {pk : MlKemApi.EncapsulationKey ps → high.hpke.Encap}
     (ht : table kem.id.val = pq (inst ps) sk pk) :
     PanicFree (high.hpke.PublicKey.new kem b) ∧ PanicFree (high.hpke.PrivateKey.from_bytes kem b) := by
   constructor
-  · obtain ⟨ret, diverge⟩ := encapsulation_key_new_fips h hs h3 ps h8x hv b
+  · obtain ⟨ret, diverge⟩ := encapsulation_key_new_fips h hs h3 hmcdt ps h8x hv b
     refine Classical.byContradiction fun hp => hp (.of_spec (parse_pq ht (ret ?_)))
     intro vg hl key
     by_contra hn
     exact hp (.of_dspec (parse_pq_div ht (diverge vg hl key hn)))
-  · obtain ⟨ret, diverge⟩ := from_seed_fips h hs h3 ps h8x hkc hv b
+  · obtain ⟨ret, diverge⟩ := from_seed_fips h hs h3 hmcdt ps h8x hkc hv b
     refine Classical.byContradiction fun hp => hp (.of_spec (load_pq h.1 ht (ret ?_)))
     intro seed he
     by_contra hn
     exact hp (.of_dspec (load_pq_div h.1 ht (diverge seed he hn)))
 
-theorem mlkem_decap_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3)
+theorem mlkem_decap_panic_free (h : Runs) (hs : Simd) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps)
     (sk : MlKemApi.DecapsulationKey ps) (handle : PrivateHandle (inst ps) sk recipient)
     (pub : high.hpke.PublicKey) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D) :
     RecipientSafe ⟨recipient, pub⟩ b := by
   by_cases hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps)
-  · obtain ⟨ret, diverge⟩ := mlkem_decap_result (b := b) h hs h3 ps h8x hkc sk handle pub D hk hl
+  · obtain ⟨ret, diverge⟩ := mlkem_decap_result (b := b) h hs h3 hmcdt ps h8x hkc sk handle pub D hk hl
     by_contra hp
     have halts := ret (by
       intro hd hu
@@ -201,29 +201,29 @@ open XWing (KeyAs)
 
 variable {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
 
-theorem xwing_keys_panic_free (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o)
+theorem xwing_keys_panic_free (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hc : CurveIfma o)
     (hkc : VgKeyPairChecks .ML_KEM_768) (hv : VgEncapsChecks .ML_KEM_768)
-    (ht : table kem.id.val = pq xwing .XWing .XWing) :
+    (ht : table kem.id.val = pq XWing.inst .XWing .XWing) :
     PanicFree (high.hpke.PublicKey.new kem b) ∧ PanicFree (high.hpke.PrivateKey.from_bytes kem b) := by
   constructor
-  · obtain ⟨ret, diverge⟩ := XWingApi.parse_encapsulation_key h h3 hv b
+  · obtain ⟨ret, diverge⟩ := XWingApi.parse_encapsulation_key h h3 hmcdt hv b
     refine Classical.byContradiction fun hp => hp (.of_spec (parse_pq ht (ret ?_)))
     intro vg hl key
     by_contra hn
     exact hp (.of_dspec (parse_pq_div ht (diverge vg hl key hn)))
-  · obtain ⟨ret, diverge⟩ := XWingApi.from_seed h h3 hkc hv hc b
+  · obtain ⟨ret, diverge⟩ := XWingApi.from_seed h h3 hmcdt hkc hv hc b
     refine Classical.byContradiction fun hp => hp (.of_spec (load_pq h.1 ht (ret ?_)))
     intro hl
     by_contra hn
     exact hp (.of_dspec (load_pq_div h.1 ht (diverge hl hn)))
 
-theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hc : CurveIfmaLadder o)
+theorem xwing_decap_panic_free (h : Runs) (h3 : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hc : CurveIfmaLadder o)
     (hkc : VgKeyPairChecks .ML_KEM_768) (sk : XWing.DecapsulationKey)
     (pub : high.hpke.PublicKey) (seed : Std.Array U8 32#usize)
-    (hk : KeyAs mlkem DecapAs EkAs (cpuX25519Base o) sk seed) :
+    (hk : KeyAs DecapAs EkAs (cpuX25519Base o) sk seed) :
     RecipientSafe ⟨.XWing sk, pub⟩ b := by
   by_cases hl : b.length = 1120
-  · obtain ⟨_, he, sh, rfl, hs⟩ := returned (xwing_decap h h3 hc hkc sk pub seed hk hl)
+  · obtain ⟨_, he, sh, rfl, hs⟩ := returned (xwing_decap h h3 hmcdt hc hkc sk pub seed hk hl)
     exact setup_ok h he hs
   · obtain ⟨_, he, rfl⟩ := returned (xwing_bad_length sk pub hl)
     exact setup_err h he
