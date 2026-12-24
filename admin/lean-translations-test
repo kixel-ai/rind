@@ -113,9 +113,14 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.Aarch64.MlKemCopy") == ["Aarch64", "Aarch64.MlKem", "Der"]
     # aarch64's copy of an x86_64 proof imports what its source does,
     # renamed, so it reaches aarch64's ML-KEM family through that source.
-    write(rind / "X86_64/KemModel.lean", "module\npublic import Rind.X86_64.MlKem.AssemblyExternal\n")
-    write(rind / "Aarch64/KemCheck.lean", "module\npublic import Rind.Aarch64.KemModel\n")
+    write(rind / "X86_64/KemProof.lean", "module\npublic import Rind.X86_64.MlKem.AssemblyExternal\n")
+    write(rind / "Aarch64/KemCheck.lean", "module\npublic import Rind.Aarch64.KemProof\n")
     assert select("Rind.Aarch64.KemCheck") == ["Aarch64", "Aarch64.MlKem", "Der"]
+    # X-Wing's family is above ML-KEM's and, but for the portable backend,
+    # X25519's.
+    write(rind / "X86_64/XWing.lean", "module\npublic import Rind.X86_64.XWing.Funs\n")
+    assert select("Rind.X86_64.XWing") == ["Der", "X86_64", "X86_64.Curve25519", "X86_64.MlKem", "X86_64.XWing"]
+    assert select("Rind.Portable.XWing.Funs") == ["Der", "Portable", "Portable.MlKem", "Portable.XWing"]
     write(rind / "Portable/MlKemLayout.lean", "module\npublic import Rind.Portable.MlKemPortable\n")
     write(rind / "X86_64/MlKemPortable.lean", "module\npublic import Rind.X86_64.MlKem.Funs\n")
     assert select("Rind.Portable.MlKemLayout") == ["Der", "Portable", "Portable.MlKem"]
