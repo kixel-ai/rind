@@ -73,7 +73,7 @@ theorem composedTagged : hypotheses_of% composed_tagged_from := by
   let h := reverseBytesQuad32 (aesEncrypt .AES_128 keyWords (mkfour 0 0 0 0))
   obtain ⟨t, ht⟩ := integerTableFor h
   exact ⟨true, .AES_128, keyWords, .Nohw k, .Nohw t, .sse2 hk,
-    (nohw_hashes _ t (fun xi bs _ _ => integer.ghash_spec _ (small_toPoly h) t ht xi bs)).1,
+    nohw_hashes (small_toPoly h) ht,
     mkfour 0 0 0 0, block, by decide, aesBytes, aesBytes, by decide, by decide, trivial⟩
 
 private theorem modeKey : ∃ k, AesIs .AES_128 keyBytes k := by

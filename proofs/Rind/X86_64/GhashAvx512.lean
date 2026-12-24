@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.GhashDispatch
 public import Rind.X86_64.Lanes512
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
@@ -6,8 +7,8 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 /-!
 # rind's AVX-512 GHASH
 
-`Rind.X86_64.AesGcmModel`'s `_mul16`, `_mul_tail`, and `GhashTableAvx512::add`
-hash blocks as `Clmul::add` does, for a table of the key's 16 powers:
+`Rind.X86_64.GhashModel`'s `_mul16`, `_mul_tail`, and `GhashTableAvx512::by16`
+hash blocks as `Clmul::ghash` does, for a table of the key's 16 powers:
 each lane sums schoolbook products of blocks with descending powers and folds
 the sum once by the reflected modulus, which is `Rind.Gf128`'s `reduce_sum`
 of the lane's products, and the lanes' folds are XORed.
@@ -105,7 +106,7 @@ theorem mul16_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512
     sumPow_cons, sumPow_nil, List.length_cons, List.length_nil, Function.comp]
   ring
 
-/-! ## `GhashTableAvx512::add` -/
+/-! ## Sixteen blocks -/
 
 theorem pshufb_byteswap (v : BitVec 128) : pshufb v 0x00010203_04050607_08090a0b_0c0d0e0f#128 = reverseBytesQuad32 v := by
   have h := shuffle_byteswap v
@@ -167,67 +168,77 @@ theorem hash16_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx51
     rw [hyp, ← sumPow_tailInputs H current _ (by rw [hpad]; simp), ← hti, List.map_map]
 
 
-/-! ## `GhashTableAvx512::add` -/
-
-/-- A 256-byte chunk's blocks are its sixteen 16-byte ones. -/
-theorem chunks_256 (bytes : List U8) :
-    chunksOf 16 bytes = (chunksOf 256 bytes).flatMap (chunksOf 16) ++ chunksOf 16 (chunksRest 256 bytes) ∧
-      chunksRest 16 bytes = chunksRest 16 (chunksRest 256 bytes) := by
-  induction h : bytes.length using Nat.strong_induction_on generalizing bytes with
-  | _ n ih =>
-    by_cases hl : bytes.length < 256
-    · simp [chunksOf_of_lt hl, chunksRest_of_lt hl]
-    · have hl' : 256 ≤ bytes.length := by omega
-      have h256 : (bytes.take 256).length = 16 * 16 := by simp; omega
-      obtain ⟨ih1, ih2⟩ := ih (bytes.drop 256).length (by simp; omega) (bytes.drop 256) rfl
-      have e := List.take_append_drop 256 bytes
-      constructor
-      · rw [chunksOf_cons (by omega) hl', chunksRest_cons (by omega) hl', List.flatMap_cons, List.append_assoc,
-          ← ih1, ← chunksOf_append (by omega) 16 _ _ h256, e]
-      · rw [chunksRest_cons (by omega) hl', ← ih2]
-        conv_lhs => rw [← e]
-        rw [chunksRest_append (by omega) 16 _ _ h256]
+/-! ## `GhashTableAvx512::by16` -/
 
 theorem padBlocks_256 (c : List U8) (hc : c.length = 256) : padBlocks c = (chunksOf 16 c).map blockBE := by
   have : chunksRest 16 c = [] := List.eq_nil_of_length_eq_zero (by rw [chunksRest_length, hc])
   simp [padBlocks, this]
 
-theorem padBlocks_split256 (bytes : List U8) :
-    padBlocks bytes = (chunksOf 256 bytes).flatMap padBlocks ++ padBlocks (chunksRest 256 bytes) := by
-  obtain ⟨h1, h2⟩ := chunks_256 bytes
-  have hflat : (chunksOf 256 bytes).flatMap padBlocks = ((chunksOf 256 bytes).flatMap (chunksOf 16)).map blockBE := by
-    rw [List.map_flatMap]
-    apply List.flatMap_congr
-    intro c hc
-    exact padBlocks_256 c (chunksOf_length_mem hc)
-  rw [hflat, padBlocks, padBlocks, h1, h2, List.map_append, List.append_assoc]
-
-theorem add_loop512_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512)
+theorem by16_loop_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers H t) :
-    ∀ (chunks : List (List U8)) (x : BitVec 128), (∀ c ∈ chunks, c.length = 256) →
-      ∃ y, low.x86_64.ghash.GhashTableAvx512.add_loop t
-          (ofLanes128 fun _ => 0x00010203_04050607_08090a0b_0c0d0e0f#128) chunks x = ok y ∧
-        toPoly y = ghashPoly H (toPoly x) ((chunks.flatMap padBlocks).map toPoly)
+    ∀ (groups : List (List U8)) (x : BitVec 128), (∀ c ∈ groups, c.length = 256) →
+      ∃ y, low.x86_64.ghash.GhashTableAvx512.by16_loop t
+          (ofLanes128 fun _ => 0x00010203_04050607_08090a0b_0c0d0e0f#128) groups x = ok y ∧
+        toPoly y = ghashPoly H (toPoly x) ((groups.flatMap padBlocks).map toPoly)
   | [], x, _ => ⟨x, rfl, by simp [ghashPoly_nil]⟩
-  | c :: chunks, x, hc => by
+  | c :: groups, x, hc => by
     obtain ⟨y, hy, hyp⟩ := hash16_spec H hH t ht c (hc c (by simp)) x
-    obtain ⟨z, hz, hzp⟩ := add_loop512_spec H hH t ht chunks y (fun c h => hc c (by simp [h]))
-    refine ⟨z, by rw [low.x86_64.ghash.GhashTableAvx512.add_loop, hy, bind_ok, hz], ?_⟩
+    obtain ⟨z, hz, hzp⟩ := by16_loop_spec H hH t ht groups y (fun c h => hc c (by simp [h]))
+    refine ⟨z, by rw [low.x86_64.ghash.GhashTableAvx512.by16_loop, hy, bind_ok, hz], ?_⟩
     rw [hzp, hyp, padBlocks_256 c (hc c (by simp)), List.flatMap_cons, List.map_append, ghashPoly_append,
       padBlocks_256 c (hc c (by simp))]
 
-/-- `GhashTableAvx512::add` hashes the padded blocks of the bytes from the
-state `x`, for tables of `H`'s powers. -/
-theorem avx512_add_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512)
-    (ht : Avx512Powers H t) (htc : TableFor H t.vaes.lowPowers) (bytes : List U8) (x : BitVec 128) :
-    ∃ y, low.x86_64.ghash.GhashTableAvx512.add t bytes x = ok y ∧
-      toPoly y = ghashPoly H (toPoly x) ((padBlocks bytes).map toPoly) := by
-  obtain ⟨y, hy, hyp⟩ := add_loop512_spec H hH t ht (chunksOf 256 bytes) x (fun c h => chunksOf_length_mem h)
-  obtain ⟨z, hz, hzp⟩ := clmul_add_spec H hH t.vaes.lowPowers htc (chunksRest 256 bytes) y
-  refine ⟨z, ?_, ?_⟩
-  · rw [low.x86_64.ghash.GhashTableAvx512.add, low.x86_64.ghash.BYTESWAP, bind_ok, broadcast512_eq, bind_ok, hy,
-      bind_ok, hz]
-  · rw [hzp, hyp, padBlocks_split256 bytes, List.map_append, ghashPoly_append]
+/-- `GhashTableAvx512::by16` hashes whole groups of 16 blocks. -/
+theorem by16_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512) (ht : Avx512Powers H t)
+    (xi : Std.Array U8 16#usize) (groups : Slice (Std.Array (Std.Array U8 16#usize) 16#usize)) :
+    low.x86_64.ghash.GhashTableAvx512.by16 t xi groups ⦃ r => toPoly (blockBE r.val) =
+      ghashPoly H (toPoly (blockBE xi.val)) ((groups.val.flatMap (·.val)).map fun b => toPoly (blockBE b.val)) ⦄ := by
+  obtain ⟨y, hy, hyp⟩ := by16_loop_spec H hH t ht (groups.val.map fun g => g.val.flatMap (·.val)) (blockBE xi.val)
+    (fun c hc => by
+      obtain ⟨g, -, rfl⟩ := List.mem_map.1 hc
+      rw [length_flatMapN]
+      simp)
+  have flat : ((groups.val.map fun g => g.val.flatMap (·.val)).flatMap padBlocks).map toPoly =
+      (groups.val.flatMap (·.val)).map fun b => toPoly (blockBE b.val) := by
+    simp only [List.flatMap_map, padBlocks_flat, List.map_flatMap, List.map_map, Function.comp_def]
+  rw [flat] at hyp
+  rw [blockBE] at hy
+  have run : low.x86_64.ghash.GhashTableAvx512.by16 t xi groups = ok (storeBytes (reverseBytesQuad32 y)) := by
+    unfold low.x86_64.ghash.GhashTableAvx512.by16
+    rw [low.x86_64.ghash.BYTESWAP, bind_ok, broadcast512_eq, bind_ok, shuffle_byteswap, bind_ok, hy, bind_ok,
+      shuffle_byteswap, bind_ok]
+  rw [run, WP.spec_ok, blockBE_store, reverseBytesQuad32_involutive]
+  exact hyp
+
+/-- The AVX-512 table hashes groups of 16 blocks by 512-bit vectors, and the
+blocks left over by its last 8 powers. -/
+theorem avx512_hashes {H : P} (hH : Small H) {t : low.x86_64.ghash.GhashTableAvx512} (ht : Avx512Powers H t)
+    (htc : TableFor H t.vaes.lowPowers) : Hashes H (.Avx512 t) := by
+  rintro ⟨table, c⟩ blocks e small
+  obtain rfl : table = _ := e
+  simp only [low.x86_64.ghash.Ghash.add_blocks]
+  apply WP.spec_bind (as_chunks_spec 16#usize (by decide) blocks)
+  rintro ⟨groups, rest⟩ ⟨whole, left⟩
+  have first : (if decide (groups.length = 0) = true then ok c else
+      low.x86_64.ghash.GhashTableAvx512.by16 t c groups) ⦃ r => toPoly (blockBE r.val) =
+        ghashPoly H (toPoly (blockBE c.val)) ((groups.val.flatMap (·.val)).map fun b => toPoly (blockBE b.val)) ⦄ := by
+    by_cases empty : groups.val = []
+    · rw [ite_eq_left (by simp [Slice.length, empty]), WP.spec_ok, empty, List.flatMap_nil, List.map_nil,
+        ghashPoly_nil]
+    · rw [ite_eq_right (by simpa [Slice.length] using empty)]
+      exact by16_spec H hH t ht c groups
+  simp only [core.slice.Slice.is_empty, bind_ok]
+  apply WP.spec_bind first
+  intro a ha
+  simp only [low_powers_eq, bind_ok]
+  apply WP.spec_bind (clmul_ghash_spec hH htc a rest (by
+    have : (16#usize).val = 16 := rfl
+    rw [left, this]
+    omega))
+  intro r hr
+  refine (WP.spec_ok _).2 ⟨rfl, ?_⟩
+  rw [ha, ← ghashPoly_append, ← List.map_append, whole] at hr
+  exact hr
 
 /-! ## `_mul_tail` -/
 

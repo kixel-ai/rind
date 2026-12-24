@@ -119,23 +119,21 @@ vg_aes_gcm_items() {
         '    pub(crate) fn open(' 'unsafe fn prepare(' 'unsafe fn seal_call(' 'unsafe fn open_call('
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
+ghash_items() {
+    items rind/src/low/x86_64/ghash.rs 'fn store_vector(' 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' \
+        'pub(crate) fn _mul_tail(' 'const TERNARY_XOR:' 'const BYTESWAP:' 'const GF128_POLY_LO:'
+    items rind/src/low/x86_64/ghash_ssse3_x86_64.rs '    pub(crate) fn ghash('
+}
+check_quote X86_64/GhashModel ghash_items
 aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    pub(super) fn add_tail(' \
-        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn add_by(' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
-        'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn composed<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
         'const BYTESWAP:' 'const BYTESWAP_EPI64:'
-    items rind/src/low/x86_64/ghash.rs 'fn store_vector(' 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' 'pub(crate) fn _mul_tail(' \
-        'const TERNARY_XOR:' 'const GF128_POLY_LO:'
     items rind/src/low/x86_64/aes.rs 'pub(super) fn load_stored(' 'fn broadcast_block(' '    pub(crate) fn round_keys_512(&self)' 'impl RoundKeys512 {'
     items rind/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_4:' \
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
     items rind/src/low/x86_64/aes_gcm_vaes.rs '    pub(crate) fn cipher<const ENC' \
         'unsafe fn update_enc_avx2(' 'unsafe fn update_dec_avx2(' \
         'unsafe fn update_enc_avx512(' 'unsafe fn update_dec_avx512(' 'struct State(' 'fn add_to_counter('
-    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn xi(' '    pub(crate) fn set_xi('
-    items rind/src/low/x86_64/ghash_ssse3_x86_64.rs '    pub(crate) fn ghash('
 }
 check_quote X86_64/VaesInitBinding items rind/src/low/x86_64/aes_gcm_vaes.rs 'unsafe fn init_avx2(' 'unsafe fn init_avx512('
 check_quote X86_64/AesGcmModel aes_gcm_items
