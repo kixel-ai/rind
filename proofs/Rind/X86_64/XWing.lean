@@ -38,7 +38,7 @@ namespace rind.x86_64
 
 namespace XWing
 
-open MlKemCoding (toVec)
+open MlKemCoding (returned toVec)
 open MlKemCbd (shake256_congr toVec_toList)
 
 variable {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
@@ -200,10 +200,10 @@ theorem copy_head {n : Usize} (d : Slice U8) (a : Std.Array U8 n) (e : Usize) (h
           (core.slice.index.SliceIndexRangeToUsizeSlice U8)) a { «end» := e }
         let r ← core.slice.Slice.copy_from_slice core.marker.CopyU8 d t
         f r) = f s := by
-  obtain ⟨t, ht, hv, hl⟩ := WP.spec_imp_exists
+  obtain ⟨t, ht, hv, hl⟩ := returned
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := e } a.to_slice
       (by simpa [Slice.length, Std.Array.val_to_slice] using he))
-  obtain ⟨r, hr, rfl⟩ := WP.spec_imp_exists
+  obtain ⟨r, hr, rfl⟩ := returned
     (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 d t (by rw [hd, hl]))
   refine ⟨r, by simpa [Std.Array.val_to_slice] using hv, fun f => ?_⟩
   rw [Std.Array.index_SliceIndexRangeToUsizeSlice, ht, bind_ok, hr, bind_ok]
@@ -216,14 +216,17 @@ theorem copy_tail {n : Usize} (d : Slice U8) (a : Std.Array U8 n) (b : Usize) (h
           (core.slice.index.SliceIndexRangeFromUsizeSlice U8)) a { start := b }
         let r ← core.slice.Slice.copy_from_slice core.marker.CopyU8 d t
         f r) = f s := by
-  obtain ⟨t, ht, hv, hl⟩ := WP.spec_imp_exists
+  obtain ⟨t, ht, hv, hl⟩ := returned
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := b } a.to_slice
       (by simpa [Slice.length, Std.Array.val_to_slice] using hb))
-  obtain ⟨r, hr, rfl⟩ := WP.spec_imp_exists
+  obtain ⟨r, hr, rfl⟩ := returned
     (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 d t
       (by rw [hd, hl]; simp [Slice.length, Std.Array.val_to_slice]))
   refine ⟨r, by simpa [Std.Array.val_to_slice] using hv, fun f => ?_⟩
   rw [Std.Array.index_SliceIndexRangeFromUsizeSlice, ht, bind_ok, hr, bind_ok]
+
+theorem zeros_length (n : Usize) : (Std.Array.repeat n 0#u8).to_slice.length = n.val := by
+  simp [Slice.length, Std.Array.val_to_slice]
 
 /-- The array a copy of `N` of `a`'s bytes from `off` fills. -/
 theorem copied {n N : Usize} (z : Std.Array U8 N) (a : Std.Array U8 n) (s : Slice U8) (off : ℕ)
@@ -289,12 +292,12 @@ theorem from_seed_eq (h : Runs) (h3 : RunsSha3) (seed : Std.Array U8 32#usize) :
         ok { x, pk_x, mlkem }) := by
   obtain ⟨e, he⟩ := h.1
   have hR : 0 < (136#usize).val ∧ (136#usize).val ≤ 200 := by decide
-  obtain ⟨sp, enew, hsp⟩ := WP.spec_imp_exists (sponge_new_spec 136#usize (by decide) 31#u8)
-  obtain ⟨sp1, eabsorb, hsp1⟩ := WP.spec_imp_exists (sponge_absorb_spec h3 hR sp [] hsp seed.to_slice)
-  obtain ⟨a, epad, ha⟩ := WP.spec_imp_exists (padded_state_spec (by decide) sp1 _ hsp1)
-  obtain ⟨⟨ss, out⟩, esqueeze, hol, hout, -⟩ := WP.spec_imp_exists
+  obtain ⟨sp, enew, hsp⟩ := returned (sponge_new_spec 136#usize (by decide) 31#u8)
+  obtain ⟨sp1, eabsorb, hsp1⟩ := returned (sponge_absorb_spec h3 hR sp [] hsp seed.to_slice)
+  obtain ⟨a, epad, ha⟩ := returned (padded_state_spec (by decide) sp1 _ hsp1)
+  obtain ⟨⟨ss, out⟩, esqueeze, hol, hout, -⟩ := returned
     (squeeze_spec h3 hR { s := a } (Std.Array.repeat 96#usize 0#u8).to_slice)
-  have hl : out.length = 96 := by rw [Slice.length, hol]; simp [Slice.length, Std.Array.val_to_slice]
+  have hl : out.length = 96 := by simpa [Slice.length, Std.Array.val_to_slice] using hol
   have hex : arr (Std.Array.from_slice (Std.Array.repeat 96#usize 0#u8) out) = expanded (arr seed) := by
     apply vec_eq
     have hs := shake256_eq (bv seed.val) 96
@@ -305,11 +308,9 @@ theorem from_seed_eq (h : Runs) (h3 : RunsSha3) (seed : Std.Array U8 32#usize) :
     simp [Slice.length, Std.Array.val_to_slice]
     rfl
   obtain ⟨s, hs, copy_s⟩ := copy_head (Std.Array.repeat 64#usize 0#u8).to_slice
-    (Std.Array.from_slice (Std.Array.repeat 96#usize 0#u8) out) 64#usize (by decide)
-    (by simp [Slice.length, Std.Array.val_to_slice])
+    (Std.Array.from_slice (Std.Array.repeat 96#usize 0#u8) out) 64#usize (by decide) (zeros_length _)
   obtain ⟨x, hx, copy_x⟩ := copy_tail (Std.Array.repeat 32#usize 0#u8).to_slice
-    (Std.Array.from_slice (Std.Array.repeat 96#usize 0#u8) out) 64#usize (by decide)
-    (by simp [Slice.length, Std.Array.val_to_slice])
+    (Std.Array.from_slice (Std.Array.repeat 96#usize 0#u8) out) 64#usize (by decide) (zeros_length _)
   refine ⟨Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) s,
     Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) x, ?_, ?_, ?_⟩
   · rw [← hex]
@@ -320,7 +321,7 @@ theorem from_seed_eq (h : Runs) (h3 : RunsSha3) (seed : Std.Array U8 32#usize) :
     rfl
   · unfold mid.xwing.DecapKey.from_seed mid.sha3.Sponge.finish
     simp only [he, enew, eabsorb, epad, mid.sha3.SqueezingSponge.new, esqueeze, lift, bind_ok,
-      Std.Array.to_slice_mut, copy_s, copy_x]
+      Std.Array.to_slice_mut, uncurry_apply_pair, copy_s, copy_x]
 
 /-- `from_seed` is the draft's `expandDecapsulationKey`, given ML-KEM-768's
 key generation from the seed's first 64 expanded bytes. -/
@@ -377,7 +378,7 @@ theorem generate_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
   have hout : out.length = 32 := getrandom.fill_length hfill
   obtain ⟨e, he⟩ := h.1
   unfold mid.xwing.DecapKey.generate mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
-  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, hfill]
+  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, hfill]
   rcases r with u | err
   · run_try
     simp only [low.ct.secret_slice, bind_ok, Aeneas.Std.Array.from_slice_self]
@@ -400,7 +401,7 @@ theorem generate_div (h : Runs) (h3 : RunsSha3)
     mid.xwing.DecapKey.generate ⦃ _ => False ⦄div := by
   obtain ⟨e, he⟩ := h.1
   unfold mid.xwing.DecapKey.generate mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
-  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, hfill]
+  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, hfill]
   run_try
   simp only [low.ct.secret_slice, bind_ok, Aeneas.Std.Array.from_slice_self]
   have harr : arr (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out) = toVec 32 out.val hout := by
@@ -436,14 +437,14 @@ theorem encapsulation_key_spec (h : Runs) (Xb : ℕ → ℕ) (DkHolds : MlDecapK
   obtain ⟨hdk, -, hpk⟩ := hk
   step with hp.1 _ _ _ hdk as ⟨ek, hek⟩
   step with Std.Array.index_mut_SliceIndexRangeToUsizeSlice (Std.Array.repeat 1216#usize 0#u8) { «end» := 1184#usize }
-    (by decide) as ⟨s0, back0, -, hs0, hback0⟩
+    (by decide) as ⟨s0, back0, _, hs0, hback0⟩
   step with hp.2 _ _ hek as ⟨b, hb⟩
   rw [show core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) b () =
     ok b.to_slice from rfl, bind_ok]
   step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s0 b.to_slice
     (by rw [hs0]; simp [Slice.length, Std.Array.val_to_slice]) as ⟨s1, hs1⟩
   step with Std.Array.index_mut_SliceIndexRangeFromUsizeSlice (back0 s1) { start := 1184#usize }
-    (by decide) as ⟨s2, back2, -, hs2, hback2⟩
+    (by decide) as ⟨s2, back2, _, hs2, hback2⟩
   simp only [lift, bind_ok]
   step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s2 key.pk_x.to_slice
     (by rw [hs2]; simp [Slice.length, Std.Array.val_to_slice]) as ⟨s3, hs3⟩
@@ -452,8 +453,8 @@ theorem encapsulation_key_spec (h : Runs) (Xb : ℕ → ℕ) (DkHolds : MlDecapK
   have hbytes : arr (back2 s3) = E.pkM ‖ E.pkX := by
     apply vec_eq
     rw [arr_toList, hback2, hback0, hs1, hs3, Std.Array.val_to_slice, Std.Array.val_to_slice,
-      show (1184#usize).val = 1184 from rfl, two_copies _ _ _ 1184 (by simp) (by simp), bv_append, append_toList, ← hb,
-      ← hpk, arr_toList, arr_toList]
+      two_copies _ _ _ 1184 b.length_eq (by rw [Std.Array.length_eq, Std.Array.length_eq]; rfl), bv_append,
+      append_toList, ← hb, ← hpk, arr_toList, arr_toList]
   refine ⟨hbytes, ?_, ?_⟩
   · rw [hpk, slice_append_right]
   · rw [slice_append_left]
@@ -485,22 +486,21 @@ theorem from_bytes_spec (h : Runs) (EkHolds : MlEncapKey → 𝔹 1184 → Prop)
   obtain ⟨e, he⟩ := runs_public h
   unfold mid.xwing.EncapKey.from_bytes
   simp only [he, bind_ok, mid.xwing.MLKEM_KEY_LEN]
-  obtain ⟨r, hr, hv⟩ := WP.spec_imp_exists
+  obtain ⟨r, hr, hv⟩ := returned
     (core.array.TryFromArrayCopySlice.try_from.step 1216#usize core.marker.CopyU8 input)
   rw [hr, bind_ok]
   rcases r with a | _
   · obtain ⟨ha, hal⟩ := hv
     have hl : input.length = 1216 := by rw [Slice.length, ← ha]; exact hal
-    obtain ⟨m, hm, copy_m⟩ := copy_head (Std.Array.repeat 1184#usize 0#u8).to_slice a 1184#usize (by decide)
-      (by simp [Slice.length, Std.Array.val_to_slice])
+    obtain ⟨m, hm, copy_m⟩ := copy_head (Std.Array.repeat 1184#usize 0#u8).to_slice a 1184#usize (by decide) (zeros_length _)
     obtain ⟨x, hx, copy_x⟩ := copy_tail (Std.Array.repeat 32#usize 0#u8).to_slice a 1184#usize (by decide)
-      (by simp [Slice.length, Std.Array.val_to_slice])
-    have hml : m.length = 1184 := by simp [Slice.length, hm]
+      (by rw [zeros_length]; decide)
+    have hml : m.length = 1184 := by rw [Slice.length, hm, List.length_take, a.length_eq]; rfl
     run_try
-    simp only [hl, ↓reduceDIte, lift, bind_ok, Std.Array.to_slice_mut, copy_m, copy_x]
-    have hb : arr a = toVec 1216 input.val hl := by apply vec_eq; rw [arr_toList, ha, toVec_toList]
+    simp only [hl, ↓reduceDIte, lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, copy_m, copy_x]
+    have hb : arr a = toVec 1216 input.val hl := by apply vec_eq; rw [arr_toList, ha]; exact (toVec_toList _ _ _).symm
     have hf := hfb hl (Std.Array.from_slice (Std.Array.repeat 1184#usize 0#u8) m)
-      (by rw [Std.Array.from_slice_val _ _ hml, hm, ha])
+      (by rw [Std.Array.from_slice_val _ _ hml, hm, ha]; rfl)
     unfold FromBytesHolds at hf
     rw [copied _ a _ 0 (by decide) (by simpa using hm), hb] at hf
     step with hf as ⟨r, hr⟩
@@ -510,11 +510,10 @@ theorem from_bytes_spec (h : Runs) (EkHolds : MlEncapKey → 𝔹 1184 → Prop)
       rw [copied _ a _ 1184 (by decide) (by rw [hx, List.take_of_length_le (by simp)]; rfl), hb]
       rfl
     · run_try
-      simpa using hr
+      exact (WP.spec_ok _).2 hr
   · have hl : ¬ input.length = 1216 := hv
     run_try
-    simp [hl, mid.xwing.EncapKey.from_bytes.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorKeyFormatError.call_once,
-      high.kem.from_key_format]
+    simp [hl, mid.xwing.EncapKey.from_bytes.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorKeyFormatError.call_once]
 
 /-- `EncapKey::from_bytes` diverges without failing on a 1,216-byte input when
 ML-KEM-768's `from_bytes` on its first 1,184 bytes does. -/
@@ -525,16 +524,15 @@ theorem from_bytes_div (h : Runs) (input : Slice U8) (hl : input.length = 1216)
   obtain ⟨e, he⟩ := runs_public h
   unfold mid.xwing.EncapKey.from_bytes
   simp only [he, bind_ok, mid.xwing.MLKEM_KEY_LEN]
-  obtain ⟨a, hr, ha⟩ := WP.spec_imp_exists (try_from_copy_ok 1216#usize core.marker.CopyU8 input hl)
+  obtain ⟨a, hr, ha⟩ := returned (try_from_copy_ok 1216#usize core.marker.CopyU8 input hl)
   obtain ⟨a, rfl, ha⟩ := ha
-  obtain ⟨m, hm, copy_m⟩ := copy_head (Std.Array.repeat 1184#usize 0#u8).to_slice a 1184#usize (by decide)
-    (by simp [Slice.length, Std.Array.val_to_slice])
-  have hml : m.length = 1184 := by simp [Slice.length, hm]
+  obtain ⟨m, hm, copy_m⟩ := copy_head (Std.Array.repeat 1184#usize 0#u8).to_slice a 1184#usize (by decide) (zeros_length _)
+  have hml : m.length = 1184 := by rw [Slice.length, hm, List.length_take, a.length_eq]; rfl
   rw [hr, bind_ok]
   run_try
-  simp only [lift, bind_ok, Std.Array.to_slice_mut, copy_m]
+  simp only [lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, copy_m]
   exact WP.dspec_bind (hdiv (Std.Array.from_slice (Std.Array.repeat 1184#usize 0#u8) m)
-    (by rw [Std.Array.from_slice_val _ _ hml, hm, ha])) (fun _ h => h.elim)
+    (by rw [Std.Array.from_slice_val _ _ hml, hm, ha]; rfl)) (fun _ h => h.elim)
 
 /-- `Ciphertext::from_slice` refuses all but 1,120 bytes, and keeps those. -/
 theorem ciphertext_from_slice_spec (s : Slice U8) :
@@ -573,11 +571,9 @@ theorem encaps_internal_spec (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi :
       (arr (n := 32#usize) r.1, arr r.2.bytes) = encapsulateChecked (cpuX25519 o) (cpuX25519Base o) pk (arr eseed) ⦄ := by
   obtain ⟨-, hpkx, hekm⟩ := hek
   unfold mid.xwing.EncapKey.encaps_internal
-  obtain ⟨m, hm, copy_m⟩ := copy_head (Std.Array.repeat 32#usize 0#u8).to_slice eseed 32#usize (by decide)
-    (by simp [Slice.length, Std.Array.val_to_slice])
-  obtain ⟨xs, hxs, copy_x⟩ := copy_tail (Std.Array.repeat 32#usize 0#u8).to_slice eseed 32#usize (by decide)
-    (by simp [Slice.length, Std.Array.val_to_slice])
-  simp only [lift, bind_ok, Std.Array.to_slice_mut, copy_m, copy_x, mid.xwing.MLKEM_CIPHERTEXT_LEN,
+  obtain ⟨m, hm, copy_m⟩ := copy_head (Std.Array.repeat 32#usize 0#u8).to_slice eseed 32#usize (by decide) (zeros_length _)
+  obtain ⟨xs, hxs, copy_x⟩ := copy_tail (Std.Array.repeat 32#usize 0#u8).to_slice eseed 32#usize (by decide) (zeros_length _)
+  simp only [lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, copy_m, copy_x, mid.xwing.MLKEM_CIPHERTEXT_LEN,
     mid.mlkem.SharedSecret.Insts.CoreConvertAsRefArrayU832.as_ref]
   step with private_from_array_spec h _ as ⟨x, hx⟩
   step with public_key_spec h hb x as ⟨cpk, hcpk⟩
@@ -590,15 +586,15 @@ theorem encaps_internal_spec (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi :
     copied _ _ _ 32 (by decide) (by rw [hxs, List.take_of_length_le (by simp)]; rfl)
   step with hen _ hm ek.mlkem hekm as ⟨ssm, ctm, hr1, hr2⟩
   step with Std.Array.index_mut_SliceIndexRangeToUsizeSlice (Std.Array.repeat 1120#usize 0#u8) { «end» := 1088#usize }
-    (by decide) as ⟨s0, back0, -, hs0, hback0⟩
+    (by decide) as ⟨s0, back0, _, hs0, hback0⟩
   step with hr2 as ⟨s, hs⟩
   have hl : s.length = 1088 := by
     have := congrArg List.length hs
     rw [bv_length, Vector.length_toList] at this
     exact this
-  step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s0 s (by rw [hs0, hl]; rfl) as ⟨s1, hs1⟩
+  step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s0 s (by rw [hs0, hl]) as ⟨s1, hs1⟩
   step with Std.Array.index_mut_SliceIndexRangeFromUsizeSlice (back0 s1) { start := 1088#usize }
-    (by decide) as ⟨s2, back2, -, hs2, hback2⟩
+    (by decide) as ⟨s2, back2, _, hs2, hback2⟩
   step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s2 ctx.to_slice
     (by rw [hs2]; simp [Slice.length, Std.Array.val_to_slice]) as ⟨s3, hs3⟩
   step with combiner_spec h3 ssm ssx ctx ek.pk_x as ⟨ss, hss⟩
@@ -615,8 +611,8 @@ theorem encaps_internal_spec (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi :
     rw [hss, hr1, hssx', hctx', hpkx]
   · apply vec_eq
     simp only [arr_toList, hback2, hback0, hs1, hs3, Std.Array.val_to_slice]
-    rw [show (1088#usize).val = 1088 from rfl, two_copies _ _ _ 1088 hl (by simp), bv_append, hs, append_toList,
-      ← hctx', arr_toList]
+    rw [two_copies _ _ _ 1088 hl (by rw [Std.Array.length_eq, Std.Array.length_eq]; rfl), bv_append, hs,
+      append_toList, ← hctx', arr_toList]
 
 /-- The draft's `EncapsulateDerand` of a key that passed the encapsulation key
 check is `encapsulateChecked`. -/
@@ -642,7 +638,7 @@ theorem encaps_spec (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi : CurveIfm
   have hout : out.length = 64 := getrandom.fill_length hfill
   obtain ⟨e, he⟩ := h.1
   unfold mid.xwing.EncapKey.encaps mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
-  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, hfill]
+  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, hfill]
   rcases r with _ | err
   · run_try
     have harr : arr (Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out) = toVec 64 out.val hout := by
@@ -683,11 +679,11 @@ theorem decaps_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfmaLadder o)
   obtain ⟨hdk, hx, hpk⟩ := hk
   obtain ⟨xs, hxs, copy_x⟩ := copy_tail (Std.Array.repeat 32#usize 0#u8).to_slice c.bytes 1088#usize (by decide)
     (by simp [Slice.length, Std.Array.val_to_slice])
-  obtain ⟨cm, ecm, hcm, hcml⟩ := WP.spec_imp_exists
+  obtain ⟨cm, ecm, hcm, hcml⟩ := returned
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 1088#usize } c.bytes.to_slice
       (by simp [Slice.length, Std.Array.val_to_slice]))
   unfold mid.xwing.DecapKey.decaps mid.xwing.Ciphertext.mlkem
-  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, mid.xwing.MLKEM_CIPHERTEXT_LEN, copy_x,
+  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, mid.xwing.MLKEM_CIPHERTEXT_LEN, copy_x,
     Std.Array.index_SliceIndexRangeToUsizeSlice, ecm,
     mid.mlkem.SharedSecret.Insts.CoreConvertAsRefArrayU832.as_ref]
   step with hc _ hcml as ⟨oc, ct, hoc, hct⟩
@@ -756,9 +752,8 @@ theorem xwing_public_key (h : Runs) (Xb : ℕ → ℕ) (DkHolds : MlDecapKey →
     (EkHolds : MlEncapKey → 𝔹 1184 → Prop) (hp : PublicHolds DkHolds EkHolds) (key : mid.xwing.DecapKey)
     (sk : 𝔹 32) (hk : Expands Xb DkHolds key sk) :
     inst.public_key () key ⦃ r => r.2 = key ∧ EncapsAs EkHolds r.1 (publicKey Xb sk) ⦄ := by
-  change (do let ek ← mid.xwing.DecapKey.encapsulation_key key; ok (ek, key)) ⦃ _ => _ ⦄
-  step with encapsulation_key_spec h Xb DkHolds EkHolds hp key sk hk as ⟨ek, hek⟩
-  exact ⟨rfl, hek⟩
+  exact WP.spec_bind (encapsulation_key_spec h Xb DkHolds EkHolds hp key sk hk)
+    fun ek hek => (WP.spec_ok _).2 ⟨rfl, hek⟩
 
 /-- `XWing::encapsulation_key_bytes`: the 1,216 bytes the key holds. -/
 theorem xwing_encapsulation_key_bytes (EkHolds : MlEncapKey → 𝔹 1184 → Prop) (ek : mid.xwing.EncapKey)
@@ -930,7 +925,8 @@ theorem to_seed_api (h : Runs) (held : low.entry.Entry.assert_secret_held = ok (
   obtain ⟨e, he⟩ := h.1
   have hc : inst.midmlkemFixedArraySelf_SeedU8Inst.corecloneCloneInst.clone seed = ok seed :=
     mid.mlkem.array_clone _ _ _ (fun _ => rfl) seed
-  simp [high.kem.DecapsulationKey.to_seed, hk.seed_held, hk.seed_bytes, he, held, hc]
+  unfold high.kem.DecapsulationKey.to_seed
+  rw [hk.seed_held, hk.seed_bytes, ite_eq_right (by decide), he, bind_ok, held, bind_ok, hc, bind_ok]
 
 /-- The public-key accessor returns the cached key's draft bytes. -/
 theorem public_key_api (Xb : ℕ → ℕ)
@@ -982,14 +978,15 @@ theorem encapsulate_api_div (h : Runs) (hb : CurveIfma o) (hi : CurveIfmaLadder 
     WP.dspec_bind this (fun _ hf => hf.elim)
   change mid.xwing.EncapKey.encaps ek.key ⦃ _ => False ⦄div
   obtain ⟨e, he⟩ := h.1
-  unfold mid.xwing.EncapKey.encaps
-  rw [he, bind_ok]
-  step with Std.Array.to_slice_mut_spec (Std.Array.repeat 64#usize 0#u8) as ⟨sl, back, hsl, hback⟩
-  have hs : sl = (Std.Array.repeat 64#usize 0#u8).to_slice := by
-    rw [Slice.eq_iff, hsl, Std.Array.val_to_slice]
-  unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
-  rw [hs, hfill, bind_ok]
-  simp only [core.result.Result.map_err, mid.xwing.EncapKey.encaps_internal]
+  unfold mid.xwing.EncapKey.encaps mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  simp only [he, lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, hfill]
+  run_try
+  unfold mid.xwing.EncapKey.encaps_internal
+  obtain ⟨m, _, copy_m⟩ := copy_head (Std.Array.repeat 32#usize 0#u8).to_slice
+    (Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out) 32#usize (by decide) (zeros_length _)
+  obtain ⟨xs, _, copy_x⟩ := copy_tail (Std.Array.repeat 32#usize 0#u8).to_slice
+    (Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out) 32#usize (by decide) (zeros_length _)
+  simp only [lift, bind_ok, Std.Array.to_slice_mut, uncurry_apply_pair, copy_m, copy_x]
   step with private_from_array_spec h _ as ⟨x, _⟩
   step with public_key_spec h hb x as ⟨cpk, _⟩
   step with as_bytes_spec h cpk as ⟨_, _⟩
@@ -1027,8 +1024,7 @@ theorem ciphertext_new (s : Slice U8) : high.kem.Ciphertext.new inst s ⦃ r =>
   · simp only [hl, ↓reduceIte] at hr ⊢
     obtain ⟨c, rfl, hc⟩ := hr
     run_try
-    simp only [high.kem.Ciphertext.constructor, P.Insts.CoreOpsFunctionFnOnceTupleClause0_CiphertextCiphertext.call_once,
-      bind_ok]
+    simp only [high.kem.Ciphertext.constructor, P.Insts.CoreOpsFunctionFnOnceTupleClause0_CiphertextCiphertext.call_once]
     run_try
     exact (WP.spec_ok _).2 ⟨c, rfl, hc⟩
   · simp only [hl, ↓reduceIte] at hr ⊢

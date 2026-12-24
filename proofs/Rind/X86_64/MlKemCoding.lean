@@ -1029,7 +1029,8 @@ macro "run_try" : tactic => `(tactic| simp -proj only [core.option.Option.ok_or,
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual,
   core.result.Result.map, core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, high.kem.from_same,
-  high.kem.from_key_format, error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok, bind_tc_ok])
+  high.kem.from_key_format, error.Error.Insts.CoreConvertFromKeyFormatError.from, uncurry_apply_pair, bind_ok,
+  bind_tc_ok])
 
 /-- `<[T; L]>::from_slice` takes exactly `L` elements. -/
 theorem mid.mlkem.array_from_slice {T : Type} (L : Usize) (c : core.marker.Copy T) (d : core.fmt.Debug T)
@@ -1040,13 +1041,20 @@ theorem mid.mlkem.array_from_slice {T : Type} (L : Usize) (c : core.marker.Copy 
     let r ← core.array.TryFromArrayCopySlice.try_from L c s
     core.result.Result.ok r) = _
   unfold core.array.TryFromArrayCopySlice.try_from
-  split <;> rfl
+  split <;> rw [bind_tc_ok] <;> rfl
+
+/-- A specification's program returns. -/
+theorem MlKemCoding.returned {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ p ⦄) : ∃ x, m = ok x ∧ p x := by
+  cases m with
+  | ret x => exact ⟨x, rfl, (WP.spec_ok x).mp h⟩
+  | vis e k => exact absurd h (by simp [WP.spec_vis])
+  | div => exact absurd h (by simp [WP.spec_div])
 
 /-- `<[T; L]>::clone` copies elements that clone to themselves. -/
 theorem mid.mlkem.array_clone {T : Type} (L : Usize) (c : core.marker.Copy T) (d : core.fmt.Debug T)
     (hc : ∀ x, c.cloneInst.clone x = ok x) (a : Std.Array T L) :
     (Array.Insts.RindMidMlkemFixedArray L c d).corecloneCloneInst.clone a = ok a := by
-  obtain ⟨r, hr, rfl⟩ := WP.spec_imp_exists (core.array.CloneArray.clone_spec c.cloneInst a fun x _ => hc x)
+  obtain ⟨r, hr, rfl⟩ := MlKemCoding.returned (core.array.CloneArray.clone_spec c.cloneInst a fun x _ => hc x)
   exact hr
 
 end rind.x86_64
