@@ -48,11 +48,12 @@ theorem plain_layout {is : List Instr} {ws : List Nat} (h : is.mapM plainWord = 
     simp
 
 /-- A block of plain instructions has no relocation for a call's statics to
-name. -/
+name. A pattern in the `fun` would add a declaration of this module to every
+call's type, and to what its reader must check. -/
 theorem plain_loads {is : List Instr} {statics : List (String × List (BitVec 8))}
     (ok : (is.mapM plainWord).any (·.length < 2 ^ 28)) :
-    (inlineObject (.block is)).emitted.any (fun (ws, rs) => ws.length < 2 ^ 28 &&
-      rs.all fun r => r.addend < 2 ^ 28 && statics.any (·.1 == r.sym)) = true := by
+    (inlineObject (.block is)).emitted.any (fun o => o.1.length < 2 ^ 28 &&
+      o.2.all fun r => r.addend < 2 ^ 28 && statics.any (·.1 == r.sym)) = true := by
   cases h : is.mapM plainWord with
   | none => simp [h] at ok
   | some ws => simpa [inlineObject, plain_layout h, h] using ok
