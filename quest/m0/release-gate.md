@@ -1,11 +1,11 @@
-# [L] Gate stable with release-checks.yml and publish from it every 6 hours
+# [L] Gate stable with release-checks.yml and publish from it daily
 
 ## Goal
 
 rind releases from `stable`, as `kixel-ai/quest`'s [shared contract](https://github.com/kixel-ai/quest/blob/main/quest/m0/ci/release-check-target.md) and its [rind pilot](https://github.com/kixel-ai/quest/blob/main/quest/m0/ci/spike-stable-release-plz.md) describe:
 
 - **Gate**: every promotion and backport passes `release-checks.yml`, reported as `release-gate`, on `stable`'s queue candidate before it lands. Promotions add no version bumps beyond any set by hand on `main`, are merged by hand, and land as two-parent merge commits.
-- **Publish**: every 6 hours, or on dispatch, stock `release-plz` bumps versions directly on `stable` and publishes, breaking bumps included, with no Release PR.
+- **Publish**: once a day, or on dispatch, stock `release-plz` bumps versions directly on `stable` and publishes, breaking bumps included, with no Release PR.
 - **Back-sync**: a `quest-sync/stable-to-main -> main` merge-commit PR carries the published versions and changelogs back.
 - **Evidence kept**: nothing publishes without its strict proofs, a minor `rind` release still needs a fresh benchmark report, and every published crate keeps its provenance attestation.
 
@@ -24,7 +24,7 @@ Decided 2026-12-23 (maintainer, answering [kixel-ai/quest#2198](https://github.c
 
 Decided 2026-12-04 (maintainer, recorded in the [shared contract](https://github.com/kixel-ai/quest/blob/main/quest/m0/ci/release-check-target.md) by [kixel-ai/quest#1376](https://github.com/kixel-ai/quest/pull/1376)), replacing this quest's Release PR, bump-only fast path and App-recorded checks:
 
-- ✅ Publish from `stable` every 6 hours plus dispatch.
+- ✅ Publish from `stable` on a schedule plus dispatch. Amended 2026-12-23 (maintainer): ✅ once a day at most (rejected: every 6 hours).
 - ✅ Push every bump, breaking ones included, directly to `stable` through the release App's bypass. The manual promotion merge already chose it.
 - ✅ The Promotion PR previews each crate's next version with breaking bumps marked.
 
@@ -45,7 +45,7 @@ The plan:
   - It fails while a crate it would publish has no version on crates.io, since trusted publishing cannot create one.
   - A backport fails `cargo-semver-checks` on any breaking change.
 - **Landing**: Quest's queue already lands both sync PRs as two-parent merges ([kixel-ai/quest#2343](https://github.com/kixel-ai/quest/pull/2343)), so this needs no landing route of its own. The new watcher treats `release-gate` as [candidate-only](https://github.com/kixel-ai/quest/blob/main/docs/merge-queue.md#the-watchers-own-queue).
-- **Scheduled publish**: a 6-hour schedule on `main`, with one run timed ahead of the daily batch so its promotion refresh sees the new release (an open promotion is stale from any later publish until the next batch), dispatches `release.yml` on `stable`, waits, and takes its conclusion. `release.yml` keeps its name and `publish` environment, which crates.io trusts, and that environment deploys only from `stable`. One run at a time, it:
+- **Scheduled publish**: a daily schedule on `main`, timed ahead of the daily batch so its promotion refresh sees the new release (a publish dispatched later leaves an open promotion stale until the next batch), dispatches `release.yml` on `stable`, waits, and takes its conclusion. `release.yml` keeps its name and `publish` environment, which crates.io trusts, and that environment deploys only from `stable`. One run at a time, it:
   1. Finishes an earlier run's own bump commit whose versions crates.io or the tags lack, from that commit. A version set by hand on `main` is not one: it was set by an ungated commit, so it goes through the steps below from `stable`'s tip.
   2. Runs `release-plz update` with full dependency updates off, on warm `mbx`. Refuses the bump if it changes anything but versions, workspace lockfile entries and changelogs, fails `sh/adapter-versions.sh`, or does not `cargo package` with every bumped crate verified together ([package-preflight](/quest/m4/release-checks/package-preflight.md) hardens this).
   3. Requires a successful `release-gate` from GitHub Actions on the bump's exact parent. This replaces `sh/release-proved.sh` as the proof gate, since the bump skips the queue.

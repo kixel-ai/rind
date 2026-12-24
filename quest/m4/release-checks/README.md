@@ -2,7 +2,7 @@
 
 ## Goal
 
-Nothing rind publishes ships until `release-checks.yml` passes on it: `main -> stable` promotions and backports on `stable`'s merge queue, and the 6-hourly publish from `stable`, whose bump commit adds only versions and changelogs to a commit that passed ([release-gate](/quest/m0/release-gate.md)). They are guarded by package preflight and adapter-version checks, with i686 Android running natively. The release checks are rind's nightly suites less interop and the weekly and signal-only ones; moving legs onto self-hosted/native hardware for the ~20-minute aim is tracked in [release-checks-speed](/quest/m4/release-checks-speed.md), [release-aarch32-pi](/quest/m4/release-aarch32-pi.md), and [release-s390x-ibm](/quest/m4/release-s390x-ibm.md).
+Nothing rind publishes ships until `release-checks.yml` passes on it: `main -> stable` promotions and backports on `stable`'s merge queue, and the daily publish from `stable`, whose bump commit adds only versions and changelogs to a commit that passed ([release-gate](/quest/m0/release-gate.md)). They are guarded by package preflight and adapter-version checks, with i686 Android running natively. The release checks are rind's nightly suites less interop and the weekly and signal-only ones; moving legs onto self-hosted/native hardware for the ~20-minute aim is tracked in [release-checks-speed](/quest/m4/release-checks-speed.md), [release-aarch32-pi](/quest/m4/release-aarch32-pi.md), and [release-s390x-ibm](/quest/m4/release-s390x-ibm.md).
 
 Once every child here lands, this epic closes and adds a post-cutover follow-up quest to measure the release checks' wall time across the first three live release candidates.
 
