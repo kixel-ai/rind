@@ -7,8 +7,9 @@ usage: admin/aarch64-words [--write] LISTING
 LISTING is what `admin/prove` read from the release objects: each routine's
 words and relocations, and the statics it names. This writes them as the `Code`
 that `Rind.Aarch64.Machine` runs, one Lean file per family, and fails unless
-the committed files are the same. No instruction model takes part. `--others`
-prints what to list besides the programs that `rind-asm` does.
+the committed files are the same and their folder holds nothing else. No
+instruction model takes part. `--others` prints what to list besides the
+programs that `rind-asm` does.
 """
 from pathlib import Path
 import struct
@@ -150,6 +151,13 @@ end rind.aarch64.release
 """
 
 
+def strays(folder):
+    """What `folder` holds, at any depth, that no family writes. A link counts, whatever it points to."""
+    return sorted(str(path.relative_to(folder)) for path in folder.rglob("*")
+                  if path.is_symlink() or not path.is_dir()
+                  and path not in {folder / f"{family}.lean" for family in FAMILIES})
+
+
 def main():
     if sys.argv[1:] == ["--others"]:
         for name, statics in OTHERS.items():
@@ -161,8 +169,8 @@ def main():
     if len(args) != 1:
         sys.exit(__doc__.strip())
     routines = listing(Path(args[0]))
-    if stray := {path.stem for path in FOLDER.glob("*.lean")} - FAMILIES.keys():
-        fail(f"no family writes {sorted(stray)}")
+    if stray := strays(FOLDER):
+        fail(f"no family writes {', '.join(stray)} in {FOLDER.relative_to(ROOT)}")
     for family in FAMILIES:
         path, text = FOLDER / f"{family}.lean", render(family, routines)
         if write:
