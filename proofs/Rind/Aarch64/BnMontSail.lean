@@ -32,11 +32,11 @@ theorem Loaded.same (h : Loaded im p) {l t t' v v'}
     (pc : a.pc = location p s l) (pc' : b.pc = location p s' l) :
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated v x ∧ RindRelated v' y ∧
       x.pc = v.vg.gpr .x30 ∧ y.pc = v'.vg.gpr .x30 ∧
-      x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.x 18 = a.x 18 := by
+      Logged a x data ∧ Logged b y data := by
   induction left generalizing s' t' v' a b with
   | stop =>
     cases right
-    exact ⟨[], [], a, b, .nil _, .nil _, rel, rel', pc, pc', by simp, by simp, rfl⟩
+    exact ⟨[], [], a, b, .nil _, .nil _, rel, rel', pc, pc', ⟨by simp, rfl⟩, ⟨by simp, rfl⟩⟩
   | @step l s u v t edge rest dst body next _ ih =>
     cases right with
     | step body' next' tail =>
@@ -44,18 +44,17 @@ theorem Loaded.same (h : Loaded im p) {l t t' v v'}
       simp only [checked, Bool.and_eq_true, decide_eq_true_eq] at ok
       have placed := h.words ok.1.2
       obtain ⟨_, unique, run⟩ := placed.run (supported ok.1.1)
-      obtain ⟨_, _, path, rb, sb, pb, ⟨_, obs, log, keep⟩, _⟩ := run rel sym pc body
-      obtain ⟨_, _, path', rb', sb', pb', ⟨_, obs', log', -⟩, _⟩ := run rel' sym' pc' body'
+      obtain ⟨_, _, path, rb, sb, pb, ⟨_, obs, log⟩, _⟩ := run rel sym pc body
+      obtain ⟨_, _, path', rb', sb', pb', ⟨_, obs', log'⟩, _⟩ := run rel' sym' pc' body'
       rw [List.append_assoc, List.append_assoc] at eq
       obtain ⟨rfl, rfl, suffix⟩ := unique obs obs' eq
       obtain ⟨rfl, restEq⟩ := sameExit next next' suffix
-      obtain ⟨_, jump, rc, cp, cl, kc⟩ := h.exitStep ok.2 rb pb next
-      obtain ⟨_, jump', rc', cp', cl', -⟩ := h.exitStep ok.2 rb' pb' next'
-      obtain ⟨_, _, _, _, end1, end2, rx, ry, px, py, lx, ly, kx⟩ :=
+      obtain ⟨_, jump, rc, cp, cl⟩ := h.exitStep ok.2 rb pb next
+      obtain ⟨_, jump', rc', cp', cl'⟩ := h.exitStep ok.2 rb' pb' next'
+      obtain ⟨_, _, _, _, end1, end2, rx, ry, px, py, lx, ly⟩ :=
         ih tail restEq rc rc' sb sb' cp cp'
       exact ⟨_, _, _, _, .seq path (.seq jump end1), .seq path' (.seq jump' end2), rx, ry, px, py,
-        by rw [lx, cl, log, List.append_assoc], by rw [ly, cl', log', List.append_assoc],
-        kx.trans (kc.trans keep)⟩
+        log.trans (cl.trans lx), log'.trans (cl'.trans ly)⟩
 
 open rind.aarch64.bn
 
@@ -73,10 +72,10 @@ theorem contract {Pre : State → Prop} {Post : State → State → Prop}
   obtain ⟨_, _, run, post⟩ := correct s pre
   obtain ⟨_, _, run', post'⟩ := correct s' pre'
   have direct : Loaded im.direct a.pc := ⟨loaded.plain, loaded.address⟩
-  obtain ⟨_, _, _, _, left, right, rx, _, px, py, tx, ty, kept⟩ :=
+  obtain ⟨_, _, _, _, left, right, rx, _, px, py, tx, ty⟩ :=
     direct.same run run' (ct _ _ _ _ _ _ pre pre' pub run run') rel rel' sym sym' rfl pc
-  exact ⟨_, _, _, _, _, left.run, right.run, rx, post, kept,
+  exact ⟨_, _, _, _, _, left.run, right.run, rx, post, tx.x18,
     px.trans ((lr _ _ post).trans (rel.gpr .x30).symm),
-    py.trans ((lr _ _ post').trans (rel'.gpr .x30).symm), tx, ty⟩
+    py.trans ((lr _ _ post').trans (rel'.gpr .x30).symm), tx.trace, ty.trace⟩
 
 end ArmPilot.Routine.Mont

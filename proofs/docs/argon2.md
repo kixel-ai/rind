@@ -57,8 +57,8 @@ including the row and column loops, stack frame and saved registers.
 with public pointers and output mode. The byte checks cover both ELF
 and Mach-O. `Argon2Sail.lean` lifts both programs to Arm's Sail model from
 their loaded words, with the same result, frame and trace claims. Dispatch
-crosses `aapcs64_call.argon2`, which reads those Sail runs, through one Rust
-wrapper for each program and output mode. The ArmPilot
+crosses `aapcs64_call.argon2`, which runs the release build's words on that
+model, through one Rust wrapper for each program and output mode. The ArmPilot
 slice, the lift and the block specification remain unaudited.
 
 The AVX2 and NEON translations also extract each target's kernel

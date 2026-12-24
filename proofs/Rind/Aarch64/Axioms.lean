@@ -258,7 +258,7 @@ RSA's Montgomery products rest on `Rind.Aarch64.RsaMont`'s Lean proof of the
 joined `bn_mul_mont` dispatch on Arm's Sail model, whose assembly call uses the
 `aapcs64_call.rsamont` ABI rule. `admin/apple-bytes` checks that Apple's build
 holds the same bytes. The 4x path's `x + 32` and `m + 32` need every Rust
-allocation to end below `2^64`, which the call's `limit` says. RSA
+allocation to end below `2^64`, which the rule's `Entry` says. RSA
 verification in `Rind.Aarch64.Rsa` also rests on the
 generated axiom restating s2n-bignum's HOL Light proof of
 `bignum_negmodinv`, and RSA public key loading on pyca/verified-garbage's

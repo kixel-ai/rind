@@ -55,13 +55,13 @@ inductive VaesCbcLinked : {α : Type} → abi.Call I α → Prop where
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
-axiom sysv_x86_64_call.affine {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom sysv_x86_64_call.affine {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     AffineLinked c → abi.Sound c
-axiom sysv_x86_64_call.chacha20 {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom sysv_x86_64_call.chacha20 {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     ChaCha20Linked c → abi.Sound c
-axiom sysv_x86_64_call.chacha20poly1305 {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom sysv_x86_64_call.chacha20poly1305 {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     ChaCha20Poly1305Linked c → abi.Sound c
-axiom sysv_x86_64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom sysv_x86_64_call.rsamont {σ ω α Code run} {c : abi.Invocation σ ω α Code run} :
     RsaMontLinked c → abi.Sound c
 
 axiom sysv_x86_64_call.vgchacha20 {α} {c : abi.Call VG.X86_64.isa α} :
