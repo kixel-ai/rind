@@ -2,6 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.P256Agreement
 public import Rind.X86_64.P384Agreement
+public import Rind.X86_64.P521Agreement
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -20,12 +21,17 @@ abbrev p256k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey :=
   ⟨⟨scalarOne 4#usize⟩, ()⟩
 abbrev p384k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey :=
   ⟨⟨scalarOne 6#usize⟩, ()⟩
+abbrev p521k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey :=
+  ⟨⟨scalarOne 9#usize⟩, ()⟩
 
 abbrev pk256 : high.agreement.PublicKey :=
   ⟨high.agreement.ECDH_P256, Array.from (encode 32 p256G ++ List.replicate 68 0#u8) (by decide), 65#usize⟩
 
 abbrev pk384 : high.agreement.PublicKey :=
   ⟨high.agreement.ECDH_P384, Array.from (encode 48 p384G ++ List.replicate 36 0#u8) (by decide), 97#usize⟩
+
+abbrev pk521 : high.agreement.PublicKey :=
+  ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
 
 private theorem pk256Holds : p256Key 1 ⟨.P256 p256k, pk256⟩ := by
   refine ⟨p256k, rfl, by decide, ?_⟩
@@ -63,5 +69,14 @@ theorem p384One : ∃ k, p384Key 1 k := ⟨_, pk384Holds⟩
 theorem p384Public : hypotheses_of% p384_public_key := by
   obtain ⟨k, hk⟩ := p384One
   exact ⟨k, 1, hk, trivial⟩
+
+theorem p521Public : hypotheses_of% p521_public_key := by
+  refine ⟨⟨.P521 p521k, pk521⟩, 1, ⟨p521k, rfl, by decide, ?_⟩, trivial⟩
+  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+  step as ⟨out, hout⟩
+  rw [hout]
+  refine ⟨by decide, by decide, ?_⟩
+  rw [show p521Pow p521G 1 = p521G from rfl]
+  decide
 
 end rind.x86_64.witness
