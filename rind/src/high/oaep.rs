@@ -28,7 +28,15 @@ pub struct OaepAlgorithm {
     max_message_len: fn(usize) -> usize,
 }
 
-#[derive(Clone, Copy, Debug)]
+impl PartialEq for OaepAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.hash == other.hash
+    }
+}
+
+impl Eq for OaepAlgorithm {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OaepHash {
     Sha1,
     Sha256,
@@ -295,6 +303,11 @@ mod tests {
         include_bytes!("rsa/rsa2056.pkcs8.der"),
         include_bytes!("rsa/rsa4096.pkcs8.der"),
     ];
+
+    #[test]
+    fn algorithms_are_distinct() {
+        crate::test::assert_distinct(&ALGORITHMS);
+    }
 
     fn hash_len(algorithm: &OaepAlgorithm) -> usize {
         match algorithm.hash {
