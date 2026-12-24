@@ -13,10 +13,10 @@ variable {R : Type} {args : List (R × Arg)} {g h : R → Addr} {m : Mem} {p x :
 
 /-! ## A place for every argument -/
 
-private theorem refs_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refs args g = refs args h :=
+theorem refs_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refs args g = refs args h :=
   List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _ | _ | _⟩ <;> simp [e _ ha]
 
-private theorem refMuts_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refMuts args g = refMuts args h :=
+theorem refMuts_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refMuts args g = refMuts args h :=
   List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _ | _ | _⟩ <;> simp [e _ ha]
 
 theorem byte_mem {n i : Nat} (hi : i < n) : (⟨p, n⟩ : Region).Contains (p + BitVec.ofNat 64 i) 1 := by
@@ -47,13 +47,12 @@ private theorem within {o n : Nat} (fit : o + n ≤ 2 ^ 64)
   omega
 
 /-- Arguments in distinct registers, with memory that holds them in order from `o` on. -/
-private structure Placed (args : List (R × Arg)) (o : Nat) (g : R → Addr) (m : Mem) : Prop where
+structure Placed (args : List (R × Arg)) (o : Nat) (g : R → Addr) (m : Mem) : Prop where
   holds : ∀ a ∈ args, a.2.At m (g a.1)
   apart : (refMuts args g).Pairwise Region.Disjoint
   shared : ∀ r ∈ refs args g, ∀ w ∈ refMuts args g, r.Disjoint w
   above : ∀ r ∈ refs args g ++ refMuts args g, ∀ x, r.Contains x 1 → o ≤ x.toNat
-  whole : ∀ r ∈ refs args g ++ refMuts args g, r.base.toNat + r.len ≤ 2 ^ 64
-  near : ∀ l r, args = l ++ r → ∀ t ∈ refs l g ++ refMuts l g, t.base.toNat ≤ o + (l.map (·.2.room)).sum
+  near : ∀ l r, args = l ++ r → ∀ t ∈ refs l g ++ refMuts l g, t.base.toNat + t.len ≤ o + (l.map (·.2.room)).sum
 
 /-- `a` in `r` is a buffer of `n` bytes, shared or not. -/
 private def Buffer (r : R) (a : Arg) (n : Nat) : Prop :=
@@ -106,7 +105,7 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     fun t ht x hx => by have := old.above t ht x hx; omega
   have base : R.base.toNat ≤ p := by simpa [R] using Nat.mod_le p (2 ^ 64)
   have near : ∀ l t, (r, a) :: rest = l ++ t → ∀ w ∈ refs l g' ++ refMuts l g',
-      w.base.toNat ≤ o + (l.map (·.2.room)).sum := by
+      w.base.toNat + w.len ≤ o + (l.map (·.2.room)).sum := by
     intro l t e w hw
     cases l with
     | nil => simp [refs, refMuts] at hw
@@ -122,13 +121,8 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
       rw [List.map_cons, List.sum_cons]
       change _ ≤ o + (a.room + _)
       rcases this with rfl | hw
-      · omega
+      · exact (Nat.add_le_add_right base _).trans (show p + bytes.length ≤ _ by omega)
       · have := old.near l t rfl w hw; omega
-  have whole : ∀ t ∈ R :: refs rest g ++ refMuts rest g, t.base.toNat + t.len ≤ 2 ^ 64 := by
-    intro t ht
-    rcases List.mem_cons.mp ht with rfl | ht
-    · exact (Nat.add_le_add_right base _).trans fit
-    · exact old.whole t ht
   have mine : ∀ t, t ∈ refs ((r, a) :: rest) g' ++ refMuts ((r, a) :: rest) g' →
       t ∈ R :: refs rest g ++ refMuts rest g := by
     intro t ht
@@ -136,7 +130,7 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     all_goals
       simp only [kind, rs, ws, here, List.mem_append, List.mem_cons] at ht
       simpa only [List.cons_append, List.mem_append, List.mem_cons, or_assoc, or_left_comm] using ht
-  refine ⟨g', m', args', ?_, ?_, fun t ht => ?_, fun t ht => whole t (mine t ht), near⟩
+  refine ⟨g', m', args', ?_, ?_, fun t ht => ?_, near⟩
   · rcases kind with kind | kind <;> simp only [kind, ws, here]
     · exact old.apart
     · exact List.pairwise_cons.mpr ⟨fun t ht => far t (List.mem_append_right _ ht), old.apart⟩
@@ -151,10 +145,10 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     · exact low
     · exact above t ht
 
-private theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), (args.map (·.1)).Nodup →
+theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), (args.map (·.1)).Nodup →
     o + (args.map (·.2.room)).sum ≤ 2 ^ 64 → ∃ g m, Placed args o g m
   | [], _, _, _ => ⟨fun _ => 0, fun _ => 0, by simp, .nil, by simp [refs], by simp [refs, refMuts],
-      by simp [refs, refMuts], fun l r e => by simp [(List.append_eq_nil_iff.mp e.symm).1, refs, refMuts]⟩
+      fun l r e => by simp [(List.append_eq_nil_iff.mp e.symm).1, refs, refMuts]⟩
   | (r, a) :: rest, o, distinct, fit => by
     rw [List.map_cons, List.nodup_cons] at distinct
     obtain ⟨fresh, distinct⟩ := distinct
@@ -181,8 +175,7 @@ private theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), 
         (kind _ _).1.trans (refs_congr same)
       have ws : refMuts ((r, a) :: rest) (Function.update g r value) = refMuts rest g :=
         (kind _ _).2.trans (refMuts_congr same)
-      refine ⟨Function.update g r value, m, ?_, ws ▸ old.apart, rs ▸ ws ▸ old.shared, rs ▸ ws ▸ old.above,
-        rs ▸ ws ▸ old.whole, ?_⟩
+      refine ⟨Function.update g r value, m, ?_, ws ▸ old.apart, rs ▸ ws ▸ old.shared, rs ▸ ws ▸ old.above, ?_⟩
       · intro b hb
         rcases List.mem_cons.mp hb with rfl | hb
         · rw [show Function.update g r value r = value from Function.update_self ..]
@@ -210,6 +203,16 @@ private theorem place [DecidableEq R] : ∀ (args : List (R × Arg)) (o : Nat), 
       exact buffer (List.replicate size 0) al (by simp [Arg.room]) (fun _ _ h => h.2)
         (.inr fun _ _ => ⟨rfl, by simp [refMuts]⟩)
 
+theorem refs_map {S : Type} (f : R → S) (g : S → Addr) (l : List (R × Arg)) :
+    refs (l.map (Prod.map f id)) g = refs l (g ∘ f) := by
+  rw [refs, List.filterMap_map]
+  exact List.filterMap_congr fun a _ => by rcases a with ⟨r, _ | _ | _ | _ | _⟩ <;> rfl
+
+theorem refMuts_map {S : Type} (f : R → S) (g : S → Addr) (l : List (R × Arg)) :
+    refMuts (l.map (Prod.map f id)) g = refMuts l (g ∘ f) := by
+  rw [refMuts, List.filterMap_map]
+  exact List.filterMap_congr fun a _ => by rcases a with ⟨r, _ | _ | _ | _ | _⟩ <;> rfl
+
 variable {α : Type} [Layout α] (d : Operands R α)
 
 variable {d} in
@@ -235,7 +238,9 @@ theorem Operands.passed_near [DecidableEq R] : ∃ g m, d.Passed g (BitVec.ofNat
     have := placed.above w hw x hx'
     omega
   refine ⟨g, m, ⟨placed.holds, List.pairwise_cons.mpr
-    ⟨fun w hw => low w (List.mem_append_right _ hw), placed.apart⟩, fun r hr w hw => ?_⟩, placed.whole, placed.near⟩
+    ⟨fun w hw => low w (List.mem_append_right _ hw), placed.apart⟩, fun r hr w hw => ?_⟩,
+    fun r hr => (placed.near _ [] (List.append_nil _).symm r hr).trans d.fits.2, fun l r e t ht =>
+      (Nat.le_add_right ..).trans (placed.near l r e t ht)⟩
   rcases List.mem_cons.mp hw with rfl | hw
   · exact (low r (List.mem_append_left _ hr)).symm
   · exact placed.shared r hr w hw
@@ -336,6 +341,13 @@ theorem part_held {β : Type} [Inhabited β] {f : β → List (BitVec 8)} {k n :
   · intro j h1 h2
     simp only [memoryBytes, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop,
       BitVec.add_assoc, ← BitVec.ofNat_add]
+
+/-- Memory that holds two lists holds the second after the first. -/
+theorem rest_held {a b : Nat} {xs ys : List (BitVec 8)} (h : memoryBytes m p (a + b) = xs ++ ys) (len : xs.length = a) :
+    memoryBytes m (p + BitVec.ofNat 64 a) b = ys := by
+  rw [memoryBytes, List.range_add, List.map_append, List.map_map] at h
+  rw [← (List.append_inj h (by simp [len])).2]
+  simp only [memoryBytes, Function.comp_def, BitVec.add_assoc, BitVec.ofNat_add]
 
 theorem flatMap_le {β : Type} {w : Nat} (f : β → BitVec w) (xs : List β) :
     xs.flatMap (fun x => (f x).toLEBytes) = le (xs.map f) := by rw [le, List.flatMap_map]

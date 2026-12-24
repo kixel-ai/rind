@@ -224,7 +224,7 @@ unsafe fn power5_call(z: &mut [u64], table: &[Row], m: &[u64], n0: u64, i: u64) 
     // SAFETY: The caller checked the three buffer lengths and word count.
     unsafe {
         asm_call!(unsafe extern "sysv64" bn_power5(
-            z, z, table.as_ptr().cast(), m.as_ptr(), &n0, m.len() as i32, (i % 32) as i32,
+            z, z, table.as_ptr(), m.as_ptr(), &n0, m.len(), i % 32,
         ))
     }
 }
@@ -235,13 +235,13 @@ unsafe fn powerx5_call(
     m: &[u64],
     n0: u64,
     i: u64,
-    _: HaveBmi1Bmi2Adx,
+    _token: HaveBmi1Bmi2Adx,
 ) {
     let z = z.as_mut_ptr();
     // SAFETY: The same buffers as power5_call, with BMI1, BMI2 and ADX.
     unsafe {
         asm_call!(unsafe extern "sysv64" bn_powerx5(
-            z, z, table.as_ptr().cast(), m.as_ptr(), &n0, m.len() as i32, (i % 32) as i32,
+            z, z, table.as_ptr(), m.as_ptr(), &n0, m.len(), i % 32,
         ))
     }
 }
@@ -260,11 +260,11 @@ static INC: Inc = Inc(include!("aws_lc/x86_64-mont5.inc.rs"));
 unsafe extern "sysv64" fn bn_power5(
     rp: *mut u64,
     ap: *const u64,
-    table: *const u64,
+    table: *const Row,
     np: *const u64,
     n0: *const u64,
-    num: i32,
-    power: i32,
+    num: usize,
+    power: u64,
 ) {
     // aws-lc's alignment and CFI frame, as `bn_powerx5`'s.
     #[cfg(not(target_vendor = "apple"))]
@@ -355,11 +355,11 @@ unsafe extern "sysv64" fn bn_post4x_internal() {
 unsafe extern "sysv64" fn bn_powerx5(
     rp: *mut u64,
     ap: *const u64,
-    table: *const u64,
+    table: *const Row,
     np: *const u64,
     n0: *const u64,
-    num: i32,
-    power: i32,
+    num: usize,
+    power: u64,
 ) {
     // aws-lc's alignment and CFI frame, as `bn_sqrx8x_mont`'s in `mont`.
     #[cfg(not(target_vendor = "apple"))]

@@ -191,9 +191,11 @@ elab "registered_sail_block% " path:str : term => do
 /-- The statics registered beside that program, which `admin/prove lean` compares with those the built
 function names. Only this entry's reach a calling rule, not the whole registry. -/
 elab "registered_statics% " path:str : term => do
-  for entry in ← elems (mkConst ``Rind.AArch64.proven) do
-    let fields ← app (← withTransparency .default <| whnf entry) ``Rind.AArch64.Proven.mk 3
-    if ← same fields[0]! (mkStrLit path.getString) then return fields[2]!
+  for (registry, ctor, arity, statics) in [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, 2),
+      (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 5, 3)] do
+    for entry in ← elems (mkConst registry) do
+      let fields ← app (← withTransparency .default <| whnf entry) ctor arity
+      if ← same fields[0]! (mkStrLit path.getString) then return fields[statics]!
   throwError "no byte-checked program registered for {path.getString}"
 
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do
