@@ -204,7 +204,7 @@ theorem nohw_call_spec (hy : y.length = m.length) (hk : 2 ≤ m.length) :
   obtain ⟨wr, lo, sp, out, np, ip, mv, low, inv⟩ := h.ready e k
   obtain ⟨xp, xv⟩ := h.input e k (r := .rsi) (x := x) (by simp) hx
   obtain ⟨yp, yv⟩ := h.input e k (r := .rdx) (x := y) (by simp) hy
-  obtain ⟨t, u, run, p⟩ := montNohw.bn_mul_mont_nohw_correct.1 s ⟨by omega, by omega, wr, xp.rd, yp.rd, np.rd, ip.rd, lo,
+  obtain ⟨t, u, run, p⟩ := montNohw.bn_mul_mont_nohw_correct.1 s ⟨by omega, by omega, ⟨8, wr⟩, xp.rd, yp.rd, np.rd, ip.rd, lo,
     sp.le, xp.off, yp.off, np.off, ip.off, out, np.sep, by rw [low, inv]; exact hn, by rw [xv, mv]; exact lt⟩
   refine ⟨t, u, _, k, run, p.mem, p.abi, fun r hr => ?_⟩
   have res := And.intro p.lt p.mont

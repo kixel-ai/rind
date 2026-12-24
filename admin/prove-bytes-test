@@ -552,6 +552,31 @@ class CallDescTests(unittest.TestCase):
             ('            out("r9") _,\n', "", "clobbers := [.r11, .rax, .rcx]"),
         ])
 
+        check("ghash.rs", "hashBlocks", refused=[
+            ("xi: &mut [u8; 16], powers: &[[u8; 16]; 8]", "xi: &[u8; 16], powers: &[[u8; 16]; 8]"),
+            ('in("rsi") powers.as_ptr()', 'in("rsi") xi.as_ptr()'),
+            # A slice's length goes with its address.
+            ("inout(\"rcx\") blocks.len() => _,", "inout(\"rcx\") powers.len() => _,"),
+            ("inout(\"rcx\") blocks.len() => _,", "inout(\"rcx\") blocks.len() * 16 => _,"),
+            ("inout(\"rcx\") blocks.len() => _,", 'out("rcx") _,'),
+            ('            out("xmm9") _,\n', ""),
+            ("options(nostack)", "options(nostack, preserves_flags)"),
+        ], changed=[
+            ('inout("rdx") blocks.as_ptr() => _,\n            inout("rcx") blocks.len() => _,',
+             'inout("rcx") blocks.as_ptr() => _,\n            inout("rdx") blocks.len() => _,',
+             "(.rdx, .imm (BitVec.ofNat 64 blocks.length))"),
+            ('            out("r9") _,\n', "", "clobbers := [.r8, .rax, .rcx, .rdx]"),
+        ])
+
+        check("ghash.rs", "keyPowers", refused=[
+            ("fn key_powers(powers: &mut [[u8; 16]; 8])", "fn key_powers(powers: &[[u8; 16]; 8])"),
+            ('in("rdi") powers.as_mut_ptr()', 'in("rdi") powers.as_ptr()'),
+        ], changed=[
+            ("fn key_powers(powers: &mut [[u8; 16]; 8])", "fn key_powers(powers: &mut [[u8; 8]; 16])",
+             "(powers : Std.Array (Std.Array U8 8#usize) 16#usize)"),
+            ('in("rdi") powers.as_mut_ptr(),', 'in("rsi") powers.as_mut_ptr(),', "(.rsi, .refMut (bytes powers))"),
+        ])
+
         check("cpu.rs", "compare16", refused=[
             ("b: &[u8; 16]) -> usize", "b: &[u8; 16]) -> u64"),
             ("a: &[u8; 16], b: &[u8; 16]) -> usize", "a: &[u8; 32], b: &[u8; 32]) -> usize"),

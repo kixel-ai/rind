@@ -4,6 +4,8 @@ public import Rind.X86_64.P521KeyCheck
 public import Rind.X86_64.P521KeyLoad
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.Sha512
+import all Rind.ReuseCache
+import all Rind.ReuseCache.TypesExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
@@ -27,11 +29,33 @@ namespace rind.x86_64
 
 open P521
 
+/-- The one invariant of the cache in a P-521 signing key: X9.62's
+uncompressed encoding of the key's scalar times G, in the first 133 bytes. -/
+@[no_expose] def KeepsPublicKey521 (key : P521SigningKey) : Prop :=
+  rind.reuseCache.Owns key.public_key fun ep =>
+    ep.len.val = 133 ∧ p521PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 133)
+
+/-- `ReuseCache::new` gives a new key it. -/
+theorem KeepsPublicKey521.new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+    high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c ∧
+    ∀ key : P521SigningKey, key.public_key = c → KeepsPublicKey521 key :=
+  have ⟨c, hc, h⟩ := rind.reuseCache.new_exists high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault _
+    (by simp [high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default]; rfl)
+  ⟨c, hc, by rintro _ rfl; exact h _⟩
+
+/-- Every read of the kept public key gives it, if the read's build does. -/
+theorem KeepsPublicKey521.get_or_build_now {F : Type} {key : P521SigningKey} (h : KeepsPublicKey521 key)
+    {C : core.marker.Copy high.ecdsa.EncodedPoint} {D : core.default.Default high.ecdsa.EncodedPoint}
+    (B : core.ops.function.FnOnce F Unit high.ecdsa.EncodedPoint) (build : F)
+    (hbuild : B.call_once build () ⦃ ep =>
+      ep.len.val = 133 ∧ p521PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 133) ⦄) :
+    low.generic.reuse_cache.ReuseCache.get_or_build_now C D B key.public_key build ⦃ ep =>
+      ep.len.val = 133 ∧ p521PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 133) ⦄ :=
+  rind.reuseCache.get_or_build_now_spec B key.public_key build _ h hbuild
+
 /-- A P-521 signing key whose private scalar is `d`, in [1, n). -/
 def SigningKeyOf521 (key : P521SigningKey) (d : Nat) : Prop :=
-  scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n521 ∧
-    rind.reuseCache.Owns key.public_key
-      (fun ep => ep.len.val = 133 ∧ p521PublicKey d (ep.bytes.val.take 133))
+  scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n521 ∧ KeepsPublicKey521 key
 
 namespace P521
 
@@ -83,9 +107,9 @@ theorem signing_new_spec (k : mid.p521.StaticPrivateKey)
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n521) :
     high.ecdsa.SigningKey.new P521C k ⦃ key => SigningKeyOf521 key (scNat k.scalar) ⦄ := by
   unfold high.ecdsa.SigningKey.new
-  obtain ⟨c, hcn, hco⟩ := encoded_point_cache_new
+  obtain ⟨c, hcn, hco⟩ := KeepsPublicKey521.new
   simp only [hcn, bind_ok, WP.spec_ok]
-  exact ⟨rfl, hk0, hk, hco _⟩
+  exact ⟨rfl, hk0, hk, hco _ rfl⟩
 
 /-- A signing key's public key: X9.62's uncompressed encoding of its scalar
 times G, in the first 133 bytes, built on the first read and kept. -/
@@ -94,9 +118,10 @@ theorem public_key_bytes_spec (h : Runs) (key : P521SigningKey) (d : Nat)
     high.ecdsa.SigningKey.public_key_uncompressed P521C key ⦃ ep =>
       ep.len.val = 133 ∧ p521PublicKey d (ep.bytes.val.take 133) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  exact rind.reuseCache.get_or_build_now_spec
+  obtain rfl := hs.1
+  exact hs.2.2.2.get_or_build_now
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P521C)
-    key.public_key key _ hs.2.2.2 (point_build_spec h key d hs)
+    key (point_build_spec h key _ hs)
 
 theorem signing_generate_spec (h : Runs) (hfill : getrandom.Returns 66#usize) :
     high.ecdsa.SigningKey.generate P521C ⦃ r =>

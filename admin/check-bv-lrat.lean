@@ -1,4 +1,5 @@
 import Lean
+import Lean.Meta.Tactic.BVDecide.Reflect.Basic
 import Std.Tactic.BVDecide
 
 /-!
@@ -12,25 +13,36 @@ which checks each pair with cake_lpr.
   It fails on any axiom whose name or statement mentions `bv_decide`'s checker
   but is not exactly a certificate axiom, so none goes unchecked.
 - `--extract=<dir> <module>` imports the module and, for its `n`th certificate
-  axiom `verifyBVExpr exprDef certDef = true`, evaluates `exprDef` and
-  `certDef` with the compiled code `bv_decide` itself ran, and writes
-  `<dir>/<n>.cnf`, the CNF `verifyBVExpr` checks the certificate against, as
-  DIMACS; `<dir>/<n>.lrat`, the certificate as textual LRAT, which cake_lpr
-  reads; and `<dir>/<n>.name`, the axiom's name.
+  axiom `verifyBVExpr exprDef certDef = true`, reads both definitions as the
+  kernel has them, checks that Lean's own checker accepts the pair, as the axiom
+  says, and writes `<dir>/<n>.cnf`, the CNF `verifyBVExpr` checks the
+  certificate against, as DIMACS; `<dir>/<n>.lrat`, the certificate as textual
+  LRAT, which cake_lpr reads; and `<dir>/<n>.name`, the axiom's name.
 
 Soundness boundary. Lean proves in its kernel that `verifyBVExpr bv cert =
 true` makes `bv` unsatisfiable (`unsat_of_verifyBVExpr_eq_true`), through the
 verified bit-blaster and Tseitin encoding, if the CNF `cnfOf bv` below is
 unsatisfiable. cake_lpr checks that last fact, so Lean's compiled LRAT checker
-drops out of what a proof's meaning trusts. What stays trusted is this file's
-compiled evaluation of `exprDef`, `certDef` and `cnfOf`, which must compute
-what the kernel's definitions do, and Lean's DIMACS printer, `CNF.dimacs`.
-The axiom's literal claim, that Lean's compiled checker returns `true`, also
-stays an assumption about Lean's compiler; a proof that used it otherwise than
-through `unsat_of_verifyBVExpr_eq_true` would rest on it.
+drops out of what a proof's meaning trusts.
+
+No code of the module runs. It need not match the definitions: a metaprogram can
+attach another definition's, leaving nothing `admin/olean-audit.lean` looks for,
+or code that forges this file's output. So the certificate is read off its
+string literal, and the formula's term is compiled again over Lean's own library
+alone, which refuses one that names anything else. The kernel must then find
+`exprDef` equal to the value that gave, quoted as plain data, which refuses one
+that rests on an `opaque` constant such as `System.Platform.numBits`, whose value
+on this host the kernel does not know.
+
+What stays trusted is the toolchain's own compiled code: `cnfOf`, which must
+compute what the kernel's definition does, the quoting (`ToExpr`), and the DIMACS
+printer, `CNF.dimacs`. The axiom's literal claim, that Lean's checker returns
+`true`, is only as good as its compiled code, which runs here again; a proof that
+used the axiom otherwise than through `unsat_of_verifyBVExpr_eq_true` would rest
+on it.
 -/
 
-open Lean Std.Sat Std.Tactic.BVDecide
+open Lean Std.Sat Std.Tactic.BVDecide Lean.Meta.Tactic.BVDecide
 
 /-! Every name below that Lean's `bv_decide` defines comes from Lean v4.36.0,
 which `proofs/lean-toolchain` pins. The `rfl` theorem fails this file's build
@@ -105,10 +117,29 @@ def certificates (module : Name) (constants : Array (Name × ConstantInfo)) :
         throw <| IO.userError s!"check-bv-lrat: {n} in {module} is not a bv_decide certificate axiom"
   return found
 
-unsafe def evalDef (α) (env : Environment) (n : Name) : IO α :=
-  match env.evalConst α {} n (checkMeta := false) with
-  | .ok v => pure v
-  | .error e => throw <| IO.userError s!"check-bv-lrat: cannot evaluate {n}: {e}"
+/-- The definition `n` that `ax` names, as `env`'s kernel has it. -/
+def definition (env : Environment) (ax n : Name) : IO Expr := do
+  let some (.defnInfo d) := env.find? n
+    | throw <| IO.userError s!"check-bv-lrat: {ax} names {n}, which is no definition"
+  return d.value
+
+/-- The formula `n` that `ax` names, which the kernel confirms. `lean` holds
+Lean's own library and nothing else. -/
+unsafe def formula (lean env : Environment) (ax n : Name) : IO BVLogicalExpr := do
+  -- A numeral can go through an instance of Mathlib's.
+  let value := (← definition env ax n).replace fun e =>
+    if e.isAppOfArity ``OfNat.ofNat 3 && e.appFn!.appFn!.appArg!.isConstOf ``Nat && !e.hasLooseBVars then
+      (Kernel.whnf env {} e).toOption
+    else none
+  let compile : CoreM BVLogicalExpr := do
+    addAndCompile <| .defnDecl {
+      name := `formula, levelParams := [], type := mkConst ``BVLogicalExpr, value, hints := .abbrev, safety := .safe }
+    evalConst BVLogicalExpr `formula
+  let bv ← try Prod.fst <$> compile.toIO { fileName := "", fileMap := default } { env := lean }
+    catch e => throw <| IO.userError s!"check-bv-lrat: cannot compile {n} of {ax} over Lean's own library: {e}"
+  unless Kernel.isDefEqGuarded env {} (mkConst n) (toExpr bv) do
+    throw <| IO.userError s!"check-bv-lrat: the kernel does not confirm the value {n} of {ax} compiles to"
+  return bv
 
 unsafe def extract (dir : System.FilePath) (module : Name) : IO Unit := do
   let certs ← certificates module (← readModule module)
@@ -116,22 +147,24 @@ unsafe def extract (dir : System.FilePath) (module : Name) : IO Unit := do
     throw <| IO.userError s!"check-bv-lrat: {module} declares no bv_decide certificate"
   -- `loadExts` needs it, and each import turns it off again.
   enableInitializersExecution
-  let env ← importModules #[{ module, importAll := true }] {} (loadExts := true)
+  let lean ← importModules #[{ module := `Std.Tactic.BVDecide }] {} (loadExts := true)
+  -- Without `loadExts`, none of the module's initializers or extensions runs.
+  let env ← importModules #[{ module, importAll := true }] {} (loadExts := false)
   IO.FS.createDirAll dir
   for (ax, expr, cert) in certs, i in [0:certs.size] do
-    let some (.defnInfo _) := env.find? expr
-      | throw <| IO.userError s!"check-bv-lrat: {ax} names {expr}, which is no definition"
-    let some (.defnInfo _) := env.find? cert
-      | throw <| IO.userError s!"check-bv-lrat: {ax} names {cert}, which is no definition"
-    let bv ← evalDef BVLogicalExpr env expr
+    let bv ← formula lean env ax expr
+    -- `bv_decide` stores the certificate as textual LRAT, even where the
+    -- solver wrote binary, and cake_lpr reads that text as it is.
+    let .lit (.strVal lrat) ← definition env ax cert
+      | throw <| IO.userError s!"check-bv-lrat: the certificate {cert} of {ax} is no string literal"
+    unless Reflect.verifyBVExpr bv lrat do
+      throw <| IO.userError s!"check-bv-lrat: Lean's checker rejects the certificate of {ax}"
     -- The printer `bv_decide` gives its SAT solver the CNF with. It keeps the
     -- clauses in order, so the `n`th, from 1, has the LRAT clause ID `n` that
     -- Lean's checker gives it, and prints variable `v` as `v + 1`, which that
     -- checker undoes in the certificate, since DIMACS has no variable 0.
     IO.FS.writeFile (dir / s!"{i}.cnf") (cnfOf bv).dimacs
-    -- `bv_decide` stores the certificate as textual LRAT, even where the
-    -- solver wrote binary, and cake_lpr reads that text as it is.
-    IO.FS.writeFile (dir / s!"{i}.lrat") (← evalDef String env cert)
+    IO.FS.writeFile (dir / s!"{i}.lrat") lrat
     IO.FS.writeFile (dir / s!"{i}.name") ax.toString
 
 unsafe def main (args : List String) : IO UInt32 := do

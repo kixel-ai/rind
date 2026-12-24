@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.GhashClmul
+public import Rind.SymCrypt.Clmul
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
@@ -135,6 +136,26 @@ theorem clmul512_eq (IMM8 : Std.I32) :
         (lane64 (g j) (if IMM8.bv.getLsbD 4 then 1 else 0))) := by
   simp only [core.core_arch.x86.vpclmulqdq._mm512_clmulepi64_epi128]
   exact congrArg ok (ofLanes128_ext _ _ fun j hj => by rw [lane128_ofLanes128 f j hj, lane128_ofLanes128 g j hj])
+
+/-- SymCrypt folds over Fin 64, Rind recurses on the number of partial products. -/
+theorem symcrypt_clmul (a b : BitVec 64) : Spec.AESGCM.clmul64 a b = clmul a b := by
+  have fold (n : Nat) : Fin.foldl n (fun (acc : BitVec 128) i =>
+      if b.getLsbD i.val then acc ^^^ (a.zeroExtend 128 <<< i.val) else acc) 0 = clmulAux a b n := by
+    induction n with
+    | zero => rfl
+    | succ k ih =>
+      rw [Fin.foldl_succ_last, clmulAux]
+      simp only [Fin.val_castSucc, Fin.val_last, ih]
+      by_cases h : b.getLsbD k <;> simp [h]
+  rw [clmul]
+  exact fold 64
+
+/-- Each lane of the product is SymCrypt's `clmul64`, whichever halves the immediate picks. -/
+theorem symcrypt_clmul512 (IMM8 : Std.I32) :
+    core.core_arch.x86.vpclmulqdq._mm512_clmulepi64_epi128 IMM8 (ofLanes128 f) (ofLanes128 g) =
+      ok (ofLanes128 fun j => Spec.AESGCM.clmul64 (lane64 (f j) (if IMM8.bv.getLsbD 0 then 1 else 0))
+        (lane64 (g j) (if IMM8.bv.getLsbD 4 then 1 else 0))) := by
+  simp only [clmul512_eq, symcrypt_clmul]
 
 theorem pshufb512_eq : core.core_arch.x86.avx512bw._mm512_shuffle_epi8 (ofLanes128 f) (ofLanes128 g) =
     ok (ofLanes128 fun j => pshufb (f j) (g j)) := by

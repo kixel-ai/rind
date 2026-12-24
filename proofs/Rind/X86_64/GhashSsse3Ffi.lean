@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.GhashSsse3
 public import Rind.X86_64.Abi
-public import Rind.X86_64.AesGcmClmul
+public import Rind.X86_64.GhashDispatch
 import Rind.X86_64.Asm
 public import Rind.X86_64.SysVProof
 import VerifiedGarbage.Proof.Framework.Mem
@@ -11,8 +11,8 @@ import VerifiedGarbage.Proof.Framework.Mem
 # From the SSSE3 assembly entry to GCM's hash callback
 
 The generic call rule gives the assembly's proof its entry state, the two
-statics among it, and turns the state it writes into Rust's. The empty case and
-padding are in `ssse3_hashes`.
+statics among it, and turns the state it writes into Rust's. An empty slice
+never reaches the assembly.
 -/
 
 namespace rind.x86_64.ssse3
@@ -86,23 +86,22 @@ theorem enters (hne : 0 < bs.length) {hobj : 16 * bs.length < 2 ^ 63} {s : S} (e
       rw [VG.X86_64.State.load128, ite_eq_left this]
     write := inR (by rw [writes]; exact .head _) (by simp)
     tab := fun i hi => by
-      have hi' : i < t.val.length := by simpa using hi
-      have row := block_held (part_held (k := 16) (f := abi.bytes) (fun x => by simp) table hi') rfl
+      have row := row_of table (i := i) (by simpa using hi)
+      rw [← getElem!_pos t.val i] at row
       refine ⟨?_, load tableRd (by rw [size]; omega) row⟩
       change _ % 16 = 0 at aligned
       simp only [Cursor.ptr, BitVec.toNat_add, BitVec.toNat_ofNat]
       omega
-    input := reads fun i hi => load inputRd (by rw [length]; change i < bs.val.length at hi; change _ ≤ 16 * bs.val.length; omega) (by
-      have row := block_held (part_held (k := 16) (f := abi.bytes) (fun x => by simp) input hi) rfl
-      rwa [getElem!_pos bs.val i hi] at row)
+    input := reads fun i hi => load inputRd (by rw [length]; change i < bs.val.length at hi; change _ ≤ 16 * bs.val.length; omega) (row_of input hi)
     len := by rw [count, BitVec.toNat_ofNat, List.length_map]; exact Nat.mod_eq_of_lt (by omega)
     nonempty := by simpa using List.ne_nil_of_length_pos hne
     reverse := ⟨revsAligned, (static revs revsRd rfl).trans (congrArg some (by decide +kernel))⟩
     lowMask := ⟨lowAligned, (static low lowRd rfl).trans (congrArg some (by decide +kernel))⟩ }
 
-/-- The assembly call preserves the hash interpretation of each table row. -/
-theorem callback (ht : TableFor h t) : Ssse3Call (toPoly h) t := by
-  intro xi bs hne hobj
+/-- On at least one whole block, the assembly continues GHASH. -/
+theorem callback (ht : TableFor h t) (hne : 0 < bs.length) (hobj : 16 * bs.length < 2 ^ 63) :
+    ghash_call xi t bs ⦃ r => toPoly (blockBE r.val) =
+      ghashPoly (toPoly h) (toPoly (blockBE xi.val)) (bs.val.map fun b => toPoly (blockBE b.val)) ⦄ := by
   refine sysv_x86_64_call.ghash (.ghash xi t bs hobj) _ fun s e => ?_
   obtain ⟨tr, u, run, value, hu, hash⟩ := ghash_spec (enters hne e) ht.rows
   have mem : u.vg.mem = s.vg.mem.writeW (s.vg.gpr .rdi) (reverseBytesQuad32 value) := congrArg (fun z => z.vg.mem) hu
@@ -120,16 +119,25 @@ theorem callback (ht : TableFor h t) : Ssse3Call (toPoly h) t := by
     rw [blockBE, out, reverseBytesQuad32_involutive, hash, List.map_map]
     rfl
 
-/-- The SSSE3 table hashes arbitrary bytes, including the length block. -/
-theorem hashes {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) :
-    GhashOnSlices (toPoly h) (.Ssse3 t) ∧ LengthsOf (toPoly h) (.Ssse3 t) :=
-  ssse3_hashes _ _ (callback ht)
+/-- The SSSE3 table hashes whole blocks. -/
+theorem hashes {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) : Hashes (toPoly h) (.Ssse3 t) := by
+  rintro ⟨table, c⟩ blocks e small
+  obtain rfl : table = _ := e
+  simp only [low.x86_64.ghash.Ghash.add_blocks]
+  apply WP.spec_bind (Pₘ := fun r => toPoly (blockBE r.val) =
+    ghashPoly (toPoly h) (toPoly (blockBE c.val)) (blocks.val.map fun b => toPoly (blockBE b.val)))
+  · simp only [Ssse3Table.ghash, core.slice.Slice.is_empty, bind_ok]
+    by_cases empty : blocks.val = []
+    · rw [ite_eq_left (by simp [Slice.length, empty]), WP.spec_ok]
+      simp only [empty, List.map_nil, ghashPoly_nil]
+    · rw [ite_eq_right (by simpa [Slice.length] using empty)]
+      exact callback ht (List.length_pos_of_ne_nil empty) small
+  · intro r hr
+    exact (WP.spec_ok _).2 ⟨rfl, hr⟩
 
-/-- Rust's key setup establishes both GCM hash contracts on this tier. -/
+/-- Rust's key setup establishes the hash contract on this tier. -/
 theorem new_hashes (h : Std.Array U8 16#usize) (cpu : low.x86_64.cpu.HaveSsse3) :
-    Ssse3Table.new h cpu ⦃ t =>
-      GhashOnSlices (toPoly (blockBE h.val)) (.Ssse3 t) ∧
-      LengthsOf (toPoly (blockBE h.val)) (.Ssse3 t) ⦄ := by
+    Ssse3Table.new h cpu ⦃ t => Hashes (toPoly (blockBE h.val)) (.Ssse3 t) ⦄ := by
   step with table_new_spec h cpu as ⟨t, ht⟩
   exact hashes ht
 

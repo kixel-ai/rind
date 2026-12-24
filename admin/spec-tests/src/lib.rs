@@ -70,7 +70,7 @@ const MODELS: &[&str] = &[
     "der-model",
     "pshufb",
     "vpshufb512",
-    "pclmulqdq",
+    "vpclmulqdq",
 ];
 
 /// Requests served by the executable of the portable translation. Aeneas names
@@ -83,7 +83,6 @@ const PORTABLE_MODELS: &[&str] = &[
     "hp-model",
     "ct-compare-bytes",
     "ct-compare-16",
-    "reuse-cache",
     "argon2-model",
 ];
 

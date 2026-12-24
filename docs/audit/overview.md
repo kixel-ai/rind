@@ -261,8 +261,9 @@ establishes, and what it does not:
   printer uses for the assembly check. Both the Lean and ArmPilot replays check every
   `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
-  regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
-  but its LRAT checker does not
+  regenerates from a formula the kernel confirms is the axiom's, so Lean's
+  compiled bit-blaster and CNF generator stay trusted but its LRAT checker does
+  not
   ([`bv_decide` certificates](../../proofs/docs/ledger.md#bv_decide-certificates)). A weekly
   workflow has nanoda independently check Rind roots outside the VG registration audits
   and their importers. It has con-leche also check each export that uses only
@@ -290,19 +291,18 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
+  cover all 68 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
-  They rest on `admin/drop-glue`'s own model of each instruction, but for
-  [`rind::KeyPair`'s 20 accessors, 66 of the entries and the frees that HPKE's key
-  tables point to](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas), which
-  are proven on Arm's Sail model and on Kraken. Those proofs take
-  `__rust_dealloc`'s contract and a table of the blocks each type may own, read by
-  hand from the Rust. Only `rind::hpke::PrivateKey` and `rind::KeyPair` itself still
-  rest on the Python model.
+  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas)
+  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
+  `detect_once`'s contracts and tables of the blocks each type may own, read by
+  hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
+  and decodes none of it, is trusted.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
-  and under SDE or qemu-aarch64 and matches each drop to a lifted path.
+  and under SDE or qemu-aarch64 and matches each drop to a certified path.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
@@ -472,7 +472,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
+| `rind/src/low/generic` | Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe, and `admin/loom` every order two threads can take through `ReuseCache` |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |

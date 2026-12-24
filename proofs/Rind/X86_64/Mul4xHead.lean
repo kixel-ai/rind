@@ -68,11 +68,11 @@ theorem FrameS.trans {s₁ s₂ s₃ : S} {gs : List Reg} (h₁ : FrameS s₁ s�
     h₂.xmm.trans h₁.xmm, h₂.mxcsr.trans h₁.mxcsr, h₂.lo.trans h₁.lo⟩
 
 /-- The walk down from `m` pages above `tp`, before step `i`. -/
-structure WalkInv (s₀ s : S) (tp sp0 : Addr) (rest : List Region) (m i : Nat) : Prop where
+structure WalkInv (s₀ s : S) (tp sp0 : Addr) (lent : Nat) (rest : List Region) (m i : Nat) : Prop where
   rsp : s.vg.gpr .rsp = tp + BitVec.ofNat 64 (4096 * (m - i))
   r10 : s.vg.gpr .r10 = tp
-  wr : s.vg.wr = ⟨tp + BitVec.ofNat 64 (4096 * (m - i)), sp0.toNat + 8 - (tp + BitVec.ofNat 64 (4096 * (m - i))).toNat⟩ ::
-    rest
+  wr : s.vg.wr = ⟨tp + BitVec.ofNat 64 (4096 * (m - i)),
+    sp0.toNat + lent - (tp + BitVec.ofNat 64 (4096 * (m - i))).toNat⟩ :: rest
   frame : FrameS s₀ s [.rsp, .r11]
 
 /-- The walk's trace, from `m` pages above `tp`. -/
@@ -80,16 +80,16 @@ def walkTrace (tp : Addr) (m : Nat) : List Leak :=
   if m = 0 then [.branch false]
   else .branch true :: loopTrace (fun i => [.addr (tp + BitVec.ofNat 64 (4096 * (m - i - 1)))]) 1 0 (m - 1)
 
-theorem walk_loop (s₀ : S) (tp sp0 : Addr) (rest : List Region) (padding : List Ins)
+theorem walk_loop (s₀ : S) (tp sp0 : Addr) {lent : Nat} (rest : List Region) (padding : List Ins)
     (hpad : ∀ s, execBlock I padding s = some (s, [])) (m : Nat) (hm : 1 ≤ m)
     (hno : tp.toNat + 4096 * m + 48 ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64) (hlo : s₀.lo.toNat ≤ tp.toNat)
-    (hI : WalkInv s₀ s₀ tp sp0 rest m 0) :
+    (hI : WalkInv s₀ s₀ tp sp0 lent rest m 0) :
     ∃ s', Exec I (.loop (.block (padding ++ walk)) Rind.X86_64.Cond.a) s₀
       (loopTrace (fun i => [.addr (tp + BitVec.ofNat 64 (4096 * (m - i - 1)))]) 1 0 (m - 1)) s' ∧
-      WalkInv s₀ s' tp sp0 rest m m := by
-  have step : ∀ i s, WalkInv s₀ s tp sp0 rest m i → i < m →
+      WalkInv s₀ s' tp sp0 lent rest m m := by
+  have step : ∀ i s, WalkInv s₀ s tp sp0 lent rest m i → i < m →
       ∃ s', Exec I (.block (padding ++ walk)) s [.addr (tp + BitVec.ofNat 64 (4096 * (m - i - 1)))] s' ∧
-        I.eval Rind.X86_64.Cond.a s' = some (decide (i + 1 < m)) ∧ WalkInv s₀ s' tp sp0 rest m (i + 1) := by
+        I.eval Rind.X86_64.Cond.a s' = some (decide (i + 1 < m)) ∧ WalkInv s₀ s' tp sp0 lent rest m (i + 1) := by
     intro i s hI hi
     have e : tp + BitVec.ofNat 64 (4096 * (m - i)) =
         tp + (BitVec.ofNat 64 (4096 * (m - i - 1)) + BitVec.ofNat 64 4096) := by
@@ -121,23 +121,23 @@ theorem walk_loop (s₀ : S) (tp sp0 : Addr) (rest : List Region) (padding : Lis
       simp only [List.cons.injEq, Region.mk.injEq, true_and, and_true]
       omega
   obtain ⟨s', hx, hI'⟩ := loop_ok (body := .block (padding ++ walk)) (c := Rind.X86_64.Cond.a)
-    (fun i s => WalkInv s₀ s tp sp0 rest m i) (fun i => i < m) (fun i => decide (i + 1 < m))
+    (fun i s => WalkInv s₀ s tp sp0 lent rest m i) (fun i => i < m) (fun i => decide (i + 1 < m))
     (fun i => [.addr (tp + BitVec.ofNat 64 (4096 * (m - i - 1)))]) 1 step (m - 1) 0 s₀ hI
     (fun i hi => by omega) (fun i hi => by simp; omega) (by simp; omega)
   rw [show 0 + 1 * (m - 1 + 1) = m by omega] at hI'
   exact ⟨s', hx, hI'⟩
 
 set_option maxHeartbeats 1000000 in
-theorem head_ok (s : S) (k scratchBytes : Nat) (sp0 : Addr) (rest : List Region)
+theorem head_ok (s : S) (k scratchBytes : Nat) {lent : Nat} (sp0 : Addr) (rest : List Region)
     (padding : List Ins) (hpad : ∀ s, execBlock I padding s = some (s, []))
     (hk : k < 2 ^ 32) (hlo : s.lo.toNat + 8 * k + 1072 + scratchBytes ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64)
     (hrsp : s.vg.gpr .rsp = sp0) (hr9 : s.vg.gpr .r9 = BitVec.ofNat 64 k)
-    (hwr : s.vg.wr = ⟨sp0, 8⟩ :: rest) :
+    (hwr : s.vg.wr = ⟨sp0, lent⟩ :: rest) :
     ∃ s₁ s', Exec I (.block (montPrologue scratchBytes)) s (prologueATrace sp0 ++ [.addr (scratchOf sp0 k scratchBytes + pagesOf sp0 (scratchOf sp0 k scratchBytes))]) s₁ ∧
       Exec I (.ite Rind.X86_64.Cond.a (.loop (.block (padding ++ walk)) Rind.X86_64.Cond.a) (.block [])) s₁
         (walkTrace (scratchOf sp0 k scratchBytes) ((pagesOf sp0 (scratchOf sp0 k scratchBytes)).toNat / 4096)) s' ∧
       s'.vg.gpr .rsp = scratchOf sp0 k scratchBytes ∧ s'.vg.gpr .rax = sp0 ∧ s'.vg.gpr .r9 = BitVec.ofNat 64 k ∧
-      s'.vg.wr = ⟨scratchOf sp0 k scratchBytes, sp0.toNat + 8 - (scratchOf sp0 k scratchBytes).toNat⟩ :: rest ∧
+      s'.vg.wr = ⟨scratchOf sp0 k scratchBytes, sp0.toNat + lent - (scratchOf sp0 k scratchBytes).toNat⟩ :: rest ∧
       s'.vg.mem = (((((s.vg.mem.writeW (sp0 - BitVec.ofNat 64 8) (s.vg.gpr .rbx)).writeW (sp0 - BitVec.ofNat 64 16)
         (s.vg.gpr .rbp)).writeW (sp0 - BitVec.ofNat 64 24) (s.vg.gpr .r12)).writeW (sp0 - BitVec.ofNat 64 32)
         (s.vg.gpr .r13)).writeW (sp0 - BitVec.ofNat 64 40) (s.vg.gpr .r14)).writeW (sp0 - BitVec.ofNat 64 48)
@@ -163,7 +163,7 @@ theorem head_ok (s : S) (k scratchBytes : Nat) (sp0 : Addr) (rest : List Region)
   clear p1 p2
   have hTP : (tp + P).toNat = tp.toNat + P.toNat := by rw [BitVec.toNat_add]; omega
   obtain ⟨s₂, hxB, b_sp, b10, bwr, bcf, bzf, bF⟩ :=
-    prologueB_ok s₁ (sp0 - BitVec.ofNat 64 48) tp P 56 rest a_sp a10 a11 awr (by omega) (by omega)
+    prologueB_ok s₁ (sp0 - BitVec.ofNat 64 48) tp P (lent + 48) rest a_sp a10 a11 awr (by omega) (by omega)
       (by rw [alo]; omega)
   have hxP : execBlock I (montPrologue scratchBytes) s = some (s₂, prologueATrace sp0 ++ [.addr (tp + P)]) := by
     rw [prologue_split, execBlock_append, hxA]
@@ -183,7 +183,7 @@ theorem head_ok (s : S) (k scratchBytes : Nat) (sp0 : Addr) (rest : List Region)
         simp only [h, decide_false, beq_eq_false_iff_ne, ne_eq, hP0, not_false_eq_true]
     rw [h1, h2, Bool.not_false, Bool.true_and]
   have hwalk : ∃ s₃, Exec I (.ite Rind.X86_64.Cond.a (.loop (.block (padding ++ walk)) Rind.X86_64.Cond.a) (.block [])) s₂
-      (walkTrace tp m) s₃ ∧ s₃.vg.gpr .rsp = tp ∧ s₃.vg.wr = ⟨tp, sp0.toNat + 8 - tp.toNat⟩ :: rest ∧
+      (walkTrace tp m) s₃ ∧ s₃.vg.gpr .rsp = tp ∧ s₃.vg.wr = ⟨tp, sp0.toNat + lent - tp.toNat⟩ :: rest ∧
       FrameS s₂ s₃ [.rsp, .r11] := by
     by_cases h0 : m = 0
     · have hP0 : P = 0 := by rw [hPm, h0]; rfl
@@ -194,7 +194,7 @@ theorem head_ok (s : S) (k scratchBytes : Nat) (sp0 : Addr) (rest : List Region)
         rw [bwr, hTP, hq, hP0n, hP0]
         simp only [List.cons.injEq, Region.mk.injEq, and_true]
         exact ⟨BitVec.add_zero _, by omega⟩
-    · have hI : WalkInv s₂ s₂ tp sp0 rest m 0 := by
+    · have hI : WalkInv s₂ s₂ tp sp0 lent rest m 0 := by
         refine ⟨by rw [b_sp, hPm]; rfl, b10, ?_, FrameS.refl _ _⟩
         simp only [Nat.sub_zero]
         rw [bwr, hTP, hq, ← hPm, hTP]

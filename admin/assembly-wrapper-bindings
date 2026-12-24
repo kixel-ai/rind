@@ -261,7 +261,8 @@ def registers(names):
 
 def inline_call(block, stack=0):
     """Describe an inline block that takes the function's parameters unchanged,
-    or 16-byte blocks as their words, and may return a register as a `usize`."""
+    slices as their address and length, or 16-byte blocks as their words, and
+    may return a register as a `usize`."""
     returned = rust.function(block.module, block.name)["ret"]
     expect(block.path, returned in (None, "usize"), True)
     # A block that passes no memory cannot use any, and its proof holds of every run.
@@ -295,8 +296,11 @@ def inline_call(block, stack=0):
         pointer = f"{name}{'.0' if name in block.structs else ''}.as_{'mut_' if mode == 'mut' else ''}ptr()"
         # `prepared` read these as the words of `u128::from_ne_bytes(*name)`.
         words = [f"{name} as u64", f"({name}>>64)as u64"]
-        if elem in Call.SCALARS and count is not None and pointer in inputs:
+        if elem in Call.SCALARS and pointer in inputs:
             operands.append((inputs.pop(pointer), (mode, name, block.align[name])))
+            if count is None:
+                expect(block.path, f"{name}.len()" in inputs, True)
+                operands.append((inputs.pop(f"{name}.len()"), ("imm", f"(BitVec.ofNat 64 {name}.length)")))
         elif all(word in block.prepared and word in inputs for word in words):
             operands.extend((inputs.pop(word), ("word", name, i)) for i, word in enumerate(words))
         else:
@@ -846,7 +850,7 @@ def sysv_functions():
         expect(name, checks, [])
         calls[key] = linked, f"Rind.X86_64.{external}.AssemblyExternal", call, premises
 
-    describe("ghash", "Ghash", "Aes", "ghash_ssse3_x86_64", "ghash_call", "gcm_ghash_ssse3", family="aes.")
+    describe("ghash", "Ghash", "AesOps", "ghash_ssse3_x86_64", "ghash_call", "gcm_ghash_ssse3")
     block = "super::super::generic::argon2", "Argon2Block"
     expect("Argon2Block", rust.imports(modules["argon2_avx512"], *block), True)
     types = {"Argon2Block": rust.parse((ROOT / "rind/src/low/generic/argon2.rs").read_text(), "x86_64")}
@@ -968,6 +972,8 @@ def inline_blocks(hol):
         # The rounds align RSP to 32 bytes, then reserve 2304.
         ("Sha256x8", "SlhDsa.AssemblyExternal", "sha256x8", "sha256x8::compress", 32 + 2304),
         ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
+        ("GhashClmul", "AesOps.AssemblyExternal", "hashBlocks", "ghash::hash_blocks", 0),
+        ("GhashClmul", "AesOps.AssemblyExternal", "keyPowers", "ghash::key_powers", 0),
     ]:
         try:
             block = hol["Wrapper"]("x86_64", f"rind::low::x86_64::{path}", inline=not stack)
@@ -1047,8 +1053,10 @@ def emit(folder, arm_mont, sha1_arm_calls, sha256_calls, sha2_calls, compare_blo
     sysv_module = "Rind.X86_64.AssemblyProof"
     for rows, call in point_calls["x86_64"].items():
         sysv.describe(f"l{rows}", "MlDsa", "Rind.X86_64.MlDsa.AssemblyExternal", call)
+    # Its callers pass at least one block.
+    premises = {"hashBlocks": ["(pos : 0 < blocks.length)"]}
     for name, (family, module, call) in inline_calls.items():
-        sysv.describe(name, family, module, call)
+        sysv.describe(name, family, module, call, premises.get(name, ()))
     sysv.describe("copyRow", "CopyRow", "Rind.X86_64.FunsExternal", copy_row_call, [
         "(avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token))", "(size : table.length = height.val * z.length)"])
     sysv.describe("sha1Nohw", "Sha1", "Rind.X86_64.FunsExternal", sha1_call, ["(hsome : 64 ≤ blocks.length)"])

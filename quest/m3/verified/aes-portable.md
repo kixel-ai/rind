@@ -15,8 +15,7 @@ lane proofs on both widths. Incremental sealing's rows are
 [their own quest](/quest/m3/verified/gcm-sealer.md).
 
 - Register the measured portable operations in `benchmarks/verified.toml`: CTR,
-  CBC, AES-GCM, header protection and key wrap. New theorem roots need a full
-  `admin/prove lean`. Apply the
+  CBC, AES-GCM, header protection and key wrap. Apply the
   [composition rule](/quest/m2/verified/README.md#composition-rule) to both
   translations. `Rind/{Portable,Mcu}/Axioms.lean` already pin each API theorem's
   axioms.
