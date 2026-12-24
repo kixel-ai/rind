@@ -1,7 +1,6 @@
 module
 public import Aeneas
 public import Rind.Core
-public import Rind.ReuseCache
 -- `DerLink` defines `der_to_fixed` as `Rind.Der`'s. Imported here, before
 -- this translation's types, since `@[discriminant]` names its instances
 -- outside any namespace, by the type's last component, and Lean numbers a
@@ -57,10 +56,6 @@ opaque low.x86_64.cpu.HaveSha256 : Type
 opaque low.x86_64.cpu.HaveAvx : Type
 opaque low.x86_64.cpu.HaveAvx2 : Type
 opaque low.x86_64.cpu.HaveSsse3 : Type
-
-/-- A value its owner builds once and keeps, whose atomics Aeneas cannot
-translate: `Rind.ReuseCache`'s quoted model. -/
-abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
 
 /-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/

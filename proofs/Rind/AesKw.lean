@@ -18,7 +18,8 @@ under ICV2 `A65959A6` and the plaintext's length, padding it with zeros to a
 whole number of semiblocks and ciphering a single padded semiblock with AES
 itself. `Rind.CryptolAesKwEq` proves AES-256's equal to cryptol-specs'.
 Nothing here is a target's: `Rind.X86_64.AesKw` proves rind's
-`key_wrap::AesKek` against it on both targets.
+`key_wrap::AesKek` against it, and `admin/prove` copies that proof to the
+other targets.
 -/
 
 namespace rind.vale

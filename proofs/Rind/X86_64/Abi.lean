@@ -81,12 +81,16 @@ axiom sysv_x86_64_call.copyrow {α} {c : abi.Call I α} :
     CopyRowLinked c → abi.Sound c
 axiom sysv_x86_64_call.ghash {α} {c : abi.Call I α} :
     GhashLinked c → abi.Sound c
+axiom sysv_x86_64_call.ghashclmul {α} {c : abi.Call I α} :
+    GhashClmulLinked c → abi.Sound c
 axiom sysv_x86_64_call.keccak {α} {c : abi.Call I α} :
     KeccakLinked c → abi.Sound c
 axiom sysv_x86_64_call.mixadd {α} {c : abi.Call I α} :
     MixAddLinked c → abi.Sound c
 axiom sysv_x86_64_call.mldsa {α} {c : abi.Call I α} :
     MlDsaLinked c → abi.Sound c
+axiom sysv_x86_64_call.sha1 {α} {c : abi.Call I α} :
+    Sha1Linked c → abi.Sound c
 axiom sysv_x86_64_call.sha256x8 {α} {c : abi.Call I α} :
     Sha256x8Linked c → abi.Sound c
 axiom sysv_x86_64_call.vaescbc {α} {c : abi.Call I α} :

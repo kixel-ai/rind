@@ -17,7 +17,8 @@ their namespace renamed, SHA-256's block function among them.
   lane, and `Rind/Mcu/AesModesApi.lean` proves the block, CTR and CBC APIs
   above them. `Rind/Mcu/AesQuic.lean` proves AES header protection, and
   `Rind/Mcu/{AesGcmApi,GcmKey}.lean` one-shot AES-GCM over the 32-bit
-  Karatsuba GHASH, as [AES](aes.md) describes. Key wrap is not proven here.
+  Karatsuba GHASH, as [AES](aes.md) describes. `Rind/Mcu/GcmSealer.lean` proves
+  [incremental AES-GCM](aes-gcm.md), and `Rind/Mcu/AesKw.lean` key wrap.
 - `Rind/Mcu/ChaCha20Cipher.lean` proves the portable cipher for any slice
   length, including the counter update after a partial block. It uses the
   same single-block loop proof as scalar x86_64.

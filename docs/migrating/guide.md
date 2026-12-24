@@ -82,6 +82,20 @@ A `Secret` keys HMAC once, so deriving or verifying with several salts
 reuses it. `verify` refuses a stored value shorter than the HMAC output with
 `Error::WrongLength`, where ring and aws-lc-rs compare any prefix.
 
+## argon2
+
+In rind 0.7, replace `Params::new(memory_kib, passes, lanes)` with
+`Params::new(Config { memory_kib, passes, lanes })`. The constructor still validates
+the costs. With the same inputs and output length, derivation produces
+the same bytes.
+
+`Secret::derive` still accepts outputs of 4 bytes or more. `Secret::verify`
+returns `Error::WrongLength` for stored hashes shorter than 16 bytes.
+For stored hashes of 4 to 15 bytes, rehash the password after a successful
+login with the previous version or require a password reset. Use a fresh
+salt and store at least 16 bytes. Padding an existing hash cannot extend
+it because Argon2id uses the output length during derivation.
+
 ## aead
 
 | aws-lc-rs | rind |
@@ -98,7 +112,8 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 | `Nonce::try_assume_unique_for_key`, `Nonce::from` | `assume_unique_for_key`, given a `[u8; 12]` |
 | `Tag`, ring's `Tag::try_from` | `Tag`, from `TryFrom<&[u8]>`, failing with `Error::WrongLength` |
 | `Algorithm::{key_len, tag_len, nonce_len}` | the same |
-| `NONCE_LEN`, `MAX_TAG_LEN`, `algorithm()` on each key | none; the `Algorithm` methods give each length |
+| `algorithm()` on each key | `Key::algorithm()` returns `&'static Algorithm` |
+| `NONCE_LEN`, `MAX_TAG_LEN` | `key.algorithm().nonce_len()` and `key.algorithm().tag_len()` give the lengths for that key |
 | `AES_128_GCM`, `AES_192_GCM`, `AES_256_GCM`, `CHACHA20_POLY1305` | the same |
 | `AES_128_GCM_SIV`, `AES_256_GCM_SIV` | none; open an issue if needed |
 | none | `Sealer::new(&key, nonce, aad)?`, then `update(piece)?` on each piece of the plaintext in order and `finish()` for the tag, for a message too large to buffer: the output is the one-shot seal's, however the message is split. Nothing opens in pieces, since that would release plaintext before the tag is checked |
@@ -214,7 +229,7 @@ key pair before freeing the heap block, which moving the key pair out would not.
 | `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | `PublicKey::new` for raw keys, `rsa::PublicKey::from_pkcs1` for PKCS#1, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
 | `VerificationAlgorithm` trait, `&'static dyn VerificationAlgorithm` | none: each module's own algorithm type, or none for Ed25519 and ML-DSA |
 | `ParsedPublicKey::as_der()` | `PublicKey::to_spki()` |
-| `ParsedPublicKey::algorithm()`, `KeyPair::algorithm()` | none |
+| `ParsedPublicKey::algorithm()`, `KeyPair::algorithm()` | For ECDSA, `ecdsa::PublicKey::algorithm()` returns `&'static VerificationAlgorithm` and `ecdsa::KeyPair::algorithm()` returns `&'static SigningAlgorithm` |
 | `KeyPair` trait, `KeyPair::public_key()`, ring's `RsaKeyPair::public()` | inherent `public_key()`, a borrowed `PublicKey` of the same module |
 | `Ed25519PublicKey`, `EcdsaPublicKey`, `RsaSubjectPublicKey` | `ed25519::PublicKey`, `ecdsa::PublicKey`, `rsa::PublicKey` |
 | `generate_pkcs8(rng)`, `generate_pkcs8(alg, rng)`, `generate_pkcs8v1` | `generate(..)?.to_pkcs8()` |

@@ -50,7 +50,7 @@ theorem objects_fit : fits objects := by decide +kernel
 variable {k : Nat}
 
 theorem image_code {x : String × Prog I} (at' : routines[k]? = some x) : LinkedCode image x.2 (loadAddr k) :=
-  linked_code (x := (x.1, x.2)) objects_fit (by rw [objects, List.getElem?_map, at']; rfl)
+  linked_code (x := (x.1, x.2)) (fits_all objects_fit) (by rw [objects, List.getElem?_map, at']; rfl)
 
 theorem linked_calls {c : Prog I} {f : String} (at' : routines[k]? = some (f, c))
     (calls : (c.calls.map fun x => (routines.findIdx? (·.1 == x.1)).bind (routines[·]?)) = c.calls.map some) :

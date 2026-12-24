@@ -4,7 +4,7 @@
 
 Eliminate or shrink the remaining non-SIMD LLM-written Rust hand-models listed in `admin/lean_foundations.py` (`KemModel.lean`, `XWingModel.lean`, `SlhDsaGlue.lean`, `SlhDsaShake.lean`, `GcmStreamModel.lean`, `ChaChaSealerModel.lean`, `X86_64/VpaesModel.lean`, `Aarch64/NeonModel.lean`, and `Mcu/Poly1305Model.lean`) by isolating untranslatable lines into tiny `#[inline(always)]` Rust helpers, rewriting `zip` loops, binding assembly entry states, and moving to an Aeneas release that fixes [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642) so Aeneas translates the surrounding logic within `AGENTS.md`'s 20% threshold, and differentially fuzz every remaining executable hand-model against compiled Rust.
 
-Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their `__m128i` key/wrapper models (`X86_64/{VgAesGcmModel,VaesKeyModel}.lean`), or adopting SymCrypt Lean intrinsic axioms—those kernels and `Simd.lean`/`Argon2Simd.lean` are retired by moving them to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md). Argon2's raw-pointer memory model (`Argon2/FunsExternal.lean:279-327`) stays listed in [per-target-spec-glue](/quest/m1/foundations/per-target-spec-glue.md) until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
+Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their `__m128i` key/wrapper models (`X86_64/{VgAesGcmModel,VaesKeyModel}.lean`), or adopting SymCrypt Lean intrinsic axioms—those kernels and `Simd.lean`/`Argon2Simd.lean` are retired by moving them to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md). Argon2's raw-pointer memory model (`Argon2/FunsExternal.lean:279-327`) stays listed in `COMPUTING_HAND_MODELS` until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
 
 ## Plan
 
@@ -12,7 +12,7 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust
 
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
 
-Decided 2026-12-22 (maintainer, [PR #2527](https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276)): ✅ remove computing hand models where possible within `AGENTS.md`'s 3% speed budget (bind aarch64 AES's proven assembly, rewrite `Nonce::from_sequence` without `zip`, restructure the ChaCha20-Poly1305 streaming sealer like Slice 10's AES-GCM sealer, bind `hashValue`), keep `set_row` in `simd-to-asm`, and keep Argon2's raw-pointer memory listed in `per-target-spec-glue` until Aeneas supports raw pointers (rejected: only listing them; splitting modules into separate files; Close).
+Decided 2026-12-22 (maintainer, [PR #2527](https://github.com/kixel-ai/rind/pull/2527#issuecomment-7956171276)): ✅ remove computing hand models where possible within `AGENTS.md`'s 3% speed budget (bind aarch64 AES's proven assembly, rewrite `Nonce::from_sequence` without `zip`, restructure the ChaCha20-Poly1305 streaming sealer like Slice 10's AES-GCM sealer, bind `hashValue`), keep `set_row` in `simd-to-asm`, and keep Argon2's raw-pointer memory listed in `COMPUTING_HAND_MODELS` until Aeneas supports raw pointers (rejected: only listing them; splitting modules into separate files; Close).
 
 Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/aeneas/pull/1#issuecomment-7960895184)): ✅ wait for upstream to fix [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642) before retiring `KemModel` and `XWingModel`, since a translator patched by our own agents would weaken trust in every proof (rejected: reviewing that patch and publishing a release of it for the four hosts).
 
@@ -82,11 +82,15 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 ### Progress in [the fifteenth slice](https://github.com/kixel-ai/rind/pull/2572)
 
 - Retired `Nonce::from_sequence`'s hand model. It XORs the IV's last eight bytes as one big-endian word, which Aeneas translates.
-- `admin/spec-tests` and `admin/spec-fuzz` run these hand models against compiled Rust: digests, HMAC, HKDF, PBKDF2, ChaCha20 header protection, the portable constant-time compares, `ReuseCache`, Argon2's memory, ChaCha20-Poly1305, XChaCha20-Poly1305, RSA loading and verification, and the DER lifts. `poly-words` now runs rind's own cast, not a copy of it. No model disagreed with the Rust, and each case fails on a deliberately broken model. [Hand models](/proofs/docs/hand-models.md#run-against-the-compiled-rust) lists what each request covers, and what stays unrun and why.
+- `admin/spec-tests` and `admin/spec-fuzz` run these hand models against compiled Rust: digests, HMAC, HKDF, PBKDF2, ChaCha20 header protection, the portable constant-time compares, Argon2's memory, ChaCha20-Poly1305, XChaCha20-Poly1305, RSA loading and verification, and the DER lifts. `poly-words` now runs rind's own cast, not a copy of it. No model disagreed with the Rust, and each case fails on a deliberately broken model. [Hand models](/proofs/docs/hand-models.md#run-against-the-compiled-rust) lists what each request covers, and what stays unrun and why.
 
 ### Progress in [the sixteenth slice](https://github.com/kixel-ai/rind/pull/2585)
 
 - Retired `hashValue`, its `VG.Mem` word reader and the hand-written `run`, `sha384` and `sha512` around it. VG's streaming state is now typed as three rows of eight words, so the hash value is the first row and Aeneas translates all of `low::x86_64::hmac_vg` but its two raw calls. The existing `sysv_x86_64_call.vghmac` rule reads each state's 192 bytes through the generic `Layout` instead of handing the proof the whole memory. The four callers compile to the same instructions, with the zero-fill stores in another order.
+
+### Progress in [the seventeenth slice](https://github.com/kixel-ai/rind/pull/2652)
+
+- Replaced `ReuseCache`'s computing hand model with a contract, which still blocks its theorems until the maintainer signs it. Its atomics and `UnsafeCell` sit in six always-inlined methods, and Aeneas translates the rest of it once for every target. `Rind/ReuseCache/TypesExternal.lean` states what the proofs assume of those six, as an opaque value Lean checks to exist, not as axioms: a value a use finds is one a use published. Each ECDSA and ML-DSA theorem now proves that whatever it publishes satisfies its key's invariant. The contract cannot say that a cache's uses must share one invariant, so it is private: one module per key type names the invariant, `admin/lean-modules` refuses any other that opens the contract, and `Rind/ReuseCacheTest.lean` checks that a theorem cannot name another. `admin/loom` checks the contract of the Rust file itself under the C11 memory model, over every interleaving of two threads, which the retired single-threaded `reuse-cache` test could not.
 
 ### Remains
 
@@ -95,11 +99,10 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 - Decided 2026-12-20 (afk, /quest-afk): Keep the three `SlhDsaGlue` modules out of `admin/lean-reviewed` until a full replay can refresh the nine theorem verdicts in `benchmarks/lean-proofs.json` and the six assumed notes in `benchmarks/verified.toml` together. Review `SlhDsaShake` in that pass too. A scoped build cannot publish this evidence.
 - `KemModel` is executable but unrun, since upstream's fix deletes it. If the wait is dropped, add a `kem-model` request to `portable-check`: nothing under Portable's copy reaches assembly.
 - Most other models still unrun reach assembly, which Lean only declares, so running them needs an executable model of each routine, as `argon-block` has for the Argon2 kernels.
-- Owned elsewhere: Argon2's raw-pointer memory (`Argon2/FunsExternal.lean:279-327`) stays listed in [per-target-spec-glue](/quest/m1/foundations/per-target-spec-glue.md) until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
+- Owned elsewhere: Argon2's raw-pointer memory (`Argon2/FunsExternal.lean:279-327`) stays listed in `COMPUTING_HAND_MODELS` until Aeneas supports raw pointers ([aeneas-fn-pointers](/quest/m4/aeneas-fn-pointers.md)).
 
 ## Related
 
-- [Classify per-target spec glue and computing hand models under the unified inventory](/quest/m1/foundations/per-target-spec-glue.md) - lists remaining computing hand models by declaration so they block `✓`
 - [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, `Neon.lean`, and the SIMD kernel hand-models
 - [Every hand model of untranslated Rust is retired](/quest/m4/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire the remaining non-computing API wrappers and Argon2's raw-pointer memory
 - [Quarantine Rind's proof foundations under proofs/Foundations/](/quest/m1/foundations/quarantine-layout.md) - quarantines any remaining models under `proofs/Foundations/RustModels/`

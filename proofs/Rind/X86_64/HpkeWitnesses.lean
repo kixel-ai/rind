@@ -71,23 +71,23 @@ theorem labeled_derive_seed_spec (h : RunsSha3) : hypotheses_of% kdf.labeled_der
 
 theorem sender_seal_specOfEmpty (h : RunsHmac512) (hs : EmptySeal) : hypotheses_of% kdf.sender_seal_spec := by
   obtain ⟨s, ex, hr⟩ := ready h
-  exact ⟨h.sha512.1, ⟨s, ex⟩, _, emptyBytes, buf, room, _, _, _, .chacha hr.1 hs, inferInstance, trivial⟩
+  exact ⟨h.sha512.1, ⟨s, ex⟩, _, emptyBytes, buf, room, _, _, _, .chacha hr.1 ⟨by decide, hs⟩, inferInstance, trivial⟩
 
 theorem recipient_open_specOfEmpty (h : RunsHmac512) (hs : EmptyOpen) : hypotheses_of% kdf.recipient_open_spec := by
   obtain ⟨s, ex, hr⟩ := ready h
-  exact ⟨h.sha512.1, h.sha512.2.1, ⟨s, ex⟩, _, emptyBytes, tag, _, _, _, .chacha hr.1 hs, inferInstance, trivial⟩
+  exact ⟨h.sha512.1, h.sha512.2.1, ⟨s, ex⟩, _, emptyBytes, tag, _, _, _, .chacha hr.1 ⟨by decide, hs⟩, inferInstance, trivial⟩
 
 theorem first_sealOfEmpty (h : RunsHmac512) (hs : EmptySeal) : hypotheses_of% setup.first_seal := by
   obtain ⟨s, ex, hr⟩ := ready h
   exact ⟨suite, mlKem, _, emptyBytes, ChaChaKeyHolds, h.sha512.1, ⟨s, ex⟩, hr, emptyBytes, buf, room,
     chacha20poly1305.seal, chacha20poly1305.open, fun _ => 2^38 - 64 < 0,
-    fun _ _ hk => .chacha hk hs, inferInstance, trivial⟩
+    fun _ _ hk => .chacha hk ⟨by decide, hs⟩, inferInstance, trivial⟩
 
 theorem first_openOfEmpty (h : RunsHmac512) (hs : EmptyOpen) : hypotheses_of% setup.first_open := by
   obtain ⟨s, ex, hr⟩ := ready h
   exact ⟨suite, mlKem, _, emptyBytes, ChaChaKeyHolds, h.sha512.1, h.sha512.2.1, ⟨s, ex⟩, hr, emptyBytes, tag,
     chacha20poly1305.seal, chacha20poly1305.open, fun _ => 2^38 - 64 < 0,
-    fun _ _ hk => .chacha hk hs, inferInstance, trivial⟩
+    fun _ _ hk => .chacha hk ⟨by decide, hs⟩, inferInstance, trivial⟩
 
 theorem export_context (h : RunsHmac512) : hypotheses_of% setup.export_context :=
   ⟨suite, mlKem, bv secret.val, emptyBytes, ChaChaKeyHolds, hmac512 h, emptyBytes, secret, by decide, trivial⟩
@@ -321,7 +321,7 @@ theorem derive_mlkem_result (h : Runs) (h3 : RunsSha3) : hypotheses_of% construc
     -- BEGIN x86_64
     (fun hx => by cases hx),
     -- END x86_64
-    (fun hx => by cases hx), (fun hx => by cases hx), .MlKem512, .MlKem512, rfl, rfl, trivial⟩
+    kem.hkc, kem.hvc, .MlKem512, .MlKem512, rfl, rfl, trivial⟩
 
 theorem mlkem_encap_result (h : Runs) (h3 : RunsSha3) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% constructors.mlkem_encap_result := by
@@ -331,7 +331,7 @@ theorem mlkem_encap_result (h : Runs) (h3 : RunsSha3) (hf : getrandom.Returns 32
     -- BEGIN x86_64
     (fun hx => by cases hx),
     -- END x86_64
-    (fun hx => by cases hx), key.public, .ml512 _, _, hd.public, r, out, getrandom.fill_length hr, hr, trivial⟩
+    kem.hvc, key.public, .ml512 _, _, hd.public, r, out, getrandom.fill_length hr, hr, trivial⟩
 
 private theorem zeros_length (n : Usize) : (Array.repeat n 0#u8).to_slice.length = n.val := by
   simp [Slice.length]
@@ -341,7 +341,7 @@ theorem mlkemKeys (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem
     -- BEGIN x86_64
     (fun hx => by cases hx),
     -- END x86_64
-    (fun hx => by cases hx), (fun hx => by cases hx), .MlKem512, .MlKem512, rfl, trivial⟩
+    kem.hkc, kem.hvc, .MlKem512, .MlKem512, rfl, trivial⟩
 
 theorem mlkem_decap_result (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem_decap_result := by
   obtain ⟨key, d, hd, _⟩ := kem.key512
@@ -349,7 +349,7 @@ theorem mlkem_decap_result (h : Runs) (h3 : RunsSha3) : hypotheses_of% construct
     -- BEGIN x86_64
     (fun hx => by cases hx),
     -- END x86_64
-    (fun hx => by cases hx), key, .ml512 _, mlPub key, d, hd, zeros_length 768#usize, trivial⟩
+    kem.hkc, key, .ml512 _, mlPub key, d, hd, zeros_length 768#usize, trivial⟩
 
 theorem mlkem_decap_panic_free (h : Runs) (h3 : RunsSha3) : hypotheses_of% constructors.mlkem_decap_panic_free := by
   obtain ⟨b, r, _, hs, _, ps,
@@ -384,7 +384,7 @@ theorem recipient_result (h : Runs)
   obtain ⟨_, hk, sh, ss, rfl, _, hs⟩ := constructors.returned
     (constructors.mlkem_decap (b := ciphertext) h (kem.simd h3) h3 .ML_KEM_512
       (fun hx => by cases hx)
-      (fun hx => by cases hx) key (.ml512 _) (mlPub key) d hd (zeros_length 768#usize) (fun _ _ => halts))
+      kem.hkc key (.ml512 _) (mlPub key) d hd (zeros_length 768#usize) (fun _ _ => halts))
   refine ⟨suite, ml512, ss.toList, emptyBytes, ChaChaKeyHolds, ⟨.MlKem512 key, mlPub key⟩, ciphertext,
     ⟨h.1, h5⟩, .chacha, by decide, ?_, trivial⟩
   rw [hk, WP.spec_ok]
@@ -412,7 +412,7 @@ theorem sender_result (h : Runs) (h3 : RunsSha3) (h5 : RunsHmac512) (hf : getran
     -- BEGIN x86_64
     (fun hx => by cases hx)
     -- END x86_64
-    (fun hx => by cases hx) key.public (.ml512 _) _ hd.public r out (getrandom.fill_length hr) hr
+    kem.hvc key.public (.ml512 _) _ hd.public r out (getrandom.fill_length hr) hr
   cases r with
   | Ok =>
     obtain ⟨_, hk, ct, sh, rfl, _, hs⟩ := constructors.returned (hp.1 rfl (fun _ => halts))

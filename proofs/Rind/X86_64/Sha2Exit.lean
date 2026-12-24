@@ -6,33 +6,18 @@ import VerifiedGarbage.Proof.Framework.X86_64.Frame
 
 /-! # Reloading the System V registers and releasing the stack -/
 
-open VG VG.X86_64 Rind.X86_64.Sha2 rind.x86_64.asm
+open VG VG.X86_64 Rind.X86_64.Sha2 rind.x86_64.asm rind.x86_64.asm.stack
 
 namespace rind.x86_64.sha2asm
-
-def release (u : S) (sp fp : Addr) (rest : List Region) : S :=
-  let n := sp.toNat - fp.toNat
-  { u with vg := { u.vg.setReg .rsp sp with
-      wr := ⟨sp, 8⟩ :: rest
-      mem := lose u.vg.mem fp n u.vg.unknowns
-      unknowns := fun i => u.vg.unknowns (i + 2 * ((n + 7) / 8)) } }
-
-private theorem up (u : S) (sp fp : Addr) (rest : List Region)
-    (hw : u.vg.wr = claimed sp fp :: rest) (hs : u.vg.gpr .rsp = fp) (lt : fp.toNat < sp.toNat) :
-    Rind.X86_64.moveSp u sp = some (release u sp fp rest) := by
-  simp only [Rind.X86_64.moveSp, Rind.X86_64.claimed, hw, hs, claimed, ↓reduceIte,
-    Option.bind_some, List.tail_cons]
-  rw [ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel]
-  rfl
 
 def exitLeaks (p : Path) (sp fp : Addr) :=
   [Leak.addr (metadata p fp 24), .addr (sp-48), .addr (sp-40), .addr (sp-32), .addr (sp-24),
    .addr (sp-16), .addr (sp-8)]
 
-structure Returned (s u : S) (fp : Addr) (mem : Mem) (rest : List Region) : Prop where
+structure Returned (s u : S) (fp : Addr) (mem : Mem) (n : Nat) (rest : List Region) : Prop where
   saved : ∀ r ∈ calleeSaved, u.vg.gpr r = s.vg.gpr r
   frame : VG.Frame [scratch (s.vg.gpr .rsp) fp] mem u.vg.mem
-  wr : u.vg.wr = ⟨s.vg.gpr .rsp, 8⟩ :: rest
+  wr : u.vg.wr = ⟨s.vg.gpr .rsp, n⟩ :: rest
   rd : u.vg.rd = s.vg.rd
 
 private theorem neg_disp (a : Addr) (k : Nat) :
@@ -41,11 +26,11 @@ private theorem neg_disp (a : Addr) (k : Nat) :
 
 set_option linter.unusedSimpArgs false
 
-theorem exit_run {p : Path} {s u : S} {fp : Addr} {rest : List Region}
-    (env : fixed u = entryEnv s fp rest) (hs : Space p s.lo (s.vg.gpr .rsp) fp)
+theorem exit_run {p : Path} {s u : S} {fp : Addr} {n : Nat} {rest : List Region}
+    (env : fixed u = entryEnv s fp n rest) (hs : Space p s.lo (s.vg.gpr .rsp) fp)
     (h : Saved p s fp u.vg.mem) :
     ∃ v, execBlock I (epilogue p) u = some (v, exitLeaks p (s.vg.gpr .rsp) fp) ∧
-      Returned s v fp u.vg.mem rest := by
+      Returned s v fp u.vg.mem n rest := by
   simp only [fixed, entryEnv, Prod.mk.injEq] at env
   obtain ⟨sp, rd, wr, _⟩ := env
   have read {b : Addr} (hb : (scratch (s.vg.gpr .rsp) fp).Contains b 8) :
@@ -74,7 +59,7 @@ theorem exit_run {p : Path} {s u : S} {fp : Addr} {rest : List Region}
          show ∀ a, a + BitVec.ofInt 64 (-16) = a - BitVec.ofNat 64 16 from fun a => neg_disp a 16,
          show ∀ a, a + BitVec.ofInt 64 (-8) = a - BitVec.ofNat 64 8 from fun a => neg_disp a 8,
          reduceCtorEq, List.map_cons, List.map_nil, List.cons_append, List.append_nil]
-      rw [up _ (s.vg.gpr .rsp) fp rest]
+      rw [moveSp_up _ (s.vg.gpr .rsp) fp (k := n) (rest := rest)]
       · rfl
       · exact wr
       · exact sp

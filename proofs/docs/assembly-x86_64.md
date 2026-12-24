@@ -107,6 +107,21 @@
   routine around the call.
   `Rind/X86_64/RsaMont.lean` proves `sqr8x_spec` from `sqr8x_spec_generated`.
 
+- `Rind/X86_64/Sha1Proof.lean`: `sha1.correct`, that
+  `low::x86_64::sha1::sha1_block_data_order_nohw`, aws-lc's integer SHA-1
+  (`RindIsa/X86_64/Sha1.lean`), run from a state its `Pre` holds of (at least
+  one block to read, writes to the state only, both outside the 175 bytes below
+  the stack pointer it owns, the most its 64-byte aligned frame can take, and
+  apart from each other), folds FIPS 180-4's `sha1.compress` over the blocks,
+  changes no other memory outside that frame and no register SysV makes the
+  callee save; that its trace is a function of its pointers, block count and
+  stack pointer (`ConstantTime`); and that some state meets `Pre`. `Sha1Round`
+  proves one round and its message word for every place the unrolled code gives
+  the five working variables, `Sha1Block` the 80 rounds, and `Sha1Loop` the
+  feed-forward and the loop over the blocks. `Kraken/Sha1.lean` binds it to its
+  linked text and, through `Kraken/Returns.lean`, to Kraken's run of its `ret`
+  back to the caller.
+
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
   structured code (`RindIsa/X86_64/PolyHashAd.lean`), which each of rind's
@@ -129,6 +144,26 @@
   the add of a block from any memory operand built on registers other than
   `r10`, which the add changes (`addAt_ok`), among them.
   No axiom restates it yet: the proofs of seal and open that inline it will.
+
+- `Rind/X86_64/HashBlocks.lean`: `hash_blocks_correct`, that
+  `low::x86_64::ghash::hash_blocks`, rind's PCLMULQDQ GHASH, run from a state
+  its `Pre n` holds of (the state's 16 bytes at `rdi`, writable; eight key
+  powers at `rsi`; and at `rdx` the `n` blocks, one or more, that `rcx`
+  counts, neither overlapping the state), folds the blocks into the state:
+  every group of up to eight is summed under descending powers and reduced
+  once, as a Horner rule over the blocks would (`GhashClmul.lean`). It
+  changes no other memory; its trace is a function of the three pointers and
+  `n` (`ConstantTime`); and some state meets `Pre n`. `HashBlocksLayout.lean`
+  reads the powers and blocks from memory, and `HashBlocksBridge.lean` turns
+  the call into `Clmul::ghash`'s contract.
+
+- `Rind/X86_64/KeyPowers.lean`: `key_powers_correct`, that
+  `low::x86_64::ghash::key_powers`, run from a state its `Pre` holds of (the
+  table's 128 bytes at `rdi`, writable), fills the rows before the last with
+  H^8 down to H^2, for the H in the last. Each power is one product of two
+  before it. It changes no other memory; its trace is a function of `rdi`
+  alone (`ConstantTime`); and some state meets `Pre`. `HashBlocksBridge.lean`
+  turns the call into `ClmulTable::new`'s contract.
 
 - `Rind/X86_64/GcmInitAvx2.lean`: `gcm_init_vpclmulqdq_avx2_correct`, that
   `low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2`, BoringSSL's key

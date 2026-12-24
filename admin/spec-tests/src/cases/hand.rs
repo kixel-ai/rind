@@ -2,7 +2,6 @@
 //! each case makes the same calls on both and compares every result, error, and
 //! buffer a call may write.
 use std::num::NonZeroU32;
-use std::panic::AssertUnwindSafe;
 use std::sync::LazyLock;
 
 use rind::aead::gcm::{self, TagLength};
@@ -25,7 +24,6 @@ pub(super) const CASES: &[Case] = &[
     ("hp-model", masks, mask_random),
     ("ct-compare-bytes", compares, compare_random),
     ("ct-compare-16", compares16, compare16_random),
-    ("reuse-cache", caches, cache_random),
     ("argon2-model", argon2s, argon2_random),
     ("aead-model", aeads, aead_random),
     ("gcm-model", gcms, gcm_random),
@@ -472,63 +470,6 @@ fn compare16_random(run: &mut Run) {
     compare16_case(run, Rind, a, b);
 }
 
-// ## `ReuseCache`
-
-/// The operations a cache runs: `get_or_build`, `get_or_build_now`, `clone`,
-/// then the first two with a build that panics.
-const CACHE_OPS: u8 = 5;
-
-/// Runs `ops`, each with the value its build returns, on one cache, whose every
-/// state a later operation tells apart.
-fn cache_case(run: &mut Run, from: crate::From, ops: &[(u8, u8)]) {
-    let mut cache = low::ReuseCache::<u8>::new();
-    let mut answers = Vec::new();
-    for &(op, value) in ops {
-        let build = || if op < 3 { value } else { panic!("build") };
-        let answer = match op {
-            0 | 3 => crate::core_models::catch(AssertUnwindSafe(|| {
-                let value = cache.get_or_build(build);
-                value.map_or("none".to_owned(), u8::to_string)
-            })),
-            1 | 4 => crate::core_models::catch(AssertUnwindSafe(|| {
-                cache.get_or_build_now(build).to_string()
-            })),
-            _ => {
-                cache = cache.clone();
-                continue;
-            }
-        };
-        answers.push(answer.unwrap_or_else(|_| "-".to_owned()));
-    }
-    let ops: Vec<u8> = ops.iter().flat_map(|&(op, value)| [op, value]).collect();
-    check(run, from, &["reuse-cache", &hex(&ops)], &answers);
-}
-
-fn caches(run: &mut Run) {
-    // Every sequence of four operations, then both reads of the state it left.
-    for sequence in 0..u32::from(CACHE_OPS).pow(4) {
-        let mut ops: Vec<(u8, u8)> = (0..4)
-            .map(|i| (sequence / u32::from(CACHE_OPS).pow(i) % u32::from(CACHE_OPS)) as u8)
-            .zip(1..)
-            .collect();
-        ops.extend([(0, 5), (0, 6), (1, 7)]);
-        cache_case(run, Vector, &ops);
-    }
-}
-
-fn cache_random(run: &mut Run) {
-    let mut ops: Vec<_> = (0..run.rng.below(12))
-        .map(|_| {
-            (
-                run.rng.below(usize::from(CACHE_OPS)) as u8,
-                run.rng.u64() as u8,
-            )
-        })
-        .collect();
-    ops.push((1, run.rng.u64() as u8));
-    cache_case(run, Rind, &ops);
-}
-
 // ## Argon2
 
 /// `len` derived bytes, and a check of `tag` of those bytes.
@@ -541,7 +482,11 @@ fn argon2_case(
     tag: impl FnOnce(&mut Run, Vec<u8>) -> Vec<u8>,
 ) {
     let mut out = vec![UNWRITTEN; len];
-    let params = rind::argon2::Params::new(memory, passes, lanes);
+    let params = rind::argon2::Params::new(rind::argon2::Config {
+        memory_kib: memory,
+        passes,
+        lanes,
+    });
     let secret = rind::argon2::Secret::new(password);
     let derived = params.map(|params| verdict(secret.derive(params, salt, &mut out)));
     let tag = tag(run, out.clone());
@@ -588,7 +533,9 @@ fn argon2s(run: &mut Run) {
     ] {
         argon2_case(run, Vector, params, inputs, 32, |_, out| out);
     }
-    for len in [0, 3, 4, 5, 63, 64, 65, 96, 97, 128, 129] {
+    // Around RFC 9106's 4-byte floor for a derived key and rind's 16-byte one
+    // for a stored key, and where H' starts another block.
+    for len in [0, 3, 4, 5, 15, 16, 63, 64, 65, 96, 97, 128, 129] {
         argon2_case(run, Vector, [8, 1, 1], inputs, len, |_, out| out);
     }
     for salt in [0, 7, 8, 9, 130] {

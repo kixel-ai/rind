@@ -1345,7 +1345,7 @@ Outside VG and the four-slice paths, ECDSA verification computes
 `u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
 over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
-s2n-bignum's point
+On targets without compare-and-swap, keys retain no cached multiples between uses. s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. For P-256 and P-384, rind proves in
 Lean on AArch64 and x86_64 that mixed addition leaves z zero
@@ -1700,7 +1700,8 @@ verification, as above. OpenSSL 3.5's SLH-DSA took
 SHA-1 uses SHA-NI intrinsics on x86_64 with the SHA extensions, keeping the
 last block's padding in registers. Other x86_64 tiers and both aarch64 tiers
 use aws-lc assembly, which Lean proves on Arm's Sail model for both aarch64
-tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)). SHA-256's
+tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)) and on Kraken for x86_64's
+integer one ([proof](proofs/Rind/X86_64/Kraken/Sha1.lean)). SHA-256's
 aarch64 routine keeps a register copy off each round's
 dependency chain, where LLVM's intrinsic code puts one on it, and x86_64 runs
 LLVM's SHA256 intrinsics frozen into inline assembly, so a proof can be about
@@ -1806,7 +1807,9 @@ hold, which took 0.55-0.63x aws-lc's routine's time from 1200 bytes to 16 KB
 on Arrow Lake; its constant time is proven, and that it computes CBC
 decryption is proven for the bytes checked on Linux and macOS.
 
-AES-GCM has a stitched by-8 AES-CTR and a by-8 GHASH, SSE-encoded on every
+AES-GCM has a by-8 AES-CTR, and a GHASH that reduces once per eight blocks and
+hashes the ciphertext in one pass before or after it. That GHASH is rind's own
+assembly, proven in Lean. Both are SSE-encoded on every
 CPU: VEX encoding measured no faster with AVX, and without it, as on Westmere
 and the Goldmont and Tremont Atoms, this is 1.02-1.28x faster than aws-lc's
 SSE `aesni-x86_64` and `ghash-x86_64` routines. With AVX and MOVBE but no
@@ -1860,7 +1863,8 @@ update kernel earlier took 0.78–1.42× on P-cores and 1.12–1.42× on E-cores
 On the SSE path, a message of at most four blocks whose padded AAD,
 padded ciphertext and length block fit in eight blocks uses one reduction.
 AES-NI encrypts the tag mask and four counters in parallel. The existing
-PCLMULQDQ tail hashes the packed blocks with descending powers of H.
+PCLMULQDQ GHASH takes the packed blocks in one call, with descending powers
+of H.
 The [short-record sweep](benchmarks/x86-aes-gcm-short.md) found that
 extending this to multiple groups lost at some lengths and that replacing
 Vale for opens cost 5-6% above 128 bytes on Arrow Lake. The Vale thresholds
@@ -2000,8 +2004,8 @@ aarch64 CPUs run [verified-garbage]'s ChaCha20 on the whole request
 from 192 bytes with SVE2 or 256 bytes with NEON alone. Shorter requests
 avoid setting up its 768-byte streaming state by running cifra's scalar
 rounds one block at a time. [`proofs/`](proofs/README.md) proves the scalar
-loop through Aeneas and connects VG's checked executions to the Rust
-wrappers. The assembly's instruction models still leave ChaCha20 at ?.
+loop through Aeneas and carries VG's proofs to Arm's Sail model and the Rust
+wrappers. The unaudited lift between the models still leaves ChaCha20 at ?.
 
 On Neoverse V3, switching from Graviola's four-block NEON loop to SVE2
 reduced time for the 256-byte ChaCha20-Poly1305 sealer workload by 31%.

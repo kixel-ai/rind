@@ -3254,7 +3254,7 @@ def execute_aarch64_instrs_branch_conditional_test (bit_pos : Nat) (bit_val : (B
   then (BranchTo ((← (PC_read ())) + offset) BranchType_DIR branch_conditional)
   else (BranchNotTaken BranchType_DIR branch_conditional)
 
-def decode_tbz_aarch64_instrs_branch_conditional_test (Rt : (BitVec 5)) (imm14 : (BitVec 14)) (b40 : (BitVec 5)) (op : (BitVec 1)) (b5 : (BitVec 1)) : SailM Unit := do
+def decode_tbnz_aarch64_instrs_branch_conditional_test (Rt : (BitVec 5)) (imm14 : (BitVec 14)) (b40 : (BitVec 5)) (op : (BitVec 1)) (b5 : (BitVec 1)) : SailM Unit := do
   let t := (BitVec.toNat Rt)
   let datasize :=
     if ((b5 == 1#1) : Bool)
@@ -3476,6 +3476,7 @@ def run : Fields → SailM Unit
   | .vbsl Rd Rn Rm opc2 Q => decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor Rd Rn Rm opc2 Q
   | .veor Rd Rn Rm opc2 Q => decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor Rd Rn Rm opc2 Q
   | .blr Rm Rn M A op Z => decode_blr_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z
+  | .br Rm Rn M A op Z => decode_blr_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z
   | .ret Rm Rn M A op Z => decode_blr_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z
   | .nop op2 CRm => decode_hint_aarch64_instrs_system_hints op2 CRm
   | .cbnz Rt imm19 op sf => decode_cbnz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf
@@ -3588,7 +3589,8 @@ def run : Fields → SailM Unit
   | .ushr Rd Rn o0 o1 immb immh U Q => decode_sshr_advsimd_aarch64_instrs_vector_shift_right_simd Rd Rn o0 o1 immb immh U Q
   | .tbl Rd Rn op len Rm Q => decode_tbl_advsimd_aarch64_instrs_vector_transfer_vector_table Rd Rn op len Rm Q
   | .tbx Rd Rn op len Rm Q => decode_tbl_advsimd_aarch64_instrs_vector_transfer_vector_table Rd Rn op len Rm Q
-  | .tbz Rt imm14 b40 op b5 => decode_tbz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5
+  | .tbnz Rt imm14 b40 op b5 => decode_tbnz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5
+  | .tbz Rt imm14 b40 op b5 => decode_tbnz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5
   | .trn1 Rd Rn op Rm size Q => decode_trn1_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose Rd Rn op Rm size Q
   | .trn2 Rd Rn op Rm size Q => decode_trn1_advsimd_aarch64_instrs_vector_transfer_vector_permute_transpose Rd Rn op Rm size Q
   | .umov Rd Rn imm5 Q => decode_umov_advsimd_aarch64_instrs_vector_transfer_integer_move_unsigned Rd Rn imm5 Q

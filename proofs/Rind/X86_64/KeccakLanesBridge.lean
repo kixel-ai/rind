@@ -51,18 +51,10 @@ theorem words_of {a : Std.Array U64 104#usize} (h : memoryBytes m p k = bytes a)
   simp only [keccakPermute.words, List.getElem_map, List.getElem_range]
   exact read_words h i (by simpa using h2)
 
-theorem byte_bytes (x : U8) : bytes x = [x.bv] := by
-  refine List.ext_getElem (BitVec.toLEBytes_length _) fun i h1 h2 => ?_
-  obtain rfl : i = 0 := by simpa using h2
-  refine BitVec.eq_of_getElem_eq fun j hj => ?_
-  exact (BitVec.getElem_toLEBytes_eq_getElem x.bv 0 j h1 hj (by simpa using hj)).trans (by simp)
-
 theorem outputs_of {r : Std.Array (Std.Array U8 32#usize) n} (h : bytes r = memoryBytes m p k) :
     r.val = outputs m p n.val := by
   have e : bytes r = r.val.flatMap fun d => d.val.map (·.bv) :=
-    List.flatMap_congr fun d _ => by
-      change d.val.flatMap bytes = _
-      rw [List.flatMap_congr fun x _ => byte_bytes x, List.map_eq_flatMap]
+    List.flatMap_congr fun d _ => flatMap_u8 d.val
   refine List.ext_getElem (by simp [outputs]) fun i h1 h2 => ?_
   simp only [outputs, List.getElem_map, List.getElem_range]
   apply Aeneas.Std.Array.ext

@@ -58,6 +58,7 @@ inductive Fields where
   | vbsl (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (opc2 : BitVec 2) (Q : BitVec 1)
   | veor (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (opc2 : BitVec 2) (Q : BitVec 1)
   | blr (Rm : BitVec 5) (Rn : BitVec 5) (M : BitVec 1) (A : BitVec 1) (op : BitVec 2) (Z : BitVec 1)
+  | br (Rm : BitVec 5) (Rn : BitVec 5) (M : BitVec 1) (A : BitVec 1) (op : BitVec 2) (Z : BitVec 1)
   | ret (Rm : BitVec 5) (Rn : BitVec 5) (M : BitVec 1) (A : BitVec 1) (op : BitVec 2) (Z : BitVec 1)
   | nop (op2 : BitVec 3) (CRm : BitVec 4)
   | cbnz (Rt : BitVec 5) (imm19 : BitVec 19) (op : BitVec 1) (sf : BitVec 1)
@@ -170,6 +171,7 @@ inductive Fields where
   | ushr (Rd : BitVec 5) (Rn : BitVec 5) (o0 : BitVec 1) (o1 : BitVec 1) (immb : BitVec 3) (immh : BitVec 4) (U : BitVec 1) (Q : BitVec 1)
   | tbl (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (len : BitVec 2) (Rm : BitVec 5) (Q : BitVec 1)
   | tbx (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (len : BitVec 2) (Rm : BitVec 5) (Q : BitVec 1)
+  | tbnz (Rt : BitVec 5) (imm14 : BitVec 14) (b40 : BitVec 5) (op : BitVec 1) (b5 : BitVec 1)
   | tbz (Rt : BitVec 5) (imm14 : BitVec 14) (b40 : BitVec 5) (op : BitVec 1) (b5 : BitVec 1)
   | trn1 (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | trn2 (Rd : BitVec 5) (Rn : BitVec 5) (op : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
@@ -299,6 +301,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
       some (.blr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
         (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
     else
+    -- SEE < 92
+    if w &&& 0xfffffc1f = 0xd61f0000 then
+      some (.br (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
+    else
     -- SEE < 94
     if w &&& 0xfffffc1f = 0xd65f0000 then
       some (.ret (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
@@ -317,6 +324,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
     if w &&& 0x7f000000 = 0x34000000 then
       some (.cbz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
         (w.extractLsb' 31 1))
+    else
+    -- SEE < 1009
+    if w &&& 0x7f000000 = 0x37000000 then
+      some (.tbnz (w.extractLsb' 0 5) (w.extractLsb' 5 14) (w.extractLsb' 19 5)
+        (w.extractLsb' 24 1) (w.extractLsb' 31 1))
     else
     -- SEE < 1010
     if w &&& 0x7f000000 = 0x36000000 then

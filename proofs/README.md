@@ -15,13 +15,13 @@ build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
 code its own proof is about. For x86_64's `bignum_mul_p521`, `admin/prove lean`
 checks the HOL Light object and the built inline block against the two
 programs of [the equivalence proof](Rind/X86_64/MulP521.lean).
-The `prove` workflow checks every proof on Sundays at 18:00 UTC, and the Lean
-proofs every night. A push to main that changes
+The `prove` workflow checks every proof on Sundays at 18:00 UTC, and every night
+those that main has not passed on the same inputs. A push to main that changes
 their inputs checks the HOL Light proofs, and the Lean proofs only when it
 lands a release PR. Nights and pushes reuse matching passes. On a miss, the
-self-hosted Lean job runs strict `admin/prove lean`, including fresh kernel
-replay and the compiled axiom audit. A failure alerts and blocks publication
-of the affected release. A PR runs `just prove lean --changed`, which
+self-hosted Lean job replays each module that changed, or imports one that did,
+through a fresh kernel, and audits every module's axioms. A failure alerts and
+blocks publication of the affected release. A PR runs `just prove lean --changed`, which
 [TESTING.md](../TESTING.md) describes. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
@@ -101,6 +101,9 @@ Each file covers one topic or algorithm family, so that parallel changes to diff
 
 - axioms and hand models for [x86_64](ledger/x86_64.md), [AArch64](ledger/aarch64.md), [armv7](ledger/armv7.md), [the portable backend](ledger/portable.md), [microcontrollers](ledger/mcu.md), and [code they share](ledger/shared.md);
 - [specs awaiting external grounding](ledger/specs.md);
+- [API policies](ledger/policies.md), with the source of each limit;
+- [hand models that compute on data](ledger/computing-hand-models.md), which block a ✓;
+- [what the maintainer signed](ledger/reviews.md);
 - [overrides of compiled code](ledger/compiled-code.md).
 
 ## Files

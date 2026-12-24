@@ -46,10 +46,10 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
             assert keys() == ("Trial.Dep\n" if module == "Trial" else ""), part
             part.write_bytes(original)
 
-    def replay(modules="modules", error=None):
+    def replay(modules="modules", error=None, options=()):
         result = subprocess.run(
             ["lake", "env", "lean", "--run", admin / "kernel-replay.lean",
-             "--skip-replay=hits", "--allowed-axioms=allowed", f"@{modules}"],
+             "--skip-replay=hits", "--allowed-axioms=allowed", *options, f"@{modules}"],
             text=True, stderr=subprocess.PIPE,
         )
         if error is None:
@@ -81,6 +81,27 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     Path("allowed").write_text("")
     assert keys() == Path("modules").read_text()
     replay(error="unpermitted axiom unpinned")
+
+    # A chunk the kernel is slow on is named while it still runs. These gcds
+    # take it a minute or so in little memory, and the build doesn't check them.
+    Path("Slow.lean").write_text("""import Lean
+open Lean in
+run_meta withOptions (debug.skipKernelTC.set · true) do
+  let power (n : Nat) := mkApp2 (mkConst ``Nat.pow) (mkRawNatLit n) (mkRawNatLit (2 ^ 24))
+  let sum := [5, 7, 11, 13, 17, 19, 23, 29].foldl (init := mkRawNatLit 0) fun sum n =>
+    mkApp2 (mkConst ``Nat.add) sum (mkApp2 (mkConst ``Nat.gcd) (power 3) (power n))
+  addDecl <| .thmDecl { name := `slow, levelParams := [], type := ← Meta.mkEq sum (mkRawNatLit 8), value := ← Meta.mkEqRefl (mkRawNatLit 8) }
+""")
+    subprocess.run(["lake", "env", "lean", "-o", "Slow.olean", "Slow.lean"], check=True)
+    # Not through elan or Lake, whose child would outlive them when killed.
+    lean = Path(subprocess.check_output(["lake", "env", "lean", "--print-prefix"], text=True).strip()) / "bin/lean"
+    with subprocess.Popen([lean, "--run", admin / "kernel-replay.lean", "--allowed-axioms=allowed", "Slow"],
+                          env=os.environ | {"LEAN_PATH": os.getcwd()}, text=True, stderr=subprocess.PIPE) as slow:
+        try:
+            assert any("s, still replaying a declaration of one of #[Slow]" in line for line in slow.stderr)
+            assert slow.poll() is None, slow.returncode
+        finally:
+            slow.kill()
 
     # A reader holding the old inode must see its complete old verdict, even
     # while two checkouts replace the same name with different fingerprints.
@@ -134,3 +155,59 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     replay()
     build_chain(d="axiom unpermitted : True\n")
     replay(error="unpermitted axiom unpermitted")
+
+    # Two changes that each passed alone can break each other. One to A must
+    # miss C too, which reaches it only through B and whose own file is the same.
+    build_chain()
+    keys()
+    publish()
+    assert keys() == Path("modules").read_text()
+    compiled = [Path(f".lake/build/lib/lean/Trial/{name}.olean") for name in "BC"]
+    before = [path.read_bytes() for path in compiled]
+    build_chain(a="def added := 1\n")
+    assert [path.read_bytes() for path in compiled] == before
+    assert keys() == "Trial.D\n"
+
+    # Hits leave out no declaration from the graph that the comparison with
+    # benchmarks/lean-proofs.json reads, nor from the search for unused axioms.
+    build_chain(c="theorem proved : Payload = Nat := rfl\n")
+    Path("roots").write_text("proved\n")
+
+    def graph(hits):
+        Path("hits").write_text(hits)
+        shutil.rmtree("graph", ignore_errors=True)
+        Path("graph").mkdir()
+        replay(options=("--check-unused", "--dependencies=graph", "--roots=roots", "--describe=roots"))
+        return {path.name: path.read_text() for path in Path("graph").iterdir()}
+
+    cold = graph("")
+    assert {json.loads(row)[1][0] for row in cold["0.jsonl"].splitlines()} >= {"Payload", "Boxed", "proved", "unrelated"}
+    assert graph(Path("modules").read_text()) == cold
+    Path("allowed").write_text('["unpinned"]\n')
+    replay(error="unused allowed axioms: [unpinned]", options=("--check-unused",))
+
+    # Two leaves that declare one name replay in separate groups, which share
+    # what the audit found of Trial.A but not of the name, even on hits.
+    Path("modules").write_text("Trial.A\nTrial.One\nTrial.Two\n")
+    shutil.copyfile("modules", "hits")
+    Path("Trial/A.lean").write_text("def payload := 1\n")
+
+    def build_twins(proof):
+        for module, body in ("One", "theorem same : payload = 1 := rfl"), ("Two", proof):
+            Path(f"Trial/{module}.lean").write_text(f"import Trial.A\n{body}\n")
+        subprocess.run(["lake", "build", "Trial.One", "Trial.Two"], check=True)
+
+    build_twins("theorem same : payload = 1 := sorry")
+    replay(error="unpermitted axiom sorryAx")
+    build_twins("theorem other : payload = 1 := rfl\ntheorem same : payload = 1 := other")
+    Path("allowed").write_text("")
+    files = graph(Path("modules").read_text())
+    for n, leaf in enumerate(("One", "Two")):
+        rows = [json.loads(line) for line in files[f"{n}.jsonl"].splitlines()]
+        names = [name for _, name, *_ in rows]
+        assert ["payload"] in names, rows
+        # A lost row would leave a dependency without one.
+        assert all(d in names for row in rows for deps in row[3:] for d in deps), rows
+        (owner, _, _, statement, proof), = (row for row in rows if row[1] == ["same"])
+        assert owner == ["Trial", leaf] and ["payload"] in statement, rows
+        assert (["other"] in proof) == (leaf == "Two"), rows

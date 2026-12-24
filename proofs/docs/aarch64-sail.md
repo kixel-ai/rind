@@ -175,21 +175,28 @@ witness chooses zero release masks. [VgDispatch.lean](../Rind/Aarch64/VgDispatch
 uses the observed target to select a callee. [VgWords.lean](../Rind/Aarch64/VgWords.lean)
 relocates table offsets when constructing the data trace.
 
-[VgRoutines.lean](../Rind/Aarch64/VgRoutines.lean) applies
-[VgContracts.lean](../Rind/Aarch64/VgContracts.lean) to the registered VG
-contracts, including SHA-512. Each registration takes a `Lifts` proof for
-the printed program from its entry symbol to a fetched RET. This proof
-supplies matching Sail executions and a unique translation of model traces
-to fetched PCs and data accesses.
+[VgListing.lean](../Rind/Aarch64/VgListing.lean) proves that an image holding
+the words and relocations `Emission.listing` gives a function holds the
+structured program VG's proofs are about, for every program Arm's Sail model
+covers. The kernel checks that each program is covered
+([VgReady.lean](../Rind/Aarch64/VgReady.lean)).
+[VgCallSail.lean](../Rind/Aarch64/VgCallSail.lean) composes this with VG's own
+proof, so every state the contract admits runs to its link with the contract's
+postcondition, and states that agree on the public inputs fetch the same
+instructions and access the same addresses.
+[VgRoutines.lean](../Rind/Aarch64/VgRoutines.lean) states this of every
+registered routine, including SHA-512, AES-GCM and ML-KEM. The image must
+supply the words, alignment NOPs, relocated or relaxed address pairs, direct
+CALL26 targets and tables. Dispatch alternatives share one BLR.
 
-[VgPlacement.lean](../Rind/Aarch64/VgPlacement.lean) derives `Placed` and the
-fetched RET from `Emission.Loaded`. The registry guard compares each root
-and callee with `printer.function`, including labels and cold branches.
-The image must supply the words, alignment NOPs, relocated or relaxed
-address pairs, direct CALL26 targets and tables. Dispatch alternatives
-share one BLR. Each of the 26 `_emitted` theorems uses `Placed.liftsDirect`
-and `Registered.direct` to give the caller's postcondition and equal fetch
-and data traces for public-equivalent inputs over `Image.Runs`.
+[VgCallLayout.lean](../Rind/Aarch64/VgCallLayout.lean) is what the
+`aapcs64_call.vg*` rules trust: how a Rust call, described by
+[CallDesc.lean](../Rind/CallDesc.lean), enters a loaded Sail machine, and how
+its result reads back. It names no state of VG's instruction model, which
+only the proofs in [VgCall.lean](../Rind/Aarch64/VgCall.lean) use.
+[VgWitness.lean](../Rind/Aarch64/VgWitness.lean) proves that every call those
+rules admit has such a machine, in the image `SailLink.lean` links of the
+program, its callees and its tables, and a result.
 
 VPAES and VG calls that resolve through silent veneers give conditional
 matching executions only. Stronger claims about arbitrary linked runs or
@@ -225,9 +232,8 @@ the offset of its `asm!` in the release object, stopping at its continuation.
 [`vg-words`](../verified-garbage/Cosim/WordsMain.lean) emits Lean's
 [word layout](../verified-garbage/Cosim/VgLayout.lean) for each registration
 and attached callee. The standalone tool computes branch displacements,
-cold arm offsets and alignment without an assembler. In the Sail build,
-`Emission.checked` checks that listing at each placement offset alongside
-the printer equality. The release sections must match every word and
+cold arm offsets and alignment without an assembler. `VgListing.lean` proves
+that this layout is the program. The release sections must match every word and
 every relocation by offset, type, target and addend. The
 fourteen read-only tables must contain the Lean constants. PBKDF2 and
 ML-KEM build their BLR dispatch tables on the stack and in registers.
@@ -368,24 +374,25 @@ correctness and constant-time theorems. An inline block has no RET, so
 AArch64 routine it binds. For a call built from a `CallDesc`,
 `registered_sail_program%` returns only a function and `registered_sail_block%`
 only an inline block. The `aapcs64_call` rules for Argon2's compressors, the
-AES instructions' blocks, key schedules, CTR and CBC, both GHASHes, the one-pass short AES-GCM routines, the eight-way AES-192-GCM kernels,
-P-521's comb row select, the 16-byte comparison, the P-256 and P-384 mixed
-additions, ML-DSA's inner products and ChaCha20-Poly1305 read these runs, and the
-generated SHA-256 and `ct_compare_bytes` axioms come from them.
+AES instructions' blocks, key schedules, CTR and CBC, both GHASHes, the one-pass
+short AES-GCM routines, the eight-way AES-192-GCM kernels, P-521's comb row
+select, the 16-byte comparison, the P-256 and P-384 mixed additions, ML-DSA's
+inner products, SHA-256 and ChaCha20-Poly1305 read these runs, and the generated
+`ct_compare_bytes` axiom comes from them.
 
 [SailLink.lean](../Rind/Aarch64/SailLink.lean) builds the machines that show those
 contracts are not vacuous: `linked` is an image of the given objects, and
 `machineAt` a machine at one of them in a given state. It resolves the three
-relocation types rind's encoder emits, for BL, ADRP and ADD, and puts any symbol
-that names no object at one table address. `linked_code` proves that each object
-meets the loading contract there.
-[Sha256Witness.lean](../Rind/Aarch64/Sha256Witness.lean) uses it to prove that every
-call the generated SHA-256 axioms admit, which have at least one block, has an entry
-state a loaded machine represents, and that every exit state reads back as a Rust
-result.
-[MixWitness.lean](../Rind/Aarch64/MixWitness.lean) proves the same of every call
-`aapcs64_call.mixadd` admits. A `CallDesc` needs no such file:
-[Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) proves it of every one.
+relocation types rind's encoder emits, for BL, ADRP and ADD. A symbol that names
+no object is a table, at address 1024 unless a witness places it. `linked_code`
+proves that each object meets the loading contract there.
+[MixWitness.lean](../Rind/Aarch64/MixWitness.lean) uses it to prove that every
+call `aapcs64_call.mixadd` admits has an entry state a loaded machine represents,
+and that every exit state reads back as a Rust result. A `CallDesc` needs no such
+file: [Aapcs64Proof.lean](../Rind/Aarch64/Aapcs64Proof.lean) proves it of every
+one, its statics within ADRP's reach of the code, with `imageOf` in
+[SailWitness.lean](../Rind/Aarch64/SailWitness.lean), which links one object to
+its statics.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the
@@ -456,17 +463,15 @@ The check then runs the linked symbol on the release table, off its page,
 like the scalar check.
 
 [Sha1Sail.lean](../Rind/Aarch64/Sha1Sail.lean) binds both contracts to Rust.
-`LoadedCode` of each release symbol gives its `Placed`, so `hw_paired` and
-`nohw_paired` state its result and matching fetch and data traces for calls
+`LoadedCode` of each release symbol gives its `Placed`, so `hw_constant_time` and
+`nohw_constant_time` state matching fetch and data traces (`MachineCT`) for calls
 that agree on the pointers, block count and stack. The contracts leave the
 scratch registers open, so `RindRelated`'s states cannot name a result, and
 the `aapcs64_call.sha1` ABI rule observes the Sail machine itself through
 `MachineCall` in [SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean).
-[Sha1Binding.lean](../Rind/Aarch64/Sha1Binding.lean) fixes its entry, frame and
-output for the two quoted wrappers from `Sha1Layout.lean`, which imports no
-proof, and
-[Sha1Witness.lean](../Rind/Aarch64/Sha1Witness.lean) shows each call the rule
-admits has an entry state, so none holds vacuously. Aeneas translates the dispatcher
+`CallDesc.words` in [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean) gives such a call
+its entry, frame and output from the generated description, whose words and table
+come from `Sha1Layout.lean`, which imports no proof. Aeneas translates the dispatcher
 `sha1_compress_blocks`, which `compress_blocks_spec` proves computes FIPS
 180-4's block function for either CPU check result.
 

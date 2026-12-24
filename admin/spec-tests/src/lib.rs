@@ -9,8 +9,8 @@
 //! Usage: `spec-tests <server> <vectors dir> <seed> <random cases per test> [full]`
 //!
 //! The `core` section, in the `models` group, compares the standard-library
-//! models of `proofs/Rind/Core.lean` and `Rind/CoreLittleEndian.lean` with a
-//! Rust oracle in `core_models`, which this crate builds with
+//! models of `proofs/Rind/Core.lean` with a Rust oracle in `core_models`,
+//! which this crate builds with
 //! `overflow-checks = true`, so a model's panic matches Rust's. It needs no
 //! Charon toolchain; `check-core-models` lists the models it skips, which
 //! have no behaviour to compare, as `NON_EXECUTABLE`.
@@ -70,7 +70,7 @@ const MODELS: &[&str] = &[
     "der-model",
     "pshufb",
     "vpshufb512",
-    "pclmulqdq",
+    "vpclmulqdq",
 ];
 
 /// Requests served by the executable of the portable translation. Aeneas names
@@ -83,7 +83,6 @@ const PORTABLE_MODELS: &[&str] = &[
     "hp-model",
     "ct-compare-bytes",
     "ct-compare-16",
-    "reuse-cache",
     "argon2-model",
 ];
 

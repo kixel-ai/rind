@@ -1,4 +1,5 @@
 module
+import all ArmPilot.Scope
 public import Rind.Aarch64.SailImage
 
 /-! # Placement of RindIsa functions from emitted words and ELF relocations -/
@@ -53,6 +54,36 @@ theorem LoadedCode.sym (h : LoadedCode im c p) {i d name is}
   obtain ⟨_, _, words, hi, lo⟩ := h.address i d name 0 obj
   rw [BitVec.add_zero] at words
   exact .symbol words hi lo (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
+
+private theorem callWord_field (off : BitVec 26) :
+    (callWord off.toInt).map (BitVec.ofNat 32) = some (0b100101#6 ++ off) := by
+  have eq := off.toInt_eq_toNat_cond
+  have lt := off.isLt
+  have m : (off.toInt % 2^26).toNat = off.toNat := by split at eq <;> omega
+  rw [callWord, ite_eq_left (by split at eq <;> omega), m, Option.map_some]
+  refine congrArg some (BitVec.eq_of_toNat_eq ?_)
+  rw [BitVec.toNat_ofNat, BitVec.toNat_append]
+  exact Nat.mod_eq_of_lt (Nat.or_lt_two_pow (by decide) (by omega))
+
+private theorem field_bytes (off : BitVec 26) :
+    BitVec.ofInt 64 (4 * off.toInt) = (off ++ 0#2).signExtend 64 := by
+  refine congrArg (BitVec.ofInt 64) ?_
+  have lt := off.isLt
+  have nat : (off ++ 0#2).toNat = 4 * off.toNat := by
+    simp [BitVec.toNat_append, Nat.shiftLeft_eq, Nat.mul_comm]
+  rw [BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond, nat]
+  split <;> split <;> omega
+
+/-- A BL's field is `callWord`'s offset. -/
+theorem LinkedCode.branch (h : LinkedCode im c p) {i : Nat} {name : String}
+    (at' : site c i = some (0x94000000, some ⟨4*i, "R_AARCH64_CALL26", name, 0⟩)) :
+    ∃ off : Int, -2^25 ≤ off ∧ off < 2^25 ∧ im.fetch (wordPc p i) = (callWord off).map (BitVec.ofNat 32) ∧
+      wordPc p i + BitVec.ofInt 64 (4 * off) = im.symbols name := by
+  obtain ⟨off, fetch, target⟩ := h.call i name at'
+  have lo := off.le_toInt
+  have hi := off.toInt_lt
+  exact ⟨off.toInt, by omega, by omega, fetch.trans (callWord_field off).symm,
+    (congrArg (wordPc p i + ·) (field_bytes off)).trans target⟩
 
 /-- `n` NOP words from word `i`, none relocated. -/
 def padAt (c : Object) (i : Nat) : Nat → Bool

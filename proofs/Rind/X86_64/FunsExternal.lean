@@ -2,7 +2,6 @@ module
 public import Aeneas
 public import VerifiedGarbage.TCB.Mem
 public import Rind.Hide
-public import Rind.CoreLittleEndian
 public import Rind.Spec
 public import Rind.X86_64.DerLink
 public import Rind.X86_64.KeccakLanesExternal
@@ -363,11 +362,27 @@ opaque low.x86_64.sha1_mux.path : Result low.x86_64.sha1_mux.Path
 opaque low.x86_64.sha256_mux.path : Result low.x86_64.sha256_mux.Path
 
 /-! SHA-1 and SHA-256's block and finishing functions. `Rind.X86_64.ShaBlocks` states SHA-1's
-contracts as hypotheses, and `Rind.X86_64.Sha256Shaext` SHA-256's as axioms restating their
-HOL Light proofs. SHA-1's block function is its whole dispatch, which `Sha1Blocks` states as
-one. `finish_padded` is `sha256_finish_shaext`'s `asm!` block, below its padding. -/
+contracts as hypotheses, except `compress_nohw`'s, which `Rind.X86_64.Sha1Bridge` proves of its
+assembly, and `Rind.X86_64.Sha256Shaext` SHA-256's as axioms restating their HOL Light proofs.
+`finish_padded` is `sha256_finish_shaext`'s `asm!` block, below its padding. -/
 
-opaque low.x86_64.sha1_mux.sha1_compress_blocks
+opaque low.x86_64.sha1.sha1_compress_blocks_shaext
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSha1 →
+    Result (Array Std.U32 5#usize)
+
+opaque low.x86_64.sha1.sha1_compress_blocks_avx2
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 →
+    Result (Array Std.U32 5#usize)
+
+opaque low.x86_64.sha1.sha1_compress_blocks_avx
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx →
+    Result (Array Std.U32 5#usize)
+
+opaque low.x86_64.sha1.sha1_compress_blocks_ssse3
+  : Array Std.U32 5#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
+    Result (Array Std.U32 5#usize)
+
+opaque low.x86_64.sha1.compress_nohw
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
 opaque low.x86_64.sha1.sha1_compress_padded_shaext
@@ -643,28 +658,6 @@ def low.x86_64.ecp_nistz256.p256_point_add_affine
   match o with
   | some token => low.x86_64.ecp_nistz256.affinex_call p1 p2 token
   | none => low.x86_64.ecp_nistz256.affine_call p1 p2
-
-/-! `Rind.ReuseCache` models the four slices of an ECDSA verification
-key, the encoded public key of a signing key and the expansion of an
-ML-DSA verification key. The model quotes the Rust source. -/
-
-abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
-    (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.new coredefaultDefaultInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
-    (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.clone coredefaultDefaultInst
 
 /-! Whether the CPU runs pyca/verified-garbage's P-256, which reads no input,
 and its routines behind their Rust wrappers, whose contracts

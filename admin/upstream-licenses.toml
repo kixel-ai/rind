@@ -196,7 +196,8 @@ copyright = [
 # proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs,
 # proofs/Rind/Argon2/HaclBlake2.lean transliterates specs/Spec.Blake2.fst, and
 # proofs/Rind/HaclEd25519.lean transliterates specs/Spec.Ed25519.fst, and proofs/Rind/HaclHpke.lean transliterates specs/Spec.Agile.HPKE.fst and .fsti.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean"]
+# proofs/Rind/HaclP256.lean transliterates specs/Spec.P256.fst and part of specs/Spec.P256.PointOps.fst.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean", "proofs/Rind/Argon2/HaclBlake2.lean", "proofs/Rind/HaclEd25519.lean", "proofs/Rind/HaclHpke.lean", "proofs/Rind/HaclP256.lean"]
 
 [[source]]
 # cryptol-specs' Block/AES.cry, AESKeyWrap.cry and AESKeyWrapPadded.cry, which
@@ -790,6 +791,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2006-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/Sha1.lean",
   "rind/src/low/x86_64/aws_lc/sha1-x86_64.K_XX_XX.rs",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_avx.*.s",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_avx2.*.s",

@@ -1,6 +1,6 @@
 module
-import Rind.BvAxioms
--- `#bv_axioms` reads the SHA-1 routine proofs' `bv_decide` certificates in these modules.
+import Rind.BvWitness
+-- `#bv_axioms` reads the Sail lift's and SHA-1 routine proofs' `bv_decide` certificates in these modules.
 import all ArmPilot.Bignum
 import all ArmPilot.Branch
 import all ArmPilot.Carry
@@ -14,6 +14,7 @@ import all ArmPilot.Group
 import all ArmPilot.GroupWords
 import all ArmPilot.ImmediateWords
 import all ArmPilot.Lanes
+import all ArmPilot.Link
 import all ArmPilot.Masks
 import all ArmPilot.Mix
 import all ArmPilot.MixedWords
@@ -52,12 +53,12 @@ open rind.aarch64
 /-!
 The axioms the SHA-1, SHA-256, HMAC, and digest API theorems rest on, beyond
 Lean's own. `Sha256Blocks`, which SHA-1 shares, assumes the CPU and entry
-checks return. SHA-1's two routines share the ABI rule `aapcs64_call.sha1`.
-Both SHA-256 wrapper axioms come from the assembly proofs through
-`admin/prove lean`. `Axioms` pins the theorems over every
-HMAC algorithm, which rest on SHA-512's too. A change here is a change to the
-trust base. `admin/prove` copies the files beside it from x86_64's, but not
-this one, since each target's SHA-256 theorems rest on axioms of its own.
+checks return. Each hash's routines share one ABI rule, `aapcs64_call.sha1` or
+`aapcs64_call.sha256`, which reads their runs on Arm's Sail model. `Axioms`
+pins the theorems over every HMAC algorithm, which rest on SHA-512's too. A
+change here is a change to the trust base. `admin/prove` copies the files
+beside it from x86_64's, but not this one, since each target's SHA-256 theorems
+rest on axioms of its own.
 -/
 
 /-- info: rind.aarch64.witness.sha256Hash witnesses rind.aarch64.sha256_hash; outside facts: [(∃ e,
@@ -67,13 +68,7 @@ this one, since each target's SHA-256 theorems rest on axioms of its own.
 #guard_msgs in
 #check_witness sha256_hash using witness.sha256Hash
 
-/-- info: 'rind.aarch64.sha256_hash' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
-#guard_msgs in
-#print axioms sha256_hash
+#bv_axioms sha256_hash aapcs64_call.sha256
 
 /-- info: rind.aarch64.witness.sha1Hash witnesses rind.aarch64.sha1_hash; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -91,13 +86,7 @@ this one, since each target's SHA-256 theorems rest on axioms of its own.
 #guard_msgs in
 #check_witness hmac_sha256_sign using witness.sha256Sign
 
-/-- info: 'rind.aarch64.hmac_sha256_sign' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha256_block_data_order_hw_spec_generated,
- sha256_block_data_order_nohw_spec_generated] -/
-#guard_msgs in
-#print axioms hmac_sha256_sign
+#bv_axioms hmac_sha256_sign aapcs64_call.sha256
 
 /-- info: rind.aarch64.witness.sha1Sign witnesses rind.aarch64.hmac_sha1_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -113,12 +102,9 @@ this one, since each target's SHA-256 theorems rest on axioms of its own.
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ t,
        low.aarch64.cpu.HaveCryptoExt.check =
-         Aeneas.Std.Result.ok
-           t]; additional axioms: [rind.aarch64.sha256_block_data_order_hw_spec_generated,
- rind.aarch64.sha256_block_data_order_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.aapcs64_call.sha256] and bv_decide's -/
 #guard_msgs in
-#check_witness hmac_start_spec using witness.hmacStart with [rind.aarch64.sha256_block_data_order_hw_spec_generated,
- rind.aarch64.sha256_block_data_order_nohw_spec_generated]
+#bv_witness hmac_start_spec using witness.hmacStart with [rind.aarch64.aapcs64_call.sha256]
 
 /-- info: 'rind.aarch64.hmac_start_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -129,12 +115,9 @@ this one, since each target's SHA-256 theorems rest on axioms of its own.
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ t,
        low.aarch64.cpu.HaveCryptoExt.check =
-         Aeneas.Std.Result.ok
-           t]; additional axioms: [rind.aarch64.sha256_block_data_order_hw_spec_generated,
- rind.aarch64.sha256_block_data_order_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.aapcs64_call.sha256] and bv_decide's -/
 #guard_msgs in
-#check_witness hmac_update_spec using witness.hmacUpdate with [rind.aarch64.sha256_block_data_order_hw_spec_generated,
- rind.aarch64.sha256_block_data_order_nohw_spec_generated]
+#bv_witness hmac_update_spec using witness.hmacUpdate with [rind.aarch64.aapcs64_call.sha256]
 
 /-- info: 'rind.aarch64.hmac_update_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -145,12 +128,9 @@ this one, since each target's SHA-256 theorems rest on axioms of its own.
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      ∃ t,
        low.aarch64.cpu.HaveCryptoExt.check =
-         Aeneas.Std.Result.ok
-           t]; additional axioms: [rind.aarch64.sha256_block_data_order_hw_spec_generated,
- rind.aarch64.sha256_block_data_order_nohw_spec_generated] -/
+         Aeneas.Std.Result.ok t]; additional axioms: [rind.aarch64.aapcs64_call.sha256] and bv_decide's -/
 #guard_msgs in
-#check_witness hmac_finish_spec using witness.hmacFinish with [rind.aarch64.sha256_block_data_order_hw_spec_generated,
- rind.aarch64.sha256_block_data_order_nohw_spec_generated]
+#bv_witness hmac_finish_spec using witness.hmacFinish with [rind.aarch64.aapcs64_call.sha256]
 
 /-- info: 'rind.aarch64.hmac_finish_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -163,8 +143,7 @@ this one, since each target's SHA-256 theorems rest on axioms of its own.
 #guard_msgs in
 #check_witness digest_spec using witness.digest256
 
-#bv_axioms digest_spec sha256_block_data_order_hw_spec_generated
-  sha256_block_data_order_nohw_spec_generated aapcs64_call.sha1
+#bv_axioms digest_spec aapcs64_call.sha1 aapcs64_call.sha256
 
 /-- info: rind.aarch64.witness.digestNew witnesses rind.aarch64.digest_ctx_new_spec; outside facts: [] -/
 #guard_msgs in
@@ -181,8 +160,7 @@ this one, since each target's SHA-256 theorems rest on axioms of its own.
 #guard_msgs in
 #check_witness digest_ctx_update_spec using witness.digestUpdate
 
-#bv_axioms digest_ctx_update_spec sha256_block_data_order_hw_spec_generated
-  sha256_block_data_order_nohw_spec_generated aapcs64_call.sha1
+#bv_axioms digest_ctx_update_spec aapcs64_call.sha1 aapcs64_call.sha256
 
 /-- info: rind.aarch64.witness.digestFinish witnesses rind.aarch64.digest_ctx_finish_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -191,6 +169,5 @@ this one, since each target's SHA-256 theorems rest on axioms of its own.
 #guard_msgs in
 #check_witness digest_ctx_finish_spec using witness.digestFinish
 
-#bv_axioms digest_ctx_finish_spec sha256_block_data_order_hw_spec_generated
-  sha256_block_data_order_nohw_spec_generated aapcs64_call.sha1
+#bv_axioms digest_ctx_finish_spec aapcs64_call.sha1 aapcs64_call.sha256
 

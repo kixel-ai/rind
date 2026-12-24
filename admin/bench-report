@@ -11,7 +11,7 @@ Usage:
   admin/bench-report gate DIR [--previous DIR | --scheduled RUN_ID]
   admin/bench-report summary DIR
   admin/bench-report names [--package PACKAGE] [--match REGEX] [CARGO_ARGS...]
-  admin/bench-report results METRICS
+  admin/bench-report results METRICS [--report REPORT]
   admin/bench-report demote
 
 `collect` copies one commit to each host in turn, waits for room under
@@ -49,6 +49,7 @@ site's build reads, so no copy is committed for branches to conflict in.
 benchmarks/gaps.toml holds no decision for, counting only a gap the previous
 run, given by `--previous`, showed too. With `--scheduled`, fetch the previous
 run and also fail on a second paired slowdown against the same reference.
+It lists unresolved pairs and mismatched timing windows without failing on them.
 
 On each scheduled tier, `previous` downloads that tier's last usable artifact.
 After saving bench-results.json, `pair` runs the eligible rind rows in NAMES
@@ -61,7 +62,8 @@ and host, against the fastest other library's.
 `names` prints the names of the benchmarks CARGO_ARGS select, such
 as `--bench sha2`, a line each, using `swole list` and keeping those whose ID
 matches REGEX. `results` prints the IDs and times of a `swole bench --out`
-file as JSON. The weekly bench's native rows run both.
+file as JSON. With `--report` it adds the timing window and clock resolution
+from the same run's v4 report. The weekly bench's native rows run both.
 
 `run` is the host side of `collect`, run from the copied checkout, and
 `demote` the helper its macOS runs start: see background_others(). Results
@@ -84,6 +86,7 @@ import glob
 import graphlib
 import itertools
 import json
+import math
 import os
 import pathlib
 import platform
@@ -428,17 +431,44 @@ def bench_names(swole_bin, env, args, match=None, package="rind-bench"):
     return [n for n in out.splitlines() if match is None or match(bench_id(n))]
 
 
-def swole_times(path):
+def swole_times(path, report=None):
     """Each benchmark's ID and nanoseconds a call in a `swole bench --out` file."""
     with open(path, encoding="utf-8") as f:
         samples = json.load(f)["samples"]
+    if report is not None:
+        with open(report, encoding="utf-8") as f:
+            detail = json.load(f)
+        resolution = detail.get("clock_resolution_ns")
+        if detail.get("schema_version") != 4 or detail.get("mode") != "bench":
+            fail(f"{report}: expected a swole bench v4 report")
+        if type(resolution) not in (float, int) or not math.isfinite(resolution) or resolution <= 0:
+            fail(f"{report}: invalid clock_resolution_ns")
     # With a base, the base's sample comes first; the run's own is last.
     times = []
     for name, measures in samples[-1]["metrics"].items():
         # swole names a row that returns its own duration, as the threaded
         # handshakes do, `own time`.
         (measure,) = [m for m in measures if m.startswith(("time (", "own time ("))]
-        times.append({"id": bench_id(name), "ns": measures[measure]["value"]})
+        row = {"id": bench_id(name), "ns": measures[measure]["value"]}
+        if report is not None:
+            entry = detail["benchmarks"].get(name, {})
+            window = entry.get("windows", {}).get("head")
+            if not isinstance(window, dict) or window.get("window") not in ("sample", "call", "own"):
+                fail(f"{report}: missing or invalid timing window for {name}")
+            # Swole rounds metrics to five significant digits. The report
+            # can retain an exact integer for the same duration.
+            timer = "own time" if window["window"] == "own" else "time"
+            timing = entry.get("head", {}).get("time", {})
+            value = timing.get("value")
+            if (measure != f"{timer} ({detail.get('fingerprint')})" or timing.get("unit") != "ns"
+                    or type(value) not in (float, int) or not math.isfinite(value)
+                    or float(f"{value:.4e}") != row["ns"]):
+                fail(f"{report}: timing does not match metrics for {name}")
+            reasons = window.get("reasons", [])
+            if not isinstance(reasons, list) or not all(isinstance(r, str) for r in reasons):
+                fail(f"{report}: invalid timing window reasons for {name}")
+            row.update(window=window, clock_resolution_ns=resolution)
+        times.append(row)
     return times
 
 
@@ -1109,7 +1139,7 @@ def run(args):
         # macOS demotion helper. A failed first run stops the pass.
         commands = [
             [swole_bin, "bench", "--benchmarks", listed, "--out", f"{out}.{package}.json",
-             "--", "-p", package, *BENCH_PACKAGES[package]]
+             "--report", f"{out}.{package}.report.json", "--", "-p", package, *BENCH_PACKAGES[package]]
             for package, listed in runs.items()
         ]
         # run_reserved uses execve, which does not search PATH.
@@ -1150,7 +1180,7 @@ def run(args):
                 load["background_processes"] = moved
         results = []
         for package in runs:
-            for t in swole_times(f"{out}.{package}.json"):
+            for t in swole_times(f"{out}.{package}.json", f"{out}.{package}.report.json"):
                 op, lib = operation_of(t["id"])
                 results.append({"operation": op, "library": LIBRARIES[lib], **t})
         order = {op: i for i, op in enumerate(OPERATIONS)}
@@ -1329,6 +1359,14 @@ def human(ns):
     return f"{ns / 1e6:.2f} ms"
 
 
+def print_bullets(lines):
+    """Print a Markdown list and the blank line that ends it, or GitHub folds the
+    table or paragraph that follows into the last bullet. Print nothing for no lines."""
+    lines = list(lines)
+    if lines:
+        print(*lines, "", sep="\n")
+
+
 def summary(args):
     hosts = []
     for host in HOSTS:
@@ -1348,7 +1386,9 @@ def summary(args):
     print()
     print("Each cell is rind's time, then that over the fastest other library's, and which library that is.")
     print()
-    placed = views({h["host"]: h for h in measured})
+    by_host = {h["host"]: h for h in measured}
+    print_bullets(window_warnings(by_host, None))
+    placed = views(by_host)
     print("| operation | " + " | ".join(place for place, _ in placed) + " |")
     print("|---|" + "---|" * len(placed))
     host_times = [times(h) for _, h in placed]
@@ -1924,7 +1964,7 @@ def signed_foundations(theorems, evidence, where):
         if name in AWAITING_HUMAN_REVIEW:
             continue
         if "foundations" not in evidence[name]:
-            fail(f"{where}: no replay has listed what {name} rests on; run admin/prove lean")
+            fail(f"{where}: no replay has listed what {name} rests on; run `just prove lean --changed`")
         found |= evidence[name]["foundations"]
     if missing := unsigned(found) | edited(found):
         fail(
@@ -3445,6 +3485,32 @@ def handshake_allocations():
     return int(pinned[1])
 
 
+def window_warnings(hosts, tiers, *, public=False):
+    """Compare only libraries timing the same operation, size and CPU pass.
+    Older captures have no window evidence. Never infer it from elapsed time."""
+    groups = []
+    for place, host in views(hosts):
+        windows = {}
+        for row in host["results"]:
+            if "window" in row:
+                windows.setdefault(row_name(row["operation"]), {})[row["library"]] = row["window"]
+        groups.append((place, {key: ranked_against(windows, key) for key in windows}))
+    for tier in (tiers or {}).get("tiers", []):
+        if "windows" in tier:
+            groups.append((tier_column(tier), tier["windows"]))
+    for place, windows in groups:
+        for key, libraries in sorted(windows.items()):
+            libraries = {lib: w for lib, w in libraries.items()
+                         if comparable(key, lib) and not (public and lib in TIMED)}
+            if len({w["window"] for w in libraries.values()}) < 2:
+                continue
+            parts = []
+            for lib, w in sorted(libraries.items()):
+                reasons = ", ".join(w.get("reasons", []))
+                parts.append(f"{lib} {w['window']}" + (f" ({reasons})" if reasons else ""))
+            yield f"- Timing window mismatch for `{key}` on {place} — " + ", ".join(parts) + "."
+
+
 def report(hosts, tiers, verified, gaps):
     """docs/benchmarks.md, the overview SVGs, the site's data, and the README with its
     comparison, by path."""
@@ -3500,6 +3566,9 @@ def report(hosts, tiers, verified, gaps):
         "and the host times no every-logical-CPU rows and no builds.",
         "",
     ]
+    warnings = list(window_warnings(hosts, tiers, public=True))
+    if warnings:
+        md += ["## Timing windows", "", "These timings cover different parts of a call.", "", *warnings, ""]
     data = site_data(hosts, tiers, verified, gaps)
     measured_hosts = [hosts[n] for n in shown]
     if shown:
@@ -3693,7 +3762,8 @@ def report(hosts, tiers, verified, gaps):
         "",
         "Every unaudited foundation Rind's proofs rest on, by the benchmarked primitives it holds back on any of "
         "an architecture's hosts. A ✓ needs its row's whole list gone. A `module:name` is a specification no proof "
-        "shows equal to an audited one, `unproven` an assumption no pinned theorem proves, and the rest are modules "
+        "shows equal to an audited one or a hand model that computes on data, `unproven` an assumption no pinned "
+        "theorem proves, and the rest are modules "
         "whose definitions a theorem's statement rests on, or whose axioms its proof uses. rustls's rows and those "
         "without a DIT guard are left out. `admin/lean_dependencies.py --reach` prints the path to each.",
         "",
@@ -3818,7 +3888,7 @@ def load_run(paths):
     for path in paths:
         with open(path, encoding="utf-8") as f:
             saved = json.load(f)
-        benchmarks = {}
+        benchmarks, windows = {}, {}
         for r in saved["results"]:
             parts = r["id"].split("/")
             lib = next((p for p in parts if p == "rind" or p in BASELINES or p in TIMED), None)
@@ -3826,7 +3896,12 @@ def load_run(paths):
                 continue
             key = "/".join("*" if p == lib else p for p in parts)
             benchmarks.setdefault(key, {})[lib] = significant(r["ns"])
-        tiers.append({k: saved[k] for k in ("target", "portable", "tier", "cpu", "avx512") if k in saved} | {"benchmarks": benchmarks})
+            if "window" in r:
+                windows.setdefault(key, {})[lib] = r["window"] | {"clock_resolution_ns": r["clock_resolution_ns"]}
+        tier = {k: saved[k] for k in ("target", "portable", "tier", "cpu", "avx512") if k in saved}
+        if windows:
+            tier["windows"] = windows
+        tiers.append(tier | {"benchmarks": benchmarks})
     return tiers
 
 
@@ -3837,13 +3912,19 @@ def run_tiers(directory):
     return {"tiers": load_run(paths)}
 
 
+def scheduled_runs(fields):
+    """The scheduled runs on main that may hold a bench: weekly.yml's, which
+    also runs other suites, then bench.yml's own from before it did."""
+    for workflow in ("weekly.yml", "bench.yml"):
+        yield from json.loads(output([
+            "gh", "run", "list", "--repo", REPO, "--workflow", workflow, "--branch", "main",
+            "--event", "schedule", "--status", "completed", "--limit", "100", "--json", fields,
+        ]))
+
+
 def previous_run(current, directory, artifact="bench-*"):
     """Download the last usable schedule, including a run the gate failed."""
-    runs = json.loads(output([
-        "gh", "run", "list", "--repo", REPO, "--workflow", "bench.yml", "--branch", "main",
-        "--event", "schedule", "--status", "completed", "--limit", "20", "--json", "databaseId,conclusion",
-    ]))
-    for run in runs:
+    for run in scheduled_runs("databaseId,conclusion"):
         number = run["databaseId"]
         if number >= current or run["conclusion"] not in ("success", "failure"):
             continue
@@ -3909,7 +3990,10 @@ def paired_changes(base, names, cargo_args):
             yield bench_id(name), None
             continue
         change = row.get("change", {})
-        if change.get("verdict") not in ("slower", "faster", "unchanged"):
+        if change.get("verdict") == "unresolved":
+            if change.get("reason") not in ("mixed_window", "short_per_call_window"):
+                fail(f"unknown unresolved reason for {name} in report against {base}")
+        elif change.get("verdict") not in ("slower", "faster", "unchanged"):
             fail(f"no paired verdict for {name} in report against {base}")
         yield bench_id(name), change
 
@@ -3942,39 +4026,47 @@ def pair(args):
             groups[row["base"]].append(name)
 
     slower = {}
+    unresolved = {}
     for base, names in groups.items():
         for key, change in paired_changes(base, names, args.cargo_args):
-            if change and change["verdict"] == "slower":
+            if change and change["verdict"] == "unresolved":
+                # Keep the last comparable base and any first observation.
+                unresolved[key] = dict(base=base, reason=change["reason"])
+            elif change and change["verdict"] == "slower":
                 confirmed = "first" in rows[key]
                 rows[key].setdefault("first", head)
                 slower[key] = dict(rows[key], ratio=change["value"], confirmed=confirmed)
             else:
                 rows[key] = {"base": head}
     complete = history.with_suffix(".tmp")
-    complete.write_text(json.dumps(dict(references=refs, column=column, slower=slower)))
+    complete.write_text(json.dumps(dict(references=refs, column=column, slower=slower, unresolved=unresolved)))
     complete.replace(history)
 
 
 def slowdowns(directory):
     """Report only this schedule's comparisons, after all tiers have uploaded."""
-    confirmed = 0
+    confirmed, lines = 0, []
     for path in sorted(pathlib.Path(directory).glob("*/bench-results.json")):
         history = json.loads(path.with_name("history.json").read_text())
         if "slower" not in history:
-            print(f"Paired comparison failed for {path.parent.name}. Saved the previous references.")
+            lines.append(f"- Paired comparison failed for {path.parent.name}. Saved the previous references.")
             continue
         column = history["column"]
+        for key, item in history.get("unresolved", {}).items():
+            lines.append(f"- Unresolved comparison for `{key}` on {column} against `{item['base']}` ({item['reason']}).")
         for key, change in history["slower"].items():
             confirmed += change["confirmed"]
             status = "confirmed" if change["confirmed"] else "first observation"
-            print(f"- Rind slowdown ({status}): `{key}` on {column}, {change['ratio']:.4g}× "
-                  f"against `{change['base']}` (first slow commit `{change['first']}`).")
+            lines.append(f"- Rind slowdown ({status}): `{key}` on {column}, {change['ratio']:.4g}× "
+                         f"against `{change['base']}` (first slow commit `{change['first']}`).")
+    print_bullets(lines)
     return confirmed
 
 
 def gate(args):
     """Print the weekly Markdown summary before failing either gate."""
     tiers = run_tiers(args.dir)
+    print_bullets(window_warnings({}, tiers))
     previous = None
     confirmed = 0
     if args.scheduled:
@@ -4017,6 +4109,21 @@ def gate(args):
     print(f"Every gap over {SLOWER}× has a decision in benchmarks/gaps.toml.")
 
 
+def proofs_passed(run):
+    """Whether a completed run passed every proof job, whatever its other suites did."""
+    if run["path"] == ".github/workflows/prove.yml":
+        return run["conclusion"] == "success"
+    if run["path"] not in (".github/workflows/nightly.yml", ".github/workflows/weekly.yml"):
+        return False
+    pages = json.loads(output([
+        "gh", "api", "--paginate", "--slurp", f"repos/{REPO}/actions/runs/{run['id']}/jobs?filter=all&per_page=100",
+    ]))
+    # A rerun lists only the jobs it ran, so take each job's last attempt.
+    jobs = sorted((job for page in pages for job in page["jobs"]), key=lambda job: job["run_attempt"])
+    last = {job["name"]: job["conclusion"] for job in jobs if job["name"].startswith("prove / ")}
+    return "success" in last.values() and set(last.values()) <= {"success", "skipped"}
+
+
 def refresh_lean(args):
     """Adopt only the newest passing upstream main replay, and only for this checkout."""
     # Most pushes skip Lean. Search the artifacts first so even a busy week
@@ -4033,10 +4140,9 @@ def refresh_lean(args):
         }
         for number in sorted(runs, reverse=True):
             run = json.loads(output(["gh", "api", f"{api}/runs/{number}"]))
-            if (run["path"] != ".github/workflows/prove.yml" or run.get("status") != "completed"
-                    or run["conclusion"] != "success"
-                    or run["event"] not in ("schedule", "push", "workflow_dispatch")
-                    or run["head_branch"] != "main" or (run["head_repository"] or {}).get("full_name") != REPO):
+            if (run.get("status") != "completed" or run["event"] not in ("schedule", "push", "workflow_dispatch")
+                    or run["head_branch"] != "main" or (run["head_repository"] or {}).get("full_name") != REPO
+                    or not proofs_passed(run)):
                 continue
             if run.get("id") != number or not runs[number] or run.get("head_sha") != runs[number]:
                 fail(f"lean-proofs artifact does not match prove run {number} and its commit")
@@ -4056,22 +4162,14 @@ def refresh_lean(args):
         fail(f"cannot fetch Lean evidence: {error.stderr or error}")
     except (ValueError, OSError) as error:
         fail(f"cannot refresh Lean evidence: {error}")
-    fail("no unexpired lean-proofs artifact from a passing prove.yml run on main; run admin/prove lean")
+    fail("no unexpired lean-proofs artifact from a passing prove run on main; run admin/prove lean")
 
 
 def weekly(args):
     """Save the results of the latest weekly bench on main that timed every tier."""
-    runs = json.loads(
-        output(
-            ["gh", "run", "list", "--repo", REPO, "--workflow", "bench.yml", "--branch", "main", "--event"]
-            + ["schedule", "--limit", "20", "--json", "databaseId,headSha,createdAt,url,status"]
-        )
-    )
     scratch = os.path.join(ROOT, ".tmp", "bench-report", "weekly")
     incomplete = []
-    for run in runs:
-        if run["status"] != "completed":
-            continue
+    for run in scheduled_runs("databaseId,headSha,createdAt,url"):
         shutil.rmtree(scratch, ignore_errors=True)
         got = subprocess.run(
             ["gh", "run", "download", str(run["databaseId"]), "--repo", REPO, "--pattern", "bench-*"]
@@ -4102,6 +4200,7 @@ def weekly(args):
                 for tier in tiers:
                     for row in THREADED_TLS_ROWS:
                         tier["benchmarks"].pop(row, None)
+                        tier.get("windows", {}).pop(row, None)
         tiers.sort(key=lambda t: order.get((t["target"], t["portable"], t["tier"]), len(order)))
         os.makedirs(DATA_DIR, exist_ok=True)
         with open(os.path.join(DATA_DIR, "tiers.json"), "w", encoding="utf-8", newline="\n") as f:
@@ -4131,7 +4230,7 @@ def names(args):
 
 
 def results(args):
-    json.dump(swole_times(args.metrics), sys.stdout, indent=1)
+    json.dump(swole_times(args.metrics, args.report), sys.stdout, indent=1)
     print()
 
 
@@ -4193,6 +4292,7 @@ def main():
 
     p = sub.add_parser("results", help="print a swole bench --out file's times by benchmark ID")
     p.add_argument("metrics")
+    p.add_argument("--report", help="Swole bench v4 report from the same run")
     p.set_defaults(func=results)
 
     p = sub.add_parser("run", help="the host side of collect")

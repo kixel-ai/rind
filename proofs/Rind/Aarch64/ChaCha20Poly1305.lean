@@ -119,10 +119,10 @@ theorem opens_of_vg (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize
 
 /-- The one pass seals `len` bytes as RFC 8439 does, on every CPU. -/
 theorem seals_of_runs (runs : AeadRuns) {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s) (len : Nat)
-    (aad : Slice U8) (ha : aad.length < 2 ^ 63) :
+    (aad : Slice U8) :
     Seals aad len := by
   obtain ⟨he, -, hs⟩ := h
-  refine ⟨he, fun key nonce inout hlen hl => ?_⟩
+  refine ⟨he, fun ha key nonce inout hlen hl => ?_⟩
   subst hlen
   rcases s with _ | t
   · by_cases hv : SealsNeon inout.length
@@ -132,10 +132,10 @@ theorem seals_of_runs (runs : AeadRuns) {s : Option low.aarch64.cpu.HaveSve2} (h
 
 /-- The one pass opens `len` bytes as RFC 8439 does, on every CPU. -/
 theorem opens_of_runs (runs : AeadRuns) {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s) (len : Nat)
-    (aad : Slice U8) (ha : aad.length < 2 ^ 63) :
+    (aad : Slice U8) :
     Opens aad len := by
   obtain ⟨he, hh, hs⟩ := h
-  refine ⟨he, fun key nonce inout tag hlen hl => ?_⟩
+  refine ⟨he, fun ha key nonce inout tag hlen hl => ?_⟩
   subst hlen
   rcases s with _ | t
   · by_cases hv : OpensNeon inout.length

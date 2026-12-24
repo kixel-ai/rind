@@ -23,4 +23,4 @@ Decided 2026-12-01 by the maintainer (rind's release checks): ✅ s390x moves to
 
 ## Required
 
-- [release-gate](/quest/m4/release-checks/release-gate.md) - creates `release-checks.yml`
+- [release-gate](/quest/m0/release-gate.md) - creates `release-checks.yml`

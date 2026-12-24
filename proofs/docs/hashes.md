@@ -13,11 +13,16 @@ against FIPS 180-4 and RFC 2104 as `Rind/HashSpec.lean` transliterates them:
   and SHA-1.
 
 Below rind's padding, these theorems take `Sha1Blocks` or `Sha256Blocks` as
-a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. No proof
-covers a SHA-1 block function rind runs on x86_64, or SHA-256's there without the
-SHA extensions or AVX2, so there each states that every such routine computes
-FIPS 180-4's block function, x86_64's SHA extensions' routine for SHA-1's
-padded last blocks pads as FIPS 180-4 does, and that rind's checks pass.
+a hypothesis, in each target's own `Rind/<Arch>/ShaBlocks.lean`. On x86_64
+`Sha256Blocks` states only that rind's checks pass and the dispatch picks a
+routine. `Sha1Blocks` also states that the SHA extensions', AVX2, AVX and SSSE3
+routines compute FIPS 180-4's block function, and that the SHA extensions'
+routine for the padded last blocks pads as FIPS 180-4 does, as no proof covers
+those yet. The integer routine, which CPUs without SSSE3 run, is proven:
+`Rind/X86_64/Sha1Bridge.lean` carries
+[`Sha1Proof.lean`](assembly-x86_64.md)'s contract to `compress_nohw` through the
+generated call description and `sysv_x86_64_call.sha1`. Rust allows no slice of
+2^63 bytes, and the theorems over SHA-1's blocks take that bound.
 `Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec`
 and `finish_padded_spec` from the generated SHA-extension axioms and proves that
 the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
@@ -27,9 +32,8 @@ On aarch64, `Sha1Blocks` and `Sha256Blocks` assume the CPU check returns and
 rind's entry checks pass. `Rind/Aarch64/Sha1Sail.lean` proves SHA-1's dispatch
 for either CPU check result from both routines' runs on Arm's Sail model,
 through the [`aapcs64_call.sha1`](aarch64-sail.md#the-aarch64-sail-pilot) ABI rule.
-`Rind/Aarch64/Sha256Hw.lean` proves SHA-256's
-from the two generated wrapper axioms, which come from runs on the same model
-(`Rind/Aarch64/Sha256Sail.lean`), and
+`Rind/Aarch64/Sha256Hw.lean` proves SHA-256's from both routines' runs on the
+same model (`Rind/Aarch64/Sha256Sail.lean`), through `aapcs64_call.sha256`, and
 `Rind/S2nSha256.lean` proves that s2n-bignum's word-level block function
 (`s2n.block_eq`) and `HashSpec`'s byte-level one (`sha256.compress_eq_fips`)
 both compute `fips256.compressBlock`. Their composition, `s2n.block_words`,
@@ -119,7 +123,7 @@ The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 `Sha256Blocks` for SHA-256, and `RunsHmac512` for SHA-384 and SHA-512, so `Rind/<Arch>/Axioms.lean`
 checks their axioms. `RunsHmac512` is `RunsSha512` and, on x86_64, `RunsHmacVg`,
 which `Rind/X86_64/VgHmacAudit.lean` proves.
-Nothing proves x86_64's `Sha1Blocks` yet, so `Rind/X86_64/Sha2Audit.lean`
+Nothing proves all of x86_64's `Sha1Blocks` yet, so `Rind/X86_64/Sha2Audit.lean`
 restates the digest, HMAC and HKDF theorems for SHA-2 alone, as `sha2.<name>`,
 assuming only the entry checks and that each CPU dispatch picks a path.
 `benchmarks/verified.toml` gives HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and

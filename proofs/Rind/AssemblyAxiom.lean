@@ -188,6 +188,14 @@ elab "registered_sail_block% " path:str : term => do
     | throwError "{path.getString} is not an inline block on Arm's Sail model"
   return program
 
+/-- The statics registered beside that program, which `admin/prove lean` compares with those the built
+function names. Only this entry's reach a calling rule, not the whole registry. -/
+elab "registered_statics% " path:str : term => do
+  for entry in ← elems (mkConst ``Rind.AArch64.proven) do
+    let fields ← app (← withTransparency .default <| whnf entry) ``Rind.AArch64.Proven.mk 3
+    if ← same fields[0]! (mkStrLit path.getString) then return fields[2]!
+  throwError "no byte-checked program registered for {path.getString}"
+
 private meta def conjunction (conditions : List Expr) : MetaM Expr := do
   let last :: rest := conditions.reverse | throwError "empty ABI observation"
   rest.foldlM (fun q p => mkAppM ``And #[p, q]) last

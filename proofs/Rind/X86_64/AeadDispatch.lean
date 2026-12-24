@@ -72,6 +72,14 @@ impl Key {
         Ok(Self((algorithm.expand)(key)))
     }
 
+    /// The algorithm this key was made for.
+    pub fn algorithm(&self) -> &'static Algorithm {
+        match &self.0 {
+            Inner::AesGcm(key) => key.algorithm(),
+            Inner::ChaCha20Poly1305(key) => key.algorithm(),
+        }
+    }
+
     /// Encrypts `in_out` in place and returns the tag.
     ///
     /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if
@@ -157,9 +165,10 @@ type Open<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &[u8; TAG_LEN]) -> Res
 struct Ops<C> {
     seal: Seal<C>,
     open: Open<C>,
+    algorithm: fn(&C) -> &'static Algorithm,
 }
 
-impl<C: Cipher> Expanded<C> {
+impl<C: Cipher + Named> Expanded<C> {
     /// Expands `key` into an [`Inner`].
     ///
     /// Not inlined, so each function wraps a value in one layer, and LLVM
@@ -174,6 +183,7 @@ impl<C: Cipher> Expanded<C> {
                     &Ops {
                         seal: C::seal,
                         open: C::open,
+                        algorithm: C::algorithm,
                     }
                 },
             ),
@@ -198,6 +208,12 @@ impl<C: Cipher> Expanded<C> {
         tag: &[u8; TAG_LEN],
     ) -> Result<(), Error> {
         (self.ops.get().open)(&self.key, nonce, aad, in_out, tag)
+    }
+
+    /// The algorithm the key was expanded for, read through `ops` so that a
+    /// [`Key`] names no other cipher's static.
+    fn algorithm(&self) -> &'static Algorithm {
+        (self.ops.get().algorithm)(&self.key)
     }
 }
 
@@ -398,13 +414,16 @@ impl<'a, T> ZeroableBorrow<'a, T> {
 
 ```
 
-The model departs from the Rust in four ways, and adds no axiom:
+The model departs from the Rust in five ways, and adds no axiom:
 
 - `Expanded<C>` is its key, and `Expanded`'s `seal` and `open` call `C`'s
   directly: `Expanded` and `Ops` are private to `aead`, where only
-  `Expanded::expand` builds one, of `C::seal` and `C::open`. `admin/prove`
-  checks that the quote holds every mention of `Ops` there, and every
-  `Algorithm` it builds.
+  `Expanded::expand` builds one, of `C::seal`, `C::open`, and
+  `C::algorithm`. `admin/prove` checks that the quote holds every mention of
+  `Ops` there, and every `Algorithm` it builds.
+- `Key::algorithm` and `Expanded::algorithm`, which no theorem here is
+  about, are quoted only because they share their `impl`, and are not
+  modelled, nor is the `Ops` field they read.
 - `ManuallyDrop<C>`, `ZeroableRef<T>` and `ZeroableBorrow<'a, T>` are their
   `T`: drops are not modelled, as everywhere in the translation, and a
   `ZeroableBorrow` is `Some` until its drop.
@@ -413,10 +432,9 @@ The model departs from the Rust in four ways, and adds no axiom:
   and `split_last_chunk_mut` is `take` and `drop`; so does
   `RandomizedNonceKey`'s.
 
-The x86_64 and aarch64 models cover incremental sealing. `GcmSealer` and
-`ChaCha20Poly1305Sealer` are each a key beside the translated `State`, whose
-steps take the key as an argument. Drops are ignored. The armv7, portable and
-MCU copies keep the Rust quote but omit this model.
+The model covers incremental sealing. `GcmSealer` and `ChaCha20Poly1305Sealer`
+are each a key beside the translated `State`, whose steps take the key as an
+argument. Drops are ignored.
 
 Each `seal_in_place_append_tag` takes `InOut`'s `AsMut<[u8]>` and `Extend<&u8>`
 impls as arguments, Aeneas's structures for those traits, as the translation
@@ -454,7 +472,7 @@ def aead.Algorithm.key_len (self : aead.Algorithm) : Usize :=
   | .Aes192Gcm => 24#usize
   | .Aes256Gcm | .ChaCha20Poly1305 => 32#usize
 
-/-- `Expanded::<C>::expand`, whose `ops` are `C::seal` and `C::open`. -/
+/-- `Expanded::<C>::expand`, whose `ops` are `C::seal`, `C::open`, and `C::algorithm`. -/
 def aead.Expanded.expand {C : Type} (CipherInst : aead.Cipher C) (key : Slice U8) : Result aead.Inner := do
   let k ← CipherInst.new key
   CipherInst.inner k
@@ -602,7 +620,6 @@ def aead.RandomizedNonceKey.open_in_place (self : aead.RandomizedNonceKey) (nonc
       | .Err e => ok (.Err e, body)
     else fail .panic
 
--- BEGIN incremental GCM
 /-- `Sealer`, whose `GcmSealer` and `ChaCha20Poly1305Sealer` are each a key
 beside the translated `State`. -/
 inductive aead.Sealer where
@@ -642,6 +659,5 @@ def aead.Sealer.finish (self : aead.Sealer) : Result aead.Tag := do
   | .ChaCha20Poly1305 _ st =>
     let (tag, _) ← mid.chacha20poly1305.State.finish st
     ok ⟨tag⟩
--- END incremental GCM
 
 end rind.x86_64.symmetric

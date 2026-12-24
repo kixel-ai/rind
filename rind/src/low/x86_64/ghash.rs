@@ -12,6 +12,7 @@
 use core::arch::x86_64::*;
 use core::mem;
 
+use super::aes::{load_stored, store};
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vaes::VaesKernel;
 use super::aes_gcm_vg::LazyVgKey;
@@ -21,40 +22,6 @@ use super::cpu::{
 use super::ghash_nohw::NohwTable;
 use super::ghash_ssse3_x86_64::Ssse3Table;
 use crate::low;
-
-macro_rules! mul {
-    ($lo:ident, $mi:ident, $hi:ident, $x:ident, $h:expr, $hx:expr) => {
-        let tlo = _mm_clmulepi64_si128($x, $h, 0x00);
-        $lo = _mm_xor_si128(tlo, $lo);
-
-        let xx = _mm_shuffle_epi32($x, 0b01_00_11_10);
-        let xx = _mm_xor_si128(xx, $x);
-
-        let thi = _mm_clmulepi64_si128($x, $h, 0x11);
-        $hi = _mm_xor_si128(thi, $hi);
-
-        let tmi = _mm_clmulepi64_si128(xx, $hx, 0x00);
-        $mi = _mm_xor_si128(tmi, $mi);
-    };
-}
-
-macro_rules! reduce {
-    ($lo:ident, $mi:ident, $hi:ident) => {{
-        let $mi = _mm_xor_si128($mi, $lo);
-        let $mi = _mm_xor_si128($mi, $hi);
-
-        let ls = _mm_shuffle_epi32($lo, 0b01_00_11_10);
-        let $lo = _mm_clmulepi64_si128(u128_to_m128i(GF128_POLY_HI), $lo, 0x00);
-        let $mi = _mm_xor_si128($mi, ls);
-        let $mi = _mm_xor_si128($mi, $lo);
-
-        let ms = _mm_shuffle_epi32($mi, 0b01_00_11_10);
-        let $mi = _mm_clmulepi64_si128(u128_to_m128i(GF128_POLY_HI), $mi, 0x00);
-        let $hi = _mm_xor_si128($hi, ms);
-        let $hi = _mm_xor_si128($hi, $mi);
-        $hi
-    }};
-}
 
 #[derive(Clone)]
 pub(crate) enum GhashTable {
@@ -144,32 +111,24 @@ pub(crate) struct ClmulTable {
 
 impl ClmulTable {
     pub(crate) fn new(h: u128, _: HaveAesHardware) -> Self {
-        Self {
-            // SAFETY: the token proves the CPU has PCLMULQDQ.
-            powers: unsafe { Self::powers(h) },
-        }
-    }
-
-    /// H^8 down to H^1, multiplied as a tree, so the longest chain of
-    /// dependent multiplies is three rather than seven.
-    #[target_feature(enable = "pclmulqdq")]
-    fn powers(h: u128) -> [[u8; 16]; 8] {
-        let h = gf128_big_endian(u128_to_m128i(h));
-        let h2 = _mul(h, h);
-        let (h3, h4) = (_mul(h2, h), _mul(h2, h2));
-        let (h5, h6, h7, h8) = (_mul(h4, h), _mul(h4, h2), _mul(h4, h3), _mul(h4, h4));
-        [h8, h7, h6, h5, h4, h3, h2, h].map(|v| {
-            let (lo, hi) = (
-                _mm_cvtsi128_si64(v) as u64,
-                _mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)) as u64,
-            );
-            (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes()
-        })
+        let mut powers = [[0; 16]; 8];
+        powers[7] = shift_key(h).to_le_bytes();
+        // SAFETY: the token proves the CPU has PCLMULQDQ.
+        unsafe { key_powers(&mut powers) };
+        Self { powers }
     }
 
     pub(crate) fn clmul(&self) -> Clmul<'_> {
         Clmul(&self.powers)
     }
+}
+
+/// `h` over x, its bits in GHASH's order, as the multiplies take the key's
+/// powers: they give the product of their operands times x.
+fn shift_key(h: u128) -> u128 {
+    // All ones if `h` holds x^0, else zero.
+    let carry = 0u128.wrapping_sub(h >> 127);
+    (h << 1) ^ (carry & GF128_X_INVERSE)
 }
 
 /// Powers of a GHASH key, H^8 down to H^1, which the PCLMULQDQ path
@@ -185,17 +144,6 @@ impl<'a> Clmul<'a> {
         Self(powers)
     }
 
-    /// H^(8-i), and its halves XORed, the factor of the middle Karatsuba
-    /// term: one shuffle and XOR on the power already loaded, rather than a
-    /// third of the table to build at key setup and load here.
-    #[expect(clippy::indexing_slicing, reason = "i < 8 = powers.len()")]
-    #[inline(always)]
-    fn power(self, i: usize) -> (__m128i, __m128i) {
-        let h = u128_to_m128i(u128::from_le_bytes(self.0[i]));
-        // SAFETY: every x86_64 CPU has SSE2
-        (h, unsafe { xor_halves(h) })
-    }
-
     /// The GHASH key powers in the layout Vale's AES-GCM reads, for the
     /// GHASH key `h` these are powers of.
     pub(crate) fn vale_hkeys(self, h: u128) -> [[u8; 16]; 8] {
@@ -203,73 +151,330 @@ impl<'a> Clmul<'a> {
         [h1, h2, h.to_le_bytes(), h3, h4, [0; 16], h5, h6]
     }
 
-    /// Hashes `bytes` into `current`.
-    ///
-    /// It is SSE-encoded on every CPU, as the by-8 AES-GCM kernel is.
-    #[target_feature(enable = "pclmulqdq,ssse3")]
-    fn add(self, bytes: &[u8], mut current: __m128i) -> __m128i {
-        let (eight_blocks, remainder) = bytes.as_chunks::<128>();
-
-        for chunk8 in eight_blocks {
-            let [b1, b2, b3, b4, b5, b6, b7, b8] = chunk8.as_chunks::<16>().0 else {
-                unreachable!()
-            };
-            let b1 = _mm_xor_si128(current, load_be(b1));
-            current = _mul8(
-                self,
-                b1,
-                load_be(b2),
-                load_be(b3),
-                load_be(b4),
-                load_be(b5),
-                load_be(b6),
-                load_be(b7),
-                load_be(b8),
-            );
+    /// Folds `blocks` into the state `xi`, in GCM's byte order.
+    #[inline]
+    pub(super) fn ghash(self, xi: &mut [u8; 16], blocks: &[[u8; 16]]) {
+        if !blocks.is_empty() {
+            // SAFETY: a `Clmul` proves the CPU has PCLMULQDQ and SSSE3.
+            unsafe { hash_blocks(xi, self.0, blocks) };
         }
-
-        self.add_tail(remainder, current)
     }
+}
 
-    /// Multiplies `x` by H.
-    #[target_feature(enable = "pclmulqdq")]
-    fn mul_h(self, x: __m128i) -> __m128i {
-        let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
-        let (h, hx) = self.power(7);
-        mul!(lo, mi, hi, x, h, hx);
-        reduce!(lo, mi, hi)
+/// Fills a key's table, H^8 down to H, from the H in its last row.
+///
+/// It multiplies as a tree, so the longest chain of dependent multiplies is
+/// three rather than seven, and keeps the powers it reuses in registers.
+#[target_feature(enable = "pclmulqdq")]
+#[inline(never)]
+fn key_powers(powers: &mut [[u8; 16]; 8]) {
+    // SAFETY: the target feature is enabled. The block reads and writes only
+    // the 128 bytes of `powers`. It leaves xmm10 to xmm15 alone, but its
+    // proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            // xmm1 is the reduction's constant, and xmm0 is H. Rust may have just
+            // stored H as two words, which one 16-byte load would wait for.
+            "movabs rax, 0xc200000000000000",
+            "movq xmm1, rax",
+            "mov rax, [rdi + 112]",
+            "movq xmm0, rax",
+            "mov rax, [rdi + 120]",
+            "movq xmm2, rax",
+            "punpcklqdq xmm0, xmm2",
+            // H^2
+            "movdqa xmm3, xmm0",
+            "pclmulqdq xmm3, xmm0, 0x00",
+            "movdqa xmm5, xmm0",
+            "pclmulqdq xmm5, xmm0, 0x11",
+            "pshufd xmm4, xmm0, 0x4e",
+            "pxor xmm4, xmm0",
+            "pshufd xmm6, xmm0, 0x4e",
+            "pxor xmm6, xmm0",
+            "pclmulqdq xmm4, xmm6, 0x00",
+            "pxor xmm4, xmm3",
+            "pxor xmm4, xmm5",
+            "pshufd xmm2, xmm3, 0x4e",
+            "pclmulqdq xmm3, xmm1, 0x00",
+            "pxor xmm4, xmm2",
+            "pxor xmm4, xmm3",
+            "pshufd xmm2, xmm4, 0x4e",
+            "pclmulqdq xmm4, xmm1, 0x00",
+            "pxor xmm2, xmm5",
+            "pxor xmm2, xmm4",
+            "movdqu [rdi + 96], xmm2",
+            "movdqa xmm7, xmm2",
+            // H^3
+            "movdqa xmm3, xmm7",
+            "pclmulqdq xmm3, xmm0, 0x00",
+            "movdqa xmm5, xmm7",
+            "pclmulqdq xmm5, xmm0, 0x11",
+            "pshufd xmm4, xmm7, 0x4e",
+            "pxor xmm4, xmm7",
+            "pshufd xmm6, xmm0, 0x4e",
+            "pxor xmm6, xmm0",
+            "pclmulqdq xmm4, xmm6, 0x00",
+            "pxor xmm4, xmm3",
+            "pxor xmm4, xmm5",
+            "pshufd xmm2, xmm3, 0x4e",
+            "pclmulqdq xmm3, xmm1, 0x00",
+            "pxor xmm4, xmm2",
+            "pxor xmm4, xmm3",
+            "pshufd xmm2, xmm4, 0x4e",
+            "pclmulqdq xmm4, xmm1, 0x00",
+            "pxor xmm2, xmm5",
+            "pxor xmm2, xmm4",
+            "movdqu [rdi + 80], xmm2",
+            "movdqa xmm8, xmm2",
+            // H^4
+            "movdqa xmm3, xmm7",
+            "pclmulqdq xmm3, xmm7, 0x00",
+            "movdqa xmm5, xmm7",
+            "pclmulqdq xmm5, xmm7, 0x11",
+            "pshufd xmm4, xmm7, 0x4e",
+            "pxor xmm4, xmm7",
+            "pshufd xmm6, xmm7, 0x4e",
+            "pxor xmm6, xmm7",
+            "pclmulqdq xmm4, xmm6, 0x00",
+            "pxor xmm4, xmm3",
+            "pxor xmm4, xmm5",
+            "pshufd xmm2, xmm3, 0x4e",
+            "pclmulqdq xmm3, xmm1, 0x00",
+            "pxor xmm4, xmm2",
+            "pxor xmm4, xmm3",
+            "pshufd xmm2, xmm4, 0x4e",
+            "pclmulqdq xmm4, xmm1, 0x00",
+            "pxor xmm2, xmm5",
+            "pxor xmm2, xmm4",
+            "movdqu [rdi + 64], xmm2",
+            "movdqa xmm9, xmm2",
+            // H^5
+            "movdqa xmm3, xmm9",
+            "pclmulqdq xmm3, xmm0, 0x00",
+            "movdqa xmm5, xmm9",
+            "pclmulqdq xmm5, xmm0, 0x11",
+            "pshufd xmm4, xmm9, 0x4e",
+            "pxor xmm4, xmm9",
+            "pshufd xmm6, xmm0, 0x4e",
+            "pxor xmm6, xmm0",
+            "pclmulqdq xmm4, xmm6, 0x00",
+            "pxor xmm4, xmm3",
+            "pxor xmm4, xmm5",
+            "pshufd xmm2, xmm3, 0x4e",
+            "pclmulqdq xmm3, xmm1, 0x00",
+            "pxor xmm4, xmm2",
+            "pxor xmm4, xmm3",
+            "pshufd xmm2, xmm4, 0x4e",
+            "pclmulqdq xmm4, xmm1, 0x00",
+            "pxor xmm2, xmm5",
+            "pxor xmm2, xmm4",
+            "movdqu [rdi + 48], xmm2",
+            // H^6
+            "movdqa xmm3, xmm9",
+            "pclmulqdq xmm3, xmm7, 0x00",
+            "movdqa xmm5, xmm9",
+            "pclmulqdq xmm5, xmm7, 0x11",
+            "pshufd xmm4, xmm9, 0x4e",
+            "pxor xmm4, xmm9",
+            "pshufd xmm6, xmm7, 0x4e",
+            "pxor xmm6, xmm7",
+            "pclmulqdq xmm4, xmm6, 0x00",
+            "pxor xmm4, xmm3",
+            "pxor xmm4, xmm5",
+            "pshufd xmm2, xmm3, 0x4e",
+            "pclmulqdq xmm3, xmm1, 0x00",
+            "pxor xmm4, xmm2",
+            "pxor xmm4, xmm3",
+            "pshufd xmm2, xmm4, 0x4e",
+            "pclmulqdq xmm4, xmm1, 0x00",
+            "pxor xmm2, xmm5",
+            "pxor xmm2, xmm4",
+            "movdqu [rdi + 32], xmm2",
+            // H^7
+            "movdqa xmm3, xmm9",
+            "pclmulqdq xmm3, xmm8, 0x00",
+            "movdqa xmm5, xmm9",
+            "pclmulqdq xmm5, xmm8, 0x11",
+            "pshufd xmm4, xmm9, 0x4e",
+            "pxor xmm4, xmm9",
+            "pshufd xmm6, xmm8, 0x4e",
+            "pxor xmm6, xmm8",
+            "pclmulqdq xmm4, xmm6, 0x00",
+            "pxor xmm4, xmm3",
+            "pxor xmm4, xmm5",
+            "pshufd xmm2, xmm3, 0x4e",
+            "pclmulqdq xmm3, xmm1, 0x00",
+            "pxor xmm4, xmm2",
+            "pxor xmm4, xmm3",
+            "pshufd xmm2, xmm4, 0x4e",
+            "pclmulqdq xmm4, xmm1, 0x00",
+            "pxor xmm2, xmm5",
+            "pxor xmm2, xmm4",
+            "movdqu [rdi + 16], xmm2",
+            // H^8
+            "movdqa xmm3, xmm9",
+            "pclmulqdq xmm3, xmm9, 0x00",
+            "movdqa xmm5, xmm9",
+            "pclmulqdq xmm5, xmm9, 0x11",
+            "pshufd xmm4, xmm9, 0x4e",
+            "pxor xmm4, xmm9",
+            "pshufd xmm6, xmm9, 0x4e",
+            "pxor xmm6, xmm9",
+            "pclmulqdq xmm4, xmm6, 0x00",
+            "pxor xmm4, xmm3",
+            "pxor xmm4, xmm5",
+            "pshufd xmm2, xmm3, 0x4e",
+            "pclmulqdq xmm3, xmm1, 0x00",
+            "pxor xmm4, xmm2",
+            "pxor xmm4, xmm3",
+            "pshufd xmm2, xmm4, 0x4e",
+            "pclmulqdq xmm4, xmm1, 0x00",
+            "pxor xmm2, xmm5",
+            "pxor xmm2, xmm4",
+            "movdqu [rdi], xmm2",
+            in("rdi") powers.as_mut_ptr(),
+            out("rax") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
     }
+}
 
-    /// Hashes the fewer than eight blocks after `add`'s chunks, zero-padding
-    /// the last: block `i` of `n` is multiplied by H^(n-i), so the sum needs
-    /// one reduction rather than one per block.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "bytes is under eight blocks, so n <= 8, the number of powers"
-    )]
-    #[target_feature(enable = "pclmulqdq,ssse3")]
-    pub(super) fn add_tail(self, bytes: &[u8], current: __m128i) -> __m128i {
-        if bytes.is_empty() {
-            return current;
-        }
-
-        let n = bytes.len().div_ceil(16);
-        assert!(n <= 8);
-        let mut powers = (8 - n..8).map(|i| self.power(i));
-
-        let (blocks, partial) = bytes.as_chunks::<16>();
-        let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
-        let mut x = current;
-        for (block, (h, hx)) in blocks.iter().zip(&mut powers) {
-            let b = _mm_xor_si128(x, load_be(block));
-            mul!(lo, mi, hi, b, h, hx);
-            x = zero();
-        }
-        if let Some((h, hx)) = powers.next() {
-            let b = _mm_xor_si128(x, _mm_shuffle_epi8(load_partial(partial), BYTESWAP));
-            mul!(lo, mi, hi, b, h, hx);
-        }
-        reduce!(lo, mi, hi)
+/// Folds one or more `blocks` into the state `xi`, for a table of the key's
+/// powers.
+///
+/// It takes up to eight blocks at a time: block `i` of `n` is multiplied by
+/// H^(n-i), so their sum needs one reduction rather than one per block.
+#[target_feature(enable = "pclmulqdq,ssse3")]
+#[inline(never)]
+fn hash_blocks(xi: &mut [u8; 16], powers: &[[u8; 16]; 8], blocks: &[[u8; 16]]) {
+    // SAFETY: the target features are enabled. The block reads and writes the
+    // 16 bytes of `xi`, and reads the 128 of `powers` and the
+    // `16 * blocks.len()` of `blocks`, which is not empty. It leaves xmm9 to
+    // xmm15 alone, but its proof's calling rule allows it all sixteen.
+    unsafe {
+        core::arch::asm!(
+            // xmm0 reverses bytes, xmm1 is the reduction's constant, and xmm2
+            // the state.
+            "movabs rax, 0x08090a0b0c0d0e0f",
+            "movq xmm0, rax",
+            "movabs rax, 0x0001020304050607",
+            "movq xmm1, rax",
+            "punpcklqdq xmm0, xmm1",
+            "movabs rax, 0xc200000000000000",
+            "movq xmm1, rax",
+            "movdqu xmm2, [rdi]",
+            "pshufb xmm2, xmm0",
+            "2:",
+            // The next rax blocks, at most eight, and the power for the first.
+            "mov eax, 8",
+            "cmp rcx, 8",
+            "cmovb rax, rcx",
+            "sub rcx, rax",
+            "mov r9, rax",
+            "shl r9, 4",
+            "lea r8, [rsi + 128]",
+            "sub r8, r9",
+            // The low, middle and high thirds of the sum.
+            "pxor xmm3, xmm3",
+            "pxor xmm4, xmm4",
+            "pxor xmm5, xmm5",
+            "movdqu xmm6, [rdx]",
+            "pshufb xmm6, xmm0",
+            "pxor xmm6, xmm2",
+            "movdqu xmm7, [r8]",
+            "movdqa xmm8, xmm6",
+            "pclmulqdq xmm8, xmm7, 0x00",
+            "pxor xmm3, xmm8",
+            "movdqa xmm8, xmm6",
+            "pclmulqdq xmm8, xmm7, 0x11",
+            "pxor xmm5, xmm8",
+            "pshufd xmm8, xmm6, 0x4e",
+            "pxor xmm8, xmm6",
+            "pshufd xmm6, xmm7, 0x4e",
+            "pxor xmm6, xmm7",
+            "pclmulqdq xmm8, xmm6, 0x00",
+            "pxor xmm4, xmm8",
+            "add rdx, 16",
+            "add r8, 16",
+            "sub rax, 1",
+            "jz 4f",
+            "3:",
+            "movdqu xmm6, [rdx]",
+            "pshufb xmm6, xmm0",
+            "movdqu xmm7, [r8]",
+            "movdqa xmm8, xmm6",
+            "pclmulqdq xmm8, xmm7, 0x00",
+            "pxor xmm3, xmm8",
+            "movdqa xmm8, xmm6",
+            "pclmulqdq xmm8, xmm7, 0x11",
+            "pxor xmm5, xmm8",
+            "pshufd xmm8, xmm6, 0x4e",
+            "pxor xmm8, xmm6",
+            "pshufd xmm6, xmm7, 0x4e",
+            "pxor xmm6, xmm7",
+            "pclmulqdq xmm8, xmm6, 0x00",
+            "pxor xmm4, xmm8",
+            "add rdx, 16",
+            "add r8, 16",
+            "sub rax, 1",
+            "jnz 3b",
+            "4:",
+            // Reduce the sum to the state.
+            "pxor xmm4, xmm3",
+            "pxor xmm4, xmm5",
+            "pshufd xmm2, xmm3, 0x4e",
+            "pclmulqdq xmm3, xmm1, 0x00",
+            "pxor xmm4, xmm2",
+            "pxor xmm4, xmm3",
+            "pshufd xmm2, xmm4, 0x4e",
+            "pclmulqdq xmm4, xmm1, 0x00",
+            "pxor xmm2, xmm5",
+            "pxor xmm2, xmm4",
+            "test rcx, rcx",
+            "jnz 2b",
+            "pshufb xmm2, xmm0",
+            "movdqu [rdi], xmm2",
+            in("rdi") xi.as_mut_ptr(),
+            in("rsi") powers.as_ptr(),
+            inout("rdx") blocks.as_ptr() => _,
+            inout("rcx") blocks.len() => _,
+            out("rax") _,
+            out("r8") _,
+            out("r9") _,
+            out("xmm0") _,
+            out("xmm1") _,
+            out("xmm2") _,
+            out("xmm3") _,
+            out("xmm4") _,
+            out("xmm5") _,
+            out("xmm6") _,
+            out("xmm7") _,
+            out("xmm8") _,
+            out("xmm9") _,
+            out("xmm10") _,
+            out("xmm11") _,
+            out("xmm12") _,
+            out("xmm13") _,
+            out("xmm14") _,
+            out("xmm15") _,
+            options(nostack),
+        );
     }
 }
 
@@ -309,19 +514,21 @@ impl GhashTableAvx512 {
         unsafe { &*core::ptr::from_ref(self.vaes.powers()).cast() }
     }
 
+    /// Folds groups of 16 blocks into the state `xi`, in GCM's byte order.
     #[target_feature(enable = "vpclmulqdq,avx512bw,avx512f,avx512vl")]
-    fn add(&self, bytes: &[u8], mut current: __m128i) -> __m128i {
+    fn by16(&self, xi: &mut [u8; 16], groups: &[[[u8; 16]; 16]]) {
         let bswap_mask = _mm512_broadcast_i32x4(BYTESWAP);
+        let mut current = _mm_shuffle_epi8(load_stored(xi), BYTESWAP);
 
-        let (by_16_blocks, remainder) = bytes.as_chunks::<256>();
-        for chunk16 in by_16_blocks {
-            // SAFETY: `chunk16` is 256 bytes and readable, via `chunks_exact`
+        for group in groups {
+            let group = group.as_flattened();
+            // SAFETY: `group` is 256 readable bytes
             let (m0123, m4567, m89ab, mcdef) = unsafe {
                 (
-                    _mm512_loadu_epi8(chunk16.as_ptr().add(0).cast()),
-                    _mm512_loadu_epi8(chunk16.as_ptr().add(64).cast()),
-                    _mm512_loadu_epi8(chunk16.as_ptr().add(128).cast()),
-                    _mm512_loadu_epi8(chunk16.as_ptr().add(192).cast()),
+                    _mm512_loadu_epi8(group.as_ptr().add(0).cast()),
+                    _mm512_loadu_epi8(group.as_ptr().add(64).cast()),
+                    _mm512_loadu_epi8(group.as_ptr().add(128).cast()),
+                    _mm512_loadu_epi8(group.as_ptr().add(192).cast()),
                 )
             };
 
@@ -336,22 +543,21 @@ impl GhashTableAvx512 {
             current = _mul16(self, m0123, m4567, m89ab, mcdef);
         }
 
-        // A short input, such as AAD or the length block, has too few blocks
-        // to fill vectors, so it is quicker to hash it by the PCLMULQDQ path.
-        self.vaes.low_powers().add(remainder, current)
+        *xi = store(_mm_shuffle_epi8(current, BYTESWAP));
     }
 }
 
 pub(crate) struct Ghash<'a> {
     pub(crate) table: &'a GhashTable,
-    pub(crate) current: __m128i,
+    /// The state, in GCM's byte order.
+    pub(crate) current: [u8; 16],
 }
 
 impl<'a> Ghash<'a> {
     pub(crate) fn new(table: &'a GhashTable) -> Self {
         Self {
             table,
-            current: zero(),
+            current: [0; 16],
         }
     }
 
@@ -359,115 +565,42 @@ impl<'a> Ghash<'a> {
     ///
     /// `bytes` is zero-padded, if required.
     pub(crate) fn add(&mut self, bytes: &[u8]) {
-        let clmul = match self.table {
-            GhashTable::Avx512(avx512) => {
-                // SAFETY: avx512.token proves features were dynamically checked
-                self.current = unsafe { avx512.add(bytes, self.current) };
-                return;
-            }
-            GhashTable::Clmul(table) | GhashTable::Avx(table, _) => table.clmul(),
-            GhashTable::VaesAvx2(vaes, _) => vaes.low_powers(),
-            GhashTable::Ssse3(table) => {
-                return self.add_by(bytes, |xi, blocks| table.ghash(xi, blocks));
-            }
-            GhashTable::Nohw(table) => {
-                return self.add_by(bytes, |xi, blocks| table.ghash(xi, blocks));
-            }
-        };
-        // SAFETY: both tables require a CPU token, which
-        // proves PCLMULQDQ and SSSE3.
-        self.current = unsafe { clmul.add(bytes, self.current) };
-    }
-
-    /// Inputs `bytes`, zero-padded, by `ghash`, which folds whole blocks into
-    /// the state in GCM's byte order.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "as_chunks leaves a tail under 16 bytes"
-    )]
-    fn add_by(&mut self, bytes: &[u8], ghash: impl Fn(&mut [u8; 16], &[[u8; 16]])) {
-        let mut xi = self.xi();
         let (blocks, tail) = bytes.as_chunks::<16>();
-        ghash(&mut xi, blocks);
+        self.add_blocks(blocks);
         if !tail.is_empty() {
-            let mut last = [0u8; 16];
-            last[..tail.len()].copy_from_slice(tail);
-            ghash(&mut xi, &[last]);
+            self.add_blocks(&[load_partial(tail)]);
         }
-        self.set_xi(&xi);
     }
 
     /// Inputs GCM's last block: the bit lengths of the AAD and the message.
     pub(crate) fn add_lengths(&mut self, aad_len: usize, msg_len: usize) {
         let block = ((aad_len as u128 * 8) << 64) | (msg_len as u128 * 8);
-        let Some(clmul) = self.table.clmul() else {
-            return self.add(&block.to_be_bytes());
-        };
-        // SAFETY: both tables require a CPU token, which
-        // proves PCLMULQDQ and SSSE3, and every x86_64 CPU has SSE2.
-        self.current = unsafe { clmul.mul_h(_mm_xor_si128(self.current, u128_to_m128i(block))) };
+        self.add_blocks(&[block.to_be_bytes()]);
     }
 
-    /// The tag: the hash, in GCM's byte order, XORed with `mask`.
+    /// The tag: the hash XORed with `mask`.
     pub(crate) fn tag(self, mask: &[u8; 16]) -> [u8; 16] {
-        let mut tag = [0u8; 16];
-        // SAFETY: every x86_64 CPU has SSE2, and `mask` and `tag` are 16
-        // readable and writable bytes
-        unsafe {
-            let mask = _mm_loadu_si128(mask.as_ptr().cast());
-            let tag_v = _mm_xor_si128(byte_reverse(self.current), mask);
-            _mm_storeu_si128(tag.as_mut_ptr().cast(), tag_v);
-        }
-        tag
+        (u128::from_le_bytes(self.current) ^ u128::from_le_bytes(*mask)).to_le_bytes()
     }
 
-    /// The state in GCM's byte order, as BoringSSL's `Xi`.
-    #[inline]
-    pub(crate) fn xi(&self) -> [u8; 16] {
-        let mut xi = [0u8; 16];
-        // SAFETY: every x86_64 CPU has SSE2, and `xi` is 16 writable bytes.
-        // One vector store, so the kernels' 16-byte load of it is forwarded.
-        unsafe { _mm_storeu_si128(xi.as_mut_ptr().cast(), byte_reverse(self.current)) };
-        xi
+    fn add_blocks(&mut self, blocks: &[[u8; 16]]) {
+        let clmul = match self.table {
+            GhashTable::Clmul(table) | GhashTable::Avx(table, _) => table.clmul(),
+            GhashTable::VaesAvx2(vaes, _) => vaes.low_powers(),
+            GhashTable::Avx512(avx512) => {
+                let (groups, rest) = blocks.as_chunks::<16>();
+                if !groups.is_empty() {
+                    // SAFETY: `avx512.token` proves the features were
+                    // dynamically checked.
+                    unsafe { avx512.by16(&mut self.current, groups) };
+                }
+                return avx512.vaes.low_powers().ghash(&mut self.current, rest);
+            }
+            GhashTable::Ssse3(table) => return table.ghash(&mut self.current, blocks),
+            GhashTable::Nohw(table) => return table.ghash(&mut self.current, blocks),
+        };
+        clmul.ghash(&mut self.current, blocks);
     }
-
-    /// Sets the state from GCM's byte order, as BoringSSL's `Xi`.
-    #[inline]
-    pub(crate) fn set_xi(&mut self, xi: &[u8; 16]) {
-        // SAFETY: every x86_64 CPU has SSE2, and `xi` is 16 readable bytes
-        self.current = byte_reverse(unsafe { _mm_loadu_si128(xi.as_ptr().cast()) });
-    }
-}
-
-#[inline]
-#[target_feature(enable = "pclmulqdq")]
-fn _mul(a: __m128i, b: __m128i) -> __m128i {
-    // SAFETY: intrinsics. see [crate::low::inline_assembly_safety#safety-of-intrinsics] for safety info.
-    let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
-    let bx = xor_halves(b);
-    mul!(lo, mi, hi, a, b, bx);
-    reduce!(lo, mi, hi)
-}
-
-#[inline]
-#[target_feature(enable = "pclmulqdq")]
-pub(crate) fn _mul8(
-    table: Clmul<'_>,
-    x1: __m128i,
-    x2: __m128i,
-    x3: __m128i,
-    x4: __m128i,
-    x5: __m128i,
-    x6: __m128i,
-    x7: __m128i,
-    x8: __m128i,
-) -> __m128i {
-    let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
-    for (i, x) in [x1, x2, x3, x4, x5, x6, x7, x8].into_iter().enumerate() {
-        let (h, hx) = table.power(i);
-        mul!(lo, mi, hi, x, h, hx);
-    }
-    reduce!(lo, mi, hi)
 }
 
 #[inline]
@@ -600,50 +733,7 @@ pub(crate) fn _mul_tail(
     _mm_ternarylogic_epi32(ab, c, d, TERNARY_XOR)
 }
 
-#[target_feature(enable = "sse2")]
-fn gf128_big_endian(h: __m128i) -> __m128i {
-    // takes a raw hash subkey, and arranges that it can
-    // be used in big endian ordering.
-    let t = _mm_shuffle_epi32(h, 0b11_01_00_11);
-    let t = _mm_srai_epi32(t, 31);
-    let h = _mm_add_epi64(h, h);
-    let t = _mm_and_si128(u128_to_m128i(GF128_POLY_CARRY_MASK), t);
-    _mm_xor_si128(h, t)
-}
-
-#[target_feature(enable = "sse2")]
-fn xor_halves(h: __m128i) -> __m128i {
-    let hx = _mm_shuffle_epi32(h, 0b01_00_11_10);
-    _mm_xor_si128(hx, h)
-}
-
-/// Reverses the bytes of `x`, between GCM's byte order and the polynomial the
-/// multiplies take. SSE2 alone, so every table's state can use it.
-#[inline]
-fn byte_reverse(x: __m128i) -> __m128i {
-    // SAFETY: every x86_64 CPU has SSE2
-    unsafe {
-        let x = _mm_shuffle_epi32(x, 0b00_01_10_11);
-        let x = _mm_shufflehi_epi16(_mm_shufflelo_epi16(x, 0b10_11_00_01), 0b10_11_00_01);
-        _mm_or_si128(_mm_slli_epi16(x, 8), _mm_srli_epi16(x, 8))
-    }
-}
-
-#[inline]
-fn zero() -> __m128i {
-    // SAFETY: every x86_64 CPU has SSE2
-    unsafe { _mm_setzero_si128() }
-}
-
-/// Loads a block in GCM's byte order as the polynomial the multiplies take.
-#[inline]
-#[target_feature(enable = "ssse3")]
-fn load_be(block: &[u8; 16]) -> __m128i {
-    // SAFETY: `block` is 16 readable bytes
-    _mm_shuffle_epi8(unsafe { _mm_loadu_si128(block.as_ptr().cast()) }, BYTESWAP)
-}
-
-/// Loads `bytes`, fewer than 16, zero-padded to a block in GCM's byte order.
+/// Loads `bytes`, fewer than 16, zero-padded to a block.
 ///
 /// It builds the block in registers from overlapping loads, branching on the
 /// length alone. Copying to a zeroed block instead calls `memcpy`, whose
@@ -656,7 +746,7 @@ fn load_be(block: &[u8; 16]) -> __m128i {
     reason = "n < 16, and each arm reads only within its n bytes and shifts by under 64"
 )]
 #[inline]
-pub(crate) fn load_partial(bytes: &[u8]) -> __m128i {
+pub(crate) fn load_partial(bytes: &[u8]) -> [u8; 16] {
     let n = bytes.len();
     assert!(n < 16);
     let le64 = |i: usize| u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
@@ -673,16 +763,10 @@ pub(crate) fn load_partial(bytes: &[u8]) -> __m128i {
         0 => (0, 0),
     };
     // SAFETY: every x86_64 CPU has SSE2
-    unsafe { _mm_set_epi64x(hi as i64, lo as i64) }
+    store_vector(unsafe { _mm_set_epi64x(hi as i64, lo as i64) })
 }
 
-/// Pads a tail for Vale using the same overlapping loads as GHASH.
-#[inline]
-pub(super) fn load_partial_bytes(bytes: &[u8]) -> [u8; 16] {
-    store_vector(load_partial(bytes))
-}
-
-/// Forward the full store to Vale's 16-byte load.
+/// One full-width store, so the 16-byte loads that read it are forwarded.
 #[inline]
 fn store_vector(block: __m128i) -> [u8; 16] {
     let mut out = [0; 16];
@@ -691,24 +775,19 @@ fn store_vector(block: __m128i) -> [u8; 16] {
     out
 }
 
-/// Stores the first `out.len()` bytes, fewer than 16, of `block` in GCM's
-/// byte order, without `load_partial`'s `memcpy` either.
+/// Stores the first `out.len()` bytes, fewer than 16, of `block`, without
+/// `load_partial`'s `memcpy` either.
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     reason = "n < 16, and each arm writes only within its n bytes and shifts by under 64"
 )]
 #[inline]
-pub(crate) fn store_partial(out: &mut [u8], block: __m128i) {
+pub(crate) fn store_partial(out: &mut [u8], block: [u8; 16]) {
     let n = out.len();
     assert!(n < 16);
-    // SAFETY: every x86_64 CPU has SSE2
-    let (lo, hi) = unsafe {
-        (
-            _mm_cvtsi128_si64(block) as u64,
-            _mm_cvtsi128_si64(_mm_unpackhi_epi64(block, block)) as u64,
-        )
-    };
+    let block = u128::from_le_bytes(block);
+    let (lo, hi) = (block as u64, (block >> 64) as u64);
     match n {
         // Overlapping stores, as `load_partial`'s loads: the second ends at
         // the last byte and repeats what the first wrote.
@@ -730,12 +809,6 @@ pub(crate) fn store_partial(out: &mut [u8], block: __m128i) {
     }
 }
 
-/// Writes Vale's tail using the same overlapping stores as GHASH.
-#[inline]
-pub(super) fn store_partial_bytes(out: &mut [u8], block: [u8; 16]) {
-    store_partial(out, super::aes::load(&block));
-}
-
 /// `v` as a vector, its bits unchanged: computed from its halves, rather than
 /// transmuted, so that Aeneas translates it.
 #[inline]
@@ -744,111 +817,39 @@ pub(super) fn u128_to_m128i(v: u128) -> __m128i {
     unsafe { _mm_set_epi64x((v >> 64) as i64, v as i64) }
 }
 
-// SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
-const BYTESWAP: __m128i = unsafe { mem::transmute(0x00010203_04050607_08090a0b_0c0d0e0fu128) };
-
 /// Constant for vpternlogd which is three-operand XOR.
 ///
 /// Find `xorABC` in Table 5.2, Intel Volume 2C: Instruction Set Reference, V
 /// <https://cdrdv2-public.intel.com/825761/326018-sdm-vol-2c.pdf>
 const TERNARY_XOR: i32 = 0x96;
 
-/// The high half of the ghash polynomial R, rotated left by one
+// SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
+const BYTESWAP: __m128i = unsafe { mem::transmute(0x00010203_04050607_08090a0b_0c0d0e0fu128) };
+
+/// The high half of the ghash polynomial R, rotated left by one, in the top
+/// qword.
 ///
 /// R is 0xe100..00u128
-///
-/// We need this in a __m128i, but only the bottom 64-bits are used.
-const GF128_POLY_HI: u128 = 0xc2000000_00000000;
-
-/// The same as GF128_POLY_HI, but in the top qword.
 // SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
 const GF128_POLY_LO: __m128i =
     unsafe { mem::transmute([0xc2000000_00000000_00000000_00000000u128]) };
 
-/// This is, again, R rotated left by one, but with a 2^64 term
-const GF128_POLY_CARRY_MASK: u128 = 0xc2000000_00000001_00000000_00000001;
+/// 1/x in the multiplies' bit order: R rotated left by one.
+const GF128_X_INVERSE: u128 = 0xc2000000_00000000_00000000_00000001;
 
-#[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
-mod tests {
-    use super::*;
-    use crate::low::generic::ghash as model;
-
-    #[test]
-    fn pairwise() {
-        check(0, b"");
-        check(0, b"hello");
-        check(1, b"");
-        check(1, b"hello");
-        let k = 0x00112233_44556677_8899aabb_ccddeeffu128;
-        check(k, b"hello");
-        check(k, b"hello world!");
-        check(k, &[b'a'; 32]);
-        check(k, &[b'b'; 64]);
-        check(k, &[b'c'; 512 + 64 + 32 + 16]);
-
-        let mut pattern = [0; 512 + 64 + 32 + 16];
-        for (i, p) in pattern.iter_mut().enumerate() {
-            *p = i as u8;
-        }
-        check(k, &pattern);
-
-        let k = 0xffeeeedd_ffeeeedd_ff0000dd_ff0000ddu128;
-        for (i, p) in pattern.iter_mut().enumerate() {
-            *p = 0xf0 | (i & 0xf) as u8;
-        }
-        check(k, &pattern);
-    }
-
-    // Every length a partial block can have, each byte distinct, and a store
-    // that leaves the bytes past its slice alone.
-    #[test]
-    fn partial_blocks() {
-        let bytes: [u8; 16] = core::array::from_fn(|i| 0xa0 + i as u8);
-        for n in 0..16 {
-            let mut want = [0u8; 16];
-            want[..n].copy_from_slice(&bytes[..n]);
-            // SAFETY: both are 16 bytes, and any bits are a valid `[u8; 16]`
-            let got: [u8; 16] = unsafe { mem::transmute(load_partial(&bytes[..n])) };
-            assert_eq!(got, want, "{n}");
-
-            let mut out = [0x55u8; 17];
-            store_partial(&mut out[..n], u128_to_m128i(u128::from_le_bytes(bytes)));
-            assert_eq!(out[..n], bytes[..n], "{n}");
-            assert!(out[n..].iter().all(|&b| b == 0x55), "{n}");
-        }
-    }
-
-    // Checks the table the CPU picks, and every slower one it can run: the
-    // integer and SSSE3 tables, and PCLMULQDQ where the CPU picks VAES.
-    fn check(key: u128, input: &[u8]) {
-        println!("check: input={input:02x?}");
-        let tb = model::GhashTable::new(key);
-        let mut b = model::Ghash::new(&tb);
-        b.add(input);
-        let fb = b.into_bytes();
-
-        let mut tables = vec![
-            GhashTable::new(key),
-            GhashTable::Nohw(NohwTable::new(&key.to_be_bytes())),
-        ];
-        if let Some(token) = HaveSsse3::check() {
-            tables.push(GhashTable::Ssse3(Ssse3Table::new(
-                &key.to_be_bytes(),
-                token,
-            )));
-        }
-        if let Some(hw) = HaveAesHardware::check() {
-            tables.push(GhashTable::Clmul(ClmulTable::new(key, hw)));
-        }
-        for ta in &tables {
-            let mut a = Ghash::new(ta);
-            a.add(input);
-            let fa = a.xi();
-
-            if fa != fb {
-                panic!("for input: {input:02x?}:\n\n impl  {fa:02x?}\n    !=\nmodel  {fb:02x?}");
-            }
+#[cfg(all(test, rind_abi_check, rind_std))]
+#[test]
+fn abi() {
+    if HaveAesHardware::check().is_some() {
+        // SAFETY: PCLMULQDQ and SSSE3 were checked above.
+        unsafe {
+            crate::low::abi::call!(unsafe key_powers, &mut [[0; 16]; 8]);
+            crate::low::abi::call!(unsafe hash_blocks, &mut [0; 16], &[[0; 16]; 8], [[0; 16]; 9].as_slice());
         }
     }
 }
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[path = "ghash_test.rs"]
+mod test;

@@ -232,6 +232,13 @@ it would draw, against rind's answers alone (`rind/src/test/replay.rs`).
 Their values are target independent, so the host records them for every
 target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
+Miri runs one thread schedule per test. `cargo test -p rind-loom`
+(`admin/loom`), in `just ci`, compiles `ReuseCache` from rind's own file over
+[loom](https://docs.rs/loom)'s atomics and runs two threads through every order
+of their steps that the C11 memory model allows, and three within a bound on
+preemptions. The Lean proofs of ECDSA and ML-DSA assume of its atomics only what
+those tests check.
+
 ## Sanitizers
 
 The nightly `sanitizers` workflow runs the native backends' tests under
@@ -288,12 +295,14 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: sealing in pieces `mid::gcm_sealer::test::pieces_match_one_shot`,
   `low::x86_64::aes_gcm::test::paths_match_128`, `low::x86_64::aes_gcm::test::paths_match_192`,
   `low::x86_64::aes_gcm::test::paths_match_256`, `low::x86_64::aes_gcm::test::counter_wraps`,
+  `low::x86_64::ghash::test::hash_blocks_matches_model`,
   `low::aarch64::aes_gcm::kernels_match_composed`, armv7 and portable keys
   `mid::portable::aes_gcm::new`; SDE: `low::x86_64::aes_gcm::test::ct_sde_aes128_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes192_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes256_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vaes_avx2`,
-  `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
+  `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`,
+  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
   cover preparation, seal and open. BINSEC checks both wrappers in
   `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared` and
   `low::aarch64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
@@ -305,6 +314,8 @@ secret names a zeroing test, or says why it has none.
   [update](proofs/hol-light/armv7/gcm_ghash_v8.ml); BINSEC: `test::binsec::ct_binsec_aes_gcm`,
   using the [aarch64 NEON GHASH update contract](proofs/Rind/Aarch64/GhashNeonCt.lean). Lean
   also proves the traces of NEON GHASH setup, of
+  [PCLMULQDQ GHASH](proofs/Rind/X86_64/HashBlocks.lean) and
+  [its key's powers](proofs/Rind/X86_64/KeyPowers.lean), of
   [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean), of the
   [one-pass routines for short messages](proofs/Rind/Aarch64/AesGcmShortAsm.lean) and of the VPAES calls
   listed below; qemu on
@@ -584,7 +595,7 @@ secret names a zeroing test, or says why it has none.
 
 ### Argon2id
 
-- **Exports** `argon2::{Params, Secret}`
+- **Exports** `argon2::{Config, Params, Secret}`
 - **Vectors** RFC 9106: `mid::argon2::rfc9106_vector`, the reference implementation's test.c:
   `mid::argon2::reference_kat`, whose 64 and 256 MiB vectors run only when SLOW_TESTS is set,
   BLAKE2b's RFC 7693 and reference: `mid::blake2b::rfc7693_appendix_a`
@@ -1199,12 +1210,27 @@ not list as taking only public operands. On the x86_64 backend it also fails
 on a multiply Intel's MXCSR configuration dependent timing affects that any
 function rind exports reaches on a path that has not entered `rind::low::Mcdt`,
 Intel's mitigation, or has left it.
-Its `+mul16`, `+soft`, and `+branch` rows scan the 26-bit Poly1305
-(`--cfg rind_poly1305_32`) where build.rs builds its products from 16-bit
-halves, on armv7, ARMv5TE, and 32-bit RISC-V, for a long multiply, a
-multiply routine, a `mul` without bit 31 set on ARMv5TE, and on RISC-V a
-branch in `Poly1305::blocks` or `poly1305_32::tag` on a value loaded from
-memory other than the stack, or computed from one. Those cores run HACL*'s
+On `thumbv6m-none-eabi` it reads each compiler routine rind calls there,
+but the division and memory routines: `__aeabi_lmul` must hold no branch,
+the 64-bit shifts must branch on nothing but their count, and a call to
+`__clzsi2` or another bit count, which branches on its operand, fails unless
+listed public ([docs/platforms.md](docs/platforms.md)).
+rind refuses to build on 32-bit RISC-V without the M extension, whose multiply
+routines loop over an operand's bits.
+Its `thumbv6m-none-eabi+kernels` row reads every conditional branch in rind's
+ciphers, hashes, and arithmetic there, taking all they are passed or load as
+secret, and fails on one `admin/ct-vartime.toml` does not list as public.
+That target has no run of ctgrind or the trace checks, so nothing repeats a
+check of the code around those, or of any address computed from a secret
+([docs/platforms.md](docs/platforms.md) says what was
+checked once).
+Its `+mul16` and `+branch` rows scan the 26-bit Poly1305
+(`--cfg rind_poly1305_32`): where build.rs builds its products from 16-bit
+halves, on ARMv5TE and `thumbv6m`, for a long multiply, a
+multiply routine, and a `mul` without bit 31 set on ARMv5TE, and on
+`thumbv6m` and RISC-V for a branch in `Poly1305::blocks` or
+`poly1305_32::tag` on a value loaded from memory other than the stack, or
+computed from one. Those cores run HACL*'s
 Poly1305 until a board times this one; ctgrind runs `poly1305_32`'s tests
 on the widening multiply and does not pass `rind_mul16`, so these rows are
 the scan of that path.
@@ -1265,9 +1291,10 @@ more. None of these is a proof failure.
 One user's local Lean runs take turns across checkouts. On Linux two run at
 once when each has a memory cap and the host has room for both to grow to it
 (`admin/memory-budget --lean-slot`). `sh/subshell.sh prove` and, inside
-`quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`). An
-uncapped run, or one from a checkout before the second slot, runs alone or
-beside a run already admitted. A waiting run says why it waits.
+`quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`), lowering
+each of the gate's own limits that is higher and raising none. An uncapped run,
+or one from a checkout before the second slot, runs alone or beside a run
+already admitted. A waiting run says why it waits.
 
 On aarch64 macOS, `just prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,
@@ -1303,8 +1330,23 @@ files, and runs the full run's other steps that the diff reaches. Pass
 families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/lakefile.toml`, select all of them. A line of
 `proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
-one of `admin/tcb-allowlist` the modules it names. The run ends by naming what
-it left to main's nightly run, and writes no summary. It fails on a host that
+one of `admin/tcb-allowlist` the modules it names.
+
+If the diff affects a module, or a file that decides what counts as proven, the run
+also checks the verdicts in `benchmarks/lean-proofs.json`
+([what to do when they differ](CONTRIBUTING.md#benchmark-proof-marks)). Any pinned
+theorem can prove what another assumes, so it then builds and audits every module
+that a full run does, though it replays only the affected ones.
+On `azure-arm` that added 3 minutes to a 55-minute run over 1,584 affected modules,
+to write the graphs and classify them. A diff whose modules import 721 pays about
+15 minutes, since auditing all 6,152 takes 13 minutes and its own 14 seconds, plus
+any translation or module its caches lack.
+
+`admin/test-lean-dependencies` holds these verdicts to a full run's on small
+compiled trees, and `admin/lean-verdicts-test` checks the report and that every
+file the classifier reads is one the selection knows.
+
+The run ends by naming what it left to main's nightly run. It fails on a host that
 cannot run a step the diff reaches: the intrinsic vectors need x86_64 with
 AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
 package but Kraken, sit under every proof and still need the full run.
@@ -1374,64 +1416,102 @@ SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
 
 ## Scheduled workflows
 
-The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
-and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, `nanoda`, `spec-fuzz`, and the
-ESP32-S3 Poly1305 check on Sunday (UTC),
-each hours from the others, as their `cron:` lines set, so no two fill the
+`nightly.yml` runs the suites that gate a release on `main`'s head once a day,
+around 5am Pacific (13:17 UTC), through Kixel Quest's
+[nightly batch](https://github.com/kixel-ai/quest/blob/main/docs/github-actions.md#nightly-batches):
+`build`, `check`, `kani`, `lints`, `regenerate`, `sanitizers`, and `prove` in
+`mode: push`. `coverage` runs beside them but gates nothing. The batch skips a
+suite that already has a verdict at that head, so an unmoved `main` reruns
+nothing, and it records each verdict in the name of a `checkpoint` job. Once
+every gating suite is green at the head, Quest opens or refreshes one Promotion
+PR, `quest-sync/main-to-stable`, which moves `stable` to that commit and lists
+each crate's next version (`sh/release-preview.sh`). Only the maintainer merges
+it. A red suite leaves it as it was.
+
+`weekly.yml` runs the suites that take too long for every day: `fuzz`,
+`ctgrind` and `bench` on Saturday, and `miri`, `timing`, `x86-cpu`, the
+ESP32-S3 Poly1305 check, `spec-fuzz` and the full `prove` (18:00 UTC) on Sunday
+(UTC). Each has its own cron, hours from the others, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
-GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
-Its six-hour portable jobs can overlap `bench`, which starts five hours later.
-The full `prove` suite runs every Sunday at 18:00 UTC, and its `lean` job alone
-every night at 08:23.
-`build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily, each at an hour
-no other workflow's `cron:` takes, with `build` three hours before the nightly `lean`, since both use
-`public-async`. On `kixel-ai/rind`'s `main`, the Nix-backed
-x86_64 Linux jobs in `prove`, `Check`, `miri`, `x86-cpu`,
-`build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
-`public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
-runners, as do the ARM jobs, `prove`'s selector, and all of `coverage` and `lints`
-([why](#coverage-and-lints-back-on-hosted-runners)). Every day on main, `Check` runs
-`quest test --tier nightly --all`. It selects every task through the nightly
-tier, including `rs-extended`, and reuses matching public passes. Kani runs in its own scheduled workflow because its uncached model checking can take about half an hour. This covers
-tasks the diff-scoped gates omit. To rerun them all locally without reusing
-passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
-protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
-checking the bytes, plus the HOL Light proofs and cosimulation that main has
-not passed on the same inputs. Each of those jobs runs for one push at a time,
-and a newer push replaces the one waiting, unless that one lands a release PR. It checks the Lean proofs every night, on manual
-dispatches, and on a push that lands a release PR
-([Strict Lean](#strict-lean)). A release waits for that push's run, or
-another of the whole suite on its inputs, to pass with its `lean` job. Sunday's
-run and dispatches always run strict `admin/prove lean`, including
-fresh kernel replay and the compiled axiom audit; a night or a release push
-skips it when the same inputs already passed. Each runs on demand with
-`gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
-bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
-and each CPU-tier row then times only those of them it covers.
+GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue. Its
+six-hour portable jobs can overlap `bench`, which starts five hours later.
+`nanoda` (Sunday), `nix-cache` and OpenSSF `Scorecard` (Monday, and whenever
+branch protection changes) keep workflows and crons of their own.
+
+Each suite is a workflow that these two call, and that runs on demand with
+`gh workflow run <name> --ref <branch>`. `gh workflow run nightly.yml -f
+suite=<name>`, or `weekly.yml`, runs one as the schedule calls it. Neither
+dispatch records a verdict or promotes anything. A scheduled suite's artifacts
+belong to its caller's run, whose jobs are named `<suite> / <job>`.
+
+On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`,
+`check`, `miri`, `x86-cpu`, `build` (wasm, qemu and portable) and `fuzz` (SDE
+replay) use the `public-async` runners with Nix preinstalled, except `prove`'s
+`bytes`, `keys` and HOL Light jobs, which need no x86 CPU and use azure-arm's
+`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). The
+nightly batch starts all of its suites at once, so these queue behind each
+other. Branch and fork dispatches use GitHub-hosted runners, as do the ARM jobs,
+`prove`'s selector, and all of `coverage` and `lints`
+([why](#coverage-and-lints-back-on-hosted-runners)).
+
+`check` runs `quest test --tier nightly --all`. It selects every task through
+the nightly tier, including `rs-extended`, and reuses matching public passes,
+which covers tasks the diff-scoped gates omit. To rerun them all locally without
+reusing passes, run `just ci --all`. Kani is a suite of its own because its
+uncached model checking can take about half an hour.
+
+How far `prove` trusts what `main` already passed is its caller's `mode`. The
+nightly `push` mode checks the bytes, and the HOL Light proofs, cosimulation and
+Lean proofs that `main` has not passed on the same inputs. Lean replays only the
+modules that changed or import, even indirectly, one that did
+([Strict Lean](#strict-lean)). The weekly `full`
+mode and dispatches run everything, always with strict `admin/prove lean`,
+including fresh kernel replay and the compiled axiom audit. `strict`, for a
+release candidate, also runs everything but skips a check that passed on `main`
+with the same inputs. `prove` also runs in `push` mode on each push to `main`
+that reaches it, but without Lean unless the push lands a release PR
+([Strict Lean](#strict-lean)). Each of those jobs runs for one push at a time,
+and a newer push replaces the one waiting, unless that one lands a release PR. A
+release waits for that push's run, or a dispatch on its inputs, to pass with its
+`lean` job.
+
+A dispatched `bench` measures every bench target unless
+`-f benches='aes_gcm sha2'` names the ones to measure, and each CPU-tier row
+then times only those of them it covers.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
-`swole` that `flake.nix` pins with Valgrind counts and times.
+`swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-Valgrind with `swole sim`, and uploads them for Kixel Quest, which bisects a
-count that moved by dispatching the workflow with `benchmarks`, the names to
-count. Its other jobs time the CPU tiers with `swole bench`. Valgrind
-hides AVX-512, VAES, VPCLMULQDQ, and the SHA extensions, and the `bench` shell
-sets `VALGRIND_BUG_494162`, so the counts measure the x86_64 tier with AVX2
-and ADX, Broadwell's to Cooper Lake's, on any host CPU that has them, and counts
-compare only under one `swole` fingerprint. swole fixes the randomness glibc
-hands out, and, for aws-lc's hardware entropy, replaces `rdtsc`, `rdtscp`,
-`rdrand`, and `rdseed` in a per-job copy of the executable and masks RDRAND
-under Valgrind (so `swole sim` refuses a set `OPENSSL_ia32cap`), so each count
-repeats exactly on one commit, RSA key generation's included. The job lists the benchmarks natively and counts them
-under Valgrind, so it leaves out by name the rows a count would get wrong:
-the Graviola handshakes, which assert ADX, and the threaded handshakes,
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
+for Kixel Quest, which bisects a count that moved by dispatching the workflow
+with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+`swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
+AVX-512, AVX10, AMX, and APX ([swole's
+reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#cpu-features-swolesim-hides)),
+so the counts take the paths the host CPU picks short of AVX-512, such as the
+SHA extensions and ADX, and counts compare only under one `swole`
+fingerprint, which the host CPU is part of. SwoleSim pins `getrandom`,
+`rdrand`, `rdseed`, `rdtsc`, `rdtscp`, and the clock ([swole's
+reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#randomness-and-the-clock)),
+so each count repeats exactly on one commit, RSA key generation's included. The job
+leaves out by name the rows a count would get wrong: the threaded handshakes,
 which count what the scheduler runs.
+
+The multi-library runs save each row's timing window and the clock resolution
+from Swole's v4 report alongside the elapsed time. The weekly summary and
+benchmark report flag libraries that time different parts of the same operation
+at the same size, including the reasons for per-call timing such as
+`output_drop`. These warnings leave the timings and independent instruction
+counts intact and do not fail the job.
 
 On a schedule each tier also runs `swole bench <base> --report` once per
 reference commit, pairing rind with itself on the same runner. Random RSA
 key generation and threaded TLS handshakes sit out. The first suite-adjusted
 `slower` verdict warns. A second consecutive one against that commit fails
-the gate, even if rind still leads the other libraries. Missing rows and
-weeks on another tier leave the warning in place. Native x86_64 keeps separate
+the gate, even if rind still leads the other libraries. An `unresolved`
+verdict, which Swole gives when the two sides' timing windows differ or a
+per-call window is too short for the clock, counts as neither a slowdown nor
+a recovery: the weekly summary lists it, and the reference and any warning
+stay. Missing rows and weeks on another tier also leave the warning in place. Native x86_64 keeps separate
 references with and without AVX-512. A recovery advances the reference to
 the current commit. For a deliberate slowdown, record the first slow commit
 and responsible PR in `benchmarks/gaps.toml` to compare against that commit
@@ -1451,7 +1531,9 @@ release takes any passing run there. A dispatched `fuzz` fuzzes and replays
 every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
 reports failed runs to T3 (`kixel.quest`) when `ALERT_TOKEN` is set and falls
 back to Discord if the token is unset or delivery fails. Timeouts also
-trigger alerts, even when GitHub marks the run cancelled.
+trigger alerts, even when GitHub marks the run cancelled. A nightly or weekly
+run alerts once per failed suite, and not at all when a batch with nothing to do
+cancels itself.
 
 ### Hosted baseline for the second public-async rollout
 
@@ -1526,6 +1608,26 @@ Its two hosted runs that day took
 [28](https://github.com/kixel-ai/rind/actions/runs/50948874726) and
 [31 minutes](https://github.com/kixel-ai/rind/actions/runs/50959787122).
 Powerset's limit is now 15 minutes, about twice its slowest hosted run.
+
+### Proofs on public-async-arm64
+
+On Dec 23, 2026, `prove`'s `bytes`, `keys` and HOL Light jobs on main moved
+from azure-x64 to azure-arm, whose three `public-async-arm64` runners take no
+x86-only job. `lean`, `cosim`, `vg`'s x86_64 row, the spec tests and
+`model-check` stay on `public-async`. Each check passed on
+azure-arm that day, run by hand outside the runners on `b2d53eac8`'s proofs
+with `RIND_PROVE_HOL_JOBS=8`, the runners' own count:
+
+| Check | Wall time | Limit (min) |
+| --- | ---: | ---: |
+| HOL Light aarch64 | 10m59s | 60 |
+| HOL Light x86_64 | 13m08s | 100 |
+| HOL Light armv7 | 9m44s | 75 |
+| bytes, uncached | 22m36s | 105 |
+
+A result's key hashes the dev shell, so an aarch64 runner's differs from an
+x86_64 one's: `keys` runs where the HOL Light jobs do, and a branch's hosted
+`bytes` prints every statement rather than reuse main's.
 
 ### public-async canary
 
@@ -1706,7 +1808,7 @@ and moved scheduled Lean from daily to weekly on Sunday (`0 18 * * 0`) while
 capping local proof memory, workers, and per-user cross-checkout Lean concurrency so
 runaway local proofs cannot starve sibling builds on shared hosts.
 [Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
-would remove most of each miss.
+were to remove most of each miss.
 
 On 2026-12-22 the maintainer brought daily Lean back, since PRs now recheck
 only what they affect. The queue came from the pushes, which still run no
@@ -1724,6 +1826,16 @@ Three `--changed` runs on `azure-arm` that week took 63, 65 and 72 minutes for
 uncached modules and 65 with 1,859, which counted imports the diff did not
 affect. Those no longer replay.
 
+Since 2026-12-23 the daily check runs in the nightly batch, whose other suites share
+the two runners, and reuses `main`'s verdict for each module. A module's verdict
+is keyed on `admin/kernel-replay.lean`, the toolchain, and the compiled files of
+the module and of all it imports, directly or not, so two PRs that passed alone
+but break each other still miss. A hit skips only the kernel replay: every night
+that misses the whole key still builds every proof, audits every module's axioms
+and compiled files, checks every LRAT certificate, and compares every verdict
+with `benchmarks/lean-proofs.json`. Sunday's `full` run reads no verdict and
+replays every module.
+
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB
 MemoryHigh, with a 45.6 GiB zram swap peak. Full memory stall totalled 45 s,
@@ -1736,7 +1848,7 @@ waited 1–32 s and ran 19–288 s. During Lean work, 4 builds at 06:23, 06:48,
 07:09 and 10:28 waited 1 s each and ran 90–138 s. Both stay within the
 canary's 1–52 s waits.
 
-A release can reuse the weekly `prove` run's Lean verdict. B saved
+A release can reuse a scheduled run's Lean verdict. B saved
 `lean-2cf4458c…` on main, and A's lookup computed that same key on the same
 commit, so a push and a nightly agree on a key. A release PR changes only
 crate versions and changelogs, which the key leaves out: it takes only curve25519-dalek's

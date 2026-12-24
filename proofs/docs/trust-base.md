@@ -10,9 +10,12 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
 [the ledger](../ledger/reviews.md) lists.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
-  the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.
+  the models in `Rind/Core.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
-  axiom.
+  axiom. Those that [compute on data](../ledger/computing-hand-models.md) keep
+  a theorem at ?.
+- That the [API policies](../ledger/policies.md) accept the inputs they should:
+  each limit there cites its source.
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
   Lean's compiler: each call adds an axiom that the compiled LRAT checker
   accepted a SAT solver's certificate. cake_lpr rechecks each certificate
@@ -121,6 +124,12 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   proves aws-lc's key wrap against, with the Cryptol primitives they use.
 - That `Rind/Hacl/RsaPss.lean` transliterates HACL*'s `specs/Spec.RSAPSS.fst`
   and the library definitions it uses, at the commit it cites.
+- That `Rind/HaclP256.lean` transliterates HACL*'s
+  [`specs/Spec.P256.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.P256.fst)
+  and the constants and byte conversions of `Spec.P256.PointOps.fst`, for ECDSA,
+  ECDH and SEC 1 points on P-256, with Mathlib's group of points for its
+  projective formulas. `Rind/X86_64/P256Hacl.lean` proves the encodings and ECDH
+  the P-256 theorems state equal to it.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
@@ -144,8 +153,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's,
   proven equal to cryptol-specs' for AES-256 alone.
 - That `Rind/X86_64/Simd.lean`'s intrinsics compute what their instructions do beyond the inputs they are tested on.
-  For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
-  PCLMULQDQ result for every immediate against SymCrypt's `clmul64` at
+  For the carry-less product, `Rind/X86_64/Lanes512.lean` proves each lane of
+  VPCLMULQDQ's result, for every immediate, SymCrypt's `clmul64` at
   `c2e575ac`. Only the pure definition is imported. The lane selectors
   agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
   by inspection.
@@ -180,9 +189,12 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
-  Linux build emits.
-- For both targets' ML-DSA products, the x86_64 row copy and multi-way Keccak,
-  and aarch64's AES and P-521 select, one rule per target for how Rust enters
+  Linux build emits. On aarch64 only the contracts of VG's AES-GCM and ML-KEM
+  routines, and constant-time theorems over VG's programs and rind's, read these
+  models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
+- For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
+  SHA-256, mixed additions and 16-byte comparison, and aarch64's P-521 select,
+  AES instructions, SHA-1 and SHA-256, one rule per target for how Rust enters
   assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
@@ -190,9 +202,15 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
   description has an entry state and a result, and `Aapcs64Proof.lean` that a
   machine loaded with the code represents some entry of each call on Arm's Sail
-  model. Without one, `SailRun` and `SailBlock` would hold vacuously. So no such
-  rule is vacuous.
-  The other calls keep the bindings below until they move to it.
+  model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
+  vacuously. So no such rule is vacuous.
+- For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
+  with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
+  routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
+  proves that every call their rules admit has an entry state and a result. They cover a
+  link whose calls between VG's routines use no veneer, which `admin/linked-words`
+  checks of rind's own link.
+  The other calls keep the bindings below until they move to `CallDesc`.
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs
   the byte-checked program with the binding's ABI and argument and result
   layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit

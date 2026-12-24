@@ -1,4 +1,5 @@
 module
+public import Rind.Drop.Heap
 public import Rind.X86_64.Kraken.Moves
 public import Kraken.X64.OmniSemantics
 @[expose] public section
@@ -31,8 +32,16 @@ inductive Op where
   | imm (d : Reg64) (n : BitVec 32)
   /-- `mov %s, %d`, 64 bits wide -/
   | mov (d s : Reg64)
+  /-- `mov off(%r), %d`, 64 bits wide -/
+  | get (d r : Reg64) (off : Nat)
+  /-- `movq $0, off(%r)` -/
+  | clear (r : Reg64) (off : Nat)
+  /-- `movl $0, off(%r)` -/
+  | clear32 (r : Reg64) (off : Nat)
   /-- `test %eax, %eax` -/
   | test
+  /-- `test %r, %r`, 64 bits wide -/
+  | testq (r : Reg64)
   /-- `test $k, %eax` -/
   | mask (k : BitVec 32)
   /-- `not %eax` -/
@@ -43,6 +52,8 @@ inductive Op where
   | free
   /-- `add $n, %r` -/
   | add (r : Reg64) (n : Nat)
+  /-- `shl $10, %r`, 64 bits wide -/
+  | shl (r : Reg64)
   | je (t : Target)
   | jne (t : Target)
   | jmp (t : Target)
@@ -59,12 +70,24 @@ inductive Op where
   | loadGot (d : Reg64) (name : String)
   /-- `xor %eax, %eax` -/
   | zero
-  /-- `cmpb $k, (%r)` -/
-  | cmp (r : Reg64) (k : BitVec 8)
-  /-- `movzbl off(%rbx), %eax` -/
-  | tag (off : Nat)
+  /-- `cmpb $k, off(%r)` -/
+  | cmp (r : Reg64) (off : Nat) (k : BitVec 8)
+  /-- `movzbl off(%r), %eax` -/
+  | tag (off : Nat) (r : Reg64 := .rbx)
   /-- `cmp $k, %eax` -/
   | cmpTag (k : BitVec 32)
+  /-- `cmp $k, %rax` -/
+  | cmpq (k : Nat)
+  | ja (t : Target)
+  | jbe (t : Target)
+  /-- `lea table+off(%rip), %rcx`, of the function's jump tables -/
+  | table (off : Nat)
+  /-- `movslq (%rcx,%rax,4), %rax` -/
+  | entry
+  /-- `add %rcx, %rax` -/
+  | based
+  /-- `jmp *(%r)` -/
+  | jmpMem (r : Reg64)
   /-- `lea off(%r), %d` -/
   | lea (d r : Reg64) (off : Nat)
   /-- `cmove %rcx, %rax` -/
@@ -90,6 +113,13 @@ def Target.label (f : String) : Target → String
 def rel (name : String) : ConstExpr := .sub (.label name) .after_current_instruction
 def rip (name : String) : AddrExpr := ⟨some .rip, none, rel name⟩
 
+/-- Where a function's jump tables are: LLVM's section for them. -/
+def data (f : String) : String := ".rodata." ++ f
+
+/-- An operand `name+off(%rip)`. -/
+def ripAt (name : String) (off : Nat) : AddrExpr :=
+  ⟨some .rip, none, .sub (if off = 0 then .label name else .add (.label name) (.int64 (.ofNat off))) .after_current_instruction⟩
+
 /-- An operand `off(%r)`. -/
 def ptr (r : Reg64) (off : Nat) : AddrExpr := ⟨some (.reg r), none, .int64 (.ofNat off)⟩
 
@@ -99,13 +129,18 @@ def Op.directive (f : String) : Op → Directive
   | .load name => .instr (.regular .W64 .W32 (.mov (.reg .eax) (.mem (rip name))))
   | .imm d n => .instr (.regular .W64 .W32 (.mov (.reg (.low d .W32)) (.imm (.int64 (.ofNat n.toNat)))))
   | .mov d s => .instr (.regular .W64 .W64 (.mov (.reg (.low d .W64)) (.reg (.low s .W64))))
+  | .get d r off => .instr (.regular .W64 .W64 (.mov (.reg (.low d .W64)) (.mem (ptr r off))))
+  | .clear r off => .instr (.regular .W64 .W64 (.mov (.mem (ptr r off)) (.imm (.int64 0))))
+  | .clear32 r off => .instr (.regular .W64 .W32 (.mov (.mem (ptr r off)) (.imm (.int64 0))))
   | .test => .instr (.regular .W64 .W32 (.test (.reg .eax) (.reg .eax)))
+  | .testq r => .instr (.regular .W64 .W64 (.test (.reg (.low r .W64)) (.reg (.low r .W64))))
   | .mask k => .instr (.regular .W64 .W32 (.test (.reg .eax) (.imm (.int64 (.ofNat k.toNat)))))
   | .not => .instr (.regular .W64 .W32 (.not (.reg .eax)))
   | .push r => .instr (.regular .W64 .W64 (.push (.reg (.low r .W64))))
   | .pop r => .instr (.regular .W64 .W64 (.pop (.reg (.low r .W64))))
   | .free => .instr (.regular .W64 .W64 (.add (.reg .rsp) (.imm (.int64 8))))
   | .add r n => .instr (.regular .W64 .W64 (.add (.reg (.low r .W64)) (.imm (.int64 (.ofNat n)))))
+  | .shl r => .instr (.regular .W64 .W64 (.shl (.reg (.low r .W64)) (.imm8 (.int64 10))))
   | .je t => .instr (.regular .W64 .W64 (.jcc .z (t.label f)))
   | .jne t => .instr (.regular .W64 .W64 (.jcc .nz (t.label f)))
   | .jmp t => .instr (.regular .W64 .W64 (.jmp (.rel (rel (t.label f)))))
@@ -116,9 +151,16 @@ def Op.directive (f : String) : Op → Directive
   | .callReg r => .instr (.regular .W64 .W64 (.call (.reg (.low r .W64))))
   | .loadGot d name => .instr (.regular .W64 .W64 (.mov (.reg (.low d .W64)) (.mem (rip (got name)))))
   | .zero => .instr (.regular .W64 .W32 (.xor (.reg .eax) (.reg .eax)))
-  | .cmp r k => .instr (.regular .W64 .W8 (.cmp (.mem (ptr r 0)) (.imm (.int64 (.ofNat k.toNat)))))
-  | .tag off => .instr (.regular .W64 .W32 (.movzx (w' := .W8) (.reg .eax) (.mem (ptr .rbx off))))
+  | .cmp r off k => .instr (.regular .W64 .W8 (.cmp (.mem (ptr r off)) (.imm (.int64 (.ofNat k.toNat)))))
+  | .tag off r => .instr (.regular .W64 .W32 (.movzx (w' := .W8) (.reg .eax) (.mem (ptr r off))))
   | .cmpTag k => .instr (.regular .W64 .W32 (.cmp (.reg .eax) (.imm (.int64 (.ofNat k.toNat)))))
+  | .cmpq k => .instr (.regular .W64 .W64 (.cmp (.reg (.low .rax .W64)) (.imm (.int64 (.ofNat k)))))
+  | .ja t => .instr (.regular .W64 .W64 (.jcc .a (t.label f)))
+  | .jbe t => .instr (.regular .W64 .W64 (.jcc .be (t.label f)))
+  | .table off => .instr (.regular .W64 .W64 (.lea (.low .rcx .W64) (ripAt (data f) off)))
+  | .entry => .instr (.regular .W64 .W64 (.movsx (w' := .W32) (.reg (.low .rax .W64)) (.mem ⟨some (.reg .rcx), some ⟨.rax, .W32⟩, .int64 0⟩)))
+  | .based => .instr (.regular .W64 .W64 (.add (.reg (.low .rax .W64)) (.reg (.low .rcx .W64))))
+  | .jmpMem r => .instr (.regular .W64 .W64 (.jmp (.mem (ptr r 0))))
   | .lea d r off => .instr (.regular .W64 .W64 (.lea (.low d .W64) (ptr r off)))
   | .cmove => .instr (.regular .W64 .W64 (.cmovcc .z (.low .rax .W64) (.reg (.low .rcx .W64))))
   | .ret => .instr (.regular .W64 .W64 .ret)
@@ -127,6 +169,8 @@ def Op.directive (f : String) : Op → Directive
 structure Fun where
   name : String
   body : List Op
+  /-- Its jump tables: each one's offset in the function's data, and the label each entry is for. -/
+  tables : List (Nat × List Nat) := []
   deriving DecidableEq
 
 def Fun.program (f : Fun) : Program := f.body.map (·.directive f.name)
@@ -227,6 +271,16 @@ theorem run_test (h : p[k]? = some (Op.test.directive f))
   rw [get_32, BitVec.and_self]
   rfl
 
+theorem run_testq {r} (h : p[k]? = some ((Op.testq r).directive f))
+    (ok : ∀ st : StatusFlags, st.zf = (gpr b r == 0) → post ⟨{ b with status := st }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine eventually_of_interp h ?_
+  intro af
+  apply ok
+  change (b.regs.get (.low r .W64) &&& b.regs.get (.low r .W64) == BitVec.zero _) = _
+  rw [get_64, BitVec.and_self]
+  rfl
+
 theorem run_mask {m} (h : p[k]? = some ((Op.mask m).directive f))
     (ok : ∀ st : StatusFlags, st.zf = decide ((gpr b .rax).setWidth 32 &&& m = 0) →
       post ⟨{ b with status := st }, addr p (k + 1)⟩) :
@@ -269,6 +323,17 @@ theorem run_add {r n} (h : p[k]? = some ((Op.add r n).directive f))
     rw [get_64, BitVec.add_comm]
     exact congrArg (_ + ·) ((BitVec.setWidth_eq _).trans Int64.toBitVec_ofNat')] at this
   exact this
+
+/-- `shl` leaves AF and, of such a count, OF undefined, so nothing may rest on them. -/
+theorem run_shl {r} (h : p[k]? = some ((Op.shl r).directive f))
+    (ok : ∀ st, post ⟨{ b with regs := b.regs.set64 r (gpr b r <<< 10), status := st }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  have count : ((Int64.toBitVec 10).take 8).toNat &&& 0x3f = 10 := by decide
+  simp only [Op.directive, _root_.Directive.interp, _root_.Instr.interp, Operation.interp, MachineData.set, RegOrMem.interp,
+    ShiftCountExpr.interpMasked, ShiftCountExpr.interp, ConstExpr.interp!, count, get_64]
+  exact fun _ _ => ok _
 
 theorem run_jcc {t : Target} {z : Bool} (h : p[k]? = some ((if z then Op.je t else Op.jne t).directive f))
     (at' : At p (t.label f) pc)
@@ -435,46 +500,95 @@ theorem run_zero (h : p[k]? = some (Op.zero.directive f))
     rw [BitVec.xor_self]; rfl] at this
   exact this
 
-theorem run_cmp {r n} (h : p[k]? = some ((Op.cmp r n).directive f)) (bytes : Bytes m b.dmem)
-    (mapped : Backed b.dmem (gpr b r) 1)
-    (ok : ∀ st : StatusFlags, st.zf = (m (gpr b r) == n) → post ⟨{ b with status := st }, addr p (k + 1)⟩) :
+theorem run_get {d r off} (h : p[k]? = some ((Op.get d r off).directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 off) 8)
+    (ok : post ⟨{ b with regs := b.regs.set64 d (m.read (gpr b r + BitVec.ofNat 64 off) 8) }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  change (b.load (((ptr r off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W64 fun v s =>
+    .done ⟨{ s with regs := s.regs.set64 d v }, _⟩).All post
+  rw [ptr_eq]
+  erw [BitVec.setWidth_eq]
+  exact read bytes mapped ok
+
+/-- Storing zeros. -/
+private theorem wiped {w : Width} {a : Addr} {ret : MachineData → Effects} (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem a w.bytes)
+    (ok : ∀ d, Bytes (Rind.Zero.wipe m a w.bytes) d → Extends b.dmem d → (ret { b with dmem := d }).All post) :
+    (b.store a (w := w) 0 ret).All post := by
+  unfold MachineData.store
+  rw [Kraken.Effects.All_require_write_access, bytes.load mapped]
+  refine ok _ ?_ (.store _ _ _ _)
+  rw [← write_zero]
+  cases w <;> exact bytes.store a (by decide) 0
+
+theorem run_clear {r off} (h : p[k]? = some ((Op.clear r off).directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 off) 8)
+    (ok : ∀ d, Bytes (Rind.Zero.wipe m (gpr b r + BitVec.ofNat 64 off) 8) d → Extends b.dmem d →
+      post ⟨{ b with dmem := d }, addr p (k + 1)⟩) : Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  change (b.store (((ptr r off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) (w := .W64) 0 fun s =>
+    .done ⟨s, _⟩).All post
+  rw [ptr_eq]
+  erw [BitVec.setWidth_eq]
+  exact wiped bytes mapped ok
+
+theorem run_clear32 {r off} (h : p[k]? = some ((Op.clear32 r off).directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 off) 4)
+    (ok : ∀ d, Bytes (Rind.Zero.wipe m (gpr b r + BitVec.ofNat 64 off) 4) d → Extends b.dmem d →
+      post ⟨{ b with dmem := d }, addr p (k + 1)⟩) : Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  change (b.store (((ptr r off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) (w := .W32) 0 fun s =>
+    .done ⟨s, _⟩).All post
+  rw [ptr_eq]
+  erw [BitVec.setWidth_eq]
+  exact wiped bytes mapped ok
+
+theorem run_cmp {r off n} (h : p[k]? = some ((Op.cmp r off n).directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 off) 1)
+    (ok : ∀ st : StatusFlags, st.zf = (m (gpr b r + BitVec.ofNat 64 off) == n) →
+      post ⟨{ b with status := st }, addr p (k + 1)⟩) :
     Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
   letI := p.toExecutable.labels
   refine eventually_of_interp h ?_
   let i : BitVec 8 := (Int64.ofNat n.toNat).toBitVec.setWidth 8
-  change (b.load (((ptr r 0).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W8 fun x s =>
+  change (b.load (((ptr r off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W8 fun x s =>
     .done ⟨{ s with status := .from_result (x - i) {
       cf := (x - i).unsigned != x.unsigned - i.unsigned
       af := ((x - i).take 4).unsigned != (x.take 4).unsigned - (i.take 4).unsigned
       of := (x - i).signed != x.signed - i.signed } }, _⟩).All post
   rw [ptr_eq]
   erw [BitVec.setWidth_eq]
-  rw [show gpr b r + BitVec.ofNat 64 0 = gpr b r from BitVec.add_zero _]
+  change Backed b.dmem (b.regs.get64 r + _) 1 at mapped
+  generalize e : b.regs.get64 r + BitVec.ofNat 64 off = q at mapped ⊢
+  rw [show gpr b r + BitVec.ofNat 64 off = q from e] at ok
   refine read bytes mapped (ok _ ?_)
   have hi : i = n := by
     apply BitVec.eq_of_toNat_eq
     have := n.isLt
     simp only [i, BitVec.toNat_setWidth, Int64.toBitVec_ofNat', BitVec.toNat_ofNat]
     omega
-  have hx : m.readW (gpr b r) 8 = m (gpr b r) :=
-    BitVec.eq_of_toNat_eq (by simp [VG.Mem.readW, VG.Mem.read])
-  change (m.readW (gpr b r) 8 - i == 0) = _
+  have hx : m.readW q 8 = m q := BitVec.eq_of_toNat_eq (by simp [VG.Mem.readW, VG.Mem.read])
+  change (m.readW q 8 - i == 0) = _
   rw [hx, hi, Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, BitVec.sub_eq_iff_eq_add,
     show (0 : BitVec 8) + n = n from BitVec.zero_add n]
 
-theorem run_tag {off} (h : p[k]? = some ((Op.tag off).directive f)) (bytes : Bytes m b.dmem)
-    (mapped : Backed b.dmem (gpr b .rbx + BitVec.ofNat 64 off) 1)
-    (ok : post ⟨{ b with regs := b.regs.set64 .rax ((m (gpr b .rbx + BitVec.ofNat 64 off)).setWidth 64) }, addr p (k + 1)⟩) :
+theorem run_tag {off r} (h : p[k]? = some ((Op.tag off r).directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 off) 1)
+    (ok : post ⟨{ b with regs := b.regs.set64 .rax ((m (gpr b r + BitVec.ofNat 64 off)).setWidth 64) }, addr p (k + 1)⟩) :
     Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
   letI := p.toExecutable.labels
   refine eventually_of_interp h ?_
-  change (b.load (((ptr .rbx off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W8 fun v s =>
+  change (b.load (((ptr r off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W8 fun v s =>
     .done ⟨{ s with regs := s.regs.set64 .rax ((v.setWidth 32).setWidth 64) }, _⟩).All post
   rw [ptr_eq]
   erw [BitVec.setWidth_eq]
-  change Backed b.dmem (b.regs.get64 .rbx + _) 1 at mapped
-  generalize e : b.regs.get64 .rbx + BitVec.ofNat 64 off = q at mapped ⊢
-  rw [show gpr b .rbx + BitVec.ofNat 64 off = q from e] at ok
+  change Backed b.dmem (b.regs.get64 r + _) 1 at mapped
+  generalize e : b.regs.get64 r + BitVec.ofNat 64 off = q at mapped ⊢
+  rw [show gpr b r + BitVec.ofNat 64 off = q from e] at ok
   refine read bytes mapped ?_
   have hx : ((m.readW q 8).setWidth 32).setWidth 64 = (m q).setWidth 64 := by
     apply BitVec.eq_of_toNat_eq
@@ -500,6 +614,122 @@ theorem run_cmove (h : p[k]? = some (Op.cmove.directive f))
   change post ⟨{ b with regs := (b.regs.set64 .rax
     (if b.status.zf then b.regs.get (.low .rcx .W64) else b.regs.get (.low .rax .W64))) }, _⟩
   rwa [get_64, get_64]
+
+private theorem above (x i : BitVec 64) :
+    (!((x - i).unsigned != x.unsigned - i.unsigned) && !(x - i == 0)) = decide (i.toNat < x.toNat) := by
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.and_eq_true, Bool.not_eq_true', bne_eq_false_iff_eq, beq_eq_false_iff_ne, decide_eq_true_eq, ne_eq,
+    BitVec.unsigned, ← BitVec.toNat_inj, BitVec.toNat_sub]
+  have := x.isLt
+  have := i.isLt
+  change _ ∧ ¬ _ = 0 ↔ _
+  omega
+
+/-- Whether `%rax` is above `n`: neither CF nor ZF. -/
+theorem run_cmpq {n} (h : p[k]? = some ((Op.cmpq n).directive f))
+    (ok : ∀ st : StatusFlags, (!st.cf && !st.zf) = decide ((BitVec.ofNat 64 n).toNat < (gpr b .rax).toNat) →
+      post ⟨{ b with status := st }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine eventually_of_interp h ?_
+  let i : BitVec 64 := (Int64.ofNat n).toBitVec.setWidth 64
+  have hi : i = BitVec.ofNat 64 n := (BitVec.setWidth_eq _).trans Int64.toBitVec_ofNat'
+  let x := b.regs.get (.low .rax .W64)
+  refine ok (.from_result (x - i) {
+      cf := (x - i).unsigned != x.unsigned - i.unsigned
+      af := ((x - i).take 4).unsigned != (x.take 4).unsigned - (i.take 4).unsigned
+      of := (x - i).signed != x.signed - i.signed }) ?_
+  rw [← hi, show gpr b .rax = x from (get_64 _ _).symm]
+  exact above x i
+
+theorem run_above {t : Target} {z : Bool} (h : p[k]? = some ((if z then Op.ja t else Op.jbe t).directive f))
+    (at' : At p (t.label f) pc) (ok : post ⟨b, if (!b.status.cf && !b.status.zf) = z then pc else addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  have tgt : Kraken.label! (t.label f) = pc := Kraken.Labels.label!_of_label? at'
+  cases z <;> refine eventually_of_interp h ?_
+  · change (if (b.status.cf || b.status.zf) = true then Kraken.Effects.done ⟨b, Kraken.label! (t.label f)⟩ else .done ⟨b, _⟩).All post
+    rw [tgt]
+    cases hc : b.status.cf <;> cases hz : b.status.zf <;> simpa [hc, hz, Kraken.Effects.All] using ok
+  · change (if (!b.status.cf && !b.status.zf) = true then Kraken.Effects.done ⟨b, Kraken.label! (t.label f)⟩ else .done ⟨b, _⟩).All post
+    rw [tgt]
+    cases hc : b.status.cf <;> cases hz : b.status.zf <;> simpa [hc, hz, Kraken.Effects.All] using ok
+
+/-- A jump through a quadword a register points at, as in a static table. -/
+theorem run_jmpMem {r} (h : p[k]? = some ((Op.jmpMem r).directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b r + BitVec.ofNat 64 0) 8) (slot : m.read (gpr b r + BitVec.ofNat 64 0) 8 = pc.toBitVec)
+    (ok : post ⟨b, pc⟩) : Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine eventually_of_interp h ?_
+  change (b.load (((ptr r 0).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W64 fun v s =>
+    .done ⟨s, .ofBitVec v⟩).All post
+  rw [ptr_eq]
+  erw [BitVec.setWidth_eq]
+  refine read bytes mapped ?_
+  change post ⟨b, .ofBitVec (m.read (gpr b r + BitVec.ofNat 64 0) 8)⟩
+  rwa [slot, Int64.ofBitVec_toBitVec]
+
+/-! ### Jump tables -/
+
+private theorem run_table {off} {q : Int64} (h : p[k]? = some ((Op.table off).directive f)) (at' : At p (data f) q)
+    (ok : Eventually (step1 p.toExecutable) post ⟨{ b with regs := b.regs.set64 .rcx (q.toBitVec + BitVec.ofNat 64 off) }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine step_at h ?_
+  change Eventually _ post ⟨{ b with regs := b.regs.set64 .rcx (((ripAt (data f) off).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) }, _⟩
+  have eq (x : Std.Rco Int64) : (ripAt (data f) off).interp (address_size := ⟨.W64⟩) b.regs x = q.toBitVec + BitVec.ofNat 64 off := by
+    have name : (if off = 0 then (ConstExpr.label (data f)) else .add (.label (data f)) (.int64 (.ofNat off))).interp! x =
+        q + Int64.ofNat off := by
+      split
+      · next z =>
+        subst z
+        exact (Kraken.Labels.label!_of_label? at').trans (Int64.add_zero q).symm
+      · exact congrArg (· + _) (Kraken.Labels.label!_of_label? at')
+    have sum : x.upper + (q + Int64.ofNat off - x.upper) = q + Int64.ofNat off := Int64.add_sub_cancel_left _ _
+    simp only [ripAt, AddrExpr.interp, ConstExpr.interp!, name, Width.bits, Int.add_zero, BitVec.ofInt_add, ← Int64.toInt_toBitVec,
+      BitVec.ofInt_toInt]
+    rw [← Int64.toBitVec_add, sum, Int64.toBitVec_add, Int64.toBitVec_ofNat']
+  rw [eq]
+  erw [BitVec.setWidth_eq]
+  exact ok
+
+private theorem run_entry (h : p[k]? = some (Op.entry.directive f)) (bytes : Bytes m b.dmem)
+    (mapped : Backed b.dmem (gpr b .rcx + gpr b .rax * 4) 4)
+    (ok : Eventually (step1 p.toExecutable) post ⟨{ b with regs := b.regs.set64 .rax ((m.readW (gpr b .rcx + gpr b .rax * 4) 32).signExtend 64) }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  letI := p.toExecutable.labels
+  refine step_at h ?_
+  change (b.load (((⟨some (.reg .rcx), some ⟨.rax, .W32⟩, .int64 0⟩ : AddrExpr).interp (address_size := ⟨.W64⟩) b.regs _).setWidth 64) .W32
+    fun v s => .done ⟨{ s with regs := s.regs.set64 .rax (v.signExtend 64) }, _⟩).All (Eventually (step1 p.toExecutable) post)
+  have eq (x : Std.Rco Int64) : (⟨some (.reg .rcx), some ⟨.rax, .W32⟩, .int64 0⟩ : AddrExpr).interp (address_size := ⟨.W64⟩) b.regs x =
+      gpr b .rcx + gpr b .rax * 4 := by
+    simp only [AddrExpr.interp, ConstExpr.interp!, Width.bits, BitVec.toAddressSize, BitVec.take, BitVec.signed, Width.bytes,
+      BitVec.ofInt_add, BitVec.ofInt_mul, BitVec.ofInt_toInt]
+    simp [gpr]
+  rw [eq]
+  erw [BitVec.setWidth_eq]
+  exact read bytes mapped ok
+
+private theorem run_based (h : p[k]? = some (Op.based.directive f))
+    (ok : ∀ st, Eventually (step1 p.toExecutable) post ⟨{ b with regs := b.regs.set64 .rax (gpr b .rcx + gpr b .rax), status := st }, addr p (k + 1)⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine step_at h ?_
+  have := ok (.from_result (b.regs.get (.low .rcx .W64) + b.regs.get (.low .rax .W64)) {
+      cf := (b.regs.get (.low .rcx .W64) + b.regs.get (.low .rax .W64)).unsigned != (b.regs.get (.low .rcx .W64)).unsigned + (b.regs.get (.low .rax .W64)).unsigned
+      af := ((b.regs.get (.low .rcx .W64) + b.regs.get (.low .rax .W64)).take 4).unsigned != ((b.regs.get (.low .rcx .W64)).take 4).unsigned + ((b.regs.get (.low .rax .W64)).take 4).unsigned
+      of := (b.regs.get (.low .rcx .W64) + b.regs.get (.low .rax .W64)).signed != (b.regs.get (.low .rcx .W64)).signed + (b.regs.get (.low .rax .W64)).signed })
+  rw [← show b.regs.get (.low .rcx .W64) + b.regs.get (.low .rax .W64) = gpr b .rcx + gpr b .rax by rw [get_64, get_64]] at this
+  exact this
+
+/-- LLVM's jump through the table at `off`, by the index in `%rax`: the entry
+is the target's distance from the table. -/
+theorem run_switch {off} {q : Int64} (h : ∀ i op, [Op.table off, .entry, .based, .jmpReg .rax][i]? = some op → p[k + i]? = some (op.directive f))
+    (at' : At p (data f) q) (bytes : Bytes m b.dmem) (mapped : Backed b.dmem (q.toBitVec + BitVec.ofNat 64 off + gpr b .rax * 4) 4)
+    (to : (m.readW (q.toBitVec + BitVec.ofNat 64 off + gpr b .rax * 4) 32).signExtend 64 + (q.toBitVec + BitVec.ofNat 64 off) = pc.toBitVec)
+    (ok : ∀ st x y, post ⟨{ b with regs := (b.regs.set64 .rcx x).set64 .rax y, status := st }, pc⟩) :
+    Eventually (step1 p.toExecutable) post ⟨b, addr p k⟩ := by
+  refine run_table (h 0 _ rfl) at' (run_entry (m := m) (h 1 _ rfl) bytes mapped (run_based (h 2 _ rfl) fun st => ?_))
+  refine run_jmpReg (pc := pc) (h 3 _ rfl) ((BitVec.add_comm _ _).trans to) ?_
+  exact ok ..
 
 theorem run_ret (h : p[k]? = some (.instr (.regular .W64 .W64 .ret))) (bytes : Bytes m b.dmem)
     (mapped : Backed b.dmem (gpr b .rsp) 8) (to : m.readW (gpr b .rsp) 64 = pc.toBitVec)
