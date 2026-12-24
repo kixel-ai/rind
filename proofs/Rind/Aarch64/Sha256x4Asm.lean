@@ -383,7 +383,7 @@ structure Pre (s : S) : Prop where
   n : s.vg.gpr .x5 ≠ 0
   sp : s.vg.sp.toNat % 16 = 0
   rd : s.vg.rd = inputs s
-  wr : s.vg.wr = [stateR s,frameR s]
+  wr : s.vg.wr = [frameR s,stateR s]
   stack : ∀ r ∈ stateR s :: inputs s, r.Disjoint (frameR s)
   state : ∀ r ∈ inputs s, r.Disjoint (stateR s)
   table : TableAt s.vg.mem (key s)
@@ -401,6 +401,7 @@ structure Post (s u : S) : Prop where
   mem : ∀ x, ¬ (stateR s).Contains x 1 → ¬ (frameR s).Contains x 1 → u.vg.mem x = s.vg.mem x
   abi : abiPreserved s.vg u.vg
   x29 : u.x29 = s.x29
+  dit : u.vg.dit = s.vg.dit
 
 def Pub (s u : S) : Prop :=
   s.vg.gpr .x0 = u.vg.gpr .x0 ∧ s.vg.gpr .x1 = u.vg.gpr .x1 ∧ s.vg.gpr .x2 = u.vg.gpr .x2 ∧
@@ -488,8 +489,9 @@ theorem correct (s : S) (h : Pre s) : ∃ u, Exec I prog s (trace s) u ∧ Post 
   obtain ⟨v,ev,mv,sv,gv,xv,vv⟩ := epilogue_ok s u (by rw [su]; have := h.sp; bv_omega)
     (by rw [iu.frame.wr,wt,su]; exact vpaes.readable_of_write wr) savedU
   rw [su] at ev sv
-  refine ⟨v,.seq (.block et) (.seq eu (.block ev)),?_,fun x hs hf => ?_,
-    ⟨fun r hr => ?_,by rw [sv,BitVec.sub_add_cancel],vv⟩,xv.trans (iu.frame.x29.trans xt)⟩
+  have run := Exec.seq (.block et) (.seq eu (.block ev))
+  refine ⟨v,run,?_,fun x hs hf => ?_,⟨fun r hr => ?_,by rw [sv,BitVec.sub_add_cancel],vv⟩,
+    xv.trans (iu.frame.x29.trans xt),dit.kept (by decide +kernel) (by decide +kernel) run⟩
   · rw [mv]; funext l; exact iu.state l
   · rw [mv,iu.mem x hs,mt]; exact save_other _ _ _ hf
   · rw [gv,iu.frame.gpr _ (by revert r hr; decide),gt _ (by revert r hr; decide)]
@@ -509,7 +511,7 @@ theorem constant_time : ConstantTime I Pre Pub prog := by
 def witness : S where
   vg := {gpr := fun r => if r = .x0 then 0 else if r = .x5 then 1 else 512,
          sp := 4096, mem := sha256hw.tableMem 1024, syms := fun _ => 1024,
-         rd := [⟨512,64⟩,⟨512,64⟩,⟨512,64⟩,⟨512,64⟩,⟨1024,256⟩], wr := [⟨0,128⟩,⟨4032,64⟩]}
+         rd := [⟨512,64⟩,⟨512,64⟩,⟨512,64⟩,⟨512,64⟩,⟨1024,256⟩], wr := [⟨4032,64⟩,⟨0,128⟩]}
   x29 := 0
 
 theorem pre_witness : Pre witness := by

@@ -441,8 +441,8 @@ struct Key<T: 'static, F: 'static> {
     ops: &'static KeyOps<T, F>,
 }
 
-// admin/drop-glue resolves the call through `free`, at offset 0, to a
-// `ZeroableBox::free`, so only `new` builds a table, and nothing else sets it.
+// The drop proof takes `free`, at offset 0, to be a `ZeroableBox::free`, so
+// admin/drop-glue checks that only `new` builds a table, and sets it.
 #[repr(C)]
 struct KeyOps<T, F> {
     free: fn(&mut low::ZeroableBox<T>),
@@ -463,7 +463,7 @@ impl<T, F> Key<T, F> {
         self.key.get()
     }
 
-    // A call of its own, in which admin/drop-glue resolves the table's `free`.
+    // A call of its own, which the drop proof names and every key type shares.
     #[inline(never)]
     fn free(&mut self) {
         (self.ops.free)(&mut self.key);

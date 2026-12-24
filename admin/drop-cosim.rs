@@ -1,9 +1,9 @@
 //! Run the certified drop glue on real values, for admin/drop-cosim to check
-//! against the paths admin/drop-glue lifted from the same object.
+//! against the certificate's paths.
 //!
-//! admin/prove links this with the object admin/drop-glue lifts, so each
-//! `drop_*` it calls is the machine code the certificate describes, and runs
-//! it on the CPU and under an emulator. For each value it prints the value's
+//! admin/prove links this with the object admin/drop-glue reads, so each
+//! `drop_*` it calls is the machine code the certificate is proven of, and
+//! runs it on the CPU and under an emulator. For each value it prints the value's
 //! bytes and those of every heap block they reach before the drop, then the
 //! value's bytes after it, each block the drop frees with its bytes as freed,
 //! and the bytes of each reached block it leaves.

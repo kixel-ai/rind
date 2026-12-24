@@ -123,7 +123,7 @@ module testing tools='python3' check
 module audit \
     tools='python3 git' check fix
 module ct-sde tools='python3' check
-# Check the drop-glue manifest against zeroing.rs and run the lifter's self-test.
+# Check the drop-glue manifest against zeroing.rs and run the ELF reader's self-test.
 module drops tools='python3' check
 module compat tools='python3' check fix
 module bench \
@@ -704,6 +704,7 @@ step() {
             run bash admin/translation-cache-test
             run python3 admin/vg-bytes --self-test
             run python3 admin/lean-modules-test
+            run python3 admin/lean-verdicts-test
             run python3 admin/vg-bridges-test
             run python3 admin/memory-budget-test
             run python3 admin/external-kernels-test

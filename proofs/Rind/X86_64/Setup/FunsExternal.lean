@@ -81,7 +81,7 @@ impl<T, F> Key<T, F> {
         self.key.get()
     }
 
-    // A call of its own, in which admin/drop-glue resolves the table's `free`.
+    // A call of its own, which the drop proof names and every key type shares.
     #[inline(never)]
     fn free(&mut self) {
         (self.ops.free)(&mut self.key);

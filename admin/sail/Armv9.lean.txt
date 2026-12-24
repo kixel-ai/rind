@@ -3214,73 +3214,86 @@ def __DecodeA64_BranchExcSys (pc : Int) (__opcode : (BitVec 32)) : SailM Unit :=
                   (decode_blr_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z))
               else
                 (do
-                  if (((((Sail.BitVec.extractLsb __opcode 31 10) == (0b1101011001011111000000#22 : (BitVec 22))) && ((Sail.BitVec.extractLsb __opcode 4 0) == (0b00000#5 : (BitVec 5)))) && ((← readReg SEE) <b 94)) : Bool)
+                  if (((((Sail.BitVec.extractLsb __opcode 31 10) == (0b1101011000011111000000#22 : (BitVec 22))) && ((Sail.BitVec.extractLsb __opcode 4 0) == (0b00000#5 : (BitVec 5)))) && ((← readReg SEE) <b 92)) : Bool)
                   then
                     (do
-                      writeReg SEE 94
+                      writeReg SEE 92
                       let Rm := (BitVec.slice __opcode 0 5)
                       let Rn := (BitVec.slice __opcode 5 5)
                       let M := (BitVec.slice __opcode 10 1)
                       let A := (BitVec.slice __opcode 11 1)
                       let op := (BitVec.slice __opcode 21 2)
                       let Z := (BitVec.slice __opcode 24 1)
-                      (decode_ret_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z))
+                      (decode_br_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z))
                   else
                     (do
-                      if (((((Sail.BitVec.extractLsb __opcode 31 12) == (0xD5032#20 : (BitVec 20))) && ((Sail.BitVec.extractLsb __opcode 4 0) == (0b11111#5 : (BitVec 5)))) && ((← readReg SEE) <b 104)) : Bool)
+                      if (((((Sail.BitVec.extractLsb __opcode 31 10) == (0b1101011001011111000000#22 : (BitVec 22))) && ((Sail.BitVec.extractLsb __opcode 4 0) == (0b00000#5 : (BitVec 5)))) && ((← readReg SEE) <b 94)) : Bool)
                       then
                         (do
-                          writeReg SEE 104
-                          let op2 := (BitVec.slice __opcode 5 3)
-                          let CRm := (BitVec.slice __opcode 8 4)
-                          (decode_hint_aarch64_instrs_system_hints op2 CRm))
+                          writeReg SEE 94
+                          let Rm := (BitVec.slice __opcode 0 5)
+                          let Rn := (BitVec.slice __opcode 5 5)
+                          let M := (BitVec.slice __opcode 10 1)
+                          let A := (BitVec.slice __opcode 11 1)
+                          let op := (BitVec.slice __opcode 21 2)
+                          let Z := (BitVec.slice __opcode 24 1)
+                          (decode_ret_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z))
                       else
                         (do
-                          if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110101#7 : (BitVec 7))) && ((← readReg SEE) <b 117)) : Bool)
+                          if (((((Sail.BitVec.extractLsb __opcode 31 12) == (0xD5032#20 : (BitVec 20))) && ((Sail.BitVec.extractLsb __opcode 4 0) == (0b11111#5 : (BitVec 5)))) && ((← readReg SEE) <b 104)) : Bool)
                           then
                             (do
-                              writeReg SEE 117
-                              let Rt := (BitVec.slice __opcode 0 5)
-                              let imm19 := (BitVec.slice __opcode 5 19)
-                              let op := (BitVec.slice __opcode 24 1)
-                              let sf := (BitVec.slice __opcode 31 1)
-                              (decode_cbnz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf))
+                              writeReg SEE 104
+                              let op2 := (BitVec.slice __opcode 5 3)
+                              let CRm := (BitVec.slice __opcode 8 4)
+                              (decode_hint_aarch64_instrs_system_hints op2 CRm))
                           else
                             (do
-                              if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110100#7 : (BitVec 7))) && ((← readReg SEE) <b 118)) : Bool)
+                              if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110101#7 : (BitVec 7))) && ((← readReg SEE) <b 117)) : Bool)
                               then
                                 (do
-                                  writeReg SEE 118
+                                  writeReg SEE 117
                                   let Rt := (BitVec.slice __opcode 0 5)
                                   let imm19 := (BitVec.slice __opcode 5 19)
                                   let op := (BitVec.slice __opcode 24 1)
                                   let sf := (BitVec.slice __opcode 31 1)
-                                  (decode_cbz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf))
+                                  (decode_cbnz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf))
                               else
                                 (do
-                                  if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110111#7 : (BitVec 7))) && ((← readReg SEE) <b 1009)) : Bool)
+                                  if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110100#7 : (BitVec 7))) && ((← readReg SEE) <b 118)) : Bool)
                                   then
                                     (do
-                                      writeReg SEE 1009
+                                      writeReg SEE 118
                                       let Rt := (BitVec.slice __opcode 0 5)
-                                      let imm14 := (BitVec.slice __opcode 5 14)
-                                      let b40 := (BitVec.slice __opcode 19 5)
+                                      let imm19 := (BitVec.slice __opcode 5 19)
                                       let op := (BitVec.slice __opcode 24 1)
-                                      let b5 := (BitVec.slice __opcode 31 1)
-                                      (decode_tbnz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5))
+                                      let sf := (BitVec.slice __opcode 31 1)
+                                      (decode_cbz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf))
                                   else
                                     (do
-                                      if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110110#7 : (BitVec 7))) && ((← readReg SEE) <b 1010)) : Bool)
+                                      if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110111#7 : (BitVec 7))) && ((← readReg SEE) <b 1009)) : Bool)
                                       then
                                         (do
-                                          writeReg SEE 1010
+                                          writeReg SEE 1009
                                           let Rt := (BitVec.slice __opcode 0 5)
                                           let imm14 := (BitVec.slice __opcode 5 14)
                                           let b40 := (BitVec.slice __opcode 19 5)
                                           let op := (BitVec.slice __opcode 24 1)
                                           let b5 := (BitVec.slice __opcode 31 1)
-                                          (decode_tbz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5))
-                                      else sailThrow ((Error_Undefined ())))))))))))
+                                          (decode_tbnz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5))
+                                      else
+                                        (do
+                                          if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110110#7 : (BitVec 7))) && ((← readReg SEE) <b 1010)) : Bool)
+                                          then
+                                            (do
+                                              writeReg SEE 1010
+                                              let Rt := (BitVec.slice __opcode 0 5)
+                                              let imm14 := (BitVec.slice __opcode 5 14)
+                                              let b40 := (BitVec.slice __opcode 19 5)
+                                              let op := (BitVec.slice __opcode 24 1)
+                                              let b5 := (BitVec.slice __opcode 31 1)
+                                              (decode_tbz_aarch64_instrs_branch_conditional_test Rt imm14 b40 op b5))
+                                          else sailThrow ((Error_Undefined ()))))))))))))
 
 def decode_b_uncond_aarch64_instrs_branch_unconditional_immediate (imm26 : (BitVec 26)) (op : (BitVec 1)) : SailM Unit := do
   let branch_type : BranchType :=
@@ -3695,6 +3708,50 @@ def execute_aarch64_instrs_branch_unconditional_register (branch_type : BranchTy
   | _ => (pure ())
   let branch_conditional : Bool := false
   (BranchTo target branch_type branch_conditional)
+
+def decode_br_aarch64_instrs_branch_unconditional_register (Rm : (BitVec 5)) (Rn : (BitVec 5)) (M : (BitVec 1)) (A : (BitVec 1)) (op : (BitVec 2)) (Z : (BitVec 1)) : SailM Unit := do
+  let n : Nat := (BitVec.toNat Rn)
+  let branch_type ← (( do (undefined_BranchType ()) ) : SailM BranchType )
+  let m := (BitVec.toNat Rm)
+  let pac : Bool := (A == 1#1)
+  let use_key_a : Bool := (M == 0#1)
+  let source_is_sp : Bool := ((Z == 1#1) && (m == 31))
+  if (((! pac) && (m != 0)) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else
+    (do
+      if ((pac && (! (← (HavePACExt ())))) : Bool)
+      then sailThrow ((Error_Undefined ()))
+      else (pure ()))
+  let branch_type ← (( do
+    match op with
+    | 0b00 => (pure BranchType_INDIR)
+    | 0b01 => (pure BranchType_INDCALL)
+    | 0b10 => (pure BranchType_RET)
+    | _ => sailThrow ((Error_Undefined ())) ) : SailM BranchType )
+  let branch_type := branch_type
+  let (n, source_is_sp) ← (( do
+    if (pac : Bool)
+    then
+      (do
+        if (((Z == 0#1) && (m != 31)) : Bool)
+        then sailThrow ((Error_Undefined ()))
+        else (pure ())
+        let (n, source_is_sp) ← (( do
+          if ((BEq.beq branch_type BranchType_RET) : Bool)
+          then
+            (do
+              if ((n != 31) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              let n : Nat := 30
+              let source_is_sp : Bool := true
+              (pure (n, source_is_sp)))
+          else (pure (n, source_is_sp)) ) : SailM (Nat × Bool) )
+        (pure (n, source_is_sp)))
+    else (pure (n, source_is_sp)) ) : SailM (Nat × Bool) )
+  let n := n
+  (execute_aarch64_instrs_branch_unconditional_register branch_type m n pac source_is_sp use_key_a)
 
 def decode_ret_aarch64_instrs_branch_unconditional_register (Rm : (BitVec 5)) (Rn : (BitVec 5)) (M : (BitVec 1)) (A : (BitVec 1)) (op : (BitVec 2)) (Z : (BitVec 1)) : SailM Unit := do
   let n : Nat := (BitVec.toNat Rn)

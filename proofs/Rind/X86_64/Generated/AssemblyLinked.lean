@@ -197,7 +197,7 @@ def copyRowCall (z table : Slice U64) (height idx : U64) (token : low.x86_64.cpu
     onto := fun _ _ => slice_onto z _ (by simp [contents, refMuts, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
-def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : 1 * blocks.length < 2 ^ 63) :=
+def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
   CallDesc.call (low.x86_64.sha1.compress_nohw state blocks)
     (registered_program% "rind::low::x86_64::sha1::sha1_block_data_order_nohw") {
     args := [(.rdi, .refMut (bytes state)), (.rsi, .ref (bytes blocks)),
@@ -323,7 +323,7 @@ inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
       CopyRowLinked (copyRowCall z table height idx token hz htable)
 
 inductive Sha1Linked : {α : Type} → abi.Call asm.I α → Prop where
-  | sha1Nohw (state blocks) (hblocks : 1 * blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
+  | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha1Linked (sha1NohwCall state blocks hblocks)
 
 inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →

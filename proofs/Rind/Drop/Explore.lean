@@ -135,9 +135,9 @@ theorem Sound.explore {σ M : Type} [Same σ] {trans : M → (M → Prop) → Pr
 
 /-! ## Certificates -/
 
-/-- The paths found do exactly what the certificate's do. -/
-def Glue.found (g : Glue) (ends : List End) : Bool :=
-  ends.all (fun e => g.paths.contains e.effects) && g.paths.all fun es => ends.any (·.effects == es)
+/-- The paths found do exactly what a certificate's `paths` do. -/
+def found (paths : List (List Effect)) (ends : List End) : Bool :=
+  ends.all (fun e => paths.contains e.effects) && paths.all fun es => ends.any (·.effects == es)
 
 /-- The bytes of the value that a certificate's paths leave zero: a key table's
 `free` zeroes its box, and a `Boxed` wrapper's drop leaves its pointer. -/
@@ -150,8 +150,9 @@ def Glue.zeroed (g : Glue) : Nat :=
 /-- What a certificate that is `ok` does not say of a box's paths. -/
 def Glue.boxed (g : Glue) : Bool := g.wipes != .box || g.paths.all (Covers g.size 8)
 
-theorem Glue.covers {g : Glue} (ok : g.ok = true) (boxed : g.boxed = true) {es : List Effect} (mem : es ∈ g.paths) :
-    Covers g.size g.zeroed es = true := by
+theorem Glue.covers {g : Glue} (ok : g.ok = true) (boxed : g.boxed = true) {es : List Effect} (mem : es ∈ g.paths)
+    (p : VG.Addr) (m : VG.Mem) : run (fun _ _ => 0) p m es = Rind.Zero.wipe m p g.zeroed := by
+  refine run_eq (size := g.size) es ?_
   simp only [Glue.ok, Bool.and_eq_true, List.all_eq_true] at ok
   have path := ok.2 es mem
   simp only [Glue.pathOk, Bool.and_eq_true] at path
@@ -169,10 +170,10 @@ theorem Glue.covers {g : Glue} (ok : g.ok = true) (boxed : g.boxed = true) {es :
 /-- Every run from an entry whose paths are the certificate's ends as one of them. -/
 theorem Sound.wipes {σ M : Type} [Same σ] {trans : M → (M → Prop) → Prop} {step : σ → Option (Next σ)}
     {rel : σ → M → Prop} {post : End → M → Prop} (sound : Sound trans step rel post)
-    {n : Nat} {s : σ} {m : M} {g : Glue} (found : (Drop.explore step n s).any g.found = true) (r : rel s m) :
-    Eventually trans (fun m' => ∃ e, e.effects ∈ g.paths ∧ post e m') m := by
-  obtain ⟨ends, e, ok⟩ := Option.any_eq_true _ _ |>.mp found
-  simp only [Glue.found, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at ok
+    {n : Nat} {s : σ} {m : M} {paths : List (List Effect)} (does : (Drop.explore step n s).any (found paths) = true) (r : rel s m) :
+    Eventually trans (fun m' => ∃ e, e.effects ∈ paths ∧ post e m') m := by
+  obtain ⟨ends, e, ok⟩ := Option.any_eq_true _ _ |>.mp does
+  simp only [found, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at ok
   refine eventually_weaken _ _ _ _ ?_ (sound.explore e r)
   rintro _ ⟨e, mem, h⟩
   exact ⟨e, ok.1 e mem, h⟩

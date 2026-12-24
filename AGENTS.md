@@ -35,7 +35,7 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 # Development
 
 PRs target `main`.
-Check a PR's Lean proofs with `just prove lean --changed`: main's nightly run checks the rest. Run the full `admin/prove lean` only to change theorem roots or when `--changed` asks for it. Fix a failed night before other proof work.
+Check a PR's Lean proofs with `just prove lean --changed`: main's nightly run checks the rest. Run the full `admin/prove lean` only when `--changed` asks for it. Fix a failed night before other proof work.
 
 - **Org tooling**: `kixel-ai/swole` (benchmarks) and `kixel-ai/quest` (third-party upstreams are tracked in [UPSTREAM.md](UPSTREAM.md)).
 - **Downstreams**: `moq-dev/moq`, `moq-dev/web-transport`, `moq-dev/kodecs`, and `kixel-ai/kixel.ai` (private) — and transitively `moq-dev/moq.pro` (private) and `moq-dev/studio`.
