@@ -18,6 +18,7 @@ c5ecc041b, whose own gate failed.
 import importlib.machinery
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,6 +30,10 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "admin/coverage-gate-fixtures"
 BAD = "813a39ae8"
 sys.dont_write_bytecode = True
+# In a Git hook, GIT_DIR and its kin would send the fixtures' commands below to
+# the caller's repository.
+for name in subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True).split():
+    os.environ.pop(name, None)
 loader = importlib.machinery.SourceFileLoader("coverage_gate", str(ROOT / "admin/coverage-gate"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 gate = importlib.util.module_from_spec(spec)
@@ -149,6 +154,14 @@ class Synthetic(unittest.TestCase):
         prs = {c["commit"]: c["pr"] for c in report["commits"]}
         gaps = {(g["kind"], g["status"], g["line"]): {k: [prs[c] for c in v] for k, v in g["candidates"].items()} for g in report["gaps"]}
         return report, gaps, text
+
+    def test_leaves_a_hooks_repository_alone(self):
+        def contents():
+            return {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        before = contents()
+        env = {**os.environ, "GIT_DIR": str(self.root / ".git"), "GIT_INDEX_FILE": str(self.root / ".git/index")}
+        subprocess.run([sys.executable, __file__, "Synthetic.test_a_passing_check_blames_nothing"], env=env, capture_output=True)
+        self.assertEqual(contents(), before)
 
     def test_moved_lines_open_no_gap(self):
         # New lines before the function and inside it, and a renamed file, move
