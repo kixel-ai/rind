@@ -1,7 +1,7 @@
 # Argon2id
 
-Argon2id's shared x86_64 and aarch64 proofs are in `Rind/Argon2/`.
-`admin/prove` checks that both targets give the same
+Argon2id's shared x86_64, aarch64 and armv7 proofs are in `Rind/Argon2/`.
+`admin/prove` checks that the three targets give the same
 extraction of `derive`, `verify`, the streaming hash, scalar permutation and traversal,
 byte for byte but for the wrapping of `def` headers, once each target's
 kernel and comparison functions take shared names.
@@ -60,12 +60,18 @@ their loaded words, with the same result, frame and trace claims. Dispatch
 crosses `aapcs64_call.argon2`, which reads those Sail runs. The ArmPilot
 slice, the lift and the block specification remain unaudited.
 
+armv7 has no Argon2 assembly, so every armv7 CPU, with NEON or without, runs
+`Block.lean`'s scalar G and the same Rust BLAKE2b as the other targets.
+`Rind/Armv7/Argon2.lean` quotes its one-line constructor and dispatch. No
+proof covers the constant time of that Rust, only `admin/ctgrind` and
+`admin/ct-vartime`'s scan of the armv7 release build.
+
 The AVX2 and NEON translations also extract each target's kernel
 constructor. `Rind/<Arch>/Argon2.lean` proves that every combination of
 feature checks selects a driver that implements G. Each arm of the quoted
 dispatch on the borrowed output carries its own proof of Set and Xor.
 `admin/prove` supplies the shared translation with a backend parameter
-after comparing the two targets. It omits unused discriminant instances
+after comparing the three targets. It omits unused discriminant instances
 on error enums whose generated names collide with the DER translation.
 
 `Compression.lean` proves BLAKE2b compression against `BlakeSpec.lean`,
@@ -130,12 +136,18 @@ require a legal cost and room for twice the requested block count in
 the modeled `usize` range. The start and offset of a reference are
 each below the rounded lane length, so their sum fits before it wraps.
 Every 32-bit memory cost meets this bound on both 64-bit targets.
+armv7's theorems take a cost of at most 2^31 KiB instead, which meets it for a
+32-bit `usize`. That is 2 TiB, more than any armv7 process can allocate, but
+the model leaves the allocator's decision open.
 Derivation uses only
 Lean's standard axioms. Verification reuses the `CtEqual.lean` proof over
 this translation and the two generated assembly comparison contracts on
-each target. `Wipe.lean` models the quoted vector, eight-byte and single-byte
-stores and proves that either vector width zeroes the full scratch slice.
-Both paths use unsigned comparisons against the remaining length.
+each target. armv7's take lengths below 2^32, which `verify`'s length check
+ensures, so the shared proof carries that bound and no public theorem assumes
+it. `Wipe.lean` models the quoted vector, eight-byte and single-byte
+stores, and armv7's four-word, word and byte stores, and proves that each
+zeroes the full scratch slice. All use unsigned comparisons against the
+remaining length.
 This functional model does not cover physical memory effects or Rust
 destructors. The heap wipe tests check the allocations at deallocation.
 

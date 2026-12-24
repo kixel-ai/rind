@@ -46,6 +46,7 @@ public import Rind.Armv7.AesScheduleWitnesses
 public import Rind.Armv7.AesModes
 public import Rind.Armv7.AesModesApi
 public import Rind.Armv7.AesCtr128
+public import Rind.Armv7.Argon2
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
@@ -128,6 +129,10 @@ axioms are below.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
+Argon2id's derivation rests on no axiom either, only on `Rind.Argon2`'s hand
+models: armv7 runs the portable compression function and BLAKE2b, which the
+proofs read from their translation. Its verification uses the constant-time
+comparison contracts.
 A change here is a change to the trust base.
 -/
 
@@ -199,6 +204,34 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.hacl.mac_after_blocks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms hacl.mac_after_blocks
+
+/-- info: rind.witness.noArguments witnesses Rind.Argon2.Armv7.dispatch_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.Argon2.Armv7.dispatch_spec using rind.witness.noArguments
+
+/-- info: 'Rind.Argon2.Armv7.dispatch_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.Armv7.dispatch_spec
+
+/-- info: Rind.Argon2.Armv7.witness.api witnesses Rind.Argon2.Armv7.derive_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.Argon2.Armv7.derive_spec using Rind.Argon2.Armv7.witness.api
+
+/-- info: 'Rind.Argon2.Armv7.derive_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.Armv7.derive_spec
+
+/-- info: Rind.Argon2.Armv7.witness.api witnesses Rind.Argon2.Armv7.verify_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.Argon2.Armv7.verify_spec using Rind.Argon2.Armv7.witness.api
+
+/-- info: 'Rind.Argon2.Armv7.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated] -/
+#guard_msgs in
+#print axioms Rind.Argon2.Armv7.verify_spec
 
 /-- info: rind.armv7.witness.sha1Compress witnesses rind.armv7.sha1_compress_blocks_spec; outside facts: [∃ o,
    low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok o,

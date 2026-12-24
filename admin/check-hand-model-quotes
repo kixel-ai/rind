@@ -295,19 +295,23 @@ argon2_items() {
     items rind/src/low/entry.rs '    pub(crate) fn new_secret(' '    pub(crate) fn assert_held('
     items rind/src/low/x86_64/cpu.rs 'pub(crate) fn enter_cpu_state('
     items rind/src/low/aarch64/cpu.rs 'pub(crate) fn enter_cpu_state('
+    items rind/src/low/arm/cpu.rs 'pub(crate) fn enter_cpu_state('
     items rind/src/low/mcdt.rs '    pub(crate) fn enter(' 'fn enter('
     items rind/src/low/mcdt_none.rs '    pub(crate) fn enter('
-    items rind/src/low/ct.rs '        fn opaque_u64(mut v:'
+    items rind/src/low/ct.rs '        fn opaque_u64(mut v:' '        fn opaque_u64(v:' '        fn opaque_u32(mut v:'
 }
 check_quote Argon2/FunsExternal argon2_items
 argon2_wipe_items() {
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
     items rind/src/low/x86_64/cpu.rs 'pub(in crate::low) unsafe extern "C" fn zero_bytes(' 'unsafe fn zero_bytes_avx2(' 'unsafe fn zero_bytes_sse2('
     items rind/src/low/aarch64/cpu.rs 'pub(in crate::low) unsafe extern "C" fn zero_bytes('
+    items rind/src/low/arm/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes('
 }
 check_quote Argon2/Wipe argon2_wipe_items
 check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
 check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
+check_quote Armv7/Argon2 items rind/src/low/generic/argon2.rs 'pub(crate) struct Argon2Kernel;' \
+    '    pub(crate) fn new() -> Self {' '    pub(in crate::low) fn compress(self'
 check_quote Argon2/Block items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('

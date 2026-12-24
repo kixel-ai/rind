@@ -297,7 +297,7 @@ def affected(base, families):
     targets = {
         "x86_64": {"X86_64", "Argon2", "Argon2Avx2"},
         "aarch64": {"Aarch64", "Argon2", "Argon2Neon"},
-        "arm": {"Armv7"},
+        "arm": {"Armv7", "Argon2"},
     }
     selected = set()
     if cargo := changes & {"Cargo.toml", "Cargo.lock", "rind/Cargo.toml"}:

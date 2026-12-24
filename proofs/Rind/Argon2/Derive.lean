@@ -123,7 +123,8 @@ theorem derive_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
   · rw [(wrong_length_spec params password salt out h).1]
     simp [h]
 
-theorem zeroise_spec (s : Slice U8) (bound : s.length < 2 ^ 63) :
+theorem zeroise_spec (s : Slice U8)
+    (bound : s.length < (Backend.width (target := target)).limit) :
     low.generic.zeroise.zeroise U8.Insts.RindLowGenericZeroiseZeroable s
       ⦃ result => result.val = List.replicate s.length 0#u8 ⦄ := by
   simp only [low.generic.zeroise.zeroise, massert, bound, ite_true, bind_ok, WP.spec_ok, Slice.from_val, wipe_eq]
@@ -132,7 +133,7 @@ theorem zeroise_spec (s : Slice U8) (bound : s.length < 2 ^ 63) :
 complete tag. It calls the wipe even on matrix allocation failure. -/
 theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Usize.size)
     (hk : low.Argon2Kernel.new = ok g) (password salt expected : Slice U8)
-    (hcmp : ∀ x y : Slice U8, low.generic.ct_equal.ct_equal x y ⦃ b => b = decide (x.val = y.val) ⦄) :
+    (hcmp : ∀ x y : Slice U8, x.length < 2 ^ 32 → low.generic.ct_equal.ct_equal x y ⦃ b => b = decide (x.val = y.val) ⦄) :
     high.argon2.Secret.verify (some password) params salt expected ⦃ status =>
       status = if expected.length < 16 then .Err .WrongLength
         else if ¬ ValidLengths password salt expected.length then .Err .WrongLength
@@ -164,9 +165,10 @@ theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
   have hl : buf.slice.length = expected.length := by
     change buf.val.length = expected.length
     simp [hb]
-  have hbound : buf.slice.length < 2 ^ 63 := by
+  have hword : buf.slice.length < 2 ^ 32 := by
     rw [hl]
     exact lt_of_le_of_lt h.1.2.2.2 (by decide)
+  have hbound := lt_of_lt_of_le hword (Backend.width (target := target)).le_limit
   by_cases ha : Allocates params
   case neg =>
     rw [allocation_failure_spec _ _ _ _ _ _ _ (layout_spec hp).1 (Bool.eq_false_iff.mpr ha)]
@@ -181,8 +183,9 @@ theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
   rw [hl] at ht
   subst status
   simp only [low.ct.into_public, bind_ok]
-  step with hcmp _ _ as ⟨b, hcmp'⟩
-  step with zeroise_spec _ (hkey ▸ hbound : key.length < 2 ^ 63)
+  step with hcmp (alloc.vec.Vec.deref (⟨key⟩ : alloc.vec.Vec U8)) expected
+    (by rw [Slice.length, alloc.vec.Vec.deref, Slice.from_val]; exact (hkey ▸ hword : key.length < 2 ^ 32)) as ⟨b, hcmp'⟩
+  step with zeroise_spec _ (hkey ▸ hbound)
   simp only [alloc.vec.Vec.deref, Slice.from_val, alloc.vec.Vec.val] at hcmp'
   simp only [hcmp', decide_eq_true_eq]
   change key.val = tag (low.argon2G g) params password.val salt.val [] [] expected.val.length at ht

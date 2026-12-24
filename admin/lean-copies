@@ -52,7 +52,6 @@ Rind.X86_64.* Rind.Aarch64
 Rind.X86_64.* Rind.Armv7
 Rind.X86_64.* Rind.Mcu
 Rind.X86_64.* Rind.Portable
-Rind.X86_64.* Rind.Argon2
 Rind.Portable.Bignum Rind.Armv7.Bignum
 Rind.Portable.Bignum Rind.Mcu.Bignum
 Rind.Armv7.Nist.Wide Rind.Armv7.Nist.P384.Wide
@@ -115,4 +114,5 @@ Rind.Aarch64.P521KeyCheck Rind.Armv7.P521KeyCheck
 Rind.Portable.KeccakDispatch Rind.Armv7.Keccak8
 Rind.Armv7.X25519Witnesses Rind.Portable.X25519Witnesses
 Rind.Armv7.CtEqual Rind.Portable.BignumEq
+Rind.Armv7.CtEqual Rind.Argon2.CtEqual
 MAP

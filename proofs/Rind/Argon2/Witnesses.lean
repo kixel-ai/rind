@@ -61,7 +61,7 @@ private theorem comparisons : Comparisons .x86_64 where
     change ok (if a.val = b.val then 0#usize else 1#usize) ⦃ r => r.val = 0 ↔ a.val = b.val ⦄
     rw [WP.spec_ok]
     split <;> simp_all
-  bytes a b := by
+  bytes a b _ := by
     let n := min a.length b.length
     change ok (if a.val.take n = b.val.take n then 0#u8 else 1#u8)
       ⦃ r => r.val = 0 ↔ a.val.take n = b.val.take n ⦄
@@ -224,7 +224,7 @@ theorem derive : hypotheses_of% derive_spec :=
 
 theorem verify : hypotheses_of% verify_spec :=
   ⟨params, kernel, _, backend, legal, fits, rfl, bytes, bytes, tagBytes,
-    @ct_equal_spec .x86_64 backend comparisons rfl, trivial⟩
+    fun x y hn => @ct_equal_spec .x86_64 backend comparisons rfl x y hn, trivial⟩
 
 theorem row : hypotheses_of% permute_row_spec := ⟨block, 0#usize, by decide, trivial⟩
 

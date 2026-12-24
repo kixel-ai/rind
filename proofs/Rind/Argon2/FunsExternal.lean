@@ -184,6 +184,10 @@ pub(crate) fn enter_cpu_state() -> u32 {
     dit::maybe_enable()
 }
 
+pub(crate) fn enter_cpu_state() -> u32 {
+    0
+}
+
     pub(crate) fn enter() -> Self {
         Self(enter())
     }
@@ -198,6 +202,19 @@ fn enter() -> Option<u32> {
 
         fn opaque_u64(mut v: u64) -> u64 {
             // SAFETY: as in `opaque_u32`.
+            unsafe {
+                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+            }
+            v
+        }
+
+        fn opaque_u64(v: u64) -> u64 {
+            (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
+        }
+
+        fn opaque_u32(mut v: u32) -> u32 {
+            // SAFETY: the assembly is empty, so it reads, writes, and
+            // clobbers nothing but returns `v` in the register it took it in.
             unsafe {
                 core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
             }
@@ -245,6 +262,7 @@ abbrev low.argon2G (g : low.Argon2Kernel) := g.G
 inductive Target where
   | x86_64
   | aarch64
+  | armv7
 
 /-- Each target instantiates the shared translation with its own dispatch,
 assembly comparisons, and store width. -/
@@ -262,8 +280,8 @@ def low.cpu.ct_compare_bytes := Backend.compareBytes
 
 def low.generic.zeroise.zeroise (_ : low.generic.zeroise.Zeroable U8)
     (s : Slice U8) : Result (Slice U8) := do
-  -- Both targets compare the remaining length as a signed 64-bit integer.
-  massert (s.length < 2 ^ 63)
+  -- The length fits the target's register, on 64-bit targets as a signed integer.
+  massert (s.length < b.width.limit)
   ok (Slice.from (wipe b.width s.length) (by rw [wipe_eq, List.length_replicate]; exact s.property))
 
 /-- Whether the allocator grants every reservation `Argon2Memory::new` asks for.

@@ -133,7 +133,7 @@ local instance backend : Backend .x86_64 where
 
 local instance comparisons : Comparisons .x86_64 where
   fixed := rind.x86_64.ct_compare_16_spec
-  bytes := rind.x86_64.ct_compare_bytes_spec
+  bytes a b _ := rind.x86_64.ct_compare_bytes_spec a b
 
 theorem dispatch_spec : Dispatch := by
   obtain ⟨k, hk⟩ : ∃ k, argon2.Argon2Kernel.new = ok k := by

@@ -69,7 +69,7 @@ LEAN_MODEL = re.compile(
     r"|HaclHashSpec|HolInverseMod|HolSha1|HolX25519|Hacl/RsaPss)\.lean$"
     r"|/(SignatureBuffer|RsaOaepApi|GcmKey|HkdfExpand|AesGcmModel|AesGcmBytes)\.lean$"
     r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HaclBlake2|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
-    r"|/(X86_64|Aarch64)/Argon2\.lean$"
+    r"|/(X86_64|Aarch64|Armv7)/Argon2\.lean$"
 )
 LEAN_AXIOMS = "Lean TCB: files that state axioms"
 LEAN_MODELS = "Lean TCB: hand models, ISA models, and transliterated specs"

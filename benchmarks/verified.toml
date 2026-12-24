@@ -2470,6 +2470,22 @@ status = "assumed"
 proof = "Lean proves Argon2id derive and verify against RFC 9106 with empty secret and associated data for every cost Params::new accepts, including wrong lengths and refused allocations. The proof covers streaming BLAKE2b, H0, H', memory traversal, final xor and G for both Set and Xor. The NEON and SHA3 programs are checked against ELF and Mach-O and proved on Arm's Sail model through the AAPCS64 call boundary, including the compression routines' memory accesses and branch traces. The 64-bit Rust proof uses Aeneas, quote-checked models of the memory wrapper, dispatch and scratch wipe, and the generated comparison contracts. It does not model physical allocation or Rust destructors."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Argon2.lean"
 
+# armv7 runs the portable compression function on every CPU, which #2248 last
+# rewrote for its proof.
+[[verified]]
+library = "rind"
+theorems = [
+    "Rind.Argon2.Armv7.dispatch_spec",
+    "Rind.Argon2.Armv7.derive_spec",
+    "Rind.Argon2.Armv7.verify_spec",
+]
+operations = ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]
+arch = "armv7"
+since = "cf8f392ea2f4b21773fe8509afe734962b16ba68"
+status = "assumed"
+proof = "rind's Lean proof of its public Argon2id derive and verify against RFC 9106, with empty secret and associated data, for every cost Params::new accepts up to 2^31 KiB, twice which must fit armv7's 32-bit usize, wrong lengths and refused allocations included. armv7 has no Argon2 or BLAKE2b assembly, so every CPU, with NEON or without, runs the same portable Rust, whose streaming BLAKE2b, H0, H', memory traversal, final xor, and G for Set and Xor Aeneas translates from the armv7 build. It assumes quote-checked hand models of what Aeneas cannot translate: the memory wrapper, whose MaybeUninit reservations and raw-pointer reads become a count of set blocks per lane, with the allocator's decision left open; the single-word store into MaybeUninit; the dispatch to the portable G; the optimiser barriers; and the scratch wipe's stores. Verify also uses rind's Lean proof of its constant-time compare over its HOL Light proofs of the two comparison routines, on rind's unaudited AArch32 model. The specification is rind's transcription of RFC 9106 and awaits grounding, and the functional model covers neither physical memory effects nor Rust destructors. The Rust that hashes and fills the memory has no constant-time proof, only admin/ctgrind and admin/ct-vartime's scan of the armv7 release build, and Argon2id's references after the first pass's first half depend on the password by design. HOL Light proves only the comparison routines' traces secret-independent"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Argon2.lean"
+
 # Where rind's code below proven glue has no proof, the glue earns a ◐ on
 # every CPU, and the entries above that cover the rest of the code a ✓ where
 # they hold.

@@ -4713,8 +4713,9 @@ extract_reuse_cache() {
 
 # Argon2id and its streaming BLAKE2b share one translation and one set of
 # proofs over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
-# compression kernel and CPU leaves. Each target names its kernel type
-# after its own module, so both translations call it `low.Argon2Kernel`, as
+# compression kernel and CPU leaves. x86_64 and aarch64 name their kernel type
+# after their own modules, and armv7, which runs the portable G on every CPU,
+# after the portable one, so every translation calls it `low.Argon2Kernel`, as
 # `crate::low` does. Aeneas then wraps a renamed binder list differently, so
 # `argon2_canonical` joins each `def`'s header up to its `:=`, where Lean's
 # layout means nothing, and the translations must agree byte for byte after
@@ -4738,10 +4739,14 @@ argon2_canonical() {
         }' "$1"
 }
 extract_argon2() {
-    local arch dest file
+    local arch module kernel dest file
     translates Argon2 || return 0
-    for arch in x86_64 aarch64; do
+    for arch in x86_64 aarch64 armv7; do
         dest="$out/argon2-$arch"
+        module=$arch kernel="crate::low::$arch::argon2::_"
+        if [[ $arch == armv7 ]]; then
+            module=arm kernel=crate::low::generic::argon2::Argon2Kernel
+        fi
         (cd rind && charon cargo --preset=aeneas \
             --start-from crate::high::argon2::Params::new \
             --start-from crate::high::argon2::Params::cost \
@@ -4754,7 +4759,7 @@ extract_argon2() {
             --start-from crate::low::generic::argon2::compress_xor \
             --start-from crate::high::argon2::Params::FIRST_RECOMMENDED \
             --start-from crate::high::argon2::Params::SECOND_RECOMMENDED \
-            --opaque "crate::low::$arch::argon2::_" \
+            --opaque "$kernel" \
             --opaque crate::low::generic::argon2::Argon2Memory \
             --opaque 'crate::low::generic::argon2::_::new' \
             --opaque 'crate::low::generic::argon2::_::push' \
@@ -4762,7 +4767,7 @@ extract_argon2() {
             --opaque 'crate::low::generic::argon2::_::prefetch' \
             --opaque 'crate::low::generic::argon2::_::compress' \
             --opaque 'crate::low::generic::argon2::_::g' \
-            --opaque "crate::low::$arch::cpu::_" \
+            --opaque "crate::low::$module::cpu::_" \
             --opaque crate::low::ct::opaque_u64 \
             --opaque crate::low::mcdt::_ \
             --opaque crate::low::entry::_ \
@@ -4772,17 +4777,21 @@ extract_argon2() {
         aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \
             -no-progress-bar -subdir Rind/Argon2 -namespace rind.argon2
         for file in Types Funs; do
-            sed "s/low\.$arch\.argon2\.Argon2Kernel/low.Argon2Kernel/g; s/low\.$arch\.cpu\.ct_compare_/low.cpu.ct_compare_/g" "$dest/Rind/Argon2/$file.lean" \
+            # The methods every kernel shares stay in the generic module.
+            sed "s/low\.$module\.argon2\.Argon2Kernel/low.Argon2Kernel/g; s/low\.$module\.cpu\.ct_compare_/low.cpu.ct_compare_/g
+                s/low\.generic\.argon2\.Argon2Kernel\(\.new\|[^.]\|\$\)/low.Argon2Kernel\1/g" "$dest/Rind/Argon2/$file.lean" \
                 >"$dest-$file.lean"
         done
     done
     for file in Types Funs; do
         # Into files first, since `set -e` ignores a process substitution's
         # failure and two empty outputs would compare equal.
-        for arch in x86_64 aarch64; do
+        for arch in x86_64 aarch64 armv7; do
             argon2_canonical "$out/argon2-$arch-$file.lean" >"$out/argon2-$arch-$file.canonical"
         done
-        diff -u "$out/argon2-x86_64-$file.canonical" "$out/argon2-aarch64-$file.canonical"
+        for arch in aarch64 armv7; do
+            diff -u "$out/argon2-x86_64-$file.canonical" "$out/argon2-$arch-$file.canonical"
+        done
         # Abstract just the external functions that vary by target. Lean adds
         # the argument only to definitions which use one, transitively.
         if [[ $file == Funs ]]; then
@@ -5965,14 +5974,20 @@ done
 # The polynomial encoding witnesses share the same translated coefficient types.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/MlKemWitnesses.lean >proofs/Rind/Aarch64/MlKemWitnesses.lean
-# The shared Argon2 translation also extracts ct_equal. Replay the same
-# proof over its backend parameters and its own entry guard.
+# The shared Argon2 translation also extracts ct_equal. Replay armv7's
+# proof, whose 32-bit length bound holds on every target's tags, over its
+# backend parameters and its own entry guard.
 {
     printf '%s\n' 'module' 'public import Rind.Argon2.Compare' \
         '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.argon2' ''
-    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,$p' proofs/Rind/X86_64/CtEqual.lean |
-        sed 's/x86_64/argon2/g; /^\/-- `ct_equal_word` returns/i variable {target : Target} [Backend target] [cmp : Comparisons target]\ninclude cmp'
+    sed -n '/^\/-- The flag `low::ct::is_zero` folds/,/^\/-- The bitwise-or of a difference/p' proofs/Rind/Armv7/CtEqual.lean |
+        sed '/^\/-- The bitwise-or of a difference/d; s/with ct_compare_bytes_spec/with Comparisons.bytes/; /^\/-- `ct_equal_word` returns/i variable {target : Target} [Backend target] [cmp : Comparisons target]\ninclude cmp'
+    echo 'end rind.argon2'
 } >proofs/Rind/Argon2/CtEqual.lean
+if ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Argon2/CtEqual.lean; then
+    echo "admin/prove: armv7's shared ct_equal proof was not found" >&2
+    exit 1
+fi
 vg_hmac_none Aarch64
 # aarch64 calls P-521's field routines directly, in place of x86_64's BMI2/ADX
 # dispatch.

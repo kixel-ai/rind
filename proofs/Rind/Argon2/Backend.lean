@@ -46,7 +46,7 @@ theorem verifies [Comparisons target] (hd : Dispatch) {params : high.argon2.Para
     (hfit : 2 * params.memory_kib.val ≤ Usize.size) (password salt expected : Slice U8) :
     Verifies params password salt expected := by
   obtain ⟨g, hk, hg⟩ := hd
-  have h := verify_spec hp hfit hk password salt expected (ct_equal_spec rfl)
+  have h := verify_spec hp hfit hk password salt expected (fun x y hn => ct_equal_spec rfl x y hn)
   rw [hg] at h
   exact h
 

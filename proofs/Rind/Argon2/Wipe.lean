@@ -5,9 +5,10 @@ public import Rind.Argon2.Types
 open Aeneas Aeneas.Std Result
 
 /-!
-The verification scratch is a byte slice. The assembly stores vector zeros,
-then complete eight-byte zeros, then single bytes up to the end of the
-allocation. The unsigned guards admit a store only when its full width
+The verification scratch is a byte slice. The 64-bit targets' assembly stores
+vector zeros, then complete eight-byte zeros, then single bytes up to the end
+of the allocation. armv7's stores four zero words, then single ones, then
+bytes. The unsigned guards admit a store only when its full width
 fits. This models the stores, not Drop.
 
 ```rust
@@ -148,6 +149,43 @@ pub(in crate::low) unsafe extern "C" fn zero_bytes(ptr: *mut u8, len: usize) {
     }
 }
 
+pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
+    // ARMv7 Linux and Android allow unaligned word stores, so the by-16 loop
+    // needs no aligned start.
+    //
+    // SAFETY: inline assembly. all written registers are listed as clobbers.
+    unsafe {
+        core::arch::asm!(
+            // by-16 loop
+            "   2:  subs {len}, {len}, #16",
+            "       blo 3f",
+            "       str {zero}, [{ptr}], #4",
+            "       str {zero}, [{ptr}], #4",
+            "       str {zero}, [{ptr}], #4",
+            "       str {zero}, [{ptr}], #4",
+            "       b 2b",
+            // by-4 loop, over the 0 to 15 bytes left
+            "   3:  add {len}, {len}, #16",
+            "   4:  subs {len}, {len}, #4",
+            "       blo 5f",
+            "       str {zero}, [{ptr}], #4",
+            "       b 4b",
+            // by-1 loop, over the 0 to 3 bytes left
+            "   5:  add {len}, {len}, #4",
+            "   6:  subs {len}, {len}, #1",
+            "       blo 7f",
+            "       strb {zero}, [{ptr}], #1",
+            "       b 6b",
+            "   7:",
+
+            ptr = inout(reg) ptr => _,
+            len = inout(reg) len => _,
+            zero = in(reg) 0u32,
+            options(nostack),
+        )
+    }
+}
+
 ```
 -/
 
@@ -156,27 +194,47 @@ namespace rind.argon2
 inductive Width where
   | narrow
   | wide
+  | words
 
+/-- The bytes each pass of the first loop zeroes: a vector, or armv7's four words. -/
 def Width.bytes : Width → Nat
   | .narrow => 16
   | .wide => 32
+  | .words => 16
 
-/-- Each step consumes one store. The remaining length only decreases,
-so a skipped vector or eight-byte loop can never resume. -/
+/-- The bytes each pass of the second loop zeroes: one general register. -/
+def Width.register : Width → Nat
+  | .narrow | .wide => 8
+  | .words => 4
+
+/-- The lengths the model takes stay below this. armv7 passes the length in a
+32-bit register, which every armv7 slice's fits, but Lean's `usize` may be 64
+bits wide. -/
+def Width.limit : Width → Nat
+  | .narrow | .wide => 2 ^ 63
+  | .words => 2 ^ 32
+
+theorem Width.le_limit (width : Width) : 2 ^ 32 ≤ width.limit := by cases width <;> decide
+
+/-- Each step consumes one pass of a loop. The remaining length only decreases,
+so a skipped vector or register loop can never resume. -/
 def wipe (width : Width) (n : Nat) : List U8 :=
   if width.bytes ≤ n then List.replicate width.bytes 0#u8 ++ wipe width (n - width.bytes)
-  else if 8 ≤ n then List.replicate 8 0#u8 ++ wipe width (n - 8)
+  else if width.register ≤ n then
+    List.replicate width.register 0#u8 ++ wipe width (n - width.register)
   else if 0 < n then 0#u8 :: wipe width (n - 1)
   else []
 termination_by n
 decreasing_by
   all_goals have : 0 < width.bytes := by cases width <;> decide
+  all_goals have : 0 < width.register := by cases width <;> decide
   all_goals omega
 
 theorem wipe_eq (width : Width) (n : Nat) : wipe width n = List.replicate n 0#u8 := by
   induction n using Nat.strong_induction_on with
   | ind n ih =>
     have : 0 < width.bytes := by cases width <;> decide
+    have : 0 < width.register := by cases width <;> decide
     rw [wipe]
     split_ifs with hv hd hb
     · rw [ih _ (by omega), ← List.replicate_add, Nat.add_sub_of_le hv]

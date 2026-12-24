@@ -1440,12 +1440,13 @@ class Verified(unittest.TestCase):
 
     def test_argon2id_earns_its_tick_only_when_measured_since_its_proof(self):
         # kixel-ai/rind#1900 proved Argon2id and changed the Rust it proves.
-        proven = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
+        # kixel-ai/rind#2248 changed the portable G, the only one armv7 runs.
+        proven = dict.fromkeys(["x86_64", "aarch64"], "d5bef85ceac5703dc72a676a13346881f2f1cd56")
+        proven["armv7"] = "cf8f392ea2f4b21773fe8509afe734962b16ba68"
         table = br.load_verified()
-        for arch in ["x86_64", "aarch64", "armv7"]:
-            for commit in [f"{proven}^", proven, "HEAD"]:
+        for arch, since in proven.items():
+            for commit, mark in [(f"{since}^", None), (since, "?"), ("HEAD", "?")]:
                 h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
-                mark = "?" if arch != "armv7" and commit != f"{proven}^" else None
                 for row in ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]:
                     with self.subTest(arch=arch, commit=commit, row=row):
                         proof = br.proof_for(table, "rind", row, h)

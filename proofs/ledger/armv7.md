@@ -12,5 +12,6 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
+- `Armv7`: `Argon2`
 - `Armv7/Curve25519`: `FunsExternal`
 - `Armv7/Rsa`: `FunsExternal`

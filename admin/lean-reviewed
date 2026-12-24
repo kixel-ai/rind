@@ -42,7 +42,7 @@ Rind.Argon2Avx512 Mixing Permutation
 Rind.Argon2Neon Funs FunsExternal Types TypesExternal
 Rind.Argon2Ssse3 Block Mixing Round
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNohw AesNohwCtr AesNohwKey AesNohwLanes
-Rind.Armv7 AesSpec Blockwise ChaCha20 ChaCha20Poly1305 ChaCha20Poly1305Api Curve25519 DerLink
+Rind.Armv7 AesSpec Argon2 Blockwise ChaCha20 ChaCha20Poly1305 ChaCha20Poly1305Api Curve25519 DerLink
 Rind.Armv7 DigestAlgorithm DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Entry Funs FunsExternal
 Rind.Armv7 GhashFold GhashNohw HaclPoly1305Block Hmac HmacApi HmacDispatch KeyLoad Md5 P256 P256Agreement
 Rind.Armv7 P256Decompress P256Dispatch P256Ecdsa P256Field P256Scalar P256Signature P384Agreement P384Decompress
