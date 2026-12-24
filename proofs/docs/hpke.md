@@ -102,6 +102,13 @@ sampling runs forever, and return `RngFailed` when the draw fails.
 `HpkeWitnesses.lean` supplies a single set of inputs for each contract.
 It need not find a nonterminating sample or assume a successful draw.
 
+armv7's copies of these files prove HPKE with DHKEM alone. `admin/prove` drops the
+`assembly` sections, which hold key serialization, the post-quantum KEMs and the
+public constructors. The setup translation keeps the post-quantum handles as opaque
+types and functions. Slices are under 2^32 bytes rather than at most 2^56, a sealed vector has at most
+2^30 bytes with its tag, and ChaCha20-Poly1305's condition is `JointInputs`.
+`Rind/Armv7/Hpke/Axioms.lean` holds the witnesses and pins what the theorems rest on.
+
 The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
 and AEAD specs against RFC 9180 and draft-ietf-hpke-pq, exercises all twelve
 Wycheproof HPKE files including retries and replay, and compares random

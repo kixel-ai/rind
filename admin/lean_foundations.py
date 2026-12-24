@@ -876,6 +876,9 @@ OMITTED_FROM_COPIES = {
     "Rind.Armv7.P521EcdsaBase": {
         "Rind.X86_64.P521Ecdsa:rind.x86_64.P521.x962Outcome": "Rind.Armv7.P521Ecdsa is the copy of the half that holds it",
     },
+    "Rind.Armv7.HpkeConstructors": {
+        "Rind.X86_64.HpkeConstructors:rind.x86_64.constructors.seedBytes": "the copy proves DHKEM alone, and only the post-quantum KEMs derive a seed",
+    },
 }
 
 

@@ -1237,8 +1237,8 @@ status = "assumed"
 proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of its digest API's SHA-384, SHA-512, and SHA-512/256 against FIPS 180-4, one-shot and streaming over any partition into updates, each slice under 2^32 bytes, padding included, composed with rind's HOL Light functional proofs of aws-lc's integer and NEON SHA-512 routines in the object code rind's build emits, on rind's unaudited AArch32 model, which cover every armv7 CPU. A separate HOL Light proof establishes the integer routine's secret-independent trace, but none covers the NEON routine's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
 
-# Only the rows timed through `Salt` and `Prk::fill`: armv7's translation leaves
-# out `aead::Key::from_hkdf`, which `hkdf-*/expand-aes-256-gcm-key` times.
+# Only the rows timed through `Salt` and `Prk::fill`: the entry leaves out
+# `aead::Key::from_hkdf`, which `hkdf-*/expand-aes-256-gcm-key` times.
 [[verified]]
 library = "rind"
 theorems = [
@@ -2926,6 +2926,51 @@ since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["aes128-gcm-open/1350B"]
 status = "assumed"
 proof = "rind's Lean proof through Aeneas of RFC 9180 recipient opening with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
+
+# As on the other targets, setup takes AES key setup from the seal row.
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.setup.sender_result",
+    "rind.armv7.setup.recipient_result",
+    "rind.armv7.constructors.encap_dh",
+    "rind.armv7.constructors.decap_dh",
+]
+operations = ["hpke-x25519-setup-sender", "hpke-x25519-setup-recipient"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/Hpke/Axioms.lean" }
+needs = ["x25519-ecdh", "hkdf-sha256/extract-expand", "hkdf-sha256/expand", "aes128-gcm/1350B"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of RFC 9180 base mode sender and recipient setup, for info under 2^32 bytes, including the X25519 DHKEM transcript, HKDF-SHA256 key schedule and AES-128-GCM context construction. It trusts the mapping from boxed keys to their KEM, leaves the post-quantum KEMs, which this suite never calls, opaque, and assumes that rind's entry guard and CPU feature checks and the ephemeral key's random draw return. It rests on the X25519, HKDF and AES-GCM proofs and their HOL Light proofs on rind's unaudited AArch32 model. HOL Light proves the traces of x25519_NEON and of the SHA-256 and AES-GCM assembly routines independent of their secret data. No proof covers the constant-time behaviour of the Rust, which includes HPKE's transcript and key schedule, HMAC and HKDF, the dalek code that makes the ephemeral public key and, on CPUs without NEON, the shared secret, and the AES and GHASH those CPUs run"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeSetup.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.kdf.schedule_spec",
+    "rind.armv7.kdf.sender_seal_spec",
+]
+operations = ["hpke-x25519-aes128-gcm-seal/1350B"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/Hpke/Axioms.lean" }
+needs = ["aes128-gcm/1350B"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and hand models of the AEAD's function-pointer dispatch, of RFC 9180 sender sealing with AES-128-GCM, for AAD under 2^32 bytes and a buffer of at most 2^30 bytes with its tag, including nonce derivation, sequence exhaustion and counter advancement only on success, for a context key as the key schedule, proven separately, leaves it. It assumes that rind's entry guard and CPU feature checks return, and rests on the AES-GCM proofs and their HOL Light proofs on rind's unaudited AArch32 model, which also prove the assembly routines' traces independent of their secret data. No proof covers the constant-time behaviour of the Rust, which includes the nonce and sequence step and, on CPUs without NEON, AES and GHASH"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.kdf.schedule_spec",
+    "rind.armv7.kdf.recipient_open_spec",
+]
+operations = ["hpke-x25519-aes128-gcm-open/1350B"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/Hpke/Axioms.lean" }
+needs = ["aes128-gcm-open/1350B"]
+status = "assumed"
+proof = "rind's Lean proof, through Aeneas and hand models of the AEAD's function-pointer dispatch, of RFC 9180 recipient opening with AES-128-GCM, for AAD under 2^32 bytes, including nonce derivation, sequence exhaustion and counter advancement only on success, for a context key as the key schedule, proven separately, leaves it. It assumes that rind's entry guard and CPU feature checks return, and rests on the AES-GCM proofs and their HOL Light proofs on rind's unaudited AArch32 model, which also prove the assembly routines' traces, the tag compare's included, independent of their secret data. No proof covers the constant-time behaviour of the Rust, which includes the nonce and sequence step and, on CPUs without NEON, AES and GHASH"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 
 [[verified]]

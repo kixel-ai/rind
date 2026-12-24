@@ -642,6 +642,12 @@ proofs/Rind/Armv7/HkdfExpand.lean
 proofs/Rind/Armv7/Kdf/TypesExternal.lean
 proofs/Rind/Armv7/Kdf/FunsExternal.lean
 proofs/Rind/Armv7/Hkdf.lean
+proofs/Rind/Armv7/HkdfAead.lean
+proofs/Rind/Armv7/Hpke.lean
+proofs/Rind/Armv7/Setup/TypesExternal.lean
+proofs/Rind/Armv7/Setup/FunsExternal.lean
+proofs/Rind/Armv7/HpkeSetup.lean
+proofs/Rind/Armv7/HpkeConstructors.lean
 proofs/Rind/Armv7/Sha512Context.lean
 proofs/Rind/Armv7/Sha512.lean
 proofs/Rind/Armv7/Bignum.lean

@@ -21,10 +21,13 @@ The KEM lemmas take the underlying primitive's result as a hypothesis.
 `PublicHandle` and `PrivateHandle` identify the boxed keys whose dispatch
 `Setup/FunsExternal` models. The descriptors and matching keys are inputs.
 `HpkeConstructors` translates the public constructors above this family
-and supplies the agreement and KEM results.
+and supplies the agreement and KEM results. The `assembly` sections, the
+post-quantum dispatch and key serialization, are left out of armv7's copy,
+whose setup translation has no model of the post-quantum handles.
 -/
 
 namespace rind.x86_64.setup
+-- armv7: open rind.armv7.chacha20poly1305 (JointInputs)
 
 /-- Base mode binds both contexts to the same suite ID and KEM transcript. -/
 def Ready (suite : high.hpke.Suite) (kem : high.hpke.Kem) (ss info : List Byte)
@@ -518,6 +521,7 @@ theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
           (bv own.val ++ bv remote.val)) sh ⦄ :=
   (dh_encap_result (kem := kem) d hr peer remote hp hrm).1 k own raw secret hg ha hs ho hraw hown
 
+-- BEGIN assembly
 /-! ## Concrete post-quantum dispatch -/
 
 /-- The model keeps a live key of the precise KEM inside each handle.
@@ -738,7 +742,6 @@ theorem xwing_bad_length (key : high.kem.Impl.DecapsulationKey XWingApi.xwing)
       r = .Err (.KeyRejected .WrongLength) ⦄ := by
   apply pq_bad_length (.xwing key)
   simpa only [ite_eq_right hn] using XWing.ciphertext_new XWingApi.mlkem wire
-
 /-- The serialized scalar is little-endian on X25519 and big-endian on NIST curves. -/
 def ScalarOf (k : high.agreement.Private) (b : List U8) : Prop :=
   match k with
@@ -837,6 +840,7 @@ theorem dh_private (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind (private_bytes b hb)
   intro out hout
   exact (WP.spec_ok _).mpr (WP.spec_mono hout fun _ h => h ▸ hp)
+-- END assembly
 
 /-! ## The first message and export -/
 
@@ -853,7 +857,7 @@ def firstNonce (s : high.hpke.Suite) (k : high.hpke.Kem) (ss info : List Byte) :
 
 theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (s : high.hpke.Sender) (h : Ready suite kem ss (bv info.val) holds s.sealing s.exporter)
-    (aad : Slice U8) (buf : alloc.vec.Vec U8) (room : buf.length + 16 ≤ Usize.max)
+    (aad : Slice U8) (buf : alloc.vec.Vec U8) /- armv7: (haad32 : aad.length < 2 ^ 32) -/ (room : buf.length + 16 ≤ Usize.max)
     {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
@@ -871,11 +875,11 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨hk, hn, hz, _⟩ := h
   have hzero : (0#u64).val = 0 := rfl
   simpa only [hz, hn, hzero, show 0 < 2^64 - 1 by decide, ↓reduceIte, Nat.zero_add, firstKey, firstNonce, suiteId]
-    using sender_seal_spec he s _ aad buf room (hc _ _ hk)
+    using sender_seal_spec he s _ aad buf /- armv7: haad32 -/ room (hc _ _ hk)
 
 theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
     (s : high.hpke.Recipient) (h : Ready suite kem ss (bv info.val) holds s.sealing s.exporter)
-    (aad buf : Slice U8) {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
+    (aad buf : Slice U8) /- armv7: (haad32 : aad.length < 2 ^ 32) -/ {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
     (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) (fun len => aad.length < 2 ^ 63 ∧ Opens aad len)
@@ -891,7 +895,7 @@ theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
       else r.1 = .Err .DecryptFailed ∧ r.2.2 = s ⦄ := by
   obtain ⟨hk, hn, hz, _⟩ := h
   have hzero : (0#u64).val = 0 := rfl
-  have hop := recipient_open_spec he held s _ aad buf (hc _ _ hk)
+  have hop := recipient_open_spec he held s _ aad buf /- armv7: haad32 -/ (hc _ _ hk)
   simp only [hz, hn, hzero, show 0 < 2^64 - 1 by decide, ↓reduceIte, Nat.zero_add] at hop
   exact hop
 
