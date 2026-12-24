@@ -22,7 +22,8 @@ share no name (rind's per-target translations share global names). Each
 group's modules replay in chunks, in parallel, as many as `lean -j` allows,
 which `admin/prove` sizes by memory (`lean --run` ignores
 `LEAN_NUM_THREADS`); a chunk adds the declarations it imports from other
-chunks without checking them, since their own chunks check them.
+chunks without checking them, since their own chunks check them. A chunk that
+takes more than a few seconds is named on stderr while it runs.
 
 With `--dependencies=<dir>` the audit streams one declaration graph per
 group to <dir>/<n>.jsonl. Only consume it after successful replay. Rows
@@ -154,6 +155,21 @@ def buildChunkEnv (mods : Std.HashMap Name Replayed) (base : Kernel.Environment)
   let (_, env, _) ← (roots.forM (trust trusted)).run (base, {})
   return env
 
+/-- Runs `check`, which replays `chunk`, on this thread. Another names the chunk
+on stderr after 5 seconds and each time that doubles, until `check` returns, so
+a proof the kernel is stuck on doesn't hang in silence. -/
+def reporting (chunk : Array Name) (check : IO α) : IO α := do
+  let start ← IO.monoMsNow
+  let reporter ← IO.asTask (prio := .dedicated) do
+    let mut next := 5000
+    while !(← IO.checkCanceled) do
+      let elapsed := (← IO.monoMsNow) - start
+      if elapsed ≥ next then
+        IO.eprintln s!"kernel-replay: after {elapsed / 1000} s, still replaying a declaration of one of {chunk}"
+        next := 2 * next
+      IO.sleep 100
+  try check finally IO.cancel reporter
+
 /-- Replays the declarations of `chunk` over `base`, the modules from outside
 the arguments, with only the reachable imported local declarations added
 unchecked. -/
@@ -165,7 +181,7 @@ unsafe def replayChunk (mods : Std.HashMap Name Replayed) (base : Kernel.Environ
       newConstants := newConstants.insert n ci
   let env ← buildChunkEnv mods base chunk newConstants
   try
-    discard <| env.replay newConstants
+    discard <| reporting chunk (env.replay newConstants)
   catch e =>
     throw <| IO.userError s!"kernel-replay: the kernel rejects a declaration of one of {chunk}: {e}"
 
