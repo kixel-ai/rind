@@ -1345,7 +1345,7 @@ Outside VG and the four-slice paths, ECDSA verification computes
 `u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
 over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
-s2n-bignum's point
+On targets without compare-and-swap, keys retain no cached multiples between uses. s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. For P-256 and P-384, rind proves in
 Lean on AArch64 and x86_64 that mixed addition leaves z zero
