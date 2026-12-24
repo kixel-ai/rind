@@ -126,10 +126,12 @@ RUN_ONLY = {
     "proofs/Foundations/Isa/X86_64.lean": None,
     "proofs/DropCheck.lean": None,
 }
-# A small module over Mathlib, for a diff that reaches a step but no module:
-# `admin/prove` takes no modules to mean all of them. It stands alone, without
-# its importers, which no such diff affects.
-SAMPLE = "Rind.Keccak"
+# The one module to replay for a diff that reaches a step but no module:
+# `admin/prove` takes no modules to mean all of them. A changed replay checker
+# voids its cached verdict, and the replay takes every importer of a module it
+# rechecks along, so nothing may import this one. Its proofs over HACL*'s HPKE
+# hold theorems, definitions, inductive types, constructors and recursors.
+SAMPLE = "Rind.HaclHpke"
 
 
 class Check(NamedTuple):
@@ -507,7 +509,7 @@ if __name__ == "__main__":
                 print(kind, value)
         sys.exit(0)
 
-    failed = False
+    failed, names = False, set()
     for tree in PROOF_TREES:
         for path in sorted((ROOT / tree).rglob("*.lean")):
             if not path.is_file():
@@ -516,7 +518,15 @@ if __name__ == "__main__":
             if not starts_with_module(source):
                 print(f"{name}: expected a leading `module` header", file=sys.stderr)
                 failed = True
+            names.add(module(name))
+            if SAMPLE in imports(source):
+                print(f"{name}: may not import {SAMPLE}, which `admin/prove lean --changed` replays alone: "
+                      "first make SAMPLE in admin/lean-modules another module that nothing imports", file=sys.stderr)
+                failed = True
             for other in opens_cache(module(name), source):
                 print(f"{name}: may not `import all {other}`, which only a key's cache invariant needs", file=sys.stderr)
                 failed = True
+    if SAMPLE not in names:
+        print(f"admin/lean-modules: {SAMPLE}, its SAMPLE, does not exist", file=sys.stderr)
+        failed = True
     sys.exit(failed)

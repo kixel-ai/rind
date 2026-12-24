@@ -1337,10 +1337,12 @@ families by backend and algorithm. Shared inputs, including `admin/prove` and
 one of `admin/tcb-allowlist` the modules it names.
 
 A diff that reaches a step but no module, such as one to the replay checker
-`admin/kernel-replay.lean` alone, replays only `Rind.Keccak`, as a sample. A changed
-checker also runs its rejection fixtures and cache tests, and audits every
-module's axioms and the verdicts, as below. It voids every cached replay
-verdict, so main's next nightly run replays every proof with it.
+`admin/kernel-replay.lean` alone, replays one module as a sample, `Rind.HaclHpke`.
+The replay takes along every importer of a module it rechecks, so
+`admin/lean-modules` lets nothing import that one. A changed checker also runs its
+rejection fixtures and cache tests, and audits every module's axioms and the
+verdicts, as below. It voids every cached replay verdict, so main's next nightly
+run replays every proof with it.
 
 If the diff affects a module, or a file that decides what counts as proven, the run
 also checks the verdicts in `benchmarks/lean-proofs.json`
