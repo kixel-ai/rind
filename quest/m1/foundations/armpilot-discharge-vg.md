@@ -81,7 +81,7 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 **Remains**
 
 97 published theorems name our own modules (`ArmPilot.*`, `RindIsa.*`,
-`VerifiedGarbage.TCB.*`) by two routes:
+`VerifiedGarbage.TCB.*`) by three routes:
 
 1. The statements of the calling rules not yet over release words reach them. A
    theorem drops them only when every rule it rests on has moved. Left to move:
@@ -92,6 +92,15 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
    `admin/lean_dependencies.py` counts as stated
    (https://github.com/kixel-ai/rind/pull/2494). Restating a rule cannot remove
    these; whether they should count is a separate, maintainer-approved change.
+3. AES-GCM's seal and open, and HPKE's above them, rest on three axioms for
+   AES-192 without SHA3, `vg_aes_gcm_{prepare,seal_contiguous_prepared,open_prepared}_aes_ffi`,
+   which state VG's memory, signatures and specs. One rule over release words
+   replaces them, once an Arm model is chosen
+   (https://github.com/kixel-ai/rind/issues/2689).
+
+No published theorem names our modules in a statement of its own any more: a
+VPAES key is what `VpaesKey::new` makes (`VpaesKeyIs.lean`), not a schedule in
+RindIsa's tables.
 
 ### Design: a rule over release words
 
