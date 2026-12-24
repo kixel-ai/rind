@@ -24,17 +24,6 @@ def loadAddr (k : Nat) : Addr := BitVec.ofNat 64 (32768 * k)
 def symbol (objects : List (String × Object)) (statics : String → Addr) (f : String) : Addr :=
   (objects.findIdx? (·.1 == f)).elim (statics f) loadAddr
 
-/-- The word a linker leaves at `q`. -/
-def resolve (symbols : String → Addr) (q : Addr) : Nat × Option Reloc → BitVec 32
-  | (w, none) => .ofNat 32 w
-  | (w, some r) =>
-    let target := symbols r.sym + BitVec.ofNat 64 r.addend
-    if r.type = "R_AARCH64_CALL26" then 0b100101#6 ++ ((target - q) >>> 2).setWidth 26
-    else if r.type = "R_AARCH64_ADR_PREL_PG_HI21" then
-      let field := (delta q target).setWidth 21
-      .ofNat 32 w ||| (field.setWidth 32 <<< 29) ||| ((field.setWidth 32 >>> 2) <<< 5)
-    else .ofNat 32 w ||| ((target.setWidth 12).setWidth 32 <<< 10)
-
 def linked (objects : List (String × Object)) (statics : String → Addr := fun _ => 1024) : Image where
   symbols := symbol objects statics
   fetch q := (objects[q.toNat / 32768]?).bind fun x =>
@@ -98,9 +87,6 @@ theorem linked_fetch (ok : Fits objects statics) (at' : objects[k]? = some x) {i
   rw [nat, show (32768 * k + 4 * i) / 32768 = k by omega, at', Option.bind_some]
   rw [show (32768 * k + 4 * i) % 32768 / 4 = i by omega, h, Option.map_some]
 
-theorem extend_eq {x : BitVec 64} {m : Nat} {y : BitVec m} (h : y.toInt = x.toInt) : y.signExtend 64 = x := by
-  rw [BitVec.signExtend, h, BitVec.ofInt_toInt]
-
 theorem linked_code (ok : Fits objects statics) (at' : objects[k]? = some x) :
     LinkedCode (linked objects statics) x.2 (loadAddr k) where
   plain i w h := linked_fetch ok at' h
@@ -110,17 +96,10 @@ theorem linked_code (ok : Fits objects statics) (at' : objects[k]? = some x) :
     have hk := index_lt ok at'
     have pc := pc_nat hk (i := i) (by omega)
     have sym := (symbol_nat ok f).1
-    refine ⟨_, _, .relocated ?_, linked_fetch ok at' h.1, linked_fetch ok at' h.2⟩
-    apply extend_eq
-    change ((delta (wordPc (loadAddr k) i) (symbol objects statics f + BitVec.ofNat 64 off)).setWidth 21).toInt =
-      (delta (wordPc (loadAddr k) i) (symbol objects statics f + BitVec.ofNat 64 off)).toInt
-    generalize e : delta (wordPc (loadAddr k) i) (symbol objects statics f + BitVec.ofNat 64 off) = z
-    have hz : z.toNat < 2^20 ∨ 2^64 - 2^20 ≤ z.toNat := by
-      rw [← e, delta]
-      dsimp only at fit
-      bv_omega
-    rw [BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond, BitVec.toNat_setWidth]
-    split <;> split <;> omega
+    refine ⟨_, _, .relocated (delta_reach (by omega) ?_), linked_fetch ok at' h.1, linked_fetch ok at' h.2⟩
+    change (symbol objects statics f + BitVec.ofNat 64 off).toNat < _
+    dsimp only at fit
+    bv_omega
   call i f h := by
     have hi := (site_fits ok at' h).1
     have hk := index_lt ok at'

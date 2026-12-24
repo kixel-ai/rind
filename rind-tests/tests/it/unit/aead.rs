@@ -252,3 +252,17 @@ fn random_nonce_must_be_whole() {
         }
     }
 }
+
+#[test]
+fn algorithms_are_distinct() {
+    crate::unit::assert_distinct(&ALGORITHMS);
+}
+
+#[test]
+fn key_algorithm() {
+    for algorithm in ALGORITHMS {
+        let key = Key::new(algorithm, &[7u8; 32][..algorithm.key_len()]).unwrap();
+        assert!(core::ptr::eq(key.algorithm(), algorithm), "{algorithm:?}");
+        assert!(core::ptr::eq(key.clone().algorithm(), algorithm));
+    }
+}

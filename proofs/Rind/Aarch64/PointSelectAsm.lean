@@ -215,7 +215,7 @@ theorem store_run {s u : S} (pre : Pre s) (inv : Inv s 16 u) :
     ∃ t w, Exec I (.block store) u t w ∧ Post s w := by
   have x0 : u.vg.gpr .x0 = s.vg.gpr .x0 := inv.frame.gpr .x0 (by decide)
   have st (o : Nat) (h : o ≤ 128) : InRegions u.vg.wr (u.vg.gpr .x0 + BitVec.ofNat 64 o) 16 := by
-    refine ⟨out s, by rw [inv.frame.wr, pre.wr]; simp, ?_⟩
+    refine ⟨out s, by rw [inv.frame.wr]; exact pre.wr, ?_⟩
     rw [x0]
     exact rind.asm.contains_of (off := o)
       (by rw [add_sub_left, BitVec.toNat_ofNat]; exact Nat.mod_le _ _) (by omega)

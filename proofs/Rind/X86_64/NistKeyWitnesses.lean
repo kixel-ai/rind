@@ -23,18 +23,18 @@ def coords (n : Nat) (repr : Nat → Nat) (g : nist.Point) : List U64 :=
 def montCoords (n p : Nat) := coords n (fun a => (a <<< (64 * n)) % p)
 
 theorem p256KeyPair : ∃ kp, EcdsaKeyPairOf kp 1 := by
-  obtain ⟨c, -, hc⟩ := encoded_point_cache_new
-  obtain ⟨pc, -, hp⟩ := multiples_cache_new
+  obtain ⟨c, -, hc⟩ := KeepsPublicKey.new
+  obtain ⟨pc, -, hp⟩ := Caches.new
   let signing : P256SigningKey := ⟨⟨scalarOne 4#usize⟩, c⟩
   let point : mid.p256.AffineMontPoint := ⟨Array.from (montCoords 4 p256 p256G) (by decide)⟩
   let vk : P256VerifyingKey := ⟨⟨point, pc⟩⟩
   let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 32 p256G ++ List.replicate 68 0#u8) (by decide), 65#usize⟩
   have hs : P256.scNat (scalarOne 4#usize) = 1 := by decide
   refine ⟨⟨.P256Sha256Fixed signing, ⟨.P256Sha256Fixed vk, ep⟩⟩,
-    ⟨⟨signing, rfl, hs, by decide, by decide, hc _⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
+    ⟨⟨signing, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
   · unfold P256.VKey
     rw [show p256Pow p256G 1 = p256G from rfl]
-    refine ⟨?_, by decide, ?_, hp _⟩
+    refine ⟨?_, by decide, ?_, hp _ rfl⟩
     · unfold p256OnCurve nist.OnCurve p256G
       dsimp only
       decide
@@ -47,18 +47,18 @@ theorem p256KeyPair : ∃ kp, EcdsaKeyPairOf kp 1 := by
     decide
 
 theorem p384KeyPair : ∃ kp, EcdsaKeyPairOf384 kp 1 := by
-  obtain ⟨c, -, hc⟩ := encoded_point_cache_new
-  obtain ⟨pc, -, hp⟩ := P384.multiples_cache_new
+  obtain ⟨c, -, hc⟩ := KeepsPublicKey384.new
+  obtain ⟨pc, -, hp⟩ := P384.Caches.new
   let signing : P384SigningKey := ⟨⟨scalarOne 6#usize⟩, c⟩
   let point : mid.p384.AffineMontPoint := ⟨Array.from (montCoords 6 p384 p384G) (by decide)⟩
   let vk : P384VerifyingKey := ⟨⟨point, pc⟩⟩
   let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 48 p384G ++ List.replicate 36 0#u8) (by decide), 97#usize⟩
   have hs : P384.scNat (scalarOne 6#usize) = 1 := by decide
   refine ⟨⟨.P384Sha384Fixed signing, ⟨.P384Sha384Fixed vk, ep⟩⟩,
-    ⟨⟨signing, rfl, hs, by decide, by decide, hc _⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
+    ⟨⟨signing, rfl, hs, by decide, by decide, hc _ rfl⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
   · unfold P384.VKey
     rw [show p384Pow p384G 1 = p384G from rfl]
-    refine ⟨?_, by decide, ?_, hp _⟩
+    refine ⟨?_, by decide, ?_, hp _ rfl⟩
     · unfold p384OnCurve nist.OnCurve p384G
       dsimp only
       decide

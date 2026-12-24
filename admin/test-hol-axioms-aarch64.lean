@@ -28,16 +28,25 @@ room for. -/
 section
 open abi aapcs64
 
--- The rule does not say what a caller promises about the stack, so no call may use it.
-example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 16 := by simp [d.noStack]
+-- AAPCS64 aligns the stack pointer to 16 bytes, so a frame must be too.
+example {α} [Layout α] (d : CallDesc α) : d.stack ≠ 8 := fun h => by simpa [h] using d.aligned
 
--- The linker must resolve a symbol's address and a call.
+-- Two of a routine's statics are two symbols, so no address reads as both.
+example {α} [Layout α] (d : CallDesc α) (a b : List (BitVec 8)) : d.statics ≠ [("K", a), ("K", b)] := fun h => by
+  simpa [h] using d.symbols
+
+abbrev code (c : VG.Prog asm.I) : ArmPilot.Routine.Object := c
+
+-- The linker must resolve a symbol's address, to a static the description
+-- names, and a call. The same holds of an inline block.
+example : ¬ Loads (code (.block [.vg (.adrSym .x0 "TABLE")])) [] := by decide +kernel
+example : ¬ Loads (code (.block [.vg (.adrSym .x0 "TABLE")])) [("OTHER", [])] := by decide +kernel
+example : ¬ Loads (code (.call "helper" (.block []))) [] := by decide +kernel
+example : Loads (code (.block [])) [] := by decide +kernel
 open ArmPilot.Routine in
-example : ¬ Loads (inlineObject (.block [.vg (.adrSym .x0 "TABLE")])) := by decide +kernel
+example : ¬ Loads (inlineObject (.block [.vg (.adrSym .x0 "TABLE")])) [] := by decide +kernel
 open ArmPilot.Routine in
-example : ¬ Loads (inlineObject (.call "helper" (.block []))) := by decide +kernel
-example : ¬ Loads (.call "helper" (.block []) : VG.Prog asm.I) := by decide +kernel
-example : Loads (.block [] : VG.Prog asm.I) := by decide +kernel
+example : ¬ Loads (inlineObject (.call "helper" (.block []))) [] := by decide +kernel
 
 -- An inline block has no RET, so it is no function, and a function is no block.
 /-- error: rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4 is not a function on Arm's Sail model -/

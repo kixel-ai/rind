@@ -25,20 +25,12 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.Nist`](../Rind/Nist.lean), FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification): `rind.spec.ecdsaP384Sign`, `rind.spec.ecdsaP384Verifies`, `rind.spec.ecdsaP521Sign`, `rind.spec.ecdsaP521Verifies`
 - [`Rind.Rsa`](../Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP: `rind.spec.rsa.rsassaPkcs1v15Verify`, `rind.spec.rsa.rsassaPkcs1v15Sign`, `rind.spec.rsa.rsaesOaepDecrypt`, `rind.spec.rsa.rsaesOaepEncrypt`
 - [`Rind.RsaCrt`](../Rind/RsaCrt.lean), RFC 8017 section 3.2's relations between an RSA private key's numbers: `rind.spec.rsa.CrtRelations`
-- [`Rind.X86_64.EcdsaPublicKey`](../Rind/X86_64/EcdsaPublicKey.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form): `rind.x86_64.hybridAgrees`, `rind.x86_64.P256.sec1Outcome`, `rind.x86_64.P384.sec1Outcome`, `rind.x86_64.P521.sec1Outcome`, `rind.x86_64.P521.decompress`
+- [`Rind.X86_64.EcdsaPublicKey`](../Rind/X86_64/EcdsaPublicKey.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form): `rind.x86_64.hybridAgrees`, `rind.x86_64.P384.sec1Outcome`, `rind.x86_64.P521.sec1Outcome`, `rind.x86_64.P521.decompress`
 - [`Rind.X86_64.HpkeConstructors`](../Rind/X86_64/HpkeConstructors.lean), RFC 9180 section 4.1's DHKEM shared secret over its KEM context, and draft-ietf-hpke-pq's seed derivation: `rind.x86_64.constructors.transcript`, `rind.x86_64.constructors.seedBytes`
 - [`Rind.X86_64.HpkeSetup`](../Rind/X86_64/HpkeSetup.lean), RFC 9180's key schedule with the export-only AEAD identifier: `rind.x86_64.setup.ExportOnly`
 - [`Rind.X86_64.MlDsaSignFips`](../Rind/X86_64/MlDsaSignFips.lean), FIPS 204 Algorithm 7's setup and rejection loop, where every iteration rejects: `rind.x86_64.MlDsaSignFips.signMuRejects`, `rind.x86_64.MlDsaSignFips.signLoopRejects`
 - [`Rind.X86_64.MlDsaVerifyFips`](../Rind/X86_64/MlDsaVerifyFips.lean), FIPS 204 Algorithm 8's checks of a signature's hints and norm: `rind.x86_64.MlDsaVerifyFips.SigShapeOk`
-- [`Rind.X86_64.MlKemDecapKey`](../Rind/X86_64/MlKemDecapKey.lean), FIPS 203's modulus check (equation 7.1) of a secret vector, and where a decapsulation key holds its encapsulation key: `rind.x86_64.MlKemDecapKey.Reduced`, `rind.x86_64.MlKemDecapKey.dkEk`
-- [`Rind.X86_64.MlKemKem`](../Rind/X86_64/MlKemKem.lean), FIPS 203's key generation seeds, d and z, as one 64-byte seed holds them: `rind.x86_64.MlKemKem.seedD`, `rind.x86_64.MlKemKem.seedZ`
-- [`Rind.X86_64.MlKemKeygen`](../Rind/X86_64/MlKemKeygen.lean), FIPS 203 Algorithm 13's seed expansion, G(d ‖ k): `rind.x86_64.MlKemKeygen.kgG`
-- [`Rind.X86_64.P256`](../Rind/X86_64/P256.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form): `rind.x86_64.p256PublicKey`
-- [`Rind.X86_64.P256Agreement`](../Rind/X86_64/P256Agreement.lean), SP 800-56A section 5.7.1.2's ECDH with a peer's point in SEC 1's encoding: `rind.x86_64.p256Agreement`
-- [`Rind.X86_64.P256Decompress`](../Rind/X86_64/P256Decompress.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form): `rind.x86_64.P256Decompress.decompress`
-- [`Rind.X86_64.P256Ecdsa`](../Rind/X86_64/P256Ecdsa.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form): `rind.x86_64.P256.x962Outcome`
-- [`Rind.X86_64.P256Field`](../Rind/X86_64/P256Field.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form): `rind.x86_64.x962Coords`
-- [`Rind.X86_64.P256Signature`](../Rind/X86_64/P256Signature.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form), and FIPS 186-5 section 6.4's conversion of a digest to an integer: `rind.x86_64.x962Compress`, `rind.x86_64.x962Hybrid`, `rind.x86_64.sha256E`, `rind.x86_64.digestE`
+- [`Rind.X86_64.P256Signature`](../Rind/X86_64/P256Signature.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form), and FIPS 186-5 section 6.4's conversion of a digest to an integer: `rind.x86_64.x962Hybrid`, `rind.x86_64.digestE`
 - [`Rind.X86_64.P384`](../Rind/X86_64/P384.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form): `rind.x86_64.p384Coords`
 - [`Rind.X86_64.P384Agreement`](../Rind/X86_64/P384Agreement.lean), SP 800-56A section 5.7.1.2's ECDH with a peer's point in SEC 1's encoding: `rind.x86_64.p384Agreement`
 - [`Rind.X86_64.P384Decompress`](../Rind/X86_64/P384Decompress.lean), SEC 1 section 2.3's point encodings (X9.62's, with its hybrid form): `rind.x86_64.P384Decompress.decompress`

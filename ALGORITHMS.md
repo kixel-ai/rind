@@ -1811,7 +1811,9 @@ hold, which took 0.55-0.63x aws-lc's routine's time from 1200 bytes to 16 KB
 on Arrow Lake; its constant time is proven, and that it computes CBC
 decryption is proven for the bytes checked on Linux and macOS.
 
-AES-GCM has a stitched by-8 AES-CTR and a by-8 GHASH, SSE-encoded on every
+AES-GCM has a by-8 AES-CTR, and a GHASH that reduces once per eight blocks and
+hashes the ciphertext in one pass before or after it. That GHASH is rind's own
+assembly, proven in Lean. Both are SSE-encoded on every
 CPU: VEX encoding measured no faster with AVX, and without it, as on Westmere
 and the Goldmont and Tremont Atoms, this is 1.02-1.28x faster than aws-lc's
 SSE `aesni-x86_64` and `ghash-x86_64` routines. With AVX and MOVBE but no
@@ -1864,7 +1866,8 @@ update kernel earlier took 0.78–1.42× on P-cores and 1.12–1.42× on E-cores
 On the SSE path, a message of at most four blocks whose padded AAD,
 padded ciphertext and length block fit in eight blocks uses one reduction.
 AES-NI encrypts the tag mask and four counters in parallel. The existing
-PCLMULQDQ tail hashes the packed blocks with descending powers of H.
+PCLMULQDQ GHASH takes the packed blocks in one call, with descending powers
+of H.
 The [short-record sweep](benchmarks/x86-aes-gcm-short.md) found that
 extending this to multiple groups lost at some lengths and that replacing
 Vale for opens cost 5-6% above 128 bytes on Arrow Lake. The Vale thresholds

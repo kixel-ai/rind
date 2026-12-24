@@ -32,7 +32,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(root / "admin/lean_dependencies.py", """import sys
 from real_dependencies import INPUT_PATHSPECS, cargo_inputs
 if __name__ == "__main__":
-    assert sys.argv[1:] == ["--inputs"]
+    assert sys.argv[1:] in (["--inputs"], ["--committed"])
     print("fixture")
 """)
     # What the full run's steps read: the emitted axiom drivers and the committed ones.
@@ -86,7 +86,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         """What admin/lean-modules prints for --changed, by kind."""
         result = subprocess.run([sys.executable, "admin/lean-modules", "--changed", base, *families], cwd=root, capture_output=True, text=True)
         assert result.returncode == 0, result
-        found = {"module": [], "check": [], "build": [], "left": []}
+        found = {"module": [], "check": [], "build": [], "policy": [], "left": []}
         for line in result.stdout.splitlines():
             kind, value = line.split(" ", 1)
             found[kind].append(value)
@@ -266,7 +266,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
                               ("Drop/Aarch64Code", "isa", ["Rind.Drop.X86_64Code"])):
         write(root / f"proofs/Rind/{name}.lean", "module\n-- edit\n")
         found = select()
-        assert (found["check"], found["build"]) == ([step], build), found
+        assert (found["check"], found["build"]) == (sorted([step, "verdicts"]), build), found
         restore(f"proofs/Rind/{name}.lean")
     write(root / "proofs/DropCheck.lean", "import Rind.Drop.Aarch64Code\n")
     found = select()
@@ -291,10 +291,32 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert "what the change to admin/prove affects" in found["left"], found
     restore("admin/prove")
 
+    # What decides a verdict checks them all, though it affects no module. Where
+    # neither changes, main's run has nothing new to judge.
+    for path, steps in (("admin/lean-reviewed", ["fixtures", "verdicts"]), ("admin/lean_axioms.py", ["fixtures", "verdicts"]),
+                        ("benchmarks/verified.toml", ["verdicts"]), ("admin/hol-axioms-x86_64.toml", ["verdicts"])):
+        kept = (root / path).read_text() if (root / path).exists() else None
+        write(root / path, (kept or "") + "# edit\n")
+        found = select()
+        assert (found["module"], found["check"], found["policy"]) == (["Rind.Keccak"], steps, [path]), found
+        assert not any("lean-proofs.json" in line or "lean-reviewed" in line for line in found["left"]), found
+        if kept is None:
+            (root / path).unlink()
+        else:
+            write(root / path, kept)
+    write(root / "proofs/Rind/Leaf.lean", "module\n-- another edit\n")
+    found = select()
+    assert found["check"] == ["verdicts"] and not found["policy"], found
+    restore("proofs/Rind/Leaf.lean")
+    write(root / "admin/test-vg-programs.lean", "import Lean\n-- edit\n")
+    found = select()
+    assert found["check"] == ["vg"] and "the verdicts in benchmarks/lean-proofs.json" in found["left"], found
+    restore("admin/test-vg-programs.lean")
+
     # Name what a scoped run cannot check, and an input with no rule of its own.
     write(root / "admin/kernel-replay.lean", "-- edit\n")
     found = select()
-    assert found["module"] == ["Rind.Keccak"] and found["check"] == ["fixtures"], found
+    assert found["module"] == ["Rind.Keccak"] and found["check"] == ["fixtures", "verdicts"], found
     assert any("by the changed admin/kernel-replay.lean" in line for line in found["left"]), found
     restore("admin/kernel-replay.lean")
     write(root / "proofs/new-policy.toml", "x = 1\n")
@@ -311,7 +333,7 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
 
     # Kraken's importers name it. Everything else is under every proof.
     manifest(mathlib="1", Kraken="2")
-    assert (found := select())["module"] == ["Rind.X86_64.Encoding"] and found["check"] == ["kraken"], found
+    assert (found := select())["module"] == ["Rind.X86_64.Encoding"] and found["check"] == ["kraken", "verdicts"], found
     manifest(mathlib="2", Kraken="1")
     refused(2, "proofs/lake-manifest.json requires a full `admin/prove lean`: mathlib is under every proof")
     restore("proofs/lake-manifest.json")
@@ -388,6 +410,29 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
     assert invalid.stderr.splitlines() == [
         f"{path}: expected a leading `module` header" for path in sorted(bad_files)
     ], invalid
+    for path in bad_files:
+        (root / path).unlink()
+
+    # Only a module that defines a key's cache invariant may open the contract, and none may open that one.
+    write(root / "proofs/Rind/Armv7/P521Ecdsa.lean", "module\nimport all Rind.ReuseCache\n")
+    write(root / "proofs/Rind/X86_64/P256Ecdsa.lean",
+          "module\npublic import Rind.ReuseCache\nimport all Rind.ReuseCache\nimport all Rind.ReuseCache.TypesExternal\n")
+    write(root / "proofs/Rind/X86_64/KeyLoad.lean", "module\npublic import Rind.ReuseCache\n")
+    check = [sys.executable, "admin/lean-modules"]
+    allowed = subprocess.run(check, cwd=root, capture_output=True, text=True)
+    assert allowed.returncode == 0 and not allowed.stderr, allowed
+    opened = {
+        "proofs/Rind/Armv7/P521Ecdsa.lean": "Rind.Armv7.MlDsaVerify",
+        "proofs/Rind/X86_64/KeyLoad.lean": "Rind.ReuseCache.TypesExternal",
+        "proofs/Rind/X86_64/P256Signature.lean": "Rind.X86_64.P256Ecdsa",
+    }
+    for path, other in opened.items():
+        write(root / path, f"module\npublic import Rind.Valid\nimport /- all of -/ all {other}\n")
+    refused = subprocess.run(check, cwd=root, capture_output=True, text=True)
+    assert refused.returncode == 1, refused
+    assert refused.stderr.splitlines() == [
+        f"{path}: may not `import all {other}`, which only a key's cache invariant needs" for path, other in opened.items()
+    ], refused
 
     # Even at retired paths, tracked files, hand-written modules and symlinks survive.
     write(funs, generated)

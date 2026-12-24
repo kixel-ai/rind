@@ -71,7 +71,15 @@ impl fmt::Debug for Algorithm {
     }
 }
 
-#[derive(Debug)]
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Algorithm {}
+
+#[derive(Debug, PartialEq, Eq)]
 enum AlgorithmId {
     Aes128Gcm,
     Aes192Gcm,
@@ -175,6 +183,14 @@ impl Key {
         }
 
         Ok(Self((algorithm.expand)(key)))
+    }
+
+    /// The algorithm this key was made for.
+    pub fn algorithm(&self) -> &'static Algorithm {
+        match &self.0 {
+            Inner::AesGcm(key) => key.algorithm(),
+            Inner::ChaCha20Poly1305(key) => key.algorithm(),
+        }
     }
 
     /// Encrypts `in_out` in place and returns the tag.
@@ -404,6 +420,7 @@ struct Ops<C> {
     open: Open<C>,
     seal_pieces: SealPieces<C>,
     open_pieces: OpenPieces<C>,
+    algorithm: fn(&C) -> &'static Algorithm,
 }
 
 /// The AAD as one piece, which the one-pass kernels take, or `None` if it
@@ -467,7 +484,29 @@ trait Pieces: Cipher {
     ) -> Result<(), Error>;
 }
 
-impl<C: Pieces> Expanded<C> {
+/// The algorithm of a cipher's key, apart from [`Cipher`] so that the impls
+/// the proofs translate name no `Algorithm` static.
+trait Named {
+    fn algorithm(&self) -> &'static Algorithm;
+}
+
+impl Named for AesGcm {
+    fn algorithm(&self) -> &'static Algorithm {
+        match self.key_len() {
+            16 => &AES_128_GCM,
+            24 => &AES_192_GCM,
+            _ => &AES_256_GCM,
+        }
+    }
+}
+
+impl Named for ChaCha20Poly1305 {
+    fn algorithm(&self) -> &'static Algorithm {
+        &CHACHA20_POLY1305
+    }
+}
+
+impl<C: Pieces + Named> Expanded<C> {
     /// Expands `key` into an [`Inner`].
     ///
     /// Not inlined, so each function wraps a value in one layer, and LLVM
@@ -484,6 +523,7 @@ impl<C: Pieces> Expanded<C> {
                         open: C::open,
                         seal_pieces: C::seal_pieces,
                         open_pieces: C::open_pieces,
+                        algorithm: C::algorithm,
                     }
                 },
             ),
@@ -516,6 +556,12 @@ impl<C: Pieces> Expanded<C> {
             Some(aad) => (ops.open)(&self.key, nonce, aad, in_out, tag),
             None => (ops.open_pieces)(&self.key, nonce, aad, in_out, tag),
         }
+    }
+
+    /// The algorithm the key was expanded for, read through `ops` so that a
+    /// [`Key`] names no other cipher's static.
+    fn algorithm(&self) -> &'static Algorithm {
+        (self.ops.get().algorithm)(&self.key)
     }
 }
 

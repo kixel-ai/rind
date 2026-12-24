@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Check what the certified drop glue did against the paths admin/drop-glue lifted from it.
+"""Check what the release drop glue did against the paths of its certificate.
 
 usage: admin/drop-cosim <certificate> <runs>...
 
-The certificate is admin/drop-glue's text output for one object, and each
-runs file is admin/drop-cosim.rs's output from running that object's entries
-on the CPU or under an emulator. This validates the lifter's instruction
-semantics, which the Lean certificates take on trust, against hardware.
+The certificate is what `rind-asm drops <arch>` prints, and each runs file is
+admin/drop-cosim.rs's output from running the release object's entries on the
+CPU or under an emulator. rind.drop proves those paths from the object's bytes
+on an ISA model, and this checks the same against hardware, with neither.
 
-Each run must match at least one lifted path of its entry, and of its tag's
+Each run must match at least one certified path of its entry, and of its tag's
 range for an enum. A path matches when, reading every base and length from
 the memory before the drop, its effects in order explain the run exactly:
 the blocks freed, in order and with their sizes; each byte it wipes is zero,
@@ -261,7 +261,7 @@ def main():
                         seen[box].add(j)
                     break
             if not matched:
-                fail(f"{runs_path}: {name} ({run['label']}) matches no lifted path:\n  " + "\n  ".join(reasons))
+                fail(f"{runs_path}: {name} ({run['label']}) matches no certified path:\n  " + "\n  ".join(reasons))
             seen[name] |= set(matched)
             count += 1
     missing = sorted(name for name, s in seen.items() if not s)
@@ -270,7 +270,7 @@ def main():
     if missing:
         fail(f"no run of {', '.join(missing)}")
     paths = sum(len(p) for _, _, p in entries.values())
-    print(f"admin/drop-cosim: {count} runs of {len(entries)} entries match lifted paths; "
+    print(f"admin/drop-cosim: {count} runs of {len(entries)} entries match certified paths; "
           f"{sum(map(len, seen.values()))} of {paths} paths ran")
 
 

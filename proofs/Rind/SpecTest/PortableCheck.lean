@@ -5,7 +5,6 @@ public import Rind.Portable.DigestDispatch
 public import Rind.Portable.AesQuicDispatch
 public import Rind.Portable.Kdf.Funs
 public import Rind.Portable.Compare
-public import Rind.ReuseCache
 public import Rind.Argon2.Block
 @[expose] public section
 
@@ -129,69 +128,6 @@ def pbkdf2 (a : high.hmac.Algorithm) (iterations : U32) (password salt out tag :
 
 end
 
-/-! ## `ReuseCache` -/
-
-open rind.reuseCache
-
-/-- One operation on a cache: which, and what its build returns, `none` if it
-panics. -/
-abbrev CacheOp := Nat × Option U8
-
-/-- `u8`'s `Default`, 0. -/
-abbrev default : core.default.Default U8 := ⟨ok 0#u8⟩
-
-/-- A build that returns its value or panics. -/
-def build : core.ops.function.FnOnce (Option U8) Unit U8 where
-  call_once v _ := Result.ofOption v .panic
-
-/-- The state `get_or_build` leaves on one thread, as `GetOrBuildLeaves` allows. -/
-def afterGetOrBuild (c : ReuseCache U8) (v : Option U8) : ReuseCache U8 :=
-  match c.state, v with
-  | .unused, _ => { c with state := .usedOnce }
-  | .usedOnce, some value => { state := .ready, value }
-  | .usedOnce, none => { c with state := .building }
-  | _, _ => c
-
-/-- The state `get_or_build_now` leaves on one thread, as `GetOrBuildNowLeaves`
-allows. -/
-def afterGetOrBuildNow (c : ReuseCache U8) (v : Option U8) : ReuseCache U8 :=
-  match c.state, v with
-  | .unused, some value | .usedOnce, some value => { state := .ready, value }
-  | _, _ => c
-
-/-- The states the requests step through are ones the theorems allow. -/
-theorem afterGetOrBuild_leaves (c : ReuseCache U8) (v : Option U8) :
-    GetOrBuildLeaves build c v (afterGetOrBuild c v) := by
-  rcases c with ⟨_ | _ | _ | _, _⟩ <;> cases v <;>
-    simp [GetOrBuildLeaves, afterGetOrBuild, build, Result.ofOption]
-
-theorem afterGetOrBuildNow_leaves (c : ReuseCache U8) (v : Option U8) :
-    GetOrBuildNowLeaves build c v (afterGetOrBuildNow c v) := by
-  rcases c with ⟨_ | _ | _ | _, _⟩ <;> cases v <;>
-    simp [GetOrBuildNowLeaves, afterGetOrBuildNow, build, Result.ofOption]
-
-/-- Runs `ops` on one cache. An operation answers its value, `none`, or `-` if
-its build panicked. -/
-def reuse (ops : List CacheOp) : Except String String := do
-  let start ← modelValue (rind.reuseCache.new default)
-  let (_, answers) ← ops.foldlM (fun (c, answers) (op, v) => do
-    match op with
-    | 0 =>
-      let answer := match (get_or_build build c v).match with
-        | .ok r => .ok (coreModel.optional (fun x => toString x.val) r)
-        | .vis (.fail .panic) _ => .ok "-"
-        | _ => .error "get_or_build neither returned nor panicked"
-      return (afterGetOrBuild c v, (← answer) :: answers)
-    | 1 =>
-      let answer := match (get_or_build_now build c v).match with
-        | .ok r => .ok (toString r.val)
-        | .vis (.fail .panic) _ => .ok "-"
-        | _ => .error "get_or_build_now neither returned nor panicked"
-      return (afterGetOrBuildNow c v, (← answer) :: answers)
-    | _ => return (← modelValue (rind.reuseCache.clone default c), answers))
-    (start, [])
-  return String.intercalate " " answers.reverse
-
 /-! ## Argon2 -/
 
 section
@@ -233,15 +169,6 @@ def buffer (arg : Arg) : Except String (Slice U8) := do
   if n > 16385 then throw s!"no {n}-byte buffer"
   coreModel.asSlice (List.replicate n 0xa5#u8)
 
-def cacheOps : List server.Byte → Except String (List CacheOp)
-  | [] => pure []
-  | op :: value :: rest => do
-    if op.toNat > 4 then throw s!"no cache operation {op.toNat}"
-    -- 3 and 4 are 0 and 1 with a build that panics.
-    let op' := if 2 < op.toNat then (op.toNat - 3, none) else (op.toNat, some ⟨value⟩)
-    return op' :: (← cacheOps rest)
-  | [_] => throw "a cache operation without its value"
-
 def answer (args : List Arg) (_ : Bool) : Except String String := do
   match args with
   | .text "digest-model" :: a :: head :: tail =>
@@ -264,7 +191,6 @@ def answer (args : List Arg) (_ : Bool) : Except String String := do
   | [.text "ct-compare-16", a, b] =>
     modelOutput (toString ·.val)
       (rind.portable.low.portable.cpu.ct_compare_16 (← arrayN 16#usize a) (← arrayN 16#usize b))
-  | [.text "reuse-cache", ops] => reuse (← cacheOps (← bytes ops))
   | [.text "argon2-model", memory, passes, lanes, password, salt, len, tag] =>
     modelOutput id (argon2 (← u32 memory) (← u32 passes) (← u32 lanes) (← slice password)
       (← slice salt) (← buffer len) (← slice tag))

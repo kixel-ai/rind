@@ -168,12 +168,13 @@ theorem bignum_aff_point_select_p521_spec (z : Std.Array U64 18#usize)
       r.val = tableRow 18 table.val index.val ⦄ := by
   have len : table.val.length = 288 := size
   refine aapcs64_call.pointselect (.pointSelect z table index (by omega) size) _ ?_
-  rintro s ⟨⟨regs, -, -⟩, rd, wr⟩
+  rintro s ⟨⟨⟨regs, -, -⟩, -, -, -⟩, rd, wr⟩
   simp only [List.forall_mem_cons, Arg.At] at regs
   obtain ⟨-, ⟨src, -⟩, idx, -⟩ := regs
-  simp only [refs, refMuts, List.filterMap_cons, List.filterMap_nil, slice_length, bytes_length, size_u64, size_array,
-    len] at rd wr
-  obtain ⟨t, u, run, post⟩ := pointSelect.sail.1 () s ⟨rd, wr⟩
+  simp only [refs, List.filterMap_cons, List.filterMap_nil, slice_length, bytes_length, size_u64, size_array,
+    aapcs64.CallDesc.tables, List.map_nil, List.append_nil, len] at rd
+  obtain ⟨t, u, run, post⟩ := pointSelect.sail.1 () s
+    ⟨rd, by rw [wr]; simp [Operands.owned, refMuts, pointSelect.out]⟩
   refine ⟨t, u, run, .of post.frame (show ∀ r ∈ pointSelect.gs, r ∈ aapcs64.volatile by decide)
     (show ∀ r ∈ pointSelect.vs, r ∈ aapcs64.volatileV by decide) (by decide) fun x hx => ?_, fun r out => ?_⟩
   · exact post.mem x (hx _ (by simp [Operands.owned, refMuts, pointSelect.out]))

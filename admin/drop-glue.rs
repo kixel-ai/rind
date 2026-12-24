@@ -2,9 +2,9 @@
 //!
 //! Each `glue!` entry has a certificate per architecture, and
 //! `admin/drop-manifest` checks that they cover every key type. An enum with
-//! no drop of its own has a `variant!` line per variant, whose accessor
-//! admin/drop-glue lifts to learn, from rustc's own `match`, which tag values
-//! select it and where its payload is.
+//! no drop of its own has a `variant!` line per variant, whose accessor is
+//! rustc's own `match`: rind.drop proves from its code which tag values select
+//! the variant and where its payload is.
 #![no_std]
 
 macro_rules! glue {

@@ -22,21 +22,24 @@ variable {X : Type} {n m s : Usize}
 
 /-- Both halves of one key pair. In particular the stream starts from the
 public key's hash, whereas one-shot signing reads it from the private key. -/
-structure Valid (kp : KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+structure Valid (P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
+    (kp : KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s))
     (p : Params) (b : Bounds) (seed : Option (List Byte)) (pk sk : List Byte) : Prop where
   seed_eq : kp.pair.seed.map (fun a => bv a.val) = seed
   bytes : bv (mid.mldsa.PublicKey.bytes kp.public).val = pk
   tr : bv (mid.mldsa.PublicKey.key kp.public).tr.val = pkTr pk
   stored : skTr sk = pkTr pk
-  owns : ∀ f, rind.reuseCache.Owns (mid.mldsa.PublicKey.key kp.public).expanded f
+  owned : Owned P.midmldsaParamsInst (mid.mldsa.PublicKey.key kp.public).expanded
+    (mid.mldsa.PublicKey.bytes kp.public).to_slice
   signs : Signs kp p b sk
   matrix : ∃ Ahat, expandA p b (sk.take 32) = some Ahat
 
 /-- Key generation supplies the same invariant as private key loading. -/
-theorem valid_of_expanded {kp : KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)}
+theorem valid_of_expanded {P : ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)}
+    {kp : KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)}
     {p : Params} {b : Bounds} {ξ pk sk : List Byte}
-    (hg : keyGenInternal p b ξ = some (pk, sk)) (he : Expanded kp ξ pk sk (Holds p b sk)) :
-    Valid kp p b (some ξ) pk sk :=
+    (hg : keyGenInternal p b ξ = some (pk, sk)) (he : Expanded P kp ξ pk sk (Holds p b sk)) :
+    Valid P kp p b (some ξ) pk sk :=
   ⟨he.1, he.2.2.1, he.2.2.1 ▸ he.2.2.2.1, stored_tr p b ξ pk sk hg, he.2.2.2.2.1,
     Expanded.signs he, keyGen_expandA p b ξ pk sk hg⟩
 
@@ -136,7 +139,7 @@ private theorem propagate {α : Type} (x : Result (core.result.Result α error.E
 draw, failures and possible divergence. -/
 theorem sign_mu (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     {p : Params} {b : Bounds} {seed : Option (List Byte)} {pk sk : List Byte}
-    (hk : Valid kp p b seed pk sk) (hc : ctx.length ≤ 255) :
+    (hk : Valid P kp p b seed pk sk) (hc : ctx.length ≤ 255) :
     ∃ M', ∃ μ : Std.Array U8 64#usize, formatPure (bv ctx.val) (message chunks) = some M' ∧
       bv μ.val = messageRep (skTr sk) M' ∧
       sign P kp ctx chunks = mid.mldsa.KeyPair.sign_mu P.midmldsaParamsInst kp.pair μ := by
@@ -184,7 +187,7 @@ one-shot signing's for the same random draw. -/
 theorem sign_eq (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (hI : IsKeygen P.midmldsaParamsInst) (hl : 128 ≤ m.val)
     {p : Params} {b : Bounds} {seed : Option (List Byte)} {pk sk : List Byte}
-    (hk : Valid kp p b seed pk sk) (msg : Slice U8) (hm : message chunks = bv msg.val)
+    (hk : Valid P kp p b seed pk sk) (msg : Slice U8) (hm : message chunks = bv msg.val)
     (hc : ctx.length ≤ 255) :
     sign P kp ctx chunks = KeyPair.sign P kp ctx msg := by
   obtain ⟨M', μ, hf, hμ, hs⟩ := sign_mu P kp ctx chunks h hent hk hc

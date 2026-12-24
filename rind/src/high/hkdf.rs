@@ -12,7 +12,7 @@ use crate::low::Entry;
 use crate::{Error, aead};
 
 /// An HKDF algorithm, chosen by one of this module's constants.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Algorithm(&'static hmac::Algorithm);
 
 impl Algorithm {
