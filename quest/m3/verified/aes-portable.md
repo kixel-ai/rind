@@ -11,8 +11,8 @@ AES QUIC header protection, and AES key wrap through the exported API, as
 ## Plan
 
 Decided 2026-12-22 (maintainer, `/quest-import`): ✅ build on the shared `u32`
-lane proofs on both widths. Incremental sealing's rows are
-[their own quest](/quest/m3/verified/gcm-sealer.md).
+lane proofs on both widths. Incremental sealing is
+[proven separately](/proofs/docs/aes-gcm.md) across backends.
 
 - Register the measured portable operations in `benchmarks/verified.toml`: CTR,
   CBC, AES-GCM, header protection and key wrap. New theorem roots need a full

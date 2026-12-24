@@ -1272,7 +1272,7 @@ class Verified(unittest.TestCase):
             self.assertEqual(br.status_of(entry), "assumed")
             self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": entry["since"] + "^"}))
             self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
-            for arch, covered in [("x86_64", True), ("armv7", False), ("portable", False)]:
+            for arch, covered in [("x86_64", True), ("armv7", True), ("portable", True)]:
                 host = h | {"cpu": {"arch": arch}}
                 self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
 
