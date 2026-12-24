@@ -44,6 +44,11 @@
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
+- `Rind/ReuseCache/`: the translation of the lock-free cache keys keep a
+  value in, which every target's families call, and in `TypesExternal.lean`
+  the contract its proofs, `Rind/ReuseCache.lean`, take for its atomics and
+  cell. Both are private to the modules that define a key's cache invariant,
+  as `Rind/ReuseCacheTest.lean` checks.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
   allocator and standard library in `{Types,Funs}External.lean`, and the

@@ -38,6 +38,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "admin/loom/",
   "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -59,6 +60,7 @@ rind-object-store = ["rind-tests/tests/freed/"]
 rind-rcgen = ["rind-tests/tests/freed/"]
 rind-rustls = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
+rind-loom = ["rind/src/low/generic/"]
 
 # Instrument assembly calls in the library linked by the integration tests
 # as well as in the unit-test build. The rest of the suites are cache inputs.
@@ -350,6 +352,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "admin/loom/",
   "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -372,6 +375,7 @@ rind-object-store = ["rind-tests/tests/freed/"]
 rind-rcgen = ["rind-tests/tests/freed/"]
 rind-rustls = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
+rind-loom = ["rind/src/low/generic/"]
 
 # A published crate's public API against the merge base's (docs/stability.md),
 # which `just ci` runs before a PR.
@@ -491,7 +495,7 @@ run = "sh/dispatch.sh task nostd"
 # adapter's own where its upstream needs a newer Rust.
 [tests.msrv]
 tier = "nightly"
-paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/spec-fuzz/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/loom/", "admin/spec-fuzz/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
 cache = true
 run = "sh/dispatch.sh task msrv"
 
