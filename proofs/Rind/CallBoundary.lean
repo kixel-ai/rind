@@ -80,11 +80,16 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
   let info ← getConstInfo root
   let rule := statement info
   forallTelescope rule fun args result => do
-    let_expr rind.abi.Sound σ ω α code run call := result
-      | if witness.isSome then throwError "{root} is not a calling rule, so it takes no witness"
-        -- An axiom about a call in another shape would escape this check.
-        if seen.contains ``rind.abi.Invocation && (info.type.isProp || (← rind.witness.isAxiom root)) then
-          throwError "{root} assumes something of a call other than `Linked c → Sound c`"
+    -- Kraken's rule runs on a machine of its own, so its `Possible` names no relation.
+    let kraken := result.isAppOfArity `rind.x86_64.kraken.Sound 3
+    unless kraken || result.isAppOfArity ``rind.abi.Sound 6 do
+      if witness.isSome then throwError "{root} is not a calling rule, so it takes no witness"
+      -- An axiom about a call in another shape would escape this check.
+      if (seen.contains ``rind.abi.Invocation || seen.contains `rind.x86_64.kraken.Call) &&
+          (info.type.isProp || (← rind.witness.isAxiom root)) then
+        throwError "{root} assumes something of a call other than `Linked c → Sound c`"
+      return
+    let call := result.appArg!
     let #[linked] ← args.filterM fun arg => do isProp (← inferType arg)
       | throwError "{root} takes more than one relation over its call"
     let linked ← inferType linked
@@ -102,10 +107,13 @@ def requirePossible (exempt : List Exemption) (root : Name) (witness : Option Na
         if e.calls < family.ctors.length then
           throwError "{root} covers {family.ctors.length} calls and is exempt for {e.calls}: prove the new ones possible"
     if exemption.isSome then throwError "{root} has a witness, so remove its exemption"
-    let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[run])
-      | throwError "no `rind.abi.Represents` instance for {run}: fix {root} to one run relation \
-          and say which entry states it describes"
-    let goal ← mkForallFVars args (mkAppN (mkConst ``rind.abi.Possible) #[σ, ω, α, code, run, states, call])
+    let possible ← if kraken then pure (mkAppN (mkConst `rind.x86_64.kraken.Possible) result.getAppArgs) else do
+      let_expr rind.abi.Sound σ ω α code run call := result | unreachable!
+      let some states ← synthInstance? (← mkAppM ``rind.abi.Represents #[run])
+        | throwError "no `rind.abi.Represents` instance for {run}: fix {root} to one run relation \
+            and say which entry states it describes"
+      pure (mkAppN (mkConst ``rind.abi.Possible) #[σ, ω, α, code, run, states, call])
+    let goal ← mkForallFVars args possible
     unless ← rind.witness.isTheorem witness do throwError "{witness} is not a theorem"
     let shown := (← getConstInfo witness).type
     unless ← isDefEq shown goal do

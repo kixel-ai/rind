@@ -4,7 +4,10 @@
   leakage observer and the Linux x86_64 encoding check.
 - [Rind/X86_64/Kraken/](../Rind/X86_64/Kraken/) holds the refinement proofs,
   including SIMD steps, RIP-relative static loads and the routines bound to
-  their linked text.
+  their linked text. `Call.lean` is the trusted rule for how Rust calls code on
+  Kraken, and `Calls.lean` proves a call from its routine's contract.
+- `Rind/X86_64/Release/` holds rind's release build of the routines those calls
+  run, which `admin/kraken-objects` writes and `admin/prove lean` compares.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
   `Explore.lean` follows a symbolic machine down every path, `Heap.lean` has the
   allocator and what a path may do to a value's blocks, which `Blocks.lean` lists
@@ -92,12 +95,14 @@
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
   `Rind/CallDesc.lean`, the trusted account of what Rust passes to assembly,
+  `Rind/CallBuffers.lean`, the memory it lends to a call that runs release code,
   with `Rind/X86_64/SysV.lean` and `Rind/Aarch64/Aapcs64.lean`, the trusted rules
   each target adds, `Rind/Aarch64/Machine.lean`, what running release code on Arm's
   machine is, `Rind/Aarch64/Release/`, that code's words, and
   `Rind/Aarch64/VgCallLayout.lean`, the trusted rule for VG's
   aarch64 routines; `Rind/CallLayout.lean`, the size facts a description needs;
-  `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
+  `Rind/CallBuffersProof.lean`, which carries those buffers to the regions that
+  proofs read; `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
   `Rind/Aarch64/Aapcs64Possible.lean`, which prove that every call they describe can
   happen; `Rind/Aarch64/Aapcs64Proof.lean`, which carries the aarch64 rule to the
   RindIsa calls of `ModelCall.lean` that proofs read, with `CodeObject.lean`;

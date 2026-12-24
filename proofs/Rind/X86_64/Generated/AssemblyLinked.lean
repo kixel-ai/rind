@@ -11,6 +11,7 @@ public import Rind.X86_64.KeccakLanesExternal
 public import Rind.X86_64.LinuxBuild
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.OnePassBinding
+public import Rind.X86_64.Release.Sha512Nohw
 public import Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.RsazBinding
 public import Rind.X86_64.SlhDsa.AssemblyExternal
@@ -229,6 +230,16 @@ def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : 
     high := true
     masks := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha512NohwCall (state : Std.Array U64 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
+  kraken.Call.mk (low.x86_64.sha512.compress_nohw state blocks)
+    kraken.Sha512Nohw.code {
+    args := [(.reg .rdi, .refMut (bytes state)), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 128))),
+      (.symbol "K512", .ref (kraken.Sha512Nohw.K512.flatMap BitVec.toLEBytes) 64)]
+    stack := 271
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
 
 /-- A Rust object spans at most `isize::MAX` bytes. -/
 def ghashCall (xi : Std.Array U8 16#usize) (table : Std.Array (Std.Array U8 16#usize) 16#usize)
@@ -479,6 +490,10 @@ inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
 inductive Sha1Linked : {α : Type} → abi.Call asm.I α → Prop where
   | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha1Linked (sha1NohwCall state blocks hblocks)
+
+inductive Sha512Linked : {α : Type} → [Layout α] → kraken.Call α → Prop where
+  | sha512Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 128 ≤ blocks.length) :
+      Sha512Linked (sha512NohwCall state blocks hblocks)
 
 inductive GhashLinked : {α : Type} → abi.Call asm.I α → Prop where
   | ghash (xi table input) (hinput : 16 * input.length < 2 ^ 63) :

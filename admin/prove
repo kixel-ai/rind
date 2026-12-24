@@ -1047,14 +1047,14 @@ result_inputs() {
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
             admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-cosim admin/drop-manifest
             rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
-            admin/linked-words admin/aarch64-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
+            admin/linked-words admin/aarch64-words admin/kraken-objects admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile s2n_object s2n_objects)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl admin/import-vg admin/import-vg-models admin/vg-unused.toml
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage,VgOwned,Cosim}
-                proofs/Rind/*/Generated proofs/Rind/Aarch64/Release proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
+                proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/Release proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
         else
             helpers+=(hold_lean_host start_lean_budget release_lean_host start_translations aeneas_cached prepare_charon_target
@@ -2846,6 +2846,12 @@ rind_isa() {
     # callee's address in a link of these same objects.
     python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-rlib")" \
         "$dir/release-words" "$dir/vg" "$dir/offsets" "$dir/linked"
+    # What `Rind.X86_64.Kraken.Call` runs. It needs GNU objdump's native target.
+    if [[ $(uname -sm) == "Linux x86_64" ]]; then
+        python3 admin/kraken-objects check "$dir/got"
+    else
+        echo "admin/prove: skipped the Kraken listings of the release build (require Linux x86_64)" >&2
+    fi
 
     # admin/drop-manifest checks that it names every type zeroing.rs checks.
     python3 admin/drop-manifest
@@ -6979,6 +6985,19 @@ if translates Armv7; then
     fi
 fi
 
+# Only x86_64's calls into SHA-512's assembly need each slice to be shorter than
+# 2^63 bytes, as every Rust slice is (`Rind.X86_64.Kraken.Call` says why), so
+# every other target's copy leaves the bound out.
+while read -r copy; do
+    sed -i -e '/^ *\/- bound -\/ [^/]* \/- end -\/$/d; s|/- bound -/ [^/]* /- end -/ ||g; /^ *-- BEGIN bound$/,/^ *-- END bound$/d
+        s/^\( *\)-- unbound: /\1/
+        s/\<msg\.length < 2 ^ 63/msg.length + 64 < 2 ^ 64/; s/for messages under 2⁶³ bytes/for messages under 2⁶⁴ - 64 bytes/' "$copy"
+done < <(grep -rlE -e '/- bound -/|^ *-- BEGIN bound$|msg\.length < 2 \^ 63' proofs/Rind/{Aarch64,Armv7,Portable,Mcu})
+if grep -rnE -e '/- bound -/|-- (BEGIN|END) bound|-- unbound: ' proofs/Rind/{Aarch64,Armv7,Portable,Mcu} >&2; then
+    echo "admin/prove: a copy still holds x86_64's bound on a slice" >&2
+    exit 1
+fi
+
 # The elements of the HOL Light list `$2` that `$1` defines, as Lean writes
 # them: `-- &1600` is -1600 and `&630` is 630.
 hol_list() {
@@ -7251,7 +7270,7 @@ if [[ ${#skipped[@]} -eq 0 && -z $changed${RIND_WINDOWS_SHELL:-} ]]; then
     mapfile -t wrote <"$out/aeneas-wrote"
     mapfile -d '' -t templates < <(find "${wrote[@]}" -name '*External_Template.lean' -print0)
     result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" "$out/lean-described" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/check-hand-model-quotes admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
+        admin/check-quote.sh admin/check-hand-model-quotes admin/assembly-wrapper-bindings admin/kraken-objects admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models admin/vg-unused.toml \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64,-armv7}.lean \

@@ -391,7 +391,8 @@ statement is:
 - [Machine.lean](../Rind/Aarch64/Machine.lean), what a linker makes of those words
   and what running them on Arm's machine is;
 - [Aapcs64.lean](../Rind/Aarch64/Aapcs64.lean), what holds at entry, what the code
-  must keep and how Rust reads the result.
+  must keep and how Rust reads the result, over the arguments and buffers of
+  [CallDesc.lean](../Rind/CallDesc.lean) and [CallBuffers.lean](../Rind/CallBuffers.lean).
 
 `admin/aarch64-words` writes the words from the listing that `admin/prove` extracts
 from the release objects, and `admin/prove lean` fails if a file differs from the
