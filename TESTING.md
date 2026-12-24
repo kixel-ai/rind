@@ -1294,7 +1294,9 @@ once when each has a memory cap and the host has room for both to grow to it
 `quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`), lowering
 each of the gate's own limits that is higher and raising none. An uncapped run,
 or one from a checkout before the second slot, runs alone or beside a run
-already admitted. A waiting run says why it waits.
+already admitted. Waiting runs take the free slots in the order they came, but
+one that has no cap, or shares the running proof's, waits for the first slot and
+leaves the second to the next in line. A waiting run says why it waits.
 
 On aarch64 macOS, `just prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,
@@ -1325,7 +1327,9 @@ for the SymCrypt bridge and shared ISA cosimulation.
 changed since the merge base with `origin/main`, including local edits and new
 files, and their transitive importers. It replays those through the kernel,
 audits every axiom they reach, checks their LRAT certificates and compiled
-files, and runs the full run's other steps that the diff reaches. Pass
+files, and runs the full run's other steps that the diff reaches. A diff that
+reaches the release build of rind's assembly also runs `admin/apple-bytes check`
+before the proofs, on any Linux or macOS host. Pass
 `--changed=<base>` to compare with another ref. Rust edits select translation
 families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/lakefile.toml`, select all of them. A line of

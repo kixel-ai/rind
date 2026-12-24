@@ -118,8 +118,8 @@ each key constructor panics exactly where its `expect` does.
 `Rind/X86_64/HmacDispatch.lean` models. HKDF and PBKDF2 call that model, so
 `admin/prove` translates `high::hkdf` and `high::pbkdf2` in a second pass,
 into `Rind/<Arch>/Kdf/{Types,Funs}.lean`, with the first pass's items and the
-HMAC model opaque below it; `Rind/X86_64/HkdfExpand.lean` models
-`Prk::expand_into`, whose slice of borrowed slices Aeneas cannot translate.
+HMAC model opaque below it. Aeneas translates no loop over `info`, a slice of
+borrowed slices, so HKDF-Expand recurses, once per part and once per block.
 The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 `Sha256Blocks` for SHA-256, and `RunsHmac512` for SHA-384 and SHA-512, so `Rind/<Arch>/Axioms.lean`
 checks their axioms. `RunsHmac512` is `RunsSha512` and, on x86_64, `RunsHmacVg`,

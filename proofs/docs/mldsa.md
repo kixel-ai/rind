@@ -164,7 +164,9 @@ the entry guard returns. `verify_44`, `verify_65`, and `verify_87` take a
 key whose cached expansion matches its encoding (`Owned`), which `new_spec` and
 the key pair constructors conclude. `verify_44_returns`, `verify_65_returns`,
 and `verify_87_returns` state the same with no bounds, as
-`verify_internal_*_returns` do.
+`verify_internal_*_returns` do. For the API theorems, `‖z‖∞ < γ₁ - β` stands in
+for `SigShapeOk`, since `verifyInternal` rejects hints that do not decode
+within any bounds.
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
@@ -222,7 +224,8 @@ the key bytes symbolic.
 `ExpandA` and state the loop at `signAttempts` (`SignsOrRejects`): whenever
 `sign_internal` returns `Ok`, some `SampleInBall` bound makes `signMu`, with
 that many attempts, return its signature, and otherwise it returns `Fault`
-and some bound makes every one of those attempts reject (`signMuRejects`). An
+and some bound makes every one of those attempts reject, where `signMu`
+returns `some none`: it is `none` only when a sampler overruns its bound. An
 attempt whose `SampleInBall` finishes within no bound does not return
 (`attempt_diverges`), and `SampleInBall` returns the same within any larger
 bound, so one bound serves every attempt the loop ran. Beneath them,

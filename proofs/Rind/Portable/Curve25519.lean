@@ -10,9 +10,6 @@ open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.portable
 
-/-- Both serial backends use the same byte interface and RFC 7748 spec. -/
-def cpuX25519Base (k : Nat) : Nat := rfcx25519 k 9
-
 /-- `MontgomeryPoint::mul_clamped`: RFC 7748's `X25519(bytes, P)`. -/
 @[step]
 theorem dalek_mul_clamped_spec (P : curve25519_dalek.montgomery.MontgomeryPoint)
@@ -73,12 +70,12 @@ theorem curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
 @[step]
 theorem curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
     low.portable.curve25519.curve25519_x25519base res scalar ⦃ r =>
-      wordsNat r.val = cpuX25519Base (wordsNat scalar.val) ⦄ := by
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄ := by
   unfold low.portable.curve25519.curve25519_x25519base
   step as ⟨k, hk⟩
   step as ⟨m, hm⟩
   step as ⟨r, hr⟩
-  rw [hr, cpuX25519Base, ← hk, ← dalekX25519_eq_rfcx25519]
+  rw [hr, ← hk, ← dalekX25519_eq_rfcx25519]
   exact dalekX25519_base_eq k m hm
 
 end rind.portable

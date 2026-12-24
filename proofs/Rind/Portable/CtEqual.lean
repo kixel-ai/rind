@@ -9,9 +9,10 @@ open Aeneas Aeneas.Std Result
 # The constant-time compares on the portable backend
 
 `low::generic::ct_equal` compares two slices through `ct_compare_16`, for
-16-byte ones, or `ct_compare_bytes`. Here we prove the contracts directly from
-`Rind.Portable.Compare`'s model of the Rust code. On x86_64 and AArch64
-the contracts come from Lean proofs of the emitted assembly.
+16-byte ones, or `ct_compare_bytes`. Here we prove the contracts over their
+translation, whose only opaque step is `low::ct::opaque`'s barrier, the
+identity. On x86_64 and AArch64 the contracts come from Lean proofs of the
+emitted assembly.
 -/
 
 namespace rind.portable
@@ -73,58 +74,85 @@ theorem fold_eq_zero (d : BitVec 128) :
   rw [BitVec.or_eq_zero_iff, halves_eq_zero (n := 32), BitVec.or_eq_zero_iff,
     halves_eq_zero (n := 64) d]
 
-theorem foldl_or_eq_zero (l : List U8) (acc : U8) :
-    (l.foldl (· ||| ·) acc).val = 0 ↔ acc.val = 0 ∧ ∀ x ∈ l, x.val = 0 := by
-  induction l generalizing acc with
-  | nil => simp
-  | cons x l ih =>
-    rw [List.foldl_cons, ih, or_eq_zero]
-    simp only [List.mem_cons, forall_eq_or_imp]
-    tauto
+/-- `low::ct::opaque` returns the byte it hides. -/
+theorem opaque_u8 (x : U8) : low.ct.opaque U8.Insts.RindLowCtOpaque x = ok x := by
+  simp only [low.ct.opaque, U8.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u32, lift, bind_ok]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  scalar_tac
 
-theorem zipWith_xor_eq_zero (a b : List U8) :
-    (∀ x ∈ List.zipWith (· ^^^ ·) a b, x.val = 0) ↔
-      a.take (min a.length b.length) = b.take (min a.length b.length) := by
-  induction a generalizing b with
-  | nil => simp
-  | cons x a ih =>
-    cases b with
-    | nil => simp
-    | cons y b =>
-      simp only [List.zipWith_cons_cons, List.mem_cons, forall_eq_or_imp, ih, xor_eq_zero,
-        List.length_cons, Nat.add_min_add_right, List.take_succ_cons, List.cons.injEq]
+/-- Prefixes agree on one byte more exactly when they agree and so does that
+byte. -/
+theorem take_succ_eq_iff {x y : List U8} {i : Nat} (hx : i < x.length) (hy : i < y.length) :
+    x.take (i + 1) = y.take (i + 1) ↔ x.take i = y.take i ∧ x[i] = y[i] := by
+  rw [List.take_succ_eq_append_getElem hx, List.take_succ_eq_append_getElem hy]
+  constructor
+  · intro h
+    have := List.append_inj' h rfl
+    exact ⟨this.1, by simpa using this.2⟩
+  · rintro ⟨h1, h2⟩
+    rw [h1, h2]
 
 /-- `ct_compare_16` returns zero exactly when the blocks are equal. -/
 @[step]
 theorem ct_compare_16_spec (a b : Std.Array U8 16#usize) :
     low.portable.cpu.ct_compare_16 a b ⦃ r => (r.val = 0 ↔ a.val = b.val) ⦄ := by
   unfold low.portable.cpu.ct_compare_16
-  simp only [WP.spec_ok]
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+  step as ⟨i3, _, hi3⟩
+  step as ⟨i7, _, hi7⟩
   have la : a.val.length = 16 := a.property
   have lb : b.val.length = 16 := b.property
   have hw : 32 ≤ UScalarTy.Usize.numBits := by
     rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
-  have hxl := (BitVec.fromLEBytes (a.val.map (·.bv))).isLt
-  have hyl := (BitVec.fromLEBytes (b.val.map (·.bv))).isLt
-  simp only [List.length_map, la, lb] at hxl hyl
-  have hxy : (BitVec.fromLEBytes (a.val.map (·.bv))).setWidth 128 =
-      (BitVec.fromLEBytes (b.val.map (·.bv))).setWidth 128 ↔ a.val = b.val := by
+  have hxy : (core.num.U128.from_le_bytes a).bv = (core.num.U128.from_le_bytes b).bv ↔
+      a.val = b.val := by
+    have ha := core.num.U128.from_le_bytes.step_spec a
+    have hb := core.num.U128.from_le_bytes.step_spec b
+    simp only [lift, WP.spec_ok] at ha hb
     constructor
     · intro h
       apply fromLEBytes_inj (by rw [la, lb])
+      rw [ha, hb] at h
       have := congrArg BitVec.toNat h
-      rwa [BitVec.toNat_setWidth, BitVec.toNat_setWidth, Nat.mod_eq_of_lt hxl,
-        Nat.mod_eq_of_lt hyl] at this
+      rwa [BitVec.toNat_cast, BitVec.toNat_cast] at this
     · intro h
       obtain rfl : a = b := (Array.eq_iff a b).2 h
       rfl
-  generalize hd : (BitVec.fromLEBytes (a.val.map (·.bv))).setWidth 128 ^^^
-    (BitVec.fromLEBytes (b.val.map (·.bv))).setWidth 128 = d
-  simp only [UScalar.val, BitVec.toNat_setWidth]
-  generalize hs : ((d.setWidth 64 ||| (d >>> 64).setWidth 64).setWidth 32 |||
-      ((d.setWidth 64 ||| (d >>> 64).setWidth 64) >>> 32).setWidth 32) = s
-  rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le s.isLt (Nat.pow_le_pow_right (by decide) hw)),
-    show (0 : Nat) = (0#32).toNat from rfl, ← BitVec.toNat_eq, ← hs, fold_eq_zero, ← hd, BitVec.xor_eq_zero_iff, hxy]
+  generalize hd : (core.num.U128.from_le_bytes a ^^^ core.num.U128.from_le_bytes b).bv = d
+  have hd0 : d = 0#128 ↔ a.val = b.val := by
+    rw [← hxy, ← hd, UScalar.bv_xor]
+    exact BitVec.xor_eq_zero_iff
+  rw [← hd0, ← fold_eq_zero]
+  have hr : ∀ s : U32, (UScalar.cast .Usize s).val = 0 ↔ UScalar.bv s = 0#32 := by
+    intro s
+    rw [UScalar.cast_val_mod_pow_greater_numBits_eq _ s hw]
+    exact val_eq_zero s
+  simp only [hr, UScalar.bv_or, UScalar.cast_bv_eq, hi3, hi7, hd]
+  rfl
+
+/-- Two slices' zipped iterators, both at `i`, give the bytes there while each
+slice has one. -/
+theorem zip_next_spec (a b : Slice U8) (i : Nat) (ha : i ≤ a.length) (hb : i ≤ b.length) :
+    core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+      (core.iter.traits.iterator.IteratorSliceIter U8) (core.iter.traits.iterator.IteratorSliceIter U8)
+      ⟨⟨a, i⟩, ⟨b, i⟩⟩ ⦃ o z =>
+        match o with
+        | none => i = min a.length b.length
+        | some p => z = ⟨⟨a, i + 1⟩, ⟨b, i + 1⟩⟩ ∧ i < a.length ∧ i < b.length ∧
+            a.val[i]? = some p.1 ∧ b.val[i]? = some p.2 ⦄ := by
+  unfold core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+  simp only [core.slice.iter.IteratorSliceIter.next, Slice.len_val]
+  by_cases ha' : i < a.length
+  · by_cases hb' : i < b.length
+    · simp [ha', hb']
+      exact ⟨rfl, rfl⟩
+    · simp only [Slice.length] at *
+      simp [ha', hb']
+      omega
+  · simp only [Slice.length] at *
+    simp [ha']
+    omega
 
 /-- `ct_compare_bytes` returns zero exactly when the bytes up to the shorter
 length are equal. -/
@@ -133,9 +161,34 @@ theorem ct_compare_bytes_spec (a b : Slice U8) :
     low.portable.cpu.ct_compare_bytes a b ⦃ r =>
       (r.val = 0 ↔ a.val.take (min a.length b.length) = b.val.take (min a.length b.length)) ⦄ := by
   unfold low.portable.cpu.ct_compare_bytes
-  simp only [WP.spec_ok, foldl_or_eq_zero, Slice.length]
-  rw [← zipWith_xor_eq_zero]
-  simp
+  simp only [core.slice.Slice.iter, core.iter.traits.iterator.Iterator.zip.trait_default,
+    core.iter.traits.iterator.Iterator.zip.default,
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
+  unfold low.portable.cpu.ct_compare_bytes_loop
+  apply loop.spec_decr_nat (fun x => a.length - x.1.fst.i)
+    (fun x => ∃ i, x.1 = ⟨⟨a, i⟩, ⟨b, i⟩⟩ ∧ i ≤ a.length ∧ i ≤ b.length ∧
+      (x.2.val = 0 ↔ a.val.take i = b.val.take i))
+  · rintro ⟨_, diff⟩ ⟨i, rfl, hia, hib, hd⟩
+    simp only at hd ⊢
+    unfold low.portable.cpu.ct_compare_bytes_loop.body
+    apply WP.spec_bind (zip_next_spec a b i hia hib)
+    rintro ⟨_ | ⟨x, y⟩, z⟩ h
+    · simp only [WP.uncurry'] at h
+      refine (WP.spec_ok _).mpr ?_
+      show diff.val = 0 ↔ _
+      rw [hd, ← h]
+    · simp only [WP.uncurry'] at h
+      obtain ⟨rfl, ha, hb, hx, hy⟩ := h
+      simp only [lift, bind_ok, opaque_u8]
+      refine (WP.spec_ok _).mpr ⟨⟨i + 1, rfl, ha, hb, ?_⟩, ?_⟩
+      · show (diff ||| (x ^^^ y)).val = 0 ↔ _
+        rw [or_eq_zero, xor_eq_zero, hd, take_succ_eq_iff ha hb]
+        rw [List.getElem?_eq_getElem ha, Option.some.injEq] at hx
+        rw [List.getElem?_eq_getElem hb, Option.some.injEq] at hy
+        rw [hx, hy]
+      · show a.length - (i + 1) < a.length - i
+        omega
+  · exact ⟨0, rfl, Nat.zero_le _, Nat.zero_le _, by simp⟩
 
 /-- The flag `low::ct::is_zero` folds a word to: its top bit, after an OR
 with its negation, is set exactly when the word is nonzero. -/
