@@ -1267,8 +1267,9 @@ ML-KEM-768 decapsulation. It looks for timing effects inside a core, which the
 trace checks above cannot see, so it needs dedicated cores: pin it with
 `RIND_TIMING_CPU` and keep that core's SMT sibling idle. Each case runs twice,
 each time between two A/A controls that show the noise, and leaks only if |t|
-passes 4.5 both times while the controls stay below. A planted leak must be
-found. `RUSTFLAGS="$(<sh/portable.rustflags)"` times the portable backend
+passes 4.5 both times while the controls stay below. One crossing of two is
+inconclusive and fails the command, as a void case does, and a planted leak must
+be found. `RUSTFLAGS="$(<sh/portable.rustflags)"` times the portable backend
 instead. Report a leak privately ([SECURITY.md](SECURITY.md)).
 `just prove` checks rind's HOL Light proofs of
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and

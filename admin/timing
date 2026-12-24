@@ -10,10 +10,11 @@
 # two with Welch's t-test, for S seconds or more (default 10). An A/A control
 # before and after, on the fixed secret alone, shows the noise. Every case runs
 # twice, and leaks if |t| passes 4.5 both times while the controls stay below.
-# A control above 4.5 voids the case, and a planted leak must be found. No
-# workflow runs it: shared runners are too noisy. To test the portable backend,
-# set RUSTFLAGS="$(<sh/portable.rustflags)". Report a leak privately, as
-# SECURITY.md says.
+# One crossing of two is inconclusive, a control above 4.5 voids the case, and
+# a planted leak must be found; each fails the command. No workflow runs it:
+# shared runners are too noisy. To test the portable backend, set
+# RUSTFLAGS="$(<sh/portable.rustflags)". Report a leak privately, as SECURITY.md
+# says.
 #
 # `marvin` runs the Marvin toolkit's RSA-OAEP probes against rind's
 # decryption, for 2048-, 3072-, and 4096-bit keys unless BITS names others:

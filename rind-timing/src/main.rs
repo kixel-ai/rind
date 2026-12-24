@@ -102,14 +102,7 @@ fn dudect(mut args: &[&str]) -> Result<(), String> {
     let [first, second] = outcomes;
     for (i, (name, runs)) in names.iter().zip(first.into_iter().zip(second)).enumerate() {
         let verdict = Verdict::new(runs.into());
-        let (text, ok) = match (verdict, i) {
-            (Verdict::Leak, 0) => ("found, as it must be", true),
-            (Verdict::Void, _) => ("VOID: a control crossed; rerun on a quieter machine", false),
-            (_, 0) => ("MISSED: this run shows nothing", false),
-            (Verdict::Clean, _) => ("below the threshold in both runs", true),
-            (Verdict::Unrepeated, _) => ("crossed in one run of two", true),
-            (Verdict::Leak, _) => ("LEAK: crossed in both runs", false),
-        };
+        let (text, ok) = judge(verdict, i == 0);
         println!("{name:<33} {text}");
         if !ok {
             failed.push(name.as_str());
@@ -120,6 +113,19 @@ fn dudect(mut args: &[&str]) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("failed: {}", failed.join(", ")))
+    }
+}
+
+/// What `verdict` says of a case, or of the planted leak, and whether the
+/// command can pass on it. One crossing of two settles nothing, so it fails.
+fn judge(verdict: Verdict, planted: bool) -> (&'static str, bool) {
+    match (verdict, planted) {
+        (Verdict::Leak, true) => ("found, as it must be", true),
+        (Verdict::Void, _) => ("VOID: a control crossed; rerun on a quieter machine", false),
+        (_, true) => ("MISSED: this run shows nothing", false),
+        (Verdict::Clean, false) => ("below the threshold in both runs", true),
+        (Verdict::Unrepeated, false) => ("INCONCLUSIVE: crossed in one run of two; rerun", false),
+        (Verdict::Leak, false) => ("LEAK: crossed in both runs", false),
     }
 }
 
@@ -190,4 +196,22 @@ fn parse_seconds(value: &str) -> Result<f64, String> {
         .ok()
         .filter(|s: &f64| s.is_finite() && *s >= 0.0)
         .ok_or_else(|| format!("--seconds: not a duration: {value}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_clean_case_and_a_found_plant_pass() {
+        for (verdict, case, planted) in [
+            (Verdict::Clean, true, false),
+            (Verdict::Unrepeated, false, false),
+            (Verdict::Leak, false, true),
+            (Verdict::Void, false, false),
+        ] {
+            assert_eq!(judge(verdict, false).1, case, "{verdict:?}");
+            assert_eq!(judge(verdict, true).1, planted, "{verdict:?}");
+        }
+    }
 }
