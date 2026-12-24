@@ -516,7 +516,7 @@ class Render(unittest.TestCase):
                 ("ed25519-verify/{lib}", (100, 400, 100)),
                 ("hpke-x25519-setup-sender/{lib}", (100, 600)),
                 ("rustls-full-handshake-group/x25519mlkem768/{lib}", (100, 300)),
-                ("hmac-sha256/{lib}/64B", (100, 1, 1)),
+                ("sha3-256/{lib}/64B", (100, 1, 1)),
             ]
             for lib, ns in zip(["rind", "aws-lc-rs", "ring"], values)
         ]
@@ -530,8 +530,8 @@ class Render(unittest.TestCase):
         self.assertIn("| HPKE for ECH | 1.00× | - | - |", summary)
         self.assertIn("aws-lc-rs has no public HPKE API", summary)
         self.assertIn("| X25519MLKEM768 | 1.00× | 3.00× | - |", summary)
-        self.assertNotIn("| HMAC |", summary)
-        self.assertIn("| HMAC | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
+        self.assertNotIn("| SHA-3 |", summary)
+        self.assertIn("| SHA-3 | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
 
     def test_dit_per_call_window_uses_the_same_rivals_as_the_ratio(self):
         h = hosts()["mini"]
