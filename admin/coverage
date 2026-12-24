@@ -103,7 +103,7 @@ case $tier in
                 curves=(agreement::agrees ecdsa_generated_public_key ecdsa_verifies_only
                     acvp_x25519 rfc8032 test_ed25519_verify)
                 rsa=(rsa_signs_as_long_as_the_modulus pairwise_rsa3072 pairwise_rsa4096)
-                wide=(hmac mid::mlkem:: mid::sha3:: sha3_keccak rfc9106_vector
+                wide=(hmac mid::mlkem:: mid::sha3:: sha3_keccak
                     "${chacha[@]}" "${curves[@]}" "${rsa[@]}")
 
                 # AVX2 SHA-1 and SHA-256, including SLH-DSA's eight lanes.

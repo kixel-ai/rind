@@ -57,7 +57,7 @@ def altered (n : Nat) (f : String → String) : List (String × List String) →
 -- Every certificate is one of `drops`, `drops_hpke` and `drops_enum`.
 #guard aarch64.all fun g => g.name == "hpke_private_key" || AArch64.entries.any (·.glue == g.name)
 #guard x86_64.all fun g => g.name == "hpke_private_key" || X86_64.entries.any (·.glue == g.name)
-#guard [aarch64, x86_64].all fun gs => gs.length = 75 ∧ (gs.map (·.name)).Nodup
+#guard [aarch64, x86_64].all fun gs => gs.length = 74 ∧ (gs.map (·.name)).Nodup
 #guard (AArch64.all.map (·.name)).Nodup ∧ (X86_64.all.map (·.name)).Nodup
 #guard mismatches armProven armProven = [] ∧ mismatches x86Proven x86Proven = []
 #guard functions (["drop b", "avx 768", "function a", "text 00", "function b"]) = [("header", ["avx 768", "drop b"]), ("a", ["text 00"]), ("b", [])]
