@@ -139,9 +139,10 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
   including its `Lib.ByteSequence` little-endian conversions; that
-  `Rind/Spec.lean`'s remaining ChaCha20 header-protection mask, HChaCha20 and
-  XChaCha20-Poly1305 transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03,
-  its ECDSA FIPS 186-5, and
+  `Rind/Exec/ChaCha.lean`'s `headerProtectionMask`, `hchacha20` and `xchacha`,
+  each a line or two that `Rind/HaclRfc8439.lean` also states over those
+  functions, transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03, which HACL*
+  does not specify; that `Rind/Spec.lean`'s ECDSA transliterates FIPS 186-5, and
   `Rind/Ed25519.lean` transliterates the HOL Light group and s2n-bignum's
   encoding and decoding of edwards25519 points, whose `ed25519_decode` picks
   by Hilbert's choice as Lean's `Classical.epsilon` does. `Rind/HaclEd25519.lean`

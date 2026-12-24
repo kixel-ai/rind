@@ -100,15 +100,14 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # (rind#2446 for the AES modes). An API's outcome that also names rind's errors
 # is listed where it says which encodings or keys the standard admits.
 SPECS_AWAITING_GROUNDING = {
+    # Rind.HaclRfc8439 proves the rest of the module equal to HACL*'s, and states
+    # each of these over HACL*'s functions. No accepted source defines them.
     "Rind.Exec.ChaCha": (
-        "RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header "
-        "protection, and draft-irtf-cfrg-xchacha",
+        "RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha's HChaCha20 and AEAD",
         (
             "rind.spec.chacha20.hchacha20",
             "rind.spec.chacha20.headerProtectionMask",
-            "rind.spec.chacha20poly1305.xKeyNonce",
-            "rind.spec.chacha20poly1305.xseal",
-            "rind.spec.chacha20poly1305.xopen",
+            "rind.spec.chacha20poly1305.xchacha",
         ),
     ),
     "Rind.Exec.HashSpec": ("RFC 8018's PBKDF2", ("rind.spec.pbkdf2",)),

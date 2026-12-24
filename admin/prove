@@ -6799,12 +6799,12 @@ for file in X25519 X25519Agreement; do
     /The CPU-check hypotheses/,/NEON dispatch proof/d
     s/ (hi : NeonCheck o)//g; s/ h hi / h /g
     s/ (o : Option low.arm.cpu.HaveNeon)//
-    s/x25519Key o/x25519Key/g; s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
+    s/x25519Key o/x25519Key/g; s/cpuX25519Base o \(([^()]*)\|d\)/rfcx25519 \1 9/g; s/cpuX25519 o/rfcx25519/g
     s/Armv7/Portable/g; s/armv7/portable/g' "proofs/Rind/Armv7/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 # The portable witnesses need neither a NEON check nor a dispatch choice.
 sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
-    s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
+    s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/; s/cpuX25519Base, //
     s/Armv7/Portable/g; s/armv7/portable/g' \
     proofs/Rind/Armv7/X25519Witnesses.lean >proofs/Rind/Portable/X25519Witnesses.lean
 # Portable keeps both curve families in its target translation.
@@ -6834,7 +6834,7 @@ sed -i -E '
     s/ h h3 (hb |hbase )?h[ic] / h h3 /g
     s/ hvg hc input/ hvg input/
     s/(_spec h) h[ib] /\1 /g
-    s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
+    s/\(cpuX25519Base o\)/(rfcx25519 · 9)/g; s/cpuX25519 o/rfcx25519/g
 ' proofs/Rind/Portable/XWing{,Api}.lean
 # Both translations run low::portable::bignum_eq for all-zero rejection.
 sed '/^public import/c\public import Rind.Portable.CtEqual
