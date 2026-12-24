@@ -177,3 +177,8 @@ fn secret_ikm() {
         assert_eq!((bytes, loaded, aead_tag, hmac_tag, mask), wanted);
     }
 }
+
+#[test]
+fn algorithms_are_distinct() {
+    crate::unit::assert_distinct(&[&HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512]);
+}

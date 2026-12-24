@@ -63,6 +63,12 @@ while ((${#stack[@]} > 0)); do
                 stack+=("$dep")
             fi
         done
+    # A cold checkout has no translation to read. Aeneas's Funs imports Types
+    # and FunsExternal, and its Types imports TypesExternal.
+    elif [[ $module == Rind.*.Funs ]]; then
+        stack+=("${module%Funs}Types" "${module}External")
+    elif [[ $module == Rind.*.Types ]]; then
+        stack+=("${module}External")
     fi
     # Portable's and armv7's SLH-DSA glue is aarch64's serial part. Following
     # the x86_64 source would also select its SIMD kernels.
