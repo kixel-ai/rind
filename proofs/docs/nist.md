@@ -349,8 +349,10 @@ the signed comb windows of e/s at offsets 15, 10, 5 and 0. Both walks
 compute e/s·G + r/s·Q in Mathlib's group of points, skipping doublings
 at infinity and using `public_add_affine`, which `Rind/X86_64/P521Msm.lean`
 proves for any points. The theorems assume the same system and
-entry checks as P-256, `Drbg` for signing, and the cache invariants for public key encodings
-and the four slices.
+entry checks as P-256, and the cache invariants for public key encodings
+and the four slices. `drbg_sha512` proves the nonces' `Drbg` from SHA-512's
+own checks on aarch64 and armv7. On x86_64 it takes `RunsHmac512`, as P-384's
+does, so `p521_ecdsa_sign` still assumes `Drbg` there.
 Loading and cloning preserve the latter, as `Rind/ReuseCache.lean` proves of
 the translated cache.
 
