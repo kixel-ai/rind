@@ -8,7 +8,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 # rind's AVX-512 AES-GCM, `_cipher_avx512`
 
 `Rind.X86_64.AesGcmModel`'s `_cipher_avx512`, the by-16 AES-CTR and GHASH
-for messages of 256 bytes on, is Vale's GCTR and GHASH as `by8` is: each lane
+for messages of 256 bytes on, or on Zen 5 of 81, is Vale's GCTR and GHASH as `by8` is: each lane
 of its 512-bit counters, keys, and blocks runs `by8`'s 128-bit steps, and its
 last chunk of up to 255 bytes runs masked 64-byte loads and `_mul_tail`.
 -/
@@ -965,20 +965,20 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
   obtain ⟨i, hi, hiv⟩ := avx512_min_len
   simp only [low.x86_64.aes_gcm.cipher, hroute, hi, avx512_zen5_min_len, bind_ok, Bool.false_eq_true, ite_false]
   by_cases hwide : inout.len ≥ i
-  · rw [if_pos hwide]
+  · rw [ite_eq_left hwide]
     exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
-  rw [if_neg hwide]
+  rw [ite_eq_right hwide]
   have hby8 := by8_spec_of ENC hk alg kw hkey H hH t.vaes.lowPowers htc ⟨.Avx512 t, cur⟩
     (avx512_ghashOf H hH t ht htc) j0 y0 hy aad inout
   simp only [low_powers_eq, bind_ok]
   by_cases hz : t.zen5 = true
-  · rw [if_pos hz]
+  · rw [ite_eq_left hz]
     by_cases hlen : inout.len ≥ 81#usize
-    · rw [if_pos hlen]
+    · rw [ite_eq_left hlen]
       exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
-    · rw [if_neg hlen]
+    · rw [ite_eq_right hlen]
       exact hby8
-  · rw [if_neg hz]
+  · rw [ite_eq_right hz]
     exact hby8
 
 end rind.x86_64
