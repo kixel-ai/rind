@@ -5846,7 +5846,7 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaDispatch Naf P256Signature \
-    P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
+    P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
@@ -6453,7 +6453,7 @@ sed 's/X86_64/Armv7/g; s/rind\.x86_64\.integer/rind.armv7/g; s/low\.x86_64/low.p
 # The generic backend never enters verified-garbage. Its field arithmetic
 # takes reduced operands and its variable-base multiplication uses the
 # same Rust affine conversion as x86_64's generator multiplication.
-for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey EcdsaPanicFree; do
+for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey EcdsaPanicFree P256Hacl; do
     sed '/^-- BEGIN vg$/,/^-- END vg$/d
         /^-- BEGIN assembly$/,/^-- END assembly$/d
         /^-- BEGIN product bound$/,/^-- END product bound$/d

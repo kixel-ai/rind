@@ -304,8 +304,8 @@ argon2_items() {
 check_quote Argon2/FunsExternal argon2_items
 argon2_wipe_items() {
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-    items rind/src/low/x86_64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes(' 'unsafe fn zero_bytes_avx2(' 'unsafe fn zero_bytes_sse2('
-    items rind/src/low/aarch64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes('
+    items rind/src/low/x86_64/cpu.rs 'pub(in crate::low) unsafe extern "C" fn zero_bytes(' 'unsafe fn zero_bytes_avx2(' 'unsafe fn zero_bytes_sse2('
+    items rind/src/low/aarch64/cpu.rs 'pub(in crate::low) unsafe extern "C" fn zero_bytes('
 }
 check_quote Argon2/Wipe argon2_wipe_items
 check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
