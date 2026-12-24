@@ -326,10 +326,7 @@ theorem mlkem_decapsulation_key_new_panic_free (h : Runs) (hs : Simd) (h3 : Runs
     (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps) (bytes : Slice U8) :
     PanicFree (high.kem.DecapsulationKey.new (high.kem.mlkemSet (params ps)) bytes) := by
   obtain ⟨h1, h2⟩ := new_fips h hs h3 ps h8x hv bytes
-  refine Classical.byContradiction fun hpf => hpf (.of_spec (h1 ?_))
-  intro hl hacc
-  by_contra hH
-  exact hpf (.of_dspec (h2 hl hacc hH))
+  exact Classical.byContradiction fun hpf => hpf (.of_dspec (h2 fun hH => hpf (.of_spec (h1 hH))))
 
 /-- Decapsulating any ciphertext never panics, with a key that holds `D`. A
 key `DecapsulationKey::new` returns has its public key decoded, so needs

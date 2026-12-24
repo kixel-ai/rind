@@ -279,7 +279,7 @@
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on all three targets:
   X-Wing's construction and public KEM wrappers, given ML-KEM-768's
   contracts. `Rind/X86_64/XWingApi.lean` instantiates them on all three targets.
-  `Rind/Aarch64/XWingDispatch.lean` proves the SHA3 dispatch.
+  `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for both
