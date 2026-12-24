@@ -3476,6 +3476,7 @@ def run : Fields → SailM Unit
   | .vbsl Rd Rn Rm opc2 Q => decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor Rd Rn Rm opc2 Q
   | .veor Rd Rn Rm opc2 Q => decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor Rd Rn Rm opc2 Q
   | .blr Rm Rn M A op Z => decode_blr_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z
+  | .br Rm Rn M A op Z => decode_blr_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z
   | .ret Rm Rn M A op Z => decode_blr_aarch64_instrs_branch_unconditional_register Rm Rn M A op Z
   | .nop op2 CRm => decode_hint_aarch64_instrs_system_hints op2 CRm
   | .cbnz Rt imm19 op sf => decode_cbnz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf

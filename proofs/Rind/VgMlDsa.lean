@@ -67,23 +67,42 @@ theorem keyGenInternal_eq (p : Params) (b : Bounds) :
   simp only [keyGenInternal, expandA_eq, expandS, rejBoundedPoly, H_eq, rejBoundedLoop_eq_vg]
   rfl
 
+private theorem signIteration_eq (p : Params) (b : Bounds) (a : List (List Poly))
+    (s₁ s₂ t₀ : List Poly) (μ ρ : List Byte) (κ : Nat) :
+    signIteration p b a s₁ s₂ t₀ μ ρ κ =
+      VG.Spec.MlDsa.signIteration p.toVg b.toVg a s₁ s₂ t₀ μ ρ κ := by
+  simp only [signIteration, signCommit, expandMask, sampleInBall, H_eq, ballLoop_eq_vg]
+  rfl
+
 private theorem signLoop_eq (p : Params) (b : Bounds) (a : List (List Poly))
     (s₁ s₂ t₀ : List Poly) (μ ρ : List Byte) (iters κ : Nat) :
-    signLoop p b a s₁ s₂ t₀ μ ρ iters κ =
+    (signLoop p b a s₁ s₂ t₀ μ ρ iters κ).join =
       VG.Spec.MlDsa.signLoop p.toVg b.toVg a s₁ s₂ t₀ μ ρ iters κ := by
   induction iters generalizing κ with
   | zero => rfl
   | succ i ih =>
-    rw [signLoop, VG.Spec.MlDsa.signLoop]
-    simp only [ih, signIteration, signCommit, expandMask, sampleInBall, H_eq, ballLoop_eq_vg]
-    rfl
+    rw [signLoop, VG.Spec.MlDsa.signLoop, signIteration_eq]
+    rcases VG.Spec.MlDsa.signIteration p.toVg b.toVg a s₁ s₂ t₀ μ ρ κ with _ | ⟨ct, _ | ⟨z, h⟩⟩
+    · rfl
+    · exact ih _
+    · rfl
 
-/-- Algorithm 7 agrees for every message, randomness and signing bound. -/
-theorem signInternal_eq (p : Params) (b : Bounds) :
-    signInternal p b = VG.Spec.MlDsa.signInternal p.toVg b.toVg := by
-  funext sk msg rnd
-  simp only [signInternal, signMu, messageRep, expandA_eq, signLoop_eq, H_eq]
-  rfl
+private theorem join_bind_map {α β : Type} (x : Option (Option α)) (f : α → β) :
+    (x.bind fun a => some (a.map f)).join = x.join.bind fun a => some (f a) := by
+  rcases x with _ | _ | _ <;> rfl
+
+/-- Algorithm 7 agrees for every message, randomness and signing bound. VG's
+gives `none` both when every attempt rejects and when a sampler overruns. -/
+theorem signInternal_eq (p : Params) (b : Bounds) (sk msg rnd : List Byte) :
+    (signInternal p b sk msg rnd).join = VG.Spec.MlDsa.signInternal p.toVg b.toVg sk msg rnd := by
+  simp only [signInternal, signMu, VG.Spec.MlDsa.signInternal, VG.Spec.MlDsa.signMu, messageRep, expandA_eq,
+    H_eq, ← signLoop_eq]
+  rcases hd : skDecode p sk with ⟨ρ, K, tr, s₁, s₂, t₀⟩
+  rw [show VG.Spec.MlDsa.skDecode p.toVg sk = _ from hd]
+  simp only [Option.bind_eq_bind, Option.pure_def]
+  rcases VG.Spec.MlDsa.expandA p.toVg b.toVg ρ with _ | a
+  · rfl
+  · exact join_bind_map _ _
 
 /-- Algorithm 8 agrees on acceptance, rejection and sampler exhaustion. -/
 theorem verifyInternal_eq (p : Params) (b : Bounds) :

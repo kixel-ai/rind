@@ -21,15 +21,15 @@ def OffFrame (p : Addr) (len : Nat) (sp0 : Addr) (k : Nat) : Prop :=
   p.toNat + len ≤ 2 ^ 64 ∧ (p.toNat + len ≤ sp0.toNat - frameLen k ∨ sp0.toNat + 8 ≤ p.toNat)
 
 /-- The theorem's hypotheses, `rp = rdi`, `ap = rsi`, `bp = rdx`, `np = rcx`, `n0 = r8`, and `num = r9`: `num` at
-least two, below `2^32`; the routine may read `ap`, `bp`, and `np`'s `num` words and the word at
-`n0`, and write `rp`'s and the stack's below the return address, which `lo` bounds to `frameLen num` bytes; none of
-the arrays overlaps that frame or the return address, nor `rp` `np`; `n0` is `-np⁻¹ mod 2^64`; and `ap`'s value is
-below `np`'s. The arrays may overlap each other but `rp` and `np`, since the routine writes `rp` only after its last
-read of `ap` and `bp`. -/
+least two, below `2^32`; the routine may read `ap`, `bp`, and `np`'s `num` words and the word at `n0`, and write `rp`'s
+and the stack's below the return address, which `lo` bounds to `frameLen num` bytes, whether or not the caller lends it
+more of the stack from there up; none of the arrays overlaps that frame or the return address, nor `rp` `np`; `n0` is
+`-np⁻¹ mod 2^64`; and `ap`'s value is below `np`'s. The arrays may overlap each other but `rp` and `np`, since the
+routine writes `rp` only after its last read of `ap` and `bp`. -/
 structure Pre (s : S) : Prop where
   k2 : 2 ≤ num s
   k32 : num s < 2 ^ 32
-  wr : ∃ rest, s.vg.wr = ⟨s.vg.gpr .rsp, 8⟩ :: rest ∧ ⟨s.vg.gpr .rdi, 8 * num s⟩ ∈ rest
+  wr : ∃ lent rest, s.vg.wr = ⟨s.vg.gpr .rsp, lent⟩ :: rest ∧ ⟨s.vg.gpr .rdi, 8 * num s⟩ ∈ rest
   rA : ⟨s.vg.gpr .rsi, 8 * num s⟩ ∈ s.vg.rd
   rB : ⟨s.vg.gpr .rdx, 8 * num s⟩ ∈ s.vg.rd
   rN : ⟨s.vg.gpr .rcx, 8 * num s⟩ ∈ s.vg.rd
@@ -80,7 +80,7 @@ def trace (s : S) : List Leak :=
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
 theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Post s s' := by
-  obtain ⟨k2, k32, ⟨rest, hwr, hrpw⟩, rA, rB, rN, rN0, hlo, hsp, oA, oB, oN, oN0, oP, sepPN, hn0, hlt⟩ := h
+  obtain ⟨k2, k32, ⟨lent, rest, hwr, hrpw⟩, rA, rB, rN, rN0, hlo, hsp, oA, oB, oN, oN0, oP, sepPN, hn0, hlt⟩ := h
   have hr9 : s.vg.gpr .r9 = BitVec.ofNat 64 (num s) := by
     apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; unfold num; omega
   unfold trace
@@ -122,7 +122,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
     ⟨k32, oA.1, oB.1, oN.1, oN0.1, by omega, sepX _ _ oA.2, sepX _ _ oB.2, sepX _ _ oN.2, sepX _ _ oN0.2,
       by rw [rd2]; exact List.mem_append_left _ rA, by rw [rd2]; exact List.mem_append_left _ rB,
       by rw [rd2]; exact List.mem_append_left _ rN, by rw [rd2]; exact List.mem_append_left _ rN0,
-      sp0.toNat + 8 - tp.toNat, by omega, by rw [h_wr]; exact List.mem_cons_self⟩
+      sp0.toNat + lent - tp.toNat, by omega, by rw [h_wr]; exact List.mem_cons_self⟩
   have out2 : Out s₂ k np tp rp := ⟨oP.1, sepX _ _ oP.2, sepPN, by rw [h_wr]; exact List.mem_cons_of_mem _ hrpw⟩
   have hA2 : ∀ i < k, s₂.vg.mem.readW (wa ap i) 64 = a i := fun i hi => off2 ap k i oA.1 oA.2 hi
   have hB2 : ∀ i < k, s₂.vg.mem.readW (wa bp i) 64 = bw i := fun i hi => off2 bp k i oB.1 oB.2 hi
@@ -215,11 +215,11 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   rw [← hmem2] at v15 v14 v13 v12 vbp vbx
   have F610 : Frame s₆ s₁₀ [.rax, .rbx, .rcx, .rdx, .r14, .r15] :=
     (F9.mono (by decide)).trans (hC.frame.mono (by decide))
-  have hwr10 : s₁₀.vg.wr = ⟨tp, sp0.toNat + 8 - tp.toNat⟩ :: rest := by
+  have hwr10 : s₁₀.vg.wr = ⟨tp, sp0.toNat + lent - tp.toNat⟩ :: rest := by
     rw [F610.wr, F6.wr, pF.wr, h_wr]
   -- The epilogue.
   obtain ⟨s₁₁, hx11, e_sp, e_ax, e15, e14, e13, e12, ebp, ebx, ewr, erd, emx, elo, emem⟩ :=
-    epilogue_ok s₁₀ k (sp0.toNat + 8 - tp.toNat) tp sp0 _ _ _ _ _ _ rest k32 (by omega) hsp
+    epilogue_ok s₁₀ k (sp0.toNat + lent - tp.toNat) tp sp0 _ _ _ _ _ _ rest k32 (by omega) hsp
       ((F610.gpr .rsp (by decide)).trans ((g6 .rsp (by decide)).trans h_sp))
       ((F610.gpr .r9 (by decide)).trans ((g6 .r9 (by decide)).trans h_9)) hwr10 rfl hS10
       ((hsave 48 (by omega) le_rfl rfl).trans v15) ((hsave 40 (by omega) (by omega) rfl).trans v14)
@@ -269,10 +269,14 @@ theorem constant_time : ConstantTime I Pre Pub prog := by
   rw [(exec_det x₁ y₁).1, (exec_det x₂ y₂).1]
   simp only [trace, num, e0, e1, e2, e3, e4, e5, e6]
 
-/-- The four-way multiplier's concrete witness also fits this smaller frame. -/
+/-- The four-way multiplier's concrete witness also fits this smaller frame,
+and here the caller lends nothing of its own stack. -/
+def witness : S :=
+  { mul4x.witness with vg := { mul4x.witness.vg with wr := [⟨0x100000#64, 0⟩, ⟨0x200000#64, 64⟩] } }
+
 theorem pre_witness : Pre witness := by
-  obtain ⟨_, -, k32, wr, a, b, n, inv, -, sp, -, -, -, -, -, sep, n0, lt⟩ := mul4x.pre_witness
-  refine ⟨by decide, k32, wr, a, b, n, inv, ?_, sp, ?_, ?_, ?_, ?_, ?_, sep, n0, lt⟩
+  obtain ⟨_, -, k32, -, a, b, n, inv, -, sp, -, -, -, -, -, sep, n0, lt⟩ := mul4x.pre_witness
+  refine ⟨by decide, k32, ⟨0, _, rfl, .head _⟩, a, b, n, inv, ?_, sp, ?_, ?_, ?_, ?_, ?_, sep, n0, lt⟩
   all_goals simp only [OffFrame, frameLen]; decide
 
 /-- The routine computes the Montgomery product of its arguments, keeping what the System V ABI and its contract

@@ -2,11 +2,13 @@ module
 public import Rind.Drop.Explore
 public import Rind.Aarch64.SailCall
 public import RindIsa.AArch64.Zero
+public import ArmPilot.Address
 import VerifiedGarbage.Proof.Framework.Inline
 import VerifiedGarbage.Proof.Framework.Mem
 import ArmPilot.Branch
 import ArmPilot.Link
 import ArmPilot.Frame
+import ArmPilot.Symbol
 import all ArmPilot.Scope
 @[expose] public section
 
@@ -22,17 +24,23 @@ the release wipe.
 namespace Rind.Drop.AArch64
 open VG ArmPilot ArmPilot.Routine
 
-/-- A function of the release build: its name, its words and its relocations. -/
+/-- A function of the release build: its name, its words, its relocations, and
+the bytes of its jump table, if it has one. -/
 structure Fun where
   name : String
   words : List Nat
   relocs : List Rind.AArch64.Reloc := []
+  table : List Nat := []
   deriving DecidableEq
 
 def Fun.object (f : Fun) : Object := ⟨some (f.words, f.relocs)⟩
 
-/-- `f` is linked at its symbol: its plain words are as emitted, and each call
-or tail branch encodes its callee's address, without a linker veneer. -/
+/-- The section LLVM puts the jump table in. -/
+def Fun.data (f : Fun) : String := ".rodata." ++ f.name
+
+/-- `f` is linked at its symbol: its plain words are as emitted, each call or
+tail branch encodes its callee's address, without a linker veneer, and each
+pair that loads a static's address loads it. -/
 structure Linked (im : Image) (f : Fun) : Prop where
   plain : ∀ i w, site f.object i = some (w, none) → im.fetch (wordPc (im.symbols f.name) i) = some (.ofNat 32 w)
   jump : ∀ i name, site f.object i = some (0x14000000, some ⟨4*i, "R_AARCH64_JUMP26", name, 0⟩) →
@@ -41,6 +49,8 @@ structure Linked (im : Image) (f : Fun) : Prop where
   call : ∀ i name, site f.object i = some (0x94000000, some ⟨4*i, "R_AARCH64_CALL26", name, 0⟩) →
     ∃ off : BitVec 26, im.fetch (wordPc (im.symbols f.name) i) = some (0b100101#6 ++ off) ∧
       wordPc (im.symbols f.name) i + (off ++ 0#2).signExtend 64 = im.symbols name
+  address : ∀ i d name, AddressAt f.object i d name 0 → ∃ w w', AddressWords d (wordPc (im.symbols f.name) i) (im.symbols name) w w' ∧
+    im.fetch (wordPc (im.symbols f.name) i) = some w ∧ im.fetch (wordPc (im.symbols f.name) (i + 1)) = some w'
 
 /-- One step of sail-arm on the word the image holds at the PC. -/
 def trans (im : Image) (a : Machine) (post : Machine → Prop) : Prop :=
@@ -144,21 +154,47 @@ theorem step_ldrb {w : BitVec 32} {t n : BitVec 5} {imm : BitVec 9} (dec : dispa
     execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, X_read, X_set, reg31 nt, reg31 nn, ne]
   rfl
 
+/-- NZCV after comparing `x` with `y`. -/
+def compared (x y : BitVec 32) : BitVec 4 := (AddWithCarry x (~~~y) 1).2
+
+/-- Whether NZCV meets the condition `c`. -/
+def holds (c nzcv : BitVec 4) : Bool :=
+  let n := nzcv.extractLsb' 3 1; let z := nzcv.extractLsb' 2 1; let cc := nzcv.extractLsb' 1 1; let v := nzcv.extractLsb' 0 1
+  let is : Bool := match c.extractLsb' 1 3 with
+    | 0 => z == 1#1
+    | 1 => cc == 1#1
+    | 2 => n == 1#1
+    | 3 => v == 1#1
+    | 4 => cc == 1#1 && z == 0#1
+    | 5 => n == v
+    | 6 => n == v && z == 0#1
+    | _ => true
+  if c.extractLsb' 0 1 == 1#1 && c != 15 then !is else is
+
+private theorem condition (c : BitVec 4) (a : Machine) : (ConditionHolds c).run a = some (holds c a.nzcv, a) := by
+  have all : ∀ c : BitVec 4, c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7 ∨ c = 8 ∨ c = 9 ∨ c = 10 ∨
+    c = 11 ∨ c = 12 ∨ c = 13 ∨ c = 14 ∨ c = 15 := by decide
+  rcases all c with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
 /-- Subtracting as Arm does sets Z where the operands are equal. -/
-private theorem zero_flag (x y : BitVec 32) :
-    (AddWithCarry x (~~~y) 1).2.extractLsb' 2 1 = BitVec.ofBool (x == y) := by
-  have sum : BitVec.ofNat 32 (x.toNat + (~~~y).toNat + (1 : BitVec 1).toNat) = x - y := by
-    apply BitVec.eq_of_toNat_eq
-    have := y.isLt
-    simp only [BitVec.toNat_ofNat, BitVec.toNat_not, BitVec.toNat_sub, show (1 : BitVec 1).toNat = 1 from rfl]
-    omega
-  have bit (n z c v : BitVec 1) : (((n ++ z) ++ c) ++ v).extractLsb' 2 1 = z := by
-    revert n z c v; decide
-  simp only [AddWithCarry, sum]
-  refine (bit _ _ _ _).trans ?_
-  rw [show (x - y == 0) = (x == y) by
-    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, BitVec.sub_eq_iff_eq_add]
-    simp]
+theorem compared_zero (x y : BitVec 32) : holds 0 (compared x y) = (x == y) := by
+  have flag : (compared x y).extractLsb' 2 1 = BitVec.ofBool (x == y) := by
+    unfold compared
+    have sum : BitVec.ofNat 32 (x.toNat + (~~~y).toNat + (1 : BitVec 1).toNat) = x - y := by
+      apply BitVec.eq_of_toNat_eq
+      have := y.isLt
+      simp only [BitVec.toNat_ofNat, BitVec.toNat_not, BitVec.toNat_sub, show (1 : BitVec 1).toNat = 1 from rfl]
+      omega
+    have bit (n z c v : BitVec 1) : (((n ++ z) ++ c) ++ v).extractLsb' 2 1 = z := by
+      revert n z c v; decide
+    simp only [AddWithCarry, sum]
+    refine (bit _ _ _ _).trans ?_
+    rw [show (x - y == 0) = (x == y) by
+      rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, BitVec.sub_eq_iff_eq_add]
+      simp]
+    cases x == y <;> rfl
+  change ((compared x y).extractLsb' 2 1 == 1#1) = _
+  rw [flag]
   cases x == y <;> rfl
 
 /-- Comparing a byte as a word is comparing the byte. -/
@@ -169,12 +205,11 @@ theorem byte_eq (x : BitVec 8) (imm : BitVec 12) (h : imm.toNat < 256) :
   simp only [BitVec.toNat_setWidth]
   omega
 
-/-- `CMP Wn, #imm`, of which only Z matters here. -/
+/-- `CMP Wn, #imm`. -/
 theorem step_cmp {w : BitVec 32} {n : BitVec 5} {imm : BitVec 12} (dec : dispatch w = some (.subsImm 31 n imm 0 1 1 0))
-    (nn : n ≠ 31) (a : Machine) : ∃ f : BitVec 4, f.extractLsb' 2 1 = BitVec.ofBool ((a.x n.toNat).setWidth 32 == imm.setWidth 32) ∧
-      ArmPilot.step execute w a = some { a with nzcv := f, pc := a.pc + 4 } := by
-  let f := (AddWithCarry ((a.x n.toNat).setWidth 32) (~~~(imm.setWidth 32)) 1).2
-  refine ⟨f, zero_flag _ _, stepped (b := { a with nzcv := f }) dec rfl ?_⟩
+    (nn : n ≠ 31) (a : Machine) : ArmPilot.step execute w a =
+      some { a with nzcv := compared ((a.x n.toNat).setWidth 32) (imm.setWidth 32), pc := a.pc + 4 } := by
+  refine stepped (b := { a with nzcv := compared ((a.x n.toNat).setWidth 32) (imm.setWidth 32) }) dec rfl ?_
   simp only [execute, ArmPilot.run, decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate,
     execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, X_read, reg31 nn]
   rfl
@@ -182,17 +217,12 @@ theorem step_cmp {w : BitVec 32} {n : BitVec 5} {imm : BitVec 12} (dec : dispatc
 /-- `CSEL Xd, Xn, XZR, EQ`. -/
 theorem step_csel {w : BitVec 32} {d n : BitVec 5} (dec : dispatch w = some (.csel d n 0 0 31 0 1))
     (nd : d ≠ 31) (nn : n ≠ 31) (a : Machine) : ArmPilot.step execute w a =
-      some { a.writeX d.toNat (if a.nzcv.extractLsb' 2 1 = 1#1 then a.x n.toNat else 0) with pc := a.pc + 4 } := by
-  refine stepped dec rfl ?_
-  have holds : (ConditionHolds 0).run a = some (a.nzcv.extractLsb' 2 1 == 1#1, a) := rfl
+      some { a.writeX d.toNat (if holds 0 a.nzcv then a.x n.toNat else 0) with pc := a.pc + 4 } := by
+  refine stepped (b := a.writeX d.toNat (if holds 0 a.nzcv then a.x n.toNat else 0)) dec rfl ?_
   simp only [execute, ArmPilot.run, decode_csel_aarch64_instrs_integer_conditional_select,
-    execute_aarch64_instrs_integer_conditional_select, X_read, X_set, reg31 nd, reg31 nn, StateT.run_bind, holds,
+    execute_aarch64_instrs_integer_conditional_select, X_read, X_set, reg31 nd, reg31 nn, StateT.run_bind, condition,
     Option.bind_eq_bind, Option.bind_some]
-  by_cases z : a.nzcv.extractLsb' 2 1 = 1#1
-  · simp only [z]
-    rfl
-  · simp only [beq_eq_false_iff_ne.mpr z, z]
-    rfl
+  cases holds 0 a.nzcv <;> rfl
 
 /-- `STP Xt, Xu, [SP, #off]!`. -/
 theorem step_stp {w : BitVec 32} {t u : BitVec 5} {off : BitVec 7} (dec : dispatch w = some (.stpPre t 31 u off 0 2))
@@ -507,20 +537,15 @@ theorem step_cbzX {w : BitVec 32} {t : BitVec 5} {off : BitVec 19} (dec : dispat
   simp only [ArmPilot.step, dec, Fields.branch, Option.bind_eq_bind, Option.bind_some, run]
   rfl
 
-/-- `B.EQ #off`. -/
-theorem step_beq {w : BitVec 32} {off : BitVec 19} (dec : dispatch w = some (.bcond 0 off)) (a : Machine) :
+/-- `B.cond #off`. -/
+theorem step_bcond {w : BitVec 32} {c : BitVec 4} {off : BitVec 19} (dec : dispatch w = some (.bcond c off)) (a : Machine) :
     ArmPilot.step execute w a =
-      some { a with pc := a.pc + if a.nzcv.extractLsb' 2 1 = 1#1 then (off ++ 0#2).signExtend 64 else 4 } := by
-  have holds : (ConditionHolds 0).run a = some (a.nzcv.extractLsb' 2 1 == 1#1, a) := rfl
-  have run : execute (.bcond 0 off) a =
-      some { a with pc := a.pc + if a.nzcv.extractLsb' 2 1 = 1#1 then (off ++ 0#2).signExtend 64 else 4 } := by
+      some { a with pc := a.pc + if holds c a.nzcv then (off ++ 0#2).signExtend 64 else 4 } := by
+  have run : execute (.bcond c off) a =
+      some { a with pc := a.pc + if holds c a.nzcv then (off ++ 0#2).signExtend 64 else 4 } := by
     simp only [execute, ArmPilot.run, decode_b_cond_aarch64_instrs_branch_conditional_cond,
-      execute_aarch64_instrs_branch_conditional_cond, StateT.run_bind, holds, Option.bind_eq_bind, Option.bind_some]
-    by_cases z : a.nzcv.extractLsb' 2 1 = 1#1
-    · simp only [z]
-      rfl
-    · simp only [beq_eq_false_iff_ne.mpr z, z]
-      rfl
+      execute_aarch64_instrs_branch_conditional_cond, StateT.run_bind, condition, Option.bind_eq_bind, Option.bind_some]
+    cases holds c a.nzcv <;> rfl
   simp only [ArmPilot.step, dec, Fields.branch, Option.bind_eq_bind, Option.bind_some, run]
   rfl
 
@@ -553,6 +578,94 @@ theorem step_ret {w : BitVec 32} (dec : dispatch w = some (.ret 0 30 0 0 2 0)) (
     ArmPilot.step execute w a = some { a with pc := a.x 30 } := by
   simp only [ArmPilot.step, dec]
   rfl
+
+/-- `BR Xn`. -/
+theorem step_br {w : BitVec 32} {n : BitVec 5} (dec : dispatch w = some (.br 0 n 0 0 0 0)) (nn : n ≠ 31) (a : Machine) :
+    ArmPilot.step execute w a = some { a with pc := a.x n.toNat } := by
+  have run : execute (.br 0 n 0 0 0 0) a = some { a with pc := a.x n.toNat } := by
+    simp only [execute, ArmPilot.run, decode_blr_aarch64_instrs_branch_unconditional_register,
+      execute_aarch64_instrs_branch_unconditional_register, X_read, reg31 nn]
+    refine Eq.trans (b := some { a with pc := (a.x n.toNat).setWidth 64 }) rfl ?_
+    rw [BitVec.setWidth_eq]
+  simp only [ArmPilot.step, dec, Fields.branch, Option.bind_eq_bind, Option.bind_some, run]
+  rfl
+
+/-- `LDR Xt, [Xn], #imm`. -/
+theorem step_ldrPost {w : BitVec 32} {t n : BitVec 5} {imm : BitVec 9} (dec : dispatch w = some (.ldrPost t n imm 1 3))
+    (nt : t ≠ 31) (nn : n ≠ 31) (ne : n ≠ t) (a : Machine) : ArmPilot.step execute w a =
+      some { ({ a with trace := a.trace ++ [a.x n.toNat] }.writeX t.toNat (Mem.read a.mem (a.x n.toNat) 8)).writeX
+        n.toNat (a.x n.toNat + imm.signExtend 64) with pc := a.pc + 4 } := by
+  have ne : (n.toNat == t.toNat) = false := beq_eq_false_iff_ne.mpr fun h => ne (BitVec.eq_of_toNat_eq h)
+  refine stepped (b := ({ a with trace := a.trace ++ [a.x n.toNat] }.writeX t.toNat (Mem.read a.mem (a.x n.toNat) 8)).writeX
+        n.toNat (a.x n.toNat + imm.signExtend 64)) dec rfl ?_
+  simp only [execute, ArmPilot.run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, X_read, X_set, reg31 nt, reg31 nn, ne]
+  simp [StateT.run_bind, sign_extend]
+  rfl
+
+/-! ## Jump tables
+
+LLVM always reads one with the same six words: `adrp x9` and `add x9, x9` to
+the table, `adr x10, #16` to the word after the jump, `ldrb w11, [x9, x8]`,
+`add x10, x10, x11, lsl #2` and `br x10`. -/
+
+private theorem switch_adr (a : Machine) : ArmPilot.step execute 0x1000008a a =
+    some { a.writeX 10 (a.pc + 16) with pc := a.pc + 4 } := by
+  have run : execute (.adr 10 4 0 0) a = some (a.writeX 10 (a.pc + 16)) := rfl
+  exact stepped (f := .adr 10 4 0 0) rfl rfl run
+
+private theorem switch_ldrb (a : Machine) : ArmPilot.step execute 0x3868692b a =
+    some { a.writeX 11 ((a.mem (a.x 9 + a.x 8)).setWidth 64) with
+      trace := a.trace ++ [a.x 9 + a.x 8], pc := a.pc + 4 } := by
+  have byte (p : Addr) : ((readLE a.mem p 1).setWidth 32).setWidth 64 = (a.mem p).setWidth 64 := by
+    apply BitVec.eq_of_toNat_eq
+    have := (a.mem p).isLt
+    simp [readLE]
+  refine stepped (b := { a.writeX 11 ((a.mem (a.x 9 + a.x 8)).setWidth 64) with trace := a.trace ++ [a.x 9 + a.x 8] })
+    (f := .ldrbReg 11 9 0 3 8 1 0) rfl rfl ?_
+  rw [← byte]
+  have index : ExtendReg 8 .ExtendType_UXTX 0 64 = X_read 8 64 := by
+    funext b
+    simp only [ExtendReg, X_read]
+    change some (extend ((b.x 8).setWidth 64 ++ 0#0) 64, b) = some ((b.x 8).setWidth 64, b)
+    simp [extend]
+  simp only [execute, ArmPilot.run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+    show DecodeRegExtend 3 = pure .ExtendType_UXTX from rfl, pure_bind,
+    execute_aarch64_instrs_memory_single_general_register]
+  simp [index, X_read, extend]
+  rfl
+
+private theorem switch_add (a : Machine) : ArmPilot.step execute 0x8b0b094a a =
+    some { a.writeX 10 (a.x 10 + a.x 11 <<< 2) with pc := a.pc + 4 } := by
+  refine stepped (b := a.writeX 10 (a.x 10 + a.x 11 <<< 2)) (f := .addReg 10 10 2 11 0 0 0 1) rfl rfl ?_
+  refine Eq.trans (b := some (a.writeX 10
+      ((AddWithCarry ((a.x 10).setWidth 64) ((a.x 11).setWidth 64 <<< 2) 0).1.setWidth 64))) rfl ?_
+  rw [plus, BitVec.setWidth_eq, BitVec.setWidth_eq, BitVec.setWidth_eq]
+
+/-- They go as many words past the jump as the table says. -/
+theorem switch {im : Image} {a : Machine} {table : Addr} {hi lo : BitVec 32} (address : AddressWords .x9 a.pc table hi lo)
+    (w0 : im.fetch a.pc = some hi) (w1 : im.fetch (a.pc + 4) = some lo) (w2 : im.fetch (a.pc + 8) = some 0x1000008a)
+    (w3 : im.fetch (a.pc + 12) = some 0x3868692b) (w4 : im.fetch (a.pc + 16) = some 0x8b0b094a)
+    (w5 : im.fetch (a.pc + 20) = some 0xd61f0140) :
+    Eventually (trans im) (fun z => z.pc = a.pc + 24 + (a.mem (table + a.x 8)).setWidth 64 <<< 2 ∧
+      (∀ r, r ≠ 9 → r ≠ 10 → r ≠ 11 → z.x r = a.x r) ∧ z.sp = a.sp ∧ z.z = a.z ∧ z.mem = a.mem) a := by
+  obtain ⟨b, first, mid, second⟩ := address.run a
+  have on (k n : BitVec 64) : a.pc + k + n = a.pc + (k + n) := BitVec.add_assoc ..
+  refine .step _ (· = b) ⟨_, _, w0, first, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, by rw [mid]; exact w1, second, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, w2, switch_adr _, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, by dsimp only; rw [on]; exact w3, switch_ldrb _, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, by dsimp only; rw [on, on]; exact w4, switch_add _, rfl⟩ ?_
+  rintro _ rfl
+  refine .step _ _ ⟨_, _, by dsimp only; rw [on, on, on]; exact w5, step_br (n := 10) rfl (by decide) _, rfl⟩ ?_
+  rintro _ rfl
+  refine .done _ ⟨?_, fun r h9 h10 h11 => ?_, rfl, rfl, rfl⟩
+  · simp [Machine.writeX, on, AArch64.Reg.index]
+  · simp [Machine.writeX, h9, h10, h11, AArch64.Reg.index]
 
 section Wipe
 open Rind.AArch64

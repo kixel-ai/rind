@@ -4,6 +4,8 @@ public import Rind.X86_64.P521Keygen
 public import Rind.X86_64.P384Ecdsa
 public import Rind.X86_64.P256Ecdsa
 public import Rind.P521Multiples
+import all Rind.ReuseCache
+import all Rind.ReuseCache.TypesExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec naf_bounded_spec)
@@ -1338,33 +1340,55 @@ theorem sliced_multiply_spec (hr : Runs) (g p : mid.p521.Scalar) (X Y : C) (hX :
 
 /-! ## Raw verification, `VerifyingKey::raw_ecdsa_verify` -/
 
-/-- A ready cache holds the four slices of `Y`. -/
-def Caches (key : mid.p521.VerifyingKey) (Y : C) : Prop :=
-  rind.reuseCache.Owns key.slices (Slices Y)
+/-- The one invariant of the cache in a verifying key: the four slices of the
+point the key holds. -/
+@[no_expose] def Caches (key : mid.p521.VerifyingKey) : Prop :=
+  rind.reuseCache.Owns key.slices fun t =>
+    ∃ Y : C, p521Affine (nist.fromM Y) key.point.xy.val ∧ Slices Y t
 
-/-- The default multiples a verifying key's cache starts from. -/
+/-- The default slices a verifying key's cache starts from. -/
 theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
     mid.p521.AffinePoint.Insts.CoreDefaultDefault).default = ok v :=
   ⟨_, by
     simp [core.default.DefaultArray.default, mid.p521.AffinePoint.Insts.CoreDefaultDefault.default]
     rfl⟩
 
-/-- `ReuseCache::new` of a verifying key's multiples returns a cache that
-satisfies every invariant. -/
-theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+/-- `ReuseCache::new` gives a new key it. -/
+theorem Caches.new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     (core.default.DefaultArray 16#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault) = ok c ∧
-    ∀ b, rind.reuseCache.Owns c b :=
+    ∀ key : mid.p521.VerifyingKey, key.slices = c → Caches key :=
   have ⟨v, hv⟩ := multiples_default
-  rind.reuseCache.new_exists _ v hv
+  have ⟨c, hc, h⟩ := rind.reuseCache.new_exists _ v hv
+  ⟨c, hc, by rintro _ rfl; exact h _⟩
 
-/-- A clone of a verifying key owns its cache as the key does. -/
-theorem vk_clone_spec (key : mid.p521.VerifyingKey) (Y : C) (hc : Caches key Y) :
+/-- A point of Mathlib's group is the only one with its coordinates. -/
+theorem fromM_injective : Function.Injective (nist.fromM : C → nist.Point) := by
+  rintro (_ | ⟨x, y, _⟩) (_ | ⟨x', y', _⟩) h <;>
+    simp_all [nist.fromM, (ZMod.val_injective p521).eq_iff]
+
+/-- A verification finds no slices, or the four of the key's point. -/
+theorem Caches.get_or_build {key : mid.p521.VerifyingKey} (h : Caches key) (hr : Runs) {Y : C}
+    (hord : addOrderOf Y = n521) (hpt : p521Affine (nist.fromM Y) key.point.xy.val) :
+    low.generic.reuse_cache.ReuseCache.get_or_build
+      (core.default.DefaultArray 16#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault)
+      mid.p521.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint16
+      key.slices key ⦃ r => r = none ∨ ∃ t, r = some t ∧ Slices Y t ⦄ := by
+  refine WP.spec_mono (rind.reuseCache.get_or_build_spec
+    mid.p521.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint16
+    key.slices key _ h
+    (WP.spec_mono (build_slices_spec hr key.point Y hord hpt) fun _ ht => ⟨Y, hpt, ht⟩)) ?_
+  rintro r (rfl | ⟨t, rfl, Y', hpt', ht⟩)
+  · exact .inl rfl
+  · exact .inr ⟨t, rfl, fromM_injective (hpt'.2.2.symm.trans hpt.2.2) ▸ ht⟩
+
+/-- A clone of a verifying key has the same point, and the invariant of it. -/
+theorem vk_clone_spec (key : mid.p521.VerifyingKey) (hc : Caches key) :
     mid.p521.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
-      key'.point = key.point ∧ Caches key' Y ⦄ := by
+      key'.point = key.point ∧ Caches key' ⦄ := by
   obtain ⟨v, hv⟩ := multiples_default
   unfold mid.p521.VerifyingKey.Insts.CoreCloneClone.clone
   simp only [mid.p521.AffinePoint.Insts.CoreCloneClone.clone, bind_ok]
-  step with rind.reuseCache.clone_spec _ v hv key.slices _ hc as ⟨rc, hrc⟩
+  step with rind.reuseCache.clone_spec _ _ v hv key.slices _ hc as ⟨rc, hrc⟩
   exact hrc
 
 theorem lt_2_521 (x : Nat) (h : x < n521) : x < 2 ^ 521 := lt_trans h (by unfold n521; decide)
@@ -1372,7 +1396,7 @@ theorem lt_2_521 (x : Nat) (h : x < n521) : x < 2 ^ 521 := lt_trans h (by unfold
 /-- `VerifyingKey::raw_ecdsa_verify`: ECDSA verification of `r`, `s`, and
 `e` under the key's point `Q`, by rind's twin multiplication. -/
 theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (Q : nist.Point)
-    (hc : ∀ Y : C, nist.fromM Y = Q → Caches key Y)
+    (hc : Caches key)
     (hQ : p521OnCurve Q) (hQ0 : Q ≠ none) (hpt : p521Affine Q key.point.xy.val)
     (r s e : mid.p521.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n521) (hs0 : 0 < scNat s)
     (hs : scNat s < n521) (he : scNat e < n521) :
@@ -1384,7 +1408,6 @@ theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (Q : nist.Poi
   obtain ⟨Y, rfl⟩ := p521_exists_fromM Q hQ
   have hY0 : Y ≠ 0 := by rintro rfl; exact hQ0 rfl
   have hord := p521_addOrderOf Y hY0
-  have hc := hc Y rfl
   unfold mid.p521.VerifyingKey.raw_ecdsa_verify
   have hlt : ∀ x, x % n521 < n521 := fun x => Nat.mod_lt _ n521_pos
   step with scalar_inv_spec s hs0 hs as ⟨si, hsi, hssi⟩
@@ -1395,9 +1418,7 @@ theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (Q : nist.Poi
   step with scalar_as_mont_spec r hr as ⟨rm, hrm⟩
   step with scalar_mont_mul_spec sm rm (by rw [hsm]; exact hlt _) (by rw [hrm]; exact hlt _) as ⟨s5, hs5⟩
   step as ⟨u2, hu2⟩
-  step with rind.reuseCache.get_or_build_spec
-    mid.p521.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint16
-    key.slices key _ hc (build_slices_spec _hr key.point Y hord hpt) as ⟨slices, hslices⟩
+  step with hc.get_or_build _hr hord hpt as ⟨slices, hslices⟩
   have hs' : (scNat s : ZMod n521) ≠ 0 := by
     rw [Ne, ZMod.natCast_eq_zero_iff]; exact Nat.not_dvd_of_pos_of_lt hs0 hs
   have hsinv : (scNat si : ZMod n521) = (scNat s : ZMod n521)⁻¹ := by
@@ -1478,8 +1499,7 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : nist.Point) (key : mid.p521.VerifyingKey) : Prop :=
-  p521OnCurve Q ∧ Q ≠ none ∧ p521Affine Q key.point.xy.val ∧
-    ∀ Y : C, nist.fromM Y = Q → Caches key Y
+  p521OnCurve Q ∧ Q ≠ none ∧ p521Affine Q key.point.xy.val ∧ Caches key
 
 theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p521.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
@@ -1499,10 +1519,10 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
       · by_cases hon : p521OnCurve (some (p521Coords bytes.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          obtain ⟨c, hcv, hco⟩ := multiples_cache_new
+          obtain ⟨c, hcv, hco⟩ := Caches.new
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
-          exact ⟨_, rfl, hon, by simp, hpk, fun _ _ => hco _⟩
+          exact ⟨_, rfl, hon, by simp, hpk, hco _ rfl⟩
         · subst hr; simp
       · subst hr; simp
     · subst hr; simp

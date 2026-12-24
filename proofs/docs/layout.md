@@ -7,12 +7,14 @@
   their linked text.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
   `Explore.lean` follows a symbolic machine down every path, `Heap.lean` has the
-  allocator and what a path may do to a value's blocks, which `Blocks.lean` lists,
+  allocator and what a path may do to a value's blocks, which `Blocks.lean` lists
+  and `Tagged.lean` by the value's tags,
   `Aarch64.lean` and `X86_64.lean` are the two machines (`{Aarch64,X86_64}Ops.lean`
   step Sail's and Kraken's instructions, `X86_64Zero.lean` proves both wipes on
   Kraken), `{Aarch64,X86_64}Code.lean` hold the release code and each entry's
-  theorem, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
-  `DropCheck.lean` compares the code with the release ELF.
+  theorem, `{Aarch64,X86_64}Tagged.lean` those of an HPKE private key and a
+  `rind::KeyPair`, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
+  `DropCheck.lean` compares the code and its jump tables with the release ELF.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
@@ -42,6 +44,11 @@
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
+- `Rind/ReuseCache/`: the translation of the lock-free cache keys keep a
+  value in, which every target's families call, and in `TypesExternal.lean`
+  the contract its proofs, `Rind/ReuseCache.lean`, take for its atomics and
+  cell. Both are private to the modules that define a key's cache invariant,
+  as `Rind/ReuseCacheTest.lean` checks.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
   allocator and standard library in `{Types,Funs}External.lean`, and the
@@ -71,10 +78,11 @@
   AES-GCM setup, partial blocks, by-8 and by-16 kernels,
   and eight-way ML-KEM sampler call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
-  PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
+  by-8 AES-GCM and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
-  cannot translate. Aeneas translates `HwKey::round_keys`, `Clmul::power`,
-  `ghash::byte_reverse` and `Clmul::mul_h`. The round proofs use `readKeys_eq` to expose the
+  cannot translate; `Rind/X86_64/GhashModel.lean`: the same of the AVX-512
+  GHASH loop, below which Aeneas translates `Ghash` and its tables. Aeneas
+  also translates `HwKey::round_keys`. The round proofs use `readKeys_eq` to expose the
   translated slice as a list for all three key sizes.
   Its composed GCM loop groups up to 24 whole 128-byte
   chunks and calls the translated CTR driver, including on the remainder.
@@ -98,6 +106,8 @@
   known-answer tests; `Rind/Exec/S2nSha512.lean`, s2n-bignum's SHA-512 spec,
   transliterated, with its equivalence proof in `Rind/S2nSha512.lean`;
   `Rind/Ed25519.lean`: Ed25519's affine group and API policy, and `Rind/HaclEd25519.lean`: HACL* `Spec.Ed25519.fst` at commit `f557259007db9933442dde10aa995c1b00bd3446`;
+  `Rind/HaclP256.lean`: HACL*'s `Spec.P256.fst` at the same commit, ECDSA, ECDH and SEC 1 points, and `Rind/X86_64/P256Hacl.lean`: the P-256 theorems' encodings and ECDH, proven equal to it;
+  `Rind/AfpSec1.lean`: the Archive of Formal Proofs' SEC 1, for P-384 and P-521, and `Rind/X86_64/NistAfp.lean`: those curves' encodings and ECDH, proven equal to it;
   `Rind/HaclHashSpec.lean`: HACL*'s SHA-1, SHA-256 and MD5 padding, blocking and output, and its SHA-1 and MD5 updates, proven equal to `Exec.HashSpec` at the pinned commit; `Rind/Exec/HashSpec.lean`: HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
   9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
@@ -112,7 +122,7 @@
 - `Rind/X86_64/{Dispatch,QuicDispatch,DigestDispatch,DigestAlgorithm,AeadDispatch,HmacDispatch,GcmKey}.lean`:
   the hand models of the agreement, header-protection, digest, AEAD, and HMAC
   APIs' dispatch, `Rind/X86_64/SignatureBuffer.lean`, of the signature
-  modules' `Buffer::write`, and of `aead::gcm::Key` over the AEAD model; `Rind/X86_64/HkdfExpand.lean` and
+  modules' `Buffer::write`, and of `aead::gcm::Key` over the AEAD model;
   `Rind/X86_64/Kdf/{TypesExternal,FunsExternal}.lean`, of what the HKDF and
   PBKDF2 pass leaves opaque, and `Rind/Aarch64/Kdf/VgExternal.lean`, of what
   aarch64's alone does; `Rind/<Arch>/MlKem/{TypesExternal,FunsExternal}.lean`,
@@ -164,7 +174,7 @@
   `hol-light/x86_64/aes_hw_spec.ml`, AES on the AES-NI instructions and CTR32's
   counter blocks, for the x86_64 routines' HOL Light proofs; and
   `Rind/GhashSpec.lean` and
-  `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
+  `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,HashBlocksLayout,HashBlocks,KeyPowers,GhashClmul,HashBlocksBridge,GhashDispatch,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmBytes,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's GHASH and AES-GCM proofs with
   `Rind/Aarch64/{VpaesBinding,VpaesCallsSail,VpaesWitness,VpaesFfi,GhashDispatch}.lean`, and
@@ -221,7 +231,7 @@
   `RsaDerive.lean`. `Rind/X86_64/{RsaDer,RsaOaepLoad,RsaOaep,RsaOaepApi}.lean`
   prove OAEP key loading, encoding and decoding and the API operations over them.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
-  `Rind/Aarch64/Generated/RsaMont.lean`; `Rind/Aarch64/Rsa.lean`: the
+  `Rind/Aarch64/RsaMontBridge.lean`; `Rind/Aarch64/Rsa.lean`: the
   signature API's RSA verification, key loading and SHA-2 signing theorems;
   `Rind/Aarch64/VgRsaAudit.lean`: its DER loaders with VG's precomputation
   supplied. `Rind/{Portable,Mcu}/Rsa.lean`: SHA-256 verification with the
@@ -284,17 +294,16 @@
   `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
-  finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for both
-  AArch64 routines, and `Rind/Aarch64/Sha256HwAsm.lean` and
-  `Rind/Aarch64/Sha256ScalarAsm.lean`, their Lean proofs, which
-  `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model and
-  `Rind/Aarch64/Sha256Witness.lean` shows are not vacuous, with an entry state and
-  a readback for every call the generated axioms admit; `Rind/Aarch64/Sha1Sail.lean`,
-  the same theorems for both AArch64 SHA-1 routines, over their
-  proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean`, their calls in
-  `Rind/Aarch64/Sha1Binding.lean` and their words and preconditions in
-  `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha1Bridge.lean`, the theorem for
-  x86_64's integer SHA-1 routine, over its proof in `Rind/X86_64/Sha1Proof.lean`;
+  finish; `Rind/Aarch64/Sha256Hw.lean` and `Rind/Aarch64/Sha256x4.lean`, the
+  wrapper theorems for the AArch64 routines, and
+  `Rind/Aarch64/Sha256{Hw,Scalar,x4}Asm.lean`, their Lean proofs, which
+  `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model;
+  `Rind/Aarch64/Sha1Sail.lean`, the same theorems for both AArch64 SHA-1
+  routines, over their proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean` and
+  their words and table in `Rind/Aarch64/Sha1Layout.lean`;
+  `Rind/Aarch64/ShaCall.lean`, what the call rule gives all five proofs;
+  `Rind/X86_64/Sha1Bridge.lean`, the theorem for x86_64's integer SHA-1 routine,
+  over its proof in `Rind/X86_64/Sha1Proof.lean`;
   `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
   padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
@@ -315,9 +324,8 @@
   x86_64's `GhashFold`, `AeadDispatch`, `AeadVec`, `AesGcmApi`, `GcmKey`, `GcmState`,
   `GcmSealer`, `AesQuicDispatch` and `AesQuic`; `Rind/Mcu/` also takes the portable
   `GcmPanicFree` and `GcmWitnesses`.
-- `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
-  the portable backend's opaque items, its compares' hand model, and its own
-  proofs, which [the portable backend](portable.md#the-portable-backend) describes.
+- `Rind/Portable/{TypesExternal,FunsExternal,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
+  the portable backend's opaque items and its own proofs, which [the portable backend](portable.md#the-portable-backend) describes.
 - `admin/prove` copies the portable backend's SHA-256 block, hash, HMAC, and
   header-protection files to `Rind/Mcu/` with the namespace renamed. It
   also shares x86_64's single-block ChaCha20 proof, AEAD dispatch and

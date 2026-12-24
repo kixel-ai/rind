@@ -108,7 +108,8 @@ theorem core_spec (key0 key1 nonce : Std.Array U32 4#usize) (out : Std.Array U8 
       za.bv, zb.bv] ++ [zc.bv] ++ [zd.bv, ze.bv, zf.bv] : List (BitVec 32)) =
       Words.list (1634760805#u32, 857760878#u32, 2036477234#u32, 1797285236#u32, z4, z5, z6, z7, z8, z9, za, zb,
         zc, zd, ze, zf) := rfl
-  rw [hL, chacha20.block, rind.exec.iterate_eq, rind.exec.bytesLE_eq, hkw, hnw, hn0]
+  rw [hL, chacha20.block, chacha20.init, rind.exec.bytesLE_eq, hkw, hnw, hn0]
+  simp only [chacha20.rounds, rind.exec.iterate_eq]
   rw [hW, ← z01_post]
   simp only [Words.list, x0_post, x1_post, x2_post, x3_post, x4_post, x5_post, x6_post, x7_post, x8_post, x9_post, xa_post, xb_post, xc_post, xd_post, xe_post, xf_post, core.num.U32.wrapping_add_bv_eq, List.zipWith_cons_cons,
     List.zipWith_nil_left, BitVec.add_comm]
