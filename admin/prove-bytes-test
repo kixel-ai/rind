@@ -375,6 +375,27 @@ class CallDescTests(unittest.TestCase):
              "fn $name(iv: &[u8; 16], round_keys: &[RoundKey; $keys], blocks: &mut [[u8; 16]]) {\n            if blocks.is_empty() { return; }"),
         ])
 
+    def test_ghash_functions(self):
+        """Both GHASHes, whose lengths are in bytes for NEON and in blocks for PMULL."""
+        check = self.family("ghash_arm", ("ghash_neon_armv8", "ghash_pmull"),
+                            lambda described: described["GhashNeon"][0] | described["GhashPmull"][0])
+        call = "gcm_ghash_neon(xi, table, input.as_ptr().cast(), size_of_val(input))"
+        check("ghash_neon_armv8", "ghashNeon", refused=[
+            ("/// `input` must be non-empty:", "/// `input` may be empty:"),
+            (call, call.replace("size_of_val(input)", "size_of_val(table)")),
+            (call, call.replace("xi, table", "table, xi")),
+            ("masks = sym MASKS,", ""),
+        ], changed=[
+            (call, call.replace("size_of_val(input)", "input.len()"), "(3, .imm (BitVec.ofNat 64 input.length))"),
+        ])
+        call = "gcm_ghash_pmull(xi, htable, input.as_ptr(), input.len())"
+        check("ghash_pmull", "ghashPmull", refused=[
+            (call, call.replace("input.len()", "xi.len()")),
+            (call, call.replace("xi, htable", "htable, xi")),
+            ("ghash_asm(xi: &mut [u8; 16], htable: &[[u64; 2]; 12]", "ghash_asm(xi: &mut [u8; 16], htable: &[[u64; 2]; 6]"),
+        ])
+        check("ghash_pmull", "ghashPmullInit", refused=[("gcm_init_pmull(htable, h)", "gcm_init_pmull(h, htable)")])
+
     def test_pointer_passed_twice(self):
         """A copy is written exactly where the call passes one buffer's pointer again."""
         check = self.family("aes_gcm", ("aes_gcm",), lambda described: described["AesGcm"][0])

@@ -91,7 +91,8 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
    callees, and the `vg*` rules other than `vgrsa`. `ArmPilot` stays the model under
    them, and https://github.com/kixel-ai/rind/issues/2689 is to prove it equal to
    Arm's specification. `compare`, `mldsa` and `mixadd` are to leave it for
-   s2n-bignum's HOL Light model instead.
+   s2n-bignum's HOL Light model instead, which the maintainer
+   [allowed on 2026-12-24](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8044268934).
 2. A `bv_decide` certificate's axiom names the formula it refutes, which
    `admin/lean_dependencies.py` counts as stated
    (https://github.com/kixel-ai/rind/pull/2494). Restating a rule cannot remove
