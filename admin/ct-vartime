@@ -1394,11 +1394,11 @@ def rv_stack_bytes(width, ops):
     return {"sp+{}".format(offset + n) for n in range(width)}
 
 
-def secret_branches(insns, entry_secret=False):
+def secret_branches(insns, entry_secret=False, leaves=()):
     """The text of each conditional branch `secret_branch_offsets` finds in a
-    RISC-V function."""
+    RISC-V function, whose `leaves` `leaving` gives."""
     # `sp` stays at its value on entry, so the stack arguments start at 0.
-    found = secret_branch_offsets(riscv_framed(insns), entry_secret, frame_top=0)
+    found = secret_branch_offsets(riscv_framed(insns, leaves), entry_secret, frame_top=0)
     return ["{} {}".format(*insn[1:]).rstrip() for insn in insns if insn[0] in found]
 
 
@@ -1617,9 +1617,8 @@ ALIGNED_FRAME = 1 << 20
 
 def rv_value(mnemonic, ops, offset, value):
     """What a RISC-V instruction at `offset` writes, if known: ("is", a
-    constant), ("sp", the distance from `sp` on entry), ("pc", an offset in the
-    section), or ("here", `offset`) for an `auipc` of 0. `value` gives what a
-    register holds, or None."""
+    constant), ("sp", the distance from `sp` on entry), or ("pc", an offset in
+    the section). `value` gives what a register holds, or None."""
     def signed(n):
         return (n & 0xffffffff ^ 1 << 31) - (1 << 31)
 
@@ -1634,7 +1633,7 @@ def rv_value(mnemonic, ops, offset, value):
         step = None
     if mnemonic in {"li", "lui", "auipc"} and step is not None:
         if mnemonic == "auipc":
-            return ("pc", offset + signed(step << 12)) if step else ("here", offset)
+            return ("pc", offset + signed(step << 12))
         # Before linking, `lui rd, 0x0` loads the top of a symbol's address.
         return None if mnemonic == "lui" and not step else ("is", signed(step << 12 if mnemonic == "lui" else step))
     reads = [value(op) for op in (ops[1:] if step is None else ops[1:-1])] + [("is", step)] * (step is not None)
@@ -1652,12 +1651,24 @@ def rv_value(mnemonic, ops, offset, value):
         return (kinds[0], signed(values[0] - values[1]) if kinds[0] == "is" else values[0] - values[1])
     if mnemonic == "slli" and kinds == ("is", "is"):
         return ("is", signed(values[0] << values[1]))
-    if mnemonic == "andi" and kinds == ("sp", "is") and step < 0 and -step & (-step - 1) == 0:
+    # Only `sp` is rounded to start a frame. An object's address, rounded, is
+    # still in the frame that holds the object, under the same names.
+    if mnemonic == "andi" and ops[0] == "sp" and kinds == ("sp", "is") and step < 0 and -step & (-step - 1) == 0:
         return ("sp", values[0] - ALIGNED_FRAME)
     return None
 
 
-def riscv_framed(insns):
+def leaving(objects, node):
+    """The offsets in section `node` a relocation points at another function,
+    whose code is in another section or outside these archives."""
+    named = collections.defaultdict(set)
+    for offset, target in objects.relocs.get(node, ()):
+        to = objects.resolve(node[0], target)
+        named[offset].add(to is None or (to != node and to in objects.labels))
+    return {offset for offset, others in named.items() if all(others)}
+
+
+def riscv_framed(insns, leaves=()):
     """A RISC-V function with `sp` at its value on entry throughout and each
     slot named by its offset from there, for `secret_branch_offsets`.
 
@@ -1666,11 +1677,20 @@ def riscv_framed(insns):
     reaches its far slots through other registers. So this follows the
     constants and the distances from `sp` that registers hold, along every
     path, keeping what all paths to an instruction agree on. A jump through a
-    register that `auipc` set goes to that offset, but to the `auipc` itself,
-    as one reads before linking, or to the function's start, it is a tail
-    call, which leaves the function as a return does. An instruction no path
-    reaches is left out. Raises Unproven on a write to `sp` of anything but a
-    known distance, or on an instruction reached at two depths of the stack.
+    register that an `auipc` in `leaves` set is a tail call, which leaves the
+    function as a return does. Through any other `auipc`'s it goes to that
+    offset, unless that is an `auipc`, as one with a relocation reads before
+    linking. An instruction no path reaches is left out.
+
+    A frame rounded down to an alignment has two names for each byte, from the
+    rounded `sp` and, through `s0`, from `sp` on entry. LLVM uses the second
+    only for the registers it saved before rounding and the arguments above
+    them, and this takes the first never to reach those.
+
+    Raises Unproven on a write to `sp` of anything but a known distance, on an
+    instruction reached at two depths of the stack, on a jump whose target it
+    does not know, or, in a rounded frame, on an address from `sp` on entry
+    below the registers saved.
     """
     if not insns:
         return []
@@ -1694,11 +1714,13 @@ def riscv_framed(insns):
         if mnemonic in RV_RET:
             jump = re.match(r"(?:(-?(?:0x)?[0-9a-f]+)\()?(\w+)\)?(?: <.*)?$", operands)
             kind, base = values.get(jump[2], (None, 0)) if jump else (None, 0)
-            if mnemonic == "ret" or kind not in {"pc", "here"}:
+            if kind == "leaves" and mnemonic != "ret":
+                return (off, "ret", ""), [], values
+            if mnemonic == "ret" or kind != "pc":
                 return insns[i], [], values
             to = base + int(jump[1] or "0", 0)
-            if to == insns[0][0] or (kind == "here" and to == base):
-                return (off, "ret", ""), [], values
+            if to in index and insns[index[to]][1] == "auipc":
+                raise Unproven("jumps indirectly at `{}`".format(text(i)))
             if to not in index:
                 raise Unproven("jumps out of the function at `{}`".format(text(i)))
             return (off, "j", hex(to)), [index[to]], values
@@ -1718,6 +1740,8 @@ def riscv_framed(insns):
         became = None
         if mnemonic in RV_CONST or mnemonic in RV_ALU or mnemonic in RV_ALU_C:
             became = rv_value(mnemonic, ops, off, values.get)
+        if mnemonic == "auipc" and off in leaves:
+            became = ("leaves", 0)
         after = {reg: held for reg, held in values.items() if reg != ops[0]}
         if became:
             after[ops[0]] = became
@@ -1745,7 +1769,24 @@ def riscv_framed(insns):
             if agreed != before:
                 known[to] = agreed
                 work.append(to)
-    return [step(i, known[i])[0] for i in sorted(known)]
+    framed = {i: step(i, known[i])[0] for i in sorted(known)}
+
+    def slot(i):
+        """The offset from `sp` on entry that instruction `i` names, if any."""
+        m = re.search(r" (-?\d+)\(sp\)$|, sp, (-?\d+)$", framed[i][2])
+        return int(m[1] or m[2]) if m else None
+
+    # No frame is as deep as ALIGNED_FRAME, so a deeper name is a rounded one's.
+    rounded = {i for i in framed if known[i]["sp"][1] <= -ALIGNED_FRAME}
+    if rounded:
+        saved = min((
+            slot(i) for i, (_, mnemonic, operands) in framed.items()
+            if i not in rounded and mnemonic in RV_STORE and re.match(r"(ra|s\d+), ", operands) and slot(i) is not None
+        ), default=0)
+        for i in framed:
+            if slot(i) is not None and -ALIGNED_FRAME < slot(i) < saved:
+                raise Unproven("names the rounded frame from `sp` on entry at `{}`".format(text(i)))
+    return list(framed.values())
 
 
 # Thumb-1's registers, as the RISC-V ones the proof gives the same part in a
@@ -2025,7 +2066,7 @@ def thumb1_secret_branches(insns, entry_secret=False):
 class Isa(typing.NamedTuple):
     """How `branches_on` reads one of the `+kernels` rows' targets."""
     # Its instructions as those `secret_branch_offsets` models, with `sp` at
-    # its value on entry.
+    # its value on entry, from them and what `leaving` gives.
     translate: typing.Callable
     # Each argument register, as the proof names it, by the target's name,
     # and how the target names a stack slot.
@@ -2036,7 +2077,7 @@ class Isa(typing.NamedTuple):
 
 
 THUMB1 = Isa(
-    thumb1_as_riscv, {"r{}".format(n): "a{}".format(n) for n in range(4)}, "[sp, #{}]",
+    lambda insns, leaves: thumb1_as_riscv(insns), {"r{}".format(n): "a{}".format(n) for n in range(4)}, "[sp, #{}]",
     lambda mnemonic, operands: (
         mnemonic in T1_BRANCH or operands.startswith("pc,") or (mnemonic == "bx" and operands != "lr")
     ),
@@ -2052,7 +2093,7 @@ RISCV = Isa(
 KERNEL_ISA = {"thumbv6m": THUMB1, "riscv32imac": RISCV}
 
 
-def branches_on(insns, isa=THUMB1):
+def branches_on(insns, isa=THUMB1, leaves=()):
     """What a function's conditional branches may depend on, as
     `admin/ct-vartime.toml` lists it: each argument, as `r1` or `a1` or, by
     its offset on the stack at entry, `[sp, #4]` or `4(sp)`, then how many
@@ -2060,7 +2101,7 @@ def branches_on(insns, isa=THUMB1):
     # Nothing to read, unless it jumps through a register, which is unproven.
     if not any(isa.branches(mnemonic, operands) for _, mnemonic, operands in insns):
         return ""
-    rv = isa.translate(insns)
+    rv = isa.translate(insns, leaves)
     read = {int(m[1]) // 4 * 4 for _, _, operands in rv if (m := re.search(r"(?<!-)\b(\d+)\(sp\)", operands))}
     arguments = {name: {reg} for name, reg in isa.arguments.items()}
     arguments |= {isa.slot.format(at): {"sp+{}".format(at + n) for n in range(4)} for at in sorted(read)}
@@ -2346,9 +2387,10 @@ def check_kernels(objects, reached, listed, isa=THUMB1):
     matched = set()
     planted = None
     for node in sorted(reached):
+        leaves = leaving(objects, node)
         for _, function, body in section_spans(objects, node):
             if function == SECRET_BRANCH:
-                planted = branches_on(body, isa)
+                planted = branches_on(body, isa, leaves)
             plain = function.lstrip("<&")
             kernel = next((name for name in KERNELS if plain.startswith(name)), None)
             if kernel is None or NOT_KERNELS.match(plain):
@@ -2357,7 +2399,7 @@ def check_kernels(objects, reached, listed, isa=THUMB1):
             entry = listed_entry(listed, function)
             matched.add(entry)
             try:
-                found = branches_on(body, isa)
+                found = branches_on(body, isa, leaves)
             except Unproven as e:
                 lines.append("FAIL {}: {}".format(function, e))
                 failed = True
