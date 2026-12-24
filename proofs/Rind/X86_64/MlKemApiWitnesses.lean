@@ -83,8 +83,8 @@ theorem key512 : ∃ key : high.kem.Impl.DecapsulationKey (alg .ML_KEM_512),
       Halts (Vector.append (Vector.append (slice (slice d 768 800) 768 32)
         #v[(i : Byte)]) #v[(j : Byte)]).toList := by
   refine ⟨sk, D, keyHolds, ?_⟩
-  have he : slice D (384 * k ps) (384 * k ps + 32) = E := keyHolds.public.bytes.symm
-  rw [he, show E = Vector.replicate _ 0 from zeros _ _ _, sliceZeros]
+  have he : slice D 768 800 = Vector.replicate 800 0 := keyHolds.public.bytes.symm.trans (zeros _ _ _)
+  rw [he, sliceZeros]
   intro i hi j hj
   exact zeroHalts i (by omega) j (by omega)
 

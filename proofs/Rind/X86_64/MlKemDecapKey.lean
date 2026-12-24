@@ -788,7 +788,9 @@ theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8
         obtain ⟨iters, hi⟩ := ho1
         obtain ⟨_, hkg, -⟩ := Option.map_eq_some_iff.mp hi
         rw [hsd] at hkg
-        exact absurd (by simpa only [keygen_rho] using rind.spec.vgMlKem.keyGenInternal_halts _ hkg) hn
+        exact absurd (fun i hi j hj => by
+          rw [keygen_rho]
+          exact rind.spec.vgMlKem.keyGenInternal_halts _ hkg i hi j hj) hn
       -- END x86_64
       try cases vg
     all_goals

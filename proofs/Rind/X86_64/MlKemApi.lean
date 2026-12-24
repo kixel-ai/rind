@@ -380,7 +380,7 @@ theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet
     step with new_secret_spec h
     set s' := Std.Array.make 64#usize seed.val hl
     have hsd : slice (toVec 64 s'.val s'.property) 0 32 = slice (toVec 64 s.val s.property) 0 32 := by
-      rw [toVec_congr _ _ _ _ _ (by simp [s', Std.Array.make_val, hsval])]
+      rw [show toVec 64 s'.val _ = toVec 64 s.val s.property from toVec_congr _ _ _ _ _ (by simp [s', Std.Array.make_val, hsval])]
     step with (keygen_internal_fips hs h3 ps h8x hkc s').2
       (by rw [hsd]; exact hn)
 
@@ -438,7 +438,7 @@ theorem decap_key_generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : Par
     set s' := Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out
     have hval : s'.val = out.val := Std.Array.from_slice_val _ _ hout
     have hsd : slice (toVec 64 s'.val s'.property) 0 32 = slice (toVec 64 s.val s.property) 0 32 := by
-      rw [toVec_congr _ _ _ _ _ (by simp [hval, hsval])]
+      rw [show toVec 64 s'.val _ = toVec 64 s.val s.property from toVec_congr _ _ _ _ _ (by simp [hval, hsval])]
     step with (keygen_internal_fips hs h3 ps h8x hkc s').2 (by rw [hsd]; exact hn)
 
 /-- `DecapsulationKey::generate`: for the 64 bytes the system random source
