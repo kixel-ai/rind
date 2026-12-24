@@ -85,11 +85,14 @@
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
   `Rind/CallDesc.lean`, the trusted account of what Rust passes to assembly,
   with `Rind/X86_64/SysV.lean` and `Rind/Aarch64/Aapcs64.lean`, the trusted rules
-  each target adds, and `Rind/Aarch64/VgCallLayout.lean`, the trusted rule for VG's
+  each target adds, `Rind/Aarch64/Machine.lean`, what running release code on Arm's
+  machine is, `Rind/Aarch64/Release/`, that code's words, and
+  `Rind/Aarch64/VgCallLayout.lean`, the trusted rule for VG's
   aarch64 routines; `Rind/CallLayout.lean`, the size facts a description needs;
   `Rind/CallDescProof.lean`, `Rind/X86_64/SysVProof.lean`, and
-  `Rind/Aarch64/Aapcs64Proof.lean`, which prove that every call they describe can
-  happen, the last with `Rind/Aarch64/SailWitness.lean`'s loaded machine;
+  `Rind/Aarch64/Aapcs64Possible.lean`, which prove that every call they describe can
+  happen; `Rind/Aarch64/Aapcs64Proof.lean`, which carries the aarch64 rule to the
+  RindIsa calls of `ModelCall.lean` that proofs read, with `CodeObject.lean`;
   `Rind/Lanes.lean`, both targets'
   vector lanes and bytes, and
   `Rind/RowSelect.lean`, what both targets' select proofs share.
