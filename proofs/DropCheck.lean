@@ -73,7 +73,7 @@ def altered (n : Nat) (f : String → String) : List (String × List String) →
 -- Another byte, another relocation, a missing function, a second one of its name, and an empty file.
 #guard mismatches armProven (altered 0 (·.replace "14" "17") armProven) ≠ []
 #guard mismatches armProven (altered 1 (·.replace "JUMP26 0" "JUMP26 4") armProven) ≠ []
-#guard mismatches x86Proven (altered 0 (·.replace "768" "256") x86Proven) ≠ []
+#guard mismatches x86Proven (altered 0 (·.replace "avx 768" "avx 256") x86Proven) ≠ []
 #guard mismatches x86Proven x86Proven.tail ≠ []
 #guard mismatches x86Proven (x86Proven ++ x86Proven.drop 1) ≠ []
 #guard mismatches armProven [] ≠ []
@@ -106,84 +106,113 @@ def armWith (f : AArch64.Fun → AArch64.Fun) : List AArch64.Fun := AArch64.code
 
 /-! ### AArch64 frames -/
 
-/-- Whether an entry still agrees with its word at `i`, or that of the function `fn`, replaced by `w`. -/
-def armSet (e : String) (words : List (Nat × Nat)) (relocs : List Rind.AArch64.Reloc → List Rind.AArch64.Reloc := id)
-    (fn : String := ((AArch64.entries.find? (·.glue == e)).map (·.symbol)).getD "") : Bool :=
-  armAgrees (e := e) <| AArch64.code.map fun g => if g.name ≠ fn then g else
-    { g with words := words.foldl (fun ws (i, w) => ws.set i w) g.words, relocs := relocs g.relocs }
+/-- The symbol of a type's own drop. -/
+def dropName (ty : String) : String := "<" ++ ty ++ " as core::ops::drop::Drop>::drop"
 
-#guard (AArch64.framed ++ AArch64.nested).all fun e => armSet e []
+/-- `f` with `now` for the word `was` at each `i`, and for each relocation `was` its replacement, if any.
+It is `none` where one is not there, so that a test fails once the code it breaks has moved. -/
+def armPatch (words : List (Nat × Nat × Nat)) (relocs : List (Rind.AArch64.Reloc × Option Rind.AArch64.Reloc) := [])
+    (f : AArch64.Fun) : Option AArch64.Fun :=
+  if words.all (fun (i, was, _) => f.words[i]? == some was) && relocs.all (fun (was, _) => f.relocs.contains was) then
+    some { f with
+      words := words.foldl (fun ws (i, _, now) => ws.set i now) f.words
+      relocs := f.relocs.filterMap fun r => ((relocs.find? (·.1 == r)).map (·.2)).getD (some r) }
+  else none
+
+/-- Whether an entry no longer agrees once its own function, or `fn`, is patched, and there was one to patch. -/
+def armRefuses (e : String) (words : List (Nat × Nat × Nat)) (relocs : List (Rind.AArch64.Reloc × Option Rind.AArch64.Reloc) := [])
+    (fn : Option String := none) : Bool :=
+  (AArch64.entries.find? (·.glue == e)).any fun entry =>
+    ((AArch64.code.find? (·.name == fn.getD entry.symbol)).bind (armPatch words relocs)).any fun g =>
+      !armAgrees (AArch64.code.map fun f => if f.name = g.name then g else f) (e := e)
+
+-- Every word and relocation is replaced, or none: not where one is another, elsewhere, past the end or not there.
+#guard armPatch [(0, 1, 5), (2, 3, 6)] [(AArch64.call 4 "a", some (AArch64.call 4 "b")), (AArch64.tail 8 "a", none)]
+  { name := "", words := [1, 2, 3], relocs := [AArch64.call 4 "a", AArch64.tail 8 "a"] } =
+  some ({ name := "", words := [5, 2, 6], relocs := [AArch64.call 4 "b"] } : AArch64.Fun)
+#guard [[(0, 2, 5)], [(1, 1, 5)], [(3, 1, 5)], [(0, 1, 5), (2, 2, 6)]].all fun ws =>
+  armPatch ws [] { name := "", words := [1, 2, 3] } = none
+#guard [AArch64.call 0 "b", AArch64.call 4 "a", AArch64.tail 0 "a"].all fun r =>
+  armPatch [(0, 1, 5)] [(r, none)] { name := "", words := [1], relocs := [AArch64.call 0 "a"] } = none
+-- So a test of a word that is not there fails, as does one of no function, of no entry, and of code that still agrees.
+#guard armRefuses "aes" [(6, 0x340000a8, 0x350000a8)]
+#guard !armRefuses "aes" [(6, 0x340000c8, 0x350000a8)]
+#guard !armRefuses "aes" [(6, 0x340000a8, 0x350000a8)] (fn := "drop_other")
+#guard !armRefuses "other" [(6, 0x340000a8, 0x350000a8)] (fn := "drop_aes")
+#guard !armRefuses "aes" [(6, 0x340000a8, 0x340000a8)]
+
+#guard (AArch64.framed ++ AArch64.nested).all fun e => armAgrees AArch64.code (e := e)
 -- Less stack than the frame, and none.
 #guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := fun _ => 24)
 #guard !armAgrees AArch64.code (e := "slh_dsa_sha2_128f") (room := fun _ => 0)
 -- stp x29, x30, [sp, #-16]!; stp without writeback, and of w29 and w30; x30 not saved.
-#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa9bf7bfd)]
-#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa93e7bfd)]
-#guard !armSet "slh_dsa_sha2_128f" [(0, 0x29be7bfd)]
-#guard !armSet "slh_dsa_sha2_128f" [(0, 0xa9be77fd)]
+#guard armRefuses "slh_dsa_sha2_128f" [(0, 0xa9be7bfd, 0xa9bf7bfd)]
+#guard armRefuses "slh_dsa_sha2_128f" [(0, 0xa9be7bfd, 0xa93e7bfd)]
+#guard armRefuses "slh_dsa_sha2_128f" [(0, 0xa9be7bfd, 0x29be7bfd)]
+#guard armRefuses "slh_dsa_sha2_128f" [(0, 0xa9be7bfd, 0xa9be77fd)]
 -- str x19 over x30's slot, over the caller's stack, and nowhere.
-#guard !armSet "slh_dsa_sha2_128f" [(1, 0xf90007f3)]
-#guard !armSet "slh_dsa_sha2_128f" [(1, 0xf90013f3)]
-#guard !armSet "slh_dsa_sha2_128f" [(1, 0x910003fd)]
+#guard armRefuses "slh_dsa_sha2_128f" [(1, 0xf9000bf3, 0xf90007f3)]
+#guard armRefuses "slh_dsa_sha2_128f" [(1, 0xf9000bf3, 0xf90013f3)]
+#guard armRefuses "slh_dsa_sha2_128f" [(1, 0xf9000bf3, 0x910003fd)]
 -- The value's address in x8 across the call, and from x20.
-#guard !armSet "slh_dsa_sha2_128f" [(3, 0xaa0003e8), (7, 0xaa0803e0)]
-#guard !armSet "slh_dsa_sha2_128f" [(7, 0xaa1403e0)]
+#guard armRefuses "slh_dsa_sha2_128f" [(3, 0xaa0003f3, 0xaa0003e8), (7, 0xaa1303e0, 0xaa0803e0)]
+#guard armRefuses "slh_dsa_sha2_128f" [(7, 0xaa1303e0, 0xaa1403e0)]
 -- add x0, x0, #63; mov w1, #33, which leaves a gap or passes the value; add x0, x0, #64, lsl #12.
-#guard !armSet "slh_dsa_sha2_128f" [(4, 0x9100fc00)]
-#guard !armSet "slh_dsa_sha2_128f" [(5, 0x52800421)]
-#guard !armSet "slh_dsa_sha2_128f" [(4, 0x91410000)]
+#guard armRefuses "slh_dsa_sha2_128f" [(4, 0x91010000, 0x9100fc00)]
+#guard armRefuses "slh_dsa_sha2_128f" [(5, 0x52800401, 0x52800421)]
+#guard armRefuses "slh_dsa_sha2_128f" [(4, 0x91010000, 0x91410000)]
 -- The second wipe short, and gone.
-#guard !armSet "slh_dsa_sha2_128f" [(8, 0x528007e1)]
-#guard !armSet "slh_dsa_sha2_128f" [(11, 0xd65f03c0)] (·.take 1)
+#guard armRefuses "slh_dsa_sha2_128f" [(8, 0x52800801, 0x528007e1)]
+#guard armRefuses "slh_dsa_sha2_128f" [(11, 0x14000000, 0xd65f03c0)] [(AArch64.tail 44 AArch64.zeroName, none)]
 -- The first call as a branch, with a branch's relocation, to another symbol, and gone.
-#guard !armSet "slh_dsa_sha2_128f" [(6, 0x14000000)]
-#guard !armSet "slh_dsa_sha2_128f" [] fun rs => AArch64.tail 24 AArch64.zeroName :: rs.drop 1
-#guard !armSet "slh_dsa_sha2_128f" [] fun rs => AArch64.call 24 "rind::low::aarch64::cpu::other" :: rs.drop 1
-#guard !armSet "slh_dsa_sha2_128f" [(6, 0x910003fd)] (·.drop 1)
+#guard armRefuses "slh_dsa_sha2_128f" [(6, 0x94000000, 0x14000000)]
+#guard armRefuses "slh_dsa_sha2_128f" [] [(AArch64.call 24 AArch64.zeroName, some (AArch64.tail 24 AArch64.zeroName))]
+#guard armRefuses "slh_dsa_sha2_128f" [] [(AArch64.call 24 AArch64.zeroName, some (AArch64.call 24 "rind::low::aarch64::cpu::other"))]
+#guard armRefuses "slh_dsa_sha2_128f" [(6, 0x94000000, 0x910003fd)] [(AArch64.call 24 AArch64.zeroName, none)]
 -- ldr x20, and x19 from a slot never written and from x30's; ldp of 16, and with x29 and x30 swapped.
-#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf9400bf4)]
-#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf9400ff3)]
-#guard !armSet "slh_dsa_sha2_128f" [(9, 0xf94007f3)]
-#guard !armSet "slh_dsa_sha2_128f" [(10, 0xa8c17bfd)]
-#guard !armSet "slh_dsa_sha2_128f" [(10, 0xa8c277fe)]
+#guard armRefuses "slh_dsa_sha2_128f" [(9, 0xf9400bf3, 0xf9400bf4)]
+#guard armRefuses "slh_dsa_sha2_128f" [(9, 0xf9400bf3, 0xf9400ff3)]
+#guard armRefuses "slh_dsa_sha2_128f" [(9, 0xf9400bf3, 0xf94007f3)]
+#guard armRefuses "slh_dsa_sha2_128f" [(10, 0xa8c27bfd, 0xa8c17bfd)]
+#guard armRefuses "slh_dsa_sha2_128f" [(10, 0xa8c27bfd, 0xa8c277fe)]
 -- The outer drop, which wipes the end of the key pair, called twice, or not at all.
-#guard !armSet "ed25519" [] fun rs => rs.map ({ · with sym := (rs.headD (AArch64.tail 0 "")).sym })
-#guard !armSet "ed25519" [(4, 0x910003fd)] (·.drop 1)
+def edOuter : String := dropName "rind::high::signature::ed25519::KeyPair"
+#guard armRefuses "ed25519" [] [(AArch64.tail 32 (dropName "rind::mid::ed25519::SigningKey"), some (AArch64.tail 32 edOuter))]
+#guard armRefuses "ed25519" [(4, 0x94000000, 0x910003fd)] [(AArch64.call 16 edOuter, none)]
 -- The tag tested where no wipe reached it, cbnz for cbz, and cbz past x19's reload.
-#guard !armSet "aes" [(4, 0x910003fd)] (·.drop 1)
-#guard !armSet "aes" [(6, 0x350000a8)]
-#guard !armSet "aes" [(6, 0x340000c8)]
+#guard armRefuses "aes" [(4, 0x94000000, 0x910003fd)] [(AArch64.call 16 (dropName "rind::low::aarch64::aes::AesKey"), none)]
+#guard armRefuses "aes" [(6, 0x340000a8, 0x350000a8)]
+#guard armRefuses "aes" [(6, 0x340000a8, 0x340000c8)]
 -- The same of tbz: no wipe before it, tbnz, one past x19's reload, one backwards, and of another register.
-#guard !armSet "pbkdf2_secret" [(4, 0x910003fd)] (·.drop 1)
-#guard !armSet "pbkdf2_secret" [(6, 0x37000088)]
-#guard !armSet "pbkdf2_secret" [(6, 0x360000a8)]
-#guard !armSet "pbkdf2_secret" [(6, 0x3607ffe8)]
-#guard !armSet "pbkdf2_secret" [(6, 0x36000089)]
+#guard armRefuses "pbkdf2_secret" [(4, 0x94000000, 0x910003fd)] [(AArch64.call 16 (dropName "rind::high::pbkdf2::Secret"), none)]
+#guard armRefuses "pbkdf2_secret" [(6, 0x36000088, 0x37000088)]
+#guard armRefuses "pbkdf2_secret" [(6, 0x36000088, 0x360000a8)]
+#guard armRefuses "pbkdf2_secret" [(6, 0x36000088, 0x3607ffe8)]
+#guard armRefuses "pbkdf2_secret" [(6, 0x36000088, 0x36000089)]
 -- Bit 0 of a tag that is 1, which leaves the inner key.
-#guard !armSet "pbkdf2_secret" [(5, 0x52800028)]
+#guard armRefuses "pbkdf2_secret" [(5, 0x39400268, 0x52800028)]
 -- The inner key's drop a byte late, and a tag read past the value.
-#guard !armSet "pbkdf2_secret" [(10, 0x91002660)]
-#guard !armSet "quic_header_protection_key" [(13, 0x3944c268)]
+#guard armRefuses "pbkdf2_secret" [(10, 0x91002260, 0x91002660)]
+#guard armRefuses "quic_header_protection_key" [(13, 0x39404268, 0x3944c268)]
 -- The stack of one frame, where a call pushes another.
 #guard !armAgrees AArch64.code (e := "rsa_key_pair") (room := fun _ => 32)
 #guard !armAgrees AArch64.code (e := "rsa_key_pair") (room := fun _ => 48)
 -- add x0, x19, x8, lsl #1; sub; of 32 bits; from x20; and of an x8 one byte further.
-#guard !armSet "rsa_key_pair" [(18, 0x8b080660)]
-#guard !armSet "rsa_key_pair" [(18, 0xcb080260)]
-#guard !armSet "rsa_key_pair" [(18, 0x0b080260)]
-#guard !armSet "rsa_key_pair" [(18, 0x8b080280)]
-#guard !armSet "rsa_key_pair" [(16, 0x52820628)]
--- A wipe short, the last one gone, and the private key's own drop not called.
-#guard !armSet "rsa_key_pair" [(17, 0x528040e1)]
-#guard !armSet "rsa_key_pair" [(41, 0xd65f03c0)] (·.dropLast)
-#guard !armSet "rsa_key_pair" [(6, 0x910003fd)] fun rs => rs.take 1 ++ rs.drop 2
+#guard armRefuses "rsa_key_pair" [(18, 0x8b080260, 0x8b080660)]
+#guard armRefuses "rsa_key_pair" [(18, 0x8b080260, 0xcb080260)]
+#guard armRefuses "rsa_key_pair" [(18, 0x8b080260, 0x0b080260)]
+#guard armRefuses "rsa_key_pair" [(18, 0x8b080260, 0x8b080280)]
+#guard armRefuses "rsa_key_pair" [(16, 0x52820608, 0x52820628)]
 /-- The private key's own drop, whose x19 is its caller's too. -/
-def rsaDrop : String := "<rind::mid::rsa_priv::RsaPrivateKey as core::ops::drop::Drop>::drop"
+def rsaDrop : String := dropName "rind::mid::rsa_priv::RsaPrivateKey"
+-- A wipe short, the last one gone, and the private key's own drop not called.
+#guard armRefuses "rsa_key_pair" [(17, 0x52804101, 0x528040e1)]
+#guard armRefuses "rsa_key_pair" [(41, 0x14000000, 0xd65f03c0)] [(AArch64.tail 164 AArch64.zeroName, none)]
+#guard armRefuses "rsa_key_pair" [(6, 0x94000000, 0x910003fd)] [(AArch64.call 24 rsaDrop, none)]
 -- In it: x19 from x1, x20 for x19 on return, and the caller's return address lost.
-#guard armSet "rsa_key_pair" [] (fn := rsaDrop)
-#guard !armSet "rsa_key_pair" [(4, 0xaa0103f3)] (fn := rsaDrop)
-#guard !armSet "rsa_key_pair" [(22, 0xf9400bf4)] (fn := rsaDrop)
-#guard !armSet "rsa_key_pair" [(23, 0x910083ff)] (fn := rsaDrop)
+#guard armRefuses "rsa_key_pair" [(4, 0xaa0003f3, 0xaa0103f3)] (fn := rsaDrop)
+#guard armRefuses "rsa_key_pair" [(22, 0xf9400bf3, 0xf9400bf4)] (fn := rsaDrop)
+#guard armRefuses "rsa_key_pair" [(23, 0xa8c27bfd, 0x910083ff)] (fn := rsaDrop)
 
 /-! ### AArch64 heap blocks
 
@@ -236,34 +265,34 @@ def armFree (n al : Nat) : List Item := join [[mov 0 19], dealloc n al]
 end
 
 #guard ["aead_key", "gcm_key", "hpke_sender", "argon2_secret", "ml_dsa_key_pair_44", "kem_decapsulation_key_512", "boxed_ml_dsa_44",
-  "boxed_rsa_key_pair", "box_encapsulation_key_xwing", "box_decapsulation_key_xwing"].all fun e => armSet e []
+  "boxed_rsa_key_pair", "box_encapsulation_key_xwing", "box_decapsulation_key_xwing"].all fun e => armAgrees AArch64.code (e := e)
 #guard !armAgrees AArch64.code (e := "aead_key") (room := fun _ => 16)
 /-- The drop of an AEAD key, whose first byte's low bit is clear for AES-GCM. -/
-def aeadDrop : String := "<rind::aead::Inner as core::ops::drop::Drop>::drop"
+def aeadDrop : String := dropName "rind::aead::Inner"
 -- tbz for tbnz, of bit 1, of w9, to one word past its target, and backwards.
-#guard !armSet "aead_key" [(1, 0x360002a8)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(1, 0x370802a8)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(1, 0x370002a9)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(1, 0x370002c8)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(1, 0x3707ffe8)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(1, 0x370002a8, 0x360002a8)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(1, 0x370002a8, 0x370802a8)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(1, 0x370002a8, 0x370002a9)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(1, 0x370002a8, 0x370002c8)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(1, 0x370002a8, 0x3707ffe8)] (fn := aeadDrop)
 -- b.ne for b.eq, cmp w8, #3, and the tag's next byte.
-#guard !armSet "aead_key" [(4, 0x54000241)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(3, 0x71000d1f)] (fn := aeadDrop)
-#guard !armSet "aead_key" [(2, 0x39478408)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(4, 0x54000240, 0x54000241)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(3, 0x7100091f, 0x71000d1f)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(2, 0x39478008, 0x39478408)] (fn := aeadDrop)
 -- The table's wipe and its `__rust_dealloc` each gone, and the two in the other order.
-#guard !armSet "aead_key" [(14, 0x910003fd)] (·.drop 1) (fn := aeadDrop)
-#guard !armSet "aead_key" [(18, 0x910003fd)] (fun rs => rs.take 1 ++ rs.drop 2) (fn := aeadDrop)
-#guard !armSet "aead_key" [] (fn := aeadDrop) fun rs =>
-  [AArch64.call 56 AArch64.deallocName, AArch64.call 72 AArch64.zeroName] ++ rs.drop 2
+#guard armRefuses "aead_key" [(14, 0x94000000, 0x910003fd)] [(AArch64.call 56 AArch64.zeroName, none)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [(18, 0x94000000, 0x910003fd)] [(AArch64.call 72 AArch64.deallocName, none)] (fn := aeadDrop)
+#guard armRefuses "aead_key" [] (fn := aeadDrop) [(AArch64.call 56 AArch64.zeroName, some (AArch64.call 56 AArch64.deallocName)),
+  (AArch64.call 72 AArch64.deallocName, some (AArch64.call 72 AArch64.zeroName))]
 -- ML-DSA's polynomials: a count shifted by 11, the pointer for it, and no test that it is not zero.
 def polysDrop : String := "<rind::mid::mldsa::Polys>::free"
-#guard armSet "ml_dsa_key_pair_44" [] (fn := polysDrop)
-#guard !armSet "ml_dsa_key_pair_44" [(7, 0xd375d2b4)] (fn := polysDrop)
-#guard !armSet "ml_dsa_key_pair_44" [(7, 0xd376d674)] (fn := polysDrop)
-#guard !armSet "ml_dsa_key_pair_44" [(11, 0x910003fd)] (fn := polysDrop)
+#guard armRefuses "ml_dsa_key_pair_44" [(7, 0xd376d6b4, 0xd375d2b4)] (fn := polysDrop)
+#guard armRefuses "ml_dsa_key_pair_44" [(7, 0xd376d6b4, 0xd376d674)] (fn := polysDrop)
+#guard armRefuses "ml_dsa_key_pair_44" [(11, 0xb4000115, 0x910003fd)] (fn := polysDrop)
 -- The box of an X-Wing key leaked where its pointer is set, and freed with its key's block still live.
-#guard !armSet "box_decapsulation_key_xwing" [(5, 0xb5000133)]
-#guard !armSet "box_decapsulation_key_xwing" [(7, 0x910003fd)] (·.drop 1)
+#guard armRefuses "box_decapsulation_key_xwing" [(5, 0xb4000133, 0xb5000133)]
+#guard armRefuses "box_decapsulation_key_xwing" [(7, 0x94000000, 0x910003fd)]
+  [(AArch64.call 28 "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::high::kem::XWing>>", none)]
 
 /-! ### x86_64 -/
 
@@ -271,11 +300,19 @@ def x86Agrees (code : List X86_64.Fun) (fuel : Nat := 2000) (e : String := "kem_
   (X86_64.entries.find? (·.glue == e)).any fun e => (X86_64.certified e).any fun (_, g) => (code.find? (·.name == e.symbol)).any fun f =>
     (explore (X86_64.step code (X86_64.shape e.glue g.size)) fuel { loc := .fn f 0 }).any (found g.paths)
 
+/-- `body` with `b` for every `a`, for each `(a, b)`. Where an `a` is not there it is all as it was, which
+agrees, so that a test fails once the code it breaks has changed. -/
+def x86Replace (ops : List (X86_64.Op × List X86_64.Op)) (body : List X86_64.Op) : List X86_64.Op :=
+  if ops.all (·.1 ∈ body) then body.flatMap fun op => ((ops.find? (·.1 = op)).map (·.2)).getD [op] else body
+
+#guard x86Replace [(.free, []), (.pop .rbx, [.pop .rbx, .free])] [.free, .pop .rbx, .ret] = [.pop .rbx, .free, .ret]
+#guard x86Replace [(.free, []), (.pop .rbx, [])] [.free, .ret] = [.free, .ret]
+
 /-- Every function's body but the ones that only tail-call, rewritten. -/
 def x86With (f : List X86_64.Op → List X86_64.Op) : List X86_64.Fun :=
   X86_64.code.map fun g => if g.body.length ≤ 2 then g else { g with body := f g.body }
 
-def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (·.map fun op => if op = a then b else op)
+def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (x86Replace [(a, [b])])
 
 #guard x86Agrees X86_64.code
 #guard !x86Agrees X86_64.code (fuel := 8)
@@ -288,7 +325,7 @@ def x86Swap (a b : X86_64.Op) : List X86_64.Fun := x86With (·.map fun op => if 
 #guard !x86Agrees (x86Swap (.jne (.sym X86_64.sse2)) (.je (.sym X86_64.sse2)))
 #guard !x86Agrees (x86Swap .not .test)
 -- `detect_once` called off the ABI's stack alignment.
-#guard !x86Agrees (x86With (·.filter fun op => op ≠ .push .rbx ∧ op ≠ .pop .rbx))
+#guard !x86Agrees (x86With (x86Replace [(.push .rbx, []), (.pop .rbx, [])]))
 -- The value's pointer lost across the call, and the caller's register left changed.
 #guard !x86Agrees (x86Swap (.mov .rdi .rbx) .test)
 #guard !x86Agrees (x86Swap (.pop .rbx) .free)
@@ -305,7 +342,7 @@ def x86Edit (e : String) (f : List X86_64.Op → List X86_64.Op)
 /-- The same with the instructions `a` replaced by `b`. -/
 def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op)
     (fn : String := ((X86_64.entries.find? (·.glue == e)).map (·.symbol)).getD "") : Bool :=
-  x86Edit e (fn := fn) fun body => body.flatMap fun op => if op = a then b else [op]
+  x86Edit e (fn := fn) (x86Replace [(a, b)])
 
 #guard ["aes_ctr", "ed25519", "slh_dsa_sha2_128f", "pbkdf2_secret", "quic_header_protection_key"].all fun e => x86Edit e id
 #guard !x86Agrees X86_64.code (e := "slh_dsa_sha2_128f") (fuel := 20)
@@ -321,13 +358,13 @@ def x86Set (e : String) (a : X86_64.Op) (b : List X86_64.Op)
 #guard !x86Set "slh_dsa_sha2_128f" (.callReg .r14) [.callReg .r15]
 #guard !x86Set "slh_dsa_sha2_128f" (.callReg .r14) []
 -- The value's address in `rcx` across the call, and lost.
-#guard !x86Edit "slh_dsa_sha2_128f" (·.map fun | .mov .rbx .rdi => .mov .rcx .rdi | .mov .rdi .rbx => .mov .rdi .rcx | op => op)
+#guard !x86Edit "slh_dsa_sha2_128f" (x86Replace [(.mov .rbx .rdi, [.mov .rcx .rdi]), (.mov .rdi .rbx, [.mov .rdi .rcx])])
 #guard !x86Set "slh_dsa_sha2_128f" (.mov .rdi .rbx) []
 -- `detect_once` called off the ABI's stack alignment, and with more stack than `Env.stack` allows.
-#guard !x86Edit "slh_dsa_sha2_128f" (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
-#guard !x86Edit "slh_dsa_sha2_128f" (·.flatMap fun | .push .rax => .replicate 19 (.push .rax) | .free => .replicate 19 .free | op => [op])
+#guard !x86Edit "slh_dsa_sha2_128f" (x86Replace [(.push .rax, []), (.free, [])])
+#guard !x86Edit "slh_dsa_sha2_128f" (x86Replace [(.push .rax, .replicate 19 (.push .rax)), (.free, .replicate 19 .free)])
 -- The caller's registers restored in the wrong order, and one not.
-#guard !x86Edit "slh_dsa_sha2_128f" (·.map fun | .pop .rbx => .pop .r14 | .pop .r14 => .pop .rbx | op => op)
+#guard !x86Edit "slh_dsa_sha2_128f" (x86Replace [(.pop .rbx, [.pop .r14]), (.pop .r14, [.pop .rbx])])
 #guard !x86Set "ed25519" (.pop .rbx) [.free]
 -- A return address popped as the caller's register, and a quadword left above one.
 #guard !x86Set "ed25519" (.pop .rbx) []
@@ -368,15 +405,16 @@ def x86First (a : X86_64.Op) (b : List X86_64.Op) : Bool :=
 -- After its `detect_once`, back past the first wipe.
 #guard !x86First (.jmp (.far 1)) [.jmp (.far 5)]
 -- Every AVX2 wipe but the first without a test of the feature word it loaded.
-#guard !x86Rsa fun body => body.take 16 ++ (body.drop 16).filter fun op => op ≠ .mask 0x1003d0 ∧ !(op matches .jne _)
+#guard !x86Rsa fun body => let (first, rest) := body.span (· ≠ .label 3)
+  first ++ x86Replace ((.mask 0x1003d0, []) :: [6, 10, 14, 18].map fun k : Nat => (.jne (.here k), [])) rest
 -- The first wipe a byte late, the last short, and the caller's `rbx` in `r12` on one arm.
 #guard !x86First (.lea .rdi .rbx 7264) [.lea .rdi .rbx 7265]
 #guard !x86First (.imm .rsi 2072) [.imm .rsi 2071]
 #guard !x86First (.pop .rbx) [.pop .r12]
 -- `detect_once` off the ABI's stack alignment two calls deep, and more stack than `Env.stack` allows.
-#guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name) (·.filter fun op => op ≠ .push .rax ∧ op ≠ .free)
+#guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name) (x86Replace [(.push .rax, []), (.free, [])])
 #guard !x86Edit "rsa_key_pair" (fn := X86_64.rsaGlue.name)
-  (·.flatMap fun | .push .rax => .replicate 19 (.push .rax) | .free => .replicate 19 .free | op => [op])
+  (x86Replace [(.push .rax, .replicate 19 (.push .rax)), (.free, .replicate 19 .free)])
 
 /-! ### x86_64 heap blocks -/
 
@@ -510,47 +548,51 @@ def armHpke (fn : String := "") (f : AArch64.Fun → AArch64.Fun := id) (d := 1)
   let sh := AArch64.hpkeKeyShape d e
   code.head?.any fun g => (explore (AArch64.step code { sh with tables := tables sh.tables } room) 4000 { fn := g }).any (found (hpkePaths aarch64 d e))
 
-/-- The same with the words at some places replaced. -/
-def armWords (words : List (Nat × Nat)) (f : AArch64.Fun) : AArch64.Fun := { f with words := words.foldl (fun ws (i, w) => ws.set i w) f.words }
+/-- Whether they no longer are once `fn` is patched, and there was one to patch. -/
+def armHpkeRefuses (fn : String) (words : List (Nat × Nat × Nat)) (relocs : List (Rind.AArch64.Reloc × Option Rind.AArch64.Reloc) := [])
+    (d := 1) : Bool :=
+  ((AArch64.hpkeCode.find? (·.name == fn)).bind (armPatch words relocs)).any fun g => !armHpke fn (fun _ => g) (d := d)
 
-def armOther (e : String) : String := ((AArch64.entries.find? (·.glue == e)).map (·.symbol)).getD ""
+/-- The `free` of a box that neither half's table below is for. -/
+def otherBox : String := "box_decapsulation_key_ml_kem768"
+#guard AArch64.hpkeCode.any (·.name = otherBox) ∧ X86_64.hpkeCode.any (·.name = otherBox)
 
 #guard armHpke ∧ armHpke (d := 0) (e := 0) ∧ armHpke (d := 4) (e := 2)
 #guard !armHpke (room := 112)
 -- Another box's `free` in a half's table, the two halves' the other way around, no table, and one 8 bytes on.
-#guard !armHpke (tables := (·.modify 0 fun (b, _) => (b, armOther "box_decapsulation_key_ml_kem768")))
+#guard !armHpke (tables := (·.modify 0 fun (b, _) => (b, otherBox)))
 #guard !armHpke (tables := fun | [(a, f), (b, g)] => [(a, g), (b, f)] | t => t)
 #guard !armHpke (tables := fun _ => [])
 #guard !armHpke (tables := (·.modify 0 fun (b, f) => (b.map (· + 8), f)))
 -- In the `free` of a half: the table's second word, the box 16 bytes on, br x8 and x0, blr x1, ret and ret x1.
 -- The key's own drop calls X-Wing's for every KEM, as LLVM merged them.
 def armFreeFn : String := private' "rind::high::kem::XWing"
-#guard armHpke armFreeFn (armWords [])
-#guard !armHpke armFreeFn (armWords [(1, 0xf9400501)])
-#guard !armHpke armFreeFn (armWords [(0, 0xf8410408)])
-#guard !armHpke armFreeFn (armWords [(2, 0xd61f0100)])
-#guard !armHpke armFreeFn (armWords [(2, 0xd61f0000)])
-#guard !armHpke armFreeFn (armWords [(2, 0xd63f0020)])
-#guard !armHpke armFreeFn (armWords [(2, 0xd65f03c0)])
-#guard !armHpke armFreeFn (armWords [(2, 0xd65f0020)])
+#guard armHpkeRefuses armFreeFn [(1, 0xf9400101, 0xf9400501)]
+#guard armHpkeRefuses armFreeFn [(0, 0xf8408408, 0xf8410408)]
+#guard armHpkeRefuses armFreeFn [(2, 0xd61f0020, 0xd61f0100)]
+#guard armHpkeRefuses armFreeFn [(2, 0xd61f0020, 0xd61f0000)]
+#guard armHpkeRefuses armFreeFn [(2, 0xd61f0020, 0xd63f0020)]
+#guard armHpkeRefuses armFreeFn [(2, 0xd61f0020, 0xd65f03c0)]
+#guard armHpkeRefuses armFreeFn [(2, 0xd61f0020, 0xd65f0020)]
 -- In the key's own drop: each tag's next byte and cbnz for cbz, a branch that skips the other tag, each box a byte
 -- or 8 off, and a wipe that is short.
-#guard AArch64.hpkeDrop.words.drop 3 = [0x39400008, 0xaa0003f3, 0x34000068, 0x91002260, 0x94000000, 0x39440268, 0x34000068, 0x91042260,
-  0x94000000, 0xaa1303e0, 0x52803601, 0xf9400bf3, 0xa8c27bfd, 0x14000000]
-#guard [(3, 0x39400408), (5, 0x35000068), (6, 0x91002660), (8, 0x39440668), (9, 0x35000068), (10, 0x91040260), (13, 0x528035e1)].all
-  fun w => !armHpke hpkePrivate (armWords [w])
-#guard !armHpke hpkePrivate (armWords [(5, 0x34000088)]) (d := 0)
+#guard [(3, 0x39400008, 0x39400408), (5, 0x34000068, 0x35000068), (6, 0x91002260, 0x91002660), (8, 0x39440268, 0x39440668),
+  (9, 0x34000068, 0x35000068), (10, 0x91042260, 0x91040260), (13, 0x52803601, 0x528035e1)].all fun w => armHpkeRefuses hpkePrivate [w]
+#guard armHpkeRefuses hpkePrivate [(5, 0x34000068, 0x34000088)] (d := 0)
 -- In the glue, which finds both tags wiped: the first half a byte on, b.le for b.gt, cbnz for cbz, and no call of the key's own drop.
 def armKey : String := "drop_hpke_private_key"
-#guard (AArch64.hpkeKeyDrop.words.drop 4).take 6 = [0x94000000, 0xaa1303e0, 0x38408408, 0x7100051f, 0x5400012c, 0x340002c8]
-#guard [(6, 0x38409408), (8, 0x5400012d), (9, 0x350002c8)].all fun w => !armHpke armKey (armWords [w])
-#guard !armHpke armKey fun f => { armWords [(4, 0xd503201f)] f with relocs := f.relocs.drop 1 }
+#guard [(6, 0x38408408, 0x38409408), (8, 0x5400012c, 0x5400012d), (9, 0x340002c8, 0x350002c8)].all fun w => armHpkeRefuses armKey [w]
+#guard armHpkeRefuses armKey [(4, 0x94000000, 0xd503201f)] [(AArch64.call 16 hpkePrivate, none)]
 
 /-- Whether a `rind::KeyPair`'s paths under a tag are the certificate's, in changed code. -/
 def armPair (t : Nat) (f : AArch64.Fun → AArch64.Fun := id) (room := 80) : Bool :=
   aarch64Enums.any fun e => (e.variants.find? fun v => v.lo ≤ t ∧ t ≤ v.hi).any fun v =>
     let g := f AArch64.keyPairDrop
     (explore (AArch64.step (g :: AArch64.code) (e.shape AArch64.table v t) room) 1000 { fn := g }).any (found (e.on t))
+
+/-- Whether they no longer are once its words are patched. -/
+def armPairRefuses (t : Nat) (words : List (Nat × Nat × Nat)) : Bool :=
+  (armPatch words [] AArch64.keyPairDrop).any fun g => !armPair t fun _ => g
 
 #guard (List.range 20).all (armPair ·)
 #guard !armPair 7 (room := 64)
@@ -560,15 +602,13 @@ def armPair (t : Nat) (f : AArch64.Fun → AArch64.Fun := id) (room := 80) : Boo
 #guard (List.range 19).all fun t => !armPair t fun f => { f with table := f.table.modify t (· + 1) }
 #guard !armPair 18 fun f => { f with table := f.table.take 18 }
 -- The switch: cmp w8, #16 and #19, b.ls, and b.hi past the last case.
-#guard (AArch64.keyPairDrop.words.drop 3).take 9 =
-  [0x39400008, 0x7100491f, 0x54000328, 0x90000009, 0x91000129, 0x1000008a, 0x3868692b, 0x8b0b094a, 0xd61f0140]
-#guard !armPair 17 (armWords [(4, 0x7100411f)])
-#guard !armPair 19 (armWords [(4, 0x71004d1f)])
-#guard !armPair 0 (armWords [(5, 0x54000329)])
-#guard !armPair 19 (armWords [(5, 0x54000348)])
+#guard armPairRefuses 17 [(4, 0x7100491f, 0x7100411f)]
+#guard armPairRefuses 19 [(4, 0x7100491f, 0x71004d1f)]
+#guard armPairRefuses 0 [(5, 0x54000328, 0x54000329)]
+#guard armPairRefuses 19 [(5, 0x54000328, 0x54000348)]
 -- adr x10, #20; ldrb w11, [x9, w8, uxtw] and w12; add of lsl #3 and of x9; br x9; and blr x10.
-#guard [(8, 0x100000aa), (9, 0x3868492b), (9, 0x3868692c), (10, 0x8b0b0d4a), (10, 0x8b0b092a), (11, 0xd61f0120), (11, 0xd63f0140)].all
-  fun w => !armPair 0 (armWords [w])
+#guard [(8, 0x1000008a, 0x100000aa), (9, 0x3868692b, 0x3868492b), (9, 0x3868692b, 0x3868692c), (10, 0x8b0b094a, 0x8b0b0d4a),
+  (10, 0x8b0b094a, 0x8b0b092a), (11, 0xd61f0140, 0xd61f0120), (11, 0xd61f0140, 0xd63f0140)].all fun w => armPairRefuses 0 [w]
 -- Another function's table, one of it past the first, and one not relocated.
 #guard !armPair 0 fun f => { f with relocs := f.relocs.map fun r => if r.sym = f.data then { r with sym := ".rodata.other" } else r }
 #guard !armPair 0 fun f => { f with relocs := f.relocs.map fun r => if r.sym = f.data then { r with addend := 1 } else r }
@@ -583,11 +623,11 @@ def x86Hpke (fn : String := "") (f : X86_64.Fun → X86_64.Fun := id) (d := 1) (
 
 /-- The same with every `a` replaced by `b`. -/
 def x86Ops (a : X86_64.Op) (b : List X86_64.Op) (f : X86_64.Fun) : X86_64.Fun :=
-  { f with body := f.body.flatMap fun op => if op = a then b else [op] }
+  { f with body := x86Replace [(a, b)] f.body }
 
 #guard x86Hpke ∧ x86Hpke (d := 0) (e := 0) ∧ x86Hpke (d := 4) (e := 2)
 -- Another box's `free` in a half's table, the two halves' the other way around, no table, and one 8 bytes on.
-#guard !x86Hpke (tables := (·.modify 0 fun (b, _) => (b, "box_decapsulation_key_ml_kem768")))
+#guard !x86Hpke (tables := (·.modify 0 fun (b, _) => (b, otherBox)))
 #guard !x86Hpke (tables := fun | [(a, f), (b, g)] => [(a, g), (b, f)] | t => t)
 #guard !x86Hpke (tables := fun _ => [])
 #guard !x86Hpke (tables := (·.modify 0 fun (b, f) => (b.map (· + 8), f)))
