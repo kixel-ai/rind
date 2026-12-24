@@ -556,29 +556,29 @@ def lists(**changes):
 
 # One entry blocks its own module and each copy admin/prove makes of it, under
 # the copy's names, and leaves the module's other definitions alone.
-points, key = "Rind.X86_64.P256Field:rind.x86_64.x962Coords", "Rind.X86_64.P256:rind.x86_64.p256PublicKey"
+points, key = "Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid", "Rind.X86_64.EcdsaPublicKey:rind.x86_64.hybridAgrees"
 for target in ("X86_64", "Aarch64", "Armv7"):
     ours = target.lower()
-    assert stated([f"Rind.{target}.P256Field:rind.{ours}.x962Coords"]) == [points], target
-    assert stated([f"Rind.{target}.P256Field:rind.{ours}.beBytes"]) == [], target
-    assert stated([f"Rind.{target}.P256Field:rind.{ours}.x962CoordsOf"]) == [], target
+    assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"]) == [points], target
+    assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Compress"]) == [], target
+    assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962HybridOf"]) == [], target
     # What Lean makes of a definition, and what a private name hides, count too.
-    assert stated([f"Rind.{target}.P256Field:rind.{ours}.x962Coords.match_1"]) == [points], target
-    assert stated([f"Rind.{target}.P256Field:_private.Rind.{target}.P256Field.0.rind.{ours}.x962Coords"]) == [points], target
+    assert stated([f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid.match_1"]) == [points], target
+    assert stated([f"Rind.{target}.P256Signature:_private.Rind.{target}.P256Signature.0.rind.{ours}.x962Hybrid"]) == [points], target
     assert stated(
-        [f"Rind.{target}.P256:rind.{ours}.p256PublicKey", f"rind.{ours}.x962Coords"],
-        [f"Rind.{target}.P256Field:rind.{ours}.x962Coords"],
+        [f"Rind.{target}.EcdsaPublicKey:rind.{ours}.hybridAgrees", f"rind.{ours}.x962Hybrid"],
+        [f"Rind.{target}.P256Signature:rind.{ours}.x962Hybrid"],
     ) == [key, points], target
 # A copy may take another file's name, be made of a copy, or both.
 assert stated(["Rind.Armv7.P384Field:rind.armv7.p384Coords"]) == ["Rind.X86_64.P384:rind.x86_64.p384Coords"]
 with lists(copies=lambda: (
     ("Rind.X86_64.*", "Rind.Portable"), ("Rind.X86_64.*", "Rind.Mcu"),
-    ("Rind.Portable.P256Field", "Rind.Mcu.P256Field"), ("Rind.Mcu.P256Field", "Rind.Armv7.Points"),
+    ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature"), ("Rind.Mcu.P256Signature", "Rind.Armv7.Points"),
 )):
-    assert lineages("Rind.Armv7.Points", {"proofs/Rind/X86_64/P256Field.lean"}) == [
-        ("Rind.X86_64.P256Field", "Rind.Portable.P256Field", "Rind.Mcu.P256Field", "Rind.Armv7.Points")]
-    for module in ("Rind.Portable.P256Field", "Rind.Mcu.P256Field", "Rind.Armv7.Points"):
-        assert stated([f"{module}:rind.{module.split('.')[1].lower()}.x962Coords"]) == [points], module
+    assert lineages("Rind.Armv7.Points", {"proofs/Rind/X86_64/P256Signature.lean"}) == [
+        ("Rind.X86_64.P256Signature", "Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Armv7.Points")]
+    for module in ("Rind.Portable.P256Signature", "Rind.Mcu.P256Signature", "Rind.Armv7.Points"):
+        assert stated([f"{module}:rind.{module.split('.')[1].lower()}.x962Hybrid"]) == [points], module
 # A committed module is its own, whatever the map says of its target.
 assert lineages("Rind.Aarch64.FunsExternal", lean_foundations.committed()) == [("Rind.Aarch64.FunsExternal",)]
 for name, chain, expected in [
@@ -608,13 +608,13 @@ def without(key):
     return [d for d in complete if d != key]
 
 
-signature_copy = [f"Rind.Aarch64.P256Signature:rind.aarch64.{name}" for name in ("x962Compress", "x962Hybrid", "sha256E", "digestE")]
+signature_copy = [f"Rind.Aarch64.P256Signature:rind.aarch64.{name}" for name in ("x962Hybrid", "digestE")]
 complete = [key if ":" in key else f"{key}:rind.any" for _, key in inventory()]
 complete += [*signature_copy, "Rind.Armv7.P384Field:rind.armv7.p384Coords", "Rind.Armv7.P384:rind.armv7.P384.other"]
 summarized(complete)
 # A rename that no rule describes.
-refused(lambda: summarized([*without(signature_copy[0]), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Compress"]),
-        "Rind.Aarch64.P256Signature does not declare rind.aarch64.x962Compress, for Rind.X86_64.P256Signature:rind.x86_64.x962Compress")
+refused(lambda: summarized([*without(signature_copy[0]), "Rind.Aarch64.P256Signature:rind.aarch64.sec1Hybrid"]),
+        "Rind.Aarch64.P256Signature does not declare rind.aarch64.x962Hybrid, for Rind.X86_64.P256Signature:rind.x86_64.x962Hybrid")
 refused(lambda: summarized([*without("Rind.Armv7.P384Field:rind.armv7.p384Coords"), "Rind.Armv7.P384Field:rind.armv7.coords"]),
         "Rind.Armv7.P384Field does not declare rind.armv7.p384Coords")
 # A section recorded as left out that is not.
@@ -622,7 +622,7 @@ refused(lambda: summarized([*complete, "Rind.Armv7.P384:rind.armv7.p384Coords"])
 with lists(OMITTED_FROM_COPIES={}):
     refused(lambda: summarized(complete), "Rind.Armv7.P384 does not declare rind.armv7.p384Coords")
 # A stale entry of each list, which would cover whatever later takes its name.
-for key in (points, "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
+for key in ("Rind.X86_64.P384Decompress:rind.x86_64.P384Decompress.decompress", "Rind.X86_64.RsaKey:rind.x86_64.KeyOk", "Rind.Argon2.FunsExternal:rind.argon2.low.argon2Xor"):
     refused(lambda: summarized(without(key)), f"no module declares {key}")
 
 # Loading a key keeps what decodes it: neither a loader nor a policy it applies
@@ -682,15 +682,15 @@ xor, count = (f"Rind.Argon2.FunsExternal:rind.argon2.low.{name}" for name in ("a
 rows = [(["Rind", "Api"], ["claim"], "theorem", [["xor"], ["points"]], [])]
 rows += [(module.split("."), alias.split("."), "definition", [], uses) for module, alias, uses in [
     ("Rind.Api", "xor", [xor.partition(":")[2].split("."), count.partition(":")[2].split(".")]),
-    ("Rind.Api", "points", [["rind", "aarch64", "x962Coords"]]),
-    ("Rind.Aarch64.P256Field", "rind.aarch64.x962Coords", []),
+    ("Rind.Api", "points", [["rind", "aarch64", "x962Hybrid"]]),
+    ("Rind.Aarch64.P256Signature", "rind.aarch64.x962Hybrid", []),
     *((*key.split(":"), []) for key in (xor, count)),
 ]]
-listed = Graph(rows, {("Rind", "Api"), ("Rind", "Aarch64", "P256Field"), ("Rind", "Argon2", "FunsExternal")}, set())
+listed = Graph(rows, {("Rind", "Api"), ("Rind", "Aarch64", "P256Signature"), ("Rind", "Argon2", "FunsExternal")}, set())
 assert sorted(listed.paths(("claim",))) == listed.classify([("claim",)])[0][("claim",)] == [xor, count, points]
 assert listed.paths(("claim",))[points] == {
-    "declaration": "Rind.Aarch64.P256Field.rind.aarch64.x962Coords",
-    "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Field.rind.aarch64.x962Coords"],
+    "declaration": "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid",
+    "path": ["Rind.Api.claim", "Rind.Api.points", "Rind.Aarch64.P256Signature.rind.aarch64.x962Hybrid"],
 }
 assert stated([xor]) == [xor] and stated(["Rind.Argon2.FunsExternal:rind.argon2.low.argon2G"]) == []
 
