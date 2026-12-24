@@ -88,8 +88,10 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 1. The statements of the calling rules not yet over release words reach them. A
    theorem drops them only when every rule it rests on has moved. Left to move:
    `aesgcmshort`, `vpaes` and `chacha20poly1305`, which need register results or
-   callees, and the `vg*` rules other than `vgrsa`. They wait for the choice of an Arm
-   model (https://github.com/kixel-ai/rind/issues/2689).
+   callees, and the `vg*` rules other than `vgrsa`. `ArmPilot` stays the model under
+   them, and https://github.com/kixel-ai/rind/issues/2689 is to prove it equal to
+   Arm's specification. `compare`, `mldsa` and `mixadd` are to leave it for
+   s2n-bignum's HOL Light model instead.
 2. A `bv_decide` certificate's axiom names the formula it refutes, which
    `admin/lean_dependencies.py` counts as stated
    (https://github.com/kixel-ai/rind/pull/2494). Restating a rule cannot remove
