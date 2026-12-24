@@ -181,8 +181,8 @@
   `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1, SHA-256, and
   SHA-512 generated axioms and, for `verify`, the constant-time compares'.
   HKDF's generated `Rind/Armv7/Hkdf.lean` composes extract and expand over
-  them, without the AEAD keys and HPKE schedule that x86_64's translation
-  also takes from HKDF.
+  them. `Rind/Armv7/HkdfAead.lean` and `Rind/Armv7/Hpke.lean`, copied from
+  x86_64, add the AEAD keys and HPKE's schedule.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
