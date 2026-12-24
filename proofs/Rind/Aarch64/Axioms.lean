@@ -2124,7 +2124,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.mlkem_keys_panic_free using witness.hpke.mlkemKeys
 /-- info: 'rind.aarch64.constructors.mlkem_keys_panic_free' depends on axioms: [propext,
@@ -2155,6 +2156,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  ∃ o, low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.xwing_keys_panic_free using witness.hpke.xwingKeys
@@ -2210,7 +2212,8 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.mlkem_decap_panic_free using witness.hpke.mlkem_decap_panic_free
 #bv_axioms constructors.mlkem_decap_panic_free compress_aligned_spec ct_compare_bytes_spec_generated
@@ -2230,6 +2233,7 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  low.aarch64.curve25519_ifma.Curve25519Ifma.check =
    Aeneas.Std.Result.ok
      none]; additional axioms: [rind.aarch64.curve25519_x25519base_spec_generated,
