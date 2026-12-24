@@ -7,10 +7,9 @@ name: fuzz
 # own. A crash, timeout, or out-of-memory fails the run, which alert.yml
 # reports, and the input that caused it is uploaded as an artifact.
 
-# Weekly, at its own hour: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
 on:
-  schedule:
-    - cron: "23 2 * * 6"
+  workflow_call:
   # A dispatch fuzzes every target, unless `targets` names some, such as
   # `-f targets='keys verify'`: then the run builds all of them but fuzzes and
   # replays only those.
@@ -24,7 +23,7 @@ on:
 # A dispatch naming targets has a group of its own, so it never cancels the
 # full run.
 concurrency:
-  group: fuzz-${{ github.ref }}-${{ inputs.targets }}
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}-${{ inputs.targets }}
   cancel-in-progress: true
 
 permissions:

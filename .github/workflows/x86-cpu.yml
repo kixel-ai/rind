@@ -1,16 +1,15 @@
 name: x86-cpu
 
-# Weekly, at its own hour: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
 on:
-  schedule:
-    - cron: "23 8 * * 0"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: x86-cpu-${{ github.ref }}
+  group: x86-cpu-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:

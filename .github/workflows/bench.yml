@@ -1,9 +1,8 @@
 name: bench
 
-# Weekly, at its own hour: see TESTING.md, "Scheduled workflows".
+# weekly.yml calls it: see TESTING.md, "Scheduled workflows".
 on:
-  schedule:
-    - cron: "23 12 * * 6"
+  workflow_call:
   # A dispatch measures every bench target, unless `benches` names some, such
   # as `-f benches='aes_gcm sha2'`: then each row times only those of them it
   # times at all, and a row left with none skips. Kixel Quest's bisect steps
@@ -25,7 +24,7 @@ permissions:
 # A newer run on a ref replaces an older one, except a bisect step's: each
 # counts its own commit, so none may cancel another or the weekly run.
 concurrency:
-  group: bench-${{ github.ref }}-${{ inputs.benchmarks != '' && github.run_id || 'timed' }}
+  group: bench-${{ github.workflow }}-${{ github.ref }}-${{ inputs.benchmarks != '' && github.run_id || 'timed' }}
   cancel-in-progress: true
 
 env:

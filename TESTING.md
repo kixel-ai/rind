@@ -1375,42 +1375,68 @@ SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
 
 ## Scheduled workflows
 
-The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
-and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, `nanoda`, `spec-fuzz`, and the
-ESP32-S3 Poly1305 check on Sunday (UTC),
-each hours from the others, as their `cron:` lines set, so no two fill the
+`nightly.yml` runs the suites that gate a release on `main`'s head once a day,
+around 5am Pacific (13:17 UTC), through Kixel Quest's
+[nightly batch](https://github.com/kixel-ai/quest/blob/main/docs/github-actions.md#nightly-batches):
+`build`, `check`, `kani`, `lints`, `regenerate`, `sanitizers`, and `prove` in
+`mode: push`. `coverage` runs beside them but gates nothing. The batch skips a
+suite that already has a verdict at that head, so an unmoved `main` reruns
+nothing, and it records each verdict in the name of a `checkpoint` job. Once
+every gating suite is green at the head, Quest opens or refreshes one Promotion
+PR, `quest-sync/main-to-stable`, which moves `stable` to that commit and lists
+each crate's next version (`sh/release-preview.sh`). Only the maintainer merges
+it. A red suite leaves it as it was.
+
+`weekly.yml` runs the suites that take too long for every day: `fuzz`,
+`ctgrind` and `bench` on Saturday, and `miri`, `timing`, `x86-cpu`, the
+ESP32-S3 Poly1305 check, `spec-fuzz` and the full `prove` (18:00 UTC) on Sunday
+(UTC). Each has its own cron, hours from the others, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
-GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
-Its six-hour portable jobs can overlap `bench`, which starts five hours later.
-The full `prove` suite runs every Sunday at 18:00 UTC, and its `lean` job alone
-every night at 08:23.
-`build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily, each at an hour
-no other workflow's `cron:` takes, with `build` three hours before the nightly `lean`, since both use
-`public-async`. On `kixel-ai/rind`'s `main`, the Nix-backed
-x86_64 Linux jobs in `prove`, `Check`, `miri`, `x86-cpu`,
-`build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
-`public-async` runners with Nix preinstalled, except `prove`'s `bytes`, `keys`
-and HOL Light jobs, which need no x86 CPU and use azure-arm's
-`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). Branch and fork dispatches use GitHub-hosted
-runners, as do the ARM jobs, `prove`'s selector, and all of `coverage` and `lints`
-([why](#coverage-and-lints-back-on-hosted-runners)). Every day on main, `Check` runs
-`quest test --tier nightly --all`. It selects every task through the nightly
-tier, including `rs-extended`, and reuses matching public passes. Kani runs in its own scheduled workflow because its uncached model checking can take about half an hour. This covers
-tasks the diff-scoped gates omit. To rerun them all locally without reusing
-passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
-protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
-checking the bytes, plus the HOL Light proofs and cosimulation that main has
-not passed on the same inputs. Each of those jobs runs for one push at a time,
-and a newer push replaces the one waiting, unless that one lands a release PR. It checks the Lean proofs every night, on manual
-dispatches, and on a push that lands a release PR
-([Strict Lean](#strict-lean)). A release waits for that push's run, or
-another of the whole suite on its inputs, to pass with its `lean` job. Sunday's
-run and dispatches always run strict `admin/prove lean`, including
-fresh kernel replay and the compiled axiom audit; a night or a release push
-skips it when the same inputs already passed. Each runs on demand with
-`gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
-bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
-and each CPU-tier row then times only those of them it covers.
+GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue. Its
+six-hour portable jobs can overlap `bench`, which starts five hours later.
+`nanoda` (Sunday), `nix-cache` and OpenSSF `Scorecard` (Monday, and whenever
+branch protection changes) keep workflows and crons of their own.
+
+Each suite is a workflow that these two call, and that runs on demand with
+`gh workflow run <name> --ref <branch>`. `gh workflow run nightly.yml -f
+suite=<name>`, or `weekly.yml`, runs one as the schedule calls it. Neither
+dispatch records a verdict or promotes anything. A scheduled suite's artifacts
+belong to its caller's run, whose jobs are named `<suite> / <job>`.
+
+On `kixel-ai/rind`'s `main`, the Nix-backed x86_64 Linux jobs in `prove`,
+`check`, `miri`, `x86-cpu`, `build` (wasm, qemu and portable) and `fuzz` (SDE
+replay) use the `public-async` runners with Nix preinstalled, except `prove`'s
+`bytes`, `keys` and HOL Light jobs, which need no x86 CPU and use azure-arm's
+`public-async-arm64` runners ([measured](#proofs-on-public-async-arm64)). The
+nightly batch starts all of its suites at once, so these queue behind each
+other. Branch and fork dispatches use GitHub-hosted runners, as do the ARM jobs,
+`prove`'s selector, and all of `coverage` and `lints`
+([why](#coverage-and-lints-back-on-hosted-runners)).
+
+`check` runs `quest test --tier nightly --all`. It selects every task through
+the nightly tier, including `rs-extended`, and reuses matching public passes,
+which covers tasks the diff-scoped gates omit. To rerun them all locally without
+reusing passes, run `just ci --all`. Kani is a suite of its own because its
+uncached model checking can take about half an hour.
+
+How far `prove` trusts what `main` already passed is its caller's `mode`. The
+nightly `push` mode checks the bytes, and the HOL Light proofs, cosimulation and
+Lean proofs that `main` has not passed on the same inputs. Lean replays only the
+modules that changed or import, even indirectly, one that did
+([Strict Lean](#strict-lean)). The weekly `full`
+mode and dispatches run everything, always with strict `admin/prove lean`,
+including fresh kernel replay and the compiled axiom audit. `strict`, for a
+release candidate, also runs everything but skips a check that passed on `main`
+with the same inputs. `prove` also runs in `push` mode on each push to `main`
+that reaches it, but without Lean unless the push lands a release PR
+([Strict Lean](#strict-lean)). Each of those jobs runs for one push at a time,
+and a newer push replaces the one waiting, unless that one lands a release PR. A
+release waits for that push's run, or a dispatch on its inputs, to pass with its
+`lean` job.
+
+A dispatched `bench` measures every bench target unless
+`-f benches='aes_gcm sha2'` names the ones to measure, and each CPU-tier row
+then times only those of them it covers.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
 `swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
@@ -1464,7 +1490,9 @@ release takes any passing run there. A dispatched `fuzz` fuzzes and replays
 every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
 reports failed runs to T3 (`kixel.quest`) when `ALERT_TOKEN` is set and falls
 back to Discord if the token is unset or delivery fails. Timeouts also
-trigger alerts, even when GitHub marks the run cancelled.
+trigger alerts, even when GitHub marks the run cancelled. A nightly or weekly
+run alerts once per failed suite, and not at all when a batch with nothing to do
+cancels itself.
 
 ### Hosted baseline for the second public-async rollout
 
@@ -1739,7 +1767,7 @@ and moved scheduled Lean from daily to weekly on Sunday (`0 18 * * 0`) while
 capping local proof memory, workers, and per-user cross-checkout Lean concurrency so
 runaway local proofs cannot starve sibling builds on shared hosts.
 [Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
-would remove most of each miss.
+were to remove most of each miss.
 
 On 2026-12-22 the maintainer brought daily Lean back, since PRs now recheck
 only what they affect. The queue came from the pushes, which still run no
@@ -1757,6 +1785,16 @@ Three `--changed` runs on `azure-arm` that week took 63, 65 and 72 minutes for
 uncached modules and 65 with 1,859, which counted imports the diff did not
 affect. Those no longer replay.
 
+Since 2026-12-23 the daily check runs in the nightly batch, whose other suites share
+the two runners, and reuses `main`'s verdict for each module. A module's verdict
+is keyed on `admin/kernel-replay.lean`, the toolchain, and the compiled files of
+the module and of all it imports, directly or not, so two PRs that passed alone
+but break each other still miss. A hit skips only the kernel replay: every night
+that misses the whole key still builds every proof, audits every module's axioms
+and compiled files, checks every LRAT certificate, and compares every verdict
+with `benchmarks/lean-proofs.json`. Sunday's `full` run reads no verdict and
+replays every module.
+
 From the slot restart to 12:28, while E and F overlapped,
 `ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB
 MemoryHigh, with a 45.6 GiB zram swap peak. Full memory stall totalled 45 s,
@@ -1769,7 +1807,7 @@ waited 1–32 s and ran 19–288 s. During Lean work, 4 builds at 06:23, 06:48,
 07:09 and 10:28 waited 1 s each and ran 90–138 s. Both stay within the
 canary's 1–52 s waits.
 
-A release can reuse the weekly `prove` run's Lean verdict. B saved
+A release can reuse a scheduled run's Lean verdict. B saved
 `lean-2cf4458c…` on main, and A's lookup computed that same key on the same
 commit, so a push and a nightly agree on a key. A release PR changes only
 crate versions and changelogs, which the key leaves out: it takes only curve25519-dalek's

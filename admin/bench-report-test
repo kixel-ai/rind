@@ -980,7 +980,12 @@ class Verified(unittest.TestCase):
             summary.write_text(summary_text(inputs, reasons))
             with mock.patch("lean_dependencies.SUMMARY", summary):
                 write_summary(replay / "dependencies", set(reasons), inputs, reasons, strict_inputs=False)
-            self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
+                self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
+                # A verdict that differs fails, and still leaves the right ones to upload.
+                changed = {"rind.ok": evidence("Unaudited")}
+                with self.assertRaisesRegex(SystemExit, "differs from replay"):
+                    write_summary(replay / "dependencies", set(changed), inputs, changed, strict_inputs=False)
+                self.assertEqual((replay / summary.name).read_text(), summary_text(inputs, changed))
 
     @UNREPLAYED
     def test_refresh_lean(self):
@@ -993,22 +998,32 @@ class Verified(unittest.TestCase):
             target = root / "lean-proofs.json"
             run = dict(status="completed", head_sha="a" * 40, head_branch="main", head_repository={"full_name": br.REPO},
                        event="schedule", path=".github/workflows/prove.yml", conclusion="success")
+            nightly = dict(run, path=".github/workflows/nightly.yml")
             runs = {1: run, 2: dict(run, conclusion="failure"), 3: dict(run, head_branch="topic"),
                     4: dict(run, head_repository={"full_name": "fork/rind"}),
-                    5: dict(run, event="pull_request"), 6: dict(run, path=".github/workflows/other.yml")}
+                    5: dict(run, event="pull_request"), 6: dict(run, path=".github/workflows/other.yml"),
+                    8: nightly, 9: dict(nightly, path=".github/workflows/weekly.yml")}
+            # Each run's jobs as (name, conclusion, attempt): run 8's proofs
+            # failed, and run 9 ran another suite.
+            jobs = {8: [("prove / keys", "success", 1), ("prove / lean", "failure", 1)], 9: [("fuzz / x", "success", 1)]}
+            chosen = 1
             artifacts = [dict(name="lean-proofs", workflow_run={"id": n, "head_sha": "a" * 40}, expired=n == 7)
-                         for n in range(1, 8)]
+                         for n in range(1, 10)]
 
             def gh(cmd):
                 if cmd[0] == "git":
                     return ""
                 if cmd[:2] == ["gh", "api"]:
                     if "--paginate" in cmd:
+                        if cmd[-1].endswith("/jobs?filter=all&per_page=100"):
+                            listed = [dict(name=n, conclusion=c, run_attempt=a) for n, c, a in jobs[int(cmd[-1].split("/")[-2])]]
+                            return json.dumps([{"jobs": listed[1:]}, {"jobs": listed[:1]}])
                         self.assertIn("repos/kixel-ai/rind/actions/artifacts?name=lean-proofs&per_page=100", cmd)
                         return json.dumps([{"artifacts": artifacts[1:]}, {"artifacts": artifacts[:1]}])
                     number = int(cmd[-1].rsplit("/", 1)[1])
                     return json.dumps({"id": number, **runs[number]})
-                self.assertEqual(cmd[:8], ["gh", "run", "download", "1", "--repo", br.REPO, "--name", "lean-proofs"])
+                self.assertEqual(cmd[:8], ["gh", "run", "download", str(chosen), "--repo", br.REPO,
+                                           "--name", "lean-proofs"])
                 if problem == "download":
                     raise subprocess.CalledProcessError(1, cmd, stderr="download failed")
                 if problem != "missing":
@@ -1051,6 +1066,13 @@ class Verified(unittest.TestCase):
                         with self.assertRaisesRegex(SystemExit, "does not match|no .*lean-proofs artifact"):
                             br.refresh_lean(None)
                         self.assertEqual(target.read_text(), "original")
+                # The proofs passed when rerun, though the batch's coverage failed.
+                chosen = 8
+                jobs[8] += [("prove / lean", "success", 2), ("prove / vg", "skipped", 1), ("coverage / native", "failure", 1)]
+                with mock.patch.dict(nightly, conclusion="failure"):
+                    br.refresh_lean(None)
+                self.assertEqual(json.loads(target.read_text()), body)
+                target.write_text("original")
                 artifacts.clear()
                 with self.assertRaisesRegex(SystemExit, "no .*lean-proofs artifact"):
                     br.refresh_lean(None)
@@ -1682,8 +1704,9 @@ class Gaps(unittest.TestCase):
     def test_scheduled_history_skips_missing_tier_and_cancelled_runs(self):
         def gh(cmd):
             if cmd[1:3] == ["run", "list"]:
-                return json.dumps([{"databaseId": i, "conclusion": "cancelled" if i == 3 else "failure"}
-                                   for i in (5, 4, 3, 2, 1)])
+                # bench.yml's own schedules came before weekly.yml's.
+                listed = {"weekly.yml": (5, 4, 3, 2), "bench.yml": (1,)}[cmd[cmd.index("--workflow") + 1]]
+                return json.dumps([{"databaseId": i, "conclusion": "cancelled" if i == 3 else "failure"} for i in listed])
             if cmd[1] == "api":
                 run = int(cmd[2].split("/")[-2])
                 self.assertIn(run, (1, 2))
