@@ -295,7 +295,8 @@
   `Rind/Aarch64/Sha1Binding.lean` and their words and preconditions in
   `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
-  padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
+  padding, over the compression's Lean proof in
+  `Rind/X86_64/Sha256ShaextAsm.lean` and `Rind/X86_64/Sha256ShaextBridge.lean`; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
   spec, with its equivalence proof in `Rind/S2nSha256.lean`;
   `Rind/HolSha1.lean`, the same of rind's HOL Light SHA-1 spec,
   `sha1_spec.ml`, which armv7's SHA-1 proofs state;

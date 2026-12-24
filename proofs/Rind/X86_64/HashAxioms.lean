@@ -16,8 +16,9 @@ open rind.x86_64
 
 /-!
 The axioms the SHA-1, SHA-256, HMAC, and digest API theorems rest on, beyond
-Lean's own. The generated axioms for SHA extensions and AVX2 come
-from rind's HOL Light proofs. The scalar, SSSE3 and AVX SHA-256 axioms
+Lean's own. The generated axioms for the SHA extensions' finish and AVX2 come
+from rind's HOL Light proofs, and the SHA extensions' compression rests on its calling rule
+alone, over `Sha256ShaextAsm`. The scalar, SSSE3 and AVX SHA-256 axioms
 come from `Sha2Proof`. `admin/apple-bytes` checks the Apple copies. `Axioms` pins the theorems over every HMAC
 algorithm, which rest on SHA-512's. A change here is a change to the trust base.
 -/

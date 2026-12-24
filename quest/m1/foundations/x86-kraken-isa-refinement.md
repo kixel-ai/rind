@@ -148,6 +148,10 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 - The encoding check links the calls too, with the callees at their own symbols, and compares every callee's text and return at the address `ld` gave it. It fails when a call's addend is off by one, when a call goes to another core, when a callee is unbound, has a changed byte or lacks its return, and when a table operand is off by a row.
 - Coverage by form is unchanged at 891,992 of 984,713 instructions through 24,341 encodings, and so are the check's 174,362 parser rows.
 
+**Slice 26**
+
+- The SHA extensions' SHA-256 compression, `sha256_compress_blocks_shaext`, is bound to its linked text with a `Grounded` and an `Oblivious` proof, so all 24 routines whose every form Kraken has are, 4,989 instructions. Its wrapper's contract now comes from that Lean proof through a generated `CallDesc`, which retired its HOL Light axiom. The one axiom added is that call's rule, `sysv_x86_64_call.sha256shaext`.
+
 **Remains**
 
 - No routine in `proven` or `provenBlocks` is covered and unbound. Of the rest, one missing instruction each blocks seven: ENDBR64 the four P-256 and P-384 mixed additions (`p256_montjmixadd`, `p384_montjmixadd` and their `_alt`s) and `sha3_keccak_f1600`, 10,974 instructions together, MOVHLPS `vpaes_schedule_192_smear` and VPERMD `rsaz_1024_scatter5_avx2`. PSLLDQ blocks `vpaes_schedule_low_round` and `vpaes_schedule_round`, and the legacy MOVQ `bn_post4x_internal` and `bn_mul4x_mont`. Kraken's `main` has none of these as of 2026-12-23, so ground them against upstream `s2n-bignum`'s `x86.ml` where it has them, ENDBR64 first, or move the pin once Kraken does. Each new routine with a shift by CL needs a constant-time proof over `observed`. Of VG's own 44 routines Kraken covers `vg_chacha20_init` and `vg_mlkem768_check_ek`, whose proofs run over VG's model and first need carrying to RindIsa.

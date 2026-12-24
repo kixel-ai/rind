@@ -18,8 +18,11 @@ covers a SHA-1 block function rind runs on x86_64, or SHA-256's there without th
 SHA extensions or AVX2, so there each states that every such routine computes
 FIPS 180-4's block function, x86_64's SHA extensions' routine for SHA-1's
 padded last blocks pads as FIPS 180-4 does, and that rind's checks pass.
-`Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec`
-and `finish_padded_spec` from the generated SHA-extension axioms and proves that
+`Rind/X86_64/Sha256Shaext.lean` derives `sha256_compress_blocks_shaext_spec` from
+`Rind/X86_64/Sha256ShaextAsm.lean`'s proof of that routine, which
+`Rind/X86_64/Kraken/Sha2.lean` carries to Kraken and `Sha256ShaextBridge.lean` to
+the Rust call through the generated `sysv_x86_64_call.sha256shaext` rule. It
+derives `finish_padded_spec` from the finish's generated axiom and proves that
 the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
 `Rind/X86_64/ShaBlocks.lean` derives `sha256_compress_blocks_avx2_spec`
 from the generated axiom for OpenSSL's AVX2 routine.
