@@ -315,6 +315,25 @@ theorem _root_.rind.abi.Sound.sailBlockUsize {d : CallDesc Unit} {rust : Aeneas.
     rw [← rel.gpr, index]
     exact out
 
+/-- What a proof about the machine itself keeps of an AAPCS64 function. -/
+theorem Frame.of_preserves {x : Machine}
+    (keeps : Preserves (fun p => InRegions ((d.model named).owned (s.cpu.x ·.index) s.cpu.sp) p 1) s.cpu x)
+    (clobbers : d.clobbers = volatile) (vectors : d.vectors = volatileV) : Frame d s.cpu x where
+  x r hr := by
+    refine keeps.gpr r ?_ (by omega)
+    rw [clobbers] at hr
+    revert hr
+    decide +revert
+  v r hr := absurd (by rw [vectors]; exact List.mem_finRange r) hr
+  low r hr le := keeps.vector r le hr
+  sp := keeps.sp
+  dit := keeps.dit
+  mem p hp := by
+    refine keeps.mem p (decide_eq_false fun ⟨r, hr, has⟩ => ?_)
+    replace hr : r ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ hr
+    obtain ⟨r, mem, rfl⟩ := List.mem_map.mp hr
+    exact hp r mem has
+
 /-- As `Sound.sail`, for a proof that reads the machine itself. -/
 theorem _root_.rind.abi.Sound.words (sound : Sound (d.call rust code link)) {c : Object} (words : object code.body = c)
     (named : d.Named := by rfl) (fn : code.inline = false := by rfl) (clobbers : d.clobbers = volatile := by rfl)
@@ -324,22 +343,10 @@ theorem _root_.rind.abi.Sound.words (sound : Sound (d.call rust code link)) {c :
   rw [words] at loaded
   obtain ⟨-, u, ⟨-, ⟨pcs, path⟩, link⟩, keeps, out⟩ :=
     h ⟨s.image.model, s.cpu⟩ ⟨loaded, (entry.model (named := named)).toHeld⟩
-  refine ⟨pcs, ⟨s.image, u.cpu⟩, ⟨.of_model path, ?_⟩, ⟨?_, ?_, ?_, keeps.sp, keeps.dit, fun p hp => ?_⟩,
-    fun r hr => out r ?_⟩
+  refine ⟨pcs, ⟨s.image, u.cpu⟩, ⟨.of_model path, ?_⟩, .of_preserves keeps clobbers vectors, fun r hr => out r ?_⟩
   · change u.cpu.pc = code.exit s.cpu
     rw [Code.exit, fn]
     exact link
-  · intro r hr
-    refine keeps.gpr r ?_ (by omega)
-    rw [clobbers] at hr
-    revert hr
-    decide +revert
-  · exact fun r hr => absurd (by rw [vectors]; exact List.mem_finRange r) hr
-  · exact fun r hr le => keeps.vector r le hr
-  · refine keeps.mem p (decide_eq_false fun ⟨r, hr, has⟩ => ?_)
-    replace hr : r ∈ (d.owned s.cpu).map Buffer.region := owned_region (named := named) ▸ hr
-    obtain ⟨r, mem, rfl⟩ := List.mem_map.mp hr
-    exact hp r mem has
   · exact Eq.trans hr ((contents_region _ _).symm.trans (congrArg _ (outputs_region (named := named)).symm))
 
 /-! ## Constant time -/
