@@ -6827,6 +6827,19 @@ if translates Armv7; then
     fi
 fi
 
+# Only x86_64's calls into SHA-512's assembly need each slice to be shorter than
+# 2^63 bytes, as every Rust slice is (`Rind.X86_64.Kraken.Call` says why), so
+# every other target's copy leaves the bound out.
+while read -r copy; do
+    sed -i -e '/^ *\/- bound -\/ [^/]* \/- end -\/$/d; s|/- bound -/ [^/]* /- end -/ ||g; /^ *-- BEGIN bound$/,/^ *-- END bound$/d
+        s/^\( *\)-- unbound: /\1/
+        s/\<msg\.length < 2 ^ 63/msg.length + 64 < 2 ^ 64/; s/for messages under 2⁶³ bytes/for messages under 2⁶⁴ - 64 bytes/' "$copy"
+done < <(grep -rlE -e '/- bound -/|^ *-- BEGIN bound$|msg\.length < 2 \^ 63' proofs/Rind/{Aarch64,Armv7,Portable,Mcu})
+if grep -rnE -e '/- bound -/|-- (BEGIN|END) bound|-- unbound: ' proofs/Rind/{Aarch64,Armv7,Portable,Mcu} >&2; then
+    echo "admin/prove: a copy still holds x86_64's bound on a slice" >&2
+    exit 1
+fi
+
 # The elements of the HOL Light list `$2` that `$1` defines, as Lean writes
 # them: `-- &1600` is -1600 and `&630` is 630.
 hol_list() {

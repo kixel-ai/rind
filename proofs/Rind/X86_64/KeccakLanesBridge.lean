@@ -222,7 +222,7 @@ theorem permute_rows (a : Std.Array (Std.Array U64 4#usize) 25#usize) (k : Std.A
   simp only [keccakPermute.other, Prod.mk.injEq] at rest
   refine ⟨t, u, run, ⟨fun r hr => post.gpr r ?_, nofun, fun _ => Prod.ext rest.1 rest.2.1, fun _ => rest.2.2.2.2.2,
     rest.2.2.1, ?_⟩, fun r hr i hi => ?_⟩
-  · change r ∉ [Reg.r11, .rax, .rdi, .rdx, .rsi] at hr
+  · change r ∉ [X86_64.Reg.r11, .rax, .rdi, .rdx, .rsi] at hr
     simp only [List.mem_cons, not_or] at hr ⊢
     tauto
   · simp only [Operands.owned, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u64]

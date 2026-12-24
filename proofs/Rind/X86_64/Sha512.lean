@@ -73,9 +73,9 @@ theorem digest_new_as_ref (alg : high.digest.Algorithm) (v : Slice U8)
 
 /-- `finish_with` from an initial value hashes the message. -/
 theorem finish_initial_spec (h : RunsSha512) (iv : List U64) (st : mid.sha2.Sha512State)
-    (hh : st.h.val = iv) (hn : st.nblocks.val = 0) (data : Slice U8) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+    (hh : st.h.val = iv) (hn : st.nblocks.val = 0) (data : Slice U8) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     mid.sha2.Sha512State.finish_with st data ⦃ r => r.val = sha512Words iv data.val ⦄ := by
-  apply WP.spec_mono (finish_with_spec h st data /- x86_64 -/ size /- end -/ /- armv7: h32 -/)
+  apply WP.spec_mono (finish_with_spec h st data /- bound -/ size /- end -/ /- armv7: h32 -/)
   intro r hr
   rw [hr, hh, hn, sha512Words, show sha512Pad data.val = [] ++ padAfter 0 data.val from
     pad_append [] data.val rfl]
@@ -84,7 +84,7 @@ theorem finish_initial_spec (h : RunsSha512) (iv : List U64) (st : mid.sha2.Sha5
 /-! ## The digest API, `high::digest`, through the modelled dispatch -/
 
 /-- SHA-512 of `data` in one call: `digest(&SHA512, data)`'s bytes. -/
-theorem sha512_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+theorem sha512_digest' (h : RunsSha512) (data : Slice U8) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     high.digest.digest .SHA512 data ⦃ d =>
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => b.val = sha512 data.val ⦄ ⦄ := by
   unfold high.digest.digest high.digest.Algorithm.hash
@@ -93,7 +93,7 @@ theorem sha512_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : d
     high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM, high.digest.SHA512]
   step*
   step with sha512_initial_spec as ⟨st, hh, hn⟩
-  step with finish_initial_spec h _ st hh hn data /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
+  step with finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
   step as ⟨sl, hsl⟩
   have hl : sl.length = 64 := by simp [hsl]
   apply WP.spec_mono (digest_new_as_ref' .SHA512 sl 64#usize rfl (by simp [hl]) (by simp [hl]))
@@ -103,7 +103,7 @@ theorem sha512_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : d
   rw [hb, hsl, Array.val_to_slice, hr, sha512]
 
 /-- SHA-384 of `data` in one call: `digest(&SHA384, data)`'s bytes. -/
-theorem sha384_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+theorem sha384_digest' (h : RunsSha512) (data : Slice U8) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     high.digest.digest .SHA384 data ⦃ d =>
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => b.val = sha384 data.val ⦄ ⦄ := by
   unfold high.digest.digest high.digest.Algorithm.hash
@@ -112,7 +112,7 @@ theorem sha384_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : d
     high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.ALGORITHM, high.digest.SHA384]
   step*
   step with sha384_initial_spec as ⟨st, hh, hn⟩
-  step with finish_initial_spec h _ st hh hn data /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
+  step with finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
   step with sha384_truncate_spec as ⟨t, ht⟩
   step as ⟨sl, hsl⟩
   have hl : sl.length = 48 := by simp [hsl]
@@ -123,7 +123,7 @@ theorem sha384_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : d
   rw [hb, hsl, Array.val_to_slice, ht, hr, sha384]
 
 /-- SHA-512/256 of `data` in one call: `digest(&SHA512_256, data)`'s bytes. -/
-theorem sha512_256_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+theorem sha512_256_digest' (h : RunsSha512) (data : Slice U8) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     high.digest.digest .SHA512_256 data ⦃ d =>
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b =>
         b.val = sha512_256 data.val ⦄ ⦄ := by
@@ -131,7 +131,7 @@ theorem sha512_256_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size
   simp only [high.digest.SHA512_256]
   step*
   step with sha512_256_initial_spec as ⟨st, hh, hn⟩
-  step with finish_initial_spec h _ st hh hn data /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
+  step with finish_initial_spec h _ st hh hn data /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
   step with sha512_256_truncate_spec as ⟨t, ht⟩
   apply WP.spec_mono (digest_new_as_ref' .SHA512_256 _ 32#usize rfl (by simp) (by simp))
   intro d hd
@@ -140,28 +140,28 @@ theorem sha512_256_digest' (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size
   rw [hb, Array.val_to_slice, ht, hr, sha512_256]
 
 /-- SHA-512 of `data` in one call, as bytes. -/
-theorem sha512_digest (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+theorem sha512_digest (h : RunsSha512) (data : Slice U8) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     (do
       let d ← high.digest.digest .SHA512 data
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b => b.val = sha512 data.val ⦄ := by
-  step with sha512_digest' h data /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨d, hd⟩
+  step with sha512_digest' h data /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨d, hd⟩
   exact hd
 
 /-- SHA-384 of `data` in one call, as bytes. -/
-theorem sha384_digest (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+theorem sha384_digest (h : RunsSha512) (data : Slice U8) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     (do
       let d ← high.digest.digest .SHA384 data
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b => b.val = sha384 data.val ⦄ := by
-  step with sha384_digest' h data /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨d, hd⟩
+  step with sha384_digest' h data /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨d, hd⟩
   exact hd
 
 /-- SHA-512/256 of `data` in one call, as bytes. -/
-theorem sha512_256_digest (h : RunsSha512) (data : Slice U8) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+theorem sha512_256_digest (h : RunsSha512) (data : Slice U8) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     (do
       let d ← high.digest.digest .SHA512_256 data
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b =>
       b.val = sha512_256 data.val ⦄ := by
-  step with sha512_256_digest' h data /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨d, hd⟩
+  step with sha512_256_digest' h data /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨d, hd⟩
   exact hd
 
 /-- What each SHA-512 family algorithm of the digest API computes. -/
@@ -223,7 +223,7 @@ theorem context_new (algorithm : high.digest.Algorithm) (f : List U8 → List U8
 hash on the first. -/
 theorem context_update (h : RunsSha512) (c : high.digest.Context) (algorithm : high.digest.Algorithm)
     (m : List U8) (data : Slice U8) (hc : ContextHashed c algorithm m)
-    (hl : m.length + data.length < 2 ^ 64) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+    (hl : m.length + data.length < 2 ^ 64) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     high.digest.Context.update c data ⦃ c' => ContextHashed c' algorithm (m ++ data.val) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
@@ -236,7 +236,7 @@ theorem context_update (h : RunsSha512) (c : high.digest.Context) (algorithm : h
     simp only [high.hash.Sha384Context.Insts.RindHighDigestVariant.state, bind_ok]
     simp only [high.hash.Sha384Context.Insts.RindHighHashHashContext.update,
       mid.sha2.Sha384Context.update]
-    step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
+    step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
     simpa [ContextHashed, StateHashed,
       high.hash.Sha384Context.Insts.RindHighDigestVariant.state] using hc'
   · subst hc
@@ -244,7 +244,7 @@ theorem context_update (h : RunsSha512) (c : high.digest.Context) (algorithm : h
     step with sha512_variant_new as ⟨c0, hc0⟩
     simp only [high.hash.Sha512Context.Insts.RindHighDigestVariant.state, bind_ok]
     simp only [high.hash.Sha512Context.Insts.RindHighHashHashContext.update]
-    step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
+    step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
     simpa [ContextHashed, StateHashed,
       high.hash.Sha512Context.Insts.RindHighDigestVariant.state] using hc'
   · subst hc
@@ -253,19 +253,19 @@ theorem context_update (h : RunsSha512) (c : high.digest.Context) (algorithm : h
     simp only [high.digest.Sha512_256Context.Insts.RindHighDigestVariant.state, bind_ok]
     simp only [high.digest.Sha512_256Context.Insts.RindHighHashHashContext.update,
       mid.sha2.Sha512_256Context.update]
-    step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
+    step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
     simpa [ContextHashed, StateHashed,
       high.digest.Sha512_256Context.Insts.RindHighDigestVariant.state] using hc'
   · simp only [high.hash.Sha384Context.Insts.RindHighHashHashContext.update,
       mid.sha2.Sha384Context.update]
-    step with context_update_spec h _ _ _ data hc hl /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
+    step with context_update_spec h _ _ _ data hc hl /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
     simpa [ContextHashed, StateHashed] using hc'
   · simp only [high.hash.Sha512Context.Insts.RindHighHashHashContext.update]
-    step with context_update_spec h _ _ _ data hc hl /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
+    step with context_update_spec h _ _ _ data hc hl /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
     simpa [ContextHashed, StateHashed] using hc'
   · simp only [high.digest.Sha512_256Context.Insts.RindHighHashHashContext.update,
       mid.sha2.Sha512_256Context.update]
-    step with context_update_spec h _ _ _ data hc hl /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
+    step with context_update_spec h _ _ _ data hc hl /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
     simpa [ContextHashed, StateHashed] using hc'
 
 /-- `Context::finish` returns the digest of what the context has hashed. -/
@@ -282,18 +282,18 @@ theorem context_finish (h : RunsSha512) (c : high.digest.Context) (algorithm : h
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA384
       (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => b.val = sha384 [] ⦄)
-      (WP.spec_mono (sha384_digest' h _ /- x86_64 -/ (by decide) /- end -/ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
+      (WP.spec_mono (sha384_digest' h _ /- bound -/ (by decide) /- end -/ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
     exact fun _ hd => hd
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA512
       (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => b.val = sha512 [] ⦄)
-      (WP.spec_mono (sha512_digest' h _ /- x86_64 -/ (by decide) /- end -/ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
+      (WP.spec_mono (sha512_digest' h _ /- bound -/ (by decide) /- end -/ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
     exact fun _ hd => hd
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA512_256
       (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b =>
           b.val = sha512_256 [] ⦄)
-      (WP.spec_mono (sha512_256_digest' h _ /- x86_64 -/ (by decide) /- end -/ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
+      (WP.spec_mono (sha512_256_digest' h _ /- bound -/ (by decide) /- end -/ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
     exact fun _ hd => hd
   all_goals unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
   · simp only [high.hash.Sha384Context.Insts.RindHighHashHashContext.finish, mid.sha2.Sha384Context.finish,
@@ -336,7 +336,7 @@ theorem context_finish (h : RunsSha512) (c : high.digest.Context) (algorithm : h
 theorem context_updates (h : RunsSha512) (algorithm : high.digest.Algorithm)
     (chunks : List (Slice U8)) (c : high.digest.Context) (m : List U8)
     (hc : ContextHashed c algorithm m) (hl : m.length + (chunks.flatMap (·.val)).length < 2 ^ 64)
-    /- x86_64 -/ (size : ∀ b ∈ chunks, b.length < 2 ^ 63) /- end -/ /- armv7: (h32 : ∀ b ∈ chunks, b.length < 2 ^ 32) -/ :
+    /- bound -/ (size : ∀ b ∈ chunks, b.length < 2 ^ 63) /- end -/ /- armv7: (h32 : ∀ b ∈ chunks, b.length < 2 ^ 32) -/ :
     chunks.foldlM high.digest.Context.update c ⦃ c' =>
       ContextHashed c' algorithm (m ++ chunks.flatMap (·.val)) ⦄ := by
   induction chunks generalizing c m with
@@ -346,9 +346,9 @@ theorem context_updates (h : RunsSha512) (algorithm : high.digest.Algorithm)
   | cons x xs ih =>
     simp only [List.foldlM_cons, List.flatMap_cons, List.length_append] at hl ⊢
     step with context_update h c algorithm m x hc (by simp only [Slice.length]; omega)
-      /- x86_64 -/ (size x (by simp)) /- end -/ /- armv7: (h32 x (by simp)) -/ as ⟨c', hc'⟩
+      /- bound -/ (size x (by simp)) /- end -/ /- armv7: (h32 x (by simp)) -/ as ⟨c', hc'⟩
     apply WP.spec_mono (ih c' _ hc' (by simp only [List.length_append]; omega)
-      /- x86_64 -/ (fun b hb => size b (List.mem_cons_of_mem _ hb)) /- end -/ /- armv7: (fun b hb => h32 b (List.mem_cons_of_mem _ hb)) -/)
+      /- bound -/ (fun b hb => size b (List.mem_cons_of_mem _ hb)) /- end -/ /- armv7: (fun b hb => h32 b (List.mem_cons_of_mem _ hb)) -/)
     intro r hr
     simpa [List.append_assoc] using hr
 
@@ -359,7 +359,11 @@ shorter than 2^32 bytes. -/
 theorem sha512_family_context (h : RunsSha512) (algorithm : high.digest.Algorithm)
     (f : List U8 → List U8) (hf : sha512Family algorithm = some f) (chunks : List (Slice U8))
     (hl : (chunks.flatMap (·.val)).length < 2 ^ 64)
-    /- x86_64 -/ (size : ∀ b ∈ chunks, b.length < 2 ^ 63) /- end -/ /- armv7: (h32 : ∀ b ∈ chunks, b.length < 2 ^ 32) -/ :
+-- BEGIN bound
+    -- As every Rust slice is: `rind.x86_64.kraken.CallDesc` says why it is stated.
+    (size : ∀ b ∈ chunks, b.length < 2 ^ 63)
+-- END bound
+    /- armv7: (h32 : ∀ b ∈ chunks, b.length < 2 ^ 32) -/ :
     (do
       let c ← high.digest.Context.new algorithm
       let c ← chunks.foldlM high.digest.Context.update c
@@ -367,19 +371,19 @@ theorem sha512_family_context (h : RunsSha512) (algorithm : high.digest.Algorith
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b =>
       b.val = f (chunks.flatMap (·.val)) ⦄ := by
   step with context_new algorithm f hf as ⟨c, hc⟩
-  step with context_updates h algorithm chunks c [] hc (by simpa using hl) /- x86_64 -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
+  step with context_updates h algorithm chunks c [] hc (by simpa using hl) /- bound -/ size /- end -/ /- armv7: h32 -/ as ⟨c', hc'⟩
   simpa using context_finish h c' algorithm f hf _ hc'
 
 /-- The SHA-512 family in one call: `digest`'s bytes are the hash of `data`. -/
 theorem sha512_family_digest (h : RunsSha512) (algorithm : high.digest.Algorithm)
-    (f : List U8 → List U8) (hf : sha512Family algorithm = some f) (data : Slice U8) /- x86_64 -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
+    (f : List U8 → List U8) (hf : sha512Family algorithm = some f) (data : Slice U8) /- bound -/ (size : data.length < 2 ^ 63) /- end -/ /- armv7: (h32 : data.length < 2 ^ 32) -/ :
     (do
       let d ← high.digest.digest algorithm data
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b => b.val = f data.val ⦄ := by
   cases algorithm <;> simp only [sha512Family, reduceCtorEq, Option.some.injEq] at hf <;> subst hf
-  · exact sha384_digest h data /- x86_64 -/ size /- end -/ /- armv7: h32 -/
-  · exact sha512_digest h data /- x86_64 -/ size /- end -/ /- armv7: h32 -/
-  · exact sha512_256_digest h data /- x86_64 -/ size /- end -/ /- armv7: h32 -/
+  · exact sha384_digest h data /- bound -/ size /- end -/ /- armv7: h32 -/
+  · exact sha512_digest h data /- bound -/ size /- end -/ /- armv7: h32 -/
+  · exact sha512_256_digest h data /- bound -/ size /- end -/ /- armv7: h32 -/
 
 /-! ## The `Hash` impls, `high::hash`, as HMAC reads them -/
 
@@ -416,18 +420,18 @@ theorem absorbed_update_blocks_spec (h : RunsSha512) (iv : List U64) (P : List U
   -- END bound
   unfold maxInput at hm
   simp only [U64.max_eq, Slice.length] at hm hb
-  apply WP.spec_mono (update_blocks_spec h s b hb (by simp only [Slice.length]; omega) /- x86_64 -/ size /- end -/ /- armv7: h32 -/)
+  apply WP.spec_mono (update_blocks_spec h s b hb (by simp only [Slice.length]; omega) /- bound -/ size /- end -/ /- armv7: h32 -/)
   rintro s' ⟨h1, h2⟩
   refine ⟨?_, ?_⟩
   · rw [h1, hh, compress_append _ _ _ (by omega)]
   · rw [h2]; simp only [Slice.length, List.length_append]; omega
 
 theorem absorbed_finish_with_spec (h : RunsSha512) (iv : List U64) (P : List U8)
-    (s : mid.sha2.Sha512State) (m : Slice U8) (hs : Sha512Absorbed iv P s) /- x86_64 -/ (size : m.length < 2 ^ 63) /- end -/ /- armv7: (h32 : m.length < 2 ^ 32) -/ :
+    (s : mid.sha2.Sha512State) (m : Slice U8) (hs : Sha512Absorbed iv P s) /- bound -/ (size : m.length < 2 ^ 63) /- end -/ /- armv7: (h32 : m.length < 2 ^ 32) -/ :
     mid.sha2.Sha512State.finish_with s m ⦃ r => r.val = sha512Words iv (P ++ m.val) ⦄ := by
   obtain ⟨hh, hn⟩ := hs
   have hP : P.length % 128 = 0 := by omega
-  apply WP.spec_mono (finish_with_spec h s m /- x86_64 -/ size /- end -/ /- armv7: h32 -/)
+  apply WP.spec_mono (finish_with_spec h s m /- bound -/ size /- end -/ /- armv7: h32 -/)
   intro r hr
   rw [hr, hh, hn, ← compress_append _ _ _ hP, ← pad_append _ _ hP, sha512Words]
 
@@ -466,7 +470,7 @@ theorem sha512_hashSpec (h : RunsSha512) :
   finish_with := fun p s m hs _ /- armv7: h32 -/ => by
     simp only [high.hash.Sha512State.Insts.RindHighHashHashStateSha512Context.finish_with,
       high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM, high.digest.SHA512]
-    step with absorbed_finish_with_spec h _ p s m hs /- x86_64 -/ (maxInput_slice ‹_›) /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
+    step with absorbed_finish_with_spec h _ p s m hs /- bound -/ (maxInput_slice ‹_›) /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
     step as ⟨sl, hsl⟩
     apply WP.spec_mono (digest_new_spec _ sl (by rw [hsl]; simp [outLen]))
     rintro d ⟨hd1, hd2⟩
@@ -482,7 +486,7 @@ theorem sha512_hashSpec (h : RunsSha512) :
     exact hc
   update := fun p c b hc hm /- armv7: h32 -/ => by
     simp only [high.hash.Sha512Context.Insts.RindHighHashHashContext.update]
-    step with context_update_spec h _ c p b hc (maxInput_lt _ hm) /- x86_64 -/ (maxInput_slice hm) /- end -/ /- armv7: h32 -/ as ⟨c', h'⟩
+    step with context_update_spec h _ c p b hc (maxInput_lt _ hm) /- bound -/ (maxInput_slice hm) /- end -/ /- armv7: h32 -/ as ⟨c', h'⟩
     exact h'
   finish := fun p c hc _ => by
     simp only [high.hash.Sha512Context.Insts.RindHighHashHashContext.finish,
@@ -518,7 +522,7 @@ theorem sha384_hashSpec (h : RunsSha512) :
   finish_with := fun p s m hs _ /- armv7: h32 -/ => by
     simp only [high.hash.Sha384State.Insts.RindHighHashHashStateSha384Context.finish_with,
       high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.ALGORITHM, high.digest.SHA384]
-    step with absorbed_finish_with_spec h _ p s m hs /- x86_64 -/ (maxInput_slice ‹_›) /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
+    step with absorbed_finish_with_spec h _ p s m hs /- bound -/ (maxInput_slice ‹_›) /- end -/ /- armv7: h32 -/ as ⟨r, hr⟩
     step with sha384_truncate_spec as ⟨t, ht⟩
     step as ⟨sl, hsl⟩
     apply WP.spec_mono (digest_new_spec _ sl (by rw [hsl]; simp [outLen]))
@@ -537,7 +541,7 @@ theorem sha384_hashSpec (h : RunsSha512) :
   update := fun p c b hc hm /- armv7: h32 -/ => by
     simp only [high.hash.Sha384Context.Insts.RindHighHashHashContext.update,
       mid.sha2.Sha384Context.update]
-    step with context_update_spec h _ c.inner p b hc (maxInput_lt _ hm) /- x86_64 -/ (maxInput_slice hm) /- end -/ /- armv7: h32 -/ as ⟨c', h'⟩
+    step with context_update_spec h _ c.inner p b hc (maxInput_lt _ hm) /- bound -/ (maxInput_slice hm) /- end -/ /- armv7: h32 -/ as ⟨c', h'⟩
     exact h'
   finish := fun p c hc _ => by
     simp only [high.hash.Sha384Context.Insts.RindHighHashHashContext.finish,

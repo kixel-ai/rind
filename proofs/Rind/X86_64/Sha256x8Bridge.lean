@@ -51,7 +51,7 @@ theorem compress_spec (c : States) (b : Blocks) (k : Std.Array U32 520#usize) (h
   simp only [other, Prod.mk.injEq] at rest
   refine ⟨t, u, run, ⟨fun r hr => p.gpr r ?_, nofun, fun _ => Prod.ext rest.1 rest.2.1,
     fun _ => rest.2.2.2.2.2, rest.2.2.1, ?_⟩, fun r out => ?_⟩
-  · change r ∉ [Reg.r9, .r11, .rax, .rcx] at hr
+  · change r ∉ [X86_64.Reg.r9, .r11, .rax, .rcx] at hr
     revert hr; cases r <;> decide
   · simp only [Operands.owned, refMuts, List.filterMap_cons, List.filterMap_nil, bytes_length, size_array, size_u32]
     exact p.mem

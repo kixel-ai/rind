@@ -253,6 +253,26 @@ class CallDescTests(unittest.TestCase):
             ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len() / 128", "(BitVec.ofNat 64 (blocks.length / 128))"),
         ])
 
+    def test_release_function(self):
+        source = (ROOT / "rind/src/low/x86_64/sha512.rs").read_text()
+        head, call = source.split("/// As [`compress_avx2`], with the scalar routine.", 1)
+        self.check(call, lambda text: self.bindings["sha512"](head + text)[0].definition("sha512NohwCall"), refused=[
+            ("state: &mut [u64; 8]", "state: &[u64; 8]"),
+            ("state: &mut [u64; 8]", "state: &mut [u64; 6]"),
+            ("blocks: &[u8]", "blocks: &[u64]"),
+            ("(state, blocks.as_ptr()", "(blocks.as_ptr(), state"),
+            ("_ptr(), blocks.len() / 128", "_ptr(), blocks.len() % 128"),
+            ("must hold at least one whole block", "may be empty"),
+            ("unsafe fn compress_nohw", "fn compress_nohw"),
+            # The release's statics are `K512`'s 164 words, aligned to 64 bytes.
+            ("align(64)", "align(16)"),
+            ("[u64; 164]", "[u64; 160]"),
+            ("static K512: Table", "static K512: [u64; 164]"),
+            ('order_nohw.linux.s"),\n        K512 = sym K512', 'order_nohw.linux.s"),\n        K512 = sym OTHER'),
+        ], changed=[
+            ("_ptr(), blocks.len() / 128", "_ptr(), blocks.len()", "(.reg .rdx, .imm (BitVec.ofNat 64 blocks.length))"),
+        ])
+
     def test_aapcs64_function(self):
         source = (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text()
         # The file defines P-384's select first, over the same parameters.
@@ -544,6 +564,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             copy_row_call = bindings["copy_row"](
                 (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
             sha1_call = bindings["sha1"]((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
+            sha512_call = bindings["sha512"]((ROOT / "rind/src/low/x86_64/sha512.rs").read_text())
 
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
@@ -553,7 +574,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                     out, bindings["rsa_arm"](), sha1_arm_calls, sha256_calls, sha2_calls, rsa_calls, powers,
                     compare_blocks,
                     {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
-                    copy_row_call, sha1_call, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
+                    copy_row_call, sha1_call, sha512_call, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
                     bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     inline_calls,
