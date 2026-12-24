@@ -49,9 +49,9 @@
   the contract its proofs, `Rind/ReuseCache.lean`, take for its atomics and
   cell. Both are private to the modules that define a key's cache invariant,
   as `Rind/ReuseCacheTest.lean` checks.
-- `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
-  `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
-  allocator and standard library in `{Types,Funs}External.lean`, and the
+- `Rind/Argon2/`: the translation x86_64, aarch64 and armv7 share, in the
+  generated `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU
+  guards, allocator and standard library in `{Types,Funs}External.lean`, and the
   scalar destination dispatch in `Block.lean`. `Wipe.lean` models the scratch
   wipe. `Backend.lean` ties the API to the target implementations in
   `Rind/<Arch>/Argon2.lean`. The trusted specifications

@@ -953,7 +953,8 @@ theorem Legal.lane_bound {params : high.argon2.Params} (hp : Legal params) :
     4 * segmentLength params.memory_kib.val params.lanes.val ≤ params.memory_kib.val :=
   (Nat.le_mul_of_pos_left _ hp.2.1).trans (segmentLength_bounds _ _ hp.2.1 hp.2.2.2).2
 
-/-- On x86_64 and aarch64, for every cost a caller can construct, the actual
+/-- For every cost a caller can construct with twice its blocks at most
+`Usize.size` (all of them on 64 bits, up to 2^31 KiB on armv7), the actual
 Rust traversal, seeding and every pass, slice, lane, and segment index,
 meets every assertion of the memory wrapper from the memory it allocates on:
 each `Argon2Memory::compress` call's inputs are set blocks, neither one its
