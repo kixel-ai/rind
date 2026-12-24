@@ -27,11 +27,11 @@ inductive VpaesLinked : {α : Type} → ArmPilot.Routine.CallsCall α → Prop w
   | set_decrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
       VpaesLinked (keyCall (set_decrypt_key_asm key ⟨keyBits a⟩ ⟨Std.Array.repeat 60#usize 0#u32, 0#u32⟩)
         decView true a key)
-  | encrypt {a kw k} (h : KeyIs a kw k) (b) :
+  | encrypt {a kw k} (h : KeyHolds a kw k) (b) :
       VpaesLinked (blockCall (encrypt_asm k b (Std.Array.repeat 16#usize 0#u8)) false a kw b)
-  | decrypt {a kw k} (h : DecKeyIs a kw k) (b) :
+  | decrypt {a kw k} (h : DecKeyHolds a kw k) (b) :
       VpaesLinked (blockCall (decrypt_asm k b) true a kw b)
-  | ctr {a kw k} (h : KeyIs a kw k) (iv) (blocks : Slice Block) (hn : 16 * blocks.length < 2 ^ 63) :
+  | ctr {a kw k} (h : KeyHolds a kw k) (iv) (blocks : Slice Block) (hn : 16 * blocks.length < 2 ^ 63) :
       VpaesLinked (modeCall (ctr32_asm k iv blocks) id .ctr a kw iv blocks)
   | cbc {a kw K} {key : K} {m} (h : CbcSchedule a kw key m) (iv) (blocks : Slice Block)
       (bytes : Usize) (len : bytes.val = 16 * blocks.length) (hn : bytes.val < 2 ^ 63) :

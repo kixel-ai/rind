@@ -868,6 +868,63 @@ def smoke(out):
             sys.exit(f"admin/prove-bytes-test: expected a rejection of the flipped byte, got {result.returncode}: {result.stderr}")
 
 
+class VpaesKeyTests(unittest.TestCase):
+    """Only `new` makes a VPAES key, which the published AES theorems say of each."""
+
+    HOME = "rind/src/low/aarch64/vpaes_armv8.rs"
+    AES = "rind/src/low/aarch64/aes.rs"
+
+    def setUp(self):
+        self.bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
+        self.sources = self.bindings["vpaes_sources"]()
+
+    def refused(self, path, old, new):
+        source = self.sources[path]
+        self.assertIn(old, source)
+        with self.subTest(old=old, new=new), self.assertRaisesRegex(ValueError, "only `new` may make|unsupported Rust"):
+            self.bindings["vpaes_keys"]({self.HOME: self.sources[self.HOME], path: source.replace(old, new, 1)})
+
+    def test_committed_rust(self):
+        self.bindings["vpaes_keys"](self.sources)
+        # Neither a comment nor a string is code.
+        self.bindings["vpaes_keys"]({
+            self.HOME: self.sources[self.HOME], "rind/src/x.rs": """// VpaesKey {}\n/* VpaesKey */ static X: &str = "VpaesKey { }";"""})
+        with self.assertRaises(ValueError):
+            self.bindings["vpaes_keys"]({self.AES: self.sources[self.AES]})
+
+    def test_its_module(self):
+        method = "    pub(crate) fn key_len(&self)"
+        for made in (
+                "fn zero() -> Self { Self { rd_key: [0; 60], rounds: 9 } }",
+                "fn zero() -> VpaesDecKey { unsafe { core::mem::zeroed() } }",
+                "fn zero(out: &mut VpaesDecKey) { out.rounds = 9; }",
+                "fn zero(out: *mut VpaesKey) {}",
+                "fn zero(&mut self) { self.rounds = 9; }",
+                "fn zero(mut self) {}",
+                "fn zero() { let k = Self { rd_key: [0; 60], rounds: 9 }; drop(k); }",
+                "fn zero() { let k = core::mem::MaybeUninit::<Self>::zeroed(); }"):
+            self.refused(self.HOME, method, f"    {made}\n{method}")
+        for old, new in (
+                ("#[derive(Clone)]", "#[derive(Clone, Default)]"),
+                ("    rounds: u32,", "    pub(crate) rounds: u32,"),
+                ("impl Drop for VpaesKey {", "mod test;\nimpl Drop for VpaesKey {"),
+                ("impl Drop for VpaesKey {", "impl Default for VpaesKey { fn default() -> Self { loop {} } }\n"
+                 "impl Drop for VpaesKey {"),
+                ("impl Drop for VpaesKey {", "type Key = VpaesKey;\nimpl Drop for VpaesKey {"),
+                ("pub(crate) fn new(key: &[u8]) -> Self", "pub(crate) fn make(key: &[u8]) -> Self"),
+                ("unsafe fn encrypt_asm(key: &VpaesKey", "unsafe fn encrypt_asm(key: &mut VpaesKey")):
+            self.refused(self.HOME, old, new)
+
+    def test_other_modules(self):
+        for made in ("fn f() -> VpaesKey { unsafe { core::mem::zeroed() } }",
+                     "fn f(x: [u8; 256]) { let k = unsafe { core::mem::transmute::<_, VpaesKey>(x) }; }",
+                     "use super::vpaes_armv8::VpaesKey as Key;", "type Key = VpaesKey;",
+                     "impl Default for VpaesKey { fn default() -> Self { unsafe { core::mem::zeroed() } } }",
+                     "fn f() -> AesKey { AesKey::Vpaes(unsafe { core::mem::zeroed() }) }",
+                     "macro_rules! key { () => { VpaesKey { rounds: 9 } } }"):
+            self.refused(self.AES, "impl AesKey {", f"{made}\nimpl AesKey {{")
+
+
 class ReleaseWordTests(unittest.TestCase):
     """The aarch64 calling rule's words are the listing's, split only where the linker fills some in."""
 
