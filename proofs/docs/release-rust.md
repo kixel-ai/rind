@@ -120,7 +120,7 @@ deallocation, except ML-DSA's public expansion (below).
 | `hmac::Key` | `hmac` | 160 | 160 |
 | `hmac::Context` | `hmac_context` | 384 | 384 |
 | `hpke::Exporter` | `hpke_exporter` | 176 | 176 |
-| `hpke::PrivateKey` | `hpke_private_key` | 432 | 432 |
+| `hpke::PrivateKey` | `hpke_private_key` | 736 | 736 |
 | `hpke::PrivateKeyBytes` | `hpke_private_key_bytes` | 80 | 80 |
 | `hpke::Recipient` | `hpke_recipient` | 1152 | 720 |
 | `hpke::Sender` | `hpke_sender` | 1152 | 720 |
@@ -151,7 +151,7 @@ deallocation, except ML-DSA's public expansion (below).
 | `ml_dsa::Seed` | `ml_dsa_seed` | 32 | 32 |
 | `pbkdf2::Secret` | `pbkdf2_secret` | 168 | 168 |
 | `encoding::Pkcs8` | `pkcs8` | 16 | 16 |
-| `agreement::PrivateKey` | `private` | 240 | 240 |
+| `agreement::PrivateKey` | `private` | 392 | 392 |
 | `aead::quic::HeaderProtectionKey` | `quic_header_protection_key` | 320 | 304 |
 | `rsa::DecryptingKey` | `rsa_decrypting_key` | 12528 | 10472 |
 | `rsa::KeyPair` | `rsa_key_pair` | 12528 | 10472 |

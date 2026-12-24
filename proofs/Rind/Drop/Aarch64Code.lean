@@ -378,7 +378,7 @@ def code : List Fun :=
    { name := "<rind::aead::Sealer as core::ops::drop::Drop>::drop",
      words := [0x52801801, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop",
-     words := [0x52801e01, 0x14000000], relocs := [tail 4 zeroName] },
+     words := [0x52803101, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::agreement::Scalar as core::ops::drop::Drop>::drop",
      words := [0x52800a01, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::agreement::SharedSecret as core::ops::drop::Drop>::drop",

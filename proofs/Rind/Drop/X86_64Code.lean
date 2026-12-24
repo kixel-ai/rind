@@ -576,7 +576,7 @@ def code : List Fun :=
    viaDrop "drop_sec1" "rind::high::signature::Sec1",
    viaDrop "drop_secret" "rind::high::agreement::SharedSecret",
    dropOf "rind::aead::Sealer" 200,
-   dropOf "rind::high::agreement::PrivateKey" 240,
+   dropOf "rind::high::agreement::PrivateKey" 392,
    dropOf "rind::high::agreement::Scalar" 80,
    dropOf "rind::high::agreement::SharedSecret" 67,
    dropOf "rind::high::hmac::Context" 384,
