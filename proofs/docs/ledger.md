@@ -25,7 +25,7 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 
 | Construct | Trusts |
 |---|---|
-| `bv_decide`, `bv_check` | each call adds an axiom that Lean's compiled LRAT checker accepted a SAT solver's certificate. cake_lpr rechecks every certificate against the regenerated CNF ([below](#bv_decide-certificates)), so what stays trusted is the compiled evaluation of the expression, the bit-blaster and the CNF generator, and the axiom's literal claim about Lean's checker |
+| `bv_decide`, `bv_check` | each call adds an axiom that Lean's compiled LRAT checker accepted a SAT solver's certificate. cake_lpr rechecks every certificate against the regenerated CNF ([below](#bv_decide-certificates)), so what stays trusted is Lean's own compiled bit-blaster and CNF generator, and the axiom's literal claim about Lean's checker |
 | `native_decide`, `decide +native` | each would add an axiom that Lean's compiled code evaluated a proposition as the kernel would; `admin/ledger` fails on any |
 | `@[implemented_by]`, `@[extern]` | the compiler runs another definition than the one proofs use, as for the AES S-boxes' tables, which `sboxFast_eq` and `invSboxFast_eq` prove equal |
 
@@ -68,16 +68,25 @@ the certificate and the checker. Before each check it confirms cake_lpr
 rejects an emptied certificate, a certificate against another CNF, and a
 forged axiom pairing one fixture's expression with another's certificate.
 
-That leaves trusted the compiled evaluation of `exprDef`, `certDef`, the
-bit-blaster and CNF generator, which must compute what the kernel's
-definitions do, and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's
-compiler proof, and the C shim, compiler and linker that build it from the
-x86_64 or ARMv8 assembly CakeML emitted. The axiom's literal claim
-that Lean's compiled checker returned `true` stays an assumption about Lean's
-compiler too, which only a proof using the axiom otherwise than through
-`unsat_of_verifyBVExpr_eq_true` would rest on. Outside Linux, where
-`flake.nix` builds no cake_lpr, `admin/prove lean` names the check as not run
-and fails at its end.
+The check runs no code of the module's, which need not match its definitions: a
+metaprogram can attach another definition's code without any attribute, and a
+certificate for that other formula once passed as this one's. It reads the
+certificate off its string literal and compiles the formula's kernel term again
+over Lean's own library alone, which refuses a formula that names anything else.
+The kernel must then find `exprDef` equal to the value that gave, which refuses
+one that depends on the host, as through `System.Platform.numBits`. A fixture of
+each must fail.
+
+That leaves trusted Lean's own compiled bit-blaster and CNF generator, which
+must compute what the kernel's definitions do, its quoting of a value as a term,
+and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's compiler proof, and
+the C shim, compiler and linker that build it from the x86_64 or ARMv8
+assembly CakeML emitted. The axiom's literal claim is that Lean's checker
+returns `true`. Its compiled code runs here again and must, but that code is
+trusted to match the kernel's, which only a proof using the axiom otherwise
+than through `unsat_of_verifyBVExpr_eq_true` would rest on. Outside Linux,
+where `flake.nix` builds no cake_lpr, `admin/prove lean` names the check as
+not run and fails at its end.
 
 When changing an assumption, review its statement and provenance, update
 the ledger and theorem pins, and edit the allowlist in the same PR. Put
