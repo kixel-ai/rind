@@ -61,6 +61,13 @@ def KeygenHalts (d : 𝔹 32) : Prop :=
     Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen .ML_KEM_768 d).1 1152 32) #v[(j : Byte)])
       #v[(i : Byte)]).toList
 
+/-- `KeygenHalts` over the `ρ` that key generation expands from its seed. -/
+theorem keygenHalts_iff (d : 𝔹 32) :
+    KeygenHalts d ↔ ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+      Halts (Vector.append (Vector.append (MlKemKeygen.kgG .ML_KEM_768 d).1 #v[(j : Byte)]) #v[(i : Byte)]).toList := by
+  rw [← MlKemKeygen.keygen_rho]
+  rfl
+
 /-- Each of public-key parsing's nine SampleNTT calls finishes. -/
 def ParseHalts (E : 𝔹 1184) : Prop :=
   ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
