@@ -1412,29 +1412,39 @@ skips it when the same inputs already passed. Each runs on demand with
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.
 rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
-`swole` that `flake.nix` pins with Valgrind counts and times.
+`swole` that `flake.nix` pins counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-Valgrind with `swole sim`, and uploads them for Kixel Quest, which bisects a
-count that moved by dispatching the workflow with `benchmarks`, the names to
-count. Its other jobs time the CPU tiers with `swole bench`. Valgrind
-hides AVX-512, VAES, VPCLMULQDQ, and the SHA extensions, and the `bench` shell
-sets `VALGRIND_BUG_494162`, so the counts measure the x86_64 tier with AVX2
-and ADX, Broadwell's to Cooper Lake's, on any host CPU that has them, and counts
-compare only under one `swole` fingerprint. swole fixes the randomness glibc
-hands out, and, for aws-lc's hardware entropy, replaces `rdtsc`, `rdtscp`,
-`rdrand`, and `rdseed` in a per-job copy of the executable and masks RDRAND
-under Valgrind (so `swole sim` refuses a set `OPENSSL_ia32cap`), so each count
-repeats exactly on one commit, RSA key generation's included. The job lists the benchmarks natively and counts them
-under Valgrind, so it leaves out by name the rows a count would get wrong:
-the Graviola handshakes, which assert ADX, and the threaded handshakes,
+SwoleSim, swole's own x86_64 translator, with `swole sim`, and uploads them
+for Kixel Quest, which bisects a count that moved by dispatching the workflow
+with `benchmarks`, the names to count. Its other jobs time the CPU tiers with
+`swole bench`. SwoleSim shows the guest the host's CPUID less RDRAND, RDSEED,
+AVX-512, AVX10, AMX, and APX ([swole's
+reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#cpu-features-swolesim-hides)),
+so the counts take the paths the host CPU picks short of AVX-512, such as the
+SHA extensions and ADX, and counts compare only under one `swole`
+fingerprint, which the host CPU is part of. SwoleSim pins `getrandom`,
+`rdrand`, `rdseed`, `rdtsc`, `rdtscp`, and the clock ([swole's
+reference](https://github.com/kixel-ai/swole/blob/f71ab4f5698518430d13efc46183c6b5597a4a29/docs/reference.md#randomness-and-the-clock)),
+so each count repeats exactly on one commit, RSA key generation's included. The job
+leaves out by name the rows a count would get wrong: the threaded handshakes,
 which count what the scheduler runs.
+
+The multi-library runs save each row's timing window and the clock resolution
+from Swole's v4 report alongside the elapsed time. The weekly summary and
+benchmark report flag libraries that time different parts of the same operation
+at the same size, including the reasons for per-call timing such as
+`output_drop`. These warnings leave the timings and independent instruction
+counts intact and do not fail the job.
 
 On a schedule each tier also runs `swole bench <base> --report` once per
 reference commit, pairing rind with itself on the same runner. Random RSA
 key generation and threaded TLS handshakes sit out. The first suite-adjusted
 `slower` verdict warns. A second consecutive one against that commit fails
-the gate, even if rind still leads the other libraries. Missing rows and
-weeks on another tier leave the warning in place. Native x86_64 keeps separate
+the gate, even if rind still leads the other libraries. An `unresolved`
+verdict, which Swole gives when the two sides' timing windows differ or a
+per-call window is too short for the clock, counts as neither a slowdown nor
+a recovery: the weekly summary lists it, and the reference and any warning
+stay. Missing rows and weeks on another tier also leave the warning in place. Native x86_64 keeps separate
 references with and without AVX-512. A recovery advances the reference to
 the current commit. For a deliberate slowdown, record the first slow commit
 and responsible PR in `benchmarks/gaps.toml` to compare against that commit
