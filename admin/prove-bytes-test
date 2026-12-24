@@ -883,6 +883,38 @@ class ReleaseWordTests(unittest.TestCase):
                      'vg.f.statics : List Static', 'symbol := "K"'):
             self.assertIn(part, text)
 
+    def test_alignment(self):
+        """A `vg` table's alignment is what its Rust type states, and never a guess."""
+        path, home = "rind::low::aarch64::vg::k_table::K", "rind::low::generic::vg"
+        sources = {
+            "rind::low::aarch64::vg::k_table": 'use super::Table;\n\npub static K: Table<2> = Table(*b"\\1\\2");\n',
+            "rind::low::aarch64::vg": "pub(crate) use crate::low::generic::vg::Table;\n",
+            home: "#[repr(C, align(32))]\npub struct Table<const N: usize>(pub [u8; N]);\n",
+        }
+        alignment, real = self.script["alignment"], self.script["rust"]
+        definition = lambda: self.script["definition"](
+            "f::f", {"f::f": ([0x90000001, 0x91000021], {0: (self.PAGE, "K"), 4: (self.LOW, "K")},
+                              [("K", path, b"\1\2")], False)})
+        self.addCleanup(alignment.__globals__.update, rust=real)
+        alignment.__globals__["rust"] = sources.__getitem__
+        self.assertIn("], align := 32 }", definition())
+        for module, old, new in [
+            (home, "#[repr(C, align(32))]\n", ""),
+            (home, "C, align(32)", "C"),
+            (home, "align(32)", "packed(32)"),
+            (home, "Table", "Other"),
+            ("rind::low::aarch64::vg", "Table", "Table as Other"),
+            ("rind::low::aarch64::vg::k_table", "use super::Table;", ""),
+            ("rind::low::aarch64::vg::k_table", "K: Table<2>", "K: [u8; 2]"),
+        ]:
+            with self.subTest(module=module, new=new), self.assertRaises(SystemExit):
+                alignment.__globals__["rust"] = {**sources, module: sources[module].replace(old, new)}.__getitem__
+                definition()
+        alignment.__globals__["rust"] = real
+        closure = self.script["vg_closure"](["vg::vg_ec_p256_public_key::vg_ec_p256_public_key"])
+        [table] = {static for statics in closure.values() for _, static, _ in statics}
+        self.assertEqual(alignment(table), 64)
+
     def test_strays(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary, "Release")

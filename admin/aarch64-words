@@ -55,6 +55,30 @@ def fail(message):
     sys.exit(f"admin/aarch64-words: {message}")
 
 
+def rust(module):
+    """The source of the Rust module at a path such as `rind::low`."""
+    path = ROOT / "rind/src" / module.removeprefix("rind::").replace("::", "/")
+    return (path / "mod.rs" if path.is_dir() else path.with_suffix(".rs")).read_text()
+
+
+def alignment(path):
+    """What Rust aligns the `Table` static at `path` to, from the attribute on its type."""
+    module, symbol = path.rsplit("::", 1)
+    text = rust(module)
+    if len(re.findall(rf"^pub static {symbol}: Table<\d+> = ", text, re.MULTILINE)) != 1:
+        fail(f"{module} declares no `static {symbol}: Table`")
+    while not (types := re.findall(r"((?:^#\[.*\]\n)*)^(?:pub(?:\(\w+\))? )?struct Table\b", text, re.MULTILINE)):
+        used = re.findall(r"^(?:pub(?:\(\w+\))? )?use (super|crate(?:::\w+)+)::Table;$", text, re.MULTILINE)
+        if len(used) != 1:
+            fail(f"{module} doesn't say which `Table` {symbol} is")
+        module = module.rsplit("::", 1)[0] if used[0] == "super" else used[0].replace("crate", "rind", 1)
+        text = rust(module)
+    aligned = re.findall(r"^#\[repr\(C, align\((\d+)\)\)\]$", types[0], re.MULTILINE)
+    if len(types) != 1 or len(aligned) != 1:
+        fail(f"{module}'s `Table` has no one `#[repr(C, align(N))]`")
+    return int(aligned[0])
+
+
 def vg_closure(names):
     """Each routine under `vg` that `names` run, and the tables it loads, from the operands of its Rust."""
     out, todo = {}, [name for name in names if VG.fullmatch(name)]
@@ -63,14 +87,13 @@ def vg_closure(names):
         if name in out:
             continue
         out[name] = tables = []
-        text = (ROOT / "rind/src/low/aarch64" / f"{name.rsplit('::', 1)[0].replace('::', '/')}.rs").read_text()
+        text = rust(ARM + name.rsplit("::", 1)[0])
         for path, symbol in re.findall(r"\bsym ([\w:]+)::(\w+)", text):
             path = path.replace("super::", ARM + "vg::").replace("crate::", "rind::")
             if not symbol.isupper():
                 todo.append(f"{path}::{symbol}".removeprefix(ARM))
                 continue
-            source = (ROOT / "rind/src" / f"{path.removeprefix('rind::').replace('::', '/')}.rs").read_text()
-            [size] = re.findall(rf"static {symbol}: Table<(\d+)>", source)
+            [size] = re.findall(rf"static {symbol}: Table<(\d+)>", rust(path))
             tables.append((symbol, f"{path}::{symbol}", int(size)))
     return out
 
@@ -186,7 +209,7 @@ def definition(name, routines):
     if statics:
         items = [f'{{ symbol := "{symbol}", bytes := [\n      {rows(data, 2, 18, 6)}]{align} }}'
                  for symbol, path, data in statics.values()
-                 for align in [", align := 64" if symbol.startswith("VG_") else ""]]
+                 for align in [f", align := {alignment(path)}" if "::vg::" in path else ""]]
         text += ["", f"/-- What `{name.rsplit('::', 1)[1]}` reads of each static its relocations name. -/",
                  f"def {lean}.statics : List Static := [", ",\n".join("    " + item for item in items) + "]"]
     return "\n".join(text)
