@@ -7165,7 +7165,7 @@ if due axioms; then
         ! grep -qF 'ct_compare_16_sail proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'ct_compare_16_correct proves a different machine execution' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected ArmPilot.Routine.SailBlockCT, got' "../$out/assembly-axioms/test.log" ||
-        ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
+        ! grep -qF 'mutable output nonce has a different type' "../$out/assembly-axioms/test.log" ||
         ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
         [[ $(grep -cF 'error: machine observation changed:' "../$out/assembly-axioms/test.log") != 2 ]] ||
         ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||

@@ -388,12 +388,13 @@ Hand-written arithmetic no proof covers, by where it came from:
   [AesGcmShortBinding](../../proofs/Rind/Aarch64/AesGcmShortBinding.lean) binds
   the six one-pass calls under `aapcs64_call.aesgcmshort`; both lengths are in
   bytes, each below 2^61, and the tag returns in x0 and x1.
-  Both aarch64 SHA-1 routines are proven correct and constant-time on Arm's Sail
-  model for the Linux build's words.
-  [Sha1Binding](../../proofs/Rind/Aarch64/Sha1Binding.lean) binds their calls
-  under `aapcs64_call.sha1`, each with a count of 64-byte blocks, at least one.
-  So are the three SHA-256 block functions, whose generated wrapper axioms take
-  a slice below 2^63 bytes, or four below 2^61 for the four-way routine.
+  Both aarch64 SHA-1 routines and the three SHA-256 block functions are proven
+  correct and constant-time on Arm's Sail model for the Linux build's words.
+  Their five calls are generated `AssemblyLinked` entries under
+  `aapcs64_call.sha1` and `aapcs64_call.sha256`, which name each routine's stack
+  frame and table and take slices below 2^63 bytes in total. Each passes a count
+  of 64-byte blocks, at least one, and the four-way routine's slices hold as many
+  each, as their Rust `# Safety` sections require.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`

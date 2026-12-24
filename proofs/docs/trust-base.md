@@ -186,8 +186,9 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   Linux build emits. On aarch64 only the contracts of VG's AES-GCM and ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
-- For both targets' ML-DSA products, the x86_64 row copy and multi-way Keccak,
-  and aarch64's AES and P-521 select, one rule per target for how Rust enters
+- For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
+  SHA-256, mixed additions and 16-byte comparison, and aarch64's P-521 select,
+  AES instructions, SHA-1 and SHA-256, one rule per target for how Rust enters
   assembly, what it relies on afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
@@ -195,8 +196,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
   description has an entry state and a result, and `Aapcs64Proof.lean` that a
   machine loaded with the code represents some entry of each call on Arm's Sail
-  model. Without one, `SailRun` and `SailBlock` would hold vacuously. So no such
-  rule is vacuous.
+  model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
+  vacuously. So no such rule is vacuous.
 - For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`

@@ -284,17 +284,16 @@
   `Rind/Aarch64/XWingDispatch.lean` answers its CPU checks from SHA-3's.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
-  finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorems for both
-  AArch64 routines, and `Rind/Aarch64/Sha256HwAsm.lean` and
-  `Rind/Aarch64/Sha256ScalarAsm.lean`, their Lean proofs, which
-  `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model and
-  `Rind/Aarch64/Sha256Witness.lean` shows are not vacuous, with an entry state and
-  a readback for every call the generated axioms admit; `Rind/Aarch64/Sha1Sail.lean`,
-  the same theorems for both AArch64 SHA-1 routines, over their
-  proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean`, their calls in
-  `Rind/Aarch64/Sha1Binding.lean` and their words and preconditions in
-  `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha1Bridge.lean`, the theorem for
-  x86_64's integer SHA-1 routine, over its proof in `Rind/X86_64/Sha1Proof.lean`;
+  finish; `Rind/Aarch64/Sha256Hw.lean` and `Rind/Aarch64/Sha256x4.lean`, the
+  wrapper theorems for the AArch64 routines, and
+  `Rind/Aarch64/Sha256{Hw,Scalar,x4}Asm.lean`, their Lean proofs, which
+  `Rind/Aarch64/Sha256Sail.lean` lifts to Arm's Sail model;
+  `Rind/Aarch64/Sha1Sail.lean`, the same theorems for both AArch64 SHA-1
+  routines, over their proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean` and
+  their words and table in `Rind/Aarch64/Sha1Layout.lean`;
+  `Rind/Aarch64/ShaCall.lean`, what the call rule gives all five proofs;
+  `Rind/X86_64/Sha1Bridge.lean`, the theorem for x86_64's integer SHA-1 routine,
+  over its proof in `Rind/X86_64/Sha1Proof.lean`;
   `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
   padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
