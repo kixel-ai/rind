@@ -8,7 +8,8 @@
 
   inputs = {
     # quest's nixpkgs, so every repository's dev shell gets the same C compiler and mbx
-    # shares build scripts, proc-macros, and the crates built on them across repositories.
+    # shares build scripts, proc-macros, and the crates built on them across repositories
+    # whose shells also set the RUSTUP_TOOLCHAIN mbx-shim does.
     nixpkgs.follows = "quest/nixpkgs";
     flake-utils.url = "github:numtide/flake-utils";
     rust-overlay = {
@@ -20,11 +21,11 @@
       inputs.flake-utils.follows = "flake-utils";
     };
     # swole, which runs rind-bench's benchmarks: it counts the weekly bench's
-    # instructions under the Valgrind its own nixpkgs pins, and times the
+    # instructions under SwoleSim, its own x86_64 translator, and times the
     # native rows and the benchmark report's hosts. Bumping the rev can move
-    # every count, and a new Valgrind starts new series: keep its nixpkgs, not
-    # ours. Cargo.toml pins its `swole` harness: move both together.
-    swole.url = "github:kixel-ai/swole/123c9e7f25515c13e8a911a6f2648db0c7ef8a64";
+    # every count and start new series. Cargo.toml pins its
+    # `swole` harness: move both together.
+    swole.url = "github:kixel-ai/swole/f71ab4f5698518430d13efc46183c6b5597a4a29";
   };
 
   outputs =
@@ -83,6 +84,9 @@
               "aarch64-unknown-none"
               "armv7a-none-eabi"
               "x86_64-unknown-none"
+              # And without compare-and-swap.
+              "riscv32imc-unknown-none-elf"
+              "thumbv6m-none-eabi"
             ];
           };
 
@@ -105,6 +109,8 @@
               armv7-cc
               pkgs.qemu-user
               pkgs.cargo-nextest
+              # sh/crates.sh lists the crates to test.
+              pkgs.jq
             ]
             # sh/armv7.sh asks setarch whether the host runs AArch32 code.
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
@@ -143,6 +149,8 @@
                 })
                 cc
                 pkgs.cargo-nextest
+                # sh/crates.sh lists the crates to test.
+                pkgs.jq
               ]
               ++ pkgs.lib.optional (!native) pkgs.qemu-user;
 
@@ -685,6 +693,11 @@
           # outer shell put it. `setup --status` names the shim on its first
           # line even when it is missing, and its exit code also fails over
           # unrelated setup, so only the shim existing decides.
+          #
+          # RUSTUP_TOOLCHAIN, which mbx keys every compilation on and a Nix
+          # toolchain ignores, says whether this shell's has rust-src, which
+          # changes the crate hashes rustc writes. See UPSTREAM.md, "mbx
+          # shares proc macros between toolchains with and without rust-src".
           mbx-shim = ''
             if command -v mbx >/dev/null; then
               shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
@@ -697,6 +710,15 @@
                 unset shim_dir
               fi
               unset shim
+              case $(command -v rustc) in
+                /nix/store/*)
+                  if [ -d "$(rustc --print sysroot)/lib/rustlib/src/rust/library" ]; then
+                    export RUSTUP_TOOLCHAIN=nix-with-rust-src
+                  else
+                    export RUSTUP_TOOLCHAIN=nix-without-rust-src
+                  fi
+                  ;;
+              esac
             fi
           '';
 
@@ -1049,6 +1071,7 @@
                     "arm-unknown-linux-gnueabihf"
                     "armv5te-unknown-linux-gnueabi"
                     "riscv32imac-unknown-none-elf"
+                    "thumbv6m-none-eabi"
                     "i686-unknown-linux-gnu"
                     "loongarch64-unknown-linux-gnu"
                     "powerpc-unknown-linux-gnu"
@@ -1311,18 +1334,6 @@
                 pkgs.pkg-config
                 pkgs.openssl
               ];
-              # Valgrind hides ADX, which every CPU since Broadwell has, so
-              # rind takes its ADX routines anyway, as under `admin/ctgrind`.
-              # See UPSTREAM.md, "Valgrind hides ADX from `cpuid`".
-              env.VALGRIND_BUG_494162 = "1";
-              # swole lists the benchmarks natively, where that forced
-              # ADX would fault on a CPU without it, such as Haswell.
-              shellHook = ''
-                if ! grep -qw adx /proc/cpuinfo; then
-                  echo "the bench shell needs a CPU with ADX (Broadwell or later)" >&2
-                  exit 1
-                fi
-              '';
             };
           }
           // msrv-shells;

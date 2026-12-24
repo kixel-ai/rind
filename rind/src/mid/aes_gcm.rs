@@ -60,7 +60,9 @@ impl AesGcm {
         #[cfg(rind_backend = "x86_64")]
         ghash.set_xi(xi);
         #[cfg(rind_backend = "aarch64")]
-        ghash.set_state(*xi);
+        {
+            ghash.current = *xi;
+        }
         ghash.add(blocks.as_flattened());
         #[cfg(rind_backend = "x86_64")]
         {
@@ -68,7 +70,7 @@ impl AesGcm {
         }
         #[cfg(rind_backend = "aarch64")]
         {
-            *xi = ghash.state();
+            *xi = ghash.current;
         }
     }
 

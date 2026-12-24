@@ -21,6 +21,7 @@ all-features = true
 # depending on it.
 [package.metadata.rind]
 upstream = "1"
+role = "adapter"
 
 # aws-lc-rs's feature names, so a manifest naming them builds unchanged.
 # `ring-io` and `ring-sig-verify` gate what they gate there; the rest change

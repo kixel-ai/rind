@@ -1,7 +1,5 @@
 module
 public import Rind.X86_64.Symmetric.Funs
-public import Rind.ChaChaSealerModel
-public import Rind.X86_64.Poly1305Unbounded
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -231,8 +229,6 @@ impl<C: Pieces> Expanded<C> {
 
 pub struct Nonce([u8; NONCE_LEN]);
 
-impl Nonce {
-    /// Wraps `nonce`, which the caller promises is never reused with the same key.
     pub fn assume_unique_for_key(nonce: [u8; NONCE_LEN]) -> Self {
         Self(nonce)
     }
@@ -257,7 +253,6 @@ impl Nonce {
         &self.0
     }
 }
-
 pub struct Tag([u8; TAG_LEN]);
 
 impl AsRef<[u8]> for Tag {
@@ -488,6 +483,34 @@ impl<'a> GcmSealer<'a> {
     }
 }
 
+pub(crate) struct ChaCha20Poly1305Sealer<'a> {
+    key: ZeroableBorrow<'a, ChaCha20Poly1305>,
+    state: State,
+}
+
+impl<'a> ChaCha20Poly1305Sealer<'a> {
+    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
+    pub(crate) fn new(key: &'a ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
+        Self {
+            key: ZeroableBorrow::new(key),
+            state: State::new(key, nonce, aad),
+        }
+    }
+
+    /// Encrypts the next piece of the message in place.
+    ///
+    /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if the
+    /// message would pass 2^38 - 64 bytes.
+    pub(crate) fn update(&mut self, inout: &mut [u8]) -> Result<(), Error> {
+        self.state.update(self.key.get(), inout)
+    }
+
+    /// Pads the message, hashes the lengths, and returns the tag.
+    pub(crate) fn finish(&mut self) -> [u8; 16] {
+        self.state.finish()
+    }
+}
+
 pub(crate) struct ZeroableBorrow<'a, T>(Option<&'a T>);
 
 impl<'a, T> ZeroableBorrow<'a, T> {
@@ -523,17 +546,13 @@ XChaCha20-Poly1305's, are opaque functions here. The `_of_single` theorems
 carry a result about a one-shot call with AAD in one piece, `aead.one`, to
 AAD in none.
 
-Both 64-bit targets model incremental sealing. `GcmSealer` is its key
-beside the translated `State`, whose steps take the key as an argument.
-ChaChaSealerModel tracks the saved keystream and Poly1305Unbounded handles
-the MAC. Drops are ignored. The armv7 and MCU copies keep the Rust quote but
-omit this model.
+The model covers incremental sealing. `GcmSealer` and `ChaCha20Poly1305Sealer`
+are each a key beside the translated `State`, whose steps take the key as an
+argument. Drops are ignored.
 
-The `Sealer` theorems also take AAD in one piece, `aead.one`. AES-GCM's start
-on two or more pieces is opaque, and its start on none uses the same
-empty slice as Rust. ChaCha20-Poly1305's start
-is modelled for any pieces, as the Rust's loop over them, but no theorem
-covers it on none or on two or more.
+The `Sealer` theorems also take AAD in one piece, `aead.one`. Each cipher's
+start on two or more pieces is opaque, and AES-GCM's start on none uses the
+same empty slice as Rust.
 
 Each `seal_in_place_append_tag` takes `InOut`'s `AsMut<[u8]>` and `Extend<&u8>`
 impls as arguments, Aeneas's structures for those traits, as the translation
@@ -799,86 +818,21 @@ def aead.RandomizedNonceKey.open_in_place (self : aead.RandomizedNonceKey) (nonc
         ⟨Std.Array.from (in_out.val.drop (in_out.length - 16)) h⟩ body
     else fail .panic
 
--- BEGIN incremental GCM
-open rind.spec.cursor rind.chacha_sealer poly_simd
-
-structure aead.ChaChaState where
-  key : mid.chacha20poly1305.ChaCha20Poly1305
-  nonce : aead.Nonce
-  cur : Cursor
-  poly : Unbounded
-  aadLen : Nat
-  len : Nat
-
+/-- `Sealer`, whose `GcmSealer` and `ChaCha20Poly1305Sealer` are each a key
+beside the translated `State`. -/
 inductive aead.Sealer where
   | AesGcm (key : mid.aes_gcm.AesGcm) (state : mid.gcm_sealer.State)
-  | ChaCha20Poly1305 (state : aead.ChaChaState)
-
-namespace aead.ChaChaState
-
-/-- Each input to the translated cipher is a single representable slice.
-A counter refusal here would be an internal error. -/
-def cipher (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : aead.Nonce) :
-    rind.chacha_sealer.Cipher := fun counter x => do
-  if h : (raw x).length ≤ Usize.max then
-    let (r,out) ← mid.chacha20.ChaCha20.apply_keystream ⟨g.key⟩ nonce.bytes ⟨counter⟩
-      (Slice.from (raw x) h)
-    match r with
-    | .Ok () => ok (rind.spec.bvs out.val)
-    | .Err _ => fail .panic
-  else fail .panic
-
-def feed (p : Unbounded) (x : Bytes) : Result Unbounded :=
-  if h : (raw x).length ≤ Usize.max then p.update (Slice.from (raw x) h) else fail .panic
-
-/-- `joined_len` of the AAD, before its check that a `u64` holds the sum. No
-partial sum passes the total, so checking the total refuses the same AAD. -/
-def joinedLen (aad : Slice (Slice U8)) : Nat := (aad.val.map (·.length)).sum
-
-/-- Poly1305 takes each piece in turn, then the padding of their joined length. -/
-def new (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : aead.Nonce) (aad : Slice (Slice U8)) :
-    Result (core.result.Result aead.ChaChaState error.Error) := do
-  if joinedLen aad < 2^64 then
-    let _ ← low.entry.Entry.new_secret
-    let k ← cipher g nonce 0 (List.replicate 32 0)
-    if h : (raw k).length = 32 then
-      let p ← Unbounded.new (Std.Array.from (raw k) (n := 32#usize) h)
-      let p ← p.updates aad.val
-      let p ← feed p (padding (joinedLen aad))
-      ok (.Ok ⟨g,nonce,⟨1,[]⟩,p,joinedLen aad,0⟩)
-    else fail .panic
-  else ok (.Err .WrongLength)
-
-def update (st : aead.ChaChaState) (input : Slice U8) :
-    Result (core.result.Result Unit error.Error × aead.ChaChaState × Slice U8) := do
-  if accepted st.len input.length then
-    let _ ← low.entry.Entry.new_secret
-    let (cur,out) ← piece (cipher st.key st.nonce) st.cur (rind.spec.bvs input.val)
-    if h : (raw out).length ≤ Usize.max then
-      let buf := Slice.from (raw out) h
-      let poly ← st.poly.update buf
-      let buf ← low.ct.public_slice buf
-      ok (.Ok (),{st with cur,poly,len := st.len + input.length},buf)
-    else fail .panic
-  else ok (.Err .WrongLength,st,input)
-
-def finish (st : aead.ChaChaState) : Result aead.Tag := do
-  let _ ← low.entry.Entry.new_secret
-  let p ← feed st.poly (padding st.len)
-  let p ← feed p (BitVec.ofNat 64 st.aadLen).toLEBytes
-  let p ← feed p (BitVec.ofNat 64 st.len).toLEBytes
-  let _ ← Unbounded.new (Std.Array.repeat 32#usize 0#u8)
-  let tag ← p.finish
-  let _ ← low.ct.public_slice tag.to_slice
-  ok ⟨tag⟩
-
-end aead.ChaChaState
+  | ChaCha20Poly1305 (key : mid.chacha20poly1305.ChaCha20Poly1305) (state : mid.chacha20poly1305.State)
 
 /-- `GcmSealer::new` of AAD in two or more pieces: unproven. -/
 opaque aead.Sealer.new_pieces : mid.aes_gcm.AesGcm → aead.Nonce → Slice (Slice U8) →
   Result (core.result.Result aead.Sealer error.Error)
 
-/-- `Sealer::new` and `GcmSealer::new`, which keeps the key beside the state. -/
+/-- `ChaCha20Poly1305Sealer::new` of AAD in two or more pieces: unproven. -/
+opaque aead.Sealer.new_chacha_pieces : mid.chacha20poly1305.ChaCha20Poly1305 → aead.Nonce →
+  Slice (Slice U8) → Result (core.result.Result aead.Sealer error.Error)
+
+/-- `Sealer::new` and each cipher's sealer's `new`, which keeps the key beside the state. -/
 def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice (Slice U8)) :
     Result (core.result.Result aead.Sealer error.Error) := do
   match key with
@@ -891,10 +845,11 @@ def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice (Slice U8
       | .Ok st => ok (.Ok (.AesGcm g st))
     | none => aead.Sealer.new_pieces g nonce aad
   | .ChaCha20Poly1305 g =>
-    let r ← aead.ChaChaState.new g nonce aad
-    match r with
-    | .Ok st => ok (.Ok (.ChaCha20Poly1305 st))
-    | .Err e => ok (.Err e)
+    match aead.single aad with
+    | some piece =>
+      let st ← mid.chacha20poly1305.State.new g nonce.bytes piece
+      ok (.Ok (.ChaCha20Poly1305 g st))
+    | none => aead.Sealer.new_chacha_pieces g nonce aad
 
 /-- `Sealer::update`, returning both mutable arguments, including on refusal. -/
 def aead.Sealer.update (self : aead.Sealer) (input : Slice U8) :
@@ -903,9 +858,9 @@ def aead.Sealer.update (self : aead.Sealer) (input : Slice U8) :
   | .AesGcm g st =>
     let (r, st, buf) ← mid.gcm_sealer.State.update st g input
     ok (r, .AesGcm g st, buf)
-  | .ChaCha20Poly1305 st =>
-    let (r, next, buf) ← aead.ChaChaState.update st input
-    ok (r, .ChaCha20Poly1305 next, buf)
+  | .ChaCha20Poly1305 g st =>
+    let (r, st, buf) ← mid.chacha20poly1305.State.update st g input
+    ok (r, .ChaCha20Poly1305 g st, buf)
 
 /-- `Sealer::finish` consumes the state. Only the tag escapes. -/
 def aead.Sealer.finish (self : aead.Sealer) : Result aead.Tag := do
@@ -913,7 +868,8 @@ def aead.Sealer.finish (self : aead.Sealer) : Result aead.Tag := do
   | .AesGcm g st =>
     let (tag, _) ← mid.gcm_sealer.State.finish st g
     ok ⟨tag⟩
-  | .ChaCha20Poly1305 st => aead.ChaChaState.finish st
--- END incremental GCM
+  | .ChaCha20Poly1305 _ st =>
+    let (tag, _) ← mid.chacha20poly1305.State.finish st
+    ok ⟨tag⟩
 
 end rind.x86_64.symmetric

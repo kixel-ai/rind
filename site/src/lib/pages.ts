@@ -8,7 +8,7 @@ import * as how from "./how";
 import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
 import { origin } from "./repo";
-import { sideChannels } from "./side-channels";
+import { constantTimeMarkdown, sideChannels } from "./side-channels";
 import * as verified from "./verified";
 
 export { origin } from "./repo";
@@ -40,11 +40,12 @@ export const home: Page = {
 			`## ${landing.proofTitle}`,
 			blocks(landing.proofText),
 			`Progress across ${verified.progress.hosts} benchmark CPUs ([coverage](/verified)):\n\n${verified.progress.rows.map((row) => `- **${row.count}/${verified.progress.total} (${row.percentage})** ${row.glyph ? `${row.glyph} ` : ""}${row.label}: ${row.note}`).join("\n")}`,
-			"[Coverage](/verified) · [Rigor](/rigor) · [Side channels](/side-channels)",
+			"[Coverage](/verified) · [Rigor](/rigor)",
 			...how.markdown(),
 			"## Benchmarks",
 			blocks([...landing.comparison, ...landing.why]),
 			`[All benchmarks](/benchmarks) · ${link("Methodology", landing.ref("method"))} · ${link("Implementations by CPU", landing.ref("algorithms"))}`,
+			...constantTimeMarkdown(),
 			`## ${landing.useTitle}`,
 			"Update the `[dependencies]` section of your `Cargo.toml`.",
 			...landing.adapters.flatMap(({ name, cargo, note, code }) => [
