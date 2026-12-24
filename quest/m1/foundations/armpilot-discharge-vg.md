@@ -24,10 +24,10 @@ word-by-word runs through RET, or for an inline block to its end. Git history ho
   stays in HOL Light.
 - `admin/linked-words` checks the image assumptions against rind's own link.
 
-`aapcs64_call.rsamont`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
-`ghashpmull`, `pointselect`, `compare`, `mixadd`, `mldsa`, `chacha20poly1305`
-and `vpaes` read Sail runs, and the generated `ct_compare_bytes` and SHA-256
-axioms come from them. RindIsa's instruction semantics are no longer trusted for
+`aapcs64_call.rsamont`, `aes`, `aesgcm`, `aesgcmshort`, `argon2`, `ghashneon`,
+`ghashpmull`, `pointselect`, `compare`, `mixadd`, `mldsa`, `chacha20poly1305`,
+`sha1`, `sha256` and `vpaes` read Sail runs, and the generated `ct_compare_bytes`
+axiom comes from them. RindIsa's instruction semantics are no longer trusted for
 RSA's Montgomery products, the eight-way AES-192-GCM kernels, short AES-GCM
 messages, aws-lc's VPAES key setup, single blocks, CTR and CBC, Argon2's
 compressors, either GHASH's key setup and block hashing (`gcm_init_*` and
@@ -41,17 +41,17 @@ contracts VG proves over its own `Exec`.
 
 `gcm8x192.linked_entry` and `linked_output` in `AesGcm8x192Witness.lean` prove
 that every call `aesgcm` admits has an entry state, a loaded machine in that
-state, which `SailRun` is vacuous without, and a readback. `Sha256Witness.lean`
-proves the same of every call the generated SHA-256 axioms admit. That needed
-bounds on the slices, below 2^63 bytes, or 2^61 for each of the four lanes: no
-memory holds the 2^64 - 64 bytes the axioms used to allow beside the scalar
-routine's 144-byte frame or the four lanes' state.
+state, which `SailRun` is vacuous without, and a readback. In
+`Aapcs64Proof.lean`, `sail_possible` proves the same of every `CallDesc.sail`
+call, such as SHA-256's and Argon2's, and `words_possible` of every `CallDesc.words` call,
+such as SHA-1's and `bn_mul_mont`'s. That needed a bound on the slices, below 2^63 bytes in total: no memory
+holds the 2^64 - 64 bytes the axioms used to allow beside the scalar routine's
+144-byte frame or the four lanes' state.
 `SailLink.lean` links objects into one image, resolving the BL, ADRP and ADD
 relocations rind's encoder emits, and gives a machine at each. `linked_alone` serves a call-free function or an
-inline block. `MixWitness.lean` uses it to prove the same of every call `mixadd`
-admits, whose operands have fixed sizes, so it needed no bound. `mldsa` takes
-its calls from `CallDesc.sailBlock` in `Aapcs64.lean`, whose `sailBlock_possible`
-proves it of every description. `plain_placed` places a long straight-line block
+inline block. `mldsa` and `mixadd` take their calls from
+`CallDesc.sailBlock` in `Aapcs64.lean`, whose `sailBlock_possible` proves the
+same of every description, as `sailBlockUsize_possible` does for `compare`. `plain_placed` places a long straight-line block
 in one pass, where `placedInline` is quadratic in its length.
 
 `vpaes` calls helpers, and key setup's leave a return address below the stack

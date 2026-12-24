@@ -8,11 +8,9 @@ retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `P256Dispatch`, and `P384Dispatch`, on function pointers and calls through `&dyn`
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `DigestAlgorithm`'s `Digest` also on `'static` borrows
-([#727](https://github.com/AeneasVerif/aeneas/issues/727)); `HkdfExpand` on a
-slice of borrowed slices
-([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
+([#727](https://github.com/AeneasVerif/aeneas/issues/727));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
-issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
+issue reports; `X86_64`'s `AesGcmModel` and `GhashModel`, and `X86_64`'s
 `FunsExternal`'s ML-KEM sampler loads and stores, and `zeroise`
 on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
@@ -30,9 +28,8 @@ Poly1305 update wrappers.
 `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
-literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`
-(its invariant `Owns c P` requires `P c.value` whenever `c` is ready), and
-the `Held` hypothesis on `Cell`, which Aeneas models as pure
+literal for Lean to elaborate; and the `Held` hypothesis on `Cell`, which
+Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
 `Rind/Core.lean` on the other standard-library items, which Aeneas's library
 has no model of. `{X86_64,Aarch64}/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
@@ -81,11 +78,9 @@ boundary and random inputs, and `admin/spec-fuzz` on libFuzzer's
 | each name in `core_models.rs` | `Rind/Core` |
 | `digest-model` | `DigestAlgorithm`, `DigestDispatch` |
 | `hmac-model` | `HmacDispatch` |
-| `hkdf-model` | `HkdfExpand`, `Kdf`'s externals |
+| `hkdf-model` | `Kdf`'s externals |
 | `pbkdf2-model` | PBKDF2's `Keyed.chain` |
 | `hp-model` | `QuicDispatch`, `AesQuicDispatch` |
-| `ct-compare-bytes`, `ct-compare-16` | `Portable/Compare` |
-| `reuse-cache` | `ReuseCache`, on one thread |
 | `argon2-model` | `Argon2/FunsExternal`'s memory |
 | `aead-model`, `xchacha-model` | `AeadDispatch`, but its `Sealer` |
 | `gcm-model` | `GcmKey`'s `aead::gcm::Key` |
@@ -101,6 +96,22 @@ models from x86_64's file, over that target's own kernels.
 A model that proofs must not see through, such as the entry guard, is an
 `opaque` with a value: compiled code runs the value and no proof can use it.
 
+`ReuseCache`'s atomics and `UnsafeCell` have no model. Aeneas translates the
+rest of it, and `Rind/ReuseCache/TypesExternal.lean` states what the proofs
+assume of the type and of its six methods over those two. A use calls each of
+the six at most once, so no proof can rest on two calls agreeing, which other
+threads could make untrue. `cargo test -p rind-loom` checks the assumptions
+against the Rust, over every interleaving of two threads. No human has signed
+them yet, so `admin/lean-reviewed` leaves that file out and every theorem
+resting on it stays blocked.
+
+The contract holds for any invariant of a cache, but only if all its uses take
+the same one, which it cannot say. So it is private, and each key type has one
+module that names its cache's invariant and proves the cache's calls against
+it. `admin/lean-modules` refuses any other module that opens the contract, and
+`Rind/ReuseCacheTest.lean` checks that a theorem cannot name another
+invariant.
+
 Nothing runs these, for the reason given:
 
 - **They call assembly, which Lean only declares**: the agreement `Dispatch`,
@@ -113,12 +124,11 @@ Nothing runs these, for the reason given:
   `RandomizedNonceKey`'s seal.
 - **No public call reaches them**: `Buffer::write`'s error arm.
 - **They have no value to compare**: `VgState::uninit`.
-- **They need a fault or a race**: Argon2's refused allocation, and
-  `ReuseCache` shared between threads.
+- **They need a fault**: Argon2's refused allocation.
 - **Their decoded value never leaves rind**: `privateComponentsOfDer`,
   `mlDsaOfDer`, and `DerLink`'s `pkcs8.Key.decode`, which maps its result as
   the tested `decode_curve` does.
 - **[Their quest](/quest/m1/foundations/thin-rust-hand-models.md) or its splits
   replace them first**: `KemModel`, which could run since nothing under
   Portable's reaches assembly; and `XWingModel`. Assembly replaces the SIMD
-  ones: `AesGcmModel` and the ML-KEM sampler's loads and stores.
+  ones: `AesGcmModel`, `GhashModel` and the ML-KEM sampler's loads and stores.

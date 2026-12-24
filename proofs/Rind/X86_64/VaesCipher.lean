@@ -61,9 +61,10 @@ theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
     (table : low.x86_64.ghash.GhashTable) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (inout : Slice U8)
     (hbulk : VaesBulkSpec ENC kernel hk alg kw j0 inout)
-    (hadd : GhashOf (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) table) :
+    (hadd : Hashes (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) table) :
     VaesCipherSpec ENC kernel hk alg kw table j0 y0 inout := by
-  intro c
+  intro g hg small
+  let c := blockBE g.current.val
   let n := kernel.bulkLen inout.length
   let bulk := inout.val.take n
   let rest := inout.val.drop n
@@ -105,13 +106,13 @@ theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
   have hhl : head.length = bulk.length := by
     simpa only [bvs, List.length_map, length_gctrEncrypt] using congrArg List.length hhead
   have headHash : (if ENC then head else bulk).length = bulk.length := by cases ENC <;> simp [hhl]
-  have hbody : VaesKernel.cipher ENC kernel hk y0 ⟨table, c⟩ inout = (do
+  have hbody : VaesKernel.cipher ENC kernel hk y0 g inout = (do
       let ctr := addToCounter (loadBytes y0.val) 1
       let updated : Result (BitVec 128 × BitVec 128 × List U8) :=
-        if bulk.isEmpty then ok (ctr, reverseBytesQuad32 c, []) else
-          kernel.update ENC hk ctr (reverseBytesQuad32 c) bulk
+        if bulk.isEmpty then ok (ctr, loadBytes g.current.val, []) else
+          kernel.update ENC hk ctr (loadBytes g.current.val) bulk
       let (ivec, xi, head) ← updated
-      let g : low.x86_64.ghash.Ghash := ⟨table, reverseBytesQuad32 xi⟩
+      let g : low.x86_64.ghash.Ghash := ⟨g.table, storeBytes xi⟩
       let finished : Result (low.x86_64.ghash.Ghash × List U8) := if rest.isEmpty then ok (g, head) else do
         let suffix ← VaesKernel.tail hk (addToCounter ivec (bulk.length / 16)) rest
         let next ← g.addBytes (if ENC then suffix else rest)
@@ -120,37 +121,46 @@ theorem vaes_cipher_of_bulk (ENC : Bool) (kernel : VaesKernel)
       if h : out.length ≤ Usize.max then ok (final, Slice.from out h) else fail .panic) := rfl
   rw [hbody]
   dsimp only
-  rw [hctr, hb, bind_ok]
-  simp only [uncurry_apply_pair, reverseBytesQuad32_involutive]
+  rw [hctr, ← rev_blockBE g.current.val, hb, bind_ok]
+  simp only [uncurry_apply_pair]
+  have state : low.x86_64.ghash.Ghash.poly ⟨g.table, storeBytes (reverseBytesQuad32 cur)⟩ = toPoly cur := by
+    rw [low.x86_64.ghash.Ghash.poly, blockBE_store, reverseBytesQuad32_involutive]
   by_cases hempty : rest = []
   · rw [hempty, List.append_nil] at htake
     have hbound : head.length ≤ Usize.max := by
       rw [hhl, htake]; exact inout.property
-    refine ⟨cur, Slice.from head hbound, ?_, ?_, ?_⟩
-    · simp only [hempty, List.isEmpty_nil, ite_true, bind_ok, uncurry_apply_pair, dite_eq_left hbound]
+    simp only [hempty, List.isEmpty_nil, ite_true, bind_ok, uncurry_apply_pair, dite_eq_left hbound, WP.spec_ok]
+    refine ⟨hg, ?_, ?_⟩
     · rw [Slice.from_val, ← htake]; exact hhead
-    · rw [Slice.from_val, ← htake]; exact hhash
+    · rw [Slice.from_val, ← htake, state]; exact hhash
   · have hne : rest.isEmpty = false := List.isEmpty_eq_false_iff.mpr hempty
     have ht : addToCounter ctr (bulk.length / 16) = reverseBytesQuad32 (inc32 icb (bulk.length / 16)) := by
       simp only [addToCounter, ctr, reverseBytesQuad32_involutive]
     obtain ⟨restOut, hr, hro⟩ := tail_spec hk alg kw hkey (inc32 icb (bulk.length / 16)) rest (by omega)
-    obtain ⟨current, ha, hcur⟩ := hadd cur (if ENC then restOut else rest)
     have hrl : restOut.length = rest.length := by
       simpa only [bvs, List.length_map, length_gctrEncrypt] using congrArg List.length hro
     have hbound : (head ++ restOut).length ≤ Usize.max := by
       rw [List.length_append, hhl, hrl, hlen]
       exact inout.property
-    refine ⟨current, Slice.from (head ++ restOut) hbound, ?_, ?_, ?_⟩
-    · simp only [hne, Bool.false_eq_true, ite_false, ht, hr, bind_ok, ha, uncurry_apply_pair, dite_eq_left hbound]
+    have tailHash : (if ENC then restOut else rest).length = rest.length := by cases ENC <;> simp [hrl]
+    have fits := inout.property
+    simp only [Slice.length] at hlen small
+    simp only [hne, Bool.false_eq_true, ite_false, ht, hr, bind_ok, Std.bind_assoc]
+    apply WP.spec_bind (hadd.addBytes ⟨g.table, storeBytes (reverseBytesQuad32 cur)⟩ hg
+      (if ENC then restOut else rest) (by omega) (by omega))
+    rintro next ⟨hnt, hcur⟩
+    simp only [bind_ok, uncurry_apply_pair, dite_eq_left hbound, WP.spec_ok]
+    refine ⟨hnt, ?_, ?_⟩
     · rw [Slice.from_val]
       have hmap : (bulk.map fun b : U8 => b.bv).length = bulk.length := List.length_map _
       simp only [bvs, List.map_append] at hhead hro ⊢
       rw [hhead, hro, ← hmap,
         ← gctr_at_block_boundary _ _ _ _ _ (by simpa using halign hempty), ← List.map_append, htake]
     · rw [Slice.from_val]
-      change toPoly current = ghashPoly H (toPoly c)
+      change next.poly = ghashPoly H (toPoly c)
         ((padBlocks (if ENC then head ++ restOut else inout.val)).map toPoly)
-      rw [hcur, hhash, ← ghashPoly_append, ← List.map_append, ← padBlocks_append _ _ (by rw [headHash]; exact halign hempty)]
+      rw [hcur, state, hhash, ← ghashPoly_append, ← List.map_append,
+        ← padBlocks_append _ _ (by rw [headHash]; exact halign hempty)]
       congr 3
       cases ENC
       · exact htake

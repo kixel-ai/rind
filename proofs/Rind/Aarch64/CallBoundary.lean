@@ -16,6 +16,8 @@ instance : rind.abi.Represents Rind.AArch64.isa SailRun :=
 instance : rind.abi.Represents Rind.AArch64.isa SailBlock :=
   ⟨fun c s => ∃ im a, LoadedCode im (inlineObject c) a.pc ∧ RindRelated s a ∧ s.vg.syms = im.symbols⟩
 
+instance : rind.abi.Represents sail MachineRun := ⟨fun c s => LoadedCode s.image c s.cpu.pc⟩
+
 instance : rind.abi.Represents (observe Described) CallsRun :=
   ⟨fun c s => LoadedCalls s.image c s.cpu.pc ∧ RindRelated s.state s.cpu ∧ s.state.vg.syms = s.image.symbols⟩
 

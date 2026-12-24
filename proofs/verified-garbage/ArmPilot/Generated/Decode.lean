@@ -58,6 +58,7 @@ inductive Fields where
   | vbsl (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (opc2 : BitVec 2) (Q : BitVec 1)
   | veor (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (opc2 : BitVec 2) (Q : BitVec 1)
   | blr (Rm : BitVec 5) (Rn : BitVec 5) (M : BitVec 1) (A : BitVec 1) (op : BitVec 2) (Z : BitVec 1)
+  | br (Rm : BitVec 5) (Rn : BitVec 5) (M : BitVec 1) (A : BitVec 1) (op : BitVec 2) (Z : BitVec 1)
   | ret (Rm : BitVec 5) (Rn : BitVec 5) (M : BitVec 1) (A : BitVec 1) (op : BitVec 2) (Z : BitVec 1)
   | nop (op2 : BitVec 3) (CRm : BitVec 4)
   | cbnz (Rt : BitVec 5) (imm19 : BitVec 19) (op : BitVec 1) (sf : BitVec 1)
@@ -298,6 +299,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
     -- SEE < 90
     if w &&& 0xfffffc1f = 0xd63f0000 then
       some (.blr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
+    else
+    -- SEE < 92
+    if w &&& 0xfffffc1f = 0xd61f0000 then
+      some (.br (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
         (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
     else
     -- SEE < 94

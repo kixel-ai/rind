@@ -68,6 +68,23 @@ def tools_dir():
     return os.path.join(rustc("--print", "sysroot").strip(), "lib", "rustlib", host, "bin")
 
 
+def require_tools(building):
+    """Stops, naming the shell to use, unless this one has the LLVM tools this
+    reads objects with and, to build, Cargo and each target's library."""
+    try:
+        tools = tools_dir()
+    except (OSError, subprocess.CalledProcessError):
+        missing = ["rustc"]
+    else:
+        missing = [t for t in ("llvm-ar", "llvm-nm", "llvm-objdump", "llvm-readobj") if not shutil.which(os.path.join(tools, t))]
+        if building:
+            missing += [] if shutil.which("cargo") else ["cargo"]
+            rustlib = os.path.dirname(os.path.dirname(tools))
+            missing += [f"Rust's {t} library" for t in (*LINUX.values(), *APPLE.values()) if not os.path.isdir(os.path.join(rustlib, t, "lib"))]
+    if missing:
+        sys.exit(f"admin/apple-bytes: this shell lacks {', '.join(missing)}; run in the flake's hol-light shell, which has them: sh/subshell.sh hol-light -- admin/apple-bytes check")
+
+
 # An instruction that only fills space, by its text: a NOP. Zero bytes, which
 # an assembler also pads with, are told by their bytes (`is_padding`).
 NOP = re.compile(r"^(nop\w*|data16|cs nop\w*|xchgw? %ax, ?%ax)\b")
@@ -670,6 +687,7 @@ def compare(arch, kind, path, linux_idx, apple_idx):
 
 
 def check(args):
+    require_tools(building=not args.no_build)
     todo = routines()
     results = {}
     for arch in ARCHES:

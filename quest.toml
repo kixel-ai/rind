@@ -38,6 +38,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "admin/loom/",
   "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -59,6 +60,7 @@ rind-object-store = ["rind-tests/tests/freed/"]
 rind-rcgen = ["rind-tests/tests/freed/"]
 rind-rustls = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
+rind-loom = ["rind/src/low/generic/"]
 
 # Instrument assembly calls in the library linked by the integration tests
 # as well as in the unit-test build. The rest of the suites are cache inputs.
@@ -173,7 +175,7 @@ tier = "pr"
 paths = ["admin/ct-sde", "admin/ct-sde-test"]
 run = "sh/dispatch.sh task ct-sde"
 
-# Check the drop-glue manifest and lifter without building release objects.
+# Check the drop-glue manifest and ELF reader without building release objects.
 [tests.drops]
 tier = "pr"
 paths = ["admin/drop-cosim", "admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "rind/src/**/*.rs", "rind-low/src/low/x86_64/cpuid.rs", "rind-tests/tests/zeroing.rs"]
@@ -277,7 +279,11 @@ inputs = [
   "admin/import-fiat",
   "admin/import-hacl",
   "admin/import-proof-quotes",
+  "admin/foundation-sources.toml",
+  "admin/foundation_sources.py",
+  "admin/hol-axioms*.toml",
   "admin/lean-modules",
+  "admin/lean_dependencies.py",
   "admin/ledger",
   "admin/olean-audit.lean",
   "admin/olean-audit-fixtures/",
@@ -296,7 +302,7 @@ run = "sh/dispatch.sh task ledger"
 tier = "pr"
 paths = [
   "proofs/", "rind/src/low/", ".gitignore", "**/.gitignore",
-  "admin/ledger", "admin/ledger-test", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
+  "admin/ledger", "admin/ledger-test", "admin/foundation-sources.toml", "admin/foundation_sources.py", "admin/audit-scope", "admin/tcb-allowlist", "admin/lean-copies", "admin/lean-reviewed", "admin/lean_*.py", "admin/hol-axioms*.toml", "admin/s2n_fork.py",
   "benchmarks/lean-proofs.json", "benchmarks/verified.toml", "thirdparty/s2n-bignum/RIND.md",
   "admin/proof-quotes", "admin/proof-quotes-test", "admin/check-hand-model-quotes", "admin/import-fiat", "admin/import-proof-quotes", "admin/prove", "admin/prove-bytes",
   "admin/lean-translations", "admin/lean-translations-test",
@@ -314,13 +320,15 @@ paths = [
   "admin/lean-kem-params-test",
   "admin/translation-cache.sh", "admin/translation-cache-test",
   "admin/vg-bytes",
-  "admin/lean-modules", "admin/lean-modules-test", "admin/lean-copies", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
+  "admin/lean-modules", "admin/lean-modules-test", "admin/lean-verdicts-test", "admin/lean-reviewed", "admin/lean-copies", "admin/import-fiat", "admin/import-proof-quotes", "admin/import-vg-models",
   "admin/vg-bridges", "admin/vg-bridges-test",
   "admin/memory-budget", "admin/memory-budget-test",
   "admin/external-kernels", "admin/external-kernels-test",
   "admin/dalek-closure", "admin/dalek-test", "admin/import-dalek",
   "admin/prove-fork-dependents", "admin/prove-fork-dependents-test",
 ]
+# admin/lean-verdicts-test reads all that decides a verdict.
+inputs = ["benchmarks/verified.toml", "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "admin/s2n_fork.py", "admin/hol-axioms*.toml"]
 run = "sh/dispatch.sh task prove-test"
 
 [tests.license]
@@ -349,6 +357,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "admin/loom/",
   "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
@@ -371,6 +380,7 @@ rind-object-store = ["rind-tests/tests/freed/"]
 rind-rcgen = ["rind-tests/tests/freed/"]
 rind-rustls = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
+rind-loom = ["rind/src/low/generic/"]
 
 # A published crate's public API against the merge base's (docs/stability.md),
 # which `just ci` runs before a PR.
@@ -490,7 +500,7 @@ run = "sh/dispatch.sh task nostd"
 # adapter's own where its upstream needs a newer Rust.
 [tests.msrv]
 tier = "nightly"
-paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/spec-fuzz/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/loom/", "admin/spec-fuzz/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
 cache = true
 run = "sh/dispatch.sh task msrv"
 

@@ -8,35 +8,68 @@ a call rule over it needs one: an image of the code, and a machine in the state.
 
 open VG ArmPilot ArmPilot.Routine rind.aarch64.asm
 
+namespace ArmPilot.Routine
+
+/-- The word a linker leaves at `q`. -/
+def resolve (symbols : String → Addr) (q : Addr) : Nat × Option Rind.AArch64.Reloc → BitVec 32
+  | (w, none) => .ofNat 32 w
+  | (w, some r) =>
+    let target := symbols r.sym + BitVec.ofNat 64 r.addend
+    if r.type = "R_AARCH64_CALL26" then 0b100101#6 ++ ((target - q) >>> 2).setWidth 26
+    else if r.type = "R_AARCH64_ADR_PREL_PG_HI21" then
+      let field := (delta q target).setWidth 21
+      .ofNat 32 w ||| (field.setWidth 32 <<< 29) ||| ((field.setWidth 32 >>> 2) <<< 5)
+    else .ofNat 32 w ||| ((target.setWidth 12).setWidth 32 <<< 10)
+
+theorem extend_eq {x : BitVec 64} {m : Nat} {y : BitVec m} (h : y.toInt = x.toInt) : y.signExtend 64 = x := by
+  rw [BitVec.signExtend, h, BitVec.ofInt_toInt]
+
+/-- ADRP reaches the whole 4 GiB at address 0 from its low half. -/
+theorem delta_reach {pc p : Addr} (hpc : pc.toNat < 2 ^ 31) (hp : p.toNat < 2 ^ 32) :
+    ((delta pc p).setWidth 21).signExtend 64 = delta pc p := by
+  apply extend_eq
+  generalize e : delta pc p = z
+  have hz : z.toNat < 2 ^ 20 ∨ 2 ^ 64 - 2 ^ 20 ≤ z.toNat := by
+    rw [← e, delta]
+    bv_omega
+  rw [BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond, BitVec.toNat_setWidth]
+  split <;> split <;> omega
+
+end ArmPilot.Routine
+
 namespace rind.aarch64
 
-/-- An image holding `ws` at address 0. -/
-def imageOf (ws : List Nat) : Image where
-  symbols _ := 0
-  fetch p := ws[p.toNat / 4]?.map (BitVec.ofNat 32)
+/-- An image holding `c` at address 0, linked to `symbols`. -/
+def imageOf (symbols : String → Addr) (c : Object) : Image where
+  symbols := symbols
+  fetch p := (site c (p.toNat / 4)).map (resolve symbols p)
   veneerAt _ := none
   ip0 _ := 0
   ip1 _ := 0
   nzcv _ := 0
 
-theorem imageOf_loaded {c : Object} {ws : List Nat} (code : c.emitted = some (ws, []))
-    (fit : ws.length < 2 ^ 62) : LoadedCode (imageOf ws) c 0 where
-  plain i w h := by
-    simp only [site, code, Option.bind_eq_bind, Option.bind_some, List.find?_nil, Option.bind_eq_some_iff] at h
-    obtain ⟨v, at', eq⟩ := h
-    obtain rfl : v = w := congrArg Prod.fst (Option.some.inj eq)
-    have hi := (List.getElem?_eq_some_iff.mp at').1
-    have index : (wordPc 0 i).toNat / 4 = i := by
-      rw [pc_eq, BitVec.toNat_add, BitVec.toNat_ofNat]
-      change (0 + 4 * i % 2 ^ 64) % 2 ^ 64 / 4 = i
-      omega
-    change (ws[(wordPc 0 i).toNat / 4]?).map _ = _
-    rw [index, at']; rfl
-  address i d sym off h := by
-    have h := h.1
-    simp only [site, code, Option.bind_eq_bind, Option.bind_some, List.find?_nil, Option.bind_eq_some_iff] at h
-    obtain ⟨_, _, eq⟩ := h
-    exact absurd (congrArg Prod.snd (Option.some.inj eq)) (by simp)
+theorem imageOf_loaded {symbols : String → Addr} {c : Object} {ws rs} (code : c.emitted = some (ws, rs))
+    (fit : ws.length < 2 ^ 28) (near : ∀ r ∈ rs, r.addend < 2 ^ 28 ∧ (symbols r.sym).toNat ≤ 2 ^ 31) :
+    LoadedCode (imageOf symbols c) c 0 := by
+  have inside {i x} (h : site c i = some x) : i < 2 ^ 28 ∧ x.2 = rs.find? (·.off == 4 * i) := by
+    simp only [site, code, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff] at h
+    obtain ⟨_, at', eq⟩ := h
+    obtain rfl := Option.some.inj eq
+    exact ⟨Nat.lt_trans (List.getElem?_eq_some_iff.mp at').1 fit, rfl⟩
+  have pc {i} (h : i < 2 ^ 28) : (wordPc 0 i).toNat = 4 * i := by
+    rw [pc_eq, BitVec.toNat_add, BitVec.toNat_ofNat]
+    change (0 + 4 * i % 2 ^ 64) % 2 ^ 64 = 4 * i
+    omega
+  have fetch {i x} (h : site c i = some x) :
+      (imageOf symbols c).fetch (wordPc 0 i) = some (resolve symbols (wordPc 0 i) x) := by
+    change (site c ((wordPc 0 i).toNat / 4)).map _ = _
+    rw [pc (inside h).1, Nat.mul_div_cancel_left _ (by decide), h]; rfl
+  refine ⟨fun i w h => fetch h, fun i d f off h => ⟨_, _, .relocated ?_, fetch h.1, fetch h.2⟩⟩
+  have := pc (inside h.1).1
+  have := (inside h.1).1
+  obtain ⟨small, low⟩ := near _ (List.mem_of_find?_eq_some (inside h.1).2.symm)
+  dsimp only at small low
+  exact delta_reach (by omega) (by change (symbols f + _).toNat < _; bv_omega)
 
 /-- A machine at address 0 in the state `s`. -/
 def machineOf (s : S) : Machine where

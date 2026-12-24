@@ -95,13 +95,14 @@ private theorem hash64 (msg : List Byte) : ∃ d : Bytes 64#usize, bv d.val = H 
   refine ⟨Array.from ((H msg 64).map (@UScalar.mk UScalarTy.U8)) (by simp [hl]), ?_⟩
   simp [bv, List.map_map, Function.comp_def]
 
-private theorem publicKey (p : Dict n m s) :
+private theorem publicKey (S : high.signature.ml_dsa.ParameterSet Unit (Bytes n) (Bytes m) (Bytes s)) :
     ∃ key : mid.mldsa.PublicKey Unit (Bytes n) (Bytes m) (Bytes s),
-      MlDsaSpki.Holds key.bytes.val key ∧ Owned p key.key.expanded key.bytes.to_slice := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+      MlDsaSpki.Holds S key.bytes.val key ∧
+        Owned S.midmldsaParamsInst key.key.expanded key.bytes.to_slice := by
+  obtain ⟨c, _, hc⟩ := Owned.new
   let pk := Array.repeat n 0#u8
   obtain ⟨tr, ht⟩ := hash64 (bv pk.val)
-  exact ⟨⟨pk, ⟨tr, c⟩⟩, ⟨rfl, ht, hc⟩, hc _⟩
+  exact ⟨⟨pk, ⟨tr, c⟩⟩, ⟨rfl, ht, hc _ _⟩, hc _ _⟩
 
 private theorem bytesOk (n : Usize) : IsBytes (byteArray n) := ⟨rfl, rfl, rfl⟩
 
@@ -151,37 +152,37 @@ theorem fromSecret44 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
 
 theorem verifyMu44 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_mu_44 := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
-  exact ⟨h, hm, Unit, _, _, _, p44, set44, minBounds, empty, c, hc _, Array.repeat 64#usize 0#u8,
+  obtain ⟨c, _, hc⟩ := Owned.new
+  exact ⟨h, hm, Unit, _, _, _, p44, set44, minBounds, empty, c, hc _ _, Array.repeat 64#usize 0#u8,
     empty, false, Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem internal44 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_internal_44 := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+  obtain ⟨c, _, hc⟩ := Owned.new
   obtain ⟨mu, hmu⟩ := hash64 (pkTr (bv empty.val) ++ [])
-  exact ⟨h, hm, Unit, _, _, _, p44, set44, minBounds, empty, c, hc _, [], mu, hmu,
+  exact ⟨h, hm, Unit, _, _, _, p44, set44, minBounds, empty, c, hc _ _, [], mu, hmu,
     empty, false, Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem internalReturns44 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_internal_44_returns := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+  obtain ⟨c, _, hc⟩ := Owned.new
   obtain ⟨mu, hmu⟩ := hash64 (pkTr (bv empty.val) ++ [])
-  exact ⟨h, hm, Unit, _, _, _, p44, set44, empty, c, hc _, [], mu, hmu, empty, trivial⟩
+  exact ⟨h, hm, Unit, _, _, _, p44, set44, empty, c, hc _ _, [], mu, hmu, empty, trivial⟩
 
 theorem verify44 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% MlDsaApi.verify_44 := by
-  obtain ⟨key, hk, ho⟩ := publicKey p44
+  obtain ⟨key, hk, ho⟩ := publicKey alg44
   exact ⟨h, hm, he, Unit, _, _, alg44, set44, impl44, key, hk.2.1, ho, minBounds,
     empty, empty, empty, false, fun _ _ => Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem verifyReturns44 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% MlDsaApi.verify_44_returns := by
-  obtain ⟨key, hk, ho⟩ := publicKey p44
+  obtain ⟨key, hk, ho⟩ := publicKey alg44
   exact ⟨h, hm, he, Unit, _, _, alg44, set44, impl44, key, hk.2.1, ho, empty, empty, empty, trivial⟩
 
 theorem streamSafe44 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% mldsa44_stream_verify_panic_free := by
-  obtain ⟨key, hk, ho⟩ := publicKey p44
+  obtain ⟨key, hk, ho⟩ := publicKey alg44
   exact ⟨h, hm, he, Unit, _, _, alg44, set44, impl44, key, hk.2.1, ho, empty, [], empty, trivial⟩
 
 private abbrev p65 := methods (constants 1952#usize 4032#usize 3309#usize 6#usize 5#usize 49#usize 55#usize 48#usize
@@ -222,37 +223,37 @@ theorem fromSecret65 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
 
 theorem verifyMu65 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_mu_65 := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
-  exact ⟨h, hm, Unit, _, _, _, p65, set65, minBounds, empty, c, hc _, Array.repeat 64#usize 0#u8,
+  obtain ⟨c, _, hc⟩ := Owned.new
+  exact ⟨h, hm, Unit, _, _, _, p65, set65, minBounds, empty, c, hc _ _, Array.repeat 64#usize 0#u8,
     empty, false, Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem internal65 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_internal_65 := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+  obtain ⟨c, _, hc⟩ := Owned.new
   obtain ⟨mu, hmu⟩ := hash64 (pkTr (bv empty.val) ++ [])
-  exact ⟨h, hm, Unit, _, _, _, p65, set65, minBounds, empty, c, hc _, [], mu, hmu,
+  exact ⟨h, hm, Unit, _, _, _, p65, set65, minBounds, empty, c, hc _ _, [], mu, hmu,
     empty, false, Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem internalReturns65 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_internal_65_returns := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+  obtain ⟨c, _, hc⟩ := Owned.new
   obtain ⟨mu, hmu⟩ := hash64 (pkTr (bv empty.val) ++ [])
-  exact ⟨h, hm, Unit, _, _, _, p65, set65, empty, c, hc _, [], mu, hmu, empty, trivial⟩
+  exact ⟨h, hm, Unit, _, _, _, p65, set65, empty, c, hc _ _, [], mu, hmu, empty, trivial⟩
 
 theorem verify65 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% MlDsaApi.verify_65 := by
-  obtain ⟨key, hk, ho⟩ := publicKey p65
+  obtain ⟨key, hk, ho⟩ := publicKey alg65
   exact ⟨h, hm, he, Unit, _, _, alg65, set65, impl65, key, hk.2.1, ho, minBounds,
     empty, empty, empty, false, fun _ _ => Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem verifyReturns65 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% MlDsaApi.verify_65_returns := by
-  obtain ⟨key, hk, ho⟩ := publicKey p65
+  obtain ⟨key, hk, ho⟩ := publicKey alg65
   exact ⟨h, hm, he, Unit, _, _, alg65, set65, impl65, key, hk.2.1, ho, empty, empty, empty, trivial⟩
 
 theorem streamSafe65 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% mldsa65_stream_verify_panic_free := by
-  obtain ⟨key, hk, ho⟩ := publicKey p65
+  obtain ⟨key, hk, ho⟩ := publicKey alg65
   exact ⟨h, hm, he, Unit, _, _, alg65, set65, impl65, key, hk.2.1, ho, empty, [], empty, trivial⟩
 
 private abbrev p87 := methods (constants 2592#usize 4896#usize 4627#usize 8#usize 7#usize 60#usize 75#usize 64#usize
@@ -293,37 +294,37 @@ theorem fromSecret87 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
 
 theorem verifyMu87 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_mu_87 := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
-  exact ⟨h, hm, Unit, _, _, _, p87, set87, minBounds, empty, c, hc _, Array.repeat 64#usize 0#u8,
+  obtain ⟨c, _, hc⟩ := Owned.new
+  exact ⟨h, hm, Unit, _, _, _, p87, set87, minBounds, empty, c, hc _ _, Array.repeat 64#usize 0#u8,
     empty, false, Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem internal87 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_internal_87 := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+  obtain ⟨c, _, hc⟩ := Owned.new
   obtain ⟨mu, hmu⟩ := hash64 (pkTr (bv empty.val) ++ [])
-  exact ⟨h, hm, Unit, _, _, _, p87, set87, minBounds, empty, c, hc _, [], mu, hmu,
+  exact ⟨h, hm, Unit, _, _, _, p87, set87, minBounds, empty, c, hc _ _, [], mu, hmu,
     empty, false, Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem internalReturns87 (h : RunsSha3) (hm : Mcdt) :
     hypotheses_of% MlDsaVerifyFips.verify_internal_87_returns := by
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+  obtain ⟨c, _, hc⟩ := Owned.new
   obtain ⟨mu, hmu⟩ := hash64 (pkTr (bv empty.val) ++ [])
-  exact ⟨h, hm, Unit, _, _, _, p87, set87, empty, c, hc _, [], mu, hmu, empty, trivial⟩
+  exact ⟨h, hm, Unit, _, _, _, p87, set87, empty, c, hc _ _, [], mu, hmu, empty, trivial⟩
 
 theorem verify87 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% MlDsaApi.verify_87 := by
-  obtain ⟨key, hk, ho⟩ := publicKey p87
+  obtain ⟨key, hk, ho⟩ := publicKey alg87
   exact ⟨h, hm, he, Unit, _, _, alg87, set87, impl87, key, hk.2.1, ho, minBounds,
     empty, empty, empty, false, fun _ _ => Or.inr ⟨Or.inl (by decide), rfl⟩, trivial⟩
 
 theorem verifyReturns87 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% MlDsaApi.verify_87_returns := by
-  obtain ⟨key, hk, ho⟩ := publicKey p87
+  obtain ⟨key, hk, ho⟩ := publicKey alg87
   exact ⟨h, hm, he, Unit, _, _, alg87, set87, impl87, key, hk.2.1, ho, empty, empty, empty, trivial⟩
 
 theorem streamSafe87 (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
     hypotheses_of% mldsa87_stream_verify_panic_free := by
-  obtain ⟨key, hk, ho⟩ := publicKey p87
+  obtain ⟨key, hk, ho⟩ := publicKey alg87
   exact ⟨h, hm, he, Unit, _, _, alg87, set87, impl87, key, hk.2.1, ho, empty, [], empty, trivial⟩
 
 theorem newKey (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaApi.new_spec :=
@@ -342,31 +343,31 @@ theorem loadsDer : hypotheses_of% MlDsaSpki.loads_der := by
   have hn : parsed.1.2.isNone := by unfold parsed; decide +kernel
   have hp : parsed.1.2 = none := Option.isNone_iff_eq_none.mp hn
   have hl : parsed.2.length = (1312#usize).val := by unfold parsed; decide +kernel
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+  obtain ⟨c, _, hc⟩ := Owned.new
   obtain ⟨tr, ht⟩ := hash64 (bv parsed.2)
   let key : MlDsaSpki.Key Unit 1312#usize 2560#usize 2420#usize := ⟨Array.from parsed.2 hl, ⟨tr, c⟩⟩
-  refine ⟨Unit, _, _, _, parsed.1.1, spkiBytes, key, ?_, trivial⟩
+  refine ⟨Unit, _, _, _, alg44, parsed.1.1, spkiBytes, key, ?_, trivial⟩
   have hd : rind.der.decodeSpki [parsed.1.1] none spkiBytes = some parsed.2 := by
     have hr : rind.der.readSpki spkiBytes = some parsed := (Option.some_get spkiRead).symm
     rw [rind.der.decodeSpki, hr]
     simp only [hp, List.mem_singleton, and_self, ↓reduceIte]
   simp only [MlDsaSpki.Loads, hd, hl, ↓reduceIte]
-  exact ⟨key, rfl, by simp only [key, Array.from_val], ht, hc⟩
+  exact ⟨key, rfl, by simp only [key, Array.from_val], ht, hc _ _⟩
 
 theorem holdsVerifies : hypotheses_of% MlDsaSpki.holds_verifies := by
-  obtain ⟨key, hk, _⟩ := publicKey p44
-  exact ⟨Unit, _, _, _, _, key, hk, p44, trivial⟩
+  obtain ⟨key, hk, _⟩ := publicKey alg44
+  exact ⟨Unit, _, _, _, alg44, _, key, hk, trivial⟩
 
 theorem streamVerify (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaStream.verify_mu := by
-  obtain ⟨key, hk, _⟩ := publicKey p44
+  obtain ⟨key, hk, _⟩ := publicKey alg44
   exact ⟨Unit, _, _, _, alg44, key, empty, [], empty, h, he, impl44, hk.2.1, by decide, trivial⟩
 
 theorem streamEq (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaStream.verify_eq := by
-  obtain ⟨key, hk, _⟩ := publicKey p44
+  obtain ⟨key, hk, _⟩ := publicKey alg44
   exact ⟨Unit, _, _, _, alg44, key, empty, [], empty, h, he, impl44, hk.2.1, empty, rfl, by decide, trivial⟩
 
 theorem wrongLength (h : RunsSha3) : hypotheses_of% MlDsaStream.wrong_length := by
-  obtain ⟨key, _, _⟩ := publicKey p44
+  obtain ⟨key, _, _⟩ := publicKey alg44
   exact ⟨Unit, _, _, _, alg44, ⟨⟨none, Array.repeat 2560#usize 0#u8, none⟩, key⟩, key,
     (Array.repeat 256#usize 0#u8).to_slice, h, by simp [Slice.length], trivial⟩
 
@@ -486,20 +487,21 @@ private theorem key_lengths {p : Params} {b : Bounds} (hη : p.η = 2 ∨ p.η =
     ring_nf
     omega
 
-private theorem valid {n m s : Usize} {p : Params} {b : Bounds} (hη : p.η = 2 ∨ p.η = 4) (hk : p.k ≤ 8) (hl : p.ℓ ≤ 8)
+private theorem valid {n m s : Usize} (S : high.signature.ml_dsa.ParameterSet Unit (Bytes n) (Bytes m) (Bytes s))
+    {p : Params} {b : Bounds} (hη : p.η = 2 ∨ p.η = 4) (hk : p.k ≤ 8) (hl : p.ℓ ≤ 8)
     (hn : n.val = 32 + 320 * p.k) (hm : m.val = 128 + 32 * bitlen (2 * p.η) * (p.ℓ + p.k) + 416 * p.k)
     (ξ : Bytes 32#usize) {pk sk : List Byte} (hg : keyGenInternal p b (bv ξ.val) = some (pk, sk)) :
     ∃ kp : high.signature.ml_dsa.KeyPair Unit (Bytes n) (Bytes m) (Bytes s),
-      MlDsaStream.Valid kp p b (some (bv ξ.val)) pk sk := by
+      MlDsaStream.Valid S kp p b (some (bv ξ.val)) pk sk := by
   obtain ⟨Ahat, hA, -, hv⟩ := keyGen_loads p b hη _ _ _ hg
   obtain ⟨ex, hex⟩ := holds_exists hk hl hA hv
   obtain ⟨hpk, hsk⟩ := key_lengths hη hg
   obtain ⟨pk', rfl⟩ := bytes_exists (n := n) pk (hpk.trans hn.symm)
   obtain ⟨sk', rfl⟩ := bytes_exists (n := m) sk (hsk.trans hm.symm)
   obtain ⟨tr, ht⟩ := hash64 (bv pk'.val)
-  obtain ⟨c, _, hc⟩ := expansion_cache_new
+  obtain ⟨c, _, hc⟩ := Owned.new
   exact ⟨⟨⟨some ξ, sk', some ex⟩, ⟨pk', ⟨tr, c⟩⟩⟩,
-    MlDsaStream.valid_of_expanded hg ⟨rfl, rfl, rfl, ht, hc, ex, rfl, hex⟩⟩
+    MlDsaStream.valid_of_expanded hg ⟨rfl, rfl, rfl, ht, hc _ _, ex, rfl, hex⟩⟩
 
 end key
 
@@ -521,9 +523,9 @@ theorem seeded44 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
 
 private theorem valid44 :
     ∃ (kp : high.signature.ml_dsa.KeyPair Unit (Bytes 1312#usize) (Bytes 2560#usize) (Bytes 2420#usize)), ∃ pk sk,
-      MlDsaStream.Valid kp mlDsa44 minBounds (some (bv seed.val)) pk sk := by
+      MlDsaStream.Valid alg44 kp mlDsa44 minBounds (some (bv seed.val)) pk sk := by
   obtain ⟨pk, sk, hg⟩ := seed44
-  obtain ⟨kp, hv⟩ := valid (n := 1312#usize) (m := 2560#usize) (s := 2420#usize) (.inl rfl)
+  obtain ⟨kp, hv⟩ := valid alg44 (.inl rfl)
      (by decide) (by decide) (by decide) (by decide) seed hg
   exact ⟨kp, pk, sk, hv⟩
 
@@ -591,9 +593,9 @@ theorem seeded65 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
 
 private theorem valid65 :
     ∃ (kp : high.signature.ml_dsa.KeyPair Unit (Bytes 1952#usize) (Bytes 4032#usize) (Bytes 3309#usize)), ∃ pk sk,
-      MlDsaStream.Valid kp mlDsa65 minBounds (some (bv seed.val)) pk sk := by
+      MlDsaStream.Valid alg65 kp mlDsa65 minBounds (some (bv seed.val)) pk sk := by
   obtain ⟨pk, sk, hg⟩ := seed65
-  obtain ⟨kp, hv⟩ := valid (n := 1952#usize) (m := 4032#usize) (s := 3309#usize) (.inr rfl)
+  obtain ⟨kp, hv⟩ := valid alg65 (.inr rfl)
      (by decide) (by decide) (by decide) (by decide) seed hg
   exact ⟨kp, pk, sk, hv⟩
 
@@ -661,9 +663,9 @@ theorem seeded87 (h : RunsSha3) (hm : Mcdt) (he : SecretEntry) :
 
 private theorem valid87 :
     ∃ (kp : high.signature.ml_dsa.KeyPair Unit (Bytes 2592#usize) (Bytes 4896#usize) (Bytes 4627#usize)), ∃ pk sk,
-      MlDsaStream.Valid kp mlDsa87 minBounds (some (bv seed.val)) pk sk := by
+      MlDsaStream.Valid alg87 kp mlDsa87 minBounds (some (bv seed.val)) pk sk := by
   obtain ⟨pk, sk, hg⟩ := seed87
-  obtain ⟨kp, hv⟩ := valid (n := 2592#usize) (m := 4896#usize) (s := 4627#usize) (.inl rfl)
+  obtain ⟨kp, hv⟩ := valid alg87 (.inl rfl)
      (by decide) (by decide) (by decide) (by decide) seed hg
   exact ⟨kp, pk, sk, hv⟩
 

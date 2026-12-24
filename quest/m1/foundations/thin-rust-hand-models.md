@@ -82,11 +82,20 @@ Decided 2026-12-22 (maintainer, [kixel-ai/aeneas#1](https://github.com/kixel-ai/
 ### Progress in [the fifteenth slice](https://github.com/kixel-ai/rind/pull/2572)
 
 - Retired `Nonce::from_sequence`'s hand model. It XORs the IV's last eight bytes as one big-endian word, which Aeneas translates.
-- `admin/spec-tests` and `admin/spec-fuzz` run these hand models against compiled Rust: digests, HMAC, HKDF, PBKDF2, ChaCha20 header protection, the portable constant-time compares, `ReuseCache`, Argon2's memory, ChaCha20-Poly1305, XChaCha20-Poly1305, RSA loading and verification, and the DER lifts. `poly-words` now runs rind's own cast, not a copy of it. No model disagreed with the Rust, and each case fails on a deliberately broken model. [Hand models](/proofs/docs/hand-models.md#run-against-the-compiled-rust) lists what each request covers, and what stays unrun and why.
+- `admin/spec-tests` and `admin/spec-fuzz` run these hand models against compiled Rust: digests, HMAC, HKDF, PBKDF2, ChaCha20 header protection, the portable constant-time compares, Argon2's memory, ChaCha20-Poly1305, XChaCha20-Poly1305, RSA loading and verification, and the DER lifts. `poly-words` now runs rind's own cast, not a copy of it. No model disagreed with the Rust, and each case fails on a deliberately broken model. [Hand models](/proofs/docs/hand-models.md#run-against-the-compiled-rust) lists what each request covers, and what stays unrun and why.
 
 ### Progress in [the sixteenth slice](https://github.com/kixel-ai/rind/pull/2585)
 
 - Retired `hashValue`, its `VG.Mem` word reader and the hand-written `run`, `sha384` and `sha512` around it. VG's streaming state is now typed as three rows of eight words, so the hash value is the first row and Aeneas translates all of `low::x86_64::hmac_vg` but its two raw calls. The existing `sysv_x86_64_call.vghmac` rule reads each state's 192 bytes through the generic `Layout` instead of handing the proof the whole memory. The four callers compile to the same instructions, with the zero-fill stores in another order.
+
+### Progress in [the seventeenth slice](https://github.com/kixel-ai/rind/pull/2652)
+
+- Replaced `ReuseCache`'s computing hand model with a contract, which still blocks its theorems until the maintainer signs it. Its atomics and `UnsafeCell` sit in six always-inlined methods, and Aeneas translates the rest of it once for every target. `Rind/ReuseCache/TypesExternal.lean` states what the proofs assume of those six, as an opaque value Lean checks to exist, not as axioms: a value a use finds is one a use published. Each ECDSA and ML-DSA theorem now proves that whatever it publishes satisfies its key's invariant. The contract cannot say that a cache's uses must share one invariant, so it is private: one module per key type names the invariant, `admin/lean-modules` refuses any other that opens the contract, and `Rind/ReuseCacheTest.lean` checks that a theorem cannot name another. `admin/loom` checks the contract of the Rust file itself under the C11 memory model, over every interleaving of two threads, which the retired single-threaded `reuse-cache` test could not.
+
+### Progress in [the eighteenth slice](https://github.com/kixel-ai/rind/pull/2659)
+
+- Retired `Portable/Compare` and its MCU copy. The compares read through slices and hide the difference with `low::ct::opaque`, whose existing identity shims are all that Aeneas leaves opaque. `u128::from_le_bytes` makes the 16-byte compare's proof exact on big-endian targets too.
+- Retired `X86_64/HkdfExpand` and its AArch64 and portable copies. Aeneas translates no loop with a slice of borrows in scope, so HKDF-Expand recurses instead, once per block and once per `info` part, and both calls compile to loops. Nothing is left to model.
 
 ### Remains
 

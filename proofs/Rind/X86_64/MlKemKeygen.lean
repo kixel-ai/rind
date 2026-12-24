@@ -1461,6 +1461,19 @@ theorem rho_enc (ps : ParameterSet) (ek : EkBytes ps) (T : ℕ → Polynomial) (
     simp [bv, sub, List.map_take, List.map_drop]
   rw [hb, h, List.drop_left' (enc12_length _ _), List.take_of_length_le (by simp)]
 
+theorem slice_toList {n : ℕ} (v : 𝔹 n) (off len : ℕ) (h : off + len ≤ n) :
+    (slice v off len h).toList = (v.toList.drop off).take len := by
+  apply List.ext_getElem
+  · simp only [Vector.length_toList, List.length_take, List.length_drop]; omega
+  · intro i h1 h2
+    simp [slice, Vector.getElem_toList]
+
+/-- The last 32 bytes of the encryption key `K-PKE.KeyGen` makes are its `ρ`. -/
+theorem keygen_rho (ps : ParameterSet) (d : 𝔹 32) :
+    slice (K_PKE.KeyGen ps d).1 (384 * k ps) 32 = (kgG ps d).1 := by
+  apply Vector.toList_inj.mp
+  rw [slice_toList, (keygen_eq ps d).1, List.drop_left' (enc12_length _ _), List.take_of_length_le (by simp)]
+
 /-- The decoded form of the encapsulation key `E`: `t̂`'s polynomials and the
 transposed matrix, as `K-PKE.Encrypt` reads them from `E`, which
 `kpke_encrypt_fips` takes. -/
@@ -1482,14 +1495,17 @@ matrix's inputs, and diverges otherwise without failing or panicking. -/
 theorem kpke_keygen_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps)) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (d : Std.Array U8 32#usize) :
     ((∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (toVec 32 d.val d.property)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (toVec 32 d.val d.property)).1 (384 * k ps) 32 ‖ #v[(j : Byte)] ‖
+          #v[(i : Byte)]).toList) →
       mid.mlkem.DecapKey.kpke_keygen P d ⦃ r =>
         toVec _ r.1.bytes.val (ek_length ps r.1.bytes) = (K_PKE.KeyGen ps (toVec 32 d.val d.property)).1 ∧
           dkPke ps r.2 = (K_PKE.KeyGen ps (toVec 32 d.val d.property)).2 ∧
           EkHolds ps r.1 (toVec _ r.1.bytes.val (ek_length ps r.1.bytes)) ⦄) ∧
     (¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
-        Halts ((kgG ps (toVec 32 d.val d.property)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) →
+        Halts (slice (K_PKE.KeyGen ps (toVec 32 d.val d.property)).1 (384 * k ps) 32 ‖ #v[(j : Byte)] ‖
+          #v[(i : Byte)]).toList) →
       mid.mlkem.DecapKey.kpke_keygen P d ⦃ _ => False ⦄div) := by
+  simp only [keygen_rho]
   constructor
   · intro hH
     apply WP.spec_mono (kpke_keygen_spec hv h ps h8x P hP d hH)

@@ -232,6 +232,13 @@ it would draw, against rind's answers alone (`rind/src/test/replay.rs`).
 Their values are target independent, so the host records them for every
 target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
+Miri runs one thread schedule per test. `cargo test -p rind-loom`
+(`admin/loom`), in `just ci`, compiles `ReuseCache` from rind's own file over
+[loom](https://docs.rs/loom)'s atomics and runs two threads through every order
+of their steps that the C11 memory model allows, and three within a bound on
+preemptions. The Lean proofs of ECDSA and ML-DSA assume of its atomics only what
+those tests check.
+
 ## Sanitizers
 
 The nightly `sanitizers` workflow runs the native backends' tests under
@@ -288,12 +295,14 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: sealing in pieces `mid::gcm_sealer::test::pieces_match_one_shot`,
   `low::x86_64::aes_gcm::test::paths_match_128`, `low::x86_64::aes_gcm::test::paths_match_192`,
   `low::x86_64::aes_gcm::test::paths_match_256`, `low::x86_64::aes_gcm::test::counter_wraps`,
+  `low::x86_64::ghash::test::hash_blocks_matches_model`,
   `low::aarch64::aes_gcm::kernels_match_composed`, armv7 and portable keys
   `mid::portable::aes_gcm::new`; SDE: `low::x86_64::aes_gcm::test::ct_sde_aes128_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes192_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes256_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vaes_avx2`,
-  `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
+  `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`,
+  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
   cover preparation, seal and open. BINSEC checks both wrappers in
   `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared` and
   `low::aarch64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
@@ -305,6 +314,8 @@ secret names a zeroing test, or says why it has none.
   [update](proofs/hol-light/armv7/gcm_ghash_v8.ml); BINSEC: `test::binsec::ct_binsec_aes_gcm`,
   using the [aarch64 NEON GHASH update contract](proofs/Rind/Aarch64/GhashNeonCt.lean). Lean
   also proves the traces of NEON GHASH setup, of
+  [PCLMULQDQ GHASH](proofs/Rind/X86_64/HashBlocks.lean) and
+  [its key's powers](proofs/Rind/X86_64/KeyPowers.lean), of
   [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean), of the
   [one-pass routines for short messages](proofs/Rind/Aarch64/AesGcmShortAsm.lean) and of the VPAES calls
   listed below; qemu on
@@ -1283,7 +1294,9 @@ once when each has a memory cap and the host has room for both to grow to it
 `quest gate`, `admin/prove` itself set the cap (`sh/memory-cap.sh`), lowering
 each of the gate's own limits that is higher and raising none. An uncapped run,
 or one from a checkout before the second slot, runs alone or beside a run
-already admitted. A waiting run says why it waits.
+already admitted. Waiting runs take the free slots in the order they came, but
+one that has no cap, or shares the running proof's, waits for the first slot and
+leaves the second to the next in line. A waiting run says why it waits.
 
 On aarch64 macOS, `just prove lean` translates
 every target and builds the Lean proofs. It skips the intrinsic vectors,
@@ -1314,13 +1327,30 @@ for the SymCrypt bridge and shared ISA cosimulation.
 changed since the merge base with `origin/main`, including local edits and new
 files, and their transitive importers. It replays those through the kernel,
 audits every axiom they reach, checks their LRAT certificates and compiled
-files, and runs the full run's other steps that the diff reaches. Pass
+files, and runs the full run's other steps that the diff reaches. A diff that
+reaches the release build of rind's assembly also runs `admin/apple-bytes check`
+before the proofs, on any Linux or macOS host. Pass
 `--changed=<base>` to compare with another ref. Rust edits select translation
 families by backend and algorithm. Shared inputs, including `admin/prove` and
 `proofs/lakefile.toml`, select all of them. A line of
 `proofs/allowed-axioms.jsonl` selects the module that declares the axiom, and
-one of `admin/tcb-allowlist` the modules it names. The run ends by naming what
-it left to main's nightly run, and writes no summary. It fails on a host that
+one of `admin/tcb-allowlist` the modules it names.
+
+If the diff affects a module, or a file that decides what counts as proven, the run
+also checks the verdicts in `benchmarks/lean-proofs.json`
+([what to do when they differ](CONTRIBUTING.md#benchmark-proof-marks)). Any pinned
+theorem can prove what another assumes, so it then builds and audits every module
+that a full run does, though it replays only the affected ones.
+On `azure-arm` that added 3 minutes to a 55-minute run over 1,584 affected modules,
+to write the graphs and classify them. A diff whose modules import 721 pays about
+15 minutes, since auditing all 6,152 takes 13 minutes and its own 14 seconds, plus
+any translation or module its caches lack.
+
+`admin/test-lean-dependencies` holds these verdicts to a full run's on small
+compiled trees, and `admin/lean-verdicts-test` checks the report and that every
+file the classifier reads is one the selection knows.
+
+The run ends by naming what it left to main's nightly run. It fails on a host that
 cannot run a step the diff reaches: the intrinsic vectors need x86_64 with
 AVX2. Only `proofs/lean-toolchain`, and `proofs/lake-manifest.json` for any
 package but Kraken, sit under every proof and still need the full run.

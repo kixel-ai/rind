@@ -33,6 +33,7 @@ import all Rind.Aarch64.AesGcm8x192Sail
 import all Rind.Aarch64.AesGcm8x192Witness
 import all Rind.Aarch64.AesGcmShortSail
 import all Rind.Aarch64.AesSail
+import all Rind.Aarch64.Argon2Sail
 import all Rind.Aarch64.BignumCmpLtCt
 import all Rind.Aarch64.BignumEqCt
 import all Rind.Aarch64.BignumModAddCt
@@ -53,17 +54,14 @@ import all Rind.Aarch64.GhashNeonSail
 import all Rind.Aarch64.GhashPmullAsm
 import all Rind.Aarch64.GhashPmullSail
 import all Rind.Aarch64.MixSail
-import all Rind.Aarch64.MixWitness
 import all Rind.Aarch64.MlDsaAccSail
 import all Rind.Aarch64.PointSelectSail
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
 import all Rind.Aarch64.Sha256Sail
-import all Rind.Aarch64.Sha256Witness
 import all Rind.Aarch64.Sha1NohwRoutine
 import all Rind.Aarch64.Sha1HwRoutine
 import all Rind.Aarch64.Sha1Sail
-import all Rind.Aarch64.Sha1Witness
 import all Rind.Aarch64.VgWitness
 import all Rind.Aarch64.VpaesBlock
 import all Rind.Aarch64.VpaesCt
@@ -81,8 +79,18 @@ theorem rind.aarch64.vpaes.possible {α} {c : ArmPilot.Routine.CallsCall α} (h 
     rind.abi.Possible c := by
   refine ⟨(linked_entry h).imp fun s entry => ⟨entry, ?_⟩, fun s u _ _ => linked_output h s u⟩
   cases h <;> exact ⟨entry.1, entry.2.1, entry.2.2.1⟩
-theorem rind.aarch64.mix.possible {α} {c : ArmPilot.Routine.SailBlockCall α} (h : rind.aarch64.MixAddLinked c) :
-    rind.abi.Possible c := ⟨linked_entry h, fun s u _ _ => linked_output h s u⟩
+theorem rind.aarch64.mixadd_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
+    rind.aarch64.MixAddLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sailBlock_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.compare_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
+    rind.aarch64.CompareLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact rind.aarch64.aapcs64.sailBlockUsize_possible.imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.rsamont_possible {α} {c : ArmPilot.Routine.MachineCall α} :
+    rind.aarch64.RsaMontLinked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact (rind.aarch64.aapcs64.words_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.argon2_possible {α} {c : ArmPilot.Routine.SailCall α} :
+    rind.aarch64.Argon2Linked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
 theorem rind.aarch64.mldsa_possible {α} {c : ArmPilot.Routine.SailBlockCall α} :
     rind.aarch64.MlDsaLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sailBlock_possible _).imp_right fun h s u _ _ => h s u
@@ -92,11 +100,17 @@ theorem rind.aarch64.pointSelect_possible {α} {c : ArmPilot.Routine.SailCall α
 theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
     rind.aarch64.AesLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.sha256_possible {α} {c : ArmPilot.Routine.SailCall α} :
+    rind.aarch64.Sha256Linked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.sail_possible _).imp_right fun h s u _ _ => h s u
+theorem rind.aarch64.sha1_possible {α} {c : ArmPilot.Routine.MachineCall α} :
+    rind.aarch64.Sha1Linked c → rind.abi.Possible c := by
+  rintro ⟨⟩ <;> exact (rind.aarch64.aapcs64.words_possible _).imp_right fun h s u _ _ => h s u
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.aarch64.aapcs64_call.chacha20poly1305
-#check_spec_boundary rind.aarch64.aapcs64_call.compare
-#check_spec_boundary rind.aarch64.aapcs64_call.mixadd using rind.aarch64.mix.possible
+#check_spec_boundary rind.aarch64.aapcs64_call.compare using rind.aarch64.compare_possible
+#check_spec_boundary rind.aarch64.aapcs64_call.mixadd using rind.aarch64.mixadd_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.mldsa using rind.aarch64.mldsa_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20 using rind.aarch64.VgChaCha20Linked.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vgchacha20poly1305 using rind.aarch64.VgChaCha20Poly1305Linked.possible
@@ -108,12 +122,13 @@ theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
 #check_spec_boundary rind.aarch64.aapcs64_call.aes using rind.aarch64.aes_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcm using rind.aarch64.gcm8x192.possible
 #check_spec_boundary rind.aarch64.aapcs64_call.aesgcmshort
-#check_spec_boundary rind.aarch64.aapcs64_call.argon2
+#check_spec_boundary rind.aarch64.aapcs64_call.argon2 using rind.aarch64.argon2_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.pointselect using rind.aarch64.pointSelect_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashneon
 #check_spec_boundary rind.aarch64.aapcs64_call.ghashpmull
-#check_spec_boundary rind.aarch64.aapcs64_call.rsamont
-#check_spec_boundary rind.aarch64.aapcs64_call.sha1
+#check_spec_boundary rind.aarch64.aapcs64_call.rsamont using rind.aarch64.rsamont_possible
+#check_spec_boundary rind.aarch64.aapcs64_call.sha1 using rind.aarch64.sha1_possible
+#check_spec_boundary rind.aarch64.aapcs64_call.sha256 using rind.aarch64.sha256_possible
 #check_spec_boundary rind.aarch64.aapcs64_call.vpaes using rind.aarch64.vpaes.possible
 #check_spec_boundary rind.aarch64.aesBlock.correct
 #check_spec_boundary rind.aarch64.aesBlock.constant_time
@@ -178,20 +193,16 @@ theorem rind.aarch64.aes_possible {α} {c : ArmPilot.Routine.SailCall α} :
 #check_spec_boundary rind.aarch64.pointSelect.sail
 #check_spec_boundary rind.aarch64.mix.p256_sail
 #check_spec_boundary rind.aarch64.mix.p384_sail
-#check_spec_boundary rind.aarch64.mix.linked_entry
-#check_spec_boundary rind.aarch64.mix.linked_output
+#check_spec_boundary rind.aarch64.argon2.sail
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_sail
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_sail
 #check_spec_boundary rind.aarch64.sha256x4.sha256_compress_x4_sail
-#check_spec_boundary rind.aarch64.sha256hw.call_entry
-#check_spec_boundary rind.aarch64.sha256Scalar.call_entry
-#check_spec_boundary rind.aarch64.sha256x4.call_entry
 #check_spec_boundary rind.aarch64.sha1Nohw.contract
 #check_spec_boundary rind.aarch64.sha1Hw.contract
-#check_spec_boundary rind.aarch64.sha1.nohw_paired
-#check_spec_boundary rind.aarch64.sha1.hw_paired
+#check_spec_boundary rind.aarch64.sha1.nohw_constant_time
+#check_spec_boundary rind.aarch64.sha1.hw_constant_time
 #check_spec_boundary rind.aarch64.vpaes.block_correct
 #check_spec_boundary rind.aarch64.vpaes.setKey_constant_time
 #check_spec_boundary rind.aarch64.vpaes.core_constant_time
@@ -232,6 +243,24 @@ theorem pointSelect.sail_constant_time : ArmPilot.Routine.SailCT (registered_sai
   fun loaded pc hs ht ⟨regs, sp⟩ => sail.constant_time loaded pc ⟨(), hs⟩ ⟨(), ht⟩
     ⟨fun r hr => regs r (by revert hr; cases r <;> decide), nofun, sp, by simp⟩
 
+-- SHA-256's proofs name K256's address public too, which the loaded image fixes.
+theorem sha256.pointers {p Pre} (h : ArmPilot.Routine.SailCT p Pre sha256hw.Pub) :
+    ArmPilot.Routine.SailCT p Pre (rind.aarch64.pointers [.x0, .x1, .x2]) :=
+  fun loaded pc hs ht ⟨regs, sp⟩ rel rel' syms syms' => h loaded pc hs ht
+    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp, by rw [syms, syms']⟩ rel rel' syms syms'
+theorem sha256hw.sail_constant_time : ArmPilot.Routine.SailCT
+    (registered_sail_program% "rind::low::aarch64::sha256::sha256_block_data_order_hw") Pre
+    (pointers [.x0, .x1, .x2]) := sha256.pointers sha256_block_data_order_hw_sail.2.1
+theorem sha256Scalar.sail_constant_time : ArmPilot.Routine.SailCT
+    (registered_sail_program% "rind::low::aarch64::sha256::sha256_block_data_order_nohw") Pre
+    (pointers [.x0, .x1, .x2]) := sha256.pointers sha256_block_data_order_nohw_sail.2.1
+theorem sha256x4.sail_constant_time : ArmPilot.Routine.SailCT
+    (registered_sail_program% "rind::low::aarch64::sha256x8::sha256_compress_x4") Pre
+    (pointers [.x0, .x1, .x2, .x3, .x4, .x5]) :=
+  fun loaded pc hs ht ⟨regs, sp⟩ rel rel' syms syms' => sha256_compress_x4_sail.2.1 loaded pc hs ht
+    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), regs _ (by simp), sp,
+      by rw [syms, syms']⟩ rel rel' syms syms'
+
 -- The AES calls' entries leave the keys, blocks and CTR's counter to differ.
 namespace aesBlock
 open ArmPilot.Routine Rind.AArch64.AesBlock
@@ -266,6 +295,31 @@ timed cbcDec128 (cbcDec 10) (CbcEntry 10) [.x0, .x1, .x2, .x3] (cbc_sail true (b
 timed cbcDec192 (cbcDec 12) (CbcEntry 12) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
 timed cbcDec256 (cbcDec 14) (CbcEntry 14) [.x0, .x1, .x2, .x3] (cbc_sail true (by simp))
 end aesBlock
+open rind.argon2.low.generic.argon2 in
+abbrev argon2.Blocks := Argon2Block × Argon2Block × Option Argon2Block
+theorem argon2.sha3_constant_time : ArmPilot.Routine.SailCT
+    (registered_sail_program% "rind::low::aarch64::argon2::sha3") (fun s => ∃ b : Blocks, Layout true b.1 b.2.1 b.2.2 s)
+    (pointers [.x0, .x1, .x2, .x3]) := aesBlock.timing _ [.x0, .x1, .x2, .x3] (argon2.sail true)
+theorem argon2.neon_constant_time : ArmPilot.Routine.SailCT
+    (registered_sail_program% "rind::low::aarch64::argon2::neon") (fun s => ∃ b : Blocks, Layout false b.1 b.2.1 b.2.2 s)
+    (pointers [.x0, .x1, .x2, .x3]) := aesBlock.timing _ [.x0, .x1, .x2, .x3] (argon2.sail false)
+
+-- The limbs, the compared bytes and the product's words may differ.
+theorem mix.pointers {p Pre} (h : ArmPilot.Routine.SailBlockCT p Pre Pub) :
+    ArmPilot.Routine.SailBlockCT p Pre (rind.aarch64.pointers [.x0, .x1, .x2]) :=
+  fun loaded pc hs ht ⟨regs, sp⟩ => h loaded pc hs ht
+    ⟨regs _ (by simp), regs _ (by simp), regs _ (by simp), sp⟩
+theorem mix.p256_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
+    "rind::low::aarch64::p256_montjmixadd::p256_montjmixadd") (Pre .p256) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
+  mix.pointers p256_sail.2.1
+theorem mix.p384_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
+    "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd") (Pre .p384) (rind.aarch64.pointers [.x0, .x1, .x2]) :=
+  mix.pointers p384_sail.2.1
+theorem compare.ct_compare_16_constant_time : ArmPilot.Routine.SailBlockCT (registered_sail_block%
+    "rind::low::aarch64::cpu::ct_compare_16") FixedPre (rind.aarch64.pointers []) :=
+  fun loaded pc hs ht _ => ct_compare_16_sail.2.1 loaded pc hs ht trivial
+theorem bn.bn_mul_mont_constant_time : ArmPilot.Routine.MachineCT ArmPilot.Routine.Mont.object
+    (fun s => ∃ rd wr, DispatchPre (seen s rd wr)) Public := bn_mul_mont_sail.2
 end rind.aarch64
 
 namespace rind.aarch64
@@ -275,12 +329,17 @@ meta def timings : List Lean.Name :=
    ``aesBlock.decrypt192, ``aesBlock.decrypt256, ``aesBlock.invert128, ``aesBlock.invert192,
    ``aesBlock.invert256, ``aesBlock.expand128, ``aesBlock.expand192, ``aesBlock.expand256, ``aesBlock.ctr128,
    ``aesBlock.ctr192, ``aesBlock.ctr256, ``aesBlock.cbcEnc128, ``aesBlock.cbcEnc192, ``aesBlock.cbcEnc256,
-   ``aesBlock.cbcDec128, ``aesBlock.cbcDec192, ``aesBlock.cbcDec256]
+   ``aesBlock.cbcDec128, ``aesBlock.cbcDec192, ``aesBlock.cbcDec256, ``sha256hw.sail_constant_time,
+   ``sha256Scalar.sail_constant_time, ``sha256x4.sail_constant_time, ``sha1.nohw_constant_time,
+   ``sha1.hw_constant_time, ``argon2.sha3_constant_time, ``argon2.neon_constant_time, ``mix.p256_constant_time,
+   ``mix.p384_constant_time, ``compare.ct_compare_16_constant_time, ``bn.bn_mul_mont_constant_time]
 
 meta def checkCalls (claims : List Lean.Name) : Lean.Elab.Command.CommandElabM Unit :=
   Lean.Elab.Command.liftTermElabM <| rind.checkTimed `Rind.Aarch64.Generated.AssemblyLinked
     [(``aapcs64.CallDesc.sail, ``ArmPilot.Routine.SailCT, 0),
-      (``aapcs64.CallDesc.sailBlock, ``ArmPilot.Routine.SailBlockCT, 0)] claims
+      (``aapcs64.CallDesc.sailBlock, ``ArmPilot.Routine.SailBlockCT, 0),
+      (``aapcs64.CallDesc.sailBlockUsize, ``ArmPilot.Routine.SailBlockCT, 0),
+      (``aapcs64.CallDesc.words, ``ArmPilot.Routine.MachineCT, 0)] claims
 
 run_cmd checkCalls timings
 
@@ -291,6 +350,11 @@ run_cmd checkCalls (``pointSelect.constant_time :: timings.erase ``pointSelect.s
 /-- error: rind.aarch64.l7Call has no constant-time theorem -/
 #guard_msgs in
 run_cmd checkCalls (``MlDsaCt.pointwise_acc_l7_ct :: timings.erase ``acc.l7_constant_time)
+
+-- Neither does a claim about other words time a call on the words it names.
+/-- error: rind.aarch64.sha1HwCall has no constant-time theorem -/
+#guard_msgs in
+run_cmd checkCalls (timings.erase ``sha1.hw_constant_time)
 end rind.aarch64
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.

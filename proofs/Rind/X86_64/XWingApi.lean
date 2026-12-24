@@ -20,9 +20,8 @@ namespace rind.x86_64.XWingApi
 open XWing (arr arr_toList vec_eq KeyAs EncapsAs)
 open MlKemCoding (toVec)
 open MlKemSample (toVec_congr)
-open MlKemKem (seedD seedZ VgEncapsChecks EkHas)
-open MlKemKeygen (kgG)
-open MlKemDecapKey (DkHolds dkEk keygen_dkEk)
+open MlKemKem (VgEncapsChecks EkHas)
+open MlKemDecapKey (DkHolds keygen_holds_ek)
 open MlKemApi (alg params base base_set params_set VgKeyPairChecks)
 
 private theorem simd (h3 : RunsSha3) : MlKemLayout.Simd := by
@@ -59,7 +58,15 @@ abbrev xwing := high.kem.xwing mlkem
 /-- Each of key generation's nine SampleNTT calls finishes. -/
 def KeygenHalts (d : 𝔹 32) : Prop :=
   ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
-    Halts (Vector.append (Vector.append (kgG .ML_KEM_768 d).1 #v[(j : Byte)]) #v[(i : Byte)]).toList
+    Halts (Vector.append (Vector.append (slice (K_PKE.KeyGen .ML_KEM_768 d).1 1152 32) #v[(j : Byte)])
+      #v[(i : Byte)]).toList
+
+/-- `KeygenHalts` over the `ρ` that key generation expands from its seed. -/
+theorem keygenHalts_iff (d : 𝔹 32) :
+    KeygenHalts d ↔ ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+      Halts (Vector.append (Vector.append (MlKemKeygen.kgG .ML_KEM_768 d).1 #v[(j : Byte)]) #v[(i : Byte)]).toList := by
+  rw [← MlKemKeygen.keygen_rho]
+  rfl
 
 /-- Each of public-key parsing's nine SampleNTT calls finishes. -/
 def ParseHalts (E : 𝔹 1184) : Prop :=
@@ -70,54 +77,23 @@ def ParseHalts (E : 𝔹 1184) : Prop :=
 FIPS 203's input check and holds the encapsulation key `E`, whose matrix
 `SampleNTT` finishes sampling, so decapsulation needs no decoded form. -/
 def DecapAs (key : mlkem.DecapKey) (E : 𝔹 1184) (D : 𝔹 2400) : Prop :=
-  DkHolds .ML_KEM_768 key D ∧ dkEk .ML_KEM_768 D = E ∧ Decaps.KeyCheck .ML_KEM_768 D = true ∧ ParseHalts E
+  DkHolds .ML_KEM_768 key D ∧ slice D 1152 1184 = E ∧ Decaps.KeyCheck .ML_KEM_768 D = true ∧ ParseHalts E
 
 /-- The ML-KEM-768 encapsulation key holds `E`, whose matrix `SampleNTT`
 finishes sampling, so encapsulation needs no decoded form. -/
 def EkAs (ek : mlkem.EncapKey) (E : 𝔹 1184) : Prop := EkHas .ML_KEM_768 ek E ∧ ParseHalts E
 
-/-- Key generation's `ρ`, from which it samples the matrix, is its
-encapsulation key's last 32 bytes, so the matrix parsing that key samples is
-the one key generation sampled. -/
-private theorem keygen_parseHalts (d z : 𝔹 32) (hH : KeygenHalts d) :
-    ParseHalts (KeyGen_internal .ML_KEM_768 d z).1 := by
-  have hfst : (KeyGen_internal .ML_KEM_768 d z).1 = (K_PKE.KeyGen .ML_KEM_768 d).1 := rfl
-  have heq := (MlKemKeygen.keygen_eq .ML_KEM_768 d).1
-  set L := MlKemKeygen.enc12 (k .ML_KEM_768)
-    (MlKemKeygen.kgT .ML_KEM_768 (kgG .ML_KEM_768 d).1 (kgG .ML_KEM_768 d).2)
-  have hL : L.length = 1152 := by
-    have hlen := congrArg List.length heq
-    rw [List.length_append, Vector.length_toList, Vector.length_toList] at hlen
-    change 384 * 3 + 32 = L.length + 32 at hlen
-    omega
-  have hρ : slice (KeyGen_internal .ML_KEM_768 d z).1 1152 32 = (kgG .ML_KEM_768 d).1 := by
-    apply vec_eq
-    rw [XWing.slice_toList, hfst, heq, List.drop_append_of_le_length (by omega)]
-    simp [hL]
-  intro i hi j hj
-  rw [hρ]
-  exact hH j hj i hi
-
-private theorem seedD_eq (seed : Std.Array U8 64#usize) : seedD seed = slice (arr seed) 0 32 := by
-  apply vec_eq
-  simp [seedD, MlKemPke.sub, MlKemCbd.toVec_toList, XWing.slice_toList, XWing.bv_take]
-
-private theorem seedZ_eq (seed : Std.Array U8 64#usize) : seedZ seed = slice (arr seed) 32 32 := by
-  apply vec_eq
-  simp [seedZ, MlKemPke.sub, MlKemCbd.toVec_toList, XWing.slice_toList, XWing.bv_take, XWing.bv_drop]
-
 private theorem keygen_holds (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
-    (seed : Std.Array U8 64#usize) (hH : KeygenHalts (seedD seed)) :
+    (seed : Std.Array U8 64#usize) (hH : KeygenHalts (slice (arr seed) 0 32)) :
     XWing.KeygenHolds mlkem DecapAs seed := by
   unfold XWing.KeygenHolds
-  rw [← seedD_eq, ← seedZ_eq]
   apply WP.spec_mono ((MlKemApi.keygen_internal_fips (simd h3) h3 .ML_KEM_768 h8x hkc seed).1 hH)
   intro key hk
-  obtain ⟨hek, hc⟩ := keygen_dkEk .ML_KEM_768 (seedD seed) (seedZ seed)
-  exact ⟨hk, hek, hc, keygen_parseHalts _ _ hH⟩
+  obtain ⟨hek, hc⟩ := keygen_holds_ek .ML_KEM_768 (slice (arr seed) 0 32) (slice (arr seed) 32 32)
+  exact ⟨hk, hek, hc, fun i hi j hj => hH j hj i hi⟩
 
 private theorem keygen_div (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768)
-    (seed : Std.Array U8 64#usize) (hH : ¬ KeygenHalts (seedD seed)) :
+    (seed : Std.Array U8 64#usize) (hH : ¬ KeygenHalts (slice (arr seed) 0 32)) :
     mlkem.keygen_internal seed ⦃ _ => False ⦄div :=
   (MlKemApi.keygen_internal_fips (simd h3) h3 .ML_KEM_768 h8x hkc seed).2 hH
 
@@ -125,7 +101,7 @@ private theorem expanded_keygen_holds (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML
     (hH : KeygenHalts (slice (expanded sk) 0 32)) (seed : Std.Array U8 64#usize)
     (hs : arr seed = slice (expanded sk) 0 64) : XWing.KeygenHolds mlkem DecapAs seed := by
   apply keygen_holds h3 hkc seed
-  rw [seedD_eq, hs]
+  rw [hs]
   suffices slice (slice (expanded sk) 0 64) 0 32 = slice (expanded sk) 0 32 by rw [this]; exact hH
   apply vec_eq
   simp [XWing.slice_toList, List.take_take]
@@ -134,7 +110,7 @@ private theorem expanded_keygen_div (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_K
     (hH : ¬ KeygenHalts (slice (expanded sk) 0 32)) (seed : Std.Array U8 64#usize)
     (hs : arr seed = slice (expanded sk) 0 64) : mlkem.keygen_internal seed ⦃ _ => False ⦄div := by
   apply keygen_div h3 hkc seed
-  rw [seedD_eq, hs]
+  rw [hs]
   suffices slice (slice (expanded sk) 0 64) 0 32 = slice (expanded sk) 0 32 by rw [this]; exact hH
   apply vec_eq
   simp [XWing.slice_toList, List.take_take]

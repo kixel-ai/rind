@@ -82,11 +82,14 @@ def rsaDrop (ty : String) : Fun where
 
 /-! ## Drops that free -/
 
-/-- A word, or a branch to a symbol. -/
+/-- A word, a branch to a symbol, or an instruction of the pair that puts a
+symbol's address in `x9`: `adrp x9` and `add x9, x9`. -/
 inductive Item where
   | word (w : Nat)
   | call (sym : String)
   | tail (sym : String)
+  | page (sym : String)
+  | pageOff (sym : String)
 
 instance : Coe Nat Item := ⟨.word⟩
 instance (n : Nat) : OfNat Item n := ⟨.word n⟩
@@ -94,13 +97,21 @@ instance : Coe (List Nat) (List Item) := ⟨List.map .word⟩
 
 def join (pieces : List (List Item)) : List Item := pieces.flatten
 
-def Fun.of (name : String) (pieces : List (List Item)) : Fun where
+def Fun.of (name : String) (pieces : List (List Item)) (table : List Nat := []) : Fun where
   name := name
-  words := (join pieces).map fun | .word w => w | .call _ => 0x94000000 | .tail _ => 0x14000000
+  table := table
+  words := (join pieces).map fun
+    | .word w => w
+    | .call _ => 0x94000000
+    | .tail _ => 0x14000000
+    | .page _ => 0x90000009
+    | .pageOff _ => 0x91000129
   relocs := (join pieces).zipIdx.filterMap fun
     | (.word _, _) => none
     | (.call s, i) => some (call (4 * i) s)
     | (.tail s, i) => some (tail (4 * i) s)
+    | (.page s, i) => some ⟨4 * i, "R_AARCH64_ADR_PREL_PG_HI21", s, 0⟩
+    | (.pageOff s, i) => some ⟨4 * i, "R_AARCH64_ADD_ABS_LO12_NC", s, 0⟩
 
 /-- `mov x<d>, x<m>`, `ldr x<t>, [x<n>, #off]`, `str xzr, [x<n>, #off]`, the
 same of `wzr`, and `cbz x<t>`, `n` words on. -/
@@ -136,6 +147,11 @@ def boxedBytes (entry ty : String) : Fun := .of ("drop_" ++ entry)
   [save, [.call ("<" ++ ty ++ " as core::ops::drop::Drop>::drop"), ldr 0 19 0, cbz 0 7, ldr 1 19 8, cbz 1 5, align 1],
    restore, [.tail deallocName], restore, [ret]]
 
+/-- Its own drop, which wipes and frees the bytes, then wipes the pointer and length: `ldp x20, x21, [x0]`. -/
+def bytesDrop (ty : String) : Fun := .of ("<" ++ ty ++ " as core::ops::drop::Drop>::drop")
+  [save3, [0xa9405414, mov 19 0, strz 0 0, cbz 20 9, mov 0 20, mov 1 21, .call zeroName,
+    cbz 21 5, mov 0 20, mov 1 21, align 1, .call deallocName, self, len 16], restore3, [.tail zeroName]]
+
 /-- The drop of a type of `size` bytes that starts with an AEAD key. It frees
 the key's table of powers if the key is AES-GCM (`tbnz w8, #0` of the first
 byte) and has one (`cmp w8, #2`, `b.eq` of byte 480). -/
@@ -166,10 +182,12 @@ def mlDsaDrop (set : String) (pub priv : Nat) : List Item :=
 def mlDsaPair (set : String) (pub priv : Nat) : Fun := .of ("drop_ml_dsa_key_pair_" ++ set)
   [save, mlDsaDrop set pub priv, matrix 19 (pub - 24) 6, restore, [.tail deallocName], restore, [ret]]
 
-/-- The same of one in a block, which it frees. -/
-def mlDsaBoxed (set : String) (pub priv : Nat) : Fun := .of ("drop_boxed_ml_dsa_" ++ set)
-  [save.take 3, [ldr 19 0 0, self], mlDsaDrop set pub priv, matrix 19 (pub - 24) 4, [.call deallocName, self, len (pub + priv), align 8],
+/-- The same of one in the block that `off` past `x0` points to, which it frees. -/
+def mlDsaBlock (set : String) (pub priv off : Nat) : List Item :=
+  join [[ldr 19 0 off, self], mlDsaDrop set pub priv, matrix 19 (pub - 24) 4, [.call deallocName, self, len (pub + priv), align 8],
    restore, [.tail deallocName]]
+
+def mlDsaBoxed (set : String) (pub priv : Nat) : Fun := .of ("drop_boxed_ml_dsa_" ++ set) [save.take 3, mlDsaBlock set pub priv 0]
 
 /-- The decoded polynomials of an ML-KEM key: the parts wiped, in order, and the block's size. -/
 structure Kem where
@@ -271,13 +289,36 @@ def entries : List Entry :=
 /-- What the value of an entry is. An AES-GCM key has its table where its
 first byte's low bit is clear and byte 480 is not 2. -/
 def shape (e : String) (size : Nat) : Shape :=
-  ⟨size, blocks [{ base := [488], size := .const 448, align := 64
-                   tags := [{ off := 0, k := 0, is := true, mask := 1 }, { off := 480, k := 2, is := false }] }] 10472 e⟩
+  { size, blocks := blocks [{
+      base := [488], size := .const 448, align := 64
+      tags := [{ off := 0, k := 0, is := true, mask := 1 }, { off := 480, k := 2, is := false }] }] 10472 e }
 
 /-- `drop_glue::<Box<rsa::KeyPair>>`, and X-Wing's `free_decoded`. -/
 def boxedRsa : String :=
   "_RINvNtC4core3ptr9drop_glueINtNtC5alloc5boxed3BoxNtNtNtNtC4rind4high9signature3rsa7KeyPairEEC9drop_glue"
 def freeDecoded : String := "<rind::high::kem::XWing as rind::high::kem::Algorithm>::free_decoded"
+
+/-- The boxes' functions, and the keys' glue that they call. -/
+def boxCode : List Fun :=
+  [kem512.boxEncaps "ml_kem512" 848,
+   kem768.boxEncaps "ml_kem768" 1232,
+   kem1024.boxEncaps "ml_kem1024" 1616,
+   kem768.boxEncaps "xwing" 2480,
+   boxDecaps "ml_kem512" "rind::mid::mlkem::MlKem512" 2568,
+   boxDecaps "ml_kem768" "rind::mid::mlkem::MlKem768" 3720,
+   boxDecaps "ml_kem1024" "rind::mid::mlkem::MlKem1024" 4872,
+   boxDecaps "xwing" "rind::high::kem::XWing" 5000,
+   kem512.decaps "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem512>>" 1720 848,
+   kem768.decaps "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem768>>" 2488 1232,
+   kem1024.decaps "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem1024>>" 3256 1616,
+   .of "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::high::kem::XWing>>"
+     [save2, [len 40, mov 19 0, .call zeroName], kem768.lose 19 2504, wipeAt 19 40 2480, kem768.lose 19 2504, wipeAt 19 104 2416,
+      kem768.again 2504, kem768.lose 19 4984, wipeAt 19 2520 2480, kem768.last 4984]]
+
+def agreementDrop : Fun where
+  name := "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop"
+  words := [len 240, 0x14000000]
+  relocs := [tail 4 zeroName]
 
 /-- Those entries, every function they name but the wipe and `__rust_dealloc`,
 and the enums' accessors. -/
@@ -377,8 +418,7 @@ def code : List Fun :=
      words := [0x14000000], relocs := [tail 0 "<rind::high::agreement::SharedSecret as core::ops::drop::Drop>::drop"] },
    { name := "<rind::aead::Sealer as core::ops::drop::Drop>::drop",
      words := [0x52801801, 0x14000000], relocs := [tail 4 zeroName] },
-   { name := "<rind::high::agreement::PrivateKey as core::ops::drop::Drop>::drop",
-     words := [0x52801e01, 0x14000000], relocs := [tail 4 zeroName] },
+   agreementDrop,
    { name := "<rind::high::agreement::Scalar as core::ops::drop::Drop>::drop",
      words := [0x52800a01, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::agreement::SharedSecret as core::ops::drop::Drop>::drop",
@@ -394,7 +434,7 @@ def code : List Fun :=
    { name := "<rind::high::signature::Sec1 as core::ops::drop::Drop>::drop",
      words := [0x52802a01, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::signature::ecdsa::KeyPair as core::ops::drop::Drop>::drop",
-     words := [0x52816601, 0x14000000], relocs := [tail 4 zeroName] },
+     words := [0x52816701, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::signature::ecdsa::Scalar as core::ops::drop::Drop>::drop",
      words := [0x52800a01, 0x14000000], relocs := [tail 4 zeroName] },
    { name := "<rind::high::signature::ed25519::Seed as core::ops::drop::Drop>::drop",
@@ -454,22 +494,15 @@ def code : List Fun :=
    cipher "rind::high::hpke::Sender" 720,
    boxedBytes "argon2_secret" "rind::high::argon2::Secret",
    boxedBytes "pkcs8" "rind::high::signature::Pkcs8",
-   -- `ldp x20, x19, [x0]`, and past the tail call a landing pad no path here reaches.
-   .of "<rind::high::argon2::Secret as core::ops::drop::Drop>::drop"
-     [save3, [0xa9404c14, mov 21 0, strz 0 0, cbz 20 9, mov 0 20, mov 1 19, .call zeroName,
-       cbz 19 5, mov 0 20, mov 1 19, align 1, .call deallocName, mov 0 21, len 16], restore3, [.tail zeroName,
-       mov 21 0, cbz 19 5, mov 0 20, mov 1 19, align 1, .call deallocName, mov 0 21, .call "_Unwind_Resume"]],
-   .of "<rind::high::signature::Pkcs8 as core::ops::drop::Drop>::drop"
-     [save3, [0xa9405414, mov 19 0, strz 0 0, cbz 20 9, mov 0 20, mov 1 21, .call zeroName,
-       cbz 21 5, mov 0 20, mov 1 21, align 1, .call deallocName, self, len 16], restore3, [.tail zeroName]],
+   bytesDrop "rind::high::argon2::Secret",
+   bytesDrop "rind::high::signature::Pkcs8",
    freeExpansion "44" 1376,
    freeExpansion "65" 2016,
    freeExpansion "87" 2656,
-   -- `ldp x19, x21, [x0]`, `lsl x20, x21, #10`, and a landing pad.
+   -- `ldp x19, x21, [x0]` and `lsl x20, x21, #10`.
    .of "<rind::mid::mldsa::Polys>::free"
      [save3, [0xa9405413, strz 0 0, cbz 19 13, 0xd376d6b4, self, mov 1 20, .call zeroName,
-       cbz 21 8, self, mov 1 20, align 32], restore3, [.tail deallocName], restore3, [ret,
-       mov 8 21, mov 21 0, cbz 8 5, self, mov 1 20, align 32, .call deallocName, mov 0 21, .call "_Unwind_Resume"]],
+       cbz 21 8, self, mov 1 20, align 32], restore3, [.tail deallocName], restore3, [ret]],
    mlDsaPair "44" 1400 2616,
    mlDsaPair "65" 2040 4088,
    mlDsaPair "87" 2680 4952,
@@ -498,25 +531,10 @@ def code : List Fun :=
       kem768.last 4984],
    .of "<rind::mid::xwing::DecapKey as core::ops::drop::Drop>::drop"
      [save2, [ldr 19 0 2464, strz 0 2464, cbz 19 13, mov 20 0], kem768.clear 19, [mov 0 20, len 2480], restore2, [.tail zeroName]],
-   -- And a landing pad.
    .of freeDecoded
-     [save2, [ldr 19 0 2464, strz 0 2464, cbz 19 13], wipeAt 19 0 1536, wipeAt 19 1536 4608, [self, len 6144, align 32], restore2,
-      [.tail deallocName], restore2, [ret, mov 20 0, self], dealloc 6144 32, [mov 0 20, .call "_Unwind_Resume"]],
-   kem512.boxEncaps "ml_kem512" 848,
-   kem768.boxEncaps "ml_kem768" 1232,
-   kem1024.boxEncaps "ml_kem1024" 1616,
-   kem768.boxEncaps "xwing" 2480,
-   boxDecaps "ml_kem512" "rind::mid::mlkem::MlKem512" 2568,
-   boxDecaps "ml_kem768" "rind::mid::mlkem::MlKem768" 3720,
-   boxDecaps "ml_kem1024" "rind::mid::mlkem::MlKem1024" 4872,
-   boxDecaps "xwing" "rind::high::kem::XWing" 5000,
-   kem512.decaps "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem512>>" 1720 848,
-   kem768.decaps "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem768>>" 2488 1232,
-   kem1024.decaps "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem1024>>" 3256 1616,
-   .of "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::high::kem::XWing>>"
-     [save2, [len 40, mov 19 0, .call zeroName], kem768.lose 19 2504, wipeAt 19 40 2480, kem768.lose 19 2504, wipeAt 19 104 2416,
-      kem768.again 2504, kem768.lose 19 4984, wipeAt 19 2520 2480, kem768.last 4984],
-   accessor "ecdsa_p256" 0 8,
+     [save.take 3, [ldr 19 0 2464, strz 0 2464, cbz 19 13], wipeAt 19 0 1536, wipeAt 19 1536 4608, [self, len 6144, align 32], restore,
+      [.tail deallocName], restore, [ret]]] ++ boxCode ++
+  [accessor "ecdsa_p256" 0 8,
    accessor "ecdsa_p384" 1 8,
    accessor "ecdsa_p521" 2 8,
    accessor "ed25519" 3 8,
@@ -541,18 +559,19 @@ def code : List Fun :=
 def certified (e : Entry) : Option (Fun × Glue) := do
   return (← code.find? (·.name == e.symbol), ← Rind.Drop.aarch64.find? (·.name == e.glue))
 
-/-- The paths found over Sail's decoder are exactly the ones admin/drop-glue
-lifts from the same bytes, which `admin/prove` compares with the certificate,
-and each frees every block the value has. -/
+/-- The paths found over Sail's decoder are exactly the certificate's, and each
+frees every block the value has. -/
 theorem agrees : entries.all (fun e => (certified e).any fun (f, g) => g.boxed && e.room < 2 ^ 32 &&
-    (explore (step code (shape e.glue g.size) e.room) 1000 { fn := f }).any g.found) = true := by
+    (explore (step code (shape e.glue g.size) e.room) 1000 { fn := f }).any (found g.paths)) = true := by
   decide +kernel
 
-/-- Every variant of every enum certified has an accessor whose paths find it,
-in the bytes that `admin/drop-glue` reads the variant's tag and payload from. -/
+/-- Every variant of every enum certified has an accessor whose paths find it. -/
 theorem variants_agree : aarch64Enums.all (fun e => e.size < 2 ^ 64 && e.variants.all fun v =>
     (code.find? (·.name == e.accessor v)).any fun f =>
-      (explore (step code ⟨e.size, []⟩ 0) 8 { fn := f }).any (v.found e)) = true := by decide +kernel
+      (explore (step code { size := e.size } 0) 8 { fn := f }).any (v.found e)) = true := by decide +kernel
+
+/-- No function of `code` has a jump table. -/
+theorem code_plain : ∀ f ∈ code, f.table = [] := by decide +kernel
 
 /-- Called at its symbol in any image that loads `code` and whose
 `__rust_dealloc` keeps its contract, each entry returns to its caller with
@@ -561,7 +580,7 @@ first unless public, and all other memory but its stack unchanged. -/
 theorem drops {im : Image} {env : Env} (load : Loaded im code) (frees : Frees im env) (under : env.room < 2 ^ 32)
     {e : Entry} (he : e ∈ entries) : ∃ g ∈ Rind.Drop.aarch64, g.name = e.glue ∧ ∀ a rest,
       Ready a (shape e.glue g.size) env rest e.room → a.pc = im.symbols e.symbol →
-      ∃ pcs z, im.Runs a pcs z ∧ Dropped a (shape e.glue g.size) env rest e.room g z := by
+      ∃ pcs z, im.Runs a pcs z ∧ Dropped a (shape e.glue g.size) env rest e.room (a.x 0) g.zeroed z := by
   have ok := List.all_eq_true.mp agrees e he
   obtain ⟨⟨f, g⟩, h, ok⟩ := Option.any_eq_true _ _ |>.mp ok
   simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
@@ -573,7 +592,8 @@ theorem drops {im : Image} {env : Env} (load : Loaded im code) (frees : Frees im
   simp only [beq_iff_eq] at name entry
   refine ⟨g', List.mem_of_find?_eq_some hg, entry, fun a rest ready pc => ?_⟩
   exact wipes load frees (List.mem_of_find?_eq_some hf)
-    (List.all_eq_true.mp aarch64_ok g' (List.mem_of_find?_eq_some hg)) ok.1.1 rfl ok.2 (by omega) ready (name ▸ pc)
+    (fun _ mem => Glue.covers (List.all_eq_true.mp aarch64_ok g' (List.mem_of_find?_eq_some hg)) ok.1.1 mem ..)
+    ok.2 (by omega) ready (.none rfl code_plain) (name ▸ pc)
 
 /-- Called at its symbol in any image that loads `code`, the accessor of a
 variant returns the address of the variant's payload if the value is of that
@@ -586,6 +606,6 @@ theorem finds {im : Image} (load : Loaded im code) {e : Enum} (he : e ∈ aarch6
   obtain ⟨f, hf, found⟩ := Option.any_eq_true _ _ |>.mp (List.all_eq_true.mp ok.2 v hv)
   have name := List.find?_some hf
   simp only [beq_iff_eq] at name
-  exact finds_at load (List.mem_of_find?_eq_some hf) ok.1 found (name ▸ pc)
+  exact finds_at load code_plain (List.mem_of_find?_eq_some hf) ok.1 found (name ▸ pc)
 
 end Rind.Drop.AArch64

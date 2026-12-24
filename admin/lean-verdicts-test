@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Exercise what `admin/prove lean --changed` says of benchmarks/lean-proofs.json,
+and the command that merges it, without Lean. admin/test-lean-dependencies holds
+the first to a full classification of real modules."""
+
+from contextlib import redirect_stderr
+import importlib.machinery
+import importlib.util
+import io
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+# Before anything of admin/ is read, for `Inputs`.
+READ = set()
+
+
+def note(event, args):
+    if event == "open":
+        READ.add(str(args[0]))
+    elif event == "subprocess.Popen":
+        READ.update(map(str, args[1]))
+
+
+sys.addaudithook(note)
+
+import lean_dependencies as d
+
+FULL_RUN, OTHER_RUN = "1" * 64, "2" * 64
+RECORD = {"axiom": False, "lines": 1, "sha256": "0" * 64, "source": "def x := 0"}
+
+
+def proof(*blockers, assumes=()):
+    return {"blockers": sorted(blockers), "assumes": list(assumes)}
+
+
+def needs(assumption, *by, **more):
+    return {"assumption": assumption, "by": sorted(by), **more}
+
+
+class Changed(unittest.TestCase):
+    """rind.user assumes what rind.prover proves, and each has its own module."""
+
+    owners = {"rind.user": {"Rind.User"}, "rind.prover": {"Rind.Prover", "Rind.ProverToo"}, "rind.other": {"Rind.Other"}}
+    committed = {
+        "rind.user": proof("Rind.Old", assumes=[needs("P", "rind.prover")]),
+        "rind.prover": proof("Rind.Old"),
+        "rind.other": proof(),
+    }
+    entries = [
+        {"library": "rind", "operations": ["op"], "status": "assumed", "theorems": ["rind.user", "rind.prover"]},
+        {"library": "rind", "operations": ["fine"], "theorems": ["rind.other"]},
+    ]
+
+    def compare(self, evidence, affected, owners=None):
+        """Whether the run passes, what it says, and the file it writes."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "committed").mkdir()
+            committed, written = root / "committed/lean-proofs.json", root / "lean-proofs.json"
+            committed.write_text(text := d.summary_text(FULL_RUN, self.committed))
+            with mock.patch.object(d, "SUMMARY", committed), redirect_stderr(said := io.StringIO()):
+                passed = d.compare_changed(root / "graphs", evidence.keys(), self.entries, evidence, owners or self.owners, affected)
+            self.assertEqual(committed.read_text(), text)
+            return passed, said.getvalue(), d.load_summary(written.read_text(), written) if written.exists() else None
+
+    def test_unchanged(self):
+        passed, said, written = self.compare(self.committed, {"Rind.User"})
+        self.assertTrue(passed and written is None, said)
+        self.assertIn("all 3 theorem verdicts match", said)
+
+    def test_moved_blockers(self):
+        evidence = self.committed | {"rind.user": proof("Rind.New", assumes=[needs("P", "rind.prover")])}
+        passed, said, written = self.compare(evidence, {"Rind.User"})
+        self.assertFalse(passed)
+        self.assertIn("1 theorem(s), blockers only:\n  rind.user\n    - blockers Rind.Old\n    + blockers Rind.New\n", said)
+        self.assertNotIn("needs the maintainer", said)
+        # The digest still names the last full run.
+        self.assertEqual(written, (FULL_RUN, evidence))
+
+    def test_whose_change_it_is(self):
+        moved = self.committed | {"rind.user": proof("Rind.New", assumes=[needs("P", "rind.prover")])}
+        unproven = self.committed | {"rind.user": proof("Rind.Old", assumes=[needs("P")])}
+        for evidence, affected, passes in [
+            # Nothing here can have moved what an untouched module rests on.
+            (moved, {"Rind.Prover", "Rind.Other"}, True),
+            (moved, {"Rind.User"}, False),
+            # Unless what counts as proven changed.
+            (moved, None, False),
+            # Another theorem's change can be why nothing proves an assumption.
+            (unproven, {"Rind.ProverToo"}, False),
+            (unproven, {"Rind.Other"}, True),
+        ]:
+            with self.subTest(affected=affected):
+                passed, said, written = self.compare(evidence, affected)
+                self.assertEqual((passed, "stale before this change" in said), (passes, passes), said)
+                self.assertEqual(written[1], evidence)
+        # A signature covers more than a theorem's modules.
+        signed = self.committed | {"rind.other": proof() | {"foundations": {"Rind.X:x": RECORD}}}
+        self.assertFalse(self.compare(signed, {"Rind.User"})[0])
+
+    def test_new_and_removed_theorems(self):
+        added = self.committed | {"rind.new": proof("Rind.Old")}
+        passed, said, written = self.compare(added, {"Rind.Other"}, self.owners | {"rind.new": {"Rind.Untouched"}})
+        self.assertFalse(passed)
+        self.assertIn("1 theorem(s), needs the maintainer:\n  rind.new\n    newly pinned\n", said)
+        self.assertEqual(written, (FULL_RUN, added))
+        removed = {"rind.user": proof("Rind.Old", assumes=[needs("P")]), "rind.other": proof()}
+        passed, said, written = self.compare(removed, {"Rind.Other"}, {t: self.owners[t] for t in removed})
+        self.assertFalse(passed)
+        self.assertIn("needs the maintainer:\n  rind.prover\n    no longer pinned\n", said)
+        # What it proved an assumption of changes with it.
+        self.assertNotIn("stale before this change", said)
+        self.assertEqual(written, (FULL_RUN, removed))
+
+    def test_what_needs_the_maintainer(self):
+        for theorem, new, line in [
+            ("rind.user", proof("Rind.Old", assumes=[needs("P", "rind.other", "rind.prover")]), "+ assumes P, proven by rind.other, rind.prover"),
+            ("rind.user", proof("Rind.Old", assumes=[needs("Q", "rind.prover")]), "- assumes P, proven by rind.prover"),
+            ("rind.user", proof("Rind.Old", assumes=[needs("P", "rind.prover", within=["C"])]), "+ assumes P, proven by rind.prover, within C"),
+            ("rind.user", proof("Rind.Old", assumes=[needs("P", "rind.prover", parts=[needs("P", "rind.prover")])]), "assumes differ only in structure"),
+            ("rind.other", proof("Rind.Old"), "+ blockers Rind.Old"),
+            ("rind.prover", proof(), "- blockers Rind.Old"),
+        ]:
+            with self.subTest(line=line):
+                said = self.compare(self.committed | {theorem: new}, None)[1]
+                self.assertIn(f"needs the maintainer:\n  {theorem}\n", said)
+                self.assertIn(f"    {line}\n", said)
+
+    def test_marks(self):
+        self.assertIn("entry 1 (op): nothing holds it at ? now", self.compare({t: proof() for t in self.committed}, None)[1])
+        lost = self.compare(self.committed | {"rind.other": proof("Rind.Old")}, None)[1]
+        self.assertIn("entry 2 (fine): its ✓ does not hold", lost)
+        self.assertNotIn("entry 1", lost)
+        # A ✓ that the committed verdicts already refute, where the change may have set it.
+        claimed = [self.entries[0] | {"status": "full"}]
+        with mock.patch.object(self, "entries", claimed):
+            for affected in (None, {"Rind.User"}):
+                passed, said, written = self.compare(self.committed, affected)
+                self.assertEqual((passed, written), (affected is not None, None))
+                self.assertIn("entry 1 (op): its ✓ does not hold", said)
+
+    def test_alike_changes_print_once(self):
+        moved = {t: proof(*(b.replace("Old", "New") for b in e["blockers"]), assumes=e["assumes"]) for t, e in self.committed.items()}
+        said = self.compare(moved, None)[1]
+        self.assertIn("2 theorem(s), blockers only:\n  rind.prover\n  rind.user\n", said)
+        self.assertEqual(said.count("- blockers Rind.Old"), 1)
+
+
+class Merge(unittest.TestCase):
+    base = {f"rind.{t}": proof("Rind.Old") for t in "abcd"}
+
+    def test_theorem_by_theorem(self):
+        base, new, newer = self.base, proof("Rind.New"), proof("Rind.Newer")
+        without_a, without_d = ({t: e for t, e in base.items() if t != gone} for gone in ("rind.a", "rind.d"))
+        for ours, theirs, wants in [
+            (base | {"rind.a": new}, base | {"rind.b": newer}, base | {"rind.a": new, "rind.b": newer}),
+            (base | {"rind.a": new}, base | {"rind.a": new}, base | {"rind.a": new}),
+            (base | {"rind.e": new}, without_d, without_d | {"rind.e": new}),
+            (base | {"rind.a": new}, base | {"rind.a": newer}, ["rind.a"]),
+            (base | {"rind.a": new}, without_a, ["rind.a"]),
+            (base | {"rind.e": new}, base | {"rind.e": newer}, ["rind.e"]),
+        ]:
+            for one, other in ((ours, theirs), (theirs, ours)):
+                evidence, clashes = d.merged(base, one, other)
+                self.assertEqual(clashes or evidence, wants)
+        # Theorems record a foundation they share once, so must agree on it.
+        ours, theirs = (base | {t: proof() | {"foundations": {"Rind.X:x": RECORD | {"lines": n}}}} for t, n in (("rind.a", 1), ("rind.b", 2)))
+        self.assertEqual(d.merged(base, ours, theirs)[1], ["rind.b"])
+
+    def test_resolves_a_stopped_merge(self):
+        ours = self.base | {"rind.a": proof("Rind.New")}
+        theirs = self.base | {"rind.b": proof("Rind.Newer"), "rind.e": proof()}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            summary = root / "benchmarks/lean-proofs.json"
+            summary.parent.mkdir()
+
+            def git(*args, check=True):
+                return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgSign=false", *args],
+                                      cwd=root, check=check, capture_output=True, text=True)
+
+            git("init", "-q", "-b", "base")
+            for branch, inputs, evidence in [("base", FULL_RUN, self.base), ("ours", FULL_RUN, ours), ("theirs", OTHER_RUN, theirs),
+                                             ("clash", FULL_RUN, self.base | {"rind.a": proof("Rind.Newest")})]:
+                if branch != "base":
+                    git("checkout", "-q", "-b", branch, "base")
+                summary.write_text(d.summary_text(inputs, evidence))
+                git("add", ".")
+                git("commit", "-qm", branch)
+            git("checkout", "-q", "ours")
+            with mock.patch.multiple(d, ROOT=root, SUMMARY=summary), redirect_stderr(io.StringIO()):
+                with self.assertRaisesRegex(SystemExit, "no conflict"):
+                    d.merge_conflicted()
+                self.assertNotEqual(git("merge", "theirs", check=False).returncode, 0)
+                d.merge_conflicted()
+                # Main ran in full since, and both sides' theorems hold.
+                self.assertEqual(d.load_summary(summary.read_text(), summary), (OTHER_RUN, theirs | {"rind.a": ours["rind.a"]}))
+                git("merge", "--abort")
+                self.assertNotEqual(git("merge", "clash", check=False).returncode, 0)
+                conflicted = summary.read_text()
+                with self.assertRaisesRegex(SystemExit, "both sides changed these theorems.*\n  rind.a$"):
+                    d.merge_conflicted()
+                self.assertEqual(summary.read_text(), conflicted)
+
+
+class Inputs(unittest.TestCase):
+    def test_all_that_decides_a_verdict_checks_them(self):
+        """Every file the classifier reads, apart from the graphs, is one whose
+        change makes a scoped run check the verdicts."""
+        with (d.ROOT / "benchmarks/verified.toml").open("rb") as f:
+            entries = d.tomllib.load(f)["verified"]
+        d.audited_axioms()
+        d.check_inventory(d.reviewed_modules())
+        # A copy's definitions are classified under its source's name.
+        self.assertIsNotNone(d.ungrounded_spec(("Rind", "Aarch64", "P256Signature"), ("rind", "aarch64", "x962Hybrid")))
+        d.described(entries)
+        d.load_summary(d.SUMMARY.read_text(), d.SUMMARY)
+        READ.update(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None))
+        loader = importlib.machinery.SourceFileLoader("lean_modules", str(d.ROOT / "admin/lean-modules"))
+        lean_modules = importlib.util.module_from_spec(importlib.util.spec_from_loader("lean_modules", loader))
+        read = {p.relative_to(d.ROOT).as_posix() for p in (Path(name).resolve() for name in READ)
+                if p.is_relative_to(d.ROOT) and p.is_file() and "__pycache__" not in p.parts} - {"admin/lean-verdicts-test"}
+        loader.exec_module(lean_modules)
+        self.assertLessEqual({"admin/lean-reviewed", "admin/lean_foundations.py", "admin/proof-quotes", "admin/lean-copies", "benchmarks/verified.toml",
+                              "benchmarks/lean-proofs.json", "proofs/allowed-axioms.jsonl", "thirdparty/s2n-bignum/RIND.md"}, read)
+        self.assertEqual([p for p in sorted(read) if not re.fullmatch(lean_modules.CHECKS["verdicts"].paths, p)], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

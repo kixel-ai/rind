@@ -1,6 +1,7 @@
 module
 public import Rind.Aarch64.CompareSail
-public import Rind.Aarch64.CompareBinding
+public import Rind.AssemblyAxiom
+public import Rind.Aarch64.FunsExternal
 @[expose] public section
 
 open Aeneas Aeneas.Std VG VG.AArch64 Rind.AssemblyAxiom

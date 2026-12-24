@@ -1,5 +1,6 @@
 module
 public import Rind.Asm
+public import Rind.Aarch64.Dit
 public import Rind.Aarch64.RegisterFrame
 public import RindIsa.AArch64.Sha256Hw
 public import VerifiedGarbage.TCB.AArch64.Target
@@ -294,7 +295,7 @@ theorem groups_ok (M H : List (BitVec 32)) (k : Addr) (s : Rind.AArch64.State)
     obtain ⟨s₂, e₂, h0', h1', hk', hw', hx3', f₂⟩ := group_ok n (by omega) s₁ fun h => by
       rw [f₁.rd, f₁.wr, hx3 h]; exact hr (n + 1) (by omega)
     refine ⟨s₂, ?_, ?_, f₁.trans (f₂.mono (group_frame n) (by decide))⟩
-    · rw [List.range_succ, List.flatMap_append, execBlock_append, e₁]
+    · rw [List.range_succ, List.flatMap_append, rind.asm.execBlock_append, e₁]
       simp only [Option.bind_some, List.flatMap_singleton, e₂, Option.map_some]
       congr 2
       simp only [groupsTrace, List.range_succ, List.flatMap_append, List.flatMap_singleton]
@@ -424,7 +425,7 @@ theorem body_ok (s : Rind.AArch64.State) (H : List (BitVec 32))
     (by rw [f₁.rd, f₁.wr]; exact hr) 16 le_rfl
   obtain ⟨s₃, e₃, h0', h1', f₃⟩ := tail_ok s₂
   refine ⟨s₃, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [body, execBlock_append, execBlock_append, e₁]
+  · rw [body, rind.asm.execBlock_append, rind.asm.execBlock_append, e₁]
     simp only [Option.bind_some, e₂, Option.map_some, e₃]
     rfl
   · rw [h0', g.v0, f₂.v _ (by decide), h18, hv0, map2_add]
@@ -616,20 +617,22 @@ structure Pre (s : Rind.AArch64.State) : Prop where
   n : s.vg.gpr .x2 ≠ 0
   sp : s.vg.sp.toNat % 16 = 0
   rd : s.vg.rd = [dataR s, tableR s]
-  wr : s.vg.wr = [stateR s, frameR s]
+  wr : s.vg.wr = [frameR s, stateR s]
   disjoint : ∀ r ∈ [stateR s, dataR s, tableR s], r.Disjoint (frameR s)
   table : TableAt s.vg.mem (s.vg.syms kName)
 
 /-- What the routine ensures: the state's words become `hashBlocks` of the
 blocks, read big-endian, from them; memory but the state and the frame is
 unchanged; and the registers AAPCS64 makes the callee save, the stack pointer
-and the return address in `x30` among them, are as they were, with `x29`. -/
+and the return address in `x30` among them, are as they were, with `x29` and
+PSTATE.DIT. -/
 structure Post (s s' : Rind.AArch64.State) : Prop where
   state : words8 s'.vg.mem (s.vg.gpr .x0) =
     s2n.hashBlocks (inputBlocks s) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat
   mem : ∀ a, ¬ (stateR s).Contains a 1 → ¬ (frameR s).Contains a 1 → s'.vg.mem a = s.vg.mem a
   abi : VG.AArch64.abiPreserved s.vg s'.vg
   x29 : s'.x29 = s.x29
+  dit : s'.vg.dit = s.vg.dit
 
 /-- What is public: the arguments, the stack pointer, and the table's
 address. The state and blocks are not. -/
@@ -722,9 +725,10 @@ theorem correct (s : Rind.AArch64.State) (h : Pre s) :
     (by rw [f₂.wr, hwr₁, hx0₂]; exact mem_wr hst hst1)
     (by rw [f₂.rd, f₂.wr, hrd₁, hwr₁, hsp₂]
         exact mem_rdwr (List.mem_append_right _ hfr) (contains_of (off := 0) (by simp []) (by omega)))
-  refine ⟨s₃, ?_, ⟨?_, fun a ha hf => ?_, ⟨fun r hr => ?_, ?_, fun r hr => ?_⟩, ?_⟩⟩
-  · have := Exec.seq (Exec.block e₁) (Exec.seq e₂ (Exec.block e₃))
-    rwa [hx0₂, hsp₂, hx1₁, hx3₁] at this
+  have run := Exec.seq (Exec.block e₁) (Exec.seq e₂ (Exec.block e₃))
+  rw [hx0₂, hsp₂, hx1₁, hx3₁] at run
+  refine ⟨s₃, run, ⟨?_, fun a ha hf => ?_, ⟨fun r hr => ?_, ?_, fun r hr => ?_⟩, ?_,
+    dit.kept (by decide +kernel) (by decide +kernel) run⟩⟩
   · have bounded : s2n.hashBlocks (inputBlocks s) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat =
         s2n.hashBlocks (msgs s.vg.mem (s.vg.gpr .x1)) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat :=
       hashBlocks_congr _ (by intro i hi; simp [inputBlocks, hi])
@@ -779,7 +783,7 @@ theorem tableAt_tableMem (k : Addr) : TableAt (tableMem k) k := by
 table at 1024, and the stack pointer at 4096. -/
 def witness : Rind.AArch64.State where
   vg := { gpr := fun r => if r = .x1 then 512 else if r = .x2 then 1 else 0, sp := 4096,
-          mem := tableMem 1024, rd := [⟨512, 64⟩, ⟨1024, 256⟩], wr := [⟨0, 32⟩, ⟨4080, 16⟩],
+          mem := tableMem 1024, rd := [⟨512, 64⟩, ⟨1024, 256⟩], wr := [⟨4080, 16⟩, ⟨0, 32⟩],
           syms := fun _ => 1024 }
   x29 := 0
 

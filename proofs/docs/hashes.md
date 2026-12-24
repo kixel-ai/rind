@@ -32,9 +32,8 @@ On aarch64, `Sha1Blocks` and `Sha256Blocks` assume the CPU check returns and
 rind's entry checks pass. `Rind/Aarch64/Sha1Sail.lean` proves SHA-1's dispatch
 for either CPU check result from both routines' runs on Arm's Sail model,
 through the [`aapcs64_call.sha1`](aarch64-sail.md#the-aarch64-sail-pilot) ABI rule.
-`Rind/Aarch64/Sha256Hw.lean` proves SHA-256's
-from the two generated wrapper axioms, which come from runs on the same model
-(`Rind/Aarch64/Sha256Sail.lean`), and
+`Rind/Aarch64/Sha256Hw.lean` proves SHA-256's from both routines' runs on the
+same model (`Rind/Aarch64/Sha256Sail.lean`), through `aapcs64_call.sha256`, and
 `Rind/S2nSha256.lean` proves that s2n-bignum's word-level block function
 (`s2n.block_eq`) and `HashSpec`'s byte-level one (`sha256.compress_eq_fips`)
 both compute `fips256.compressBlock`. Their composition, `s2n.block_words`,
@@ -118,8 +117,8 @@ each key constructor panics exactly where its `expect` does.
 `Rind/X86_64/HmacDispatch.lean` models. HKDF and PBKDF2 call that model, so
 `admin/prove` translates `high::hkdf` and `high::pbkdf2` in a second pass,
 into `Rind/<Arch>/Kdf/{Types,Funs}.lean`, with the first pass's items and the
-HMAC model opaque below it; `Rind/X86_64/HkdfExpand.lean` models
-`Prk::expand_into`, whose slice of borrowed slices Aeneas cannot translate.
+HMAC model opaque below it. Aeneas translates no loop over `info`, a slice of
+borrowed slices, so HKDF-Expand recurses, once per part and once per block.
 The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 `Sha256Blocks` for SHA-256, and `RunsHmac512` for SHA-384 and SHA-512, so `Rind/<Arch>/Axioms.lean`
 checks their axioms. `RunsHmac512` is `RunsSha512` and, on x86_64, `RunsHmacVg`,

@@ -38,6 +38,7 @@ structure Post (s u : S) : Prop where
   mem : ∀ x, ¬(x-output s).toNat < 32 → ¬(x-(fp s-16)).toNat < 144 → u.vg.mem x = s.vg.mem x
   abi : abiPreserved s.vg u.vg
   x29 : u.x29 = s.x29
+  dit : u.vg.dit = s.vg.dit
 
 private structure Inv (s : S) (i : Nat) (u : S) : Prop where
   saved : Saved s u.vg.mem
@@ -183,7 +184,8 @@ theorem correct (s : S) (p : Pre s) : ∃ u, Exec I prog s (routineTrace s) u �
   have wr : w.vg.wr = s.vg.wr := congrArg (fun t => t.2.2.1) aw.rest
   obtain ⟨v, ev, mv, abi, x29⟩ := epilogue_ok s w p.align (by rw [wr]; exact frame128 p)
     aw.saved aw.frame aw.stack aw.v
-  refine ⟨v, .seq (.block eu) (.seq ew (.block ev)), ?_, ?_, abi, x29⟩
+  have run := Exec.seq (.block eu) (.seq ew (.block ev))
+  refine ⟨v, run, ?_, ?_, abi, x29, dit.kept (by decide +kernel) (by decide +kernel) run⟩
   · rw [mv, ← aw.live, aw.hash]
   · intro x hx hy; rw [mv]; exact aw.mem x hx hy
 

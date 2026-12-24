@@ -2,6 +2,7 @@ module
 public import Rind.CallDesc
 public import Rind.Aarch64.AsmLayout
 public import Rind.Aarch64.SailCallLayout
+public import Rind.Aarch64.SailMachineLayout
 public import VerifiedGarbage.TCB.AArch64.Target
 @[expose] public section
 
@@ -20,16 +21,34 @@ machine loaded with its code and a result, so no rule over them is vacuous
 (https://github.com/kixel-ai/rind/issues/2552).
 -/
 
-open Aeneas.Std VG VG.AArch64
+open Aeneas.Std VG VG.AArch64 ArmPilot.Routine
 namespace rind.aarch64.aapcs64
 open abi
 open asm (S I)
 
-/-- One call of a Rust function, whose code uses no stack. -/
+/-- One call of a Rust function. -/
 structure CallDesc (α : Type) [Layout α] extends Operands Reg α where
   /-- The vector registers the code may change: `volatileV` for a function. -/
   vectors : List VReg
-  noStack : stack = 0 := by rfl
+  /-- The bytes of each Rust `static` that the code's relocations name. -/
+  statics : List (String × List (BitVec 8)) := []
+  /-- An address that all of its buffers end below, if it counts on one. No
+  Rust allocation reaches `2 ^ 64`. -/
+  limit : Option Nat := none
+  -- `sp` stays aligned, a symbol has one address, a linker can put the statics
+  -- in the code's reach with room left for the arguments, and all of it fits
+  -- below the limit.
+  aligned : stack % 16 = 0 := by omega
+  symbols : (statics.map (·.1)).Nodup := by decide +kernel
+  near : statics = [] ∨ stack + (statics.map (·.2.length)).sum ≤ 2 ^ 31 := by
+    first | exact .inl rfl | exact .inr (by decide +kernel)
+  room : 2 ^ 31 + (args.map (·.2.room)).sum ≤ 2 ^ 64 := by simp [Arg.room] <;> scalar_tac
+  below : ∀ l ∈ limit, stack + (statics.map (·.2.length)).sum + (args.map (·.2.room)).sum < l := by
+    simp [Arg.room] <;> scalar_tac
+
+/-- The symbols and bytes of the statics `registered_statics%` returns, each a symbol, a Rust path and words. -/
+def staticBytes (listed : List (String × String × List (BitVec 32))) : List (String × List (BitVec 8)) :=
+  listed.map fun t => (t.1, t.2.2.flatMap BitVec.toLEBytes)
 
 /-- The general registers an AAPCS64 function may change. The model has no
 `x18`, so no code changes it, and a function must also keep its link, `x30`. -/
@@ -42,11 +61,20 @@ def volatileV : List VReg := [.v0, .v1, .v2, .v3, .v4, .v5, .v6, .v7, .v8, .v9, 
 
 variable {α : Type} [Layout α] (d : CallDesc α)
 
-/-- `rd` and `wr` let the code access exactly its buffers. No proof may assume
-that `sp` is aligned or that it leaves any room. -/
-structure Entry (s : S) : Prop extends d.Passed s.vg.gpr s.vg.sp s.vg.mem where
-  rd : s.vg.rd = refs d.args s.vg.gpr
-  wr : s.vg.wr = refMuts d.args s.vg.gpr
+def CallDesc.tables : List (String × Arg) := d.statics.map fun t => (t.1, .ref t.2)
+
+/-- What holds of the registers, memory and symbols when the code starts. Only
+the call's own memory is known to be apart from a static. -/
+structure Held (gpr : Reg → Addr) (sp : Addr) (m : Mem) (syms : String → Addr) : Prop extends d.Passed gpr sp m where
+  align : sp.toNat % 16 = 0
+  statics : ∀ t ∈ d.tables, t.2.At m (syms t.1)
+  constant : ∀ r ∈ refs d.tables syms, ∀ w ∈ d.owned gpr sp, r.Disjoint w
+  limit : ∀ l ∈ d.limit, ∀ r ∈ refs d.args gpr ++ refMuts d.args gpr, r.base.toNat + r.len < l
+
+/-- `rd` and `wr` let the code access exactly its buffers, its statics and its stack. -/
+structure Entry (s : S) : Prop extends Held d s.vg.gpr s.vg.sp s.vg.mem s.vg.syms where
+  rd : s.vg.rd = refs d.args s.vg.gpr ++ refs d.tables s.vg.syms
+  wr : s.vg.wr = d.owned s.vg.gpr s.vg.sp
 
 /-- The model also lacks FPCR, so no code changes it. -/
 structure Frame (s u : S) : Prop where
@@ -56,19 +84,39 @@ structure Frame (s u : S) : Prop where
   rest : (u.vg.sp, u.x29, u.vg.dit) = (s.vg.sp, s.x29, s.vg.dit)
   mem : Outside (d.owned s.vg.gpr s.vg.sp) s.vg.mem u.vg.mem
 
-/-- A machine can hold the code: it assembles to words that need no linking.
-If none could, `SailRun` and `SailBlock` would hold of every state. -/
-abbrev Loads (code : ArmPilot.Routine.Object) : Prop :=
-  code.emitted.any (fun (ws, rs) => rs.isEmpty && ws.length < 2 ^ 62) = true
+/-- A machine can hold the code: every relocation names one of the call's
+statics, so none is another function's. If no machine could, `SailRun` and
+`SailBlock` would hold of every state. -/
+abbrev Loads (code : Object) (statics : List (String × List (BitVec 8))) : Prop :=
+  code.emitted.any (fun (ws, rs) => ws.length < 2 ^ 28 &&
+    rs.all fun r => r.addend < 2 ^ 28 && statics.any (·.1 == r.sym)) = true
 
 /-- Rust's `rust` calls the function `code` as described, on Arm's Sail model from its loaded words through RET. -/
-def CallDesc.sail (rust : Result α) (code : Prog I) (d : CallDesc α) (_ : Loads code := by decide +kernel) :
-    ArmPilot.Routine.SailCall α :=
+def CallDesc.sail (rust : Result α) (code : Prog I) (d : CallDesc α)
+    (_ : Loads code d.statics := by dsimp only; decide +kernel) : SailCall α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
 
 /-- `CallDesc.sail` for an inline block, which has no RET and ends at the word after it. -/
 def CallDesc.sailBlock (rust : Result α) (code : Prog I) (d : CallDesc α)
-    (_ : Loads (ArmPilot.Routine.inlineObject code) := by decide +kernel) : ArmPilot.Routine.SailBlockCall α :=
+    (_ : Loads (inlineObject code) d.statics := by dsimp only; decide +kernel) : SailBlockCall α :=
   ⟨rust, code, Entry d, Frame d, fun s u => d.Returned s.vg.gpr u.vg.mem⟩
+
+/-- `CallDesc.sailBlock` for a block that returns `reg` alone, as a `usize`.
+Every use asks whether the result is zero, and a 32-bit `usize` could not equal
+every register. -/
+def CallDesc.sailBlockUsize (rust : Result Usize) (code : Prog I) (reg : Reg) (d : CallDesc Unit)
+    (_ : Loads (inlineObject code) d.statics := by dsimp only; decide +kernel) : SailBlockCall Usize :=
+  ⟨rust, code, Entry d, Frame d, fun _ u r => r.val = 0 ↔ u.vg.gpr reg = 0⟩
+
+/-- `CallDesc.sail` for a function's loaded words, with no RindIsa program or
+state, so `Preserves` says what an AAPCS64 function keeps. -/
+def CallDesc.words (rust : Result α) (code : Object) (d : CallDesc α)
+    (_ : Loads code d.statics := by dsimp only; decide +kernel)
+    (_ : d.clobbers = volatile ∧ d.vectors = volatileV := by exact ⟨rfl, rfl⟩) : MachineCall α where
+  rust := rust
+  code := code
+  entry s := LoadedCode s.image code s.cpu.pc ∧ Held d (s.cpu.x ·.index) s.cpu.sp s.cpu.mem s.image.symbols
+  frame s u := Preserves (fun x => InRegions (d.owned (s.cpu.x ·.index) s.cpu.sp) x 1) s.cpu u.cpu
+  output s u := d.Returned (s.cpu.x ·.index) u.cpu.mem
 
 end rind.aarch64.aapcs64

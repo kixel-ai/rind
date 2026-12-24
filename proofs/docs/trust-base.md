@@ -124,13 +124,25 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   proves aws-lc's key wrap against, with the Cryptol primitives they use.
 - That `Rind/Hacl/RsaPss.lean` transliterates HACL*'s `specs/Spec.RSAPSS.fst`
   and the library definitions it uses, at the commit it cites.
+- That `Rind/HaclP256.lean` transliterates HACL*'s
+  [`specs/Spec.P256.fst`](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/specs/Spec.P256.fst)
+  and the constants and byte conversions of `Spec.P256.PointOps.fst`, for ECDSA,
+  ECDH and SEC 1 points on P-256, with Mathlib's group of points for its
+  projective formulas. `Rind/X86_64/P256Hacl.lean` proves the encodings and ECDH
+  the P-256 theorems state equal to it.
+- That `Rind/AfpSec1.lean` transliterates the point encodings, key pairs, ECDH
+  and ECDSA of the Archive of Formal Proofs'
+  [`SEC1v2_0.thy`](https://github.com/isabelle-prover/mirror-afp-devel/blob/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys/Crypto_Standards/SEC1v2_0.thy),
+  with the number, curve and root definitions they use, for P-384 and P-521.
+  `Rind/X86_64/NistAfp.lean` proves what those curves' theorems state equal to it.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),
   including its `Lib.ByteSequence` little-endian conversions; that
-  `Rind/Spec.lean`'s remaining ChaCha20 header-protection mask, HChaCha20 and
-  XChaCha20-Poly1305 transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03,
-  its ECDSA FIPS 186-5, and
+  `Rind/Exec/ChaCha.lean`'s `headerProtectionMask`, `hchacha20` and `xchacha`,
+  each a line or two that `Rind/HaclRfc8439.lean` also states over those
+  functions, transliterate RFC 9001 and draft-irtf-cfrg-xchacha-03, which HACL*
+  does not specify; that `Rind/Spec.lean`'s ECDSA transliterates FIPS 186-5, and
   `Rind/Ed25519.lean` transliterates the HOL Light group and s2n-bignum's
   encoding and decoding of edwards25519 points, whose `ed25519_decode` picks
   by Hilbert's choice as Lean's `Classical.epsilon` does. `Rind/HaclEd25519.lean`
@@ -147,8 +159,8 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's,
   proven equal to cryptol-specs' for AES-256 alone.
 - That `Rind/X86_64/Simd.lean`'s intrinsics compute what their instructions do beyond the inputs they are tested on.
-  For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
-  PCLMULQDQ result for every immediate against SymCrypt's `clmul64` at
+  For the carry-less product, `Rind/X86_64/Lanes512.lean` proves each lane of
+  VPCLMULQDQ's result, for every immediate, SymCrypt's `clmul64` at
   `c2e575ac`. Only the pure definition is imported. The lane selectors
   agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
   by inspection.
@@ -186,17 +198,19 @@ maintainer's [signature](../../CONTRIBUTING.md#signed-foundations), which
   Linux build emits. On aarch64 only the contracts of VG's AES-GCM and ML-KEM
   routines, and constant-time theorems over VG's programs and rind's, read these
   models. The other functional proofs run on [Arm's Sail model](aarch64-sail.md).
-- For both targets' ML-DSA products, the x86_64 row copy and multi-way Keccak,
-  and aarch64's AES and P-521 select, one rule per target for how Rust enters
-  assembly, what it relies on afterwards and how it reads the result:
+- For both targets' ML-DSA products, x86_64's row copy, multi-way Keccak and
+  SHA-256, and aarch64's P-521 select, AES instructions, SHA-1, SHA-256, RSA
+  products and Argon2 compressors, and both targets' mixed additions and 16-byte
+  comparison, one rule per target for how Rust enters assembly, what it relies on
+  afterwards and how it reads the result:
   `Rind/CallDesc.lean` with
   `Rind/X86_64/SysV.lean` or `Rind/Aarch64/Aapcs64.lean`. Also
   `admin/assembly-wrapper-bindings`, which describes each call from its Rust
   operands. `SysVProof.lean` and `Aapcs64Proof.lean` prove that every
   description has an entry state and a result, and `Aapcs64Proof.lean` that a
   machine loaded with the code represents some entry of each call on Arm's Sail
-  model. Without one, `SailRun` and `SailBlock` would hold vacuously. So no such
-  rule is vacuous.
+  model. Without one, `SailRun`, `MachineRun` and `SailBlock` would hold
+  vacuously. So no such rule is vacuous.
 - For VG's aarch64 routines other than AES-GCM and ML-KEM, `Rind/CallDesc.lean`
   with `Rind/Aarch64/VgCallLayout.lean`: how Rust enters the machine loaded with a
   routine, its callees and its tables, and how it reads the result. `VgWitness.lean`
@@ -270,6 +284,7 @@ sail-arm and SymCrypt.
 | fiat-crypto | MIT | [67316f05d771](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd), `admin/import-fiat` | 1 of 20 approved; 9 of 20 merged by another maintainer (`JasonGross`, `andres-erbsen`) |
 | aws-lc-verification | AWS | [797302470c17](https://github.com/awslabs/aws-lc-verification/tree/797302470c1703cbb1a3a6fa98daffef0bfd3d80), `admin/import-proof-quotes` | 20 of 20 approved (`andrewhop`, `justsmth`, `torben-hansen`) |
 | SymCrypt | Microsoft | [c2e575ace0ea](https://github.com/microsoft/SymCrypt/tree/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be), each file's header, and its digest in `admin/lean_foundations.py` | Microsoft reviews it internally: its commits name a merged pull request GitHub does not have |
+| Archive of Formal Proofs, only `Crypto_Standards` and `Elliptic_Curves_Group_Law` | Its editors | [0e7ecfb4006a](https://github.com/isabelle-prover/mirror-afp-devel/tree/0e7ecfb4006aeae4b694816c1d291a710c4367ab/thys), `proofs/Rind/AfpSec1.lean`'s header | Its [named editors](https://www.isa-afp.org/about/) referee submissions but publish no review record; accepted by the maintainer at this commit only, 2026-12-24 |
 
 [nanoda](https://github.com/kixel-ai/nanoda) and
 [con-leche](https://github.com/leanprover/con-leche) recheck the Lean proofs on
