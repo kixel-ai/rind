@@ -153,6 +153,6 @@ theorem _root_.ArmPilot.Routine.SailContract.constant_time {code : Prog I} {Pub 
   intro im a b s u loaded pc ⟨x, pre⟩ ⟨y, pre'⟩ pub rel rel' sym sym'
   obtain ⟨pcs, data, x, y, _, _, run, run', _, _, _, _, link, link', log, log'⟩ :=
     h.2 loaded pc pre pre' pub rel rel' sym sym'
-  exact ⟨pcs, data, x, y, run, run', link.trans (rel.gpr .x30), link'.trans (rel'.gpr .x30), log, log'⟩
+  exact ⟨pcs, data, x, y, run, run', link.trans (rel.gpr .x30), link'.trans (rel'.gpr .x30), log.trace, log'.trace⟩
 
 end rind.aarch64.model
