@@ -81,22 +81,20 @@ theorem Backend.encrypt (b : Backend alg kw k t) (y : Std.Array U8 16#usize) :
   | sse2 hk => exact hk.encrypt y
   | ssse3 hk => exact hk.encrypt y
 
-theorem Backend.no_clmul (b : Backend alg kw k t) : t.clmul = ok none := by cases b <;> rfl
+theorem Backend.no_clmul (b : Backend alg kw k t) : low.x86_64.ghash.GhashTable.clmul t = ok none := by cases b <;> rfl
 
 private def Update (enc : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (H : P) (J : Quad32)
     (g : low.x86_64.ghash.Ghash) (input : List U8) (r : low.x86_64.ghash.Ghash × List U8) : Prop :=
   r.1.table = g.table ∧ bvs r.2 = gctrEncrypt J (bvs input) alg kw ∧
-    toPoly r.1.current = ghashPoly H (toPoly g.current) ((padBlocks (if enc then r.2 else input)).map toPoly)
+    r.1.poly = ghashPoly H g.poly ((padBlocks (if enc then r.2 else input)).map toPoly)
 
 private theorem run_spec (enc : Bool) (hk : Counts alg kw k) (n : Std.Array U8 12#usize) (c : U32)
-    (g : low.x86_64.ghash.Ghash) (hg : GhashOnSlices H g.table) (input : List U8)
+    (g : low.x86_64.ghash.Ghash) (hg : Hashes H g.table) (input : List U8)
     (hi : input.length ≤ Usize.max) (hobj : input.length < 2 ^ 63) :
     low.x86_64.aes_gcm.composed_run enc k n c g input ⦃ r => Update enc alg kw H (counter n c) g input r ⦄ := by
   cases enc <;> simp only [low.x86_64.aes_gcm.composed_run, dite_eq_left hi, Bool.false_eq_true,
     ite_false, ite_true, bind_ok, Update]
-  · have hhash := hg g.current (Slice.from input hi) (by simpa only [Slice.length, Slice.from_val] using hobj)
-    simp only [low.x86_64.ghash.Ghash.add, Slice.from_val] at hhash
-    apply WP.spec_bind hhash
+  · apply WP.spec_bind (hg.addBytes g rfl input hi hobj)
     rintro g' ⟨ht, hh⟩
     apply WP.spec_bind (hk n c (Slice.from input hi) (by simpa only [Slice.length, Slice.from_val] using hobj))
     intro out ho
@@ -106,7 +104,7 @@ private theorem run_spec (enc : Bool) (hk : Counts alg kw k) (n : Std.Array U8 1
     intro out ho
     have hlen : out.val.length = input.length := by
       simpa [length_gctrEncrypt, Slice.from_val] using congrArg List.length ho
-    apply WP.spec_bind (hg g.current out (by rw [Slice.length, hlen]; exact hobj))
+    apply WP.spec_bind (hg.add g rfl out (by rw [Slice.length, hlen]; exact hobj))
     rintro g' ⟨ht, hh⟩
     rw [Slice.from_val] at ho
     exact (WP.spec_ok _).mpr ⟨ht, ho, hh⟩
@@ -129,7 +127,7 @@ private theorem join {enc : Bool} {g g' g'' : low.x86_64.ghash.Ghash} {J : Quad3
 
 private theorem groups_spec (enc : Bool) (hk : Counts alg kw k) (n : Std.Array U8 12#usize)
     (rest : List U8) (groups : List (List (List U8))) (c : U32)
-    (g : low.x86_64.ghash.Ghash) (hg : GhashOnSlices H g.table)
+    (g : low.x86_64.ghash.Ghash) (hg : Hashes H g.table)
     (hs : ∀ group ∈ groups, group.length ≤ 24 ∧ group.flatten.length = 128 * group.length)
     (hi : (groups.flatten.flatten ++ rest).length ≤ Usize.max)
     (hobj : (groups.flatten.flatten ++ rest).length < 2 ^ 63) :
@@ -199,16 +197,16 @@ private theorem split_counter (y : Std.Array U8 16#usize) (J : Quad32) (hy : loa
 /-- The last call handles the sub-128-byte remainder, even when empty.
 Every earlier call consumes whole blocks, so padding is applied once. -/
 theorem spec (enc : Bool) (hk : Counts alg kw k) (g : low.x86_64.ghash.Ghash)
-    (hg : GhashOnSlices H g.table) (J : Quad32) (y : Std.Array U8 16#usize)
+    (hg : Hashes H g.table) (J : Quad32) (y : Std.Array U8 16#usize)
     (hy : loadBytes y.val = reverseBytesQuad32 J) (aad input : Slice U8)
     (ha : aad.length < 2 ^ 63) (hi : input.length < 2 ^ 63) :
     low.x86_64.aes_gcm.composed enc k g y aad input ⦃ r =>
       r.1.table = g.table ∧ r.2.length = input.length ∧
       bvs r.2.val = gctrEncrypt (inc32 J 1) (bvs input.val) alg kw ∧
-      toPoly r.1.current = ghashPoly H (toPoly g.current)
+      r.1.poly = ghashPoly H g.poly
         ((padBlocks aad.val ++ padBlocks (if enc then r.2.val else input.val)).map toPoly) ⦄ := by
   unfold low.x86_64.aes_gcm.composed
-  apply WP.spec_bind (hg g.current aad ha)
+  apply WP.spec_bind (hg.add g rfl aad ha)
   rintro g' ⟨ht, hh⟩
   have he : (chunksUpTo 24 (chunksOf 128 input.val)).flatten.flatten ++ chunksRest 128 input.val = input.val := by
     rw [flatten_chunksUpTo _ (by decide), flatten_chunksOf_rest _ (by decide)]
@@ -227,7 +225,7 @@ end composed
 theorem composed_tagged_from (enc : Bool) {alg : Algorithm} {kw : List (BitVec 32)}
     {k : low.x86_64.aes.AesKey} {t : low.x86_64.ghash.GhashTable}
     (b : composed.Backend alg kw k t)
-    (hg : GhashOnSlices (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
+    (hg : Hashes (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (J : Quad32) (y : Std.Array U8 16#usize) (hy : loadBytes y.val = reverseBytesQuad32 J)
     (aad input : Slice U8) (ha : aad.length < 2 ^ 61) (hin : input.length < 2 ^ 61) :
     low.x86_64.aes_gcm.tagged_from enc k t y aad input ⦃ r =>
@@ -235,33 +233,20 @@ theorem composed_tagged_from (enc : Bool) {alg : Algorithm} {kw : List (BitVec 3
       bvs r.2.val = gctrEncrypt (inc32 J 1) (bvs input.val) alg kw ∧
       bvs r.1.val = gctrEncrypt J (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if enc then r.2.val else input.val)))) alg kw ⦄ := by
-  set hLE := aesEncrypt alg kw (mkfour 0 0 0 0)
-  have hl : LengthsOf (polyLE hLE) t := .inr ⟨b.no_clmul, hg⟩
-  have hc := composed.spec enc b.counts ⟨t, 0⟩ hg J y hy aad input (by omega) (by omega)
+  have hc := composed.spec enc b.counts (fresh t) hg J y hy aad input (by omega) (by omega)
   have hm := b.encrypt y
   unfold low.x86_64.aes_gcm.tagged_from
   cases b <;> simp only [low.x86_64.ghash.GhashTable.clmul, bind_ok, core.num.Usize.div_ceil,
     show ¬ (16#usize : Usize).val = 0 by decide, _root_.dite_false] <;> split
   all_goals try step as ⟨total, htotal⟩
   all_goals
-    simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128,
-      bind_ok, low.x86_64.aes_gcm.cipher]
+    simp only [low.x86_64.ghash.Ghash.new, bind_ok, low.x86_64.aes_gcm.cipher]
     apply WP.spec_bind hc
     rintro ⟨g, out⟩ ⟨hgt, hlen, hout, hgh⟩
-    simp only [uncurry_apply_pair] at hgt hlen hout hgh ⊢
-    apply WP.spec_bind (add_lengths_spec g (polyLE hLE) (small_toPoly _)
-      (by rw [hgt]; exact hl) _ _ (by rw [Slice.len_val, hlen]; exact hin))
-    rintro g' ⟨-, hg'⟩
-    apply WP.spec_bind hm
-    intro mask hm
-    simp only [hm, low.x86_64.ghash.Ghash.tag, byte_reverse_eq, bind_ok,
-      core.core_arch.x86.sse2._mm_xor_si128, load_store, WP.spec_ok]
-    refine ⟨hlen, hout, ?_⟩
-    have hc : (if enc then out.val else input.val).length = out.length := by
-      cases enc
-      · exact hlen.symm
-      · rfl
-    rw [store_bytes, gctr_block, ← hy, gcmHash_eq hLE aad.val _ g'.current ?_]
-    rw [hg', hgh, toPoly_zero, Slice.len_val, Slice.len_val, hc]
+    simp only [uncurry_apply_pair, poly_zero] at hgt hlen hout hgh ⊢
+    apply WP.spec_mono (finish_spec hg _ J y hy hm g hgt aad out (if enc then out else input)
+      (by cases enc <;> simp [hlen]) (by omega) (by cases enc <;> exact hgh))
+    rintro r ⟨rfl, htag⟩
+    exact ⟨hlen, hout, by cases enc <;> exact htag⟩
 
 end rind.x86_64
