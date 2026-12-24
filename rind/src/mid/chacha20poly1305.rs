@@ -243,6 +243,11 @@ impl State {
         }
     }
 
+    /// [`Self::new`] of AAD in pieces, joined. Apart from `new`, which
+    /// `proofs/` translates and proves; no proof covers this one.
+    ///
+    /// Fails with [`Error::WrongLength`] if the AAD's length overflows a
+    /// `u64`.
     fn new_pieces(key: &ChaCha20Poly1305, nonce: &[u8; 12], aad: &[&[u8]]) -> Result<Self, Error> {
         let aad_len = joined_len(aad)?;
         let _entry = Entry::new_secret();
