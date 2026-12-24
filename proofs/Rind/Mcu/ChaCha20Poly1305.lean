@@ -421,7 +421,8 @@ theorem xencrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     k.encrypt nonce aad inout tag ⦃ r =>
       r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
         (bvs r.2.1.val, bvs r.2.2.val) =
-          chacha20poly1305.xseal (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
+          chacha20poly1305.xchacha chacha20poly1305.seal
+            (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
   obtain ⟨e, he⟩ := he
   unfold mid.xchacha20poly1305.XChaCha20Poly1305.encrypt
   rw [he, bind_ok]
@@ -434,7 +435,7 @@ theorem xencrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   rintro ⟨tag', ct⟩ ⟨hl, hv⟩
   simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
   refine (WP.spec_ok _).2 ⟨rfl, hl, ?_⟩
-  rw [chacha20poly1305.xseal, ← hsk]
+  rw [chacha20poly1305.xchacha, ← hsk.1, ← hsk.2]
   exact hv
 
 /-- `XChaCha20Poly1305::decrypt`: the call succeeds exactly when
@@ -445,7 +446,8 @@ theorem xdecrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (nonce : Std.Array U8 24#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hfit : inout.length < 2^32) :
     k.decrypt nonce aad inout tag ⦃ r =>
-      let out := chacha20poly1305.xopen (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
+      let out := chacha20poly1305.xchacha chacha20poly1305.open
+        (bvs k.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
       if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
       else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
@@ -457,7 +459,7 @@ theorem xdecrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   apply WP.spec_bind (subkey_spec k nonce)
   rintro ⟨sk, sn⟩ hsk
-  rw [chacha20poly1305.xopen, ← hsk]
+  rw [chacha20poly1305.xchacha, ← hsk.1, ← hsk.2]
   apply WP.spec_bind (open_spec hheld sk sn aad inout tag)
   rintro ⟨valid, pt⟩ ⟨hlen, hv, hpt⟩
   simp only [low.ct.into_public, bind_ok]

@@ -1,5 +1,8 @@
 module
 public import Rind.Aarch64.BnMontSail
+public import Rind.Aarch64.BnMul4xMont
+public import Rind.Aarch64.BnSqr8xMont
+public import Rind.Aarch64.MachineAbi
 public import Rind.BvAxioms
 -- `#bv_axioms` reads the Sail lift's `bv_decide` certificates in these modules.
 import all ArmPilot.Bignum
@@ -137,18 +140,49 @@ theorem bn_mul_mont_correct :
       · exact constant_time4 _ _ _ _ _ _ (h.four k sq) (h'.four (pub ▸ k) (pub ▸ sq)) pub run run'
     · exact constant_time _ _ _ _ _ _ (h.generic k) (h'.generic (pub ▸ k)) pub run run'
 
-/-- The same routine on Arm's Sail model: every loaded machine related to an
-entry runs to a related exit with the result and write frame above, and
-public-equal entries fetch the same PCs and data addresses. -/
+open ArmPilot ArmPilot.Routine
+
+/-- The state that describes a machine, with the memory that a call lends the routine. -/
+abbrev seen (s : Running) (rd wr : List Region) : S := { vg := describe s rd wr, x29 := s.cpu.x 29 }
+
+/-- The arguments and stack pointer, which are public. -/
+def Public (a b : Machine) : Prop := (∀ i < 6, a.x i = b.x i) ∧ a.sp = b.sp
+
+/-- The same routine on Arm's Sail machine, loaded with its words: it runs to
+its link with the result and write frame above, and entries that agree on the
+public parts fetch the same PCs and data addresses. -/
 theorem bn_mul_mont_sail :
-    (∀ s, DispatchPre s → ∃ t u, ArmPilot.Routine.Mont.SailRun (some .start) s t u ∧
-      DispatchPost (args s) s u) ∧
-      ArmPilot.Routine.Mont.SailCT DispatchPre Pub ∧ ∃ s, DispatchPre s := by
-  obtain ⟨correct, ct, witness⟩ := bn_mul_mont_correct
-  refine ⟨fun s h => ?_, ArmPilot.Routine.Mont.GraphCT.sail correct ct
-    fun _ _ post => post.returned.regs.2.2.2.2.1, witness⟩
-  obtain ⟨t, u, run, post⟩ := correct s h
-  exact ⟨t, u, ArmPilot.Routine.Mont.Run.sail run post.returned.regs.2.2.2.2.1, post⟩
+    (∀ s rd wr, LoadedCode s.image Mont.object s.cpu.pc → DispatchPre (seen s rd wr) →
+      ∃ z, MachineRun Mont.object s [] ⟨s.image, z⟩ ∧
+        Preserves (fun x => InRegions [sqr.stack (args (seen s rd wr)), (args (seen s rd wr)).dst] x 1) s.cpu z ∧
+        let p := args (seen s rd wr)
+        (val (words s.cpu.mem p.x) p.k * val (words s.cpu.mem p.y) p.k ≤ 2^(64*p.k) * val (words s.cpu.mem p.m) p.k →
+          val (words z.mem p.z) p.k = spec.holInverseMod (val (words s.cpu.mem p.m) p.k) (2^(64*p.k)) *
+            (val (words s.cpu.mem p.x) p.k * val (words s.cpu.mem p.y) p.k) % val (words s.cpu.mem p.m) p.k)) ∧
+      MachineCT Mont.object (fun s => ∃ rd wr, DispatchPre (seen s rd wr)) Public := by
+  obtain ⟨correct, ct, -⟩ := bn_mul_mont_correct
+  constructor
+  · intro s rd wr loaded pre
+    obtain ⟨pcs, _, z, _, u, run, -, rel, post, x18, link, -⟩ :=
+      Mont.contract correct ct (fun _ _ post => post.returned.regs.2.2.2.2.1)
+        loaded rfl pre pre rfl ⟨describe_related .., rfl⟩ ⟨describe_related .., rfl⟩ rfl rfl
+    obtain ⟨⟨⟨x25, x26, x27, x28, x30, v, others⟩, sp, fp, x19, x20, x21, x22, x23, x24, -⟩, mem, out⟩ := post
+    refine ⟨z, ⟨loaded, ⟨_, run⟩, link⟩, .of_abi rel ⟨fun r hr => ?_, sp, fun r _ => by rw [v]⟩ fp x18
+      (congrArg Prod.fst others) fun x hx => ?_, ?_⟩
+    · simp only [AArch64.preserved, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> assumption
+    · have hx := of_decide_eq_false hx
+      exact mem x (fun h => hx ⟨_, .head _, h⟩) fun h => hx ⟨_, .tail _ (.head _), h⟩
+    · rw [rel.mem]; exact out
+  · rintro im a b loaded pc ⟨rd, wr, pre⟩ ⟨rd', wr', pre'⟩ ⟨regs, sp⟩
+    have same : args (seen ⟨im, a⟩ rd wr) = args (seen ⟨im, b⟩ rd' wr') := by
+      simp only [args, describe, Machine.gpr]
+      rw [regs Reg.x0.index (by decide), regs Reg.x1.index (by decide), regs Reg.x2.index (by decide),
+        regs Reg.x3.index (by decide), regs Reg.x4.index (by decide), regs Reg.x5.index (by decide), sp]
+    obtain ⟨pcs, data, x, y, _, left, right, -, -, -, px, py, tx, ty⟩ :=
+      Mont.contract correct ct (fun _ _ post => post.returned.regs.2.2.2.2.1)
+        loaded pc pre pre' same ⟨describe_related .., rfl⟩ ⟨describe_related .., rfl⟩ rfl rfl
+    exact ⟨pcs, data, x, y, left, right, px, py, tx, ty⟩
 
 end rind.aarch64.bn
 
