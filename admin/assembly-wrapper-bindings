@@ -233,11 +233,12 @@ class Call:
     `params` gives each parameter's `(element, count, row length)` for a borrow
     and `(Lean type, None, None)` otherwise. `operands` gives each register's
     value: `("mut" | "ref", parameter, align)`, `("out", size, align)` for the
-    uninitialized value the function returns, `("word", parameter, i)` for 64-bit
-    word `i` of a 16-byte block, or `("imm", expression)`. `fields` gives the
-    description's other fields, whose names differ by target. `result` is the
-    register that a call writing no buffer returns. `run` names the `CallDesc`
-    definition that says how `program` runs."""
+    uninitialized value the function returns, `("static", path, align)`,
+    `("word", parameter, i)` for 64-bit word `i` of a 16-byte block, or
+    `("imm", expression)`. `fields` gives the description's other fields, whose
+    names differ by target. `result` is the register that a call writing no
+    buffer returns. `run` names the `CallDesc` definition that says how
+    `program` runs, and `premises` what the function asserts before the call."""
 
     SCALARS = {"i32": ("I32", 4), "u8": ("U8", 1), "u32": ("U32", 4), "u64": ("U64", 8)}
     # How each constructor looks its program up, unless `program` names it, and the type of its calls.
@@ -247,8 +248,8 @@ class Call:
             "sailBlock": ("registered_sail_block%", "ArmPilot.Routine.SailBlockCall"),
             "words": (None, "ArmPilot.Routine.MachineCall")}
 
-    def __init__(self, lean, program, params, operands, fields, *, run="call", result=None):
-        self.lean, self.program, self.params = lean, program, params
+    def __init__(self, lean, program, params, operands, fields, *, run="call", result=None, premises=()):
+        self.lean, self.program, self.params, self.premises = lean, program, params, premises
         self.operands, self.fields, self.run, self.result = operands, fields, run, result
         self.slices = [name for name, (elem, count, _) in params.items() if elem in self.SCALARS and count is None]
         borrows = [value[1] for _, value in operands if value[0] in ("mut", "ref") or value[0] == "word" and value[2] == 0]
@@ -292,7 +293,8 @@ class Call:
         if kind == "word":
             block = f"BitVec.fromLEBytes (bytes {name})"
             return f".imm (({block}{f' >>> {64 * align[0]}' if align[0] else ''}).setWidth 64)"
-        held = {"ref": f"ref (bytes {name})", "mut": f"refMut (bytes {name})", "out": f"out {name}"}[kind]
+        held = {"ref": f"ref (bytes {name})", "mut": f"refMut (bytes {name})", "out": f"out {name}",
+                "static": f'ref (registered_static% "{name}")'}[kind]
         return f".{held}" + (f" {align[0]}" if align[0] != 1 else "")
 
     @staticmethod
@@ -329,14 +331,15 @@ def registers(names):
 
 def inline_call(block, stack=0):
     """Describe an inline block that takes the function's parameters unchanged,
-    or 16-byte blocks as their words, and may return a register as a `usize`."""
+    slices with their length or a quotient of it, 16-byte blocks as their words
+    and statics, and may return a register as a `usize`."""
     returned = rust.function(block.module, block.name)["ret"]
     expect(block.path, returned in (None, "usize"), True)
     # A block that passes no memory cannot use any, and its proof holds of every run.
-    options = {"nostack", *(("pure", "nomem") if returned and block.prepared else ())}
+    options = {"nostack", "att_syntax", *(("pure", "nomem") if returned and block.prepared else ())}
     expect(block.path, (block.return_type, block.output is None, block.options - options, block.stores,
-                        block.copies, block.fields, block.assertions, block.syms, block.early),
-           (returned, returned is None, set(), {}, {}, {}, [], {}, None))
+                        block.copies, block.fields, block.syms, block.early),
+           (returned, returned is None, set(), {}, {}, {}, {}, None))
     expect(block.path, bool(stack and "nostack" in block.options), False)
     if block.path.startswith("rind::low::x86_64::"):
         general = {"RAX", "RBX", "RCX", "RDX", "RSI", "RDI", "RBP", *(f"R{i}" for i in range(8, 16))}
@@ -359,20 +362,38 @@ def inline_call(block, stack=0):
     params, operands = {}, []
     for name in block.order:
         mode, elem, count = block.args[name]
+        if mode == "token":
+            params[name] = (block.types[name], None, None)
+            continue
         params[name] = (elem, count, block.rows.get(name))
+        lengths = [(expr, length[1]) for expr in inputs
+                   if (length := re.fullmatch(rf"{name}\.len\(\)(?: / ([1-9]\d*))?", expr))]
         pointer = f"{name}{'.0' if name in block.structs else ''}.as_{'mut_' if mode == 'mut' else ''}ptr()"
         # `prepared` read these as the words of `u128::from_ne_bytes(*name)`.
         words = [f"{name} as u64", f"({name}>>64)as u64"]
         if elem in Call.SCALARS and count is not None and pointer in inputs:
             operands.append((inputs.pop(pointer), (mode, name, block.align[name])))
+        elif elem in Call.SCALARS and pointer in inputs and len(lengths) == 1:
+            [(expr, divisor)] = lengths
+            operands.append((inputs.pop(pointer), (mode, name, block.align[name])))
+            quotient = f"({name}.length / {divisor})" if divisor else f"{name}.length"
+            operands.append((inputs.pop(expr), ("imm", f"(BitVec.ofNat 64 {quotient})")))
         elif all(word in block.prepared and word in inputs for word in words):
             operands.extend((inputs.pop(word), ("word", name, i)) for i, word in enumerate(words))
         else:
             raise ValueError(f"{block.path}: unsupported Rust wrapper binding for {name}")
+    for expr in list(inputs):
+        # `inlineStatics` holds the words that `admin/prove bytes` checks this static has.
+        static = re.fullmatch(r"(\w+)\.0\.as_ptr\(\)", expr)
+        types = static and [m[1] for item in block.module["items"]
+                            if (m := re.match(rf"static {static[1]}:(\w+)=\1\(", item))]
+        if types:
+            _, _, align, _ = block.array_layout(block.module, *types)
+            operands.append((inputs.pop(expr), ("static", f"{block.path.rsplit('::', 1)[0]}::{static[1]}", align)))
     expect(block.path, inputs, {})
     expect(block.path, bool(block.prepared), any(value[0] == "word" for _, value in operands))
     return Call(block.lean, block.path, params, operands, fields, run=run,
-                result=block.output.lower() if returned else None)
+                result=block.output.lower() if returned else None, premises=[f"(_ : {test[1:-1]})" for test in block.assertions])
 
 
 def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="", aliases=None, words=None):
@@ -491,7 +512,7 @@ class Linkage:
         names = " ".join(call.params)
         used = " ".join([names, *call.facts])
         self.families.setdefault(family, []).append(call.fill(
-            [f"  | {name} ({names})", *call.facts.values(), *premises, ":", f"{family}Linked ({name}Call {used})"], "      "))
+            [f"  | {name} ({names})", *call.facts.values(), *call.premises, *premises, ":", f"{family}Linked ({name}Call {used})"], "      "))
 
     def add(self, name, args, path, call, output, binding, *, bounds=""):
         # The binding namespace fixes the import, the closed relation used by the
@@ -932,6 +953,7 @@ def inline_blocks(hol):
         # The rounds align RSP to 32 bytes, then reserve 2304.
         ("Sha256x8", "SlhDsa.AssemblyExternal", "sha256x8", "sha256x8::compress", 32 + 2304),
         ("Compare", "FunsExternal", "compare16", "cpu::ct_compare_16", 0),
+        ("Sha256Shaext", "FunsExternal", "shaextCompress", "sha256::sha256_compress_blocks_shaext", 0),
     ]:
         try:
             block = hol["Wrapper"]("x86_64", f"rind::low::x86_64::{path}", inline=not stack)

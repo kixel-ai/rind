@@ -163,6 +163,11 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 - `ObliviousCall` extends `Oblivious` as `Returns` does `Grounded`. It says two calls that agree on the public inputs give the same trace, but for the stack address each return reads, so no public relation has to name `rsp`.
 - Coverage by form is unchanged at 893,188 of 985,910 instructions through 24,589 encodings, and so are the check's 175,075 parser rows.
 
+**Slice 28**
+
+- The SHA extensions' SHA-256 compression, `sha256_compress_blocks_shaext`, is bound to its linked text with a `Grounded` and an `Oblivious` proof. It is the seventh bound `asm!` block, with no return to carry them through. That binds all 25 routines whose every form Kraken has, 6,185 instructions, of the 100 functions and blocks in `proven` and `provenBlocks`. Its wrapper's contract now comes from that Lean proof through a generated `CallDesc`, which retired its HOL Light axiom. The one axiom added is that call's rule, `sysv_x86_64_call.sha256shaext`.
+- The routine adds 170 instructions, all of forms Kraken already had, for 893,358 of 986,080 instructions through 24,657 encodings. The encoding check compares 175,143 parser rows.
+
 **Remains**
 
 - No routine in `proven` or `provenBlocks` is covered and unbound. Of the rest, one missing instruction each blocks seven: ENDBR64 the four P-256 and P-384 mixed additions (`p256_montjmixadd`, `p384_montjmixadd` and their `_alt`s) and `sha3_keccak_f1600`, 10,974 instructions together, MOVHLPS `vpaes_schedule_192_smear` and VPERMD `rsaz_1024_scatter5_avx2`. PSLLDQ blocks `vpaes_schedule_low_round` and `vpaes_schedule_round`, and the legacy MOVQ `bn_post4x_internal` and `bn_mul4x_mont`. Kraken's `main` has none of these as of 2026-12-23, so ground them against upstream `s2n-bignum`'s `x86.ml` where it has them, ENDBR64 first, or move the pin once Kraken does. Each new routine with a shift by CL needs a constant-time proof over `observed`. Of VG's own 44 routines Kraken covers `vg_chacha20_init` and `vg_mlkem768_check_ek`, whose proofs run over VG's model and first need carrying to RindIsa.

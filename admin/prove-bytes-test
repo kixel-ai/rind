@@ -207,7 +207,8 @@ class CallDescTests(unittest.TestCase):
             with self.subTest(refused=new):
                 self.assertIn(old, source)
                 with self.assertRaisesRegex(ValueError, "unsupported (Rust wrapper binding|calling convention|signature|statics)|"
-                                            "does not return|must return|is `nostack`, but its routine uses the stack"):
+                                            "does not return|must return|is `nostack`, but its routine uses the stack|"
+                                            "expected a byte slice|is no binding form the generator reads"):
                     describe(source.replace(old, new, 1))
         for old, new, line in changed:
             with self.subTest(changed=new):
@@ -492,6 +493,31 @@ class CallDescTests(unittest.TestCase):
              'in("rdx") blocks.as_ptr(),\n            in("rsi") table.as_ptr()', "(.rdx, .ref (bytes blocks)), (.rsi,"),
             ('            out("r9") _,\n', "", "clobbers := [.r11, .rax, .rcx]"),
         ])
+
+        count = 'inout("rdx") blocks.len() / 64 => _,'
+        check("sha256.rs", "shaextCompress", refused=[
+            ("blocks: &[u8]", "blocks: &[u32]"),
+            ("state: &mut [u32; 8]", "state: &[u32; 8]"),
+            ("_token: super::cpu::HaveSha256", "_token: ()"),
+            (count, 'inout("rdx") state.len() / 64 => _,'),
+            (count, 'inout("rdx") blocks.len() / 0 => _,'),
+            (count, 'inout("rdx") blocks.len() / 64 => _,\n            in("r8") blocks.len(),'),
+            (count, ""),
+            ('out("xmm15") _,', ""),
+            ("options(att_syntax, nostack)", "options(att_syntax, nostack, readonly)"),
+            # A static that may change, or that another file declares.
+            ("static K: Aligned", "static mut K: Aligned"),
+            ('in("rcx") K.0.as_ptr()', 'in("rcx") super::K.0.as_ptr()'),
+        ], changed=[
+            (count, 'inout("rdx") blocks.len() / 128 => _,', "(BitVec.ofNat 64 (blocks.length / 128))"),
+            (count, 'inout("rdx") blocks.len() => _,', "(BitVec.ofNat 64 blocks.length)"),
+            (count, 'in("rdx") blocks.len() / 64,', "clobbers := [.rsi]"),
+            ('in("rcx") K.0.as_ptr()', 'in("rcx") K256.0.as_ptr()', 'registered_static% "rind::low::x86_64::sha256::K256") 64)'),
+            ("#[repr(C, align(16))]\nstruct Aligned", "#[repr(C, align(32))]\nstruct Aligned", 'sha256::K") 32)'),
+        ])
+        # What the function asserts is a premise of the rule, and only that.
+        bound = self.bindings["inline_blocks"](hol)["shaextCompress"][2].premises
+        self.assertEqual(bound, ["(_ : blocks.length % 64 = 0)"])
 
         check("cpu.rs", "compare16", refused=[
             ("b: &[u8; 16]) -> usize", "b: &[u8; 16]) -> u64"),
