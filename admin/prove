@@ -4592,8 +4592,7 @@ extract_armv7() {
 # none of its code can call a model built on it. This one has its own
 # namespace, under the first's, whose names it reaches for what it leaves
 # opaque, and `proofs/Rind/X86_64/Kdf/{Types,Funs}External.lean` define the
-# rest. HKDF-Expand's loop over `info`, a slice of borrowed slices, is opaque,
-# and `proofs/Rind/X86_64/HkdfExpand.lean` models it.
+# rest.
 extract_kdf() {
     local arch=$1 dir=$2
     shift 2
@@ -4611,7 +4610,6 @@ extract_kdf() {
         --start-from crate::high::pbkdf2::Secret::derive \
         --start-from crate::high::pbkdf2::Secret::verify \
         --start-from crate::high::hkdf::keys \
-        --opaque 'crate::high::hkdf::_::expand_into' \
         --opaque crate::high::hmac \
         --opaque crate::high::digest \
         --opaque crate::low \
@@ -4913,15 +4911,15 @@ fi
 # build with, here on x86_64: the hashes, down to the SHA-1 and SHA-2 block
 # functions in `low::generic`, the Keccak-f, and RSA verification, down to
 # `low::generic`'s word routines and Montgomery products, with the signature
-# API's `Buffer`, which the portable copy of `SignatureBuffer.lean` models.
-# `proofs/Rind/Portable/Compare.lean`
-# models its constant-time compares, which read through raw pointers and
-# `black_box`. The error type and `into_public`, which the other targets reach
-# through their curves, are start points of their own here, as is the SEC1
-# key check, for the slice equality its families' copies drop.
+# API's `Buffer`, which the portable copy of `SignatureBuffer.lean` models, and
+# `compares`, its constant-time compares. The error type and `into_public`,
+# which the other targets reach through their curves, are start points of their
+# own here, as is the SEC1 key check, for the slice equality its families'
+# copies drop.
+compares=(--include crate::low::portable::cpu::ct_compare_bytes --include crate::low::portable::cpu::ct_compare_16)
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" "${compares[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
     --include crate::low::generic::poly1305 \
     --include crate::low::generic::sha1 \
     --start-from crate::mid::xwing::combiner \
@@ -4969,7 +4967,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
 # fork of Rust, so force the ESP32-S3's 26-bit Poly1305 and translate the
 # 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
 mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" --start-from crate::high::asn1::ObjectId \
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${portable_chacha20[@]}" "${chacha20_sealer[@]}" "${compares[@]}" --start-from crate::high::asn1::ObjectId \
     --include crate::low::generic::poly1305_32 \
     --opaque crate::low::generic::poly1305_32::words::address \
     --opaque crate::low::generic::poly1305_32::words::words \
@@ -5885,7 +5883,7 @@ done
 for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 X25519Agreement P384 P384Table \
     P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic SignatureBuffer Ed25519 HalfSize \
-    Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
+    Blockwise Sha Md5 Hmac Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw Rng Rfc6979 EcdsaDispatch Naf P256Signature \
     P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree P256Hacl MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmState GcmSealer Poly1305Scalar Poly1305Finish ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
@@ -6100,7 +6098,7 @@ for file in Ed25519Msm Ed25519Verify Ed25519Keys; do
 done
 # aarch64 translates `mid::pbkdf2_vg`, which the other targets leave opaque.
 sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean proofs/Rind/Aarch64/Kdf/FunsExternal.lean
-sed -i 's/^public import Rind.Aarch64.HkdfExpand$/&\npublic import Rind.Aarch64.Kdf.VgExternal/' proofs/Rind/Aarch64/Kdf/FunsExternal.lean
+sed -i 's/^public import Rind.Aarch64.Kdf.Types$/&\npublic import Rind.Aarch64.Kdf.VgExternal/' proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 # Hostile-input panic freedom is x86_64's corollaries with the target renamed,
 # without the sections marked as x86_64's alone, RSA's and the AVX-512 IFMA
 # Ed25519 verifiers', which aarch64 does not prove, with the lines marked as
@@ -6123,7 +6121,7 @@ portable_symmetric() {
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
 # `CtEqual.lean`.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha Md5 Hmac \
-    HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3 \
+    Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3 \
     HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses; do
     sed 's/Rind\.X86_64\.AwsLc/Rind.Portable.Sha512Entry/' "proofs/Rind/X86_64/$file.lean" |
         portable_symmetric Portable >"proofs/Rind/Portable/$file.lean"
@@ -6249,11 +6247,11 @@ done < <(admin/lean-copies --map)
 sed -i '/Rind.Portable.AeadDispatch/d; /^abbrev aead\.Algorithm /,/^-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' SHA-1 and SHA-256 block, hash, HMAC, and header-protection
-# proofs and compares' models are the portable backend's with the namespace
+# proofs and compares' are the portable backend's with the namespace
 # renamed, over `Rind/Mcu/`'s own rolled SHA-512 proof: the Rust paths are
 # the same.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha1Compress Sha256Compress Sha Md5 Hmac HmacDispatch VgHmac \
-    HmacApi DigestApi Compare CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
+    HmacApi DigestApi CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
 # Ed25519's Rust above dalek is independent of its limb width. Instantiate
