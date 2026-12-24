@@ -1094,9 +1094,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256] -/
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256] and bv_decide's -/
 #guard_msgs in
-#check_witness p256_new_agree using discharge_witness_p256ParseAgree with [rind.aarch64.aapcs64_call.vgp256]
+#bv_witness p256_new_agree using discharge_witness_p256ParseAgree with [rind.aarch64.aapcs64_call.vgp256]
 
 /-- info: 'rind.aarch64.p256_new_agree' depends on axioms: [propext,
  Classical.choice,
@@ -1118,9 +1118,9 @@ private theorem discharge_witness_ecdsaSigningScalar (h : Runs) (hv256 : P256Che
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256] -/
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256] and bv_decide's -/
 #guard_msgs in
-#check_witness p256_from_spki_agree using discharge_witness_p256ParseAgree with [rind.aarch64.aapcs64_call.vgp256]
+#bv_witness p256_from_spki_agree using discharge_witness_p256ParseAgree with [rind.aarch64.aapcs64_call.vgp256]
 
 /-- info: 'rind.aarch64.p256_from_spki_agree' depends on axioms: [propext,
  Classical.choice,
@@ -9278,9 +9278,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256] -/
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256] and bv_decide's -/
 #guard_msgs in
-#check_witness p256_new_agree_panic_free using discharge_witness_p256ParseAgree with [rind.aarch64.aapcs64_call.vgp256]
+#bv_witness p256_new_agree_panic_free using discharge_witness_p256ParseAgree with [rind.aarch64.aapcs64_call.vgp256]
 
 /-- info: 'rind.aarch64.p256_new_agree_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -9302,9 +9302,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256] -/
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.aapcs64_call.vgp256] and bv_decide's -/
 #guard_msgs in
-#check_witness p256_from_spki_agree_panic_free using discharge_witness_p256ParseAgree with [rind.aarch64.aapcs64_call.vgp256]
+#bv_witness p256_from_spki_agree_panic_free using discharge_witness_p256ParseAgree with [rind.aarch64.aapcs64_call.vgp256]
 
 /-- info: 'rind.aarch64.p256_from_spki_agree_panic_free' depends on axioms: [propext,
  Classical.choice,
