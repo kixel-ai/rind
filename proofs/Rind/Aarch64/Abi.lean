@@ -102,19 +102,19 @@ axiom aapcs64_call.mldsa {α} {c : ArmPilot.Routine.SailBlockCall α} :
 axiom aapcs64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
     RsaMontLinked c → abi.Sound c
 
-axiom aapcs64_call.vgchacha20 {α} {c : abi.Call VG.AArch64.isa α} :
+axiom aapcs64_call.vgchacha20 {α} {c : ArmPilot.Routine.VgCall α} :
     VgChaCha20Linked c → abi.Sound c
-axiom aapcs64_call.vgchacha20poly1305 {α} {c : abi.Call VG.AArch64.isa α} :
+axiom aapcs64_call.vgchacha20poly1305 {α} {c : ArmPilot.Routine.VgCall α} :
     VgChaCha20Poly1305Linked c → abi.Sound c
-axiom aapcs64_call.vgrsa {α} {c : abi.Call VG.AArch64.isa α} :
+axiom aapcs64_call.vgrsa {α} {c : ArmPilot.Routine.VgCall α} :
     VgRsaLinked c → abi.Sound c
-axiom aapcs64_call.vgsha512 {α} {c : abi.Call VG.AArch64.isa α} :
+axiom aapcs64_call.vgsha512 {α} {c : ArmPilot.Routine.VgCall α} :
     VgSha512Linked c → abi.Sound c
-axiom aapcs64_call.vgpbkdf2 {α} {c : abi.Call VG.AArch64.isa α} :
+axiom aapcs64_call.vgpbkdf2 {α} {c : ArmPilot.Routine.VgCall α} :
     VgPbkdf2Linked c → abi.Sound c
-axiom aapcs64_call.vgp256 {α} {c : abi.Call VG.AArch64.isa α} :
+axiom aapcs64_call.vgp256 {α} {c : ArmPilot.Routine.VgCall α} :
     VgP256Linked c → abi.Sound c
-axiom aapcs64_call.vgp384 {α} {c : abi.Call VG.AArch64.isa α} :
+axiom aapcs64_call.vgp384 {α} {c : ArmPilot.Routine.VgCall α} :
     VgP384Linked c → abi.Sound c
 
 axiom aapcs64_call.aes {α} {c : ArmPilot.Routine.SailCall α} :

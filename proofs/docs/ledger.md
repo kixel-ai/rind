@@ -131,7 +131,10 @@ The guard records the witness and the opaque calls it assumes return. For x86_64
 it pins the opaque routines to a concrete compression model. Argon2 pins the allocator outcome for
 each success or failure path that assumes one. Direct axiom pins record the
 assumptions themselves. A witness that uses axioms beyond those of the pinned
-theorem and Lean's logic lists its exact additional dependencies with `with [axiom, …]`. For example,
+theorem and Lean's logic lists its exact additional dependencies with `with [axiom, …]`.
+`#bv_witness` checks the same but accepts `bv_decide` certificates without
+naming them, as `#bv_axioms` does: a witness that runs a routine of VG's on Arm's
+Sail model rests on the model's 263. For example,
 `getrandom::fill` and the indexed P-256, P-384 and P-521 draws receive a borrowed
 slice. Their modeled results carry that slice's length for every status,
 leaving the bytes and the system error arbitrary.

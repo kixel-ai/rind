@@ -182,7 +182,7 @@ closed in `Rind/Aarch64/ChaCha20Audit.lean`:
 
 It rests on the theorems `vg_chacha20_init_spec`,
 `vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
-`Rind/Aarch64/VgChaCha20.lean`, which carry VG's checked executions (`StreamRuns`)
+`Rind/Aarch64/VgChaCha20.lean`, which carry VG's contracts on Arm's Sail model (`StreamRuns`)
 through `aapcs64_call.vgchacha20`. VG runs the whole request from 192 bytes with SVE2
 or 256 bytes with NEON alone. For shorter requests,
 `Rind/Aarch64/ChaCha20Scalar.lean` proves through Aeneas that cifra's

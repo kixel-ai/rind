@@ -33,6 +33,8 @@ instance : Fixed U64 :=
   ⟨8, fun _ => BitVec.toLEBytes_length _, fun bs h => (word_onto bs h).imp' (⟨·⟩) fun _ => id⟩
 instance : Fixed I32 :=
   ⟨4, fun _ => BitVec.toLEBytes_length _, fun bs h => (word_onto bs h).imp' (⟨·⟩) fun _ => id⟩
+instance {n} : Fixed (Vector (BitVec 8) n) :=
+  ⟨n, fun x => x.length_toList, fun bs h => ⟨⟨bs.toArray, by simpa using h⟩, rfl⟩⟩
 
 section
 variable {β : Type} [Layout β] [Fixed β] {n : Usize}
@@ -57,8 +59,18 @@ instance : Fixed (Aeneas.Std.Array β n) where
     obtain ⟨xs, len, eq⟩ := list_onto n.val bs h
     exact ⟨.from xs len, (congrArg (List.flatMap bytes) (Array.from_val xs len)).trans eq⟩
 
+instance {α : Type} [Layout α] [Fixed α] : Fixed (α × β) where
+  size := Fixed.size α + Fixed.size β
+  length x := (List.length_append ..).trans (congrArg₂ (· + ·) (Fixed.length x.1) (Fixed.length x.2))
+  onto bs h := by
+    obtain ⟨x, hx⟩ := Fixed.onto (β := α) (bs.take (Fixed.size α)) (by rw [List.length_take]; omega)
+    obtain ⟨y, hy⟩ := Fixed.onto (β := β) (bs.drop (Fixed.size α)) (by rw [List.length_drop]; omega)
+    exact ⟨(x, y), (congrArg₂ (· ++ ·) hx hy).trans (List.take_append_drop ..)⟩
+
 @[simp] theorem size_u8 : Fixed.size U8 = 1 := rfl
 @[simp] theorem size_u32 : Fixed.size U32 = 4 := rfl
+@[simp] theorem size_vector {n : Nat} : Fixed.size (Vector (BitVec 8) n) = n := rfl
+@[simp] theorem size_prod {α : Type} [Layout α] [Fixed α] : Fixed.size (α × β) = Fixed.size α + Fixed.size β := rfl
 @[simp] theorem size_u64 : Fixed.size U64 = 8 := rfl
 @[simp] theorem size_i32 : Fixed.size I32 = 4 := rfl
 @[simp] theorem size_array : Fixed.size (Aeneas.Std.Array β n) = Fixed.size β * n.val := rfl
@@ -70,6 +82,41 @@ theorem slice_onto (x : Slice β) (bs : List (BitVec 8)) (h : bs.length = Fixed.
     ∃ y : Slice β, bytes y = bs := by
   obtain ⟨xs, len, eq⟩ := list_onto x.val.length bs h
   exact ⟨.from xs (len ▸ x.property), (congrArg (List.flatMap bytes) (Slice.from_val xs _)).trans eq⟩
+
+/-- Any bytes as long as a slice and then a buffer of known size are some slice of its length and that buffer. -/
+theorem slice_fixed_onto {γ : Type} [Layout γ] [Fixed γ] (x : Slice β) (bs : List (BitVec 8))
+    (h : bs.length = Fixed.size β * x.val.length + Fixed.size γ) : ∃ y : Slice β × γ, bytes y = bs := by
+  obtain ⟨y, hy⟩ := slice_onto x (bs.take (Fixed.size β * x.val.length)) (by rw [List.length_take]; omega)
+  obtain ⟨z, hz⟩ := Fixed.onto (β := γ) (bs.drop (Fixed.size β * x.val.length)) (by rw [List.length_drop]; omega)
+  exact ⟨(y, z), (congrArg₂ (· ++ ·) hy hz).trans (List.take_append_drop ..)⟩
+
+/-- As `slice_fixed_onto`, for a buffer of known size and then a slice. -/
+theorem fixed_slice_onto {γ : Type} [Layout γ] [Fixed γ] (x : Slice β) (bs : List (BitVec 8))
+    (h : bs.length = Fixed.size γ + Fixed.size β * x.val.length) : ∃ y : γ × Slice β, bytes y = bs := by
+  obtain ⟨z, hz⟩ := Fixed.onto (β := γ) (bs.take (Fixed.size γ)) (by rw [List.length_take]; omega)
+  obtain ⟨y, hy⟩ := slice_onto x (bs.drop (Fixed.size γ)) (by rw [List.length_drop]; omega)
+  exact ⟨(z, y), (congrArg₂ (· ++ ·) hz hy).trans (List.take_append_drop ..)⟩
 end
+
+theorem memoryBytes_length (m : VG.Mem) (p : VG.Addr) (n : Nat) : (memoryBytes m p n).length = n := by
+  simp [memoryBytes]
+
+/-- `Operands.onto` asks for a result with as many bytes as the mutable buffers. -/
+theorem contents_length (m : VG.Mem) (rs : List VG.Region) : (contents m rs).length = (rs.map (·.len)).sum := by
+  simp [contents, List.length_flatMap, memoryBytes_length]
+
+/-- The first buffer's contents, and the others'. -/
+theorem contents_pair {α β : Type} [Layout α] [Layout β] {x : α × β} {m : VG.Mem} {r : VG.Region}
+    {rs : List VG.Region} (h : bytes x = contents m (r :: rs))
+    (len : (bytes x.1).length = r.len ∨ (bytes x.2).length = (rs.map (·.len)).sum) :
+    bytes x.1 = memoryBytes m r.base r.len ∧ bytes x.2 = contents m rs := by
+  have split : bytes x.1 ++ bytes x.2 = memoryBytes m r.base r.len ++ contents m rs := h
+  rcases len with len | len
+  · exact List.append_inj split (by rw [len, memoryBytes_length])
+  · exact List.append_inj' split (by rw [len, contents_length])
+
+/-- As `contents_pair`, for the last buffer. -/
+theorem contents_one {bs : List (BitVec 8)} {m : VG.Mem} {r : VG.Region} (h : bs = contents m [r]) :
+    bs = memoryBytes m r.base r.len := h.trans (List.append_nil _)
 
 end rind.abi

@@ -534,7 +534,9 @@ def render():
                     "Audit each closed family separately on this architecture, including entry layouts, "
                     "permitted changes and readback"
                     + f", which `CallDesc` and `{'X86_64/SysV' if arch == 'X86_64' else 'Aarch64/Aapcs64'}` state once "
-                    "for every described call. Review the manual extern mappings in `Abi` against Rust. "
+                    "for every described call"
+                    + (", and `Aarch64/VgCallLayout` for the `vg*` families" if arch == "Aarch64" else "") +
+                    ". Review the manual extern mappings in `Abi` against Rust. "
                     "`admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands "
                     "and program registrations and checks those in `VgLinked` against Rust calls, VG signatures "
                     "and argument placement. Rust quotes pin the quoted source only. The Lean job checks release "
