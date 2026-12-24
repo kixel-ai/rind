@@ -584,7 +584,7 @@ secret names a zeroing test, or says why it has none.
 
 ### Argon2id
 
-- **Exports** `argon2::{Params, Secret}`
+- **Exports** `argon2::{Config, Params, Secret}`
 - **Vectors** RFC 9106: `mid::argon2::rfc9106_vector`, the reference implementation's test.c:
   `mid::argon2::reference_kat`, whose 64 and 256 MiB vectors run only when SLOW_TESTS is set,
   BLAKE2b's RFC 7693 and reference: `mid::blake2b::rfc7693_appendix_a`
