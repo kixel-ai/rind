@@ -173,6 +173,7 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.Armv7.RsaExp") == ["Armv7", "Armv7.Rsa", "Der"]
     write(rind / "X86_64/RsaPrivKey.lean", "module\n-- armv7: public import Rind.Armv7.WordRecip\n")
     assert select("Rind.Armv7.RsaPrivKey") == ["Armv7", "Armv7.Rsa", "Der"]
+    assert select("Rind.Armv7.RsaSignatureBuffer") == ["Armv7", "Armv7.Rsa", "Der"]
     write(rind / "X86_64/RsaWitnesses.lean", "module\npublic import Rind.X86_64.PanicFree\n")
     write(rind / "Armv7/PanicFree.lean", "module\npublic import Rind.Armv7.P384\n")
     write(rind / "Armv7/Rsa.lean", "module\npublic import Rind.Armv7.RsaDispatch\n")

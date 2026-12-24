@@ -216,7 +216,7 @@ while ((${#stack[@]} > 0)); do
         Armv7.Symmetric.*) echo Armv7.Symmetric Armv7.Aes Armv7.ChaCha20 Armv7 Der ;;
         Armv7.Curve25519.*) echo Armv7.Curve25519 Armv7 Der ;;
         Armv7.Curves.*) echo Armv7.Curves Armv7.Curve25519 Armv7.Nist Armv7 Der ReuseCache ;;
-        Armv7.Rsa.*|Armv7.Bignum|Armv7.Limb*|Armv7.WordRecip) echo Armv7.Rsa Armv7 Der ;;
+        Armv7.Rsa.*|Armv7.RsaSignatureBuffer|Armv7.Bignum|Armv7.Limb*|Armv7.WordRecip) echo Armv7.Rsa Armv7 Der ;;
         Armv7.MlKem.*) echo Armv7.MlKem Armv7 Der ;;
         Armv7.MlDsa.*) echo Armv7.MlDsa Armv7 Der ReuseCache ;;
         Armv7.SlhDsa.*) echo Armv7.SlhDsa Armv7 Der ;;
