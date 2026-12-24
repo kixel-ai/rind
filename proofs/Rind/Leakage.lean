@@ -144,4 +144,11 @@ def poly1305UpdateSig : Sig where
 def poly1305UpdateContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
   inputs A stack poly1305UpdateSig (writeArgs := false)
 
+def aesExpandKeySig : Sig where
+  params := [("key", .slice false .u8 "key_len"), ("schedule", .array true .u8 240)]
+
+/-- The key is secret, but not its length. -/
+def aesExpandKeyContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Inputs M :=
+  inputs A stack aesExpandKeySig (fun _ n _ _ => n.toNat = 16 ∨ n.toNat = 24 ∨ n.toNat = 32)
+
 end rind.leakage

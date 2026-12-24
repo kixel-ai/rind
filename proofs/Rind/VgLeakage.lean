@@ -49,6 +49,9 @@ theorem chacha20Apply_eq {M : ISA} (A : Abi M) (stack : Nat) :
 theorem poly1305Update_eq {M : ISA} (A : Abi M) (stack : Nat) :
     poly1305UpdateContract A stack = project (VG.Spec.Poly1305.updateContract A stack) := rfl
 
+theorem aesExpandKey_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    aesExpandKeyContract A stack = project (VG.Spec.Aes.expandKeyContract A stack) := rfl
+
 theorem exchange_eq {M : ISA} (A : Abi M) (stack : Nat) :
     exchangeContract A stack =
       project (VG.Spec.Ecdh.Instance.exchangeContract VG.Spec.EcKey.P256.inst A stack 1024) := rfl

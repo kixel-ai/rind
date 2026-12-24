@@ -4,7 +4,8 @@ public import Rind.X86_64.AesOps.Types
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The GHASH assembly, which `HashBlocksBridge` and `GhashSsse3Ffi` specify. -/
+/-! The GHASH assembly, which `HashBlocksBridge` and `GhashSsse3Ffi` specify,
+and AES-NI's, which `AesNiBridge` and `VgAesKey` do. -/
 
 namespace rind.x86_64
 
@@ -21,5 +22,45 @@ opaque low.x86_64.ghash.key_powers :
 opaque low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 :
   Std.Array U8 16#usize → low.x86_64.ghash_ssse3_x86_64.Ssse3Table →
     Slice (Std.Array U8 16#usize) → BitVec 64 → Result (Std.Array U8 16#usize)
+
+/-- VG's key schedule, whose first round keys are the key's and whose rest is unspecified. -/
+opaque low.x86_64.aes.expand :
+  Slice U8 → low.x86_64.cpu.HaveAesHardware → Result (Std.Array (Std.Array U8 16#usize) 15#usize)
+
+/-- The inverse cipher's round keys, over whatever the first argument holds. -/
+opaque low.x86_64.aes.aes128_invert : Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U8 16#usize) 11#usize →
+  Result (Std.Array (Std.Array U8 16#usize) 11#usize)
+
+/-- The cipher of the second argument, over whatever the first holds. -/
+opaque low.x86_64.aes.aes128_encrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 11#usize → Result (Std.Array U8 16#usize)
+
+/-- The inverse cipher of the second argument, over whatever the first holds. -/
+opaque low.x86_64.aes.aes128_decrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 11#usize → Result (Std.Array U8 16#usize)
+
+/-- The inverse cipher's round keys, over whatever the first argument holds. -/
+opaque low.x86_64.aes.aes192_invert : Std.Array (Std.Array U8 16#usize) 13#usize → Std.Array (Std.Array U8 16#usize) 13#usize →
+  Result (Std.Array (Std.Array U8 16#usize) 13#usize)
+
+/-- The cipher of the second argument, over whatever the first holds. -/
+opaque low.x86_64.aes.aes192_encrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 13#usize → Result (Std.Array U8 16#usize)
+
+/-- The inverse cipher of the second argument, over whatever the first holds. -/
+opaque low.x86_64.aes.aes192_decrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 13#usize → Result (Std.Array U8 16#usize)
+
+/-- The inverse cipher's round keys, over whatever the first argument holds. -/
+opaque low.x86_64.aes.aes256_invert : Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U8 16#usize) 15#usize →
+  Result (Std.Array (Std.Array U8 16#usize) 15#usize)
+
+/-- The cipher of the second argument, over whatever the first holds. -/
+opaque low.x86_64.aes.aes256_encrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 15#usize → Result (Std.Array U8 16#usize)
+
+/-- The inverse cipher of the second argument, over whatever the first holds. -/
+opaque low.x86_64.aes.aes256_decrypt : Std.Array U8 16#usize → Std.Array U8 16#usize →
+  Std.Array (Std.Array U8 16#usize) 15#usize → Result (Std.Array U8 16#usize)
 
 end rind.x86_64
