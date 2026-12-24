@@ -172,26 +172,46 @@ the newest available Lean summary from a passing `prove.yml` run on upstream
 this checkout before replacing `benchmarks/lean-proofs.json`. Rendering
 itself stays offline.
 
-PRs run `just prove lean --changed`. Main's nightly run checks the rest and
-fails where a verdict differs, uploading the right summary as `lean-proofs`.
-Only a PR that changes theorem roots, whose verdicts `just ci` wants committed,
-or a strict render past the last artifact needs `just prove lean`. After kernel replay,
-certificate checks and compiler audit, the driver writes
-`.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
-from the committed summary. If it wrote a changed file, review it and copy it
-into `benchmarks/` before rendering. Each theorem lists every blocker (a module, or
-`module:name` for a listed spec or computing hand model) and every
-assumption with the theorems that discharge it.
-`python3 admin/lean_dependencies.py --reach .tmp/prove/kernel-replay/dependencies <theorem>`
+PRs run `just prove lean --changed`, which also checks
+`benchmarks/lean-proofs.json`. Where a diff can change a verdict, it audits all
+that a full run does and classifies every pinned theorem with the same code, so a
+new, removed or renamed theorem needs no more. If a verdict differs, it fails
+after the proofs have run and:
+
+- lists the theorems, with what each loses and gains;
+- says which changes need the maintainer: a mark, an assumption, a theorem's
+  name, or blockers going to none or from none;
+- keeps the dependency graphs that the commands below read;
+- writes `.tmp/prove/changed-replay/lean-proofs.json`. Review it, copy it into
+  `benchmarks/`, run `admin/bench-report render` and commit the updated files.
+
+A verdict the diff cannot have changed was stale before it. The run lists it apart
+and does not fail for it, but the file corrects it too. A diff that sets a ✓ the
+verdicts do not bear out fails as well. Each theorem lists every
+blocker (a module, or `module:name` for a listed spec or computing hand model)
+and every assumption with the theorems that discharge it.
+`python3 admin/lean_dependencies.py --reach .tmp/prove/changed-replay/dependencies <theorem>`
 prints the path to each blocker, and `docs/benchmarks.md` ranks them by the rows
 they hold back. Partial coverage still limits the mark.
-Run `admin/bench-report render` and commit the updated files.
+
+Where a merge leaves `benchmarks/lean-proofs.json` in conflict,
+`python3 admin/lean_dependencies.py --merge` takes each theorem from the side that
+changed it and writes the digests, or names the theorems both sides changed. Then
+check the merge with `just prove lean --changed`, since either side can change
+what the other's theorems rest on.
+
+Main's nightly run still decides. It checks what the scoped run leaves, fails where
+a verdict differs, and uploads the right summary as `lean-proofs`. Only a change to
+`proofs/lean-toolchain`, or to a package other than Kraken in
+`proofs/lake-manifest.json`, or a strict render past the last artifact needs
+`just prove lean`, which writes `.tmp/prove/kernel-replay/lean-proofs.json`. That
+alone updates `inputs`, the digest of what the last full run read.
 For Rust edits that leave translations unchanged, run
 `PROVE_REFRESH_SUMMARY=1 just prove lean`
 in the checkout of a previous complete replay to refresh `inputs` strictly.
 This compares normalized translations and every saved dependency graph before
 reusing that replay. A mismatch requires the full command above. Keep inputs
-unchanged during either run. A partial run cannot produce a summary.
+unchanged during either run.
 
 A ✓ that reaches an upstream HOL Light theorem also needs a record of
 `admin/prove hol-light` running its proof in `benchmarks/hol-replays.json`,
@@ -217,13 +237,13 @@ and `admin/bench-report` refuse a ✓ without them.
   every target's identical copy of a definition, but never another target's axiom.
 - **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
   declaration's own text or its Rust. A change to its meaning from outside that
-  text, such as an `open` above it, waits for main's nightly replay, which fails.
+  text, such as an `open` above it, fails `just prove lean --changed`.
 - **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
   hand models that compute on data, or more lines than its category allows. Those
   need a proof against an audited source.
 
-To add a ✓, set its entry's status to full and run `just prove lean`. Then
-`python3 admin/lean_dependencies.py --foundations .tmp/prove/kernel-replay/dependencies`
+To add a ✓, set its entry's status to full and run `just prove lean --changed`. Then
+`python3 admin/lean_dependencies.py --foundations .tmp/prove/changed-replay/dependencies`
 prints each foundation's digest and size and whether it is signed, and `--json`
 its text. Leave the entry `assumed` until the maintainer signs them all. Agents
 prepare the list, but never sign, edit or re-hash an entry on their own judgment.

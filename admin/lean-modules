@@ -7,6 +7,8 @@
 - `module <name>`: a module to build and replay;
 - `check <name>`: a step of the full run, a key of CHECKS, that the diff reaches;
 - `build <name>`: a module such a step also imports;
+- `policy <path>`: a changed file that decides what counts as proven, so any
+  theorem's verdict can change though no module of it did;
 - `left <text>`: what only the full run, main's nightly, checks.
 
 It exits 2 where no scoped check means anything.
@@ -145,6 +147,14 @@ CHECKS = {
         r"admin/(kernel-replay(\.lean|-cache\.py|-cache-test)|lean_\w+\.py|test-lean-(cache|dependencies)|lean-reviewed"
         r"|olean-audit\.lean|olean-audit-fixtures/.*|check-bv-lrat(\.lean)?)|proofs/KernelReplayFixture\.lean"
     ),
+    # What each pinned theorem rests on, which any affected module can change.
+    # The paths are all else admin/lean_dependencies.py classifies them by, as
+    # admin/lean-verdicts-test checks.
+    "verdicts": Check(
+        r"benchmarks/(verified\.toml|lean-proofs\.json)|admin/(kernel-replay\.lean|lean_(axioms|dependencies|foundations|source)\.py"
+        r"|s2n_fork\.py|lean-(copies|reviewed)|proof-quotes|hol-axioms(-x86_64|-aarch64)?\.toml)"
+        r"|proofs/allowed-axioms\.jsonl|thirdparty/s2n-bignum/RIND\.md"
+    ),
 }
 # Lean inputs beyond lean_dependencies.INPUT_PATHSPECS, which the CI key hashes.
 MORE_INPUTS = (
@@ -226,15 +236,12 @@ def affected(base, families):
     if "admin/prove" in changes:
         # It holds the steps' own code. These two run only on x86_64, and `left`
         # names the file.
-        checks |= CHECKS.keys() - {"vectors", "kraken"}
+        checks |= CHECKS.keys() - {"vectors", "kraken", "verdicts"}
     # Their checks run the release words, which no import shows.
     if any(re.fullmatch(r"rind/src/low/aarch64/(aws_lc/)?sha1[^/]*", p) for p in changes):
         seeds |= {"Rind.Aarch64.Sha1NohwRoutine", "Rind.Aarch64.Sha1HwRoutine"}
-    left = [
-        "every proof outside the modules above",
-        "the verdicts in benchmarks/lean-proofs.json",
-        "entries nothing uses in proofs/allowed-axioms.jsonl, admin/tcb-allowlist and admin/lean-reviewed",
-    ]
+    policy = {p for p in changes if re.fullmatch(CHECKS["verdicts"].paths, p)}
+    left = []
     handled = {p for p in changes if COVERED.fullmatch(p) or p.startswith("proofs/") and p.endswith(".lean")
                or any(re.fullmatch(check.paths, p) for check in CHECKS.values())}
     if "proofs/ExternalKernelFixture.lean" in changes:
@@ -432,6 +439,14 @@ def affected(base, families):
                 checks.add(name)
             if name in checks:
                 builds |= reads
+    if modules:
+        checks.add("verdicts")
+    if "verdicts" in checks:
+        always = ["the replay, certificates and compiled files of every module outside those above",
+                  "entries nothing uses in admin/tcb-allowlist"]
+    else:
+        always = ["every proof outside the modules above", "the verdicts in benchmarks/lean-proofs.json",
+                  "entries nothing uses in proofs/allowed-axioms.jsonl, admin/tcb-allowlist and admin/lean-reviewed"]
     if checks and not modules:
         modules = {SAMPLE}
 
@@ -442,12 +457,12 @@ def affected(base, families):
             path = re.sub(r"^(thirdparty/s2n-bignum|admin/wrapper-abi)/.*", r"\1", path)
             if (text := f"what the change to {path} affects") not in left:
                 left.append(text)
-    return sorted(modules), sorted(checks), sorted(builds - modules), left
+    return sorted(modules), sorted(checks), sorted(builds - modules), sorted(policy), always + left
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--changed"]:
-        for kind, values in zip(("module", "check", "build", "left"), affected(sys.argv[2], sys.argv[3:])):
+        for kind, values in zip(("module", "check", "build", "policy", "left"), affected(sys.argv[2], sys.argv[3:])):
             for value in values:
                 print(kind, value)
         sys.exit(0)

@@ -290,19 +290,18 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/docs/release-rust.md#release-drop-glue)
-  cover all 68 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
+  cover all 68 entries on Linux x86_64
   and aarch64, each compiled with optimizations, aborting panics and no LTO.
-  They rest on `admin/drop-glue`'s own model of each instruction, but for
-  [`rind::KeyPair`'s 20 accessors, 66 of the entries and the frees that HPKE's key
-  tables point to](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas), which
-  are proven on Arm's Sail model and on Kraken. Those proofs take
-  `__rust_dealloc`'s contract and a table of the blocks each type may own, read by
-  hand from the Rust. Only `rind::hpke::PrivateKey` and `rind::KeyPair` itself still
-  rest on the Python model.
+  They are [proven from the release machine code](../../proofs/docs/release-rust.md#drops-proven-on-audited-isas)
+  on Arm's Sail model and on Kraken, along with `rind::KeyPair`'s 20 accessors and the
+  frees that HPKE's key tables point to. The proofs take `__rust_dealloc`'s and
+  `detect_once`'s contracts and tables of the blocks each type may own, read by
+  hand from the Rust. `admin/drop-glue`, which reads the machine code from the ELF
+  and decodes none of it, is trusted.
   The boxed entries cover the freed block. The others cover the whole value
   and any blocks it frees. `admin/drop-manifest` checks that they name every
   type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
-  and under SDE or qemu-aarch64 and matches each drop to a lifted path.
+  and under SDE or qemu-aarch64 and matches each drop to a certified path.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly

@@ -7,12 +7,14 @@
   their linked text.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
   `Explore.lean` follows a symbolic machine down every path, `Heap.lean` has the
-  allocator and what a path may do to a value's blocks, which `Blocks.lean` lists,
+  allocator and what a path may do to a value's blocks, which `Blocks.lean` lists
+  and `Tagged.lean` by the value's tags,
   `Aarch64.lean` and `X86_64.lean` are the two machines (`{Aarch64,X86_64}Ops.lean`
   step Sail's and Kraken's instructions, `X86_64Zero.lean` proves both wipes on
   Kraken), `{Aarch64,X86_64}Code.lean` hold the release code and each entry's
-  theorem, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
-  `DropCheck.lean` compares the code with the release ELF.
+  theorem, `{Aarch64,X86_64}Tagged.lean` those of an HPKE private key and a
+  `rind::KeyPair`, and `{Heap,Aarch64,X86_64}Witness.lean` meet their premises.
+  `DropCheck.lean` compares the code and its jump tables with the release ELF.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
