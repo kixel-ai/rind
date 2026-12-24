@@ -1,13 +1,16 @@
 name: Prove
-description: Run an `admin/prove` check that the prove workflow caches, and on main save its key once it passes.
+description: Run an `admin/prove` check that the prove workflow caches, unless main passed it, and on main save its key once it passes.
 
 inputs:
   check:
     description: The check's `admin/prove` arguments, `lean`, `hol-light <arch>` or `cosim`, which `admin/prove key` takes too.
     required: true
   key:
-    description: The key the workflow computed for the check, empty where it computed none.
+    description: The key to look up, empty to check regardless of what main passed.
     required: true
+  restore:
+    description: Whether a check whose key main lacks reuses the verdicts under main's last one, checking only what changed since.
+    default: "false"
 
 runs:
   using: composite
@@ -16,15 +19,15 @@ runs:
     # Lean and cosim look up their keys only here.
     - name: Look up
       id: cache
-      if: github.ref == 'refs/heads/main' && inputs.key != ''
+      if: inputs.key != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .tmp/prove/keys
         key: ${{ inputs.key }}
         lookup-only: true
 
-    # Start cold even on a reused runner. Only main pushes restore prior
-    # module verdicts: a night that misses its key replays every proof.
+    # Start cold even on a reused runner. Only `restore` brings prior module
+    # verdicts back.
     - name: Clear local Lean verdicts
       if: inputs.check == 'lean' && steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -32,7 +35,7 @@ runs:
 
     - name: Prefix
       id: prefix
-      if: github.event_name == 'push' && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (startsWith(inputs.check, 'hol-light ') || inputs.check == 'lean')
+      if: inputs.restore == 'true' && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && (startsWith(inputs.check, 'hol-light ') || inputs.check == 'lean')
       shell: bash
       env:
         CHECK: ${{ inputs.check }}

@@ -51,10 +51,10 @@ theorem Keyed.cipher (streams : StreamRuns) (runs : RunsCipher) {k n : Bytes} {c
   have hn : n.length = 12 := by rw [← h.nonce]; simp [vg.length_wordBytes]
   have hcn : cc.counter_nonce.val.length = 4 := cc.counter_nonce.property
   -- BEGIN x86_64
-  apply WP.spec_mono (cipher_all_spec streams runs.2.1 cc h.linux buffer hl')
+  apply WP.spec_mono (cipher_all_spec streams cc h.linux buffer hl')
   rintro ⟨cc', r⟩ ⟨he, hkey, hvg, hss, hc⟩
   -- END x86_64
--- aarch64:   apply WP.spec_mono (cipher_spec streams runs.2.1 cc buffer hl')
+-- aarch64:   apply WP.spec_mono (cipher_spec streams cc buffer hl')
 -- aarch64:   rintro ⟨cc', r⟩ ⟨he, hkey, -, hc⟩
   rw [h.key, h.counter, h.nonce] at he
   refine ⟨he, ?_, ?_⟩
@@ -75,9 +75,9 @@ theorem chacha20_spec (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly
     mid.chacha20poly1305.chacha20 g nonce counter ⦃ cc =>
       Keyed (bvs g.key.val) (bvs nonce.val) counter.bv cc ⦄ := by
   -- BEGIN x86_64
-  obtain ⟨-, -, a, b, s, ha, hb, hs, hlinux⟩ := runs
+  obtain ⟨-, a, b, s, ha, hb, hs, hlinux⟩ := runs
   -- END x86_64
--- aarch64:   obtain ⟨-, -, s, hs⟩ := runs
+-- aarch64:   obtain ⟨-, s, hs⟩ := runs
   have hT : counter.bv.toLEBytes.length = 4 := by simp [BitVec.toLEBytes_length]
   have hnl : nonce.val.length = 12 := nonce.property
   unfold mid.chacha20poly1305.chacha20

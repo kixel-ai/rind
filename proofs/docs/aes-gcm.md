@@ -23,7 +23,8 @@ to armv7 without the `Vec<u8>` specialization.
   `gcm_encrypt_LE` of the key, nonce, message, and AAD;
 - `aes_gcm_seal_append_tag`: the same, refusal included, for a seal that
   appends the tag to any buffer: the ciphertext lands in the view its `as_mut` gives, and the call
-  returns what its `extend` makes of that, handed the tag; and
+  returns what its `extend` makes of that, handed the tag, given only what
+  `extend` does with any bytes that long; and
   `aes_gcm_seal_append_tag_vec`: a `Vec<u8>` with room for the tag becomes
   the ciphertext followed by the tag, through `Rind/Core.lean`'s models of
   std's impls, which view the whole vector and append the tag as

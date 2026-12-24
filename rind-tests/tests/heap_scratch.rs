@@ -384,7 +384,12 @@ fn slh_dsa_set<P: rind::slh_dsa::ParameterSet>() {
 /// finish the hash from it without paying for the memory.
 #[test]
 fn argon2() {
-    let params = rind::argon2::Params::new(32, 2, 2).unwrap();
+    let params = rind::argon2::Params::new(rind::argon2::Config {
+        memory_kib: 32,
+        passes: 2,
+        lanes: 2,
+    })
+    .unwrap();
     assert_independent(
         "Argon2id",
         [*b"password one", *b"password two"],
@@ -397,6 +402,12 @@ fn argon2() {
             black_box(secret.verify(params, b"saltsalt", &out).is_ok())
         },
     );
+
+    // Reject a short stored hash before allocating the key or the matrix.
+    let secret = rind::argon2::Secret::new(b"password");
+    let (result, blocks) = freed(|| secret.verify(params, b"saltsalt", &[0; 15]));
+    assert_eq!(result, Err(rind::Error::WrongLength));
+    assert!(blocks.is_empty());
 }
 
 /// PBKDF2's verification derives its key on the heap where it runs

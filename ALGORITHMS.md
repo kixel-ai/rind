@@ -1345,7 +1345,7 @@ Outside VG and the four-slice paths, ECDSA verification computes
 `u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
 over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
-s2n-bignum's point
+On targets without compare-and-swap, keys retain no cached multiples between uses. s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. For P-256 and P-384, rind proves in
 Lean on AArch64 and x86_64 that mixed addition leaves z zero
@@ -1700,7 +1700,8 @@ verification, as above. OpenSSL 3.5's SLH-DSA took
 SHA-1 uses SHA-NI intrinsics on x86_64 with the SHA extensions, keeping the
 last block's padding in registers. Other x86_64 tiers and both aarch64 tiers
 use aws-lc assembly, which Lean proves on Arm's Sail model for both aarch64
-tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)). SHA-256's
+tiers ([proof](proofs/Rind/Aarch64/Sha1Sail.lean)) and on Kraken for x86_64's
+integer one ([proof](proofs/Rind/X86_64/Kraken/Sha1.lean)). SHA-256's
 aarch64 routine keeps a register copy off each round's
 dependency chain, where LLVM's intrinsic code puts one on it, and x86_64 runs
 LLVM's SHA256 intrinsics frozen into inline assembly, so a proof can be about

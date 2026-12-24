@@ -40,9 +40,11 @@ def site : Site needs [] (text (.block items)) where
   layout := lay.layout linkage 0 (by decide +kernel) (by decide +kernel)
   addr := linkage.addr
   index := 0
-  sits := (lay_sits (by decide +kernel) (by decide +kernel) (fun
-    | 0, _, h => by cases h; exact linkable
-    | _ + 1, _, h => nomatch h) 0 _ rfl).1
+  sits :=
+    letI := lay.layout { needs with addr := linkage.addr } 0 (Ts := [text (.block items)]) (by decide +kernel) (by decide +kernel)
+    (lay_sits (by decide +kernel) (by decide +kernel) (fun
+      | 0, _, h => by cases h; exact linkable
+      | _ + 1, _, h => nomatch h) 0 _ rfl).1.toSits
   library := fun _ h => nomatch h
 
 /-- The program the linker writes there. -/
@@ -84,6 +86,9 @@ example : survives (fun t => t.set 0 (t.getD 1 (.nop 1)) |>.set 1 (t.getD 0 (.no
 /-- A step left out, and one too many. -/
 example : survives (·.eraseIdx 3) = false := by decide +kernel
 example : survives (fun t => t.insertIdx 3 (t.getD 3 (.nop 1))) = false := by decide +kernel
+
+/-- A step between its end and its return. -/
+example : survives (fun t => t ++ [t.getD 1 (.nop 1)]) = false := by decide +kernel
 
 /-! ## What it refuses of a call -/
 

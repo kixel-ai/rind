@@ -456,6 +456,9 @@ def function_call(module, path, name, symbol, *, stack=0, unsafe=False, family="
                 forms[f"{parameter}.as_{'mut_' if mut else ''}ptr()", pointer + item] = (mode, parameter, 1)
                 length = ("imm", f"(BitVec.ofNat 64 {parameter}.length)")
                 forms[f"{parameter}.len()as u64", "u64"] = forms[f"{parameter}.len()", "usize"] = length
+                for value in values:
+                    if quotient := re.fullmatch(rf"{parameter}\.len\(\)/(\d+)", value):
+                        forms[value, "usize"] = ("imm", f"(BitVec.ofNat 64 ({parameter}.length / {quotient[1]}))")
             else:
                 array = ty.removeprefix("&").removeprefix("mut")
                 forms[parameter, pointer + array] = forms[parameter, ty] = (mode, parameter, 1)
@@ -844,6 +847,15 @@ def copy_row(source):
     return call
 
 
+def sha1(source):
+    """Describe x86_64's integer SHA-1, whose code pushes five registers, reserves 72 bytes
+    and aligns the stack to 64."""
+    checks, call = function_call(rust.parse(source, "x86_64"), "rind::low::x86_64::sha1", "compress_nohw",
+                                 "sha1_block_data_order_nohw", stack=40 + 72 + 63, unsafe=True)
+    expect("compress_nohw", checks, [])
+    return call
+
+
 def point_select(source):
     """Describe P-521's comb select."""
     name = "bignum_aff_point_select_p521"
@@ -899,7 +911,7 @@ def inline_blocks(hol):
     return calls
 
 
-def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
+def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -996,6 +1008,7 @@ def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blo
         sysv.describe(name, family, module, call)
     sysv.describe("copyRow", "CopyRow", "Rind.X86_64.FunsExternal", copy_row_call, [
         "(avx : low.x86_64.cpu.HaveAvx2.check = .ok (some token))", "(size : table.length = height.val * z.length)"])
+    sysv.describe("sha1Nohw", "Sha1", "Rind.X86_64.FunsExternal", sha1_call, ["(hsome : 64 ≤ blocks.length)"])
     for bits, path, (_, symbol, args) in sha2_calls:
         origins = dict(zip(args, SYSV64))
         block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -1089,6 +1102,7 @@ def main():
         sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         point_calls = {arch: pointwise(hol, arch) for arch in ("aarch64", "x86_64")}
         copy_row_call = copy_row((ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
+        sha1_call = sha1((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
         point_select_call = point_select((ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text())
         aes_calls = aes()
         arm_mix = arm_mix_adds(hol)
@@ -1098,7 +1112,7 @@ def main():
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
         inline_calls = inline_blocks(hol)
         if options.emit is not None:
-            emit(options.emit, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
+            emit(options.emit, arm_mont, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, point_calls, copy_row_call, sha1_call, point_select_call, aes_calls, arm_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, inline_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

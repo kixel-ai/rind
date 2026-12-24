@@ -182,8 +182,10 @@ hpke_constructor_items() {
 }
 check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
 check_quote X86_64/ChaCha20/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
+check_quote X86_64/ChaCha20/FunsExternal items rind/src/low/x86_64/chacha20.rs '    fn uninit('
 check_quote Aarch64/Aes/TypesExternal items rind/src/low/aarch64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {'
 check_quote Aarch64/ChaCha20/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
+check_quote Aarch64/ChaCha20/FunsExternal items rind/src/low/aarch64/chacha20.rs '    fn uninit('
 aarch64_mlkem_assembly_external_items() {
     items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
     items <(sed -n '/^\/\/\/ Both Apple/,$p' rind/src/low/mod.rs) \

@@ -45,12 +45,15 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ p, low.x86_64.sha1_mux.path = Aeneas.Std.Result.ok p) ∧
-       low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel ∧
-         low.x86_64.sha1_mux.sha1_compress_blocks = witness.sha1Model] -/
+       low.x86_64.sha1.sha1_compress_blocks_shaext = witness.sha1Model ∧
+         low.x86_64.sha1.sha1_compress_blocks_avx2 = witness.sha1Model ∧
+           low.x86_64.sha1.sha1_compress_blocks_avx = witness.sha1Model ∧
+             low.x86_64.sha1.sha1_compress_blocks_ssse3 = witness.sha1Model ∧
+               low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel] -/
 #guard_msgs in
 #check_witness sha1_hash using witness.sha1Hash
 
-/-- info: 'rind.x86_64.sha1_hash' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.sha1_hash' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call.sha1] -/
 #guard_msgs in
 #print axioms sha1_hash
 
@@ -76,12 +79,15 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ p, low.x86_64.sha1_mux.path = Aeneas.Std.Result.ok p) ∧
-       low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel ∧
-         low.x86_64.sha1_mux.sha1_compress_blocks = witness.sha1Model] -/
+       low.x86_64.sha1.sha1_compress_blocks_shaext = witness.sha1Model ∧
+         low.x86_64.sha1.sha1_compress_blocks_avx2 = witness.sha1Model ∧
+           low.x86_64.sha1.sha1_compress_blocks_avx = witness.sha1Model ∧
+             low.x86_64.sha1.sha1_compress_blocks_ssse3 = witness.sha1Model ∧
+               low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel] -/
 #guard_msgs in
 #check_witness hmac_sha1_sign using witness.sha1Sign
 
-/-- info: 'rind.x86_64.hmac_sha1_sign' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.hmac_sha1_sign' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call.sha1] -/
 #guard_msgs in
 #print axioms hmac_sha1_sign
 
@@ -171,6 +177,7 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #print axioms digest_spec
@@ -197,6 +204,7 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #print axioms digest_ctx_update_spec
@@ -215,6 +223,7 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call.sha1,
  sysv_x86_64_call.sha256shaext] -/
 #guard_msgs in
 #print axioms digest_ctx_finish_spec

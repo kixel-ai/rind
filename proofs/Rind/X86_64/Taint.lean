@@ -568,11 +568,11 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .movRsp r, a => if a.pub r then some a else none
   | .leaRsp m, a => if memPub a m then some a else none
   | .xchg d r, a => some ((a.set d (a.pub r)).set r (a.pub d))
-  | .rol d _, a => some (a.flags (a.pub d) false)
+  | .rol d _, a | .rol32 d _, a => some (a.flags (a.pub d) false)
   | .push _, a => if a.pub .rsp then some a else none
   | .pop r, a => if a.pub .rsp then some (a.set r false) else none
   | .aluRsp _ _, a => some (a.flags (a.pub .rsp) (a.pub .rsp))
-  | .lea d m, a => some (a.set d (memPub a m))
+  | .lea d m, a | .lea32 d m, a => some (a.set d (memPub a m))
   | .leaSym d m, a => some (a.set d (names.contains m.name))
   | .neg d, a => some ((a.flags (a.pub d) (a.pub d)).set d (a.pub d))
   | .dec d, a | .dec32 d, a | .inc d, a => some (a.flags a.cf (a.pub d))
@@ -1095,9 +1095,9 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     simp only [Rind.X86_64.exec] at h₁ h₂
     obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
     exact ⟨rfl, (hA.setReg d fun hp => hA.gpr hp).setReg r fun hp => hA.gpr hp⟩
-  case rol d n =>
+  case rol d n | rol32 d n =>
     simp only [step, Option.some.injEq] at h; subst h
-    simp only [Rind.X86_64.exec] at h₁ h₂
+    simp only [Rind.X86_64.exec, VG.X86_64.State.setReg32] at h₁ h₂
     obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
     rw [← Taint.set_self (a := a.flags (a.pub d) false) (r := d) rfl]
     exact ⟨rfl, hA.flagsReg d (fun hp => by rw [hA.gpr hp]) (by simp) (fun hp => by rw [hA.gpr hp])⟩
@@ -1154,6 +1154,13 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     split at h₂ <;> simp only [Option.some.injEq, reduceCtorEq] at h₂
     subst h₁ h₂
     exact ⟨rfl, hA.setReg d fun hm => hA.ea hm⟩
+  case lea32 d m =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec] at h₁ h₂
+    split at h₁ <;> simp only [Option.some.injEq, reduceCtorEq] at h₁
+    split at h₂ <;> simp only [Option.some.injEq, reduceCtorEq] at h₂
+    subst h₁ h₂
+    exact ⟨rfl, hA.setReg d fun hm => by rw [hA.ea hm]⟩
   case leaSym d m =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.X86_64.exec] at h₁ h₂

@@ -33,6 +33,7 @@ import all Rind.X86_64.MontNohwProof
 import all Rind.X86_64.Mul4xProof
 import all Rind.X86_64.Mulx4xProof
 import all Rind.X86_64.PolyHashAdProof
+import all Rind.X86_64.Sha1Proof
 import all Rind.X86_64.Sha256ShaextAsm
 import all Rind.X86_64.Sha256x8Ct
 import all Rind.X86_64.Sha256x8Proof
@@ -59,6 +60,9 @@ theorem rind.x86_64.mixadd_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α
 theorem rind.x86_64.mldsa_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.MlDsaLinked c → rind.abi.Possible c := by
   rintro ⟨⟩ <;> exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
+theorem rind.x86_64.sha1_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
+    rind.x86_64.Sha1Linked c → rind.abi.Possible c := by
+  rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
 theorem rind.x86_64.sha256shaext_possible {α} {c : rind.abi.Call rind.x86_64.asm.I α} :
     rind.x86_64.Sha256ShaextLinked c → rind.abi.Possible c := by
   rintro ⟨⟩; exact (rind.x86_64.sysv.possible _).imp (Exists.imp fun _ s => ⟨s, trivial⟩) fun h s u _ _ => h s u
@@ -75,6 +79,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mixadd using rind.x86_64.mixadd_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.mldsa using rind.x86_64.mldsa_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.rsamont
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.sha1 using rind.x86_64.sha1_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256shaext using rind.x86_64.sha256shaext_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8 using rind.x86_64.sha256x8_possible
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
@@ -124,6 +129,7 @@ theorem rind.x86_64.sha256x8_possible {α} {c : rind.abi.Call rind.x86_64.asm.I 
 #check_spec_boundary rind.x86_64.mul4x.bn_mul4x_mont_correct
 #check_spec_boundary rind.x86_64.mulx4x.bn_mulx4x_mont_correct
 #check_spec_boundary rind.x86_64.polyhashad.poly_hash_ad_internal_correct
+#check_spec_boundary rind.x86_64.sha1.correct
 #check_spec_boundary rind.x86_64.sha2asm.correct
 #check_spec_boundary rind.x86_64.sha256shaext.constant_time
 #check_spec_boundary rind.x86_64.sha256shaext.sha256_compress_blocks_shaext_correct
@@ -186,7 +192,8 @@ theorem deinterleave_constant_time : ConstantTime asm.I (Pre 1600 1600) Public
 end rind.x86_64.keccakLanes
 
 -- The mixed additions' and the eight-way SHA-256 rounds' timing depends on their pointers and
--- RSP, and the SHA extensions' compression's on its pointers and the block count.
+-- RSP, SHA-1's on its block count too, and the SHA extensions' compression's on its pointers and
+-- block count.
 namespace rind.x86_64.mixAdd
 open VG
 theorem p256_constant_time : ConstantTime asm.I (Pre false) pub
@@ -198,6 +205,8 @@ theorem p384_constant_time : ConstantTime asm.I (Pre true) pub
 theorem p384_alt_constant_time : ConstantTime asm.I (Pre true) pub
     (registered_program% "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt") := p384_alt_correct.2.1
 end rind.x86_64.mixAdd
+theorem rind.x86_64.sha1.nohw_constant_time : VG.ConstantTime asm.I Pre Pub
+    (registered_program% "rind::low::x86_64::sha1::sha1_block_data_order_nohw") := correct.2.1
 theorem rind.x86_64.sha256shaext.compress_blocks_constant_time : VG.ConstantTime asm.I Pre Pub
     (registered_program% "rind::low::x86_64::sha256::sha256_compress_blocks_shaext") :=
   sha256_compress_blocks_shaext_correct.2.1
@@ -216,8 +225,9 @@ run_cmd
       ``permute_constant_time, ``permute4_constant_time, ``permute8_constant_time, ``absorb8_constant_time,
       ``digests4_constant_time, ``digests8_constant_time, ``interleave_constant_time, ``deinterleave_constant_time,
       ``mixAdd.p256_constant_time, ``mixAdd.p256_alt_constant_time, ``mixAdd.p384_constant_time,
-      ``mixAdd.p384_alt_constant_time, ``sha256shaext.compress_blocks_constant_time,
-      ``sha256x8.compress_constant_time, ``compare.ct_compare_16_constant_time]
+      ``mixAdd.p384_alt_constant_time, ``sha1.nohw_constant_time,
+      ``sha256shaext.compress_blocks_constant_time, ``sha256x8.compress_constant_time,
+      ``compare.ct_compare_16_constant_time]
 
 -- An axiom pin alone cannot detect extra constructors hidden in its type.
 -- Check a binding from each of the three former tables.

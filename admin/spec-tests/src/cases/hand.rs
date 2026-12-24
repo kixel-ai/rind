@@ -541,7 +541,11 @@ fn argon2_case(
     tag: impl FnOnce(&mut Run, Vec<u8>) -> Vec<u8>,
 ) {
     let mut out = vec![UNWRITTEN; len];
-    let params = rind::argon2::Params::new(memory, passes, lanes);
+    let params = rind::argon2::Params::new(rind::argon2::Config {
+        memory_kib: memory,
+        passes,
+        lanes,
+    });
     let secret = rind::argon2::Secret::new(password);
     let derived = params.map(|params| verdict(secret.derive(params, salt, &mut out)));
     let tag = tag(run, out.clone());
@@ -588,7 +592,9 @@ fn argon2s(run: &mut Run) {
     ] {
         argon2_case(run, Vector, params, inputs, 32, |_, out| out);
     }
-    for len in [0, 3, 4, 5, 63, 64, 65, 96, 97, 128, 129] {
+    // Around RFC 9106's 4-byte floor for a derived key and rind's 16-byte one
+    // for a stored key, and where H' starts another block.
+    for len in [0, 3, 4, 5, 15, 16, 63, 64, 65, 96, 97, 128, 129] {
         argon2_case(run, Vector, [8, 1, 1], inputs, len, |_, out| out);
     }
     for salt in [0, 7, 8, 9, 130] {

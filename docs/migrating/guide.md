@@ -82,6 +82,20 @@ A `Secret` keys HMAC once, so deriving or verifying with several salts
 reuses it. `verify` refuses a stored value shorter than the HMAC output with
 `Error::WrongLength`, where ring and aws-lc-rs compare any prefix.
 
+## argon2
+
+In rind 0.7, replace `Params::new(memory_kib, passes, lanes)` with
+`Params::new(Config { memory_kib, passes, lanes })`. The constructor still validates
+the costs. With the same inputs and output length, derivation produces
+the same bytes.
+
+`Secret::derive` still accepts outputs of 4 bytes or more. `Secret::verify`
+returns `Error::WrongLength` for stored hashes shorter than 16 bytes.
+For stored hashes of 4 to 15 bytes, rehash the password after a successful
+login with the previous version or require a password reset. Use a fresh
+salt and store at least 16 bytes. Padding an existing hash cannot extend
+it because Argon2id uses the output length during derivation.
+
 ## aead
 
 | aws-lc-rs | rind |

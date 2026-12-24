@@ -235,6 +235,23 @@ class CallDescTests(unittest.TestCase):
             ("height, z.len() as u64, idx) }", "z.len() as u64, height, idx) }", "(.rcx, .imm height.bv)"),
         ])
 
+    def test_sysv_blocks(self):
+        source = (ROOT / "rind/src/low/x86_64/sha1.rs").read_text()
+        head, call = source.split("unsafe fn compress_nohw", 1)
+        self.check("unsafe fn compress_nohw" + call,
+                   lambda text: self.bindings["sha1"](head + text).definition("sha1NohwCall"), refused=[
+            ("state: &mut [u32; 5]", "state: &[u32; 5]"),
+            ("state: &mut [u32; 5]", "state: &mut [u32; 8]"),
+            ("blocks: &[u8]", "blocks: &[u32]"),
+            ("(state, blocks.as_ptr()", "(blocks.as_ptr(), state"),
+            ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len() % 64"),
+            ("_ptr(), blocks.len() / 64", "_ptr(), state.len() / 64"),
+            ("unsafe fn compress_nohw", "fn compress_nohw"),
+        ], changed=[
+            ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len()", "(.rdx, .imm (BitVec.ofNat 64 blocks.length))"),
+            ("_ptr(), blocks.len() / 64", "_ptr(), blocks.len() / 128", "(BitVec.ofNat 64 (blocks.length / 128))"),
+        ])
+
     def test_aapcs64_function(self):
         source = (ROOT / "rind/src/low/aarch64/bignum_point_select.rs").read_text()
         # The file defines P-384's select first, over the same parameters.
@@ -504,6 +521,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
             inline_calls = bindings["inline_blocks"](hol)
             copy_row_call = bindings["copy_row"](
                 (ROOT / "rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs").read_text())
+            sha1_call = bindings["sha1"]((ROOT / "rind/src/low/x86_64/sha1.rs").read_text())
 
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
@@ -512,7 +530,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 bindings["emit"](
                     out, bindings["rsa_arm"](), sha_calls, sha2_calls, rsa_calls, powers, compare_blocks,
                     {"aarch64": arm_points, "x86_64": bindings["pointwise"](hol_mod, "x86_64")},
-                    copy_row_call, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
+                    copy_row_call, sha1_call, point_select_call, bindings["aes"](), arm_mix, affine_calls, chacha_call,
                     bindings["chacha_arm"](),
                     bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                     inline_calls,
