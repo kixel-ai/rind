@@ -12,8 +12,9 @@ Decode the bytes fed to the RindIsa object checks and require the same
 Kraken AST as the proof. GNU objdump supplies instruction boundaries and
 AT&T syntax, Kraken's parser resolves operand widths and register numbers.
 
-Then link each routine with a `Grounded` proof and require Kraken's reading
-of the linked text to be the program that proof runs.
+Then link each routine with a `Grounded` proof and the functions it calls,
+and require Kraken's reading of the linked text to be the program that proof
+runs.
 -/
 
 open Cosim.X86_64 (regs xregs vregs)
@@ -425,10 +426,13 @@ private def requireParsed (rows : Array (String × _root_.Instr)) : IO Unit := d
     for (asm, ast) in chunk, actual in parsed do
       unless decide (actual = .instr ast) do throw (.userError s!"{asm} differs from {repr ast}")
 
+/-- A routine's symbol, which other routines' calls name. -/
+private def Rind.X86_64.Ground.Routine.symbol (b : Routine) : String := "rind::low::x86_64::" ++ b.path
+
 /-- The bytes `admin/prove bytes` compares with rind's build, the program first
-and then its return, with the relocations against the statics it names. -/
+and then its return, with the relocations against the names it uses. -/
 private def objectBytes (b : Routine) : IO (List Nat × List Nat × List Rind.X86_64.Reloc) := do
-  let path := "rind::low::x86_64::" ++ b.path
+  let path := b.symbol
   let some (prog, ret) := (Rind.X86_64.proven.find? (·.path == path)).map (fun p => (p.prog, p.ret)) <|>
       (Rind.X86_64.provenBlocks.lookup path).map (·, []) | throw (.userError s!"no object check of {path}")
   let some (bytes, relocs) := Rind.X86_64.layout prog 0 | throw (.userError s!"{path} has no layout")
@@ -436,72 +440,97 @@ private def objectBytes (b : Routine) : IO (List Nat × List Nat × List Rind.X8
     throw (.userError s!"the bound text of {path} is not its object's")
   return (bytes, ret, relocs)
 
+/-- What the linked text holds that Kraken's parser has to read, and how many
+of its displacements the linker chose. -/
+private structure Linked where
+  rows : Array (String × _root_.Instr) := #[]
+  branches : Nat := 0
+  operands : Nat := 0
+  calls : Nat := 0
+
+/-- Require the linked bytes at `start` to be `T.link L start`, and then the
+routine's return unless it is a block. -/
+private def checkText (lines : Array (Nat × Nat × String)) (path : String) (T : Text) (L : Linkage) (start : Nat)
+    (ret : List Nat) (seen : Linked) : IO Linked := do
+  let start := Int64.ofNat start
+  let mut k := (lines.findIdx? (·.1 == start.toBitVec.toNat)).getD lines.size
+  let mut seen := seen
+  let goesTo (asm : String) (dest : Int64) : Option String :=
+    match asm.splitOn " " |>.filter (· != "") with
+    | mnemonic :: target :: _ =>
+      if target = String.ofList (Nat.toDigits 16 dest.toBitVec.toNat) then some mnemonic else none
+    | _ => none
+  for piece in T, directive in T.link L start, i in [0:T.length] do
+    if let .label _ := piece then continue
+    let (address, size, asm) := lines.getD k (0, 0, "")
+    k := k + 1
+    let wrong := IO.userError s!"{path}: {asm} at {address} is not {repr piece}"
+    unless address = (T.pc start i).toBitVec.toNat ∧ size = piece.size do throw wrong
+    match directive with
+    | .instr (.regular .W64 .W64 (.nop _)) =>
+      unless ["nop", "xchg"].any fun nop => (asm.splitOn nop).length = 2 do throw wrong
+    | .instr (.regular .W64 .W64 (.jmp (.rel (.int64 distance)))) =>
+      unless goesTo asm (T.pc start (i + 1) + distance) = some "jmp" do throw wrong
+    | .instr (.regular .W64 .W64 (.call (.rel (.int64 distance)))) =>
+      unless goesTo asm (T.pc start (i + 1) + distance) = some "call" do throw wrong
+      seen := { seen with calls := seen.calls + 1 }
+    | .instr (.regular .W64 .W64 (.jcc code label)) =>
+      let some mnemonic := (T.find label).bind fun q => goesTo asm (T.pc start q.1) | throw wrong
+      seen := { seen with branches := seen.branches + 1
+                          rows := seen.rows.push (s!"{mnemonic} target", .regular .W64 .W64 (.jcc code "target")) }
+    | .instr ast =>
+      if let .instr j _ := piece then
+        if (target L j).isSome then seen := { seen with operands := seen.operands + 1 }
+      seen := { seen with rows := seen.rows.push (asm, ast) }
+    | _ => throw wrong
+  unless ret.isEmpty do
+    let (address, size, asm) := lines.getD k (0, 0, "")
+    unless address = (T.pc start T.length).toBitVec.toNat ∧ size = ret.length ∧ asm.endsWith "ret" do
+      throw (.userError s!"{path} ends at {address} with {asm}, not its return")
+  return seen
+
 /-- Link the bound routines' object bytes with GNU `ld`, which places the
-statics and writes the displacements, and read the result back. `Text.link` at
-the addresses the linker chose must be what Kraken reads there. -/
+statics and the routines and writes the displacements, and read the result
+back. `Text.link` at the addresses the linker chose must be what Kraken reads
+there, for a routine and for each function its `Site` holds. -/
 private def checkLinked : IO Unit := IO.FS.withTempDir fun dir => do
   let path file := (dir / file).toString
   let run cmd args := IO.Process.run { cmd, args }
   let objects ← routines.mapM fun b => return (b, ← objectBytes b)
   let mut source := ".text\n"
-  for (_, bytes, ret, relocs) in objects, n in [0:objects.length] do
-    source := source ++ s!".balign 64\nroutine{n}:\n"
+  for (b, bytes, ret, relocs) in objects do
+    source := source ++ s!".balign 64\n\"{b.symbol}\":\n"
     for b in bytes ++ ret do source := source ++ s!".byte {b}\n"
     for r in relocs do
-      source := source ++ s!".reloc routine{n} + {r.off}, {r.type}, {r.sym} + {r.addend}\n"
-  let statics := (objects.flatMap fun (_, _, _, relocs) => relocs.map (·.sym)).eraseDups
+      source := source ++ s!".reloc \"{b.symbol}\" + {r.off}, {r.type}, \"{r.sym}\" + {r.addend}\n"
+  let functions := routines.map (·.symbol)
+  let statics := (objects.flatMap fun (_, _, _, relocs) => relocs.map (·.sym)).eraseDups.filter (!functions.contains ·)
   source := source ++ ".section .rodata\n"
   for sym in statics do source := source ++ s!".balign 64\n{sym}: .zero 64\n"
   IO.FS.writeFile (path "text.s") source
   discard <| run "as" #["--64", "-o", path "text.o", path "text.s"]
-  discard <| run "ld" #["-e", "routine0", "-o", path "text", path "text.o"]
+  discard <| run "ld" #["-e", "0", "-o", path "text", path "text.o"]
   let symbols ← (← run "nm" #[path "text"]).splitOn "\n" |>.filterMapM fun line => do
     let [address, _, sym] := line.splitOn " " | return none
     return some (sym, ← disassemble.hex address)
   let address (sym : String) : IO Nat := match symbols.lookup sym with
     | some a => pure a
     | none => throw (.userError s!"the linker placed no {sym}")
-  let placed ← statics.mapM fun sym => return (sym, BitVec.ofNat 64 (← address sym))
   let lines ← disassemble #["-d", "-j", ".text", path "text"]
-  let mut rows := #[]
-  let mut operands := 0
-  let mut branches := 0
-  for (b, _, ret, _) in objects, n in [0:objects.length] do
-    let T := text b.code
-    let L : Linkage := { b.needs with addr := fun sym => (placed.lookup sym).getD 0 }
-    let start := Int64.ofNat (← address s!"routine{n}")
-    let mut k := (lines.findIdx? (·.1 == start.toBitVec.toNat)).getD lines.size
-    let goesTo (asm : String) (dest : Int64) : Option String :=
-      match asm.splitOn " " |>.filter (· != "") with
-      | mnemonic :: target :: _ =>
-        if target = String.ofList (Nat.toDigits 16 dest.toBitVec.toNat) then some mnemonic else none
-      | _ => none
-    for piece in T, directive in T.link L start, i in [0:T.length] do
-      if let .label _ := piece then continue
-      let (address, size, asm) := lines.getD k (0, 0, "")
-      k := k + 1
-      let wrong := IO.userError s!"{b.path}: {asm} at {address} is not {repr piece}"
-      unless address = (T.pc start i).toBitVec.toNat ∧ size = piece.size do throw wrong
-      match directive with
-      | .instr (.regular .W64 .W64 (.nop _)) =>
-        unless ["nop", "xchg"].any fun nop => (asm.splitOn nop).length = 2 do throw wrong
-      | .instr (.regular .W64 .W64 (.jmp (.rel (.int64 distance)))) =>
-        unless goesTo asm (T.pc start (i + 1) + distance) = some "jmp" do throw wrong
-      | .instr (.regular .W64 .W64 (.jcc code label)) =>
-        let some mnemonic := (T.find label).bind fun q => goesTo asm (T.pc start q.1) | throw wrong
-        branches := branches + 1
-        rows := rows.push (s!"{mnemonic} target", .regular .W64 .W64 (.jcc code "target"))
-      | .instr ast =>
-        if let .instr j _ := piece then if (target L j).isSome then operands := operands + 1
-        rows := rows.push (asm, ast)
-      | _ => throw wrong
-    unless ret.isEmpty do
-      let (address, size, asm) := lines.getD k (0, 0, "")
-      unless address = (T.pc start T.length).toBitVec.toNat ∧ size = ret.length ∧ asm.endsWith "ret" do
-        throw (.userError s!"{b.path} ends at {address} with {asm}, not its return")
-  requireParsed rows
+  let mut seen : Linked := {}
+  let mut functions := 0
+  for (b, _, ret, _) in objects do
+    let L : Linkage := { b.needs with addr := fun sym => ((symbols.lookup sym).map (.ofNat 64)).getD 0 }
+    seen ← checkText lines b.path (text b.code) L (← address b.symbol) ret seen
+    for (name, F) in library b.code do
+      let some (_, _, ret, _) := objects.find? (·.1.symbol == name)
+        | throw (.userError s!"{b.path} calls {name}, which is not bound")
+      if ret.isEmpty then throw (.userError s!"{b.path} calls {name}, which has no return")
+      seen ← checkText lines s!"{b.path}: {name}" F L (← address name) ret seen
+      functions := functions + 1
+  requireParsed seen.rows
   let count := (routines.map fun b => (text b.code).countP fun | .instr .. => true | _ => false).sum
-  IO.println s!"linked {routines.length} bound routines of {count} instructions: {branches} branches, {operands} RIP-relative operands"
+  IO.println s!"linked {routines.length} bound routines of {count} instructions, with the {functions} functions their sites hold: {seen.branches} branches, {seen.calls} calls, {seen.operands} RIP-relative operands"
 
 def main : IO Unit := do
   let mut included := #[]
