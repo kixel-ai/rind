@@ -76,7 +76,7 @@ The following proofs also cover the outer key encodings and dispatch.
   aarch64, armv7, both portable limb widths and ESP32-S3. On the last
   three, `Ed25519.lean` also covers public key parsing and verification.
   `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but ESP32-S3.
-  Portable also covers X25519 agreement and X-Wing ciphertext parsing.
+  Portable also covers X25519 parsing and agreement and X-Wing ciphertext parsing.
 - On x86_64 and aarch64, `RsaOaepLoad.lean` covers all five RSA-OAEP
   loaders, encryption and decryption. The operations inherit the hypotheses
   of `RsaOaepApi.lean` above. The message and ciphertext are arbitrary.

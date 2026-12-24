@@ -43,6 +43,22 @@ def x25519Peer (peer : high.agreement.PublicKey) : Option Nat :=
   | .X25519 pk => some (wordsNat pk.val)
   | _ => none
 
+/-- The key `encode_public` builds, which `PrivateKey::public_key` returns,
+caches the u-coordinate its bytes encode, as `x25519_agree` takes it. -/
+theorem encode_public_peer_spec (h : Runs) (hi : CurveIfma o) (k : mid.x25519.PrivateKey) (algorithm : high.agreement.Algorithm) :
+    high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
+      x25519Peer pk = some (cpuX25519Base o (wordsNat k.val)) ⦄ := by
+  unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
+    low.generic.zeroise.ZeroableRef.new
+  step as ⟨pk, hpk⟩
+  step as ⟨a, _⟩
+  step as ⟨sl, hsl⟩
+  subst hsl
+  have hlen : a.to_slice.len.val = 32 := by simp
+  step as ⟨s, back, _, _, _⟩
+  step as ⟨x, _⟩
+  simp [x25519Peer, hpk]
+
 theorem agree_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKey)
     (peer : high.agreement.PublicKey) :
     high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
@@ -52,7 +68,7 @@ theorem agree_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKe
         else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = cpuX25519 o (wordsNat k.val) u
       | none => r = .Err .Unsupported ⦄ := by
   unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree x25519Peer
-  rcases hp : peer.point with pk | pk | pk | pk | pk <;> simp only [hp]
+  rcases hp : peer.point with pk | pk | pk | pk <;> simp only [hp]
   · simp only [core.result.Result.Insts.CoreOpsTry.branch]
     step as ⟨r1, hr1⟩
     split_ifs at hr1 ⊢ with hz

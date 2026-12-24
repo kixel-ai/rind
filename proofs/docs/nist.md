@@ -102,7 +102,12 @@ which `Rind/X86_64/AffineProof.lean` proves. The API proofs cover
   ECDSA's `P256.sec1Outcome` states, and otherwise holds the point they name,
   on the curve, as `p256_agree` takes it, and its bytes are that point
   uncompressed; `p256_new_agree` and `p256_from_spki_agree` compose it with
-  `p256_agree` for every key `PublicKey::new` or `from_spki` returns;
+  `p256_agree` for every key `PublicKey::new` or `from_spki` returns. armv7 has
+  no such parser theorem, so there `p256_agree`, and P-384's and P-521's,
+  assume the peer's point is valid;
+- `P256.encode_public_peer_spec`, and P-384's, P-521's and X25519's: the public
+  key a private key builds caches the point its bytes encode. No theorem yet
+  carries this through the key loaders;
 - `p256_shared_secret`: the secret's bytes are those.
 
 On those two targets every P-256 API theorem, ECDSA's below included, covers pyca/verified-garbage's

@@ -62,6 +62,7 @@ theorem encode_public_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey)
     mid.p384.PublicKey.as_bytes_uncompressed
   step with public_key_spec h hvg k x y hk hq hc as ⟨pk, hrep⟩
   obtain ⟨hpx, hpy, hpk⟩ := hrep
+  step with new_public_spec h as ⟨_, _⟩
   step with as_bytes_uncompressed_spec h pk.point hpx hpy as ⟨a, ha4, hac⟩
   have hac : p384Coords a.val = (x, y) := hac.trans (Option.some.inj hpk)
   step as ⟨sl, hsl⟩
@@ -266,6 +267,27 @@ theorem p384_public_key (key : high.agreement.PrivateKey) (d : Nat) (hkey : p384
 
 namespace P384
 
+/-- The key `encode_public` builds, which `PrivateKey::public_key` returns,
+caches the point its bytes encode: the scalar times the generator, on the
+curve, as `p384_agree` takes it. -/
+theorem encode_public_peer_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (algorithm : high.agreement.Algorithm)
+    (hk0 : 0 < wordsNat k.scalar.val) (hk : wordsNat k.scalar.val < n384) :
+    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_public k algorithm ⦃ pk =>
+      p384Peer pk (p384Pow p384G (wordsNat k.scalar.val)) ⦄ := by
+  obtain ⟨x, y, hq, hc⟩ := p384_g_mult _ hk0 hk
+  unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
+    low.generic.zeroise.ZeroableRef.new mid.p384.PublicKey.as_bytes_uncompressed
+  step with public_key_spec h hvg k x y hk hq hc as ⟨pk, hrep⟩
+  have ⟨hpx, hpy, _⟩ := hrep
+  step with new_public_spec h as ⟨_, _⟩
+  step with as_bytes_uncompressed_spec h pk.point hpx hpy as ⟨a, _⟩
+  step as ⟨sl, hsl⟩
+  subst hsl
+  have hlen : a.to_slice.len.val = 97 := by simp
+  step as ⟨s, back, _, _, _⟩
+  step as ⟨x', _⟩
+  exact ⟨pk, rfl, by rw [hq]; exact hc, by rw [hq]; exact hrep⟩
+
 theorem agree_spec (h : Runs) (k : mid.p384.PrivateKey) (peer : high.agreement.PublicKey)
     (P : nist.Point) (hpeer : p384Peer peer P) :
     high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
@@ -288,7 +310,7 @@ theorem agree_other_spec (k : mid.p384.PrivateKey) (peer : high.agreement.Public
     high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
       r = .Err .Unsupported ⦄ := by
   unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree
-  rcases hp : peer.point with pk | pk | pk | pk | pk <;> simp_all
+  rcases hp : peer.point with pk | pk | pk | pk <;> simp_all
 
 end P384
 

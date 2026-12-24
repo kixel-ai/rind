@@ -2114,6 +2114,26 @@ A change here is a change to the trust base.
 #guard_msgs (whitespace := lax) in
 #print axioms x25519_agree_panic_free
 
+/-- info: rind.portable.witness.x25519ParseAgree witnesses rind.portable.x25519_parse_agree; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x25519_parse_agree using witness.x25519ParseAgree
+
+/-- info: 'rind.portable.x25519_parse_agree' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle, RustAx.zeroize] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x25519_parse_agree
+
+/-- info: rind.portable.witness.x25519ParseAgree witnesses rind.portable.x25519_parse_agree_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x25519_parse_agree_panic_free using witness.x25519ParseAgree
+
+/-- info: 'rind.portable.x25519_parse_agree_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle, RustAx.zeroize] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x25519_parse_agree_panic_free
+
 /-- info: rind.portable.witness.bytes32 witnesses rind.portable.x25519_shared_secret; outside facts: [] -/
 #guard_msgs in
 #check_witness x25519_shared_secret using witness.bytes32

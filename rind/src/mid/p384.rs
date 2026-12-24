@@ -51,6 +51,7 @@ impl PublicKey {
 
     /// The key's X9.62 uncompressed encoding.
     pub(crate) fn as_bytes_uncompressed(&self) -> [u8; Self::BYTES] {
+        let _entry = low::Entry::new_public();
         self.point.as_bytes_uncompressed()
     }
 }

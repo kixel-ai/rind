@@ -6747,9 +6747,8 @@ for file in X25519 X25519Agreement; do
     s/Armv7/Portable/g; s/armv7/portable/g' "proofs/Rind/Armv7/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 # The portable witnesses need neither a NEON check nor a dispatch choice.
-sed '/^theorem x25519ParseAgree /,/^$/d
-    s/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
-    s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
+sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
+    s/ := x25519Agree h hc$/ := x25519Agree h/; s/⟨o, h, hi, /⟨h, /; s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
     s/Armv7/Portable/g; s/armv7/portable/g' \
     proofs/Rind/Armv7/X25519Witnesses.lean >proofs/Rind/Portable/X25519Witnesses.lean
 # Portable keeps both curve families in its target translation.
