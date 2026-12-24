@@ -205,8 +205,8 @@ impl HaveAvx512ForAesGcm {
     ///
     /// The family includes mobile parts, which run 512-bit vectors on a
     /// 256-bit datapath. On both core types of a Ryzen AI 9 HX 470, from 256
-    /// bytes to 16 KB, this dispatch took 0.84-1.06x the time of the AVX-512
-    /// tier without it, and lost most on AES-128 opens of 448 bytes
+    /// bytes to 16 KB, this dispatch took 0.85-1.07x the time of the AVX-512
+    /// tier without it, and lost most on AES-128 and AES-192 opens of 448 bytes
     /// (`benchmarks/zen5-mobile-512.md`).
     pub(crate) fn is_zen5(self) -> bool {
         has(FAMILY_1AH)
