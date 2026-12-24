@@ -115,7 +115,7 @@ module ledger \
 module ledger-test \
     tools='python3 git' check
 module prove-test \
-    tools='python3 git flock' check
+    tools='python3 git flock curl' check
 module versions tools='cargo jq' check
 module license \
     tools='cargo cmp find grep jq python3' check fix

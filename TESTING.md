@@ -295,12 +295,14 @@ secret names a zeroing test, or says why it has none.
 - **Constant time** ctgrind: sealing in pieces `mid::gcm_sealer::test::pieces_match_one_shot`,
   `low::x86_64::aes_gcm::test::paths_match_128`, `low::x86_64::aes_gcm::test::paths_match_192`,
   `low::x86_64::aes_gcm::test::paths_match_256`, `low::x86_64::aes_gcm::test::counter_wraps`,
+  `low::x86_64::ghash::test::hash_blocks_matches_model`,
   `low::aarch64::aes_gcm::kernels_match_composed`, armv7 and portable keys
   `mid::portable::aes_gcm::new`; SDE: `low::x86_64::aes_gcm::test::ct_sde_aes128_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes192_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes256_gcm`,
   `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vaes_avx2`,
-  `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
+  `low::x86_64::aes_gcm::test::ct_sde_aes_gcm_vg`,
+  `low::x86_64::ghash::test::ct_sde_ghash_clmul`. [VgAesGcmCt on x86_64](proofs/Rind/X86_64/VgAesGcmCt.lean) and [aarch64](proofs/Rind/Aarch64/VgAesGcmCt.lean)
   cover preparation, seal and open. BINSEC checks both wrappers in
   `low::x86_64::aes_gcm_vg::ct_binsec_aes_gcm_prepared` and
   `low::aarch64::aes_gcm_vg::ct_binsec_aes_gcm_prepared`. QEMU runs `mid::portable::aes_gcm::ct_qemu_aes_gcm`
@@ -312,6 +314,8 @@ secret names a zeroing test, or says why it has none.
   [update](proofs/hol-light/armv7/gcm_ghash_v8.ml); BINSEC: `test::binsec::ct_binsec_aes_gcm`,
   using the [aarch64 NEON GHASH update contract](proofs/Rind/Aarch64/GhashNeonCt.lean). Lean
   also proves the traces of NEON GHASH setup, of
+  [PCLMULQDQ GHASH](proofs/Rind/X86_64/HashBlocks.lean) and
+  [its key's powers](proofs/Rind/X86_64/KeyPowers.lean), of
   [PMULL GHASH setup and update](proofs/Rind/Aarch64/GhashPmullAsm.lean), of the
   [one-pass routines for short messages](proofs/Rind/Aarch64/AesGcmShortAsm.lean) and of the VPAES calls
   listed below; qemu on

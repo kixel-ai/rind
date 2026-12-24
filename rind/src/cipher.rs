@@ -5,7 +5,7 @@ pub use crate::mid::aes_cbc::{AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv};
 pub use crate::mid::chacha20::ChaCha20;
 
 /// An AES key size, which fixes the key length a key must have.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Algorithm {
     pub(crate) key_len: usize,
 }
@@ -25,5 +25,16 @@ pub(crate) fn aes(key_len: usize) -> &'static Algorithm {
         16 => &AES_128,
         24 => &AES_192,
         _ => &AES_256,
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn algorithms_are_distinct() {
+        crate::test::assert_distinct(&[&AES_128, &AES_192, &AES_256]);
     }
 }

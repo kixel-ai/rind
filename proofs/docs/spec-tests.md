@@ -50,15 +50,15 @@ The sections named `-model`, `ct-compare-bytes` and `ct-compare-16` run rind's h
 [Hand models](hand-models.md#run-against-the-compiled-rust) lists what each
 covers, and what none does.
 
-The `clmul` section compares the executable PCLMULQDQ model
+The `clmul` section compares the executable 512-bit VPCLMULQDQ model
 with a Rust polynomial product. It covers every immediate byte on distinct
 lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
 through the binary server.
 
 The `shuffle` section tests the byte selectors. The `gcm-kernels` section
 seals with rind's `Sealer` in two updates, including a split inside a block and
-input spanning the 192-block loop, and checks AES-NI and bitsliced seal and open
-with a PCLMUL table against the result.
+input spanning the 192-block loop, and checks the short, by-8 and composed
+models' seal and open against the result, hashing with the integer table.
 
 The `argon-block` section compares scalar and SIMD compression with a Rust
 implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
