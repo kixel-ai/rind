@@ -98,10 +98,16 @@ def groupStep (h k l : Limbs) (m n : BitVec 128) : Limbs :=
 past it: the sixteen bytes in front, little-endian. -/
 def blockAt (b : List (BitVec 8)) : BitVec 128 := BitVec.ofNat 128 (poly1305.leNum (b.take 16))
 
+/-- `n` groups of 64 bytes through a step that takes the bytes at its group.
+The step is a parameter so that the kernel checks the equations below without
+unfolding the arithmetic in it. -/
+def foldGroups (f : Limbs → List (BitVec 8) → Limbs) : Nat → List (BitVec 8) → Limbs → Limbs
+  | 0, _, h => h
+  | n+1, b, h => foldGroups f n (b.drop 64) (f h b)
+
 /-- `poly1305_groups`: one lane over `n` groups of 64 bytes. -/
-def groups : Nat → List (BitVec 8) → Limbs → Limbs → Limbs → Limbs
-  | 0, _, h, _, _ => h
-  | n+1, b, h, a, k => groups n (b.drop 64) (groupStep h a k (blockAt b) (blockAt (b.drop 32))) a k
+def groups (n : Nat) (b : List (BitVec 8)) (h a k : Limbs) : Limbs :=
+  foldGroups (fun h b => groupStep h a k (blockAt b) (blockAt (b.drop 32))) n b h
 
 /-- `poly1305_tail`: the pair of blocks after the groups, if more than 32 bytes are left. -/
 def tail (t : Nat) (b : List (BitVec 8)) (h a : Limbs) : Limbs :=
@@ -195,21 +201,46 @@ theorem groupStep_spec {h k l : Limbs} (hh : h.Bounded 28) (hk : k.Bounded 27) (
   · refine (carry26_mod _).trans ?_
     rw [Limbs.plus_value, Limbs.plus_value, nv]
     refine Nat.ModEq.add_right _ ((convolution_mod h l).add ?_)
-    simpa only [sv] using convolution_mod (split26 (m.toNat + 2^128)) k
+    have h := convolution_mod (split26 (m.toNat + 2^128)) k
+    rw [sv] at h
+    exact h
 
 /-! ## A call -/
+
+theorem foldGroups_succ (f : Limbs → List (BitVec 8) → Limbs) (n : Nat) (b : List (BitVec 8)) (h : Limbs) :
+    foldGroups f (n+1) b h = foldGroups f n (b.drop 64) (f h b) := rfl
+
+theorem groups_zero (b : List (BitVec 8)) (h a k : Limbs) : groups 0 b h a k = h := rfl
+
+theorem groups_succ (n : Nat) (b : List (BitVec 8)) (h a k : Limbs) :
+    groups (n+1) b h a k =
+      groups n (b.drop 64) (groupStep h a k (blockAt b) (blockAt (b.drop 32))) a k :=
+  foldGroups_succ _ n b h
+
+theorem run_zero_of_lt {t : Nat} (ht : 32 < t) (b : List (BitVec 8)) (h a k : Limbs) :
+    run 0 t b h a k = pairStep h a (blockAt b) := by
+  unfold run
+  rw [groups_zero, Nat.mul_zero, List.drop_zero]
+  exact ite_eq_left ht
+
+theorem run_zero_of_not_lt {t : Nat} (ht : ¬ 32 < t) (b : List (BitVec 8)) (h a k : Limbs) :
+    run 0 t b h a k = h := by
+  unfold run
+  rw [groups_zero]
+  exact ite_eq_right ht
 
 theorem run_succ (n t : Nat) (b : List (BitVec 8)) (h a k : Limbs) :
     run (n+1) t b h a k =
       run n t (b.drop 64) (groupStep h a k (blockAt b) (blockAt (b.drop 32))) a k := by
-  simp only [run, groups, List.drop_drop, show 64*(n+1) = 64 + 64*n by omega]
+  unfold run
+  rw [groups_succ, List.drop_drop, show 64*(n+1) = 64 + 64*n by omega]
 
 theorem run_bound {t : Nat} {a k : Limbs} (ha : a.Bounded 27) (hk : k.Bounded 27) :
     ∀ (n : Nat) (b : List (BitVec 8)) (h : Limbs), h.Bounded 28 → (n ≠ 0 ∨ 32 < t) →
       (run n t b h a k).Bounded 27
   | 0, b, h, hh, ht => by
     have ht : 32 < t := by omega
-    simp only [run, groups, tail, ht, if_true]
+    rw [run_zero_of_lt ht]
     exact (pairStep_spec hh ha _).1
   | n+1, b, h, hh, _ => by
     rw [run_succ]
@@ -217,7 +248,8 @@ theorem run_bound {t : Nat} {a k : Limbs} (ha : a.Bounded 27) (hk : k.Bounded 27
     by_cases hn : n ≠ 0 ∨ 32 < t
     · exact run_bound ha hk n _ _ (hs.weaken (by decide)) hn
     · obtain ⟨rfl, ht⟩ : n = 0 ∧ ¬ 32 < t := by omega
-      simpa only [run, groups, tail, ht, if_false] using hs
+      rw [run_zero_of_not_lt ht]
+      exact hs
 
 /-- A whole block in the message is `block`, with its high one bit. -/
 theorem blockAt_block (msg : List (BitVec 8)) {o j : Nat} (ho : o = 16*j) (hl : o + 16 ≤ msg.length) :
@@ -245,8 +277,8 @@ theorem run_absorb (r t : Nat) (msg : List (BitVec 8)) {a₀ a₁ k₀ k₁ : Li
           (absorb r msg (2*n + if 32 < t then 1 else 0) i x y).2 [MOD poly1305.p]
   | 0, i, x, y, h₀, h₁, bh₀, bh₁, hx, hy, hl => by
     by_cases ht : 32 < t
-    · simp only [ht, if_true] at hl
-      simp only [run, groups, tail, ht, if_true, Nat.mul_zero, Nat.zero_add, List.drop_zero, absorb]
+    · rw [ite_eq_left ht] at hl
+      rw [run_zero_of_lt ht, run_zero_of_lt ht, ite_eq_left ht, Nat.mul_zero, Nat.zero_add, absorb]
       have e₀ := blockAt_block msg (o := 32*i) (j := 2*i) (by omega) (by omega)
       have e₁ := blockAt_block msg (o := 32*i + 16) (j := 2*i + 1) (by omega) (by omega)
       constructor
@@ -256,7 +288,7 @@ theorem run_absorb (r t : Nat) (msg : List (BitVec 8)) {a₀ a₁ k₀ k₁ : Li
       · refine ((pairStep_spec bh₁ ba₁ _).2.trans ?_).trans (Nat.mod_modEq _ _).symm
         rw [e₁]
         exact (hy.mul ha₁).add_right _
-    · simp only [run, groups, tail, ht, if_false, Nat.mul_zero, Nat.add_zero, absorb]
+    · rw [run_zero_of_not_lt ht, run_zero_of_not_lt ht, ite_eq_right ht, absorb]
       exact ⟨hx, hy⟩
   | n+1, i, x, y, h₀, h₁, bh₀, bh₁, hx, hy, hl => by
     have e₀ := blockAt_block msg (o := 32*i) (j := 2*i) (by omega) (by omega)
