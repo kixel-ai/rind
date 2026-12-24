@@ -3,6 +3,8 @@ public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384Keygen
 public import Rind.X86_64.P256Ecdsa
 public import Rind.P384Multiples
+import all Rind.ReuseCache
+import all Rind.ReuseCache.TypesExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
@@ -1563,33 +1565,50 @@ theorem sliced_multiply_spec (hr : Runs) (g p : mid.p384.Scalar) (Q : nist.Point
 
 /-! ## Raw verification, `VerifyingKey::raw_ecdsa_verify` -/
 
-/-- A ready cache holds the four slices of `Q`. -/
-def Caches (key : mid.p384.VerifyingKey) (Q : nist.Point) : Prop :=
-  rind.reuseCache.Owns key.slices (Slices Q)
+/-- The one invariant of the cache in a verifying key: the four slices of the
+point the key holds. -/
+@[no_expose] def Caches (key : mid.p384.VerifyingKey) : Prop :=
+  rind.reuseCache.Owns key.slices fun t =>
+    ∃ Q : nist.Point, p384Represents2 Q (pairNat6 key.point.xy.val) ∧ Slices Q t
 
-/-- The default multiples a verifying key's cache starts from. -/
+/-- The default slices a verifying key's cache starts from. -/
 theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
     mid.p384.AffineMontPoint.Insts.CoreDefaultDefault).default = ok v :=
   ⟨_, by
     simp [core.default.DefaultArray.default, mid.p384.AffineMontPoint.Insts.CoreDefaultDefault.default]
     rfl⟩
 
-/-- `ReuseCache::new` of a verifying key's multiples returns a cache that
-satisfies every invariant. -/
-theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+/-- `ReuseCache::new` gives a new key it. -/
+theorem Caches.new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     (core.default.DefaultArray 16#usize mid.p384.AffineMontPoint.Insts.CoreDefaultDefault) = ok c ∧
-    ∀ b, rind.reuseCache.Owns c b :=
+    ∀ key : mid.p384.VerifyingKey, key.slices = c → Caches key :=
   have ⟨v, hv⟩ := multiples_default
-  rind.reuseCache.new_exists _ v hv
+  have ⟨c, hc, h⟩ := rind.reuseCache.new_exists _ v hv
+  ⟨c, hc, by rintro _ rfl; exact h _⟩
 
-/-- A clone of a verifying key owns its cache as the key does. -/
-theorem vk_clone_spec (key : mid.p384.VerifyingKey) (Q : nist.Point) (hc : Caches key Q) :
+/-- A verification finds no slices, or the four of the key's point. -/
+theorem Caches.get_or_build {key : mid.p384.VerifyingKey} (h : Caches key) (hr : Runs) {Q : nist.Point}
+    (hQ : p384OnCurve Q) (hQo : P384OrderOf Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val)) :
+    low.generic.reuse_cache.ReuseCache.get_or_build
+      (core.default.DefaultArray 16#usize mid.p384.AffineMontPoint.Insts.CoreDefaultDefault)
+      mid.p384.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
+      key.slices key ⦃ r => r = none ∨ ∃ t, r = some t ∧ Slices Q t ⦄ := by
+  refine WP.spec_mono (rind.reuseCache.get_or_build_spec
+    mid.p384.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
+    key.slices key _ h
+    (WP.spec_mono (build_slices_spec hr key.point Q hQ hQo hpt) fun _ ht => ⟨Q, hpt, ht⟩)) ?_
+  rintro r (rfl | ⟨t, rfl, Q', hpt', ht⟩)
+  · exact .inl rfl
+  · exact .inr ⟨t, rfl, hpt'.2.2.symm.trans hpt.2.2 ▸ ht⟩
+
+/-- A clone of a verifying key has the same point, and the invariant of it. -/
+theorem vk_clone_spec (key : mid.p384.VerifyingKey) (hc : Caches key) :
     mid.p384.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
-      key'.point = key.point ∧ Caches key' Q ⦄ := by
+      key'.point = key.point ∧ Caches key' ⦄ := by
   obtain ⟨v, hv⟩ := multiples_default
   unfold mid.p384.VerifyingKey.Insts.CoreCloneClone.clone
   simp only [mid.p384.AffineMontPoint.Insts.CoreCloneClone.clone, bind_ok]
-  step with rind.reuseCache.clone_spec _ v hv key.slices _ hc as ⟨rc, hrc⟩
+  step with rind.reuseCache.clone_spec _ _ v hv key.slices _ hc as ⟨rc, hrc⟩
   exact hrc
 
 -- BEGIN vg
@@ -1653,7 +1672,7 @@ END aarch64 -/
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's: VG's or rind's, which agree. -/
 theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingKey) (Q : nist.Point)
-    (hc : Caches key Q) (hQ : p384OnCurve Q) (hQo : P384OrderOf Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
+    (hc : Caches key) (hQ : p384OnCurve Q) (hQo : P384OrderOf Q) (hpt : p384Represents2 Q (pairNat6 key.point.xy.val))
     (r s e : mid.p384.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n384) (hs0 : 0 < scNat s)
     (hs : scNat s < n384) (he : scNat e < n384) :
     mid.p384.VerifyingKey.raw_ecdsa_verify key r s e ⦃ res =>
@@ -1661,10 +1680,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
         (¬ ecdsaP384Verifies Q (scNat e) (scNat r) (scNat s) ∧
           res = core.result.Result.Err error.Error.BadSignature) ⦄ := by
   unfold mid.p384.VerifyingKey.raw_ecdsa_verify
-  have hbuild := build_slices_spec _hr key.point Q hQ hQo hpt
-  step with rind.reuseCache.get_or_build_spec
-    mid.p384.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
-    key.slices key _ hc hbuild as ⟨slices, hslices⟩
+  step with hc.get_or_build _hr hQ hQo hpt as ⟨slices, hslices⟩
 -- BEGIN vg
   -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨-, t, ht⟩ := hvg
@@ -1767,7 +1783,7 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : nist.Point) (key : mid.p384.VerifyingKey) : Prop :=
-  p384OnCurve Q ∧ Q ≠ none ∧ p384Represents2 Q (pairNat6 key.point.xy.val) ∧ Caches key Q
+  p384OnCurve Q ∧ Q ≠ none ∧ p384Represents2 Q (pairNat6 key.point.xy.val) ∧ Caches key
 
 theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p384.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
@@ -1787,10 +1803,10 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
       · by_cases hon : p384OnCurve (some (p384Coords bytes.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          obtain ⟨c, hcv, hco⟩ := multiples_cache_new
+          obtain ⟨c, hcv, hco⟩ := Caches.new
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
-          exact ⟨_, rfl, hon, by simp, hpk, hco _⟩
+          exact ⟨_, rfl, hon, by simp, hpk, hco _ rfl⟩
         · subst hr; simp
       · subst hr; simp
     · subst hr; simp

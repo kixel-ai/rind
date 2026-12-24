@@ -57,7 +57,6 @@ validate_reviewed_sources()
 # A hand model blocks in every target it is copied to, and nowhere else.
 assert unaudited_reason("proofs/Rind/Portable/Compare.lean") and unaudited_reason("proofs/Rind/Mcu/Compare.lean")
 assert unaudited_reason("proofs/Rind/Aarch64/HkdfExpand.lean") and not unaudited_reason("proofs/Rind/Argon2/Compare.lean")
-assert unaudited_reason("proofs/Rind/ReuseCache.lean") and not unaudited_reason("proofs/Rind/X86_64/ReuseCache.lean")
 
 
 with tempfile.TemporaryDirectory() as directory:

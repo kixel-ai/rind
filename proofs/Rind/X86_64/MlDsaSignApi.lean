@@ -170,8 +170,9 @@ def Signs {X : Type} {n m s : Usize}
   bv kp.pair.secret_key.val = skS ∧ ∃ ex, kp.pair.expanded = some ex ∧ Holds p b skS ex
 
 theorem Expanded.signs {X : Type} {n m s : Usize}
+    {P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)}
     {kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)} {p : Params}
-    {b : Bounds} {ξ pkS skS : List Byte} (h : Expanded kp ξ pkS skS (Holds p b skS)) : Signs kp p b skS :=
+    {b : Bounds} {ξ pkS skS : List Byte} (h : Expanded P kp ξ pkS skS (Holds p b skS)) : Signs kp p b skS :=
   ⟨h.2.1, h.2.2.2.2.2⟩
 
 /-- ML-DSA-87's `KeyPair::sign`, of a key pair that holds private key `sk`
