@@ -245,31 +245,10 @@ impl<C: Pieces + Named> Expanded<C> {
 
 pub struct Nonce([u8; NONCE_LEN]);
 
-impl Nonce {
     pub fn assume_unique_for_key(nonce: [u8; NONCE_LEN]) -> Self {
         Self(nonce)
     }
 
-    /// The nonce for sequence number `seq`: `iv` with `seq`, big-endian,
-    /// XORed into its last eight bytes, as TLS 1.3 (RFC 8446 section 5.3),
-    /// QUIC (RFC 9001 section 5.3), and HPKE (RFC 9180 section 5.2) build it.
-    ///
-    /// The caller promises that `seq` is used once under `iv` and the key:
-    /// the counter never repeats, wraps, or starts over while the key lives.
-    pub fn from_sequence(iv: &[u8; NONCE_LEN], seq: u64) -> Self {
-        let mut nonce = *iv;
-        for (n, s) in nonce[NONCE_LEN - 8..].iter_mut().zip(seq.to_be_bytes()) {
-            *n ^= s;
-        }
-        Self(nonce)
-    }
-
-    /// The nonce's bytes, which opening takes: those of
-    /// [`Self::from_sequence`], where the opener counts messages too.
-    pub fn as_bytes(&self) -> &[u8; NONCE_LEN] {
-        &self.0
-    }
-}
 pub struct Tag([u8; TAG_LEN]);
 
 impl AsRef<[u8]> for Tag {
@@ -506,12 +485,25 @@ pub(crate) struct ChaCha20Poly1305Sealer<'a> {
 }
 
 impl<'a> ChaCha20Poly1305Sealer<'a> {
-    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
-    pub(crate) fn new(key: &'a ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
-        Self {
+    /// Starts sealing a message under `key` and `nonce`, after hashing
+    /// `aad`'s pieces joined.
+    ///
+    /// Fails with [`Error::WrongLength`] if the AAD's length overflows a
+    /// `u64`.
+    pub(crate) fn new(
+        key: &'a ChaCha20Poly1305,
+        nonce: &[u8; 12],
+        aad: &[&[u8]],
+    ) -> Result<Self, Error> {
+        let state = match aad {
+            [] => State::new(key, nonce, &[]),
+            [piece] => State::new(key, nonce, piece),
+            _ => State::new_pieces(key, nonce, aad)?,
+        };
+        Ok(Self {
             key: ZeroableBorrow::new(key),
-            state: State::new(key, nonce, aad),
-        }
+            state,
+        })
     }
 
     /// Encrypts the next piece of the message in place.
@@ -571,8 +563,8 @@ are each a key beside the translated `State`, whose steps take the key as an
 argument. Drops are ignored.
 
 The `Sealer` theorems also take AAD in one piece, `aead.one`. Each cipher's
-start on two or more pieces is opaque, and AES-GCM's start on none uses the
-same empty slice as Rust.
+start on two or more pieces is opaque, and its start on none uses the same
+empty slice as Rust.
 
 Each `seal_in_place_append_tag` takes `InOut`'s `AsMut<[u8]>` and `Extend<&u8>`
 impls as arguments, Aeneas's structures for those traits, as the translation
@@ -845,7 +837,7 @@ inductive aead.Sealer where
   | ChaCha20Poly1305 (key : mid.chacha20poly1305.ChaCha20Poly1305) (state : mid.chacha20poly1305.State)
 
 /-- `GcmSealer::new` of AAD in two or more pieces: unproven. -/
-opaque aead.Sealer.new_pieces : mid.aes_gcm.AesGcm → aead.Nonce → Slice (Slice U8) →
+opaque aead.Sealer.new_gcm_pieces : mid.aes_gcm.AesGcm → aead.Nonce → Slice (Slice U8) →
   Result (core.result.Result aead.Sealer error.Error)
 
 /-- `ChaCha20Poly1305Sealer::new` of AAD in two or more pieces: unproven. -/
@@ -863,7 +855,7 @@ def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice (Slice U8
       match r with
       | .Err e => ok (.Err e)
       | .Ok st => ok (.Ok (.AesGcm g st))
-    | none => aead.Sealer.new_pieces g nonce aad
+    | none => aead.Sealer.new_gcm_pieces g nonce aad
   | .ChaCha20Poly1305 g =>
     match aead.single aad with
     | some piece =>

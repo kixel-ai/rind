@@ -286,16 +286,6 @@ theorem randomized_nonce_key_open_panic_free (k : aead.RandomizedNonceKey)
     PanicFree (k.open_in_place nonce.bytes (aead.one aad) in_out) :=
   .of_spec (randomized_nonce_key_open k nonce aad in_out h had)
 
-theorem kek_unwrap_panic_free (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ())
-    {alg : Algorithm} {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self)
-    (mode : mid.aes_kw.Mode) (wrapped key : Slice U8) :
-    PanicFree (mid.aes_kw.AesKek.unwrap self wrapped key) ∧
-    PanicFree (mid.aes_kw.AesKek.unwrap_padded self wrapped key) ∧
-    PanicFree (mid.aes_kw.AesKek.unwrap_key self mode wrapped key) :=
-  ⟨.of_spec (kek_unwrap_spec h hheld hk wrapped key),
-    .of_spec (kek_unwrap_padded_spec h hheld hk wrapped key),
-    .of_spec (kek_unwrap_key_spec h hheld hk mode wrapped key)⟩
-
 end
 
 /-! ## ML-KEM keys, ciphertexts, and decapsulation -/

@@ -38,9 +38,10 @@ def aead (algorithm : aead.Algorithm) (key aad message sealed : Slice U8)
   match key with
   | .Err e => ok s!"0 {errorWord e}"
   | .Ok key =>
-    let nonce := aead.Nonce.assume_unique_for_key nonce
-    let (tag, body) ← aead.Key.seal_in_place_separate_tag key nonce aad message
-    let (appended, whole) ← aead.Key.seal_in_place_append_tag VecAsMut VecExtend key nonce aad
+    let unique := aead.Nonce.assume_unique_for_key nonce
+    let aad := aead.one aad
+    let (tag, body) ← aead.Key.seal_in_place_separate_tag key unique aad message
+    let (appended, whole) ← aead.Key.seal_in_place_append_tag VecAsMut VecExtend key unique aad
       (coreModel.asVec message)
     let inPlace ← aead.Key.open_in_place key nonce aad sealed
     let body' := sealed.val.take (sealed.length - 16)
@@ -62,11 +63,12 @@ def gcm (algorithm : cipher.Algorithm) (length : aead.gcm.TagLength)
   match key with
   | .Err e => ok s!"0 {errorWord e}"
   | .Ok key =>
+    let aad := aead.one aad
     let (sealedTag, body) ← aead.gcm.Key.seal_in_place_separate_tag key ⟨iv⟩ aad message
     let (appended, whole) ← aead.gcm.Key.seal_in_place_append_tag VecAsMut VecExtend key ⟨iv⟩ aad
       (coreModel.asVec message)
-    let inPlace ← aead.gcm.Key.open_in_place key ⟨iv⟩ aad sealed
-    let apart ← aead.gcm.Key.open_in_place_separate_tag key ⟨iv⟩ aad tag message
+    let inPlace ← aead.gcm.Key.open_in_place key iv aad sealed
+    let apart ← aead.gcm.Key.open_in_place_separate_tag key iv aad tag message
     ok (String.intercalate " " [outcome (fun t => hexOf (aead.gcm.Tag.as_ref t)) sealedTag, hexOf body,
       verdict appended, hexOf whole.deref, opened inPlace, opened apart])
 
@@ -74,7 +76,7 @@ def gcm (algorithm : cipher.Algorithm) (length : aead.gcm.TagLength)
 def xchacha (key : Std.Array U8 32#usize) (nonce : Std.Array U8 24#usize) (aad sealed : Slice U8) :
     Result String := do
   let key ← aead.RandomizedNonceKey.new key
-  let result ← aead.RandomizedNonceKey.open_in_place key (aead.RandomNonce.from nonce) aad sealed
+  let result ← aead.RandomizedNonceKey.open_in_place key nonce (aead.one aad) sealed
   ok (opened result)
 
 section

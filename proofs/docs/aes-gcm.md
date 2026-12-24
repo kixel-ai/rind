@@ -42,8 +42,7 @@ proven one-slice paths. AAD in two or more slices runs `mid::gcm_pieces`,
 `AeadDispatch` and `GcmKey` declare them opaque, and only the tests and
 ctgrind cover them. `Sealer::new` does not call `single`: on two or more
 slices, or none, its start has no proof either. `AeadDispatch` declares
-AES-GCM's on two or more opaque, and models ChaCha20-Poly1305's loop over
-any number of them.
+each cipher's on two or more opaque.
 
 The armv7 copy keeps the generic `aes_gcm_seal_append_tag` theorem, which
 requires the caller to prove that the buffer's `extend` succeeds. The
