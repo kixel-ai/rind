@@ -39,6 +39,14 @@ SHA-3 `RunsSha3`, and `public_key`'s check for VG's encapsulation
 
 namespace rind.x86_64
 
+/-- `DecapsulationKey::new`, which Aeneas names after its type arguments. -/
+abbrev high.kem.DecapsulationKey.new :=
+  @high.kem.DecapsulationKeyADecapKeyEncapKeyCiphertextSharedSecretClause0_Clause1_Seed.new
+
+/-- `DecapsulationKey::to_bytes`, named likewise. -/
+abbrev high.kem.DecapsulationKey.to_bytes :=
+  @high.kem.DecapsulationKeyADecapKeyEncapKeyCiphertextSharedSecretClause0_Clause1_Seed.to_bytes
+
 namespace MlKemApi
 
 open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemSample MlKemKeygen MlKemKem MlKemDecapKey
@@ -138,7 +146,7 @@ theorem isArray {T : Type} (L : Usize) (c : core.marker.Copy T) (d : core.fmt.De
   as_mut := rfl
   filled _ := rfl
   clone := mid.mlkem.array_clone L c d hc
-  from_slice s h := by rw [mid.mlkem.array_from_slice, dif_pos h]; rfl
+  from_slice s h := by rw [mid.mlkem.array_from_slice, dite_eq_left h]; rfl
 
 private theorem clone_bytes (a : Std.Array U8 384#usize) :
     (Array.Insts.CoreMarkerCopy 384#usize core.marker.CopyU8).cloneInst.clone a = ok a :=
@@ -181,16 +189,11 @@ theorem inst_shared_secret_as_ref (ps : ParameterSet) (s : mid.mlkem.SharedSecre
     (inst ps).coreconvertAsRefSelf_SharedSecretArrayU832Inst.as_ref s = ok s := rfl
 theorem inst_encapsulation_key_bytes (ps : ParameterSet) (ek : EncapKey ps (Marker ps)) :
     (inst ps).encapsulation_key_bytes () ek = Array.Insts.CoreConvertAsRefSlice.as_ref ek.bytes := by
-  show (params ps).FixedArraySelf_EncapKeyBytesU8Inst.coreconvertAsRefSelfSliceInst.as_ref ek.bytes = _
-  rw [(params_set ps).ek.as_ref]
-
-/-- `DecapsulationKey::new`, which Aeneas names after its type arguments. -/
-abbrev high.kem.DecapsulationKey.new :=
-  @high.kem.DecapsulationKeyADecapKeyEncapKeyCiphertextSharedSecretClause0_Clause1_Seed.new
-
-/-- `DecapsulationKey::to_bytes`, named likewise. -/
-abbrev high.kem.DecapsulationKey.to_bytes :=
-  @high.kem.DecapsulationKeyADecapKeyEncapKeyCiphertextSharedSecretClause0_Clause1_Seed.to_bytes
+  show high.kem.AlgorithmPDecapKeyEncapKeyCiphertextSharedSecretArrayU864.Blanket.encapsulation_key_bytes
+    (operations ps) () ek = _
+  unfold high.kem.AlgorithmPDecapKeyEncapKeyCiphertextSharedSecretArrayU864.Blanket.encapsulation_key_bytes
+    mid.mlkem.EncapKey.as_bytes
+  rw [bind_ok, (params_set ps).ek.as_ref]
 
 /-! ## pyca/verified-garbage -/
 
@@ -527,7 +530,8 @@ theorem to_seed_spec (h : Runs) (held : low.entry.Entry.assert_secret_held = ok 
   · simp_all
   · rename_i hne
     step with new_secret_spec h
-    rw [held, bind_ok, inst_seed, mid.mlkem.array_clone _ _ _ fun _ => rfl, bind_ok]
+    rw [held, bind_ok, show core.array.CloneArray.clone core.clone.CloneU8 sk.seed.bytes = ok sk.seed.bytes from
+      mid.mlkem.array_clone _ core.marker.CopyU8 core.fmt.DebugU8 (fun _ => rfl) _, bind_ok]
     exact (WP.spec_ok _).2 rfl
 
 /-! ## Decapsulation -/
@@ -702,6 +706,7 @@ theorem encapsulation_key_new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3)
     by_cases hl : bytes.length = 384 * k ps + 32
     · have hl' : bytes.length = (ekU ps).val := by rw [hl, ekU_val]
       simp -proj only [hl', ekU_val, ↓reduceDIte, bind_ok]
+      run_try
       set ek := Std.Array.make (ekU ps) bytes.val hl'
       unfold mid.mlkem.EncapKey.from_bytes
       step with new_public_spec h
@@ -730,6 +735,7 @@ theorem encapsulation_key_new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3)
     rw [params_ek, mid.mlkem.array_from_slice]
     have hl' : bytes.length = (ekU ps).val := by rw [hl, ekU_val]
     simp -proj only [hl', ekU_val, ↓reduceDIte, bind_ok]
+    run_try
     set ek := Std.Array.make (ekU ps) bytes.val hl'
     unfold mid.mlkem.EncapKey.from_bytes
     step with new_public_spec h
