@@ -238,27 +238,6 @@ def pops (regs : List Reg64) (pad : Bool := true) : List Op := (if pad then [.fr
 /-- `%rsi` and `%rdx` as the `size` and alignment of the block to free. -/
 def layout (size al : Nat) : List Op := [.imm .rsi (.ofNat 32 size), .imm .rdx (.ofNat 32 al)]
 
-/-- A wipe that LLVM inlined, where `code` readies its operands and complements
-the feature word. Its labels are `k` for the call of `detect_once`, which
-`detects k` has, then the way back, the SSE2 wipe and the end. -/
-def begins (k : Nat) (code : List Op) (far : Bool := false) : List Op :=
-  [.load features, .test, .je (if far then .far k else .here k), .label (k + 1)] ++ code ++ [.mask 0x1003d0, .jne (.here (k + 2))]
-def ends (k : Nat) : List Op := [.call avx2, .jmp (.here (k + 3)), .label (k + 2), .call sse2, .label (k + 3)]
-def detects (k : Nat) (far : Bool := false) : List Op :=
-  [.label k, .call detect, .jmp (if far then .far (k + 1) else .here (k + 1))]
-
-/-- The same wipe as the last thing a function does, past the pops. -/
-def tails (k : Nat) (pops : List Op) : List Op :=
-  pops ++ [.jmp (.sym avx2), .label (k + 2)] ++ pops ++ [.jmp (.sym sse2)]
-
-/-- A landing pad that frees a block of `size` bytes at `%r` and resumes unwinding. No path here reaches one. -/
-def unwinds (keep r : Reg64) (size al : Nat) : List Op :=
-  [.mov keep .rax] ++ layout size al ++ [.mov .rdi r, .callGot dealloc, .mov .rdi keep, .call "_Unwind_Resume"]
-
-/-- The operands of a wipe of the `n` bytes `off` past `%r`. -/
-def operands (r : Reg64) (off n : Nat) : List Op :=
-  if off = 0 then [.not, .imm .rsi (.ofNat 32 n), .mov .rdi r] else [.lea .rdi r off, .not, .imm .rsi (.ofNat 32 n)]
-
 /-- Goes to `out` if the quadword `off` past `%rbx`, which it loads, is zero. -/
 def loads (r : Reg64) (off : Nat) (out : Op) : List Op := [.get r .rbx off, .testq r, out]
 
@@ -268,38 +247,6 @@ def boxedBytes (entry ty : String) : Fun where
   name := "drop_" ++ entry
   body := [.push .rbx, .mov .rbx .rdi, .callGot (dropOf ty 0).name] ++ loads .rdi 0 (.je (.here 0)) ++
     loads .rsi 8 (.je (.here 0)) ++ [.imm .rdx 1, .pop .rbx, .jmpGot dealloc, .label 0, .pop .rbx, .ret]
-
-/-- Its own drop, which wipes and frees the bytes, then wipes the pointer and length. -/
-def bytesDrop (ty : String) : Fun where
-  name := (dropOf ty 0).name
-  body := [.push .r15, .push .r14, .push .rbx, .mov .rbx .rdi, .get .r15 .rdi 0, .get .r14 .rdi 8, .clear .rdi 0,
-      .testq .r15, .je (.here 8)] ++
-    begins 0 [.not, .mov .rdi .r15, .mov .rsi .r14] ++
-    [.call avx2, .testq .r14, .jne (.here 3), .jmp (.here 8), .label 2, .call sse2, .testq .r14, .je (.here 8), .label 3,
-     .imm .rdx 1, .mov .rdi .r15, .mov .rsi .r14, .callGot dealloc, .label 8] ++
-    begins 4 (operands .rbx 0 16) ++ tails 4 (pops [.rbx, .r14, .r15] (pad := false)) ++ detects 4 ++ detects 0 ++
-    [.mov .rbx .rax, .testq .r14, .je (.here 9), .imm .rdx 1, .mov .rdi .r15, .mov .rsi .r14, .callGot dealloc, .label 9,
-     .mov .rdi .rbx, .call "_Unwind_Resume"]
-
-/-- The drop of a type of `size` bytes that starts with an AEAD key: it
-releases the key's GHASH table if its first byte says the key is AES-GCM, and wipes. -/
-def cipher (ty : String) (size : BitVec 32) : Fun where
-  name := (dropOf ty 0).name
-  body := [.push .rbx, .cmp .rdi 0 0, .je (.here 4), .load features, .test, .je (.here 0), .label 1, .not, .imm .rsi size,
-    .mask 0x1003d0, .jne (.here 2), .label 3, .pop .rbx, .jmp (.sym avx2),
-    .label 4, .lea .rax .rdi 64, .mov .rbx .rdi, .mov .rdi .rax, .call "<rind::low::x86_64::ghash::GhashTable>::release",
-    .mov .rdi .rbx, .load features, .test, .jne (.here 1),
-    .label 0, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .not, .imm .rsi size, .mask 0x1003d0, .je (.here 3),
-    .label 2, .pop .rbx, .jmp (.sym sse2)]
-
-/-- Wipes and frees a GHASH table's block of powers, if it is of the kind that has one. -/
-def release : Fun where
-  name := "<rind::low::x86_64::ghash::GhashTable>::release"
-  body := [.push .r14, .push .rbx, .push .rax, .cmp .rdi 384 5, .jne (.here 4), .cmp .rdi 320 0, .je (.here 4),
-      .get .rbx .rdi 328, .clear .rdi 328, .testq .rbx, .je (.here 4)] ++
-    begins 0 (operands .rbx 0 1088) ++ [.call avx2, .jmp (.here 3), .label 4] ++ pops [.rbx, .r14] ++ [.ret,
-      .label 2, .call sse2, .label 3] ++ layout 1088 64 ++ [.mov .rdi .rbx] ++ pops [.rbx, .r14] ++ [.jmpGot dealloc] ++
-    detects 0 ++ unwinds .r14 .rbx 1088 64
 
 /-- An HPKE context's glue: its own drop, its key's and its exporter's two. -/
 def hpke (entry ty : String) : Fun where
@@ -321,16 +268,6 @@ def freeExpansion (set : String) (off : Nat) : Fun where
   name := expansion set
   body := [.push .rbx, .mov .rbx .rdi, .get .rdi .rdi off, .testq .rdi, .je (.here 0)] ++ loads .rsi (off + 8) (.je (.here 0)) ++
     [.shl .rsi, .imm .rdx 32, .callGot dealloc, .label 0, .clear .rbx off, .clear32 .rbx (off + 16), .pop .rbx, .ret]
-
-def freePolys : Fun where
-  name := polysFree
-  body := [.push .r15, .push .r14, .push .r12, .push .rbx, .push .rax, .get .rbx .rdi 0, .get .r12 .rdi 8, .clear .rdi 0,
-      .testq .rbx, .je (.here 4), .mov .r14 .r12, .shl .r14] ++
-    begins 0 [.not, .mov .rdi .rbx, .mov .rsi .r14] ++ [.call avx2, .testq .r12, .je (.here 4), .label 3, .imm .rdx 32,
-      .mov .rdi .rbx, .mov .rsi .r14] ++ pops [.rbx, .r12, .r14, .r15] ++ [.jmpGot dealloc, .label 2, .call sse2, .testq .r12,
-      .jne (.here 3), .label 4] ++ pops [.rbx, .r12, .r14, .r15] ++ [.ret] ++ detects 0 ++
-    [.mov .r15 .rax, .testq .r12, .je (.here 5), .imm .rdx 32, .mov .rdi .rbx, .mov .rsi .r14, .callGot dealloc, .label 5,
-     .mov .rdi .r15, .call "_Unwind_Resume"]
 
 /-- An ML-DSA key pair's drop of itself at `%rbx`, `pub` and `priv` bytes, but for the block of its public matrix. -/
 def mlDsaDrop (set : String) (pub priv : Nat) (out : Nat := 0) : List Op :=
@@ -395,115 +332,189 @@ def Kem.encaps (k : Kem) (set : String) (ek : Nat) : Fun where
       .je (.here 0)] ++ k.clear .r14 .r15 ++ [.label 0] ++ wipeAt .rbx ek ++
     k.last (ek - 16) 1 (pops [.rbx, .r14, .r15] (pad := false))
 
-def decodedOf (ty : String) : String := "<" ++ ty ++ ">::free_decoded"
-def algorithm (ty : String) : String := decodedOf (ty ++ " as rind::high::kem::Algorithm")
 def mlKem (set : String) : String := "rind::mid::mlkem::MlKem" ++ set
-def encapKey : String := decodedOf "rind::mid::mlkem::EncapKey<rind::mid::mlkem::MlKem768>"
 def xwing : String := "rind::high::kem::XWing"
-def glue (ty : String) : String := "core::ptr::drop_glue::<" ++ ty ++ ">"
-
-/-- `free_decoded`, which wipes and frees the block at `off`, if there is one, and forgets it. -/
-def Kem.freeDecoded (k : Kem) (name : String) (off : Nat) : Fun where
-  name := name
-  body := [.push .r14, .push .rbx, .push .rax, .get .rbx .rdi off, .clear .rdi off, .testq .rbx, .je (.here 8)] ++
-    begins 0 (operands .rbx k.first.1 k.first.2) ++ [.call avx2, .jmp (.here 3), .label 8] ++ pops [.rbx, .r14] ++ [.ret,
-      .label 2, .call sse2, .label 3] ++
-    begins 4 (operands .rbx k.second.1 k.second.2) ++ ends 4 ++ layout k.size 32 ++ [.mov .rdi .rbx] ++ pops [.rbx, .r14] ++
-    [.jmpGot dealloc] ++ detects 0 ++ detects 4 ++ unwinds .r14 .rbx k.size 32
-
-/-- The drop of an ML-KEM decapsulation key of `size` bytes, whose decoded polynomials are at its end. -/
-def Kem.decapDrop (k : Kem) (set : String) (size : Nat) : Fun where
-  name := (dropOf ("rind::mid::mlkem::DecapKey<" ++ mlKem set ++ ">") 0).name
-  body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .get .r14 .rdi (size - 16), .clear .rdi (size - 16), .testq .r14,
-      .je (.here 12)] ++
-    begins 0 (operands .r14 k.first.1 k.first.2) (far := true) ++ ends 0 ++
-    begins 4 (operands .r14 k.second.1 k.second.2) ++ ends 4 ++ layout k.size 32 ++ [.mov .rdi .r14, .callGot dealloc, .label 12] ++
-    begins 8 (operands .rbx 0 size ++ [.free]) ++ tails 8 (pops [.rbx, .r14] (pad := false)) ++ detects 8 ++ detects 0 (far := true) ++ detects 4 ++
-    unwinds .rbx .r14 k.size 32
-
-/-- Wipes the `n` bytes the operands say, then frees what is left at `off` past
-`%rbx`, which is nothing, and returns. It is labelled from `k`. -/
-def Kem.lastly (k : Kem) (l : Nat) (code : List Op) (off : Nat) : List Op :=
-  begins l code ++ [.call avx2] ++ loads .rdi off (.je (.here (l + 4))) ++ [.label (l + 3)] ++ layout k.size 32 ++
-    pops [.rbx, .r14] ++ [.jmpGot dealloc, .label (l + 2), .call sse2] ++ loads .rdi off (.jne (.here (l + 3))) ++
-    [.label (l + 4)] ++ pops [.rbx, .r14] ++ [.ret]
-
-/-- A decapsulation key's glue where its box's `free` calls it. `ty` is the
-key's own drop, of what is `seed` bytes in, and `off` its encapsulation key's place, of `ek` bytes. -/
-def Kem.glue (k : Kem) (ty : String) (seed off ek : Nat) (own : List Op) (code : List Op) (cleanup : List Op) : Fun where
-  name := X86_64.glue ("rind::high::kem::DecapsulationKey<" ++ ty ++ ">")
-  body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi] ++ begins 0 (operands .rbx 0 seed) (far := true) ++ ends 0 ++
-    [.lea .rdi .rbx seed] ++ own ++ k.lastly 4 code (off + ek - 16) ++ detects 0 (far := true) ++ detects 4 ++ cleanup ++
-    [.label 10, .add .rbx off, .mov .rdi .rbx, .call (X86_64.glue ("rind::high::kem::EncapsulationKey<" ++ ty ++ ">")),
-     .jmp (.here 11), .callGot "_RNvNtC4core9panicking16panic_in_cleanup", .mov .r14 .rax] ++
-    loads .rdi (off + ek - 16) (.jne (.here 12)) ++ [.label 11, .mov .rdi .r14, .call "_Unwind_Resume", .label 12] ++
-    layout k.size 32 ++ [.callGot dealloc, .mov .rdi .r14, .call "_Unwind_Resume"]
-
-def Kem.mlKemGlue (k : Kem) (set : String) (off ek : Nat) : Fun :=
-  k.glue (mlKem set) 72 off ek
-    ([.call (dropOf ("rind::mid::mlkem::DecapKey<" ++ mlKem set ++ ">") 0).name] ++ k.again (off - 16) 9 ++
-      [.lea .r14 .rbx off, .mov .rdi .r14, .call (algorithm (mlKem set))])
-    (operands .r14 0 ek)
-    ([.mov .r14 .rax, .lea .rdi .rbx 72, .call (X86_64.glue ("rind::mid::mlkem::DecapKey<" ++ mlKem set ++ ">")), .jmp (.here 10),
-      .mov .r14 .rax] ++ loads .rdi (off - 16) (.je (.here 10)) ++ layout k.size 32 ++ [.callGot dealloc])
-
-/-- A key table's `free` of a box of an encapsulation key of `ek` bytes. -/
-def Kem.boxEncaps (k : Kem) (set : String) (ek : Nat) (free : List Op) : Fun where
-  name := "box_encapsulation_key_" ++ set
-  body := [.push .r14, .push .rbx, .push .rax, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 4)] ++ free ++
-    begins 0 (operands .rbx 0 ek) ++ [.call avx2] ++ loads .rdi (ek - 16) (.jne (.here 3)) ++ [.jmp (.here 5), .label 4] ++
-    pops [.rbx, .r14] ++ [.ret, .label 2, .call sse2] ++ loads .rdi (ek - 16) (.je (.here 5)) ++ [.label 3] ++ layout k.size 32 ++
-    [.callGot dealloc, .label 5] ++ layout ek 8 ++ [.mov .rdi .rbx] ++ pops [.rbx, .r14] ++ [.jmpGot dealloc] ++ detects 0 ++
-    [.mov .r14 .rax] ++ k.again (ek - 16) 6 ++ layout ek 8 ++ [.mov .rdi .rbx, .callGot dealloc, .mov .rdi .r14, .call "_Unwind_Resume"]
-
-/-- And of a decapsulation key, which calls the key's own glue. -/
-def boxDecaps (set ty : String) (size : Nat) : Fun where
-  name := "box_decapsulation_key_" ++ set
-  body := [.push .r14, .push .rbx, .push .rax, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 0), .mov .rdi .rbx,
-      .call (X86_64.glue ("rind::high::kem::DecapsulationKey<" ++ ty ++ ">"))] ++ layout size 8 ++ [.mov .rdi .rbx] ++
-    pops [.rbx, .r14] ++ [.jmpGot dealloc, .label 0] ++ pops [.rbx, .r14] ++ [.ret] ++ unwinds .r14 .rbx size 8
+def xwingDecoded : String := "<" ++ xwing ++ " as rind::high::kem::Algorithm>::free_decoded"
 
 /-- X-Wing's keys, whose ML-KEM-768 encapsulation key is 1,248 bytes into each. -/
 def xwingKeys : List Fun :=
-  [{ name := "drop_kem_encapsulation_key_xwing",
-     body := [.push .rbx, .mov .rbx .rdi, .callGot (algorithm xwing)] ++ wipeAt .rbx 2480 ++
+  [{ name := "<rind::mid::xwing::DecapKey as core::ops::drop::Drop>::drop",
+     body := [.push .rbx, .mov .rbx .rdi, .add .rdi 1248,
+       .call "<rind::mid::mlkem::EncapKey<rind::mid::mlkem::MlKem768>>::free_decoded", .load features, .test,
+       .je (.here 2), .label 0, .not, .imm .rsi 2480, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 1), .pop .rbx,
+       .jmp (.sym avx2), .label 1, .pop .rbx, .jmp (.sym sse2), .label 2, .call detect, .jmp (.here 0)] },
+   { name := xwingDecoded,
+     body := [.add .rdi 1248, .jmp (.sym "<rind::mid::mlkem::EncapKey<rind::mid::mlkem::MlKem768>>::free_decoded")] },
+   { name := "drop_kem_encapsulation_key_xwing",
+     body := [.push .rbx, .mov .rbx .rdi, .callGot xwingDecoded] ++ wipeAt .rbx 2480 ++
        kem768.last 2464 0 [.pop .rbx] },
    { name := "drop_kem_decapsulation_key_xwing",
      body := [.push .r15, .push .r14, .push .r12, .push .rbx, .push .rax, .mov .rbx .rdi, .imm .rsi 40, .callGot zeroName,
          .lea .rdi .rbx 40, .callGot (dropOf "rind::mid::xwing::DecapKey" 0).name, .lea .r14 .rbx 104] ++ kem768.lose 2504 0 ++
-       wipeAt .r14 2416 ++ kem768.again 2504 1 ++ [.lea .r14 .rbx 2520, .mov .rdi .r14, .callGot (algorithm xwing)] ++
+       wipeAt .r14 2416 ++ kem768.again 2504 1 ++ [.lea .r14 .rbx 2520, .mov .rdi .r14, .callGot xwingDecoded] ++
        wipeAt .r14 2480 ++ kem768.last 4984 2 (pops [.rbx, .r12, .r14, .r15]) }]
-
-/-- What the `free`s of their boxes reach. -/
-def xwingBoxes : List Fun :=
-  [{ name := algorithm xwing, body := [.add .rdi 1248, .jmp (.sym encapKey)] },
-   { name := (dropOf "rind::mid::xwing::DecapKey" 0).name,
-     body := [.push .rbx, .mov .rbx .rdi, .add .rdi 1248, .call encapKey] ++ begins 0 (operands .rbx 0 2480) ++
-       tails 0 [.pop .rbx] ++ detects 0 },
-   { name := glue "rind::mid::xwing::DecapKey",
-     body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .add .rdi 1248, .call encapKey] ++
-       begins 0 (operands .rbx 0 2480) ++ ends 0 ++ [.lea .rdi .rbx 64,
-         .call (dropOf ("rind::mid::mlkem::DecapKey<" ++ mlKem "768" ++ ">") 0).name] ++ kem768.last 2464 4 (pops [.rbx, .r14]) ++
-       detects 0 ++ [.mov .r14 .rax] ++ loads .rdi 2464 (.je (.here 5)) ++ layout 6144 32 ++ [.callGot dealloc, .mov .rdi .r14,
-         .call "_Unwind_Resume", .mov .r14 .rax, .add .rbx 64, .mov .rdi .rbx,
-         .call (glue ("rind::mid::mlkem::DecapKey<" ++ mlKem "768" ++ ">")), .label 5, .mov .rdi .r14, .call "_Unwind_Resume",
-         .callGot "_RNvNtC4core9panicking16panic_in_cleanup"] },
-   kem768.glue xwing 40 2520 2480
-     [.call (glue "rind::mid::xwing::DecapKey"), .lea .rdi .rbx 3768, .call encapKey] (operands .rbx 2520 2480)
-     [.mov .r14 .rax, .lea .rdi .rbx 40, .call (glue "rind::mid::xwing::DecapKey"), .jmp (.here 10), .mov .r14 .rax],
-   kem768.boxEncaps "xwing" 2480 [.lea .rdi .rbx 1248, .call encapKey],
-   boxDecaps "xwing" xwing 5000]
-
-/-- And of ML-KEM: a decapsulation key's place for its `ek`-byte encapsulation key is `off`. -/
-def Kem.boxes (k : Kem) (set : String) (off ek : Nat) : List Fun :=
-  [k.freeDecoded (algorithm (mlKem set)) (ek - 16), k.decapDrop set (off - 72),
-   k.mlKemGlue set off ek, k.boxEncaps ("ml_kem" ++ set) ek [.mov .rdi .rbx, .call (algorithm (mlKem set))],
-   boxDecaps ("ml_kem" ++ set) (mlKem set) (off + ek)]
 
 /-- Every function that the boxes' `free`s reach but the wipes, `detect_once` and `__rust_dealloc`. -/
 def boxCode : List Fun :=
-  kem512.boxes "512" 1720 848 ++ kem768.boxes "768" 2488 1232 ++ kem1024.boxes "1024" 3256 1616 ++
-  [kem768.freeDecoded encapKey 1216] ++ xwingBoxes
+  [{ name := "box_decapsulation_key_ml_kem1024",
+     body := [.push .rbx, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 0), .mov .rdi .rbx,
+       .call "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem1024>>", .imm .rsi 4872,
+       .imm .rdx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot dealloc, .label 0, .pop .rbx, .ret] },
+   { name := "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem1024>>",
+     body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .load features, .test, .je (.far 8), .label 0, .not,
+       .imm .rsi 72, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2,
+       .label 2, .lea .rdi .rbx 72,
+       .call "<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem1024> as core::ops::drop::Drop>::drop",
+       .get .rdi .rbx 3240, .testq .rdi, .je (.here 3), .imm .rsi 10240, .imm .rdx 32, .callGot dealloc, .label 3,
+       .lea .r14 .rbx 3256, .mov .rdi .r14,
+       .call "<rind::mid::mlkem::MlKem1024 as rind::high::kem::Algorithm>::free_decoded", .load features, .test,
+       .je (.here 9), .label 4, .not, .imm .rsi 1616, .mov .rdi .r14, .mask 0x1003d0, .jne (.here 6), .call avx2,
+       .get .rdi .rbx 4856, .testq .rdi, .je (.here 7), .label 5, .imm .rsi 10240, .imm .rdx 32, .free, .pop .rbx,
+       .pop .r14, .jmpGot dealloc, .label 6, .call sse2, .get .rdi .rbx 4856, .testq .rdi, .jne (.here 5), .label 7,
+       .free, .pop .rbx, .pop .r14, .ret, .label 8, .call detect, .jmp (.far 0), .label 9, .call detect,
+       .jmp (.here 4)] },
+   { name := "<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem1024> as core::ops::drop::Drop>::drop",
+     body := [.push .r14, .push .rbx, .push .rax, .get .rbx .rdi 3168, .clear .rdi 3168, .testq .rbx, .je (.here 6),
+       .load features, .test, .je (.far 10), .label 0, .mov .r14 .rdi, .lea .rdi .rbx 8192, .not, .imm .rsi 2048,
+       .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2, .label 2, .load features,
+       .test, .je (.here 11), .label 3, .not, .imm .rsi 8192, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 4),
+       .call avx2, .jmp (.here 5), .label 4, .call sse2, .label 5, .imm .rsi 10240, .imm .rdx 32, .mov .rdi .rbx,
+       .callGot dealloc, .mov .rdi .r14, .label 6, .load features, .test, .je (.here 9), .label 7, .not,
+       .imm .rsi 3184, .free, .mask 0x1003d0, .jne (.here 8), .pop .rbx, .pop .r14, .jmp (.sym avx2), .label 8,
+       .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 9, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .jmp (.here 7),
+       .label 10, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.far 0), .label 11, .call detect, .jmp (.far 3)] },
+   { name := "<rind::mid::mlkem::MlKem1024 as rind::high::kem::Algorithm>::free_decoded",
+     body := [.push .rbx, .get .rbx .rdi 1600, .clear .rdi 1600, .testq .rbx, .je (.here 1), .load features, .test,
+       .je (.here 7), .label 0, .lea .rdi .rbx 8192, .not, .imm .rsi 2048, .mask 0x1003d0, .jne (.here 2), .call avx2,
+       .jmp (.here 3), .label 1, .pop .rbx, .ret, .label 2, .call sse2, .label 3, .load features, .test,
+       .je (.here 8), .label 4, .not, .imm .rsi 8192, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 5), .call avx2,
+       .jmp (.here 6), .label 5, .call sse2, .label 6, .imm .rsi 10240, .imm .rdx 32, .mov .rdi .rbx, .pop .rbx,
+       .jmpGot dealloc, .label 7, .call detect, .jmp (.here 0), .label 8, .call detect, .jmp (.here 4)] },
+   { name := "box_decapsulation_key_ml_kem512",
+     body := [.push .rbx, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 0), .mov .rdi .rbx,
+       .call "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem512>>", .imm .rsi 2568,
+       .imm .rdx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot dealloc, .label 0, .pop .rbx, .ret] },
+   { name := "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem512>>",
+     body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .load features, .test, .je (.far 8), .label 0, .not,
+       .imm .rsi 72, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2,
+       .label 2, .lea .rdi .rbx 72,
+       .call "<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem512> as core::ops::drop::Drop>::drop",
+       .get .rdi .rbx 1704, .testq .rdi, .je (.here 3), .imm .rsi 3072, .imm .rdx 32, .callGot dealloc, .label 3,
+       .lea .r14 .rbx 1720, .mov .rdi .r14,
+       .call "<rind::mid::mlkem::MlKem512 as rind::high::kem::Algorithm>::free_decoded", .load features, .test,
+       .je (.here 9), .label 4, .not, .imm .rsi 848, .mov .rdi .r14, .mask 0x1003d0, .jne (.here 6), .call avx2,
+       .get .rdi .rbx 2552, .testq .rdi, .je (.here 7), .label 5, .imm .rsi 3072, .imm .rdx 32, .free, .pop .rbx,
+       .pop .r14, .jmpGot dealloc, .label 6, .call sse2, .get .rdi .rbx 2552, .testq .rdi, .jne (.here 5), .label 7,
+       .free, .pop .rbx, .pop .r14, .ret, .label 8, .call detect, .jmp (.far 0), .label 9, .call detect,
+       .jmp (.here 4)] },
+   { name := "<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem512> as core::ops::drop::Drop>::drop",
+     body := [.push .r14, .push .rbx, .push .rax, .get .rbx .rdi 1632, .clear .rdi 1632, .testq .rbx, .je (.here 6),
+       .load features, .test, .je (.far 10), .label 0, .mov .r14 .rdi, .lea .rdi .rbx 2048, .not, .imm .rsi 1024,
+       .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2, .label 2, .load features,
+       .test, .je (.here 11), .label 3, .not, .imm .rsi 2048, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 4),
+       .call avx2, .jmp (.here 5), .label 4, .call sse2, .label 5, .imm .rsi 3072, .imm .rdx 32, .mov .rdi .rbx,
+       .callGot dealloc, .mov .rdi .r14, .label 6, .load features, .test, .je (.here 9), .label 7, .not,
+       .imm .rsi 1648, .free, .mask 0x1003d0, .jne (.here 8), .pop .rbx, .pop .r14, .jmp (.sym avx2), .label 8,
+       .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 9, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .jmp (.here 7),
+       .label 10, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.far 0), .label 11, .call detect, .jmp (.far 3)] },
+   { name := "<rind::mid::mlkem::MlKem512 as rind::high::kem::Algorithm>::free_decoded",
+     body := [.push .rbx, .get .rbx .rdi 832, .clear .rdi 832, .testq .rbx, .je (.here 1), .load features, .test,
+       .je (.here 7), .label 0, .lea .rdi .rbx 2048, .not, .imm .rsi 1024, .mask 0x1003d0, .jne (.here 2), .call avx2,
+       .jmp (.here 3), .label 1, .pop .rbx, .ret, .label 2, .call sse2, .label 3, .load features, .test,
+       .je (.here 8), .label 4, .not, .imm .rsi 2048, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 5), .call avx2,
+       .jmp (.here 6), .label 5, .call sse2, .label 6, .imm .rsi 3072, .imm .rdx 32, .mov .rdi .rbx, .pop .rbx,
+       .jmpGot dealloc, .label 7, .call detect, .jmp (.here 0), .label 8, .call detect, .jmp (.here 4)] },
+   { name := "box_decapsulation_key_ml_kem768",
+     body := [.push .rbx, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 0), .mov .rdi .rbx,
+       .call "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem768>>", .imm .rsi 3720,
+       .imm .rdx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot dealloc, .label 0, .pop .rbx, .ret] },
+   { name := "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::mid::mlkem::MlKem768>>",
+     body := [.push .r14, .push .rbx, .push .rax, .mov .rbx .rdi, .load features, .test, .je (.far 8), .label 0, .not,
+       .imm .rsi 72, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2,
+       .label 2, .lea .rdi .rbx 72,
+       .call "<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem768> as core::ops::drop::Drop>::drop",
+       .get .rdi .rbx 2472, .testq .rdi, .je (.here 3), .imm .rsi 6144, .imm .rdx 32, .callGot dealloc, .label 3,
+       .lea .r14 .rbx 2488, .mov .rdi .r14,
+       .call "<rind::mid::mlkem::MlKem768 as rind::high::kem::Algorithm>::free_decoded", .load features, .test,
+       .je (.here 9), .label 4, .not, .imm .rsi 1232, .mov .rdi .r14, .mask 0x1003d0, .jne (.here 6), .call avx2,
+       .get .rdi .rbx 3704, .testq .rdi, .je (.here 7), .label 5, .imm .rsi 6144, .imm .rdx 32, .free, .pop .rbx,
+       .pop .r14, .jmpGot dealloc, .label 6, .call sse2, .get .rdi .rbx 3704, .testq .rdi, .jne (.here 5), .label 7,
+       .free, .pop .rbx, .pop .r14, .ret, .label 8, .call detect, .jmp (.far 0), .label 9, .call detect,
+       .jmp (.here 4)] },
+   { name := "<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem768> as core::ops::drop::Drop>::drop",
+     body := [.push .r14, .push .rbx, .push .rax, .get .rbx .rdi 2400, .clear .rdi 2400, .testq .rbx, .je (.here 6),
+       .load features, .test, .je (.far 10), .label 0, .mov .r14 .rdi, .not, .imm .rsi 1536, .mov .rdi .rbx,
+       .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2, .label 2, .load features,
+       .test, .je (.far 11), .label 3, .lea .rdi .rbx 1536, .not, .imm .rsi 4608, .mask 0x1003d0, .jne (.here 4),
+       .call avx2, .jmp (.here 5), .label 4, .call sse2, .label 5, .imm .rsi 6144, .imm .rdx 32, .mov .rdi .rbx,
+       .callGot dealloc, .mov .rdi .r14, .label 6, .load features, .test, .je (.here 9), .label 7, .not,
+       .imm .rsi 2416, .free, .mask 0x1003d0, .jne (.here 8), .pop .rbx, .pop .r14, .jmp (.sym avx2), .label 8,
+       .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 9, .mov .rbx .rdi, .call detect, .mov .rdi .rbx, .jmp (.here 7),
+       .label 10, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.far 0), .label 11, .call detect, .jmp (.far 3)] },
+   { name := "<rind::mid::mlkem::MlKem768 as rind::high::kem::Algorithm>::free_decoded",
+     body := [.push .rbx, .get .rbx .rdi 1216, .clear .rdi 1216, .testq .rbx, .je (.here 1), .load features, .test,
+       .je (.here 7), .label 0, .not, .imm .rsi 1536, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 2), .call avx2,
+       .jmp (.here 3), .label 1, .pop .rbx, .ret, .label 2, .call sse2, .label 3, .load features, .test,
+       .je (.here 8), .label 4, .lea .rdi .rbx 1536, .not, .imm .rsi 4608, .mask 0x1003d0, .jne (.here 5), .call avx2,
+       .jmp (.here 6), .label 5, .call sse2, .label 6, .imm .rsi 6144, .imm .rdx 32, .mov .rdi .rbx, .pop .rbx,
+       .jmpGot dealloc, .label 7, .call detect, .jmp (.here 0), .label 8, .call detect, .jmp (.here 4)] },
+   { name := "box_decapsulation_key_xwing",
+     body := [.push .rbx, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 0), .mov .rdi .rbx,
+       .call "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::high::kem::XWing>>", .imm .rsi 5000,
+       .imm .rdx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot dealloc, .label 0, .pop .rbx, .ret] },
+   { name := "core::ptr::drop_glue::<rind::high::kem::DecapsulationKey<rind::high::kem::XWing>>",
+     body := [.push .rbx, .mov .rbx .rdi, .load features, .test, .je (.far 11), .label 0, .not, .imm .rsi 40, .mov .rdi .rbx,
+       .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2, .label 2,
+       .lea .rdi .rbx 1288, .call "<rind::mid::mlkem::EncapKey<rind::mid::mlkem::MlKem768>>::free_decoded",
+       .load features, .test, .je (.far 12), .label 3, .lea .rdi .rbx 40, .not, .imm .rsi 2480, .mask 0x1003d0,
+       .jne (.here 4), .call avx2, .jmp (.here 5), .label 4, .call sse2, .label 5, .lea .rdi .rbx 104,
+       .call "<rind::mid::mlkem::DecapKey<rind::mid::mlkem::MlKem768> as core::ops::drop::Drop>::drop",
+       .get .rdi .rbx 2504, .testq .rdi, .je (.here 6), .imm .rsi 6144, .imm .rdx 32, .callGot dealloc, .label 6,
+       .lea .rdi .rbx 3768, .call "<rind::mid::mlkem::EncapKey<rind::mid::mlkem::MlKem768>>::free_decoded",
+       .load features, .test, .je (.here 13), .label 7, .lea .rdi .rbx 2520, .not, .imm .rsi 2480, .mask 0x1003d0,
+       .jne (.here 9), .call avx2, .get .rdi .rbx 4984, .testq .rdi, .je (.here 10), .label 8, .imm .rsi 6144,
+       .imm .rdx 32, .pop .rbx, .jmpGot dealloc, .label 9, .call sse2, .get .rdi .rbx 4984, .testq .rdi,
+       .jne (.here 8), .label 10, .pop .rbx, .ret, .label 11, .call detect, .jmp (.far 0), .label 12, .call detect,
+       .jmp (.far 3), .label 13, .call detect, .jmp (.here 7)] },
+   { name := "<rind::mid::mlkem::EncapKey<rind::mid::mlkem::MlKem768>>::free_decoded",
+     body := [.push .rbx, .get .rbx .rdi 1216, .clear .rdi 1216, .testq .rbx, .je (.here 1), .load features, .test,
+       .je (.here 7), .label 0, .not, .imm .rsi 1536, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 2), .call avx2,
+       .jmp (.here 3), .label 1, .pop .rbx, .ret, .label 2, .call sse2, .label 3, .load features, .test,
+       .je (.here 8), .label 4, .lea .rdi .rbx 1536, .not, .imm .rsi 4608, .mask 0x1003d0, .jne (.here 5), .call avx2,
+       .jmp (.here 6), .label 5, .call sse2, .label 6, .imm .rsi 6144, .imm .rdx 32, .mov .rdi .rbx, .pop .rbx,
+       .jmpGot dealloc, .label 7, .call detect, .jmp (.here 0), .label 8, .call detect, .jmp (.here 4)] },
+   { name := "box_encapsulation_key_ml_kem1024",
+     body := [.push .rbx, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 1), .mov .rdi .rbx,
+       .call "<rind::mid::mlkem::MlKem1024 as rind::high::kem::Algorithm>::free_decoded", .load features, .test,
+       .je (.here 5), .label 0, .not, .imm .rsi 1616, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 2), .call avx2,
+       .get .rdi .rbx 1600, .testq .rdi, .jne (.here 3), .jmp (.here 4), .label 1, .pop .rbx, .ret, .label 2,
+       .call sse2, .get .rdi .rbx 1600, .testq .rdi, .je (.here 4), .label 3, .imm .rsi 10240, .imm .rdx 32,
+       .callGot dealloc, .label 4, .imm .rsi 1616, .imm .rdx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot dealloc, .label 5,
+       .call detect, .jmp (.here 0)] },
+   { name := "box_encapsulation_key_ml_kem512",
+     body := [.push .rbx, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 1), .mov .rdi .rbx,
+       .call "<rind::mid::mlkem::MlKem512 as rind::high::kem::Algorithm>::free_decoded", .load features, .test,
+       .je (.here 5), .label 0, .not, .imm .rsi 848, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 2), .call avx2,
+       .get .rdi .rbx 832, .testq .rdi, .jne (.here 3), .jmp (.here 4), .label 1, .pop .rbx, .ret, .label 2,
+       .call sse2, .get .rdi .rbx 832, .testq .rdi, .je (.here 4), .label 3, .imm .rsi 3072, .imm .rdx 32,
+       .callGot dealloc, .label 4, .imm .rsi 848, .imm .rdx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot dealloc, .label 5,
+       .call detect, .jmp (.here 0)] },
+   { name := "box_encapsulation_key_ml_kem768",
+     body := [.push .rbx, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 1), .mov .rdi .rbx,
+       .call "<rind::mid::mlkem::MlKem768 as rind::high::kem::Algorithm>::free_decoded", .load features, .test,
+       .je (.here 5), .label 0, .not, .imm .rsi 1232, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 2), .call avx2,
+       .get .rdi .rbx 1216, .testq .rdi, .jne (.here 3), .jmp (.here 4), .label 1, .pop .rbx, .ret, .label 2,
+       .call sse2, .get .rdi .rbx 1216, .testq .rdi, .je (.here 4), .label 3, .imm .rsi 6144, .imm .rdx 32,
+       .callGot dealloc, .label 4, .imm .rsi 1232, .imm .rdx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot dealloc, .label 5,
+       .call detect, .jmp (.here 0)] },
+   { name := "box_encapsulation_key_xwing",
+     body := [.push .rbx, .get .rbx .rdi 0, .clear .rdi 0, .testq .rbx, .je (.here 1), .lea .rdi .rbx 1248,
+       .call "<rind::mid::mlkem::EncapKey<rind::mid::mlkem::MlKem768>>::free_decoded", .load features, .test,
+       .je (.here 5), .label 0, .not, .imm .rsi 2480, .mov .rdi .rbx, .mask 0x1003d0, .jne (.here 2), .call avx2,
+       .get .rdi .rbx 2464, .testq .rdi, .jne (.here 3), .jmp (.here 4), .label 1, .pop .rbx, .ret, .label 2,
+       .call sse2, .get .rdi .rbx 2464, .testq .rdi, .je (.here 4), .label 3, .imm .rsi 6144, .imm .rdx 32,
+       .callGot dealloc, .label 4, .imm .rsi 2480, .imm .rdx 8, .mov .rdi .rbx, .pop .rbx, .jmpGot dealloc, .label 5,
+       .call detect, .jmp (.here 0)] }]
 
 /-- A certificate, and the symbol it is of. -/
 structure Entry where
@@ -610,7 +621,7 @@ def code : List Fun :=
    dropOf "rind::high::hpke::PrivateKeyBytes" 80,
    dropOf "rind::high::kem::Message" 32,
    dropOf "rind::high::signature::Sec1" 336,
-   dropOf "rind::high::signature::ecdsa::KeyPair" 2864,
+   dropOf "rind::high::signature::ecdsa::KeyPair" 2872,
    dropOf "rind::high::signature::ecdsa::Scalar" 80,
    dropOf "rind::high::signature::ed25519::Seed" 32,
    dropOf "rind::high::signature::ml_dsa::Seed" 32,
@@ -640,19 +651,72 @@ def code : List Fun :=
    viaDrop "drop_gcm_key" "rind::aead::gcm::Key",
    hpke "recipient" "Recipient",
    hpke "sender" "Sender",
-   cipher "rind::aead::Inner" 896,
-   cipher "rind::aead::gcm::Key" 960,
-   cipher "rind::high::hpke::Recipient" 1152,
-   cipher "rind::high::hpke::Sender" 1152,
-   release,
+   { name := "<rind::aead::Inner as core::ops::drop::Drop>::drop",
+     body := [.push .r14, .push .rbx, .push .rax, .cmp .rdi 0 0, .jne (.here 3), .cmp .rdi 448 5, .jne (.here 3),
+       .cmp .rdi 384 0, .je (.here 3), .get .rbx .rdi 392, .clear .rdi 392, .testq .rbx, .je (.here 3),
+       .load features, .test, .je (.here 7), .label 0, .mov .r14 .rdi, .not, .imm .rsi 1088, .mov .rdi .rbx,
+       .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2, .label 2, .imm .rsi 1088,
+       .imm .rdx 64, .mov .rdi .rbx, .callGot dealloc, .mov .rdi .r14, .label 3, .load features, .test, .je (.here 6),
+       .label 4, .not, .imm .rsi 896, .free, .mask 0x1003d0, .jne (.here 5), .pop .rbx, .pop .r14, .jmp (.sym avx2),
+       .label 5, .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 6, .mov .rbx .rdi, .call detect, .mov .rdi .rbx,
+       .jmp (.here 4), .label 7, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.here 0)] },
+   { name := "<rind::aead::gcm::Key as core::ops::drop::Drop>::drop",
+     body := [.push .r14, .push .rbx, .push .rax, .cmp .rdi 0 0, .jne (.here 3), .cmp .rdi 448 5, .jne (.here 3),
+       .cmp .rdi 384 0, .je (.here 3), .get .rbx .rdi 392, .clear .rdi 392, .testq .rbx, .je (.here 3),
+       .load features, .test, .je (.here 7), .label 0, .mov .r14 .rdi, .not, .imm .rsi 1088, .mov .rdi .rbx,
+       .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2, .label 2, .imm .rsi 1088,
+       .imm .rdx 64, .mov .rdi .rbx, .callGot dealloc, .mov .rdi .r14, .label 3, .load features, .test, .je (.here 6),
+       .label 4, .not, .imm .rsi 960, .free, .mask 0x1003d0, .jne (.here 5), .pop .rbx, .pop .r14, .jmp (.sym avx2),
+       .label 5, .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 6, .mov .rbx .rdi, .call detect, .mov .rdi .rbx,
+       .jmp (.here 4), .label 7, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.here 0)] },
+   { name := "<rind::high::hpke::Recipient as core::ops::drop::Drop>::drop",
+     body := [.push .r14, .push .rbx, .push .rax, .cmp .rdi 0 0, .jne (.here 3), .cmp .rdi 448 5, .jne (.here 3),
+       .cmp .rdi 384 0, .je (.here 3), .get .rbx .rdi 392, .clear .rdi 392, .testq .rbx, .je (.here 3),
+       .load features, .test, .je (.here 7), .label 0, .mov .r14 .rdi, .not, .imm .rsi 1088, .mov .rdi .rbx,
+       .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2, .label 2, .imm .rsi 1088,
+       .imm .rdx 64, .mov .rdi .rbx, .callGot dealloc, .mov .rdi .r14, .label 3, .load features, .test, .je (.here 6),
+       .label 4, .not, .imm .rsi 1152, .free, .mask 0x1003d0, .jne (.here 5), .pop .rbx, .pop .r14, .jmp (.sym avx2),
+       .label 5, .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 6, .mov .rbx .rdi, .call detect, .mov .rdi .rbx,
+       .jmp (.here 4), .label 7, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.here 0)] },
+   { name := "<rind::high::hpke::Sender as core::ops::drop::Drop>::drop",
+     body := [.push .r14, .push .rbx, .push .rax, .cmp .rdi 0 0, .jne (.here 3), .cmp .rdi 448 5, .jne (.here 3),
+       .cmp .rdi 384 0, .je (.here 3), .get .rbx .rdi 392, .clear .rdi 392, .testq .rbx, .je (.here 3),
+       .load features, .test, .je (.here 7), .label 0, .mov .r14 .rdi, .not, .imm .rsi 1088, .mov .rdi .rbx,
+       .mask 0x1003d0, .jne (.here 1), .call avx2, .jmp (.here 2), .label 1, .call sse2, .label 2, .imm .rsi 1088,
+       .imm .rdx 64, .mov .rdi .rbx, .callGot dealloc, .mov .rdi .r14, .label 3, .load features, .test, .je (.here 6),
+       .label 4, .not, .imm .rsi 1152, .free, .mask 0x1003d0, .jne (.here 5), .pop .rbx, .pop .r14, .jmp (.sym avx2),
+       .label 5, .pop .rbx, .pop .r14, .jmp (.sym sse2), .label 6, .mov .rbx .rdi, .call detect, .mov .rdi .rbx,
+       .jmp (.here 4), .label 7, .mov .r14 .rdi, .call detect, .mov .rdi .r14, .jmp (.here 0)] },
    boxedBytes "argon2_secret" "rind::high::argon2::Secret",
    boxedBytes "pkcs8" "rind::high::signature::Pkcs8",
-   bytesDrop "rind::high::argon2::Secret",
-   bytesDrop "rind::high::signature::Pkcs8",
+   { name := "<rind::high::argon2::Secret as core::ops::drop::Drop>::drop",
+     body := [.push .r15, .push .r14, .push .rbx, .mov .rbx .rdi, .get .r14 .rdi 0, .get .r15 .rdi 8, .clear .rdi 0,
+       .testq .r14, .je (.here 3), .load features, .test, .je (.here 7), .label 0, .not, .mov .rdi .r14,
+       .mov .rsi .r15, .mask 0x1003d0, .jne (.here 1), .call avx2, .testq .r15, .jne (.here 2), .jmp (.here 3),
+       .label 1, .call sse2, .testq .r15, .je (.here 3), .label 2, .imm .rdx 1, .mov .rdi .r14, .mov .rsi .r15,
+       .callGot dealloc, .label 3, .load features, .test, .je (.here 6), .label 4, .not, .imm .rsi 16, .mov .rdi .rbx,
+       .mask 0x1003d0, .jne (.here 5), .pop .rbx, .pop .r14, .pop .r15, .jmp (.sym avx2), .label 5, .pop .rbx,
+       .pop .r14, .pop .r15, .jmp (.sym sse2), .label 6, .call detect, .jmp (.here 4), .label 7, .call detect,
+       .jmp (.here 0)] },
+   { name := "<rind::high::signature::Pkcs8 as core::ops::drop::Drop>::drop",
+     body := [.push .r15, .push .r14, .push .rbx, .mov .rbx .rdi, .get .r14 .rdi 0, .get .r15 .rdi 8, .clear .rdi 0,
+       .testq .r14, .je (.here 3), .load features, .test, .je (.here 7), .label 0, .not, .mov .rdi .r14,
+       .mov .rsi .r15, .mask 0x1003d0, .jne (.here 1), .call avx2, .testq .r15, .jne (.here 2), .jmp (.here 3),
+       .label 1, .call sse2, .testq .r15, .je (.here 3), .label 2, .imm .rdx 1, .mov .rdi .r14, .mov .rsi .r15,
+       .callGot dealloc, .label 3, .load features, .test, .je (.here 6), .label 4, .not, .imm .rsi 16, .mov .rdi .rbx,
+       .mask 0x1003d0, .jne (.here 5), .pop .rbx, .pop .r14, .pop .r15, .jmp (.sym avx2), .label 5, .pop .rbx,
+       .pop .r14, .pop .r15, .jmp (.sym sse2), .label 6, .call detect, .jmp (.here 4), .label 7, .call detect,
+       .jmp (.here 0)] },
    freeExpansion "44" 1376,
    freeExpansion "65" 2016,
    freeExpansion "87" 2656,
-   freePolys,
+   { name := "<rind::mid::mldsa::Polys>::free",
+     body := [.push .r15, .push .r14, .push .rbx, .get .rbx .rdi 0, .get .r15 .rdi 8, .clear .rdi 0, .testq .rbx,
+       .je (.here 3), .load features, .test, .je (.here 4), .label 0, .mov .r14 .r15, .shl .r14, .not, .mov .rdi .rbx,
+       .mov .rsi .r14, .mask 0x1003d0, .jne (.here 2), .call avx2, .testq .r15, .je (.here 3), .label 1, .imm .rdx 32,
+       .mov .rdi .rbx, .mov .rsi .r14, .pop .rbx, .pop .r14, .pop .r15, .jmpGot dealloc, .label 2, .call sse2,
+       .testq .r15, .jne (.here 1), .label 3, .pop .rbx, .pop .r14, .pop .r15, .ret, .label 4, .call detect,
+       .jmp (.here 0)] },
    mlDsaPair "44" 1400 2616,
    mlDsaPair "65" 2040 4088,
    mlDsaPair "87" 2680 4952,

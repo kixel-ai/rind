@@ -4,7 +4,6 @@ public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Generated.AssemblyLinked
 public import Rind.Aarch64.AesGcm192Binding
 public import Rind.Aarch64.AesGcmShortBinding
-public import Rind.Aarch64.Argon2Binding
 public import Rind.Aarch64.VpaesBinding
 public import Rind.Aarch64.GhashPmullBinding
 @[expose] public section
@@ -15,10 +14,6 @@ open rind.aarch64.asm
 
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
-
-/-- Both compressors run on Arm's Sail model from their loaded words. -/
-inductive Argon2Linked : {α : Type} → ArmPilot.Routine.SailCall α → Prop where
-  | argon2 (sha x y out) : Argon2Linked (argon2.invocation sha x y out)
 
 /-- Both kernels run on Arm's Sail model from their loaded words. The caller
 bounds the blocks below 2^61 bytes, which leaves room for the other borrows
@@ -84,13 +79,13 @@ and stack space and observes its output locations. Execution, frame and
 readback correctness remain proof obligations of each wrapper. -/
 axiom aapcs64_call.chacha20poly1305 {isa α Code run} {c : abi.Invocation isa α Code run} :
     ChaCha20Poly1305Linked c → abi.Sound c
-axiom aapcs64_call.compare {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom aapcs64_call.compare {α} {c : ArmPilot.Routine.SailBlockCall α} :
     CompareLinked c → abi.Sound c
 axiom aapcs64_call.mixadd {α} {c : ArmPilot.Routine.SailBlockCall α} :
     MixAddLinked c → abi.Sound c
 axiom aapcs64_call.mldsa {α} {c : ArmPilot.Routine.SailBlockCall α} :
     MlDsaLinked c → abi.Sound c
-axiom aapcs64_call.rsamont {isa α Code run} {c : abi.Invocation isa α Code run} :
+axiom aapcs64_call.rsamont {α} {c : ArmPilot.Routine.MachineCall α} :
     RsaMontLinked c → abi.Sound c
 
 axiom aapcs64_call.vgchacha20 {α} {c : ArmPilot.Routine.VgCall α} :

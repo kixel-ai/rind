@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC
 
 use std::collections::HashSet;
+use std::sync::{Mutex, PoisonError};
 
 use aws_lc_rs::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA384, SHA512};
 use aws_lc_rs::encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der};
@@ -732,11 +733,30 @@ fn keysize_len() {
     assert_eq!(KeySize::Rsa8192.len(), 1024);
 }
 
+/// rind-aws-lc-rs: held while generating a key. Under `admin/coverage`, threads
+/// generating keys at once write the same counters, which made each several
+/// times slower and RSA-8192 take over half an hour.
+static GENERATING: Mutex<Vec<(KeySize, PrivateDecryptingKey)>> = Mutex::new(Vec::new());
+
+/// rind-aws-lc-rs: the key of `size` that this process's tests share, generated
+/// by the first to ask.
+fn decrypting_key(size: KeySize) -> PrivateDecryptingKey {
+    let mut keys = GENERATING.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, key)) = keys.iter().find(|(s, _)| *s == size) {
+        return key.clone();
+    }
+    let key = PrivateDecryptingKey::generate(size).expect("generation");
+    keys.push((size, key.clone()));
+    key
+}
+
 macro_rules! generate_encode_decode {
     ($name:ident, $size:expr) => {
         #[test]
         fn $name() {
+            let generating = GENERATING.lock().unwrap_or_else(PoisonError::into_inner);
             let private_key = RsaKeyPair::generate($size).expect("generation");
+            drop(generating);
 
             let pkcs8v1 = private_key.as_der().expect("encoded");
 
@@ -764,7 +784,7 @@ macro_rules! encryption_generate_encode_decode {
     ($name:ident, $size:expr) => {
         #[test]
         fn $name() {
-            let private_key = PrivateDecryptingKey::generate($size).expect("generation");
+            let private_key = decrypting_key($size);
 
             let pkcs8v1 = private_key.as_der().expect("encoded");
 
@@ -836,7 +856,7 @@ macro_rules! round_trip_oaep_algorithm {
         fn $name() {
             const MESSAGE: &[u8] = b"Hello World!";
 
-            let private_key = PrivateDecryptingKey::generate($keysize).expect("generation");
+            let private_key = decrypting_key($keysize);
             let public_key = private_key.public_key();
 
             let (byte_len, bit_len) = match $keysize {

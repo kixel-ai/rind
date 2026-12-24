@@ -223,7 +223,7 @@ which `admin/bench-report` names the command for
 A ✓ still trusts some Lean that rind wrote: upstream theorems restated as axioms,
 upstream specs rewritten in Lean, models of Rust's `core`, and dispatch shims.
 The maintainer reads each one and signs it in `HUMAN_REVIEWED_FOUNDATIONS` in
-`admin/lean_foundations.py`, which defines the seven categories. `admin/ledger`
+`admin/lean_foundations.py`, which defines the eight categories. `admin/ledger`
 and `admin/bench-report` refuse a ✓ without them.
 
 - **What needs one:** every declaration that a ✓ theorem's statement, or an axiom
@@ -231,22 +231,40 @@ and `admin/bench-report` refuse a ✓ without them.
   vendored specs, pinned by file digest, and Aeneas's translations, which are the
   code being proven.
 - **What it covers:** a SHA-256 of the declaration and all it leads to, such as a
-  helper's body, an inductive type's constructors, or the manifest entry, Rust and
-  assembly a generated axiom speaks for. Changing any of it voids the signature.
-  Comments, variable names and proofs are free to change. One signature covers
-  every target's identical copy of a definition, but never another target's axiom.
+  helper's body, an inductive type's constructors, or, for an upstream theorem's
+  axiom, its manifest entry or quote and the Rust and assembly it speaks for.
+  Changing any of it voids the signature. Other comments, variable names and
+  proofs are free to change. One signature covers every target's identical copy of
+  a definition, but never another target's axiom.
 - **When an edit voids it:** at once, in `just ci`, if the edit is to a signed
   declaration's own text or its Rust. A change to its meaning from outside that
   text, such as an `open` above it, fails `just prove lean --changed`.
 - **What it cannot cover:** `Rind.Der`, ISA models, vendored LLM-generated code,
   hand models that compute on data, or more lines than its category allows. Those
-  need a proof against an audited source.
+  need a proof against an audited source. The one exception is a `core-or-shim`
+  signature on a declaration in `Rind.Der.FunsExternal` that states no DER rule: an
+  `opaque` stand-in for an encoder, an encoded length or a `Debug` impl, or the
+  shims `low::ct::into_public` and `low::ct::is_zero`.
+- **What to compare it with:** `admin/foundation-sources.toml` names each one's
+  source: a link to upstream at a full commit, the Rust it restates, or a
+  standard's section. No proof or digest reads that file, so editing it voids
+  nothing. `admin/ledger check` refuses a source that names nothing, one for a
+  declaration that is gone, and a foundation of a signed ✓ that has none.
+- **Quoted theorems:** a `quoted-upstream-axiom` signature covers only an axiom that
+  `admin/proof-quotes list` names, whose quote of fiat-crypto, Vale, SAW or NSym
+  `admin/prove quotes` checks. It must link the upstream theorem at a full commit.
+
+`just foundations` lists what is left to sign under today's ✓s, each beside its
+source, in the order that finishes whole entries soonest
+([for the maintainer](quest/m1/foundations/maintainer-review-current-checkmarks.md)).
 
 To add a ✓, set its entry's status to full and run `just prove lean --changed`. Then
 `python3 admin/lean_dependencies.py --foundations .tmp/prove/changed-replay/dependencies`
 prints each foundation's digest and size and whether it is signed, and `--json`
-its text. Leave the entry `assumed` until the maintainer signs them all. Agents
-prepare the list, but never sign, edit or re-hash an entry on their own judgment.
+its text. Read each against its source and add it to
+`admin/foundation-sources.toml`, or `unknown: <why>` if you can't confirm one.
+Leave the entry `assumed` until the maintainer signs them all. Agents prepare the
+list, but never sign, edit or re-hash an entry on their own judgment.
 
 `.github/CODEOWNERS` lists the files that can change a mark or these rules, all
 owned by `@kixelated`. GitHub lets nobody approve their own pull request, so a

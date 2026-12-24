@@ -22,8 +22,11 @@ pub(crate) fn leave_cpu_state(old: u32) {
 /// # Safety:
 /// There must be `len` writable bytes at `ptr`; with no alignment
 /// requirement.
+//
+// `extern "C"` tells every codegen unit that this cannot unwind. Without it, a
+// drop that lands in another unit gains a landing pad nothing can reach.
 #[inline(never)]
-pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
+pub(in crate::low) unsafe extern "C" fn zero_bytes(ptr: *mut u8, len: usize) {
     // SAFETY: each unsigned guard admits only a full store in the caller's
     // writable range. Fixed registers bind the whole routine to RindIsa.
     unsafe {
@@ -118,7 +121,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
             inout("x1") (a >> 64) as u64 => _,
             in("x2") b as u64,
             in("x3") (b >> 64) as u64,
-            options(pure, nomem, nostack, preserves_flags),
+            options(pure, nomem, nostack),
         );
     }
     diff as usize
@@ -416,7 +419,7 @@ mod tests {
     fn abi() {
         let mut bytes = [0xffu8; 100];
         // SAFETY: `bytes` is 100 writable bytes.
-        unsafe { call!(unsafe zero_bytes, bytes.as_mut_ptr(), 100) };
+        unsafe { call!(unsafe extern "C" zero_bytes, bytes.as_mut_ptr(), 100) };
         assert_eq!(bytes, [0; 100]);
         if std::arch::is_aarch64_feature_detected!("dit") {
             // SAFETY: the CPU has DIT, which this leaves as it found it.

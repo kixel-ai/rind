@@ -24,7 +24,7 @@ theorem flat (sha : Bool) : callFree (prog sha) := by cases sha <;> decide +kern
 
 /-- The frame and the compressed block a call leaves. -/
 def Post (sha : Bool) (x y : Argon2Block) (out : Option Argon2Block) (s t : S) : Prop :=
-  (invocation sha x y out).frame s t ∧ bytes t.vg.mem (s.vg.gpr .x0) (result x y out)
+  Kept sha s t ∧ bytes t.vg.mem (s.vg.gpr .x0) (result x y out)
 
 /-- Every loaded machine related to an entry runs to its entry link with the
 compressed block and frame. Entries with equal pointers, output mode and
@@ -33,6 +33,6 @@ theorem sail (sha : Bool) : SailContract (prog sha) (taint.Agree [] ⟨0xf, fals
     (fun (b : Argon2Block × Argon2Block × Option Argon2Block) s => Layout sha b.1 b.2.1 b.2.2 s)
     fun b s t => Post sha b.1 b.2.1 b.2.2 s t :=
   sailContract (fits sha) (supported sha) (flat sha) (fun _ _ => correct)
-    (fun _ _ _ post => post.1.1.1 .x30 (by decide)) (constant_time sha)
+    (fun _ _ _ post => post.1.regs.1 .x30 (by decide)) (constant_time sha)
 
 end rind.aarch64.argon2

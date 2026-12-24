@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Kraken.Grounded
+public import Rind.X86_64.Kraken.Returns
 public import Rind.X86_64.VpaesCtr
 public import Rind.X86_64.VpaesCbc
 public import Rind.X86_64.VpaesDecrypt
@@ -168,9 +168,10 @@ private theorem heated {s t : State} (U) (h : Preheated (fed s U) t) : Preheated
   simp only [fed, reg, xmm]
   rfl
 
-theorem vpaes_preheat : Grounded needs preheat Constants Preheated :=
-  grounded (by decide +kernel) rfl ⟨fun _ h => h, heated⟩ (start := Witness.zero)
-    ⟨(Witness.tables _ _ _ _).constants, by decide +kernel⟩ (leaf rfl) preheats
+theorem vpaes_preheat : Returns needs preheat Constants Preheated :=
+  returns (by decide +kernel) rfl ⟨fun _ h => h, heated⟩ (start := Witness.zero)
+    ⟨(Witness.tables _ _ _ _).constants, by decide +kernel⟩ (leaf rfl) (by decide +kernel) preheats
+    (.inl (by decide +kernel))
 
 private theorem transforms (p : Pair) (h : p.Ready) : VG.WP isa scheduleTransform p.start p.Applied :=
   transform_spec p.start p.lo p.hi h.mask h.lo h.hi
@@ -182,63 +183,65 @@ private theorem stored (s : State) (U a b c) :
       { s with vg := (s.vg.setXmm .xmm0 a |>.setXmm .xmm1 b |>.setXmm .xmm2 c) } := rfl
 
 theorem vpaes_schedule_transform :
-    Grounded needs scheduleTransform (Covered Pair.start Pair.Ready) (Ensured Pair.start Pair.Ready Pair.Applied) :=
-  grounded (by decide +kernel) rfl
+    Returns needs scheduleTransform (Covered Pair.start Pair.Ready) (Ensured Pair.start Pair.Ready Pair.Applied) :=
+  returns (by decide +kernel) rfl
     (Covered.blind (fun p U => { p with start := fed p.start U }) (fun _ _ => rfl) (fun _ _ h => { h with })
       fun _ _ _ _ h => (congrArg (fed · _) h).trans (stored ..))
     (start := Witness.zero)
     ⟨⟨⟨_, row 0, row 1⟩, rfl, rfl, (Witness.tables _ _ _ _).constants 0 (by decide),
-      (Witness.tables _ _ _ _).constants 1 (by decide)⟩, by decide +kernel⟩ (leaf rfl)
-    (Covered.source transforms)
+      (Witness.tables _ _ _ _).constants 1 (by decide)⟩, by decide +kernel⟩ (leaf rfl) (by decide +kernel)
+    (Covered.source transforms) (.inl (by decide +kernel))
 
 theorem vpaes_schedule_mangle :
-    Grounded needs scheduleMangle (Covered Mangle.start Mangle.Ready)
+    Returns needs scheduleMangle (Covered Mangle.start Mangle.Ready)
       (Ensured Mangle.start Mangle.Ready Mangle.Done) :=
-  grounded (by decide +kernel) rfl
+  returns (by decide +kernel) rfl
     (Covered.blind (fun m U => { m with start := fed m.start U }) (fun _ _ => rfl) (fun _ _ h => { h with })
       fun _ _ _ _ ⟨a, b, r, h⟩ => ⟨a, b, r, congrArg (fed · _) h⟩)
     (start := Witness.start (fun _ => 0) (fun | .rdx => 4096 | .r10 => 304 | _ => 0))
     ⟨⟨⟨_, false, 0⟩, rfl, by decide, (Witness.tables _ _ _ _).constants, rfl, rfl, rfl, rfl,
       by exact (show InRegions Witness.stack.writes (4096 + 16) 16 by decide)⟩, by decide +kernel⟩ (leaf rfl)
+    (by decide +kernel)
     (Covered.source fun m h => mangle_spec m.start m.dec m.index h.small h.constants h.mask h.shift h.table h.dir
-      h.write)
+      h.write) (.inl (by decide +kernel))
 
 private theorem scheduled {c : Core} {keys} (h : c.Schedule keys) (U) :
     Core.Schedule { c with start := fed c.start U } keys := { h with }
 
 theorem vpaes_encrypt_core :
-    Grounded needs encryptCore (Covered Core.start fun c => c.Ready (encKey c.alg c.key))
+    Returns needs encryptCore (Covered Core.start fun c => c.Ready (encKey c.alg c.key))
       (Ensured Core.start (fun c => c.Ready (encKey c.alg c.key)) Core.Encrypted) :=
-  grounded (by decide +kernel) rfl
+  returns (by decide +kernel) rfl
     (Covered.blind (fun c U => { c with start := fed c.start U }) (fun _ _ => rfl)
       (fun _ _ h => { h with toSchedule := scheduled h.toSchedule _, hot := { h.hot with } })
       fun _ _ _ _ h => ⟨congrArg (fed · _) h.1, h.2⟩)
     (start := (Witness.core false).start)
-    ⟨⟨_, rfl, Witness.ready false⟩, by decide +kernel⟩ (leaf rfl) (Covered.source encrypt_core_spec)
+    ⟨⟨_, rfl, Witness.ready false⟩, by decide +kernel⟩ (leaf rfl) (by decide +kernel) (Covered.source encrypt_core_spec)
+    (.inl (by decide +kernel))
 
 theorem vpaes_encrypt_core_2x :
-    Grounded needs encryptCore2x (Covered Core.start Core.PairReady)
+    Returns needs encryptCore2x (Covered Core.start Core.PairReady)
       (Ensured Core.start Core.PairReady Core.Encrypted2x) :=
-  grounded (by decide +kernel) rfl
+  returns (by decide +kernel) rfl
     (Covered.blind (fun c U => { c with start := fed c.start U }) (fun _ _ => rfl)
       (fun _ _ h => { h with toSchedule := scheduled h.toSchedule _ })
       fun _ _ _ _ h => ⟨congrArg (fed · _) h.1, h.2⟩)
     (start := (Witness.core false).start)
-    ⟨⟨_, rfl, (Witness.live false).schedule, rfl, rfl⟩, by decide +kernel⟩ (leaf rfl)
-    (Covered.source encrypt_core_2x_spec)
+    ⟨⟨_, rfl, Witness.schedule false, rfl, rfl⟩, by decide +kernel⟩ (leaf rfl) (by decide +kernel)
+    (Covered.source encrypt_core_2x_spec) (.inl (by decide +kernel))
 
 /-- The last ShiftRows mask's address must not wrap to zero. -/
 def DecryptReady (c : Core) : Prop := c.Ready (decKey c.alg c.key) ∧ c.finalPtr ≠ 0
 
 theorem vpaes_decrypt_core :
-    Grounded needs decryptCore (Covered Core.start DecryptReady) (Ensured Core.start DecryptReady Core.Decrypted) :=
-  grounded (by decide +kernel) rfl
+    Returns needs decryptCore (Covered Core.start DecryptReady) (Ensured Core.start DecryptReady Core.Decrypted) :=
+  returns (by decide +kernel) rfl
     (Covered.blind (fun c U => { c with start := fed c.start U }) (fun _ _ => rfl)
       (fun _ _ h => ⟨{ h.1 with toSchedule := scheduled h.1.toSchedule _, hot := { h.1.hot with } }, h.2⟩)
       fun _ _ _ _ h => ⟨congrArg (fed · _) h.1, h.2⟩)
     (start := (Witness.core true).start)
-    ⟨⟨_, rfl, Witness.ready true, (Witness.live true).finalPtr⟩, by decide +kernel⟩ (leaf rfl)
-    (Covered.source fun c h => decrypt_core_spec c h.1 h.2)
+    ⟨⟨_, rfl, Witness.ready true, by decide⟩, by decide +kernel⟩ (leaf rfl) (by decide +kernel)
+    (Covered.source fun c h => decrypt_core_spec c h.1 h.2) (.inl (by decide +kernel))
 
 private theorem lent {c : Cipher} {dec} (h : c.Valid dec) (U) :
     Cipher.Valid { c with start := fed c.start U } dec := { h with stack := { h.stack with } }
@@ -255,24 +258,24 @@ private theorem room {s : State} (h : s.lo = 65536) (w : s.vg.wr = Witness.stack
   decide
 
 theorem vpaes_encrypt :
-    Grounded needs encrypt (Covered (·.cipher.start) (Single.Ready false))
+    Returns needs encrypt (Covered (·.cipher.start) (Single.Ready false))
       (Ensured (·.cipher.start) (Single.Ready false) (Single.Done false)) :=
-  grounded (by decide +kernel) rfl
+  returns (by decide +kernel) rfl
     (Covered.blind Single.fed (fun _ _ => rfl)
       (fun _ _ h => ⟨{ h.valid with toValid := lent h.valid.toValid _ }, h.bare⟩) fun _ _ _ _ => left _)
     (start := (Witness.cipher false).start)
-    ⟨⟨⟨_, _⟩, rfl, Witness.block false, rfl⟩, by decide +kernel⟩ (fun _ => room rfl rfl)
-    (Covered.source fun _ h => encrypt_spec h.valid)
+    ⟨⟨⟨_, _⟩, rfl, Witness.block false, rfl⟩, by decide +kernel⟩ (fun _ => room rfl rfl) (by decide +kernel)
+    (Covered.source fun _ h => encrypt_spec h.valid) (.inl (by decide +kernel))
 
 theorem vpaes_decrypt :
-    Grounded needs decrypt (Covered (·.cipher.start) (Single.Ready true))
+    Returns needs decrypt (Covered (·.cipher.start) (Single.Ready true))
       (Ensured (·.cipher.start) (Single.Ready true) (Single.Done true)) :=
-  grounded (by decide +kernel) rfl
+  returns (by decide +kernel) rfl
     (Covered.blind Single.fed (fun _ _ => rfl)
       (fun _ _ h => ⟨{ h.valid with toValid := lent h.valid.toValid _ }, h.bare⟩) fun _ _ _ _ => left _)
     (start := (Witness.cipher true).start)
-    ⟨⟨⟨_, _⟩, rfl, Witness.block true, rfl⟩, by decide +kernel⟩ (fun _ => room rfl rfl)
-    (Covered.source fun _ h => decrypt_spec h.valid)
+    ⟨⟨⟨_, _⟩, rfl, Witness.block true, rfl⟩, by decide +kernel⟩ (fun _ => room rfl rfl) (by decide +kernel)
+    (Covered.source fun _ h => decrypt_spec h.valid) (.inl (by decide +kernel))
 
 private def turned (b : Mode) (U : Nat → BitVec 64) : Mode := { b with start := fed b.start U }
 
@@ -283,14 +286,14 @@ private theorem leftAll {b : Mode} {out t} (U) (h : (turned b U).Output out t) :
     b.Output out (fed t b.start.vg.unknowns) := { h with stack := { h.stack with } }
 
 theorem vpaes_ctr32_encrypt_blocks :
-    Grounded needs ctr32EncryptBlocks (Covered (·.start) CtrReady)
+    Returns needs ctr32EncryptBlocks (Covered (·.start) CtrReady)
       (Ensured (·.start) CtrReady fun b => b.Output b.ctr) :=
-  grounded (by decide +kernel) rfl
+  returns (by decide +kernel) rfl
     (Covered.blind turned (fun _ _ => rfl) (fun _ _ h => { h with valid := lentAll h.valid _ })
       fun _ _ _ _ => leftAll _)
     (start := (Witness.mode 1).start)
-    ⟨⟨_, rfl, Witness.modeValid 1, rfl, rfl⟩, by decide +kernel⟩ (fun _ => room rfl rfl)
-    (Covered.source fun _ h => ctr_spec h.valid h.len)
+    ⟨⟨_, rfl, Witness.modeValid 1, rfl, rfl⟩, by decide +kernel⟩ (fun _ => room rfl rfl) (by decide +kernel)
+    (Covered.source fun _ h => ctr_spec h.valid h.len) (.inl (by decide +kernel))
 
 private theorem chain_turned (b : Mode) (U dec i) : (turned b U).chain dec i = b.chain dec i := by
   induction i with
@@ -306,15 +309,15 @@ private theorem leftChain {c : Chain} {t} (U) (h : (turned c.mode U).CbcOutput c
   exact ⟨leftAll U (same ▸ h.1), h.2.trans (chain_turned ..)⟩
 
 theorem vpaes_cbc_encrypt :
-    Grounded needs cbcEncrypt (Covered (·.mode.start) Chain.Ready)
+    Returns needs cbcEncrypt (Covered (·.mode.start) Chain.Ready)
       (Ensured (·.mode.start) Chain.Ready Chain.Done) :=
-  grounded (by decide +kernel) rfl
+  returns (by decide +kernel) rfl
     (Covered.blind (fun c U => { c with mode := turned c.mode U }) (fun _ _ => rfl)
       (fun _ _ h => ⟨{ h.valid with mode := lentAll h.valid.mode _ }, h.bare⟩)
       fun _ _ _ _ => leftChain _)
     (start := (Witness.mode 16).start)
-    ⟨⟨⟨_, _⟩, rfl, Witness.cbcCall, rfl⟩, by decide +kernel⟩ (fun _ => room rfl rfl)
-    (Covered.source fun _ h => cbc_spec h.valid)
+    ⟨⟨⟨_, _⟩, rfl, Witness.cbcCall, rfl⟩, by decide +kernel⟩ (fun _ => room rfl rfl) (by decide +kernel)
+    (Covered.source fun _ h => cbc_spec h.valid) (.inl (by decide +kernel))
 
 /-! The specs' XOR identities over the vpaes tables are `bv_decide`
 certificates, which `admin/check-bv-lrat` rechecks. Nothing here adds one. -/

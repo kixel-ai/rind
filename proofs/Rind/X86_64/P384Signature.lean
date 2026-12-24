@@ -3,6 +3,8 @@ public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384KeyCheck
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.Sha512
+import all Rind.ReuseCache
+import all Rind.ReuseCache.TypesExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
@@ -22,11 +24,33 @@ namespace rind.x86_64
 
 open P384
 
+/-- The one invariant of the cache in a P-384 signing key: X9.62's
+uncompressed encoding of the key's scalar times G, in the first 97 bytes. -/
+@[no_expose] def KeepsPublicKey384 (key : P384SigningKey) : Prop :=
+  rind.reuseCache.Owns key.public_key fun ep =>
+    ep.len.val = 97 ∧ p384PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 97)
+
+/-- `ReuseCache::new` gives a new key it. -/
+theorem KeepsPublicKey384.new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+    high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c ∧
+    ∀ key : P384SigningKey, key.public_key = c → KeepsPublicKey384 key :=
+  have ⟨c, hc, h⟩ := rind.reuseCache.new_exists high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault _
+    (by simp [high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default]; rfl)
+  ⟨c, hc, by rintro _ rfl; exact h _⟩
+
+/-- Every read of the kept public key gives it, if the read's build does. -/
+theorem KeepsPublicKey384.get_or_build_now {F : Type} {key : P384SigningKey} (h : KeepsPublicKey384 key)
+    {C : core.marker.Copy high.ecdsa.EncodedPoint} {D : core.default.Default high.ecdsa.EncodedPoint}
+    (B : core.ops.function.FnOnce F Unit high.ecdsa.EncodedPoint) (build : F)
+    (hbuild : B.call_once build () ⦃ ep =>
+      ep.len.val = 97 ∧ p384PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 97) ⦄) :
+    low.generic.reuse_cache.ReuseCache.get_or_build_now C D B key.public_key build ⦃ ep =>
+      ep.len.val = 97 ∧ p384PublicKey (scNat key.private_key.scalar) (ep.bytes.val.take 97) ⦄ :=
+  rind.reuseCache.get_or_build_now_spec B key.public_key build _ h hbuild
+
 /-- A P-384 signing key whose private scalar is `d`, in [1, n). -/
 def SigningKeyOf384 (key : P384SigningKey) (d : Nat) : Prop :=
-  scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n384 ∧
-    rind.reuseCache.Owns key.public_key
-      (fun ep => ep.len.val = 97 ∧ p384PublicKey d (ep.bytes.val.take 97))
+  scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n384 ∧ KeepsPublicKey384 key
 
 namespace P384
 
@@ -93,9 +117,9 @@ theorem signing_new_spec (k : mid.p384.StaticPrivateKey)
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n384) :
     high.ecdsa.SigningKey.new P384C k ⦃ key => SigningKeyOf384 key (scNat k.scalar) ⦄ := by
   unfold high.ecdsa.SigningKey.new
-  obtain ⟨c, hcn, hco⟩ := encoded_point_cache_new
+  obtain ⟨c, hcn, hco⟩ := KeepsPublicKey384.new
   simp only [hcn, bind_ok, WP.spec_ok]
-  exact ⟨rfl, hk0, hk, hco _⟩
+  exact ⟨rfl, hk0, hk, hco _ rfl⟩
 
 /-- A signing key's public key: X9.62's uncompressed encoding of its scalar
 times G, in the first 97 bytes, built on the first read and kept. -/
@@ -104,9 +128,10 @@ theorem public_key_bytes_spec (h : Runs) (hvg : RunsP384) (key : P384SigningKey)
     high.ecdsa.SigningKey.public_key_uncompressed P384C key ⦃ ep =>
       ep.len.val = 97 ∧ p384PublicKey d (ep.bytes.val.take 97) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  exact rind.reuseCache.get_or_build_now_spec
+  obtain rfl := hs.1
+  exact hs.2.2.2.get_or_build_now
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P384C)
-    key.public_key key _ hs.2.2.2 (point_build_spec h hvg key d hs)
+    key (point_build_spec h hvg key _ hs)
 
 theorem signing_generate_spec (h : Runs) (hfill : getrandom.Returns 48#usize) :
     high.ecdsa.SigningKey.generate P384C ⦃ r =>

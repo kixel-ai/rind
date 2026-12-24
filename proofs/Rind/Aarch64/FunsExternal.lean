@@ -271,28 +271,6 @@ opaque low.aarch64.edwards25519_pdouble.edwards25519_pdouble
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
 
-/-! `Rind.ReuseCache` models the four slices of an ECDSA verification
-key, the encoded public key of a signing key and the expansion of an
-ML-DSA verification key. The model quotes the Rust source. -/
-
-abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
-    (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.new coredefaultDefaultInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build_now {T T1 : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build_now coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.get_or_build {T T1 : Type}
-    (_coredefaultDefaultInst : core.default.Default T)
-    (coreopsfunctionFnOnceT1TupleTInst : core.ops.function.FnOnce T1 Unit T) :=
-  rind.reuseCache.get_or_build coreopsfunctionFnOnceT1TupleTInst
-
-abbrev low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone {T : Type}
-    (_coremarkerCopyInst : core.marker.Copy T) (coredefaultDefaultInst : core.default.Default T) :=
-  rind.reuseCache.clone coredefaultDefaultInst
-
 /-! The wipe a drop runs, which no theorem calls. -/
 
 opaque low.generic.zeroise.zeroise
@@ -493,6 +471,23 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
 /-- `low::generic::hide::hide`, the barrier MD5's steps run, which
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
+
+/-! Argon2's compression on each kernel and in each output mode, which
+`Rind.Aarch64.Argon2Bridge` proves. -/
+
+opaque low.aarch64.argon2.sha3_set
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.sha3_xor
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
+    Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.neon_set
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Result (Array Std.U64 128#usize)
+
+opaque low.aarch64.argon2.neon_xor
+  : Array Std.U64 128#usize → Array Std.U64 128#usize → Array Std.U64 128#usize →
+    Result (Array Std.U64 128#usize)
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
 assembly `Rind.Aarch64.CompareAsm` proves and `CtEqualBindings` uses. -/

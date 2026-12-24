@@ -18,8 +18,8 @@ namespace rind.aarch64
 
 namespace P256
 
-theorem is_public_key_of (_h : Runs) (key : P256SigningKey) (enc : Slice U8)
-    (_hk0 : 0 < scNat key.private_key.scalar) (_hk : scNat key.private_key.scalar < n256) (Post : Bool → Prop)
+theorem is_public_key_of (_h : Runs) (key : P256SigningKey) (enc : Slice U8) (d : Nat)
+    (_hs : SigningKeyOf key d) (Post : Bool → Prop)
     (hsec1 : (do
       let ep ← high.ecdsa.SigningKey.public_key_uncompressed P256C key
       let s ← high.ecdsa.EncodedPoint.Insts.CoreConvertAsRefSliceU8.as_ref ep

@@ -44,6 +44,7 @@ public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
+public import RindIsa.X86_64.GhashClmul
 public import RindIsa.X86_64.GhashSsse3
 public import RindIsa.X86_64.KeccakPermute
 public import RindIsa.X86_64.KeccakLanes
@@ -423,6 +424,8 @@ def inlineStatics : List InlineStatic :=
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
    ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::x86_64::ghash::hash_blocks", GhashClmul.prog),
+   ("rind::low::x86_64::ghash::key_powers", GhashClmul.keyPowers),
    ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),
    ("rind::low::x86_64::sha3_keccak_lanes::permute4", KeccakLanes.permute4),
    ("rind::low::x86_64::sha3_keccak_lanes::permute8", KeccakLanes.permute8),

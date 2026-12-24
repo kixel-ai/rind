@@ -119,7 +119,7 @@ why = "Reduces the exponent's top bit index by the window width. The index is 64
 [[public]]
 why = "Divides by a limb's bits, and the divstep bound's numerator by its denominator, to count limbs and batches from the modulus's length in words, which is public."
 [public.functions]
-"<rind::low::posint::PosInt<64>>::is_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x5" }
+"rind::low::generic::limb32::safegcd::bignum_coprime" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x5" }
 "rind::low::generic::limb32::safegcd::bignum_modinv" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv x3" }
 
 [[public]]
@@ -169,7 +169,7 @@ why = "Counts the leading zeros of the top word of a public RSA modulus, to shif
 [[public]]
 why = "Takes `ilog2` of the modulus's length in bits, a limb's bits times its count of limbs, which is public, to count the squarings."
 [public.functions]
-"rind::low::generic::limb32::mont::bignum_montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2" }
+"<rind::low::posint::PosInt<64>>::montifier" = { "thumbv6m-none-eabi" = "calls __clzsi2" }
 
 # The functions among `admin/ct-vartime`'s KERNELS that branch, in each of its
 # `+kernels` rows, on something its secret-branch proof takes for a secret,
@@ -220,6 +220,7 @@ why = "Loops over the slices it takes, whose lengths, as arguments, are public, 
 "rind::low::generic::sha1::sha1_compress_blocks" = "r2"
 "rind::low::generic::sha256::sha256_compress_blocks" = "r2"
 "rind::low::generic::sha512_rolled::sha512_compress_blocks" = "r2"
+"rind::low::portable::cpu::ct_compare_bytes" = "r1, r3"
 "rind::low::portable::mac_poly1305::poly1305_update" = "r1, r3"
 "rind::low::portable::mac_poly1305::reset" = "r1, r3"
 "rind::low::portable::sha::sha512_compress_blocks" = "r2"
