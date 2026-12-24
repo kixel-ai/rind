@@ -4,7 +4,10 @@
   leakage observer and the Linux x86_64 encoding check.
 - [Rind/X86_64/Kraken/](../Rind/X86_64/Kraken/) holds the refinement proofs,
   including SIMD steps, RIP-relative static loads and the routines bound to
-  their linked text.
+  their linked text. `Call.lean` is the trusted rule for how Rust calls code on
+  Kraken, and `Calls.lean` proves a call from its routine's contract.
+- `Rind/X86_64/Release/` holds rind's release build of the routines those calls
+  run, which `admin/kraken-objects` writes and `admin/prove lean` compares.
 - `Rind/Drop/`: [release drop glue proven on sail-arm and Kraken](release-rust.md#drops-proven-on-audited-isas):
   `Explore.lean` follows a symbolic machine down every path, `Heap.lean` has the
   allocator and what a path may do to a value's blocks, which `Blocks.lean` lists

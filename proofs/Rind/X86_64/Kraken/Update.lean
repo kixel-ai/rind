@@ -26,7 +26,7 @@ theorem notMem (m : MemOp) (w : Width) (hw : w.bytes = m.scale) :
   simp only [run, Instr.interp, Operation.interp, RegOrMem.interp, MachineData.load,
     MachineData.set, MachineData.store, h.ea m w hw p, Width.bytes, BitVec.zeroExtend,
     BitVec.setWidth_eq, h.bytes.load b, readBits]
-  refine ⟨_, rfl, .step (.inl rfl) b.bound (.step (.inr rfl) b.bound (.done ?_))⟩
+  refine ⟨_, rfl, .step (.inl rfl) b.bound (.step (.inr ⟨rfl, .of hr⟩) b.bound (.done ?_))⟩
   exact ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, h.bytes.store _ (n := 8) (by decide) _,
     h.regions.mono (Extends.store _ _ _ _)⟩
 
@@ -41,7 +41,7 @@ theorem orMem (m : MemOp) (r : Gpr) (w : Width) (hw : w.bytes = m.scale) :
   simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp, MachineData.load,
     MachineData.set, MachineData.store, h.ea m w hw p, h.read64, Width.bytes, BitVec.zeroExtend,
     BitVec.setWidth_eq, h.bytes.load b, readBits]
-  refine ⟨_, rfl, .step (.inl rfl) b.bound (.flag fun af => .step (.inr rfl) b.bound (.done ?_))⟩
+  refine ⟨_, rfl, .step (.inl rfl) b.bound (.flag fun af => .step (.inr ⟨rfl, .of hr⟩) b.bound (.done ?_))⟩
   exact ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated.flags _ false false af with },
     h.bytes.store _ (n := 8) (by decide) _, h.regions.mono (Extends.store _ _ _ _)⟩
 

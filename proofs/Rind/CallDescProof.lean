@@ -13,10 +13,10 @@ variable {R : Type} {args : List (R × Arg)} {g h : R → Addr} {m : Mem} {p x :
 
 /-! ## A place for every argument -/
 
-private theorem refs_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refs args g = refs args h :=
+theorem refs_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refs args g = refs args h :=
   List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _ | _ | _⟩ <;> simp [e _ ha]
 
-private theorem refMuts_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refMuts args g = refMuts args h :=
+theorem refMuts_congr (e : ∀ a ∈ args, g a.1 = h a.1) : refMuts args g = refMuts args h :=
   List.filterMap_congr fun a ha => by rcases a with ⟨r, _ | _ | _ | _ | _⟩ <;> simp [e _ ha]
 
 theorem byte_mem {n i : Nat} (hi : i < n) : (⟨p, n⟩ : Region).Contains (p + BitVec.ofNat 64 i) 1 := by
@@ -53,7 +53,8 @@ private structure Placed (args : List (R × Arg)) (o : Nat) (g : R → Addr) (m 
   shared : ∀ r ∈ refs args g, ∀ w ∈ refMuts args g, r.Disjoint w
   above : ∀ r ∈ refs args g ++ refMuts args g, ∀ x, r.Contains x 1 → o ≤ x.toNat
   whole : ∀ r ∈ refs args g ++ refMuts args g, r.base.toNat + r.len ≤ 2 ^ 64
-  near : ∀ l r, args = l ++ r → ∀ t ∈ refs l g ++ refMuts l g, t.base.toNat ≤ o + (l.map (·.2.room)).sum
+  near : ∀ l r, args = l ++ r → ∀ t ∈ refs l g ++ refMuts l g,
+    t.base.toNat + t.len ≤ o + (l.map (·.2.room)).sum
 
 /-- `a` in `r` is a buffer of `n` bytes, shared or not. -/
 private def Buffer (r : R) (a : Arg) (n : Nat) : Prop :=
@@ -106,7 +107,7 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
     fun t ht x hx => by have := old.above t ht x hx; omega
   have base : R.base.toNat ≤ p := by simpa [R] using Nat.mod_le p (2 ^ 64)
   have near : ∀ l t, (r, a) :: rest = l ++ t → ∀ w ∈ refs l g' ++ refMuts l g',
-      w.base.toNat ≤ o + (l.map (·.2.room)).sum := by
+      w.base.toNat + w.len ≤ o + (l.map (·.2.room)).sum := by
     intro l t e w hw
     cases l with
     | nil => simp [refs, refMuts] at hw
@@ -122,7 +123,7 @@ private theorem Placed.cons [DecidableEq R] {rest : List (R × Arg)} {o p : Nat}
       rw [List.map_cons, List.sum_cons]
       change _ ≤ o + (a.room + _)
       rcases this with rfl | hw
-      · omega
+      · change R.base.toNat + bytes.length ≤ _; omega
       · have := old.near l t rfl w hw; omega
   have whole : ∀ t ∈ R :: refs rest g ++ refMuts rest g, t.base.toNat + t.len ≤ 2 ^ 64 := by
     intro t ht
@@ -221,11 +222,11 @@ theorem Operands.Passed.congr {sp : Addr} (passed : d.Passed g sp m) (same : ∀
   exact ⟨fun a ha => by rw [same a ha]; exact passed.args a ha, ws ▸ passed.owned, rs ▸ ws ▸ passed.shared⟩
 
 /-- Some registers and memory hold the arguments, above a stack at address 0. No
-buffer wraps, and the first arguments are the nearest to the stack. -/
-theorem Operands.passed_near [DecidableEq R] : ∃ g m, d.Passed g (BitVec.ofNat 64 d.stack) m ∧
+buffer wraps, and the first arguments end the nearest to the stack. -/
+theorem Operands.passed_within [DecidableEq R] : ∃ g m, d.Passed g (BitVec.ofNat 64 d.stack) m ∧
     (∀ r ∈ refs d.args g ++ refMuts d.args g, r.base.toNat + r.len ≤ 2 ^ 64) ∧
     ∀ l r, d.args = l ++ r → ∀ t ∈ refs l g ++ refMuts l g,
-      t.base.toNat ≤ d.stack + (l.map (·.2.room)).sum := by
+      t.base.toNat + t.len ≤ d.stack + (l.map (·.2.room)).sum := by
   obtain ⟨g, m, placed⟩ := place d.args d.stack d.regs d.fits.2
   have low : ∀ w ∈ refs d.args g ++ refMuts d.args g,
       (⟨BitVec.ofNat 64 d.stack - BitVec.ofNat 64 d.stack, d.stack⟩ : Region).Disjoint w := by
@@ -239,6 +240,13 @@ theorem Operands.passed_near [DecidableEq R] : ∃ g m, d.Passed g (BitVec.ofNat
   rcases List.mem_cons.mp hw with rfl | hw
   · exact (low r (List.mem_append_left _ hr)).symm
   · exact placed.shared r hr w hw
+
+theorem Operands.passed_near [DecidableEq R] : ∃ g m, d.Passed g (BitVec.ofNat 64 d.stack) m ∧
+    (∀ r ∈ refs d.args g ++ refMuts d.args g, r.base.toNat + r.len ≤ 2 ^ 64) ∧
+    ∀ l r, d.args = l ++ r → ∀ t ∈ refs l g ++ refMuts l g,
+      t.base.toNat ≤ d.stack + (l.map (·.2.room)).sum :=
+  let ⟨g, m, passed, whole, near⟩ := d.passed_within
+  ⟨g, m, passed, whole, fun l r e t ht => (Nat.le_add_right _ _).trans (near l r e t ht)⟩
 
 theorem Operands.passed_satisfiable [DecidableEq R] : ∃ g m, d.Passed g (BitVec.ofNat 64 d.stack) m :=
   let ⟨g, m, passed, _⟩ := d.passed_near
@@ -321,6 +329,16 @@ theorem piece {α : Type} [Inhabited α] {f : α → List (BitVec 8)} {k : Nat} 
       List.getElem!_cons_succ]
     exact piece len xs i (by simpa using h)
 
+/-- Memory that holds some bytes holds each range of them. -/
+theorem range_held {bs : List (BitVec 8)} {n o k : Nat} (h : memoryBytes m p n = bs) (fit : o + k ≤ n) :
+    memoryBytes m (p + BitVec.ofNat 64 o) k = (bs.drop o).take k := by
+  rw [← h]
+  apply List.ext_getElem
+  · simp [memoryBytes]; omega
+  · intro j h1 h2
+    simp only [memoryBytes, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop,
+      BitVec.add_assoc, ← BitVec.ofNat_add]
+
 /-- Memory that holds an array's bytes holds each element's. -/
 theorem part_held {β : Type} [Inhabited β] {f : β → List (BitVec 8)} {k n : Nat} {xs : List β}
     (len : ∀ x, (f x).length = k) (h : memoryBytes m p n = xs.flatMap f) {i : Nat} (hi : i < xs.length) :
@@ -330,12 +348,8 @@ theorem part_held {β : Type} [Inhabited β] {f : β → List (BitVec 8)} {k n :
     rwa [List.length_flatMap, List.map_congr_left fun x _ => len x, List.map_const', List.sum_replicate,
       smul_eq_mul, Nat.mul_comm, memoryBytes, List.length_map, List.length_range] at this
   have fit : k * i + k ≤ n := by rw [size, ← Nat.mul_succ]; exact Nat.mul_le_mul_left k hi
-  rw [← piece len xs i hi, ← h]
-  apply List.ext_getElem
-  · simp [memoryBytes]; omega
-  · intro j h1 h2
-    simp only [memoryBytes, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop,
-      BitVec.add_assoc, ← BitVec.ofNat_add]
+  rw [← piece len xs i hi]
+  exact range_held h fit
 
 theorem flatMap_le {β : Type} {w : Nat} (f : β → BitVec w) (xs : List β) :
     xs.flatMap (fun x => (f x).toLEBytes) = le (xs.map f) := by rw [le, List.flatMap_map]

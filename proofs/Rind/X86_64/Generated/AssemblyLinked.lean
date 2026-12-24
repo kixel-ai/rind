@@ -10,6 +10,7 @@ public import Rind.X86_64.KeccakLanesExternal
 public import Rind.X86_64.MlDsa.AssemblyExternal
 public import Rind.X86_64.OnePassBinding
 public import Rind.X86_64.Power5Binding
+public import Rind.X86_64.Release.Sha512Nohw
 public import Rind.X86_64.RsaMontBinding
 public import Rind.X86_64.RsazBinding
 public import Rind.X86_64.SlhDsa.AssemblyExternal
@@ -229,6 +230,17 @@ def sha1NohwCall (state : Std.Array U32 5#usize) (blocks : Slice U8) (hblocks : 
     masks := true
     onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
 
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def sha512NohwCall (state : Std.Array U64 8#usize) (blocks : Slice U8) (hblocks : blocks.length < 2 ^ 63) :=
+  kraken.Call.mk (low.x86_64.sha512.compress_nohw state blocks)
+    kraken.Sha512Nohw.code {
+    args := [(.reg .rdi, .refMut (bytes state)), (.reg .rsi, .ref (bytes blocks)),
+      (.reg .rdx, .imm (BitVec.ofNat 64 (blocks.length / 128))),
+      (.symbol "K512", .ref (kraken.Sha512Nohw.K512.flatMap BitVec.toLEBytes) 64)]
+    stack := 271
+    clobbers := kraken.volatile
+    onto := fun _ _ => Fixed.onto _ (by simp [contents, refMuts, memoryBytes]) }
+
 def nohwCall := assembly_call% "rind::low::x86_64::mont::bn_mul_mont_nohw"
   rind.x86_64.montBinding.nohwCall z
   (rind.x86_64.montBinding.nohwBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
@@ -350,6 +362,10 @@ inductive CopyRowLinked : {α : Type} → abi.Call asm.I α → Prop where
 inductive Sha1Linked : {α : Type} → abi.Call asm.I α → Prop where
   | sha1Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 64 ≤ blocks.length) :
       Sha1Linked (sha1NohwCall state blocks hblocks)
+
+inductive Sha512Linked : {α : Type} → [Layout α] → kraken.Call α → Prop where
+  | sha512Nohw (state blocks) (hblocks : blocks.length < 2 ^ 63) (hsome : 128 ≤ blocks.length) :
+      Sha512Linked (sha512NohwCall state blocks hblocks)
 
 inductive RsaMontLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →

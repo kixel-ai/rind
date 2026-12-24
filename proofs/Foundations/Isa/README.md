@@ -116,6 +116,33 @@ fourteen routines on none.
 [Sample](../../Rind/X86_64/Kraken/Sample.lean) binds one block through every
 part of the contract and shows broken texts and calls the checker refuses.
 
+## Calls from Rust
+
+[Call](../../Rind/X86_64/Kraken/Call.lean) is the trusted rule for a Rust
+function that calls a routine. A `Call` names the Rust computation, the routine's
+code in rind's release build and a generated `CallDesc`. `Sound` lets Rust
+conclude what every Kraken run of that code reaches at the return address, in
+any program that holds it, at any address and from any state the `CallDesc`
+allows. It names no RindIsa program, VG semantics or encoder. Kraken has neither
+MXCSR nor opmask registers, which a call must keep, so the rule takes only
+instructions listed as changing neither.
+
+[Release](../../Rind/X86_64/Release/) holds that code, each instruction beside its
+bytes, and the statics it loads. Kraken runs assembly and has no decoder, so Lean
+does not prove that the bytes are the instructions. `admin/kraken-objects` takes
+the release build's bytes, relocations and statics, has GNU objdump read the
+bytes, and writes the file, whose text Kraken's own parser reads when Lean builds
+it. On Linux x86_64 `admin/prove lean` writes it again and fails on any
+difference. That script, objdump and the parser are trusted for this step.
+
+[Calls](../../Rind/X86_64/Kraken/Calls.lean) is the kernel-checked side.
+`sound` turns a routine's `Returns` into the premise of `Sound`, given
+`binds`, a kernel-evaluated match of the release's code with the routine's linked
+text, and that the call's entry state meets the contract's precondition.
+`possible` proves that every call with a `CallDesc` has a program that holds the
+code, an entry state and a result, without which the rule would prove `False`.
+[Sha512Bridge](../../Rind/X86_64/Sha512Bridge.lean) is the first to use them.
+
 ## Instruction families
 
 Kraken applies VEX.256 and EVEX.512 operations to the whole register, and
