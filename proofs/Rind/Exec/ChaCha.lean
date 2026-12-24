@@ -45,20 +45,19 @@ def words (bytes : List (BitVec 8)) : List Word :=
   (List.range (bytes.length / 4)).map fun i =>
     le32 bytes[4 * i]! bytes[4 * i + 1]! bytes[4 * i + 2]! bytes[4 * i + 3]!
 
+/-- RFC 8439 section 2.3's initial state for a 32-byte key, a block counter,
+and a 12-byte nonce: its four constant words, then theirs. -/
+def init (key : List (BitVec 8)) (counter : Word) (nonce : List (BitVec 8)) : List Word :=
+  [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] ++ words key ++ [counter] ++ words nonce
+
+/-- RFC 8439 section 2.3's 20 rounds, two to an `innerBlock`. -/
+def rounds (s : List Word) : List Word := rind.exec.iterate innerBlock 10 s
+
 /-- RFC 8439 section 2.3's ChaCha20 block function: the 64-byte keystream
 block for a 32-byte key, a block counter, and a 12-byte nonce. -/
 def block (key : List (BitVec 8)) (counter : Word) (nonce : List (BitVec 8)) : List (BitVec 8) :=
-  let state := [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] ++ words key ++ [counter] ++
-    words nonce
-  let working := rind.exec.iterate innerBlock 10 state
-  (List.zipWith (· + ·) working state).flatMap BitVec.bytesLE
-
-/-- RFC 9001 section 5.4.4's ChaCha20 header-protection mask: ChaCha20 under
-the header-protection key of five zero bytes, so the keystream's first five,
-with the sample's first four bytes as the little-endian block counter and the
-rest as the nonce. -/
-def headerProtectionMask (key sample : List (BitVec 8)) : List (BitVec 8) :=
-  (block key (le32 sample[0]! sample[1]! sample[2]! sample[3]!) (sample.drop 4)).take 5
+  let s := init key counter nonce
+  (List.zipWith (· + ·) (rounds s) s).flatMap BitVec.bytesLE
 
 /-- RFC 8439 section 2.4's ChaCha20 encryption: `msg` XOR the keystream from
 block `counter` on, a block per 64 bytes, the last one cut to the message. -/
@@ -66,13 +65,18 @@ def encrypt (key : List (BitVec 8)) (counter : Word) (nonce msg : List (BitVec 8
   (List.range ((msg.length + 63) / 64)).flatMap fun j =>
     List.zipWith (· ^^^ ·) ((msg.drop (64 * j)).take 64) (block key (counter + BitVec.ofNat 32 j) nonce)
 
-/-- draft-irtf-cfrg-xchacha-03 section 2.2's HChaCha20: ChaCha20's rounds
-over the key and a 16-byte nonce in place of the counter and nonce, without
-the block function's final addition, keeping words 0 to 3 and 12 to 15. -/
+/-- RFC 9001 section 5.4.4's header-protection mask: ChaCha20 of five zero bytes
+under the header-protection key, with the 16-byte sample's first four bytes as
+the little-endian block counter and the rest as the nonce. -/
+def headerProtectionMask (key sample : List (BitVec 8)) : List (BitVec 8) :=
+  encrypt key (le32 sample[0]! sample[1]! sample[2]! sample[3]!) (sample.drop 4) [0, 0, 0, 0, 0]
+
+/-- draft-irtf-cfrg-xchacha-03 section 2.2's HChaCha20: ChaCha20's initial state,
+with the 16-byte nonce's first four bytes as the block counter, after its
+rounds, keeping the first four words and the last four. -/
 def hchacha20 (key nonce : List (BitVec 8)) : List (BitVec 8) :=
-  let working := rind.exec.iterate innerBlock 10 ([0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] ++ words key ++
-    words nonce)
-  (working.take 4 ++ working.drop 12).flatMap BitVec.bytesLE
+  let s := rounds (init key (le32 nonce[0]! nonce[1]! nonce[2]! nonce[3]!) (nonce.drop 4))
+  (s.take 4 ++ s.drop 12).flatMap BitVec.bytesLE
 
 end chacha20
 
@@ -132,19 +136,12 @@ tag over the AAD and `ct` is `tag`. -/
 def «open» (key nonce aad ct tag : List (BitVec 8)) : List (BitVec 8) × Bool :=
   (chacha20.encrypt key 1 nonce ct, poly1305.mac (otk key nonce) (macData aad ct) == tag)
 
-/-- draft-irtf-cfrg-xchacha-03 section 2.3's XChaCha20-Poly1305 key and nonce
-for a 24-byte nonce: HChaCha20 of the key and the nonce's first 16 bytes, and
-four zero bytes then its last 8. -/
-def xKeyNonce (key nonce : List (BitVec 8)) : List (BitVec 8) × List (BitVec 8) :=
-  (chacha20.hchacha20 key (nonce.take 16), [0, 0, 0, 0] ++ nonce.drop 16)
-
-/-- XChaCha20-Poly1305 encryption: ChaCha20-Poly1305's, under `xKeyNonce`. -/
-def xseal (key nonce aad msg : List (BitVec 8)) : List (BitVec 8) × List (BitVec 8) :=
-  «seal» (xKeyNonce key nonce).1 (xKeyNonce key nonce).2 aad msg
-
-/-- XChaCha20-Poly1305 decryption: ChaCha20-Poly1305's, under `xKeyNonce`. -/
-def xopen (key nonce aad ct tag : List (BitVec 8)) : List (BitVec 8) × Bool :=
-  «open» (xKeyNonce key nonce).1 (xKeyNonce key nonce).2 aad ct tag
+/-- draft-irtf-cfrg-xchacha-03 section 2.3's AEAD_XCHACHA20_POLY1305, where
+`aead` is ChaCha20-Poly1305's `seal` or `open`: `aead` under the subkey HChaCha20
+derives from the key and the 24-byte nonce's first 16 bytes, with four zero bytes
+and the nonce's last 8 as its nonce. -/
+def xchacha {α : Type} (aead : List (BitVec 8) → List (BitVec 8) → α) (key nonce : List (BitVec 8)) : α :=
+  aead (chacha20.hchacha20 key (nonce.take 16)) ([0, 0, 0, 0] ++ nonce.drop 16)
 
 end chacha20poly1305
 

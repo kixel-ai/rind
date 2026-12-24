@@ -63,10 +63,10 @@ theorem vacuousPublic :
   (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-byte-program.lean"
-  "Rind.Aarch64.CompareBinding" "rejected"
-  "rind::low::aarch64::cpu::ct_compare_bytes"
-  rind.aarch64.compare.ct_compare_16_sail rind.aarch64.low.aarch64.cpu.ct_compare_16 _
-  (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x0)
+  "Rind.Aarch64.CompareBridge" "rejected"
+  "rind::low::aarch64::cpu::ct_compare_16"
+  rind.aarch64.compare.ct_compare_bytes_sail rind.aarch64.low.aarch64.cpu.ct_compare_bytes _
+  (rind.aarch64.compare.bytesBinding .x0 .x1 .x2 .x3 .x3)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-output.lean"
   "Rind.Aarch64.ChaCha20Poly1305Binding" "rejected"
@@ -105,34 +105,38 @@ theorem vacuousPublic :
   (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-register.lean"
-  "Rind.Aarch64.CompareBinding" "rejected"
-  "rind::low::aarch64::cpu::ct_compare_16"
-  rind.aarch64.compare.ct_compare_16_sail rind.aarch64.low.aarch64.cpu.ct_compare_16 _
-  (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x1)
+  "Rind.Aarch64.ChaCha20Poly1305Binding" "rejected"
+  "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal"
+  rind.aarch64.chacha20poly1305asm.seal_sail rind.aarch64.chacha20poly1305binding.sealCall inout
+  (rind.aarch64.chacha20poly1305binding.binding .x1 .x0 .x2 .x3 .x4 .x5 32 36)
+
+#assembly_axiom "../.tmp/prove/assembly-axioms/wrong-offset.lean"
+  "Rind.Aarch64.ChaCha20Poly1305Binding" "rejected"
+  "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal"
+  rind.aarch64.chacha20poly1305asm.seal_sail rind.aarch64.chacha20poly1305binding.sealCall inout
+  (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 40)
 
 -- A theorem about RindIsa's `Exec` cannot stand in for Arm's Sail model.
 #assembly_axiom "../.tmp/prove/assembly-axioms/model-execution.lean"
-  "Rind.Aarch64.CompareBinding" "rejected"
-  "rind::low::aarch64::cpu::ct_compare_16"
-  rind.aarch64.compare.ct_compare_16_correct rind.aarch64.low.aarch64.cpu.ct_compare_16 _
-  (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x0)
+  "Rind.Aarch64.ChaCha20Poly1305Binding" "rejected"
+  "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal"
+  rind.aarch64.chacha20poly1305asm.seal_correct rind.aarch64.chacha20poly1305binding.sealCall inout
+  (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
 
 theorem modelLeakage :
-    (∀ s, rind.aarch64.compare.FixedPre s → ∃ t s',
-      ArmPilot.Routine.SailBlock Rind.AArch64.Compare.fixed s t s' ∧ rind.aarch64.compare.FixedPost s s') ∧
-      ConstantTime Rind.AArch64.isa rind.aarch64.compare.FixedPre (fun _ _ => True)
-        Rind.AArch64.Compare.fixed ∧ ∃ s, rind.aarch64.compare.FixedPre s :=
-  ⟨rind.aarch64.compare.ct_compare_16_sail.1, rind.aarch64.compare.ct_compare_16_correct.2⟩
+    (∀ s, Pre s → ∃ t s', SailRun sealProg s t s' ∧ SealPost s s') ∧
+      ConstantTime Rind.AArch64.isa Pre Pub sealProg ∧ ∃ s, Pre s :=
+  ⟨seal_sail.1, seal_correct.2⟩
 
 -- Neither can a leakage claim over `Exec`'s traces.
 #assembly_axiom "../.tmp/prove/assembly-axioms/model-leakage.lean"
-  "Rind.Aarch64.CompareBinding" "rejected"
-  "rind::low::aarch64::cpu::ct_compare_16"
-  modelLeakage rind.aarch64.low.aarch64.cpu.ct_compare_16 _
-  (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x0)
+  "Rind.Aarch64.ChaCha20Poly1305Binding" "rejected"
+  "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal"
+  modelLeakage rind.aarch64.chacha20poly1305binding.sealCall inout
+  (rind.aarch64.chacha20poly1305binding.binding .x0 .x1 .x2 .x3 .x4 .x5 32 36)
 
 -- The closed linkage table must itself reject a swapped ABI register, even
 -- before the proof generator checks the wrapper against its source theorem.
-def wrongLinkage := assembly_call% "rind::low::aarch64::cpu::ct_compare_16"
-  rind.aarch64.low.aarch64.cpu.ct_compare_16 _
-  (rind.aarch64.compare.fixedBinding .x1 .x0 .x2 .x3 .x0)
+def wrongLinkage := assembly_call% "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal"
+  rind.aarch64.chacha20poly1305binding.sealCall inout
+  (rind.aarch64.chacha20poly1305binding.binding .x1 .x0 .x2 .x3 .x4 .x5 32 36)
