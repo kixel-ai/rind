@@ -6,7 +6,7 @@ Every operation rind exports is proven on the tiers few machines run: legacy has
 
 ## Plan
 
-Moved from [the verified epic](/quest/m2/verified/README.md) with the maintainer on 2026-11-09, so the hot tiers' proofs rank ahead of these. That epic's rules hold here: prove the code rind runs under [the composition rule](/quest/m2/verified/README.md#composition-rule). New assembly proofs go in Lean on audited ISA foundations (`AeneasVerif/kraken` on x86_64, and on AArch64 `ArmPilot`, which earns `?` until [proven against an audited Arm model](/quest/m1/foundations/armpilot-discharge-vg.md) — never ungrounded VG models expecting `✓`), and rind's own HOL Light proofs [are ported](/quest/m3/verified/hol-light-to-lean/README.md) while keeping local HOL Light replays for upstream `✓` axioms.
+Moved from [the verified epic](/quest/m2/verified/README.md) with the maintainer on 2026-11-09, so the hot tiers' proofs rank ahead of these. That epic's rules hold here: prove the code rind runs under [the composition rule](/quest/m2/verified/README.md#composition-rule). New assembly proofs go in HOL Light over unmodified audited upstream models or in Lean on audited ISA foundations (`AeneasVerif/kraken` on x86_64, and on AArch64 `ArmPilot`, which earns `?` until [proven against an audited Arm model](/quest/m1/foundations/armpilot-discharge-vg.md) — never ungrounded VG models expecting `✓`), and rind's other HOL Light proofs [are ported](/quest/m3/verified/hol-light-to-lean/README.md) while keeping local HOL Light replays for upstream `✓` axioms.
 
 Follow the source-selection, TCB-minimization, and proof-preservation rules in [AGENTS.md](/AGENTS.md#required). Where these tiers still run unproven code, prove it here.
 
