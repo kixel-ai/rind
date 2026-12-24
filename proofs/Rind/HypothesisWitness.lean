@@ -101,7 +101,10 @@ partial def resultFields (e : Expr) : MetaM (Array Expr) := do
 each to one concrete implementation, so an arbitrary predicate on the
 dispatch (or an equation to a different function) cannot serve as a fact. -/
 private def dispatchModels : List (Name × Name) := [
-  (`rind.x86_64.low.x86_64.sha1_mux.sha1_compress_blocks, `rind.x86_64.witness.sha1Model),
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_shaext, `rind.x86_64.witness.sha1Model),
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx2, `rind.x86_64.witness.sha1Model),
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_avx, `rind.x86_64.witness.sha1Model),
+  (`rind.x86_64.low.x86_64.sha1.sha1_compress_blocks_ssse3, `rind.x86_64.witness.sha1Model),
   (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel)]
 
 /-- Unfold wrappers so the pin records the actual calls, successful return
@@ -135,7 +138,7 @@ partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Ex
     let .opaqueInfo _ ← getConstInfo call | throwError "{call} is not opaque"
     if vars.isEmpty && indices.isEmpty then
       if let some model := dispatchModels.lookup call then
-        if lhs.isConst && rhs.isConstOf model then return e
+        if lhs.isConst && rhs.getAppFn.isConstOf model then return e
       -- Allocation success and refusal are both observable outside choices.
       if mod == `Rind.Argon2.FunsExternal &&
           [`rind.argon2.reserveSucceeds, `rind.argon2.low.argon2Allocates].contains call &&

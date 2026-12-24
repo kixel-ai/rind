@@ -293,7 +293,9 @@
   the same theorems for both AArch64 SHA-1 routines, over their
   proofs in `Rind/Aarch64/Sha1{Hw,Nohw}Routine.lean`, their calls in
   `Rind/Aarch64/Sha1Binding.lean` and their words and preconditions in
-  `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha256Shaext.lean`, the theorems for
+  `Rind/Aarch64/Sha1Layout.lean`; `Rind/X86_64/Sha1Bridge.lean`, the theorem for
+  x86_64's integer SHA-1 routine, over its proof in `Rind/X86_64/Sha1Proof.lean`;
+  `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
   padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
   spec, with its equivalence proof in `Rind/S2nSha256.lean`;

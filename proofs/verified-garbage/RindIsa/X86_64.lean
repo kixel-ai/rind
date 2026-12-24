@@ -336,6 +336,8 @@ inductive Instr
   | xchg (a b : Reg)
   /-- ROL of a register other than `rsp` by an immediate from 1 through 63. -/
   | rol (d : Reg) (n : Nat)
+  /-- 32-bit ROL of a register other than `rsp` by an immediate from 1 through 31. -/
+  | rol32 (d : Reg) (n : Nat)
   /-- VMOVDQU between YMM registers. -/
   | vmovdqu (d r : XReg)
   /-- A vector operation with a memory source. -/
@@ -815,6 +817,13 @@ def exec : Instr → State → Option State
       some { s with vg := (s.vg.setFlags (some c) (if n = 1 then some (v.msb != c) else none)
         s.vg.zf s.vg.sf).setReg d v }
     else none
+  | .rol32 d n, s =>
+    if d ≠ .rsp ∧ 1 ≤ n ∧ n ≤ 31 then
+      let v := ((s.vg.gpr d).setWidth 32).rotateLeft n
+      let c := v.getLsbD 0
+      some { s with vg := (s.vg.setFlags (some c) (if n = 1 then some (v.msb != c) else none)
+        s.vg.zf s.vg.sf).setReg32 d v }
+    else none
   | .vmovdqu d r, s => some { s with vg := (VOp.vmovdqa .l256 d r).exec s.vg }
   | .vload op d m, s => (op.read s.vg (s.vg.ea m)).map fun v =>
     { s with vg := s.vg.setV .l256 d (v.extractLsb' 0 128) (v.extractLsb' 128 128) }
@@ -1034,7 +1043,7 @@ def addrs : Instr → State → List Addr
   | .sub8Mem _ m, s | .movdMem _ m, s => [s.vg.ea m]
   | .movzx8Reg .., _ | .punpcklbw .., _ | .pshuflw .., _ => []
   | .mulMem m, s | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
-  | .movRsp _, _ | .notReg _, _ | .xchg .., _ | .rol .., _
+  | .movRsp _, _ | .notReg _, _ | .xchg .., _ | .rol .., _ | .rol32 .., _
   | .vmovdqu .., _ | .movhlps .., _ => []
   | .vg i, s | .ps i, s | .pad _ i, s => VG.X86_64.addrs i s.vg
   | .bt .., _ | .endbr64, _ | .movd .., _ | .mulD .., _ | .vmovsdup .., _ => []
@@ -1307,6 +1316,10 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
     if d = .rsp then none
     else if n = 1 then Enc.legacy [] true [0xd1] 0 (.reg (Enc.reg d))
     else if 1 < n ∧ n ≤ 63 then Enc.legacy [] true [0xc1] 0 (.reg (Enc.reg d)) [n] else none
+  | .rol32 d n =>
+    if d = .rsp then none
+    else if n = 1 then Enc.legacy [] false [0xd1] 0 (.reg (Enc.reg d))
+    else if 1 < n ∧ n ≤ 31 then Enc.legacy [] false [0xc1] 0 (.reg (Enc.reg d)) [n] else none
   | .vmovdqu d r => Enc.vex 2 1 false 1 0 0x6f (Enc.xreg d) (.reg (Enc.xreg r))
   | .vload .vmovq d m => Enc.vex 2 1 false 0 0 0x7e (Enc.xreg d) (.mem m)
   | .vload (.vpinsrq r n) d m => Enc.vex 1 3 true 0 (Enc.xreg r) 0x22 (Enc.xreg d) (.mem m) [n.toNat]

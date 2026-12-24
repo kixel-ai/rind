@@ -5343,7 +5343,7 @@ theorem rind.aarch64.witness.randomNonceSeal
   have room : 16 ≤ Usize.max := by
     rcases Usize.bounds_eq with w | w <;> simp [w, U32.max_eq, U64.max_eq]
   exact ⟨⟨⟨Array.repeat 32#usize 0#u8⟩⟩, witness.emptyBytes, ⟨witness.emptyBytes⟩, h,
-    room, r, out, hr, trivial⟩
+    by decide, room, r, out, hr, trivial⟩
 
 /-- info: rind.aarch64.witness.randomNonceSeal witnesses rind.aarch64.randomized_nonce_key_seal_append_tag_vec; outside facts: [∃
    e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
@@ -5373,8 +5373,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 
 /-- info: rind.aarch64.witness.chachaCipher witnesses rind.aarch64.chacha20_apply_keystream; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, chacha20.low.aarch64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
-     ∃ s, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok s] -/
+   ∃ s, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok s] -/
 #guard_msgs in
 #check_witness chacha20_apply_keystream using witness.chachaCipher
 
@@ -5390,8 +5389,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 
 /-- info: rind.aarch64.witness.chachaSealer witnesses rind.aarch64.chacha20_poly1305_sealer; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, chacha20.low.aarch64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
-     ∃ s, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok s] -/
+   ∃ s, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok s] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_sealer using witness.chachaSealer
 

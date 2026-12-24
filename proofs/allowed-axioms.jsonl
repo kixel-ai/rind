@@ -385,6 +385,7 @@
 ["rind","x86_64","sysv_x86_64_call","mixadd"]
 ["rind","x86_64","sysv_x86_64_call","mldsa"]
 ["rind","x86_64","sysv_x86_64_call","rsamont"]
+["rind","x86_64","sysv_x86_64_call","sha1"]
 ["rind","x86_64","sysv_x86_64_call","sha256x8"]
 ["rind","x86_64","sysv_x86_64_call","vaescbc"]
 ["rind","x86_64","sysv_x86_64_call","vgchacha20"]

@@ -19,7 +19,7 @@ Why: 0.4.0's release ([kixel-ai/rind#1058](https://github.com/kixel-ai/rind/pull
 
 Decided 2026-12-23 (maintainer, answering [kixel-ai/quest#2198](https://github.com/kixel-ai/quest/pull/2198)):
 
-- ✅ Raise [one-nightly](/quest/m0/one-nightly.md) ahead of proof work and rewrite this quest with it, amending the 2026-12-22 move to `m4` in [kixel-ai/rind#2564](https://github.com/kixel-ai/rind/pull/2564) (rejected: leaving both in `m4`).
+- ✅ Raise `one-nightly` ahead of proof work and rewrite this quest with it, amending the 2026-12-22 move to `m4` in [kixel-ai/rind#2564](https://github.com/kixel-ai/rind/pull/2564) (rejected: leaving both in `m4`).
 - ✅ A second `quest-land` watcher on the existing bot, with `base = "stable"`, lands `stable`, and the [`stable` candidate rule](https://github.com/kixel-ai/rind/rules/29326626) switches from the Kixel Quest App to that bot (rejected: building on the Kixel Quest App, which would hold the pilot until its queue serves `stable`).
 
 Decided 2026-12-04 (maintainer, recorded in the [shared contract](https://github.com/kixel-ai/quest/blob/main/quest/m0/ci/release-check-target.md) by [kixel-ai/quest#1376](https://github.com/kixel-ai/quest/pull/1376)), replacing this quest's Release PR, bump-only fast path and App-recorded checks:
@@ -38,7 +38,7 @@ Still standing (maintainer, 2026-11-09, 2026-11-29 and 2026-12-02):
 
 The plan:
 
-- **`release-checks.yml`** (`workflow_call` with `ref`, plus `workflow_dispatch` for a commit already on `main` or `stable`) calls [one-nightly](/quest/m0/one-nightly.md)'s gating suites, with `prove` in `mode: strict`, and ends in one `release-gate` result that fails unless every job succeeded. A push to `quest-queue/stable/candidate` runs it. Alert on a failed dispatch; a candidate's failure stays on its PR.
+- **`release-checks.yml`** (`workflow_call` with `ref`, plus `workflow_dispatch` for a commit already on `main` or `stable`) calls [`nightly.yml`](/.github/workflows/nightly.yml)'s gating suites, passing each its `ref` and `runner` inputs, with `prove` in `mode: strict`, and ends in one `release-gate` result that fails unless every job succeeded. A push to `quest-queue/stable/candidate` runs it. Alert on a failed dispatch; a candidate's failure stays on its PR.
 - **Extra checks by candidate**:
   - A promotion fails when its preview names another `stable` tip or latest release.
   - It fails when its preview raises `rind` to the minor version [bench-report-refresh](/quest/m5/bench-report-refresh.md) still names, since that quest moves on to the next minor only once its refresh lands.
@@ -61,10 +61,6 @@ Tests: the publish does nothing when `stable` has nothing new or its push is rej
 ## Waiting
 
 - kixel-ai/dotfiles: the `stable` settings and the second watcher are live: the existing bot, not the Kixel Quest App, may push the `stable` candidate; it and the release App (today the same App) may push `stable`; `publish` deploys from `stable`; and the runner groups admit the release suites from `stable` as well as `main`. Require `release-gate` only after a real candidate reports it. Check the two public rules with `gh api repos/kixel-ai/rind/rulesets/29326626 --jq .bypass_actors` and `gh api repos/kixel-ai/rind/rulesets/28552342 --jq .bypass_actors`, both of which must list App 1039466.
-
-## Required
-
-- [one-nightly](/quest/m0/one-nightly.md) - makes the suites reusable workflows and opens the Promotion PR
 
 ## Related
 

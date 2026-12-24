@@ -219,11 +219,14 @@ structure Sits (prog : Program) [Kraken.WellFormedLayout prog] (k : Nat) : Prop 
   size : ∀ {n p}, T[n]? = some p → Kraken.Layout.size (p := prog) (k + n) = p.size
   linkable : Linkable L T (span prog k).lower
 
-/-- The linked program holds a function's text at the address of its name,
-and a return after it. -/
+/-- The linked program holds a text from its directive `k` on, and a return
+after it. -/
+structure Whole (prog : Program) [Kraken.WellFormedLayout prog] (k : Nat) : Prop extends Sits L T prog k where
+  ret : prog[k + T.length]? = some (.instr (.regular .W64 .W64 .ret))
+
+/-- The linked program holds a whole function at the address of its name. -/
 def Function (prog : Program) [Kraken.WellFormedLayout prog] (f : String × Text) : Prop :=
-  ∃ k, Sits L f.2 prog k ∧ (span prog k).lower.toBitVec = L.addr f.1 ∧
-    prog[k + f.2.length]? = some (.instr (.regular .W64 .W64 .ret))
+  ∃ k, Whole L f.2 prog k ∧ (span prog k).lower.toBitVec = L.addr f.1
 
 /-- Where the linker put a text, the functions it calls and the names it uses,
 in a program that may hold anything else. -/
@@ -377,6 +380,9 @@ def walkBlock (N : Needs) (T : Text) : List Instr → Cursor → Option Cursor
       | (n, .instr i' _ :: r) => if i' = i ∧ placeable N i = true then walkBlock N T is (n + 1, r) else none
       | _ => none
 
+/-- Whether a walk stops at the end of its text, where the return goes. -/
+def ends (T : Text) (q : Option Cursor) : Bool := q.any (·.1 == T.length)
+
 /-- Follow the source through the text from a cursor to the first piece after
 it. Arms must meet, a loop must come back to its start, and a call must go to
 a function whose own text runs the body the source gives it. -/
@@ -390,7 +396,7 @@ def walk (N : Needs) (lib : Library) : VG.Prog observed → Text → Cursor → 
   | .call name x, T, p => match glide T fuel p with
     | (n, .call name' _ :: r) =>
       if name' = name ∧ N.stack = true then (lib.lookup name).bind fun F =>
-        (walk N lib x F (0, F)).bind fun q => if q.1 = F.length then some (glide T fuel (n + 1, r)) else none
+        if ends F (walk N lib x F (0, F)) then some (glide T fuel (n + 1, r)) else none
       else none
     | _ => none
   | _, _, _ => none
@@ -561,6 +567,17 @@ theorem lookup_mem {lib : Library} {name : String} {F : Text} (h : lib.lookup na
     · exact .tail _ (ih h)
 
 omit S in
+/-- A walk that `ends` leaves the source its place from the start of the text to the end. -/
+theorem ends_places {code : VG.Prog observed} {F : Text} {j : Nat} (G : Sits L F prog j) {q : Option Cursor}
+    (ok : ends F q = true) (placed : ∀ {p}, q = some p → Nonempty (Places L prog code (G.pc 0) (G.pc p.1))) :
+    Nonempty (Places L prog code (span prog j).lower (span prog (j + F.length)).lower) := by
+  cases q with
+  | none => cases ok
+  | some p =>
+    have placed := placed rfl
+    rwa [beq_iff_eq.mp ok, ← G.lower (Nat.le_refl _), G.first] at placed
+
+omit S in
 /-- What the checker follows is the routine's place wherever the program holds
 its text and its library. -/
 theorem walk_sound {lib : Library} (library : ∀ f ∈ lib, Function L prog f) :
@@ -617,7 +634,6 @@ theorem walk_sound {lib : Library} (library : ∀ f ∈ lib, Function L prog f) 
     rename_i both
     obtain ⟨rfl, stack⟩ := both
     obtain ⟨F, found, ok⟩ := Option.bind_eq_some_iff.mp ok
-    obtain ⟨e, runs, ok⟩ := Option.bind_eq_some_iff.mp ok
     split at ok <;> try contradiction
     rename_i ends
     cases ok
@@ -625,11 +641,10 @@ theorem walk_sound {lib : Library} (library : ∀ f ∈ lib, Function L prog f) 
     rw [eq] at on enter
     obtain ⟨here, rest⟩ := on.head
     obtain ⟨on, exit⟩ := glide_sound S fuel _ rest
-    obtain ⟨j, G, addr, ret⟩ := library _ (lookup_mem found)
-    obtain ⟨-, ⟨d⟩⟩ := ih G (0, F) rfl runs
+    obtain ⟨j, G, addr⟩ := library _ (lookup_mem found)
+    obtain ⟨d⟩ := ends_places G.toSits ends fun runs => (ih G.toSits (0, F) rfl runs).2
     obtain ⟨lower, upper⟩ := S.at_ here
-    refine ⟨on, ⟨.call (lower ▸ enter) (S.here here) ret stack upper.symm ?_ exit⟩⟩
-    rw [ends, ← G.lower (Nat.le_refl _), G.first] at d
+    refine ⟨on, ⟨.call (lower ▸ enter) (S.here here) G.ret stack upper.symm ?_ exit⟩⟩
     rwa [← addr, Int64.ofBitVec_toBitVec, Int64.add_comm, Int64.sub_add_cancel]
   | _ => intro _ _ _ _ _ _ ok; cases ok
 
@@ -637,7 +652,7 @@ end Sound
 
 /-- Whether the text runs `code` and ends with it. -/
 def Text.runs (T : Text) (N : Needs) (lib : Library) (code : VG.Prog observed) : Bool :=
-  (walk N lib code T (0, T)).any fun p => p.1 == T.length
+  ends T (walk N lib code T (0, T))
 
 namespace Site
 variable {lib : Library} (S : Site N lib T)
@@ -652,17 +667,14 @@ abbrev start : Int64 := (span S.program S.index).lower
 /-- Where the text ends, and the routine's return goes. -/
 abbrev stop : Int64 := (span S.program (S.index + T.length)).lower
 
+/-- The routine's own return is there, as each of its functions' is. -/
+abbrev Returns : Prop := Whole S.linkage T S.program S.index
+
 end Site
 
 theorem Text.places {lib : Library} {code} (runs : T.runs N lib code = true) (S : Site N lib T) :
-    Nonempty (Places S.linkage S.program code S.start S.stop) := by
-  unfold Text.runs at runs
-  cases ok : walk N lib code T (0, T) with
-  | none => rw [ok] at runs; cases runs
-  | some q =>
-    rw [ok] at runs
-    have placed := (walk_sound (L := S.linkage) S.library code S.sits (0, T) rfl ok).2
-    rwa [beq_iff_eq.mp runs, ← S.sits.lower (Nat.le_refl _), S.sits.first] at placed
+    Nonempty (Places S.linkage S.program code S.start S.stop) :=
+  ends_places S.sits runs fun ok => (walk_sound (L := S.linkage) S.library code S.sits (0, T) rfl ok).2
 
 /-- Kraken runs a checked text at every site from every state in which the
 source runs whatever the unknowns, and ends as one of its runs does. -/
