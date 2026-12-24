@@ -2,7 +2,7 @@
 
 ## Goal
 
-Shrink Rind's trusted proof foundations (specifications, Rust hand-models, ISA semantics, and axioms) to the smallest auditable core, quarantine every unaudited foundation under `proofs/Foundations/`, discharge `verified-garbage` (VG) models and specs onto audited foundations (`AeneasVerif/kraken`, `microsoft/SymCrypt`, and `s2n-bignum`), collapse per-routine FFI axioms, and classify `✓` vs `?` proof marks directly from compiled Lean dependency manifests.
+Shrink Rind's trusted proof foundations (specifications, Rust hand-models, ISA semantics, and axioms) to the smallest auditable core, quarantine every unaudited foundation under `proofs/Foundations/`, discharge `verified-garbage` (VG) models and specs onto audited foundations (`sail-arm`, `AeneasVerif/kraken`, `microsoft/SymCrypt`, and `s2n-bignum`), collapse per-routine FFI axioms, and classify `✓` vs `?` proof marks directly from compiled Lean dependency manifests.
 
 ## Plan
 
@@ -34,7 +34,8 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit):
 - ✅ Replace the 35 bespoke `*Binding.lean` files with one ~100-line generic aligned calling-convention descriptor (`CallDesc`) per architecture ([generic-abi-descriptor](/quest/m1/foundations/generic-abi-descriptor.md)), require `#check_spec_boundary` entry and output satisfiability witnesses on every `*Linked` constructor ([abi-axiom-satisfiability](/quest/m1/foundations/abi-axiom-satisfiability.md)), and add an end-to-end `✓` red-team mutation suite plus axiom-consistency and Sail-Keccak spikes ([checkmark-red-team-and-spikes](/quest/m1/foundations/checkmark-red-team-and-spikes.md)).
 
 Decided 2026-12-24 (maintainer, [rind#2689](https://github.com/kixel-ai/rind/issues/2689)):
-- ✅ Nothing from rems-project counts as a foundation: not Sail, `sail-arm`, `asl_to_sail` or lean-sail. `ArmPilot` is a model of our own, so aarch64 proofs over it stay `?` until it is [proven against an audited Arm model](/quest/m1/foundations/armpilot-discharge-vg.md) (rejected: proving `ArmPilot` equal to Sail's own Lean output).
+- ✅ Allow Arm's specification through Sail as a source, without lean-sail. Nothing counts from it until [three conditions](/quest/m1/foundations/armpilot-discharge-vg.md) hold, so aarch64 proofs over `ArmPilot` stay `?` until then (replaces the same day's earlier decision, which refused everything from rems-project).
+- ✅ Use s2n-bignum's Arm model as well: the HOL Light proofs of the constant-time comparisons, ML-DSA's inner products, and the P-256 and P-384 mixed additions come back, which takes 38 theorems off `ArmPilot`.
 
 Children run in parallel so quarantine, kernel classification, ISA grounding, spec equivalence, FFI unification, and hand-model thinning do not serialize behind one another.
 The [HOL Light replay spike](/docs/hol-light-replay.md) recommends keeping generated statement bindings.

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every operation rind exports is proven on the tiers few machines run: legacy hashes, portable backends, and x86_64 and aarch64 without AES or SHA hardware earn `benchmarks/verified.toml`'s strict ✓ once grounded on audited foundations (armv7 stays `?` until [an audited AArch32 ISA](/quest/m3/verified/hol-light-to-lean-armv7.md) exists, and [rind#2579](https://github.com/kixel-ai/rind/issues/2579) lists its rows with no entry yet).
+Every operation rind exports is proven on the tiers few machines run: legacy hashes, portable backends, and x86_64 and aarch64 without AES or SHA hardware earn `benchmarks/verified.toml`'s strict ✓ once grounded on audited foundations (armv7 stays `?` until [an audited AArch32 ISA](/quest/m3/verified/hol-light-to-lean-armv7.md) such as `asl_to_sail` exists, and [rind#2579](https://github.com/kixel-ai/rind/issues/2579) lists its rows with no entry yet).
 
 ## Plan
 

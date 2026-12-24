@@ -2,9 +2,14 @@
 
 [ArmPilot](../verified-garbage/ArmPilot/) is Rind's own model, not Arm's and not
 audited. `admin/import-sail` generates it from the pinned Sail translation of Arm's
-specification, and nothing from rems-project, Sail included, counts as a foundation
-([maintainer, 2026-12-24](https://github.com/kixel-ai/rind/issues/2689)). So a
-theorem that rests on it earns at most a ?.
+specification, editing the files before and after Sail runs. A theorem that rests
+on it earns at most a ? until
+([maintainer, 2026-12-24](https://github.com/kixel-ai/rind/issues/2689)):
+
+- the maintainer has signed a small library of Rind's own for Sail's Lean output
+  to run on, in place of lean-sail, which has no licence,
+- `ArmPilot` is proven equal to Sail's output on that library, and
+- the edits made before that output are accounted for.
 
 It checks single instructions in the EL0 projection of that translation. The [scope](../verified-garbage/ArmPilot/Scope.lean)
 defines the same forms and operand restrictions the inventory checks.

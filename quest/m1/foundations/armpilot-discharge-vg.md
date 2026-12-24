@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly routines refines `ArmPilot`, Rind's own model, and `ArmPilot` is proven against an audited Arm model for those forms. Each routine's top-level correctness and leakage theorems then rest on the audited model, and VG's AArch64 ISA model and ours drop out of Rind's proof foundation completely.
+Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly routines is proven in `ArmPilot` to refine Arm's official ASL specification (`sail-arm`), and each routine's top-level correctness and leakage theorems compose with the Sail refinement theorem so VG's AArch64 ISA model drops out of Rind's proof foundation completely.
 
 ## Plan
 
@@ -78,21 +78,26 @@ below 2^63 bytes already leave room for the stack and the tables beside them.
 
 **Remains**
 
-1. Prove `ArmPilot` against the audited Arm model that [rind#2689](https://github.com/kixel-ai/rind/issues/2689)
-   settles on, for every form in the inventory.
-2. Only then update the compiled foundation classifier in
-   `admin/lean_dependencies.py`.
+Nothing counts from Sail until the first three hold (maintainer, 2026-12-24,
+[rind#2689](https://github.com/kixel-ai/rind/issues/2689), whose
+[trial](https://github.com/kixel-ai/rind/issues/2689#issuecomment-8042110151) has the
+relation, the method and the cost per class of form).
 
-No aarch64 ABI rule reads `Exec` any more. The existing marks stay until both are done (earning `✓` also requires spec grounding from
+1. Write a small library of Rind's own for Sail's Lean output to run on, which the
+   maintainer reads and signs. Never lean-sail: it has no licence, and it silently
+   turns negative integers into 0, which makes `smull`, `smlal`, `smlsl` and `sshr` wrong.
+2. Prove `ArmPilot` equal to Sail's output on that library, for every form in the
+   inventory.
+3. Account for the edits `admin/import-sail`'s `prepare` makes to Sail's files before
+   that output.
+4. Update the compiled foundation classifier in `admin/lean_dependencies.py`.
+
+No aarch64 ABI rule reads `Exec` any more. The existing marks stay until then (earning `✓` also requires spec grounding from
 [vg-spec-equivalence](/quest/m1/foundations/vg-spec-equivalence.md) and
 hash-pinned `HUMAN_REVIEWED_FOUNDATIONS` sign-off from
 [signed foundations](/CONTRIBUTING.md#signed-foundations);
 Sail leakage claims feed the separate constant-time badge/column in
 [replay-freshness-and-ct-badge](/quest/m1/foundations/replay-freshness-and-ct-badge.md)).
-
-## Waiting
-
-- kixel-ai/rind: [rind#2689](https://github.com/kixel-ai/rind/issues/2689) compares s2n-bignum's Arm model and LNSym as the audited model. Nothing from rems-project, Sail included, counts (maintainer, 2026-12-24), so aarch64 proofs over `ArmPilot` stay `?` until one is chosen and `ArmPilot` is proven against it.
 
 ## Related
 

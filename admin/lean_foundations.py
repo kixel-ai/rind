@@ -49,10 +49,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Proof trees that do not count as audited foundations on their own:
 # - verified-garbage: LLM-generated ISA models, specs, and proofs; only rests on
-#   foundations once refined against an audited ISA (such as Kraken or
-#   s2n-bignum's x86.ml) and proven equivalent to Rind/audited specs. Nothing
-#   from rems-project is one: not Sail, sail-arm or lean-sail (maintainer,
-#   2026-12-24, https://github.com/kixel-ai/rind/issues/2689).
+#   foundations once refined against an audited ISA (such as Arm ASL via Sail or
+#   s2n-bignum's x86.ml) and proven equivalent to Rind/audited specs.
 # - curve25519-dalek: Beneficial AI Foundation's Lean proofs, held at ? until
 #   externally audited.
 # - elliptic-curve: the curve definitions those proofs' statements name.
