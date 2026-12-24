@@ -186,6 +186,7 @@ fn function(
     });
     let ret = match &sig.output {
         syn::ReturnType::Default => None,
+        syn::ReturnType::Type(_, ty) if spell(ty) == "()" => None,
         syn::ReturnType::Type(_, ty) => Some(spell(ty)),
     };
     let attrs: Vec<_> = attrs

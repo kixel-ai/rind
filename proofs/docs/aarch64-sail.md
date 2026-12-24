@@ -220,6 +220,8 @@ from `LoadedCalls`, which holds the function and each one it reaches at its
 symbol, with every BL encoding its callee's address (`vpaesScheduleCoreDirect`,
 `vpaesSetKeyDirect`, `vpaesModeDirect` and `vpaesEmptyDirect` in
 [VpaesCallsSail.lean](../Rind/Aarch64/VpaesCallsSail.lean), and `block_direct`).
+All but the core's also give back the caller's DIT, which `dit.kept` in
+[Dit.lean](../Rind/Aarch64/Dit.lean) proves of a program that never writes it.
 The run fetches the image's words, which the routine's stores must leave
 unchanged.
 
@@ -430,15 +432,12 @@ within ADRP's reach, and that every exit state reads back as a Rust result.
 
 A function that calls others may leave a callee's return address below the
 stack pointer, as VPAES key setup does, so its exit state depends on where the
-image puts it. `CallsRun` in
-[SailMachineLayout.lean](../Rind/Aarch64/SailMachineLayout.lean) therefore runs
-from a state that holds the image and the machine beside the RindIsa state that
-describes them. `aapcs64_call.vpaes` reads it for key setup, both one-block
-wrappers, CTR and CBC, including zero-count calls.
-[VpaesWitness.lean](../Rind/Aarch64/VpaesWitness.lean) links the six callers and
-their helpers into one image and proves that every call the rule admits has an
-entry state there and a readback. `blockLayout` checks each wrapper's emitted
-calls, helper bodies and return.
+image puts it. The rule over release words already runs from a machine and its
+image, and its `Code` lists the words of each callee.
+[Aapcs64CallsProof.lean](../Rind/Aarch64/Aapcs64CallsProof.lean) proves such a
+call: `Built` has the kernel compare the proof's program and every function it
+reaches with those words, `Sound.sailCalls` then turns the rule into the contract
+the routine's proof meets, and `calls_constant_time` carries its leakage.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin

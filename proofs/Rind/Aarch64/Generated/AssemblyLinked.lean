@@ -19,6 +19,7 @@ public import Rind.Aarch64.Release.PointSelect
 public import Rind.Aarch64.Release.RsaMont
 public import Rind.Aarch64.Release.Sha1
 public import Rind.Aarch64.Release.Sha256
+public import Rind.Aarch64.Release.Vpaes
 public import Rind.AssemblyAxiom
 public import Rind.CallLayout
 @[expose] public section
@@ -26,6 +27,18 @@ public import Rind.CallLayout
 open Aeneas Aeneas.Std VG
 namespace rind.aarch64
 open abi aapcs64
+
+/-- `VpaesKey` holds its fields in order. The padding after them says nothing. -/
+instance : Layout aes.low.aarch64.vpaes_armv8.VpaesKey := ⟨fun x => bytes x.rd_key ++ bytes x.rounds⟩
+instance : Fixed aes.low.aarch64.vpaes_armv8.VpaesKey := .fields (fun x => (x.rd_key, x.rounds))
+  (fun ⟨rd_key, rounds⟩ => ⟨rd_key, rounds⟩) (fun _ => rfl) (fun _ => rfl)
+@[simp] theorem size_VpaesKey : Fixed.size aes.low.aarch64.vpaes_armv8.VpaesKey = 244 := rfl
+
+/-- `VpaesDecKey` holds its fields in order. The padding after them says nothing. -/
+instance : Layout aes.low.aarch64.vpaes_armv8.VpaesDecKey := ⟨fun x => bytes x.rd_key ++ bytes x.rounds⟩
+instance : Fixed aes.low.aarch64.vpaes_armv8.VpaesDecKey := .fields (fun x => (x.rd_key, x.rounds))
+  (fun ⟨rd_key, rounds⟩ => ⟨rd_key, rounds⟩) (fun _ => rfl) (fun _ => rfl)
+@[simp] theorem size_VpaesDecKey : Fixed.size aes.low.aarch64.vpaes_armv8.VpaesDecKey = 244 := rfl
 
 def chachaSealCall := assembly_call% "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal"
   rind.aarch64.chacha20poly1305binding.sealCall inout
@@ -477,6 +490,82 @@ def short256OpenCall (y0_lo y0_hi : U64) (round_keys : Std.Array (Std.Array U8 1
     onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
     (fun out (r : U128) => (r, out))
 
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def vpaesSetEncryptKeyCall (key : Slice U8) (bits : U32) (out : aes.low.aarch64.vpaes_armv8.VpaesKey)
+    (hkey : key.length < 2 ^ 63) :=
+  CallDesc.callWith (aes.low.aarch64.vpaes_armv8.set_encrypt_key_asm key bits out)
+    release.vpaes_armv8.vpaes_set_encrypt_key {
+    args := [(0, .ref (bytes key)), (1, .imm32 bits.bv), (2, .refMut (bytes out) 16)]
+    stack := 48
+    statics := release.vpaes_armv8.vpaes_set_encrypt_key.statics
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    (fun out (r : I32) => (r, out))
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def vpaesSetDecryptKeyCall (key : Slice U8) (bits : U32) (out : aes.low.aarch64.vpaes_armv8.VpaesDecKey)
+    (hkey : key.length < 2 ^ 63) :=
+  CallDesc.callWith (aes.low.aarch64.vpaes_armv8.set_decrypt_key_asm key bits out)
+    release.vpaes_armv8.vpaes_set_decrypt_key {
+    args := [(0, .ref (bytes key)), (1, .imm32 bits.bv), (2, .refMut (bytes out) 16)]
+    stack := 48
+    statics := release.vpaes_armv8.vpaes_set_decrypt_key.statics
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    (fun out (r : I32) => (r, out))
+
+def vpaesEncryptCall (key : aes.low.aarch64.vpaes_armv8.VpaesKey) (block out : Std.Array U8 16#usize) :=
+  CallDesc.call (aes.low.aarch64.vpaes_armv8.encrypt_asm key block out)
+    release.vpaes_armv8.vpaes_encrypt {
+    args := [(0, .ref (bytes block)), (1, .refMut (bytes out)), (2, .ref (bytes key) 16)]
+    stack := 16
+    statics := release.vpaes_armv8.vpaes_encrypt.statics
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+
+def vpaesDecryptCall (key : aes.low.aarch64.vpaes_armv8.VpaesDecKey) (inout : Std.Array U8 16#usize) :=
+  CallDesc.callWith (aes.low.aarch64.vpaes_armv8.decrypt_asm key inout)
+    release.vpaes_armv8.vpaes_decrypt {
+    args := [(0, .refMut (bytes inout)), (2, .ref (bytes key) 16)]
+    stack := 16
+    statics := release.vpaes_armv8.vpaes_decrypt.statics
+    onto := by exact fun _ _ => Fixed.onto _ (by simp [held, writable, memoryBytes]) }
+    (fun out (_ : Unit) => out) [(1, 0)]
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def vpaesCtr32Call (key : aes.low.aarch64.vpaes_armv8.VpaesKey) (ivec : Std.Array U8 16#usize)
+    (inout : Slice (Std.Array U8 16#usize)) (hinout : 16 * inout.length < 2 ^ 63) :=
+  CallDesc.callWith (aes.low.aarch64.vpaes_armv8.ctr32_asm key ivec inout)
+    release.vpaes_armv8.vpaes_ctr32_encrypt_blocks {
+    args := [(0, .refMut (bytes inout)), (2, .imm (BitVec.ofNat 64 inout.length)), (3, .ref (bytes key) 16),
+      (4, .ref (bytes ivec))]
+    stack := 80
+    statics := release.vpaes_armv8.vpaes_ctr32_encrypt_blocks.statics
+    onto := by exact fun _ _ => slice_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (_ : Unit) => out) [(1, 0)]
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def vpaesCbcEncryptCall (inout : Slice (Std.Array U8 16#usize)) (key : aes.low.aarch64.vpaes_armv8.VpaesKey)
+    (ivec : Std.Array U8 16#usize) (hinout : 16 * inout.length < 2 ^ 63) :=
+  CallDesc.callWith (aes.low.aarch64.vpaes_armv8.cbc_encrypt_asm inout key ivec)
+    release.vpaes_armv8.vpaes_cbc_encrypt {
+    args := [(0, .refMut (bytes inout)), (2, .imm (BitVec.ofNat 64 (16 * inout.length))),
+      (3, .ref (bytes key) 16), (4, .refMut (bytes ivec)), (5, .imm32 1)]
+    stack := 16
+    statics := release.vpaes_armv8.vpaes_cbc_encrypt.statics
+    onto := by exact fun _ _ => slice_fixed_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (_ : Unit) => out) [(1, 0)]
+
+/-- A Rust object spans at most `isize::MAX` bytes. -/
+def vpaesCbcDecryptCall (inout : Slice (Std.Array U8 16#usize))
+    (key : aes.low.aarch64.vpaes_armv8.VpaesDecKey) (ivec : Std.Array U8 16#usize)
+    (hinout : 16 * inout.length < 2 ^ 63) :=
+  CallDesc.callWith (aes.low.aarch64.vpaes_armv8.cbc_decrypt_asm inout key ivec)
+    release.vpaes_armv8.vpaes_cbc_encrypt {
+    args := [(0, .refMut (bytes inout)), (2, .imm (BitVec.ofNat 64 (16 * inout.length))),
+      (3, .ref (bytes key) 16), (4, .refMut (bytes ivec)), (5, .imm32 0)]
+    stack := 80
+    statics := release.vpaes_armv8.vpaes_cbc_encrypt.statics
+    onto := by exact fun _ _ => slice_fixed_onto inout _ (by simp [held, writable, memoryBytes]) }
+    (fun out (_ : Unit) => out) [(1, 0)]
+
 inductive ChaCha20Poly1305Linked : {σ ω α Code : Type} → {run : Code → σ → ω → σ → Prop} →
     abi.Invocation σ ω α Code run → Prop where
   | chachaSeal (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
@@ -593,5 +682,21 @@ inductive AesGcmShortLinked : {α : Type} → aapcs64.Call α → Prop where
   | short256Open (y0_lo y0_hi round_keys htable aad inout) (haad : aad.length < 2 ^ 61)
       (hinout : inout.length < 2 ^ 61) :
       AesGcmShortLinked (short256OpenCall y0_lo y0_hi round_keys htable aad inout haad hinout)
+
+inductive VpaesLinked : {α : Type} → aapcs64.Call α → Prop where
+  | vpaesSetEncryptKey (key bits out) (hkey : key.length < 2 ^ 63) (hsize : key.length ∈ [16, 24, 32])
+      (hbits : bits.val = 8 * key.length) : VpaesLinked (vpaesSetEncryptKeyCall key bits out hkey)
+  | vpaesSetDecryptKey (key bits out) (hkey : key.length < 2 ^ 63) (hsize : key.length ∈ [16, 24, 32])
+      (hbits : bits.val = 8 * key.length) : VpaesLinked (vpaesSetDecryptKeyCall key bits out hkey)
+  | vpaesEncrypt (key block out) (hrounds : key.rounds.val ∈ [9, 11, 13]) :
+      VpaesLinked (vpaesEncryptCall key block out)
+  | vpaesDecrypt (key inout) (hrounds : key.rounds.val ∈ [9, 11, 13]) :
+      VpaesLinked (vpaesDecryptCall key inout)
+  | vpaesCtr32 (key ivec inout) (hinout : 16 * inout.length < 2 ^ 63) (hrounds : key.rounds.val ∈ [9, 11, 13])
+      : VpaesLinked (vpaesCtr32Call key ivec inout hinout)
+  | vpaesCbcEncrypt (inout key ivec) (hinout : 16 * inout.length < 2 ^ 63)
+      (hrounds : key.rounds.val ∈ [9, 11, 13]) : VpaesLinked (vpaesCbcEncryptCall inout key ivec hinout)
+  | vpaesCbcDecrypt (inout key ivec) (hinout : 16 * inout.length < 2 ^ 63)
+      (hrounds : key.rounds.val ∈ [9, 11, 13]) : VpaesLinked (vpaesCbcDecryptCall inout key ivec hinout)
 
 end rind.aarch64

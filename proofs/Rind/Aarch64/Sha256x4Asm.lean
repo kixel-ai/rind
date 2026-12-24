@@ -491,7 +491,7 @@ theorem correct (s : S) (h : Pre s) : ∃ u, Exec I prog s (trace s) u ∧ Post 
   rw [su] at ev sv
   have run := Exec.seq (.block et) (.seq eu (.block ev))
   refine ⟨v,run,?_,fun x hs hf => ?_,⟨fun r hr => ?_,by rw [sv,BitVec.sub_add_cancel],vv⟩,
-    xv.trans (iu.frame.x29.trans xt),dit.kept (by decide +kernel) (by decide +kernel) run⟩
+    xv.trans (iu.frame.x29.trans xt),dit.kept (by decide +kernel) run⟩
   · rw [mv]; funext l; exact iu.state l
   · rw [mv,iu.mem x hs,mt]; exact save_other _ _ _ hf
   · rw [gv,iu.frame.gpr _ (by revert r hr; decide),gt _ (by revert r hr; decide)]

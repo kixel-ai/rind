@@ -6,10 +6,8 @@ set_option linter.dupNamespace false
 
 namespace rind.aarch64.aes
 
-/- `Generated.AssemblyLinked` describes the calls of the AES instructions' and
-GHASH's routines, one-pass AES-GCM and the AES-192-GCM kernels below,
-`VpaesBinding` quotes the other raw-pointer calls, and `Generated.S2nAesGcm`
-states s2n-bignum's theorems about the other AES-GCM kernels.
+/- `Generated.AssemblyLinked` describes the calls below, but for the AES-GCM
+kernels whose s2n-bignum theorems `Generated.S2nAesGcm` states.
 Aeneas translates the key constructors, block operations, CTR and CBC
 wrappers, the GHASH table and fold, and AES-GCM around them. -/
 
@@ -70,8 +68,10 @@ opaque encrypt_asm : VpaesKey → Std.Array U8 16#usize → Std.Array U8 16#usiz
 opaque decrypt_asm : VpaesDecKey → Std.Array U8 16#usize → Result (Std.Array U8 16#usize)
 opaque ctr32_asm : VpaesKey → Std.Array U8 16#usize → Slice (Std.Array U8 16#usize) →
   Result (Slice (Std.Array U8 16#usize))
-opaque cbc_asm {K : Type} : Slice (Std.Array U8 16#usize) → Usize → K → Std.Array U8 16#usize →
-  Std.I32 → Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
+opaque cbc_encrypt_asm : Slice (Std.Array U8 16#usize) → VpaesKey → Std.Array U8 16#usize →
+  Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
+opaque cbc_decrypt_asm : Slice (Std.Array U8 16#usize) → VpaesDecKey → Std.Array U8 16#usize →
+  Result (Slice (Std.Array U8 16#usize) × Std.Array U8 16#usize)
 
 end low.aarch64.vpaes_armv8
 

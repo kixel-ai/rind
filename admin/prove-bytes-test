@@ -285,6 +285,8 @@ class CallDescTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 low = Path(tmp) / "rind/src/low/aarch64"
                 low.mkdir(parents=True)
+                # The release words say which statics a routine reads.
+                (Path(tmp) / "proofs").symlink_to(ROOT / "proofs")
                 for name, source in sources.items():
                     (low / name).parent.mkdir(exist_ok=True)
                     (low / f"{name}.rs").write_text(source)
@@ -327,12 +329,9 @@ class CallDescTests(unittest.TestCase):
         ])
 
     def test_sha1_words(self):
-        """Functions whose proofs read their words, with statics that must match."""
+        """A static comes from the release words, and a function without one gives none."""
         check = self.family("sha1_arm", ("sha1",), lambda described: described[0])
         check("sha1", "sha1Hw", refused=[
-            # Both builds' words must name the static that the description gives.
-            ("hw.linux.s\"), const = sym CONST)", "hw.linux.s\"))"),
-            ("nohw.linux.s\"))", "nohw.linux.s\"), const = sym CONST)"),
             ('extern "C" sha1_block_data_order_hw(', 'extern "C" sha1_block_data_order_nohw('),
         ], changed=[
             ("_hw(state, blocks.as_ptr(), blocks.len() / 64)", "_hw(state, blocks.as_ptr(), blocks.len() / 32)",
@@ -384,7 +383,6 @@ class CallDescTests(unittest.TestCase):
             ("/// `input` must be non-empty:", "/// `input` may be empty:"),
             (call, call.replace("size_of_val(input)", "size_of_val(table)")),
             (call, call.replace("xi, table", "table, xi")),
-            ("masks = sym MASKS,", ""),
         ], changed=[
             (call, call.replace("size_of_val(input)", "input.len()"), "(3, .imm (BitVec.ofNat 64 input.length))"),
         ])
@@ -414,9 +412,10 @@ class CallDescTests(unittest.TestCase):
             ("            blocks: &mut [[u8; 16]],", "            blocks: &[[u8; 16]],"),
             # The bits in fewer than 2^57 blocks fit a register, but not in twice as many bits.
             (call, "$asm(inout, len * 256, inout, tag, ivec, keys, htable)"),
+            # Rust gives the buffers back in the order of its parameters.
+            (call, "$asm(inout, len * 128, inout, ivec, tag, keys, htable)"),
         ], changed=[
             (call, "$asm(inout, len * 64, inout, tag, ivec, keys, htable)", "(1, .imm (BitVec.ofNat 64 (blocks.length * 64)))"),
-            (call, "$asm(inout, len * 128, inout, ivec, tag, keys, htable)", "(3, .refMut (bytes ivec))"),
         ])
 
     def test_returned_integer(self):
@@ -444,6 +443,36 @@ class CallDescTests(unittest.TestCase):
             (operands, operands.replace("y0_lo", "y0", 1).replace("y0_hi", "y0_lo").replace("y0,", "y0_hi,"),
              "(0, .imm y0_hi.bv), (1, .imm y0_lo.bv)"),
             (operands, operands.replace("aad.len()", "inout.len()"), "(5, .imm (BitVec.ofNat 64 inout.length))"),
+        ])
+
+    def test_record(self):
+        """A `repr(C)` struct is its fields in order, with no gap, at the alignment Rust gives it."""
+        check = self.family("vpaes", ("vpaes_armv8",), lambda described: described["Vpaes"][0])
+        call = "vpaes_set_encrypt_key(key.as_ptr(), bits, out)"
+        safety = "`key` must hold 16, 24 or 32 bytes, and `bits` be 8 times as many."
+        check("vpaes_armv8", "vpaesSetEncryptKey", refused=[
+            ("#[repr(C, align(16))]", "#[repr(align(16))]"),
+            ("#[repr(C, align(16))]", "#[repr(C)]"),
+            ("rd_key: [u32; 60],", "rd_key: [u8; 242],"),
+            ("rounds: u32,", "rounds: usize,"),
+            ("rounds: u32,", "rounds: VpaesDecKey,"),
+            (call, call.replace("bits, out", "out, bits")),
+            (call, call.replace("bits, out", "bits + 8, out")),
+            ("out: &mut VpaesKey) -> i32 {", "out: &VpaesKey) -> i32 {"),
+            ("out: &mut VpaesKey) -> i32 {", "out: &mut VpaesKey) -> u32 {"),
+            (safety, safety.replace("8 times", "9 times")),
+        ], changed=[
+            ("#[repr(C, align(16))]", "#[repr(C, align(32))]", "(2, .refMut (bytes out) 32)"),
+        ])
+        call = "io, io, size_of_val(inout), core::ptr::from_ref(key).cast(), ivec, 1,"
+        check("vpaes_armv8", "vpaesCbcEncrypt", refused=[
+            (call, call.replace("io, io", "io, ivec")),
+            (call, call.replace("ivec, 1", "ivec, -1")),
+            (call, call.replace("size_of_val(inout)", "size_of_val(key)")),
+            (call, call.replace("from_ref(key)", "from_ref(ivec)")),
+        ], changed=[
+            (call, call.replace("ivec, 1", "ivec, 0"), "(5, .imm32 0)"),
+            (call, call.replace("size_of_val(inout)", "inout.len()"), "(2, .imm (BitVec.ofNat 64 inout.length))"),
         ])
 
     def test_inline_block(self):
@@ -1019,6 +1048,18 @@ class ReleaseWordTests(unittest.TestCase):
         closure = self.script["vg_closure"](["vg::vg_ec_p256_public_key::vg_ec_p256_public_key"])
         [table] = {static for statics in closure.values() for _, static, _ in statics}
         self.assertEqual(alignment(table), 64)
+
+    def test_shared_static(self):
+        """A static that several routines read is one definition, aligned as Rust aligns its type."""
+        [path] = self.script["SHARED"]
+        static = ("K", "rind::low::aarch64::" + path, b"\1\2")
+        load = ([0x90000001, 0x91000021], {0: (self.PAGE, "K"), 4: (self.LOW, "K")}, [static], False)
+        self.script["render"].__globals__["FAMILIES"] = {"F": ("both", ["f::f", "f::g"])}
+        text = self.script["render"]("F", {"f::f": load, "f::g": load})
+        self.assertEqual(text.count("], align := 128 }"), 1)
+        self.assertEqual(text.count(f"statics : List Static := [\n    {self.script['lean_name'](path)}]"), 2)
+        with self.assertRaises(SystemExit):
+            self.script["render"]("F", {"f::f": load, "f::g": (*load[:2], [(*static[:2], b"\1\3")], False)})
 
     def test_strays(self):
         with tempfile.TemporaryDirectory() as temporary:

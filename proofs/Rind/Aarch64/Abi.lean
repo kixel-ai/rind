@@ -2,7 +2,6 @@ module
 public import Rind.BytesLayout
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Generated.AssemblyLinked
-public import Rind.Aarch64.VpaesBinding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -11,34 +10,6 @@ open rind.aarch64.asm
 
 /- Extern calls awaiting operand extraction. Keep each family closed and
 separate: an axiom depends on every constructor of its input relation. -/
-
-section
-open vpaes rind.aarch64.aes.low.aarch64.vpaes_armv8 Rind.AArch64.Vpaes
-
-/-- Each routine and its helpers run on Arm's Sail model from their loaded
-words, for a link that reaches the helpers without a veneer. A Rust object
-spans at most `isize::MAX` bytes, so a slice of blocks spans fewer than 2^63
-and leaves room for the key, tables and stack: `vpaes.linked_entry` gives
-every call here an entry state. -/
-inductive VpaesLinked : {α : Type} → ArmPilot.Routine.CallsCall α → Prop where
-  | set_encrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
-      VpaesLinked (keyCall (set_encrypt_key_asm key ⟨keyBits a⟩ ⟨Std.Array.repeat 60#usize 0#u32, 0#u32⟩)
-        encView false a key)
-  | set_decrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
-      VpaesLinked (keyCall (set_decrypt_key_asm key ⟨keyBits a⟩ ⟨Std.Array.repeat 60#usize 0#u32, 0#u32⟩)
-        decView true a key)
-  | encrypt {a kw k} (h : KeyHolds a kw k) (b) :
-      VpaesLinked (blockCall (encrypt_asm k b (Std.Array.repeat 16#usize 0#u8)) false a kw b)
-  | decrypt {a kw k} (h : DecKeyHolds a kw k) (b) :
-      VpaesLinked (blockCall (decrypt_asm k b) true a kw b)
-  | ctr {a kw k} (h : KeyHolds a kw k) (iv) (blocks : Slice Block) (hn : 16 * blocks.length < 2 ^ 63) :
-      VpaesLinked (modeCall (ctr32_asm k iv blocks) id .ctr a kw iv blocks)
-  | cbc {a kw K} {key : K} {m} (h : CbcSchedule a kw key m) (iv) (blocks : Slice Block)
-      (bytes : Usize) (len : bytes.val = 16 * blocks.length) (hn : bytes.val < 2 ^ 63) :
-      VpaesLinked (modeCall (cbc_asm blocks bytes key iv (if m = .dec then 0#i32 else 1#i32)) Prod.fst
-        m a kw iv blocks)
-
-end
 
 /- Rust enters each linked program with its declared arguments, permissions
 and stack space and observes its output locations. Execution, frame and
@@ -87,7 +58,7 @@ axiom aapcs64_call.sha1 {α} {c : aapcs64.Call α} :
     Sha1Linked c → abi.Sound c
 axiom aapcs64_call.sha256 {α} {c : aapcs64.Call α} :
     Sha256Linked c → abi.Sound c
-axiom aapcs64_call.vpaes {α} {c : ArmPilot.Routine.CallsCall α} :
+axiom aapcs64_call.vpaes {α} {c : aapcs64.Call α} :
     VpaesLinked c → abi.Sound c
 
 end rind.aarch64

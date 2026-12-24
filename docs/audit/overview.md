@@ -370,11 +370,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. For the Linux aarch64 fallback, Aeneas translates the VPAES and
-  NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
-  binds each VPAES call to its assembly entry state under the
-  `aapcs64_call.vpaes` axiom, which reads runs on Arm's Sail model. The vpaes rule, like the seven `aapcs64_call.vg*` rules, covers a
-  link whose calls to its helpers use no veneer, which `admin/linked-words` checks of
-  rind's own link. CTR takes a
+  NEON GHASH wrappers, and each VPAES call is a generated entry over the release
+  build's words under the `aapcs64_call.vpaes` axiom. The vpaes rule, like the
+  seven `aapcs64_call.vg*` rules, covers a link whose calls to its helpers use no
+  veneer, which `admin/linked-words` checks of rind's own link. CTR takes a
   block count, while CBC and GHASH take byte counts, each below Rust's
   object bound of 2^63 bytes. With the crypto extension, AES's blocks, key
   schedules, CTR and CBC, GHASH, and AES-GCM of short messages are rind's own

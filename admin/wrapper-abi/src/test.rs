@@ -17,6 +17,10 @@ fn operands_and_comments() {
     assert_eq!(f["blocks"][0]["clobbers"], json!(["rdi", "rax"]));
     assert_eq!(f["blocks"][0]["operands"][0]["input"], "b.len()");
     assert_eq!(f["blocks"][0]["operands"][2]["output"], "n");
+    // A function that says it returns `()` returns nothing.
+    let unit = source.replace("-> usize", "-> ()").replace("        n\n", "");
+    let unit = manifest("x86_64", &unit).unwrap();
+    assert_eq!(unit["functions"]["f"]["ret"], json!(null));
     let edited = source
         .replace("unsafe fn", "/// documentation\nunsafe\nfn")
         .replace("b.len()", "b /* ) */ . len ( )")

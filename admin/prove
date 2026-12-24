@@ -5351,7 +5351,8 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::vpaes_armv8::encrypt_asm \
     --opaque crate::low::aarch64::vpaes_armv8::decrypt_asm \
     --opaque crate::low::aarch64::vpaes_armv8::ctr32_asm \
-    --opaque crate::low::aarch64::vpaes_armv8::cbc_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::cbc_encrypt_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::cbc_decrypt_asm \
     --include crate::low::aarch64::ghash_neon_armv8 \
     --opaque crate::low::aarch64::ghash_neon_armv8::init_asm \
     --opaque crate::low::aarch64::ghash_neon_armv8::ghash_asm \

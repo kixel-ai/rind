@@ -33,8 +33,8 @@ Decided 2026-12-22 (maintainer, `/quest-plan` `✓` audit): ✅ replace the besp
 |---|---|---|---|
 | x86_64 functions: `GhashSsse3`, `Argon2Avx512`, `RsaMont`, `Power5` | L | 4 (291) | the return address the code may read at `rsp`, a pointer to a local (`&n0`), a status in `rax`. `Power5` also takes a seventh argument on the stack and its input in place |
 | x86_64 constant tables: `Affine`, `OnePass`, `ChaCha20Ssse3`, `Sha2`, `Rsaz`, `Argon2Avx2`, `Argon2Ssse3` | L | 7 (600) | aligned symbols, one buffer passed twice, 32-bit immediates in the generator (`Arg.imm32` has the rule). `OnePass` returns a `u128` beside its buffer, and `ChaCha20Ssse3` is a graph program, so `CallDesc.call` must be generic in the code |
-| x86_64 keys: `VaesInit`, `AesCbcVaes`, `Vpaes` | M | 3 (309) | `Layout` for key structs and schedules, scratch the caller does not see |
-| AArch64 AEADs: `ChaCha20Poly1305`, `Vpaes` | L | 2 (285) | the `repr(C)` `Data` block on Rust's stack. `Vpaes` calls helpers, which `Code.callees` lists |
+| x86_64 keys: `VaesInit`, `AesCbcVaes`, `Vpaes` | M | 3 (309) | `Layout` for schedules (`record` in the generator gives a `repr(C)` key struct its own), scratch the caller does not see |
+| AArch64 AEAD: `ChaCha20Poly1305` | M | 1 (130) | the `repr(C)` `Data` block on Rust's stack |
 
 - Do the x86_64 slices in table order: each adds features the next one uses. The AArch64 slices can start at any time.
 - State AArch64 calls with `CallDesc.call` over `Release/` words ([armpilot-discharge-vg](/quest/m1/foundations/armpilot-discharge-vg.md)), and compose x86_64's over `Kraken` ([x86-kraken-isa-refinement](/quest/m1/foundations/x86-kraken-isa-refinement.md)) so that no migrated call loses its ISA grounding.
