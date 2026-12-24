@@ -160,6 +160,7 @@ theorem unlisted : rind.spec.rsa.other = 5 := rfl
 -- But its axioms must, however deep, along with what they state.
 theorem arm : True := hol
 theorem bv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := byBv x y
+theorem bvStated : byBv._expr_def_1_1 = byBv._expr_def_1_1 := rfl
 theorem nested : True := outer
 theorem upstream : True := bignum_eq_spec_generated
 theorem localHol : True := sha256_block_data_order_avx2_generated
@@ -326,8 +327,10 @@ expected = {
     "vgHelpers": [],
     "ungroundedLemma": [],
     "unlisted": [],
-    # The formula it closes is defined in the unaudited module that states it.
-    "bv": ["Unknown"],
+    # The axiom's formula is plain data, which admin/check-bv-lrat enforces, so
+    # its unaudited module blocks only a statement that names it.
+    "bv": [],
+    "bvStated": ["Unknown"],
     "arm": ["Rind.Armv7.Generated.HolLight"],
     "nested": ["Rind.Armv7.Generated.HolLight"],
     "upstream": [],
@@ -734,6 +737,12 @@ for name, category in [
 rows = [(["Rind", "Api"], ["root"], "theorem", [["made"]], []), (["Rind", "Api"], ["made"], "definition", [], [])]
 unwritten = Graph(rows, {("Rind", "Api")}, set(), [(["Rind", "Api"], ["made"], None, [], "definition", [])])
 assert unwritten.foundations(("root",))["Rind.Api:made"]["refused"] == "a declaration with no source to read"
+
+# A `bv_decide` formula needs no signature, but an axiom under it does.
+rows = [(["Rind", "Api"], ["root"], "theorem", [], [["bv"]]), (["Rind", "Api"], ["bv"], "bv_decide", [["formula"]], []),
+        (["Rind", "Api"], ["formula"], "definition", [], [["under"]]), (["Rind", "Api"], ["under"], "axiom", [], [])]
+formula = Graph(rows, set(), set(), [(["Rind", "Api"], ["under"], None, [], "axiom", [])])
+assert formula.foundations(("root",)).keys() == {"Rind.Api:under"}
 
 # What a ✓ rests on needs a signature, which any change under it voids. The
 # second tree changes one thing beneath each of several foundations, and other

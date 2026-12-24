@@ -382,6 +382,20 @@ open(sys.argv[2] + "/generate-aarch64-axioms.lean", "w").write("import Rind.Boun
         actual = subprocess.check_output([BASH, "-c", f"{hosts}{state}\n{block}"], cwd=root, text=True)
         assert int(actual) == want, (state, actual)
 
+    # No run judges the theorems without cake_lpr's check of their certificates.
+    block = r"""python3() { echo "$2"; }; files_hash() { :; }; skipped=() modules=(Rind.Keccak) policy=() out=verdicts
+mkdir -p verdicts/kernel-replay
+eval "$(sed -n '/^due() {/,/^}/p; /^summary_failed=$/,/^fi$/p' admin/prove)" """
+    for state, want in [
+        ("bv_lrat=1 changed='' checks=()", "verdicts/kernel-replay/dependencies"),
+        ("bv_lrat='' changed='' checks=()", ""),
+        ("bv_lrat=1 changed=main checks=(verdicts)", "--changed"),
+        ("bv_lrat='' changed=main checks=(verdicts)", ""),
+        ("bv_lrat=1 changed=main checks=()", ""),
+    ]:
+        actual = subprocess.check_output([BASH, "-c", f"{state}\n{block}"], cwd=root, text=True)
+        assert actual.strip() == want, (state, actual)
+
     write(root / "proofs/lakefile.toml", 'name = "trial"\n')
     assert "Rind.X86_64.MlKem.Funs" in affected("--changed")
 

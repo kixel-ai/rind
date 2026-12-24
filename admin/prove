@@ -2434,11 +2434,13 @@ mutual
 end
 LEAN
     printf 'import MutualDep\ndef left (x : LeftType) := x\n' >"$dir/MutualFixture.lean"
+    printf 'import Std.Tactic.BVDecide\ntheorem byBv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := by bv_decide\n' >"$dir/BvDep.lean"
+    printf 'import BvDep\ntheorem usesBv (x y : BitVec 8) : (x ^^^ y) + 2 * (x &&& y) = x + y := byBv x y\n' >"$dir/BvFixture.lean"
     local fixture message inputs
-    for fixture in AuditFixture SorryFixture CleanFixture BothFixture ImportFixture MutualDep MutualFixture; do
+    for fixture in AuditFixture SorryFixture CleanFixture BothFixture ImportFixture MutualDep MutualFixture BvDep BvFixture; do
         LEAN_PATH=$dir lake env lean --root="$dir" -o "$dir/$fixture.olean" "$dir/$fixture.lean"
     done
-    for fixture in KernelReplayFixture AuditFixture SorryFixture BothFixture ImportFixture MutualFixture CleanFixture; do
+    for fixture in KernelReplayFixture AuditFixture SorryFixture BothFixture ImportFixture MutualFixture BvFixture CleanFixture; do
         inputs=("$fixture")
         case $fixture in
         KernelReplayFixture) message="the kernel rejects a declaration of one of #[KernelReplayFixture]" ;;
@@ -2451,6 +2453,11 @@ LEAN
             message="unused allowed axioms: [unpinned]"
             ;;
         SorryFixture | MutualFixture) message="unpermitted axiom sorryAx" ;;
+        BvFixture)
+            # Only a replayed module's certificate reaches admin/check-bv-lrat.
+            LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean "--allowed-axioms=$dir/allowed" BvDep BvFixture
+            message="unpermitted axiom byBv._native.bv_decide.ax_"
+            ;;
         ImportFixture)
             inputs=(ImportFixture CleanFixture)
             message="unpermitted axiom sorryAx"
@@ -7320,7 +7327,7 @@ if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 && -z $changed ]]; then
         files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
     fi
     python3 admin/lean_dependencies.py "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
-elif [[ -n $changed ]] && due verdicts; then
+elif [[ -n $bv_lrat && -n $changed ]] && due verdicts; then
     # The change answers for a verdict it can reach, or for every one where it
     # changes what decides them. Kept graphs show why one changed (`--reach`).
     reached=()
