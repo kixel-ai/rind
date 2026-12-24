@@ -62,7 +62,6 @@ impl ChaCha20 {
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
         match (self.vg, self.ssse3, buffer.len()) {
             (Some(vg), _, VG_MIN_LEN..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
-            (Some(vg), _, 65..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
             // SAFETY: the buffer is at least `SSSE3_4X_MIN_LEN` bytes.
             (None, Some(t), SSSE3_4X_MIN_LEN..) => unsafe {
                 cipher_ssse3_4x(t, &self.key, &self.counter_nonce, buffer)
@@ -212,9 +211,9 @@ fn words<const B: usize, const W: usize>(bytes: &[u8; B]) -> [u32; W] {
     words
 }
 
-/// This is the primary verified-garbage threshold. Shorter buffers on AVX2 or
-/// AVX-512 VL use the same routines from the 65-byte accelerated-path cutoff.
-const VG_MIN_LEN: usize = 256;
+/// From this length, more than one block, AVX2 and AVX-512 VL run
+/// verified-garbage's routines.
+const VG_MIN_LEN: usize = 65;
 
 /// From this length aws-lc runs its SSSE3 routine, which computes four
 /// blocks at a time, rather than its integer one.
@@ -278,6 +277,8 @@ unsafe extern "sysv64" fn chacha20_ctr32_ssse3_4x(
 mod tests {
     use super::*;
     use crate::low::ct;
+    use crate::low::x86_64::adx_mux::tests::Rng;
+    use crate::low::x86_64::ct_sde;
 
     // The CPU's fastest path hides the others from every other test, so
     // each path the CPU can run is checked against HACL*'s rounds directly,
@@ -389,6 +390,24 @@ mod tests {
         assert_eq!(past, [0; 65]);
     }
 
+    // verified-garbage's AVX-512 VL routine, which valgrind cannot run, with
+    // a secret key, nonce, and message, for `admin/ct-sde`: its wide loop
+    // and a tail of single blocks and a partial one. The block counter is
+    // public, and VG's contract lets the time depend on it.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_chacha20() {
+        let mut rng = Rng(ct_sde::seed());
+        let t = HaveAvx512Vl::check().expect("AVX-512 VL");
+        let key: [u32; 8] = core::array::from_fn(|_| rng.next() as u32);
+        let mut nonce: [u32; 4] = core::array::from_fn(|_| rng.next() as u32);
+        nonce[0] = 1;
+        let mut msg: Vec<u8> = (0..1024 + 512 + 3 * 64 + 9)
+            .map(|_| rng.next() as u8)
+            .collect();
+        ct_sde::traced(|| cipher_vg(Vg::Avx512Vl(t), &key, &nonce, &mut msg));
+    }
+
     // Both routines take the whole message. Only the initial counter
     // is public, since apply may observe the remaining keystream length.
     #[test]
@@ -402,7 +421,7 @@ mod tests {
             let mut cipher = ChaCha20::new(&ct::into_secret([1; 32]), &nonce);
             for vg in [Vg::Avx2(avx2), Vg::Avx512Vl(wide)] {
                 cipher.vg = Some(vg);
-                let mut msg = ct::into_secret([4; VG_MIN_LEN + 1]);
+                let mut msg = ct::into_secret([4; 257]);
                 cipher.cipher(&mut msg);
                 core::hint::black_box(msg);
             }

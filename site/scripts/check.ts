@@ -236,7 +236,11 @@ for (const file of files) {
 		const html = text(file);
 		policy(file, html);
 		for (const [tag, attrs] of tags(html)) {
-			for (const [name, value] of attrs) if (name === "href") check(file, value);
+			for (const [name, value] of attrs) {
+				if (name === "href") check(file, value);
+				// The policy allows no inline style, so the browser would drop it.
+				if (name === "style") fail(`${file}: its Content-Security-Policy blocks <${tag} style="${value}">`);
+			}
 			// The card a pasted link shows is read from the page, so it must be in the build.
 			if (tag === "meta" && attrs.some(([n, v]) => n === "property" && v === "og:image")) {
 				check(file, attrs.find(([n]) => n === "content")?.[1] ?? "");

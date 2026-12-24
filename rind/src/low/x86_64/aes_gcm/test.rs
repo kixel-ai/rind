@@ -295,7 +295,7 @@ fn trace_avx512(key_len: usize) {
     let GhashTable::Avx512(avx512) = &mut table else {
         panic!("AVX-512 VAES");
     };
-    // BINSEC covers the prepared VG context, including its clone.
+    // `ct_sde_aes_gcm_vg` traces VG's.
     avx512.vg = None;
     // Trace by-16 and the long VAES path before switching to Zen 5's
     // earlier VAES crossover, independently of the emulated CPU.
@@ -314,6 +314,27 @@ fn trace_avx512(key_len: usize) {
     };
     avx512.zen5 = true;
     traced_seal_open(&mut rng, &key, &table, 512 + 73, 300);
+}
+
+// VG's AES-GCM with its key preparation, both ways, then through a clone of
+// the key and its prepared context, for each key size, with the same secrets.
+#[test]
+#[ignore = "admin/ct-sde runs it under Intel SDE"]
+fn ct_sde_aes_gcm_vg() {
+    let mut rng = Rng(ct_sde::seed());
+    for key_len in [16, 24, 32] {
+        let (key, mut table) = traced_key(&mut rng, key_len);
+        let GhashTable::Avx512(avx512) = &mut table else {
+            panic!("AVX-512 VAES");
+        };
+        // From its length, as on Zen 5, whichever CPU SDE emulates.
+        avx512.vg = Some(LazyVgKey::with(avx512.token.vg_anywhere()));
+        avx512.zen5 = true;
+        traced_seal_open(&mut rng, &key, &table, VG_FROM + 200, 300);
+        // A clone seals and opens with its copy of VG's context.
+        let (key, table) = ct_sde::traced(|| (key.clone(), table.clone()));
+        traced_seal_open(&mut rng, &key, &table, VG_FROM + 200, 300);
+    }
 }
 
 // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for

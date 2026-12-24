@@ -353,8 +353,8 @@ impl<P: Params> AsRef<[u8]> for PublicKey<P> {
     }
 }
 
-// Bytes, and a kept expansion that all-zero bytes leave unbuilt.
-impl<P: Params> low::Zeroable for PublicKey<P> {}
+// SAFETY: bytes, and a kept expansion that all-zero bytes leave unbuilt.
+low::zeroable!(unsafe impl<P: Params> Zeroable for PublicKey<P>);
 
 impl<P: Params> KeyPair<P> {
     /// Generates a key pair from the system random source, and its public
@@ -499,7 +499,9 @@ impl<P: Params> Drop for KeyPair<P> {
     }
 }
 
-impl<P: Params> low::Zeroable for KeyPair<P> {}
+// SAFETY: every `Params`' `SecretKey` is a byte array, and all-zero leaves the
+// seed and the expansion `None`.
+low::zeroable!(unsafe impl<P: Params> Zeroable for KeyPair<P>);
 
 /// `tr`, the hash of public key `pk` that `mu` binds in.
 pub(crate) fn tr(pk: &[u8]) -> [u8; TR_LEN] {
@@ -575,7 +577,8 @@ pub(crate) fn mu_internal(tr: &[u8; TR_LEN], message: &[u8]) -> [u8; MU_LEN] {
 
 /// A public key's hash `tr`, and its expansion, `A`, then `t1 * 2^d`, in
 /// the NTT domain, which its second verification keeps for later ones, so a
-/// key used once never holds it. The key's encoding is its owner's, passed
+/// key used once never holds it; a target without compare-and-swap keeps
+/// none. The key's encoding is its owner's, passed
 /// to each verification.
 #[doc(hidden)]
 pub struct VerifyingKey {
@@ -917,15 +920,20 @@ fn attempt<P: Params>(
     h.absorb(mu);
     h.absorb(&w1_packed[..k * P::W1_PACKED]);
     Shake256::new(&h).read(&mut c_tilde[..P::CTILDE_LEN]);
+    // Public even if this attempt is rejected, as in mldsa-native and aws-lc:
+    // with H a random oracle and `w1` of high min-entropy, it reveals nothing
+    // about the key (Dilithium's round 3 specification, section 5.5).
     low::ct::public_slice(&mut c_tilde);
     let mut c = sample_in_ball::<P>(&c_tilde[..P::CTILDE_LEN]);
     low::mldsa_ntt(&mut c);
 
     // z = y + c * s1, checked first, as FIPS 204 and mldsa-native order
-    // it: the zero-knowledge argument (Kiltz, Lyubashevsky, and Schaffner
-    // 2017, Lemma 4.3) lets the later checks reveal their results once z
-    // is accepted, but no proof covers revealing them for an attempt
-    // whose z is rejected.
+    // it: an accepted z is uniform whatever c and the key are (Kiltz,
+    // Lyubashevsky, and Schaffner 2017, Lemma 4.3), so the later checks,
+    // functions of z, c, and t, may reveal their results, but no proof covers
+    // revealing them for an attempt whose z is rejected. Which of z's
+    // polynomials is rejected is public: each coefficient's chance of it does
+    // not depend on the key (round 3, section 5.5).
     let mut tmp = Poly::ZERO;
     let mut accepted = true;
     for i in 0..l {
@@ -974,6 +982,12 @@ fn attempt<P: Params>(
         return false;
     }
 
+    // Public before the hints' count is checked, as in mldsa-native and
+    // aws-lc, since it can only reject an attempt whose z is accepted. By
+    // Lemmas 4.2 and 4.3 `w1` is now the high bits of A * z - c * t, and `w0`
+    // is A * z - c * t + c * t0 less those: functions of z, c, and t. The proof
+    // gives the adversary `t0`, which FIPS 204 section 6.1 does not hold
+    // secret.
     low::ct::public_slice(w0);
     low::ct::public_slice(w1);
     if !pack_hints::<P>(signature, w0, w1) {
@@ -1998,6 +2012,7 @@ mod tests {
             // keeps its own, both failing; the kept one then verifies.
             assert_eq!(verify(b"", b"message"), Err(Error::BadSignature));
             assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
+            #[cfg(target_has_atomic = "32")]
             assert!(verifying.expanded.get_or_build(|| unreachable!()).is_some());
             verify(b"context", b"message").unwrap();
             assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));

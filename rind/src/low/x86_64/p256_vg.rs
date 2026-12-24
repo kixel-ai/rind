@@ -208,6 +208,33 @@ mod tests {
         assert_eq!(vg.public_key(&n), None);
     }
 
+    // VG's AVX-512 IFMA ECDH, which valgrind cannot run, for `admin/ct-sde`:
+    // a public peer, and private keys from the seed, then 1 in one run and
+    // n - 1 in the other, whose windows are nearly all zero or nearly all
+    // ones, so the sum is the identity until the last window or never.
+    // Verification takes no secret.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_p256_ifma_ecdh() {
+        use crate::low::x86_64::adx_mux::tests::Rng;
+        use crate::low::x86_64::ct_sde;
+
+        let ifma = HaveIfmaForVgP256::check().expect("AVX-512 IFMA");
+        let mut rng = Rng(ct_sde::seed());
+        let mut seeded: [u8; 32] = core::array::from_fn(|_| rng.next() as u8);
+        // Below n, whose top bit is set.
+        seeded[0] &= 0x7f;
+        let mut extreme = [0u8; 32];
+        extreme[31] = 1;
+        if ct_sde::extreme() {
+            extreme = *b"\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff\xff\xff\
+\xbc\xe6\xfa\xad\xa7\x17\x9e\x84\xf3\xb9\xca\xc2\xfc\x63\x25\x50";
+        }
+        for d in [&seeded, &extreme] {
+            assert!(ct_sde::traced(|| ecdh(Width::Ifma(ifma), d, &G)).is_some());
+        }
+    }
+
     // Valgrind and BINSEC cannot run VG's AVX-512 IFMA ECDH and verification.
     // Their leakage is VG's proven contracts, which `Rind.X86_64.VgP256Ct` imports;
     // this checks the Rust around it, from rind's agreement API, as it runs

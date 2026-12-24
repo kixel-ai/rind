@@ -22,7 +22,7 @@ routines at the Rust call boundary. `VgKey::new` builds the initial context
 from its AES-NI key (`VgCtxOf`) and calls prepare, and `seal` and `open` pass
 the prepared context and its round count to VG's. The cache proof shows
 what `LazyVgKey::get` returns on a cell `VgCellFor` its key
-(`Rind.X86_64.VgAesGcmModel`), which `VaesReady` carries from `AesGcm::new`.
+which `VaesReady` carries from `AesGcm::new`.
 The open contract permits disclosure of the authentication result and leaves
 ciphertext intact on failure.
 -/

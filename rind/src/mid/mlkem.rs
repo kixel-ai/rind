@@ -859,7 +859,9 @@ impl<P: Params> Drop for DecapKey<P> {
     }
 }
 
-impl<P: Params> low::Zeroable for DecapKey<P> {}
+// SAFETY: every `Params`' keys are byte arrays, `hashed` is false at zero, and a
+// decoded form that is not kept is `None`.
+low::zeroable!(unsafe impl<P: Params> Zeroable for DecapKey<P>);
 
 /// An ML-KEM encapsulation key.
 #[doc(hidden)]
@@ -1181,7 +1183,7 @@ pub struct Ciphertext<P: Params>(P::CiphertextBytes);
 impl<P: Params> Ciphertext<P> {
     /// The ciphertext `bytes`, if they are the parameter set's length.
     pub(crate) fn from_slice(bytes: &[u8]) -> Option<Self> {
-        P::CiphertextBytes::from_slice(bytes).map(Self)
+        Some(Self(P::CiphertextBytes::from_slice(bytes)?))
     }
 }
 
@@ -1860,7 +1862,7 @@ const Q: i16 = 3329;
 const Q_HALF: i16 = (Q + 1) / 2;
 const N: usize = 256;
 
-#[cfg(all(test, rind_backend = "aarch64"))]
+#[cfg(test)]
 mod test;
 
 #[cfg(test)]

@@ -37,6 +37,7 @@ while IFS=$'\t' read -r dir name; do
 done < <(jq -r --arg root "$root/" '.packages[] | [(.manifest_path | ltrimstr($root) | rtrimstr("/Cargo.toml")), .name] | @tsv' <<<"$metadata")
 
 declare -A selected=()
+outside=()
 while IFS= read -r path; do
     # The innermost crate directory holding the path, so a nested crate is
     # selected rather than its parent.
@@ -46,11 +47,16 @@ while IFS= read -r path; do
     done
     if [[ "$path" == */* && -n "${dirs[$dir]:-}" ]]; then
         selected[${dirs[$dir]}]=1
-    elif grep -qE '^(thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' <<<"$path"; then
-        echo --workspace
-        exit
+    else
+        outside+=("$path")
     fi
 done <"$changed"
+# A plain assignment, so a failed query fails the selection.
+reached=$(python3 sh/affected.py <(printf '%s\n' "${outside[@]}") workspace)
+if [[ -n "$reached" ]]; then
+    echo --workspace
+    exit
+fi
 
 # Include the same cross-package source directories as the queue. These
 # inputs are directories, so a changed file matches by prefix.

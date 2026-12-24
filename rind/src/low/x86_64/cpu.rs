@@ -212,13 +212,6 @@ impl HaveAvx512ForAesGcm {
         const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
         HaveAvx512ForVgAesGcm(())
     }
-
-    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
-    /// PCLMULQDQ path run.
-    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
-        const { assert!(AVX512_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
-        HaveAesHardware(())
-    }
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 AES-GCM runs:
@@ -247,13 +240,6 @@ impl HaveVaesAvx2ForAesGcm {
             true => Some(Self(())),
             false => None,
         }
-    }
-
-    /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
-    /// PCLMULQDQ path run.
-    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
-        const { assert!(VAES_AVX2_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
-        HaveAesHardware(())
     }
 
     /// Vale's AES-GCM, for short messages, runs here too.
@@ -459,17 +445,6 @@ impl HaveIfmaForCurve25519 {
     }
 }
 
-/// Proof that the CPU has what rind's 4-lane AVX-512 IFMA Ed448 kernels run:
-/// AVX, AVX2, AVX-512 F, DQ, VL, and IFMA.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveIfmaForCurve448(());
-
-impl HaveIfmaForCurve448 {
-    pub(crate) fn check() -> Option<Self> {
-        has(AVX | AVX2 | AVX512F | AVX512DQ | AVX512VL | AVX512IFMA).then_some(Self(()))
-    }
-}
-
 /// Token type reflecting the check for CPU features needed for SHA1 using SHA-NI,
 /// and the SSSE3 and SSE4.1 its rounds also use
 ///
@@ -549,6 +524,10 @@ pub(crate) struct HaveIfmaForVgPoly1305(());
 
 impl HaveIfmaForVgPoly1305 {
     pub(crate) fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
         has(AVX | AVX2 | AVX512F | AVX512IFMA).then_some(Self(()))
     }
 }
@@ -612,8 +591,8 @@ fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
 /// their kernels also use: rind's AES-GCM and GHASH intrinsics, and aws-lc's
 /// AES-CTR.
 ///
-/// Without it, aws-lc's vpaes and SSSE3 GHASH, or ports of its SSE2 AES and
-/// integer GHASH where the CPU also lacks SSSE3, run instead, and
+/// Without it, aws-lc's vpaes and SSSE3 GHASH, or rind's bitsliced AES and a
+/// port of aws-lc's integer GHASH where the CPU also lacks SSSE3, run instead, and
 /// `has_aes_hardware()` is false, as aws-lc's `EVP_has_aes_hardware` is.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAesHardware(());
@@ -641,9 +620,9 @@ impl HaveAvx {
 /// Proof that the CPU has SSSE3, which aws-lc's vpaes, GHASH, ChaCha20,
 /// SHA-1, and SHA-256 routines for CPUs without AES-NI or AVX2 use.
 ///
-/// Without it, aws-lc's integer SHA-1 and SHA-256 routines, ports of its
-/// constant-time AES and GHASH in SSE2 and integer code, and HACL*'s ChaCha20
-/// rounds run instead.
+/// Without it, aws-lc's integer SHA-1 and SHA-256 routines, a port of its
+/// integer GHASH, rind's bitsliced AES, and HACL*'s ChaCha20 rounds run
+/// instead.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveSsse3(());
 
@@ -758,15 +737,13 @@ pub(crate) fn is_intel() -> bool {
 /// AMD's Zen 5 Granite Ridge die (family 1Ah model 44h: Ryzen 9000
 /// desktops, Fire Range laptops, and EPYC 4005), by CPUID leaf 1 and vendor.
 const DESKTOP_ZEN5: u32 = 1 << 26;
-/// Intel's Coffee Lake U0, by CPUID leaf 1's processor signature and vendor.
-const COFFEE_LAKE_U0: u32 = 1 << 25;
 /// What rind's AVX2 kernels use, for [`HaveAvx2`].
 const AVX2_KERNELS: u32 = AVX | AVX2 | BMI1 | BMI2 | POPCNT | SSSE3;
 /// What the AES-GCM kernels for wider vectors build on: the AVX2 ISA, AES-NI
 /// and PCLMULQDQ for their key schedule and tail, and SSE4.1 and MOVBE for
 /// Vale's AES-GCM, which short messages run without AVX-512. Every VAES CPU
 /// has them all.
-const AES_GCM_BASE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | AVX2 | MOVBE;
+const AES_GCM_BASE: u32 = AES_HARDWARE | AVX | AVX2 | MOVBE;
 const DETECTED: u32 = 1 << 31;
 
 /// Whether the CPU has every feature in `wanted`.
@@ -836,7 +813,6 @@ fn detect() -> u32 {
         (FAMILY_19H, "family19h"),
         (FAMILY_1AH, "family1ah"),
         (DESKTOP_ZEN5, "desktop_zen5"),
-        (COFFEE_LAKE_U0, "coffee_lake_u0"),
     ]
     .into_iter()
     .filter(|&(bit, name)| found & bit != 0 && !super::super::cpu_denied(name))
@@ -854,10 +830,6 @@ fn decode(r: Registers) -> u32 {
     // Family 1Ah, model 44h, at any stepping.
     if r.amd && r.eax1 & 0x0fff_0ff0 == 0x00b4_0f40 {
         features |= DESKTOP_ZEN5;
-    }
-    // Intel lists 06-9e-0a as Coffee Lake U0 in its microcode release notes.
-    if r.intel && r.eax1 & 0x0fff_0fff == 0x0009_06ea {
-        features |= COFFEE_LAKE_U0;
     }
     features
 }
@@ -939,8 +911,7 @@ mod tests {
     #[test]
     fn detects_what_std_does() {
         assert_eq!(
-            (decode(registers()) | ENABLED)
-                & !(INTEL | FAMILY_19H | FAMILY_1AH | DESKTOP_ZEN5 | COFFEE_LAKE_U0),
+            (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH | DESKTOP_ZEN5),
             std_detected()
         );
     }
@@ -1134,32 +1105,6 @@ mod tests {
             ..r
         };
         assert_eq!(decode(avx), INTEL | AVX | BMI1 | BMI2);
-    }
-
-    #[test]
-    fn recognizes_coffee_lake_u0() {
-        let coffee_lake = Registers {
-            intel: true,
-            eax1: 0x0009_06ea,
-            ..Registers::default()
-        };
-        assert_eq!(decode(coffee_lake), INTEL | COFFEE_LAKE_U0);
-        for eax1 in [0x0009_06e9, 0x0009_06eb, 0x0003_06a9] {
-            assert_eq!(
-                decode(Registers {
-                    eax1,
-                    ..coffee_lake
-                }),
-                INTEL
-            );
-        }
-        assert_eq!(
-            decode(Registers {
-                intel: false,
-                ..coffee_lake
-            }),
-            0
-        );
     }
 
     #[test]

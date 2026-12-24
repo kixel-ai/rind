@@ -836,8 +836,8 @@ impl<const N: usize> PosInt<N> {
     }
 }
 
-// All-zero bytes are a valid zero.
-impl<const N: usize> low::Zeroable for PosInt<N> {}
+// SAFETY: all-zero bytes are a valid zero.
+unsafe impl<const N: usize> low::Zeroable for PosInt<N> {}
 
 /// The widest operands of `is_coprime` and `mod_inverse`, an 8192-bit
 /// modulus, whose scratch is sized for it on the stack.
